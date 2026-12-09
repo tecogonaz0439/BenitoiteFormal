@@ -1,0 +1,17 @@
+{
+  "version": 10,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-extensible",
+      "functions": [],
+      "impls": [],
+      "standardRefs": []
+    }
+  ]
+}

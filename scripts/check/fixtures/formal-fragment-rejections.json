@@ -1,0 +1,314 @@
+[
+  {
+    "input": "testdata/fmt/blank_lines.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/blank_lines.bnt",
+      "start": 35,
+      "end": 55,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/blank_lines_comments.bnt",
+    "code": "E0332",
+    "location": {
+      "source": "testdata/fmt/blank_lines_comments.bnt",
+      "start": 225,
+      "end": 229,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の with の File.openReader の先頭名。File を import していない。"
+  },
+  {
+    "input": "testdata/fmt/check_canonical.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/check_canonical.bnt",
+      "start": 7,
+      "end": 27,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/comments.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/comments.bnt",
+      "start": 54,
+      "end": 74,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/directory",
+    "code": "E0332",
+    "location": {
+      "source": "testdata/fmt/directory/main.bnt",
+      "start": 41,
+      "end": 48,
+      "path": null,
+      "index": null
+    },
+    "reason": "uses の Console.Write の先頭名。Util だけを import している。"
+  },
+  {
+    "input": "testdata/fmt/example.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/example.bnt",
+      "start": 40,
+      "end": 60,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/external.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/header.bnt",
+    "code": "E0908",
+    "location": {
+      "source": "testdata/fmt/header.bnt",
+      "start": 39,
+      "end": 46,
+      "path": null,
+      "index": null
+    },
+    "reason": "後方互換性を失う変更があるため、language の版の文字列リテラル全体を指す。"
+  },
+  {
+    "input": "testdata/fmt/indent.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/indent.bnt",
+      "start": 70,
+      "end": 90,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/line_ends.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/line_ends.bnt",
+      "start": 81,
+      "end": 101,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/multiline_string.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/multiline_string.bnt",
+      "start": 104,
+      "end": 124,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/package-visibility-newline.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/package-visibility.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/spaces.bnt",
+    "code": "E0321",
+    "location": {
+      "source": "testdata/fmt/spaces.bnt",
+      "start": 81,
+      "end": 101,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の import の全名。標準モジュール表では非公式のため Unofficial が必要である。"
+  },
+  {
+    "input": "testdata/fmt/try-actions.bnt",
+    "code": "E0301",
+    "location": {
+      "source": "testdata/fmt/try-actions.bnt",
+      "start": 162,
+      "end": 163,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の try の被検査式 r が未定義である。"
+  },
+  {
+    "input": "testdata/fmt/width-literals.bnt",
+    "code": "E0401",
+    "location": {
+      "source": "testdata/fmt/width-literals.bnt",
+      "start": 44,
+      "end": 52,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初のリストで 42s8 と幅が異なる最初の要素を指す。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s1-brace-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s10-proof-steps-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s2-binder-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
+    "code": "E0469",
+    "location": {
+      "source": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
+      "start": 99,
+      "end": 106,
+      "path": null,
+      "index": null
+    },
+    "reason": "群 E の承認済みのとおり、線形式に未対応の div の二項式全体を指す。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",
+    "code": "E0469",
+    "location": {
+      "source": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",
+      "start": 98,
+      "end": 114,
+      "path": null,
+      "index": null
+    },
+    "reason": "群 E の承認済みのとおり、分類述語の表にない最初の呼出し全体を指す。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s5-record-refinement-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s6-value-parameters-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s7-value-arguments-accepted.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s8-range-parameter-accepted.bnt",
+    "code": "E0332",
+    "location": {
+      "source": "testdata/syntax/refinement-syntax-s8-range-parameter-accepted.bnt",
+      "start": 63,
+      "end": 68,
+      "path": null,
+      "index": null
+    },
+    "reason": "群 E の承認済みのとおり、最初の仮引数型の Scope.PathIn の先頭名を指す。Scope を import していない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s9-range-uses-accepted.bnt",
+    "code": "E0332",
+    "location": {
+      "source": "testdata/syntax/refinement-syntax-s9-range-uses-accepted.bnt",
+      "start": 61,
+      "end": 66,
+      "path": null,
+      "index": null
+    },
+    "reason": "群 E の承認済みのとおり、最初の仮引数型の Scope.PathIn の先頭名を指す。Scope を import していない。"
+  },
+  {
+    "input": "testdata/fmt/proof-steps.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。この断片に main がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/range-parameters.bnt",
+    "code": "E0332",
+    "location": {
+      "source": "testdata/fmt/range-parameters.bnt",
+      "start": 151,
+      "end": 156,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初の Scope の参照に対する E0332。既定の check は整形と異なり、名前を解決する。"
+  },
+  {
+    "input": "testdata/fmt/record-field-dependency.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。この断片に main がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/refinement-multi-line.bnt",
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。この断片に main がなく、E0414 は一次位置を持たない。"
+  },
+  {
+    "input": "testdata/fmt/refinement-single-line.bnt",
+    "code": "E0301",
+    "location": {
+      "source": "testdata/fmt/refinement-single-line.bnt",
+      "start": 633,
+      "end": 637,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初に解決できない Show の参照。この位置の E0301 が後続の E0303 に先行する。"
+  },
+  {
+    "input": "testdata/fmt/value-parameters.bnt",
+    "code": "E0474",
+    "location": {
+      "source": "testdata/fmt/value-parameters.bnt",
+      "start": 503,
+      "end": 504,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初に篩を満たさない値の引数。この位置の E0474 が後続の診断に先行する。"
+  }
+]

@@ -1,0 +1,30 @@
+import Benitoite.Release.Refinement.CertificateSyntax
+import Benitoite.Release.Refinement.ValueSlotSyntax
+
+/-! # 登録済みの論理補題を指定する有限データ -/
+namespace Benitoite.Release.Refinement
+
+private def slotPredicateDecidableEq (p q : Pred) : Decidable (p = q) :=
+  if h : predEq p q = true then isTrue ((predEq_spec p q).mp h)
+  else isFalse (fun he => h ((predEq_spec p q).mpr he))
+local instance : DecidableEq Pred := slotPredicateDecidableEq
+
+inductive BuiltinLemma where
+  | closed | lengthNonnegative | measureNonnegative | booleanApart
+  | compareComplement | charactersSubset | constructorApart | sameObservation
+  | scalarOrder | characterCodeRange | characterCompare | floatCompareClass
+  | fieldAtom (sort : «Sort») (constructors : List ConName)
+  | measured
+  | valueBindingRefl (sort : «Sort») (constructors : List ConName)
+  | valueSlotTransfer (sort : «Sort») (constructors : List ConName) (index : Nat) (source : Pred)
+  /-- 要素を並べたリストの値の長さは、要素（スロット）の数である。スロットは束縛の変数を含んでよい。 -/
+  | listValueLength
+  deriving DecidableEq
+
+structure PreparedLeaf where
+  predicate : Pred
+  lemma : BuiltinLemma
+  arguments : List Term
+  references : List Nat
+
+end Benitoite.Release.Refinement

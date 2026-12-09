@@ -1,0 +1,139 @@
+import Benitoite.Release.Refinement.FieldRelationSyntax
+
+/-! # 値の束縛で保存する観測関係と開いた項の反射性
+
+整数以外の関係は既存の欄の観測関係を使う。閉じた部分評価の成功は仮定しない。
+-/
+namespace Benitoite.Release.Refinement
+
+/-- 関係を自動生成するsort。dataは空でない構成子列を要する。 -/
+def bindingRelationEnabled (s : «Sort») (cs : List ConName) : Bool :=
+  match s with
+  | .target _ => false
+  | .data => !cs.isEmpty
+  | _ => true
+
+/-- 関数などsortを持たない型と、関係のないsortは強化しない。 -/
+def valueBindingRelation? (a : Ty) (cs : List ConName) (x y : Term) : Option Pred :=
+  a.sort?.bind fun s =>
+    if bindingRelationEnabled s cs then some (fieldRelation s cs none x y) else none
+
+/-- Rの正規形は既存の篩と関係を一層の連言にする。 -/
+def valueBindingType (a : Ty) (cs : List ConName) (u : Term) : Ty :=
+  match valueBindingRelation? a cs (.var 0) (termBind (fun i => some (.var (i+1))) u) with
+  | some p => Ty.refineNorm a p
+  | none => a
+
+/-- 全解釈でのsort付き射影。欠けた観測も同じsortの既定値になる。 -/
+theorem observeAs_hasSort (η : ObservationEnvModel) (s : «Sort») (t : Term) :
+    (observeAs η s t).sort = s := by
+  have hd (s : «Sort») : (Observation.default s).sort = s := by
+    cases s <;> try rfl
+    rename_i k
+    cases k <;> rfl
+  cases ho : t.interpret η with
+  | none => simpa only [observeAs, ho] using hd s
+  | some o =>
+    simp only [observeAs, ho]
+    split
+    · assumption
+    · exact hd s
+
+/-- 同じ判定の同値は、部分評価でなく全解釈で真になる。 -/
+theorem predicateIff_self_interpret (p : Pred) (η : ObservationEnvModel) :
+    (predicateIff p p).interpret η = true := by
+  simp only [predicateIff, Pred.interpret]
+  cases p.interpret η <;> rfl
+
+/-- NaNを含む同じIEEE値の反射性。 -/
+private theorem ieee_binding_refl (f e bits : Nat) :
+    ieeeCompare f e bits bits .eq || ieeeNaN f e bits = true := by
+  cases h : ieeeNaN f e bits <;> simp [ieeeCompare, h, Comparison.fromEqLt]
+
+/-- 開いたFloat項の反射性。±0の分類も同じ項同士なら一致する。 -/
+theorem floatFieldRelation_refl_interpret (w : FloatWidth) (u : Term)
+    (η : ObservationEnvModel) : (floatFieldRelation w u u).interpret η = true := by
+  have hs := observeAs_hasSort η (match w with | .binary32 => .float32 | .binary64 => .float64) u
+  simp only [floatFieldRelation, List.foldr_cons, List.foldr_nil, Pred.interpret,
+    predicateIff_self_interpret, Bool.true_and]
+  cases w with
+  | binary32 =>
+    cases ho : observeAs η .float32 u <;>
+      simp only [ho, Observation.sort, reduceCtorEq] at hs <;> try contradiction
+    simp only [Pred.atomValue, ho, Observation.compare, ieeeClass]
+    rename_i bits
+    have hn := ieee_binding_refl 23 8 bits.toNat
+    cases hnan : ieeeNaN 23 8 bits.toNat <;>
+      cases heq : ieeeCompare 23 8 bits.toNat bits.toNat .eq <;> simp_all
+  | binary64 =>
+    cases ho : observeAs η .float64 u <;>
+      simp only [ho, Observation.sort, reduceCtorEq] at hs <;> try contradiction
+    simp only [Pred.atomValue, ho, Observation.compare, ieeeClass]
+    rename_i bits
+    have hn := ieee_binding_refl 52 11 bits.toNat
+    cases hnan : ieeeNaN 52 11 bits.toNat <;>
+      cases heq : ieeeCompare 52 11 bits.toNat bits.toNat .eq <;> simp_all
+
+/-- 列挙した構成子の判定は、同じ項同士なら全て一致する。 -/
+theorem constructorFieldRelation_refl_interpret (cs : List ConName) (u : Term)
+    (η : ObservationEnvModel) : (constructorFieldRelation cs u u).interpret η = true := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [constructorFieldRelation, List.foldr_cons, Pred.interpret,
+      predicateIff_self_interpret, Bool.true_and] at *
+    exact ih
+
+/-- 観測関係の反射性は全sortと全項で成立する。 -/
+theorem fieldRelation_refl_interpret (s : «Sort») (cs : List ConName) (u : Term)
+    (η : ObservationEnvModel) : (fieldRelation s cs none u u).interpret η = true := by
+  have scalar (s : «Sort»)
+      (hs : s = .character ∨ s = .decimal ∨ s = .boolean ∨ s = .string ∨ s = .unit) :
+      (observeAs η s u).compare .eq (observeAs η s u) = true := by
+    have ho := observeAs_hasSort η s u
+    have scalar_refl (o : Observation)
+        (h : o.sort = .character ∨ o.sort = .decimal ∨ o.sort = .boolean ∨
+          o.sort = .string ∨ o.sort = .unit) : o.compare .eq o = true := by
+      cases o <;> simp_all [Observation.sort, Observation.compare, Comparison.fromEqLt]
+    apply scalar_refl
+    simpa only [ho] using hs
+  cases s with
+  | integer | list | bytes | map | set => simp [fieldRelation, Pred.interpret, Pred.atomValue]
+  | character => simpa [fieldRelation, Pred.interpret, Pred.atomValue] using scalar .character (by simp)
+  | decimal => exact scalar .decimal (by simp)
+  | boolean => exact scalar .boolean (by simp)
+  | string => simpa [fieldRelation, Pred.interpret, Pred.atomValue] using scalar .string (by simp)
+  | unit => exact scalar .unit (by simp)
+  | float64 => exact floatFieldRelation_refl_interpret .binary64 u η
+  | float32 => exact floatFieldRelation_refl_interpret .binary32 u η
+  | data => exact constructorFieldRelation_refl_interpret cs u η
+  | target _ => rfl
+
+/-- 置換像についても反射性が成立する。 -/
+theorem valueBindingRelation_refl_sound_at (s : «Sort») (cs : List ConName)
+    (u : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
+    (predBind ν (fieldRelation s cs none u u)).interpret η = true := by
+  rw [fieldRelation_bind]
+  exact fieldRelation_refl_interpret s cs (termBind ν u) η
+
+/-- 関係を追加しても元のcoreを保つ。 -/
+theorem valueBindingType_core (a : Ty) (cs : List ConName) (u : Term) :
+    (valueBindingType a cs u).core = a.core := by
+  unfold valueBindingType
+  split
+  · exact Ty.core_refineNorm _ _
+  · rfl
+
+/-- 項の自己束縛を開くと、外側の元の項との反射的な関係になる。 -/
+theorem fieldRelation_open_binding (s : «Sort») (cs : List ConName) (u : Term) :
+    (fieldRelation s cs none (.var 0) (termBind (fun i => some (.var (i+1))) u)).open u =
+      fieldRelation s cs none u u := by
+  simp only [Pred.open, fieldRelation_bind, termBind_var, Option.getD_some, termBind_comp]
+  simp only [termBind?, Option.bind_some, termBind_id]
+
+/-- 関係を加えてもsortを変えない。 -/
+theorem valueBindingType_sort (a : Ty) (cs : List ConName) (u : Term) :
+    (valueBindingType a cs u).sort? = a.sort? := by
+  rw [← Ty.sort?_core, valueBindingType_core, Ty.sort?_core]
+
+end Benitoite.Release.Refinement

@@ -1,0 +1,112 @@
+{
+  "version": 10,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-batch2",
+      "primitives": [
+        {
+          "name": "%eq",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "Console.write",
+          "kind": "operation",
+          "owner": "Console.Write"
+        },
+        {
+          "name": "Console.writeLine",
+          "kind": "operation",
+          "owner": "Console.Write"
+        },
+        {
+          "name": "Console.writeError",
+          "kind": "operation",
+          "owner": "Console.Write"
+        },
+        {
+          "name": "Console.writeErrorLine",
+          "kind": "operation",
+          "owner": "Console.Write"
+        }
+      ],
+      "effects": [
+        "State",
+        "Console.Write"
+      ],
+      "dataDecls": [
+        {
+          "name": "PosPair",
+          "ntys": 0,
+          "ctors": [
+            {
+              "name": "PosPair",
+              "fields": null,
+              "args": [
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                },
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                }
+              ],
+              "constructorName": "PosPair"
+            }
+          ],
+          "typeName": "PosPair",
+          "isRecord": false,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "variances": [],
+          "requirements": [],
+          "publicBoundary": []
+        },
+        {
+          "name": "Fixture.Pair",
+          "ntys": 0,
+          "ctors": [
+            {
+              "name": "Fixture.Pair",
+              "fields": [
+                "left",
+                "right"
+              ],
+              "args": [
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                },
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                }
+              ],
+              "constructorName": "Pair"
+            }
+          ],
+          "typeName": "Pair",
+          "isRecord": true,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "variances": [],
+          "requirements": [],
+          "publicBoundary": []
+        }
+      ]
+    }
+  ]
+}

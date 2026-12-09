@@ -1,0 +1,3818 @@
+{
+  "version": 21,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-try",
+      "dataTypes": [],
+      "excluded": [],
+      "definitions": [
+        {
+          "name": "tryResultDie-False (fn:0)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryResultDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": null,
+                            "ok": "Result.Ok",
+                            "err": "Result.Error",
+                            "dict": {
+                              "local": {
+                                "index": 2
+                              }
+                            },
+                            "showMethod": "Trait.Show.show"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [
+                  [
+                    "Trait.Show",
+                    0
+                  ]
+                ],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "%dict1",
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Trait.Show",
+                        "arg": {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Ok",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Error",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "meth": {
+                                      "dict": {
+                                        "var": {
+                                          "index": 4
+                                        }
+                                      },
+                                      "name": "Trait.Show.show",
+                                      "tys": [],
+                                      "effs": [],
+                                      "args": [
+                                        {
+                                          "var": {
+                                            "index": 0
+                                          }
+                                        }
+                                      ],
+                                      "ranges": []
+                                    }
+                                  },
+                                  "body": {
+                                    "app": {
+                                      "callee": {
+                                        "prim": {
+                                          "name": "Process.exit",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            }
+                                          ],
+                                          "effs": [],
+                                          "ranges": []
+                                        }
+                                      },
+                                      "args": [
+                                        {
+                                          "const": {
+                                            "value": {
+                                              "integer": {
+                                                "value": 1
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryResultDie-True (fn:1)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryResultDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": {
+                              "local": {
+                                "index": 0
+                              }
+                            },
+                            "ok": "Result.Ok",
+                            "err": "Result.Error",
+                            "dict": {
+                              "local": {
+                                "index": 2
+                              }
+                            },
+                            "showMethod": "Trait.Show.show"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [
+                  [
+                    "Trait.Show",
+                    0
+                  ]
+                ],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "%dict1",
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Trait.Show",
+                        "arg": {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Ok",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Error",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 2
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "body": {
+                                    "letIn": {
+                                      "bound": {
+                                        "meth": {
+                                          "dict": {
+                                            "var": {
+                                              "index": 5
+                                            }
+                                          },
+                                          "name": "Trait.Show.show",
+                                          "tys": [],
+                                          "effs": [],
+                                          "args": [
+                                            {
+                                              "var": {
+                                                "index": 1
+                                              }
+                                            }
+                                          ],
+                                          "ranges": []
+                                        }
+                                      },
+                                      "body": {
+                                        "app": {
+                                          "callee": {
+                                            "prim": {
+                                              "name": "Process.exit",
+                                              "tys": [
+                                                {
+                                                  "base": {
+                                                    "name": "Integer"
+                                                  }
+                                                }
+                                              ],
+                                              "effs": [],
+                                              "ranges": []
+                                            }
+                                          },
+                                          "args": [
+                                            {
+                                              "const": {
+                                                "value": {
+                                                  "integer": {
+                                                    "value": 1
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryOptionDie-False (fn:2)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryOptionDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": null,
+                            "someCon": "Option.Some",
+                            "noneCon": "Option.None"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.Some",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.None",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "ret": {
+                                      "value": {
+                                        "const": {
+                                          "value": {
+                                            "string": {
+                                              "value": "expected a value, got Option.None"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "body": {
+                                    "app": {
+                                      "callee": {
+                                        "prim": {
+                                          "name": "Process.exit",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            }
+                                          ],
+                                          "effs": [],
+                                          "ranges": []
+                                        }
+                                      },
+                                      "args": [
+                                        {
+                                          "const": {
+                                            "value": {
+                                              "integer": {
+                                                "value": 1
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryOptionDie-True (fn:3)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryOptionDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": {
+                              "local": {
+                                "index": 0
+                              }
+                            },
+                            "someCon": "Option.Some",
+                            "noneCon": "Option.None"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.Some",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.None",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 1
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "body": {
+                                    "letIn": {
+                                      "bound": {
+                                        "ret": {
+                                          "value": {
+                                            "const": {
+                                              "value": {
+                                                "string": {
+                                                  "value": "expected a value, got Option.None"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "body": {
+                                        "app": {
+                                          "callee": {
+                                            "prim": {
+                                              "name": "Process.exit",
+                                              "tys": [
+                                                {
+                                                  "base": {
+                                                    "name": "Integer"
+                                                  }
+                                                }
+                                              ],
+                                              "effs": [],
+                                              "ranges": []
+                                            }
+                                          },
+                                          "args": [
+                                            {
+                                              "const": {
+                                                "value": {
+                                                  "integer": {
+                                                    "value": 1
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryResult (fn:4)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "Result",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "conCall": {
+                            "name": "Result.Ok",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "tryResult": {
+                                  "retArgs": [
+                                    {
+                                      "base": {
+                                        "name": "Integer"
+                                      }
+                                    },
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ],
+                                  "inner": {
+                                    "local": {
+                                      "index": 0
+                                    }
+                                  },
+                                  "ok": "Result.Ok",
+                                  "err": "Result.Error"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "var": {
+                                "index": 0
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "matchC": {
+                            "scrutinee": {
+                              "var": {
+                                "index": 0
+                              }
+                            },
+                            "arms": [
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Result.Ok",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Result.Error",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "escape": {
+                                      "value": {
+                                        "con": {
+                                          "name": "Result.Error",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            },
+                                            {
+                                              "tvar": {
+                                                "index": 0
+                                              }
+                                            }
+                                          ],
+                                          "args": [
+                                            {
+                                              "var": {
+                                                "index": 0
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "ret": {
+                        "value": {
+                          "con": {
+                            "name": "Result.Ok",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryResultReturn (fn:5)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "Result",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "conCall": {
+                            "name": "Result.Ok",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "tryResultReturn": {
+                                  "retArgs": [
+                                    {
+                                      "base": {
+                                        "name": "Integer"
+                                      }
+                                    },
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ],
+                                  "inner": {
+                                    "local": {
+                                      "index": 0
+                                    }
+                                  },
+                                  "ok": "Result.Ok",
+                                  "err": "Result.Error"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [
+                    "value"
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "var": {
+                                "index": 0
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "matchC": {
+                            "scrutinee": {
+                              "var": {
+                                "index": 0
+                              }
+                            },
+                            "arms": [
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Result.Ok",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Result.Error",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "escape": {
+                                      "value": {
+                                        "con": {
+                                          "name": "Result.Error",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            },
+                                            {
+                                              "tvar": {
+                                                "index": 0
+                                              }
+                                            }
+                                          ],
+                                          "args": [
+                                            {
+                                              "var": {
+                                                "index": 0
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "ret": {
+                        "value": {
+                          "con": {
+                            "name": "Result.Ok",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryOption (fn:6)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Option",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "Option",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "conCall": {
+                            "name": "Option.Some",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "tryOption": {
+                                  "retArgs": [
+                                    {
+                                      "base": {
+                                        "name": "Integer"
+                                      }
+                                    }
+                                  ],
+                                  "inner": {
+                                    "local": {
+                                      "index": 0
+                                    }
+                                  },
+                                  "someCon": "Option.Some",
+                                  "noneCon": "Option.None"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Option",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "var": {
+                                "index": 0
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "matchC": {
+                            "scrutinee": {
+                              "var": {
+                                "index": 0
+                              }
+                            },
+                            "arms": [
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Option.Some",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Option.None",
+                                          "args": []
+                                        }
+                                      },
+                                      "slots": []
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "escape": {
+                                      "value": {
+                                        "con": {
+                                          "name": "Option.None",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            }
+                                          ],
+                                          "args": []
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "ret": {
+                        "value": {
+                          "con": {
+                            "name": "Option.Some",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "tryOptionReturn (fn:7)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Option",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "Option",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "conCall": {
+                            "name": "Option.Some",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "tryOptionReturn": {
+                                  "retArgs": [
+                                    {
+                                      "base": {
+                                        "name": "Integer"
+                                      }
+                                    }
+                                  ],
+                                  "inner": {
+                                    "local": {
+                                      "index": 0
+                                    }
+                                  },
+                                  "someCon": "Option.Some",
+                                  "noneCon": "Option.None"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "input"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Option",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "var": {
+                                "index": 0
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "matchC": {
+                            "scrutinee": {
+                              "var": {
+                                "index": 0
+                              }
+                            },
+                            "arms": [
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Option.Some",
+                                          "args": [
+                                            "var"
+                                          ]
+                                        }
+                                      },
+                                      "slots": [
+                                        0
+                                      ]
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "ret": {
+                                      "value": {
+                                        "var": {
+                                          "index": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "mk": {
+                                  "alts": [
+                                    {
+                                      "pat": {
+                                        "con": {
+                                          "name": "Option.None",
+                                          "args": []
+                                        }
+                                      },
+                                      "slots": []
+                                    }
+                                  ],
+                                  "guard": null,
+                                  "body": {
+                                    "escape": {
+                                      "value": {
+                                        "con": {
+                                          "name": "Option.None",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            }
+                                          ],
+                                          "args": []
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "ret": {
+                        "value": {
+                          "con": {
+                            "name": "Option.Some",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "message-lambda (fn:8)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryOptionDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": {
+                              "ite": {
+                                "cond": {
+                                  "literal": {
+                                    "value": {
+                                      "boolean": {
+                                        "value": true
+                                      }
+                                    }
+                                  }
+                                },
+                                "yes": {
+                                  "discard": {
+                                    "expr": {
+                                      "lam": {
+                                        "names": [
+                                          "text"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "String"
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "base": {
+                                            "name": "String"
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "A",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "body": {
+                                          "last": {
+                                            "expr": {
+                                              "returnE": {
+                                                "ret": {
+                                                  "base": {
+                                                    "name": "String"
+                                                  }
+                                                },
+                                                "inner": {
+                                                  "local": {
+                                                    "index": 0
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "rest": {
+                                      "last": {
+                                        "expr": {
+                                          "local": {
+                                            "index": 0
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "no": {
+                                  "last": {
+                                    "expr": {
+                                      "local": {
+                                        "index": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "someCon": "Option.Some",
+                            "noneCon": "Option.None"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.Some",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.None",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "letIn": {
+                                      "bound": {
+                                        "ret": {
+                                          "value": {
+                                            "const": {
+                                              "value": {
+                                                "boolean": {
+                                                  "value": true
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "body": {
+                                        "ite": {
+                                          "cond": {
+                                            "var": {
+                                              "index": 0
+                                            }
+                                          },
+                                          "yes": {
+                                            "letIn": {
+                                              "bound": {
+                                                "ret": {
+                                                  "value": {
+                                                    "lam": {
+                                                      "names": [
+                                                        "text"
+                                                      ],
+                                                      "params": [
+                                                        {
+                                                          "base": {
+                                                            "name": "String"
+                                                          }
+                                                        }
+                                                      ],
+                                                      "body": {
+                                                        "ret": {
+                                                          "value": {
+                                                            "var": {
+                                                              "index": 0
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "body": {
+                                                "ret": {
+                                                  "value": {
+                                                    "var": {
+                                                      "index": 3
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "no": {
+                                            "ret": {
+                                              "value": {
+                                                "var": {
+                                                  "index": 2
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "body": {
+                                    "letIn": {
+                                      "bound": {
+                                        "ret": {
+                                          "value": {
+                                            "const": {
+                                              "value": {
+                                                "string": {
+                                                  "value": "expected a value, got Option.None"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "body": {
+                                        "app": {
+                                          "callee": {
+                                            "prim": {
+                                              "name": "Process.exit",
+                                              "tys": [
+                                                {
+                                                  "base": {
+                                                    "name": "Integer"
+                                                  }
+                                                }
+                                              ],
+                                              "effs": [],
+                                              "ranges": []
+                                            }
+                                          },
+                                          "args": [
+                                            {
+                                              "const": {
+                                                "value": {
+                                                  "integer": {
+                                                    "value": 1
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "A",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "impl-dictionary (fn:9)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryResultDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "local": {
+                                "index": 1
+                              }
+                            },
+                            "message": null,
+                            "ok": "Result.Ok",
+                            "err": "Result.Error",
+                            "dict": {
+                              "impl": {
+                                "name": "impl:7",
+                                "tys": [],
+                                "args": []
+                              }
+                            },
+                            "showMethod": "Trait.Show.show"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Result",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          },
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 1
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Ok",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Result.Error",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "meth": {
+                                      "dict": {
+                                        "dict": {
+                                          "name": "impl:7",
+                                          "tys": [],
+                                          "args": []
+                                        }
+                                      },
+                                      "name": "Trait.Show.show",
+                                      "tys": [],
+                                      "effs": [],
+                                      "args": [
+                                        {
+                                          "var": {
+                                            "index": 0
+                                          }
+                                        }
+                                      ],
+                                      "ranges": []
+                                    }
+                                  },
+                                  "body": {
+                                    "app": {
+                                      "callee": {
+                                        "prim": {
+                                          "name": "Process.exit",
+                                          "tys": [
+                                            {
+                                              "base": {
+                                                "name": "Integer"
+                                              }
+                                            }
+                                          ],
+                                          "effs": [],
+                                          "ranges": []
+                                        }
+                                      },
+                                      "args": [
+                                        {
+                                          "const": {
+                                            "value": {
+                                              "integer": {
+                                                "value": 1
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "input-lambda (fn:10)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "tryOptionDie": {
+                            "ty": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "exit": "Process.exit",
+                            "inner": {
+                              "ite": {
+                                "cond": {
+                                  "literal": {
+                                    "value": {
+                                      "boolean": {
+                                        "value": true
+                                      }
+                                    }
+                                  }
+                                },
+                                "yes": {
+                                  "discard": {
+                                    "expr": {
+                                      "lam": {
+                                        "names": [
+                                          "text"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "String"
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "base": {
+                                            "name": "String"
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "B",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "body": {
+                                          "last": {
+                                            "expr": {
+                                              "returnE": {
+                                                "ret": {
+                                                  "base": {
+                                                    "name": "String"
+                                                  }
+                                                },
+                                                "inner": {
+                                                  "local": {
+                                                    "index": 0
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "rest": {
+                                      "last": {
+                                        "expr": {
+                                          "local": {
+                                            "index": 1
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "no": {
+                                  "last": {
+                                    "expr": {
+                                      "local": {
+                                        "index": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "message": {
+                              "ite": {
+                                "cond": {
+                                  "literal": {
+                                    "value": {
+                                      "boolean": {
+                                        "value": true
+                                      }
+                                    }
+                                  }
+                                },
+                                "yes": {
+                                  "discard": {
+                                    "expr": {
+                                      "lam": {
+                                        "names": [
+                                          "text"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "String"
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "base": {
+                                            "name": "String"
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "A",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "body": {
+                                          "last": {
+                                            "expr": {
+                                              "returnE": {
+                                                "ret": {
+                                                  "base": {
+                                                    "name": "String"
+                                                  }
+                                                },
+                                                "inner": {
+                                                  "local": {
+                                                    "index": 0
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "rest": {
+                                      "last": {
+                                        "expr": {
+                                          "local": {
+                                            "index": 0
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "no": {
+                                  "last": {
+                                    "expr": {
+                                      "local": {
+                                        "index": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "someCon": "Option.Some",
+                            "noneCon": "Option.None"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "show",
+                    "exit"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Option",
+                        "args": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "base": {
+                        "name": "String"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Process.Exit",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "const": {
+                                "value": {
+                                  "boolean": {
+                                    "value": true
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "ite": {
+                            "cond": {
+                              "var": {
+                                "index": 0
+                              }
+                            },
+                            "yes": {
+                              "letIn": {
+                                "bound": {
+                                  "ret": {
+                                    "value": {
+                                      "lam": {
+                                        "names": [
+                                          "text"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "String"
+                                            }
+                                          }
+                                        ],
+                                        "body": {
+                                          "ret": {
+                                            "value": {
+                                              "var": {
+                                                "index": 0
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "body": {
+                                  "ret": {
+                                    "value": {
+                                      "var": {
+                                        "index": 3
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "no": {
+                              "ret": {
+                                "value": {
+                                  "var": {
+                                    "index": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.Some",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Option.None",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "letIn": {
+                                  "bound": {
+                                    "letIn": {
+                                      "bound": {
+                                        "ret": {
+                                          "value": {
+                                            "const": {
+                                              "value": {
+                                                "boolean": {
+                                                  "value": true
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "body": {
+                                        "ite": {
+                                          "cond": {
+                                            "var": {
+                                              "index": 0
+                                            }
+                                          },
+                                          "yes": {
+                                            "letIn": {
+                                              "bound": {
+                                                "ret": {
+                                                  "value": {
+                                                    "lam": {
+                                                      "names": [
+                                                        "text"
+                                                      ],
+                                                      "params": [
+                                                        {
+                                                          "base": {
+                                                            "name": "String"
+                                                          }
+                                                        }
+                                                      ],
+                                                      "body": {
+                                                        "ret": {
+                                                          "value": {
+                                                            "var": {
+                                                              "index": 0
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              "body": {
+                                                "ret": {
+                                                  "value": {
+                                                    "var": {
+                                                      "index": 3
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "no": {
+                                            "ret": {
+                                              "value": {
+                                                "var": {
+                                                  "index": 2
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "body": {
+                                    "letIn": {
+                                      "bound": {
+                                        "ret": {
+                                          "value": {
+                                            "const": {
+                                              "value": {
+                                                "string": {
+                                                  "value": "expected a value, got Option.None"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "body": {
+                                        "app": {
+                                          "callee": {
+                                            "prim": {
+                                              "name": "Process.exit",
+                                              "tys": [
+                                                {
+                                                  "base": {
+                                                    "name": "Integer"
+                                                  }
+                                                }
+                                              ],
+                                              "effs": [],
+                                              "ranges": []
+                                            }
+                                          },
+                                          "args": [
+                                            {
+                                              "const": {
+                                                "value": {
+                                                  "integer": {
+                                                    "value": 1
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "B",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  [
+                    {
+                      "name": {
+                        "value": "A",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        }
+      ],
+      "constants": [],
+      "ops": [],
+      "effects": [
+        {
+          "name": "A",
+          "ops": [],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        },
+        {
+          "name": "B",
+          "ops": [],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        }
+      ],
+      "primOps": [
+        {
+          "name": "Process.exit",
+          "names": [
+            "code"
+          ],
+          "arity": 1,
+          "ntys": 1,
+          "effectKind": "ordinary"
+        }
+      ],
+      "classes": [],
+      "impls": [],
+      "aliases": [],
+      "records": [],
+      "testers": [],
+      "externals": [],
+      "logicCertificates": [],
+      "candidates": [],
+      "scopeAcceptance": {
+        "patterns": [],
+        "hosts": [],
+        "limits": {
+          "body": {
+            "operations": 1000000,
+            "items": 1000000
+          },
+          "whole": {
+            "operations": 10000000,
+            "items": 10000000
+          }
+        }
+      },
+      "issuerEffects": [],
+      "handlerObservations": []
+    }
+  ],
+  "annotations": {
+    "tailMatch": [
+      0,
+      0
+    ]
+  }
+}

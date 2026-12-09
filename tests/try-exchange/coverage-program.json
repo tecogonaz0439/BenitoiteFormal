@@ -1,0 +1,81 @@
+{
+  "version": 9,
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-try",
+      "matches": [
+        {
+          "node": 0,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "data": {
+              "name": "Result",
+              "args": [
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                },
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                }
+              ]
+            }
+          },
+          "arms": [
+            {
+              "alts": [
+                "wild"
+              ],
+              "guarded": false
+            }
+          ],
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        },
+        {
+          "node": 1,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "data": {
+              "name": "Option",
+              "args": [
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                }
+              ]
+            }
+          },
+          "arms": [
+            {
+              "alts": [
+                "wild"
+              ],
+              "guarded": false
+            }
+          ],
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        }
+      ],
+      "bindings": []
+    }
+  ]
+}

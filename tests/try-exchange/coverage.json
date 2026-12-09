@@ -1,0 +1,213 @@
+{
+  "version": 8,
+  "seedXor": 0,
+  "randomCases": 0,
+  "boundaryCases": 2,
+  "kinds": {},
+  "cases": [
+    {
+      "name": "Result",
+      "decls": [
+        {
+          "name": "Result",
+          "typeName": "Result",
+          "isRecord": false,
+          "extensible": false,
+          "package": "stdlib",
+          "builtin": "result",
+          "ntys": 2,
+          "ctors": [
+            {
+              "name": "con:ok",
+              "constructorName": "Ok",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 0
+                }
+              ],
+              "tag": 0
+            },
+            {
+              "name": "con:error",
+              "constructorName": "Error",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 1
+                }
+              ],
+              "tag": 1
+            }
+          ],
+          "fields": null
+        },
+        {
+          "name": "Option",
+          "typeName": "Option",
+          "isRecord": false,
+          "extensible": false,
+          "package": "stdlib",
+          "builtin": "option",
+          "ntys": 1,
+          "ctors": [
+            {
+              "name": "con:some",
+              "constructorName": "Some",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 0
+                }
+              ],
+              "tag": 0
+            },
+            {
+              "name": "con:none",
+              "constructorName": "None",
+              "args": [],
+              "tag": 1
+            }
+          ],
+          "fields": null
+        }
+      ],
+      "ty": {
+        "kind": "data",
+        "name": "Result",
+        "args": [
+          {
+            "kind": "integer",
+            "args": []
+          },
+          {
+            "kind": "integer",
+            "args": []
+          }
+        ]
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "wild"
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "wild"
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "Option",
+      "decls": [
+        {
+          "name": "Result",
+          "typeName": "Result",
+          "isRecord": false,
+          "extensible": false,
+          "package": "stdlib",
+          "builtin": "result",
+          "ntys": 2,
+          "ctors": [
+            {
+              "name": "con:ok",
+              "constructorName": "Ok",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 0
+                }
+              ],
+              "tag": 0
+            },
+            {
+              "name": "con:error",
+              "constructorName": "Error",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 1
+                }
+              ],
+              "tag": 1
+            }
+          ],
+          "fields": null
+        },
+        {
+          "name": "Option",
+          "typeName": "Option",
+          "isRecord": false,
+          "extensible": false,
+          "package": "stdlib",
+          "builtin": "option",
+          "ntys": 1,
+          "ctors": [
+            {
+              "name": "con:some",
+              "constructorName": "Some",
+              "args": [
+                {
+                  "kind": "param",
+                  "index": 0
+                }
+              ],
+              "tag": 0
+            },
+            {
+              "name": "con:none",
+              "constructorName": "None",
+              "args": [],
+              "tag": 1
+            }
+          ],
+          "fields": null
+        }
+      ],
+      "ty": {
+        "kind": "data",
+        "name": "Option",
+        "args": [
+          {
+            "kind": "integer",
+            "args": []
+          }
+        ]
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "wild"
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "wild"
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    }
+  ]
+}

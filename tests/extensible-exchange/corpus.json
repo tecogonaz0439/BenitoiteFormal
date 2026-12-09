@@ -1,0 +1,1279 @@
+{
+  "version": 21,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-extensible",
+      "dataTypes": [
+        {
+          "name": "Kind",
+          "typeName": "ErrorKind",
+          "isRecord": false,
+          "extensible": true,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Only",
+              "Only"
+            ]
+          ]
+        },
+        {
+          "name": "Rec",
+          "typeName": "ParseError",
+          "isRecord": true,
+          "extensible": true,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Rec",
+              "ParseError"
+            ]
+          ]
+        },
+        {
+          "name": "Unused",
+          "typeName": "UnusedError",
+          "isRecord": false,
+          "extensible": true,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Unused",
+              "Unused"
+            ]
+          ]
+        },
+        {
+          "name": "Wrap",
+          "typeName": "Wrap",
+          "isRecord": false,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Wrap",
+              "Wrap"
+            ]
+          ]
+        }
+      ],
+      "excluded": [],
+      "definitions": [
+        {
+          "name": "author (fn:0)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "matchE": {
+                        "ret": {
+                          "base": {
+                            "name": "Unit"
+                          }
+                        },
+                        "scrutinee": {
+                          "local": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "external (fn:1)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "matchE": {
+                        "ret": {
+                          "base": {
+                            "name": "Unit"
+                          }
+                        },
+                        "scrutinee": {
+                          "local": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Kind",
+                  "Rec",
+                  "Unused",
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "external"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "recordAuthor (fn:2)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Rec",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "matchE": {
+                        "ret": {
+                          "base": {
+                            "name": "Unit"
+                          }
+                        },
+                        "scrutinee": {
+                          "local": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Rec",
+                                      "args": [
+                                        "wild"
+                                      ]
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Rec",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Rec",
+                                      "args": [
+                                        "wild"
+                                      ]
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "recordExternal (fn:3)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Rec",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "matchE": {
+                        "ret": {
+                          "base": {
+                            "name": "Unit"
+                          }
+                        },
+                        "scrutinee": {
+                          "local": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Rec",
+                                      "args": [
+                                        "wild"
+                                      ]
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Kind",
+                  "Rec",
+                  "Unused",
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "external"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Rec",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Rec",
+                                      "args": [
+                                        "wild"
+                                      ]
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "externalBind (fn:4)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Wrap",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "bindPat": {
+                    "shadow": false,
+                    "pattern": {
+                      "con": {
+                        "name": "Wrap",
+                        "args": [
+                          "var"
+                        ]
+                      }
+                    },
+                    "ty": {
+                      "data": {
+                        "name": "Wrap",
+                        "args": []
+                      }
+                    },
+                    "expr": {
+                      "local": {
+                        "index": 0
+                      }
+                    },
+                    "rest": {
+                      "last": {
+                        "expr": "unit"
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Kind",
+                  "Rec",
+                  "Unused",
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "external"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Wrap",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Wrap",
+                                      "args": [
+                                        "var"
+                                      ]
+                                    }
+                                  },
+                                  "slots": [
+                                    0
+                                  ]
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "method (fn:5)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "matchE": {
+                        "ret": {
+                          "base": {
+                            "name": "Unit"
+                          }
+                        },
+                        "scrutinee": {
+                          "local": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "last": {
+                                  "expr": "unit"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": "I",
+                "method": "inspect",
+                "supers": [],
+                "coverageView": [
+                  "Kind",
+                  "Rec",
+                  "Unused",
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "external"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "value"
+                  ],
+                  "params": [
+                    {
+                      "data": {
+                        "name": "Kind",
+                        "args": []
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Unit"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "var": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "matchC": {
+                        "scrutinee": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "arms": [
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": {
+                                    "con": {
+                                      "name": "Only",
+                                      "args": []
+                                    }
+                                  },
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "mk": {
+                              "alts": [
+                                {
+                                  "pat": "wild",
+                                  "slots": []
+                                }
+                              ],
+                              "guard": null,
+                              "body": {
+                                "ret": {
+                                  "value": {
+                                    "const": {
+                                      "value": "unit"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        }
+      ],
+      "constants": [],
+      "ops": [],
+      "effects": [],
+      "primOps": [],
+      "classes": [
+        {
+          "name": "Inspect",
+          "supers": [],
+          "methods": [
+            {
+              "name": "inspect",
+              "header": {
+                "tparams": [],
+                "neffs": 0,
+                "names": [
+                  "value"
+                ],
+                "params": [
+                  {
+                    "data": {
+                      "name": "Kind",
+                      "args": []
+                    }
+                  }
+                ],
+                "ret": {
+                  "base": {
+                    "name": "Unit"
+                  }
+                },
+                "eff": [],
+                "effParams": [],
+                "tparamKinds": [],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": "value"
+        }
+      ],
+      "impls": [
+        {
+          "name": "I",
+          "tparams": [],
+          "dictParams": [],
+          "cls": "Inspect",
+          "target": {
+            "base": {
+              "name": "Unit"
+            }
+          }
+        }
+      ],
+      "aliases": [],
+      "records": [],
+      "testers": [],
+      "externals": [],
+      "logicCertificates": [],
+      "candidates": [],
+      "scopeAcceptance": {
+        "patterns": [],
+        "hosts": [],
+        "limits": {
+          "body": {
+            "operations": 1000000,
+            "items": 1000000
+          },
+          "whole": {
+            "operations": 10000000,
+            "items": 10000000
+          }
+        }
+      },
+      "issuerEffects": [],
+      "handlerObservations": []
+    }
+  ],
+  "annotations": {
+    "tailMatch": [
+      5,
+      0
+    ]
+  }
+}

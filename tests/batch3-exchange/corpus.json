@@ -1,0 +1,3878 @@
+{
+  "version": 21,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-batch3",
+      "excluded": [],
+      "definitions": [
+        {
+          "name": "implementation (fn:8)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "x"
+                  ],
+                  "params": [
+                    {
+                      "base": {
+                        "name": "Integer"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "local": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": "ShowInt",
+                "method": "show",
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "x"
+                  ],
+                  "params": [
+                    {
+                      "base": {
+                        "name": "Integer"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "var": {
+                        "index": 0
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:101)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "raise": {
+                                "result": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "error": {
+                                  "base": {
+                                    "name": "String"
+                                  }
+                                }
+                              }
+                            },
+                            "labels": [
+                              null
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "string": {
+                                      "value": "bad"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "raise": {
+                            "result": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "error": {
+                              "base": {
+                                "name": "String"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "const": {
+                                "value": {
+                                  "string": {
+                                    "value": "bad"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "app": {
+                            "callee": {
+                              "var": {
+                                "index": 1
+                              }
+                            },
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:102)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "handleFail": {
+                            "error": {
+                              "base": {
+                                "name": "String"
+                              }
+                            },
+                            "result": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "body": {
+                              "last": {
+                                "expr": {
+                                  "call": {
+                                    "callee": {
+                                      "raise": {
+                                        "result": {
+                                          "base": {
+                                            "name": "Integer"
+                                          }
+                                        },
+                                        "error": {
+                                          "base": {
+                                            "name": "String"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "labels": [
+                                      null
+                                    ],
+                                    "positions": [
+                                      0
+                                    ],
+                                    "args": [
+                                      {
+                                        "literal": {
+                                          "value": {
+                                            "string": {
+                                              "value": "bad"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "clause": {
+                              "last": {
+                                "expr": {
+                                  "literal": {
+                                    "value": {
+                                      "integer": {
+                                        "value": 7
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "handle": {
+                    "body": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "raise": {
+                                "result": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "error": {
+                                  "base": {
+                                    "name": "String"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "letIn": {
+                            "bound": {
+                              "ret": {
+                                "value": {
+                                  "const": {
+                                    "value": {
+                                      "string": {
+                                        "value": "bad"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "body": {
+                              "app": {
+                                "callee": {
+                                  "var": {
+                                    "index": 1
+                                  }
+                                },
+                                "args": [
+                                  {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "clauses": [
+                      {
+                        "op": "fail",
+                        "arity": 1,
+                        "ntys": 1,
+                        "dictCount": 0,
+                        "failureType": {
+                          "base": {
+                            "name": "String"
+                          }
+                        },
+                        "body": {
+                          "ret": {
+                            "value": {
+                              "const": {
+                                "value": {
+                                  "integer": {
+                                    "value": 7
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "nranges": 0
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:103)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 1,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    },
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "effParams": [
+                    {
+                      "noFail": true
+                    }
+                  ],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "literal": {
+                            "value": {
+                              "integer": {
+                                "value": 7
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 1,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    },
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "effParams": [
+                    {
+                      "noFail": true
+                    }
+                  ],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "const": {
+                        "value": {
+                          "integer": {
+                            "value": 7
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:104)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "opDicts": {
+                                "name": "echo",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "dicts": [
+                                  {
+                                    "impl": {
+                                      "name": "ShowInt",
+                                      "tys": [],
+                                      "args": []
+                                    }
+                                  }
+                                ],
+                                "names": [
+                                  "value"
+                                ],
+                                "params": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ret": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "eff": [
+                                  {
+                                    "name": {
+                                      "value": "Echo",
+                                      "ix": {
+                                        "fixed": "top"
+                                      }
+                                    }
+                                  }
+                                ],
+                                "ranges": []
+                              }
+                            },
+                            "labels": [
+                              null
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "integer": {
+                                      "value": 3
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "app": {
+                    "callee": {
+                      "op": {
+                        "name": "echo",
+                        "tys": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ],
+                        "ranges": []
+                      }
+                    },
+                    "args": [
+                      {
+                        "dict": {
+                          "name": "ShowInt",
+                          "tys": [],
+                          "args": []
+                        }
+                      },
+                      {
+                        "const": {
+                          "value": {
+                            "integer": {
+                              "value": 3
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:105)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      "eff": [
+                        {
+                          "name": {
+                            "value": "Echo",
+                            "ix": {
+                              "fixed": "top"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "fn": {
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "eff": [
+                              {
+                                "name": {
+                                  "value": "Echo",
+                                  "ix": {
+                                    "fixed": "top"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "opDicts": {
+                            "name": "echo",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "dicts": [
+                              {
+                                "impl": {
+                                  "name": "ShowInt",
+                                  "tys": [],
+                                  "args": []
+                                }
+                              }
+                            ],
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "eff": [
+                              {
+                                "name": {
+                                  "value": "Echo",
+                                  "ix": {
+                                    "fixed": "top"
+                                  }
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      "eff": [
+                        {
+                          "name": {
+                            "value": "Echo",
+                            "ix": {
+                              "fixed": "top"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "lam": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ],
+                        "body": {
+                          "app": {
+                            "callee": {
+                              "op": {
+                                "name": "echo",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ranges": []
+                              }
+                            },
+                            "args": [
+                              {
+                                "dict": {
+                                  "name": "ShowInt",
+                                  "tys": [],
+                                  "args": []
+                                }
+                              },
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "handler (fn:106)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "handleE": {
+                            "body": {
+                              "last": {
+                                "expr": {
+                                  "call": {
+                                    "callee": {
+                                      "opDicts": {
+                                        "name": "echo",
+                                        "tys": [
+                                          {
+                                            "base": {
+                                              "name": "Integer"
+                                            }
+                                          }
+                                        ],
+                                        "dicts": [
+                                          {
+                                            "impl": {
+                                              "name": "ShowInt",
+                                              "tys": [],
+                                              "args": []
+                                            }
+                                          }
+                                        ],
+                                        "names": [
+                                          "value"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "Integer"
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "base": {
+                                            "name": "Integer"
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "Echo",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "ranges": []
+                                      }
+                                    },
+                                    "labels": [
+                                      null
+                                    ],
+                                    "positions": [
+                                      0
+                                    ],
+                                    "args": [
+                                      {
+                                        "literal": {
+                                          "value": {
+                                            "integer": {
+                                              "value": 3
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "clauses": [
+                              {
+                                "op": {
+                                  "user": {
+                                    "name": "echo"
+                                  }
+                                },
+                                "arity": 1,
+                                "ntys": 1,
+                                "dictCount": 1,
+                                "failureType": null,
+                                "body": {
+                                  "discard": {
+                                    "expr": {
+                                      "opDicts": {
+                                        "name": "echo",
+                                        "tys": [
+                                          {
+                                            "tvar": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ],
+                                        "dicts": [
+                                          {
+                                            "clause": {
+                                              "outer": 0,
+                                              "arity": 1,
+                                              "dictCount": 1,
+                                              "constraint": 0,
+                                              "depth": 0
+                                            }
+                                          }
+                                        ],
+                                        "names": [
+                                          "value"
+                                        ],
+                                        "params": [
+                                          {
+                                            "tvar": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "tvar": {
+                                            "index": 0
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "Echo",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "ranges": []
+                                      }
+                                    },
+                                    "rest": {
+                                      "last": {
+                                        "expr": {
+                                          "resume": {
+                                            "index": 0,
+                                            "inner": {
+                                              "local": {
+                                                "index": 1
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "nranges": 0
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "handle": {
+                    "body": {
+                      "app": {
+                        "callee": {
+                          "op": {
+                            "name": "echo",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        },
+                        "args": [
+                          {
+                            "dict": {
+                              "name": "ShowInt",
+                              "tys": [],
+                              "args": []
+                            }
+                          },
+                          {
+                            "const": {
+                              "value": {
+                                "integer": {
+                                  "value": 3
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "clauses": [
+                      {
+                        "op": {
+                          "user": {
+                            "name": "echo"
+                          }
+                        },
+                        "arity": 2,
+                        "ntys": 1,
+                        "dictCount": 1,
+                        "failureType": null,
+                        "body": {
+                          "letIn": {
+                            "bound": {
+                              "ret": {
+                                "value": {
+                                  "lam": {
+                                    "names": [
+                                      "value"
+                                    ],
+                                    "params": [
+                                      {
+                                        "tvar": {
+                                          "index": 0
+                                        }
+                                      }
+                                    ],
+                                    "body": {
+                                      "app": {
+                                        "callee": {
+                                          "op": {
+                                            "name": "echo",
+                                            "tys": [
+                                              {
+                                                "tvar": {
+                                                  "index": 0
+                                                }
+                                              }
+                                            ],
+                                            "ranges": []
+                                          }
+                                        },
+                                        "args": [
+                                          {
+                                            "var": {
+                                              "index": 3
+                                            }
+                                          },
+                                          {
+                                            "var": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "body": {
+                              "letIn": {
+                                "bound": {
+                                  "ret": {
+                                    "value": {
+                                      "var": {
+                                        "index": 2
+                                      }
+                                    }
+                                  }
+                                },
+                                "body": {
+                                  "resume": {
+                                    "index": 2,
+                                    "value": {
+                                      "var": {
+                                        "index": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "nranges": 0
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "monad2-super-call (fn:220)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 1,
+                  "effParams": [
+                    {
+                      "noFail": false
+                    }
+                  ],
+                  "names": [
+                    "x",
+                    "f"
+                  ],
+                  "params": [
+                    {
+                      "tapp": {
+                        "index": 3,
+                        "args": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "fn": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ],
+                        "ret": {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        "eff": [
+                          {
+                            "rho": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "tparamKinds": [
+                    "value",
+                    "value",
+                    "value",
+                    {
+                      "constructor": {
+                        "arity": 2
+                      }
+                    }
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "tapp": {
+                            "index": 3,
+                            "args": [
+                              {
+                                "tvar": {
+                                  "index": 1
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 2
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "methName": {
+                                "dict": {
+                                  "super": {
+                                    "dict": {
+                                      "super": {
+                                        "dict": {
+                                          "local": {
+                                            "index": 2
+                                          }
+                                        },
+                                        "cls": "Applicative2"
+                                      }
+                                    },
+                                    "cls": "Functor2"
+                                  }
+                                },
+                                "name": "map",
+                                "tys": [
+                                  {
+                                    "tvar": {
+                                      "index": 0
+                                    }
+                                  },
+                                  {
+                                    "tvar": {
+                                      "index": 1
+                                    }
+                                  },
+                                  {
+                                    "tvar": {
+                                      "index": 2
+                                    }
+                                  }
+                                ],
+                                "effs": [
+                                  [
+                                    {
+                                      "rho": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ]
+                                ],
+                                "dicts": [],
+                                "names": [
+                                  "x",
+                                  "f"
+                                ],
+                                "params": [
+                                  {
+                                    "tapp": {
+                                      "index": 3,
+                                      "args": [
+                                        {
+                                          "tvar": {
+                                            "index": 0
+                                          }
+                                        },
+                                        {
+                                          "tvar": {
+                                            "index": 2
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "fn": {
+                                      "names": [
+                                        "value"
+                                      ],
+                                      "params": [
+                                        {
+                                          "tvar": {
+                                            "index": 0
+                                          }
+                                        }
+                                      ],
+                                      "ret": {
+                                        "tvar": {
+                                          "index": 1
+                                        }
+                                      },
+                                      "eff": [
+                                        {
+                                          "rho": {
+                                            "index": 0
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ],
+                                "ret": {
+                                  "tapp": {
+                                    "index": 3,
+                                    "args": [
+                                      {
+                                        "tvar": {
+                                          "index": 1
+                                        }
+                                      },
+                                      {
+                                        "tvar": {
+                                          "index": 2
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "eff": [
+                                  {
+                                    "rho": {
+                                      "index": 0
+                                    }
+                                  }
+                                ],
+                                "ranges": []
+                              }
+                            },
+                            "labels": [
+                              "f",
+                              "x"
+                            ],
+                            "positions": [
+                              1,
+                              0
+                            ],
+                            "args": [
+                              {
+                                "local": {
+                                  "index": 0
+                                }
+                              },
+                              {
+                                "local": {
+                                  "index": 1
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [
+                  [
+                    "Monad2",
+                    3
+                  ]
+                ],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 1,
+                  "effParams": [
+                    {
+                      "noFail": false
+                    }
+                  ],
+                  "names": [
+                    "%dict1",
+                    "x",
+                    "f"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "tvar": {
+                            "index": 3
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "tapp": {
+                        "index": 3,
+                        "args": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "fn": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ],
+                        "ret": {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        "eff": [
+                          {
+                            "rho": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "tparamKinds": [
+                    "value",
+                    "value",
+                    "value",
+                    {
+                      "constructor": {
+                        "arity": 2
+                      }
+                    }
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "meth": {
+                    "dict": {
+                      "super": {
+                        "dict": {
+                          "super": {
+                            "dict": {
+                              "var": {
+                                "index": 2
+                              }
+                            },
+                            "cls": "Applicative2"
+                          }
+                        },
+                        "cls": "Functor2"
+                      }
+                    },
+                    "name": "map",
+                    "tys": [
+                      {
+                        "tvar": {
+                          "index": 0
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 1
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 2
+                        }
+                      }
+                    ],
+                    "effs": [
+                      [
+                        {
+                          "rho": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    ],
+                    "args": [
+                      {
+                        "var": {
+                          "index": 1
+                        }
+                      },
+                      {
+                        "var": {
+                          "index": 0
+                        }
+                      }
+                    ],
+                    "ranges": []
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "monad2-method-value (fn:221)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 1,
+                  "effParams": [
+                    {
+                      "noFail": false
+                    }
+                  ],
+                  "names": [
+                    "x",
+                    "f"
+                  ],
+                  "params": [
+                    {
+                      "tapp": {
+                        "index": 3,
+                        "args": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "fn": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ],
+                        "ret": {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        "eff": [
+                          {
+                            "rho": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "x",
+                        "f"
+                      ],
+                      "params": [
+                        {
+                          "tapp": {
+                            "index": 3,
+                            "args": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 2
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "fn": {
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            "eff": [
+                              {
+                                "rho": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "tapp": {
+                          "index": 3,
+                          "args": [
+                            {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            {
+                              "tvar": {
+                                "index": 2
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "eff": [
+                        {
+                          "rho": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [
+                    "value",
+                    "value",
+                    "value",
+                    {
+                      "constructor": {
+                        "arity": 2
+                      }
+                    }
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "fn": {
+                            "names": [
+                              "x",
+                              "f"
+                            ],
+                            "params": [
+                              {
+                                "tapp": {
+                                  "index": 3,
+                                  "args": [
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    },
+                                    {
+                                      "tvar": {
+                                        "index": 2
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "fn": {
+                                  "names": [
+                                    "value"
+                                  ],
+                                  "params": [
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ],
+                                  "ret": {
+                                    "tvar": {
+                                      "index": 1
+                                    }
+                                  },
+                                  "eff": [
+                                    {
+                                      "rho": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "tapp": {
+                                "index": 3,
+                                "args": [
+                                  {
+                                    "tvar": {
+                                      "index": 1
+                                    }
+                                  },
+                                  {
+                                    "tvar": {
+                                      "index": 2
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "eff": [
+                              {
+                                "rho": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "methName": {
+                            "dict": {
+                              "super": {
+                                "dict": {
+                                  "super": {
+                                    "dict": {
+                                      "local": {
+                                        "index": 2
+                                      }
+                                    },
+                                    "cls": "Applicative2"
+                                  }
+                                },
+                                "cls": "Functor2"
+                              }
+                            },
+                            "name": "map",
+                            "tys": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 1
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 2
+                                }
+                              }
+                            ],
+                            "effs": [
+                              [
+                                {
+                                  "rho": {
+                                    "index": 0
+                                  }
+                                }
+                              ]
+                            ],
+                            "dicts": [],
+                            "names": [
+                              "x",
+                              "f"
+                            ],
+                            "params": [
+                              {
+                                "tapp": {
+                                  "index": 3,
+                                  "args": [
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    },
+                                    {
+                                      "tvar": {
+                                        "index": 2
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "fn": {
+                                  "names": [
+                                    "value"
+                                  ],
+                                  "params": [
+                                    {
+                                      "tvar": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ],
+                                  "ret": {
+                                    "tvar": {
+                                      "index": 1
+                                    }
+                                  },
+                                  "eff": [
+                                    {
+                                      "rho": {
+                                        "index": 0
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "tapp": {
+                                "index": 3,
+                                "args": [
+                                  {
+                                    "tvar": {
+                                      "index": 1
+                                    }
+                                  },
+                                  {
+                                    "tvar": {
+                                      "index": 2
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "eff": [
+                              {
+                                "rho": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [
+                  [
+                    "Monad2",
+                    3
+                  ]
+                ],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ],
+                    [
+                      false,
+                      false
+                    ]
+                  ],
+                  "neffs": 1,
+                  "effParams": [
+                    {
+                      "noFail": false
+                    }
+                  ],
+                  "names": [
+                    "%dict1",
+                    "x",
+                    "f"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "tvar": {
+                            "index": 3
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "tapp": {
+                        "index": 3,
+                        "args": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          },
+                          {
+                            "tvar": {
+                              "index": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "fn": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "tvar": {
+                              "index": 0
+                            }
+                          }
+                        ],
+                        "ret": {
+                          "tvar": {
+                            "index": 1
+                          }
+                        },
+                        "eff": [
+                          {
+                            "rho": {
+                              "index": 0
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "x",
+                        "f"
+                      ],
+                      "params": [
+                        {
+                          "tapp": {
+                            "index": 3,
+                            "args": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 2
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "fn": {
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            "eff": [
+                              {
+                                "rho": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "tapp": {
+                          "index": 3,
+                          "args": [
+                            {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            {
+                              "tvar": {
+                                "index": 2
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "eff": [
+                        {
+                          "rho": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [
+                    "value",
+                    "value",
+                    "value",
+                    {
+                      "constructor": {
+                        "arity": 2
+                      }
+                    }
+                  ],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "lam": {
+                        "names": [
+                          "x",
+                          "f"
+                        ],
+                        "params": [
+                          {
+                            "tapp": {
+                              "index": 3,
+                              "args": [
+                                {
+                                  "tvar": {
+                                    "index": 0
+                                  }
+                                },
+                                {
+                                  "tvar": {
+                                    "index": 2
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "fn": {
+                              "names": [
+                                "value"
+                              ],
+                              "params": [
+                                {
+                                  "tvar": {
+                                    "index": 0
+                                  }
+                                }
+                              ],
+                              "ret": {
+                                "tvar": {
+                                  "index": 1
+                                }
+                              },
+                              "eff": [
+                                {
+                                  "rho": {
+                                    "index": 0
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ],
+                        "body": {
+                          "meth": {
+                            "dict": {
+                              "super": {
+                                "dict": {
+                                  "super": {
+                                    "dict": {
+                                      "var": {
+                                        "index": 4
+                                      }
+                                    },
+                                    "cls": "Applicative2"
+                                  }
+                                },
+                                "cls": "Functor2"
+                              }
+                            },
+                            "name": "map",
+                            "tys": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 1
+                                }
+                              },
+                              {
+                                "tvar": {
+                                  "index": 2
+                                }
+                              }
+                            ],
+                            "effs": [
+                              [
+                                {
+                                  "rho": {
+                                    "index": 0
+                                  }
+                                }
+                              ]
+                            ],
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 1
+                                }
+                              },
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "Result-pure (fn:222)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "effParams": [],
+                  "names": [
+                    "d"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "ctor": {
+                            "head": {
+                              "data": {
+                                "name": "Result"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "base": {
+                            "name": "String"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "Result",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "base": {
+                                  "name": "String"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "methName": {
+                                "dict": {
+                                  "super": {
+                                    "dict": {
+                                      "local": {
+                                        "index": 0
+                                      }
+                                    },
+                                    "cls": "Applicative2"
+                                  }
+                                },
+                                "name": "pure",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  },
+                                  {
+                                    "base": {
+                                      "name": "String"
+                                    }
+                                  }
+                                ],
+                                "effs": [],
+                                "dicts": [],
+                                "names": [
+                                  "x"
+                                ],
+                                "params": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ret": {
+                                  "data": {
+                                    "name": "Result",
+                                    "args": [
+                                      {
+                                        "base": {
+                                          "name": "Integer"
+                                        }
+                                      },
+                                      {
+                                        "base": {
+                                          "name": "String"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "eff": [],
+                                "ranges": []
+                              }
+                            },
+                            "labels": [
+                              "x"
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "integer": {
+                                      "value": 7
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "effParams": [],
+                  "names": [
+                    "d"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "ctor": {
+                            "head": {
+                              "data": {
+                                "name": "Result"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "Result",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "base": {
+                            "name": "String"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "meth": {
+                    "dict": {
+                      "super": {
+                        "dict": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "cls": "Applicative2"
+                      }
+                    },
+                    "name": "pure",
+                    "tys": [
+                      {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    ],
+                    "effs": [],
+                    "args": [
+                      {
+                        "const": {
+                          "value": {
+                            "integer": {
+                              "value": 7
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "ranges": []
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "UserResult-pure (fn:223)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "effParams": [],
+                  "names": [
+                    "d"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "ctor": {
+                            "head": {
+                              "data": {
+                                "name": "UserResult"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "UserResult",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "base": {
+                            "name": "String"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "data": {
+                            "name": "UserResult",
+                            "args": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              },
+                              {
+                                "base": {
+                                  "name": "String"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "methName": {
+                                "dict": {
+                                  "super": {
+                                    "dict": {
+                                      "local": {
+                                        "index": 0
+                                      }
+                                    },
+                                    "cls": "Applicative2"
+                                  }
+                                },
+                                "name": "pure",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  },
+                                  {
+                                    "base": {
+                                      "name": "String"
+                                    }
+                                  }
+                                ],
+                                "effs": [],
+                                "dicts": [],
+                                "names": [
+                                  "x"
+                                ],
+                                "params": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ret": {
+                                  "data": {
+                                    "name": "UserResult",
+                                    "args": [
+                                      {
+                                        "base": {
+                                          "name": "Integer"
+                                        }
+                                      },
+                                      {
+                                        "base": {
+                                          "name": "String"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "eff": [],
+                                "ranges": []
+                              }
+                            },
+                            "labels": [
+                              "x"
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "integer": {
+                                      "value": 7
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "effParams": [],
+                  "names": [
+                    "d"
+                  ],
+                  "params": [
+                    {
+                      "dict": {
+                        "cls": "Monad2",
+                        "arg": {
+                          "ctor": {
+                            "head": {
+                              "data": {
+                                "name": "UserResult"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "data": {
+                      "name": "UserResult",
+                      "args": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        {
+                          "base": {
+                            "name": "String"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "meth": {
+                    "dict": {
+                      "super": {
+                        "dict": {
+                          "var": {
+                            "index": 0
+                          }
+                        },
+                        "cls": "Applicative2"
+                      }
+                    },
+                    "name": "pure",
+                    "tys": [
+                      {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    ],
+                    "effs": [],
+                    "args": [
+                      {
+                        "const": {
+                          "value": {
+                            "integer": {
+                              "value": 7
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "ranges": []
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        }
+      ],
+      "constants": [],
+      "ops": [
+        {
+          "name": "ask",
+          "eff": "Ask",
+          "header": {
+            "tparams": [],
+            "neffs": 0,
+            "names": [
+              "question"
+            ],
+            "params": [
+              {
+                "base": {
+                  "name": "Integer"
+                }
+              }
+            ],
+            "ret": {
+              "base": {
+                "name": "Integer"
+              }
+            },
+            "eff": [
+              {
+                "name": {
+                  "value": "Ask",
+                  "ix": {
+                    "fixed": "top"
+                  }
+                }
+              }
+            ],
+            "effParams": [],
+            "tparamKinds": [],
+            "rangeParams": [],
+            "proofSteps": null
+          },
+          "dictParams": [],
+          "effectKind": "ordinary",
+          "declaredRange": {
+            "fixed": "top"
+          }
+        },
+        {
+          "name": "echo",
+          "eff": "Echo",
+          "effectKind": "ordinary",
+          "dictParams": [
+            [
+              "Show",
+              0
+            ]
+          ],
+          "header": {
+            "tparams": [
+              [
+                false,
+                false
+              ]
+            ],
+            "neffs": 0,
+            "names": [
+              "%dict1",
+              "value"
+            ],
+            "params": [
+              {
+                "dict": {
+                  "cls": "Show",
+                  "arg": {
+                    "tvar": {
+                      "index": 0
+                    }
+                  }
+                }
+              },
+              {
+                "tvar": {
+                  "index": 0
+                }
+              }
+            ],
+            "ret": {
+              "tvar": {
+                "index": 0
+              }
+            },
+            "eff": [
+              {
+                "name": {
+                  "value": "Echo",
+                  "ix": {
+                    "fixed": "top"
+                  }
+                }
+              }
+            ],
+            "effParams": [],
+            "tparamKinds": [
+              "value"
+            ],
+            "rangeParams": [],
+            "proofSteps": null
+          },
+          "declaredRange": {
+            "fixed": "top"
+          }
+        }
+      ],
+      "effects": [
+        {
+          "name": "Ask",
+          "ops": [
+            "ask"
+          ],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        },
+        {
+          "name": "Echo",
+          "ops": [
+            "echo"
+          ],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        }
+      ],
+      "primOps": [
+        {
+          "name": "Console.writeLine",
+          "names": [
+            "text"
+          ],
+          "arity": 1,
+          "ntys": 0,
+          "effectKind": "ordinary"
+        }
+      ],
+      "classes": [
+        {
+          "name": "Show",
+          "supers": [],
+          "methods": [
+            {
+              "name": "show",
+              "header": {
+                "tparams": [],
+                "neffs": 0,
+                "names": [
+                  "x"
+                ],
+                "params": [
+                  {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  }
+                ],
+                "ret": {
+                  "base": {
+                    "name": "Integer"
+                  }
+                },
+                "eff": [],
+                "effParams": [],
+                "tparamKinds": [],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": "value"
+        },
+        {
+          "name": "Functor2",
+          "supers": [],
+          "methods": [
+            {
+              "name": "map",
+              "header": {
+                "tparams": [
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ]
+                ],
+                "neffs": 1,
+                "effParams": [
+                  {
+                    "noFail": false
+                  }
+                ],
+                "names": [
+                  "x",
+                  "f"
+                ],
+                "params": [
+                  {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "tvar": {
+                          "index": 1
+                        }
+                      },
+                      "eff": [
+                        {
+                          "rho": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "ret": {
+                  "tapp": {
+                    "index": 3,
+                    "args": [
+                      {
+                        "tvar": {
+                          "index": 1
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 2
+                        }
+                      }
+                    ]
+                  }
+                },
+                "eff": [
+                  {
+                    "rho": {
+                      "index": 0
+                    }
+                  }
+                ],
+                "tparamKinds": [
+                  "value",
+                  "value",
+                  "value"
+                ],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": {
+            "constructor": {
+              "arity": 2
+            }
+          }
+        },
+        {
+          "name": "Applicative2",
+          "supers": [
+            "Functor2"
+          ],
+          "methods": [
+            {
+              "name": "pure",
+              "header": {
+                "tparams": [
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ]
+                ],
+                "neffs": 0,
+                "effParams": [],
+                "names": [
+                  "x"
+                ],
+                "params": [
+                  {
+                    "tvar": {
+                      "index": 0
+                    }
+                  }
+                ],
+                "ret": {
+                  "tapp": {
+                    "index": 2,
+                    "args": [
+                      {
+                        "tvar": {
+                          "index": 0
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 1
+                        }
+                      }
+                    ]
+                  }
+                },
+                "eff": [],
+                "tparamKinds": [
+                  "value",
+                  "value"
+                ],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            },
+            {
+              "name": "apply",
+              "header": {
+                "tparams": [
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ]
+                ],
+                "neffs": 1,
+                "effParams": [
+                  {
+                    "noFail": false
+                  }
+                ],
+                "names": [
+                  "fs",
+                  "x"
+                ],
+                "params": [
+                  {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "fn": {
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "tvar": {
+                                  "index": 0
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            "eff": [
+                              {
+                                "rho": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "ret": {
+                  "tapp": {
+                    "index": 3,
+                    "args": [
+                      {
+                        "tvar": {
+                          "index": 1
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 2
+                        }
+                      }
+                    ]
+                  }
+                },
+                "eff": [
+                  {
+                    "rho": {
+                      "index": 0
+                    }
+                  }
+                ],
+                "tparamKinds": [
+                  "value",
+                  "value",
+                  "value"
+                ],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": {
+            "constructor": {
+              "arity": 2
+            }
+          }
+        },
+        {
+          "name": "Monad2",
+          "supers": [
+            "Applicative2"
+          ],
+          "methods": [
+            {
+              "name": "flatMap",
+              "header": {
+                "tparams": [
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ],
+                  [
+                    false,
+                    false
+                  ]
+                ],
+                "neffs": 1,
+                "effParams": [
+                  {
+                    "noFail": false
+                  }
+                ],
+                "names": [
+                  "x",
+                  "f"
+                ],
+                "params": [
+                  {
+                    "tapp": {
+                      "index": 3,
+                      "args": [
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        },
+                        {
+                          "tvar": {
+                            "index": 2
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "tvar": {
+                            "index": 0
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "tapp": {
+                          "index": 3,
+                          "args": [
+                            {
+                              "tvar": {
+                                "index": 1
+                              }
+                            },
+                            {
+                              "tvar": {
+                                "index": 2
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "eff": [
+                        {
+                          "rho": {
+                            "index": 0
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "ret": {
+                  "tapp": {
+                    "index": 3,
+                    "args": [
+                      {
+                        "tvar": {
+                          "index": 1
+                        }
+                      },
+                      {
+                        "tvar": {
+                          "index": 2
+                        }
+                      }
+                    ]
+                  }
+                },
+                "eff": [
+                  {
+                    "rho": {
+                      "index": 0
+                    }
+                  }
+                ],
+                "tparamKinds": [
+                  "value",
+                  "value",
+                  "value"
+                ],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": {
+            "constructor": {
+              "arity": 2
+            }
+          }
+        }
+      ],
+      "impls": [
+        {
+          "name": "ShowInt",
+          "tparams": [],
+          "dictParams": [],
+          "cls": "Show",
+          "target": {
+            "base": {
+              "name": "Integer"
+            }
+          }
+        }
+      ],
+      "dataTypes": [
+        {
+          "name": "PosPair",
+          "typeName": "PosPair",
+          "isRecord": false,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "PosPair",
+              "PosPair"
+            ]
+          ]
+        },
+        {
+          "name": "Fixture.Pair",
+          "typeName": "Pair",
+          "isRecord": true,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Fixture.Pair",
+              "Pair"
+            ]
+          ]
+        },
+        {
+          "name": "UserResult",
+          "typeName": "UserResult",
+          "isRecord": false,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "User.Ok",
+              "User.Ok"
+            ],
+            [
+              "User.Error",
+              "User.Error"
+            ]
+          ]
+        }
+      ],
+      "aliases": [],
+      "records": [],
+      "testers": [],
+      "externals": [],
+      "logicCertificates": [],
+      "candidates": [],
+      "scopeAcceptance": {
+        "patterns": [],
+        "hosts": [],
+        "limits": {
+          "body": {
+            "operations": 1000000,
+            "items": 1000000
+          },
+          "whole": {
+            "operations": 10000000,
+            "items": 10000000
+          }
+        }
+      },
+      "issuerEffects": [],
+      "handlerObservations": []
+    }
+  ],
+  "annotations": {
+    "tailMatch": [
+      0,
+      0
+    ]
+  }
+}

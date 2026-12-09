@@ -1,0 +1,1714 @@
+{
+  "version": 21,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-batch2",
+      "excluded": [],
+      "definitions": [
+        {
+          "name": "implementation (fn:8)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "x"
+                  ],
+                  "params": [
+                    {
+                      "base": {
+                        "name": "Integer"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "local": {
+                            "index": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": "ShowInt",
+                "method": "show",
+                "supers": [],
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ],
+                "package": "author"
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [
+                    "x"
+                  ],
+                  "params": [
+                    {
+                      "base": {
+                        "name": "Integer"
+                      }
+                    }
+                  ],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "var": {
+                        "index": 0
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:101)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "raise": {
+                                "result": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "error": {
+                                  "base": {
+                                    "name": "String"
+                                  }
+                                }
+                              }
+                            },
+                            "labels": [
+                              null
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "string": {
+                                      "value": "bad"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "letIn": {
+                    "bound": {
+                      "ret": {
+                        "value": {
+                          "raise": {
+                            "result": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "error": {
+                              "base": {
+                                "name": "String"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "const": {
+                                "value": {
+                                  "string": {
+                                    "value": "bad"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "app": {
+                            "callee": {
+                              "var": {
+                                "index": 1
+                              }
+                            },
+                            "args": [
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:102)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "handleFail": {
+                            "error": {
+                              "base": {
+                                "name": "String"
+                              }
+                            },
+                            "result": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "body": {
+                              "last": {
+                                "expr": {
+                                  "call": {
+                                    "callee": {
+                                      "raise": {
+                                        "result": {
+                                          "base": {
+                                            "name": "Integer"
+                                          }
+                                        },
+                                        "error": {
+                                          "base": {
+                                            "name": "String"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "labels": [
+                                      null
+                                    ],
+                                    "positions": [
+                                      0
+                                    ],
+                                    "args": [
+                                      {
+                                        "literal": {
+                                          "value": {
+                                            "string": {
+                                              "value": "bad"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "clause": {
+                              "last": {
+                                "expr": {
+                                  "literal": {
+                                    "value": {
+                                      "integer": {
+                                        "value": 7
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "handle": {
+                    "body": {
+                      "letIn": {
+                        "bound": {
+                          "ret": {
+                            "value": {
+                              "raise": {
+                                "result": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "error": {
+                                  "base": {
+                                    "name": "String"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "body": {
+                          "letIn": {
+                            "bound": {
+                              "ret": {
+                                "value": {
+                                  "const": {
+                                    "value": {
+                                      "string": {
+                                        "value": "bad"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "body": {
+                              "app": {
+                                "callee": {
+                                  "var": {
+                                    "index": 1
+                                  }
+                                },
+                                "args": [
+                                  {
+                                    "var": {
+                                      "index": 0
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "clauses": [
+                      {
+                        "op": "fail",
+                        "arity": 1,
+                        "ntys": 1,
+                        "dictCount": 0,
+                        "failureType": {
+                          "base": {
+                            "name": "String"
+                          }
+                        },
+                        "body": {
+                          "ret": {
+                            "value": {
+                              "const": {
+                                "value": {
+                                  "integer": {
+                                    "value": 7
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "nranges": 0
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:103)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 1,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    },
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "effParams": [
+                    {
+                      "noFail": true
+                    }
+                  ],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "literal": {
+                            "value": {
+                              "integer": {
+                                "value": 7
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 1,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "kind": "fail",
+                      "error": {
+                        "base": {
+                          "name": "String"
+                        }
+                      }
+                    },
+                    {
+                      "rho": {
+                        "index": 0
+                      }
+                    }
+                  ],
+                  "effParams": [
+                    {
+                      "noFail": true
+                    }
+                  ],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "const": {
+                        "value": {
+                          "integer": {
+                            "value": 7
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:104)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "call": {
+                            "callee": {
+                              "opDicts": {
+                                "name": "echo",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "dicts": [
+                                  {
+                                    "impl": {
+                                      "name": "ShowInt",
+                                      "tys": [],
+                                      "args": []
+                                    }
+                                  }
+                                ],
+                                "names": [
+                                  "value"
+                                ],
+                                "params": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ret": {
+                                  "base": {
+                                    "name": "Integer"
+                                  }
+                                },
+                                "eff": [
+                                  {
+                                    "name": {
+                                      "value": "Echo",
+                                      "ix": {
+                                        "fixed": "top"
+                                      }
+                                    }
+                                  }
+                                ],
+                                "ranges": []
+                              }
+                            },
+                            "labels": [
+                              null
+                            ],
+                            "positions": [
+                              0
+                            ],
+                            "args": [
+                              {
+                                "literal": {
+                                  "value": {
+                                    "integer": {
+                                      "value": 3
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "app": {
+                    "callee": {
+                      "op": {
+                        "name": "echo",
+                        "tys": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ],
+                        "ranges": []
+                      }
+                    },
+                    "args": [
+                      {
+                        "dict": {
+                          "name": "ShowInt",
+                          "tys": [],
+                          "args": []
+                        }
+                      },
+                      {
+                        "const": {
+                          "value": {
+                            "integer": {
+                              "value": 3
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "batch2 (fn:105)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      "eff": [
+                        {
+                          "name": {
+                            "value": "Echo",
+                            "ix": {
+                              "fixed": "top"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "fn": {
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "eff": [
+                              {
+                                "name": {
+                                  "value": "Echo",
+                                  "ix": {
+                                    "fixed": "top"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "inner": {
+                          "opDicts": {
+                            "name": "echo",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "dicts": [
+                              {
+                                "impl": {
+                                  "name": "ShowInt",
+                                  "tys": [],
+                                  "args": []
+                                }
+                              }
+                            ],
+                            "names": [
+                              "value"
+                            ],
+                            "params": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ret": {
+                              "base": {
+                                "name": "Integer"
+                              }
+                            },
+                            "eff": [
+                              {
+                                "name": {
+                                  "value": "Echo",
+                                  "ix": {
+                                    "fixed": "top"
+                                  }
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "fn": {
+                      "names": [
+                        "value"
+                      ],
+                      "params": [
+                        {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        }
+                      ],
+                      "ret": {
+                        "base": {
+                          "name": "Integer"
+                        }
+                      },
+                      "eff": [
+                        {
+                          "name": {
+                            "value": "Echo",
+                            "ix": {
+                              "fixed": "top"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "ret": {
+                    "value": {
+                      "lam": {
+                        "names": [
+                          "value"
+                        ],
+                        "params": [
+                          {
+                            "base": {
+                              "name": "Integer"
+                            }
+                          }
+                        ],
+                        "body": {
+                          "app": {
+                            "callee": {
+                              "op": {
+                                "name": "echo",
+                                "tys": [
+                                  {
+                                    "base": {
+                                      "name": "Integer"
+                                    }
+                                  }
+                                ],
+                                "ranges": []
+                              }
+                            },
+                            "args": [
+                              {
+                                "dict": {
+                                  "name": "ShowInt",
+                                  "tys": [],
+                                  "args": []
+                                }
+                              },
+                              {
+                                "var": {
+                                  "index": 0
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        },
+        {
+          "name": "handler (fn:106)",
+          "scope": {
+            "inScope": {
+              "surface": {
+                "effectiveProofSteps": null,
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "last": {
+                    "expr": {
+                      "returnE": {
+                        "ret": {
+                          "base": {
+                            "name": "Integer"
+                          }
+                        },
+                        "inner": {
+                          "handleE": {
+                            "body": {
+                              "last": {
+                                "expr": {
+                                  "call": {
+                                    "callee": {
+                                      "opDicts": {
+                                        "name": "echo",
+                                        "tys": [
+                                          {
+                                            "base": {
+                                              "name": "Integer"
+                                            }
+                                          }
+                                        ],
+                                        "dicts": [
+                                          {
+                                            "impl": {
+                                              "name": "ShowInt",
+                                              "tys": [],
+                                              "args": []
+                                            }
+                                          }
+                                        ],
+                                        "names": [
+                                          "value"
+                                        ],
+                                        "params": [
+                                          {
+                                            "base": {
+                                              "name": "Integer"
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "base": {
+                                            "name": "Integer"
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "Echo",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "ranges": []
+                                      }
+                                    },
+                                    "labels": [
+                                      null
+                                    ],
+                                    "positions": [
+                                      0
+                                    ],
+                                    "args": [
+                                      {
+                                        "literal": {
+                                          "value": {
+                                            "integer": {
+                                              "value": 3
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "clauses": [
+                              {
+                                "op": {
+                                  "user": {
+                                    "name": "echo"
+                                  }
+                                },
+                                "arity": 1,
+                                "ntys": 1,
+                                "dictCount": 1,
+                                "failureType": null,
+                                "body": {
+                                  "discard": {
+                                    "expr": {
+                                      "opDicts": {
+                                        "name": "echo",
+                                        "tys": [
+                                          {
+                                            "tvar": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ],
+                                        "dicts": [
+                                          {
+                                            "clause": {
+                                              "outer": 0,
+                                              "arity": 1,
+                                              "dictCount": 1,
+                                              "constraint": 0,
+                                              "depth": 0
+                                            }
+                                          }
+                                        ],
+                                        "names": [
+                                          "value"
+                                        ],
+                                        "params": [
+                                          {
+                                            "tvar": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ],
+                                        "ret": {
+                                          "tvar": {
+                                            "index": 0
+                                          }
+                                        },
+                                        "eff": [
+                                          {
+                                            "name": {
+                                              "value": "Echo",
+                                              "ix": {
+                                                "fixed": "top"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "ranges": []
+                                      }
+                                    },
+                                    "rest": {
+                                      "last": {
+                                        "expr": {
+                                          "resume": {
+                                            "index": 0,
+                                            "inner": {
+                                              "local": {
+                                                "index": 1
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "nranges": 0
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "dictParams": [],
+                "implementation": null,
+                "method": null,
+                "supers": [],
+                "package": "author",
+                "coverageView": [
+                  "Benitoite.IOErrorKind.IOErrorKind",
+                  "Benitoite.NetworkErrorKind.NetworkErrorKind",
+                  "Benitoite.Json.ParseError",
+                  "Benitoite.Csv.ParseError",
+                  "Benitoite.Json.Codec.ConversionError"
+                ]
+              },
+              "core": {
+                "header": {
+                  "tparams": [],
+                  "neffs": 0,
+                  "names": [],
+                  "params": [],
+                  "ret": {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  },
+                  "eff": [],
+                  "effParams": [],
+                  "tparamKinds": [],
+                  "rangeParams": [],
+                  "proofSteps": null
+                },
+                "body": {
+                  "handle": {
+                    "body": {
+                      "app": {
+                        "callee": {
+                          "op": {
+                            "name": "echo",
+                            "tys": [
+                              {
+                                "base": {
+                                  "name": "Integer"
+                                }
+                              }
+                            ],
+                            "ranges": []
+                          }
+                        },
+                        "args": [
+                          {
+                            "dict": {
+                              "name": "ShowInt",
+                              "tys": [],
+                              "args": []
+                            }
+                          },
+                          {
+                            "const": {
+                              "value": {
+                                "integer": {
+                                  "value": 3
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "clauses": [
+                      {
+                        "op": {
+                          "user": {
+                            "name": "echo"
+                          }
+                        },
+                        "arity": 2,
+                        "ntys": 1,
+                        "dictCount": 1,
+                        "failureType": null,
+                        "body": {
+                          "letIn": {
+                            "bound": {
+                              "ret": {
+                                "value": {
+                                  "lam": {
+                                    "names": [
+                                      "value"
+                                    ],
+                                    "params": [
+                                      {
+                                        "tvar": {
+                                          "index": 0
+                                        }
+                                      }
+                                    ],
+                                    "body": {
+                                      "app": {
+                                        "callee": {
+                                          "op": {
+                                            "name": "echo",
+                                            "tys": [
+                                              {
+                                                "tvar": {
+                                                  "index": 0
+                                                }
+                                              }
+                                            ],
+                                            "ranges": []
+                                          }
+                                        },
+                                        "args": [
+                                          {
+                                            "var": {
+                                              "index": 3
+                                            }
+                                          },
+                                          {
+                                            "var": {
+                                              "index": 0
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "body": {
+                              "letIn": {
+                                "bound": {
+                                  "ret": {
+                                    "value": {
+                                      "var": {
+                                        "index": 2
+                                      }
+                                    }
+                                  }
+                                },
+                                "body": {
+                                  "resume": {
+                                    "index": 2,
+                                    "value": {
+                                      "var": {
+                                        "index": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "nranges": 0
+                      }
+                    ]
+                  }
+                },
+                "lambdaEffects": [
+                  [
+                    {
+                      "name": {
+                        "value": "Echo",
+                        "ix": {
+                          "fixed": "top"
+                        }
+                      }
+                    }
+                  ]
+                ],
+                "supers": []
+              }
+            }
+          },
+          "annotations": {}
+        }
+      ],
+      "constants": [],
+      "ops": [
+        {
+          "name": "ask",
+          "eff": "Ask",
+          "header": {
+            "tparams": [],
+            "neffs": 0,
+            "names": [
+              "question"
+            ],
+            "params": [
+              {
+                "base": {
+                  "name": "Integer"
+                }
+              }
+            ],
+            "ret": {
+              "base": {
+                "name": "Integer"
+              }
+            },
+            "eff": [
+              {
+                "name": {
+                  "value": "Ask",
+                  "ix": {
+                    "fixed": "top"
+                  }
+                }
+              }
+            ],
+            "effParams": [],
+            "tparamKinds": [],
+            "rangeParams": [],
+            "proofSteps": null
+          },
+          "dictParams": [],
+          "effectKind": "ordinary",
+          "declaredRange": {
+            "fixed": "top"
+          }
+        },
+        {
+          "name": "echo",
+          "eff": "Echo",
+          "effectKind": "ordinary",
+          "dictParams": [
+            [
+              "Show",
+              0
+            ]
+          ],
+          "header": {
+            "tparams": [
+              [
+                false,
+                false
+              ]
+            ],
+            "neffs": 0,
+            "names": [
+              "%dict1",
+              "value"
+            ],
+            "params": [
+              {
+                "dict": {
+                  "cls": "Show",
+                  "arg": {
+                    "tvar": {
+                      "index": 0
+                    }
+                  }
+                }
+              },
+              {
+                "tvar": {
+                  "index": 0
+                }
+              }
+            ],
+            "ret": {
+              "tvar": {
+                "index": 0
+              }
+            },
+            "eff": [
+              {
+                "name": {
+                  "value": "Echo",
+                  "ix": {
+                    "fixed": "top"
+                  }
+                }
+              }
+            ],
+            "effParams": [],
+            "tparamKinds": [
+              "value"
+            ],
+            "rangeParams": [],
+            "proofSteps": null
+          },
+          "declaredRange": {
+            "fixed": "top"
+          }
+        }
+      ],
+      "effects": [
+        {
+          "name": "Ask",
+          "ops": [
+            "ask"
+          ],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        },
+        {
+          "name": "Echo",
+          "ops": [
+            "echo"
+          ],
+          "issuers": [],
+          "declaredRange": {
+            "fixed": "top"
+          }
+        }
+      ],
+      "primOps": [
+        {
+          "name": "Console.writeLine",
+          "names": [
+            "text"
+          ],
+          "arity": 1,
+          "ntys": 0,
+          "effectKind": "ordinary"
+        }
+      ],
+      "classes": [
+        {
+          "name": "Show",
+          "supers": [],
+          "methods": [
+            {
+              "name": "show",
+              "header": {
+                "tparams": [],
+                "neffs": 0,
+                "names": [
+                  "x"
+                ],
+                "params": [
+                  {
+                    "base": {
+                      "name": "Integer"
+                    }
+                  }
+                ],
+                "ret": {
+                  "base": {
+                    "name": "Integer"
+                  }
+                },
+                "eff": [],
+                "effParams": [],
+                "tparamKinds": [],
+                "rangeParams": [],
+                "proofSteps": null
+              }
+            }
+          ],
+          "argumentKind": "value"
+        }
+      ],
+      "impls": [
+        {
+          "name": "ShowInt",
+          "tparams": [],
+          "dictParams": [],
+          "cls": "Show",
+          "target": {
+            "base": {
+              "name": "Integer"
+            }
+          }
+        }
+      ],
+      "dataTypes": [
+        {
+          "name": "PosPair",
+          "typeName": "PosPair",
+          "isRecord": false,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "PosPair",
+              "PosPair"
+            ]
+          ]
+        },
+        {
+          "name": "Fixture.Pair",
+          "typeName": "Pair",
+          "isRecord": true,
+          "extensible": false,
+          "package": "author",
+          "builtin": "ordinary",
+          "constructors": [
+            [
+              "Fixture.Pair",
+              "Pair"
+            ]
+          ]
+        }
+      ],
+      "aliases": [],
+      "records": [],
+      "testers": [],
+      "externals": [],
+      "logicCertificates": [],
+      "candidates": [],
+      "scopeAcceptance": {
+        "patterns": [],
+        "hosts": [],
+        "limits": {
+          "body": {
+            "operations": 1000000,
+            "items": 1000000
+          },
+          "whole": {
+            "operations": 10000000,
+            "items": 10000000
+          }
+        }
+      },
+      "issuerEffects": [],
+      "handlerObservations": []
+    }
+  ],
+  "annotations": {
+    "tailMatch": [
+      0,
+      0
+    ]
+  }
+}

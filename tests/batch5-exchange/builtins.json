@@ -1,0 +1,100 @@
+{
+  "version": 10,
+  "standardTable": {
+    "revision": 1,
+    "profile": "default",
+    "digest": "ae951e95ccc1918a55b98bd614b8dfcc2a217bf2799b8a2714794d9d3310bc2c"
+  },
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-batch5",
+      "primitives": [
+        {
+          "name": "%Format.Integer",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Integer8",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Integer16",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Integer32",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Byte",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.UnsignedInteger16",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.UnsignedInteger32",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.UnsignedInteger64",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Float",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Float32",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Decimal",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.String",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Character",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%Format.Boolean",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "%String.add",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
+          "name": "Integer.toString",
+          "kind": "primitive",
+          "owner": null
+        }
+      ],
+      "effects": [
+        "State"
+      ],
+      "dataDecls": []
+    }
+  ]
+}

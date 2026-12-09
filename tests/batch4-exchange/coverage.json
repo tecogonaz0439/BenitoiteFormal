@@ -1,0 +1,247 @@
+{
+  "version": 8,
+  "seedXor": 0,
+  "randomCases": 0,
+  "boundaryCases": 6,
+  "kinds": {},
+  "cases": [
+    {
+      "name": "function-contract",
+      "decls": [],
+      "ty": {
+        "kind": "function",
+        "names": [
+          "value"
+        ],
+        "params": [
+          {
+            "kind": "integer",
+            "args": []
+          }
+        ],
+        "ret": {
+          "kind": "integer",
+          "args": []
+        },
+        "eff": [
+          {
+            "kind": "fail",
+            "error": {
+              "base": {
+                "name": "String"
+              }
+            }
+          }
+        ]
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "wild"
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "wild"
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "integer",
+      "decls": [],
+      "ty": {
+        "kind": "integer",
+        "args": []
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "wild"
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "wild"
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "character-full",
+      "decls": [],
+      "ty": {
+        "kind": "character",
+        "args": []
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "characterRange",
+              "lo": 0,
+              "hi": 1114111
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "characterRange",
+        "lo": 0,
+        "hi": 1114111
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "integer-full",
+      "decls": [],
+      "ty": {
+        "kind": "integer",
+        "args": []
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "integerRange",
+              "lo": -9223372036854775808,
+              "hi": 9223372036854775807
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "integerRange",
+        "lo": -9223372036854775808,
+        "hi": 9223372036854775807
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "integer-split",
+      "decls": [],
+      "ty": {
+        "kind": "integer",
+        "args": []
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "integerRange",
+              "lo": -9223372036854775808,
+              "hi": -1
+            }
+          ]
+        },
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "integerRange",
+              "lo": 0,
+              "hi": 9223372036854775807
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "integerRange",
+        "lo": -9223372036854775808,
+        "hi": 9223372036854775807
+      },
+      "expected": {
+        "exhaustive": true,
+        "uncovered": null,
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    },
+    {
+      "name": "integer-hole",
+      "decls": [],
+      "ty": {
+        "kind": "integer",
+        "args": []
+      },
+      "arms": [
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "integerRange",
+              "lo": -9223372036854775808,
+              "hi": -1
+            }
+          ]
+        },
+        {
+          "guarded": false,
+          "alts": [
+            {
+              "kind": "integerRange",
+              "lo": 1,
+              "hi": 9223372036854775807
+            }
+          ]
+        }
+      ],
+      "pattern": {
+        "kind": "integerRange",
+        "lo": -9223372036854775808,
+        "hi": 9223372036854775807
+      },
+      "expected": {
+        "exhaustive": false,
+        "uncovered": "_",
+        "unreachable": []
+      },
+      "irrefutable": true,
+      "irrefutableWitness": null,
+      "coverageView": [],
+      "package": "author"
+    }
+  ]
+}

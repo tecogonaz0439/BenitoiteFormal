@@ -1,0 +1,149 @@
+{
+  "version": 9,
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-extensible",
+      "matches": [
+        {
+          "node": 0,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "data": {
+              "name": "Kind",
+              "args": []
+            }
+          },
+          "arms": [
+            {
+              "guarded": false,
+              "alts": [
+                {
+                  "con": {
+                    "name": "Only",
+                    "args": []
+                  }
+                }
+              ]
+            }
+          ],
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        },
+        {
+          "node": 1,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "data": {
+              "name": "Kind",
+              "args": []
+            }
+          },
+          "arms": [
+            {
+              "guarded": false,
+              "alts": [
+                {
+                  "con": {
+                    "name": "Only",
+                    "args": []
+                  }
+                }
+              ]
+            },
+            {
+              "guarded": false,
+              "alts": [
+                "wild"
+              ]
+            }
+          ],
+          "coverageView": [
+            "Kind",
+            "Rec",
+            "Unused",
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "external"
+        },
+        {
+          "node": 2,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "data": {
+              "name": "Rec",
+              "args": []
+            }
+          },
+          "arms": [
+            {
+              "guarded": false,
+              "alts": [
+                {
+                  "con": {
+                    "name": "Rec",
+                    "args": [
+                      "wild"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "guarded": false,
+              "alts": [
+                "wild"
+              ]
+            }
+          ],
+          "coverageView": [
+            "Kind",
+            "Rec",
+            "Unused",
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "external"
+        }
+      ],
+      "bindings": [
+        {
+          "node": 3,
+          "rangeParams": [],
+          "kind": "bind",
+          "ty": {
+            "data": {
+              "name": "Kind",
+              "args": []
+            }
+          },
+          "pattern": "wild",
+          "coverageView": [
+            "Kind",
+            "Rec",
+            "Unused",
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "external"
+        }
+      ]
+    }
+  ]
+}

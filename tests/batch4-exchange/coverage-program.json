@@ -1,0 +1,133 @@
+{
+  "version": 9,
+  "inputs": [
+    {
+      "group": "golden",
+      "name": "independent-batch4",
+      "matches": [
+        {
+          "node": 1,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "fn": {
+              "names": [
+                "value"
+              ],
+              "params": [
+                {
+                  "base": {
+                    "name": "Integer"
+                  }
+                }
+              ],
+              "ret": {
+                "base": {
+                  "name": "Integer"
+                }
+              },
+              "eff": [
+                {
+                  "kind": "fail",
+                  "error": {
+                    "base": {
+                      "name": "String"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "arms": [
+            {
+              "alts": [
+                "wild"
+              ],
+              "guarded": false
+            }
+          ],
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        },
+        {
+          "node": 3,
+          "rangeParams": [],
+          "scrutineeTy": {
+            "base": {
+              "name": "Integer"
+            }
+          },
+          "arms": [
+            {
+              "alts": [
+                {
+                  "range": {
+                    "lo": {
+                      "integer": {
+                        "value": -9223372036854775808
+                      }
+                    },
+                    "hi": {
+                      "integer": {
+                        "value": 9223372036854775807
+                      }
+                    }
+                  }
+                }
+              ],
+              "guarded": false
+            }
+          ],
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        }
+      ],
+      "bindings": [
+        {
+          "node": 2,
+          "rangeParams": [],
+          "kind": "bind",
+          "ty": {
+            "data": {
+              "name": "Fixture.Pair",
+              "args": []
+            }
+          },
+          "pattern": {
+            "record": {
+              "name": "Fixture.Pair",
+              "n": 2,
+              "positions": [
+                1,
+                0
+              ],
+              "args": [
+                "var",
+                "wild"
+              ]
+            }
+          },
+          "coverageView": [
+            "Benitoite.IOErrorKind.IOErrorKind",
+            "Benitoite.NetworkErrorKind.NetworkErrorKind",
+            "Benitoite.Json.ParseError",
+            "Benitoite.Csv.ParseError",
+            "Benitoite.Json.Codec.ConversionError"
+          ],
+          "package": "author"
+        }
+      ]
+    }
+  ]
+}
