@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.MainConfigTargets
 import Benitoite.Release.Refinement.MainConfigStepSound
+import Benitoite.Release.Refinement.ReturnMeaning
 
 /-! # 主な定理の公開の言明と、資源を扱わない旧の模型の埋込み
 
@@ -12,6 +13,7 @@ import Benitoite.Release.Refinement.MainConfigStepSound
 | 進行 | `ConfigProgressStatement` | `config_progress`（`MainProgress`） |
 | 一段・有限列の保存 | `ConfigPreservationStatement`・`ConfigStepsPreservationStatement` | `config_preservation`・`config_steps_preservation`（`MainTheorems`） |
 | 開始の型付け | 空の資源表の開始の構成 | `config_initial_typing`（`MainTheorems`） |
+| 正常な返却値の型（保存の系） | `ConfigReturnMeaningStatement` | `config_return_meaning`（`ReturnMeaning`） |
 | 実行関数の健全性 | `ConfigStepSoundStatement` | `config_step_sound`（`MainConfigStepSound`） |
 | エフェクトの健全性 | `ConfigEffectSoundnessStatement` | `config_effect_soundness`・`config_effect_soundness_resources`（`MainConfigEffects`）、`config_effect_soundness_noLamNames` |
 | 対象健全性 | `ConfigStepTargetStatement`・`ConfigReachableTargetStatement`・`ConfigReachableTargetEventStatement` | `config_step_target_sound`・`config_reachable_target_sound`・`config_reachable_target_sound_event`（`MainConfigTargets`） |
@@ -77,6 +79,9 @@ structure ProgramGuarantees (P : Program) (B : Builtins) (σ : PathEnv)
     InitialPrepared P B σ (.run q [] Store.empty) → q.RangesClosed → ∀ evs c,
     ConfigSteps P B σ reply (Config.initial q) evs c →
       (∀ ev c', ¬ ConfigStep P B σ reply c (some ev) c') ∧ ¬ UnhandledOp c.state
+  return_meaning : ∀ q A e, ClosureTy P B StoreTy.empty [] none q A e → StartCondition P B σ q →
+    ∀ evs c v, ConfigSteps P B σ reply (Config.initial q) evs c → c.state.NormalReturn v →
+      Ty.Annotation P [] [] A ∧ ValueMeaning P (fun _ => none) A v
 
 /-- 主定理の各前提を、同じ P/B/応答表について一度供給する。 -/
 theorem program_guarantees {P : Program} {B : Builtins} {reply : Builtins.StatefulResponses}
@@ -95,6 +100,7 @@ theorem program_guarantees {P : Program} {B : Builtins} {reply : Builtins.Statef
   reachable_target_sound := config_reachable_target_sound P B σ reply hP hPB hdecl hB
   reachable_target_sound_event := config_reachable_target_sound_event P B σ reply hP hPB hdecl hB
   effect_soundness_noLamNames := config_effect_soundness_noLamNames P B σ reply hP hPB hdecl hB
+  return_meaning := config_return_meaning P B σ reply hP hPB hdecl hB
 
 /-! ## 資源を扱わない旧の模型の埋込み -/
 

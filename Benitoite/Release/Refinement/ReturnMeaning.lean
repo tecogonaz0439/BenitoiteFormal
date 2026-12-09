@@ -12,6 +12,8 @@ import Benitoite.Release.Refinement.CoverageRefinement
 - 正常な返却 `State.NormalReturn s v` は、継続が空で値 `v` を返す実行の状態である。`State.Final` の第一の腕で
   あり、失敗（`error`）と終了（`exit`）の状態、操作や組み込みの呼出しで止まった状態（未処理のエフェクトを含む）、
   照合の途中の状態を含まない（`State.final_iff`・`State.NormalReturn.not_error`・`not_exit`・`not_app`）。
+  未処理のエフェクトで止まった状態（核の述語 `UnhandledOp`）でないことも、同じ述語で述べる
+  （`State.NormalReturn.not_unhandledOp`）。
 - 開始の構成は、開始の閉包の型 `A` を最終の結果型に固定して型付く（`ConfigTyR.initial_typing`）。
 - `StateTyR … A` で型付いた正常な返却の値は、閉じた型 `A` の意味 `ValueMeaning` を満たす
   （`StateTyR.normalReturn_meaning`）。
@@ -19,6 +21,11 @@ import Benitoite.Release.Refinement.CoverageRefinement
   （`Ty.Annotation P [] [] A`）であり、返却値が `A` の意味を満たすことを述べる。前提は構成の保存
   （`config_steps_preservation`）と開始の型付け（`config_initial_typing`）の前提と同じである。`A` が篩型
   `{v: a | p}` のときは、返却値が `a` の意味と述語 `p` を満たす（`config_return_refinement`）。
+- 主な定理の束 `ProgramGuarantees`（`MainConfigTheorems`）は、この言明を欄 `return_meaning` に持つ。
+
+ここでの開始の閉包は核の閉包である。表層の `main` の結果型は `Unit` か `Result[Unit,String]` に限られる
+（`Surface.MainReturn`）ので、篩型の読み方が意味を持つのは、篩型の結果を持つ関数の呼出しなどの核の開始の閉包である。
+空虚でない例は `ReturnMeaningExamples` に置く。
 -/
 namespace Benitoite.Release.Refinement
 noncomputable section
@@ -85,6 +92,11 @@ theorem State.NormalReturn.not_app {q k μ f ws v} (hv : q.view = .app f ws) :
   rw [hv] at hret
   cases hret
 
+/-- 正常な返却の状態は、未処理のエフェクトで止まった状態（核の述語 `UnhandledOp`）でない。 -/
+theorem State.NormalReturn.not_unhandledOp {s : State} {v : Val} (h : s.NormalReturn v) : ¬ UnhandledOp s := by
+  obtain ⟨q, μ, rfl, hv⟩ := h
+  simp [UnhandledOp, hv]
+
 /-- 開始の状態は、開始の閉包の型 `A` を最終の結果型に固定して型付く。末尾の効果は開始の閉包の効果である。 -/
 theorem StateTyR.initial_typing {P B σ q A e}
     (typed : ClosureTy P B StoreTy.empty [] none q A e) (start : StartCondition P B σ q) :
@@ -132,7 +144,10 @@ theorem config_return_meaning (P : Program) (B : Builtins) (σ : PathEnv)
   exact (h0.steps_preserved hP hPB hdecl hB hσ trace).1.normalReturn_meaning
     hP hPB hB.toCoreAssumptions returned
 
-/-- 開始の閉包の型が篩型 `{v: a | p}` のとき、正常な返却値は `a` の意味と述語 `p` を満たす。 -/
+/-- 開始の閉包の型が篩型 `{v: a | p}` のとき、正常な返却値は `a` の意味と述語 `p` を満たす。閉包の型付けの結果型は、
+捕捉で閉じる `closeTyAt` を通って正規形になる（`Ty.subst_values_of_wf_zero`）ので、この前提が満たせるのは `{v: a | p}` が正規形の
+ときである。正規形でない篩型の表記（入れ子の篩、述語が `truth` の篩など）は、`config_return_meaning` と
+`ValueMeaning.norm_iff` で読む。 -/
 theorem config_return_refinement {P B σ reply q a p e evs c v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
     (hB : B.StatefulCoreAssumptions P reply)

@@ -107,6 +107,8 @@ run_cmd do
 #print axioms Benitoite.Release.Refinement.config_step_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound_event
+#print axioms Benitoite.Release.Refinement.config_return_meaning
+#print axioms Benitoite.Release.Refinement.config_return_refinement
 #print axioms Benitoite.Release.Refinement.Surface.desugar_typed
 #print axioms Benitoite.Release.Refinement.Surface.surface_config_effect_soundness
 #print axioms Benitoite.Release.Refinement.Surface.surface_config_target_sound

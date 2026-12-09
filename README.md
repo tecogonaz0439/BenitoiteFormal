@@ -70,7 +70,7 @@ The axiom confirmation mainly consists of an audit over all constants of `Benito
 BENITOITE_TYPE_AUDIT_AXIOMS_ONLY=1 lake env lean -M 12288 tests/refinement_type_audit.lean
 ```
 
-In addition, the main theorems and main lemmas are passed by name to `#print axioms`. The list consists of the main theorems of the core with refinements and the surface ([07-04 "Properties proved"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#properties-proved)), the main lemmas supporting them (the mutual induction of Property 1, the soundness of the checker, acceptance, and exhaustiveness, the connection between the local analysis of Scope and the evaluation of the accepted body, the preservation of the builder's leaves and cells, the equivalence of the decision for the interpolation part, and the preparation of exchange inputs), the example of `main` that satisfies the premises of surface target soundness (`TargetReachExamples.main_reach`), the runtime corollaries of unreachable alternatives, the uniqueness of the destination of explicit widening, and the concrete examples of scoped upper bounds and the counterexamples of rules with the clause index allowance removed.
+In addition, the main theorems and main lemmas are passed by name to `#print axioms`. The list consists of the main theorems of the core with refinements and the surface ([07-04 "Properties proved"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#properties-proved)), the main lemmas supporting them (the mutual induction of Property 1, the soundness of the checker, acceptance, and exhaustiveness, the connection between the local analysis of Scope and the evaluation of the accepted body, the preservation of the builder's leaves and cells, the equivalence of the decision for the interpolation part, and the preparation of exchange inputs), the example of `main` that satisfies the premises of surface target soundness (`TargetReachExamples.main_reach`), the example that satisfies the premises of the theorem on the normal return value (`ReturnMeaningExamples.return_refinement`, `ReturnMeaningExamples.guarantees_return_meaning`), the runtime corollaries of unreachable alternatives, the uniqueness of the destination of explicit widening, and the concrete examples of scoped upper bounds and the counterexamples of rules with the clause index allowance removed.
 
 ```sh
 cat > /tmp/axioms.lean <<'LEAN'
@@ -86,6 +86,8 @@ import Benitoite
 #print axioms Benitoite.Release.Refinement.config_step_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound_event
+#print axioms Benitoite.Release.Refinement.config_return_meaning
+#print axioms Benitoite.Release.Refinement.config_return_refinement
 #print axioms Benitoite.Release.Refinement.program_guarantees
 #print axioms Benitoite.Release.Refinement.nonresource_guarantees
 #print axioms Benitoite.Release.Refinement.Surface.desugar_typed
@@ -119,6 +121,8 @@ import Benitoite
 #print axioms Benitoite.Release.Refinement.drop_local_silent
 #print axioms Benitoite.Release.Refinement.Surface.Check.interpAllowed_spec
 #print axioms Benitoite.Release.Refinement.Surface.TargetReachExamples.main_reach
+#print axioms Benitoite.Release.Refinement.ReturnMeaningExamples.return_refinement
+#print axioms Benitoite.Release.Refinement.ReturnMeaningExamples.guarantees_return_meaning
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.main_observed
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.wrong_rule_unsound
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.narrow_rejected

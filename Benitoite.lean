@@ -802,7 +802,7 @@ import Benitoite.Release.Refinement.MainConfigStepSound
 import Benitoite.Release.Refinement.MainTargets
 import Benitoite.Release.Refinement.StartLamNames
 import Benitoite.Release.Refinement.MainTheorems
-import Benitoite.Release.Refinement.MainReturn
+import Benitoite.Release.Refinement.ReturnMeaning
 import Benitoite.Release.Refinement.ProgramExtension
 import Benitoite.Release.Refinement.StandardModelNameLists
 import Benitoite.Release.Refinement.StandardModelCompletion
@@ -994,6 +994,7 @@ import Benitoite.Release.Refinement.SurfaceTargetReachExamples
 import Benitoite.Release.Refinement.SurfaceTargetObservedExamples
 import Benitoite.Release.Refinement.SurfaceTargetStepExamples
 import Benitoite.Release.Refinement.SurfaceConfigTargetExamples
+import Benitoite.Release.Refinement.ReturnMeaningExamples
 import Benitoite.Release.Refinement.SurfaceTargetClauseExamples
 import Benitoite.Release.Refinement.FailureTypingExamples
 import Benitoite.Release.Refinement.SurfaceTargetCoverExamples

@@ -70,7 +70,7 @@ scripts/check.sh --only lean
 BENITOITE_TYPE_AUDIT_AXIOMS_ONLY=1 lake env lean -M 12288 tests/refinement_type_audit.lean
 ```
 
-あわせて、主定理と主な補題を名指しで `#print axioms` に渡す。一覧は、篩付きの核と表層の主定理（[07-04「Properties proved」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#証明する性質)）と、それを支える主な補題（性質 1 の相互帰納、検査器と受理と網羅性の健全性、Scope の局所解析と受理した本体の評価の接続、構築器の葉とセルの保持、補間の部分の判定の同値、交換の入力の準備）と、表層の対象健全性の前提を満たす main の例（`TargetReachExamples.main_reach`）と、到達しない選択肢の実行時の系、明示拡大の行き先の一意性、範囲付きの上限の具体例と節の添字の許容を外した規則の反例である。
+あわせて、主定理と主な補題を名指しで `#print axioms` に渡す。一覧は、篩付きの核と表層の主定理（[07-04「Properties proved」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#証明する性質)）と、それを支える主な補題（性質 1 の相互帰納、検査器と受理と網羅性の健全性、Scope の局所解析と受理した本体の評価の接続、構築器の葉とセルの保持、補間の部分の判定の同値、交換の入力の準備）と、表層の対象健全性の前提を満たす main の例（`TargetReachExamples.main_reach`）と、正常な返却値の定理の前提を満たす例（`ReturnMeaningExamples.return_refinement`・`ReturnMeaningExamples.guarantees_return_meaning`）と、到達しない選択肢の実行時の系、明示拡大の行き先の一意性、範囲付きの上限の具体例と節の添字の許容を外した規則の反例である。
 
 ```sh
 cat > /tmp/axioms.lean <<'LEAN'
@@ -86,6 +86,8 @@ import Benitoite
 #print axioms Benitoite.Release.Refinement.config_step_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound
 #print axioms Benitoite.Release.Refinement.config_reachable_target_sound_event
+#print axioms Benitoite.Release.Refinement.config_return_meaning
+#print axioms Benitoite.Release.Refinement.config_return_refinement
 #print axioms Benitoite.Release.Refinement.program_guarantees
 #print axioms Benitoite.Release.Refinement.nonresource_guarantees
 #print axioms Benitoite.Release.Refinement.Surface.desugar_typed
@@ -119,6 +121,8 @@ import Benitoite
 #print axioms Benitoite.Release.Refinement.drop_local_silent
 #print axioms Benitoite.Release.Refinement.Surface.Check.interpAllowed_spec
 #print axioms Benitoite.Release.Refinement.Surface.TargetReachExamples.main_reach
+#print axioms Benitoite.Release.Refinement.ReturnMeaningExamples.return_refinement
+#print axioms Benitoite.Release.Refinement.ReturnMeaningExamples.guarantees_return_meaning
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.main_observed
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.wrong_rule_unsound
 #print axioms Benitoite.Release.Refinement.Surface.TargetObservedExamples.narrow_rejected
