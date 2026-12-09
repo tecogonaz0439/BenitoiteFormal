@@ -24,11 +24,11 @@ inductive ControlLeafInputs (P : Program) (B : Builtins) (σ : PathEnv) :
 
 noncomputable section
 
-theorem StateTyE.control_leaf {P B σ Eb s event dest}
+theorem StateTyR.control_leaf {P B σ Eb A s event dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb s) (hi : ControlLeafInputs P B σ s event dest) :
-    Step P B σ s event dest ∧ StateTyE P B σ Eb dest ∧ LocalStateInvariant P B σ dest := by
-  have result : Step P B σ s event dest ∧ StateTyE P B σ Eb dest := by
+    (h : StateTyR P B σ Eb A s) (hi : ControlLeafInputs P B σ s event dest) :
+    Step P B σ s event dest ∧ StateTyR P B σ Eb A dest ∧ LocalStateInvariant P B σ dest := by
+  have result : Step P B σ s event dest ∧ StateTyR P B σ Eb A dest := by
     cases hi with
     | E_EscLet hv => exact h.escape_let hP hPB hB hv
     | E_EscHandle hv => exact h.escape_handler hP hPB hB hv
@@ -38,6 +38,14 @@ theorem StateTyE.control_leaf {P B σ Eb s event dest}
     | E_ExitPopLet => exact h.exit_let
     | E_ExitPopMark => exact h.exit_mark
   exact ⟨result.1,result.2,result.2.local_invariant⟩
+
+/-- 結果型を固定した `StateTyR.control_leaf` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.control_leaf {P B σ Eb s event dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb s) (hi : ControlLeafInputs P B σ s event dest) :
+    Step P B σ s event dest ∧ StateTyE P B σ Eb dest ∧ LocalStateInvariant P B σ dest := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) (And.imp StateTyR.toE (fun x => x)) (StateTyR.control_leaf hP hPB hB h hi)
 
 private theorem control_for_model {P B σ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) :

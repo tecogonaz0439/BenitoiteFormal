@@ -69,13 +69,13 @@ theorem HasTypeVQ.close_empty_typed {P B Ψ v T}
   exact hc.convert (Ty.norm_idem T) ha
 
 /-- 空捕捉で閉じて得た実行時の閉包を、元状態の同じ契約で適用する。 -/
-theorem StateTyE.lambda_beta_all {P B σ Eb q k μ f runtime body vs}
+theorem StateTyR.lambda_beta_all {P B σ Eb A q k μ f runtime body vs}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .app f vs) (hc : closeVal Capture.empty f = .closure runtime body)
     (hlen : vs.length = runtime.arity) :
     Step P B σ (.run q k μ) none (.run (body.apply vs) (markPush k) μ) ∧
-      StateTyE P B σ Eb (.run (body.apply vs) (markPush k) μ) := by
+      StateTyR P B σ Eb A (.run (body.apply vs) (markPush k) μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
   have hread : ∀ v ∈ q.view.readValues, v.Ground := fun v hv => hq.view_read_ground hclosed hv
@@ -119,6 +119,17 @@ theorem StateTyE.lambda_beta_all {P B σ Eb q k μ f runtime body vs}
     rw [hc] at hfsc
     exact ⟨hfsc.2.apply_scope hvscope.2, ranges_markPush hranges.2.1, hranges.2.2⟩
 
+/-- 結果型を固定した `StateTyR.lambda_beta_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.lambda_beta_all {P B σ Eb q k μ f runtime body vs}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .app f vs) (hc : closeVal Capture.empty f = .closure runtime body)
+    (hlen : vs.length = runtime.arity) :
+    Step P B σ (.run q k μ) none (.run (body.apply vs) (markPush k) μ) ∧
+      StateTyE P B σ Eb (.run (body.apply vs) (markPush k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.lambda_beta_all hP hPB hB h hv hc hlen)
+
 theorem StateTyE.dependent_beta_all {P B σ Eb q k μ runtime body vs}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q k μ))
@@ -156,11 +167,11 @@ theorem ContTy.let_inv {P B σ Ψ R ε frames a b Eb Re}
     .K_Handle_Fail .. | .K_Drop .. | .K_Guard .. => intro n k hh; cases hh
 termination_by structural h
 
-theorem StateTyE.let_step {P B σ Eb q k μ m n}
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .letIn m n) :
+theorem StateTyR.let_step {P B σ Eb A q k μ m n}
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .letIn m n) :
     Step P B σ (.run q k μ) none
       (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) ∧
-    StateTyE P B σ Eb (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) := by
+    StateTyR P B σ Eb A (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) := by
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
   cases q with
   | mk cap code =>
@@ -181,6 +192,15 @@ theorem StateTyE.let_step {P B σ Eb q k μ m n}
     case checkAt k o sh bs p v ix =>
       cases bs <;> (simp only [Closure.view,Closure.code] at hv; injection hv)
     all_goals (simp only [Closure.view,Closure.code] at hv; injection hv)
+
+/-- 結果型を固定した `StateTyR.let_step` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.let_step {P B σ Eb q k μ m n}
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .letIn m n) :
+    Step P B σ (.run q k μ) none
+      (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) ∧
+    StateTyE P B σ Eb (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.let_step h hv)
 
 theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
@@ -221,11 +241,11 @@ theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     Eff.shiftV_of_wf_zero hewf,Eff.subst_values_of_wf_zero hewf hecan] at hdst
   exact ⟨c.norm,e1,hdst,he,.K_Sub hkt (.convert (Ty.norm_idem _)),had⟩
 
-theorem StateTyE.return_step {P B σ Eb q k μ n v}
+theorem StateTyR.return_step {P B σ Eb A q k μ n v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q (.letF n :: k) μ)) (hview : q.view = .ret v) :
+    (h : StateTyR P B σ Eb A (.run q (.letF n :: k) μ)) (hview : q.view = .ret v) :
     Step P B σ (.run q (.letF n :: k) μ) none (.run (n.apply [v]) k μ) ∧
-      StateTyE P B σ Eb (.run (n.apply [v]) k μ) := by
+      StateTyR P B σ Eb A (.run (n.apply [v]) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
   have hv := hq.ret_view_typed (hranges := hstateRanges.1) hP hPB hB hs.wf hs.sorted hs.declared hview
@@ -243,11 +263,20 @@ theorem StateTyE.return_step {P B σ Eb q k μ n v}
     exact ⟨Closure.RangesClosed.apply_scope hranges.2.1.head ⟨hvscope,True.intro⟩,
       hranges.2.1.tail,hranges.2.2⟩
 
-theorem StateTyE.mark_step {P B σ Eb q k μ v}
+/-- 結果型を固定した `StateTyR.return_step` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.return_step {P B σ Eb q k μ n v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q (.mark :: k) μ)) (hview : q.view = .ret v) :
+    (h : StateTyE P B σ Eb (.run q (.letF n :: k) μ)) (hview : q.view = .ret v) :
+    Step P B σ (.run q (.letF n :: k) μ) none (.run (n.apply [v]) k μ) ∧
+      StateTyE P B σ Eb (.run (n.apply [v]) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.return_step hP hPB hB h hview)
+
+theorem StateTyR.mark_step {P B σ Eb A q k μ v}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.mark :: k) μ)) (hview : q.view = .ret v) :
     Step P B σ (.run q (.mark :: k) μ) none (.run (Closure.pure (.ret v)) k μ) ∧
-      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+      StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
   have hv := hq.ret_view_typed (hranges := hstateRanges.1) hP hPB hB hs.wf hs.sorted hs.declared hview
@@ -271,14 +300,23 @@ theorem StateTyE.mark_step {P B σ Eb q k μ v}
     rw [hview] at hvscope
     exact ⟨Closure.pure_rangesClosed hvscope,hranges.2.1.tail,hranges.2.2⟩
 
-theorem StateTyE.fun_step_ranges {P B σ Eb q k μ f d ts es rs ws}
+/-- 結果型を固定した `StateTyR.mark_step` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.mark_step {P B σ Eb q k μ v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (h : StateTyE P B σ Eb (.run q (.mark :: k) μ)) (hview : q.view = .ret v) :
+    Step P B σ (.run q (.mark :: k) μ) none (.run (Closure.pure (.ret v)) k μ) ∧
+      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.mark_step hP hPB hB h hview)
+
+theorem StateTyR.fun_step_ranges {P B σ Eb A q k μ f d ts es rs ws}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .app (.fnRef f ts es (rs.map RangeIx.fixed)) ws) (hd : P.defs f = some d)
     (hws : ws.length = d.params.length) (hts : ts.length = d.ntys) (hes : es.length = d.neffs) :
     Step P B σ (.run q k μ) none
       (.run (.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) (markPush k) μ) ∧
-    StateTyE P B σ Eb
+    StateTyR P B σ Eb A
       (.run (.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) (markPush k) μ)
  := by
   have hstateRanges := h.rangesClosed
@@ -314,6 +352,20 @@ theorem StateTyE.fun_step_ranges {P B σ Eb q k μ f d ts es rs ws}
       Comp.RangesScoped.substTyAt _ hbody.rangesScoped 0 ts es hvscope.1.1 hvscope.1.2.1⟩,
       ranges_markPush hranges.2.1,hranges.2.2⟩
 
+/-- 結果型を固定した `StateTyR.fun_step_ranges` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.fun_step_ranges {P B σ Eb q k μ f d ts es rs ws}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .app (.fnRef f ts es (rs.map RangeIx.fixed)) ws) (hd : P.defs f = some d)
+    (hws : ws.length = d.params.length) (hts : ts.length = d.ntys) (hes : es.length = d.neffs) :
+    Step P B σ (.run q k μ) none
+      (.run (.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) (markPush k) μ) ∧
+    StateTyE P B σ Eb
+      (.run (.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) (markPush k) μ)
+ := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.fun_step_ranges hP hPB hB h hv hd hws hts hes)
+
 theorem StateTyE.fun_step {P B σ Eb q k μ f d ts es ws}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q k μ))
@@ -327,9 +379,9 @@ theorem StateTyE.fun_step {P B σ Eb q k μ f d ts es ws}
   simpa only [Comp.instR_nil] using h.fun_step_ranges (rs := []) hP hPB hB hv hd hws hts hes
 
 /-- 範囲を具体化し、型・行を代入したメソッド本体への遷移と保存。 -/
-theorem StateTyE.method_step_ranges {P B σ Eb q k μ i us vs name ss es ws rs id cd ms body}
+theorem StateTyR.method_step_ranges {P B σ Eb A q k μ i us vs name ss es ws rs id cd ms body}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .meth (.dict i us vs) name ss es ws (List.map RangeIx.fixed rs))
     (hid : P.impls i = some id) (hbody : id.methods name = some body)
     (hcl : P.classes id.cls = some cd) (hm : cd.methods name = some ms)
@@ -338,7 +390,7 @@ theorem StateTyE.method_step_ranges {P B σ Eb q k μ i us vs name ss es ws rs i
     (hes : es.length = ms.neffs) :
     Step P B σ (.run q k μ) none
       (.run (.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es)) (markPush k) μ) ∧
-    StateTyE P B σ Eb
+    StateTyR P B σ Eb A
       (.run (.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es)) (markPush k) μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
@@ -397,14 +449,31 @@ theorem StateTyE.method_step_ranges {P B σ Eb q k μ i us vs name ss es ws rs i
       Comp.RangesScoped.substTyAt (body.instR rs) hsrcR.rangesScoped 0 (ss++us) es inp.typeRanges inp.rowRanges⟩,
       ranges_markPush hranges.2.1,hranges.2.2⟩
 
-
-/-- 上位辞書への遷移はメソッドの範囲列を保つ。 -/
-theorem StateTyE.super_step_ranges {P B σ Eb q k μ v w name ss es ws rs}
+/-- 結果型を固定した `StateTyR.method_step_ranges` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.method_step_ranges {P B σ Eb q k μ i us vs name ss es ws rs id cd ms body}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .meth (.dict i us vs) name ss es ws (List.map RangeIx.fixed rs))
+    (hid : P.impls i = some id) (hbody : id.methods name = some body)
+    (hcl : P.classes id.cls = some cd) (hm : cd.methods name = some ms)
+    (hws : ws.length = ms.params.length) (hvs : vs.length = id.dictTys.length)
+    (hus : us.length = id.tparams.length) (hss : ss.length = ms.tparams.length)
+    (hes : es.length = ms.neffs) :
+    Step P B σ (.run q k μ) none
+      (.run (.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es)) (markPush k) μ) ∧
+    StateTyE P B σ Eb
+      (.run (.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es)) (markPush k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.method_step_ranges hP hPB hB h hv hid hbody hcl hm hws hvs hus hss hes)
+
+
+/-- 上位辞書への遷移はメソッドの範囲列を保つ。 -/
+theorem StateTyR.super_step_ranges {P B σ Eb A q k μ v w name ss es ws rs}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .meth v name ss es ws rs) (hstep : v.superStep P = some w) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.meth w name ss es ws rs)) k μ) ∧
-      StateTyE P B σ Eb (.run (Closure.pure (.meth w name ss es ws rs)) k μ) := by
+      StateTyR P B σ Eb A (.run (Closure.pure (.meth w name ss es ws rs)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,ε,e,hs,hq,he,hk,had,hclosed,hkc,hμc,hranges⟩ := h
   have hcode := hq.method_view_typed_ranges (hranges := hstateRanges.1) hP hPB hB hs.wf hs.sorted hs.declared hv
@@ -438,6 +507,16 @@ theorem StateTyE.super_step_ranges {P B σ Eb q k μ v w name ss es ws rs}
   · exact ⟨trivial,hwg,hts,hes,hwsc,hixwf⟩
   · exact ⟨Closure.pure_rangesClosed ⟨superStep_ranges P hP v hvscope.1 w hstep,hvscope.2⟩,
       hranges.2.1,hranges.2.2⟩
+
+/-- 結果型を固定した `StateTyR.super_step_ranges` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.super_step_ranges {P B σ Eb q k μ v w name ss es ws rs}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .meth v name ss es ws rs) (hstep : v.superStep P = some w) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.meth w name ss es ws rs)) k μ) ∧
+      StateTyE P B σ Eb (.run (Closure.pure (.meth w name ss es ws rs)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.super_step_ranges hP hPB hB h hv hstep)
 
 
 theorem StateTyE.method_step {P B σ Eb q k μ i us vs name ss es ws id cd ms body}

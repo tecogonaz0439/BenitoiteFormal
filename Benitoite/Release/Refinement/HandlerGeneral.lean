@@ -53,10 +53,10 @@ private theorem union_right_sub (e f : Eff) : Eff.Sub f (Eff.union e f) :=
   ⟨fun _ ha => (Eff.mem_union_iff _ _ _).mpr (Or.inr ha),
     fun _ ht => (Eff.memFail_union_iff _ _ _).mpr (Or.inr ht)⟩
 
-theorem StateTyE.handle_step {P B σ Eb q k μ m cs}
+theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
     (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .handle m cs) :
-    StateTyE P B σ Eb (.run (.mk q.capture m) (.handleF q.capture cs :: k) μ) := by
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .handle m cs) :
+    StateTyR P B σ Eb A (.run (.mk q.capture m) (.handleF q.capture cs :: k) μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
   have hviewScope := hranges.1.view
   rw [hv] at hviewScope
@@ -133,10 +133,18 @@ theorem StateTyE.handle_step {P B σ Eb q k μ m cs}
       ⟨⟨hranges.1.capture,hviewScope.1⟩,
         hranges.2.1.cons ⟨hranges.1.capture,hviewScope.2⟩,hranges.2.2⟩⟩
 
-theorem StateTyE.handler_return {P B σ Eb q v cap cs k μ}
+/-- 結果型を固定した `StateTyR.handle_step` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.handle_step {P B σ Eb q k μ m cs}
+    (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .handle m cs) :
+    StateTyE P B σ Eb (.run (.mk q.capture m) (.handleF q.capture cs :: k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.handle_step hB h hv)
+
+theorem StateTyR.handler_return {P B σ Eb A q v cap cs k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q (.handleF cap cs :: k) μ)) (hv : q.view = .ret v) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+    (h : StateTyR P B σ Eb A (.run q (.handleF cap cs :: k) μ)) (hv : q.view = .ret v) :
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
   obtain ⟨t,et,hle,ht⟩ := handler_tail hk
@@ -153,6 +161,14 @@ theorem StateTyE.handler_return {P B σ Eb q v cap cs k μ}
     ⟨trivial,hva⟩,⟨trivial,hvg⟩,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμc,
     ⟨Closure.pure_rangesClosed (by simpa only [hv, Comp.RangesScoped] using hranges.1.view),
       hranges.2.1.tail,hranges.2.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.handler_return` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.handler_return {P B σ Eb q v cap cs k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q (.handleF cap cs :: k) μ)) (hv : q.view = .ret v) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.handler_return hP hPB hB h hv)
 
 private theorem shifted_type_cancel (a : Ty) (ts : List Ty) :
     (shiftTypes ts.length 0 a).substAt 0 ts [] = a.norm := by
@@ -600,12 +616,12 @@ private theorem tel_args_store {P B Ψ Ψ' vs t a e}
 termination_by structural vs
 
 /-- 実際の操作の全引数・型引数と、選択された節の同じ捕捉を保存する。 -/
-theorem StateTyE.operation_all_ranges {P B σ Eb q o ts rs ws k μ k1 cs k2 c l hcap}
+theorem StateTyR.operation_all_ranges {P B σ Eb A q o ts rs ws k μ k1 cs k2 c l hcap}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.op o ts (List.map RangeIx.fixed rs)) ws)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .app (.op o ts (List.map RangeIx.fixed rs)) ws)
     (hsp : SplitAt (.user o) k k1 hcap cs k2) (hc : findClause cs (.user o) = some c)
     (hf : μ l = none) :
-    StateTyE P B σ Eb (.run (.mk (hcap.extendMany (ws ++ [.loc l])) ((c.body.instR rs).substTy ts []))
+    StateTyR P B σ Eb A (.run (.mk (hcap.extendMany (ws ++ [.loc l])) ((c.body.instR rs).substTy ts []))
       (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap cs])))) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hclosed,hkc,hμ,hranges⟩ := h
@@ -749,6 +765,17 @@ theorem StateTyE.operation_all_ranges {P B σ Eb q o ts rs ws k μ k1 cs k2 c l 
             body.RangesScoped od.rkinds.length).instR hfit.1)
           0 ts [] hi.typeRanges hi.rowRanges⟩,
       htailRange.cons trivial,hranges.2.2.set l hsavedRange⟩
+
+/-- 結果型を固定した `StateTyR.operation_all_ranges` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.operation_all_ranges {P B σ Eb q o ts rs ws k μ k1 cs k2 c l hcap}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.op o ts (List.map RangeIx.fixed rs)) ws)
+    (hsp : SplitAt (.user o) k k1 hcap cs k2) (hc : findClause cs (.user o) = some c)
+    (hf : μ l = none) :
+    StateTyE P B σ Eb (.run (.mk (hcap.extendMany (ws ++ [.loc l])) ((c.body.instR rs).substTy ts []))
+      (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap cs])))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.operation_all_ranges hP hPB hB h hv hsp hc hf)
 
 /-- 空の範囲列の E-Op は一般の保存の系である。 -/
 theorem StateTyE.operation_all {P B σ Eb q o ts ws k μ k1 cs k2 c l hcap}
@@ -930,11 +957,11 @@ private theorem resume_view_typed {P B Ψ R q a e l v}
   all_goals (simp only [Comp.resolveLocals,Closure.view,Closure.code] at hv; injection hv)
 
 /-- 保存継続の任意の入力値を再開し、同じ場所型のまま used へ更新する。 -/
-theorem StateTyE.resume_all {P B σ Eb q l v k μ saved}
+theorem StateTyR.resume_all {P B σ Eb A q l v k μ saved}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .resume (.loc l) v)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .resume (.loc l) v)
     (hl : μ l = some (.cont saved)) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) (saved ++ k) (μ.set l .used)) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) (saved ++ k) (μ.set l .used)) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨x,t,ec,r,hp,hr,hv',hle,hcov⟩ := resume_inv
@@ -967,12 +994,21 @@ theorem StateTyE.resume_all {P B σ Eb q l v k μ saved}
         exact hvScope.2),
       (hranges.2.2 l _ hl).append hranges.2.1,
       hranges.2.2.set l trivial⟩⟩
-/-- 失敗節の型1・値2の置換と hidden な継続場所を、実際の raise から組み立てる。 -/
-theorem StateTyE.operation_failure {P B σ Eb q T E0 v k μ k1 E body k2 l hcap}
+
+/-- 結果型を固定した `StateTyR.resume_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.resume_all {P B σ Eb q l v k μ saved}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.raise T E0) [v])
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .resume (.loc l) v)
+    (hl : μ l = some (.cont saved)) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) (saved ++ k) (μ.set l .used)) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.resume_all hP hPB hB h hv hl)
+/-- 失敗節の型1・値2の置換と hidden な継続場所を、実際の raise から組み立てる。 -/
+theorem StateTyR.operation_failure {P B σ Eb A q T E0 v k μ k1 E body k2 l hcap}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .app (.raise T E0) [v])
     (hsp : SplitAt .fail k k1 hcap [.fail E body] k2) (hf : μ l = none) :
-    StateTyE P B σ Eb (.run (.mk (hcap.extendMany [v,.loc l]) (body.substTy [T] []))
+    StateTyR P B σ Eb A (.run (.mk (hcap.extendMany [v,.loc l]) (body.substTy [T] []))
       (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap [.fail E body]])))) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hclosed,hkc,hμ,hranges⟩ := h
@@ -1124,6 +1160,16 @@ theorem StateTyE.operation_failure {P B σ Eb q T E0 v k μ k1 E body k2 l hcap}
       hk2Range.cons True.intro,hranges.2.2.set l hsavedRange⟩
     exact Comp.RangesScoped.substTyAt body hbodyRange 0 [T] []
       (by intro a ha; cases List.mem_singleton.mp ha; exact hTranges) (by simp)
+
+/-- 結果型を固定した `StateTyR.operation_failure` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.operation_failure {P B σ Eb q T E0 v k μ k1 E body k2 l hcap}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.raise T E0) [v])
+    (hsp : SplitAt .fail k k1 hcap [.fail E body] k2) (hf : μ l = none) :
+    StateTyE P B σ Eb (.run (.mk (hcap.extendMany [v,.loc l]) (body.substTy [T] []))
+      (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap [.fail E body]])))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.operation_failure hP hPB hB h hv hsp hf)
 private theorem widen_opaque_value {P B Ψ v o inner outer}
     (valid : P.VarianceValid)
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v (.opaque o (.fixed inner)))
@@ -1520,14 +1566,14 @@ theorem StateTyE.primitive_effect_input {P B σ Eb q b s ts es rs ws k μ}
   exact ⟨Ψ,R,a,z,e,eff,bs,ix1,hk,heffects,hb,he.1 _ hm1⟩
 
 /-- 組込みの実引数と効果表から、同じ捕捉の節へ移る全操作の葉。 -/
-theorem StateTyE.operation_primitive {P B σ Eb q b s ts es rs ws k μ k1 cs k2 c l hcap}
+theorem StateTyR.operation_primitive {P B σ Eb A q b s ts es rs ws k μ k1 cs k2 c l hcap}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (hdecl : P.EffectsOk B)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws)
     (hsig : B.sig b = some s) (hkind : s.kind = .io ∨ s.kind = .exit)
     (hsp : SplitAt (.prim b) k k1 hcap cs k2) (hc : findClause cs (.prim b) = some c)
     (hf : μ l = none) :
-    StateTyE P B σ Eb (.run (.mk (hcap.extendMany (ws ++ [.loc l])) (c.body.substTy ts []))
+    StateTyR P B σ Eb A (.run (.mk (hcap.extendMany (ws ++ [.loc l])) (c.body.substTy ts []))
       (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap cs])))) := by
   obtain ⟨Ψ,R,a,z,e,e1,hs,hq,he,hk,had,hclosed,hkc,hμ,hstateRanges⟩ := h
   have hviewRange := hstateRanges.1.view
@@ -1708,6 +1754,19 @@ theorem StateTyE.operation_primitive {P B σ Eb q b s ts es rs ws k μ k1 cs k2 
           0 ts [] hi.typeRanges hi.rowRanges⟩,
       htailRange.cons trivial,hstateRanges.2.2.set l hsavedRange⟩
 
+/-- 結果型を固定した `StateTyR.operation_primitive` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.operation_primitive {P B σ Eb q b s ts es rs ws k μ k1 cs k2 c l hcap}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (hdecl : P.EffectsOk B)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws)
+    (hsig : B.sig b = some s) (hkind : s.kind = .io ∨ s.kind = .exit)
+    (hsp : SplitAt (.prim b) k k1 hcap cs k2) (hc : findClause cs (.prim b) = some c)
+    (hf : μ l = none) :
+    StateTyE P B σ Eb (.run (.mk (hcap.extendMany (ws ++ [.loc l])) (c.body.substTy ts []))
+      (.drop l :: k2) (μ.set l (.cont (k1 ++ [.handleF hcap cs])))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.operation_primitive hP hPB hB hdecl h hv hsig hkind hsp hc hf)
+
 
 private theorem drop_tail_all {P B σ Ψ R e k a b Eb Re l}
     (h : ContTy P B σ Ψ R e (.drop l :: k) a b Eb Re) :
@@ -1799,12 +1858,12 @@ private theorem escape_destination {P B Ψ R q a e v}
   exact ClosureTy.pure htyped hann (fun r hh => ⟨(hret r hh).wf,(hret r hh).declared⟩) hn hrn
 
 /-- 任意の返却値を取り出し、使用済みセルを残して drop を除く。 -/
-theorem StateTyE.drop_used_all {P B σ Eb q v l k μ}
+theorem StateTyR.drop_used_all {P B σ Eb A q v l k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q (.drop l :: k) μ))
+    (h : StateTyR P B σ Eb A (.run q (.drop l :: k) μ))
     (hv : q.view = .ret v) (hl : μ l = some .used) :
     Step P B σ (.run q (.drop l :: k) μ) none (.run (Closure.pure (.ret v)) k μ) ∧
-      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+      StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨_,_,_,_,_,_,ht⟩ := drop_tail_all hk
@@ -1817,15 +1876,25 @@ theorem StateTyE.drop_used_all {P B σ Eb q v l k μ}
     ⟨Closure.pure_rangesClosed (by simpa only [hv, Comp.RangesScoped] using hranges.1.view),
       hranges.2.1.tail,hranges.2.2⟩⟩
 
-/-- 保存継続の release と drop の順序を保って前置し、同じ場所型を used にする。 -/
-theorem StateTyE.drop_release_all {P B σ Eb q v l k μ saved}
-    (hdecl : P.EffectsOk B)
+/-- 結果型を固定した `StateTyR.drop_used_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.drop_used_all {P B σ Eb q v l k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.drop l :: k) μ))
+    (hv : q.view = .ret v) (hl : μ l = some .used) :
+    Step P B σ (.run q (.drop l :: k) μ) none (.run (Closure.pure (.ret v)) k μ) ∧
+      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.drop_used_all hP hPB hB h hv hl)
+
+/-- 保存継続の release と drop の順序を保って前置し、同じ場所型を used にする。 -/
+theorem StateTyR.drop_release_all {P B σ Eb A q v l k μ saved}
+    (hdecl : P.EffectsOk B)
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.drop l :: k) μ))
     (hv : q.view = .ret v) (hl : μ l = some (.cont saved)) :
     Step P B σ (.run q (.drop l :: k) μ) none
       (.run (Closure.pure (.ret v)) (releases saved ++ k) (μ.set l .used)) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) (releases saved ++ k) (μ.set l .used)) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) (releases saved ++ k) (μ.set l .used)) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨x,t,ec,r,hp,hcond,ht⟩ := drop_tail_all hk
@@ -1847,13 +1916,25 @@ theorem StateTyE.drop_release_all {P B σ Eb q v l k μ saved}
   · exact hμ l _ hl f (releases_mem f saved hf)
   · exact hkc f (List.mem_cons_of_mem _ hf)
 
-/-- escape の任意値と元の戻り先を保ち、使用済み drop を除く。 -/
-theorem StateTyE.escape_drop_used {P B σ Eb q v l k μ}
+/-- 結果型を固定した `StateTyR.drop_release_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.drop_release_all {P B σ Eb q v l k μ saved}
+    (hdecl : P.EffectsOk B)
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.drop l :: k) μ))
+    (hv : q.view = .ret v) (hl : μ l = some (.cont saved)) :
+    Step P B σ (.run q (.drop l :: k) μ) none
+      (.run (Closure.pure (.ret v)) (releases saved ++ k) (μ.set l .used)) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) (releases saved ++ k) (μ.set l .used)) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.drop_release_all hdecl hP hPB hB h hv hl)
+
+/-- escape の任意値と元の戻り先を保ち、使用済み drop を除く。 -/
+theorem StateTyR.escape_drop_used {P B σ Eb A q v l k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.drop l :: k) μ))
     (hv : q.view = .escape v) (hl : μ l = some .used) :
     Step P B σ (.run q (.drop l :: k) μ) none (.run (Closure.pure (.escape v)) k μ) ∧
-      StateTyE P B σ Eb (.run (Closure.pure (.escape v)) k μ) := by
+      StateTyR P B σ Eb A (.run (Closure.pure (.escape v)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨_,_,_,_,_,_,ht⟩ := drop_tail_all hk
@@ -1866,14 +1947,24 @@ theorem StateTyE.escape_drop_used {P B σ Eb q v l k μ}
     ⟨Closure.pure_rangesClosed (by simpa only [hv, Comp.RangesScoped] using hranges.1.view),
       hranges.2.1.tail,hranges.2.2⟩⟩
 
-theorem StateTyE.escape_drop_release {P B σ Eb q v l k μ saved}
-    (hdecl : P.EffectsOk B)
+/-- 結果型を固定した `StateTyR.escape_drop_used` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.escape_drop_used {P B σ Eb q v l k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.drop l :: k) μ))
+    (hv : q.view = .escape v) (hl : μ l = some .used) :
+    Step P B σ (.run q (.drop l :: k) μ) none (.run (Closure.pure (.escape v)) k μ) ∧
+      StateTyE P B σ Eb (.run (Closure.pure (.escape v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.escape_drop_used hP hPB hB h hv hl)
+
+theorem StateTyR.escape_drop_release {P B σ Eb A q v l k μ saved}
+    (hdecl : P.EffectsOk B)
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.drop l :: k) μ))
     (hv : q.view = .escape v) (hl : μ l = some (.cont saved)) :
     Step P B σ (.run q (.drop l :: k) μ) none
       (.run (Closure.pure (.escape v)) (releases saved ++ k) (μ.set l .used)) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.escape v)) (releases saved ++ k) (μ.set l .used)) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.escape v)) (releases saved ++ k) (μ.set l .used)) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨x,t,ec,r,hp,hcond,ht⟩ := drop_tail_all hk
@@ -1895,6 +1986,18 @@ theorem StateTyE.escape_drop_release {P B σ Eb q v l k μ saved}
   · exact hμ l _ hl f (releases_mem f saved hf)
   · exact hkc f (List.mem_cons_of_mem _ hf)
 
+/-- 結果型を固定した `StateTyR.escape_drop_release` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.escape_drop_release {P B σ Eb q v l k μ saved}
+    (hdecl : P.EffectsOk B)
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q (.drop l :: k) μ))
+    (hv : q.view = .escape v) (hl : μ l = some (.cont saved)) :
+    Step P B σ (.run q (.drop l :: k) μ) none
+      (.run (Closure.pure (.escape v)) (releases saved ++ k) (μ.set l .used)) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.escape v)) (releases saved ++ k) (μ.set l .used)) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.escape_drop_release hdecl hP hPB hB h hv hl)
+
 
 private theorem release_tail_all {P B σ Ψ R e k a b Eb Re v}
     (h : ContTy P B σ Ψ R e (.release v :: k) a b Eb Re) :
@@ -1906,31 +2009,57 @@ private theorem release_tail_all {P B σ Ψ R e k a b Eb Re v}
   | K_Sub _ hl ih => obtain ⟨hv,ht⟩ := ih hh; exact ⟨hv,.K_Sub ht hl⟩
   | _ => cases hh
 
+theorem StateTyR.error_drop {P B σ Eb A rs l k μ}
+    (h : StateTyR P B σ Eb A (.error rs ((.drop l) :: k) μ))
+    (hl : μ l = some .used) :
+    Step P B σ (.error rs ((.drop l) :: k) μ) none (.error rs k μ) ∧
+      StateTyR P B σ Eb A (.error rs k μ) := by
+  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
+  obtain ⟨_,_,_,_,_,_,ht⟩ := drop_tail_all hk
+  exact ⟨.E_ErrDrop hl,Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.error_drop` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.error_drop {P B σ Eb rs l k μ}
     (h : StateTyE P B σ Eb (.error rs ((.drop l) :: k) μ))
     (hl : μ l = some .used) :
     Step P B σ (.error rs ((.drop l) :: k) μ) none (.error rs k μ) ∧
       StateTyE P B σ Eb (.error rs k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.error_drop h hl)
+
+theorem StateTyR.exit_drop {P B σ Eb A n rs l k μ}
+    (h : StateTyR P B σ Eb A (.exit n rs ((.drop l) :: k) μ))
+    (hl : μ l = some .used) :
+    Step P B σ (.exit n rs ((.drop l) :: k) μ) none (.exit n rs k μ) ∧
+      StateTyR P B σ Eb A (.exit n rs k μ) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨_,_,_,_,_,_,ht⟩ := drop_tail_all hk
-  exact ⟨.E_ErrDrop hl,Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+  exact ⟨.E_ExitDrop hl,Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
 
+/-- 結果型を固定した `StateTyR.exit_drop` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.exit_drop {P B σ Eb n rs l k μ}
     (h : StateTyE P B σ Eb (.exit n rs ((.drop l) :: k) μ))
     (hl : μ l = some .used) :
     Step P B σ (.exit n rs ((.drop l) :: k) μ) none (.exit n rs k μ) ∧
       StateTyE P B σ Eb (.exit n rs k μ) := by
-  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
-  obtain ⟨_,_,_,_,_,_,ht⟩ := drop_tail_all hk
-  exact ⟨.E_ExitDrop hl,Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.exit_drop h hl)
 
+theorem StateTyR.error_handler {P B σ Eb A rs cap cs k μ}
+    (h : StateTyR P B σ Eb A (.error rs ((.handleF cap cs) :: k) μ)) :
+    Step P B σ (.error rs ((.handleF cap cs) :: k) μ) none (.error rs k μ) ∧
+      StateTyR P B σ Eb A (.error rs k μ) := by
+  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
+  obtain ⟨t,et,hle,ht⟩ := handler_tail hk
+  exact ⟨.E_ErrPopHandle,Ψ,R,t,b,et,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.error_handler` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.error_handler {P B σ Eb rs cap cs k μ}
     (h : StateTyE P B σ Eb (.error rs ((.handleF cap cs) :: k) μ)) :
     Step P B σ (.error rs ((.handleF cap cs) :: k) μ) none (.error rs k μ) ∧
       StateTyE P B σ Eb (.error rs k μ) := by
-  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
-  obtain ⟨t,et,hle,ht⟩ := handler_tail hk
-  exact ⟨.E_ErrPopHandle,Ψ,R,t,b,et,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.error_handler h)
 
 theorem StateTyE.exit_handler {P B σ Eb n rs cap cs k μ}
     (h : StateTyE P B σ Eb (.exit n rs ((.handleF cap cs) :: k) μ)) :
@@ -1941,34 +2070,55 @@ theorem StateTyE.exit_handler {P B σ Eb n rs cap cs k μ}
   exact ⟨.E_ExitPopHandle,Ψ,R,t,b,et,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
 
 /-- 解放枠を外したエラー状態の型付けは、残るエラーの列によらない。 -/
+theorem StateTyR.error_release_typed {P B σ Eb A rs v k μ}
+    (h : StateTyR P B σ Eb A (.error rs (.release v :: k) μ)) (errors : List ErrKind) :
+    StateTyR P B σ Eb A (.error errors k μ) := by
+  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
+  obtain ⟨_,ht⟩ := release_tail_all hk
+  exact ⟨Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.error_release_typed` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.error_release_typed {P B σ Eb rs v k μ}
     (h : StateTyE P B σ Eb (.error rs (.release v :: k) μ)) (errors : List ErrKind) :
     StateTyE P B σ Eb (.error errors k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.error_release_typed h errors)
+
+/-- 解放枠を外した終了状態の型付けは、残るエラーの列によらない。 -/
+theorem StateTyR.exit_release_typed {P B σ Eb A n rs v k μ}
+    (h : StateTyR P B σ Eb A (.exit n rs (.release v :: k) μ)) (errors : List ErrKind) :
+    StateTyR P B σ Eb A (.exit n errors k μ) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨_,ht⟩ := release_tail_all hk
   exact ⟨Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
 
-/-- 解放枠を外した終了状態の型付けは、残るエラーの列によらない。 -/
+/-- 結果型を固定した `StateTyR.exit_release_typed` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.exit_release_typed {P B σ Eb n rs v k μ}
     (h : StateTyE P B σ Eb (.exit n rs (.release v :: k) μ)) (errors : List ErrKind) :
     StateTyE P B σ Eb (.exit n errors k μ) := by
-  obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
-  obtain ⟨_,ht⟩ := release_tail_all hk
-  exact ⟨Ψ,R,a,b,e,hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,⟨hranges.1.tail,hranges.2⟩⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.exit_release_typed h errors)
 
 /-- 実行中に解放が失敗したときは、解放枠の後続でエラーを処理する。 -/
+theorem StateTyR.run_release_error_typed {P B σ Eb A q v k μ r}
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ)) :
+    StateTyR P B σ Eb A (.error [r] k μ) := by
+  obtain ⟨Ψ,R,a,b,e,_,hs,_,_,hk,_,_,hkc,hμ,hranges⟩ := h
+  exact StateTyR.error_release_typed (rs := [])
+    ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩ [r]
+
+/-- 結果型を固定した `StateTyR.run_release_error_typed` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.run_release_error_typed {P B σ Eb q v k μ r}
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ)) :
     StateTyE P B σ Eb (.error [r] k μ) := by
-  obtain ⟨Ψ,R,a,b,e,_,hs,_,_,hk,_,_,hkc,hμ,hranges⟩ := h
-  exact StateTyE.error_release_typed (rs := [])
-    ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩ [r]
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.run_release_error_typed h)
 
-theorem StateTyE.return_release_typed {P B σ Eb q w v k μ}
+theorem StateTyR.return_release_typed {P B σ Eb A q w v k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
     (hv : q.view = .ret w) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret w)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret w)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨_,ht⟩ := release_tail_all hk
@@ -1981,11 +2131,20 @@ theorem StateTyE.return_release_typed {P B σ Eb q w v k μ}
     ⟨Closure.pure_rangesClosed (by simpa only [hv, Comp.RangesScoped] using hranges.1.view),
       hranges.2.1.tail,hranges.2.2⟩⟩
 
-theorem StateTyE.escape_release_typed {P B σ Eb q w v k μ}
+/-- 結果型を固定した `StateTyR.return_release_typed` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.return_release_typed {P B σ Eb q w v k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
+    (hv : q.view = .ret w) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret w)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.return_release_typed hP hPB hB h hv)
+
+theorem StateTyR.escape_release_typed {P B σ Eb A q w v k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
     (hv : q.view = .escape w) :
-    StateTyE P B σ Eb (.run (Closure.pure (.escape w)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.escape w)) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
   obtain ⟨_,ht⟩ := release_tail_all hk
@@ -1998,19 +2157,46 @@ theorem StateTyE.escape_release_typed {P B σ Eb q w v k μ}
     ⟨Closure.pure_rangesClosed (by simpa only [hv, Comp.RangesScoped] using hranges.1.view),
       hranges.2.1.tail,hranges.2.2⟩⟩
 
+/-- 結果型を固定した `StateTyR.escape_release_typed` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.escape_release_typed {P B σ Eb q w v k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
+    (hv : q.view = .escape w) :
+    StateTyE P B σ Eb (.run (Closure.pure (.escape w)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.escape_release_typed hP hPB hB h hv)
+
+theorem StateTyR.error_release {P B σ Eb A rs v k μ}
+    (h : StateTyR P B σ Eb A (.error rs ((.release v) :: k) μ))
+    (hr : B.releaseResponse v none) :
+    Step P B σ (.error rs ((.release v) :: k) μ) (some (.release v none)) (.error rs k μ) ∧
+      StateTyR P B σ Eb A (.error rs k μ) :=
+  ⟨.E_ErrRel hr, h.error_release_typed rs⟩
+
+/-- 結果型を固定した `StateTyR.error_release` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.error_release {P B σ Eb rs v k μ}
     (h : StateTyE P B σ Eb (.error rs ((.release v) :: k) μ))
     (hr : B.releaseResponse v none) :
     Step P B σ (.error rs ((.release v) :: k) μ) (some (.release v none)) (.error rs k μ) ∧
-      StateTyE P B σ Eb (.error rs k μ) :=
-  ⟨.E_ErrRel hr, h.error_release_typed rs⟩
+      StateTyE P B σ Eb (.error rs k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.error_release h hr)
 
+theorem StateTyR.error_release_failure {P B σ Eb A rs v r k μ}
+    (h : StateTyR P B σ Eb A (.error rs ((.release v) :: k) μ))
+    (hr : B.releaseResponse v (some r)) :
+    Step P B σ (.error rs ((.release v) :: k) μ) (some (.release v (some r))) (.error (rs ++ [r]) k μ) ∧
+      StateTyR P B σ Eb A (.error (rs ++ [r]) k μ) :=
+  ⟨.E_ErrRelErr hr, h.error_release_typed (rs ++ [r])⟩
+
+/-- 結果型を固定した `StateTyR.error_release_failure` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.error_release_failure {P B σ Eb rs v r k μ}
     (h : StateTyE P B σ Eb (.error rs ((.release v) :: k) μ))
     (hr : B.releaseResponse v (some r)) :
     Step P B σ (.error rs ((.release v) :: k) μ) (some (.release v (some r))) (.error (rs ++ [r]) k μ) ∧
-      StateTyE P B σ Eb (.error (rs ++ [r]) k μ) :=
-  ⟨.E_ErrRelErr hr, h.error_release_typed (rs ++ [r])⟩
+      StateTyE P B σ Eb (.error (rs ++ [r]) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.error_release_failure h hr)
 
 theorem StateTyE.exit_release {P B σ Eb n rs v k μ}
     (h : StateTyE P B σ Eb (.exit n rs ((.release v) :: k) μ))
@@ -2026,35 +2212,73 @@ theorem StateTyE.exit_release_failure {P B σ Eb n rs v r k μ}
       StateTyE P B σ Eb (.exit n (rs ++ [r]) k μ) :=
   ⟨.E_ExitRelErr hr, h.exit_release_typed (rs ++ [r])⟩
 
+theorem StateTyR.return_release {P B σ Eb A q w v k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
+    (hv : q.view = .ret w) (hr : B.releaseResponse v none) :
+    Step P B σ (.run q (.release v :: k) μ) (some (.release v none))
+      (.run (Closure.pure (.ret w)) k μ) ∧ StateTyR P B σ Eb A (.run (Closure.pure (.ret w)) k μ) :=
+  ⟨.E_Release hv hr, h.return_release_typed hP hPB hB hv⟩
+
+/-- 結果型を固定した `StateTyR.return_release` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.return_release {P B σ Eb q w v k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
     (hv : q.view = .ret w) (hr : B.releaseResponse v none) :
     Step P B σ (.run q (.release v :: k) μ) (some (.release v none))
-      (.run (Closure.pure (.ret w)) k μ) ∧ StateTyE P B σ Eb (.run (Closure.pure (.ret w)) k μ) :=
-  ⟨.E_Release hv hr, h.return_release_typed hP hPB hB hv⟩
+      (.run (Closure.pure (.ret w)) k μ) ∧ StateTyE P B σ Eb (.run (Closure.pure (.ret w)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.return_release hP hPB hB h hv hr)
 
+theorem StateTyR.return_release_failure {P B σ Eb A q w v k μ r}
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
+    (hv : q.view = .ret w) (hr : B.releaseResponse v (some r)) :
+    Step P B σ (.run q (.release v :: k) μ) (some (.release v (some r)))
+      (.error [r] k μ) ∧ StateTyR P B σ Eb A (.error [r] k μ) :=
+  ⟨.E_RelErr hv hr, h.run_release_error_typed⟩
+
+/-- 結果型を固定した `StateTyR.return_release_failure` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.return_release_failure {P B σ Eb q w v k μ r}
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
     (hv : q.view = .ret w) (hr : B.releaseResponse v (some r)) :
     Step P B σ (.run q (.release v :: k) μ) (some (.release v (some r)))
-      (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) :=
-  ⟨.E_RelErr hv hr, h.run_release_error_typed⟩
+      (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.return_release_failure h hv hr)
 
+theorem StateTyR.escape_release {P B σ Eb A q w v k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
+    (hv : q.view = .escape w) (hr : B.releaseResponse v none) :
+    Step P B σ (.run q (.release v :: k) μ) (some (.release v none))
+      (.run (Closure.pure (.escape w)) k μ) ∧ StateTyR P B σ Eb A (.run (Closure.pure (.escape w)) k μ) :=
+  ⟨.E_EscRel hv hr, h.escape_release_typed hP hPB hB hv⟩
+
+/-- 結果型を固定した `StateTyR.escape_release` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.escape_release {P B σ Eb q w v k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
     (hv : q.view = .escape w) (hr : B.releaseResponse v none) :
     Step P B σ (.run q (.release v :: k) μ) (some (.release v none))
-      (.run (Closure.pure (.escape w)) k μ) ∧ StateTyE P B σ Eb (.run (Closure.pure (.escape w)) k μ) :=
-  ⟨.E_EscRel hv hr, h.escape_release_typed hP hPB hB hv⟩
+      (.run (Closure.pure (.escape w)) k μ) ∧ StateTyE P B σ Eb (.run (Closure.pure (.escape w)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.escape_release hP hPB hB h hv hr)
 
+theorem StateTyR.escape_release_failure {P B σ Eb A q w v k μ r}
+    (h : StateTyR P B σ Eb A (.run q (.release v :: k) μ))
+    (hv : q.view = .escape w) (hr : B.releaseResponse v (some r)) :
+    Step P B σ (.run q (.release v :: k) μ) (some (.release v (some r)))
+      (.error [r] k μ) ∧ StateTyR P B σ Eb A (.error [r] k μ) :=
+  ⟨.E_EscRelErr hv hr, h.run_release_error_typed⟩
+
+/-- 結果型を固定した `StateTyR.escape_release_failure` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.escape_release_failure {P B σ Eb q w v k μ r}
     (h : StateTyE P B σ Eb (.run q (.release v :: k) μ))
     (hv : q.view = .escape w) (hr : B.releaseResponse v (some r)) :
     Step P B σ (.run q (.release v :: k) μ) (some (.release v (some r)))
-      (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) :=
-  ⟨.E_EscRelErr hv hr, h.run_release_error_typed⟩
+      (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.escape_release_failure h hv hr)
 
 /-- 解放の存在は型付きの全資源値について従来の条件から得る。 -/
 theorem ContTy.release_response_exists {P B σ Ψ R e k a b Eb Re v}
@@ -2106,11 +2330,11 @@ private theorem use_inputs_all {P B Ψ Q C Γ Φ R code a e L v m}
 termination_by structural h
 
 /-- 資源の型と本体を元の導出から取り出し、実行が使う捕捉環境を残す。 -/
-theorem StateTyE.use_all {P B σ Eb q v m k μ}
+theorem StateTyR.use_all {P B σ Eb A q v m k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .use v m) :
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .use v m) :
     Step P B σ (.run q k μ) none (.run (.mk q.capture m) (.release v :: k) μ) ∧
-      StateTyE P B σ Eb (.run (.mk q.capture m) (.release v :: k) μ) := by
+      StateTyR P B σ Eb A (.run (.mk q.capture m) (.release v :: k) μ) := by
   have hstateRanges := h.rangesClosed
   refine ⟨.E_Use hv,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
@@ -2148,6 +2372,15 @@ theorem StateTyE.use_all {P B σ Eb q v m k μ}
   case checkAt _ _ _ bs _ _ _ =>
     cases bs <;> (simp only [Comp.resolveLocals,Closure.view,Closure.code] at hv; injection hv)
   all_goals (simp only [Comp.resolveLocals,Closure.view,Closure.code] at hv; injection hv)
+
+/-- 結果型を固定した `StateTyR.use_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.use_all {P B σ Eb q v m k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .use v m) :
+    Step P B σ (.run q k μ) none (.run (.mk q.capture m) (.release v :: k) μ) ∧
+      StateTyE P B σ Eb (.run (.mk q.capture m) (.release v :: k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.use_all hP hPB hB h hv)
 
 private theorem escape_value {P B Ψ Q C Γ Φ R m a e L v}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R m a e L) (hm : m = .escape v) :

@@ -185,11 +185,11 @@ theorem ClosureTy.pure_return {P B Ψ R v a code olda olde}
   have heq : Capture.empty.closeTy a = a := (Ty.subst_values_of_wf_zero ha.wf _).trans hn
   simpa only [Closure.pure,heq,Capture.closeEff,Eff.subst_values_empty] using hh
 
-theorem StateTyE.reference_new {P B σ Eb b ts es rs v k μ s l}
+theorem StateTyR.reference_new {P B σ Eb A b ts es rs v k μ s l}
     (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [v])) k μ))
+    (h : StateTyR P B σ Eb A (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [v])) k μ))
     (hs : B.sig b = some s) (hk : s.kind = .refNew) (hl : μ l = none) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.val v))) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.val v))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have hg : v.Ground := hclosed.2.2.1
   obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
@@ -211,11 +211,20 @@ theorem StateTyE.reference_new {P B σ Eb b ts es rs v k μ s l}
   · exact ⟨trivial,trivial⟩
   · exact ⟨trivial,trivial⟩
 
-theorem StateTyE.reference_get {P B σ Eb b ts es rs l k μ s v}
+/-- 結果型を固定した `StateTyR.reference_new` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.reference_new {P B σ Eb b ts es rs v k μ s l}
     (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
+    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [v])) k μ))
+    (hs : B.sig b = some s) (hk : s.kind = .refNew) (hl : μ l = none) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.val v))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.reference_new hA h hs hk hl)
+
+theorem StateTyR.reference_get {P B σ Eb A b ts es rs l k μ s v}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyR P B σ Eb A (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
     (hs : B.sig b = some s) (hk : s.kind = .refGet) (hl : μ l = some (.val v)) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial; cases hw) hs
@@ -229,11 +238,20 @@ theorem StateTyE.reference_get {P B σ Eb b ts es rs l k μ s v}
   · exact ⟨trivial,hsμ.adequate _ _ hl⟩
   · exact ⟨trivial,hμc _ _ hl⟩
 
-theorem StateTyE.reference_set {P B σ Eb b ts es rs l v k μ s}
+/-- 結果型を固定した `StateTyR.reference_get` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.reference_get {P B σ Eb b ts es rs l k μ s v}
     (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l,v])) k μ))
+    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
+    (hs : B.sig b = some s) (hk : s.kind = .refGet) (hl : μ l = some (.val v)) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.reference_get hA h hs hk hl)
+
+theorem StateTyR.reference_set {P B σ Eb A b ts es rs l v k μ s}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyR P B σ Eb A (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l,v])) k μ))
     (hs : B.sig b = some s) (hk : s.kind = .refSet) :
-    StateTyE P B σ Eb (.run (Closure.pure (.ret (.const .unit))) k (μ.set l (.val v))) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret (.const .unit))) k (μ.set l (.val v))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have hg : v.Ground := hclosed.2.2.2.1
   obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
@@ -249,6 +267,15 @@ theorem StateTyE.reference_set {P B σ Eb b ts es rs l v k μ s}
     empty_sub ε,.K_Sub hcont hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,hkc,store_closed_set hμc hg,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1,
       hranges.2.2.set l hranges.1.code.2.2.1⟩⟩
+
+/-- 結果型を固定した `StateTyR.reference_set` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.reference_set {P B σ Eb b ts es rs l v k μ s}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l,v])) k μ))
+    (hs : B.sig b = some s) (hk : s.kind = .refSet) :
+    StateTyE P B σ Eb (.run (Closure.pure (.ret (.const .unit))) k (μ.set l (.val v))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.reference_set hA h hs hk)
 
 /-- update が展開に使う二つの組み込み値。到達の計算の型付けは含めない。 -/
 def ReferencePrimitives (P : Program) (B : Builtins) (ts : List Ty) : Prop :=

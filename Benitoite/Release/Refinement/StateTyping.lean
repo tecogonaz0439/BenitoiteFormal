@@ -182,6 +182,108 @@ theorem StateTyE.rangesClosed {P B σ Eb s} (h : StateTyE P B σ Eb s) : s.Range
     rcases h with ⟨_,_,_,_,_,_,_,_,_,hr⟩
     exact hr
 
+/-- 継続の最終の結果型を `A` に固定した状態の型付け。`StateTyE` が状態ごとに存在量化する最終の結果型 `b` を、
+`b = A` を満たすものに限った形である（`b` は `A` だけを要素とする部分型の上を動く）。量化の位置を `StateTyE` と
+同じに保つので、`StateTyE` の上の一歩の保存の葉の証明を、同じ分解と組み直しのまま `StateTyR` の上へ移せる。
+`b` を消して `A` を直接書いた形は `StateTyR.run_iff`・`StateTyR.matchRun_iff`・`StateTyR.error_iff`・
+`StateTyR.exit_iff` が述べる。 -/
+def StateTyR (P : Program) (B : Builtins) (σ : PathEnv) (Eb : Eff) (A : Ty) : State → Prop
+  | .run q k μ => ∃ Ψ R a, ∃ b : {b : Ty // b = A}, ∃ e e1, StoreOk P B σ Ψ μ ∧ ClosureTy P B Ψ [] R q a e1 ∧
+      Eff.Sub e1 e ∧ ContTy P B σ Ψ R e k a b.1 Eb none ∧ q.Adequate σ ∧ q.ClosedAt 0 ∧ k.Closed ∧ μ.Closed ∧ State.RangesClosed (.run q k μ)
+  | .matchRun v cap arms next k μ => ∃ Ψ R a, ∃ b : {b : Ty // b = A}, ∃ e e1, StoreOk P B σ Ψ μ ∧
+      (∃ vs, v = closeVal cap vs ∧ ClosureTy P B Ψ [] R (.mk cap (.match vs arms)) a e1) ∧ Eff.Sub e1 e ∧
+      ContTy P B σ Ψ R e k a b.1 Eb none ∧ v.Adequate σ ∧ cap.Adequate σ ∧
+      MatchPrefix v arms next ∧ v.Ground ∧ adequateArms σ arms ∧ (cap.Closed ∧ Arm.ClosedList 0 cap.values.length arms) ∧ k.Closed ∧ μ.Closed ∧
+       State.RangesClosed (.matchRun v cap arms next k μ)
+  | .error _ k μ | .exit _ _ k μ => ∃ Ψ R a, ∃ b : {b : Ty // b = A}, ∃ e, StoreOk P B σ Ψ μ ∧
+      ContTy P B σ Ψ R e k a b.1 Eb none ∧ k.Closed ∧ μ.Closed ∧
+        k.RangesClosed ∧ μ.RangesClosed
+
+/-- 結果型を固定した型付けから、結果型を存在量化した型付けを得る。 -/
+theorem StateTyR.toE {P B σ Eb A s} (h : StateTyR P B σ Eb A s) : StateTyE P B σ Eb s := by
+  cases s with
+  | run q k μ =>
+    obtain ⟨Ψ,R,a,b,e,e1,h⟩ := h
+    exact ⟨Ψ,R,a,b.1,e,e1,h⟩
+  | matchRun v cap arms next k μ =>
+    obtain ⟨Ψ,R,a,b,e,e1,h⟩ := h
+    exact ⟨Ψ,R,a,b.1,e,e1,h⟩
+  | error errors k μ | exit code errors k μ =>
+    obtain ⟨Ψ,R,a,b,e,h⟩ := h
+    exact ⟨Ψ,R,a,b.1,e,h⟩
+
+/-- 結果型を存在量化した型付けは、その結果型を固定した型付けを与える。 -/
+theorem StateTyE.exists_result {P B σ Eb s} (h : StateTyE P B σ Eb s) :
+    ∃ A, StateTyR P B σ Eb A s := by
+  cases s with
+  | run q k μ =>
+    obtain ⟨Ψ,R,a,b,e,e1,h⟩ := h
+    exact ⟨b,Ψ,R,a,⟨b,rfl⟩,e,e1,h⟩
+  | matchRun v cap arms next k μ =>
+    obtain ⟨Ψ,R,a,b,e,e1,h⟩ := h
+    exact ⟨b,Ψ,R,a,⟨b,rfl⟩,e,e1,h⟩
+  | error errors k μ | exit code errors k μ =>
+    obtain ⟨Ψ,R,a,b,e,h⟩ := h
+    exact ⟨b,Ψ,R,a,⟨b,rfl⟩,e,h⟩
+
+/-- `StateTyE` は、ある結果型 `A` について `StateTyR … A` であることと同値である。 -/
+theorem stateTyE_iff_exists_result {P B σ Eb s} :
+    StateTyE P B σ Eb s ↔ ∃ A, StateTyR P B σ Eb A s :=
+  ⟨StateTyE.exists_result, fun ⟨_,h⟩ => h.toE⟩
+
+/-- 実行の状態の `StateTyR` は、`StateTyE` の本体の最終の結果型を `A` に置いた形と同値である。 -/
+theorem StateTyR.run_iff {P B σ Eb A q k μ} :
+    StateTyR P B σ Eb A (.run q k μ) ↔
+      ∃ Ψ R a e e1, StoreOk P B σ Ψ μ ∧ ClosureTy P B Ψ [] R q a e1 ∧
+        Eff.Sub e1 e ∧ ContTy P B σ Ψ R e k a A Eb none ∧ q.Adequate σ ∧ q.ClosedAt 0 ∧ k.Closed ∧
+        μ.Closed ∧ State.RangesClosed (.run q k μ) := by
+  constructor
+  · rintro ⟨Ψ,R,a,⟨b,rfl⟩,e,e1,h⟩
+    exact ⟨Ψ,R,a,e,e1,h⟩
+  · rintro ⟨Ψ,R,a,e,e1,h⟩
+    exact ⟨Ψ,R,a,⟨A,rfl⟩,e,e1,h⟩
+
+/-- 照合の途中の状態の `StateTyR` も、最終の結果型を `A` に置いた形と同値である。 -/
+theorem StateTyR.matchRun_iff {P B σ Eb A v cap arms next k μ} :
+    StateTyR P B σ Eb A (.matchRun v cap arms next k μ) ↔
+      ∃ Ψ R a e e1, StoreOk P B σ Ψ μ ∧
+        (∃ vs, v = closeVal cap vs ∧ ClosureTy P B Ψ [] R (.mk cap (.match vs arms)) a e1) ∧ Eff.Sub e1 e ∧
+        ContTy P B σ Ψ R e k a A Eb none ∧ v.Adequate σ ∧ cap.Adequate σ ∧
+        MatchPrefix v arms next ∧ v.Ground ∧ adequateArms σ arms ∧
+        (cap.Closed ∧ Arm.ClosedList 0 cap.values.length arms) ∧ k.Closed ∧ μ.Closed ∧
+        State.RangesClosed (.matchRun v cap arms next k μ) := by
+  constructor
+  · rintro ⟨Ψ,R,a,⟨b,rfl⟩,e,e1,h⟩
+    exact ⟨Ψ,R,a,e,e1,h⟩
+  · rintro ⟨Ψ,R,a,e,e1,h⟩
+    exact ⟨Ψ,R,a,⟨A,rfl⟩,e,e1,h⟩
+
+/-- 失敗の状態の `StateTyR` も、最終の結果型を `A` に置いた形と同値である。 -/
+theorem StateTyR.error_iff {P B σ Eb A errors k μ} :
+    StateTyR P B σ Eb A (.error errors k μ) ↔
+      ∃ Ψ R a e, StoreOk P B σ Ψ μ ∧ ContTy P B σ Ψ R e k a A Eb none ∧ k.Closed ∧ μ.Closed ∧
+        k.RangesClosed ∧ μ.RangesClosed := by
+  constructor
+  · rintro ⟨Ψ,R,a,⟨b,rfl⟩,e,h⟩
+    exact ⟨Ψ,R,a,e,h⟩
+  · rintro ⟨Ψ,R,a,e,h⟩
+    exact ⟨Ψ,R,a,⟨A,rfl⟩,e,h⟩
+
+/-- 終了の状態の `StateTyR` も、最終の結果型を `A` に置いた形と同値である。 -/
+theorem StateTyR.exit_iff {P B σ Eb A code errors k μ} :
+    StateTyR P B σ Eb A (.exit code errors k μ) ↔
+      ∃ Ψ R a e, StoreOk P B σ Ψ μ ∧ ContTy P B σ Ψ R e k a A Eb none ∧ k.Closed ∧ μ.Closed ∧
+        k.RangesClosed ∧ μ.RangesClosed := by
+  constructor
+  · rintro ⟨Ψ,R,a,⟨b,rfl⟩,e,h⟩
+    exact ⟨Ψ,R,a,e,h⟩
+  · rintro ⟨Ψ,R,a,e,h⟩
+    exact ⟨Ψ,R,a,⟨A,rfl⟩,e,h⟩
+
+/-- 結果型を固定した型付けも、状態の範囲の不変条件を持つ。 -/
+theorem StateTyR.rangesClosed {P B σ Eb A s} (h : StateTyR P B σ Eb A s) : s.RangesClosed :=
+  h.toE.rangesClosed
+
 def StateTy (P : Program) (B : Builtins) (σ : PathEnv) (s : State) : Prop :=
   σ.Valid ∧ ∃ Eb, BuiltinOnly P B Eb ∧ StateTyE P B σ Eb s
 
@@ -199,6 +301,23 @@ theorem ConfigTyE.initial {P B σ Eb q}
     (typed : StateTyE P B σ Eb (.run q [] Store.empty)) :
     ConfigTyE P B σ Eb (Config.initial q) :=
   ⟨typed, ResourceWF.empty P B⟩
+
+/-- 結果型を固定した状態の型付けに、同じ資源表の条件を課す。 -/
+def ConfigTyR (P : Program) (B : Builtins) (σ : PathEnv) (Eb : Eff) (A : Ty) (c : Config) : Prop :=
+  StateTyR P B σ Eb A c.state ∧ ResourceWF P B c.resources
+
+theorem ConfigTyR.toE {P B σ Eb A c} (h : ConfigTyR P B σ Eb A c) : ConfigTyE P B σ Eb c :=
+  ⟨h.1.toE, h.2⟩
+
+theorem ConfigTyE.exists_result {P B σ Eb c} (h : ConfigTyE P B σ Eb c) :
+    ∃ A, ConfigTyR P B σ Eb A c :=
+  let ⟨A, hA⟩ := h.1.exists_result
+  ⟨A, hA, h.2⟩
+
+/-- `ConfigTyE` は、ある結果型 `A` について `ConfigTyR … A` であることと同値である。 -/
+theorem configTyE_iff_exists_result {P B σ Eb c} :
+    ConfigTyE P B σ Eb c ↔ ∃ A, ConfigTyR P B σ Eb A c :=
+  ⟨ConfigTyE.exists_result, fun ⟨_,h⟩ => h.toE⟩
 
 theorem Ty.Declared.closed_context {P a C Γ} (hd : Ty.Declared P [] [] a) (hw : a.WF 0 0 0) :
     Ty.Declared P C Γ a := by

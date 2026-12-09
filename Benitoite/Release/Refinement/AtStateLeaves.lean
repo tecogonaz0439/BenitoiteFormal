@@ -60,9 +60,9 @@ private theorem shape_of_at {P B Ψ Q C Γ Φ kind name shape bases pattern inpu
     shape.Declared P ∧ B.valKind name = some kind := by
   cases h with | mk hs hk _ _ _ _ _ _ => exact ⟨hs,hk⟩ | text hs hk _ _ _ _ _ _ => exact ⟨hs,hk⟩
 
-theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input index snapshot pat target bound t k μ}
+theorem StateTyR.at_ok_all {P B σ Eb A q kind name shape bases pattern input index snapshot pat target bound t k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (hσ : σ.Valid)
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
     (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
@@ -70,7 +70,7 @@ theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input inde
     Step P B σ (.run q k μ) none
       (.run (Closure.pure (.ret (.con shape.ok [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
         [.checkedAt bound snapshot t (AtRequest B name (closeVal q.capture input))]))) k μ) ∧
-    StateTyE P B σ Eb
+    StateTyR P B σ Eb A
       (.run (Closure.pure (.ret (.con shape.ok [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
         [.checkedAt bound snapshot t (AtRequest B name (closeVal q.capture input))]))) k μ) := by
   have hstateRanges := h.rangesClosed
@@ -121,7 +121,7 @@ theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input inde
     | some ρ => exact hcurrent ρ rfl
     | none => cases bound <;> first | exact ⟨_,rfl⟩ | cases hmem
   rw [herror]
-  apply reply_value_state hs hk hann hn hle ht
+  apply reply_value_state_result hs hk hann hn hle ht
   · change (∀ x∈[Ty.scoped name kind (.fixed bound),shape.errorType], x.WF 0 0 0) ∧ _
     refine ⟨Ty.wfList_iff.mp hann.wf,?_,trivial⟩
     cases hr : AtRequest B name (closeVal q.capture input) with
@@ -142,15 +142,32 @@ theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input inde
   · exact hranges.2.1
   · exact hranges.2.2
 
-theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input index snapshot pat target bound detail k μ}
+/-- 結果型を固定した `StateTyR.at_ok_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input index snapshot pat target bound t k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (hσ : σ.Valid)
     (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.code = .checkAt kind name shape bases pattern input index)
+    (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
+    (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
+    (hat : checkAt snapshot kind pat target bound = .ok t) :
+    Step P B σ (.run q k μ) none
+      (.run (Closure.pure (.ret (.con shape.ok [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
+        [.checkedAt bound snapshot t (AtRequest B name (closeVal q.capture input))]))) k μ) ∧
+    StateTyE P B σ Eb
+      (.run (Closure.pure (.ret (.con shape.ok [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
+        [.checkedAt bound snapshot t (AtRequest B name (closeVal q.capture input))]))) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_ok_all hP hPB hB hσ h hv hp hcurrent hat)
+
+theorem StateTyR.at_error_all {P B σ Eb A q kind name shape bases pattern input index snapshot pat target bound detail k μ}
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
     (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
     (hat : checkAt snapshot kind pat target bound = .error detail) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
         [.atError (AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail)]))) k μ) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
         [.atError (AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail)]))) k μ) := by
   refine ⟨.E_AtError hv hp hcurrent hat,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,_,hk,_,_,hkc,hμ,hranges⟩ := h
@@ -164,7 +181,7 @@ theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input i
   obtain ⟨hshape,_⟩ := shape_of_at hsrc
   have ht := result_error (B := B) (Ψ := Ψ) (detail := AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail) hshape hann
   rw [herror]
-  apply reply_value_state hs hk hann hn hle ht
+  apply reply_value_state_result hs hk hann hn hle ht
   · exact ⟨Ty.wfList_iff.mp hann.wf,trivial,trivial⟩
   · exact ⟨trivial,trivial⟩
   · exact hkc
@@ -178,13 +195,27 @@ theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input i
   · exact hranges.2.1
   · exact hranges.2.2
 
-theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern input index detail k μ}
+/-- 結果型を固定した `StateTyR.at_error_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input index snapshot pat target bound detail k μ}
     (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.code = .checkAt kind name shape bases pattern input index)
+    (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
+    (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
+    (hat : checkAt snapshot kind pat target bound = .error detail) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
+        [.atError (AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail)]))) k μ) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
+        [.atError (AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail)]))) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_error_all h hv hp hcurrent hat)
+
+theorem StateTyR.at_prepare_error_all {P B σ Eb A q kind name shape bases pattern input index detail k μ}
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hat : AtPrepare B q.capture kind name bases pattern input index = .error detail) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
         [.atError detail]))) k μ) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
         [.atError detail]))) k μ) := by
   refine ⟨.E_AtPrepareError hv hat,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,_,hk,_,_,hkc,hμ,hranges⟩ := h
@@ -197,7 +228,7 @@ theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern
   obtain ⟨hshape,_⟩ := shape_of_at hsrc
   have ht := result_error (B := B) (Ψ := Ψ) (detail := detail) hshape hann
   rw [herror]
-  apply reply_value_state hs hk hann hn hle ht
+  apply reply_value_state_result hs hk hann hn hle ht
   · exact ⟨Ty.wfList_iff.mp hann.wf,trivial,trivial⟩
   · exact ⟨trivial,trivial⟩
   · exact hkc
@@ -210,6 +241,18 @@ theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern
       exact hcodeRange.1
   · exact hranges.2.1
   · exact hranges.2.2
+
+/-- 結果型を固定した `StateTyR.at_prepare_error_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern input index detail k μ}
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.code = .checkAt kind name shape bases pattern input index)
+    (hat : AtPrepare B q.capture kind name bases pattern input index = .error detail) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
+        [.atError detail]))) k μ) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
+        [.atError detail]))) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_prepare_error_all h hv hat)
 
 end
 end Benitoite.Release.Refinement

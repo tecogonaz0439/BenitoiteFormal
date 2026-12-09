@@ -251,11 +251,11 @@ theorem ClosureTy.ret_const {P B Ψ R q a e c}
     rw [closeVal_const_subst hv'] at hh
     exact hh
 
-theorem StateTyE.guard_true {P B σ Eb q v cap arms next body k μ}
+theorem StateTyR.guard_true {P B σ Eb A q v cap arms next body k μ}
     (hA : Builtins.SubstitutionAssumptions P B)
-    (h : StateTyE P B σ Eb (.run q (.guardF v cap arms next body :: k) μ))
+    (h : StateTyR P B σ Eb A (.run q (.guardF v cap arms next body :: k) μ))
     (hv : q.view = .ret (.const (.boolean true))) :
-    StateTyE P B σ Eb (.run body k μ) := by
+    StateTyR P B σ Eb A (.run body k μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
   have ht := hq.ret_const hA hs.wf hranges.1 hv
   obtain ⟨R',ε',t,e',hb,hsub,hk'⟩ := hk.guard_true ht .refl
@@ -265,10 +265,19 @@ theorem StateTyE.guard_true {P B σ Eb q v cap arms next body k μ}
     (fun f hh => hkc f (List.mem_cons_of_mem _ hh)),hμc,
     ⟨hranges.2.1.head.2.2.2,hranges.2.1.tail,hranges.2.2⟩⟩
 
-theorem StateTyE.guard_false {P B σ Eb q v cap arms next body k μ}
+/-- 結果型を固定した `StateTyR.guard_true` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.guard_true {P B σ Eb q v cap arms next body k μ}
+    (hA : Builtins.SubstitutionAssumptions P B)
     (h : StateTyE P B σ Eb (.run q (.guardF v cap arms next body :: k) μ))
+    (hv : q.view = .ret (.const (.boolean true))) :
+    StateTyE P B σ Eb (.run body k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.guard_true hA h hv)
+
+theorem StateTyR.guard_false {P B σ Eb A q v cap arms next body k μ}
+    (h : StateTyR P B σ Eb A (.run q (.guardF v cap arms next body :: k) μ))
     (_hv : q.view = .ret (.const (.boolean false))) :
-    StateTyE P B σ Eb (.matchRun v cap arms next k μ) := by
+    StateTyR P B σ Eb A (.matchRun v cap arms next k μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
   obtain ⟨R',ε',t,e',hb,hsub,hk',hp⟩ := hk.guard_false
   have hf := hk.adequate _ List.mem_cons_self
@@ -277,6 +286,14 @@ theorem StateTyE.guard_false {P B σ Eb q v cap arms next body k μ}
     ⟨hc.2.1,hc.2.2.1⟩,(fun f hh => hkc f (List.mem_cons_of_mem _ hh)),hμc,
     ⟨hranges.2.1.head.1,hranges.2.1.head.2.1,hranges.2.1.head.2.2.1,
       hranges.2.1.tail,hranges.2.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.guard_false` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.guard_false {P B σ Eb q v cap arms next body k μ}
+    (h : StateTyE P B σ Eb (.run q (.guardF v cap arms next body :: k) μ))
+    (_hv : q.view = .ret (.const (.boolean false))) :
+    StateTyE P B σ Eb (.matchRun v cap arms next k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.guard_false h _hv)
 
 theorem Ty.LeQ.under_params {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (ps : List Ty) :
     Ty.LeQ P (bindParams Γ ps) (liftMany ps.length Φ) (a.shiftV ps.length 0) (b.shiftV ps.length 0) := by
@@ -407,9 +424,9 @@ theorem ClosureTy.match_input_ground {P B Ψ R q a e v arms}
   rw [←hv']
   exact ht.close_ground hcap rfl hc.1 hc.2.1
 
-theorem StateTyE.match_start {P B σ Eb q k μ v arms}
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .match v arms) :
-    StateTyE P B σ Eb (.matchRun v q.capture arms 0 k μ) := by
+theorem StateTyR.match_start {P B σ Eb A q k μ v arms}
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .match v arms) :
+    StateTyR P B σ Eb A (.matchRun v q.capture arms 0 k μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
   have hg := hq.match_input_ground hcl hv
   have hrcap := hranges.1.capture
@@ -429,6 +446,13 @@ theorem StateTyE.match_start {P B σ Eb q k μ v arms}
       ⟨hrview.1,hrcap,hrview.2,hranges.2.1,hranges.2.2⟩⟩
     · rw [←hvEq]; exact closeVal_adequate had.1 had.2.1
     · intro arm hm; cases hm
+
+/-- 結果型を固定した `StateTyR.match_start` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.match_start {P B σ Eb q k μ v arms}
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .match v arms) :
+    StateTyE P B σ Eb (.matchRun v q.capture arms 0 k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.match_start h hv)
 
 
 theorem MatchPrefix.advance {v arms n alts guard body}
@@ -457,12 +481,20 @@ theorem MatchPrefix.advance {v arms n alts guard body}
       · exact hp a List.mem_cons_self hg
       · exact htail' a ha hg
 
+theorem StateTyR.match_skip {P B σ Eb A v cap arms n alts guard body k μ}
+    (h : StateTyR P B σ Eb A (.matchRun v cap arms n k μ))
+    (hi : arms[n]? = some (.mk alts guard body)) (hf : firstAlt v alts = none) :
+    StateTyR P B σ Eb A (.matchRun v cap arms (n+1) k μ) := by
+  obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,hva,hca,hp,hvg,har,hcl,hkc,hμc,hranges⟩ := h
+  exact ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,hva,hca,hp.advance hi hf,hvg,har,hcl,hkc,hμc,hranges⟩
+
+/-- 結果型を固定した `StateTyR.match_skip` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.match_skip {P B σ Eb v cap arms n alts guard body k μ}
     (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
     (hi : arms[n]? = some (.mk alts guard body)) (hf : firstAlt v alts = none) :
     StateTyE P B σ Eb (.matchRun v cap arms (n+1) k μ) := by
-  obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,hva,hca,hp,hvg,har,hcl,hkc,hμc,hranges⟩ := h
-  exact ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,hva,hca,hp.advance hi hf,hvg,har,hcl,hkc,hμc,hranges⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.match_skip h hi hf)
 
 /-- 評価の成功だけを与える境界。本体の型付け・到達状態は入力に含めない。 -/
 def PathsEvaluated (v : Val) (tests : List PathTest) : Prop :=

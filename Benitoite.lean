@@ -802,6 +802,7 @@ import Benitoite.Release.Refinement.MainConfigStepSound
 import Benitoite.Release.Refinement.MainTargets
 import Benitoite.Release.Refinement.StartLamNames
 import Benitoite.Release.Refinement.MainTheorems
+import Benitoite.Release.Refinement.MainReturn
 import Benitoite.Release.Refinement.ProgramExtension
 import Benitoite.Release.Refinement.StandardModelNameLists
 import Benitoite.Release.Refinement.StandardModelCompletion

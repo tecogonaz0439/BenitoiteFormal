@@ -132,13 +132,22 @@ theorem StateTyE.drop_used_const {P B σ Eb q c l k μ}
     ⟨trivial,trivial⟩,⟨trivial,trivial⟩,fun f hf => hkc f (List.mem_cons_of_mem _ hf),hμ,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1.tail,hranges.2.2⟩⟩
 
+theorem StateTyR.resume_used {P B σ Eb A q l v k μ}
+    (h : StateTyR P B σ Eb A (.run q k μ))
+    (hv : q.view = .resume (.loc l) v) (hl : μ l = some .used) :
+    Step P B σ (.run q k μ) none (.error [rResume] k μ) ∧
+    StateTyR P B σ Eb A (.error [rResume] k μ) := by
+  obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
+  exact ⟨.E_ResumeErr hv hl,Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩
+
+/-- 結果型を固定した `StateTyR.resume_used` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.resume_used {P B σ Eb q l v k μ}
     (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.view = .resume (.loc l) v) (hl : μ l = some .used) :
     Step P B σ (.run q k μ) none (.error [rResume] k μ) ∧
     StateTyE P B σ Eb (.error [rResume] k μ) := by
-  obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
-  exact ⟨.E_ResumeErr hv hl,Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.resume_used h hv hl)
 
 private theorem close_atomic_const {cap : Capture} {v : Val} {c : Const}
     (h : closeVal cap v = .const c) (ρ : Nat → LocalRef) : v.subst cap.env ρ = .const c := by
@@ -340,13 +349,13 @@ theorem StateTyE.esc_drop_rel_const {P B σ Eb c l k μ saved}
   · exact hkc f (List.mem_cons_of_mem _ hf)
 
 /-- 解放を伴う err の伝播も、同じ State の効果と捕捉した契約を保存する。 -/
-theorem StateTyE.err_drop_rel {P B σ Eb rs l k μ saved}
+theorem StateTyR.err_drop_rel {P B σ Eb A rs l k μ saved}
     (hdecl : P.EffectsOk B) (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.error rs (.drop l :: k) μ))
+    (h : StateTyR P B σ Eb A (.error rs (.drop l :: k) μ))
     (hl : μ l = some (.cont saved)) :
     Step P B σ (.error rs (.drop l :: k) μ) none
       (.error rs (releases saved ++ k) (μ.set l .used)) ∧
-    StateTyE P B σ Eb (.error rs (releases saved ++ k) (μ.set l .used)) := by
+    StateTyR P B σ Eb A (.error rs (releases saved ++ k) (μ.set l .used)) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨t,b',t',e',R',hp,hcond,hle,ht⟩ := drop_release_inv hk
   obtain ⟨x,t2,e2,r2,hp2,_,R0,e0,hsv⟩ := hs.cell l _ hl
@@ -360,14 +369,25 @@ theorem StateTyE.err_drop_rel {P B σ Eb rs l k μ saved}
   · exact hμ l _ hl f (releases_mem f saved hf)
   · exact hkc f (List.mem_cons_of_mem _ hf)
 
-/-- 解放を伴う exit の伝播も、同じ State の効果と捕捉した契約を保存する。 -/
-theorem StateTyE.exit_drop_rel {P B σ Eb n rs l k μ saved}
+/-- 結果型を固定した `StateTyR.err_drop_rel` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.err_drop_rel {P B σ Eb rs l k μ saved}
     (hdecl : P.EffectsOk B) (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.exit n rs (.drop l :: k) μ))
+    (h : StateTyE P B σ Eb (.error rs (.drop l :: k) μ))
+    (hl : μ l = some (.cont saved)) :
+    Step P B σ (.error rs (.drop l :: k) μ) none
+      (.error rs (releases saved ++ k) (μ.set l .used)) ∧
+    StateTyE P B σ Eb (.error rs (releases saved ++ k) (μ.set l .used)) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.err_drop_rel hdecl hA h hl)
+
+/-- 解放を伴う exit の伝播も、同じ State の効果と捕捉した契約を保存する。 -/
+theorem StateTyR.exit_drop_rel {P B σ Eb A n rs l k μ saved}
+    (hdecl : P.EffectsOk B) (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyR P B σ Eb A (.exit n rs (.drop l :: k) μ))
     (hl : μ l = some (.cont saved)) :
     Step P B σ (.exit n rs (.drop l :: k) μ) none
       (.exit n rs (releases saved ++ k) (μ.set l .used)) ∧
-    StateTyE P B σ Eb (.exit n rs (releases saved ++ k) (μ.set l .used)) := by
+    StateTyR P B σ Eb A (.exit n rs (releases saved ++ k) (μ.set l .used)) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨t,b',t',e',R',hp,hcond,hle,ht⟩ := drop_release_inv hk
   obtain ⟨x,t2,e2,r2,hp2,_,R0,e0,hsv⟩ := hs.cell l _ hl
@@ -380,6 +400,17 @@ theorem StateTyE.exit_drop_rel {P B σ Eb n rs l k μ saved}
   rcases List.mem_append.mp hf with hf | hf
   · exact hμ l _ hl f (releases_mem f saved hf)
   · exact hkc f (List.mem_cons_of_mem _ hf)
+
+/-- 結果型を固定した `StateTyR.exit_drop_rel` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.exit_drop_rel {P B σ Eb n rs l k μ saved}
+    (hdecl : P.EffectsOk B) (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyE P B σ Eb (.exit n rs (.drop l :: k) μ))
+    (hl : μ l = some (.cont saved)) :
+    Step P B σ (.exit n rs (.drop l :: k) μ) none
+      (.exit n rs (releases saved ++ k) (μ.set l .used)) ∧
+    StateTyE P B σ Eb (.exit n rs (releases saved ++ k) (μ.set l .used)) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.exit_drop_rel hdecl hA h hl)
 
 /-- 同じ入力の契約を保ち、返却先を正規形の証人で選び直す。 -/
 theorem ContTy.normal_return_tail {P B σ Ψ R ε k a b Eb Re}

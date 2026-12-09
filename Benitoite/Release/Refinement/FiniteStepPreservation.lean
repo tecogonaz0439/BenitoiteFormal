@@ -5,120 +5,129 @@ import Benitoite.Release.Refinement.BuilderStateLeaves
 namespace Benitoite.Release.Refinement
 noncomputable section
 
-/-- 既存の全実行葉へ、同じ宣言・表・起点・状態の証拠を分配する。 -/
+/-- 既存の全実行葉へ、同じ宣言・表・起点・状態の証拠と、同じ最終の結果型 A を分配する。 -/
+theorem StateTyR.step_preserved {P B σ Eb A source event dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
+    (hB : B.CoreAssumptions P) (hσ : σ.Valid)
+    (state : StateTyR P B σ Eb A source) (step : Step P B σ source event dest) :
+    StateTyR P B σ Eb A dest := by
+  have hsub := hB.toSubstitutionAssumptions
+  cases step
+  all_goals
+    first
+    | (apply And.left; apply And.right; apply StateTyR.store_reply <;> first | assumption | (constructor <;> assumption))
+    | (apply And.left; apply And.right; apply StateTyR.control_leaf <;> first | assumption | (constructor <;> assumption))
+    | (apply And.right; apply StateTyR.external_value_all <;> assumption)
+    | (apply And.right; apply StateTyR.external_error_all <;> assumption)
+    | (apply And.right; apply StateTyR.issue_path_bases_all <;> assumption)
+    | (apply And.right; apply StateTyR.at_ok_all <;> assumption)
+    | (apply And.right; apply StateTyR.at_error_all <;> assumption)
+    | (apply And.right; apply StateTyR.at_prepare_error_all <;> assumption)
+    | (apply And.right; apply StateTyR.primitive_value_all <;> assumption)
+    | (apply And.right; apply StateTyR.io_value_all <;> assumption)
+    | (apply And.right; apply StateTyR.io_error_all <;> assumption)
+    | (apply And.right; apply StateTyR.force_done_all <;> assumption)
+    | (apply And.right; apply StateTyR.builder_new <;> assumption)
+    | (apply StateTyR.builder_new <;> assumption)
+    | (apply And.right; apply StateTyR.builder_operation <;> assumption)
+    | (apply StateTyR.builder_operation <;> assumption)
+    | (apply And.right; apply StateTyR.builder_error <;> assumption)
+    | (apply StateTyR.builder_error <;> assumption)
+    | (apply And.right; apply StateTyR.let_step <;> assumption)
+    | (apply StateTyR.let_step <;> assumption)
+    | (apply And.right; apply StateTyR.return_step <;> assumption)
+    | (apply StateTyR.return_step <;> assumption)
+    | (apply And.right; apply StateTyR.lambda_beta_all <;> assumption)
+    | (apply StateTyR.lambda_beta_all <;> assumption)
+    | (apply And.right; apply StateTyR.fun_step_ranges <;> assumption)
+    | (apply StateTyR.fun_step_ranges <;> assumption)
+    | (apply And.right; apply StateTyR.method_step_ranges <;> assumption)
+    | (apply StateTyR.method_step_ranges <;> assumption)
+    | (apply And.right; apply StateTyR.super_step_ranges <;> assumption)
+    | (apply StateTyR.super_step_ranges <;> assumption)
+    | (apply And.right; apply StateTyR.if_true <;> assumption)
+    | (apply StateTyR.if_true <;> assumption)
+    | (apply And.right; apply StateTyR.if_false <;> assumption)
+    | (apply StateTyR.if_false <;> assumption)
+    | (apply And.right; apply StateTyR.match_start <;> assumption)
+    | (apply StateTyR.match_start <;> assumption)
+    | (apply And.right; apply StateTyR.match_skip <;> assumption)
+    | (apply StateTyR.match_skip <;> assumption)
+    | (apply And.right; apply StateTyR.match_body <;> assumption)
+    | (apply StateTyR.match_body <;> assumption)
+    | (apply And.right; apply StateTyR.match_guard <;> assumption)
+    | (apply StateTyR.match_guard <;> assumption)
+    | (apply And.right; apply StateTyR.guard_true <;> assumption)
+    | (apply StateTyR.guard_true <;> assumption)
+    | (apply And.right; apply StateTyR.guard_false <;> assumption)
+    | (apply StateTyR.guard_false <;> assumption)
+    | (apply And.right; apply StateTyR.err_pop_guard <;> assumption)
+    | (apply StateTyR.err_pop_guard <;> assumption)
+    | (apply And.right; apply StateTyR.exit_pop_guard <;> assumption)
+    | (apply StateTyR.exit_pop_guard <;> assumption)
+    | (apply And.right; apply StateTyR.mark_step <;> assumption)
+    | (apply StateTyR.mark_step <;> assumption)
+    | (apply And.right; apply StateTyR.handle_step <;> assumption)
+    | (apply StateTyR.handle_step <;> assumption)
+    | (apply And.right; apply StateTyR.handler_return <;> assumption)
+    | (apply StateTyR.handler_return <;> assumption)
+    | (apply And.right; apply StateTyR.operation_all_ranges <;> assumption)
+    | (apply StateTyR.operation_all_ranges <;> assumption)
+    | (apply And.right; apply StateTyR.operation_failure <;> assumption)
+    | (apply StateTyR.operation_failure <;> assumption)
+    | (apply And.right; apply StateTyR.operation_primitive <;> assumption)
+    | (apply StateTyR.operation_primitive <;> assumption)
+    | (apply And.right; apply StateTyR.resume_all <;> assumption)
+    | (apply StateTyR.resume_all <;> assumption)
+    | (apply And.right; apply StateTyR.resume_used <;> assumption)
+    | (apply StateTyR.resume_used <;> assumption)
+    | (apply And.right; apply StateTyR.drop_used_all <;> assumption)
+    | (apply StateTyR.drop_used_all <;> assumption)
+    | (apply And.right; apply StateTyR.drop_release_all <;> assumption)
+    | (apply StateTyR.drop_release_all <;> assumption)
+    | (apply And.right; apply StateTyR.escape_drop_used <;> assumption)
+    | (apply StateTyR.escape_drop_used <;> assumption)
+    | (apply And.right; apply StateTyR.escape_drop_release <;> assumption)
+    | (apply StateTyR.escape_drop_release <;> assumption)
+    | (apply And.right; apply StateTyR.error_drop <;> assumption)
+    | (apply StateTyR.error_drop <;> assumption)
+    | (apply And.right; apply StateTyR.exit_drop <;> assumption)
+    | (apply StateTyR.exit_drop <;> assumption)
+    | (apply And.right; apply StateTyR.err_drop_rel <;> assumption)
+    | (apply StateTyR.err_drop_rel <;> assumption)
+    | (apply And.right; apply StateTyR.exit_drop_rel <;> assumption)
+    | (apply StateTyR.exit_drop_rel <;> assumption)
+    | (apply And.right; apply StateTyR.error_handler <;> assumption)
+    | (apply StateTyR.error_handler <;> assumption)
+    | (apply And.right; apply StateTyR.exit_handler <;> assumption)
+    | (apply StateTyR.exit_handler <;> assumption)
+    | (apply And.right; apply StateTyR.error_release <;> assumption)
+    | (apply StateTyR.error_release <;> assumption)
+    | (apply And.right; apply StateTyR.error_release_failure <;> assumption)
+    | (apply StateTyR.error_release_failure <;> assumption)
+    | (apply And.right; apply StateTyR.exit_release <;> assumption)
+    | (apply StateTyR.exit_release <;> assumption)
+    | (apply And.right; apply StateTyR.exit_release_failure <;> assumption)
+    | (apply StateTyR.exit_release_failure <;> assumption)
+    | (apply And.right; apply StateTyR.return_release <;> assumption)
+    | (apply StateTyR.return_release <;> assumption)
+    | (apply And.right; apply StateTyR.return_release_failure <;> assumption)
+    | (apply StateTyR.return_release_failure <;> assumption)
+    | (apply And.right; apply StateTyR.escape_release <;> assumption)
+    | (apply StateTyR.escape_release <;> assumption)
+    | (apply And.right; apply StateTyR.escape_release_failure <;> assumption)
+    | (apply StateTyR.escape_release_failure <;> assumption)
+    | (apply And.right; apply StateTyR.use_all <;> assumption)
+    | (apply StateTyR.use_all <;> assumption)
+
+/-- 結果型を固定した `StateTyR.step_preserved` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.step_preserved {P B σ Eb source event dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
     (hB : B.CoreAssumptions P) (hσ : σ.Valid)
     (state : StateTyE P B σ Eb source) (step : Step P B σ source event dest) :
     StateTyE P B σ Eb dest := by
-  have hsub := hB.toSubstitutionAssumptions
-  cases step
-  all_goals
-    first
-    | (apply And.left; apply And.right; apply StateTyE.store_reply <;> first | assumption | (constructor <;> assumption))
-    | (apply And.left; apply And.right; apply StateTyE.control_leaf <;> first | assumption | (constructor <;> assumption))
-    | (apply And.right; apply StateTyE.external_value_all <;> assumption)
-    | (apply And.right; apply StateTyE.external_error_all <;> assumption)
-    | (apply And.right; apply StateTyE.issue_path_bases_all <;> assumption)
-    | (apply And.right; apply StateTyE.at_ok_all <;> assumption)
-    | (apply And.right; apply StateTyE.at_error_all <;> assumption)
-    | (apply And.right; apply StateTyE.at_prepare_error_all <;> assumption)
-    | (apply And.right; apply StateTyE.primitive_value_all <;> assumption)
-    | (apply And.right; apply StateTyE.io_value_all <;> assumption)
-    | (apply And.right; apply StateTyE.io_error_all <;> assumption)
-    | (apply And.right; apply StateTyE.force_done_all <;> assumption)
-    | (apply And.right; apply StateTyE.builder_new <;> assumption)
-    | (apply StateTyE.builder_new <;> assumption)
-    | (apply And.right; apply StateTyE.builder_operation <;> assumption)
-    | (apply StateTyE.builder_operation <;> assumption)
-    | (apply And.right; apply StateTyE.builder_error <;> assumption)
-    | (apply StateTyE.builder_error <;> assumption)
-    | (apply And.right; apply StateTyE.let_step <;> assumption)
-    | (apply StateTyE.let_step <;> assumption)
-    | (apply And.right; apply StateTyE.return_step <;> assumption)
-    | (apply StateTyE.return_step <;> assumption)
-    | (apply And.right; apply StateTyE.lambda_beta_all <;> assumption)
-    | (apply StateTyE.lambda_beta_all <;> assumption)
-    | (apply And.right; apply StateTyE.fun_step_ranges <;> assumption)
-    | (apply StateTyE.fun_step_ranges <;> assumption)
-    | (apply And.right; apply StateTyE.method_step_ranges <;> assumption)
-    | (apply StateTyE.method_step_ranges <;> assumption)
-    | (apply And.right; apply StateTyE.super_step_ranges <;> assumption)
-    | (apply StateTyE.super_step_ranges <;> assumption)
-    | (apply And.right; apply StateTyE.if_true <;> assumption)
-    | (apply StateTyE.if_true <;> assumption)
-    | (apply And.right; apply StateTyE.if_false <;> assumption)
-    | (apply StateTyE.if_false <;> assumption)
-    | (apply And.right; apply StateTyE.match_start <;> assumption)
-    | (apply StateTyE.match_start <;> assumption)
-    | (apply And.right; apply StateTyE.match_skip <;> assumption)
-    | (apply StateTyE.match_skip <;> assumption)
-    | (apply And.right; apply StateTyE.match_body <;> assumption)
-    | (apply StateTyE.match_body <;> assumption)
-    | (apply And.right; apply StateTyE.match_guard <;> assumption)
-    | (apply StateTyE.match_guard <;> assumption)
-    | (apply And.right; apply StateTyE.guard_true <;> assumption)
-    | (apply StateTyE.guard_true <;> assumption)
-    | (apply And.right; apply StateTyE.guard_false <;> assumption)
-    | (apply StateTyE.guard_false <;> assumption)
-    | (apply And.right; apply StateTyE.err_pop_guard <;> assumption)
-    | (apply StateTyE.err_pop_guard <;> assumption)
-    | (apply And.right; apply StateTyE.exit_pop_guard <;> assumption)
-    | (apply StateTyE.exit_pop_guard <;> assumption)
-    | (apply And.right; apply StateTyE.mark_step <;> assumption)
-    | (apply StateTyE.mark_step <;> assumption)
-    | (apply And.right; apply StateTyE.handle_step <;> assumption)
-    | (apply StateTyE.handle_step <;> assumption)
-    | (apply And.right; apply StateTyE.handler_return <;> assumption)
-    | (apply StateTyE.handler_return <;> assumption)
-    | (apply And.right; apply StateTyE.operation_all_ranges <;> assumption)
-    | (apply StateTyE.operation_all_ranges <;> assumption)
-    | (apply And.right; apply StateTyE.operation_failure <;> assumption)
-    | (apply StateTyE.operation_failure <;> assumption)
-    | (apply And.right; apply StateTyE.operation_primitive <;> assumption)
-    | (apply StateTyE.operation_primitive <;> assumption)
-    | (apply And.right; apply StateTyE.resume_all <;> assumption)
-    | (apply StateTyE.resume_all <;> assumption)
-    | (apply And.right; apply StateTyE.resume_used <;> assumption)
-    | (apply StateTyE.resume_used <;> assumption)
-    | (apply And.right; apply StateTyE.drop_used_all <;> assumption)
-    | (apply StateTyE.drop_used_all <;> assumption)
-    | (apply And.right; apply StateTyE.drop_release_all <;> assumption)
-    | (apply StateTyE.drop_release_all <;> assumption)
-    | (apply And.right; apply StateTyE.escape_drop_used <;> assumption)
-    | (apply StateTyE.escape_drop_used <;> assumption)
-    | (apply And.right; apply StateTyE.escape_drop_release <;> assumption)
-    | (apply StateTyE.escape_drop_release <;> assumption)
-    | (apply And.right; apply StateTyE.error_drop <;> assumption)
-    | (apply StateTyE.error_drop <;> assumption)
-    | (apply And.right; apply StateTyE.exit_drop <;> assumption)
-    | (apply StateTyE.exit_drop <;> assumption)
-    | (apply And.right; apply StateTyE.err_drop_rel <;> assumption)
-    | (apply StateTyE.err_drop_rel <;> assumption)
-    | (apply And.right; apply StateTyE.exit_drop_rel <;> assumption)
-    | (apply StateTyE.exit_drop_rel <;> assumption)
-    | (apply And.right; apply StateTyE.error_handler <;> assumption)
-    | (apply StateTyE.error_handler <;> assumption)
-    | (apply And.right; apply StateTyE.exit_handler <;> assumption)
-    | (apply StateTyE.exit_handler <;> assumption)
-    | (apply And.right; apply StateTyE.error_release <;> assumption)
-    | (apply StateTyE.error_release <;> assumption)
-    | (apply And.right; apply StateTyE.error_release_failure <;> assumption)
-    | (apply StateTyE.error_release_failure <;> assumption)
-    | (apply And.right; apply StateTyE.exit_release <;> assumption)
-    | (apply StateTyE.exit_release <;> assumption)
-    | (apply And.right; apply StateTyE.exit_release_failure <;> assumption)
-    | (apply StateTyE.exit_release_failure <;> assumption)
-    | (apply And.right; apply StateTyE.return_release <;> assumption)
-    | (apply StateTyE.return_release <;> assumption)
-    | (apply And.right; apply StateTyE.return_release_failure <;> assumption)
-    | (apply StateTyE.return_release_failure <;> assumption)
-    | (apply And.right; apply StateTyE.escape_release <;> assumption)
-    | (apply StateTyE.escape_release <;> assumption)
-    | (apply And.right; apply StateTyE.escape_release_failure <;> assumption)
-    | (apply StateTyE.escape_release_failure <;> assumption)
-    | (apply And.right; apply StateTyE.use_all <;> assumption)
-    | (apply StateTyE.use_all <;> assumption)
+  obtain ⟨A, state⟩ := state.exists_result
+  exact StateTyR.toE (StateTyR.step_preserved hP hPB hdecl hB hσ state step)
 
 /-- 一段の保存を同じ有限の Steps に沿って反復する。 -/
 theorem StateTyE.steps_preserved {P B σ Eb source events dest}
@@ -126,6 +135,19 @@ theorem StateTyE.steps_preserved {P B σ Eb source events dest}
     (hB : B.CoreAssumptions P) (hσ : σ.Valid)
     (state : StateTyE P B σ Eb source) (trace : Steps P B σ source events dest) :
     StateTyE P B σ Eb dest := by
+  revert state
+  induction trace with
+  | nil => intro state; exact state
+  | cons step rest ih =>
+    intro state
+    exact ih (state.step_preserved hP hPB hdecl hB hσ step)
+
+/-- 一段の保存を、同じ最終の結果型 A のまま同じ有限の Steps に沿って反復する。 -/
+theorem StateTyR.steps_preserved {P B σ Eb A source events dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
+    (hB : B.CoreAssumptions P) (hσ : σ.Valid)
+    (state : StateTyR P B σ Eb A source) (trace : Steps P B σ source events dest) :
+    StateTyR P B σ Eb A dest := by
   revert state
   induction trace with
   | nil => intro state; exact state
@@ -162,18 +184,18 @@ private theorem adequate_argument {σ ws w} (args : adequateVals σ ws) (member 
 
 /-- 状態付き IO の実際の応答から、同じストアと継続の下で終点を型付けする。
 資源操作の登録がない場合は、応答の契約から得た表の同一性も返す。 -/
-theorem ConfigTyE.io_reply_preserved {P B σ Eb reply q k μ R R' b ts es ws sg out obs}
+theorem ConfigTyR.io_reply_preserved {P B σ Eb A reply q k μ R R' b ts es ws sg out obs}
     {rs : List RangeExpr}
     (hP : P.WellFormed) (hPB : P.WellTyped B)
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
-    (typed : ConfigTyE P B σ Eb (.run q k μ, R))
+    (typed : ConfigTyR P B σ Eb A (.run q k μ, R))
     (view : q.view = .app (.prim b ts es (rs.map RangeIx.fixed)) ws)
     (sig : B.sig b = some sg)
     (response : reply.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws R out obs R') :
     (match out with
-      | .val v => ConfigTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ, R')
-      | .err r => ConfigTyE P B σ Eb (.error [r] k μ, R')
-      | .exit n => ConfigTyE P B σ Eb (.exit n [] k μ, R')) ∧
+      | .val v => ConfigTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ, R')
+      | .err r => ConfigTyR P B σ Eb A (.error [r] k μ, R')
+      | .exit n => ConfigTyR P B σ Eb A (.exit n [] k μ, R')) ∧
     (ResourceOperation.lookup b = none → R' = R) := by
   obtain ⟨state, wf⟩ := typed
   obtain ⟨Ψ, Re, a, z, e, _, store, closure, _, cont, adequate, closed, kClosed, μClosed, ranges⟩ := state
@@ -189,24 +211,43 @@ theorem ConfigTyE.io_reply_preserved {P B σ Eb reply q k μ R R' b ts es ws sg 
       rw [view] at argAdequate
       have argRanges := ranges.1.view
       rw [view] at argRanges
-      exact ⟨reply_value_state store cont args.arguments.resultAnnotation args.result.2 le
+      exact ⟨reply_value_state_result store cont args.arguments.resultAnnotation args.result.2 le
         valueTy.1 valueTy.2 (valueAdequate σ hσ (fun _ hw => adequate_argument argAdequate.2 hw))
         kClosed μClosed (valueRanges v argRanges.2 rfl) ranges.2.1 ranges.2.2, wf'⟩
     | err _ | exit _ =>
       exact ⟨⟨Ψ, Re, a, z, e, store, cont, kClosed, μClosed, ranges.2⟩, wf'⟩
   · simpa only [key] using resource
 
-private theorem resource_reply_preserved {P B σ Eb reply q k μ R R' b ts es ws sg out relErr}
+/-- 結果型を固定した `ConfigTyR.io_reply_preserved` から、結果型を存在量化した形を得る。 -/
+theorem ConfigTyE.io_reply_preserved {P B σ Eb reply q k μ R R' b ts es ws sg out obs}
     {rs : List RangeExpr}
     (hP : P.WellFormed) (hPB : P.WellTyped B)
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
     (typed : ConfigTyE P B σ Eb (.run q k μ, R))
     (view : q.view = .app (.prim b ts es (rs.map RangeIx.fixed)) ws)
     (sig : B.sig b = some sg)
+    (response : reply.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws R out obs R') :
+    (match out with
+      | .val v => ConfigTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ, R')
+      | .err r => ConfigTyE P B σ Eb (.error [r] k μ, R')
+      | .exit n => ConfigTyE P B σ Eb (.exit n [] k μ, R')) ∧
+    (ResourceOperation.lookup b = none → R' = R) := by
+  obtain ⟨A, typed⟩ := typed.exists_result
+  obtain ⟨dest, sameTable⟩ := ConfigTyR.io_reply_preserved hP hPB hB hσ typed view sig response
+  refine ⟨?_, sameTable⟩
+  cases out <;> exact ConfigTyR.toE dest
+
+private theorem resource_reply_preserved {P B σ Eb A reply q k μ R R' b ts es ws sg out relErr}
+    {rs : List RangeExpr}
+    (hP : P.WellFormed) (hPB : P.WellTyped B)
+    (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
+    (typed : ConfigTyR P B σ Eb A (.run q k μ, R))
+    (view : q.view = .app (.prim b ts es (rs.map RangeIx.fixed)) ws)
+    (sig : B.sig b = some sg)
     (response : reply.resourceResponse b (Ty.normTys ts) (es.map Eff.norm) rs ws R out relErr R') :
     match out with
-    | .val v => ConfigTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ, R')
-    | .err r => ConfigTyE P B σ Eb (.error [r] k μ, R')
+    | .val v => ConfigTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ, R')
+    | .err r => ConfigTyR P B σ Eb A (.error [r] k μ, R')
     | .exit _ => False := by
   obtain ⟨state, wf⟩ := typed
   obtain ⟨Ψ, Re, a, z, e, _, store, closure, _, cont, adequate, closed, kClosed, μClosed, ranges⟩ := state
@@ -221,7 +262,7 @@ private theorem resource_reply_preserved {P B σ Eb reply q k μ R R' b ts es ws
     rw [view] at argAdequate
     have argRanges := ranges.1.view
     rw [view] at argRanges
-    exact ⟨reply_value_state store cont args.arguments.resultAnnotation args.result.2 le
+    exact ⟨reply_value_state_result store cont args.arguments.resultAnnotation args.result.2 le
       valueTy.1 valueTy.2 (valueAdequate σ hσ (fun _ hw => adequate_argument argAdequate.2 hw))
       kClosed μClosed (valueRanges v argRanges.2 rfl) ranges.2.1 ranges.2.2, wf'⟩
   | err _ =>
@@ -246,11 +287,11 @@ private theorem no_resource_io_key {q k μ b ts es rs ws out obs}
     | io _ => cases ordinary
     | call _ => exact ordinary.elim
 
-private theorem config_step_preserved {P B σ Eb reply source label dest}
+private theorem config_step_preserved {P B σ Eb A reply source label dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
-    (typed : ConfigTyE P B σ Eb source) (step : ConfigStep P B σ reply source label dest) :
-    ConfigTyE P B σ Eb dest ∧
+    (typed : ConfigTyR P B σ Eb A source) (step : ConfigStep P B σ reply source label dest) :
+    ConfigTyR P B σ Eb A dest ∧
       (source.state.NoResourceReply label → dest.resources = source.resources) := by
   have core := hB.toCoreAssumptions
   cases step with
@@ -261,7 +302,7 @@ private theorem config_step_preserved {P B σ Eb reply source label dest}
   | E_Err =>
     exact ⟨⟨typed.1.error_from_run, typed.2⟩, fun _ => rfl⟩
   | E_IO view sig _ _ response | E_IOErr view sig _ _ response | E_Exit view sig _ _ response =>
-    obtain ⟨destTy, sameTable⟩ := ConfigTyE.io_reply_preserved hP hPB hB hσ typed view sig response
+    obtain ⟨destTy, sameTable⟩ := ConfigTyR.io_reply_preserved hP hPB hB hσ typed view sig response
     exact ⟨destTy, fun ordinary => sameTable (no_resource_io_key view ordinary)⟩
   | E_OpPrim view sig kind split clause fresh =>
     exact ⟨⟨typed.1.operation_primitive hP hPB core hdecl view sig kind split clause fresh, typed.2⟩, fun _ => rfl⟩
@@ -312,22 +353,41 @@ private theorem config_step_preserved {P B σ Eb reply source label dest}
       exact cont.stateful_release_response_wf hB wf response
 
 /-- 通常の構成遷移は、末尾効果を固定した型付けと資源表の同一性を保つ。 -/
+theorem ConfigTyR.ordinary_step_preserved {P B σ Eb A reply source label dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
+    (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
+    (typed : ConfigTyR P B σ Eb A source) (step : ConfigStep P B σ reply source label dest)
+    (ordinary : source.state.NoResourceReply label) :
+    ConfigTyR P B σ Eb A dest ∧ dest.resources = source.resources := by
+  obtain ⟨destTy, sameTable⟩ := config_step_preserved hP hPB hdecl hB hσ typed step
+  exact ⟨destTy, sameTable ordinary⟩
+
+/-- 結果型を固定した `ConfigTyR.ordinary_step_preserved` から、結果型を存在量化した形を得る。 -/
 theorem ConfigTyE.ordinary_step_preserved {P B σ Eb reply source label dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
     (typed : ConfigTyE P B σ Eb source) (step : ConfigStep P B σ reply source label dest)
     (ordinary : source.state.NoResourceReply label) :
     ConfigTyE P B σ Eb dest ∧ dest.resources = source.resources := by
-  obtain ⟨destTy, sameTable⟩ := config_step_preserved hP hPB hdecl hB hσ typed step
-  exact ⟨destTy, sameTable ordinary⟩
+  obtain ⟨A, typed⟩ := typed.exists_result
+  exact And.imp ConfigTyR.toE (fun x => x) (ConfigTyR.ordinary_step_preserved hP hPB hdecl hB hσ typed step ordinary)
 
 /-- 一段の構成遷移は、末尾効果を固定した型付けと終点の資源表の整形式を保つ。 -/
+theorem ConfigTyR.step_preserved {P B σ Eb A reply source label dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
+    (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
+    (typed : ConfigTyR P B σ Eb A source) (step : ConfigStep P B σ reply source label dest) :
+    ConfigTyR P B σ Eb A dest :=
+  (config_step_preserved hP hPB hdecl hB hσ typed step).1
+
+/-- 結果型を固定した `ConfigTyR.step_preserved` から、結果型を存在量化した形を得る。 -/
 theorem ConfigTyE.step_preserved {P B σ Eb reply source label dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
     (typed : ConfigTyE P B σ Eb source) (step : ConfigStep P B σ reply source label dest) :
-    ConfigTyE P B σ Eb dest :=
-  (config_step_preserved hP hPB hdecl hB hσ typed step).1
+    ConfigTyE P B σ Eb dest := by
+  obtain ⟨A, typed⟩ := typed.exists_result
+  exact ConfigTyR.toE (ConfigTyR.step_preserved hP hPB hdecl hB hσ typed step)
 
 /-- 各段の終点の構成を次の段に渡し、事象を実行順に並べる有限列。 -/
 inductive ConfigSteps (P : Program) (B : Builtins) (σ : PathEnv) (reply : Builtins.StatefulResponses) :
@@ -342,6 +402,19 @@ theorem ConfigTyE.steps_preserved {P B σ Eb reply source events dest}
     (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
     (typed : ConfigTyE P B σ Eb source) (trace : ConfigSteps P B σ reply source events dest) :
     ConfigTyE P B σ Eb dest := by
+  revert typed
+  induction trace with
+  | nil => exact id
+  | cons step _ ih =>
+    intro typed
+    exact ih (typed.step_preserved hP hPB hdecl hB hσ step)
+
+/-- 有限列の各段で、同じ末尾効果・同じ最終の結果型と実際の終点の資源表について保存を適用する。 -/
+theorem ConfigTyR.steps_preserved {P B σ Eb A reply source events dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hdecl : P.EffectsOk B)
+    (hB : B.StatefulCoreAssumptions P reply) (hσ : σ.Valid)
+    (typed : ConfigTyR P B σ Eb A source) (trace : ConfigSteps P B σ reply source events dest) :
+    ConfigTyR P B σ Eb A dest := by
   revert typed
   induction trace with
   | nil => exact id

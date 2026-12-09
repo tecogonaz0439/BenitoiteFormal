@@ -78,12 +78,12 @@ private theorem inner_done_all {P a t e f}
     ⟨⟨ht.wf,ha.wf.2⟩,⟨ht.sorted,ha.sorted.2⟩,⟨ht.declared,ha.declared.2⟩⟩ hc hn
 
 /-- 捕捉元の本体を hidden な値束縛だけ取り除いて実行し、専用セルを割り当てる。 -/
-theorem StateTyE.builder_new {P B σ Eb q kind body k μ l}
+theorem StateTyR.builder_new {P B σ Eb A q kind body k μ l}
     (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .builderLet kind body) (hl : μ l = none) :
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .builderLet kind body) (hl : μ l = none) :
     Step P B σ (.run q k μ) none
       (.run (.mk q.capture (body.subst builderValueSubst (builderLocalSubst l))) k (μ.set l (.builder kind.empty))) ∧
-    StateTyE P B σ Eb
+    StateTyR P B σ Eb A
       (.run (.mk q.capture (body.subst builderValueSubst (builderLocalSubst l))) k (μ.set l (.builder kind.empty))) := by
   refine ⟨.E_BuilderNew hv hl,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
@@ -145,6 +145,17 @@ theorem StateTyE.builder_new {P B σ Eb q kind body k μ l}
   case checkAt _ _ _ bs _ _ _ =>
     cases bs <;> (simp only [Comp.resolveLocals,Closure.view,Closure.code] at hv; injection hv)
   all_goals (simp only [Comp.resolveLocals,Closure.view,Closure.code] at hv; injection hv)
+
+/-- 結果型を固定した `StateTyR.builder_new` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.builder_new {P B σ Eb q kind body k μ l}
+    (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .builderLet kind body) (hl : μ l = none) :
+    Step P B σ (.run q k μ) none
+      (.run (.mk q.capture (body.subst builderValueSubst (builderLocalSubst l))) k (μ.set l (.builder kind.empty))) ∧
+    StateTyE P B σ Eb
+      (.run (.mk q.capture (body.subst builderValueSubst (builderLocalSubst l))) k (μ.set l (.builder kind.empty))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.builder_new hB h hv hl)
 
 
 private theorem close_builder_operation {P B Ψ Q C Γ Φ Rs m a e L cap R kind op ref args ρ}
@@ -319,12 +330,12 @@ private theorem builderApply_value_ranges {op c args c' v}
   · cases hr
 
 /-- 成功応答の内容だけを更新し、元の Ψ と末尾の効果を使って通常値を返す。 -/
-theorem StateTyE.builder_operation {P B σ Eb q kind op l args k μ c c' v}
+theorem StateTyR.builder_operation {P B σ Eb A q kind op l args k μ c c' v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .builderOp kind op (.loc l) args)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .builderOp kind op (.loc l) args)
     (hl : μ l = some (.builder c)) (hr : builderApply op c args = some (.value c' v)) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret v)) k (μ.set l (.builder c'))) ∧
-      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k (μ.set l (.builder c'))) := by
+      StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k (μ.set l (.builder c'))) := by
   have hstateRanges := h.rangesClosed
   refine ⟨.E_BuilderOp hv hl hr,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
@@ -358,13 +369,31 @@ theorem StateTyE.builder_operation {P B σ Eb q kind op l args k μ c c' v}
     hk,⟨trivial,hva'⟩,⟨trivial,hvg⟩,hkc,hμ.set_cell hcc,
     ⟨Closure.pure_rangesClosed hvrange,hranges.2.1,hranges.2.2.set l hcrange⟩⟩
 
+/-- 結果型を固定した `StateTyR.builder_operation` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.builder_operation {P B σ Eb q kind op l args k μ c c' v}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .builderOp kind op (.loc l) args)
+    (hl : μ l = some (.builder c)) (hr : builderApply op c args = some (.value c' v)) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.ret v)) k (μ.set l (.builder c'))) ∧
+      StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k (μ.set l (.builder c'))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.builder_operation hP hPB hB h hv hl hr)
+
 /-- エラー応答は内容を更新せず、元の継続とストアを使う。 -/
+theorem StateTyR.builder_error {P B σ Eb A q kind op l args k μ c r}
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .builderOp kind op (.loc l) args)
+    (hl : μ l = some (.builder c)) (hr : builderApply op c args = some (.error r)) :
+    Step P B σ (.run q k μ) none (.error [r] k μ) ∧ StateTyR P B σ Eb A (.error [r] k μ) := by
+  obtain ⟨Ψ,R,a,b,e,_,hs,_,_,hk,_,_,hkc,hμ,hranges⟩ := h
+  exact ⟨.E_BuilderErr hv hl hr,Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩
+
+/-- 結果型を固定した `StateTyR.builder_error` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.builder_error {P B σ Eb q kind op l args k μ c r}
     (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .builderOp kind op (.loc l) args)
     (hl : μ l = some (.builder c)) (hr : builderApply op c args = some (.error r)) :
     Step P B σ (.run q k μ) none (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) := by
-  obtain ⟨Ψ,R,a,b,e,_,hs,_,_,hk,_,_,hkc,hμ,hranges⟩ := h
-  exact ⟨.E_BuilderErr hv hl hr,Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges.2⟩
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.builder_error h hv hl hr)
 
 end
 end Benitoite.Release.Refinement

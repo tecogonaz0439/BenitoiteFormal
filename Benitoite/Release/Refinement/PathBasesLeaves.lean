@@ -27,12 +27,12 @@ private theorem path_arguments {P B Ψ b s r e}
   cases ha
   exact ⟨rfl,rfl⟩
 
-theorem StateTyE.path_bases_apply_all {P B σ Eb q b s k μ}
+theorem StateTyR.path_bases_apply_all {P B σ Eb A q b s k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.prim b [] [] []) [])
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .app (.prim b [] [] []) [])
     (hsig : B.sig b = some s) (hkind : s.kind = .pathBases) :
     Step P B σ (.run q k μ) none (.run (.mk q.capture (.issuePathBases b)) k μ) ∧
-    StateTyE P B σ Eb (.run (.mk q.capture (.issuePathBases b)) k μ) := by
+    StateTyR P B σ Eb A (.run (.mk q.capture (.issuePathBases b)) k μ) := by
   have hstateRanges := h.rangesClosed
   refine ⟨.E_PathBasesApply hv hsig hkind,?_⟩
   obtain ⟨Ψ,R,a,c,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,hranges⟩ := h
@@ -53,6 +53,16 @@ theorem StateTyE.path_bases_apply_all {P B σ Eb q b s k μ}
     exact ⟨hc,trivial⟩
   · have hc : q.capture.Closed := by cases q; exact hcl.1
     exact ⟨hc,trivial⟩
+
+/-- 結果型を固定した `StateTyR.path_bases_apply_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.path_bases_apply_all {P B σ Eb q b s k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.prim b [] [] []) [])
+    (hsig : B.sig b = some s) (hkind : s.kind = .pathBases) :
+    Step P B σ (.run q k μ) none (.run (.mk q.capture (.issuePathBases b)) k μ) ∧
+    StateTyE P B σ Eb (.run (.mk q.capture (.issuePathBases b)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.path_bases_apply_all hP hPB hB h hv hsig hkind)
 
 private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
     (h : HasTypeCQ P B Ψ Q C Γ Φ Rs m a e L) (hc : CaptureOk P B Ψ R Γ Φ cap)
@@ -83,17 +93,27 @@ theorem ClosureTy.issue_path_bases_input {P B Ψ R q a e b}
     cases bs <;> (simp only [Comp.resolveLocals,Closure.view] at hv; injection hv)
   all_goals (simp only [Comp.resolveLocals,Closure.view] at hv; injection hv)
 
+theorem StateTyR.issue_path_bases_all {P B σ Eb A q b s k μ}
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .issuePathBases b)
+    (hsig : B.sig b = some s) (hkind : s.kind = .pathBases)
+    (hop : s.opEff = some processEnvironmentEff) (hσ : σ.Valid) :
+    Step P B σ (.run q k μ) (some (.pathBases b σ)) (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret (.pathBases σ))) k μ) := by
+  refine ⟨.E_IssuePathBases hv hsig hkind hop hσ,?_⟩
+  obtain ⟨Ψ,R,a,c,e,e1,hs,hq,_,hk,_,_,hkc,hμ,hranges⟩ := h
+  have ha : Ty.Annotation P [] [] .pathBases := ⟨trivial,trivial,trivial⟩
+  exact reply_value_state_result hs hk ha rfl (hq.issue_path_bases_input hv) (.V_PathBases hσ) trivial rfl hkc hμ
+    trivial hranges.2.1 hranges.2.2
+
+/-- 結果型を固定した `StateTyR.issue_path_bases_all` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.issue_path_bases_all {P B σ Eb q b s k μ}
     (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .issuePathBases b)
     (hsig : B.sig b = some s) (hkind : s.kind = .pathBases)
     (hop : s.opEff = some processEnvironmentEff) (hσ : σ.Valid) :
     Step P B σ (.run q k μ) (some (.pathBases b σ)) (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.pathBases σ))) k μ) := by
-  refine ⟨.E_IssuePathBases hv hsig hkind hop hσ,?_⟩
-  obtain ⟨Ψ,R,a,c,e,e1,hs,hq,_,hk,_,_,hkc,hμ,hranges⟩ := h
-  have ha : Ty.Annotation P [] [] .pathBases := ⟨trivial,trivial,trivial⟩
-  exact reply_value_state hs hk ha rfl (hq.issue_path_bases_input hv) (.V_PathBases hσ) trivial rfl hkc hμ
-    trivial hranges.2.1 hranges.2.2
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.issue_path_bases_all h hv hsig hkind hop hσ)
 
 end
 end Benitoite.Release.Refinement

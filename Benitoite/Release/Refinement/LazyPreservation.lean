@@ -68,13 +68,13 @@ private theorem empty_annotation {P a} (ha : Ty.Annotation P [] [] a) :
   ⟨⟨ha.wf,by simp [Eff.WF,Eff.empty,Eff.Canonical,Eff.norm,Ty.WFList]⟩,
     ⟨ha.sorted,by simp [sortedEff,Eff.empty,sortedTys]⟩,⟨ha.declared,by simp [declaredEff,Eff.empty,declaredTys]⟩⟩
 
-theorem StateTyE.force_done_transition {P B σ Eb b ts es rs l k μ s v}
+theorem StateTyR.force_done_transition {P B σ Eb A b ts es rs l k μ s v}
     (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
+    (h : StateTyR P B σ Eb A (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
     (hs : B.sig b = some s) (hk : s.kind = .force) (hl : μ l = some (.done v)) :
     Step P B σ (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ) none
       (.run (Closure.pure (.ret v)) k μ) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have step := Step.E_ForceDone (P := P) (σ := σ) (k := k) (Closure.pure_primitive_view hclosed rfl) hs hk hl
   obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
@@ -89,13 +89,24 @@ theorem StateTyE.force_done_transition {P B σ Eb b ts es rs l k μ s v}
     empty_sub ε,.K_Sub hcont hle,⟨trivial,had'⟩,⟨trivial,hμc l _ hl⟩,hkc,hμc,
     ⟨Closure.pure_rangesClosed (hranges.2.2 l _ hl),hranges.2.1,hranges.2.2⟩⟩
 
-theorem StateTyE.force_thunk_transition {P B σ Eb b ts es rs l k μ s m}
+/-- 結果型を固定した `StateTyR.force_done_transition` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.force_done_transition {P B σ Eb b ts es rs l k μ s v}
     (hA : Builtins.CoreAssumptions P B)
     (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
+    (hs : B.sig b = some s) (hk : s.kind = .force) (hl : μ l = some (.done v)) :
+    Step P B σ (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ) none
+      (.run (Closure.pure (.ret v)) k μ) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.force_done_transition hA h hs hk hl)
+
+theorem StateTyR.force_thunk_transition {P B σ Eb A b ts es rs l k μ s m}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyR P B σ Eb A (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
     (hs : B.sig b = some s) (hk : s.kind = .force) (hl : μ l = some (.thunk m)) :
     Step P B σ (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ) none
       (.run m (.update l :: k) μ) ∧
-    StateTyE P B σ Eb (.run m (.update l :: k) μ) := by
+    StateTyR P B σ Eb A (.run m (.update l :: k) μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have step := Step.E_Force (P := P) (σ := σ) (k := k) (Closure.pure_primitive_view hclosed rfl) hs hk hl
   obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
@@ -114,6 +125,17 @@ theorem StateTyE.force_thunk_transition {P B σ Eb b ts es rs l k μ s m}
   rcases List.mem_cons.mp hf with rfl | hf
   · trivial
   · exact hkc f hf
+
+/-- 結果型を固定した `StateTyR.force_thunk_transition` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.force_thunk_transition {P B σ Eb b ts es rs l k μ s m}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyE P B σ Eb (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ))
+    (hs : B.sig b = some s) (hk : s.kind = .force) (hl : μ l = some (.thunk m)) :
+    Step P B σ (.run (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) [.loc l])) k μ) none
+      (.run m (.update l :: k) μ) ∧
+    StateTyE P B σ Eb (.run m (.update l :: k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.force_thunk_transition hA h hs hk hl)
 
 private theorem lazy_inv {P B Ψ Q C Γ Φ R code a e L m}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (hc : code = .lazyC m) :
@@ -281,13 +303,13 @@ private theorem closure_normal {P B Ψ R q a e}
   exact substTyValues_normal _ _
 
 
-theorem StateTyE.lazy_transition {P B σ Eb q m k μ l}
+theorem StateTyR.lazy_transition {P B σ Eb A q m k μ l}
     (hA : Builtins.CoreAssumptions P B)
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .lazyC m) (hl : μ l = none) :
     Step P B σ (.run q k μ) none
       (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.thunk (.mk q.capture m)))) ∧
-    StateTyE P B σ Eb
+    StateTyR P B σ Eb A
       (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.thunk (.mk q.capture m)))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   obtain ⟨x,hx,hbody,hle⟩ := hq.lazy_body hA.values hsμ.wf hv
@@ -319,6 +341,18 @@ theorem StateTyE.lazy_transition {P B σ Eb q m k μ l}
     .K_Sub (hcont.store hA.values hsμ.wf hext) hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,
     hkc,closed_set hμc hmc,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1,hranges.2.2.set l hmscope⟩⟩
+
+/-- 結果型を固定した `StateTyR.lazy_transition` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.lazy_transition {P B σ Eb q m k μ l}
+    (hA : Builtins.CoreAssumptions P B)
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .lazyC m) (hl : μ l = none) :
+    Step P B σ (.run q k μ) none
+      (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.thunk (.mk q.capture m)))) ∧
+    StateTyE P B σ Eb
+      (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.thunk (.mk q.capture m)))) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.lazy_transition hA h hv hl)
 
 private theorem normal_return_tail {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hRe : Re = none)
@@ -400,24 +434,40 @@ theorem StateTyE.lazy_update_const_transition {P B σ Eb q c l k μ}
       hranges.2.2.set l True.intro⟩⟩
 
 /-- エラーでは更新枠だけを降ろし、実ストアとセルの型付けをそのまま保つ。 -/
-theorem StateTyE.lazy_update_pop_error {P B σ Eb rs l k μ}
-    (h : StateTyE P B σ Eb (.error rs (.update l :: k) μ)) :
+theorem StateTyR.lazy_update_pop_error {P B σ Eb A rs l k μ}
+    (h : StateTyR P B σ Eb A (.error rs (.update l :: k) μ)) :
     Step P B σ (.error rs (.update l :: k) μ) none (.error rs k μ) ∧
-    StateTyE P B σ Eb (.error rs k μ) := by
+    StateTyR P B σ Eb A (.error rs k μ) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨_,x,R',_,_,_,hk'⟩ := hk.update_inv
   exact ⟨.E_ErrPopUpdate,Ψ,R',x,b,e,hs,hk',fun f hf => hkc f (List.mem_cons_of_mem _ hf),hμ,
     ⟨hranges.1.tail,hranges.2⟩⟩
 
+/-- 結果型を固定した `StateTyR.lazy_update_pop_error` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.lazy_update_pop_error {P B σ Eb rs l k μ}
+    (h : StateTyE P B σ Eb (.error rs (.update l :: k) μ)) :
+    Step P B σ (.error rs (.update l :: k) μ) none (.error rs k μ) ∧
+    StateTyE P B σ Eb (.error rs k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.lazy_update_pop_error h)
+
 /-- 終了でも更新枠だけを降ろし、値の書戻しを行わない。 -/
-theorem StateTyE.lazy_update_pop_exit {P B σ Eb n rs l k μ}
-    (h : StateTyE P B σ Eb (.exit n rs (.update l :: k) μ)) :
+theorem StateTyR.lazy_update_pop_exit {P B σ Eb A n rs l k μ}
+    (h : StateTyR P B σ Eb A (.exit n rs (.update l :: k) μ)) :
     Step P B σ (.exit n rs (.update l :: k) μ) none (.exit n rs k μ) ∧
-    StateTyE P B σ Eb (.exit n rs k μ) := by
+    StateTyR P B σ Eb A (.exit n rs k μ) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμ,hranges⟩ := h
   obtain ⟨_,x,R',_,_,_,hk'⟩ := hk.update_inv
   exact ⟨.E_ExitPopUpdate,Ψ,R',x,b,e,hs,hk',fun f hf => hkc f (List.mem_cons_of_mem _ hf),hμ,
     ⟨hranges.1.tail,hranges.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.lazy_update_pop_exit` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.lazy_update_pop_exit {P B σ Eb n rs l k μ}
+    (h : StateTyE P B σ Eb (.exit n rs (.update l :: k) μ)) :
+    Step P B σ (.exit n rs (.update l :: k) μ) none (.exit n rs k μ) ∧
+    StateTyE P B σ Eb (.exit n rs k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.lazy_update_pop_exit h)
 
 end
 end Benitoite.Release.Refinement

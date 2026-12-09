@@ -118,13 +118,13 @@ theorem ClosureTy.external_view_inputs {P B Ψ R q a e f ts vs d}
   external_inputs (hq.external_view_typed (hranges := hranges) hP hPB hB hw hs hd hv) rfl rfl rfl rfl rfl hf
     (fun v hh => hq.view_read_ground hc (by simpa only [hv,Comp.readValues] using hh))
 
-theorem StateTyE.external_value_all {P B σ Eb q f ts vs k μ d out obs v}
+theorem StateTyR.external_value_all {P B σ Eb A q f ts vs k μ d out obs v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .externalCall f ts vs)
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .externalCall f ts vs)
     (hd : P.externalFunction f = some d) (hr : B.externalResponse f ts vs out obs)
     (hrec : externalReceive P d ts vs out = some (.val v)) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret v)) k μ) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   have hstateRanges := h.rangesClosed
   refine ⟨.E_External hv hd hr hrec,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,_,hk,_,hcl,hkc,hμ,sourcehranges⟩ := h
@@ -137,15 +137,35 @@ theorem StateTyE.external_value_all {P B σ Eb q f ts vs k μ d out obs v}
       (hB.toExternalAssumptions.rangesClosed hP hd ha hr)
     rw [checked] at closed
     exact closed
-  exact reply_value_state hs hk ha.arguments.resultAnnotation ha.result.2 hle ht hg had hkc hμ
+  exact reply_value_state_result hs hk ha.arguments.resultAnnotation ha.result.2 hle ht hg had hkc hμ
     valuehranges sourcehranges.2.1 sourcehranges.2.2
 
+/-- 結果型を固定した `StateTyR.external_value_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.external_value_all {P B σ Eb q f ts vs k μ d out obs v}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .externalCall f ts vs)
+    (hd : P.externalFunction f = some d) (hr : B.externalResponse f ts vs out obs)
+    (hrec : externalReceive P d ts vs out = some (.val v)) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.ret v)) k μ) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.external_value_all hP hPB hB h hv hd hr hrec)
+
+theorem StateTyR.external_error_all {P B σ Eb A q f ts vs k μ d out obs r}
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .externalCall f ts vs)
+    (hd : P.externalFunction f = some d) (hr : B.externalResponse f ts vs out obs)
+    (hrec : externalReceive P d ts vs out = some (.err r)) :
+    Step P B σ (.run q k μ) none (.error [r] k μ) ∧ StateTyR P B σ Eb A (.error [r] k μ) :=
+  ⟨.E_ExternalErr hv hd hr hrec,h.error_from_run⟩
+
+/-- 結果型を固定した `StateTyR.external_error_all` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.external_error_all {P B σ Eb q f ts vs k μ d out obs r}
     (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .externalCall f ts vs)
     (hd : P.externalFunction f = some d) (hr : B.externalResponse f ts vs out obs)
     (hrec : externalReceive P d ts vs out = some (.err r)) :
-    Step P B σ (.run q k μ) none (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) :=
-  ⟨.E_ExternalErr hv hd hr hrec,h.error_from_run⟩
+    Step P B σ (.run q k μ) none (.error [r] k μ) ∧ StateTyE P B σ Eb (.error [r] k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.external_error_all h hv hd hr hrec)
 
 private theorem external_annotation {P B Ψ Q C Γ Φ v T f ts}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .externalRef f ts) : Ty.Annotation P C Γ T := by
@@ -206,11 +226,11 @@ private theorem external_apply {P B Ψ Q C Γ Φ R m a e L f ts vs}
     .C_External .. | .C_IssuePathBases .. | .C_CheckAt .. => cases hm
 termination_by structural h
 
-theorem StateTyE.external_apply_all {P B σ Eb q f ts vs k μ}
+theorem StateTyR.external_apply_all {P B σ Eb A q f ts vs k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.externalRef f ts) vs) :
+    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .app (.externalRef f ts) vs) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.externalCall f ts vs)) k μ) ∧
-    StateTyE P B σ Eb (.run (Closure.pure (.externalCall f ts vs)) k μ) := by
+    StateTyR P B σ Eb A (.run (Closure.pure (.externalCall f ts vs)) k μ) := by
   have hstateRanges := h.rangesClosed
   refine ⟨.E_ExternalApply hv,?_⟩
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμ,sourcehranges⟩ := h
@@ -234,6 +254,15 @@ theorem StateTyE.external_apply_all {P B σ Eb q f ts vs k μ}
   have hf := hq.view_read_ground hcl (by rw [hv]; exact List.mem_cons_self)
   exact ⟨Ψ,R,a,b,e,e1,hs,hq',he,hk,⟨trivial,hva.2⟩,⟨trivial,hf,hvs⟩,hkc,hμ,
     ⟨Closure.pure_rangesClosed callhranges,sourcehranges.2.1,sourcehranges.2.2⟩⟩
+
+/-- 結果型を固定した `StateTyR.external_apply_all` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.external_apply_all {P B σ Eb q f ts vs k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .app (.externalRef f ts) vs) :
+    Step P B σ (.run q k μ) none (.run (Closure.pure (.externalCall f ts vs)) k μ) ∧
+    StateTyE P B σ Eb (.run (Closure.pure (.externalCall f ts vs)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.external_apply_all hP hPB hB h hv)
 
 end
 end Benitoite.Release.Refinement

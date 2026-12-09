@@ -156,6 +156,10 @@ theorem StateTyE.local_invariant {P B σ Eb s} (h : StateTyE P B σ Eb s) : Loca
     exact ⟨Ψ,⟨hs,hk.localRefs hs.builder_places,fun l c hc => (hs.cell l c hc).localRefs hs.builder_places⟩,
       fun _ _ _ _ _ _ hv => hv.localRefs⟩
 
+/-- 結果型を固定した型付けも、同じ局所の不変条件を持つ。 -/
+theorem StateTyR.local_invariant {P B σ Eb A s} (h : StateTyR P B σ Eb A s) : LocalStateInvariant P B σ s :=
+  h.toE.local_invariant
+
 /-- 実行コードの専用操作に現れる場所には、指定した places が成り立つ。 -/
 theorem Closure.LocalRefs.builder_location {P B Ψ q depth places kind op l args}
     (h : Closure.LocalRefs P B Ψ depth places q) (hv : q.view = .builderOp kind op (.loc l) args) : places l := by

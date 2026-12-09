@@ -178,10 +178,10 @@ theorem Closure.ite_selected_closed {q : Closure} {m n : Comp} (b : Bool)
     · exact ⟨ha.1,ha.2.2.1⟩
 
 /-- 開始の状態の型付けから、実際に選ばれた枝の状態を導く。 -/
-theorem StateTyE.if_selected {P B σ Eb q k μ m n} (b : Bool)
-    (h : StateTyE P B σ Eb (.run q k μ))
+theorem StateTyR.if_selected {P B σ Eb A q k μ m n} (b : Bool)
+    (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.view = .ite (.const (.boolean b)) m n) :
-    StateTyE P B σ Eb (.run (.mk q.capture (if b then m else n)) k μ) := by
+    StateTyR P B σ Eb A (.run (.mk q.capture (if b then m else n)) k μ) := by
   obtain ⟨Ψ,R,a,c,e,e1,hs,hq,he,hk,ha,hclosed,hkc,hμc,hranges⟩ := h
   have hview := hranges.1.view
   rw [hv] at hview
@@ -192,15 +192,39 @@ theorem StateTyE.if_selected {P B σ Eb q k μ m n} (b : Bool)
   · exact hview.2.2
   · exact hview.2.1
 
+/-- 結果型を固定した `StateTyR.if_selected` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.if_selected {P B σ Eb q k μ m n} (b : Bool)
+    (h : StateTyE P B σ Eb (.run q k μ))
+    (hv : q.view = .ite (.const (.boolean b)) m n) :
+    StateTyE P B σ Eb (.run (.mk q.capture (if b then m else n)) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.if_selected b h hv)
+
+theorem StateTyR.if_true {P B σ Eb A q k μ m n}
+    (h : StateTyR P B σ Eb A (.run q k μ))
+    (hv : q.view = .ite (.const (.boolean true)) m n) :
+    StateTyR P B σ Eb A (.run (.mk q.capture m) k μ) := h.if_selected true hv
+
+/-- 結果型を固定した `StateTyR.if_true` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.if_true {P B σ Eb q k μ m n}
     (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.view = .ite (.const (.boolean true)) m n) :
-    StateTyE P B σ Eb (.run (.mk q.capture m) k μ) := h.if_selected true hv
+    StateTyE P B σ Eb (.run (.mk q.capture m) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.if_true h hv)
 
+theorem StateTyR.if_false {P B σ Eb A q k μ m n}
+    (h : StateTyR P B σ Eb A (.run q k μ))
+    (hv : q.view = .ite (.const (.boolean false)) m n) :
+    StateTyR P B σ Eb A (.run (.mk q.capture n) k μ) := h.if_selected false hv
+
+/-- 結果型を固定した `StateTyR.if_false` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.if_false {P B σ Eb q k μ m n}
     (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.view = .ite (.const (.boolean false)) m n) :
-    StateTyE P B σ Eb (.run (.mk q.capture n) k μ) := h.if_selected false hv
+    StateTyE P B σ Eb (.run (.mk q.capture n) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.if_false h hv)
 
 
 theorem StateTy.if_true {P B σ q k μ m n}

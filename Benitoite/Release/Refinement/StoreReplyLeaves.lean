@@ -108,11 +108,11 @@ inductive StoreReplyInputs (P : Program) (B : Builtins) (σ : PathEnv) :
           [.scoped name kind index, q.capture.closeTy shape.errorType] [.atError detail]))) k μ)
 
 /-- ソース入力から実遷移と型付きの行先を作る。全76遷移の保存は含めない。 -/
-theorem StateTyE.store_reply {P B σ Eb s event dest}
+theorem StateTyR.store_reply {P B σ Eb A s event dest}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (hσ : σ.Valid)
-    (h : StateTyE P B σ Eb s) (inputs : StoreReplyInputs P B σ s event dest) :
-    Step P B σ s event dest ∧ StateTyE P B σ Eb dest ∧ LocalStateInvariant P B σ dest := by
-  obtain ⟨hs,hd⟩ : Step P B σ s event dest ∧ StateTyE P B σ Eb dest := by
+    (h : StateTyR P B σ Eb A s) (inputs : StoreReplyInputs P B σ s event dest) :
+    Step P B σ s event dest ∧ StateTyR P B σ Eb A dest ∧ LocalStateInvariant P B σ dest := by
+  obtain ⟨hs,hd⟩ : Step P B σ s event dest ∧ StateTyR P B σ Eb A dest := by
     cases inputs with
     | E_RefNew hv hs hk hl => exact (h.reference_new_all hP hPB hB hv hs hk hl)
     | E_RefGet hv hs hk hl => exact (h.reference_get_all hP hPB hB hv hs hk hl)
@@ -138,5 +138,13 @@ theorem StateTyE.store_reply {P B σ Eb s event dest}
     | E_AtError hv hp hc ha => exact (h.at_error_all hv hp hc ha)
     | E_AtPrepareError hv ha => exact (h.at_prepare_error_all hv ha)
   exact ⟨hs,hd,hd.local_invariant⟩
+
+/-- 結果型を固定した `StateTyR.store_reply` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.store_reply {P B σ Eb s event dest}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (hσ : σ.Valid)
+    (h : StateTyE P B σ Eb s) (inputs : StoreReplyInputs P B σ s event dest) :
+    Step P B σ s event dest ∧ StateTyE P B σ Eb dest ∧ LocalStateInvariant P B σ dest := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact And.imp (fun x => x) (And.imp StateTyR.toE (fun x => x)) (StateTyR.store_reply hP hPB hB hσ h inputs)
 
 end Benitoite.Release.Refinement

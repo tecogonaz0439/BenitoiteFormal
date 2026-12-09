@@ -225,11 +225,11 @@ theorem MatchPrefix.unresolve {v arms n ρ}
         · exact ht arm hm hg
 
 
-theorem StateTyE.match_body {P B σ Eb v cap arms n alts body ws k μ}
+theorem StateTyR.match_body {P B σ Eb A v cap arms n alts body ws k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
+    (h : StateTyR P B σ Eb A (.matchRun v cap arms n k μ))
     (hi : arms[n]? = some (.mk alts none body)) (hm : firstAlt v alts = some ws) :
-    StateTyE P B σ Eb (.run (.mk (cap.extendMany ws) body) k μ) := by
+    StateTyR P B σ Eb A (.run (.mk (cap.extendMany ws) body) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,⟨vs,hv,hq⟩,he,hk,hva,hca,hprefix,hvg,har,hcl,hkc,hμc,hranges⟩ := h
   obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source
@@ -293,6 +293,15 @@ theorem StateTyE.match_body {P B σ Eb v cap arms n alts body ws k μ}
   have hws := Val.rangesScopedList_iff.mpr (alternatives_bindings_rangesScoped hranges.1 hm)
   exact ⟨⟨hranges.2.1.extendMany_scope hws,(hranges.2.2.1.lookup hi).2.1⟩,
     hranges.2.2.2.1,hranges.2.2.2.2⟩
+
+/-- 結果型を固定した `StateTyR.match_body` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.match_body {P B σ Eb v cap arms n alts body ws k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
+    (hi : arms[n]? = some (.mk alts none body)) (hm : firstAlt v alts = some ws) :
+    StateTyE P B σ Eb (.run (.mk (cap.extendMany ws) body) k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.match_body hP hPB hB h hi hm)
 
 
 theorem HasTypeArmsQ.capture_guard_success {P B Ψ Γ Φ R Rs obs arms a b e L cap vs v n alts guard body ws}
@@ -377,13 +386,20 @@ theorem Arm.ClosedList_guard {nt nv : Nat} {arms : List Arm} {n : Nat} {alts : L
       | zero => cases Option.some.inj hi; exact h.1
       | succ n => cases g <;> exact ih h.2.2 hi
 
-theorem StateTyE.err_pop_guard {P B σ Eb rs v cap arms n body k μ}
-    (h : StateTyE P B σ Eb (.error rs (.guardF v cap arms n body :: k) μ)) :
-    StateTyE P B σ Eb (.error rs k μ) := by
+theorem StateTyR.err_pop_guard {P B σ Eb A rs v cap arms n body k μ}
+    (h : StateTyR P B σ Eb A (.error rs (.guardF v cap arms n body :: k) μ)) :
+    StateTyR P B σ Eb A (.error rs k μ) := by
   obtain ⟨Ψ,R,a,b,e,hs,hk,hkc,hμc,hranges⟩ := h
   obtain ⟨R',ε',t,e',_,_,ht,_⟩ := hk.guard_false
   exact ⟨Ψ,R',t,b,ε',hs,ht,(fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμc,
     hranges.1.tail,hranges.2⟩
+
+/-- 結果型を固定した `StateTyR.err_pop_guard` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.err_pop_guard {P B σ Eb rs v cap arms n body k μ}
+    (h : StateTyE P B σ Eb (.error rs (.guardF v cap arms n body :: k) μ)) :
+    StateTyE P B σ Eb (.error rs k μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.err_pop_guard h)
 
 theorem StateTyE.exit_pop_guard {P B σ Eb code rs v cap arms n body k μ}
     (h : StateTyE P B σ Eb (.exit code rs (.guardF v cap arms n body :: k) μ)) :
@@ -403,11 +419,11 @@ theorem Capture.closeEff_empty (cap : Capture) : cap.closeEff Eff.empty = Eff.em
   simp [Capture.closeEff,substEffValues,Eff.bind,Eff.rawBind,Eff.empty,Eff.norm,
     valEnv,instAtoms_nil,substAtoms_nil,rowFails,Ty.normTys]
 
-theorem StateTyE.match_guard {P B σ Eb v cap arms n alts guard body ws k μ}
+theorem StateTyR.match_guard {P B σ Eb A v cap arms n alts guard body ws k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
-    (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
+    (h : StateTyR P B σ Eb A (.matchRun v cap arms n k μ))
     (hi : arms[n]? = some (.mk alts (some guard) body)) (hm : firstAlt v alts = some ws) :
-    StateTyE P B σ Eb (.run (.mk (cap.extendMany ws) guard)
+    StateTyR P B σ Eb A (.run (.mk (cap.extendMany ws) guard)
       (.guardF v cap arms (n+1) (.mk (cap.extendMany ws) body) :: k) μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,⟨vs,hv,hq⟩,he,hk,hva,hca,hprefix,hvg,har,hcl,hkc,hμc,hranges⟩ := h
@@ -500,6 +516,16 @@ theorem StateTyE.match_guard {P B σ Eb v cap arms n alts guard body ws k μ}
     have hfr : (Frame.guardF v cap arms (n+1) (.mk (cap.extendMany ws) body)).RangesClosed :=
       ⟨hranges.1,hranges.2.1,hranges.2.2.1,hcapr,harm.2.1⟩
     exact ⟨⟨hcapr,harm.1⟩,hranges.2.2.2.1.cons hfr,hranges.2.2.2.2⟩
+
+/-- 結果型を固定した `StateTyR.match_guard` から、結果型を存在量化した形を得る。 -/
+theorem StateTyE.match_guard {P B σ Eb v cap arms n alts guard body ws k μ}
+    (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
+    (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
+    (hi : arms[n]? = some (.mk alts (some guard) body)) (hm : firstAlt v alts = some ws) :
+    StateTyE P B σ Eb (.run (.mk (cap.extendMany ws) guard)
+      (.guardF v cap arms (n+1) (.mk (cap.extendMany ws) body) :: k) μ) := by
+  obtain ⟨A, h⟩ := h.exists_result
+  exact StateTyR.toE (StateTyR.match_guard hP hPB hB h hi hm)
 
 end
 end Benitoite.Release.Refinement
