@@ -206,8 +206,8 @@ mutual
     | .V_Dict hi hts hvs => simp only [Val.rename]; exact .V_Dict hi hts (HasTypeVsQ.rename hvs hξ)
     | .V_Super hv hc hs => simp only [Val.rename]; exact .V_Super (HasTypeVQ.rename hv hξ) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.rename h hξ) hle hw
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => exact .V_CheckedRequest hk hm hc ht hrwf
 
   theorem HasTypeVsQ.rename {Ψ C Γ Δ ξ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as) (hξ : RenOk Γ Δ ξ) :
       HasTypeVsQ P B Ψ Q C Δ (Val.renameList ξ vs) as := by
@@ -357,8 +357,8 @@ mutual
     | .V_Dict hi hts hvs => exact .V_Dict hi hts (HasTypeVsQ.store hvs hΨ)
     | .V_Super hv hc hs => exact .V_Super (HasTypeVQ.store hv hΨ) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.store h hΨ) hle hw
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => exact .V_CheckedRequest hk hm hc (HasTypeVQ.store ht hΨ)
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => exact .V_CheckedRequest hk hm hc (HasTypeVQ.store ht hΨ) hrwf
 
   theorem HasTypeVsQ.store {Q : NoFailCtx} {Ψ Ψ' C Γ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as) (hΨ : StoreTy.Sub Ψ Ψ') :
       HasTypeVsQ P B Ψ' Q C Γ vs as := by
@@ -464,8 +464,8 @@ mutual
     | .V_Dict hi hts hvs => exact .V_Dict hi hts (HasTypeVsQ.hide hvs)
     | .V_Super hv hc hs => exact .V_Super (HasTypeVQ.hide hv) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.hide h) hle hw
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => exact .V_CheckedRequest hk hm hc ht hrwf
 
   theorem HasTypeVsQ.hide {Ψ C Γ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as) :
       HasTypeVsQ P B Ψ Q C (hideConts Γ) vs as := by

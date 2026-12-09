@@ -7,7 +7,7 @@ noncomputable section
 
 private theorem at_code_ranges {kind name shape bases pattern input index}
     (h : (Comp.checkAt kind name shape bases pattern input index).RangesScoped 0) :
-    shape.errorType.RangesScoped 0 ∧ index.WF 0 := by
+    shape.errorType.RangesScoped 0 ∧ index.Bound 0 := by
   cases bases <;> simp only [Comp.RangesScoped] at h <;> exact ⟨h.1,h.2.1⟩
 
 private theorem result_kinds {P shape name kind index} (hs : ResultShape.Declared P shape) :
@@ -93,7 +93,11 @@ theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input inde
     · simp only [AtRequest,hnone]
       exact .plain hkind hnone hmem.kind hmem
     · exact .of_prepared_request hkind hcontent hi hp hsnap hat
-  have ht := result_ok hshape hann (HasTypeVQ.V_CheckedAt hwitness)
+  have hbound : bound.WF ∧ bound.Canonical := by
+    have hw := hann.wf
+    simp only [Ty.WF, Ty.WFList, RangeIx.wf_fixed] at hw
+    exact hw.1
+  have ht := result_ok hshape hann (HasTypeVQ.V_CheckedAt hwitness hbound)
   have haInput : (closeVal q.capture input).Adequate σ := by
     have hadc : q.capture.Adequate σ ∧ q.code.Adequate σ := by cases q; exact had
     have hm := hadc.2

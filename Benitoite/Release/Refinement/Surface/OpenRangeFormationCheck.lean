@@ -12,8 +12,8 @@ def ix (nr : Nat) : RangeIx → Bool
   | .fixed _ => true
   | .rvar i => decide (i < nr)
 
-@[simp] theorem ix_spec (nr : Nat) (r : RangeIx) : ix nr r = true ↔ r.WF nr := by
-  cases r <;> simp [ix, RangeIx.WF]
+@[simp] theorem ix_spec (nr : Nat) (r : RangeIx) : ix nr r = true ↔ r.Bound nr := by
+  cases r <;> simp [ix, RangeIx.Bound]
 
 mutual
   def ty (atoms : List Atom) (nr : Nat) : Ty → Bool

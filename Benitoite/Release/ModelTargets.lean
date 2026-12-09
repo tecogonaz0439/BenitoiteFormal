@@ -263,7 +263,8 @@ theorem scopeError_closed : Ty.VarsIn 0 0 (fun _ => True) TargetTable.scopeError
   simp [TargetTable.scopeErrorTy, Ty.VarsIn]
 
 /-- 検査の δ の結果は型 `Result[Scope.PathIn[r], Scope.ScopeError]` を持つ。成功値の所属は δ の確かめだけから従う。 -/
-theorem checkRun_typed {P : Program} (hP : HasResult P) {Ψ : StoreTy} (r : Range) (ws : List Val) :
+theorem checkRun_typed {P : Program} (hP : HasResult P) {Ψ : StoreTy} (r : Range) (ws : List Val)
+    (hr : r.WF ∧ r.Canonical) :
     OutcomeTy P (builtins pat tgt) Ψ (checkRun pat tgt r ws)
       (.data "Result" [.opaque "Scope.PathIn" (.fixed r), TargetTable.scopeErrorTy]) := by
   have herr : OutcomeTy P (builtins pat tgt) Ψ (.val (.con "Err" (checkTys r) [scopeFailure]))
@@ -271,7 +272,7 @@ theorem checkRun_typed {P : Program} (hP : HasResult P) {Ψ : StoreTy} (r : Rang
     ⟨err_typed hP.2 (by simpa [checkTys, scopeFailure, TargetTable.scopeErrorTy, Const.type, Ty.shift_opaque] using
         (HasTypeVQ.V_Const (P := P) (B := builtins pat tgt) (Ψ := Ψ) (Q := Qempty) (C := []) (Γ := [])
           (c := .opaque "Scope.ScopeError" 0))),
-      by simp [checkTys, scopeFailure, TargetTable.scopeErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList]⟩
+      by simpa [checkTys, scopeFailure, TargetTable.scopeErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList] using hr⟩
   unfold checkRun
   split
   · next ps raw =>
@@ -283,8 +284,8 @@ theorem checkRun_typed {P : Program} (hP : HasResult P) {Ψ : StoreTy} (r : Rang
               · simpa [checkTys, Ty.shift_opaque] using
                   (HasTypeVQ.V_Checked (P := P) (B := builtins pat tgt) (Ψ := Ψ) (Q := Qempty) (C := []) (Γ := [])
                     (o := "Scope.PathIn") (R := r) (t := t)
-                    (by simp [builtins, TargetTable.valKind, hc.1]) hc.2.2)
-              · simp [checkTys, TargetTable.scopeErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList]
+                    (by simp [builtins, TargetTable.valKind, hc.1]) hc.2.2 hr)
+              · simpa [checkTys, TargetTable.scopeErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList] using hr
           · exact herr
       · exact herr
   · exact herr
@@ -397,7 +398,7 @@ def progOf (ix : Scope.Signature.Ix) : Program :=
 /-- `/data/**` の範囲の位置。 -/
 def dataTree : Scope.Signature.Ix := .fixed range
 
-theorem dataTree_wf : dataTree.WF 0 := Atom.ix_wf_fixed 0 range
+theorem dataTree_wf : dataTree.WF 0 := Atom.ix_wf_fixed (by decide) trivial
 
 theorem progOf_defs {ix f d} (h : (progOf ix).defs f = some d) : d = writeDef ix := by
   simp only [progOf] at h
@@ -413,7 +414,7 @@ theorem writeDef_eff_wf (ix : Scope.Signature.Ix) (h : ix.WF 0) :
   refine ⟨fun i hi => by simp at hi, trivial, fun x hx => ?_⟩
   simp only [beq_iff_eq] at hx
   subst hx
-  exact h
+  exact Scope.Signature.Ix.WF.bound h
 
 theorem progOf_wellFormed {ix : Scope.Signature.Ix} (hix : ix.WF 0) : (progOf ix).WellFormed := by
   refine ⟨?_, ?_, fun _ _ h => (by cases h), fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
@@ -511,7 +512,7 @@ theorem write_params :
 theorem ioCall_args {P : Program} {Ψ : StoreTy} :
     HasTypeVs P B Ψ [] [] [.checked target, str "x"] ((TargetTable.writeTextIn.inst [range]).params.map (Ty.subst [] [])) := by
   rw [write_params]
-  exact .cons (.V_Checked rfl (by decide)) (.cons .V_Const .nil)
+  exact .cons (.V_Checked rfl (by decide) (by decide)) (.cons .V_Const .nil)
 
 theorem write_eff : Eff.substAt 0 [] [] (TargetTable.writeTextIn.inst [range]).eff =
     Eff.singleAt "File.Write" dataTree := by

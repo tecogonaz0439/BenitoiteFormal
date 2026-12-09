@@ -126,7 +126,7 @@ private theorem indices_wf_ranges {n m : Nat} (rs : List RangeIx) (ξ : Nat → 
   intro ix hi
   obtain ⟨jx,hj,rfl⟩ := List.mem_map.mp hi
   cases jx with
-  | fixed r => exact ⟨trivial,(h _ hj).2⟩
+  | fixed r => exact ⟨(h _ hj).1,(h _ hj).2⟩
   | rvar i =>
     exact ⟨(hξ i (h _ hj).1).1,fun r hr => ((hξ i (h _ hj).1).2 r hr).1⟩
 
@@ -362,12 +362,12 @@ mutual
     | .V_Refine hv _ _ _ _ _ _ _ =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
-    | .V_CheckedAt (request := r) hw =>
+    | .V_CheckedAt (request := r) hw _ =>
       intro ρ nt nv nr _
       cases r with
       | none => trivial
       | some w => exact hw.request_closed w rfl
-    | .V_CheckedRequest _ _ _ hg _ _ =>
+    | .V_CheckedRequest _ _ _ hg _ _ _ =>
       intro ρ nt nv nr _
       exact groundVal_ground hg
     | .V_Var .. | .V_Const .. | .V_Fun .. | .V_Prim .. |

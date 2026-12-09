@@ -145,9 +145,9 @@ theorem locref_annotation {P Ψ l a C Γ}
   exact ⟨ha.wf, ha.sorted, ha.declared⟩
 
 theorem checked_annotation (P : Program) (C : TypeCtx) (Γ : Ctx)
-    (o : OpaqueName) (k : Scope.Domain.Kind) (r : Scope.Domain.Range) :
+    (o : OpaqueName) (k : Scope.Domain.Kind) (r : Scope.Domain.Range) (hr : r.WF ∧ r.Canonical) :
     Ty.Annotation P C Γ (.scoped o k (.fixed (.absolute r))) :=
-  ⟨by trivial, by trivial, by trivial⟩
+  ⟨hr, by trivial, by trivial⟩
 
 private theorem arms_annotation {P B Ψ Q C Γ Φ R obs arms a b e L}
     (h : HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L) : Ty.Annotation P C Γ b := by
@@ -169,10 +169,11 @@ mutual
         .V_ExternalRef _ _ _ hi => exact hi.result
     | .V_ExternalHandle _ _ _ _ _ _ ha | .V_Dict _ _ _ _ _ _ _ ha |
         .V_Con _ _ _ _ _ ha | .V_Raise ha _ _ _ => exact ha
-    | .V_PathBases _ | .V_ScopePattern _ _ _ |
-        .V_CheckedRequest _ _ _ _ _ _ | .V_CheckedAt _ | .V_Bytes _ =>
+    | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Bytes _ =>
       exact ⟨by trivial, by trivial, by trivial⟩
-    | .V_Checked (o := o) (k := k) (range := r) _ _ _ => exact checked_annotation P C Γ o k r
+    | .V_CheckedRequest _ _ _ _ _ _ hr => exact ⟨hr, by trivial, by trivial⟩
+    | .V_CheckedAt _ hr => exact ⟨hr, by trivial, by trivial⟩
+    | .V_Checked (o := o) (k := k) (range := r) _ _ _ hr => exact checked_annotation P C Γ o k r hr
     | .V_AtError he =>
       rw [he.errorType_eq]
       exact ⟨by trivial, by trivial, by simpa only [he.errorType_eq] using he.errorType_declared (C := C) (Γ := Γ)⟩

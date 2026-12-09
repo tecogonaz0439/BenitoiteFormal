@@ -9,7 +9,7 @@ namespace Benitoite.Release.Refinement
 noncomputable section
 
 private theorem rangeIx_weaken {nr nr' : Nat} {ix : RangeIx}
-    (h : ix.WF nr) (hle : nr ≤ nr') : ix.WF nr' := by
+    (h : ix.Bound nr) (hle : nr ≤ nr') : ix.Bound nr' := by
   cases ix with
   | fixed r => trivial
   | rvar i => exact Nat.lt_of_lt_of_le h hle

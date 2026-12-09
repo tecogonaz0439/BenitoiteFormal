@@ -157,7 +157,7 @@ mutual
     | .V_Prim hs hrs hnames had =>
         have hts := had.typeCount
         simp only [Val.VarsIn] at hv
-        have hsc := (hb.sig_scoped _ _ hs).inst_wf_zero hrs.nranges_le
+        have hsc := (hb.sig_scoped _ _ hs).inst_wf_zero hrs.nranges_le hrs.wf_canonical
         refine fnTy_wf (hnames := hnames) (Ty.WFList.iff.mp (Ty.VarsInList.wf _ hv.1))
           (fun e he => Eff.VarsIn.wf e (Eff.VarsInList.iff.mp hv.2 e he)) ?_ ?_ ?_
         · rw [hts]; exact hsc.1
@@ -198,8 +198,8 @@ mutual
         have := HasTypeVQ.wf (depth := _) hwf hb hv' hΓ hΨ hv
         simpa [Ty.WF] using this
     | .V_Sub _ _ hw => exact hw
-    | .V_Checked _ _ => simp [Ty.WF]
-    | .V_CheckedRequest _ _ _ _ => simp [Ty.WF]
+    | .V_Checked _ _ hr => simpa [Ty.WF] using hr
+    | .V_CheckedRequest _ _ _ _ hr => simpa [Ty.WF] using hr
 
   /-- 型付けの結果の型の正しさ（計算）。 -/
   theorem HasTypeCQ.wf {Δl : LocalCtx} {depth : Nat} (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {Ψ C Γ R m a ε}

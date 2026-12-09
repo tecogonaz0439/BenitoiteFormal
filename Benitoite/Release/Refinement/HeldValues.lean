@@ -66,26 +66,61 @@ theorem Ty.LeQ.holds {Γ Φ a b o k ix}
     all_goals unfold Ty.foldFn at ha
     all_goals split at ha <;> cases ha
 
+/-- 検査済みの対象の値の逆転。葉の規則が与えた範囲は整形式で正準である（V-Checked の前提）。 -/
+theorem HasTypeVQ.inv_checked_wf {P B Ψ Q C Γ Φ v T target}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checked target) :
+    ∃ o k range ix, B.valKind o = some k ∧ B.valContent o = none ∧
+      Scope.Domain.Range.MemK k range target ∧ (range.WF ∧ range.Canonical) ∧ T.Holds o k ix ∧
+      ix.Covers (.fixed (.absolute range)) := by
+  match h with
+  | .V_Checked hk hc hm hrwf => cases hv; exact ⟨_,_,_,_,hk,hc,hm,hrwf,Or.inl rfl,.refl _⟩
+  | .V_Normal h =>
+    obtain ⟨o,k,r,ix,hk,hc,hm,hw,ht,hi⟩ := h.inv_checked_wf hv
+    exact ⟨o,k,r,ix,hk,hc,hm,hw,(Ty.holds_norm ..).mpr ht,hi⟩
+  | .V_Sub h hl .. =>
+    obtain ⟨o,k,r,ix,hk,hc,hm,hw,ht,hi⟩ := h.inv_checked_wf hv
+    obtain ⟨jx,hj,hji⟩ := hl.holds ht
+    exact ⟨o,k,r,jx,hk,hc,hm,hw,hj,hji.trans hi⟩
+  | .V_Refine h .. =>
+    obtain ⟨o,k,r,ix,hk,hc,hm,hw,ht,hi⟩ := h.inv_checked_wf hv
+    exact ⟨o,k,r,ix,hk,hc,hm,hw,(Ty.holds_refined ..).mpr ht,hi⟩
+  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
+      .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
+      .V_PathBases .. | .V_ScopePattern .. | .V_CheckedRequest .. | .V_CheckedAt .. |
+      .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
+      .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
+
 theorem HasTypeVQ.inv_checked {P B Ψ Q C Γ Φ v T target}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checked target) :
     ∃ o k range ix, B.valKind o = some k ∧ B.valContent o = none ∧
       Scope.Domain.Range.MemK k range target ∧ T.Holds o k ix ∧
       ix.Covers (.fixed (.absolute range)) := by
+  obtain ⟨o,k,r,ix,hk,hc,hm,-,ht,hi⟩ := h.inv_checked_wf hv
+  exact ⟨o,k,r,ix,hk,hc,hm,ht,hi⟩
+
+/-- 検査済みの要求の値の逆転。葉の規則が与えた範囲は整形式で正準である（V-CheckedRequest の前提）。 -/
+theorem HasTypeVQ.inv_checkedRequest_wf {P B Ψ Q C Γ Φ v T target req}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checkedRequest target req) :
+    ∃ o range A ix, B.valKind o = some .endpoint ∧ B.valContent o = some A ∧
+      HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧
+      req.reqTarget = some target ∧ Scope.Domain.Range.MemK .endpoint range target ∧
+      (range.WF ∧ range.Canonical) ∧ T.Holds o .endpoint ix ∧ ix.Covers (.fixed (.absolute range)) := by
   match h with
-  | .V_Checked hk hc hm => cases hv; exact ⟨_,_,_,_,hk,hc,hm,Or.inl rfl,.refl _⟩
+  | .V_CheckedRequest hk hc hh hg ht hm hrwf =>
+    cases hv; exact ⟨_,_,_,_,hk,hc,hh,hg,ht,hm,hrwf,Or.inl rfl,.refl _⟩
   | .V_Normal h =>
-    obtain ⟨o,k,r,ix,hk,hc,hm,ht,hi⟩ := h.inv_checked hv
-    exact ⟨o,k,r,ix,hk,hc,hm,(Ty.holds_norm ..).mpr ht,hi⟩
+    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,hw,ha,hi⟩ := h.inv_checkedRequest_wf hv
+    exact ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,hw,(Ty.holds_norm ..).mpr ha,hi⟩
   | .V_Sub h hl .. =>
-    obtain ⟨o,k,r,ix,hk,hc,hm,ht,hi⟩ := h.inv_checked hv
-    obtain ⟨jx,hj,hji⟩ := hl.holds ht
-    exact ⟨o,k,r,jx,hk,hc,hm,hj,hji.trans hi⟩
+    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,hw,ha,hi⟩ := h.inv_checkedRequest_wf hv
+    obtain ⟨jx,hj,hji⟩ := hl.holds ha
+    exact ⟨o,r,A,jx,hk,hc,hh,hg,ht,hm,hw,hj,hji.trans hi⟩
   | .V_Refine h .. =>
-    obtain ⟨o,k,r,ix,hk,hc,hm,ht,hi⟩ := h.inv_checked hv
-    exact ⟨o,k,r,ix,hk,hc,hm,(Ty.holds_refined ..).mpr ht,hi⟩
+    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,hw,ha,hi⟩ := h.inv_checkedRequest_wf hv
+    exact ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,hw,(Ty.holds_refined ..).mpr ha,hi⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
       .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
-      .V_PathBases .. | .V_ScopePattern .. | .V_CheckedRequest .. | .V_CheckedAt .. |
+      .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedAt .. |
       .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
       .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
@@ -95,24 +130,8 @@ theorem HasTypeVQ.inv_checkedRequest {P B Ψ Q C Γ Φ v T target req}
       HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧
       req.reqTarget = some target ∧ Scope.Domain.Range.MemK .endpoint range target ∧
       T.Holds o .endpoint ix ∧ ix.Covers (.fixed (.absolute range)) := by
-  match h with
-  | .V_CheckedRequest hk hc hh hg ht hm =>
-    cases hv; exact ⟨_,_,_,_,hk,hc,hh,hg,ht,hm,Or.inl rfl,.refl _⟩
-  | .V_Normal h =>
-    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,ha,hi⟩ := h.inv_checkedRequest hv
-    exact ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,(Ty.holds_norm ..).mpr ha,hi⟩
-  | .V_Sub h hl .. =>
-    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,ha,hi⟩ := h.inv_checkedRequest hv
-    obtain ⟨jx,hj,hji⟩ := hl.holds ha
-    exact ⟨o,r,A,jx,hk,hc,hh,hg,ht,hm,hj,hji.trans hi⟩
-  | .V_Refine h .. =>
-    obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,ha,hi⟩ := h.inv_checkedRequest hv
-    exact ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,(Ty.holds_refined ..).mpr ha,hi⟩
-  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
-      .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
-      .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedAt .. |
-      .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
-      .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
+  obtain ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,-,ha,hi⟩ := h.inv_checkedRequest_wf hv
+  exact ⟨o,r,A,ix,hk,hc,hh,hg,ht,hm,ha,hi⟩
 
 theorem HasTypeVQ.checkedRequest_facts {P B Ψ Q C Γ Φ T target req}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest target req) T) :
@@ -151,24 +170,25 @@ theorem HasTypeVQ.checked_without_request {P B Ψ Q C Γ Φ T target o k ix}
 
 theorem HasTypeVQ.checked_widen {P B Ψ Q C Γ Φ o k r t outer}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k r t) (hw : outer.Covers (.absolute r)) :
+    (hm : Scope.Domain.Range.MemK k r t) (hw : outer.Covers (.absolute r))
+    (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.scoped o k (.fixed outer)) :=
-  .V_Sub (.V_Checked hk hc hm) (.scoped hw) trivial trivial trivial
+  .V_Sub (.V_Checked hk hc hm hr) (.scoped hw) hwo trivial trivial
 
 theorem HasTypeVQ.checkedRequest_widen {P B Ψ Q C Γ Φ o r t req A outer}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some A)
     (hh : HasTypeV P B Ψ [] [] [] req A.norm) (hg : groundVal req = true)
     (ht : req.reqTarget = some t) (hm : Scope.Domain.Range.MemK .endpoint r t)
-    (hw : outer.Covers (.absolute r)) :
+    (hw : outer.Covers (.absolute r)) (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest t req) (.scoped o .endpoint (.fixed outer)) :=
-  .V_Sub (.V_CheckedRequest hk hc hh hg ht hm) (.scoped hw) trivial trivial trivial
+  .V_Sub (.V_CheckedRequest hk hc hh hg ht hm hr) (.scoped hw) hwo trivial trivial
 
 theorem HasTypeVQ.inv_checkedAt {P B Ψ Q C Γ Φ v T r snapshot target req}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checkedAt r snapshot target req) :
     ∃ o k ix, CheckedWitness P B Ψ o k r snapshot target req ∧
       T.Holds o k ix ∧ ix.Covers (.fixed r) := by
   match h with
-  | .V_CheckedAt hw => cases hv; exact ⟨_,_,_,hw,Or.inl rfl,.refl _⟩
+  | .V_CheckedAt hw _ => cases hv; exact ⟨_,_,_,hw,Or.inl rfl,.refl _⟩
   | .V_Normal h =>
     obtain ⟨o,k,ix,hw,ht,hi⟩ := h.inv_checkedAt hv
     exact ⟨o,k,ix,hw,(Ty.holds_norm ..).mpr ht,hi⟩
@@ -179,6 +199,56 @@ theorem HasTypeVQ.inv_checkedAt {P B Ψ Q C Γ Φ v T r snapshot target req}
   | .V_Refine h .. =>
     obtain ⟨o,k,ix,hw,ht,hi⟩ := h.inv_checkedAt hv
     exact ⟨o,k,ix,hw,(Ty.holds_refined ..).mpr ht,hi⟩
+  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
+      .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
+      .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. |
+      .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
+      .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
+
+/-- 保持値（検査済みの対象の値・検査済みの要求の値・保持対象の値）。 -/
+def Val.HeldTarget : Val → Prop
+  | .checked _ | .checkedRequest _ _ | .checkedAt _ _ _ _ => True
+  | _ => False
+
+/-- 整形式の型が保持する範囲の添字は整形式である。 -/
+theorem Ty.Holds.index_wf {a : Ty} {o k ix nr nt nv} (hw : a.WF nr nt nv) (h : a.Holds o k ix) :
+    ix.WF nr := by
+  have hc := (Ty.wf_norm hw).core
+  rcases h with h | h <;> rw [h] at hc <;> exact hc
+
+theorem Ty.Holds.of_scoped {o k jx o' k' ix} (h : (Ty.scoped o k jx).Holds o' k' ix) : ix = jx := by
+  rcases h with h | h
+  · have h' : Ty.scoped o k jx = Ty.scoped o' k' ix := h
+    cases h'; rfl
+  · have h' : Ty.scoped o k jx = Ty.opaque o' ix := h
+    cases h'
+
+/-- 保持値の型付けで、型が保持する範囲の添字は整形式である。葉の規則の前提（範囲の整形式と正準）と、
+V-Sub の行き先の型の整形式から得る。 -/
+theorem HasTypeVQ.held_index_wf {P B Ψ Q C Γ Φ v T o k ix}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v.HeldTarget) (ht : T.Holds o k ix) : ix.WF 0 := by
+  match h with
+  | .V_Checked _ _ _ hr => rw [ht.of_scoped]; exact hr
+  | .V_CheckedRequest _ _ _ _ _ _ hr => rw [ht.of_scoped]; exact hr
+  | .V_CheckedAt _ hr => rw [ht.of_scoped]; exact hr
+  | .V_Normal h => exact h.held_index_wf hv ((Ty.holds_norm ..).mp ht)
+  | .V_Sub _ _ hw .. => exact ht.index_wf hw
+  | .V_Refine h .. => exact h.held_index_wf hv ((Ty.holds_refined ..).mp ht)
+  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
+      .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
+      .V_PathBases .. | .V_ScopePattern .. |
+      .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
+      .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => simp [Val.HeldTarget] at hv
+
+/-- 保持対象の値が持つ範囲は、整形式で正準である（V-CheckedAt の前提）。 -/
+theorem HasTypeVQ.checkedAt_range_wf {P B Ψ Q C Γ Φ v T r snapshot target req}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checkedAt r snapshot target req) :
+    r.WF ∧ r.Canonical := by
+  match h with
+  | .V_CheckedAt _ hr => cases hv; exact hr
+  | .V_Normal h => exact h.checkedAt_range_wf hv
+  | .V_Sub h .. => exact h.checkedAt_range_wf hv
+  | .V_Refine h .. => exact h.checkedAt_range_wf hv
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
       .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
       .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. |

@@ -268,10 +268,10 @@ theorem ClauseSig.substAt {P B e o sg} (h : ClauseSig P B e o sg)
     ClauseSig P B (Eff.substAt c ts es e) o sg := by
   obtain ⟨S,hi,hl,hr,hu⟩ := h
   refine ⟨S,?_,hl,hr,hu⟩
-  rcases hi with htop | ⟨b,s,l,ho,hs,hop,he⟩
+  rcases hi with htop | ⟨b,s,l,ho,hs,hop,he,hwc⟩
   · exact Or.inl htop
   · apply Or.inr
-    refine ⟨b,s,l,ho,hs,hop,?_⟩
+    refine ⟨b,s,l,ho,hs,hop,?_,hwc⟩
     have hat : (Eff.substAt c ts es e).atoms = e.atoms := by
       cases e with
       | mk ats fs =>

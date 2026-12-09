@@ -80,8 +80,8 @@ mutual
         simp only [Val.VarsIn] at hv
         exact .V_Super (HasTypeVQ.outer (depth := _) hb hv' hv) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.outer (depth := _) hb h hv) hle (Ty.WF.mono (by simp) _ hw)
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => exact .V_CheckedRequest hk hm hc ht hrwf
 
   theorem HasTypeVsQ.outer {depth : Nat} (hb : B.CoreAssumptions P) {Ψ C1 C0 Γ vs as} (h : HasTypeVsQ P B Ψ Q C1 Γ vs as)
       (hv : Val.VarsInList C1.length (fun _ => True) vs depth) : HasTypeVsQ P B Ψ Q (C1 ++ C0) Γ vs as := by

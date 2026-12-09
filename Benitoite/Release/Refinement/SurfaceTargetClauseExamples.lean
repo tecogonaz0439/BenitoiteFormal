@@ -18,6 +18,9 @@ open StandardModel TargetObservedExamples Scope.Domain
 
 /-- `/etc/**`。 -/
 def etcRange : RangeExpr := .absolute (.path (.tree ["etc"]))
+
+@[simp] theorem etcRange_wf : etcRange.WF := by decide
+@[simp] theorem etcRange_canonical : etcRange.Canonical := by decide
 /-- `/etc/x`。 -/
 def etcTarget : Target := .path ["etc", "x"]
 /-- 初期の効果 `{File.Read["/etc/**"]}`。 -/
@@ -81,7 +84,7 @@ theorem wrong_of_clauses {P B Ψ eb h t ε} (hc : HasTypeClausesQ P B Ψ Qempty 
 
 /-- 本番の規則は、保護本体の効果 `{File.Read["/data/**"]}` のもとで `File.readTextIn` の節に添字 `/etc/**` を許さない。 -/
 theorem etc_not_clauseIxOk (p : String) : ¬ ClauseIxOk (table p) readBound (.prim "File.readTextIn") etcRange := by
-  rintro (h | ⟨b, s, l, hb, hs, hl, -, hr, -⟩)
+  rintro (h | ⟨b, s, l, hb, hs, hl, ⟨-, hr, -⟩, -⟩)
   · simp [etcRange] at h
   · cases hb
     rw [sig_read] at hs
@@ -146,7 +149,7 @@ theorem etcRead_typed (p : String) {Ψ : StoreTy} {Γ : Ctx} {Φ : List Pred} {x
     · simp
     · simp
   · rw [etc_instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩ hx ?_
+    refine .param ⟨by trivial,trivial,trivial⟩ hx ?_
     simp only [Tel.bind_done]
     have hb : readResult.bind (Tel.argumentsEnv x) = readResult := by
       simp [readResult,Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,RangeIx.inst]
@@ -203,7 +206,7 @@ theorem wrong_rule_admits (p : String) : WrongHandleTyped (core p) (table p) rea
       (by simp [sgText, OpSig.WF, BinderTypes.LocalWF, readResult, Ty.WF, Ty.WFList, RangeIx.WF]) ?_ ?_
     · have hx : HasTypeVQ (core p) (table p) (hideBuilders StoreTy.empty) Qempty [] (sgText.context [] readResult etcBound)
           (liftMany (sgText.params.length + 1) []) (.checked etcTarget) (.opaque "Scope.PathIn" (.fixed etcRange)) :=
-        HasTypeVQ.checked_opaque rfl rfl (by decide)
+        HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)
       have := etcRead_typed p hx
       simpa [sgText, readResult, etcBound, shiftTypes, shiftRowsTypes, Ty.shiftV, Eff.shiftV] using this
     · refine .cons etcRange (opSig_etcText p) (rows_read p _ (Or.inr (Or.inl rfl))) (by simp [sgEtcText, NamesWF]) rfl rfl
@@ -302,6 +305,9 @@ theorem handleEtc_rejected (p : String) (a : Ty) :
 
 /-- `/logs/**`。 -/
 def logsRange : RangeExpr := .absolute (.path (.tree ["logs"]))
+
+@[simp] theorem logsRange_wf : logsRange.WF := by decide
+@[simp] theorem logsRange_canonical : logsRange.Canonical := by decide
 /-- `/logs/l.txt`。 -/
 def logsTarget : Target := .path ["logs", "l.txt"]
 /-- 初期の効果 `{File.Read["/logs/**"]}`。 -/
@@ -370,7 +376,7 @@ theorem logsRead_typed (p : String) {Ψ : StoreTy} {Γ : Ctx} {Φ : List Pred} :
     · simp
     · simp
   · rw [logs_instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩ (HasTypeVQ.checked_opaque rfl rfl (by decide)) ?_
+    refine .param ⟨by trivial,trivial,trivial⟩ (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : readResult.bind (Tel.argumentsEnv (.checked logsTarget)) = readResult := by
       simp [readResult,Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,RangeIx.inst]

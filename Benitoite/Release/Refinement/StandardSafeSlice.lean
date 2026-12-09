@@ -310,9 +310,9 @@ private theorem tail_body : TelBodyTy program builtins StoreTy.empty (QTel (safe
  · refine .param ⟨by slice_formation,trivial,trivial⟩ ?_ ?_
    · exact .V_Sub (.V_Var rfl (by intro b t e h; cases h)) .forget (by slice_formation) trivial trivial
    · slice_formation
-     refine .param ⟨trivial,trivial,trivial⟩ (.V_Const trivial) ?_
+     refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
      slice_formation
-     refine .param ⟨trivial,trivial,trivial⟩ (.V_Const trivial) ?_
+     refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
      slice_formation
      apply HasTypeTelArgsQ.done
      constructor <;> slice_formation

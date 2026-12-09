@@ -28,6 +28,9 @@ open StandardModel Scope.Domain
 
 /-- `/data/a.txt` の範囲。 -/
 def exactRange : RangeExpr := .absolute (.path (.exact ["data", "a.txt"]))
+
+@[simp] theorem exactRange_wf : exactRange.WF := by decide
+@[simp] theorem exactRange_canonical : exactRange.Canonical := by decide
 /-- `/data/**` の範囲。 -/
 abbrev dataRange : RangeExpr := TargetStepExamples.dataRange
 
@@ -697,7 +700,6 @@ private theorem param_annotation {ε : Eff}
 private theorem write_body_scoped (ne : Nat) :
     Block.Scoped 0 ne 1 0 (.lastDiscard writeCall) := by
   simp [writeCall, Block.Scoped, Expr.Scoped, Exprs.Scoped, scopedTypes, scopedRows, RangeIx.WF]
-  decide
 
 /-- 表層の整形式。型の宣言は標準の宣言の整形式を引き継ぐ。 -/
 theorem wellFormed : source.WellFormed where
@@ -714,7 +716,6 @@ theorem wellFormed : source.WellFormed where
       · simp [mainDef,Examples.mainDef,checkCall,callF,arms,okAlt,errAlt,Block.Scoped,Expr.Scoped,Exprs.Scoped,
           Arms.Scoped,scopedTypes,scopedRows,FunDecl.coreParams,Arm.bindersOf,Alternative.toCoreList,
           Alternative.toCore,Pattern.toCore,Pattern.toCoreList,Pat.binders,Pat.bindersList,RangeIx.WF]
-        decide
     · refine ⟨by simp [fDef,Examples.mainDef,FunDecl.coreNames,FunDecl.coreParams,FunDecl.dictTys,internalNames,NamesWF],?_,
         ?_⟩
       · change SignatureScopedR _ [] [] 0 (.param "path" pathTy (.done (.base .unit) mainEff))

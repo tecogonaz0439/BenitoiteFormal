@@ -115,9 +115,9 @@ private theorem ordinary_arguments (B : Builtins) (Ψ : StoreTy) (xs : List Val)
     · simp [Ty.RangesScoped]
     · simp
   · rw [tel]
-    refine .param ⟨trivial,trivial,trivial⟩ typed ?_
+    refine .param ⟨by trivial,trivial,trivial⟩ typed ?_
     get_simp
-    refine .param ⟨trivial,trivial,trivial⟩ (.V_Const trivial) ?_
+    refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
     get_simp
     apply HasTypeTelArgsQ.done
     constructor <;> get_simp

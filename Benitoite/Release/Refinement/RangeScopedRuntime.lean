@@ -42,12 +42,12 @@ mutual
       (h : v.SourceScoped nr nt ne nv) : v.RangesScoped nr := by
     cases v <;> try (exact False.elim h)
     case var | const | bytesV | scopePattern => trivial
-    case fnRef | prim => exact ⟨source_types_ranges h.1, source_rows_ranges h.2.1, fun ix hi => (h.2.2 ix hi).1⟩
+    case fnRef | prim => exact ⟨source_types_ranges h.1, source_rows_ranges h.2.1, fun ix hi => (h.2.2 ix hi).1.bound⟩
     case lam => exact ⟨source_types_ranges h.2.1, Comp.SourceScoped.rangesScoped h.2.2⟩
     case dependentLam => exact ⟨h.1.2.2, Comp.SourceScoped.rangesScoped h.2⟩
     case con | dict => exact ⟨source_types_ranges h.1, source_values_ranges h.2⟩
     case list | setV => exact source_values_ranges h
-    case op => exact ⟨source_types_ranges h.1, fun ix hi => (h.2 ix hi).1⟩
+    case op => exact ⟨source_types_ranges h.1, fun ix hi => (h.2 ix hi).1.bound⟩
     case externalRef => exact source_types_ranges h
     case raise => exact ⟨h.1.2.2, h.2.2.2⟩
     case mapV => exact ⟨source_values_ranges h.1, source_values_ranges h.2⟩
@@ -78,11 +78,11 @@ mutual
     | issuePathBases b => exact False.elim h
     | checkAt k o sh bs p v ix =>
       cases bs with
-      | none => exact ⟨h.1.2.2, h.2.1, trivial, Val.SourceScoped.rangesScoped h.2.2.2.1, Val.SourceScoped.rangesScoped h.2.2.2.2⟩
-      | some b => exact ⟨h.1.2.2, h.2.1, Val.SourceScoped.rangesScoped h.2.2.1,
+      | none => exact ⟨h.1.2.2, h.2.1.bound, trivial, Val.SourceScoped.rangesScoped h.2.2.2.1, Val.SourceScoped.rangesScoped h.2.2.2.2⟩
+      | some b => exact ⟨h.1.2.2, h.2.1.bound, Val.SourceScoped.rangesScoped h.2.2.1,
           Val.SourceScoped.rangesScoped h.2.2.2.1, Val.SourceScoped.rangesScoped h.2.2.2.2⟩
     | meth d m ts es vs rs => exact ⟨Val.SourceScoped.rangesScoped h.1, source_types_ranges h.2.1,
-        source_rows_ranges h.2.2.1, source_values_ranges h.2.2.2.1, fun ix hi => (h.2.2.2.2 ix hi).1⟩
+        source_rows_ranges h.2.2.1, source_values_ranges h.2.2.2.1, fun ix hi => (h.2.2.2.2 ix hi).1.bound⟩
   termination_by structural m
   theorem source_arms_ranges {nr nt ne nv : Nat} {arms : List Arm}
       (h : scopedArms nr nt ne nv arms) : Arm.RangesScopedList nr arms := by

@@ -308,9 +308,9 @@ theorem scopeFailure_typed {P : Program} (hP : HasHttp P) {Ψ : StoreTy} :
       (HasTypeVQ.V_Const (P := P) (B := builtins hostPat reqTarget) (Ψ := Ψ) (Q := Qempty) (C := []) (Γ := [])
         (c := .opaque "Scope.ScopeError" 0))) .nil)
 
-theorem checkTys_closed (r : Range) (w : Val) (hw : Val.VarsIn 0 (fun _ => True) w) (c : ConName) :
-    Val.VarsIn 0 (fun _ => True) (.con c (checkTys r) [w]) := by
-  simp [checkTys, TargetTable.requestCheckErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList, hw]
+theorem checkTys_closed (r : Range) (hr : r.WF ∧ r.Canonical) (w : Val) (hw : Val.VarsIn 0 (fun _ => True) w)
+    (c : ConName) : Val.VarsIn 0 (fun _ => True) (.con c (checkTys r) [w]) := by
+  simpa [checkTys, TargetTable.requestCheckErrorTy, Val.VarsIn, Ty.VarsInList, Ty.VarsIn, Val.VarsInList, hw] using hr
 
 theorem pairTy_wf : Ty.WF 0 0 pairTy := by simp [pairTy, Ty.WF, Ty.WFList]
 
@@ -329,6 +329,7 @@ theorem defaultRequest_closed : Val.VarsIn 0 (fun _ => True) defaultRequest := b
 `Http.ClientRequest` のレコードの型を持つことから、成功値は V-CheckedRequest で型付く（保持する要求の導出は、引数の導出
 そのものである）。 -/
 theorem checkRun_typed {P : Program} (hP : HasHttp P) {Ψ : StoreTy} (r : Range) (ws : List Val)
+    (hr : r.WF ∧ r.Canonical)
     (hw : HasTypeVs P (builtins hostPat reqTarget) Ψ [] [] ws
       [.base .string, .base .integer, .base .integer, TargetTable.clientRequestTy]) :
     OutcomeTy P (builtins hostPat reqTarget) Ψ (checkRun hostPat reqTarget r ws) (.data "Result" (checkTys r)) := by
@@ -336,7 +337,7 @@ theorem checkRun_typed {P : Program} (hP : HasHttp P) {Ψ : StoreTy} (r : Range)
       Val.VarsIn 0 (fun _ => True) e →
       OutcomeTy P (builtins hostPat reqTarget) Ψ (.val (.con "Err" (checkTys r) [e])) (.data "Result" (checkTys r)) :=
     fun e he hc => ⟨err_typed hP.2.1 (by simpa [checkTys, TargetTable.requestCheckErrorTy, Ty.shift] using he),
-      checkTys_closed r e hc _⟩
+      checkTys_closed r hr e hc _⟩
   have hinv := herr _ (invalidUrl_typed hP) (by simp [invalidUrl, Val.VarsIn, Ty.VarsInList, Val.VarsInList])
   have hsc := herr _ (scopeFailure_typed hP) (by simp [scopeFailure, Val.VarsIn, Ty.VarsInList, Val.VarsInList])
   unfold checkRun
@@ -357,12 +358,12 @@ theorem checkRun_typed {P : Program} (hP : HasHttp P) {Ψ : StoreTy} (r : Range)
                         | cons _ hw => cases hw with
                           | cons _ hw => cases hw with
                             | cons h4 _ => exact h4
-                    refine ⟨ok_typed hP.1 ?_, checkTys_closed r _ (by simp [Val.VarsIn]) _⟩
+                    refine ⟨ok_typed hP.1 ?_, checkTys_closed r hr _ (by simp [Val.VarsIn]) _⟩
                     simpa [checkTys, Ty.shift_opaque] using
                       (HasTypeVQ.V_CheckedRequest (P := P) (B := builtins hostPat reqTarget) (Ψ := Ψ) (Q := Qempty)
                         (C := []) (Γ := []) (o := "Http.RequestIn") (R := r) (t := t) (req := req)
                         (T := TargetTable.clientRequestTy)
-                        (by simp [builtins, TargetTable.valKind, hc.1]) hc.2.2 rfl hreq)
+                        (by simp [builtins, TargetTable.valKind, hc.1]) hc.2.2 rfl hreq hr)
                 · exact hsc
             · exact hsc
       · exact hinv
@@ -619,7 +620,7 @@ theorem mkReq_typed {Ψ : StoreTy} (u : String) :
 `mkReq_typed`）。 -/
 theorem checkedReq_typed {Ψ : StoreTy} :
     HasTypeV httpProg B Ψ [] [] checkedReq (.opaque "Http.RequestIn" (.fixed apiRange)) :=
-  .V_CheckedRequest (T := TargetTable.clientRequestTy) rfl (by decide) rfl (mkReq_typed _)
+  .V_CheckedRequest (T := TargetTable.clientRequestTy) rfl (by decide) rfl (mkReq_typed _) (by decide)
 
 /-- 構成子 `Http.ClientRequest` を宣言しないプログラム（`Model.emptyProgram`）では、検査済みの要求の値はどの型も
 持たない。保持する要求の型付けはプログラムの宣言による。 -/

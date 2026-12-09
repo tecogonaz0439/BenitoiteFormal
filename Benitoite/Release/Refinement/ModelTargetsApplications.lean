@@ -34,6 +34,8 @@ private theorem result_annotation (Γ : Ctx) : Ty.Annotation program [] Γ resul
 private theorem arguments (wide : Bool) (Ψ : StoreTy) :
     BuiltinArgs program B Ψ "File.readTextIn" ScopeSignatures.readTextIn [] [] [range wide]
       [.checked target] result (effect wide) := by
+  have hrw : (range wide).WF ∧ (range wide).Canonical := by
+    cases wide <;> exact ⟨by decide,by decide⟩
   constructor
   · constructor
     · rfl
@@ -56,18 +58,18 @@ private theorem arguments (wide : Bool) (Ψ : StoreTy) :
     · simp [ScopeSignatures.readTextIn,ioIn,PrimSig.tel,signatureTel,Tel.instR,Tel.substRAt,
         Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,Eff.rawMapRanges,
         Ty.WF,Ty.WFList,Tel.WF,Tel.norm,Ty.norm,Eff.norm,Eff.WF,Eff.Canonical,
-        RangeIx.inst,RangeIx.WF]
+        RangeIx.inst,RangeIx.WF,hrw]
     · simp [TypeAnnotations]
     · exact ⟨rfl,by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
     · simp
     · rw [instantiated]
-      exact ⟨by trivial,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
+      exact ⟨⟨hrw,by trivial⟩,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
     · intro a ha; cases ha
     · intro e he; cases he
   · rw [instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl (by cases wide <;> decide)) ?_
+    refine .param ⟨hrw,trivial,trivial⟩
+      (HasTypeVQ.checked_opaque rfl rfl (by cases wide <;> decide) (by cases wide <;> decide)) ?_
     simp only [Tel.bind_done]
     have hb : result.bind (Tel.argumentsEnv (.checked target)) = result := by
       simp [result,Ty.bind,Ty.rawBind,rawBindTys,Tel.argumentsEnv,Ty.norm,Ty.normTys,RangeIx.inst]
@@ -165,7 +167,7 @@ private theorem legacy_arguments (op : LegacyOp) (raw : String) (code : Integer6
       (by intro e he; cases he),(by intro e he; cases he),?_,
       (by intro a ha; cases ha),(by intro e he; cases he)⟩
     · have h := ((ModelTargets.sig_scoped program_hasHttp.file (legacy_lookup op)).inst
-          (rs := []) (by rw [nr]; rfl)).2.2.2.wf
+          (rs := []) (by rw [nr]; rfl) (by simp)).2.2.2.wf
       simpa only [nt,List.length_nil] using h
     · rw [legacy_instantiated]; exact legacy_annotation op []
   refine ⟨?_,?_,?_,?_,?_,(by intro t ht; cases ht),(by intro e he; cases he),?_,?_⟩
@@ -184,7 +186,7 @@ private theorem legacy_arguments (op : LegacyOp) (raw : String) (code : Integer6
   · simpa only [nt,List.map_nil] using hi
   · rw [legacy_instantiated]
     cases op
-    all_goals refine .param ⟨trivial,trivial,trivial⟩ (.V_Const trivial) ?_
+    all_goals refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
     all_goals simp only [LegacyOp.signature,LegacyOp.input,ModelTargets.printSig,ModelTargets.exitSig,
       ModelTargets.readTextSig,unscopedIO,signatureTel,Tel.bind_done]
     all_goals simp only [Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,

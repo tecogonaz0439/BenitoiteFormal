@@ -159,7 +159,7 @@ theorem op_ranges_core {P B ks Q C Γ Φ o od ts xs} {D : Declarations}
       simpa only [List.map_nil, OpDecl.instTel, hk] using hw
     | cons x xs =>
       simp only [List.map_cons, OpDecl.instTel, Tel.instR_eq_bind]
-      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1)
+      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1 hfit.2.2)
   have hsig := signature_source_convert ((hs σ).sameTypes hR.types) hactualWF
     (hactual.trans (closedHeadTel hx σ.property hsc).symm)
   have hv := HasTypeVQ.operation_ranges (Ψ := StoreTy.empty) (Q := Q) (Φ := Φ) (Γ := rangeCtx σ.val Γ)
@@ -226,7 +226,7 @@ theorem fn_core {P B ks Q C Γ Φ f fd ts es xs} {D : Declarations}
       simpa only [List.map_nil, Refinement.Def.instTel, htel, hk] using hw
     | cons x xs =>
       simp only [List.map_cons, Refinement.Def.instTel, htel, Tel.instR_eq_bind]
-      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1)
+      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1 hfit.2.2)
   have hsig := signature_source_convert ((hs σ).sameTypes hR.types) (by simpa [htp] using hactualWF)
     (hactual.trans (closedHeadTel hx σ.property hsc).symm)
   have hv := HasTypeVQ.V_Fun (Ψ := StoreTy.empty) (Q := Q) (Φ := Φ) (Γ := rangeCtx σ.val Γ) hd
@@ -372,7 +372,7 @@ theorem meth_head_glue_core_ranges {P B ks Q C Γ Γ0 k0 Γ' Φ' L k d cl τ cd 
       simpa only [List.map_nil, MethSig.instTel_nil, hk] using hw
     | cons x xs =>
       simp only [List.map_cons, MethSig.instTel, Tel.instR_eq_bind]
-      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1)
+      exact Tel.rawBind_norm_wf _ hw (SubstEnv.rangesOnly_wfImages hfit.1 hfit.2.2)
   have hsi0 := signature_source_convert ((hsi σ).sameTypes hR.types)
     (by simpa only [List.length_append, List.length_cons, List.length_nil, TypeCtx.kinds, List.length_map] using hactualWF)
     (hactual.trans (closedHeadTel hx σ.property hsc).symm)

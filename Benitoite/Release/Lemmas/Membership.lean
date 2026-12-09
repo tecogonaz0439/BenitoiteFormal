@@ -175,7 +175,7 @@ def range : Scope.Domain.Range := .path (.tree ["data"])
 /-- `/data/a.txt` の検査済みの対象の値は、本番の型付けで `PathIn["/data/**"]` の型を持つ。 -/
 theorem checked_typed {P : Program} {Ψ : StoreTy} :
     HasTypeV P builtins Ψ [] [] (.checked target) (.opaque "Scope.PathIn" (.fixed range)) :=
-  .V_Checked rfl (by decide)
+  .V_Checked rfl (by decide) (by decide)
 
 /-- 同じ値は `PathIn["/database/**"]` の型を持たない（範囲に所属しない）。 -/
 theorem not_typed_database {P : Program} {Ψ : StoreTy} :
@@ -196,7 +196,7 @@ theorem not_typed_other {P : Program} {Ψ : StoreTy} :
 /-- 被覆による拡大: `/**` の範囲へ広げられる。 -/
 theorem widened {P : Program} {Ψ : StoreTy} :
     HasTypeV P builtins Ψ [] [] (.checked target) (.opaque "Scope.PathIn" (.fixed (.path (.tree [])))) :=
-  checked_typed.checked_widen_covers (by decide)
+  checked_typed.checked_widen_covers (by decide) (by decide)
 
 /-- 同じ表で、範囲付きの値型の閉じた値は Top の型へも広げられる。 -/
 theorem widened_top {P : Program} {Ψ : StoreTy} :

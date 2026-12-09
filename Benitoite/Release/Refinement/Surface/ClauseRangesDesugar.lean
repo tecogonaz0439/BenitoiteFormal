@@ -42,7 +42,7 @@ private theorem instantiated_signature_wf {od : OpDecl} {us : List RangeExpr}
     (od.instTel us).WF 0 od.tparams.length 0 := by
   have hh := Tel.rawMapRanges_norm_wf od.tel hw
     (ρ := rangeAt 0 us) (m := 0) (fun ix hi => by
-      simpa only [mapIx_rangeAt] using RangeIx.wf_inst hi hu.1)
+      simpa only [mapIx_rangeAt] using RangeIx.wf_inst hi hu.1 hu.2.2)
   cases us with
   | nil => exact False.elim (hne rfl)
   | cons u us => exact hh

@@ -40,7 +40,7 @@ theorem clauseRangeCheck_sound {atoms : List Atom} {e : Eff} {l : EffName} {r : 
     have hn := List.all_eq_true.mp h.2 (.name l ix) (hs.1 _ hi)
     simpa only [decide_true, hi, Bool.true_and, Bool.not_true, Bool.false_or, decide_eq_true_eq] using hn
 
-/-- Top は旧の捕捉、狭い範囲は同じ組み込みの操作の保護本体から選ぶ。 -/
+/-- Top は旧の捕捉、狭い範囲は同じ組み込みの操作の保護本体から選ぶ。狭い範囲は整形式で正規形である。 -/
 def clauseIxCheck (atoms : List Atom) (B : Builtins) (e : Eff) (o : OpRef) (r : RangeExpr) : Bool :=
   if r = .absolute .top then true else
     match o with
@@ -48,7 +48,7 @@ def clauseIxCheck (atoms : List Atom) (B : Builtins) (e : Eff) (o : OpRef) (r : 
       | none => false
       | some sg => match sg.opEff with
         | none => false
-        | some l => clauseRangeCheck atoms e l r
+        | some l => clauseRangeCheck atoms e l r && decide r.WF && decide r.Canonical
     | _ => false
 
 theorem clauseIxCheck_sound {atoms : List Atom} {B : Builtins} {e : Eff} {o : OpRef} {r : RangeExpr}
@@ -66,7 +66,9 @@ theorem clauseIxCheck_sound {atoms : List Atom} {B : Builtins} {e : Eff} {o : Op
       | some sg =>
         cases hl : sg.opEff with
         | none => simp [hs, hl] at h
-        | some l => exact ⟨b, sg, l, rfl, hs, hl, clauseRangeCheck_sound he (by simpa [hs, hl] using h)⟩
+        | some l =>
+          simp only [hs, hl, Bool.and_eq_true, decide_eq_true_eq] at h
+          exact ⟨b, sg, l, rfl, hs, hl, clauseRangeCheck_sound he h.1.1, h.1.2, h.2⟩
 
 /-- 空の範囲列の節では、利用者の宣言の種類列も空である。組み込みは制限しない。 -/
 def userNoRanges (P : Refinement.Program) : OpRef → Bool

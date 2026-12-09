@@ -40,23 +40,25 @@ theorem Atom.name_inj {l m : EffName} {a b : Scope.Signature.Ix} :
   · intro h; cases h; exact ⟨rfl, rfl⟩
   · rintro ⟨rfl, rfl⟩; rfl
 
-/-- 原子の範囲の位置の範囲の変数の番号が `nr` より小さい（`Scope.Signature.Ix.WF nr`）。行の原子には条件がない。
-宣言と項の変数の範囲（`Ty.VarsIn`・`Eff.VarsIn`）が効果の名前の原子に求める条件である（設計書 01-12「Typing rules」）。 -/
+/-- 原子の範囲の位置の範囲の変数の番号が `nr` より小さい（`Scope.Signature.Ix.Bound nr`）。行の原子には条件がない。
+宣言と項の変数の範囲（`Ty.VarsIn`・`Eff.VarsIn`）が効果の名前の原子に求める条件である（設計書 01-12「Typing rules」）。
+番号の上限だけを見て、閉じた範囲の整形式性と正規形は求めない（効果の整形式は名前の原子の範囲の位置を見ない）。 -/
 def Atom.WF (nr : Nat) : Atom → Prop
-  | .name _ ix => ix.WF nr
+  | .name _ ix => ix.Bound nr
   | .rho _ => True
 
 instance (nr : Nat) (a : Atom) : Decidable (a.WF nr) := by
   cases a <;> unfold Atom.WF <;> infer_instance
 
 @[simp] theorem Atom.wf_name (nr : Nat) (l : EffName) (ix : Scope.Signature.Ix) :
-    (Atom.name l ix).WF nr ↔ ix.WF nr := Iff.rfl
+    (Atom.name l ix).WF nr ↔ ix.Bound nr := Iff.rfl
 
 @[simp] theorem Atom.wf_rho (nr i : Nat) : (Atom.rho i).WF nr := trivial
 
-/-- 閉じた範囲の位置は、どの文脈でも範囲の条件を満たす（`simp` で閉じるための補題）。 -/
-@[simp] theorem Atom.ix_wf_fixed (nr : Nat) (r : Scope.Domain.Range) : (Scope.Signature.Ix.fixed r).WF nr :=
-  trivial
+/-- 閉じた範囲の位置の範囲の条件は、範囲の整形式性と正規形であり、文脈の範囲の変数の個数によらない。 -/
+theorem Atom.ix_wf_fixed {nr : Nat} {r : Scope.Domain.Range} (h : r.WF) (hc : r.Canonical) :
+    (Scope.Signature.Ix.fixed r).WF nr :=
+  ⟨h, hc⟩
 
 /-- 旧の原子の像。範囲の位置が Top の名前の原子と、行の原子である（範囲の変数のない Top だけの項目）。
 旧の像での同値（`Eff.TopAtoms`・`BuiltinOnly.iff_old`・`Eff.covers_iff_sub_old` など）の、原子の側の条件に使う。 -/

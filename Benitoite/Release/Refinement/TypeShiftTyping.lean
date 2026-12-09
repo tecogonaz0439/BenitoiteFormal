@@ -64,9 +64,9 @@ mutual
         HasTypeVQ.V_ExternalHandle h td hd hc hr (by simpa using hl) ((hm.annotation hn ha hC))
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc ht => exact .V_Checked hk hc ht
-    | .V_CheckedRequest hk hc hv hg ht he => exact .V_CheckedRequest hk hc hv hg ht he
-    | .V_CheckedAt hw => exact .V_CheckedAt hw
+    | .V_Checked hk hc ht hrwf => exact .V_Checked hk hc ht hrwf
+    | .V_CheckedRequest hk hc hv hg ht he hrwf => exact .V_CheckedRequest hk hc hv hg ht he hrwf
+    | .V_CheckedAt hw hrwf => exact .V_CheckedAt hw hrwf
     | .V_AtError hs =>
       simpa only [Val.shiftEAt,hs.errorType_eq,atErrorType,shiftTypes,shiftTypesList] using
         HasTypeVQ.V_AtError (Ψ := store) (Q := Q) (C := C') (Γ := Δ) (Φ := Φ) hs

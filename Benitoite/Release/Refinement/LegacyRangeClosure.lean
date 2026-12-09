@@ -16,12 +16,12 @@ noncomputable section
 private theorem legacy_type_vars_ranges {n : Nat} {pe : Nat → Prop}
     {a : Benitoite.Release.Ty} (h : a.VarsIn 0 n pe) :
     (embedTy a).RangesScoped 0 :=
-  (legacy_rangesTy a 0).mpr ((Benitoite.Release.Ty.varsIn_iff_old 0 n pe a).mp h).2
+  legacy_rangesTy_scoped a 0 ((Benitoite.Release.Ty.varsIn_iff_old 0 n pe a).mp h).2
 
 private theorem legacy_types_vars_ranges {n : Nat} {pe : Nat → Prop}
     {ts : List Benitoite.Release.Ty} (h : Benitoite.Release.Ty.VarsInList 0 n pe ts) :
     ∀ a ∈ embedTys ts, a.RangesScoped 0 :=
-  rangesScopedTypes_iff.mp ((legacy_rangesTys ts 0).mpr
+  rangesScopedTypes_iff.mp (legacy_rangesTys_scoped ts 0
     ((Benitoite.Release.Ty.varsInList_iff_old 0 n pe ts).mp h).2)
 
 private theorem legacy_rows_vars_ranges {n : Nat} {pe : Nat → Prop}
@@ -29,7 +29,7 @@ private theorem legacy_rows_vars_ranges {n : Nat} {pe : Nat → Prop}
     ∀ e ∈ es.map embedEff, e.RangesScoped 0 := by
   intro e he
   obtain ⟨old,ho,rfl⟩ := List.mem_map.mp he
-  exact (legacy_rangesEff old 0).mpr ((Benitoite.Release.Eff.varsIn_iff_old 0 n pe old).mp
+  exact legacy_rangesEff_scoped old 0 ((Benitoite.Release.Eff.varsIn_iff_old 0 n pe old).mp
     (Benitoite.Release.Eff.VarsInList.iff.mp h old ho)).2
 
 private theorem legacy_builder_vars_ranges {n : Nat} {pe : Nat → Prop}

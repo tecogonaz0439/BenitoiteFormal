@@ -24,7 +24,7 @@ def aliasRangeEnv (xs : List RangeIx) (i : Nat) : RangeIx :=
 
 private theorem rangeArgument_wf {ks ix k} (h : RangeArgument ks ix k) : ix.WF ks.length := by
   cases ix with
-  | fixed _ => trivial
+  | fixed _ => exact ⟨h.1, h.2.1⟩
   | rvar i => exact (List.getElem?_eq_some_iff.mp h).1
 
 /-- 種類の合う範囲引数による同時置換は、範囲変数の上限を保つ。 -/

@@ -214,7 +214,7 @@ termination_by structural h
 private theorem const_annotation {P B Ψ Q C Γ Φ v a c}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hv : v = .const c) : Ty.Annotation P C Γ a := by
   match h with
-  | .V_Const (c := c) _ => cases c <;> exact ⟨trivial,trivial,trivial⟩
+  | .V_Const (c := c) _ => cases c <;> exact ⟨by trivial,trivial,trivial⟩
   | .V_Normal hh => exact (const_annotation hh hv).norm
   | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
   | .V_Refine hh hi ht hs hw he hd hp =>

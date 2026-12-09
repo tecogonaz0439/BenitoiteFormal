@@ -21,47 +21,59 @@ variable {P : Program} {B : Builtins} {Q : NoFailCtx}
 /-- 検査済みの対象の値の型付けは、ちょうど V-Checked が与えるものである。 -/
 theorem HasTypeVQ.checked_iff {Ψ C Γ t T} :
     HasTypeVQ P B Ψ Q C Γ (.checked t) T ↔
-      ∃ o R, T = .opaque o (.fixed R) ∧ B.valKind o = some t.kind ∧ R.Mem t := by
+      ∃ o R, T = .opaque o (.fixed R) ∧ B.valKind o = some t.kind ∧ R.Mem t ∧ R.WF ∧ R.Canonical := by
   constructor
-  · intro h; exact h.inv_checked rfl
-  · rintro ⟨o, R, rfl, hk, hm⟩; exact .V_Checked hk hm
+  · intro h
+    obtain ⟨o, R, rfl, hk, hm⟩ := h.inv_checked rfl
+    obtain ⟨_, _, hT, hr⟩ := h.checked_range_wf rfl
+    cases hT
+    exact ⟨o, R, rfl, hk, hm, hr⟩
+  · rintro ⟨o, R, rfl, hk, hm, hr⟩; exact .V_Checked hk hm hr
 
-/-- 範囲の拡大（意味の包含）。所属の包含 `R ⊆ R'` のもとで、`O[R]` の検査済みの対象の値は `O[R']` を持つ。 -/
+/-- 範囲の拡大（意味の包含）。所属の包含 `R ⊆ R'` のもとで、`O[R]` の検査済みの対象の値は `O[R']` を持つ。
+広げた先の範囲 `R'` は型に現れるので、整形式で正準であることを前提に置く。 -/
 theorem HasTypeVQ.checked_widen {Ψ C Γ t o R R'}
-    (h : HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) (hs : R.Sub R') :
+    (h : HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) (hs : R.Sub R')
+    (hw : R'.WF ∧ R'.Canonical) :
     HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R')) := by
   obtain ⟨o', R0, hT, hk, hm⟩ := h.inv_checked rfl
   cases hT
-  exact .V_Checked hk (hs t hm)
+  exact .V_Checked hk (hs t hm) hw
 
 /-- 検査済みの要求の値の型付けは、ちょうど V-CheckedRequest が与えるものである。 -/
 theorem HasTypeVQ.checkedRequest_iff {Ψ C Γ t c T} :
     HasTypeVQ P B Ψ Q C Γ (.checkedRequest t c) T ↔
       ∃ o R A, T = .opaque o (.fixed R) ∧ B.valKind o = some t.kind ∧ R.Mem t ∧ B.valContent o = some A ∧
-        HasTypeVQ P B Ψ Qempty [] [] c A := by
+        HasTypeVQ P B Ψ Qempty [] [] c A ∧ R.WF ∧ R.Canonical := by
   constructor
-  · intro h; exact h.inv_checkedRequest rfl
-  · rintro ⟨o, R, n, rfl, hk, hm, hc, ht⟩; exact .V_CheckedRequest hk hm hc ht
+  · intro h
+    obtain ⟨o, R, n, rfl, hk, hm, hc, ht⟩ := h.inv_checkedRequest rfl
+    obtain ⟨_, _, hT, hr⟩ := h.checkedRequest_range_wf rfl
+    cases hT
+    exact ⟨o, R, n, rfl, hk, hm, hc, ht, hr⟩
+  · rintro ⟨o, R, n, rfl, hk, hm, hc, ht, hr⟩; exact .V_CheckedRequest hk hm hc ht hr
 
 /-- 検査済みの要求の値の範囲の拡大（意味の包含）。保持する要求は変わらない。 -/
 theorem HasTypeVQ.checkedRequest_widen {Ψ C Γ t c o R R'}
-    (h : HasTypeVQ P B Ψ Q C Γ (.checkedRequest t c) (.opaque o (.fixed R))) (hs : R.Sub R') :
+    (h : HasTypeVQ P B Ψ Q C Γ (.checkedRequest t c) (.opaque o (.fixed R))) (hs : R.Sub R')
+    (hw : R'.WF ∧ R'.Canonical) :
     HasTypeVQ P B Ψ Q C Γ (.checkedRequest t c) (.opaque o (.fixed R')) := by
   obtain ⟨o', R0, n, hT, hk, hm, hc, ht⟩ := h.inv_checkedRequest rfl
   cases hT
-  exact .V_CheckedRequest hk (hs t hm) hc ht
+  exact .V_CheckedRequest hk (hs t hm) hc ht hw
 
 /-- 範囲の拡大（被覆）。被覆の判定の健全性（`Range.Covers.sound`）から得る。 -/
 theorem HasTypeVQ.checked_widen_covers {Ψ C Γ t o R R'}
-    (h : HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) (hc : R'.Covers R) :
+    (h : HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) (hc : R'.Covers R)
+    (hw : R'.WF ∧ R'.Canonical) :
     HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R')) :=
-  h.checked_widen hc.sound
+  h.checked_widen hc.sound hw
 
 /-- Top への拡大。検査済みの対象の値は、同じ名前の範囲が Top の不透明型を持つ。 -/
 theorem HasTypeVQ.checked_widen_top {Ψ C Γ t o R}
     (h : HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) :
     HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaqueTop o) :=
-  h.checked_widen (Scope.Domain.Range.sub_top R)
+  h.checked_widen (Scope.Domain.Range.sub_top R) ⟨Scope.Domain.Range.top_wf, Scope.Domain.Range.top_canonical⟩
 
 /-! ## 閉じた値の標準形 -/
 
@@ -121,20 +133,21 @@ theorem _root_.Benitoite.Scope.Domain.Range.eq_top_of_top_sub {R : Scope.Domain.
   | host _ => exact absurd (h (.path []) trivial) id
   | endpoint _ => exact absurd (h (.path []) trivial) id
 
-/-- 閉じた値の範囲の拡大。拡大するのは最上位の不透明型の範囲だけである（葉の規則の補題）。 -/
+/-- 閉じた値の範囲の拡大。拡大するのは最上位の不透明型の範囲だけである（葉の規則の補題）。
+広げた先の範囲 `R'` は型に現れるので、整形式で正準であることを前提に置く。 -/
 theorem HasTypeVQ.widen_opaque {Ψ C v o R R'} (h : HasTypeVQ P B Ψ Q C [] v (.opaque o (.fixed R)))
-    (hs : R.Sub R') : HasTypeVQ P B Ψ Q C [] v (.opaque o (.fixed R')) := by
+    (hs : R.Sub R') (hw : R'.WF ∧ R'.Canonical) : HasTypeVQ P B Ψ Q C [] v (.opaque o (.fixed R')) := by
   rcases h.canonical_opaque with ⟨n, rfl, hix⟩ | ⟨t, R0, rfl, hix, -, -⟩ | ⟨t, R0, c, n, rfl, hix, -⟩
   · cases hix
     rw [Scope.Domain.Range.eq_top_of_top_sub hs]
     exact h
-  · exact h.checked_widen hs
-  · exact h.checkedRequest_widen hs
+  · exact h.checked_widen hs hw
+  · exact h.checkedRequest_widen hs hw
 
 /-- 閉じた値の Top への拡大（`E_OpPrim` の保存の場合が、捕捉した引数を Top の型へ広げるときに使う）。 -/
 theorem HasTypeVQ.widen_opaque_top {Ψ C v o R} (h : HasTypeVQ P B Ψ Q C [] v (.opaque o (.fixed R))) :
     HasTypeVQ P B Ψ Q C [] v (.opaqueTop o) :=
-  h.widen_opaque (Scope.Domain.Range.sub_top R)
+  h.widen_opaque (Scope.Domain.Range.sub_top R) ⟨Scope.Domain.Range.top_wf, Scope.Domain.Range.top_canonical⟩
 
 /-! ## 捕捉した引数の Top への拡大（`E_OpPrim`） -/
 
@@ -191,7 +204,7 @@ theorem HasTypeVsQ.widen_topRanges {Ψ C ws ts es} {s : PrimSig} {rs : List Scop
 被覆の健全性（`Range.Covers.sound`）で済む（R への所属と R の S への被覆から S への所属を得る補題。設計書 01-12「Handlers」の節の添字）。 -/
 theorem HasTypeVQ.widen_instTarget_covers {Ψ C v ts es} {p : Ty} {rs : List Scope.Domain.Range}
     {S : Scope.Domain.Range} {n : Nat} (hn : rs.length = n)
-    (hp : ∀ o ix, p = .opaque o ix → ix.WF n) (hcov : ∀ r ∈ rs, S.Covers r)
+    (hp : ∀ o ix, p = .opaque o ix → ix.WF n) (hcov : ∀ r ∈ rs, S.Covers r) (hS : S.WF ∧ S.Canonical)
     (h : HasTypeVQ P B Ψ Q C [] v ((p.instTarget rs).subst ts es)) :
     HasTypeVQ P B Ψ Q C [] v ((p.instTarget (List.replicate n S)).subst ts es) := by
   cases p with
@@ -204,14 +217,14 @@ theorem HasTypeVQ.widen_instTarget_covers {Ψ C v ts es} {p : Ty} {rs : List Sco
       have hi' : i < rs.length := hn ▸ hi
       simp only [Scope.Signature.Ix.inst, List.getElem?_eq_getElem hi'] at h
       simp only [Scope.Signature.Ix.inst, List.getElem?_replicate, hi, ite_true]
-      exact h.widen_opaque (hcov _ (List.getElem_mem hi')).sound
+      exact h.widen_opaque (hcov _ (List.getElem_mem hi')).sound hS
   | _ => simpa [Ty.instTarget] using h
 
 /-- 組み込みの呼び出しの閉じた引数の列は、署名を、呼び出しの範囲の列の各範囲を覆う範囲 S の列で具体化した引数の型
 （節の添字 S で選んだ操作の型）を持つ。 -/
 theorem HasTypeVsQ.widen_covers {Ψ C ws ts es} {s : PrimSig} {rs : List Scope.Domain.Range}
     {S : Scope.Domain.Range}
-    (hs : s.Scoped) (hn : rs.length = s.nranges) (hcov : ∀ r ∈ rs, S.Covers r)
+    (hs : s.Scoped) (hn : rs.length = s.nranges) (hcov : ∀ r ∈ rs, S.Covers r) (hS : S.WF ∧ S.Canonical)
     (h : HasTypeVsQ P B Ψ Q C [] ws ((s.inst rs).params.map (Ty.subst ts es))) :
     HasTypeVsQ P B Ψ Q C [] ws ((s.params.map (Ty.instTarget (List.replicate s.nranges S))).map (Ty.subst ts es)) := by
   have hwf : ∀ p ∈ s.params, ∀ o ix, p = .opaque o ix → ix.WF s.nranges := by
@@ -226,7 +239,7 @@ theorem HasTypeVsQ.widen_covers {Ψ C ws ts es} {s : PrimSig} {rs : List Scope.D
   | cons p ps ih =>
     cases h with
     | cons hv hvs =>
-      exact .cons (hv.widen_instTarget_covers hn (hwf p (List.mem_cons_self ..)) hcov)
+      exact .cons (hv.widen_instTarget_covers hn (hwf p (List.mem_cons_self ..)) hcov hS)
         (ih hvs (fun q hq => hwf q (List.mem_cons_of_mem _ hq)))
 
 end Benitoite.Release

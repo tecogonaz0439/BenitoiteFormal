@@ -66,7 +66,7 @@ def heldPath : Val := .checked (.path ["data"])
 theorem held_path_typed {P : Program} :
     HasTypeVQ P (builtins P) StoreTy.empty Qempty [] [] [] heldPath
       (.opaque "Scope.PathIn" (.fixed (.absolute .top))) :=
-  HasTypeVQ.checked_opaque rfl rfl (by decide)
+  HasTypeVQ.checked_opaque rfl rfl (by decide) ⟨trivial,trivial⟩
 
 private theorem top_label (l : EffName) :
     mapRangeAtoms (rangeAt 0 []) (fun a => decide (a = .name l .top)) = (fun a => decide (a = .name l .top)) := by
@@ -268,7 +268,7 @@ theorem held_request_typed {externals} :
     HasTypeVQ (program externals) (builtins (program externals)) StoreTy.empty Qempty [] [] [] heldRequest
       (.opaque "Http.RequestIn" (.fixed (.absolute .top))) :=
   HasTypeVQ.checkedRequest_opaque rfl rfl client_request_typed.V_Normal (by decide)
-    parseUrlTarget_https_loopback (by decide)
+    parseUrlTarget_https_loopback (by decide) ⟨trivial,trivial⟩
 
 theorem held_request_ground : heldRequest.Ground := by
   change clientRequest.Ground

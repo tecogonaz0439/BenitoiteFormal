@@ -161,7 +161,7 @@ theorem widenPathIn_response {P B Ψ ts es rs ws a e}
     rename_i v
     have hg := args.ground v (by simp)
     exact ⟨.val v,by simp [valueDelta,widenRun],by intro n; simp,
-      ⟨hv.widen_opaque hc,hg⟩,by intro σ _ had; exact had v (by simp),by intro w hw; cases hw; exact hg⟩
+      ⟨hv.widen_opaque hc (args.ranges.2.2.1 s (by simp)),hg⟩,by intro σ _ had; exact had v (by simp),by intro w hw; cases hw; exact hg⟩
 
 /-- checked と checkedAt は同じ絶対パスを射影し、拡大は同じ値を返す。 -/
 example (w : Word) (r : RangeExpr) (snapshot : Option PathEnv) :

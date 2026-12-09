@@ -79,7 +79,7 @@ mutual
     | .V_Var .. => exact hcap.env _
     | .V_Const .. | .V_AtError .. | .V_PathBases .. | .V_ScopePattern .. |
       .V_Checked .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. => trivial
-    | .V_CheckedAt (request := req) _ => cases req <;> first | trivial | exact hv
+    | .V_CheckedAt (request := req) _ _ => cases req <;> first | trivial | exact hv
     | .V_CheckedRequest .. | .V_Closure .. => exact hv
     | .V_Normal h | .V_Sub h .. | .V_Refine h .. => exact h.close_ground hc hC hcap hv
     | .V_Lam (ns := ns) (ps := ps) (body := body) hn hw hs hb hd =>

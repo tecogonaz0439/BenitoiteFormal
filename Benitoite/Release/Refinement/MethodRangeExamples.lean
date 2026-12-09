@@ -47,14 +47,15 @@ private theorem instantiated_tel (r : RangeExpr) :
   simp [instantiatedTel, telescope, Tel.bind, Tel.rawBind, Ty.rawBind, Eff.rawBind,
     typeEnvAt, substAtoms_nil, instAtoms_nil, rowFails, Tel.norm, Ty.norm, Eff.norm, Eff.empty]
 
-private theorem path_annotation (r : RangeExpr) (Γ : Ctx) : Ty.Annotation program [] Γ (pathTy (.fixed r)) := by
-  constructor <;> trivial
+private theorem path_annotation (r : RangeExpr) (hw : r.WF ∧ r.Canonical) (Γ : Ctx) :
+    Ty.Annotation program [] Γ (pathTy (.fixed r)) :=
+  ⟨hw, trivial, trivial⟩
 
-private theorem signature (r : RangeExpr) :
+private theorem signature (r : RangeExpr) (hw : r.WF ∧ r.Canonical) :
     SignatureInstance program [] (context r) (method.instTel [r]) [.value] [.base .unit] [] := by
   rw [method_instTel]
   constructor
-  · simp [telescope, Ty.WF, Ty.WFList, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF]
+  · simp [telescope, Ty.WF, Ty.WFList, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF, hw]
   · intro a ha; cases List.mem_singleton.mp ha; exact ⟨trivial, trivial, trivial⟩
   · refine ⟨rfl, ?_⟩
     intro i a k ha hk
@@ -64,7 +65,7 @@ private theorem signature (r : RangeExpr) :
   · intro e he; cases he
   · intro e he; cases he
   · rw [instantiated_tel]
-    constructor <;> simp [telescope, Ty.WF, Ty.WFList, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty,
+    constructor <;> simp [telescope, Ty.WF, Ty.WFList, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, hw,
       RangeIx.WF, Ty.Sorted, Tel.Sorted, sortedTys, sortedEff, Ty.Declared, Tel.Declared, declaredTys, declaredEff]
   · intro a ha; cases List.mem_singleton.mp ha; trivial
   · intro e he; cases he
@@ -72,10 +73,11 @@ private theorem signature (r : RangeExpr) :
 /-- 同じ辞書変数を使い、呼出しごとの範囲を引数と結果に保つ核の導出。 -/
 theorem call_typed (r : RangeExpr) (hr : RangesFit [r] [.path]) :
     HasTypeC program builtins StoreTy.empty [] (context r) [] none (call r) (pathTy (.fixed r)) Eff.empty := by
+  have hw : r.WF ∧ r.Canonical := hr.2.2 r (by simp)
   refine .C_MethR (r := r) (rs := []) (ms := method) (cd := owner)
     (.V_Var rfl (by trivial)) (by simp [program]) (by simp [owner])
-    (by simp [method, NamesWF]) ⟨rfl, by intro i a p h; cases h⟩ (signature r) ?_ ?_
-    (.cons (.V_Var rfl (by simp [Ordinary, Ty.core])) .nil) (path_annotation r _) hr
+    (by simp [method, NamesWF]) ⟨rfl, by intro i a p h; cases h⟩ (signature r hw) ?_ ?_
+    (.cons (.V_Var rfl (by simp [Ordinary, Ty.core])) .nil) (path_annotation r hw _) hr
   · simp [MethodRowsAdmissible, method, Ty.RowsInList, Qsig, QTys, QTy, QEff, Qempty,
       RowTransport, Eff.RowsIn, Eff.empty]
   · rw [method_instTel]
@@ -90,7 +92,7 @@ theorem body_instR (r : RangeExpr) : body.instR [r] =
   rfl
 
 /-- 同じ生の本体を各範囲で具体化した後に型付ける。 -/
-theorem body_typed (r : RangeExpr) :
+theorem body_typed (r : RangeExpr) (hw : r.WF ∧ r.Canonical) :
     TelBodyTy program builtins StoreTy.empty Qempty [] [] [] (telescope (.fixed r)) (body.instR [r]) := by
   rw [body_instR]
   apply TelBodyTy.param
@@ -98,7 +100,7 @@ theorem body_typed (r : RangeExpr) :
   apply HasTypeCQ.C_App (ns := ["path"])
   · apply HasTypeVQ.V_Lam
     · simp [NamesWF]
-    · simp [Ty.WF, Ty.WFList, NamesWF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF]
+    · simp [Ty.WF, Ty.WFList, NamesWF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF, hw]
     · trivial
     · exact .C_Return (.V_Var rfl (by simp [Ordinary, Ty.core, Ty.shiftV]))
     · trivial

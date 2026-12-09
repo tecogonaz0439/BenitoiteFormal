@@ -222,8 +222,8 @@ mutual
     | .V_Dict hi hts hvs => simp only [Val.subst]; exact .V_Dict hi hts (HasTypeVsQ.subst (ρ := _) hvs hσ)
     | .V_Super hv hc hs => simp only [Val.subst]; exact .V_Super (HasTypeVQ.subst (ρ := _) hv hσ) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.subst (ρ := _) h hσ) hle hw
-    | .V_Checked hk hm => simp only [Val.subst]; exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => simp only [Val.subst]; exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => simp only [Val.subst]; exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => simp only [Val.subst]; exact .V_CheckedRequest hk hm hc ht hrwf
 
   theorem HasTypeVsQ.subst {ρ : Nat → LocalRef} {Ψ C Γ Δ R0 σ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as)
       (hσ : SubstOk P B Ψ Γ Δ R0 σ) : HasTypeVsQ P B Ψ Q C Δ (Val.substList σ vs ρ) as := by

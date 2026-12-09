@@ -134,20 +134,21 @@ theorem widenRequestIn_response {P B Ψ ts es rs ws a e}
     rename_i v
     have hg := args.ground v (by simp)
     exact ⟨.val v,by simp [valueDelta,ScopeDelta.widenRun],by intro n; simp,
-      ⟨hv.widen_opaque hc,hg⟩,by intro σ _ had; exact had v (by simp),by intro w hw; cases hw; exact hg⟩
+      ⟨hv.widen_opaque hc (args.ranges.2.2.1 s (by simp)),hg⟩,by intro σ _ had; exact had v (by simp),by intro w hw; cases hw; exact hg⟩
 
 
 /-- 全型付き要求の拡大は、同じ req・端点と保持値を変えない。 -/
 example {P B Ψ Q v r s}
     (hv : HasTypeVQ P B Ψ Q [] [] [] v (.opaque "Http.RequestIn" (.fixed r)))
     (hk : B.valKind "Http.RequestIn" = some .endpoint)
-    (hc : B.valContent "Http.RequestIn" = some clientRequestTy) (cover : s.Covers r) :
+    (hc : B.valContent "Http.RequestIn" = some clientRequestTy) (cover : s.Covers r)
+    (hsw : s.WF ∧ s.Canonical) :
     ∃ target req, ScopeDelta.widenRun [v] = .val v ∧
       HasTypeVQ P B Ψ Q [] [] [] v (.opaque "Http.RequestIn" (.fixed s)) ∧
       ModelHttp.valueRun [v] = .val req ∧ req.reqTarget = some target ∧
       (v = .checkedRequest target req ∨ ∃ bound snapshot, v = .checkedAt bound snapshot target (some req)) := by
   obtain ⟨target,req,form,run,_,_,endpoint⟩ := retained_request hv hk hc
-  exact ⟨target,req,rfl,hv.widen_opaque cover,run,endpoint,form⟩
+  exact ⟨target,req,rfl,hv.widen_opaque cover hsw,run,endpoint,form⟩
 
 /-- 二つの保持経路は同じ要求を射影し、拡大も同じ保持値を返す。 -/
 example (req : Val) (hg : groundVal req = true) (target : Target) (r : RangeExpr)

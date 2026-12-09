@@ -17,14 +17,14 @@ def PatternRangesClosed (P : Program) : Prop :=
 theorem Program.WellFormed.patternRangesClosed {P : Program} (h : P.WellFormed) : PatternRangesClosed P :=
   fun c cd hc a ha => ((h.cons c cd hc).2 a ha).1.2.2
 
-private theorem pattern_mapIx_closed (ρ : Nat → RangeIx) {ix : RangeIx} (h : ix.WF 0) :
+private theorem pattern_mapIx_closed (ρ : Nat → RangeIx) {ix : RangeIx} (h : ix.Bound 0) :
     mapIx ρ ix = ix := by
   cases ix with
   | fixed r => rfl
   | rvar i => exact (Nat.not_lt_zero i h).elim
 
 private theorem pattern_atoms_closed (ρ : Nat → RangeIx) (atoms : Atom → Bool)
-    (h : ∀ n ix, atoms (.name n ix) = true → ix.WF 0) : mapRangeAtoms ρ atoms = atoms := by
+    (h : ∀ n ix, atoms (.name n ix) = true → ix.Bound 0) : mapRangeAtoms ρ atoms = atoms := by
   funext x
   apply Bool.eq_iff_iff.mpr
   rw [mapRangeAtoms_spec]

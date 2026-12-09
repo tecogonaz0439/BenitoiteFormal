@@ -217,7 +217,7 @@ private theorem argument_typed (l : Nat) : HasTypeV modelProgram modelBuiltins S
 
 private theorem inspect_signature : SignatureInstance modelProgram [] [] (Tel.instR [] inspectSig.tel) [] [] [] := by
   constructor
-  · exact ((model_core.sig_scoped _ _ (show modelBuiltins.sig "Example.inspect" = some inspectSig from by simp [modelBuiltins])).inst (rs := []) rfl).2.2.2.wf
+  · exact ((model_core.sig_scoped _ _ (show modelBuiltins.sig "Example.inspect" = some inspectSig from by simp [modelBuiltins])).inst (rs := []) rfl (by simp)).2.2.2.wf
   · intro a ha; cases ha
   · exact ⟨rfl,by intro i a k ha hk; cases ha⟩
   · intro e he; cases he

@@ -26,16 +26,16 @@ theorem CheckedWitness.membership {P B Ψ o k r snapshot target req σ}
 
 theorem HasTypeVQ.checked_opaque {P B Ψ Q C Γ Φ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k r t) :
+    (hm : Scope.Domain.Range.MemK k r t) (hr : r.WF ∧ r.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.opaque o (.fixed (.absolute r))) :=
-  .V_Sub (.V_Checked hk hc hm) .scoped_forget trivial trivial trivial
+  .V_Sub (.V_Checked hk hc hm hr) .scoped_forget hr trivial trivial
 
 theorem HasTypeVQ.checkedRequest_opaque {P B Ψ Q C Γ Φ o r t req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
     (hv : HasTypeV P B Ψ [] [] [] req T) (hg : groundVal req = true)
-    (ht : req.reqTarget = some t) (hm : Scope.Domain.Range.MemK .endpoint r t) :
+    (ht : req.reqTarget = some t) (hm : Scope.Domain.Range.MemK .endpoint r t) (hr : r.WF ∧ r.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest t req) (.opaque o (.fixed (.absolute r))) :=
-  .V_Sub (.V_CheckedRequest hk hc hv.V_Normal hg ht hm) .scoped_forget trivial trivial trivial
+  .V_Sub (.V_CheckedRequest hk hc hv.V_Normal hg ht hm hr) .scoped_forget hr trivial trivial
 
 theorem CheckedWitness.absolute_plain {P B Ψ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
@@ -69,9 +69,10 @@ theorem CheckedWitness.of_prepared_request
   exact .request hk hc hi hg hr hm
 
 theorem HasTypeVQ.checkedAt_subst {P B Ψ Q C Γ Φ o k r snapshot t req}
-    (ν : Nat → Val) (ρ : Nat → LocalRef) (h : CheckedWitness P B Ψ o k r snapshot t req) :
+    (ν : Nat → Val) (ρ : Nat → LocalRef) (h : CheckedWitness P B Ψ o k r snapshot t req)
+    (hr : r.WF ∧ r.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ ((Val.checkedAt r snapshot t req).subst ν ρ)
-      (substTyValues ν (.scoped o k (.fixed r))) := .V_CheckedAt h
+      (substTyValues ν (.scoped o k (.fixed r))) := .V_CheckedAt h hr
 
 theorem AtCallAdmissible.fixed_index {P B Ψ Q C Γ Φ kind name shape bases pattern input index}
     (h : AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index) :

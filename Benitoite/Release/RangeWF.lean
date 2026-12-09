@@ -286,7 +286,7 @@ theorem Ty.wf_iff_old_of_opaqueRangesIn {nr n : Nat} {t : Ty} (h : Ty.OpaqueRang
 /-- 範囲の位置の条件は、文脈の個数について単調である。 -/
 theorem ix_wf_mono {k k' : Nat} (hk : k ≤ k') {ix : Scope.Signature.Ix} (h : ix.WF k) : ix.WF k' := by
   cases ix with
-  | fixed r => trivial
+  | fixed r => exact h
   | rvar i => exact Nat.lt_of_lt_of_le h hk
 
 mutual

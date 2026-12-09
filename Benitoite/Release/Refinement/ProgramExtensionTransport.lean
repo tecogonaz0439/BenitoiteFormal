@@ -922,9 +922,9 @@ mutual
       exact .V_ExternalHandle hd td ((h.externalType _).trans h0) h1 h2 h3 (h4.ofExtends h)
     | .V_PathBases h0 => exact .V_PathBases h0
     | .V_ScopePattern h0 h1 h2 => exact .V_ScopePattern h0 h1 h2
-    | .V_Checked h0 h1 h2 => exact .V_Checked h0 h1 h2
-    | .V_CheckedRequest h0 h1 h2 h3 h4 h5 => exact .V_CheckedRequest h0 h1 (h2.ofExtends h hf hwf) h3 h4 h5
-    | .V_CheckedAt h0 => exact .V_CheckedAt (h0.ofExtends h hf hwf)
+    | .V_Checked h0 h1 h2 hrwf => exact .V_Checked h0 h1 h2 hrwf
+    | .V_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .V_CheckedRequest h0 h1 (h2.ofExtends h hf hwf) h3 h4 h5 hrwf
+    | .V_CheckedAt h0 hrwf => exact .V_CheckedAt (h0.ofExtends h hf hwf) hrwf
     | .V_AtError h0 => exact .V_AtError (h0.ofExtends h)
     | .V_Map h0 h1 h2 h3 h4 h5 =>
       exact .V_Map (h0.ofExtends h hf hwf) (h1.ofExtends h hf hwf) h2 h3 (h4.ofExtends h) (h5.ofExtends h)

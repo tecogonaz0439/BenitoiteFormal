@@ -27,8 +27,8 @@ mutual
     | .V_Dict hi hts hvs => exact .V_Dict hi hts (HasTypeVsQ.q_mono hvs hq)
     | .V_Super hv hc hs => exact .V_Super (HasTypeVQ.q_mono hv hq) hc hs
     | .V_Sub h hle hw => exact .V_Sub (HasTypeVQ.q_mono h hq) hle hw
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => exact .V_CheckedRequest hk hm hc ht hrwf
 
   theorem HasTypeVsQ.q_mono {Ψ Q' C Γ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as) (hq : QLe Q Q') :
       HasTypeVsQ P B Ψ Q' C Γ vs as := by

@@ -90,10 +90,10 @@ theorem LegacyTables.clauseSig {K P0 B0 B} (tables : LegacyTables K P0 B0 B)
     ClauseSig (embedProgramWithKinds K P0) B (embedEff eb) o (embedOpSig sg) := by
   obtain ⟨S,ix,lookup⟩ := sig
   refine ⟨embedRange S,?_,tables.opSigAt lookup,?_,?_⟩
-  · rcases ix with rfl | ⟨b,s,l,ho,hb,he,hr⟩
+  · rcases ix with rfl | ⟨b,s,l,ho,hb,he,hr,hw,hc⟩
     · exact Or.inl rfl
     · obtain ⟨s',hs',corr⟩ := tables.primitives b s hb
-      exact Or.inr ⟨b,s',l,ho,hs',corr.opEff.trans he,legacy_clauseRange hr⟩
+      exact Or.inr ⟨b,s',l,ho,hs',corr.opEff.trans he,legacy_clauseRange hr,hw,hc⟩
   · intro b s ho hs
     subst o
     cases hb : B0.sig b with

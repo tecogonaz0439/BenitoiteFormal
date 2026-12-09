@@ -193,7 +193,7 @@ example {P B Ψ Q C Γ Φ o A req target range other}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some A)
     (hh : HasTypeV P B Ψ [] [] [] req A.norm) (hg : groundVal req = true)
     (hr : req.reqTarget = some target) (hm : Range.MemK .endpoint range target)
-    (hne : other ≠ target) :
+    (hw : range.WF ∧ range.Canonical) (hne : other ≠ target) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest target req)
       (.scoped o .endpoint (.fixed (.absolute range))) ∧
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedAt (.absolute range) none target (some req))
@@ -201,8 +201,8 @@ example {P B Ψ Q C Γ Φ o A req target range other}
     (∀ T, ¬ HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest other req) T) ∧
     (∀ T, ¬ HasTypeVQ P B Ψ Q C Γ Φ (.checkedAt (.absolute range) none other (some req)) T) := by
   have bad : req.reqTarget ≠ some other := by simpa [hr] using hne.symm
-  exact ⟨.V_CheckedRequest hk hc hh hg hr hm,
-    .V_CheckedAt (.request hk hc hh hg hr hm),
+  exact ⟨.V_CheckedRequest hk hc hh hg hr hm hw,
+    .V_CheckedAt (.request hk hc hh hg hr hm) hw,
     fun _ => HasTypeVQ.checkedRequest_mismatch bad,
     fun _ => HasTypeVQ.checkedAt_request_mismatch bad⟩
 
@@ -292,10 +292,10 @@ example {P B Ψ Q} (hP : ScopeDeclarations.HasHttp P)
   have hm : Range.MemK .endpoint .top endpoint := ⟨rfl,trivial⟩
   have checked : HasTypeVQ P B Ψ Q [] [] [] (.checkedRequest endpoint request)
       (.scoped "Http.RequestIn" .endpoint (.fixed .top)) :=
-    .V_CheckedRequest hk hc hh hg hr hm
+    .V_CheckedRequest hk hc hh hg hr hm ⟨trivial,trivial⟩
   have atChecked : HasTypeVQ P B Ψ Q [] [] [] (.checkedAt .top none endpoint (some request))
       (.scoped "Http.RequestIn" .endpoint (.fixed .top)) :=
-    .V_CheckedAt (.request hk hc hh hg hr hm)
+    .V_CheckedAt (.request hk hc hh hg hr hm) ⟨trivial,trivial⟩
   let σ : PathEnv := ⟨[],[],[],none,none,none⟩
   obtain ⟨_,req₁,_,first,_,_,_⟩ := checked.request_target (σ := σ) (Or.inl rfl) hk hc
     (by trivial)

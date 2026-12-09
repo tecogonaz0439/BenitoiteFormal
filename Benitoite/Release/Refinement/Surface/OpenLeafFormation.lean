@@ -66,7 +66,8 @@ theorem type_scope {ks : List Scope.Domain.Kind} {nt nv : Nat} {a : Ty} (h : a.W
     simpa only [hr, rangeTy, hk] using h
   | cons r rs =>
     simp only [rangeTy, Ty.instR_eq_bind]
-    exact a.bind_wf h (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1))
+    exact a.bind_wf h (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1)
+      (fun x hx => σ.property.2.2 x (by rw [hr]; exact hx)))
 
 /-- 行の形成も同じ範囲の具体化で閉じる。 -/
 theorem row_scope {ks : List Scope.Domain.Kind} {nt nv : Nat} {e : Eff} (h : e.WF ks.length nt nv) (σ : Instance ks) :
@@ -77,7 +78,8 @@ theorem row_scope {ks : List Scope.Domain.Kind} {nt nv : Nat} {e : Eff} (h : e.W
     simpa only [hr, rangeEff, hk] using h
   | cons r rs =>
     simp only [rangeEff, Eff.instR_eq_bind]
-    exact Eff.rawBind_norm_wf e h (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1))
+    exact Eff.rawBind_norm_wf e h (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1)
+      (fun x hx => σ.property.2.2 x (by rw [hr]; exact hx)))
 
 /-- 注釈の範囲の証拠を使い、同じ長さの具体化で行原子も閉じる。 -/
 private theorem type_ranges {ks : List Scope.Domain.Kind} {nt nv : Nat} {a : Ty}
@@ -96,7 +98,7 @@ private theorem type_ranges {ks : List Scope.Domain.Kind} {nt nv : Nat} {a : Ty}
     apply SupportTransport.rangesOnly
     intro atom ha
     cases atom with
-    | name label ix => exact RangeIx.wf_inst ha (hr ▸ σ.property.1)
+    | name label ix => exact RangeIx.bound_inst ha (hr ▸ σ.property.1)
     | rho i => trivial
 
 private theorem noFail_range {Q e} (h : NoFail Q e) (rs : List RangeExpr) :
@@ -172,7 +174,8 @@ theorem SignatureCheck.sound {P ks C Γ t kinds ts es}
       simpa only [hr, rangeTel, hk, Ty.WF] using h.source
     | cons r rs =>
       simp only [rangeTel, Tel.instR_eq_bind, Ty.WF]
-      exact Tel.rawBind_norm_wf t h.source (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1))
+      exact Tel.rawBind_norm_wf t h.source (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1)
+      (fun x hx => σ.property.2.2 x (by rw [hr]; exact hx)))
   · intro a ha
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
     exact annotation (B := (StandardModel.builtins P)) (h.types b hb) σ
@@ -198,7 +201,8 @@ theorem SignatureCheck.sound {P ks C Γ t kinds ts es}
           Tel.Declared.norm (h.result.declared.rawMapRanges ρ)⟩
         simpa only [Ctx.rawMapRanges, List.length_map, Tel.instR_eq_bind, Ty.WF, Tel.bind] using
           Tel.rawBind_norm_wf (instantiatedTel t ts es) h.result.wf
-            (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1))
+            (SubstEnv.rangesOnly_wfImages (hr ▸ σ.property.1)
+      (fun x hx => σ.property.2.2 x (by rw [hr]; exact hx)))
       exact (rangeCtx_normEq Γ ρ).annotation (B := StandardModel.builtins P) ann
   · intro a ha
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha

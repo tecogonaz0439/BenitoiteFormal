@@ -46,11 +46,21 @@ structure AliasDecl.WellFormed (P : Refinement.Program) (a : AliasDecl) : Prop w
   bodyDeclared : a.body.Declared P a.tparams a.context
   ranges : a.body.RangesScoped a.rangeParams.length
 
-/-- 別名の範囲の実引数。範囲パラメータと同じ数の、整形式で種類の合う閉じた範囲である。 -/
+/-- 別名の範囲の実引数。範囲パラメータと同じ数の、整形式で正規形の、種類の合う閉じた範囲である。
+展開した型の閉じた範囲は、型の整形式が読む `RangeExpr.WF` と `RangeExpr.Canonical` を満たす。 -/
 def AliasDecl.RangeArgs (a : AliasDecl) (rs : List RangeExpr) : Prop :=
   rs.length = a.rangeParams.length ∧
     ∀ (i : Nat) (r : RangeExpr) (k : Scope.Domain.Kind), rs[i]? = some r → a.rangeParams[i]? = some k →
-      r.WF ∧ r.FitsKind k
+      r.WF ∧ r.Canonical ∧ r.FitsKind k
+
+/-- 別名の範囲の実引数は、どれも整形式で正規形である。 -/
+theorem AliasDecl.RangeArgs.wf_canonical {a : AliasDecl} {rs : List RangeExpr} (h : a.RangeArgs rs) :
+    ∀ r ∈ rs, r.WF ∧ r.Canonical := by
+  intro r hr
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hr
+  have hlt : i < a.rangeParams.length := h.1 ▸ (List.getElem?_eq_some_iff.mp hi).1
+  have hx := h.2 i r a.rangeParams[i] hi (List.getElem?_eq_getElem hlt)
+  exact ⟨hx.1, hx.2.1⟩
 
 /-- 値引数の像の条件。像は展開する位置の文脈 Γ で整形式で、各値引数の sort の項であり、宣言済みである。 -/
 structure AliasArgs (P : Refinement.Program) (C : TypeCtx) (Γa Γ : Ctx) (σ : ObservationEnv) : Prop where
@@ -67,11 +77,12 @@ theorem aliasValues_annotation {P C Γa Γ σ b} (h : Ty.Annotation P C Γa b) (
 
 /-- 範囲の変数を nr 個持つ型を同じ数の閉じた範囲で具体化すると、範囲を具体化した文脈で注釈として整形式になる。 -/
 theorem instR_annotation {P : Refinement.Program} {C : TypeCtx} {Γ : Ctx} {a : Ty} {nr : Nat} {rs : List RangeExpr}
-    (hw : a.WF nr C.length Γ.length) (hs : a.Sorted Γ) (hd : a.Declared P C Γ) (hn : rs.length = nr) :
+    (hw : a.WF nr C.length Γ.length) (hs : a.Sorted Γ) (hd : a.Declared P C Γ) (hn : rs.length = nr)
+    (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     Ty.Annotation P C (Γ.rawMapRanges (rangeAt 0 rs)) (Ty.instR rs a) := by
   refine ⟨?_, ?_, ?_⟩
   · rw [Ty.instR_eq_bind]
-    have h := Ty.bind_wf a hw (SubstEnv.rangesOnly_wfImages (nt := C.length) (nv := Γ.length) hn)
+    have h := Ty.bind_wf a hw (SubstEnv.rangesOnly_wfImages (nt := C.length) (nv := Γ.length) hn hrs)
     simpa [Ctx.rawMapRanges] using h
   · exact Ty.sorted_norm (Ty.Sorted.rawMapRanges hs (rangeAt 0 rs))
   · exact (Ty.Declared.rawMapRanges hd (rangeAt 0 rs)).norm
@@ -262,7 +273,7 @@ theorem AliasDecl.expand_annotation {P : Refinement.Program} {C : TypeCtx} {a : 
     (hσ : AliasArgs P C (a.instantiatedContext ts rs) Γ (aliasValueEnv vs)) :
     Ty.Annotation P C Γ (a.expand ts vs rs) := by
   obtain ⟨hw, hs, hd⟩ := a.subst_formation hwf valid ht
-  have hb := instR_annotation hw hs hd hr.1
+  have hb := instR_annotation hw hs hd hr.1 hr.wf_canonical
   exact aliasValues_annotation hb (Ty.Sorted.references hb.sorted) hσ
 
 /-- 型パラメータを持たない別名の展開は、別名の宣言の整形式、範囲の実引数の条件、値引数の像の条件から注釈として
@@ -276,7 +287,7 @@ theorem AliasDecl.expand_annotation_monomorphic {P : Refinement.Program} {a : Al
   rw [ht] at hw0
   have he : a.body.subst ts [] = a.body.norm := Ty.substAt_nil_of_wf ts a.body hw0
   have hb := instR_annotation (C := a.tparams) (Ty.wf_norm hw) (Ty.sorted_norm hwf.bodySorted)
-    hwf.bodyDeclared.norm hr.1
+    hwf.bodyDeclared.norm hr.1 hr.wf_canonical
   unfold AliasDecl.expand
   rw [he]
   exact aliasValues_annotation hb (Ty.Sorted.references hb.sorted) hσ

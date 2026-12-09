@@ -502,7 +502,7 @@ theorem HasTypeVQ.inv_checked {C Γ v T t} (h : HasTypeVQ P B Ψ Q C Γ v T) (hv
   match h with
   | .V_CheckedRequest .. => cases hv
   | .V_Const => cases hv
-  | .V_Checked hk hm => cases hv; exact ⟨_, _, rfl, hk, hm⟩
+  | .V_Checked hk hm _ => cases hv; exact ⟨_, _, rfl, hk, hm⟩
   | .V_Sub h hle _ =>
       obtain ⟨o, R, rfl, hk, hm⟩ := inv_checked h hv
       exact ⟨o, R, (hle.eq_of_not_fn_left (by intros; simp)).symm, hk, hm⟩
@@ -515,10 +515,31 @@ theorem HasTypeVQ.inv_checkedRequest {C Γ v T t c} (h : HasTypeVQ P B Ψ Q C Γ
       HasTypeVQ P B Ψ Qempty [] [] c A := by
   match h with
   | .V_Const => cases hv
-  | .V_CheckedRequest hk hm hc ht => cases hv; exact ⟨_, _, _, rfl, hk, hm, hc, ht⟩
+  | .V_CheckedRequest hk hm hc ht _ => cases hv; exact ⟨_, _, _, rfl, hk, hm, hc, ht⟩
   | .V_Sub h hle _ =>
       obtain ⟨o, R, n, rfl, hk, hm, hc, ht⟩ := inv_checkedRequest h hv
       exact ⟨o, R, n, (hle.eq_of_not_fn_left (by intros; simp)).symm, hk, hm, hc, ht⟩
+
+/-- 検査済みの対象の値の型の範囲は、整形式で正準である（V-Checked の前提）。 -/
+theorem HasTypeVQ.checked_range_wf {C Γ v T t} (h : HasTypeVQ P B Ψ Q C Γ v T) (hv : v = .checked t) :
+    ∃ o R, T = .opaque o (.fixed R) ∧ R.WF ∧ R.Canonical := by
+  match h with
+  | .V_CheckedRequest .. => cases hv
+  | .V_Const => cases hv
+  | .V_Checked _ _ hr => exact ⟨_, _, rfl, hr⟩
+  | .V_Sub h hle _ =>
+      obtain ⟨o, R, rfl, hr⟩ := checked_range_wf h hv
+      exact ⟨o, R, (hle.eq_of_not_fn_left (by intros; simp)).symm, hr⟩
+
+/-- 検査済みの要求の値の型の範囲は、整形式で正準である（V-CheckedRequest の前提）。 -/
+theorem HasTypeVQ.checkedRequest_range_wf {C Γ v T t c} (h : HasTypeVQ P B Ψ Q C Γ v T)
+    (hv : v = .checkedRequest t c) : ∃ o R, T = .opaque o (.fixed R) ∧ R.WF ∧ R.Canonical := by
+  match h with
+  | .V_Const => cases hv
+  | .V_CheckedRequest _ _ _ _ hr => exact ⟨_, _, rfl, hr⟩
+  | .V_Sub h hle _ =>
+      obtain ⟨o, R, rfl, hr⟩ := checkedRequest_range_wf h hv
+      exact ⟨o, R, (hle.eq_of_not_fn_left (by intros; simp)).symm, hr⟩
 
 theorem HasTypeVQ.inv_dict {C Γ v T i ts vs} (h : HasTypeVQ P B Ψ Q C Γ v T) (hv : v = .dict i ts vs) :
     ∃ id, P.impls i = some id ∧ SatAll B C ts id.tparams ∧

@@ -308,6 +308,7 @@ private theorem arguments (Ψ : StoreTy) : BuiltinArgs program builtins Ψ "File
         Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,Eff.rawMapRanges,
         Ty.WF,Ty.WFList,Tel.WF,Tel.norm,Ty.norm,Eff.norm,Eff.WF,Eff.Canonical,result,
         RangeIx.inst,RangeIx.WF]
+      all_goals exact ⟨by decide,by decide⟩
     · simp [TypeAnnotations]
     · exact ⟨rfl,by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
@@ -317,8 +318,8 @@ private theorem arguments (Ψ : StoreTy) : BuiltinArgs program builtins Ψ "File
     · simp
     · simp
   · rw [instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl ⟨rfl,⟨["a"],rfl⟩⟩) ?_
+    refine .param ⟨(show range.WF ∧ range.Canonical by decide),trivial,trivial⟩
+      (HasTypeVQ.checked_opaque rfl rfl ⟨rfl,⟨["a"],rfl⟩⟩ (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : result.bind (Tel.argumentsEnv (.checked target)) = result := by
       simp [result,Ty.bind,Ty.rawBind,rawBindTys,Tel.argumentsEnv,Ty.norm,Ty.normTys,RangeIx.inst]

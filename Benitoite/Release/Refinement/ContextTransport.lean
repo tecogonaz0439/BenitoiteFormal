@@ -56,12 +56,12 @@ mutual
       exact .V_PathBases x6
     | @HasTypeVQ.V_ScopePattern _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact .V_ScopePattern x7 x8 x9
-    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-      exact .V_Checked x9 x10 x11
-    | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 =>
-      exact .V_CheckedRequest x10 x11 x12 x13 x14 x15
-    | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-      exact .V_CheckedAt x11
+    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 hrwf =>
+      exact .V_Checked x9 x10 x11 hrwf
+    | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 hrwf =>
+      exact .V_CheckedRequest x10 x11 x12 x13 x14 x15 hrwf
+    | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
+      exact .V_CheckedAt x11 x12
     | @HasTypeVQ.V_AtError _ _ x0 x1 x2 x3 x4 x5 x6 x7 =>
       exact .V_AtError x7
     | @HasTypeVQ.V_Map _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>

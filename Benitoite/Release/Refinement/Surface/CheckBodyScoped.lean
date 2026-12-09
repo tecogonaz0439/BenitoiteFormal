@@ -189,7 +189,7 @@ theorem ixs_sound {nr} {rs : List RangeIx} (h : ixs nr rs = true) :
   cases x with
   | fixed r =>
     simp only [ix, decide_eq_true_eq] at hx'
-    exact ⟨trivial, fun r' he => by cases he; exact hx'⟩
+    exact ⟨hx', fun r' he => by cases he; exact hx'⟩
   | rvar i =>
     simp only [ix, decide_eq_true_eq] at hx'
     exact ⟨hx', fun _ he => by cases he⟩

@@ -90,8 +90,8 @@ mutual
     | .V_Dict _ _ ha => simp only [Val.subst, HasTypeVsQ.subst_congr (ρ := ρ) (η := η) ha hs]
     | .V_Super hv _ _ => simp only [Val.subst, HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .V_Sub hv _ _ => exact HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs
-    | .V_Checked _ _ => rfl
-    | .V_CheckedRequest _ _ _ _ => rfl
+    | .V_Checked _ _ _ => rfl
+    | .V_CheckedRequest _ _ _ _ _ => rfl
 
   theorem HasTypeVsQ.subst_congr {ρ η : Nat → LocalRef} {P B Ψ C Γ vs as σ τ}
       (h : HasTypeVsQ P B Ψ Q C Γ vs as) (hs : SubstAgree Γ σ τ) :

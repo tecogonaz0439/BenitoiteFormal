@@ -26,7 +26,7 @@ theorem call_arguments (P : Program) (Ψ : StoreTy) :
   have hi : SignatureInstance P [] [] (Tel.instR [] pathBases.tel) [] [] [] := by
     refine ⟨?_,(by intro a ha; cases ha),⟨rfl,(by intro i a k ha; cases ha)⟩,
       (by intro e he; cases he),(by intro e he; cases he),?_,by simp,by simp⟩
-    · exact ((Model.sig_scoped P (b := pathBasesName) rfl).inst (rs := []) rfl).2.2.2.wf
+    · exact ((Model.sig_scoped P (b := pathBasesName) rfl).inst (rs := []) rfl (by simp)).2.2.2.wf
     · rw [instantiated]; exact annotation P
   refine ⟨?_,?_,hi,?_,(by intro w hw; cases hw),
     (by intro t ht; cases ht),(by intro e he; cases he),⟨trivial,rfl⟩,?_⟩

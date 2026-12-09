@@ -49,8 +49,11 @@ def Eff.ClauseRangeIs (e : Eff) (l : EffName) (r : RangeExpr) : Prop :=
   (∀ i,¬e.mem (.rho i)) ∧ e.mem (.name l (.fixed r)) ∧
     ∀ ix,e.mem (.name l ix) → ix=.fixed r
 
+/-- 節の添字 `S` の許容。Top か、組み込みの操作の保護本体の効果についての規則の値であり、整形式で正規形である
+（節の操作の型の範囲の位置に置くので、型の整形式性が求める閉じた範囲の整形式性と正規形を、選ぶ箇所で求める）。 -/
 def ClauseIxOk (B : Builtins) (e : Eff) (o : OpRef) (S : RangeExpr) : Prop :=
-  S=.absolute .top ∨ ∃ b s l,o=.prim b ∧ B.sig b=some s ∧ s.opEff=some l ∧ e.ClauseRangeIs l S
+  S=.absolute .top ∨ ∃ b s l,o=.prim b ∧ B.sig b=some s ∧ s.opEff=some l ∧ e.ClauseRangeIs l S ∧
+    S.WF ∧ S.Canonical
 
 def ClauseSig (P : Program) (B : Builtins) (e : Eff) (o : OpRef) (sg : OpSig) : Prop :=
   ∃ S,ClauseIxOk B e o S ∧ opSigAt P B S o=some sg ∧

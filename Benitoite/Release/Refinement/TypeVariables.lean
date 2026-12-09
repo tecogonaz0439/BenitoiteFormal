@@ -6,15 +6,16 @@ import Benitoite.Release.Refinement.ProgramWellFormed
 設計書01-12「Core calculus and desugaring」に対応する。 -/
 namespace Benitoite.Release.Refinement
 
+/-- 効果の名前の原子の範囲の添字の上限（`Eff.RangesScoped` の原子の条件と同じく `RangeIx.Bound` を読む）。 -/
 def rangeCondition (nr : Nat) : Atom → Prop
-  | .name _ ix => ix.WF nr
+  | .name _ ix => ix.Bound nr
   | .rho _ => True
 
 mutual
   theorem Ty.rangesScoped_iff_support {nr nt nv : Nat} (a : Ty) (hw : a.WF nr nt nv) :
       a.RangesScoped nr ↔ a.Support (rangeCondition nr) := by
     cases a <;> simp only [Ty.WF] at hw <;> simp only [Ty.RangesScoped, Ty.Support]
-    all_goals first | exact Iff.rfl | exact iff_of_true hw True.intro |
+    all_goals first | exact Iff.rfl | exact iff_of_true (RangeIx.WF.bound hw) True.intro |
       exact Ty.rangesScoped_iff_support _ hw | exact rangesScopedTypes_iff_support _ hw |
       exact Tel.rangesScoped_iff_support _ hw | skip
     case fn ns ps r e => rw [rangesScopedTypes_iff_support ps hw.2.1,

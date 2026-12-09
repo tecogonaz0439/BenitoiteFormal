@@ -248,11 +248,11 @@ example {P B Ψ R Δ v T E l input result eff saved b sg ts es rs ws a e k p σ}
 theorem widened_input {P B Ψ Q C Φ v o k r s σ}
     (typed : HasTypeVQ P B Ψ Q C [] Φ v (.opaque o (.fixed r)))
     (closed : HasTypeVQ P B Ψ Q [] [] [] v (.opaque o (.fixed r)))
-    (cover : s.Covers r) (hk : B.valKind o = some k) (had : v.Adequate σ) :
+    (cover : s.Covers r) (hsw : s.WF ∧ s.Canonical) (hk : B.valKind o = some k) (had : v.Adequate σ) :
     HasTypeVQ P B Ψ Q C [] Φ v (.opaque o (.fixed s)) ∧
       ∃ t, v.target? = some t ∧ r.Mem σ k t ∧ s.Mem σ k t := by
   obtain ⟨t,ht,hm⟩ := closed.target_member (Or.inr rfl) hk had
-  exact ⟨typed.widen_opaque cover,t,ht,hm,cover.mem σ hm⟩
+  exact ⟨typed.widen_opaque cover hsw,t,ht,hm,cover.mem σ hm⟩
 
 /-- 閉じた同じ値は非 Top から Top へ渡せる。 -/
 example {P B Ψ Q v o k r σ}
@@ -260,7 +260,7 @@ example {P B Ψ Q v o k r σ}
     (hk : B.valKind o = some k) (had : v.Adequate σ) :
     HasTypeVQ P B Ψ Q [] [] [] v (.opaque o .top) ∧
       ∃ t, v.target? = some t ∧ r.Mem σ k t ∧ RangeExpr.top.Mem σ k t :=
-  widened_input typed typed (RangeExpr.top_covers r) hk had
+  widened_input typed typed (RangeExpr.top_covers r) ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩ hk had
 
 /-- 比較不能な範囲には、scoped の共変による具体化の受渡しがない。 -/
 theorem incomparable {P Γ Φ o k r s} (h : ¬ s.Covers r) :

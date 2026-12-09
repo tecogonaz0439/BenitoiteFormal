@@ -274,7 +274,7 @@ theorem Def.WellTyped.inputs {P B d} (h : Def.WellTyped P B d) :
       refine ⟨?_,?_,?_⟩
       · change (Ty.dependentFn (Tel.instR (r :: rs) d.tel)).WF 0 d.tparams.length 0
         rw [Tel.instR_eq_bind]
-        exact Tel.rawBind_norm_wf d.tel h.2.2.1.wf (SubstEnv.rangesOnly_wfImages hr.1)
+        exact Tel.rawBind_norm_wf d.tel h.2.2.1.wf (SubstEnv.rangesOnly_wfImages hr.1 hr.2.2)
       · exact Tel.sorted_norm (h.2.2.1.sorted.rawMapRanges _)
       · exact Tel.Declared.norm (h.2.2.1.declared.rawMapRanges _)
   have hb := h.2.2.2.instR hr

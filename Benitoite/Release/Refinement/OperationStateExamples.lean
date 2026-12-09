@@ -225,7 +225,7 @@ theorem primitive_pathBases {P B σ}
     refine ⟨?_,(by intro a ha; cases ha),⟨rfl,(by intro i a k ha; cases ha)⟩,
       (by intro e he; cases he),(by intro e he; cases he),?_,
       (by intro a ha; cases ha),(by intro e he; cases he)⟩
-    · exact ((hB.sig_scoped _ _ hsig).inst (rs := []) rfl).2.2.2.wf
+    · exact ((hB.sig_scoped _ _ hsig).inst (rs := []) rfl (by simp)).2.2.2.wf
     · rw [heq]; exact ha
   have hv : HasTypeVQ P B StoreTy.empty Qempty [] [] [] (.prim "Example.pathBases" [] [] [])
       (.dependentFn (instantiatedTel (Tel.instR [] primitiveSig.tel) [] [])) := by

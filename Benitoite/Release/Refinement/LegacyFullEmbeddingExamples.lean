@@ -174,7 +174,6 @@ theorem unit_operation_clause_embedded (Φ : List Pred) :
     simp [Ty.HasKind,kindsList,kindsEff,Ty.WF,NamesWF,Ty.WFList,Eff.WF,Eff.Canonical,
       Eff.norm,Eff.single,Ty.normTys,Ty.Sorted,sortedTys,sortedEff,Ty.Declared,declaredTys,
       declaredEff,Ty.RangesScoped,rangesScopedTypes,Eff.RangesScoped]
-    trivial
   have continuation : LegacyTypeInput kinds oldProgram ⟨[],[],0,1⟩ (.cont U U E) .value := by
     simp [LegacyTypeInput,embedTy,legacy_empty,Ty.HasKind,kindsList,kindsEff,Ty.WF,Ty.WFList,sortedTys,declaredTys,Eff.WF,Eff.Canonical,
       Eff.empty,Eff.norm,Ty.normTys,Ty.Sorted,sortedEff,Ty.Declared,declaredEff,

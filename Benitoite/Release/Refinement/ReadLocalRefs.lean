@@ -287,8 +287,8 @@ mutual
     | .V_Dict _ _ _ _ _ _ hs _ => exact .dict (HasTypeVsQ.localRefs hs)
     | .V_Map hk hv _ _ _ _ => exact .mapV (HasTypeEachQ.localRefs hk) (HasTypeEachQ.localRefs hv)
     | .V_Super hv _ _ _ => exact .super (HasTypeVQ.localRefs hv)
-    | .V_CheckedRequest _ _ hv _ _ _ => exact .checkedRequest (HasTypeVQ.localRefs hv)
-    | .V_CheckedAt hw => exact .checkedAt (CheckedWitness.localRefs hw)
+    | .V_CheckedRequest _ _ hv _ _ _ _ => exact .checkedRequest (HasTypeVQ.localRefs hv)
+    | .V_CheckedAt hw _ => exact .checkedAt (CheckedWitness.localRefs hw)
     | .V_Normal hv | .V_Sub hv .. | .V_Refine hv .. => exact HasTypeVQ.localRefs hv
     | .V_Var .. | .V_Const .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. |
       .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_AtError .. |

@@ -87,9 +87,70 @@ def RangeIx.inst (rs : List RangeExpr) : RangeIx → RangeIx
     | some r => .fixed r
     | none => .rvar i
 
-def RangeIx.WF (nr : Nat) : RangeIx → Prop
+/-- 閉じた範囲の式の整形式性。絶対の範囲は `Range.WF`、起点付きのパスは幹のパスのパターンの整形式性である。 -/
+def RangeExpr.WF : RangeExpr → Prop
+  | .absolute r => r.WF
+  | .based _ p => (Scope.Domain.Range.path p).WF
+  | .secrets => True
+
+/-- 閉じた範囲の式の正規形（IP の CIDR の prefix が最大長より短い）。 -/
+def RangeExpr.Canonical : RangeExpr → Prop
+  | .absolute r => r.Canonical
+  | .based _ p => (Scope.Domain.Range.path p).Canonical
+  | .secrets => True
+
+instance (r : RangeExpr) : Decidable r.WF := by
+  cases r <;> unfold RangeExpr.WF <;> infer_instance
+instance (r : RangeExpr) : Decidable r.Canonical := by
+  cases r <;> unfold RangeExpr.Canonical <;> infer_instance
+
+@[simp] theorem RangeExpr.wf_absolute (r : Scope.Domain.Range) : (RangeExpr.absolute r).WF ↔ r.WF := Iff.rfl
+@[simp] theorem RangeExpr.canonical_absolute (r : Scope.Domain.Range) :
+    (RangeExpr.absolute r).Canonical ↔ r.Canonical := Iff.rfl
+@[simp] theorem RangeExpr.wf_secrets : RangeExpr.secrets.WF := trivial
+@[simp] theorem RangeExpr.canonical_secrets : RangeExpr.secrets.Canonical := trivial
+@[simp] theorem RangeExpr.canonical_based (b : PathBase) (p : Scope.Domain.PathPattern) :
+    (RangeExpr.based b p).Canonical := trivial
+theorem RangeExpr.top_wf : RangeExpr.top.WF := trivial
+theorem RangeExpr.top_canonical : RangeExpr.top.Canonical := trivial
+
+/-- 範囲の位置の範囲の変数の番号の上限。項と型の範囲の添字の上限（`Ty.RangesScoped` など）が読む条件であり、
+閉じた範囲の整形式性と正規形は求めない。 -/
+def RangeIx.Bound (nr : Nat) : RangeIx → Prop
   | .fixed _ => True
   | .rvar i => i < nr
+
+instance (nr : Nat) (ix : RangeIx) : Decidable (ix.Bound nr) := by
+  cases ix <;> unfold RangeIx.Bound <;> infer_instance
+
+@[simp] theorem RangeIx.bound_fixed (nr : Nat) (r : RangeExpr) : (RangeIx.fixed r).Bound nr := trivial
+@[simp] theorem RangeIx.bound_rvar (nr i : Nat) : (RangeIx.rvar i).Bound nr ↔ i < nr := Iff.rfl
+
+/-- 範囲の位置の整形式性（設計書 01-12「Typing rules」）。閉じた範囲の式は整形式で正規形であり、範囲の変数は
+番号が `nr` 未満である。 -/
+def RangeIx.WF (nr : Nat) : RangeIx → Prop
+  | .fixed r => r.WF ∧ r.Canonical
+  | .rvar i => i < nr
+
+instance (nr : Nat) (ix : RangeIx) : Decidable (ix.WF nr) := by
+  cases ix <;> unfold RangeIx.WF <;> infer_instance
+
+@[simp] theorem RangeIx.wf_fixed (nr : Nat) (r : RangeExpr) :
+    (RangeIx.fixed r).WF nr ↔ r.WF ∧ r.Canonical := Iff.rfl
+@[simp] theorem RangeIx.wf_rvar (nr i : Nat) : (RangeIx.rvar i).WF nr ↔ i < nr := Iff.rfl
+@[simp] theorem RangeIx.top_wf (nr : Nat) : RangeIx.top.WF nr := ⟨trivial, trivial⟩
+
+/-- 整形式の範囲の位置は、範囲の添字の上限を満たす。 -/
+theorem RangeIx.WF.bound {nr : Nat} {ix : RangeIx} (h : ix.WF nr) : ix.Bound nr := by
+  cases ix with
+  | fixed r => trivial
+  | rvar i => exact h
+
+/-- 範囲の変数の個数の上限を広げても整形式性は保たれる。 -/
+theorem RangeIx.WF.mono {n m : Nat} {ix : RangeIx} (hn : n ≤ m) (h : ix.WF n) : ix.WF m := by
+  cases ix with
+  | fixed r => exact h
+  | rvar i => exact Nat.lt_of_lt_of_le h hn
 
 def embedRange : Scope.Domain.Range → RangeExpr := RangeExpr.absolute
 

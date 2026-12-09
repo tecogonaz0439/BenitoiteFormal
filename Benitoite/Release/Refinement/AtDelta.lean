@@ -48,7 +48,7 @@ noncomputable def run (index : RangeIx) (bases pattern input : Val) : Outcome :=
           (closeVal Capture.empty input) snapshot pat target detail)
 
 /-- 九欄の診断を包む Error は、全入力について同じ型と閉性を持つ。 -/
-theorem error_safe {P B Ψ r ws} (hp : HasHttp P) (detail : AtError) :
+theorem error_safe {P B Ψ r ws} (hp : HasHttp P) (hr : r.WF ∧ r.Canonical) (detail : AtError) :
     Outcome.Typed P B Ψ (ScopeDelta.error r (.atError detail))
         (.data "Result" (ScopeDelta.checkTys r)) ∧
       AdequateResult ws (ScopeDelta.error r (.atError detail)) ∧
@@ -56,7 +56,7 @@ theorem error_safe {P B Ψ r ws} (hp : HasHttp P) (detail : AtError) :
         (.atError detail)).Ground ∧
       ∀ n, ScopeDelta.error r (.atError detail) ≠ .exit n := by
   have hs := (ScopeDelta.result_declared hp).standard.2.1
-  exact ScopeDelta.result_safe hp.file false (ScopeDelta.checked_annotation _ _).1
+  exact ScopeDelta.result_safe hp.file false (ScopeDelta.checked_annotation _ _ hr).1
     ⟨trivial,trivial,⟨⟨0,hs,rfl⟩,trivial⟩⟩ trivial ⟨TyCon.arity_data hs,trivial⟩
     rfl rfl (by intro b c d h; cases h) (by intro b c d h; cases h)
     (HasTypeVQ.V_AtError (ScopeDelta.result_declared hp)) trivial
@@ -76,14 +76,14 @@ theorem prepared_snapshot {index bases pattern input snapshot pat target bound}
 theorem run_safe {P B Ψ} (hp : HasHttp P)
     (hk : B.valKind "Scope.PathIn" = some .path)
     (hc : B.valContent "Scope.PathIn" = none)
-    (r : RangeExpr) (bases pattern input : Val) :
+    (r : RangeExpr) (bases pattern input : Val) (hr : r.WF ∧ r.Canonical) :
     Outcome.Typed P B Ψ (run (.fixed r) bases pattern input)
         (.data "Result" (ScopeDelta.checkTys r)) ∧
       AdequateResult [bases,pattern,input] (run (.fixed r) bases pattern input) ∧
       (∀ v, run (.fixed r) bases pattern input = .val v → v.Ground) ∧
       ∀ n, run (.fixed r) bases pattern input ≠ .exit n := by
   have err (d : AtError) := error_safe (B := B) (Ψ := Ψ) (r := r)
-    (ws := [bases,pattern,input]) hp d
+    (ws := [bases,pattern,input]) hp hr d
   unfold run
   split
   · rename_i d _
@@ -101,7 +101,7 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
         .plain hk hc hm.kind hm
       have typed : HasTypeVQ P B Ψ Qempty [] [] [] (.checkedAt r (some ρ) t none)
           (.opaque "Scope.PathIn" (.fixed r)) :=
-        .V_Sub (.V_CheckedAt witness) .scoped_forget trivial trivial trivial
+        .V_Sub (.V_CheckedAt witness hr) .scoped_forget hr trivial trivial
       have adequate : AdequateResult [bases,pattern,input] (.val (.checkedAt r (some ρ) t none)) := by
         intro σ _ hs
         have hb := closeVal_adequate (cap := Capture.empty) (by trivial) (hs bases (by simp))
@@ -109,7 +109,7 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
         exact ⟨hb,trivial⟩
       have hs := (ScopeDelta.result_declared hp).standard.2.1
       have safe := ScopeDelta.result_safe (a := .opaque "Scope.PathIn" (.fixed r))
-        (e := atErrorType) hp.file true (ScopeDelta.checked_annotation _ _).1
+        (e := atErrorType) hp.file true (ScopeDelta.checked_annotation _ _ hr).1
         ⟨trivial,trivial,⟨⟨0,hs,rfl⟩,trivial⟩⟩ trivial ⟨TyCon.arity_data hs,trivial⟩
         rfl rfl (by intro b c d h; cases h) (by intro b c d h; cases h)
         typed (by trivial) adequate
@@ -164,14 +164,14 @@ def runArgs (r : RangeExpr) : List Val → Outcome
 
 theorem runArgs_safe {P B Ψ} (hp : HasHttp P)
     (hk : B.valKind "Scope.PathIn" = some .path)
-    (hc : B.valContent "Scope.PathIn" = none) (r : RangeExpr) (ws : List Val) :
+    (hc : B.valContent "Scope.PathIn" = none) (r : RangeExpr) (ws : List Val) (hr : r.WF ∧ r.Canonical) :
     Outcome.Typed P B Ψ (runArgs r ws) (.data "Result" (ScopeDelta.checkTys r)) ∧
       AdequateResult ws (runArgs r ws) ∧
       (∀ v, runArgs r ws = .val v → v.Ground) ∧ ∀ n, runArgs r ws ≠ .exit n := by
   unfold runArgs
   split
   · rw [runClosed_eq]
-    exact run_safe hp hk hc r _ _ _
+    exact run_safe hp hk hc r _ _ _ hr
   · refine ⟨trivial,?_,?_,?_⟩
     · intro σ _ _; trivial
     · intro v h; cases h
@@ -267,7 +267,7 @@ theorem response {P B Ψ ts es rs ws a e} (hp : HasHttp P)
   have all := values.toTelValues (by simp [NamesWF])
   have ar : a = .data "Result" (ScopeDelta.checkTys r) := args.result.2.symm.trans all.2.1
   subst a
-  have h := runArgs_safe (Ψ := Ψ) hp hk hc r ws
+  have h := runArgs_safe (Ψ := Ψ) hp hk hc r ws (args.ranges.2.2.1 r (by simp))
   exact ⟨runArgs r ws,by simp [delta],h.2.2.2,h.1,h.2.1,h.2.2.1⟩
 
 theorem delta_rangesClosed {b ts es rs ws out}

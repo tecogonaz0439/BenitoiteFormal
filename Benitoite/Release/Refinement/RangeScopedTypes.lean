@@ -9,14 +9,14 @@ import Benitoite.Release.Refinement.RangeCode
 namespace Benitoite.Release.Refinement
 noncomputable section
 
-private theorem scoped_mapIx_congr {nr : Nat} (ix : RangeIx) (h : ix.WF nr)
+private theorem scoped_mapIx_congr {nr : Nat} (ix : RangeIx) (h : ix.Bound nr)
     (ρ σ : Nat → RangeIx) (he : ∀ i, i < nr → ρ i = σ i) : mapIx ρ ix = mapIx σ ix := by
   cases ix with
   | fixed r => rfl
   | rvar i => exact he i h
 
 private theorem scoped_atoms_congr {nr : Nat} (atoms : Atom → Bool)
-    (h : ∀ n ix, atoms (.name n ix) = true → ix.WF nr)
+    (h : ∀ n ix, atoms (.name n ix) = true → ix.Bound nr)
     (ρ σ : Nat → RangeIx) (he : ∀ i, i < nr → ρ i = σ i) :
     mapRangeAtoms ρ atoms = mapRangeAtoms σ atoms := by
   have hm : ∀ x, atoms x = true → mapAtomRanges ρ x = mapAtomRanges σ x := by

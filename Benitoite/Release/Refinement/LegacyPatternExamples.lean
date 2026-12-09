@@ -123,7 +123,7 @@ private theorem old_list_coverage (P0 : Benitoite.Release.Program) (a : Benitoit
 theorem list_input : LegacyNodeTypes kinds oldProgram [] [] 0 [.list opaqueType] := by
   intro a ha
   obtain rfl := List.mem_singleton.mp ha
-  exact ⟨trivial,trivial,trivial,trivial,trivial⟩
+  exact ⟨trivial,⟨by decide,by decide⟩,trivial,trivial,trivial⟩
 
 theorem list_coverage : Exhaustive (embedProgramWithKinds kinds oldProgram)
     (embedTy (.list opaqueType)) [allList] :=

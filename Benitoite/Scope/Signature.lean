@@ -14,8 +14,9 @@ import Benitoite.Scope.Domain
 - IO の形 `IOShape` と観測の条件 `ShapeTargets`: 計画済みの信頼条件 `io_target` の内容である（設計書 07-04「Assumptions of the formalization」）。
   信頼条件は旧の条件（`CoreAssumptions`）と対象一致の条件（`TargetAgreement`）に分ける。両者の構造体は
   本番の型の上で `Release/Assumptions.lean` が定め、`TargetAgreement` の唯一の欄 `io_target` は `ShapeTargets` を結論に持つ。
-- 範囲の具体化の許容 `RangeAdmissible`: 個数・範囲の変数ごとの種類・整形式性・項目ごとの制約（
-  範囲の整形式性は型の整形式性に入れない）。
+- 範囲の具体化の許容 `RangeAdmissible`: 個数・範囲の変数ごとの種類・整形式性・項目ごとの制約。
+  型の整形式性（`Ix.WF`）は閉じた範囲に整形式性と正規形を求めるので、具体化した型の整形式性には、
+  具体化の範囲の正規形（`Range.Canonical`）も要る。
 
 `ShapeTargets` の形ごとの文言は次のとおりである。対象なしの形は対象を報告しない。旧 Top の形は宣言した種類の
 対象だけを報告する（リダイレクト・再帰・複数の対象を含めてよい）。新しい単一の対象の形は、対象の位置の引数が
@@ -62,13 +63,76 @@ theorem inst_rvar {rs : List Range} {i : Nat} {r : Range} (h : rs[i]? = some r) 
     (Ix.rvar i).inst rs = .fixed r := by
   simp [inst, h]
 
-/-- 範囲の変数の番号が n 未満である（型の整形式性に置く条件。設計書 01-12「Typing rules」）。プログラムの型は n = 0、
+/-- 範囲の位置の整形式性（型の整形式性に置く条件。設計書 01-12「Typing rules」）。閉じた範囲は範囲の整形式性と
+正規形（`Range.WF`・`Range.Canonical`）を満たし、範囲の変数は番号が n 未満である。プログラムの型は n = 0、
 組み込みの署名は項目の範囲の変数の個数で検査する。 -/
 def WF (n : Nat) : Ix → Prop
-  | .fixed _ => True
+  | .fixed r => r.WF ∧ r.Canonical
   | .rvar i => i < n
 
 instance (n : Nat) (ix : Ix) : Decidable (ix.WF n) := by cases ix <;> unfold WF <;> infer_instance
+
+@[simp] theorem wf_fixed (n : Nat) (r : Range) : (Ix.fixed r).WF n ↔ r.WF ∧ r.Canonical := Iff.rfl
+
+@[simp] theorem wf_rvar (n i : Nat) : (Ix.rvar i).WF n ↔ i < n := Iff.rfl
+
+/-- Top の位置はどの文脈でも整形式である。 -/
+@[simp] theorem top_wf (n : Nat) : Ix.top.WF n := ⟨trivial, trivial⟩
+
+/-- 閉じた範囲の位置の整形式性は文脈の範囲の変数の個数によらない。 -/
+theorem wf_fixed_iff_zero {n : Nat} {r : Range} : (Ix.fixed r).WF n ↔ (Ix.fixed r).WF 0 := Iff.rfl
+
+/-- 範囲の変数の個数の上限を広げても整形式性は保たれる。 -/
+theorem WF.mono {n m : Nat} {ix : Ix} (hn : n ≤ m) (h : ix.WF n) : ix.WF m := by
+  cases ix with
+  | fixed r => exact h
+  | rvar i => exact Nat.lt_of_lt_of_le h hn
+
+/-- 範囲の変数の番号の上限（範囲の変数の番号が n 未満）。閉じた範囲の整形式性と正規形は求めない。効果の名前の原子の
+範囲の位置の条件（`Atom.WF`）が読む。 -/
+def Bound (n : Nat) : Ix → Prop
+  | .fixed _ => True
+  | .rvar i => i < n
+
+instance (n : Nat) (ix : Ix) : Decidable (ix.Bound n) := by cases ix <;> unfold Bound <;> infer_instance
+
+@[simp] theorem bound_fixed (n : Nat) (r : Range) : (Ix.fixed r).Bound n := trivial
+
+@[simp] theorem bound_rvar (n i : Nat) : (Ix.rvar i).Bound n ↔ i < n := Iff.rfl
+
+/-- 整形式の位置は番号の上限を満たす。 -/
+theorem WF.bound {n : Nat} {ix : Ix} (h : ix.WF n) : ix.Bound n := by
+  cases ix with
+  | fixed r => trivial
+  | rvar i => exact h
+
+/-- 番号の上限を満たす位置は、閉じた範囲が整形式で正規形なら整形式である。 -/
+theorem Bound.wf {n : Nat} {ix : Ix} (h : ix.Bound n) (hr : ∀ r, ix = .fixed r → r.WF ∧ r.Canonical) :
+    ix.WF n := by
+  cases ix with
+  | fixed r => exact hr r rfl
+  | rvar i => exact h
+
+/-- 範囲の変数の個数の上限を広げても番号の上限は保たれる。 -/
+theorem Bound.mono {n m : Nat} {ix : Ix} (hn : n ≤ m) (h : ix.Bound n) : ix.Bound m := by
+  cases ix with
+  | fixed r => trivial
+  | rvar i => exact Nat.lt_of_lt_of_le h hn
+
+/-- 範囲の変数のない位置（`Bound 0`）は、どの具体化でも変わらない。 -/
+theorem inst_of_bound_zero {ix : Ix} (h : ix.Bound 0) (rs : List Range) : ix.inst rs = ix := by
+  cases ix with
+  | fixed r => rfl
+  | rvar i => exact absurd h (Nat.not_lt_zero i)
+
+/-- 個数の足りる具体化の後は、範囲の変数が残らない。 -/
+theorem inst_bound_zero {n : Nat} {ix : Ix} (h : ix.Bound n) {rs : List Range} (hn : n ≤ rs.length) :
+    (ix.inst rs).Bound 0 := by
+  cases ix with
+  | fixed r => trivial
+  | rvar i =>
+    have hi : i < rs.length := Nat.lt_of_lt_of_le h hn
+    simp [inst, List.getElem?_eq_getElem hi, Bound]
 
 /-- 範囲の変数のない位置（`WF 0`）は、どの具体化でも変わらない。 -/
 theorem inst_of_wf_zero {ix : Ix} (h : ix.WF 0) (rs : List Range) : ix.inst rs = ix := by
@@ -76,14 +140,16 @@ theorem inst_of_wf_zero {ix : Ix} (h : ix.WF 0) (rs : List Range) : ix.inst rs =
   | fixed r => rfl
   | rvar i => exact absurd h (Nat.not_lt_zero i)
 
-/-- 個数の足りる具体化の後は、範囲の変数が残らない。 -/
-theorem inst_wf_zero {n : Nat} {ix : Ix} (h : ix.WF n) {rs : List Range} (hn : n ≤ rs.length) :
+/-- 個数の足りる、整形式で正規形の範囲の具体化の後は、範囲の変数が残らず、閉じた範囲は整形式である。 -/
+theorem inst_wf_zero {n : Nat} {ix : Ix} (h : ix.WF n) {rs : List Range} (hn : n ≤ rs.length)
+    (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     (ix.inst rs).WF 0 := by
   cases ix with
-  | fixed r => trivial
+  | fixed r => exact h
   | rvar i =>
     have hi : i < rs.length := Nat.lt_of_lt_of_le h hn
-    simp [inst, List.getElem?_eq_getElem hi, WF]
+    simp only [inst, List.getElem?_eq_getElem hi, WF]
+    exact hrs _ (List.getElem_mem hi)
 
 end Ix
 

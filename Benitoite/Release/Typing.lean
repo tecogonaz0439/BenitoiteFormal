@@ -189,11 +189,13 @@ noncomputable def Eff.clauseRange (e : Eff) (l : EffName) : Scope.Domain.Range :
   if h : ∃ r, e.ClauseRangeIs l r then Classical.choose h else .top
 
 /-- 節の添字 S の許容（設計書 01-12「Handlers」）。S は Top か、操作 o が組み込みの操作でエフェクトの名前 l を持ち、S が保護本体の
-効果 e についての規則の値（`Eff.ClauseRangeIs`）である。型付けは規則の値のほかに Top も許す。型の代入で行の
+効果 e についての規則の値（`Eff.ClauseRangeIs`）であり、整形式で正規形である（節の操作の型の範囲の位置に置くので、
+型の整形式性が求める閉じた範囲の整形式性と正規形を、選ぶ箇所で求める）。型付けは規則の値のほかに Top も許す。型の代入で行の
 変数を具体化すると規則の値が変わりうるので、代入の前に Top で型付けた節を代入の後も型付けるためである
 （`ClauseIxOk.substAt`）。 -/
 def ClauseIxOk (B : Builtins) (e : Eff) (o : OpRef) (S : Scope.Domain.Range) : Prop :=
-  S = .top ∨ ∃ b s l, o = .prim b ∧ B.sig b = some s ∧ s.opEff = some l ∧ e.ClauseRangeIs l S
+  S = .top ∨ ∃ b s l, o = .prim b ∧ B.sig b = some s ∧ s.opEff = some l ∧ e.ClauseRangeIs l S ∧
+    S.WF ∧ S.Canonical
 
 /-- 節の操作の型（設計書 01-12「Handlers」）。保護本体の効果 e から許容される節の添字 S を選び、操作の型を S で具体化する。 -/
 def ClauseSig (P : Program) (B : Builtins) (e : Eff) (o : OpRef) (sg : OpSig) : Prop :=
@@ -579,7 +581,7 @@ mutual
     範囲 R に所属するとき、検査済みの対象の値は範囲付きの値型 `o[R]` を持つ（設計書 01-12「Typing rules」）。
     範囲の拡大は V-Sub ではなく、この規則の補題（`HasTypeVQ.checked_widen`）で行う。 -/
     | V_Checked {Γ o R t} :
-        B.valKind o = some t.kind → R.Mem t →
+        B.valKind o = some t.kind → R.Mem t → R.WF ∧ R.Canonical →
         HasTypeVQ P B Ψ Q C Γ (.checked t) (.opaque o (.fixed R))
     /-- V-CheckedRequest（検査済みの要求の値の規則）。V-Checked の所属に加え、名前 o の値が保持する要求の型（表の
     データ `valContent`）が T のとき、保持する要求は、同じストアの型付け Ψ、空の NoFail の文脈、空の型の文脈と値の
@@ -587,7 +589,7 @@ mutual
     変えず、この前提をそのまま使える。 -/
     | V_CheckedRequest {Γ o R t req T} :
         B.valKind o = some t.kind → R.Mem t → B.valContent o = some T →
-        HasTypeVQ P B Ψ Qempty [] [] req T →
+        HasTypeVQ P B Ψ Qempty [] [] req T → R.WF ∧ R.Canonical →
         HasTypeVQ P B Ψ Q C Γ (.checkedRequest t req) (.opaque o (.fixed R))
 
   inductive HasTypeVsQ (P : Program) (B : Builtins) :
@@ -742,8 +744,8 @@ mutual
     | .V_Dict hi ht hv => exact .V_Dict hi ht (hideBuilders_strengthen_vals hv)
     | .V_Super hv hc hs => exact .V_Super (hideBuilders_strengthen_val hv) hc hs
     | .V_Sub hv hl hw => exact .V_Sub (hideBuilders_strengthen_val hv) hl hw
-    | .V_Checked hk hm => exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc hr => exact .V_CheckedRequest hk hm hc (hideBuilders_strengthen_val hr)
+    | .V_Checked hk hm hrwf => exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc hr hrwf => exact .V_CheckedRequest hk hm hc (hideBuilders_strengthen_val hr) hrwf
 
   theorem hideBuilders_strengthen_vals {P B Ψ Q C Γ vs ts}
       (h : HasTypeVsQ P B Ψ Q C Γ vs ts) : HasTypeVsQ P B Ψ.hideBuilders Q C Γ vs ts := by

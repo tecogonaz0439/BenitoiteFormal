@@ -72,39 +72,86 @@ theorem legacy_instREff (e : Benitoite.Release.Eff) (rs : List Scope.Domain.Rang
   rw [←embedEff_norm,Benitoite.Release.Eff.norm_instR,embedEff_norm,legacy_rawInstREff]
   rfl
 
+/- 旧の範囲の条件 `Ty.RangesIn` は、不透明型の閉じた範囲の整形式と正規形も読む（`Ix.WF`）。像の範囲の上限
+`Ty.RangesScoped` は添字の上限だけを読むので、旧の条件から像の上限が従い、逆は不透明型の範囲の条件
+（`Ty.OpaqueRangesIn`）を足して従う。 -/
 mutual
-  theorem legacy_rangesTy (a : Benitoite.Release.Ty) (nr : Nat) :
-      (embedTy a).RangesScoped nr ↔ a.RangesIn nr := by
-    cases a <;> simp only [embedTy,Ty.RangesScoped,Benitoite.Release.Ty.RangesIn,
-      legacy_rangesTy,legacy_rangesTys,legacy_rangesEff]
-    case «opaque» o ix => cases ix <;> rfl
-  theorem legacy_rangesTys (as : List Benitoite.Release.Ty) (nr : Nat) :
-      rangesScopedTypes nr (embedTys as) ↔ Benitoite.Release.Ty.RangesInList nr as := by
-    cases as <;> simp only [embedTys,rangesScopedTypes,Benitoite.Release.Ty.RangesInList,
-      legacy_rangesTy,legacy_rangesTys]
-  theorem legacy_rangesEff (e : Benitoite.Release.Eff) (nr : Nat) :
-      Eff.RangesScoped nr (embedEff e) ↔ Benitoite.Release.Eff.RangesIn nr e := by
+  theorem legacy_rangesTy_scoped (a : Benitoite.Release.Ty) (nr : Nat)
+      (h : a.RangesIn nr) : (embedTy a).RangesScoped nr := by
+    cases a <;> simp only [embedTy,Ty.RangesScoped,Benitoite.Release.Ty.RangesIn] at h ⊢
+    case «opaque» o ix =>
+      cases ix with
+      | fixed r => trivial
+      | rvar i => exact h
+    case data _ as => exact legacy_rangesTys_scoped as nr h
+    case tapp _ as => exact legacy_rangesTys_scoped as nr h
+    case list a => exact legacy_rangesTy_scoped a nr h
+    case reference a => exact legacy_rangesTy_scoped a nr h
+    case lazy a => exact legacy_rangesTy_scoped a nr h
+    case set a => exact legacy_rangesTy_scoped a nr h
+    case dict _ a => exact legacy_rangesTy_scoped a nr h
+    case fn _ ps r e => exact ⟨legacy_rangesTys_scoped ps nr h.1, legacy_rangesTy_scoped r nr h.2.1,
+      legacy_rangesEff_scoped e nr h.2.2⟩
+    case cont b t e => exact ⟨legacy_rangesTy_scoped b nr h.1, legacy_rangesTy_scoped t nr h.2.1,
+      legacy_rangesEff_scoped e nr h.2.2⟩
+    case map a b => exact ⟨legacy_rangesTy_scoped a nr h.1, legacy_rangesTy_scoped b nr h.2⟩
+  theorem legacy_rangesTys_scoped (as : List Benitoite.Release.Ty) (nr : Nat)
+      (h : Benitoite.Release.Ty.RangesInList nr as) : rangesScopedTypes nr (embedTys as) := by
+    cases as with
+    | nil => trivial
+    | cons a as => exact ⟨legacy_rangesTy_scoped a nr h.1, legacy_rangesTys_scoped as nr h.2⟩
+  theorem legacy_rangesEff_scoped (e : Benitoite.Release.Eff) (nr : Nat)
+      (h : Benitoite.Release.Eff.RangesIn nr e) : Eff.RangesScoped nr (embedEff e) := by
     cases e with
     | mk atoms fs =>
-      simp only [embedEff,Eff.RangesScoped,Benitoite.Release.Eff.RangesIn,legacy_rangesTys]
-      apply and_congr_left
-      intro _
-      constructor
-      · intro h x hx
-        cases x with
-        | rho i => trivial
-        | name l ix =>
-          cases ix with
-          | fixed r => trivial
-          | rvar i => exact h l (.rvar i) hx
-      · intro h l ix hx
-        obtain ⟨x,hx,he⟩ := (embedAtoms_true atoms (.name l ix)).mp hx
-        cases x with
-        | rho i => cases he
-        | name l' ix' =>
-          cases ix' with
-          | fixed r => cases he; trivial
-          | rvar i => cases he; exact h _ hx
+      refine ⟨?_, legacy_rangesTys_scoped fs nr h.2⟩
+      intro l ix hx
+      obtain ⟨x,hx,he⟩ := (embedAtoms_true atoms (.name l ix)).mp hx
+      cases x with
+      | rho i => cases he
+      | name l' ix' =>
+        cases ix' with
+        | fixed r => cases he; trivial
+        | rvar i => cases he; exact h.1 _ hx
+end
+
+mutual
+  theorem legacy_rangesTy_of (a : Benitoite.Release.Ty) (nr : Nat)
+      (h : (embedTy a).RangesScoped nr) (ho : a.OpaqueRangesIn nr) : a.RangesIn nr := by
+    cases a <;> simp only [embedTy,Ty.RangesScoped,Benitoite.Release.Ty.RangesIn,
+      Benitoite.Release.Ty.OpaqueRangesIn] at h ho ⊢
+    case «opaque» o ix => exact ho
+    case data _ as => exact legacy_rangesTys_of as nr h ho
+    case tapp _ as => exact legacy_rangesTys_of as nr h ho
+    case list a => exact legacy_rangesTy_of a nr h ho
+    case reference a => exact legacy_rangesTy_of a nr h ho
+    case lazy a => exact legacy_rangesTy_of a nr h ho
+    case set a => exact legacy_rangesTy_of a nr h ho
+    case dict _ a => exact legacy_rangesTy_of a nr h ho
+    case fn _ ps r e => exact ⟨legacy_rangesTys_of ps nr h.1 ho.1, legacy_rangesTy_of r nr h.2.1 ho.2.1,
+      legacy_rangesEff_of e nr h.2.2 ho.2.2⟩
+    case cont b t e => exact ⟨legacy_rangesTy_of b nr h.1 ho.1, legacy_rangesTy_of t nr h.2.1 ho.2.1,
+      legacy_rangesEff_of e nr h.2.2 ho.2.2⟩
+    case map a b => exact ⟨legacy_rangesTy_of a nr h.1 ho.1, legacy_rangesTy_of b nr h.2 ho.2⟩
+  theorem legacy_rangesTys_of (as : List Benitoite.Release.Ty) (nr : Nat)
+      (h : rangesScopedTypes nr (embedTys as)) (ho : Benitoite.Release.Ty.OpaqueRangesInList nr as) :
+      Benitoite.Release.Ty.RangesInList nr as := by
+    cases as with
+    | nil => trivial
+    | cons a as => exact ⟨legacy_rangesTy_of a nr h.1 ho.1, legacy_rangesTys_of as nr h.2 ho.2⟩
+  theorem legacy_rangesEff_of (e : Benitoite.Release.Eff) (nr : Nat)
+      (h : Eff.RangesScoped nr (embedEff e)) (ho : Benitoite.Release.Eff.OpaqueRangesIn nr e) :
+      Benitoite.Release.Eff.RangesIn nr e := by
+    cases e with
+    | mk atoms fs =>
+      refine ⟨?_, legacy_rangesTys_of fs nr h.2 ho⟩
+      intro x hx
+      cases x with
+      | rho i => trivial
+      | name l ix =>
+        cases ix with
+        | fixed r => trivial
+        | rvar i => exact h.1 l (.rvar i) hx
 end
 
 private theorem legacy_atom_instR_idem (a : Benitoite.Release.Atom) (rs : List Scope.Domain.Range) :
@@ -196,17 +243,23 @@ theorem legacy_primitive_type {K P0 Δ ts es rs ks} {s0 : Benitoite.Release.Prim
       ((Benitoite.Release.Ty.fn s0.names s0.params s0.ret s0.eff).instR rs).subst ts es := by
   let a := Benitoite.Release.fnTy (s0.inst rs).names (s0.inst rs).params (s0.inst rs).ret (s0.inst rs).eff ts es
   have wf : a.WF 0 Δ.kinds.length := legacy_wf (by simpa only [nr] using result.2.1)
-  have range : a.RangesIn 0 := (legacy_rangesTy a 0).mp (by simpa only [nr] using result.2.2.2.2)
+  have range : a.RangesIn 0 := legacy_rangesTy_of a 0 (by simpa only [nr] using result.2.2.2.2)
+    ((Benitoite.Release.Ty.wf_iff_old 0 _ a).mp wf).2
   have htypes : ∀ u ∈ ts, u.RangesIn 0 ∧ u.Canonical := by
     intro u hu
     obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp hu
     have ilt : i < ks.length := args.1 ▸ (List.getElem?_eq_some_iff.mp hi).1
     have hx := (args.2 i u ks[i] hi (List.getElem?_eq_getElem ilt)).1
-    exact ⟨(legacy_rangesTy u 0).mp (by simpa only [nr] using hx.2.2.2.2),
-      Benitoite.Release.Ty.WF.canonical u (legacy_wf (by simpa only [nr] using hx.2.1))⟩
+    have uwf : u.WF 0 Δ.kinds.length := legacy_wf (by simpa only [nr] using hx.2.1)
+    exact ⟨legacy_rangesTy_of u 0 (by simpa only [nr] using hx.2.2.2.2)
+        ((Benitoite.Release.Ty.wf_iff_old 0 _ u).mp uwf).2,
+      Benitoite.Release.Ty.WF.canonical u uwf⟩
   have hrows : ∀ e ∈ es, Benitoite.Release.Eff.RangesIn 0 e := by
     intro e he
-    exact (legacy_rangesEff e 0).mp (by simpa only [nr] using (rows e he).2.2.2.2.2.2)
+    have fwf : (Benitoite.Release.Ty.fn [] [] (.base .unit) e).WF 0 Δ.kinds.length :=
+      legacy_wf (by simpa only [nr] using (rows e he).2.1)
+    exact legacy_rangesEff_of e 0 (by simpa only [nr] using (rows e he).2.2.2.2.2.2)
+      ((Benitoite.Release.Ty.wf_iff_old 0 _ _).mp fwf).2.2.2
   have h1 := Benitoite.Release.Ty.instR_of_rangesIn range (Benitoite.Release.Ty.WF.canonical a wf) rs
   have h2 := Benitoite.Release.Ty.instR_substAt_of_rangeFree rs (c := 0) htypes hrows
     (.fn (s0.inst rs).names (s0.inst rs).params (s0.inst rs).ret (s0.inst rs).eff)
@@ -289,12 +342,14 @@ theorem legacy_range_signatureTel (ns : List String) (ps : List Benitoite.Releas
 
 theorem legacy_range_signatureTel_wf (ns : List String) (ps : List Benitoite.Release.Ty)
     (r : Benitoite.Release.Ty) (e : Benitoite.Release.Eff) {nr nt : Nat} (rs : List Scope.Domain.Range)
-    (source : (embedTy (.fn ns ps r e)).WF nr nt 0) (count : rs.length = nr) :
+    (source : (embedTy (.fn ns ps r e)).WF nr nt 0) (count : rs.length = nr)
+    (hrs : ∀ q ∈ rs, q.WF ∧ q.Canonical) :
     (Ty.dependentFn (Tel.instR (rs.map embedRange)
       (signatureTel ns (embedTys ps) (embedTy r) (embedEff e)))).WF 0 nt 0 := by
   rw [legacy_signatureTel,Tel.instR_eq_bind]
   exact Tel.bind_wf _ (Tel.wf_toTel source.1 source.2.1 source.2.2.1 source.2.2.2.1 source.2.2.2.2)
-    (SubstEnv.rangesOnly_wfImages (by simpa only [List.length_map] using count))
+    (SubstEnv.rangesOnly_wfImages (by simpa only [List.length_map] using count)
+      (fun q hq => by obtain ⟨q',hq',rfl⟩ := List.mem_map.mp hq; exact hrs q' hq'))
 
 end
 end Benitoite.Release.Refinement

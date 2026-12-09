@@ -17,7 +17,7 @@ def RangeMapOk (n m : Nat) (ρ : Nat → RangeIx) : Prop :=
 theorem RangeMapOk.wf_mapIx {n m : Nat} {ρ : Nat → RangeIx} (h : RangeMapOk n m ρ)
     {ix : RangeIx} (hw : ix.WF n) : (mapIx ρ ix).WF m := by
   cases ix with
-  | fixed r => trivial
+  | fixed r => exact hw
   | rvar i => exact (h i hw).1
 
 /-- 範囲を `k` 個束縛する位置の下へ持ち上げた写像は、両方の深さを `k` だけ増やす。 -/
@@ -38,7 +38,7 @@ theorem RangeMapOk.lift {n m : Nat} {ρ : Nat → RangeIx} (h : RangeMapOk n m �
       simp only [liftRanges]
       cases he : liftRanges k ρ i with
       | fixed r =>
-        refine ⟨trivial, fun s hs => ?_⟩
+        refine ⟨hf r he, fun s hs => ?_⟩
         simp only [Refinement.mapIx, RangeIx.fixed.injEq] at hs
         subst hs
         exact hf r he
@@ -55,7 +55,7 @@ theorem RangeMapOk.of_rangeAt {rs : List RangeExpr} (hr : ∀ r ∈ rs, r.WF ∧
   have he : Refinement.rangeAt 0 rs i = .fixed rs[i] := by
     simp [Refinement.rangeAt, List.getElem?_eq_getElem hi]
   rw [he]
-  refine ⟨trivial, fun r hr' => ?_⟩
+  refine ⟨hr _ (List.getElem_mem hi), fun r hr' => ?_⟩
   obtain rfl := RangeIx.fixed.inj hr'
   exact hr _ (List.getElem_mem hi)
 
@@ -67,7 +67,7 @@ theorem RangeMapOk.rangeAt_preserves (n : Nat) {rs : List RangeExpr}
   cases he : rs[i]? with
   | none => exact ⟨hi,by intro r h; cases h⟩
   | some r =>
-    exact ⟨trivial,by intro s hs; cases hs; exact hr r (List.mem_of_getElem? he)⟩
+    exact ⟨hr r (List.mem_of_getElem? he),by intro s hs; cases hs; exact hr r (List.mem_of_getElem? he)⟩
 
 /-! ## 型・行・依存列 -/
 
@@ -176,7 +176,10 @@ private theorem rangeCondition_mapAtomRanges {n m : Nat} {ρ : Nat → RangeIx}
     ∀ x, rangeCondition n x → rangeCondition m (mapAtomRanges ρ x) := by
   intro x hx
   cases x with
-  | name l r => exact hρ r hx
+  | name l r =>
+    cases r with
+    | fixed s => exact True.intro
+    | rvar i => exact RangeIx.WF.bound (hρ (.rvar i) hx)
   | rho i => trivial
 
 theorem Ty.SourceScoped.mapRanges {n m nt ne nv : Nat} {a : Ty} {ρ : Nat → RangeIx}
@@ -264,7 +267,7 @@ private theorem arguments_source {n m : Nat} {args : List RangeIx} {ρ : Nat →
   obtain ⟨old,ho,rfl⟩ := List.mem_map.mp hx
   have hw := h old ho
   cases old with
-  | fixed s => exact ⟨trivial, fun r he => hw.2 r (by simpa only [Refinement.mapIx] using he)⟩
+  | fixed s => exact ⟨hw.1, fun r he => hw.2 r (by simpa only [Refinement.mapIx] using he)⟩
   | rvar i => exact hρ i hw.1
 
 mutual

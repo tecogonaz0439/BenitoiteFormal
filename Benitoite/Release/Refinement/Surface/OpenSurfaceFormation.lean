@@ -87,6 +87,7 @@ theorem annotation {P ks C Γ a} {B : Builtins} (h : Ty.AnnotationR P ks C Γ a)
     exact ⟨h.wf, h.sorted, h.declared⟩
   | cons r rs =>
     have ha := Surface.instR_annotation h.wf h.sorted h.declared (hr ▸ σ.property.1)
+      (fun x hx => σ.property.2.2 x (by rw [hr]; exact hx))
     have hc : (Γ.rawMapRanges (rangeAt 0 (r :: rs))).NormEq (Γ.mapRanges (rangeAt 0 (r :: rs))) := by
       simp only [Ctx.NormEq, Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Option.map_map,
         Function.comp_def, Ty.mapRanges, Ty.norm_idem]

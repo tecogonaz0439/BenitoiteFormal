@@ -374,9 +374,9 @@ mutual
     | .V_ExternalHandle h td hd hc hr hn ha => exact .V_ExternalHandle h td hd hc hr hn (hm.annotation ha)
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc hm => exact .V_Checked hk hc hm
-    | .V_CheckedRequest hk hc hv hg ht hm => exact .V_CheckedRequest hk hc hv hg ht hm
-    | .V_CheckedAt hw => exact .V_CheckedAt hw
+    | .V_Checked hk hc hm hrwf => exact .V_Checked hk hc hm hrwf
+    | .V_CheckedRequest hk hc hv hg ht hm hrwf => exact .V_CheckedRequest hk hc hv hg ht hm hrwf
+    | .V_CheckedAt hw hrwf => exact .V_CheckedAt hw hrwf
     | .V_AtError hs => exact .V_AtError hs
     | .V_Map hk hv hn hs ha hb =>
       exact .V_Map (context_each hk hA hstore hm hf)

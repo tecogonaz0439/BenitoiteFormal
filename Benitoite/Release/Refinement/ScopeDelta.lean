@@ -27,10 +27,10 @@ theorem result_declared {P} (hp : HasHttp P) : resultShape.Declared P := by
     ⟨_,hr.2 ("Result.Error",⟨"Result",2,[.tvar 1]⟩) (by simp [result,StandardKeyTyping.DataDecl.entries]),rfl,rfl,rfl⟩⟩
 
 /-- 固定範囲を持つ不透明型の注釈を形成する。 -/
-theorem checked_annotation {P : Program} (o : OpaqueName) (r : RangeExpr) :
+theorem checked_annotation {P : Program} (o : OpaqueName) (r : RangeExpr) (hr : r.WF ∧ r.Canonical) :
     Ty.Annotation P [] [] (.opaque o (.fixed r)) ∧
       Ty.HasKind P [] (.opaque o (.fixed r)) .value :=
-  ⟨⟨trivial,trivial,trivial⟩,trivial⟩
+  ⟨⟨hr,trivial,trivial⟩,trivial⟩
 
 def resultValue (ok : Bool) (a e : Ty) (v : Val) : Val :=
   .con (if ok then "Result.Ok" else "Result.Error") [a,e] [v]
@@ -213,7 +213,7 @@ def delta (b : PrimName) (ts : List Ty) (es : List Eff) (rs : List RangeExpr) (w
     match rs with | [r] => some (run r ws) | _ => none
   else none
 
-private theorem error_reply {P B Ψ r ws v} (hp : HasFile P)
+private theorem error_reply {P B Ψ r ws v} (hp : HasFile P) (hr : r.WF ∧ r.Canonical)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v atErrorType) (hg : v.Ground)
     (had : ∀ σ, v.Adequate σ) :
     Outcome.Typed P B Ψ (error r v) (.data "Result" (checkTys r)) ∧
@@ -221,7 +221,7 @@ private theorem error_reply {P B Ψ r ws v} (hp : HasFile P)
       (resultValue false (.opaque "Scope.PathIn" (.fixed r)) atErrorType v).Ground ∧
       ∀ n, error r v ≠ .exit n := by
   have hs := hp scopeError (by simp [file])
-  exact result_safe hp false (checked_annotation _ _).1
+  exact result_safe hp false (checked_annotation _ _ hr).1
     ⟨trivial,trivial,⟨⟨0,hs.1,rfl⟩,trivial⟩⟩ trivial ⟨TyCon.arity_data hs.1,trivial⟩
     rfl rfl (by intro b c d h; cases h) (by intro b c d h; cases h)
     hv hg (by intro σ _ _; exact had σ)
@@ -235,26 +235,26 @@ private theorem static_safe {P B Ψ} (hp : HasFile P) (pattern target : String) 
 /-- 全入力・全範囲で、純粋チェックは型付きの同じ Result を返す。 -/
 theorem run_safe {P B Ψ} (hp : HasFile P)
     (hk : B.valKind "Scope.PathIn" = some .path) (hc : B.valContent "Scope.PathIn" = none)
-    (r : RangeExpr) (ws : List Val) :
+    (r : RangeExpr) (ws : List Val) (hr : r.WF ∧ r.Canonical) :
     Outcome.Typed P B Ψ (run r ws) (.data "Result" (checkTys r)) ∧
       AdequateResult ws (run r ws) ∧
       (∀ v, run r ws = .val v → v.Ground) ∧ ∀ n, run r ws ≠ .exit n := by
-  have err (r : RangeExpr) (ws : List Val) (v : Val) (safe : HasTypeVQ P B Ψ Qempty [] [] [] v atErrorType ∧ v.Ground ∧ ∀ σ, v.Adequate σ) :
+  have err (r : RangeExpr) (ws : List Val) (v : Val) (hr : r.WF ∧ r.Canonical) (safe : HasTypeVQ P B Ψ Qempty [] [] [] v atErrorType ∧ v.Ground ∧ ∀ σ, v.Adequate σ) :
       Outcome.Typed P B Ψ (error r v) (.data "Result" (checkTys r)) ∧
         AdequateResult ws (error r v) ∧ (∀ w, error r v = .val w → w.Ground) ∧
         ∀ n, error r v ≠ .exit n := by
-    have h := error_reply (r := r) (ws := ws) hp safe.1 safe.2.1 safe.2.2
+    have h := error_reply (r := r) (ws := ws) hp hr safe.1 safe.2.1 safe.2.2
     exact ⟨h.1,h.2.1,by intro w hw; cases hw; exact h.2.2.1,h.2.2.2⟩
   unfold run
   split
   · rename_i pattern target
     split
-    · exact err _ _ _ (error_safe hp _ _ _ _ _ _)
+    · exact err _ _ _ hr (error_safe hp _ _ _ _ _ _)
     · rename_i p _
       split
       · rename_i t _
         split
-        · exact err _ _ _ (error_safe hp _ _ _ _ _ _)
+        · exact err _ _ _ hr (error_safe hp _ _ _ _ _ _)
         · rename_i checked _
           cases r with
           | absolute bound =>
@@ -263,19 +263,19 @@ theorem run_safe {P B Ψ} (hp : HasFile P)
             · rename_i hm
               have h := result_safe (Ψ := Ψ) (a := .opaque "Scope.PathIn" (.fixed (.absolute bound))) (e := atErrorType)
                 (ws := [.const (.string pattern),.const (.string target)]) hp true
-                (checked_annotation "Scope.PathIn" (.absolute bound)).1
+                (checked_annotation "Scope.PathIn" (.absolute bound) hr).1
                 ⟨trivial,trivial,⟨⟨0,(hp scopeError (by simp [file])).1,rfl⟩,trivial⟩⟩
                 trivial ⟨TyCon.arity_data (hp scopeError (by simp [file])).1,trivial⟩
                 rfl rfl (by intro b c d he; cases he) (by intro b c d he; cases he)
-                (HasTypeVQ.checked_opaque hk hc hm) trivial (by intro σ _ _; trivial)
+                (HasTypeVQ.checked_opaque hk hc hm hr) trivial (by intro σ _ _; trivial)
               exact ⟨h.1,h.2.1,by intro v hv; cases hv; exact h.2.2.1,h.2.2.2⟩
-            · exact err _ _ _ (static_safe hp _ _ _ _)
-          | based b q => exact err _ _ _ (static_safe hp _ _ _ _)
-          | secrets => exact err _ _ _ (static_safe hp _ _ _ _)
-      · exact err _ _ _ (invalidTarget_safe hp _ _)
-      · exact err _ _ _ (invalidTarget_safe hp _ _)
-      · exact err _ _ _ (invalidTarget_safe hp _ _)
-  · exact err _ _ _ (invalidTarget_safe hp _ _)
+            · exact err _ _ _ hr (static_safe hp _ _ _ _)
+          | based b q => exact err _ _ _ hr (static_safe hp _ _ _ _)
+          | secrets => exact err _ _ _ hr (static_safe hp _ _ _ _)
+      · exact err _ _ _ hr (invalidTarget_safe hp _ _)
+      · exact err _ _ _ hr (invalidTarget_safe hp _ _)
+      · exact err _ _ _ hr (invalidTarget_safe hp _ _)
+  · exact err _ _ _ hr (invalidTarget_safe hp _ _)
 
 
 private theorem instantiated (r : RangeExpr) :
@@ -313,7 +313,7 @@ theorem response {P B Ψ ts es rs ws a e} (hp : HasFile P)
   have all := values.toTelValues (by simp [NamesWF])
   have ar : a = .data "Result" (checkTys r) := args.result.2.symm.trans all.2.1
   subst a
-  have h := run_safe (Ψ := Ψ) hp hk hc r ws
+  have h := run_safe (Ψ := Ψ) hp hk hc r ws (args.ranges.2.2.1 r (by simp))
   exact ⟨run r ws,by simp [delta],h.2.2.2,h.1,h.2.1,h.2.2.1⟩
 
 /-- 同じ共通表の lookup から、任意の Ψ・署名・具体化・実引数を通す。 -/

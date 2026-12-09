@@ -237,7 +237,7 @@ theorem call_typed : HasTypeC program builtins StoreTy.empty [] [] [] none
     ⟨rfl, by intro i t p h; cases h⟩ signature_instance
   rw [instantiated_eq] at hop
   refine .C_DependentApp hop (.param result_annotation ?_ ?_)
-  · exact .V_List .nil trivial trivial trivial
+  · exact .V_List .nil ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩ trivial trivial
   · simpa [Tel.argumentsEnv, valEnv, Tel.bind, Tel.rawBind, Ty.rawBind, Eff.rawBind,
       Tel.norm, Ty.norm,
       Eff.norm, Eff.single, resultTy, pathTy, MethodRangeExamples.pathTy,
@@ -280,7 +280,8 @@ theorem source_typed : HasTypeC program builtins StoreTy.empty [] [] [] none
       obtain ⟨r, rfl⟩ := fit_singleton hu
       simp [operation, OpDecl.sigR, OpSig.WF, BinderTypes.LocalWF, Ty.instR,
         Ty.substRAt, Ty.mapRanges, Ty.rawMapRanges, Ty.norm, mapIx, rangeAt,
-        pathTy, MethodRangeExamples.pathTy, Ty.WF, TypeCtx.values, RangeIx.WF]
+        pathTy, MethodRangeExamples.pathTy, Ty.WF, TypeCtx.values, RangeIx.WF,
+        hu.2.2 r (by simp)]
     · intro us hu
       obtain ⟨r, rfl⟩ := fit_singleton hu
       simp only [operation, OpDecl.sigR, TypeCtx.values, List.map_nil,

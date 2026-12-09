@@ -36,8 +36,8 @@ mutual
     | .V_Bytes => exact .bytes
     | .V_Dict _ _ _ => exact .dict
     | .V_Super _ _ _ => exact .dict
-    | .V_Checked _ _ => exact .checked
-    | .V_CheckedRequest _ _ _ _ => exact .checkedRequest
+    | .V_Checked _ _ _ => exact .checked
+    | .V_CheckedRequest _ _ _ _ _ => exact .checkedRequest
     | .V_Sub h hle hw =>
         rcases hle with rfl | ⟨_, _, _, _, _, _, rfl, _⟩
         · exact HasTypeVQ.inhabits' h hΓ

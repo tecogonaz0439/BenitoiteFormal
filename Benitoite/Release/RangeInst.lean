@@ -129,13 +129,13 @@ theorem Eff.instAtoms_spec (rs : List Scope.Domain.Range) (a : Atom → Bool) (x
 theorem Atom.instR_wf_zero {nr : Nat} {x : Atom} (h : x.WF nr) {rs : List Scope.Domain.Range}
     (hn : nr ≤ rs.length) : (x.instR rs).WF 0 := by
   cases x with
-  | name l ix => exact Scope.Signature.Ix.inst_wf_zero h hn
+  | name l ix => exact Scope.Signature.Ix.inst_bound_zero h hn
   | rho i => trivial
 
 /-- 範囲の変数のない原子は、どの具体化でも変わらない。 -/
 theorem Atom.instR_of_wf_zero {x : Atom} (h : x.WF 0) (rs : List Scope.Domain.Range) : x.instR rs = x := by
   cases x with
-  | name l ix => simp only [Atom.instR, Scope.Signature.Ix.inst_of_wf_zero h]
+  | name l ix => simp only [Atom.instR, Scope.Signature.Ix.inst_of_bound_zero h]
   | rho i => rfl
 
 /-- 範囲の変数のない原子だけの所属関数は、どの具体化でも変わらない。 -/
@@ -555,44 +555,44 @@ theorem Ty.instTarget_substAt (rs : List Scope.Domain.Range) {c : Nat} {ts : Lis
 
 mutual
   /-- 範囲の変数の番号が `nr` より小さい生の型は、`nr` 個以上の閉じた範囲で具体化すると範囲の変数を持たない。 -/
-  theorem Ty.rawInstR_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (t : Ty)
+  theorem Ty.rawInstR_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (t : Ty)
       (h : t.RawWF nr n) : (t.rawInstR rs).RawWF 0 n := by
     cases t <;> simp only [Ty.RawWF] at h <;> simp only [Ty.rawInstR, Ty.RawWF]
     all_goals first
       | trivial
       | exact h
-      | exact Ty.rawInstR_rawWF hn _ h
-      | exact Ty.rawInstRTys_rawWF hn _ h
+      | exact Ty.rawInstR_rawWF hn hrs _ h
+      | exact Ty.rawInstRTys_rawWF hn hrs _ h
       | skip
-    case «opaque» o ix => exact Scope.Signature.Ix.inst_wf_zero h hn
+    case «opaque» o ix => exact Scope.Signature.Ix.inst_wf_zero h hn hrs
     case fn ns ps r e =>
       exact ⟨by simpa only [NamesWF, Ty.rawInstRTys_eq_map, List.length_map] using h.1,
-        Ty.rawInstRTys_rawWF hn ps h.2.1, Ty.rawInstR_rawWF hn r h.2.2.1, Eff.rawInstR_rawWF hn e h.2.2.2⟩
+        Ty.rawInstRTys_rawWF hn hrs ps h.2.1, Ty.rawInstR_rawWF hn hrs r h.2.2.1, Eff.rawInstR_rawWF hn hrs e h.2.2.2⟩
     case cont b t e =>
-      exact ⟨Ty.rawInstR_rawWF hn b h.1, Ty.rawInstR_rawWF hn t h.2.1, Eff.rawInstR_rawWF hn e h.2.2⟩
-    case map a b => exact ⟨Ty.rawInstR_rawWF hn a h.1, Ty.rawInstR_rawWF hn b h.2⟩
-    case tapp i as => exact ⟨h.1, Ty.rawInstRTys_rawWF hn as h.2⟩
+      exact ⟨Ty.rawInstR_rawWF hn hrs b h.1, Ty.rawInstR_rawWF hn hrs t h.2.1, Eff.rawInstR_rawWF hn hrs e h.2.2⟩
+    case map a b => exact ⟨Ty.rawInstR_rawWF hn hrs a h.1, Ty.rawInstR_rawWF hn hrs b h.2⟩
+    case tapp i as => exact ⟨h.1, Ty.rawInstRTys_rawWF hn hrs as h.2⟩
 
-  theorem Ty.rawInstRTys_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (as : List Ty)
+  theorem Ty.rawInstRTys_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (as : List Ty)
       (h : Ty.RawWFList nr n as) : Ty.RawWFList 0 n (Ty.rawInstRTys rs as) := by
     cases as with
     | nil => trivial
-    | cons a as => exact ⟨Ty.rawInstR_rawWF hn a h.1, Ty.rawInstRTys_rawWF hn as h.2⟩
+    | cons a as => exact ⟨Ty.rawInstR_rawWF hn hrs a h.1, Ty.rawInstRTys_rawWF hn hrs as h.2⟩
 
-  theorem Eff.rawInstR_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (e : Eff)
+  theorem Eff.rawInstR_rawWF {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (e : Eff)
       (h : Eff.RawWF nr n e) : Eff.RawWF 0 n (Eff.rawInstR rs e) := by
     cases e with
-    | mk a fs => exact Ty.rawInstRTys_rawWF hn fs h
+    | mk a fs => exact Ty.rawInstRTys_rawWF hn hrs fs h
 end
 
 /-- `Ix.inst_wf_zero` の型への持ち上げ。範囲の変数の文脈 `nr` で整形式の型を `nr` 個以上の閉じた範囲で具体化
 すると、範囲の変数の文脈 0 で整形式である。 -/
-theorem Ty.instR_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) {t : Ty}
+theorem Ty.instR_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) {t : Ty}
     (h : Ty.WF nr n t) : Ty.WF 0 n (t.instR rs) :=
-  Ty.norm_rawWF _ (Ty.rawInstR_rawWF hn t (Ty.WF.raw t h))
+  Ty.norm_rawWF _ (Ty.rawInstR_rawWF hn hrs t (Ty.WF.raw t h))
 
 /-- 計算の最上位の効果でも同じである。 -/
-theorem Eff.instR_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) {e : Eff}
+theorem Eff.instR_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) {e : Eff}
     (h : Eff.WF nr n e) : Eff.WF 0 n (Eff.instR rs e) := by
   cases e with
   | mk a fs =>
@@ -600,14 +600,14 @@ theorem Eff.instR_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr �
     apply Ty.WFList.iff.mpr
     intro t ht
     obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
-    exact Ty.instR_wf_zero hn (Ty.WFList.iff.mp h u hu)
+    exact Ty.instR_wf_zero hn hrs (Ty.WFList.iff.mp h u hu)
 
 /-- 引数の最上位の対象の位置の具体化。不透明型の範囲の位置だけを具体化する。 -/
-theorem Ty.instTarget_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) {t : Ty}
+theorem Ty.instTarget_wf_zero {nr n : Nat} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) {t : Ty}
     (h : Ty.WF nr n t) (hin : (∃ o ix, t = .opaque o ix) ∨ Ty.OpaqueRangesIn 0 t) :
     Ty.WF 0 n (t.instTarget rs) := by
   rcases hin with ⟨o, ix, rfl⟩ | hin
-  · exact Scope.Signature.Ix.inst_wf_zero h hn
+  · exact Scope.Signature.Ix.inst_wf_zero h hn hrs
   · rw [Ty.instTarget_of_topRangeFree (Ty.TopRangeFree.of_opaqueRangesIn hin)]
     exact (Ty.wf_iff_old 0 n t).mpr ⟨((Ty.wf_iff_old nr n t).mp h).1, hin⟩
 
@@ -669,33 +669,33 @@ end
 
 mutual
   /-- 生の具体化は、範囲の変数の番号が `nr` より小さい型を、`nr` 個以上の閉じた範囲で範囲の変数のない型に移す。 -/
-  theorem Ty.rawInstR_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length)
+  theorem Ty.rawInstR_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical)
       (t : Ty) (h : t.RawVarsIn nr n pe) : (t.rawInstR rs).RawVarsIn 0 n pe := by
     cases t <;> simp only [Ty.RawVarsIn] at h <;> simp only [Ty.rawInstR, Ty.RawVarsIn]
     all_goals first
       | trivial
       | exact h
-      | exact Ty.rawInstR_rawVarsIn hn _ h
-      | exact Ty.rawInstRTys_rawVarsIn hn _ h
+      | exact Ty.rawInstR_rawVarsIn hn hrs _ h
+      | exact Ty.rawInstRTys_rawVarsIn hn hrs _ h
       | skip
-    case «opaque» o ix => exact Scope.Signature.Ix.inst_wf_zero h hn
+    case «opaque» o ix => exact Scope.Signature.Ix.inst_wf_zero h hn hrs
     case fn ns ps r e =>
       exact ⟨by simpa only [NamesWF, Ty.rawInstRTys_eq_map, List.length_map] using h.1,
-        Ty.rawInstRTys_rawVarsIn hn ps h.2.1, Ty.rawInstR_rawVarsIn hn r h.2.2.1, Eff.rawInstR_rawVarsIn hn e h.2.2.2⟩
-    case map a b => exact ⟨Ty.rawInstR_rawVarsIn hn a h.1, Ty.rawInstR_rawVarsIn hn b h.2⟩
-    case tapp i as => exact ⟨h.1, Ty.rawInstRTys_rawVarsIn hn as h.2⟩
+        Ty.rawInstRTys_rawVarsIn hn hrs ps h.2.1, Ty.rawInstR_rawVarsIn hn hrs r h.2.2.1, Eff.rawInstR_rawVarsIn hn hrs e h.2.2.2⟩
+    case map a b => exact ⟨Ty.rawInstR_rawVarsIn hn hrs a h.1, Ty.rawInstR_rawVarsIn hn hrs b h.2⟩
+    case tapp i as => exact ⟨h.1, Ty.rawInstRTys_rawVarsIn hn hrs as h.2⟩
 
-  theorem Ty.rawInstRTys_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length)
+  theorem Ty.rawInstRTys_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical)
       (as : List Ty) (h : Ty.RawVarsInList nr n pe as) : Ty.RawVarsInList 0 n pe (Ty.rawInstRTys rs as) := by
     cases as with
     | nil => trivial
-    | cons a as => exact ⟨Ty.rawInstR_rawVarsIn hn a h.1, Ty.rawInstRTys_rawVarsIn hn as h.2⟩
+    | cons a as => exact ⟨Ty.rawInstR_rawVarsIn hn hrs a h.1, Ty.rawInstRTys_rawVarsIn hn hrs as h.2⟩
 
-  theorem Eff.rawInstR_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length)
+  theorem Eff.rawInstR_rawVarsIn {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical)
       (e : Eff) (h : Eff.RawVarsIn nr n pe e) : Eff.RawVarsIn 0 n pe (Eff.rawInstR rs e) := by
     cases e with
     | mk a fs =>
-      refine ⟨fun i hi => h.1 i (by simpa using hi), Ty.rawInstRTys_rawVarsIn hn fs h.2.1, ?_⟩
+      refine ⟨fun i hi => h.1 i (by simpa using hi), Ty.rawInstRTys_rawVarsIn hn hrs fs h.2.1, ?_⟩
       intro x hx
       obtain ⟨y, hy, rfl⟩ := (Eff.instAtoms_spec rs a x).mp hx
       exact Atom.instR_wf_zero (h.2.2 y hy) hn
@@ -734,19 +734,19 @@ mutual
 end
 
 /-- `Ty.VarsIn` の範囲の変数の文脈 `nr` を、`nr` 個以上の閉じた範囲の具体化で 0 にする。 -/
-theorem Ty.instR_varsIn_zero {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length)
+theorem Ty.instR_varsIn_zero {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical)
     {t : Ty} (h : t.VarsIn nr n pe) : (t.instR rs).VarsIn 0 n pe :=
-  Ty.norm_rawVarsIn _ (Ty.rawInstR_rawVarsIn hn t (Ty.VarsIn.raw t h))
+  Ty.norm_rawVarsIn _ (Ty.rawInstR_rawVarsIn hn hrs t (Ty.VarsIn.raw t h))
 
 /-- 計算の最上位の効果でも同じである。 -/
-theorem Eff.instR_varsIn_zero {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length)
+theorem Eff.instR_varsIn_zero {nr n : Nat} {pe : Nat → Prop} {rs : List Scope.Domain.Range} (hn : nr ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical)
     {e : Eff} (h : Eff.VarsIn nr n pe e) : Eff.VarsIn 0 n pe (Eff.instR rs e) := by
   cases e with
   | mk a fs =>
     refine ⟨fun i hi => h.1 i (by simpa using hi), Ty.VarsInList.iff.mpr ?_, ?_⟩
     · intro t ht
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
-      exact Ty.instR_varsIn_zero hn (Ty.VarsInList.iff.mp h.2.1 u hu)
+      exact Ty.instR_varsIn_zero hn hrs (Ty.VarsInList.iff.mp h.2.1 u hu)
     · intro x hx
       obtain ⟨y, hy, rfl⟩ := (Eff.instAtoms_spec rs a x).mp hx
       exact Atom.instR_wf_zero (h.2.2 y hy) hn
@@ -885,24 +885,24 @@ def PrimSig.TargetRangesOnly (s : PrimSig) : Prop :=
 
 /-- 結果と効果は、範囲の変数の個数以上の閉じた列で具体化すれば、範囲の変数の文脈 0 で整形式である。 -/
 theorem PrimSig.inst_ret_eff_wf_zero {s : PrimSig} (hs : s.ScopedRanges) {rs : List Scope.Domain.Range}
-    (hn : s.nranges ≤ rs.length) :
+    (hn : s.nranges ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     Ty.WF 0 s.ntys (s.inst rs).ret ∧ Eff.WF 0 s.ntys (s.inst rs).eff :=
-  ⟨Ty.instR_wf_zero hn (Ty.VarsIn.wf _ hs.2.2.1), Eff.instR_wf_zero hn (Eff.VarsIn.wf _ hs.2.2.2)⟩
+  ⟨Ty.instR_wf_zero hn hrs (Ty.VarsIn.wf _ hs.2.2.1), Eff.instR_wf_zero hn hrs (Eff.VarsIn.wf _ hs.2.2.2)⟩
 
 /-- 個数の合う閉じた列で具体化した署名は、範囲の変数の文脈 0 で整形式である（`Ix.inst_wf_zero` の型への持ち上げ）。
 引数の型については、範囲の変数が最上位の対象の位置だけにあること（`TargetRangesOnly`）を要する。 -/
 theorem PrimSig.inst_wf_zero {s : PrimSig} (hs : s.ScopedRanges) (ht : s.TargetRangesOnly)
-    {rs : List Scope.Domain.Range} (hn : s.nranges ≤ rs.length) :
+    {rs : List Scope.Domain.Range} (hn : s.nranges ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     Ty.WFList 0 s.ntys (s.inst rs).params ∧ Ty.WF 0 s.ntys (s.inst rs).ret ∧ Eff.WF 0 s.ntys (s.inst rs).eff := by
-  refine ⟨?_, PrimSig.inst_ret_eff_wf_zero hs hn⟩
+  refine ⟨?_, PrimSig.inst_ret_eff_wf_zero hs hn hrs⟩
   apply Ty.WFList.iff.mpr
   intro t htm
   rw [PrimSig.inst_params] at htm
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp htm
   have hw := Ty.WFList.iff.mp (Ty.VarsInList.wf _ hs.2.1) p hp
   rcases ht p hp with hop | hin
-  · exact Ty.instTarget_wf_zero hn hw (Or.inl hop)
-  · exact Ty.instTarget_wf_zero hn hw (Or.inr (Ty.RangesIn.opaque p hin))
+  · exact Ty.instTarget_wf_zero hn hrs hw (Or.inl hop)
+  · exact Ty.instTarget_wf_zero hn hrs hw (Or.inr (Ty.RangesIn.opaque p hin))
 
 /-- `PrimSig.Scoped`（`sig_scoped`・`hsig` が読む形）は、範囲の変数の番号の上限で読む `ScopedRanges` を含む。 -/
 theorem PrimSig.Scoped.scopedRanges {s : PrimSig} (hs : s.Scoped) : s.ScopedRanges :=
@@ -928,9 +928,9 @@ theorem PrimSig.scoped_iff (s : PrimSig) :
 
 /-- `sig_scoped` の項目を、範囲の変数の個数以上の閉じた列で具体化した署名は、範囲の変数の文脈 0 で整形式である。 -/
 theorem PrimSig.Scoped.inst_wf_zero {s : PrimSig} (hs : s.Scoped) {rs : List Scope.Domain.Range}
-    (hn : s.nranges ≤ rs.length) :
+    (hn : s.nranges ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     Ty.WFList 0 s.ntys (s.inst rs).params ∧ Ty.WF 0 s.ntys (s.inst rs).ret ∧ Eff.WF 0 s.ntys (s.inst rs).eff :=
-  PrimSig.inst_wf_zero hs.scopedRanges hs.targetRangesOnly hn
+  PrimSig.inst_wf_zero hs.scopedRanges hs.targetRangesOnly hn hrs
 
 /-- 名前だけの（Top の）原子一つの効果は、どの具体化でも変わらない。 -/
 @[simp] theorem Eff.instR_single (rs : List Scope.Domain.Range) (l : EffName) :
@@ -955,16 +955,16 @@ theorem PrimSig.Scoped.vars_zero {s : PrimSig} (hs : s.Scoped) (h0 : s.nranges =
 /-- `PrimSig.Scoped` の項目を範囲の変数の個数以上の閉じた列で具体化した署名は、範囲の変数の文脈 0 で、宣言した
 型パラメータとエフェクト変数だけを使う（`Ty.VarsIn` の形。型代入の補題 `fnTy_substAt` の前提）。 -/
 theorem PrimSig.Scoped.inst_varsIn_zero {s : PrimSig} (hs : s.Scoped) {rs : List Scope.Domain.Range}
-    (hn : s.nranges ≤ rs.length) :
+    (hn : s.nranges ≤ rs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
     Ty.VarsInList 0 s.ntys (· < s.neffs) (s.inst rs).params ∧ Ty.VarsIn 0 s.ntys (· < s.neffs) (s.inst rs).ret ∧
       Eff.VarsIn 0 s.ntys (· < s.neffs) (s.inst rs).eff := by
-  refine ⟨Ty.VarsInList.iff.mpr ?_, Ty.instR_varsIn_zero hn hs.2.2.1, Eff.instR_varsIn_zero hn hs.2.2.2.1⟩
+  refine ⟨Ty.VarsInList.iff.mpr ?_, Ty.instR_varsIn_zero hn hrs hs.2.2.1, Eff.instR_varsIn_zero hn hrs hs.2.2.2.1⟩
   intro t ht
   rw [PrimSig.inst_params] at ht
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp ht
   rcases hs.2.2.2.2.1 p hp with ⟨o, ix, rfl⟩ | h0
   · have hw : ix.WF s.nranges := Ty.VarsInList.iff.mp hs.2.1 _ hp
-    exact Scope.Signature.Ix.inst_wf_zero hw hn
+    exact Scope.Signature.Ix.inst_wf_zero hw hn hrs
   · cases p with
     | «opaque» o ix =>
       simp only [Ty.instTarget, Ty.VarsIn] at h0 ⊢
@@ -989,6 +989,10 @@ theorem length (h : B.RangeAdmissible b s rs) : rs.length = s.nranges := h.1.len
 theorem wf (h : B.RangeAdmissible b s rs) : ∀ r ∈ rs, r.WF := h.1.wf
 
 theorem canonical (h : B.RangeAdmissible b s rs) : ∀ r ∈ rs, r.Canonical := h.2
+
+/-- 許容される列の各要素は整形式で正規形である（具体化した型の整形式性 `Ix.inst_wf_zero` の前提）。 -/
+theorem wf_canonical (h : B.RangeAdmissible b s rs) : ∀ r ∈ rs, r.WF ∧ r.Canonical :=
+  fun r hr => ⟨h.wf r hr, h.canonical r hr⟩
 
 theorem fits {i : Nat} {r : Scope.Domain.Range} {k : Scope.Domain.Kind} (h : B.RangeAdmissible b s rs)
     (hr : rs[i]? = some r) (hk : s.rkinds[i]? = some k) : r.FitsKind k := h.1.fits hr hk

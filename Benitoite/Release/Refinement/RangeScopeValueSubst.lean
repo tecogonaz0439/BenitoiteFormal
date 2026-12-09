@@ -9,7 +9,7 @@ namespace Benitoite.Release.Refinement
 noncomputable section
 
 private theorem ix_weaken {nr nr' : Nat} {ix : RangeIx}
-    (h : ix.WF nr) (hle : nr ≤ nr') : ix.WF nr' := by
+    (h : ix.Bound nr) (hle : nr ≤ nr') : ix.Bound nr' := by
   cases ix with
   | fixed r => trivial
   | rvar i => exact Nat.lt_of_lt_of_le h hle
@@ -56,8 +56,8 @@ private theorem rows_weaken {nr nr' : Nat} {es : List Eff}
     ∀ e ∈ es, e.RangesScoped nr' := fun e he => eff_weaken e (h e he) hle
 
 private theorem ixs_weaken {nr nr' : Nat} {rs : List RangeIx}
-    (h : ∀ ix ∈ rs, ix.WF nr) (hle : nr ≤ nr') :
-    ∀ ix ∈ rs, ix.WF nr' := fun ix hi => ix_weaken (h ix hi) hle
+    (h : ∀ ix ∈ rs, ix.Bound nr) (hle : nr ≤ nr') :
+    ∀ ix ∈ rs, ix.Bound nr' := fun ix hi => ix_weaken (h ix hi) hle
 
 private theorem kind_weaken {nr nr' : Nat} (k : BuilderKind)
     (h : k.RangesScoped nr) (hle : nr ≤ nr') : k.RangesScoped nr' := by

@@ -149,7 +149,7 @@ private theorem reply_safe {P B Ψ k out ws} (hp : HasFile P)
     cases k with
     | http => exact HttpResponse.annotation (hd rfl)
     | text | bytes | unit => exact ⟨trivial,trivial,trivial⟩
-  have he := (ScopeDelta.checked_annotation (P := P) k.errorName (.absolute .top)).1
+  have he := (ScopeDelta.checked_annotation (P := P) k.errorName (.absolute .top) ⟨trivial,trivial⟩).1
   have ka : Ty.HasKind P [] k.type .value := by
     cases k <;> try trivial
     have ar : P.DataArity "Http.Response" 0 := ((hd rfl) response (by simp)).1

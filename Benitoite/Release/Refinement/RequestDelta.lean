@@ -141,7 +141,7 @@ def delta (b : PrimName) (ts : List Ty) (es : List Eff) (rs : List RangeExpr) (w
     match rs with | [r] => some (run r ws) | _ => none
   else ScopeDelta.delta b ts es rs ws
 
-private theorem error_reply {P B Ψ r ws v} (hp : HasHttp P)
+private theorem error_reply {P B Ψ r ws v} (hp : HasHttp P) (hr : r.WF ∧ r.Canonical)
     (safe : HasTypeVQ P B Ψ Qempty [] [] [] v requestCheckErrorTy ∧ v.Ground ∧ ∀ σ, v.Adequate σ) :
     Outcome.Typed P B Ψ (error r v) (.data "Result" (checkTys r)) ∧
       AdequateResult ws (error r v) ∧
@@ -149,19 +149,19 @@ private theorem error_reply {P B Ψ r ws v} (hp : HasHttp P)
   have he := (hp requestCheckError (by simp [http])).1
   have h := ScopeDelta.result_safe (Ψ := Ψ) (ws := ws)
     (a := .opaque "Http.RequestIn" (.fixed r)) (e := requestCheckErrorTy) hp.file false
-    (ScopeDelta.checked_annotation "Http.RequestIn" r).1
+    (ScopeDelta.checked_annotation "Http.RequestIn" r hr).1
     ⟨trivial,trivial,⟨⟨0,he,rfl⟩,trivial⟩⟩ trivial ⟨TyCon.arity_data he,trivial⟩
     rfl rfl (by intro b c d h; cases h) (by intro b c d h; cases h)
     safe.1 safe.2.1 (by intro σ _ _; exact safe.2.2 σ)
   exact ⟨h.1,h.2.1,by intro w hw; cases hw; exact h.2.2.1,h.2.2.2⟩
 
-private theorem scope_reply {P B Ψ r ws v} (hp : HasHttp P)
+private theorem scope_reply {P B Ψ r ws v} (hp : HasHttp P) (hr : r.WF ∧ r.Canonical)
     (safe : HasTypeVQ P B Ψ Qempty [] [] [] v atErrorType ∧ v.Ground ∧ ∀ σ, v.Adequate σ) :
     Outcome.Typed P B Ψ (error r (scopeError v)) (.data "Result" (checkTys r)) ∧
       AdequateResult ws (error r (scopeError v)) ∧
       (∀ w, error r (scopeError v) = .val w → w.Ground) ∧ ∀ n, error r (scopeError v) ≠ .exit n := by
   have h := scopeError_safe hp safe.1 safe.2.1
-  exact error_reply hp ⟨h.1,h.2.1,fun σ => h.2.2 σ (safe.2.2 σ)⟩
+  exact error_reply hp hr ⟨h.1,h.2.1,fun σ => h.2.2 σ (safe.2.2 σ)⟩
 
 private theorem static_safe {P B Ψ} (hp : HasHttp P) (pattern : String) (lo hi : Integer64Value) (req : Val)
     (checked : Checked.Scope.CheckedEndpoint) (endpoint : Endpoint) (r : RangeExpr) :
@@ -179,6 +179,7 @@ private theorem static_safe {P B Ψ} (hp : HasHttp P) (pattern : String) (lo hi 
 theorem run_safe {P B Ψ} (hp : HasHttp P)
     (hk : B.valKind "Http.RequestIn" = some .endpoint)
     (hc : B.valContent "Http.RequestIn" = some clientRequestTy) (r : RangeExpr) (ws : List Val)
+    (hr : r.WF ∧ r.Canonical)
     (typed : HasTypeVsQ P B Ψ Qempty [] [] [] ws
       [.base .string,.base .integer,.base .integer,clientRequestTy]) :
     Outcome.Typed P B Ψ (run r ws) (.data "Result" (checkTys r)) ∧
@@ -191,16 +192,16 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
       split
       · rename_i hg
         split
-        · exact error_reply hp (invalidUrl_safe hp)
+        · exact error_reply hp hr (invalidUrl_safe hp)
         · rename_i shape hs
           rcases shape with ⟨host,port⟩
           split
           · rename_i endpoint ht
             split
-            · exact scope_reply hp (ScopeDelta.error_safe hp.file _ _ _ _ _ _ ScopeDelta.text.ENDPOINT_PATTERN)
+            · exact scope_reply hp hr (ScopeDelta.error_safe hp.file _ _ _ _ _ _ ScopeDelta.text.ENDPOINT_PATTERN)
             · rename_i p _
               split
-              · exact scope_reply hp (ScopeDelta.error_safe hp.file _ _ _ _ _ _)
+              · exact scope_reply hp hr (ScopeDelta.error_safe hp.file _ _ _ _ _ _)
               · rename_i checked _
                 cases r with
                 | absolute bound =>
@@ -211,19 +212,19 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
                     have h := ScopeDelta.result_safe (Ψ := Ψ)
                       (a := .opaque "Http.RequestIn" (.fixed (.absolute bound))) (e := requestCheckErrorTy)
                       (ws := [.const (.string pattern),.const (.integer lo),.const (.integer hi),req]) hp.file true
-                      (ScopeDelta.checked_annotation "Http.RequestIn" (.absolute bound)).1
+                      (ScopeDelta.checked_annotation "Http.RequestIn" (.absolute bound) hr).1
                       ⟨trivial,trivial,⟨⟨0,he,rfl⟩,trivial⟩⟩ trivial ⟨TyCon.arity_data he,trivial⟩
                       rfl rfl (by intro b c d he; cases he) (by intro b c d he; cases he)
-                      (HasTypeVQ.checkedRequest_opaque hk hc reqTyped hg ht hm)
+                      (HasTypeVQ.checkedRequest_opaque hk hc reqTyped hg ht hm hr)
                       (by change req.Ground; exact groundVal_ground hg)
                       (by intro σ _ had; exact had req (by simp))
                     exact ⟨h.1,h.2.1,by intro v hv; cases hv; exact h.2.2.1,h.2.2.2⟩
-                  · exact scope_reply hp (static_safe hp _ _ _ _ _ _ _)
+                  · exact scope_reply hp hr (static_safe hp _ _ _ _ _ _ _)
                 | based _ _ | secrets =>
-                  exact scope_reply hp (static_safe hp _ _ _ _ _ _ _)
-          · exact scope_reply hp (ScopeDelta.invalidTarget_safe hp.file _ _)
-      · exact error_reply hp (invalidUrl_safe hp)
-  · exact error_reply hp (invalidUrl_safe hp)
+                  exact scope_reply hp hr (static_safe hp _ _ _ _ _ _ _)
+          · exact scope_reply hp hr (ScopeDelta.invalidTarget_safe hp.file _ _)
+      · exact error_reply hp hr (invalidUrl_safe hp)
+  · exact error_reply hp hr (invalidUrl_safe hp)
 
 private theorem instantiated (r : RangeExpr) :
     instantiatedTel (Tel.instR [r] ScopeSignatures.checkRequestIn.tel) [] [] =
@@ -265,7 +266,7 @@ theorem response {P B Ψ ts es rs ws a e} (hp : HasHttp P)
   subst a
   have typed : HasTypeVsQ P B Ψ Qempty [] [] [] ws
       [.base .string,.base .integer,.base .integer,clientRequestTy] := all.1
-  have h := run_safe hp hk hc r ws typed
+  have h := run_safe hp hk hc r ws (args.ranges.2.2.1 r (by simp)) typed
   exact ⟨run r ws,by simp [delta],h.2.2.2,h.1,h.2.1,h.2.2.1⟩
 
 /-- 共通16行の同じ lookup と δ から、全ての具体化と実入力の契約を得る。 -/

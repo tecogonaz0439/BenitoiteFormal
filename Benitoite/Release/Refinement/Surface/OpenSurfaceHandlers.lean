@@ -43,9 +43,9 @@ theorem clauseSig_rangeEff {P B e o sg} (h : ClauseSig P B e o sg) (rs : List Ra
   | cons r rs =>
     obtain ⟨S, hS, hop, hr, hu⟩ := h
     refine ⟨S, ?_, hop, hr, hu⟩
-    rcases hS with htop | ⟨b, s, l, ho, hs, hl, hrows, hmem, honly⟩
+    rcases hS with htop | ⟨b, s, l, ho, hs, hl, ⟨hrows, hmem, honly⟩, hSw, hSc⟩
     · exact Or.inl htop
-    · refine Or.inr ⟨b, s, l, ho, hs, hl, ?_, ?_, ?_⟩
+    · refine Or.inr ⟨b, s, l, ho, hs, hl, ⟨?_, ?_, ?_⟩, hSw, hSc⟩
       · intro i hi
         apply hrows i
         change ((Eff.rawMapRanges (rangeAt 0 (r :: rs)) e).norm).mem (.rho i) at hi

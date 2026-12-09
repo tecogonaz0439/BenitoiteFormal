@@ -8,22 +8,8 @@ def RangeExpr.FitsKind (r : RangeExpr) (k : Scope.Domain.Kind) : Prop := match r
   | .absolute r => r.FitsKind k
   | .based _ _ | .secrets => k = .path
 
-def RangeExpr.WF : RangeExpr → Prop
-  | .absolute r => r.WF
-  | .based _ p => (Scope.Domain.Range.path p).WF
-  | .secrets => True
-
-def RangeExpr.Canonical : RangeExpr → Prop
-  | .absolute r => r.Canonical
-  | .based _ p => (Scope.Domain.Range.path p).Canonical
-  | .secrets => True
-
 instance (r : RangeExpr) (k : Kind) : Decidable (r.FitsKind k) := by
   cases r <;> unfold RangeExpr.FitsKind <;> infer_instance
-instance (r : RangeExpr) : Decidable r.WF := by
-  cases r <;> unfold RangeExpr.WF <;> infer_instance
-instance (r : RangeExpr) : Decidable r.Canonical := by
-  cases r <;> unfold RangeExpr.Canonical <;> infer_instance
 
 def PathEnv.Valid (σ : PathEnv) : Prop :=
   PathWordWF σ.root ∧ PathWordWF σ.cwd ∧ PathWordWF σ.home ∧

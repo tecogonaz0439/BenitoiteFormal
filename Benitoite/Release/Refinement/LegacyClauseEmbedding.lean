@@ -25,7 +25,11 @@ theorem cons_case {K P0 B0 B κ Ψ Q C Γ R eb o n k m cs t e sg L}
     LegacyJudgment.Embedded K P0 B (.clauses κ Ψ Q C Γ R eb (.mk o n k m :: cs) t e L) := by
   intro Φ
   obtain ⟨S,ix,lookup⟩ := signature
-  have wf := legacy_opSig_wf (reg.2.1.signature_wf lookup)
+  have hS : S.WF ∧ S.Canonical := by
+    rcases ix with rfl | ⟨_, _, _, _, _, _, _, hw⟩
+    · exact ⟨trivial, trivial⟩
+    · exact hw
+  have wf := legacy_opSig_wf (reg.2.1.signature_wf lookup hS)
   have ht := (reg.2.2.1 t (by simp)).2.1
   have he := (reg.2.2.2.1 e (by simp)).2.1.2.2.2.2
   apply HasTypeClausesQ.cons (tables.clauseSig ⟨S,ix,lookup⟩)

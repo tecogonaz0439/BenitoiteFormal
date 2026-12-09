@@ -251,13 +251,14 @@ theorem projectRule_index (run : List Range → List Refinement.Val → Option R
 theorem target_hasTypeV {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred} {v : Refinement.Val} {t : Target} {S : Range} {name : OpaqueName} {kd : Scope.Domain.Kind}
     (ht : v.target? = some t) (hk : B.valKind name = some kd) (htk : t.kind = kd) (hm : S.Mem t)
+    (hSwf : S.WF ∧ S.Canonical)
     (hc : (v = .checked t ∧ B.valContent name = none) ∨
       ∃ req A, v = .checkedRequest t req ∧ kd = .endpoint ∧ B.valContent name = some A ∧
         HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧ req.reqTarget = some t) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
   rcases hc with ⟨rfl, hn⟩ | ⟨req, A, rfl, rfl, hA, hreq, hg, hr⟩
-  · exact .V_Checked hk hn ⟨htk, hm⟩
-  · exact .V_CheckedRequest hk hA hreq hg hr ⟨htk, hm⟩
+  · exact .V_Checked hk hn ⟨htk, hm⟩ hSwf
+  · exact .V_CheckedRequest hk hA hreq hg hr ⟨htk, hm⟩ hSwf
 
 /-- 接続定理の型付けの系。狭い契約（Top でない S）を受理した射影・拡大の呼び出しの引数の値は、名前 name の種類が S の
 種類と同じで、値の形と保持する内容が型付けの規則の前提を満たせば、核の入力の型 `name[S]` を持つ。 -/
@@ -271,7 +272,7 @@ theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T 
     (hxs : contractOrder positions (lowerArgs (argsKey k (.primName b ts es (fixedRanges rs))) args) = some [.loc i])
     {rule : ScopeRule Refinement.Val} (hrule : T.ruleAt k = some rule) (hidx : ∀ a, rule.index [a] = [argIndex a])
     {v : Refinement.Val} (found : env'[i]? = some (some v))
-    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top)
+    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top) (hSwf : S.WF ∧ S.Canonical)
     {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred}
     {name : OpaqueName} {kd : Scope.Domain.Kind} (hk : B.valKind name = some kd) (hfit : S.kind? = some kd)
@@ -287,7 +288,7 @@ theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T 
   have hkind : S.kind? = some t.kind := Range.kind_of_mem hmS hSne
   rw [hfit] at hkind
   cases hkind
-  exact target_hasTypeV ht hk rfl hmS (hc t ht)
+  exact target_hasTypeV ht hk rfl hmS hSwf (hc t ht)
 
 /-- `scope_local_typed` の系。値の形と保持する内容の前提を、引数の値の型付け（名前 name の範囲付きの型を保持する型）から
 得る。保持する対象と範囲の文脈を持つ値（`checkedAt`）は除く（その型付けは文脈の証人を要る）。 -/
@@ -301,7 +302,7 @@ theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option R
     (hxs : contractOrder positions (lowerArgs (argsKey k (.primName b ts es (fixedRanges rs))) args) = some [.loc i])
     {rule : ScopeRule Refinement.Val} (hrule : T.ruleAt k = some rule) (hidx : ∀ a, rule.index [a] = [argIndex a])
     {v : Refinement.Val} (found : env'[i]? = some (some v))
-    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top)
+    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top) (hSwf : S.WF ∧ S.Canonical)
     {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred}
     {name : OpaqueName} {kd : Scope.Domain.Kind} (hk : B.valKind name = some kd) (hfit : S.kind? = some kd)
@@ -309,7 +310,7 @@ theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option R
     (hv : HasTypeVQ P B Ψ Q' C' Γ' Φ' v A) (hA : A.Holds name kd ix)
     (hnotAt : ∀ r snap t req, v ≠ .checkedAt r snap t req) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
-  refine scope_local_typed hT hacc hreach hxs hrule hidx found hS hSne hk hfit ?_
+  refine scope_local_typed hT hacc hreach hxs hrule hidx found hS hSne hSwf hk hfit ?_
   intro t ht
   cases v with
   | checked t' =>
@@ -342,7 +343,7 @@ theorem scope_local_typed_of_typed_extend {ok : ConName} {pattern : String → O
     (hxs : contractOrder positions (lowerArgs (argsKey k (.primName b ts es (fixedRanges rs))) args) = some [.loc i])
     {rule : ScopeRule Refinement.Val} (hrule : T.ruleAt k = some rule) (hidx : ∀ a, rule.index [a] = [argIndex a])
     {v : Refinement.Val} (found : env'[i]? = some (some v))
-    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top)
+    {S : Range} (hS : rs[0]? = some S) (hSne : S ≠ .top) (hSwf : S.WF ∧ S.Canonical)
     {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ Ψ' : StoreTy} {Q : NoFailCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred}
     {name : OpaqueName} {kd : Scope.Domain.Kind} (hk : B.valKind name = some kd) (hfit : S.kind? = some kd)
@@ -351,7 +352,7 @@ theorem scope_local_typed_of_typed_extend {ok : ConName} {pattern : String → O
     (hv : HasTypeVQ P B Ψ' Q' C' Γ' Φ' v A) (hA' : A.Holds name kd ix)
     (hnotAt : ∀ r snap t req, v ≠ .checkedAt r snap t req) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
-  refine scope_local_typed hT hacc hreach hxs hrule hidx found hS hSne hk hfit ?_
+  refine scope_local_typed hT hacc hreach hxs hrule hidx found hS hSne hSwf hk hfit ?_
   intro t ht
   cases v with
   | checked t' =>

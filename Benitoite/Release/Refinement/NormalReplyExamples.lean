@@ -410,7 +410,7 @@ private theorem call_typed {b s} (hl : modelBuiltins.sig b = some s) (hs : s = p
     rcases hs with rfl | rfl
     all_goals
       constructor
-      · exact ((model_core.sig_scoped _ _ hl).inst (rs := []) rfl).2.2.2.wf
+      · exact ((model_core.sig_scoped _ _ hl).inst (rs := []) rfl (by simp)).2.2.2.wf
       · intro a ha; cases ha
       · exact ⟨rfl,by intro i a k ha hk; cases ha⟩
       · intro e he; cases he
@@ -498,7 +498,7 @@ private theorem at_admissible : AtCallAdmissible modelProgram modelBuiltins Stor
     .path "Example.path" resultShape none (.scopePattern (.absolute .top)) (.const (.string "/"))
     (.fixed (.absolute .top)) := by
   refine .mk shape_declared rfl (by intro v hv; cases hv)
-    (.V_ScopePattern (by decide) (by decide) (by decide)) (Or.inl ⟨rfl,rfl⟩) (.V_Const trivial) trivial ?_
+    (.V_ScopePattern (by decide) (by decide) (by decide)) (Or.inl ⟨rfl,rfl⟩) (.V_Const trivial) ⟨by decide,by decide⟩ ?_
   intro r hr
   cases hr
   exact ⟨by decide,by decide,by decide⟩
@@ -511,7 +511,7 @@ example : AtCallAdmissible modelProgram modelBuiltins StoreTy.empty Qempty [] []
       (.const (.string "/**")) (.const (.string "/")) (.fixed (.absolute .top)) none
       (.absolute (.path (.tree []))) (.absolute (.path [])) (.absolute .top) := by
   refine ⟨.text shape_declared rfl (by intro v hv; cases hv) (.V_Const trivial) (Or.inl ⟨rfl,rfl⟩)
-    (.V_Const trivial) trivial ?_,
+    (.V_Const trivial) ⟨by decide,by decide⟩ ?_,
     AtPrepared.of_absolute rfl rfl (by decide +kernel) (by decide +kernel) ⟨by decide,by decide,by decide⟩⟩
   intro r hr
   cases hr

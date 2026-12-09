@@ -34,6 +34,8 @@ private theorem result_annotation (Γ : Ctx) : Ty.Annotation program [] Γ resul
 private theorem arguments (wide : Bool) (Ψ : StoreTy) :
     BuiltinArgs program B Ψ "File.readTextIn" ScopeSignatures.readTextIn [] [] [range wide]
       [.checked target] result (effect wide) := by
+  have hrw : (range wide).WF ∧ (range wide).Canonical := by
+    cases wide <;> exact ⟨by decide,by decide⟩
   constructor
   · constructor
     · rfl
@@ -56,18 +58,18 @@ private theorem arguments (wide : Bool) (Ψ : StoreTy) :
     · simp [ScopeSignatures.readTextIn,ioIn,PrimSig.tel,signatureTel,Tel.instR,Tel.substRAt,
         Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,Eff.rawMapRanges,
         Ty.WF,Ty.WFList,Tel.WF,Tel.norm,Ty.norm,Eff.norm,Eff.WF,Eff.Canonical,
-        RangeIx.inst,RangeIx.WF]
+        RangeIx.inst,RangeIx.WF,hrw]
     · simp [TypeAnnotations]
     · exact ⟨rfl,by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
     · simp
     · rw [instantiated]
-      exact ⟨by trivial,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
+      exact ⟨⟨hrw,by trivial⟩,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
     · simp
     · simp
   · rw [instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl (by cases wide <;> decide)) ?_
+    refine .param ⟨hrw,trivial,trivial⟩
+      (HasTypeVQ.checked_opaque rfl rfl (by cases wide <;> decide) (by cases wide <;> decide)) ?_
     simp only [Tel.bind_done]
     have hb : result.bind (Tel.argumentsEnv (.checked target)) = result := by
       simp [result,Ty.bind,Ty.rawBind,rawBindTys,Tel.argumentsEnv,Ty.norm,Ty.normTys,RangeIx.inst]

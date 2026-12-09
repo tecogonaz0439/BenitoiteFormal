@@ -64,9 +64,9 @@ mutual
     | .V_ExternalHandle h td h0 h1 h2 h3 h4 => exact .V_ExternalHandle h td h0 h1 h2 h3 h4
     | .V_PathBases h0 => exact .V_PathBases h0
     | .V_ScopePattern h0 h1 h2 => exact .V_ScopePattern h0 h1 h2
-    | .V_Checked h0 h1 h2 => exact .V_Checked (fields.kinds ▸ h0) (fields.content ▸ h1) h2
-    | .V_CheckedRequest h0 h1 h2 h3 h4 h5 => exact .V_CheckedRequest (fields.kinds ▸ h0) (fields.content ▸ h1) (h2.of_fields fields) h3 h4 h5
-    | .V_CheckedAt h0 => exact .V_CheckedAt (h0.of_fields fields)
+    | .V_Checked h0 h1 h2 hrwf => exact .V_Checked (fields.kinds ▸ h0) (fields.content ▸ h1) h2 hrwf
+    | .V_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .V_CheckedRequest (fields.kinds ▸ h0) (fields.content ▸ h1) (h2.of_fields fields) h3 h4 h5 hrwf
+    | .V_CheckedAt h0 hrwf => exact .V_CheckedAt (h0.of_fields fields) hrwf
     | .V_AtError h0 => exact .V_AtError h0
     | .V_Map h0 h1 h2 h3 h4 h5 => exact .V_Map (h0.of_fields fields) (h1.of_fields fields) h2 (fields.sat ▸ h3) h4 h5
     | .V_Set h0 h1 h2 => exact .V_Set (h0.of_fields fields) (fields.sat ▸ h1) h2

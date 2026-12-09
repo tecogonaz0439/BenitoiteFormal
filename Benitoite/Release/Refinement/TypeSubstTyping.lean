@@ -198,10 +198,10 @@ theorem case_V_Checked :
   {target : Benitoite.Scope.Domain.Target},
   B.valKind o = some k →
     B.valContent o = none →
-      Benitoite.Scope.Domain.Range.MemK k range target →
+      Benitoite.Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical →
         VGoal P B Ψ Q C Γ Φ (Val.checked target) (Ty.scoped o k (RangeIx.fixed (RangeExpr.absolute range))) := by
-  intro Ψ Q C Γ Φ o k range target hk hn hm C0 C1 us fs Q' hC hf hi hc hq
-  exact .V_Checked hk hn hm
+  intro Ψ Q C Γ Φ o k range target hk hn hm hrwf C0 C1 us fs Q' hC hf hi hc hq
+  exact .V_Checked hk hn hm hrwf
 
 theorem case_V_CheckedRequest :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
@@ -213,21 +213,22 @@ theorem case_V_CheckedRequest :
         groundVal req = true →
           req.reqTarget = some target →
             Benitoite.Scope.Domain.Range.MemK Benitoite.Scope.Domain.Kind.endpoint range target →
+              range.WF ∧ range.Canonical →
               VGoal P B Ψ Benitoite.Release.Qempty [] [] [] req T.norm →
                 VGoal P B Ψ Q C Γ Φ (Val.checkedRequest target req)
                   (Ty.scoped o Benitoite.Scope.Domain.Kind.endpoint (RangeIx.fixed (RangeExpr.absolute range))) := by
-  intro Ψ Q C Γ Φ o range target req T hk hn hv hg ht hm ih C0 C1 us fs Q' hC hf hi hc hq
-  exact .V_CheckedRequest hk hn hv hg ht hm
+  intro Ψ Q C Γ Φ o range target req T hk hn hv hg ht hm hrwf ih C0 C1 us fs Q' hC hf hi hc hq
+  exact .V_CheckedRequest hk hn hv hg ht hm hrwf
 
 theorem case_V_CheckedAt :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
   {o : Benitoite.Release.OpaqueName} {k : Benitoite.Scope.Domain.Kind} {range : RangeExpr} {snapshot : Option PathEnv}
   {target : Benitoite.Scope.Domain.Target} {request : Option Val},
-  CheckedWitness P B Ψ o k range snapshot target request →
+  CheckedWitness P B Ψ o k range snapshot target request → range.WF ∧ range.Canonical →
     CheckedWitness P B Ψ o k range snapshot target request →
       VGoal P B Ψ Q C Γ Φ (Val.checkedAt range snapshot target request) (Ty.scoped o k (RangeIx.fixed range)) := by
-  intro Ψ Q C Γ Φ o k range snapshot target request hw ih C0 C1 us fs Q' hC hf hi hc hq
-  exact .V_CheckedAt ih
+  intro Ψ Q C Γ Φ o k range snapshot target request hw hrwf ih C0 C1 us fs Q' hC hf hi hc hq
+  exact .V_CheckedAt ih hrwf
 
 theorem case_V_AtError :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {shape : ResultShape}
@@ -1389,12 +1390,12 @@ VGoal P B z0 z1 z2 z3 z4 z5 z6 := by
       exact @case_V_PathBases P B _ _ _ _ _ _ x6
     | @HasTypeVQ.V_ScopePattern _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact @case_V_ScopePattern P B _ _ _ _ _ _ _ x7 x8 x9
-    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-      exact @case_V_Checked P B _ _ _ _ _ _ _ _ _ x9 x10 x11
-    | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 =>
-      exact @case_V_CheckedRequest P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 x14 x15 (@deriveV _ _ _ _ _ _ _ _ _ (x12))
-    | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-      exact @case_V_CheckedAt P B _ _ _ _ _ _ _ _ _ _ _ x11 (@deriveWitness _ _ _ _ _ _ _ _ _ (x11))
+    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
+      exact @case_V_Checked P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12
+    | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 =>
+      exact @case_V_CheckedRequest P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 x14 x15 x16 (@deriveV _ _ _ _ _ _ _ _ _ (x12))
+    | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
+      exact @case_V_CheckedAt P B _ _ _ _ _ _ _ _ _ _ _ x11 x12 (@deriveWitness _ _ _ _ _ _ _ _ _ (x11))
     | @HasTypeVQ.V_AtError _ _ x0 x1 x2 x3 x4 x5 x6 x7 =>
       exact @case_V_AtError P B _ _ _ _ _ _ _ x7
     | @HasTypeVQ.V_Map _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>

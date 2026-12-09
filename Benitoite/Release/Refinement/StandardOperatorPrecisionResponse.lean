@@ -299,7 +299,7 @@ theorem instantiated_nil (t : Tel) : instantiatedTel t [] [] = Tel.norm t := by
 
 theorem signature_instance (P : Program) (entry : Entry) :
     SignatureInstance P [] [] (Tel.instR [] entry.signature.tel) [] [] [] := by
-  have formed := (signature_scoped P entry).inst (rs := []) rfl
+  have formed := (signature_scoped P entry).inst (rs := []) rfl (by simp)
   have ann := formed.2.2.2
   constructor
   · exact ann.wf

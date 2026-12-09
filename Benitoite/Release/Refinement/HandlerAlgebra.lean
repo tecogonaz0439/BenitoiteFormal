@@ -97,9 +97,9 @@ theorem ClauseSig.same_atoms {P B e f o sg} (h : ClauseSig P B e o sg) (he : f.a
     ClauseSig P B f o sg := by
   obtain ⟨S,hS,hs,hr,hu⟩ := h
   refine ⟨S,?_,hs,hr,hu⟩
-  rcases hS with hS|⟨b,s,l,ho,hb,hl,hr⟩
+  rcases hS with hS|⟨b,s,l,ho,hb,hl,hr,hw⟩
   · exact Or.inl hS
-  · exact Or.inr ⟨b,s,l,ho,hb,hl,by simpa only [Eff.ClauseRangeIs,Eff.mem,Eff.test,he] using hr⟩
+  · exact Or.inr ⟨b,s,l,ho,hb,hl,by simpa only [Eff.ClauseRangeIs,Eff.mem,Eff.test,he] using hr,hw⟩
 
 theorem ClauseSig.shift_values {P B e o sg} (h : ClauseSig P B e o sg) (k c : Nat) :
     ClauseSig P B (e.shiftV k c) o sg := h.same_atoms (by cases e; rfl)
@@ -165,7 +165,7 @@ private theorem shift_var_aux {P B Ψ Q C Γ Φ v a}
       (by simpa only [hm.length] using hw) (hm.entails he) (hda.shiftTypes hm hC) (hdp.shiftTypes hm)
   | .V_Const _ | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ | .V_PathBases _
-  | .V_ScopePattern _ _ _ | .V_Checked _ _ _ | .V_CheckedRequest _ _ _ _ _ _ | .V_CheckedAt _ | .V_AtError _
+  | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ | .V_AtError _
   | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ | .V_Raise .. | .V_LocRef _ _
   | .V_LocLazy _ _ | .V_Bytes _ | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ | .V_List _ _ _ _ =>
     intro i he; cases he

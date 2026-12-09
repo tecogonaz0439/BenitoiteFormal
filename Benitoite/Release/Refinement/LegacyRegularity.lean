@@ -156,12 +156,14 @@ inductive LegacyRule (K : DeclarationKinds) (P0 : Benitoite.Release.Program)
       {C : List Benitoite.Release.TParam} {Γ o R t} :
       B0.valKind o = some t.kind →
       R.Mem t →
+      R.WF ∧ R.Canonical →
       LegacyRule K P0 B0 (.value κ Ψ Q C Γ (.checked t) (.opaque o (.fixed R))) []
   | V_CheckedRequest {κ : KindCtx} {Ψ : Benitoite.Release.StoreTy} {Q : Benitoite.Release.NoFailCtx}
       {C : List Benitoite.Release.TParam} {Γ o R t req T} :
       B0.valKind o = some t.kind →
       R.Mem t →
       B0.valContent o = some T →
+      R.WF ∧ R.Canonical →
       LegacyRule K P0 B0 (.value κ Ψ Q C Γ (.checkedRequest t req) (.opaque o (.fixed R))) [(.value [] Ψ Benitoite.Release.Qempty [] [] req T)]
   | Vs_nil {κ : KindCtx} {Ψ : Benitoite.Release.StoreTy} {Q : Benitoite.Release.NoFailCtx}
       {C : List Benitoite.Release.TParam} {Γ} :
@@ -311,8 +313,8 @@ theorem LegacyRule.old (K : DeclarationKinds) (P0 : Benitoite.Release.Program)
   | @V_Dict κ Ψ Q C Γ i ts vs id p0 p1 => exact Benitoite.Release.HasTypeVQ.V_Dict p0 p1 (hc (.values κ Ψ Q C Γ vs (id.dictTys.map (Benitoite.Release.Ty.subst ts []))) (by simp))
   | @V_Super κ Ψ Q C Γ v cl τ cd s p0 p1 => exact Benitoite.Release.HasTypeVQ.V_Super (hc (.value κ Ψ Q C Γ v (.dict cl τ)) (by simp)) p0 p1
   | @V_Sub κ Ψ Q C Γ v a a' p0 p1 => exact Benitoite.Release.HasTypeVQ.V_Sub (hc (.value κ Ψ Q C Γ v a) (by simp)) p0 p1
-  | @V_Checked κ Ψ Q C Γ o R t p0 p1 => exact Benitoite.Release.HasTypeVQ.V_Checked p0 p1
-  | @V_CheckedRequest κ Ψ Q C Γ o R t req T p0 p1 p2 => exact Benitoite.Release.HasTypeVQ.V_CheckedRequest p0 p1 p2 (hc (.value [] Ψ Benitoite.Release.Qempty [] [] req T) (by simp))
+  | @V_Checked κ Ψ Q C Γ o R t p0 p1 p2 => exact Benitoite.Release.HasTypeVQ.V_Checked p0 p1 p2
+  | @V_CheckedRequest κ Ψ Q C Γ o R t req T p0 p1 p2 p3 => exact Benitoite.Release.HasTypeVQ.V_CheckedRequest p0 p1 p2 (hc (.value [] Ψ Benitoite.Release.Qempty [] [] req T) (by simp)) p3
   | @Vs_nil κ Ψ Q C Γ => exact Benitoite.Release.HasTypeVsQ.nil
   | @Vs_cons κ Ψ Q C Γ v vs a as => exact Benitoite.Release.HasTypeVsQ.cons (hc (.value κ Ψ Q C Γ v a) (by simp)) (hc (.values κ Ψ Q C Γ vs as) (by simp))
   | @Each_nil κ Ψ Q C Γ a => exact Benitoite.Release.HasTypeEachQ.nil

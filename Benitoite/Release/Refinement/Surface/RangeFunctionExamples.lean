@@ -135,21 +135,21 @@ theorem inspect_primitiveAdmissible (k : Kind) (Γ : Ctx) (Q : NoFailCtx) :
       signatureTel, Tel.RowsIn, Ty.RowsIn, Ty.RowsInList, Eff.RowsIn, Eff.empty]
 
 theorem inspect_signatureInstance (P : Refinement.Program) (k : Kind) (Γ : Ctx)
-    (r : RangeExpr) :
+    (r : RangeExpr) (hr : r.WF ∧ r.Canonical) :
     SignatureInstance P [] Γ (Tel.instR [r] (inspectSig k).tel) [] [] [] := by
   constructor
   · simp [inspectSig_tel, inspectTel, targetTy, Tel.instR, Tel.substRAt,
       Tel.mapRanges, Tel.rawMapRanges, Ty.rawMapRanges, Eff.rawMapRanges,
       empty_atoms, mapIx, rangeAt, Eff.empty, Tel.norm, Ty.norm,
       Ty.normTys, Eff.norm, Ty.WF, Tel.WF, Ty.WFList, RangeIx.WF,
-      Eff.WF, Eff.Canonical]
+      Eff.WF, Eff.Canonical, hr]
   · simp [TypeAnnotations]
   · exact ⟨rfl, by intro i a kind h; cases h⟩
   · simp [RowAnnotations]
   · simp
   · rw [inspect_instTel]
     constructor
-    all_goals simp [inspectTel, targetTy, Ty.WF, Tel.WF, Ty.WFList,
+    all_goals simp [inspectTel, targetTy, Ty.WF, Tel.WF, Ty.WFList, hr,
       RangeIx.WF, Eff.WF, Eff.empty, Eff.Canonical, Eff.norm,
       Ty.Sorted, Tel.Sorted, sortedTys, sortedEff, Ty.Declared,
       Tel.Declared, declaredTys, declaredEff]
@@ -188,6 +188,7 @@ theorem inspect_openSignature (k : Kind) (Γ : Ctx) :
   intro σ
   rw [instance_val σ]
   exact inspect_signatureInstance _ k _ _
+    (σ.property.2.2 (instanceRange σ) (by rw [instance_val σ]; simp))
 
 theorem inspect_head (k : Kind) (Γ : Ctx) (Q : NoFailCtx) :
     OpenSurface.CallHeadTy (declarations k) (builtins k) [k] Q [] Γ
@@ -380,7 +381,7 @@ theorem endpoint_open_instantiated :
     Ty.rawBind, Eff.rawBind, typeEnvAt, RangeIx.inst,
     substAtoms_nil, instAtoms_nil, rowFails]
 
-theorem endpoint_signature (P : Refinement.Program) (Γ : Ctx) (r : RangeExpr) :
+theorem endpoint_signature (P : Refinement.Program) (Γ : Ctx) (r : RangeExpr) (hr : r.WF ∧ r.Canonical) :
     SignatureInstance P [] Γ
       (Tel.instR [r] (OpenSurface.openRangeTel [.rvar 0, .rvar 0]
         ScopeSignatures.widenRequestIn.tel)) [] [] [] := by
@@ -404,14 +405,14 @@ theorem endpoint_signature (P : Refinement.Program) (Γ : Ctx) (r : RangeExpr) :
       Tel.mapRanges, Tel.rawMapRanges, Ty.rawMapRanges, Eff.rawMapRanges,
       empty_atoms, mapIx, rangeAt, Eff.empty, Tel.norm, Ty.norm,
       Ty.normTys, Eff.norm, Ty.WF, Tel.WF, Ty.WFList, RangeIx.WF,
-      Eff.WF, Eff.Canonical]
+      Eff.WF, Eff.Canonical, hr]
   · simp [TypeAnnotations]
   · exact ⟨rfl, by intro i a kind h; cases h⟩
   · simp [RowAnnotations]
   · simp
   · rw [hi]
     constructor
-    all_goals simp [endpointTel, endpointTy, Ty.WF, Tel.WF, Ty.WFList,
+    all_goals simp [endpointTel, endpointTy, Ty.WF, Tel.WF, Ty.WFList, hr,
       RangeIx.WF, Eff.WF, Eff.empty, Eff.Canonical, Eff.norm,
       Ty.Sorted, Tel.Sorted, sortedTys, sortedEff, Ty.Declared,
       Tel.Declared, declaredTys, declaredEff]
@@ -468,7 +469,8 @@ theorem endpoint_head (P : Refinement.Program) (Γ : Ctx) (Q : NoFailCtx) :
     (by
       intro σ
       rw [instance_val σ]
-      exact endpoint_signature _ _ _)
+      exact endpoint_signature _ _ _
+        (σ.property.2.2 (instanceRange σ) (by rw [instance_val σ]; simp)))
   simpa only [endpoint_open_instantiated] using h
 
 /-- 合成表の Http.widenRequestIn へ、呼出し元の endpoint 範囲 R を両位置で渡す。 -/

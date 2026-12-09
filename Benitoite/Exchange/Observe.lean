@@ -278,7 +278,7 @@ theorem checkIxInput_sound {n : Nat} {ix : Ix} (h : checkIxInput n ix = .ok ()) 
     ix.WF n ∧ ∀ r, ix = .fixed r → r.WF ∧ r.Canonical := by
   cases ix with
   | fixed r =>
-    exact ⟨trivial, fun r' he => by cases he; exact checkRangeInput_sound h⟩
+    exact ⟨checkRangeInput_sound h, fun r' he => by cases he; exact checkRangeInput_sound h⟩
   | rvar i =>
     by_cases hi : i < n
     · exact ⟨hi, fun _ he => by cases he⟩

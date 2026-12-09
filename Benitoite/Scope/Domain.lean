@@ -608,8 +608,9 @@ end Range
 
 /-! ## 整形式性の条件
 
-範囲の整形式性と正規形は型の整形式性に入れず、具体化の許容（`Scope.Signature.RangeAdmissible`）と
-解析器の出力の性質として扱う（設計書 07-04「Assumptions of the formalization」）。所属の定義（`Mem`）は整形式性を前提にしない。
+範囲の整形式性と正規形は、型の整形式性（`Scope.Signature.Ix.WF` の閉じた範囲の位置）と、具体化の許容
+（`Scope.Signature.RangeAdmissible`）と、解析器の出力の性質として扱う（設計書 01-12「Typing rules」、
+07-04「Assumptions of the formalization」）。所属の定義（`Mem`）は整形式性を前提にしない。
 ホスト名とパスの条件は旧の `Checked.Scope` の条件を写したものである（新しい字句の規則を加えない）。
 `Checked.Scope` は同じ述語を定義し直さず、本節の述語を使う。
 -/
@@ -730,6 +731,8 @@ theorem Range.normalize_canonical {r : Range} (h : r.WF) : r.normalize.Canonical
   | endpoint e => cases e; exact HostPattern.normalize_canonical h.1
 
 @[simp] theorem Range.top_wf : Range.top.WF := trivial
+
+@[simp] theorem Range.top_canonical : Range.top.Canonical := trivial
 
 theorem Range.pathExact_wf_iff (w : Word) :
     (Range.pathExact w).WF ↔ PathWordWF w ∧ ∀ part ∈ w, part.toList.all (fun c => c != '*') = true :=

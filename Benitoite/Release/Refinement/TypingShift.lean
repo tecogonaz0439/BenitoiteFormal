@@ -658,13 +658,13 @@ mutual
           (by simpa only [Ty.shiftV, shiftVTys_eq_map] using hm.annotation ha)
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc hm => exact .V_Checked hk hc hm
-    | .V_CheckedRequest hk hc hv hg ht hm =>
+    | .V_Checked hk hc hm hrwf => exact .V_Checked hk hc hm hrwf
+    | .V_CheckedRequest hk hc hv hg ht hm hrwf =>
       have hh := HasTypeVQ.shift_values (store' := store') hv hA hstore hpres retained_shift_empty
         (Ξ := []) (by simp)
       simp only [retained_shiftIndex_zero, Val.rename_identity, retained_shift_zero] at hh
-      exact .V_CheckedRequest hk hc hh hg ht hm
-    | .V_CheckedAt hw => exact .V_CheckedAt (CheckedWitness.shift_store hw hA hstore hpres)
+      exact .V_CheckedRequest hk hc hh hg ht hm hrwf
+    | .V_CheckedAt hw hrwf => exact .V_CheckedAt (CheckedWitness.shift_store hw hA hstore hpres) hrwf
     | .V_AtError (shape := shape) hs =>
       simpa only [Val.rename, hs.errorType_eq, atErrorType, Ty.shiftV, shiftVTys] using
         (HasTypeVQ.V_AtError (Ψ := store') (Q := Q) (C := C) (Γ := Δ) (Φ := Ξ) hs)

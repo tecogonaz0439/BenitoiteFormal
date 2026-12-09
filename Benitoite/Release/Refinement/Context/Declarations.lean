@@ -174,28 +174,36 @@ theorem BinderTypes.LocalWF.instTarget {nt n ps} (h : BinderTypes.LocalWF nt n p
     rw [Ty.instTarget_fixed h.1 rs]
     exact ⟨h.1, ih h.2⟩
 
+/-- 目標の位置の範囲の変数を、整形式で正規形の閉じた範囲の列で具体化すると、型は範囲の変数の文脈 0 で
+整形式になる。 -/
 theorem Ty.TargetWF.instTarget {nr nt nv a rs} (h : Ty.TargetWF nr nt nv a)
-    (hn : rs.length = nr) : (a.instTarget rs).WF 0 nt nv := by
+    (hn : rs.length = nr) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) : (a.instTarget rs).WF 0 nt nv := by
   cases a <;> try exact h
   all_goals
     cases hix : ‹RangeIx› with
-    | fixed r => trivial
+    | fixed r =>
+      first
+        | exact h
+        | (subst hix; exact h)
+        | simpa [Ty.TargetWF, hix, Ty.instTarget, RangeIx.inst, Ty.WF] using h
     | rvar i =>
       have hi : i < rs.length := by simpa only [Ty.TargetWF, hix, hn] using h
       have hr : rs[i]? = some rs[i] := List.getElem?_eq_some_iff.mpr ⟨hi, rfl⟩
-      simp [Ty.instTarget, RangeIx.inst, hr, Ty.WF, RangeIx.WF]
+      simpa [Ty.instTarget, RangeIx.inst, hr, Ty.WF, RangeIx.WF] using hrs _ (List.getElem_mem hi)
 
 theorem BinderTypes.TargetWF.instTarget {nr nt n ps rs} (h : BinderTypes.TargetWF nr nt n ps)
-    (hn : rs.length = nr) : BinderTypes.LocalWF nt n (ps.map (Ty.instTarget rs)) := by
+    (hn : rs.length = nr) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
+    BinderTypes.LocalWF nt n (ps.map (Ty.instTarget rs)) := by
   induction ps generalizing n with
   | nil => trivial
-  | cons a ps ih => exact ⟨h.1.instTarget hn, ih h.2⟩
+  | cons a ps ih => exact ⟨h.1.instTarget hn hrs, ih h.2⟩
 
 def Builtins.OpSignaturesWF (B : Builtins) : Prop :=
   ∀ b s, B.sig b = some s → s.opEff ≠ none → s.OperationWF
 
+/-- 節の添字 `S` が整形式で正規形なら、組み込みの操作の節の署名は整形式である。 -/
 theorem Builtins.OpSignaturesWF.prim {P B S b sg} (h : Builtins.OpSignaturesWF B)
-    (hl : opSigAt P B S (.prim b) = some sg) : sg.WF := by
+    (hS : S.WF ∧ S.Canonical) (hl : opSigAt P B S (.prim b) = some sg) : sg.WF := by
   simp only [opSigAt] at hl
   cases hb : B.sig b with
   | none => simp [hb] at hl
@@ -204,16 +212,22 @@ theorem Builtins.OpSignaturesWF.prim {P B S b sg} (h : Builtins.OpSignaturesWF B
     obtain ⟨e, he, hsg⟩ := Option.map_eq_some_iff.mp hl
     cases hsg
     have hs := h b s hb (by simp [he])
-    exact ⟨by simpa only [List.length_map] using hs.1.instTarget (by simp),
+    exact ⟨by simpa only [List.length_map] using
+        hs.1.instTarget (by simp) (fun r hr => (List.eq_of_mem_replicate hr) ▸ hS),
       by simpa only [List.length_map] using hs.2⟩
 
+/-- 節の署名の整形式性。節の添字は `Top` か、整形式で正規形の閉じた範囲である（`ClauseIxOk`）。 -/
 theorem ClauseSig.wf {P B e o sg} (hp : Program.OpSignaturesWF P)
     (hb : Builtins.OpSignaturesWF B) (h : ClauseSig P B e o sg) : sg.WF := by
-  obtain ⟨S, _, hl, _⟩ := h
+  obtain ⟨S, hS, hl, _⟩ := h
+  have hSwf : S.WF ∧ S.Canonical := by
+    rcases hS with rfl | ⟨_, _, _, _, _, _, _, hw⟩
+    · exact ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩
+    · exact hw
   cases o with
   | fail => cases hl
   | user o => exact hp.user hl
-  | prim b => exact hb.prim hl
+  | prim b => exact hb.prim hSwf hl
 
 private theorem regular_hideMap (Γ : Ctx) : ShiftMap 0 0 Γ (Refinement.hideConts Γ) := by
   refine ⟨by simp [Refinement.hideConts], ?_⟩

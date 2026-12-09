@@ -61,7 +61,6 @@ theorem operation_from_value_rule : ∀ Φ, HasTypeVQ (embedProgramWithKinds kin
     simp [Ty.HasKind,kindsList,kindsEff,Ty.WF,NamesWF,Ty.WFList,Eff.WF,Eff.Canonical,
       Eff.norm,Eff.single,Ty.normTys,Ty.Sorted,sortedTys,sortedEff,Ty.Declared,declaredTys,
       declaredEff,Ty.RangesScoped,rangesScopedTypes,Eff.RangesScoped]
-    trivial
   have reg : LegacyNodeRegular kinds oldProgram oldBuiltins builtins
       (.value [] Benitoite.Release.StoreTy.empty Benitoite.Release.Qempty [] []
         (.op "unitOp" []) (Benitoite.Release.fnTy [] [] (.base .unit)

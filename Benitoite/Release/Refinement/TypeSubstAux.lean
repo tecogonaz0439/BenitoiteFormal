@@ -59,6 +59,32 @@ theorem Eff.memFail_union_iff (e f : Eff) (t : Ty) :
   simp only [Eff.memFail,Eff.fails,List.mem_append,
     or_and_right,exists_or]
 
+/-- 効果の結合は、整形式を保ち、正規形を返す。効果の整形式は Fail の型の整形式（その中の閉じた範囲の
+整形式と正規形を含む）であり、名前の原子の範囲は両辺の原子の和集合にとどまる。 -/
+theorem Eff.union_wf {nr nt nv : Nat} {e f : Eff} (he : e.WF nr nt nv) (hf : f.WF nr nt nv) :
+    (e.union f).WF nr nt nv ∧ (e.union f).Canonical := by
+  refine ⟨?_, Eff.norm_idem _⟩
+  unfold Eff.union
+  apply Eff.wf_norm
+  cases e with
+  | mk a fs =>
+    cases f with
+    | mk b gs =>
+      show Ty.WFList nr nt nv (fs ++ gs)
+      apply Ty.wfList_iff.mpr
+      intro x hx
+      rcases List.mem_append.mp hx with hx | hx
+      · exact Ty.wfList_iff.mp he x hx
+      · exact Ty.wfList_iff.mp hf x hx
+
+/-- 効果の結合は、名前の原子の範囲の整形式（`Eff.AtomsWF`）を保つ。 -/
+theorem Eff.union_atomsWF {nr : Nat} {e f : Eff} (he : e.AtomsWF nr) (hf : f.AtomsWF nr) :
+    (e.union f).AtomsWF nr := by
+  intro l ix hm
+  rcases (Eff.mem_union_iff e f _).mp hm with h | h
+  · exact he l ix h
+  · exact hf l ix h
+
 theorem Eff.bind_union (e f : Eff) (θ : SubstEnv) :
     Eff.bind θ (e.union f) = (Eff.bind θ e).union (Eff.bind θ f) := by
   have hr : Eff.bind θ (e.union f) =

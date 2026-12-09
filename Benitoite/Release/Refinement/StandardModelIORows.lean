@@ -114,7 +114,7 @@ private theorem read_safe {P B Ψ out ws} (hp : ScopeDeclarations.HasFile P)
     Outcome.Typed P B Ψ out ModelTargets.readTextSig.ret ∧ AdequateResult ws out ∧
       ∀ n, out ≠ .exit n := by
   have ha : Ty.Annotation P [] [] (.base .string) := ⟨trivial,trivial,trivial⟩
-  have he := (ScopeDelta.checked_annotation (P := P) "IOError" (.absolute .top)).1
+  have he := (ScopeDelta.checked_annotation (P := P) "IOError" (.absolute .top) ⟨trivial,trivial⟩).1
   have oa : Ordinary (Ty.base .string) := by intro b c d h; cases h
   have oe : Ordinary (Ty.opaque "IOError" .top) := by intro b c d h; cases h
   cases h with

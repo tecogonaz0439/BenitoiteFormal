@@ -131,6 +131,7 @@ private theorem arguments (p : String) (Ψ : StoreTy) :
         Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,Eff.rawMapRanges,
         Ty.WF,Ty.WFList,Tel.WF,Tel.norm,Ty.norm,Eff.norm,Eff.WF,Eff.Canonical,
         RangeIx.inst,RangeIx.WF]
+      all_goals exact ⟨by decide,by decide⟩
     · simp [TypeAnnotations]
     · exact ⟨rfl,by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
@@ -140,8 +141,8 @@ private theorem arguments (p : String) (Ψ : StoreTy) :
     · simp
     · simp
   · rw [instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl (by decide)) ?_
+    refine .param ⟨by trivial,trivial,trivial⟩
+      (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : readResult.bind (Tel.argumentsEnv (.checked dataTarget)) = readResult := by
       simp [readResult,Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,RangeIx.inst]

@@ -376,8 +376,10 @@ theorem Exhaustive.substAt (hwf : P.WellFormed) (c : Nat) (ts' : List Ty) (es' :
 noncomputable def envSubst (c : Nat) (ts : List Ty) (es : List Eff) (Γ : List (Option Ty)) : List (Option Ty) :=
   Γ.map (Option.map (Ty.substAt c ts es))
 
-/-- 節の添字 S で具体化した操作の型は、宣言した型パラメータだけを使う（`opSig_scoped` の一般化。設計書 01-12「Handlers」）。 -/
-theorem opSigAt_scoped (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {S o sg} (h : opSigAt P B S o = some sg) :
+/-- 整形式で正規形の節の添字 S で具体化した操作の型は、宣言した型パラメータだけを使う（`opSig_scoped` の一般化。
+設計書 01-12「Handlers」）。 -/
+theorem opSigAt_scoped (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {S o sg} (hS : S.WF ∧ S.Canonical)
+    (h : opSigAt P B S o = some sg) :
     NamesWF sg.names sg.params ∧
     Ty.VarsInList 0 sg.tparams.length (fun _ => False) sg.params ∧
       Ty.VarsIn 0 sg.tparams.length (fun _ => False) sg.ret := by
@@ -398,7 +400,8 @@ theorem opSigAt_scoped (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {S o sg} 
           have hio := hb.opEff_io _ _ _ hs hl
           obtain ⟨_, _, _, hne, _, _⟩ := (hb.io_op _ _ hs hio).common
           have hsc := hb.sig_scoped _ _ hs
-          have hp := (hsc.inst_varsIn_zero (rs := List.replicate s.nranges S) (by simp)).1
+          have hp := (hsc.inst_varsIn_zero (rs := List.replicate s.nranges S) (by simp)
+            (fun r hr => (List.eq_of_mem_replicate hr) ▸ hS)).1
           rw [PrimSig.inst_params] at hp
           refine ⟨by simpa only [NamesWF, List.length_map] using hsc.1, ?_, ?_⟩
           · exact Ty.VarsInList.mono (Nat.le_refl _) (fun i hi => by omega) _ hp
@@ -411,8 +414,12 @@ theorem ClauseSig.scoped (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {e o sg
     NamesWF sg.names sg.params ∧
     Ty.VarsInList 0 sg.tparams.length (fun _ => False) sg.params ∧
       Ty.VarsIn 0 sg.tparams.length (fun _ => False) sg.ret := by
-  obtain ⟨S, -, h⟩ := h
-  exact opSigAt_scoped hwf hb h
+  obtain ⟨S, hS, h⟩ := h
+  have hSwf : S.WF ∧ S.Canonical := by
+    rcases hS with rfl | ⟨_, _, _, _, _, _, _, hw⟩
+    · exact ⟨trivial, trivial⟩
+    · exact hw
+  exact opSigAt_scoped hwf hb hSwf h
 
 /-- 行の変数を持たない効果は、代入で名前の原子が変わらず、行の変数を持たないままである。 -/
 theorem Eff.mem_substAt_of_noRows {c : Nat} {ts : List Ty} {es : List Eff} {e : Eff}
@@ -442,15 +449,15 @@ theorem ClauseSig.substAt {c : Nat} {ts : List Ty} {es : List Eff} {e o sg} (h :
     ClauseSig P B (Eff.substAt c ts es e) o sg := by
   obtain ⟨S, hS, h⟩ := h
   refine ⟨S, ?_, h⟩
-  rcases hS with hS | ⟨b, s, l, ho, hs, hl, hr⟩
+  rcases hS with hS | ⟨b, s, l, ho, hs, hl, hr, hw⟩
   · exact Or.inl hS
-  · exact Or.inr ⟨b, s, l, ho, hs, hl, hr.substAt⟩
+  · exact Or.inr ⟨b, s, l, ho, hs, hl, hr.substAt, hw⟩
 
 theorem opSig_scoped (hwf : P.WellFormed) (hb : B.CoreAssumptions P) {o sg} (h : opSig P B o = some sg) :
     NamesWF sg.names sg.params ∧
     Ty.VarsInList 0 sg.tparams.length (fun _ => False) sg.params ∧
       Ty.VarsIn 0 sg.tparams.length (fun _ => False) sg.ret :=
-  opSigAt_scoped hwf hb (S := .top) (by rw [opSigAt_top]; exact h)
+  opSigAt_scoped hwf hb (S := .top) ⟨trivial, trivial⟩ (by rw [opSigAt_top]; exact h)
 
 theorem unguardedPats_substTy (c : Nat) (ts : List Ty) (es : List Eff) (arms : List Arm) :
     unguardedPats (Arm.substTyAtList c ts es arms) = unguardedPats arms := by
@@ -625,7 +632,7 @@ mutual
         exact .V_Fun hd hnames (had.substTy hb hc hts hes' hsat hrow)
     | .V_Prim (s := s) (rs := rs) hs hrs hnames had =>
         simp only [Val.substTyAt]
-        have hsc := (hb.sig_scoped _ _ hs).inst_varsIn_zero hrs.nranges_le
+        have hsc := (hb.sig_scoped _ _ hs).inst_varsIn_zero hrs.nranges_le hrs.wf_canonical
         rw [fnTy_substAt hsc had.typeCount had.rowCount]
         exact .V_Prim hs hrs hnames (had.substTy hb hs hc hts hes' hsat hrow)
     | .V_Op hod hnames hsat' =>
@@ -693,8 +700,8 @@ mutual
         refine Ty.substAt_wf es' (fun t ht => (hts t ht).1) hes' _ ?_
         rw [hsat.1]; exact Ty.WF.mono (by simp; omega) _ hw
     | .V_Bytes => simp only [Val.substTyAt, Ty.substAt]; exact .V_Bytes
-    | .V_Checked hk hm => simp only [Val.substTyAt, Ty.substAt]; exact .V_Checked hk hm
-    | .V_CheckedRequest hk hm hc ht => simp only [Val.substTyAt, Ty.substAt]; exact .V_CheckedRequest hk hm hc ht
+    | .V_Checked hk hm hrwf => simp only [Val.substTyAt, Ty.substAt]; exact .V_Checked hk hm hrwf
+    | .V_CheckedRequest hk hm hc ht hrwf => simp only [Val.substTyAt, Ty.substAt]; exact .V_CheckedRequest hk hm hc ht hrwf
     | .V_Dict (id := id) hi hsat' hvs =>
         simp only [Val.substTyAt, Ty.substAt]
         have hsc := hwf.2.2.2.2 _ _ hi

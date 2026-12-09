@@ -28,6 +28,9 @@ open StandardModel Scope.Domain
 
 /-- `/data/a.txt` の範囲。 -/
 def exactRange : RangeExpr := .absolute (.path (.exact ["data", "a.txt"]))
+
+@[simp] theorem exactRange_wf : exactRange.WF := by decide
+@[simp] theorem exactRange_canonical : exactRange.Canonical := by decide
 /-- `/data/**` の範囲。 -/
 abbrev dataRange : RangeExpr := TargetStepExamples.dataRange
 
@@ -553,7 +556,6 @@ theorem wellFormed : source.WellFormed where
       · simp [mainDef,Examples.mainDef,checkCall,readCall,arms,okAlt,wildAlt,Block.Scoped,Expr.Scoped,Exprs.Scoped,
           Arms.Scoped,scopedTypes,scopedRows,FunDecl.coreParams,Arm.bindersOf,Alternative.toCoreList,
           Alternative.toCore,Pattern.toCore,Pattern.toCoreList,Pat.binders,Pat.bindersList,RangeIx.WF]
-        decide
     · refine ⟨by simp [gDef,Examples.mainDef,FunDecl.coreNames,FunDecl.coreParams,FunDecl.dictTys,internalNames,NamesWF],?_,
         ?_⟩
       · change SignatureScopedR _ [] [] 0 (.param "path" pathTy (.done (.base .unit) narrowEff))
@@ -563,7 +565,6 @@ theorem wellFormed : source.WellFormed where
           Tel.RangesScoped,Eff.RangesScoped,rangesScopedTypes,Ty.HasKind,kindsTel,kindsEff,kindsList,RangeIx.WF]
       · simp [gDef,Examples.mainDef,readCall,Block.Scoped,Expr.Scoped,Exprs.Scoped,scopedTypes,scopedRows,
           FunDecl.coreParams,RangeIx.WF]
-        decide
     · refine ⟨by simp [hDef,Examples.mainDef,FunDecl.coreNames,FunDecl.coreParams,FunDecl.dictTys,internalNames,NamesWF],?_,
         ?_⟩
       · change SignatureScopedR _ [] [] 0 (.param "path" pathTy (.done (.base .unit) mainEff))

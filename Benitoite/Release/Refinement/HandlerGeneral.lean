@@ -1127,7 +1127,7 @@ theorem StateTyE.operation_failure {P B σ Eb q T E0 v k μ k1 E body k2 l hcap}
 private theorem widen_opaque_value {P B Ψ v o inner outer}
     (valid : P.VarianceValid)
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v (.opaque o (.fixed inner)))
-    (hcov : outer.Covers inner) :
+    (hcov : outer.Covers inner) (hwo : outer.WF ∧ outer.Canonical) :
     HasTypeVQ P B Ψ Qempty [] [] [] v (.opaque o (.fixed outer)) := by
   obtain ⟨hshape,_⟩ := typed_value_meaning_closed valid h
   change ValueShapeMeaning P (fun _ => none) (.opaque o (.fixed inner)) v at hshape
@@ -1140,49 +1140,50 @@ private theorem widen_opaque_value {P B Ψ v o inner outer}
     exact h
   | checked =>
     cases he
-    obtain ⟨name,k,r,ix,hk,hc,hm,hh,hi⟩ := h.inv_checked rfl
+    obtain ⟨name,k,r,ix,hk,hc,hm,hr,hh,hi⟩ := h.inv_checked_wf rfl
     rcases hh with hh | hh
     · cases hh
     · cases hh
       have hw := hcov.trans hi
-      exact .V_Sub (HasTypeVQ.checked_widen hk hc hm hw) .scoped_forget trivial trivial trivial
+      exact .V_Sub (HasTypeVQ.checked_widen hk hc hm hw hr hwo) .scoped_forget hwo trivial trivial
   | checkedRequest =>
     cases he
-    obtain ⟨name,r,A,ix,hk,hc,hreq,hg,ht,hm,hh,hi⟩ := h.inv_checkedRequest rfl
+    obtain ⟨name,r,A,ix,hk,hc,hreq,hg,ht,hm,hr,hh,hi⟩ := h.inv_checkedRequest_wf rfl
     rcases hh with hh | hh
     · cases hh
     · cases hh
-      exact .V_Sub (HasTypeVQ.checkedRequest_widen hk hc hreq hg ht hm (hcov.trans hi))
-        .scoped_forget trivial trivial trivial
+      exact .V_Sub (HasTypeVQ.checkedRequest_widen hk hc hreq hg ht hm (hcov.trans hi) hr hwo)
+        .scoped_forget hwo trivial trivial
   | checkedAtOpaque =>
     cases he
+    have hr := h.checkedAt_range_wf rfl
     obtain ⟨name,k,ix,hw,hh,hi⟩ := h.inv_checkedAt rfl
     rcases hh with hh | hh
     · cases hh
     · cases hh
-      exact .V_Sub (.V_Sub (.V_CheckedAt hw) (.scoped (outer := .fixed outer) (hcov.trans hi)) trivial trivial trivial)
-        .scoped_forget trivial trivial trivial
+      exact .V_Sub (.V_Sub (.V_CheckedAt hw hr) (.scoped (outer := .fixed outer) (hcov.trans hi)) hwo trivial trivial)
+        .scoped_forget hwo trivial trivial
   | _ => cases he
 private inductive TargetWiden : Ty → Ty → Prop where
   | same (a : Ty) : TargetWiden a a
-  | opaque {o inner outer} : RangeExpr.Covers outer inner →
+  | opaque {o inner outer} : RangeExpr.Covers outer inner → outer.WF ∧ outer.Canonical →
       TargetWiden (.opaque o (.fixed inner)) (.opaque o (.fixed outer))
-  | scoped {o k inner outer} : RangeExpr.Covers outer inner →
+  | scoped {o k inner outer} : RangeExpr.Covers outer inner → outer.WF ∧ outer.Canonical →
       TargetWiden (.scoped o k (.fixed inner)) (.scoped o k (.fixed outer))
 
 private theorem target_bind {a b : Ty} (h : TargetWiden a b) (θ : SubstEnv) (hr : θ.ranges = []) :
     TargetWiden (a.bind θ) (b.bind θ) := by
   cases h with
   | same a => exact .same _
-  | «opaque» hc => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.opaque hc
-  | «scoped» hc => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.scoped hc
+  | «opaque» hc hw => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.opaque hc hw
+  | «scoped» hc hw => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.scoped hc hw
 
 private theorem target_value {P B Ψ v a b} (valid : P.VarianceValid) (h : TargetWiden a b)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v a) : HasTypeVQ P B Ψ Qempty [] [] [] v b := by
   cases h with
   | same => exact hv
-  | «opaque» hc => exact widen_opaque_value valid hv hc
-  | «scoped» hc => exact .V_Sub hv (.scoped hc) trivial trivial trivial
+  | «opaque» hc hw => exact widen_opaque_value valid hv hc hw
+  | «scoped» hc hw => exact .V_Sub hv (.scoped hc) hw trivial trivial
 
 private noncomputable def TelTargetWiden (t u : Tel) : Prop := match t,u with
   | .done a _, .done b _ => a = b
@@ -1232,7 +1233,7 @@ private theorem tel_target_arguments {P B Ψ vs t u a e}
       exact ⟨f,.param hy hv' hf⟩
 termination_by structural vs
 private theorem map_atoms_closed (ats : Atom → Bool) (ρ : Nat → RangeIx)
-    (h : ∀ l ix, ats (.name l ix) = true → ix.WF 0) : mapRangeAtoms ρ ats = ats := by
+    (h : ∀ l ix, ats (.name l ix) = true → ix.Bound 0) : mapRangeAtoms ρ ats = ats := by
   have fixed : ∀ x, ats x = true → mapAtomRanges ρ x = x := by
     intro x hx
     cases x with
@@ -1335,7 +1336,8 @@ private theorem erase_signature (ns : List String) (ps : List Ty) (r : Ty) (e : 
   | cons n ns ih => cases ps <;> simp only [signatureTel,erase_effect,ih]
 private theorem operation_param_widen {p : Ty} {nr nt nv : Nat} {rs : List RangeExpr} {S : RangeExpr}
     (hp : (∃ o ix, p = .opaque o ix) ∨ (∃ o k ix, p = .scoped o k ix) ∨ p.RangesScoped 0)
-    (hw : p.TargetWF nr nt nv) (hn : rs.length = nr) (hc : ∀ r ∈ rs, S.Covers r) :
+    (hw : p.TargetWF nr nt nv) (hn : rs.length = nr) (hc : ∀ r ∈ rs, S.Covers r)
+    (hS : S.WF ∧ S.Canonical) :
     TargetWiden (p.rawMapRanges (rangeAt 0 rs)) (p.instTarget (List.replicate nr S)) := by
   rw [operation_param_map hp rs]
   cases p <;> try exact .same _
@@ -1346,7 +1348,7 @@ private theorem operation_param_widen {p : Ty} {nr nt nv : Nat} {rs : List Range
       have hi : i < nr := hw
       have hir : i < rs.length := by omega
       simp only [Ty.instTarget,RangeIx.inst,List.getElem?_eq_getElem hir,List.getElem?_replicate,hi,↓reduceIte]
-      exact .opaque (hc _ (List.getElem_mem hir))
+      exact .opaque (hc _ (List.getElem_mem hir)) hS
   case «scoped» o k ix =>
     cases ix with
     | fixed => exact .same _
@@ -1354,10 +1356,11 @@ private theorem operation_param_widen {p : Ty} {nr nt nv : Nat} {rs : List Range
       have hi : i < nr := hw
       have hir : i < rs.length := by omega
       simp only [Ty.instTarget,RangeIx.inst,List.getElem?_eq_getElem hir,List.getElem?_replicate,hi,↓reduceIte]
-      exact .scoped (hc _ (List.getElem_mem hir))
+      exact .scoped (hc _ (List.getElem_mem hir)) hS
 
 private theorem signature_target_widen {nr nt nv : Nat} (ns : List String) (ps : List Ty) (r : Ty) (e : Eff)
     {rs : List RangeExpr} {S : RangeExpr} (hn : rs.length = nr) (hc : ∀ r ∈ rs, S.Covers r)
+    (hS : S.WF ∧ S.Canonical)
     (hp : ∀ p ∈ ps, (∃ o ix, p = .opaque o ix) ∨ (∃ o k ix, p = .scoped o k ix) ∨ p.RangesScoped 0)
     (hw : BinderTypes.TargetWF nr nt nv ps) (hr : r.RangesScoped 0) :
     TelTargetWiden (Tel.rawMapRanges (rangeAt 0 rs) (signatureTel ns ps r e))
@@ -1368,15 +1371,17 @@ private theorem signature_target_widen {nr nt nv : Nat} (ns : List String) (ps :
     cases ps with
     | nil => exact ranges_closed r hr _
     | cons p ps =>
-      exact ⟨rfl,operation_param_widen (hp p List.mem_cons_self) hw.1 hn hc,
+      exact ⟨rfl,operation_param_widen (hp p List.mem_cons_self) hw.1 hn hc hS,
         ih ps (fun p hp' => hp p (List.mem_cons_of_mem _ hp')) hw.2⟩
 
 private theorem handler_signature_annotation {P B} {Ψ : StoreTy} {s : PrimSig} {ts S}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hi : TypeSubstInput P B s.tparams [] ts []) (hsource : s.Scoped P) (ho : s.opEff ≠ none) :
+    (hi : TypeSubstInput P B s.tparams [] ts []) (hsource : s.Scoped P) (ho : s.opEff ≠ none)
+    (hS : S.WF ∧ S.Canonical) :
     Ty.Annotation P [] [] (.dependentFn (instantiatedTel
       (signatureTel s.names (s.params.map (Ty.instTarget (List.replicate s.rkinds.length S))) s.ret Eff.empty) ts [])) := by
-  have hs := (hsource.inst (rs := List.replicate s.rkinds.length S) (by simp only [List.length_replicate])).2.2.2
+  have hs := (hsource.inst (rs := List.replicate s.rkinds.length S) (by simp only [List.length_replicate])
+    (fun r hr => (List.eq_of_mem_replicate hr) ▸ hS)).2.2.2
   have hh := erase_effect_annotation hs
   have hparams : s.params.map (fun p => p.rawMapRanges (rangeAt 0 (List.replicate s.rkinds.length S))) =
       s.params.map (Ty.instTarget (List.replicate s.rkinds.length S)) := by
@@ -1582,7 +1587,7 @@ theorem StateTyE.operation_primitive {P B σ Eb q b s ts es rs ws k μ k1 cs k2 
   have hcover : ∀ rr ∈ rs, S.Covers rr := by
     apply hrs S
     have hc := hcov2.trans hcov1
-    rcases hix with rfl | ⟨b',s',eff',ho,hs',hop',hrange⟩
+    rcases hix with rfl | ⟨b',s',eff',ho,hs',hop',hrange,-⟩
     · exact RangeExpr.top_covers _
     · cases ho
       have hh : s' = s := Option.some.inj (hs'.symm.trans hsig)
@@ -1591,9 +1596,13 @@ theorem StateTyE.operation_primitive {P B σ Eb q b s ts es rs ws k μ k1 cs k2 
       subst eff'
       rw [hrange.2.2 ix2 hm4] at hc
       exact hc
+  have hSwf : S.WF ∧ S.Canonical := by
+    rcases hix with rfl | ⟨_,_,_,_,_,_,_,hw⟩
+    · exact ⟨trivial,trivial⟩
+    · exact hw
   have htann := handler_signature_annotation ⟨hP,hPB,hB,hs.wf⟩ inp (hB.sig_scoped b s hsig)
-    (by rw [hop]; intro hh; cases hh) (S := S)
-  have hrel := signature_target_widen s.names s.params s.ret s.eff hranges.1 hcover
+    (by rw [hop]; intro hh; cases hh) hSwf
+  have hrel := signature_target_widen s.names s.params s.ret s.eff hranges.1 hcover hSwf
     ((hB.sig_scoped b s hsig).operation (by rw [hop]; intro hh; cases hh)).2.1
     ((hB.sig_scoped b s hsig).operation (by rw [hop]; intro hh; cases hh)).1.1
     ((hB.sig_scoped b s hsig).operation (by rw [hop]; intro hh; cases hh)).2.2

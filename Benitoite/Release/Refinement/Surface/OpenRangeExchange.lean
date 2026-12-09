@@ -43,14 +43,14 @@ mutual
 end
 
 private theorem ix_congr {nr} {ρ τ : Nat → RangeIx}
-    (h : ∀ i, i < nr → ρ i = τ i) {ix : RangeIx} (hw : ix.WF nr) : mapIx ρ ix = mapIx τ ix := by
+    (h : ∀ i, i < nr → ρ i = τ i) {ix : RangeIx} (hw : ix.Bound nr) : mapIx ρ ix = mapIx τ ix := by
   cases ix with
   | fixed r => rfl
   | rvar i => exact h i hw
 
 private theorem atoms_congr {nr} {ρ τ : Nat → RangeIx} {atoms : Atom → Bool}
     (h : ∀ i, i < nr → ρ i = τ i)
-    (hw : ∀ name ix, atoms (.name name ix) = true → ix.WF nr) :
+    (hw : ∀ name ix, atoms (.name name ix) = true → ix.Bound nr) :
     mapRangeAtoms ρ atoms = mapRangeAtoms τ atoms := by
   have hm : ∀ a, atoms a = true → mapAtomRanges ρ a = mapAtomRanges τ a := by
     intro a ha

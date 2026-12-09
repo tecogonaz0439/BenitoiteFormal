@@ -199,17 +199,17 @@ mutual
     | V_ScopePattern {Ψ Q C Γ Φ range kind} : range.WF → range.Canonical → range.FitsKind kind →
         HasTypeVQ P B Ψ Q C Γ Φ (.scopePattern range) (.scopePattern kind)
     | V_Checked {Ψ Q C Γ Φ o k range target} : B.valKind o = some k → B.valContent o = none →
-        Scope.Domain.Range.MemK k range target →
+        Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical →
         HasTypeVQ P B Ψ Q C Γ Φ (.checked target) (.scoped o k (.fixed (.absolute range)))
     /-- 保持要求の判定成功と、固定した解析による端点一致を保持する。閉性は groundVal_ground で得る。 -/
     | V_CheckedRequest {Ψ Q C Γ Φ o range target req T} : B.valKind o = some .endpoint →
         B.valContent o = some T → HasTypeVQ P B Ψ Qempty [] [] [] req T.norm →
         groundVal req = true → req.reqTarget = some target →
-        Scope.Domain.Range.MemK .endpoint range target →
+        Scope.Domain.Range.MemK .endpoint range target → range.WF ∧ range.Canonical →
         HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest target req)
           (.scoped o .endpoint (.fixed (.absolute range)))
     | V_CheckedAt {Ψ Q C Γ Φ o k range snapshot target request} :
-        CheckedWitness P B Ψ o k range snapshot target request →
+        CheckedWitness P B Ψ o k range snapshot target request → range.WF ∧ range.Canonical →
         HasTypeVQ P B Ψ Q C Γ Φ (.checkedAt range snapshot target request) (.scoped o k (.fixed range))
     | V_AtError {Ψ Q C Γ Φ} {shape : ResultShape} {detail : AtError} : shape.Declared P →
         HasTypeVQ P B Ψ Q C Γ Φ (.atError detail) shape.errorType

@@ -421,7 +421,7 @@ theorem StateTyE.super_step_ranges {P B σ Eb q k μ v w name ss es ws rs}
     rw [hix]
     intro ix hix
     obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hix
-    exact ⟨trivial,fun t ht => by cases ht; exact (hfit.2.2 r hr).1⟩
+    exact ⟨hfit.2.2 r hr,fun t ht => by cases ht; exact (hfit.2.2 r hr).1⟩
   have hR := hk.return_annotation rfl
   have hdst' := ClosureTy.pure hdst hq.annotation
     (fun r hr => ⟨(hR r hr).wf,(hR r hr).declared⟩) hq.result_normal hq.return_normal

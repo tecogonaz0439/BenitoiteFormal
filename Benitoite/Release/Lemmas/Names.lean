@@ -153,8 +153,8 @@ mutual
     | .V_Super hv _ _ =>
         simp only [Val.LambdaNamesWF]; exact HasTypeVQ.lambdaNamesWF hv
     | .V_Sub hv _ hw => exact HasTypeVQ.lambdaNamesWF hv
-    | .V_Checked _ _ => trivial
-    | .V_CheckedRequest _ _ _ _ => trivial
+    | .V_Checked _ _ _ => trivial
+    | .V_CheckedRequest _ _ _ _ _ => trivial
 
   theorem HasTypeVsQ.lambdaNamesWF {Ψ C Γ vs as} (h : HasTypeVsQ P B Ψ Q C Γ vs as) :
       Val.LambdaNamesWFList vs := by

@@ -98,7 +98,7 @@ theorem AtCallAdmissible.result_image {P B Ψ Q C Γ Φ kind name shape bases pa
     · simp [he,atErrorType,Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.normTys,rawBindTys]
     · simp [he,atErrorType,Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.normTys,rawBindTys,RangeIx.inst]
     · rw [he]
-      exact ⟨⟨trivial,trivial,trivial⟩,⟨trivial,trivial,trivial⟩,
+      exact ⟨⟨hw,trivial,trivial⟩,⟨trivial,trivial,trivial⟩,
         ⟨⟨2,hs.arity,rfl⟩,trivial,by simpa only [he] using hs.errorType_declared (C := []) (Γ := []),trivial⟩⟩
     · rw [he]; rfl
   | text hs hk hb hp hty hi hw hix =>
@@ -108,7 +108,7 @@ theorem AtCallAdmissible.result_image {P B Ψ Q C Γ Φ kind name shape bases pa
     · simp [he,atErrorType,Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.normTys,rawBindTys]
     · simp [he,atErrorType,Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.normTys,rawBindTys,RangeIx.inst]
     · rw [he]
-      exact ⟨⟨trivial,trivial,trivial⟩,⟨trivial,trivial,trivial⟩,
+      exact ⟨⟨hw,trivial,trivial⟩,⟨trivial,trivial,trivial⟩,
         ⟨⟨2,hs.arity,rfl⟩,trivial,by simpa only [he] using hs.errorType_declared (C := []) (Γ := []),trivial⟩⟩
     · rw [he]; rfl
 

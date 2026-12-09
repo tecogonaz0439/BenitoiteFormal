@@ -30,8 +30,8 @@ theorem LegacyRule.embed_value {K P0 B0 B κ Ψ Q C Γ v a children}
   | V_Dict lookup sat => exact LegacyValueCases.dict_case tables reg lookup sat (ih _ (by simp))
   | V_LocRef lookup => exact LegacyValueCases.locRef_case reg lookup
   | V_LocLazy lookup => exact LegacyValueCases.locLazy_case reg lookup
-  | V_Checked _ _ => exact LegacyValueCases.checked_case reg
-  | V_CheckedRequest _ _ content => exact LegacyValueCases.checkedRequest_case reg content (ih _ (by simp))
+  | V_Checked _ _ _ => exact LegacyValueCases.checked_case reg
+  | V_CheckedRequest _ _ content _ => exact LegacyValueCases.checkedRequest_case reg content (ih _ (by simp))
   | V_Raise _ _ => exact LegacyValueCases.raise_case reg
   | V_Super lookup member => exact LegacyValueCases.super_case reg lookup member (ih _ (by simp))
   | V_Sub sub _ => exact LegacyValueCases.sub_case reg sub (ih _ (by simp))

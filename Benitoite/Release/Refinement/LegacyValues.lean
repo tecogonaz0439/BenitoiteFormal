@@ -16,31 +16,31 @@ theorem embed_bytes (bs : List Nat) (hb : ∀ b ∈ bs, b ≤ 255) :
 
 theorem embed_checked {o k range target}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k range target) :
+    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked target) (.scoped o k (.fixed (.absolute range))) :=
-  .V_Checked hk hc hm
+  .V_Checked hk hc hm hr
 
 theorem embed_checkedRequest {o range target req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
     (ht : HasTypeVQ P B Ψ Benitoite.Release.Qempty [] [] [] (embedVal req) T.norm)
     (hg : groundVal (embedVal req) = true) (he : (embedVal req).reqTarget = some target)
-    (hm : Scope.Domain.Range.MemK .endpoint range target) :
+    (hm : Scope.Domain.Range.MemK .endpoint range target) (hr : range.WF ∧ range.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest target (embedVal req))
-      (.scoped o .endpoint (.fixed (.absolute range))) := .V_CheckedRequest hk hc ht hg he hm
+      (.scoped o .endpoint (.fixed (.absolute range))) := .V_CheckedRequest hk hc ht hg he hm hr
 
 theorem embed_checked_opaque {o k range target}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k range target) :
+    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (embedVal (.checked target)) (embedTy (.opaque o (.fixed range))) :=
-  .V_Sub (embed_checked hk hc hm) .scoped_forget trivial trivial trivial
+  .V_Sub (embed_checked hk hc hm hr) .scoped_forget hr trivial trivial
 
 theorem embed_checkedRequest_opaque {o range target req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
     (ht : HasTypeVQ P B Ψ Benitoite.Release.Qempty [] [] [] (embedVal req) T.norm)
     (hg : groundVal (embedVal req) = true) (he : (embedVal req).reqTarget = some target)
-    (hm : Scope.Domain.Range.MemK .endpoint range target) :
+    (hm : Scope.Domain.Range.MemK .endpoint range target) (hr : range.WF ∧ range.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (embedVal (.checkedRequest target req)) (embedTy (.opaque o (.fixed range))) :=
-  .V_Sub (embed_checkedRequest hk hc ht hg he hm) .scoped_forget trivial trivial trivial
+  .V_Sub (embed_checkedRequest hk hc ht hg he hm hr) .scoped_forget hr trivial trivial
 
 theorem embed_normal_eq_iff (a b : Benitoite.Release.Ty) :
     (embedTy a).norm = (embedTy b).norm ↔ a.norm = b.norm := by
@@ -119,9 +119,9 @@ theorem LegacyTypeInput.annotation_normal {K P0 Δ a k} (h : LegacyTypeInput K P
     Ty.Annotation (embedProgramWithKinds K P0) (legacyTypeCtx Δ.constraints Δ.kinds) Γ (embedTy a).norm :=
   (h.annotation_at nr count Γ).norm
 
-/-- 最上位の範囲の具体化は、同じ長さの列どうしで WF を保つ。型変数は変えない。 -/
+/-- 最上位の範囲の具体化は、同じ長さの、整形式で正規形の範囲の列どうしで WF を保つ。型変数は変えない。 -/
 theorem embed_instTarget_wf_iff (a : Benitoite.Release.Ty)
-    {rs qs : List Scope.Domain.Range} (count : rs.length = qs.length) (nr nt nv : Nat) :
+    {rs qs : List Scope.Domain.Range} (count : rs.length = qs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (hqs : ∀ q ∈ qs, q.WF ∧ q.Canonical) (nr nt nv : Nat) :
     (embedTy (a.instTarget rs)).WF nr nt nv ↔ (embedTy (a.instTarget qs)).WF nr nt nv := by
   cases a with
   | «opaque» o ix =>
@@ -142,33 +142,35 @@ theorem embed_instTarget_wf_iff (a : Benitoite.Release.Ty)
           have hle := List.getElem?_eq_none_iff.mp ht
           have hlt := (List.getElem?_eq_some_iff.mp hs).1
           omega
-        | some q => simp only [Benitoite.Release.Ty.instTarget, Scope.Signature.Ix.inst, hs, ht,
+        | some q =>
+          simp only [Benitoite.Release.Ty.instTarget, Scope.Signature.Ix.inst, hs, ht,
             embedTy, embedIx, Ty.WF, RangeIx.WF]
+          exact ⟨fun _ => hqs q (List.mem_of_getElem? ht), fun _ => hrs r (List.mem_of_getElem? hs)⟩
   | _ => rfl
 
 theorem embed_instTargetList_wf_iff (as : List Benitoite.Release.Ty)
-    {rs qs : List Scope.Domain.Range} (count : rs.length = qs.length) (nr nt nv : Nat) :
+    {rs qs : List Scope.Domain.Range} (count : rs.length = qs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (hqs : ∀ q ∈ qs, q.WF ∧ q.Canonical) (nr nt nv : Nat) :
     Ty.WFList nr nt nv (embedTys (as.map (Benitoite.Release.Ty.instTarget rs))) ↔
       Ty.WFList nr nt nv (embedTys (as.map (Benitoite.Release.Ty.instTarget qs))) := by
   induction as with
   | nil => rfl
   | cons a as ih => simp only [List.map_cons, embedTys, Ty.WFList,
-      embed_instTarget_wf_iff a count nr nt nv, ih]
+      embed_instTarget_wf_iff a count hrs hqs nr nt nv, ih]
 
 /-- Top と同じ個数の節の範囲 S は、署名の引数の形成を保持する。 -/
 theorem embed_clause_signature_wf (names : List String) (params : List Benitoite.Release.Ty)
     (ret : Benitoite.Release.Ty) (eff : Benitoite.Release.Eff)
-    (rs qs : List Scope.Domain.Range) (count : rs.length = qs.length) (nr nt nv : Nat)
+    (rs qs : List Scope.Domain.Range) (count : rs.length = qs.length) (hrs : ∀ r ∈ rs, r.WF ∧ r.Canonical) (hqs : ∀ q ∈ qs, q.WF ∧ q.Canonical) (nr nt nv : Nat)
     (h : (embedTy (.fn names (params.map (Benitoite.Release.Ty.instTarget rs)) ret eff)).WF nr nt nv) :
     (embedTy (.fn names (params.map (Benitoite.Release.Ty.instTarget qs)) ret eff)).WF nr nt nv := by
-  refine ⟨?_, (embed_instTargetList_wf_iff params count nr nt nv).mp h.2.1, h.2.2⟩
+  refine ⟨?_, (embed_instTargetList_wf_iff params count hrs hqs nr nt nv).mp h.2.1, h.2.2⟩
   simpa only [NamesWF, embedTys_eq_map, List.length_map] using h.1
 
 /-- opSig の Top に対する形成を、実際に選んだ節の範囲へ渡す。 -/
 theorem legacy_opSigAt_signature_wf {P0 : Benitoite.Release.Program} {B0 : Benitoite.Release.Builtins}
     {o : Benitoite.Release.OpRef} {topSig selected : Benitoite.Release.OpSig} {S : Scope.Domain.Range}
     (source : Benitoite.Release.opSig P0 B0 o = some topSig)
-    (target : Benitoite.Release.opSigAt P0 B0 S o = some selected)
+    (target : Benitoite.Release.opSigAt P0 B0 S o = some selected) (hS : S.WF ∧ S.Canonical)
     (h : (embedTy (.fn topSig.names topSig.params topSig.ret
       (Benitoite.Release.Eff.single topSig.eff))).WF 0 topSig.tparams.length 0) :
     (embedTy (.fn selected.names selected.params selected.ret
@@ -191,15 +193,19 @@ theorem legacy_opSigAt_signature_wf {P0 : Benitoite.Release.Program} {B0 : Benit
         simp only [Benitoite.Release.opSig, Benitoite.Release.opSigAt, hb, he, Option.some.injEq] at source target
         subst topSig; subst selected
         exact embed_clause_signature_wf sg.names sg.params sg.ret (Benitoite.Release.Eff.single effect)
-          sg.topRanges (List.replicate sg.nranges S) (by simp [Benitoite.Release.PrimSig.topRanges]) 0 sg.tparams.length 0 h
+          sg.topRanges (List.replicate sg.nranges S) (by simp [Benitoite.Release.PrimSig.topRanges])
+          (fun r hr => by
+            simp only [Benitoite.Release.PrimSig.topRanges, List.mem_replicate] at hr
+            rw [hr.2]; exact ⟨trivial, trivial⟩)
+          (fun r hr => (List.eq_of_mem_replicate hr) ▸ hS) 0 sg.tparams.length 0 h
 
 theorem LegacyClausesInput.signature_wf {K P0 B0 B Δ o n k body cs}
     (input : LegacyClausesInput K P0 B0 B Δ (.mk o n k body :: cs))
     {S : Scope.Domain.Range} {sg : Benitoite.Release.OpSig}
-    (lookup : Benitoite.Release.opSigAt P0 B0 S o = some sg) :
+    (lookup : Benitoite.Release.opSigAt P0 B0 S o = some sg) (hS : S.WF ∧ S.Canonical) :
     (embedTy (.fn sg.names sg.params sg.ret (Benitoite.Release.Eff.single sg.eff))).WF 0 sg.tparams.length 0 := by
   obtain ⟨⟨topSig, hs, hk, _, annotation, _⟩, _⟩ := input
-  apply legacy_opSigAt_signature_wf hs lookup
+  apply legacy_opSigAt_signature_wf hs lookup hS
   simpa only [List.length_replicate, hk] using annotation.2.1
 
 end

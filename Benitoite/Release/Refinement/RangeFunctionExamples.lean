@@ -85,13 +85,13 @@ private theorem read_admissible (Γ : Ctx) :
   · simp [ScopeSignatures.readTextIn, ScopeSignatures.ioIn, PrimSig.tel, signatureTel,
       Tel.RowsIn, Ty.RowsIn, Ty.RowsInList, Eff.RowsIn]
 
-private theorem read_signature (Γ : Ctx) (r : RangeExpr) :
+private theorem read_signature (Γ : Ctx) (r : RangeExpr) (hr : r.WF ∧ r.Canonical) :
     SignatureInstance program [] Γ (Tel.instR [r] ScopeSignatures.readTextIn.tel) [] [] [] := by
   constructor
   · simp [ScopeSignatures.readTextIn, ScopeSignatures.ioIn, PrimSig.tel, signatureTel,
       Tel.instR, Tel.substRAt, Tel.mapRanges, Tel.rawMapRanges, Ty.rawMapRanges,
       Eff.rawMapRanges, read_atoms, mapIx, rangeAt, Ty.WF, Ty.WFList, Tel.WF,
-      Tel.norm, Ty.norm, Eff.norm, Eff.WF, Eff.Canonical, RangeIx.WF]
+      Tel.norm, Ty.norm, Eff.norm, Eff.WF, Eff.Canonical, RangeIx.WF, hr]
   · simp [TypeAnnotations]
   · exact ⟨rfl, by intro i a k h; cases i <;> cases h⟩
   · simp [RowAnnotations]
@@ -99,7 +99,7 @@ private theorem read_signature (Γ : Ctx) (r : RangeExpr) :
   · rw [instantiated_read]
     refine ⟨?_, ?_, ?_⟩
     · simp [readTel, pathTy, readResult, readEff, Ty.WF, Ty.WFList, Tel.WF,
-        Eff.WF, Eff.Canonical, Eff.norm, RangeIx.WF]
+        Eff.WF, Eff.Canonical, Eff.norm, RangeIx.WF, hr]
     · simp [readTel, pathTy, readResult, readEff, Ty.Sorted, sortedTys, Tel.Sorted,
         sortedEff]
     · exact ⟨trivial, (result_annotation _).declared, trivial⟩
@@ -128,10 +128,10 @@ theorem closed_read_body (r : RangeExpr) (hf : r.FitsKind .path)
     (Q := Qempty) (C := []) (Γ := [some (pathTy (.fixed r))]) (Φ := []) rfl
     (read_range r hf hw hc)
     (by simp [ScopeSignatures.readTextIn, ScopeSignatures.ioIn, NamesWF])
-    (read_admissible _) (read_signature _ r)
+    (read_admissible _) (read_signature _ r ⟨hw, hc⟩)
   rw [instantiated_read] at hv
   apply HasTypeCQ.C_DependentApp hv
-  refine .param ⟨trivial, trivial, trivial⟩ (.V_Var rfl (by simp [pathTy, Ordinary])) ?_
+  refine .param ⟨by trivial, trivial, trivial⟩ (.V_Var rfl (by simp [pathTy, Ordinary])) ?_
   simp only [Tel.bind_done]
   have hb : readResult.bind (Tel.argumentsEnv (.var 0)) = readResult := by
     simp [readResult, Ty.bind, Ty.rawBind, rawBindTys, Tel.argumentsEnv,
@@ -178,7 +178,7 @@ theorem reader_reference (r : RangeExpr) (hr : RangesFit [r] [.path]) :
       (.dependentFn (instantiatedTel (readerDef.instTel [r]) [] [])) := by
   apply HasTypeVQ.V_Fun (d := readerDef) (rs := [r]) rfl
     (by simp [readerDef, NamesWF]) hr reader_admissible
-  have h := read_signature ([] : Ctx) r
+  have h := read_signature ([] : Ctx) r (hr.2.2 r (by simp))
   rw [primitive_instTel] at h
   rw [reader_instTel]
   exact h
@@ -255,8 +255,10 @@ theorem reader_root_call :
     simpa only [primitive_instTel] using instantiated_read .top
   rw [he] at hv
   apply HasTypeCQ.C_DependentApp hv
-  refine .param ⟨trivial, trivial, trivial⟩ ?_ ?_
-  · exact .V_Sub (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩) .scoped_forget trivial trivial trivial
+  refine .param ⟨by trivial, trivial, trivial⟩ ?_ ?_
+  · exact .V_Sub (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩ ⟨trivial, trivial⟩) .scoped_forget
+      (show RangeExpr.top.WF ∧ RangeExpr.top.Canonical from ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩)
+      trivial trivial
   · have hb : readResult.bind (Tel.argumentsEnv (.checked (.path []))) = readResult := by
       simp [readResult, Ty.bind, Ty.rawBind, rawBindTys, Tel.argumentsEnv,
         Ty.norm, Ty.normTys, RangeIx.inst]
@@ -343,10 +345,11 @@ private theorem target_instTel (k : Kind) (r : RangeExpr) :
 theorem target_reference (k : Kind) (r : RangeExpr) (hr : RangesFit [r] [k]) :
     HasTypeVQ (targetProgram k) (targetBuiltins k) StoreTy.empty Qempty [] [] []
       (.fnRef "identity" [] [] [.fixed r]) (.dependentFn (targetTel k (.fixed r))) := by
+  have hrw : r.WF ∧ r.Canonical := hr.2.2 r (by simp)
   have hsig : SignatureInstance (targetProgram k) [] [] ((targetDef k).instTel [r]) [] [] [] := by
     rw [target_instTel]
     constructor
-    · simp [targetTel, Ty.WF, Ty.WFList, RangeIx.WF, sortedTys, declaredTys, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF]
+    · simp [targetTel, Ty.WF, Ty.WFList, RangeIx.WF, sortedTys, declaredTys, Tel.WF, Eff.WF, Eff.Canonical, Eff.norm, Eff.empty, RangeIx.WF, hrw]
     · simp [TypeAnnotations]
     · exact ⟨rfl, by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
@@ -355,7 +358,8 @@ theorem target_reference (k : Kind) (r : RangeExpr) (hr : RangesFit [r] [k]) :
         simp [targetTel, instantiatedTel, Tel.bind, Tel.rawBind, Ty.rawBind, Eff.rawBind,
           Tel.norm, Ty.norm, Eff.norm, Eff.empty, typeEnvAt, RangeIx.inst, Ty.WF, Tel.WF,
           Eff.WF, Eff.Canonical, Ty.Sorted, Tel.Sorted, sortedEff, Ty.Declared, Tel.Declared,
-          declaredEff, Ty.normTys, rowFails, substAtoms_nil, instAtoms_nil, Ty.WFList, RangeIx.WF, sortedTys, declaredTys]
+          declaredEff, Ty.normTys, rowFails, substAtoms_nil, instAtoms_nil, Ty.WFList, RangeIx.WF, sortedTys, declaredTys,
+          hrw]
     · simp
     · simp
 
@@ -383,12 +387,12 @@ theorem target_call_top (k : Kind) :
       cases List.mem_singleton.mp hr
       trivial
   apply HasTypeCQ.C_DependentApp (target_reference k .top hr)
-  refine .param ⟨trivial, trivial, trivial⟩ ?_ ?_
-  · exact .V_Checked rfl rfl (sample_mem k)
+  refine .param ⟨by trivial, trivial, trivial⟩ ?_ ?_
+  · exact .V_Checked rfl rfl (sample_mem k) ⟨trivial, trivial⟩
   · simp [targetTel, Tel.bind, Tel.rawBind, Tel.argumentsEnv, typeEnvAt, valEnv,
       Ty.rawBind, Ty.norm, Eff.rawBind, Eff.norm, Eff.empty, Ty.normTys,
       RangeIx.inst, substAtoms_nil, instAtoms_nil, rowFails]
-    exact .done ⟨⟨trivial, trivial, rfl⟩, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩⟩
+    exact .done ⟨⟨⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩, trivial, rfl⟩, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩⟩
 
 /-- host の非 Top の条件も、種類の照合を通った範囲として関数へ渡せる。 -/
 theorem target_host_reference (p : HostPattern) (hw : p.WF) (hc : p.Canonical) :

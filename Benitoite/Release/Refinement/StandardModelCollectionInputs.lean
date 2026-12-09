@@ -401,7 +401,7 @@ theorem instance_annotation {externals} (hw : (program externals).ExternalWF) (r
     Ty.Annotation (program externals) [] []
       (.dependentFn (instantiatedTel (Tel.instR [] row.signature.tel) ts [])) := by
   have formed := (core externals).sig_scoped row.name row.signature (row_lookup _ row)
-  have inst := formed.inst (rs := []) (by rw [ranges]; rfl)
+  have inst := formed.inst (rs := []) (by rw [ranges]; rfl) (by simp)
   have hf : (program externals).WellFormed ∧ (program externals).WellTyped (builtins (program externals)) ∧
       (builtins (program externals)).CoreAssumptions (program externals) ∧ StoreTy.empty.WF :=
     ⟨program_wellFormed externals hw, program_typed externals hw, core externals, StoreTy.WF.empty⟩

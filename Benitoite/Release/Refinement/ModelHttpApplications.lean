@@ -103,6 +103,8 @@ private theorem arguments (wide : Bool) (Ψ : StoreTy) (v : Val)
     (hg : v.Ground) :
     BuiltinArgs program B Ψ "Http.sendIn" ScopeSignatures.sendIn [] [] [range wide]
       [v] result (effect wide) := by
+  have hrw : (range wide).WF ∧ (range wide).Canonical := by
+    cases wide <;> exact ⟨by decide,by decide⟩
   constructor
   · constructor
     · rfl
@@ -125,17 +127,17 @@ private theorem arguments (wide : Bool) (Ψ : StoreTy) (v : Val)
     · simp [ScopeSignatures.sendIn,ioIn,PrimSig.tel,signatureTel,Tel.instR,Tel.substRAt,
         Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,Eff.rawMapRanges,
         Ty.WF,Ty.WFList,Tel.WF,Tel.norm,Ty.norm,Eff.norm,Eff.WF,Eff.Canonical,
-        RangeIx.inst,RangeIx.WF]
+        RangeIx.inst,RangeIx.WF,hrw]
     · simp [TypeAnnotations]
     · exact ⟨rfl,by intro i a k h; cases i <;> cases h⟩
     · simp [RowAnnotations]
     · simp
     · rw [instantiated]
-      exact ⟨by trivial,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
+      exact ⟨⟨hrw,by trivial⟩,by trivial,⟨trivial,(result_annotation _).declared,trivial⟩⟩
     · intro a ha; cases ha
     · intro e he; cases he
   · rw [instantiated]
-    refine .param ⟨trivial,trivial,trivial⟩
+    refine .param ⟨hrw,trivial,trivial⟩
       hv ?_
     simp only [Tel.bind_done]
     have hb : result.bind (Tel.argumentsEnv v) = result := by
@@ -165,13 +167,15 @@ example (wide : Bool) (Ψ : StoreTy) (σ : PathEnv) :
   have hm : Range.MemK .endpoint (if wide then .top else .endpoint
       ⟨.ip (.exact (.v4 2130706433 (by decide))),⟨⟨443,by decide⟩,⟨443,by decide⟩⟩⟩) endpoint := by
     cases wide <;> decide
+  have hrw : (range wide).WF ∧ (range wide).Canonical := by
+    cases wide <;> exact ⟨by decide,by decide⟩
   have plain : HasTypeV program B Ψ [] [] [] (.checkedRequest endpoint request)
       (.opaque "Http.RequestIn" (.fixed (range wide))) :=
-    .V_Sub (.V_CheckedRequest (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm) (.scoped_forget) trivial trivial trivial
+    .V_Sub (.V_CheckedRequest (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm hrw) (.scoped_forget) hrw trivial trivial
   have atTyped : HasTypeV program B Ψ [] [] [] (.checkedAt (range wide) none endpoint (some request))
       (.opaque "Http.RequestIn" (.fixed (range wide))) :=
-    .V_Sub (.V_CheckedAt (.request (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm)) (.scoped_forget)
-      trivial trivial trivial
+    .V_Sub (.V_CheckedAt (.request (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm) hrw) (.scoped_forget)
+      hrw trivial trivial
   intro v member
   simp only [List.mem_cons,List.not_mem_nil,or_false] at member
   have hv : HasTypeV program B Ψ [] [] [] v (.opaque "Http.RequestIn" (.fixed (range wide))) := by
@@ -260,7 +264,7 @@ private theorem bases_arguments (P : Program) (hp : HasHttp P) (Ψ : StoreTy) :
     refine ⟨?_,(by intro a ha; cases ha),⟨rfl,(by intro i a k ha; cases ha)⟩,
       (by intro e he; cases he),(by intro e he; cases he),?_,
       (by intro a ha; cases ha),(by intro e he; cases he)⟩
-    · exact ((ModelHttp.sig_scoped hp (b := pathBasesName) rfl).inst (rs := []) rfl).2.2.2.wf
+    · exact ((ModelHttp.sig_scoped hp (b := pathBasesName) rfl).inst (rs := []) rfl (by simp)).2.2.2.wf
     · rw [bases_instantiated]; exact bases_annotation P
   refine ⟨?_,?_,hi,?_,(by intro w hw; cases hw),
     (by intro t ht; cases ht),(by intro e he; cases he),⟨trivial,rfl⟩,?_⟩

@@ -353,7 +353,7 @@ theorem checkRefinedIxInput_sound {depth ix} (h : checkRefinedIxInput depth ix =
     ix.WF depth ∧ ∀ range, ix = .fixed range → range.WF ∧ range.Canonical := by
   cases ix with
   | fixed range =>
-      refine ⟨trivial, ?_⟩
+      refine ⟨checkRefinedRangeInput_sound h, ?_⟩
       intro r hr
       cases hr
       exact checkRefinedRangeInput_sound h

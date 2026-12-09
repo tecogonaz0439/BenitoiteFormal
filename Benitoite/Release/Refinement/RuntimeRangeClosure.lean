@@ -32,7 +32,7 @@ private theorem runtime_arguments_closed {n m : Nat} {args : List RangeIx} {ρ :
   obtain ⟨old,ho,rfl⟩ := List.mem_map.mp hx
   have hw := h old ho
   cases old with
-  | fixed s => exact ⟨trivial,fun r he => hw.2 r (by simpa only [Refinement.mapIx] using he)⟩
+  | fixed s => exact ⟨hw.1,fun r he => hw.2 r (by simpa only [Refinement.mapIx] using he)⟩
   | rvar i => exact ⟨(hρ i hw.1).1,fun r he => ((hρ i hw.1).2 r he).1⟩
 
 private theorem runtime_builder_closed {n m nt nv : Nat} {k : BuilderKind} {ρ : Nat → RangeIx}
@@ -233,21 +233,21 @@ theorem Comp.Adequate.instR {σ : PathEnv} {c : Comp} (h : c.Adequate σ) (rs : 
 /-! ## 行の原子を含む範囲上限の保存 -/
 
 private theorem runtime_range_ix {n m : Nat} {ρ : Nat → RangeIx}
-    (hρ : ∀ i, i < n → (ρ i).WF m) {ix : RangeIx} (h : ix.WF n) :
-    (mapIx ρ ix).WF m := by
+    (hρ : ∀ i, i < n → (ρ i).Bound m) {ix : RangeIx} (h : ix.Bound n) :
+    (mapIx ρ ix).Bound m := by
   cases ix with
   | fixed r => trivial
   | rvar i => exact hρ i h
 
 private theorem runtime_range_lift {n m : Nat} {ρ : Nat → RangeIx}
-    (hρ : ∀ i, i < n → (ρ i).WF m) (k : Nat) :
-    ∀ i, i < n + k → (liftRanges k ρ i).WF (m + k) := by
+    (hρ : ∀ i, i < n → (ρ i).Bound m) (k : Nat) :
+    ∀ i, i < n + k → (liftRanges k ρ i).Bound (m + k) := by
   induction k with
   | zero => simpa only [Nat.add_zero,liftRanges_zero] using hρ
   | succ k ih =>
     intro i hi
     cases i with
-    | zero => simp only [liftRanges,RangeIx.WF]; omega
+    | zero => simp only [liftRanges,RangeIx.Bound]; omega
     | succ i =>
       have hw := ih i (by omega)
       simp only [liftRanges]
@@ -255,12 +255,12 @@ private theorem runtime_range_lift {n m : Nat} {ρ : Nat → RangeIx}
       | fixed r => trivial
       | rvar j =>
         rw [he] at hw
-        simp only [Refinement.mapIx,RangeIx.WF] at hw ⊢
+        simp only [Refinement.mapIx,RangeIx.Bound] at hw ⊢
         omega
 
 mutual
   private theorem runtime_raw_type_ranges {n m : Nat} {ρ : Nat → RangeIx} (a : Ty)
-      (h : a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       (a.rawMapRanges ρ).RangesScoped m := by
     cases a <;> simp only [Ty.RangesScoped] at h <;> simp only [Ty.rawMapRanges,Ty.RangesScoped]
     all_goals first
@@ -277,14 +277,14 @@ mutual
     case map a b => exact ⟨runtime_raw_type_ranges _ h.1 hρ,runtime_raw_type_ranges _ h.2 hρ⟩
 
   private theorem runtime_raw_types_ranges {n m : Nat} {ρ : Nat → RangeIx} (as : List Ty)
-      (h : rangesScopedTypes n as) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : rangesScopedTypes n as) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       rangesScopedTypes m (mapRangesTys ρ as) := by
     cases as with
     | nil => trivial
     | cons a as => exact ⟨runtime_raw_type_ranges _ h.1 hρ,runtime_raw_types_ranges _ h.2 hρ⟩
 
   private theorem runtime_raw_row_ranges {n m : Nat} {ρ : Nat → RangeIx} (e : Eff)
-      (h : e.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : e.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       (e.rawMapRanges ρ).RangesScoped m := by
     cases e with
     | mk atoms fs =>
@@ -299,7 +299,7 @@ mutual
         exact runtime_range_ix hρ (h.1 l old ha)
 
   private theorem runtime_raw_tel_ranges {n m : Nat} {ρ : Nat → RangeIx} (t : Tel)
-      (h : t.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : t.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       (t.rawMapRanges ρ).RangesScoped m := by
     cases t with
     | done a e => exact ⟨runtime_raw_type_ranges _ h.1 hρ,runtime_raw_row_ranges _ h.2 hρ⟩
@@ -307,33 +307,33 @@ mutual
 end
 
 private theorem runtime_type_ranges {n m : Nat} {ρ : Nat → RangeIx} {a : Ty}
-    (h : a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+    (h : a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
     (a.mapRanges ρ).RangesScoped m :=
   Ty.norm_rangesScoped _ (runtime_raw_type_ranges a h hρ)
 
 private theorem runtime_types_ranges {n m : Nat} {ρ : Nat → RangeIx} {as : List Ty}
-    (h : ∀ a ∈ as, a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+    (h : ∀ a ∈ as, a.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
     ∀ a ∈ as.map (Ty.mapRanges ρ), a.RangesScoped m := by
   intro a ha
   obtain ⟨b,hb,rfl⟩ := List.mem_map.mp ha
   exact runtime_type_ranges (h b hb) hρ
 
 private theorem runtime_rows_ranges {n m : Nat} {ρ : Nat → RangeIx} {es : List Eff}
-    (h : ∀ e ∈ es, e.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+    (h : ∀ e ∈ es, e.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
     ∀ e ∈ es.map (Eff.mapRanges ρ), e.RangesScoped m := by
   intro e he
   obtain ⟨f,hf,rfl⟩ := List.mem_map.mp he
   exact Eff.norm_rangesScoped _ (runtime_raw_row_ranges f (h f hf) hρ)
 
 private theorem runtime_arguments_ranges {n m : Nat} {ρ : Nat → RangeIx} {rs : List RangeIx}
-    (h : ∀ ix ∈ rs, ix.WF n) (hρ : ∀ i, i < n → (ρ i).WF m) :
-    ∀ ix ∈ rs.map (mapIx ρ), ix.WF m := by
+    (h : ∀ ix ∈ rs, ix.Bound n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
+    ∀ ix ∈ rs.map (mapIx ρ), ix.Bound m := by
   intro ix hi
   obtain ⟨old,ho,rfl⟩ := List.mem_map.mp hi
   exact runtime_range_ix hρ (h old ho)
 
 private theorem runtime_builder_ranges {n m : Nat} {ρ : Nat → RangeIx} {k : BuilderKind}
-    (h : k.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+    (h : k.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
     (k.mapRangesN ρ).RangesScoped m := by
   cases k with
   | string | bytes => trivial
@@ -341,7 +341,7 @@ private theorem runtime_builder_ranges {n m : Nat} {ρ : Nat → RangeIx} {k : B
 
 mutual
   theorem Val.RangesScoped.mapRangesN_of {n m : Nat} {v : Val} {ρ : Nat → RangeIx}
-      (h : v.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : v.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       (v.mapRangesN ρ).RangesScoped m := by
     cases v with
     | var i | const i | loc i | bytesV i | checked i | pathBases i | scopePattern i | atError i => trivial
@@ -362,7 +362,7 @@ mutual
   termination_by structural v
 
   theorem Val.RangesScopedList.mapRangesListN_of {n m : Nat} {vs : List Val} {ρ : Nat → RangeIx}
-      (h : Val.RangesScopedList n vs) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : Val.RangesScopedList n vs) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       Val.RangesScopedList m (Val.mapRangesListN ρ vs) := by
     cases vs with
     | nil => trivial
@@ -370,7 +370,7 @@ mutual
   termination_by structural vs
 
   theorem Comp.RangesScoped.mapRangesN_of {n m : Nat} {c : Comp} {ρ : Nat → RangeIx}
-      (h : c.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : c.RangesScoped n) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       (c.mapRangesN ρ).RangesScoped m := by
     cases c with
     | builderLet k body => exact ⟨runtime_builder_ranges h.1 hρ,h.2.mapRangesN_of hρ⟩
@@ -397,7 +397,7 @@ mutual
   termination_by structural c
 
   theorem Arm.RangesScopedList.mapRangesListN_of {n m : Nat} {arms : List Arm} {ρ : Nat → RangeIx}
-      (h : Arm.RangesScopedList n arms) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : Arm.RangesScopedList n arms) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       Arm.RangesScopedList m (Arm.mapRangesListN ρ arms) := by
     cases arms with
     | nil => trivial
@@ -410,7 +410,7 @@ mutual
   termination_by structural arms
 
   theorem Clause.RangesScopedList.mapRangesListN_of {n m : Nat} {cs : List Clause} {ρ : Nat → RangeIx}
-      (h : Clause.RangesScopedList n cs) (hρ : ∀ i, i < n → (ρ i).WF m) :
+      (h : Clause.RangesScopedList n cs) (hρ : ∀ i, i < n → (ρ i).Bound m) :
       Clause.RangesScopedList m (Clause.mapRangesListN ρ cs) := by
     cases cs with
     | nil => trivial
@@ -422,9 +422,9 @@ mutual
 end
 
 private theorem runtime_rangeAt_wf (rs : List RangeExpr) :
-    ∀ i, i < rs.length → (rangeAt 0 rs i).WF 0 := by
+    ∀ i, i < rs.length → (rangeAt 0 rs i).Bound 0 := by
   intro i hi
-  simp [rangeAt,List.getElem?_eq_getElem hi,RangeIx.WF]
+  simp [rangeAt,List.getElem?_eq_getElem hi,RangeIx.Bound]
 
 theorem Val.RangesScoped.instR {nr : Nat} {v : Val} {rs : List RangeExpr}
     (h : v.RangesScoped nr) (hn : rs.length = nr) : (v.instR rs).RangesScoped 0 := by

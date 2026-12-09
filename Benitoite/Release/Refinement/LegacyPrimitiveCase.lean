@@ -91,7 +91,7 @@ theorem prim_case {K P0 B0 B κ Ψ Q C Γ b s0 rs ts es}
   have result := legacy_instantiated_annotation s0.names (s0.params.map (Benitoite.Release.Ty.instR rs))
     (s0.ret.instR rs) (Benitoite.Release.Eff.instR rs s0.eff).norm ts es full_annotation
   have source_wf := legacy_range_signatureTel_wf s0.names s0.params s0.ret s0.eff rs
-    source.2.1 range.1.length
+    source.2.1 range.1.length range.wf_canonical
   have source_wf' : (Ty.dependentFn (Tel.instR (rs.map embedRange) s.tel)).WF 0 (TypeCtx.kinds s.tparams).length 0 := by
     simpa only [ht,TypeCtx.kinds,List.length_map,←hcount] using source_wf
   have si : SignatureInstance (embedProgramWithKinds K P0) (legacyTypeCtx C κ)

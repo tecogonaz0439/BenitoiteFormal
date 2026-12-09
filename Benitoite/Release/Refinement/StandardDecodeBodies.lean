@@ -101,9 +101,9 @@ private theorem comparison_zero_typed {Ψ Γ Φ R Δ} (j : Nat)
     exact ⟨.base .integer,by simp [Ctx.extend,List.getElem?_map,hj,Ty.shiftV],by intro b t e h; cases h⟩
   have ann := comparison_result_annotation Γ (.integer 0) (.var (j+1)) ⟨trivial,rfl⟩ hs trivial hd
   apply HasTypeCQ.C_DependentApp comparison_function
-  refine .param ⟨trivial,trivial,trivial⟩ (.V_Const trivial) ?_
+  refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
   decode_simp
-  refine .param ⟨trivial,trivial,trivial⟩ (.V_Var hj (by intro b t e h; cases h)) ?_
+  refine .param ⟨by trivial,trivial,trivial⟩ (.V_Var hj (by intro b t e h; cases h)) ?_
   decode_simp
   exact .done ⟨⟨ann.wf,trivial,rfl⟩,⟨ann.sorted,trivial⟩,⟨ann.declared,trivial⟩⟩
 
@@ -120,9 +120,9 @@ private theorem comparison_vars_typed {Ψ Γ Φ R Δ} (i j : Nat)
     ⟨.base .integer,by simp [Ctx.extend,List.getElem?_map,hk,Ty.shiftV],by intro b t e h; cases h⟩
   have ann := comparison_result_annotation Γ (.var (i+1)) (.var (j+1)) (hs i hi) (hs j hj) (hd i hi) (hd j hj)
   apply HasTypeCQ.C_DependentApp comparison_function
-  refine .param ⟨trivial,trivial,trivial⟩ (.V_Var hi (by intro b t e h; cases h)) ?_
+  refine .param ⟨by trivial,trivial,trivial⟩ (.V_Var hi (by intro b t e h; cases h)) ?_
   decode_simp
-  refine .param ⟨trivial,trivial,trivial⟩ (.V_Var hj (by intro b t e h; cases h)) ?_
+  refine .param ⟨by trivial,trivial,trivial⟩ (.V_Var hj (by intro b t e h; cases h)) ?_
   decode_simp
   exact .done ⟨⟨ann.wf,trivial,rfl⟩,⟨ann.sorted,trivial⟩,⟨ann.declared,trivial⟩⟩
 

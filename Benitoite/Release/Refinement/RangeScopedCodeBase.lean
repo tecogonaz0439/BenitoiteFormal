@@ -20,14 +20,14 @@ mutual
 end
 
 private theorem scoped_ix_congr {nr : Nat} {ρ σ : Nat → RangeIx}
-    (he : ∀ i, i < nr → ρ i = σ i) (ix : RangeIx) (h : ix.WF nr) :
+    (he : ∀ i, i < nr → ρ i = σ i) (ix : RangeIx) (h : ix.Bound nr) :
     mapIx ρ ix = mapIx σ ix := by
   cases ix with
   | fixed r => rfl
   | rvar i => exact he i h
 
 private theorem scoped_ixs_congr {nr : Nat} {ρ σ : Nat → RangeIx}
-    (he : ∀ i, i < nr → ρ i = σ i) (rs : List RangeIx) (h : ∀ ix ∈ rs, ix.WF nr) :
+    (he : ∀ i, i < nr → ρ i = σ i) (rs : List RangeIx) (h : ∀ ix ∈ rs, ix.Bound nr) :
     rs.map (mapIx ρ) = rs.map (mapIx σ) :=
   List.map_congr_left (fun ix hi => scoped_ix_congr he ix (h ix hi))
 
