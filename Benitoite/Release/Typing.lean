@@ -265,8 +265,9 @@ theorem mem_handled_name_iff (P : Program) (B : Builtins) (h : List Clause) (l :
 /-! ## 型の正しさ -/
 
 mutual
-  /-- 型の中の型の変数の番号が `n` より小さく（その位置で束縛された型の変数だけを使う）、範囲の位置の範囲の変数の
-  番号が `nr` より小さい（`Scope.Signature.Ix.WF nr`）。プログラムの型は `nr = 0` で読み、範囲の変数を置かせない
+  /-- 型の中の型の変数の番号が `n` より小さく（その位置で束縛された型の変数だけを使う）、範囲の位置が
+  `Scope.Signature.Ix.WF nr` を満たす。範囲の変数は番号が `nr` より小さく、閉じた範囲は `Range.WF` と
+  `Range.Canonical` を満たす。プログラムの型は `nr = 0` で読み、範囲の変数を置かせない
   （設計書 01-12「Typing rules」）。 -/
   def Ty.WF (nr n : Nat) : Ty → Prop
     | .base _ => True

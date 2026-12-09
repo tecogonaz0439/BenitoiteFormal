@@ -261,7 +261,14 @@ theorem target_hasTypeV {P : Benitoite.Release.Refinement.Program} {B : Builtins
   · exact .V_CheckedRequest hk hA hreq hg hr ⟨htk, hm⟩ hSwf
 
 /-- 接続定理の型付けの系。狭い契約（Top でない S）を受理した射影・拡大の呼び出しの引数の値は、名前 name の種類が S の
-種類と同じで、値の形と保持する内容が型付けの規則の前提を満たせば、核の入力の型 `name[S]` を持つ。 -/
+種類と同じで、値の形と保持する内容が型付けの規則の前提を満たせば、核の入力の型 `name[S]` を持つ。
+
+前提 `hSwf`（S は整形式で正規形）は、結論の型を与える規則 V_Checked・V_CheckedRequest の前提である。出現の受理
+`OccurrenceAccepted` は被覆の判定だけを述べ、規則表の健全性 `TableSound` は呼出しの範囲を扱わないので、そこからは
+導けない。S は呼出しの範囲の列 `rs` の先頭であり、次が与える。実際のプログラムでは、処理系が範囲を検査して正規化し、
+整形式でない範囲を拒否する。交換の入力では、読者が `checkRangeInput` で検査する（`checkRangeInput_sound`）。Lean の
+中では、表層の検査器の呼出しの範囲の検査 `rangesFit`（`rangesFit_sound`）が `RangesFit` を与え、その
+`∀ r ∈ rs, r.WF ∧ r.Canonical` がこの前提になる。 -/
 theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T : ScopeTable Refinement.Val}
     {L : Limits} {key : Key} {scope : Interval.BindingScope} {body : Block}
     (hT : TableSound (models ok pattern) T) {k : Key} {b : PrimName} {ts : List Ty} {es : List Eff}
@@ -291,7 +298,8 @@ theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T 
   exact target_hasTypeV ht hk rfl hmS hSwf (hc t ht)
 
 /-- `scope_local_typed` の系。値の形と保持する内容の前提を、引数の値の型付け（名前 name の範囲付きの型を保持する型）から
-得る。保持する対象と範囲の文脈を持つ値（`checkedAt`）は除く（その型付けは文脈の証人を要る）。 -/
+得る。保持する対象と範囲の文脈を持つ値（`checkedAt`）は除く（その型付けは文脈の証人を要る）。前提 `hSwf` の由来は
+`scope_local_typed` と同じである。 -/
 theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option Range} {T : ScopeTable Refinement.Val}
     {L : Limits} {key : Key} {scope : Interval.BindingScope} {body : Block}
     (hT : TableSound (models ok pattern) T) {k : Key} {b : PrimName} {ts : List Ty} {es : List Eff}
@@ -332,7 +340,8 @@ theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option R
   | _ => simp [Refinement.Val.target?] at ht
 
 /-- `scope_local_typed_of_typed` のストア型の拡張の版。旧の系と同じく、拡張前のストア型 Ψ' での値の型付けを受ける。
-保持する要求の型付けは値の信頼条件のもとでストア型の拡張へ移す（`HasTypeVQ.store_extend`）。 -/
+保持する要求の型付けは値の信頼条件のもとでストア型の拡張へ移す（`HasTypeVQ.store_extend`）。前提 `hSwf` の由来は
+`scope_local_typed` と同じである。 -/
 theorem scope_local_typed_of_typed_extend {ok : ConName} {pattern : String → Option Range}
     {T : ScopeTable Refinement.Val} {L : Limits} {key : Key} {scope : Interval.BindingScope} {body : Block}
     (hT : TableSound (models ok pattern) T) {k : Key} {b : PrimName} {ts : List Ty} {es : List Eff}

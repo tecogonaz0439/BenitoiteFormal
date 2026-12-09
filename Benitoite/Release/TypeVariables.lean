@@ -13,9 +13,10 @@ namespace Benitoite.Release
 abbrev Eff.RhosIn (pe : Nat → Prop) (e : Eff) : Prop := Eff.RowsIn pe e
 
 mutual
-  /-- 項に書ける型の変数の範囲。継続の型は含まない。不透明型と効果の名前の原子の範囲の位置は、範囲の変数の番号が
-  `nr` より小さい（`Scope.Signature.Ix.WF nr`）。プログラムの宣言と項は `nr = 0` で読み、範囲の変数を置かせない
-  （設計書 01-12「Typing rules」）。組み込みの署名（`PrimSig.Scoped`）も、範囲の変数の個数を署名に持たせる前は `nr = 0` で読む。 -/
+  /-- 項に書ける型の変数の範囲。継続の型は含まない。不透明型の範囲の位置は `Scope.Signature.Ix.WF nr` を満たす
+  （範囲の変数は番号が `nr` より小さく、閉じた範囲は `Range.WF` と `Range.Canonical` を満たす）。効果の名前の原子の
+  範囲の位置は `Atom.WF nr`（`Scope.Signature.Ix.Bound nr`）を満たし、範囲の変数の番号の上限だけを読む。
+  プログラムの宣言と項は `nr = 0` で読み、範囲の変数を置かせない（設計書 01-12「Typing rules」）。組み込みの署名（`PrimSig.Scoped`）も、範囲の変数の個数を署名に持たせる前は `nr = 0` で読む。 -/
   def Ty.VarsIn (nr n : Nat) (pe : Nat → Prop) : Ty → Prop
     | .base _ | .bytes | .ctor _ => True
     | .opaque _ ix => ix.WF nr

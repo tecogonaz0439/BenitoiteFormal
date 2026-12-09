@@ -126,12 +126,13 @@ theorem Ty.bind_wf {nr nt nv mr mt mv : Nat} {θ : SubstEnv} (a : Ty)
     (h : a.WF nr nt nv) (hi : θ.WFImages nr nt nv mr mt mv) : (a.bind θ).WF mr mt mv :=
   Ty.rawBind_norm_wf a h hi
 
-/-- 名前の原子に現れる範囲変数の条件。Fail内のWFとは別の条件である。 -/
-def Eff.AtomsWF (nr : Nat) (e : Eff) : Prop := ∀ l ix, e.mem (.name l ix) → ix.WF nr
+/-- 名前の原子に現れる範囲変数の条件。Fail内のWFとは別の条件である。原子の閉じた範囲は、
+範囲変数の番号の上限（`RangeIx.Bound`）だけを読み、閉じた範囲の整形式と正規形を求めない。 -/
+def Eff.AtomsBound (nr : Nat) (e : Eff) : Prop := ∀ l ix, e.mem (.name l ix) → ix.Bound nr
 
-theorem Eff.substAt_atoms_wf {nr c : Nat} {ts : List Ty} {es : List Eff} {e : Eff}
-    (h : e.AtomsWF nr) (he : ∀ f ∈ es, f.AtomsWF nr) :
-    (Eff.substAt c ts es e).AtomsWF nr := by
+theorem Eff.substAt_atoms_bound {nr c : Nat} {ts : List Ty} {es : List Eff} {e : Eff}
+    (h : e.AtomsBound nr) (he : ∀ f ∈ es, f.AtomsBound nr) :
+    (Eff.substAt c ts es e).AtomsBound nr := by
   intro l ix hm
   change (Eff.bind (typeEnvAt c ts es) e).mem (.name l ix) at hm
   rw [Eff.bind, Eff.mem_norm, Eff.mem_rawBind] at hm

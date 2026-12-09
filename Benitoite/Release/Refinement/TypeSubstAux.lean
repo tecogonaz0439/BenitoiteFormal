@@ -60,7 +60,7 @@ theorem Eff.memFail_union_iff (e f : Eff) (t : Ty) :
     or_and_right,exists_or]
 
 /-- 効果の結合は、整形式を保ち、正規形を返す。効果の整形式は Fail の型の整形式（その中の閉じた範囲の
-整形式と正規形を含む）であり、名前の原子の範囲は両辺の原子の和集合にとどまる。 -/
+整形式と正規形を含む）である。結合は Fail の列を連結するだけで、新しい閉じた範囲を作らない。 -/
 theorem Eff.union_wf {nr nt nv : Nat} {e f : Eff} (he : e.WF nr nt nv) (hf : f.WF nr nt nv) :
     (e.union f).WF nr nt nv ∧ (e.union f).Canonical := by
   refine ⟨?_, Eff.norm_idem _⟩
@@ -77,9 +77,9 @@ theorem Eff.union_wf {nr nt nv : Nat} {e f : Eff} (he : e.WF nr nt nv) (hf : f.W
       · exact Ty.wfList_iff.mp he x hx
       · exact Ty.wfList_iff.mp hf x hx
 
-/-- 効果の結合は、名前の原子の範囲の整形式（`Eff.AtomsWF`）を保つ。 -/
-theorem Eff.union_atomsWF {nr : Nat} {e f : Eff} (he : e.AtomsWF nr) (hf : f.AtomsWF nr) :
-    (e.union f).AtomsWF nr := by
+/-- 効果の結合は、名前の原子の範囲変数の番号の上限（`Eff.AtomsBound`）を保つ。 -/
+theorem Eff.union_atomsBound {nr : Nat} {e f : Eff} (he : e.AtomsBound nr) (hf : f.AtomsBound nr) :
+    (e.union f).AtomsBound nr := by
   intro l ix hm
   rcases (Eff.mem_union_iff e f _).mp hm with h | h
   · exact he l ix h
