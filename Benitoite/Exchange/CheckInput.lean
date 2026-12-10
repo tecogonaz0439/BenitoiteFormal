@@ -259,7 +259,7 @@ private partial def renameMemberReferences (names : MemberNames) (parent : Strin
   | .obj xs => Json.mkObj (xs.toArray.toList.map fun (field, value) =>
     let rewritten :=
       if field == "annotations" then value
-      else if field == "implementation" || (field == "name" && ["impls", "impl", "dict"].contains parent) then
+      else if field == "implementation" || (field == "name" && ["impls", "impl", "implRanges", "dict"].contains parent) then
         writeKey names.impls value
       else if field == "cls" || (field == "name" && parent == "classes") then
         writeKey names.classes value
@@ -487,8 +487,11 @@ def FunEntry.convert (atoms : List Benitoite.Release.Refinement.Atom) (f : FunEn
 /-- 実装の署名。対象の型は支持の証拠とともに形成する。 -/
 def ImplEntry.convert (atoms : List Benitoite.Release.Refinement.Atom) (i : ImplEntry) :
     Except String {s : Benitoite.Release.Refinement.Surface.ImplSig // s.target.Support (· ∈ atoms)} := do
+  -- 範囲パラメータを持たない実装は欄を省く形だけを受け、表現を一つにする（核の辞書の `ranges` と
+  -- 表層の `implRanges` の空の列を断るのと同じ扱い。設計書 07-04「Exchange format versions」）。
+  if let some [] := i.rparams? then throw "empty implementation range parameters"
   let t ← FormationTypes.formedTy atoms i.target
-  return ⟨{ tparams := i.tparams.map (fun (e,k) => ⟨e,k⟩), dictParams := i.dictParams, cls := i.cls, target := t.val },
+  return ⟨{ tparams := i.tparams.map (fun (e,k) => ⟨e,k⟩), dictParams := i.dictParams, cls := i.cls, target := t.val, rparams := i.rparams?.getD [] },
     t.property⟩
 
 /-- 型クラスの宣言の材料。メソッドの署名は宣言順に保ち、引数・結果・効果を支持の証拠とともに形成する。 -/
@@ -701,7 +704,8 @@ private partial def closedFunctionRanges : Json →
   | .obj xs => do
     let rows ← xs.toArray.toList.mapM fun (tag, value) => do
       let nested ← closedFunctionRanges value
-      if tag == "funName" || tag == "funDicts" then
+      -- 範囲で量化した実装の辞書（`implRanges`）の閉じた範囲の列も、実装の対象型と本体の原子を具体化する。
+      if tag == "funName" || tag == "funDicts" || tag == "implRanges" then
         let ranges ← value.getObjValAs? (List Benitoite.Release.Refinement.RangeIx) "ranges"
         -- 空の範囲列は原子を変えない。開いた範囲列は別の範囲写像で検査する。
         match Benitoite.Release.Refinement.closedRanges ranges with
@@ -711,11 +715,11 @@ private partial def closedFunctionRanges : Json →
     return rows.flatten
   | _ => pure []
 
-/-- 表層の本体と展開する定数にある、閉じた関数の範囲具体化を原子の列に反映する。 -/
+/-- 表層の本体・上位の辞書と展開する定数にある、閉じた関数と実装の辞書の範囲具体化を原子の列に反映する。 -/
 private def canonicalAtomsFor (input : Input) (atoms : Eff) (linked : List StandardImpl) :
     Except String Eff := do
   let bodies := input.definitions.flatMap fun d => match d.scope with
-    | .inScope source _ => [toJson source.body]
+    | .inScope source _ => [toJson source.body, toJson source.supers]
     | .accessor .. | .outOfScope _ => []
   let constants := input.constants.map (fun c => toJson c.body)
   let methods := linked.flatMap (fun i => i.methods.map (fun m => toJson m.body))
@@ -1651,6 +1655,11 @@ mutual
       let ts ← FormationTypes.formedTys atoms ts
       let ds ← formedDictionaries atoms ds
       return ⟨.impl key ts.val ds.val, ts.property, ds.property⟩
+    | .implRanges key ts ds rs =>
+      if rs.isEmpty then throw "implementation dictionary ranges must be nonempty"
+      let ts ← FormationTypes.formedTys atoms ts
+      let ds ← formedDictionaries atoms ds
+      return ⟨.impl key ts.val ds.val rs, ts.property, ds.property⟩
     | .super d cls =>
       let d ← formedDictionary atoms d
       return ⟨.super d.val cls, d.property⟩
@@ -1815,42 +1824,44 @@ open Benitoite.Release.Refinement.Surface
 
 mutual
   /-- 辞書の根拠の四名前空間の上限（`Surface.DictEv.Scoped`、範囲深さ 0）を有限に検査する。 -/
-  private def dictScopedCheck (q : CheckFormation.Input) (nt ne nv : Nat) :
+  private def dictScopedCheck (q : CheckFormation.Input) (nt ne nv : Nat) (nr : Nat := 0) :
       Benitoite.Release.Refinement.Surface.DictEv → Bool
-    | .impl _ ts ds => ts.all (CheckDeclarations.typeScopedCheck q 0 nt ne nv) && dictsScopedCheck q nt ne nv ds
+    | .impl _ ts ds xs => ts.all (CheckDeclarations.typeScopedCheck q nr nt ne nv) &&
+        (dictsScopedCheck q nt ne nv nr ds && CheckBodyScoped.ixs nr xs)
     | .local j => decide (j < nv)
     | .clause s i depth => decide (depth + s.slot i < nv)
-    | .super d _ => dictScopedCheck q nt ne nv d
-  private def dictsScopedCheck (q : CheckFormation.Input) (nt ne nv : Nat) :
+    | .super d _ => dictScopedCheck q nt ne nv nr d
+  private def dictsScopedCheck (q : CheckFormation.Input) (nt ne nv : Nat) (nr : Nat := 0) :
       List Benitoite.Release.Refinement.Surface.DictEv → Bool
     | [] => true
-    | d :: ds => dictScopedCheck q nt ne nv d && dictsScopedCheck q nt ne nv ds
+    | d :: ds => dictScopedCheck q nt ne nv nr d && dictsScopedCheck q nt ne nv nr ds
 end
 
-private theorem typesScopedCheck_sound {q : CheckFormation.Input} {nt ne nv : Nat} :
+private theorem typesScopedCheck_sound {q : CheckFormation.Input} {nr nt ne nv : Nat} :
     ∀ {ts : List R.Ty}, Benitoite.Release.Refinement.Ty.SupportList (· ∈ q.atoms) ts →
-      ts.all (CheckDeclarations.typeScopedCheck q 0 nt ne nv) = true →
-      Benitoite.Release.Refinement.scopedTypes 0 nt ne nv ts
+      ts.all (CheckDeclarations.typeScopedCheck q nr nt ne nv) = true →
+      Benitoite.Release.Refinement.scopedTypes nr nt ne nv ts
   | [], _, _ => trivial
   | _ :: _, hs, h => by
     simp only [List.all_cons, Bool.and_eq_true] at h
     exact ⟨CheckDeclarations.typeScopedCheck_sound hs.1 h.1, typesScopedCheck_sound hs.2 h.2⟩
 
 mutual
-  private theorem dictScopedCheck_sound {q : CheckFormation.Input} {nt ne nv : Nat} :
+  private theorem dictScopedCheck_sound {q : CheckFormation.Input} {nt ne nv nr : Nat} :
       ∀ {d : Benitoite.Release.Refinement.Surface.DictEv}, CheckArguments.DictSupport q.atoms d →
-        dictScopedCheck q nt ne nv d = true → d.Scoped nt ne nv
-    | .impl _ _ ds, hs, h => by
+        dictScopedCheck q nt ne nv nr d = true → d.Scoped nt ne nv (nr := nr)
+    | .impl _ _ ds _, hs, h => by
       simp only [dictScopedCheck, Bool.and_eq_true] at h
-      exact ⟨typesScopedCheck_sound hs.1 h.1, dictsScopedCheck_sound (ds := ds) hs.2 h.2⟩
+      exact ⟨typesScopedCheck_sound hs.1 h.1, dictsScopedCheck_sound (ds := ds) hs.2 h.2.1,
+        CheckBodyScoped.ixs_sound h.2.2⟩
     | .local _, _, h => by
       simpa only [dictScopedCheck, decide_eq_true_eq, Benitoite.Release.Refinement.Surface.DictEv.Scoped] using h
     | .clause _ _ _, _, h => by
       simpa only [dictScopedCheck, decide_eq_true_eq, Benitoite.Release.Refinement.Surface.DictEv.Scoped] using h
     | .super d _, hs, h => dictScopedCheck_sound (d := d) hs h
-  private theorem dictsScopedCheck_sound {q : CheckFormation.Input} {nt ne nv : Nat} :
+  private theorem dictsScopedCheck_sound {q : CheckFormation.Input} {nt ne nv nr : Nat} :
       ∀ {ds : List Benitoite.Release.Refinement.Surface.DictEv}, CheckArguments.DictsSupport q.atoms ds →
-        dictsScopedCheck q nt ne nv ds = true → Benitoite.Release.Refinement.Surface.DictEv.ScopedList nt ne nv ds
+        dictsScopedCheck q nt ne nv nr ds = true → Benitoite.Release.Refinement.Surface.DictEv.ScopedList nt ne nv ds (nr := nr)
     | [], _, _ => trivial
     | d :: ds, hs, h => by
       simp only [dictsScopedCheck, Bool.and_eq_true] at h
@@ -1860,11 +1871,11 @@ end
 /-- 実装の宣言の有効範囲（`ImplDecl.Scoped`）のうち、メソッドの本体を除く欄。 -/
 private def ImplHeadScoped (D : Declarations) (id : ImplDecl) : Prop :=
   (∀ p ∈ id.dictParams, p.2 < id.tparams.length) ∧
-    id.target.SourceScoped 0 id.tparams.length 0 0 ∧
-    Benitoite.Release.Refinement.Ty.Annotation D.core (Benitoite.Release.Refinement.TypeCtx.values id.tparams) [] id.target ∧
+    id.target.SourceScoped id.rparams.length id.tparams.length 0 0 ∧
+    Benitoite.Release.Refinement.Ty.AnnotationR D.core id.rparams (Benitoite.Release.Refinement.TypeCtx.values id.tparams) [] id.target ∧
     Benitoite.Release.Refinement.TypeAnnotations D.core (Benitoite.Release.Refinement.TypeCtx.values id.tparams) [] id.dictTys ∧
     (∀ a ∈ id.dictTys, a.HasKind D.core (List.replicate id.tparams.length .value) .value) ∧
-    (∀ s u, id.supers s = some u → u.Scoped id.tparams.length 0 id.dictTys.length)
+    (∀ s u, id.supers s = some u → u.Scoped id.tparams.length 0 id.dictTys.length (nr := id.rparams.length))
 
 /-- 実装の型パラメータ・対象・辞書の型と上位の辞書の有効範囲を、メソッドの本体と別に検査する。実装の検査
 （`CheckDeclarations.checkImpl`）も対象の kind・辞書の型の注釈・上位の辞書の型付けを照合する（設計書 07-04「Correspondence with 01-12」）。 -/
@@ -1877,12 +1888,13 @@ private def checkImplScopes (m : Materials) (base : Check.Input)
   let valid := fun (x : ImplMaterial) =>
     let C := Benitoite.Release.Refinement.TypeCtx.values x.signature.tparams
     decide (∀ p ∈ x.signature.dictParams, p.2 < x.signature.tparams.length) &&
-      (CheckDeclarations.typeScopedCheck q.formation 0 x.signature.tparams.length 0 0 x.signature.target &&
-        (CheckOpenFormation.annotation q.formation [] q.D.core C [] [] x.signature.target &&
+      (CheckDeclarations.typeScopedCheck q.formation x.signature.rparams.length x.signature.tparams.length 0 0 x.signature.target &&
+        (CheckOpenFormation.annotation q.formation x.signature.rparams q.D.core C [] [] x.signature.target &&
           (x.signature.dictTys.all (fun a => CheckOpenFormation.annotation q.formation [] q.D.core C [] [] a &&
               CheckFormation.kindTy q.formation q.D.core (List.replicate x.signature.tparams.length .value) a .value) &&
             x.supers.all (fun row =>
-              dictScopedCheck q.formation x.signature.tparams.length 0 x.signature.dictTys.length row.2))))
+              dictScopedCheck q.formation x.signature.tparams.length 0 x.signature.dictTys.length
+                x.signature.rparams.length row.2))))
   if checked : ∀ row ∈ m.impls, valid row.2 = true then
     return ⟨fun i id hi => by
       change lookup (m.impls.map (fun (n, x) => (n, x.decl))) i = some id at hi
@@ -1895,8 +1907,7 @@ private def checkImplScopes (m : Materials) (base : Check.Input)
       have hd : Benitoite.Release.Refinement.Ty.SupportList (· ∈ q.formation.atoms) x.signature.dictTys :=
         dictTys_support _ _
       refine ⟨h.1, CheckDeclarations.typeScopedCheck_sound ht h.2.1,
-        Benitoite.Release.Refinement.Ty.annotationR_nil.mp
-          (CheckOpenFormation.annotation_sound formed (Check.CtxSupport.empty _) ht h.2.2.1), ?_, ?_, ?_⟩
+          CheckOpenFormation.annotation_sound formed (Check.CtxSupport.empty _) ht h.2.2.1, ?_, ?_, ?_⟩
       · intro a ha
         exact Benitoite.Release.Refinement.Ty.annotationR_nil.mp
           (CheckOpenFormation.annotation_sound formed (Check.CtxSupport.empty _)
@@ -2105,7 +2116,7 @@ private def BodiesScoped (p : Program) : Prop :=
   ∀ i id, p.impls i = some id → ∀ cd m ms body,
     p.declarations.classes id.cls = some cd → cd.methods m = some ms → id.methods m = some body →
       body.Scoped (ms.tparams.length + id.tparams.length) ms.neffs (id.dictTys.length + ms.params.length)
-        (nr := ms.rkinds.length)
+        (nr := ms.rkinds.length + id.rparams.length)
 
 open Benitoite.Release.Refinement.Surface in
 private structure DeclarationFormation (p : Program) : Prop where
@@ -2209,13 +2220,14 @@ private def checkBodyScopes (x : Parts) (hb : BodiesSupport x) :
       x.prepared.materials.program.declarations.classes id.cls = some cd → cd.methods m = some ms →
         id.methods m = some body →
           body.Scoped (ms.tparams.length + id.tparams.length) ms.neffs (id.dictTys.length + ms.params.length)
-            (nr := ms.rkinds.length)) ←
+            (nr := ms.rkinds.length + id.rparams.length)) ←
     if h : x.materials.impls.all (fun e => e.2.methods.all fun row =>
         match x.prepared.materials.program.declarations.classes e.2.signature.cls with
         | none => true
         | some cd => match cd.methods row.1 with
           | none => true
-          | some ms => CheckBodyScoped.block q ms.rkinds.length (ms.tparams.length + e.2.signature.tparams.length)
+          | some ms => CheckBodyScoped.block q (ms.rkinds.length + e.2.signature.rparams.length)
+              (ms.tparams.length + e.2.signature.tparams.length)
               ms.neffs (e.2.signature.dictTys.length + ms.params.length) (resolve row.2.body)) = true then
       pure ⟨fun i id hi cd m ms body hc hm hbody => by
         obtain ⟨original, found, rfl⟩ := parts_impl_lookup x hi
@@ -2590,7 +2602,13 @@ private def checkerBuiltins (standardNames : Bool) (checkerB : BuiltinInput)
         have range := sound σ
         exact ⟨range.1, range.2.1, range.2.2.1, range.2.2.2⟩
       · simpa only [table, ite_eq_right standard] using
-          oldRanges.sound kinds (by simpa only [ite_eq_right standard] using accepted) }
+          oldRanges.sound kinds (by simpa only [ite_eq_right standard] using accepted)
+    sat := ⟨S, tableSat⟩
+    primitive := by
+      intro name signature found C ts rs h
+      rcases signatureSource name signature found with old | ⟨row, _, _, _, rfl⟩
+      · exact oldRanges.primitive old C ts rs h
+      · exact PredicateRangeLeaves.standard_admits_instR S row h rs }
   let rangeDec := if standardNames then CompletionAgreement.standardRangeAdmits else admitsRDecOf checkerB
   have range_sound : CheckArguments.RangeAdmitsSound table rangeDec := by
     intro name args accepted
@@ -3675,7 +3693,7 @@ theorem link_realizes_external {op} {p : Program} (base : Benitoite.Release.Refi
   have types := declarationsFor_sameTypes op p v
   refine ⟨⟨types.cons, types.ops, types.effects, types.classes, types.externals, types.dataInfo⟩, ?_, ?_,
     (he.sameTypes (declarationsFor_sameTypes op p Benitoite.Release.closedView)).sameTypes
-      (link_sameTypes base op p), ?_⟩
+      (link_sameTypes base op p), ?_, ?_⟩
   · intro f fd hf
     obtain ⟨d, hd, rest⟩ := desugar_funs (op := op) hf
     exact ⟨d, link_lookup hd, rest⟩
@@ -3689,6 +3707,14 @@ theorem link_realizes_external {op} {p : Program} (base : Benitoite.Release.Refi
     rw [hd] at same
     cases same
     exact desugarProgram_ranges hf hd0
+  · intro i is hi id hid
+    simp only [Program.declarationsFor, Option.map_eq_some_iff] at hi
+    obtain ⟨id0, hid0, rfl⟩ := hi
+    have hl : (linkProgram base op p).impls i = some (desugarImpl op id0) := by
+      simp [linkProgram, desugarProgram, hid0]
+    rw [hl] at hid
+    cases hid
+    rfl
 
 open Benitoite.Release.Refinement.Surface in
 /-- 準備した材料を脱糖したプログラムの定義の鍵は、照合した鍵の一覧にあり、核の本体の鍵・内部名・衝突名と分かれる。 -/
@@ -3753,7 +3779,7 @@ theorem prepareCanonical_realizes {input b s operators p}
     have trustedImpls : x.val.prepared.materials.trustedImpls = [] := link.noTrustedImpls
     refine ⟨by rw [hD]; exact Materials.extends _ x.val.base, ?_, ?_⟩
     · rw [hD]
-      refine ⟨own.types, ?_, ?_, own.externalWF, ?_⟩
+      refine ⟨own.types, ?_, ?_, own.externalWF, ?_, ?_⟩
       · intro f fd hf
         change (x.val.prepared.materials.program.declarations.funs f).or
           (lookup x.val.prepared.materials.trustedFuns f) = some fd at hf
@@ -3795,6 +3821,18 @@ theorem prepareCanonical_realizes {input b s operators p}
           have same : d = d' := Option.some.inj (hd.symm.trans found)
           subst same
           exact ranges
+      · intro i is hi id hid
+        change (x.val.prepared.materials.program.declarations.impls i).or
+          (lookup x.val.prepared.materials.trustedImpls i) = some is at hi
+        rw [trustedImpls] at hi
+        cases hu : x.val.prepared.materials.program.declarations.impls i with
+        | some is' =>
+          rw [hu] at hi
+          cases hi
+          exact own.implRanges i _ hu id hid
+        | none =>
+          rw [hu] at hi
+          cases hi
     · refine ⟨⟨?_, preserved.1, ?_, ?_, ?_, ?_, ?_, rfl, preserved.2.1, preserved.2.2⟩, ?_, ?_⟩
       · -- 核の本体の鍵には利用者の定義がないので、結合は核の本体を返す。
         intro f d hd

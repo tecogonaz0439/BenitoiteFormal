@@ -285,7 +285,8 @@ mutual
         types_source h.2.1 hρ,by simpa only [List.length_map] using h.2.2.mapRangesN_of hρ⟩
     case dependentLam t body =>
       exact ⟨tel_source h.1 hρ,by simpa only [tel_binders] using h.2.mapRangesN_of hρ⟩
-    case con | dict => exact ⟨types_source h.1 hρ,values_source h.2 hρ⟩
+    case con => exact ⟨types_source h.1 hρ,values_source h.2 hρ⟩
+    case dict => exact ⟨types_source h.1 hρ,values_source h.2.1 hρ,arguments_source h.2.2 hρ⟩
     case list | setV => exact values_source h hρ
     case op o ts rs => exact ⟨types_source h.1 hρ,arguments_source h.2 hρ⟩
     case externalRef => exact types_source h hρ
@@ -386,6 +387,32 @@ theorem Comp.SourceScoped.instR {nr nt ne nv : Nat} {m : Comp} {rs : List RangeE
   cases rs with
   | nil => cases hn; exact h
   | cons r rs => exact h.mapRangesN hn hr
+
+/-- 範囲変数 `c..c+k-1` を閉じた範囲で具体化し、`0..c-1` を保つ写像。 -/
+theorem RangeMapOk.of_rangeAt_at {rs : List RangeExpr} (c : Nat) (hr : ∀ r ∈ rs, r.WF ∧ r.Canonical) :
+    RangeMapOk (c + rs.length) c (rangeAt c rs) := by
+  intro i hi
+  by_cases hc : i < c
+  · have he : Refinement.rangeAt c rs i = .rvar i := by simp [Refinement.rangeAt, hc]
+    rw [he]
+    exact ⟨hc, fun r hr' => by cases hr'⟩
+  · have hj : i - c < rs.length := by omega
+    have he : Refinement.rangeAt c rs i = .fixed rs[i - c] := by
+      simp [Refinement.rangeAt, hc, List.getElem?_eq_getElem hj]
+    rw [he]
+    refine ⟨hr _ (List.getElem_mem hj), fun r hr' => ?_⟩
+    obtain rfl := RangeIx.fixed.inj hr'
+    exact hr _ (List.getElem_mem hj)
+
+/-- 外側の範囲変数（実装の範囲パラメータ）を閉じた範囲で具体化した本体は、内側の範囲変数だけを読む。 -/
+theorem Comp.SourceScoped.substR {c nr nt ne nv : Nat} {m : Comp} {rs : List RangeExpr}
+    (h : m.SourceScoped (c + nr) nt ne nv) (hn : rs.length = nr)
+    (hr : ∀ r ∈ rs, r.WF ∧ r.Canonical) : (m.substR c rs).SourceScoped c nt ne nv := by
+  cases rs with
+  | nil => cases hn; simpa only [Comp.substR, List.length_nil, Nat.add_zero] using h
+  | cons r rs =>
+    subst hn
+    exact h.mapRangesN_of (RangeMapOk.of_rangeAt_at c hr)
 
 end
 end Benitoite.Release.Refinement

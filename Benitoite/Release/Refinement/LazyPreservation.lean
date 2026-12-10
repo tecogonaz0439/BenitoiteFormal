@@ -222,7 +222,7 @@ private theorem value_closed_wf {P B Ψ Q C Γ Φ v a}
   | .V_DependentLam ha _ | .V_Closure ha .. => subst C Γ; exact ha.wf
   | .V_Fun _ _ _ _ hi | .V_Prim _ _ _ _ hi | .V_Op _ _ _ hi _ | .V_OpR _ _ _ _ hi | .V_ExternalRef _ _ _ hi =>
     subst C Γ; exact hi.result.wf
-  | .V_ExternalHandle _ _ _ _ _ _ ha | .V_Dict _ _ _ _ _ _ _ ha | .V_Con _ _ _ _ _ ha =>
+  | .V_ExternalHandle _ _ _ _ _ _ ha | .V_Dict _ _ _ _ _ _ _ ha _ | .V_Con _ _ _ _ _ ha =>
     subst C Γ; exact ha.wf
   | .V_List _ ha _ _ => subst C Γ; exact ha
   | .V_Map _ _ _ _ ha hb => subst C Γ; exact ⟨ha.wf,hb.wf⟩

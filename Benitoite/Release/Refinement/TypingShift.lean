@@ -676,7 +676,7 @@ mutual
     | .V_Set hv hs ha =>
       exact .V_Set (HasTypeEachQ.shift_values hv hA hstore hpres hm hf)
         (hA.sat_shiftV_norm ha (hm.annotation ha) hs) (hm.annotation ha)
-    | .V_Dict (id := id) (ts := ts) hi hs ht hk hw htarget hv ha =>
+    | .V_Dict (id := id) (ts := ts) hi hs ht hk hw htarget hv ha hfit =>
       have hv' := HasTypeVsQ.shift_values hv hA hstore hpres hm hf
       have he : (id.dictTys.map (Ty.subst ts [])).map (Ty.shiftV k c) =
           id.dictTys.map (Ty.subst (ts.map (Ty.shiftV k c)) []) := by
@@ -687,7 +687,7 @@ mutual
       have ha' := hm.annotation ha
       simp only [Ty.shiftV, Ty.subst_shiftV_closed htarget] at ha' ⊢
       simpa only [Val.rename, renameTy_shiftIndex] using
-        HasTypeVQ.V_Dict hi hs' (hm.typeAnnotations ht) (hk.shift k c) hw htarget hv' ha'
+        HasTypeVQ.V_Dict hi hs' (hm.typeAnnotations ht) (hk.shift k c) hw htarget hv' ha' hfit
     | .V_Raise (t := t) (e := e) ha hot hoe hkind =>
       have hh := hm.annotation ha
       simp only [Val.rename, renameTy_shiftIndex, Ty.shiftV, shiftVTys_eq_map,

@@ -244,7 +244,7 @@ theorem ProgramRel.superStep {v w} (program : ProgramRel source rows P Q) (relat
     Option.Rel (Value source rows) (v.superStep P) (w.superStep Q) := by
   cases related with
   | super inner => cases inner with
-    | @dictionary name types values targets arguments =>
+    | @dictionary name types values targets rs arguments =>
       have declarations := program.implementations name
       cases found : P.impls name with
       | none =>
@@ -255,10 +255,21 @@ theorem ProgramRel.superStep {v w} (program : ProgramRel source rows P Q) (relat
       | some implementation =>
         rw [found] at declarations
         obtain ⟨targetImplementation,targetFound,implRel⟩ := related_some declarations
-        simp only [Val.superStep,found,targetFound]
-        apply option_values_map (implRel.supers _)
-        intro v w hv
-        exact (hv.substTy 0 types []).close ((Captures.mk Slots.nil).extendMany arguments)
+        cases hx : RangeIx.closedList? rs with
+        | none =>
+          simp only [Val.superStep,found,targetFound,hx]
+          exact .none
+        | some rsI =>
+          by_cases hl : rsI.length = implementation.rparams.length
+          · simp only [Val.superStep,found,targetFound,hx,hl,ite_true]
+            rw [if_pos (congrArg List.length implRel.rparams)]
+            apply option_values_map (implRel.supers _)
+            intro v w hv
+            exact ((hv.instR rsI).substTy 0 types []).close ((Captures.mk Slots.nil).extendMany arguments)
+          · have hl' : ¬ rsI.length = targetImplementation.rparams.length := implRel.rparams ▸ hl
+            simp only [Val.superStep,found,targetFound,hx,hl,ite_false]
+            rw [if_neg hl']
+            exact .none
     | super inner =>
       exact option_values_map (program.superStep (Value.super inner)) (fun _ _ hv => Value.super hv)
     | _ => exact .none
@@ -277,10 +288,10 @@ theorem structural_super {q r v w method types effects values targets rs result 
   exact ⟨_,.E_Super second targetFound,.run (.pure (.method value arguments)) hk hμ⟩
 
 theorem structural_method {q r name types dictionaries targetDictionaries method methodTypes effects arguments targetArguments
-    rs implementation body classDecl methodDecl k l μ ν}
+    rs rsI implementation body classDecl methodDecl k l μ ν}
     (program : ProgramRel source rows P Q)
-    (first : q.view = .meth (.dict name types dictionaries) method methodTypes effects arguments (List.map RangeIx.fixed rs))
-    (second : r.view = .meth (.dict name types targetDictionaries) method methodTypes effects targetArguments
+    (first : q.view = .meth (.dict name types dictionaries (List.map RangeIx.fixed rsI)) method methodTypes effects arguments (List.map RangeIx.fixed rs))
+    (second : r.view = .meth (.dict name types targetDictionaries (List.map RangeIx.fixed rsI)) method methodTypes effects targetArguments
       (List.map RangeIx.fixed rs))
     (found : P.impls name = some implementation) (methodFound : implementation.methods method = some body)
     (classFound : P.classes implementation.cls = some classDecl) (methodSignature : classDecl.methods method = some methodDecl)
@@ -290,7 +301,7 @@ theorem structural_method {q r name types dictionaries targetDictionaries method
     (dictionariesRel : Values source rows dictionaries targetDictionaries) (argumentsRel : Values source rows arguments targetArguments)
     (hk : ContRel source rows k l) (hμ : StoreRel source rows μ ν) :
     SynchronizedAt source rows P Q B C σ (.run q k μ) (.run r l ν)
-      (.E_Meth first found methodFound classFound methodSignature argumentsCount dictionariesCount typesCount methodTypesCount effectsCount) := by
+      (.E_Meth (rsI := rsI) first found methodFound classFound methodSignature argumentsCount dictionariesCount typesCount methodTypesCount effectsCount) := by
   have declarations := program.implementations name
   rw [found] at declarations
   obtain ⟨targetImplementation,targetFound,implRel⟩ := related_some declarations
@@ -302,12 +313,12 @@ theorem structural_method {q r name types dictionaries targetDictionaries method
     exact classFound
   have dictionaryTypes : implementation.dictTys = targetImplementation.dictTys := by
     simp only [ImplDecl.dictTys,implRel.dictionaries]
-  refine ⟨_,.E_Meth second targetFound targetMethod targetClass methodSignature ?_ ?_ ?_ methodTypesCount effectsCount,?_⟩
+  refine ⟨_,.E_Meth (rsI := rsI) second targetFound targetMethod targetClass methodSignature ?_ ?_ ?_ methodTypesCount effectsCount,?_⟩
   · exact argumentsRel.length ▸ argumentsCount
   · exact dictionariesRel.length ▸ dictionaryTypes ▸ dictionariesCount
   · exact implRel.tparams ▸ typesCount
   · exact .run (.mk ((Captures.mk Slots.nil).extendMany (dictionariesRel.append argumentsRel))
-      ((methodRel.instR rs).substTy 0 (methodTypes ++ types) effects)) hk.markPush hμ
+      (((methodRel.substR methodDecl.rkinds.length rsI).instR rs).substTy 0 (methodTypes ++ types) effects)) hk.markPush hμ
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateSimulation

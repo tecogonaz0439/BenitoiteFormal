@@ -158,7 +158,7 @@ theorem scopedRows_shiftEs {nr nt ne nv} (k : Nat) {es : List Eff} (h : scopedRo
 mutual
   theorem DictEv.Scoped.toVal_ranges {nr nt ne} : ∀ {nv : Nat} {d : DictEv}, d.Scoped nt ne nv (nr := nr) →
       d.toVal.SourceScoped nr nt ne nv
-    | _, .impl _ _ ds, h => ⟨h.1, DictEv.ScopedList.toValList_ranges (nr := nr) (ds := ds) h.2⟩
+    | _, .impl _ _ ds _, h => ⟨h.1, DictEv.ScopedList.toValList_ranges (nr := nr) (ds := ds) h.2.1, h.2.2⟩
     | _, .local _, h => h
     | _, .clause _ _ _, h => h
     | _, .super d _, h => DictEv.Scoped.toVal_ranges (nr := nr) (d := d) h

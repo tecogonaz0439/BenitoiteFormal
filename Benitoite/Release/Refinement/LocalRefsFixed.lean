@@ -19,7 +19,7 @@ mutual
     | .list elems => Val.RefsFixedList ρ elems
     | .mapV ks vs => Val.RefsFixedList ρ ks ∧ Val.RefsFixedList ρ vs
     | .setV elems => Val.RefsFixedList ρ elems
-    | .dict _ _ args => Val.RefsFixedList ρ args
+    | .dict _ _ args _ => Val.RefsFixedList ρ args
     | .super v _ => Val.RefsFixed ρ v
     | .var _ | .const _ | .fnRef .. | .prim .. | .closure .. | .op .. | .raise .. | .loc _ | .bytesV _ |
       .externalRef .. | .externalHandle .. | .pathBases _ | .scopePattern _ | .checkedAt .. | .atError _ |
@@ -73,7 +73,7 @@ mutual
     | .mapV ks vs, h => by
       simp only [Val.resolveLocals, Val.RefsFixedList.resolve (vs := ks) h.1, Val.RefsFixedList.resolve (vs := vs) h.2]
     | .setV elems, h => by simp only [Val.resolveLocals, Val.RefsFixedList.resolve (vs := elems) h]
-    | .dict _ _ args, h => by simp only [Val.resolveLocals, Val.RefsFixedList.resolve (vs := args) h]
+    | .dict _ _ args _, h => by simp only [Val.resolveLocals, Val.RefsFixedList.resolve (vs := args) h]
     | .super v _, h => by simp only [Val.resolveLocals, Val.RefsFixed.resolve (v := v) h]
     | .var _, _ | .const _, _ | .fnRef .., _ | .prim .., _ | .closure .., _ | .op .., _ | .raise .., _ |
       .loc _, _ | .bytesV _, _ | .externalRef .., _ | .externalHandle .., _ | .pathBases _, _ |
@@ -158,8 +158,8 @@ mutual
     | .setV elems, h => by
       simp only [Val.resolveLocals, Val.setV.injEq] at h
       exact Val.RefsFixedList.of_resolve (vs := elems) h
-    | .dict _ _ args, h => by
-      simp only [Val.resolveLocals, Val.dict.injEq, true_and] at h
+    | .dict _ _ args _, h => by
+      simp only [Val.resolveLocals, Val.dict.injEq, true_and, and_true] at h
       exact Val.RefsFixedList.of_resolve (vs := args) h
     | .super v _, h => by
       simp only [Val.resolveLocals, Val.super.injEq, and_true] at h
@@ -273,7 +273,7 @@ mutual
       simp only [Val.mapRangesN, Val.RefsFixed]
       exact and_congr (Val.refsFixedList_mapRangesN ρr ks) (Val.refsFixedList_mapRangesN ρr vs)
     | .setV elems => by simp only [Val.mapRangesN, Val.RefsFixed]; exact Val.refsFixedList_mapRangesN ρr elems
-    | .dict _ _ args => by simp only [Val.mapRangesN, Val.RefsFixed]; exact Val.refsFixedList_mapRangesN ρr args
+    | .dict _ _ args _ => by simp only [Val.mapRangesN, Val.RefsFixed]; exact Val.refsFixedList_mapRangesN ρr args
     | .super v _ => by simp only [Val.mapRangesN, Val.RefsFixed]; exact Val.refsFixed_mapRangesN ρr v
     | .var _ | .const _ | .fnRef .. | .prim .. | .closure .. | .op .. | .raise .. | .loc _ | .bytesV _ |
       .externalRef .. | .externalHandle .. | .pathBases _ | .scopePattern _ | .checkedAt .. | .atError _ |

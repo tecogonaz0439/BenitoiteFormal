@@ -45,7 +45,8 @@ mutual
     case fnRef | prim => exact ⟨source_types_ranges h.1, source_rows_ranges h.2.1, fun ix hi => (h.2.2 ix hi).1.bound⟩
     case lam => exact ⟨source_types_ranges h.2.1, Comp.SourceScoped.rangesScoped h.2.2⟩
     case dependentLam => exact ⟨h.1.2.2, Comp.SourceScoped.rangesScoped h.2⟩
-    case con | dict => exact ⟨source_types_ranges h.1, source_values_ranges h.2⟩
+    case con => exact ⟨source_types_ranges h.1, source_values_ranges h.2⟩
+    case dict => exact ⟨source_types_ranges h.1, source_values_ranges h.2.1, fun ix hi => (h.2.2 ix hi).1.bound⟩
     case list | setV => exact source_values_ranges h
     case op => exact ⟨source_types_ranges h.1, fun ix hi => (h.2 ix hi).1.bound⟩
     case externalRef => exact source_types_ranges h
@@ -179,17 +180,18 @@ theorem Program.WellFormed.impl_body_rangesScoped {P : Program} (hP : P.WellForm
     {i : ImplName} {id : ImplDecl} (hi : P.impls i = some id) {cd : ClassDecl}
     {m : MethName} {ms : MethSig} {body : Comp} (hc : P.classes id.cls = some cd)
     (hm : cd.methods m = some ms) (hb : id.methods m = some body)
-    (hk : ms.rkinds = []) : body.RangesScoped 0 := by
+    (hk : ms.rkinds = []) (hik : id.rparams = []) : body.RangesScoped 0 := by
   have h := Comp.SourceScoped.rangesScoped ((hP.impls i id hi).2.2.2.2.2.2 cd m ms body hc hm hb)
-  simpa only [hk, List.length_nil] using h
+  simpa only [hk, hik, List.length_nil] using h
 
 /-- 適格な範囲列で具体化した実装メソッドの本体は範囲について閉じる。 -/
 theorem Program.WellFormed.impl_body_instR_rangesScoped {P : Program} (hP : P.WellFormed)
     {i : ImplName} {id : ImplDecl} (hi : P.impls i = some id) {cd : ClassDecl}
     {m : MethName} {ms : MethSig} {body : Comp} (hc : P.classes id.cls = some cd)
     (hm : cd.methods m = some ms) (hb : id.methods m = some body)
-    {rs : List RangeExpr} (hr : RangesFit rs ms.rkinds) : (body.instR rs).RangesScoped 0 :=
-  ((hP.impls i id hi).2.2.2.2.2.2 cd m ms body hc hm hb).instR_rangesScoped hr.1 hr.2.2
+    {rsI : List RangeExpr} (hI : RangesFit rsI id.rparams)
+    {rs : List RangeExpr} (hr : RangesFit rs ms.rkinds) : ((body.substR ms.rkinds.length rsI).instR rs).RangesScoped 0 :=
+  (((hP.impls i id hi).2.2.2.2.2.2 cd m ms body hc hm hb).substR hI.1 hI.2.2).instR_rangesScoped hr.1 hr.2.2
 
 /-- 関数の実行のうち、範囲具体化と実引数の捕捉までの構築。
 実際の遷移にはこの後の型・行代入の保存が別に要る。 -/

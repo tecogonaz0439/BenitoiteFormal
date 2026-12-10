@@ -697,6 +697,7 @@ def desugarDef (opPrim : OpPrim) (d : Def) : Refinement.Def :=
 -- Rust definition も Position::Tail。型引数と環境は Release の γ̄, β̄ / d̄, x̄ の並び。
 def desugarImpl (opPrim : OpPrim) (id : ImplDecl) : Refinement.ImplDecl :=
   { tparams := id.tparams, dictParams := id.dictParams, cls := id.cls, target := id.target,
+    rparams := id.rparams,
     supers := fun s => (id.supers s).map DictEv.toVal,
     methods := fun m => (id.methods m).map (desugarBlock opPrim .tail) }
 

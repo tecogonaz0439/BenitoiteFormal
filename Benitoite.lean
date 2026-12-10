@@ -80,6 +80,7 @@ import Benitoite.Exchange.RangeExamples
 import Benitoite.Exchange.RefinedExamples
 import Benitoite.Exchange.CorpusProofStepsExamples
 import Benitoite.Exchange.StandardRefinedEntryExamples
+import Benitoite.Exchange.RangedImplEntryExamples
 import Benitoite.Exchange.BodyProofStepsExamples
 import Benitoite.Exchange.CheckedDataEntryExamples
 import Benitoite.Exchange.ProofSearchExamples
@@ -824,6 +825,7 @@ import Benitoite.Release.Refinement.Surface.Property1Interp
 import Benitoite.Release.Refinement.Surface.Property1Partial
 import Benitoite.Release.Refinement.Surface.Property1
 import Benitoite.Release.Refinement.Surface.Program
+import Benitoite.Release.Refinement.Surface.ImplRanges
 import Benitoite.Release.Refinement.Surface.ScopeShift
 import Benitoite.Release.Refinement.Surface.Scoped
 import Benitoite.Release.Refinement.Surface.RangeSyntaxLemmas

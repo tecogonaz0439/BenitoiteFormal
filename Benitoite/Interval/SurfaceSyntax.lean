@@ -138,7 +138,7 @@ private def removeFirst (ρ : Nat → Option Nat) : Nat → Option Nat
 
 mutual
   private def eraseDictAt (ρ : Nat → Option Nat) : Benitoite.Release.Refinement.Surface.DictEv → Benitoite.Surface.DictEv
-    | .impl i ts ds => .impl i (eraseTys ts) (eraseDictsAt ρ ds)
+    | .impl i ts ds _ => .impl i (eraseTys ts) (eraseDictsAt ρ ds)
     | .local i => .local ((ρ i).getD 0)
     | .clause s i d => .local ((ρ (d+s.slot i)).getD 0)
     | .super d c => .super (eraseDictAt ρ d) c

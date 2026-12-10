@@ -90,7 +90,8 @@ def PreparationNode.Child (P : Program) (B : Builtins) : PreparationNode → Pre
   | .val (.dependentLam t body), n => n = .tel t ∨ n = .comp body
   | .val (.closure t q), n => n = .tel t ∨ n = .closure q
   | .val (.con c ts vs), n => n = .constructor c ∨ typeNodes ts n ∨ valueNodes vs n
-  | .val (.dict i ts vs), n => n = .implementation i ∨ typeNodes ts n ∨ valueNodes vs n
+  | .val (.dict i ts vs rs), n => n = .implementation i ∨ typeNodes ts n ∨ valueNodes vs n ∨
+      ∃ r, RangeIx.fixed r ∈ rs ∧ n = .range r
   | .val (.list vs), n | .val (.setV vs), n => valueNodes vs n
   | .val (.mapV ks vs), n => valueNodes ks n ∨ valueNodes vs n
   | .val (.op o ts rs), n => n = .operation o ∨ typeNodes ts n ∨ ∃ r, RangeIx.fixed r ∈ rs ∧ n = .range r

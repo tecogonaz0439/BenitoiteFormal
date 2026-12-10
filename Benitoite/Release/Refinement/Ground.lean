@@ -29,7 +29,9 @@ mutual
         Comp.ClosedAt nt (nv + ps.length) body nr
     | .dependentLam t body => Tel.WF nr nt nv t ∧ Comp.ClosedAt nt (nv + telBinders t) body nr
     | .closure t q => Tel.WF 0 0 0 t ∧ Closure.ClosedAt (telBinders t) q
-    | .con _ ts vs | .dict _ ts vs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedList nt nv vs nr
+    | .con _ ts vs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedList nt nv vs nr
+    | .dict _ ts vs rs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedList nt nv vs nr ∧
+        (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF)
     | .list vs | .setV vs => Val.ClosedList nt nv vs nr
     | .op _ ts rs => (∀ a ∈ ts, a.WF nr nt nv) ∧ (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF)
     | .raise a e => a.WF nr nt nv ∧ e.WF nr nt nv

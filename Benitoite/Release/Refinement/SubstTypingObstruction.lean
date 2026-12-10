@@ -18,7 +18,7 @@ private theorem lam_annotations {P B store Q C Γ Φ v a}
     ∀ ns ps body, v = .lam ns ps body → Ty.WFList 0 C.length Γ.length ps := by
   match h with
   | .V_Var _ _ | .V_Const _ | .V_List _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _
-  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
   | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ | .V_AtError _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _

@@ -29,7 +29,9 @@ mutual
         body.SourceScoped nr nt ne (nv + ps.length)
     | .dependentLam t body => (Ty.dependentFn t).SourceScoped nr nt ne nv ∧
         body.SourceScoped nr nt ne (nv + telBinders t)
-    | .con _ ts vs | .dict _ ts vs => scopedTypes nr nt ne nv ts ∧ scopedValues nr nt ne nv vs
+    | .con _ ts vs => scopedTypes nr nt ne nv ts ∧ scopedValues nr nt ne nv vs
+    | .dict _ ts vs rs => scopedTypes nr nt ne nv ts ∧ scopedValues nr nt ne nv vs ∧
+        (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF ∧ r.Canonical)
     | .list vs | .setV vs => scopedValues nr nt ne nv vs
     | .op _ ts rs => scopedTypes nr nt ne nv ts ∧
         (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF ∧ r.Canonical)

@@ -271,7 +271,7 @@ def main():
         directory=args.exports/name
         corpus=read(directory/'named-programs-corpus.json')
         item=corpus['inputs'][0]
-        require(corpus['version']==21 and item['excluded']==[],name+': corpus')
+        require(corpus['version']==22 and item['excluded']==[],name+': corpus')
         require(len(item['definitions'])==case['definitions'], name+': all definitions')
         require(all('inScope' in d['scope'] or 'accessor' in d['scope'] for d in item['definitions']),name+': excluded body')
         # 候補の欄にだけ範囲が残る退行を、二入口に渡す同じ入力で拒否する。

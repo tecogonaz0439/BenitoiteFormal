@@ -73,7 +73,8 @@ mutual
           rw [upRen_shiftIndex, show telBinders (Tel.rawBind (renEnv (shiftIndex k c)) t) = telBinders t by
             rw [← Tel.shiftV_eq_rawBind]; exact telBinders_shiftV t k c]
           simpa [Nat.add_right_comm] using hb
-    | _, _, _, .con _ _ vs, hc, h | _, _, _, .dict _ _ vs, hc, h => ⟨scopedTypes_shiftV h.1, scopedValues.shift hc h.2⟩
+    | _, _, _, .con _ _ vs, hc, h => ⟨scopedTypes_shiftV h.1, scopedValues.shift hc h.2⟩
+    | _, _, _, .dict _ _ vs _, hc, h => ⟨scopedTypes_shiftV h.1, scopedValues.shift hc h.2.1, h.2.2⟩
     | _, _, _, .list _, hc, h | _, _, _, .setV _, hc, h => scopedValues.shift hc h
     | _, _, _, .op _ _ _, _, h => ⟨scopedTypes_shiftV h.1, h.2⟩
     | _, _, _, .externalRef _ _, _, h => scopedTypes_shiftV h

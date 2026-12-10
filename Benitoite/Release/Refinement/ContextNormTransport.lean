@@ -382,9 +382,9 @@ mutual
       exact .V_Map (context_each hk hA hstore hm hf)
         (context_each hv hA hstore hm hf) hn hs (hm.annotation ha) (hm.annotation hb)
     | .V_Set hv hs ha => exact .V_Set (context_each hv hA hstore hm hf) hs (hm.annotation ha)
-    | .V_Dict hi hs ht hk hw htarget hv ha =>
+    | .V_Dict hi hs ht hk hw htarget hv ha hfit =>
       exact .V_Dict hi hs (fun a hm' => hm.annotation (ht a hm'))
-        hk hw htarget (context_values hv hA hstore hm hf) (hm.annotation ha)
+        hk hw htarget (context_values hv hA hstore hm hf) (hm.annotation ha) hfit
     | .V_Raise ha hot hoe hkind => exact .V_Raise ⟨by simpa only [hm.length] using ha.wf,
         hm.sorted ha.sorted, ha.declared.context hm.declaration⟩ hot hoe hkind
     | .V_LocRef hl hd => exact .V_LocRef hl (hd.context hm.declaration)

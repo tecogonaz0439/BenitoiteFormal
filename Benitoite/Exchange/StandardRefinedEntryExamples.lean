@@ -468,7 +468,7 @@ private def call (id : Nat) (labels : List String) (args : List Expr) : Expr :=
   .call (.funName s!"fn:{id}" [] []) (labels.map some) (List.range args.length) args
 
 -- 同じ標準表で未変換の本体を検査する。核の本文はこの入口では検査対象に入らない。
--- この独立入力の利用者本体は上限を指定せず、corpus 21 には null を書く（設計書 07-04「Exchange format versions」）。
+-- この独立入力の利用者本体は上限を指定せず、corpus 22 には null を書く（設計書 07-04「Exchange format versions」）。
 private def originalEntry (doc : V19.StandardDocument) (name : String)
     (definitions : List Definition) (primitives : List V19.BuiltinRef := [])
     (functions : List V19.FunctionRef := []) : Except String Prepared := do

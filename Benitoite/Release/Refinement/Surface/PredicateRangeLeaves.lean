@@ -83,6 +83,22 @@ theorem primitive_standard {S : Benitoite.Release.SummaryTable} {row : StandardM
     rw [normalized_range_types] at ha
     simpa only [show rangeTy (r :: rs) = Ty.instR (r :: rs) from rfl] using ha
 
+/-- 署名の許容が範囲の具体化で保たれるなら、開いた構文の一度の検査から全具体化の葉を作る。 -/
+theorem primitive_of_instR {s : PrimSig} {ks C nv Q ts es}
+    (preserve : ∀ (D : List TParam) (as : List Ty) (rs : List RangeExpr),
+      s.admits D as → s.admits D (as.map (Ty.instR rs)))
+    (h : OpenLeafFormation.PrimitiveCheck ks C nv s Q ts es) :
+    OpenSurface.Primitive ks C nv s Q ts es := by
+  intro σ
+  apply OpenLeafFormation.primitive_at h σ
+  cases hr : σ.val with
+  | nil =>
+    simpa only [show rangeTy [] = id from rfl, List.map_id] using h.admits
+  | cons r rs =>
+    have ha := preserve _ _ (r :: rs) h.admits
+    rw [normalized_range_types] at ha
+    simpa only [show rangeTy (r :: rs) = Ty.instR (r :: rs) from rfl] using ha
+
 private theorem internal_count (row : PredicateProjection.Row) (C : List TParam) (ts : List Ty)
     (h : ts.length = row.signature.tparams.length) : row.signature.admits C ts := by
   cases row with

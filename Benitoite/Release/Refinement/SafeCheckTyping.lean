@@ -62,8 +62,8 @@ mutual
     | .V_Map h0 h1 h2 h3 h4 h5 =>
       exact .V_Map (h0.in_erased_program) (h1.in_erased_program) h2 h3 (h4.sameTypes (erased_types P)) (h5.sameTypes (erased_types P))
     | .V_Set h0 h1 h2 => exact .V_Set (h0.in_erased_program) h1 (h2.sameTypes (erased_types P))
-    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Dict h0 h1 (h2.sameTypes (erased_types P)) (h3.sameTypes (erased_types P)) h4 h5 (h6.in_erased_program) (h7.sameTypes (erased_types P))
+    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 h8 =>
+      exact .V_Dict h0 h1 (h2.sameTypes (erased_types P)) (h3.sameTypes (erased_types P)) h4 h5 (h6.in_erased_program) (h7.sameTypes (erased_types P)) h8
     | .V_Raise h0 h1 h2 h3 => exact .V_Raise (h0.sameTypes (erased_types P)) h1 h2 (h3.sameTypes (erased_types P))
     | .V_LocRef h0 h1 => exact .V_LocRef h0 (h1.sameTypes (erased_types P))
     | .V_LocLazy h0 h1 => exact .V_LocLazy h0 (h1.sameTypes (erased_types P))

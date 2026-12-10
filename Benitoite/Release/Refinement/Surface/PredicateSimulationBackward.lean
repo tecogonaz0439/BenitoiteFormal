@@ -50,8 +50,8 @@ theorem Value.closure_right {signature body} {v : Val} (h : Value source rows v 
     ∃ original, v = .closure signature original ∧ ClosedCode source rows original body := by
   cases h with
   | closure related => exact ⟨_,rfl,related⟩
-theorem Value.dictionary_right {i ts ws} {v : Val} (h : Value source rows v (.dict i ts ws)) :
-    ∃ vs, v = .dict i ts vs ∧ Values source rows vs ws := by
+theorem Value.dictionary_right {i ts ws xs} {v : Val} (h : Value source rows v (.dict i ts ws xs)) :
+    ∃ vs, v = .dict i ts vs xs ∧ Values source rows vs ws := by
   cases h with
   | dictionary related => exact ⟨_,rfl,related⟩
 
@@ -1018,13 +1018,13 @@ theorem backward_method (setting : CoreSetting source rows config P Q σ)
       (.E_Meth (q := .mk cap' (.meth d' _ _ _ ws _))
         (by change Comp.meth (closeVal cap' d') _ _ _ (closeVals cap' ws) _ = _; rw [sameD]; rfl) found methodFound classFound
         methodSignature argumentsCount dictionariesCount typesCount methodTypesCount effectsCount)
-      (.E_Meth first sourceFound sourceMethod sourceClass methodSignature (closedA.length ▸ argumentsCount)
+      (.E_Meth (rsI := _) first sourceFound sourceMethod sourceClass methodSignature (closedA.length ▸ argumentsCount)
         (dictionariesRel.length ▸ dictionaryTypes.symm ▸ dictionariesCount) (implRel.tparams ▸ typesCount)
         methodTypesCount effectsCount)
       (.run (.mk ((Captures.mk Slots.nil).extendMany (dictionariesRel.append closedA))
-        ((methodRel.instR _).substTy 0 _ _)) hk.markPush hμ)
+        (((methodRel.substR _ _).instR _).substTy 0 _ _)) hk.markPush hμ)
       ⟨ClosureAvoid.mk.mpr ⟨(CaptureAvoid.empty _).extendMany (ValuesAvoid.append.mpr ⟨dictionariesAvoid,argsAvoid⟩),
-          (bodyAvoid.instR _).substTy 0 _ _⟩,avoid.2.1.markPush,avoid.2.2⟩
+          ((bodyAvoid.substR _ _).instR _).substTy 0 _ _⟩,avoid.2.1.markPush,avoid.2.2⟩
   case E_Super =>
     rename_i found view
     injection view with sameD sameM sameT sameE sameA sameR

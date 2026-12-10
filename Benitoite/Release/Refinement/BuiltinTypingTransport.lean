@@ -70,7 +70,7 @@ mutual
     | .V_AtError h0 => exact .V_AtError h0
     | .V_Map h0 h1 h2 h3 h4 h5 => exact .V_Map (h0.of_fields fields) (h1.of_fields fields) h2 (fields.sat ▸ h3) h4 h5
     | .V_Set h0 h1 h2 => exact .V_Set (h0.of_fields fields) (fields.sat ▸ h1) h2
-    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 => exact .V_Dict h0 (h1.of_fields fields) h2 h3 h4 h5 (h6.of_fields fields) h7
+    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 h8 => exact .V_Dict h0 (h1.of_fields fields) h2 h3 h4 h5 (h6.of_fields fields) h7 h8
     | .V_Raise h0 h1 h2 h3 => exact .V_Raise h0 h1 h2 h3
     | .V_LocRef h0 h1 => exact .V_LocRef h0 h1
     | .V_LocLazy h0 h1 => exact .V_LocLazy h0 h1

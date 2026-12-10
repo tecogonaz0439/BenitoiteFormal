@@ -67,7 +67,7 @@ mutual
     | .V_Map hk hv hn hsat ha hb =>
       simp only [Val.subst,HasTypeEachQ.subst_congr (ρ := ρ) (η := η) hk hs,HasTypeEachQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .V_Set hv hsat ha => simp only [Val.subst,HasTypeEachQ.subst_congr (ρ := ρ) (η := η) hv hs]
-    | .V_Dict hi hsat hts hk hw ht hv ha =>
+    | .V_Dict hi hsat hts hk hw ht hv ha _ =>
       simp only [Val.subst,hts.subst_congr hs,HasTypeVsQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .V_Raise ha hot hoe hk =>
       simp only [Val.subst,substTyValues_congr ha.sorted.references.2.1 hs,

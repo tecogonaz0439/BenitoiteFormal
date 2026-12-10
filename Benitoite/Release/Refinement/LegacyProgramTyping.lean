@@ -120,7 +120,9 @@ theorem embedImplWellTyped {K P0 B0 B i id}
       exact decide_eq_true (of_decide_eq_true ((Bool.eq_iff_iff.mp hh).mp h))
     · intro h
       exact (Bool.eq_iff_iff.mp hh).mpr (decide_eq_true (of_decide_eq_true h))
-  · simpa [embedImplDecl,TypeCtx.values,TypeCtx.kinds,embedClassDeclWithKinds,Function.comp_def,embedTParam,List.map_const'] using hd.1.1
+  · intro rsI hI
+    cases List.eq_nil_of_length_eq_zero hI.1
+    simpa [embedImplDecl,TypeCtx.values,TypeCtx.kinds,embedClassDeclWithKinds,Function.comp_def,embedTParam,List.map_const'] using hd.1.1
   · rw [hfields]
     intro a ha
     obtain ⟨old,ho,rfl⟩ := List.mem_map.mp (by simpa only [embedTys_eq_map] using ha)
@@ -152,6 +154,8 @@ theorem embedImplWellTyped {K P0 B0 B i id}
           (embedMethSigWithKinds (K.methodParams id.cls m) ms0).params := by
         simpa only [embedMethSigWithKinds,embedMethSig,legacy_embedParameters,NamesWF,embedTys_eq_map,List.length_map]
           using (show ms0.names.length = ms0.params.length ∧ ms0.names.Nodup from names)
+      intro rsI hI
+      cases List.eq_nil_of_length_eq_zero hI.1
       refine telBodyTyR_nil.mpr ?_
       change TelBodyTy (embedProgramWithKinds K P0) B StoreTy.empty
         (QTel (embedMethSigWithKinds (K.methodParams id.cls m) ms0).tel)
@@ -176,12 +180,15 @@ theorem embedImplWellTyped {K P0 B0 B i id}
   · intro s hsupermem
     obtain ⟨value,hvalue,hval⟩ := hsuper s hsupermem
     refine ⟨embedVal value,by simp only [embedImplDecl,hvalue,Option.map_some],?_⟩
+    intro rsI hI
+    cases List.eq_nil_of_length_eq_zero hI.1
     have hv := embedHasTypeVQ K _ wf tables (inputs.bodies.2.2 i id cd s value lookup hcd hsupermem hvalue) []
     have hstore : embedStoreTy Benitoite.Release.StoreTy.empty = StoreTy.empty := by funext l; rfl
     rw [hstore] at hv
     rw [hfields]
     simpa only [legacy_typeCtx_values,bindParams,Benitoite.Release.binds,embedTys_eq_map,←List.map_reverse,
-      List.map_map,List.map_nil,List.append_nil,Function.comp_def,Option.map_some,legacy_shiftV,embedImplDecl,embedTy] using hv
+      List.map_map,List.map_nil,List.append_nil,Function.comp_def,Option.map_some,legacy_shiftV,embedImplDecl,embedTy,
+      Val.instR_nil,ImplDecl.targetAt_nil] using hv
 
 theorem embedProgramWellTyped {K P0 B0 B}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
@@ -297,17 +304,17 @@ theorem embedProgramWellFormed {K P0 B0 B}
     have ho := old.2.2.2.2 i id0 hi
     refine ⟨ho.1,?_,?_,?_,inputs.declarations.impl_dictionaryKinds hi,?_,?_⟩
     · refine ⟨?_,?_,hd.1.2.2.2.2⟩
-      · simpa only [embedImplDecl,List.length_replicate] using hd.1.2.1
+      · simpa only [embedImplDecl,List.length_replicate,List.length_nil] using hd.1.2.1
       · simpa only [embedImplDecl,Nat.not_lt_zero] using
           (legacy_rowsTy _ (fun _ => False)).mpr (Benitoite.Release.Ty.VarsIn.rows _ ho.2.1)
-    · simpa only [legacy_typeCtx_values,embedImplDecl] using hd.1.annotation_at rfl (by simp) []
+    · exact Ty.annotationR_nil.mpr (by simpa only [legacy_typeCtx_values,embedImplDecl] using hd.1.annotation_at rfl (by simp) [])
     · intro a ha
       obtain ⟨p,hp,rfl⟩ := List.mem_map.mp ha
       have h := hd.2.1 (.dict p.1 (.tvar p.2)) (List.mem_map.mpr ⟨p,hp,rfl⟩)
       simpa only [legacy_typeCtx_values,embedTy,embedImplDecl] using h.annotation_at rfl (by simp) []
     · intro s u hu
       obtain ⟨u0,hu0,rfl⟩ := Option.map_eq_some_iff.mp hu
-      simpa only [embedImplDecl,ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,List.length_map] using inputs.supers i id0 s u0 hi hu0
+      simpa only [embedImplDecl,ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,List.length_map,List.length_nil] using inputs.supers i id0 s u0 hi hu0
     · intro cd m ms body hc hm hb
       obtain ⟨cd0,hc0,rfl⟩ := Option.map_eq_some_iff.mp hc
       obtain ⟨ms0,hm0,rfl⟩ := Option.map_eq_some_iff.mp hm
@@ -315,7 +322,7 @@ theorem embedProgramWellFormed {K P0 B0 B}
       have hcount : (embedTParamsWithKinds ms0.tparams (K.methodParams id0.cls m)).length = ms0.tparams.length :=
         legacyTypeCtx_length (wf.2 id0.cls cd0 m ms0 hc0 hm0)
       simpa only [embedImplDecl,embedMethSigWithKinds,embedMethSig,legacy_embedParameters,embedTys_eq_map,List.length_map,
-        ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,hcount,List.length_nil] using inputs.methods i id0 cd0 m ms0 body0 hi hc0 hm0 hb0
+        ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,hcount,List.length_nil,Nat.add_zero] using inputs.methods i id0 cd0 m ms0 body0 hi hc0 hm0 hb0
   · intro d info hd; cases hd
   · exact ⟨by simp,by intro key decl hm; simp at hm⟩
 

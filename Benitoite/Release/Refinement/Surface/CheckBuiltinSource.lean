@@ -10,6 +10,13 @@ structure RangeAdmission (table : Builtins) where
   check : PrimName → List RangeIx → Bool
   sound : ∀ {ks b s xs}, RangeArguments ks xs s.rkinds → check b xs = true →
     OpenSurface.RangesAdmit table ks b s xs
+  /-- 表の制約の照合は宣言の要約から作ったものである。要約による照合は範囲の具体化で同値なので、開いた範囲を含む
+  型引数の制約の照合と関数の許容を、一度の照合から全ての具体化へ写せる（`PredicateRangeLeaves.satisfies_of_check`）。 -/
+  sat : ∃ S, table.sat = ModelConstraints.sat S
+  /-- 表の組込みの署名の許容は範囲の具体化で保たれる。開いた範囲を含む型引数の組込みの許容を、一度の照合から
+  全ての具体化へ写せる（`PredicateRangeLeaves.primitive_of_instR`）。 -/
+  primitive : ∀ {b s}, table.sig b = some s → ∀ (C : List TParam) (ts : List Ty) (rs : List RangeExpr),
+    s.admits C ts → s.admits C (ts.map (Ty.instR rs))
 
 /-- 組込みの表の構成元。標準表と、判定の内部行を加えた標準表は、その宣言データから構成した表を、構成の等号とともに
 持つ。名前解決した内部行は、元の構成元の表へ重ねる。 -/

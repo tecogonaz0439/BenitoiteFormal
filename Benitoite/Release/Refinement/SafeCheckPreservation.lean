@@ -54,7 +54,7 @@ theorem program_wellFormed {P : Program} (h : P.WellFormed) : (eraseProgram P).W
   · intro c cd hc; exact (h.classes c cd hc).sameTypes hs
   · intro i id hi
     obtain ⟨h1,h2,h3,h4,h5,h6,h7⟩ := h.impls i id hi
-    exact ⟨h1,h2,h3.sameTypes hs,h4.sameTypes hs,fun a ha => (h5 a ha).sameTypes hs,h6,h7⟩
+    exact ⟨h1,h2,⟨h3.wf,h3.sorted,h3.declared.sameTypes hs⟩,h4.sameTypes hs,fun a ha => (h5 a ha).sameTypes hs,h6,h7⟩
 
 /-- 基の型へ移す補題は任意の型・値文脈と事実で使える。 -/
 theorem to_core_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
@@ -408,11 +408,12 @@ theorem definition_wellTyped {P B} {d : Def}
 theorem implementation_wellTyped {P B} {id : ImplDecl}
     (typed : id.WellTyped P B) : id.WellTyped (eraseProgram P) B := by
   obtain ⟨cd,hc,hm,hs,hk,ha,hbody,hsuper⟩ := typed
-  refine ⟨cd,hc,hm,hs,hk.sameTypes (erased_types P),
+  refine ⟨cd,hc,hm,hs,fun rsI hI => (hk rsI hI).sameTypes (erased_types P),
     ha.sameTypes (erased_types P),?_,?_⟩
   · intro m ms hms
     obtain ⟨body,hlookup,hn,hb⟩ := hbody m ms hms
-    refine ⟨body,hlookup,hn,?_⟩
+    refine ⟨body,hlookup,hn,fun rsI hI => ?_⟩
+    replace hb := hb rsI hI
     by_cases hd : ms.rkinds = []
     · simp only [TelBodyTyR,hd,↓reduceIte] at hb ⊢
       exact hb.in_erased_program
@@ -421,7 +422,7 @@ theorem implementation_wellTyped {P B} {id : ImplDecl}
       exact (hb rs hr).in_erased_program
   · intro cl hcl
     obtain ⟨u,hu,ht⟩ := hsuper cl hcl
-    exact ⟨u,hu,ht.in_erased_program⟩
+    exact ⟨u,hu,fun rsI hI => (ht rsI hI).in_erased_program⟩
 
 /-- 定義の本体の消去は、外部宣言と実装を含むプログラムの型付けを保つ。 -/
 theorem program_wellTyped {P B} (typed : P.WellTyped B) (hp : Declarations P)

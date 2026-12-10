@@ -92,8 +92,11 @@ mutual
       rw [scoped_types_congr he _ h.1, Comp.RangesScoped.mapRangesN_congr _ h.2 ρ σ he]
     case dependentLam t body =>
       rw [scoped_tel_congr he _ h.1, Comp.RangesScoped.mapRangesN_congr _ h.2 ρ σ he]
-    case con c ts vs | dict c ts vs =>
+    case con c ts vs =>
       rw [scoped_types_congr he _ h.1, Val.rangesScopedList_mapRangesN_congr _ h.2 ρ σ he]
+    case dict c ts vs rs =>
+      rw [scoped_types_congr he _ h.1, Val.rangesScopedList_mapRangesN_congr _ h.2.1 ρ σ he,
+        scoped_ixs_congr he _ h.2.2]
     case op o ts rs => rw [scoped_types_congr he _ h.1, scoped_ixs_congr he _ h.2]
     case raise a e => rw [scoped_type_congr he _ h.1, scoped_type_congr he _ h.2]
     case mapV ks vs =>

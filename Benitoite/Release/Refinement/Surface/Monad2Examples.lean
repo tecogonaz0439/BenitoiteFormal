@@ -743,14 +743,16 @@ private theorem ctor_kind {name : String} (hn : Named name) :
 
 /-- 上位の辞書 `.impl i [] []` の型付け。 -/
 private theorem super_dict {name : String} (hn : Named name) {i : ImplName} {id : ImplDecl} (hi : program.impls i = some id)
-    (ht : id.tparams = []) (hd : id.dictParams = []) (htarget : id.target = .ctor (.data name)) :
+    (ht : id.tparams = []) (hd : id.dictParams = []) (htarget : id.target = .ctor (.data name))
+    (hr : id.rparams = []) :
     DictEv.HasType D builtins (TypeCtx.values []) (bindParams [] []) (.impl i [] []) (.dict id.cls (.ctor (.data name))) := by
   have h := DictEv.HasType.impl (D := D) (B := builtins) (C := TypeCtx.values []) (Γ := bindParams [] [])
-    (i := i) (ts := []) (ds := []) (is := id.toImplSig) (by simp [D, Program.declarations, Program.declarationsFor, hi])
+    (i := i) (ts := []) (ds := []) (is := id.toImplSig) (rs := []) (by simp [D, Program.declarations, Program.declarationsFor, hi])
     ⟨by simp [ht], by intro k t p h; cases h⟩ (by simp [TypeAnnotations]) ⟨by simp [ht], by intro k a kk h; cases h⟩
-    (by simp [ImplSig.dictTys, hd]) (by simp [htarget, Ty.WF]) (by simpa [ImplSig.dictTys, hd] using DictEv.HasTypes.nil)
-    (by simp [htarget, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, Ty.norm]; exact ⟨trivial, trivial, ⟨2, data_arity hn⟩⟩)
-  simpa [htarget, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, Ty.norm] using h
+    (by simp [ImplSig.dictTys, hd]) (by simp [ImplSig.targetAt_nil, htarget, Ty.WF]) (by simpa [ImplSig.dictTys, hd] using DictEv.HasTypes.nil)
+    (by simp [ImplSig.targetAt_nil, htarget, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, Ty.norm]; exact ⟨trivial, trivial, ⟨2, data_arity hn⟩⟩)
+    (RangesFit.nil_iff.mpr (by simpa using hr))
+  simpa [ImplSig.targetAt_nil, htarget, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, Ty.norm] using h
 
 theorem functor_typed {name : String} (hn : Named name) :
     ImplDecl.WellTyped D builtins op (functorImpl name) (fun _ => closedView) := by
@@ -761,7 +763,7 @@ theorem functor_typed {name : String} (hn : Named name) :
     have : m = "map" ∧ ms = mapSig := by simp [functor2] at hm; exact ⟨hm.1, hm.2.symm⟩
     obtain ⟨rfl, rfl⟩ := this
     refine ⟨mapBody name, by simp [functorImpl], by simp [mapSig, NamesWF], ?_⟩
-    simp only [functorImpl, map_tel]
+    simp only [functorImpl, implMethodRanges, implMethodTarget, map_tel]
     exact (map_body hn _).toBodyTyR
   · intro s hs; simp [functor2] at hs
 
@@ -779,16 +781,16 @@ theorem applicative_typed {name : String} (hn : Named name) :
       have : ms = pureSig := by simp [applicative2] at hm; exact hm.symm
       subst this
       refine ⟨pureBody name, by simp [applicativeImpl], by simp [pureSig, NamesWF], ?_⟩
-      simp only [applicativeImpl, pure_tel]
+      simp only [applicativeImpl, implMethodRanges, implMethodTarget, pure_tel]
       exact (pure_body hn _).toBodyTyR
     · have : m = "apply" ∧ ms = applySig := by simp [applicative2, h] at hm; exact ⟨hm.1, hm.2.symm⟩
       obtain ⟨rfl, rfl⟩ := this
       refine ⟨applyBody name, by simp [applicativeImpl], by simp [applySig, NamesWF], ?_⟩
-      simp only [applicativeImpl, apply_tel]
+      simp only [applicativeImpl, implMethodRanges, implMethodTarget, apply_tel]
       exact (apply_body hn _).toBodyTyR
   · intro s hs
     simp [applicative2] at hs; subst hs
-    exact ⟨_, by simp [applicativeImpl], super_dict hn (impl_lookup hn).1 rfl rfl rfl⟩
+    exact ⟨_, by simp [applicativeImpl], super_dict hn (impl_lookup hn).1 rfl rfl rfl rfl⟩
 
 theorem monad_typed {name : String} (hn : Named name) :
     ImplDecl.WellTyped D builtins op (monadImpl name) (fun _ => closedView) := by
@@ -799,11 +801,11 @@ theorem monad_typed {name : String} (hn : Named name) :
     have : m = "flatMap" ∧ ms = flatMapSig := by simp [monad2] at hm; exact ⟨hm.1, hm.2.symm⟩
     obtain ⟨rfl, rfl⟩ := this
     refine ⟨flatMapBody name, by simp [monadImpl], by simp [flatMapSig, mapSig, NamesWF], ?_⟩
-    simp only [monadImpl, flatMap_tel]
+    simp only [monadImpl, implMethodRanges, implMethodTarget, flatMap_tel]
     exact (flatMap_body hn _).toBodyTyR
   · intro s hs
     simp [monad2] at hs; subst hs
-    exact ⟨_, by simp [monadImpl], super_dict hn (impl_lookup hn).2.1 rfl rfl rfl⟩
+    exact ⟨_, by simp [monadImpl], super_dict hn (impl_lookup hn).2.1 rfl rfl rfl rfl⟩
 
 /-! ## プログラムの型付けと整形式 -/
 
@@ -919,7 +921,7 @@ private theorem impl_head_scoped {name : String} (hn : Named name) {id : ImplDec
 
 theorem functor_scoped {name : String} (hn : Named name) : ImplDecl.Scoped D (functorImpl name) := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := impl_head_scoped hn (id := functorImpl name) rfl rfl
-  refine ⟨h1, h2, h3, h4, h5, ?_, ?_⟩
+  refine ⟨h1, h2, Ty.annotationR_nil.mpr h3, h4, h5, ?_, ?_⟩
   · intro s u hu; simp [functorImpl] at hu
   · intro cd m ms body hc hm hb
     change classTable "Functor2" = some cd at hc
@@ -933,7 +935,7 @@ theorem functor_scoped {name : String} (hn : Named name) : ImplDecl.Scoped D (fu
 
 theorem applicative_scoped {name : String} (hn : Named name) : ImplDecl.Scoped D (applicativeImpl name) := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := impl_head_scoped hn (id := applicativeImpl name) rfl rfl
-  refine ⟨h1, h2, h3, h4, h5, ?_, ?_⟩
+  refine ⟨h1, h2, Ty.annotationR_nil.mpr h3, h4, h5, ?_, ?_⟩
   · intro s u hu
     simp [applicativeImpl] at hu
     obtain ⟨-, rfl⟩ := hu
@@ -954,7 +956,7 @@ theorem applicative_scoped {name : String} (hn : Named name) : ImplDecl.Scoped D
 
 theorem monad_scoped {name : String} (hn : Named name) : ImplDecl.Scoped D (monadImpl name) := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := impl_head_scoped hn (id := monadImpl name) rfl rfl
-  refine ⟨h1, h2, h3, h4, h5, ?_, ?_⟩
+  refine ⟨h1, h2, Ty.annotationR_nil.mpr h3, h4, h5, ?_, ?_⟩
   · intro s u hu
     simp [monadImpl] at hu
     obtain ⟨-, rfl⟩ := hu

@@ -27,7 +27,7 @@ mutual
     | .mapV ks vs => .mapV (Val.mapRangesList ρ ks) (Val.mapRangesList ρ vs)
     | .setV elems => .setV (Val.mapRangesList ρ elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (Ty.rawMapRanges ρ)) (Val.mapRangesList ρ args)
+    | .dict i tys args rs => .dict i (tys.map (Ty.rawMapRanges ρ)) (Val.mapRangesList ρ args) (rs.map (mapIx ρ))
     | .super v cl => .super (Val.mapRanges ρ v) cl
     | .externalRef f tys => .externalRef f (tys.map (Ty.rawMapRanges ρ))
     | .externalHandle h tys => .externalHandle h (tys.map (Ty.rawMapRanges ρ))
@@ -96,7 +96,7 @@ mutual
     | .mapV ks vs => .mapV (Val.mapRangesListN ρ ks) (Val.mapRangesListN ρ vs)
     | .setV elems => .setV (Val.mapRangesListN ρ elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (Ty.mapRanges ρ)) (Val.mapRangesListN ρ args)
+    | .dict i tys args rs => .dict i (tys.map (Ty.mapRanges ρ)) (Val.mapRangesListN ρ args) (rs.map (mapIx ρ))
     | .super v cl => .super (Val.mapRangesN ρ v) cl
     | .externalRef f tys => .externalRef f (tys.map (Ty.mapRanges ρ))
     | .externalHandle h tys => .externalHandle h (tys.map (Ty.mapRanges ρ))

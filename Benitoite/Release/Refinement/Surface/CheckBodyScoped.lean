@@ -50,7 +50,7 @@ def builder (q : CheckFormation.Input) (nr nt ne nv : Nat) : BuilderKind → Boo
 
 mutual
   def dict (q : CheckFormation.Input) (nr nt ne nv : Nat) : DictEv → Bool
-    | .impl _ ts ds => tys q nr nt ne nv ts && dicts q nr nt ne nv ds
+    | .impl _ ts ds xs => tys q nr nt ne nv ts && (dicts q nr nt ne nv ds && ixs nr xs)
     | .local j => decide (j < nv)
     | .clause s i depth => decide (depth + s.slot i < nv)
     | .super d _ => dict q nr nt ne nv d
@@ -229,9 +229,9 @@ theorem holeTypes_support {q : CheckFormation.Input} {B : Builtins} :
 mutual
   theorem dict_sound {q : CheckFormation.Input} : ∀ {nr nt ne nv : Nat} {d : DictEv},
       DictSupport q.atoms d → dict q nr nt ne nv d = true → d.Scoped nt ne nv (nr := nr)
-    | _, _, _, _, .impl _ _ ds, hs, h => by
+    | _, _, _, _, .impl _ _ ds _, hs, h => by
       simp only [dict, Bool.and_eq_true] at h
-      exact ⟨tys_sound hs.1 h.1, dicts_sound (ds := ds) hs.2 h.2⟩
+      exact ⟨tys_sound hs.1 h.1, dicts_sound (ds := ds) hs.2 h.2.1, ixs_sound h.2.2⟩
     | _, _, _, _, .local _, _, h => by
       simpa only [dict, decide_eq_true_eq, DictEv.Scoped] using h
     | _, _, _, _, .clause _ _ _, _, h => by

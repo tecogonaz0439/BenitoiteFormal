@@ -71,7 +71,7 @@ def embedOpDecl (d : Benitoite.Release.OpDecl) : OpDecl :=
 
 def embedImplDecl (d : Benitoite.Release.ImplDecl) : ImplDecl :=
   ⟨d.tparams, d.dictParams, d.cls, embedTy d.target,
-    fun c => (d.supers c).map embedVal, fun m => (d.methods m).map embedComp⟩
+    fun c => (d.supers c).map embedVal, fun m => (d.methods m).map embedComp, []⟩
 
 def embedProgram (P : Benitoite.Release.Program) : Program :=
   ⟨fun f => (P.defs f).map embedDef, fun c => (P.cons c).map embedConDecl,

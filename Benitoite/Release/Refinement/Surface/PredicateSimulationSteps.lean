@@ -29,6 +29,7 @@ structure ImplementationRel (source : Program) (rows : PredicateProjection.Table
   target : left.target = right.target
   supers : ∀ superclass, Option.Rel (Value source rows) (left.supers superclass) (right.supers superclass)
   methods : ∀ method, Option.Rel (Code source rows) (left.methods method) (right.methods method)
+  rparams : left.rparams = right.rparams
 
 /-- 通常の脱糖と同じbaseを補った核のどちらにも使える、本体と宣言の対応。 -/
 structure ProgramRel (source : Program) (rows : PredicateProjection.Table.Rows)

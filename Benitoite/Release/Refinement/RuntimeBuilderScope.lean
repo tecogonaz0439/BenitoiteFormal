@@ -94,9 +94,9 @@ mutual
     case con n as vs =>
       have hh := builder_values_scope (l := l) h.2 had hc
       exact ⟨⟨builder_types_wf hc h.1,hh.1⟩,hh.2⟩
-    case dict n as vs =>
-      have hh := builder_values_scope (l := l) h.2 had hc
-      exact ⟨⟨builder_types_wf hc h.1,hh.1⟩,hh.2⟩
+    case dict n as vs rs =>
+      have hh := builder_values_scope (l := l) h.2.1 had hc
+      exact ⟨⟨builder_types_wf hc h.1,hh.1,h.2.2⟩,hh.2⟩
     case list vs => exact builder_values_scope (l := l) h had hc
     case setV vs => exact builder_values_scope (l := l) h had hc
     case mapV ks vs =>

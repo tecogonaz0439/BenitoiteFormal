@@ -56,9 +56,9 @@ mutual
     case con n as vs =>
       have hh := closedValues_runtime_type_inst h.2 had ht he ho
       exact ⟨⟨types_inst_wf ht he ho h.1,hh.1⟩,hh.2⟩
-    case dict n as vs =>
-      have hh := closedValues_runtime_type_inst h.2 had ht he ho
-      exact ⟨⟨types_inst_wf ht he ho h.1,hh.1⟩,hh.2⟩
+    case dict n as vs rs =>
+      have hh := closedValues_runtime_type_inst h.2.1 had ht he ho
+      exact ⟨⟨types_inst_wf ht he ho h.1,hh.1,h.2.2⟩,hh.2⟩
     case list vs => exact closedValues_runtime_type_inst h had ht he ho
     case setV vs => exact closedValues_runtime_type_inst h had ht he ho
     case mapV ks vs =>

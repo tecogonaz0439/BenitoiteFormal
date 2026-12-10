@@ -55,8 +55,10 @@ mutual
       trivial
     | lam ns ps body =>
       exact ⟨legacy_types_vars_ranges h.2.1,legacy_comp_ranges body h.2.2 input.2.2⟩
-    | con c ts vs | dict c ts vs =>
+    | con c ts vs =>
       exact ⟨legacy_types_vars_ranges h.1,legacy_values_ranges vs h.2 input.2⟩
+    | dict c ts vs =>
+      exact ⟨legacy_types_vars_ranges h.1,legacy_values_ranges vs h.2 input.2,by simp⟩
     | list vs | setV vs => exact legacy_values_ranges vs h input
     | op o ts => exact ⟨legacy_types_vars_ranges h,by simp⟩
     | raise a e => exact ⟨legacy_type_vars_ranges h.1,legacy_type_vars_ranges h.2⟩

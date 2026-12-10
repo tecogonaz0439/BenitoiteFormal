@@ -12,50 +12,6 @@ import Benitoite.Release.Refinement.Surface.OpenSurfaceValues
 namespace Benitoite.Release.Refinement.Surface.OpenSurface
 noncomputable section
 
-theorem ranges_close {ks xs kinds rs} (hx : RangeArguments ks xs kinds) (hr : RangesFit rs ks) :
-    xs.map (fun ix => ix.inst rs) = (xs.map (closeRange rs)).map RangeIx.fixed := by
-  induction xs generalizing kinds with
-  | nil => rfl
-  | cons x xs ih =>
-    cases kinds with
-    | nil => have hh := hx.1; simp at hh
-    | cons k kinds =>
-      have hh := hx.2 0 x k (by rfl) (by rfl)
-      have ht : RangeArguments ks xs kinds := ⟨by simpa using hx.1,
-        fun i ix k hi hk => hx.2 (i+1) ix k hi hk⟩
-      simp only [List.map_cons]
-      rw [RangeArgument.close hh hr, ih ht]
-
-theorem ranges_fit_close {ks xs kinds rs} (hx : RangeArguments ks xs kinds) (hr : RangesFit rs ks) :
-    RangesFit (xs.map (closeRange rs)) kinds := by
-  refine ⟨by simpa using hx.1, ?_, ?_⟩
-  · intro i r k hi hk
-    rw [List.getElem?_map] at hi
-    cases hix : xs[i]? with
-    | none => simp [hix] at hi
-    | some ix =>
-      simp only [hix, Option.map_some, Option.some.injEq] at hi
-      subst r
-      have ha := hx.2 i ix k hix hk
-      cases ix with
-      | fixed r => exact ha.2.2
-      | rvar j =>
-        have hj : j < rs.length := hr.1 ▸ (List.getElem?_eq_some_iff.mp ha).1
-        simpa only [closeRange, RangeIx.inst, List.getElem?_eq_getElem hj] using
-          hr.2.1 j rs[j] k (List.getElem?_eq_getElem hj) ha
-  · intro r hm
-    obtain ⟨ix, hix, rfl⟩ := List.mem_map.mp hm
-    obtain ⟨i, hi, he⟩ := List.getElem_of_mem hix
-    have hk : i < kinds.length := hx.1 ▸ hi
-    have ha := hx.2 i ix kinds[i] (by simpa [he] using List.getElem?_eq_getElem hi)
-      (List.getElem?_eq_getElem hk)
-    cases ix with
-    | fixed r => exact ⟨ha.1, ha.2.1⟩
-    | rvar j =>
-      have hj : j < rs.length := hr.1 ▸ (List.getElem?_eq_some_iff.mp ha).1
-      simpa only [closeRange, RangeIx.inst, List.getElem?_eq_getElem hj] using
-        hr.2.2 rs[j] (List.getElem_mem hj)
-
 theorem rangeTel_norm (rs : List RangeExpr) (t : Tel) : Tel.norm (rangeTel rs t) = Tel.instR rs t := by
   cases rs with
   | nil => simp [rangeTel, Tel.instR, Tel.substRAt, Tel.mapRanges]

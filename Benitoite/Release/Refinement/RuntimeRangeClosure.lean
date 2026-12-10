@@ -69,7 +69,8 @@ mutual
     | dependentLam t body =>
       exact ⟨Tel.rawMapRanges_norm_wf t h.1 (fun _ hi => hρ.wf_mapIx hi),
         by simpa only [runtime_tel_binders] using h.2.mapRangesN_of hρ⟩
-    | con c ts vs | dict c ts vs => exact ⟨runtime_types_closed h.1 hρ,h.2.mapRangesListN_of hρ⟩
+    | con c ts vs => exact ⟨runtime_types_closed h.1 hρ,h.2.mapRangesListN_of hρ⟩
+    | dict c ts vs rs => exact ⟨runtime_types_closed h.1 hρ,h.2.1.mapRangesListN_of hρ,runtime_arguments_closed h.2.2 hρ⟩
     | list vs | setV vs => exact h.mapRangesListN_of hρ
     | op o ts rs => exact ⟨runtime_types_closed h.1 hρ,runtime_arguments_closed h.2 hρ⟩
     | raise a e => exact ⟨Ty.rawMapRanges_norm_wf a h.1 (fun _ hi => hρ.wf_mapIx hi),
@@ -160,7 +161,7 @@ mutual
       (v.mapRangesN ρ).Adequate σ := by
     cases v with
     | lam ns ps body | dependentLam ns body => exact Comp.Adequate.mapRangesN (c := body) h ρ
-    | con c ts vs | dict c ts vs => exact adequateVals_mapRangesListN (vs := vs) h ρ
+    | con c ts vs | dict c ts vs _ => exact adequateVals_mapRangesListN (vs := vs) h ρ
     | list vs | setV vs => exact adequateVals_mapRangesListN (vs := vs) h ρ
     | mapV ks vs => exact ⟨adequateVals_mapRangesListN (vs := ks) h.1 ρ,adequateVals_mapRangesListN (vs := vs) h.2 ρ⟩
     | super v s => exact Val.Adequate.mapRangesN (v := v) h ρ
@@ -353,7 +354,8 @@ mutual
     | externalRef f ts | externalHandle f ts => exact runtime_types_ranges h hρ
     | lam ns ps body => exact ⟨runtime_types_ranges h.1 hρ,h.2.mapRangesN_of hρ⟩
     | dependentLam t body => exact ⟨Tel.norm_rangesScoped _ (runtime_raw_tel_ranges _ h.1 hρ),h.2.mapRangesN_of hρ⟩
-    | con c ts vs | dict c ts vs => exact ⟨runtime_types_ranges h.1 hρ,h.2.mapRangesListN_of hρ⟩
+    | con c ts vs => exact ⟨runtime_types_ranges h.1 hρ,h.2.mapRangesListN_of hρ⟩
+    | dict c ts vs rs => exact ⟨runtime_types_ranges h.1 hρ,h.2.1.mapRangesListN_of hρ,runtime_arguments_ranges h.2.2 hρ⟩
     | list vs | setV vs => exact h.mapRangesListN_of hρ
     | op o ts rs => exact ⟨runtime_types_ranges h.1 hρ,runtime_arguments_ranges h.2 hρ⟩
     | raise a e => exact ⟨runtime_type_ranges h.1 hρ,runtime_type_ranges h.2 hρ⟩

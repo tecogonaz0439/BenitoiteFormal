@@ -43,7 +43,8 @@ mutual
     | .lam _ ps body => (∀ a ∈ ps, a.RangesScoped nr) ∧ body.RangesScoped nr
     | .dependentLam t body => t.RangesScoped nr ∧ body.RangesScoped nr
     | .closure t q => t.RangesScoped 0 ∧ q.RangesClosed
-    | .con _ ts vs | .dict _ ts vs => (∀ a ∈ ts, a.RangesScoped nr) ∧ Val.RangesScopedList nr vs
+    | .con _ ts vs => (∀ a ∈ ts, a.RangesScoped nr) ∧ Val.RangesScopedList nr vs
+    | .dict _ ts vs rs => (∀ a ∈ ts, a.RangesScoped nr) ∧ Val.RangesScopedList nr vs ∧ (∀ ix ∈ rs, ix.Bound nr)
     | .list vs | .setV vs => Val.RangesScopedList nr vs
     | .op _ ts rs => (∀ a ∈ ts, a.RangesScoped nr) ∧ (∀ ix ∈ rs, ix.Bound nr)
     | .raise a e => a.RangesScoped nr ∧ e.RangesScoped nr

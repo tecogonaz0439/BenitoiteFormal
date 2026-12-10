@@ -27,7 +27,7 @@ theorem HasTypeVQ.declared {P B store Q C Γ Φ v a}
   | .V_ExternalHandle _ _ _ _ _ _ ha => exact ha.declared
   | .V_Map _ _ _ _ ha hb => exact ⟨ha.declared, hb.declared⟩
   | .V_Set _ _ ha => exact ha.declared
-  | .V_Dict _ _ _ _ _ _ _ ha => exact ha.declared
+  | .V_Dict _ _ _ _ _ _ _ ha _ => exact ha.declared
   | .V_Con _ _ _ _ _ ha => exact ha.declared
   | .V_Super _ _ _ hd => exact hd
   | .V_Raise ha hot hoe hkind => exact ha.declared
@@ -57,7 +57,7 @@ theorem HasTypeVQ.declared_capture {P B store Q C Γ Φ v a}
   | .V_ExternalHandle _ _ _ _ _ _ ha => exact ha.declared
   | .V_Map _ _ _ _ ha hb => exact ⟨ha.declared, hb.declared⟩
   | .V_Set _ _ ha => exact ha.declared
-  | .V_Dict _ _ _ _ _ _ _ ha => exact ha.declared
+  | .V_Dict _ _ _ _ _ _ _ ha _ => exact ha.declared
   | .V_Con _ _ _ _ _ ha => exact ha.declared
   | .V_Super _ _ _ hd => exact hd
   | .V_Raise ha hot hoe hkind => exact ha.declared

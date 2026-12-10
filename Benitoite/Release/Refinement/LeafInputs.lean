@@ -297,21 +297,23 @@ theorem Def.WellTyped.inputs_no_ranges {P B d} (h : Def.WellTyped P B d)
 /-- 実装宣言の同じメソッドを取り出し、辞書と引数を束縛した入力を返す。 -/
 theorem ImplDecl.WellTyped.method_inputs_ranges {P B id}
     (h : ImplDecl.WellTyped P B id) {cd m ms}
-    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms) {rs : List RangeExpr} (hr : RangesFit rs ms.rkinds) :
+    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms)
+    {rsI : List RangeExpr} (hI : RangesFit rsI id.rparams) {rs : List RangeExpr} (hr : RangesFit rs ms.rkinds) :
     let C := ms.tparams ++ TypeCtx.values id.tparams
     let Γ := rangeCtx rs (bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0)))
     let t := rangeTel rs (Tel.shiftV id.dictTys.length 0
-      (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel))
+      (Tel.bind (typeEnvAt ms.tparams.length [id.targetAt rsI] []) ms.tel))
     ∃ body, id.methods m = some body ∧ NamesWF ms.names ms.params ∧
-      (body.instR rs).Inputs P B StoreTy.empty (Qsig ms.params ms.ret ms.eff) C
+      ((body.substR ms.rkinds.length rsI).instR rs).Inputs P B StoreTy.empty (Qsig ms.params ms.ret ms.eff) C
         (t.context Γ) (liftMany t.arity []) (some t.result) t.result t.effect [] := by
-  obtain ⟨body,hbody,names,hb⟩ := h.method_body_instR hc hm hr
+  obtain ⟨body,hbody,names,hb⟩ := h.method_body_instR hc hm hI hr
   exact ⟨body,hbody,names,hb.inputs⟩
 
 /-- 実装宣言の同じメソッドを取り出し、辞書と引数を束縛した入力を返す。 -/
 theorem ImplDecl.WellTyped.method_inputs {P B id}
     (h : ImplDecl.WellTyped P B id) {cd m ms}
-    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms) (hk : ms.rkinds = []) :
+    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms) (hk : ms.rkinds = [])
+    (hik : id.rparams = []) :
     let C := ms.tparams ++ TypeCtx.values id.tparams
     let Γ := bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))
     let t := Tel.shiftV id.dictTys.length 0
@@ -319,8 +321,8 @@ theorem ImplDecl.WellTyped.method_inputs {P B id}
     ∃ body, id.methods m = some body ∧ NamesWF ms.names ms.params ∧
       body.Inputs P B StoreTy.empty (Qsig ms.params ms.ret ms.eff) C
         (t.context Γ) (liftMany t.arity []) (some t.result) t.result t.effect [] := by
-  simpa only [rangeCtx, rangeTel, Comp.instR_nil] using
-    h.method_inputs_ranges hc hm (RangesFit.nil_iff.mpr hk)
+  simpa only [rangeCtx, rangeTel, Comp.instR_nil, Comp.substR, ImplDecl.targetAt_nil] using
+    h.method_inputs_ranges hc hm (rsI := []) (RangesFit.nil_iff.mpr hik) (RangesFit.nil_iff.mpr hk)
 
 /-- 元コードの各構文の直接前提と、実行用の局所参照の解決を同じ証人で保つ。 -/
 def Closure.Inputs (P : Program) (B : Builtins) (Ψ : StoreTy) (R : Option Ty)
@@ -379,7 +381,8 @@ example {P B d} (h : Def.WellTyped P B d) (hk : d.rkinds = []) :
   ⟨(h.inputs_no_ranges hk).1.wf,(h.inputs_no_ranges hk).2⟩
 
 example {P B id cd m ms} (h : ImplDecl.WellTyped P B id)
-    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms) (hk : ms.rkinds = []) :
+    (hc : P.classes id.cls = some cd) (hm : cd.methods m = some ms) (hk : ms.rkinds = [])
+    (hik : id.rparams = []) :
     let C := ms.tparams ++ TypeCtx.values id.tparams
     let Γ := bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))
     let t := Tel.shiftV id.dictTys.length 0
@@ -387,7 +390,7 @@ example {P B id cd m ms} (h : ImplDecl.WellTyped P B id)
     ∃ body, id.methods m = some body ∧
       body.Inputs P B StoreTy.empty (Qsig ms.params ms.ret ms.eff) C
         (t.context Γ) (liftMany t.arity []) (some t.result) t.result t.effect [] := by
-  obtain ⟨body,hbody,_,input⟩ := h.method_inputs hc hm hk
+  obtain ⟨body,hbody,_,input⟩ := h.method_inputs hc hm hk hik
   exact ⟨body,hbody,input⟩
 
 /-- 全開始の入力は、同じ状態の実ストアを保持する。 -/
@@ -592,16 +595,16 @@ example {P B σ Eb q k μ f d ts es ws}
   exact ⟨h.inputs,next.inputs,fun callee callArgs view => call_inputs hP hPB hB next view⟩
 
 /-- method_stepが選んだ同じ開始に、構文ごとの入力を供給する。 -/
-theorem StateTyE.method_step_inputs_ranges {P B σ Eb q k μ i us vs name ss es ws rs id cd ms body}
+theorem StateTyE.method_step_inputs_ranges {P B σ Eb q k μ i us vs rsI name ss es ws rs id cd ms body}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (h : StateTyE P B σ Eb (.run q k μ))
-    (hv : q.view = .meth (.dict i us vs) name ss es ws (rs.map RangeIx.fixed))
+    (hv : q.view = .meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss es ws (rs.map RangeIx.fixed))
     (hid : P.impls i = some id) (hbody : id.methods name = some body)
     (hcl : P.classes id.cls = some cd) (hm : cd.methods name = some ms)
     (hws : ws.length = ms.params.length) (hvs : vs.length = id.dictTys.length)
     (hus : us.length = id.tparams.length) (hss : ss.length = ms.tparams.length)
     (hes : es.length = ms.neffs) :
-    ((State.run q k μ)).Inputs P B σ Eb ∧ ((State.run (.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es)) (markPush k) μ)).Inputs P B σ Eb ∧ (∀ callee callArgs, ((Closure.mk (Capture.empty.extendMany (vs++ws)) ((body.instR rs).substTy (ss++us) es))).view = .app callee callArgs → CallInputs P B callee callArgs) := by
+    ((State.run q k μ)).Inputs P B σ Eb ∧ ((State.run (.mk (Capture.empty.extendMany (vs++ws)) (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss++us) es)) (markPush k) μ)).Inputs P B σ Eb ∧ (∀ callee callArgs, ((Closure.mk (Capture.empty.extendMany (vs++ws)) (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss++us) es))).view = .app callee callArgs → CallInputs P B callee callArgs) := by
   have next := (StateTyE.method_step_ranges hP hPB hB h hv hid hbody hcl hm hws hvs hus hss hes).2
   exact ⟨h.inputs,next.inputs,fun callee callArgs view => call_inputs hP hPB hB next view⟩
 
@@ -625,8 +628,8 @@ example {P B σ Eb q k μ i us vs name ss es ws id cd ms body}
     (hus : us.length = id.tparams.length) (hss : ss.length = ms.tparams.length)
     (hes : es.length = ms.neffs) :
     ((State.run q k μ)).Inputs P B σ Eb ∧ ((State.run (.mk (Capture.empty.extendMany (vs++ws)) (body.substTy (ss++us) es)) (markPush k) μ)).Inputs P B σ Eb ∧ (∀ callee callArgs, ((Closure.mk (Capture.empty.extendMany (vs++ws)) (body.substTy (ss++us) es))).view = .app callee callArgs → CallInputs P B callee callArgs) := by
-  simpa only [Comp.instR_nil] using
-    StateTyE.method_step_inputs_ranges (rs := []) hP hPB hB h hv hid hbody hcl hm hws hvs hus hss hes
+  simpa only [Comp.instR_nil, Comp.substR] using
+    StateTyE.method_step_inputs_ranges (rs := []) (rsI := []) hP hPB hB h hv hid hbody hcl hm hws hvs hus hss hes
 
 /-- super_stepが選んだ同じ開始に、構文ごとの入力を供給する。 -/
 example {P B σ Eb q k μ v w name ss es ws}

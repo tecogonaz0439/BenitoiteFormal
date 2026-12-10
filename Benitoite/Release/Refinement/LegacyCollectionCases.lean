@@ -80,7 +80,7 @@ theorem dict_case {K P0 B0 B κ Ψ Q C Γ i ts vs id}
   have hfields : (embedImplDecl id).dictTys = embedTys id.dictTys := by
     simp only [ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,embedImplDecl,embedTys_eq_map,
       List.map_map,Function.comp_def,embedTy]
-  have hv := HasTypeVQ.V_Dict (Ψ := embedStoreTy Ψ) (Q := Q) (Φ := Φ)
+  have hv := HasTypeVQ.V_Dict (Ψ := embedStoreTy Ψ) (Q := Q) (Φ := Φ) (rs := [])
     (show (embedProgramWithKinds K P0).impls i = some (embedImplDecl id) from by
       simp only [embedProgramWithKinds_impls,lookup,Option.map_some])
     (legacy_SatAll tables count sat) (args.annotations rfl count _)
@@ -89,10 +89,10 @@ theorem dict_case {K P0 B0 B κ Ψ Q C Γ i ts vs id}
       intro a hm
       obtain ⟨old,ho,rfl⟩ := List.mem_map.mp (by simpa only [hfields,embedTys_eq_map] using hm)
       simpa only [embedImplDecl,List.length_replicate] using (fields old ho).2.1)
-    (by simpa only [embedImplDecl,List.length_replicate] using target.2.1)
+    (by simpa only [embedImplDecl,List.length_replicate,ImplDecl.targetAt_nil] using target.2.1)
     (by simpa only [hfields,embedTys_eq_map,List.map_map,Function.comp_def,legacy_subst] using ih Φ)
-    (by simpa only [embedTy,legacy_subst,embedImplDecl] using ha)
-  simpa only [embedVal,embedTy,embedImplDecl,legacy_subst] using hv
+    (by simpa only [embedTy,legacy_subst,embedImplDecl,ImplDecl.targetAt_nil] using ha) (RangesFit.nil_iff.mpr rfl)
+  simpa only [embedVal,embedTy,embedImplDecl,legacy_subst,ImplDecl.targetAt_nil,List.map_nil] using hv
 
 end LegacyValueCases
 

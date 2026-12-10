@@ -12,7 +12,7 @@ noncomputable section
 mutual
   /-- 辞書の型の範囲変数だけを写し、値の番号と節への所属を保つ。 -/
   def mapDict (ρ : Nat → RangeIx) : DictEv → DictEv
-    | .impl i ts ds => .impl i (ts.map (Ty.rawMapRanges ρ)) (mapDicts ρ ds)
+    | .impl i ts ds xs => .impl i (ts.map (Ty.rawMapRanges ρ)) (mapDicts ρ ds) (xs.map (mapIx ρ))
     | .local i => .local i
     | .clause scope i depth => .clause scope i depth
     | .super d c => .super (mapDict ρ d) c

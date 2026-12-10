@@ -69,8 +69,17 @@ theorem body_desugar {P B op} (hR : declarations.Realizes P)
 theorem implementation_desugar {P B op}
     (hR : ∀ v, (declarations.withView v).Realizes P) (hD : declarations.Realizes P)
     (hA : Builtins.ValueAssumptions P B) :
-    Refinement.ImplDecl.WellTyped P B (desugarImpl op implementation) :=
-  (implementation_typed B op).desugar hR hD hA
+    Refinement.ImplDecl.WellTyped P B (desugarImpl op implementation) := by
+  refine (implementation_typed B op).desugar hR hD hA (by simp [implementation, Ty.RangesScoped]) ?_
+  intro cd hcd m ms hms
+  simp only [declarations, implementation, ite_true, Option.some.injEq] at hcd
+  subst hcd
+  simp only [classDecl] at hms
+  split at hms
+  · cases hms
+    simp [method, MethSig.tel, signatureTel, Tel.RangesScoped, Ty.RangesScoped, Eff.RangesScoped, Eff.empty,
+      rangesScopedTypes]
+  · cases hms
 
 end
 end Benitoite.Release.Refinement.Surface.MethodBodyRangeExamples

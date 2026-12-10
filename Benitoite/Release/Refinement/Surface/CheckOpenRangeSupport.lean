@@ -15,7 +15,7 @@ private theorem rangeSupport_sound {atoms xs} (h : rangeSupport atoms xs = true)
   exact of_decide_eq_true (List.all_eq_true.mp h a ha)
 
 mutual
-  private theorem type_ranges_support {atoms : List Atom} {ρ : Nat → RangeIx} (a : Ty)
+  theorem type_ranges_support {atoms : List Atom} {ρ : Nat → RangeIx} (a : Ty)
       (h : a.Support (· ∈ atoms)) (hm : ∀ a ∈ atoms, mapAtomRanges ρ a ∈ atoms) :
       (a.rawMapRanges ρ).Support (· ∈ atoms) := by
     cases a <;> simp only [Ty.rawMapRanges, Ty.Support] at h ⊢
@@ -141,5 +141,25 @@ theorem openRangeTel_checked {q : CheckFormation.Input} {xs : List RangeIx} {t :
     dsimp only [openRangeTel, OpenSurface.openRangeTel]
     rw [hm, he]
     exact ⟨rfl, Tel.norm_support _ hs⟩
+
+/-- 実装の対象型を範囲の列で置き換えた型（`ImplSig.targetOpen`）の有限な計算。 -/
+def openRangeTy (q : CheckFormation.Input) (xs : List RangeIx) (a : Ty) : Ty :=
+  match xs with
+  | [] => a
+  | _ => Ty.normWith q.atoms (mapTypeRanges q.atoms (aliasRangeEnv xs) a)
+
+theorem openRangeTy_checked {q : CheckFormation.Input} {xs : List RangeIx} {is : ImplSig}
+    (ht : is.target.Support (· ∈ q.atoms)) (hr : rangeSupport q.atoms xs = true) :
+    openRangeTy q xs is.target = is.targetOpen xs ∧
+      (openRangeTy q xs is.target).Support (· ∈ q.atoms) := by
+  cases xs with
+  | nil => exact ⟨rfl, ht⟩
+  | cons x xs =>
+    have hs := type_ranges_support is.target ht (rangeSupport_sound hr)
+    have he := Ty.normWith_eq_norm q.atoms _ hs
+    have hm := mapTypeRanges_eq (ρ := aliasRangeEnv (x :: xs)) is.target ht
+    dsimp only [openRangeTy, ImplSig.targetOpen]
+    rw [hm, he]
+    exact ⟨rfl, Ty.norm_support _ hs⟩
 
 end Benitoite.Release.Refinement.Surface.CheckOpenArguments

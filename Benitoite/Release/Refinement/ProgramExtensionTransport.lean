@@ -929,8 +929,8 @@ mutual
     | .V_Map h0 h1 h2 h3 h4 h5 =>
       exact .V_Map (h0.ofExtends h hf hwf) (h1.ofExtends h hf hwf) h2 h3 (h4.ofExtends h) (h5.ofExtends h)
     | .V_Set h0 h1 h2 => exact .V_Set (h0.ofExtends h hf hwf) h1 (h2.ofExtends h)
-    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Dict (h.impls _ _ h0) h1 (h2.ofExtends h) (h3.ofExtends h) h4 h5 (h6.ofExtends h hf hwf) (h7.ofExtends h)
+    | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 h8 =>
+      exact .V_Dict (h.impls _ _ h0) h1 (h2.ofExtends h) (h3.ofExtends h) h4 h5 (h6.ofExtends h hf hwf) (h7.ofExtends h) h8
     | .V_Raise h0 h1 h2 h3 => exact .V_Raise (h0.ofExtends h) h1 h2 (h3.ofExtends h)
     | .V_LocRef h0 h1 => exact .V_LocRef h0 (h1.ofExtends h)
     | .V_LocLazy h0 h1 => exact .V_LocLazy h0 (h1.ofExtends h)
@@ -1083,10 +1083,10 @@ theorem ImplDecl.WellTyped.ofExtends {B} (h : P.Extends P') (hf : Program.FreshE
     (hwf : P.WellFormed) {id : ImplDecl} (hi : ImplDecl.WellTyped P B id) :
     ImplDecl.WellTyped P' B id := by
   obtain ⟨cd, hc, hm, hs, hk, ha, hb, hsup⟩ := hi
-  refine ⟨cd, h.classes _ _ hc, hm, hs, hk.ofExtends h, ha.ofExtends h, fun m ms hms => ?_,
-    fun s hs' => let ⟨u, hu, ht⟩ := hsup s hs'; ⟨u, hu, ht.ofExtends h hf hwf⟩⟩
+  refine ⟨cd, h.classes _ _ hc, hm, hs, fun rsI hI => (hk rsI hI).ofExtends h, ha.ofExtends h, fun m ms hms => ?_,
+    fun s hs' => let ⟨u, hu, ht⟩ := hsup s hs'; ⟨u, hu, fun rsI hI => (ht rsI hI).ofExtends h hf hwf⟩⟩
   obtain ⟨body, hbody, hn, ht⟩ := hb m ms hms
-  exact ⟨body, hbody, hn, TelBodyTyR.ofExtends h hf hwf ht⟩
+  exact ⟨body, hbody, hn, fun rsI hI => TelBodyTyR.ofExtends h hf hwf (ht rsI hI)⟩
 
 theorem SignatureScoped.ofExtends (h : P.Extends P') {C ne t} (hs : SignatureScoped P C ne t) :
     SignatureScoped P' C ne t :=

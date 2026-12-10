@@ -16,7 +16,7 @@ mutual
     | .prim name _ _ _ => [name]
     | .lam _ _ body | .dependentLam _ body => compNames body
     | .closure _ body => closureNames body
-    | .con _ _ values | .list values | .setV values | .dict _ _ values => valuesNames values
+    | .con _ _ values | .list values | .setV values | .dict _ _ values _ => valuesNames values
     | .mapV keys values => valuesNames keys ++ valuesNames values
     | .super value _ | .checkedRequest _ value => valueNames value
     | .checkedAt _ _ _ value => optionalNames value

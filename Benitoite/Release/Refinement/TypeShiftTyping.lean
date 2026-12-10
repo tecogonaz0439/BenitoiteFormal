@@ -77,7 +77,7 @@ mutual
     | .V_Set hv hs ha =>
       exact .V_Set (HasTypeEachQ.shift_types hv hA hstore hC hn hm)
         (hA.sat_shiftTypes_raw hC ha ((hm.annotation hn ha hC)) hs) ((hm.annotation hn ha hC))
-    | .V_Dict (id := id) (ts := ts) hi hs ht hk hw htarget hv ha =>
+    | .V_Dict (id := id) (ts := ts) hi hs ht hk hw htarget hv ha hfit =>
       have hl := hs.1
       have hv' := HasTypeVsQ.shift_types hv hA hstore hC hn hm
       have he : (id.dictTys.map (Ty.subst ts [])).map (shiftTypes k c)=
@@ -87,7 +87,7 @@ mutual
       rw [he] at hv'
       have ha' := (hm.annotation hn ha hC)
       simp only [shiftTypes,Ty.subst_shiftTypes htarget ts [] (by omega)] at ha' ⊢
-      exact .V_Dict hi (hs.shiftTypes hA hC hm hn ht) ((hm.annotations hn ht hC)) (hk.shiftTypes hC) hw htarget hv' ha'
+      exact .V_Dict hi (hs.shiftTypes hA hC hm hn ht) ((hm.annotations hn ht hC)) (hk.shiftTypes hC) hw htarget hv' ha' hfit
     | .V_Raise ha hot hoe hkind =>
       simpa only [Val.shiftEAt,shiftTypes,shiftTypesList,List.map_cons,List.map_nil,raw_singleFail] using
         HasTypeVQ.V_Raise (by simpa only [shiftTypes,shiftTypesList,raw_singleFail] using (hm.annotation hn ha hC))

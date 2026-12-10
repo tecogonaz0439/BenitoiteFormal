@@ -51,7 +51,7 @@ mutual
     | .mapV ks vs => .mapV (closeVals cap ks) (closeVals cap vs)
     | .setV vs => .setV (closeVals cap vs)
     | .bytesV bs => .bytesV bs
-    | .dict i ts vs => .dict i (ts.map cap.closeTy) (closeVals cap vs)
+    | .dict i ts vs rs => .dict i (ts.map cap.closeTy) (closeVals cap vs) rs
     | .super v s => .super (closeVal cap v) s
     | .externalRef f ts => .externalRef f (ts.map cap.closeTy)
     | .externalHandle h ts => .externalHandle h (ts.map cap.closeTy)

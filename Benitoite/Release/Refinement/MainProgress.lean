@@ -925,14 +925,16 @@ private theorem super_step_exists {P B Ψ Q C Φ} (hPB : P.WellTyped B) :
       ∃ w', (Val.super w s).superStep P = some w'
   | w, s, T, h => by
     obtain ⟨cl,a,cd,hw,hcl,hs,_,_⟩ := h.inv_super rfl
-    rcases hw.canonical_dict (cl := cl) (a := a.norm) (by simp [Ty.norm,Ty.core]) with ⟨i,us,vs,rfl⟩ | ⟨w',s',rfl⟩
-    · obtain ⟨id,hi,_,_,_,_,_,_,_,hcore⟩ := hw.inv_dict rfl
+    rcases hw.canonical_dict (cl := cl) (a := a.norm) (by simp [Ty.norm,Ty.core]) with ⟨i,us,vs,xs,rfl⟩ | ⟨w',s',rfl⟩
+    · obtain ⟨id,rsI,hi,_,_,_,_,_,_,_,⟨hx,hfit⟩,hcore⟩ := hw.inv_dict rfl
+      subst hx
       simp only [Ty.norm,Ty.core,Ty.dict.injEq] at hcore
       obtain ⟨cd',hcd',_,_,_,_,_,hsupers⟩ := hPB.impls i id hi
       rw [←hcore.1,hcl] at hcd'
       cases hcd'
       obtain ⟨u,hu,_⟩ := hsupers s hs
-      exact ⟨(u.substTy us []).instantiate vs,by simp [Val.superStep,hi,hu]⟩
+      exact ⟨((u.instR rsI).substTy us []).instantiate vs,by
+        simp [Val.superStep,hi,hu,hfit.1]⟩
     · obtain ⟨w'',hw''⟩ := super_step_exists hPB w' s' hw
       exact ⟨_,by
         change ((Val.super w' s').superStep P).map (fun v' => Val.super v' s) = _
@@ -949,8 +951,9 @@ theorem StateTyE.method_progress_ranges {P B σ Eb q k μ v m ss es ws ixs}
   have hm := hq.method_view_typed_ranges (hranges := hstateRanges.1) hP hPB hB hs.wf hs.sorted hs.declared hv
   obtain ⟨rs,cl,τ,cd,ms,as,a',ε,hix,hvd,hcl,hms,hnames,hsat,_,hrows,harg,hws,_,hfit,_,_⟩ := hm.inv_meth_ranges rfl
   subst ixs
-  rcases hvd.canonical_dict (cl := cl) (a := τ.norm) (by simp [Ty.norm,Ty.core]) with ⟨i,us,vs,rfl⟩ | ⟨w,s,rfl⟩
-  · obtain ⟨id,hi,husat,_,_,_,_,hvs,_,hcore⟩ := hvd.inv_dict rfl
+  rcases hvd.canonical_dict (cl := cl) (a := τ.norm) (by simp [Ty.norm,Ty.core]) with ⟨i,us,vs,xs,rfl⟩ | ⟨w,s,rfl⟩
+  · obtain ⟨id,rsI,hi,husat,_,_,_,_,hvs,_,⟨hx,_⟩,hcore⟩ := hvd.inv_dict rfl
+    subst hx
     simp only [Ty.norm,Ty.core,Ty.dict.injEq] at hcore
     obtain ⟨cd',hcd',_,_,_,_,hmeths,_⟩ := hPB.impls i id hi
     rw [←hcore.1,hcl] at hcd'

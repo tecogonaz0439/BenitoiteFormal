@@ -951,8 +951,8 @@ theorem forward_external_call (setting : CoreSetting source rows config P Q σ) 
     exact setting.responseAt typed (response_external_error setting.program.types setting.wellFormed setting.variance rfl second
       (by rw [sameExternal]; exact targetFound) response receive args closedA hk hμ avoid)
 
-theorem Value.dictionary_left {i ts vs} {w : Val} (h : Value source rows (.dict i ts vs) w) :
-    ∃ ws, w = .dict i ts ws ∧ Values source rows vs ws := by
+theorem Value.dictionary_left {i ts vs xs} {w : Val} (h : Value source rows (.dict i ts vs xs) w) :
+    ∃ ws, w = .dict i ts ws xs ∧ Values source rows vs ws := by
   cases h with
   | dictionary related => exact ⟨_,rfl,related⟩
 
@@ -994,7 +994,7 @@ theorem forward_method (setting : CoreSetting source rows config P Q σ)
         (by change Comp.meth (closeVal cap d) method (types.map cap.closeTy) (effects.map cap.closeEff) (closeVals cap vs) _ = _; rw [sameD]; rfl) second found methodFound classFound methodSignature
         argumentsCount dictionariesCount typesCount methodTypesCount effectsCount dictionariesRel closedA hk hμ)
       ⟨ClosureAvoid.mk.mpr ⟨(CaptureAvoid.empty _).extendMany (ValuesAvoid.append.mpr ⟨dictionariesAvoid,argsAvoid⟩),
-          (bodyAvoid.instR _).substTy 0 _ _⟩,avoid.2.1.markPush,avoid.2.2⟩
+          ((bodyAvoid.substR _ _).instR _).substTy 0 _ _⟩,avoid.2.1.markPush,avoid.2.2⟩
   case E_Super =>
     rename_i found view
     injection view with sameD sameM sameT sameE sameA sameR

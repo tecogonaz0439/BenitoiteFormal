@@ -176,7 +176,7 @@ cases += [return_case("return-proof",certs=[certificate_entry(key,0)]),
 
 def write_inputs(out):
     standard = {"revision": 1, "profile": "default", "digest": hashlib.sha256(CATALOG.read_bytes()).hexdigest()}
-    for k, version in [("corpus",21),("builtins",10),("stdlib",10)]:
+    for k, version in [("corpus",22),("builtins",10),("stdlib",10)]:
         inputs = []
         for case in cases:
             identity = {key:case[key] for key in ["group","name"]}

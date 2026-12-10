@@ -86,9 +86,10 @@ theorem checkImpl_sound {q i path id views} (hq : q.Sound) (hi : ImplSupport q i
 theorem checkImpl_no_ranges_sound {q i path id views} (hq : q.Sound) (hi : ImplSupport q id)
     (hn : ImplNamesComplete q id)
     (hk : ∀ cd, q.D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = [])
+    (hik : id.rparams = [])
     (hb : ∀ m body, id.methods m = some body → RangeClauseSource.block body = false)
     (h : checkImpl q i path id views = .ok ()) : id.WellTyped q.D q.B q.opPrim views :=
-  checkImplWith_sound bodyChecker_sound hq hi hn hk (checkImpl_ok hk hb h)
+  checkImplWith_sound bodyChecker_sound hq hi hn hk hik (checkImpl_ok hk hik hb h)
 
 theorem checkImpl_contracts {q i path id views} (hn : ImplNamesComplete q id)
     (h : checkImpl q i path id views = .ok ()) : ContractsMatch q i id :=

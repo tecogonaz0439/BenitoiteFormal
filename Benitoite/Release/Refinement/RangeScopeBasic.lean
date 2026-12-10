@@ -92,8 +92,8 @@ theorem Comp.RangesScoped.raise_result {T E ws}
     (h : (Comp.app (.raise T E) ws).RangesScoped 0) : T.RangesScoped 0 := h.1.1
 
 /-- メソッドの辞書に保存された実装の型引数の閉性。 -/
-theorem Comp.RangesScoped.method_dict_types {i us vs m ts es ws rs}
-    (h : (Comp.meth (.dict i us vs) m ts es ws rs).RangesScoped 0) :
+theorem Comp.RangesScoped.method_dict_types {i us vs xs m ts es ws rs}
+    (h : (Comp.meth (.dict i us vs xs) m ts es ws rs).RangesScoped 0) :
     ∀ a ∈ us, a.RangesScoped 0 := h.1.1
 
 end

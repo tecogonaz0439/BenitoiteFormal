@@ -2799,7 +2799,7 @@ def _test_merge(root):
     comparison = root / "coverage-versions"
     comparison.mkdir()
     files = {"named-all-corpus.json": dict(version=8, cases=[dict(name="closed")]),
-             "named-programs-corpus.json": dict(version=21, inputs=[dict(
+             "named-programs-corpus.json": dict(version=22, inputs=[dict(
                  group="golden", name="open", excluded=[], definitions=[], impls=[], constants=[])]),
              "named-programs-builtins.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
              "named-programs-stdlib.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
@@ -2833,7 +2833,7 @@ def _test_merge(root):
         save(comparison / filename, document)
     _comparison_sources("coverage-program", comparison, files.keys(), config)
     rows = reader["routing_entries"](comparison)
-    _require(rows[-1] == dict(pair, version=21, excluded=["Some(E0401)"], scopes={}, coverage=None),
+    _require(rows[-1] == dict(pair, version=22, excluded=["Some(E0401)"], scopes={}, coverage=None),
              "rejected input lost its scope or empty sidecar row")
     save(path, dict(files[path.name], inputs=list(reversed(files[path.name]["inputs"]))))
     reject("reordered rejected sidecar", "coverage sidecar order differs",
@@ -3055,7 +3055,7 @@ _ORIGINAL = dict(mode="program", target=None, variant="original")
 _PROOF_FIELDS = ("needed", "proved", "used", "unused", "undetermined", "unresolved",
                  "rejectedCertificates", "candidateKeyVariants", "aboveProductionLimit",
                  "comparisonLimitExceeded")
-_DOCUMENT_VERSIONS = {"corpus": 21, "table": 10, "coverage": 8, "coverage-program": 9,
+_DOCUMENT_VERSIONS = {"corpus": 22, "table": 10, "coverage": 8, "coverage-program": 9,
                       "proofQueries": 1, "proofResponses": 1}
 _BUDGET_GENERATOR = Path("scripts/check/generate-budget.py")
 
@@ -7277,7 +7277,7 @@ def _test_generated_limit_exchange(root):
     base = dict(package="dep", name="base", ty=None, body="unit", effectiveProofSteps=2**64 - 1)
     outer = dict(base, package="root", name="outer", body=reference("base"), effectiveProofSteps=700)
 
-    def write(limit, version=21, constants=(base, outer)):
+    def write(limit, version=22, constants=(base, outer)):
         definitions = [dict(scope=dict(inScope=dict(surface=surface))) for surface in (limit, super_unit, method)]
         _write(files[0], dict(version=version, standardTable={}, inputs=[dict(
             key, definitions=definitions, constants=constants, impls=[dict(name="impl:1")],
@@ -7331,7 +7331,7 @@ def _test_generated_limit_exchange(root):
         reject(lambda: _check_query_limits([queried(init_path, 40960)], 10, partial_limits, 73),
                "query production limit differs")
 
-    write(function, version=20)
+    write(function, version=21)
     reject(lambda: _exchange_inputs(files, config), "corpus exchange version differs")
     write(function, constants=(base, dict(outer, effectiveProofSteps=None)))
     reject(lambda: _exchange_inputs(files, config), "invalid constant effectiveProofSteps")
@@ -7361,7 +7361,7 @@ def _test_generated_limit_exchange(root):
         reject(lambda: _exchange_inputs(files, config), "invalid constant effectiveProofSteps")
     write(function, constants=({k: v for k, v in base.items() if k != "effectiveProofSteps"}, outer))
     reject(lambda: _exchange_inputs(files, config, independent=True), "effectiveProofSteps is required")
-    print("corpus 21 and query limits: functions, methods, nested constants, partial applications, "
+    print("corpus 22 and query limits: functions, methods, nested constants, partial applications, "
           "inherited and fixed limits checked")
 
 
@@ -7385,7 +7385,7 @@ def _test_proof_driver(root, *, baseline=None):
                   proofExchange=dict(maxRounds=2, proofMultiplier=10),
                   timeoutSeconds={"namedPerInput": {"value": 2}})
     files = [root / (name + ".json") for name in ("corpus", "builtins", "stdlib")]
-    _write(files[0], dict(version=21, inputs=[
+    _write(files[0], dict(version=22, inputs=[
         dict(group=key["group"], name=key["input"], impls=[], constants=[], definitions=[
             dict(scope=dict(inScope=dict(surface=dict(
                 header=dict(proofSteps=None), implementation=None, method=None,
@@ -7641,14 +7641,14 @@ sys.exit(1 if reason else 0)
     print("stage exits: 7, notReached, 9, 0; 4 keys retained")
 
     bad = root / "wrong-corpus.json"
-    _write(bad, dict(version=20, inputs=[]))
+    _write(bad, dict(version=21, inputs=[]))
     try:
         _exchange_version(bad, "corpus", config)
     except ValueError as error:
         _require("corpus exchange version differs" in str(error), "wrong version rejection")
     else:
         raise AssertionError("document version accepted as exchange version")
-    print("exchange version: corpus 20 rejected, corpus 21 required")
+    print("exchange version: corpus 21 rejected, corpus 22 required")
 
 
 class _test_small_memory_limits:
@@ -9079,7 +9079,7 @@ def _test_program_scope(root):
                                                          implementation=None, method=None,
                                                          effectiveProofSteps=7))))
     documents = {
-        "corpus": dict(version=21, standardTable=identity,
+        "corpus": dict(version=22, standardTable=identity,
                        annotations={"tailMatch": [2, 0], "resultMatch": [4, 4]},
                        inputs=[dict(group=g, name=n, excluded=[], definitions=[definition], impls=[], constants=[])
                                for g, n in keys]),

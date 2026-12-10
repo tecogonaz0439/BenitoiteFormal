@@ -68,6 +68,29 @@ theorem AdmitsEntry.admitsOpen_sound {entries : List AdmitsEntry} {ks b kinds xs
   | none => simp [found] at h
   | some e => exact e.rule.checkOpen_sound hx (by simpa [found] using h) σ
 
+/-- 範囲の具体化は、制約の骨格の写しを変えない。 -/
+theorem carrier_instR (rs : List Benitoite.Release.Refinement.RangeExpr) (a : Benitoite.Release.Refinement.Ty) :
+    Benitoite.Release.Refinement.StandardKeyTyping.carrier (a.instR rs) =
+      Benitoite.Release.Refinement.StandardKeyTyping.carrier a := by
+  rw [Benitoite.Release.Refinement.Ty.instR_eq_bind]
+  exact Benitoite.Release.Refinement.ModelConstraints.carrier_bind_values a _ (fun _ => rfl)
+
+theorem carriers_instR (rs : List Benitoite.Release.Refinement.RangeExpr) (ts : List Benitoite.Release.Refinement.Ty) :
+    Benitoite.Release.Refinement.StandardKeyTyping.carriers (ts.map (Benitoite.Release.Refinement.Ty.instR rs)) =
+      Benitoite.Release.Refinement.StandardKeyTyping.carriers ts := by
+  induction ts with
+  | nil => rfl
+  | cons a ts ih =>
+    simp only [List.map_cons, Benitoite.Release.Refinement.StandardKeyTyping.carriers, carrier_instR, ih]
+
+/-- 交換表の項目の許容は、型引数の制約の骨格だけを読むので、範囲の具体化で保たれる。 -/
+theorem primSignature_admits_instR (S : Benitoite.Release.SummaryTable) (p : BuiltinEntry) (m : PrimMaterial)
+    (C : List Benitoite.Release.TParam) (ts : List Benitoite.Release.Refinement.Ty)
+    (rs : List Benitoite.Release.Refinement.RangeExpr) :
+    (primSignature S p m).admits C (ts.map (Benitoite.Release.Refinement.Ty.instR rs)) ↔ (primSignature S p m).admits C ts := by
+  change m.admitsDec S C _ = true ↔ m.admitsDec S C ts = true
+  simp only [PrimMaterial.admitsDec, carriers_instR]
+
 /-- 同じ交換表の構成データだけから、検査器が使う証拠を作る。 -/
 def openRangeAdmissionOf (b : BuiltinInput) (S : Benitoite.Release.SummaryTable)
     (ms : List (BuiltinEntry × PrimMaterial)) : Check.RangeAdmission (builtinsOf b S ms) where
@@ -76,5 +99,11 @@ def openRangeAdmissionOf (b : BuiltinInput) (S : Benitoite.Release.SummaryTable)
     intro ks name s xs hx h σ
     have fit := OpenSurface.ranges_fit_close hx σ.property
     exact ⟨fit.1, fit.2.1, fit.2.2, Or.inr (AdmitsEntry.admitsOpen_sound hx h σ)⟩
+  sat := ⟨S, rfl⟩
+  primitive := by
+    intro name s found C ts rs h
+    simp only [builtinsOf] at found
+    obtain ⟨⟨p, m⟩, _, rfl⟩ := Option.map_eq_some_iff.mp found
+    exact (primSignature_admits_instR S p m C ts rs).mpr h
 
 end Benitoite.Exchange

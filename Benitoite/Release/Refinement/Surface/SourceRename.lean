@@ -13,7 +13,7 @@ namespace Benitoite.Release.Refinement.Surface.SourceRename
 mutual
   /-- 辞書の参照は、その実際の値の番号を移す。所属の情報を保てない改名では局所の参照を使う。 -/
   def renameDict (ξ : Nat → Nat) : DictEv → DictEv
-    | .impl i ts ds => .impl i (ts.map (renameTy ξ)) (renameDicts ξ ds)
+    | .impl i ts ds xs => .impl i (ts.map (renameTy ξ)) (renameDicts ξ ds) xs
     | .local i => .local (ξ i)
     | .clause scope i depth =>
         let target := ξ (depth + scope.slot i)

@@ -3,6 +3,7 @@ import Benitoite.Release.Refinement.Surface.CheckInferCertificates
 import Benitoite.Release.Refinement.Surface.CheckFinite
 import Benitoite.Release.Refinement.Surface.CheckOpenFormation
 import Benitoite.Release.Refinement.Surface.CheckTablesBase
+import Benitoite.Release.Refinement.Surface.CheckOpenArguments
 
 /-! 依存する引数の束縛と、関数・実装の署名の有限検査。 -/
 noncomputable section
@@ -168,13 +169,13 @@ private theorem shiftedDicts_eq (q : Check.Input) (id : ImplDecl) (k : Nat) :
 
 /-- メソッドの宣言した範囲文脈とview・証明上限を同じ入力に保つ。 -/
 def methodInput (q : Check.Input) (i : ImplName) (m : MethName)
-    (ms : MethSig) (view : CoverageView) : Check.Input :=
+    (ms : MethSig) (view : CoverageView) (ks : List Scope.Domain.Kind := []) : Check.Input :=
   {q with
     D := q.D.withView view
     proofSteps := q.methodSteps i m
-    formation := {q.formation with rangeKinds := ms.rkinds}}
+    formation := {q.formation with rangeKinds := implMethodRanges ks ms}}
 
-theorem methodInput_sound {q i m ms view} (h : q.Sound) : (methodInput q i m ms view).Sound :=
+theorem methodInput_sound {q i m ms view ks} (h : q.Sound) : (methodInput q i m ms view ks).Sound :=
   ⟨⟨h.formation.ctors, h.formation.fields⟩, (h.withView view).tables,
     h.sat, h.admits, h.ranges, h.operators⟩
 
@@ -184,7 +185,9 @@ def checkMethods (check : BlockChecker) (q : Check.Input) (i : ImplName) (path :
   q.methods.all fun m => match cd.methods m, id.methods m with
   | none, none => true
   | some ms, some body =>
-      let bodyQ := methodInput q i m ms (views m)
+      let bodyQ := methodInput q i m ms (views m) id.rparams
+      -- 範囲パラメータを持つ実装では、自身の範囲パラメータを持たないメソッドだけを検査する。
+      decide (id.rparams = [] ∨ ms.rkinds = []) &&
       decide (q.methodParamNames i m = ms.names) &&
         (decide (NamesWF ms.names ms.params) &&
           (rowsTelCheck q.formation.atoms ms.neffs ms.tel &&
@@ -206,14 +209,24 @@ private theorem superGuide_support (q : Check.Input) (C : TypeCtx) (Γ : Ctx) (p
   · trivial
   · exact CheckFinite.dictionaryGuide_support _ _
 
+/-- 上位の辞書を、範囲文脈の空の辞書の検査で検査する。範囲で量化した実装の辞書へ閉じた範囲の列を渡す形
+（`implement[range R: k] C[O[R]]` の実装を上位の辞書に選んだ場合）も、この検査で型付ける。 -/
+def superDict (q : Check.Input) (path : List Nat) (id : ImplDecl) (s : ClassName) (d : DictEv) : Bool :=
+  let C := TypeCtx.values id.tparams
+  let Γ := bindParams [] id.dictTys
+  let g := superGuide q C Γ path d
+  CheckArguments.dict q.formation q.D q.B q.satDec C Γ path d (.dict s id.target) g ||
+    CheckOpenArguments.dict {q.formation with rangeKinds := []} q.D q.builtinSource q.satDec C Γ path d
+      (.dict s id.target) g
+
 /-- 上位の辞書の有無と、宣言された全ての辞書の型を検査する。 -/
 def checkSupers (q : Check.Input) (path : List Nat) (id : ImplDecl) (cd : ClassDecl) : Bool :=
-  (q.supers.all fun s => decide ((id.supers s).isSome = decide (s ∈ cd.supers))) &&
+  -- 範囲パラメータを持つ実装は、上位の型クラスを持たない型クラスについてだけ検査する。
+  (id.rparams.isEmpty || cd.supers.isEmpty) && ((q.supers.all fun s => decide ((id.supers s).isSome = decide (s ∈ cd.supers))) &&
     (cd.supers.all (fun s => q.supers.contains s) && cd.supers.all (fun s =>
       match id.supers s with
       | none => false
-      | some d => CheckArguments.dict q.formation q.D q.B q.satDec (TypeCtx.values id.tparams)
-          (bindParams [] id.dictTys) (path ++ [q.supers.idxOf s]) d (.dict s id.target) (superGuide q (TypeCtx.values id.tparams) (bindParams [] id.dictTys) (path ++ [q.supers.idxOf s]) d)))
+      | some d => superDict q (path ++ [q.supers.idxOf s]) id s d)))
 
 def checkImplWith (check : BlockChecker) (q : Check.Input) (i : ImplName) (path : List Nat) (id : ImplDecl)
     (views : MethName → CoverageView) : Check.Result Unit :=
@@ -237,20 +250,25 @@ private theorem checkMethods_body {check : BlockChecker} (hs : RangeBodyCheckerS
     (hcd : q.D.classes id.cls = some cd) (hm : cd.methods m = some ms) (hn : m ∈ q.methods)
     (h : checkMethods check q i path id cd views = true) :
     ∃ body, id.methods m = some body ∧ NamesWF ms.names ms.params ∧
-      BodyTyR (q.D.withView (views m)) q.B q.opPrim (QTel ms.tel) ms.rkinds (ms.tparams ++ TypeCtx.values id.tparams)
+      BodyTyR (q.D.withView (views m)) q.B q.opPrim (QTel ms.tel) (implMethodRanges id.rparams ms)
+        (ms.tparams ++ TypeCtx.values id.tparams)
         (bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))) []
-        (Tel.shiftV id.dictTys.length 0 (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)) body := by
+        (Tel.shiftV id.dictTys.length 0
+          (Tel.bind (typeEnvAt ms.tparams.length [implMethodTarget id.rparams id.target ms] []) ms.tel)) body := by
   have hc := List.all_eq_true.mp h m hn
   cases hb : id.methods m with
   | none => simp [hm, hb] at hc
   | some body =>
     simp only [hm, hb, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨hA, hc1⟩, hc2⟩ := hc
+    have hc := And.intro hc1 hc2
+    rw [implMethodTarget_bind hA]
     have hmSupport := (hq.tables.methods _ _ _ _ hcd hm).2.2.2
     have ht := methodTel_checked hi.target hmSupport
     have hr := (rowsTelCheck_spec ms.neffs ms.tel hmSupport).mp hc.2.2.1
     have hQ : NoFailCtxOf (telQ ms.neffs ms.tel) = QTel ms.tel :=
       funext fun j => propext (telQ_scoped hr j)
-    have hbody := hs (q := methodInput q i m ms (views m)) (methodInput_sound hq) hcomplete
+    have hbody := hs (q := methodInput q i m ms (views m) id.rparams) (methodInput_sound hq) hcomplete
       (Check.CtxSupport.bind (Check.CtxSupport.empty _) (shiftedDicts_support q id ms.tparams.length))
       ht.2 (CheckSource.blockSupport_rangeKinds.mpr (hi.methods m body hb)) hc.2.2.2
     rw [ht.1, shiftedDicts_eq, hQ] at hbody
@@ -258,29 +276,36 @@ private theorem checkMethods_body {check : BlockChecker} (hs : RangeBodyCheckerS
 
 private theorem checkMethods_body_closed {check : BlockChecker} (hs : BlockCheckerSound check)
     {q i path id cd views m ms} (hq : q.Sound) (hi : ImplSupport q id)
-    (hk : ms.rkinds = []) (hcd : q.D.classes id.cls = some cd) (hm : cd.methods m = some ms) (hn : m ∈ q.methods)
+    (hk : ms.rkinds = []) (hik : id.rparams = []) (hcd : q.D.classes id.cls = some cd) (hm : cd.methods m = some ms)
+    (hn : m ∈ q.methods)
     (h : checkMethods check q i path id cd views = true) :
     ∃ body, id.methods m = some body ∧ NamesWF ms.names ms.params ∧
-      BodyTyR (q.D.withView (views m)) q.B q.opPrim (QTel ms.tel) ms.rkinds (ms.tparams ++ TypeCtx.values id.tparams)
+      BodyTyR (q.D.withView (views m)) q.B q.opPrim (QTel ms.tel) (implMethodRanges id.rparams ms)
+        (ms.tparams ++ TypeCtx.values id.tparams)
         (bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))) []
-        (Tel.shiftV id.dictTys.length 0 (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)) body := by
+        (Tel.shiftV id.dictTys.length 0
+          (Tel.bind (typeEnvAt ms.tparams.length [implMethodTarget id.rparams id.target ms] []) ms.tel)) body := by
   have hc := List.all_eq_true.mp h m hn
   cases hb : id.methods m with
   | none => simp [hm, hb] at hc
   | some body =>
     simp only [hm, hb, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨hA, hc1⟩, hc2⟩ := hc
+    have hc := And.intro hc1 hc2
+    rw [implMethodTarget_bind hA]
     have hmSupport := (hq.tables.methods _ _ _ _ hcd hm).2.2.2
     have ht := methodTel_checked hi.target hmSupport
     have hr := (rowsTelCheck_spec ms.neffs ms.tel hmSupport).mp hc.2.2.1
     have hQ : NoFailCtxOf (telQ ms.neffs ms.tel) = QTel ms.tel :=
       funext fun j => propext (telQ_scoped hr j)
     have hbody := checkBodyTel_sound (check := check)
-      (q := methodInput q i m ms (views m))
+      (q := methodInput q i m ms (views m) id.rparams)
       hs (methodInput_sound hq)
       (Check.CtxSupport.bind (Check.CtxSupport.empty _) (shiftedDicts_support q id ms.tparams.length))
       ht.2 (CheckSource.blockSupport_rangeKinds.mpr (hi.methods m body hb)) hc.2.2.2
     rw [ht.1, shiftedDicts_eq, hQ] at hbody
-    exact ⟨body, rfl, hc.2.1, by rw [hk]; exact hbody.toBodyTyR⟩
+    have hr : implMethodRanges id.rparams ms = [] := by simp [implMethodRanges, hik, hk]
+    exact ⟨body, rfl, hc.2.1, by rw [hr]; exact hbody.toBodyTyR⟩
 
 private theorem checkMethods_flags {check q i path id cd views}
     (hn : ImplNamesComplete q id) (hcd : q.D.classes id.cls = some cd)
@@ -311,15 +336,15 @@ private theorem checkMethods_contracts {check q i path id cd views}
   | none => simp [hm, hb] at hc
   | some body =>
     simp only [hm, hb, Bool.and_eq_true, decide_eq_true_eq] at hc
-    exact hc.1
+    exact hc.1.2
 
 private theorem checkSupers_checked {q path id cd} (hq : q.Sound) (hi : ImplSupport q id)
     (hn : ImplNamesComplete q id)
     (h : checkSupers q path id cd = true) :
     (∀ s, (id.supers s).isSome = decide (s ∈ cd.supers)) ∧
-    (∀ s ∈ cd.supers, ∃ u, id.supers s = some u ∧
-      DictEv.HasType q.D q.B (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target)) := by
-  have hh := Bool.and_eq_true_iff.mp h
+    (∀ s ∈ cd.supers, ∃ u, id.supers s = some u ∧ id.SuperTyped q.D q.B u s) := by
+  have h0 := Bool.and_eq_true_iff.mp h
+  have hh := Bool.and_eq_true_iff.mp h0.2
   have htail := Bool.and_eq_true_iff.mp hh.2
   constructor
   · intro s
@@ -333,14 +358,31 @@ private theorem checkSupers_checked {q path id cd} (hq : q.Sound) (hi : ImplSupp
           exact hm (List.contains_iff_mem.mp (List.all_eq_true.mp htail.1 s hs))
         simp [hn']
   · intro s hs
+    have hik : id.rparams = [] := by
+      cases hr : id.rparams with
+      | nil => rfl
+      | cons _ _ =>
+        have he := h0.1
+        simp only [hr, List.isEmpty_cons, Bool.false_or, List.isEmpty_iff] at he
+        rw [he] at hs; cases hs
     have hc := List.all_eq_true.mp htail.2 s hs
     cases hu : id.supers s with
     | none => simp [hu] at hc
     | some u =>
-      refine ⟨u, rfl, CheckArguments.dict_sound (path := path ++ [q.supers.idxOf s]) hq.formation hq.tables.dictionaries hq.sat
-        (Check.CtxSupport.bind (Check.CtxSupport.empty _) (implDicts_support q id))
-        (hi.supers s u hu) hi.target (superGuide_support q (TypeCtx.values id.tparams) (bindParams [] id.dictTys) (path ++ [q.supers.idxOf s]) u) ?_⟩
-      simpa only [hu] using hc
+      refine ⟨u, rfl, ?_⟩
+      unfold ImplDecl.SuperTyped
+      rw [hik]
+      have hc' : superDict q (path ++ [q.supers.idxOf s]) id s u = true := by simpa only [hu] using hc
+      have hΓ := Check.CtxSupport.bind (Check.CtxSupport.empty _) (implDicts_support q id)
+      have hg := superGuide_support q (TypeCtx.values id.tparams) (bindParams [] id.dictTys) (path ++ [q.supers.idxOf s]) u
+      unfold superDict at hc'
+      rcases Bool.or_eq_true_iff.mp hc' with hclosed | hopen
+      · exact CheckArguments.dict_sound (path := path ++ [q.supers.idxOf s]) hq.formation hq.tables.dictionaries hq.sat
+          hΓ (hi.supers s u hu) hi.target hg hclosed
+      · exact OpenSurface.DictEv.HasType.closed
+          (CheckOpenArguments.dict_sound (q := {q.formation with rangeKinds := []})
+            ⟨hq.formation.ctors, hq.formation.fields⟩ hq.tables.dictionaries hq.sat
+            hΓ (hi.supers s u hu) hi.target hg hopen)
 
 /-- 全てのメソッドと上位の辞書を量化した実装の型付けへ接続する。 -/
 theorem checkImplWith_ranges_sound {check : BlockChecker} (hs : RangeBodyCheckerSound check) {q i path id views}
@@ -364,6 +406,7 @@ theorem checkImplWith_ranges_sound {check : BlockChecker} (hs : RangeBodyChecker
 theorem checkImplWith_sound {check : BlockChecker} (hs : BlockCheckerSound check) {q i path id views}
     (hq : q.Sound) (hi : ImplSupport q id) (hn : ImplNamesComplete q id)
     (hk : ∀ cd, q.D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = [])
+    (hik : id.rparams = [])
     (h : checkImplWith check q i path id views = .ok ()) : id.WellTyped q.D q.B q.opPrim views := by
   have hh := require_ok h
   cases hcd : q.D.classes id.cls with
@@ -376,7 +419,7 @@ theorem checkImplWith_sound {check : BlockChecker} (hs : BlockCheckerSound check
       CheckFormation.annotations_sound hq.formation (Check.CtxSupport.empty _) (implDicts_support q id) hh.2.1,
       ?_, hsup.2⟩
     intro m ms hm
-    exact checkMethods_body_closed hs hq hi (hk cd hcd m ms hm) hcd hm
+    exact checkMethods_body_closed hs hq hi (hk cd hcd m ms hm) hik hcd hm
       (hn.methods cd hcd m (Or.inr (by simp [hm]))) hh.2.2.1
 
 /-- 実名の一致は型付けの証明によらず、同じ検査結果から得られる。 -/

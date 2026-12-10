@@ -98,7 +98,7 @@ mutual
     case raise a e => exact ⟨cap.closeTy_rangesScoped h.1, cap.closeTy_rangesScoped h.2⟩
     case mapV ks vs => exact ⟨closeVals_rangesScoped h.1 cap hc, closeVals_rangesScoped h.2 cap hc⟩
     case setV vs => exact closeVals_rangesScoped h cap hc
-    case dict i ts vs => exact ⟨close_types_scope cap ts h.1, closeVals_rangesScoped h.2 cap hc⟩
+    case dict i ts vs rs => exact ⟨close_types_scope cap ts h.1, closeVals_rangesScoped h.2.1 cap hc, h.2.2⟩
     case super v s => exact Val.RangesScoped.closeVal h cap hc
     case externalRef f ts => exact close_types_scope cap ts h
     case externalHandle f ts => exact close_types_scope cap ts h

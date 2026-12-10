@@ -1,4 +1,4 @@
-"""corpus 21 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
+"""corpus 22 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
 
 範囲付きの原子と不透明型・組み込みの呼び出しの範囲の列・型表の範囲の変数と表のデータ・必須の判定の入力
 （scopeAcceptance）を、Rust の書き出しや Lean の脱糖から作らずに手で書く。原子の種類別（パス・endpoint）、
@@ -215,7 +215,7 @@ def stdlib_input(name):
 def fixtures():
     names = [("range-paths", PATH_CASES, WIDE), ("range-budget", BUDGET_CASES, ZERO)]
     return {
-        "corpus": {"version": 21, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
+        "corpus": {"version": 22, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
         "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
         "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,
@@ -513,16 +513,16 @@ class IntervalSurfaceVersionTests(unittest.TestCase):
 
     def test_current_surface_keeps_independent_analysis_and_evaluation(self):
         base = self.domain()
-        self.assertEqual(base['surfaceVersion'], 18)
+        self.assertEqual(base['surfaceVersion'], 19)
         for mode in ('analyze', 'eval'):
-            result, report = self.run_interval(f'v18-{mode}', base, mode)
+            result, report = self.run_interval(f'v19-{mode}', base, mode)
             self.assertIn(result.returncode, (0, 1), result.stderr)
             self.assertNotIn('invalidInput', json.dumps(report))
             self.assertTrue(report['matched'])
 
     def test_surface_version_boundaries(self):
         base = self.domain()
-        cases = [(f'v{version}', {**copy.deepcopy(base), 'surfaceVersion': version}) for version in (14, 15, 16, 17)]
+        cases = [(f'v{version}', {**copy.deepcopy(base), 'surfaceVersion': version}) for version in (14, 15, 16, 17, 18)]
         rvar = copy.deepcopy(base)
         rvar['inputs'][0]['modules'][0]['definitions'][0]['params'] = [
             {"opaque": {"name": "101:[]", "ix": {"rvar": 0}}}]

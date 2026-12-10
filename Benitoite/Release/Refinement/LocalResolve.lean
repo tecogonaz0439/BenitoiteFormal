@@ -20,7 +20,7 @@ mutual
     | .mapV ks vs => .mapV (Val.resolveLocalsList ρ ks) (Val.resolveLocalsList ρ vs)
     | .setV elems => .setV (Val.resolveLocalsList ρ elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i tys (Val.resolveLocalsList ρ args)
+    | .dict i tys args rs => .dict i tys (Val.resolveLocalsList ρ args) rs
     | .super v cl => .super (Val.resolveLocals ρ v) cl
     | .externalRef f tys => .externalRef f tys
     | .externalHandle h tys => .externalHandle h tys

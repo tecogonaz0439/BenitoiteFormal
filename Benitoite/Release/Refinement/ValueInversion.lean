@@ -365,29 +365,30 @@ theorem Ty.LeQ.dict_core {P Γ Φ a b cl t} (h : Ty.LeQ P Γ Φ a b)
     simp only [Ty.norm,Ty.core,Ty.core_foldFn] at ha
     first | cases ha | (unfold Ty.foldFn at ha; split at ha <;> cases ha)
 
-theorem HasTypeVQ.inv_dict {P B Ψ Q C Γ Φ T i ts vs v}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .dict i ts vs) :
-    ∃ id,
+theorem HasTypeVQ.inv_dict {P B Ψ Q C Γ Φ T i ts vs xs v}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .dict i ts vs xs) :
+    ∃ id rs,
       (P.impls i = some id) ∧
       (SatAll B C ts id.tparams) ∧
       (TypeAnnotations P C Γ ts) ∧
       (TypeArgsKinded P C ts (List.replicate id.tparams.length .value)) ∧
       ((∀ a ∈ id.dictTys, a.WF 0 id.tparams.length 0)) ∧
-      (id.target.WF 0 id.tparams.length 0) ∧
+      ((id.targetAt rs).WF 0 id.tparams.length 0) ∧
       (HasTypeVsQ P B Ψ Q C Γ Φ vs (id.dictTys.map (Ty.subst ts []))) ∧
-      (Ty.Annotation P C Γ (.dict id.cls (id.target.subst ts []))) ∧
-      T.norm.core = (Ty.dict id.cls (id.target.subst ts [])).norm.core  := by
+      (Ty.Annotation P C Γ (.dict id.cls ((id.targetAt rs).subst ts []))) ∧
+      (xs = rs.map RangeIx.fixed ∧ RangesFit rs id.rparams) ∧
+      T.norm.core = (Ty.dict id.cls ((id.targetAt rs).subst ts [])).norm.core  := by
   match h with
-  | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 => cases hv; exact ⟨_, h0, h1, h2, h3, h4, h5, h6, h7, rfl⟩
+  | .V_Dict h0 h1 h2 h3 h4 h5 h6 h7 h8 => cases hv; exact ⟨_, _, h0, h1, h2, h3, h4, h5, h6, h7, ⟨rfl, h8⟩, rfl⟩
   | .V_Normal h .. =>
-    obtain ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, ht⟩ := h.inv_dict hv
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht⟩
+    obtain ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, ht⟩ := h.inv_dict hv
+    exact ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht⟩
   | .V_Refine h .. =>
-    obtain ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, ht⟩ := h.inv_dict hv
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht⟩
+    obtain ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, ht⟩ := h.inv_dict hv
+    exact ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht⟩
   | .V_Sub h hl .. =>
-    obtain ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, ht⟩ := h.inv_dict hv
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, h6, h7, hl.dict_core ht⟩
+    obtain ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, ht⟩ := h.inv_dict hv
+    exact ⟨x0, r0, h0, h1, h2, h3, h4, h5, h6, h7, h8, hl.dict_core ht⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. |
       .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. |
       .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
@@ -428,7 +429,7 @@ example {P B Ψ Q C Γ Φ T i ts vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.dict i ts vs) T) :
     ∃ d, P.impls i = some d ∧
       HasTypeVsQ P B Ψ Q C Γ Φ vs (d.dictTys.map (Ty.subst ts [])) := by
-  obtain ⟨d,hd,_,_,_,_,_,args,_,_⟩ := h.V_Normal.inv_dict rfl
+  obtain ⟨d,_,hd,_,_,_,_,_,args,_,_,_⟩ := h.V_Normal.inv_dict rfl
   exact ⟨d,hd,args⟩
 
 /-- 上位クラスへの射影でも、同じ辞書とクラス宣言を保つ。 -/

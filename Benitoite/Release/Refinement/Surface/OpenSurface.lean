@@ -61,17 +61,27 @@ def RangesAdmit (B : Builtins) (ks : List Scope.Domain.Kind) (b : PrimName) (s :
     (xs : List RangeIx) : Prop :=
   ∀ σ : Instance ks, B.RangeAdmissible b s (xs.map (closeRange σ.val))
 
+/-- 実装の対象型の範囲変数を、範囲の列 xs（呼出し元の範囲変数か閉じた範囲）で置き換える。別名の範囲の置換
+（`openRangeTel`）と同じ写像を使う。空の列では対象型そのものである。 -/
+def _root_.Benitoite.Release.Refinement.Surface.ImplSig.targetOpen (is : ImplSig) (xs : List RangeIx) : Ty :=
+  match xs with | [] => is.target | _ => (is.target.rawMapRanges (aliasRangeEnv xs)).norm
+
+@[simp] theorem _root_.Benitoite.Release.Refinement.Surface.ImplSig.targetOpen_nil (is : ImplSig) : is.targetOpen [] = is.target := rfl
+
 mutual
-  /-- 01-12「Type classes」: 型検査が決めた辞書の型付け。V-Dict・受け取った辞書・節の辞書・V-Super の写しである。 -/
+  /-- 01-12「Type classes」: 型検査が決めた辞書の型付け。V-Dict・受け取った辞書・節の辞書・V-Super の写しである。
+  実装の範囲パラメータへは、呼出し元の範囲変数か閉じた範囲を、宣言した種類に合わせて渡す。対象型は実装の範囲
+  パラメータだけを読む。 -/
   inductive DictEv.HasType (D : Declarations) (B : Builtins) (ks : List Scope.Domain.Kind) : TypeCtx → Ctx → DictEv → Ty → Prop
-    | impl {C Γ i ts ds is} :
+    | impl {C Γ i ts ds is xs} :
         D.impls i = some is → Satisfies B ks C ts is.tparams → Annotations D.core ks C Γ ts →
         TypeArgsKinded D.core C ts (List.replicate is.tparams.length .value) →
-        (∀ a ∈ is.dictTys, a.WF 0 is.tparams.length 0) → is.target.WF 0 is.tparams.length 0 →
-        is.target.RangesScoped 0 →
+        (∀ a ∈ is.dictTys, a.WF 0 is.tparams.length 0) → is.target.WF is.rparams.length is.tparams.length 0 →
+        is.target.RangesScoped is.rparams.length →
         DictEv.HasTypes D B ks C Γ ds (is.dictTys.map (Ty.subst ts [])) →
-        Ty.AnnotationR D.core ks C Γ (.dict is.cls (is.target.subst ts [])) →
-        DictEv.HasType D B ks C Γ (.impl i ts ds) (.dict is.cls (is.target.subst ts []))
+        Ty.AnnotationR D.core ks C Γ (.dict is.cls ((is.targetOpen xs).subst ts [])) →
+        RangeArguments ks xs is.rparams →
+        DictEv.HasType D B ks C Γ (.impl i ts ds xs) (.dict is.cls ((is.targetOpen xs).subst ts []))
     | local {C Γ j cl τ} : Γ[j]? = some (some (.dict cl τ)) →
         DictEv.HasType D B ks C Γ (.local j) (.dict cl τ)
     | clause {C Γ s i depth cl τ} : Γ[depth + s.slot i]? = some (some (.dict cl τ)) →

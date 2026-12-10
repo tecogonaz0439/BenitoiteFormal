@@ -1086,7 +1086,7 @@ mutual
         (by simpa using hn) (ht.sat_normal hA ha hs) (ht.annotation ha) (ht.annotation hb)
     | .V_Set hv hs ha =>
       exact .V_Set (subst_each (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (ht.sat_normal hA ha hs) (ht.annotation ha)
-    | .V_Dict (id := id) (ts := ts) hi hs hts hk hw htarget hv ha =>
+    | .V_Dict (id := id) (ts := ts) hi hs hts hk hw htarget hv ha hfit =>
       have hv' := subst_values (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf
       have he : (id.dictTys.map (Ty.subst ts [])).map (substTyValues σ) =
           id.dictTys.map (Ty.subst (ts.map (substTyValues σ)) []) := by
@@ -1095,7 +1095,7 @@ mutual
       have hs' := hs.map (substTyValues σ) (fun a hm p hp => ht.sat_normal hA (hts a hm) hp)
       have ha' := ht.annotation ha
       simp only [Ty.bind_dict, Ty.subst_values_closed htarget] at ha' ⊢
-      simpa only [Val.subst] using HasTypeVQ.V_Dict hi hs' (ht.typeAnnotations hts) (hk.subst σ) hw htarget hv' ha'
+      simpa only [Val.subst] using HasTypeVQ.V_Dict hi hs' (ht.typeAnnotations hts) (hk.subst σ) hw htarget hv' ha' hfit
     | .V_Raise (t := t) (e := e) ha hot hoe hkind =>
       have hh := ht.annotation ha
       simp only [Val.subst, substTyValues, Ty.bind_fn, Eff.bind_singleFail] at hh ⊢

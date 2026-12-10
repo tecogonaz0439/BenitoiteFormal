@@ -103,7 +103,7 @@ theorem wellFormed : program.WellFormed where
     simp only [program] at hi
     split at hi
     · cases hi
-      refine ⟨by simp [implementation], ?_, unit_annotation, ?_, ?_, ?_, ?_⟩
+      refine ⟨by simp [implementation], ?_, Ty.annotationR_nil.mpr unit_annotation, ?_, ?_, ?_, ?_⟩
       · simp [implementation, Ty.SourceScoped, Ty.WF, Ty.RowsIn, Ty.RangesScoped]
       · simp [implementation, ImplDecl.dictTys, TypeAnnotations]
       · simp [implementation, ImplDecl.dictTys]
@@ -136,7 +136,9 @@ theorem wellTyped : program.WellTyped builtins where
       refine ⟨owner, by simp [program, implementation], ?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro m; by_cases hm : m = "run" <;> simp [implementation, owner, hm]
       · intro s; simp [implementation, owner]
-      · trivial
+      · intro rsI hI
+        cases List.eq_nil_of_length_eq_zero hI.1
+        trivial
       · simp [implementation, ImplDecl.dictTys, TypeAnnotations]
       · intro m ms hm
         simp only [owner] at hm
@@ -144,6 +146,8 @@ theorem wellTyped : program.WellTyped builtins where
         · rename_i he
           cases hm
           refine ⟨.ret (.const .unit), by simp [implementation, he], by simp [method, NamesWF], ?_⟩
+          intro rsI hI
+          cases List.eq_nil_of_length_eq_zero hI.1
           simp only [implementation, ImplDecl.dictTys, List.map_nil, bindParams, TypeCtx.values,
             List.nil_append, List.length_nil, Tel.shiftV_zero, method, MethSig.tel, signatureTel,
             Tel.bind, Tel.rawBind, Tel.norm, Ty.rawBind, Ty.norm, Eff.rawBind, typeEnvAt,
@@ -203,6 +207,7 @@ theorem source_typed : HasTypeC program builtins StoreTy.empty [] [] [] none sou
       (by simp [TypeAnnotations]) ⟨rfl, by intro i a k h; cases h⟩
       (by simp [implementation, ImplDecl.dictTys]) (by trivial) .nil
       (by constructor <;> simp [Ty.WF, Ty.Sorted, Ty.Declared, program, owner, implementation, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, Ty.norm, unitTy])
+      (rs := []) (RangesFit.nil_iff.mpr rfl)
     simpa [implementation, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, Ty.norm] using hh
   refine .C_MethR (r := .top) (rs := []) (ms := method) (cd := owner) hd
     (by simp [program]) (by simp [owner]) (by simp [method, NamesWF])
@@ -256,7 +261,7 @@ theorem initial : StateTyE program builtins paths Eff.empty (.run closure [] Sto
 
 /-- 非空のメソッド範囲列を実装本体へ具体化する実際の遷移。 -/
 theorem method_step : ∃ s', Step program builtins paths (.run closure [] Store.empty) none s' := by
-  refine ⟨_, .E_Meth (rs := [.top]) (body := .ret (.const .unit)) (id := implementation) (cd := owner) (ms := method)
+  refine ⟨_, .E_Meth (rs := [.top]) (rsI := []) (body := .ret (.const .unit)) (id := implementation) (cd := owner) (ms := method)
     rfl (by simp [program]) (by simp [implementation]) (by simp [program, implementation])
     (by simp [owner]) rfl rfl rfl rfl rfl⟩
 

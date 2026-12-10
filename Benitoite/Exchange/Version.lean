@@ -331,7 +331,7 @@ partial def validateIntegerConstants : Json → Except String Unit
 
 /-- 範囲の位置・宣言・実引数と、表のデータの欄。 -/
 def rangeFields : List String :=
-  ["ix", "ranges", "rkinds", "rangeParams", "shape", "effKinds", "valKinds", "admitsR", "valContents", "scopeAcceptance", "declaredRange"]
+  ["ix", "ranges", "rkinds", "rangeParams", "rparams", "shape", "effKinds", "valKinds", "admitsR", "valContents", "scopeAcceptance", "declaredRange"]
 
 /-- 記号付きの範囲も、実行時の環境を読む前に構文の整形式と正規形を検査する。 -/
 def checkRefinedRangeInput (range : RangeExpr) : Except String Unit :=
@@ -367,7 +367,7 @@ theorem checkRefinedIxInput_sound {depth ix} (h : checkRefinedIxInput depth ix =
 mutual
   partial def lambdaDepthsVal (depth : Nat) : Val → List Nat
     | .lam _ _ body | .dependentLam _ body => depth :: lambdaDepthsComp depth body
-    | .con _ _ args | .list args | .dict _ _ args => args.flatMap (lambdaDepthsVal depth)
+    | .con _ _ args | .list args | .dict _ _ args _ => args.flatMap (lambdaDepthsVal depth)
     | .super d _ => lambdaDepthsVal depth d
     | _ => []
   partial def lambdaDepthsComp (depth : Nat) : Comp → List Nat
@@ -388,12 +388,14 @@ mutual
     | .mk _ _ _ body _ _ nranges => lambdaDepthsComp (depth + nranges) body
 end
 
-/-- 宣言した範囲の文脈を本体へ渡し、全ての範囲の位置と実引数を同じ深さで検査する。 -/
+/-- 宣言した範囲の文脈を本体へ渡し、全ての範囲の位置と実引数を同じ深さで検査する。実装の行の範囲の
+文脈は、その行の `rparams`（範囲で量化した実装の範囲パラメータ）の個数である。 -/
 partial def validateRanges (bound : Nat) : Json → Except String Unit
   | .arr xs => xs.toList.forM (validateRanges bound)
   | j@(.obj xs) => do
       let own := ((j.getObjVal? "rangeParams").bind Json.getArr?).toOption.map (·.size)
       let own := own.or (((j.getObjVal? "rkinds").bind Json.getArr?).toOption.map (·.size))
+      let own := own.or (((j.getObjVal? "rparams").bind Json.getArr?).toOption.map (·.size))
       let own := own.or (((j.getObjVal? "header").bind (fun h => h.getObjVal? "rangeParams") >>= Json.getArr?).toOption.map (·.size))
       let depth := own.getD bound
       let clauseRanges ← if (j.getObjVal? "op").isOk && (j.getObjVal? "arity").isOk &&
@@ -594,7 +596,7 @@ structure CorpusDocument where
   annotations : Option Json
   inputs : List Input
 
-/-- corpus 21 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
+/-- corpus 22 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
 （設計書 07-04「Exchange format versions」）。 -/
 def readCorpus (expected : StandardStatic.Identity) (j : Json) : Except String CorpusDocument := do
   let header ← readHeader expected "corpus" j

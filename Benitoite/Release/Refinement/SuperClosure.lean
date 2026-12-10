@@ -16,26 +16,28 @@ theorem CaptureOk.closed_arguments {P B Ψ R ps vs}
   have hh := (CaptureOk.empty P B Ψ R).bindParams ha hv' hg
   simpa only [liftMany_eq,List.map_nil] using hh
 
-theorem HasTypeVQ.super_dictionary {P B σ Ψ μ i us vs cl τ cd s id u}
+theorem HasTypeVQ.super_dictionary {P B σ Ψ μ i us vs rsI cl τ cd s id u}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
     (hs : StoreOk P B σ Ψ μ)
-    (hv : HasTypeVQ P B Ψ Qempty [] [] [] (.dict i us vs) (.dict cl τ))
+    (hv : HasTypeVQ P B Ψ Qempty [] [] [] (.dict i us vs (rsI.map RangeIx.fixed)) (.dict cl τ))
     (hcl : P.classes cl = some cd) (hm : s ∈ cd.supers) (hτ : Ty.Declared P [] [] τ)
     (hi : P.impls i = some id) (hu : id.supers s = some u)
-    (hg : (Val.dict i us vs).Ground) (had : (Val.dict i us vs).Adequate σ)
-    (hranges : (Val.dict i us vs).RangesScoped 0) :
-    HasTypeVQ P B Ψ Qempty [] [] [] ((u.substTy us []).instantiate vs) (.dict s τ) ∧
-      ((u.substTy us []).instantiate vs).Ground ∧ ((u.substTy us []).instantiate vs).Adequate σ
+    (hg : (Val.dict i us vs (rsI.map RangeIx.fixed)).Ground) (had : (Val.dict i us vs (rsI.map RangeIx.fixed)).Adequate σ)
+    (hranges : (Val.dict i us vs (rsI.map RangeIx.fixed)).RangesScoped 0) :
+    HasTypeVQ P B Ψ Qempty [] [] [] (((u.instR rsI).substTy us []).instantiate vs) (.dict s τ) ∧
+      (((u.instR rsI).substTy us []).instantiate vs).Ground ∧ (((u.instR rsI).substTy us []).instantiate vs).Adequate σ
  := by
-  obtain ⟨id0,hi0,heq,ds,dt,dk,hvs⟩ := hv.dict_callInputs rfl
+  obtain ⟨id0,rs0,hi0,hx,hfit,heq,ds,dt,dk,hvs⟩ := hv.dict_callInputs rfl
+  cases map_fixed_inj hx
   cases Option.some.inj (hi0.symm.trans hi)
-  have hlink : id.cls = cl ∧ τ.norm = (id.target.subst us []).norm := by
+  have hlink : id.cls = cl ∧ τ.norm = ((id.targetAt rsI).subst us []).norm := by
     simpa only [Ty.norm,Ty.core,Ty.dict.injEq,eq_comm (a := cl)] using heq
   have hcl' : P.classes id.cls = some cd := hlink.1 ▸ hcl
   obtain ⟨cd',hcd',_,_,_,_,_,hsup⟩ := hPB.impls i id hi
   cases Option.some.inj (hcd'.symm.trans hcl')
   obtain ⟨u',hu',ht⟩ := hsup s hm
   cases Option.some.inj (hu'.symm.trans hu)
+  replace ht := ht rsI hfit
   have inp : TypeSubstInput P B (TypeCtx.values id.tparams) [] us [] :=
     { typeCount := by simpa only [TypeCtx.values,List.length_map,List.length_replicate] using dk.1
       typeWF := fun a ha => (dt a ha).wf
@@ -55,37 +57,37 @@ theorem HasTypeVQ.super_dictionary {P B σ Ψ μ i us vs cl τ cd s id u}
     ⟨hP,hPB,hB,hs.wf⟩ inp (Or.inl rfl)
     (show RowTransport Qempty Qempty [] from fun _ h => False.elim h) ht'
   change HasTypeVQ P B Ψ Qempty [] ((Refinement.bindParams [] id.dictTys).bindTypes (typeEnvAt 0 us [])) []
-    (u.substTy us []) (.dict s (id.target.subst us [])) at hs02
+    ((u.instR rsI).substTy us []) (.dict s ((id.targetAt rsI).subst us [])) at hs02
   rw [Ctx.bindTypes_params inp.typeWF inp.rowWF] at hs02
   change HasTypeVQ P B Ψ Qempty [] (bindParams [] (id.dictTys.map (Ty.subst us []))) []
-    (u.substTy us []) (.dict s (id.target.subst us [])) at hs02
+    ((u.instR rsI).substTy us []) (.dict s ((id.targetAt rsI).subst us [])) at hs02
   have hdict := open_values_annotation hs.wf hs.sorted hs.declared (CaptureContextRegular.empty P []) hvs
   have hcap := CaptureOk.closed_arguments (R := none) hdict
     (fun a ha => by obtain ⟨t,ht,rfl⟩ := List.mem_map.mp ha; exact Ty.norm_idem _) hvs
-    (fun v hv => hg.2.member hv)
-  have hclosed := close_value_typed (hranges := Capture.rangesClosed_empty_scope.extendMany_scope hranges.2) hP hPB hB hs.wf hs.sorted hs.declared hcap hs02
-  have htargetclose := dependent_result_close (hP.impls i id hi).2.1.1 us
+    (fun v hv => hg.2.1.member hv)
+  have hclosed := close_value_typed (hranges := Capture.rangesClosed_empty_scope.extendMany_scope hranges.2.1) hP hPB hB hs.wf hs.sorted hs.declared hcap hs02
+  have htargetclose := dependent_result_close ((hP.impls i id hi).target_at_source hfit).1 us
     (Capture.empty.extendMany vs)
   have htypesclose : us.map (Capture.empty.extendMany vs).closeTy = us.map Ty.norm :=
     List.map_congr_left (fun a ha => Ty.subst_values_of_wf_zero (dt a ha).wf _)
   rw [htypesclose,←Ty.normTys_eq_map,Ty.subst_norm_images] at htargetclose
   change HasTypeVQ P B Ψ Qempty [] [] []
-    (closeVal (Capture.empty.extendMany vs) (u.substTy us []))
-    (.dict s ((Capture.empty.extendMany vs).closeTy (id.target.subst us []))) at hclosed
+    (closeVal (Capture.empty.extendMany vs) ((u.instR rsI).substTy us []))
+    (.dict s ((Capture.empty.extendMany vs).closeTy ((id.targetAt rsI).subst us []))) at hclosed
   rw [htargetclose] at hclosed
   have ha := open_value_annotation hs.wf hs.sorted hs.declared (CaptureContextRegular.empty P [])
     (HasTypeVQ.V_Super hv hcl hm hτ)
-  have hv' : HasTypeVQ P B Ψ Qempty [] [] [] ((u.substTy us []).instantiate vs) (.dict s τ) :=
+  have hv' : HasTypeVQ P B Ψ Qempty [] [] [] (((u.instR rsI).substTy us []).instantiate vs) (.dict s τ) :=
     .V_Sub hclosed (.convert (by simpa only [Ty.norm,Ty.norm_idem] using congrArg (Ty.dict s) hlink.2.symm))
       ha.wf ha.sorted ha.declared
-  have hsrc := (hP.impls i id hi).2.2.2.2.2.1 s u hu
-  have hsrc' : u.SourceScoped 0 (0+us.length) 0 id.dictTys.length := by
+  have hsrc := ((hP.impls i id hi).2.2.2.2.2.1 s u hu).instR hfit.1 hfit.2.2
+  have hsrc' : (u.instR rsI).SourceScoped 0 (0+us.length) 0 id.dictTys.length := by
     simpa only [Nat.zero_add,inp.typeCount,TypeCtx.values,List.length_map] using hsrc
   have hscope := hsrc'.runtime_inst inp.typeWF inp.rowWF inp.typeKinds.ordinary σ
   have hlen := hvs.length
   refine ⟨hv',?_,?_⟩
   · apply hs02.close_ground hcap rfl hcap.closed
-    change (u.substTy us []).ClosedAt 0 (Capture.empty.extendMany vs).values.length
+    change ((u.instR rsI).substTy us []).ClosedAt 0 (Capture.empty.extendMany vs).values.length
     rw [Capture.extendMany_values]
     simpa only [Val.substTy,hlen,Capture.empty,Capture.values,List.length_append,
       List.length_reverse,List.length_map,List.length_nil,Nat.zero_add,Nat.add_zero] using hscope.1
@@ -110,16 +112,24 @@ theorem HasTypeVQ.super_step_aux {P B σ Ψ μ Q C Γ Φ v a w}
       hv.super_step_aux hP hPB hB hs hQ hC hΓ hΦ hst hg had hranges
     subst Q C Γ Φ
     cases dv
-    case dict i us vs =>
-      cases hi : P.impls i with
-      | none => simp only [Val.superStep,hi] at hstep; cases hstep
-      | some id =>
-        cases hu : id.supers s with
-        | none => simp only [Val.superStep,hi,hu,Option.map_none] at hstep; cases hstep
-        | some u =>
-          simp only [Val.superStep,hi,hu,Option.map_some,Option.some.injEq] at hstep
-          subst w
-          exact hv.super_dictionary hP hPB hB hs hc hm hd hi hu hg had hranges
+    case dict i us vs xs =>
+      cases hx : RangeIx.closedList? xs with
+      | none =>
+        cases hi : P.impls i <;> simp only [Val.superStep,hi,hx] at hstep <;> cases hstep
+      | some rsI =>
+        have hxs := RangeIx.closedList?_eq_some hx
+        subst hxs
+        cases hi : P.impls i with
+        | none => simp only [Val.superStep,hi,hx] at hstep; cases hstep
+        | some id =>
+          cases hu : id.supers s with
+          | none => simp only [Val.superStep,hi,hx,hu,Option.map_none,ite_self] at hstep; cases hstep
+          | some u =>
+            by_cases hl : rsI.length = id.rparams.length
+            · simp only [Val.superStep,hi,hx,hu,hl,ite_true,Option.map_some,Option.some.injEq] at hstep
+              subst w
+              exact hv.super_dictionary hP hPB hB hs hc hm hd hi hu hg had hranges
+            · simp only [Val.superStep,hi,hx,hl,ite_false] at hstep; cases hstep
     case «super» dv s0 =>
       change ((Val.super dv s0).superStep P).map (fun w => Val.super w s) = some w at hstep
       obtain ⟨w0,hstep0,rfl⟩ := Option.map_eq_some_iff.mp hstep

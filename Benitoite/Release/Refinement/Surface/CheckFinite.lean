@@ -174,7 +174,7 @@ mutual
   def dictionary (s : List Atom) : DictEv → DictEv
     | .local i => .local i
     | .clause a b c => .clause a b c
-    | .impl i ts ds => .impl i (types s ts) (dictionaries s ds)
+    | .impl i ts ds xs => .impl i (types s ts) (dictionaries s ds) xs
     | .super d c => .super (dictionary s d) c
   def dictionaries (s : List Atom) : List DictEv → List DictEv
     | [] => []
@@ -185,7 +185,7 @@ mutual
   theorem dictionary_support (s : List Atom) (d : DictEv) : DictSupport s (dictionary s d) := by
     cases d with
     | «local» | clause => trivial
-    | impl i ts ds => exact ⟨types_support s ts, dictionaries_support s ds⟩
+    | impl i ts ds xs => exact ⟨types_support s ts, dictionaries_support s ds⟩
     | super d => exact dictionary_support s d
   theorem dictionaries_support (s : List Atom) (ds : List DictEv) : DictsSupport s (dictionaries s ds) := by
     cases ds with
@@ -333,7 +333,7 @@ mutual
   private theorem dictionary_eq (s : List Atom) (d : DictEv) (h : DictSupport s d) : dictionary s d = d := by
     cases d with
     | «local» | clause => rfl
-    | impl i ts ds => simp only [dictionary, types_eq s ts h.1, dictionaries_eq s ds h.2]
+    | impl i ts ds xs => simp only [dictionary, types_eq s ts h.1, dictionaries_eq s ds h.2]
     | super d c => simp only [dictionary, dictionary_eq s d h]
   private theorem dictionaries_eq (s : List Atom) (ds : List DictEv) (h : DictsSupport s ds) : dictionaries s ds = ds := by
     cases ds with

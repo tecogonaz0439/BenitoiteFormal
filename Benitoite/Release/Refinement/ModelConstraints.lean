@@ -23,6 +23,11 @@ mutual
     cases as <;> simp only [rawBindTys,carriers,carrier_rawBind_values _ θ ht,carriers_rawBind_values _ θ ht]
 end
 
+/-- 型変数を動かさない置換は、制約の骨格の写しそのものを変えない。 -/
+theorem carrier_bind_values (a : Ty) (θ : SubstEnv) (ht : ∀ i, θ.types i = .tvar i) :
+    carrier (a.bind θ) = carrier a := by
+  simp only [Ty.bind,carrier_norm,carrier_rawBind_values a θ ht]
+
 /-- 全ての型と行の像について、値だけの置換は制約の骨格を保つ。 -/
 theorem sat_bind_values (S : Benitoite.Release.SummaryTable) (C : List TParam)
     (a : Ty) (p : TParam) (θ : SubstEnv) (ht : ∀ i, θ.types i = .tvar i) :

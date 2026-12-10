@@ -1,6 +1,6 @@
 # 書式付き補間の独立交換入力
 
-corpus 21、builtins と stdlib は table 10、網羅性は版8の入力である。`python3 -B tests/test_batch5_exchange.py` は、ビルド済みの6つの入口の実行ファイルを使う。
+corpus 22、builtins と stdlib は table 10、網羅性は版8の入力である。`python3 -B tests/test_batch5_exchange.py` は、ビルド済みの6つの入口の実行ファイルを使う。
 
 29定義の期待コアと整形の七定数は、書式付き補間の契約に従い、処理系と Lean の変換から独立に手で記した（設計書 07-04「Exchange format for formatted interpolation」）。Rustの交換器・Leanの脱糖器・書式の符号化器からは生成していない。全14型、全種類、左右と中央の寄せ、符号、基数接頭辞、ゼロ埋め、幅1/65535、精度省略/0/28を含む。空の断片、連続する補間と全式評価後の変換、書式付きと書式なしのString、従来のconverted、空補間も比較する。網羅性の独立期待は各1件である。数の丸めと表示の幅の出力は検査しない。
 

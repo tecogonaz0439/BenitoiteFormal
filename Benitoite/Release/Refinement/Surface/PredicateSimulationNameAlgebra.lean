@@ -130,6 +130,12 @@ theorem CodeAvoid.instR {keys body} (h : CodeAvoid keys body) (rs : List RangeEx
   | nil => exact h
   | cons r rs => simpa only [Comp.instR,Comp.substR,CodeAvoid,compNames_mapRanges] using h
 
+theorem CodeAvoid.substR {keys body} (h : CodeAvoid keys body) (c : Nat) (rs : List RangeExpr) :
+    CodeAvoid keys (body.substR c rs) := by
+  cases rs with
+  | nil => exact h
+  | cons r rs => simpa only [Comp.substR,CodeAvoid,compNames_mapRanges] using h
+
 theorem valuesAvoid_upSubst {keys ν} (avoid : ∀ i, ValueAvoid keys (ν i)) (n i : Nat) :
     ValueAvoid keys (upSubst n ν i) := by
   by_cases bound : i < n

@@ -426,9 +426,9 @@ python3 -B scripts/check/formal_proof_compare.py --left "$previous_merged" --rig
 
 ## 状態
 
-通常の6つの入口は corpus 21、builtins・stdlib は table 10、coverage は版 8、coverage-program は版 9 を読む。corpus 21 は脱糖の入力の形式の版、table 10 は builtins と stdlib の表の形式の版である。corpus・builtins・stdlib は埋め込みの標準カタログと同じ `standardTable` の識別子を持つ。各入口と区間解析の `intervalDiff` には、独立入力の試験で手書きの独立入力を渡す。既定ビルドと独立入力の試験と公理の確かめは Lean 段の証拠であり、`scripts/check-formal.sh` による Rust との全比較の証拠とは区別する。
+通常の6つの入口は corpus 22、builtins・stdlib は table 10、coverage は版 8、coverage-program は版 9 を読む。corpus 22 は脱糖の入力の形式の版、table 10 は builtins と stdlib の表の形式の版である。corpus・builtins・stdlib は埋め込みの標準カタログと同じ `standardTable` の識別子を持つ。各入口と区間解析の `intervalDiff` には、独立入力の試験で手書きの独立入力を渡す。既定ビルドと独立入力の試験と公理の確かめは Lean 段の証拠であり、`scripts/check-formal.sh` による Rust との全比較の証拠とは区別する。
 
-corpus 21 と table 10 の欄の規則は[07-04「Exchange format versions」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#交換の形式の版)と[名前付きの独立入力](tests/named-exchange/README.md#corpus-21-と-table-10-の欄)（日本語）に従う。旧版の拒否、`rangeParams`、`nranges`、`lambdaEffects` の細則はそちらに置く。
+corpus 22 と table 10 の欄の規則は[07-04「Exchange format versions」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#交換の形式の版)と[名前付きの独立入力](tests/named-exchange/README.md#corpus-22-と-table-10-の欄)（日本語）に従う。旧版の拒否、`rangeParams`、`nranges`、`lambdaEffects` の細則はそちらに置く。
 
 旧 `Core`、旧 `Surface` の判断・検査・定理と、旧 `Release` の判断の主定理とそれだけが読むモジュールは削除した。既定の import に残す旧 `Release` の74モジュールと旧 `Surface` の3モジュールの役割と読者は、[07-04「Correspondence with 01-12」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#01-12-との対応)の表に記す。
 

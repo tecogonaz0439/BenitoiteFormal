@@ -32,7 +32,7 @@ mutual
     | map {ks ls vs ws} : Values source rows ks ls → Values source rows vs ws → Value source rows (.mapV ks vs) (.mapV ls ws)
     | set {vs ws} : Values source rows vs ws → Value source rows (.setV vs) (.setV ws)
     | bytes (bs) : Value source rows (.bytesV bs) (.bytesV bs)
-    | dictionary {i ts vs ws} : Values source rows vs ws → Value source rows (.dict i ts vs) (.dict i ts ws)
+    | dictionary {i ts vs ws rs} : Values source rows vs ws → Value source rows (.dict i ts vs rs) (.dict i ts ws rs)
     | super {v w s} : Value source rows v w → Value source rows (.super v s) (.super w s)
     | externalFunction (f ts) : Value source rows (.externalRef f ts) (.externalRef f ts)
     | externalHandle (h ts) : Value source rows (.externalHandle h ts) (.externalHandle h ts)

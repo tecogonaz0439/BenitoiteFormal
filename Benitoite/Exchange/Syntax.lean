@@ -177,6 +177,8 @@ inductive OpRef where
 
 inductive DictEv where
   | impl (name : String) (tys : List Ty) (args : List DictEv)
+  /-- 範囲パラメータを持つ実装の辞書。`ranges` は実装の範囲パラメータへ渡す範囲の列であり、空でない。 -/
+  | implRanges (name : String) (tys : List Ty) (args : List DictEv) (ranges : List Benitoite.Release.Refinement.RangeIx)
   | local (index : Nat)
   | clause (outer arity dictCount constraint depth : Nat)
   | super (dict : DictEv) (cls : String)
@@ -635,7 +637,7 @@ mutual
     | externalRef (id : Nat) (tys : List Ty)
     | con (name : String) (tys : List Ty) (args : List Val)
     | list (elems : List Val)
-    | dict (name : String) (tys : List Ty) (args : List Val)
+    | dict (name : String) (tys : List Ty) (args : List Val) (ranges : List Benitoite.Release.Refinement.RangeIx)
     | super (dict : Val) (cls : String)
     | unsupported (name : String)
   inductive Comp where
@@ -666,7 +668,8 @@ mutual
   partial def encodeVal : Val → Json
     | .dependentLam signature body => Json.mkObj [("dependentLam", Json.mkObj [("signature", toJson signature), ("body", encodeComp body)])]
     | .externalRef id tys => Json.mkObj [("externalRef", Json.mkObj [("id", toJson id), ("tys", toJson tys)])]
-    | .dict name tys args => Json.mkObj [("dict", Json.mkObj [("name", toJson name), ("tys", toJson tys), ("args", Json.arr (args.map encodeVal).toArray)])]
+    | .dict name tys args ranges => Json.mkObj [("dict", Json.mkObj ([("name", toJson name), ("tys", toJson tys), ("args", Json.arr (args.map encodeVal).toArray)] ++
+        (if ranges.isEmpty then [] else [("ranges", toJson ranges)])))]
     | .super dict cls => Json.mkObj [("super", Json.mkObj [("dict", encodeVal dict), ("cls", toJson cls)])]
     | .var index => Json.mkObj [("var", Json.mkObj [("index", toJson index)])]
     | .const value => Json.mkObj [("const", Json.mkObj [("value", toJson value)])]
@@ -707,7 +710,13 @@ mutual
     checkBatch2ExprFields j
     if let .ok o := j.getObjVal? "raise" then return .raise (← o.getObjValAs? Ty "result") (← o.getObjValAs? Ty "error")
     if let .ok o := j.getObjVal? "dict" then
-      return .dict (← fromJson? (← o.getObjVal? "name")) (← fromJson? (← o.getObjVal? "tys")) (← (← (← o.getObjVal? "args").getArr?).toList.mapM decodeVal)
+      let ranges ← match o.getObjVal? "ranges" with
+        | .ok r => do
+          let rs ← fromJson? (α := List Benitoite.Release.Refinement.RangeIx) r
+          if rs.isEmpty then throw "dict ranges must be nonempty when present"
+          pure rs
+        | .error _ => pure []
+      return .dict (← fromJson? (← o.getObjVal? "name")) (← fromJson? (← o.getObjVal? "tys")) (← (← (← o.getObjVal? "args").getArr?).toList.mapM decodeVal) ranges
     if let .ok o := j.getObjVal? "super" then
       return .super (← decodeVal (← o.getObjVal? "dict")) (← fromJson? (← o.getObjVal? "cls"))
     if let .ok o := j.getObjVal? "var" then
@@ -866,6 +875,9 @@ structure ImplEntry where
   dictParams : List (String × Nat)
   cls : String
   target : Ty
+  /-- 実装の範囲パラメータの種類（`implement[range R: k]`）。範囲パラメータを持たない実装では欄を省く。
+  名前の `?` は、導出した `ToJson` が `none` の欄を書かず、`FromJson` が欠けた欄を `none` と読むためである。 -/
+  rparams? : Option (List Benitoite.Scope.Domain.Kind) := none
   deriving ToJson, FromJson
 /-- 同じ名前の参照には、同じ注釈型と閉じた本体を使う。 -/
 structure ConstantEntry where

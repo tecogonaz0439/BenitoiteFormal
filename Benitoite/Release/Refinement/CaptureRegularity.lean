@@ -167,7 +167,7 @@ mutual
     | .V_DependentLam ha _ | .V_Closure ha _ _ => exact ha
     | .V_Fun _ _ _ _ hi | .V_Prim _ _ _ _ hi | .V_Op _ _ _ hi _ | .V_OpR _ _ _ _ hi |
         .V_ExternalRef _ _ _ hi => exact hi.result
-    | .V_ExternalHandle _ _ _ _ _ _ ha | .V_Dict _ _ _ _ _ _ _ ha |
+    | .V_ExternalHandle _ _ _ _ _ _ ha | .V_Dict _ _ _ _ _ _ _ ha _ |
         .V_Con _ _ _ _ _ ha | .V_Raise ha _ _ _ => exact ha
     | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Bytes _ =>
       exact ⟨by trivial, by trivial, by trivial⟩

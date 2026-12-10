@@ -183,10 +183,11 @@ def stepRun (P : Program) (B : Builtins) (σ : PathEnv) (oracle : Oracle) (exter
           else none
       | _ => none
   | (.app _ _), _, _ => none
-  | (.meth (.dict i ts vs) m ss es ws ranges), k, μ =>
-      match closedRanges ranges with
-      | none => none
-      | some rs =>
+  | (.meth (.dict i ts vs dictRanges) m ss es ws ranges), k, μ =>
+      match closedRanges dictRanges, closedRanges ranges with
+      | none, _ => none
+      | _, none => none
+      | some rsI, some rs =>
         match P.impls i with
         | some id =>
             match id.methods m, P.classes id.cls with
@@ -196,7 +197,7 @@ def stepRun (P : Program) (B : Builtins) (σ : PathEnv) (oracle : Oracle) (exter
                     if ws.length = ms.params.length ∧ vs.length = id.dictTys.length ∧
                         ts.length = id.tparams.length ∧ ss.length = ms.tparams.length ∧ es.length = ms.neffs then
                       some (none, .run (Closure.mk (Capture.empty.extendMany (vs ++ ws))
-                        ((body.instR rs).substTy (ss ++ ts) es)) (markPush k) μ)
+                        (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss ++ ts) es)) (markPush k) μ)
                     else none
                 | none => none
             | _, _ => none

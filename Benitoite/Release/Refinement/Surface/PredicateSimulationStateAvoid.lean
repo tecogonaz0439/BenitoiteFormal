@@ -121,15 +121,20 @@ theorem ValueAvoid.superStep {keys P value result} (program : ProgramAvoid keys 
     (avoid : ValueAvoid keys value) (found : value.superStep P = some result) : ValueAvoid keys result := by
   cases value with
   | super inner index => cases inner with
-    | dict name types arguments =>
+    | dict name types arguments rs =>
       have argumentsFresh : ValuesAvoid keys arguments := valuesNames_avoid.mp avoid
       cases implementationFound : P.impls name with
       | none => simp only [Val.superStep,implementationFound] at found; cases found
       | some implementation =>
-        simp only [Val.superStep,implementationFound] at found
-        obtain ⟨value,selected,rfl⟩ := Option.map_eq_some_iff.mp found
-        have original := (program.2 name implementation implementationFound).2 index value selected
-        exact (original.substTy 0 types []).instantiate argumentsFresh
+        cases hx : RangeIx.closedList? rs with
+        | none => simp only [Val.superStep,implementationFound,hx] at found; cases found
+        | some rsI =>
+          by_cases hl : rsI.length = implementation.rparams.length
+          · simp only [Val.superStep,implementationFound,hx,hl,ite_true] at found
+            obtain ⟨value,selected,rfl⟩ := Option.map_eq_some_iff.mp found
+            have original := (program.2 name implementation implementationFound).2 index value selected
+            exact ((original.instR rsI).substTy 0 types []).instantiate argumentsFresh
+          · simp only [Val.superStep,implementationFound,hx,hl,ite_false] at found; cases found
     | super inner nested =>
       change Option.map (fun result => Val.super result index) ((Val.super inner nested).superStep P) = some result at found
       obtain ⟨value,selected,rfl⟩ := Option.map_eq_some_iff.mp found

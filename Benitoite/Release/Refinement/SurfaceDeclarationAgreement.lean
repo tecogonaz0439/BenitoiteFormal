@@ -32,7 +32,8 @@ def functionCheck (atoms : List Atom) (d : Refinement.Def) (fd : FunDecl) : Bool
 /-- 実装の型パラメータ・辞書パラメータ・型クラス・対象型を照合する有限判定。 -/
 def implementationCheck (atoms : List Atom) (id : Refinement.ImplDecl) (is : ImplSig) : Bool :=
   decide (id.tparams = is.tparams) && (decide (id.dictParams = is.dictParams) &&
-    (decide (id.cls = is.cls) && CheckCompare.rawTyEq atoms id.target is.target))
+    (decide (id.cls = is.cls) && (CheckCompare.rawTyEq atoms id.target is.target &&
+      decide (id.rparams = is.rparams))))
 
 /-- 宣言を持つ名前では、対応する核の本体が存在し、その署名が一致することを要求する。 -/
 def functionsCheck (atoms : List Atom) (D : Declarations) (P : Refinement.Program)
@@ -72,7 +73,12 @@ private theorem implementationCheck_sound {atoms id is}
     (h : implementationCheck atoms id is = true) :
     id.tparams = is.tparams ∧ id.dictParams = is.dictParams ∧ id.cls = is.cls ∧ id.target = is.target := by
   simp only [implementationCheck, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1,h.2.1,h.2.2.1,(CheckCompare.rawTyEq_spec hd hf).mp h.2.2.2⟩
+  exact ⟨h.1,h.2.1,h.2.2.1,(CheckCompare.rawTyEq_spec hd hf).mp h.2.2.2.1⟩
+
+private theorem implementationCheck_ranges {atoms id is}
+    (h : implementationCheck atoms id is = true) : id.rparams = is.rparams := by
+  simp only [implementationCheck, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.2.2.2.2
 
 /-- 有限判定の成功から宣言表の実現を得る。型の宣言の一致と外部宣言の整形式は、
 署名比較から独立に受ける。支持は比較する署名だけについて要求する。 -/
@@ -97,7 +103,7 @@ theorem realizes_of_check {atoms D P functions implementations}
     | some d =>
       rw [hp] at hc
       exact ⟨d,rfl,functionCheck_sound (hpd f fd d hd hp) (hfd f fd hd) hc⟩
-  refine ⟨ht,?_,?_,he,?_⟩
+  refine ⟨ht,?_,?_,he,?_,?_⟩
   · intro f fd hd
     obtain ⟨d,hp,h1,h2,h3,h4,h5,h6,_⟩ := funs f fd hd
     exact ⟨d,hp,h1,h2,h3,h4,h5,h6⟩
@@ -114,5 +120,9 @@ theorem realizes_of_check {atoms D P functions implementations}
     rw [hp] at hp'
     cases hp'
     exact hr
+  · intro i is hd id hp
+    have hc := List.all_eq_true.mp checks.2 i (hi i is hd)
+    rw [hd, hp] at hc
+    exact implementationCheck_ranges hc
 
 end Benitoite.Release.Refinement.Surface.DeclarationAgreement

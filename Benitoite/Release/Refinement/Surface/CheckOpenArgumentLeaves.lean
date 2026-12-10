@@ -10,7 +10,9 @@ namespace Benitoite.Release.Refinement.Surface.CheckOpenArguments
 open CheckArguments CheckCompare CheckAdmissible
 open Check (BuiltinSource)
 
-/-- 任意の表では範囲閉の型引数を確認し、標準行と判定の内部行の構成データを持つ表では、その定義から示した保存を用いる。 -/
+/-- 範囲を持つ実装を加える前の型引数の条件。任意の表と検査済みの独自の表では範囲閉の型引数を確認し、標準行と判定の
+内部行の構成データを持つ表では、その定義から示した保存を用いる。検査器は `constraintTypeArguments` を使い、
+この条件は、前に受理した入力を全て受理することの言明（`constraintTypeArguments_of_typeArguments`）にだけ使う。 -/
 def typeArguments (q : CheckFormation.Input) (source : BuiltinSource) (ts : List Ty) : Bool :=
   match source with
   | .standard .. | .predicates .. => true
@@ -23,10 +25,37 @@ private theorem closed_types {q : CheckFormation.Input} {ts : List Ty}
   intro a ha
   exact OpenRangeFormationCheck.ty_sound (Ty.SupportList.iff.mp ht a ha) (List.all_eq_true.mp h a ha)
 
+/-- 制約の照合、関数の許容と組込みの許容に要る型引数の条件。制約の照合を宣言の要約から作った表（標準行、判定の
+内部行、構成時に要約との等号と組込みの許容の具体化での保存を検証した表 `RangeAdmission.sat`・`primitive`）では、
+開いた範囲を含む型引数のまま全具体化へ写る。任意の表では範囲閉の型引数を確認する。 -/
+def constraintTypeArguments (q : CheckFormation.Input) (source : BuiltinSource) (ts : List Ty) : Bool :=
+  match source with
+  | .standard .. | .predicates .. | .checkedCustom .. => true
+  | .resolved base _ => constraintTypeArguments q base ts
+  | .custom _ | .unrestrictedRanges _ => ts.all (OpenRangeFormationCheck.ty q.atoms 0)
+
+/-- 前の条件が通る型引数では、新しい条件も通る（前に受理した入力を全て受理する）。 -/
+theorem constraintTypeArguments_of_typeArguments {q : CheckFormation.Input} {source : BuiltinSource} {ts : List Ty}
+    (h : typeArguments q source ts = true) : constraintTypeArguments q source ts = true := by
+  induction source with
+  | resolved base rows ih => exact ih h
+  | _ => first | rfl | exact h
+
+/-- 開いた範囲変数を含まない型引数では、前の条件も新しい条件も通る。二つの条件の判定が分かれるのは、型引数に
+開いた範囲変数を含む入力だけである。 -/
+theorem typeArguments_of_closed {q : CheckFormation.Input} {source : BuiltinSource} {ts : List Ty}
+    (h : ts.all (OpenRangeFormationCheck.ty q.atoms 0) = true) :
+    typeArguments q source ts = true ∧ constraintTypeArguments q source ts = true := by
+  have old : typeArguments q source ts = true := by
+    induction source with
+    | resolved base rows ih => exact ih
+    | _ => first | rfl | exact h
+  exact ⟨old, constraintTypeArguments_of_typeArguments old⟩
+
 /-- 制約の照合の一回の成功を、範囲の全具体化の葉へ接続する。 -/
 def satAll (q : CheckFormation.Input) (source : BuiltinSource) (sat : SatDec) (C : TypeCtx)
     (ts : List Ty) (ps : List TParam) : Bool :=
-  CheckArguments.satAll q.atoms sat C ts ps && typeArguments q source ts
+  CheckArguments.satAll q.atoms sat C ts ps && constraintTypeArguments q source ts
 
 theorem satAll_sound {q : CheckFormation.Input} {source : BuiltinSource} {sat C ts ps}
     (hs : SatSound source.builtins sat) (ht : Ty.SupportList (· ∈ q.atoms) ts)
@@ -42,13 +71,16 @@ theorem satAll_sound {q : CheckFormation.Input} {source : BuiltinSource} {sat C 
       ((PredicateProjection.Table.sat_eq data entries).trans (StandardModel.DataTable.sat_eq data)) ht'
   | resolved base entries =>
     exact satAll_sound (source := base) hs ht (Bool.and_eq_true_iff.mpr ⟨ha, hc⟩)
-  | custom B | checkedCustom B _ => exact OpenLeafFormation.satisfies_of_closed ht' (closed_types ht hc)
+  | checkedCustom B ranges =>
+    obtain ⟨S, hS⟩ := ranges.sat
+    exact PredicateRangeLeaves.satisfies_of_check hS ht'
+  | custom B => exact OpenLeafFormation.satisfies_of_closed ht' (closed_types ht hc)
   | unrestrictedRanges B => exact OpenLeafFormation.satisfies_of_closed ht' (closed_types ht hc)
 
 theorem primitive_leaf {q : CheckFormation.Input} {source : BuiltinSource} {b s C nv Q ts es}
     (hs : source.builtins.sig b = some s)
     (h : OpenLeafFormation.PrimitiveCheck q.rangeKinds C nv s Q ts es)
-    (ht : Ty.SupportList (· ∈ q.atoms) ts) (hc : typeArguments q source ts = true) :
+    (ht : Ty.SupportList (· ∈ q.atoms) ts) (hc : constraintTypeArguments q source ts = true) :
     OpenSurface.Primitive q.rangeKinds C nv s Q ts es := by
   cases source with
   | standard P B built => subst built; exact RangeStandard.primitive_of_check hs h
@@ -67,12 +99,13 @@ theorem primitive_leaf {q : CheckFormation.Input} {source : BuiltinSource} {b s 
       simp only [found, Option.some.injEq] at hs
       subst s
       exact PredicateRangeLeaves.primitive_internal h
-  | custom B | checkedCustom B _ => exact OpenLeafFormation.primitive_of_closed h (closed_types ht hc)
+  | checkedCustom B ranges => exact PredicateRangeLeaves.primitive_of_instR (ranges.primitive hs) h
+  | custom B => exact OpenLeafFormation.primitive_of_closed h (closed_types ht hc)
   | unrestrictedRanges B => exact OpenLeafFormation.primitive_of_closed h (closed_types ht hc)
 
 theorem admissible_leaf {q : CheckFormation.Input} {source : BuiltinSource} {C nv ps ne Qs Q ts es e}
     (h : OpenLeafFormation.AdmitsCheck source.builtins q.rangeKinds C nv ps ne Qs Q ts es e)
-    (ht : Ty.SupportList (· ∈ q.atoms) ts) (hc : typeArguments q source ts = true) :
+    (ht : Ty.SupportList (· ∈ q.atoms) ts) (hc : constraintTypeArguments q source ts = true) :
     OpenSurface.Admits source.builtins q.rangeKinds C nv ps ne Qs Q ts es e := by
   cases source with
   | standard P B built => subst built; exact RangeStandard.admits_of_check h
@@ -86,7 +119,10 @@ theorem admissible_leaf {q : CheckFormation.Input} {source : BuiltinSource} {C n
     intro σ
     have ha := admissible_leaf (source := base) hb ht hc σ
     exact ⟨ha.types, ha.typeScope, ha.rowCount, ha.rowScope, ha.sourceRows, ha.sourceQ, ha.noFailRows⟩
-  | custom B | checkedCustom B _ => exact OpenLeafFormation.admits_of_closed h (closed_types ht hc)
+  | checkedCustom B ranges =>
+    obtain ⟨S, hS⟩ := ranges.sat
+    exact PredicateRangeLeaves.admits_of_check hS h
+  | custom B => exact OpenLeafFormation.admits_of_closed h (closed_types ht hc)
   | unrestrictedRanges B => exact OpenLeafFormation.admits_of_closed h (closed_types ht hc)
 
 /-- 範囲実引数の種類を位置ごとに照合する。 -/

@@ -93,7 +93,7 @@ private def methodsResult (q : Check.Input) (i : ImplName) (path : List Nat)
   | [] => .ok ()
   | m :: rest => Except.bind (match cd.methods m, id.methods m with
     | some ms, some body =>
-      let bodyQ := methodInput q i m ms (views m)
+      let bodyQ := methodInput q i m ms (views m) id.rparams
       methodBodyTelResult bodyQ (telQ ms.neffs ms.tel) (ms.tparams ++ TypeCtx.values id.tparams)
         (bindParams [] (id.dictTys.map (shiftType q ms.tparams.length))) []
         (path ++ [q.methods.idxOf m]) (methodTel q id ms) body
@@ -103,7 +103,7 @@ private def methodsResult (q : Check.Input) (i : ImplName) (path : List Nat)
 def MethodsStopped (q : Check.Input) (i : ImplName) (path : List Nat)
     (id : ImplDecl) (cd : ClassDecl) (views : MethName → CoverageView) : Prop :=
   ∃ m ∈ q.methods, ∃ ms body, cd.methods m = some ms ∧ id.methods m = some body ∧
-    MethodBodyTelStopped (methodInput q i m ms (views m))
+    MethodBodyTelStopped (methodInput q i m ms (views m) id.rparams)
       (telQ ms.neffs ms.tel) (ms.tparams ++ TypeCtx.values id.tparams)
       (bindParams [] (id.dictTys.map (shiftType q ms.tparams.length))) []
       (path ++ [q.methods.idxOf m]) (methodTel q id ms) body
@@ -197,6 +197,7 @@ theorem checkImpl_ranges_ok {q i path id views} (h : checkImpl q i path id views
 /-- 全ての対象メソッドの種類が空なら、元の閉じた本体検査へ戻る。 -/
 theorem checkImpl_ok {q i path id views}
     (hk : ∀ cd, q.D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = [])
+    (hik : id.rparams = [])
     (hb : ∀ m body, id.methods m = some body → RangeClauseSource.block body = false)
     (h : checkImpl q i path id views = .ok ()) :
     checkImplWith bodyChecker q i path id views = .ok () := by
@@ -210,11 +211,11 @@ theorem checkImpl_ok {q i path id views}
     cases hm : cd.methods m <;> cases hbody : id.methods m <;> try rfl
     rename_i ms body
     have hk' := hk cd hc m ms hm
-    have he := checkBodyTel_congr (q := methodInput q i m ms (views m))
+    have he := checkBodyTel_congr (q := methodInput q i m ms (views m) id.rparams)
       (rows := telQ ms.neffs ms.tel) (C := ms.tparams ++ TypeCtx.values id.tparams)
       (path := path ++ [1] ++ [q.methods.idxOf m]) (body := body)
       (f := methodBodyChecker) (g := bodyChecker)
-      (fun Γ Φ a e => by simp only [methodBodyChecker, methodBodyResult, methodInput, hk', hb m body hbody, and_self, ite_true, bodyChecker])
+      (fun Γ Φ a e => by simp only [methodBodyChecker, methodBodyResult, methodInput, implMethodRanges, hik, hk', hb m body hbody, and_self, ite_true, bodyChecker])
       (methodTel q id ms)
       (bindParams [] (id.dictTys.map (shiftType q ms.tparams.length))) []
     simp only [he]
@@ -278,7 +279,7 @@ private theorem methodBodyTelResult_unknown {q rows C Γ Φ path t body error}
 private theorem methodsResult_unknown {q i path id cd views methods error}
     (h : methodsResult q i path id cd views methods = .error error) (hu : error.kind = .unknown) :
     ∃ m ∈ methods, ∃ ms body, cd.methods m = some ms ∧ id.methods m = some body ∧
-      MethodBodyTelStopped (methodInput q i m ms (views m))
+      MethodBodyTelStopped (methodInput q i m ms (views m) id.rparams)
         (telQ ms.neffs ms.tel) (ms.tparams ++ TypeCtx.values id.tparams)
         (bindParams [] (id.dictTys.map (shiftType q ms.tparams.length))) []
         (path ++ [q.methods.idxOf m]) (methodTel q id ms) body := by
@@ -294,7 +295,7 @@ private theorem methodsResult_unknown {q i path id cd views methods error}
     · obtain ⟨n, hn, data⟩ := methodsResult_unknown h hu
       exact ⟨n, List.mem_cons_of_mem _ hn, data⟩
     · rename_i ms body
-      cases hc : methodBodyTelResult (methodInput q i m ms (views m))
+      cases hc : methodBodyTelResult (methodInput q i m ms (views m) id.rparams)
           (telQ ms.neffs ms.tel) (ms.tparams ++ TypeCtx.values id.tparams)
           (bindParams [] (id.dictTys.map (shiftType q ms.tparams.length))) []
           (path ++ [q.methods.idxOf m]) (methodTel q id ms) body with

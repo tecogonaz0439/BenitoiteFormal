@@ -9,11 +9,11 @@ import Benitoite.Release.Lemmas.TySubst
 namespace Benitoite.Release.Refinement
 
 /-- 元の辞書構築で検査した実装の型引数を、外側の型変換を越えて保持する。 -/
-theorem HasTypeVQ.dict_typeScope {P B Ψ Q C Γ Φ v a i ts vs}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hv : v = .dict i ts vs) :
+theorem HasTypeVQ.dict_typeScope {P B Ψ Q C Γ Φ v a i ts vs xs}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hv : v = .dict i ts vs xs) :
     ∀ t ∈ ts, t.WF 0 C.length Γ.length ∧ Ordinary t := by
   match h with
-  | .V_Dict _ _ ht hk _ _ _ _ => cases hv; exact fun t hm => ⟨(ht t hm).wf, hk.ordinary t hm⟩
+  | .V_Dict _ _ ht hk _ _ _ _ _ => cases hv; exact fun t hm => ⟨(ht t hm).wf, hk.ordinary t hm⟩
   | .V_Normal h | .V_Sub h .. | .V_Refine h .. => exact h.dict_typeScope hv
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
     .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |

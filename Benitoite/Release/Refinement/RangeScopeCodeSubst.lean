@@ -125,8 +125,8 @@ mutual
     case mapV ks vs => exact ⟨Val.RangesScoped.substTyAtList ks h.1 c ts es ht he,
       Val.RangesScoped.substTyAtList vs h.2 c ts es ht he⟩
     case setV vs => exact Val.RangesScoped.substTyAtList vs h c ts es ht he
-    case dict i tys args => exact ⟨substTypes_scoped c ts es tys h.1 ht he,
-      Val.RangesScoped.substTyAtList args h.2 c ts es ht he⟩
+    case dict i tys args rs => exact ⟨substTypes_scoped c ts es tys h.1 ht he,
+      Val.RangesScoped.substTyAtList args h.2.1 c ts es ht he, h.2.2⟩
     case super v cl => exact Val.RangesScoped.substTyAt v h c ts es ht he
     case externalRef f tys => exact substTypes_scoped c ts es tys h ht he
     case externalHandle f tys => exact substTypes_scoped c ts es tys h ht he

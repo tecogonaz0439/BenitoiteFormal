@@ -68,8 +68,8 @@ mutual
       exact .V_Map (HasTypeEachQ.q_mono x9 hq) (HasTypeEachQ.q_mono x10 hq) x11 x12 x13 x14
     | @HasTypeVQ.V_Set _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact .V_Set (HasTypeEachQ.q_mono x7 hq) x8 x9
-    | @HasTypeVQ.V_Dict _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 =>
-      exact .V_Dict x9 x10 x11 x12 x13 x14 (HasTypeVsQ.q_mono x15 hq) x16
+    | @HasTypeVQ.V_Dict _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 =>
+      exact .V_Dict x10 x11 x12 x13 x14 x15 (HasTypeVsQ.q_mono x16 hq) x17 x18
     | @HasTypeVQ.V_Raise _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
       exact .V_Raise x7 x8 x9 x10
     | @HasTypeVQ.V_LocRef _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 =>

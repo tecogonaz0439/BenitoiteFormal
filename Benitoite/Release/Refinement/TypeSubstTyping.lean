@@ -277,20 +277,22 @@ theorem case_V_Set :
 
 theorem case_V_Dict :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
-  {i : Benitoite.Release.ImplName} {id : ImplDecl} {ts : List Ty} {vs : List Val},
+  {i : Benitoite.Release.ImplName} {id : ImplDecl} {ts : List Ty} {vs : List Val} {rs : List RangeExpr},
   P.impls i = some id →
     SatAll B C ts id.tparams →
       TypeAnnotations P C Γ ts →
         TypeArgsKinded P C ts (List.replicate id.tparams.length TyKind.value) →
           (∀ (a : Ty), a ∈ id.dictTys → Ty.WF 0 id.tparams.length 0 a) →
-            Ty.WF 0 id.tparams.length 0 id.target →
+            Ty.WF 0 id.tparams.length 0 (id.targetAt rs) →
               HasTypeVsQ P B Ψ Q C Γ Φ vs (List.map (Ty.subst ts []) id.dictTys) →
-                Ty.Annotation P C Γ (Ty.dict id.cls (Ty.subst ts [] id.target)) →
+                Ty.Annotation P C Γ (Ty.dict id.cls (Ty.subst ts [] (id.targetAt rs))) →
+                  RangesFit rs id.rparams →
                   VsGoal P B Ψ Q C Γ Φ vs (List.map (Ty.subst ts []) id.dictTys) →
-                    VGoal P B Ψ Q C Γ Φ (Val.dict i ts vs) (Ty.dict id.cls (Ty.subst ts [] id.target)) := by
-  intro Ψ Q C Γ Φ i id ts vs hl hs ht hk hw htarget hv ha ih C0 C1 us fs Q' hC hf hi hc hq
+                    VGoal P B Ψ Q C Γ Φ (Val.dict i ts vs (rs.map RangeIx.fixed))
+                      (Ty.dict id.cls (Ty.subst ts [] (id.targetAt rs))) := by
+  intro Ψ Q C Γ Φ i id ts vs rs hl hs ht hk hw htarget hv ha hfit ih C0 C1 us fs Q' hC hf hi hc hq
   subst C
-  have hh := ih rfl hf hi (hc.binders 0 0 (fun _ _ _ _ h => h.2)) hq
+  have hh := ih rfl hf hi (hc.binders 0 0 (fun _ _ _ _ h => h.2.1)) hq
   have hr : ∀ a ∈ id.dictTys, a.RowsIn (· < 0) := by
     intro a ha
     obtain ⟨p,hp,rfl⟩ := List.mem_map.mp ha
@@ -304,11 +306,11 @@ theorem case_V_Dict :
   rw [comm] at hh
   have ha' := ha.substAt hf hi
   have htarg := Ty.subst_substAt htarget ts [] (by have := hs.1; omega)
-    (hf.1.impls i id hl).2.1.2.1 C1.length us fs
+    ((hf.1.impls i id hl).target_at_source hfit).2.1 C1.length us fs
   simp only [List.map_nil] at htarg
   have out := HasTypeVQ.V_Dict hl (hs.substAt hf.2.2.1 hi) (ht.substAt hf hi)
     (hk.substAt hi.typeKinds hi.rowKinds) hw htarget hh
-    (by simpa only [Ty.substAt,substTypeAt,Ty.bind,Ty.rawBind,Ty.norm,←htarg] using ha')
+    (by simpa only [Ty.substAt,substTypeAt,Ty.bind,Ty.rawBind,Ty.norm,←htarg] using ha') hfit
   dsimp only [Val.substTyAt,Ty.substAt,substTypeAt,Ty.bind,Ty.rawBind,Ty.norm] at out ⊢
   simp only [Val.substTyAtList_eq_map] at out ⊢
   try dsimp only [Ty.substAt,substTypeAt,Ty.bind] at out ⊢
@@ -1402,8 +1404,8 @@ VGoal P B z0 z1 z2 z3 z4 z5 z6 := by
       exact @case_V_Map P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12 x13 x14 (@deriveEach _ _ _ _ _ _ _ _ _ (x9)) (@deriveEach _ _ _ _ _ _ _ _ _ (x10))
     | @HasTypeVQ.V_Set _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact @case_V_Set P B _ _ _ _ _ _ _ x7 x8 x9 (@deriveEach _ _ _ _ _ _ _ _ _ (x7))
-    | @HasTypeVQ.V_Dict _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 =>
-      exact @case_V_Dict P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12 x13 x14 x15 x16 (@deriveVs _ _ _ _ _ _ _ _ _ (x15))
+    | @HasTypeVQ.V_Dict _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 =>
+      exact @case_V_Dict P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 x14 x15 x16 x17 x18 (@deriveVs _ _ _ _ _ _ _ _ _ (x16))
     | @HasTypeVQ.V_Raise _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
       exact @case_V_Raise P B _ _ _ _ _ _ _ x7 x8 x9 x10
     | @HasTypeVQ.V_LocRef _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 =>

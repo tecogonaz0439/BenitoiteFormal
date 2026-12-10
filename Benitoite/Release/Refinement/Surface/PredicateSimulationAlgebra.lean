@@ -688,6 +688,12 @@ theorem Code.instR {source rows m n} (h : Code source rows m n) (rs : List Range
   | nil => exact h
   | cons r rs => exact h.mapRanges _
 
+theorem Code.substR {source rows m n} (h : Code source rows m n) (c : Nat) (rs : List RangeExpr) :
+    Code source rows (m.substR c rs) (n.substR c rs) := by
+  cases rs with
+  | nil => exact h
+  | cons r rs => exact h.mapRanges _
+
 mutual
   theorem Value.refl {source rows} (v : Val) : Value source rows v v := by
     cases v with
@@ -706,7 +712,7 @@ mutual
     | mapV ks vs => exact .map (Values.refl ks) (Values.refl vs)
     | setV vs => exact .set (Values.refl vs)
     | bytesV bs => exact .bytes bs
-    | dict i ts vs => exact .dictionary (Values.refl vs)
+    | dict i ts vs rs => exact .dictionary (Values.refl vs)
     | super v s => exact .super (Value.refl v)
     | externalRef f ts => exact .externalFunction f ts
     | externalHandle h ts => exact .externalHandle h ts

@@ -181,7 +181,7 @@ private def nameFieldKinds (context field : String) : List KeyKind :=
     | "effects" => [.effect]
     | "classes" => [.class]
     | "methods" | "methName" | "meth" => [.method]
-    | "impl" | "impls" => [.implementation]
+    | "impl" | "implRanges" | "impls" => [.implementation]
     | "aliases" => [.alias]
     | _ => []
   else if field == "cls" then [.class]

@@ -126,9 +126,10 @@ mutual
     case con n as vs =>
       have hh := scopedValues_runtime_inst h.2 ht he ho σ
       exact ⟨⟨source_types_inst_wf ht he ho h.1,hh.1⟩,hh.2⟩
-    case dict n as vs =>
-      have hh := scopedValues_runtime_inst h.2 ht he ho σ
-      exact ⟨⟨source_types_inst_wf ht he ho h.1,hh.1⟩,hh.2⟩
+    case dict n as vs rs =>
+      have hh := scopedValues_runtime_inst h.2.1 ht he ho σ
+      exact ⟨⟨source_types_inst_wf ht he ho h.1,hh.1,
+        fun ix hix => ⟨(h.2.2 ix hix).1, fun r heq => ((h.2.2 ix hix).2 r heq).1⟩⟩,hh.2⟩
     case list vs => exact scopedValues_runtime_inst h ht he ho σ
     case setV vs => exact scopedValues_runtime_inst h ht he ho σ
     case mapV ks vs =>

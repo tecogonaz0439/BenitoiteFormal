@@ -52,15 +52,18 @@ theorem MethSig.Scoped.no_ranges {P : Program} {argumentKind : TyKind} {ms : Met
 def ClassDecl.Scoped (P : Program) (cl : ClassDecl) : Prop :=
   ∀ m ms, cl.methods m = some ms → ms.Scoped P cl.argumentKind
 
+/-- 実装の対象型と上位の辞書は実装の範囲パラメータ（`0..k-1`）を読み、メソッドの本体はメソッド自身の範囲パラメータの外側に
+実装の範囲パラメータを読む（`0..m+k-1`）。範囲パラメータを持たない実装では従来の上限と同じである。 -/
 def ImplDecl.Scoped (P : Program) (id : ImplDecl) : Prop :=
   (∀ p ∈ id.dictParams, p.2 < id.tparams.length) ∧
-    id.target.SourceScoped 0 id.tparams.length 0 0 ∧
-    Ty.Annotation P (TypeCtx.values id.tparams) [] id.target ∧
+    id.target.SourceScoped id.rparams.length id.tparams.length 0 0 ∧
+    Ty.AnnotationR P id.rparams (TypeCtx.values id.tparams) [] id.target ∧
     TypeAnnotations P (TypeCtx.values id.tparams) [] id.dictTys ∧
     (∀ a ∈ id.dictTys, a.HasKind P (List.replicate id.tparams.length .value) .value) ∧
-    (∀ s u, id.supers s = some u → u.SourceScoped 0 id.tparams.length 0 id.dictTys.length) ∧
+    (∀ s u, id.supers s = some u → u.SourceScoped id.rparams.length id.tparams.length 0 id.dictTys.length) ∧
     (∀ cd m ms body, P.classes id.cls = some cd → cd.methods m = some ms → id.methods m = some body →
-      body.SourceScoped ms.rkinds.length (ms.tparams.length + id.tparams.length) ms.neffs (id.dictTys.length + ms.params.length))
+      body.SourceScoped (ms.rkinds.length + id.rparams.length) (ms.tparams.length + id.tparams.length) ms.neffs
+        (id.dictTys.length + ms.params.length))
 
 /-- 格納済み metadata の検査。原ソースからの収集の完全性を表さない。 -/
 def Program.MetadataScoped (P : Program) : Prop :=

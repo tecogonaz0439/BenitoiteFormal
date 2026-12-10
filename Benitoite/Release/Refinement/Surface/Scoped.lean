@@ -24,7 +24,8 @@ def dictValueScoped (nr nt ne nv : Nat) (names : List String) (ps : List Ty) (r 
 
 mutual
   def DictEv.Scoped (nt ne nv : Nat) (nr : Nat := 0) : DictEv → Prop
-    | .impl _ ts ds => scopedTypes nr nt ne nv ts ∧ DictEv.ScopedList nt ne nv (nr := nr) ds
+    | .impl _ ts ds xs => scopedTypes nr nt ne nv ts ∧ DictEv.ScopedList nt ne nv (nr := nr) ds ∧
+        (∀ ix ∈ xs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF ∧ r.Canonical)
     | .local j => j < nv
     | .clause s i depth => depth + s.slot i < nv
     | .super d _ => d.Scoped nt ne nv (nr := nr)

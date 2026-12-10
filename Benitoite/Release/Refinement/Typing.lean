@@ -55,6 +55,13 @@ theorem StoreTy.preserves_hide (Ψ : StoreTy) : Ψ.PreservesNormals (hideBuilder
   cases t <;> try cases hn
   all_goals simp [hideBuilders, ht]
 
+/-- 実装の対象型を、実装の範囲パラメータへ渡す閉じた範囲の列で具体化する（01-12 の V-Dict）。空の列では対象型
+そのものである。 -/
+noncomputable def ImplDecl.targetAt (id : ImplDecl) (rs : List RangeExpr) : Ty :=
+  match rs with | [] => id.target | _ => id.target.instR rs
+
+@[simp] theorem ImplDecl.targetAt_nil (id : ImplDecl) : id.targetAt [] = id.target := rfl
+
 def bindParams (Γ : Ctx) (ps : List Ty) : Ctx :=
   (ps.reverse.map (fun a => some (a.shiftV ps.length 0))) ++
     Γ.map (Option.map (Ty.shiftV ps.length 0))
@@ -221,12 +228,15 @@ mutual
     | V_Set {Ψ Q C Γ Φ vs a} : HasTypeEachQ P B Ψ Q C Γ Φ vs a →
         B.sat (TypeCtx.constraints C) a.norm TParam.keyC → Ty.Annotation P C Γ a →
         HasTypeVQ P B Ψ Q C Γ Φ (.setV vs) (.set a)
-    | V_Dict {Ψ Q C Γ Φ i id ts vs} : P.impls i = some id → SatAll B C ts id.tparams →
+    /- 実装の範囲パラメータへは、種類の合う閉じた範囲の列 rs を渡す。対象型は rs で具体化した型（`ImplDecl.targetAt`）
+    である。範囲パラメータを持たない実装では rs は空で、対象型そのものになる。 -/
+    | V_Dict {Ψ Q C Γ Φ i id ts vs rs} : P.impls i = some id → SatAll B C ts id.tparams →
         TypeAnnotations P C Γ ts → TypeArgsKinded P C ts (List.replicate id.tparams.length .value) →
-        (∀ a ∈ id.dictTys, a.WF 0 id.tparams.length 0) → id.target.WF 0 id.tparams.length 0 →
+        (∀ a ∈ id.dictTys, a.WF 0 id.tparams.length 0) → (id.targetAt rs).WF 0 id.tparams.length 0 →
         HasTypeVsQ P B Ψ Q C Γ Φ vs (id.dictTys.map (Ty.subst ts [])) →
-        Ty.Annotation P C Γ (.dict id.cls (id.target.subst ts [])) →
-        HasTypeVQ P B Ψ Q C Γ Φ (.dict i ts vs) (.dict id.cls (id.target.subst ts []))
+        Ty.Annotation P C Γ (.dict id.cls ((id.targetAt rs).subst ts [])) →
+        RangesFit rs id.rparams →
+        HasTypeVQ P B Ψ Q C Γ Φ (.dict i ts vs (rs.map RangeIx.fixed)) (.dict id.cls ((id.targetAt rs).subst ts []))
     | V_Raise {Ψ Q C Γ Φ t e} :
         Ty.Annotation P C Γ (.fn ["error"] [e] t (Eff.singleFail e)) →
         Ordinary t → Ordinary e → t.HasKind P (TypeCtx.kinds C) .value →

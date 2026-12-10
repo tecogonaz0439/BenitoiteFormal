@@ -640,7 +640,7 @@ def check_width(directory, expected):
     builtins = directory / "builtins.json"
     stdlib = directory / "stdlib-decls.json"
     corpus = read(corpus_path)
-    require(corpus["version"] == 21, "width corpus version")
+    require(corpus["version"] == 22, "width corpus version")
     for table_path in (builtins, stdlib):
         table = read(table_path)
         require(table["version"] == 10 and table["standardTable"] == corpus["standardTable"],
@@ -1250,7 +1250,7 @@ def main(*, batch2_root=None):
     summary = preparation_summary()
     (directory / "surface-preparation-rejections.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"surface checks rejected at preparation: {summary['rejected']} {summary['causes']}")
-    print("named export: manifest agrees; corpus 21, tables 10, independent coverage 8 and program coverage 9 match all six entries")
+    print("named export: manifest agrees; corpus 22, tables 10, independent coverage 8 and program coverage 9 match all six entries")
 
 
 if __name__ == "__main__":

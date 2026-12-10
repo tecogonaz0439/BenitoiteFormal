@@ -18,7 +18,7 @@ mutual
     | .checkedRequest _ v => v.Adequate σ
     | .lam _ _ m | .dependentLam _ m => m.Adequate σ
     | .closure _ q => q.Adequate σ
-    | .con _ _ vs | .dict _ _ vs | .list vs | .setV vs => adequateVals σ vs
+    | .con _ _ vs | .dict _ _ vs _ | .list vs | .setV vs => adequateVals σ vs
     | .mapV ks vs => adequateVals σ ks ∧ adequateVals σ vs
     | .super v _ => v.Adequate σ
     | _ => True

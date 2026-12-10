@@ -3,6 +3,17 @@ import Benitoite.Release.Refinement.Surface.Syntax
 /-! 旧閉判断の互換経路と、範囲束縛を扱う有限な開判断の経路をソースから選ぶ。 -/
 namespace Benitoite.Release.Refinement.Surface.RangeClauseSource
 mutual
+  /-- 範囲の列を持つ実装の辞書は、範囲文脈を持つ検査で型付ける。 -/
+  def dictRanges : DictEv → Bool
+    | .impl _ _ ds xs => !xs.isEmpty || dictsRanges ds
+    | .local _ | .clause _ _ _ => false
+    | .super d _ => dictRanges d
+  def dictsRanges : List DictEv → Bool
+    | [] => false
+    | d :: ds => dictRanges d || dictsRanges ds
+end
+
+mutual
   def expr : Expr → Bool
     | .builderOp _ _ es _ | .conCall _ _ es | .record _ _ _ es | .list _ es => exprs es
     | .constE _ e | .paren e | .not e | .neg _ e | .returnE _ e | .resume _ e => expr e
@@ -21,8 +32,10 @@ mutual
     | .tryResult _ _ _ e | .tryOption _ _ _ e => expr e
     | .tryResultDie _ _ _ _ _ _ e m | .tryOptionDie _ _ _ _ e m => expr e || message m
     | .handleE b cs => block b || clauses cs
-    | .local _ | .funName _ _ _ _ | .funDicts _ _ _ _ _ _ _ _ _ | .methName _ _ _ _ _ _ _ _ _ _
-    | .primName _ _ _ _ | .opName _ _ _ | .opDicts _ _ _ _ _ _ _ _ | .raise _ _
+    | .funDicts _ _ _ ds _ _ _ _ _ | .opDicts _ _ ds _ _ _ _ _ => dictsRanges ds
+    | .methName d _ _ _ ds _ _ _ _ _ => dictRanges d || dictsRanges ds
+    | .local _ | .funName _ _ _ _
+    | .primName _ _ _ _ | .opName _ _ _ | .raise _ _
     | .nullCon _ _ | .conValue _ _ _ _ | .literal _ | .negInt _ | .negFloat _ | .negDecimal _ _
     | .negInteger8 _ | .negInteger16 _ | .negInteger32 _ | .negFloat32 _ | .unit | .externalName _ _ => false
   def exprs : Exprs → Bool

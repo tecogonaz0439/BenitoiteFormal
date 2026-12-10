@@ -82,7 +82,7 @@ mutual
     case raise a e => exact ⟨ty_weaken a h.1 hle, ty_weaken e h.2 hle⟩
     case mapV ks vs => exact ⟨Val.RangesScoped.weakenList ks h.1 hle, Val.RangesScoped.weakenList vs h.2 hle⟩
     case setV vs => exact Val.RangesScoped.weakenList vs h hle
-    case dict i ts vs => exact ⟨types_weaken h.1 hle, Val.RangesScoped.weakenList vs h.2 hle⟩
+    case dict i ts vs rs => exact ⟨types_weaken h.1 hle, Val.RangesScoped.weakenList vs h.2.1 hle, ixs_weaken h.2.2 hle⟩
     case super v s => exact Val.RangesScoped.weaken v h hle
     case externalRef f ts => exact types_weaken h hle
     case externalHandle f ts => exact types_weaken h hle
@@ -276,8 +276,8 @@ mutual
     case mapV ks vs => exact ⟨Val.RangesScoped.substList ks h.1 σ hσ ρ,
       Val.RangesScoped.substList vs h.2 σ hσ ρ⟩
     case setV vs => exact Val.RangesScoped.substList vs h σ hσ ρ
-    case dict i ts vs => exact ⟨subst_types_scope σ ts h.1,
-      Val.RangesScoped.substList vs h.2 σ hσ ρ⟩
+    case dict i ts vs rs => exact ⟨subst_types_scope σ ts h.1,
+      Val.RangesScoped.substList vs h.2.1 σ hσ ρ, h.2.2⟩
     case super v s => exact Val.RangesScoped.subst v h σ hσ ρ
     case externalRef f ts => exact subst_types_scope σ ts h
     case externalHandle f ts => exact subst_types_scope σ ts h

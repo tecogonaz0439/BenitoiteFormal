@@ -200,7 +200,7 @@ mutual
     | .V_Map hk hv _ _ _ _ =>
       simp only [Val.resolveLocals,HasTypeEachQ.resolve_id hk,HasTypeEachQ.resolve_id hv]
     | .V_Set he _ _ => simp only [Val.resolveLocals,HasTypeEachQ.resolve_id he]
-    | .V_Dict _ _ _ _ _ _ hv _ => simp only [Val.resolveLocals,HasTypeVsQ.resolve_id hv]
+    | .V_Dict _ _ _ _ _ _ hv _ _ => simp only [Val.resolveLocals,HasTypeVsQ.resolve_id hv]
     | .V_Con _ _ _ _ hv _ => simp only [Val.resolveLocals,HasTypeVsQ.resolve_id hv]
     | .V_Super hv _ _ _ => simp only [Val.resolveLocals,HasTypeVQ.resolve_id hv]
     | .V_List he _ _ _ => simp only [Val.resolveLocals,HasTypeEachQ.resolve_id he]

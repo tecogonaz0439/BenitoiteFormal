@@ -126,5 +126,78 @@ theorem openRangeTel_instR {ks xs kinds rs t}
     rw [Tel.norm_rawMapRanges, tel_comp]
     exact congrArg Tel.norm (tel_congr t ht hm)
 
+theorem ranges_close {ks xs kinds rs} (hx : RangeArguments ks xs kinds) (hr : RangesFit rs ks) :
+    xs.map (fun ix => ix.inst rs) = (xs.map (closeRange rs)).map RangeIx.fixed := by
+  induction xs generalizing kinds with
+  | nil => rfl
+  | cons x xs ih =>
+    cases kinds with
+    | nil => have hh := hx.1; simp at hh
+    | cons k kinds =>
+      have hh := hx.2 0 x k (by rfl) (by rfl)
+      have ht : RangeArguments ks xs kinds := ⟨by simpa using hx.1,
+        fun i ix k hi hk => hx.2 (i+1) ix k hi hk⟩
+      simp only [List.map_cons]
+      rw [RangeArgument.close hh hr, ih ht]
+
+theorem ranges_fit_close {ks xs kinds rs} (hx : RangeArguments ks xs kinds) (hr : RangesFit rs ks) :
+    RangesFit (xs.map (closeRange rs)) kinds := by
+  refine ⟨by simpa using hx.1, ?_, ?_⟩
+  · intro i r k hi hk
+    rw [List.getElem?_map] at hi
+    cases hix : xs[i]? with
+    | none => simp [hix] at hi
+    | some ix =>
+      simp only [hix, Option.map_some, Option.some.injEq] at hi
+      subst r
+      have ha := hx.2 i ix k hix hk
+      cases ix with
+      | fixed r => exact ha.2.2
+      | rvar j =>
+        have hj : j < rs.length := hr.1 ▸ (List.getElem?_eq_some_iff.mp ha).1
+        simpa only [closeRange, RangeIx.inst, List.getElem?_eq_getElem hj] using
+          hr.2.1 j rs[j] k (List.getElem?_eq_getElem hj) ha
+  · intro r hm
+    obtain ⟨ix, hix, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨i, hi, he⟩ := List.getElem_of_mem hix
+    have hk : i < kinds.length := hx.1 ▸ hi
+    have ha := hx.2 i ix kinds[i] (by simpa [he] using List.getElem?_eq_getElem hi)
+      (List.getElem?_eq_getElem hk)
+    cases ix with
+    | fixed r => exact ⟨ha.1, ha.2.1⟩
+    | rvar j =>
+      have hj : j < rs.length := hr.1 ▸ (List.getElem?_eq_some_iff.mp ha).1
+      simpa only [closeRange, RangeIx.inst, List.getElem?_eq_getElem hj] using
+        hr.2.2 rs[j] (List.getElem_mem hj)
+
+
+/-- 実装の対象型の範囲の置換と、呼出し元の範囲の具体化は、宣言した上限の下で交換する
+（`openRangeTel_instR` の型の版）。 -/
+theorem openRangeTy_instR {ks xs kinds rs} {a : Ty}
+    (hx : RangeArguments ks xs kinds) (hr : RangesFit rs ks)
+    (ha : a.RangesScoped kinds.length) :
+    Ty.instR rs (match xs with | [] => a | _ => (a.rawMapRanges (aliasRangeEnv xs)).norm) =
+      Ty.instR (xs.map (closeRange rs)) a := by
+  have hm : ∀ i, i < kinds.length →
+      mapIx (rangeAt 0 rs) (aliasRangeEnv xs i) = rangeAt 0 (xs.map (closeRange rs)) i := by
+    intro i hi
+    have hxi : i < xs.length := hx.1 ▸ hi
+    have hk := List.getElem?_eq_getElem hi
+    have hix := List.getElem?_eq_getElem hxi
+    have hc := RangeArgument.close (hx.2 i _ _ hix hk) hr
+    have he : mapIx (rangeAt 0 rs) xs[i] = xs[i].inst rs := mapIx_rangeAt _ _
+    simp only [aliasRangeEnv, List.getElem?_eq_getElem hxi, Option.getD_some]
+    rw [he, hc]
+    simp [rangeAt, hxi]
+  cases xs with
+  | nil =>
+    have hn : kinds.length = 0 := hx.1.symm
+    simp only [Ty.instR, Ty.substRAt, Ty.mapRanges, List.map_nil, rangeAt_nil]
+    rw [ty_congr a ha (ρ := rangeAt 0 rs) (τ := RangeIx.rvar) (by intros; omega), Ty.rawMapRanges_id]
+  | cons x xs =>
+    simp only [Ty.instR, Ty.substRAt, Ty.mapRanges]
+    rw [Ty.norm_rawMapRanges, ty_comp]
+    exact congrArg Ty.norm (ty_congr a ha hm)
+
 end
 end Benitoite.Release.Refinement.Surface.OpenSurface

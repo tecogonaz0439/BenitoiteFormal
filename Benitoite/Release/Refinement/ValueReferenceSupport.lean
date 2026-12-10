@@ -30,7 +30,7 @@ mutual
         body.SubstSupport (upSupport ps.length p) (fun _ => False)
     | .dependentLam t body => t.ValueSupport p ∧
         body.SubstSupport (upSupport (telBinders t) p) (fun _ => False)
-    | .con _ ts vs | .dict _ ts vs => (∀ a ∈ ts, a.ValueSupport p) ∧ Val.SubstSupportList p q vs
+    | .con _ ts vs | .dict _ ts vs _ => (∀ a ∈ ts, a.ValueSupport p) ∧ Val.SubstSupportList p q vs
     | .list vs | .setV vs => Val.SubstSupportList p q vs
     | .op _ ts _ | .externalRef _ ts | .externalHandle _ ts => ∀ a ∈ ts, a.ValueSupport p
     | .raise a e => a.ValueSupport p ∧ e.ValueSupport p

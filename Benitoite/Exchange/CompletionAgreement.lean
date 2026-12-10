@@ -609,10 +609,10 @@ private theorem implementationOfFields {P : Program} {B C : Builtins} {decl : Im
   refine ⟨cl, cls, methods, supers, kind, annotations, ?_, ?_⟩
   · intro m sig lookup
     obtain ⟨body, found, names, typed⟩ := hbody m sig lookup
-    exact ⟨body, found, names, bodyOfFields fields typed⟩
+    exact ⟨body, found, names, fun rsI hI => bodyOfFields fields (typed rsI hI)⟩
   · intro n member
     obtain ⟨v, found, typed⟩ := hsup n member
-    exact ⟨v, found, typed.of_fields fields⟩
+    exact ⟨v, found, fun rsI hI => (typed rsI hI).of_fields fields⟩
 
 private theorem programOfFields {P : Program} {B C : Builtins} (fields : Builtins.TypingFieldsEq B C)
     (h : P.WellTyped B) : P.WellTyped C :=

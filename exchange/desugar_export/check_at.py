@@ -114,7 +114,7 @@ def check_directory(exports):
         definitions = item["definitions"]
         if item["group"] != "golden" or item["name"] != row["name"]:
             raise ValueError("At: input identity differs")
-        if corpus["version"] != 21 or item["excluded"] or not definitions:
+        if corpus["version"] != 22 or item["excluded"] or not definitions:
             raise ValueError("At: wrong version or excluded/empty input")
         if not all(set(d["scope"]) in ({"inScope"}, {"accessor"}) for d in definitions):
             raise ValueError("At: outOfScope input")
@@ -258,7 +258,7 @@ def prepare_entry_acceptance(exports, prepared):
         if failure is None:
             inputs = [exports / name / f"named-programs-{kind}.json"
                       for kind in ("corpus", "builtins", "stdlib")]
-            for path, version in zip(inputs, (21, 10, 10)):
+            for path, version in zip(inputs, (22, 10, 10)):
                 document = json.loads(path.read_bytes())
                 item, = document["inputs"]
                 if document["version"] != version or (item["group"], item["name"]) != (group, name):

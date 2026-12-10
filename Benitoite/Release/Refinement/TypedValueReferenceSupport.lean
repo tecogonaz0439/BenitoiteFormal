@@ -170,7 +170,7 @@ mutual
     | .V_ExternalHandle _ _ _ _ _ _ ha => exact types_support ha.sorted.references hp
     | .V_Map hk hv .. => exact ⟨HasTypeEachQ.substSupport hk p q hp,HasTypeEachQ.substSupport hv p q hp⟩
     | .V_Set hv .. | .V_List hv .. => exact HasTypeEachQ.substSupport hv p q hp
-    | .V_Dict _ _ hts _ _ _ hv _ =>
+    | .V_Dict _ _ hts _ _ _ hv _ _ =>
       exact ⟨fun a ha => type_support (hts a ha).sorted.references hp,HasTypeVsQ.substSupport hv p q hp⟩
     | .V_Raise ha .. => exact ⟨type_support ha.sorted.references.2.1 hp,type_support ha.sorted.references.1.1 hp⟩
     | .V_Con _ _ _ _ hv ha => exact ⟨types_support ha.sorted.references hp,HasTypeVsQ.substSupport hv p q hp⟩

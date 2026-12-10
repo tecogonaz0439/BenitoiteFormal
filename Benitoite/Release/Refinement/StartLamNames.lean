@@ -41,7 +41,9 @@ mutual
     | .lam _ ps body => (∀ a ∈ ps, a.WF nr nt nv) ∧ Comp.ClosedNoLamNames nt (nv + ps.length) body nr
     | .dependentLam t body => Tel.WF nr nt nv t ∧ Comp.ClosedNoLamNames nt (nv + telBinders t) body nr
     | .closure t q => Closure.ClosedNoLamNames (telBinders t) q
-    | .con _ ts vs | .dict _ ts vs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedNoLamNamesList nt nv vs nr
+    | .con _ ts vs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedNoLamNamesList nt nv vs nr
+    | .dict _ ts vs rs => (∀ a ∈ ts, a.WF nr nt nv) ∧ Val.ClosedNoLamNamesList nt nv vs nr ∧
+        (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF)
     | .list vs | .setV vs => Val.ClosedNoLamNamesList nt nv vs nr
     | .op _ ts rs => (∀ a ∈ ts, a.WF nr nt nv) ∧ (∀ ix ∈ rs, ix.WF nr ∧ ∀ r, ix = .fixed r → r.WF)
     | .raise a e => a.WF nr nt nv ∧ e.WF nr nt nv
@@ -152,6 +154,7 @@ mutual
       | exact ⟨Tel.rawMapRanges_norm_wf _ h.1 (fun _ hi => hξ.wf_mapIx hi),by
           simpa only [telBinders_ranges] using Comp.ClosedNoLamNames.mapRangesN _ ξ h.2 hξ⟩
       | exact ⟨types_wf_ranges _ ξ h.1 hξ,Val.closedNoLamNamesList_mapRangesN _ ξ h.2 hξ⟩
+      | exact ⟨types_wf_ranges _ ξ h.1 hξ,Val.closedNoLamNamesList_mapRangesN _ ξ h.2.1 hξ,indices_wf_ranges _ ξ h.2.2 hξ⟩
       | exact Val.closedNoLamNamesList_mapRangesN _ ξ h hξ
       | exact ⟨types_wf_ranges _ ξ h.1 hξ,indices_wf_ranges _ ξ h.2 hξ⟩
       | exact ⟨Ty.rawMapRanges_norm_wf _ h.1 (fun _ hi => hξ.wf_mapIx hi),Ty.rawMapRanges_norm_wf _ h.2 (fun _ hi => hξ.wf_mapIx hi)⟩
@@ -192,6 +195,7 @@ mutual
       | exact ⟨Comp.ClosedNoLamNames.mapRangesN _ ξ h.1 hξ,Clause.closedNoLamNamesList_mapRangesN _ ξ h.2 hξ⟩
       | exact ⟨Val.ClosedNoLamNames.mapRangesN _ ξ h.1 hξ,Val.ClosedNoLamNames.mapRangesN _ ξ h.2 hξ⟩
       | exact ⟨types_wf_ranges _ ξ h.1 hξ,Val.closedNoLamNamesList_mapRangesN _ ξ h.2 hξ⟩
+      | exact ⟨types_wf_ranges _ ξ h.1 hξ,Val.closedNoLamNamesList_mapRangesN _ ξ h.2.1 hξ,indices_wf_ranges _ ξ h.2.2 hξ⟩
       | exact ⟨Val.ClosedNoLamNames.mapRangesN _ ξ h.1 hξ,types_wf_ranges _ ξ h.2.1 hξ,rows_wf_ranges _ ξ h.2.2.1 hξ,
           Val.closedNoLamNamesList_mapRangesN _ ξ h.2.2.2.1 hξ,indices_wf_ranges _ ξ h.2.2.2.2 hξ⟩
   termination_by structural c
@@ -234,7 +238,7 @@ mutual
     case dependentLam t body =>
       exact ⟨h.1,Comp.ClosedNoLamNames.upgrade_of_mapRangesN body ξ h.2 (by simpa only [telBinders_ranges] using hc.2)⟩
     case con c ts vs => exact ⟨h.1,Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h.2 hc.2⟩
-    case dict i ts vs => exact ⟨h.1,Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h.2 hc.2⟩
+    case dict i ts vs rs => exact ⟨h.1,Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h.2.1 hc.2.1,h.2.2⟩
     case list vs => exact Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h hc
     case setV vs => exact Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h hc
     case mapV ks vs => exact ⟨Val.closedNoLamNamesList_upgrade_of_mapRangesN ks ξ h.1 hc.1,Val.closedNoLamNamesList_upgrade_of_mapRangesN vs ξ h.2 hc.2⟩
@@ -341,9 +345,9 @@ mutual
     | .V_Set hv _ _ =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
-    | .V_Dict _ _ _ _ _ _ hv _ =>
+    | .V_Dict _ _ _ _ _ _ hv _ _ =>
       intro ρ nt nv nr hc
-      exact ⟨hc.1,hv.closed_noLamNames_resolved _ _ _ _ hc.2⟩
+      exact ⟨hc.1,hv.closed_noLamNames_resolved _ _ _ _ hc.2.1,hc.2.2⟩
     | .V_Con _ _ _ _ hv _ =>
       intro ρ nt nv nr hc
       exact ⟨hc.1,hv.closed_noLamNames_resolved _ _ _ _ hc.2⟩

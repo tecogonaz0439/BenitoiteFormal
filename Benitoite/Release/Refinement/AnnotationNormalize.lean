@@ -145,6 +145,7 @@ mutual
       | exact ⟨normalize_types_scope _ h.1,Comp.RangesScoped.normAnnotations _ h.2⟩
       | exact ⟨Tel.norm_rangesScoped _ h.1,Comp.RangesScoped.normAnnotations _ h.2⟩
       | exact ⟨normalize_types_scope _ h.1,Val.rangesScopedList_normAnnotations _ h.2⟩
+      | exact ⟨normalize_types_scope _ h.1,Val.rangesScopedList_normAnnotations _ h.2.1,h.2.2⟩
       | exact Val.rangesScopedList_normAnnotations _ h
       | exact ⟨normalize_types_scope _ h.1,h.2⟩
       | exact ⟨Ty.norm_rangesScoped _ h.1,Ty.norm_rangesScoped _ h.2⟩
@@ -183,6 +184,7 @@ mutual
       | exact ⟨Comp.RangesScoped.normAnnotations _ h.1,Clause.rangesScopedList_normAnnotations _ h.2⟩
       | exact ⟨Val.RangesScoped.normAnnotations _ h.1,Val.RangesScoped.normAnnotations _ h.2⟩
       | exact ⟨normalize_types_scope _ h.1,Val.rangesScopedList_normAnnotations _ h.2⟩
+      | exact ⟨normalize_types_scope _ h.1,Val.rangesScopedList_normAnnotations _ h.2.1,h.2.2⟩
       | exact ⟨Val.RangesScoped.normAnnotations _ h.1,normalize_types_scope _ h.2.1,normalize_rows_scope _ h.2.2.1,
           Val.rangesScopedList_normAnnotations _ h.2.2.2.1,h.2.2.2.2⟩
   termination_by structural m

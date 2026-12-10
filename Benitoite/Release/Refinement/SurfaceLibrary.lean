@@ -22,7 +22,7 @@ theorem link_lookup {base op p f d} (h : (desugarProgram op p).defs f = some d) 
 
 /-- view は本体のソース照合だけに使う。核の宣言との対応を変えない。 -/
 theorem Declarations.Realizes.withView {D : Declarations} {P : Refinement.Program} (h : D.Realizes P) (v : CoverageView) :
-    (D.withView v).Realizes P := ⟨h.types,h.funs,h.impls,h.externalWF,h.ranges⟩
+    (D.withView v).Realizes P := ⟨h.types,h.funs,h.impls,h.externalWF,h.ranges,h.implRanges⟩
 
 /-- 利用者自身の宣言は、結合後も同じ署名を実現する。 -/
 theorem link_realizes {p : Program} {op : OpPrim} (base : Refinement.Program)
@@ -30,7 +30,7 @@ theorem link_realizes {p : Program} {op : OpPrim} (base : Refinement.Program)
     (p.declarationsFor v).Realizes (linkProgram base op p) := by
   have h := declarationsFor_realizes (op := op) hwf v
   have hs := link_sameTypes base op p
-  refine ⟨?_, ?_, ?_, h.externalWF.sameTypes hs, ?_⟩
+  refine ⟨?_, ?_, ?_, h.externalWF.sameTypes hs, ?_, h.implRanges⟩
   · exact ⟨h.types.cons, h.types.ops, h.types.effects, h.types.classes, h.types.externals, h.types.dataInfo⟩
   · intro f fd hf
     obtain ⟨d, hd, rest⟩ := h.funs f fd hf
@@ -101,12 +101,13 @@ theorem link_additions {p : Program} {q : Check.Input} (base : Refinement.Progra
     have hw := hchecked.impls i sid hsid
     obtain ⟨h1,h2,h3,h4,h5,h6,h7⟩ := hwf.impls i sid hsid
     have htyped := ImplDecl.WellTyped.desugar (D := q.D) (views := p.methodViews i) hw (fun v => hR.withView v) hR hA
+      h2.2.2 (fun cd hcd m ms hms => MethSig.Scoped.tel_rangesScoped ((hwf.types.classes sid.cls cd (by rw [hS.classes, ← hR.classes]; exact hcd)) m ms hms))
     obtain ⟨cd0,hcd0,_,_,_,_,hbodies,_⟩ := hw
     refine ⟨htyped,
-      h1,h2,h3.sameTypes hS,h4.sameTypes hS,fun a ha => (h5 a ha).sameTypes hS,?_,?_⟩
+      h1,h2,⟨h3.wf,h3.sorted,h3.declared.sameTypes hS⟩,h4.sameTypes hS,fun a ha => (h5 a ha).sameTypes hS,?_,?_⟩
     · intro s u hu
       obtain ⟨d,hd,rfl⟩ := Option.map_eq_some_iff.mp hu
-      exact DictEv.Scoped.toVal (h6 s d hd)
+      exact DictEv.Scoped.toVal_ranges (h6 s d hd)
     · intro cd m ms body hcd hms hbody
       obtain ⟨sb,hsb,rfl⟩ := Option.map_eq_some_iff.mp hbody
       have hcd' : q.D.classes sid.cls = some cd := hR.classes ▸ hcd
@@ -114,9 +115,8 @@ theorem link_additions {p : Program} {q : Check.Input} (base : Refinement.Progra
       obtain ⟨sb',hsb',hn,hbt⟩ := hbodies m ms hms
       rw [hsb] at hsb'; cases hsb'
       have hlen : ∀ k, telBinders (Tel.shiftV k 0
-          (Tel.bind (typeEnvAt ms.tparams.length [sid.target] []) ms.tel)) = ms.params.length := by
-        intro k
-        rw [telBinders_shiftV,telBinders_bind,MethSig.tel,telBinders_signatureTel _ _ _ _ hn.1]
+          (Tel.bind (typeEnvAt ms.tparams.length [implMethodTarget sid.rparams sid.target ms] []) ms.tel)) =
+            ms.params.length := fun k => telBinders_implMethodTel k _ _ ms hn
       have hb := hbt.scoped (ne := ms.neffs) (by
         simpa [hlen,bindParams,TypeCtx.values,ImplSig.dictTys] using h7 cd0 m ms sb hcd hms hsb)
       simpa [hlen,bindParams,TypeCtx.values,ImplSig.dictTys,ImplDecl.dictTys,desugarImpl] using hb

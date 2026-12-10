@@ -29,6 +29,7 @@ theorem ImplementationRel.refl (id : Refinement.ImplDecl) : ImplementationRel so
     cases id.methods method with
     | none => exact .none
     | some body => exact .some (Code.refl body)
+  rparams := rfl
 
 /-- 解決後の全ての定義と実装メソッドの本体が、パイプの右辺に内部の判定を置かないこと。 -/
 structure ResolvedSafe (rows : PredicateProjection.Table.Rows) (p : Program) : Prop where
@@ -91,7 +92,7 @@ theorem resolved_program_rel (op : OpPrim) (rows : PredicateProjection.Table.Row
     cases found : p.impls name with
     | none => exact .none
     | some id =>
-      refine .some ⟨rfl,rfl,rfl,rfl,fun superclass => ?_,fun method => ?_⟩
+      refine .some ⟨rfl,rfl,rfl,rfl,fun superclass => ?_,fun method => ?_,rfl⟩
       · show Option.Rel _ ((id.supers superclass).map DictEv.toVal) ((id.supers superclass).map DictEv.toVal)
         cases (id.supers superclass).map DictEv.toVal with
         | none => exact .none

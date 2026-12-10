@@ -107,29 +107,29 @@ theorem ImplDecl.method_context_range_fixed (id : ImplDecl) (n : Nat) (rs : List
     simp [Ty.shift, Ty.bind, Ty.rawBind, Ty.norm, Ty.rawMapRanges, Ty.mapRanges,
       SubstEnv.shiftTypes, Ty.shiftV, shiftIndex]
 
-/-- 閉じた実装の頭の代入は、メソッド署名の範囲具体化と交換する。 -/
-theorem ImplDecl.method_tel_range (id : ImplDecl) (ms : MethSig) (rs : List RangeExpr)
-    (h : id.target.RangesScoped 0) :
+/-- 閉じた実装の頭の代入は、メソッド署名の範囲具体化と交換する。対象型は実装の範囲を具体化した後の型 `τ` である。 -/
+theorem ImplDecl.method_tel_range_at (id : ImplDecl) (ms : MethSig) (rs : List RangeExpr) {τ : Ty}
+    (h : τ.RangesScoped 0) :
     rangeTel rs (Tel.shiftV id.dictTys.length 0
-      (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)) =
+      (Tel.bind (typeEnvAt ms.tparams.length [τ] []) ms.tel)) =
     Tel.shiftV id.dictTys.length 0
-      (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) (ms.instTel rs)) := by
+      (Tel.bind (typeEnvAt ms.tparams.length [τ] []) (ms.instTel rs)) := by
   cases rs with
   | nil => rfl
   | cons r rs =>
-    have hts : RangeFreeTys [id.target] := by
+    have hts : RangeFreeTys [τ] := by
       intro ρ
       simp only [List.map_cons, List.map_nil,
-        Ty.rawMapRanges_eq_self_of_rangesScoped id.target h ρ]
+        Ty.rawMapRanges_eq_self_of_rangesScoped τ h ρ]
     have hes : RangeFreeEffs [] := by intro ρ; rfl
     change Tel.mapRanges (rangeAt 0 (r :: rs)) _ = _
     rw [Surface.OpenRangeRename.tel_mapRanges_shift,
       Tel.mapRanges_bindTypeEnvAt hts hes]
     rfl
 
-theorem type_subst_method_body_ranges {P B Ψ Q Φ R a e L i us vs name ss fs ws rs}
+theorem type_subst_method_body_ranges {P B Ψ Q Φ R a e L i us vs rsI name ss fs ws rs}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hcall : HasTypeCQ P B Ψ Q [] [] Φ R (.meth (.dict i us vs) name ss fs ws (rs.map RangeIx.fixed)) a e L)
+    (hcall : HasTypeCQ P B Ψ Q [] [] Φ R (.meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss fs ws (rs.map RangeIx.fixed)) a e L)
     (hus : ∀ a ∈ us, a.RangesScoped 0) :
     ∃ id cl cd ms body,
       P.impls i = some id ∧ P.classes cl = some cd ∧ cd.methods name = some ms ∧
@@ -137,14 +137,14 @@ theorem type_subst_method_body_ranges {P B Ψ Q Φ R a e L i us vs name ss fs ws
       TelBodyTy P B StoreTy.empty Q []
         ((bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))).bindTypes (typeEnvAt 0 (ss++us) fs)) []
         (Tel.substAt 0 (ss++us) fs (Tel.shiftV id.dictTys.length 0
-          (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) (ms.instTel rs))))
-        ((body.instR rs).substTy (ss++us) fs) := by
-  obtain ⟨id,cl,cd,ms,τ,hl,hcl,hm,hcls,_,_,hi,_,hq,hfit⟩ := hcall.method_body_input_ranges rfl hus
+          (Tel.bind (typeEnvAt ms.tparams.length [id.targetAt rsI] []) (ms.instTel rs))))
+        (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss++us) fs) := by
+  obtain ⟨id,cl,cd,ms,τ,hl,hcl,hm,hcls,_,_,hi,_,hq,hfit,hI⟩ := hcall.method_body_input_ranges rfl hus
   have hwt := hf.2.1.impls i id hl
   rw [←hcls] at hcl
-  obtain ⟨body,hbody,hn,hb⟩ := hwt.method_body_instR hcl hm hfit
+  obtain ⟨body,hbody,hn,hb⟩ := hwt.method_body_instR hcl hm hI hfit
   rw [ImplDecl.method_context_range_fixed] at hb
-  rw [ImplDecl.method_tel_range id ms rs (hf.1.impls i id hl).2.1.2.2] at hb
+  rw [ImplDecl.method_tel_range_at id ms rs ((hf.1.impls i id hl).target_at_rangesScoped hI)] at hb
   have htypes : TypeAnnotations P (TypeCtx.values id.tparams) [] id.dictTys := hwt.choose_spec.2.2.2.2.1
   have hr : TypeParamRenaming (TypeCtx.values id.tparams)
       (ms.tparams ++ TypeCtx.values id.tparams) (shiftIndex ms.tparams.length 0) := by
@@ -159,17 +159,17 @@ theorem type_subst_method_body_ranges {P B Ψ Q Φ R a e L i us vs name ss fs ws
   have inp : ClosedTypeSubstInput P B (ms.tparams ++ TypeCtx.values id.tparams) []
       (bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))) (ss++us) fs :=
     {toTypeSubstInput := hi,context := CaptureContextRegular.bindParams_empty hdicts}
-  have hc : TypeSubstCode fs (fun nr nt ne nv => (body.instR rs).SourceScoped nr nt ne nv) :=
+  have hc : TypeSubstCode fs (fun nr nt ne nv => ((body.substR ms.rkinds.length rsI).instR rs).SourceScoped nr nt ne nv) :=
     Or.inr ⟨0,ms.tparams.length+id.tparams.length,ms.neffs,id.dictTys.length+ms.params.length,
-      ((hf.1.impls i id hl).2.2.2.2.2.2 cd name ms body hcl hm hbody).instR hfit.1 hfit.2.2⟩
+      (((hf.1.impls i id hl).2.2.2.2.2.2 cd name ms body hcl hm hbody).substR hI.1 hI.2.2).instR hfit.1 hfit.2.2⟩
   refine ⟨id,id.cls,cd,ms,body,hl,hcl,hm,rfl,hbody,?_⟩
   have hq' : RowTransport (Qsig ms.params ms.ret ms.eff) Q fs := by
     rwa [MethSig.QTel_eq_Qsig ms hn] at hq
   exact type_subst_body ⟨hf.1,hf.2.1,hf.2.2.1,StoreTy.WF.empty⟩ inp hc hq' hb
 
-theorem type_subst_method_body {P B Ψ Q Φ R a e L i us vs name ss fs ws}
+theorem type_subst_method_body {P B Ψ Q Φ R a e L i us vs rsI name ss fs ws}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hcall : HasTypeCQ P B Ψ Q [] [] Φ R (.meth (.dict i us vs) name ss fs ws) a e L)
+    (hcall : HasTypeCQ P B Ψ Q [] [] Φ R (.meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss fs ws) a e L)
     (hus : ∀ a ∈ us, a.RangesScoped 0) :
     ∃ id cl cd ms body,
       P.impls i = some id ∧ P.classes cl = some cd ∧ cd.methods name = some ms ∧
@@ -177,8 +177,8 @@ theorem type_subst_method_body {P B Ψ Q Φ R a e L i us vs name ss fs ws}
       TelBodyTy P B StoreTy.empty Q []
         ((bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))).bindTypes (typeEnvAt 0 (ss++us) fs)) []
         (Tel.substAt 0 (ss++us) fs (Tel.shiftV id.dictTys.length 0
-          (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)))
-        (body.substTy (ss++us) fs) := by
+          (Tel.bind (typeEnvAt ms.tparams.length [id.targetAt rsI] []) ms.tel)))
+        ((body.substR ms.rkinds.length rsI).substTy (ss++us) fs) := by
   simpa only [MethSig.instTel_nil, Comp.instR_nil] using
     type_subst_method_body_ranges (rs := []) hf hcall hus
 

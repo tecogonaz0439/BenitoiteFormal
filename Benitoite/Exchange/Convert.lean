@@ -498,6 +498,9 @@ def fromOpRef : Benitoite.Release.OpRef → Except String OpRef
 
 partial def DictEv.toSurface : DictEv → Except String Benitoite.Release.Refinement.Surface.DictEv
   | .impl n ts ds => return .impl n (← ts.mapM Ty.toRelease) (← ds.mapM DictEv.toSurface)
+  | .implRanges n ts ds rs => do
+    if rs.isEmpty then throw "implementation dictionary ranges must be nonempty"
+    return .impl n (← ts.mapM Ty.toRelease) (← ds.mapM DictEv.toSurface) rs
   | .local i => return .local i
   | .clause outer arity count i depth => return .clause ⟨outer, arity, count⟩ i depth
   | .super d cl => return .super (← d.toSurface) cl
@@ -787,7 +790,7 @@ mutual
   partial def fromVal (atoms : Eff) (dictCounts : String → Nat) : Benitoite.Release.Refinement.Val → Except String Val
     | .var i => return .var i
     | .raise r e => return .raise (← fromTy atoms r) (← fromTy atoms e)
-    | .dict n ts ds => return .dict n (← ts.mapM (fromTy atoms)) (← ds.mapM (fromVal atoms dictCounts))
+    | .dict n ts ds rs => return .dict n (← ts.mapM (fromTy atoms)) (← ds.mapM (fromVal atoms dictCounts)) rs
     | .super d cl => return .super (← fromVal atoms dictCounts d) cl
     | .op n ts rs => return .op n (← ts.mapM (fromTy atoms)) rs
     | .const c => return .const (← fromConst c)
@@ -984,7 +987,8 @@ def ExternalEntry.toRelease : ExternalEntry → Except String (ExternalKey × Ex
         parameters := signatureTel h.names (← h.params.mapM Ty.toRelease) (← h.ret.toRelease) (← h.eff.toRelease)
         uses })
 
-/-- 実装メソッドは型クラスの宣言と範囲の種類を共有する（設計書 01-12「Type classes」）。
+/-- 実装メソッドの範囲の種類は、型クラスの宣言のメソッド自身の範囲の種類の後に、実装の範囲パラメータの種類を
+並べた列である（設計書 01-12「Type classes」、07-04「Exchange format versions」）。
 証明の上限を指定する属性は本体だけに属する（設計書 07-04「Exchange format versions」）。 -/
 def Input.validateMethodRanges (input : Input) : Except String Unit := do
   for entry in input.definitions do
@@ -998,7 +1002,7 @@ def Input.validateMethodRanges (input : Input) : Except String Unit := do
             | throw s!"missing class: {implementation.cls}"
           let some declaration := cls.methods.find? (fun m => m.name == method)
             | throw s!"missing implementation method: {method}"
-          if d.header.rangeParams != declaration.header.rangeParams then
+          if d.header.rangeParams != declaration.header.rangeParams ++ implementation.rparams?.getD [] then
             throw s!"implementation method range parameters mismatch: {name}/{method}"
         else if !d.header.rangeParams.isEmpty then
           throw "implementation superclass unit cannot declare range parameters"
@@ -1044,11 +1048,13 @@ def Input.operationProgram (input : Input) : Except String Benitoite.Release.Ref
       methods := fun n => (methods.find? (fun m => m.1 == n)).map Prod.snd }
     return (cl.name, decl))
   let impls ← input.impls.mapM (fun i => do
+    if let some [] := i.rparams? then throw "empty implementation range parameters"
     let decl : Benitoite.Release.Refinement.Surface.ImplDecl := {
       tparams := i.tparams.map (fun (e,k) => ⟨e,k⟩)
       dictParams := i.dictParams
       cls := i.cls
       target := ← i.target.toRelease
+      rparams := i.rparams?.getD []
       supers := fun _ => none
       methods := fun _ => none }
     return (i.name, decl))
@@ -1169,10 +1175,15 @@ def desugar (atoms : Eff) (entries : List OperatorEntry) (program : Benitoite.Re
       let decl := { id with methods := fun n => if n == m then some body else none }
       let result := Benitoite.Release.Refinement.Surface.desugarImpl opPrim decl
       let some core := result.methods m | throw "missing desugared method"
+      -- 頭の範囲パラメータは、メソッド自身の後に実装の範囲パラメータを並べる（設計書 01-12「Type classes」の
+      -- `implMethodRanges`）。範囲で量化した実装のメソッドは自身の範囲パラメータを持てないので、
+      -- 対象型の範囲変数は移さずに読める（`implMethodTarget` は自身の範囲パラメータが無いとき対象型そのもの）。
+      if !id.rparams.isEmpty && !ms.rkinds.isEmpty then
+        throw s!"implementation with range parameters has a method with range parameters: {name}/{m}"
       let methodTy := substTyAt (atoms.filterMap Atom.toRelease) ms.tparams.length [id.target] []
       let methodEff := substEffAt (atoms.filterMap Atom.toRelease) ms.tparams.length [id.target] [] ms.eff
       let header ← fromHeader atoms (ms.tparams ++ TypeCtx.values id.tparams) ms.neffs ms.names
-        (ms.params.map methodTy) (methodTy ms.ret) methodEff ms.rkinds
+        (ms.params.map methodTy) (methodTy ms.ret) methodEff (ms.rkinds ++ id.rparams)
       let surfaceHeader ← fromHeader atoms (← d.toSurface constants).tparams d.header.neffs (← d.toSurface constants).coreNames
         ((← d.toSurface constants).dictTys ++ (← d.toSurface constants).params) (← d.header.ret.toRelease) (← d.header.eff.toRelease) d.header.rangeParams
       if canonicalJson (toJson header) != canonicalJson (toJson surfaceHeader) then

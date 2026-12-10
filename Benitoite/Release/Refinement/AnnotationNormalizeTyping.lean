@@ -482,7 +482,7 @@ mutual
         (hm.annotation (B := B) ha) (hm.annotation (B := B) hb)
     | .V_Set hv hs ha =>
       exact .V_Set (each_normal hv hA hw hm) (by simpa only [Ty.norm_idem] using hs) (hm.annotation (B := B) ha)
-    | .V_Dict (id := id) (ts := ts) hi hs ht hk hf htarget hv ha =>
+    | .V_Dict (id := id) (ts := ts) (rs := rs) hi hs ht hk hf htarget hv ha hfit =>
       have hx := values_normal hv hA hw hm
       have he : (id.dictTys.map (Ty.subst ts [])).map Ty.norm = id.dictTys.map (Ty.subst (ts.map Ty.norm) []) := by
         rw [List.map_map]
@@ -491,14 +491,14 @@ mutual
         have he := (Ty.subst_norm_images_all a ts []).symm
         simpa only [Function.comp_def,List.map_nil,Ty.subst,Ty.substAt,substTypeAt,Ty.bind,Ty.norm_idem] using he
       rw [he] at hx
-      have htarg : id.target.subst (ts.map Ty.norm) [] = (id.target.subst ts []).norm := by
-        have he := Ty.subst_norm_images_all id.target ts []
+      have htarg : (id.targetAt rs).subst (ts.map Ty.norm) [] = ((id.targetAt rs).subst ts []).norm := by
+        have he := Ty.subst_norm_images_all (id.targetAt rs) ts []
         simpa only [Function.comp_def,List.map_nil,Ty.subst,Ty.substAt,substTypeAt,Ty.bind,Ty.norm_idem] using he
-      simpa only [Val.normAnnotations,Comp.normAnnotations,Val.mapRangesN,Ty.mapRanges_rvar_fun,Ty.norm,htarg]
+      simpa only [Val.normAnnotations,Comp.normAnnotations,Val.mapRangesN,Ty.mapRanges_rvar_fun,mapIx_id_fun,List.map_id,Ty.norm,htarg]
         using HasTypeVQ.V_Dict hi (satAll_norm hs) (fun a ha => by
           obtain ⟨b,hb,rfl⟩ := List.mem_map.mp ha
           exact hm.annotation (B := B) (ht b hb)) (by simpa only [Ty.normTys_eq_map] using hk.norm)
-          hf htarget hx (by simpa only [Ty.norm,htarg] using hm.annotation (B := B) ha)
+          hf htarget hx (by simpa only [Ty.norm,htarg] using hm.annotation (B := B) ha) hfit
     | .V_Raise ha hot hoe hk =>
       have hh := hm.annotation (B := B) ha
       simpa only [Val.normAnnotations,Comp.normAnnotations,Val.mapRangesN,Ty.mapRanges_rvar,Ty.norm,norm_singleFail,Ty.normTys_eq_map,List.map_cons,List.map_nil,Ty.norm_idem]
@@ -815,7 +815,7 @@ private theorem value_exact {P B Ψ Q C Γ Φ v a}
   | .V_Map hk hv hlen hs ha hb, hn =>
     exact hn.convert (Ty.norm_idem _) ⟨⟨ha.wf,hb.wf⟩,⟨ha.sorted,hb.sorted⟩,⟨ha.declared,hb.declared⟩⟩
   | .V_Set hv hs ha, hn => exact hn.convert (Ty.norm_idem _) ⟨ha.wf,ha.sorted,ha.declared⟩
-  | .V_Dict hi hs ht hk hf htarget hv ha, hn => exact hn.convert (Ty.norm_idem _) ha
+  | .V_Dict hi hs ht hk hf htarget hv ha _, hn => exact hn.convert (Ty.norm_idem _) ha
   | .V_Raise ha hot hoe hk, hn => exact hn.convert (Ty.norm_idem _) ha
   | .V_LocRef hl hd, hn => exact .V_LocRef hl hd
   | .V_LocLazy hl hd, hn => exact .V_LocLazy hl hd

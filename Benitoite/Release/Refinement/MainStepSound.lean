@@ -358,9 +358,14 @@ theorem StateTyE.run_step_sound {P B σ Eb oracle externalOracle rel fresh q k �
     | _ => simp [hcode] at hstep
   | meth v m ss es ws ranges =>
     cases v with
-    | dict i ts vs =>
+    | dict i ts vs dictRanges =>
+      cases hrI : closedRanges dictRanges with
+      | none => simp [stepRun,hrI] at hstep
+      | some rsI =>
+      have heqI := (closedRanges_eq_some dictRanges rsI).mp hrI
+      subst dictRanges
       cases hrs : closedRanges ranges with
-      | none => simp [stepRun,hrs] at hstep
+      | none => simp [stepRun,hrs,closedRanges_fixed] at hstep
       | some rs =>
         have heq := (closedRanges_eq_some ranges rs).mp hrs
         subst ranges
@@ -385,7 +390,7 @@ theorem StateTyE.run_step_sound {P B σ Eb oracle externalOracle rel fresh q k �
                   obtain ⟨h1,h2,h3,h4,h5⟩ := hlen
                   simp only [Option.some.injEq,Prod.mk.injEq] at hstep
                   obtain ⟨rfl,rfl⟩ := hstep
-                  exact .E_Meth hv hi hb hcl hms h1 h2 h3 h4 h5
+                  exact .E_Meth (rsI := rsI) hv hi hb hcl hms h1 h2 h3 h4 h5
                 · simp at hstep
     | _ =>
       simp only [stepRun,Option.map_eq_some_iff,Prod.mk.injEq] at hstep

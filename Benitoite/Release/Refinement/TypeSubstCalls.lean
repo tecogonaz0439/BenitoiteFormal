@@ -749,26 +749,26 @@ private theorem dict_core_le {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
     intro cl τ ha; simp [Ty.norm, Ty.core] at ha
 termination_by structural h
 
-theorem HasTypeVQ.dict_callInputs {P B Ψ Q C Γ Φ v a i ts vs}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hv : v = .dict i ts vs) :
-    ∃ id, P.impls i = some id ∧
-      a.norm.core = .dict id.cls (id.target.subst ts []).norm ∧
+theorem HasTypeVQ.dict_callInputs {P B Ψ Q C Γ Φ v a i ts vs xs}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hv : v = .dict i ts vs xs) :
+    ∃ id rs, P.impls i = some id ∧ xs = rs.map RangeIx.fixed ∧ RangesFit rs id.rparams ∧
+      a.norm.core = .dict id.cls ((id.targetAt rs).subst ts []).norm ∧
       SatAll B C ts id.tparams ∧ TypeAnnotations P C Γ ts ∧
       TypeArgsKinded P C ts (List.replicate id.tparams.length .value) ∧
       HasTypeVsQ P B Ψ Q C Γ Φ vs (id.dictTys.map (Ty.subst ts [])) := by
   match h with
-  | .V_Dict hl hs ht hk _ _ hvs _ =>
+  | .V_Dict (rs := rs) hl hs ht hk _ _ hvs _ hfit =>
     cases hv
-    exact ⟨_, hl, by simp [Ty.norm, Ty.core], hs, ht, hk, hvs⟩
+    exact ⟨_, rs, hl, rfl, hfit, by simp [Ty.norm, Ty.core], hs, ht, hk, hvs⟩
   | .V_Normal h =>
-    obtain ⟨id, hl, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
-    exact ⟨id, hl, by simpa [Ty.norm_idem] using ha, hs, ht, hk, hvs⟩
+    obtain ⟨id, rs, hl, hx, hfit, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
+    exact ⟨id, rs, hl, hx, hfit, by simpa [Ty.norm_idem] using ha, hs, ht, hk, hvs⟩
   | .V_Sub h hle .. =>
-    obtain ⟨id, hl, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
-    exact ⟨id, hl, dict_core_le hle _ _ ha, hs, ht, hk, hvs⟩
+    obtain ⟨id, rs, hl, hx, hfit, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
+    exact ⟨id, rs, hl, hx, hfit, dict_core_le hle _ _ ha, hs, ht, hk, hvs⟩
   | .V_Refine h .. =>
-    obtain ⟨id, hl, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
-    exact ⟨id, hl, by simpa [Ty.core_norm] using ha, hs, ht, hk, hvs⟩
+    obtain ⟨id, rs, hl, hx, hfit, ha, hs, ht, hk, hvs⟩ := h.dict_callInputs hv
+    exact ⟨id, rs, hl, hx, hfit, by simpa [Ty.core_norm] using ha, hs, ht, hk, hvs⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
     .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
     .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. |
@@ -776,25 +776,36 @@ theorem HasTypeVQ.dict_callInputs {P B Ψ Q C Γ Φ v a i ts vs}
     .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. => cases hv
 termination_by structural h
 
-/-- 呼出しの類と対象型は、辞書が指定する実装の類と対象の像に一致する。 -/
-theorem dict_call_link {P B Ψ Q C Γ Φ i ts vs cl τ}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ (.dict i ts vs) (.dict cl τ)) :
-    ∃ id, P.impls i = some id ∧ id.cls = cl ∧ τ.norm = (id.target.subst ts []).norm := by
-  obtain ⟨id, hl, ha, _⟩ := h.dict_callInputs rfl
-  simp only [Ty.norm, Ty.core, Ty.dict.injEq] at ha
-  exact ⟨id, hl, ha.1.symm, ha.2⟩
+/-- 閉じた範囲の列の写像は単射である。 -/
+theorem map_fixed_inj : ∀ {rs rs' : List RangeExpr}, rs.map RangeIx.fixed = rs'.map RangeIx.fixed → rs = rs'
+  | [], [], _ => rfl
+  | r :: rs, r' :: rs', h => by
+    simp only [List.map_cons, List.cons.injEq, RangeIx.fixed.injEq] at h
+    rw [h.1, map_fixed_inj h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
 
-theorem method_body_input {P B Ψ Q Φ i us vs cl τ t ss es ks} {ms : MethSig}
-    (hdict : HasTypeVQ P B Ψ Q [] [] Φ (.dict i us vs) (.dict cl τ))
+/-- 呼出しの類と対象型は、辞書が指定する実装の類と、辞書の範囲の列で具体化した対象の像に一致する。 -/
+theorem dict_call_link {P B Ψ Q C Γ Φ i ts vs rsI cl τ}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ (.dict i ts vs (rsI.map RangeIx.fixed)) (.dict cl τ)) :
+    ∃ id, P.impls i = some id ∧ RangesFit rsI id.rparams ∧ id.cls = cl ∧
+      τ.norm = ((id.targetAt rsI).subst ts []).norm := by
+  obtain ⟨id, rs, hl, hx, hfit, ha, _⟩ := h.dict_callInputs rfl
+  cases map_fixed_inj hx
+  simp only [Ty.norm, Ty.core, Ty.dict.injEq] at ha
+  exact ⟨id, hl, hfit, ha.1.symm, ha.2⟩
+
+theorem method_body_input {P B Ψ Q Φ i us vs rsI cl τ t ss es ks} {ms : MethSig}
+    (hdict : HasTypeVQ P B Ψ Q [] [] Φ (.dict i us vs (rsI.map RangeIx.fixed)) (.dict cl τ))
     (hs : SatAll B [] ss (TypeCtx.constraints ms.tparams))
     (hi : SignatureInstance P [] [] t (TypeCtx.kinds ms.tparams ++ [ks]) (ss++[τ]) es)
     (hus : ∀ a ∈ us, a.RangesScoped 0) :
-    ∃ id, P.impls i = some id ∧ id.cls = cl ∧
-      τ.norm = (id.target.subst us []).norm ∧
+    ∃ id, P.impls i = some id ∧ RangesFit rsI id.rparams ∧ id.cls = cl ∧
+      τ.norm = ((id.targetAt rsI).subst us []).norm ∧
       HasTypeVsQ P B Ψ Q [] [] Φ vs (id.dictTys.map (Ty.subst us [])) ∧
       TypeSubstInput P B (ms.tparams ++ TypeCtx.values id.tparams) [] (ss++us) es := by
-  obtain ⟨id,hl,ha,ds,dt,dk,hvs⟩ := hdict.dict_callInputs rfl
-  have hlink : id.cls = cl ∧ τ.norm = (id.target.subst us []).norm := by
+  obtain ⟨id,rs,hl,hx,hfit,ha,ds,dt,dk,hvs⟩ := hdict.dict_callInputs rfl
+  cases map_fixed_inj hx
+  have hlink : id.cls = cl ∧ τ.norm = ((id.targetAt rsI).subst us []).norm := by
     simpa only [Ty.norm, Ty.core, Ty.dict.injEq, eq_comm (a := cl)] using ha
   have hn : ss.length = ms.tparams.length := by
     have := hi.kinds.1
@@ -817,7 +828,7 @@ theorem method_body_input {P B Ψ Q Φ i us vs cl τ t ss es ks} {ms : MethSig}
   have bothSat : SatAll B [] (ss++us)
       (TypeCtx.constraints (ms.tparams ++ TypeCtx.values id.tparams)) := by
     simpa [TypeCtx.constraints,TypeCtx.values,Function.comp_def,embedTParam] using hs.append ds
-  refine ⟨id,hl,hlink.1,hlink.2,hvs,?_⟩
+  refine ⟨id,hl,hfit,hlink.1,hlink.2,hvs,?_⟩
   refine ⟨by simpa [TypeCtx.kinds] using bothKinds.1,
     fun a ha => (bothTypes a ha).wf,bothKinds,bothTypes,bothSat,
     fun e he => (hi.rows e he).wf.2.2.2.1,hi.rows,hi.rowKinds,?_,hi.rowRanges⟩
@@ -826,16 +837,17 @@ theorem method_body_input {P B Ψ Q Φ i us vs cl τ t ss es ks} {ms : MethSig}
   · exact hi.typeRanges a (List.mem_append_left _ ha)
   · exact hus a ha
 
-private theorem method_input_aux_ranges {P B Ψ Q C Γ Φ R m a e L i us vs name ss fs ws rs}
+private theorem method_input_aux_ranges {P B Ψ Q C Γ Φ R m a e L i us vs rsI name ss fs ws rs}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R m a e L) :
-    C = [] → Γ = [] → m = .meth (.dict i us vs) name ss fs ws (rs.map RangeIx.fixed) →
+    C = [] → Γ = [] → m = .meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss fs ws (rs.map RangeIx.fixed) →
     (∀ a ∈ us, a.RangesScoped 0) →
     ∃ id cl cd ms, ∃ τ : Ty, P.impls i = some id ∧ P.classes cl = some cd ∧
       cd.methods name = some ms ∧ id.cls = cl ∧
-      τ.norm = (id.target.subst us []).norm ∧
+      τ.norm = ((id.targetAt rsI).subst us []).norm ∧
       HasTypeVsQ P B Ψ Q [] [] Φ vs (id.dictTys.map (Ty.subst us [])) ∧
       TypeSubstInput P B (ms.tparams ++ TypeCtx.values id.tparams) [] (ss++us) fs ∧
-      fs.length = ms.neffs ∧ RowTransport (QTel ms.tel) Q fs ∧ RangesFit rs ms.rkinds := by
+      fs.length = ms.neffs ∧ RowTransport (QTel ms.tel) Q fs ∧ RangesFit rs ms.rkinds ∧
+      RangesFit rsI id.rparams := by
   match h with
   | .C_Meth (ms := ms) hv hc hmethod hn hs hsi hr hargs hws ha hkr =>
     intro hC hΓ hm hus
@@ -844,8 +856,8 @@ private theorem method_input_aux_ranges {P B Ψ Q C Γ Φ R m a e L i us vs name
     have hnil : rs = [] := List.map_eq_nil_iff.mp he.symm
     subst rs
     cases hm
-    obtain ⟨id,hl,hcl,htarget,hvs,hi⟩ := Refinement.method_body_input hv hs hsi hus
-    refine ⟨id,_,_,_,_,hl,hc,hmethod,hcl,htarget,hvs,hi,hr.1,?_,?_⟩
+    obtain ⟨id,hl,hI,hcl,htarget,hvs,hi⟩ := Refinement.method_body_input hv hs hsi hus
+    refine ⟨id,_,_,_,_,hl,hc,hmethod,hcl,htarget,hvs,hi,hr.1,?_,?_,hI⟩
     · rw [MethSig.QTel_eq_Qsig _ hn]
       exact hr.2.2.2.2
     · exact RangesFit.nil_iff.mpr hkr
@@ -856,8 +868,8 @@ private theorem method_input_aux_ranges {P B Ψ Q C Γ Φ R m a e L i us vs name
     have hers : r :: rs' = rs := by simpa only [show (RangeIx.fixed r :: List.map RangeIx.fixed rs') = (r :: rs').map RangeIx.fixed from rfl, closedRanges_fixed, Option.some.injEq] using he
     subst rs
     cases hm
-    obtain ⟨id,hl,hcl,htarget,hvs,hi⟩ := Refinement.method_body_input hv hs hsi hus
-    refine ⟨id,_,_,_,_,hl,hc,hmethod,hcl,htarget,hvs,hi,hr.1,?_,hfit⟩
+    obtain ⟨id,hl,hI,hcl,htarget,hvs,hi⟩ := Refinement.method_body_input hv hs hsi hus
+    refine ⟨id,_,_,_,_,hl,hc,hmethod,hcl,htarget,hvs,hi,hr.1,?_,hfit,hI⟩
     rw [MethSig.QTel_eq_Qsig _ hn]
     exact hr.2.2.2.2
   | .C_Sub h .. | .C_Normal h | .C_Eff h _ => exact method_input_aux_ranges h
@@ -869,29 +881,30 @@ private theorem method_input_aux_ranges {P B Ψ Q C Γ Φ R m a e L i us vs name
     cases hm
 termination_by structural h
 
-theorem HasTypeCQ.method_body_input_ranges {P B Ψ Q Φ R m a e L i us vs name ss fs ws rs}
+theorem HasTypeCQ.method_body_input_ranges {P B Ψ Q Φ R m a e L i us vs rsI name ss fs ws rs}
     (h : HasTypeCQ P B Ψ Q [] [] Φ R m a e L)
-    (hm : m = .meth (.dict i us vs) name ss fs ws (rs.map RangeIx.fixed))
+    (hm : m = .meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss fs ws (rs.map RangeIx.fixed))
     (hus : ∀ a ∈ us, a.RangesScoped 0) :
     ∃ id cl cd ms, ∃ τ : Ty, P.impls i = some id ∧ P.classes cl = some cd ∧
       cd.methods name = some ms ∧ id.cls = cl ∧
-      τ.norm = (id.target.subst us []).norm ∧
+      τ.norm = ((id.targetAt rsI).subst us []).norm ∧
       HasTypeVsQ P B Ψ Q [] [] Φ vs (id.dictTys.map (Ty.subst us [])) ∧
       TypeSubstInput P B (ms.tparams ++ TypeCtx.values id.tparams) [] (ss++us) fs ∧
-      fs.length = ms.neffs ∧ RowTransport (QTel ms.tel) Q fs ∧ RangesFit rs ms.rkinds :=
+      fs.length = ms.neffs ∧ RowTransport (QTel ms.tel) Q fs ∧ RangesFit rs ms.rkinds ∧
+      RangesFit rsI id.rparams :=
   method_input_aux_ranges h rfl rfl hm hus
 
-theorem HasTypeCQ.method_body_input {P B Ψ Q Φ R m a e L i us vs name ss fs ws}
+theorem HasTypeCQ.method_body_input {P B Ψ Q Φ R m a e L i us vs rsI name ss fs ws}
     (h : HasTypeCQ P B Ψ Q [] [] Φ R m a e L)
-    (hm : m = .meth (.dict i us vs) name ss fs ws) (hus : ∀ a ∈ us, a.RangesScoped 0) :
+    (hm : m = .meth (.dict i us vs (rsI.map RangeIx.fixed)) name ss fs ws) (hus : ∀ a ∈ us, a.RangesScoped 0) :
     ∃ id cl cd ms, ∃ τ : Ty, P.impls i = some id ∧ P.classes cl = some cd ∧
       cd.methods name = some ms ∧ id.cls = cl ∧
-      τ.norm = (id.target.subst us []).norm ∧
+      τ.norm = ((id.targetAt rsI).subst us []).norm ∧
       HasTypeVsQ P B Ψ Q [] [] Φ vs (id.dictTys.map (Ty.subst us [])) ∧
       TypeSubstInput P B (ms.tparams ++ TypeCtx.values id.tparams) [] (ss++us) fs ∧
       fs.length = ms.neffs ∧ RowTransport (QTel ms.tel) Q fs :=
 by
-  obtain ⟨id, cl, cd, ms, τ, hi, hc, hm', hcls, ht, hv, inp, hn, hq, _⟩ :=
+  obtain ⟨id, cl, cd, ms, τ, hi, hc, hm', hcls, ht, hv, inp, hn, hq, _, _⟩ :=
     method_input_aux_ranges (rs := []) h rfl rfl hm hus
   exact ⟨id, cl, cd, ms, τ, hi, hc, hm', hcls, ht, hv, inp, hn, hq⟩
 

@@ -194,9 +194,10 @@ def inferLe (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
 mutual
   private def valueDictionary (k : Nat) : Val → Option DictEv
     | .var j => if k ≤ j then some (.local (j-k)) else none
-    | .dict i ts vs => do
+    -- 範囲の列は値の束縛に依らないので、そのまま辞書の根拠へ戻す（`DictEv.toVal` の逆）。
+    | .dict i ts vs rs => do
         let ds ← valuesDictionaries k vs
-        pure (.impl i (ts.map (fun a => a.renameValues (unshiftValue k 0))) ds)
+        pure (.impl i (ts.map (fun a => a.renameValues (unshiftValue k 0))) ds rs)
     | .super d c => do
         let d ← valueDictionary k d
         pure (.super d c)

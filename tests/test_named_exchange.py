@@ -22,7 +22,7 @@ sys.path.pop(0)
 ROOT = formal_root()
 FIXTURES = Path(__file__).with_name("named-exchange")
 BIN = ROOT / ".lake/build/bin"
-EXCHANGE_VERSIONS = {"corpus": 21, "builtins": 10, "stdlib": 10, "coverage": 8, "coverage-program": 9}
+EXCHANGE_VERSIONS = {"corpus": 22, "builtins": 10, "stdlib": 10, "coverage": 8, "coverage-program": 9}
 FILES = tuple(EXCHANGE_VERSIONS)
 TOOLS = {
     "desugarDiff": ("corpus", "builtins", "stdlib"),

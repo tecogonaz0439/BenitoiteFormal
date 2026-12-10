@@ -187,7 +187,7 @@ private def collectMethod (policy : Candidate → Source) (q : Check.Input) (mul
     Check.require location "implementation method signature is invalid"
       (decide (q.methodParamNames i m = ms.names ∧ NamesWF ms.names ms.params) &&
         rowsTelCheck q.formation.atoms ms.neffs ms.tel)
-    let source := methodInput q i m ms view
+    let source := methodInput q i m ms view id.rparams
     let opened := !source.formation.rangeKinds.isEmpty || RangeClauseSource.block term
     if opened then
       Check.require location "constructor annotations contain free ranges" (CheckOpen.constructorsClosed source)

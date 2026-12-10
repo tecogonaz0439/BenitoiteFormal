@@ -49,9 +49,9 @@ mutual
     case con n ts vs =>
       have hh := Val.ClosedList.rename_closed_scope h.2 hle hf
       exact ⟨by simp only [Val.rename,types_rename_fixed h.1 hf,hh.1],(fun a ha => (h.1 a ha).weaken (Nat.le_refl _) hle),hh.2⟩
-    case dict n ts vs =>
-      have hh := Val.ClosedList.rename_closed_scope h.2 hle hf
-      exact ⟨by simp only [Val.rename,types_rename_fixed h.1 hf,hh.1],(fun a ha => (h.1 a ha).weaken (Nat.le_refl _) hle),hh.2⟩
+    case dict n ts vs rs =>
+      have hh := Val.ClosedList.rename_closed_scope h.2.1 hle hf
+      exact ⟨by simp only [Val.rename,types_rename_fixed h.1 hf,hh.1],(fun a ha => (h.1 a ha).weaken (Nat.le_refl _) hle),hh.2,h.2.2⟩
     case list vs | setV vs =>
       have hh := Val.ClosedList.rename_closed_scope h hle hf
       exact ⟨by simp only [Val.rename,hh.1],hh.2⟩

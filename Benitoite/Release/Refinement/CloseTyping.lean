@@ -155,7 +155,7 @@ mutual
       exact .V_Con hcon (by simpa only [List.length_map] using hn) (hk.subst cap.env) hargs hh
         (by simpa only [substTyValues_eq_bind, Capture.closeTy, substTyValues, Ty.bind_data]
           using hc.substOk.annotation ha)
-    | .V_Dict (id := id) (ts := ts) hi hsat hts hk hargs htarget hv ha =>
+    | .V_Dict (id := id) (ts := ts) hi hsat hts hk hargs htarget hv ha hfit =>
       have ih0 := close_values_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       have hv' := ih0
@@ -169,7 +169,7 @@ mutual
       simp only [Capture.closeTy, Ty.bind_dict, Ty.subst_values_closed htarget] at ha' ⊢
       exact .V_Dict hi hsat'
         (by intro a ha; obtain ⟨b,hb,rfl⟩ := List.mem_map.mp ha; exact hc.substOk.annotation (hts b hb))
-        (hk.subst cap.env) hargs htarget hv' ha'
+        (hk.subst cap.env) hargs htarget hv' ha' hfit
     | .V_Super hv hclass hmem hdecl =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C

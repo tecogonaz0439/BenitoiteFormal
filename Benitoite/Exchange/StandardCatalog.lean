@@ -97,7 +97,7 @@ private def implementationRow (decls : List ImplEntry) (bodies : List BodyRow) (
   let some d := decls.find? (·.name == i.key) | throw s!"missing standard implementation: {i.key}"
   unless d.cls == i.cls do throw s!"standard implementation class mismatch: {i.key}"
   let sig : Benitoite.Release.Refinement.Surface.ImplSig :=
-    ⟨d.tparams.map (fun (e,k) => ⟨e,k⟩), d.dictParams, d.cls, ← d.target.toRelease⟩
+    ⟨d.tparams.map (fun (e,k) => ⟨e,k⟩), d.dictParams, d.cls, ← d.target.toRelease, []⟩
   let members ← i.methods.mapM fun (decl, key) => do
     let some row := bodies.find? (·.key == key) | throw s!"missing standard method body: {key}"
     let .inScope s _ := row.scope | throw s!"standard method has no body: {key}"

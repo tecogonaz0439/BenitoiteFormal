@@ -27,19 +27,20 @@ mutual
     | .clause scope i depth, a, .clause => match Γ[depth + scope.slot i]? with
       | some (some (.dict cl t)) => rawTyEq q.atoms (.dict cl t) a
       | _ => false
-    | .impl i ts ds, a, .impl gs => match D.impls i with
+    | .impl i ts ds xs, a, .impl gs => match D.impls i with
       | none => false
       | some d =>
-        let expected := Ty.dict d.cls (CheckFormation.substTy q ts [] d.target)
+        let expected := Ty.dict d.cls (CheckFormation.substTy q ts [] (openRangeTy q xs d.target))
         (rawTyEq q.atoms expected a &&
           (satAll q builtinSource sat C ts d.tparams &&
             (CheckOpenFormation.annotations q q.rangeKinds D.core C Γ (path ++ [0]) ts &&
               (CheckFormation.argsKinded q D.core C ts (List.replicate d.tparams.length .value) &&
                 ((d.dictTys.all (CheckFormation.wfTy q 0 d.tparams.length 0) &&
-                  CheckFormation.wfTy q 0 d.tparams.length 0 d.target) &&
+                  CheckFormation.wfTy q d.rparams.length d.tparams.length 0 d.target) &&
                   (dicts q D builtinSource sat C Γ (path ++ [1]) ds (d.dictTys.map (CheckFormation.substTy q ts [])) gs &&
                     CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [2]) expected)))))) &&
-          OpenRangeFormationCheck.ty q.atoms 0 d.target
+          (OpenRangeFormationCheck.ty q.atoms d.rparams.length d.target &&
+            (rangeArguments q.rangeKinds xs d.rparams && rangeSupport q.atoms xs))
     | .super d cl, a, .super owner t g => match D.classes owner with
       | none => false
       | some cd => rawTyEq q.atoms (.dict cl t) a &&
@@ -88,7 +89,7 @@ mutual
         rw [← he]
         exact .clause hj
       · cases h
-    | impl i ts ds =>
+    | impl i ts ds xs =>
       cases g <;> try cases h
       rename_i gs
       simp only [dict] at h
@@ -96,12 +97,15 @@ mutual
       · cases h
       · rename_i id hi
         have hpair := Bool.and_eq_true_iff.mp h
-        have hclosed := hpair.2
+        have htail := Bool.and_eq_true_iff.mp hpair.2
+        have hclosed := htail.1
+        have hxr := Bool.and_eq_true_iff.mp htail.2
         have h := hpair.1
         simp only [Bool.and_eq_true] at h
         have hid := hD.impls i id hi
-        have htarget := CheckFormation.substTy_support (q := q) (ts := ts) (es := []) hid.2 hd.1 (by simp)
-        have he := (rawTyEq_spec (a := .dict id.cls (CheckFormation.substTy q ts [] id.target)) htarget ha).mp h.1
+        have hopen := openRangeTy_checked (q := q) (xs := xs) hid.2 hxr.2
+        have htarget := CheckFormation.substTy_support (q := q) (ts := ts) (es := []) hopen.2 hd.1 (by simp)
+        have he := (rawTyEq_spec (a := .dict id.cls (CheckFormation.substTy q ts [] (openRangeTy q xs id.target))) htarget ha).mp h.1
         rw [← he]
         have hsub : ∀ b ∈ id.dictTys, CheckFormation.substTy q ts [] b = b.subst ts [] :=
           fun b hb => CheckFormation.substTy_eq (Ty.SupportList.iff.mp hid.1 b hb) hd.1 (by simp)
@@ -109,13 +113,13 @@ mutual
           List.map_congr_left hsub
         have hdt := dicts_sound hq hD hsat hΓ hd.2 (substTys_support hd.1 hid.1) hg h.2.2.2.2.2.1
         rw [hdts] at hdt
-        have hannot := CheckOpenFormation.annotation_sound (a := .dict id.cls (CheckFormation.substTy q ts [] id.target)) hq hΓ htarget h.2.2.2.2.2.2
-        rw [CheckFormation.substTy_eq hid.2 hd.1 (by simp)] at hannot ⊢
+        have hannot := CheckOpenFormation.annotation_sound (a := .dict id.cls (CheckFormation.substTy q ts [] (openRangeTy q xs id.target))) hq hΓ htarget h.2.2.2.2.2.2
+        rw [CheckFormation.substTy_eq hopen.2 hd.1 (by simp), hopen.1] at hannot ⊢
         refine .impl hi (satAll_sound hsat hd.1 h.2.1)
           (CheckOpenFormation.annotations_sound hq hΓ hd.1 h.2.2.1)
           (CheckFormation.argsKinded_sound hq.ctors h.2.2.2.1) ?_
           (CheckFormation.wfTy_sound hid.2 h.2.2.2.2.1.2)
-          (OpenRangeFormationCheck.ty_sound hid.2 hclosed) hdt hannot
+          (OpenRangeFormationCheck.ty_sound hid.2 hclosed) hdt hannot (rangeArguments_sound hxr.1)
         intro b hb
         exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hid.1 b hb)
           (List.all_eq_true.mp h.2.2.2.2.1.1 b hb)
@@ -432,7 +436,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
           (CheckOpenFormation.primScopedCheck q D.core signature &&
             ranges builtinSource admitsR b signature xs))) &&
         (decide (NamesWF signature.names signature.params) &&
-          ((admits b (TypeCtx.constraints C) (ts.map (Ty.normWith q.atoms)) && typeArguments q builtinSource ts) &&
+          ((admits b (TypeCtx.constraints C) (ts.map (Ty.normWith q.atoms)) && constraintTypeArguments q builtinSource ts) &&
             (CheckOpenAdmissible.primitiveAdmissibleCheck q caller C Γ.length signature ts es &&
               CheckOpenFormation.signatureInstance q q.rangeKinds D.core C Γ path t (TypeCtx.kinds signature.tparams) ts es))))
         (CheckFormation.instTel q t ts es) []

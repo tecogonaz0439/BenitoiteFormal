@@ -17,16 +17,24 @@ import Benitoite.Release.Refinement.Surface.Transport
 
 namespace Benitoite.Release.Refinement.Surface
 
+/-- 実装の対象型を、実装の範囲パラメータへ渡す閉じた範囲の列で具体化する（核の `ImplDecl.targetAt` と同じ形）。 -/
+noncomputable def ImplSig.targetAt (is : ImplSig) (rs : List RangeExpr) : Ty :=
+  match rs with | [] => is.target | _ => is.target.instR rs
+
+@[simp] theorem ImplSig.targetAt_nil (is : ImplSig) : is.targetAt [] = is.target := rfl
+
 mutual
-  /-- 01-12「Type classes」: 型検査が決めた辞書の型付け。V-Dict・受け取った辞書・節の辞書・V-Super の写しである。 -/
+  /-- 01-12「Type classes」: 型検査が決めた辞書の型付け。V-Dict・受け取った辞書・節の辞書・V-Super の写しである。
+  範囲文脈を持たないので、実装の範囲パラメータへは閉じた範囲の列を渡す。 -/
   inductive DictEv.HasType (D : Declarations) (B : Builtins) : TypeCtx → Ctx → DictEv → Ty → Prop
-    | impl {C Γ i ts ds is} :
+    | impl {C Γ i ts ds is rs} :
         D.impls i = some is → SatAll B C ts is.tparams → TypeAnnotations D.core C Γ ts →
         TypeArgsKinded D.core C ts (List.replicate is.tparams.length .value) →
-        (∀ a ∈ is.dictTys, a.WF 0 is.tparams.length 0) → is.target.WF 0 is.tparams.length 0 →
+        (∀ a ∈ is.dictTys, a.WF 0 is.tparams.length 0) → (is.targetAt rs).WF 0 is.tparams.length 0 →
         DictEv.HasTypes D B C Γ ds (is.dictTys.map (Ty.subst ts [])) →
-        Ty.Annotation D.core C Γ (.dict is.cls (is.target.subst ts [])) →
-        DictEv.HasType D B C Γ (.impl i ts ds) (.dict is.cls (is.target.subst ts []))
+        Ty.Annotation D.core C Γ (.dict is.cls ((is.targetAt rs).subst ts [])) →
+        RangesFit rs is.rparams →
+        DictEv.HasType D B C Γ (.impl i ts ds (rs.map RangeIx.fixed)) (.dict is.cls ((is.targetAt rs).subst ts []))
     | local {C Γ j cl τ} : Γ[j]? = some (some (.dict cl τ)) →
         DictEv.HasType D B C Γ (.local j) (.dict cl τ)
     | clause {C Γ s i depth cl τ} : Γ[depth + s.slot i]? = some (some (.dict cl τ)) →

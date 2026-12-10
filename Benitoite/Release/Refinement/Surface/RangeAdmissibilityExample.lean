@@ -185,11 +185,12 @@ theorem instantiated_body_rejected (op : OpPrim) {Q} :
   | done hm => exact instantiated_source_rejected op hm
 
 theorem realizes : declarations.Realizes program := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_⟩
   · intro f fd hf; cases hf
   · intro i id hi; cases hi
   · exact ⟨by simp [program], by intro key decl h; cases h⟩
   · intro f fd hf; cases hf
+  · intro i is hi; cases hi
 
 theorem code_sourceScoped (op : OpPrim) :
     (desugarBlock op .tail body).SourceScoped 1 0 0 0 := by

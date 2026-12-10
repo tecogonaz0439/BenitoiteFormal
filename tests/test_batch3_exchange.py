@@ -1,4 +1,4 @@
-"""corpus 21・table 10 の独立入力を六入口で比較する。"""
+"""corpus 22・table 10 の独立入力を六入口で比較する。"""
 import copy
 import json
 from pathlib import Path

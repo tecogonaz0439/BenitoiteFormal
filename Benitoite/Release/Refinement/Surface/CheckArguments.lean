@@ -27,7 +27,7 @@ structure TableSupport (s : List Atom) (D : Declarations) : Prop where
 mutual
   def DictSupport (s : List Atom) : DictEv → Prop
     | .local _ | .clause _ _ _ => True
-    | .impl _ ts ds => Ty.SupportList (· ∈ s) ts ∧ DictsSupport s ds
+    | .impl _ ts ds _ => Ty.SupportList (· ∈ s) ts ∧ DictsSupport s ds
     | .super d _ => DictSupport s d
   def DictsSupport (s : List Atom) : List DictEv → Prop
     | [] => True
@@ -91,11 +91,12 @@ mutual
     | .clause scope i depth, a, .clause => match Γ[depth + scope.slot i]? with
       | some (some (.dict cl t)) => rawTyEq q.atoms (.dict cl t) a
       | _ => false
-    | .impl i ts ds, a, .impl gs => match D.impls i with
+    | .impl i ts ds [], a, .impl gs => match D.impls i with
       | none => false
       | some d =>
         let expected := Ty.dict d.cls (CheckFormation.substTy q ts [] d.target)
-        rawTyEq q.atoms expected a &&
+        -- 範囲パラメータを持つ実装の辞書は、範囲文脈を持つ検査（CheckOpenArguments.dict）で検査する。
+        d.rparams.isEmpty && rawTyEq q.atoms expected a &&
           (satAll q.atoms sat C ts d.tparams &&
             (CheckFormation.annotations q D.core C Γ (path ++ [0]) ts &&
               (CheckFormation.argsKinded q D.core C ts (List.replicate d.tparams.length .value) &&
@@ -151,14 +152,19 @@ mutual
         rw [← he]
         exact .clause hj
       · cases h
-    | impl i ts ds =>
+    | impl i ts ds xs =>
+      cases xs with
+      | cons x xs => cases g <;> simp [dict] at h
+      | nil =>
       cases g <;> try cases h
       rename_i gs
       simp only [dict] at h
       split at h
       · cases h
       · rename_i id hi
-        simp only [Bool.and_eq_true] at h
+        simp only [Bool.and_eq_true, List.isEmpty_iff] at h
+        obtain ⟨⟨hrp, h0⟩, h⟩ := h
+        replace h := And.intro h0 h
         have hid := hD.impls i id hi
         have htarget := CheckFormation.substTy_support (q := q) (ts := ts) (es := []) hid.2 hd.1 (by simp)
         have he := (rawTyEq_spec (a := .dict id.cls (CheckFormation.substTy q ts [] id.target)) htarget ha).mp h.1
@@ -171,10 +177,10 @@ mutual
         rw [hdts] at hdt
         have hannot := CheckFormation.annotation_sound (a := .dict id.cls (CheckFormation.substTy q ts [] id.target)) hq hΓ htarget h.2.2.2.2.2.2
         rw [CheckFormation.substTy_eq hid.2 hd.1 (by simp)] at hannot ⊢
-        refine .impl hi (satAll_sound hsat hd.1 h.2.1)
+        refine .impl (rs := []) hi (satAll_sound hsat hd.1 h.2.1)
           (CheckFormation.annotations_sound hq hΓ hd.1 h.2.2.1)
           (CheckFormation.argsKinded_sound hq.ctors h.2.2.2.1) ?_
-          (CheckFormation.wfTy_sound hid.2 h.2.2.2.2.1.2) hdt hannot
+          (CheckFormation.wfTy_sound hid.2 h.2.2.2.2.1.2) hdt hannot (RangesFit.nil_iff.mpr hrp)
         intro b hb
         exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hid.1 b hb)
           (List.all_eq_true.mp h.2.2.2.2.1.1 b hb)
@@ -223,7 +229,7 @@ private theorem congr2 {α β γ : Type} (f : α → β → γ) {a a' : α} {b b
 mutual
   /-- 実引数の案内が参照する値に現れる型の支持。 -/
   def ValueSupport (s : List Atom) : Val → Prop
-    | .con _ ts vs | .dict _ ts vs => Ty.SupportList (· ∈ s) ts ∧ ValuesSupport s vs
+    | .con _ ts vs | .dict _ ts vs _ => Ty.SupportList (· ∈ s) ts ∧ ValuesSupport s vs
     | .list vs => ValuesSupport s vs
     | .super v _ => ValueSupport s v
     | _ => True
@@ -254,7 +260,7 @@ mutual
     | .var i, .var j => decide (i = j)
     | .const c, .const d => decide (c = d)
     | .list vs, .list ws => valuesEq s vs ws
-    | .dict i ts vs, .dict j us ws => decide (i = j) && (tysEq s ts us && valuesEq s vs ws)
+    | .dict i ts vs rs, .dict j us ws qs => decide (i = j) && (tysEq s ts us && (valuesEq s vs ws && decide (rs = qs)))
     | .super v c, .super w d => decide (c = d) && valueEq s v w
     | _, _ => false
   def valuesEq (s : List Atom) : List Val → List Val → Bool
@@ -276,10 +282,10 @@ mutual
     | list vs =>
       cases w <;> simp only [valueEq, Bool.false_eq_true] at h
       exact congrArg Val.list (valuesEq_sound hv hw h)
-    | dict i ts vs =>
+    | dict i ts vs rs =>
       cases w <;> simp only [valueEq, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨rfl, ht, hvw⟩ := h
-      exact congr2 (Val.dict i) (tysEq_sound hv.1 hw.1 ht) (valuesEq_sound hv.2 hw.2 hvw)
+      obtain ⟨rfl, ht, hvw, rfl⟩ := h
+      rw [tysEq_sound hv.1 hw.1 ht, valuesEq_sound hv.2 hw.2 hvw]
     | super v cl =>
       cases w <;> simp only [valueEq, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
       exact congr2 Val.super (valueEq_sound hv hw h.2) h.1
@@ -302,7 +308,7 @@ mutual
     cases d with
     | «local» _ | clause _ _ _ => trivial
     | super d cl => exact dict_value_support (d := d) hd k
-    | impl i ts ds =>
+    | impl i ts ds xs =>
       refine ⟨?_, dict_values_support hd.2 k⟩
       apply Ty.SupportList.iff.mpr
       intro a ha

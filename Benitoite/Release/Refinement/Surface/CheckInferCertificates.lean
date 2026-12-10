@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.Surface.CheckInput
 import Benitoite.Release.Refinement.Surface.CheckDiagnostics
 import Benitoite.Release.Refinement.Surface.CheckPropositional
 import Benitoite.Release.Refinement.Surface.CheckValueBinding
+import Benitoite.Release.Refinement.Surface.CheckOpenRangeSupport
 
 /-!
 # ソースと署名からの検査用証明書の構成
@@ -372,10 +373,12 @@ mutual
         guard (i < scope.dictCount)
         let a ← (Γ[depth + scope.slot i]?).join
         pure (a, .clause)
-    | .impl i ts ds => do
+    | .impl i ts ds xs => do
         let id ← q.D.impls i
         let gs ← inferDicts q C Γ (path ++ [0]) ds
-        pure (.dict id.cls (CheckFormation.substTy q.formation ts [] id.target), .impl gs)
+        -- 範囲パラメータを持つ実装の対象型は、辞書の範囲の列で置き換える（OpenSurface.ImplSig.targetOpen）。
+        let target := CheckOpenArguments.openRangeTy q.formation xs id.target
+        pure (.dict id.cls (CheckFormation.substTy q.formation ts [] target), .impl gs)
     | .super d s => do
         let (.dict owner a, g) ← inferDict q C Γ (path ++ [0]) d | none
         pure (.dict s a, .super owner a g)
@@ -403,9 +406,10 @@ def inferHeadGuide (q : Check.Input) (C : TypeCtx) (Γ : Ctx) (path : List Nat) 
 mutual
   private def valueDictionary (k : Nat) : Val → Option DictEv
     | .var j => if k ≤ j then some (.local (j-k)) else none
-    | .dict i ts vs => do
+    -- 範囲の列は値の束縛に依らないので、そのまま辞書の根拠へ戻す（`DictEv.toVal` の逆）。
+    | .dict i ts vs rs => do
         let ds ← valuesDictionaries k vs
-        pure (.impl i (ts.map (fun a => a.renameValues (unshiftValue k 0))) ds)
+        pure (.impl i (ts.map (fun a => a.renameValues (unshiftValue k 0))) ds rs)
     | .super d c => do
         let d ← valueDictionary k d
         pure (.super d c)

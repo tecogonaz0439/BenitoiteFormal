@@ -7,7 +7,7 @@ mutual
     | .pathBases _ | .checkedAt _ _ _ _ | .atError _ | .externalHandle _ _ |
         .closure _ _ | .checked _ | .checkedRequest _ _ | .loc _ => False
     | .lam _ _ body | .dependentLam _ body => body.Source
-    | .con _ _ vs | .dict _ _ vs | .list vs | .setV vs => sourceVals vs
+    | .con _ _ vs | .dict _ _ vs _ | .list vs | .setV vs => sourceVals vs
     | .mapV ks vs => sourceVals ks ∧ sourceVals vs
     | .super v _ => v.Source
     | _ => True

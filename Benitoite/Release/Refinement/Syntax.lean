@@ -159,8 +159,9 @@ mutual
     | setV (elems : List Val)
     /-- バイト列 `bytes(k1, …, kn)`。ki は `Byte` の値（`Const.byte` と同じく自然数で表す）。 -/
     | bytesV (bs : List Nat)
-    /-- 実装の辞書 `I[T̄](V̄)`。 -/
-    | dict (i : ImplName) (tys : List Ty) (args : List Val)
+    /-- 実装の辞書 `I[T̄; R̄](V̄)`。`rs` は実装の範囲パラメータへ渡す範囲の列であり、範囲パラメータを持たない実装では
+    空である。 -/
+    | dict (i : ImplName) (tys : List Ty) (args : List Val) (rs : List RangeIx := [])
     /-- 上位の型クラスの辞書 `V↑S`。 -/
     | super (v : Val) (s : ClassName)
     /-- 検査済みの対象。対象自身に型や値の自由変数はない（設計書 01-12「Syntax」）。 -/
@@ -345,6 +346,9 @@ structure ImplDecl where
   target : Ty
   supers : ClassName → Option Val
   methods : MethName → Option Comp
+  /-- 実装の範囲パラメータの種類 ρ̄（`impl I[β̄; ρ̄]`）。対象型 τ と上位の辞書 U は範囲変数 `0..k-1`（k は ρ̄ の個数）で
+  ρ̄ を読む。メソッドの本体の中では、メソッド自身の範囲パラメータが `0..m-1`、実装の範囲パラメータが `m..m+k-1` である。 -/
+  rparams : List Scope.Domain.Kind := []
 
 /-- 辞書の引数 d̄ の型 `Dict[Cl', β']` の並び。 -/
 def ImplDecl.dictTys (id : ImplDecl) : List Ty :=

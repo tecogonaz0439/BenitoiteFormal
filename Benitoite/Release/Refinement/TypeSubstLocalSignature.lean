@@ -5,6 +5,22 @@ import Benitoite.Release.Refinement.RangeSourceProperties
 
 /-! # 局所署名と外側の型・行の置換（設計書 01-12「Typing rules」） -/
 namespace Benitoite.Release.Refinement
+
+/-- 実装の範囲パラメータを適格な閉じた範囲で具体化した対象型は、範囲の深さ 0 の上限を持つ。 -/
+theorem ImplDecl.Scoped.target_at_source {P : Program} {id : ImplDecl} {rs : List RangeExpr}
+    (h : id.Scoped P) (hr : RangesFit rs id.rparams) :
+    (id.targetAt rs).SourceScoped 0 id.tparams.length 0 0 := by
+  cases rs with
+  | nil =>
+    have hk : id.rparams.length = 0 := by simpa using hr.1.symm
+    simpa only [ImplDecl.targetAt, hk] using h.2.1
+  | cons r rs => exact h.2.1.instR hr.1 hr.2.2
+
+/-- 実装の範囲パラメータを適格な閉じた範囲で具体化した対象型は、範囲について閉じる。 -/
+theorem ImplDecl.Scoped.target_at_rangesScoped {P : Program} {id : ImplDecl} {rs : List RangeExpr}
+    (h : id.Scoped P) (hr : RangesFit rs id.rparams) : (id.targetAt rs).RangesScoped 0 :=
+  (h.target_at_source hr).2.2
+
 set_option maxHeartbeats 2000000
 
 private theorem substAtoms_rowfree (es : List Eff) (a : Atom → Bool)

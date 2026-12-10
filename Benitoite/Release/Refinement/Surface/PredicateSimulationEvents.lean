@@ -8,7 +8,7 @@ mutual
   /-- 事象に現れる値に、ラムダと閉包が含まれないことを調べる。 -/
   def closureFree : Val → Bool
     | .lam .. | .dependentLam .. | .closure .. => false
-    | .con _ _ vs | .list vs | .setV vs | .dict _ _ vs => closureFreeList vs
+    | .con _ _ vs | .list vs | .setV vs | .dict _ _ vs _ => closureFreeList vs
     | .mapV keys values => closureFreeList keys && closureFreeList values
     | .super v _ | .checkedRequest _ v => closureFree v
     | .checkedAt _ _ _ v => closureFreeOption v

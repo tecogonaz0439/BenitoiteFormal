@@ -30,6 +30,7 @@ partial def dictionaryFeatures (j : Json) : List String :=
   | .ok (.local _) => ["DictEv.local"]
   | .ok (.super d _) => "DictEv.super" :: dictionaryFeatures (toJson d)
   | .ok (.impl _ _ ds) => "DictEv.impl" :: ds.flatMap (fun d => dictionaryFeatures (toJson d))
+  | .ok (.implRanges _ _ ds _) => "DictEv.implRanges" :: ds.flatMap (fun d => dictionaryFeatures (toJson d))
   | .error _ => []
 
 partial def expressionFeatures : Json → List String

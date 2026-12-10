@@ -70,14 +70,14 @@ theorem accessor_binderPath (c : ConName) (cd : ConDecl) (k : Nat) (hk : k < cd.
 /-- 実装の宣言の有効範囲。核の実装の有効範囲と同じ欄を、表層の本体と辞書の根拠で述べる。 -/
 def ImplDecl.Scoped (D : Declarations) (id : ImplDecl) : Prop :=
   (∀ p ∈ id.dictParams, p.2 < id.tparams.length) ∧
-    id.target.SourceScoped 0 id.tparams.length 0 0 ∧
-    Ty.Annotation D.core (TypeCtx.values id.tparams) [] id.target ∧
+    id.target.SourceScoped id.rparams.length id.tparams.length 0 0 ∧
+    Ty.AnnotationR D.core id.rparams (TypeCtx.values id.tparams) [] id.target ∧
     TypeAnnotations D.core (TypeCtx.values id.tparams) [] id.dictTys ∧
     (∀ a ∈ id.dictTys, a.HasKind D.core (List.replicate id.tparams.length .value) .value) ∧
-    (∀ s u, id.supers s = some u → u.Scoped id.tparams.length 0 id.dictTys.length) ∧
+    (∀ s u, id.supers s = some u → u.Scoped id.tparams.length 0 id.dictTys.length (nr := id.rparams.length)) ∧
     (∀ cd m ms body, D.classes id.cls = some cd → cd.methods m = some ms → id.methods m = some body →
       body.Scoped (ms.tparams.length + id.tparams.length) ms.neffs (id.dictTys.length + ms.params.length)
-        (nr := ms.rkinds.length))
+        (nr := ms.rkinds.length + id.rparams.length))
 
 /-- 表層のプログラムの整形式。型の宣言の整形式は宣言の表のプログラムで述べる（関数の定義と実装の本体を持たない）。 -/
 structure Program.WellFormed (p : Program) : Prop where
@@ -201,7 +201,7 @@ theorem desugarProgram_ranges_no_ranges {op : OpPrim} {p : Program} {f d}
 
 theorem declarationsFor_realizes {op : OpPrim} {p : Program} (hwf : p.WellFormed) (v : CoverageView) :
     (p.declarationsFor v).Realizes (desugarProgram op p) := by
-  refine ⟨declarationsFor_sameTypes op p v, ?_, ?_, hwf.types.external.sameTypes (declarationsFor_sameTypes op p closedView), ?_⟩
+  refine ⟨declarationsFor_sameTypes op p v, ?_, ?_, hwf.types.external.sameTypes (declarationsFor_sameTypes op p closedView), ?_, ?_⟩
   · intro f fd hf
     simp only [Program.declarationsFor, Program.lookupFun] at hf
     simp only [desugarProgram, Program.lookupFun]
@@ -240,6 +240,12 @@ theorem declarationsFor_realizes {op : OpPrim} {p : Program} (hwf : p.WellFormed
     exact ⟨desugarImpl op id, by simp [desugarProgram, hid], rfl, rfl, rfl, rfl⟩
   · intro f fd hf d hd
     exact desugarProgram_ranges hf hd
+  · intro i is hi id' hid'
+    simp only [Program.declarationsFor, Option.map_eq_some_iff] at hi
+    obtain ⟨id, hid, rfl⟩ := hi
+    simp only [desugarProgram, hid, Option.map_some, Option.some.injEq] at hid'
+    subst hid'
+    rfl
 
 theorem BodyTy.scoped_ranges {D op Q C Γ Φ t body ne nr} (h : BodyTy D B op Q C Γ Φ t body)
     (hs : body.Scoped C.length ne (Γ.length + telBinders t) (nr := nr)) :
@@ -433,11 +439,11 @@ theorem desugar_typed {p : Program} {B : Builtins} {opPrim : OpPrim}
     obtain ⟨sid, hsid, rfl⟩ := hid
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hwf.impls i sid hsid
     obtain ⟨cd0, hcd0, -, -, -, -, hbodies, -⟩ := hwt.impls i sid hsid
-    refine ⟨h1, h2, h3.sameTypes hS, h4.sameTypes hS, fun a ha => (h5 a ha).sameTypes hS, ?_, ?_⟩
+    refine ⟨h1, h2, ⟨h3.wf, h3.sorted, h3.declared.sameTypes hS⟩, h4.sameTypes hS, fun a ha => (h5 a ha).sameTypes hS, ?_, ?_⟩
     · intro s u hu
       simp only [desugarImpl, Option.map_eq_some_iff] at hu
       obtain ⟨d, hd, rfl⟩ := hu
-      exact DictEv.Scoped.toVal (h6 s d hd)
+      exact DictEv.Scoped.toVal_ranges (h6 s d hd)
     · intro cd m ms body hcd hms hbody
       simp only [desugarImpl, Option.map_eq_some_iff] at hbody
       obtain ⟨sb, hsb, rfl⟩ := hbody
@@ -448,9 +454,8 @@ theorem desugar_typed {p : Program} {B : Builtins} {opPrim : OpPrim}
       rw [hsb] at hsb'
       cases hsb'
       have hlen : ∀ k, telBinders (Tel.shiftV k 0
-          (Tel.bind (typeEnvAt ms.tparams.length [sid.target] []) ms.tel)) = ms.params.length := by
-        intro k
-        rw [telBinders_shiftV, telBinders_bind, MethSig.tel, telBinders_signatureTel _ _ _ _ hn.1]
+          (Tel.bind (typeEnvAt ms.tparams.length [implMethodTarget sid.rparams sid.target ms] []) ms.tel)) =
+            ms.params.length := fun k => telBinders_implMethodTel k _ _ ms hn
       have h := hbt.scoped (ne := ms.neffs) (by
         simpa [hlen, bindParams, TypeCtx.values, ImplSig.dictTys] using h7 cd0 m ms sb hcd0 hms hsb)
       simpa [hlen, bindParams, TypeCtx.values, ImplSig.dictTys, ImplDecl.dictTys, desugarImpl] using h
@@ -463,6 +468,7 @@ theorem desugar_typed {p : Program} {B : Builtins} {opPrim : OpPrim}
   · intro i id hid
     simp only [desugarProgram, Option.map_eq_some_iff] at hid
     obtain ⟨sid, hsid, rfl⟩ := hid
-    exact (hwt.impls i sid hsid).desugar (fun v => hR v) (hR closedView) hA
+    exact (hwt.impls i sid hsid).desugar (fun v => hR v) (hR closedView) hA (hwf.impls i sid hsid).2.1.2.2
+      (fun cd hcd m ms hms => MethSig.Scoped.tel_rangesScoped ((hT.classes _ cd hcd) m ms hms))
 
 end Benitoite.Release.Refinement.Surface

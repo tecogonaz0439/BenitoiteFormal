@@ -89,7 +89,8 @@ structure ClauseScope where
 
 /-- 01-12「Type classes」: 型検査が決めた辞書。節の所属を普通の局所番号と区別する。 -/
 inductive DictEv where
-  | impl (i : ImplName) (tys : List Ty) (args : List DictEv)
+  /-- 実装の辞書。`ranges` は実装の範囲パラメータへ渡す範囲（呼出し元の範囲変数か閉じた範囲）の列である。 -/
+  | impl (i : ImplName) (tys : List Ty) (args : List DictEv) (ranges : List RangeIx := [])
   | local (j : Nat)
   /-- depth は節の内側で追加した値束縛の数。所属は内側のラムダでも保つ。 -/
   | clause (scope : ClauseScope) (constraint : Nat) (depth : Nat := 0)
@@ -293,6 +294,8 @@ structure ImplSig where
   dictParams : List (ClassName × Nat)
   cls : ClassName
   target : Ty
+  /-- 実装の範囲パラメータの種類（`implement[range R: k]`）。対象型は範囲変数 `0..k-1` でこれを読む。 -/
+  rparams : List Scope.Domain.Kind := []
 
 /-- 型の別名の宣言。型パラメータ・値引数（篩の項に現れる種類の値）・範囲パラメータを持ち、本体は篩付きの型である。
 本体は値引数を値変数（最後の値引数が番号 0）、範囲パラメータを範囲の変数として読む。 -/

@@ -48,6 +48,11 @@ mutual
       let ts ← FormationTypes.formedTys atoms ts
       let ds ← formedDicts atoms ds
       return ⟨.impl key ts.val ds.val, ts.property, ds.property⟩
+    | .implRanges key ts ds rs =>
+      if rs.isEmpty then throw "implementation dictionary ranges must be nonempty"
+      let ts ← FormationTypes.formedTys atoms ts
+      let ds ← formedDicts atoms ds
+      return ⟨.impl key ts.val ds.val rs, ts.property, ds.property⟩
     | .local i => return ⟨.local i, trivial⟩
     | .clause outer arity count i depth => return ⟨.clause ⟨outer, arity, count⟩ i depth, trivial⟩
     | .super d cls =>

@@ -52,7 +52,7 @@ mutual
     | .mapV ks vs => .mapV (values ρ ks) (values ρ vs)
     | .setV vs => .setV (values ρ vs)
     | .bytesV bs => .bytesV bs
-    | .dict i ts vs => .dict i ts (values ρ vs)
+    | .dict i ts vs rs => .dict i ts (values ρ vs) rs
     | .super v s => .super (value ρ v) s
     | .externalRef f ts => .externalRef f ts
     | .externalHandle h ts => .externalHandle h ts

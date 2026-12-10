@@ -18,4 +18,4 @@ coverageは関数型内のFail、レコードのパターン、Characterの全�
 python3 -B tests/test_batch2_exchange.py
 ```
 
-操作と失敗の局所Rust出力は、同じコマンドに `--rust-dir ../Benitoite/target/formal-batch2-op` または `--rust-dir ../Benitoite/target/formal-batch2-failure`（隣の処理系の作業ツリーの出力） を付けて読む。このオプションはcorpus 21・table 10・網羅性 8 の5形式を必須とし、Cargoを起動しない。
+操作と失敗の局所Rust出力は、同じコマンドに `--rust-dir ../Benitoite/target/formal-batch2-op` または `--rust-dir ../Benitoite/target/formal-batch2-failure`（隣の処理系の作業ツリーの出力） を付けて読む。このオプションはcorpus 22・table 10・網羅性 8 の5形式を必須とし、Cargoを起動しない。

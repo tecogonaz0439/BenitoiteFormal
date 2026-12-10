@@ -125,7 +125,7 @@ def input_expected(state, phases=(), skipped=0, definitions=1):
 
 
 def corpus(profile, definitions):
-    return dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=18,
+    return dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=19,
                 traversalVersion=1, profile=profile, inputs=[input_of(d) for d in definitions])
 
 
@@ -478,7 +478,7 @@ def exercise_source(runner, directory):
         del definition_rows(changed)[0]['expected'][field]
         refused = runner.invoke('source-missing-'+field, 'analyze', changed, 2, field)
         assert not refused['accepted']
-    old_surface = dict(point, surfaceVersion=17)
+    old_surface = dict(point, surfaceVersion=18)
     runner.invoke('source-old-surface', 'analyze', old_surface, 2, 'unsupported Surface version')
     assert len(r['inputs']) == len(records)
     arithmetic, declarations, heads = set(), set(), dict(primName=0, funName=0)

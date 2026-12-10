@@ -23,11 +23,15 @@ structure Declarations.Realizes (D : Declarations) (P : Refinement.Program) : Pr
   externalWF : P.ExternalWF
   /-- 宣言の表にある関数と対応する核の関数は、範囲パラメータの種類列が一致する。 -/
   ranges : ∀ f fd, D.funs f = some fd → ∀ d, P.defs f = some d → d.rkinds = fd.rangeParams
+  /-- 宣言の表にある実装と対応する核の実装は、範囲パラメータの種類列が一致する。 -/
+  implRanges : ∀ i is, D.impls i = some is → ∀ id, P.impls i = some id → id.rparams = is.rparams
 
 /-- 範囲パラメータを持たない核では、宣言の対応は型・関数・実装・外部宣言の四条件と同値である。 -/
 theorem Declarations.realizes_no_ranges {D : Declarations}
     (hr : ∀ f d, P.defs f = some d → d.rkinds = [])
-    (hs : ∀ f fd, D.funs f = some fd → fd.rangeParams = []) :
+    (hs : ∀ f fd, D.funs f = some fd → fd.rangeParams = [])
+    (hir : ∀ i id, P.impls i = some id → id.rparams = [])
+    (his : ∀ i is, D.impls i = some is → is.rparams = []) :
     D.Realizes P ↔ D.core.SameTypes P ∧
       (∀ f fd, D.funs f = some fd → ∃ d, P.defs f = some d ∧ d.tparams = fd.tparams ∧
         d.neffs = fd.neffs ∧ d.names = fd.coreNames ∧ d.params = fd.coreParams ∧ d.ret = fd.ret ∧ d.eff = fd.eff) ∧
@@ -36,7 +40,8 @@ theorem Declarations.realizes_no_ranges {D : Declarations}
   constructor
   · intro h; exact ⟨h.types, h.funs, h.impls, h.externalWF⟩
   · rintro ⟨ht, hf, hi, he⟩
-    exact ⟨ht, hf, hi, he, fun f fd hf d hd => (hr f d hd).trans (hs f fd hf).symm⟩
+    exact ⟨ht, hf, hi, he, fun f fd hf d hd => (hr f d hd).trans (hs f fd hf).symm,
+      fun i is hi id hid => (hir i id hid).trans (his i is hi).symm⟩
 
 theorem Declarations.Realizes.cons {D : Declarations} (h : D.Realizes P) : D.cons = P.cons := h.types.cons
 theorem Declarations.Realizes.ops {D : Declarations} (h : D.Realizes P) : D.ops = P.ops := h.types.ops
@@ -75,13 +80,17 @@ mutual
   theorem DictEv.HasType.core {D Ψ Γ Φ d a} (h : DictEv.HasType D B C Γ d a) (hR : D.Realizes P) :
       HasTypeVQ P B Ψ Q C Γ Φ d.toVal a := by
     match h with
-    | .impl (is := is) hi hs ht hk hw ht' hds ha =>
+    | .impl (is := is) (rs := rs) hi hs ht hk hw ht' hds ha hfit =>
       obtain ⟨id, hid, htp, hdp, hcl, htg⟩ := hR.impls _ is hi
+      have hrp : id.rparams = is.rparams := hR.implRanges _ is hi id hid
       have hdt : id.dictTys = is.dictTys := by simp only [ImplDecl.dictTys, ImplSig.dictTys, hdp]
+      have hta : id.targetAt rs = is.targetAt rs := by
+        cases rs <;> simp only [ImplDecl.targetAt, ImplSig.targetAt, htg]
       simp only [DictEv.toVal]
-      rw [← hcl, ← htg]
+      rw [← hcl, ← hta]
       refine .V_Dict hid (htp ▸ hs) (ht.sameTypes hR.types) (htp ▸ hk.sameTypes hR.types)
-        (by rw [hdt, htp]; exact hw) (by rw [htp, htg]; exact ht') ?_ (by rw [hcl, htg]; exact ha.sameTypes hR.types)
+        (by rw [hdt, htp]; exact hw) (by rw [htp, hta]; exact ht') ?_ (by rw [hcl, hta]; exact ha.sameTypes hR.types)
+        (hrp ▸ hfit)
       rw [hdt]; exact DictEv.HasTypes.core hds hR
     | .local hj => exact .V_Var hj (by intro b t e; simp [Ty.core])
     | .clause hj => exact .V_Var hj (by intro b t e; simp [Ty.core])

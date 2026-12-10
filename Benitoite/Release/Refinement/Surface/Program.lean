@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.Surface.Property1
 import Benitoite.Release.Refinement.Surface.OpenSurfaceProperty1
+import Benitoite.Release.Refinement.Surface.ImplRanges
 
 /-!
 # 表層のプログラムの型付けと、定義・実装の型の保存
@@ -57,8 +58,15 @@ def Def.WellTyped (D : Declarations) (B : Builtins) (opPrim : OpPrim) (d : Def) 
 /-- 本体のソース照合だけに使う view を替えた宣言の表。 -/
 def Declarations.withView (D : Declarations) (view : CoverageView) : Declarations := { D with view := view }
 
+/-- 上位の辞書の型付け。範囲パラメータを持つ実装では、実装の範囲パラメータを範囲文脈に置く。 -/
+def ImplDecl.SuperTyped (D : Declarations) (B : Builtins) (id : ImplDecl) (u : DictEv) (s : ClassName) : Prop :=
+  match id.rparams with
+  | [] => DictEv.HasType D B (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target)
+  | ks => OpenSurface.DictEv.HasType D B ks (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target)
+
 /-- 実装の型付け。核の実装の型付けと同じ欄を、表層の本体と辞書の根拠で述べる。メソッドの本体はメソッドごとの
-view で型付ける。 -/
+view で型付ける。範囲パラメータを持つ実装（`implement[range R: k] C[O[R]]`）では、メソッドの本体を、メソッド自身の範囲
+パラメータの外側に実装の範囲パラメータを置いた範囲文脈で一度だけ型付ける。 -/
 def ImplDecl.WellTyped (D : Declarations) (B : Builtins) (opPrim : OpPrim) (id : ImplDecl)
     (views : MethName → CoverageView := fun _ => D.view) : Prop :=
   ∃ cd, D.classes id.cls = some cd ∧
@@ -68,15 +76,17 @@ def ImplDecl.WellTyped (D : Declarations) (B : Builtins) (opPrim : OpPrim) (id :
     TypeAnnotations D.core (TypeCtx.values id.tparams) [] id.dictTys ∧
     (∀ m ms, cd.methods m = some ms → ∃ body, id.methods m = some body ∧
       NamesWF ms.names ms.params ∧
-      BodyTyR (D.withView (views m)) B opPrim (QTel ms.tel) ms.rkinds (ms.tparams ++ TypeCtx.values id.tparams)
+      BodyTyR (D.withView (views m)) B opPrim (QTel ms.tel) (implMethodRanges id.rparams ms)
+        (ms.tparams ++ TypeCtx.values id.tparams)
         (bindParams [] (id.dictTys.map (Ty.shift ms.tparams.length 0))) []
-        (Tel.shiftV id.dictTys.length 0 (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)) body) ∧
-    (∀ s ∈ cd.supers, ∃ u, id.supers s = some u ∧
-      DictEv.HasType D B (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target))
+        (Tel.shiftV id.dictTys.length 0
+          (Tel.bind (typeEnvAt ms.tparams.length [implMethodTarget id.rparams id.target ms] []) ms.tel)) body) ∧
+    (∀ s ∈ cd.supers, ∃ u, id.supers s = some u ∧ id.SuperTyped D B u s)
 
 /-- 選んだ実装の全メソッドが範囲を束縛しなければ、空文脈の二つの本体の判断へ戻る。 -/
 theorem ImplDecl.wellTyped_no_ranges {D B op id views}
-    (hkr : ∀ cd, D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = []) :
+    (hkr : ∀ cd, D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = [])
+    (hik : id.rparams = []) :
     ImplDecl.WellTyped D B op id views ↔
   ∃ cd, D.classes id.cls = some cd ∧
     (∀ m, (id.methods m).isSome = (cd.methods m).isSome) ∧
@@ -93,17 +103,22 @@ theorem ImplDecl.wellTyped_no_ranges {D B op id views}
         (Tel.shiftV id.dictTys.length 0 (Tel.bind (typeEnvAt ms.tparams.length [id.target] []) ms.tel)) body)) ∧
     (∀ s ∈ cd.supers, ∃ u, id.supers s = some u ∧
       DictEv.HasType D B (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target)) := by
+  have hsup : ∀ u s, id.SuperTyped D B u s ↔
+      DictEv.HasType D B (TypeCtx.values id.tparams) (bindParams [] id.dictTys) u (.dict s id.target) := by
+    intro u s; simp only [ImplDecl.SuperTyped, hik]
   constructor
-  · rintro ⟨cd, hc, hm, hs, hk, ht, hb, hsup⟩
-    refine ⟨cd, hc, hm, hs, hk, ht, ?_, hsup⟩
+  · rintro ⟨cd, hc, hm, hs, hk, ht, hb, hsu⟩
+    refine ⟨cd, hc, hm, hs, hk, ht, ?_, fun s hsm => (hsu s hsm).imp fun u hu => ⟨hu.1, (hsup u s).mp hu.2⟩⟩
     intro m ms hms
     obtain ⟨body, hbody, hn, hbt⟩ := hb m ms hms
-    exact ⟨body, hbody, hn, by simpa only [hkr cd hc m ms hms, bodyTyR_nil] using hbt⟩
-  · rintro ⟨cd, hc, hm, hs, hk, ht, hb, hsup⟩
-    refine ⟨cd, hc, hm, hs, hk, ht, ?_, hsup⟩
+    exact ⟨body, hbody, hn, by
+      simpa only [implMethodRanges, implMethodTarget, hik, hkr cd hc m ms hms, bodyTyR_nil] using hbt⟩
+  · rintro ⟨cd, hc, hm, hs, hk, ht, hb, hsu⟩
+    refine ⟨cd, hc, hm, hs, hk, ht, ?_, fun s hsm => (hsu s hsm).imp fun u hu => ⟨hu.1, (hsup u s).mpr hu.2⟩⟩
     intro m ms hms
     obtain ⟨body, hbody, hn, hbt⟩ := hb m ms hms
-    exact ⟨body, hbody, hn, by simpa only [hkr cd hc m ms hms, bodyTyR_nil] using hbt⟩
+    exact ⟨body, hbody, hn, by
+      simpa only [implMethodRanges, implMethodTarget, hik, hkr cd hc m ms hms, bodyTyR_nil] using hbt⟩
 
 theorem BodyTy.desugar {D op Q C Γ Φ t body} (h : BodyTy D B op Q C Γ Φ t body) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) :
@@ -138,26 +153,68 @@ theorem Def.WellTyped.desugar {D op d} (h : Def.WellTyped D B op d) (hR : D.Real
   exact ⟨hn, hk.sameTypes hR.types, ⟨ha.wf, ha.sorted, ha.declared.sameTypes hR.types⟩,
     hb.desugar hR hA⟩
 
+private theorem desugar_targetAt (op : OpPrim) (id : ImplDecl) (rs : List RangeExpr) :
+    (desugarImpl op id).targetAt rs = rangeTy rs id.target := by
+  cases rs <;> rfl
+
 theorem ImplDecl.WellTyped.desugar {D op id views} (h : ImplDecl.WellTyped D B op id views)
     (hR : ∀ v, (D.withView v).Realizes P) (hD : D.Realizes P)
-    (hA : Builtins.ValueAssumptions P B) :
+    (hA : Builtins.ValueAssumptions P B)
+    (htg : id.target.RangesScoped id.rparams.length)
+    (hcls : ∀ cd, D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms →
+      ms.tel.RangesScoped ms.rkinds.length) :
     Refinement.ImplDecl.WellTyped P B (desugarImpl op id) := by
   obtain ⟨cd, hc, hm, hs, hk, ht, hb, hsup⟩ := h
   have hdt : (desugarImpl op id).dictTys = id.dictTys := rfl
   refine ⟨cd, hD.classes ▸ hc, fun m => by simpa [desugarImpl] using hm m, fun s => by simpa [desugarImpl] using hs s,
-    hk.sameTypes hD.types, ht.sameTypes hD.types, ?_, ?_⟩
+    ?_, ht.sameTypes hD.types, ?_, ?_⟩
+  · intro rsI _
+    rw [desugar_targetAt]
+    have hk' := hk.sameTypes hD.types
+    cases rsI with
+    | nil => exact hk'
+    | cons r rs => exact (hk'.rawMapRanges (rangeAt 0 (r :: rs))).norm
   · intro m ms hms
     obtain ⟨body, hbody, hn, hbt⟩ := hb m ms hms
-    exact ⟨desugarBlock op Position.tail body, by simp [desugarImpl, hbody], hn, hbt.desugar (hR (views m)) hA⟩
+    refine ⟨desugarBlock op Position.tail body, by simp [desugarImpl, hbody], hn, ?_⟩
+    intro rsI hI
+    rw [desugar_targetAt]
+    exact implMethod_body_split (cid := desugarImpl op id) (hbt.desugar (hR (views m)) hA) hI
+      (hcls cd hc m ms hms) htg
   · intro s hsm
     obtain ⟨u, hu, hut⟩ := hsup s hsm
-    exact ⟨u.toVal, by simp [desugarImpl, hu], hut.core hD⟩
+    refine ⟨u.toVal, by simp [desugarImpl, hu], ?_⟩
+    intro rsI hI
+    rw [desugar_targetAt]
+    unfold ImplDecl.SuperTyped at hut
+    cases hik : id.rparams with
+    | nil =>
+      rw [hik] at hut
+      have hI' : RangesFit rsI id.rparams := hI
+      have h0 : rsI.length = 0 := by rw [hI'.1, hik]; rfl
+      have hr : rsI = [] := List.eq_nil_of_length_eq_zero h0
+      subst rsI
+      have hc := DictEv.HasType.core (Ψ := StoreTy.empty) (Q := Qempty) (Φ := []) hut hD
+      simp only [Val.instR_nil, rangeTy]
+      exact hc
+    | cons k ks =>
+      rw [hik] at hut
+      have hI' : RangesFit rsI id.rparams := hI
+      rw [hik] at hI'
+      have hc := OpenSurface.DictEv.HasType.core (Q := Qempty) (Φ := []) hut hD ⟨rsI, hI'⟩
+      have hctx : rangeCtx rsI (bindParams [] id.dictTys) = bindParams [] id.dictTys :=
+        implSuper_context_range_fixed (desugarImpl op id) rsI
+      rw [hctx, OpenSurface.rangeTy_dict] at hc
+      exact hc
 
 /-- 空の範囲の互換入口。一般の脱糖の系として、従来の全宣言の空条件を受け取れる。 -/
 theorem ImplDecl.WellTyped.desugar_no_ranges {D op id views} (h : ImplDecl.WellTyped D B op id views)
     (hR : ∀ v, (D.withView v).Realizes P) (hD : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B)
+    (htg : id.target.RangesScoped id.rparams.length)
+    (hcls : ∀ cd, D.classes id.cls = some cd → ∀ m ms, cd.methods m = some ms →
+      ms.tel.RangesScoped ms.rkinds.length)
     (_hkr : ∀ cl cd, D.classes cl = some cd → ∀ m ms, cd.methods m = some ms → ms.rkinds = []) :
-    Refinement.ImplDecl.WellTyped P B (desugarImpl op id) := h.desugar hR hD hA
+    Refinement.ImplDecl.WellTyped P B (desugarImpl op id) := h.desugar hR hD hA htg hcls
 
 end Benitoite.Release.Refinement.Surface

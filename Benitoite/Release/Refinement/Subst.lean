@@ -45,7 +45,7 @@ mutual
     | .mapV ks vs => .mapV (Val.renameList ξ ks) (Val.renameList ξ vs)
     | .setV elems => .setV (Val.renameList ξ elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (renameTy ξ)) (Val.renameList ξ args)
+    | .dict i tys args rs => .dict i (tys.map (renameTy ξ)) (Val.renameList ξ args) rs
     | .super v cl => .super (Val.rename ξ v) cl
     | .externalRef f tys => .externalRef f (tys.map (renameTy ξ))
     | .externalHandle h tys => .externalHandle h (tys.map (renameTy ξ))
@@ -161,7 +161,7 @@ mutual
     | .mapV ks vs => .mapV (Val.shiftEListAt k c ks) (Val.shiftEListAt k c vs)
     | .setV elems => .setV (Val.shiftEListAt k c elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (shiftTypes k c)) (Val.shiftEListAt k c args)
+    | .dict i tys args rs => .dict i (tys.map (shiftTypes k c)) (Val.shiftEListAt k c args) rs
     | .super v cl => .super (Val.shiftEAt k c v) cl
     | .externalRef f tys => .externalRef f (tys.map (shiftTypes k c))
     | .externalHandle h tys => .externalHandle h (tys.map (shiftTypes k c))
@@ -228,7 +228,7 @@ mutual
     | .mapV ks vs => .mapV (Val.substList σ ks ρ) (Val.substList σ vs ρ)
     | .setV elems => .setV (Val.substList σ elems ρ)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (substTyValues σ)) (Val.substList σ args ρ)
+    | .dict i tys args rs => .dict i (tys.map (substTyValues σ)) (Val.substList σ args ρ) rs
     | .super v cl => .super (Val.subst σ v ρ) cl
     | .externalRef f tys => .externalRef f (tys.map (substTyValues σ))
     | .externalHandle h tys => .externalHandle h (tys.map (substTyValues σ))
@@ -313,7 +313,7 @@ mutual
     | .mapV ks vs => .mapV (Val.substTyAtList c ts es ks) (Val.substTyAtList c ts es vs)
     | .setV elems => .setV (Val.substTyAtList c ts es elems)
     | .bytesV bs => .bytesV bs
-    | .dict i tys args => .dict i (tys.map (substTypeAt c ts es)) (Val.substTyAtList c ts es args)
+    | .dict i tys args rs => .dict i (tys.map (substTypeAt c ts es)) (Val.substTyAtList c ts es args) rs
     | .super v cl => .super (Val.substTyAt c ts es v) cl
     | .externalRef f tys => .externalRef f (tys.map (substTypeAt c ts es))
     | .externalHandle h tys => .externalHandle h (tys.map (substTypeAt c ts es))

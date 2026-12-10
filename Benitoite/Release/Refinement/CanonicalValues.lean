@@ -313,7 +313,7 @@ private def valueForm : Nat → Val → Prop
   | 5, v => ∃ ks vs, v = .mapV ks vs
   | 6, v => ∃ vs, v = .setV vs
   | 7, v => ∃ bs, v = .bytesV bs
-  | 8, v => (∃ i ts vs, v = .dict i ts vs) ∨ (∃ w cl, v = .super w cl)
+  | 8, v => (∃ i ts vs xs, v = .dict i ts vs xs) ∨ (∃ w cl, v = .super w cl)
   | 9, v => (∃ c ts vs, v = .con c ts vs) ∨ (∃ detail, v = .atError detail)
   | 10, v => (∃ o payload, v = .const (.opaque o payload)) ∨
       (∃ target, v = .checked target) ∨ (∃ target req, v = .checkedRequest target req) ∨
@@ -343,7 +343,8 @@ private theorem valueForm_typed {P B Ψ Q C Γ Φ v T}
   | .V_List .. | .V_LocRef .. | .V_LocLazy .. | .V_Set .. | .V_Bytes .. |
       .V_PathBases .. | .V_ScopePattern .. => exact ⟨_,rfl⟩
   | .V_Map .. | .V_ExternalHandle .. => exact ⟨_,_,rfl⟩
-  | .V_Dict .. | .V_Con .. => exact Or.inl ⟨_,_,_,rfl⟩
+  | .V_Con .. => exact Or.inl ⟨_,_,_,rfl⟩
+  | .V_Dict .. => exact Or.inl ⟨_,_,_,_,rfl⟩
   | .V_Super .. => exact Or.inr ⟨_,_,rfl⟩
   | .V_AtError hs => rw [hs.errorType_eq]; exact Or.inr ⟨_,rfl⟩
   | .V_Checked .. => exact Or.inr (Or.inl ⟨_,rfl⟩)
@@ -429,7 +430,7 @@ theorem HasTypeVQ.canonical_bytes {P B Ψ Q C Φ v T }
 
 theorem HasTypeVQ.canonical_dict {P B Ψ Q C Φ v T cl a}
     (h : HasTypeVQ P B Ψ Q C [] Φ v T) (ht : T.norm.core = .dict cl a) :
-    (∃ i ts vs, v = .dict i ts vs) ∨ (∃ w super, v = .super w super) := by
+    (∃ i ts vs xs, v = .dict i ts vs xs) ∨ (∃ w super, v = .super w super) := by
   have hf := valueForm_typed h rfl
   have he := congrArg typeCode ht
   simp only [typeCode_core,typeCode_norm,typeCode] at he
@@ -533,12 +534,12 @@ example {P B Ψ Q C Φ v T} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
 
 example {P B Ψ Q C Φ v T cl a} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
     (ht : T.norm.core = .dict cl a) :
-    (∃ i ts vs id, v = .dict i ts vs ∧ P.impls i = some id) ∨
+    (∃ i ts vs xs id, v = .dict i ts vs xs ∧ P.impls i = some id) ∨
     (∃ w super cl' a' cd, v = .super w super ∧ P.classes cl' = some cd ∧
       super ∈ cd.supers ∧ HasTypeVQ P B Ψ Q C [] Φ w (.dict cl' a')) := by
-  rcases h.canonical_dict ht with ⟨i,ts,vs,hv⟩ | ⟨w,super,hv⟩
-  · obtain ⟨id,hi,_⟩ := h.inv_dict hv
-    exact Or.inl ⟨i,ts,vs,id,hv,hi⟩
+  rcases h.canonical_dict ht with ⟨i,ts,vs,xs,hv⟩ | ⟨w,super,hv⟩
+  · obtain ⟨id,_,hi,_⟩ := h.inv_dict hv
+    exact Or.inl ⟨i,ts,vs,xs,id,hv,hi⟩
   · obtain ⟨cl',a',cd,hw,hc,hs,_⟩ := h.inv_super hv
     exact Or.inr ⟨w,super,cl',a',cd,hv,hc,hs,hw⟩
 

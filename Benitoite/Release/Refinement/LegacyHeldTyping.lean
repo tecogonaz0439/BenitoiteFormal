@@ -155,7 +155,7 @@ private theorem held_induct {K P0 B0 B j} (wf : K.WF P0) (tables : LegacyTables 
       simp only [ImplDecl.dictTys,Benitoite.Release.ImplDecl.dictTys,embedImplDecl,embedTys_eq_map,
         List.map_map,Function.comp_def,embedTy]
     simp only [embedHeldVal,embedVal,closeVal,close_types args]
-    have hv := HasTypeVQ.V_Dict (Ψ := embedStoreTy _) (Q := Qempty) (Φ := [])
+    have hv := HasTypeVQ.V_Dict (Ψ := embedStoreTy _) (Q := Qempty) (Φ := []) (rs := [])
       (show (embedProgramWithKinds K P0).impls i = some (embedImplDecl id) from by
         simp only [embedProgramWithKinds_impls,lookup,Option.map_some])
       (legacy_SatAll tables reg.1.2.2.1 sat) (args.annotations rfl reg.1.2.2.1 _)
@@ -163,11 +163,11 @@ private theorem held_induct {K P0 B0 B j} (wf : K.WF P0) (tables : LegacyTables 
       (by intro a hm
           obtain ⟨old,ho,rfl⟩ := List.mem_map.mp (by simpa only [hfields,embedTys_eq_map] using hm)
           simpa only [embedImplDecl,List.length_replicate] using (fields old ho).2.1)
-      (by simpa only [embedImplDecl,List.length_replicate] using target.2.1)
+      (by simpa only [embedImplDecl,List.length_replicate,ImplDecl.targetAt_nil] using target.2.1)
       (by simpa only [hfields,embedTys_eq_map,List.map_map,Function.comp_def,legacy_subst,legacyTypeCtx,embedTParamsWithKinds,List.zip_nil_left,List.map_nil] using
         ih _ (List.mem_cons_self) rfl rfl rfl rfl)
-      (by simpa only [embedTy,legacy_subst,embedImplDecl,List.map_nil] using ha)
-    simpa only [embedTy,embedImplDecl,legacy_subst,legacyTypeCtx,embedTParamsWithKinds,List.zip_nil_left,List.map_nil] using hv
+      (by simpa only [embedTy,legacy_subst,embedImplDecl,List.map_nil,ImplDecl.targetAt_nil] using ha) (RangesFit.nil_iff.mpr rfl)
+    simpa only [embedTy,embedImplDecl,legacy_subst,legacyTypeCtx,embedTParamsWithKinds,List.zip_nil_left,List.map_nil,ImplDecl.targetAt_nil] using hv
   case Vs_nil => exact .nil
   case Vs_cons => exact .cons (ih _ (List.mem_cons_self) rfl rfl rfl rfl) (ih _ (List.mem_cons_of_mem _ List.mem_cons_self) rfl rfl rfl rfl)
   case Each_nil => exact .nil

@@ -17,10 +17,10 @@ abbrev AliasEntry := Exchange.AliasEntry
 abbrev RecordEntry := Exchange.RecordEntry
 abbrev TesterEntry := Exchange.TesterEntry
 
-/-- corpus 21 と、標準表を持つ builtins・stdlib の table 10 だけを受ける（設計書 07-04「Exchange format versions」）。
+/-- corpus 22 と、標準表を持つ builtins・stdlib の table 10 だけを受ける（設計書 07-04「Exchange format versions」）。
 表層のラムダの引数と部分適用の穴の型は、先行する引数・穴の下で読み、ラムダの結果型と潜在効果は全引数の下で読む
 （01-12「Lists, lambdas, conditionals, and match」）。 -/
-def corpusVersion : Nat := 21
+def corpusVersion : Nat := 22
 def tableVersion : Nat := 10
 
 /-- 独立した網羅性の文書にはプログラム内の範囲変数の束縛がない。 -/
@@ -49,8 +49,8 @@ def readVersion (kind : String) (j : Json) : Except String Unit := do
 private def versioned (n : Nat) : Json := Json.mkObj [("version", toJson n)]
 
 /-- 交換の文書ごとに、旧版を拒否し現在の版を受ける。 -/
-example : [16, 17, 18, 19, 20].all (fun n => !(readVersion "corpus" (versioned n)).toBool) ∧
-    (readVersion "corpus" (versioned 21)).toBool ∧
+example : [16, 17, 18, 19, 20, 21].all (fun n => !(readVersion "corpus" (versioned n)).toBool) ∧
+    (readVersion "corpus" (versioned 22)).toBool ∧
     ["builtins", "stdlib"].all (fun kind => [8, 9].all fun n => !(readVersion kind (versioned n)).toBool) ∧
     ["builtins", "stdlib"].all (fun kind => (readVersion kind (versioned tableVersion)).toBool) ∧
     !(readVersion "coverage" (versioned 7)).toBool ∧
@@ -60,8 +60,8 @@ example : [16, 17, 18, 19, 20].all (fun n => !(readVersion "corpus" (versioned n
   decide
 
 -- 拒否の診断は受け取った版と現在の版を示す。
-#guard match readVersion "corpus" (versioned 20) with
-  | .error e => e == "unsupported corpus exchange version: 20; regenerate with version 21"
+#guard match readVersion "corpus" (versioned 21) with
+  | .error e => e == "unsupported corpus exchange version: 21; regenerate with version 22"
   | .ok _ => false
 #guard match readVersion "builtins" (versioned 9) with
   | .error e => e == "unsupported builtins exchange version: 9; regenerate with version 10"

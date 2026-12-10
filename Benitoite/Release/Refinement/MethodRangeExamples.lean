@@ -113,7 +113,7 @@ theorem method_step (r : RangeExpr) :
       none
       (.run (.mk (Capture.empty.extendMany [.checked (.path [])]) ((body.instR [r]).substTy [] [])) (markPush []) Store.empty) := by
   exact Step.E_Meth (P := program) (m := "load") (i := "store") (ts := []) (vs := []) (ss := []) (es := [])
-    (ws := [.checked (.path [])]) (rs := [r]) (id := implementation) (cd := owner) (ms := method) (body := body)
+    (ws := [.checked (.path [])]) (rs := [r]) (rsI := []) (id := implementation) (cd := owner) (ms := method) (body := body)
     rfl (by simp [program]) (by simp [implementation]) (by simp [program, implementation])
     (by simp [owner]) rfl rfl rfl rfl rfl
 

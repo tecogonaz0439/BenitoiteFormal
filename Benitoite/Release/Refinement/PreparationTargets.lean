@@ -26,7 +26,7 @@ mutual
     case dependentLam t m => exact Comp.Source.adequate (m := m) h σ
     case con c ts vs => exact sourceVals_adequate h σ
     case list vs => exact sourceVals_adequate h σ
-    case dict i ts vs => exact sourceVals_adequate h σ
+    case dict i ts vs rs => exact sourceVals_adequate h σ
     case setV vs => exact sourceVals_adequate h σ
     case mapV ks vs => exact ⟨sourceVals_adequate h.1 σ,sourceVals_adequate h.2 σ⟩
     case super v cl => exact Val.Source.adequate (v := v) h σ

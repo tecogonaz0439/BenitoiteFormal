@@ -44,11 +44,38 @@ def UnhandledOp : State → Prop
 def SplitAt (o : OpRef) (k k1 : Cont) (cap : Capture) (h : List Clause) (k2 : Cont) : Prop :=
   k = k1 ++ .handleF cap h :: k2 ∧ handles h o = true ∧ NoHandler k1 o
 
+/-- 範囲の列が全て閉じた範囲なら、その列を返す。 -/
+def RangeIx.closedList? : List RangeIx → Option (List RangeExpr)
+  | [] => some []
+  | .fixed r :: rs => (RangeIx.closedList? rs).map (r :: ·)
+  | .rvar _ :: _ => none
+
+@[simp] theorem RangeIx.closedList?_map_fixed (rs : List RangeExpr) :
+    RangeIx.closedList? (rs.map RangeIx.fixed) = some rs := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih => simp [RangeIx.closedList?, ih]
+
+theorem RangeIx.closedList?_eq_some : ∀ {xs : List RangeIx} {rs : List RangeExpr},
+    RangeIx.closedList? xs = some rs → xs = rs.map RangeIx.fixed
+  | [], rs, h => by
+    simp only [RangeIx.closedList?, Option.some.injEq] at h
+    subst h; rfl
+  | .fixed r :: xs, rs, h => by
+    simp only [RangeIx.closedList?, Option.map_eq_some_iff] at h
+    obtain ⟨rs', h', rfl⟩ := h
+    simp only [List.map_cons, RangeIx.closedList?_eq_some h']
+  | .rvar _ :: _, rs, h => by simp [RangeIx.closedList?] at h
+
+/-- 上位の辞書は実装の範囲パラメータを読むので、辞書の閉じた範囲の列で具体化してから型と辞書の引数を代入する。 -/
 def Val.superStep (P : Program) : Val → Option Val
-  | .super (.dict i ts vs) s =>
-      match P.impls i with
-      | some id => (id.supers s).map fun u => (u.substTy ts []).instantiate vs
-      | none => none
+  | .super (.dict i ts vs rs) s =>
+      match P.impls i, RangeIx.closedList? rs with
+      | some id, some rs' =>
+        if rs'.length = id.rparams.length then
+          (id.supers s).map fun u => ((u.instR rs').substTy ts []).instantiate vs
+        else none
+      | _, _ => none
   | .super v s => (Val.superStep P v).map fun v' => .super v' s
   | _ => none
 
@@ -129,14 +156,17 @@ inductive Step (P : Program) (B : Builtins) (σ : PathEnv) : State → Option Ev
       Step P B σ (.run q k μ) none
         (.run (Closure.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) (markPush k) μ)
   
-  | E_Meth {i ts vs m ss es ws rs k μ id body cd ms} {q : Closure} :
-      q.view = (.meth (.dict i ts vs) m ss es ws (List.map RangeIx.fixed rs)) →
+  /- 実装の範囲パラメータ（本体の範囲変数 `m..m+k-1`）を辞書の範囲の列 rsI で先に具体化し、メソッド自身の範囲パラメータ
+  （`0..m-1`）を呼出しの範囲の列 rs で具体化する。 -/
+  | E_Meth {i ts vs m ss es ws rs rsI k μ id body cd ms} {q : Closure} :
+      q.view = (.meth (.dict i ts vs (List.map RangeIx.fixed rsI)) m ss es ws (List.map RangeIx.fixed rs)) →
       P.impls i = some id → id.methods m = some body → P.classes id.cls = some cd →
       cd.methods m = some ms →
       ws.length = ms.params.length → vs.length = id.dictTys.length → ts.length = id.tparams.length →
       ss.length = ms.tparams.length → es.length = ms.neffs →
       Step P B σ (.run q k μ) none
-        (.run (Closure.mk (Capture.empty.extendMany (vs ++ ws)) ((body.instR rs).substTy (ss ++ ts) es)) (markPush k) μ)
+        (.run (Closure.mk (Capture.empty.extendMany (vs ++ ws))
+          (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss ++ ts) es)) (markPush k) μ)
   
   | E_Super {v v' m ss es ws rs k μ} {q : Closure} :
       q.view = (.meth v m ss es ws rs) →

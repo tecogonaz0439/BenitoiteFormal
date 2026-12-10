@@ -47,7 +47,7 @@ theorem HasTypeVQ.data_observation {P B store Q C Γ Φ v a d ts}
   | .V_Super _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
   | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
   | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
-  | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
+  | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
   | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
   | .V_AtError hs =>
@@ -78,7 +78,7 @@ mutual
     | .V_Super _ _ _ _ => cases ht
     | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ => cases ht
     | .V_Bytes _ => cases ht; trivial
-    | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases ht
+    | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases ht
     | .V_Map hk hv _ _ _ _ => cases ht; exact ⟨HasTypeEachQ.observation_declared hk, HasTypeEachQ.observation_declared hv⟩
     | .V_Set hv _ _ => cases ht; exact HasTypeEachQ.observation_declared hv
     | .V_PathBases _ | .V_ScopePattern _ _ _ => cases ht
@@ -122,7 +122,7 @@ mutual
     | .V_Super _ _ _ _ => cases ht
     | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ => cases ht
     | .V_Bytes _ => cases ht; trivial
-    | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases ht
+    | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases ht
     | .V_Map hk hv _ _ _ _ => cases ht; exact ⟨HasTypeEachQ.observation_references hk, HasTypeEachQ.observation_references hv⟩
     | .V_Set hv _ _ => cases ht; exact HasTypeEachQ.observation_references hv
     | .V_PathBases _ | .V_ScopePattern _ _ _ => cases ht
@@ -171,7 +171,7 @@ theorem HasTypeVQ.observation {P B store Q C Γ Φ v a sort}
   | .V_Super _ _ _ _ => cases hi
   | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ => cases hi
   | .V_Bytes _ => exact ⟨_, rfl, trivial, (Option.some.inj hi).symm⟩
-  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases hi
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => cases hi
   | .V_Map hk hv _ _ _ _ => exact ⟨_, rfl, ⟨HasTypeEachQ.observation_references hk, HasTypeEachQ.observation_references hv⟩, (Option.some.inj hi).symm⟩
   | .V_Set hv _ _ => exact ⟨_, rfl, HasTypeEachQ.observation_references hv, (Option.some.inj hi).symm⟩
   | .V_PathBases _ | .V_ScopePattern _ _ _ => cases hi
@@ -258,7 +258,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     all_goals intro p hp; cases hp
   | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_List _ _ _ _ => intro p hp; cases hp
   | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => intro p hp; cases hp
-  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
   | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
   | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
@@ -299,7 +299,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     exact hc.represented.assume _
   | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_List _ _ _ _ => intro p hp; cases hp
   | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => intro p hp; cases hp
-  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
   | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
   | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |

@@ -41,7 +41,7 @@ mutual
     case dependentLam t body => exact ⟨hc,hv⟩
     case con c ts vs => exact closeVals_adequate hc hv
     case list vs => exact closeVals_adequate hc hv
-    case dict i ts vs => exact closeVals_adequate hc hv
+    case dict i ts vs rs => exact closeVals_adequate hc hv
     case setV vs => exact closeVals_adequate hc hv
     case mapV ks vs => exact ⟨closeVals_adequate hc hv.1,closeVals_adequate hc hv.2⟩
     case super v cl => exact closeVal_adequate (v := v) hc hv
@@ -118,7 +118,7 @@ mutual
     | .V_List hs _ _ _ | .V_Set hs _ _ => exact HasTypeEachQ.close_ground hs hc hC hcap hv
     | .V_Map hk hv' _ _ _ _ =>
       exact ⟨HasTypeEachQ.close_ground hk hc hC hcap hv.1,HasTypeEachQ.close_ground hv' hc hC hcap hv.2⟩
-    | .V_Dict _ _ hts _ _ _ hs _ => exact ⟨hc.close_annotations hts hC,HasTypeVsQ.close_ground hs hc hC hcap hv.2⟩
+    | .V_Dict _ _ hts _ _ _ hs _ _ => exact ⟨hc.close_annotations hts hC,HasTypeVsQ.close_ground hs hc hC hcap hv.2.1,hv.2.2⟩
     | .V_Super h _ _ _ => exact h.close_ground hc hC hcap hv
     | .V_Raise ha hot hoe hkind =>
       have ha := hC ▸ ha

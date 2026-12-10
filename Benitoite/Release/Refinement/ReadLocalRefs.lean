@@ -34,7 +34,7 @@ mutual
         Val.LocalRefs P B Ψ depth places (.con c ts vs)
     | list {Ψ depth places vs} : Val.LocalRefsList P B Ψ depth places vs → Val.LocalRefs P B Ψ depth places (.list vs)
     | setV {Ψ depth places vs} : Val.LocalRefsList P B Ψ depth places vs → Val.LocalRefs P B Ψ depth places (.setV vs)
-    | dict {Ψ depth places i ts vs} : Val.LocalRefsList P B Ψ depth places vs → Val.LocalRefs P B Ψ depth places (.dict i ts vs)
+    | dict {Ψ depth places i ts vs rs} : Val.LocalRefsList P B Ψ depth places vs → Val.LocalRefs P B Ψ depth places (.dict i ts vs rs)
     | mapV {Ψ depth places ks vs} : Val.LocalRefsList P B Ψ depth places ks → Val.LocalRefsList P B Ψ depth places vs →
         Val.LocalRefs P B Ψ depth places (.mapV ks vs)
     | super {Ψ depth places v cl} : Val.LocalRefs P B Ψ depth places v → Val.LocalRefs P B Ψ depth places (.super v cl)
@@ -163,7 +163,7 @@ mutual
       cases h with
       | leaf hf => cases hf
       | con hv => exact .con (Val.LocalRefsList.of_mapRangesN vs ρ hv)
-    case dict i ts vs =>
+    case dict i ts vs rs =>
       cases h with
       | leaf hf => cases hf
       | dict hv => exact .dict (Val.LocalRefsList.of_mapRangesN vs ρ hv)
@@ -284,7 +284,7 @@ mutual
     | .V_Con _ _ _ _ hs _ => exact .con (HasTypeVsQ.localRefs hs)
     | .V_List hs _ _ _ => exact .list (HasTypeEachQ.localRefs hs)
     | .V_Set hs _ _ => exact .setV (HasTypeEachQ.localRefs hs)
-    | .V_Dict _ _ _ _ _ _ hs _ => exact .dict (HasTypeVsQ.localRefs hs)
+    | .V_Dict _ _ _ _ _ _ hs _ _ => exact .dict (HasTypeVsQ.localRefs hs)
     | .V_Map hk hv _ _ _ _ => exact .mapV (HasTypeEachQ.localRefs hk) (HasTypeEachQ.localRefs hv)
     | .V_Super hv _ _ _ => exact .super (HasTypeVQ.localRefs hv)
     | .V_CheckedRequest _ _ hv _ _ _ _ => exact .checkedRequest (HasTypeVQ.localRefs hv)
