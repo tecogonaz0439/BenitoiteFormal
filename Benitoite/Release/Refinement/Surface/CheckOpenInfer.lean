@@ -74,14 +74,11 @@ private def node (a : Ty) (e : Eff) (r : Rule) (h : Hints := {}) (cs : List Guid
   {type := a, effect := e, guide := .node r h cs}
 
 private def effectUnion (q : Check.Input) (e f : Eff) : Eff := Check.union q e f
-/-- 束縛した n 個の値を指す篩の層は、外側の文脈で意味を持たないので除く。
-除いた後の型は元の型の篩の一部だけを持ち、元の型からの包含は篩を捨てる部分型で閉じる。 -/
-private def dropBound (n : Nat) : Ty → Ty
-  | .refined a p => if decide (p.VarsIn (fun i => i = 0 ∨ n < i)) then .refined (dropBound n a) p else dropBound n a
-  | t => t
-
-/-- 束縛した値を除いた外側の文脈の型。残る値の番号を n だけ戻す。 -/
-private def outerType (n : Nat) (t : Ty) : Ty := (dropBound n t).renameValues (unshiftValue n 0)
+/-- 束縛した値を除いた外側の文脈の型。束縛した n 個の値を指す篩の層は、外側の文脈で
+意味を持たないので、全体が正の位置なら除き、残る値の番号を n だけ戻す
+（`CheckOuterValues.outerTypeAt`。呼出しの閉じ方とブロックの出口で同じ定義を使う）。 -/
+private def outerType (q : Check.Input) (n : Nat) (t : Ty) : Ty :=
+  CheckOuterValues.outerTypeAt q.D.core n t
 private def outerEffect (n : Nat) (e : Eff) : Eff := e.renameValues (unshiftValue n 0)
 
 local notation "resultPath!" root:arg => child root 19
@@ -118,7 +115,7 @@ private def closeCallResult (q : Check.Input) (certs : Certificates) (env : Ctx)
     (facts : List Pred) (path : List Nat) (n : Nat) (types : List Ty)
     (terms : List (Option Term)) (r : Ty) : Ty × LeCertificate :=
   let legacy := fun _ : Unit =>
-    let result := outerType n r
+    let result := outerType q n r
     (result, inferLe q certs env facts (resultPath! path) 0 r (result.shiftV n 0))
   if certs.bindingMode == .ordinary || !certs.closeValues then legacy ()
   else match CheckOuterValues.outerValues? q.D n types terms r with
@@ -561,7 +558,7 @@ mutual
             let facts := liftMany k Φ
             let (r', ec', gs) ← valTelInfo q certs C (hideConts Γ) k env facts path
               (ds.map (fun d => d.toVal.rename (· + k)) ++ boundVars k) (Tel.shiftV k 0 t)
-            let r := outerType k r'; let ec := outerEffect k ec'
+            let r := outerType q k r'; let ec := outerEffect k ec'
             let rule := match e with | .funDicts .. => Rule.E_FunDicts | .opDicts .. => .E_OpDicts | _ => .E_MethName
             pure (node (.fn names qs r ec) Eff.empty rule
               {types := [r, r'], effects := [ec, ec'], heads := [hg], arguments := [gs], subtypes := [inferLe q certs env facts (resultPath! path) 0 r' (r.shiftV k 0)]})
@@ -678,7 +675,7 @@ mutual
             let sr ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 1) rhs
             let env := bindParams Γ [t,t]; let facts := liftMany 2 Φ
             let (r, ec, gs) ← valTelInfo q certs C Γ 2 env facts (firstArgumentsPath! path) [.var 1, .var 0] (Tel.shiftV 2 0 sg)
-            let result := outerType 2 r; let ef := effectUnion q sl.effect (effectUnion q sr.effect (outerEffect 2 ec))
+            let result := outerType q 2 r; let ef := effectUnion q sl.effect (effectUnion q sr.effect (outerEffect 2 ec))
             pure {node result ef .E_Binary {types := [r], effects := [ec], arguments := [gs], heads := [hg], subtypes := [inferLe q certs env facts (resultPath! path) 0 r (result.shiftV 2 0)]}
               [(coerceExpr q certs Γ Φ (child path 0) lhs sl t ef).guide, (coerceExpr q certs Γ Φ (child path 1) rhs sr t ef).guide] with exprAs := some fun target allowed => Guide.node .E_Binary {types := [r], effects := [ec], arguments := [gs], heads := [hg], subtypes := [inferLe q certs env facts (resultPath! path) 0 r (target.shiftV 2 0)]} [(coerceExpr q certs Γ Φ (child path 0) lhs sl t allowed).guide, (coerceExpr q certs Γ Φ (child path 1) rhs sr t allowed).guide]}
           else do
@@ -853,7 +850,7 @@ mutual
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
           let env := Γ.extend (.opaque o (.fixed .top)); let facts := Φ.map Pred.lift
           let sb ← inferBlockFuel fuel q certs rows (localExtend 1 Δ) C env facts (R.map (Ty.shiftV 1 0)) .other (child path 1) body
-          let result := outerType 1 sb.type
+          let result := outerType q 1 sb.type
           let state : Eff := .mk (fun a => decide (a = .name stateEff (.fixed .top))) []
           let ef := effectUnion q se.effect (effectUnion q (outerEffect 1 sb.effect) state)
           pure (node result ef .E_With {} [(coerceExpr q certs Γ Φ (child path 0) e se (.opaque o (.fixed .top)) ef).guide, (coerceBlock q certs env facts (child path 1) sb (result.shiftV 1 0) (ef.shiftV 1 0)).guide])
@@ -1058,7 +1055,7 @@ mutual
             (CheckRangeShift.type q.formation od.rkinds.length r)).shiftV (od.params.length+1) 0)
           let sb ← inferBlockFuel fuel inner certs rows [] (sg.tparams ++ C) env facts rr .other (child path 0) body
           let projected := CheckFormation.substTy q.formation (List.replicate od.tparams.length (.base .unit)) []
-            (outerType (od.params.length+1) sb.type)
+            (outerType q (od.params.length+1) sb.type)
           let projected := Ty.normWith q.formation.atoms
             (CheckOpenArguments.mapTypeRanges q.formation.atoms
               (fun i => if i < od.rkinds.length then .fixed .top else .rvar (i - od.rkinds.length)) projected)
@@ -1074,7 +1071,7 @@ mutual
           let rr := R.map (fun r => (shiftTypes sg.tparams.length 0 r).shiftV (sg.params.length+1) 0)
           let sb ← inferBlockFuel fuel q certs rows [] (sg.tparams ++ C) env facts rr .other (child path 0) body
           let projected := CheckFormation.substTy q.formation (List.replicate sg.tparams.length (.base .unit)) []
-            (outerType (sg.params.length+1) sb.type)
+            (outerType q (sg.params.length+1) sb.type)
           let (result, observed) ← joinType q certs Γ Φ (child path 21) a projected
           let (result, following) ← inferClauseResultFuel fuel q certs rows C Γ Φ R bodyEffect (child path 1) rest result ef
           pure (result, observed ++ following)
@@ -1100,13 +1097,13 @@ mutual
           let builders := LocalCtx.extend (some (renameKind (shiftIndex 1 0) kind)) Δ
           let env := Γ.extendNone; let facts := Φ.map Pred.lift
           let sr ← inferBlockFuel fuel q certs rows builders C env facts (R.map (Ty.shiftV 1 0)) p (child path 0) rest
-          let a := outerType 1 sr.type; let ef := outerEffect 1 sr.effect
+          let a := outerType q 1 sr.type; let ef := outerEffect 1 sr.effect
           pure {node a ef .B_BuilderBind {} [(coerceBlock q certs env facts (child path 0) sr (a.shiftV 1 0) (ef.shiftV 1 0)).guide] with blockAs := some fun t e => .node .B_BuilderBind {} [(coerceBlock q certs env facts (child path 0) sr (t.shiftV 1 0) (e.shiftV 1 0)).guide]}
       | .bind _ t e rest => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
           let env := Γ.extend t; let facts := Φ.map Pred.lift
           let sr ← inferBlockFuel fuel q certs rows (localExtend 1 Δ) C env facts (R.map (Ty.shiftV 1 0)) p (child path 1) rest
-          let a := outerType 1 sr.type; let ef := effectUnion q se.effect (outerEffect 1 sr.effect)
+          let a := outerType q 1 sr.type; let ef := effectUnion q se.effect (outerEffect 1 sr.effect)
           pure {node a ef .B_Bind {} [(coerceExpr q certs Γ Φ (child path 0) e se t ef (binding := true)).guide, (coerceBlock q certs env facts (child path 1) sr (a.shiftV 1 0) (ef.shiftV 1 0)).guide] with blockAs := some fun result allowed => .node .B_Bind {} [(coerceExpr q certs Γ Φ (child path 0) e se t allowed (binding := true)).guide, (coerceBlock q certs env facts (child path 1) sr (result.shiftV 1 0) (allowed.shiftV 1 0)).guide]}
       | .discard e rest | .seq e rest => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
@@ -1125,7 +1122,7 @@ mutual
           let env := bindParams Γ δ; let facts := liftMany δ.length Φ
           let sr ← inferBlockFuel fuel q certs rows (localExtend δ.length Δ) C env facts
             (R.map (Ty.shiftV δ.length 0)) p (child path 1) rest
-          let a := outerType δ.length sr.type; let ef := effectUnion q se.effect (outerEffect δ.length sr.effect)
+          let a := outerType q δ.length sr.type; let ef := effectUnion q se.effect (outerEffect δ.length sr.effect)
           pure {node a ef .B_BindPat {} [(coerceExpr q certs Γ Φ (child path 0) e se t ef).guide, (coerceBlock q certs env facts (child path 1) sr (a.shiftV δ.length 0) (ef.shiftV δ.length 0)).guide] with blockAs := some fun result allowed => .node .B_BindPat {} [(coerceExpr q certs Γ Φ (child path 0) e se t allowed).guide, (coerceBlock q certs env facts (child path 1) sr (result.shiftV δ.length 0) (allowed.shiftV δ.length 0)).guide]}) >>= finish
   termination_by fuel
 

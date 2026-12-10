@@ -75,11 +75,17 @@ private def row (a : RTy) (cs : List String) (u : Option Term) (p : Pred) (expec
 #guard (CheckValueBinding.bindingAt? (declarations []) [] [] [] (.local 0)
   (.fn ["x"] [int] int Eff.empty) Eff.empty .unknown).isNone
 
--- eligible / valueSlotsFree: 基の型の内部が引数スロットを参照すれば新しい閉じ方は使わない。
+-- eligible / valueSlotsFree: 基の型の内部が引数スロットを参照すれば頂上だけの閉じ方は使わず、
+-- closeOuter が全ての位置の極性で閉じる。正の位置の内側の層も元の局所0へ置き換える。
 private def ineligible : RTy := .refined (.list (.refined int scalar)) scalar
 #guard !eligible 1 [int] [some (.var 0)] ineligible
-#guard (outerValues? (declarations []) 1 [int] [some (.var 0)] ineligible).isNone
--- dropBoundは頂上だけを辿る。基の内部の層まで除去するとは主張しない。
+#guard match outerValues? (declarations []) 1 [int] [some (.var 0)] ineligible with
+  | none => false
+  | some (a,_) => CheckCompare.rawTyEq [] a (.refined (.list (.refined int scalar)) scalar)
+-- 負の位置（関数の引数）でスロットを読む型は閉じない。
+#guard (outerValues? (declarations []) 1 [int] [some (.var 0)]
+  (.fn ["y"] [.refined int scalar] int Eff.empty)).isNone
+-- dropBoundは頂上だけを辿る。極性で閉じられない型の旧来の候補（outerTypeAt の残りの分岐）。
 #guard CheckCompare.rawTyEq [] (outerType 1 ineligible) (.list (.refined int scalar))
 
 -- retainableAt: 同じsortでも欄の射影の下の参照は整数の置換位置に含まれない。

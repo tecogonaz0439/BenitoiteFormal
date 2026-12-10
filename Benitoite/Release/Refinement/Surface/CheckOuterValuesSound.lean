@@ -61,7 +61,12 @@ theorem outerValues_endpoints {D n types terms a result cert}
   split at h
   · cases h
     exact ⟨closeLayers_source _ _,rfl⟩
-  · cases h
+  · split at h
+    · split at h
+      · cases h
+        exact ⟨rfl,rfl⟩
+      · cases h
+    · cases h
 
 /-- 独立した部分型の検査を通った案内だけを、既存の宣言的な判断へ接続する。 -/
 theorem outerValues_sound {D n types terms a result cert atoms P Γ Φ limit}

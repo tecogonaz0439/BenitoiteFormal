@@ -76,15 +76,51 @@ theorem rejected_positions :
     ValueSlot.retainableAt .data ["First","Second"] 1 (.constructorIs (.var 1) "Missing") = false ∧
     ValueSlot.retainableAt .list [] 1 (.member .path (.var 1) .top) = false := by cbv
 
-/-- 頂上より内側の自由slotを認めず、元の閉じ方に戻る。自身のbinderは保護する。 -/
-theorem nested_fallback_and_binders :
-    (outerValues? input.D 1 [int] [some (.integer 1)]
-      (.list (.refined int (.eq (.var 0) (.var 1))))).isSome = false ∧
-    valueSlotsFree 1 0 (.dependentFn (.param "own" int
-      (.done (.refined int (.eq (.var 0) (.var 1))) Eff.empty))) = true ∧
+/-- 頂上より内側の正の位置の層も、値の項で置き換えて閉じる（設計書 02-05「Closing call result
+types」）。負の位置でスロットを読む型は閉じず、元の閉じ方に戻る。自身のbinderは保護する。 -/
+theorem nested_polar_and_binders :
     outerTypeWithValues input.D 1 [int] [some (.integer 1)]
       (.list (.refined int (.eq (.var 0) (.var 1)))) =
-      outerType 1 (.list (.refined int (.eq (.var 0) (.var 1)))) := by cbv
+      .list (.refined int (.eq (.var 0) (.integer 1))) ∧
+    outerTypeWithValues input.D 1 [int] [none]
+      (.list (.refined int (.eq (.var 0) (.var 1)))) = .list int ∧
+    (outerValues? input.D 1 [int] [some (.integer 1)]
+      (.fn ["y"] [.refined int (.lt (.var 1) (.var 0))] int Eff.empty)).isSome = false ∧
+    valueSlotsFree 1 0 (.dependentFn (.param "own" int
+      (.done (.refined int (.eq (.var 0) (.var 1))) Eff.empty))) = true := by cbv
+
+private def closes (arg ret target : Ty) (e : Expr) : Bool :=
+  let decl : FunDecl := {
+    tparams := [], neffs := 0, names := ["x"], params := [arg],
+    ret := ret, eff := Eff.empty}
+  let q := {input with D := {input.D with funs := fun f => if f = "observe" then some decl else none}}
+  let checkedClosed := match Check.checkExpr q [] [some arg] [] none .other [] e with
+    | .error _ => false
+    | .ok (a,_) => CheckCompare.normTyEq [] a target
+  let opened := match CheckOpenInfer.inferBlockExpected q {} [] [] [] [some arg] [] none .tail [] (.last e) target Eff.empty with
+    | .error _ => false
+    | .ok s => CheckOpen.checkBlockAt q [] [] [] [some arg] [] none .tail [] (.last e)
+        target Eff.empty (CheckFinite.guide [] s.guide)
+  checkedClosed && opened
+
+private def valueCall : Expr := Expr.call (.funName "observe" [] []) [some "x"] [0] (.cons (.local 0) .nil)
+private def blockCall : Expr :=
+  Expr.call (.funName "observe" [] []) [some "x"] [0] (.cons (.block (.last (.local 0))) .nil)
+/-- 関数の結果（正）は値の引数で置き換え、値でない引数では除く。関数の引数の引数（二度の反転で正）
+も同じく閉じる。どちらも検査器が極性付きの証明書を再検査して受理する。 -/
+theorem polar_closing_checked :
+    closes int (.list (.refined int (.eq (.var 0) (.var 1))))
+      (.list (.refined int (.eq (.var 0) (.var 1)))) valueCall = true ∧
+    closes int (.list (.refined int (.eq (.var 0) (.var 1)))) (.list int) blockCall = true ∧
+    closes int (.fn ["y"] [int] (.refined int (.eq (.var 0) (.var 1))) Eff.empty)
+      (.dependentFn (.param "y" int (.done (.refined int (.eq (.var 0) (.var 2))) Eff.empty))) valueCall = true ∧
+    closes int (.fn ["y"] [int] (.refined int (.eq (.var 0) (.var 1))) Eff.empty)
+      (.fn ["y"] [int] int Eff.empty) blockCall = true ∧
+    closes int (.fn ["f"] [.fn ["z"] [.refined int (.eq (.var 0) (.var 1))] int Eff.empty] int Eff.empty)
+      (.dependentFn (.param "f" (.dependentFn (.param "z" (.refined int (.eq (.var 0) (.var 1)))
+        (.done int Eff.empty))) (.done int Eff.empty))) valueCall = true ∧
+    closes int (.fn ["f"] [.fn ["z"] [.refined int (.eq (.var 0) (.var 1))] int Eff.empty] int Eff.empty)
+      (.fn ["f"] [.fn ["z"] [int] int Eff.empty] int Eff.empty) blockCall = true := by cbv
 
 /-- 値番号だけを置換する。開いた範囲変数をTopへ置き換えない。 -/
 theorem open_ranges :
