@@ -30,6 +30,7 @@ mutual
   def argumentQueries : ArgGuide → List LogicCertificate
     | .var | .dictionary _ _ _ | .const | .con => []
     | .list gs => elementsQueries gs
+    | .conFields record gs => record.toList ++ elementsQueries gs
     | .refine _ _ _ proof g => proof :: argumentQueries g
   def elementQueries : ElemGuide → List LogicCertificate
     | .mk _ g c => argumentQueries g ++ leQueries c

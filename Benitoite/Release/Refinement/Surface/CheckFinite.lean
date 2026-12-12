@@ -223,6 +223,7 @@ mutual
     | .con => .con
     | .dictionary d a g => .dictionary (dictionary s d) (ty s a) (dictionaryGuide s g)
     | .list gs => .list (elements s gs)
+    | .conFields record gs => .conFields record (elements s gs)
     | .refine a p sort proof g => .refine (ty s a) p sort proof (argument s g)
   def element (s : List Atom) : ElemGuide → ElemGuide
     | .mk a g c => .mk (ty s a) (argument s g) (le s c)
@@ -237,6 +238,7 @@ mutual
     | var | const | con => trivial
     | dictionary d a g => exact ⟨dictionary_support s d, ty_support s a, dictionaryGuide_support s g⟩
     | list gs => exact elements_support s gs
+    | conFields _ gs => exact elements_support s gs
     | refine a p sort proof g => exact ⟨ty_support s a, argument_support s g⟩
   theorem element_support (s : List Atom) (g : ElemGuide) : (element s g).Support s := by
     cases g with
@@ -359,6 +361,7 @@ mutual
     | var | const | con => rfl
     | dictionary d a g => simp only [argument, dictionary_eq s d h.1, ty_eq s a h.2.1, dictionaryGuide_eq s g h.2.2]
     | list gs => simp only [argument, elements_eq s gs h]
+    | conFields record gs => simp only [argument, elements_eq s gs h]
     | refine a p sort proof g => simp only [argument, ty_eq s a h.1, argument_eq s g h.2]
   private theorem element_eq (s : List Atom) (g : ElemGuide) (h : g.Support s) : element s g = g := by
     cases g with

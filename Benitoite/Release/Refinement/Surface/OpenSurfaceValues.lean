@@ -121,14 +121,20 @@ mutual
     | .const hc =>
       rw [rangeTy_const]
       cases σ.val <;> exact .V_Const hc
-    | .con hc hn he hk ha =>
+    | .con (cd := cd) (ts := ts) hc hn hk hw hclosed ha hf _ =>
       have ha' := annotation (B := B) (annotation_sameTypes ha hR.types) σ
       rw [rangeTy_data] at ha'
-      simp only [constructor_instR, List.map_nil, rangeTy_data]
+      simp only [constructor_instR, rangeTy_data]
       refine .V_Con (hR.cons ▸ hc) (by simpa only [List.length_map] using hn)
-        (range_types_kinded (hk.sameTypes hR.types) σ.val) (by simp [he]) ?_ ha'
-      simpa only [he, List.map_nil] using (HasTypeVsQ.nil (P := P) (B := B)
-        (Ψ := StoreTy.empty) (Q := Q) (C := C) (Γ := rangeCtx σ.val Γ) (Φ := Φ))
+        (range_types_kinded (hk.sameTypes hR.types) σ.val) hw ?_ ha'
+      have heq : (cd.args.map (Ty.subst ts [])).map (rangeTy σ.val) =
+          cd.args.map (Ty.subst (ts.map (rangeTy σ.val)) []) := by
+        rw [List.map_map]
+        apply List.map_congr_left
+        intro a ha
+        rw [Function.comp_apply, rangeTy_subst_closed σ.val a (hclosed a ha)]
+      rw [← heq]
+      exact ArgFields.core hf hR hA hm σ
     | .list ha hes =>
       have ha' := annotation (B := B) (annotation_sameTypes ha hR.types) σ
       rw [val_list_instR, rangeTy_list]
@@ -163,6 +169,17 @@ mutual
       have hle' := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
       exact .cons (.V_Sub (ArgVal.core hv hR hA hm σ) (hle'.at σ) ha.wf ha.sorted ha.declared)
         (ArgElems.core hvs hR hA hm σ ha)
+  theorem ArgFields.core {D ks C Γ0 k Γ Φ vs as}
+      (h : ArgFields D B ks C Γ0 k Γ Φ vs as)
+      (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) (σ : Instance ks) :
+      HasTypeVsQ P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (vs.map (Val.instR σ.val)) (as.map (rangeTy σ.val)) := by
+    match h with
+    | .nil => exact .nil
+    | .cons ha hv hle hvs =>
+      have hann := annotation (B := B) (annotation_sameTypes ha hR.types) σ
+      have htype := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
+      exact .cons (.V_Sub (ArgVal.core hv hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared)
+        (ArgFields.core hvs hR hA hm σ)
 end
 
 theorem ValsTel.core {D ks C Γ0 k Γ Φ vs t r e}

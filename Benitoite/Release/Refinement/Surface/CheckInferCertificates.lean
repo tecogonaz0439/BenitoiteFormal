@@ -429,6 +429,11 @@ end
 
 local notation "elementValuePath!" root:arg => root ++ [0]
 local notation "elementTypePath!" root:arg => root ++ [2]
+-- 欄を持つ構成子の値の欄の列の開始位置。値の位置の子 0（篩の芯・リストの要素の列）と別の子 1 に置き、
+-- 同じ位置の値がどの枝を取るかに依らず、欄の問い合わせの鍵をリストの要素の鍵と分ける。
+local notation "fieldListPath!" root:arg => root ++ [1]
+-- record の値の全体の篩の証明の番号。値の位置の篩の証明（番号 0）と分ける。
+local notation "recordValueIndex!" => 1
 
 mutual
   /-- 値の実引数の型を計算し、必要なら同じ値について篩を導入する候補を作る。 -/
@@ -449,6 +454,15 @@ mutual
       | .con c ts [] => do
           let cd ← q.D.cons c
           pure (.data cd.data ts, ArgGuide.con)
+      | .con c ts (w :: ws) => do
+          let cd ← q.D.cons c
+          let gs ← inferFields q certs C Γ0 k Γ Φ (fieldListPath! path) (w :: ws)
+            (cd.args.map (CheckFormation.substTy q.formation ts []))
+          -- record の全体の篩の証明は、同じ値の位置の番号 1 に置く（篩の証明は番号 0、欄は子 1 の下）。
+          let record := (q.D.records c).map fun rd =>
+            logicProofAt certs Γ (Γ.facts ++ Φ) path recordValueIndex!
+              ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
+          pure (.data cd.data ts, ArgGuide.conFields record gs)
       | .list vs => do
           let .list a := expected | none
           let gs ← inferElems q certs C Γ0 k Γ Φ (path ++ [0]) vs a
@@ -468,6 +482,19 @@ mutual
         let gs ← inferElems q certs C Γ0 k Γ Φ (path ++ [1]) vs a
         pure (.mk b g (inferLe q certs Γ Φ (elementTypePath! path) 1 b a) :: gs)
   termination_by vs a => (sizeOf vs, sizeOf a)
+  decreasing_by all_goals (simp_wf <;> omega)
+
+  /-- 欄を持つ構成子の値の各欄を、型引数で具体化した欄の型に対して推論する。
+  i 番目の欄の値と型の比較は、リストの要素と同じく `path/1^i/0` と `(path/1^i/2, 1)` に置く。 -/
+  private def inferFields (q : Check.Input) (certs : Certificates) (C : TypeCtx) (Γ0 : Ctx) (k : Nat)
+      (Γ : Ctx) (Φ : List Pred) (path : List Nat) : List Val → List Ty → Option (List ElemGuide)
+    | [], [] => some []
+    | v :: vs, a :: as => do
+        let (b, g) ← inferArg q certs C Γ0 k Γ Φ (elementValuePath! path) v a
+        let gs ← inferFields q certs C Γ0 k Γ Φ (path ++ [1]) vs as
+        pure (.mk b g (inferLe q certs Γ Φ (elementTypePath! path) 1 b a) :: gs)
+    | _, _ => none
+  termination_by vs as => (sizeOf vs, sizeOf as)
   decreasing_by all_goals (simp_wf <;> omega)
 end
 
@@ -591,6 +618,22 @@ theorem recordCertificate_ne_coercion (path rest : List Nat) :
 theorem elementCertificates_ne (path value type : List Nat) :
     (elementValuePath! path) ++ value ≠ (elementTypePath! path) ++ type :=
   certificateChildren_ne path (i := 0) (j := 2) (by decide) value type
+
+/-- 欄を持つ構成子の値の欄の列（子 1）は、同じ値の位置の篩の芯とリストの要素の列（子 0）と、
+その下の位置まで含めて重ならない。 -/
+theorem fieldCertificates_ne (path fields other : List Nat) :
+    (fieldListPath! path) ++ fields ≠ (path ++ [0]) ++ other :=
+  certificateChildren_ne path (i := 1) (j := 0) (by decide) fields other
+
+/-- record の値の全体の篩の証明（値の位置の番号 1）は、同じ位置の篩の証明（番号 0）と別の鍵であり、
+欄の列（子 1）とその下の位置とも重ならない。 -/
+theorem recordValueCertificate_ne (path fields : List Nat) :
+    (path, recordValueIndex!) ≠ (path, 0) ∧ path ≠ (fieldListPath! path) ++ fields := by
+  refine ⟨by simp, ?_⟩
+  intro eq
+  have lengths := congrArg List.length eq
+  simp only [List.length_append, List.length_cons, List.length_nil] at lengths
+  omega
 
 /-- 二つの実引数列を持つ規則では、どちらの列の値と型の義務も交わらない。 -/
 theorem argumentLists_ne (path first second : List Nat) :

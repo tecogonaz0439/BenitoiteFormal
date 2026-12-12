@@ -74,7 +74,24 @@ mutual
       | some cd => rawTyEq q.atoms (.data cd.data ts) a AND
           (decide (ts.length = cd.ntys ∧ cd.args = []) AND
             (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) AND
-              CheckFormation.annotation q D.core C Γ path (.data cd.data ts)))
+              (CheckFormation.annotation q D.core C Γ path (.data cd.data ts) AND
+                (match D.records c with
+                  | none => true
+                  | some rd => rd.fields.isEmpty))))
+      | none => false
+    | .con c ts (w :: ws), a, .conFields record gs => match D.cons c with
+      | some cd => rawTyEq q.atoms (.data cd.data ts) a AND
+          (decide (ts.length = cd.ntys) AND
+            (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) AND
+              (cd.args.all (CheckFormation.wfTy q 0 cd.ntys 0) AND
+                (CheckFormation.annotation q D.core C Γ path (.data cd.data ts) AND
+                  (fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) (w :: ws)
+                      (cd.args.map (CheckFormation.substTy q ts [])) gs AND
+                    (match D.records c, record with
+                      | none, _ => true
+                      | some rd, some proof => proofDraft Γ proof limit (Γ.facts ++ Φ)
+                          ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
+                      | some _, none => false))))))
       | none => false
     | .list vs, .list a, .list gs => CheckFormation.annotation q D.core C Γ path a AND
         elems q D B sat C Γ0 k Γ Φ limit (path ++ [0]) vs a gs
@@ -95,6 +112,14 @@ mutual
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
         (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+    | _, _, _ => false
+  def fields (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : SatDec)
+      (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
+      List Val → List Ty → List ElemGuide → Draft
+    | [], [], [] => true
+    | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [3]) a AND
+        (arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
+          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 
@@ -1216,7 +1241,25 @@ mutual
       | some cd => rawTyEq q.atoms (.data cd.data ts) a AND
           (decide (ts.length = cd.ntys ∧ cd.args = []) AND
             (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) AND
-              CheckOpenFormation.annotation q q.rangeKinds D.core C Γ path (.data cd.data ts)))
+              (CheckOpenFormation.annotation q q.rangeKinds D.core C Γ path (.data cd.data ts) AND
+                (match D.records c with
+                  | none => true
+                  | some rd => rd.fields.isEmpty))))
+      | none => false
+    | .con c ts (w :: ws), a, .conFields record gs => match D.cons c with
+      | some cd => rawTyEq q.atoms (.data cd.data ts) a AND
+          (decide (ts.length = cd.ntys) AND
+            (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) AND
+              ((cd.args.all (CheckFormation.wfTy q 0 cd.ntys 0) AND
+                  cd.args.all (OpenRangeFormationCheck.ty q.atoms 0)) AND
+                (CheckOpenFormation.annotation q q.rangeKinds D.core C Γ path (.data cd.data ts) AND
+                  (fields q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) (w :: ws)
+                      (cd.args.map (CheckFormation.substTy q ts [])) gs AND
+                    (match D.records c, record with
+                      | none, _ => true
+                      | some rd, some proof => proofDraft Γ proof limit (Γ.facts ++ Φ)
+                          ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
+                      | some _, none => false))))))
       | none => false
     | .list vs, .list a, .list gs => CheckOpenFormation.annotation q q.rangeKinds D.core C Γ path a AND
         elems q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) vs a gs
@@ -1237,6 +1280,14 @@ mutual
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
         (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND elems q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+    | _, _, _ => false
+  def fields (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinSource) (sat : SatDec)
+      (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
+      List Val → List Ty → List ElemGuide → Draft
+    | [], [], [] => true
+    | v :: vs, a :: as, .mk b g c :: gs => CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [3]) a AND
+        (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
+          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND fields q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 

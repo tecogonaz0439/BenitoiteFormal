@@ -94,8 +94,8 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
         gs = extract(args,"mutual\n  def arg (", "mutual\n  theorem arg_sound")
         gs += "\n\n"+extract(args,"def valsTys (","theorem valsTys_sound")
         gs += "\n\n"+extract(args,"def valsTel (","theorem valsTel_sound")
-        gs = replace(3, proofDraft(gs, 1), "LeCertificate.checkAs", "subtypeDraftAs")
-        lean += draftChecks(gs, 4, 0) + "\n\nend " + target + "\n\n"
+        gs = replace(4, proofDraft(gs, 2), "LeCertificate.checkAs", "subtypeDraftAs")
+        lean += draftChecks(gs, 5, 0) + "\n\nend " + target + "\n\n"
         lean += f"namespace {target}Interpolation\nopen Check CheckArguments\n\n"
         ints = read(interpBase)
         interp = extract(ints, "def checkSpreadAt (", "theorem checkSpreadAt_sound")
@@ -178,7 +178,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
             r"\](?=\n[ ]*\|)",
             argument_checks, check, flags=re.S)
         lean += check + "\n\nend " + target+"\n\n"
-    lean = sub(115, r" &&(?=\s)", " AND", lean)
+    lean = sub(136, r" &&(?=\s)", " AND", lean)
     lean += "end\nend Benitoite.Release.Refinement.Surface.CertificateScan\n"
     return lean
 
@@ -194,11 +194,11 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
     src = read("CheckInferCertificates")
     lean += replace(2, extract(src, "mutual\n  private def tyNodes", "private def BinaryQueries"), "logicProofAt certs", "taggedProofWithAt certs")
     lean += "\n\n"
-    lean += replace(1, extract(src, "mutual\n  private def valueDictionary", "/-- 位置ごとの期待型"), "logicProofAt certs", "taggedProofWithAt certs")
+    lean += replace(2, extract(src, "mutual\n  private def valueDictionary", "/-- 位置ごとの期待型"), "logicProofAt certs", "taggedProofWithAt certs")
     lean += "\n\n"
     lean += extract(src,"def inferValsTys (","def argumentValuePath")
     lean = sub(1, r"(?ms)^/--(?:(?!-/).)*-/\s*\Z", "", lean)
-    lean = replace(9, lean, "(certs : Certificates)", "(certs : Source)")
+    lean = replace(10, lean, "(certs : Certificates)", "(certs : Source)")
     lean += "\n\nend Inference\n\n"
     for name, ns in [("CheckInfer", "Closed"), ("CheckOpenInfer", "Opened")]:
         src = read(name)

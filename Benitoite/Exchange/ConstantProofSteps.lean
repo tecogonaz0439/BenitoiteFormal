@@ -30,10 +30,27 @@ private def value : Expr → Bool
   | .negInteger16 .. | .negInteger32 .. | .negFloat32 .. | .unit | .nullCon .. => true
   | _ => false
 
+mutual
+  -- 表層の `Expr.valueOf?` と同じ判定。全ての引数が欄の位置の値である構成子の呼出しと
+  -- record の構成も値とする。
+  private partial def termValue : Expr → Bool
+    | .paren e => termValue e
+    | .conCall _ _ es | .record _ _ _ es => es.all fieldValue
+    | e => value e
+
+  -- 表層の `Expr.fieldValueOf?` と同じ判定。全ての要素が値であるリストも欄の位置の値とする。
+  private partial def fieldValue : Expr → Bool
+    | .paren e => fieldValue e
+    | .list _ es => es.all termValue
+    | e => termValue e
+end
+
 -- 直接呼出しの混在する引数列は、値を除いた args.evaluated で検査する。
+-- 表層の `Expr.argValueOf?` と同じ判定で、要素が全て `termValue` のリストを値とし、
+-- 頂上の構成子の呼出しと record の構成は値としない。
 private def argumentValue : Expr → Bool
   | .paren e => argumentValue e
-  | .list _ es => es.all value
+  | .list _ es => es.all termValue
   | e => value e
 
 mutual

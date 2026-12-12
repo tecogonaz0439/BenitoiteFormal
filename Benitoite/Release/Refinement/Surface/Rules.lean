@@ -60,11 +60,18 @@ mutual
     | dict {d a} : DictEv.HasType D B C Γ0 d a →
         ArgVal D B C Γ0 k Γ Φ (d.toVal.rename (· + k)) (a.shiftV k 0)
     | const {c} : ConstOK B c → ArgVal D B C Γ0 k Γ Φ (.const c) c.type
-    /-- 引数のない構成子も、値の抽出後に宣言・型引数・注釈を検査する。 -/
-    | con {c cd ts} : D.cons c = some cd → ts.length = cd.ntys → cd.args = [] →
+    /-- 構成子の値も、値の抽出後に宣言・型引数・欄の型・注釈を検査する。欄の型は型引数で
+    具体化し、各欄の値は自分の型から欄の型へ部分型で入る。record の構成子なら、欄の篩と欄の
+    依存を写した record 全体の篩が値の項について事実から導けることを求める（`E_RecordRefined`
+    と同じ義務）。その事実は型に付けない（型に篩が要るときは `refine` の枝が値の項で証明を求める）。 -/
+    | con {c cd ts vs} : D.cons c = some cd → ts.length = cd.ntys →
         TypeArgsKinded D.core C ts (List.replicate cd.ntys .value) →
+        (∀ t ∈ cd.args, t.WF 0 cd.ntys 0) →
         Ty.Annotation D.core C Γ (.data cd.data ts) →
-        ArgVal D B C Γ0 k Γ Φ (.con c ts []) (.data cd.data ts)
+        ArgFields D B C Γ0 k Γ Φ vs (cd.args.map (Ty.subst ts [])) →
+        (∀ rd, D.records c = some rd →
+          Entails (Γ.facts ++ Φ) ((rd.refinement c).open (.dataValue c (Val.toTermSlots vs)))) →
+        ArgVal D B C Γ0 k Γ Φ (.con c ts vs) (.data cd.data ts)
     | list {vs a} : Ty.Annotation D.core C Γ a → ArgElems D B C Γ0 k Γ Φ vs a →
         ArgVal D B C Γ0 k Γ Φ (.list vs) (.list a)
     /-- 値の観測から篩を導入する。値の項について篩が事実から導けることを求める（核の V-Refine）。 -/
@@ -79,6 +86,14 @@ mutual
     | nil {a} : ArgElems D B C Γ0 k Γ Φ [] a
     | cons {v b a vs} : ArgVal D B C Γ0 k Γ Φ v b → Ty.LeQ D.core Γ Φ b a → ArgElems D B C Γ0 k Γ Φ vs a →
         ArgElems D B C Γ0 k Γ Φ (v :: vs) a
+
+  /-- 構成子の欄の値。各欄は自分の型から欄の型へ部分型で入る。 -/
+  inductive ArgFields (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) :
+      List Val → List Ty → Prop
+    | nil : ArgFields D B C Γ0 k Γ Φ [] []
+    | cons {v av a vs as} : Ty.Annotation D.core C Γ a → ArgVal D B C Γ0 k Γ Φ v av →
+        Ty.LeQ D.core Γ Φ av a → ArgFields D B C Γ0 k Γ Φ vs as →
+        ArgFields D B C Γ0 k Γ Φ (v :: vs) (a :: as)
 end
 
 /-- 実引数の値の列を依存列に沿って渡す。各値は自分の型から引数の型へ部分型で入り、後続の型は渡した値で具体化する。 -/

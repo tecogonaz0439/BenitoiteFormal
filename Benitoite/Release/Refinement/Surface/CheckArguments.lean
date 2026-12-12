@@ -362,6 +362,8 @@ mutual
     | dictionary (evidence : DictEv) (type : Ty) (guide : DictGuide)
     | const
     | con
+    /-- 欄を持つ構成子の値。`record` は record の構成子のとき、record 全体の篩を値の項について示す証明である。 -/
+    | conFields (record : Option LogicCertificate) (fields : List ElemGuide)
     | list (elements : List ElemGuide)
     | refine (base : Ty) (predicate : Pred) (sort : «Sort») (proof : LogicCertificate) (guide : ArgGuide)
   inductive ElemGuide where
@@ -373,6 +375,7 @@ mutual
     | .var | .const | .con => True
     | .dictionary d a g => DictSupport s d ∧ a.Support (· ∈ s) ∧ g.Support s
     | .list gs => ElemGuidesSupport s gs
+    | .conFields _ gs => ElemGuidesSupport s gs
     | .refine a _ _ _ g => a.Support (· ∈ s) ∧ g.Support s
   def ElemGuide.Support (s : List Atom) : ElemGuide → Prop
     | .mk a g c => a.Support (· ∈ s) ∧ g.Support s ∧ c.Supported s
@@ -395,7 +398,24 @@ mutual
       | some cd => rawTyEq q.atoms (.data cd.data ts) a &&
           (decide (ts.length = cd.ntys ∧ cd.args = []) &&
             (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) &&
-              CheckFormation.annotation q D.core C Γ path (.data cd.data ts)))
+              (CheckFormation.annotation q D.core C Γ path (.data cd.data ts) &&
+                (match D.records c with
+                  | none => true
+                  | some rd => rd.fields.isEmpty))))
+      | none => false
+    | .con c ts (w :: ws), a, .conFields record gs => match D.cons c with
+      | some cd => rawTyEq q.atoms (.data cd.data ts) a &&
+          (decide (ts.length = cd.ntys) &&
+            (CheckFormation.argsKinded q D.core C ts (List.replicate cd.ntys .value) &&
+              (cd.args.all (CheckFormation.wfTy q 0 cd.ntys 0) &&
+                (CheckFormation.annotation q D.core C Γ path (.data cd.data ts) &&
+                  (fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) (w :: ws)
+                      (cd.args.map (CheckFormation.substTy q ts [])) gs &&
+                    (match D.records c, record with
+                      | none, _ => true
+                      | some rd, some proof => proof.checkAt Γ limit (Γ.facts ++ Φ)
+                          ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
+                      | some _, none => false))))))
       | none => false
     | .list vs, .list a, .list gs => CheckFormation.annotation q D.core C Γ path a &&
         elems q D B sat C Γ0 k Γ Φ limit (path ++ [0]) vs a gs
@@ -416,6 +436,14 @@ mutual
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g &&
         (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c && elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+    | _, _, _ => false
+  def fields (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : SatDec)
+      (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
+      List Val → List Ty → List ElemGuide → Bool
+    | [], [], [] => true
+    | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [3]) a &&
+        (arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g &&
+          (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c && fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 
@@ -460,8 +488,47 @@ mutual
         simp only [Bool.and_eq_true, decide_eq_true_eq] at h
         have he := (rawTyEq_spec (a := .data cd.data ts) hv.1 ha).mp h.1
         rw [← he]
-        exact .con hcd h.2.1.1 h.2.1.2 (CheckFormation.argsKinded_sound hq.ctors h.2.2.1)
-          (CheckFormation.annotation_sound hq hΓ hv.1 h.2.2.2)
+        exact .con hcd h.2.1.1 (CheckFormation.argsKinded_sound hq.ctors h.2.2.1)
+          (by simp [h.2.1.2]) (CheckFormation.annotation_sound hq hΓ hv.1 h.2.2.2.1)
+          (by rw [h.2.1.2]; exact .nil)
+          (fun rd hrd => by
+            have hr := h.2.2.2.2
+            simp only [hrd, List.isEmpty_iff] at hr
+            simp only [RecordDecl.refinement, hr, List.length_nil, List.range_zero, List.flatMap_nil,
+              List.foldr_nil, Pred.open, predBind]
+            exact .truth)
+      · cases h
+    | conFields record gs =>
+      cases v <;> try cases h
+      rename_i c ts vs
+      cases vs <;> try cases h
+      rename_i w ws
+      simp only [arg] at h
+      split at h
+      · rename_i cd hcd
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+        have he := (rawTyEq_spec (a := .data cd.data ts) hv.1 ha).mp h.1
+        rw [← he]
+        have hfields := hq.fields c cd hcd
+        have hf := fields_sound hq hD hsat hΓ0 hΓ hv.2 (substTys_support hv.1 hfields) hg h.2.2.2.2.2.1
+        have hmap : cd.args.map (CheckFormation.substTy q ts []) = cd.args.map (Ty.subst ts []) := by
+          apply List.map_congr_left
+          intro a ha
+          exact CheckFormation.substTy_eq (Ty.SupportList.iff.mp hfields a ha) hv.1 (by simp)
+        rw [hmap] at hf
+        exact .con hcd h.2.1 (CheckFormation.argsKinded_sound hq.ctors h.2.2.1)
+          (fun t ht => CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfields t ht)
+            (List.all_eq_true.mp h.2.2.2.1 t ht))
+          (CheckFormation.annotation_sound hq hΓ hv.1 h.2.2.2.2.1) hf
+          (fun rd hrd => by
+            have hr := h.2.2.2.2.2.2
+            cases record with
+            | none =>
+              simp only [hrd] at hr
+              cases hr
+            | some proof =>
+              simp only [hrd] at hr
+              exact LogicCertificate.sound hr)
       · cases h
     | list gs =>
       cases v <;> try cases h
@@ -501,6 +568,30 @@ mutual
           exact .cons (arg_sound hq hD hsat hΓ0 hΓ hv.1 hg.1.1 hg.1.2.1 hh.1)
             (LeCertificate.checkAs_sound hg.1.1 ha hg.1.2.2 hh'.1)
             (elems_sound hq hD hsat hΓ0 hΓ hv.2 ha hg.2 hh'.2)
+  theorem fields_sound {q D B sat C Γ0 k Γ Φ limit path vs as gs} (hq : q.Sound D.core)
+      (hD : TableSupport q.atoms D) (hsat : SatSound B sat)
+      (hΓ0 : CheckFormation.CtxSupport q.atoms Γ0) (hΓ : CheckFormation.CtxSupport q.atoms Γ)
+      (hv : ValuesSupport q.atoms vs) (ha : Ty.SupportList (· ∈ q.atoms) as)
+      (hg : ElemGuidesSupport q.atoms gs)
+      (h : fields q D B sat C Γ0 k Γ Φ limit path vs as gs = true) : ArgFields D B C Γ0 k Γ Φ vs as := by
+    cases vs with
+    | nil => cases as <;> cases gs <;> first | exact .nil | simp [fields] at h
+    | cons v vs =>
+      cases as with
+      | nil => simp [fields] at h
+      | cons a as =>
+        cases gs with
+        | nil => simp [fields] at h
+        | cons g gs =>
+          cases g with
+          | mk b g c =>
+            have hh := Bool.and_eq_true_iff.mp h
+            have hh' := Bool.and_eq_true_iff.mp hh.2
+            have hh'' := Bool.and_eq_true_iff.mp hh'.2
+            exact .cons (CheckFormation.annotation_sound hq hΓ ha.1 hh.1)
+              (arg_sound hq hD hsat hΓ0 hΓ hv.1 hg.1.1 hg.1.2.1 hh'.1)
+              (LeCertificate.checkAs_sound hg.1.1 ha.1 hg.1.2.2 hh''.1)
+              (fields_sound hq hD hsat hΓ0 hΓ hv.2 ha.2 hg.2 hh''.2)
 end
 
 /-! ## 位置ごとの型と依存列への実引数 -/

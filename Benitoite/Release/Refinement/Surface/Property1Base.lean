@@ -229,9 +229,9 @@ mutual
         (Ξ := Φ) (fun p hp => by cases hp)
       simpa only [shiftIndex_add] using hh
     | .const hc => exact .V_Const hc
-    | .con hc hn he hk ha =>
-      refine .V_Con (hR.cons ▸ hc) hn (hk.sameTypes hR.types) (by simp [he]) ?_ (ha.sameTypes hR.types)
-      simpa only [he, List.map_nil] using (HasTypeVsQ.nil : HasTypeVsQ P B StoreTy.empty Q C Γ Φ [] [])
+    | .con hc hn hk hw ha hf _ =>
+      refine .V_Con (hR.cons ▸ hc) hn (hk.sameTypes hR.types) hw ?_ (ha.sameTypes hR.types)
+      exact ArgFields.core hf hR hA hm
     | .list ha hes =>
       have ha' := ha.sameTypes hR.types
       exact .V_List (ArgElems.core hes ha' hR hA hm) ha'.wf ha'.sorted ha'.declared
@@ -245,6 +245,15 @@ mutual
     | .cons hv hle hvs =>
       exact .cons (.V_Sub (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha.wf ha.sorted ha.declared)
         (ArgElems.core hvs ha hR hA hm)
+  theorem ArgFields.core {D Γ0 k Γ Φ vs as} (h : ArgFields D B C Γ0 k Γ Φ vs as)
+      (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) :
+      HasTypeVsQ P B StoreTy.empty Q C Γ Φ vs as := by
+    match h with
+    | .nil => exact .nil
+    | .cons ha hv hle hvs =>
+      have ha' := ha.sameTypes hR.types
+      exact .cons (.V_Sub (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared)
+        (ArgFields.core hvs hR hA hm)
 end
 
 theorem ValsTel.core {D Γ0 k Γ Φ vs t r e} (h : ValsTel D B C Γ0 k Γ Φ vs t r e) (hR : D.Realizes P)
@@ -583,7 +592,7 @@ theorem argVal_bind_core {D B C Γ Φ as vs} {σ : Nat → Val} {W av}
   | .dict _ =>
     rename_i a0 d
     cases d <;> simp_all [DictEv.toVal, Val.rename] <;> omega
-  | .con _ _ _ _ _ =>
+  | .con _ _ _ _ _ _ _ =>
     rcases hW with ⟨i, _, h⟩ | ⟨c, h⟩ <;> simp at h
   | .list _ _ =>
     rcases hW with ⟨i, _, h⟩ | ⟨c, h⟩ <;> simp at h

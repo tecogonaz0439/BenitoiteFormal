@@ -112,7 +112,7 @@ theorem argVal_bind_core_instR {D B ks C Γ Φ as vs} {σv σv' : Nat → Val} {
   | .dict _ =>
     rename_i a0 d
     cases d <;> simp_all [DictEv.toVal, Val.rename] <;> omega
-  | .con _ _ _ _ _ =>
+  | .con _ _ _ _ _ _ _ _ =>
     rcases hW with ⟨i, _, h⟩ | ⟨c, h⟩ <;> simp at h
   | .list _ _ =>
     rcases hW with ⟨i, _, h⟩ | ⟨c, h⟩ <;> simp at h
