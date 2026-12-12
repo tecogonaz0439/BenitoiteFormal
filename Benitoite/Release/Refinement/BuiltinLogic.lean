@@ -176,6 +176,12 @@ theorem listValueLength_sound_at (slots : List (Option Term))
     observeAs, Term.interpret, Observation.measure, Observation.sort, bindSlots_length,
     observeSlots_length']
 
+private theorem bindSlots_lookup (ν : ObservationEnv) (xs : List (Option Term)) (i : Nat) :
+    (bindSlots ν xs)[i]? = xs[i]?.map (slotBind ν) := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [bindSlots, slotBind, ih]
+
 theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν p).interpret η = true := by
@@ -260,9 +266,285 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     simp only [List.mem_singleton] at hp
     subst p
     exact listValueLength_sound_at slots ν η
+  · rename_i a
+    simp only [List.mem_singleton] at hp
+    subst p
+    simp [predBind, Pred.interpret, Pred.atomValue, Observation.structEq_refl]
+  · simp at hp
+  · rename_i a b
+    split at hp
+    · rename_i hcond
+      simp only [List.mem_singleton] at hp
+      subst p
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      obtain ⟨⟨haClosed, hbClosed⟩, hobsEq⟩ := hcond
+      have hsee0 : dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b :=
+        (observationEq_spec _ _).mp hobsEq
+      have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
+        have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))
+          (Term.varsIn_mono h (fun i hi => by omega))
+        simp only [termBind, hh, termBind?_id, Option.getD_some]
+      have hca : dataSeeG η a = dataSeeG (fun _ => none) a :=
+        dataSeeG_congr (Term.varsIn_mono haClosed (fun i hi => by omega))
+      have hcb : dataSeeG η b = dataSeeG (fun _ => none) b :=
+        dataSeeG_congr (Term.varsIn_mono hbClosed (fun i hi => by omega))
+      simp only [predBind, Pred.interpret, Pred.atomValue, bound a haClosed,
+        bound b hbClosed, Observation.structEq_spec]
+      rw [hca, hcb]
+      exact hsee0
+    · simp at hp
+  · rename_i r cs a b
+    simp only [List.mem_singleton] at hp
+    subst p
+    apply implies_sound_at ν η
+    intro h
+    have hSee : dataSeeG η (termBind ν a) = dataSeeG η (termBind ν b) :=
+      (Observation.structEq_spec _ _).mp (by simpa [predBind, Pred.interpret,
+        Pred.atomValue] using h)
+    rw [fieldRelation_bind]
+    simp only [termBind_field]
+    refine fieldRelation_of_observeAs_eq ?_ ?_ ?_
+    · intro hsne
+      rw [observeAs_field_result hsne, observeAs_field_result hsne, hSee]
+    · intro m hm
+      have hrne : r.result ≠ .data := by
+        rw [← hm]
+        cases m <;> simp [Measure.input]
+      exact integerAs_measure_eq_of_observeAs_eq hm (by
+        rw [observeAs_field_result hrne, observeAs_field_result hrne, hSee])
+    · intro hsdata
+      rw [dataSeeG_field_data hsdata, dataSeeG_field_data hsdata, hSee]
+  · rename_i r cs c xs a
+    cases hslot : xs[r.position]? with
+    | none => simp [hslot] at hp
+    | some slot =>
+      cases slot with
+      | none => simp [hslot] at hp
+      | some a' =>
+        have hcond : (decide (c = r.constructor) && termEq a' a) = true := by
+          by_cases hc2 : (decide (c = r.constructor) && termEq a' a) = true
+          · exact hc2
+          · simp [hslot, hc2] at hp
+        have hcond' : c = r.constructor ∧ termEq a' a = true := by
+          simpa only [Bool.and_eq_true, decide_eq_true_eq] using hcond
+        obtain ⟨hc, haa⟩ := hcond'
+        have hp' : p = fieldRelation r.result cs none
+            (.field r (.dataValue c xs)) a := by
+          have hh := hp
+          simp only [hslot] at hh
+          rw [if_pos (show (decide (c = r.constructor) && termEq a' a) = true by
+              simp [hc, haa])] at hh
+          simpa using hh
+        subst hp'
+        have haa' : a' = a := (termEq_spec a' a).mp haa
+        subst haa'
+        rw [fieldRelation_bind]
+        simp only [termBind_field, termBind_dataValue]
+        have hslotB : (bindSlots ν xs)[r.position]? =
+            xs[r.position]?.map (slotBind ν) := bindSlots_lookup ν xs r.position
+        cases hb : termBind? ν a' with
+        | none =>
+          have hslotNone : (bindSlots ν xs)[r.position]? = some none := by
+            rw [hslotB, hslot]
+            simp [slotBind, hb]
+          have htermBind : termBind ν a' = .integer 0 := by simp [termBind, hb]
+          have hnone_res : ∀ w, ¬ChainResolves [r] (.dataValue c (bindSlots ν xs)) w := by
+            intro w hw
+            obtain ⟨c₂, ys₂, a₂, hdv, _hc₂, hslot₂, _⟩ :=
+              resolves_dataValue_slot r [] hw
+            obtain ⟨rfl, rfl⟩ :=
+              ChainResolves_nil_dv_unique hdv ChainResolves.nil
+            rw [hslotNone] at hslot₂
+            simp at hslot₂
+          have hint : (Term.field r (.dataValue c (bindSlots ν xs))).interpret η =
+              some (Observation.default r.result) := by
+            have hpath := interpretPath_of_chainSlot_none_single (η := η)
+              (t := .dataValue c (bindSlots ν xs)) hnone_res
+            show interpretPath η [r] (.dataValue c (bindSlots ν xs)) = _
+            rw [hpath]
+            simp [Term.interpret, projectPath, Observation.projectField, hc,
+              observeSlots_lookup, hslotNone]
+          refine fieldRelation_of_observeAs_eq ?_ ?_ ?_
+          · intro _
+            rw [htermBind]
+            have h1 : observeAs η r.result (.field r (.dataValue c (bindSlots ν xs))) =
+                Observation.default r.result := by
+              simp [observeAs, hint, Observation.default_sort]
+            have h2 : observeAs η r.result (.integer 0) =
+                Observation.default r.result := by
+              by_cases hr : r.result = .integer
+              · simp [observeAs, Term.interpret, Observation.sort, hr, Observation.default]
+              · have hr' : («Sort».integer) ≠ r.result := fun hh => hr hh.symm
+                simp [observeAs, Term.interpret, Observation.sort, hr']
+            rw [h1, h2]
+          · intro m hm
+            have hrne : r.result ≠ .data := by
+              rw [← hm]
+              cases m <;> simp [Measure.input]
+            exact integerAs_measure_eq_of_observeAs_eq hm (by
+              rw [htermBind]
+              have h1 : observeAs η r.result (.field r (.dataValue c (bindSlots ν xs))) =
+                  Observation.default r.result := by
+                simp [observeAs, hint, Observation.default_sort]
+              have h2 : observeAs η r.result (.integer 0) =
+                  Observation.default r.result := by
+                by_cases hr : r.result = .integer
+                · simp [observeAs, Term.interpret, Observation.sort, hr,
+                    Observation.default]
+                · have hr' : («Sort».integer) ≠ r.result := fun hh => hr hh.symm
+                  simp [observeAs, Term.interpret, Observation.sort, hr']
+              rw [h1, h2])
+          · intro _
+            have hview : dataSeeView η [r] (.dataValue c (bindSlots ν xs)) = none := by
+              simp only [dataSeeView, hc, ↓reduceIte, dataViewSlot_lookup, hslotNone]
+            have h1 : dataSeeG η (.field r (.dataValue c (bindSlots ν xs))) =
+                Observation.default .data := by
+              have h2 : dataSeeG η (.field r (.dataValue c (bindSlots ν xs))) =
+                  normalizeData (interpretPath η [r] (.dataValue c (bindSlots ν xs))) := by
+                simp [dataSeeG, dataViewG, dataSeeView, hview, hc, dataViewSlot_lookup, hslotNone,
+                  Term.interpret]
+              rw [h2]
+              show normalizeData (interpretPath η [r]
+                (.dataValue c (bindSlots ν xs))) = _
+              rw [interpretPath_of_chainSlot_none_single (η := η) hnone_res]
+              simp [Term.interpret, projectPath, Observation.projectField, hc,
+                observeSlots_lookup, hslotNone, normalizeData_default]
+            rw [h1, htermBind]
+            simp [dataSeeG, dataViewG, dataSeeView, Term.interpret, normalizeData,
+              Observation.atSort, Observation.sort]
+        | some t' =>
+          have hslotSome : (bindSlots ν xs)[r.position]? = some (some t') := by
+            rw [hslotB, hslot]
+            simp [slotBind, hb]
+          have htermBind : termBind ν a' = t' := by simp [termBind, hb]
+          refine fieldRelation_of_observeAs_eq ?_ ?_ ?_
+          · intro _
+            rw [htermBind]
+            exact observeAs_field_dataValue hc hslotSome rfl
+          · intro m hm
+            exact integerAs_measure_eq_of_observeAs_eq hm (by
+              rw [htermBind]
+              exact observeAs_field_dataValue hc hslotSome rfl)
+          · intro hrdata
+            rw [htermBind]
+            exact dataSeeG_constructed_field hc hslotSome hrdata
   · simp at hp
 
 end BuiltinSchema
+
+/-- 参照した事実の列で、始点から終点まで dataEq の等式をつなぐ。
+各段の向きは、今の端点が事実の左辺と構造で一致すれば左から右、右辺と一致すれば右から左とする。 -/
+def dataEqChainCheck (Φ : List Pred) : Term → List Nat → Term → Bool
+  | a, [], b => termEq a b
+  | a, i :: is, b =>
+    match Φ[i]? with
+    | some (.dataEq x y) =>
+      if termEq a x then dataEqChainCheck Φ y is b
+      else if termEq a y then dataEqChainCheck Φ x is b
+      else false
+    | _ => false
+
+/-- 鎖の検査が通り、Φ の全ての事実が真なら、両端は深い見方で等しい。 -/
+theorem dataEqChainCheck_sound_at {Φ : List Pred} {a b : Term} {is : List Nat}
+    (h : dataEqChainCheck Φ a is b = true) (ν : ObservationEnv) (η : ObservationEnvModel)
+    (facts : ∀ p ∈ Φ, (predBind ν p).interpret η = true) :
+    dataSeeG η (termBind ν a) = dataSeeG η (termBind ν b) := by
+  induction is generalizing a with
+  | nil =>
+    simp only [dataEqChainCheck] at h
+    rw [(termEq_spec a b).mp h]
+  | cons i is ih =>
+    cases hi : Φ[i]? with
+    | none => simp [dataEqChainCheck, hi] at h
+    | some p =>
+      cases p with
+      | dataEq x y =>
+        simp only [dataEqChainCheck, hi] at h
+        have hfact : (predBind ν (.dataEq x y)).interpret η = true :=
+          facts _ (List.mem_of_getElem? hi)
+        have hxy : dataSeeG η (termBind ν x) = dataSeeG η (termBind ν y) :=
+          (Observation.structEq_spec _ _).mp (by
+            simpa [predBind, Pred.interpret, Pred.atomValue] using hfact)
+        by_cases hx : termEq a x = true
+        · rw [if_pos hx] at h
+          have hax : a = x := (termEq_spec a x).mp hx
+          rw [hax]
+          exact hxy.trans (ih h)
+        · by_cases hy : termEq a y = true
+          · rw [if_neg hx, if_pos hy] at h
+            have hay : a = y := (termEq_spec a y).mp hy
+            rw [hay]
+            exact hxy.symm.trans (ih h)
+          · rw [if_neg hx, if_neg hy] at h
+            cases h
+      | _ => simp [dataEqChainCheck, hi] at h
+
+private theorem chainCheck_cons_map (x : Pred) (fs : List Pred) {a' : Term}
+    {idxs : List Nat} {b : Term} :
+    dataEqChainCheck (x :: fs) a' (idxs.map (· + 1)) b =
+      dataEqChainCheck fs a' idxs b := by
+  induction idxs generalizing fs a' with
+  | nil => rfl
+  | cons i idxs ih =>
+    simp only [List.map_cons, dataEqChainCheck, List.getElem?_cons_succ]
+    split
+    · split
+      · exact ih fs
+      · split
+        · exact ih fs
+        · rfl
+    · rfl
+
+/-- 参照した事実だけを並べた列で、番号を振り直しても検査が通る。 -/
+theorem dataEqChainCheck_reindex {Φ : List Pred} {a b : Term} {is : List Nat}
+    (h : dataEqChainCheck Φ a is b = true) :
+    ∃ (fs : List Pred) (idxs : List Nat),
+      (∀ f ∈ fs, f ∈ Φ ∧ f.conjuncts = [f]) ∧ fs.length = is.length ∧
+        idxs.length = is.length ∧ dataEqChainCheck fs a idxs b = true := by
+  induction is generalizing a with
+  | nil =>
+    refine ⟨[], [], by simp, rfl, rfl, ?_⟩
+    simpa [dataEqChainCheck] using h
+  | cons i is ih =>
+    cases hi : Φ[i]? with
+    | none => simp [dataEqChainCheck, hi] at h
+    | some p =>
+      cases p with
+      | dataEq x y =>
+        simp only [dataEqChainCheck, hi] at h
+        have hmem : ∀ f ∈ ([.dataEq x y] : List Pred), f ∈ Φ ∧ f.conjuncts = [f] := by
+          intro f hf
+          simp only [List.mem_singleton] at hf
+          subst hf
+          exact ⟨List.mem_of_getElem? hi, by simp [Pred.conjuncts]⟩
+        by_cases hx : termEq a x = true
+        · rw [if_pos hx] at h
+          obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
+          refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
+          · intro f hf
+            rcases List.mem_cons.mp hf with rfl | hf
+            · exact hmem _ (by simp)
+            · exact hfs f hf
+          · simp [hilen]
+          · simp only [dataEqChainCheck, List.getElem?_cons_zero, hx, if_true]
+            rw [chainCheck_cons_map]
+            exact hcheck
+        · by_cases hy : termEq a y = true
+          · rw [if_neg hx, if_pos hy] at h
+            obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
+            refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
+            · intro f hf
+              rcases List.mem_cons.mp hf with rfl | hf
+              · exact hmem _ (by simp)
+              · exact hfs f hf
+            · simp [hilen]
+            · simp only [dataEqChainCheck, List.getElem?_cons_zero]
+              rw [if_neg hx, if_pos hy, chainCheck_cons_map]
+              exact hcheck
+          · rw [if_neg hx, if_neg hy] at h
+            cases h
+      | _ => simp [dataEqChainCheck, hi] at h
+
 /-- 既存の閉じた二種類は、引数・参照の未使用欄を含む旧の成功を保つ。
 開いた補題の参照は現在のΦの先行する原子だけを読む。 -/
 def PreparedLeaf.checkRaw (Φ : List Pred) (l : PreparedLeaf) : Bool :=
@@ -281,6 +563,10 @@ def PreparedLeaf.checkRaw (Φ : List Pred) (l : PreparedLeaf) : Bool :=
   | .valueSlotTransfer s cs i p =>
       l.references.isEmpty && match l.arguments with
       | [u] => ValueSlot.transferCheck Φ s cs i p u l.predicate
+      | _ => false
+  | .dataEqChain => l.arguments.isEmpty && !l.references.isEmpty &&
+      match l.predicate with
+      | .dataEq a b => dataEqChainCheck Φ a l.references b
       | _ => false
   | _ => l.references.isEmpty &&
       (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate)
@@ -314,6 +600,14 @@ theorem PreparedLeaf.raw_sound_at {Φ : List Pred} {l : PreparedLeaf}
     split at h
     · exact ValueSlot.transferCheck_sound h.2 facts
     · simp at h
+  · simp only [Bool.and_eq_true] at h
+    obtain ⟨⟨-, -⟩, hpred⟩ := h
+    split at hpred
+    · rename_i a b hp
+      rw [hp]
+      simp only [predBind, Pred.interpret, Pred.atomValue, Observation.structEq_spec]
+      exact dataEqChainCheck_sound_at hpred ν η facts
+    · cases hpred
   · simp only [Bool.and_eq_true] at h
     exact candidates h.2
 

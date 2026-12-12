@@ -61,6 +61,7 @@ def predEq : Pred → Pred → Bool
   | .charactersIn a0 a1 a2, .charactersIn b0 b1 b2 => termEq a0 b0 && decide (a1 = b1) && decide (a2 = b2)
   | .member a0 a1 a2, .member b0 b1 b2 => decide (a0 = b0) && termEq a1 b1 && decide (a2 = b2)
   | .constructorIs a0 a1, .constructorIs b0 b1 => termEq a0 b0 && decide (a1 = b1)
+  | .dataEq a0 a1, .dataEq b0 b1 => termEq a0 b0 && termEq a1 b1
   | .and a0 a1, .and b0 b1 => predEq a0 b0 && predEq a1 b1
   | .or a0 a1, .or b0 b1 => predEq a0 b0 && predEq a1 b1
   | .not a0, .not b0 => predEq a0 b0

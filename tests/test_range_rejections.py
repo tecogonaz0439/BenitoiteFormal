@@ -133,7 +133,7 @@ def fixtures():
         tables.append(table)
         stdlib.append(HELPERS['stdlib_input'](name))
     standard = HELPERS['STANDARD_TABLE']
-    return {'corpus': {'version': 22, 'standardTable': standard,
+    return {'corpus': {'version': 23, 'standardTable': standard,
                        'annotations': {'tailMatch': [0, 0]}, 'inputs': inputs},
             'builtins': {'version': 10, 'standardTable': standard, 'inputs': tables},
             'stdlib': {'version': 10, 'standardTable': standard, 'inputs': stdlib}}
@@ -209,7 +209,7 @@ def compare_contract_counterparts(exports, output):
         directory = Path(exports)/'contract-counterparts'/name
         corpus = json.loads((directory/'named-programs-corpus.json').read_text())
         sidecar = json.loads((directory/'named-programs-stdlib.json').read_text())
-        require(corpus['version'] == 22 and sidecar['version'] == 10
+        require(corpus['version'] == 23 and sidecar['version'] == 10
                 and corpus['standardTable'] == sidecar['standardTable'], name)
         require(len(corpus['inputs']) == 1 and len(corpus['inputs'][0]['definitions']) == 1, name)
         actual = corpus['inputs'][0]['definitions'][0]['scope']['inScope']

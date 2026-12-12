@@ -362,7 +362,7 @@ theorem Pred.Declared.map {P C Γ Δ self other ν p} (h : Pred.Declared P C Γ 
     Pred.Declared P C Δ other (predBind ν p) := by
   cases p with
   | truth | falsity => trivial
-  | eq a b | le a b | lt a b | compare _ _ a b => exact ⟨h.1.bind hm, h.2.bind hm⟩
+  | eq a b | le a b | lt a b | compare _ _ a b | dataEq a b => exact ⟨h.1.bind hm, h.2.bind hm⟩
   | floatClass _ _ a | decimalRepresented a | charactersIn a _ _ | member _ a _ => exact Term.Declared.bind h hm
   | constructorIs a c =>
     obtain ⟨ht, d, ts, cd, hd, hc, hn⟩ := h

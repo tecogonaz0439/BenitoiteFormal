@@ -164,6 +164,7 @@ def predTree : Pred → Tree Label
   | .charactersIn x0 x1 x2 => .node (.rank 11) [termTree x0, .node (.nat (code x1)) [], .node (.nat (code x2)) []]
   | .member x0 x1 x2 => .node (.rank 12) [.node (.nat (code x0)) [], termTree x1, .node (.nat (code x2)) []]
   | .constructorIs x0 x1 => .node (.rank 13) [termTree x0, .node (.nat (code x1)) []]
+  | .dataEq x0 x1 => .node (.rank 14) [termTree x0, termTree x1]
 
 private theorem predTree_injective {a b : Pred} (h : predTree a = predTree b) : a = b := by
   cases a <;> cases b <;> simp only [predTree, Tree.node.injEq, List.cons.injEq,
@@ -235,6 +236,11 @@ private theorem predTree_injective {a b : Pred} (h : predTree a = predTree b) : 
     obtain ⟨h0, h1⟩ := h
     have he0 := termTree_injective h0
     have he1 := code_injective h1
+    cases he0; cases he1; rfl
+  case dataEq.dataEq =>
+    obtain ⟨h0, h1⟩ := h
+    have he0 := termTree_injective h0
+    have he1 := termTree_injective h1
     cases he0; cases he1; rfl
 
 mutual

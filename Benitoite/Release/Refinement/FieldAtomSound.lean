@@ -130,14 +130,18 @@ theorem FieldAtom.sound {s cs a b p q} (atom : FieldAtom s cs a b p q)
         simpa [Pred.interpret, Pred.atomValue] using hf.2
       exact predicateIff_sound (hi c hc)
   | @constructorIs cs a b c hc =>
-      simp only [fieldRelation] at h
+      have hctor : (constructorFieldRelation cs a b).interpret η = true := by
+        have h2 := h
+        simp only [fieldRelation, Pred.interpret, Bool.and_eq_true] at h2
+        exact h2.1
+      clear h
       induction cs with
       | nil => simp at hc
       | cons d cs ih =>
-          simp only [constructorFieldRelation, List.foldr_cons, Pred.interpret, Bool.and_eq_true] at h
+          simp only [constructorFieldRelation, List.foldr_cons, Pred.interpret, Bool.and_eq_true] at hctor
           rcases List.mem_cons.mp hc with rfl | hc
-          · exact predicateIff_sound h.1
-          · exact ih hc h.2
+          · exact predicateIff_sound hctor.1
+          · exact ih hc hctor.2
   | reverse _ ih => exact (ih h).symm
 
 end Benitoite.Release.Refinement

@@ -204,7 +204,7 @@ theorem bindingRelation_sorted {Γ : Ctx} {s : «Sort»} {cs : List ConName} {x 
   | bytes => exact ⟨measured .bytesLength hx,measured .bytesLength hy⟩
   | map => exact ⟨measured .mapSize hx,measured .mapSize hy⟩
   | set => exact ⟨measured .setSize hx,measured .setSize hy⟩
-  | data => exact data hx hy
+  | data => exact ⟨data hx hy, hx, hy⟩
   | target _ => trivial
 
 /-- sortを構成すれば、自由な値番号も元の文脈内にある。 -/

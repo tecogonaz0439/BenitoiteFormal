@@ -2,7 +2,7 @@
 
 この文書のコマンドは、処理系のリポジトリ Benitoite の根で走らせる。BenitoiteFormal は隣の `../BenitoiteFormal` に置くものとする。`target/` は処理系の作業ツリーの出力先である。
 
-`interval::export_interval_range` は、実ソースを型検査・脱糖し、corpus 22 と table 10 を書き出す。Range の境界・逆転優先・範囲外・入れ子・別個体・算術・偽の同定、既存の batch3 の Range、固定表の8形を別の11入力として書き出す。独立期待値は `range-expectations.json` に保存する。最小値はソースの直接負号で書き、名前付き引数は value・maximum・minimum の順とする。
+`interval::export_interval_range` は、実ソースを型検査・脱糖し、corpus 23 と table 10 を書き出す。Range の境界・逆転優先・範囲外・入れ子・別個体・算術・偽の同定、既存の batch3 の Range、固定表の8形を別の11入力として書き出す。独立期待値は `range-expectations.json` に保存する。最小値はソースの直接負号で書き、名前付き引数は value・maximum・minimum の順とする。
 
 ```sh
 BENITOITE_DESUGAR_DIFF_DIR=target/interval-range-inputs cargo test -p benitoite-cli --features formal-exchange --test desugar_export interval::export_interval_range -- --exact --nocapture

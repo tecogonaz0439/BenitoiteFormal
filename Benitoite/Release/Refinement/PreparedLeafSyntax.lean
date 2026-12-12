@@ -19,6 +19,9 @@ inductive BuiltinLemma where
   | valueSlotTransfer (sort : «Sort») (constructors : List ConName) (index : Nat) (source : Pred)
   /-- 要素を並べたリストの値の長さは、要素（スロット）の数である。スロットは束縛の変数を含んでよい。 -/
   | listValueLength
+  | dataEqRefl | dataEqChain | dataEqClosed
+  | dataEqFieldCongr (ref : FieldRef) (constructors : List ConName)
+  | dataEqConstructedField (ref : FieldRef) (constructors : List ConName)
   deriving DecidableEq
 
 structure PreparedLeaf where

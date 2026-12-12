@@ -4,31 +4,102 @@ import Benitoite.Release.Refinement.Surface.CheckSoundSupport
 namespace Benitoite.Release.Refinement.Surface.Check
 open CheckArguments
 
+private theorem values_support_members {s vs} (hv : ∀ v ∈ vs, ValueSupport s v) : ValuesSupport s vs := by
+  induction vs with
+  | nil => trivial
+  | cons v vs ih => exact ⟨hv v (by simp), ih (fun w hw => hv w (by simp [hw]))⟩
+
+private theorem fieldAt_support {s positions vs fallback} (hv : ValuesSupport s vs) (hf : ValueSupport s fallback)
+    (i : Nat) : ValueSupport s ((fieldAt i positions vs).getD fallback) := by
+  induction positions generalizing vs with
+  | nil => exact hf
+  | cons j js ih =>
+    cases vs with
+    | nil => exact hf
+    | cons v vs =>
+      simp only [fieldAt]
+      split
+      · exact hv.1
+      · exact ih hv.2
+
+/-- 未指定の欄の値も含めて、並べ替えは値に現れる型の有限支持を保つ。 -/
+theorem recordFields_support {s n positions vs fallback} (hv : ValuesSupport s vs) (hf : ValueSupport s fallback) :
+    ValuesSupport s (recordFields n positions vs fallback) := by
+  apply values_support_members
+  intro v hm
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
+  exact fieldAt_support hv hf i
+
+
+mutual
+  /-- 欄の位置で直接に値へ写るソースは、その値に現れる型の有限支持を保つ。 -/
+  theorem source_fieldValueOf_support {q e v} (hs : ExprSupport q e)
+      (hv : e.fieldValueOf? = some v) : ValueSupport q.formation.atoms v := by
+    cases e with
+    | paren e =>
+      simp only [Expr.fieldValueOf?] at hv
+      exact source_fieldValueOf_support
+        (by simpa only [ExprSupport, CheckSource.ExprSupport] using hs) hv
+    | conCall c ts args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      simp only [ExprSupport, CheckSource.ExprSupport] at hs
+      exact ⟨hs.1, source_fieldValues_support hs.2 hvs⟩
+    | record c ts positions args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      simp only [ExprSupport, CheckSource.ExprSupport] at hs
+      exact ⟨hs.1, recordFields_support (source_fieldValues_support hs.2 hvs) trivial⟩
+    | list a es =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      have hs' := hs
+      simp only [ExprSupport, CheckSource.ExprSupport] at hs'
+      exact source_elementValues_support hs'.2 hvs
+    | _ =>
+      simp only [Expr.fieldValueOf?] at hv <;> cases hv <;>
+        first | trivial | exact hs | exact ⟨hs, trivial⟩
+  termination_by structural e
+
+  theorem source_fieldValues_support {q es vs} (hs : ExprsSupport q es)
+      (hv : es.fieldValues? = some vs) : ValuesSupport q.formation.atoms vs := by
+    cases es with
+    | nil => cases hv; trivial
+    | cons e es =>
+      cases he : e.fieldValueOf? with
+      | none => simp [Exprs.fieldValues?, he] at hv
+      | some v =>
+        cases hr : es.fieldValues? with
+        | none => simp [Exprs.fieldValues?, he, hr] at hv
+        | some rest =>
+          simp [Exprs.fieldValues?, he, hr] at hv
+          subst hv
+          exact ⟨source_fieldValueOf_support hs.1 he, source_fieldValues_support hs.2 hr⟩
+  termination_by structural es
+
+  theorem source_elementValues_support {q es vs} (hs : ExprsSupport q es) (hv : es.elementValues? = some vs) :
+      ValuesSupport q.formation.atoms vs := by
+    cases es with
+    | nil => cases hv; trivial
+    | cons e es =>
+      cases he : e.valueOf? with
+      | none => simp [Exprs.elementValues?, he] at hv
+      | some v =>
+        cases hrest : es.elementValues? with
+        | none => simp [Exprs.elementValues?, he, hrest] at hv
+        | some rest =>
+          simp [Exprs.elementValues?, he, hrest] at hv
+          subst vs
+          exact ⟨source_fieldValueOf_support hs.1 (Expr.fieldValueOf_of_valueOf he),
+            source_elementValues_support hs.2 hrest⟩
+  termination_by structural es
+end
+
 /-- 直接に値へ写るソースは、その値に現れる型の有限支持を保つ。 -/
 theorem source_value_support {q e v} (hs : ExprSupport q e) (hv : e.valueOf? = some v) :
-    ValueSupport q.formation.atoms v := by
-  cases e
-  case paren e =>
-    simp only [Expr.valueOf?] at hv
-    exact source_value_support (by simpa only [ExprSupport, CheckSource.ExprSupport] using hs) hv
-  all_goals simp only [Expr.valueOf?] at hv <;> cases hv <;> first | trivial | exact hs | exact ⟨hs, trivial⟩
-termination_by structural e
+    ValueSupport q.formation.atoms v :=
+  source_fieldValueOf_support hs (Expr.fieldValueOf_of_valueOf hv)
 
-theorem source_elementValues_support {q es vs} (hs : ExprsSupport q es) (hv : es.elementValues? = some vs) :
-    ValuesSupport q.formation.atoms vs := by
-  cases es with
-  | nil => cases hv; trivial
-  | cons e es =>
-    cases he : e.valueOf? with
-    | none => simp [Exprs.elementValues?, he] at hv
-    | some v =>
-      cases hrest : es.elementValues? with
-      | none => simp [Exprs.elementValues?, he, hrest] at hv
-      | some rest =>
-        simp [Exprs.elementValues?, he, hrest] at hv
-        subst vs
-        exact ⟨source_value_support hs.1 he, source_elementValues_support hs.2 hrest⟩
-termination_by structural es
 
 /-- 引数の位置の値も、元の式の型の有限支持を保つ。 -/
 theorem source_argValue_support {q e v} (hs : ExprSupport q e) (hv : e.argValueOf? = some v) :
@@ -42,6 +113,8 @@ theorem source_argValue_support {q e v} (hs : ExprSupport q e) (hv : e.argValueO
     obtain ⟨vs, hvs, rfl⟩ := hv
     simp only [ExprSupport, CheckSource.ExprSupport] at hs
     exact source_elementValues_support hs.2 hvs
+  case conCall => simp [Expr.argValueOf?] at hv
+  case record => simp [Expr.argValueOf?] at hv
   all_goals exact source_value_support hs (by simpa only [Expr.argValueOf?] using hv)
 termination_by structural e
 
@@ -68,32 +141,6 @@ theorem value_support_member {s vs v} (hv : ValuesSupport s vs) (hm : v ∈ vs) 
     rcases List.mem_cons.mp hm with rfl | hm
     · exact hv.1
     · exact ih hv.2 hm
-
-private theorem values_support_members {s vs} (hv : ∀ v ∈ vs, ValueSupport s v) : ValuesSupport s vs := by
-  induction vs with
-  | nil => trivial
-  | cons v vs ih => exact ⟨hv v (by simp), ih (fun w hw => hv w (by simp [hw]))⟩
-
-private theorem fieldAt_support {s positions vs fallback} (hv : ValuesSupport s vs) (hf : ValueSupport s fallback)
-    (i : Nat) : ValueSupport s ((fieldAt i positions vs).getD fallback) := by
-  induction positions generalizing vs with
-  | nil => exact hf
-  | cons j js ih =>
-    cases vs with
-    | nil => exact hf
-    | cons v vs =>
-      simp only [fieldAt]
-      split
-      · exact hv.1
-      · exact ih hv.2
-
-/-- 未指定の欄の値も含めて、並べ替えは値に現れる型の有限支持を保つ。 -/
-theorem recordFields_support {s n positions vs fallback} (hv : ValuesSupport s vs) (hf : ValueSupport s fallback) :
-    ValuesSupport s (recordFields n positions vs fallback) := by
-  apply values_support_members
-  intro v hm
-  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
-  exact fieldAt_support hv hf i
 
 theorem holeTypes_support {q args} (h : HolesSupport q args) :
     Ty.SupportList (· ∈ q.formation.atoms) args.holeTypes := by

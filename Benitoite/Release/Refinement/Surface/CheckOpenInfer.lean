@@ -125,6 +125,12 @@ private def closeCallResult (q : Check.Input) (certs : Certificates) (env : Ctx)
     | none => legacy ()
 
 
+/-- record の構築の節は、自身の篩の証明を同じ `path` の番号 0 に置く。
+値の項の代入の証明は、それと別の番号 1 に置いて鍵の衝突を避ける。 -/
+private def substitutedIndex : Expr → Nat
+  | .record .. => 1
+  | _ => 0
+
 /-- 値の篩の導入は、その値の項について論理の証明書を検査する規則を作る。 -/
 def coerceExpr (q : Check.Input) (certs : Certificates) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (e : Expr) (s : Synth) (target : Ty) (allowed : Eff)
@@ -141,7 +147,7 @@ def coerceExpr (q : Check.Input) (certs : Certificates) (Γ : Ctx) (Φ : List Pr
     let substituted (result b : Ty) (p : Pred) (t : Term) : Synth :=
       let child := if rawTyEq q.formation.atoms s.type b then s else
         node b s.effect .E_Sub {types := [s.type], effects := [s.effect], subtypes := [inferLe q certs Γ Φ (coercionPath! path) 0 s.type b]} [s.guide]
-      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [logicProofAt certs Γ (Γ.facts ++ Φ) path 0 (p.open t)]} [child.guide]
+      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [logicProofAt certs Γ (Γ.facts ++ Φ) path (substitutedIndex e) (p.open t)]} [child.guide]
     -- 残りの型への部分型は値の項を使わないので、論理の証明を要するときは、分岐の事実と値の項を
     -- 合わせて示せるように、残りの型を値の項の代入で示す。関係は値の代入の後も反射性で足す。
     -- 束縛に限らず、括弧の中の値、戻り値、実引数、要素などの位置でも同じ順序で検査する。

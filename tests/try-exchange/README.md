@@ -1,6 +1,6 @@
 # try の処置の交換形式の独立入力
 
-corpus 22 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。`test_try_exchange.py` は共通の CLI 呼び出しを `test_named_exchange.py` と共有する。`scripts/check-formal.sh` からも実行する。
+corpus 23 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。`test_try_exchange.py` は共通の CLI 呼び出しを `test_named_exchange.py` と共有する。`scripts/check-formal.sh` からも実行する。
 
 | 定義 | 確かめる契約 |
 |---|---|

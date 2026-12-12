@@ -201,11 +201,17 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         simp only [desugarExpr]; exact ih_he (nr := nr) (by simpa [Expr.Scoped] using hs))
       (fun {ks op Q Δ C Γ Φ R p c cd ts positions args as ε} _ _ _ _ _ _ hargs _ ih_hargs => by
         intro nr ne hs
-        have hms := ih_hargs (nr := nr) hs.2
-        simp only [desugarExpr, sequence]
-        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩))
+        cases hfv : args.fieldValues? with
+        | some vs =>
+          simp only [desugarExpr, hfv]
+          exact ⟨hs.1, recordFields_scoped (Exprs.fieldValues_scoped hs.2 hfv)⟩
+        | none =>
+          have hms := ih_hargs (nr := nr) hs.2
+          simp only [desugarExpr, hfv, sequence]
+          have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+          refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+            ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1,
+              recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩))
       (fun {ks op Q Δ C Γ Φ R p c cd ts n positions base args as δ ε} _ _ _ _ hpos _ hbase hargs _ _ _ _ _ ih_hbase ih_hargs => by
         intro nr ne hs
         have hms := ih_hargs (nr := nr) hs.2.2
@@ -221,11 +227,17 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         · exact recordUpdateValues_scoped'_ranges (nv := Γ.length + 1) (hl2.trans hl.symm) (by omega))
       (fun {ks op Q Δ C Γ Φ R p c cd rd ts positions args as ε} _ _ _ _ _ _ _ hargs _ _ ih_hargs => by
         intro nr ne hs
-        have hms := ih_hargs (nr := nr) hs.2
-        simp only [desugarExpr, sequence]
-        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩))
+        cases hfv : args.fieldValues? with
+        | some vs =>
+          simp only [desugarExpr, hfv]
+          exact ⟨hs.1, recordFields_scoped (Exprs.fieldValues_scoped hs.2 hfv)⟩
+        | none =>
+          have hms := ih_hargs (nr := nr) hs.2
+          simp only [desugarExpr, hfv, sequence]
+          have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+          refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+            ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1,
+              recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩))
       (fun {ks op Q Δ C Γ Φ R p c cd rd ts n positions base args as δ ε} _ _ _ _ _ hpos _ hbase hargs _ _ _ _ _ _ ih_hbase ih_hargs => by
         intro nr ne hs
         have hms := ih_hargs (nr := nr) hs.2.2
@@ -241,11 +253,17 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         · exact recordUpdateValues_scoped'_ranges (nv := Γ.length + 1) (hl2.trans hl.symm) (by omega))
       (fun {ks op Q Δ C Γ Φ R p c cd ts args as ε} _ _ _ _ _ _ hargs _ ih_hargs => by
         intro nr ne hs
-        have hms := ih_hargs (nr := nr) hs.2
-        simp only [desugarExpr, sequence]
-        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, by simpa using boundVars_scoped _ Γ.length⟩))
+        cases hfv : args.fieldValues? with
+        | some vs =>
+          simp only [desugarExpr, hfv]
+          exact ⟨hs.1, Exprs.fieldValues_scoped hs.2 hfv⟩
+        | none =>
+          have hms := ih_hargs (nr := nr) hs.2
+          simp only [desugarExpr, hfv, sequence]
+          have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+          refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+            ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1,
+              by simpa using boundVars_scoped _ Γ.length⟩))
       (fun {ks op Q Δ C Γ Φ R p f labels positions args t ds as r e b ε} hh hlegacy _ _ hargs _ _ _ _ ih_hargs => by
         intro nr ne hs
         have hms := ih_hargs (nr := nr) (Exprs.evaluated_scoped hs.2)

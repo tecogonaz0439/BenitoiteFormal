@@ -16,17 +16,56 @@ private theorem interpretFieldSlot_get (η : ObservationEnvModel)
   | nil => rfl
   | cons x xs ih => cases x <;> cases i <;> simp [interpretFieldSlot, ih]
 
+private theorem constructed_field_interpret_of_bind_none {c : ConName} {r : FieldRef}
+    {xs : List (Option Term)} {a : Term}
+    (hc : c = r.constructor) (hi : xs[r.position]? = some (some a))
+    {ν : ObservationEnv} (h : termBind? ν a = none) (η : ObservationEnvModel) :
+    (Term.field r (.dataValue c (bindSlots ν xs))).interpret η =
+      some (Observation.default r.result) := by
+  have hslot : (bindSlots ν xs)[r.position]? = some none := by
+    rw [bindSlots_lookup, hi]
+    simp [slotBind, h]
+  have hnone_res : ∀ w, ¬ChainResolves [r] (.dataValue c (bindSlots ν xs)) w := by
+    intro w hw
+    obtain ⟨c₂, ys₂, a₂, hdv, _hc₂, hslot₂, _⟩ := resolves_dataValue_slot r [] hw
+    obtain ⟨rfl, rfl⟩ := ChainResolves_nil_dv_unique hdv ChainResolves.nil
+    rw [hslot] at hslot₂
+    simp at hslot₂
+  have hpath := interpretPath_of_chainSlot_none_single (η := η)
+    (t := .dataValue c (bindSlots ν xs)) hnone_res
+  show interpretPath η [r] (.dataValue c (bindSlots ν xs)) = _
+  rw [hpath]
+  simp [Term.interpret, projectPath, Observation.projectField, hc, observeSlots_lookup, hslot]
+
 /-- 整数を読む位置のための等式。値の像が欠けても元の整数射影を保持する。 -/
 private theorem integerAs_constructed_field_at {c : ConName} {r : FieldRef}
     {xs : List (Option Term)} {a : Term}
     (hc : c = r.constructor) (hs : r.result = .integer)
     (hi : xs[r.position]? = some (some a)) (ν : ObservationEnv) (η : ObservationEnvModel) :
     integerAs η (termBind ν (.field r (.dataValue c xs))) = integerAs η (termBind ν a) := by
-  simp only [termBind_field, termBind_dataValue, integerAs_eq_integerD, Term.interpret, hc,
-    ↓reduceIte, interpretFieldSlot_get, bindSlots_lookup, hi, Option.map_some, slotBind, Option.join]
+  have hbind : termBind ν (.field r (.dataValue c xs)) =
+      .field r (.dataValue c (bindSlots ν xs)) := by
+    simp [termBind_field, termBind_dataValue]
+  rw [hbind]
   cases h : termBind? ν a with
-  | none => simp [termBind, h, hs, Observation.default, Term.interpret]
-  | some t => simp [termBind, h]
+  | none =>
+    have htermBind : termBind ν a = .integer 0 := by simp [termBind, h]
+    rw [htermBind]
+    simp only [integerAs_eq_integerD]
+    rw [constructed_field_interpret_of_bind_none hc hi h η]
+    simp [hs, Observation.default, Term.interpret, Observation.integerD]
+  | some t =>
+    have hslot : (bindSlots ν xs)[r.position]? = some (some t) := by
+      rw [bindSlots_lookup, hi]
+      simp [slotBind, h]
+    have htermBind : termBind ν a = t := by simp [termBind, h]
+    rw [htermBind]
+    have h1 := Term.interpret_constructed_field_eq (η := η) hc hslot
+    cases ht : t.interpret η with
+    | none => simp [integerAs_eq_integerD, h1, ht, Observation.integerD]
+    | some x =>
+      cases x <;> simp [integerAs_eq_integerD, h1, ht, Observation.integerD, Observation.sort,
+        Observation.default, hs]
 
 /-- 測度は構成値の欄の値だけで決まる。像が欠けると両辺の整数の解釈は 0 になる。 -/
 private theorem integerAs_constructed_measure_at {m : Measure} {c : ConName} {r : FieldRef}
@@ -35,16 +74,47 @@ private theorem integerAs_constructed_measure_at {m : Measure} {c : ConName} {r 
     (hi : xs[r.position]? = some (some a)) (ν : ObservationEnv) (η : ObservationEnvModel) :
     integerAs η (termBind ν (.measure m (.field r (.dataValue c xs)))) =
       integerAs η (termBind ν (.measure m a)) := by
-  simp only [termBind_measure, termBind_field, termBind_dataValue, integerAs_eq_integerD,
-    Term.interpret, hc, ↓reduceIte, interpretFieldSlot_get, bindSlots_lookup, hi, Option.map_some,
-    slotBind, Option.join]
+  have hbind : termBind ν (.measure m (.field r (.dataValue c xs))) =
+      .measure m (.field r (.dataValue c (bindSlots ν xs))) := by
+    simp [termBind_measure, termBind_field, termBind_dataValue]
+  have hbind2 : termBind ν (.measure m a) = .measure m (termBind ν a) := by
+    simp [termBind_measure]
+  rw [hbind, hbind2]
   cases h : termBind? ν a with
   | none =>
+    have htermBind : termBind ν a = .integer 0 := by simp [termBind, h]
+    rw [htermBind]
+    have hint := constructed_field_interpret_of_bind_none hc hi h η
+    simp only [integerAs_eq_integerD]
+    rw [show (Term.measure m (.field r (.dataValue c (bindSlots ν xs)))).interpret η =
+        some ((((Term.field r (.dataValue c (bindSlots ν xs))).interpret η).bind
+          (Observation.measure m)).getD (.integer 0)) from rfl,
+      show (Term.measure m (.integer 0)).interpret η =
+        some ((((Term.integer 0).interpret η).bind (Observation.measure m)).getD
+          (.integer 0)) from rfl,
+      hint]
     cases m <;>
-      simp [termBind, h, hs, Measure.input, Observation.default, Term.interpret, Observation.measure,
-        mapKeys, keySetCodes] <;>
-      rfl
-  | some t => simp [termBind, h]
+      simp [hs, Measure.input, Observation.measure, Observation.default, mapKeys, mapKeys.go,
+        keySetCodes, Observation.integerD, Observation.sort, Term.interpret]
+  | some t =>
+    have hslot : (bindSlots ν xs)[r.position]? = some (some t) := by
+      rw [bindSlots_lookup, hi]
+      simp [slotBind, h]
+    have htermBind : termBind ν a = t := by simp [termBind, h]
+    rw [htermBind]
+    simp only [integerAs_eq_integerD]
+    rw [show (Term.measure m (.field r (.dataValue c (bindSlots ν xs)))).interpret η =
+        some ((((Term.field r (.dataValue c (bindSlots ν xs))).interpret η).bind
+          (Observation.measure m)).getD (.integer 0)) from rfl,
+      show (Term.measure m t).interpret η =
+        some (((t.interpret η).bind (Observation.measure m)).getD (.integer 0)) from rfl]
+    have h1 := Term.interpret_constructed_field_eq (η := η) hc hslot
+    cases ht : t.interpret η with
+    | none => simp [h1, ht]
+    | some x =>
+      cases m <;> cases x <;>
+        simp [h1, ht, Observation.integerD, Observation.sort, Observation.default,
+          Observation.measure, Measure.input, hs, mapKeys, mapKeys.go, keySetCodes]
 
 
 -- 選んだ欄だけを整数の位置として読む。受け手とほかの欄は辿らない。

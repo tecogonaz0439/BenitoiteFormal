@@ -64,7 +64,7 @@ def Ctx.declarationSelf (Γ : Ctx) : Option Ty → Ctx
 
 def Pred.Declared (P : Program) (C : TypeCtx) (Γ : Ctx) (self : Option Ty) : Pred → Prop
   | .truth | .falsity => True
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b =>
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
       let Δ := Γ.declarationSelf self
       a.Declared P C Δ ∧ b.Declared P C Δ
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ =>

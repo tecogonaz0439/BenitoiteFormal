@@ -10,13 +10,13 @@ python3 -I tests/test_named_exchange.py
 
 ## 版と入口
 
-この fixture は corpus 22・table 10・網羅性 8 を使う。利用者本体の `effectiveProofSteps` は明示の `null` とし、外から指定した上限を継承する。欠けた名前と必須欄の拒否、型パラメータの kind、範囲の文脈と実引数、証明探索の上限、必須の判定の入力を検査する。
+この fixture は corpus 23・table 10・網羅性 8 を使う。利用者本体の `effectiveProofSteps` は明示の `null` とし、外から指定した上限を継承する。欠けた名前と必須欄の拒否、型パラメータの kind、範囲の文脈と実引数、証明探索の上限、必須の判定の入力を検査する。
 
 corpus・builtins・stdlib は同じ標準表の識別子を持つ。組込みの署名は builtins の参照から取得する。標準関数の値と直接呼出しは stdlib の本体鍵を使う。高階の対照には `List.map`、標準関数値の対照には `Integer64.absolute` を使う。利用者が宣言する `Pair` の交換鍵は `Fixture.Pair` である。
 
 実行ファイルは `.lake/build/bin/` に作られる。終了状態は成功が 0、不一致・型検査による拒否が 1、形式や準備の誤りが 2 である。全件の入口は、末尾 match の補正、対象外の分類、補正の個数の照合を行う。契約名、ラベルと位置には補正を加えない。
 
-## corpus 22 と table 10 の欄
+## corpus 23 と table 10 の欄
 
 期待コアの `lambdaEffects` は `core.body` のラムダ（通常・依存するラムダ）を前順で辿った順の列である。個数が一致しなければ拒否する。各効果の範囲変数は、そのラムダを囲む関数と節の範囲の深さで読む。余剰の深さを入力の別欄として与えない。
 
@@ -55,7 +55,7 @@ corpus・builtins・stdlib は同じ標準表の識別子を持つ。組込み�
 
 ## 網羅性 8
 
-`coverage-program.json` は `scrutineeTy` と `ty` に corpus 22 と同じ `Ty` を使う。関数型の名前欠落は解析の誤り、長さや一意性の不正は入力の誤りとして拒否する。既存の対象外の型の変換失敗を報告する経路は保つ。
+`coverage-program.json` は `scrutineeTy` と `ty` に corpus 23 と同じ `Ty` を使う。関数型の名前欠落は解析の誤り、長さや一意性の不正は入力の誤りとして拒否する。既存の対象外の型の変換失敗を報告する経路は保つ。
 
 `coverage.json` は `coverage_export` の既存の `kind` の形式を保つ。新しい関数型だけ、次の欄を使う。
 

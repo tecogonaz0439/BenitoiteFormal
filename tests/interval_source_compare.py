@@ -517,7 +517,7 @@ def exercise(runner, directory):
     manifests = input_rows(manifest_path)
     materials = input_rows(directory/'interval-material.json')
     observations = input_rows(observations_path)
-    corpus = dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=19, traversalVersion=1,
+    corpus = dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=20, traversalVersion=1,
                   profile='domain')
     names, negative, excluded = set(), [], []
     checked = failed = compared = informative = depth = phase_depth = noninteger = 0

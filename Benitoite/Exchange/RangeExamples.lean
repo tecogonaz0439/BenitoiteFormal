@@ -46,16 +46,16 @@ private def versionError {α : Type} (r : Except String α) (kind : String) (ver
   | .error e => e == s!"unsupported {kind} exchange version: {version}; regenerate with version {current}"
   | .ok _ => false
 
--- corpus は版 22 を受け、旧版は標準表の識別子の有無にかかわらず版の誤りで断る（設計書 07-04「Exchange format versions」）。
-#guard (V19.readCorpus identity (document 22)).isOk
-#guard [16, 17, 18, 19, 20, 21].all fun n => versionError (V19.readCorpus identity (document n)) "corpus" n 22
+-- corpus は版 23 を受け、旧版は標準表の識別子の有無にかかわらず版の誤りで断る（設計書 07-04「Exchange format versions」）。
+#guard (V19.readCorpus identity (document 23)).isOk
+#guard [16, 17, 18, 19, 20, 21, 22].all fun n => versionError (V19.readCorpus identity (document n)) "corpus" n 23
 #guard versionError (V19.readCorpus identity (Json.mkObj [("version", toJson (18 : Nat)),
-  ("operators", Json.arr #[]), ("inputs", Json.arr #[])])) "corpus" 18 22
--- 版 22 でも、標準表の識別子の欠落・相違、旧版の欄と未知の欄を拒否する（設計書 07-04「Exchange format versions」）。
+  ("operators", Json.arr #[]), ("inputs", Json.arr #[])])) "corpus" 18 23
+-- 版 23 でも、標準表の識別子の欠落・相違、旧版の欄と未知の欄を拒否する（設計書 07-04「Exchange format versions」）。
 #guard !(V19.readCorpus identity (Json.mkObj [("version", toJson (22 : Nat)), ("inputs", Json.arr #[])])).isOk
-#guard !(V19.readCorpus { identity with revision := 2 } (document 22)).isOk
-#guard !(V19.readCorpus identity (document 22 [("operators", Json.arr #[])])).isOk
-#guard !(V19.readCorpus identity (document 22 [("extra", Json.null)])).isOk
+#guard !(V19.readCorpus { identity with revision := 2 } (document 23)).isOk
+#guard !(V19.readCorpus identity (document 23 [("operators", Json.arr #[])])).isOk
+#guard !(V19.readCorpus identity (document 23 [("extra", Json.null)])).isOk
 
 -- 組込みの表と標準宣言の表は版10だけを受け、旧版8・9を版の誤りで断る。
 #guard ["builtins", "stdlib"].all fun kind => (V19.readHeader identity kind (document 10)).isOk

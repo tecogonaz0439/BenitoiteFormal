@@ -29,6 +29,56 @@ def Observation.sort : Observation → «Sort»
   | .listValue _ => .list | .bytesValue _ => .bytes | .mapValue _ _ => .map
   | .setValue _ => .set | .dataValue _ _ => .data | .targetValue _ t => .target t.kind
 
+mutual
+  /-- 観測の構造的な等号。`DecidableEq` の導出ができない対象を含むため、明示の比較で定める。 -/
+  def Observation.structEq : Observation → Observation → Bool
+    | .integer a, .integer b => decide (a = b)
+    | .character a, .character b => decide (a = b)
+    | .float64 a, .float64 b => decide (a = b)
+    | .float32 a, .float32 b => decide (a = b)
+    | .decimal a s, .decimal b t => decide (a = b ∧ s = t)
+    | .boolean a, .boolean b => decide (a = b)
+    | .unitValue, .unitValue => true
+    | .string a, .string b => decide (a = b)
+    | .listValue xs, .listValue ys | .setValue xs, .setValue ys =>
+        Observation.structSlotsEq xs ys
+    | .bytesValue xs, .bytesValue ys => decide (xs = ys)
+    | .mapValue ks vs, .mapValue ls ws =>
+        Observation.structSlotsEq ks ls && Observation.structSlotsEq vs ws
+    | .dataValue c xs, .dataValue d ys => decide (c = d) && Observation.structSlotsEq xs ys
+    | .targetValue a t, .targetValue b u => decide (a = b ∧ t = u)
+    | _, _ => false
+  termination_by o p => sizeOf o + sizeOf p
+  def Observation.structSlotEq : Option Observation → Option Observation → Bool
+    | none, none => true
+    | some a, some b => a.structEq b
+    | _, _ => false
+  termination_by a b => sizeOf a + sizeOf b
+  def Observation.structSlotsEq : List (Option Observation) → List (Option Observation) → Bool
+    | [], [] => true
+    | a :: as, b :: bs => Observation.structSlotEq a b && Observation.structSlotsEq as bs
+    | _, _ => false
+  termination_by as bs => sizeOf as + sizeOf bs
+end
+
+mutual
+  theorem Observation.structSlotsEq_spec (as bs : List (Option Observation)) :
+      Observation.structSlotsEq as bs = true ↔ as = bs := by
+    cases as <;> cases bs <;>
+      simp [Observation.structSlotsEq, Observation.structSlotEq_spec,
+        Observation.structSlotsEq_spec, Bool.and_eq_true]
+  theorem Observation.structSlotEq_spec (a b : Option Observation) :
+      Observation.structSlotEq a b = true ↔ a = b := by
+    cases a <;> cases b <;> simp [Observation.structSlotEq, Observation.structEq_spec]
+  theorem Observation.structEq_spec (a b : Observation) :
+      a.structEq b = true ↔ a = b := by
+    cases a <;> cases b <;>
+      simp [Observation.structEq, Observation.structSlotsEq_spec, Bool.and_eq_true]
+end
+
+theorem Observation.structEq_refl (o : Observation) : o.structEq o = true :=
+  (Observation.structEq_spec o o).mpr rfl
+
 private def intCode (n : Int) : List Nat := if n < 0 then [1, n.natAbs] else [0, n.natAbs]
 private def textCode (s : String) : List Nat := s.toList.map Char.toNat
 private def pack (xs : List (List Nat)) : List Nat := xs.flatMap fun x => x.length :: x
@@ -181,6 +231,34 @@ def Observation.integerD : Option Observation → Int
   | some (.integer n) => n
   | _ => 0
 
+/-- 観測を欄へ射影する（一般の腕の取り出し）。 -/
+def Observation.projectField (r : FieldRef) : Observation → Observation
+  | .dataValue c xs =>
+      if c = r.constructor then
+        match xs[r.position]? with
+        | some (some x) => if x.sort = r.result then x else Observation.default r.result
+        | _ => Observation.default r.result
+      else Observation.default r.result
+  | _ => Observation.default r.result
+
+/-- 射影の列を順に適用する。列は内側から外側の順である。 -/
+def projectPath : List FieldRef → Option Observation → Option Observation
+  | [], o => o
+  | r :: rs, o => projectPath rs (some (match o with
+      | some v => v.projectField r
+      | none => Observation.default r.result))
+
+/-- 射影の列の最外の欄の結果 sort。空の列では使わない。 -/
+def fieldPathLastResult : List FieldRef → «Sort»
+  | [] => .data
+  | [r] => r.result
+  | _ :: rs => fieldPathLastResult rs
+
+/-- 射影の列を項へ順に適用する。列は内側から外側の順である。 -/
+def fieldPathWrap : List FieldRef → Term → Term
+  | [], t => t
+  | r :: rs, t => fieldPathWrap rs (.field r t)
+
 mutual
   /-- 全域のモデル。演算の各位置でsortごとの既定値を使う。 -/
   def Term.interpret (η : ObservationEnvModel) : Term → Option Observation
@@ -195,19 +273,7 @@ mutual
     | .setValue xs => some (.setValue (observeSlots η xs))
     | .dataValue c xs => some (.dataValue c (observeSlots η xs))
     | .targetValue bs t => some (.targetValue bs t)
-    | .field r (.dataValue c xs) =>
-        if c = r.constructor then
-          match interpretFieldSlot η xs r.position with
-          | some result => result
-          | none => some (Observation.default r.result)
-        else some (Observation.default r.result)
-    | .field r t => some (match t.interpret η with
-      | some (.dataValue c xs) =>
-        if c = r.constructor then match xs[r.position]? with
-          | some (some x) => if x.sort = r.result then x else Observation.default r.result
-          | _ => Observation.default r.result
-        else Observation.default r.result
-      | _ => Observation.default r.result)
+    | .field r t => interpretPath η [r] t
     | .measure m t => some (((t.interpret η).bind (Observation.measure m)).getD (.integer 0))
     | .add a b => some (.integer (Observation.integerD (a.interpret η) + Observation.integerD (b.interpret η)))
     | .neg a => some (.integer (-Observation.integerD (a.interpret η)))
@@ -218,6 +284,48 @@ mutual
     | some t :: _, 0 => some (t.interpret η)
     | none :: _, 0 | [], _ => none
     | _ :: xs, i+1 => interpretFieldSlot η xs i
+  /-- 射影の列を適用した項の解釈。列は内側から外側の順である。
+  受け手が射影の鎖で構成子の値に至るとき、その欄の項を解釈で読む。
+  読む欄の項の解釈の sort がその射影の結果の sort と違うときは既定値を返す。 -/
+  def interpretPath (η : ObservationEnvModel) : List FieldRef → Term → Option Observation
+    | rs, .field r t => interpretPath η (r :: rs) t
+    | [], .dataValue c xs => some (.dataValue c (observeSlots η xs))
+    | r :: rs, .dataValue c xs =>
+        if c = r.constructor then
+          match interpretPathSlot η (r :: rs) xs r.position with
+          | some result => result
+          | none => some (Observation.default (fieldPathLastResult (r :: rs)))
+        else some (Observation.default (fieldPathLastResult (r :: rs)))
+    | rs, .add a b => projectPath rs (some (.integer
+        (Observation.integerD (a.interpret η) + Observation.integerD (b.interpret η))))
+    | rs, .measure m t => projectPath rs
+        (some (((t.interpret η).bind (Observation.measure m)).getD (.integer 0)))
+    | rs, .neg a => projectPath rs (some (.integer (-Observation.integerD (a.interpret η))))
+    | rs, .scale c a => projectPath rs (some (.integer (c * Observation.integerD (a.interpret η))))
+    | rs, .var i => projectPath rs (η i)
+    | rs, .integer n => projectPath rs (some (.integer n))
+    | rs, .character c => projectPath rs (some (.character c))
+    | rs, .float64 b => projectPath rs (some (.float64 b))
+    | rs, .float32 b => projectPath rs (some (.float32 b))
+    | rs, .decimal c s => projectPath rs (some (.decimal c s))
+    | rs, .boolean b => projectPath rs (some (.boolean b))
+    | rs, .unitValue => projectPath rs (some .unitValue)
+    | rs, .string s => projectPath rs (some (.string s))
+    | rs, .listValue xs => projectPath rs (some (.listValue (observeSlots η xs)))
+    | rs, .bytesValue xs => projectPath rs (some (.bytesValue xs))
+    | rs, .mapValue ks vs => projectPath rs (some (.mapValue (observeSlots η ks) (observeSlots η vs)))
+    | rs, .setValue xs => projectPath rs (some (.setValue (observeSlots η xs)))
+    | rs, .targetValue bs t => projectPath rs (some (.targetValue bs t))
+  def interpretPathSlot (η : ObservationEnvModel) :
+      List FieldRef → List (Option Term) → Nat → Option (Option Observation)
+    | [], some a :: _, 0 => some (a.interpret η)
+    | r :: rs, some a :: _, 0 => some (match a.interpret η with
+        | some x => if x.sort = r.result then interpretPath η rs a
+            else some (Observation.default (fieldPathLastResult (r :: rs)))
+        | none => interpretPath η rs a)
+    | _, none :: _, 0 => none
+    | _, [], _ => none
+    | rs, _ :: xs, i + 1 => interpretPathSlot η rs xs i
 end
 
 private theorem interpretFieldSlot_lookup {η : ObservationEnvModel}
@@ -231,20 +339,239 @@ private theorem interpretFieldSlot_lookup {η : ObservationEnvModel}
     | zero => cases x <;> simp_all [interpretFieldSlot]
     | succ i => simpa only [interpretFieldSlot] using ih (by simpa using h)
 
-theorem Term.interpret_constructed_field {η : ObservationEnvModel}
+private theorem interpretPathSlot_nil {η : ObservationEnvModel}
+    (xs : List (Option Term)) (i : Nat) :
+    interpretPathSlot η [] xs i = interpretFieldSlot η xs i := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [interpretPathSlot, interpretFieldSlot, ih]
+
+theorem interpretPath_nil {η : ObservationEnvModel} (t : Term) :
+    interpretPath η [] t = t.interpret η := by
+  cases t <;> rfl
+
+theorem interpretPathSlot_lookup_nil {η : ObservationEnvModel}
+    {xs : List (Option Term)} {i : Nat} {a : Term}
+    (h : xs[i]? = some (some a)) :
+    interpretPathSlot η [] xs i = some (a.interpret η) := by
+  induction xs generalizing i with
+  | nil => simp at h
+  | cons x xs ih =>
+    cases i with
+    | zero =>
+      cases x with
+      | none => simp at h
+      | some b =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        subst b
+        simp [interpretPathSlot]
+    | succ i => simpa only [interpretPathSlot] using ih (by simpa using h)
+
+theorem interpretPathSlot_lookup_cons_of_sort_eq {η : ObservationEnvModel}
+    {r : FieldRef} {rs : List FieldRef} {xs : List (Option Term)} {i : Nat} {a : Term}
+    {x : Observation} (h : xs[i]? = some (some a)) (ha : a.interpret η = some x)
+    (hx : x.sort = r.result) :
+    interpretPathSlot η (r :: rs) xs i = some (interpretPath η rs a) := by
+  induction xs generalizing i with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases i with
+    | zero =>
+      cases y with
+      | none => simp at h
+      | some b =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        subst b
+        simp [interpretPathSlot, ha, hx]
+    | succ i => simpa only [interpretPathSlot] using ih (by simpa using h)
+
+theorem interpretPathSlot_lookup_cons_of_sort_ne {η : ObservationEnvModel}
+    {r : FieldRef} {rs : List FieldRef} {xs : List (Option Term)} {i : Nat} {a : Term}
+    {x : Observation} (h : xs[i]? = some (some a)) (ha : a.interpret η = some x)
+    (hx : x.sort ≠ r.result) :
+    interpretPathSlot η (r :: rs) xs i =
+      some (some (Observation.default (fieldPathLastResult (r :: rs)))) := by
+  induction xs generalizing i with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases i with
+    | zero =>
+      cases y with
+      | none => simp at h
+      | some b =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        subst b
+        simp [interpretPathSlot, ha, hx]
+    | succ i => simpa only [interpretPathSlot] using ih (by simpa using h)
+
+theorem interpretPathSlot_lookup_cons_none {η : ObservationEnvModel}
+    {r : FieldRef} {rs : List FieldRef} {xs : List (Option Term)} {i : Nat} {a : Term}
+    (h : xs[i]? = some (some a)) (ha : a.interpret η = none) :
+    interpretPathSlot η (r :: rs) xs i = some (interpretPath η rs a) := by
+  induction xs generalizing i with
+  | nil => simp at h
+  | cons y ys ih =>
+    cases i with
+    | zero =>
+      cases y with
+      | none => simp at h
+      | some b =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        subst b
+        simp [interpretPathSlot, ha]
+    | succ i => simpa only [interpretPathSlot] using ih (by simpa using h)
+
+theorem Term.interpret_constructed_field_eq {η : ObservationEnvModel}
     {r : FieldRef} {c : ConName} {xs : List (Option Term)} {a : Term}
     (hc : c = r.constructor) (hi : xs[r.position]? = some (some a)) :
+    (Term.field r (.dataValue c xs)).interpret η =
+      match a.interpret η with
+      | some x => if x.sort = r.result then some x
+          else some (Observation.default r.result)
+      | none => none := by
+  have hslot := interpretPathSlot_lookup_nil (η := η) hi
+  cases ha : a.interpret η with
+  | none =>
+    have hslot' : interpretPathSlot η [r] xs r.position = some (interpretPath η [] a) :=
+      interpretPathSlot_lookup_cons_none hi ha
+    simp [Term.interpret, interpretPath, hc, hslot', ha, interpretPath_nil]
+  | some x =>
+    by_cases hx : x.sort = r.result
+    · have hslot' : interpretPathSlot η [r] xs r.position = some (interpretPath η [] a) :=
+        interpretPathSlot_lookup_cons_of_sort_eq hi ha hx
+      simp [Term.interpret, interpretPath, hc, hslot', ha, hx, interpretPath_nil]
+    · have hslot' : interpretPathSlot η [r] xs r.position =
+          some (some (Observation.default (fieldPathLastResult [r]))) :=
+        interpretPathSlot_lookup_cons_of_sort_ne hi ha hx
+      simp [Term.interpret, interpretPath, hc, hslot', ha, hx, fieldPathLastResult]
+
+theorem Term.interpret_constructed_field {η : ObservationEnvModel}
+    {r : FieldRef} {c : ConName} {xs : List (Option Term)} {a : Term} {x : Observation}
+    (hc : c = r.constructor) (hi : xs[r.position]? = some (some a))
+    (ha : a.interpret η = some x) (hx : x.sort = r.result) :
     (Term.field r (.dataValue c xs)).interpret η = a.interpret η := by
-  simp [Term.interpret, hc, interpretFieldSlot_lookup hi]
+  rw [Term.interpret_constructed_field_eq hc hi, ha]
+  simp [hx]
+
+/-- 観測を sort へそろえる。 -/
+def Observation.atSort (s : «Sort») (o : Observation) : Observation :=
+  if o.sort = s then o else Observation.default s
+
+/-- 欄を sort を確かめずに取る。 -/
+def Observation.projectFieldRaw (r : FieldRef) : Observation → Observation
+  | .dataValue c xs =>
+      if c = r.constructor then
+        match xs[r.position]? with
+        | some (some x) => x
+        | _ => Observation.default r.result
+      else Observation.default r.result
+  | _ => Observation.default r.result
+
+/-- 射影の列を順に適用する（結果の sort を確かめる版）。 -/
+def projPathObs : List FieldRef → Observation → Observation
+  | [], o => o
+  | r :: rs, o => projPathObs rs (o.projectField r)
+
+theorem projectPath_some_projPathObs (rs : List FieldRef) (o : Observation) :
+    projectPath rs (some o) = some (projPathObs rs o) := by
+  induction rs generalizing o with
+  | nil => rfl
+  | cons r rs ih => simp only [projectPath, projPathObs]; exact ih _
+
+/-- 射影の列を順に適用する（確かめない版）。 -/
+def projPathRaw : List FieldRef → Observation → Observation
+  | [], o => o
+  | r :: rs, o => projPathRaw rs (o.projectFieldRaw r)
+
+/-- data の観測へそろえる。 -/
+def normalizeData (o : Option Observation) : Observation :=
+  match o with
+  | some v => v.atSort .data
+  | none => Observation.default .data
+
+mutual
+  /-- 深い見方。射影の列で構成子の値に至るとき、その欄の項を再帰に見る。
+  戻り値が `none` のときは構文上その構成子の値に至らない。 -/
+  def dataSeeView (η : ObservationEnvModel) : List FieldRef → Term → Option Observation
+    | rs, .field r t => dataSeeView η (r :: rs) t
+    | [], .dataValue c xs => some (.dataValue c (dataViewSlots η xs))
+    | r :: rs, .dataValue c xs =>
+        if c = r.constructor then
+          match dataViewSlot η rs xs r.position with
+          | some o => if o.sort = r.result then some o else none
+          | none => none
+        else none
+    | _ :: _, _ => none
+    | [], _ => none
+  def dataViewSlots (η : ObservationEnvModel) : List (Option Term) → List (Option Observation)
+    | [] => []
+    | none :: xs => none :: dataViewSlots η xs
+    | some t :: xs => (match dataSeeView η [] t with
+        | some o => some o
+        | none => t.interpret η) :: dataViewSlots η xs
+  def dataViewSlot (η : ObservationEnvModel) (rs : List FieldRef) :
+      List (Option Term) → Nat → Option Observation
+    | some a :: _, 0 => dataSeeView η rs a
+    | none :: _, 0 | [], _ => none
+    | _ :: xs, i + 1 => dataViewSlot η rs xs i
+end
+
+/-- 深い見方。構文で構成子の値に至る項は欄を再帰に読み、他は解釈である。 -/
+def dataViewG (η : ObservationEnvModel) (t : Term) : Option Observation :=
+  match dataSeeView η [] t with
+  | some o => some o
+  | none => t.interpret η
+
+/-- data の見方。 -/
+def dataSeeG (η : ObservationEnvModel) (t : Term) : Observation :=
+  normalizeData (dataViewG η t)
+
+mutual
+  /-- `dataSeeG` から射影の列をたどる値。構成子の値の欄は項の側からたどる。 -/
+  def dataPathProj (η : ObservationEnvModel) : List FieldRef → Term → Observation
+    | rs, .field r t => dataPathProj η (r :: rs) t
+    | [], t => (dataViewG η t).getD (Observation.default .data)
+    | r :: rs, .dataValue c xs =>
+        if c = r.constructor then
+          match dataPathProjSlot η rs xs r.position with
+          | some o => o
+          | none => Observation.default (fieldPathLastResult (r :: rs))
+        else Observation.default (fieldPathLastResult (r :: rs))
+    | rs, t => projPathObs rs (dataSeeG η t)
+  def dataPathProjSlot (η : ObservationEnvModel) (rs : List FieldRef) :
+      List (Option Term) → Nat → Option Observation
+    | some a :: _, 0 => some (dataPathProj η rs a)
+    | none :: _, 0 | [], _ => none
+    | _ :: xs, i + 1 => dataPathProjSlot η rs xs i
+end
+
+/-- 射影の列で項を欄の項へたどる関係。 -/
+inductive ChainResolves : List FieldRef → Term → Term → Prop where
+  | nil {t} : ChainResolves [] t t
+  | field {r rs t u} : ChainResolves (r :: rs) t u → ChainResolves rs (.field r t) u
+  | data {r rs c xs a u} : c = r.constructor → xs[r.position]? = some (some a) →
+      ChainResolves rs a u → ChainResolves (r :: rs) (.dataValue c xs) u
+
+mutual
+  /-- 射影の列でたどる欄の項。 -/
+  def chainSlotTerm? : List FieldRef → Term → Option Term
+    | rs, .field r t => chainSlotTerm? (r :: rs) t
+    | [], t => some t
+    | r :: rs, .dataValue c xs =>
+        if c = r.constructor then chainSlotInList rs xs r.position else none
+    | _ :: _, _ => none
+  def chainSlotInList (rs : List FieldRef) : List (Option Term) → Nat → Option Term
+    | some a :: _, 0 => chainSlotTerm? rs a
+    | none :: _, 0 | [], _ => none
+    | _ :: xs, i + 1 => chainSlotInList rs xs i
+end
 
 mutual
   theorem Term.interpret_congr {t : Term} {η ξ : ObservationEnvModel}
       (h : t.VarsIn (fun i => η i = ξ i)) : t.interpret η = t.interpret ξ := by
     cases t
     case field r t =>
-      have ih := Term.interpret_congr (t := t) h
-      cases t <;> simp only [Term.interpret] at ih ⊢
-      all_goals first | rw [interpretFieldSlot_congr h r.position] | rw [ih]
+      exact interpretPath_congr (rs := [r]) h
     all_goals
       simp only [Term.VarsIn] at h
       simp only [Term.interpret] <;> first
@@ -254,6 +581,46 @@ mutual
       | rw [Term.interpret_congr h.1, Term.interpret_congr h.2]
       | rw [observeSlots_congr h]
       | rw [observeSlots_congr h.1, observeSlots_congr h.2]
+  termination_by structural t
+
+  theorem interpretPath_congr {t : Term} {rs : List FieldRef} {η ξ : ObservationEnvModel}
+      (h : t.VarsIn (fun i => η i = ξ i)) :
+      interpretPath η rs t = interpretPath ξ rs t := by
+    cases t with
+    | field r t => exact interpretPath_congr (rs := r :: rs) h
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        exact congrArg (fun ys => some (Observation.dataValue c ys)) (observeSlots_congr h)
+      | cons r rs =>
+        by_cases hc : c = r.constructor
+        · simp only [interpretPath, hc, ↓reduceIte]
+          rw [interpretPathSlot_congr h r.position]
+        · simp [interpretPath, hc]
+    | add a b =>
+      simp only [Term.VarsIn] at h
+      simp only [interpretPath, Term.interpret_congr h.1, Term.interpret_congr h.2]
+    | measure m t =>
+      simp only [interpretPath]
+      rw [Term.interpret_congr (t := t) h]
+    | neg a =>
+      simp only [interpretPath]
+      rw [Term.interpret_congr (t := a) h]
+    | scale c a =>
+      simp only [interpretPath]
+      rw [Term.interpret_congr (t := a) h]
+    | var i => exact congrArg (projectPath rs) h
+    | listValue xs =>
+      simp only [interpretPath]
+      rw [observeSlots_congr h]
+    | setValue xs =>
+      simp only [interpretPath]
+      rw [observeSlots_congr h]
+    | mapValue ks vs =>
+      simp only [Term.VarsIn] at h
+      simp only [interpretPath]
+      rw [observeSlots_congr h.1, observeSlots_congr h.2]
+    | _ => rfl
   termination_by structural t
 
   private theorem interpretFieldSlot_congr {xs : List (Option Term)} {η ξ : ObservationEnvModel}
@@ -270,106 +637,2186 @@ mutual
       | succ i =>
         cases x <;> simpa only [interpretFieldSlot] using interpretFieldSlot_congr (xs := xs) h.2 i
   termination_by structural xs
+
+  private theorem interpretPathSlot_congr {xs : List (Option Term)} {rs : List FieldRef}
+      {η ξ : ObservationEnvModel}
+      (h : varsInSlots (fun i => η i = ξ i) xs) (i : Nat) :
+      interpretPathSlot η rs xs i = interpretPathSlot ξ rs xs i := by
+    cases xs with
+    | nil => simp only [interpretPathSlot]
+    | cons x xs =>
+      cases i with
+      | zero =>
+        cases x with
+        | none => simp only [interpretPathSlot]
+        | some a =>
+          cases rs with
+          | nil => exact congrArg some (Term.interpret_congr (t := a) h.1)
+          | cons r rs =>
+            have heq : a.interpret η = a.interpret ξ := Term.interpret_congr h.1
+            have hpath : interpretPath η rs a = interpretPath ξ rs a :=
+              interpretPath_congr h.1
+            simp only [interpretPathSlot]
+            rw [heq, hpath]
+      | succ i =>
+        cases x <;> simpa only [interpretPathSlot] using interpretPathSlot_congr (rs := rs) h.2 i
+  termination_by structural xs
 end
+
+mutual
+  theorem dataSeeView_congr {η ξ : ObservationEnvModel} {rs : List FieldRef} {t : Term}
+      (h : t.VarsIn (fun i => η i = ξ i)) :
+      dataSeeView η rs t = dataSeeView ξ rs t := by
+    cases t with
+    | field r t => exact dataSeeView_congr (rs := r :: rs) h
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp only [dataSeeView]
+        rw [dataViewSlots_congr h]
+      | cons r rs =>
+        by_cases hc : c = r.constructor
+        · simp only [dataSeeView, hc, ↓reduceIte]
+          rw [dataViewSlot_congr h r.position]
+        · simp [dataSeeView, hc]
+    | _ => cases rs <;> rfl
+  termination_by structural t
+
+  private theorem dataViewSlots_congr {η ξ : ObservationEnvModel} {xs : List (Option Term)}
+      (h : varsInSlots (fun i => η i = ξ i) xs) :
+      dataViewSlots η xs = dataViewSlots ξ xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [dataViewSlots]
+        rw [dataViewSlots_congr h.2]
+      | some t =>
+        simp only [dataViewSlots]
+        rw [dataSeeView_congr h.1, Term.interpret_congr h.1, dataViewSlots_congr h.2]
+  termination_by structural xs
+
+  private theorem dataViewSlot_congr {η ξ : ObservationEnvModel} {rs : List FieldRef}
+      {xs : List (Option Term)}
+      (h : varsInSlots (fun i => η i = ξ i) xs) (i : Nat) :
+      dataViewSlot η rs xs i = dataViewSlot ξ rs xs i := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases i with
+      | zero =>
+        cases x with
+        | none => rfl
+        | some a => exact dataSeeView_congr h.1
+      | succ i =>
+        cases x <;> simpa only [dataViewSlot] using dataViewSlot_congr h.2 i
+  termination_by structural xs
+end
+
+theorem dataViewG_congr {η ξ : ObservationEnvModel} {t : Term}
+    (h : t.VarsIn (fun i => η i = ξ i)) : dataViewG η t = dataViewG ξ t := by
+  cases hs : dataSeeView η [] t with
+  | none =>
+    have hs' : dataSeeView ξ [] t = none := by rw [← dataSeeView_congr h]; exact hs
+    simp [dataViewG, hs, hs', Term.interpret_congr h]
+  | some o =>
+    have hs' : dataSeeView ξ [] t = some o := by rw [← dataSeeView_congr h]; exact hs
+    simp [dataViewG, hs, hs']
+
+theorem dataViewG_eq_none_imp {η : ObservationEnvModel} {t : Term}
+    (h : dataViewG η t = none) : t.interpret η = none := by
+  cases hv : dataSeeView η [] t with
+  | some deep => simp [dataViewG, hv] at h
+  | none => simpa [dataViewG, hv] using h
+
+theorem dataSeeG_congr {η ξ : ObservationEnvModel} {t : Term}
+    (h : t.VarsIn (fun i => η i = ξ i)) : dataSeeG η t = dataSeeG ξ t := by
+  simp only [dataSeeG, dataViewG_congr h]
 
 theorem Term.interpret_closed {t : Term} (h : t.Closed) (η : ObservationEnvModel) :
     t.interpret η = t.interpret (fun _ => none) :=
   Term.interpret_congr (Term.varsIn_mono h (fun _ hi => by omega))
 
-private theorem observeSlots_lookup (η : ObservationEnvModel) (xs : List (Option Term)) (i : Nat) :
+theorem observeSlots_lookup (η : ObservationEnvModel) (xs : List (Option Term)) (i : Nat) :
     (observeSlots η xs)[i]? = xs[i]?.map (fun x => x.bind (Term.observe η)) := by
   induction xs generalizing i with
   | nil => rfl
   | cons x xs ih => cases x <;> cases i <;> simp [observeSlots, ih]
 
-private theorem Term.interpret_field_from_observation {r : FieldRef} {t : Term}
-    {η : ObservationEnvModel} {c : ConName} {xs : List (Option Observation)}
-    {o : Observation} (notConstructed : ∀ d ts, t ≠ .dataValue d ts)
-    (ht : t.interpret η = some (.dataValue c xs)) (hc : c = r.constructor)
-    (hi : xs[r.position]? = some (some o)) (hs : o.sort = r.result) :
-    (Term.field r t).interpret η = some o := by
-  cases t <;> first
-  | exact False.elim (notConstructed _ _ rfl)
-  | simp only [Term.interpret] at ht ⊢
-    simp_all
+/-- 部分的な観測の欄の取り出し。 -/
+def projectObserveOption (r : FieldRef) : Option Observation → Option Observation
+  | some (.dataValue c xs) =>
+      if c != r.constructor then none else
+        match xs[r.position]? with
+        | some (some x) => if x.sort = r.result then some x else none
+        | _ => none
+  | _ => none
 
-/-- 部分的な観測が成功したとき、全域のモデルも同じ観測を返す。 -/
-theorem Term.observe_sound {t : Term} {η : ObservationEnvModel} {o : Observation}
-    (h : t.observe η = some o) : t.interpret η = some o := by
+/-- 部分的な観測へ射影の列を順に適用する。 -/
+def projectObservePath : List FieldRef → Option Observation → Option Observation
+  | [], o => o
+  | r :: rs, o => projectObservePath rs (projectObserveOption r o)
+
+theorem projectObservePath_none (rs : List FieldRef) :
+    projectObservePath rs none = none := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih => simp [projectObservePath, projectObserveOption, ih]
+
+private theorem field_observe_eq {r : FieldRef} {t : Term} {η : ObservationEnvModel} :
+    (Term.field r t).observe η = projectObserveOption r (t.observe η) := by
+  cases ht : t.observe η with
+  | none => simp [Term.observe, ht, projectObserveOption]
+  | some v =>
+    cases v with
+    | dataValue c xs =>
+      cases hpos : xs[r.position]? with
+      | none => simp [Term.observe, ht, projectObserveOption, hpos]
+      | some slot => cases slot <;> simp [Term.observe, ht, projectObserveOption, hpos]
+    | _ => simp [Term.observe, ht, projectObserveOption]
+
+theorem fieldPathWrap_observe_eq {rs : List FieldRef} {t : Term} {η : ObservationEnvModel} :
+    (fieldPathWrap rs t).observe η = projectObservePath rs (t.observe η) := by
+  induction rs generalizing t with
+  | nil => rfl
+  | cons r rs ih =>
+    show (fieldPathWrap rs (.field r t)).observe η =
+      projectObservePath rs (projectObserveOption r (t.observe η))
+    rw [ih, field_observe_eq]
+
+private theorem projectObserveOption_projectField {r : FieldRef} {v x : Observation}
+    (h : projectObserveOption r (some v) = some x) : v.projectField r = x := by
+  cases v with
+  | dataValue c xs =>
+    by_cases hc : c = r.constructor
+    · cases hx : xs[r.position]? with
+      | none => simp [projectObserveOption, hc, hx] at h
+      | some y =>
+        cases y with
+        | none => simp [projectObserveOption, hc, hx] at h
+        | some y =>
+          by_cases hs : y.sort = r.result
+          · simp [projectObserveOption, Observation.projectField, hc, hx, hs] at h ⊢
+            exact h
+          · simp [projectObserveOption, hc, hx, hs] at h
+    · simp [projectObserveOption, hc] at h
+  | _ => simp [projectObserveOption] at h
+
+private theorem projectPath_eq_of_projectObservePath_some {rs : List FieldRef}
+    {v o : Observation}
+    (h : projectObservePath rs (some v) = some o) :
+    projectPath rs (some v) = some o := by
+  induction rs generalizing v o with
+  | nil => exact h
+  | cons r rs ih =>
+    simp only [projectObservePath] at h
+    cases hstep : projectObserveOption r (some v) with
+    | none =>
+      rw [hstep, projectObservePath_none] at h
+      cases h
+    | some x =>
+      rw [hstep] at h
+      have hx := projectObserveOption_projectField hstep
+      simp only [projectPath]
+      rw [hx]
+      exact ih h
+
+theorem Observation.projectField_default (s : «Sort») (r : FieldRef) :
+    (Observation.default s).projectField r = Observation.default r.result := by
+  cases s with
+  | target k => cases k <;> simp [Observation.projectField, Observation.default]
+  | _ => simp [Observation.projectField, Observation.default]
+
+theorem projectPath_default {rs : List FieldRef} (h : rs ≠ [])
+    (s : «Sort») :
+    projectPath rs (some (Observation.default s)) =
+      some (Observation.default (fieldPathLastResult rs)) := by
+  induction rs generalizing s with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil => simp [projectPath, Observation.projectField_default, fieldPathLastResult]
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      simpa [projectPath, Observation.projectField_default, fieldPathLastResult] using
+        ih (s := r.result) hne
+
+theorem projectPath_none_default {rs : List FieldRef} (h : rs ≠ []) :
+    projectPath rs none = some (Observation.default (fieldPathLastResult rs)) := by
+  induction rs with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil => simp [projectPath, fieldPathLastResult]
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      simpa [projectPath, fieldPathLastResult] using projectPath_default hne r.result
+
+theorem interpretPath_other {η : ObservationEnvModel} {t : Term}
+    (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
+    (rs : List FieldRef) :
+    interpretPath η rs t = projectPath rs (t.interpret η) := by
+  cases t <;> first
+    | exact False.elim (hf _ _ rfl)
+    | exact False.elim (hd _ _ rfl)
+    | rfl
+
+/-- 部分的な観測が成功したとき、全域のモデルも同じ観測を返す。
+射影の列を付けた項についても同じ形で示す。 -/
+theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Observation}
+    (h : t.observe η = some o) :
+    t.interpret η = some o ∧
+      ∀ rs o', (fieldPathWrap rs t).observe η = some o' → interpretPath η rs t = some o' := by
   generalize hn : sizeOf t = n
   induction n using Nat.strongRecOn generalizing t o with
   | ind n ih =>
     cases t with
     | field r t =>
-      by_cases constructed : ∃ d ts, t = .dataValue d ts
-      · obtain ⟨c, xs, rfl⟩ := constructed
-        simp only [Term.observe, bind, Option.bind_some] at h
+      cases ht : t.observe η with
+      | none => simp [field_observe_eq, ht, projectObserveOption] at h
+      | some v =>
+        have ih' := (ih (sizeOf t) (by simp at hn; omega) ht rfl).2
+        exact ⟨ih' [r] o h, fun rs o' hw => ih' (r :: rs) o' hw⟩
+    | dataValue c xs =>
+      have hfirst : (Term.dataValue c xs).interpret η = some o := h
+      refine ⟨hfirst, fun rs o' hw => ?_⟩
+      cases rs with
+      | nil =>
+        rw [interpretPath_nil]
+        have he : o = o' := Option.some.inj (h.symm.trans hw)
+        rw [← he]
+        exact hfirst
+      | cons r rs =>
+        have hw' : (fieldPathWrap rs (.field r (.dataValue c xs))).observe η = some o' := hw
         by_cases hc : c = r.constructor
-        · cases hi : xs[r.position]? with
-          | none => simp [hc, observeSlots_lookup, hi] at h
+        · cases hslot : xs[r.position]? with
+          | none =>
+            have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+              simp [Term.observe, observeSlots_lookup, hc, hslot]
+            simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
           | some slot =>
             cases slot with
-            | none => simp [hc, observeSlots_lookup, hi] at h
+            | none =>
+              have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                simp [Term.observe, observeSlots_lookup, hc, hslot]
+              simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
             | some a =>
               cases ha : a.observe η with
-              | none => simp [hc, observeSlots_lookup, hi, ha] at h
-              | some b =>
-                by_cases hs : b.sort = r.result
-                · have he : b = o := by simpa [hc, observeSlots_lookup, hi, ha, hs] using h
-                  rw [Term.interpret_constructed_field hc hi]
-                  have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hi)
-                  exact ih (sizeOf a) (by simp at smaller; simp at hn; omega) (he ▸ ha) rfl
-                · simp [hc, observeSlots_lookup, hi, ha, hs] at h
-        · simp [hc] at h
-      have notConstructed : ∀ d ts, t ≠ .dataValue d ts :=
-        fun d ts h => constructed ⟨d, ts, h⟩
-      cases ht : t.observe η with
-      | none => simp [Term.observe, ht] at h
-      | some v =>
-        have ht' := ih (sizeOf t) (by simp at hn; omega) ht rfl
-        cases v <;> simp only [Term.observe, ht] at h <;> try cases h
-        rename_i c xs
-        by_cases hc : c = r.constructor
-        · simp only [hc] at h
-          cases hx : xs[r.position]? with
-          | none => simp [hx] at h
-          | some x =>
-            cases x with
-            | none => simp [hx] at h
-            | some x =>
-              by_cases hs : x.sort = r.result
-              · simp [hx, hs] at h
-                cases h
-                exact Term.interpret_field_from_observation notConstructed ht' hc hx hs
-              · simp [hx, hs] at h
-        · simp [hc] at h
+              | none =>
+                have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                  simp [Term.observe, observeSlots_lookup, hc, hslot, ha]
+                simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+              | some x =>
+                by_cases hs : x.sort = r.result
+                · have hfield : (Term.field r (.dataValue c xs)).observe η = a.observe η := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs]
+                  have hwa : (fieldPathWrap rs a).observe η = some o' := by
+                    rw [fieldPathWrap_observe_eq, ← hfield, ← fieldPathWrap_observe_eq]
+                    exact hw'
+                  have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                  have haint : a.interpret η = some x :=
+                    (ih (sizeOf a) (by simp at smaller; simp at hn; omega) ha rfl).1
+                  have iha := (ih (sizeOf a) (by simp at smaller; simp at hn; omega) ha rfl).2
+                  have hres := iha rs o' hwa
+                  simp only [interpretPath, hc, ↓reduceIte,
+                    interpretPathSlot_lookup_cons_of_sort_eq hslot haint hs]
+                  exact hres
+                · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs]
+                  simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+        · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+            simp [Term.observe, hc]
+          simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
     | measure m t =>
       cases ht : t.observe η with
       | none => simp [Term.observe, ht] at h
       | some v =>
-        have ht' := ih (sizeOf t) (by simp at hn; omega) ht rfl
-        simp only [Term.observe, ht, Option.bind_some] at h
-        simp [Term.interpret, ht', h]
+        have ht' := (ih (sizeOf t) (by simp at hn; omega) ht rfl).1
+        have hfirst : (Term.measure m t).interpret η = some o := by
+          simp only [Term.observe, ht, Option.bind_some] at h
+          simp [Term.interpret, ht', h]
+        obtain ⟨v', hvint, hvobs⟩ : ∃ v, (Term.measure m t).interpret η = some v ∧
+            (Term.measure m t).observe η = some v := ⟨o, hfirst, h⟩
+        refine ⟨hfirst, fun rs o' hw => ?_⟩
+        cases rs with
+        | nil =>
+          have hw2 : (Term.measure m t).observe η = some o' := hw
+          rw [interpretPath_nil, hvint, ← Option.some.inj (hvobs.symm.trans hw2)]
+        | cons r rs =>
+          rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq), hvint]
+          have hproj : projectObservePath (r :: rs) (some v') = some o' := by
+            rw [← hvobs, ← fieldPathWrap_observe_eq]
+            exact hw
+          exact projectPath_eq_of_projectObservePath_some hproj
     | add a b =>
       cases ha : a.observe η with
       | none => simp [Term.observe, ha] at h
       | some x =>
-        have iha := ih (sizeOf a) (by simp at hn; omega) ha rfl
+        have iha := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
         cases x <;> simp only [Term.observe, ha] at h <;> try cases h
         rename_i n
         cases hb : b.observe η with
         | none => simp [hb] at h
         | some y =>
-          have ihb := ih (sizeOf b) (by simp at hn; omega) hb rfl
+          have ihb := (ih (sizeOf b) (by simp at hn; omega) hb rfl).1
           cases y <;> simp only [hb] at h <;> cases h
-          simp [Term.interpret, iha, ihb, Observation.integerD]
-    | neg a | scale c a =>
+          rename_i m
+          obtain ⟨v', hvint, hvobs⟩ : ∃ v, (Term.add a b).interpret η = some v ∧
+              (Term.add a b).observe η = some v :=
+            ⟨.integer (n + m), by simp [Term.interpret, iha, ihb, Observation.integerD],
+             by simp [Term.observe, ha, hb]⟩
+          refine ⟨by simp [Term.interpret, iha, ihb, Observation.integerD], fun rs o' hw => ?_⟩
+          cases rs with
+          | nil =>
+            have hw2 : (Term.add a b).observe η = some o' := hw
+            rw [interpretPath_nil, hvint, ← Option.some.inj (hvobs.symm.trans hw2)]
+          | cons r rs =>
+            rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq), hvint]
+            have hproj : projectObservePath (r :: rs) (some v') = some o' := by
+              rw [← hvobs, ← fieldPathWrap_observe_eq]
+              exact hw
+            exact projectPath_eq_of_projectObservePath_some hproj
+    | neg a =>
       cases ha : a.observe η with
       | none => simp [Term.observe, ha] at h
       | some x =>
-        have ha' := ih (sizeOf a) (by simp at hn; omega) ha rfl
+        have ha' := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
         cases x <;> simp only [Term.observe, ha] at h <;> cases h
-        simp [Term.interpret, ha', Observation.integerD]
-    | _ => exact h
+        rename_i m
+        obtain ⟨v', hvint, hvobs⟩ : ∃ v, (Term.neg a).interpret η = some v ∧
+            (Term.neg a).observe η = some v :=
+          ⟨.integer (-m), by simp [Term.interpret, ha', Observation.integerD],
+           by simp [Term.observe, ha]⟩
+        refine ⟨by simp [Term.interpret, ha', Observation.integerD], fun rs o' hw => ?_⟩
+        cases rs with
+        | nil =>
+          have hw2 : (Term.neg a).observe η = some o' := hw
+          rw [interpretPath_nil, hvint, ← Option.some.inj (hvobs.symm.trans hw2)]
+        | cons r rs =>
+          rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq), hvint]
+          have hproj : projectObservePath (r :: rs) (some v') = some o' := by
+            rw [← hvobs, ← fieldPathWrap_observe_eq]
+            exact hw
+          exact projectPath_eq_of_projectObservePath_some hproj
+    | scale c a =>
+      cases ha : a.observe η with
+      | none => simp [Term.observe, ha] at h
+      | some x =>
+        have ha' := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
+        cases x <;> simp only [Term.observe, ha] at h <;> cases h
+        rename_i m
+        obtain ⟨v', hvint, hvobs⟩ : ∃ v, (Term.scale c a).interpret η = some v ∧
+            (Term.scale c a).observe η = some v :=
+          ⟨.integer (c * m), by simp [Term.interpret, ha', Observation.integerD],
+           by simp [Term.observe, ha]⟩
+        refine ⟨by simp [Term.interpret, ha', Observation.integerD], fun rs o' hw => ?_⟩
+        cases rs with
+        | nil =>
+          have hw2 : (Term.scale c a).observe η = some o' := hw
+          rw [interpretPath_nil, hvint, ← Option.some.inj (hvobs.symm.trans hw2)]
+        | cons r rs =>
+          rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq), hvint]
+          have hproj : projectObservePath (r :: rs) (some v') = some o' := by
+            rw [← hvobs, ← fieldPathWrap_observe_eq]
+            exact hw
+          exact projectPath_eq_of_projectObservePath_some hproj
+    | _ =>
+      refine ⟨h, fun rs o' hw => ?_⟩
+      cases rs with
+      | nil =>
+        rw [interpretPath_nil]
+        exact hw
+      | cons r rs =>
+        rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq)]
+        have hproj : projectObservePath (r :: rs) (some o) = some o' := by
+          rw [← h, ← fieldPathWrap_observe_eq]
+          exact hw
+        have hmain := projectPath_eq_of_projectObservePath_some hproj
+        rw [← h] at hmain
+        exact hmain
+
+/-- 部分的な観測が成功したとき、全域のモデルも同じ観測を返す。 -/
+theorem Term.observe_sound {t : Term} {η : ObservationEnvModel} {o : Observation}
+    (h : t.observe η = some o) : t.interpret η = some o :=
+  (Term.observe_sound_path h).1
+
+theorem Observation.default_sort (s : «Sort») : (Observation.default s).sort = s := by
+  cases s with
+  | target k => cases k <;> rfl
+  | _ => rfl
+
+theorem Observation.atSort_sort (s : «Sort») (o : Observation) : (o.atSort s).sort = s := by
+  unfold Observation.atSort
+  split
+  · assumption
+  · exact Observation.default_sort s
+
+theorem normalizeData_sort (o : Option Observation) : (normalizeData o).sort = .data := by
+  cases o with
+  | none => exact Observation.default_sort .data
+  | some v => exact Observation.atSort_sort .data v
+
+theorem normalizeData_eq_self {o : Option Observation} {v : Observation}
+    (h : normalizeData o = v) (hv : v.sort = .data) : normalizeData (some v) = v := by
+  simp [normalizeData, Observation.atSort, hv]
+
+theorem normalizeData_idem (o : Option Observation) :
+    normalizeData (some (normalizeData o)) = normalizeData o :=
+  normalizeData_eq_self rfl (normalizeData_sort o)
+
+theorem normalizeData_default (s : «Sort») :
+    normalizeData (some (Observation.default s)) = Observation.default .data := by
+  cases s with
+  | target k => cases k <;> simp [normalizeData, Observation.atSort, Observation.default_sort]
+  | _ => simp [normalizeData, Observation.atSort, Observation.default_sort]
+
+theorem dataSeeG_sort {η : ObservationEnvModel} (t : Term) : (dataSeeG η t).sort = .data :=
+  normalizeData_sort _
+
+theorem Observation.projectField_sort (o : Observation) (r : FieldRef) :
+    (o.projectField r).sort = r.result := by
+  cases o with
+  | dataValue c xs =>
+    by_cases hc : c = r.constructor
+    · cases hx : xs[r.position]? with
+      | none => simp [Observation.projectField, hc, hx, Observation.default_sort]
+      | some y =>
+        cases y with
+        | none => simp [Observation.projectField, hc, hx, Observation.default_sort]
+        | some y =>
+          by_cases hs : y.sort = r.result <;>
+            simp [Observation.projectField, hc, hx, hs, Observation.default_sort]
+    · simp [Observation.projectField, hc, Observation.default_sort]
+  | _ => simp [Observation.projectField, Observation.default_sort]
+
+theorem Observation.projectField_of_sort_ne {o : Observation} (h : o.sort ≠ .data) (r : FieldRef) :
+    o.projectField r = Observation.default r.result := by
+  cases o with
+  | dataValue c xs => simp [Observation.sort] at h
+  | _ => rfl
+
+theorem Observation.projectFieldRaw_default (s : «Sort») (r : FieldRef) :
+    (Observation.default s).projectFieldRaw r = Observation.default r.result := by
+  cases s with
+  | target k => cases k <;> simp [Observation.projectFieldRaw, Observation.default]
+  | _ => simp [Observation.projectFieldRaw, Observation.default]
+
+theorem Observation.projectFieldRaw_of_sort_ne {o : Observation} (h : o.sort ≠ .data)
+    (r : FieldRef) :
+    o.projectFieldRaw r = Observation.default r.result := by
+  cases o with
+  | dataValue c xs => simp [Observation.sort] at h
+  | _ => rfl
+
+theorem projPathObs_sort {rs : List FieldRef} (h : rs ≠ []) (o : Observation) :
+    (projPathObs rs o).sort = fieldPathLastResult rs := by
+  induction rs generalizing o with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil => simp [projPathObs, Observation.projectField_sort, fieldPathLastResult]
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      simpa [projPathObs, fieldPathLastResult] using ih hne (o.projectField r)
+
+theorem projPathObs_default {rs : List FieldRef} (h : rs ≠ []) (s : «Sort») :
+    projPathObs rs (Observation.default s) = Observation.default (fieldPathLastResult rs) := by
+  induction rs generalizing s with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil => simp [projPathObs, Observation.projectField_default, fieldPathLastResult]
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      simpa [projPathObs, Observation.projectField_default, fieldPathLastResult] using
+        ih (s := r.result) hne
+
+theorem projPathObs_of_sort_ne {rs : List FieldRef} (h : rs ≠ []) {o : Observation}
+    (ho : o.sort ≠ .data) :
+    projPathObs rs o = Observation.default (fieldPathLastResult rs) := by
+  cases rs with
+  | nil => exact absurd rfl h
+  | cons r rs =>
+    have h1 : projPathObs (r :: rs) o = projPathObs rs (Observation.default r.result) := by
+      simp [projPathObs, Observation.projectField_of_sort_ne ho]
+    rw [h1]
+    cases rs with
+    | nil => rfl
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      rw [projPathObs_default hne]
+      rfl
+
+theorem projPathObs_normalize {rs : List FieldRef} (h : rs ≠ []) (y : Observation) :
+    projPathObs rs (normalizeData (some y)) = projPathObs rs y := by
+  by_cases hy : y.sort = .data
+  · simp [normalizeData, Observation.atSort, hy]
+  · have hnorm : normalizeData (some y) = Observation.default .data := by
+      simp [normalizeData, Observation.atSort, hy]
+    rw [hnorm, projPathObs_default h, projPathObs_of_sort_ne h hy]
+
+theorem projPathRaw_default {rs : List FieldRef} (h : rs ≠ []) (s : «Sort») :
+    projPathRaw rs (Observation.default s) = Observation.default (fieldPathLastResult rs) := by
+  induction rs generalizing s with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil => simp [projPathRaw, Observation.projectFieldRaw_default, fieldPathLastResult]
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      simpa [projPathRaw, Observation.projectFieldRaw_default, fieldPathLastResult] using
+        ih (s := r.result) hne
+
+theorem projPathRaw_of_sort_ne {rs : List FieldRef} (h : rs ≠ []) {o : Observation}
+    (ho : o.sort ≠ .data) :
+    projPathRaw rs o = Observation.default (fieldPathLastResult rs) := by
+  cases rs with
+  | nil => exact absurd rfl h
+  | cons r rs =>
+    have h1 : projPathRaw (r :: rs) o = projPathRaw rs (Observation.default r.result) := by
+      simp [projPathRaw, Observation.projectFieldRaw_of_sort_ne ho]
+    rw [h1]
+    cases rs with
+    | nil => rfl
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      rw [projPathRaw_default hne]
+      rfl
+
+theorem fieldPathLastResult_append_singleton (rs : List FieldRef) (r : FieldRef) :
+    fieldPathLastResult (rs ++ [r]) = r.result := by
+  induction rs with
+  | nil => rfl
+  | cons r0 rs ih =>
+    cases rs with
+    | nil => rfl
+    | cons r2 rs => exact ih
+
+theorem projectPath_append_singleton (rs : List FieldRef) (r : FieldRef)
+    (o : Option Observation) :
+    projectPath (rs ++ [r]) o = projectPath [r] (projectPath rs o) := by
+  induction rs generalizing o with
+  | nil => rfl
+  | cons r0 rs ih =>
+    simp only [List.cons_append, projectPath]
+    exact ih _
+
+theorem dataViewSlot_lookup {η : ObservationEnvModel} {rs : List FieldRef}
+    (xs : List (Option Term)) (i : Nat) :
+    dataViewSlot η rs xs i =
+      match xs[i]? with
+      | some (some a) => dataSeeView η rs a
+      | _ => none := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [dataViewSlot, ih]
+
+theorem dataViewSlots_lookup {η : ObservationEnvModel}
+    (xs : List (Option Term)) (i : Nat) :
+    (dataViewSlots η xs)[i]? = xs[i]?.map (fun o => o.bind (dataViewG η)) := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [dataViewSlots, dataViewG, ih]
+
+theorem interpretPathSlot_eq_none {η : ObservationEnvModel} {rs : List FieldRef}
+    {xs : List (Option Term)} {i : Nat} (h : ∀ a, xs[i]? ≠ some (some a)) :
+    interpretPathSlot η rs xs i = none := by
+  induction xs generalizing i with
+  | nil => simp only [interpretPathSlot]
+  | cons x xs ih =>
+    cases i with
+    | zero =>
+      cases x with
+      | none => simp only [interpretPathSlot]
+      | some a => exact (h a rfl).elim
+    | succ i =>
+      cases x <;> simpa only [interpretPathSlot] using
+        ih (fun a ha => h a (by simpa using ha))
+
+theorem dataSeeView_cons_dataValue_some {η : ObservationEnvModel}
+    {r : FieldRef} {rs : List FieldRef} {c : ConName} {xs : List (Option Term)}
+    {o : Observation}
+    (hv : dataSeeView η (r :: rs) (.dataValue c xs) = some o) :
+    c = r.constructor ∧ ∃ a o', xs[r.position]? = some (some a) ∧
+      dataSeeView η rs a = some o' ∧ o'.sort = r.result ∧ o' = o := by
+  by_cases hc : c = r.constructor
+  · cases hslot : xs[r.position]? with
+    | none => simp [dataSeeView, hc, dataViewSlot_lookup, hslot] at hv
+    | some slot =>
+      cases slot with
+      | none => simp [dataSeeView, hc, dataViewSlot_lookup, hslot] at hv
+      | some a =>
+        cases hview : dataSeeView η rs a with
+        | none => simp [dataSeeView, hc, dataViewSlot_lookup, hslot, hview] at hv
+        | some o' =>
+          by_cases hs : o'.sort = r.result
+          · simp [dataSeeView, hc, dataViewSlot_lookup, hslot, hview, hs] at hv
+            exact ⟨hc, a, o', rfl, hview, hs, hv⟩
+          · simp [dataSeeView, hc, dataViewSlot_lookup, hslot, hview, hs] at hv
+  · simp [dataSeeView, hc] at hv
+
+theorem dataSeeView_some_sort_and_result {η : ObservationEnvModel}
+    {rs : List FieldRef} {t : Term} {o : Observation}
+    (hv : dataSeeView η rs t = some o) :
+    o.sort = .data ∧ ∀ r ∈ rs, r.result = .data := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      simp only [dataSeeView] at hv
+      obtain ⟨h1, h2⟩ := ih (sizeOf t') (by simp at hn; omega) hv rfl
+      exact ⟨h1, fun r hr => h2 r (List.mem_cons_of_mem r' hr)⟩
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp only [dataSeeView, Option.some.injEq] at hv
+        subst hv
+        exact ⟨rfl, fun r hr => by simp at hr⟩
+      | cons r rs =>
+        obtain ⟨hc, a, o', hslot, hview, hs, rfl⟩ := dataSeeView_cons_dataValue_some hv
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+        obtain ⟨h1, h2⟩ := ih (sizeOf a) (by simp at hlt hn; omega) hview rfl
+        refine ⟨h1, fun r0 hr0 => ?_⟩
+        cases hr0 with
+        | head => exact hs.symm.trans h1
+        | tail _ hm => exact h2 _ hm
+    | _ => cases rs <;> simp [dataSeeView] at hv
+
+theorem projectPath_some_sort {rs : List FieldRef} (hne : rs ≠ [])
+    {o : Option Observation} {x : Observation} (hx : projectPath rs o = some x) :
+    x.sort = fieldPathLastResult rs := by
+  induction rs generalizing o x with
+  | nil => exact absurd rfl hne
+  | cons r rs ih =>
+    cases rs with
+    | nil =>
+      cases o with
+      | none =>
+        simp only [projectPath, Option.some.injEq] at hx
+        rw [← hx]
+        exact Observation.default_sort _
+      | some v =>
+        simp only [projectPath, Option.some.injEq] at hx
+        rw [← hx]
+        exact Observation.projectField_sort v r
+    | cons r2 rs =>
+      have hne' : (r2 :: rs) ≠ [] := by simp
+      cases o with
+      | none =>
+        have hx' : projectPath (r2 :: rs) (some (Observation.default r.result)) = some x := hx
+        exact ih hne' hx'
+      | some v =>
+        have hx' : projectPath (r2 :: rs) (some (v.projectField r)) = some x := hx
+        exact ih hne' hx'
+
+theorem interpretPath_some_sort {η : ObservationEnvModel} {rs : List FieldRef}
+    (hne : rs ≠ []) {t : Term} {x : Observation}
+    (hx : interpretPath η rs t = some x) :
+    x.sort = fieldPathLastResult rs := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t x with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      cases rs with
+      | nil => exact absurd rfl hne
+      | cons r rs =>
+        simp only [interpretPath] at hx
+        exact ih (sizeOf t') (by simp at hn; omega) (rs := r' :: r :: rs) (by simp) hx rfl
+    | dataValue c xs =>
+      cases rs with
+      | nil => exact absurd rfl hne
+      | cons r rs =>
+        by_cases hc : c = r.constructor
+        · cases hslot : xs[r.position]? with
+          | none =>
+            have hnone : interpretPathSlot η (r :: rs) xs r.position = none :=
+              interpretPathSlot_eq_none (by intro a ha; simp [hslot] at ha)
+            simp [interpretPath, hc, hnone] at hx
+            rw [← hx]
+            exact Observation.default_sort _
+          | some slot =>
+            cases slot with
+            | none =>
+              have hnone : interpretPathSlot η (r :: rs) xs r.position = none :=
+                interpretPathSlot_eq_none (by intro a ha; simp [hslot] at ha)
+              simp [interpretPath, hc, hnone] at hx
+              rw [← hx]
+              exact Observation.default_sort _
+            | some a =>
+              cases ha : a.interpret η with
+              | none =>
+                have hslot' : interpretPathSlot η (r :: rs) xs r.position =
+                    some (interpretPath η rs a) :=
+                  interpretPathSlot_lookup_cons_none hslot ha
+                simp only [interpretPath, hc, ↓reduceIte, hslot'] at hx
+                cases rs with
+                | nil => simp [interpretPath_nil, ha] at hx
+                | cons r2 rs2 =>
+                  have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                  exact ih (sizeOf a) (by simp at hlt hn; omega) (rs := r2 :: rs2) (by simp) hx rfl
+              | some y =>
+                by_cases hy : y.sort = r.result
+                · have hslot' : interpretPathSlot η (r :: rs) xs r.position =
+                      some (interpretPath η rs a) :=
+                    interpretPathSlot_lookup_cons_of_sort_eq hslot ha hy
+                  simp only [interpretPath, hc, ↓reduceIte, hslot'] at hx
+                  cases rs with
+                  | nil =>
+                    simp [interpretPath_nil, ha] at hx
+                    rw [← hx]
+                    exact hy
+                  | cons r2 rs2 =>
+                    have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                    exact ih (sizeOf a) (by simp at hlt hn; omega) (rs := r2 :: rs2) (by simp) hx rfl
+                · have hslot' : interpretPathSlot η (r :: rs) xs r.position =
+                      some (some (Observation.default (fieldPathLastResult (r :: rs)))) :=
+                    interpretPathSlot_lookup_cons_of_sort_ne hslot ha hy
+                  simp only [interpretPath, hc, ↓reduceIte, hslot'] at hx
+                  simp at hx
+                  rw [← hx]
+                  exact Observation.default_sort _
+        · simp [interpretPath, hc] at hx
+          rw [← hx]
+          exact Observation.default_sort _
+    | _ =>
+      rw [interpretPath_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq)] at hx
+      exact projectPath_some_sort hne hx
+
+theorem interpret_sort_data_of_dataSeeView_some {η : ObservationEnvModel}
+    {rs : List FieldRef} {t : Term} {o x : Observation}
+    (hv : dataSeeView η rs t = some o) (hx : t.interpret η = some x) :
+    x.sort = .data := by
+  cases t with
+  | field r' t' =>
+    have h1 : x.sort = r'.result := by
+      have hx' : interpretPath η [r'] t' = some x := hx
+      have h := interpretPath_some_sort (rs := [r']) (by simp) hx'
+      simpa [fieldPathLastResult] using h
+    simp only [dataSeeView] at hv
+    have h2 : r'.result = .data :=
+      (dataSeeView_some_sort_and_result hv).2 r' (by simp)
+    exact h1.trans h2
+  | dataValue c xs =>
+    simp [Term.interpret] at hx
+    subst hx
+    rfl
+  | _ => cases rs <;> simp [dataSeeView] at hv
+
+theorem interpretPath_some_of_dataSeeView_some {η : ObservationEnvModel}
+    {rs : List FieldRef} {t : Term} {o : Observation}
+    (hv : dataSeeView η rs t = some o) :
+    ∃ x, interpretPath η rs t = some x ∧ x.sort = .data := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      simp only [dataSeeView] at hv
+      have hres : ∃ x, interpretPath η (r' :: rs) t' = some x ∧ x.sort = .data :=
+        ih (sizeOf t') (by simp at hn; omega) hv rfl
+      exact hres
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        refine ⟨.dataValue c (observeSlots η xs), ?_, rfl⟩
+        simp [interpretPath_nil, Term.interpret]
+      | cons r rs =>
+        obtain ⟨hc, a, o', hslot, hview, hs, -⟩ := dataSeeView_cons_dataValue_some hv
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+        obtain ⟨x, hx, hxsort⟩ := ih (sizeOf a) (by simp at hlt hn; omega) hview rfl
+        refine ⟨x, ?_, hxsort⟩
+        have haint_sort : ∀ y, a.interpret η = some y → y.sort = r.result := by
+          intro y hy
+          have hys : y.sort = .data := interpret_sort_data_of_dataSeeView_some hview hy
+          have hos : o'.sort = .data := (dataSeeView_some_sort_and_result hview).1
+          exact (hys.trans hos.symm).trans hs
+        cases ha : a.interpret η with
+        | none =>
+          have hslot' : interpretPathSlot η (r :: rs) xs r.position =
+              some (interpretPath η rs a) :=
+            interpretPathSlot_lookup_cons_none hslot ha
+          simp [interpretPath, hc, hslot', hx]
+        | some y =>
+          have hy := haint_sort y ha
+          have hslot' : interpretPathSlot η (r :: rs) xs r.position =
+              some (interpretPath η rs a) :=
+            interpretPathSlot_lookup_cons_of_sort_eq hslot ha hy
+          simp [interpretPath, hc, hslot', hx]
+    | _ => cases rs <;> simp [dataSeeView] at hv
+
+theorem dataSeeView_prefix_some {η : ObservationEnvModel}
+    {rs₀ rs : List FieldRef} {t : Term} {o : Observation}
+    (hv : dataSeeView η (rs₀ ++ rs) t = some o) :
+    ∃ o', dataSeeView η rs₀ t = some o' := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs₀ rs t o with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      simp only [dataSeeView, List.cons_append] at hv
+      obtain ⟨o', ho'⟩ := ih (sizeOf t') (by simp at hn; omega) (rs₀ := r' :: rs₀) hv rfl
+      exact ⟨o', ho'⟩
+    | dataValue c xs =>
+      cases rs₀ with
+      | nil => exact ⟨.dataValue c (dataViewSlots η xs), by simp [dataSeeView]⟩
+      | cons r0 rs₀ =>
+        obtain ⟨hc, a, o', hslot, hview, hs, -⟩ := dataSeeView_cons_dataValue_some hv
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+        obtain ⟨o'', ho''⟩ := ih (sizeOf a) (by simp at hlt hn; omega) (rs₀ := rs₀) hview rfl
+        have hos : o''.sort = .data := (dataSeeView_some_sort_and_result ho'').1
+        have hos' : o'.sort = .data := (dataSeeView_some_sort_and_result hview).1
+        have hr0 : r0.result = .data := hs.symm.trans hos'
+        refine ⟨o'', ?_⟩
+        simp [dataSeeView, hc, dataViewSlot_lookup, hslot, ho'', hos, hr0]
+    | _ =>
+      cases rs₀ with
+      | nil => cases rs <;> simp [dataSeeView] at hv
+      | cons r0 rs₀ => simp [List.cons_append, dataSeeView] at hv
+
+private theorem dataPathProjSlot_lookup {η : ObservationEnvModel} {rs : List FieldRef}
+    (xs : List (Option Term)) (i : Nat) :
+    dataPathProjSlot η rs xs i =
+      match xs[i]? with
+      | some (some a) => some (dataPathProj η rs a)
+      | _ => none := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [dataPathProjSlot, ih]
+
+private theorem chainSlotInList_lookup {rs : List FieldRef}
+    (xs : List (Option Term)) (i : Nat) :
+    chainSlotInList rs xs i =
+      match xs[i]? with
+      | some (some a) => chainSlotTerm? rs a
+      | _ => none := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih => cases x <;> cases i <;> simp [chainSlotInList, ih]
+
+theorem ChainResolves.append {rs₁ rs₂ : List FieldRef} {t w u : Term}
+    (h₁ : ChainResolves rs₁ t w) (h₂ : ChainResolves rs₂ w u) :
+    ChainResolves (rs₁ ++ rs₂) t u := by
+  induction h₁ generalizing rs₂ u with
+  | nil => exact h₂
+  | field h ih => exact ChainResolves.field (ih h₂)
+  | data hc hi h ih => exact ChainResolves.data hc hi (ih h₂)
+
+theorem ChainResolves.sizeOf_le {rs : List FieldRef} {t u : Term}
+    (h : ChainResolves rs t u) : sizeOf u ≤ sizeOf t := by
+  induction h with
+  | nil => exact Nat.le_refl _
+  | field h ih =>
+    simp at ⊢
+    omega
+  | data hc hi h ih =>
+    have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hi)
+    simp at hlt ⊢
+    omega
+
+theorem resolves_eq_of_view_some {η : ObservationEnvModel} {rs : List FieldRef}
+    {t u : Term} {o : Observation} (h : ChainResolves rs t u)
+    (hv : dataSeeView η rs t = some o) :
+    dataSeeView η rs t = dataSeeView η [] u ∧ interpretPath η rs t = u.interpret η := by
+  induction h generalizing o with
+  | nil => exact ⟨rfl, interpretPath_nil _⟩
+  | field h ih =>
+    simp only [dataSeeView] at hv
+    simp only [dataSeeView, interpretPath]
+    exact ih hv
+  | data hc hi h ih =>
+    rename_i r rs c xs a u
+    obtain ⟨_hc', a', o', hslot', hview, hs, ho'⟩ := dataSeeView_cons_dataValue_some hv
+    rw [hi] at hslot'
+    simp at hslot'
+    subst hslot'
+    obtain ⟨ihv, ihi⟩ := ih hview
+    have haint_sort : ∀ y, a.interpret η = some y → y.sort = r.result := by
+      intro y hy
+      have hys : y.sort = .data := interpret_sort_data_of_dataSeeView_some hview hy
+      have hos : o'.sort = .data := (dataSeeView_some_sort_and_result hview).1
+      exact (hys.trans hos.symm).trans hs
+    refine ⟨?_, ?_⟩
+    · rw [hv, ← ho', ← hview]
+      exact ihv
+    · cases ha : a.interpret η with
+      | none =>
+        have hslot'' : interpretPathSlot η (r :: rs) xs r.position =
+            some (interpretPath η rs a) :=
+          interpretPathSlot_lookup_cons_none hi ha
+        simp [interpretPath, hc, hslot'', ihi]
+      | some y =>
+        have hy := haint_sort y ha
+        have hslot'' : interpretPathSlot η (r :: rs) xs r.position =
+            some (interpretPath η rs a) :=
+          interpretPathSlot_lookup_cons_of_sort_eq hi ha hy
+        simp [interpretPath, hc, hslot'', ihi]
+
+theorem dataPathProj_append_resolves {η : ObservationEnvModel} {rs : List FieldRef}
+    {t w : Term} (h : ChainResolves rs t w) (tail : List FieldRef) :
+    dataPathProj η (rs ++ tail) t = dataPathProj η tail w := by
+  induction h generalizing tail with
+  | nil => rfl
+  | field h ih =>
+    simp only [List.cons_append, dataPathProj]
+    exact ih tail
+  | data hc hi h ih =>
+    simp only [List.cons_append, dataPathProj, hc, ↓reduceIte, dataPathProjSlot_lookup]
+    rw [hi]
+    exact ih tail
+
+theorem resolves_of_dataSeeView_some {η : ObservationEnvModel} {rs : List FieldRef}
+    {t : Term} {o : Observation} (h : dataSeeView η rs t = some o) :
+    ∃ u, ChainResolves rs t u ∧ dataSeeView η [] u = some o := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      simp only [dataSeeView] at h
+      obtain ⟨u, hu, huo⟩ := ih (sizeOf t) (by simp at hn; omega) h rfl
+      exact ⟨u, ChainResolves.field hu, huo⟩
+    | dataValue c xs =>
+      cases rs with
+      | nil => exact ⟨(.dataValue c xs), ChainResolves.nil, h⟩
+      | cons r rs =>
+        obtain ⟨hc, a, o', hslot, hview, _hs, ho'⟩ := dataSeeView_cons_dataValue_some h
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+        obtain ⟨u, hu, huo⟩ := ih (sizeOf a) (by simp at hlt hn; omega) hview rfl
+        exact ⟨u, ChainResolves.data hc hslot hu, by rw [← ho']; exact huo⟩
+    | _ => cases rs <;> simp [dataSeeView] at h
+
+theorem dataSeeView_some_sort {η : ObservationEnvModel} {rs : List FieldRef}
+    {t : Term} {o : Observation} (h : dataSeeView η rs t = some o) : o.sort = .data :=
+  (dataSeeView_some_sort_and_result h).1
+
+theorem interpretPath_push {η : ObservationEnvModel} (rs : List FieldRef) (r : FieldRef) (t : Term) :
+    interpretPath η rs (.field r t) = interpretPath η (r :: rs) t := rfl
+
+theorem interpret_wrap {η : ObservationEnvModel} (rs : List FieldRef) (t : Term) :
+    (fieldPathWrap rs t).interpret η = interpretPath η rs t := by
+  induction rs generalizing t with
+  | nil => exact (interpretPath_nil t).symm
+  | cons r rs ih =>
+    show (fieldPathWrap rs (.field r t)).interpret η = interpretPath η (r :: rs) t
+    rw [ih, interpretPath_push]
+
+theorem fieldPathWrap_append (rs₁ rs₂ : List FieldRef) (t : Term) :
+    fieldPathWrap (rs₁ ++ rs₂) t = fieldPathWrap rs₂ (fieldPathWrap rs₁ t) := by
+  induction rs₁ generalizing t with
+  | nil => rfl
+  | cons r rs₁ ih =>
+    show fieldPathWrap (rs₁ ++ rs₂) (.field r t) = fieldPathWrap rs₂ (fieldPathWrap rs₁ (.field r t))
+    exact ih _
+
+theorem dataSeeView_wrap {η : ObservationEnvModel} (rs : List FieldRef) (t : Term) :
+    dataSeeView η [] (fieldPathWrap rs t) = dataSeeView η rs t := by
+  induction rs generalizing t with
+  | nil => rfl
+  | cons r rs ih =>
+    show dataSeeView η [] (fieldPathWrap rs (.field r t)) = dataSeeView η (r :: rs) t
+    rw [ih]
+    rfl
+
+theorem dataViewG_of_sort_ne {η : ObservationEnvModel} {t : Term} {o : Observation}
+    (h : dataViewG η t = some o) (hs : o.sort ≠ .data) : t.interpret η = some o := by
+  cases hreach : dataSeeView η [] t with
+  | some deep =>
+    simp [dataViewG, hreach] at h
+    subst h
+    exact absurd (dataSeeView_some_sort hreach) hs
+  | none => simpa [dataViewG, hreach] using h
+
+theorem dataViewG_of_sort_eq {η : ObservationEnvModel} {t : Term} {o : Observation}
+    (h : dataViewG η t = some o) (hs : o.sort = .data) :
+    ∃ x, t.interpret η = some x ∧ x.sort = .data := by
+  cases hreach : dataSeeView η [] t with
+  | none => exact ⟨o, by simpa [dataViewG, hreach] using h, hs⟩
+  | some deep =>
+    obtain ⟨x, hx, hxsort⟩ := interpretPath_some_of_dataSeeView_some hreach
+    rw [interpretPath_nil] at hx
+    exact ⟨x, hx, hxsort⟩
+
+theorem Observation.atSort_eq_of_sort {s : «Sort»} {o : Observation} (h : o.sort = s) :
+    o.atSort s = o := by simp [Observation.atSort, h]
+
+theorem chainSlotTerm?_some_of_dataSeeView_some {η : ObservationEnvModel}
+    {rs : List FieldRef} {t : Term} {o : Observation}
+    (h : dataSeeView η rs t = some o) : ∃ w, chainSlotTerm? rs t = some w := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      simp only [dataSeeView] at h
+      obtain ⟨w, hw⟩ := ih (sizeOf t) (by simp at hn; omega) h rfl
+      exact ⟨w, hw⟩
+    | dataValue c xs =>
+      cases rs with
+      | nil => exact ⟨(.dataValue c xs), rfl⟩
+      | cons r rs =>
+        obtain ⟨hc, a, _o', hslot, hview, _hs, _ho'⟩ := dataSeeView_cons_dataValue_some h
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+        obtain ⟨w, hw⟩ := ih (sizeOf a) (by simp at hlt hn; omega) hview rfl
+        exact ⟨w, by simp [chainSlotTerm?, hc, chainSlotInList_lookup, hslot, hw]⟩
+    | _ => cases rs <;> simp [dataSeeView] at h
+
+theorem chainSlotTerm?_some_imp_resolves {rs : List FieldRef} {t w : Term}
+    (h : chainSlotTerm? rs t = some w) : ChainResolves rs t w := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t w with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      simp only [chainSlotTerm?] at h
+      exact ChainResolves.field (ih (sizeOf t) (by simp at hn; omega) h rfl)
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp [chainSlotTerm?] at h
+        subst h
+        exact ChainResolves.nil
+      | cons r rs =>
+        by_cases hc : c = r.constructor
+        · simp [chainSlotTerm?, hc, chainSlotInList_lookup] at h
+          cases hslot : xs[r.position]? with
+          | none => simp [hslot] at h
+          | some slot =>
+            cases slot with
+            | none => simp [hslot] at h
+            | some a =>
+              simp only [hslot] at h
+              have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+              exact ChainResolves.data hc hslot (ih (sizeOf a) (by simp at hlt hn; omega) h rfl)
+        · simp [chainSlotTerm?, hc] at h
+    | _ =>
+      cases rs with
+      | nil =>
+        simp only [chainSlotTerm?] at h
+        cases h
+        exact ChainResolves.nil
+      | cons r rs => simp [chainSlotTerm?] at h
+
+theorem dataSeeG_dataValue {η : ObservationEnvModel} {c : ConName} {xs : List (Option Term)} :
+    dataSeeG η (.dataValue c xs) = .dataValue c (dataViewSlots η xs) := by
+  simp [dataSeeG, dataViewG, dataSeeView, normalizeData, Observation.atSort,
+    Observation.sort]
+
+theorem dataSeeG_constructed_field {η : ObservationEnvModel} {r : FieldRef} {c : ConName}
+    {xs : List (Option Term)} {a : Term}
+    (hc : c = r.constructor) (hi : xs[r.position]? = some (some a))
+    (hr : r.result = .data) :
+    dataSeeG η (.field r (.dataValue c xs)) = dataSeeG η a := by
+  subst hc
+  cases hv : dataSeeView η [] a with
+  | some o =>
+    have hos : o.sort = .data := (dataSeeView_some_sort_and_result hv).1
+    have hview : dataSeeView η [] (.field r (.dataValue r.constructor xs)) = some o := by
+      simp [dataSeeView, dataViewSlot_lookup, hi, hv, hos, hr]
+    simp [dataSeeG, dataViewG, hview, hv, normalizeData, Observation.atSort, hos]
+  | none =>
+    have hview : dataSeeView η [] (.field r (.dataValue r.constructor xs)) = none := by
+      simp [dataSeeView, dataViewSlot_lookup, hi, hv]
+    cases ha : a.interpret η with
+    | none =>
+      have hslot' : interpretPathSlot η [r] xs r.position = some (a.interpret η) := by
+        rw [interpretPathSlot_lookup_cons_none hi ha, interpretPath_nil]
+      simp [dataSeeG, dataViewG, hview, hv, Term.interpret, interpretPath, hslot', ha]
+    | some x =>
+      by_cases hx : x.sort = r.result
+      · have hslot' : interpretPathSlot η [r] xs r.position =
+            some (interpretPath η [] a) :=
+          interpretPathSlot_lookup_cons_of_sort_eq hi ha hx
+        simp [dataSeeG, dataViewG, hview, hv, Term.interpret, interpretPath, hslot', ha,
+          hx, interpretPath_nil, normalizeData, Observation.atSort]
+      · have hslot' : interpretPathSlot η [r] xs r.position =
+            some (some (Observation.default (fieldPathLastResult [r]))) :=
+          interpretPathSlot_lookup_cons_of_sort_ne hi ha hx
+        have hxdata : x.sort ≠ .data := by rw [hr] at hx; exact hx
+        simp [dataSeeG, dataViewG, hview, hv, Term.interpret, interpretPath, hslot', ha,
+          hxdata, fieldPathLastResult, hr, normalizeData, Observation.atSort,
+          Observation.default_sort]
+
+theorem resolves_dataValue_slot (r : FieldRef) (tail : List FieldRef) {t u : Term}
+    (h : ChainResolves (r :: tail) t u) :
+    ∃ c xs a, ChainResolves [] t (Term.dataValue c xs) ∧ c = r.constructor ∧
+      xs[r.position]? = some (some a) ∧ ChainResolves tail a u := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing r tail t u with
+  | ind n ih =>
+    cases t with
+    | field r' t =>
+      cases h with
+      | field hsub =>
+        obtain ⟨c1, xs1, a1, hdv1, hc1, hslot1, ha1⟩ :=
+          ih (sizeOf t) (by simp at hn; omega) r' (r :: tail) hsub rfl
+        have hle1 : sizeOf (Term.dataValue c1 xs1) ≤ sizeOf t := hdv1.sizeOf_le
+        have hlt2 := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot1)
+        obtain ⟨c, xs, a, hdv, hc, hslot, ha⟩ :=
+          ih (sizeOf a1) (by simp at hn hle1 hlt2; omega) r tail ha1 rfl
+        refine ⟨c, xs, a, ?_, hc, hslot, ha⟩
+        have step1 : ChainResolves [r'] t a1 :=
+          hdv1.append (ChainResolves.data hc1 hslot1 ChainResolves.nil)
+        have step2 : ChainResolves [r'] t (Term.dataValue c xs) := step1.append hdv
+        exact ChainResolves.field step2
+    | dataValue c xs =>
+      cases h with
+      | data hc hslot ha => exact ⟨c, xs, _, ChainResolves.nil, hc, hslot, ha⟩
+    | _ => cases h
+
+private theorem interpretFieldSlot_eq_none {η : ObservationEnvModel}
+    {xs : List (Option Term)} {i : Nat} (h : ∀ a, xs[i]? ≠ some (some a)) :
+    interpretFieldSlot η xs i = none := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons x xs ih =>
+    cases i with
+    | zero =>
+      cases x with
+      | none => rfl
+      | some a => exact (h a rfl).elim
+    | succ i =>
+      cases x <;> simpa only [interpretFieldSlot] using
+        ih (fun a ha => h a (by simpa using ha))
+
+private theorem interpretPath_chainSlot_none_aux {η : ObservationEnvModel} (t : Term) :
+    (∀ r, (∀ w, ¬ChainResolves [r] t w) →
+      interpretPath η [r] t = projectPath [r] (t.interpret η)) ∧
+    (∀ rs₁, rs₁ ≠ [] → ∀ r, (∀ w, ¬ChainResolves (rs₁ ++ [r]) t w) →
+      interpretPath η (rs₁ ++ [r]) t = projectPath [r] (interpretPath η rs₁ t)) := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t with
+  | ind n ih =>
+    cases t with
+    | field r' t =>
+      have ih' := ih (sizeOf t) (by simp at hn; omega) t rfl
+      constructor
+      · intro r hnot
+        show interpretPath η [r', r] t = projectPath [r] (interpretPath η [r'] t)
+        exact ih'.2 [r'] (by simp) r (fun w hw => hnot w (ChainResolves.field hw))
+      · intro rs₁ hrs₁ r hnot
+        show interpretPath η ((r' :: rs₁) ++ [r]) t =
+          projectPath [r] (interpretPath η (r' :: rs₁) t)
+        exact ih'.2 (r' :: rs₁) (by simp) r (fun w hw => hnot w (ChainResolves.field hw))
+    | dataValue c xs =>
+      constructor
+      · intro r hnot
+        by_cases hc : c = r.constructor
+        · cases hslot : xs[r.position]? with
+          | none =>
+            have hnone : ∀ a, xs[r.position]? ≠ some (some a) := by simp [hslot]
+            simp [interpretPath, hc, interpretPathSlot_eq_none hnone,
+              projectPath, Term.interpret, Observation.projectField, observeSlots_lookup, hslot,
+              fieldPathLastResult]
+          | some slot =>
+            cases slot with
+            | none =>
+              have hnone : ∀ a, xs[r.position]? ≠ some (some a) := by simp [hslot]
+              simp [interpretPath, hc, interpretPathSlot_eq_none hnone,
+                projectPath, Term.interpret, Observation.projectField, observeSlots_lookup, hslot,
+                fieldPathLastResult]
+            | some a =>
+              exact (hnot a (ChainResolves.data hc hslot ChainResolves.nil)).elim
+        · simp [interpretPath, hc, projectPath, Term.interpret, Observation.projectField,
+            fieldPathLastResult]
+      · intro rs₁ hrs₁ r hnot
+        cases rs₁ with
+        | nil => exact absurd rfl hrs₁
+        | cons r0 rs₁ =>
+          by_cases hc : c = r0.constructor
+          · cases hslot : xs[r0.position]? with
+            | none =>
+              have hnone : ∀ a, xs[r0.position]? ≠ some (some a) := by simp [hslot]
+              simp [List.cons_append, interpretPath, hc, interpretPathSlot_eq_none hnone,
+                projectPath, Observation.projectField_default, fieldPathLastResult_append_singleton,
+                fieldPathLastResult]
+            | some slot =>
+              cases slot with
+              | none =>
+                have hnone : ∀ a, xs[r0.position]? ≠ some (some a) := by simp [hslot]
+                simp [List.cons_append, interpretPath, hc, interpretPathSlot_eq_none hnone,
+                  projectPath, Observation.projectField_default, fieldPathLastResult_append_singleton,
+                  fieldPathLastResult]
+              | some a =>
+                have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                have iha := ih (sizeOf a) (by simp at hlt hn; omega) a rfl
+                have hnota : ∀ w, ¬ChainResolves (rs₁ ++ [r]) a w :=
+                  fun w hw => hnot w (ChainResolves.data hc hslot hw)
+                cases ha : a.interpret η with
+                | none =>
+                  have hslot' : interpretPathSlot η (r0 :: (rs₁ ++ [r])) xs r0.position =
+                      some (interpretPath η (rs₁ ++ [r]) a) :=
+                    interpretPathSlot_lookup_cons_none hslot ha
+                  have hslot'' : interpretPathSlot η (r0 :: rs₁) xs r0.position =
+                      some (interpretPath η rs₁ a) :=
+                    interpretPathSlot_lookup_cons_none hslot ha
+                  simp only [List.cons_append, interpretPath, hc, ↓reduceIte, hslot', hslot'']
+                  cases rs₁ with
+                  | nil =>
+                    have hh := iha.1 r hnota
+                    simpa [interpretPath_nil] using hh
+                  | cons r2 rs₂ =>
+                    exact iha.2 (r2 :: rs₂) (by simp) r hnota
+                | some y =>
+                  by_cases hy : y.sort = r0.result
+                  · have hslot' : interpretPathSlot η (r0 :: (rs₁ ++ [r])) xs r0.position =
+                        some (interpretPath η (rs₁ ++ [r]) a) :=
+                      interpretPathSlot_lookup_cons_of_sort_eq hslot ha hy
+                    have hslot'' : interpretPathSlot η (r0 :: rs₁) xs r0.position =
+                        some (interpretPath η rs₁ a) :=
+                      interpretPathSlot_lookup_cons_of_sort_eq hslot ha hy
+                    simp only [List.cons_append, interpretPath, hc, ↓reduceIte, hslot', hslot'']
+                    cases rs₁ with
+                    | nil =>
+                      have hh := iha.1 r hnota
+                      simpa [interpretPath_nil] using hh
+                    | cons r2 rs₂ =>
+                      exact iha.2 (r2 :: rs₂) (by simp) r hnota
+                  · have hslot' : interpretPathSlot η (r0 :: (rs₁ ++ [r])) xs r0.position =
+                        some (some (Observation.default
+                          (fieldPathLastResult (r0 :: (rs₁ ++ [r]))))) :=
+                      interpretPathSlot_lookup_cons_of_sort_ne hslot ha hy
+                    have hslot'' : interpretPathSlot η (r0 :: rs₁) xs r0.position =
+                        some (some (Observation.default
+                          (fieldPathLastResult (r0 :: rs₁)))) :=
+                      interpretPathSlot_lookup_cons_of_sort_ne hslot ha hy
+                    have hL : interpretPath η ((r0 :: rs₁) ++ [r]) (.dataValue c xs) =
+                        some (Observation.default r.result) := by
+                      simp only [List.cons_append, interpretPath, hc, ↓reduceIte, hslot']
+                      rw [show fieldPathLastResult (r0 :: (rs₁ ++ [r])) = r.result from
+                        fieldPathLastResult_append_singleton (r0 :: rs₁) r]
+                    have hR : interpretPath η (r0 :: rs₁) (.dataValue c xs) =
+                        some (Observation.default (fieldPathLastResult (r0 :: rs₁))) := by
+                      simp [interpretPath, hc, hslot'']
+                    rw [hL, hR]
+                    simp [projectPath, Observation.projectField_default]
+          · simp [List.cons_append, interpretPath, hc, projectPath, Observation.projectField_default,
+              fieldPathLastResult_append_singleton, fieldPathLastResult]
+    | _ =>
+      constructor
+      · intro r _
+        exact interpretPath_other (by intro r' t' heq; cases heq)
+          (by intro c xs heq; cases heq) [r]
+      · intro rs₁ _ r _
+        rw [interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq),
+          interpretPath_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq),
+          projectPath_append_singleton]
+
+theorem interpretPath_of_chainSlot_none_single {η : ObservationEnvModel} {r : FieldRef}
+    {t : Term} (h : ∀ w, ¬ChainResolves [r] t w) :
+    interpretPath η [r] t = projectPath [r] (t.interpret η) :=
+  (interpretPath_chainSlot_none_aux t).1 r h
+
+theorem interpretPath_append_of_chainSlot_none_single {η : ObservationEnvModel}
+    {rs₁ : List FieldRef} (h1 : rs₁ ≠ []) {r : FieldRef} {t : Term}
+    (h : ∀ w, ¬ChainResolves (rs₁ ++ [r]) t w) :
+    interpretPath η (rs₁ ++ [r]) t = projectPath [r] (interpretPath η rs₁ t) :=
+  (interpretPath_chainSlot_none_aux t).2 rs₁ h1 r h
+
+theorem normalizeData_projectPath_single {r : FieldRef} (hr : r.result = .data)
+    (o : Option Observation) :
+    normalizeData (projectPath [r] o) = (normalizeData o).projectField r := by
+  cases o with
+  | none =>
+    simp [projectPath, normalizeData, Observation.atSort, normalizeData_default,
+      Observation.projectField_default, Observation.default_sort, hr]
+  | some v =>
+    by_cases hv : v.sort = .data
+    · simp [projectPath, normalizeData, Observation.atSort, hv, Observation.projectField_sort, hr]
+    · have hproj : v.projectField r = Observation.default r.result :=
+        Observation.projectField_of_sort_ne hv r
+      simp [projectPath, normalizeData, Observation.atSort, hv, hproj, hr,
+        normalizeData_default, Observation.projectField_default]
+
+theorem projectObserveOption_default_data (r : FieldRef) :
+    projectObserveOption r (some (Observation.default .data)) = none := by
+  by_cases hc : ("" : ConName) = r.constructor <;>
+    simp [projectObserveOption, Observation.default, hc]
+
+theorem projectObserveOption_of_sort_ne {r : FieldRef} {o : Observation}
+    (h : o.sort ≠ .data) : projectObserveOption r (some o) = none := by
+  cases o with
+  | dataValue c xs => simp [Observation.sort] at h
+  | _ => rfl
+
+theorem normalizeData_some_eq_default_iff {v : Observation} :
+    normalizeData (some v) = Observation.default .data ↔
+      v.sort ≠ .data ∨ v = Observation.default .data := by
+  constructor
+  · intro h
+    by_cases hv : v.sort = .data
+    · right
+      have e : normalizeData (some v) = v := by simp [normalizeData, Observation.atSort, hv]
+      rw [e] at h
+      exact h
+    · left; exact hv
+  · intro h
+    cases h with
+    | inl h => simp [normalizeData, Observation.atSort, h]
+    | inr h => rw [h]; exact normalizeData_default .data
+
+theorem Observation.atSort_default_data :
+    (Observation.default .data).atSort .data = Observation.default .data := by
+  simp [Observation.atSort, Observation.default_sort]
+
+theorem Observation.atSort_default (s : «Sort») :
+    (Observation.default s).atSort .data = Observation.default .data := by
+  by_cases h : s = .data <;> simp [Observation.atSort, Observation.default_sort, h]
+
+theorem projectObserveOption_none (r : FieldRef) :
+    projectObserveOption r none = none := rfl
+
+/-- 射影の先頭の一段。 -/
+def projectStep (r : FieldRef) : Option Observation → Observation
+  | some v => v.projectField r
+  | none => Observation.default r.result
+
+theorem projectPath_cons (r : FieldRef) (rs : List FieldRef) (o : Option Observation) :
+    projectPath (r :: rs) o = projectPath rs (some (projectStep r o)) := rfl
+
+theorem projectObservePath_cons (r : FieldRef) (rs : List FieldRef) (o : Option Observation) :
+    projectObservePath (r :: rs) o = projectObservePath rs (projectObserveOption r o) := rfl
+
+theorem projectStep_normalize {r : FieldRef} {o₁ o₂ : Option Observation}
+    (h12 : normalizeData o₁ = normalizeData o₂) :
+    normalizeData (some (projectStep r o₁)) = normalizeData (projectObserveOption r o₂) := by
+        cases o₁ with
+        | none =>
+          cases o₂ with
+          | none => simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, normalizeData_default]
+          | some y =>
+            have hy : normalizeData (some y) = Observation.default .data := by
+              rw [← h12]; rfl
+            have hy' := normalizeData_some_eq_default_iff.mp hy
+            cases hy' with
+            | inl hy => simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_of_sort_ne hy, normalizeData, normalizeData_default]
+            | inr hy =>
+              subst y
+              simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_default_data, normalizeData, normalizeData_default]
+        | some x =>
+          cases o₂ with
+          | none =>
+            have hx : normalizeData (some x) = Observation.default .data := by
+              rw [h12]; rfl
+            have hx' := normalizeData_some_eq_default_iff.mp hx
+            cases hx' with
+            | inl hx =>
+              simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, normalizeData_default, Observation.projectField_of_sort_ne hx]
+            | inr hx =>
+              subst x
+              simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.projectField_default, normalizeData_default]
+          | some y =>
+            by_cases hxy : x.sort = .data ∧ y.sort = .data
+            · have hxy' : x = y := by
+                have e1 : normalizeData (some x) = x := by
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hxy.1]
+                have e2 : normalizeData (some y) = y := by
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hxy.2]
+                rw [e1, e2] at h12
+                exact h12
+              subst hxy'
+              cases x with
+              | dataValue c xs =>
+                by_cases hc : c = r.constructor
+                · cases hslot : xs[r.position]? with
+                  | none =>
+                    simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption, Observation.projectField, hc, hslot,
+                      normalizeData, normalizeData_default]
+                  | some slot =>
+                    cases slot with
+                    | none =>
+                      simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption, Observation.projectField, hc, hslot,
+                        normalizeData, normalizeData_default]
+                    | some z =>
+                      by_cases hz : z.sort = r.result <;>
+                        simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption, Observation.projectField, hc, hslot, hz,
+                          normalizeData, Observation.atSort, Observation.projectField_sort] <;>
+                        intro hlt <;> rw [Observation.default_sort] at hlt <;> rw [hlt]
+                · simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption, Observation.projectField, hc, normalizeData,
+                    normalizeData_default]
+              | _ => simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, Observation.sort] at hxy
+            · have hxdef : normalizeData (some x) = Observation.default .data := by
+                by_cases hx : x.sort = .data
+                · have e1 : normalizeData (some x) = x := by
+                    simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+                  rw [e1] at h12
+                  have hy : y.sort ≠ .data := by
+                    intro hy
+                    exact hxy ⟨hx, hy⟩
+                  have e2 : normalizeData (some y) = Observation.default .data := by
+                    simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hy]
+                  rw [e2] at h12
+                  rw [h12]
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+                · simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+              have hydef : normalizeData (some y) = Observation.default .data := by
+                rw [← h12]; exact hxdef
+              have hx' := normalizeData_some_eq_default_iff.mp hxdef
+              have hy' := normalizeData_some_eq_default_iff.mp hydef
+              cases hx' with
+              | inl hx =>
+                cases hy' with
+                | inl hy =>
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_of_sort_ne hy, normalizeData,
+                    Observation.projectField_of_sort_ne hx, normalizeData_default]
+                | inr hy =>
+                  subst y
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_default_data, normalizeData,
+                    Observation.projectField_of_sort_ne hx, normalizeData_default]
+              | inr hx =>
+                subst x
+                cases hy' with
+                | inl hy =>
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_of_sort_ne hy, normalizeData,
+                    Observation.projectField_default, normalizeData_default]
+                | inr hy =>
+                  subst y
+                  simp [projectStep, Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectObserveOption_default_data, normalizeData,
+                    Observation.projectField_default, normalizeData_default]
+
+theorem normalize_projectPath_projectObservePath {rs : List FieldRef}
+    (hdata : fieldPathLastResult rs = .data) (o₁ o₂ : Option Observation)
+    (h12 : normalizeData o₁ = normalizeData o₂) :
+    normalizeData (projectPath rs o₁) = normalizeData (projectObservePath rs o₂) := by
+  induction rs generalizing o₁ o₂ with
+  | nil => exact h12
+  | cons r rs ih =>
+    cases rs with
+    | nil =>
+      have hr : r.result = .data := hdata
+      cases o₁ with
+      | none =>
+        cases o₂ with
+        | none =>
+          simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption, normalizeData, hr,
+            normalizeData_default]
+        | some y =>
+          have hy : normalizeData (some y) = Observation.default .data := by
+            rw [← h12]; rfl
+          have hy' := normalizeData_some_eq_default_iff.mp hy
+          cases hy' with
+          | inl hy =>
+            simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_of_sort_ne hy,
+              normalizeData, hr, normalizeData_default]
+          | inr hy =>
+            subst y
+            simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_default_data,
+              normalizeData, hr, normalizeData_default]
+      | some x =>
+        cases o₂ with
+        | none =>
+          have hx : normalizeData (some x) = Observation.default .data := by
+            rw [h12]; rfl
+          have hx' := normalizeData_some_eq_default_iff.mp hx
+          cases hx' with
+          | inl hx =>
+            simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption, normalizeData,
+              Observation.atSort, hx, hr, Observation.projectField_of_sort_ne hx,
+              normalizeData_default]
+          | inr hx =>
+            subst x
+            simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption, normalizeData, hr,
+              Observation.projectField_default, normalizeData_default]
+        | some y =>
+          by_cases hxy : x.sort = .data ∧ y.sort = .data
+          · have hxy' : x = y := by
+              have e1 : normalizeData (some x) = x := by
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hxy.1]
+              have e2 : normalizeData (some y) = y := by
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hxy.2]
+              rw [e1, e2] at h12
+              exact h12
+            subst hxy'
+            cases x with
+            | dataValue c xs =>
+              by_cases hc : c = r.constructor
+              · cases hslot : xs[r.position]? with
+                | none =>
+                  simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption,
+                    Observation.projectField, hc, hslot, normalizeData, hr, normalizeData_default]
+                | some slot =>
+                  cases slot with
+                  | none =>
+                    simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption,
+                      Observation.projectField, hc, hslot, normalizeData, hr, normalizeData_default]
+                  | some z =>
+                    by_cases hz : z.sort = r.result
+                    · simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption,
+                        Observation.projectField, hc, hslot, hz, normalizeData,
+                        Observation.atSort, hr, Observation.projectField_sort]
+                    · have hz' : z.sort ≠ .data := by rwa [hr] at hz
+                      simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption,
+                        Observation.projectField, hc, hslot, hz', normalizeData,
+                        Observation.atSort, hr, Observation.projectField_sort]
+              · simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption,
+                  Observation.projectField, hc, normalizeData, hr, normalizeData_default]
+            | _ => simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, Observation.sort] at hxy
+          · have hxdef : normalizeData (some x) = Observation.default .data := by
+              by_cases hx : x.sort = .data
+              · have e1 : normalizeData (some x) = x := by
+                  simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+                rw [e1] at h12
+                have hy : y.sort ≠ .data := by
+                  intro hy
+                  exact hxy ⟨hx, hy⟩
+                have e2 : normalizeData (some y) = Observation.default .data := by
+                  simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hy]
+                rw [e2] at h12
+                rw [h12]
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+              · simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, normalizeData, Observation.atSort, hx]
+            have hydef : normalizeData (some y) = Observation.default .data := by
+              rw [← h12]; exact hxdef
+            have hx' := normalizeData_some_eq_default_iff.mp hxdef
+            have hy' := normalizeData_some_eq_default_iff.mp hydef
+            cases hx' with
+            | inl hx =>
+              cases hy' with
+              | inl hy =>
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_of_sort_ne hy,
+                  normalizeData, hr, Observation.projectField_of_sort_ne hx, normalizeData_default]
+              | inr hy =>
+                subst y
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_default_data,
+                  normalizeData, hr, Observation.projectField_of_sort_ne hx, normalizeData_default]
+            | inr hx =>
+              subst x
+              cases hy' with
+              | inl hy =>
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_of_sort_ne hy,
+                  normalizeData, hr, Observation.projectField_default, normalizeData_default]
+              | inr hy =>
+                subst y
+                simp [Observation.atSort_default_data, Observation.atSort_default, projectObserveOption_none, projectPath, projectObservePath, projectObserveOption_default_data,
+                  normalizeData, hr, Observation.projectField_default, normalizeData_default]
+    | cons r2 rs =>
+      have hdata' : fieldPathLastResult (r2 :: rs) = .data := hdata
+      have hstep := projectStep_normalize (r := r) h12
+      rw [projectPath_cons, projectObservePath_cons]
+      exact ih hdata' _ _ hstep
+
+theorem resolves_split {rs₁ rs₂ : List FieldRef} {t u : Term}
+    (h : ChainResolves (rs₁ ++ rs₂) t u) :
+    ∃ w, ChainResolves rs₁ t w ∧ ChainResolves rs₂ w u := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs₁ rs₂ t u with
+  | ind n ih =>
+    cases rs₁ with
+    | nil => exact ⟨t, ChainResolves.nil, h⟩
+    | cons r rs₁ =>
+      cases t with
+      | field r' t =>
+        cases h with
+        | field hsub =>
+          obtain ⟨w, hw1, hw2⟩ := ih (sizeOf t) (by simp at hn; omega) (rs₁ := r' :: r :: rs₁) (rs₂ := rs₂) hsub rfl
+          exact ⟨w, ChainResolves.field hw1, hw2⟩
+      | dataValue c xs =>
+        cases h with
+        | data hc hslot ha =>
+          obtain ⟨w, hw1, hw2⟩ := ih (sizeOf _) (by
+            have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+            simp at hlt hn
+            omega) (rs₁ := rs₁) (rs₂ := rs₂) ha rfl
+          exact ⟨w, ChainResolves.data hc hslot hw1, hw2⟩
+      | _ => cases h
+
+theorem projectPath_sort {rs : List FieldRef} (h : rs ≠ []) (o : Option Observation) :
+    ∃ x, projectPath rs o = some x ∧ x.sort = fieldPathLastResult rs := by
+  induction rs generalizing o with
+  | nil => exact absurd rfl h
+  | cons r rs ih =>
+    cases rs with
+    | nil =>
+      cases o with
+      | none => exact ⟨_, rfl, by simp [projectPath, fieldPathLastResult, Observation.default_sort]⟩
+      | some v =>
+        exact ⟨v.projectField r, rfl, by
+          simp [projectPath, fieldPathLastResult, Observation.projectField_sort]⟩
+    | cons r2 rs =>
+      have hne : (r2 :: rs) ≠ [] := by simp
+      obtain ⟨x, hx, hxs⟩ := ih hne (some (match o with
+        | some v => v.projectField r
+        | none => Observation.default r.result))
+      exact ⟨x, hx, hxs⟩
+
+theorem Observation.measure_some_sort {m : Measure} {o x : Observation}
+    (h : Observation.measure m o = some x) : x.sort = .integer := by
+  simp only [Observation.measure, Option.map_eq_some_iff] at h
+  obtain ⟨n, -, hn⟩ := h
+  rw [← hn]
+  rfl
+
+theorem normalizeData_bind_measure (m : Measure) (o : Option Observation) :
+    normalizeData (o.bind (Observation.measure m)) = Observation.default .data ∧
+    normalizeData (some ((o.bind (Observation.measure m)).getD (.integer 0))) =
+      Observation.default .data := by
+  cases o with
+  | none => simp [normalizeData, Observation.atSort, Observation.sort]
+  | some v =>
+    cases hb : Observation.measure m v with
+    | none => simp [hb, normalizeData, Observation.atSort, Observation.sort]
+    | some x =>
+      have hx : x.sort = .integer := Observation.measure_some_sort hb
+      simp [hb, normalizeData, Observation.atSort, hx]
+
+theorem normalize_interpret_observe_other {η : ObservationEnvModel} {t : Term}
+    (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs) :
+    normalizeData (t.interpret η) = normalizeData (t.observe η) := by
+  cases t with
+  | field r t => exact absurd rfl (hf r t)
+  | dataValue c xs => exact absurd rfl (hd c xs)
+  | add a b =>
+    cases ha : a.observe η with
+    | none =>
+      simp [Term.interpret, Term.observe, ha, normalizeData, Observation.atSort,
+        Observation.sort, Observation.integerD]
+    | some x =>
+      cases x with
+      | integer n =>
+        cases hb : b.observe η with
+        | none =>
+          simp [Term.interpret, Term.observe, ha, hb, normalizeData, Observation.atSort,
+            Observation.sort, Observation.integerD]
+        | some y =>
+          cases y <;>
+            simp [Term.interpret, Term.observe, ha, hb, normalizeData, Observation.atSort,
+              Observation.sort, Observation.integerD]
+      | _ =>
+        cases hb : b.observe η <;>
+          simp [Term.interpret, Term.observe, ha, hb, normalizeData, Observation.atSort,
+            Observation.sort, Observation.integerD]
+  | measure m t =>
+    show normalizeData (some (((t.interpret η).bind (Observation.measure m)).getD
+        (.integer 0))) = normalizeData ((t.observe η).bind (Observation.measure m))
+    rw [(normalizeData_bind_measure m (t.interpret η)).2,
+      (normalizeData_bind_measure m (t.observe η)).1]
+  | neg a =>
+    cases ha : a.observe η with
+    | none =>
+      simp [Term.interpret, Term.observe, ha, normalizeData, Observation.atSort,
+        Observation.sort, Observation.integerD]
+    | some x =>
+      cases x <;>
+        simp [Term.interpret, Term.observe, ha, normalizeData, Observation.atSort,
+          Observation.sort, Observation.integerD]
+  | scale c a =>
+    cases ha : a.observe η with
+    | none =>
+      simp [Term.interpret, Term.observe, ha, normalizeData, Observation.atSort,
+        Observation.sort, Observation.integerD]
+    | some x =>
+      cases x <;>
+        simp [Term.interpret, Term.observe, ha, normalizeData, Observation.atSort,
+          Observation.sort, Observation.integerD]
+  | _ => rfl
+
+theorem resolves_nil_dataValue {η : ObservationEnvModel} {t u : Term} {o : Observation}
+    (h : ChainResolves [] t u) (ho : dataSeeView η [] u = some o) :
+    ∃ c xs, ChainResolves [] t (Term.dataValue c xs) ∧
+      dataSeeView η [] (Term.dataValue c xs) = some o := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t u o with
+  | ind n ih =>
+    cases t with
+    | dataValue c xs =>
+      cases h with
+      | nil => exact ⟨c, xs, ChainResolves.nil, ho⟩
+    | field r t =>
+      cases h with
+      | nil =>
+        simp only [dataSeeView] at ho
+        obtain ⟨u2, hu2, huo2⟩ := resolves_of_dataSeeView_some ho
+        obtain ⟨c1, xs1, a, hdv1, hc1, hslot1, ha1⟩ :=
+          resolves_dataValue_slot r [] hu2
+        have hle1 : sizeOf (Term.dataValue c1 xs1) ≤ sizeOf t := hdv1.sizeOf_le
+        have hlt2 := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot1)
+        obtain ⟨c, xs, hdv, hv⟩ :=
+          ih (sizeOf a) (by simp at hn hle1 hlt2; omega) ha1 huo2 rfl
+        refine ⟨c, xs, ?_, hv⟩
+        have step1 : ChainResolves [r] t a :=
+          hdv1.append (ChainResolves.data hc1 hslot1 ChainResolves.nil)
+        have step2 : ChainResolves [r] t (Term.dataValue c xs) := step1.append hdv
+        exact ChainResolves.field step2
+      | field hsub =>
+        obtain ⟨c1, xs1, a, hdv1, hc1, hslot1, ha1⟩ :=
+          resolves_dataValue_slot r [] hsub
+        have hle1 : sizeOf (Term.dataValue c1 xs1) ≤ sizeOf t := hdv1.sizeOf_le
+        have hlt2 := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot1)
+        obtain ⟨c, xs, hdv, hv⟩ :=
+          ih (sizeOf a) (by simp at hn hle1 hlt2; omega) ha1 ho rfl
+        refine ⟨c, xs, ?_, hv⟩
+        have step1 : ChainResolves [r] t a :=
+          hdv1.append (ChainResolves.data hc1 hslot1 ChainResolves.nil)
+        have step2 : ChainResolves [r] t (Term.dataValue c xs) := step1.append hdv
+        exact ChainResolves.field step2
+    | _ =>
+      cases h with
+      | nil => simp [dataSeeView] at ho
+
+theorem ChainResolves_nil_dv_unique {t : Term} {c₁ c₂ : ConName}
+    {xs₁ xs₂ : List (Option Term)}
+    (h1 : ChainResolves [] t (.dataValue c₁ xs₁))
+    (h2 : ChainResolves [] t (.dataValue c₂ xs₂)) : c₁ = c₂ ∧ xs₁ = xs₂ := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t c₁ c₂ xs₁ xs₂ with
+  | ind n ih =>
+    cases h1 with
+    | nil =>
+      cases h2 with
+      | nil => exact ⟨rfl, rfl⟩
+    | field hsub1 =>
+      cases h2 with
+      | field hsub2 =>
+        rename_i r' t'
+        obtain ⟨c3, xs3, a1, hdv1, hc1, hslot1, ha1⟩ :=
+          resolves_dataValue_slot r' [] hsub1
+        obtain ⟨c4, xs4, a2, hdv2, hc2, hslot2, ha2⟩ :=
+          resolves_dataValue_slot r' [] hsub2
+        obtain ⟨rfl, rfl⟩ := ih (sizeOf t') (by simp at hn; omega) hdv1 hdv2 rfl
+        have hle1 : sizeOf (Term.dataValue c3 xs3) ≤ sizeOf t' := hdv1.sizeOf_le
+        have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot1)
+        have haa : a1 = a2 := by
+          rw [hslot1] at hslot2
+          cases hslot2
+          rfl
+        subst haa
+        obtain ⟨rfl, rfl⟩ := ih (sizeOf a1) (by simp at hlt hle1 hn; omega) ha1 ha2 rfl
+        exact ⟨rfl, rfl⟩
+
+theorem dataSeeG_wrap_other {η : ObservationEnvModel} {t : Term}
+    (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
+    (rs : List FieldRef) :
+    dataSeeG η (fieldPathWrap rs t) =
+      normalizeData (some (projPathObs rs (dataSeeG η t))) := by
+  cases rs with
+  | nil =>
+    simp only [fieldPathWrap, projPathObs]
+    simp [normalizeData, Observation.atSort, dataSeeG_sort]
+  | cons r rs' =>
+    have hview_rs : dataSeeView η (r :: rs') t = none := by
+      cases t with
+      | field r' t' => exact absurd rfl (hf r' t')
+      | dataValue c xs => exact absurd rfl (hd c xs)
+      | _ => rfl
+    have hview : dataSeeView η [] (fieldPathWrap (r :: rs') t) = none := by
+      rw [dataSeeView_wrap]
+      exact hview_rs
+    have hview_t : dataSeeView η [] t = none := by
+      cases t with
+      | field r' t' => exact absurd rfl (hf r' t')
+      | dataValue c xs => exact absurd rfl (hd c xs)
+      | _ => rfl
+    have hG : dataSeeG η (fieldPathWrap (r :: rs') t) =
+        normalizeData (projectPath (r :: rs') (t.interpret η)) := by
+      have h1 : dataSeeG η (fieldPathWrap (r :: rs') t) =
+          normalizeData ((fieldPathWrap (r :: rs') t).interpret η) := by
+        simp [dataSeeG, dataViewG, hview]
+      rw [h1, interpret_wrap, interpretPath_other hf hd]
+    cases ht : t.interpret η with
+    | none =>
+      have hGt : dataSeeG η t = Observation.default .data := by
+        simp [dataSeeG, dataViewG, hview_t, ht, normalizeData]
+      rw [hG, ht, projectPath_none_default (by simp), normalizeData_default, hGt,
+        projPathObs_default (by simp), normalizeData_default]
+    | some x =>
+      have hGt : dataSeeG η t = normalizeData (some x) := by
+        simp [dataSeeG, dataViewG, hview_t, ht]
+      rw [hG, ht, projectPath_some_projPathObs, hGt,
+        projPathObs_normalize (by simp : (r :: rs') ≠ [])]
+
+theorem dataSeeG_fieldPathWrap_general {η : ObservationEnvModel}
+    {rs : List FieldRef} {t : Term} :
+    dataSeeG η (fieldPathWrap rs t) =
+      normalizeData (some (projPathObs rs (dataSeeG η t))) := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      have h1 : dataSeeG η (fieldPathWrap (r' :: rs) t') =
+          normalizeData (some (projPathObs (r' :: rs) (dataSeeG η t'))) :=
+        ih (sizeOf t') (by simp at hn; omega) rfl
+      have h2 : dataSeeG η (.field r' t') =
+          normalizeData (some ((dataSeeG η t').projectField r')) :=
+        ih (sizeOf t') (by simp at hn; omega) (rs := [r']) rfl
+      rw [show dataSeeG η (fieldPathWrap rs (.field r' t')) =
+          normalizeData (some (projPathObs (r' :: rs) (dataSeeG η t'))) from h1, h2]
+      cases rs with
+      | nil =>
+        simp only [projPathObs]
+        exact (normalizeData_idem _).symm
+      | cons r rs =>
+        rw [projPathObs_normalize (by simp : (r :: rs) ≠ [])]
+        simp only [projPathObs]
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp only [fieldPathWrap, projPathObs]
+        simp [normalizeData, Observation.atSort, dataSeeG_sort]
+      | cons r rs' =>
+        rw [dataSeeG_dataValue]
+        by_cases hc : c = r.constructor
+        · subst hc
+          cases hslot : xs[r.position]? with
+          | none =>
+            have hnone : ∀ a, xs[r.position]? ≠ some (some a) := by simp [hslot]
+            have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                none := by
+              rw [dataSeeView_wrap]
+              simp [dataSeeView, dataViewSlot_lookup, hslot]
+            have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                Observation.default .data := by
+              have h1 : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                  normalizeData (interpretPath η (r :: rs') (.dataValue r.constructor xs)) := by
+                simp [dataSeeG, dataViewG, hview, interpret_wrap]
+              rw [h1]
+              simp [interpretPath, interpretPathSlot_eq_none hnone, normalizeData_default]
+            have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                Observation.default (fieldPathLastResult (r :: rs')) := by
+              cases rs' with
+              | nil =>
+                simp [projPathObs, Observation.projectField, dataViewSlots_lookup, hslot,
+                  fieldPathLastResult]
+              | cons r2 rs2 =>
+                have step1 : projPathObs (r :: r2 :: rs2)
+                      (.dataValue r.constructor (dataViewSlots η xs)) =
+                    projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                  have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                      Observation.default r.result := by
+                    simp [Observation.projectField, dataViewSlots_lookup, Option.map_none, Option.map_some, hslot]
+                  show projPathObs (r2 :: rs2) ((Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r) = _
+                  rw [hproj1]
+                rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                rfl
+            rw [hL, hproj, normalizeData_default]
+          | some slot =>
+            cases slot with
+            | none =>
+              have hnone : ∀ a, xs[r.position]? ≠ some (some a) := by simp [hslot]
+              have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                  none := by
+                rw [dataSeeView_wrap]
+                simp [dataSeeView, dataViewSlot_lookup, hslot]
+              have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                  Observation.default .data := by
+                have h1 : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                    normalizeData (interpretPath η (r :: rs') (.dataValue r.constructor xs)) := by
+                  simp [dataSeeG, dataViewG, hview, interpret_wrap]
+                rw [h1]
+                simp [interpretPath, interpretPathSlot_eq_none hnone, normalizeData_default]
+              have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                  Observation.default (fieldPathLastResult (r :: rs')) := by
+                cases rs' with
+                | nil =>
+                  simp [projPathObs, Observation.projectField, dataViewSlots_lookup, hslot,
+                    fieldPathLastResult]
+                | cons r2 rs2 =>
+                  have step1 : projPathObs (r :: r2 :: rs2)
+                        (.dataValue r.constructor (dataViewSlots η xs)) =
+                      projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                    have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                        Observation.default r.result := by
+                      simp [Observation.projectField, dataViewSlots_lookup, Option.map_none, Option.map_some, hslot]
+                    show projPathObs (r2 :: rs2) ((Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r) = _
+                    rw [hproj1]
+                  rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                  rfl
+              rw [hL, hproj, normalizeData_default]
+            | some a =>
+              have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+              have hIHa : dataSeeG η (fieldPathWrap rs' a) =
+                  normalizeData (some (projPathObs rs' (dataSeeG η a))) :=
+                ih (sizeOf a) (by simp at hlt hn; omega) rfl
+              have hentry : (dataViewSlots η xs)[r.position]? = some (dataViewG η a) := by
+                simp [dataViewSlots_lookup, hslot]
+              cases hview' : dataSeeView η rs' a with
+              | some o =>
+                have hos : o.sort = .data := (dataSeeView_some_sort_and_result hview').1
+                by_cases hs : o.sort = r.result
+                · have hrdata : r.result = .data := hs.symm.trans hos
+                  have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                      some o := by
+                    rw [dataSeeView_wrap]
+                    simp [dataSeeView, dataViewSlot_lookup, hslot, hview', hs]
+                  have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) = o := by
+                    simp [dataSeeG, dataViewG, hview, normalizeData, Observation.atSort, hos]
+                  obtain ⟨oa, hoa⟩ := dataSeeView_prefix_some (rs₀ := []) hview'
+                  have hoas : oa.sort = .data := (dataSeeView_some_sort_and_result hoa).1
+                  have hGa : dataViewG η a = some oa := by simp [dataViewG, hoa]
+                  have hG_a : dataSeeG η a = oa := by
+                    simp [dataSeeG, hGa, normalizeData, Observation.atSort, hoas]
+                  have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                      oa := by
+                    simp [Observation.projectField, hentry, hGa, hoas, hrdata]
+                  have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                      projPathObs rs' oa := by
+                    simp only [projPathObs, hproj1]
+                  have hv2 : dataSeeView η [] (fieldPathWrap rs' a) = some o := by
+                    rw [dataSeeView_wrap]; exact hview'
+                  have hL2 : dataSeeG η (fieldPathWrap rs' a) = o := by
+                    simp [dataSeeG, dataViewG, hv2, normalizeData, Observation.atSort, hos]
+                  rw [hL2] at hIHa
+                  rw [hL, hproj, ← hG_a]
+                  exact hIHa
+                · have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                      none := by
+                    rw [dataSeeView_wrap]
+                    simp [dataSeeView, dataViewSlot_lookup, hslot, hview', hs]
+                  have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                      Observation.default .data := by
+                    have h1 : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                        normalizeData (interpretPath η (r :: rs') (.dataValue r.constructor xs)) := by
+                      simp [dataSeeG, dataViewG, hview, interpret_wrap]
+                    rw [h1]
+                    cases ha : a.interpret η with
+                    | none =>
+                      obtain ⟨oa, hoa⟩ := dataSeeView_prefix_some (rs₀ := []) hview'
+                      obtain ⟨x0, hx0, -⟩ := interpretPath_some_of_dataSeeView_some hoa
+                      rw [interpretPath_nil, ha] at hx0
+                      cases hx0
+                    | some y =>
+                      have hydata : y.sort = .data :=
+                        interpret_sort_data_of_dataSeeView_some hview' ha
+                      have hyne : y.sort ≠ r.result :=
+                        fun h => hs (hos.trans (hydata.symm.trans h))
+                      have hslot' : interpretPathSlot η (r :: rs') xs r.position =
+                          some (some (Observation.default
+                            (fieldPathLastResult (r :: rs')))) :=
+                        interpretPathSlot_lookup_cons_of_sort_ne hslot ha hyne
+                      simp [interpretPath, hslot', normalizeData_default]
+                  have hrne : r.result ≠ .data := fun h => hs (hos.trans h.symm)
+                  have hrne' : (.data : «Sort») ≠ r.result := fun h => hrne h.symm
+                  obtain ⟨oa, hoa⟩ := dataSeeView_prefix_some (rs₀ := []) hview'
+                  have hoas : oa.sort = .data := (dataSeeView_some_sort_and_result hoa).1
+                  have hGa : dataViewG η a = some oa := by simp [dataViewG, hoa]
+                  have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                      Observation.default r.result := by
+                    simp [Observation.projectField, hentry, hGa, hoas, hrne']
+                  have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                      Observation.default (fieldPathLastResult (r :: rs')) := by
+                    cases rs' with
+                    | nil => simp [projPathObs, hproj1, fieldPathLastResult]
+                    | cons r2 rs2 =>
+                      have step1 : projPathObs (r :: r2 :: rs2)
+                            (.dataValue r.constructor (dataViewSlots η xs)) =
+                          projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                        simp only [projPathObs, hproj1]
+                      rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                      rfl
+                  rw [hL, hproj, normalizeData_default]
+              | none =>
+                have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                    none := by
+                  rw [dataSeeView_wrap]
+                  simp [dataSeeView, dataViewSlot_lookup, hslot, hview']
+                have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                    normalizeData (interpretPath η (r :: rs') (.dataValue r.constructor xs)) := by
+                  simp [dataSeeG, dataViewG, hview, interpret_wrap]
+                have hIHa2 : dataSeeG η (fieldPathWrap rs' a) =
+                    normalizeData (interpretPath η rs' a) := by
+                  have hv2 : dataSeeView η [] (fieldPathWrap rs' a) = none := by
+                    rw [dataSeeView_wrap]; exact hview'
+                  simp [dataSeeG, dataViewG, hv2, interpret_wrap]
+                cases ha : a.interpret η with
+                | none =>
+                  have hslot' : interpretPathSlot η (r :: rs') xs r.position =
+                      some (interpretPath η rs' a) :=
+                    interpretPathSlot_lookup_cons_none hslot ha
+                  have hvna : dataSeeView η [] a = none := by
+                    cases hvna' : dataSeeView η [] a with
+                    | none => rfl
+                    | some oa =>
+                      obtain ⟨x0, hx0, -⟩ := interpretPath_some_of_dataSeeView_some hvna'
+                      rw [interpretPath_nil, ha] at hx0
+                      cases hx0
+                  have hGa : dataViewG η a = none := by simp [dataViewG, hvna, ha]
+                  have hG_a : dataSeeG η a = Observation.default .data := by
+                    simp [dataSeeG, hGa, normalizeData]
+                  have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                      Observation.default r.result := by
+                    simp [Observation.projectField, hentry, hGa]
+                  have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                      Observation.default (fieldPathLastResult (r :: rs')) := by
+                    cases rs' with
+                    | nil => simp [projPathObs, hproj1, fieldPathLastResult]
+                    | cons r2 rs2 =>
+                      have step1 : projPathObs (r :: r2 :: rs2)
+                            (.dataValue r.constructor (dataViewSlots η xs)) =
+                          projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                        simp only [projPathObs, hproj1]
+                      rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                      rfl
+                  have hLdef : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                      Observation.default .data := by
+                    rw [hL]
+                    simp only [interpretPath, ↓reduceIte, hslot']
+                    rw [← hIHa2, hIHa, hG_a]
+                    cases rs' with
+                    | nil => simp [projPathObs, normalizeData_default]
+                    | cons r2 rs2 =>
+                      rw [projPathObs_default (by simp : (r2 :: rs2) ≠ []),
+                        normalizeData_default]
+                  rw [hLdef, hproj, normalizeData_default]
+                | some y =>
+                  by_cases hy : y.sort = r.result
+                  · have hslot' : interpretPathSlot η (r :: rs') xs r.position =
+                        some (interpretPath η rs' a) :=
+                      interpretPathSlot_lookup_cons_of_sort_eq hslot ha hy
+                    cases hvna : dataSeeView η [] a with
+                    | some oa =>
+                      have hoas : oa.sort = .data :=
+                        (dataSeeView_some_sort_and_result hvna).1
+                      have hGa : dataViewG η a = some oa := by simp [dataViewG, hvna]
+                      have hG_a : dataSeeG η a = oa := by
+                        simp [dataSeeG, hGa, normalizeData, Observation.atSort, hoas]
+                      have hydata : y.sort = .data :=
+                        interpret_sort_data_of_dataSeeView_some hvna ha
+                      have hrdata : r.result = .data := hy.symm.trans hydata
+                      have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                          oa := by
+                        simp [Observation.projectField, hentry, hGa, hoas, hrdata]
+                      have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                          projPathObs rs' oa := by
+                        simp only [projPathObs, hproj1]
+                      rw [hL]
+                      simp only [interpretPath, ↓reduceIte, hslot']
+                      rw [← hIHa2, hIHa, hG_a, hproj]
+                    | none =>
+                      have hGa : dataViewG η a = some y := by simp [dataViewG, hvna, ha]
+                      have hG_a : dataSeeG η a = normalizeData (some y) := by
+                        simp [dataSeeG, hGa]
+                      have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                          y := by
+                        simp [Observation.projectField, hentry, hGa, hy]
+                      have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                          projPathObs rs' y := by
+                        simp only [projPathObs, hproj1]
+                      rw [hL]
+                      simp only [interpretPath, ↓reduceIte, hslot']
+                      rw [← hIHa2, hIHa, hG_a, hproj]
+                      cases rs' with
+                      | nil =>
+                        simp only [projPathObs]
+                        exact normalizeData_idem _
+                      | cons r2 rs2 =>
+                        rw [projPathObs_normalize (by simp : (r2 :: rs2) ≠ [])]
+                  · have hslot' : interpretPathSlot η (r :: rs') xs r.position =
+                        some (some (Observation.default
+                          (fieldPathLastResult (r :: rs')))) :=
+                      interpretPathSlot_lookup_cons_of_sort_ne hslot ha hy
+                    have hLdef : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue r.constructor xs)) =
+                        Observation.default .data := by
+                      rw [hL]
+                      simp [interpretPath, hslot', normalizeData_default]
+                    cases hvna : dataSeeView η [] a with
+                    | some oa =>
+                      have hoas : oa.sort = .data :=
+                        (dataSeeView_some_sort_and_result hvna).1
+                      have hGa : dataViewG η a = some oa := by simp [dataViewG, hvna]
+                      have hydata : y.sort = .data :=
+                        interpret_sort_data_of_dataSeeView_some hvna ha
+                      have hrne' : (.data : «Sort») ≠ r.result :=
+                        fun h => hy (hydata.trans h)
+                      have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                          Observation.default r.result := by
+                        simp [Observation.projectField, hentry, hGa, hoas, hrne']
+                      have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                          Observation.default (fieldPathLastResult (r :: rs')) := by
+                        cases rs' with
+                        | nil => simp [projPathObs, hproj1, fieldPathLastResult]
+                        | cons r2 rs2 =>
+                          have step1 : projPathObs (r :: r2 :: rs2)
+                                (.dataValue r.constructor (dataViewSlots η xs)) =
+                              projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                            simp only [projPathObs, hproj1]
+                          rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                          rfl
+                      rw [hLdef, hproj, normalizeData_default]
+                    | none =>
+                      have hGa : dataViewG η a = some y := by simp [dataViewG, hvna, ha]
+                      have hproj1 : (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r =
+                          Observation.default r.result := by
+                        simp [Observation.projectField, hentry, hGa, hy]
+                      have hproj : projPathObs (r :: rs') (.dataValue r.constructor (dataViewSlots η xs)) =
+                          Observation.default (fieldPathLastResult (r :: rs')) := by
+                        cases rs' with
+                        | nil => simp [projPathObs, hproj1, fieldPathLastResult]
+                        | cons r2 rs2 =>
+                          have step1 : projPathObs (r :: r2 :: rs2)
+                                (.dataValue r.constructor (dataViewSlots η xs)) =
+                              projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                            simp only [projPathObs, hproj1]
+                          rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+                          rfl
+                      rw [hLdef, hproj, normalizeData_default]
+        · have hview : dataSeeView η [] (fieldPathWrap (r :: rs') (.dataValue c xs)) =
+              none := by
+            rw [dataSeeView_wrap]
+            simp [dataSeeView, hc]
+          have hL : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue c xs)) =
+              Observation.default .data := by
+            have h1 : dataSeeG η (fieldPathWrap (r :: rs') (.dataValue c xs)) =
+                normalizeData (interpretPath η (r :: rs') (.dataValue c xs)) := by
+              simp [dataSeeG, dataViewG, hview, interpret_wrap]
+            rw [h1]
+            simp [interpretPath, hc, normalizeData_default]
+          have hproj : projPathObs (r :: rs') (.dataValue c (dataViewSlots η xs)) =
+              Observation.default (fieldPathLastResult (r :: rs')) := by
+            cases rs' with
+            | nil => simp [projPathObs, Observation.projectField, hc, fieldPathLastResult]
+            | cons r2 rs2 =>
+              have step1 : projPathObs (r :: r2 :: rs2)
+                    (.dataValue c (dataViewSlots η xs)) =
+                  projPathObs (r2 :: rs2) (Observation.default r.result) := by
+                simp only [projPathObs, Observation.projectField, hc, ↓reduceIte]
+              rw [step1, projPathObs_default (by simp : (r2 :: rs2) ≠ [])]
+              rfl
+          rw [hL, hproj, normalizeData_default]
+    | _ =>
+      exact dataSeeG_wrap_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq) rs
+
+theorem dataSeeG_field_data {η : ObservationEnvModel} {t : Term} {r : FieldRef}
+    (hr : r.result = .data) :
+    dataSeeG η (.field r t) = (dataSeeG η t).projectField r := by
+  have h := dataSeeG_fieldPathWrap_general (rs := [r]) (t := t) (η := η)
+  simpa [fieldPathWrap, projPathObs, normalizeData, Observation.atSort,
+    Observation.projectField_sort, hr] using h
+
+
+theorem projPathObs_eq_of_projectObservePath_some {rs : List FieldRef}
+    {o result : Observation}
+    (h : projectObservePath rs (some o) = some result) :
+    projPathObs rs o = result := by
+  induction rs generalizing o result with
+  | nil =>
+    simp only [projectObservePath, Option.some.injEq] at h
+    exact h
+  | cons r rs ih =>
+    simp only [projectObservePath] at h
+    cases hstep : projectObserveOption r (some o) with
+    | none =>
+      rw [hstep, projectObservePath_none] at h
+      cases h
+    | some x =>
+      rw [hstep] at h
+      have hx : o.projectField r = x := projectObserveOption_projectField hstep
+      simp only [projPathObs]
+      rw [hx]
+      exact ih h
+
+theorem dataSeeG_fieldPathWrap {η : ObservationEnvModel} {route : List FieldRef}
+    {t : Term} (h : ∀ r ∈ route, r.result = .data) :
+    dataSeeG η (fieldPathWrap route t) = projPathObs route (dataSeeG η t) := by
+  induction route generalizing t with
+  | nil => rfl
+  | cons r rs ih =>
+    show dataSeeG η (fieldPathWrap rs (.field r t)) = _
+    rw [ih (fun r' hr' => h r' (List.mem_cons_of_mem r hr')),
+      dataSeeG_field_data (h r (by simp))]
+    rfl
 
 end Benitoite.Release.Refinement

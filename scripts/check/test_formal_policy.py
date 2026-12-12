@@ -56,7 +56,8 @@ class FormalPolicyTests(unittest.TestCase):
                             'formal_plan.py', 'formal_interval.py', 'interval_artifacts.py', 'formal_axioms.awk',
                             'formal_proof_compare.py', 'at_mutations.py', 'generate-budget.py', 'test_formal_policy.py',
                             'fixtures/formal-fragment-rejections.json', 'fixtures/formal-surface-approval.md',
-                            'fixtures/formal-surface-expectations.json')),
+                            'fixtures/formal-surface-expectations.json', 'fixtures/proof-queries-v2.json',
+                            'fixtures/proof-responses-v2.json', 'fixtures/proof-queries-index-v1.json')),
                         *(f'exchange/desugar_export/{name}' for name in (
                             'check_at.py', 'check_batch3.py', 'check_failure.py', 'check_named.py',
                             'exchange-manifest.json', 'interval/check-manifest.py', 'interval/prepare-range.py',
@@ -81,6 +82,25 @@ class FormalPolicyTests(unittest.TestCase):
         for case in handoff['cases']:
             source = fixed['report_inputs'] / Path(case['file']).name
             self.assertTrue(source.is_file(), str(source))
+
+    def test_real_proof_exchange_documents_pass_plan_versions(self):
+        import formal_plan
+
+        # Lean が書いた実物の照会・応答・索引を、計画の版の照合に通す。
+        # 照会と応答は版 2、索引の包みは版 1 のままである。
+        config = {"exchangeVersions": dict(formal_plan._DOCUMENT_VERSIONS)}
+        fixtures = ROOT / 'scripts/check/fixtures'
+        queries = fixtures / 'proof-queries-v2.json'
+        responses = fixtures / 'proof-responses-v2.json'
+        index = fixtures / 'proof-queries-index-v1.json'
+        formal_plan._exchange_version(queries, 'proofQueries', config)
+        formal_plan._exchange_version(responses, 'proofResponses', config)
+        self.assertTrue(formal_plan._index(index))
+        for role, fixture in (('proofQueries', queries), ('proofResponses', responses)):
+            document = json.loads(fixture.read_bytes())
+            document['version'] = 1
+            with self.assertRaises(ValueError):
+                formal_plan._exchange_version(fixture, role, config, document)
 
     def test_diagnostics_redact_both_repository_paths(self):
         from unittest.mock import patch
@@ -185,8 +205,8 @@ else:
             plan = dict(version=1, profile='local', base=head, head=head, artifacts=[ref(fixture)],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 22, 'table': 10, 'coverage': 8,
-                                                      'coverage-program': 9, 'proofQueries': 1, 'proofResponses': 1},
+                                    exchangeVersions={'corpus': 23, 'table': 10, 'coverage': 8,
+                                                      'coverage-program': 9, 'proofQueries': 2, 'proofResponses': 2},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
                                     timeoutSeconds=formal_plan._TIMEOUTS,
@@ -627,8 +647,8 @@ else:
                         artifacts=[ref(source / 'fixture.json')],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 22, 'table': 10, 'coverage': 8,
-                                                      'coverage-program': 9, 'proofQueries': 1, 'proofResponses': 1},
+                                    exchangeVersions={'corpus': 23, 'table': 10, 'coverage': 8,
+                                                      'coverage-program': 9, 'proofQueries': 2, 'proofResponses': 2},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
                                     timeoutSeconds=formal_plan._TIMEOUTS,
@@ -966,7 +986,7 @@ else:
             standard_table = dict(profile=catalog['profile'], revision=catalog['revision'],
                                   digest=hashlib.sha256(catalog_bytes).hexdigest())
             output = root / 'target/desugar-diff/policy'
-            versions = {'corpus': 22, 'builtins': 10, 'stdlib': 10,
+            versions = {'corpus': 23, 'builtins': 10, 'stdlib': 10,
                         'coverage': 8, 'coverage-program': 9}
             # 期待する四群と件数は読者の列挙から算出しない。
             profiles = {
@@ -1296,7 +1316,7 @@ class FormalProofReadbackTests(unittest.TestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 query = root / "queries.json"
-                plan._write(query, dict(version=1, basis=basis, round=1, queryRows=[query_row]))
+                plan._write(query, dict(version=2, basis=basis, round=1, queryRows=[query_row]))
                 stop = "comparisonStepsExhausted"
                 answer = dict(occurrence, status=status, usedOperations=used,
                               reason=None if status == "proved" else
@@ -1304,7 +1324,7 @@ class FormalProofReadbackTests(unittest.TestCase):
                               certificate={} if status == "proved" or case == "certificate in stop" else None,
                               actions=[])
                 response = root / "answers.json"
-                plan._write(response, dict(version=1, basis=basis, round=1,
+                plan._write(response, dict(version=2, basis=basis, round=1,
                                           queriesSha256=plan.digest(query), responses=[answer]))
                 disposition = dict(occurrence, query=query_row, round=1, status=status,
                                    reason=stop, usedOperations=used)

@@ -43,6 +43,7 @@ inductive Pred where
   | charactersIn (text : Term) (lo hi : Char)
   | member (kind : Scope.Domain.Kind) (value : Term) (range : RangeExpr)
   | constructorIs (value : Term) (constructor : ConName)
+  | dataEq (left right : Term)
   | and (left right : Pred)
   | or (left right : Pred)
   | not (argument : Pred)
@@ -118,6 +119,7 @@ def predBind (ν : ObservationEnv) : Pred → Pred
   | .charactersIn a l h => .charactersIn (termBind ν a) l h
   | .member k a r => .member k (termBind ν a) r
   | .constructorIs a c => .constructorIs (termBind ν a) c
+  | .dataEq a b => .dataEq (termBind ν a) (termBind ν b)
   | .and p q => .and (predBind ν p) (predBind ν q)
   | .or p q => .or (predBind ν p) (predBind ν q)
   | .not p => .not (predBind ν p)
@@ -140,7 +142,7 @@ end
 
 def Pred.VarsIn (P : Nat → Prop) : Pred → Prop
   | .truth | .falsity => True
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b => a.VarsIn P ∧ b.VarsIn P
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b => a.VarsIn P ∧ b.VarsIn P
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _
   | .member _ a _ | .constructorIs a _ => a.VarsIn P
   | .and p q | .or p q => p.VarsIn P ∧ q.VarsIn P
@@ -182,6 +184,7 @@ def Pred.Source : Pred → Prop
   | .compare s o a b => Comparison.Allowed s o ∧ a.Source ∧ b.Source
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _
   | .member _ a _ | .constructorIs a _ => a.Source
+  | .dataEq _ _ => False
   | .and p q | .or p q => p.Source ∧ q.Source
   | .not p => p.Source
 

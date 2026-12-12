@@ -216,7 +216,8 @@ theorem Pred.Declared.ofExtends (h : P.Extends P') {C Γ self} {p : Pred} (hd : 
     Pred.Declared P' C Γ self p := by
   cases p with
   | truth | falsity => trivial
-  | eq a b | le a b | lt a b | compare _ _ a b => exact ⟨hd.1.ofExtends h, hd.2.ofExtends h⟩
+  | eq a b | le a b | lt a b | compare _ _ a b | dataEq a b =>
+    exact ⟨hd.1.ofExtends h, hd.2.ofExtends h⟩
   | floatClass _ _ a | decimalRepresented a | charactersIn a _ _ | member _ a _ => exact Term.Declared.ofExtends h hd
   | constructorIs a c =>
     obtain ⟨ht, d, ts, cd, hdat, hc, hn⟩ := hd

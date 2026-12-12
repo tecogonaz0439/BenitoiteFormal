@@ -75,17 +75,17 @@ mutual
     | .E_Block hb => simpa only [ExprCore, BlockCore, desugarExpr] using hb.desugar hR hA σ
     | .E_Paren he => simpa only [ExprCore, desugarExpr] using he.desugar hR hA σ
     | .E_Record hc hn hk hw hcl ha hargs hv =>
-      exact record_core hc hn hk hw hcl ha hv hR hA σ (hargs.desugar hR hA σ)
+      exact record_core hc hn hk hw hcl ha hargs hv hR hA σ (hargs.desugar hR hA σ)
     | .E_RecordUpdate hp hc hn _ _ ha he hargs hal hv hk hw hex =>
       exact recordUpdate_core hp hc hn ha hal hv hk hw hex hR hA σ
         (he.desugar hR hA σ) (hargs.desugar hR hA σ)
-    | .E_RecordRefined _ hc hn hk hw hcl ha hargs hv hent =>
-      exact recordRefined_core hc hn hk hw hcl ha hv hent hR hA σ (hargs.desugar hR hA σ)
+    | .E_RecordRefined hrec hc hn hk hw hcl ha hargs hv hent =>
+      exact recordRefined_core hrec hc hn hk hw hcl ha hargs hv hent hR hA σ (hargs.desugar hR hA σ)
     | .E_RecordUpdateRefined hp _ hc hn _ _ ha he hargs hal hv hk hw hex hent =>
       exact recordUpdateRefined_core hp hc hn ha hal hv hk hw hex hent hR hA σ
         (he.desugar hR hA σ) (hargs.desugar hR hA σ)
     | .E_ConCall hc hn hk hw hcl ha hargs hv =>
-      exact conCall_core hc hn hk hw hcl ha hv hR hA σ (hargs.desugar hR hA σ)
+      exact conCall_core hc hn hk hw hcl ha hargs hv hR hA σ (hargs.desugar hR hA σ)
     | .E_CallDirect hh hlegacy _ _ hargs hv hl hc hb =>
       exact callDirect_core hh hlegacy hv hl hc hb hR hA σ (hargs.desugar hR hA σ)
     | .E_CallDirectValues hh hvalues _ _ hv hl hc hb =>

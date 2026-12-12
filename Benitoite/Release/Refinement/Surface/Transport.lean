@@ -147,7 +147,8 @@ end
 theorem Pred.Declared.sameTypes {C Γ self} : ∀ {p : Pred}, Pred.Declared P C Γ self p → P.SameTypes Q →
     Pred.Declared Q C Γ self p
   | .truth, h, _ | .falsity, h, _ => h
-  | .eq _ _, h, hs | .le _ _, h, hs | .lt _ _, h, hs | .compare _ _ _ _, h, hs =>
+  | .eq _ _, h, hs | .le _ _, h, hs | .lt _ _, h, hs | .compare _ _ _ _, h, hs
+  | .dataEq _ _, h, hs =>
       ⟨h.1.sameTypes hs, h.2.sameTypes hs⟩
   | .floatClass _ _ _, h, hs | .decimalRepresented _, h, hs | .charactersIn _ _ _, h, hs
   | .member _ _ _, h, hs => Term.Declared.sameTypes h hs

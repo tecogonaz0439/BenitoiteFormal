@@ -52,6 +52,16 @@ theorem EqProof.substitute_entails {Φ : List Pred} {p : Pred} {t u : Term} {eq 
         (ihq (.and_right source) ((rewritePosition_spec q .integer).mpr hh.2))
     | _ => exact substitute_atomic rfl he hr source
 
+private theorem flatMap_conjuncts_eq (fs : List Pred)
+    (h : ∀ f ∈ fs, f.conjuncts = [f]) : fs.flatMap Pred.conjuncts = fs := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    have hf := h f (by simp)
+    have htail : ∀ g ∈ fs, g.conjuncts = [g] :=
+      fun g hg => h g (List.mem_cons_of_mem f hg)
+    simp only [List.flatMap_cons, hf, List.singleton_append, ih htail]
+
 theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
     (h : l.checkRaw Φ = true) : Entails Φ l.predicate := by
   by_cases hn : ∃ s cs i p, l.lemma = .valueSlotTransfer s cs i p
@@ -66,30 +76,60 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
       simp only [CertificateKernel.check, Certificate.check, Bool.and_eq_true, predEq_spec]
       exact ⟨trivial, stable.trans h⟩
     exact Entails.checked hc (premise_entails Φ)
-  ·
-    by_cases he : l.lemma = .sameObservation
-    · cases hr : l.references with
-      | nil =>
-        have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
-          simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
-          exact ⟨trivial, by simpa only [PreparedLeaf.checkRaw, he, hr] using h⟩
-        exact Entails.checked hc .truth
-      | cons i rest =>
-        cases rest with
+  · by_cases hchain : l.lemma = .dataEqChain
+    · simp only [PreparedLeaf.checkRaw, hchain, Bool.and_eq_true] at h
+      obtain ⟨⟨-, hne⟩, hpred⟩ := h
+      split at hpred
+      · rename_i a b hp
+        obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := dataEqChainCheck_reindex hpred
+        have hflat : (Pred.ofConjuncts fs).conjuncts = fs := by
+          rw [Pred.conjuncts_ofConjuncts_flat]
+          exact flatMap_conjuncts_eq fs (fun f hf => (hfs f hf).2)
+        have hlength : idxs.length ≠ 0 := by
+          rw [hilen]
+          cases hr : l.references with
+          | nil => simp [hr] at hne
+          | cons _ _ => simp
+        let l' : PreparedLeaf :=
+          { l with arguments := [], references := idxs }
+        have hl' : l'.lemma = .dataEqChain := hchain
+        have hp' : l'.predicate = Pred.dataEq a b := hp
+        have hc : CertificateKernel.check (Pred.ofConjuncts fs) l.predicate (.leaf l') = true := by
+          simp only [CertificateKernel.check, Certificate.check, Bool.and_eq_true, predEq_spec]
+          refine ⟨rfl, ?_⟩
+          simp only [PreparedLeaf.checkRaw, hl', hp', hflat, Bool.and_eq_true]
+          refine ⟨⟨rfl, ?_⟩, hcheck⟩
+          show (!idxs.isEmpty) = true
+          cases idxs with
+          | nil => simp at hlength
+          | cons _ _ => rfl
+        exact Entails.checked hc
+          ((premise_entails fs).weaken (fun p hp_mem => (hfs p hp_mem).1))
+      · cases hpred
+    ·
+      by_cases he : l.lemma = .sameObservation
+      · cases hr : l.references with
         | nil =>
-          simp only [PreparedLeaf.checkRaw, he, hr] at h
-          split at h
-          · rename_i p t u hi hargs
-            simp only [Bool.and_eq_true] at h
-            rw [← (predEq_spec p l.predicate).mp h.1.2]
-            exact .hyp (List.mem_of_getElem? hi)
-          · cases h
-        | cons j rest => simp [PreparedLeaf.checkRaw, he, hr] at h
-    · have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
-        simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
-        refine ⟨trivial, ?_⟩
-        cases hl : l.lemma <;> simp_all [PreparedLeaf.checkRaw]
-      exact Entails.checked hc .truth
+          have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
+            simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
+            exact ⟨trivial, by simpa only [PreparedLeaf.checkRaw, he, hr] using h⟩
+          exact Entails.checked hc .truth
+        | cons i rest =>
+          cases rest with
+          | nil =>
+            simp only [PreparedLeaf.checkRaw, he, hr] at h
+            split at h
+            · rename_i p t u hi hargs
+              simp only [Bool.and_eq_true] at h
+              rw [← (predEq_spec p l.predicate).mp h.1.2]
+              exact .hyp (List.mem_of_getElem? hi)
+            · cases h
+          | cons j rest => simp [PreparedLeaf.checkRaw, he, hr] at h
+      · have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
+          simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
+          refine ⟨trivial, ?_⟩
+          cases hl : l.lemma <;> simp_all [PreparedLeaf.checkRaw]
+        exact Entails.checked hc .truth
 
 theorem Certificate.refutation_entails {Φ : List Pred} {goal : Pred} {c : Certificate}
     (h : CertificateKernel.check (Pred.ofConjuncts Φ) goal c = true) : Entails Φ goal := by

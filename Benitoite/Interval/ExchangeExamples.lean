@@ -71,7 +71,7 @@ private def exclusionCounts : List (String × Json) :=
   "missing source field: excluded"
 
 private def sample : String := r#"{
-  "kind":"interval-corpus", "version":3, "surfaceVersion":19,
+  "kind":"interval-corpus", "version":3, "surfaceVersion":20,
   "traversalVersion":1, "profile":"base",
   "inputs":[{
     "name":"division", "fuel":"100",
@@ -220,7 +220,7 @@ private def corpusRejected (raw reason : String) : Bool :=
   (["kind"], toJson "corpus"), (["version"], toJson (4 : Nat)),
   (["surfaceVersion"], toJson (13 : Nat)), (["surfaceVersion"], toJson (14 : Nat)),
   (["surfaceVersion"], toJson (15 : Nat)), (["surfaceVersion"], toJson (16 : Nat)),
-  (["surfaceVersion"], toJson (17 : Nat)), (["surfaceVersion"], toJson (18 : Nat)),
+  (["surfaceVersion"], toJson (17 : Nat)), (["surfaceVersion"], toJson (18 : Nat)), (["surfaceVersion"], toJson (19 : Nat)),
   (["traversalVersion"], toJson (2 : Nat)),
   (inputPath ++ ["standards"], Json.arr #[Json.mkObj [("declaration", toJson "Integer.shiftLeft")]]),
   (inputPath ++ ["apiAt"], Json.arr #[toJson "fake"]),

@@ -753,7 +753,7 @@ def exchangeVersion : Nat := 3
 
 /-- 区間の交換が埋め込む表層の形の版。通常の corpus の交換の版とは別に定める
 （設計書 07-04「Exchange format versions」）。 -/
-def embeddedSurfaceVersion : Nat := 19
+def embeddedSurfaceVersion : Nat := 20
 
 /-- JSONからの復号。生の入力には重複欄を失わないreadCorpusを使う。 -/
 def decodeCorpus (j : Json) : Except String Corpus := do

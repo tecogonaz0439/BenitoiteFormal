@@ -944,11 +944,18 @@ theorem field_equality_true {v w : Val} {route : List FieldRef} {t tw : Term}
     · simp [viewTerm,Term.observe,ho,Observation.measure,Option.bind,Option.map]
     · simp [viewTerm,Term.observe,hright,Observation.measure,Option.bind,Option.map]
 
+theorem routeTerm_eq_fieldPathWrap (t : Term) (route : List FieldRef) :
+    routeTerm t route = fieldPathWrap route t := by
+  induction route generalizing t with
+  | nil => rfl
+  | cons r rs ih => exact ih (.field r t)
+
 /-- 実際の欄の部分観測から、値・分類・測度・構成子の関係の閉じた導出を得る。 -/
 theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
     {s : «Sort»} {cs : List ConName} {m : Option Measure}
     (hr : readPath v route = some w)
     (ht : t.observe (fun _ => none) = v.toTerm?.bind (Term.observe (fun _ => none)))
+    (htv : ∃ u : Val, u.toTerm? = some t)
     (hw : w.toTerm? = some tw)
     (sl : tw.HasSort [] s) (sr : (routeTerm t route).HasSort [] s)
     (sorted : (fieldRelation s cs m tw (routeTerm t route)).Sorted [] none) :
@@ -967,7 +974,64 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
   obtain ⟨o,ho,hos⟩ := value_observe_shape hw sl.2 (fun _ => none)
   have ho' : w.toTerm?.bind (Term.observe (fun _ => none)) = some o := by rw [hw]; exact ho
   have hright := readPath_observe hr ht sr.2 ho' hos
-  exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1) ho hright hos sorted
+  have hsee : m = none → s = .data →
+      dataSeeG (fun _ => none) tw = dataSeeG (fun _ => none) (routeTerm t route) := by
+    intro hm0 hsdata
+    subst hm0
+    subst hsdata
+    obtain ⟨u, hu⟩ := htv
+    have hdatat : dataSeeG (fun _ => none) t =
+        normalizeData (t.observe (fun _ => none)) := dataSeeG_toTerm?_eq hu
+    have hresults : ∀ r ∈ route, r.result = .data := by
+      have key : ∀ (route : List FieldRef) (t : Term),
+          (routeTerm t route).Shape [] .data → ∀ r ∈ route, r.result = .data := by
+        intro route
+        induction route with
+        | nil => intro t _ r hr; cases hr
+        | cons r rs ih =>
+          intro t hshape r' hr'
+          rcases List.mem_cons.mp hr' with rfl | hr'
+          · have hf : (Term.field r' t).Shape [] (routeInputSort rs .data) :=
+              routeTerm_input_shape hshape
+            have hsort : routeInputSort rs .data = .data := by cases rs <;> rfl
+            exact hf.2.symm.trans hsort
+          · exact ih (.field r t) hshape r' hr'
+      exact key route t sr.2
+    cases htobs : t.observe (fun _ => none) with
+    | none =>
+      exfalso
+      have hproj := hright
+      rw [routeTerm_eq_fieldPathWrap, fieldPathWrap_observe_eq, htobs,
+        projectObservePath_none] at hproj
+      cases hproj
+    | some ov =>
+      have hproj : projectObservePath route (some ov) = some o := by
+        have hh := hright
+        rw [routeTerm_eq_fieldPathWrap, fieldPathWrap_observe_eq, htobs] at hh
+        exact hh
+      have hov : ov.sort = .data := by
+        cases route with
+        | nil =>
+          simp only [projectObservePath, Option.some.injEq] at hproj
+          rw [hproj]
+          exact hos
+        | cons r rs =>
+          cases ov with
+          | dataValue c xs => rfl
+          | _ =>
+            simp [projectObservePath, projectObserveOption, projectObservePath_none] at hproj
+      calc dataSeeG (fun _ => none) tw = normalizeData (some o) := by
+            rw [dataSeeG_toTerm?_eq hw, ho]
+        _ = o := by simp [normalizeData, Observation.atSort, hos]
+        _ = projPathObs route ov := (projPathObs_eq_of_projectObservePath_some hproj).symm
+        _ = projPathObs route (dataSeeG (fun _ => none) t) := by
+            rw [hdatat, htobs]
+            simp [normalizeData, Observation.atSort, hov]
+        _ = dataSeeG (fun _ => none) (routeTerm t route) := by
+            rw [routeTerm_eq_fieldPathWrap]
+            exact (dataSeeG_fieldPathWrap hresults).symm
+  exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1)
+    ho hright hos sorted hsee
 
 
 end Benitoite.Release.Refinement.MatchFacts

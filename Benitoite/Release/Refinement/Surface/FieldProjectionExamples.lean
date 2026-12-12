@@ -299,7 +299,7 @@ theorem material_inventory (m : CheckTables.Materials) :
 theorem data_inventory_lookup :
     ((colorProgram.declarations.funs "Box.color").map FunDecl.ret) =
       some (.refined (.data "Color" [])
-        (constructorFieldRelation ["Color.Red","Color.Blue"] (.var 0) (field .data (.var 1)))) := by
+        (fieldRelation .data ["Color.Red","Color.Blue"] none (.var 0) (field .data (.var 1)))) := by
   rfl
 
 /-- 実際の Character の結果型を自己型にしても、Integer の比較の篩は形成できない。 -/
@@ -401,22 +401,29 @@ theorem string_member_not_preserved :
     (Pred.member .path (.var 0) .top).interpret (fun _ => none) = true ∧
     (Pred.member .path (.string "") .top).interpret (fun _ => none) = false := by decide
 
-/-- 有限列に含まれない構成子は、関係が真でも区別できない。 -/
-theorem unlisted_constructor_not_preserved :
+/-- 有限列に含まれない構成子でも、関係は `dataEq` で区別できる。 -/
+theorem unlisted_constructor_distinguished_by_dataEq :
     (fieldRelation .data ["Other"] none (.dataValue "A" []) (.dataValue "B" [])).interpret
-      (fun _ => none) = true ∧
+      (fun _ => none) = false ∧
     (Pred.constructorIs (.dataValue "A" []) "A").interpret (fun _ => none) = true ∧
-    (Pred.constructorIs (.dataValue "B" []) "A").interpret (fun _ => none) = false := by decide
+    (Pred.constructorIs (.dataValue "B" []) "A").interpret (fun _ => none) = false := by
+  simp [fieldRelation, constructorFieldRelation, Pred.interpret, Pred.atomValue, observeAs,
+    Term.interpret, dataSeeG_dataValue, Observation.structEq, Observation.structSlotsEq,
+    Observation.structSlotEq, Observation.sort]
 
-/-- data の構成子が等しくても、内部の欄の値は保存しない。 -/
-theorem data_field_content_not_preserved :
+/-- data の構成子が等しくても、内部の欄の値も `dataEq` で比べる。 -/
+theorem data_field_content_distinguished_by_dataEq :
     (fieldRelation .data ["Box"] none
       (.dataValue "Box" [some (.integer 0)]) (.dataValue "Box" [some (.integer 1)])).interpret
-      (fun _ => none) = true ∧
+      (fun _ => none) = false ∧
     (Pred.eq (field .integer (.dataValue "Box" [some (.integer 0)])) (.integer 0)).interpret
       (fun _ => none) = true ∧
     (Pred.eq (field .integer (.dataValue "Box" [some (.integer 1)])) (.integer 0)).interpret
-      (fun _ => none) = false := by decide
+      (fun _ => none) = false := by
+  simp [fieldRelation, constructorFieldRelation, predicateIff, Pred.interpret, Pred.atomValue,
+    observeAs, integerAs, dataViewSlots, dataSeeView, Term.interpret, interpretPath, interpretPathSlot,
+    projectPath, dataSeeG_dataValue, Observation.structEq, Observation.structSlotsEq,
+    Observation.structSlotEq, Observation.sort, field]
 
 end
 end Benitoite.Release.Refinement.Surface.FieldProjectionExamples

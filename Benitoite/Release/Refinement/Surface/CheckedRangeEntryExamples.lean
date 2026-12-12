@@ -415,8 +415,8 @@ elab "#checked_range_result " label:str "(" e:term ")" : command => do
     (source [("requireLength", requireLength), ("length", lengthBoundDef)]))
 #checked_range_result "(c 局所束縛) 実入口の結果"
   (CheckAccept.checkProgramAccepted (certifiedInput [("index", indexBoundDef)]) accept (source [("index", indexBoundDef)]))
-#guard checked_range% "(b 旧経路) 射影の結果は篩を持たない List"
-  (match closedProjection false with | some result => CheckCompare.rawTyEq StandardSupport.atoms result ints | none => false)
+#guard checked_range% "(b 旧経路) 射影の結果の基は List"
+  (match closedProjection false with | some result => CheckCompare.rawTyEq StandardSupport.atoms result.core ints | none => false)
 #guard checked_range% "(c 旧経路) 射影の結果は篩を持たない List"
   (match closedProjection true with | some result => CheckCompare.rawTyEq StandardSupport.atoms result ints | none => false)
 #guard !(checked_model% "(b 直接の形) 現在の長さの義務の反モデルの存在"

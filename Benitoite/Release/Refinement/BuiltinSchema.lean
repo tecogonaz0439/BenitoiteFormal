@@ -148,12 +148,12 @@ mutual
 end
 
 mutual
-  private theorem observationEq_spec (a b : Observation) : observationEq a b = true ↔ a = b := by
+  theorem observationEq_spec (a b : Observation) : observationEq a b = true ↔ a = b := by
     cases a <;> cases b <;>
       simp [observationEq, observationSlotsEq_spec, Bool.and_eq_true]
-  private theorem observationSlotEq_spec (a b : Option Observation) : observationSlotEq a b = true ↔ a = b := by
+  theorem observationSlotEq_spec (a b : Option Observation) : observationSlotEq a b = true ↔ a = b := by
     cases a <;> cases b <;> simp [observationSlotEq, observationEq_spec]
-  private theorem observationSlotsEq_spec (as bs : List (Option Observation)) :
+  theorem observationSlotsEq_spec (as bs : List (Option Observation)) :
       observationSlotsEq as bs = true ↔ as = bs := by
     cases as <;> cases bs <;> simp [observationSlotsEq, observationSlotEq_spec, observationSlotsEq_spec, Bool.and_eq_true]
 end
@@ -219,6 +219,20 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   | .valueBindingRefl s cs, [u] => [fieldRelation s cs none u u]
   | .listValueLength, [.listValue slots] =>
       [.eq (.measure .listLength (.listValue slots)) (.integer slots.length)]
+  | .dataEqRefl, [a] => [.dataEq a a]
+  | .dataEqChain, _ => []
+  | .dataEqClosed, [a, b] =>
+      if decide (a.Closed ∧ b.Closed) &&
+          observationEq (dataSeeG (fun _ => none) a) (dataSeeG (fun _ => none) b) then
+        [.dataEq a b] else []
+  | .dataEqFieldCongr r cs, [a, b] =>
+      [implies (.dataEq a b) (fieldRelation r.result cs none (.field r a) (.field r b))]
+  | .dataEqConstructedField r cs, [.dataValue c xs, a] =>
+      match xs[r.position]? with
+      | some (some a') =>
+          if decide (c = r.constructor) && termEq a' a then
+            [fieldRelation r.result cs none (.field r (.dataValue c xs)) a] else []
+      | _ => []
   | _, _ => []
 
 end BuiltinSchema

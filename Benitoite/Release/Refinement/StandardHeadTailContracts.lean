@@ -70,7 +70,7 @@ theorem tail_reply (a : Ty) (xs : List Val) :
     refine ⟨_,rfl,?_⟩
     simp [tailPredicate,headPredicate,length,someField,Pred.evalWith,Pred.atomReady,
       termReady,Term.observe,Observation.measure,Observation.sort,Pred.atomValue,
-      integerAs,observeAs,Term.interpret,interpretFieldSlot,Val.toTerm?,Val.toTermSlots,observeSlots,
+      integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Val.toTerm?,Val.toTermSlots,observeSlots,
       observeSlots_length,Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add,Int.add_assoc]
 
 /-- 実appendが返す同じ列の全有限入力。停止応答に長さを要求しない。 -/

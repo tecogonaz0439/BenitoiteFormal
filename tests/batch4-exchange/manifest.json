@@ -11,7 +11,7 @@
   ],
   "files": {
     "builtins.json": "3d2016dbe92696af0246791c727d1e91cfb381a58a27de99f15964b1abb90c9c",
-    "corpus.json": "3aa2c5f4c1ef77ce1efeec7696f9d938f8564d196fcd98d260b1b5d7b0d62f8c",
+    "corpus.json": "27f5da83b8ecb7e893eda02517faede2167ce35d407a085a090c9e7bcd71fc9d",
     "coverage-program.json": "b1623611cc58b07ecb4965dac735509a392210abef40f4edf15efc4ab0741df4",
     "coverage.json": "871b0fa7930a6513a13b4dae05f65b2466b1d00bdf863f4e952ba2c662ad3cef",
     "stdlib.json": "f920d7358899268080316e8da787bc6ea02d833594419e657ceefe6214b0cb31"

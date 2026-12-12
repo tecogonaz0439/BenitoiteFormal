@@ -709,37 +709,42 @@ private def recordProbe (nested update opened : Bool) : Materials :=
     conFields := [("Pos", ["n"])]
     records := [("Pos", recordDecl)] }
 
-private def recordEntry (nested update opened : Bool) (key : List Nat) : Except CheckAccept.EntryError Unit :=
+private def recordEntry (nested update opened : Bool) (key : List Nat) (index : Nat) : Except CheckAccept.EntryError Unit :=
   let m := recordProbe nested update opened
   let base := m.input (input m.defs)
   let cert : CheckSubtyping.ExchangeCertificate :=
     {certificate := nonnegativeProof 7 2 3, actions := []}
-  let q := {base with logicCertificates := fun path index =>
-    if path == key && index == 0 then Option.some cert else Option.none}
+  let q := {base with logicCertificates := fun path proofIndex =>
+    if path == key && proofIndex == index then Option.some cert else Option.none}
   CheckAccept.checkProgramAccepted q accept m.program
 
-private def recordRejected (nested update opened : Bool) (key : List Nat) : Bool :=
-  match recordEntry nested update opened key with
+private def recordRejected (nested update opened : Bool) (key : List Nat) (index : Nat) : Bool :=
+  match recordEntry nested update opened key index with
   | .error (.typing e) =>
       e.path == [0,0,1] && e.kind == .rejected && e.reason == "type or certificate check failed"
   | _ => false
 
+-- record の構築は値の項になり、篩の型への包含は値の項の証明（`E_Refine`）で示す。
+-- その証明は record 自身の篩の証明と鍵がぶつからないよう番号 1 に置く（`substitutedIndex`）。
+-- 旧来の包含の鍵（`path ++ [20]` の番号 0）と、代入の証明の旧い番号 0 はどちらも拒否する。
 #guard expected_branch% "record の構築と包含を別鍵で受理"
-  ((recordEntry false false false [0,0,1,0,20]).isOk)
+  ((recordEntry false false false [0,0,1,0] 1).isOk)
 #guard expected_branch% "record の構築と包含の旧鍵を拒否"
-  (recordRejected false false false [0,0,1,0])
+  (recordRejected false false false [0,0,1,0] 0)
+#guard expected_branch% "record の構築と包含の旧い包含鍵を拒否"
+  (recordRejected false false false [0,0,1,0,20] 0)
 #guard expected_branch% "record の更新と包含を別鍵で受理"
-  ((recordEntry false true false [0,0,1,0,20]).isOk)
+  ((recordEntry false true false [0,0,1,0,20] 0).isOk)
 #guard expected_branch% "record の更新と包含の旧鍵を拒否"
-  (recordRejected false true false [0,0,1,0])
+  (recordRejected false true false [0,0,1,0] 0)
 #guard expected_branch% "二重の篩を使う record の更新を別鍵で受理"
-  ((recordEntry true true false [0,0,1,0,20,0]).isOk)
+  ((recordEntry true true false [0,0,1,0,20,0] 0).isOk)
 #guard expected_branch% "二重の篩を使う record の更新の旧鍵を拒否"
-  (recordRejected true true false [0,0,1,0,0])
+  (recordRejected true true false [0,0,1,0,0] 0)
 #guard expected_branch% "範囲を開いた入口で二重の篩を使う record の更新を受理"
-  ((recordEntry true true true [0,0,1,0,20,0]).isOk)
+  ((recordEntry true true true [0,0,1,0,20,0] 0).isOk)
 #guard expected_branch% "範囲を開いた入口で二重の篩を使う record の更新の旧鍵を拒否"
-  (recordRejected true true true [0,0,1,0,0])
+  (recordRejected true true true [0,0,1,0,0] 0)
 
 #print axioms recordDecl
 #print axioms recordProbe

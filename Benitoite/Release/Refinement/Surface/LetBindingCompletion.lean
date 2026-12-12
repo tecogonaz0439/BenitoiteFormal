@@ -90,22 +90,67 @@ def completeProgram (info : ProgramSource) (p : Program) : Program :=
     impls := fun i => (p.impls i).map fun d =>
       {d with methods := fun m => (d.methods m).map (completeBlock p.dataConstructors (info.methods i m) [])}}
 
-theorem completeExpr_valueOf (cs table path e) :
-    (completeExpr cs table path e).valueOf? = e.valueOf? := by
-  cases e
-  case paren e =>
-    simp only [completeExpr, Expr.valueOf?]
-    exact completeExpr_valueOf cs table _ e
-  all_goals first | rfl | (rename_i message; cases message <;> rfl)
-termination_by structural e
+mutual
+  theorem completeExpr_fieldValueOf (cs table path e) :
+      (completeExpr cs table path e).fieldValueOf? = e.fieldValueOf? := by
+    cases e with
+    | paren e =>
+      simp only [completeExpr, Expr.fieldValueOf?]
+      exact completeExpr_fieldValueOf cs table _ e
+    | conCall c ts args =>
+      simp only [completeExpr, Expr.fieldValueOf?]
+      congr 1
+      exact completeExprs_fieldValues cs table (path ++ [0]) args
+    | record c ts positions args =>
+      simp only [completeExpr, Expr.fieldValueOf?]
+      congr 1
+      exact completeExprs_fieldValues cs table (path ++ [0]) args
+    | list t es =>
+      simp only [completeExpr, Expr.fieldValueOf?]
+      congr 1
+      exact completeExprs_elementValues cs table (path ++ [0]) es
+    | tryResultDie _ _ _ _ _ _ _ message => cases message <;> rfl
+    | tryOptionDie _ _ _ _ _ message => cases message <;> rfl
+    | _ => rfl
+  termination_by structural e
 
-theorem completeExprs_elementValues (cs table path es) :
-    (completeExprs cs table path es).elementValues? = es.elementValues? := by
-  cases es with
-  | nil => rfl
-  | cons e es =>
-    simp only [completeExprs, Exprs.elementValues?, completeExpr_valueOf, completeExprs_elementValues cs table _ es]
-termination_by structural es
+  theorem completeExprs_fieldValues (cs table path es) :
+      (completeExprs cs table path es).fieldValues? = es.fieldValues? := by
+    cases es with
+    | nil => rfl
+    | cons e es =>
+      simp only [completeExprs, Exprs.fieldValues?, completeExpr_fieldValueOf,
+        completeExprs_fieldValues cs table _ es]
+  termination_by structural es
+
+  theorem completeExpr_valueOf (cs table path e) :
+      (completeExpr cs table path e).valueOf? = e.valueOf? := by
+    cases e with
+    | paren e =>
+      simp only [completeExpr, Expr.valueOf?]
+      exact completeExpr_valueOf cs table _ e
+    | conCall c ts args =>
+      simp only [completeExpr, Expr.valueOf?]
+      congr 1
+      exact completeExprs_fieldValues cs table (path ++ [0]) args
+    | record c ts positions args =>
+      simp only [completeExpr, Expr.valueOf?]
+      congr 1
+      exact completeExprs_fieldValues cs table (path ++ [0]) args
+    | tryResultDie _ _ _ _ _ _ _ message => cases message <;> rfl
+    | tryOptionDie _ _ _ _ _ message => cases message <;> rfl
+    | _ => rfl
+  termination_by structural e
+
+  theorem completeExprs_elementValues (cs table path es) :
+      (completeExprs cs table path es).elementValues? = es.elementValues? := by
+    cases es with
+    | nil => rfl
+    | cons e es =>
+      simp only [completeExprs, Exprs.elementValues?, completeExpr_valueOf,
+        completeExprs_elementValues cs table _ es]
+  termination_by structural es
+end
 
 /-- 補完は、引数の位置の値（括弧と、値の要素だけのリストのリテラルを含む）を保つ。 -/
 theorem completeExpr_argValueOf (cs table path e) :

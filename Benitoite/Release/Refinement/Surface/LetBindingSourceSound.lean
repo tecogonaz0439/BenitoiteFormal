@@ -308,10 +308,10 @@ mutual
       simp only [completeExpr, desugarExpr, h0]
     | conCall c ts es =>
       have h0 := completeExprs_desugar_eq cs table (path ++ [0]) prim es
-      simp only [completeExpr, desugarExpr, h0, completeExprs_length]
+      simp only [completeExpr, desugarExpr, h0, completeExprs_length, completeExprs_fieldValues]
     | record c ts positions es =>
       have h0 := completeExprs_desugar_eq cs table (path ++ [0]) prim es
-      simp only [completeExpr, desugarExpr, h0, completeExprs_length]
+      simp only [completeExpr, desugarExpr, h0, completeExprs_length, completeExprs_fieldValues]
     | recordUpdate c ts n positions e es =>
       have h0 (position : Position) := completeExpr_desugar_eq cs table (path ++ [0]) prim position e
       have h1 := completeExprs_desugar_eq cs table (path ++ [1]) prim es

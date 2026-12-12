@@ -626,7 +626,7 @@ private theorem checkedRawResult_typed (Ψ : StoreTy) (lo hi : Integer64Value) :
           Pred.WF,Pred.VarsIn,Pred.Sorted,Pred.evalClosed,Pred.evalWith,Pred.atomReady,Pred.atomValue,
           Term.HasSort,Term.Shape,Term.References,Term.VarsIn,varsInSlot,varsInSlots,
           termReady,Term.observe,observeSlots,integerAs,observeAs,
-          Term.interpret,interpretFieldSlot,Observation.sort,whole]
+          Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.sort,whole]
       · exact result_error (constraint_error_typed 2)
     · exact result_error (constraint_error_typed 1)
   · exact result_error (constraint_error_typed 0)

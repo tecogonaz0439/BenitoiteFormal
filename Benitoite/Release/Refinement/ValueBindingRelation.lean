@@ -106,7 +106,105 @@ theorem fieldRelation_refl_interpret (s : «Sort») (cs : List ConName) (u : Ter
   | unit => exact scalar .unit (by simp)
   | float64 => exact floatFieldRelation_refl_interpret .binary64 u η
   | float32 => exact floatFieldRelation_refl_interpret .binary32 u η
-  | data => exact constructorFieldRelation_refl_interpret cs u η
+  | data =>
+    simp [fieldRelation, Pred.interpret, Pred.atomValue, Observation.structEq_refl,
+      constructorFieldRelation_refl_interpret cs u η]
+  | target _ => rfl
+
+theorem floatFieldRelation_of_observeAs_eq {w : FloatWidth} {t u : Term}
+    {η : ObservationEnvModel}
+    (h : observeAs η (match w with | .binary32 => .float32 | .binary64 => .float64) t =
+      observeAs η (match w with | .binary32 => .float32 | .binary64 => .float64) u) :
+    (floatFieldRelation w t u).interpret η = true := by
+  cases w with
+  | binary32 =>
+    simpa [floatFieldRelation, predicateIff, Pred.interpret, Pred.atomValue,
+      List.foldr_cons, List.foldr_nil, ← h] using
+      floatFieldRelation_refl_interpret .binary32 t η
+  | binary64 =>
+    simpa [floatFieldRelation, predicateIff, Pred.interpret, Pred.atomValue,
+      List.foldr_cons, List.foldr_nil, ← h] using
+      floatFieldRelation_refl_interpret .binary64 t η
+
+/-- 深い見方が等しい項の構成子の判定は一致する。 -/
+theorem constructorFieldRelation_of_dataSeeG_eq {cs : List ConName} {t u : Term}
+    {η : ObservationEnvModel} (h : dataSeeG η t = dataSeeG η u) :
+    (constructorFieldRelation cs t u).interpret η = true := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    have he := constructorIs_eq_of_dataSeeG_eq h c
+    simp only [constructorFieldRelation, List.foldr_cons, Pred.interpret, Pred.atomValue,
+      Bool.and_eq_true]
+    refine ⟨?_, ih⟩
+    have he2 : (Pred.constructorIs t c).interpret η =
+        (Pred.constructorIs u c).interpret η := he
+    show (((Pred.constructorIs t c).interpret η && (Pred.constructorIs u c).interpret η) ||
+      (!(Pred.constructorIs t c).interpret η && !(Pred.constructorIs u c).interpret η)) = true
+    rw [he2]
+    cases (Pred.constructorIs u c).interpret η <;> simp
+
+/-- 観測の一致（`data` の場合は深い見方の一致）から欄の関係が成り立つ。 -/
+theorem fieldRelation_of_observeAs_eq {s : «Sort»} {cs : List ConName} {t u : Term}
+    {η : ObservationEnvModel}
+    (hObs : s ≠ .data → observeAs η s t = observeAs η s u)
+    (hMeas : ∀ m, m.input = s →
+      integerAs η (.measure m t) = integerAs η (.measure m u))
+    (hSee : s = .data → dataSeeG η t = dataSeeG η u) :
+    (fieldRelation s cs none t u).interpret η = true := by
+  have scalar_refl
+      (hs : s = .character ∨ s = .decimal ∨ s = .boolean ∨ s = .string ∨ s = .unit) :
+      (observeAs η s t).compare .eq (observeAs η s u) = true := by
+    have hsc : ∀ o : Observation, o.sort = .character ∨ o.sort = .decimal ∨
+        o.sort = .boolean ∨ o.sort = .string ∨ o.sort = .unit →
+        o.compare .eq o = true := by
+      intro o ho
+      cases o <;> simp_all [Observation.sort, Observation.compare, Comparison.fromEqLt]
+    have ho' := observeAs_hasSort η s u
+    have htu : observeAs η s t = observeAs η s u := hObs (by
+      rcases hs with rfl | rfl | rfl | rfl | rfl <;> simp)
+    rw [htu]
+    exact hsc _ (by rw [ho']; exact hs)
+  cases s with
+  | integer =>
+    simp [fieldRelation, Pred.interpret, Pred.atomValue, integerAs, hObs (by decide)]
+  | float64 =>
+    exact floatFieldRelation_of_observeAs_eq (hObs (by decide))
+  | float32 =>
+    exact floatFieldRelation_of_observeAs_eq (hObs (by decide))
+  | character =>
+    have hc := observeAs_hasSort η .character t
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true]
+    exact ⟨scalar_refl (by simp), by simp [hMeas .characterCode rfl]⟩
+  | string =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true]
+    refine ⟨scalar_refl (by simp), ?_, ?_⟩ <;>
+      simp [hMeas .stringBytes rfl, hMeas .stringCharacters rfl]
+  | decimal =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue]
+    exact scalar_refl (by simp)
+  | boolean =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue]
+    exact scalar_refl (by simp)
+  | unit =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue]
+    exact scalar_refl (by simp)
+  | list =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .listLength rfl,
+      decide_eq_true_eq]
+  | bytes =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .bytesLength rfl,
+      decide_eq_true_eq]
+  | map =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .mapSize rfl,
+      decide_eq_true_eq]
+  | set =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .setSize rfl,
+      decide_eq_true_eq]
+  | data =>
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true]
+    exact ⟨constructorFieldRelation_of_dataSeeG_eq (hSee rfl),
+      by simp [Pred.atomValue, hSee rfl, Observation.structEq_refl]⟩
   | target _ => rfl
 
 /-- 置換像についても反射性が成立する。 -/

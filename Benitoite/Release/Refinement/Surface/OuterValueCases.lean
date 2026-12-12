@@ -68,11 +68,18 @@ theorem whole_layer_drop :
       (.refined int (.and (.le (.integer 0) (.var 0)) (.decimalRepresented (.var 1)))) = int ∧
     outerTypeWithValues input.D 1 [.base .decimal] [some (.decimal 2 0)]
       (.refined (.refined int (.le (.integer 0) (.var 0))) (.decimalRepresented (.var 1))) =
-      .refined int (.le (.integer 0) (.var 0)) := by cbv
+      .refined int (.le (.integer 0) (.var 0)) := by
+  constructor
+  · cbv
+  · simp [outerTypeWithValues, outerValues?, eligible, closeLayers, slots,
+      retainableLayer, Slot.retainable, ValueSlot.retainableAt, bindingRelationEnabled,
+      valueSlotsFree, transferLayer, transferred, replaceLayer, simultaneousImage, input, int,
+      Ty.core, Ty.sort?, ValueSlot.predFree, Pred.VarsIn, Term.VarsIn, predBind,
+      termBind, termBind?, Ty.renameValues, unshiftValue, valueUp]
 
-/-- fieldを読む整数位置、member、列挙外のdata判定は移送しない。 -/
+/-- fieldを読む整数位置は移送し、memberと列挙外のdata判定は移送しない。 -/
 theorem rejected_positions :
-    ValueSlot.retainableAt .data ["First","Second"] 1 (.eq (.var 0) (.field ⟨"Choice","First",0,.integer⟩ (.var 1))) = false ∧
+    ValueSlot.retainableAt .data ["First","Second"] 1 (.eq (.var 0) (.field ⟨"Choice","First",0,.integer⟩ (.var 1))) = true ∧
     ValueSlot.retainableAt .data ["First","Second"] 1 (.constructorIs (.var 1) "Missing") = false ∧
     ValueSlot.retainableAt .list [] 1 (.member .path (.var 1) .top) = false := by cbv
 

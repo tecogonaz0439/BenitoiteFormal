@@ -1,5 +1,5 @@
 {
-  "version": 22,
+  "version": 23,
   "standardTable": {
     "revision": 1,
     "profile": "default",
@@ -8026,79 +8026,40 @@
                   "proofSteps": null
                 },
                 "body": {
-                  "letIn": {
-                    "bound": {
-                      "ret": {
-                        "value": {
-                          "const": {
-                            "value": {
-                              "string": {
-                                "value": "example.bnt"
+                  "ret": {
+                    "value": {
+                      "con": {
+                        "name": "Benitoite.SourceLocation.Location",
+                        "tys": [],
+                        "args": [
+                          {
+                            "const": {
+                              "value": {
+                                "string": {
+                                  "value": "example.bnt"
+                                }
                               }
                             }
-                          }
-                        }
-                      }
-                    },
-                    "body": {
-                      "letIn": {
-                        "bound": {
-                          "ret": {
-                            "value": {
-                              "const": {
-                                "value": {
-                                  "integer": {
-                                    "value": 7
-                                  }
+                          },
+                          {
+                            "const": {
+                              "value": {
+                                "integer": {
+                                  "value": 7
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "const": {
+                              "value": {
+                                "integer": {
+                                  "value": 3
                                 }
                               }
                             }
                           }
-                        },
-                        "body": {
-                          "letIn": {
-                            "bound": {
-                              "ret": {
-                                "value": {
-                                  "const": {
-                                    "value": {
-                                      "integer": {
-                                        "value": 3
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            },
-                            "body": {
-                              "ret": {
-                                "value": {
-                                  "con": {
-                                    "name": "Benitoite.SourceLocation.Location",
-                                    "tys": [],
-                                    "args": [
-                                      {
-                                        "var": {
-                                          "index": 2
-                                        }
-                                      },
-                                      {
-                                        "var": {
-                                          "index": 1
-                                        }
-                                      },
-                                      {
-                                        "var": {
-                                          "index": 0
-                                        }
-                                      }
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
+                        ]
                       }
                     }
                   }
@@ -8259,160 +8220,69 @@
                   "proofSteps": null
                 },
                 "body": {
-                  "letIn": {
-                    "bound": {
-                      "ret": {
-                        "value": {
-                          "con": {
-                            "name": "Benitoite.Log.Level.Info",
-                            "tys": [],
-                            "args": []
-                          }
-                        }
-                      }
-                    },
-                    "body": {
-                      "letIn": {
-                        "bound": {
-                          "ret": {
-                            "value": {
-                              "const": {
-                                "value": {
-                                  "string": {
-                                    "value": "done"
-                                  }
+                  "ret": {
+                    "value": {
+                      "con": {
+                        "name": "Benitoite.Log.Record",
+                        "tys": [],
+                        "args": [
+                          {
+                            "con": {
+                              "name": "Benitoite.Log.Level.Info",
+                              "tys": [],
+                              "args": []
+                            }
+                          },
+                          {
+                            "const": {
+                              "value": {
+                                "string": {
+                                  "value": "done"
                                 }
                               }
                             }
-                          }
-                        },
-                        "body": {
-                          "letIn": {
-                            "bound": {
-                              "ret": {
-                                "value": {
-                                  "list": {
-                                    "elems": []
-                                  }
-                                }
-                              }
-                            },
-                            "body": {
-                              "letIn": {
-                                "bound": {
-                                  "letIn": {
-                                    "bound": {
-                                      "ret": {
-                                        "value": {
-                                          "const": {
-                                            "value": {
-                                              "string": {
-                                                "value": "example.bnt"
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    },
-                                    "body": {
-                                      "letIn": {
-                                        "bound": {
-                                          "ret": {
-                                            "value": {
-                                              "const": {
-                                                "value": {
-                                                  "integer": {
-                                                    "value": 7
-                                                  }
-                                                }
-                                              }
-                                            }
-                                          }
-                                        },
-                                        "body": {
-                                          "letIn": {
-                                            "bound": {
-                                              "ret": {
-                                                "value": {
-                                                  "const": {
-                                                    "value": {
-                                                      "integer": {
-                                                        "value": 3
-                                                      }
-                                                    }
-                                                  }
-                                                }
-                                              }
-                                            },
-                                            "body": {
-                                              "ret": {
-                                                "value": {
-                                                  "con": {
-                                                    "name": "Benitoite.SourceLocation.Location",
-                                                    "tys": [],
-                                                    "args": [
-                                                      {
-                                                        "var": {
-                                                          "index": 2
-                                                        }
-                                                      },
-                                                      {
-                                                        "var": {
-                                                          "index": 1
-                                                        }
-                                                      },
-                                                      {
-                                                        "var": {
-                                                          "index": 0
-                                                        }
-                                                      }
-                                                    ]
-                                                  }
-                                                }
-                                              }
-                                            }
-                                          }
-                                        }
+                          },
+                          {
+                            "list": {
+                              "elems": []
+                            }
+                          },
+                          {
+                            "con": {
+                              "name": "Benitoite.SourceLocation.Location",
+                              "tys": [],
+                              "args": [
+                                {
+                                  "const": {
+                                    "value": {
+                                      "string": {
+                                        "value": "example.bnt"
                                       }
                                     }
                                   }
                                 },
-                                "body": {
-                                  "ret": {
+                                {
+                                  "const": {
                                     "value": {
-                                      "con": {
-                                        "name": "Benitoite.Log.Record",
-                                        "tys": [],
-                                        "args": [
-                                          {
-                                            "var": {
-                                              "index": 3
-                                            }
-                                          },
-                                          {
-                                            "var": {
-                                              "index": 2
-                                            }
-                                          },
-                                          {
-                                            "var": {
-                                              "index": 1
-                                            }
-                                          },
-                                          {
-                                            "var": {
-                                              "index": 0
-                                            }
-                                          }
-                                        ]
+                                      "integer": {
+                                        "value": 7
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "const": {
+                                    "value": {
+                                      "integer": {
+                                        "value": 3
                                       }
                                     }
                                   }
                                 }
-                              }
+                              ]
                             }
                           }
-                        }
+                        ]
                       }
                     }
                   }

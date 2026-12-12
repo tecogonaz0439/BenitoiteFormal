@@ -148,7 +148,7 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
     have hwc := hfield.map hb.substOk.observations hb.substOk.references hb.substOk.declaration
     rw [heq] at hwc ⊢
     have hclosed := fieldRelation_sorted hvalid hwc.sorted
-    exact MatchFacts.field_relation_entails hread (by rw [root]; rfl) htw
+    exact MatchFacts.field_relation_entails hread (by rw [root]; rfl) ⟨v, root⟩ htw
       hclosed.1 hclosed.2 hwc.sorted
 
 

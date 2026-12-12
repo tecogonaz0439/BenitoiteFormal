@@ -1789,7 +1789,7 @@ theorem integer_check_true (lo hi value : Integer64Value)
  Pred.closedTrue,Pred.evalClosed,Pred.WF,Pred.VarsIn,Term.VarsIn,varsInSlots,varsInSlot,
  Pred.Sorted,Term.HasSort,Term.References,Term.Shape,Ctx.Readable,Term.Source,
  Pred.evalWith,Pred.atomReady,termReady,Term.observe,observeSlots,Observation.sort,
- Pred.atomValue,integerAs,observeAs,Term.interpret,interpretFieldSlot,Observation.integerD,lower,upper]
+ Pred.atomValue,integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.integerD,lower,upper]
 theorem length_check_true (lo hi n : Integer64Value) (xs : List Val) (element : Ty)
  (ground : (Val.list xs).Ground)
  (count : n.toInt = xs.length) (lower : lo.toInt ≤ n.toInt) (upper : n.toInt ≤ hi.toInt) :
@@ -1807,7 +1807,7 @@ theorem length_check_true (lo hi n : Integer64Value) (xs : List Val) (element : 
  Pred.closedTrue,Pred.evalClosed,Pred.WF,Pred.VarsIn,Term.VarsIn,varsInSlots,varsInSlot,
  Pred.Sorted,Term.HasSort,Term.References,Term.Shape,Ctx.Readable,Term.Source,
  Pred.evalWith,Pred.atomReady,termReady,Term.observe,observeSlots,Observation.sort,Observation.measure,
- Pred.atomValue,integerAs,observeAs,Term.interpret,interpretFieldSlot,Observation.integerD,lower,upper,count,
+ Pred.atomValue,integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.integerD,lower,upper,count,
  bind,show varsInSlots (fun i => i<0) (Val.toTermSlots xs) from closed,
  show varsInSlots (Ctx.Readable []) (Val.toTermSlots xs) from refs,
  MatchFacts.observeSlots_length,Val.toTermSlots_eq_map]
@@ -1842,7 +1842,7 @@ theorem index_check_true (i : Integer64Value) (xs : List Val) (element : Val) (a
  Pred.closedTrue,Pred.evalClosed,Pred.WF,Pred.VarsIn,Term.VarsIn,varsInSlots,
  Pred.Sorted,Term.HasSort,Term.References,Term.Shape,Ctx.Readable,Term.Source,
  Pred.evalWith,Pred.atomReady,termReady,Term.observe,observeSlots,Observation.sort,Observation.measure,
- Pred.atomValue,integerAs,observeAs,Term.interpret,interpretFieldSlot,Observation.integerD,lower,upper,
+ Pred.atomValue,integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.integerD,lower,upper,
  bind,slot,slotrefs,slotbind,MatchFacts.observeSlots_length,Val.toTermSlots_eq_map]
  simp_all [termWF,Term.VarsIn,Val.toTermSlots_eq_map,Measure.input,Measure.output]
  simpa only [varsInSlot,Term.VarsIn,Term.References] using And.intro closed (And.intro True.intro (And.intro refs True.intro))

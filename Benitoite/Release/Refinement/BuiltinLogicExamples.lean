@@ -136,6 +136,34 @@ example (ν : ObservationEnv) (η : ObservationEnvModel) :
   PreparedLeaf.raw_sound_at (Φ := []) (l := ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩)
     (by decide) ν η (by simp)
 
+-- dataEqChain: 順向き・逆向き・混ざった向き・長さ1の鎖は受理する。
+example : PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 0), .dataEq (.var 2) (.var 1)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 2) (.var 1)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 0)]
+      ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [], [0]⟩ = true := by decide
+-- dataEqChain: 引数あり・参照なし・述語が dataEq でない・範囲外・原子でない事実・
+-- 端点の不一致・終点の不一致は拒否する。
+example : PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+      ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [.var 0], [0]⟩ = false ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+      ⟨.dataEq (.var 0) (.var 0), .dataEqChain, [], []⟩ = false ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+      ⟨.truth, .dataEqChain, [], [0]⟩ = false ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [5]⟩ = false ∧
+    PreparedLeaf.checkRaw [.not (.dataEq (.var 0) (.var 1))]
+      ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [], [0]⟩ = false ∧
+    PreparedLeaf.checkRaw [.and (.dataEq (.var 0) (.var 1)) (.dataEq (.var 1) (.var 2))]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 2)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false ∧
+    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+      ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false := by decide
+
 -- NaNは自身との等号を満たさず、符号の違うゼロは数として等しい。
 example : (Pred.compare .float64 .eq (.float64 9221120237041090560)
     (.float64 9221120237041090560)).evalClosed = some false ∧

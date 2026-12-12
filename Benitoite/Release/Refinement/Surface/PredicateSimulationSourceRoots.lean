@@ -4,14 +4,32 @@ import Benitoite.Release.Refinement.Surface.PredicateSimulationCongruence
 namespace Benitoite.Release.Refinement.Surface.PredicateSimulation
 noncomputable section
 
+private theorem values_eq_of_simple_aux {source rows} {args : List Val}
+    (hP : ∀ {value target}, Value source rows value target → target ∈ args → value = target)
+    {vs ws} (related : Values source rows vs ws) (hmem : ∀ w ∈ ws, w ∈ args) : vs = ws := by
+  induction ws generalizing vs with
+  | nil => cases related; rfl
+  | cons w ws ih =>
+    cases related with
+    | cons head tail =>
+      rw [hP head (hmem _ List.mem_cons_self),
+        ih tail (fun x hx => hmem x (List.mem_cons_of_mem _ hx))]
+
 private theorem simple_value_equal {source rows value target} (related : Value source rows value target)
     (simple : SimpleValue target) : value = target := by
-  cases simple with
-  | var index => cases related; rfl
-  | constant value => cases related; rfl
-  | con name types =>
+  induction simple generalizing value with
+  | var i => cases related; rfl
+  | constant c => cases related; rfl
+  | con hargs ih =>
     cases related with
-    | con fields => cases fields; rfl
+    | con fields =>
+      exact congrArg (Val.con _ _)
+        (values_eq_of_simple_aux (fun rel mem => ih _ mem rel) fields (fun w hw => hw))
+  | list hargs ih =>
+    cases related with
+    | list fields =>
+      exact congrArg Val.list
+        (values_eq_of_simple_aux (fun rel mem => ih _ mem rel) fields (fun w hw => hw))
 
 private theorem simple_return_equal {source rows computation value}
     (related : Code source rows computation (.ret value)) (simple : SimpleValue value) : computation = .ret value := by

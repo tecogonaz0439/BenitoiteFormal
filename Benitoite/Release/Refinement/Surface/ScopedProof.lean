@@ -12,32 +12,104 @@ namespace Benitoite.Release.Refinement.Surface
 
 variable {B : Builtins} {nr : Nat}
 
+theorem scopedValues_of_forall {nr nt ne nv} : ∀ {vs : List Val}, (∀ v ∈ vs, v.SourceScoped nr nt ne nv) →
+    scopedValues nr nt ne nv vs
+  | [], _ => trivial
+  | v :: vs, h => ⟨h v (by simp), scopedValues_of_forall (fun w hw => h w (by simp [hw]))⟩
+theorem scopedValues_forall {nr nt ne nv} : ∀ {vs : List Val}, scopedValues nr nt ne nv vs →
+    ∀ v ∈ vs, v.SourceScoped nr nt ne nv
+  | [], _, _, hv => by cases hv
+  | _ :: _, h, v, hv => by
+    rcases List.mem_cons.mp hv with rfl | hv
+    · exact h.1
+    · exact scopedValues_forall h.2 v hv
+
+theorem fieldAt_mem_scopedProof {α : Type} : ∀ {i : Nat} {ps : List Nat} {vs : List α} {v : α}, fieldAt i ps vs = some v → v ∈ vs
+  | _, _ :: _, _ :: _, _, h => by
+    simp only [fieldAt] at h
+    split at h
+    · cases h; simp
+    · exact List.mem_cons_of_mem _ (fieldAt_mem_scopedProof h)
+  | _, [], _, _, h => by simp [fieldAt] at h
+  | _, _ :: _, [], _, h => by simp [fieldAt] at h
+theorem recordFields_scoped {nr nt ne nv n ps vs} (h : scopedValues nr nt ne nv vs) :
+    scopedValues nr nt ne nv (recordFields n ps vs (.const .unit)) := by
+  apply scopedValues_of_forall
+  intro v hv
+  simp only [recordFields, List.mem_map] at hv
+  obtain ⟨i, _, rfl⟩ := hv
+  cases hf : fieldAt i ps vs with
+  | none => trivial
+  | some w => exact scopedValues_forall h w (fieldAt_mem_scopedProof hf)
+
+
+mutual
+  /-- 欄の位置の値を直接表す式から得た値は、同じソースの有効範囲を持つ。 -/
+  theorem Expr.fieldValueOf_scoped {nr nt ne nv : Nat} {e : Expr} {v : Val}
+      (hs : e.Scoped nt ne nv (nr := nr)) (hv : e.fieldValueOf? = some v) :
+      v.SourceScoped nr nt ne nv := by
+    cases e with
+    | paren e =>
+      exact Expr.fieldValueOf_scoped (by simpa only [Expr.Scoped] using hs)
+        (by simpa only [Expr.fieldValueOf?] using hv)
+    | conCall c ts args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      exact ⟨hs.1, Exprs.fieldValues_scoped hs.2 hvs⟩
+    | record c ts positions args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      exact ⟨hs.1, recordFields_scoped (Exprs.fieldValues_scoped hs.2 hvs)⟩
+    | list a es =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+      obtain ⟨vs, hvs, rfl⟩ := hv
+      exact Exprs.elementValues_scoped (by simpa only [Expr.Scoped] using hs) hvs
+    | _ =>
+      simp only [Expr.fieldValueOf?, reduceCtorEq, Option.some.injEq] at hv <;> subst hv <;>
+        simp_all [Expr.Scoped, Val.SourceScoped, scopedValues]
+  termination_by structural e
+
+  /-- 欄の位置の値の列から得た値は、同じソースの有効範囲を持つ。 -/
+  theorem Exprs.fieldValues_scoped {nr nt ne nv : Nat} {es : Exprs} {vs : List Val}
+      (hs : es.Scoped nt ne nv (nr := nr)) (hv : es.fieldValues? = some vs) :
+      scopedValues nr nt ne nv vs := by
+    cases es with
+    | nil => cases hv; trivial
+    | cons e es =>
+      cases he : e.fieldValueOf? with
+      | none => simp [Exprs.fieldValues?, he] at hv
+      | some v =>
+        cases hr : es.fieldValues? with
+        | none => simp [Exprs.fieldValues?, he, hr] at hv
+        | some rest =>
+          simp [Exprs.fieldValues?, he, hr] at hv
+          subst hv
+          exact ⟨Expr.fieldValueOf_scoped hs.1 he, Exprs.fieldValues_scoped hs.2 hr⟩
+  termination_by structural es
+
+    theorem Exprs.elementValues_scoped {nr nt ne nv : Nat} {es : Exprs} {vs : List Val}
+      (hs : es.Scoped nt ne nv (nr := nr)) (hv : es.elementValues? = some vs) : scopedValues nr nt ne nv vs := by
+    cases es with
+    | nil => cases hv; trivial
+    | cons e es =>
+      cases he : e.valueOf? with
+      | none => simp [Exprs.elementValues?, he] at hv
+      | some v =>
+        cases hrest : es.elementValues? with
+        | none => simp [Exprs.elementValues?, he, hrest] at hv
+        | some rest =>
+          simp [Exprs.elementValues?, he, hrest] at hv
+          subst vs
+          exact ⟨Expr.fieldValueOf_scoped hs.1 (Expr.fieldValueOf_of_valueOf he),
+              Exprs.elementValues_scoped hs.2 hrest⟩
+  termination_by structural es
+end
+
 /-- 値を直接表す式から得た値は、同じソースの有効範囲を持つ。 -/
 theorem Expr.valueOf_scoped {nr nt ne nv : Nat} {e : Expr} {v : Val} (hs : e.Scoped nt ne nv (nr := nr))
-    (hv : e.valueOf? = some v) : v.SourceScoped nr nt ne nv := by
-  cases e
-  case paren e =>
-    simp only [Expr.valueOf?] at hv
-    exact Expr.valueOf_scoped (by simpa only [Expr.Scoped] using hs) hv
-  all_goals simp only [Expr.valueOf?, reduceCtorEq, Option.some.injEq] at hv <;> subst hv <;>
-    simp_all [Expr.Scoped, Val.SourceScoped, scopedValues]
-termination_by structural e
+      (hv : e.valueOf? = some v) : v.SourceScoped nr nt ne nv :=
+  Expr.fieldValueOf_scoped hs (Expr.fieldValueOf_of_valueOf hv)
 
-theorem Exprs.elementValues_scoped {nr nt ne nv : Nat} {es : Exprs} {vs : List Val}
-    (hs : es.Scoped nt ne nv (nr := nr)) (hv : es.elementValues? = some vs) : scopedValues nr nt ne nv vs := by
-  cases es with
-  | nil => cases hv; trivial
-  | cons e es =>
-    cases he : e.valueOf? with
-    | none => simp [Exprs.elementValues?, he] at hv
-    | some v =>
-      cases hrest : es.elementValues? with
-      | none => simp [Exprs.elementValues?, he, hrest] at hv
-      | some rest =>
-        simp [Exprs.elementValues?, he, hrest] at hv
-        subst vs
-        exact ⟨Expr.valueOf_scoped hs.1 he, Exprs.elementValues_scoped hs.2 hrest⟩
-termination_by structural es
 
 /-- 引数の位置の値も、元の式と同じソースの有効範囲を持つ。 -/
 theorem Expr.argValueOf_scoped {nr nt ne nv : Nat} {e : Expr} {v : Val} (hs : e.Scoped nt ne nv (nr := nr))
@@ -50,6 +122,8 @@ theorem Expr.argValueOf_scoped {nr nt ne nv : Nat} {e : Expr} {v : Val} (hs : e.
     simp only [Expr.argValueOf?, Option.map_eq_some_iff] at hv
     obtain ⟨vs, hvs, rfl⟩ := hv
     exact Exprs.elementValues_scoped (by simpa only [Expr.Scoped] using hs) hvs
+  case conCall => simp [Expr.argValueOf?] at hv
+  case record => simp [Expr.argValueOf?] at hv
   all_goals exact Expr.valueOf_scoped hs (by simpa only [Expr.argValueOf?] using hv)
 termination_by structural e
 
@@ -83,18 +157,7 @@ theorem scopedValues_append {nr nt ne nv} : ∀ {vs ws : List Val}, scopedValues
   | [], _, _, h => h
   | _ :: _, _, h, g => ⟨h.1, scopedValues_append h.2 g⟩
 
-theorem scopedValues_of_forall {nr nt ne nv} : ∀ {vs : List Val}, (∀ v ∈ vs, v.SourceScoped nr nt ne nv) →
-    scopedValues nr nt ne nv vs
-  | [], _ => trivial
-  | v :: vs, h => ⟨h v (by simp), scopedValues_of_forall (fun w hw => h w (by simp [hw]))⟩
 
-theorem scopedValues_forall {nr nt ne nv} : ∀ {vs : List Val}, scopedValues nr nt ne nv vs →
-    ∀ v ∈ vs, v.SourceScoped nr nt ne nv
-  | [], _, _, hv => by cases hv
-  | _ :: _, h, v, hv => by
-    rcases List.mem_cons.mp hv with rfl | hv
-    · exact h.1
-    · exact scopedValues_forall h.2 v hv
 
 theorem boundVars_scoped {nr nt ne} (n nv : Nat) : scopedValues nr nt ne (nv + n) (boundVars n) :=
   scopedValues_of_forall (fun v hv => by
@@ -123,24 +186,7 @@ theorem Exprs.argValues_scoped {nr nt ne nv : Nat} {args : Exprs}
       exact ⟨by show _ < _; omega, Exprs.argValues_scoped hs.2 k (Nat.le_of_lt hrest)⟩
 termination_by structural args
 
-theorem fieldAt_mem {α : Type} : ∀ {i : Nat} {ps : List Nat} {vs : List α} {v : α}, fieldAt i ps vs = some v → v ∈ vs
-  | _, _ :: _, _ :: _, _, h => by
-    simp only [fieldAt] at h
-    split at h
-    · cases h; simp
-    · exact List.mem_cons_of_mem _ (fieldAt_mem h)
-  | _, [], _, _, h => by simp [fieldAt] at h
-  | _, _ :: _, [], _, h => by simp [fieldAt] at h
 
-theorem recordFields_scoped {nr nt ne nv n ps vs} (h : scopedValues nr nt ne nv vs) :
-    scopedValues nr nt ne nv (recordFields n ps vs (.const .unit)) := by
-  apply scopedValues_of_forall
-  intro v hv
-  simp only [recordFields, List.mem_map] at hv
-  obtain ⟨i, _, rfl⟩ := hv
-  cases hf : fieldAt i ps vs with
-  | none => trivial
-  | some w => exact scopedValues_forall h w (fieldAt_mem hf)
 
 theorem scopedTypes_shiftTs {nr nt ne nv} (k : Nat) {ts : List Ty} (h : scopedTypes nr nt ne nv ts) :
     scopedTypes nr nt ne (nv + k) (shiftTs k ts) := by
@@ -246,7 +292,7 @@ theorem recordUpdateValues_scoped_ranges {nt ne nv c n positions m} (hpos : posi
   obtain ⟨i, hi, rfl⟩ := hv
   cases hf : fieldAt i positions (boundVars m) with
   | some w =>
-    have hw := scopedValues_forall (boundVars_scoped (nr := nr) (nt := nt) (ne := ne) m nv) w (fieldAt_mem hf)
+    have hw := scopedValues_forall (boundVars_scoped (nr := nr) (nt := nt) (ne := ne) m nv) w (fieldAt_mem_scopedProof hf)
     have := Val.SourceScoped.shift (k := (recordUpdatePattern c n positions).binders) (c := 0) (Nat.zero_le _) hw
     simpa only [shiftIndex_add] using this
   | none =>
@@ -529,18 +575,29 @@ mutual
     | .E_NegInteger32 _ | .E_NegFloat32 | .E_Unit => trivial
     | .E_Block hb => exact HasBlockQ.scoped_ranges (nr := nr) hb hs
     | .E_Paren he => simp only [desugarExpr]; exact HasTypeQ.scoped_ranges (nr := nr) he (by simpa [Expr.Scoped] using hs)
-    | .E_ConCall (args := args) _ _ _ _ _ hargs _ =>
-      have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
-      simp only [desugarExpr, sequence]
-      have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-      refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-        ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, by simpa using boundVars_scoped _ Γ.length⟩)
-    | .E_Record (args := args) _ _ _ _ _ hargs _ =>
-      have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
-      simp only [desugarExpr, sequence]
-      have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-      refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-        ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩)
+    | .E_ConCall (c := c) (cd := cd) (ts := ts) (args := args) _ _ _ _ _ hargs _ =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        simp only [desugarExpr, hfv]
+        exact ⟨hs.1, Exprs.fieldValues_scoped hs.2 hfv⟩
+      | none =>
+        have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
+        simp only [desugarExpr, hfv, sequence]
+        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, by simpa using boundVars_scoped _ Γ.length⟩)
+    | .E_Record (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ hargs _ =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        simp only [desugarExpr, hfv]
+        exact ⟨hs.1, recordFields_scoped (Exprs.fieldValues_scoped hs.2 hfv)⟩
+      | none =>
+        have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
+        simp only [desugarExpr, hfv, sequence]
+        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1,
+            recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩)
     | .E_RecordUpdate (args := args) (positions := positions) _ _ _ hpos _ hbase hargs _ _ _ _ _ =>
       have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2.2
       have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
@@ -553,12 +610,18 @@ mutual
       refine ⟨show _ < _ by omega, trivial, ⟨?_, ?_⟩, trivial⟩
       · exact scopedTypes_shiftTs' (by omega) hs.1
       · exact recordUpdateValues_scoped'_ranges (nv := Γ.length + 1) (hl2.trans hl.symm) (by omega)
-    | .E_RecordRefined (args := args) _ _ _ _ _ _ hargs _ _ =>
-      have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
-      simp only [desugarExpr, sequence]
-      have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-      refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
-        ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩)
+    | .E_RecordRefined (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ _ hargs _ _ =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        simp only [desugarExpr, hfv]
+        exact ⟨hs.1, recordFields_scoped (Exprs.fieldValues_scoped hs.2 hfv)⟩
+      | none =>
+        have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2
+        simp only [desugarExpr, hfv, sequence]
+        have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
+        refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
+          ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1,
+            recordFields_scoped (by simpa using boundVars_scoped _ Γ.length)⟩)
     | .E_RecordUpdateRefined (args := args) (positions := positions) _ _ _ _ hpos _ hbase hargs _ _ _ _ _ _ =>
       have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2.2
       have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm

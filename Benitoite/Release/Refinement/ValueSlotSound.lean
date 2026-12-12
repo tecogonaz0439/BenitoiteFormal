@@ -18,6 +18,93 @@ theorem measured_sound_cs {s cs m a b ν η} (hm : measured s m = true)
   apply measured_sound hm
   cases s <;> first | exact h | contradiction
 
+theorem fieldRelation_data_dataSeeG {cs : List ConName} {i : Nat} {u : Term}
+    {ν : ObservationEnv} {η : ObservationEnvModel}
+    (hr : (predBind ν (fieldRelation .data cs none (.var i) u)).interpret η = true) :
+    dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u) := by
+  rw [fieldRelation_bind] at hr
+  simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true] at hr
+  exact (Observation.structEq_spec _ _).mp hr.2
+
+theorem chainResult_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
+    {η : ObservationEnvModel} (hchain : chainResult i t = some .data)
+    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
+    dataSeeG η (termBind ν t) = dataSeeG η (termBind ν (replaceTerm i u t)) := by
+  cases t with
+  | var j =>
+    have hj : j = i := by
+      by_cases hj : j = i
+      · exact hj
+      · simp [chainResult, hj] at hchain
+    subst hj
+    simpa [replaceTerm, image] using hr
+  | field r w =>
+    have hu : chainResult i w = some .data := by
+      cases hc : chainResult i w with
+      | none => simp [chainResult, hc] at hchain
+      | some s =>
+        cases s with
+        | data => rfl
+        | _ => simp [chainResult, hc] at hchain
+    have hrres : r.result = .data := by
+      simp only [chainResult, hu] at hchain
+      exact Option.some.inj hchain
+    calc dataSeeG η (termBind ν (.field r w))
+        = (dataSeeG η (termBind ν w)).projectField r := by
+          simp only [termBind_field]
+          exact dataSeeG_field_data hrres
+      _ = (dataSeeG η (termBind ν (replaceTerm i u w))).projectField r := by
+          rw [chainResult_dataSeeG hu hr]
+      _ = dataSeeG η (termBind ν (replaceTerm i u (.field r w))) := by
+          simp only [replaceTerm, termBind_field]
+          exact (dataSeeG_field_data hrres).symm
+  | _ => simp [chainResult] at hchain
+  termination_by t
+
+theorem dataPosition_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
+    {η : ObservationEnvModel} (hpos : dataPosition i t = true)
+    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
+    dataSeeG η (termBind ν t) = dataSeeG η (termBind ν (replaceTerm i u t)) := by
+  simp only [dataPosition, Bool.or_eq_true] at hpos
+  rcases hpos with hfree | hchain
+  · rw [replaceTerm_free hfree]
+  · exact chainResult_dataSeeG (of_decide_eq_true hchain) hr
+
+theorem chainResult_observeAs {i : Nat} {u t : Term} {s : «Sort»}
+    {ν : ObservationEnv} {η : ObservationEnvModel}
+    (hchain : chainResult i t = some s) (hs : s ≠ .data)
+    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
+    observeAs η s (termBind ν t) = observeAs η s (termBind ν (replaceTerm i u t)) := by
+  cases t with
+  | var j =>
+    by_cases hj : j = i
+    · have hsd : s = .data := by
+        have h2 : chainResult i (.var j) = some .data := by simp [chainResult, hj]
+        rw [h2] at hchain
+        exact (Option.some.inj hchain).symm
+      exact absurd hsd hs
+    · simp [chainResult, hj] at hchain
+  | field r w =>
+    have hu : chainResult i w = some .data := by
+      cases hc : chainResult i w with
+      | none => simp [chainResult, hc] at hchain
+      | some s' =>
+        cases s' with
+        | data => rfl
+        | _ => simp [chainResult, hc] at hchain
+    have hrres : r.result = s := by
+      simp only [chainResult, hu] at hchain
+      exact Option.some.inj hchain
+    have hrne : r.result ≠ .data := fun hh => hs (hrres.symm.trans hh)
+    rw [← hrres]
+    have hrep : replaceTerm i u (.field r w) = .field r (replaceTerm i u w) := by
+      simp [replaceTerm, termBind_field]
+    rw [hrep]
+    simp only [termBind_field]
+    rw [observeAs_field_result hrne, observeAs_field_result hrne,
+      chainResult_dataSeeG hu hr]
+  | _ => simp [chainResult] at hchain
+
 theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = true)
     (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret η = true) :
     integerAs η (termBind ν t) = integerAs η (termBind ν (replaceTerm i u t)) := by
@@ -51,6 +138,13 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
     | scale k a =>
         have he := integerPosition_sound hp hr
         simpa only [replaceTerm, termBind_scale, integerAs_eq_integerD, Term.interpret, Observation.integerD] using congrArg (fun x : Int => k * x) he
+    | field r u =>
+        have hp' : s = .data ∧ chainResult i (.field r u) = some .integer :=
+          of_decide_eq_true hp
+        obtain ⟨rfl, hchain⟩ := hp'
+        have hrSee := fieldRelation_data_dataSeeG hr
+        have hobs := chainResult_observeAs hchain (by decide) hrSee
+        simp only [integerAs, hobs]
     | _ => cases hp
   termination_by t
 
@@ -107,7 +201,22 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hs,ht⟩ := hp
         obtain ⟨rfl,hc⟩ := of_decide_eq_true hs
-        exact FieldAtom.sound (.constructorIs c hc) η (directPosition_relation ht hr)
+        have hrSee := fieldRelation_data_dataSeeG hr
+        have hSee : dataSeeG η (termBind ν t) =
+            dataSeeG η (termBind ν (replaceTerm i u t)) :=
+          dataPosition_dataSeeG ht hrSee
+        simp only [replacePred, predBind, Pred.interpret]
+        exact constructorIs_eq_of_dataSeeG_eq hSee c
+    | dataEq a b =>
+        simp only [Bool.and_eq_true] at hp
+        obtain ⟨⟨hs,ha⟩,hb⟩ := hp
+        obtain rfl : s = .data := of_decide_eq_true hs
+        have hrSee := fieldRelation_data_dataSeeG hr
+        have hSeeA := dataPosition_dataSeeG ha hrSee
+        have hSeeB := dataPosition_dataSeeG hb hrSee
+        simp only [replacePred, predBind, Pred.interpret, Pred.atomValue]
+        rw [hSeeA, hSeeB]
+        rfl
     | and p q | or p q =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hp,hq⟩ := hp

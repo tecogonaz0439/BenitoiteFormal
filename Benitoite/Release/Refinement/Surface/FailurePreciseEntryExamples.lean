@@ -227,6 +227,7 @@ elab "failure_entry% " "(" e:term ")" : term => do
   | .rfl .. => return e
   | .step value .. => return value
 
+
 /-! ## 交換試験の `translated` と対照
 
 `set_option cbv.maxSteps` を付けた件は、実入口の式を簡約する `cbv` の段数が既定の上限（100,000）を超えるので、
@@ -292,10 +293,10 @@ set_option cbv.maxSteps 2000000 in
 篩付きの `Pos{z | 0 < Pos.n(z)}` と篩なしの `Pos` の二通りに明示する。handle の節は受けた `error` を返し、関数の結果は
 `Pos{z | 0 < Pos.n(z)}` である。handle の失敗の型は raise の失敗の型と同じにする。
 
-交換の入力の字面どおり `bind p: Pos{z | 0 < Pos.n(z)} <- Pos(n: 1)` と書いた形は、失敗の型によらずこの束縛で拒否する。
-record の構築は値の式（`Expr.valueOf?`）でなく、欄の篩の宣言（`records`）を持たない record の構築の型は篩の無い `Pos`
-なので、束縛の注釈の義務 `0 < Pos.n(z)` は前提の無い問い合わせになり閉じない。そこで、失敗の型の判断は `p` を関数の
-引数 `p: Pos{z | 0 < Pos.n(z)}` とした形で確かめる。 -/
+交換の入力の字面どおり `bind p: Pos{z | 0 < Pos.n(z)} <- Pos(n: 1)` と書いた形では、record の構築が値の項として
+届くため、束縛の注釈の義務 `0 < Pos.n(z)` は値の項の代入で示せる。失敗の型が結果の型と一致する形は受理し、
+一致しない形は拒否する。その確かめは後半の字面の形の節に置く。失敗の型の判断は、束縛の形とは別に、`p` を関数の
+引数 `p: Pos{z | 0 < Pos.n(z)}` とした形でも確かめる。 -/
 
 private def posTy : Ty := .data "Pos" []
 private def posN : FieldRef := ⟨"Pos", "Pos", 0, .integer⟩
@@ -363,8 +364,11 @@ set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (accepts (handledParam positiveTy))
 set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (acceptsUncertified (handledParam positiveTy))
+-- 最後の問い合わせはゴールの連言に値の束縛の関係の反射 `dataEq v0 v0` を含む。
+-- この例の探索（`queryProof`）は登録の葉を持たないためその連言を示せず、
+-- 証明書なしでも受理する（上の受理の二行）一方で、探索の結果は偽になる。
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% (queriesProved (handledParam positiveTy) == [true, true, true, true])
+#guard failure_entry% (queriesProved (handledParam positiveTy) == [true, true, true, false])
 
 -- (b) 失敗の型を Pos とすれば、受けた error に篩が無く、節の戻り値の義務が閉じないので拒否する。
 set_option cbv.maxSteps 2000000 in
@@ -374,10 +378,13 @@ set_option cbv.maxSteps 2000000 in
 set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (errorPath (handledParam posTy) == [0, 0, 1])
 -- 閉じない問い合わせは節（handle の子の 1）の戻り値の義務で、前提は p の篩の一つだけである（error の事実は無い）。
+-- 二つ目は上の `dataEq v0 v0` を含む問い合わせであり、探索が葉を持たないため偽になる。
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% (queriesProved (handledParam posTy) == [true, true, false])
+#guard failure_entry% (queriesProved (handledParam posTy) == [true, false, false])
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% ((queryShapes (handledParam posTy)).getLast? == some (some ([0, 0, 1, 0, 0, 1, 0], 1)))
+example : (queryShapes (handledParam posTy)).getLast? =
+    some (some ([0, 0, 1, 0, 0, 1, 0], 1)) := by
+  cbv
 
 -- (c) 宣言の効果 Fail[Pos] の下で外へ出す形。失敗の型を篩付きにすれば Fail の型が等しくなく拒否し、篩なしなら受理する。
 set_option cbv.maxSteps 2000000 in
@@ -393,18 +400,21 @@ set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (acceptsUncertified (escapingParam posTy))
 #guard failure_entry% (failsIncluded [posTy] [posTy])
 
--- 字面の形: 束縛 `bind p: Pos{z | 0 < Pos.n(z)} <- Pos(n: 1)` の義務が前提なしの問い合わせになり、証明書の探索も
--- 閉じないので、(a)〜(c) の四通りをすべて拒否する。
+
+-- 字面の形: `Pos(n: 1)` は値として届くため、束縛 `bind p: Pos{z | 0 < Pos.n(z)} <- Pos(n: 1)` の義務は
+-- 前提なしの問い合わせとして残る一方、値の項を代入した示し方で閉じる。型の一致する
+-- handledLiteral positiveTy と escapingLiteral posTy は受理し、型の不一致のある
+-- handledLiteral posTy と escapingLiteral positiveTy は拒否する。
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% (rejects (handledLiteral positiveTy))
+#guard failure_entry% (accepts (handledLiteral positiveTy))
 set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (rejects (handledLiteral posTy))
 set_option cbv.maxSteps 2000000 in
 #guard failure_entry% (rejects (escapingLiteral positiveTy))
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% (rejects (escapingLiteral posTy))
+#guard failure_entry% (accepts (escapingLiteral posTy))
 set_option cbv.maxSteps 2000000 in
-#guard failure_entry% ((queryShapes (escapingLiteral posTy)).head? == some (some ([0, 0, 1, 0, 20], 0)))
+#guard failure_entry% ((queryShapes (escapingLiteral posTy)).head? == some (some ([0, 0, 1, 0], 0)))
 set_option cbv.maxSteps 2000000 in
 #guard failure_entry% ((queriesProved (escapingLiteral posTy)).head? == some false)
 

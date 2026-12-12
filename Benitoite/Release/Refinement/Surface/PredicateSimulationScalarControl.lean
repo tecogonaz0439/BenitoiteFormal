@@ -40,19 +40,34 @@ theorem Capture.closeTy_shiftMany (cap : Capture) (values : List Val) (a : Ty) :
 /-- 追加した管理用の捕捉を越えても、元の値の解析が返す構文は同じ値へ閉じる。 -/
 theorem SimpleValue.close_shiftMany {value} (simple : SimpleValue value) (cap : Capture) (values : List Val) :
     closeVal (cap.extendMany values) (value.rename (· + values.length)) = closeVal cap value := by
-  cases simple with
-  | var index => exact Capture.extendMany_env_old cap values index
-  | constant value => rfl
-  | con name types =>
+  have key : ∀ {l : List Val},
+      (∀ v ∈ l, closeVal (cap.extendMany values) (v.rename (· + values.length)) = closeVal cap v) →
+      closeVals (cap.extendMany values) (Val.renameList (· + values.length) l) = closeVals cap l := by
+    intro l hl
+    induction l with
+    | nil => rfl
+    | cons v vs ih =>
+      simp only [closeVals, Val.renameList]
+      rw [hl v List.mem_cons_self, ih (fun w hw => hl w (List.mem_cons_of_mem _ hw))]
+  match simple with
+  | .var index => exact Capture.extendMany_env_old cap values index
+  | .constant value => rfl
+  | .con hargs =>
     simp only [Val.rename,closeVal,Val.renameList,closeVals,List.map_map]
     congr 1
-    apply List.map_congr_left
-    intro a member
-    have renamed : renameTy (· + values.length) a = a.shiftV values.length 0 := by
-      rw [Ty.shiftV_eq_renameTy]
-      congr 1
-    change (cap.extendMany values).closeTy (renameTy (· + values.length) a) = _
-    rw [renamed,Capture.closeTy_shiftMany]
+    · apply List.map_congr_left
+      intro a member
+      have renamed : renameTy (· + values.length) a = a.shiftV values.length 0 := by
+        rw [Ty.shiftV_eq_renameTy]
+        congr 1
+      change (cap.extendMany values).closeTy (renameTy (· + values.length) a) = _
+      rw [renamed,Capture.closeTy_shiftMany]
+    · exact key (fun v hv => SimpleValue.close_shiftMany (hargs v hv) cap values)
+  | .list hargs =>
+    simp only [Val.rename,closeVal,Val.renameList,closeVals,List.map_map]
+    congr 1
+    exact key (fun v hv => SimpleValue.close_shiftMany (hargs v hv) cap values)
+termination_by structural simple
 
 theorem boundVars_succ (count : Nat) : boundVars (count+1) = .var count :: boundVars count := by
   simp [boundVars,List.range_succ,List.reverse_append]

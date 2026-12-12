@@ -579,6 +579,7 @@ private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
   | member k a r =>
     obtain ⟨hr,he⟩ := memberReady_mono h ha
     exact ⟨hr,by simp only [Pred.atomValue,observeAs,he]⟩
+  | dataEq a b => cases ha
   | constructorIs a c =>
     obtain ⟨hr,hi⟩ := patternTermReady_mono h ha (by intro k; cases k <;> decide)
     refine ⟨hr,?_⟩

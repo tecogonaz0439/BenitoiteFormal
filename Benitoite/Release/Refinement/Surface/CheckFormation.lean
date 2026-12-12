@@ -169,7 +169,7 @@ theorem constructorCheck_sound {q P Γ path t c} (hq : q.Sound P) (hΓ : CtxSupp
 def declaredPred (q : Input) (P : Refinement.Program) (C : TypeCtx) (Γ : Ctx) (self : Option Ty)
     (path : List Nat) : Pred → Bool
   | .truth | .falsity => true
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b =>
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
       declaredTerm q P C (Γ.declarationSelf self) (path ++ [0]) a &&
         declaredTerm q P C (Γ.declarationSelf self) (path ++ [1]) b
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ =>
@@ -185,7 +185,7 @@ theorem declaredPred_sound {q P C Γ self path p} (hq : q.Sound P) (hΓ : CtxSup
   have hs := hΓ.declarationSelf hself
   cases p <;> simp only [declaredPred, Bool.and_eq_true] at h
   case truth | falsity => trivial
-  case eq | le | lt | compare => exact ⟨declaredTerm_sound hq hs h.1, declaredTerm_sound hq hs h.2⟩
+  case eq | le | lt | compare | dataEq => exact ⟨declaredTerm_sound hq hs h.1, declaredTerm_sound hq hs h.2⟩
   case floatClass | decimalRepresented | charactersIn | member => exact declaredTerm_sound hq hs h
   case constructorIs a c => exact ⟨declaredTerm_sound hq hs h.1, constructorCheck_sound hq hs h.2⟩
   case and | or => exact ⟨declaredPred_sound hq hΓ hself h.1, declaredPred_sound hq hΓ hself h.2⟩

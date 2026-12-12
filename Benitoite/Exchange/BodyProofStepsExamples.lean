@@ -84,7 +84,7 @@ private def documents (doc : V19.StandardDocument) (row : Json)
     ("primitives", Json.arr #[primitive "List.getFront", primitive "%Integer.less.refined"]),
     ("effects", Json.arr #[]), ("dataDecls", toJson dataDecls)]
   let refs : V19.StdlibInput := ⟨fixture.group, fixture.name, [⟨"fn:100", fixedKey⟩], [], []⟩
-  let corpus := (document doc 22 row).setObjVal! "annotations" (Json.mkObj [("tailMatch", toJson [(0 : Nat), 0])])
+  let corpus := (document doc 23 row).setObjVal! "annotations" (Json.mkObj [("tailMatch", toJson [(0 : Nat), 0])])
   (corpus, document doc 10 builtinRow, document doc 10 (toJson refs))
 
 private def materialized (doc : V19.StandardDocument) (row : Json)

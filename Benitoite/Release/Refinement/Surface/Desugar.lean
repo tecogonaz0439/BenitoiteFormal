@@ -92,50 +92,107 @@ def directHeads : Exprs → List CallHead
   | .nil => []
   | .cons f fs => (directCallee f).getD (.app (.const .unit) []) :: directHeads fs
 
-/-- 脱糖が値をそのまま返す式の値。局所の名前・リテラル・符号付きリテラル・Unit・引数のない構成子と、
-それらを括弧で囲んだ式である。括弧の脱糖は中の式の脱糖と同じなので（01-12「Desugaring from the surface language」の括弧の行）、
-括弧の式は中の式と同じ値を持つ。 -/
-def Expr.valueOf? : Expr → Option Val
-  | .paren e => e.valueOf?
-  | .local i => some (.var i)
-  | .literal l => some (.const l.toConst)
-  | .negInt n => some (.const (.integer n.negValue))
-  | .negFloat x => some (.const (.float64 (-x).toBits))
-  | .negDecimal n scale => some (.const (.decimal (-n) scale))
-  | .negInteger8 n => some (.const (.integer8 (-Int.ofNat n)))
-  | .negInteger16 n => some (.const (.integer16 (-Int.ofNat n)))
-  | .negInteger32 n => some (.const (.integer32 (-Int.ofNat n)))
-  | .negFloat32 bits => some (.const (.float32 (bits ^^^ 0x80000000)))
-  | .unit => some (.const .unit)
-  | .nullCon c ts => some (.con c ts [])
-  | _ => none
+mutual
+  /-- 脱糖が値をそのまま返す式の値。局所の名前・リテラル・符号付きリテラル・Unit・引数のない構成子と、
+  全ての引数が欄の位置の値である構成子の呼出しと record の構成、それらを括弧で囲んだ式である。
+  括弧の脱糖は中の式の脱糖と同じなので（01-12「Desugaring from the surface language」の括弧の行）、
+  括弧の式は中の式と同じ値を持つ。構成子の呼出しと record の構成は、引数を束縛せずに構成した値を
+  そのまま返す形へ脱糖する（脱糖の節の構成子の呼出しと record の行）。 -/
+  def Expr.valueOf? : Expr → Option Val
+    | .paren e => e.valueOf?
+    | .local i => some (.var i)
+    | .literal l => some (.const l.toConst)
+    | .negInt n => some (.const (.integer n.negValue))
+    | .negFloat x => some (.const (.float64 (-x).toBits))
+    | .negDecimal n scale => some (.const (.decimal (-n) scale))
+    | .negInteger8 n => some (.const (.integer8 (-Int.ofNat n)))
+    | .negInteger16 n => some (.const (.integer16 (-Int.ofNat n)))
+    | .negInteger32 n => some (.const (.integer32 (-Int.ofNat n)))
+    | .negFloat32 bits => some (.const (.float32 (bits ^^^ 0x80000000)))
+    | .unit => some (.const .unit)
+    | .nullCon c ts => some (.con c ts [])
+    | .conCall c ts args => args.fieldValues?.map (fun vs => .con c ts vs)
+    | .record c ts positions args =>
+        args.fieldValues?.map (fun vs => .con c ts
+          (recordFields positions.length positions vs (.const .unit)))
+    | _ => none
 
-/-- リストのリテラルの要素の値。全ての要素が `valueOf?` の値のときだけ、ソース順の値の列を返す。 -/
-def Exprs.elementValues? : Exprs → Option (List Val)
-  | .nil => some []
-  | .cons e es => do
-      let v ← e.valueOf?
-      let vs ← es.elementValues?
-      pure (v :: vs)
+  /-- 構成子の呼出しと record の構成の欄の位置の値。`valueOf?` の値に加え、全ての要素が
+  `valueOf?` の値であるリストのリテラル（括弧で囲んでもよい）をリストの値とする。
+  呼び出しの引数の位置の値（`argValueOf?`）とは別に、欄の位置では構成した値をそのまま返す。 -/
+  def Expr.fieldValueOf? : Expr → Option Val
+    | .paren e => e.fieldValueOf?
+    | .list _ es => es.elementValues?.map .list
+    | .local i => some (.var i)
+    | .literal l => some (.const l.toConst)
+    | .negInt n => some (.const (.integer n.negValue))
+    | .negFloat x => some (.const (.float64 (-x).toBits))
+    | .negDecimal n scale => some (.const (.decimal (-n) scale))
+    | .negInteger8 n => some (.const (.integer8 (-Int.ofNat n)))
+    | .negInteger16 n => some (.const (.integer16 (-Int.ofNat n)))
+    | .negInteger32 n => some (.const (.integer32 (-Int.ofNat n)))
+    | .negFloat32 bits => some (.const (.float32 (bits ^^^ 0x80000000)))
+    | .unit => some (.const .unit)
+    | .nullCon c ts => some (.con c ts [])
+    | .conCall c ts args => args.fieldValues?.map (fun vs => .con c ts vs)
+    | .record c ts positions args =>
+        args.fieldValues?.map (fun vs => .con c ts
+          (recordFields positions.length positions vs (.const .unit)))
+    | _ => none
 
-/-- 呼び出しの引数の位置で、束縛せずにそのまま渡す値。`valueOf?` の値に加え、全ての要素が `valueOf?` の値である
-リストのリテラル（括弧で囲んでもよい）をリストの値とする。要素は効果を持たない値なので、リテラルを先に束縛しなくても
-評価の結果と効果は変わらない（`Exprs.elementValues_desugar`）。束縛と篩の導入の位置（`E_Refine`）では、リテラルは
-今までどおり `E_List`・`E_ListRefined` で要素を束縛する。 -/
+  /-- リストのリテラルの要素の値。全ての要素が `valueOf?` の値のときだけ、ソース順の値の列を返す。 -/
+  def Exprs.elementValues? : Exprs → Option (List Val)
+    | .nil => some []
+    | .cons e es => do
+        let v ← e.valueOf?
+        let vs ← es.elementValues?
+        pure (v :: vs)
+
+  /-- 構成子の呼出しと record の構成の引数の値の列。全ての引数が欄の位置の値のときだけ、
+  ソース順の値の列を返す。 -/
+  def Exprs.fieldValues? : Exprs → Option (List Val)
+    | .nil => some []
+    | .cons e es => do
+        let v ← e.fieldValueOf?
+        let vs ← es.fieldValues?
+        pure (v :: vs)
+end
+
+/-- 呼び出しの引数の位置で、束縛せずにそのまま渡す値。`valueOf?` の値（構成子の呼出しと
+record の構成を除く）に加え、全ての要素が `valueOf?` の値であるリストのリテラル（括弧で囲んでもよい）を
+リストの値とする。要素は効果を持たない値なので、リテラルを先に束縛しなくても評価の結果と効果は変わらない
+（`Exprs.elementValues_desugar`）。束縛と篩の導入の位置（`E_Refine`）では、リテラルは今までどおり
+`E_List`・`E_ListRefined` で要素を束縛する。構成子の呼出しと record の構成は、呼び出しの引数の位置では
+従来どおり束縛して渡す（欄の位置で値として読むのは `fieldValueOf?` の側である）。 -/
 def Expr.argValueOf? : Expr → Option Val
   | .paren e => e.argValueOf?
   | .list _ es => es.elementValues?.map .list
+  | .conCall _ _ _ => none
+  | .record _ _ _ _ => none
   | e => e.valueOf?
 
-/-- `valueOf?` の値は、引数の位置でも同じ値である。 -/
-theorem Expr.argValueOf_of_valueOf {e : Expr} {v : Val} (h : e.valueOf? = some v) : e.argValueOf? = some v := by
+/-- `valueOf?` と `argValueOf?` の両方が値を持つ式では、値は一致する。 -/
+theorem Expr.argValueOf_of_valueOf {e : Expr} {v w : Val}
+    (hv : e.argValueOf? = some w) (h : e.valueOf? = some v) : w = v := by
   cases e
   case paren e =>
-    simp only [Expr.valueOf?] at h
-    simp only [Expr.argValueOf?]
-    exact Expr.argValueOf_of_valueOf h
+    simp only [Expr.valueOf?, Expr.argValueOf?] at hv h
+    exact Expr.argValueOf_of_valueOf hv h
   case list => simp [Expr.valueOf?] at h
+  case conCall => simp [Expr.argValueOf?] at hv
+  case record => simp [Expr.argValueOf?] at hv
   all_goals simp_all [Expr.valueOf?, Expr.argValueOf?]
+termination_by structural e
+
+/-- `valueOf?` の値は、欄の位置でも同じ値である。 -/
+theorem Expr.fieldValueOf_of_valueOf {e : Expr} {v : Val} (h : e.valueOf? = some v) :
+    e.fieldValueOf? = some v := by
+  cases e
+  case paren e =>
+    simp only [Expr.valueOf?, Expr.fieldValueOf?] at h ⊢
+    exact Expr.fieldValueOf_of_valueOf h
+  case list => simp [Expr.valueOf?] at h
+  all_goals simp_all [Expr.valueOf?, Expr.fieldValueOf?]
 termination_by structural e
 
 
@@ -470,8 +527,10 @@ mutual
     -- 01-12「Calls」: T.C(e1,…,en) | let x1 ⇐ ⟦e1⟧ in … let xn ⇐ ⟦en⟧ in return C[T̄](x1,…,xn)
     -- 01-12「Records」: R(g1:e1,…,gn:en) | let x1 ⇐ ⟦e1⟧ in … let xn ⇐ ⟦en⟧ in
     -- return C_R[T̄](y1,…,yn)（yi は宣言の i 番目を書いた位置の xj）。
-    | .record c ts positions args => sequence (desugarExprs opPrim args)
-        (fun vs => .ret (.con c (shiftTs args.length ts) (recordFields positions.length positions vs (.const .unit))))
+    | .record c ts positions args => match args.fieldValues? with
+        | some vs => .ret (.con c ts (recordFields positions.length positions vs (.const .unit)))
+        | none => sequence (desugarExprs opPrim args)
+            (fun vs => .ret (.con c (shiftTs args.length ts) (recordFields positions.length positions vs (.const .unit))))
     -- 01-12「Records」: R(..e,g1:e1,…,gk:ek) | let r ⇐ ⟦e⟧ in let x1 ⇐ ⟦e1⟧ in …
     -- let xk ⇐ ⟦ek⟧ in match r { C_R(q1,…,qn) ⇒ return C_R[T̄](y1,…,yn) }
     -- （qi は書き換えるなら _、そうでなければ zi。Rust record と同じ）。
@@ -482,7 +541,9 @@ mutual
             (.match (.var args.length) [mkArm (recordUpdatePattern c n positions)
               (.ret (.con c (shiftTs (args.length + 1 + (recordUpdatePattern c n positions).binders) ts)
                 (recordUpdateValues c n positions (boundVars args.length))))]))
-    | .conCall c ts args => sequence (desugarExprs opPrim args) (fun vs => .ret (.con c (shiftTs args.length ts) vs))
+    | .conCall c ts args => match args.fieldValues? with
+        | some vs => .ret (.con c ts vs)
+        | none => sequence (desugarExprs opPrim args) (fun vs => .ret (.con c (shiftTs args.length ts) vs))
     -- 同節: e0(e1,…,en) | let y ⇐ ⟦e0⟧ in let x1 ⇐ ⟦e1⟧ in … let xn ⇐ ⟦en⟧ in y(x1,…,xn)
     -- 同表の直接の呼び出しは、値を保持して非値だけをソース順に束縛する。
     -- 元の値の同一性を依存する契約へ渡すためである。

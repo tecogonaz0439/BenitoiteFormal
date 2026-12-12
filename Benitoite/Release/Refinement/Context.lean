@@ -125,6 +125,9 @@ def Pred.Sorted (Γ : Ctx) (self : Option Ty) : Pred → Prop
   | .constructorIs a _ =>
       let Δ := match self with | none => Γ | some a => some a :: Γ
       a.HasSort Δ .data
+  | .dataEq a b =>
+      let Δ := match self with | none => Γ | some a => some a :: Γ
+      a.HasSort Δ .data ∧ b.HasSort Δ .data
   | .and p q | .or p q => Pred.Sorted Γ self p ∧ Pred.Sorted Γ self q
   | .not p => Pred.Sorted Γ self p
 

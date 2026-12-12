@@ -161,6 +161,7 @@ private theorem Pred.atom_bind_mono {p : Pred} {η ξ : ObservationEnvModel} (ν
     have hr := (memberReady_bind_mono ν h ha).1
     have he := (memberReady_bind_interpret_mono ν h ha).2
     exact ⟨hr,by simp only [predBind,Pred.atomValue,observeAs,he]⟩
+  | dataEq a b => cases ha
   | constructorIs a c =>
     obtain ⟨hr,hi⟩ := termReady_bind_mono ν h ha
     refine ⟨hr,?_⟩

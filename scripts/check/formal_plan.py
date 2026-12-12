@@ -2799,7 +2799,7 @@ def _test_merge(root):
     comparison = root / "coverage-versions"
     comparison.mkdir()
     files = {"named-all-corpus.json": dict(version=8, cases=[dict(name="closed")]),
-             "named-programs-corpus.json": dict(version=22, inputs=[dict(
+             "named-programs-corpus.json": dict(version=23, inputs=[dict(
                  group="golden", name="open", excluded=[], definitions=[], impls=[], constants=[])]),
              "named-programs-builtins.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
              "named-programs-stdlib.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
@@ -2833,7 +2833,7 @@ def _test_merge(root):
         save(comparison / filename, document)
     _comparison_sources("coverage-program", comparison, files.keys(), config)
     rows = reader["routing_entries"](comparison)
-    _require(rows[-1] == dict(pair, version=22, excluded=["Some(E0401)"], scopes={}, coverage=None),
+    _require(rows[-1] == dict(pair, version=23, excluded=["Some(E0401)"], scopes={}, coverage=None),
              "rejected input lost its scope or empty sidecar row")
     save(path, dict(files[path.name], inputs=list(reversed(files[path.name]["inputs"]))))
     reject("reordered rejected sidecar", "coverage sidecar order differs",
@@ -3055,8 +3055,8 @@ _ORIGINAL = dict(mode="program", target=None, variant="original")
 _PROOF_FIELDS = ("needed", "proved", "used", "unused", "undetermined", "unresolved",
                  "rejectedCertificates", "candidateKeyVariants", "aboveProductionLimit",
                  "comparisonLimitExceeded")
-_DOCUMENT_VERSIONS = {"corpus": 22, "table": 10, "coverage": 8, "coverage-program": 9,
-                      "proofQueries": 1, "proofResponses": 1}
+_DOCUMENT_VERSIONS = {"corpus": 23, "table": 10, "coverage": 8, "coverage-program": 9,
+                      "proofQueries": 2, "proofResponses": 2}
 _BUDGET_GENERATOR = Path("scripts/check/generate-budget.py")
 
 
@@ -7277,7 +7277,7 @@ def _test_generated_limit_exchange(root):
     base = dict(package="dep", name="base", ty=None, body="unit", effectiveProofSteps=2**64 - 1)
     outer = dict(base, package="root", name="outer", body=reference("base"), effectiveProofSteps=700)
 
-    def write(limit, version=22, constants=(base, outer)):
+    def write(limit, version=23, constants=(base, outer)):
         definitions = [dict(scope=dict(inScope=dict(surface=surface))) for surface in (limit, super_unit, method)]
         _write(files[0], dict(version=version, standardTable={}, inputs=[dict(
             key, definitions=definitions, constants=constants, impls=[dict(name="impl:1")],
@@ -7361,7 +7361,7 @@ def _test_generated_limit_exchange(root):
         reject(lambda: _exchange_inputs(files, config), "invalid constant effectiveProofSteps")
     write(function, constants=({k: v for k, v in base.items() if k != "effectiveProofSteps"}, outer))
     reject(lambda: _exchange_inputs(files, config, independent=True), "effectiveProofSteps is required")
-    print("corpus 22 and query limits: functions, methods, nested constants, partial applications, "
+    print("corpus 23 and query limits: functions, methods, nested constants, partial applications, "
           "inherited and fixed limits checked")
 
 
@@ -7385,7 +7385,7 @@ def _test_proof_driver(root, *, baseline=None):
                   proofExchange=dict(maxRounds=2, proofMultiplier=10),
                   timeoutSeconds={"namedPerInput": {"value": 2}})
     files = [root / (name + ".json") for name in ("corpus", "builtins", "stdlib")]
-    _write(files[0], dict(version=22, inputs=[
+    _write(files[0], dict(version=23, inputs=[
         dict(group=key["group"], name=key["input"], impls=[], constants=[], definitions=[
             dict(scope=dict(inScope=dict(surface=dict(
                 header=dict(proofSteps=None), implementation=None, method=None,
@@ -7423,7 +7423,7 @@ if len(args) == 5:
     if mode == "answerer-stopped":
         sys.exit(7)
     q = read(args[3])
-    response = dict(version=1, basis=q["basis"], round=q["round"],
+    response = dict(version=2, basis=q["basis"], round=q["round"],
                     queriesSha256=ref(Path(args[3]))["sha256"], responses=[
                     {field: row[field] for field in ("path", "index", "candidate")} |
                     dict(status="proved", reason=None, usedOperations=1, actions=[], certificate={})
@@ -7477,7 +7477,7 @@ if mode == "sort-only" and rows:
 qrounds = []
 if pending or n == 0:
     q = directory / "queries.json"
-    write(q, dict(version=1, basis=base, round=n+1, queryRows=rows))
+    write(q, dict(version=2, basis=base, round=n+1, queryRows=rows))
     qrounds.append(dict(round=n+1, queries=ref(q)))
 write(directory / "index.json", dict(version=1, runs=[dict(basis=base, rounds=qrounds)]))
 exchange = dict(basis=base, stage="failed" if reason else ("collected" if pending or not n else "rechecked"),
@@ -7648,7 +7648,7 @@ sys.exit(1 if reason else 0)
         _require("corpus exchange version differs" in str(error), "wrong version rejection")
     else:
         raise AssertionError("document version accepted as exchange version")
-    print("exchange version: corpus 21 rejected, corpus 22 required")
+    print("exchange version: corpus 22 rejected, corpus 23 required")
 
 
 class _test_small_memory_limits:
@@ -7704,9 +7704,9 @@ def _test_comparison_stops(root):
         proved_candidate = ordinary if stopped_candidate == related else related
         rows = [query(0, proved_candidate), query(1, stopped_candidate)]
         qfile = directory / "program" / "queries-1" / "queries.json"
-        _write(qfile, dict(version=1, basis=basis, round=1, queryRows=rows))
+        _write(qfile, dict(version=2, basis=basis, round=1, queryRows=rows))
         rfile = directory / "program" / "response-0-0.json"
-        _write(rfile, dict(version=1, basis=basis, round=1, queriesSha256=digest(qfile), responses=[
+        _write(rfile, dict(version=2, basis=basis, round=1, queriesSha256=digest(qfile), responses=[
             dict(path=[0, 0, 1, 0], index=0, candidate=proved_candidate, status="proved", reason=None,
                  usedOperations=proved_used, actions=[], certificate={}),
             dict(path=[0, 0, 1, 0], index=0, candidate=stopped_candidate, status="stopped",
@@ -8448,7 +8448,7 @@ import hashlib, json, os, sys
 from pathlib import Path
 query = Path(sys.argv[4])
 q = json.loads(query.read_bytes())
-response = dict(version=1, basis=q["basis"], round=q["round"],
+response = dict(version=2, basis=q["basis"], round=q["round"],
                 queriesSha256=hashlib.sha256(query.read_bytes()).hexdigest(),
                 responses=[dict(row, status="proved", reason=None, usedOperations=1, actions=[], certificate={})
                            for row in q["queryRows"]])
@@ -8476,7 +8476,7 @@ Path(sys.argv[5]).write_text(json.dumps(response))
         queries = input_dir / "program/queries-1"
         queries.mkdir(parents=True)
         query = queries / "queries.json"
-        _write(query, dict(version=1, basis=dict(key=dict(key, kind="program", name=None)), round=1,
+        _write(query, dict(version=2, basis=dict(key=dict(key, kind="program", name=None)), round=1,
                            queryRows=[dict(path=[0], index=position, candidate={})]))
         response = input_dir / "program/response-0-0.json"
         command = [str(solver), *map(str, files), str(query), str(response)]
@@ -9079,7 +9079,7 @@ def _test_program_scope(root):
                                                          implementation=None, method=None,
                                                          effectiveProofSteps=7))))
     documents = {
-        "corpus": dict(version=22, standardTable=identity,
+        "corpus": dict(version=23, standardTable=identity,
                        annotations={"tailMatch": [2, 0], "resultMatch": [4, 4]},
                        inputs=[dict(group=g, name=n, excluded=[], definitions=[definition], impls=[], constants=[])
                                for g, n in keys]),

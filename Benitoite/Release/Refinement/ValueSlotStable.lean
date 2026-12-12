@@ -42,6 +42,54 @@ private theorem retainableAt_free {s cs j p} (h : predFree j p = true) :
     retainableAt s cs j p = true := by
   cases p <;> simp only [retainableAt, h, ↓reduceIte]
 
+private theorem chainResult_eq_none_of_free {j : Nat} {t : Term}
+    (h : termFree j t = true) : chainResult j t = none := by
+  cases t with
+  | var k =>
+    have hk : k ≠ j := by
+      intro hk
+      subst hk
+      simp [termFree, Term.VarsIn] at h
+    simp [chainResult, hk]
+  | field r w =>
+    have hw : termFree j w = true := by
+      simp only [termFree, Term.VarsIn] at h ⊢
+      exact h
+    have ih := chainResult_eq_none_of_free hw
+    simp [chainResult, ih]
+  | _ => rfl
+  termination_by t
+
+theorem chainResult_replace {i j : Nat} {u t : Term} (hij : i ≠ j)
+    (hu : termFree j u = true) :
+    chainResult j (replaceTerm i u t) = chainResult j t := by
+  cases t with
+  | var k =>
+    by_cases hk : k = i
+    · subst hk
+      simp only [replaceTerm, termBind_var, image, ↓reduceIte, Option.getD_some]
+      rw [chainResult_eq_none_of_free hu]
+      simp [chainResult, hij]
+    · simp [replaceTerm, termBind_var, image, hk]
+  | field r w =>
+    have ih := chainResult_replace (t := w) hij hu
+    have hrep : replaceTerm i u (.field r w) = .field r (replaceTerm i u w) := by
+      simp [replaceTerm, termBind_field]
+    rw [hrep]
+    simp only [chainResult, ih]
+  | _ => simp [replaceTerm, chainResult]
+  termination_by t
+
+theorem dataPosition_replace {i j : Nat} {u t : Term} (hij : i ≠ j)
+    (hu : termFree j u = true) (ht : dataPosition j t = true) :
+    dataPosition j (replaceTerm i u t) = true := by
+  simp only [dataPosition, Bool.or_eq_true] at ht ⊢
+  rcases ht with hf | hchain
+  · exact Or.inl (termFree_replace hf hu)
+  · refine Or.inr ?_
+    rw [chainResult_replace hij hu]
+    exact hchain
+
 theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u = true)
     (ht : integerPosition s j t = true) : integerPosition s j (replaceTerm i u t) = true := by
   unfold integerPosition at ht
@@ -76,6 +124,29 @@ theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u =
         simp only [replaceTerm, termBind_scale]
         rw [integerPosition]
         split <;> simp_all [replaceTerm]
+    | field r w =>
+        have hp' : s = .data ∧ chainResult j (.field r w) = some .integer :=
+          of_decide_eq_true ht
+        obtain ⟨rfl, hchain⟩ := hp'
+        have h1 : chainResult j w = some .data := by
+          cases hc : chainResult j w with
+          | none => simp [chainResult, hc] at hchain
+          | some s' =>
+            cases s' with
+            | data => rfl
+            | _ => simp [chainResult, hc] at hchain
+        have hrres : r.result = .integer := by
+          simp only [chainResult, h1] at hchain
+          exact Option.some.inj hchain
+        have hchain2 : chainResult j (replaceTerm i u w) = some .data := by
+          rw [chainResult_replace hij hu]
+          exact h1
+        have hrep : replaceTerm i u (.field r w) = .field r (replaceTerm i u w) := by
+          simp [replaceTerm, termBind_field]
+        rw [hrep, integerPosition]
+        split
+        · rfl
+        · simp [chainResult, hchain2, hrres]
     | _ => cases ht
   termination_by t
 
@@ -100,9 +171,22 @@ theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u =
         simp only [replacePred, predBind]
         rw [retainableAt]
         split <;> simp_all [replaceTerm]
-    | charactersIn t lo hi | constructorIs t c =>
+    | charactersIn t lo hi =>
         simp only [Bool.and_eq_true] at hp
         have ht := directPosition_replace hij hu hp.2
+        simp only [replacePred, predBind]
+        rw [retainableAt]
+        split <;> simp_all [replaceTerm]
+    | constructorIs t c =>
+        simp only [Bool.and_eq_true] at hp
+        have ht := dataPosition_replace hij hu hp.2
+        simp only [replacePred, predBind]
+        rw [retainableAt]
+        split <;> simp_all [replaceTerm]
+    | dataEq a b =>
+        simp only [Bool.and_eq_true] at hp
+        have ha := dataPosition_replace hij hu hp.1.2
+        have hb := dataPosition_replace hij hu hp.2
         simp only [replacePred, predBind]
         rw [retainableAt]
         split <;> simp_all [replaceTerm]

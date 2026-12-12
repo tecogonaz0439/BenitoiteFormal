@@ -643,7 +643,7 @@ private def nicknameAccessor : Except String Bool := do
     let member := Pred.constructorIs field c
     Pred.or (.and result member) (.and (.not result) (.not member))
   let expected := Ty.refined optionString
-    (.and (agrees "con:235:0") (.and (agrees "con:235:1") .truth))
+    (.and (.and (agrees "con:235:0") (.and (agrees "con:235:1") .truth)) (.dataEq (.var 0) field))
   let core : CoreDef := {
     header := entryHeader ["value"] [.data "data:43" []] expected
     body := .matchC (.var 0) [.mk [⟨.con "con:43:0" [.wild, .wild, .var, .wild, .wild, .wild], [0]⟩]

@@ -57,27 +57,63 @@ mutual
     | .bind _ _ e rest | .discard e rest | .seq e rest | .bindPat _ _ _ e rest => SafeExpr e ∧ SafeBlock rest
 end
 
-theorem SafeExpr.of_value {expression value} (valued : expression.valueOf? = some value) :
-    SafeExpr expression := by
-  cases expression
-  case paren expression =>
-    simp only [SafeExpr]
-    exact SafeExpr.of_value (expression := expression) (by simpa only [Expr.valueOf?] using valued)
-  all_goals simp_all only [Expr.valueOf?,SafeExpr,reduceCtorEq]
-termination_by structural expression
+mutual
+  theorem SafeExpr.of_fieldValue {expression value} (valued : expression.fieldValueOf? = some value) :
+      SafeExpr expression := by
+    cases expression with
+    | paren expression =>
+      simp only [SafeExpr]
+      exact SafeExpr.of_fieldValue (expression := expression)
+        (by simpa only [Expr.fieldValueOf?] using valued)
+    | conCall c ts args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at valued
+      obtain ⟨vs, hvs, rfl⟩ := valued
+      simp only [SafeExpr]
+      exact SafeExprs.of_fieldValues hvs
+    | record c ts positions args =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at valued
+      obtain ⟨vs, hvs, rfl⟩ := valued
+      simp only [SafeExpr]
+      exact SafeExprs.of_fieldValues hvs
+    | list a es =>
+      simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at valued
+      obtain ⟨vs, hvs, rfl⟩ := valued
+      simp only [SafeExpr]
+      exact SafeExprs.of_elementValues hvs
+    | _ => simp_all only [Expr.fieldValueOf?, SafeExpr, reduceCtorEq]
+  termination_by structural expression
 
-theorem SafeExprs.of_elementValues {elements values} (valued : elements.elementValues? = some values) :
-    SafeExprs elements := by
-  cases elements with
-  | nil => trivial
-  | cons e es =>
-    cases hv : e.valueOf? with
-    | none => simp [Exprs.elementValues?, hv] at valued
-    | some v =>
-      cases ht : es.elementValues? with
-      | none => simp [Exprs.elementValues?, hv, ht] at valued
-      | some vs => exact ⟨SafeExpr.of_value hv, SafeExprs.of_elementValues ht⟩
-termination_by structural elements
+  theorem SafeExprs.of_fieldValues {elements values} (valued : elements.fieldValues? = some values) :
+      SafeExprs elements := by
+    cases elements with
+    | nil => trivial
+    | cons e es =>
+      cases hv : e.fieldValueOf? with
+      | none => simp [Exprs.fieldValues?, hv] at valued
+      | some v =>
+        cases ht : es.fieldValues? with
+        | none => simp [Exprs.fieldValues?, hv, ht] at valued
+        | some vs => exact ⟨SafeExpr.of_fieldValue hv, SafeExprs.of_fieldValues ht⟩
+  termination_by structural elements
+
+  theorem SafeExprs.of_elementValues {elements values} (valued : elements.elementValues? = some values) :
+      SafeExprs elements := by
+    cases elements with
+    | nil => trivial
+    | cons e es =>
+      cases hv : e.valueOf? with
+      | none => simp [Exprs.elementValues?, hv] at valued
+      | some v =>
+        cases ht : es.elementValues? with
+        | none => simp [Exprs.elementValues?, hv, ht] at valued
+        | some vs => exact ⟨SafeExpr.of_fieldValue (Expr.fieldValueOf_of_valueOf hv),
+            SafeExprs.of_elementValues ht⟩
+  termination_by structural elements
+end
+
+theorem SafeExpr.of_value {expression value} (valued : expression.valueOf? = some value) :
+    SafeExpr expression :=
+  SafeExpr.of_fieldValue (Expr.fieldValueOf_of_valueOf valued)
 
 /-- 引数の位置の値の式（括弧と、値の要素だけのリストのリテラルを含む）は、内部のパイプを含まない。 -/
 theorem SafeExpr.of_argValue {expression value} (valued : expression.argValueOf? = some value) :
@@ -91,6 +127,8 @@ theorem SafeExpr.of_argValue {expression value} (valued : expression.argValueOf?
     obtain ⟨vs, hvs, -⟩ := valued
     simp only [SafeExpr]
     exact SafeExprs.of_elementValues hvs
+  case conCall => simp [Expr.argValueOf?] at valued
+  case record => simp [Expr.argValueOf?] at valued
   all_goals exact SafeExpr.of_value (by simpa only [Expr.argValueOf?] using valued)
 termination_by structural expression
 

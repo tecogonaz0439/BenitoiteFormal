@@ -1,4 +1,4 @@
-"""corpus 22 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
+"""corpus 23 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
 
 範囲付きの原子と不透明型・組み込みの呼び出しの範囲の列・型表の範囲の変数と表のデータ・必須の判定の入力
 （scopeAcceptance）を、Rust の書き出しや Lean の脱糖から作らずに手で書く。原子の種類別（パス・endpoint）、
@@ -215,7 +215,7 @@ def stdlib_input(name):
 def fixtures():
     names = [("range-paths", PATH_CASES, WIDE), ("range-budget", BUDGET_CASES, ZERO)]
     return {
-        "corpus": {"version": 22, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
+        "corpus": {"version": 23, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
         "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
         "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,
@@ -513,7 +513,7 @@ class IntervalSurfaceVersionTests(unittest.TestCase):
 
     def test_current_surface_keeps_independent_analysis_and_evaluation(self):
         base = self.domain()
-        self.assertEqual(base['surfaceVersion'], 19)
+        self.assertEqual(base['surfaceVersion'], 20)
         for mode in ('analyze', 'eval'):
             result, report = self.run_interval(f'v19-{mode}', base, mode)
             self.assertIn(result.returncode, (0, 1), result.stderr)

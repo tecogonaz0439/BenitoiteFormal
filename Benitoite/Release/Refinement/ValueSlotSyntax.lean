@@ -22,12 +22,23 @@ def measured (s : «Sort») (m : Measure) : Bool :=
   | .list, .listLength | .bytes, .bytesLength | .map, .mapSize | .set, .setSize => true
   | _, _ => false
 
+/-- スロット（`data` の項）を根とする欄の射影の列の、最終結果の sort。 -/
+def chainResult (i : Nat) : Term → Option «Sort»
+  | .var j => if j = i then some .data else none
+  | .field r u => match chainResult i u with
+    | some .data => some r.result | _ => none
+  | _ => none
+
+def dataPosition (i : Nat) (t : Term) : Bool :=
+  termFree i t || decide (chainResult i t = some .data)
+
 def integerPosition (s : «Sort») (i : Nat) (t : Term) : Bool :=
   if termFree i t then true else match t with
   | .var j => decide (j = i ∧ s = .integer)
   | .measure m (.var j) => decide (j = i) && measured s m
   | .add a b => integerPosition s i a && integerPosition s i b
   | .neg a | .scale _ a => integerPosition s i a
+  | .field r u => decide (s = .data ∧ chainResult i (.field r u) = some .integer)
   | _ => false
 
 def directPosition (i : Nat) (t : Term) : Bool :=
@@ -42,7 +53,8 @@ def retainableAt (s : «Sort») (cs : List ConName) (i : Nat) (p : Pred) : Bool 
   | .compare r _ a b => decide (r = s ∧ FieldRelation.Scalar s) && directPosition i a && directPosition i b
   | .charactersIn t _ _ => decide (s = .string) && directPosition i t
   | .floatClass w _ t => decide (s = match w with | .binary32 => .float32 | .binary64 => .float64) && directPosition i t
-  | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && directPosition i t
+  | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && dataPosition i t
+  | .dataEq a b => decide (s = .data) && dataPosition i a && dataPosition i b
   | .and p q | .or p q => retainableAt s cs i p && retainableAt s cs i q
   | .not p => retainableAt s cs i p
   | _ => false

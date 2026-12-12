@@ -125,7 +125,7 @@ def input_expected(state, phases=(), skipped=0, definitions=1):
 
 
 def corpus(profile, definitions):
-    return dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=19,
+    return dict(kind='interval-corpus', version=INTERVAL_EXCHANGE_VERSION, surfaceVersion=20,
                 traversalVersion=1, profile=profile, inputs=[input_of(d) for d in definitions])
 
 

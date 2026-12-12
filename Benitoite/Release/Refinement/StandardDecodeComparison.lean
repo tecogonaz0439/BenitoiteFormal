@@ -35,7 +35,7 @@ private theorem comparison_fact (left right : Int) :
   by_cases hlt : left < right <;> by_cases heq : left = right <;> by_cases hle : left ≤ right
   all_goals simp +decide [comparisonPredicate,boolCond,Pred.open,predBind,termBind,termBind?,
     Pred.evalClosed,Pred.evalWith,Pred.atomReady,Pred.atomValue,constructedComparison,envelopeTerm,pairField,loField,hiField,bindSlots,slotBind,varsInSlot,varsInSlots,observeSlots,termReady,Term.observe,
-    Term.interpret,interpretFieldSlot,integerAs,observeAs,Observation.sort,Observation.compare,
+    Term.interpret,interpretPath,interpretPathSlot,projectPath,integerAs,observeAs,Observation.sort,Observation.compare,
     Pred.WF,Pred.VarsIn,Pred.Sorted,Term.HasSort,Term.Shape,Term.References,Term.VarsIn,
     Comparison.fromEqLt,hlt,heq,hle,beq_iff_eq]
   all_goals first | omega | (rw [beq_eq_false_iff_ne.mpr heq]; rfl)

@@ -63,7 +63,8 @@ def slotOnlyTerm (i : Nat) : Term → Bool
 /-- 述語の全ての項で `slotOnlyTerm` が成り立つか。 -/
 def slotOnlyPred (i : Nat) : Pred → Bool
   | .truth | .falsity => true
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b => slotOnlyTerm i a && slotOnlyTerm i b
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
+    slotOnlyTerm i a && slotOnlyTerm i b
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _
   | .constructorIs a _ => slotOnlyTerm i a
   | .and p q | .or p q => slotOnlyPred i p && slotOnlyPred i q
@@ -278,7 +279,7 @@ def report (scan : ScanResult) (_multiplier : Nat) : Except String Report :=
   scan.bodies.foldlM scanBody {errors, incomplete}
 
 def roundDocument (basis : Basis) (round : Nat) (report : Report) : Json :=
-  Json.mkObj [("version", toJson (1 : Nat)), ("basis", toJson basis),
+  Json.mkObj [("version", toJson (2 : Nat)), ("basis", toJson basis),
     ("round", toJson round), ("queryRows", Json.arr (report.rows.map (·.query)))]
 
 def document (basis : Basis) (report : Report) : Json := roundDocument basis 1 report
@@ -292,6 +293,7 @@ def writeArtifact (directory : System.FilePath) (name : String) (value : Json) :
 
 def writeIndex (directory : System.FilePath) (basis : Basis) (rounds : List Json) : IO Unit := do
   let entry := Json.mkObj [("basis", toJson basis), ("rounds", toJson rounds)]
+  -- 索引は照会・応答の文書とは別の包み形式であり、版 1 のままである。
   let index := Json.mkObj [("version", toJson (1 : Nat)), ("runs", Json.arr #[entry])]
   IO.FS.createDirAll directory
   IO.FS.writeFile (directory / "index.json") (index.pretty ++ "\n")

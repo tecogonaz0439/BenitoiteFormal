@@ -596,7 +596,7 @@ structure CorpusDocument where
   annotations : Option Json
   inputs : List Input
 
-/-- corpus 22 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
+/-- corpus 23 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
 （設計書 07-04「Exchange format versions」）。 -/
 def readCorpus (expected : StandardStatic.Identity) (j : Json) : Except String CorpusDocument := do
   let header ← readHeader expected "corpus" j

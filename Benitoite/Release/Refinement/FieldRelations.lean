@@ -1,5 +1,7 @@
 import Benitoite.Release.Refinement.PathFacts
 import Benitoite.Release.Refinement.FieldRelationSyntax
+import Benitoite.Release.Refinement.BuiltinSchema
+import Benitoite.Release.Refinement.CertificateEntails
 
 /-! # 欄の値と測度に関する観測の一致 -/
 namespace Benitoite.Release.Refinement
@@ -99,12 +101,24 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
       simp only [constructorFieldRelation, List.foldr_cons, Pred.evalWith, hc] at *
       rw [ih]
 
+theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
+    (hsee : dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b) :
+    Entails [] (.dataEq a b) := by
+  have he : predEq (.dataEq a b) (.dataEq a b) = true := (predEq_spec _ _).mpr rfl
+  have hcheck : (Certificate.leaf ⟨.dataEq a b, .dataEqClosed, [a, b], []⟩).check []
+      (.dataEq a b) = true := by
+    simp [Certificate.check, PreparedLeaf.checkRaw, BuiltinSchema.candidates, ha, hb, he,
+      (BuiltinSchema.observationEq_spec _ _).mpr hsee]
+  exact Certificate.sound hcheck
+
 /-- 全ての測度は同じ観測から同じ整数射影を得る。部分評価の成功を仮定しない。 -/
 theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Measure}
     {a b : Term} {o : Observation}
     (ha : a.Closed) (hb : b.Closed)
     (oa : a.observe (fun _ => none) = some o) (ob : b.observe (fun _ => none) = some o)
-    (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none) :
+    (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none)
+    (hsee : m = none → s = .data →
+      dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b) :
     Entails [] (fieldRelation s cs m a b) := by
   have evaluated (p : Pred) (hs : p.Sorted [] none) (he : p.evalWith (fun _ => none) = some true) :
       Entails [] p :=
@@ -138,7 +152,10 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
             (Observation.scalar_eq_refl (by simp [hos]))))
           (.and_intro (.measured ha hb oa ob) (.measured ha hb oa ob))
     | list | bytes | map | set => exact .measured ha hb oa ob
-    | data => exact evaluated _ sorted (constructorFieldRelation_eval oa ob hos)
+    | data =>
+        exact Entails.and_intro
+          (evaluated _ sorted.1 (constructorFieldRelation_eval oa ob hos))
+          (dataEq_entails_closed ha hb (hsee rfl rfl))
     | target k => exact .truth
 
 end Benitoite.Release.Refinement

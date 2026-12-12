@@ -1,0 +1,24 @@
+{"version": 1,
+ "runs":
+ [{"rounds":
+   [{"round": 1,
+     "queries":
+     {"sha256":
+      "22d7ca8b4cdbcb070b32f095baf2c58fcf811a9350e5855cd63d90ecb43e2ace",
+      "path": "queries.json",
+      "bytes": 16004}}],
+   "basis":
+   {"stdlibSha256":
+    "36d21690c7db82ff5ae17310535e78f8167b7e2f26a90c00b5e63ff49614f1f9",
+    "proofSteps": {"value": 100000, "source": "--proof-steps"},
+    "proofMultiplier": 10,
+    "key":
+    {"name": null,
+     "kind": "program",
+     "input": "d04-r11-makebox",
+     "group": "golden"},
+    "entry": {"variant": "original", "target": null, "mode": "program"},
+    "corpusSha256":
+    "b7efd6c8de490dd2c839ad7ca673e34f70db48da8cfab35df114be193e5aea79",
+    "builtinsSha256":
+    "7c7c3e2cc14fb4d2221e18f2c6d160e5e679665d5a089382a57f8cdeea6965a4"}}]}

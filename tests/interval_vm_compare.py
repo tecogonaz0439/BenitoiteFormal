@@ -252,7 +252,7 @@ def exercise(runner, directory, cli):
     for site in sites:
         row = entries[site['key'][0]][int(site['key'][1])]
         assert row['span'] == site['span'] and row['expression'] == site['expression'] and row['acquired']
-    corpus = dict(kind='interval-corpus', version=source.INTERVAL_EXCHANGE_VERSION, surfaceVersion=19, traversalVersion=1,
+    corpus = dict(kind='interval-corpus', version=source.INTERVAL_EXCHANGE_VERSION, surfaceVersion=20, traversalVersion=1,
                   profile='domain', inputs=[original])
     report = runner.invoke('vm-closed', 'eval', corpus, 0)
     assert report['comparedCount'] == str(len(SPECS)) and report['excludedCount'] == '0'

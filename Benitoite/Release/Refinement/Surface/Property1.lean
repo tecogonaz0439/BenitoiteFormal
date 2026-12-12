@@ -48,16 +48,24 @@ mutual
     | .E_Unit => exact .C_Return (.V_Const trivial)
     | .E_Block hb => exact HasBlockQ.desugar hb hR hA
     | .E_Paren he => simp only [desugarExpr]; exact HasTypeQ.desugar he hR hA
-    | .E_ConCall (as := as) (args := args) hc hn hk hw ha hargs hvals =>
-      have hms := HasTypesQ.desugar hargs hR hA
-      have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
-      simp only [desugarExpr, sequence, hms.length, hl]
-      refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
-        (ha.declared.sameTypes hR.types)
-      have ha' := (ha.sameTypes hR.types).under as
-      simp only [Ty.shiftV, shiftVTys_eq_map] at ha' ⊢
-      exact .V_Con (hR.cons ▸ hc) (by simp [shiftTs, hn]) (hk.sameTypes hR.types |>.shift _ _) hw
-        (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using ha')
+    | .E_ConCall (c := c) (cd := cd) (ts := ts) (as := as) (args := args) hc hn hk hw ha hargs hvals =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        have hvv : (Expr.conCall c ts args).valueOf? = some (.con c ts vs) := by
+          simp [Expr.valueOf?, hfv]
+        rw [desugar_valueOf hvv]
+        exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p) (.E_ConCall hc hn hk hw ha hargs hvals) hR hA
+          (Expr.fieldValueOf_of_valueOf hvv))) (Eff.covers_empty _ _ _)
+      | none =>
+        have hms := HasTypesQ.desugar hargs hR hA
+        have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
+        simp only [desugarExpr, hfv, sequence, hms.length, hl]
+        refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
+          (ha.declared.sameTypes hR.types)
+        have ha' := (ha.sameTypes hR.types).under as
+        simp only [Ty.shiftV, shiftVTys_eq_map] at ha' ⊢
+        exact .V_Con (hR.cons ▸ hc) (by simp [shiftTs, hn]) (hk.sameTypes hR.types |>.shift _ _) hw
+          (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using ha')
     | .E_List (as := as) ha hes hvals =>
       have hms := HasTypesQ.desugar hes hR hA
       simp only [desugarExpr, sequence, hms.length]
@@ -160,16 +168,25 @@ mutual
       exact .C_Let (HasTypeQ.desugar he hR hA)
         (.C_Use (.V_Var (by simp [Ctx.extend, Ty.shiftV]) (by intro b t e; simp [Ty.core]))
           hres (HasBlockQ.desugar hb hR hA) htest) (hd.sameTypes hR.types)
-    | .E_Record (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals =>
-      have hms := HasTypesQ.desugar hargs hR hA
-      have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
-      simp only [desugarExpr, sequence, hms.length, hl]
-      refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
-        (ha.declared.sameTypes hR.types)
-      have ha' := (ha.sameTypes hR.types).under as
-      simp only [Ty.shiftV, shiftVTys_eq_map] at ha' ⊢
-      exact .V_Con (hR.cons ▸ hc) (by simp [shiftTs, hn]) (hk.sameTypes hR.types |>.shift _ _) hw
-        (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using ha')
+    | .E_Record (c := c) (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        have hvv : (Expr.record c ts positions args).valueOf? =
+            some (.con c ts (recordFields positions.length positions vs (.const .unit))) := by
+          simp [Expr.valueOf?, hfv]
+        rw [desugar_valueOf hvv]
+        exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p) (.E_Record hc hn hk hw ha hargs hvals) hR hA
+          (Expr.fieldValueOf_of_valueOf hvv))) (Eff.covers_empty _ _ _)
+      | none =>
+        have hms := HasTypesQ.desugar hargs hR hA
+        have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
+        simp only [desugarExpr, hfv, sequence, hms.length, hl]
+        refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
+          (ha.declared.sameTypes hR.types)
+        have ha' := (ha.sameTypes hR.types).under as
+        simp only [Ty.shiftV, shiftVTys_eq_map] at ha' ⊢
+        exact .V_Con (hR.cons ▸ hc) (by simp [shiftTs, hn]) (hk.sameTypes hR.types |>.shift _ _) hw
+          (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using ha')
     | .E_ConValue (ps := ps) hc hn _ hnm hps _ hk hw ha hvals =>
       have ha' := ha.sameTypes hR.types
       simp only [desugarExpr]
@@ -846,22 +863,32 @@ mutual
         (.C_Return (.V_Sub hcon (hle.sameTypes hR.types) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
       simpa [Ty.shiftV_add, Eff.shiftV_add, List.length_map] using hres
     | .E_RecordRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (as := as) (args := args) (positions := positions)
-        _ hc hn hk hw ha hargs hvals hent =>
-      have hms := HasTypesQ.desugar hargs hR hA
-      have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
-      simp only [desugarExpr, sequence, hms.length, hl]
-      refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
-        (ha.declared.sameTypes hR.types)
-      have ha' := (ha.sameTypes hR.types).under as
-      rw [shiftV_refined] at ha' ⊢
-      have hd : Ty.Annotation P C (bindParams Γ as) ((Ty.data cd.data ts).shiftV as.length 0) :=
-        ⟨ha'.wf.1, ha'.sorted.1, ha'.declared.1⟩
-      simp only [Ty.shiftV, shiftVTys_eq_map] at hd ha' ⊢
-      have hcon := HasTypeVQ.V_Con (Ψ := StoreTy.empty) (Q := Q) (Φ := liftMany as.length Φ) (B := B)
-        (hR.cons ▸ hc) (by simp [hn]) (hk.sameTypes hR.types |>.shift _ _) hw
-        (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using hd)
-      exact .V_Refine (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using ha'.sorted.2)
-        (by simpa using ha'.wf.2.1) hent (by simpa [shiftTs] using hd.declared) (by simpa [shiftTs] using ha'.declared.2)
+        hrec hc hn hk hw ha hargs hvals hent =>
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        have hvv : (Expr.record c ts positions args).valueOf? =
+            some (.con c ts (recordFields positions.length positions vs (.const .unit))) := by
+          simp [Expr.valueOf?, hfv]
+        rw [desugar_valueOf hvv]
+        exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p)
+          (.E_RecordRefined hrec hc hn hk hw ha hargs hvals hent) hR hA
+          (Expr.fieldValueOf_of_valueOf hvv))) (Eff.covers_empty _ _ _)
+      | none =>
+        have hms := HasTypesQ.desugar hargs hR hA
+        have hl : args.length = as.length := (desugarExprs_length op args).symm.trans hms.length
+        simp only [desugarExpr, hfv, sequence, hms.length, hl]
+        refine sequence_typed hA storeEmpty_wf hms (.C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _))
+          (ha.declared.sameTypes hR.types)
+        have ha' := (ha.sameTypes hR.types).under as
+        rw [shiftV_refined] at ha' ⊢
+        have hd : Ty.Annotation P C (bindParams Γ as) ((Ty.data cd.data ts).shiftV as.length 0) :=
+          ⟨ha'.wf.1, ha'.sorted.1, ha'.declared.1⟩
+        simp only [Ty.shiftV, shiftVTys_eq_map] at hd ha' ⊢
+        have hcon := HasTypeVQ.V_Con (Ψ := StoreTy.empty) (Q := Q) (Φ := liftMany as.length Φ) (B := B)
+          (hR.cons ▸ hc) (by simp [hn]) (hk.sameTypes hR.types |>.shift _ _) hw
+          (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using hd)
+        exact .V_Refine (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using ha'.sorted.2)
+          (by simpa using ha'.wf.2.1) hent (by simpa [shiftTs] using hd.declared) (by simpa [shiftTs] using ha'.declared.2)
     | .E_RecordUpdateRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (n := n) (positions := positions) (as := as)
         (δ := δ) (args := args) _ hc hn hnc _ ha hbase hargs hal hvals hk hw hex hent =>
       have hms := HasTypesQ.desugar hargs hR hA

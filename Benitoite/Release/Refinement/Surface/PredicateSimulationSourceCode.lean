@@ -134,14 +134,32 @@ mutual
     | .block body, position, safe => source_block op position body safe
     | .conCall c ts args, position, safe => by
       have related := source_exprs op args safe
-      simp only [resolveExprWith,desugarExpr]
-      rw [resolveExprs_length]
-      exact Code.sequence related (fun _ => Code.refl _)
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        have hfv2 : (resolveExprsWith resolver args).fieldValues? = args.fieldValues? :=
+          resolveExprsWith_fieldValues rows p args
+        simp only [resolveExprWith, desugarExpr, hfv, hfv2]
+        exact Code.refl _
+      | none =>
+        have hfv2 : (resolveExprsWith resolver args).fieldValues? = none := by
+          rw [resolveExprsWith_fieldValues rows p args, hfv]
+        simp only [resolveExprWith, desugarExpr, hfv, hfv2]
+        rw [resolveExprs_length]
+        exact Code.sequence related (fun _ => Code.refl _)
     | .record c ts positions args, position, safe => by
       have related := source_exprs op args safe
-      simp only [resolveExprWith,desugarExpr]
-      rw [resolveExprs_length]
-      exact Code.sequence related (fun _ => Code.refl _)
+      cases hfv : args.fieldValues? with
+      | some vs =>
+        have hfv2 : (resolveExprsWith resolver args).fieldValues? = args.fieldValues? :=
+          resolveExprsWith_fieldValues rows p args
+        simp only [resolveExprWith, desugarExpr, hfv, hfv2]
+        exact Code.refl _
+      | none =>
+        have hfv2 : (resolveExprsWith resolver args).fieldValues? = none := by
+          rw [resolveExprsWith_fieldValues rows p args, hfv]
+        simp only [resolveExprWith, desugarExpr, hfv, hfv2]
+        rw [resolveExprs_length]
+        exact Code.sequence related (fun _ => Code.refl _)
     | .recordUpdate c ts n positions base args, position, safe => by
       have related := source_exprs op args safe.2
       simp only [resolveExprWith,desugarExpr]

@@ -35,7 +35,7 @@ def fieldRelation (s : «Sort») (cs : List ConName) (m : Option Measure) (a b :
     | .bytes => .eq (.measure .bytesLength a) (.measure .bytesLength b)
     | .map => .eq (.measure .mapSize a) (.measure .mapSize b)
     | .set => .eq (.measure .setSize a) (.measure .setSize b)
-    | .data => constructorFieldRelation cs a b
+    | .data => .and (constructorFieldRelation cs a b) (.dataEq a b)
     | .target _ => .truth
 
 /-- 測度の入力 sort と、data の空でない構成子列を照合する。対象の所属は列挙しない。 -/
@@ -67,7 +67,7 @@ theorem fieldRelation_sorted {Γ : Ctx} {s : «Sort»} {cs : List ConName} {m : 
       | data =>
           cases cs with
           | nil => exact False.elim (valid rfl)
-          | cons c cs => exact h.1.1
+          | cons c cs => exact h.2
       | target k => exact False.elim valid
 
 @[simp] theorem predicateIff_bind (ν : ObservationEnv) (p q : Pred) :

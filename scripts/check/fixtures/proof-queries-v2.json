@@ -1,0 +1,554 @@
+{"version": 2,
+ "round": 1,
+ "queryRows":
+ [{"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 0,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": true, "bindingMode": "related"}},
+  {"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 1,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": false, "bindingMode": "related"}},
+  {"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 2,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": true, "bindingMode": "ordinary"}},
+  {"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 3,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false, "closeValues": true, "bindingMode": "related"}},
+  {"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 4,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false,
+    "closeValues": false,
+    "bindingMode": "related"}},
+  {"sorts": ["integer"],
+   "productionLimit": 100000,
+   "priority": 5,
+   "premises":
+   [{"le":
+     {"right": {"var": {"index": 0}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 0}}}}],
+   "path": [0, 1, 1, 0, 0],
+   "index": 1,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 0}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver":
+       {"dataValue":
+        {"fields": [{"var": {"index": 0}}], "constructor": "con:43:0"}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false,
+    "closeValues": true,
+    "bindingMode": "ordinary"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 0,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": true, "bindingMode": "related"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 1,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": false, "bindingMode": "related"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 2,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": true, "closeValues": true, "bindingMode": "ordinary"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 3,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false, "closeValues": true, "bindingMode": "related"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 4,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false,
+    "closeValues": false,
+    "bindingMode": "related"}},
+  {"sorts": ["data", "integer"],
+   "productionLimit": 100000,
+   "priority": 5,
+   "premises":
+   [{"or":
+     {"right":
+      {"and":
+       {"right":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value":
+            {"dataValue":
+             {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+            "constructor": "con:43:0"}}}},
+        "left":
+        {"not":
+         {"argument":
+          {"constructorIs":
+           {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+      "left":
+      {"and":
+       {"right":
+        {"constructorIs":
+         {"value":
+          {"dataValue":
+           {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+          "constructor": "con:43:0"}},
+        "left":
+        {"constructorIs":
+         {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
+    {"dataEq":
+     {"right":
+      {"dataValue":
+       {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
+      "left": {"var": {"index": 0}}}},
+    {"le":
+     {"right": {"var": {"index": 1}},
+      "left": {"integer": {"value": -9223372036854775808}}}},
+    {"le":
+     {"right": {"integer": {"value": 9223372036854775807}},
+      "left": {"var": {"index": 1}}}}],
+   "path": [0, 2, 1, 1, 0, 0],
+   "index": 0,
+   "goal":
+   {"eq":
+    {"right": {"var": {"index": 1}},
+     "left":
+     {"field":
+      {"ref":
+       {"result": "integer",
+        "position": 0,
+        "owner": "data:43",
+        "constructor": "con:43:0"},
+       "receiver": {"var": {"index": 0}}}}}},
+   "dependsOn": [],
+   "comparisonLimit": 1000000,
+   "candidate":
+   {"operatorRelations": false,
+    "closeValues": true,
+    "bindingMode": "ordinary"}}],
+ "basis":
+ {"stdlibSha256":
+  "36d21690c7db82ff5ae17310535e78f8167b7e2f26a90c00b5e63ff49614f1f9",
+  "proofSteps": {"value": 100000, "source": "--proof-steps"},
+  "proofMultiplier": 10,
+  "key":
+  {"name": null,
+   "kind": "program",
+   "input": "d04-r11-makebox",
+   "group": "golden"},
+  "entry": {"variant": "original", "target": null, "mode": "program"},
+  "corpusSha256":
+  "b7efd6c8de490dd2c839ad7ca673e34f70db48da8cfab35df114be193e5aea79",
+  "builtinsSha256":
+  "7c7c3e2cc14fb4d2221e18f2c6d160e5e679665d5a089382a57f8cdeea6965a4"}}

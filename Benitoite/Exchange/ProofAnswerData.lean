@@ -174,7 +174,7 @@ private def decodeAnswer (entry : Entry) (row : Json) : Except String Answer := 
 
 def decode (basis : Basis) (round : Nat) (queryDigest : String) (report : Report)
     (document : Json) : Except String (Array Answer) := do
-  unless (← document.getObjValAs? Nat "version") == 1 &&
+  unless (← document.getObjValAs? Nat "version") == 2 &&
       (← document.getObjVal? "basis") == toJson basis &&
       (← document.getObjValAs? Nat "round") == round &&
       (← document.getObjValAs? String "queriesSha256") == queryDigest do
@@ -218,6 +218,7 @@ def read (basis : Basis) (index : System.FilePath) : IO (List AnswerRound) := do
   let index ← IO.FS.realPath index
   let some directory := index.parent | throw (IO.userError "answer index has no parent directory")
   let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile index))
+  -- 答案の索引は応答の文書とは別の包み形式であり、版 1 のままである。
   unless (← IO.ofExcept (doc.getObjValAs? Nat "version")) == 1 do
     throw (IO.userError "invalid answer index version")
   let runs ← IO.ofExcept (doc.getObjValAs? (List Json) "runs")

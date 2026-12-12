@@ -1,4 +1,4 @@
-"""corpus 22 の処置・辞書・説明・exit を、独立の期待コアと六入口で検査する。"""
+"""corpus 23 の処置・辞書・説明・exit を、独立の期待コアと六入口で検査する。"""
 import copy
 import json
 from pathlib import Path
