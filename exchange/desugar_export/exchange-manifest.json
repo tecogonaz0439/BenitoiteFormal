@@ -26337,6 +26337,50 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/refinement-and-chain-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-argument-match-call-accepted.bnt",
+      "definitions": 5,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 4
+      },
+      "coverage": {
+        "matches": 1,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 4
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-branch-call-accepted.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/refinement-div-product-accepted.bnt",
       "definitions": 1,
       "scopes": {
@@ -26361,6 +26405,167 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-else-if-chain-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-evaluated-argument-accepted.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-invariant-destination-accepted.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-invariant-destination-function-parameter.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-invariant-destination-later.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-invariant-destination-outside.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-invariant-destination-setter-run.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-lambda-after-evaluated-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-long-else-if-proof-steps-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-long-else-if-steps-exceeded.bnt",
+      "excluded": [
+        "Some(E0475)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-nested-bool-match-accepted.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 4,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-nested-if-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
     },
     {
       "group": "golden",
@@ -26393,6 +26598,32 @@
       "name": "testdata/types/refinement-pending-obligation.bnt",
       "excluded": [
         "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-threshold-else-if-proof-steps-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-threshold-else-if-steps-exceeded.bnt",
+      "excluded": [
+        "Some(E0475)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -27106,6 +27337,48 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/refinement-constructor-argument-accepted.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-constructor-argument-bind-accepted.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-constructor-argument-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/refinement-e0474-absent-local.bnt",
       "excluded": [
         "Some(E0474)",
@@ -27121,6 +27394,21 @@
       "group": "golden",
       "name": "testdata/types/refinement-e0474-argument.bnt",
       "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0474-block-exit-negative.bnt",
+      "excluded": [
+        "Some(E0474)",
+        "Some(E0474)",
+        "Some(E0474)",
         "Some(E0474)"
       ],
       "definitions": 0,
@@ -27229,18 +27517,6 @@
       "name": "testdata/types/refinement-e0474-slot-contravariant.bnt",
       "excluded": [
         "Some(E0474)",
-        "Some(E0474)"
-      ],
-      "definitions": 0,
-      "scopes": {},
-      "coverage": null,
-      "implementations": 0,
-      "surfaceChecks": 0
-    },
-    {
-      "group": "golden",
-      "name": "testdata/types/refinement-e0474-slot-inner.bnt",
-      "excluded": [
         "Some(E0474)"
       ],
       "definitions": 0,
@@ -27799,6 +28075,80 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/scope-at-expected-index-accepted.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/scope-at-expected-index-rejected.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/scope-at-projection-before-literal.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/scope-at-projection-before-run.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/scope-at-projection-before-widening.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/scope-at-two-projections-rejected.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/scope-effect-at-help.bnt",
       "excluded": [
         "Some(E0519)",
@@ -28162,6 +28512,448 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-accept.bnt",
+      "definitions": 9,
+      "scopes": {
+        "inScope": 9
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 2,
+      "surfaceChecks": 7
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-contravariant.bnt",
+      "definitions": 4,
+      "scopes": {
+        "inScope": 4
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 1,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-kind-mismatch.bnt",
+      "excluded": [
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-method-narrow-effect.bnt",
+      "excluded": [
+        "Some(E0711)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-method-own-range.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-overlap-fixed.bnt",
+      "excluded": [
+        "Some(E0702)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-overlap-top.bnt",
+      "excluded": [
+        "Some(E0702)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-run.bnt",
+      "definitions": 13,
+      "scopes": {
+        "inScope": 13
+      },
+      "coverage": {
+        "matches": 2,
+        "bindings": 0
+      },
+      "implementations": 3,
+      "surfaceChecks": 10
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-save-narrow-effect.bnt",
+      "excluded": [
+        "Some(E0519)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-supers.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-target-expr.bnt",
+      "excluded": [
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-target-nested.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-target-unused.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-top-head-open-range.bnt",
+      "excluded": [
+        "Some(E0705)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-two-ranges.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-type-param.bnt",
+      "excluded": [
+        "Some(E0345)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/closed-range-invalid-effect.bnt",
+      "excluded": [
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/closed-range-invalid-predicate.bnt",
+      "excluded": [
+        "Some(E0469)",
+        "Some(E0469)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/closed-range-invalid-type.bnt",
+      "excluded": [
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)",
+        "Some(E0520)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/closed-range-invariant-widen.bnt",
+      "excluded": [
+        "Some(E0401)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/closed-range-max-prefix.bnt",
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-dict-argument.bnt",
+      "definitions": 14,
+      "scopes": {
+        "inScope": 14
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 4,
+      "surfaceChecks": 10
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-run-range-value.bnt",
+      "definitions": 14,
+      "scopes": {
+        "inScope": 14
+      },
+      "coverage": {
+        "matches": 3,
+        "bindings": 0
+      },
+      "implementations": 3,
+      "surfaceChecks": 11
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-builtin-type-argument.bnt",
+      "definitions": 10,
+      "scopes": {
+        "inScope": 10
+      },
+      "coverage": {
+        "matches": 1,
+        "bindings": 0
+      },
+      "implementations": 2,
+      "surfaceChecks": 6
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-run-captured.bnt",
+      "definitions": 9,
+      "scopes": {
+        "inScope": 9
+      },
+      "coverage": {
+        "matches": 4,
+        "bindings": 0
+      },
+      "implementations": 1,
+      "surfaceChecks": 8
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/ranged-impl-refinement.bnt",
+      "definitions": 7,
+      "scopes": {
+        "inScope": 7
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 1,
+      "surfaceChecks": 5
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-alias-chain15.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-alias-chain6.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-alias-chain8.bnt",
+      "definitions": 4,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-alias-field-eq8.bnt",
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-big-record.bnt",
+      "definitions": 18,
+      "scopes": {
+        "accessor": 8,
+        "inScope": 10
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 10
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-slot-inner-closed.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-wrong-field-claim.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     }
   ],
   "routingManifest": "routing-manifest.json",
@@ -28254,7 +29046,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1197,
+        "matched": 1324,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,
