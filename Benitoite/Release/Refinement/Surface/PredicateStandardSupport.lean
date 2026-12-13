@@ -12,6 +12,9 @@ noncomputable section
 theorem support_operatorPrecision (entry : StandardOperatorPrecision.Entry) : Supported entry.signature :=
   OperatorPrecisionSupport.signature atoms entry
 
+theorem support_equalityPrecision (entry : StandardEqualityPrecision.Entry) : Supported entry.signature :=
+  OperatorPrecisionSupport.equality atoms entry
+
 /-- 各元署名の有限支持を、同じ行のlookupへまとめる。 -/
 theorem signature (row : StandardModel.Primitive) :
     CheckArguments.SignatureSupport atoms row.signature.params row.signature.ret row.signature.eff row.signature.tel := by
@@ -475,6 +478,36 @@ theorem signature (row : StandardModel.Primitive) :
   | p456 => exact support_operatorPrecision (.negate .integer16)
   | p457 => exact support_operatorPrecision (.negate .integer32)
   | p458 => exact support_operatorPrecision (.negate .integer64)
+  | p462 => exact support_equalityPrecision ⟨.ordered .integer8,true⟩
+  | p463 => exact support_equalityPrecision ⟨.ordered .integer8,false⟩
+  | p464 => exact support_equalityPrecision ⟨.ordered .integer16,true⟩
+  | p465 => exact support_equalityPrecision ⟨.ordered .integer16,false⟩
+  | p466 => exact support_equalityPrecision ⟨.ordered .integer32,true⟩
+  | p467 => exact support_equalityPrecision ⟨.ordered .integer32,false⟩
+  | p468 => exact support_equalityPrecision ⟨.ordered .integer64,true⟩
+  | p469 => exact support_equalityPrecision ⟨.ordered .integer64,false⟩
+  | p470 => exact support_equalityPrecision ⟨.ordered .unsignedInteger16,true⟩
+  | p471 => exact support_equalityPrecision ⟨.ordered .unsignedInteger16,false⟩
+  | p472 => exact support_equalityPrecision ⟨.ordered .unsignedInteger32,true⟩
+  | p473 => exact support_equalityPrecision ⟨.ordered .unsignedInteger32,false⟩
+  | p474 => exact support_equalityPrecision ⟨.ordered .unsignedInteger64,true⟩
+  | p475 => exact support_equalityPrecision ⟨.ordered .unsignedInteger64,false⟩
+  | p476 => exact support_equalityPrecision ⟨.ordered .byte,true⟩
+  | p477 => exact support_equalityPrecision ⟨.ordered .byte,false⟩
+  | p478 => exact support_equalityPrecision ⟨.ordered .character,true⟩
+  | p479 => exact support_equalityPrecision ⟨.ordered .character,false⟩
+  | p480 => exact support_equalityPrecision ⟨.ordered .float32,true⟩
+  | p481 => exact support_equalityPrecision ⟨.ordered .float32,false⟩
+  | p482 => exact support_equalityPrecision ⟨.ordered .float64,true⟩
+  | p483 => exact support_equalityPrecision ⟨.ordered .float64,false⟩
+  | p484 => exact support_equalityPrecision ⟨.ordered .decimal,true⟩
+  | p485 => exact support_equalityPrecision ⟨.ordered .decimal,false⟩
+  | p486 => exact support_equalityPrecision ⟨.boolean,true⟩
+  | p487 => exact support_equalityPrecision ⟨.boolean,false⟩
+  | p488 => exact support_equalityPrecision ⟨.string,true⟩
+  | p489 => exact support_equalityPrecision ⟨.string,false⟩
+  | p490 => exact support_equalityPrecision ⟨.unit,true⟩
+  | p491 => exact support_equalityPrecision ⟨.unit,false⟩
 
 /-- 制約の照合の関数を替えても、署名に含まれる効果原子は変わらない。 -/
 theorem signatureWith (sat : List TParam → Ty → TParam → Prop) (row : StandardModel.Primitive) :

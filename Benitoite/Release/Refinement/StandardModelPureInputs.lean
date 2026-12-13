@@ -6,7 +6,7 @@ import Benitoite.Release.Refinement.StandardModelOperatorRows
 `StandardModel.PureRow` の前提（合成表のlookupと、その署名の `BuiltinArgs`）を、基本型の定数の
 引数列で満たす。型パラメータ・行・範囲・効果を持たず、引数と結果が基本型である署名に限って
 一般の補題を置き、演算子の107行と、数値の公開モジュールの同じ形の行に当てる。基本型のOptionを返す行、
-Decimal.round、%eq/%ne は、それぞれの署名の補題で満たす。精密な別名66行は、独立のtelの注釈から結果型を具体化する。 -/
+Decimal.round、%eq/%ne は、それぞれの署名の補題で満たす。精密な別名96行は、独立のtelの注釈から結果型を具体化する。 -/
 namespace Benitoite.Release.Refinement.StandardModel
 noncomputable section
 
@@ -354,7 +354,43 @@ theorem PureRow.Satisfiable.operatorPrecision {P : Program} (row : Primitive)
         Ty.normTys,Tel.RowsIn,Ty.RowsIn,Ty.RowsInList,Eff.RowsIn,Qsig,Qempty,QTy,QTys,QEff,Eff.row]
   · simp [Builtins.RangeAdmissible,StandardOperatorPrecision.Entry.signature,StandardOperatorArguments.signature]
 
-/-- 従来の演算子107行と構造の等号2行、精密な別名66行は、いずれも契約の前提を満たす入力を持つ。 -/
+/-- スカラーの等号の精密な別名にも、型引数Integerで具体化した独立の注釈の下で、同じ型の二つの定数が実引数になる。 -/
+private theorem equality_precision_values {P B} (entry : StandardEqualityPrecision.Entry) :
+    ∃ ws a e, HasTypeTelArgsQ P B StoreTy.empty Qempty [] [] [] ws
+      (instantiatedTel (Tel.instR [] entry.signature.tel) [.base .integer] []) a e ∧
+      (∀ v ∈ ws, v.Ground) ∧ a.WF 0 0 0 ∧ a.Canonical ∧ Eff.WF 0 0 0 e ∧ e.Canonical := by
+  have ann := (StandardEqualityPrecision.signature_instance P entry).result
+  rw [StandardEqualityPrecision.instantiated] at ann
+  have typed : HasTypeVQ P B StoreTy.empty Qempty [] [] [] (.const (sample entry.kind.base)) (.base entry.kind.base) :=
+    sample_typed _
+  have opened := Tel.annotation_open (by intro i a h; cases i <;> cases h) ann typed
+  rw [Tel.bind_param,Tel.bind_done,StandardOperatorPrecision.base_bind] at opened
+  have twice := Tel.annotation_open (by intro i a h; cases i <;> cases h) opened typed
+  rw [Tel.bind_done] at twice
+  refine ⟨[.const (sample entry.kind.base),.const (sample entry.kind.base)],_,_,?_,?_,twice.wf.1,Ty.norm_idem _,
+    twice.wf.2.1,Eff.norm_idem _⟩
+  · rw [StandardEqualityPrecision.instantiated]
+    exact .param ⟨ann.wf.1,ann.sorted.1,ann.declared.1⟩ typed (by
+      rw [Tel.bind_param,Tel.bind_done,StandardOperatorPrecision.base_bind]
+      exact .param ⟨opened.wf.1,opened.sorted.1,opened.declared.1⟩ typed (by rw [Tel.bind_done]; exact .done twice))
+  · intro v hv; simp at hv; subst v; trivial
+
+theorem PureRow.Satisfiable.equalityPrecision {P : Program} (row : Primitive)
+    (entry : StandardEqualityPrecision.Entry) (hsig : row.signature = entry.signature) :
+    PureRow.Satisfiable P row.name := by
+  obtain ⟨ws,a,e,arguments,ground,awf,acan,ewf,ecan⟩ :=
+    equality_precision_values (P := P) (B := builtins P) entry
+  refine ⟨StoreTy.empty,entry.signature,[.base .integer],[],[],ws,a,e,hsig ▸ row_lookup P row,
+    ?_,?_,StandardEqualityPrecision.signature_instance P entry,arguments,ground,
+    (by intro t ht; simp at ht; subst ht; exact ⟨by simp [Ty.WF], rfl⟩),(by intro e he; cases he),
+    ⟨awf,acan⟩,⟨ewf,ecan⟩⟩
+  · constructor <;>
+      simp [StandardEqualityPrecision.Entry.signature,StandardEqualityPrecision.Entry.result,
+        RowTransport,PrimSig.tel,signatureTel,Eff.empty,Ty.WF,Ordinary,Ty.core,
+        Ty.normTys,Tel.RowsIn,Ty.RowsIn,Ty.RowsInList,Eff.RowsIn,Qsig,Qempty,QTy,QTys,QEff,Eff.row]
+  · simp [Builtins.RangeAdmissible,StandardEqualityPrecision.Entry.signature]
+
+/-- 従来の演算子107行と構造の等号2行、精密な別名96行は、いずれも契約の前提を満たす入力を持つ。 -/
 theorem operator_inputs (P : Program) (row : Primitive) (operator : row.operator = true) :
     PureRow.Satisfiable P row.name := by
   cases row
@@ -424,6 +460,36 @@ theorem operator_inputs (P : Program) (row : Primitive) (operator : row.operator
   case p456 => exact PureRow.Satisfiable.operatorPrecision .p456 (.negate .integer16) rfl
   case p457 => exact PureRow.Satisfiable.operatorPrecision .p457 (.negate .integer32) rfl
   case p458 => exact PureRow.Satisfiable.operatorPrecision .p458 (.negate .integer64) rfl
+  case p462 => exact PureRow.Satisfiable.equalityPrecision .p462 ⟨.ordered .integer8,true⟩ rfl
+  case p463 => exact PureRow.Satisfiable.equalityPrecision .p463 ⟨.ordered .integer8,false⟩ rfl
+  case p464 => exact PureRow.Satisfiable.equalityPrecision .p464 ⟨.ordered .integer16,true⟩ rfl
+  case p465 => exact PureRow.Satisfiable.equalityPrecision .p465 ⟨.ordered .integer16,false⟩ rfl
+  case p466 => exact PureRow.Satisfiable.equalityPrecision .p466 ⟨.ordered .integer32,true⟩ rfl
+  case p467 => exact PureRow.Satisfiable.equalityPrecision .p467 ⟨.ordered .integer32,false⟩ rfl
+  case p468 => exact PureRow.Satisfiable.equalityPrecision .p468 ⟨.ordered .integer64,true⟩ rfl
+  case p469 => exact PureRow.Satisfiable.equalityPrecision .p469 ⟨.ordered .integer64,false⟩ rfl
+  case p470 => exact PureRow.Satisfiable.equalityPrecision .p470 ⟨.ordered .unsignedInteger16,true⟩ rfl
+  case p471 => exact PureRow.Satisfiable.equalityPrecision .p471 ⟨.ordered .unsignedInteger16,false⟩ rfl
+  case p472 => exact PureRow.Satisfiable.equalityPrecision .p472 ⟨.ordered .unsignedInteger32,true⟩ rfl
+  case p473 => exact PureRow.Satisfiable.equalityPrecision .p473 ⟨.ordered .unsignedInteger32,false⟩ rfl
+  case p474 => exact PureRow.Satisfiable.equalityPrecision .p474 ⟨.ordered .unsignedInteger64,true⟩ rfl
+  case p475 => exact PureRow.Satisfiable.equalityPrecision .p475 ⟨.ordered .unsignedInteger64,false⟩ rfl
+  case p476 => exact PureRow.Satisfiable.equalityPrecision .p476 ⟨.ordered .byte,true⟩ rfl
+  case p477 => exact PureRow.Satisfiable.equalityPrecision .p477 ⟨.ordered .byte,false⟩ rfl
+  case p478 => exact PureRow.Satisfiable.equalityPrecision .p478 ⟨.ordered .character,true⟩ rfl
+  case p479 => exact PureRow.Satisfiable.equalityPrecision .p479 ⟨.ordered .character,false⟩ rfl
+  case p480 => exact PureRow.Satisfiable.equalityPrecision .p480 ⟨.ordered .float32,true⟩ rfl
+  case p481 => exact PureRow.Satisfiable.equalityPrecision .p481 ⟨.ordered .float32,false⟩ rfl
+  case p482 => exact PureRow.Satisfiable.equalityPrecision .p482 ⟨.ordered .float64,true⟩ rfl
+  case p483 => exact PureRow.Satisfiable.equalityPrecision .p483 ⟨.ordered .float64,false⟩ rfl
+  case p484 => exact PureRow.Satisfiable.equalityPrecision .p484 ⟨.ordered .decimal,true⟩ rfl
+  case p485 => exact PureRow.Satisfiable.equalityPrecision .p485 ⟨.ordered .decimal,false⟩ rfl
+  case p486 => exact PureRow.Satisfiable.equalityPrecision .p486 ⟨.boolean,true⟩ rfl
+  case p487 => exact PureRow.Satisfiable.equalityPrecision .p487 ⟨.boolean,false⟩ rfl
+  case p488 => exact PureRow.Satisfiable.equalityPrecision .p488 ⟨.string,true⟩ rfl
+  case p489 => exact PureRow.Satisfiable.equalityPrecision .p489 ⟨.string,false⟩ rfl
+  case p490 => exact PureRow.Satisfiable.equalityPrecision .p490 ⟨.unit,true⟩ rfl
+  case p491 => exact PureRow.Satisfiable.equalityPrecision .p491 ⟨.unit,false⟩ rfl
   case p001 => exact PureRow.Satisfiable.binary .p001 "left" "right" .byte .byte .boolean (by decide) rfl
   case p002 => exact PureRow.Satisfiable.binary .p002 "left" "right" .byte .byte .boolean (by decide) rfl
   case p003 => exact PureRow.Satisfiable.binary .p003 "left" "right" .byte .byte .boolean (by decide) rfl

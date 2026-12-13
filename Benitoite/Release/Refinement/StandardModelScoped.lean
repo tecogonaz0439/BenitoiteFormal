@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.StandardModelPureInputs
 
 /-! # 合成表の全署名の形成
 
-合成表の459行の署名は、合成プログラムの同じ宣言の上で `PrimSig.Scoped` を満たす。出典の表の族ごとに、
+合成表の489行の署名は、合成プログラムの同じ宣言の上で `PrimSig.Scoped` を満たす。出典の表の族ごとに、
 全ての構成子の署名を検査し、行の振り分けで各行をその族の署名へ対応させる。範囲付きのパス・要求の
 行とIOの行は、ModelTargets・ModelHttpの既存の形成の補題を同じ宣言で読む。 -/
 namespace Benitoite.Release.Refinement.StandardModel
@@ -580,6 +580,36 @@ theorem sig_scoped (externals : List (ExternalKey × ExternalDecl)) :
   case p456 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer16)
   case p457 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer32)
   case p458 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer64)
+  case p462 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer8,true⟩
+  case p463 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer8,false⟩
+  case p464 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer16,true⟩
+  case p465 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer16,false⟩
+  case p466 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer32,true⟩
+  case p467 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer32,false⟩
+  case p468 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer64,true⟩
+  case p469 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer64,false⟩
+  case p470 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger16,true⟩
+  case p471 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger16,false⟩
+  case p472 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger32,true⟩
+  case p473 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger32,false⟩
+  case p474 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger64,true⟩
+  case p475 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .unsignedInteger64,false⟩
+  case p476 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .byte,true⟩
+  case p477 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .byte,false⟩
+  case p478 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .character,true⟩
+  case p479 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .character,false⟩
+  case p480 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .float32,true⟩
+  case p481 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .float32,false⟩
+  case p482 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .float64,true⟩
+  case p483 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .float64,false⟩
+  case p484 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .decimal,true⟩
+  case p485 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .decimal,false⟩
+  case p486 => exact StandardEqualityPrecision.signature_scoped _ ⟨.boolean,true⟩
+  case p487 => exact StandardEqualityPrecision.signature_scoped _ ⟨.boolean,false⟩
+  case p488 => exact StandardEqualityPrecision.signature_scoped _ ⟨.string,true⟩
+  case p489 => exact StandardEqualityPrecision.signature_scoped _ ⟨.string,false⟩
+  case p490 => exact StandardEqualityPrecision.signature_scoped _ ⟨.unit,true⟩
+  case p491 => exact StandardEqualityPrecision.signature_scoped _ ⟨.unit,false⟩
   case p001 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p002 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p003 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)

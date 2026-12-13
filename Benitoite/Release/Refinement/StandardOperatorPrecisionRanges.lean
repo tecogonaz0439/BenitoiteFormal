@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.StandardOperatorPrecision
+import Benitoite.Release.Refinement.StandardEqualityPrecision
 import Benitoite.Release.Refinement.RangeTableProviderResponses
 
 namespace Benitoite.Release.Refinement.StandardOperatorPrecision
@@ -22,3 +23,16 @@ theorem table_delta_rangesClosed (base : Builtins) : DeltaRangesClosed (table ba
 
 end
 end Benitoite.Release.Refinement.StandardOperatorPrecision
+
+namespace Benitoite.Release.Refinement.StandardEqualityPrecision
+noncomputable section
+
+/-- スカラーの等号の精密な別名は構造の等号の実δを使い、同じ範囲閉性を保つ。 -/
+theorem table_delta_rangesClosed (base : Builtins) : DeltaRangesClosed (table base).delta := by
+  intro b ts es rs ws out _ _ _ h
+  change (dispatch b).bind _ = some out at h
+  obtain ⟨entry,_,reply⟩ := Option.bind_eq_some_iff.mp h
+  exact StandardStructuralEqualityResponse.delta_rangesClosed (b := entry.polymorphic) reply
+
+end
+end Benitoite.Release.Refinement.StandardEqualityPrecision

@@ -1458,6 +1458,96 @@ theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
   | p458 =>
     exact fixed_inputs_response _ (precision_inputs_equal (.negate .integer64) typed related)
       (fun out response => precision_reply_noMint (.negate .integer64) typed (resultTyped out response))
+  | p462 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer8,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer8,true⟩ typed (resultTyped out response))
+  | p463 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer8,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer8,false⟩ typed (resultTyped out response))
+  | p464 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer16,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer16,true⟩ typed (resultTyped out response))
+  | p465 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer16,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer16,false⟩ typed (resultTyped out response))
+  | p466 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer32,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer32,true⟩ typed (resultTyped out response))
+  | p467 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer32,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer32,false⟩ typed (resultTyped out response))
+  | p468 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer64,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer64,true⟩ typed (resultTyped out response))
+  | p469 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer64,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .integer64,false⟩ typed (resultTyped out response))
+  | p470 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger16,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger16,true⟩ typed (resultTyped out response))
+  | p471 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger16,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger16,false⟩ typed (resultTyped out response))
+  | p472 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger32,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger32,true⟩ typed (resultTyped out response))
+  | p473 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger32,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger32,false⟩ typed (resultTyped out response))
+  | p474 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger64,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger64,true⟩ typed (resultTyped out response))
+  | p475 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .unsignedInteger64,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .unsignedInteger64,false⟩ typed (resultTyped out response))
+  | p476 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .byte,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .byte,true⟩ typed (resultTyped out response))
+  | p477 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .byte,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .byte,false⟩ typed (resultTyped out response))
+  | p478 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .character,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .character,true⟩ typed (resultTyped out response))
+  | p479 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .character,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .character,false⟩ typed (resultTyped out response))
+  | p480 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .float32,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .float32,true⟩ typed (resultTyped out response))
+  | p481 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .float32,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .float32,false⟩ typed (resultTyped out response))
+  | p482 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .float64,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .float64,true⟩ typed (resultTyped out response))
+  | p483 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .float64,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .float64,false⟩ typed (resultTyped out response))
+  | p484 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .decimal,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .decimal,true⟩ typed (resultTyped out response))
+  | p485 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .decimal,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.ordered .decimal,false⟩ typed (resultTyped out response))
+  | p486 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.boolean,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.boolean,true⟩ typed (resultTyped out response))
+  | p487 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.boolean,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.boolean,false⟩ typed (resultTyped out response))
+  | p488 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.string,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.string,true⟩ typed (resultTyped out response))
+  | p489 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.string,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.string,false⟩ typed (resultTyped out response))
+  | p490 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.unit,true⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.unit,true⟩ typed (resultTyped out response))
+  | p491 =>
+    exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.unit,false⟩ typed related)
+      (fun out response => equality_precision_reply_noMint ⟨.unit,false⟩ typed (resultTyped out response))
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateSimulation
