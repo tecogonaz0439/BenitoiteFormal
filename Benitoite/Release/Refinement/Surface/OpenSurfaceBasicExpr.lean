@@ -87,15 +87,17 @@ theorem and_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr 
     hr hfalse hb
   simpa only [ExprCore, desugarExpr, desugarBlock, Comp.rename, Val.rename, Literal.toConst] using hh
 
-theorem or_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a Φr ε}
+theorem or_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr ε}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hl : ExprCore P B op Q Δ C Γ Φ R .other lhs a ε σ.val) (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
     (hf : ∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
-    (hr : ExprCore P B op Q Δ C Γ Φr R p rhs (.base .boolean) ε σ.val) :
-    ExprCore P B op Q Δ C Γ Φ R p (.or lhs rhs) (.base .boolean) ε σ.val := by
-  have hh := if_core (p := p) (yes := .last (.literal (.boolean true))) (no := .last rhs) (Φy := [])
-    hR hA σ hl ho hle (by intro q h; cases h) hf (basic_constant_block σ.val true) hr trivial
+    (hr : ExprCore P B op Q Δ C Γ Φr R p rhs b ε σ.val)
+    (htrue : ExprCore P B op Q Δ C Γ Φ R p (.literal (.boolean true)) b ε σ.val)
+    (hb : Ty.Declared D.core C Γ b) :
+    ExprCore P B op Q Δ C Γ Φ R p (.or lhs rhs) b ε σ.val := by
+  have hh := if_core (p := p) (yes := .last (.literal (.boolean true))) (no := .last rhs) (Φy := Φ)
+    hR hA σ hl ho hle (facts_lift_cond Γ Φ a true) hf htrue hr hb
   simpa only [ExprCore, desugarExpr, desugarBlock, Comp.rename, Val.rename, Literal.toConst] using hh
 
 theorem refine_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a q v t s ε}

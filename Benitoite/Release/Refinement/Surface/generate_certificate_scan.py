@@ -39,7 +39,7 @@ def proofDraft(s, expected):
     return sub(expected, r"(\(h\.proof 0\)|proof)\.checkAt (Γ'?|\(bindParams Γ as\)) (q\.proofSteps|limit)",
                r'proofDraft \2 \1 \3', s)
 def dropTheorems(text):
-    return sub(10, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
+    return sub(11, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
 
 def draft_check():
     lean = """import Benitoite.Release.Refinement.Surface.CertificateScanBase\nimport Benitoite.Release.Refinement.Surface.CheckOpen
@@ -121,7 +121,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
         check += "\n\n"+extract(check_text, "mutual\n  def checkExprAt", "\nattribute [local simp]")
         check = sub(39, r'(?<!\.)\bvals(Tys|Tel) ',r'hintedvals\1 ',check)
         check = sub(2, r'(?<!\.)\b(check(?:Spread|Join|JoinParts|Interp)At) ',target+r'Interpolation.\1 ',check)
-        check = replace(10, check, "factsEntailedAt (Γ.extend t)", "CertificateScan.factsEntailed (Γ.extend t)")
+        check = replace(11, check, "factsEntailedAt (Γ.extend t)", "CertificateScan.factsEntailed (Γ.extend t)")
         # An if without else that passes its fact: the yes branch uses its facts, and q uses the facts of the false branch.
         check = sub(1,
             r"(CertificateScan\.factsEntailed [^\n]*\(h\.proofsAt 0\)),\n\s+"
@@ -132,7 +132,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
                       f"              (CertificateScan.factsEntailed {m[3]}), {m[4]}]", check)
         if prefix:
             check = sub(88, r"(?<!\.)\b(annotation|head) (?=q )", r"CheckOpen.\1 ", check)
-        check = sub(38, r"(?<!\.)\bsubtype (?=q )", "CertificateScan.subtype ", check)
+        check = sub(39, r"(?<!\.)\bsubtype (?=q )", "CertificateScan.subtype ", check)
         check = proofDraft(check, 4)
         # A branch uses only its own facts; keep those dependencies separate.
         def branch(match):
@@ -151,6 +151,12 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
             r"(checkExprAt [^\n]*\(child path 0\) e [^\n]* ε ge),\n\s+"
             r"(checkBlockAt q rows [^\n]*(?:\n[ ]+(?!\|)[^\n]*?)?\b(?:gr|gb)),",
             lambda m: f"Draft.after ({m[1]})\n          ({m[2]}),", check, flags=re.S)
+        # The statements after an if that passes its fact use q only when its query and the branch facts hold,
+        # so their queries depend on the pending queries of that statement.
+        check = sub(1,
+            r"(checkExprAt [^\n]*\(child path 0\) e \(\.refined \(\.base \.unit\) \(\(h\.pred 0\)\.shiftV 1 0\)\) ε ge),\n"
+            r"(\s+)(decide \(¬ e\.Exits\)), (checkBlockAt q rows [^\n]* gr),",
+            lambda m: f"Draft.after ({m[1]})\n{m[2]}  ({m[4]}),\n{m[2]}{m[3]},", check)
         # A join retains its subtype certificate and checks it in its original context.
         check = replace(2, check, "allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc",
             "allChecks [joins q Γ Φ (h.subtypes.drop 1),\n"
@@ -158,7 +164,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
         check = replace(1, check, "allChecks [checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb",
             "allChecks [joins q Γ Φ h.subtypes,\n"
             "            checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb")
-        check = replace(9, draftChecks(check, 9, 74 if prefix else 73), "(q : Input)", "(q : Check.Input)")
+        check = replace(9, draftChecks(check, 9, 75 if prefix else 74), "(q : Input)", "(q : Check.Input)")
         check = sub(2,
             r"Draft.all \[joins q Γ Φ \(h.subtypes.drop 1\),\n"
             r"[ ]+(checkExprAt[^\n]+ ε gc), (decide \(Ordinary t\)),\n"
@@ -216,7 +222,7 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
         contents = sub(1, r"(?m)^open CheckValueBinding$", "open CheckValueBinding\nopen CheckInfer hiding inferLe inferArg inferElems inferValsTys inferValsTel coerceExpr coerceBlock bindValue\nopen Inference", contents)
         contents = sub(6 if ns == "Closed" else 2, r"(?ms)^(private def inferExprCandidates|def inferExpr|private def inferBlockCandidates|def inferBlock|private def inferBlockExpectedCandidates|def inferBlockExpected) \(.*?(?=^\s*(?:/--|def |private def |end)|\Z)", "", contents)
         contents = sub(1, r"(?m)^(private def) inferBlockExpectedFuel ", r"def inferBlockExpectedFuel ", contents)
-        contents = replace(6, contents, "logicProofAt certs","taggedProofWithAt certs")
+        contents = replace(7, contents, "logicProofAt certs","taggedProofWithAt certs")
         contents = replace(2, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
                                     "CheckInfer.Result (Ty × List LeCertificate)")
         contents = replace(1, contents, "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])",
@@ -252,6 +258,18 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
             "let falseProof := taggedProofWithAt {certs with obligation := .andFalse}")
         contents = replace(1, contents, "| .rejected | .unknown (some .stepsExhausted) => (certs.logic (child path 2) 0).isSome",
             "| .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)")
+        # 条件の位置の篩付きの or の版も、and の版と同じ印で照会を記録する。
+        contents = replace(1, contents, "let orSub := inferLe q certs Γ rn (child path 3)",
+            "let orSub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3)")
+        contents = sub(1, r"let orSubOk := LeCertificate.checkAs ([^\n]+) \|\|\n +Option\.isSome (\(certs\.logic \(child path 3\) 0\))",
+            r"let orSubDraft := subtypeDraftAs \1\n            let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || \2.isSome", contents)
+        contents = replace(1, contents, "let trueProof := taggedProofWithAt certs",
+            "let trueProof := taggedProofWithAt {certs with obligation := .andFalse}")
+        contents = replace(1, contents, "let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)",
+            "let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n              | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)")
+        # if だけの形の q の照会は、示せないときに事実を渡さない形へ戻る。走査では照会を記録するため推測で採る。
+        contents = replace(1, contents, "let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)",
+            "let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n              | .rejected | .unknown (some .stepsExhausted) => externalState proof == .supplied || (certs.speculate && externalState proof == .absent)")
         contents = replace(1, contents, "fun target allowed => .node rule\n",
                                      "fun target _allowed => .node rule\n", first=True)
         contents = sub(4, r"(?ms)^/--(?:(?!-/).)*-/\s*(?=(?:/--|end|\Z))", "", contents)

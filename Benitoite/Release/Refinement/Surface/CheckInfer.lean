@@ -369,15 +369,46 @@ private def andType (facts : List Pred) : Ty :=
   .refined (.base .boolean)
     (.or (.not (boolCond (.var 0) true)) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
 
+/-- 条件の位置の or の篩付きの結果の型 `Boolean{v | v = true or (G1 and … and Gn)}`。
+事実 Gi は両辺の偽の事実で、外側の文脈の番号で書き、篩の束縛の下へ一つ移す。 -/
+private def orType (facts : List Pred) : Ty :=
+  .refined (.base .boolean)
+    (.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
+
+/-- 条件の版が or の型（偽の枝へ事実を渡す版）か。and の型は左の選言肢が `not` なので区別できる。 -/
+private def orCondTy : Ty → Bool
+  | .refined (.base .boolean) (.or (.compare .boolean .eq (.var 0) (.boolean true)) _) => true
+  | _ => false
+
+/-- and の版だけを返す（or の版は and の左右の事実に使わない）。 -/
+private def andCond? (s : Synth) : Option (Ty × Eff × List Pred × Guide) :=
+  s.condAs.filter fun c => !orCondTy c.1
+
+/-- or の版だけを返す。 -/
+private def orCond? (s : Synth) : Option (Ty × Eff × List Pred × Guide) :=
+  s.condAs.filter fun c => orCondTy c.1
+
+/-- 条件に使う版。or の版は、偽の枝の事実を後ろの文へ渡す if だけの形（`orFalse`）でだけ使う。 -/
+private def condShape (sc : Synth) (orFalse : Bool) : Option (Ty × Eff × List Pred × Guide) :=
+  if orFalse then sc.condAs else andCond? sc
+
+/-- 版の事実を渡す側の枝（and は真、or は偽）では事実の列を、もう一方では空の列を返す。 -/
+private def condFacts (t : Ty) (value : Bool) (facts : List Pred) : List Pred :=
+  if value == !orCondTy t then facts else []
+
+private theorem condFacts_length (t : Ty) (value : Bool) (facts : List Pred) :
+    (condFacts t value facts).length ≤ facts.length := by
+  unfold condFacts; split <;> simp
+
 /-- 条件が篩付きの and なら、真の枝へ両辺の事実を足し、偽の枝へは外側の事実だけを渡す
 （設計書 01-12「Surface checking and acceptance with refinements」）。 -/
 private def condition (q : Check.Input) (certs : Certificates) (Γ : Ctx) (Φ : List Pred)
-    (path : List Nat) (sc : Synth) (choices : List Bool) : Synth × List Pred × List Pred × Hints :=
-  let (s, prove) := match sc.condAs with
+    (path : List Nat) (sc : Synth) (choices : List Bool) (orFalse : Bool := false) :
+    Synth × List Pred × List Pred × Hints :=
+  let (s, prove) := match condShape sc orFalse with
     | some (t, ef, facts, g) =>
         let s : Synth := {type := t, effect := ef, guide := g}
-        (s, fun value => branchProofs q certs Γ Φ path t value facts.length
-          (if value then facts else []))
+        (s, fun value => branchProofs q certs Γ Φ path t value facts.length (condFacts t value facts))
     | none => (sc, branchFacts q certs Γ Φ path sc.type)
   let fy := if choices.contains true then prove true else []
   let fn := if choices.contains false then prove false else []
@@ -386,13 +417,13 @@ private def condition (q : Check.Input) (certs : Certificates) (Γ : Ctx) (Φ : 
     factsHints q certs Γ Φ path s.type (choices.map fun value => if value then fy else fn))
 
 private theorem condition_length (q : Check.Input) (certs : Certificates) (Γ : Ctx)
-    (Φ : List Pred) (path : List Nat) (sc : Synth) (choices : List Bool) :
-    let width := match sc.condAs with
+    (Φ : List Pred) (path : List Nat) (sc : Synth) (choices : List Bool) (orFalse : Bool) :
+    let width := match condShape sc orFalse with
       | some (_, _, facts, _) => facts.length
       | none => branchWidth certs sc.type
-    let (_, fy, fn, _) := condition q certs Γ Φ path sc choices
+    let (_, fy, fn, _) := condition q certs Γ Φ path sc choices orFalse
     fy.length ≤ Φ.length + width ∧ fn.length ≤ Φ.length + width := by
-  cases hcond : sc.condAs with
+  cases hcond : condShape sc orFalse with
   | none =>
     constructor
     · by_cases chosen : true ∈ choices
@@ -406,11 +437,11 @@ private theorem condition_length (q : Check.Input) (certs : Certificates) (Γ : 
     constructor
     · by_cases chosen : true ∈ choices
       · simpa [condition, hcond, chosen] using
-          branchProofs_length q certs Γ Φ path t true facts.length facts (Nat.le_refl _)
+          branchProofs_length q certs Γ Φ path t true facts.length _ (condFacts_length t true facts)
       · simp [condition, hcond, chosen]
     · by_cases chosen : false ∈ choices
       · simpa [condition, hcond, chosen] using
-          branchProofs_length q certs Γ Φ path t false facts.length [] (Nat.zero_le _)
+          branchProofs_length q certs Γ Φ path t false facts.length _ (condFacts_length t false facts)
       · simp [condition, hcond, chosen]
 
 /-- ハンドラの効果の反復。最後に同じ案内を厳密な規則で再検査する。 -/
@@ -730,16 +761,16 @@ mutual
             [(coerceExpr q certs Γ Φ (child path 0) lhs sl sl.type ef).guide, (coerceExpr q certs Γ rf (child path 1) rhs sr (.base .boolean) ef).guide]
           if isAnd && certs.bindingMode == .related then do
             -- 条件の位置で使う篩付きの版。左辺が篩付きの and なら、その版の型と事実の下で右辺を推論し直す。
-            let (lt, le, lg, leftFacts') := match sl.condAs with
+            let (lt, le, lg, leftFacts') := match andCond? sl with
               | some (t, f, facts, g) =>
                   (t, f, g, branchProofs q certs Γ Φ (child path 27) t true facts.length facts)
               | none => (sl.type, sl.effect, sl.guide, leftFacts)
             let rf' := leftFacts'.map Prod.fst
-            let sr' ← if sl.condAs.isSome then inferExprFuel fuel q certs rows Δ C Γ rf' R p (child path 26) rhs
+            let sr' ← if (andCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rf' R p (child path 26) rhs
               else pure sr
             -- 右辺の真の事実。右辺が篩付きの and なら、その版を使う。そのほかは右辺の型の各篩を真で開いた述語であり、
             -- 個別には検査せず、下の右辺から b への部分型の一つの問い合わせで検査する。
-            let (rt, re, rg, rfs) := match sr'.condAs with
+            let (rt, re, rg, rfs) := match andCond? sr' with
               | some (t, f, facts, g) => (t, f, g, facts)
               | none => (sr'.type, sr'.effect, sr'.guide,
                   sr'.type.refinementPredicates.map fun pred => pred.open (.boolean true))
@@ -767,6 +798,45 @@ mutual
             let annotationOk := Check.annotation q C Γ path b
             pure {base with condAs :=
               if !facts.isEmpty && subOk && falseOk && annotationOk then some (b, ef', facts, g) else none}
+          else if !isAnd && certs.bindingMode == .related then do
+            -- 条件の位置で使う篩付きの or の版。偽の枝へ両辺の偽の事実を渡す（and の版と真偽を入れ替えた形）。
+            -- 左辺が篩付きの or なら、その版の型と偽の事実の下で右辺を推論し直す。
+            let (lt, le, lg, leftFalse) := match orCond? sl with
+              | some (t, f, facts, g) =>
+                  (t, f, g, branchProofs q certs Γ Φ (child path 27) t false facts.length facts)
+              | none => (sl.type, sl.effect, sl.guide, leftFacts)
+            let rn := leftFalse.map Prod.fst
+            let sr2 ← if (orCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rn R p (child path 26) rhs
+              else pure sr
+            -- 右辺の偽の事実。右辺が篩付きの or なら、その版を使う。そのほかは右辺の型の各篩を偽で開いた述語である。
+            let (rt, re, rg, rns) := match orCond? sr2 with
+              | some (t, f, facts, g) => (t, f, g, facts)
+              | none => (sr2.type, sr2.effect, sr2.guide,
+                  sr2.type.refinementPredicates.map fun (r : Pred) => r.open (.boolean false))
+            let facts := rn.drop Φ.length ++ rns
+            let b := orType facts
+            let orPred := Pred.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0)))
+            let ef' := effectUnion q le re
+            -- 右辺は左辺の偽の事実の下で b へ広げる。証明書は子の位置 3、番号 0 で読む。
+            let orSub := inferLe q certs Γ rn (child path 3) 0 rt b
+            let orSubOk := LeCertificate.checkAs q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub ||
+              Option.isSome (certs.logic (child path 3) 0)
+            -- 真の枝の true は b の篩を左の選言肢で満たす。証明書は子の位置 2、番号 0 で読む。
+            let trueGoal := orPred.open (.boolean true)
+            let trueProof := logicProofAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
+            let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with
+              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)
+              | .proved | .unknown _ => true
+            let refineTrue := Guide.node .E_Refine {types := [.base .boolean], predicates := [orPred], proofs := [trueProof]}
+              [.node .E_Literal {} []]
+            let gt := if rawEffEq q.formation.atoms Eff.empty ef' then refineTrue
+              else .node .E_Sub {types := [b], effects := [Eff.empty], subtypes := [.refl b]} [refineTrue]
+            let g := Guide.node .E_Or (factsHints q certs Γ Φ path lt [leftFalse])
+              [(coerceExpr q certs Γ Φ (child path 0) lhs {type := lt, effect := le, guide := lg} lt ef').guide,
+               .node .E_Sub {types := [rt], effects := [re], subtypes := [orSub]} [rg], gt]
+            let orAnnotationOk := Check.annotation q C Γ path b
+            pure {base with condAs :=
+              if !facts.isEmpty && orSubOk && trueOk && orAnnotationOk then some (b, ef', facts, g) else none}
           else pure base
       | .list t es => do
           let ss ← inferExprsFuel fuel .related q certs rows Δ C Γ Φ R (child path 0) es
@@ -808,20 +878,29 @@ mutual
       | .ifOnly cond yes => do
           let sc0 ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) cond
           -- 真の枝が必ず抜け、その型が自己を読まない篩付きの Unit なら、偽の枝の事実から q を示して後ろへ渡す。
+          -- 条件が篩付きの or なら、偽の枝へ両辺の偽の事実を渡す（`orFalse`）。
           let exits := decide yes.Exits
-          let (sc, fy, fn, hints) := condition q certs Γ Φ path sc0 (if exits then [true,false] else [true])
+          let (sc1, fy, _, hints1) := condition q certs Γ Φ path sc0 [true]
           let sy ← inferBlockFuel fuel q certs rows Δ C Γ fy R p (child path 1) yes
-          let ef := effectUnion q sc.effect sy.effect
+          let ef1 := effectUnion q sc1.effect sy.effect
+          let plain := node (.base .unit) ef1 .E_IfOnly hints1
+            [(coerceExpr q certs Γ Φ (child path 0) cond sc1 sc1.type ef1).guide, (coerceBlock q certs Γ fy (child path 1) sy (.base .unit) ef1).guide]
           match (if exits then unitFact? sy.type else none) with
           | some u =>
+            let (sc, _, fn, hints) := condition q certs Γ Φ path sc0 [true,false] true
+            let ef := effectUnion q sc.effect sy.effect
             let a := Ty.refined (.base .unit) (u.shiftV 1 0)
             let proof := logicProofAt certs Γ (Γ.facts ++ fn) (child path 2) 0 u
-            pure (node a ef .E_IfOnlyFacts {hints with predicates := [u], proofLists := hints.proofLists ++ [[proof]]}
-              [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy a ef).guide])
-          | none =>
-            let hints := {hints with facts := hints.facts.take 1, proofLists := hints.proofLists.take 1}
-            pure (node (.base .unit) ef .E_IfOnly hints
-              [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy (.base .unit) ef).guide])
+            -- 偽の枝の事実から q を示せない（事実が上限で示せず落ちたときを含む）なら、事実を渡さない形に戻す。
+            -- 真の枝の終わりの return の型 `Unit{u | q}` は、`Unit` へ広げて型付ける。
+            let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with
+              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)
+              | .proved | .unknown _ => true
+            if factOk then
+              pure (node a ef .E_IfOnlyFacts {hints with predicates := [u], proofLists := hints.proofLists ++ [[proof]]}
+                [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy a ef).guide])
+            else pure plain
+          | none => pure plain
       | .matchE b source arms => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) source
           -- 照合する値が（括弧を剥がした後で）局所の変数なら、元の値との関係を付け、腕の事実を
@@ -1067,7 +1146,7 @@ mutual
       | .discard e rest | .seq e rest => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
           let fact := match body with
-            | .seq .. => if decide e.Exits then none else unitFact? se.type
+            | .seq .. => if decide e.Exits || !e.passesFacts then none else unitFact? se.type
             | _ => none
           match fact with
           | some u =>
@@ -1431,7 +1510,7 @@ private def inferBlockExpectedFuel (fuel : Nat) (q : Check.Input) (certs : Certi
     | .discard e rest | .seq e rest => do
         let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
         let fact := match body with
-          | .seq .. => if decide e.Exits then none else unitFact? se.type
+          | .seq .. => if decide e.Exits || !e.passesFacts then none else unitFact? se.type
           | _ => none
         match fact with
         | some u =>

@@ -769,7 +769,7 @@ mutual
       exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs, var0_scoped, trivial, trivial⟩
     | .E_And hl _ _ _ hr _ _ =>
       exact ⟨HasTypeQ.scoped_ranges (nr := nr) hl hs.1, var0_scoped, by simpa using shift1_scoped (HasTypeQ.scoped_ranges (nr := nr) hr hs.2), trivial⟩
-    | .E_Or hl _ _ _ hr =>
+    | .E_Or hl _ _ _ hr _ _ =>
       exact ⟨HasTypeQ.scoped_ranges (nr := nr) hl hs.1, var0_scoped, trivial, by simpa using shift1_scoped (HasTypeQ.scoped_ranges (nr := nr) hr hs.2)⟩
     | .E_List _ hargs _ =>
       have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs

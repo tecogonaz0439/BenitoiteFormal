@@ -130,10 +130,11 @@ mutual
       exact ite_typed (HasTypeQ.desugar hl hR hA) ho (hle.sameTypes hR.types)
         (shift_one hA (HasTypeQ.desugar hr hR hA) hf)
         (shift_one hA (HasTypeQ.desugar hfalse hR hA) (facts_lift_cond _ _ _ false)) (hb.sameTypes hR.types)
-    | .E_Or hl ho hle hf hr =>
-      refine ite_typed (HasTypeQ.desugar hl hR hA) ho (hle.sameTypes hR.types)
-        (.C_Eff (.C_Return (.V_Const trivial)) (Eff.covers_empty _ _ _))
-        (shift_one hA (HasTypeQ.desugar hr hR hA) hf) trivial
+    | .E_Or hl ho hle hf hr htrue hb =>
+      -- 真の枝の true は元の事実の下で型付けるので、事実は条件の値を束縛した文脈へそのまま移る。
+      exact ite_typed (HasTypeQ.desugar hl hR hA) ho (hle.sameTypes hR.types)
+        (shift_one hA (HasTypeQ.desugar htrue hR hA) (facts_lift_cond _ _ _ true))
+        (shift_one hA (HasTypeQ.desugar hr hR hA) hf) (hb.sameTypes hR.types)
     | .E_If hc ho hle hfy hfn hy hn hb =>
       exact ite_typed (HasTypeQ.desugar hc hR hA) ho (hle.sameTypes hR.types)
         (shift_one hA (HasBlockQ.desugar hy hR hA) hfy) (shift_one hA (HasBlockQ.desugar hn hR hA) hfn)

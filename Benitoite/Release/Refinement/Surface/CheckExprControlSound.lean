@@ -72,6 +72,16 @@ theorem or_step {h cs} (ih : SoundBelow (.node .E_Or h cs)) : ExprSoundAt (.node
       hc.2.2.1 (subtype_sound (type_shift_support (hg.1.ty 0) _ _) trivial hg.1 hc.2.2.2.1)
       (shifted_facts hc.2.2.2.2.1)
       ((ih gr (by simp_wf; omega)).expr hq hΔ hΓ hR hs.2 trivial he hg.2.2.1 hc.2.2.2.2.2)
+      (.E_Sub (.E_Literal trivial) .refl (false_boolean_cover Γ Φ ε) ⟨trivial, trivial, trivial⟩) trivial
+  · rename_i lhs rhs gl gr gt
+    simp only [allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+    exact .E_Or
+      ((ih gl (by simp_wf; omega)).expr hq hΔ hΓ hR hs.1 (hg.1.ty 0) he hg.2.1 hc.1)
+      hc.2.1 (subtype_sound (type_shift_support (hg.1.ty 0) _ _) trivial hg.1 hc.2.2.1)
+      (shifted_facts hc.2.2.2.1)
+      ((ih gr (by simp_wf; omega)).expr hq hΔ hΓ hR hs.2 ha he hg.2.2.1 hc.2.2.2.2.1)
+      ((ih gt (by simp_wf; omega)).expr hq hΔ hΓ hR trivial ha he hg.2.2.2.1 hc.2.2.2.2.2.1)
+      (CheckFormation.declaredTy_sound hq.formation hΓ ha hc.2.2.2.2.2.2)
   · cases hc
 
 theorem if_step {h cs} (ih : SoundBelow (.node .E_If h cs)) : ExprSoundAt (.node .E_If h cs) := by

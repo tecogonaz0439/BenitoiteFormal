@@ -497,7 +497,7 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
       (fun {ks op Q Δ C Γ Φ R p lhs rhs a b Φr ε} hl _ _ _ hr _ _ ih_hl ih_hr _ => by
         intro nr ne hs
         exact ⟨ih_hl (nr := nr) hs.1, var0_scoped, by simpa using shift1_scoped (ih_hr (nr := nr) hs.2), trivial⟩)
-      (fun {ks op Q Δ C Γ Φ R p lhs rhs a Φr ε} hl _ _ _ hr ih_hl ih_hr => by
+      (fun {ks op Q Δ C Γ Φ R p lhs rhs a b Φr ε} hl _ _ _ hr _ _ ih_hl ih_hr _ => by
         intro nr ne hs
         exact ⟨ih_hl (nr := nr) hs.1, var0_scoped, trivial, by simpa using shift1_scoped (ih_hr (nr := nr) hs.2)⟩)
       (fun {ks op Q Δ C Γ Φ R p a es as ε} _ hargs _ ih_hargs => by

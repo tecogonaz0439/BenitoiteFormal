@@ -657,6 +657,12 @@ def unitFact? : Ty → Option Pred
       if decide (r.VarsIn (fun i => 0 < i)) then some (predBind (fun i => some (.var (i - 1))) r) else none
   | _ => none
 
+/-- 型 `Unit{u | q}` の事実を後ろの文へ渡す文の種類。処理系が事実を置く文（else の無い if、else if の連なり、
+match）に限り、篩付きの `Unit` を返す呼び出しの文などからは事実を渡さない。 -/
+def _root_.Benitoite.Release.Refinement.Surface.Expr.passesFacts : Expr → Bool
+  | .ifOnly _ _ | .elseIf _ _ _ | .matchE _ _ _ => true
+  | _ => false
+
 /-- 条件の枝の事実の証明書の番号（条件の規則の位置で読む）。`outer` は外側の事実の数、`width` は条件の型が
 真の枝へ足しうる事実の数の上限（篩の連言の数、条件の and の事実の数）、`i` は外側の事実を含む採否前の候補の列での
 位置である。真の枝は 1 から振り、偽の枝は真の枝が使いうる番号（1 から `outer + width`）の後から振る。

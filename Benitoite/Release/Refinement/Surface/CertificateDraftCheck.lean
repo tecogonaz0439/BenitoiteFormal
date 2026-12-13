@@ -867,6 +867,16 @@ mutual
             CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+        -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
+        | .or lhs rhs, [gl, gr, gt] =>
+          let t := h.ty 0; let facts := h.factsAt 0
+          Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
+            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
+            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr,
+            checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean true)) a ε gt,
+            CheckFormation.declaredTy q.formation q.D.core C Γ path a]
         | _, _ => false
       | .E_List => match e, children with
         | .list t es, [ges] =>
@@ -1215,8 +1225,9 @@ mutual
     | .seq e rest, .node .B_Seq _ [ge, gr] => Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.base .unit) ε ge,
         decide (¬ e.Exits), checkBlockAt q rows Δ C Γ Φ R p (child path 1) rest a ε gr,
         CheckFormation.declaredTy q.formation q.D.core C Γ path a]
-    | .seq e rest, .node .B_SeqFacts h [ge, gr] => Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge,
-        decide (¬ e.Exits), checkBlockAt q rows Δ C Γ (Φ ++ [h.pred 0]) R p (child path 1) rest a ε gr,
+    | .seq e rest, .node .B_SeqFacts h [ge, gr] => Draft.all [Draft.after (checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge)
+          (checkBlockAt q rows Δ C Γ (Φ ++ [h.pred 0]) R p (child path 1) rest a ε gr),
+        decide (¬ e.Exits),
         CheckFormation.declaredTy q.formation q.D.core C Γ path a]
     | .lastPat _ pat t e, .node .B_LastPat _ [ge] =>
       match CheckPatterns.surfacePatTy q.formation q.D pat t with
@@ -2049,6 +2060,16 @@ mutual
             CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+        -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
+        | .or lhs rhs, [gl, gr, gt] =>
+          let t := h.ty 0; let facts := h.factsAt 0
+          Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
+            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
+            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr,
+            checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean true)) a ε gt,
+            CheckFormation.declaredTy q.formation q.D.core C Γ path a]
         | _, _ => false
       | .E_List => match e, children with
         | .list t es, [ges] =>
@@ -2417,8 +2438,9 @@ mutual
     | .seq e rest, .node .B_Seq _ [ge, gr] => Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.base .unit) ε ge,
         decide (¬ e.Exits), checkBlockAt q rows Δ C Γ Φ R p (child path 1) rest a ε gr,
         CheckFormation.declaredTy q.formation q.D.core C Γ path a]
-    | .seq e rest, .node .B_SeqFacts h [ge, gr] => Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge,
-        decide (¬ e.Exits), checkBlockAt q rows Δ C Γ (Φ ++ [h.pred 0]) R p (child path 1) rest a ε gr,
+    | .seq e rest, .node .B_SeqFacts h [ge, gr] => Draft.all [Draft.after (checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge)
+          (checkBlockAt q rows Δ C Γ (Φ ++ [h.pred 0]) R p (child path 1) rest a ε gr),
+        decide (¬ e.Exits),
         CheckFormation.declaredTy q.formation q.D.core C Γ path a]
     | .lastPat _ pat t e, .node .B_LastPat _ [ge] =>
       match CheckPatterns.surfacePatTy q.formation q.D pat t with

@@ -878,13 +878,15 @@ mutual
         HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.literal (.boolean false)) b ε →
         Ty.Declared D.core C Γ b →
         HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.and lhs rhs) b ε
-    /-- 01-12「Operators」: e1 or e2。右辺は左辺が偽である事実の下で型付けてよい。 -/
-    | E_Or {ks opPrim Q Δ C Γ Φ R p lhs rhs a Φr ε} :
+    /-- 01-12「Operators」: e1 or e2。右辺は左辺が偽である事実の下で型付けてよい。結果の型 b は true と右辺の型。 -/
+    | E_Or {ks opPrim Q Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B ks opPrim Q Δ C Γ Φ R .other lhs a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
-        HasTypeQ D B ks opPrim Q Δ C Γ Φr R p rhs (.base .boolean) ε →
-        HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.or lhs rhs) (.base .boolean) ε
+        HasTypeQ D B ks opPrim Q Δ C Γ Φr R p rhs b ε →
+        HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.literal (.boolean true)) b ε →
+        Ty.Declared D.core C Γ b →
+        HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.or lhs rhs) b ε
     /-- 01-12「Lists, lambdas, conditionals, and match」: [e1,…,en]。 -/
     | E_List {ks opPrim Q Δ C Γ Φ R p a es as ε} :
         Ty.AnnotationR D.core ks C Γ a → HasTypesQ D B ks opPrim Q Δ C Γ Φ R es as ε →
@@ -1347,7 +1349,7 @@ theorem HasTypeQ.rebuild {D B ks opPrim Q Δ C Γ Φ R p e a ε}
   | E_Neg h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 => exact .E_Neg h0 h1 h2 h3 h4 h5 h6 h7 h8 h9
   | E_Not h0 h1 h2 => exact .E_Not h0 h1 h2
   | E_And h0 h1 h2 h3 h4 h5 h6 => exact .E_And h0 h1 h2 h3 h4 h5 h6
-  | E_Or h0 h1 h2 h3 h4 => exact .E_Or h0 h1 h2 h3 h4
+  | E_Or h0 h1 h2 h3 h4 h5 h6 => exact .E_Or h0 h1 h2 h3 h4 h5 h6
   | E_List h0 h1 h2 => exact .E_List h0 h1 h2
   | E_ListRefined h0 h1 h2 h3 => exact .E_ListRefined h0 h1 h2 h3
   | E_ListSpread h0 h1 h2 h3 h4 h5 => exact .E_ListSpread h0 h1 h2 h3 h4 h5

@@ -859,13 +859,17 @@ mutual
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean false)) b ε →
         Ty.Declared D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.and lhs rhs) b ε
-    /-- 01-12「Operators」: e1 or e2。右辺は左辺が偽である事実の下で型付けてよい。 -/
-    | E_Or {Δ C Γ Φ R p lhs rhs a Φr ε} :
+    /-- 01-12「Operators」: e1 or e2。右辺は左辺が偽である事実の下で型付けてよい。結果の型 b は、脱糖
+    let x ⇐ ⟦e1⟧ in if x then return true else ⟦e2⟧ の両方の枝の型であり、true と右辺がともに b を持つ。
+    b を篩付きの Boolean にすると、条件の位置で両辺の偽の事実を偽の枝へ渡せる。 -/
+    | E_Or {Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
-        HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs (.base .boolean) ε →
-        HasTypeQ D B opPrim Q Δ C Γ Φ R p (.or lhs rhs) (.base .boolean) ε
+        HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs b ε →
+        HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean true)) b ε →
+        Ty.Declared D.core C Γ b →
+        HasTypeQ D B opPrim Q Δ C Γ Φ R p (.or lhs rhs) b ε
     /-- 01-12「Lists, lambdas, conditionals, and match」: [e1,…,en]。 -/
     | E_List {Δ C Γ Φ R p a es as ε} :
         Ty.Annotation D.core C Γ a → HasTypesQ D B opPrim Q Δ C Γ Φ R es as ε →

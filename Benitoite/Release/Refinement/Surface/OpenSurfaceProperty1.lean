@@ -148,7 +148,8 @@ mutual
     | .E_Not he ho hle => exact not_core hR hA σ (he.desugar hR hA σ) ho hle
     | .E_And hl ho hle hf hr hfalse hb =>
       exact and_core hR hA σ (hl.desugar hR hA σ) ho hle hf (hr.desugar hR hA σ) (hfalse.desugar hR hA σ) hb
-    | .E_Or hl ho hle hf hr => exact or_core hR hA σ (hl.desugar hR hA σ) ho hle hf (hr.desugar hR hA σ)
+    | .E_Or hl ho hle hf hr htrue hb =>
+      exact or_core hR hA σ (hl.desugar hR hA σ) ho hle hf (hr.desugar hR hA σ) (htrue.desugar hR hA σ) hb
     | .E_List ha hes hv => exact list_source_core ha hv hR hA σ (hes.desugar hR hA σ)
     | .E_ListRefined ha hes hv hent => exact listRefined_source_core ha hv hent hR hA σ (hes.desugar hR hA σ)
     | .E_ListSpread hh ha hb hs he hsp =>

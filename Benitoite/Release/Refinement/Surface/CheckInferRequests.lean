@@ -50,7 +50,7 @@ mutual
       | .partialCon _ _ args, _, [ga] => fixedRequests atoms depth args ga
       | .binary _ _ lhs rhs, _, [gl,gr] | .and lhs rhs, _, [gl,gr] | .or lhs rhs, _, [gl,gr] =>
           exprRequests atoms depth lhs gl ++ exprRequests atoms depth rhs gr
-      | .and lhs rhs, _, [gl,gr,_] => exprRequests atoms depth lhs gl ++ exprRequests atoms depth rhs gr
+      | .and lhs rhs, _, [gl,gr,_] | .or lhs rhs, _, [gl,gr,_] => exprRequests atoms depth lhs gl ++ exprRequests atoms depth rhs gr
       | .listSpread _ _ before spread after, _, [gb,gs,ga,_] =>
           exprsRequests atoms depth before gb ++ exprRequests atoms depth spread gs ++ exprsRequests atoms depth after ga
       | .interpolation _ es _, _, [ges,_] => exprsRequests atoms depth es ges
