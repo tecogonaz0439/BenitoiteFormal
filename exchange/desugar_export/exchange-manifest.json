@@ -29104,6 +29104,102 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-exit-or-step-limit.bnt",
+      "excluded": [],
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0474-exit-or-step-limit.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-exit-or-fact-unused.bnt",
+      "excluded": [],
+      "definitions": 3,
+      "scopes": {
+        "inScope": 3
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-exit-match-nested-match.bnt",
+      "excluded": [],
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 2,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0474-exit-match-nested-match.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-exit-match-unresolved-lambda.bnt",
+      "excluded": [],
+      "definitions": 1,
+      "scopes": {
+        "inScope": 1
+      },
+      "coverage": {
+        "matches": 1,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 1
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0474-exit-match-unresolved-lambda.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     }
   ],
   "routingManifest": "routing-manifest.json",
@@ -29196,7 +29292,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1341,
+        "matched": 1350,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,
