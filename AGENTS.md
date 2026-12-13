@@ -46,7 +46,7 @@
 
 ## 検査
 
-`scripts/check.sh` の単位と中身、処理系の作業ツリーを要する単位は `README.md` の「Checks」に書く。Lean を変えない作業（文書・Python・シェルだけ）では `--only python,headings,shared` を走らせる。`lean` の単位は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。
+`scripts/check.sh` の単位と中身、処理系の作業ツリーを要する単位は `README.md` の「Checks」に書く。Lean を変えない作業（文書・Python・シェルだけ）では `--only python,headings,shared` を走らせる。`lean` の単位は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。`lean` の単位は既定の build の後に、処理系の作業ツリーを要しない証明書の走査の試験（`tests/test_certificate_scan.py`・`tests/CertificateScan.lean`）も走らせる。証明の照会と応答の形式を変える作業では、この単位を走らせる。
 
 Lean と処理系の全比較（`scripts/check-formal.sh`）は、Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。割り当てと結果の引用の条件は処理系の設計書 07-03 に従う。出力は処理系の作業ツリーの `target/` の下に置く。このリポジトリの中には置かない。
 

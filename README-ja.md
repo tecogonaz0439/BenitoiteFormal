@@ -47,13 +47,13 @@ git -C ../Benitoite checkout v0.0.15
 scripts/check.sh --only lean
 ```
 
-`lake build` は、証明を省いた箇所（`sorry`）を警告として示す。`scripts/check.sh` の `lean` は、この既定ビルドと `sorry` の拒否だけを行う。Rust との接続を含む全比較は、下の「全比較」で行う。
+`lake build` は、証明を省いた箇所（`sorry`）を警告として示す。`scripts/check.sh` の `lean` は、この既定ビルドと `sorry` の拒否を行い、続けて処理系の作業ツリーを要しない証明書の走査の試験を二つ走らせる。既定ビルドが作る `surfaceCheck` の実行ファイルを起動する `tests/test_certificate_scan.py` と、手書きの照会と応答の文書を確かめる `tests/CertificateScan.lean` である。これらは、ほかには全比較だけが読む固定の期待を通して、証明の照会と応答の形式の変更を捕まえる。Rust との接続を含む全比較は、下の「全比較」で行う。
 
 `scripts/check.sh` は次の単位を持つ。`--only lean,python,headings,shared` の形で選べる。省略するとすべて走らせる。
 
 | 単位 | 中身 | 処理系の作業ツリー |
 |---|---|---|
-| `lean` | 既定の `lake build` と `sorry` の拒否 | 要らない |
+| `lean` | 既定の `lake build`、`sorry` の拒否、`tests/test_certificate_scan.py`、`tests/CertificateScan.lean` | 要らない |
 | `python` | 全比較の道具の自己検査（`test_formal_policy.py`）、Python の構文検査、表層の期待値の証拠の指紋の照合 | 要る |
 | `headings` | このリポジトリの Lean・Python・文書から処理系の設計書の見出しへの参照の照合（処理系の英語版の設計書を読む） | 要る |
 | `shared` | 共有の写しのバイトの一致 | 要る |
@@ -224,7 +224,7 @@ python3 -B tests/test_range_exchange.py
 python3 -B tests/test_interval_exchange.py
 ```
 
-一覧は、独立入力の交換を確かめる試験である。証明書の走査、証明の再検査、処理系の実ソースや全比較の出力を読む試験（`test_certificate_scan.py`・`test_proof_recheck.py`・`test_range_sources.py`・`test_range_rejections.py` など）はここに含めず、全比較の段で走らせる。`test_named_final.py` は `scripts/check.sh` の `python` の単位から走る。一覧の `test_width_exchange.py` は、引数を省くと処理系の作業ツリーの `target/` の下に入力と出力を書く。`batch2`〜`batch5` は独立入力のディレクトリの名前、`b3`・`g2`・`g3` は処理系の書き出しの群の名前である。
+一覧は、独立入力の交換を確かめる試験である。証明書の走査、証明の再検査、処理系の実ソースや全比較の出力を読む試験（`test_certificate_scan.py`・`test_proof_recheck.py`・`test_range_sources.py`・`test_range_rejections.py` など）はここに含めず、全比較の段で走らせる。`test_certificate_scan.py` は `scripts/check.sh` の `lean` の単位からも走り、`test_named_final.py` は `scripts/check.sh` の `python` の単位から走る。一覧の `test_width_exchange.py` は、引数を省くと処理系の作業ツリーの `target/` の下に入力と出力を書く。`batch2`〜`batch5` は独立入力のディレクトリの名前、`b3`・`g2`・`g3` は処理系の書き出しの群の名前である。
 
 ## 全比較
 

@@ -49,6 +49,11 @@ check_lean() {
         printf '%s\n' "Lean build contains sorry" >&2
         return 1
     fi
+    # 照会の文書の版や形を変えると、全比較だけが走らせる固定の期待が古くなる。処理系の作業ツリーを
+    # 要しない二つ（既定の build が作る surfaceCheck を起動する走査の試験と、照会・応答を手書きする
+    # Lean の例）をここでも走らせ、交換の形式の変更を局所の検査で捕まえる（README.md の「Checks」）。
+    python3 -B tests/test_certificate_scan.py
+    lake env lean -M 12288 tests/CertificateScan.lean
 }
 
 check_python() {

@@ -47,13 +47,13 @@ The following are required only for the full comparison.
 scripts/check.sh --only lean
 ```
 
-`lake build` shows places where proofs are omitted (`sorry`) as warnings. The `lean` unit of `scripts/check.sh` performs only this default build and the rejection of `sorry`. The full comparison including the connection to Rust is performed in "Full comparison" below.
+`lake build` shows places where proofs are omitted (`sorry`) as warnings. The `lean` unit of `scripts/check.sh` performs this default build and the rejection of `sorry`, and then runs the two certificate-scan tests that need no language implementation's working tree: `tests/test_certificate_scan.py`, which runs the `surfaceCheck` executable built by the default build, and `tests/CertificateScan.lean`, which checks handwritten query and response documents. They catch a change of the proof-query or proof-response format whose fixed expectations are otherwise read only by the full comparison. The full comparison including the connection to Rust is performed in "Full comparison" below.
 
 `scripts/check.sh` has the following units. They can be selected with `--only lean,python,headings,shared`. When omitted, all are run.
 
 | Unit | Content | Language implementation's working tree |
 |---|---|---|
-| `lean` | The default `lake build` and rejection of `sorry` | Not needed |
+| `lean` | The default `lake build`, rejection of `sorry`, `tests/test_certificate_scan.py`, and `tests/CertificateScan.lean` | Not needed |
 | `python` | Self-tests of the full-comparison tools (`test_formal_policy.py`), Python syntax checking, and checking the fingerprint of the evidence for surface expectations | Needed |
 | `headings` | Checking references from this repository's Lean, Python, and documents to headings in the language implementation's design documents (reads the English design documents of the language implementation) | Needed |
 | `shared` | Byte-for-byte agreement of shared copies | Needed |
@@ -224,7 +224,7 @@ python3 -B tests/test_range_exchange.py
 python3 -B tests/test_interval_exchange.py
 ```
 
-The list consists of tests that confirm the exchange of independent inputs. Tests that scan certificates, re-check proofs, or read the language implementation's real source or full-comparison output (`test_certificate_scan.py`, `test_proof_recheck.py`, `test_range_sources.py`, `test_range_rejections.py`, etc.) are not included here and are run in the full-comparison stage. `test_named_final.py` is run from the `python` unit of `scripts/check.sh`. In the list, `test_width_exchange.py` writes inputs and outputs under `target/` of the language implementation's working tree when arguments are omitted. `batch2`–`batch5` are the names of independent input directories, and `b3`, `g2`, and `g3` are the names of groups of the language implementation's exports.
+The list consists of tests that confirm the exchange of independent inputs. Tests that scan certificates, re-check proofs, or read the language implementation's real source or full-comparison output (`test_certificate_scan.py`, `test_proof_recheck.py`, `test_range_sources.py`, `test_range_rejections.py`, etc.) are not included here and are run in the full-comparison stage. `test_certificate_scan.py` is also run from the `lean` unit of `scripts/check.sh`, and `test_named_final.py` is run from the `python` unit of `scripts/check.sh`. In the list, `test_width_exchange.py` writes inputs and outputs under `target/` of the language implementation's working tree when arguments are omitted. `batch2`–`batch5` are the names of independent input directories, and `b3`, `g2`, and `g3` are the names of groups of the language implementation's exports.
 
 ## Full comparison
 

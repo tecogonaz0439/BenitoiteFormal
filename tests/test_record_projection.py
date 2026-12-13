@@ -86,10 +86,10 @@ def check_fixed_measure_answers(solver, root):
                          candidate=dict(bindingMode="related", closeValues=True, operatorRelations=True),
                          priority=0, dependsOn=[], productionLimit=1000, comparisonLimit=10000))
     request, response = root / "queries.json", root / "responses.json"
-    write(request, dict(version=1, basis=basis, round=1, queryRows=rows))
+    write(request, dict(version=2, basis=basis, round=1, queryRows=rows))
     subprocess.run([solver, *docs, request, response], check=True, timeout=60)
     answered = read(response)
-    assert answered["version"] == answered["round"] == 1
+    assert (answered["version"], answered["round"]) == (2, 1)
     assert answered["basis"] == basis and answered["queriesSha256"] == artifact(root, request)["sha256"]
     assert len(answered["responses"]) == len(rows)
     for query, answer in zip(rows, answered["responses"]):
@@ -149,18 +149,29 @@ def check_missing_field(exe, root):
     assert result == failure and exchange["stage"] == "collected"
     queries = read(query_dir / "queries.json")
     rows = queries["queryRows"]
-    missing_path = KEY[0] + [20]
+    # 欄が全て値の record の構成は脱糖が値として直接返し、slot に束縛しない（07-04「Scope of the
+    # formalization with refinements」の `Expr.valueOf?`）。戻り値の型の述語へ値の項を代入した証明は、
+    # record 自身の篩の証明（番号 0）と鍵がぶつからないよう同じ節の番号 1 に置く（`substitutedIndex`）。
+    # そのため欠けた欄の照会の文脈は二つの引数だけで、戻り値の record の仮定を含まない。
+    missing_key = (KEY[0], 1)
     expected = []
     for mode, count in CANDIDATES:
         expected.extend([
             (*KEY, mode, count, ["integer"] * 4, record_goal(RECORD_RECEIVER)),
-            (missing_path, 0, mode, 7, ["data", "integer", "integer"], missing_goal),
+            (*missing_key, mode, 6, ["integer"] * 2, missing_goal),
         ])
     assert [query_shape(q) for q in rows] == expected
-    assert [q["premises"][0] for q in rows[1::2]] == [record_goal(var(0))] * len(CANDIDATES)
 
-    # 先行の反証は正例と同じ。次の証明書は、実際の戻り値についての仮定を欠けた欄へ流用する。
-    wrong_proof = tag("use", index=0)
+    def bounds_and_positive(slot):
+        return [rel("le", integer(-9223372036854775808), var(slot)),
+                rel("le", var(slot), integer(9223372036854775807)),
+                rel("lt", integer(0), var(slot))]
+
+    assert [q["premises"] for q in rows[1::2]] == [bounds_and_positive(0) + bounds_and_positive(1)] * len(CANDIDATES)
+
+    # 先行の反証は正例と同じ。次の証明書は、実際の引数の値についての仮定 0 < x（前提 2）を
+    # 欠けた欄へ流用する。欄があれば射影を欄の項へ簡約して閉じる形であり、欠けた欄では断られる。
+    wrong_proof = tag("use", index=2)
     answers = []
     for (mode, _), original, missing in zip(CANDIDATES, rows[::2], rows[1::2]):
         answers.extend([proved(original, conjunction_proof(mode == "related"), [WORK]),
@@ -171,12 +182,12 @@ def check_missing_field(exe, root):
     assert result == failure and exchange["stage"] == "failed" and exchange["reason"] == "rejectedCertificates"
     assert [(r["path"], r["index"], r["candidate"]["bindingMode"], r["status"], r["reason"])
             for r in exchange["rejectedCertificates"]] == [
-        (missing_path, 0, mode, "rejectedCertificate", "malformed certificate or actions")
+        (*missing_key, mode, "rejectedCertificate", "malformed certificate or actions")
         for mode, _ in CANDIDATES]
 
     record["logicCertificates"] = [
         dict(path=KEY[0], index=KEY[1], certificate=conjunction_proof(True), actions=[WORK]),
-        dict(path=missing_path, index=0, certificate=wrong_proof, actions=[WORK]),
+        dict(path=missing_key[0], index=missing_key[1], certificate=wrong_proof, actions=[WORK]),
     ]
     write(corpus_path, corpus)
     _, result, _, _ = invoke(exe, root, "record", "missing-field-strict", 1, mode="strict")

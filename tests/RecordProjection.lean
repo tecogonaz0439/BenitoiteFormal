@@ -41,17 +41,42 @@ private theorem scalarTrue : (predBind substitution scalar).interpret model = tr
 private theorem projectionPartialNone :
     (termBind substitution (projection 0)).observe model = none := by rfl
 
-private theorem selectedNoneStillNone (η : ObservationEnvModel) :
-    (projection 0).interpret η = η 1 := by
-  exact Term.interpret_constructed_field (r := reference 0) (c := "R")
+-- 構成子の値の欄の射影は、その欄の項の解釈を読む。項の解釈が none なら none のまま既定値にしない。
+-- 欄の結果の sort と合う観測はそのまま返し、合わない観測は結果の sort の既定値にする。
+private theorem selectedProjection (η : ObservationEnvModel) :
+    (projection 0).interpret η =
+      match η 1 with
+      | some x => if x.sort = (reference 0).result then some x
+          else some (Observation.default (reference 0).result)
+      | none => none :=
+  Term.interpret_constructed_field_eq (r := reference 0) (c := "R")
     (xs := [some (.var 1), some (.var 0)]) (a := .var 1) rfl rfl
+
+private theorem selectedNoneStillNone (η : ObservationEnvModel) (h : η 1 = none) :
+    (projection 0).interpret η = none := by
+  rw [selectedProjection, h]
+
+private theorem selectedIntegerKept (η : ObservationEnvModel) (n : Int) (h : η 1 = some (.integer n)) :
+    (projection 0).interpret η = η 1 :=
+  Term.interpret_constructed_field (r := reference 0) (c := "R")
+    (xs := [some (.var 1), some (.var 0)]) (a := .var 1) rfl rfl h rfl
+
+private theorem selectedWrongSortDefault (η : ObservationEnvModel) (h : η 1 = some (.string "x")) :
+    (projection 0).interpret η = some (.integer 0) := by
+  rw [selectedProjection, h]
+  rfl
 
 private def record : Term := .dataValue "R" [some selected, some selected]
 private def innerField : Term :=
   .field ⟨"Outer", "Outer", 0, .data⟩ (.dataValue "Outer" [some record])
--- 欄を読む受け手の中では簡約できない。
+-- 解釈は受け手の射影の鎖を構成子の値まで辿って欄を読む。鎖の途中の欄の結果の sort が
+-- 読んだ値の sort と合わないときは、内側を読まず既定値になる。証明書の側の射影の簡約は、
+-- 欄を読む受け手の中を簡約しない（下の `nested` の照合）。
+private def wrongSortInner : Term :=
+  .field ⟨"Outer", "Outer", 0, .integer⟩ (.dataValue "Outer" [some record])
 private theorem nestedReceiverWarning :
-    integerAs model (.field (reference 0) innerField) = 0 ∧
+    integerAs model (.field (reference 0) innerField) = 1 ∧
+      integerAs model (.field (reference 0) wrongSortInner) = 0 ∧
       integerAs model (.field (reference 0) record) = 1 := by decide
 
 private def recordImage : ObservationEnv := fun _ => some record
@@ -71,7 +96,10 @@ private theorem openBridgeCounterexample :
       observeSlots recordModel [some (.var 0)] := by
   exact ⟨rfl, rfl, TypedMeaning.bridge_slots _ _ _ _ bridgeImages⟩
 
--- 旧補題の前提を満たす述語は、型付きの新しい前提を満たさない。
+-- 旧補題の前提（値の項が閉じていること）を満たす述語は、型付きの新しい前提を満たさない。
+-- 欄の sort を確かめずに読むと（`projectFieldRaw`）、Integer と宣言した欄から String の値を読み、
+-- 開いた側の比較が真になる。今の解釈は欄の sort を確かめて既定値を読むので、両辺とも偽で一致する。
+-- 述語は型付きの前提（sort の整合）で断られる。
 private def η : ObservationEnvModel := fun _ => none
 private def v : Val := .con "R" [] [.const (.string "x")]
 private def t : Term := .dataValue "R" [some (.string "x")]
@@ -79,10 +107,12 @@ private def p : Pred :=
   .compare .string .eq (.field ⟨"R", "R", 0, .integer⟩ (.var 0)) (.string "x")
 
 private theorem closedBridgeCounterexample :
-    v.toTerm? = some t ∧ t.Closed ∧ (p.open t).interpret η = true ∧
+    v.toTerm? = some t ∧ t.Closed ∧
+      (t.interpret η).map (Observation.projectFieldRaw ⟨"R", "R", 0, .integer⟩) = some (.string "x") ∧
+      (p.open t).interpret η = false ∧
       p.interpret (selfModel η v) = false ∧
       ¬ p.Sorted [] (some (.data "R" [])) := by
-  refine ⟨rfl, ?_, rfl, rfl, by decide⟩
+  refine ⟨rfl, ?_, rfl, rfl, rfl, by decide⟩
   simp [t, Term.Closed, termWF, Term.VarsIn, varsInSlots, varsInSlot]
 
 private def declaration (a : Ty := .base .integer) (b : Ty := .base .integer) : Program :=
@@ -207,7 +237,10 @@ private def observesMeasure (m : Measure) (a : Term) (n : Int) : Bool :=
 #print axioms originalTrue
 #print axioms scalarTrue
 #print axioms projectionPartialNone
+#print axioms selectedProjection
 #print axioms selectedNoneStillNone
+#print axioms selectedIntegerKept
+#print axioms selectedWrongSortDefault
 #print axioms nestedReceiverWarning
 #print axioms bridgeImages
 #print axioms openBridgeCounterexample
