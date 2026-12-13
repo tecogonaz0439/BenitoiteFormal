@@ -114,6 +114,18 @@ theorem seq_core {D : Declarations} {P B op Q Δ C Γ Φ R p e rest a ε rs}
   have hh := discard_core hR hA he hr hd
   simpa only [BlockCore, desugarBlock] using hh
 
+/-- 篩付きの `Unit{u | q}` の式文の後続を、q を事実に持つ核の束縛の下へ移す。 -/
+theorem seqFacts_core {D : Declarations} {P B op Q Δ C Γ Φ R p e rest a ε rs q Φ'}
+    (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B)
+    (he : ExprCore P B op Q Δ C Γ Φ R .other e (.refined (.base .unit) (q.shiftV 1 0)) ε rs)
+    (_hx : ¬ e.Exits) (hf : ∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r)
+    (hr : BlockCore P B op Q Δ C Γ Φ' R p rest a ε rs)
+    (hd : Ty.Declared D.core C Γ a) :
+    BlockCore P B op Q Δ C Γ Φ R p (.seq e rest) a ε rs := by
+  have hr' := block_shift_core (t := .refined (.base .unit) (q.shiftV 1 0)) hA hr (seq_facts hf)
+  simp only [BlockCore, desugarBlock, comp_let_instR]
+  exact .C_Let he hr' (rangeCtx_declared (B := B) (hd.sameTypes hR.types) rs)
+
 /-- 元の部分型と被覆を、具体化したブロックの結果へ適用する。 -/
 theorem block_sub_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p body a b ε ε'}
     (hR : D.Realizes P) (σ : Instance ks)

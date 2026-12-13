@@ -282,12 +282,12 @@ elab "#nonempty_entry_result " label:str "(" e:term ")" : command => do
   (rejected [("use", mapDef (.refined ints (.eq (len (.var 0)) (.add (len (.var 2)) (.integer 1)))))])
 -- publicHeadTel（b031）: 篩のない List は非空を含意しない。
 #guard nonempty_entry% "(e) 空かもしれない List の拒否" (rejected [("use", plainListDef)])
--- 照合の対象と外側の xs を結ぶ事実を作らないので、腕の中の xs は非空にならない。
-#guard nonempty_entry% "(f) 照合の腕の外側の xs の拒否" (rejected [("use", outerMatchDef false)])
--- 対照: 同じ照合の腕で束縛した h を返す形は受理する（拒否は照合そのものによらない）。
+-- 照合の対象が局所の変数 xs なので、照合した値を xs との関係付きで束縛し、腕の非空の事実が xs にも及ぶ。
+#guard nonempty_entry% "(f) 照合の腕の外側の xs の受理" (accepted [("use", outerMatchDef false)])
+-- 対照: 同じ照合の腕で束縛した h を返す形も受理する。
 #guard nonempty_entry% "(f 対照) 同じ腕の h の受理" (accepted [("use", outerMatchDef true)])
 -- 対照: 照合が加えた対象の変数（番号 2。ソースには名前が無い）は腕の非空の事実を持つ。(f) の番号が外側の xs を
--- 指していることの確認であり、外側の xs への事実の移しではない。
+-- 指していることの確認である。
 #guard nonempty_entry% "(f 対照2) 照合の対象の変数の受理" (accepted [("use", outerMatchDef false 2)])
 
 #print axioms append_lookup

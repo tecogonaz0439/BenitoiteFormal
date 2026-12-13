@@ -563,6 +563,9 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
       (fun {ks op Q Δ C Γ Φ R p cond yes a Φy ε} hc _ _ _ hy ih_hc ih_hy => by
         intro nr ne hs
         exact ⟨ih_hc (nr := nr) hs.1, var0_scoped, by simpa using shift1_scoped (ih_hy (nr := nr) hs.2), trivial⟩)
+      (fun {ks op Q Δ C Γ Φ R p cond yes a Φy Φn q ε} hc _ _ _ _ _ _ hy ih_hc ih_hy => by
+        intro nr ne hs
+        exact ⟨ih_hc (nr := nr) hs.1, var0_scoped, by simpa using shift1_scoped (ih_hy (nr := nr) hs.2), trivial⟩)
       (fun {ks op Q Δ C Γ Φ R p e arms a b ε} _ _ _ he harms _ _ _ ih_he ih_harms => by
         intro nr ne hs
         exact ⟨ih_he (nr := nr) hs.1, var0_scoped, by simpa using ih_harms (nr := nr) (by simpa using hs.2)⟩)
@@ -713,6 +716,9 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         intro nr ne hs
         exact ⟨ih_he (nr := nr) hs.1, shift1_scoped (ih_hrest (nr := nr) hs.2)⟩)
       (fun {ks op Q Δ C Γ Φ R p e rest a ε} he _ hrest _ ih_he ih_hrest => by
+        intro nr ne hs
+        exact ⟨ih_he (nr := nr) hs.1, shift1_scoped (ih_hrest (nr := nr) hs.2)⟩)
+      (fun {ks op Q Δ C Γ Φ R p e rest a ε q Φ'} he _ _ hrest _ ih_he ih_hrest => by
         intro nr ne hs
         exact ⟨ih_he (nr := nr) hs.1, shift1_scoped (ih_hrest (nr := nr) hs.2)⟩)
       (fun {ks op Q Δ C Γ Φ R p k pat t e ε δ} _ _ _ _ _ _ _ he ih_he => by

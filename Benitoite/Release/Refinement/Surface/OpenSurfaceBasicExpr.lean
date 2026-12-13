@@ -120,6 +120,33 @@ theorem refine_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a q v t s �
   exact .C_Eff (.C_Return (.V_Sub hv' (.convert (rangeTy_refined σ.val a q)) hra'.wf hra'.sorted hra'.declared))
     (Eff.covers_empty _ _ _)
 
+/-- else なしの分岐の偽側は、偽の枝の事実から q を導いて篩付きの単位値を返す。 -/
+theorem ifOnlyFacts_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes a Φy Φn q ε}
+    (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
+    (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
+    (ho : Ordinary a)
+    (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
+    (hfy : ∀ r ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0))
+    (hfn : ∀ r ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0))
+    (hq : Entails (Γ.facts ++ Φn) q)
+    (ha : Ty.AnnotationR D.core ks C Γ (.refined (.base .unit) (q.shiftV 1 0)))
+    (hy : BlockCore P B op Q Δ C Γ Φy R p yes (.refined (.base .unit) (q.shiftV 1 0)) ε σ.val) :
+    ExprCore P B op Q Δ C Γ Φ R p (.ifOnly cond yes) (.refined (.base .unit) (q.shiftV 1 0)) ε σ.val := by
+  have hu : rangeTy σ.val (.base .unit) = .base .unit := by cases σ.val <;> rfl
+  have hunit : ExprCore P B op Q Δ C Γ Φn R p .unit (.base .unit) ε σ.val := by
+    change HasTypeCQ _ _ _ _ _ _ _ _ _ (rangeTy σ.val (.base .unit)) _ _
+    rw [hu]
+    have hm : (desugarExpr op p .unit).instR σ.val = .ret (.const .unit) := by cases σ.val <;> rfl
+    rw [hm]
+    exact .C_Eff (.C_Return (.V_Const trivial)) (Eff.covers_empty _ _ _)
+  have hr := refine_core (a := .base .unit) (v := .const .unit) (s := .unit) hR σ hunit rfl rfl rfl
+    ha.sorted.2 ha.wf.2.1 (by rw [pred_open_shiftV_zero]; exact hq)
+    ⟨ha.wf.1, ha.sorted.1, ha.declared.1⟩ ha.declared.2
+  have hn : BlockCore P B op Q Δ C Γ Φn R p (.last .unit) (.refined (.base .unit) (q.shiftV 1 0)) ε σ.val := by
+    simpa only [BlockCore, ExprCore, desugarBlock] using hr
+  have hh := if_core (Φn := Φn) hR hA σ hc ho hle hfy hfn hy hn ha.declared
+  simpa only [ExprCore, desugarExpr, desugarBlock, Comp.rename, Val.rename] using hh
+
 theorem resume_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p k e b t ε}
     (hR : D.Realizes P) (σ : Instance ks)
     (hk : Γ[k]? = some (some (.cont b t ε))) (ho : Ordinary b)

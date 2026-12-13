@@ -807,21 +807,28 @@ mutual
             [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy a ef).guide, (coerceExpr q certs Γ fn (child path 2) no sn a ef).guide] with exprAs := some fun target allowed => .node .E_ElseIf hints [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type allowed).guide, (coerceBlock q certs Γ fy (child path 1) sy target allowed).guide, (coerceExpr q certs Γ fn (child path 2) no sn target allowed).guide]}
       | .ifOnly cond yes => do
           let sc0 ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) cond
-          let (sc, fy, _, hints) := condition q certs Γ Φ path sc0 [true]
+          -- 真の枝が必ず抜け、その型が自己を読まない篩付きの Unit なら、偽の枝の事実から q を示して後ろへ渡す。
+          let exits := decide yes.Exits
+          let (sc, fy, fn, hints) := condition q certs Γ Φ path sc0 (if exits then [true,false] else [true])
           let sy ← inferBlockFuel fuel q certs rows Δ C Γ fy R p (child path 1) yes
           let ef := effectUnion q sc.effect sy.effect
-          pure (node (.base .unit) ef .E_IfOnly hints
-            [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy (.base .unit) ef).guide])
+          match (if exits then unitFact? sy.type else none) with
+          | some u =>
+            let a := Ty.refined (.base .unit) (u.shiftV 1 0)
+            let proof := logicProofAt certs Γ (Γ.facts ++ fn) (child path 2) 0 u
+            pure (node a ef .E_IfOnlyFacts {hints with predicates := [u], proofLists := hints.proofLists ++ [[proof]]}
+              [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy a ef).guide])
+          | none =>
+            let hints := {hints with facts := hints.facts.take 1, proofLists := hints.proofLists.take 1}
+            pure (node (.base .unit) ef .E_IfOnly hints
+              [(coerceExpr q certs Γ Φ (child path 0) cond sc sc.type ef).guide, (coerceBlock q certs Γ fy (child path 1) sy (.base .unit) ef).guide])
       | .matchE b source arms => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) source
-          -- 空リストを先に除くとき、次の変数パターンにも照合値の長さを残す。
-          let se := match source, se.type.core, arms with
-            | .local _, .list _, .cons first none _ (.cons second none _ _) =>
-              match Alternative.toCoreList first, Alternative.toCoreList second with
-              | [⟨.list [] none [], []⟩], [⟨.var, [0]⟩] =>
-                (bindValue .related q certs Γ Φ (child path 0) source se).1
-              | _, _ => se
-            | _, _, _ => se
+          -- 照合する値が（括弧を剥がした後で）局所の変数なら、元の値との関係を付け、腕の事実を
+          -- 元の変数の事実へ写す。関係を持たない型では `bindingAt?` が `none` を返し、元の結果のままになる。
+          let se := match source.valueOf? with
+            | some (.var _) => (bindValue .related q certs Γ Φ (child path 0) source se).1
+            | _ => se
           let env := Γ.extend se.type; let facts := Φ.map Pred.lift
           let sa ← inferArmsFuel fuel q certs rows (localExtend 1 Δ) C env facts (R.map (Ty.shiftV 1 0)) p
             (child path 1) arms (se.type.shiftV 1 0) (b.shiftV 1 0)
@@ -1059,12 +1066,24 @@ mutual
           pure {node a ef .B_Bind {} [(coerceExpr q certs Γ Φ (child path 0) e se t ef (binding := true)).guide, (coerceBlock q certs env facts (child path 1) sr (a.shiftV 1 0) (ef.shiftV 1 0)).guide] with blockAs := some fun result allowed => .node .B_Bind {} [(coerceExpr q certs Γ Φ (child path 0) e se t allowed (binding := true)).guide, (coerceBlock q certs env facts (child path 1) sr (result.shiftV 1 0) (allowed.shiftV 1 0)).guide]}
       | .discard e rest | .seq e rest => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
-          let sr ← inferBlockFuel fuel q certs rows Δ C Γ Φ R p (child path 1) rest
-          let ef := effectUnion q se.effect sr.effect
-          let isSeq := match body with | .seq .. => true | _ => false
-          let target := if isSeq then Ty.base .unit else se.type
-          pure {node sr.type ef (if isSeq then .B_Seq else .B_Discard) {types := [se.type]} [
-            (coerceExpr q certs Γ Φ (child path 0) e se target ef).guide, (coerceBlock q certs Γ Φ (child path 1) sr sr.type ef).guide] with blockAs := some fun result allowed => .node (if isSeq then .B_Seq else .B_Discard) {types := [se.type]} [(coerceExpr q certs Γ Φ (child path 0) e se target allowed).guide, (coerceBlock q certs Γ Φ (child path 1) sr result allowed).guide]}
+          let fact := match body with
+            | .seq .. => if decide e.Exits then none else unitFact? se.type
+            | _ => none
+          match fact with
+          | some u =>
+            -- 文の型が自己を読まない篩付きの Unit なら、その事実 q を外側の事実の後ろに置く。
+            let facts := Φ ++ [u]; let target := Ty.refined (.base .unit) (u.shiftV 1 0)
+            let sr ← inferBlockFuel fuel q certs rows Δ C Γ facts R p (child path 1) rest
+            let ef := effectUnion q se.effect sr.effect
+            pure {node sr.type ef .B_SeqFacts {predicates := [u]} [
+              (coerceExpr q certs Γ Φ (child path 0) e se target ef).guide, (coerceBlock q certs Γ facts (child path 1) sr sr.type ef).guide] with blockAs := some fun result allowed => .node .B_SeqFacts {predicates := [u]} [(coerceExpr q certs Γ Φ (child path 0) e se target allowed).guide, (coerceBlock q certs Γ facts (child path 1) sr result allowed).guide]}
+          | none =>
+            let sr ← inferBlockFuel fuel q certs rows Δ C Γ Φ R p (child path 1) rest
+            let ef := effectUnion q se.effect sr.effect
+            let isSeq := match body with | .seq .. => true | _ => false
+            let target := if isSeq then Ty.base .unit else se.type
+            pure {node sr.type ef (if isSeq then .B_Seq else .B_Discard) {types := [se.type]} [
+              (coerceExpr q certs Γ Φ (child path 0) e se target ef).guide, (coerceBlock q certs Γ Φ (child path 1) sr sr.type ef).guide] with blockAs := some fun result allowed => .node (if isSeq then .B_Seq else .B_Discard) {types := [se.type]} [(coerceExpr q certs Γ Φ (child path 0) e se target allowed).guide, (coerceBlock q certs Γ Φ (child path 1) sr result allowed).guide]}
       | .lastPat _ _ t e => do
           let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
           pure (node (.base .unit) se.effect .B_LastPat {} [(coerceExpr q certs Γ Φ (child path 0) e se t se.effect).guide])
@@ -1411,11 +1430,22 @@ private def inferBlockExpectedFuel (fuel : Nat) (q : Check.Input) (certs : Certi
         pure (node target allowed .B_Bind {} [(coerceExpr q certs Γ Φ (child path 0) e se t allowed (binding := true)).guide,sr.guide])
     | .discard e rest | .seq e rest => do
         let se ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) e
-        let sr ← inferBlockExpectedFuel fuel q certs rows Δ C Γ Φ R p (child path 1) rest target allowed
-        let isSeq := match body with | .seq .. => true | _ => false
-        let a := if isSeq then Ty.base .unit else se.type
-        pure (node target allowed (if isSeq then .B_Seq else .B_Discard) {types := [se.type]}
-          [(coerceExpr q certs Γ Φ (child path 0) e se a allowed).guide,sr.guide])
+        let fact := match body with
+          | .seq .. => if decide e.Exits then none else unitFact? se.type
+          | _ => none
+        match fact with
+        | some u =>
+          -- 文の型が自己を読まない篩付きの Unit なら、その事実 q を外側の事実の後ろに置く（`B_SeqFacts`）。
+          let facts := Φ ++ [u]
+          let sr ← inferBlockExpectedFuel fuel q certs rows Δ C Γ facts R p (child path 1) rest target allowed
+          pure (node target allowed .B_SeqFacts {predicates := [u]}
+            [(coerceExpr q certs Γ Φ (child path 0) e se (Ty.refined (.base .unit) (u.shiftV 1 0)) allowed).guide,sr.guide])
+        | none =>
+          let sr ← inferBlockExpectedFuel fuel q certs rows Δ C Γ Φ R p (child path 1) rest target allowed
+          let isSeq := match body with | .seq .. => true | _ => false
+          let a := if isSeq then Ty.base .unit else se.type
+          pure (node target allowed (if isSeq then .B_Seq else .B_Discard) {types := [se.type]}
+            [(coerceExpr q certs Γ Φ (child path 0) e se a allowed).guide,sr.guide])
     | .builderBind kind rest => do
         let sr ← inferBlockExpectedFuel fuel q certs rows (LocalCtx.extend (some (renameKind (shiftIndex 1 0) kind)) Δ)
           C Γ.extendNone (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) p (child path 0) rest

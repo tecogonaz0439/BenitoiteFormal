@@ -94,6 +94,20 @@ theorem checkBlockAt_step (g : Guide) (ih : SoundBelow g) : BlockSoundAt g := by
       ((ih gr (by simp only [Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec]; omega)).block
         hq hΔ hΓ hR hb.2 ha he hg.2.2.1 hc.2.2.1)
       (CheckFormation.declaredTy_sound hq.formation hΓ ha hc.2.2.2)
+  · rename_i e rest hints ge gr
+    simp only [allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+    exact .B_SeqFacts
+      ((ih ge (by simp only [Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec]; omega)).expr
+        hq hΔ hΓ hR hb.1 (by trivial) he hg.2.1 hc.1)
+      hc.2.1
+      (fun r hr => .hyp (by
+        rcases List.mem_append.mp hr with hr | hr
+        · exact List.mem_append_right _ (List.mem_cons_of_mem _ hr)
+        · rw [List.mem_singleton.mp hr]
+          exact List.mem_append_right _ List.mem_cons_self))
+      ((ih gr (by simp only [Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec]; omega)).block
+        hq hΔ hΓ hR hb.2 ha he hg.2.2.1 hc.2.2.1)
+      (CheckFormation.declaredTy_sound hq.formation hΓ ha hc.2.2.2)
   · rename_i k pat t e hints ge
     split at hc
     · rename_i δ hδ

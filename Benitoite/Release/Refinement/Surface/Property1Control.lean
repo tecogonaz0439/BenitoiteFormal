@@ -53,6 +53,49 @@ theorem ite_typed {Γ Φ R L m yes no a b ε} (hm : HasTypeCQ P B StoreTy.empty 
     .V_Sub hv hle trivial trivial trivial
   exact .C_Let hm (.C_If hbool rfl hy hn) hb
 
+/-- 篩の自己を読まない述語は、自己の位置へ何を代入しても変わらない。 -/
+theorem pred_open_shiftV_zero (p : Pred) (t : Term) : (p.shiftV 1 0).open t = p := by
+  simp only [Pred.shiftV, Pred.open, predBind_comp]
+  have hi : (fun i => (some (Term.var (shiftIndex 1 0 i))).bind
+      (termBind? (fun j => match j with | 0 => some t | j+1 => some (.var j)))) =
+      (fun i => some (Term.var i)) := by
+    funext i
+    simp [termBind?, shiftIndex]
+  exact (congrArg (fun σ => predBind σ p) hi).trans (predBind_id p)
+
+/-- 単位値は、事実の列から導ける自己を読まない q の篩付きの `Unit` を持つ（else なしの if の偽の枝）。 -/
+theorem unit_refined {Γ Φ R L q ε} (ha : Ty.Annotation P C Γ (.refined (.base .unit) (q.shiftV 1 0)))
+    (hq : Entails (Γ.facts ++ Φ) q) :
+    HasTypeCQ P B StoreTy.empty Q C Γ Φ R (.ret (.const .unit)) (.refined (.base .unit) (q.shiftV 1 0)) ε L :=
+  .C_Eff (.C_Return (.V_Refine (sort := .unit) (.V_Const trivial) rfl rfl ha.sorted.2 ha.wf.2.1
+    (by rw [pred_open_shiftV_zero]; exact hq) ha.declared.1 ha.declared.2)) (Eff.covers_empty _ _ _)
+
+/-- `Unit{u | q}` の値を束縛した文脈では、q と外側の事実から導ける事実の列が後ろの文の事実として導ける。 -/
+theorem seq_facts {Γ : Ctx} {Φ Φ' : List Pred} {q : Pred} (hf : ∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r) :
+    ∀ r ∈ Φ', Entails ((Γ.extend (.refined (.base .unit) (q.shiftV 1 0))).facts ++ Φ.map Pred.lift)
+      (r.shiftV 1 0) := by
+  intro r hr
+  have h := Entails.under_params (hf r hr) [.refined (.base .unit) (q.shiftV 1 0)]
+  simp only [bindParams_single, List.length_cons, List.length_nil, Nat.zero_add, liftMany_one,
+    List.map_cons] at h
+  apply h.cut
+  intro s hs
+  rcases List.mem_append.mp hs with hs | hs
+  · exact .hyp (List.mem_append_left _ hs)
+  · rcases List.mem_cons.mp hs with rfl | hs
+    · have hl : q.lift = q.shiftV 1 0 := by
+        simp only [Pred.lift, Pred.shiftV]
+        congr 1
+      rw [hl]
+      apply Entails.of_conjuncts
+      intro c hc
+      apply Entails.hyp
+      apply List.mem_append_left
+      apply Ctx.mem_facts_extend.mpr
+      left
+      simpa [Ty.assume, Ty.core, Ty.carrierFacts, Ty.refinementPredicates] using hc
+    · exact .hyp (List.mem_append_right _ hs)
+
 /-- 外側の文脈の通常の値を、継続を隠してから引数を束縛した文脈で読む。 -/
 theorem ShiftMap.hideOuter (Γ : Ctx) (ps : List Ty) : ShiftMap ps.length 0 Γ (bindParams (hideConts Γ) ps) := by
   have h := ShiftMap.outer (hideConts Γ) ps

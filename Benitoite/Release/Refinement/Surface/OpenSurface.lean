@@ -947,6 +947,16 @@ mutual
         (∀ q ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B ks opPrim Q Δ C Γ Φy R p yes (.base .unit) ε →
         HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.base .unit) ε
+    /-- 01-12 同節: else なしで、偽の枝の事実から導ける q を文の後ろへ渡す。真の枝と暗黙の偽の枝（単位値）は
+    篩付きの `Unit{u | q}` を持つ。q は篩の自己を読まない。 -/
+    | E_IfOnlyFacts {ks opPrim Q Δ C Γ Φ R p cond yes a Φy Φn q ε} :
+        HasTypeQ D B ks opPrim Q Δ C Γ Φ R .other cond a ε →
+        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        (∀ r ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        (∀ r ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        Entails (Γ.facts ++ Φn) q → Ty.AnnotationR D.core ks C Γ (.refined (.base .unit) (q.shiftV 1 0)) →
+        HasBlockQ D B ks opPrim Q Δ C Γ Φy R p yes (.refined (.base .unit) (q.shiftV 1 0)) ε →
+        HasTypeQ D B ks opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.refined (.base .unit) (q.shiftV 1 0)) ε
     /-- 01-05「Semantics of `match`」「Exhaustiveness checking」。照合する値を束縛した文脈の外で各腕を型付ける。 -/
     | E_Match {ks opPrim Q Δ C Γ Φ R p e arms a b ε} : PatternRangesClosed D.core →
         arms ≠ .nil → Ordinary a →
@@ -1225,6 +1235,13 @@ mutual
         HasBlockQ D B ks opPrim Q Δ C Γ Φ R p rest a ε →
         Ty.Declared D.core C Γ a →
         HasBlockQ D B ks opPrim Q Δ C Γ Φ R p (.seq e rest) a ε
+    /-- 文 e が篩付きの `Unit{u | q}` を持つとき、q と外側の事実から導ける事実の列 Φ' で後ろの文を型付ける。 -/
+    | B_SeqFacts {ks opPrim Q Δ C Γ Φ R p e rest a ε q Φ'} :
+        HasTypeQ D B ks opPrim Q Δ C Γ Φ R .other e (.refined (.base .unit) (q.shiftV 1 0)) ε → ¬ e.Exits →
+        (∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r) →
+        HasBlockQ D B ks opPrim Q Δ C Γ Φ' R p rest a ε →
+        Ty.Declared D.core C Γ a →
+        HasBlockQ D B ks opPrim Q Δ C Γ Φ R p (.seq e rest) a ε
     | B_LastPat {ks opPrim Q Δ C Γ Φ R p k pat t e ε δ} : PatternRangesClosed D.core →
         pat.Nontrivial → pat.Valid → PatTy D.core pat.toCore t δ →
         ViewExhaustive D D.view t [pat.toCore] → Ty.AnnotationR D.core ks C Γ t → Ordinary t →
@@ -1339,6 +1356,7 @@ theorem HasTypeQ.rebuild {D B ks opPrim Q Δ C Γ Φ R p e a ε}
   | E_If h0 h1 h2 h3 h4 h5 h6 h7 => exact .E_If h0 h1 h2 h3 h4 h5 h6 h7
   | E_ElseIf h0 h1 h2 h3 h4 h5 h6 h7 => exact .E_ElseIf h0 h1 h2 h3 h4 h5 h6 h7
   | E_IfOnly h0 h1 h2 h3 h4 => exact .E_IfOnly h0 h1 h2 h3 h4
+  | E_IfOnlyFacts h0 h1 h2 h3 h4 h5 h6 h7 => exact .E_IfOnlyFacts h0 h1 h2 h3 h4 h5 h6 h7
   | E_Match h0 h1 h2 h3 h4 h5 h6 h7 => exact .E_Match h0 h1 h2 h3 h4 h5 h6 h7
   | E_ReturnTail h0 => exact .E_ReturnTail h0
   | E_ReturnOther h0 h1 h2 => exact .E_ReturnOther h0 h1 h2
@@ -1406,6 +1424,7 @@ theorem HasBlockQ.rebuild {D B ks opPrim Q Δ C Γ Φ R p body a ε}
   | B_Bind h0 h1 h2 => exact .B_Bind h0 h1 h2
   | B_Discard h0 h1 h2 => exact .B_Discard h0 h1 h2
   | B_Seq h0 h1 h2 h3 => exact .B_Seq h0 h1 h2 h3
+  | B_SeqFacts h0 h1 h2 h3 h4 => exact .B_SeqFacts h0 h1 h2 h3 h4
   | B_LastPat h0 h1 h2 h3 h4 h5 h6 h7 => exact .B_LastPat h0 h1 h2 h3 h4 h5 h6 h7
   | B_BindPat h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 => exact .B_BindPat h0 h1 h2 h3 h4 h5 h6 h7 h8 h9
   | B_Sub h0 h1 h2 h3 => exact .B_Sub h0 h1 h2 h3

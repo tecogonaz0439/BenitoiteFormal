@@ -928,6 +928,16 @@ mutual
         (∀ q ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes (.base .unit) ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.base .unit) ε
+    /-- 01-12 同節: else なしで、偽の枝の事実から導ける q を文の後ろへ渡す。真の枝と暗黙の偽の枝（単位値）は
+    篩付きの `Unit{u | q}` を持つ。q は篩の自己を読まない。 -/
+    | E_IfOnlyFacts {Δ C Γ Φ R p cond yes a Φy Φn q ε} :
+        HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
+        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        (∀ r ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        (∀ r ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        Entails (Γ.facts ++ Φn) q → Ty.Annotation D.core C Γ (.refined (.base .unit) (q.shiftV 1 0)) →
+        HasBlockQ D B opPrim Q Δ C Γ Φy R p yes (.refined (.base .unit) (q.shiftV 1 0)) ε →
+        HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.refined (.base .unit) (q.shiftV 1 0)) ε
     /-- 01-05「Semantics of `match`」「Exhaustiveness checking」。照合する値を束縛した文脈の外で各腕を型付ける。 -/
     | E_Match {Δ C Γ Φ R p e arms a b ε} :
         arms ≠ .nil → Ordinary a →
@@ -1170,6 +1180,13 @@ mutual
     | B_Seq {Δ C Γ Φ R p e rest a ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other e (.base .unit) ε → ¬ e.Exits →
         HasBlockQ D B opPrim Q Δ C Γ Φ R p rest a ε →
+        Ty.Declared D.core C Γ a →
+        HasBlockQ D B opPrim Q Δ C Γ Φ R p (.seq e rest) a ε
+    /-- 文 e が篩付きの `Unit{u | q}` を持つとき、q と外側の事実から導ける事実の列 Φ' で後ろの文を型付ける。 -/
+    | B_SeqFacts {Δ C Γ Φ R p e rest a ε q Φ'} :
+        HasTypeQ D B opPrim Q Δ C Γ Φ R .other e (.refined (.base .unit) (q.shiftV 1 0)) ε → ¬ e.Exits →
+        (∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r) →
+        HasBlockQ D B opPrim Q Δ C Γ Φ' R p rest a ε →
         Ty.Declared D.core C Γ a →
         HasBlockQ D B opPrim Q Δ C Γ Φ R p (.seq e rest) a ε
     | B_LastPat {Δ C Γ Φ R p k pat t e ε δ} :

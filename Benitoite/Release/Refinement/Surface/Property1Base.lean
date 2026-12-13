@@ -1183,6 +1183,7 @@ mutual
     | .E_If .. => cases hv
     | .E_ElseIf .. => cases hv
     | .E_IfOnly .. => cases hv
+    | .E_IfOnlyFacts .. => cases hv
     | .E_Match .. => cases hv
     | .E_ReturnTail .. => cases hv
     | .E_ReturnOther .. => cases hv

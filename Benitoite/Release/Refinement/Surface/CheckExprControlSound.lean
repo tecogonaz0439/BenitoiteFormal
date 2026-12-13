@@ -125,6 +125,27 @@ theorem ifOnly_step {h cs} (ih : SoundBelow (.node .E_IfOnly h cs)) : ExprSoundA
       ((ih gy (by simp_wf; omega)).block hq hΔ hΓ hR hs.2 trivial he hg.2.2.1 hc.2.2.2.2.2)
   · cases hc
 
+theorem ifOnlyFacts_step {h cs} (ih : SoundBelow (.node .E_IfOnlyFacts h cs)) :
+    ExprSoundAt (.node .E_IfOnlyFacts h cs) := by
+  intro q rows Δ C Γ Φ R p path e a ε hq hΔ hΓ hR hs ha he hg hc
+  rw [checkExprAt.eq_def] at hc
+  dsimp only at hc
+  replace hc := (Bool.and_eq_true_iff.mp hc).2
+  split at hc
+  · rename_i cond yes gc gy
+    simp only [allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+    have heq := (rawTyEq_spec (by trivial) ha).mp hc.1
+    subst a
+    have hu : factsEntailed q.proofSteps (Γ.facts ++ h.factsAt 1) [h.pred 0] _ = true := hc.2.2.2.2.2.2.1
+    exact .E_IfOnlyFacts
+      ((ih gc (by simp_wf; omega)).expr hq hΔ hΓ hR hs.1 (hg.1.ty 0) he hg.2.1 hc.2.1)
+      hc.2.2.1 (subtype_sound (type_shift_support (hg.1.ty 0) _ _) trivial hg.1 hc.2.2.2.1)
+      (shifted_facts hc.2.2.2.2.1) (shifted_facts hc.2.2.2.2.2.1)
+      (factsEntailed_sound hu _ List.mem_cons_self)
+      (annotation_sound hq hΓ trivial hc.2.2.2.2.2.2.2.1)
+      ((ih gy (by simp_wf; omega)).block hq hΔ hΓ hR hs.2 trivial he hg.2.2.1 hc.2.2.2.2.2.2.2.2)
+  · cases hc
+
 theorem match_step {h cs} (ih : SoundBelow (.node .E_Match h cs)) : ExprSoundAt (.node .E_Match h cs) := by
   intro q rows Δ C Γ Φ R p path e a ε hq hΔ hΓ hR hs ha he hg hc
   rw [checkExprAt.eq_def] at hc

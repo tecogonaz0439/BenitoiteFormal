@@ -91,6 +91,7 @@ theorem checkExprAt_step {g : Guide} (ih : SoundBelow g) : ExprSoundAt g := by
     case E_If => exact if_step ih
     case E_ElseIf => exact elseIf_step ih
     case E_IfOnly => exact ifOnly_step ih
+    case E_IfOnlyFacts => exact ifOnlyFacts_step ih
     case E_Match => exact match_step ih
     case E_ReturnTail => exact returnTail_step ih
     case E_ReturnOther => exact returnOther_step ih

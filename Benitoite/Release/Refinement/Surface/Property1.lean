@@ -146,6 +146,11 @@ mutual
       exact ite_typed (HasTypeQ.desugar hc hR hA) ho (hle.sameTypes hR.types)
         (shift_one hA (HasBlockQ.desugar hy hR hA) hfy)
         (.C_Eff (.C_Return (.V_Const trivial)) (Eff.covers_empty _ _ _)) trivial
+    | .E_IfOnlyFacts hc ho hle hfy hfn hq ha hy =>
+      have ha' := ha.sameTypes hR.types
+      exact ite_typed (HasTypeQ.desugar hc hR hA) ho (hle.sameTypes hR.types)
+        (shift_one hA (HasBlockQ.desugar hy hR hA) hfy)
+        (shift_one (m := .ret (.const .unit)) hA (unit_refined ha' hq) hfn) ha'.declared
     | .E_ReturnTail he => simp only [desugarExpr]; exact HasTypeQ.desugar he hR hA
     | .E_ReturnOther ha ho he =>
       have ha' := ha.sameTypes hR.types
@@ -1161,6 +1166,10 @@ mutual
     | .B_Seq he _ hrest hd =>
       exact .C_Let (HasTypeQ.desugar he hR hA)
         (shift_one hA (HasBlockQ.desugar hrest hR hA) (by simpa using facts_lift Γ Φ _ []))
+        (hd.sameTypes hR.types)
+    | .B_SeqFacts he _ hf hrest hd =>
+      exact .C_Let (HasTypeQ.desugar he hR hA)
+        (shift_one hA (HasBlockQ.desugar hrest hR hA) (seq_facts hf))
         (hd.sameTypes hR.types)
     | .B_BuilderBind ha hk hrest hd =>
       exact .C_BuilderLet (ha.sameTypes hR.types) (hk.sameTypes hR.types) (HasBlockQ.desugar hrest hR hA)

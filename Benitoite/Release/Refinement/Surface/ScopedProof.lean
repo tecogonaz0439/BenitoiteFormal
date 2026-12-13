@@ -792,6 +792,8 @@ mutual
         by simpa using shift1_scoped (HasTypeQ.scoped_ranges (nr := nr) hn hs.2.2)⟩
     | .E_IfOnly hc _ _ _ hy =>
       exact ⟨HasTypeQ.scoped_ranges (nr := nr) hc hs.1, var0_scoped, by simpa using shift1_scoped (HasBlockQ.scoped_ranges (nr := nr) hy hs.2), trivial⟩
+    | .E_IfOnlyFacts hc _ _ _ _ _ _ hy =>
+      exact ⟨HasTypeQ.scoped_ranges (nr := nr) hc hs.1, var0_scoped, by simpa using shift1_scoped (HasBlockQ.scoped_ranges (nr := nr) hy hs.2), trivial⟩
     | .E_Match _ _ he harms _ _ _ =>
       exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs.1, var0_scoped, by simpa using HasArmsQ.scoped_ranges (nr := nr) harms (by simpa using hs.2)⟩
     | .E_ReturnTail he => simpa [desugarExpr] using HasTypeQ.scoped_ranges (nr := nr) he hs
@@ -1020,6 +1022,7 @@ mutual
     | .B_Bind he hrest _ => exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs.1, by simpa using HasBlockQ.scoped_ranges (nr := nr) hrest (by simpa using hs.2)⟩
     | .B_Discard he hrest _ => exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs.1, shift1_scoped (HasBlockQ.scoped_ranges (nr := nr) hrest hs.2)⟩
     | .B_Seq he _ hrest _ => exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs.1, shift1_scoped (HasBlockQ.scoped_ranges (nr := nr) hrest hs.2)⟩
+    | .B_SeqFacts he _ _ hrest _ => exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs.1, shift1_scoped (HasBlockQ.scoped_ranges (nr := nr) hrest hs.2)⟩
     | .B_LastPat _ _ _ _ _ _ he => exact ⟨HasTypeQ.scoped_ranges (nr := nr) he hs, var0_scoped, trivial, trivial, trivial⟩
     | .B_BindPat (pat := pat) (rest := rest) _ _ hp _ _ _ he hrest _ =>
       have hbn := (MatchFacts.PatTy.binders_length hp)

@@ -78,6 +78,7 @@ private theorem project_source_of_eq {D B op Q Δ C Γ Φ R p e a η}
   | .E_If .. => cases he
   | .E_ElseIf .. => cases he
   | .E_IfOnly .. => cases he
+  | .E_IfOnlyFacts .. => cases he
   | .E_Match .. => cases he
   | .E_ReturnTail .. => cases he
   | .E_ReturnOther .. => cases he
@@ -173,6 +174,7 @@ private theorem open_project_source_of_eq {D B ks op Q Δ C Γ Φ R p e a η}
   | .E_If .. => cases he
   | .E_ElseIf .. => cases he
   | .E_IfOnly .. => cases he
+  | .E_IfOnlyFacts .. => cases he
   | .E_Match .. => cases he
   | .E_ReturnTail .. => cases he
   | .E_ReturnOther .. => cases he

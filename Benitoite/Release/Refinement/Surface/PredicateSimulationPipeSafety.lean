@@ -277,6 +277,7 @@ mutual
     | .E_If .. => predicate_safety_case head
     | .E_ElseIf .. => predicate_safety_case head
     | .E_IfOnly .. => predicate_safety_case head
+    | .E_IfOnlyFacts .. => predicate_safety_case head
     | .E_Match .. => predicate_safety_case head
     | .E_ReturnTail .. => predicate_safety_case head
     | .E_ReturnOther .. => predicate_safety_case head
@@ -347,6 +348,7 @@ mutual
     | .B_Bind .. => predicate_safety_case True.intro
     | .B_Discard .. => predicate_safety_case True.intro
     | .B_Seq .. => predicate_safety_case True.intro
+    | .B_SeqFacts .. => predicate_safety_case True.intro
     | .B_LastPat .. => predicate_safety_case True.intro
     | .B_BindPat .. => predicate_safety_case True.intro
     | .B_Sub .. => predicate_safety_case True.intro

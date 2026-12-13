@@ -69,6 +69,7 @@ inductive Rule where
   | E_If
   | E_ElseIf
   | E_IfOnly
+  | E_IfOnlyFacts
   | E_Match
   | E_ReturnTail
   | E_ReturnOther
@@ -91,6 +92,7 @@ inductive Rule where
   | B_Bind
   | B_Discard
   | B_Seq
+  | B_SeqFacts
   | B_LastPat
   | B_BindPat
   | B_Sub

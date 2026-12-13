@@ -83,6 +83,7 @@ private theorem result_not_function {D B op Q Δ C Γ Φ R position expression a
   | .E_If .. => cases shape
   | .E_ElseIf .. => cases shape
   | .E_IfOnly .. => cases shape
+  | .E_IfOnlyFacts .. => cases shape
   | .E_Match .. => cases shape
   | .E_ReturnTail .. => cases shape
   | .E_ReturnOther .. => cases shape
@@ -179,6 +180,7 @@ private theorem pipe_untypable {D B op Q Δ C Γ Φ R position expression a ε}
   | .E_If .. => cases shape
   | .E_ElseIf .. => cases shape
   | .E_IfOnly .. => cases shape
+  | .E_IfOnlyFacts .. => cases shape
   | .E_Match .. => cases shape
   | .E_ReturnTail .. => cases shape
   | .E_ReturnOther .. => cases shape

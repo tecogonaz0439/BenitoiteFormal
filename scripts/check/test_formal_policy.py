@@ -205,7 +205,7 @@ else:
             plan = dict(version=1, profile='local', base=head, head=head, artifacts=[ref(fixture)],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 23, 'table': 10, 'coverage': 8,
+                                    exchangeVersions={'corpus': 24, 'table': 10, 'coverage': 8,
                                                       'coverage-program': 9, 'proofQueries': 2, 'proofResponses': 2},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
@@ -647,7 +647,7 @@ else:
                         artifacts=[ref(source / 'fixture.json')],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 23, 'table': 10, 'coverage': 8,
+                                    exchangeVersions={'corpus': 24, 'table': 10, 'coverage': 8,
                                                       'coverage-program': 9, 'proofQueries': 2, 'proofResponses': 2},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
@@ -986,7 +986,7 @@ else:
             standard_table = dict(profile=catalog['profile'], revision=catalog['revision'],
                                   digest=hashlib.sha256(catalog_bytes).hexdigest())
             output = root / 'target/desugar-diff/policy'
-            versions = {'corpus': 23, 'builtins': 10, 'stdlib': 10,
+            versions = {'corpus': 24, 'builtins': 10, 'stdlib': 10,
                         'coverage': 8, 'coverage-program': 9}
             # 期待する四群と件数は読者の列挙から算出しない。
             profiles = {

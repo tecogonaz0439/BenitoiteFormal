@@ -650,6 +650,13 @@ theorem reverseJoin_ne_forward (path forward reverse : List Nat)
   have h := binary 19 (tail ▸ List.mem_cons_self ..)
   omega
 
+/-- 自己を読まない篩付きの `Unit{u | q↑}` から、外側の文脈の番号で書いた事実 q を取り出す。
+取り出した q は、検査器が型の比較で確かめ直す。 -/
+def unitFact? : Ty → Option Pred
+  | .refined (.base .unit) r =>
+      if decide (r.VarsIn (fun i => 0 < i)) then some (predBind (fun i => some (.var (i - 1))) r) else none
+  | _ => none
+
 /-- 条件の枝の事実の証明書の番号（条件の規則の位置で読む）。`outer` は外側の事実の数、`width` は条件の型が
 真の枝へ足しうる事実の数の上限（篩の連言の数、条件の and の事実の数）、`i` は外側の事実を含む採否前の候補の列での
 位置である。真の枝は 1 から振り、偽の枝は真の枝が使いうる番号（1 から `outer + width`）の後から振る。

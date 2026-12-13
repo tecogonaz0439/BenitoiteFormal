@@ -9,10 +9,10 @@ open Benitoite.Exchange.StandardBodyBundles
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface
 
 private def targets : String → List (String × Nat)
-  | "1" => [("fn:973", 23), ("fn:980", 4), ("fn:981", 3), ("fn:982", 3)]
+  | "1" => [("fn:973", 16), ("fn:980", 4), ("fn:981", 3), ("fn:982", 1)]
   | "3" => [("fn:160", 1), ("fn:161", 5), ("fn:162", 1), ("fn:163", 7), ("fn:1184", 1),
       ("fn:1187", 2), ("fn:1188", 1), ("fn:202", 1), ("fn:203", 1)]
-  | "4" => [("fn:1149", 11), ("fn:1162", 13), ("fn:1165", 1), ("fn:1166", 1), ("fn:1173", 9)]
+  | "4" => [("fn:1149", 7), ("fn:1162", 9), ("fn:1165", 1), ("fn:1166", 1), ("fn:1173", 5)]
   | "6" => [("fn:187", 1), ("fn:1128", 6), ("fn:188", 1)]
   | "8" => [("fn:1174", 1)]
   | _ => []

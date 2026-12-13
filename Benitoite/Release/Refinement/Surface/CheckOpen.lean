@@ -675,6 +675,18 @@ mutual
             factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkBlockAt q rows Δ C Γ fy R p (child path 1) yes (.base .unit) ε gy]
         | _, _ => false
+      | .E_IfOnlyFacts => match e, children with
+        | .ifOnly cond yes, [gc, gy] =>
+          let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1; let u := h.pred 0
+          let b := Ty.refined (.base .unit) (u.shiftV 1 0)
+          allChecks [rawTyEq q.formation.atoms b a,
+            checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),
+            subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
+            factsEntailedAt Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,
+            checkBlockAt q rows Δ C Γ fy R p (child path 1) yes b ε gy]
+        | _, _ => false
       | .E_Match => match e, children with
         | .matchE b e arms, [ge, ga] =>
           let t := h.ty 0
@@ -954,6 +966,9 @@ mutual
         checkBlockAt q rows Δ C Γ Φ R p (child path 1) rest a ε gr, CheckFormation.declaredTy q.formation q.D.core C Γ path a]
     | .seq e rest, .node .B_Seq _ [ge, gr] => allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.base .unit) ε ge,
         decide (¬ e.Exits), checkBlockAt q rows Δ C Γ Φ R p (child path 1) rest a ε gr,
+        CheckFormation.declaredTy q.formation q.D.core C Γ path a]
+    | .seq e rest, .node .B_SeqFacts h [ge, gr] => allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge,
+        decide (¬ e.Exits), checkBlockAt q rows Δ C Γ (Φ ++ [h.pred 0]) R p (child path 1) rest a ε gr,
         CheckFormation.declaredTy q.formation q.D.core C Γ path a]
     | .lastPat _ pat t e, .node .B_LastPat _ [ge] =>
       match CheckPatterns.surfacePatTy q.formation q.D pat t with

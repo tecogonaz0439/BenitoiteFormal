@@ -121,10 +121,18 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
         check += "\n\n"+extract(check_text, "mutual\n  def checkExprAt", "\nattribute [local simp]")
         check = sub(39, r'(?<!\.)\bvals(Tys|Tel) ',r'hintedvals\1 ',check)
         check = sub(2, r'(?<!\.)\b(check(?:Spread|Join|JoinParts|Interp)At) ',target+r'Interpolation.\1 ',check)
-        check = replace(8, check, "factsEntailedAt (Γ.extend t)", "CertificateScan.factsEntailed (Γ.extend t)")
+        check = replace(10, check, "factsEntailedAt (Γ.extend t)", "CertificateScan.factsEntailed (Γ.extend t)")
+        # An if without else that passes its fact: the yes branch uses its facts, and q uses the facts of the false branch.
+        check = sub(1,
+            r"(CertificateScan\.factsEntailed [^\n]*\(h\.proofsAt 0\)),\n\s+"
+            r"(CertificateScan\.factsEntailed [^\n]*\(h\.proofsAt 1\)),\n\s+"
+            r"factsEntailedAt (Γ q\.proofSteps \(Γ\.facts \+\+ fn\) \[u\] \(h\.proofsAt 2\)), (annotation q C Γ path b),\n\s+"
+            r"(checkBlockAt [^\n]* gy)\]",
+            lambda m: f"Draft.after ({m[1]})\n              ({m[5]}),\n            Draft.after ({m[2]})\n"
+                      f"              (CertificateScan.factsEntailed {m[3]}), {m[4]}]", check)
         if prefix:
-            check = sub(87, r"(?<!\.)\b(annotation|head) (?=q )", r"CheckOpen.\1 ", check)
-        check = sub(37, r"(?<!\.)\bsubtype (?=q )", "CertificateScan.subtype ", check)
+            check = sub(88, r"(?<!\.)\b(annotation|head) (?=q )", r"CheckOpen.\1 ", check)
+        check = sub(38, r"(?<!\.)\bsubtype (?=q )", "CertificateScan.subtype ", check)
         check = proofDraft(check, 4)
         # A branch uses only its own facts; keep those dependencies separate.
         def branch(match):
@@ -150,7 +158,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
         check = replace(1, check, "allChecks [checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb",
             "allChecks [joins q Γ Φ h.subtypes,\n"
             "            checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb")
-        check = replace(9, draftChecks(check, 9, 72 if prefix else 71), "(q : Input)", "(q : Check.Input)")
+        check = replace(9, draftChecks(check, 9, 74 if prefix else 73), "(q : Input)", "(q : Check.Input)")
         check = sub(2,
             r"Draft.all \[joins q Γ Φ \(h.subtypes.drop 1\),\n"
             r"[ ]+(checkExprAt[^\n]+ ε gc), (decide \(Ordinary t\)),\n"
@@ -208,7 +216,7 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
         contents = sub(1, r"(?m)^open CheckValueBinding$", "open CheckValueBinding\nopen CheckInfer hiding inferLe inferArg inferElems inferValsTys inferValsTel coerceExpr coerceBlock bindValue\nopen Inference", contents)
         contents = sub(6 if ns == "Closed" else 2, r"(?ms)^(private def inferExprCandidates|def inferExpr|private def inferBlockCandidates|def inferBlock|private def inferBlockExpectedCandidates|def inferBlockExpected) \(.*?(?=^\s*(?:/--|def |private def |end)|\Z)", "", contents)
         contents = sub(1, r"(?m)^(private def) inferBlockExpectedFuel ", r"def inferBlockExpectedFuel ", contents)
-        contents = replace(5, contents, "logicProofAt certs","taggedProofWithAt certs")
+        contents = replace(6, contents, "logicProofAt certs","taggedProofWithAt certs")
         contents = replace(2, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
                                     "CheckInfer.Result (Ty × List LeCertificate)")
         contents = replace(1, contents, "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])",

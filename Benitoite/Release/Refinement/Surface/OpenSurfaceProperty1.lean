@@ -23,7 +23,7 @@ namespace Benitoite.Release.Refinement.Surface.OpenSurface
 noncomputable section
 variable {P : Refinement.Program}
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 mutual
   theorem HasTypeQ.desugar {D B ks op Q Δ C Γ Φ R p e a ε}
       (h : HasTypeQ D B ks op Q Δ C Γ Φ R p e a ε) (hR : D.Realizes P)
@@ -160,6 +160,8 @@ mutual
     | .E_ElseIf hc ho hl hfy hfn hy hn hb =>
       exact elseIf_core hR hA σ (hc.desugar hR hA σ) ho hl hfy hfn (hy.desugar hR hA σ) (hn.desugar hR hA σ) hb
     | .E_IfOnly hc ho hl hfy hy => exact ifOnly_core hR hA σ (hc.desugar hR hA σ) ho hl hfy (hy.desugar hR hA σ)
+    | .E_IfOnlyFacts hc ho hl hfy hfn hq ha hy =>
+      exact ifOnlyFacts_core hR hA σ (hc.desugar hR hA σ) ho hl hfy hfn hq ha (hy.desugar hR hA σ)
     | .E_Match (a := a) (b := b) hp _ ho he har hex ha hb =>
       have hb1 : Ty.AnnotationR D.core ks C (Γ.extend a) (b.shiftV 1 0) := by
         simpa only [bindParams_single, List.length_singleton] using annotation_under hb [a]
@@ -259,6 +261,7 @@ mutual
     | .B_Bind he hr hd => exact bind_core hR (he.desugar hR hA σ) (hr.desugar hR hA σ) hd
     | .B_Discard he hr hd => exact discard_core hR hA (he.desugar hR hA σ) (hr.desugar hR hA σ) hd
     | .B_Seq he hn hr hd => exact seq_core hR hA (he.desugar hR hA σ) hn (hr.desugar hR hA σ) hd
+    | .B_SeqFacts he hn hf hr hd => exact seqFacts_core hR hA (he.desugar hR hA σ) hn hf (hr.desugar hR hA σ) hd
     | .B_BuilderBind ha hk hr hd => exact builderBind_core hR σ ha hk (hr.desugar hR hA σ) hd
     | .B_LastPat hp _ _ hpat hex ht ho he => exact lastPat_core hR σ hp hpat hex ht ho (he.desugar hR hA σ)
     | .B_BindPat hp _ _ hpat hex ht ho he hr ha =>

@@ -81,6 +81,7 @@ private theorem result_not_function {D B ks op Q Δ C Γ Φ R position expressio
   | .E_If .. => cases shape
   | .E_ElseIf .. => cases shape
   | .E_IfOnly .. => cases shape
+  | .E_IfOnlyFacts .. => cases shape
   | .E_Match .. => cases shape
   | .E_ReturnTail .. => cases shape
   | .E_ReturnOther .. => cases shape
@@ -177,6 +178,7 @@ private theorem pipe_untypable {D B ks op Q Δ C Γ Φ R position expression a �
   | .E_If .. => cases shape
   | .E_ElseIf .. => cases shape
   | .E_IfOnly .. => cases shape
+  | .E_IfOnlyFacts .. => cases shape
   | .E_Match .. => cases shape
   | .E_ReturnTail .. => cases shape
   | .E_ReturnOther .. => cases shape
@@ -312,6 +314,7 @@ mutual
     | .E_If .. => open_predicate_safety_case head
     | .E_ElseIf .. => open_predicate_safety_case head
     | .E_IfOnly .. => open_predicate_safety_case head
+    | .E_IfOnlyFacts .. => open_predicate_safety_case head
     | .E_Match .. => open_predicate_safety_case head
     | .E_ReturnTail .. => open_predicate_safety_case head
     | .E_ReturnOther .. => open_predicate_safety_case head
@@ -384,6 +387,7 @@ mutual
     | .B_Bind .. => open_predicate_safety_case True.intro
     | .B_Discard .. => open_predicate_safety_case True.intro
     | .B_Seq .. => open_predicate_safety_case True.intro
+    | .B_SeqFacts .. => open_predicate_safety_case True.intro
     | .B_LastPat .. => open_predicate_safety_case True.intro
     | .B_BindPat .. => open_predicate_safety_case True.intro
     | .B_Sub .. => open_predicate_safety_case True.intro
