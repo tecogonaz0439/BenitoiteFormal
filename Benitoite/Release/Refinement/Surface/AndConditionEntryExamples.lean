@@ -6,8 +6,8 @@ import Benitoite.Release.Refinement.SurfaceStandardSupport
 
 `if a and b then … else … end if` の真の枝では、左辺 `a` の比較の事実と、`a` が真の文脈で評価した右辺 `b` の
 比較の事実を使える。条件の位置の `and` は篩付きの Boolean
-`Boolean{v | not (v = true) or (Fa and Fb)}` の型を持ち（表層の規則 `E_And` の結果の型 b）、条件分岐の規則が
-その篩から真の枝の事実を導く。偽の枝には何も足さない。値でない呼び出しを比較の右辺に置く形の境界は変えない
+`Boolean{v | (not (v = true) or F1) and … and (not (v = true) or Fn)}` の型を持ち（表層の規則 `E_And` の結果の型 b。
+Fi は両辺の事実）、条件分岐の規則がその篩から真の枝の事実を導く。版の照会は推論が構造的な証明書で示す（`CheckStructural`）。偽の枝には何も足さない。値でない呼び出しを比較の右辺に置く形の境界は変えない
 （設計書 01-12「Surface checking and acceptance with refinements」）。
 
 ここでは、長さを局所に束縛した後の `if 0 <= i and i < n then List.at(xs: xs, i: i) …` と、

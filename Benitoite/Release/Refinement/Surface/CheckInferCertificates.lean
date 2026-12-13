@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.Surface.CheckInput
 import Benitoite.Release.Refinement.Surface.CheckDiagnostics
 import Benitoite.Release.Refinement.Surface.CheckPropositional
+import Benitoite.Release.Refinement.Surface.CheckStructural
 import Benitoite.Release.Refinement.Surface.CheckValueBinding
 import Benitoite.Release.Refinement.Surface.CheckOpenRangeSupport
 

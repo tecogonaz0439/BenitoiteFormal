@@ -107,7 +107,7 @@ private def andFalseDef (limit : Nat) (opened needsFact : Bool) : Def :=
 private def consumeProof (n : Nat) (proof : Refutation) : Refutation :=
   (List.replicate n ()).foldl (fun next _ => .consume next) proof
 
--- 右辺の部分型の証明書を固定し、偽の子の探索だけを手数不足にする。
+-- 版の部分型と偽の子の交換の証明書（構造的な証明書を組めるので、推論はこれらを読まない）。
 private def andSubtypeProof : CheckSubtyping.ExchangeCertificate :=
   let isFalse := boolCond (.var 0) false
   let isTrue := boolCond (.var 0) true
@@ -134,14 +134,14 @@ private def andFalseCheck (limit : Nat) (opened needsFact supplyFalse : Bool) : 
   let q := {input emptyProgram with logicCertificates := andProofs supplyFalse}
   CheckDeclarations.checkDef q [0, 0] (andFalseDef limit opened needsFact)
 
-#guard [false, true].all fun opened =>
-  (andFalseCheck 1 opened false false).isOk &&
-  !(andFalseCheck 1 opened true false).isOk &&
-  (andFalseCheck 1000 opened true false).isOk &&
-  (andFalseCheck 1000 opened true true).isOk &&
-  match andFalseCheck 1 opened true true with
-  | .error err => err.kind == .unknown && err.reason == "proof accounting stopped"
-  | .ok () => false
+-- 条件の位置の and の版の部分型と偽の子は、推論が構造的な証明書で示す（`CheckStructural`）。
+-- 証明書は手数を数えないので、判定は偽の子の交換の証明書の有無によらない。真の枝で事実を使う形は、
+-- 上限 1 では事実を使う義務の側で断り、上限 1000 で受理する。
+#guard [false, true].all fun opened => [false, true].all fun supplyFalse =>
+  (andFalseCheck 1 opened false supplyFalse).isOk &&
+  (andFalseCheck 1000 opened false supplyFalse).isOk &&
+  (andFalseCheck 1000 opened true supplyFalse).isOk &&
+  !(andFalseCheck 1 opened true supplyFalse).isOk
 
 private def andFalseScan (opened supplied speculate : Bool) : Bool :=
   let definition := andFalseDef 1 opened false
@@ -155,32 +155,13 @@ private def andFalseScan (opened supplied speculate : Bool) : Bool :=
         match body.outcome with
         | .error _ => false
         | .ok draft =>
-            let key : CertificateScan.Key := ⟨[0, 0, 1, 0, 0, 2], 0⟩
-            let observations := draft.observations.filter (fun row => row.query.key == key)
-            if body.candidate.bindingMode == .ordinary then
-              draft.progress == .checked && observations.isEmpty
-            else if supplied then
-              draft.progress == .stopped && draft.obligations.contains (key, .andFalse) &&
-              (match observations with
-                | [row] => (row.evidence matches .stopped (some .stepsExhausted))
-                | _ => false)
-            else if speculate then
-              draft.progress == .pending && draft.obligations.contains (key, .andFalse) &&
-              (match observations with
-                | [row] =>
-                    let query := row.query
-                    let proof := CheckInfer.logicProof {searchLimit := 1}
-                      query.premises key.path key.index query.goal
-                    query.limit == 1 && (row.evidence matches .pending) &&
-                      (proof.result 1 query.premises query.goal matches .unknown (some .stepsExhausted))
-                | _ => false)
-            else draft.progress == .checked && observations.isEmpty
+            let keys : List CertificateScan.Key := [⟨[0, 0, 1, 0, 0, 2], 0⟩, ⟨[0, 0, 1, 0, 0, 3], 0⟩]
+            draft.progress == .checked &&
+              draft.observations.all (fun row => !keys.contains row.query.key)
 
--- 仮置きを外した走査では、未供給なら素の Boolean の案内で進める。
--- 供給済みなら同じ鍵に打切りを残す。
--- 仮置きした走査で得た照会は、未供給の自動探索でも手数不足になる。
+-- 走査でも、版の部分型と偽の子は照会にならず（観察が無い）、供給と仮置きによらず検査が進む。
 #guard [false, true].all fun opened =>
-  andFalseScan opened false false && andFalseScan opened true false && andFalseScan opened false true
+  [false, true].all fun supplied => [false, true].all fun speculate => andFalseScan opened supplied speculate
 
 private def declinedRequired : CertificateScan.Draft :=
   let goal := flag 0

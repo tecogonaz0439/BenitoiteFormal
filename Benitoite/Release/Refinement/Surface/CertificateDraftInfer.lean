@@ -581,27 +581,40 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
 private def branchWidth (certs : Source) (t : Ty) : Nat :=
   if certs.bindingMode == .ordinary then 1 else t.refinementPredicates.length
 
+/-- 条件の版の事実。版の型の篩の項 `not (v = true) or Fi`（or の版は `v = true or Gi`）を、前提の探索をせずに
+構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
+private def versionProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
+    (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
+  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let left := if value then CheckStructural.andLeft else CheckStructural.orLeft
+  let proof (goal : Pred) := CheckStructural.versionFact left value premise (goal.shiftV 1 0)
+  if extra.all fun goal => (proof goal).isSome then
+    branchProofs q certs Γ Φ path t value width [] ++
+      extra.map fun goal => (goal, (proof goal).getD (CheckStructural.structural (.use 0)))
+  else branchProofs q certs Γ Φ path t value width extra
+
 private def factsHints (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (facts : List BranchProofs) : Hints :=
   {types := [t], facts := facts.map (·.map Prod.fst),
    subtypes := [inferLe q certs (Γ.extend t) (Φ.map Pred.lift) path 0 (t.shiftV 1 0) (.base .boolean)],
    proofLists := facts.map (·.map Prod.snd)}
 
-/-- 条件の位置の and の篩付きの結果の型 `Boolean{v | not (v = true) or (F1 and … and Fn)}`。
-事実 Fi は外側の文脈の番号で書き、篩の束縛の下へ一つ移す。 -/
+/-- 条件の位置の and の篩付きの結果の型
+`Boolean{v | (not (v = true) or F1) and … and (not (v = true) or Fn)}`。
+事実 Fi は外側の文脈の番号で書き、篩の束縛の下へ一つ移す（`CheckStructural.versionPred`）。 -/
 private def andType (facts : List Pred) : Ty :=
-  .refined (.base .boolean)
-    (.or (.not (boolCond (.var 0) true)) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
+  .refined (.base .boolean) (CheckStructural.versionPred CheckStructural.andLeft facts)
 
-/-- 条件の位置の or の篩付きの結果の型 `Boolean{v | v = true or (G1 and … and Gn)}`。
+/-- 条件の位置の or の篩付きの結果の型 `Boolean{v | (v = true or G1) and … and (v = true or Gn)}`。
 事実 Gi は両辺の偽の事実で、外側の文脈の番号で書き、篩の束縛の下へ一つ移す。 -/
 private def orType (facts : List Pred) : Ty :=
-  .refined (.base .boolean)
-    (.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
+  .refined (.base .boolean) (CheckStructural.versionPred CheckStructural.orLeft facts)
 
-/-- 条件の版が or の型（偽の枝へ事実を渡す版）か。and の型は左の選言肢が `not` なので区別できる。 -/
+/-- 条件の版が or の型（偽の枝へ事実を渡す版）か。and の型は各項の左の選言肢が `not` なので区別できる。 -/
 private def orCondTy : Ty → Bool
-  | .refined (.base .boolean) (.or (.compare .boolean .eq (.var 0) (.boolean true)) _) => true
+  | .refined (.base .boolean) p => match p.conjuncts with
+    | .or (.compare .boolean .eq (.var 0) (.boolean true)) _ :: _ => true
+    | _ => false
   | _ => false
 
 /-- and の版だけを返す（or の版は and の左右の事実に使わない）。 -/
@@ -628,7 +641,7 @@ private def condition (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List P
   let (s, prove) := match condShape sc orFalse with
     | some (t, ef, facts, g) =>
         let s : Synth := {type := t, effect := ef, guide := g}
-        (s, fun value => branchProofs q certs Γ Φ path t value facts.length (condFacts t value facts))
+        (s, fun value => versionProofs q certs Γ Φ path t value facts.length (condFacts t value facts))
     | none => (sc, branchFacts q certs Γ Φ path sc.type)
   let fy := if choices.contains true then prove true else []
   let fn := if choices.contains false then prove false else []
@@ -955,7 +968,7 @@ mutual
             -- 条件の位置で使う篩付きの版。左辺が篩付きの and なら、その版の型と事実の下で右辺を推論し直す。
             let (lt, le, lg, leftFacts') := match andCond? sl with
               | some (t, f, facts, g) =>
-                  (t, f, g, branchProofs q certs Γ Φ (child path 27) t true facts.length facts)
+                  (t, f, g, versionProofs q certs Γ Φ (child path 27) t true facts.length facts)
               | none => (sl.type, sl.effect, sl.guide, leftFacts)
             let rf' := leftFacts'.map Prod.fst
             let sr' ← if (andCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rf' R p (child path 26) rhs
@@ -968,15 +981,21 @@ mutual
                   sr'.type.refinementPredicates.map fun (pred : Pred) => pred.open (.boolean true))
             let facts := rf'.drop Φ.length ++ rfs
             let b := andType facts
-            let pred := Pred.or (.not (boolCond (.var 0) true)) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0)))
+            let pred := CheckStructural.versionPred CheckStructural.andLeft facts
             let ef' := effectUnion q le re
-            -- 右辺は左辺の事実の下で b へ広げる。証明書は子の位置 3、番号 0 で読む。
-            let sub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
+            -- 右辺は左辺の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
+            -- 子の位置 3、番号 0 の照会に戻る。
+            let sub := match CheckStructural.versionSubtype q.formation.atoms Γ rf'
+                (CheckStructural.versionConjuncts CheckStructural.andLeft facts) rt b with
+              | some c => c
+              | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
             let subDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
             let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
-            -- 偽の枝の false は b の篩を空虚に満たす。証明書は子の位置 2、番号 0 で読む。
+            -- 偽の枝の false は b の篩を空虚に満たす。構造的な証明書で示し、組めなければ子の位置 2、番号 0 で読む。
             let falseGoal := pred.open (.boolean false)
-            let falseProof := taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
+            let falseProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) falseGoal with
+              | some c => c
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
             let falseOk := match falseProof.result q.proofSteps (Γ.facts ++ Φ) falseGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)
               | .proved | .unknown _ => true
@@ -995,7 +1014,7 @@ mutual
             -- 左辺が篩付きの or なら、その版の型と偽の事実の下で右辺を推論し直す。
             let (lt, le, lg, leftFalse) := match orCond? sl with
               | some (t, f, facts, g) =>
-                  (t, f, g, branchProofs q certs Γ Φ (child path 27) t false facts.length facts)
+                  (t, f, g, versionProofs q certs Γ Φ (child path 27) t false facts.length facts)
               | none => (sl.type, sl.effect, sl.guide, leftFacts)
             let rn := leftFalse.map Prod.fst
             let sr2 ← if (orCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rn R p (child path 26) rhs
@@ -1007,15 +1026,22 @@ mutual
                   sr2.type.refinementPredicates.map fun (r : Pred) => r.open (.boolean false))
             let facts := rn.drop Φ.length ++ rns
             let b := orType facts
-            let orPred := Pred.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0)))
+            let orPred := CheckStructural.versionPred CheckStructural.orLeft facts
             let ef' := effectUnion q le re
-            -- 右辺は左辺の偽の事実の下で b へ広げる。証明書は子の位置 3、番号 0 で読む。
-            let orSub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
+            -- 右辺は左辺の偽の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
+            -- 子の位置 3、番号 0 の照会に戻る。
+            let orSub := match CheckStructural.versionSubtype q.formation.atoms Γ rn
+                (CheckStructural.versionConjuncts CheckStructural.orLeft facts) rt b with
+              | some c => c
+              | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
             let orSubDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
             let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
-            -- 真の枝の true は b の篩を左の選言肢で満たす。証明書は子の位置 2、番号 0 で読む。
+            -- 真の枝の true は b の篩を各項の左の選言肢で満たす。構造的な証明書で示し、組めなければ
+            -- 子の位置 2、番号 0 で読む。
             let trueGoal := orPred.open (.boolean true)
-            let trueProof := taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
+            let trueProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) trueGoal with
+              | some c => c
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
             let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)
               | .proved | .unknown _ => true
@@ -1981,27 +2007,40 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
 private def branchWidth (certs : Source) (t : Ty) : Nat :=
   if certs.bindingMode == .ordinary then 1 else t.refinementPredicates.length
 
+/-- 条件の版の事実。版の型の篩の項 `not (v = true) or Fi`（or の版は `v = true or Gi`）を、前提の探索をせずに
+構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
+private def versionProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
+    (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
+  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let left := if value then CheckStructural.andLeft else CheckStructural.orLeft
+  let proof (goal : Pred) := CheckStructural.versionFact left value premise (goal.shiftV 1 0)
+  if extra.all fun goal => (proof goal).isSome then
+    branchProofs q certs Γ Φ path t value width [] ++
+      extra.map fun goal => (goal, (proof goal).getD (CheckStructural.structural (.use 0)))
+  else branchProofs q certs Γ Φ path t value width extra
+
 private def factsHints (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (facts : List BranchProofs) : Hints :=
   {types := [t], facts := facts.map (·.map Prod.fst),
    subtypes := [inferLe q certs (Γ.extend t) (Φ.map Pred.lift) path 0 (t.shiftV 1 0) (.base .boolean)],
    proofLists := facts.map (·.map Prod.snd)}
 
-/-- 条件の位置の and の篩付きの結果の型 `Boolean{v | not (v = true) or (F1 and … and Fn)}`。
-事実 Fi は外側の文脈の番号で書き、篩の束縛の下へ一つ移す。 -/
+/-- 条件の位置の and の篩付きの結果の型
+`Boolean{v | (not (v = true) or F1) and … and (not (v = true) or Fn)}`。
+事実 Fi は外側の文脈の番号で書き、篩の束縛の下へ一つ移す（`CheckStructural.versionPred`）。 -/
 private def andType (facts : List Pred) : Ty :=
-  .refined (.base .boolean)
-    (.or (.not (boolCond (.var 0) true)) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
+  .refined (.base .boolean) (CheckStructural.versionPred CheckStructural.andLeft facts)
 
-/-- 条件の位置の or の篩付きの結果の型 `Boolean{v | v = true or (G1 and … and Gn)}`。
+/-- 条件の位置の or の篩付きの結果の型 `Boolean{v | (v = true or G1) and … and (v = true or Gn)}`。
 事実 Gi は両辺の偽の事実で、外側の文脈の番号で書き、篩の束縛の下へ一つ移す。 -/
 private def orType (facts : List Pred) : Ty :=
-  .refined (.base .boolean)
-    (.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0))))
+  .refined (.base .boolean) (CheckStructural.versionPred CheckStructural.orLeft facts)
 
-/-- 条件の版が or の型（偽の枝へ事実を渡す版）か。and の型は左の選言肢が `not` なので区別できる。 -/
+/-- 条件の版が or の型（偽の枝へ事実を渡す版）か。and の型は各項の左の選言肢が `not` なので区別できる。 -/
 private def orCondTy : Ty → Bool
-  | .refined (.base .boolean) (.or (.compare .boolean .eq (.var 0) (.boolean true)) _) => true
+  | .refined (.base .boolean) p => match p.conjuncts with
+    | .or (.compare .boolean .eq (.var 0) (.boolean true)) _ :: _ => true
+    | _ => false
   | _ => false
 
 /-- and の版だけを返す（or の版は and の左右の事実に使わない）。 -/
@@ -2028,7 +2067,7 @@ private def condition (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List P
   let (s, prove) := match condShape sc orFalse with
     | some (t, ef, facts, g) =>
         let s : Synth := {type := t, effect := ef, guide := g}
-        (s, fun value => branchProofs q certs Γ Φ path t value facts.length (condFacts t value facts))
+        (s, fun value => versionProofs q certs Γ Φ path t value facts.length (condFacts t value facts))
     | none => (sc, branchFacts q certs Γ Φ path sc.type)
   let fy := if choices.contains true then prove true else []
   let fn := if choices.contains false then prove false else []
@@ -2355,7 +2394,7 @@ mutual
             -- 条件の位置で使う篩付きの版。左辺が篩付きの and なら、その版の型と事実の下で右辺を推論し直す。
             let (lt, le, lg, leftFacts') := match andCond? sl with
               | some (t, f, facts, g) =>
-                  (t, f, g, branchProofs q certs Γ Φ (child path 27) t true facts.length facts)
+                  (t, f, g, versionProofs q certs Γ Φ (child path 27) t true facts.length facts)
               | none => (sl.type, sl.effect, sl.guide, leftFacts)
             let rf' := leftFacts'.map Prod.fst
             let sr' ← if (andCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rf' R p (child path 26) rhs
@@ -2368,15 +2407,21 @@ mutual
                   sr'.type.refinementPredicates.map fun (pred : Pred) => pred.open (.boolean true))
             let facts := rf'.drop Φ.length ++ rfs
             let b := andType facts
-            let pred := Pred.or (.not (boolCond (.var 0) true)) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0)))
+            let pred := CheckStructural.versionPred CheckStructural.andLeft facts
             let ef' := effectUnion q le re
-            -- 右辺は左辺の事実の下で b へ広げる。証明書は子の位置 3、番号 0 で読む。
-            let sub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
+            -- 右辺は左辺の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
+            -- 子の位置 3、番号 0 の照会に戻る。
+            let sub := match CheckStructural.versionSubtype q.formation.atoms Γ rf'
+                (CheckStructural.versionConjuncts CheckStructural.andLeft facts) rt b with
+              | some c => c
+              | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
             let subDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
             let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
-            -- 偽の枝の false は b の篩を空虚に満たす。証明書は子の位置 2、番号 0 で読む。
+            -- 偽の枝の false は b の篩を空虚に満たす。構造的な証明書で示し、組めなければ子の位置 2、番号 0 で読む。
             let falseGoal := pred.open (.boolean false)
-            let falseProof := taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
+            let falseProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) falseGoal with
+              | some c => c
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
             let falseOk := match falseProof.result q.proofSteps (Γ.facts ++ Φ) falseGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)
               | .proved | .unknown _ => true
@@ -2395,7 +2440,7 @@ mutual
             -- 左辺が篩付きの or なら、その版の型と偽の事実の下で右辺を推論し直す。
             let (lt, le, lg, leftFalse) := match orCond? sl with
               | some (t, f, facts, g) =>
-                  (t, f, g, branchProofs q certs Γ Φ (child path 27) t false facts.length facts)
+                  (t, f, g, versionProofs q certs Γ Φ (child path 27) t false facts.length facts)
               | none => (sl.type, sl.effect, sl.guide, leftFacts)
             let rn := leftFalse.map Prod.fst
             let sr2 ← if (orCond? sl).isSome then inferExprFuel fuel q certs rows Δ C Γ rn R p (child path 26) rhs
@@ -2407,15 +2452,22 @@ mutual
                   sr2.type.refinementPredicates.map fun (r : Pred) => r.open (.boolean false))
             let facts := rn.drop Φ.length ++ rns
             let b := orType facts
-            let orPred := Pred.or (boolCond (.var 0) true) (Pred.ofConjuncts (facts.map (Pred.shiftV 1 0)))
+            let orPred := CheckStructural.versionPred CheckStructural.orLeft facts
             let ef' := effectUnion q le re
-            -- 右辺は左辺の偽の事実の下で b へ広げる。証明書は子の位置 3、番号 0 で読む。
-            let orSub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
+            -- 右辺は左辺の偽の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
+            -- 子の位置 3、番号 0 の照会に戻る。
+            let orSub := match CheckStructural.versionSubtype q.formation.atoms Γ rn
+                (CheckStructural.versionConjuncts CheckStructural.orLeft facts) rt b with
+              | some c => c
+              | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
             let orSubDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
             let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
-            -- 真の枝の true は b の篩を左の選言肢で満たす。証明書は子の位置 2、番号 0 で読む。
+            -- 真の枝の true は b の篩を各項の左の選言肢で満たす。構造的な証明書で示し、組めなければ
+            -- 子の位置 2、番号 0 で読む。
             let trueGoal := orPred.open (.boolean true)
-            let trueProof := taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
+            let trueProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) trueGoal with
+              | some c => c
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
             let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)
               | .proved | .unknown _ => true

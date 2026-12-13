@@ -39,7 +39,7 @@ def proofDraft(s, expected):
     return sub(expected, r"(\(h\.proof 0\)|proof)\.checkAt (Γ'?|\(bindParams Γ as\)) (q\.proofSteps|limit)",
                r'proofDraft \2 \1 \3', s)
 def dropTheorems(text):
-    return sub(11, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
+    return sub(13, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
 
 def draft_check():
     lean = """import Benitoite.Release.Refinement.Surface.CertificateScanBase\nimport Benitoite.Release.Refinement.Surface.CheckOpen
@@ -248,23 +248,23 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
             "let c := taggedProofWithAt {certs with obligation := .branchFact} (Γ.extend t) premise path index (goal.shiftV 1 0)")
         contents = replace(1, contents, "| .rejected | .unknown (some .stepsExhausted) => if (certs.logic path index).isSome then facts ++ [(goal, c)] else facts",
             "| .rejected | .unknown (some .stepsExhausted) => if externalState c == .supplied || (certs.speculate && externalState c == .absent) then facts ++ [(goal, c)] else facts")
-        contents = replace(1, contents, "let sub := inferLe q certs Γ rf' (child path 3)",
-            "let sub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
+        contents = replace(1, contents, "| none => inferLe q certs Γ rf' (child path 3)",
+            "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
         contents = sub(1, r"let subOk := LeCertificate.checkAs ([^\n]+) \|\|\n +(\(certs\.logic \(child path 3\) 0\)\.isSome)",
             r"let subDraft := subtypeDraftAs \1\n            let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || \2", contents)
         contents = replace(1, contents, "map fun pred => pred.open (.boolean true)",
             "map fun (pred : Pred) => pred.open (.boolean true)")
-        contents = replace(1, contents, "let falseProof := taggedProofWithAt certs",
-            "let falseProof := taggedProofWithAt {certs with obligation := .andFalse}")
+        contents = replace(1, contents, "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal",
+            "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal")
         contents = replace(1, contents, "| .rejected | .unknown (some .stepsExhausted) => (certs.logic (child path 2) 0).isSome",
             "| .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)")
         # 条件の位置の篩付きの or の版も、and の版と同じ印で照会を記録する。
-        contents = replace(1, contents, "let orSub := inferLe q certs Γ rn (child path 3)",
-            "let orSub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3)")
+        contents = replace(1, contents, "| none => inferLe q certs Γ rn (child path 3)",
+            "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3)")
         contents = sub(1, r"let orSubOk := LeCertificate.checkAs ([^\n]+) \|\|\n +Option\.isSome (\(certs\.logic \(child path 3\) 0\))",
             r"let orSubDraft := subtypeDraftAs \1\n            let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || \2.isSome", contents)
-        contents = replace(1, contents, "let trueProof := taggedProofWithAt certs",
-            "let trueProof := taggedProofWithAt {certs with obligation := .andFalse}")
+        contents = replace(1, contents, "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal",
+            "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal")
         contents = replace(1, contents, "let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)",
             "let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n              | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)")
         # if だけの形の q の照会は、示せないときに事実を渡さない形へ戻る。走査では照会を記録するため推測で採る。
@@ -282,7 +282,7 @@ def draftWith (q : Check.Input) (certs : Certificates) (rows : List Bool)
   return {checker}.checkBlockAt q rows [] C Γ Φ (some a) .tail path body a e
     (CheckFinite.guide q.formation.atoms synth.guide)
 """, "{checker}", ns)
-        contents = replace(31, contents, "(certs : Certificates)", "(certs : Source)")
+        contents = replace(32, contents, "(certs : Certificates)", "(certs : Source)")
         contents += """
 
 def draft (q : Check.Input) (certs : Certificates) (rows : List Bool)
