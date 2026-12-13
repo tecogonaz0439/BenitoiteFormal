@@ -1,5 +1,5 @@
 name = "benitoite-formal"
-defaultTargets = ["Benitoite", "desugarDiff", "builtinCheck", "coverageDiff", "coverageProgramDiff", "surfaceCheck", "surfaceCheckAll", "intervalDiff"]
+defaultTargets = ["Benitoite", "desugarDiff", "builtinCheck", "coverageDiff", "coverageProgramDiff", "surfaceCheck", "surfaceCheckAll", "intervalDiff", "formalPlan", "formalSuite"]
 # Lean のプロセスごとのメモリの上限（MiB）。証明の計算の展開でメモリが際限なく増えるのを止める。
 moreLeanArgs = ["-M", "12288"]
 
@@ -35,3 +35,20 @@ name = "SurfaceCheck"
 [[lean_exe]]
 name = "intervalDiff"
 root = "IntervalDiff.Main"
+
+[[lean_lib]]
+name = "FormalCore"
+
+[[lean_lib]]
+name = "FormalPlan"
+
+[[lean_exe]]
+name = "formalPlan"
+root = "FormalPlan.Main"
+
+[[lean_lib]]
+name = "FormalSuite"
+
+[[lean_exe]]
+name = "formalSuite"
+root = "FormalSuite.Main"

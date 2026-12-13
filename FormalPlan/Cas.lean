@@ -1,0 +1,375 @@
+/-
+Content-Addressed Store (CAS) for full-comparison task results, failed attempts,
+and isolated per-task input sandboxes (anti-leakage guarantee).
+-/
+import Lean.Data.Json
+import Std.Data.HashMap
+import FormalCore.Crypto.Sha256
+import FormalCore.Json.Strict
+import FormalCore.Json.Stream
+import FormalCore.Sys.Fs
+import FormalPlan.Types
+
+namespace FormalPlan.Cas
+open Lean
+open FormalCore.Crypto.Sha256
+open FormalCore.Json.Strict
+open FormalCore.Json.Stream
+open FormalCore.Sys.Fs
+open FormalPlan.Types
+
+def taskDir (store : System.FilePath) (digest : String) : System.FilePath :=
+  store / "tasks" / digest
+
+def taskResultFile (store : System.FilePath) (digest : String) : System.FilePath :=
+  taskDir store digest / "result.json"
+
+def taskArtifactsDir (store : System.FilePath) (digest : String) : System.FilePath :=
+  taskDir store digest / "artifacts"
+
+def attemptsDir (store : System.FilePath) (digest : String) : System.FilePath :=
+  store / "attempts" / digest
+
+/-- Sanitize a tool name into a safe single filename component. -/
+private def sanitizeToolName (toolName : String) : String :=
+  String.ofList (toolName.toList.map fun c =>
+    if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_')
+
+/-- Machine-local build attestation file (NEVER part of `TaskKey`). -/
+def localBuildReceiptPath (store : System.FilePath) (machine toolName : String) : System.FilePath :=
+  store / "local-builds" / sanitizeToolName machine / s!"{sanitizeToolName toolName}.json"
+
+/-- Record a machine-local build attestation binding `binaryPath`'s on-disk bytes to `sourceClosureDigest`. -/
+def recordLocalBuild (store : System.FilePath) (machine toolName sourceClosureDigest : String)
+    (binaryPath : System.FilePath) : IO LocalBuildReceipt := do
+  if !(← binaryPath.pathExists) then
+    throw (IO.userError s!"cannot record local build receipt for '{toolName}': binary missing at {binaryPath}")
+  let md ← binaryPath.symlinkMetadata
+  if md.type == .symlink then
+    throw (IO.userError s!"cannot record local build receipt for '{toolName}': symlink binary rejected at {binaryPath}")
+  let (sz, sha) ← hashFile binaryPath
+  let now ← IO.monoMsNow
+  let receipt : LocalBuildReceipt := {
+    schemaVersion := 1
+    toolName := toolName
+    sourceClosureDigest := sourceClosureDigest
+    binaryPath := binaryPath.toString
+    binaryBytes := sz
+    binarySha256 := sha
+    builtAtMs := now
+  }
+  let p := localBuildReceiptPath store machine toolName
+  if let some parent := p.parent then IO.FS.createDirAll parent
+  writePretty p (toJson receipt)
+  return receipt
+
+/--
+Verify before running a task on cache miss that `binaryPath` on `machine` was built from
+`expectedSourceDigest` and has not changed on disk since its build attestation was recorded.
+-/
+def verifyLocalBuild (store : System.FilePath) (machine toolName expectedSourceDigest : String)
+    (binaryPath : System.FilePath) : IO Unit := do
+  let p := localBuildReceiptPath store machine toolName
+  if !(← p.pathExists) then
+    throw (IO.userError s!"missing local build receipt for '{toolName}' on {machine} ({p}); run the corresponding build stage first")
+  let j ← readFileStrict p
+  let receipt : LocalBuildReceipt ← IO.ofExcept (fromJson? j)
+  if receipt.toolName != toolName then
+    throw (IO.userError s!"local build receipt tool mismatch at {p}: expected '{toolName}', got '{receipt.toolName}'")
+  if receipt.sourceClosureDigest != expectedSourceDigest then
+    throw (IO.userError s!"stale local build for '{toolName}' on {machine}: receipt sourceClosureDigest {receipt.sourceClosureDigest} != expected {expectedSourceDigest}; rebuild required")
+  if !(← binaryPath.pathExists) then
+    throw (IO.userError s!"local binary missing for '{toolName}' at {binaryPath}; rebuild required")
+  let md ← binaryPath.symlinkMetadata
+  if md.type == .symlink then
+    throw (IO.userError s!"local binary symlink rejected for '{toolName}' at {binaryPath}")
+  let (actualBytes, actualSha) ← hashFile binaryPath
+  if actualBytes != receipt.binaryBytes || actualSha != receipt.binarySha256 then
+    throw (IO.userError s!"local binary '{toolName}' at {binaryPath} changed after build receipt (expected {receipt.binaryBytes}/{receipt.binarySha256}, actual {actualBytes}/{actualSha}); rebuild required")
+
+/-- Record a machine-local `.olean` closure build receipt (e.g., `lean-build`). -/
+def recordClosureBuild (store : System.FilePath) (machine toolName sourceClosureDigest : String)
+    (coveredFiles : Array String) : IO LocalClosureBuildReceipt := do
+  let now ← IO.monoMsNow
+  let receipt : LocalClosureBuildReceipt := {
+    schemaVersion := 1
+    toolName := toolName
+    sourceClosureDigest := sourceClosureDigest
+    coveredFiles := coveredFiles.qsort (· < ·)
+    builtAtMs := now
+  }
+  let p := localBuildReceiptPath store machine toolName
+  if let some parent := p.parent then IO.FS.createDirAll parent
+  writePretty p (toJson receipt)
+  return receipt
+
+/--
+Verify before running an axiom audit (or similar `.olean`-consuming stage) that `toolName`
+(e.g., `lean:lean-build`) has a current machine-local build receipt matching `expectedSourceDigest`
+and covering every required `.lean` file.
+-/
+def verifyClosureBuild (store : System.FilePath) (machine toolName expectedSourceDigest : String)
+    (requiredFiles : Array String) : IO Unit := do
+  let p := localBuildReceiptPath store machine toolName
+  if !(← p.pathExists) then
+    throw (IO.userError s!"missing local closure build receipt for '{toolName}' on {machine} ({p}); run 'lean-build' first")
+  let j ← readFileStrict p
+  let receipt : LocalClosureBuildReceipt ← IO.ofExcept (fromJson? j)
+  if receipt.toolName != toolName then
+    throw (IO.userError s!"local closure build receipt tool mismatch at {p}: expected '{toolName}', got '{receipt.toolName}'")
+  if receipt.sourceClosureDigest != expectedSourceDigest then
+    throw (IO.userError s!"stale local closure build for '{toolName}' on {machine}: receipt {receipt.sourceClosureDigest} != expected {expectedSourceDigest}; re-run 'lean-build'")
+  let mut covSet : Std.HashMap String Unit := {}
+  for f in receipt.coveredFiles do
+    covSet := covSet.insert f ()
+  for req in requiredFiles do
+    if !covSet.contains req then
+      throw (IO.userError s!"local closure build '{toolName}' does not cover required file '{req}'")
+
+/-- Per-run session file (each `run` creates its own isolated session; never merges across runs). -/
+def sessionFileById (store : System.FilePath) (sessionId : String) : System.FilePath :=
+  store / "sessions" / s!"{sanitizeToolName sessionId}.json"
+
+def latestSessionPointer (store : System.FilePath) (planDigest : String) : System.FilePath :=
+  store / "sessions" / s!"latest-{planDigest}.txt"
+
+def loadRunSession (store : System.FilePath) (planDigest : String)
+    (sessionId? : Option String := none) : IO (Option RunSession) := do
+  let sid? ← match sessionId? with
+    | some s => pure (some s)
+    | none =>
+      let ptr := latestSessionPointer store planDigest
+      if (← ptr.pathExists) then
+        let s := (← IO.FS.readFile ptr).trimAscii.toString
+        if s.isEmpty then pure none else pure (some s)
+      else pure none
+  match sid? with
+  | none => return none
+  | some sid =>
+    let p := sessionFileById store sid
+    if !(← p.pathExists) then return none
+    let j ← readFileStrict p
+    let sess : RunSession ← IO.ofExcept (fromJson? j)
+    if sess.planDigest != planDigest then
+      throw (IO.userError s!"session planDigest mismatch at {p}: expected {planDigest}, got {sess.planDigest}")
+    return some sess
+
+/-- Write a fresh, unmerged per-run `RunSession` and update the latest pointer for `planDigest`. -/
+def saveRunSession (store : System.FilePath) (planDigest : String) (refs : Array RunTaskRef)
+    (machine : String := "") (sessionId? : Option String := none) : IO String := do
+  let sid ← match sessionId? with
+    | some s => pure s
+    | none => pure s!"run-{← IO.monoNanosNow}"
+  let p := sessionFileById store sid
+  if let some parent := p.parent then IO.FS.createDirAll parent
+  let sess : RunSession := {
+    schemaVersion := 2
+    sessionId := sid
+    machine := machine
+    planDigest := planDigest
+    tasks := refs
+  }
+  writePretty p (toJson sess)
+  IO.FS.writeFile (latestSessionPointer store planDigest) (sid ++ "\n")
+  return sid
+
+/-- Verify that every artifact on disk under `artDir` matches `expected` 1-to-1 (no missing, extra, or symlinked files). -/
+def verifyArtifacts (artDir : System.FilePath) (expected : Array ArtifactEntry) : IO (Except String Unit) := do
+  if expected.isEmpty then
+    if !(← artDir.pathExists) then return .ok ()
+    let files ← walkRegularFiles artDir
+    if files.isEmpty then return .ok ()
+    return .error s!"unexpected extra artifact files in {artDir}: {files.size}"
+  if !(← artDir.pathExists) then
+    return .error s!"missing artifacts directory: {artDir}"
+  let onDisk ← walkRegularFiles artDir
+  let expectedPaths := (expected.map (·.path)).qsort (· < ·)
+  if onDisk != expectedPaths then
+    return .error s!"artifact file set mismatch in {artDir}: expected {expectedPaths.size}, found {onDisk.size}"
+  for entry in expected do
+    let full := artDir / entry.path
+    let (sz, sha) ← hashFile full
+    if sz != entry.bytes || sha != entry.sha256 then
+      return .error s!"artifact tampered ({entry.path}): expected {entry.bytes}/{entry.sha256}, actual {sz}/{sha}"
+  return .ok ()
+
+/--
+Look up a verified passing result in CAS for `(taskDigest, expectedKey)`.
+Returns `none` on cache miss; throws on corrupted/tampered cache entry so integrity violations are never silently ignored.
+-/
+def lookupPassed (store : System.FilePath) (taskDigest : String) (expectedKey : TaskKey) :
+    IO (Option TaskResult) := do
+  let resPath := taskResultFile store taskDigest
+  if !(← resPath.pathExists) then
+    return none
+  let j ← readFileStrict resPath
+  let res : TaskResult ← IO.ofExcept (fromJson? j)
+  if res.status != "passed" then
+    return none
+  if res.taskDigest != taskDigest then
+    throw (IO.userError s!"CAS integrity error: result.taskDigest {res.taskDigest} != {taskDigest}")
+  if res.taskKey.normalize != expectedKey.normalize then
+    throw (IO.userError s!"CAS collision or corruption for {taskDigest}: TaskKey mismatch")
+  if res.counts.p1Violations > 0 then
+    throw (IO.userError s!"CAS integrity error: passed result {taskDigest} has p1Violations > 0")
+  match ← verifyArtifacts (taskArtifactsDir store taskDigest) res.artifacts with
+  | .ok () => return some res
+  | .error e => throw (IO.userError s!"CAS artifact integrity error for {taskDigest}: {e}")
+
+/-- Atomically publish a passing `TaskResult` and its artifacts directory into CAS. -/
+def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath) : IO Unit := do
+  let finalDir := taskDir store res.taskDigest
+  if (← (finalDir / "result.json").pathExists) then
+    -- Already stored identically; verify integrity and return
+    let _ ← lookupPassed store res.taskDigest res.taskKey
+    return
+  let nonce ← IO.monoNanosNow
+  let tmpDir := store / "tmp" / s!"stage-{res.taskDigest}-{nonce}"
+  IO.FS.createDirAll tmpDir
+  let artDst := tmpDir / "artifacts"
+  IO.FS.createDirAll artDst
+  if (← stagingArtDir.pathExists) then
+    mirrorTree stagingArtDir artDst
+  writePretty (tmpDir / "result.json") (toJson res)
+  IO.FS.createDirAll (store / "tasks")
+  -- Atomic directory rename into CAS
+  let mv ← IO.Process.output { cmd := "mv", args := #[tmpDir.toString, finalDir.toString] }
+  if mv.exitCode != 0 then
+    -- Another worker may have published the exact same taskDigest concurrently
+    if (← (finalDir / "result.json").pathExists) then
+      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpDir.toString] }
+      let _ ← lookupPassed store res.taskDigest res.taskKey
+    else
+      throw (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {mv.stderr}")
+
+/-- Record a failed attempt permanently under `<store>/attempts/<taskDigest>/<attemptId>/`. -/
+def storeAttempt (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath)
+    (cause : String := "unclassified") (fix : String := "") : IO AttemptRecord := do
+  let ts ← IO.monoMsNow
+  let attemptId := s!"attempt-{ts}-{← IO.monoNanosNow}"
+  let dst := attemptsDir store res.taskDigest / attemptId
+  IO.FS.createDirAll dst
+  if (← stagingArtDir.pathExists) then
+    mirrorTree stagingArtDir (dst / "artifacts")
+  writePretty (dst / "result.json") (toJson res)
+  let recEntry : AttemptRecord := {
+    attemptId := attemptId
+    taskDigest := res.taskDigest
+    stage := res.stage
+    machine := res.provenance.machine
+    cause := cause
+    fix := fix
+    exitCode := res.exitCode
+    p1Violations := res.counts.p1Violations
+    provenance := res.provenance
+  }
+  writePretty (dst / "attempt.json") (toJson recEntry)
+  return recEntry
+
+/-- Collect all recorded failed attempts in `<store>/attempts/`. -/
+def loadAllAttempts (store : System.FilePath) : IO (Array AttemptRecord) := do
+  let root := store / "attempts"
+  if !(← root.pathExists) then return #[]
+  let mut out : Array AttemptRecord := #[]
+  let digestDirs ← root.readDir
+  let sortedDigests := digestDirs.qsort (fun a b => a.fileName < b.fileName)
+  for d in sortedDigests do
+    let md ← d.path.symlinkMetadata
+    if md.type != .dir then continue
+    let attDirs ← d.path.readDir
+    let sortedAtts := attDirs.qsort (fun a b => a.fileName < b.fileName)
+    for a in sortedAtts do
+      let attFile := a.path / "attempt.json"
+      if (← attFile.pathExists) then
+        let j ← readFileStrict attFile
+        let r : AttemptRecord ← IO.ofExcept (fromJson? j)
+        out := out.push r
+  return out
+
+/--
+Stage ONLY the declared logical inputs into an isolated directory using independent file copies
+(never hardlinks, so a child process cannot mutate source bundle files).
+Enforces anti-leakage: tasks that receive this sandbox path cannot silently read undeclared bundle files.
+-/
+def prepareIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array IsolatedInput) : IO Unit := do
+  IO.FS.createDirAll sandboxDir
+  for inp in inputs do
+    let src := System.FilePath.mk inp.sourcePath
+    if !(← src.pathExists) then
+      throw (IO.userError s!"declared task input missing before staging: {inp.logicalName} ({src})")
+    let md ← src.symlinkMetadata
+    if md.type == .symlink then
+      throw (IO.userError s!"symlink rejected as task input before staging: {inp.logicalName} ({src})")
+    let dst := sandboxDir / inp.logicalName
+    copyFile src dst
+
+/--
+Re-hash every staged input in `sandboxDir` immediately before spawning the child process
+and verify `(bytes, sha256)` against `taskKey.inputs`.
+Handles both whole-file logical inputs and sharded `#header` / `#input[i]` digests.
+Closes TOCTOU / tampering gaps between `plan` and `run`.
+-/
+def verifyIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array IsolatedInput)
+    (taskKey : TaskKey) : IO Unit := do
+  let mut expectedMap : Std.HashMap String InputDigest := {}
+  let mut shardedFiles : Std.HashMap String (Option InputDigest × Std.HashMap Nat InputDigest) := {}
+  for d in taskKey.inputs do
+    match d.logicalName.splitOn "#header" with
+    | [base, ""] =>
+      let cur := shardedFiles[base]?.getD (none, {})
+      shardedFiles := shardedFiles.insert base (some d, cur.2)
+    | _ =>
+      match d.logicalName.splitOn "#input[" with
+      | [base, tail] =>
+        if tail.endsWith "]" then
+          match (tail.dropEnd 1).toString.toNat? with
+          | some idx =>
+            let cur := shardedFiles[base]?.getD (none, {})
+            shardedFiles := shardedFiles.insert base (cur.1, cur.2.insert idx d)
+          | none =>
+            expectedMap := expectedMap.insert d.logicalName d
+        else
+          expectedMap := expectedMap.insert d.logicalName d
+      | _ =>
+        expectedMap := expectedMap.insert d.logicalName d
+  -- Verify every whole-file InputDigest is staged and matches exact (bytes, sha256)
+  for (logName, exp) in expectedMap.toArray do
+    let staged := sandboxDir / logName
+    if !(← staged.pathExists) then
+      throw (IO.userError s!"pre-run input verification failed: '{logName}' missing in sandbox {sandboxDir}")
+    let (sz, sha) ← hashFile staged
+    if sz != exp.bytes || sha != exp.sha256 then
+      throw (IO.userError s!"pre-run input tampered ('{logName}'): expected {exp.bytes}/{exp.sha256}, actual {sz}/{sha}")
+  -- Verify every sharded file's header and shard rows in sandbox
+  for (base, (hdrExp?, rowMap)) in shardedFiles.toArray do
+    let staged := sandboxDir / base
+    if !(← staged.pathExists) then
+      throw (IO.userError s!"pre-run sharded input verification failed: '{base}' missing in sandbox {sandboxDir}")
+    let seenRef ← IO.mkRef (0 : Nat)
+    let hdr ← streamArrayFile staged "inputs" fun idx _ raw => do
+      if let some exp := rowMap[idx]? then
+        let sha := hashBytes raw
+        if raw.size != exp.bytes || sha != exp.sha256 then
+          throw (IO.userError s!"pre-run sharded input tampered ('{base}#input[{idx}]'): expected {exp.bytes}/{exp.sha256}, actual {raw.size}/{sha}")
+        seenRef.modify (· + 1)
+    let seen ← seenRef.get
+    if seen != rowMap.size then
+      throw (IO.userError s!"pre-run sharded input truncated ('{base}'): verified {seen} of {rowMap.size} declared rows")
+    if let some hdrExp := hdrExp? then
+      let hdrBytes := (canonical hdr.toJson).toUTF8
+      let hdrSha := hashBytes hdrBytes
+      if hdrBytes.size != hdrExp.bytes || hdrSha != hdrExp.sha256 then
+        throw (IO.userError s!"pre-run sharded header tampered ('{base}#header'): expected {hdrExp.bytes}/{hdrExp.sha256}, actual {hdrBytes.size}/{hdrSha}")
+  -- Also ensure every isolatedInput is actually accounted for (no silent undeclared staging)
+  for inp in inputs do
+    let staged := sandboxDir / inp.logicalName
+    if !(← staged.pathExists) then
+      throw (IO.userError s!"isolated input not present in sandbox: {inp.logicalName}")
+
+/-- Hash all produced files in `artDir` into sorted `ArtifactEntry` records. -/
+def inventoryArtifacts (artDir : System.FilePath) : IO (Array ArtifactEntry) := do
+  if !(← artDir.pathExists) then return #[]
+  let hashed ← hashTree artDir
+  return hashed.map fun (rel, sz, sha) => { path := rel, bytes := sz, sha256 := sha }
+
+end FormalPlan.Cas

@@ -1,0 +1,562 @@
+/-
+Task execution engine (`runTask`, `runLocal`, and Linux cgroup v2 `_scope-child`).
+Checks CAS first (unless `--fresh`), enforces machine-local build attestation before executing
+on cache miss, stages and re-hashes isolated inputs before spawning children, enforces memory/
+timeout limits, verifies Cargo test / Lean build gates, preserves failed attempts +
+`attemptP1Violations`, records session refs for `finalize`, and supports graceful `stop`.
+-/
+import Lean.Data.Json
+import FormalCore.Crypto.Sha256
+import FormalCore.Json.Strict
+import FormalCore.Repo.Roots
+import FormalCore.Repo.ImportClosure
+import FormalCore.Sys.Fs
+import FormalCore.Sys.Process
+import FormalPlan.Types
+import FormalPlan.Cas
+import FormalPlan.Prepare
+
+namespace FormalPlan.Runner
+open Lean
+open FormalCore.Crypto.Sha256
+open FormalCore.Json.Strict
+open FormalCore.Repo.Roots
+open FormalCore.Repo.ImportClosure
+open FormalCore.Sys.Fs
+open FormalCore.Sys.Process
+open FormalPlan.Types
+open FormalPlan.Cas
+
+structure RunOptions where
+  fresh : Bool := false
+  jobs : Nat := 1
+  machineName : Option String := none
+  cargoTargetDir : Option System.FilePath := none
+  planExe : System.FilePath
+  suiteExe : System.FilePath
+  /-- Internal unit-test hook to bypass real-repo `formalPlan` self-attestation on synthetic temp repos. -/
+  skipSelfAttest : Bool := false
+  /-- Cached verified isolated processor worktree `(closureDigest, path)` reused within a single `runLocal` invocation. -/
+  precomputedProcWorktree : Option (String × System.FilePath) := none
+  deriving Inhabited
+
+private def resolveCargoBase (roots : RepoRoots) (absStore : System.FilePath) (opts : RunOptions) : IO System.FilePath := do
+  let chosen : System.FilePath ← match opts.cargoTargetDir with
+    | some p => toAbsPath p
+    | none =>
+      match ← IO.getEnv "CARGO_TARGET_DIR" with
+      | some s => if !s.isEmpty then toAbsPath (System.FilePath.mk s) else pure (absStore / "cargo-target")
+      | none => pure (absStore / "cargo-target")
+  let procPrefix := roots.processor.toString ++ "/"
+  if chosen.toString == roots.processor.toString || chosen.toString.startsWith procPrefix then
+    throw (IO.userError s!"refusing to write Cargo build artifacts inside processor repository '{roots.processor}': resolved CARGO_TARGET_DIR is '{chosen}'; pass --cargo-target outside the processor tree")
+  return chosen
+
+private def expandTemplate (s : String) (roots : RepoRoots) (sandboxDir outDir : System.FilePath)
+    (cargoBase : System.FilePath) (lakeCmd : String) (opts : RunOptions) : String :=
+  let solver := (cargoBase / "formal-exchange" / "debug" / "examples" / "answer_proof_queries").toString
+  let cli := (cargoBase / "formal-cli" / "debug" / "benitoite").toString
+  s.replace "$SANDBOX" sandboxDir.toString
+    |>.replace "$OUT" outDir.toString
+    |>.replace "$FORMAL" roots.formal.toString
+    |>.replace "$PROCESSOR" roots.processor.toString
+    |>.replace "$PLAN" opts.planExe.toString
+    |>.replace "$SUITE" opts.suiteExe.toString
+    |>.replace "$SOLVER" solver
+    |>.replace "$CLI" cli
+    |>.replace "$LAKE" lakeCmd
+
+private def parseCountsJson (j : Json) : Option TaskCounts :=
+  if let .ok c := (fromJson? j : Except String TaskCounts) then
+    some c
+  else if let .ok cj := j.getObjVal? "counts" then
+    (fromJson? cj : Except String TaskCounts).toOption
+  else
+    -- Also extract counts from suite/report JSON objects (`matched`, `mismatched`, `passed`, `failed`, `fuelExhausted`)
+    let m1 := (j.getObjValAs? Nat "matched").toOption
+    let m2 := (j.getObjValAs? Nat "mismatched").toOption
+    let f1 := (j.getObjValAs? Nat "fuelExhausted").toOption
+    let p1 := (j.getObjValAs? Nat "p1Violations").toOption
+    let pPass := (j.getObjValAs? Nat "passed").toOption
+    let pFail := (j.getObjValAs? Nat "failed").toOption
+    let outN := (j.getObjValAs? Nat "outside").toOption.getD 0
+    let excN := (j.getObjValAs? Nat "excluded").toOption.getD 0
+    let nrN := (j.getObjValAs? Nat "notReached").toOption.getD 0
+    match m1, m2, pPass, pFail with
+    | some matched, some mismatched, _, _ =>
+      some {
+        matched := matched
+        mismatched := mismatched + f1.getD 0
+        outside := outN
+        excluded := excN
+        notReached := nrN
+        p1Violations := p1.getD 0
+      }
+    | _, _, some passed, some failed =>
+      some {
+        matched := passed
+        mismatched := failed
+        outside := outN
+        excluded := excN
+        notReached := nrN
+        p1Violations := p1.getD 0
+      }
+    | _, _, _, _ => none
+
+/-- Parse optional structured `TaskCounts` from task output JSON files. -/
+private def readOptionalCounts (outDir : System.FilePath) : IO TaskCounts := do
+  let candidates := [
+    "counts.json", "summary.json", "report.json", "future-report.json",
+    "coverage-shard.json", "coverage-views-shard.json",
+    "vm-summary.json", "exchange-tests.json", "interval-tests.json",
+    "proof-tests.json", "misc-tests.json", "axioms.json", "check-axioms.json",
+    "cert-axioms.json", "proj-axioms.json", "retry-bundle.json"
+  ]
+  for name in candidates do
+    let p := outDir / name
+    if (← p.pathExists) then
+      try
+        let j ← readFileStrict p
+        if let some c := parseCountsJson j then
+          return c
+      catch _ => pure ()
+  return {}
+
+/-- Resolve optional `BENITOITE_LAKE_CMD` and `BENITOITE_LAKE_ARGS` (for locked builds without hardcoding private paths). -/
+private def resolveLakeInvocation : IO (String × Array String) := do
+  let cmd := (← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake"
+  let cmd := if cmd.isEmpty then "lake" else cmd
+  let extra : Array String := match ← IO.getEnv "BENITOITE_LAKE_ARGS" with
+    | some s => ((s.splitOn " ").filter (fun tok => !tok.isEmpty)).toArray
+    | none => #[]
+  return (cmd, extra)
+
+/--
+Recompute every live source closure declared in `task.sourceChecks` and reject on mismatch.
+Called BOTH before and after running build stages, live-workspace Rust checks, and `lake env lean`
+axiom stages so source edits between `plan` and `run` (or during execution) can never poison
+local build receipts or CAS entries.
+-/
+def verifySourceChecks (roots : RepoRoots) (checks : Array SourceClosureCheck) (phase : String) : IO Unit := do
+  for chk in checks do
+    if chk.kind == "rust-check-audit" then
+      if chk.roots.size != 2 then
+        throw (IO.userError s!"{phase} malformed rust-check-audit check for '{chk.toolName}': expected [memberDir, rootFile]")
+      let _ ← auditRustCheckRuntimeReads roots.processor chk.roots[0]! chk.roots[1]!
+    else
+      let actual ← match chk.kind with
+        | "lean-mod" =>
+          let (d, _) ← leanSourceClosure roots.formal chk.roots.toList chk.extraData.toList
+          pure d
+        | "lean-file" =>
+          let (d, _) ← leanFileClosure roots.formal chk.roots.toList chk.extraData.toList
+          pure d
+        | "rust-workspace" =>
+          let (d, _) ← rustWorkspaceClosure roots.processor chk.extraData.toList
+          pure d
+        | other =>
+          throw (IO.userError s!"unknown sourceCheck kind '{other}' for tool '{chk.toolName}'")
+      if actual != chk.expectedDigest then
+        throw (IO.userError s!"{phase} source closure mismatch for '{chk.toolName}' ({chk.kind}): plan expected {chk.expectedDigest}, live tree has {actual}; re-run 'formalPlan plan'")
+
+/--
+Common self-verification entry point for `prepare`, `plan`, `run`, `finalize`, `verify`,
+and `parity-check`:
+1. Verifies `IO.appPath` resolves to `<formal>/.lake/build/bin/formalPlan`.
+2. Computes live `FormalPlan.Main` source closure.
+3. If `store?` is provided, verifies the machine-local `lean:formalPlan` receipt in `store`;
+   otherwise verifies freshness directly via `lake build --no-build formalPlan` (and re-hashes closure).
+-/
+def verifyFormalPlanSelf (roots : RepoRoots) (store? : Option System.FilePath)
+    (planExe : System.FilePath) (machineName? : Option String := none) : IO Unit := do
+  let expectedExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
+  if !(← expectedExe.pathExists) then
+    throw (IO.userError s!"formalPlan self-check failed: expected binary missing at {expectedExe}")
+  let appReal ← IO.FS.realPath (← IO.appPath)
+  let expReal ← IO.FS.realPath expectedExe
+  if appReal != expReal then
+    throw (IO.userError s!"formalPlan self-check rejected: running binary {appReal} differs from {expReal}")
+  let absPlanExe ← toAbsPath planExe
+  let planReal ← IO.FS.realPath absPlanExe
+  if planReal != expReal then
+    throw (IO.userError s!"formalPlan self-check rejected: planExe {planReal} differs from {expReal}")
+  let (liveMainDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
+  match store? with
+  | some store =>
+    let absStore ← toAbsPath store
+    let host ← detectHost
+    let machine := machineName?.getD host
+    verifyLocalBuild absStore machine "lean:formalPlan" liveMainDigest absPlanExe
+  | none =>
+    let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+    let res ← runSimple {
+      cmd := lakeCmd
+      args := lakePrefixArgs ++ #["build", "--no-build", "formalPlan"]
+      cwd := some roots.formal
+    }
+    if res.exitCode != 0 then
+      throw (IO.userError s!"formalPlan self-check failed: 'lake build --no-build formalPlan' exited {res.exitCode} (binary is stale; rebuild formalPlan first or pass --store with valid attest-self receipt):\n{res.stdout}\n{res.stderr}")
+    let (digAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
+    if digAfter != liveMainDigest then
+      throw (IO.userError s!"formalPlan self-check failed: FormalPlan.Main source closure changed during verification ({liveMainDigest} -> {digAfter})")
+
+/--
+Attest that the currently running `formalPlan` executable was built from the live `FormalPlan.Main`
+source closure on this machine without overwriting the running binary:
+1. Verifies `IO.appPath` resolves to `<formal>/.lake/build/bin/formalPlan`.
+2. Computes `FormalPlan.Main` live source closure BEFORE and AFTER running `lake build --no-build formalPlan`.
+3. Records machine-local receipt `<store>/local-builds/<machine>/lean_formalPlan.json` (NEVER in `TaskKey`).
+-/
+def attestFormalPlanSelf (roots : RepoRoots) (store : System.FilePath) (planExe : System.FilePath)
+    (machineName? : Option String := none) : IO LocalBuildReceipt := do
+  let absStore ← toAbsPath store
+  let absPlanExe ← toAbsPath planExe
+  let expectedExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
+  let appReal ← IO.FS.realPath (← IO.appPath)
+  let expReal ← IO.FS.realPath expectedExe
+  if appReal != expReal then
+    throw (IO.userError s!"attest-self rejected: running binary {appReal} differs from {expReal}")
+  let (digBefore, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
+  let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+  let res ← runSimple {
+    cmd := lakeCmd
+    args := lakePrefixArgs ++ #["build", "--no-build", "formalPlan"]
+    cwd := some roots.formal
+  }
+  if res.exitCode != 0 then
+    throw (IO.userError s!"attest-self failed: 'lake build --no-build formalPlan' exited {res.exitCode} (formalPlan binary is stale; rebuild with lake build formalPlan first):\n{res.stdout}\n{res.stderr}")
+  let (digAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
+  if digAfter != digBefore then
+    throw (IO.userError s!"attest-self failed: FormalPlan.Main source closure changed during verification ({digBefore} -> {digAfter})")
+  let host ← detectHost
+  let machine := machineName?.getD host
+  recordLocalBuild absStore machine "lean:formalPlan" digAfter absPlanExe
+
+/-- Execute (or cache-hit) a single `PlanTask`, returning `(TaskResult, wasCached)`. -/
+def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
+    (opts : RunOptions) : IO (TaskResult × Bool) := do
+  let absStore ← toAbsPath store
+  let absPlanExe ← toAbsPath opts.planExe
+  let absSuiteExe ← toAbsPath opts.suiteExe
+  let normOpts : RunOptions := { opts with planExe := absPlanExe, suiteExe := absSuiteExe }
+  let host ← detectHost
+  let machine := normOpts.machineName.getD host
+  let cargoBase ← resolveCargoBase roots absStore normOpts
+  let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+  -- Non-build stages may reuse passing CAS entries unless `--fresh`
+  if !normOpts.fresh && !task.neverReuse && task.producesTool.isNone && task.producesClosureBuild.isNone then
+    if let some cached ← lookupPassed absStore task.taskDigest task.taskKey then
+      return (cached, true)
+
+  -- Verify live source closures BEFORE running build / Rust / axiom stages
+  if !task.sourceChecks.isEmpty then
+    verifySourceChecks roots task.sourceChecks "pre-run"
+
+  -- Stage or reuse content-addressed isolated processor worktree when requested (contains ONLY hashed Rust closure files)
+  -- and require that its closure digest matches any planned `rust:*` tool digest.
+  let plannedRustDig? : Option String :=
+    (task.requiredTools.find? (fun t => t.toolName.startsWith "rust:")).map (·.sourceDigest)
+      |>.orElse (fun _ => (task.taskKey.tools.find? (fun t => t.name.startsWith "rust:")).map (·.sourceDigest))
+  let effectiveProcRoot : System.FilePath ←
+    if task.isolateProcessorWorktree then
+      if task.verifyCargoTests then
+        -- Cargo test tasks write inside their worktree (`target/...`), so each test stage uses
+        -- its own dedicated worktree slot (`<digest16>-<stage>`) isolated from parallel read-only stages.
+        let (procDig, procFps) ← rustWorkspaceClosure roots.processor
+        if let some expDig := plannedRustDig? then
+          if procDig != expDig then
+            throw (IO.userError s!"planned Rust closure digest mismatch for '{task.id}': plan expects {expDig}, live workspace has {procDig}")
+        Prepare.ensureIsolatedProcessorWorktree roots.processor absStore procDig procFps (some task.stage)
+      else
+        match normOpts.precomputedProcWorktree with
+        | some (preDig, prePath) =>
+          if let some expDig := plannedRustDig? then
+            if preDig != expDig then
+              throw (IO.userError s!"planned Rust closure digest mismatch for '{task.id}': plan expects {expDig}, live workspace has {preDig}")
+          pure prePath
+        | none =>
+          let (procDig, procFps) ← rustWorkspaceClosure roots.processor
+          if let some expDig := plannedRustDig? then
+            if procDig != expDig then
+              throw (IO.userError s!"planned Rust closure digest mismatch for '{task.id}': plan expects {expDig}, live workspace has {procDig}")
+          Prepare.ensureIsolatedProcessorWorktree roots.processor absStore procDig procFps
+    else
+      pure roots.processor
+  let effectiveRoots : RepoRoots := { roots with processor := effectiveProcRoot }
+
+  let prov ← Prepare.captureProvenance roots (some machine)
+  let nonce ← IO.monoNanosNow
+  let workDir := absStore / "work" / s!"{task.id}-{nonce}"
+  let sandboxDir := workDir / "sandbox"
+  let outDir := workDir / "out"
+  IO.FS.createDirAll sandboxDir
+  IO.FS.createDirAll outDir
+  try
+    -- 1. Stage declared inputs as independent copies & re-hash against taskKey.inputs
+    prepareIsolatedInputs sandboxDir task.isolatedInputs
+    verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
+    -- 1b. Stage verified upstream CAS artifact into sandbox if declared (e.g. check-axioms reading audit.log)
+    if let some (upDig, artRel, sandboxRel) := task.upstreamArtifact then
+      let upDir := absStore / "tasks" / upDig
+      let upResPath := upDir / "result.json"
+      if !(← upResPath.pathExists) then
+        throw (IO.userError s!"upstream CAS task '{upDig}' missing for '{task.id}'")
+      let upRes : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict upResPath))
+      if upRes.status != "passed" || upRes.taskDigest != upDig then
+        throw (IO.userError s!"upstream CAS task '{upDig}' did not pass or digest mismatch")
+      let some artEntry := upRes.artifacts.find? (·.path == artRel)
+        | throw (IO.userError s!"upstream CAS task '{upDig}' missing artifact '{artRel}' in result.json")
+      let srcArt := upDir / "artifacts" / artRel
+      if !(← srcArt.pathExists) then
+        throw (IO.userError s!"upstream CAS artifact file missing on disk: {srcArt}")
+      let (sz, sha) ← hashFile srcArt
+      if sz != artEntry.bytes || sha != artEntry.sha256 then
+        throw (IO.userError s!"upstream CAS artifact '{artRel}' corrupted: expected {artEntry.bytes}/{artEntry.sha256}, got {sz}/{sha}")
+      copyFile srcArt (sandboxDir / sandboxRel)
+    -- 2. Verify machine-local build attestation for every executable required by this task
+    for req in task.requiredTools do
+      let binPath := System.FilePath.mk
+        (expandTemplate req.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
+      verifyLocalBuild absStore machine req.toolName req.sourceDigest binPath
+    -- 2b. Verify machine-local `.olean` closure build receipt for axiom audits
+    for creq in task.requiredClosureBuilds do
+      verifyClosureBuild absStore machine creq.buildToolName creq.expectedBuildDigest creq.requiredFiles
+    -- 3. Expand command & arguments
+    let isLake := task.cmd == "$LAKE"
+    let cmd := expandTemplate task.cmd effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts
+    let expandedArgs := task.args.map (expandTemplate · effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
+    let args := if isLake then lakePrefixArgs ++ expandedArgs else expandedArgs
+    let cwd : System.FilePath := match task.cwdRole with
+      | "processor" => effectiveProcRoot
+      | "sandbox" => sandboxDir
+      | _ => roots.formal
+    let targetDir := match task.cargoTargetSubdir with
+      | some sub => cargoBase / sub
+      | none => cargoBase / "formal-exchange"
+    let storeTmp := absStore / "tmp"
+    IO.FS.createDirAll storeTmp
+    let env : Array (String × Option String) := #[
+      ("BENITOITE_REPO", some effectiveProcRoot.toString),
+      ("BENITOITE_FORMAL_REPO", some roots.formal.toString),
+      ("BENITOITE_FORMAL_TMP", some storeTmp.toString),
+      ("CARGO_TARGET_DIR", some targetDir.toString),
+      ("CARGO_INCREMENTAL", some "0")
+    ]
+    let proc ← runManaged {
+      cmd := cmd
+      args := args
+      cwd := some cwd
+      env := env
+      timeoutSec := some task.timeoutSec
+      memoryLimitBytes := task.memoryLimitBytes
+    } (some absPlanExe) (some storeTmp)
+    IO.FS.writeFile (outDir / "stdout.log") proc.stdout
+    IO.FS.writeFile (outDir / "stderr.log") proc.stderr
+    let mut gateErr : Option String := none
+    if let some merr := proc.measurementError? then
+      gateErr := some s!"process-tree RSS measurement failed: {merr}"
+    else if !proc.processGroup || !proc.memoryMeasured then
+      gateErr := some s!"resource-limit enforcement incomplete (processGroup={proc.processGroup}, memoryMeasured={proc.memoryMeasured})"
+    -- Verify sandbox isolated inputs remained unmodified during execution
+    if gateErr.isNone && !task.isolatedInputs.isEmpty then
+      try
+        verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
+      catch e =>
+        gateErr := some s!"post-run sandbox input check failed: {e}"
+    -- Verify live source closures AFTER running, BEFORE recording any build receipt or CAS entry
+    if gateErr.isNone && !task.sourceChecks.isEmpty then
+      try
+        verifySourceChecks roots task.sourceChecks "post-run"
+      catch e =>
+        gateErr := some (toString e)
+    -- Re-verify/clean ONLY this Cargo test stage's own dedicated worktree slot so concurrent
+    -- read-only stages using the shared slot are never disrupted and stale files never persist.
+    if task.isolateProcessorWorktree && task.verifyCargoTests then
+      let (procDig, procFps) ← rustWorkspaceClosure roots.processor
+      let _ ← Prepare.ensureIsolatedProcessorWorktree roots.processor absStore procDig procFps (some task.stage)
+    if gateErr.isNone && proc.exitCode == 0 && !proc.timedOut && !proc.oomKilled then
+      if task.verifyCargoTests then
+        match Prepare.verifyCargoTestOutput task.stage proc.stdout proc.stderr with
+        | .ok _ => pure ()
+        | .error e => gateErr := some e
+      if gateErr.isNone && task.verifyLeanBuild then
+        match Prepare.verifyLeanBuildOutput task.stage proc.stdout proc.stderr with
+        | .ok () => pure ()
+        | .error e => gateErr := some e
+    let counts ← readOptionalCounts outDir
+    let artifacts ← inventoryArtifacts outDir
+    let passed := proc.exitCode == 0 && !proc.timedOut && !proc.oomKilled &&
+      gateErr.isNone && counts.p1Violations == 0 && counts.mismatched == 0
+    let reason : Option String :=
+      if proc.timedOut then some s!"timeout ({task.timeoutSec}s)"
+      else if proc.oomKilled then some "memory limit exceeded (OOM)"
+      else if let some ge := gateErr then some ge
+      else if counts.p1Violations > 0 then some s!"P1 violations: {counts.p1Violations}"
+      else if counts.mismatched > 0 then some s!"mismatches: {counts.mismatched}"
+      else if proc.exitCode != 0 then some s!"exit code {proc.exitCode}"
+      else none
+    -- 4. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
+    let mut finalPassed := passed
+    let mut finalReason := reason
+    if passed then
+      if let some prod := task.producesTool then
+        let resolvedBin := System.FilePath.mk
+          (expandTemplate prod.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
+        try
+          let _ ← recordLocalBuild absStore machine prod.toolName prod.sourceDigest resolvedBin
+        catch e =>
+          finalPassed := false
+          finalReason := some s!"failed to record local build receipt: {e}"
+      if finalPassed then
+        if let some cprod := task.producesClosureBuild then
+          try
+            let _ ← recordClosureBuild absStore machine cprod.buildToolName cprod.sourceDigest cprod.coveredFiles
+          catch e =>
+            finalPassed := false
+            finalReason := some s!"failed to record local closure build receipt: {e}"
+    let res : TaskResult := {
+      taskDigest := task.taskDigest
+      taskKey := task.taskKey
+      stage := task.stage
+      itemKey := task.itemKey
+      status := if finalPassed then "passed" else "failed"
+      exitCode := proc.exitCode
+      elapsedMs := proc.elapsedMs
+      peakRssBytes := proc.peakRssBytes
+      memoryLimitBytes := task.memoryLimitBytes
+      processGroup := proc.processGroup
+      memoryMeasured := proc.memoryMeasured
+      counts := counts
+      artifacts := artifacts
+      provenance := prov
+      failureReason := finalReason
+      attemptP1Violations := counts.p1Violations
+    }
+    if finalPassed then
+      storePassed absStore res outDir
+    else
+      let _ ← storeAttempt absStore res outDir (finalReason.getD "failed") ""
+    return (res, false)
+  finally
+    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", workDir.toString] }
+
+/-- Execute all tasks in `plan` locally respecting DAG dependencies, `--jobs`, and graceful `<store>/stop`. -/
+def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
+    (onlyIds : List String := []) : IO (Array RunTaskRef) := do
+  let store ← toAbsPath (System.FilePath.mk plan.storeDir)
+  IO.FS.createDirAll store
+  let host ← detectHost
+  let machine := opts.machineName.getD host
+  -- Require running binary identity + machine-local self-attestation before running any plan!
+  if !opts.skipSelfAttest then
+    verifyFormalPlanSelf roots (some store) opts.planExe opts.machineName
+  let lockMeta := Json.mkObj [
+    ("machine", toJson machine),
+    ("host", toJson host),
+    ("jobs", toJson opts.jobs)
+  ]
+  withDirLock (store / "run-worker.lock") lockMeta do
+    let selected := if onlyIds.isEmpty then plan.tasks
+      else plan.tasks.filter (fun t => onlyIds.contains t.id || onlyIds.contains t.stage)
+    -- Compute and verify the isolated processor worktree ONCE per `runLocal` invocation
+    let preWorktree? ←
+      if opts.precomputedProcWorktree.isNone && selected.any (·.isolateProcessorWorktree) then do
+        let (procDig, procFps) ← rustWorkspaceClosure roots.processor
+        let isoPath ← Prepare.ensureIsolatedProcessorWorktree roots.processor store procDig procFps
+        pure (some (procDig, isoPath))
+      else
+        pure opts.precomputedProcWorktree
+    let runOpts : RunOptions := { opts with precomputedProcWorktree := preWorktree? }
+    let mut completed : Array (String × RunTaskRef) := #[]
+    let mut pending := selected
+    let stopFile := store / "stop"
+    while !pending.isEmpty do
+      if (← stopFile.pathExists) then
+        IO.println s!"[run] stop marker detected at {stopFile}; draining remaining {pending.size} tasks"
+        for t in pending do
+          completed := completed.push (t.id, {
+            id := t.id, stage := t.stage, taskDigest := t.taskDigest,
+            cached := false, originMachine := opts.machineName.getD host,
+            status := "notStarted", elapsedMs := 0
+          })
+        break
+      let doneIds := completed.map Prod.fst
+      let failedIds := (completed.filter (fun p => p.2.status != "passed")).map Prod.fst
+      let mut ready : Array PlanTask := #[]
+      let mut blocked : Array PlanTask := #[]
+      let mut stillWaiting : Array PlanTask := #[]
+      for t in pending do
+        let depFailed := t.dependsOn.any (fun d => failedIds.contains d)
+        if depFailed then
+          blocked := blocked.push t
+        else if t.dependsOn.all (fun d => doneIds.contains d || !(selected.any (·.id == d))) then
+          ready := ready.push t
+        else
+          stillWaiting := stillWaiting.push t
+      for t in blocked do
+        completed := completed.push (t.id, {
+          id := t.id, stage := t.stage, taskDigest := t.taskDigest,
+          cached := false, originMachine := opts.machineName.getD host,
+          status := "notReached", elapsedMs := 0,
+          counts := { notReached := 1 }
+        })
+      if ready.isEmpty then
+        if !stillWaiting.isEmpty then
+          throw (IO.userError s!"cyclic or unsatisfied dependency among {stillWaiting.size} tasks")
+        break
+      let batchActions := ready.map fun t => do
+        let (res, cached) ← runTask roots store t runOpts
+        let tag := if cached then "CACHE" else res.status.toUpper
+        IO.println s!"[{tag}] {t.id} ({res.elapsedMs}ms)"
+        return (t.id, {
+          id := t.id
+          stage := t.stage
+          taskDigest := t.taskDigest
+          cached := cached
+          originMachine := res.provenance.machine
+          status := res.status
+          elapsedMs := res.elapsedMs
+          peakRssBytes := res.peakRssBytes
+          counts := res.counts
+        })
+      let batchResults ← runParallel opts.jobs batchActions
+      completed := completed ++ batchResults
+      pending := stillWaiting
+    let refs := completed.map Prod.snd
+    let planDigest := plan.semanticDigest
+    -- Every `run` writes a fresh, isolated per-run session (never merges across runs)
+    let sid ← saveRunSession store planDigest refs machine
+    IO.println s!"[run] recorded session {sid} ({refs.size} tasks)"
+    return refs
+
+/--
+Linux cgroup v2 helper (`formalPlan _scope-child <unit> <peakFile> <cmd> <args...>`).
+Runs the child process and captures `/sys/fs/cgroup/.../memory.peak` before the scope vanishes.
+-/
+def scopeChild (args : List String) : IO UInt32 := do
+  match args with
+  | _unit :: peakFile :: cmd :: rest =>
+    let child ← IO.Process.spawn {
+      cmd := cmd
+      args := rest.toArray
+      stdin := .inherit
+      stdout := .inherit
+      stderr := .inherit
+    }
+    let code ← child.wait
+    try
+      let cg ← IO.FS.readFile "/proc/self/cgroup"
+      for line in cg.splitOn "\n" do
+        if line.startsWith "0::" then
+          let rel := (line.drop 3).trimAscii.toString
+          let peakPath : System.FilePath := s!"/sys/fs/cgroup{rel}/memory.peak"
+          if (← peakPath.pathExists) then
+            let peakVal ← IO.FS.readFile peakPath
+            IO.FS.writeFile peakFile (peakVal.trimAscii.toString ++ "\n")
+            break
+    catch _ => pure ()
+    return code
+  | _ =>
+    throw (IO.userError "usage: formalPlan _scope-child <unit> <peakFile> <cmd> [args...]")
+
+end FormalPlan.Runner

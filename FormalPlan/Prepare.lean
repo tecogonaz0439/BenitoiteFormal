@@ -1,0 +1,1069 @@
+/-
+Plan generation (`plan`), bundle preparation (`prepare`), bundle-to-processor closure
+verification, and provenance capture.
+Computes exact content-addressed `TaskKey`s from actual executable Lean `import` closures,
+full Rust workspace source closures, and declared input file digests—never mixing git commit
+IDs, executable byte hashes, or host arch/OS into `TaskKey`.
+-/
+import Lean.Data.Json
+import Std.Data.HashMap
+import FormalCore.Crypto.Sha256
+import FormalCore.Json.Strict
+import FormalCore.Json.Stream
+import FormalCore.Repo.Roots
+import FormalCore.Repo.ImportClosure
+import FormalCore.Sys.Fs
+import FormalCore.Sys.Process
+import FormalPlan.Types
+import FormalPlan.Cas
+import FormalPlan.Catalog
+import FormalPlan.Checks
+
+namespace FormalPlan.Prepare
+open Lean
+open FormalCore.Crypto.Sha256
+open FormalCore.Json.Strict
+open FormalCore.Json.Stream
+open FormalCore.Repo.Roots
+open FormalCore.Repo.ImportClosure
+open FormalCore.Sys.Fs
+open FormalCore.Sys.Process
+open FormalPlan.Types
+open FormalPlan.Catalog
+
+private def gitRevParse (repo : System.FilePath) : IO String := do
+  let r ← runSimple { cmd := "git", args := #["-C", repo.toString, "rev-parse", "HEAD"] }
+  if r.exitCode == 0 then return r.stdout.trimAscii.toString else return "unknown"
+
+private def gitIsDirty (repo : System.FilePath) : IO Bool := do
+  let r ← runSimple { cmd := "git", args := #["-C", repo.toString, "status", "--porcelain"] }
+  return !r.stdout.trimAscii.toString.isEmpty
+
+private def toolVersionLine (cmd : String) (args : Array String) : IO String := do
+  try
+    let r ← runSimple { cmd := cmd, args := args }
+    if r.exitCode == 0 then
+      match r.stdout.splitOn "\n" with
+      | first :: _ => return first.trimAscii.toString
+      | [] => return ""
+    return ""
+  catch _ => return ""
+
+/-- Capture repository/machine provenance for audit logs (explicitly excluded from `TaskKey`). -/
+def captureProvenance (roots : RepoRoots) (machineName : Option String := none) : IO Provenance := do
+  let host ← detectHost
+  let os ← detectOS
+  let arch ← detectArch
+  let fHead ← gitRevParse roots.formal
+  let pHead ← gitRevParse roots.processor
+  let fDirty ← gitIsDirty roots.formal
+  let pDirty ← gitIsDirty roots.processor
+  let leanVer ← toolVersionLine "lean" #["--version"]
+  let rustcVer ← toolVersionLine "rustc" #["--version"]
+  let ts ← IO.monoMsNow
+  return {
+    formalCommit := fHead
+    processorCommit := pHead
+    formalDirty := fDirty
+    processorDirty := pDirty
+    machine := machineName.getD host
+    os := os
+    arch := arch
+    leanVersion := leanVer
+    rustcVersion := rustcVer
+    timestampMs := ts
+  }
+
+/--
+Verify Cargo test output contains `test result: ok. N passed;` with total `N >= 1`
+and `0 failed`. Prevents silent 0-test filter passes.
+-/
+def verifyCargoTestOutput (stageName stdout stderr : String) : Except String Nat := do
+  let combined := stdout ++ "\n" ++ stderr
+  let mut totalPassed : Nat := 0
+  let mut sawResult := false
+  for line in combined.splitOn "\n" do
+    let t := line.trimAscii.toString
+    if t.startsWith "test result:" then
+      sawResult := true
+      if !t.startsWith "test result: ok." then
+        throw s!"{stageName}: cargo test reported non-ok result: {t}"
+      let afterOk := (t.drop "test result: ok.".length).trimAsciiStart.toString
+      let tokens := afterOk.splitOn " "
+      match tokens with
+      | numStr :: label :: _ =>
+        if !label.startsWith "passed" then
+          throw s!"{stageName}: unexpected cargo test summary format: {t}"
+        match numStr.toNat? with
+        | some n => totalPassed := totalPassed + n
+        | none => throw s!"{stageName}: could not parse passed test count in: {t}"
+      | _ => throw s!"{stageName}: malformed cargo test summary: {t}"
+  if !sawResult then
+    throw s!"{stageName}: missing 'test result: ok.' summary line in cargo test output"
+  if totalPassed == 0 then
+    throw s!"{stageName}: cargo test matched 0 tests (expected >= 1)"
+  return totalPassed
+
+/--
+Verify Lean `lake build` output reports `Build completed successfully (N jobs)` with `N >= 1`
+and contains zero `sorry`/`sorryAx` warnings (matching `formal_plan._check_gate`).
+-/
+def verifyLeanBuildOutput (stageName stdout stderr : String) : Except String Unit := do
+  let combined := stdout ++ "\n" ++ stderr
+  for forbidden in ["declaration uses 'sorry'", "sorryAx", "uses 'sorry'"] do
+    if (combined.splitOn forbidden).length > 1 then
+      throw s!"{stageName}: forbidden '{forbidden}' found in Lean build output"
+  let marker := "Build completed successfully ("
+  match combined.splitOn marker with
+  | _ :: rest :: _ =>
+    match rest.splitOn " jobs)" with
+    | countStr :: _ =>
+      match countStr.trimAscii.toString.toNat? with
+      | some n =>
+        if n >= 1 then return ()
+        else throw s!"{stageName}: Lean build reported 0 jobs (expected >= 1)"
+      | none => throw s!"{stageName}: malformed job count in Lean build output: '{countStr}'"
+    | _ => throw s!"{stageName}: malformed 'Build completed successfully (... jobs)' line"
+  | _ =>
+    throw s!"{stageName}: missing 'Build completed successfully (N jobs)' in Lean build output"
+
+/-- Collect `InputDigest` and `IsolatedInput` entries for a required logical file or directory path,
+    optionally enforcing exact `(bytes, sha256)` and directory-membership equality against `bundleManifest?`.
+    Fails loudly if the declared path does not exist, is a symlink, or diverges from `bundle-manifest.json`. -/
+private def collectLogicalPath (base : System.FilePath) (logicalRel : String)
+    (logicalPrefix : String := "")
+    (manifestMap? : Option (Std.HashMap String ArtifactEntry) := none)
+    (manifestPaths? : Option (Array String) := none) :
+    IO (Array InputDigest × Array IsolatedInput) := do
+  let full := base / logicalRel
+  if !(← full.pathExists) then
+    throw (IO.userError s!"declared task input missing: {logicalPrefix}{logicalRel} ({full})")
+  let md ← full.symlinkMetadata
+  if md.type == .symlink then
+    throw (IO.userError s!"symlink rejected as task input: {full}")
+  let checkAgainstManifest (relKey : String) (sz : Nat) (sha : String) : IO Unit := do
+    if let some mmap := manifestMap? then
+      match mmap[relKey]? with
+      | none =>
+        throw (IO.userError s!"bundle input '{relKey}' is not listed in bundle-manifest.json")
+      | some entry =>
+        if entry.bytes != sz || entry.sha256 != sha then
+          throw (IO.userError s!"bundle input '{relKey}' differs from bundle-manifest.json: expected {entry.bytes}/{entry.sha256}, actual {sz}/{sha}")
+  if md.type == .file then
+    let (sz, sha) ← hashFile full
+    checkAgainstManifest logicalRel sz sha
+    let logName := s!"{logicalPrefix}{logicalRel}"
+    return (#[{ logicalName := logName, bytes := sz, sha256 := sha }],
+            #[{ logicalName := logName, sourcePath := full.toString }])
+  else if md.type == .dir then
+    let files ← walkRegularFiles full
+    if files.isEmpty then
+      throw (IO.userError s!"declared input directory is empty: {logicalPrefix}{logicalRel} ({full})")
+    let mut digs : Array InputDigest := Array.mkEmpty files.size
+    let mut iso : Array IsolatedInput := Array.mkEmpty files.size
+    let mut seenDirFiles : Std.HashMap String Unit := {}
+    for rel in files do
+      let f := full / rel
+      let relKey := s!"{logicalRel}/{rel}"
+      let logName := s!"{logicalPrefix}{relKey}"
+      let (sz, sha) ← hashFile f
+      checkAgainstManifest relKey sz sha
+      seenDirFiles := seenDirFiles.insert relKey ()
+      digs := digs.push { logicalName := logName, bytes := sz, sha256 := sha }
+      iso := iso.push { logicalName := logName, sourcePath := f.toString }
+    if let some allManifestPaths := manifestPaths? then
+      let dirPrefix := logicalRel ++ "/"
+      for mp in allManifestPaths do
+        if mp.startsWith dirPrefix && !seenDirFiles.contains mp then
+          throw (IO.userError s!"bundle directory '{logicalRel}' is missing manifest-listed file '{mp}'")
+    return (digs, iso)
+  else
+    throw (IO.userError s!"unsupported filesystem entry type for task input: {full}")
+
+/-- List all shared-copy files from processor `crates/benitoite-cli/formal-shared/manifest.json`. -/
+private def listSharedCopyInputs (roots : RepoRoots) : IO (Array (String × String)) := do
+  let manifestPath := roots.processor / "crates" / "benitoite-cli" / "formal-shared" / "manifest.json"
+  if !(← manifestPath.pathExists) then
+    throw (IO.userError s!"shared manifest not found: {manifestPath}")
+  let j ← readFileStrict manifestPath
+  let files ← IO.ofExcept (reqArr j "files" "formal-shared/manifest.json")
+  if files.isEmpty then
+    throw (IO.userError s!"shared manifest has 0 entries: {manifestPath}")
+  let mut out : Array (String × String) := #[]
+  for row in files do
+    let fRel ← IO.ofExcept (reqStr row "formal" "shared entry")
+    let pRel ← IO.ofExcept (reqStr row "processor" "shared entry")
+    out := out.push (fRel, pRel)
+  return out
+
+/--
+External runtime memory/timeout limits loaded from `FormalPlan/limits.json`.
+Intentionally OUTSIDE Lean source closures and OUTSIDE `TaskKey` / `ExecutionPlan.semanticDigest`
+so tuning limits never invalidates any cached comparison task.
+-/
+structure StageLimitOverride where
+  memoryRole : Option String := none
+  memoryLimitBytes : Option Nat := none
+  timeoutSec : Option Nat := none
+  deriving BEq, Repr, Inhabited
+
+structure LimitsConfig where
+  memoryRoles : Std.HashMap String (Option Nat) := {}
+  defaultTimeoutSec : Nat := 600
+  perCaseTimeoutSec : Nat := 60
+  stageOverrides : Std.HashMap String StageLimitOverride := {}
+  deriving Inhabited
+
+def defaultLimitsConfig : LimitsConfig :=
+  let roles : Std.HashMap String (Option Nat) :=
+    ({} : Std.HashMap String (Option Nat))
+      |>.insert "none" none
+      |>.insert "answerer" (some (2 * 1024 * 1024 * 1024))
+      |>.insert "lean" (some (8 * 1024 * 1024 * 1024))
+      |>.insert "suite" (some (10 * 1024 * 1024 * 1024))
+  { memoryRoles := roles, defaultTimeoutSec := 600, perCaseTimeoutSec := 60, stageOverrides := {} }
+
+def loadLimitsConfig (formalRoot : System.FilePath) : IO LimitsConfig := do
+  let p := formalRoot / "FormalPlan" / "limits.json"
+  if !(← p.pathExists) then
+    throw (IO.userError s!"required limits configuration not found: {p}")
+  let j ← readFileStrict p
+  let mut roles : Std.HashMap String (Option Nat) := {}
+  match j.getObjVal? "memoryRoles" with
+  | .ok (.obj kvs) =>
+    for (k, v) in kvs.toArray do
+      match v with
+      | .null => roles := roles.insert k none
+      | _ =>
+        let n ← IO.ofExcept v.getNat?
+        roles := roles.insert k (some n)
+  | _ =>
+    throw (IO.userError s!"{p}: missing or invalid 'memoryRoles' object")
+  if roles.isEmpty then
+    throw (IO.userError s!"{p}: 'memoryRoles' must not be empty")
+  let defTimeout ← match j.getObjValAs? Nat "defaultTimeoutSec" with
+    | .ok n =>
+      if n == 0 then throw (IO.userError s!"{p}: 'defaultTimeoutSec' must be >= 1")
+      pure n
+    | .error e => throw (IO.userError s!"{p}: missing or invalid 'defaultTimeoutSec': {e}")
+  let perCaseTimeout ← match j.getObjValAs? Nat "perCaseTimeoutSec" with
+    | .ok n =>
+      if n == 0 then throw (IO.userError s!"{p}: 'perCaseTimeoutSec' must be >= 1")
+      pure n
+    | .error e => throw (IO.userError s!"{p}: missing or invalid 'perCaseTimeoutSec': {e}")
+  let mut overrides : Std.HashMap String StageLimitOverride := {}
+  match j.getObjVal? "stageOverrides" with
+  | .ok (.obj ovs) =>
+    for (st, ov) in ovs.toArray do
+      if !Catalog.allKnownStageNames.contains st then
+        throw (IO.userError s!"{p}: unknown stage name '{st}' in stageOverrides")
+      let mr ← match ov.getObjVal? "memoryRole" with
+        | .ok v =>
+          let r ← IO.ofExcept v.getStr?
+          if !roles.contains r then
+            throw (IO.userError s!"{p}: stage '{st}' references unknown memoryRole '{r}'")
+          pure (some r)
+        | .error _ => pure none
+      let mb ← match ov.getObjVal? "memoryLimitBytes" with
+        | .ok v => pure (some (← IO.ofExcept v.getNat?))
+        | .error _ => pure none
+      let ts ← match ov.getObjVal? "timeoutSec" with
+        | .ok v =>
+          let n ← IO.ofExcept v.getNat?
+          if n == 0 then throw (IO.userError s!"{p}: stage '{st}' has timeoutSec=0")
+          pure (some n)
+        | .error _ => pure none
+      if mr.isNone && mb.isNone then
+        throw (IO.userError s!"{p}: stage '{st}' must specify 'memoryRole' or 'memoryLimitBytes'")
+      overrides := overrides.insert st { memoryRole := mr, memoryLimitBytes := mb, timeoutSec := ts }
+  | _ =>
+    throw (IO.userError s!"{p}: missing or invalid 'stageOverrides' object")
+  return {
+    memoryRoles := roles
+    defaultTimeoutSec := defTimeout
+    perCaseTimeoutSec := perCaseTimeout
+    stageOverrides := overrides
+  }
+
+def resolveStageLimits (cfg : LimitsConfig) (stageName : String) : Except String (Option Nat × Nat) := do
+  let ov ← match cfg.stageOverrides[stageName]? with
+    | some o => pure o
+    | none => throw s!"stage '{stageName}' is missing from FormalPlan/limits.json stageOverrides"
+  let mem ← match ov.memoryLimitBytes with
+    | some b => pure (some b)
+    | none =>
+      match ov.memoryRole with
+      | none => throw s!"stage '{stageName}' has neither memoryLimitBytes nor memoryRole in limits.json"
+      | some role =>
+        match cfg.memoryRoles[role]? with
+        | some m => pure m
+        | none => throw s!"stage '{stageName}' references unknown memoryRole '{role}'"
+  let tout := ov.timeoutSec.getD cfg.defaultTimeoutSec
+  return (mem, tout)
+
+/-- Explicit list of all build stages (never reused; always built and attested locally). -/
+def buildStageNames : List String := [
+  "lean-build", "build-formalSuite", "build-coverageDiff", "build-desugarDiff",
+  "build-builtinCheck", "build-coverageProgramDiff", "build-surfaceCheck",
+  "build-surfaceCheckAll", "build-intervalDiff", "proof-rust-build", "build-cli"
+]
+
+/--
+CLI, responder, whole-bundle reader, named-input, `batch-profile-*`, interval, and range
+stages. These stages are CAS-reusable when their input, Rust closure, Lean closure, and
+launch config match, and are re-verified fresh under `--fresh` for final acceptance.
+-/
+def cliAndBundleReusableStages : List String := [
+  "proof-recheck", "record-projection", "surface-all", "entry-acceptance",
+  "p1-scope", "named-final",
+  "batch-profile-b3", "batch-profile-blocks", "batch-profile-g2", "batch-profile-g3",
+  "batch-profile-k3", "batch-profile-k4", "batch-profile-m1", "batch-profile-t3",
+  "named-input-named-types", "named-input-named-declarations", "named-input-named-calls",
+  "named-input-named-static-calls", "named-input-named-positional-holes",
+  "named-input-named-annotation-only", "named-input-independent-program",
+  "named-input-extensible-package", "named-input-generated-record-property",
+  "named-input-checked-index-replay",
+  "range-sources", "range-budget", "range-known-differences", "range-compare",
+  "interval-collect", "interval", "interval-manifest", "interval-compare", "interval-vm",
+  "list-value-length"
+]
+
+/-- Stage-name policy check used consistently by `Prepare`, `Dispatch.importStore`, and `Finalize`:
+    only machine-local build stages are excluded from CAS reuse. -/
+def isNonReusableStageName (name : String) : Bool :=
+  buildStageNames.contains name
+
+/--
+Non-reusable stage policy:
+- Build stages (`category == "build"`): NEVER reused (always built and attested locally).
+- All non-build stages (pure comparisons, Rust checks, CLI/responder/bundle/interval/range stages):
+  CAS-reusable when their content-addressed `TaskKey` matches, and forced fresh under `--fresh`.
+-/
+def isNonReusableStage (spec : StageSpec) : Bool :=
+  spec.category == "build" || buildStageNames.contains spec.name
+
+/-- Compute the content-addressed `PlanTask` for a single `StageSpec`. -/
+def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
+    (spec : StageSpec) (proofCfg : ProofConfig)
+    (cachedRustDigest? : Option String := none)
+    (bundleManifest? : Option BundleManifest := none)
+    (cachedEngineDigest? : Option String := none)
+    (limitsCfg? : Option LimitsConfig := none)
+    (cachedLeanBuild? : Option (String × Array String) := none)
+    (upstreamDigests : Std.HashMap String String := {})
+    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) : IO PlanTask := do
+  let cachedLeanClosure (mods extra : List String) : IO String := do
+    let cacheKey := String.intercalate "," mods ++ "|" ++ String.intercalate "," extra
+    if let some ref := leanCache? then
+      let m ← ref.get
+      if let some d := m[cacheKey]? then
+        return d
+    let (d, _) ← leanSourceClosure roots.formal mods extra
+    if let some ref := leanCache? then
+      ref.modify (·.insert cacheKey d)
+    return d
+  let limitsCfg ← match limitsCfg? with
+    | some c => pure c
+    | none => loadLimitsConfig roots.formal
+  let (memLimit, timeoutSec) ← IO.ofExcept (resolveStageLimits limitsCfg spec.name)
+  let mut inputs : Array InputDigest := #[]
+  let mut isoInputs : Array IsolatedInput := #[]
+  let mut seenLogical : Std.HashMap String Unit := {}
+  let addCollected (d : Array InputDigest) (iso : Array IsolatedInput)
+      (inputs : Array InputDigest) (isoInputs : Array IsolatedInput)
+      (seen : Std.HashMap String Unit) :
+      (Array InputDigest × Array IsolatedInput × Std.HashMap String Unit) := Id.run do
+    let mut ins := inputs
+    let mut isos := isoInputs
+    let mut s := seen
+    for i in [:d.size] do
+      let dig := d[i]!
+      if !s.contains dig.logicalName then
+        s := s.insert dig.logicalName ()
+        ins := ins.push dig
+        isos := isos.push iso[i]!
+    return (ins, isos, s)
+  -- 1. Formal fixture inputs
+  for rel in spec.formalInputs do
+    let (d, iso) ← collectLogicalPath roots.formal rel
+    let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
+    inputs := ins'; isoInputs := isos'; seenLogical := s'
+  -- 2. Processor fixture inputs
+  for rel in spec.processorInputs do
+    let (d, iso) ← collectLogicalPath roots.processor rel "processor/"
+    let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
+    inputs := ins'; isoInputs := isos'; seenLogical := s'
+  -- 3. Dynamic evidence inputs (all evidence files referenced by formal-surface-expectations.json)
+  if spec.dynamicEvidenceInputs then
+    let refs ← FormalPlan.Checks.listEvidenceRefs roots
+    for (repo, rel) in refs do
+      let base := if repo == "formal" then roots.formal else roots.processor
+      let (d, iso) ← collectLogicalPath base rel s!"evidence/{repo}/"
+      let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
+      inputs := ins'; isoInputs := isos'; seenLogical := s'
+  -- 4. Dynamic shared-copy inputs
+  if spec.dynamicSharedInputs then
+    let pairs ← listSharedCopyInputs roots
+    for (fRel, pRel) in pairs do
+      let (df, isof) ← collectLogicalPath roots.formal fRel "shared/formal/"
+      let (ins1, isos1, s1) := addCollected df isof inputs isoInputs seenLogical
+      let (dp, isop) ← collectLogicalPath roots.processor pRel "shared/processor/"
+      let (ins2, isos2, s2) := addCollected dp isop ins1 isos1 s1
+      inputs := ins2; isoInputs := isos2; seenLogical := s2
+  -- 5. Bundle inputs (required if spec declares any; verified against bundle-manifest.json)
+  if !spec.bundleInputs.isEmpty then
+    match bundleDir with
+    | none =>
+      throw (IO.userError s!"stage '{spec.name}' requires --bundle for inputs: {spec.bundleInputs}")
+    | some bDir =>
+      let (mmap?, mpaths?) := match bundleManifest? with
+        | some man =>
+          let m := man.files.foldl (fun acc e => acc.insert e.path e) ({} : Std.HashMap String ArtifactEntry)
+          (some m, some (man.files.map (·.path)))
+        | none => (none, none)
+      for rel in spec.bundleInputs do
+        let (d, iso) ← collectLogicalPath bDir rel "" mmap? mpaths?
+        let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
+        inputs := ins'; isoInputs := isos'; seenLogical := s'
+  -- 6. Tool identities (automatic transitive Lean import closure + embedded data + full Rust workspace + engine closure)
+  let mut tools : Array ToolIdentity := #[]
+  let mut requiredTools : Array ToolBinding := #[]
+  let mut producesTool : Option ToolBinding := none
+  let mut producesClosureBuild : Option ClosureBuildProd := none
+  let mut requiredClosureBuilds : Array ClosureBuildReq := #[]
+  let mut sourceChecks : Array SourceClosureCheck := #[]
+  let mut seenTools : Std.HashMap String Unit := {}
+  -- Always include `FormalPlan.Runner` + `FormalPlan.Catalog` engine closure in `TaskKey.tools`
+  let engineDigest? ← match cachedEngineDigest? with
+    | some d => pure (some d)
+    | none =>
+      if (← (roots.formal / "FormalPlan" / "Runner.lean").pathExists) &&
+         (← (roots.formal / "FormalPlan" / "Catalog.lean").pathExists) then
+        let (d, _) ← leanSourceClosure roots.formal ["FormalPlan.Runner", "FormalPlan.Catalog"]
+        pure (some d)
+      else pure none
+  if let some ed := engineDigest? then
+    let tName := "lean:formalPlan-engine"
+    seenTools := seenTools.insert tName ()
+    tools := tools.push { name := tName, sourceDigest := ed }
+  let needRust := !spec.requiredRustBins.isEmpty || spec.producesRustBin.isSome || spec.usesRustWorkspace
+  let rustDigest ← if needRust then
+    match cachedRustDigest? with
+    | some d => pure d
+    | none =>
+      let (d, _) ← rustWorkspaceClosure roots.processor
+      pure d
+  else pure ""
+  for bin in spec.requiredLeanBins do
+    let leanDigest ← cachedLeanClosure bin.rootModules spec.extraFormalData
+    let tName := s!"lean:{bin.toolName}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := leanDigest }
+    requiredTools := requiredTools.push {
+      toolName := tName
+      sourceDigest := leanDigest
+      binaryTemplate := bin.binaryTemplate
+    }
+  if let some bin := spec.producesLeanBin then
+    let leanDigest ← cachedLeanClosure bin.rootModules spec.extraFormalData
+    let tName := s!"lean:{bin.toolName}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := leanDigest }
+    producesTool := some {
+      toolName := tName
+      sourceDigest := leanDigest
+      binaryTemplate := bin.binaryTemplate
+    }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "lean-mod"
+      roots := bin.rootModules.toArray
+      extraData := spec.extraFormalData.toArray
+      expectedDigest := leanDigest
+    }
+  if let some auditFile := spec.leanAuditFile then
+    let (auditDigest, auditFps) ← leanFileClosure roots.formal [auditFile] spec.extraFormalData
+    let tName := s!"lean-audit:{auditFile}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := auditDigest }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "lean-file"
+      roots := #[auditFile]
+      extraData := spec.extraFormalData.toArray
+      expectedDigest := auditDigest
+    }
+    if spec.requiresLeanBuild then
+      let (lbDig, _) ← match cachedLeanBuild? with
+        | some p => pure p
+        | none =>
+          let (d, fps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
+          pure (d, fps.map (·.relPath))
+      -- Every imported `.lean` module of the audit file (excluding the standalone audit file itself) must be built by `lean-build`
+      let importedLeans := (auditFps.map (·.relPath)).filter (fun r => r.endsWith ".lean" && r != auditFile)
+      requiredClosureBuilds := requiredClosureBuilds.push {
+        buildToolName := "lean:lean-build"
+        expectedBuildDigest := lbDig
+        requiredFiles := importedLeans
+      }
+  if !spec.extraLeanModules.isEmpty then
+    let (leanDigest, extraFps) ← leanSourceClosure roots.formal spec.extraLeanModules spec.extraFormalData
+    let tName := s!"lean-mod:{String.intercalate "+" spec.extraLeanModules}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := leanDigest }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "lean-mod"
+      roots := spec.extraLeanModules.toArray
+      extraData := spec.extraFormalData.toArray
+      expectedDigest := leanDigest
+    }
+    if spec.producesLeanBuild then
+      producesClosureBuild := some {
+        buildToolName := "lean:lean-build"
+        sourceDigest := leanDigest
+        coveredFiles := extraFps.map (·.relPath)
+      }
+  for rbin in spec.requiredRustBins do
+    let tName := s!"rust:{rbin.toolName}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := rustDigest }
+    requiredTools := requiredTools.push {
+      toolName := tName
+      sourceDigest := rustDigest
+      binaryTemplate := rbin.binaryTemplate
+    }
+  if let some rbin := spec.producesRustBin then
+    let tName := s!"rust:{rbin.toolName}"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := rustDigest }
+    producesTool := some {
+      toolName := tName
+      sourceDigest := rustDigest
+      binaryTemplate := rbin.binaryTemplate
+    }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "rust-workspace"
+      expectedDigest := rustDigest
+    }
+  if spec.usesRustWorkspace then
+    let tName := "rust:workspace"
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := rustDigest }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "rust-workspace"
+      expectedDigest := rustDigest
+    }
+  -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution)
+  if let some (memberDir, rootFile) := spec.rustCheckAuditTarget then
+    let _ ← auditRustCheckRuntimeReads roots.processor memberDir rootFile
+    sourceChecks := sourceChecks.push {
+      toolName := s!"rust-check-audit:{spec.name}"
+      kind := "rust-check-audit"
+      roots := #[memberDir, rootFile]
+      expectedDigest := "clean"
+    }
+  -- Resolve upstream CAS artifact dependency (e.g. `check-axioms` reading `refinement-axioms`'s `audit.log`)
+  let mut upstreamArtifact : Option (String × String × String) := none
+  let mut upstreamCfg : List (String × Json) := []
+  if let some (upStage, artRel, sandboxRel) := spec.upstreamArtifactSpec then
+    match upstreamDigests[upStage]? with
+    | none =>
+      throw (IO.userError s!"stage '{spec.name}' declares upstreamArtifact from '{upStage}', which has not been planned yet")
+    | some upDig =>
+      upstreamArtifact := some (upDig, artRel, sandboxRel)
+      upstreamCfg := [("upstreamArtifact", Json.mkObj [
+        ("stage", toJson upStage),
+        ("taskDigest", toJson upDig),
+        ("artifact", toJson artRel),
+        ("sandbox", toJson sandboxRel)
+      ])]
+  -- Canonical launch specification + semantic proof config in `TaskKey.config`
+  let isolateProc :=
+    spec.category == "rust-check" ||
+    spec.cwdRole == "processor" ||
+    spec.requiredRustBins.any (fun r => r.toolName == "benitoite-cli" || r.toolName == "answer_proof_queries")
+  let launchCfg : List (String × Json) := [
+    ("cmdTemplate", toJson spec.cmdTemplate),
+    ("argsTemplate", toJson spec.argsTemplate),
+    ("cwdRole", toJson spec.cwdRole),
+    ("exportEnv", Json.arr (spec.exportEnv.map (fun (k, v) => Json.arr #[toJson k, toJson v])).toArray),
+    ("cargoTargetSubdir", toJson spec.cargoTargetSubdir),
+    ("verifyCargoTests", toJson spec.verifyCargoTests),
+    ("verifyLeanBuild", toJson spec.verifyLeanBuild),
+    ("isolateProcessorWorktree", toJson isolateProc)
+  ] ++ upstreamCfg
+  let cfgJson : Json := Json.mkObj (
+    if spec.usesProofConfig then launchCfg ++ [("proofConfig", toJson proofCfg)] else launchCfg
+  )
+  let key : TaskKey := ({
+    schemaVersion := 1
+    stage := spec.name
+    itemKey := Json.null
+    inputs := inputs
+    tools := tools
+    config := cfgJson
+  } : TaskKey).normalize
+  let digest := key.digest
+  let mut finalArgs := (spec.argsTemplate.map fun a =>
+    a.replace "$PER_CASE_TIMEOUT" (toString limitsCfg.perCaseTimeoutSec)).toArray
+  if spec.passProofArgs then
+    finalArgs := finalArgs ++ #[
+      "--proof-steps", toString proofCfg.proofSteps,
+      "--proof-multiplier", toString proofCfg.proofMultiplier,
+      "--max-rounds", toString proofCfg.maxRounds
+    ]
+  let neverReuse := isNonReusableStage spec
+  return {
+    id := s!"{spec.name}-0000"
+    stage := spec.name
+    itemKey := Json.null
+    memoryClass := spec.memoryClass
+    memoryLimitBytes := memLimit
+    timeoutSec := timeoutSec
+    dependsOn := (spec.dependsOn.map (s!"{·}-0000")).toArray
+    taskKey := key
+    taskDigest := digest
+    cmd := spec.cmdTemplate
+    args := finalArgs
+    cwdRole := spec.cwdRole
+    isolatedInputs := isoInputs
+    requiredTools := requiredTools
+    producesTool := producesTool
+    producesClosureBuild := producesClosureBuild
+    requiredClosureBuilds := requiredClosureBuilds
+    sourceChecks := sourceChecks
+    neverReuse := neverReuse
+    isolateProcessorWorktree := isolateProc
+    cargoTargetSubdir := spec.cargoTargetSubdir
+    verifyCargoTests := spec.verifyCargoTests
+    verifyLeanBuild := spec.verifyLeanBuild
+    upstreamArtifact := upstreamArtifact
+  }
+
+/-- Helper: stream canonical header digest + per-input raw byte digests from a JSON file with `"inputs"`. -/
+private def streamHeaderAndRowDigests (path : System.FilePath) (logicalPrefix : String) :
+    IO (InputDigest × Array InputDigest) := do
+  if !(← path.pathExists) then
+    throw (IO.userError s!"required sharded input file missing: {path}")
+  let ref ← IO.mkRef (#[] : Array InputDigest)
+  let hdr ← streamArrayFile path "inputs" fun idx _ raw => do
+    ref.modify (·.push {
+      logicalName := s!"{logicalPrefix}#input[{idx}]"
+      bytes := raw.size
+      sha256 := hashBytes raw
+    })
+  let hdrBytes := (canonical hdr.toJson).toUTF8
+  let hdrDigest : InputDigest := {
+    logicalName := s!"{logicalPrefix}#header"
+    bytes := hdrBytes.size
+    sha256 := hashBytes hdrBytes
+  }
+  return (hdrDigest, ← ref.get)
+
+/--
+Shard `surface-all` into `[first, last)` chunks of `shardSize` inputs by streaming
+`desugar/named-programs-{corpus,builtins,stdlib}.json` in constant memory.
+Each shard's `TaskKey` includes the canonical header digest of all three files PLUS
+that shard's per-input raw byte digests—so mutating any header field invalidates all shards
+while mutating 1 program invalidates only 1 shard.
+-/
+def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
+    (spec : StageSpec) (proofCfg : ProofConfig) (shardSize : Nat := 64)
+    (cachedRustDigest? : Option String := none)
+    (bundleManifest? : Option BundleManifest := none)
+    (cachedEngineDigest? : Option String := none)
+    (limitsCfg? : Option LimitsConfig := none)
+    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) :
+    IO (Array PlanTask) := do
+  let corpusPath := bundleDir / "desugar" / "named-programs-corpus.json"
+  let (corpusHdr, corpusRows) ← streamHeaderAndRowDigests corpusPath "desugar/named-programs-corpus.json"
+  if corpusRows.isEmpty then
+    throw (IO.userError s!"surface-all corpus has 0 inputs: {corpusPath}")
+  let builtinsPath := bundleDir / "desugar" / "named-programs-builtins.json"
+  let stdlibPath := bundleDir / "desugar" / "named-programs-stdlib.json"
+  let (builtinsHdr, builtinsRows) ← streamHeaderAndRowDigests builtinsPath "desugar/named-programs-builtins.json"
+  let (stdlibHdr, stdlibRows) ← streamHeaderAndRowDigests stdlibPath "desugar/named-programs-stdlib.json"
+  let shardBuiltins := builtinsRows.size == corpusRows.size
+  let shardStdlib := stdlibRows.size == corpusRows.size
+  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? cachedEngineDigest? limitsCfg? none {} leanCache?
+  let sidecarInputs := baseTask.taskKey.inputs.filter fun d =>
+    d.logicalName != "desugar/named-programs-corpus.json" &&
+    !(shardBuiltins && d.logicalName == "desugar/named-programs-builtins.json") &&
+    !(shardStdlib && d.logicalName == "desugar/named-programs-stdlib.json")
+  let mut headerInputs : Array InputDigest := #[corpusHdr]
+  if shardBuiltins then headerInputs := headerInputs.push builtinsHdr
+  if shardStdlib then headerInputs := headerInputs.push stdlibHdr
+  let step := max 1 shardSize
+  let mut tasks : Array PlanTask := #[]
+  let mut shardIdx : Nat := 0
+  let mut first : Nat := 0
+  while first < corpusRows.size do
+    let last := min corpusRows.size (first + step)
+    let mut shardRows := corpusRows.extract first last
+    if shardBuiltins then shardRows := shardRows ++ builtinsRows.extract first last
+    if shardStdlib then shardRows := shardRows ++ stdlibRows.extract first last
+    let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
+    let key : TaskKey := ({
+      schemaVersion := 1
+      stage := spec.name
+      itemKey := itemKey
+      inputs := sidecarInputs ++ headerInputs ++ shardRows
+      tools := baseTask.taskKey.tools
+      config := baseTask.taskKey.config
+    } : TaskKey).normalize
+    let shardId := s!"{spec.name}-{String.ofList (List.replicate (4 - (toString shardIdx).length) '0')}{shardIdx}"
+    let shardArgs := baseTask.args ++ #["--first", toString first, "--last", toString last]
+    tasks := tasks.push {
+      baseTask with
+      id := shardId
+      itemKey := itemKey
+      taskKey := key
+      taskDigest := key.digest
+      args := shardArgs
+    }
+    shardIdx := shardIdx + 1
+    first := last
+  return tasks
+
+/--
+Verify `<bundleDir>/bundle-manifest.json` against the current processor workspace source closure,
+optional formal generator closure (`formalGeneratorDigest`), and on-disk bundle files.
+Returns `(manifest, canonicalManifestDigest)`.
+-/
+def verifyBundleManifest (bundleDir : System.FilePath) (expectedProcessorSourceDigest : String)
+    (expectedFormalGeneratorDigest? : Option String := none) :
+    IO (BundleManifest × String) := do
+  let manifestPath := bundleDir / "bundle-manifest.json"
+  if !(← manifestPath.pathExists) then
+    throw (IO.userError s!"bundle-manifest.json not found in {bundleDir}; run 'formalPlan prepare' first")
+  let j ← readFileStrict manifestPath
+  let manifest : BundleManifest ← IO.ofExcept (fromJson? j)
+  if manifest.processorSourceDigest != expectedProcessorSourceDigest then
+    throw (IO.userError s!"bundle '{bundleDir}' processorSourceDigest mismatch: bundle has {manifest.processorSourceDigest}, current processor workspace has {expectedProcessorSourceDigest}; re-run 'formalPlan prepare'")
+  if let some expGen := expectedFormalGeneratorDigest? then
+    if manifest.formalGeneratorDigest != expGen then
+      throw (IO.userError s!"bundle '{bundleDir}' formalGeneratorDigest mismatch: bundle has '{manifest.formalGeneratorDigest}', current formal generator has '{expGen}'; re-run 'formalPlan prepare'")
+  if manifest.files.isEmpty then
+    throw (IO.userError s!"bundle-manifest.json in {bundleDir} lists 0 files")
+  for entry in manifest.files do
+    let f := bundleDir / entry.path
+    if !(← f.pathExists) then
+      throw (IO.userError s!"bundle file missing: {entry.path} ({f})")
+    let md ← f.symlinkMetadata
+    if md.type == .symlink then
+      throw (IO.userError s!"symlink rejected inside bundle: {f}")
+    let (sz, sha) ← hashFile f
+    if sz != entry.bytes || sha != entry.sha256 then
+      throw (IO.userError s!"bundle file tampered ({entry.path}): expected {entry.bytes}/{entry.sha256}, actual {sz}/{sha}")
+  return (manifest, manifest.semanticDigest)
+
+/-- Build an `ExecutionPlan` for `profile` ("fast" or "full") and preview CAS cache hits. -/
+def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.FilePath)
+    (storeDir : System.FilePath) (proofCfg : ProofConfig := {})
+    (expectedDiffFile : Option System.FilePath := none) (surfaceShardSize : Nat := 64) :
+    IO (ExecutionPlan × Nat) := do
+  if profile != "fast" && profile != "full" then
+    throw (IO.userError s!"unknown profile '{profile}' (expected 'fast' or 'full')")
+  if profile == "full" && bundleDir.isNone then
+    throw (IO.userError "plan --profile full requires --bundle <dir>")
+  let absStore ← toAbsPath storeDir
+  let absBundle? ← match bundleDir with
+    | some p => pure (some (← toAbsPath p))
+    | none => pure none
+  let prov ← captureProvenance roots
+  let limitsCfg ← loadLimitsConfig roots.formal
+  let (engineDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Runner", "FormalPlan.Catalog"]
+  -- Narrow generator closure to export-relevant modules (`Generators` + `Prepare`), excluding `SelfTest`/`Parity`
+  let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
+  let (lbDigest, lbFps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
+  let cachedLeanBuild := some (lbDigest, lbFps.map (·.relPath))
+  let mut procDigest? : Option String := none
+  let mut bundleManifest? : Option BundleManifest := none
+  let mut bundleManifestDigest? : Option String := none
+  if profile == "full" || absBundle?.isSome then
+    let (rDig, _) ← rustWorkspaceClosure roots.processor
+    procDigest? := some rDig
+    if let some bDir := absBundle? then
+      let (man, mDig) ← verifyBundleManifest bDir rDig (some formalGenDigest)
+      if profile == "full" then
+        let reqExports := exportStages.map (·.name)
+        let missingExports := reqExports.filter (fun e => !man.exports.contains e)
+        if !missingExports.isEmpty then
+          throw (IO.userError s!"plan --profile full rejected incomplete bundle '{bDir}': bundle-manifest.json missing export stages {missingExports}")
+      bundleManifest? := some man
+      bundleManifestDigest? := some mDig
+  let specs := stagesForProfile profile
+  let mut tasks : Array PlanTask := Array.mkEmpty specs.length
+  let mut stageDigests : Std.HashMap String String := {}
+  let leanCache ← IO.mkRef ({} : Std.HashMap String String)
+  let mut cacheHits : Nat := 0
+  for spec in specs do
+    let generated ← if spec.name == "surface-all" then
+      match absBundle? with
+      | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardSize procDigest? bundleManifest? (some engineDigest) (some limitsCfg) (some leanCache)
+      | none => throw (IO.userError "surface-all requires --bundle")
+    else
+      pure #[← materializeStage roots absBundle? spec proofCfg procDigest? bundleManifest? (some engineDigest) (some limitsCfg) cachedLeanBuild stageDigests (some leanCache)]
+    for task in generated do
+      if !stageDigests.contains task.stage then
+        stageDigests := stageDigests.insert task.stage task.taskDigest
+      if !task.neverReuse && task.producesTool.isNone then
+        if (← Cas.lookupPassed absStore task.taskDigest task.taskKey).isSome then
+          cacheHits := cacheHits + 1
+      tasks := tasks.push task
+  let expSha ← match expectedDiffFile with
+    | some p =>
+      let absP ← toAbsPath p
+      if (← absP.pathExists) then
+        let (_, sha) ← hashFile absP
+        pure (some sha)
+      else
+        throw (IO.userError s!"expected-diff file not found: {absP}")
+    | none => pure none
+  let plan : ExecutionPlan := {
+    schemaVersion := 6
+    profile := profile
+    bundleDir := (absBundle?.map (·.toString)).getD ""
+    storeDir := absStore.toString
+    processorSourceDigest := procDigest?
+    bundleManifestDigest := bundleManifestDigest?
+    proofConfig := toJson proofCfg
+    surfaceShardSize := surfaceShardSize
+    tasks := tasks
+    provenance := prov
+    expectedDiffSha256 := expSha
+  }
+  return (plan, cacheHits)
+
+/-- Copy ONLY the files in the computed Rust workspace source closure (`procFps`, which
+    already includes all workspace members, `.cargo/**`, `tools/derive/**`, and out-of-member
+    `include_str!`/`include_bytes!` targets) into `dst`, and verify that recomputing
+    `rustWorkspaceClosure dst` reproduces `expectedDigest`. -/
+def stageIsolatedProcessorWorktree (procRoot dst : System.FilePath)
+    (expectedDigest : String) (procFps : Array FileFingerprint) : IO Unit := do
+  IO.FS.createDirAll dst
+  for fp in procFps do
+    copyFile (procRoot / fp.relPath) (dst / fp.relPath)
+  let (stagedDigest, _) ← rustWorkspaceClosure dst
+  if stagedDigest != expectedDigest then
+    throw (IO.userError s!"isolated processor worktree digest mismatch at {dst}: staged {stagedDigest} != expected {expectedDigest}")
+
+/-- Materialize or reuse a content-addressed isolated processor worktree under
+    `<storeDir>/isolated-proc/<digest16>` (or `<digest16>-<slot>` when `slot?` is supplied,
+    isolating writable Cargo test stages from parallel read-only consumers), verifying its
+    closure digest and exact file set before returning. -/
+def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
+    (expectedDigest : String) (procFps : Array FileFingerprint)
+    (slot? : Option String := none) : IO System.FilePath := do
+  let isoRoot := storeDir / "isolated-proc"
+  IO.FS.createDirAll isoRoot
+  let shortDig := (expectedDigest.take 16).toString
+  let slotName := match slot? with
+    | some s => s!"{shortDig}-{s}"
+    | none => shortDig
+  let dst := isoRoot / slotName
+  let marker := dst / ".closure-digest"
+  let lockPath := isoRoot / s!"{slotName}.lock"
+  let expectedFiles := ((procFps.map (·.relPath)).push ".closure-digest").qsort (· < ·)
+  withDirLock lockPath (Json.mkObj [("digest", toJson expectedDigest)]) do
+    if (← marker.pathExists) then
+      let recorded := (← IO.FS.readFile marker).trimAscii.toString
+      if recorded == expectedDigest then
+        try
+          let onDisk ← walkRegularFiles dst
+          if onDisk == expectedFiles then
+            let (curDig, _) ← rustWorkspaceClosure dst
+            if curDig == expectedDigest then
+              return dst
+        catch _ => pure ()
+    if (← dst.pathExists) then
+      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", dst.toString] }
+    stageIsolatedProcessorWorktree procRoot dst expectedDigest procFps
+    IO.FS.writeFile marker (expectedDigest ++ "\n")
+    return dst
+
+/-- Parse `standard-bodies output: target/standard-bodies/export-<N>` from `standard-capture` stdout. -/
+private def parseStandardCaptureDir (stdout : String) : Except String String := do
+  let prefixStr := "standard-bodies output: "
+  let mut found : Array String := #[]
+  for raw in stdout.splitOn "\n" do
+    let line := raw.trimAscii.toString
+    if line.startsWith prefixStr then
+      let rel := (line.drop prefixStr.length).trimAscii.toString
+      if rel.startsWith "target/standard-bodies/export-" then
+        let suffix := (rel.drop "target/standard-bodies/export-".length).toString
+        if !suffix.isEmpty && suffix.toList.all Char.isDigit then
+          found := found.push rel
+  if found.size != 1 then
+    throw s!"standard-capture: expected exactly 1 'standard-bodies output: target/standard-bodies/export-<N>' line, found {found.size}"
+  return found[0]!
+
+/-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
+    binding the resulting bundle to the current processor workspace source closure and formal
+    generator closure. When `bundleDir` lies outside `roots.processor/target/`, requires
+    `allowProcessorTargetStaging := true` and stages an isolated processor worktree inside
+    `bundleDir/.prepare-worktree` (removed in `finally`) so `roots.processor/target/` is never
+    modified. Handles all 12 export stages including `standard-capture`, `desugar-export`
+    (`formal-batch2-{op,failure,character}`), and `budget-source`. -/
+def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
+    (planExe : System.FilePath) (onlyStages : List String := [])
+    (cargoTargetDir : Option System.FilePath := none)
+    (allowProcessorTargetStaging : Bool := false) : IO Unit := do
+  let absBundle ← toAbsPath bundleDir
+  let absPlanExe ← toAbsPath planExe
+  -- Always require a fresh output directory so stale files from older builds can never enter bundle-manifest.json
+  ensureFreshDir absBundle
+  let procTargetPrefix := (roots.processor / "target").toString ++ "/"
+  let insideProcTarget := absBundle.toString.startsWith procTargetPrefix
+  let stageInProc := !insideProcTarget
+  if stageInProc && !allowProcessorTargetStaging then
+    throw (IO.userError s!"prepare refused to stage exports outside '{roots.processor}/target/' for output '{absBundle}': pass --allow-processor-target-staging to stage in an isolated processor worktree")
+  -- Validate stages & compute closures BEFORE creating temporary staging directory
+  let targets := if onlyStages.isEmpty then exportStages else exportStages.filter (fun s => onlyStages.contains s.name)
+  if targets.isEmpty then
+    throw (IO.userError s!"no export stages matched: {onlyStages}")
+  let limitsCfg ← loadLimitsConfig roots.formal
+  let (procSourceDigest, procFps) ← rustWorkspaceClosure roots.processor
+  let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
+  let envCargoTarget ← IO.getEnv "CARGO_TARGET_DIR"
+  let cargoBase : System.FilePath ←
+    match cargoTargetDir, envCargoTarget with
+    | some p, _ => toAbsPath p
+    | none, some s =>
+      if !s.isEmpty then toAbsPath (System.FilePath.mk s)
+      else throw (IO.userError "prepare requires --cargo-target <dir> or CARGO_TARGET_DIR outside the processor repository")
+    | none, none =>
+      if insideProcTarget then pure (roots.processor / "target" / "formal-exchange")
+      else throw (IO.userError "prepare requires --cargo-target <dir> or CARGO_TARGET_DIR outside the processor repository (refusing to write into <processor>/target)")
+  let procPrefix := roots.processor.toString ++ "/"
+  if stageInProc && (cargoBase.toString == roots.processor.toString || cargoBase.toString.startsWith procPrefix) then
+    throw (IO.userError s!"prepare refused to write Cargo target inside processor repository '{roots.processor}': got '{cargoBase}'")
+  let needsCargo := targets.any (·.usesRustWorkspace)
+  let tmpProc : System.FilePath := absBundle / ".prepare-worktree"
+  let effectiveProc : System.FilePath := if stageInProc && needsCargo then tmpProc else roots.processor
+  let exportRoot : System.FilePath :=
+    if !stageInProc then absBundle
+    else if needsCargo then tmpProc / "target" / "formal-export"
+    else absBundle / ".prepare-stage"
+  let mut completedExports : Array String := #[]
+  try
+    if stageInProc && needsCargo then
+      IO.println s!"[prepare] staging isolated processor workspace in {tmpProc} ({procFps.size} closure files)..."
+      stageIsolatedProcessorWorktree roots.processor tmpProc procSourceDigest procFps
+    IO.FS.createDirAll (exportRoot / "desugar" / "resource-trace")
+    IO.FS.createDirAll (exportRoot / "coverage-source")
+    IO.FS.createDirAll (exportRoot / "interval" / "identity")
+    IO.FS.createDirAll (exportRoot / "interval" / "manifest")
+    IO.FS.createDirAll (exportRoot / "interval" / "range")
+    IO.FS.createDirAll (exportRoot / "interval" / "vm")
+    IO.FS.createDirAll (exportRoot / "standard-bodies")
+    IO.FS.createDirAll (exportRoot / "whole-budget" / "source")
+    IO.FS.createDirAll (absBundle / "logs")
+    for spec in targets do
+      let (_, toutSec) ← IO.ofExcept (resolveStageLimits limitsCfg spec.name)
+      let cmd := if spec.cmdTemplate == "$PLAN" then absPlanExe.toString else spec.cmdTemplate
+      let args := spec.argsTemplate.map fun a =>
+        a.replace "$OUT" exportRoot.toString
+          |>.replace "$BUNDLE" exportRoot.toString
+          |>.replace "$FORMAL" roots.formal.toString
+          |>.replace "$PROCESSOR" effectiveProc.toString
+      let cwd := if spec.cwdRole == "processor" then effectiveProc else roots.formal
+      let mut env : Array (String × Option String) := #[
+        ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1"),
+        ("CARGO_TARGET_DIR", some cargoBase.toString),
+        ("CARGO_INCREMENTAL", some "0"),
+        ("BENITOITE_REPO", some effectiveProc.toString),
+        ("BENITOITE_FORMAL_REPO", some roots.formal.toString)
+      ]
+      for (k, v) in spec.exportEnv do
+        let expanded := v.replace "$BUNDLE" exportRoot.toString
+          |>.replace "$FORMAL" roots.formal.toString
+          |>.replace "$PROCESSOR" effectiveProc.toString
+        env := env.push (k, some expanded)
+      IO.println s!"[prepare] running {spec.name}..."
+      let res ← runManaged {
+        cmd := cmd
+        args := args.toArray
+        cwd := some cwd
+        env := env
+        timeoutSec := some toutSec
+      }
+      IO.FS.writeFile (absBundle / "logs" / s!"{spec.name}.stdout.log") res.stdout
+      IO.FS.writeFile (absBundle / "logs" / s!"{spec.name}.stderr.log") res.stderr
+      if res.exitCode != 0 then
+        throw (IO.userError s!"export stage '{spec.name}' failed (exit {res.exitCode}); see {absBundle}/logs/{spec.name}.stderr.log")
+      if spec.verifyCargoTests then
+        match verifyCargoTestOutput spec.name res.stdout res.stderr with
+        | .ok n => IO.println s!"[prepare] {spec.name}: {n} cargo tests passed"
+        | .error e => throw (IO.userError e)
+      if spec.name == "standard-capture" then
+        let capRel ← IO.ofExcept (parseStandardCaptureDir (res.stdout ++ "\n" ++ res.stderr))
+        let capDir := effectiveProc / capRel
+        for role in ["input", "builtins", "operators"] do
+          let fname := s!"standard-bodies-{role}.json"
+          let src := capDir / fname
+          if !(← src.pathExists) then
+            throw (IO.userError s!"standard-capture: missing expected file {src}")
+          copyFile src (exportRoot / "standard-bodies" / fname)
+        IO.println s!"[prepare] standard-capture: collected 3 files from {capRel}"
+      if spec.name == "desugar-export" then
+        for grp in ["op", "failure", "character"] do
+          let srcDir := effectiveProc / "target" / s!"formal-batch2-{grp}"
+          if !(← srcDir.pathExists) then
+            throw (IO.userError s!"desugar-export: missing batch2 export directory {srcDir}")
+          let batchFiles ← walkRegularFiles srcDir
+          if batchFiles.isEmpty then
+            throw (IO.userError s!"desugar-export: empty batch2 export directory {srcDir}")
+          for rel in batchFiles do
+            copyFile (srcDir / rel) (exportRoot / "desugar" / "batch2" / grp / rel)
+        IO.println "[prepare] desugar-export: collected formal-batch2-(op,failure,character)"
+      if spec.name == "budget-source" then
+        let budgetFiles ← walkRegularFiles (exportRoot / "whole-budget" / "source")
+        if budgetFiles.isEmpty then
+          throw (IO.userError "budget-source: produced 0 files in whole-budget/source")
+      completedExports := completedExports.push spec.name
+    if stageInProc then
+      let stagedFiles ← walkRegularFiles exportRoot
+      for rel in stagedFiles do
+        copyFile (exportRoot / rel) (absBundle / rel)
+  finally
+    if stageInProc then
+      if (← tmpProc.pathExists) then
+        let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpProc.toString] }
+      if !needsCargo && (← exportRoot.pathExists) then
+        let _ ← IO.Process.output { cmd := "rm", args := #["-rf", exportRoot.toString] }
+  -- post-export consistency check: ensure neither repo mutated during export!
+  let (procSourceAfter, _) ← rustWorkspaceClosure roots.processor
+  if procSourceAfter != procSourceDigest then
+    throw (IO.userError s!"prepare aborted: processor workspace source closure changed during export ({procSourceDigest} -> {procSourceAfter})")
+  let (formalGenAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
+  if formalGenAfter != formalGenDigest then
+    throw (IO.userError s!"prepare aborted: formal generator source closure changed during export ({formalGenDigest} -> {formalGenAfter})")
+  -- Write bundle manifest binding all non-log exported files to processorSourceDigest + formalGeneratorDigest
+  let entries ← hashTree absBundle
+  let filtered := entries.filter fun (rel, _, _) =>
+    !rel.startsWith "logs/" && rel != "bundle-manifest.json"
+  let artifactEntries : Array ArtifactEntry := filtered.map fun (rel, sz, sha) =>
+    { path := rel, bytes := sz, sha256 := sha }
+  let manifest : BundleManifest := {
+    schemaVersion := 3
+    processorSourceDigest := procSourceDigest
+    formalGeneratorDigest := formalGenDigest
+    cargoFeatures := "formal-exchange"
+    exportTestOptLevel := "1"
+    exports := completedExports
+    files := artifactEntries
+  }
+  writePretty (absBundle / "bundle-manifest.json") (toJson manifest)
+
+end FormalPlan.Prepare

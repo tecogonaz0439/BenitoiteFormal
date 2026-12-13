@@ -1,0 +1,11 @@
+import FormalSuite.Harness
+import FormalSuite.Exchange.P1Scope
+import FormalSuite.Exchange.Named
+import FormalSuite.Exchange.Range
+import FormalSuite.Proof.SurfaceAll
+import FormalSuite.Proof.Suite
+import FormalSuite.Interval.Compare
+import FormalSuite.Interval.Vm
+import FormalSuite.Tests.ExchangeCore
+import FormalSuite.Tests.IntervalTests
+import FormalSuite.Tests.MiscTests

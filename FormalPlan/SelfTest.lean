@@ -1,0 +1,1441 @@
+/-
+Comprehensive self-test suite for `formalPlan` (`FormalCore` + `FormalPlan`).
+Verifies:
+1. Pure Lean 4 SHA-256 against NIST FIPS 180-4 vectors.
+2. Strict JSON duplicate-key rejection & canonical JSON determinism.
+3. Streaming JSON array scanner (including multi-MB input & sharded `interval-source-index`).
+4. Lean `import` closure (multi-module imports, `include_str`, elaborator `IO.FS.readFile`)
+   and full Rust workspace closure (`Cargo.toml` workspace members).
+5. Content-Addressed Store (CAS) positive & negative cache guarantees, isolated input copies,
+   pre-run input tamper detection, machine-local build attestation & stale binary rejection,
+   bundle-to-processor source closure binding, missing declared input rejection,
+   `--final` rejecting `fast` plans & session-based `--fresh` tracking,
+   disabled `dispatch`, and forged `importStore` rejection.
+6. Axiom audit negative cases (8 rejection patterns).
+7. `checkActions` ticket lifecycle (1 positive + 4 negative cases).
+8. Semantic proof-comparison stability under `impl:<id>` shifts + regression detection.
+9. `surface-all` sharding: single-row isolation + top-level header mutation invalidation
+   + `ProofConfig`-derived CLI args.
+10. `gen-catalog` end-to-end + duplicate/order validation.
+11. Substantive `Parity.compareCoverageSubstantive` positive & negative divergence detection.
+-/
+import Lean.Data.Json
+import FormalCore.Crypto.Sha256
+import FormalCore.Json.Strict
+import FormalCore.Json.Stream
+import FormalCore.Repo.Roots
+import FormalCore.Repo.ImportClosure
+import FormalCore.Sys.Fs
+import FormalCore.Sys.Process
+import FormalPlan.Types
+import FormalPlan.Cas
+import FormalPlan.Catalog
+import FormalPlan.Prepare
+import FormalPlan.Runner
+import FormalPlan.Dispatch
+import FormalPlan.Finalize
+import FormalPlan.Checks
+import FormalPlan.Generators
+import FormalPlan.Parity
+
+namespace FormalPlan.SelfTest
+open Lean
+open FormalCore.Crypto.Sha256
+open FormalCore.Json.Strict
+open FormalCore.Json.Stream
+open FormalCore.Repo.Roots
+open FormalCore.Repo.ImportClosure
+open FormalCore.Sys.Fs
+open FormalCore.Sys.Process
+open FormalPlan.Types
+open FormalPlan.Cas
+open FormalPlan.Finalize
+open FormalPlan.Checks
+open FormalPlan.Parity
+
+private def assertEq [BEq α] [Repr α] (label : String) (actual expected : α) : IO Unit := do
+  if actual != expected then
+    throw (IO.userError s!"[self-test] {label}: expected {repr expected}, got {repr actual}")
+
+private def assertThrows (label : String) (needle : String) (act : IO α) : IO Unit := do
+  let mut caught : Option String := none
+  try
+    let _ ← act
+  catch e =>
+    caught := some (toString e)
+  match caught with
+  | none => throw (IO.userError s!"[self-test] {label}: expected error containing '{needle}', but succeeded")
+  | some msg =>
+    if !needle.isEmpty && (msg.splitOn needle).length < 2 then
+      throw (IO.userError s!"[self-test] {label}: expected '{needle}' in error '{msg}'")
+
+private def testSha256 : IO Unit := do
+  assertEq "sha256 empty" (hashString "")
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  assertEq "sha256 abc" (hashString "abc")
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  assertEq "sha256 448-bit" (hashString "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+  assertEq "sha256 896-bit" (hashString "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")
+    "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+
+private def testStrictJson : IO Unit := do
+  match parseStrict "{\"a\":1,\"a\":2}" with
+  | .ok _ => throw (IO.userError "strict JSON failed to reject duplicate key")
+  | .error _ => pure ()
+  let j1 ← IO.ofExcept (parseStrict "{\"b\":1,\"a\":{\"y\":true,\"x\":[3,2,1]}}")
+  let j2 ← IO.ofExcept (parseStrict "{\"a\":{\"x\":[3,2,1],\"y\":true},\"b\":1}")
+  assertEq "canonical json determinism" (canonical j1) (canonical j2)
+  assertEq "canonical sha256 determinism" (canonicalSha256 j1) (canonicalSha256 j2)
+
+private def testStreamingJson (tmpRoot : System.FilePath) : IO Unit := do
+  let dir := tmpRoot / "stream"
+  IO.FS.createDirAll dir
+  let pad := String.ofList (List.replicate 4000 'a')
+  let makeShard (name : String) (baseIdx count : Nat) : IO Unit := do
+    let mut elems : Array String := Array.mkEmpty count
+    for i in [:count] do
+      elems := elems.push s!"\{\"id\":{baseIdx + i},\"text\":\"{pad}\"}"
+    let body := "{\"version\":3,\"inputs\":[" ++ String.intercalate "," elems.toList ++ "],\"tail\":true}\n"
+    IO.FS.writeFile (dir / name) body
+  makeShard "shard0.json" 0 300
+  makeShard "shard1.json" 300 300
+  let idxJson := Json.mkObj [
+    ("kind", toJson "interval-source-index"),
+    ("version", toJson (1 : Nat)),
+    ("sources", toJson #["shard0.json", "shard1.json"])
+  ]
+  writePretty (dir / "index.json") idxJson
+  let countRef ← IO.mkRef (0 : Nat)
+  let sumRef ← IO.mkRef (0 : Nat)
+  let hdr ← streamInputs (dir / "index.json") "inputs" fun idx elem => do
+    let idVal ← IO.ofExcept (reqNat elem "id" "stream elem")
+    if idVal != idx then
+      throw (IO.userError s!"stream index mismatch: {idVal} != {idx}")
+    countRef.modify (· + 1)
+    sumRef.modify (· + idVal)
+  assertEq "stream total count" (← countRef.get) 600
+  assertEq "stream id sum" (← sumRef.get) (599 * 600 / 2)
+  assertEq "stream header version" ((hdr.get? "version").map Json.compress) (some "3")
+  IO.FS.writeFile (dir / "bad.json") "{\"inputs\":[{\"k\":1,\"k\":2}]}\n"
+  assertThrows "duplicate key inside streamed element" ""
+    (streamInputs (dir / "bad.json") "inputs" fun _ _ => pure ())
+
+private def testImportAndWorkspaceClosures (tmpRoot : System.FilePath) : IO Unit := do
+  -- 1. Lean closure: multi-module import, include_str & IO.FS.readFile embedded data
+  let fakeFormal := tmpRoot / "fake-formal"
+  IO.FS.createDirAll (fakeFormal / "Mod" / "data")
+  IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
+  IO.FS.writeFile (fakeFormal / "lakefile.toml") "name = \"test\"\n"
+  IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "Root.lean") "import Mod.DepA Mod.DepB\ndef r := 1\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "DepA.lean") "def a := include_str \"data/certs.json\"\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "DepB.lean") "local elab \"embedCat\" : term => do\n let _ ← IO.FS.readFile (dir / \"data\" / \"catalog.json\")\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "data" / "certs.json") "{\"c\":1}\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "data" / "catalog.json") "{\"k\":1}\n"
+  IO.FS.writeFile (fakeFormal / "Mod" / "Unrelated.lean") "def u := 3\n"
+  IO.FS.writeFile (fakeFormal / "README.md") "hello\n"
+  let (h0, fps0) ← leanSourceClosure fakeFormal ["Mod.Root"]
+  assertEq "closure file count (3 cfg + 3 lean + 2 embedded)" fps0.size 8
+  -- Positive: unrelated .lean and README.md do NOT change closure digest
+  IO.FS.writeFile (fakeFormal / "Mod" / "Unrelated.lean") "def u := 999\n"
+  IO.FS.writeFile (fakeFormal / "README.md") "changed docs\n"
+  let (h1, _) ← leanSourceClosure fakeFormal ["Mod.Root"]
+  assertEq "unrelated edits do not change Lean closure" h1 h0
+  -- Negative: changing multi-imported DepB.lean changes closure
+  IO.FS.writeFile (fakeFormal / "Mod" / "DepB.lean") "local elab \"embedCat\" : term => do\n let _ ← IO.FS.readFile (dir / \"data\" / \"catalog.json\") -- edited\n"
+  let (h2, _) ← leanSourceClosure fakeFormal ["Mod.Root"]
+  if h2 == h0 then throw (IO.userError "changing multi-imported DepB.lean did not invalidate closure")
+  -- Negative: changing include_str embedded file changes closure
+  IO.FS.writeFile (fakeFormal / "Mod" / "data" / "certs.json") "{\"c\":2}\n"
+  let (h3, _) ← leanSourceClosure fakeFormal ["Mod.Root"]
+  if h3 == h2 then throw (IO.userError "changing include_str data/certs.json did not invalidate closure")
+  -- Negative: changing IO.FS.readFile embedded file changes closure
+  IO.FS.writeFile (fakeFormal / "Mod" / "data" / "catalog.json") "{\"k\":2}\n"
+  let (h4, _) ← leanSourceClosure fakeFormal ["Mod.Root"]
+  if h4 == h3 then throw (IO.userError "changing IO.FS.readFile data/catalog.json did not invalidate closure")
+  -- 1b. `leanFileClosure` traces imports starting from an audit `.lean` file directly
+  IO.FS.createDirAll (fakeFormal / "tests")
+  IO.FS.writeFile (fakeFormal / "tests" / "AuditDemo.lean") "import Mod.Root\n#print axioms r\n"
+  let (af0, _) ← leanFileClosure fakeFormal ["tests/AuditDemo.lean"]
+  IO.FS.writeFile (fakeFormal / "Mod" / "data" / "catalog.json") "{\"k\":3}\n"
+  let (af1, _) ← leanFileClosure fakeFormal ["tests/AuditDemo.lean"]
+  if af1 == af0 then throw (IO.userError "mutating transitive embedded data did not invalidate leanFileClosure")
+  -- 1c. unparseable compile-time include_str, IO.FS.readFile, and unallowlisted IO.Process MUST fail loudly
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadInc.lean") "def x := include_str dynamicPath\n"
+  assertThrows "unparseable non-literal include_str rejected" "unparseable non-literal include_str"
+    (leanSourceClosure fakeFormal ["Mod.BadInc"])
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadRead.lean") "local elab \"bad\" : term => do\n let _ ← IO.FS.readFile someVar\n"
+  assertThrows "unparseable compile-time IO.FS.readFile rejected" "unparseable compile-time IO.FS.readFile"
+    (leanSourceClosure fakeFormal ["Mod.BadRead"])
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadProc.lean") "local elab \"badp\" : term => do\n let _ ← IO.Process.run { cmd := \"date\" }\n"
+  assertThrows "unallowlisted compile-time IO.Process rejected" "unallowlisted compile-time IO.Process"
+    (leanSourceClosure fakeFormal ["Mod.BadProc"])
+  -- 1d. strict call-shape+count allowlist & broader metaprogramming/IO markers
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadElabRules.lean")
+    "elab_rules : term\n | `(foo) => do let _ ← IO.FS.lines \"x\"\n"
+  assertThrows "elab_rules + IO.FS.lines rejected" "unparseable compile-time IO.FS.lines"
+    (leanSourceClosure fakeFormal ["Mod.BadElabRules"])
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadBuiltinInit.lean")
+    "builtin_initialize x : Nat ← do let _ ← IO.FS.Handle.mk \"x\" .read; return 0\n"
+  assertThrows "builtin_initialize + IO.FS.Handle.mk rejected" "unparseable compile-time IO.FS.Handle.mk"
+    (leanSourceClosure fakeFormal ["Mod.BadBuiltinInit"])
+  IO.FS.writeFile (fakeFormal / "Mod" / "BadOpenFs.lean")
+    "open IO.FS\n#eval show IO Unit from do let _ ← readFile \"secret.txt\"\n"
+  assertThrows "open IO.FS + unqualified readFile rejected" "unparseable compile-time readFile"
+    (leanSourceClosure fakeFormal ["Mod.BadOpenFs"])
+  -- moving an IO.FS.readFile outside the BENITOITE_MEASURE_FIXTURE guarded branch MUST fail loudly!
+  let certEscaped :=
+    "#eval show IO Unit from do\n" ++
+    " let _ ← IO.FS.readFile (root / \"escaped\")\n" ++
+    " let directory ← IO.getEnv \"BENITOITE_MEASURE_FIXTURE\"\n" ++
+    " if let some root := directory then\n" ++
+    " let _ ← IO.FS.readFile (root / \"b\")\n" ++
+    " let _ ← IO.FS.readFile (root / \"c\")\n"
+  assertThrows "readFile moved outside BENITOITE_MEASURE_FIXTURE guard rejected" "outside guarded branch"
+    (IO.ofExcept (parseEmbeddedDataPaths "tests/CertificateScan.lean" certEscaped))
+  -- local variable named `lines` after `open IO.FS` must NOT trigger false positive!
+  let openFsLocalLines :=
+    "open IO.FS\n#eval show IO Unit from do\n let lines := [\"a\", \"b\"]\n IO.println lines.length\n"
+  let _ ← IO.ofExcept (parseEmbeddedDataPaths "Mod/OkOpenFs.lean" openFsLocalLines)
+  -- negative: adding a 4th readFile to allowlisted `tests/CertificateScan.lean` MUST fail loudly!
+  let cert4 :=
+    "#eval show IO Unit from do\n" ++
+    " let d ← IO.getEnv \"BENITOITE_MEASURE_FIXTURE\"\n" ++
+    " let _ ← IO.FS.readFile (root / \"a\")\n" ++
+    " let _ ← IO.FS.readFile (root / \"b\")\n" ++
+    " let _ ← IO.FS.readFile (root / \"c\")\n" ++
+    " let _ ← IO.FS.readFile (root / \"d\")\n"
+  assertThrows "4th readFile in CertificateScan.lean rejected" "expected exactly 3"
+    (IO.ofExcept (parseEmbeddedDataPaths "tests/CertificateScan.lean" cert4))
+  -- negative: adding a 2nd IO.Process.run to allowlisted `Benitoite/Exchange/StandardSource.lean` MUST fail!
+  let std2 :=
+    "local elab \"x\" : term => do\n" ++
+    " let _ ← IO.Process.run {cmd := \"sha256sum\"} none\n" ++
+    " let _ ← IO.Process.run {cmd := \"date\"} none\n"
+  assertThrows "2nd IO.Process.run in StandardSource.lean rejected" "expected exactly 1"
+    (IO.ofExcept (parseEmbeddedDataPaths "Benitoite/Exchange/StandardSource.lean" std2))
+  -- 2. Rust workspace closure (`.cargo/**` + `include_str!` outside members + `concat!(env!("CARGO_MANIFEST_DIR"), ...)`)
+  let fakeProc := tmpRoot / "fake-proc"
+  IO.FS.createDirAll (fakeProc / ".cargo")
+  IO.FS.createDirAll (fakeProc / "crates" / "crate-a" / "src")
+  IO.FS.createDirAll (fakeProc / "crates" / "crate-b" / "src")
+  IO.FS.writeFile (fakeProc / "Cargo.toml") "[workspace]\nmembers = [\n \"crates/crate-a\",\n \"crates/crate-b\",\n]\n"
+  IO.FS.writeFile (fakeProc / "Cargo.lock") "version = 4\n"
+  IO.FS.writeFile (fakeProc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.95.0\"\n"
+  IO.FS.writeFile (fakeProc / ".cargo" / "config.toml") "[build]\nwarnings = \"deny\"\n"
+  IO.FS.writeFile (fakeProc / "LICENSE-DEMO") "Apache-2.0\n"
+  IO.FS.writeFile (fakeProc / "crates" / "crate-a" / "src" / "lib.rs")
+    "pub const LIC: &str = include_str!(\"../../../LICENSE-DEMO\");\npub const B: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../crate-b/src/lib.rs\"));\npub fn a() -> i32 { 1 }\n"
+  IO.FS.writeFile (fakeProc / "crates" / "crate-b" / "src" / "lib.rs") "pub fn b() -> i32 { 2 }\n"
+  IO.FS.writeFile (fakeProc / "NOTES.md") "docs\n"
+  let (rh0, _) ← rustWorkspaceClosure fakeProc
+  IO.FS.writeFile (fakeProc / "NOTES.md") "edited docs\n"
+  let (rh1, _) ← rustWorkspaceClosure fakeProc
+  assertEq "unrelated doc does not change Rust workspace closure" rh1 rh0
+  IO.FS.writeFile (fakeProc / ".cargo" / "config.toml") "[build]\nwarnings = \"warn\"\n"
+  let (rhCfg, _) ← rustWorkspaceClosure fakeProc
+  if rhCfg == rh0 then throw (IO.userError "changing .cargo/config.toml did not invalidate Rust closure")
+  IO.FS.writeFile (fakeProc / "LICENSE-DEMO") "MIT\n"
+  let (rhLic, _) ← rustWorkspaceClosure fakeProc
+  if rhLic == rhCfg then throw (IO.userError "changing out-of-member include_str! LICENSE-DEMO did not invalidate Rust closure")
+  IO.FS.writeFile (fakeProc / "crates" / "crate-b" / "src" / "lib.rs") "pub fn b() -> i32 { 99 }\n"
+  let (rh2, _) ← rustWorkspaceClosure fakeProc
+  if rh2 == rhLic then throw (IO.userError "changing workspace member crate-b did not invalidate Rust closure")
+  -- negative: unparseable include_str! argument MUST fail loudly
+  IO.FS.writeFile (fakeProc / "crates" / "crate-b" / "src" / "bad.rs") "pub const X: &str = include_str!(some_macro!());\n"
+  assertThrows "unparseable Rust include_str! rejected" "unparseable include_str!/include_bytes!"
+    (rustWorkspaceClosure fakeProc)
+
+private def writeTestLimits (formalDir : System.FilePath) (extraOverrides : String := "") : IO Unit := do
+  IO.FS.createDirAll (formalDir / "FormalPlan")
+  let base :=
+    "\"policy-selftest\":{\"memoryRole\":\"lean\",\"timeoutSec\":60}," ++
+    "\"coverage-total\":{\"memoryRole\":\"lean\",\"timeoutSec\":60}," ++
+    "\"gen-cert-scan-check\":{\"memoryRole\":\"lean\",\"timeoutSec\":60}," ++
+    "\"check-evidence\":{\"memoryRole\":\"lean\",\"timeoutSec\":60}," ++
+    "\"exchange-tests\":{\"memoryRole\":\"lean\",\"timeoutSec\":60}," ++
+    "\"surface-all\":{\"memoryRole\":\"suite\",\"timeoutSec\":600}," ++
+    "\"proof-rust-test\":{\"memoryRole\":\"none\",\"timeoutSec\":600}," ++
+    "\"formal-check-test\":{\"memoryRole\":\"none\",\"timeoutSec\":600}"
+  let overrides := if extraOverrides.isEmpty then base else base ++ "," ++ extraOverrides
+  let content :=
+    "{\"memoryRoles\":{\"none\":null,\"answerer\":2147483648,\"lean\":8589934592,\"suite\":10737418240}," ++
+    "\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":60,\"stageOverrides\":{" ++ overrides ++ "}}\n"
+  IO.FS.writeFile (formalDir / "FormalPlan" / "limits.json") content
+
+private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit := do
+  writeTestLimits tmpRoot
+  let store := tmpRoot / "cas-store"
+  let bundle := tmpRoot / "bundle"
+  IO.FS.createDirAll bundle
+  let inpFile := bundle / "input.json"
+  IO.FS.writeFile inpFile "{\"v\":1}\n"
+  let (sz, sha) ← hashFile inpFile
+  let makeTask (inpSha cfgVal toolSha : String) (counterFile : System.FilePath)
+      (reqTools : Array ToolBinding := #[]) : PlanTask :=
+    let key : TaskKey := ({
+      stage := "demo-stage"
+      inputs := #[{ logicalName := "input.json", bytes := sz, sha256 := inpSha }]
+      tools := #[{ name := "lean:Demo", sourceDigest := toolSha }]
+      config := Json.mkObj [("proofSteps", toJson cfgVal)]
+    } : TaskKey).normalize
+    { id := "demo-stage-0000"
+      stage := "demo-stage"
+      taskKey := key
+      taskDigest := key.digest
+      cmd := "/bin/sh"
+      args := #["-c", s!"printf '1\\n' >> '{counterFile}'; cp \"$1/input.json\" \"$2/echo.json\"", "--", "$SANDBOX", "$OUT"]
+      cwdRole := "sandbox"
+      isolatedInputs := #[{ logicalName := "input.json", sourcePath := inpFile.toString }]
+      requiredTools := reqTools }
+  let counter := tmpRoot / "exec-count.txt"
+  let fakeProcDir := tmpRoot / "fake-proc-root"
+  IO.FS.createDirAll fakeProcDir
+  let fakeRoots : RepoRoots := { formal := tmpRoot, processor := fakeProcDir }
+  let opts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan"
+    suiteExe := tmpRoot / "dummy-suite"
+    machineName := some "machine-a"
+  }
+  -- 1. Cold execution runs once and populates CAS
+  let t1 := makeTask sha "4096" "tool-v1" counter
+  -- Refusing Cargo target inside processor tree
+  assertThrows "cargo-target inside processor repository rejected" "refusing to write Cargo build artifacts inside processor repository"
+    (Runner.runTask fakeRoots store t1 { opts with fresh := true, cargoTargetDir := some (fakeProcDir / "target") })
+  let (r1, c1) ← Runner.runTask fakeRoots store t1 opts
+  assertEq "cold run passed" r1.status "passed"
+  assertEq "cold run not cached" c1 false
+  assertEq "cold run recorded processGroup=true" r1.processGroup true
+  assertEq "cold run recorded memoryMeasured=true" r1.memoryMeasured true
+  -- 2. Re-running with different provenance (different machine) hits CAS with ZERO executions!
+  let (r2, c2) ← Runner.runTask fakeRoots store t1 { opts with machineName := some "machine-b" }
+  assertEq "warm run cached across machine change" c2 true
+  assertEq "warm run preserves originMachine" r2.provenance.machine "machine-a"
+  -- 3. `finalize --final` rejects `fast` profile!
+  let fastPlan : ExecutionPlan := { profile := "fast", storeDir := store.toString, tasks := #[t1] }
+  assertThrows "finalize --final rejects fast plan" "non-full profile"
+    (finalizeRun fastPlan store (tmpRoot / "bad-fast-final") (isFinal := true))
+  -- 4. Session-recorded `cached=false` allows `finalize --fresh` + cross-machine Provenance independence!
+  let plan1 : ExecutionPlan := {
+    profile := "full", storeDir := store.toString, bundleDir := "/machine-a/bundle", tasks := #[t1],
+    processorSourceDigest := some "proc-v1", bundleManifestDigest := some "bman-v1",
+    provenance := { formalCommit := "bbbb", processorCommit := "cccc", machine := "machine-a", os := "darwin", arch := "arm64", timestampMs := 100 }
+  }
+  let plan2DiffProv : ExecutionPlan := {
+    plan1 with
+    storeDir := "/machine-b/store",
+    bundleDir := "/machine-b/bundle",
+    provenance := { formalCommit := "zzzz", processorCommit := "9999", formalDirty := true, processorDirty := true, machine := "machine-b", os := "linux", arch := "x86_64", leanVersion := "4.34.1-linux", rustcVersion := "1.100.1-linux", timestampMs := 999999 }
+  }
+  assertEq "semanticDigest ignores Provenance and physical paths" plan1.semanticDigest plan2DiffProv.semanticDigest
+  let planDigest := plan1.semanticDigest
+  let _ ← saveRunSession store planDigest #[{
+    id := t1.id, stage := t1.stage, taskDigest := t1.taskDigest,
+    cached := false, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  let freshOut := tmpRoot / "fresh-run"
+  let freshMan ← finalizeRun plan1 store freshOut (isFinal := true) (isFresh := true)
+  assertEq "session-tracked fresh run marks cached=false" freshMan.tasks[0]!.cached false
+  let _ ← verifyRun (freshOut / "execution-plan.json") freshOut store (requireFinal := true) (requireFresh := true)
+  -- negative: tampering `cached` in `run-manifest.json` against the recorded session MUST fail verify!
+  let s4Plan : ExecutionPlan := { plan1 with tasks := #[{ t1 with id := "s4-0000", stage := "coverage-total" }] }
+  let s4Sid ← saveRunSession store s4Plan.semanticDigest #[{
+    id := "s4-0000", stage := "coverage-total", taskDigest := t1.taskDigest,
+    cached := true, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  let s4Out := tmpRoot / "s4-run"
+  let s4Man ← finalizeRun s4Plan store s4Out (isFinal := true) (isFresh := false) (sessionId? := some s4Sid)
+  assertEq "explicitSession recorded" s4Man.explicitSession true
+  -- Forge `cached := false` in `run-manifest.json` while session still has `cached := true`
+  let forgedMan : RunManifest := { s4Man with tasks := s4Man.tasks.map (fun r => { r with cached := false }) }
+  writePretty (s4Out / "run-manifest.json") (toJson forgedMan)
+  assertThrows "verify --fresh catches manifest cached tampering against session" "disagrees with session"
+    (verifyRun (s4Out / "execution-plan.json") s4Out store (requireFinal := true) (requireFresh := true))
+  -- Forge nonexistent sessionId
+  let badSidMan : RunManifest := { s4Man with sessionId := "nonexistent-session-999" }
+  writePretty (s4Out / "run-manifest.json") (toJson badSidMan)
+  assertThrows "verify --final rejects nonexistent sessionId" "not found in store"
+    (verifyRun (s4Out / "execution-plan.json") s4Out store (requireFinal := true))
+  -- positive: verifying with plan rebuilt on another machine/commit/schemaVersion
+  -- passes BOTH without roots and WITH `roots? := some ...` + `bundleOverride? := some ...`!
+  let l2Proc := tmpRoot / "l2-proc"
+  IO.FS.createDirAll (l2Proc / "crates" / "benitoite-cli" / "src")
+  IO.FS.writeFile (l2Proc / "Cargo.toml") "[workspace]\nmembers = [\"crates/benitoite-cli\"]\n"
+  IO.FS.writeFile (l2Proc / "Cargo.lock") "# lock\n"
+  IO.FS.writeFile (l2Proc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.93.0\"\n"
+  IO.FS.writeFile (l2Proc / "crates" / "benitoite-cli" / "Cargo.toml") "[package]\nname = \"benitoite-cli\"\nversion = \"0.0.15\"\n"
+  IO.FS.writeFile (l2Proc / "crates" / "benitoite-cli" / "src" / "main.rs") "fn main() {}\n"
+  let (l2ProcDig, _) ← rustWorkspaceClosure l2Proc
+  let l2BunB := tmpRoot / "l2-bundle-machine-b"
+  IO.FS.createDirAll l2BunB
+  IO.FS.writeFile (l2BunB / "x.json") "{\"ok\":true}\n"
+  let (xsz, xsha) ← hashFile (l2BunB / "x.json")
+  let l2BMan : BundleManifest := {
+    processorSourceDigest := l2ProcDig, formalGeneratorDigest := "gen-l2", exports := #["coverage-export"],
+    files := #[{ path := "x.json", bytes := xsz, sha256 := xsha }]
+  }
+  writePretty (l2BunB / "bundle-manifest.json") (toJson l2BMan)
+  let planL2A : ExecutionPlan := {
+    plan1 with
+    bundleDir := "/nonexistent-machine-a/bundle",
+    processorSourceDigest := some l2ProcDig,
+    bundleManifestDigest := some l2BMan.semanticDigest
+  }
+  let _ ← saveRunSession store planL2A.semanticDigest #[{
+    id := t1.id, stage := t1.stage, taskDigest := t1.taskDigest,
+    cached := false, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  let freshOutL2 := tmpRoot / "fresh-run-l2"
+  let _ ← finalizeRun planL2A store freshOutL2 (isFinal := true) (isFresh := true)
+  let plan2Path := tmpRoot / "plan-other-machine.json"
+  let plan2L2 : ExecutionPlan := {
+    plan2DiffProv with
+    schemaVersion := 999,
+    bundleDir := "/nonexistent-machine-a/bundle",
+    processorSourceDigest := some l2ProcDig,
+    bundleManifestDigest := some l2BMan.semanticDigest
+  }
+  writePretty plan2Path (toJson plan2L2)
+  let l2Roots : RepoRoots := { formal := tmpRoot, processor := l2Proc }
+  assertThrows "verify with roots fails when machine-A bundleDir is missing and --bundle is omitted" "bundle-manifest.json"
+    (verifyRun plan2Path freshOutL2 store (requireFinal := false) (requireFresh := true) (roots? := some l2Roots))
+  let _ ← verifyRun plan2Path freshOutL2 store (requireFinal := false) (requireFresh := true)
+    (roots? := some l2Roots) (bundleOverride? := some l2BunB)
+  -- Also verify original plan1 without roots
+  let plan1OtherPath := tmpRoot / "plan1-other-machine.json"
+  writePretty plan1OtherPath (toJson { plan2DiffProv with schemaVersion := 999 })
+  let _ ← verifyRun plan1OtherPath freshOut store (requireFinal := true) (requireFresh := true)
+  -- negative: separate per-run session where a `neverReuse` task was NOT run fresh MUST be rejected by `finalize --final`,
+  -- AND tampering `neverReuse := false` on `lean-build` MUST STILL be rejected by both `checkPlanTaskGuards` and `finalize --final`!
+  let nrTask : PlanTask := { t1 with id := "nr-0000", stage := "lean-build", neverReuse := true }
+  let nrPlan : ExecutionPlan := { plan1 with tasks := #[nrTask, { t1 with id := "other-0000", stage := "coverage-total", neverReuse := false }] }
+  let _ ← saveRunSession store nrPlan.semanticDigest #[{
+    id := nrTask.id, stage := nrTask.stage, taskDigest := nrTask.taskDigest,
+    cached := false, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  let _ ← saveRunSession store nrPlan.semanticDigest #[{
+    id := "other-0000", stage := "coverage-total", taskDigest := t1.taskDigest,
+    cached := false, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  assertThrows "finalize --final rejects neverReuse task not run in current session" "must run fresh in this session"
+    (finalizeRun nrPlan store (tmpRoot / "bad-n3-final") (isFinal := true))
+  assertThrows "finalize --fresh rejects split-across-two-runs sessions" "not executed fresh in this run's session"
+    (finalizeRun nrPlan store (tmpRoot / "bad-l3-fresh") (isFinal := false) (isFresh := true))
+  -- negative: tamper `neverReuse := false` on `lean-build` and strip `requiredClosureBuilds`
+  let nrTampered : PlanTask := { nrTask with neverReuse := false }
+  assertThrows "checkPlanTaskGuards rejects tampered neverReuse=false" "neverReuse=false, expected true"
+    (IO.ofExcept (checkPlanTaskGuards nrTask nrTampered))
+  let reqCbTask : PlanTask := { t1 with requiredClosureBuilds := #[{ buildToolName := "lean:lean-build", expectedBuildDigest := "d1", requiredFiles := #["Benitoite.lean"] }] }
+  assertThrows "checkPlanTaskGuards rejects stripped requiredClosureBuilds" "requiredClosureBuilds differs"
+    (IO.ofExcept (checkPlanTaskGuards reqCbTask { reqCbTask with requiredClosureBuilds := #[] }))
+  -- Full PlanTask tampering checks: verifyLeanBuild, args, memoryLimitBytes, timeoutSec, isolateProcessorWorktree
+  let lbTask : PlanTask := { nrTask with verifyLeanBuild := true, args := #["build", "Benitoite"], memoryLimitBytes := some 4294967296 }
+  assertThrows "checkPlanTaskGuards rejects tampered verifyLeanBuild=false" "verifyLeanBuild/verifyCargoTests differs"
+    (IO.ofExcept (checkPlanTaskGuards lbTask { lbTask with verifyLeanBuild := false }))
+  assertThrows "checkPlanTaskGuards rejects tampered args" "cmd/args/cwdRole differs"
+    (IO.ofExcept (checkPlanTaskGuards lbTask { lbTask with args := #["build"] }))
+  assertThrows "checkPlanTaskGuards rejects tampered timeoutSec" "memoryLimitBytes/timeoutSec/memoryClass differs"
+    (IO.ofExcept (checkPlanTaskGuards lbTask { lbTask with timeoutSec := 99999 }))
+  assertThrows "checkPlanTaskGuards rejects tampered memoryLimitBytes" "memoryLimitBytes/timeoutSec/memoryClass differs"
+    (IO.ofExcept (checkPlanTaskGuards lbTask { lbTask with memoryLimitBytes := none }))
+  assertThrows "checkPlanTaskGuards rejects tampered isolateProcessorWorktree" "isolateProcessorWorktree"
+    (IO.ofExcept (checkPlanTaskGuards { lbTask with isolateProcessorWorktree := true } { lbTask with isolateProcessorWorktree := false }))
+  let tamperedPlan : ExecutionPlan := { plan1 with tasks := #[nrTampered] }
+  let _ ← saveRunSession store tamperedPlan.semanticDigest #[{
+    id := nrTampered.id, stage := nrTampered.stage, taskDigest := nrTampered.taskDigest,
+    cached := true, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  assertThrows "finalize --final rejects tampered neverReuse=false on lean-build via catalog policy" "must run fresh in this session"
+    (finalizeRun tamperedPlan store (tmpRoot / "bad-t2-final") (isFinal := true))
+  -- Reject --final when CAS result lacks processGroup or memoryMeasured
+  let unmeasKey : TaskKey := ({ t1.taskKey with stage := "unmeasured-stage", inputs := #[] } : TaskKey).normalize
+  let unmeasTask : PlanTask := { t1 with id := "unmeasured-0000", stage := "unmeasured-stage", taskKey := unmeasKey, taskDigest := unmeasKey.digest, isolatedInputs := #[] }
+  storePassed store { r1 with stage := "unmeasured-stage", taskKey := unmeasKey, taskDigest := unmeasKey.digest, processGroup := false, memoryMeasured := false, artifacts := #[] } (tmpRoot / "empty-art-dir")
+  let unmeasPlan : ExecutionPlan := { plan1 with tasks := #[unmeasTask] }
+  let _ ← saveRunSession store unmeasPlan.semanticDigest #[{
+    id := unmeasTask.id, stage := unmeasTask.stage, taskDigest := unmeasTask.taskDigest,
+    cached := false, originMachine := "machine-a", status := "passed", elapsedMs := 1
+  }] "machine-a"
+  assertThrows "finalize --final rejects result without processGroup/memoryMeasured" "process-group isolation or RSS measurement was inactive"
+    (finalizeRun unmeasPlan store (tmpRoot / "bad-unmeas-final") (isFinal := true))
+  -- Changing external `FormalPlan/limits.json` (`memoryLimitBytes` / `timeoutSec`) leaves `TaskKey.digest` unchanged
+  let limFormal := tmpRoot / "limits-formal"
+  IO.FS.createDirAll (limFormal / "FormalPlan")
+  IO.FS.writeFile (limFormal / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592,\"none\":null},\"defaultTimeoutSec\":600,\"perCaseTimeoutSec\":60,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\",\"timeoutSec\":300}}}\n"
+  let limRoots : RepoRoots := { formal := limFormal, processor := fakeProcDir }
+  let limSpec : Catalog.StageSpec := { name := "policy-selftest", category := "fast-formal", cmdTemplate := "true", argsTemplate := [] }
+  let limTask1 ← Prepare.materializeStage limRoots none limSpec {}
+  assertEq "limits.json loaded timeoutSec=300" limTask1.timeoutSec 300
+  assertEq "limits.json loaded mem=8GiB" limTask1.memoryLimitBytes (some 8589934592)
+  IO.FS.writeFile (limFormal / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":4294967296,\"none\":null},\"defaultTimeoutSec\":120,\"perCaseTimeoutSec\":60,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\",\"timeoutSec\":45}}}\n"
+  let limTask2 ← Prepare.materializeStage limRoots none limSpec {}
+  assertEq "updated timeoutSec=45" limTask2.timeoutSec 45
+  assertEq "updated mem=4GiB" limTask2.memoryLimitBytes (some 4294967296)
+  assertEq "changing limits.json does NOT change TaskKey.digest" limTask1.taskDigest limTask2.taskDigest
+  -- `$PLAN` stage key includes `FormalPlan.Main` closure (`CertScanGen.lean`), AND `runLocal` stops without `lean:formalPlan` receipt
+  let n1Formal := tmpRoot / "n1-formal"
+  writeTestLimits n1Formal
+  IO.FS.writeFile (n1Formal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
+  IO.FS.writeFile (n1Formal / "lakefile.toml") "name = \"n1\"\n"
+  IO.FS.writeFile (n1Formal / "lake-manifest.json") "{}\n"
+  IO.FS.writeFile (n1Formal / "FormalPlan" / "CertScanGen.lean") "def rule := 1\n"
+  IO.FS.writeFile (n1Formal / "FormalPlan" / "Main.lean") "import FormalPlan.CertScanGen\ndef main := rule\n"
+  let n1Roots : RepoRoots := { formal := n1Formal, processor := fakeProcDir }
+  let planStageSpec : Catalog.StageSpec := {
+    name := "gen-cert-scan-check", category := "fast-formal",
+    requiredLeanBins := [Catalog.binFormalPlan], cmdTemplate := "$PLAN", argsTemplate := ["gen-cert-scan", "--check"]
+  }
+  let pt1 ← Prepare.materializeStage n1Roots none planStageSpec {}
+  IO.FS.writeFile (n1Formal / "FormalPlan" / "CertScanGen.lean") "def rule := 2\n"
+  let pt2 ← Prepare.materializeStage n1Roots none planStageSpec {}
+  if pt1.taskDigest == pt2.taskDigest then
+    throw (IO.userError "editing CertScanGen.lean did not invalidate $PLAN stage TaskKey.digest")
+  let n1Plan : ExecutionPlan := { profile := "fast", storeDir := (tmpRoot / "n1-store").toString, tasks := #[pt2] }
+  assertThrows "runLocal without matching formalPlan binary/receipt rejected" "formalPlan self-check"
+    (Runner.runLocal n1Roots n1Plan { opts with skipSelfAttest := false })
+  -- Running an axiom audit task without a fresh `lean:lean-build` closure receipt MUST stop
+  let n2Key : TaskKey := ({ t1.taskKey with stage := "refinement-axioms", inputs := #[] } : TaskKey).normalize
+  let n2Task : PlanTask := {
+    t1 with
+    id := "refinement-axioms-0000", stage := "refinement-axioms",
+    taskKey := n2Key, taskDigest := n2Key.digest, isolatedInputs := #[],
+    requiredClosureBuilds := #[{ buildToolName := "lean:lean-build", expectedBuildDigest := "lb-v1", requiredFiles := #["Benitoite.lean"] }]
+  }
+  assertThrows "axiom audit without lean-build receipt rejected" "missing local closure build receipt for 'lean:lean-build'"
+    (Runner.runTask fakeRoots store n2Task opts)
+  let _ ← recordClosureBuild store "machine-a" "lean:lean-build" "lb-v1" #["Other.lean"]
+  assertThrows "axiom audit with uncovered imported module rejected" "does not cover required file 'Benitoite.lean'"
+    (Runner.runTask fakeRoots store n2Task opts)
+  -- 5. Negative: pre-run input tampering between `plan` and `run` MUST be rejected!
+  IO.FS.writeFile inpFile "{\"v\":9}\n"
+  assertThrows "pre-run input tampering rejected" "pre-run input tampered"
+    (Runner.runTask fakeRoots store t1 { opts with fresh := true })
+  -- Restore original input
+  IO.FS.writeFile inpFile "{\"v\":1}\n"
+  -- 6. Negative: machine-local build attestation catches missing receipt, stale sourceDigest, and altered binary!
+  let dummyBin := tmpRoot / "demo-bin"
+  IO.FS.writeFile dummyBin "binary-bytes-v1"
+  let reqV1 : ToolBinding := { toolName := "lean:Demo", sourceDigest := "tool-v1", binaryTemplate := dummyBin.toString }
+  let tWithReq := makeTask sha "4096" "tool-v1" counter #[reqV1]
+  -- TaskKey digest is IDENTICAL with or without `requiredTools` (cross-arch CAS invariant!)
+  assertEq "requiredTools does not pollute TaskKey.digest" tWithReq.taskDigest t1.taskDigest
+  -- Missing receipt -> rejected on --fresh execution
+  assertThrows "missing local build receipt rejected" "missing local build receipt"
+    (Runner.runTask fakeRoots store tWithReq { opts with fresh := true })
+  -- Record valid receipt -> succeeds!
+  let _ ← recordLocalBuild store "machine-a" "lean:Demo" "tool-v1" dummyBin
+  let (rRec, _) ← Runner.runTask fakeRoots store tWithReq { opts with fresh := true }
+  assertEq "valid local build receipt accepted" rRec.status "passed"
+  -- Alter binary bytes on disk -> rejected!
+  IO.FS.writeFile dummyBin "binary-bytes-TAMPERED"
+  assertThrows "altered local binary rejected" "changed after build receipt"
+    (Runner.runTask fakeRoots store tWithReq { opts with fresh := true })
+  -- Stale sourceClosureDigest in receipt -> rejected!
+  IO.FS.writeFile dummyBin "binary-bytes-v1"
+  let _ ← recordLocalBuild store "machine-a" "lean:Demo" "tool-v1" dummyBin
+  let reqV2 : ToolBinding := { toolName := "lean:Demo", sourceDigest := "tool-v2", binaryTemplate := dummyBin.toString }
+  let tStale := makeTask sha "4096" "tool-v2" counter #[reqV2]
+  assertThrows "stale local build receipt rejected" "stale local build"
+    (Runner.runTask fakeRoots store tStale opts)
+  -- 7. Negative: Bundle-to-processor & formal-generator source closure binding
+  let bunDir := tmpRoot / "bound-bundle"
+  IO.FS.createDirAll (bunDir / "sub")
+  IO.FS.writeFile (bunDir / "data.json") "{\"x\":1}\n"
+  IO.FS.writeFile (bunDir / "unmanifested.json") "{\"extra\":true}\n"
+  IO.FS.writeFile (bunDir / "sub" / "a.json") "{\"a\":1}\n"
+  let (dsz, dsha) ← hashFile (bunDir / "data.json")
+  let (asz, asha) ← hashFile (bunDir / "sub" / "a.json")
+  let bMan : BundleManifest := {
+    processorSourceDigest := "proc-closure-v1"
+    formalGeneratorDigest := "formal-gen-v1"
+    exports := #["coverage-export"]
+    files := #[
+      { path := "data.json", bytes := dsz, sha256 := dsha },
+      { path := "sub/a.json", bytes := asz, sha256 := asha }
+    ]
+  }
+  writePretty (bunDir / "bundle-manifest.json") (toJson bMan)
+  let _ ← Prepare.verifyBundleManifest bunDir "proc-closure-v1" (some "formal-gen-v1")
+  assertThrows "stale processorSourceDigest rejected" "processorSourceDigest mismatch"
+    (Prepare.verifyBundleManifest bunDir "proc-closure-v2" (some "formal-gen-v1"))
+  assertThrows "stale formalGeneratorDigest rejected" "formalGeneratorDigest mismatch"
+    (Prepare.verifyBundleManifest bunDir "proc-closure-v1" (some "formal-gen-v2"))
+  -- materializeStage rejects bundle file not listed in bundle-manifest.json
+  let unmanSpec : Catalog.StageSpec := {
+    name := "coverage-total", category := "full-compare",
+    bundleInputs := ["unmanifested.json"], cmdTemplate := "true", argsTemplate := []
+  }
+  assertThrows "unmanifested bundle file rejected" "not listed in bundle-manifest.json"
+    (Prepare.materializeStage fakeRoots (some bunDir) unmanSpec {} none (some bMan))
+  -- prepareBundle rejects non-empty output dir & refuses staging outside processor/target without flag
+  assertThrows "prepare rejects existing non-empty dir" "is not empty"
+    (Prepare.prepareBundle fakeRoots bunDir (tmpRoot / "dummy-plan") ["coverage-export"] none true)
+  assertThrows "prepare refuses staging outside processor/target without flag" "allow-processor-target-staging"
+    (Prepare.prepareBundle fakeRoots (tmpRoot / "fresh-outside-bundle") (tmpRoot / "dummy-plan") ["coverage-export"] none false)
+  IO.FS.writeFile (bunDir / "data.json") "{\"x\":2}\n"
+  assertThrows "tampered bundle file rejected" "bundle file tampered"
+    (Prepare.verifyBundleManifest bunDir "proc-closure-v1" (some "formal-gen-v1"))
+  -- 7b. pre-run and post-run live source-closure checks reject source drift (never writing receipt or CAS!)
+  let liveFormal := tmpRoot / "live-r1-formal"
+  IO.FS.createDirAll (liveFormal / "Live")
+  IO.FS.writeFile (liveFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
+  IO.FS.writeFile (liveFormal / "lakefile.toml") "name = \"live\"\n"
+  IO.FS.writeFile (liveFormal / "lake-manifest.json") "{}\n"
+  IO.FS.writeFile (liveFormal / "Live" / "Mod.lean") "def v := 1\n"
+  let (liveDig0, _) ← leanSourceClosure liveFormal ["Live.Mod"]
+  let liveRoots : RepoRoots := { formal := liveFormal, processor := fakeProcDir }
+  let preBadTask : PlanTask := {
+    t1 with
+    id := "r1-pre-0000", stage := "r1-pre", neverReuse := true,
+    sourceChecks := #[{ toolName := "lean:Live", kind := "lean-mod", roots := #["Live.Mod"], expectedDigest := "stale-expected-digest" }]
+  }
+  assertThrows "pre-run source closure mismatch rejected" "pre-run source closure mismatch"
+    (Runner.runTask liveRoots store preBadTask opts)
+  let postKey : TaskKey := ({ t1.taskKey with stage := "r1-post", inputs := #[] } : TaskKey).normalize
+  let postMutTask : PlanTask := {
+    t1 with
+    id := "r1-post-0000", stage := "r1-post", neverReuse := true,
+    taskKey := postKey,
+    taskDigest := postKey.digest,
+    cmd := "/bin/sh",
+    args := #["-c", s!"printf 'def v := 2\\n' > '{liveFormal}/Live/Mod.lean'"],
+    cwdRole := "sandbox",
+    isolatedInputs := #[],
+    producesTool := some { toolName := "lean:LivePost", sourceDigest := liveDig0, binaryTemplate := dummyBin.toString },
+    sourceChecks := #[{ toolName := "lean:LivePost", kind := "lean-mod", roots := #["Live.Mod"], expectedDigest := liveDig0 }]
+  }
+  let (rPost, _) ← Runner.runTask liveRoots store postMutTask opts
+  assertEq "post-run source mutation fails task" rPost.status "failed"
+  assertThrows "post-run mutation did not write build receipt" "missing local build receipt"
+    (verifyLocalBuild store "machine-a" "lean:LivePost" liveDig0 dummyBin)
+  assertEq "post-run mutation did not write CAS entry" (← lookupPassed store postMutTask.taskDigest postMutTask.taskKey).isNone true
+  -- 7c. changing launch spec (`argsTemplate`, `verifyCargoTests`, `cwdRole`) invalidates `TaskKey.digest`
+  let specA : Catalog.StageSpec := {
+    name := "exchange-tests", category := "fast-formal", cmdTemplate := "echo", argsTemplate := ["v1"], cwdRole := "formal"
+  }
+  let specB : Catalog.StageSpec := { specA with argsTemplate := ["v2"] }
+  let specC : Catalog.StageSpec := { specA with verifyCargoTests := true }
+  let taskA ← Prepare.materializeStage fakeRoots none specA {}
+  let taskB ← Prepare.materializeStage fakeRoots none specB {}
+  let taskC ← Prepare.materializeStage fakeRoots none specC {}
+  if taskA.taskDigest == taskB.taskDigest then
+    throw (IO.userError "changing argsTemplate did not invalidate TaskKey.digest")
+  if taskA.taskDigest == taskC.taskDigest then
+    throw (IO.userError "changing verifyCargoTests did not invalidate TaskKey.digest")
+  -- 8. Negative: missing declared input in materializeStage MUST throw
+  let badSpec : Catalog.StageSpec := {
+    name := "check-evidence", category := "fast-formal",
+    formalInputs := ["does-not-exist.json"], cmdTemplate := "true", argsTemplate := []
+  }
+  assertThrows "missing declared input rejected" "declared task input missing"
+    (Prepare.materializeStage fakeRoots none badSpec {})
+  -- 9. Negative: disabled dispatch & pack & forged importStore & non-reusable import skip
+  assertThrows "dispatch disabled" "dispatch is disabled"
+    (Dispatch.dispatchQueue fakeRoots plan1 #[] opts)
+  assertThrows "pack disabled" "pack is disabled"
+    (Dispatch.packDelta plan1 store (tmpRoot / "pack-out"))
+  let buildImportSrc := tmpRoot / "build-import-src"
+  let bDig := nrTask.taskDigest
+  let bDir := buildImportSrc / "tasks" / bDig
+  IO.FS.createDirAll (bDir / "artifacts")
+  writePretty (bDir / "result.json") (toJson { r1 with stage := "lean-build", taskDigest := bDig, taskKey := nrTask.taskKey, artifacts := #[] })
+  let (impBuildN, _) ← Dispatch.importStore buildImportSrc (tmpRoot / "build-import-dst")
+  assertEq "importStore skips build stages" impBuildN 0
+  -- Non-build CLI/bundle stages are CAS-reusable and importable
+  let reuseKey : TaskKey := ({ t1.taskKey with stage := "record-projection", inputs := #[] } : TaskKey).normalize
+  let reuseDig := reuseKey.digest
+  let reuseImportSrc := tmpRoot / "reuse-import-src"
+  let reuseDir := reuseImportSrc / "tasks" / reuseDig
+  IO.FS.createDirAll (reuseDir / "artifacts")
+  writePretty (reuseDir / "result.json") (toJson { r1 with stage := "record-projection", taskDigest := reuseDig, taskKey := reuseKey, artifacts := #[] })
+  let (impReuseN, _) ← Dispatch.importStore reuseImportSrc (tmpRoot / "reuse-import-dst")
+  assertEq "importStore accepts reusable non-build stage (record-projection)" impReuseN 1
+  -- End-to-end CAS reuse for non-build CLI/responder stage, invalidation on Rust closure edit, and --fresh override
+  let reuseStore := tmpRoot / "reuse-store"
+  let cliTask : PlanTask := {
+    t1 with
+    id := "list-value-length-0000", stage := "list-value-length",
+    taskKey := ({ t1.taskKey with stage := "list-value-length" } : TaskKey).normalize,
+    taskDigest := ({ t1.taskKey with stage := "list-value-length" } : TaskKey).normalize.digest,
+    neverReuse := false
+  }
+  let (dr1, dc1) ← Runner.runTask fakeRoots reuseStore cliTask opts
+  assertEq "CLI-class stage cold run passes" dr1.status "passed"
+  assertEq "CLI-class stage cold run not cached" dc1 false
+  let (_, dc2) ← Runner.runTask fakeRoots reuseStore cliTask opts
+  assertEq "CLI-class stage warm run hits CAS" dc2 true
+  let (_, dcFresh) ← Runner.runTask fakeRoots reuseStore cliTask { opts with fresh := true }
+  assertEq "CLI-class stage --fresh bypasses CAS" dcFresh false
+  let cliTaskChanged : PlanTask := {
+    cliTask with
+    taskKey := ({ cliTask.taskKey with tools := #[{ name := "rust:benitoite-cli", sourceDigest := "cli-v2" }] } : TaskKey).normalize,
+    taskDigest := ({ cliTask.taskKey with tools := #[{ name := "rust:benitoite-cli", sourceDigest := "cli-v2" }] } : TaskKey).normalize.digest
+  }
+  let (_, dcChanged) ← Runner.runTask fakeRoots reuseStore cliTaskChanged opts
+  assertEq "CLI-class stage re-executes when Rust CLI closure changes" dcChanged false
+  let buildKey : TaskKey := ({ cliTask.taskKey with stage := "build-cli" } : TaskKey).normalize
+  let buildTask : PlanTask := {
+    cliTask with
+    id := "build-cli-0000"
+    stage := "build-cli"
+    neverReuse := true
+    taskKey := buildKey
+    taskDigest := buildKey.digest
+  }
+  let (_, db1) ← Runner.runTask fakeRoots reuseStore buildTask opts
+  let (_, db2) ← Runner.runTask fakeRoots reuseStore buildTask opts
+  assertEq "build stage cold run not cached" db1 false
+  assertEq "build stage second run never reuses CAS" db2 false
+  -- Value-passing downstream stage reuses CAS independently when upstream digest matches
+  let upOutDir := tmpRoot / "up-art-src"
+  IO.FS.createDirAll upOutDir
+  IO.FS.writeFile (upOutDir / "audit.log") "clean\n"
+  let upArts ← inventoryArtifacts upOutDir
+  let upKey : TaskKey := ({ stage := "refinement-axioms", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+  storePassed reuseStore { r1 with stage := "refinement-axioms", taskKey := upKey, taskDigest := upKey.digest, artifacts := upArts } upOutDir
+  let dnKey : TaskKey := ({ stage := "check-axioms", inputs := #[], tools := #[], config := Json.mkObj [("upstream", toJson upKey.digest)] } : TaskKey).normalize
+  let dnTask : PlanTask := {
+    id := "check-axioms-0000", stage := "check-axioms", taskKey := dnKey, taskDigest := dnKey.digest,
+    cmd := "/bin/sh", args := #["-c", "test -f \"$1/refinement-type-audit.log\"", "--", "$SANDBOX"],
+    cwdRole := "sandbox", upstreamArtifact := some (upKey.digest, "audit.log", "refinement-type-audit.log")
+  }
+  let (dnr1, dnc1) ← Runner.runTask fakeRoots reuseStore dnTask opts
+  assertEq "downstream value-passing stage cold run passes" dnr1.status "passed"
+  assertEq "downstream value-passing stage cold run not cached" dnc1 false
+  let (_, dnc2) ← Runner.runTask fakeRoots reuseStore dnTask opts
+  assertEq "downstream value-passing stage warm run hits CAS independently" dnc2 true
+  -- Nested subdirectories with hyphen/slash prefix ordering (`a` vs `a-b`) must hit CAS cleanly
+  let nestKey : TaskKey := ({ stage := "entry-acceptance", inputs := #[], tools := #[], config := Json.mkObj [("nested", toJson true)] } : TaskKey).normalize
+  let nestTask : PlanTask := {
+    id := "entry-acceptance-nested-0000", stage := "entry-acceptance", taskKey := nestKey, taskDigest := nestKey.digest,
+    cmd := "/bin/sh",
+    args := #["-c", "mkdir -p \"$1/case\" \"$1/case-neg\" && echo ok > \"$1/case/a.json\" && echo ok > \"$1/case-neg/b.json\" && echo ok > \"$1/case.json\"", "--", "$OUT"],
+    cwdRole := "sandbox"
+  }
+  let (nr1, nc1) ← Runner.runTask fakeRoots reuseStore nestTask opts
+  assertEq "nested-subdir artifact cold run passes" nr1.status "passed"
+  assertEq "nested-subdir artifact cold run not cached" nc1 false
+  assertEq "nested-subdir artifact count == 5" nr1.artifacts.size 5
+  let (_, nc2) ← Runner.runTask fakeRoots reuseStore nestTask opts
+  assertEq "nested-subdir artifact warm run hits CAS" nc2 true
+  let badImport := tmpRoot / "forged-store"
+  let forgedDir := badImport / "tasks" / "deadbeef"
+  IO.FS.createDirAll (forgedDir / "artifacts")
+  writePretty (forgedDir / "result.json") (toJson { r1 with taskDigest := "deadbeef" })
+  assertThrows "forged importStore digest rejected" "forged taskDigest"
+    (Dispatch.importStore badImport (tmpRoot / "dst-store"))
+  -- 10. Negative: tampering stored CAS artifact detected by verifyRun
+  let artPath := taskArtifactsDir store t1.taskDigest / "echo.json"
+  IO.FS.writeFile artPath "TAMPERED\n"
+  assertThrows "tampered CAS artifact detected" "artifact tampered"
+    (verifyRun (freshOut / "execution-plan.json") freshOut store (requireFinal := true))
+
+private def testIsolationAndCliPlanInvalidation (tmpRoot : System.FilePath) : IO Unit := do
+  -- Isolated formal input: live mutation during execution does NOT affect the frozen `$SANDBOX` copy or CAS result
+  let store := tmpRoot / "iso-cli-store"
+  let fakeProcDir := tmpRoot / "iso-cli-fake-proc"
+  IO.FS.createDirAll fakeProcDir
+  let opts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan"
+    suiteExe := tmpRoot / "dummy-suite"
+    machineName := some "machine-a"
+  }
+  let isoFormal := tmpRoot / "iso-formal"
+  IO.FS.createDirAll (isoFormal / "data")
+  let isoLiveFile := isoFormal / "data" / "cfg.json"
+  IO.FS.writeFile isoLiveFile "{\"v\":1}\n"
+  let (isoSz, isoSha) ← hashFile isoLiveFile
+  let isoKey : TaskKey := ({
+    stage := "isolated-formal-demo"
+    inputs := #[{ logicalName := "data/cfg.json", bytes := isoSz, sha256 := isoSha }]
+    tools := #[]
+    config := Json.null
+  } : TaskKey).normalize
+  let isoTask : PlanTask := {
+    id := "isolated-formal-demo-0000"
+    stage := "isolated-formal-demo"
+    taskKey := isoKey
+    taskDigest := isoKey.digest
+    cmd := "/bin/sh"
+    args := #["-c", s!"printf '\{\"v\":999}\\n' > '{isoLiveFile}' && cp \"$1/data/cfg.json\" \"$2/seen.json\"", "--", "$SANDBOX", "$OUT"]
+    cwdRole := "sandbox"
+    isolatedInputs := #[{ logicalName := "data/cfg.json", sourcePath := isoLiveFile.toString }]
+  }
+  let isoRoots : RepoRoots := { formal := isoFormal, processor := fakeProcDir }
+  let (rIso, cIso) ← Runner.runTask isoRoots store isoTask opts
+  assertEq "isolated formal input run passes despite mid-run live edit" rIso.status "passed"
+  assertEq "isolated formal input run cold" cIso false
+  let isoSeen ← IO.FS.readFile (taskArtifactsDir store isoTask.taskDigest / "seen.json")
+  assertEq "sandbox task read frozen formal input instead of mutated live file" isoSeen "{\"v\":1}\n"
+  -- Planning invalidation: `materializeStage` on real Catalog specs propagates a 1-line `.rs` edit to CLI/responder stages
+  -- while leaving pure-Lean stages (`p1-scope`, `coverage-total`) unchanged!
+  let realRootsCli ← resolveRoots
+  let cliProc := tmpRoot / "cli-edit-proc"
+  IO.FS.createDirAll (cliProc / "crates" / "benitoite-cli" / "src")
+  IO.FS.createDirAll (cliProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "entry-acceptance")
+  IO.FS.createDirAll (cliProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-sources")
+  IO.FS.writeFile (cliProc / "Cargo.toml") "[workspace]\nmembers = [\"crates/benitoite-cli\"]\n"
+  IO.FS.writeFile (cliProc / "Cargo.lock") "version = 4\n"
+  IO.FS.writeFile (cliProc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.95.0\"\n"
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "Cargo.toml") "[package]\nname = \"benitoite-cli\"\nversion = \"0.0.15\"\n"
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "src" / "main.rs") "fn main() { let _ = 1; }\n"
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "entry-acceptance" / "cases.json") "[]\n"
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "entry-acceptance" / "controls.json") "[]\n"
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-sources" / "expected.json") "{}\n"
+  let cliBun := tmpRoot / "cli-edit-bundle"
+  let cliRoots : RepoRoots := { formal := realRootsCli.formal, processor := cliProc }
+  let findRealSpec (nm : String) : IO Catalog.StageSpec := do
+    match (Catalog.fastStages ++ Catalog.fullOnlyStages).find? (·.name == nm) with
+    | some s => pure s
+    | none => throw (IO.userError s!"missing real catalog spec: {nm}")
+  let spCli ← findRealSpec "list-value-length"
+  let spEntry ← findRealSpec "entry-acceptance"
+  let spP1 ← findRealSpec "p1-scope"
+  let spCov ← findRealSpec "coverage-total"
+  for sp in [spCli, spEntry, spP1, spCov] do
+    for rel in sp.bundleInputs do
+      let p := cliBun / rel
+      if rel.endsWith ".json" then
+        if let some par := p.parent then IO.FS.createDirAll par
+        IO.FS.writeFile p "{}\n"
+      else
+        IO.FS.createDirAll p
+        IO.FS.writeFile (p / "stub.json") "{}\n"
+  let matCli (sp : Catalog.StageSpec) : IO PlanTask := Prepare.materializeStage cliRoots (some cliBun) sp {}
+  let tCli1 ← matCli spCli
+  let tEntry1 ← matCli spEntry
+  let tP1_1 ← matCli spP1
+  let tCov1 ← matCli spCov
+  IO.FS.writeFile (cliProc / "crates" / "benitoite-cli" / "src" / "main.rs") "fn main() { let _ = 2; }\n"
+  let tCli2 ← matCli spCli
+  let tEntry2 ← matCli spEntry
+  let tP1_2 ← matCli spP1
+  let tCov2 ← matCli spCov
+  if tCli1.taskDigest == tCli2.taskDigest then
+    throw (IO.userError "editing crates/benitoite-cli/src/main.rs did not invalidate list-value-length TaskKey.digest")
+  if tEntry1.taskDigest == tEntry2.taskDigest then
+    throw (IO.userError "editing crates/benitoite-cli/src/main.rs did not invalidate entry-acceptance TaskKey.digest")
+  assertEq "p1-scope TaskKey.digest unchanged by processor .rs edit" tP1_1.taskDigest tP1_2.taskDigest
+  assertEq "coverage-total TaskKey.digest unchanged by processor .rs edit" tCov1.taskDigest tCov2.taskDigest
+
+private def testAxiomAudit : IO Unit := do
+  let good :=
+    "Benitoite axiom scan: 4200 constants; axioms: [propext, Classical.choice, Quot.sound]\n" ++
+    "'Benitoite.Release.Refinement.config_progress' depends on axioms: [propext, Classical.choice, Quot.sound]\n" ++
+    "'Benitoite.Pure' does not depend on any axioms\n"
+  assertEq "good axiom log passes" (auditAxiomLog good).passed true
+  let badCases : List (String × Bool) := [
+    ("Benitoite axiom scan: 10 constants; axioms: [propext, sorryAx]\n'T' depends on axioms: [propext]\n", false),
+    ("declaration uses 'sorry'\nBenitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: [propext]\n", false),
+    ("Benitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: [Lean.ofReduceBool]\n", false),
+    ("Benitoite axiom scan: 0 constants; axioms: []\n'T' does not depend on any axioms\n", false),
+    ("'T' does not depend on any axioms\n", false),
+    ("Benitoite axiom scan: 10 constants; axioms: [propext]\n", false),
+    ("'T' depends on axioms: [propext\n", true),
+    ("", true)
+  ]
+  let mut idx : Nat := 0
+  for (sample, loc) in badCases do
+    if (auditAxiomLog sample loc).passed then
+      throw (IO.userError s!"axiom audit accepted invalid sample #{idx}")
+    idx := idx + 1
+
+private def testProofCompareSemantics : IO Unit := do
+  let metaJson := Json.mkObj [("class", toJson "Trait.Show"), ("target", toJson "Integer"), ("method", toJson "show")]
+  let kLeft := semanticEntryKey "impl:8091" (some metaJson)
+  let kRight := semanticEntryKey "impl:8094" (some metaJson)
+  assertEq "semantic key immune to impl ID shift" kLeft kRight
+  let rL : ProofRowSummary := { semanticKey := kLeft, queryKey := "q0", status := "proved", used := 2, unused := 1 }
+  let rR : ProofRowSummary := { semanticKey := kRight, queryKey := "q0", status := "proved", used := 1, undetermined := 1, unused := 1 }
+  assertEq "used+undetermined split tolerated" (compareProofRows #[rL] #[rR]).passed true
+  assertEq "provedLost detected" (compareProofRows #[rL] #[{ rR with status := "stopped" }]).passed false
+  assertEq "rejectedCertificate detected" (compareProofRows #[rL] #[{ rR with status := "rejectedCertificate" }]).passed false
+
+private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Unit := do
+  let fakeFormal := tmpRoot / "shard-formal"
+  let fakeProc := tmpRoot / "shard-proc"
+  let bundle := tmpRoot / "shard-bundle"
+  writeTestLimits fakeFormal
+  IO.FS.createDirAll (fakeFormal / "Benitoite")
+  IO.FS.createDirAll (fakeProc / "crates")
+  IO.FS.createDirAll (bundle / "desugar")
+  IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
+  IO.FS.writeFile (fakeFormal / "lakefile.toml") "name = \"t\"\n"
+  IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
+  IO.FS.writeFile (fakeFormal / "Benitoite" / "Dummy.lean") "def x := 1\n"
+  let mkDoc (ver : Nat) (v2 : Nat) : Json :=
+    Json.mkObj [
+      ("version", toJson ver),
+      ("inputs", Json.arr #[
+        Json.mkObj [("name", toJson "p0"), ("val", toJson (0 : Nat))],
+        Json.mkObj [("name", toJson "p1"), ("val", toJson (1 : Nat))],
+        Json.mkObj [("name", toJson "p2"), ("val", toJson v2)],
+        Json.mkObj [("name", toJson "p3"), ("val", toJson (3 : Nat))],
+        Json.mkObj [("name", toJson "p4"), ("val", toJson (4 : Nat))]
+      ])
+    ]
+  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 2)
+  writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 20)
+  writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 200)
+  let roots : RepoRoots := { formal := fakeFormal, processor := fakeProc }
+  let spec : Catalog.StageSpec := {
+    name := "surface-all", category := "full-compare", memoryClass := .high,
+    requiredLeanBins := [{ toolName := "dummy", binaryTemplate := "$SUITE", rootModules := ["Benitoite.Dummy"] }],
+    bundleInputs := [
+      "desugar/named-programs-corpus.json",
+      "desugar/named-programs-builtins.json",
+      "desugar/named-programs-stdlib.json"
+    ],
+    usesProofConfig := true, passProofArgs := true,
+    cmdTemplate := "$SUITE", argsTemplate := ["surface-all"]
+  }
+  let cfg : Catalog.ProofConfig := { proofSteps := 8192, proofMultiplier := 12, maxRounds := 2 }
+  let shards1 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
+  assertEq "shard count == 3" shards1.size 3
+  -- Verify ProofConfig args are derived directly from cfg
+  assertEq "proofSteps arg propagated" (shards1[0]!.args.contains "8192") true
+  assertEq "proofMultiplier arg propagated" (shards1[0]!.args.contains "12") true
+  -- Mutate ONLY input #2 -> shard 0 and shard 2 unchanged, shard 1 changes!
+  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 999)
+  let shards2 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
+  assertEq "shard0 unchanged after input[2] edit" shards1[0]!.taskDigest shards2[0]!.taskDigest
+  assertEq "shard2 unchanged after input[2] edit" shards1[2]!.taskDigest shards2[2]!.taskDigest
+  if shards1[1]!.taskDigest == shards2[1]!.taskDigest then
+    throw (IO.userError "shard1 did NOT change after input[2] edit")
+  -- Mutate top-level header (`version` 21 -> 22) -> ALL shards MUST change!
+  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 22 999)
+  let shards3 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
+  for i in [:3] do
+    if shards2[i]!.taskDigest == shards3[i]!.taskDigest then
+      throw (IO.userError s!"shard {i} did NOT invalidate after top-level header mutation")
+
+private def testGenCatalog (tmpRoot : System.FilePath) : IO Unit := do
+  let catDir := tmpRoot / "cat-test"
+  let outDir := catDir / "Exchange" / "standard"
+  IO.FS.createDirAll outDir
+  let capture := Json.mkObj [
+    ("bindings", Json.arr #[
+      Json.mkObj [("local", toJson "d0"), ("source", toJson "Benitoite.MyData"), ("kind", toJson "data"), ("public", toJson true)],
+      Json.mkObj [("local", toJson "c0"), ("source", toJson "Benitoite.MyData.Mk"), ("kind", toJson "constructor"), ("public", toJson true)],
+      Json.mkObj [("local", toJson "a0"), ("source", toJson "Benitoite.MyData#accessor/0"), ("kind", toJson "accessor"), ("public", toJson true)],
+      Json.mkObj [("local", toJson "cls0"), ("source", toJson "Benitoite.Trait.Show"), ("kind", toJson "class"), ("public", toJson true)],
+      Json.mkObj [("local", toJson "m0"), ("source", toJson "Benitoite.Trait.Show#method/0"), ("kind", toJson "method"), ("label", toJson "show"), ("public", toJson true)],
+      Json.mkObj [("local", toJson "f0"), ("source", toJson "Benitoite.Core.id"), ("kind", toJson "function"), ("public", toJson true)]
+    ]),
+    ("implementations", Json.arr #[
+      Json.mkObj [
+        ("local", toJson "imp0"), ("class", toJson "cls0"), ("display", toJson "Show[Integer]"),
+        ("module", toJson "Core"), ("methods", toJson #["m0"]), ("members", toJson #["mem0"]), ("supers", Json.arr #[])
+      ]
+    ]),
+    ("opaque", Json.arr #[
+      Json.mkObj [("id", toJson (0 : Nat)), ("name", toJson "IO.File.Reader"), ("arity", toJson (0 : Nat))]
+    ]),
+    ("effectAliases", Json.arr #[]), ("operators", Json.arr #[]), ("aliases", Json.arr #[]),
+    ("table", Json.mkObj [
+      ("prims", Json.arr #[]), ("effects", Json.arr #[]),
+      ("statePure", Json.arr #[]), ("effKinds", Json.arr #[]), ("valKinds", Json.arr #[]),
+      ("admitsR", Json.arr #[]), ("valContents", Json.arr #[]),
+      ("dataDecls", Json.arr #[
+        Json.mkObj [
+          ("name", toJson "d0"), ("extensible", toJson true), ("package", toJson "std"),
+          ("ctors", Json.arr #[Json.mkObj [("name", toJson "c0")]])
+        ]
+      ])
+    ])
+  ]
+  let bodies := Json.mkObj [
+    ("classes", Json.arr #[]), ("constants", Json.arr #[]), ("impls", Json.arr #[]),
+    ("records", Json.arr #[
+      Json.mkObj [("constructor", toJson "c0"), ("fields", Json.arr #[Json.arr #[toJson "x", Json.mkObj [("opaque", Json.mkObj [("name", toJson "0:[]"), ("ix", toJson "top")])]]])]
+    ]),
+    ("definitions", Json.arr #[
+      Json.mkObj [
+        ("name", toJson "Core.id (f0)"),
+        ("scope", Json.mkObj [("inScope", Json.mkObj [("surface", Json.mkObj [("package", toJson "app"), ("coverageView", Json.arr #[])])])])
+      ]
+    ])
+  ]
+  let keys := Json.mkObj [
+    ("primitives", Json.arr #[]), ("effects", Json.arr #[]), ("coreNames", Json.arr #[]), ("outside", Json.arr #[]),
+    ("data", Json.arr #[
+      Json.mkObj [
+        ("source", toJson "Benitoite.MyData"), ("key", toJson "MyData"),
+        ("constructors", toJson #["MyData.Mk"]),
+        ("accessors", Json.arr #[Json.arr #[toJson (0 : Nat), toJson "MyData.x"]])
+      ]
+    ])
+  ]
+  writePretty (catDir / "capture.json") capture
+  writePretty (catDir / "bodies.json") bodies
+  writePretty (catDir / "keys.json") keys
+  let outCatalog := outDir / "catalog.json"
+  let rc ← Generators.runGenCatalog (catDir / "capture.json") (catDir / "bodies.json") (catDir / "keys.json") outCatalog
+  assertEq "gen-catalog exit 0" rc 0
+  let wire ← IO.FS.readFile outCatalog
+  let dig := hashString wire
+  let digFile ← IO.FS.readFile (catDir / "Exchange" / "StandardDigest.lean")
+  if (digFile.splitOn dig).length < 2 then
+    throw (IO.userError s!"StandardDigest.lean missing catalog SHA-256 {dig}")
+
+private def testParityComparison : IO Unit := do
+  let mkFullRow (nm cls : String) : Json :=
+    Json.mkObj [
+      ("name", toJson nm), ("classification", toJson cls),
+      ("expected", Json.mkObj [("exhaustive", toJson true)]),
+      ("lean", Json.mkObj [("exhaustive", toJson true)]),
+      ("expectedIrrefutable", toJson false), ("leanIrrefutable", toJson false),
+      ("expectedIrrefutableWitness", Json.null), ("leanIrrefutableWitness", Json.null),
+      ("extraUnreachable", Json.arr #[]), ("changedCoveredBy", Json.arr #[])
+    ]
+  let rowOk := mkFullRow "b0" "matched"
+  let rowBad := mkFullRow "b0" "mismatched"
+  let py : SubstantiveCoverage := {
+    stage := "coverage-total", passed := true, failureCategory := "passed", cases := 10, matched := 10, mismatched := 0,
+    fuelExhausted := 0, boundaryCases := 1, randomCases := 9, kinds := Json.mkObj [("data", toJson (10 : Nat))],
+    boundaryResults := #[rowOk]
+  }
+  let leanSame : SubstantiveCoverage := py
+  assertEq "identical substantive coverage matches" (← IO.ofExcept (compareCoverageSubstantive py leanSame)).equal true
+  let leanDiff : SubstantiveCoverage := { py with passed := false, failureCategory := "mismatched", matched := 9, mismatched := 1, boundaryResults := #[rowBad] }
+  let rep ← IO.ofExcept (compareCoverageSubstantive py leanDiff)
+  assertEq "divergent substantive coverage detected" rep.equal false
+  assertEq "failureCategory divergence detected" (rep.differences.any (fun d => d.field == "failureCategory")) true
+  assertEq "divergence lists field and row" (rep.differences.any (fun d => d.field == "boundaryResults" && d.rowName == some "b0")) true
+  -- `kinds`, `boundaryCases`, `randomCases` divergence detected, and `childExitCode` classification works without substring hacks
+  let leanKindsDiff : SubstantiveCoverage := { py with boundaryCases := 2, randomCases := 8, kinds := Json.mkObj [("data", toJson (9 : Nat))] }
+  let repK ← IO.ofExcept (compareCoverageSubstantive py leanKindsDiff)
+  assertEq "kinds/boundaryCases/randomCases divergence detected" repK.equal false
+  assertEq "kinds field listed" (repK.differences.any (fun d => d.field == "kinds")) true
+  assertEq "boundaryCases field listed" (repK.differences.any (fun d => d.field == "boundaryCases")) true
+  assertEq "randomCases field listed" (repK.differences.any (fun d => d.field == "randomCases")) true
+  assertEq "childExitCode=2 -> childExit" (classifyCoverageFailure false 1 1 0 0 (some 2)) "childExit"
+  assertEq "childExitCode=0 -> gateError" (classifyCoverageFailure false 1 1 0 0 (some 0)) "gateError"
+  -- axiom/build & independent verdict-set divergence detection
+  let axPy : SubstantiveAxiomBuild := { stage := "refinement-axioms", passed := true, sorryFound := false, seenAxioms := #["Classical.choice", "Quot.sound", "propext"], reportsCount := 5, scanConstants := some 100 }
+  let axBad : SubstantiveAxiomBuild := { axPy with passed := false, sorryFound := true, badAxioms := #["sorryAx"] }
+  assertEq "axiom parity match" (compareAxiomBuildSubstantive axPy axPy).equal true
+  assertEq "axiom parity sorry divergence" (compareAxiomBuildSubstantive axPy axBad).equal false
+  let indPy := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (0 : Int)), ("verdict", toJson "accept:matched=7,mismatched=0"), ("inputDigests", Json.arr #[toJson "aaa"]), ("stderrSummary", toJson "")]])]])]
+  let indBad := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (1 : Int)), ("verdict", toJson "reject:mismatched=1"), ("inputDigests", Json.arr #[toJson "aaa"]), ("stderrSummary", toJson "")]])]])]
+  let indBadInp := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (0 : Int)), ("verdict", toJson "accept:matched=7,mismatched=0"), ("inputDigests", Json.arr #[toJson "bbb"]), ("stderrSummary", toJson "")]])]])]
+  assertEq "independent parity match" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indPy)).equal true
+  assertEq "independent parity call divergence" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indBad)).equal false
+  assertEq "independent parity inputDigests divergence" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indBadInp)).equal false
+  -- negative: missing required `mismatches` / `boundaryResults` / `kinds` rejected (no silent empty fallback)
+  let badReport := Json.mkObj [("cases", toJson (1 : Nat)), ("matched", toJson (1 : Nat)), ("mismatched", toJson (0 : Nat)), ("fuelExhausted", toJson (0 : Nat))]
+  assertThrows "missing boundaryCases/mismatches rejected" "boundaryCases"
+    (IO.ofExcept (extractCoverageSubstantive "coverage-total" badReport true))
+  -- negative: duplicate row names rejected
+  let dupSide : SubstantiveCoverage := { py with boundaryResults := #[rowOk, rowOk] }
+  assertThrows "duplicate boundaryResults row name rejected" "duplicate row name"
+    (IO.ofExcept (compareCoverageSubstantive dupSide py))
+
+private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
+  let realRoots ← resolveRoots
+  -- Positive: real workspace Rust check closures pass full mod/#[path] runtime-read audit
+  let visitedProof ← auditRustCheckRuntimeReads realRoots.processor "crates/benitoite-cli" "crates/benitoite-cli/examples/answer_proof_queries.rs"
+  if visitedProof.size < 2 then
+    throw (IO.userError s!"proof-rust-test audit expected >= 2 files in mod/#[path] closure, got {visitedProof.size}")
+  let visitedCli ← auditRustCheckRuntimeReads realRoots.processor "crates/benitoite-cli" "crates/benitoite-cli/tests/cli_process.rs"
+  if visitedCli.size < 2 then
+    throw (IO.userError s!"formal-check-test audit expected >= 2 files in mod/#[path] closure, got {visitedCli.size}")
+  -- Helper: construct a minimal fake Rust workspace with `tests/cli_process.rs` + `tests/cli_process/formal_check.rs`
+  let mkFakeWs (sub : String) (cliProcessSrc formalCheckSrc : String) : IO RepoRoots := do
+    let fDir := tmpRoot / s!"t1-formal-{sub}"
+    let pDir := tmpRoot / s!"t1-proc-{sub}"
+    writeTestLimits fDir
+    IO.FS.createDirAll (pDir / "crates" / "benitoite-cli" / "tests" / "cli_process")
+    IO.FS.writeFile (pDir / "Cargo.toml") "[workspace]\nmembers = [\"crates/benitoite-cli\"]\n"
+    IO.FS.writeFile (pDir / "Cargo.lock") "version = 4\n"
+    IO.FS.writeFile (pDir / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.95.0\"\n"
+    IO.FS.writeFile (pDir / "crates" / "benitoite-cli" / "Cargo.toml") "[package]\nname = \"benitoite-cli\"\nversion = \"0.0.15\"\n"
+    IO.FS.writeFile (pDir / "crates" / "benitoite-cli" / "tests" / "cli_process.rs") cliProcessSrc
+    IO.FS.writeFile (pDir / "crates" / "benitoite-cli" / "tests" / "cli_process" / "formal_check.rs") formalCheckSrc
+    return { formal := fDir, processor := pDir }
+  let fcSpec : Catalog.StageSpec := {
+    name := "formal-check-test", category := "rust-check",
+    usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
+    rustCheckAuditTarget := some ("crates/benitoite-cli", "crates/benitoite-cli/tests/cli_process.rs"),
+    cmdTemplate := "cargo", argsTemplate := ["test"], cwdRole := "processor"
+  }
+  -- Negative: fake `formal_check.rs` with multi-step `.join("../..").join("docs")` MUST block planning
+  let rootsBadSub ← mkFakeWs "bad-sub"
+    "mod formal_check;\n"
+    "use std::path::PathBuf;\nfn f() { let _ = PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")).join(\"../..\").join(\"docs\").join(\"design\"); }\n"
+  assertThrows "escaping CARGO_MANIFEST_DIR in formal_check.rs rejected during plan" "escapes workspace members"
+    (Prepare.materializeStage rootsBadSub none fcSpec {})
+  -- Negative: fake `cli_process.rs` helper function with `.join("../..").join("docs")` MUST block planning
+  let rootsBadRoot ← mkFakeWs "bad-root"
+    "mod formal_check;\nfn helper() { let _ = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../..\").join(\"docs\"); }\n"
+    "fn ok() {}\n"
+  assertThrows "escaping CARGO_MANIFEST_DIR in cli_process.rs helper rejected during plan" "escapes workspace members"
+    (Prepare.materializeStage rootsBadRoot none fcSpec {})
+  -- Negative: dynamic `env::var` path lookup in audited test closure MUST block planning
+  let rootsBadEnv ← mkFakeWs "bad-env"
+    "mod formal_check;\n"
+    "fn f() { let _ = std::env::var(\"OUTSIDE_FILE\"); }\n"
+  assertThrows "dynamic env::var in formal_check.rs rejected during plan" "unallowlisted runtime env::var"
+    (Prepare.materializeStage rootsBadEnv none fcSpec {})
+  -- Negative: missing test root file MUST fail loudly
+  assertThrows "missing Rust test root file rejected" "missing"
+    (auditRustCheckRuntimeReads rootsBadEnv.processor "crates/benitoite-cli" "crates/benitoite-cli/tests/nonexistent_test.rs")
+  -- Negative: variable-bound CARGO_MANIFEST_DIR root (modeled on codegen.rs:124 + chained .parent())
+  let rootsBadVar ← mkFakeWs "bad-var"
+    "mod formal_check;\n"
+    "fn f() { let root = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")); let _ = root.join(\"../../docs/design\"); }\n"
+  assertThrows "variable-bound CARGO_MANIFEST_DIR literal ../../docs rejected" "rust runtime-read audit"
+    (Prepare.materializeStage rootsBadVar none fcSpec {})
+  let rootsBadVarParent ← mkFakeWs "bad-var-parent"
+    "mod formal_check;\n"
+    "fn f() { let root = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")); let _ = root.parent().unwrap().parent().unwrap().join(\"docs\"); }\n"
+  assertThrows "variable-bound CARGO_MANIFEST_DIR .parent() chain escaping workspace rejected" "escapes workspace members"
+    (Prepare.materializeStage rootsBadVarParent none fcSpec {})
+  -- Negative: function-returned CARGO_MANIFEST_DIR root (modeled on skill_docs.rs:30 + chained .parent())
+  let rootsBadFn ← mkFakeWs "bad-fn"
+    "mod formal_check;\n"
+    "fn crate_dir() -> std::path::PathBuf { std::path::PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")) }\nfn f() { let _ = crate_dir().join(\"../../docs/design/01-spec/01-02-syntax.md\"); }\n"
+  assertThrows "function-returned CARGO_MANIFEST_DIR literal ../../docs rejected" "rust runtime-read audit"
+    (Prepare.materializeStage rootsBadFn none fcSpec {})
+  let rootsBadFnParent ← mkFakeWs "bad-fn-parent"
+    "mod formal_check;\n"
+    "fn crate_dir() -> std::path::PathBuf { std::path::PathBuf::from(env!(\"CARGO_MANIFEST_DIR\")) }\nfn f() { let _ = crate_dir().parent().unwrap().parent().unwrap().join(\"docs\"); }\n"
+  assertThrows "function-returned CARGO_MANIFEST_DIR .parent() chain escaping workspace rejected" "escapes workspace members"
+    (Prepare.materializeStage rootsBadFnParent none fcSpec {})
+  -- Negative: relative path string literal escaping crate root
+  let rootsBadRel ← mkFakeWs "bad-rel"
+    "mod formal_check;\n"
+    "fn f() { let _ = std::fs::read_to_string(\"../../docs/design/x.md\"); }\n"
+  assertThrows "parent-escaping relative path literal rejected" "parent-escaping relative path"
+    (Prepare.materializeStage rootsBadRel none fcSpec {})
+  -- Negative: concat! and format! combining CARGO_MANIFEST_DIR
+  let rootsBadConcat ← mkFakeWs "bad-concat"
+    "mod formal_check;\n"
+    "fn f() { let _ = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../docs\"); }\n"
+  assertThrows "concat! with CARGO_MANIFEST_DIR rejected" "builds dynamic path from CARGO_MANIFEST_DIR"
+    (Prepare.materializeStage rootsBadConcat none fcSpec {})
+  let rootsBadFormat ← mkFakeWs "bad-format"
+    "mod formal_check;\n"
+    "fn f() { let _ = format!(\"{}/../../docs\", env!(\"CARGO_MANIFEST_DIR\")); }\n"
+  assertThrows "format! with CARGO_MANIFEST_DIR rejected" "builds dynamic path from CARGO_MANIFEST_DIR"
+    (Prepare.materializeStage rootsBadFormat none fcSpec {})
+  -- Negative: include! escaping workspace members
+  let rootsBadInc ← mkFakeWs "bad-inc"
+    "mod formal_check;\n"
+    "include!(\"../../../docs/outside.rs\");\n"
+  assertThrows "include! escaping workspace members rejected" "outside workspace members"
+    (Prepare.materializeStage rootsBadInc none fcSpec {})
+  -- Positive: Rust module resolution checks <stem>/foo.rs before <parent>/foo.rs for non-mod.rs files
+  let rootsModOrder ← mkFakeWs "mod-order"
+    "mod formal_check;\n"
+    "fn ok() {}\n"
+  IO.FS.writeFile (rootsModOrder.processor / "crates" / "benitoite-cli" / "tests" / "formal_check.rs")
+    "fn decoy() { let _ = std::env::var(\"DECOY\"); }\n"
+  let auditedOrder ← auditRustCheckRuntimeReads rootsModOrder.processor "crates/benitoite-cli" "crates/benitoite-cli/tests/cli_process.rs"
+  assertEq "non-mod.rs resolves stem/formal_check.rs before sibling formal_check.rs"
+    (auditedOrder.contains "crates/benitoite-cli/tests/cli_process/formal_check.rs") true
+  -- Isolated worktree closure includes tools/derive and excludes out-of-closure docs/
+  IO.FS.createDirAll (rootsModOrder.processor / "tools" / "derive" / "examples")
+  IO.FS.createDirAll (rootsModOrder.processor / "docs" / "design")
+  IO.FS.writeFile (rootsModOrder.processor / "tools" / "derive" / "examples" / "People.bnt") "data People = P\n"
+  IO.FS.writeFile (rootsModOrder.processor / "docs" / "design" / "outside.md") "outside\n"
+  let (dDerive1, fpsDerive1) ← rustWorkspaceClosure rootsModOrder.processor
+  IO.FS.writeFile (rootsModOrder.processor / "tools" / "derive" / "examples" / "People.bnt") "data People = Q\n"
+  let (dDerive2, fpsDerive2) ← rustWorkspaceClosure rootsModOrder.processor
+  if dDerive1 == dDerive2 then
+    throw (IO.userError "editing tools/derive/examples/People.bnt did not change rustWorkspaceClosure digest")
+  let isoDir ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2
+  assertEq "isolated worktree includes tools/derive/examples/People.bnt"
+    (← (isoDir / "tools" / "derive" / "examples" / "People.bnt").pathExists) true
+  assertEq "isolated worktree excludes out-of-closure docs/design/outside.md"
+    (← (isoDir / "docs" / "design" / "outside.md").pathExists) false
+  -- Stray files dropped into a cached isolated worktree (including under target/) MUST trigger clean rebuild
+  IO.FS.createDirAll (isoDir / "target")
+  IO.FS.writeFile (isoDir / "stray-outside.txt") "stray\n"
+  IO.FS.writeFile (isoDir / "target" / "stale.o") "stale\n"
+  let isoDir2 ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2
+  assertEq "isolated worktree reuse wiped stray-outside.txt"
+    (← (isoDir2 / "stray-outside.txt").pathExists) false
+  assertEq "isolated worktree reuse wiped target/stale.o"
+    (← (isoDir2 / "target" / "stale.o").pathExists) false
+  assertEq "isolated worktree still contains tools/derive/examples/People.bnt"
+    (← (isoDir2 / "tools" / "derive" / "examples" / "People.bnt").pathExists) true
+  -- Dedicated per-test-stage worktree slot is physically separate from the shared read-only slot
+  let testSlot ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "proof-rust-test")
+  if testSlot == isoDir2 then
+    throw (IO.userError "per-stage test worktree slot must differ from shared read-only worktree slot")
+  IO.FS.createDirAll (testSlot / "target")
+  IO.FS.writeFile (testSlot / "target" / "test-temp.o") "temp\n"
+  let testSlot2 ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "proof-rust-test")
+  assertEq "per-stage test slot wiped target/test-temp.o"
+    (← (testSlot2 / "target" / "test-temp.o").pathExists) false
+  assertEq "shared read-only worktree untouched when test slot rebuilt"
+    (← (isoDir2 / ".closure-digest").pathExists) true
+  let _ := fpsDerive1
+
+private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit := do
+  let realRoots ← resolveRoots
+  -- positive: real FormalPlan/limits.json loads cleanly and covers ALL known stages in Catalog!
+  let realCfg ← Prepare.loadLimitsConfig realRoots.formal
+  for st in Catalog.allKnownStageNames do
+    let _ ← IO.ofExcept (Prepare.resolveStageLimits realCfg st)
+  -- negative: missing limits.json fails loudly
+  assertThrows "missing limits.json rejected" "required limits configuration not found"
+    (Prepare.loadLimitsConfig (tmpRoot / "no-limits-dir"))
+  -- negative: unknown memoryRole fails loudly
+  let badRoleDir := tmpRoot / "lim-bad-role"
+  IO.FS.createDirAll (badRoleDir / "FormalPlan")
+  IO.FS.writeFile (badRoleDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":60,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"Lean\"}}}\n"
+  assertThrows "unknown memoryRole rejected" "unknown memoryRole"
+    (Prepare.loadLimitsConfig badRoleDir)
+  -- negative: unknown stage name in stageOverrides fails loudly
+  let badStageDir := tmpRoot / "lim-bad-stage"
+  IO.FS.createDirAll (badStageDir / "FormalPlan")
+  IO.FS.writeFile (badStageDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":60,\"stageOverrides\":{\"typo-stage-xyz\":{\"memoryRole\":\"lean\"}}}\n"
+  assertThrows "unknown stage name in stageOverrides rejected" "unknown stage name"
+    (Prepare.loadLimitsConfig badStageDir)
+  -- negative: stage missing from stageOverrides fails loudly in resolveStageLimits
+  let partialDir := tmpRoot / "lim-partial"
+  IO.FS.createDirAll (partialDir / "FormalPlan")
+  IO.FS.writeFile (partialDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":60,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
+  let partialCfg ← Prepare.loadLimitsConfig partialDir
+  assertThrows "missing stage entry rejected by resolveStageLimits" "missing from FormalPlan/limits.json"
+    (IO.ofExcept (Prepare.resolveStageLimits partialCfg "coverage-total"))
+  -- negative: missing perCaseTimeoutSec in limits.json rejected loudly (no silent default)
+  let noPctDir := tmpRoot / "lim-missing-pct"
+  IO.FS.createDirAll (noPctDir / "FormalPlan")
+  IO.FS.writeFile (noPctDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
+  assertThrows "missing perCaseTimeoutSec rejected" "perCaseTimeoutSec"
+    (Prepare.loadLimitsConfig noPctDir)
+  -- strict `--mutate-lean` tests: `json-set` and `json-del` MUST reject non-existent keys/files
+  let mutDir := tmpRoot / "mutate-strict"
+  IO.FS.createDirAll mutDir
+  IO.FS.writeFile (mutDir / "sample.json") "{\"matched\":10,\"nested\":{\"a\":1}}\n"
+  assertThrows "mutate-lean json-set rejects nonexistent top-level key" "does not exist"
+    (Parity.applyLeanMutation mutDir (some "json-set:sample.json:outside=1"))
+  assertThrows "mutate-lean json-set rejects nonexistent nested key" "does not exist"
+    (Parity.applyLeanMutation mutDir (some "json-set:sample.json:nested.missing=2"))
+  assertThrows "mutate-lean json-del rejects nonexistent key" "does not exist"
+    (Parity.applyLeanMutation mutDir (some "json-del:sample.json:outside"))
+  assertThrows "mutate-lean delete-file rejects nonexistent file" "does not exist"
+    (Parity.applyLeanMutation mutDir (some "delete-file:no-such-file.json"))
+  Parity.applyLeanMutation mutDir (some "json-set:sample.json:matched=9")
+  let afterSet ← readFileStrict (mutDir / "sample.json")
+  assertEq "mutate-lean json-set updated existing key" ((afterSet.getObjValAs? Nat "matched").toOption) (some 9)
+  Parity.applyLeanMutation mutDir (some "json-add:sample.json:extra=42")
+  assertThrows "mutate-lean json-add rejects existing key" "already exists"
+    (Parity.applyLeanMutation mutDir (some "json-add:sample.json:extra=43"))
+  Parity.applyLeanMutation mutDir (some "json-del:sample.json:extra")
+  -- Verify reportGenericOutcome never returns 0 on failed/missing sides or under --mutate-lean
+  let outW4 := tmpRoot / "parity-outcome-checks"
+  IO.FS.createDirAll outW4
+  let bothFailRep : GenericParityReport := {
+    stage := "p1-scope", stageKind := "p1-scope", equal := true, bothFailedSameReason := false,
+    python := Json.mkObj [("passed", Json.bool false)], lean := Json.mkObj [("passed", Json.bool false)]
+  }
+  assertEq "both-failed equal returns exit 1" (← Parity.reportGenericOutcome outW4 bothFailRep "test") 1
+  let bothFailJson ← readFileStrict (outW4 / "parity-report.json")
+  assertEq "both-failed outcomeStatus == FAILED" ((bothFailJson.getObjValAs? String "outcomeStatus").toOption) (some "FAILED")
+  let bothSameRep : GenericParityReport := { bothFailRep with bothFailedSameReason := true }
+  assertEq "both-failed-same-reason returns exit 1" (← Parity.reportGenericOutcome outW4 bothSameRep "test") 1
+  let bothSameJson ← readFileStrict (outW4 / "parity-report.json")
+  assertEq "both-failed-same-reason outcomeStatus" ((bothSameJson.getObjValAs? String "outcomeStatus").toOption) (some "BOTH_FAILED_SAME_REASON")
+  let missingRep : GenericParityReport := {
+    stage := "p1-scope", stageKind := "p1-scope", equal := true,
+    python := Json.mkObj [("passed", Json.bool true), ("p1-scope-named.json", Json.str "<MISSING>")],
+    lean := Json.mkObj [("passed", Json.bool true), ("p1-scope-named.json", Json.str "<MISSING>")]
+  }
+  assertEq "missing report on both sides returns exit 1" (← Parity.reportGenericOutcome outW4 missingRep "test") 1
+  let missingJson ← readFileStrict (outW4 / "parity-report.json")
+  assertEq "missing report outcomeStatus == MISSING_REPORT" ((missingJson.getObjValAs? String "outcomeStatus").toOption) (some "MISSING_REPORT")
+  let mutNotDetRep : GenericParityReport := {
+    stage := "p1-scope", stageKind := "p1-scope", equal := true,
+    python := Json.mkObj [("passed", Json.bool true)], lean := Json.mkObj [("passed", Json.bool true)]
+  }
+  assertEq "mutate-lean with equal reports returns exit 1"
+    (← Parity.reportGenericOutcome outW4 mutNotDetRep "test" (some "json-set:a.json:x=1")) 1
+  let mutNotDetJson ← readFileStrict (outW4 / "parity-report.json")
+  assertEq "mutate-lean recorded in parity-report.json"
+    ((mutNotDetJson.getObjValAs? String "mutateLean").toOption) (some "json-set:a.json:x=1")
+  assertEq "mutate-lean undetected outcomeStatus"
+    ((mutNotDetJson.getObjValAs? String "outcomeStatus").toOption) (some "MUTATION_NOT_DETECTED")
+  -- Input override must be recorded (option, path, sha256) and never exit 0 even when equal & passed
+  let ovFile := mutDir / "override-exp.json"
+  IO.FS.writeFile ovFile "{\"demo\":true}\n"
+  let ovRec ← Parity.recordInputOverride "--expectations" ovFile
+  assertEq "input override option recorded" ovRec.option "--expectations"
+  assertEq "input override sha256 length == 64" ovRec.sha256.length 64
+  assertEq "input override with equal passed reports returns exit 1"
+    (← Parity.reportGenericOutcome outW4 mutNotDetRep "test" none #[ovRec]) 1
+  let ovRepJson ← readFileStrict (outW4 / "parity-report.json")
+  assertEq "input override outcomeStatus == INPUT_OVERRIDE_MATCHED"
+    ((ovRepJson.getObjValAs? String "outcomeStatus").toOption) (some "INPUT_OVERRIDE_MATCHED")
+  let ovArr ← IO.ofExcept (reqArr ovRepJson "inputOverrides" "parity-report")
+  assertEq "inputOverrides array length == 1" ovArr.size 1
+  -- Missing passed/ok boolean on either side must fail loudly (no silent true default)
+  let noPassRep : GenericParityReport := {
+    stage := "p1-scope", stageKind := "p1-scope", equal := true,
+    python := Json.mkObj [("cases", toJson (1 : Nat))], lean := Json.mkObj [("passed", Json.bool true)]
+  }
+  assertThrows "reportGenericOutcome rejects report missing passed/ok" "missing required boolean"
+    (Parity.reportGenericOutcome outW4 noPassRep "test")
+  -- Unsupported --mutate-lean / --expectations / --corpus combinations rejected at parity-check entry
+  assertEq "supportsMutateLean false for coverage-total" (Parity.supportsMutateLean "coverage-total") false
+  assertEq "supportsMutateLean false for lean-build" (Parity.supportsMutateLean "lean-build") false
+  assertEq "supportsMutateLean true for budget-whole-inner" (Parity.supportsMutateLean "budget-whole-inner") true
+  assertThrows "runParityCheck rejects --mutate-lean on unsupported stage" "not supported"
+    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "coverage-total" none (tmpRoot / "unused-out") none none none (some "json-set:a.json:x=1"))
+  assertThrows "runParityCheck rejects --expectations on non-budget stage" "only supported for budget-whole-inner"
+    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "p1-scope" none (tmpRoot / "unused-out2") none none none none (some ovFile))
+  assertThrows "runParityCheck rejects --corpus on budget-whole-inner" "use --expectations"
+    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "budget-whole-inner" none (tmpRoot / "unused-out3") (some ovFile) none none none none)
+  -- perCaseTimeoutSec == 0 rejected loudly, and changing perCaseTimeoutSec updates expanded arg without altering TaskKey.digest
+  let zeroPctDir := tmpRoot / "lim-zero-pct"
+  IO.FS.createDirAll (zeroPctDir / "FormalPlan")
+  IO.FS.writeFile (zeroPctDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":0,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
+  assertThrows "perCaseTimeoutSec=0 rejected" "perCaseTimeoutSec"
+    (Prepare.loadLimitsConfig zeroPctDir)
+  let pctDir := tmpRoot / "lim-pct"
+  IO.FS.createDirAll (pctDir / "FormalPlan")
+  IO.FS.writeFile (pctDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":45,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
+  let pctSpec : Catalog.StageSpec := { name := "policy-selftest", category := "fast-formal", cmdTemplate := "echo", argsTemplate := ["--per-case-timeout", "$PER_CASE_TIMEOUT"] }
+  let pctRoots : RepoRoots := { formal := pctDir, processor := tmpRoot }
+  let pctT1 ← Prepare.materializeStage pctRoots none pctSpec {}
+  assertEq "perCaseTimeoutSec=45 expanded into args" pctT1.args #["--per-case-timeout", "45"]
+  IO.FS.writeFile (pctDir / "FormalPlan" / "limits.json")
+    "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"perCaseTimeoutSec\":90,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
+  let pctT2 ← Prepare.materializeStage pctRoots none pctSpec {}
+  assertEq "perCaseTimeoutSec=90 expanded into args" pctT2.args #["--per-case-timeout", "90"]
+  assertEq "changing perCaseTimeoutSec does NOT change TaskKey.digest" pctT1.taskDigest pctT2.taskDigest
+  -- Verify non-reusable policy across ALL mandatoryFullStages: ONLY build stages are neverReuse;
+  -- all non-build stages are CAS-reusable (and forced fresh under --fresh).
+  for st in Catalog.mandatoryFullStages do
+    let actual := Prepare.isNonReusableStageName st
+    let expected := Prepare.buildStageNames.contains st
+    assertEq s!"mandatory stage '{st}' non-reusable policy" actual expected
+  for st in ["lean-build", "build-formalSuite", "proof-rust-build", "build-cli"] do
+    assertEq s!"build stage '{st}' must be non-reusable" (Prepare.isNonReusableStageName st) true
+  for st in ["record-projection", "proof-recheck", "surface-all", "entry-acceptance", "named-final",
+             "p1-scope", "range-compare", "interval", "interval-compare", "interval-vm", "list-value-length",
+             "proof-rust-clippy", "proof-rust-test", "formal-check-test", "coverage-total",
+             "coverage", "coverage-views", "width-independent", "range-independent",
+             "refinement-axioms", "check-axioms", "standard-preparation", "resource-preparation",
+             "resource-compare"] do
+    assertEq s!"non-build stage '{st}' is CAS-reusable" (Prepare.isNonReusableStageName st) false
+  -- verifyLeanBuildOutput requires jobs >= 1 and rejects 0 jobs / sorry
+  assertThrows "verifyLeanBuildOutput rejects 0 jobs" "0 jobs"
+    (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "Build completed successfully (0 jobs)." ""))
+  assertThrows "verifyLeanBuildOutput rejects sorry" "sorry"
+    (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "declaration uses 'sorry'\nBuild completed successfully (5 jobs)." ""))
+  let _ ← IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "Build completed successfully (42 jobs)." "")
+  -- Verify Lean's single-source exchange document versions match `scripts/check/formal_plan.py::_DOCUMENT_VERSIONS`,
+  -- and unknown role is rejected loudly
+  assertThrows "unknown exchange role rejected" "unknown exchange document role"
+    (IO.ofExcept (exchangeVersionForRole "nonexistent-role"))
+  let pyOut ← runSimple {
+    cmd := "python3"
+    args := #["-B", "-c",
+      s!"import sys, json; sys.path.insert(0, '{realRoots.formal}/scripts/check'); import formal_plan as fp; print(json.dumps(fp._DOCUMENT_VERSIONS, sort_keys=True))"]
+  }
+  assertEq "python _DOCUMENT_VERSIONS read exit 0" pyOut.exitCode 0
+  let pyVers ← IO.ofExcept (parseStrict pyOut.stdout.trimAscii.toString)
+  for (k, v) in exchangeDocumentVersions do
+    let pv ← IO.ofExcept (reqNat pyVers k "formal_plan._DOCUMENT_VERSIONS")
+    assertEq s!"exchange version '{k}' matches Python" v pv
+  -- Verify OS SHA-256 fast path (>= 1 MiB) matches pure-Lean SHA-256 bit-for-bit
+  let bigFile := tmpRoot / "sha-big-1m.bin"
+  let chunk := String.ofList (List.replicate 1024 'A')
+  let mut buf := ByteArray.empty
+  for _ in [:1100] do
+    buf := buf ++ chunk.toUTF8
+  IO.FS.writeBinFile bigFile buf
+  let (szOs, hexOs) ← hashFile bigFile
+  let (szPure, hexPure) ← hashFilePureLean bigFile
+  assertEq "large-file SHA-256 size matches pure Lean" szOs szPure
+  assertEq "large-file SHA-256 digest matches pure Lean" hexOs hexPure
+
+private def testProcessGroupTimeoutAndOom (tmpRoot : System.FilePath) : IO Unit := do
+  let store := tmpRoot / "pg-store"
+  let fakeProc := tmpRoot / "pg-proc"
+  IO.FS.createDirAll fakeProc
+  let fakeRoots : RepoRoots := { formal := tmpRoot, processor := fakeProc }
+  let opts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan"
+    suiteExe := tmpRoot / "dummy-suite"
+    machineName := some "machine-a"
+  }
+  -- Grandchild holding stdout open (`sleep 30 & wait`) MUST be killed promptly on timeout
+  let tKey : TaskKey := ({ stage := "grandchild-timeout", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+  let tTask : PlanTask := {
+    id := "grandchild-timeout-0000", stage := "grandchild-timeout", timeoutSec := 1,
+    taskKey := tKey, taskDigest := tKey.digest,
+    cmd := "/bin/sh", args := #["-c", "sleep 30 & wait"], cwdRole := "sandbox"
+  }
+  let t0 ← IO.monoMsNow
+  let (rTout, _) ← Runner.runTask fakeRoots store tTask opts
+  let elapsed := (← IO.monoMsNow) - t0
+  assertEq "grandchild timeout fails" rTout.status "failed"
+  assertEq "grandchild timeout NOT cached in CAS" (← lookupPassed store tTask.taskDigest tTask.taskKey).isNone true
+  if elapsed > 8000 then
+    throw (IO.userError s!"grandchild timeout hung waiting on stdout pipe ({elapsed}ms > 8000ms)")
+  -- True grandchild (`python3 ... & wait`) allocating > 35 MiB under 25 MiB limit MUST be killed for OOM & NOT cached in CAS.
+  -- Fails loudly (never silently skips) if process-tree RSS measurement is unavailable.
+  match ← probeProcessMeasurement with
+  | .error err =>
+    throw (IO.userError s!"grandchild OOM test failed because process-tree RSS measurement is unavailable: {err}")
+  | .ok () =>
+    let oomKey : TaskKey := ({ stage := "grandchild-oom", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+    let oomTask : PlanTask := {
+      id := "grandchild-oom-0000", stage := "grandchild-oom",
+      memoryLimitBytes := some (25 * 1024 * 1024), timeoutSec := 15,
+      taskKey := oomKey, taskDigest := oomKey.digest,
+      cmd := "/bin/sh",
+      args := #["-c", "python3 -c 'import time; b = bytearray(70 * 1024 * 1024); time.sleep(10)' & wait"],
+      cwdRole := "sandbox"
+    }
+    let (rOom, _) ← Runner.runTask fakeRoots store oomTask opts
+    assertEq "grandchild OOM fails" rOom.status "failed"
+    assertEq "grandchild OOM reason" rOom.failureReason (some "memory limit exceeded (OOM)")
+    assertEq "grandchild OOM NOT cached in CAS" (← lookupPassed store oomTask.taskDigest oomTask.taskKey).isNone true
+    IO.println s!" [oom-check] true grandchild OOM verified (peakRss={rOom.peakRssBytes})"
+
+def runAll : IO UInt32 := do
+  let nonce ← IO.monoNanosNow
+  let rawBase : System.FilePath := match ← IO.getEnv "BENITOITE_FORMAL_TMP" with
+    | some s => if !s.isEmpty then System.FilePath.mk s else System.FilePath.mk ".lake" / "tmp"
+    | none => System.FilePath.mk ".lake" / "tmp"
+  -- Normalize default relative `.lake/tmp` to an absolute path so child `cwd` switches never break paths!
+  let tmpBase ← toAbsPath rawBase
+  let tmpRoot := tmpBase / s!"formalplan-selftest-{nonce}"
+  IO.FS.createDirAll tmpRoot
+  try
+    testSha256
+    testStrictJson
+    testStreamingJson tmpRoot
+    testImportAndWorkspaceClosures tmpRoot
+    testCasReceiptsTamperAndFinal tmpRoot
+    testIsolationAndCliPlanInvalidation tmpRoot
+    testRustCheckAudit tmpRoot
+    testLimitsAndNonReusablePolicy tmpRoot
+    testProcessGroupTimeoutAndOom tmpRoot
+    testAxiomAudit
+    let _ ← Generators.runRetryBundleSelfTest
+    testProofCompareSemantics
+    testSurfaceAllShardingAndHeader tmpRoot
+    testGenCatalog tmpRoot
+    testParityComparison
+    IO.println "formalPlan self-test: ALL 14 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare)"
+    return 0
+  finally
+    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpRoot.toString] }
+
+end FormalPlan.SelfTest
