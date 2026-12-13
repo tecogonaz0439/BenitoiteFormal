@@ -354,6 +354,8 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
     let qFile := tmpDisk / "queries-1.json"
     let rFile := tmpDisk / "responses-1.json"
     let issFile := tmpDisk / "issued-0.json"
+    let certFile := tmpDisk / "certificates-1.json"
+    let recFile := tmpDisk / "recheck-1.json"
     let qDiskDoc := Json.mkObj [
       ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)),
       ("queryRows", Json.arr #[q0])
@@ -377,21 +379,33 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
       ("group", Json.str "golden"), ("input", Json.str "probe.bnt"), ("definition", Json.null),
       ("proofExchange", Json.mkObj [
         ("basis", basis), ("stage", Json.str "collected"), ("reason", Json.null),
+        ("nextRound", toJson (1 : Nat)),
         ("observations", Json.arr #[Json.mkObj [("query", q0), ("obligation", Json.str "required")]])
       ])
     ]
     writePretty issFile issDoc
+    let (_, issDiskSha) ← hashFile issFile
+    let certDoc := Json.mkObj [("logicCertificates", Json.arr #[])]
+    writePretty certFile certDoc
+    let (_, certDiskSha) ← hashFile certFile
     let dispRow := Json.mkObj [
       ("path", Json.arr #[toJson (0 : Nat), toJson (0 : Nat), toJson (1 : Nat), toJson (0 : Nat)]),
       ("index", toJson (0 : Nat)), ("candidate", candRelated),
       ("query", q0), ("round", toJson (1 : Nat)), ("status", Json.str "used"), ("usedOperations", toJson (2 : Nat))
     ]
     let goodRecheck := Json.mkObj [
-      ("basis", basis), ("stage", Json.str "rechecked"), ("reason", Json.null), ("nextRound", Json.null),
+      ("basis", basis), ("stage", Json.str "rechecked"), ("reason", Json.null),
+      ("round", toJson (1 : Nat)), ("nextRound", Json.null),
       ("responses", Json.arr #[dispRow]), ("rejectedCertificates", Json.arr #[]),
       ("aboveProductionLimit", Json.arr #[]), ("comparisonLimitExceeded", Json.arr #[]),
       ("observations", Json.arr #[])
     ]
+    let recDoc := Json.mkObj [
+      ("group", Json.str "golden"), ("input", Json.str "probe.bnt"), ("definition", Json.null),
+      ("proofExchange", goodRecheck)
+    ]
+    writePretty recFile recDoc
+    let (_, recDiskSha) ← hashFile recFile
     let inCycleAss ← IO.ofExcept (FormalSuite.Proof.SurfaceExchange.computeProofAssessment
       #[q0] #[{ pairKey := pk0, status := "proved", usedOperations := some 2, productionLimit := 73 }] goodRecheck none true)
     let runObj : FormalSuite.Proof.SurfaceExchange.AnswerRun := {
@@ -399,9 +413,12 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
       basis := basis
       rounds := #[{
         round := 1, queriesPath := qFile, responsesPath := rFile,
-        queriesSha256 := qDiskSha, responsesSha256 := rDiskSha, issuedPath := some issFile
+        queriesSha256 := qDiskSha, responsesSha256 := rDiskSha,
+        certificatesPath := some certFile, certificatesSha256 := certDiskSha,
+        recheckPath := some recFile, recheckSha256 := recDiskSha,
+        issuedPath := some issFile, issuedSha256 := issDiskSha
       }]
-      finalReportPath := issFile
+      finalReportPath := recFile
     }
     -- 6a. Positive disk re-read passes
     let (diskAss, _) ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
@@ -421,6 +438,54 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false badInCycle
     catch _ => caughtAss := true
     assertTrue "verifyProofRunFromDisk rejects mismatched in-cycle assessment" caughtAss
+    -- 6d. Negative: tampering certificate snapshot on disk caught by SHA check
+    IO.FS.writeFile certFile ((← IO.FS.readFile certFile) ++ " ")
+    let mut caughtCertSha := false
+    try
+      let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
+    catch _ => caughtCertSha := true
+    assertTrue "verifyProofRunFromDisk rejects tampered certificate snapshot" caughtCertSha
+    writePretty certFile certDoc
+    -- 6e. Negative: tampering recheck report on disk caught by SHA check
+    IO.FS.writeFile recFile ((← IO.FS.readFile recFile) ++ " ")
+    let mut caughtRecSha := false
+    try
+      let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
+    catch _ => caughtRecSha := true
+    assertTrue "verifyProofRunFromDisk rejects tampered recheck report" caughtRecSha
+    writePretty recFile recDoc
+    -- 6f. Negative: tampering issuance report on disk caught by SHA check
+    IO.FS.writeFile issFile ((← IO.FS.readFile issFile) ++ " ")
+    let mut caughtIssSha := false
+    try
+      let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
+    catch _ => caughtIssSha := true
+    assertTrue "verifyProofRunFromDisk rejects tampered issuance report" caughtIssSha
+    -- 6g. Negative: issuance report with wrong stage or wrong nextRound rejected even with matching SHA
+    let badIssDoc := Json.mkObj [
+      ("group", Json.str "golden"), ("input", Json.str "probe.bnt"), ("definition", Json.null),
+      ("proofExchange", Json.mkObj [
+        ("basis", basis), ("stage", Json.str "rechecked"), ("reason", Json.null),
+        ("nextRound", toJson (1 : Nat)),
+        ("observations", Json.arr #[Json.mkObj [("query", q0), ("obligation", Json.str "required")]])
+      ])
+    ]
+    writePretty issFile badIssDoc
+    let (_, badIssSha) ← hashFile issFile
+    let badIssRun : FormalSuite.Proof.SurfaceExchange.AnswerRun :=
+      { runObj with rounds := #[{ runObj.rounds[0]! with issuedSha256 := badIssSha }] }
+    let mut caughtIssStage := false
+    try
+      let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk badIssRun goodRecheck {} "golden" "probe.bnt" false inCycleAss
+    catch _ => caughtIssStage := true
+    assertTrue "verifyProofRunFromDisk rejects issuance stage != collected" caughtIssStage
+    -- 6h. Positive: candidateKeyVariants counts same (path, index) with distinct contexts across candidates
+    let qVar := qOther.setObjVal! "premises" (Json.arr #[Json.str "p1"])
+    let multiAss ← IO.ofExcept (FormalSuite.Proof.SurfaceExchange.computeProofAssessment #[q0, qVar] #[] emptyRecheck none true)
+    assertTrue "computeProofAssessment accumulates needed == 2 across multiple queries"
+      ((multiAss.getObjValAs? Nat "needed").toOption == some 2)
+    assertTrue "computeProofAssessment detects candidateKeyVariants == 1"
+      ((multiAss.getObjValAs? Nat "candidateKeyVariants").toOption == some 1)
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpDisk.toString] }
   -- 7. Batch row shape & counts negatives
@@ -494,7 +559,7 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
   match FormalSuite.Proof.SurfaceExchange.validateRoundState peBadNext false 1 false 1 (some 1) false false with
   | .error _ => pure ()
   | .ok _ => throw (IO.userError "[misc-tests] validateRoundState accepted mismatched nextRound")
-  return 17
+  return 23
 
 /-- Self-tests for `scopeRunsMatch` (all 5 cases of Python `_test_scope_runs_match`),
     `buildBudgetWholeRow`/`evaluateBudgetWholeGate` (all 4 cases of `_test_budget_timeout`),
@@ -602,33 +667,62 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
       ("evidence", Json.arr #[Json.mkObj [("repo", Json.str "formal"), ("path", Json.str "scripts/check/fixtures/formal-surface-approval.md"), ("bytes", toJson (10 : Nat)), ("sha256", Json.str dummySha)]]),
       ("approval", Json.mkObj [("date", Json.str dt), ("reviewer", Json.str "reviewer"), ("decision", Json.mkObj [("repo", Json.str "formal"), ("path", Json.str decPath)])])
     ]
-  -- 4a. Positive: valid excluded rustDiagnostic & noMainFile rows pass
+  let assertErrContains {α : Type} (label needle : String) (res : Except String α) : IO Unit := do
+    match res with
+    | .ok _ => throw (IO.userError s!"[misc-tests] {label}: expected error containing '{needle}', but succeeded")
+    | .error msg =>
+      if (msg.splitOn needle).length < 2 then
+        throw (IO.userError s!"[misc-tests] {label}: expected '{needle}' in error '{msg}'")
+  -- 4a. Positive: valid excluded rustDiagnostic & noMainFile rows pass (including `a..b` relative path)
   let okDiagRow := mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "E0402") validLoc
   let _ ← IO.ofExcept (FormalSuite.Exchange.Expectations.validateExpectationRow okDiagRow)
+  let okDotDotNameLoc := validLoc.setObjVal! "source" (Json.str "dir/a..b.bnt")
+  let _ ← IO.ofExcept (FormalSuite.Exchange.Expectations.validateExpectationRow
+    (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "E0402") okDotDotNameLoc))
   let okNoMainRow := mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null
   let _ ← IO.ofExcept (FormalSuite.Exchange.Expectations.validateExpectationRow okNoMainRow)
   -- 4b. Negative: excluded row with lean.status != notRun rejected
-  match FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "rejected" "rustDiagnostic" (Json.str "E0402") validLoc) with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] excluded row with lean=rejected was accepted")
+  assertErrContains "excluded row with lean=rejected" "invalid exclusion"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "rejected" "rustDiagnostic" (Json.str "E0402") validLoc))
   -- 4c. Negative: excluded rustDiagnostic with non-E[0-9]{4} code rejected
-  match FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "W0401") validLoc) with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] excluded row with invalid Rust code W0401 was accepted")
+  assertErrContains "excluded row with invalid Rust code W0401" "missing or invalid Rust rejection code"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "W0401") validLoc))
   -- 4d. Negative: excluded rustDiagnostic with start > end rejected
   let badSpanLoc := validLoc.setObjVal! "start" (toJson (10 : Nat))
-  match FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "E0402") badSpanLoc) with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] excluded row with start > end location was accepted")
+  assertErrContains "excluded row with start > end location" "invalid Rust primary diagnostic location"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "E0402") badSpanLoc))
   -- 4e. Negative: excluded noMainFile with non-null code rejected
-  match FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "noMainFile" (Json.str "E0402") Json.null) with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] excluded noMainFile with code was accepted")
+  assertErrContains "excluded noMainFile with code" "unexpected diagnostic for NoMainFile"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "noMainFile" (Json.str "E0402") Json.null))
   -- 4f. Negative: invalid ISO date in approval.date rejected
-  match FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null "2026-02-30") with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] expectation row with invalid ISO date 2026-02-30 was accepted")
-  -- 4g. Negative: missing approval.decision file rejected by verifyExpectationDecisionDocs
+  assertErrContains "expectation row with invalid ISO date 2026-02-30" "invalid ISO date day"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null "2026-02-30"))
+  -- 4g. Negative: non-canonical relative paths (`./a`, `a//b`, `a/`) rejected in location/decision
+  for badRel in ["./a.bnt", "a//b.bnt", "a/"] do
+    assertErrContains s!"non-canonical location source {badRel}" "invalid location source"
+      (FormalSuite.Exchange.Expectations.validateExpectationRow
+        (mkExclRow "rejected" "notRun" "rustDiagnostic" (Json.str "E0402") (validLoc.setObjVal! "source" (Json.str badRel))))
+  assertErrContains "non-canonical approval decision path ./doc.md" "invalid approval decision path"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow
+      (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null "2026-11-26" "./doc.md"))
+  -- 4h. Negative: verifyComparisonRows excluded branch rejects invalid Rust code W0401
+  let badExclKey := Json.mkObj [("group", Json.str "golden"), ("input", Json.str "bad-excl"), ("kind", Json.str "program"), ("name", Json.null)]
+  let badExclExp := Json.mkObj [
+    ("key", badExclKey), ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "W0401"), ("location", validLoc)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic")
+  ]
+  let badExclAct := Json.mkObj [
+    ("key", badExclKey), ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "W0401"), ("location", validLoc), ("detail", Json.str "bad")]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null), ("detail", Json.str "notRun")]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("witnesses", Json.arr #[Json.str "surface.json"]), ("proof", Json.null)
+  ]
+  assertErrContains "verifyComparisonRows excluded branch rejects W0401" "missing or invalid Rust rejection code"
+    (FormalSuite.Exchange.Expectations.verifyComparisonRows "surface-all" #[badExclKey] #[badExclExp] #[badExclAct] (Std.HashSet.ofList ["surface.json"]))
+  -- 4i. Negative: missing approval.decision file rejected by verifyExpectationDecisionDocs
   let missingDecRow := mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null "2026-11-26" "scripts/check/fixtures/does-not-exist-approval.md"
   let mut caughtMissingDec := false
   try
@@ -638,11 +732,12 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
   -- 5. `validateExchangeTriple` body-limits & constants validation (`_corpus_body_limits` / `_read_constants`)
   let cVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "corpus")
   let tVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "table")
-  let mkTriple (defs : Array Json) (consts : Array Json := #[]) : Json × Json × Json :=
-    let inp := Json.mkObj [
+  let mkTriple (defs : Array Json) (consts : Array Json := #[]) (withImpls : Bool := true) : Json × Json × Json :=
+    let baseFields : List (String × Json) := [
       ("group", Json.str "golden"), ("name", Json.str "p.bnt"),
       ("constants", Json.arr consts), ("definitions", Json.arr defs)
-    ]
+    ] ++ (if withImpls then [("impls", Json.arr #[])] else [])
+    let inp := Json.mkObj baseFields
     let sideInp := Json.mkObj [("group", Json.str "golden"), ("name", Json.str "p.bnt")]
     let corpus := Json.mkObj [("version", toJson cVer), ("standardTable", Json.mkObj []), ("inputs", Json.arr #[inp])]
     let side := Json.mkObj [("version", toJson tVer), ("standardTable", Json.mkObj []), ("inputs", Json.arr #[sideInp])]
@@ -663,35 +758,33 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
   let _ ← IO.ofExcept (FormalSuite.Exchange.Expectations.validateExchangeTriple cOk bOk sOk)
   -- 5b. Negative: user body with effectiveProofSteps == null rejected (independent=false)
   let (cNull, bNull, sNull) := mkTriple #[mkInScopeDef Json.null Json.null]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cNull bNull sNull with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted user body with null effectiveProofSteps")
+  assertErrContains "validateExchangeTriple user body null effectiveProofSteps" "requires positive effectiveProofSteps"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cNull bNull sNull)
   -- 5c. Negative: header.proofSteps != effectiveProofSteps rejected
   let (cDiff, bDiff, sDiff) := mkTriple #[mkInScopeDef (toJson (100 : Nat)) (toJson (99 : Nat))]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cDiff bDiff sDiff with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted mismatched header.proofSteps")
+  assertErrContains "validateExchangeTriple mismatched header.proofSteps" "differs from effectiveProofSteps"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cDiff bDiff sDiff)
   -- 5d. Negative: superclass unit with non-null effectiveProofSteps rejected
   let (cSup, bSup, sSup) := mkTriple #[mkInScopeDef (toJson (10 : Nat)) Json.null (Json.str "I") Json.null]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cSup bSup sSup with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted superclass unit with proof step limit")
+  assertErrContains "validateExchangeTriple superclass unit with proof step limit" "superclass unit has a proof step limit"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cSup bSup sSup)
   -- 5e. Negative: method body without implementation rejected
   let (cMeth, bMeth, sMeth) := mkTriple #[mkInScopeDef (toJson (10 : Nat)) Json.null Json.null (Json.str "m")]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cMeth bMeth sMeth with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted method body without implementation")
+  assertErrContains "validateExchangeTriple method body without implementation" "method body lacks implementation"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cMeth bMeth sMeth)
   -- 5f. Negative: invalid definition scope keys rejected
   let (cSc, bSc, sSc) := mkTriple #[Json.mkObj [("scope", Json.mkObj [("inScope", Json.mkObj []), ("accessor", Json.mkObj [])])]]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cSc bSc sSc with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted definition with multiple scope keys")
+  assertErrContains "validateExchangeTriple multiple scope keys" "invalid generated definition scope"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cSc bSc sSc)
   -- 5g. Negative: constant with null effectiveProofSteps rejected (independent=false)
   let (cBadC, bBadC, sBadC) := mkTriple #[] #[okConst.setObjVal! "effectiveProofSteps" Json.null]
-  match FormalSuite.Exchange.Expectations.validateExchangeTriple cBadC bBadC sBadC with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "[misc-tests] validateExchangeTriple accepted constant with null effectiveProofSteps")
-  return 25
+  assertErrContains "validateExchangeTriple constant null effectiveProofSteps" "requires positive effectiveProofSteps"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cBadC bBadC sBadC)
+  -- 5h. Negative: missing `impls` array on corpus input rejected
+  let (cNoImpls, bNoImpls, sNoImpls) := mkTriple #[] #[] false
+  assertErrContains "validateExchangeTriple missing impls array" "impls"
+    (FormalSuite.Exchange.Expectations.validateExchangeTriple cNoImpls bNoImpls sNoImpls)
+  return 32
 
 def runMiscTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) : IO UInt32 := do
   let t0 ← IO.monoMsNow

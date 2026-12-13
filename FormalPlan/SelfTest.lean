@@ -1174,6 +1174,35 @@ private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
     (← (testSlot2 / "target" / "test-temp.o").pathExists) false
   assertEq "shared read-only worktree untouched when test slot rebuilt"
     (← (isoDir2 / ".closure-digest").pathExists) true
+  -- Invalid isolated worktree slot names rejected loudly
+  assertThrows "isolated worktree rejects path traversal slot" "invalid isolated worktree slot name"
+    (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "../escape"))
+  assertThrows "isolated worktree rejects slash in slot" "invalid isolated worktree slot name"
+    (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "bad/slot"))
+  -- End-to-end Runner.runTask on a verifyCargoTests stage uses its dedicated slot without touching the shared worktree
+  let rtStore := tmpRoot / "iso-runtask-store"
+  let sharedIso ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor rtStore dDerive2 fpsDerive2 none
+  let rtKey : TaskKey := ({ stage := "proof-rust-test", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+  let rtTask : PlanTask := {
+    id := "proof-rust-test-0000", stage := "proof-rust-test", taskKey := rtKey, taskDigest := rtKey.digest,
+    cmd := "/bin/sh",
+    args := #["-c", "pwd > \"$1/cwd.txt\" && mkdir -p target && echo tmp > target/scratch.o && echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'", "--", "$OUT"],
+    cwdRole := "processor", isolateProcessorWorktree := true, verifyCargoTests := true
+  }
+  let rtOpts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan", suiteExe := tmpRoot / "dummy-suite",
+    machineName := some "machine-a", cargoTargetDir := some (tmpRoot / "rt-cargo")
+  }
+  let (rtRes, _) ← Runner.runTask rootsModOrder rtStore rtTask rtOpts
+  assertEq "runTask verifyCargoTests task passes" rtRes.status "passed"
+  let rtCwd := (← IO.FS.readFile (taskArtifactsDir rtStore rtTask.taskDigest / "cwd.txt")).trimAscii.toString
+  let expectedSlotSuffix := s!"-proof-rust-test"
+  if !rtCwd.endsWith expectedSlotSuffix then
+    throw (IO.userError s!"runTask verifyCargoTests ran in '{rtCwd}', expected suffix '{expectedSlotSuffix}'")
+  assertEq "runTask verifyCargoTests cleaned target/scratch.o in its dedicated slot"
+    (← (System.FilePath.mk rtCwd / "target" / "scratch.o").pathExists) false
+  let (sharedDigAfter, _) ← rustWorkspaceClosure sharedIso
+  assertEq "shared read-only worktree closure intact after runTask test stage" sharedDigAfter dDerive2
   let _ := fpsDerive1
 
 private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit := do

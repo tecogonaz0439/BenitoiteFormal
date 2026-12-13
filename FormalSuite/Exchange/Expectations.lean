@@ -22,7 +22,7 @@ def maxProofSteps : Nat := 18446744073709551615
 def allowedRepoRoles : Array String := #["formal", "processor"]
 
 private def isSafeRelativePath (s : String) : Bool :=
-  !s.isEmpty && !s.startsWith "/" && (s.splitOn "..").length == 1
+  (checkRelative s).isOk
 
 private def isAsciiDigit (c : Char) : Bool := '0' ≤ c && c ≤ '9'
 
@@ -87,7 +87,7 @@ def validateLocation (j : Json) : Except String Unit := do
     match ← reqField j "source" "location" with
     | .null => pure ()
     | .str s =>
-      if s.isEmpty || s.startsWith "/" || (s.splitOn "..").length > 1 then
+      if !isSafeRelativePath s then
         throw s!"invalid location source: {s}"
     | other => throw s!"invalid location source: {canonical other}"
     for f in ["start", "end", "index"] do
@@ -503,6 +503,7 @@ def validateCorpusConstants (inp : Json) (independent : Bool := false) : Except 
     (matching `formal_plan.py:_corpus_body_limits`). -/
 def validateCorpusBodyLimits (inp : Json) (independent : Bool := false) : Except String Unit := do
   validateCorpusConstants inp independent
+  let _ ← reqArr inp "impls" "corpus.input"
   let defs ← reqArr inp "definitions" "corpus.input"
   for d in defs do
     let scope ← reqField d "scope" "definition"

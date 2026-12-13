@@ -967,14 +967,27 @@ def runNegativeProbes (profile : String) (inp report manifest observation : Json
         probedRef.modify (·.insert fld)
   -- User warnings missing probe
   let probed1 ← probedRef.get
+  let lean0 := ((report.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]).getD 0 Json.null
   if !probed1.contains "userWarnings" then
     let obsWarns := match observation.getObjVal? "warnings" with | .ok (.arr xs) => xs | _ => #[]
     if obsWarns.any (fun w => warningCodes.contains ((w.getObjValAs? String "code").toOption.getD "")) then
       let stripped := obsWarns.filter (fun w => !warningCodes.contains ((w.getObjValAs? String "code").toOption.getD ""))
-      let lean := ((report.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]).getD 0 Json.null
-      match compareWarnings lean (observation.setObjVal! "warnings" (Json.arr stripped)) manifest entries with
+      match compareWarnings lean0 (observation.setObjVal! "warnings" (Json.arr stripped)) manifest entries with
       | .ok _ => throw (IO.userError "negative probe 'userWarnings' accepted missing user warning")
       | .error _ => probedRef.modify (·.insert "userWarnings")
+  -- Discovery phaseStop position probe
+  if !(← probedRef.get).contains "phasePosition" then
+    let pStops := (lean0.getObjVal? "phaseStops" >>= (·.getArr?)).toOption.getD #[]
+    if pStops.any (fun p => (p.getObjValAs? String "phase").toOption == some "discovery") then
+      let mutStops := pStops.map fun p =>
+        if (p.getObjValAs? String "phase").toOption == some "discovery" then
+          let nxt := (p.getObjVal? "next" >>= (·.getArr?)).toOption.getD #[]
+          p.setObjVal! "next" (Json.arr #[nxt[0]?.getD (Json.str ""), Json.str "1"])
+        else p
+      let obsMap ← IO.ofExcept (validateObservedBodies observation)
+      match compareStructure (lean0.setObjVal! "phaseStops" (Json.arr mutStops)) manifest obsMap with
+      | .ok _ => throw (IO.userError "negative probe 'phasePosition' accepted wrong discovery stop position")
+      | .error _ => probedRef.modify (·.insert "phasePosition")
   -- Exclusion negative probes
   if hasExcl then
     let exclArr := (manifest.getObjVal? "excluded" >>= (·.getArr?)).toOption.getD #[]
@@ -1003,6 +1016,25 @@ def runNegativeProbes (profile : String) (inp report manifest observation : Json
           match validateExclusions manifest (observation.setObjVal! "bodies" (Json.arr mutBodies)) with
           | .ok _ => throw (IO.userError s!"negative probe '{key}' accepted informative exclusion")
           | .error _ => probedRef.modify (·.insert key)
+    if !(← probedRef.get).contains "unknownExclusionReason" && !exclArr.isEmpty then
+      let e0 := exclArr[0]!
+      let r0 := (e0.getObjVal? "reasons" >>= (·.getArr?)).toOption.getD #[]
+      let mutExcl := exclArr.set! 0 (e0.setObjVal! "reasons" (Json.arr (r0.push (Json.str "outsideUnknown"))))
+      match validateExclusions (manifest.setObjVal! "excluded" (Json.arr mutExcl)) observation with
+      | .ok _ => throw (IO.userError "negative probe 'unknownExclusionReason' accepted unknown exclusion reason")
+      | .error _ => probedRef.modify (·.insert "unknownExclusionReason")
+    if !(← probedRef.get).contains "unknownOutsideReason" && !exclArr.isEmpty then
+      let defNm0 := (exclArr[0]!.getObjValAs? String "definition").toOption.getD ""
+      let defsArr := (manifest.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[]
+      let mutDefs := defsArr.map fun d =>
+        let sn := (d.getObjVal? "source" >>= (·.getObjValAs? String "name")).toOption.getD ""
+        if sn == defNm0 then
+          let outs := (d.getObjVal? "outside" >>= (·.getArr?)).toOption.getD #[]
+          d.setObjVal! "outside" (Json.arr (outs.push (Json.str "unsupported outside")))
+        else d
+      match validateExclusions (manifest.setObjVal! "definitions" (Json.arr mutDefs)) observation with
+      | .ok _ => throw (IO.userError "negative probe 'unknownOutsideReason' accepted unknown outside reason")
+      | .error _ => probedRef.modify (·.insert "unknownOutsideReason")
 
 /-- Expand an `interval-source-index` file recursively into concrete source file paths. -/
 partial def resolveSourceFiles (path : System.FilePath) : IO (Array System.FilePath) := do
@@ -1204,5 +1236,647 @@ and `interval-manifest` parity verification are implemented in the interval port
 -/
 def runIntervalCompare (_intervalDir _outDir : System.FilePath) : IO UInt32 := do
   throw (IO.userError "interval-compare is unported: requires interval-collect ('programs' source dir), full 10-directory evidence, and interval-manifest parity verification")
+
+-- ============================================================================
+-- Return-range evidence, stopped-independent check, and constant-memory
+-- real-source directory runner (`interval_artifacts.py` + `interval_source_compare.py`)
+-- ============================================================================
+
+def returnCountKeys : List String := ["nonTop", "top", "unsupported", "stopped", "otherType"]
+
+partial def baseKind (ty : Json) : Option String :=
+  if let .ok r := ty.getObjVal? "refined" then
+    match r.getObjVal? "base" with
+    | .ok b => baseKind b
+    | .error _ => none
+  else
+    match ty.getObjVal? "base" >>= (·.getObjValAs? String "name") with
+    | .ok nm => some nm
+    | .error _ => none
+
+def nonTopValue (val ty : Json) : Bool :=
+  if ty.isNull then false
+  else match baseKind ty with
+  | some "Boolean" =>
+    (val.getObjVal? "boolean").toOption != some (Json.arr #[Json.bool true, Json.bool true])
+  | some "Integer" =>
+    match val.getObjVal? "integer" with
+    | .ok rng => !isFullBounds "integer" rng
+    | .error _ => false
+  | some k =>
+    if widthBounds.any (·.1 == k) then
+      match val.getObjVal? "widths" >>= (·.getObjVal? k) with
+      | .ok rng => !isFullBounds k rng
+      | .error _ => false
+    else
+      (val.getObjValAs? Bool "nonIntegerOther").toOption != some true
+  | none =>
+    (val.getObjValAs? Bool "nonIntegerOther").toOption != some true
+
+def bodyReturnTypes (defRow : Json) : Except String (Array (String × Json)) := do
+  let bts ← reqArr defRow "bodyTypes" "manifest.definition"
+  if bts.isEmpty then throw "empty bodyTypes in manifest definition"
+  let root := bts[0]!
+  let rootDef ← reqStr root "definition" "bodyTypes[0]"
+  let rootTy ← reqField root "type" "bodyTypes[0]"
+  let entries ← reqArr defRow "correspondence" "manifest.definition"
+  let mut out : Array (String × Json) := #[(rootDef, rootTy)]
+  for i in [1:bts.size] do
+    let b := bts[i]!
+    let key ← reqStr b "definition" "bodyTypes[i]"
+    let bTy ← reqField b "type" "bodyTypes[i]"
+    let some (_, owner, _) := splitSeparateKey key
+      | throw s!"invalid separate body key in bodyTypes: {key}"
+    if h : owner < entries.size then
+      let expr := (entries[owner].getObjVal? "expression").toOption.getD Json.null
+      let mut res := if (expr.getObjVal? "lazyE").isOk then bTy else rootTy
+      if !(expr.getObjVal? "lazyE").isOk then
+        for j in [:owner + 1] do
+          if hj : j < entries.size then
+            let e := entries[j]
+            let node := (e.getObjVal? "expression").toOption.getD Json.null
+            if let .ok lam := node.getObjVal? "lam" then
+              let endIdx := parseNatField e "end"
+              if owner < endIdx then
+                if let .ok retTy := lam.getObjVal? "ret" then
+                  res := retTy
+      out := out.push (key, res)
+    else
+      throw s!"separate body owner {owner} out of correspondence range for {key}"
+  return out
+
+def returnComparison (val ty : Json) : Except String String := do
+  let cov ← reqField val "coverage" "value"
+  let reason? : Option String :=
+    if cov == Json.str "unsupported" then some "unsupported"
+    else if (cov.getObjVal? "stopped").isOk then some "stopped"
+    else none
+  if let some r := reason? then
+    let ri ← reqField val "returnedInteger" "value"
+    let rw ← reqField val "returnedWidths" "value"
+    if ri != Json.str "top" then
+      throw s!"conservative return range differs: returnedInteger={ri.compress}"
+    for (wk, _, _) in widthBounds do
+      if wk != "integer" then
+        if (rw.getObjVal? wk).toOption != some (Json.str "top") then
+          throw s!"conservative return range differs: returnedWidths.{wk}"
+    return r
+  match baseKind ty with
+  | some "Integer" =>
+    let iv ← reqField val "returnedInteger" "value"
+    return if iv == Json.str "top" then "top" else "nonTop"
+  | some k =>
+    if widthBounds.any (·.1 == k) then
+      let iv ← reqField (← reqField val "returnedWidths" "value") k "returnedWidths"
+      return if iv == Json.str "top" then "top" else "nonTop"
+    else
+      return "otherType"
+  | none => return "otherType"
+
+structure ReturnBuckets where
+  nonTop : Nat := 0
+  top : Nat := 0
+  unsupported : Nat := 0
+  stopped : Nat := 0
+  otherType : Nat := 0
+  deriving BEq, Repr, Inhabited
+
+def ReturnBuckets.inc (b : ReturnBuckets) (k : String) : ReturnBuckets :=
+  match k with
+  | "nonTop" => { b with nonTop := b.nonTop + 1 }
+  | "top" => { b with top := b.top + 1 }
+  | "unsupported" => { b with unsupported := b.unsupported + 1 }
+  | "stopped" => { b with stopped := b.stopped + 1 }
+  | _ => { b with otherType := b.otherType + 1 }
+
+def ReturnBuckets.add (a b : ReturnBuckets) : ReturnBuckets :=
+  { nonTop := a.nonTop + b.nonTop
+    top := a.top + b.top
+    unsupported := a.unsupported + b.unsupported
+    stopped := a.stopped + b.stopped
+    otherType := a.otherType + b.otherType }
+
+def ReturnBuckets.toJson (b : ReturnBuckets) : Json :=
+  Json.mkObj [
+    ("nonTop", Lean.toJson b.nonTop),
+    ("top", Lean.toJson b.top),
+    ("unsupported", Lean.toJson b.unsupported),
+    ("stopped", Lean.toJson b.stopped),
+    ("otherType", Lean.toJson b.otherType)
+  ]
+
+structure ComparisonEvidence where
+  nonBottomInformativeBodies : Nat := 0
+  informativeBottomBodies : Nat := 0
+  nonTopIndependentInputs : Nat := 0
+  userWarnings : Nat := 0
+  bodyReturns : ReturnBuckets := {}
+  independentReturns : ReturnBuckets := {}
+  deriving BEq, Repr, Inhabited
+
+def ComparisonEvidence.toJson (e : ComparisonEvidence) : Json :=
+  Json.mkObj [
+    ("nonBottomInformativeBodies", Lean.toJson e.nonBottomInformativeBodies),
+    ("informativeBottomBodies", Lean.toJson e.informativeBottomBodies),
+    ("nonTopIndependentInputs", Lean.toJson e.nonTopIndependentInputs),
+    ("userWarnings", Lean.toJson e.userWarnings),
+    ("bodyReturns", e.bodyReturns.toJson),
+    ("independentReturns", e.independentReturns.toJson)
+  ]
+
+def computeComparisonEvidence (manifest report observation : Json) : Except String ComparisonEvidence := do
+  let exclBodies ← validateExclusions manifest observation
+  let obsMap ← validateObservedBodies observation
+  validateCoverage manifest obsMap
+  let repInps ← reqArr report "inputs" "report"
+  let mut bodies : Array Json := #[]
+  let mut bodyNames : Std.HashSet String := {}
+  for row in repInps do
+    let bs ← reqArr row "bodies" "report.input"
+    for b in bs do
+      if (b.getObjValAs? Bool "comparisonEligible").toOption == some true then
+        let dn ← reqStr b "definition" "report.body"
+        if bodyNames.contains dn then throw s!"duplicate compared body '{dn}'"
+        bodyNames := bodyNames.insert dn
+        bodies := bodies.push b
+  let cmpCnt := parseNatField report "comparedCount"
+  if bodies.size != cmpCnt then
+    throw s!"compared body count {bodies.size} != comparedCount {cmpCnt}"
+  let manBodies ← reqArr manifest "bodies" "manifest"
+  let mut expSet : Std.HashSet String := {}
+  let mut informative : Nat := 0
+  let mut bottom : Nat := 0
+  for b in manBodies do
+    let dn ← reqStr b "definition" "manifest.body"
+    if (b.getObjValAs? Bool "analyzed").toOption == some true && !exclBodies.contains dn then
+      expSet := expSet.insert dn
+    if bodyNames.contains dn then
+      let isInf := (b.getObjValAs? Bool "informative").toOption == some true
+      let isBot := (b.getObjValAs? Bool "bottom").toOption == some true
+      if isInf then
+        informative := informative + 1
+        if isBot then bottom := bottom + 1
+  if bodyNames.size != expSet.size || !expSet.toList.all (bodyNames.contains ·) then
+    throw s!"compared body inventory differs for {(manifest.getObjValAs? String "input").toOption.getD ""}"
+  let infCnt := parseNatField report "informativeCount"
+  if informative != infCnt then
+    throw s!"informative count {informative} != report.informativeCount {infCnt}"
+  let mut entries : Std.HashMap String (Array Json) := {}
+  let mut retTypes : Std.HashMap String Json := {}
+  let manDefs ← reqArr manifest "definitions" "manifest"
+  for defRow in manDefs do
+    let outs := match defRow.getObjVal? "outside" with | .ok (.arr xs) => xs | _ => #[]
+    if outs.isEmpty then
+      let srcName ← reqStr (← reqField defRow "source" "manifest.def") "name" "manifest.def.source"
+      let corr ← reqArr defRow "correspondence" "manifest.def"
+      entries := entries.insert srcName corr
+      if let .ok (.arr embs) := defRow.getObjVal? "embedded" then
+        for emb in embs do
+          entries := entries.insert (← reqStr emb "name" "embedded") (← reqArr emb "correspondence" "embedded")
+      for (k, ty) in (← bodyReturnTypes defRow) do
+        retTypes := retTypes.insert k ty
+  let mut indCount : Nat := 0
+  let mut bRet : ReturnBuckets := {}
+  let mut iRet : ReturnBuckets := {}
+  for body in bodies do
+    let dn ← reqStr body "definition" "report.body"
+    let actual ← reqField body "actual" "report.body"
+    let retTy ← match retTypes[dn]? with
+      | some t => pure t
+      | none => throw s!"missing return type for {dn}"
+    bRet := bRet.inc (← returnComparison actual retTy)
+    if let .ok (.arr inds) := actual.getObjVal? "independent" then
+      let es ← match entries[dn]? with
+        | some xs => pure xs
+        | none => throw s!"missing correspondence for {dn}"
+      for child in inds do
+        let keyArr ← reqArr child "key" "independent"
+        if keyArr.size != 2 then throw "independent key must have 2 elements"
+        let cName ← keyArr[0]!.getStr?
+        let cPreStr ← keyArr[1]!.getStr?
+        if cName != dn then throw s!"independent key owner '{cName}' != '{dn}'"
+        let cPre ← parseNatStr cPreStr "independent.key"
+        if h : cPre < es.size then
+          let ent := es[cPre]
+          if (ent.getObjValAs? String "preorder").toOption != some cPreStr then
+            throw s!"independent preorder mismatch at {dn}:{cPreStr}"
+          let eTy := (ent.getObjVal? "type").toOption.getD Json.null
+          if nonTopValue child eTy then indCount := indCount + 1
+          iRet := iRet.inc (← returnComparison child retTy)
+        else
+          throw s!"independent preorder {cPre} out of bounds for {dn}"
+  let obsWarns := match observation.getObjVal? "warnings" with | .ok (.arr xs) => xs | _ => #[]
+  let mut userW : Nat := 0
+  for w in obsWarns do
+    if warningCodes.contains ((w.getObjValAs? String "code").toOption.getD "") then
+      userW := userW + 1
+  return {
+    nonBottomInformativeBodies := informative - bottom
+    informativeBottomBodies := bottom
+    nonTopIndependentInputs := indCount
+    userWarnings := userW
+    bodyReturns := bRet
+    independentReturns := iRet
+  }
+
+def checkStoppedIndependent (lean : Json) (obsMap : Std.HashMap String Json) : Except String Unit := do
+  let defName := ".many0"
+  let stop := Json.mkObj [("kind", Json.str "exceeded"), ("scope", Json.str "body"), ("resource", Json.str "operations")]
+  let expCov := Json.mkObj [("stopped", stop)]
+  let bodies ← reqArr lean "bodies" "lean"
+  let matching := bodies.filter fun b => (b.getObjValAs? String "definition").toOption == some defName
+  if matching.size != 1 then throw s!"checkStoppedIndependent: expected 1 body for {defName}, got {matching.size}"
+  let actual ← reqField matching[0]! "actual" "body"
+  let inds ← reqArr actual "independent" "body.actual"
+  let stoppedInds := inds.filter fun r => (r.getObjVal? "coverage" >>= (·.getObjVal? "stopped")).isOk
+  if stoppedInds.size != 1 then throw s!"checkStoppedIndependent: expected 1 stopped independent, got {stoppedInds.size}"
+  let saved := stoppedInds[0]!
+  if (actual.getObjVal? "coverage").toOption != some expCov || (saved.getObjVal? "coverage").toOption != some expCov then
+    throw "checkStoppedIndependent: coverage mismatch"
+  if (saved.getObjVal? "key").toOption != some (Json.arr #[Json.str defName, Json.str "248"]) then
+    throw "checkStoppedIndependent: saved key mismatch"
+  if (saved.getObjVal? "warnings").toOption != some (Json.arr #[]) then
+    throw "checkStoppedIndependent: saved warnings non-empty"
+  if (saved.getObjVal? "returnedInteger").toOption != some (Json.str "top") then
+    throw "checkStoppedIndependent: returnedInteger not top"
+  let rw ← reqField saved "returnedWidths" "saved"
+  for (wk, _, _) in widthBounds do
+    if wk != "integer" && (rw.getObjVal? wk).toOption != some (Json.str "top") then
+      throw s!"checkStoppedIndependent: returnedWidths.{wk} not top"
+  let some rustBody := obsMap[defName]? | throw s!"checkStoppedIndependent: missing observation for {defName}"
+  let rInds ← reqArr rustBody "independent" "rust.body"
+  let rStopped := rInds.filter fun r => (r.getObjVal? "stopped").toOption != some Json.null && (r.getObjVal? "stopped").isOk
+  if rStopped.size != 1 then throw s!"checkStoppedIndependent: expected 1 rust stopped independent, got {rStopped.size}"
+  let rc := rStopped[0]!
+  if (rc.getObjValAs? String "start").toOption != some "248" then
+    throw "checkStoppedIndependent: rust start mismatch"
+  let rHalt ← parseHalt (← reqStr rc "stopped" "rust.stopped")
+  if rHalt != stop then
+    throw "checkStoppedIndependent: rust stop mismatch"
+
+/-- Per-definition exclusion splitting writing full `source-analysis-<k>-definition-<i>.report.json` and `source-analysis-<k>.report.json`. -/
+def compareExcludingToDir (outDir : System.FilePath) (label profile : String)
+    (inp manifest observation : Json) (obs : Std.HashMap String Json) : IO Json := do
+  let _ ← IO.ofExcept (validateExclusions manifest observation)
+  let exclArr ← IO.ofExcept (reqArr manifest "excluded" "manifest")
+  let mut excludedNames : Std.HashSet String := {}
+  let mut excludedBodyCount : Nat := 0
+  for er in exclArr do
+    let dn ← IO.ofExcept (reqStr er "definition" "excluded")
+    let bs ← IO.ofExcept (reqArr er "bodies" "excluded")
+    excludedNames := excludedNames.insert dn
+    excludedBodyCount := excludedBodyCount + bs.size
+  let whole ← IO.ofExcept (reqField manifest "whole" "manifest")
+  if (whole.getObjVal? "stopped").toOption != some Json.null then
+    throw (IO.userError "excluded input has whole stop")
+  let rDefs := match whole.getObjVal? "remainingDefinitions" with | .ok (.arr xs) => xs | _ => #[]
+  let rMods := match whole.getObjVal? "remainingModules" with | .ok (.arr xs) => xs | _ => #[]
+  if !rDefs.isEmpty || !rMods.isEmpty then throw (IO.userError "excluded input has remaining definitions/modules")
+  let mods ← IO.ofExcept (reqArr inp "modules" "input")
+  let manDefs ← IO.ofExcept (reqArr manifest "definitions" "manifest")
+  let manBodies ← IO.ofExcept (reqArr manifest "bodies" "manifest")
+  let expBodiesAll ← IO.ofExcept (reqArr inp "expectedBodies" "input")
+  let initial ← IO.ofExcept (reqField inp "initial" "input")
+  let initBody ← IO.ofExcept (reqField initial "body" "input.initial")
+  let mut state : BudgetLedgerState := {}
+  let mut defCursor : Nat := 0
+  let mut allBodies : Array Json := #[]
+  let mut allProgress : Array Json := #[]
+  let mut compManifest : Array Json := #[]
+  let mut totalCompared : Nat := 0
+  let mut totalInformative : Nat := 0
+  let mut anyAccepted : Bool := false
+  let mut ledger : Array Json := #[]
+  let mut defReports : Array String := #[]
+  for mod in mods do
+    let modName ← IO.ofExcept (reqStr mod "name" "module")
+    state := state.enterModule
+    let modDefs ← IO.ofExcept (reqArr mod "definitions" "module")
+    while defCursor < manDefs.size do
+      let recJ := manDefs[defCursor]!
+      let src ← IO.ofExcept (reqField recJ "source" "manifest.def")
+      let recMod ← IO.ofExcept (reqStr src "module" "manifest.def.source")
+      if recMod != modName then break
+      defCursor := defCursor + 1
+      let defName ← IO.ofExcept (reqStr src "name" "manifest.def.source")
+      let before := state
+      let recMan ← IO.ofExcept (reqArr recJ "manifest" "manifest.def")
+      let mut recManSet : Std.HashSet String := {}
+      let mut unsupBodies : Nat := 0
+      for bKeyJ in recMan do
+        let bKey ← IO.ofExcept bKeyJ.getStr?
+        recManSet := recManSet.insert bKey
+        let some ob := obs[bKey]? | throw (IO.userError s!"missing observed body {bKey} in excluded input")
+        if (ob.getObjValAs? String "coverage").toOption != some "Prepared" then
+          throw (IO.userError s!"excluded input has stopped body {bKey}")
+        let usage ← IO.ofExcept (reqField ob "usage" "observed body")
+        state := state.applyBody (parseNatField usage "operations") (parseNatField usage "saved") (parseNatField usage "peak")
+        let bUnsup := (ob.getObjValAs? Bool "unsupported").toOption.getD false
+        let indUnsup := match ob.getObjVal? "independent" with
+          | .ok (.arr cs) => cs.any (fun c => (c.getObjValAs? Bool "unsupported").toOption == some true)
+          | _ => false
+        if bUnsup || indUnsup then unsupBodies := unsupBodies + 1
+      ledger := ledger.push (Json.mkObj [
+        ("definition", Json.str defName),
+        ("before", before.toUsageJson),
+        ("after", state.toUsageJson),
+        ("excluded", Json.bool (excludedNames.contains defName))
+      ])
+      if excludedNames.contains defName then continue
+      let some defJson := modDefs.find? (fun d => (d.getObjValAs? String "name").toOption == some defName)
+        | throw (IO.userError s!"definition {defName} missing from material module {modName}")
+      let beforeWhole := Json.mkObj [
+        ("operations", Json.str (toString (before.operations - 1))),
+        ("saved", Json.str (toString before.saved)),
+        ("peak", Json.str (toString before.peak))
+      ]
+      let singleExpBodies := expBodiesAll.filter fun eb =>
+        match (eb.getObjValAs? String "definition").toOption with
+        | some k => recManSet.contains k
+        | none => false
+      let singleCounts := Json.mkObj [
+        ("inputDefinitions", Json.str "1"),
+        ("unsupportedBodies", Json.str (toString unsupBodies)),
+        ("bodyBudgetExceeded", Json.str "0"),
+        ("unidentifiedBodies", Json.str "0"),
+        ("wholeBudgetSkipped", Json.str "0")
+      ]
+      let single := inp
+        |>.setObjVal! "modules" (Json.arr #[Json.mkObj [("name", Json.str modName), ("definitions", Json.arr #[defJson])]])
+        |>.setObjVal! "initial" (Json.mkObj [("body", initBody), ("whole", beforeWhole)])
+        |>.setObjVal! "expectedBodies" (Json.arr singleExpBodies)
+        |>.setObjVal! "expected" (Json.mkObj [
+          ("after", Json.mkObj [("body", initBody), ("whole", state.toUsageJson)]),
+          ("counts", singleCounts)
+        ])
+      let res ← IO.ofExcept (runAnalyzeSingle profile single)
+      let mut recInf : Nat := 0
+      for mb in manBodies do
+        if let .ok dn := mb.getObjValAs? String "definition" then
+          if recManSet.contains dn && (mb.getObjValAs? Bool "informative").toOption == some true then
+            recInf := recInf + 1
+      if !res.matched || res.accepted != (recInf > 0) then
+        throw (IO.userError s!"compareExcludingToDir mismatch on {defName}: matched={res.matched}, accepted={res.accepted}, recInf={recInf}")
+      if parseNatField res.report "excludedCount" != 0 || parseNatField res.report "phaseDepthCount" != 0 then
+        throw (IO.userError s!"compareExcludingToDir depth exclusion on {defName}")
+      let defRepName := s!"{label}-definition-{defReports.size}.report.json"
+      IO.FS.writeFile (outDir / defRepName) (res.report.compress ++ "\n")
+      defReports := defReports.push defRepName
+      if res.accepted then anyAccepted := true
+      let repInputs ← IO.ofExcept (reqArr res.report "inputs" "analyze report")
+      let rInp := repInputs[0]!
+      if (rInp.getObjVal? "manifest").toOption != some (Json.arr recMan) then
+        throw (IO.userError s!"included definition manifest differs for {defName}")
+      if let .ok (.arr bs) := rInp.getObjVal? "bodies" then allBodies := allBodies ++ bs
+      if let .ok (.arr ps) := rInp.getObjVal? "progress" then allProgress := allProgress ++ ps
+      compManifest := compManifest ++ recMan
+      totalCompared := totalCompared + parseNatField res.report "comparedCount"
+      totalInformative := totalInformative + parseNatField res.report "informativeCount"
+  if defCursor != manDefs.size then throw (IO.userError "source module order differs in compareExcludingToDir")
+  let wholeAfter ← IO.ofExcept (reqField whole "after" "manifest.whole")
+  if state.toUsageJson != wholeAfter then
+    throw (IO.userError s!"excluded input budget ledger differs: {state.toUsageJson.compress} != {wholeAfter.compress}")
+  let row := Json.mkObj [
+    ("name", ← IO.ofExcept (reqField inp "name" "input")),
+    ("manifest", ← IO.ofExcept (reqField manifest "manifest" "manifest")),
+    ("comparisonManifest", Json.arr compManifest),
+    ("excluded", Json.arr exclArr),
+    ("bodies", Json.arr allBodies),
+    ("progress", Json.arr allProgress),
+    ("phaseStops", Json.arr #[]),
+    ("bodyStops", Json.arr #[]),
+    ("remainingDefinitions", Json.arr #[]),
+    ("remainingModules", Json.arr #[]),
+    ("unproducedBodies", Json.arr #[])
+  ]
+  let result := Json.mkObj [
+    ("kind", Json.str "source-analysis-with-exclusions"),
+    ("matched", Json.bool true),
+    ("accepted", Json.bool anyAccepted),
+    ("comparedCount", Json.str (toString totalCompared)),
+    ("informativeCount", Json.str (toString totalInformative)),
+    ("excludedCount", Json.str "0"),
+    ("phaseDepthCount", Json.str "0"),
+    ("excludedDefinitions", Json.str (toString exclArr.size)),
+    ("excludedBodies", Json.str (toString excludedBodyCount)),
+    ("inputs", Json.arr #[row]),
+    ("budgetLedger", Json.arr ledger),
+    ("wholeAfter", wholeAfter),
+    ("definitionReports", toJson defReports)
+  ]
+  IO.FS.writeFile (outDir / s!"{label}.report.json") (result.compress ++ "\n")
+  return result
+
+/--
+Constant-memory lockstep runner for a single real-source interval directory
+(exact Lean counterpart of `tests/interval_source_compare.py:exercise`).
+Writes `source-analysis-<k>.report.json` and `source-analysis-summary.json` into `outDir`.
+-/
+def exerciseSourceDir (srcDir outDir : System.FilePath) (profile : String := "domain") : IO Json := do
+  IO.FS.createDirAll outDir
+  let manifestPath := srcDir / "interval-manifest.json"
+  let materialPath := srcDir / "interval-material.json"
+  let obsPath := srcDir / "interval-observations.json"
+  let obsFiles ← resolveSourceFiles obsPath
+  let manFiles ← resolveSourceFiles manifestPath
+  if obsFiles.size != manFiles.size then
+    throw (IO.userError s!"exerciseSourceDir ({srcDir}): shard count mismatch obs={obsFiles.size} man={manFiles.size}")
+  -- 1. Raw source validation (<=8 MiB chunked, preserving duplicate keys)
+  validateSourceFileRaw obsPath "interval-source-observations" 2 validateSourceObservations
+  validateSourceFileRaw manifestPath "interval-source-manifest" 1 validateSourceExclusions
+  -- 2. Lockstep constant-memory cursors over manifest, material, observations
+  let manCur ← openJsonArrayCursor manifestPath "inputs"
+  let matCur ← openJsonArrayCursor materialPath "inputs"
+  let obsCur ← openJsonArrayCursor obsPath "inputs"
+  let expectedLimits := Json.mkObj [
+    ("body", Json.mkObj [("operations", Json.str "100000"), ("items", Json.str "100000")]),
+    ("whole", Json.mkObj [("operations", Json.str "1000000"), ("items", Json.str "1000000")])
+  ]
+  let mut seenKeys : Std.HashSet String := {}
+  let probedRef ← IO.mkRef ({} : Std.HashSet String)
+  let mut checked : Nat := 0
+  let mut failed : Nat := 0
+  let mut compared : Nat := 0
+  let mut informative : Nat := 0
+  let mut depth : Nat := 0
+  let mut phaseDepth : Nat := 0
+  let mut noninteger : Nat := 0
+  let mut warnings : Nat := 0
+  let mut independent : Nat := 0
+  let mut parentCandidates : Nat := 0
+  let mut childCandidates : Nat := 0
+  let mut countsMap : Std.HashMap String Nat := {}
+  let mut excludedOut : Array Json := #[]
+  let mut unavailable : Array Json := #[]
+  let mut remaining : Array Json := #[]
+  let mut unproducedOut : Array Json := #[]
+  let mut stoppedMap : Std.HashMap (String × String) (Json × Nat) := {}
+  let mut bodyRet : ReturnBuckets := {}
+  let mut indRet : ReturnBuckets := {}
+  repeat do
+    let some mRow ← manCur.nextJson? | break
+    let grp ← IO.ofExcept (reqStr mRow "group" "manifest")
+    let nm ← IO.ofExcept (reqStr mRow "name" "manifest")
+    let gk := s!"{grp}\x00{nm}"
+    if seenKeys.contains gk then
+      throw (IO.userError s!"duplicate input ({grp}, {nm})")
+    seenKeys := seenKeys.insert gk
+    let checker ← IO.ofExcept (reqStr mRow "checker" "manifest")
+    if checker == "failed" then
+      let excl := match mRow.getObjVal? "excluded" with | .ok (.arr xs) => xs | _ => #[]
+      if !excl.isEmpty then throw (IO.userError s!"unchecked input has exclusions: ({grp}, {nm})")
+      failed := failed + 1
+      continue
+    let inpName ← IO.ofExcept (reqStr mRow "input" "manifest")
+    if checker != "succeeded" || (mRow.getObjValAs? Bool "enumerationComplete").toOption != some true then
+      throw (IO.userError s!"incomplete enumeration: {inpName}")
+    let some matRow ← matCur.nextJson? | throw (IO.userError s!"material ended before {inpName}")
+    let some obsRow ← obsCur.nextJson? | throw (IO.userError s!"observations ended before {inpName}")
+    if (matRow.getObjValAs? String "name").toOption != some inpName ||
+       (obsRow.getObjValAs? String "name").toOption != some inpName then
+      throw (IO.userError s!"input name alignment mismatch at {inpName}")
+    if (matRow.getObjVal? "limits").toOption != some expectedLimits then
+      throw (IO.userError s!"normal limits changed on {inpName}")
+    let exclBodies ← IO.ofExcept (validateExclusions mRow obsRow)
+    let obsMap ← IO.ofExcept (validateObservedBodies obsRow)
+    IO.ofExcept (validateCoverage mRow obsMap)
+    let entries ← IO.ofExcept (extractCorrespondence mRow)
+    let merged ← IO.ofExcept (mergeInputExpected matRow mRow obsRow obsMap entries exclBodies)
+    let mCounts ← IO.ofExcept (reqField mRow "counts" "manifest")
+    let expInf := parseNatField mCounts "informativeBodies"
+    let expAna := parseNatField mCounts "analyzedBodies"
+    let expExclB := parseNatField mCounts "excludedBodies"
+    let exclArr := match mRow.getObjVal? "excluded" with | .ok (.arr xs) => xs | _ => #[]
+    let stem := s!"source-analysis-{checked}"
+    let report ←
+      if !exclArr.isEmpty then
+        compareExcludingToDir outDir stem profile merged mRow obsRow obsMap
+      else
+        let cmp ← IO.ofExcept (runAnalyzeSingle profile merged)
+        IO.FS.writeFile (outDir / s!"{stem}.report.json") (cmp.report.compress ++ "\n")
+        if !cmp.matched then
+          throw (IO.userError s!"interval analysis mismatch on {inpName}: {cmp.report.compress}")
+        if cmp.accepted != (expInf > 0) then
+          throw (IO.userError s!"interval analysis acceptance mismatch on {inpName}: accepted={cmp.accepted}, expInf={expInf}")
+        pure cmp.report
+    let rExcl := parseNatField report "excludedCount"
+    let rPDepth := parseNatField report "phaseDepthCount"
+    let rCmp := parseNatField report "comparedCount"
+    let rInf := parseNatField report "informativeCount"
+    if rExcl != 0 || rPDepth != 0 then
+      throw (IO.userError s!"depth exclusion on {inpName}: excluded={rExcl}, phaseDepth={rPDepth}")
+    if rCmp != expAna - expExclB then
+      throw (IO.userError s!"comparedCount {rCmp} != {expAna} - {expExclB} on {inpName}")
+    if rInf != expInf then
+      throw (IO.userError s!"informativeCount {rInf} != {expInf} on {inpName}")
+    checked := checked + 1
+    compared := compared + rCmp
+    informative := informative + rInf
+    depth := depth + rExcl
+    phaseDepth := phaseDepth + rPDepth
+    if nm == "nonintegerMatch" then noninteger := noninteger + 1
+    for er in exclArr do
+      match er with
+      | .obj kvs => excludedOut := excludedOut.push (Json.mkObj (("input", Json.str inpName) :: kvs.toArray.toList))
+      | _ => pure ()
+    let repInputs ← IO.ofExcept (reqArr report "inputs" "report")
+    if repInputs.size != 1 then throw (IO.userError s!"expected 1 report input on {inpName}")
+    let lean := repInputs[0]!
+    if (lean.getObjValAs? String "name").toOption != some inpName then
+      throw (IO.userError s!"report input name mismatch on {inpName}")
+    IO.ofExcept (compareStructure lean mRow obsMap)
+    if inpName == "interval-budget:bodyBudget" then
+      IO.ofExcept (checkStoppedIndependent lean obsMap)
+    let actualW ← IO.ofExcept (compareWarnings lean obsRow mRow entries)
+    let ev ← IO.ofExcept (computeComparisonEvidence mRow report obsRow)
+    bodyRet := bodyRet.add ev.bodyReturns
+    indRet := indRet.add ev.independentReturns
+    if nm == "nonintegerMatch" then
+      let hasMatchE := entries.toList.any fun (_, rows) =>
+        rows.any fun e => (e.getObjVal? "expression" >>= (·.getObjVal? "matchE")).isOk
+      let leanBodies := (lean.getObjVal? "bodies" >>= (·.getArr?)).toOption.getD #[]
+      let noBodyWarns := leanBodies.all fun b =>
+        ((b.getObjVal? "actual" >>= (·.getObjVal? "warnings") >>= (·.getArr?)).toOption.getD #[]).isEmpty
+      if !hasMatchE || !noBodyWarns || !actualW.isEmpty || leanBodies.size != 1 then
+        throw (IO.userError s!"nonintegerMatch invariant violated on {inpName}")
+    warnings := warnings + actualW.size
+    let leanBodies := (lean.getObjVal? "bodies" >>= (·.getArr?)).toOption.getD #[]
+    for b in leanBodies do
+      if let .ok act := b.getObjVal? "actual" then
+        parentCandidates := parentCandidates + ((act.getObjVal? "warnings" >>= (·.getArr?)).toOption.getD #[]).size
+        for c in (act.getObjVal? "independent" >>= (·.getArr?)).toOption.getD #[] do
+          childCandidates := childCandidates + ((c.getObjVal? "warnings" >>= (·.getArr?)).toOption.getD #[]).size
+    for ps in (lean.getObjVal? "phaseStops" >>= (·.getArr?)).toOption.getD #[] do
+      let ph ← IO.ofExcept (reqStr ps "phase" "phaseStop")
+      let rsn ← IO.ofExcept (reqField ps "reason" "phaseStop")
+      let k := (ph, canonical rsn)
+      let prev := match stoppedMap[k]? with | some (_, c) => c | none => 0
+      stoppedMap := stoppedMap.insert k (rsn, prev + 1)
+    for rd in (lean.getObjVal? "remainingDefinitions" >>= (·.getArr?)).toOption.getD #[] do
+      remaining := remaining.push (Json.mkObj [("input", Json.str inpName), ("definition", rd)])
+    for rm in (lean.getObjVal? "remainingModules" >>= (·.getArr?)).toOption.getD #[] do
+      if let .arr modDefs := rm then
+        for d in modDefs do
+          remaining := remaining.push (Json.mkObj [("input", Json.str inpName), ("definition", d)])
+    for ub in (lean.getObjVal? "unproducedBodies" >>= (·.getArr?)).toOption.getD #[] do
+      match ub with
+      | .obj kvs => unproducedOut := unproducedOut.push (Json.mkObj (("input", Json.str inpName) :: kvs.toArray.toList))
+      | _ => pure ()
+    for (_, ob) in obsMap.toList do
+      independent := independent + ((ob.getObjVal? "independent" >>= (·.getArr?)).toOption.getD #[]).size
+    match mCounts with
+    | .obj kvs =>
+      for (k, v) in kvs.toArray do
+        let n := (v.getStr?.toOption >>= String.toNat?).getD 0
+        countsMap := countsMap.insert k (countsMap[k]?.getD 0 + n)
+    | _ => pure ()
+    for pr in (lean.getObjVal? "progress" >>= (·.getArr?)).toOption.getD #[] do
+      if (pr.getObjValAs? Bool "discoveryComplete").toOption == some false then
+        unavailable := unavailable.push (Json.mkObj [
+          ("input", Json.str inpName),
+          ("definition", (pr.getObjVal? "definition").toOption.getD Json.null),
+          ("discoveryStarted", (pr.getObjVal? "discoveryStarted").toOption.getD Json.null),
+          ("discoveryComplete", (pr.getObjVal? "discoveryComplete").toOption.getD Json.null),
+          ("pending", (pr.getObjVal? "pending").toOption.getD Json.null)
+        ])
+    runNegativeProbes profile merged report mRow obsRow entries probedRef
+  if (← matCur.nextJson?).isSome || (← obsCur.nextJson?).isSome then
+    throw (IO.userError s!"exerciseSourceDir ({srcDir}): extra trailing material or observations rows")
+  if checked == 0 || informative == 0 then
+    throw (IO.userError s!"exerciseSourceDir ({srcDir}): empty or allTop real source collection")
+  let countsJson := Json.mkObj ((countsMap.toList.toArray.qsort (fun a b => a.1 < b.1)).toList.map fun (k, v) => (k, toJson v))
+  let phaseStopsArr := (stoppedMap.toList.toArray.qsort (fun a b =>
+    if a.1.1 != b.1.1 then a.1.1 < b.1.1 else a.1.2 < b.1.2)).map fun ((ph, _), (rsn, cnt)) =>
+    Json.mkObj [("phase", Json.str ph), ("reason", rsn), ("count", toJson cnt)]
+  let negCases := (← probedRef.get).toList.toArray.qsort (· < ·)
+  let nonBotInf := countsMap["informativeBodies"]?.getD 0 - countsMap["bottomBodies"]?.getD 0
+  let summary := Json.mkObj [
+    ("kind", Json.str "real-source-analysis"),
+    ("counts", countsJson),
+    ("inputs", toJson checked),
+    ("checkerFailed", toJson failed),
+    ("comparedBodies", Json.str (toString compared)),
+    ("informativeBodies", Json.str (toString informative)),
+    ("depthExcluded", Json.str (toString depth)),
+    ("phaseDepth", Json.str (toString phaseDepth)),
+    ("excluded", Json.arr excludedOut),
+    ("incompleteDiscovery", Json.arr unavailable),
+    ("independentInputs", toJson independent),
+    ("userWarnings", toJson warnings),
+    ("parentCandidates", toJson parentCandidates),
+    ("independentCandidates", toJson childCandidates),
+    ("phaseStops", Json.arr phaseStopsArr),
+    ("notStartedDefinitions", Json.arr remaining),
+    ("unproducedBodies", Json.arr unproducedOut),
+    ("nonintegerMatchInputs", toJson noninteger),
+    ("nonBottomInformativeBodies", toJson nonBotInf),
+    ("negativeCases", toJson negCases),
+    ("rustLeanMatched", Json.bool true),
+    ("vmCompared", Json.bool false),
+    ("bodyReturns", bodyRet.toJson),
+    ("independentReturns", indRet.toJson)
+  ]
+  writePretty (outDir / "source-analysis-summary.json") summary
+  return summary
 
 end FormalSuite.Interval.Compare

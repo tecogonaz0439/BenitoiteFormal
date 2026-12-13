@@ -878,37 +878,46 @@ private def finalizeGenerated (source : String) : Except String String := do
 /--
 Generate or verify (`--check`) `CertificateDraftCheck.lean` and `CertificateDraftInfer.lean`
 with exact byte-for-byte parity against `generate_certificate_scan.py`.
+Optional `surfaceDirOverride?` overrides the surface source directory (used to verify that
+mutations to `CheckInfer.lean` are rejected by replacement count).
 -/
-def runGenCertScan (roots : RepoRoots) (checkOnly : Bool) : IO UInt32 := do
-  let surfaceDir := roots.formal / "Benitoite" / "Release" / "Refinement" / "Surface"
+def runGenCertScan (roots : RepoRoots) (checkOnly : Bool)
+    (surfaceDirOverride? : Option System.FilePath := none) : IO UInt32 := do
+  let surfaceDir := surfaceDirOverride?.getD (roots.formal / "Benitoite" / "Release" / "Refinement" / "Surface")
   let readSrc (name : String) : IO String :=
     IO.FS.readFile (surfaceDir / s!"{name}.lean")
-  let checkRaw ← generateDraftCheck readSrc
-  let inferRaw ← generateDraftInfer readSrc
-  let files := [
-    ("CertificateDraftCheck.lean", ← IO.ofExcept (finalizeGenerated checkRaw)),
-    ("CertificateDraftInfer.lean", ← IO.ofExcept (finalizeGenerated inferRaw))
-  ]
-  for (name, generated) in files do
-    let path := surfaceDir / name
+  try
+    let checkRaw ← generateDraftCheck readSrc
+    let inferRaw ← generateDraftInfer readSrc
+    let files := [
+      ("CertificateDraftCheck.lean", ← IO.ofExcept (finalizeGenerated checkRaw)),
+      ("CertificateDraftInfer.lean", ← IO.ofExcept (finalizeGenerated inferRaw))
+    ]
+    for (name, generated) in files do
+      let path := surfaceDir / name
+      if checkOnly then
+        let existing ← IO.FS.readFile path
+        if existing != generated then
+          let eLines := (existing.splitOn "\n").toArray
+          let gLines := (generated.splitOn "\n").toArray
+          let mut diffLine : Nat := 0
+          while diffLine < min eLines.size gLines.size && eLines[diffLine]! == gLines[diffLine]! do
+            diffLine := diffLine + 1
+          let ePreview := if diffLine < eLines.size then eLines[diffLine]! else "<EOF>"
+          let gPreview := if diffLine < gLines.size then gLines[diffLine]! else "<EOF>"
+          throw (IO.userError s!"{name} differs from generated rules at line {diffLine + 1}:\n  existing:  {ePreview}\n  generated: {gPreview}")
+      else
+        IO.FS.writeFile path generated
     if checkOnly then
-      let existing ← IO.FS.readFile path
-      if existing != generated then
-        -- Find first differing line for clear diagnostics
-        let eLines := (existing.splitOn "\n").toArray
-        let gLines := (generated.splitOn "\n").toArray
-        let mut diffLine : Nat := 0
-        while diffLine < min eLines.size gLines.size && eLines[diffLine]! == gLines[diffLine]! do
-          diffLine := diffLine + 1
-        let ePreview := if diffLine < eLines.size then eLines[diffLine]! else "<EOF>"
-        let gPreview := if diffLine < gLines.size then gLines[diffLine]! else "<EOF>"
-        throw (IO.userError s!"{name} differs from generated rules at line {diffLine + 1}:\n  existing:  {ePreview}\n  generated: {gPreview}")
+      IO.println "certificate scan rules: byte-for-byte identical to generated rules (CertificateDraftCheck.lean, CertificateDraftInfer.lean)"
     else
-      IO.FS.writeFile path generated
-  if checkOnly then
-    IO.println "certificate scan rules: byte-for-byte identical to generated rules (CertificateDraftCheck.lean, CertificateDraftInfer.lean)"
-  else
-    IO.println "certificate scan rules: regenerated CertificateDraftCheck.lean and CertificateDraftInfer.lean"
-  return 0
+      IO.println "certificate scan rules: regenerated CertificateDraftCheck.lean and CertificateDraftInfer.lean"
+    return 0
+  catch e =>
+    if checkOnly then
+      (← IO.getStderr).putStrLn s!"gen-cert-scan: {e}"
+      return 1
+    else
+      throw e
 
 end FormalPlan.CertScanGen

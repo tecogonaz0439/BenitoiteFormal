@@ -767,15 +767,15 @@ def verifyBundleManifest (bundleDir : System.FilePath) (expectedProcessorSourceD
       throw (IO.userError s!"bundle file tampered ({entry.path}): expected {entry.bytes}/{entry.sha256}, actual {sz}/{sha}")
   return (manifest, manifest.semanticDigest)
 
-/-- Build an `ExecutionPlan` for `profile` ("fast" or "full") and preview CAS cache hits. -/
+/-- Build an `ExecutionPlan` for `profile` ("fast", "local", or "full") and preview CAS cache hits. -/
 def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.FilePath)
     (storeDir : System.FilePath) (proofCfg : ProofConfig := {})
     (expectedDiffFile : Option System.FilePath := none) (surfaceShardSize : Nat := 64) :
     IO (ExecutionPlan × Nat) := do
-  if profile != "fast" && profile != "full" then
-    throw (IO.userError s!"unknown profile '{profile}' (expected 'fast' or 'full')")
-  if profile == "full" && bundleDir.isNone then
-    throw (IO.userError "plan --profile full requires --bundle <dir>")
+  if profile != "fast" && profile != "local" && profile != "full" then
+    throw (IO.userError s!"unknown profile '{profile}' (expected 'fast', 'local', or 'full')")
+  if (profile == "full" || profile == "local") && bundleDir.isNone then
+    throw (IO.userError s!"plan --profile {profile} requires --bundle <dir>")
   let absStore ← toAbsPath storeDir
   let absBundle? ← match bundleDir with
     | some p => pure (some (← toAbsPath p))
@@ -868,9 +868,14 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
   let isoRoot := storeDir / "isolated-proc"
   IO.FS.createDirAll isoRoot
   let shortDig := (expectedDigest.take 16).toString
-  let slotName := match slot? with
-    | some s => s!"{shortDig}-{s}"
-    | none => shortDig
+  let slotName ← match slot? with
+    | some s =>
+      let validSlot := !s.isEmpty && s.toList.all fun c =>
+        ('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9') || c == '-'
+      if !validSlot then
+        throw (IO.userError s!"invalid isolated worktree slot name (must match [a-z0-9-]+): {s}")
+      pure s!"{shortDig}-{s}"
+    | none => pure shortDig
   let dst := isoRoot / slotName
   let marker := dst / ".closure-digest"
   let lockPath := isoRoot / s!"{slotName}.lock"

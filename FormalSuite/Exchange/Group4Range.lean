@@ -542,7 +542,10 @@ Exact port of `scripts/check/formal_plan.py` `_budget_whole_part` + `_budget_who
 def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath outDir : System.FilePath)
     (timeoutSec : Nat := 600) : IO Unit := do
   IO.FS.createDirAll outDir
-  let allExps ← loadExpectations expectationsPath (some roots)
+  -- Approval decision document existence on disk is checked by the dedicated `check-evidence`
+  -- stage (whose TaskKey binds those documents), keeping this stage strictly within its sandbox inputs.
+  let _ := roots
+  let allExps ← loadExpectations expectationsPath none
   let expectedRows ← IO.ofExcept (filterExpectationsForRowKeys allExps #[budgetWholeRowKey])
   let srcDir := wholeBudgetDir / "source"
   let atEntryDir := wholeBudgetDir / "at-entry"

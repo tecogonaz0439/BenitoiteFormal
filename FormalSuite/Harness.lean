@@ -202,8 +202,8 @@ private def runWithWallTimeout (exe : System.FilePath) (args : Array String) (ti
     stdin := .null
     stdout := .piped
     stderr := .piped
+    setsid := true
   }
-  let pid := child.pid.toNat
   let outTask ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let errTask ← IO.asTask (prio := .dedicated) child.stderr.readToEnd
   let doneRef ← IO.mkRef false
@@ -214,7 +214,7 @@ private def runWithWallTimeout (exe : System.FilePath) (args : Array String) (ti
       let now ← IO.monoMsNow
       if now - t0 > limitMs then
         timedOutRef.set true
-        let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString pid] }
+        try child.kill catch _ => pure ()
         break
       IO.sleep 100
   let code ← child.wait

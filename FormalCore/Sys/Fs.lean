@@ -42,8 +42,9 @@ def copyFile (src dst : System.FilePath) : IO Unit := do
 def hardlinkOrCopy (src dst : System.FilePath) : IO Unit := do
   if let some p := dst.parent then IO.FS.createDirAll p
   if (← dst.pathExists) then IO.FS.removeFile dst
-  let out ← IO.Process.output { cmd := "ln", args := #[src.toString, dst.toString] }
-  if out.exitCode != 0 then
+  try
+    IO.FS.hardLink src dst
+  catch _ =>
     copyFile src dst
 
 /-- Copy a directory tree without symlinks, using hardlinks when possible. -/

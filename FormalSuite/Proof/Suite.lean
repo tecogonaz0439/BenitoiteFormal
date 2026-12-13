@@ -497,18 +497,23 @@ def runListValueLength (roots : FormalCore.Repo.Roots.RepoRoots) (cliExe : Syste
           continue
       let rustSt := (rep.getObjVal? "rust").toOption.bind (fun r => (r.getObjValAs? String "status").toOption) |>.getD ""
       let leanSt := (rep.getObjVal? "lean").toOption.bind (fun r => (r.getObjValAs? String "status").toOption) |>.getD ""
-      let mut provedStatuses : Array String := #[]
-      if let .ok prf := rep.getObjVal? "proof" then
-        if let .ok (.arr rds) := prf.getObjVal? "rounds" then
-          for rd in rds do
-            if let .ok (.arr sums) := rd.getObjVal? "responseSummaries" then
-              for row in sums do
-                provedStatuses := provedStatuses.push ((row.getObjValAs? String "status").toOption.getD "")
+      let proofRes : Except String (Array String) := do
+        let prf ← reqField rep "proof" s!"{nm}"
+        let rds ← reqArr prf "rounds" s!"{nm}.proof"
+        let mut sts : Array String := #[]
+        for rd in rds do
+          let sums ← reqArr rd "responseSummaries" s!"{nm}.proof.rounds"
+          for row in sums do
+            sts := sts.push (← reqStr row "status" s!"{nm}.proof.rounds.responseSummaries")
+        return sts
+      let (proofValid, provedStatuses, proofErr) := match proofRes with
+        | .ok sts => (true, sts, "")
+        | .error e => (false, #[], e)
       let allProved := provedStatuses.all (· == "proved")
       let exchangedOk := !exchanged.contains nm || !provedStatuses.isEmpty
-      let ok := res.exitCode == 0 && rustSt == "accepted" && leanSt == "accepted" && allProved && exchangedOk
+      let ok := res.exitCode == 0 && rustSt == "accepted" && leanSt == "accepted" && proofValid && allProved && exchangedOk
       if !ok then
-        failures := failures.push s!"{nm}: exit={res.exitCode} rust={rustSt} lean={leanSt} proved={provedStatuses.toList} exchangedOk={exchangedOk}"
+        failures := failures.push s!"{nm}: exit={res.exitCode} rust={rustSt} lean={leanSt} proofValid={proofValid} ({proofErr}) proved={provedStatuses.toList} exchangedOk={exchangedOk}"
       IO.println s!"{nm} {res.exitCode} {rustSt} {leanSt}"
       caseResults := caseResults.push (Json.mkObj [
         ("name", Json.str nm),

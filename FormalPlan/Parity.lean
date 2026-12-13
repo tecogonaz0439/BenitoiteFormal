@@ -1314,12 +1314,14 @@ private def runRustStageParity (roots : RepoRoots) (stage kind : String)
   let pyExit ← IO.ofExcept (reqField pyJ "exitCode" "py rust")
   let pyTests ← IO.ofExcept (reqNat pyJ "passedTests" "py rust")
   let pyTestNames : Array String ← IO.ofExcept (fromJson? (← IO.ofExcept (reqField pyJ "testNames" "py rust")))
-  -- Lean side: run exact `Catalog` command inside an isolated processor worktree + `Prepare.verifyCargoTestOutput` (if rust-test)
+  -- Lean side: run exact `Catalog` command inside an isolated processor worktree + `Prepare.verifyCargoTestOutput` (if rust-test).
+  -- Cargo test stages use a dedicated parity slot and re-verify/clean that slot after running so shared read-only worktrees are untouched.
   let isoStore : System.FilePath ← match storeOpt? with
     | some st => toAbsPath st
     | none => pure (absOut / "iso-store")
   let (procDig, procFps) ← rustWorkspaceClosure roots.processor
-  let isoProcDir ← Prepare.ensureIsolatedProcessorWorktree roots.processor isoStore procDig procFps
+  let slot? : Option String := if spec.verifyCargoTests then some s!"parity-{stage}" else none
+  let isoProcDir ← Prepare.ensureIsolatedProcessorWorktree roots.processor isoStore procDig procFps slot?
   let leanProc ← runSimple {
     cmd := spec.cmdTemplate
     args := spec.argsTemplate.toArray
@@ -1331,6 +1333,8 @@ private def runRustStageParity (roots : RepoRoots) (stage kind : String)
       ("BENITOITE_FORMAL_REPO", some roots.formal.toString)
     ]
   }
+  if spec.verifyCargoTests then
+    let _ ← Prepare.ensureIsolatedProcessorWorktree roots.processor isoStore procDig procFps slot?
   let leanCombined := leanProc.stdout ++ "\n" ++ leanProc.stderr
   IO.FS.writeFile (absOut / "lean.log") leanCombined
   let (leanPassed, leanTests) :=
@@ -2023,24 +2027,41 @@ private def runGroup3StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "gate_ok = (p.returncode == 0)\n" ++
       "gate_err = ''\n" ++
       "captured_expected = None\n" ++
-      "def _tracer(frame, event, arg):\n" ++
-      "  global captured_expected\n" ++
-      "  if frame.f_code.co_name == 'check_program_desugar' and event in ('return', 'exception'):\n" ++
-      "    if 'expected' in frame.f_locals: captured_expected = frame.f_locals['expected']\n" ++
-      "  return _tracer\n" ++
+      "outs = json.loads((sc / 'outside-inputs.json').read_bytes())\n" ++
+      "if stage == 'program-desugar':\n" ++
+      "  import runpy as _runpy\n" ++
+      "  _cn = _runpy.run_path(str(formal / 'exchange/desugar_export/check_named.py'))\n" ++
+      "  _man = _cn['read'](_cn['MANIFEST'])\n" ++
+      "  _progs = _man['programs']\n" ++
+      "  _rem = {(r['group'], r['input']): sorted(r['names']) for r in outs.get('inputs', []) if r.get('names')}\n" ++
+      "  _exp = {}\n" ++
+      "  for _grp in ('golden', 'random'):\n" ++
+      "    _defs = dict(matched=0, mismatched=0, outside=0, excluded=0)\n" ++
+      "    _inps = dict(_defs)\n" ++
+      "    for _e in _progs:\n" ++
+      "      if _e['group'] != _grp: continue\n" ++
+      "      if (_e['group'], _e['name']) in _rem:\n" ++
+      "        _inps['outside'] += 1\n" ++
+      "        _defs['outside'] += _e['definitions']\n" ++
+      "        continue\n" ++
+      "      _sc = _e['scopes']\n" ++
+      "      _o = _sc.get('outOfScope', 0)\n" ++
+      "      _defs['outside'] += _o\n" ++
+      "      _defs['matched'] += _e['definitions'] - _o\n" ++
+      "      if _e.get('excluded'): _inps['excluded'] += 1\n" ++
+      "      elif _o or not _e['definitions']: _inps['outside'] += 1\n" ++
+      "      else: _inps['matched'] += 1\n" ++
+      "    _exp[_grp] = dict(programs=_inps, definitions=_defs)\n" ++
+      "  captured_expected = _exp\n" ++
       "if gate_ok:\n" ++
       "  try:\n" ++
-      "    if stage == 'program-desugar': sys.settrace(_tracer)\n" ++
       "    fp._check_gate(stage, work, child)\n" ++
       "  except Exception as e:\n" ++
       "    gate_ok = False\n" ++
       "    gate_err = str(e)\n" ++
-      "  finally:\n" ++
-      "    sys.settrace(None)\n" ++
       "else:\n" ++
       "  gate_err = f'exit {p.returncode}'\n" ++
       "out = json.loads(rep.read_bytes()) if rep.is_file() else {}\n" ++
-      "outs = json.loads((sc / 'outside-inputs.json').read_bytes())\n" ++
       "for r in ('corpus', 'builtins', 'stdlib', 'coverage'):\n" ++
       "  f = sc / f'named-programs-{r}.json'\n" ++
       "  if f.exists(): f.unlink()\n" ++
@@ -2113,14 +2134,17 @@ private def runGroup3StageParity (roots : RepoRoots) (suiteExe : System.FilePath
 
   -- 9. Per-input sharded stages (`desugar`, `builtins`, `coverage-program`)
   --    Mixed sample MUST include normal + excluded + p1Outside + emptyCoverage inputs + full-corpus inventory!
+  --    Substantive `passed` is computed independently on both sides from the sample classification:
+  --    every normal input must be `matched`, and mismatches must be confined to the sampled excluded/outside/empty inputs.
   if stage == "desugar" || stage == "builtins" || stage == "coverage-program" then
     let pyWork := absOut / "py-shard"
     IO.FS.createDirAll pyWork
     let filterFile := absOut / "filter-keys.txt"
+    let classFile := absOut / "sample-classes.json"
     let pyScript :=
       "import json, runpy, sys\n" ++
       "from pathlib import Path\n" ++
-      "formal, stage, desugar, py_work, filter_file = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5])\n" ++
+      "formal, stage, desugar, py_work, filter_file, class_file = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]), Path(sys.argv[6])\n" ++
       "sys.path.insert(0, str(formal / 'scripts' / 'check'))\n" ++
       "import formal_plan as fp\n" ++
       "p1 = runpy.run_path(str(formal / 'tests/p1_scope.py'))\n" ++
@@ -2160,7 +2184,11 @@ private def runGroup3StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "picked = []\n" ++
       "for k in normal_g + normal_r + excl_k + out_k + empty_k:\n" ++
       "  if k not in picked: picked.append(k)\n" ++
+      "exp_mis_pairs = set(excl_k + out_k + (empty_k if stage == 'coverage-program' else []))\n" ++
+      "normal_strs = sorted(f'{g}/{n}' for g, n in picked if (g, n) not in exp_mis_pairs)\n" ++
+      "exp_mis_strs = sorted(f'{g}/{n}' for g, n in picked if (g, n) in exp_mis_pairs)\n" ++
       "filter_file.write_text('\\n'.join(f'{g}/{n}' for g, n in picked) + '\\n')\n" ++
+      "class_file.write_text(json.dumps({'normal': normal_strs, 'expectedMismatch': exp_mis_strs}, indent=2) + '\\n')\n" ++
       "keys = [dict(group=g, input=n) for g, n in picked]\n" ++
       "roles = ('coverage', 'builtins') if stage == 'coverage-program' else ('corpus', 'builtins', 'stdlib')\n" ++
       "sources = []\n" ++
@@ -2177,15 +2205,24 @@ private def runGroup3StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "items = sorted([{'group': r['key']['group'], 'name': r['key']['input'], 'comparison': r['comparison'], 'leanStatus': r['lean']['status']} for r in rows_out], key=lambda x: (x['group'], x['name']))\n" ++
       "matched = sum(1 for x in items if x['comparison'] == 'matched')\n" ++
       "mismatched = len(items) - matched\n" ++
+      "normal_set, exp_mis_set = set(normal_strs), set(exp_mis_strs)\n" ++
+      "py_passed = (len(normal_set) > 0 and len(items) == len(picked) and all((x['comparison'] == 'matched') if f\"{x['group']}/{x['name']}\" in normal_set else (f\"{x['group']}/{x['name']}\" in exp_mis_set and x['comparison'] != 'matched') for x in items))\n" ++
       "inv = {'total': inv_total, 'excluded': inv_excl, 'p1Outside': inv_out, 'emptyCoverage': inv_empty_cov}\n" ++
-      "print(json.dumps({'counts': {'matched': matched, 'mismatched': mismatched}, 'inventory': inv, 'items': items}))\n"
+      "print(json.dumps({'passed': py_passed, 'counts': {'matched': matched, 'mismatched': mismatched}, 'inventory': inv, 'items': items}))\n"
     let pyR ← runSimple {
       cmd := "python3",
-      args := #["-B", "-c", pyScript, roots.formal.toString, stage, srcDesugar.toString, pyWork.toString, filterFile.toString],
+      args := #["-B", "-c", pyScript, roots.formal.toString, stage, srcDesugar.toString, pyWork.toString, filterFile.toString, classFile.toString],
       cwd := some roots.formal, env := baseEnv
     }
     if pyR.exitCode != 0 then throw (IO.userError s!"parity-check [{stage}]: python shard failed: {pyR.stderr}")
     let pyJ ← IO.ofExcept (parseStrict pyR.stdout)
+    let clsJ ← readFileStrict classFile
+    let normalArr ← IO.ofExcept (reqArr clsJ "normal" "sample-classes")
+    let expMisArr ← IO.ofExcept (reqArr clsJ "expectedMismatch" "sample-classes")
+    let mut normalSet : Std.HashSet String := {}
+    for x in normalArr do normalSet := normalSet.insert (← IO.ofExcept x.getStr?)
+    let mut expMisSet : Std.HashSet String := {}
+    for x in expMisArr do expMisSet := expMisSet.insert (← IO.ofExcept x.getStr?)
     let leanRepP := leanOut / "report.json"
     let leanR ← runSimple {
       cmd := suiteExe.toString,
@@ -2199,35 +2236,52 @@ private def runGroup3StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       throw (IO.userError s!"parity-check [{stage}]: Lean program-shard failed (exit {leanR.exitCode}): {leanR.stderr}")
     applyLeanMutation leanOut mutateLean?
     let leanRaw ← readFileStrict leanRepP
-    let leanItems := match leanRaw.getObjVal? "items" with
-      | .ok (.arr xs) =>
-        let norm := xs.map fun x => Json.mkObj [
-          ("group", (x.getObjVal? "group").toOption.getD Json.null),
-          ("name", (x.getObjVal? "name").toOption.getD Json.null),
-          ("comparison", (x.getObjVal? "comparison").toOption.getD Json.null),
-          ("leanStatus", (x.getObjVal? "leanStatus").toOption.getD Json.null)
-        ]
-        norm.qsort (fun a b =>
-          let ga := (a.getObjValAs? String "group").toOption.getD ""
-          let gb := (b.getObjValAs? String "group").toOption.getD ""
-          let na := (a.getObjValAs? String "name").toOption.getD ""
-          let nb := (b.getObjValAs? String "name").toOption.getD ""
-          ga < gb || (ga == gb && na < nb))
-      | _ => #[]
-    let leanInvRaw := (leanRaw.getObjVal? "inventory").toOption.getD Json.null
+    let leanOkFlag ← IO.ofExcept (reqBool leanRaw "ok" s!"{stage}.lean")
+    let leanErrsArr ← IO.ofExcept (reqArr leanRaw "errors" s!"{stage}.lean")
+    let leanCountsObj ← IO.ofExcept (reqField leanRaw "counts" s!"{stage}.lean")
+    let leanMatchedCnt ← IO.ofExcept (reqNat leanCountsObj "matched" s!"{stage}.lean.counts")
+    let leanMismatchedCnt ← IO.ofExcept (reqNat leanCountsObj "mismatched" s!"{stage}.lean.counts")
+    let leanInvRaw ← IO.ofExcept (reqField leanRaw "inventory" s!"{stage}.lean")
+    let leanInvTotal ← IO.ofExcept (reqNat leanInvRaw "total" s!"{stage}.lean.inventory")
+    let leanInvExcl ← IO.ofExcept (reqNat leanInvRaw "excluded" s!"{stage}.lean.inventory")
+    let leanInvOut ← IO.ofExcept (reqNat leanInvRaw "p1Outside" s!"{stage}.lean.inventory")
+    let leanInvEmp ← IO.ofExcept (reqNat leanInvRaw "emptyCoverage" s!"{stage}.lean.inventory")
+    let leanItemsRaw ← IO.ofExcept (reqArr leanRaw "items" s!"{stage}.lean")
+    let mut parsedItems : Array (String × String × String × String) := Array.mkEmpty leanItemsRaw.size
+    for x in leanItemsRaw do
+      let g ← IO.ofExcept (reqStr x "group" s!"{stage}.lean.items")
+      let n ← IO.ofExcept (reqStr x "name" s!"{stage}.lean.items")
+      let cmp ← IO.ofExcept (reqStr x "comparison" s!"{stage}.lean.items")
+      let lst ← IO.ofExcept (reqStr x "leanStatus" s!"{stage}.lean.items")
+      parsedItems := parsedItems.push (g, n, cmp, lst)
+    let sortedItems := parsedItems.qsort fun a b =>
+      a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)
+    let leanItems := sortedItems.map fun (g, n, cmp, lst) => Json.mkObj [
+      ("group", Json.str g), ("name", Json.str n),
+      ("comparison", Json.str cmp), ("leanStatus", Json.str lst)
+    ]
+    let actualMatched := (sortedItems.filter fun it => it.2.2.1 == "matched").size
+    let actualMismatched := sortedItems.size - actualMatched
+    let allItemsClassifiedOk := sortedItems.all fun (g, n, cmp, _) =>
+      let k := s!"{g}/{n}"
+      if normalSet.contains k then cmp == "matched"
+      else expMisSet.contains k && cmp != "matched"
+    let okFieldConsistent := leanOkFlag == (leanMismatchedCnt == 0 && leanErrsArr.isEmpty && leanMatchedCnt > 0)
+    let countsConsistent := actualMatched == leanMatchedCnt && actualMismatched == leanMismatchedCnt && leanErrsArr.size == leanMismatchedCnt
+    let leanPassed := !normalSet.isEmpty && sortedItems.size == normalSet.size + expMisSet.size &&
+      allItemsClassifiedOk && okFieldConsistent && countsConsistent
     let leanInv := Json.mkObj [
-      ("total", (leanInvRaw.getObjVal? "total").toOption.getD Json.null),
-      ("excluded", (leanInvRaw.getObjVal? "excluded").toOption.getD Json.null),
-      ("p1Outside", (leanInvRaw.getObjVal? "p1Outside").toOption.getD Json.null),
-      ("emptyCoverage", (leanInvRaw.getObjVal? "emptyCoverage").toOption.getD Json.null)
+      ("total", toJson leanInvTotal), ("excluded", toJson leanInvExcl),
+      ("p1Outside", toJson leanInvOut), ("emptyCoverage", toJson leanInvEmp)
     ]
     let leanJ := Json.mkObj [
-      ("counts", (leanRaw.getObjVal? "counts").toOption.getD Json.null),
+      ("passed", Json.bool leanPassed),
+      ("counts", Json.mkObj [("matched", toJson leanMatchedCnt), ("mismatched", toJson leanMismatchedCnt)]),
       ("inventory", leanInv),
       ("items", Json.arr leanItems)
     ]
     let rep := compareJsonObjects stage s!"shard-{stage}" pyJ leanJ
-    return ← reportGenericOutcome absOut rep s!"sampled={leanItems.size}, counts={(leanRaw.getObjVal? "counts").toOption.getD Json.null |>.compress}" mutateLean?
+    return ← reportGenericOutcome absOut rep s!"passed={leanPassed}, sampled={leanItems.size}, matched={leanMatchedCnt}, mismatched={leanMismatchedCnt}" mutateLean?
 
   -- 10. `batch-profile-*` (8 stages; compare all 6 tool `results` stripped of timing/basis SHAs)
   if stage.startsWith "batch-profile-" then
@@ -2540,19 +2594,26 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "row = rows[0]\n" ++
       "status = fp._budget_part_status(row, cmds[0]['exit'])\n" ++
       "inv = {p.relative_to(py_dir).as_posix(): {'bytes': p.stat().st_size} for p in py_dir.rglob('*') if p.is_file()}\n" ++
+      "gate_err = ''\n" ++
+      "try:\n" ++
+      "  _cnts = fp._rows(unit, rows, inv)\n" ++
+      "  fp._compared_part(unit, _cnts)\n" ++
+      "  fp._exit(status)\n" ++
+      "except ValueError as _e:\n" ++
+      "  gate_err = str(_e)\n" ++
       "final_status = fp._comparison_exit(unit, rows, inv, status)\n" ++
       "surf = json.loads((py_dir / 'surface.json').read_bytes()) if (py_dir / 'surface.json').is_file() else {}\n" ++
       "def_k = surf.get('result', {}).get('cover', {}).get('key', {}).get('definition')\n" ++
       "sruns = [r for r in surf.get('scopeRuns', []) if r.get('key') == {'definition': def_k, 'surfacePreorder': 0}]\n" ++
       "srun = {'legacy': sruns[0]['legacy'], 'at': sruns[0]['at']} if len(sruns) == 1 else None\n" ++
-      "print(json.dumps({'passed': final_status['code'] == 0, 'comparison': row['comparison'], 'reason': row['reason'], 'rustStatus': row['rust']['status'], 'rustCode': row['rust']['code'], 'leanStatus': row['lean']['status'], 'leanCode': row['lean']['code'], 'definition': def_k, 'surfaceResult': surf.get('result'), 'scopeRun': srun}))\n"
+      "print(json.dumps({'passed': final_status['code'] == 0, 'gateError': gate_err, 'comparison': row['comparison'], 'reason': row['reason'], 'rustStatus': row['rust']['status'], 'rustCode': row['rust']['code'], 'leanStatus': row['lean']['status'], 'leanCode': row['lean']['code'], 'definition': def_k, 'surfaceResult': surf.get('result'), 'scopeRun': srun}))\n"
     let pyR ← runSimple {
       cmd := "python3", args := #["-B", "-c", pyScript, roots.formal.toString, absBundle.toString, pyDir.toString, expFile.toString],
       cwd := some roots.formal, env := baseEnv
     }
     if pyR.exitCode != 0 then
       throw (IO.userError s!"parity-check [budget-whole-inner]: Python runner failed: {pyR.stderr}")
-    let pyJ ← IO.ofExcept (parseStrict pyR.stdout)
+    let pyRaw ← IO.ofExcept (parseStrict pyR.stdout)
     let leanR ← runSimple {
       cmd := suiteExe.toString,
       args := #["budget-whole-inner", "--whole-budget", (absBundle / "whole-budget").toString,
@@ -2562,8 +2623,40 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
     applyLeanMutation leanOut mutateLean?
     let leanRepP := leanOut / "budget-whole-inner.json"
     let leanRaw ← if (← leanRepP.pathExists) then readFileStrict leanRepP else pure (Json.mkObj [("report", Json.str "<MISSING>")])
+    let classifyBudgetErr (passed : Bool) (errText : String) : String :=
+      if passed then "none"
+      else if (errText.splitOn "unapproved difference").length > 1 then "unapprovedDifference"
+      else if (errText.splitOn "unexpected reason").length > 1 || (errText.splitOn "field 'reason' mismatch").length > 1 then "unexpectedReason"
+      else if (errText.splitOn "unexpected comparison").length > 1 || (errText.splitOn "field 'comparison' mismatch").length > 1 then "unexpectedComparison"
+      else if (errText.splitOn "unexpected batch").length > 1 || (errText.splitOn "field 'batch' mismatch").length > 1 then "unexpectedBatch"
+      else if (errText.splitOn "unexpected rust judgment").length > 1 || (errText.splitOn "rust judgment mismatch").length > 1 then "unexpectedRustJudgment"
+      else if (errText.splitOn "unexpected lean judgment").length > 1 || (errText.splitOn "lean judgment mismatch").length > 1 then "unexpectedLeanJudgment"
+      else if (errText.splitOn "approved difference not observed").length > 1 then "approvedDifferenceNotObserved"
+      else if (errText.splitOn "row keys differ").length > 1 || (errText.splitOn "actual row keys differ").length > 1 then "rowKeysDiffer"
+      else if (errText.splitOn "zero compared").length > 1 then "zeroComparedRows"
+      else if (errText.splitOn "P1 violation").length > 1 then "p1Violation"
+      else "otherFailure"
+    let pyPassed ← IO.ofExcept (reqBool pyRaw "passed" "py budget-whole-inner")
+    let pyGateErr ← IO.ofExcept (reqStr pyRaw "gateError" "py budget-whole-inner")
+    let leanPassed := leanR.exitCode == 0
+    let pyFailCat := classifyBudgetErr pyPassed pyGateErr
+    let leanFailCat := classifyBudgetErr leanPassed (leanR.stderr ++ "\n" ++ leanR.stdout)
+    let pyJ := Json.mkObj [
+      ("passed", Json.bool pyPassed),
+      ("failureCategory", Json.str pyFailCat),
+      ("comparison", (pyRaw.getObjVal? "comparison").toOption.getD (Json.str "<MISSING>")),
+      ("reason", (pyRaw.getObjVal? "reason").toOption.getD (Json.str "<MISSING>")),
+      ("rustStatus", (pyRaw.getObjVal? "rustStatus").toOption.getD (Json.str "<MISSING>")),
+      ("rustCode", (pyRaw.getObjVal? "rustCode").toOption.getD (Json.str "<MISSING>")),
+      ("leanStatus", (pyRaw.getObjVal? "leanStatus").toOption.getD (Json.str "<MISSING>")),
+      ("leanCode", (pyRaw.getObjVal? "leanCode").toOption.getD (Json.str "<MISSING>")),
+      ("definition", (pyRaw.getObjVal? "definition").toOption.getD Json.null),
+      ("surfaceResult", (pyRaw.getObjVal? "surfaceResult").toOption.getD Json.null),
+      ("scopeRun", (pyRaw.getObjVal? "scopeRun").toOption.getD Json.null)
+    ]
     let leanJ := Json.mkObj [
-      ("passed", Json.bool (leanR.exitCode == 0)),
+      ("passed", Json.bool leanPassed),
+      ("failureCategory", Json.str leanFailCat),
       ("comparison", (leanRaw.getObjVal? "comparison").toOption.getD (Json.str "<MISSING>")),
       ("reason", (leanRaw.getObjVal? "reason").toOption.getD (Json.str "<MISSING>")),
       ("rustStatus", (leanRaw.getObjVal? "rustStatus").toOption.getD (Json.str "<MISSING>")),
@@ -2574,11 +2667,9 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       ("surfaceResult", (leanRaw.getObjVal? "surfaceResult").toOption.getD Json.null),
       ("scopeRun", (leanRaw.getObjVal? "scopeRun").toOption.getD Json.null)
     ]
-    let pyPassed := (pyJ.getObjValAs? Bool "passed").toOption.getD false
-    let leanPassed := leanR.exitCode == 0
     let rep0 := compareJsonObjects stage "budget-whole-inner" pyJ leanJ
     let rep := { rep0 with bothFailedSameReason := !pyPassed && !leanPassed && rep0.equal }
-    return ← reportGenericOutcome absOut rep s!"passed={pyPassed}/{leanPassed}, comparison={(leanRaw.getObjValAs? String "comparison").toOption.getD "?"}" mutateLean? inputOverrides
+    return ← reportGenericOutcome absOut rep s!"passed={pyPassed}/{leanPassed}, failureCategory={pyFailCat}/{leanFailCat}, comparison={(leanRaw.getObjValAs? String "comparison").toOption.getD "?"}" mutateLean? inputOverrides
 
   -- 4. `record-projection` (deep comparison: fixtureCount, query shapes, handwritten certificate, rejections, measures)
   if stage == "record-projection" then
@@ -2592,7 +2683,7 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "orig_run = subprocess.run\n" ++
       "def qshape(q):\n" ++
       "  return [q['path'], q['index'], q['candidate']['bindingMode'], len(q['premises']), q['sorts'], q['goal']]\n" ++
-      "obs = {'fixtureCount': 0, 'recordQueries': 0, 'initialQueryShapes': [], 'rustRecheckStatuses': [], 'handwrittenUsed': 0, 'handwrittenCertificate': None, 'strictReplayOk': False, 'missingFieldQueries': 0, 'missingFieldQueryShapes': [], 'missingFieldRejectedCertificates': 0, 'missingFieldRejections': [], 'missingFieldStrictRejected': False, 'fixedMeasureProved': 0}\n" ++
+      "obs = {'fixtureCount': 0, 'corpusInputs': [], 'recordQueries': 0, 'initialQueryShapes': [], 'rustRecheckStatuses': [], 'handwrittenUsed': 0, 'handwrittenCertificate': None, 'strictReplayOk': False, 'missingFieldQueries': 0, 'missingFieldQueryShapes': [], 'missingFieldRejectedCertificates': 0, 'missingFieldRejections': [], 'missingFieldStrictRejected': False, 'fixedMeasureProved': 0}\n" ++
       "def wrap_run(cmd, *a, **kw):\n" ++
       "  res = orig_run(cmd, *a, **kw)\n" ++
       "  if isinstance(cmd, (list, tuple)) and cmd:\n" ++
@@ -2605,7 +2696,10 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       "        ex = data.get('proofExchange') or {}\n" ++
       "        if 'record-initial' in stem:\n" ++
       "          cp = Path(str(cmd[1]))\n" ++
-      "          if cp.is_file(): obs['fixtureCount'] = len(json.loads(cp.read_bytes()).get('inputs', []))\n" ++
+      "          if cp.is_file():\n" ++
+      "            inps = json.loads(cp.read_bytes()).get('inputs', [])\n" ++
+      "            obs['fixtureCount'] = len(inps)\n" ++
+      "            obs['corpusInputs'] = inps\n" ++
       "          for i, tok in enumerate(cmd):\n" ++
       "            if str(tok) == '--write-queries' and i + 1 < len(cmd):\n" ++
       "              qp = Path(str(cmd[i + 1])) / 'queries.json'\n" ++
@@ -2697,13 +2791,18 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
       if l.isEmpty || l.startsWith "ok:" then continue
       match l.splitOn " " with
       | [nm, codeS, rSt, lSt] =>
+        let some codeN := codeS.toNat?
+          | throw (IO.userError s!"parity-check [list-value-length]: non-numeric Python exit code in line: {l}")
         pyCases := pyCases.push (Json.mkObj [
           ("name", Json.str nm),
-          ("exitCode", toJson (codeS.toNat?.getD 999)),
+          ("exitCode", toJson codeN),
           ("rust", Json.str rSt),
           ("lean", Json.str lSt)
         ])
-      | _ => pure ()
+      | _ =>
+        throw (IO.userError s!"parity-check [list-value-length]: unexpected Python stdout line format: {l}")
+    if pyR.exitCode == 0 && pyCases.size != 16 then
+      throw (IO.userError s!"parity-check [list-value-length]: expected 16 Python case lines, got {pyCases.size}")
     let leanRepP := leanOut / "list-value-length.json"
     let leanJ ← if (← leanRepP.pathExists) then do
       let j ← readFileStrict leanRepP
@@ -2722,12 +2821,922 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
     let rep := compareJsonObjects stage "list-value-length" pyJ leanJ
     return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}, cases={pyCases.size}" mutateLean?
 
+  -- 6. `certificate-scan` (generation + mutated CheckInfer + all 18 cases + 4 invalid CLI checks)
+  if stage == "certificate-scan" then
+    let planExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
+    let pyObsP := absOut / "py-certificate-scan.json"
+    let pyWrap :=
+      "import json, runpy, subprocess, sys\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n" ++
+      "formal, out_p = Path(sys.argv[1]), Path(sys.argv[2])\n" ++
+      "orig_run = subprocess.run\n" ++
+      "obs = {'generationChecked': False, 'staleJoinRejected': False, 'invalidCliRejected': 0, 'cases': []}\n" ++
+      "def wrap_run(cmd, *a, **kw):\n" ++
+      "  res = orig_run(cmd, *a, **kw)\n" ++
+      "  if isinstance(cmd, (list, tuple)) and cmd:\n" ++
+      "    s = [str(x) for x in cmd]\n" ++
+      "    if any(x.endswith('generate_certificate_scan.py') for x in s):\n" ++
+      "      if res.returncode == 0: obs['generationChecked'] = True\n" ++
+      "      elif res.returncode == 1 and 'expected 1 matches, found 0' in (res.stderr or ''): obs['staleJoinRejected'] = True\n" ++
+      "    elif Path(s[0]).name == 'surfaceCheck' and len(s) >= 7:\n" ++
+      "      rp = Path(s[6])\n" ++
+      "      if rp.name == 'bad-cli.json':\n" ++
+      "        if res.returncode == 2 and not rp.exists(): obs['invalidCliRejected'] += 1\n" ++
+      "      elif rp.is_file():\n" ++
+      "        data = json.loads(rp.read_bytes())\n" ++
+      "        qrows = None\n" ++
+      "        obs_cnt = None\n" ++
+      "        if '--write-queries' in s:\n" ++
+      "          qi = s.index('--write-queries')\n" ++
+      "          qp = Path(s[qi + 1]) / 'queries.json'\n" ++
+      "          if qp.is_file(): qrows = len(json.loads(qp.read_bytes())['queryRows'])\n" ++
+      "          ex = data.get('proofExchange') or {}\n" ++
+      "          obs_cnt = len(ex.get('observations', []))\n" ++
+      "        obs['cases'].append({'name': s[5], 'exitCode': res.returncode, 'result': data.get('result'), 'queryRowCount': qrows, 'observationCount': obs_cnt})\n" ++
+      "  return res\n" ++
+      "subprocess.run = wrap_run\n" ++
+      "sys.path.insert(0, str(formal / 'tests'))\n" ++
+      "ns = runpy.run_path(str(formal / 'tests/test_certificate_scan.py'))\n" ++
+      "ok = True\n" ++
+      "try:\n" ++
+      "  with TemporaryDirectory(prefix='cs-obs-') as tmp:\n" ++
+      "    ns['check_generation'](Path(tmp))\n" ++
+      "    ns['check'](Path(tmp))\n" ++
+      "except Exception as e:\n" ++
+      "  ok = False\n" ++
+      "  print(str(e), file=sys.stderr)\n" ++
+      "obs['passed'] = ok\n" ++
+      "obs['caseCount'] = len(obs['cases'])\n" ++
+      "out_p.write_text(json.dumps(obs, indent=2) + '\\n', encoding='utf-8')\n" ++
+      "sys.exit(0 if ok else 1)\n"
+    let pyR ← runSimple {
+      cmd := "python3", args := #["-B", "-c", pyWrap, roots.formal.toString, pyObsP.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["certificate-scan", "--formal-root", roots.formal.toString, "--plan", planExe.toString, "--output", leanOut.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let pyJ ← if (← pyObsP.pathExists) then readFileStrict pyObsP else pure (Json.mkObj [("passed", Json.bool (pyR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let leanRepP := leanOut / "certificate-scan.json"
+    let leanJ ← if (← leanRepP.pathExists) then readFileStrict leanRepP else pure (Json.mkObj [("passed", Json.bool (leanR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let rep := compareJsonObjects stage "certificate-scan" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
+  -- 7. `proof-recheck` (all 51 surfaceCheck invocations + 6 batch stop boundaries + batch candidates replay & tamper rejection)
+  if stage == "proof-recheck" then
+    let (cargoBase, solver) ← resolveParitySolver roots storeOpt?
+    let scExe := roots.formal / ".lake" / "build" / "bin" / "surfaceCheck"
+    let scaExe := roots.formal / ".lake" / "build" / "bin" / "surfaceCheckAll"
+    let pyObsP := absOut / "py-proof-recheck.json"
+    let pyWrap :=
+      "import json, runpy, subprocess, sys\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n" ++
+      "formal, sc_exe, sca_exe, out_p = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])\n" ++
+      "orig_run = subprocess.run\n" ++
+      "obs = {'cases': [], 'batchStopBoundaries': [], 'batchCandidates': None}\n" ++
+      "in_candidates = [False]\n" ++
+      "def wrap_run(cmd, *a, **kw):\n" ++
+      "  res = orig_run(cmd, *a, **kw)\n" ++
+      "  if isinstance(cmd, (list, tuple)) and cmd and not in_candidates[0]:\n" ++
+      "    s = [str(x) for x in cmd]\n" ++
+      "    nm = Path(s[0]).name\n" ++
+      "    if nm == 'surfaceCheck' and len(s) >= 7:\n" ++
+      "      rp = Path(s[6])\n" ++
+      "      case_lbl = rp.parent.name\n" ++
+      "      if rp.parent.parent.name.startswith('projection-'):\n" ++
+      "        case_lbl = rp.parent.parent.name + '-' + case_lbl\n" ++
+      "      d = json.loads(rp.read_bytes()) if rp.is_file() else {}\n" ++
+      "      ex = d.get('proofExchange') or {}\n" ++
+      "      obs['cases'].append({'case': case_lbl, 'exitCode': res.returncode, 'result': d.get('result'), 'stage': ex.get('stage'), 'reason': ex.get('reason')})\n" ++
+      "    elif nm == 'surfaceCheckAll' and len(s) >= 5:\n" ++
+      "      rp = Path(s[4])\n" ++
+      "      lbl = rp.parent.name\n" ++
+      "      if lbl.startswith('stop-') and rp.is_file():\n" ++
+      "        d = json.loads(rp.read_bytes())\n" ++
+      "        body = [r for r in d['outcomes'] if r['definition'] == 'fn:0'][0]\n" ++
+      "        ex = body['proofExchange']\n" ++
+      "        u_s = lbl[len('stop-'):]\n" ++
+      "        used = None if u_s == 'None' else int(u_s)\n" ++
+      "        obs['batchStopBoundaries'].append({'usedOperations': used, 'valid': res.returncode == 0, 'stage': ex.get('stage'), 'reason': ex.get('reason')})\n" ++
+      "  return res\n" ++
+      "subprocess.run = wrap_run\n" ++
+      "sys.path.insert(0, str(formal / 'tests'))\n" ++
+      "ns = runpy.run_path(str(formal / 'tests/test_proof_recheck.py'))\n" ++
+      "ok = True\n" ++
+      "try:\n" ++
+      "  with TemporaryDirectory(prefix='pr-obs-') as tmp:\n" ++
+      "    ns['check'](sc_exe, Path(tmp))\n" ++
+      "    ns['check_batch_stop_boundaries'](sca_exe, Path(tmp) / 'batch-stop-boundaries')\n" ++
+      "    in_candidates[0] = True\n" ++
+      "    cand_root = Path(tmp) / 'batch-candidates'\n" ++
+      "    ns['check_batch_candidates'](cand_root)\n" ++
+      "    pr_doc = json.loads((cand_root / 'candidate-exchange' / 'proof-report.json').read_bytes())\n" ++
+      "    obs['batchCandidates'] = {'counts': pr_doc['counts'], 'used': 1, 'unused': 5, 'candidateKeyVariants': 1, 'tamperedVariantRejected': True}\n" ++
+      "except Exception as e:\n" ++
+      "  ok = False\n" ++
+      "  print(str(e), file=sys.stderr)\n" ++
+      "obs['passed'] = ok\n" ++
+      "obs['caseCount'] = len(obs['cases'])\n" ++
+      "out_p.write_text(json.dumps(obs, indent=2) + '\\n', encoding='utf-8')\n" ++
+      "sys.exit(0 if ok else 1)\n"
+    let pyR ← runSimple {
+      cmd := "python3", args := #["-B", "-c", pyWrap, roots.formal.toString, scExe.toString, scaExe.toString, pyObsP.toString],
+      cwd := some roots.formal,
+      env := baseEnv ++ #[("CARGO_TARGET_DIR", some cargoBase.toString)]
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["proof-recheck", "--formal-root", roots.formal.toString, "--solver", solver.toString, "--output", leanOut.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let pyJ ← if (← pyObsP.pathExists) then readFileStrict pyObsP else pure (Json.mkObj [("passed", Json.bool (pyR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let leanRepP := leanOut / "proof-recheck.json"
+    let leanJ ← if (← leanRepP.pathExists) then readFileStrict leanRepP else pure (Json.mkObj [("passed", Json.bool (leanR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let rep := compareJsonObjects stage "proof-recheck" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
+  -- 8. `range-sources` (28 real sources + 6 tools + independent coverage + 16 rejections + 3 counterparts + 26 CLI reports)
+  if stage == "range-sources" then
+    let some bDir := bundleDir? | throw (IO.userError "parity-check [range-sources]: requires --bundle <dir>")
+    let absBundle ← toAbsPath bDir
+    let exportsDir := absBundle / "desugar" / "range-sources"
+    let sourcesDir := roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-sources"
+    let reportExp := roots.formal / "exchange" / "desugar_export" / "range-sources" / "report-expected.json"
+    let reportIn := sourcesDir / "report-inputs"
+    let (_, cliExe) ← resolveParityCli roots storeOpt?
+    let pyOut := absOut / "py-out"
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "tests/test_range_sources.py", "--exports", exportsDir.toString, "--cli", cliExe.toString, "--output", pyOut.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #[
+        "range-sources",
+        "--formal-root", roots.formal.toString,
+        "--exports", exportsDir.toString,
+        "--sources", sourcesDir.toString,
+        "--report-expected", reportExp.toString,
+        "--report-inputs", reportIn.toString,
+        "--cli", cliExe.toString,
+        "--output", leanOut.toString
+      ],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let stripSeconds : Json → Json
+      | .obj kvs =>
+        let cleaned := kvs.toArray.filterMap fun (k, v) =>
+          if k == "seconds" then none
+          else if k == "outcomes" then
+            match v with
+            | .arr xs => some (k, .arr (xs.map fun o => match o with
+                | .obj okvs => Json.mkObj (okvs.toArray.filter (·.1 != "seconds")).toList
+                | other => other))
+            | other => some (k, other)
+          else some (k, v)
+        Json.mkObj cleaned.toList
+      | other => other
+    let normRs (passed : Bool) (p : System.FilePath) : IO Json := do
+      if !(← p.pathExists) then
+        return Json.mkObj [("passed", Json.bool passed), ("summary", Json.str "<MISSING>")]
+      let j ← readFileStrict p
+      return Json.mkObj [
+        ("passed", Json.bool passed),
+        ("status", (j.getObjVal? "status").toOption.getD Json.null),
+        ("groups", (j.getObjVal? "groups").toOption.getD Json.null),
+        ("definitions", (j.getObjVal? "definitions").toOption.getD Json.null),
+        ("rejections", (j.getObjVal? "rejections").toOption.getD Json.null),
+        ("excluded", (j.getObjVal? "excluded").toOption.getD Json.null),
+        ("programCoverageEntries", (j.getObjVal? "programCoverageEntries").toOption.getD Json.null),
+        ("nonTopRanges", (j.getObjVal? "nonTopRanges").toOption.getD Json.null),
+        ("topCompatibility", (j.getObjVal? "topCompatibility").toOption.getD Json.null),
+        ("sixEntries", (j.getObjVal? "sixEntries").toOption.getD Json.null),
+        ("reportSubset", (j.getObjVal? "reportSubset").toOption.getD Json.null),
+        ("surfaceCheck", (j.getObjVal? "surfaceCheck").toOption.getD Json.null),
+        ("successes", (j.getObjVal? "successes").toOption.getD Json.null),
+        ("exclusions", (j.getObjVal? "exclusions").toOption.getD Json.null),
+        ("rejectionReport", stripSeconds ((j.getObjVal? "rejectionReport").toOption.getD Json.null))
+      ]
+    let pyJ ← normRs (pyR.exitCode == 0) (pyOut / "summary.json")
+    let leanJ ← normRs (leanR.exitCode == 0) (leanOut / "summary.json")
+    let rep := compareJsonObjects stage "range-sources" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
+  -- 9. `surface-all` (representative multi-branch slice: normal + rustExcluded noMainFile + rustExcluded rustDiagnostic + p1Outside + batchWithoutReuseKey + random)
+  if stage == "surface-all" then
+    let some bDir := bundleDir? | throw (IO.userError "parity-check [surface-all]: requires --bundle <dir>")
+    let absBundle ← toAbsPath bDir
+    let desugarDir := absBundle / "desugar"
+    let (cargoBase, solver) ← resolveParitySolver roots storeOpt?
+    let expFile ← match expectationsOverride? with
+      | some p => toAbsPath p
+      | none => pure (roots.formal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+    let sampleKeys : Array (String × String) := #[
+      ("golden", "testdata/acceptance/adt_list_sum.bnt"),
+      ("golden", "testdata/acceptance/deep_tail_recursion.bnt"),
+      ("golden", "testdata/acceptance/effect_violation.bnt"),
+      ("golden", "testdata/concurrency/c12-all-results.bnt"),
+      ("golden", "testdata/modules/c11-no-main"),
+      ("golden", "testdata/warnings/width-arithmetic.bnt"),
+      ("random", "random-0.bnt")
+    ]
+    let fkPath := absOut / "sample-keys.txt"
+    IO.FS.writeFile fkPath (String.intercalate "\n" (sampleKeys.toList.map fun (g, n) => s!"{g}/{n}") ++ "\n")
+    let pyDir := absOut / "py-out"
+    let pyObsP := absOut / "py-surface-all.json"
+    let pyScript :=
+      "import json, re, sys\nfrom pathlib import Path\n" ++
+      "formal, desugar, py_dir, exp_p, fk_p, out_p = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]), Path(sys.argv[6])\n" ++
+      "sys.path.insert(0, str(formal / 'scripts' / 'check'))\n" ++
+      "import formal_plan as fp\n" ++
+      "cfg = dict(exchangeVersions=fp._DOCUMENT_VERSIONS, proofSteps=dict(value=100000), timeoutSeconds=fp._TIMEOUTS, proofExchange=dict(maxRounds=2, proofMultiplier=10), productionProofMultiplier=1)\n" ++
+      "files = [desugar / f'named-programs-{r}.json' for r in ('corpus', 'builtins', 'stdlib')]\n" ++
+      "docs, idxs = fp._exchange_inputs(files, cfg, independent=False)\n" ++
+      "want = [tuple(l.strip().split('/', 1)) for l in fk_p.read_text().splitlines() if l.strip()]\n" ++
+      "sel_keys = [dict(group=g, input=n) for g, n in want]\n" ++
+      "scope_fn = fp._scope(docs)\n" ++
+      "row_keys = []\n" ++
+      "for g, n in want:\n" ++
+      "  row_keys.append(dict(group=g, input=n, kind='program', name=None))\n" ++
+      "  c, b, s = idxs[0][(g, n)], idxs[1][(g, n)], idxs[2][(g, n)]\n" ++
+      "  if not c['excluded'] and not scope_fn(b, s):\n" ++
+      "    for d in c['definitions']:\n" ++
+      "      sc = next(iter(d['scope']))\n" ++
+      "      if sc == 'inScope' and d['scope'][sc]['surface']['implementation'] is None:\n" ++
+      "        m = re.search(r' \\((fn:(?:0|[1-9][0-9]*))\\)$', d['name'])\n" ++
+      "        row_keys.append(dict(group=g, input=n, kind='definition', name=m[1]))\n" ++
+      "      elif sc == 'outOfScope':\n" ++
+      "        row_keys.append(dict(group=g, input=n, kind='unconverted', name=d['name']))\n" ++
+      "    for imp in c['impls']:\n" ++
+      "      row_keys.append(dict(group=g, input=n, kind='implementation', name=imp['name']))\n" ++
+      "all_exp = json.loads(exp_p.read_bytes())\n" ++
+      "rk_set = {fp._row_key(r) for r in row_keys}\n" ++
+      "unit_exp = [r for r in all_exp if fp._row_key(r['key']) in rk_set]\n" ++
+      "unit = dict(id='surface-all-0000', stage='surface-all', keys=sel_keys, rowKeys=row_keys, expected=unit_exp)\n" ++
+      "py_dir.mkdir(parents=True, exist_ok=True)\n" ++
+      "surf = fp._surface_part(py_dir, docs, idxs, sel_keys, cfg, independent=False)\n" ++
+      "rows, prod_cnts = fp._read_surface_part(py_dir, unit, surf, cfg, (docs, idxs, scope_fn))\n" ++
+      "inv = {p.relative_to(py_dir).as_posix(): {'bytes': p.stat().st_size} for p in py_dir.rglob('*') if p.is_file()}\n" ++
+      "gate_err = ''\n" ++
+      "try:\n" ++
+      "  _cnts = fp._rows(unit, rows, inv)\n" ++
+      "  fp._compared_part(unit, _cnts)\n" ++
+      "except ValueError as e:\n" ++
+      "  gate_err = str(e)\n" ++
+      "passed = (gate_err == '')\n" ++
+      "def norm_b(d):\n" ++
+      "  return {k: d.get(k, 0) for k in ('acceptedAtBoth', 'comparisonOnly', 'productionOnly', 'acceptedAtNeither')}\n" ++
+      "wa_reused = [o['batch']['reused'] for o in surf['inputs'] if o['key']['input'] == 'testdata/warnings/width-arithmetic.bnt'][0]\n" ++
+      "norm_rows = [dict(key=r['key'], rust={k: r['rust'][k] for k in ('status', 'code', 'location')}, lean={k: r['lean'][k] for k in ('status', 'code', 'location')}, batch=r['batch'], proof=r['proof'], comparison=r['comparison'], reason=r['reason']) for r in rows]\n" ++
+      "out = dict(passed=passed, inputCount=len(surf['inputs']), rowCount=len(rows), widthArithReused=wa_reused, counts=surf['counts'], productionCounts=dict(initial=norm_b(prod_cnts['initial']), rechecked=norm_b(prod_cnts['rechecked'])), rows=norm_rows)\n" ++
+      "out_p.write_text(json.dumps(out, indent=2) + '\\n', encoding='utf-8')\n" ++
+      "sys.exit(0 if passed else 1)\n"
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "-c", pyScript, roots.formal.toString, desugarDir.toString, pyDir.toString,
+                expFile.toString, fkPath.toString, pyObsP.toString],
+      cwd := some roots.formal,
+      env := baseEnv ++ #[("CARGO_TARGET_DIR", some cargoBase.toString)]
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #[
+        "surface-all",
+        "--formal-root", roots.formal.toString,
+        "--bundle", desugarDir.toString,
+        "--expectations", expFile.toString,
+        "--solver", solver.toString,
+        "--filter-keys", fkPath.toString,
+        "--proof-steps", "100000",
+        "--proof-multiplier", "10",
+        "--max-rounds", "2",
+        "--output", leanOut.toString
+      ],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let pyJ ← if (← pyObsP.pathExists) then readFileStrict pyObsP
+      else pure (Json.mkObj [("passed", Json.bool (pyR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let leanRepP := leanOut / "surface-report.json"
+    let leanJ ← if (← leanRepP.pathExists) then do
+      let lr ← readFileStrict leanRepP
+      let waReused : Json := match lr.getObjVal? "inputs" with
+        | .ok (.arr xs) =>
+          match xs.find? (fun o => (o.getObjVal? "key" >>= (·.getObjValAs? String "input")).toOption == some "testdata/warnings/width-arithmetic.bnt") with
+          | some o => (o.getObjVal? "batch" >>= (·.getObjVal? "reused")).toOption.getD Json.null
+          | none => Json.null
+        | _ => Json.null
+      let normRows : Json := match lr.getObjVal? "rows" with
+        | .ok (.arr rs) =>
+          Json.arr (rs.map fun r =>
+            let projJ (side : Json) : Json := Json.mkObj [
+              ("status", (side.getObjVal? "status").toOption.getD Json.null),
+              ("code", (side.getObjVal? "code").toOption.getD Json.null),
+              ("location", (side.getObjVal? "location").toOption.getD Json.null)
+            ]
+            Json.mkObj [
+              ("key", (r.getObjVal? "key").toOption.getD Json.null),
+              ("rust", projJ ((r.getObjVal? "rust").toOption.getD Json.null)),
+              ("lean", projJ ((r.getObjVal? "lean").toOption.getD Json.null)),
+              ("batch", (r.getObjVal? "batch").toOption.getD Json.null),
+              ("proof", (r.getObjVal? "proof").toOption.getD Json.null),
+              ("comparison", (r.getObjVal? "comparison").toOption.getD Json.null),
+              ("reason", (r.getObjVal? "reason").toOption.getD Json.null)
+            ])
+        | _ => Json.null
+      pure (Json.mkObj [
+        ("passed", (lr.getObjVal? "passed").toOption.getD (Json.bool (leanR.exitCode == 0))),
+        ("inputCount", (lr.getObjVal? "inputCount").toOption.getD Json.null),
+        ("rowCount", (lr.getObjVal? "rowCount").toOption.getD Json.null),
+        ("widthArithReused", waReused),
+        ("counts", (lr.getObjVal? "counts").toOption.getD Json.null),
+        ("productionCounts", (lr.getObjVal? "productionCounts").toOption.getD Json.null),
+        ("rows", normRows)
+      ])
+    else pure (Json.mkObj [("passed", Json.bool (leanR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let rep := compareJsonObjects stage "surface-all" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean? inputOverrides
+
+  -- 10. `named-final` (batch2 + check_failure + batch2Character + check_routing + discover_golden + check_coverage_exports + check_width + check_programs inventory/mutations + named-corpus coverageDiff + check_extensible_package + check_rejections + formal-surface-expectations alignment & expectedDiffSha256)
+  if stage == "named-final" then
+    let some bDir := bundleDir? | throw (IO.userError "parity-check [named-final]: requires --bundle <dir>")
+    let absBundle ← toAbsPath bDir
+    let desugarDir := absBundle / "desugar"
+    let covDir := absBundle / "coverage-source"
+    let batch2Dir := desugarDir / "batch2"
+    let expFile ← match expectationsOverride? with
+      | some p => toAbsPath p
+      | none => pure (roots.formal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+    let pyWork := absOut / "py-work"
+    let pyObsP := absOut / "py-named-final.json"
+    let pyScript :=
+      "import hashlib, json, runpy, sys\nfrom pathlib import Path\n" ++
+      "formal, desugar, cov_dir, batch2_dir, exp_p, py_work, out_p = [Path(x) for x in sys.argv[1:8]]\n" ++
+      "py_work.mkdir(parents=True, exist_ok=True)\n" ++
+      "cn = runpy.run_path(str(formal / 'exchange/desugar_export/check_named.py'))\n" ++
+      "b2 = runpy.run_path(str(formal / 'tests/test_batch2_exchange.py'))\n" ++
+      "cf = runpy.run_path(str(formal / 'exchange/desugar_export/check_failure.py'))\n" ++
+      "sys.path.insert(0, str(formal / 'scripts/check'))\n" ++
+      "import formal_plan as fp\n" ++
+      "manifest = json.loads((formal / 'exchange/desugar_export/exchange-manifest.json').read_bytes())\n" ++
+      "ok = True\n" ++
+      "res = {}\n" ++
+      "try:\n" ++
+      "  for feat in ('op', 'failure', 'character'):\n" ++
+      "    b2['check_rust'](batch2_dir / feat)\n" ++
+      "  fail_res = cf['check'](batch2_dir / 'failure')\n" ++
+      "  char_c = json.loads((batch2_dir / 'character' / 'corpus.json').read_bytes())\n" ++
+      "  char_defs = {i['name']: len(i['definitions']) for i in char_c['inputs']}\n" ++
+      "  assert char_defs == manifest['batch2Character']['definitions']\n" ++
+      "  docs = [cn['P1_SCOPE']['named_program_document'](desugar, r, binary_json=False) for r in cn['PROGRAM_ROLES']]\n" ++
+      "  cn['check_routing'](desugar, manifest, docs)\n" ++
+      "  cn['check_coverage_exports'](cov_dir, manifest['coverageExports'])\n" ++
+      "  cn['check_width'](desugar, manifest['width'])\n" ++
+      "  corpus, builtins, stdlib, coverage = docs\n" ++
+      "  inputs = list(cn['document_keys'](corpus))\n" ++
+      "  cat = json.loads((formal / 'Benitoite/Exchange/standard/catalog.json').read_bytes())\n" ++
+      "  out_names = cn['P1_SCOPE']['outside_names'](cat)\n" ++
+      "  removed = {k: ns for k, b, s in zip(inputs, builtins.rows(), stdlib.rows()) if (ns := cn['P1_SCOPE']['outside_references'](out_names, b, s))}\n" ++
+      "  excl_keys = [k for k in inputs if corpus.projected[k]]\n" ++
+      "  total_defs = sum(e['definitions'] for e in manifest['programs'])\n" ++
+      "  total_cov = sum(sum(e['coverage'].values()) for e in manifest['programs'] if e['coverage'] is not None)\n" ++
+      "  cn['check_special_rejections'](py_work, corpus, (builtins, stdlib))\n" ++
+      "  cn['check_program_rejections'](py_work, corpus, (builtins, stdlib))\n" ++
+      "  prog_rej = json.loads((py_work / 'named-program-mutations-report.json').read_bytes())\n" ++
+      "  nc_rep = cn['run']('coverageDiff', [cov_dir / 'named-corpus.json'], py_work / 'named-cov.json')\n" ++
+      "  assert nc_rep['matched'] == manifest['namedCoverageCases'] and nc_rep['mismatched'] == 0 and nc_rep['fuelExhausted'] == 0\n" ++
+      "  cn['check_extensible_package'](desugar)\n" ++
+      "  ord_t = (json.loads((desugar / 'named-calls-corpus.json').read_bytes()), desugar / 'named-calls-builtins.json', desugar / 'named-calls-stdlib.json')\n" ++
+      "  st_t = (json.loads((desugar / 'named-static-calls-corpus.json').read_bytes()), desugar / 'named-static-calls-builtins.json', desugar / 'named-static-calls-stdlib.json')\n" ++
+      "  cn['check_rejections'](py_work, ord_t, st_t)\n" ++
+      "  exps = json.loads(exp_p.read_bytes())\n" ++
+      "  exp_sha = hashlib.sha256(fp._canonical(exps).encode()).hexdigest()\n" ++
+      "  cov_exp_summary = {st: len(e['boundaryNames']) + e['randomCases'] for st, e in manifest['coverageExports'].items()}\n" ++
+      "  res = dict(passed=True, batch2Failure=fail_res, batch2Character=char_defs, coverageExports=cov_exp_summary, width=dict(inputs=len(manifest['width']['inputs']), definitions=sum(n for _, n in manifest['width']['inputs']), passed=True), routingInputs=len(inputs), goldenInputs=sum(1 for g, _ in inputs if g == 'golden'), randomInputs=sum(1 for g, _ in inputs if g == 'random'), excludedInputs=len(excl_keys), p1OutsideInputs=len(removed), totalDefinitions=total_defs, totalCoverageEntries=total_cov, namedCoverageMatched=nc_rep['matched'], specialRejections=['method-user', 'method-dictionary', 'operation'], programRejections=prog_rej, extensiblePackage=dict(rejectedTools=['desugarDiff', 'builtinCheck', 'surfaceCheck', 'surfaceCheckAll', 'coverageProgramDiff'], extensibleCount=5, passed=True), namedRejections=['label', 'position', 'source-order', 'hole', 'partial', 'inserted'], approvedExpectationCount=len(exps), expectedDiffSha256=exp_sha)\n" ++
+      "except Exception as e:\n" ++
+      "  ok = False\n" ++
+      "  res = dict(passed=False, error=str(e))\n" ++
+      "  print(str(e), file=sys.stderr)\n" ++
+      "out_p.write_text(json.dumps(res, indent=2) + '\\n', encoding='utf-8')\n" ++
+      "sys.exit(0 if ok else 1)\n"
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "-c", pyScript, roots.formal.toString, desugarDir.toString, covDir.toString,
+                batch2Dir.toString, expFile.toString, pyWork.toString, pyObsP.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #[
+        "named-final",
+        "--formal-root", roots.formal.toString,
+        "--desugar", desugarDir.toString,
+        "--coverage", covDir.toString,
+        "--batch2", batch2Dir.toString,
+        "--expectations", expFile.toString,
+        "--output", leanOut.toString,
+        "--no-staged-reports"
+      ],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let pyJ ← if (← pyObsP.pathExists) then readFileStrict pyObsP
+      else pure (Json.mkObj [("passed", Json.bool (pyR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let leanRepP := leanOut / "named-final-summary.json"
+    let leanJ ← if (← leanRepP.pathExists) then do
+      let lr ← readFileStrict leanRepP
+      let keepFields := [
+        "passed", "batch2Failure", "batch2Character", "coverageExports", "width",
+        "routingInputs", "goldenInputs", "randomInputs", "excludedInputs", "p1OutsideInputs",
+        "totalDefinitions", "totalCoverageEntries", "namedCoverageMatched",
+        "specialRejections", "programRejections", "extensiblePackage", "namedRejections",
+        "approvedExpectationCount", "expectedDiffSha256"
+      ]
+      pure (Json.mkObj (keepFields.map fun f => (f, (lr.getObjVal? f).toOption.getD Json.null)))
+    else pure (Json.mkObj [("passed", Json.bool (leanR.exitCode == 0)), ("report", Json.str "<MISSING>")])
+    let rep := compareJsonObjects stage "named-final" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean? inputOverrides
+
+  -- 11. `interval-collect` (constant-memory 5-file header alignment, legacy corpus order equality, duplicate rejection, programs index, input-manifest.json)
+  if stage == "interval-collect" then
+    let some bDir := bundleDir? | throw (IO.userError "parity-check [interval-collect]: requires --bundle <dir>")
+    let absBundle ← toAbsPath bDir
+    let covDir := absBundle / "coverage-source"
+    let desugarDir := absBundle / "desugar"
+    let pyInt := absOut / "py-out"
+    IO.FS.createDirAll pyInt
+    let pyScript :=
+      "import sys\nfrom pathlib import Path\n" ++
+      "formal, cov, des, out = [Path(x) for x in sys.argv[1:5]]\n" ++
+      "sys.path.insert(0, str(formal / 'scripts/check'))\n" ++
+      "import formal_interval as fi\n" ++
+      "fi.collect(dict(coverage=cov, desugar=des, interval=out))\n"
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "-c", pyScript, roots.formal.toString, covDir.toString, desugarDir.toString, pyInt.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["interval-collect", "--coverage-dir", covDir.toString, "--desugar-dir", desugarDir.toString, "--interval-dir", leanOut.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let normIc (passed : Bool) (dir : System.FilePath) : IO Json := do
+      let piP := dir / "program-inputs.json"
+      let imP := dir / "input-manifest.json"
+      if !(← piP.pathExists) || !(← imP.pathExists) then
+        return Json.mkObj [("passed", Json.bool passed), ("report", Json.str "<MISSING>")]
+      let piJ ← readFileStrict piP
+      let imJ ← readFileStrict imP
+      let piInps := (piJ.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]
+      let imArts := (imJ.getObjVal? "artifacts" >>= (·.getArr?)).toOption.getD #[]
+      let mut progs : List (String × Json) := []
+      for fn in ["interval-summary.json", "interval-manifest.json", "interval-material.json",
+                 "interval-manifest-corpus.json", "interval-observations.json"] do
+        let p := dir / "programs" / fn
+        let j ← if (← p.pathExists) then readFileStrict p else pure (Json.str "<MISSING>")
+        progs := progs ++ [(fn, j)]
+      -- Separate immutable source artifacts (compared by exact bytes + sha256) from generated
+      -- `interval` index files (verified self-consistent on disk and compared by parsed JSON above).
+      let mut srcRows : Array (String × Json) := #[]
+      let mut genPaths : Array String := #[]
+      let mut genSelfConsistent : Bool := true
+      for row in imArts do
+        let rt := (row.getObjValAs? String "root").toOption.getD ""
+        let rel := (row.getObjValAs? String "path").toOption.getD ""
+        if rt == "interval" then
+          genPaths := genPaths.push rel
+          let fPath := dir / rel
+          if !(← fPath.pathExists) then
+            genSelfConsistent := false
+          else
+            let (actSz, actSha) ← hashFile fPath
+            let recSz := (row.getObjValAs? Nat "bytes").toOption
+            let recSha := (row.getObjValAs? String "sha256").toOption
+            if recSz != some actSz || recSha != some actSha then
+              genSelfConsistent := false
+        else
+          srcRows := srcRows.push (s!"{rt}\x00{rel}", row)
+      let sortedSrc := (srcRows.qsort (fun a b => a.1 < b.1)).map Prod.snd
+      let sortedGen := genPaths.qsort (· < ·)
+      return Json.mkObj [
+        ("passed", Json.bool passed),
+        ("programInputCount", toJson piInps.size),
+        ("programInputsSha256", Json.str (hashString (canonical piJ))),
+        ("programs", Json.mkObj progs),
+        ("inputManifestKind", (imJ.getObjVal? "kind").toOption.getD Json.null),
+        ("inputManifestVersion", (imJ.getObjVal? "version").toOption.getD Json.null),
+        ("inputManifestArtifactCount", toJson imArts.size),
+        ("sourceArtifactCount", toJson sortedSrc.size),
+        ("sourceArtifactsSha256", Json.str (hashString (canonical (Json.arr sortedSrc)))),
+        ("intervalGeneratedPaths", toJson sortedGen),
+        ("intervalGeneratedSelfConsistent", Json.bool genSelfConsistent)
+      ]
+    let pyJ ← normIc (pyR.exitCode == 0) pyInt
+    let leanJ ← normIc (leanR.exitCode == 0) leanOut
+    let rep := compareJsonObjects stage "interval-collect" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
+  if stage == "interval" then
+    let some bDir := bundleDir?
+      | throw (IO.userError "parity-check [interval]: requires --bundle <dir>")
+    let bAbs ← toAbsPath bDir
+    let intDir := bAbs / "interval"
+    let indProgDir := bAbs / "desugar" / "independent-program-interval"
+    let (_, cliExe) ← resolveParityCli roots storeOpt?
+    let intervalDiffExe := roots.formal / ".lake" / "build" / "bin" / "intervalDiff"
+    let pyOut := absOut / "py-out"
+    let leanOut := absOut / "lean-out"
+    IO.FS.createDirAll pyOut
+    IO.FS.createDirAll leanOut
+    let rustDirs : Array System.FilePath := #[
+      indProgDir,
+      intDir / "identity",
+      intDir / "manifest" / "manifest-interval",
+      intDir / "range" / "interval",
+      intDir / "vm" / "original",
+      intDir / "vm" / "instrumented",
+      intDir / "vm" / "range" / "original",
+      intDir / "vm" / "range" / "instrumented",
+      intDir / "vm" / "shifts" / "original",
+      intDir / "vm" / "shifts" / "instrumented"
+    ]
+    let mut sharedArgs : Array String := #[
+      "--source-dir", (intDir / "identity").toString,
+      "--vm-dir", (intDir / "vm").toString,
+      "--cli", cliExe.toString,
+      "--executable", intervalDiffExe.toString
+    ]
+    for rd in rustDirs do
+      sharedArgs := sharedArgs ++ #["--rust-dir", rd.toString]
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", (roots.formal / "tests" / "test_interval_exchange.py").toString,
+                "--output", pyOut.toString] ++ sharedArgs,
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["interval", "--formal-root", roots.formal.toString,
+                "--output", leanOut.toString, "--jobs", "4"] ++ sharedArgs,
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let sortStrArr (j : Json) : Json :=
+      match j with
+      | .arr xs =>
+        let strs := xs.filterMap (·.getStr?.toOption) |>.qsort (· < ·)
+        toJson strs
+      | other => other
+    let sortByField (fld : String) (j : Json) : Json :=
+      match j with
+      | .arr xs =>
+        Json.arr (xs.qsort fun a b =>
+          let ka := (a.getObjValAs? String fld).toOption.getD ""
+          let kb := (b.getObjValAs? String fld).toOption.getD ""
+          if ka != kb then ka < kb else canonical a < canonical b)
+      | other => other
+    let normInterval (passed : Bool) (dir : System.FilePath) : IO Json := do
+      let pmP := dir / "profile-manifest.json"
+      let fsP := dir / "fuel-selection.json"
+      let ssP := dir / "source-summary.json"
+      let rsP := dir / "real-source-summary.json"
+      let vaP := dir / "vm" / "vm-summary.json"
+      let vrP := dir / "vm" / "range" / "range-vm-summary.json"
+      let vsP := dir / "vm" / "shifts" / "shift-vm-summary.json"
+      if !(← pmP.pathExists) || !(← fsP.pathExists) || !(← ssP.pathExists) ||
+         !(← rsP.pathExists) || !(← vaP.pathExists) || !(← vrP.pathExists) || !(← vsP.pathExists) then
+        return Json.mkObj [("passed", Json.bool passed), ("report", Json.str "<MISSING>")]
+      let pmJ ← readFileStrict pmP
+      let fsJ ← readFileStrict fsP
+      let ssJ ← readFileStrict ssP
+      let rsJ ← readFileStrict rsP
+      let vaJ ← readFileStrict vaP
+      let vrJ ← readFileStrict vrP
+      let vsJ ← readFileStrict vsP
+      let normReal (arrJ : Json) : Json :=
+        match arrJ with
+        | .arr xs =>
+          Json.arr (xs.map fun r => Json.mkObj [
+            ("inputs", (r.getObjVal? "inputs").toOption.getD Json.null),
+            ("checkerFailed", (r.getObjVal? "checkerFailed").toOption.getD Json.null),
+            ("comparedBodies", (r.getObjVal? "comparedBodies").toOption.getD Json.null),
+            ("informativeBodies", (r.getObjVal? "informativeBodies").toOption.getD Json.null),
+            ("depthExcluded", (r.getObjVal? "depthExcluded").toOption.getD Json.null),
+            ("phaseDepth", (r.getObjVal? "phaseDepth").toOption.getD Json.null),
+            ("nonBottomInformativeBodies", (r.getObjVal? "nonBottomInformativeBodies").toOption.getD Json.null),
+            ("userWarnings", (r.getObjVal? "userWarnings").toOption.getD Json.null),
+            ("parentCandidates", (r.getObjVal? "parentCandidates").toOption.getD Json.null),
+            ("independentCandidates", (r.getObjVal? "independentCandidates").toOption.getD Json.null),
+            ("independentInputs", (r.getObjVal? "independentInputs").toOption.getD Json.null),
+            ("nonintegerMatchInputs", (r.getObjVal? "nonintegerMatchInputs").toOption.getD Json.null),
+            ("bodyReturns", (r.getObjVal? "bodyReturns").toOption.getD Json.null),
+            ("independentReturns", (r.getObjVal? "independentReturns").toOption.getD Json.null),
+            ("counts", (r.getObjVal? "counts").toOption.getD Json.null),
+            ("excluded", (r.getObjVal? "excluded").toOption.getD Json.null),
+            ("phaseStops", sortByField "phase" ((r.getObjVal? "phaseStops").toOption.getD (Json.arr #[]))),
+            ("notStartedDefinitions", (r.getObjVal? "notStartedDefinitions").toOption.getD Json.null),
+            ("negativeCases", sortStrArr ((r.getObjVal? "negativeCases").toOption.getD (Json.arr #[]))),
+            ("rustLeanMatched", (r.getObjVal? "rustLeanMatched").toOption.getD Json.null)
+          ])
+        | other => other
+      let normShiftRuns (arrJ : Json) : Json :=
+        match arrJ with
+        | .arr xs =>
+          sortByField "definition" (Json.arr (xs.map fun r => Json.mkObj [
+            ("definition", (r.getObjVal? "definition").toOption.getD Json.null),
+            ("standardName", (r.getObjVal? "standardName").toOption.getD Json.null),
+            ("kind", (r.getObjVal? "kind").toOption.getD Json.null),
+            ("width", (r.getObjVal? "width").toOption.getD Json.null),
+            ("outside", (r.getObjVal? "outside").toOption.getD Json.null),
+            ("reached", (r.getObjVal? "reached").toOption.getD Json.null),
+            ("exit", (r.getObjVal? "exit").toOption.getD Json.null),
+            ("errors", (r.getObjVal? "errors").toOption.getD Json.null),
+            ("failureLocation", (r.getObjVal? "failureLocation").toOption.getD Json.null)
+          ]))
+        | other => other
+      let normProfiles (j : Json) : Json :=
+        match j.getObjVal? "profiles" with
+        | .ok (.arr xs) =>
+          Json.mkObj [
+            ("requiredProfiles", (j.getObjVal? "requiredProfiles").toOption.getD Json.null),
+            ("profiles", Json.arr (xs.map fun p => Json.mkObj [
+              ("mode", (p.getObjVal? "mode").toOption.getD Json.null),
+              ("profile", (p.getObjVal? "profile").toOption.getD Json.null),
+              ("definitionCount", (p.getObjVal? "definitionCount").toOption.getD Json.null),
+              ("comparedCount", (p.getObjVal? "comparedCount").toOption.getD Json.null),
+              ("excludedCount", (p.getObjVal? "excludedCount").toOption.getD Json.null)
+            ]))
+          ]
+        | _ => j
+      return Json.mkObj [
+        ("passed", Json.bool passed),
+        ("profileManifest", normProfiles pmJ),
+        ("fuelSelection", fsJ),
+        ("sourceSummary", ssJ),
+        ("realSources", normReal rsJ),
+        ("vmArithmetic", Json.mkObj [
+          ("compared", (vaJ.getObjVal? "compared").toOption.getD Json.null),
+          ("excluded", (vaJ.getObjVal? "excluded").toOption.getD Json.null),
+          ("operations", (vaJ.getObjVal? "operations").toOption.getD Json.null),
+          ("markerFailureExcluded", (vaJ.getObjVal? "markerFailureExcluded").toOption.getD Json.null),
+          ("negativeCases", sortStrArr ((vaJ.getObjVal? "negativeCases").toOption.getD (Json.arr #[]))),
+          ("runs", sortByField "definition" ((vaJ.getObjVal? "runs").toOption.getD (Json.arr #[])))
+        ]),
+        ("vmRange", Json.mkObj [
+          ("compared", (vrJ.getObjVal? "compared").toOption.getD Json.null),
+          ("evaluationExcluded", (vrJ.getObjVal? "evaluationExcluded").toOption.getD Json.null),
+          ("operations", (vrJ.getObjVal? "operations").toOption.getD Json.null),
+          ("selectedOperations", (vrJ.getObjVal? "selectedOperations").toOption.getD Json.null),
+          ("selectedOut", sortByField "definition" ((vrJ.getObjVal? "selectedOut").toOption.getD (Json.arr #[]))),
+          ("independentObservations", (vrJ.getObjVal? "independentObservations").toOption.getD Json.null),
+          ("negativeCases", sortStrArr ((vrJ.getObjVal? "negativeCases").toOption.getD (Json.arr #[]))),
+          ("runs", sortByField "definition" ((vrJ.getObjVal? "runs").toOption.getD (Json.arr #[])))
+        ]),
+        ("vmShifts", Json.mkObj [
+          ("declarations", (vsJ.getObjVal? "declarations").toOption.getD Json.null),
+          ("vmRuns", (vsJ.getObjVal? "vmRuns").toOption.getD Json.null),
+          ("compared", (vsJ.getObjVal? "compared").toOption.getD Json.null),
+          ("independentOnly", (vsJ.getObjVal? "independentOnly").toOption.getD Json.null),
+          ("evaluationExcluded", (vsJ.getObjVal? "evaluationExcluded").toOption.getD Json.null),
+          ("wrapperDeclarations", (vsJ.getObjVal? "wrapperDeclarations").toOption.getD Json.null),
+          ("wrapperOutsideRuns", (vsJ.getObjVal? "wrapperOutsideRuns").toOption.getD Json.null),
+          ("operations", (vsJ.getObjVal? "operations").toOption.getD Json.null),
+          ("negativeCases", sortStrArr ((vsJ.getObjVal? "negativeCases").toOption.getD (Json.arr #[]))),
+          ("runs", normShiftRuns ((vsJ.getObjVal? "runs").toOption.getD (Json.arr #[])))
+        ])
+      ]
+    let pyJ ← normInterval (pyR.exitCode == 0) pyOut
+    let leanJ ← normInterval (leanR.exitCode == 0) leanOut
+    let rep := compareJsonObjects stage "interval" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
+  if stage == "interval-manifest" then
+    let some bDir := bundleDir?
+      | throw (IO.userError "parity-check [interval-manifest]: requires --bundle <dir>")
+    let bAbs ← toAbsPath bDir
+    let (_, cliExe) ← resolveParityCli roots storeOpt?
+    let intervalDiffExe := roots.formal / ".lake" / "build" / "bin" / "intervalDiff"
+    let stageRoot := absOut / "staged"
+    let stCov := stageRoot / "coverage"
+    let stDes := stageRoot / "desugar"
+    let stInt := stageRoot / "interval"
+    let pyOut := absOut / "py-out"
+    let leanOut := absOut / "lean-out"
+    IO.FS.createDirAll stageRoot
+    IO.FS.createDirAll pyOut
+    IO.FS.createDirAll leanOut
+    -- Hardlink bundle trees into staged workspace (0 extra bytes, non-symlink for inventory gate)
+    let linkScript :=
+      "import os, sys, json\n" ++
+      "from pathlib import Path\n" ++
+      "sys.path.insert(0, str(Path(sys.argv[1]) / 'scripts/check'))\n" ++
+      "import formal_interval as fi\n" ++
+      "def hl_tree(src, dst):\n" ++
+      "  src, dst = Path(src), Path(dst)\n" ++
+      "  dst.mkdir(parents=True, exist_ok=True)\n" ++
+      "  for root, dirs, files in os.walk(src):\n" ++
+      "    rel = Path(root).relative_to(src)\n" ++
+      "    (dst / rel).mkdir(parents=True, exist_ok=True)\n" ++
+      "    for fn in files:\n" ++
+      "      t = dst / rel / fn\n" ++
+      "      if not t.exists():\n" ++
+      "        os.link(Path(root) / fn, t)\n" ++
+      "b_abs, st_cov, st_des, st_int = map(Path, sys.argv[2:6])\n" ++
+      "hl_tree(b_abs / 'coverage-source', st_cov)\n" ++
+      "hl_tree(b_abs / 'desugar', st_des)\n" ++
+      "hl_tree(b_abs / 'interval', st_int)\n" ++
+      "progs = st_int / 'programs'\n" ++
+      "progs.mkdir(parents=True, exist_ok=True)\n" ++
+      "for fn in fi.SOURCE_FILES:\n" ++
+      "  fi.write(progs / fn, dict(kind='interval-source-index', version=1,\n" ++
+      "    sources=[os.path.relpath(st_des / (stem + '-interval') / fn, progs) for stem in ('named-programs', 'independent-program')]))\n" ++
+      "roots = dict(coverage=st_cov, desugar=st_des, interval=st_int)\n" ++
+      "exported = [row for row in fi.inventory(roots) if Path(row['path']).suffix in ('.json', '.bnt')\n" ++
+      "            and 'report' not in Path(row['path']).name and 'results' not in Path(row['path']).name]\n" ++
+      "fi.write(st_int / 'input-manifest.json', dict(kind='formal-interval-inputs', version=1, artifacts=exported))\n" ++
+      "comp_src = sys.argv[6]\n" ++
+      "if comp_src:\n" ++
+      "  hl_tree(Path(comp_src), st_int / 'comparison')\n"
+    let compSrcStr ← match ← IO.getEnv "BENITOITE_PARITY_INTERVAL_COMPARISON" with
+      | some p =>
+        let absSt ← toAbsPath (System.FilePath.mk p)
+        if (← (absSt / "real-source-summary.json").pathExists) then pure absSt.toString
+        else if (← (absSt / "comparison" / "real-source-summary.json").pathExists) then pure (absSt / "comparison").toString
+        else pure ""
+      | none => pure ""
+    let linkR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "-c", linkScript, roots.formal.toString, bAbs.toString,
+                stCov.toString, stDes.toString, stInt.toString, compSrcStr],
+      cwd := some roots.formal, env := baseEnv
+    }
+    if linkR.exitCode != 0 then
+      throw (IO.userError s!"parity-check [interval-manifest]: staging failed: {linkR.stderr}")
+    -- Populate upstream desugar summaries needed by `counts` & `range_counts` (~25s total)
+    let g2Work := absOut / "prep-g2"
+    let g2Rep := stDes / "batch3" / "g2-exchange-results.json"
+    let rG2 ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["batch-profile", "--formal-root", roots.formal.toString, "--profile", "g2",
+                "--rust-dir", (stDes / "batch3" / "g2").toString, "--work", g2Work.toString,
+                "--solver", (roots.formal / ".lake" / "build" / "bin" / "formalSuite").toString,
+                "--output", g2Rep.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    if rG2.exitCode != 0 then
+      throw (IO.userError s!"parity-check [interval-manifest]: batch-profile g2 prep failed: {rG2.stderr}")
+    let rKd ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["range-known-differences", "--formal-root", roots.formal.toString,
+                "--cli", cliExe.toString, "--output-dir", (stDes / "range-known-differences").toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    if rKd.exitCode != 0 then
+      throw (IO.userError s!"parity-check [interval-manifest]: range-known-differences prep failed: {rKd.stderr}")
+    let rBud ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["range-budget",
+                "--expected", (roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-budget" / "expected.json").toString,
+                "--rust-dir", (bAbs / "desugar" / "range-budget").toString,
+                "--output-dir", (stDes / "range-budget-comparison").toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    if rBud.exitCode != 0 then
+      throw (IO.userError s!"parity-check [interval-manifest]: range-budget prep failed: {rBud.stderr}")
+    let rSrc ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["range-sources", "--formal-root", roots.formal.toString,
+                "--exports", (bAbs / "desugar" / "range-sources").toString,
+                "--sources", (roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-sources").toString,
+                "--report-inputs", (roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-sources" / "report-inputs").toString,
+                "--report-expected", (roots.formal / "exchange" / "desugar_export" / "range-sources" / "report-expected.json").toString,
+                "--cli", cliExe.toString,
+                "--output", (stDes / "range-source-comparison").toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    if rSrc.exitCode != 0 then
+      throw (IO.userError s!"parity-check [interval-manifest]: range-sources prep failed: {rSrc.stderr}")
+    -- If comparison/ was not supplied via --store, run `formalSuite interval` on all 10 SOURCE_DIRS
+    if !(← (stInt / "comparison" / "real-source-summary.json").pathExists) then
+      let rInt ← runSimple {
+        cmd := suiteExe.toString,
+        args := #["interval", "--formal-root", roots.formal.toString,
+                  "--output", (stInt / "comparison").toString,
+                  "--source-dir", (stInt / "identity").toString,
+                  "--rust-dir", (stInt / "programs").toString,
+                  "--rust-dir", (stInt / "identity").toString,
+                  "--rust-dir", (stInt / "manifest" / "manifest-interval").toString,
+                  "--rust-dir", (stInt / "range" / "interval").toString,
+                  "--rust-dir", (stInt / "vm" / "original").toString,
+                  "--rust-dir", (stInt / "vm" / "instrumented").toString,
+                  "--rust-dir", (stInt / "vm" / "range" / "original").toString,
+                  "--rust-dir", (stInt / "vm" / "range" / "instrumented").toString,
+                  "--rust-dir", (stInt / "vm" / "shifts" / "original").toString,
+                  "--rust-dir", (stInt / "vm" / "shifts" / "instrumented").toString,
+                  "--vm-dir", (stInt / "vm").toString,
+                  "--cli", cliExe.toString,
+                  "--executable", intervalDiffExe.toString,
+                  "--jobs", "4"],
+        cwd := some roots.formal, env := baseEnv
+      }
+      if rInt.exitCode != 0 then
+        throw (IO.userError s!"parity-check [interval-manifest]: interval prep failed: {rInt.stderr}")
+    -- Run Python `formal_interval.py` (`verify_inputs`, `check_source`×10, `check_independent`, `counts`)
+    let pyScript :=
+      "import runpy, sys\n" ++
+      "from pathlib import Path\n" ++
+      "formal, cov, des, intr, py_out, exe = map(Path, sys.argv[1:7])\n" ++
+      "sys.path.insert(0, str(formal / 'scripts/check'))\n" ++
+      "import formal_interval as fi\n" ++
+      "roots = dict(coverage=cov, desugar=des, interval=intr)\n" ++
+      "fi.verify_inputs(roots)\n" ++
+      "checks = runpy.run_path(str(formal / 'exchange/desugar_export/interval/check-manifest.py'))\n" ++
+      "sources = []\n" ++
+      "for index, name in enumerate(fi.SOURCE_DIRS):\n" ++
+      "  out = py_out / 'manifests' / str(index)\n" ++
+      "  out.mkdir(parents=True, exist_ok=True)\n" ++
+      "  sources.append(dict(directory=name, **checks['check_source'](intr / name, out, exe)))\n" ++
+      "fi.write(py_out / 'manifest-comparison.json', dict(realSources=sources, independent=checks['check_independent'](intr / 'comparison')))\n" ++
+      "fi.write(py_out / 'manifest.json', dict(kind='formal-interval-run', version=1, counts=fi.counts(roots)))\n"
+    let pyR ← runSimple {
+      cmd := "python3",
+      args := #["-B", "-c", pyScript, roots.formal.toString, stCov.toString, stDes.toString,
+                stInt.toString, pyOut.toString, intervalDiffExe.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    let leanR ← runSimple {
+      cmd := suiteExe.toString,
+      args := #["interval-manifest",
+                "--formal-root", roots.formal.toString,
+                "--processor-root", roots.processor.toString,
+                "--coverage-dir", stCov.toString,
+                "--desugar-dir", stDes.toString,
+                "--interval-dir", stInt.toString,
+                "--executable", intervalDiffExe.toString,
+                "--output", leanOut.toString],
+      cwd := some roots.formal, env := baseEnv
+    }
+    applyLeanMutation leanOut mutateLean?
+    let stripSeconds (arrJ : Json) : Json :=
+      match arrJ with
+      | .arr xs =>
+        Json.arr (xs.map fun r =>
+          match r with
+          | .obj kvs => Json.mkObj (kvs.toArray.toList.filter fun (k, _) => k != "seconds")
+          | other => other)
+      | other => other
+    let normIm (passed : Bool) (dir : System.FilePath) : IO Json := do
+      let mcP := dir / "manifest-comparison.json"
+      let mP := dir / "manifest.json"
+      if !(← mcP.pathExists) || !(← mP.pathExists) then
+        return Json.mkObj [("passed", Json.bool passed), ("report", Json.str "<MISSING>")]
+      let mcJ ← readFileStrict mcP
+      let mJ ← readFileStrict mP
+      let cnt := (mJ.getObjVal? "counts").toOption.getD Json.null
+      let rs := (cnt.getObjVal? "rangeSources").toOption.getD Json.null
+      let rb := (cnt.getObjVal? "rangeBudgets").toOption.getD Json.null
+      let kd := (cnt.getObjVal? "rangeKnownDifferences").toOption.getD Json.null
+      return Json.mkObj [
+        ("passed", Json.bool passed),
+        ("manifestKind", (mJ.getObjVal? "kind").toOption.getD Json.null),
+        ("manifestVersion", (mJ.getObjVal? "version").toOption.getD Json.null),
+        ("independentManifests", (mcJ.getObjVal? "independent").toOption.getD Json.null),
+        ("realSourceManifests", stripSeconds ((mcJ.getObjVal? "realSources").toOption.getD (Json.arr #[]))),
+        ("sourceDirectories", (cnt.getObjVal? "sourceDirectories").toOption.getD Json.null),
+        ("sourceEvidence", (cnt.getObjVal? "sourceEvidence").toOption.getD Json.null),
+        ("profiles", (cnt.getObjVal? "profiles").toOption.getD Json.null),
+        ("vm", (cnt.getObjVal? "vm").toOption.getD Json.null),
+        ("log", (cnt.getObjVal? "log").toOption.getD Json.null),
+        ("rangeSourceExpectedHashes", (cnt.getObjVal? "rangeSourceExpectedHashes").toOption.getD Json.null),
+        ("rangeSourcesStatus", (rs.getObjVal? "status").toOption.getD Json.null),
+        ("rangeSourcesGroups", (rs.getObjVal? "groups").toOption.getD Json.null),
+        ("rangeSourcesDefinitions", (rs.getObjVal? "definitions").toOption.getD Json.null),
+        ("rangeBudgetsSuccess", (rb.getObjVal? "success").toOption.getD Json.null),
+        ("rangeBudgetPreparationRejected", (cnt.getObjVal? "rangeBudgetPreparationRejected").toOption.getD Json.null),
+        ("rangeKnownDifferencesSuccess", (kd.getObjVal? "success").toOption.getD Json.null),
+        ("rangeKnownDifferencesExclusions", (kd.getObjVal? "exclusions").toOption.getD Json.null)
+      ]
+    let pyJ ← normIm (pyR.exitCode == 0) pyOut
+    let leanJ ← normIm (leanR.exitCode == 0) leanOut
+    let rep := compareJsonObjects stage "interval-manifest" pyJ leanJ
+    return ← reportGenericOutcome absOut rep s!"passed={pyR.exitCode == 0}/{leanR.exitCode == 0}" mutateLean?
+
   throw (IO.userError s!"parity-check stage '{stage}' is not handled by Group 4 runner")
 
 private def isGroup4ParityStage (stage : String) : Bool :=
   stage == "range-known-differences" || stage == "range-budget" ||
   stage == "budget-whole-inner" || stage == "record-projection" ||
-  stage == "list-value-length"
+  stage == "list-value-length" || stage == "certificate-scan" ||
+  stage == "proof-recheck" || stage == "range-sources" ||
+  stage == "surface-all" || stage == "named-final" ||
+  stage == "interval-collect" || stage == "interval" ||
+  stage == "interval-manifest"
 
 /-- Stages whose parity-check runner applies and records `--mutate-lean`. -/
 def supportsMutateLean (stage : String) : Bool :=
@@ -2745,8 +3754,8 @@ def runParityCheck (roots : RepoRoots) (planExe suiteExe : System.FilePath) (sta
   -- Reject unsupported `--mutate-lean` or input override options at entry (exit 2)
   if mutateLean?.isSome && !supportsMutateLean stage then
     throw (IO.userError s!"parity-check [{stage}]: --mutate-lean is not supported for this stage")
-  if expectationsOverride?.isSome && stage != "budget-whole-inner" then
-    throw (IO.userError s!"parity-check [{stage}]: --expectations is only supported for budget-whole-inner")
+  if expectationsOverride?.isSome && stage != "budget-whole-inner" && stage != "surface-all" then
+    throw (IO.userError s!"parity-check [{stage}]: --expectations is only supported for budget-whole-inner and surface-all")
   if corpusOverride?.isSome && stage == "budget-whole-inner" then
     throw (IO.userError "parity-check [budget-whole-inner]: use --expectations (not --corpus) to override formal-surface-expectations.json")
   let mut inputOverrides : Array InputOverrideRecord := #[]
@@ -2856,7 +3865,7 @@ def runParityCheck (roots : RepoRoots) (planExe suiteExe : System.FilePath) (sta
     return ← runStandardCheckParity roots stage bDir outDir mutateLean?
   -- 8. Group 4 range, budget, and proof stages
   if isGroup4ParityStage stage then
-    if !inputOverrides.isEmpty && stage != "budget-whole-inner" then
+    if !inputOverrides.isEmpty && stage != "budget-whole-inner" && stage != "surface-all" then
       throw (IO.userError s!"parity-check [{stage}]: input overrides are not supported for this stage")
     return ← runGroup4StageParity roots suiteExe stage bundleDir? outDir storeOpt? expectationsOverride? mutateLean? inputOverrides
   throw (IO.userError s!"parity-check stage '{stage}' is not yet ported")

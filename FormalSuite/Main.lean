@@ -12,12 +12,18 @@ import FormalSuite.Exchange.Range
 import FormalSuite.Exchange.Group3Standalone
 import FormalSuite.Exchange.Group3Programs
 import FormalSuite.Exchange.Group4Range
+import FormalSuite.Exchange.RangeSources
+import FormalSuite.Exchange.NamedFinal
 import FormalSuite.Proof.SurfaceAll
 import FormalSuite.Proof.SurfaceExchange
+import FormalSuite.Proof.SurfacePart
 import FormalSuite.Proof.Suite
 import FormalSuite.Proof.Group4Proof
+import FormalSuite.Interval.Collect
 import FormalSuite.Interval.Compare
 import FormalSuite.Interval.Vm
+import FormalSuite.Interval.Stage
+import FormalSuite.Interval.Manifest
 import FormalSuite.Tests.ExchangeCore
 import FormalSuite.Tests.IntervalTests
 import FormalSuite.Tests.MiscTests
@@ -105,6 +111,21 @@ private def mkSixToolBins (roots : RepoRoots) : FormalSuite.Exchange.Group3Stand
 private def hasFlag (args : List String) (flag : String) : Bool :=
   args.contains flag
 
+private def getAllOpts (args : List String) (flag : String) : Array System.FilePath := Id.run do
+  let mut out : Array System.FilePath := #[]
+  let mut xs := args
+  while !xs.isEmpty do
+    match xs with
+    | f :: v :: rest =>
+      if f == flag then
+        out := out.push (System.FilePath.mk v)
+        xs := rest
+      else
+        xs := v :: rest
+    | _ :: rest => xs := rest
+    | [] => break
+  return out
+
 private def dispatchCli (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] =>
@@ -167,12 +188,42 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let i ← match getOpt rest "--interval-dir" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --interval-dir")
     let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
     FormalSuite.Interval.Compare.runIntervalCompare i o
+  | "interval-collect" :: rest =>
+    let c ← reqPathOpt rest "--coverage-dir"
+    let d ← reqPathOpt rest "--desugar-dir"
+    let i ← reqPathOpt rest "--interval-dir"
+    let _ ← FormalSuite.Interval.Collect.runIntervalCollect c d i (!hasFlag rest "--no-manifest")
+    return 0
   | "interval-vm" :: rest =>
+    let roots ← resolveRoots
     let v ← match getOpt rest "--vm-dir" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --vm-dir")
     let c ← match getOpt rest "--cli" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --cli")
     let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
     let j := ((getOpt rest "--jobs").bind String.toNat?).getD 4
-    FormalSuite.Interval.Vm.runIntervalVm v c o j
+    FormalSuite.Interval.Vm.runIntervalVm roots.formal v c o j
+  | "interval-manifest" :: rest =>
+    let roots ← resolveRoots
+    let fRoot := (getOpt rest "--formal-root").map System.FilePath.mk |>.getD roots.formal
+    let pRoot := (getOpt rest "--processor-root").map System.FilePath.mk |>.getD roots.processor
+    let adjRoots := { roots with formal := fRoot, processor := pRoot }
+    let cov ← reqPathOpt rest "--coverage-dir"
+    let des ← reqPathOpt rest "--desugar-dir"
+    let intD ← reqPathOpt rest "--interval-dir"
+    let exe? := (getOpt rest "--executable").map System.FilePath.mk
+    let out? := (getOpt rest "--output").map System.FilePath.mk
+    FormalSuite.Interval.Manifest.runIntervalManifest adjRoots cov des intD exe? out? (!hasFlag rest "--no-verify-inputs")
+  | "interval" :: rest =>
+    let roots ← resolveRoots
+    let fRoot := (getOpt rest "--formal-root").map System.FilePath.mk |>.getD roots.formal
+    let adjRoots := { roots with formal := fRoot }
+    let o ← reqPathOpt rest "--output"
+    let sDir? := (getOpt rest "--source-dir").map System.FilePath.mk
+    let rDirs := getAllOpts rest "--rust-dir"
+    let vDir? := (getOpt rest "--vm-dir").map System.FilePath.mk
+    let cli? := (getOpt rest "--cli").map System.FilePath.mk
+    let exe? := (getOpt rest "--executable").map System.FilePath.mk
+    let j := ((getOpt rest "--jobs").bind String.toNat?).getD 4
+    FormalSuite.Interval.Stage.runIntervalStage adjRoots o sDir? rDirs vDir? cli? exe? j
   | "range-check" :: rest =>
     let env ← loadSuiteEnv
     let b ← match getOpt rest "--bundle" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --bundle")
@@ -180,15 +231,36 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let c := (getOpt rest "--cli").map System.FilePath.mk
     FormalSuite.Exchange.Range.runRangeCheck env b o c
   | "surface-all" :: rest =>
-    let env ← loadSuiteEnv
-    let b ← match getOpt rest "--bundle" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --bundle")
-    let s ← match getOpt rest "--solver" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --solver")
-    let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
+    let roots ← resolveRoots
+    let fRoot := (getOpt rest "--formal-root").map System.FilePath.mk |>.getD roots.formal
+    let b ← reqPathOpt rest "--bundle"
+    let expP := (getOpt rest "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+    let s ← reqPathOpt rest "--solver"
+    let o ← reqPathOpt rest "--output"
     let firstIdx := ((getOpt rest "--first").bind String.toNat?).getD 0
     let lastIdx? := (getOpt rest "--last").bind String.toNat?
-    let steps := ((getOpt rest "--proof-steps").bind String.toNat?).getD 4096
+    let steps := ((getOpt rest "--proof-steps").bind String.toNat?).getD 100000
     let mult := ((getOpt rest "--proof-multiplier").bind String.toNat?).getD 10
-    FormalSuite.Proof.SurfaceAll.runSurfaceAllSharded env b s o firstIdx lastIdx? steps mult
+    let maxR := ((getOpt rest "--max-rounds").bind String.toNat?).getD 2
+    let perCall := ((getOpt rest "--per-case-timeout").bind String.toNat?).getD 60
+    let fk? ← match getOpt rest "--filter-keys" with
+      | none => pure none
+      | some p => do
+        let txt ← IO.FS.readFile (System.FilePath.mk p)
+        let mut set : Std.HashSet String := {}
+        for line in txt.splitOn "\n" do
+          let tr := line.trimAscii.toString
+          if !tr.isEmpty then set := set.insert tr
+        pure (some set)
+    let bins := mkSixToolBins roots
+    let exBins : FormalSuite.Proof.SurfaceExchange.BinPaths := {
+      formalRoot := fRoot
+      surfaceCheck := bins.surfaceCheck
+      surfaceCheckAll := bins.surfaceCheckAll
+      solver := s
+    }
+    FormalSuite.Proof.SurfacePart.runSurfaceAllPart exBins b expP o firstIdx lastIdx? fk? steps mult maxR perCall (!hasFlag rest "--no-production")
+    return 0
   | "result-annotations" :: rest =>
     let roots ← resolveRoots
     let e ← match getOpt rest "--exports" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --exports")
@@ -343,6 +415,27 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let o ← reqPathOpt rest "--output-dir"
     FormalSuite.Exchange.Group4Range.runRangeBudget roots r e o
     return 0
+  | "range-sources" :: rest =>
+    let roots ← resolveRoots
+    let fRoot ← reqPathOpt rest "--formal-root"
+    let exp ← reqPathOpt rest "--exports"
+    let srcs ← reqPathOpt rest "--sources"
+    let repExp ← reqPathOpt rest "--report-expected"
+    let repIn ← reqPathOpt rest "--report-inputs"
+    let cli ← reqPathOpt rest "--cli"
+    let o ← reqPathOpt rest "--output"
+    FormalSuite.Exchange.RangeSources.runRangeSources roots fRoot exp srcs repExp repIn cli o
+    return 0
+  | "named-final" :: rest =>
+    let roots ← resolveRoots
+    let fRoot ← reqPathOpt rest "--formal-root"
+    let d ← reqPathOpt rest "--desugar"
+    let c ← reqPathOpt rest "--coverage"
+    let b2 ← reqPathOpt rest "--batch2"
+    let expP := (getOpt rest "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+    let o ← reqPathOpt rest "--output"
+    FormalSuite.Exchange.NamedFinal.runNamedFinal roots fRoot d c b2 expP o (!hasFlag rest "--no-staged-reports")
+    return 0
   | "budget-whole-inner" :: rest =>
     let roots ← resolveRoots
     let b ← reqPathOpt rest "--whole-budget"
@@ -357,6 +450,20 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let s ← reqPathOpt rest "--solver"
     let o ← reqPathOpt rest "--output"
     FormalSuite.Proof.Group4Proof.runRecordProjection roots fRoot s o
+    return 0
+  | "certificate-scan" :: rest =>
+    let roots ← resolveRoots
+    let fRoot ← reqPathOpt rest "--formal-root"
+    let pExe := (getOpt rest "--plan").map System.FilePath.mk |>.getD (roots.formal / ".lake" / "build" / "bin" / "formalPlan")
+    let o ← reqPathOpt rest "--output"
+    FormalSuite.Proof.Group4Proof.runCertificateScan roots fRoot pExe o
+    return 0
+  | "proof-recheck" :: rest =>
+    let roots ← resolveRoots
+    let fRoot ← reqPathOpt rest "--formal-root"
+    let s ← reqPathOpt rest "--solver"
+    let o ← reqPathOpt rest "--output"
+    FormalSuite.Proof.Group4Proof.runProofRecheck roots fRoot s o
     return 0
   | "resource-trace" :: rest =>
     let t ← match getOpt rest "--traces" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --traces")

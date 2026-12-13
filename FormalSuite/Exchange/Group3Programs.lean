@@ -46,8 +46,8 @@ private def runFastTimed (exe : System.FilePath) (args : Array String) (timeoutS
     stdin := .null
     stdout := .piped
     stderr := .piped
+    setsid := true
   }
-  let pid := child.pid.toNat
   let outTask ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let errTask ← IO.asTask (prio := .dedicated) child.stderr.readToEnd
   let doneRef ← IO.mkRef false
@@ -58,7 +58,7 @@ private def runFastTimed (exe : System.FilePath) (args : Array String) (timeoutS
       let now ← IO.monoMsNow
       if now - t0 > limitMs then
         timedOutRef.set true
-        let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString pid] }
+        try child.kill catch _ => pure ()
         break
       IO.sleep 100
   let code ← child.wait
@@ -563,6 +563,15 @@ def runProgramShardStage (formalRoot : System.FilePath) (stage : String)
     let keyStr := s!"{g}/{n}"
     if let some fk := filterKeys then
       if !fk.contains keyStr then return
+    else
+      -- Full local plan stage: run every comparable input after verifying excluded/outside/empty invariants.
+      if excluded || p1Outside.contains pk then return
+      if stage == "coverage-program" then
+        if let some (_, _, covMap) := covData? then
+          let covElem := covMap[pk]!.2
+          let ms := match covElem.getObjVal? "matches" with | .ok (.arr xs) => xs.size | _ => 0
+          let bs := match covElem.getObjVal? "bindings" with | .ok (.arr xs) => xs.size | _ => 0
+          if ms + bs == 0 then return
     let defs ← match elem.getObjVal? "definitions" with
       | .ok (.arr ds) => pure ds
       | _ => throw (IO.userError s!"{keyStr}: missing definitions")
@@ -949,6 +958,11 @@ def runBatchProfile (formalRoot : System.FilePath) (sixBins : SixToolBins) (solv
   checkStandardBodyChecks formalRoot scAllRep corpus stdlib {} {}
 
   let emptyComps := if expProgCov == 0 then #[Json.str "coverageProgramDiff"] else #[]
+  let (_, cSha) ← hashFile cPath
+  let (_, bSha) ← hashFile bPath
+  let (_, sSha) ← hashFile sPath
+  let (_, covSha) ← hashFile covPath
+  let (_, cpSha) ← hashFile covProgPath
   let finalRep := Json.mkObj [
     ("ok", Json.bool true),
     ("profile", Json.str profile),
@@ -956,6 +970,13 @@ def runBatchProfile (formalRoot : System.FilePath) (sixBins : SixToolBins) (solv
     ("definitions", toJson defCount),
     ("surface_checks", toJson surfCount),
     ("empty_comparisons", Json.arr emptyComps),
+    ("files", Json.mkObj [
+      ("corpus", Json.str cSha),
+      ("builtins", Json.str bSha),
+      ("stdlib", Json.str sSha),
+      ("coverage", Json.str covSha),
+      ("coverage-program", Json.str cpSha)
+    ]),
     ("results", Json.mkObj [
       ("coverageDiff", Json.arr #[covRep]),
       ("coverageProgramDiff", Json.arr #[cpRep]),

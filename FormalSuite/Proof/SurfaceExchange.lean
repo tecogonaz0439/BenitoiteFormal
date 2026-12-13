@@ -550,23 +550,25 @@ def computeProofAssessment (history : Array Json) (answered : Array AnsweredOutc
   let responses : Array Json := match exchange.getObjVal? "responses" with | .ok (.arr xs) => xs | _ => #[]
   let mut needed : Std.HashSet String := {}
   let mut variants : Std.HashMap String (Std.HashMap String (Std.HashSet String)) := {}
-  let addQuery (q : Json) : Except String (Std.HashSet String × Std.HashMap String (Std.HashMap String (Std.HashSet String))) := do
+  let addQuery (curNeeded : Std.HashSet String)
+      (curVariants : Std.HashMap String (Std.HashMap String (Std.HashSet String)))
+      (q : Json) : Except String (Std.HashSet String × Std.HashMap String (Std.HashMap String (Std.HashSet String))) := do
     let pk ← queryPairKey q
     let ok ← queryObligationKey q
     let ck := canonical (← reqField q "candidate" "queryRow")
     let ctx ← queryContextKey q
-    let mut n := needed.insert pk
-    let mut cMap := variants.getD ok {}
+    let n := curNeeded.insert pk
+    let mut cMap := curVariants.getD ok {}
     let ctxSet := (cMap.getD ck {}).insert ctx
     cMap := cMap.insert ck ctxSet
-    return (n, variants.insert ok cMap)
+    return (n, curVariants.insert ok cMap)
   for q in history do
-    let (n, v) ← addQuery q
+    let (n, v) ← addQuery needed variants q
     needed := n; variants := v
   for r in responses do
     if (r.getObjValAs? Nat "round").toOption == some 0 then
       let q ← reqField r "query" "response"
-      let (n, v) ← addQuery q
+      let (n, v) ← addQuery needed variants q
       needed := n; variants := v
 
   let rowIdentities (rows : Array Json) : Except String (Std.HashSet String) := do
@@ -928,8 +930,11 @@ structure AnswerRoundRef where
   queriesSha256 : String := ""
   responsesSha256 : String := ""
   certificatesPath : Option System.FilePath := none
+  certificatesSha256 : String := ""
   recheckPath : Option System.FilePath := none
+  recheckSha256 : String := ""
   issuedPath : Option System.FilePath := none
+  issuedSha256 : String := ""
   deriving Inhabited
 
 structure AnswerRun where
@@ -1013,9 +1018,12 @@ structure ProofCycleResult where
   finalReportPath : System.FilePath
   runs : Array AnswerRun
 
-/-- Post-hoc disk re-read verifier (`_verify_proof_run`): verifies query/response artifact
-    SHA-256 digests on disk, validates comparison stops ONCE against `uniqueSelectedCandidate`,
-    recomputes assessment from disk artifacts, and asserts equality with `inCycleAssessment`. -/
+/-- Post-hoc disk re-read verifier (`_verify_proof_run`): verifies all five round artifact
+    SHA-256 digests on disk (queries, responses, certificates, issuance, and recheck reports),
+    checks issuance (`stage == collected`, `reason == null`, `nextRound == round`) and recheck
+    (`basis`, `round`, preceding-report chaining), validates comparison stops ONCE against
+    `uniqueSelectedCandidate`, recomputes assessment from disk artifacts, and asserts equality
+    with `inCycleAssessment`. -/
 def verifyProofRunFromDisk (run : AnswerRun) (finalPe : Json)
     (origReusable : Std.HashMap (Nat × String) (String × Option Nat))
     (group name : String) (batch : Bool) (inCycleAssessment : Json) :
@@ -1025,6 +1033,7 @@ def verifyProofRunFromDisk (run : AnswerRun) (finalPe : Json)
   let mut diskAnswered : Array AnsweredOutcome := #[]
   let mut diskSources : Std.HashMap (Nat × String) (String × Option Nat) := origReusable
   let mut verifiedExh : Std.HashSet (Nat × String) := {}
+  let mut prevRecheckPath? : Option System.FilePath := none
   for rd in run.rounds do
     let (_, curQSha) ← hashFile rd.queriesPath
     if !rd.queriesSha256.isEmpty && curQSha != rd.queriesSha256 then
@@ -1054,12 +1063,55 @@ def verifyProofRunFromDisk (run : AnswerRun) (finalPe : Json)
       rOuts := rOuts.push { pairKey := pk, status := effSt, usedOperations := used?, productionLimit := pl }
       diskSources := diskSources.insert (rd.round, pk) (effSt, used?)
     diskAnswered := diskAnswered ++ rOuts
+    -- Verify issuance report artifact on disk (SHA-256, basis, stage=collected, reason=null, nextRound=round)
     let some issP := rd.issuedPath
       | throw (IO.userError s!"({group}, {name}): round {rd.round} missing issuance report path")
+    let (_, curIssSha) ← hashFile issP
+    if !rd.issuedSha256.isEmpty && curIssSha != rd.issuedSha256 then
+      throw (IO.userError s!"({group}, {name}): round {rd.round} issuance report SHA-256 changed on disk")
     let issRaw ← readFileStrict issP
     let issExs ← extractProofReports issRaw group name batch
     let some (_, issPe) := issExs.find? (fun p => p.1 == run.tag)
       | throw (IO.userError s!"({group}, {name}): issuance report missing tag {run.tag}")
+    let issBasis ← IO.ofExcept (issPe.getObjVal? "basis")
+    let issStage ← IO.ofExcept (reqStr issPe "stage" "issuance proofExchange")
+    let issReason ← IO.ofExcept (reqField issPe "reason" "issuance proofExchange")
+    let issNextRound := match issPe.getObjVal? "nextRound" with
+      | .ok v => v.getNat?.toOption
+      | .error _ => some rd.round
+    if canonical issBasis != canonical run.basis || issStage != "collected" ||
+       issReason != Json.null || issNextRound != some rd.round then
+      throw (IO.userError s!"({group}, {name}): invalid issuance report for round {rd.round}")
+    -- Verify certificate snapshot artifact on disk (SHA-256 + logicCertificates array)
+    let some certP := rd.certificatesPath
+      | throw (IO.userError s!"({group}, {name}): round {rd.round} missing certificate snapshot path")
+    let (_, curCertSha) ← hashFile certP
+    if !rd.certificatesSha256.isEmpty && curCertSha != rd.certificatesSha256 then
+      throw (IO.userError s!"({group}, {name}): round {rd.round} certificate snapshot SHA-256 changed on disk")
+    let certDoc ← readFileStrict certP
+    match certDoc.getObjVal? "logicCertificates" with
+    | .ok (.arr _) => pure ()
+    | _ => throw (IO.userError s!"({group}, {name}): round {rd.round} missing logicCertificates array on disk")
+    -- Verify recheck report artifact on disk (SHA-256, directory/chaining, basis, round)
+    let some recP := rd.recheckPath
+      | throw (IO.userError s!"({group}, {name}): round {rd.round} missing recheck report path")
+    let (_, curRecSha) ← hashFile recP
+    if !rd.recheckSha256.isEmpty && curRecSha != rd.recheckSha256 then
+      throw (IO.userError s!"({group}, {name}): round {rd.round} recheck report SHA-256 changed on disk")
+    if issP.parent != recP.parent || issP == recP then
+      throw (IO.userError s!"({group}, {name}): round {rd.round} issuance is not the preceding report")
+    if let some prevP := prevRecheckPath? then
+      if issP != prevP then
+        throw (IO.userError s!"({group}, {name}): round {rd.round} issuance does not match previous recheck report")
+    let recRaw ← readFileStrict recP
+    let recExs ← extractProofReports recRaw group name batch
+    let some (_, recPe) := recExs.find? (fun p => p.1 == run.tag)
+      | throw (IO.userError s!"({group}, {name}): recheck report missing tag {run.tag}")
+    let recBasis ← IO.ofExcept (recPe.getObjVal? "basis")
+    let recRound ← IO.ofExcept (reqNat recPe "round" "recheck proofExchange")
+    if canonical recBasis != canonical run.basis || recRound != rd.round then
+      throw (IO.userError s!"({group}, {name}): round {rd.round} recheck basis or round differs")
+    prevRecheckPath? := some recP
     let e ← IO.ofExcept (verifyRoundComparisonStops rd.round issPe qDoc rOuts selCand?)
     for s in e.toArray do verifiedExh := verifiedExh.insert s
   IO.ofExcept (verifyProofDispositions
@@ -1216,7 +1268,13 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
           if !prevRun.rounds.isEmpty then
             let idxLast := prevRun.rounds.size - 1
             let lastRd := prevRun.rounds[idxLast]!
-            let updatedRd := { lastRd with certificatesPath := some cPath, recheckPath := some reportPath }
+            let (_, recReportSha) ← hashFile reportPath
+            let updatedRd := { lastRd with
+              certificatesPath := some cPath
+              certificatesSha256 := cActualSha
+              recheckPath := some reportPath
+              recheckSha256 := recReportSha
+            }
             runMap := runMap.insert tag { prevRun with rounds := prevRun.rounds.set! idxLast updatedRd }
 
     -- Inspect pending queries from queries-{n}/index.json
@@ -1336,6 +1394,7 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
       answeredMap := answeredMap.insert tag ((answeredMap.getD tag #[]) ++ roundOutcomes)
       let _ := issuedPe
       let prevRun := runMap[tag]!
+      let (_, issReportSha) ← hashFile reportPath
       let newRd : AnswerRoundRef := {
         round := nextRound
         queriesPath := qPath
@@ -1343,6 +1402,7 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
         queriesSha256 := qSha
         responsesSha256 := aSha
         issuedPath := some reportPath
+        issuedSha256 := issReportSha
       }
       runMap := runMap.insert tag { prevRun with rounds := prevRun.rounds.push newRd }
 

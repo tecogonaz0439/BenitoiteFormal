@@ -116,7 +116,8 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     FormalPlan.Checks.draftExpectations roots out
   | "gen-cert-scan" :: rest =>
     let roots ← resolveRoots
-    FormalPlan.CertScanGen.runGenCertScan roots (hasFlag rest "--check")
+    let surfOv ← optAbsOpt rest "--surface-dir"
+    FormalPlan.CertScanGen.runGenCertScan roots (hasFlag rest "--check") surfOv
   | "gen-budget" :: out :: rest =>
     let roots ← resolveRoots
     let absOut ← toAbsPath (System.FilePath.mk out)

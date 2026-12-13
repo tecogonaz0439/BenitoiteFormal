@@ -504,7 +504,10 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     dependsOn := ["build-formalSuite", "build-surfaceCheckAll", "build-surfaceCheck", "proof-rust-build"],
     requiredLeanBins := [binFormalSuite, binSurfaceCheckAll, binSurfaceCheck],
     requiredRustBins := [binAnswerer],
-    formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
+    formalInputs := [
+      "Benitoite/Exchange/standard/catalog.json",
+      "scripts/check/fixtures/formal-surface-expectations.json"
+    ],
     bundleInputs := [
       "desugar/named-programs-corpus.json",
       "desugar/named-programs-builtins.json",
@@ -513,7 +516,14 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     usesProofConfig := true,
     passProofArgs := true,
     cmdTemplate := "$SUITE",
-    argsTemplate := ["surface-all", "--formal-root", "$SANDBOX", "--bundle", "$SANDBOX/desugar", "--solver", "$SOLVER", "--output", "$OUT"],
+    argsTemplate := [
+      "surface-all",
+      "--formal-root", "$SANDBOX",
+      "--bundle", "$SANDBOX/desugar",
+      "--expectations", "$SANDBOX/scripts/check/fixtures/formal-surface-expectations.json",
+      "--solver", "$SOLVER",
+      "--output", "$OUT"
+    ],
     cwdRole := "sandbox" },
   { name := "entry-acceptance", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck", "proof-rust-build"],
@@ -844,6 +854,32 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cmdTemplate := "$SUITE",
     argsTemplate := ["range-known-differences", "--formal-root", "$SANDBOX", "--cli", "$CLI", "--output-dir", "$OUT"],
     cwdRole := "sandbox" },
+  { name := "range-sources", category := "full-compare", memoryClass := .standard,
+    dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff",
+                  "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll", "build-cli"],
+    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
+                         binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredRustBins := [binCli],
+    formalInputs := [
+      "Benitoite/Exchange/standard/catalog.json",
+      "exchange/desugar_export/range-sources/report-expected.json"
+    ],
+    processorInputs := [
+      "crates/benitoite-cli/tests/desugar_export/range-sources"
+    ],
+    bundleInputs := ["desugar/range-sources"],
+    cmdTemplate := "$SUITE",
+    argsTemplate := [
+      "range-sources",
+      "--formal-root", "$SANDBOX",
+      "--exports", "$SANDBOX/desugar/range-sources",
+      "--sources", "$SANDBOX/processor/crates/benitoite-cli/tests/desugar_export/range-sources",
+      "--report-expected", "$SANDBOX/exchange/desugar_export/range-sources/report-expected.json",
+      "--report-inputs", "$SANDBOX/processor/crates/benitoite-cli/tests/desugar_export/range-sources/report-inputs",
+      "--cli", "$CLI",
+      "--output", "$OUT"
+    ],
+    cwdRole := "sandbox" },
   { name := "range-budget", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-surfaceCheck", "build-surfaceCheckAll"],
     requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
@@ -875,6 +911,170 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["record-projection", "--formal-root", "$SANDBOX", "--solver", "$SOLVER", "--output", "$OUT"],
+    cwdRole := "sandbox" },
+  { name := "certificate-scan", category := "full-compare", memoryClass := .standard,
+    dependsOn := ["build-formalSuite", "build-surfaceCheck"],
+    requiredLeanBins := [binFormalSuite, binFormalPlan, binSurfaceCheck],
+    formalInputs := ["Benitoite/Exchange/standard/catalog.json"] ++ certScanInputs,
+    cmdTemplate := "$SUITE",
+    argsTemplate := ["certificate-scan", "--formal-root", "$SANDBOX", "--plan", "$PLAN", "--output", "$OUT"],
+    cwdRole := "sandbox" },
+  { name := "named-final", category := "full-compare", memoryClass := .high,
+    dependsOn := [
+      "build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff",
+      "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll",
+      "program-desugar", "program-builtins", "program-coverage",
+      "coverage-total", "coverage-view-total",
+      "at-entry", "at-runtime", "surface-all",
+      "batch-profile-k3", "batch-profile-k4", "batch-profile-m1", "batch-profile-t3",
+      "named-input-named-types", "named-input-named-declarations", "named-input-named-calls",
+      "named-input-named-static-calls", "named-input-named-positional-holes",
+      "named-input-named-annotation-only", "named-input-independent-program",
+      "named-input-extensible-package", "named-input-generated-record-property",
+      "named-input-checked-index-replay"
+    ],
+    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
+                         binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    formalInputs := [
+      "Benitoite/Exchange/standard/catalog.json",
+      "exchange/desugar_export/exchange-manifest.json",
+      "scripts/check/fixtures/formal-surface-expectations.json"
+    ],
+    processorInputs := [
+      "crates/benitoite-cli/tests/desugar_export/routing-manifest.json",
+      "crates/benitoite-cli/testdata"
+    ],
+    bundleInputs := [
+      "desugar/batch2",
+      "desugar/width-smoke",
+      "desugar/named-programs-corpus.json",
+      "desugar/named-programs-builtins.json",
+      "desugar/named-programs-stdlib.json",
+      "desugar/named-programs-coverage.json",
+      "desugar/independent-program-corpus.json",
+      "desugar/extensible-package-corpus.json",
+      "desugar/extensible-package-builtins.json",
+      "desugar/extensible-package-stdlib.json",
+      "desugar/extensible-package-coverage.json",
+      "desugar/named-calls-corpus.json",
+      "desugar/named-calls-builtins.json",
+      "desugar/named-calls-stdlib.json",
+      "desugar/named-static-calls-corpus.json",
+      "desugar/named-static-calls-builtins.json",
+      "desugar/named-static-calls-stdlib.json",
+      "coverage-source/named-corpus.json",
+      "coverage-source/named-all-corpus.json",
+      "coverage-source/future-corpus.json"
+    ],
+    cmdTemplate := "$SUITE",
+    argsTemplate := [
+      "named-final",
+      "--formal-root", "$SANDBOX",
+      "--desugar", "$SANDBOX/desugar",
+      "--coverage", "$SANDBOX/coverage-source",
+      "--batch2", "$SANDBOX/desugar/batch2",
+      "--expectations", "$SANDBOX/scripts/check/fixtures/formal-surface-expectations.json",
+      "--output", "$OUT"
+    ],
+    cwdRole := "sandbox" },
+  { name := "interval-collect", category := "full-compare", memoryClass := .standard,
+    dependsOn := ["build-formalSuite"],
+    requiredLeanBins := [binFormalSuite],
+    bundleInputs := [
+      "coverage-source",
+      "desugar/named-programs-corpus.json",
+      "desugar/independent-program-corpus.json",
+      "desugar/named-programs-interval",
+      "desugar/independent-program-interval"
+    ],
+    cmdTemplate := "$SUITE",
+    argsTemplate := [
+      "interval-collect",
+      "--coverage-dir", "$SANDBOX/coverage-source",
+      "--desugar-dir", "$SANDBOX/desugar",
+      "--interval-dir", "$OUT"
+    ],
+    cwdRole := "sandbox" },
+  { name := "interval", category := "full-compare", memoryClass := .high,
+    dependsOn := ["build-formalSuite", "build-intervalDiff", "build-cli", "interval-collect"],
+    requiredLeanBins := [binFormalSuite, binIntervalDiff],
+    requiredRustBins := [binCli],
+    upstreamArtifactSpec := some ("interval-collect", "programs", "interval/programs"),
+    formalInputs := ["exchange/desugar_export/interval/range-expectations.json"],
+    bundleInputs := [
+      "desugar/named-programs-interval",
+      "desugar/independent-program-interval",
+      "interval/identity",
+      "interval/manifest/manifest-interval",
+      "interval/range/interval",
+      "interval/vm"
+    ],
+    cmdTemplate := "$SUITE",
+    argsTemplate := [
+      "interval",
+      "--formal-root", "$SANDBOX",
+      "--output", "$OUT/comparison",
+      "--source-dir", "$SANDBOX/interval/identity",
+      "--rust-dir", "$SANDBOX/interval/programs",
+      "--rust-dir", "$SANDBOX/interval/identity",
+      "--rust-dir", "$SANDBOX/interval/manifest/manifest-interval",
+      "--rust-dir", "$SANDBOX/interval/range/interval",
+      "--rust-dir", "$SANDBOX/interval/vm/original",
+      "--rust-dir", "$SANDBOX/interval/vm/instrumented",
+      "--rust-dir", "$SANDBOX/interval/vm/range/original",
+      "--rust-dir", "$SANDBOX/interval/vm/range/instrumented",
+      "--rust-dir", "$SANDBOX/interval/vm/shifts/original",
+      "--rust-dir", "$SANDBOX/interval/vm/shifts/instrumented",
+      "--vm-dir", "$SANDBOX/interval/vm",
+      "--cli", "$CLI",
+      "--executable", "$FORMAL/.lake/build/bin/intervalDiff"
+    ],
+    cwdRole := "sandbox" },
+  { name := "interval-manifest", category := "full-compare", memoryClass := .high,
+    dependsOn := [
+      "build-formalSuite", "build-intervalDiff",
+      "interval-collect", "interval",
+      "batch-profile-g2", "range-sources", "range-budget", "range-known-differences"
+    ],
+    requiredLeanBins := [binFormalSuite, binIntervalDiff],
+    upstreamArtifactSpec := some ("interval", "comparison", "interval/comparison"),
+    formalInputs := [
+      "exchange/desugar_export/range-sources/report-expected.json"
+    ],
+    processorInputs := [
+      "crates/benitoite-cli/tests/desugar_export/range-sources/expected.json",
+      "crates/benitoite-cli/tests/desugar_export/range-budget/expected.json"
+    ],
+    bundleInputs := [
+      "coverage-source",
+      "desugar/batch3/g2",
+      "desugar/named-programs-interval",
+      "desugar/independent-program-interval",
+      "interval/identity",
+      "interval/manifest/manifest-interval",
+      "interval/range/interval",
+      "interval/vm"
+    ],
+    cmdTemplate := "$SUITE",
+    argsTemplate := [
+      "interval-manifest",
+      "--formal-root", "$SANDBOX",
+      "--processor-root", "$SANDBOX",
+      "--coverage-dir", "$SANDBOX/coverage-source",
+      "--desugar-dir", "$SANDBOX/desugar",
+      "--interval-dir", "$SANDBOX/interval",
+      "--executable", "$FORMAL/.lake/build/bin/intervalDiff",
+      "--output", "$OUT"
+    ],
+    cwdRole := "sandbox" },
+  { name := "proof-recheck", category := "full-compare", memoryClass := .standard,
+    dependsOn := ["build-formalSuite", "build-surfaceCheck", "build-surfaceCheckAll", "proof-rust-build"],
+    requiredLeanBins := [binFormalSuite, binSurfaceCheck, binSurfaceCheckAll],
+    requiredRustBins := [binAnswerer],
+    formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
+    usesProofConfig := true,
+    cmdTemplate := "$SUITE",
+    argsTemplate := ["proof-recheck", "--formal-root", "$SANDBOX", "--solver", "$SOLVER", "--output", "$OUT"],
     cwdRole := "sandbox" }
 ]
 
@@ -993,6 +1193,10 @@ def allKnownStageNames : List String :=
 def stagesForProfile (profile : String) : List StageSpec :=
   match profile with
   | "fast" => fastStages
+  | "local" =>
+    let reqNames := ["lean-build", "build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageProgramDiff"]
+    let reqBuilds := (fastStages ++ fullOnlyStages).filter fun s => reqNames.contains s.name
+    reqBuilds ++ localComparisonStages
   | "full" =>
     let defined := fastStages ++ fullOnlyStages
     let definedNames := defined.map (·.name)

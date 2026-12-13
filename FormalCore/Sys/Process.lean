@@ -106,111 +106,142 @@ private def killProcessTree (rootPid : Nat) : IO Unit := do
 private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
   let t0 ← IO.monoMsNow
   let needWatch := spec.timeoutSec.isSome || spec.memoryLimitBytes.isSome
-  let mut usePg := false
-  let mut probeOk := false
-  if needWatch then
-    if !(← System.FilePath.mk "/usr/bin/perl" |>.pathExists) then
-      throw (IO.userError "resource-limited execution requires /usr/bin/perl for process-group isolation, but /usr/bin/perl is missing")
-    usePg := true
-    match ← probeProcessMeasurement with
-    | .ok () => probeOk := true
-    | .error err =>
-      throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
-  let (actualCmd, actualArgs) :=
-    if usePg then
-      ("/usr/bin/perl", #["-e", "setpgrp(0,0); exec { $ARGV[0] } @ARGV", "--", spec.cmd] ++ spec.args)
-    else
-      (spec.cmd, spec.args)
-  let (pid, outH, errH, waitFn) ← match spec.stdinData with
-    | some data =>
-      let child ← IO.Process.spawn {
-        cmd := actualCmd
-        args := actualArgs
-        cwd := spec.cwd
-        env := spec.env
-        stdin := .piped
-        stdout := .piped
-        stderr := .piped
-      }
-      let (h, child) ← child.takeStdin
-      h.putStr data
-      h.flush
-      pure (child.pid, child.stdout, child.stderr, child.wait)
-    | none =>
-      let child ← IO.Process.spawn {
-        cmd := actualCmd
-        args := actualArgs
-        cwd := spec.cwd
-        env := spec.env
-        stdin := .null
-        stdout := .piped
-        stderr := .piped
-      }
-      pure (child.pid, child.stdout, child.stderr, child.wait)
-  let rootPid := pid.toNat
-  let outTask ← IO.asTask (prio := .dedicated) outH.readToEnd
-  let errTask ← IO.asTask (prio := .dedicated) errH.readToEnd
-  let doneRef ← IO.mkRef false
-  let peakRef ← IO.mkRef (0 : Nat)
-  let measuredRef ← IO.mkRef probeOk
-  let measErrRef ← IO.mkRef (none : Option String)
-  let timedOutRef ← IO.mkRef false
-  let oomRef ← IO.mkRef false
-  let watchTask? ← if needWatch then
-    let t ← IO.asTask (prio := .dedicated) do
+  if !needWatch then
+    -- Fast path without watchdog: delegate directly to `IO.Process.output` so no extra
+    -- process-group wrapper or child-handle references are retained.
+    let out ← IO.Process.output {
+      cmd := spec.cmd
+      args := spec.args
+      cwd := spec.cwd
+      env := spec.env
+    } spec.stdinData
+    let t1 ← IO.monoMsNow
+    return {
+      exitCode := out.exitCode.toNat
+      stdout := out.stdout
+      stderr := out.stderr
+      elapsedMs := t1 - t0
+    }
+  if !(← System.FilePath.mk "/usr/bin/perl" |>.pathExists) then
+    throw (IO.userError "resource-limited execution requires /usr/bin/perl for process-group isolation, but /usr/bin/perl is missing")
+  match ← probeProcessMeasurement with
+  | .ok () => pure ()
+  | .error err =>
+    throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
+  let (_, pidFile) ← IO.FS.createTempFile
+  let pidTmpFile := System.FilePath.mk (pidFile.toString ++ ".tmp")
+  try IO.FS.removeFile pidFile catch _ => pure ()
+  try
+    let perlProg :=
+      "setpgrp(0,0); my $pf = shift @ARGV; " ++
+      "if (open my $fh, '>', \"$pf.tmp\") { print $fh \"$$\\n\"; close $fh; rename \"$pf.tmp\", $pf; } " ++
+      "exec { $ARGV[0] } @ARGV"
+    let actualCmd := "/usr/bin/perl"
+    let actualArgs := #["-e", perlProg, "--", pidFile.toString, spec.cmd] ++ spec.args
+    let child ← match spec.stdinData with
+      | some data =>
+        let c0 ← IO.Process.spawn {
+          cmd := actualCmd
+          args := actualArgs
+          cwd := spec.cwd
+          env := spec.env
+          stdin := .piped
+          stdout := .piped
+          stderr := .piped
+        }
+        let (h, c1) ← c0.takeStdin
+        h.putStr data
+        h.flush
+        pure c1
+      | none =>
+        IO.Process.spawn {
+          cmd := actualCmd
+          args := actualArgs
+          cwd := spec.cwd
+          env := spec.env
+          stdin := .null
+          stdout := .piped
+          stderr := .piped
+        }
+    let outTask ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
+    let errTask ← IO.asTask (prio := .dedicated) child.stderr.readToEnd
+    let doneRef ← IO.mkRef false
+    let rootPidRef ← IO.mkRef (none : Option Nat)
+    let peakRef ← IO.mkRef (0 : Nat)
+    let measuredRef ← IO.mkRef true
+    let measErrRef ← IO.mkRef (none : Option String)
+    let timedOutRef ← IO.mkRef false
+    let oomRef ← IO.mkRef false
+    let readRootPid : IO (Option Nat) := do
+      if let some p := ← rootPidRef.get then
+        return some p
+      if (← pidFile.pathExists) then
+        try
+          let txt := (← IO.FS.readFile pidFile).trimAscii.toString
+          if let some p := txt.toNat? then
+            rootPidRef.set (some p)
+            return some p
+        catch _ => pure ()
+      return none
+    let terminateTree : IO Unit := do
+      match ← readRootPid with
+      | some p => killProcessTree p
+      | none =>
+        try child.kill catch _ => pure ()
+    let watchTask ← IO.asTask (prio := .dedicated) do
       repeat do
         if (← doneRef.get) then break
         let now ← IO.monoMsNow
         if let some limitSec := spec.timeoutSec then
           if now - t0 > limitSec * 1000 then
             timedOutRef.set true
+            terminateTree
+            break
+        if let some rootPid := ← readRootPid then
+          match ← measureProcessTree rootPid with
+          | .error err =>
+            measuredRef.set false
+            measErrRef.set (some err)
             killProcessTree rootPid
             break
-        match ← measureProcessTree rootPid with
-        | .error err =>
-          measuredRef.set false
-          measErrRef.set (some err)
-          killProcessTree rootPid
-          break
-        | .ok (bytes, _) =>
-          measuredRef.set true
-          if bytes > 0 then
-            let prev ← peakRef.get
-            if bytes > prev then peakRef.set bytes
-            if let some cap := spec.memoryLimitBytes then
-              if bytes > cap then
-                oomRef.set true
-                killProcessTree rootPid
-                break
+          | .ok (bytes, _) =>
+            measuredRef.set true
+            if bytes > 0 then
+              let prev ← peakRef.get
+              if bytes > prev then peakRef.set bytes
+              if let some cap := spec.memoryLimitBytes then
+                if bytes > cap then
+                  oomRef.set true
+                  killProcessTree rootPid
+                  break
         IO.sleep 150
-    pure (some t)
-  else
-    pure none
-  let code ← waitFn
-  doneRef.set true
-  if let some wt := watchTask? then
-    let _ := wt.get
-  -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
-  if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
-    killProcessTree rootPid
-  let stdout ← IO.ofExcept outTask.get
-  let stderr ← IO.ofExcept errTask.get
-  let t1 ← IO.monoMsNow
-  let peak ← peakRef.get
-  let measErr ← measErrRef.get
-  let memOk := (← measuredRef.get) && measErr.isNone
-  return {
-    exitCode := if measErr.isSome && code.toNat == 0 then 1 else code.toNat
-    stdout := stdout
-    stderr := stderr
-    elapsedMs := t1 - t0
-    peakRssBytes := if peak > 0 then some peak else none
-    timedOut := (← timedOutRef.get)
-    oomKilled := (← oomRef.get)
-    processGroup := usePg
-    memoryMeasured := memOk
-    measurementError? := measErr
-  }
+    let code ← child.wait
+    doneRef.set true
+    let _ := watchTask.get
+    -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
+    if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
+      terminateTree
+    let stdout ← IO.ofExcept outTask.get
+    let stderr ← IO.ofExcept errTask.get
+    let t1 ← IO.monoMsNow
+    let peak ← peakRef.get
+    let measErr ← measErrRef.get
+    let memOk := (← measuredRef.get) && measErr.isNone
+    return {
+      exitCode := if measErr.isSome && code.toNat == 0 then 1 else code.toNat
+      stdout := stdout
+      stderr := stderr
+      elapsedMs := t1 - t0
+      peakRssBytes := if peak > 0 then some peak else none
+      timedOut := (← timedOutRef.get)
+      oomKilled := (← oomRef.get)
+      processGroup := true
+      memoryMeasured := memOk
+      measurementError? := measErr
+    }
+  finally
+    try if (← pidFile.pathExists) then IO.FS.removeFile pidFile catch _ => pure ()
+    try if (← pidTmpFile.pathExists) then IO.FS.removeFile pidTmpFile catch _ => pure ()
 
 /-- Run a command capturing stdout, stderr, exit code, and wall time without watchdog overhead. -/
 def runSimple (spec : CmdSpec) : IO CmdResult :=
