@@ -211,6 +211,7 @@ structure LimitsConfig where
   memoryRoles : Std.HashMap String (Option Nat) := {}
   defaultTimeoutSec : Nat := 600
   perCaseTimeoutSec : Nat := 60
+  pidWaitTimeoutMs : Nat := 10000
   stageOverrides : Std.HashMap String StageLimitOverride := {}
   deriving Inhabited
 
@@ -251,6 +252,12 @@ def loadLimitsConfig (formalRoot : System.FilePath) : IO LimitsConfig := do
       if n == 0 then throw (IO.userError s!"{p}: 'perCaseTimeoutSec' must be >= 1")
       pure n
     | .error e => throw (IO.userError s!"{p}: missing or invalid 'perCaseTimeoutSec': {e}")
+  let pidWaitMs ← match j.getObjVal? "pidWaitTimeoutMs" with
+    | .ok v =>
+      let n ← IO.ofExcept v.getNat?
+      if n == 0 then throw (IO.userError s!"{p}: 'pidWaitTimeoutMs' must be >= 1")
+      pure n
+    | .error _ => pure 10000
   let mut overrides : Std.HashMap String StageLimitOverride := {}
   match j.getObjVal? "stageOverrides" with
   | .ok (.obj ovs) =>
@@ -282,6 +289,7 @@ def loadLimitsConfig (formalRoot : System.FilePath) : IO LimitsConfig := do
     memoryRoles := roles
     defaultTimeoutSec := defTimeout
     perCaseTimeoutSec := perCaseTimeout
+    pidWaitTimeoutMs := pidWaitMs
     stageOverrides := overrides
   }
 
@@ -323,8 +331,8 @@ def cliAndBundleReusableStages : List String := [
   "named-input-named-annotation-only", "named-input-independent-program",
   "named-input-extensible-package", "named-input-generated-record-property",
   "named-input-checked-index-replay",
-  "range-sources", "range-budget", "range-known-differences", "range-compare",
-  "interval-collect", "interval", "interval-manifest", "interval-compare", "interval-vm",
+  "range-sources", "range-budget", "range-known-differences",
+  "interval-collect", "interval", "interval-manifest", "interval-vm",
   "list-value-length"
 ]
 
@@ -394,7 +402,9 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     let (d, iso) ← collectLogicalPath roots.processor rel "processor/"
     let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
     inputs := ins'; isoInputs := isos'; seenLogical := s'
-  -- 3. Dynamic evidence inputs (all evidence files referenced by formal-surface-expectations.json)
+  -- 3. Dynamic evidence inputs (all evidence files referenced by formal-surface-expectations.json
+  --    plus dynamic `noMainFile` directory state so adding/removing `main.bnt` invalidates the key)
+  let mut noMainSnapshot? : Option Json := none
   if spec.dynamicEvidenceInputs then
     let refs ← FormalPlan.Checks.listEvidenceRefs roots
     for (repo, rel) in refs do
@@ -402,6 +412,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       let (d, iso) ← collectLogicalPath base rel s!"evidence/{repo}/"
       let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
       inputs := ins'; isoInputs := isos'; seenLogical := s'
+    noMainSnapshot? := some (← FormalPlan.Checks.snapshotNoMainFileDirs roots)
   -- 4. Dynamic shared-copy inputs
   if spec.dynamicSharedInputs then
     let pairs ← listSharedCopyInputs roots
@@ -641,7 +652,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     ("verifyCargoTests", toJson spec.verifyCargoTests),
     ("verifyLeanBuild", toJson spec.verifyLeanBuild),
     ("isolateProcessorWorktree", toJson isolateProc)
-  ] ++ upstreamCfg
+  ] ++ upstreamCfg ++ (match noMainSnapshot? with | some snap => [("noMainFileDirs", snap)] | none => [])
   let cfgJson : Json := Json.mkObj (
     if spec.usesProofConfig then launchCfg ++ [("proofConfig", toJson proofCfg)] else launchCfg
   )

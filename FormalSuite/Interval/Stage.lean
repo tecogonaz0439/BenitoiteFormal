@@ -669,6 +669,22 @@ private def jArrClear (j : Json) : Json :=
 private def jDefPath (inpIdx : Int) (defIdx : Int := 0) : List JStep :=
   [.key "inputs", .idx inpIdx, .key "modules", .idx 0, .key "definitions", .idx defIdx]
 
+/-- Collect flattened `(inpIdx, modIdx, defIdx, defJson)` across all inputs and modules,
+    matching Python's `definition_rows(corpus)`. -/
+private def flatDefRows (corpus : Json) : Array (Nat × Nat × Nat × Json) := Id.run do
+  let mut out : Array (Nat × Nat × Nat × Json) := #[]
+  let inps := (corpus.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]
+  for i in [:inps.size] do
+    let mods := (inps[i]!.getObjVal? "modules" >>= (·.getArr?)).toOption.getD #[]
+    for m in [:mods.size] do
+      let defs := (mods[m]!.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[]
+      for d in [:defs.size] do
+        out := out.push (i, m, d, defs[d]!)
+  return out
+
+private def flatDefPath (i m d : Nat) : List JStep :=
+  [.key "inputs", .idx (Int.ofNat i), .key "modules", .idx (Int.ofNat m), .key "definitions", .idx (Int.ofNat d)]
+
 private def replaceFirst (s needle repl : String) : String :=
   match s.splitOn needle with
   | a :: b :: rest => a ++ repl ++ String.intercalate needle (b :: rest)
@@ -940,34 +956,37 @@ private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir so
         | _ => node.setObjVal! child futureCtor
     if !found then throw (IO.userError s!"exerciseSourceIdentity: constructor tag '{tag}' not found")
     let _ ← invokeInProcess casesRef outDir ("source-constructor-" ++ tag) "analyze" mutated 2 (some "unknown Expr constructor")
-  -- Find indices for source-invalid-* mutations
-  let mut eqIdx : Nat := 0
-  let mut shiftIdx : Nat := 0
-  let mut srcKeyIdx : Nat := 0
+  -- Find flattened definition coordinates (`definition_rows(c)`) for `source-invalid-*` mutations
+  let flatDefs := flatDefRows source
+  if flatDefs.isEmpty then throw (IO.userError "exerciseSourceIdentity: no definitions in source corpus")
+  let (lastI, lastM, lastD, _) := flatDefs.back!
+  let lastDefPath := flatDefPath lastI lastM lastD
+  let mut eqDefPath := lastDefPath
+  let mut srcKeyDefPath := lastDefPath
   let mut foundEq := false
-  let mut foundShift := false
   let mut foundSrcKey := false
+  for (i, m, d, dj) in flatDefs do
+    let dName := (dj.getObjValAs? String "name").toOption.getD ""
+    let sks := (dj.getObjVal? "sourceKeys" >>= (·.getArr?)).toOption.getD #[]
+    if !foundEq && dName.endsWith ".arithmeticeq" then eqDefPath := flatDefPath i m d; foundEq := true
+    if !foundSrcKey && !sks.isEmpty then srcKeyDefPath := flatDefPath i m d; foundSrcKey := true
+  let mut shiftIdx : Nat := 0
+  let mut foundShift := false
   for i in [:srcInps.size] do
-    let inp := srcInps[i]!
-    let d := (((inp.getObjVal? "modules" >>= (·.getArr?)).toOption.getD #[])[0]!.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[] |>.getD 0 Json.null
-    let dName := (d.getObjValAs? String "name").toOption.getD ""
-    let iName := (inp.getObjValAs? String "name").toOption.getD ""
-    let sks := (d.getObjVal? "sourceKeys" >>= (·.getArr?)).toOption.getD #[]
-    if !foundEq && dName.endsWith ".arithmeticeq" then eqIdx := i; foundEq := true
+    let iName := (srcInps[i]!.getObjValAs? String "name").toOption.getD ""
     if !foundShift && iName.startsWith "shifts:" then shiftIdx := i; foundShift := true
-    if !foundSrcKey && !sks.isEmpty then srcKeyIdx := i; foundSrcKey := true
   let sourceInvalidCases : List (String × (Json → Json) × String) := [
     ("version", fun c => c.setObjVal! "traversalVersion" (toJson (2 : Nat)), "version"),
-    ("type-duplicate", fun c => jModifyAt c (jDefPath (-1) ++ [.key "types"]) fun arr =>
+    ("type-duplicate", fun c => jModifyAt c (lastDefPath ++ [.key "types"]) fun arr =>
       match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs.back!) | o => o, "duplicate type key"),
-    ("type-missing", fun c => jModifyAt c (jDefPath (-1) ++ [.key "types"]) jArrPop, "type correspondence"),
-    ("comparison-missing", fun c => jModifyAt c (jDefPath (Int.ofNat eqIdx) ++ [.key "sourceKeys"]) jArrClear, "target correspondence"),
+    ("type-missing", fun c => jModifyAt c (lastDefPath ++ [.key "types"]) jArrPop, "type correspondence"),
+    ("comparison-missing", fun c => jModifyAt c (eqDefPath ++ [.key "sourceKeys"]) jArrClear, "target correspondence"),
     ("api-missing", fun c => jModifyAt c [.key "inputs", .idx (Int.ofNat shiftIdx), .key "apiAt"] jArrClear, "target correspondence"),
-    ("source-missing", fun c => jModifyAt c (jDefPath (Int.ofNat srcKeyIdx) ++ [.key "sourceKeys"]) jArrPop, "target correspondence"),
-    ("source-duplicate", fun c => jModifyAt c (jDefPath (Int.ofNat srcKeyIdx) ++ [.key "sourceKeys"]) fun arr =>
+    ("source-missing", fun c => jModifyAt c (srcKeyDefPath ++ [.key "sourceKeys"]) jArrPop, "target correspondence"),
+    ("source-duplicate", fun c => jModifyAt c (srcKeyDefPath ++ [.key "sourceKeys"]) fun arr =>
       match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs[0]!) | o => o, "duplicate source key"),
-    ("type-number", fun c => jSetAt c (jDefPath (-1) ++ [.key "types", .idx (-1), .key "key", .idx 1]) (Json.str "01"), "decimal"),
-    ("type-field", fun c => jSetAt c (jDefPath (-1) ++ [.key "types", .idx (-1), .key "extra"]) (Json.bool true), "typed key")
+    ("type-number", fun c => jSetAt c (lastDefPath ++ [.key "types", .idx (-1), .key "key", .idx 1]) (Json.str "01"), "decimal"),
+    ("type-field", fun c => jSetAt c (lastDefPath ++ [.key "types", .idx (-1), .key "extra"]) (Json.bool true), "typed key")
   ]
   for (lbl, mutFn, rsn) in sourceInvalidCases do
     let _ ← invokeInProcess casesRef outDir ("source-invalid-" ++ lbl) "analyze" (mutFn source) 2 (some rsn)

@@ -259,13 +259,4 @@ def checkRangeRejections (env : SuiteEnv) (rejDir : System.FilePath) : IO CheckO
       if firstErr.isEmpty then firstErr := s!"range-rejections/{nm}: expected accepted={expectAcc}, got {rSc.ok}"
   return { ok := mismatched == 0 && matched > 0, matched, mismatched, detail := firstErr }
 
-/--
-`range-check` is explicitly marked unported (not yet ported):
-Requires full parity verification of `range-sources`, `range-budget`, `range-rejections`,
-and `range-known-differences` against Python without silent skipping.
--/
-def runRangeCheck (_env : SuiteEnv) (_bundleDir _outDir : System.FilePath)
-    (_cliExe? : Option System.FilePath := none) : IO UInt32 := do
-  throw (IO.userError "unported (not yet ported): range-check requires full range-sources/range-rejections/range-budget/known-differences parity (not yet ported)")
-
 end FormalSuite.Exchange.Range

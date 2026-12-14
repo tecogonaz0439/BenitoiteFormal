@@ -425,42 +425,42 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
     assertTrue "disk recomputed assessment needed == 1" ((diskAss.getObjValAs? Nat "needed").toOption == some 1)
     -- 6b. Negative: tampering response file on disk is caught by SHA check
     IO.FS.writeFile rFile ((← IO.FS.readFile rFile) ++ " ")
-    let mut caughtSha := false
+    let mut errSha := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
-    catch _ => caughtSha := true
-    assertTrue "verifyProofRunFromDisk rejects tampered disk response artifact" caughtSha
+    catch e => errSha := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects tampered disk response artifact (got '{errSha}')" ((errSha.splitOn "response").length > 1 && (errSha.splitOn "SHA-256").length > 1)
     -- 6c. Negative: mismatched in-cycle assessment rejected through real `verifyProofRunFromDisk`
     writePretty rFile rDiskDoc
     let badInCycle := inCycleAss.setObjVal! "needed" (toJson (99 : Nat))
-    let mut caughtAss := false
+    let mut errAss := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false badInCycle
-    catch _ => caughtAss := true
-    assertTrue "verifyProofRunFromDisk rejects mismatched in-cycle assessment" caughtAss
+    catch e => errAss := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects mismatched in-cycle assessment (got '{errAss}')" ((errAss.splitOn "assessment").length > 1)
     -- 6d. Negative: tampering certificate snapshot on disk caught by SHA check
     IO.FS.writeFile certFile ((← IO.FS.readFile certFile) ++ " ")
-    let mut caughtCertSha := false
+    let mut errCertSha := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
-    catch _ => caughtCertSha := true
-    assertTrue "verifyProofRunFromDisk rejects tampered certificate snapshot" caughtCertSha
+    catch e => errCertSha := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects tampered certificate snapshot (got '{errCertSha}')" ((errCertSha.splitOn "certificate snapshot SHA-256").length > 1)
     writePretty certFile certDoc
     -- 6e. Negative: tampering recheck report on disk caught by SHA check
     IO.FS.writeFile recFile ((← IO.FS.readFile recFile) ++ " ")
-    let mut caughtRecSha := false
+    let mut errRecSha := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
-    catch _ => caughtRecSha := true
-    assertTrue "verifyProofRunFromDisk rejects tampered recheck report" caughtRecSha
+    catch e => errRecSha := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects tampered recheck report (got '{errRecSha}')" ((errRecSha.splitOn "recheck report SHA-256").length > 1)
     writePretty recFile recDoc
     -- 6f. Negative: tampering issuance report on disk caught by SHA check
     IO.FS.writeFile issFile ((← IO.FS.readFile issFile) ++ " ")
-    let mut caughtIssSha := false
+    let mut errIssSha := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false inCycleAss
-    catch _ => caughtIssSha := true
-    assertTrue "verifyProofRunFromDisk rejects tampered issuance report" caughtIssSha
+    catch e => errIssSha := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects tampered issuance report (got '{errIssSha}')" ((errIssSha.splitOn "issuance report SHA-256").length > 1)
     -- 6g. Negative: issuance report with wrong stage or wrong nextRound rejected even with matching SHA
     let badIssDoc := Json.mkObj [
       ("group", Json.str "golden"), ("input", Json.str "probe.bnt"), ("definition", Json.null),
@@ -474,11 +474,11 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
     let (_, badIssSha) ← hashFile issFile
     let badIssRun : FormalSuite.Proof.SurfaceExchange.AnswerRun :=
       { runObj with rounds := #[{ runObj.rounds[0]! with issuedSha256 := badIssSha }] }
-    let mut caughtIssStage := false
+    let mut errIssStage := ""
     try
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk badIssRun goodRecheck {} "golden" "probe.bnt" false inCycleAss
-    catch _ => caughtIssStage := true
-    assertTrue "verifyProofRunFromDisk rejects issuance stage != collected" caughtIssStage
+    catch e => errIssStage := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects issuance stage != collected (got '{errIssStage}')" ((errIssStage.splitOn "invalid issuance report").length > 1)
     -- 6h. Positive: candidateKeyVariants counts same (path, index) with distinct contexts across candidates
     let qVar := qOther.setObjVal! "premises" (Json.arr #[Json.str "p1"])
     let multiAss ← IO.ofExcept (FormalSuite.Proof.SurfaceExchange.computeProofAssessment #[q0, qVar] #[] emptyRecheck none true)
@@ -729,16 +729,25 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
     FormalSuite.Exchange.Expectations.verifyExpectationDecisionDocs env.roots #[missingDecRow]
   catch _ => caughtMissingDec := true
   assertTrue "verifyExpectationDecisionDocs rejects missing approval decision document" caughtMissingDec
-  -- 4j. Negative: processor:docs/ forbidden in both evidence and approval.decision
+  -- 4j. Negative: processor:docs/ (case-insensitive) forbidden in both evidence and approval.decision
   let procDocsDecRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "approval"
     (Json.mkObj [("date", Json.str "2026-11-26"), ("reviewer", Json.str "reviewer"),
                  ("decision", Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "docs/old.md")])])
   assertErrContains "processor:docs/ approval decision rejected" "forbidden processor docs reference"
     (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsDecRow)
+  let procDocsUpperDecRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "approval"
+    (Json.mkObj [("date", Json.str "2026-11-26"), ("reviewer", Json.str "reviewer"),
+                 ("decision", Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "Docs/old.md")])])
+  assertErrContains "processor:Docs/ approval decision rejected (case-insensitive)" "forbidden processor docs reference"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsUpperDecRow)
   let procDocsEvRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "evidence"
     (Json.arr #[Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "docs/old.md"), ("bytes", toJson (10 : Nat)), ("sha256", Json.str dummySha)]])
   assertErrContains "processor:docs/ evidence rejected" "forbidden processor docs reference"
     (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsEvRow)
+  let procDocsUpperEvRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "evidence"
+    (Json.arr #[Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "Docs/old.md"), ("bytes", toJson (10 : Nat)), ("sha256", Json.str dummySha)]])
+  assertErrContains "processor:Docs/ evidence rejected (case-insensitive)" "forbidden processor docs reference"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsUpperEvRow)
   -- 5. `validateExchangeTriple` body-limits & constants validation (`_corpus_body_limits` / `_read_constants`)
   let cVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "corpus")
   let tVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "table")

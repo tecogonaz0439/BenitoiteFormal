@@ -285,7 +285,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
       taskKey := key
       taskDigest := key.digest
       cmd := "/bin/sh"
-      args := #["-c", s!"printf '1\\n' >> '{counterFile}'; cp \"$1/input.json\" \"$2/echo.json\"", "--", "$SANDBOX", "$OUT"]
+      args := #["-c", s!"sleep 0.05; printf '1\\n' >> '{counterFile}'; cp \"$1/input.json\" \"$2/echo.json\"", "--", "$SANDBOX", "$OUT"]
       cwdRole := "sandbox"
       isolatedInputs := #[{ logicalName := "input.json", sourcePath := inpFile.toString }]
       requiredTools := reqTools }
@@ -601,7 +601,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
     taskKey := postKey,
     taskDigest := postKey.digest,
     cmd := "/bin/sh",
-    args := #["-c", s!"printf 'def v := 2\\n' > '{liveFormal}/Live/Mod.lean'"],
+    args := #["-c", s!"sleep 0.05; printf 'def v := 2\\n' > '{liveFormal}/Live/Mod.lean'"],
     cwdRole := "sandbox",
     isolatedInputs := #[],
     producesTool := some { toolName := "lean:LivePost", sourceDigest := liveDig0, binaryTemplate := dummyBin.toString },
@@ -697,9 +697,11 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   let upKey : TaskKey := ({ stage := "refinement-axioms", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
   storePassed reuseStore { r1 with stage := "refinement-axioms", taskKey := upKey, taskDigest := upKey.digest, artifacts := upArts } upOutDir
   let dnKey : TaskKey := ({ stage := "check-axioms", inputs := #[], tools := #[], config := Json.mkObj [("upstream", toJson upKey.digest)] } : TaskKey).normalize
+  -- Runner tasks in these tests sleep briefly: the resource gate counts a run as measured only
+  -- after a live sample of its process group, and a child that exits first is not measured.
   let dnTask : PlanTask := {
     id := "check-axioms-0000", stage := "check-axioms", taskKey := dnKey, taskDigest := dnKey.digest,
-    cmd := "/bin/sh", args := #["-c", "test -f \"$1/refinement-type-audit.log\"", "--", "$SANDBOX"],
+    cmd := "/bin/sh", args := #["-c", "sleep 0.05; test -f \"$1/refinement-type-audit.log\"", "--", "$SANDBOX"],
     cwdRole := "sandbox", upstreamArtifact := some (upKey.digest, "audit.log", "refinement-type-audit.log")
   }
   let (dnr1, dnc1) ← Runner.runTask fakeRoots reuseStore dnTask opts
@@ -712,7 +714,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   let nestTask : PlanTask := {
     id := "entry-acceptance-nested-0000", stage := "entry-acceptance", taskKey := nestKey, taskDigest := nestKey.digest,
     cmd := "/bin/sh",
-    args := #["-c", "mkdir -p \"$1/case\" \"$1/case-neg\" && echo ok > \"$1/case/a.json\" && echo ok > \"$1/case-neg/b.json\" && echo ok > \"$1/case.json\"", "--", "$OUT"],
+    args := #["-c", "sleep 0.05; mkdir -p \"$1/case\" \"$1/case-neg\" && echo ok > \"$1/case/a.json\" && echo ok > \"$1/case-neg/b.json\" && echo ok > \"$1/case.json\"", "--", "$OUT"],
     cwdRole := "sandbox"
   }
   let (nr1, nc1) ← Runner.runTask fakeRoots reuseStore nestTask opts
@@ -760,7 +762,7 @@ private def testIsolationAndCliPlanInvalidation (tmpRoot : System.FilePath) : IO
     taskKey := isoKey
     taskDigest := isoKey.digest
     cmd := "/bin/sh"
-    args := #["-c", s!"printf '\{\"v\":999}\\n' > '{isoLiveFile}' && cp \"$1/data/cfg.json\" \"$2/seen.json\"", "--", "$SANDBOX", "$OUT"]
+    args := #["-c", s!"sleep 0.05; printf '\{\"v\":999}\\n' > '{isoLiveFile}' && cp \"$1/data/cfg.json\" \"$2/seen.json\"", "--", "$SANDBOX", "$OUT"]
     cwdRole := "sandbox"
     isolatedInputs := #[{ logicalName := "data/cfg.json", sourcePath := isoLiveFile.toString }]
   }
@@ -1186,7 +1188,7 @@ private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
   let rtTask : PlanTask := {
     id := "proof-rust-test-0000", stage := "proof-rust-test", taskKey := rtKey, taskDigest := rtKey.digest,
     cmd := "/bin/sh",
-    args := #["-c", "pwd > \"$1/cwd.txt\" && mkdir -p target && echo tmp > target/scratch.o && echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'", "--", "$OUT"],
+    args := #["-c", "sleep 0.05; pwd > \"$1/cwd.txt\" && mkdir -p target && echo tmp > target/scratch.o && echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'", "--", "$OUT"],
     cwdRole := "processor", isolateProcessorWorktree := true, verifyCargoTests := true
   }
   let rtOpts : Runner.RunOptions := {
@@ -1354,7 +1356,7 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
   for st in ["lean-build", "build-formalSuite", "proof-rust-build", "build-cli"] do
     assertEq s!"build stage '{st}' must be non-reusable" (Prepare.isNonReusableStageName st) true
   for st in ["record-projection", "proof-recheck", "surface-all", "entry-acceptance", "named-final",
-             "p1-scope", "range-compare", "interval", "interval-compare", "interval-vm", "list-value-length",
+             "p1-scope", "range-sources", "interval", "interval-vm", "list-value-length",
              "proof-rust-clippy", "proof-rust-test", "formal-check-test", "coverage-total",
              "coverage", "coverage-views", "width-independent", "range-independent",
              "refinement-axioms", "check-axioms", "standard-preparation", "resource-preparation",
@@ -1485,7 +1487,7 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.writeFile (pRoot / nomainModeRel) "run\n"
   writePretty (pRoot / routingRel) (Json.arr #[
     Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/sample/frag.bnt"),
-                ("excluded", Json.arr #[Json.str "Some(E0469): fragment"])],
+                ("excluded", Json.arr #[Json.str "Some(E0469): fragment", Json.str "Some(E0414): missing main"])],
     Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/nomain_dir"),
                 ("excluded", Json.arr #[Json.str "entry: NoMainFile testdata/nomain_dir"])]
   ])
@@ -1495,14 +1497,22 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   ])
   writePretty (fRoot / "scripts" / "check" / "fixtures" / "formal-fragment-order-approval.json") (Json.arr #[
     Json.mkObj [("input", Json.str "testdata/sample/frag.bnt"), ("firstCode", Json.str "E0469"),
-                ("codes", Json.arr #[Json.str "E0469", Json.str "E0414"]), ("reason", Json.str "ordered")]
+                ("codes", Json.arr #[Json.str "E0469", Json.str "E0414"]),
+                ("approvalDate", Json.str "2026-11-25"), ("reason", Json.str "ordered")]
   ])
   writePretty (fRoot / "scripts" / "check" / "fixtures" / "formal-budget-rejection-evidence.json") (Json.mkObj [
     ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "budget-whole-inner"), ("kind", Json.str "program"), ("name", Json.null)]),
     ("comparison", Json.str "expectedRejection"), ("reason", Json.str "budgetExceeded"), ("exitCode", toJson (1 : Nat)),
     ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null)]),
-    ("lean", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null),
-                         ("ok", Json.bool false), ("cover", Json.mkObj [("reason", Json.str "budgetExceeded")])])
+    ("lean", Json.mkObj [
+      ("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null),
+      ("ok", Json.bool false),
+      ("cover", Json.mkObj [("reason", Json.str "budgetExceeded"), ("key", Json.mkObj [("definition", Json.str "fn:43"), ("surfacePreorder", toJson (82481 : Nat))])])
+    ]),
+    ("scopeRuns", Json.arr #[Json.mkObj [
+      ("key", Json.mkObj [("definition", Json.str "fn:43"), ("surfacePreorder", toJson (0 : Nat))]),
+      ("at", Json.mkObj [("stopped", Json.mkObj [("scope", Json.str "whole"), ("resource", Json.str "operations")]), ("wholeOperations", toJson (65536 : Nat))])
+    ]])
   ])
   writePretty (fRoot / "exchange" / "desugar_export" / "exchange-manifest.json") (Json.mkObj [
     ("programs", Json.arr #[
@@ -1578,29 +1588,34 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   if !errPos.isEmpty then
     throw (IO.userError s!"semantic evidence positive failed unexpectedly: {errPos.toList}")
 
+  let assertErrContainsMsg (label needle : String) (errs : Array String) : IO Unit := do
+    let joined := String.intercalate " | " errs.toList
+    if !errs.any (fun e => (e.splitOn needle).length > 1) then
+      throw (IO.userError s!"{label}: expected error containing '{needle}', got: {joined}")
+
   -- Negative 1: .diag.json code mutated (E0401 -> E0402)
   IO.FS.writeFile (pRoot / diagRel)
     (mkDiagLine "error" "E0402" "testdata/sample/err.bnt" 10 20 "changed code" ++ "\n")
   let (_, _, errCode) ← Checks.checkEvidenceFile roots expGood
-  assertEq "semantic evidence neg1 (diag code mismatch) fails" errCode.isEmpty false
+  assertErrContainsMsg "semantic evidence neg1 (diag code mismatch)" "diagnostic code mismatch" errCode
 
   -- Negative 2: .diag.json primary location mutated (10..20 -> 11..20)
   IO.FS.writeFile (pRoot / diagRel)
     (mkDiagLine "error" "E0401" "testdata/sample/err.bnt" 11 20 "changed location" ++ "\n")
   let (_, _, errLoc) ← Checks.checkEvidenceFile roots expGood
-  assertEq "semantic evidence neg2 (diag primary location mismatch) fails" errLoc.isEmpty false
+  assertErrContainsMsg "semantic evidence neg2 (diag primary location mismatch)" "primary location mismatch" errLoc
 
   -- Negative 3: .diag.json rejected diagnostic changed to accepted (warning only, no errors)
   IO.FS.writeFile (pRoot / diagRel)
     (mkDiagLine "warning" "W0001" "testdata/sample/err.bnt" 10 20 "accepted with warning only" ++ "\n")
   let (_, _, errAcc) ← Checks.checkEvidenceFile roots expGood
-  assertEq "semantic evidence neg3 (diag rejected -> accepted) fails" errAcc.isEmpty false
+  assertErrContainsMsg "semantic evidence neg3 (diag rejected -> accepted)" "contains no error diagnostics" errAcc
 
   -- Restore valid diag.json for remaining negatives
   IO.FS.writeFile (pRoot / diagRel)
     (mkDiagLine "error" "E0401" "testdata/sample/err.bnt" 10 20 "restored" ++ "\n")
 
-  -- Negative 4: approval.decision pointing under processor:docs/
+  -- Negative 4: approval.decision pointing under processor:docs/ (and case-insensitive processor:Docs/)
   let expBadDec := root / "exp-bad-decision.json"
   let badDecRow : Json := Json.mkObj [
     ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/err.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
@@ -1609,11 +1624,11 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
     ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
     ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
     ("evidence", Json.arr #[mkEv "processor" diagRel, mkEv "processor" modeRel]),
-    ("approval", mkApp "processor" "docs/notes/old.md")
+    ("approval", mkApp "processor" "Docs/notes/old.md")
   ]
   writePretty expBadDec (Json.arr #[badDecRow])
   let (_, _, errDec) ← Checks.checkEvidenceFile roots expBadDec
-  assertEq "semantic evidence neg4 (processor:docs/ approval decision) fails" errDec.isEmpty false
+  assertErrContainsMsg "semantic evidence neg4 (processor:Docs/ approval decision)" "forbidden processor docs reference" errDec
 
   -- Negative 5: evidence pointing under processor:docs/
   let expBadEvDocs := root / "exp-bad-ev-docs.json"
@@ -1628,7 +1643,7 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   ]
   writePretty expBadEvDocs (Json.arr #[badEvDocsRow])
   let (_, _, errEvDocs) ← Checks.checkEvidenceFile roots expBadEvDocs
-  assertEq "semantic evidence neg5 (processor:docs/ evidence) fails" errEvDocs.isEmpty false
+  assertErrContainsMsg "semantic evidence neg5 (processor:docs/ evidence)" "forbidden processor docs reference" errEvDocs
 
   -- Negative 6: missing evidence file
   let expMissingEv := root / "exp-missing-ev.json"
@@ -1643,13 +1658,23 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   ]
   writePretty expMissingEv (Json.arr #[missingEvRow])
   let (_, _, errMissing) ← Checks.checkEvidenceFile roots expMissingEv
-  assertEq "semantic evidence neg6 (missing evidence file) fails" errMissing.isEmpty false
+  assertErrContainsMsg "semantic evidence neg6 (missing evidence file)" "does-not-exist.diag.json" errMissing
 
   -- Negative 7: invalid .mode content
   IO.FS.writeFile (pRoot / modeRel) "invalid-mode\n"
   let (_, _, errMode) ← Checks.checkEvidenceFile roots expGood
-  assertEq "semantic evidence neg7 (invalid .mode content) fails" errMode.isEmpty false
+  assertErrContainsMsg "semantic evidence neg7 (invalid .mode content)" "invalid mode 'invalid-mode'" errMode
   IO.FS.writeFile (pRoot / modeRel) "check\n"
+
+  -- Negative 8: fragment-order trailing code mismatch against routing-manifest excluded
+  writePretty (pRoot / routingRel) (Json.arr #[
+    Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/sample/frag.bnt"),
+                ("excluded", Json.arr #[Json.str "Some(E0469): fragment", Json.str "Some(E0999): wrong"])],
+    Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/nomain_dir"),
+                ("excluded", Json.arr #[Json.str "entry: NoMainFile testdata/nomain_dir"])]
+  ])
+  let (_, _, errOrder) ← Checks.checkEvidenceFile roots expGood
+  assertErrContainsMsg "semantic evidence neg8 (fragment order full codes mismatch)" "differ from routing-manifest excluded" errOrder
 
 /-- Suite 16: Upstream directory & multi-artifact CAS staging + tamper rejection, and
     process memory measurement failure guard (`memoryMeasured == false` when pidfile cannot be written). -/
@@ -1736,6 +1761,111 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   assertEq "unwritable pidFile records measurementError" rFail.measurementError?.isSome true
   assertEq "unwritable pidFile yields non-zero exit" (rFail.exitCode != 0) true
 
+/-- Suite 17: input-mutation failure reasons and the full-plan external-round invariant. -/
+private def testMutationReasonsAndFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
+  -- Only the stage-specific failure text registered for the mutation yields the shared reason.
+  let spec := some "flip-rust-observed"
+  assertEq "registered text yields the mutation reason"
+    (classifyInputMutationFailure "range-sources" spec "python" "x\nValueError: ('golden', 'host-one'): Rust acceptance differs\n")
+    "rust-acceptance-mismatch"
+  assertEq "unrelated failure keeps a side-specific reason"
+    (classifyInputMutationFailure "range-sources" spec "lean" "boom\nmissing file\n")
+    "lean-other:missing file"
+  assertEq "unmutated failure never shares a reason"
+    (classifyInputMutationFailure "range-sources" none "python" "('golden', 'host-one'): Rust acceptance differs")
+    "python-other:('golden', 'host-one'): Rust acceptance differs"
+  let failed (r : String) : Json := Json.mkObj [("passed", Json.bool false), ("failureReason", Json.str r)]
+  assertEq "both failed with the registered reason"
+    (bothFailedForMutation "range-sources" spec false false (failed "rust-acceptance-mismatch") (failed "rust-acceptance-mismatch")) true
+  assertEq "bare passed=false on both sides is not the same reason"
+    (bothFailedForMutation "range-sources" spec false false
+      (Json.mkObj [("passed", Json.bool false)]) (Json.mkObj [("passed", Json.bool false)])) false
+  assertEq "one side failing for another cause is not the same reason"
+    (bothFailedForMutation "range-sources" spec false false (failed "rust-acceptance-mismatch") (failed "lean-other:x")) false
+  assertEq "every registered mutation names both failure texts"
+    ([("certificate-scan", "stale-checkinfer"), ("proof-recheck", "corrupt-catalog"), ("range-sources", "flip-rust-observed"),
+      ("surface-all", "tamper-expectations"), ("named-final", "tamper-proof-report"), ("named-final", "tamper-desugar-report"),
+      ("interval-collect", "corrupt-interval-header"), ("interval", "tamper-rust-interval-body"),
+      ("interval-manifest", "tamper-input-manifest")].all fun (st, sp) =>
+        match inputMutationReason? st sp with
+        | some (l, a, b) => !l.isEmpty && !a.isEmpty && !b.isEmpty
+        | none => false) true
+  -- Full plans require the designated independent batch input to have been checked:
+  -- one shard, strict and batch entries answered, no reuse, additional queries, production ran.
+  let store := tmpRoot / "full-rounds-store"
+  let mkReport (digest : String) (doc : Json) : IO Unit := do
+    let dir := store / "tasks" / digest / "artifacts"
+    IO.FS.createDirAll dir
+    writePretty (dir / "surface-report.json") doc
+  let (kg, ki) := independentBatchKey
+  let keyJ := Json.mkObj [("group", Json.str kg), ("input", Json.str ki)]
+  let otherKey := Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/other.bnt")]
+  let round (n : Nat) (answered : Bool) : Json := Json.mkObj [
+    ("round", toJson n), ("responses", if answered then Json.mkObj [("path", Json.str "r.json")] else Json.null)]
+  let origEntry := Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
+  let defEntry := Json.mkObj [("mode", Json.str "definition"), ("target", Json.str "fn:43"), ("variant", Json.str "normalized")]
+  let run (key entry : Json) (rounds : Array Json) : Json := Json.mkObj [
+    ("key", key), ("entry", entry), ("rounds", Json.arr rounds)]
+  let prod (n : Nat) : Json := Json.mkObj [
+    ("initial", Json.mkObj [("acceptedAtBoth", toJson n)]), ("rechecked", Json.mkObj [("acceptedAtBoth", toJson n)])]
+  let outcome (key : Json) (reused addl : Nat) : Json := Json.mkObj [
+    ("key", key),
+    ("original", Json.mkObj [("result", Json.mkObj [("ok", Json.bool true)]), ("reason", Json.null)]),
+    ("batch", Json.mkObj [("reason", Json.null), ("reused", toJson reused), ("additionalQueries", toJson addl)])]
+  let goodRuns := #[run keyJ origEntry #[round 1 true], run keyJ defEntry #[round 1 true]]
+  let task (id digest : String) : PlanTask :=
+    { id := id, stage := "surface-all", taskKey := { stage := "surface-all" }, taskDigest := digest, cmd := "/usr/bin/true" }
+  let plan : ExecutionPlan := { profile := "full", tasks := #[task "surface-all-0000" "d0", task "surface-all-0001" "d1"] }
+  let other := Json.mkObj [("inputs", Json.arr #[outcome otherKey 3 0]),
+    ("proofRuns", Json.arr #[run otherKey origEntry #[round 1 true]]), ("productionCounts", prod 2)]
+  mkReport "d0" other
+  let designated (outcomes runs : Array Json) (p : Nat) : Json :=
+    Json.mkObj [("inputs", Json.arr outcomes), ("proofRuns", Json.arr runs), ("productionCounts", prod p)]
+  mkReport "d1" (designated #[outcome keyJ 0 11] goodRuns 3)
+  verifyFullPlanSurfaceInvariants plan store
+  -- The old reading looked for an entry whose mode is "batch"; real batch entries are definitions.
+  mkReport "d1" (designated #[outcome keyJ 0 11] #[run keyJ origEntry #[round 1 true], run keyJ defEntry #[round 0 false, round 1 false]] 3)
+  assertThrows "designated input without an answered batch round rejected" "nonempty proof exchange is required in both entries"
+    (verifyFullPlanSurfaceInvariants plan store)
+  mkReport "d1" (designated #[outcome keyJ 0 11] #[run keyJ defEntry #[round 1 true]] 3)
+  assertThrows "designated input without an answered strict round rejected" "nonempty proof exchange is required in both entries"
+    (verifyFullPlanSurfaceInvariants plan store)
+  -- An answered round of another input does not stand in for the designated input.
+  mkReport "d1" (designated #[outcome keyJ 0 11] #[run keyJ origEntry #[round 1 true], run otherKey defEntry #[round 1 true]] 3)
+  assertThrows "answered batch round of another input rejected" "nonempty proof exchange is required in both entries"
+    (verifyFullPlanSurfaceInvariants plan store)
+  mkReport "d1" (designated #[outcome keyJ 2 11] goodRuns 3)
+  assertThrows "designated input reusing round-0 certificates rejected" "reused round-0 certificates"
+    (verifyFullPlanSurfaceInvariants plan store)
+  mkReport "d1" (designated #[outcome keyJ 0 0] goodRuns 3)
+  assertThrows "designated input without additional queries rejected" "sent no additional queries"
+    (verifyFullPlanSurfaceInvariants plan store)
+  mkReport "d1" (designated #[outcome keyJ 0 11] goodRuns 0)
+  assertThrows "designated shard without production rejected" "production entry recorded no input in this shard"
+    (verifyFullPlanSurfaceInvariants plan store)
+  -- A plan that dropped the designated input is rejected even though every shard passed.
+  mkReport "d1" (designated #[outcome otherKey 3 0] #[run otherKey origEntry #[round 1 true]] 3)
+  assertThrows "plan without the designated input rejected" "must be checked by exactly one surface-all task"
+    (verifyFullPlanSurfaceInvariants plan store)
+  -- The designated input checked twice is also rejected.
+  mkReport "d0" (designated #[outcome keyJ 0 11] goodRuns 3)
+  mkReport "d1" (designated #[outcome keyJ 0 11] goodRuns 3)
+  assertThrows "designated input in two shards rejected" "must be checked by exactly one surface-all task"
+    (verifyFullPlanSurfaceInvariants plan store)
+  mkReport "d0" other
+  assertEq "non-full plans skip the round invariant" (← (verifyFullPlanSurfaceInvariants { plan with profile := "local" } store *> pure true)) true
+  -- The constant must match the definition in FormalSuite's source text.
+  let fakeFormal := tmpRoot / "independent-key-formal"
+  let srcDir := fakeFormal / "FormalSuite" / "Proof"
+  IO.FS.createDirAll srcDir
+  IO.FS.writeFile (srcDir / "SurfaceAll.lean")
+    s!"def batchWithoutReuseKey : (String × String) :=\n  (\"{kg}\", \"{ki}\")\n"
+  checkIndependentBatchKeySource fakeFormal
+  IO.FS.writeFile (srcDir / "SurfaceAll.lean")
+    s!"def batchWithoutReuseKey : (String × String) :=\n  (\"{kg}\", \"testdata/other.bnt\")\n"
+  assertThrows "drifted independent batch key rejected" "does not define batchWithoutReuseKey"
+    (checkIndependentBatchKeySource fakeFormal)
+
 def runAll : IO UInt32 := do
   let nonce ← IO.monoNanosNow
   let rawBase : System.FilePath := match ← IO.getEnv "BENITOITE_FORMAL_TMP" with
@@ -1763,7 +1893,8 @@ def runAll : IO UInt32 := do
     testParityComparison
     testSemanticEvidenceCheck tmpRoot
     testUpstreamDirStagingAndMemoryGuard tmpRoot
-    IO.println "formalPlan self-test: ALL 16 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare, SemanticEvidence, UpstreamDirStaging+MemGuard)"
+    testMutationReasonsAndFullPlanRounds tmpRoot
+    IO.println "formalPlan self-test: ALL 17 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare, SemanticEvidence, UpstreamDirStaging+MemGuard, MutationReasons+FullPlanRounds)"
     return 0
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpRoot.toString] }

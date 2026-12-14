@@ -640,7 +640,7 @@ def computeProofAssessment (history : Array Json) (answered : Array AnsweredOutc
 
 /--
 Validate comparison-limit stop legality for a single round's responses against the issuance
-report's observations and unique selected candidate (`formal_plan.py:4641-4659`).
+report's observations and unique selected candidate.
 Returns the set of exhausted `(round, pairKey)` sources.
 -/
 def verifyRoundComparisonStops (roundNum : Nat) (issuedExchange queryDoc : Json)
@@ -964,6 +964,7 @@ structure AnswerRun where
   finalReportPath : System.FilePath
   assessment : Json := Json.null
   reusableSources : Std.HashMap (Nat × String) (String × Option Nat) := {}
+  initialQueryPath? : Option System.FilePath := none
   deriving Inhabited
 
 private def writeAnswerIndex (indexPath : System.FilePath) (runs : Array AnswerRun) : IO Unit := do
@@ -1341,7 +1342,13 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
         IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt (some nextRound) rows.isEmpty strictOk termRej)
         -- Full `_check_query_limits` validation (productionLimit against body/constant limits + comparisonLimit saturation)
         IO.ofExcept (checkQueryLimitsStrict rows cfg.proofMultiplier bodyLimits cfg.proofSteps)
-        if !rows.isEmpty && !termRej then
+        -- Only an initial cover rejection (`round == 0`, `cover` present, no `nextRound`) may terminate with non-empty queries
+        let initialCoverRejection := termRej && n == 0 &&
+          (raw.getObjVal? "result" >>= (·.getObjVal? "cover")).isOk &&
+          (pe.getObjVal? "nextRound").toOption.isNone
+        if !rows.isEmpty && !initialCoverRejection then
+          if termRej then
+            throw (IO.userError s!"({group}, {name}): {peReason?.getD "terminal rejection with pending queries"}")
           let mut seen := seenStates.getD tag {}
           let mut hasNew := false
           for row in rows do
@@ -1354,6 +1361,11 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
           seenStates := seenStates.insert tag seen
           histories := histories.insert tag ((histories.getD tag #[]) ++ rows)
           pending := pending.push (tag, basis, nextRound, qPath, qDoc, pe)
+        else
+          if !(!batch && n == 0 && (termRej || strictOk)) then
+            throw (IO.userError s!"({group}, {name}): requested empty proof round")
+          let prevRun := runMap[tag]!
+          runMap := runMap.insert tag { prevRun with initialQueryPath? := some qPath }
       else
         let peReason? := (pe.getObjValAs? String "reason").toOption
         let termRej := allowTerminalRejection && !batch && rc == 1 &&
@@ -1369,6 +1381,13 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
         strictTerminalRejection ((raw.getObjVal? "result").toOption.getD Json.null)
           (exchanges[0]!.2.getObjValAs? String "reason").toOption n
       if singleTermRej then
+        let (tag0, pe0) := exchanges[0]!
+        if n == 0 then
+          if (runMap[tag0]?.bind (·.initialQueryPath?)).isNone then
+            throw (IO.userError s!"({group}, {name}): terminal rejection lacks the initial query document")
+        else
+          if (pe0.getObjValAs? Nat "round").toOption != some n then
+            throw (IO.userError s!"({group}, {name}): terminal recheck round differs")
         break
       if rc != 0 then
         throw (IO.userError s!"({group}, {name}): surface entry exited {rc}")

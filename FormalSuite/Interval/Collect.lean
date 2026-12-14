@@ -202,6 +202,9 @@ private partial def walkRootFiles (rootLabel : String) (rootReal curDir : System
     let p := entry.path
     if let some sk := skipFile? then
       if p.toString == sk.toString then continue
+    let smd ← p.symlinkMetadata
+    if smd.type == .symlink then
+      throw (IO.userError s!"symlink rejected in interval artifact tree: {p}")
     let resolved ← IO.FS.realPath p
     if resolved.toString != rootReal.toString && !resolved.toString.startsWith rootPrefix then
       throw (IO.userError s!"artifact link leaves output directory: {p}")

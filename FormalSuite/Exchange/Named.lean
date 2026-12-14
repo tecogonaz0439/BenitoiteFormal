@@ -581,13 +581,4 @@ def checkBatch3Dir (env : SuiteEnv) (rustDir : System.FilePath) : IO CheckOutcom
     detail := detail
   }
 
-/--
-`named-check` is explicitly marked unported (not yet ported):
-It requires exact P1-scope classification, real `coverageProgramDiff` execution, and mandatory
-verification of `at-entry`, `at-runtime`, `batch2-failure`, and `batch3` without silent skipping.
-Will be ported and parity-checked against Python in a later migration stage.
--/
-def runNamedCheck (_env : SuiteEnv) (_bundleDir _outDir : System.FilePath) : IO UInt32 := do
-  throw (IO.userError "unported (not yet ported): named-check requires exact P1Scope, coverageProgramDiff, and mandatory at-entry/at-runtime/batch2-failure/batch3 parity (not yet ported)")
-
 end FormalSuite.Exchange.Named

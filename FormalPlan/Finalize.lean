@@ -213,6 +213,104 @@ def verifyPlanCompleteness (roots : RepoRoots) (plan : ExecutionPlan) (store : S
     let act := plan.tasks[idx]!
     IO.ofExcept (checkPlanTaskGuards exp act)
 
+/-- The input that `surface-all` checks with the production entry and with an independent batch
+    proof cycle (no reuse of the strict entry's round-0 certificates).
+    It must equal `FormalSuite.Proof.SurfaceAll.batchWithoutReuseKey`; `formalPlan` does not import
+    `FormalSuite`, so `finalize --final` compares this value with that definition's source text. -/
+def independentBatchKey : String × String := ("golden", "testdata/warnings/width-arithmetic.bnt")
+
+/-- Reject a formal tree whose `batchWithoutReuseKey` differs from `independentBatchKey`. -/
+def checkIndependentBatchKeySource (formalRoot : System.FilePath) : IO Unit := do
+  let path := formalRoot / "FormalSuite" / "Proof" / "SurfaceAll.lean"
+  let lines := (← IO.FS.readFile path).splitOn "\n"
+  let expected := s!"(\"{independentBatchKey.1}\", \"{independentBatchKey.2}\")"
+  let mut found := false
+  for i in [:lines.length] do
+    if lines[i]!.trimAscii.toString == "def batchWithoutReuseKey : (String × String) :=" then
+      found := (lines[i+1]?.map (·.trimAscii.toString)) == some expected
+  if !found then
+    throw (IO.userError s!"--final plan check failed: {path} does not define batchWithoutReuseKey as {expected}")
+
+/-- The strict (`original`) proof entry; every other entry belongs to the batch cycle. -/
+private def originalProofEntry : Json :=
+  Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
+
+/-- A proof run has an answered external round: `round > 0` with non-null `responses`. -/
+private def hasAnsweredExternalRound (run : Json) : Bool :=
+  match run.getObjVal? "rounds" with
+  | .ok (.arr rds) =>
+    rds.any fun rd =>
+      ((rd.getObjValAs? Nat "round").toOption.getD 0) > 0 &&
+      match rd.getObjVal? "responses" with
+      | .ok .null => false
+      | .ok _ => true
+      | .error _ => false
+  | _ => false
+
+/-- Verify, for a full plan, what the shard-level independent batch check cannot show by itself:
+    that the designated input `independentBatchKey` was in fact checked.
+    Exactly one `surface-all` report must contain that input, and in that report:
+    the strict entry produced a verdict without failure, the batch cycle ran without failure,
+    reused no round-0 certificate and sent additional queries, both the strict entry and a batch
+    entry of that input have an answered external round, and the production entry recorded at
+    least one input. The production entry must also have recorded inputs across the whole plan.
+    (The per-input comparison itself is checked by each shard and by the zero-mismatch rule.) -/
+def verifyFullPlanSurfaceInvariants (plan : ExecutionPlan) (absStore : System.FilePath) : IO Unit := do
+  if plan.profile != "full" then return ()
+  let surfTasks := plan.tasks.filter (·.stage == "surface-all")
+  if surfTasks.isEmpty then return ()
+  let (group, input) := independentBatchKey
+  let keyJ := Json.mkObj [("group", Json.str group), ("input", Json.str input)]
+  let label := s!"{group}/{input}"
+  let sumPhase (pc : Json) (phase : String) : Nat := Id.run do
+    let mut s : Nat := 0
+    if let .ok (.obj kvs) := pc.getObjVal? phase then
+      for (_, v) in kvs.toList do
+        if let .ok n := v.getNat? then s := s + n
+    return s
+  let mut prodTotal : Nat := 0
+  let mut owners : Array String := #[]
+  for t in surfTasks do
+    let repPath := absStore / "tasks" / t.taskDigest / "artifacts" / "surface-report.json"
+    if !(← repPath.pathExists) then
+      throw (IO.userError s!"full plan check failed: missing surface-report.json for '{t.id}'")
+    let doc ← readFileStrict repPath
+    let pc := (doc.getObjVal? "productionCounts").toOption.getD Json.null
+    let shardProd := sumPhase pc "initial"
+    prodTotal := prodTotal + shardProd
+    let outcomes := match doc.getObjVal? "inputs" with
+      | .ok (.arr xs) => xs.filter fun (o : Json) => (o.getObjVal? "key").toOption == some keyJ
+      | _ => #[]
+    if outcomes.isEmpty then continue
+    owners := owners.push t.id
+    let fail (msg : String) : IO Unit :=
+      throw (IO.userError s!"full plan check failed: independent batch input {label} in '{t.id}': {msg}")
+    if outcomes.size != 1 then fail s!"{outcomes.size} outcomes"
+    let o := outcomes[0]!
+    match o.getObjVal? "original" with
+    | .ok (.obj _) =>
+      if ((o.getObjVal? "original" >>= (·.getObjVal? "reason")).toOption.getD Json.null) != Json.null then
+        fail "strict entry failed"
+    | _ => fail "strict entry did not run"
+    let batch := (o.getObjVal? "batch").toOption.getD Json.null
+    if batch == Json.null then fail "batch cycle did not run"
+    if ((batch.getObjVal? "reason").toOption.getD Json.null) != Json.null then fail "batch cycle failed"
+    if (batch.getObjValAs? Nat "reused").toOption != some 0 then fail "batch cycle reused round-0 certificates"
+    if ((batch.getObjValAs? Nat "additionalQueries").toOption.getD 0) == 0 then fail "batch cycle sent no additional queries"
+    let runs := match doc.getObjVal? "proofRuns" with
+      | .ok (.arr rs) => rs.filter fun (r : Json) => (r.getObjVal? "key").toOption == some keyJ
+      | _ => #[]
+    let isOriginal (r : Json) : Bool := (r.getObjVal? "entry").toOption == some originalProofEntry
+    let origExt := runs.any fun r => isOriginal r && hasAnsweredExternalRound r
+    let batchExt := runs.any fun r => !isOriginal r && hasAnsweredExternalRound r
+    if !(origExt && batchExt) then
+      fail s!"nonempty proof exchange is required in both entries (original={origExt}, batch={batchExt})"
+    if shardProd == 0 then fail "production entry recorded no input in this shard"
+  if owners.size != 1 then
+    throw (IO.userError s!"full plan check failed: independent batch input {label} must be checked by exactly one surface-all task (found {owners})")
+  if prodTotal == 0 then
+    throw (IO.userError "full plan check failed: production entry recorded no input")
+
 /--
 Finalize a plan against its CAS store without copying gigabytes of duplicate artifacts.
 Every planned task must exist as a verified passing entry in CAS.
@@ -235,6 +333,7 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
       throw (IO.userError "finalize --final rejected empty execution plan")
     if let some roots := roots? then
       verifyPlanCompleteness roots plan absStore bundleOverride?
+      checkIndependentBatchKeySource roots.formal
   ensureFreshDir absOut
   -- Use `plan.semanticDigest` (excludes Provenance, schemaVersion, limits, and physical paths)
   let planDigest := plan.semanticDigest
@@ -289,6 +388,8 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
   let attP1 := attempts.foldl (fun acc a => acc + a.p1Violations) 0
   if isFinal && (totals.mismatched > 0 || totals.p1Violations > 0 || totals.notReached > 0) then
     throw (IO.userError "finalize --final rejected non-zero mismatches, P1 violations, or unreached tasks")
+  if plan.profile == "full" then
+    verifyFullPlanSurfaceInvariants plan absStore
   let manifest : RunManifest := {
     schemaVersion := 5
     sessionId := resolvedSessionId
@@ -352,6 +453,7 @@ def verifyRun (planPath : System.FilePath) (runDir : System.FilePath) (store : S
       throw (IO.userError s!"verify --final failed: expected profile='full', got plan='{plan.profile}' manifest='{manifest.profile}'")
     if let some roots := roots? then
       verifyPlanCompleteness roots plan absStore bundleOverride?
+      checkIndependentBatchKeySource roots.formal
   if requireFresh && (manifest.tasks.any (·.cached)) then
     throw (IO.userError "verify --fresh failed: run-manifest contains cached tasks")
   -- Cross-check manifest against the recorded session file in `store` (never trust `manifest.cached` alone)
@@ -409,6 +511,8 @@ def verifyRun (planPath : System.FilePath) (runDir : System.FilePath) (store : S
     throw (IO.userError "verify failed: aggregate totals mismatch")
   if requireFinal && (recomputed.mismatched > 0 || recomputed.p1Violations > 0 || recomputed.notReached > 0) then
     throw (IO.userError "verify --final failed: non-zero errors in totals")
+  if plan.profile == "full" then
+    verifyFullPlanSurfaceInvariants plan absStore
   return manifest
 
 structure RunCompareSummary where

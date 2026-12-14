@@ -17,6 +17,7 @@ structure CmdSpec where
   stdinData : Option String := none
   timeoutSec : Option Nat := none
   memoryLimitBytes : Option Nat := none
+  pidWaitTimeoutMs : Nat := 10000
   deriving Inhabited
 
 structure CmdResult where
@@ -196,6 +197,7 @@ private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.F
       | none =>
         try child.kill catch _ => pure ()
     let watchTask ← IO.asTask (prio := .dedicated) do
+      let mut tick : Nat := 0
       repeat do
         if (← doneRef.get) then break
         let now ← IO.monoMsNow
@@ -212,8 +214,10 @@ private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.F
             measErrRef.set (some err)
             killProcessTree rootPid
             break
-          | .ok (bytes, _) =>
-            measuredRef.set true
+          | .ok (bytes, pids) =>
+            -- Only mark measured when at least one live process in the group was observed
+            if !pids.isEmpty then
+              measuredRef.set true
             if bytes > 0 then
               let prev ← peakRef.get
               if bytes > prev then peakRef.set bytes
@@ -223,25 +227,24 @@ private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.F
                   killProcessTree rootPid
                   break
         | none =>
-          if now - t0 > 3000 then
+          if now - t0 > spec.pidWaitTimeoutMs then
             measuredRef.set false
-            measErrRef.set (some "child pid file not readable within 3000ms")
+            measErrRef.set (some s!"child pid file not readable within {spec.pidWaitTimeoutMs}ms")
             terminateTree
             break
-        IO.sleep 150
+        let sleepMs : UInt32 := if tick < 10 then 5 else if tick < 20 then 50 else 150
+        tick := tick + 1
+        IO.sleep sleepMs
     let code ← child.wait
     doneRef.set true
     let _ := watchTask.get
     -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
     if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
       terminateTree
-    -- If the child finished before the first 150ms watchdog tick, confirm pid recording and monitor health
+    -- If the child finished before any live sample, verify pid recording without claiming measurement
     if !(← measuredRef.get) && (← measErrRef.get).isNone then
       match ← readRootPid with
-      | some rootPid =>
-        match ← measureProcessTree rootPid with
-        | .ok _ => measuredRef.set true
-        | .error err => measErrRef.set (some err)
+      | some _ => pure ()
       | none =>
         measErrRef.set (some "child exited without recording pid file")
     let stdout ← IO.ofExcept outTask.get
@@ -275,6 +278,7 @@ Run a command with optional timeout and memory cap.
 On Linux with `memoryLimitBytes` and `scopeHelperExe`, enforces hard cgroup v2 `MemoryMax`
 via `systemd-run --user --scope` and reads `memory.peak`.
 On macOS, monitors descendant RSS sum across the process group and kills the whole group on limit/timeout.
+`pidFileOverride?` is reserved exclusively for unit/self-tests exercising pid-file failure paths.
 -/
 def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none)
     (peakDir : Option System.FilePath := none)

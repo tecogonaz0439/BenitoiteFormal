@@ -23,9 +23,11 @@ private def allowedAxioms : List String := ["propext", "Quot.sound", "Classical.
 private def hasSubstr (s sub : String) : Bool :=
   (s.splitOn sub).length > 1
 
-/-- References under `processor:docs/` are forbidden for expectation evidence and approval decisions. -/
+/-- References under `processor:docs/` (case-insensitive for APFS safety) are forbidden
+    for expectation evidence and approval decisions. -/
 def isForbiddenProcessorDocs (repo rel : String) : Bool :=
-  repo == "processor" && (rel == "docs" || rel.startsWith "docs/")
+  let lo := rel.toLower
+  repo == "processor" && (lo == "docs" || lo.startsWith "docs/")
 
 /-- Collect all `(repoRole, relPath)` evidence and approval decision references
     declared in `formal-surface-expectations.json`. -/
@@ -50,6 +52,38 @@ def listEvidenceRefs (roots : RepoRoots) : IO (Array (String × String)) := do
       throw (IO.userError s!"forbidden processor docs reference in approval decision: {dRepo}:{dRel}")
     out := out.push (dRepo, dRel)
   return out
+
+/-- Snapshot the directory state (`isDir`, `hasMainBnt`, sorted entry names) of every
+    `noMainFile` row in `formal-surface-expectations.json` so `check-evidence` task keys
+    reflect additions or removals of `main.bnt` inside those processor directories. -/
+def snapshotNoMainFileDirs (roots : RepoRoots) : IO Json := do
+  let source := roots.formal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json"
+  let j ← readFileStrict source
+  let rows ← IO.ofExcept j.getArr?
+  let mut entries : Array (String × Json) := #[]
+  let mut seen : Std.HashSet String := {}
+  for row in rows do
+    if (row.getObjValAs? String "reason").toOption == some "noMainFile" then
+      let key ← IO.ofExcept (reqField row "key" "expectation")
+      let input ← IO.ofExcept (reqStr key "input" "expectation.key")
+      if !seen.contains input then
+        seen := seen.insert input
+        let dirRel := s!"crates/benitoite-cli/{input}"
+        let _ ← IO.ofExcept (checkRelative dirRel)
+        let dirPath := roots.processor / dirRel
+        let isDir ← dirPath.isDir
+        let hasMain ← (dirPath / "main.bnt").pathExists
+        let names : Array String ← if isDir then do
+          let ds ← dirPath.readDir
+          pure ((ds.map (·.fileName)).qsort (· < ·))
+        else pure #[]
+        entries := entries.push (input, Json.mkObj [
+          ("isDir", Json.bool isDir),
+          ("hasMainBnt", Json.bool hasMain),
+          ("entries", toJson names)
+        ])
+  let sorted := entries.qsort (fun a b => a.1 < b.1)
+  return Json.mkObj sorted.toList
 
 private def parseStringArray (j : Json) (ctx : String) : Except String (Array String) := do
   let arr ← j.getArr?
@@ -170,12 +204,18 @@ private def checkDiagJsonEvidence (full : System.FilePath) (rustStatus : String)
     throw (IO.userError s!"primary location mismatch: file has {canonical actualLoc}, expectation has {canonical rustLoc}")
 
 private def checkModeEvidence (roots : RepoRoots) (full : System.FilePath)
-    (input reason : String) : IO Unit := do
+    (rel input reason : String) : IO Unit := do
   let raw ← IO.FS.readFile full
   let mode := raw.trimAscii.toString
   let validModes : List String := ["check", "run", "test", "fmt", "fmt-check"]
   if !validModes.contains mode then
     throw (IO.userError s!"invalid mode '{mode}'")
+  -- Verify `.mode` path corresponds to `input` (`<input>.mode` or `<stem>.mode`)
+  let expectedNoExt := if input.endsWith ".bnt" then (input.dropEnd 4).toString else input
+  let exp1 := s!"crates/benitoite-cli/{input}.mode"
+  let exp2 := s!"crates/benitoite-cli/{expectedNoExt}.mode"
+  if rel != exp1 && rel != exp2 then
+    throw (IO.userError s!"mode file '{rel}' does not correspond to input '{input}'")
   if reason == "noMainFile" then
     if mode != "run" && mode != "test" then
       throw (IO.userError s!"noMainFile expects mode 'run' or 'test', got '{mode}'")
@@ -189,6 +229,8 @@ private def checkModeEvidence (roots : RepoRoots) (full : System.FilePath)
   else if reason == "rustDiagnostic" then
     if !(["check", "run", "fmt", "fmt-check"].contains mode) then
       throw (IO.userError s!"rustDiagnostic unexpected mode '{mode}'")
+  else
+    throw (IO.userError s!"unexpected .mode evidence for reason '{reason}'")
 
 private def checkBntEvidence (full : System.FilePath) (rel : String) (rustLoc : Json) : IO Unit := do
   let bytes ← IO.FS.readBinFile full
@@ -227,8 +269,23 @@ private def checkBudgetEvidenceDoc (doc : Json) (key : Json) (comparison reason 
   let leanOk ← reqBool dLean "ok" "budget-evidence.lean"
   let cover ← reqField dLean "cover" "budget-evidence.lean"
   let coverRsn ← reqStr cover "reason" "budget-evidence.lean.cover"
-  if leanOk != false || coverRsn != "budgetExceeded" then
-    throw s!"lean cover evidence invalid (ok={leanOk}, cover.reason={coverRsn})"
+  let coverKey ← reqField cover "key" "budget-evidence.lean.cover"
+  let coverDef ← reqStr coverKey "definition" "budget-evidence.lean.cover.key"
+  let _ ← reqNat coverKey "surfacePreorder" "budget-evidence.lean.cover.key"
+  if leanOk != false || coverRsn != "budgetExceeded" || coverDef.isEmpty then
+    throw s!"lean cover evidence invalid (ok={leanOk}, cover.reason={coverRsn}, def={coverDef})"
+  -- `scopeRuns` is recorded at the top level of the evidence document (approval-time copy of
+  -- the analysis runs); the stage output itself is compared by the `budget-whole-inner` parity.
+  let sRuns ← reqArr doc "scopeRuns" "budget-evidence"
+  if sRuns.isEmpty then
+    throw "budget-evidence.scopeRuns must be non-empty"
+  let coverRun? := sRuns.find? fun sr =>
+    (sr.getObjVal? "key" >>= (·.getObjValAs? String "definition")).toOption == some coverDef
+  let some coverRun := coverRun?
+    | throw s!"budget-evidence.scopeRuns missing entry for cover definition '{coverDef}'"
+  let atStop ← reqField (← reqField coverRun "at" "budget-evidence.scopeRuns") "stopped" "budget-evidence.scopeRuns.at"
+  if canonical atStop != canonical (Json.mkObj [("scope", Json.str "whole"), ("resource", Json.str "operations")]) then
+    throw s!"budget-evidence.scopeRuns '{coverDef}' did not stop on whole operations: {canonical atStop}"
 
 /--
 Verify every evidence reference and approval decision document in an expectations file
@@ -275,7 +332,7 @@ def checkEvidenceFile (roots : RepoRoots) (source : System.FilePath) : IO (Nat �
         if repo == "processor" && rel.endsWith ".diag.json" then
           checkDiagJsonEvidence full rustStatus rustCode rustLoc
         else if repo == "processor" && rel.endsWith ".mode" then
-          checkModeEvidence roots full input reason
+          checkModeEvidence roots full rel input reason
         else if repo == "processor" && rel.endsWith ".bnt" then
           checkBntEvidence full rel rustLoc
         else if repo == "formal" && rel == "scripts/check/fixtures/formal-fragment-rejections.json" then
@@ -304,8 +361,23 @@ def checkEvidenceFile (roots : RepoRoots) (source : System.FilePath) : IO (Nat �
           let firstCode ← IO.ofExcept (reqStr entry "firstCode" "fragment-order")
           let codes ← IO.ofExcept (parseStringArray (← IO.ofExcept (reqField entry "codes" "fragment-order")) "fragment-order.codes")
           let eRsn ← IO.ofExcept (reqStr entry "reason" "fragment-order")
-          if rustStatus != "rejected" || codes.isEmpty || codes[0]! != firstCode || Json.str firstCode != rustCode || eRsn.isEmpty then
+          let appDate ← IO.ofExcept (reqStr entry "approvalDate" "fragment-order")
+          if rustStatus != "rejected" || codes.isEmpty || codes[0]! != firstCode || Json.str firstCode != rustCode || eRsn.isEmpty || appDate.isEmpty then
             throw (IO.userError s!"fragment order approval mismatch for '{input}'")
+          -- Cross-check EVERY code in `codes` against processor `routing-manifest.json`'s `excluded` sequence
+          let rmap ← match routingMap? with
+            | some m => pure m
+            | none =>
+              let rmFull ← resolveSafeFile roots.processor "crates/benitoite-cli/tests/desugar_export/routing-manifest.json"
+              let m ← loadRoutingManifestMap rmFull
+              routingMap? := some m
+              pure m
+          let some excl := rmap[(group, input)]?
+            | throw (IO.userError s!"fragment order approval ({group}, {input}) missing from routing-manifest.json")
+          let exclTags := excl.map fun s => (s.splitOn ":").headD ""
+          let wantTags := codes.map fun c => s!"Some({c})"
+          if exclTags != wantTags then
+            throw (IO.userError s!"fragment order approval codes {wantTags.toList} differ from routing-manifest excluded {exclTags.toList} for '{input}'")
         else if repo == "formal" && rel == "scripts/check/fixtures/formal-budget-rejection-evidence.json" then
           let bdoc ← match budgetDoc? with
             | some d => pure d
@@ -324,8 +396,8 @@ def checkEvidenceFile (roots : RepoRoots) (source : System.FilePath) : IO (Nat �
           let some excl := rmap[(group, input)]?
             | throw (IO.userError s!"({group}, {input}) missing from routing-manifest.json")
           if reason == "noMainFile" then
-            if excl.size != 1 || !excl[0]!.startsWith "entry: NoMainFile " then
-              throw (IO.userError s!"routing-manifest excluded for ({group}, {input}) is not NoMainFile")
+            if excl.size != 1 || !excl[0]!.startsWith "entry: NoMainFile " || !hasSubstr excl[0]! input then
+              throw (IO.userError s!"routing-manifest excluded for ({group}, {input}) is not NoMainFile referencing '{input}'")
           else if reason == "rustDiagnostic" then
             let codeStr ← IO.ofExcept rustCode.getStr?
             let headTag := match excl[0]? with

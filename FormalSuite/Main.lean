@@ -46,10 +46,7 @@ private def usageText : String :=
   " cli-smoke\n" ++
   " coverage-check --corpus <file> --report <file> [--counts <file>]\n" ++
   " coverage-shard --stage <coverage|coverage-views> --corpus <file> --report <file> [--counts <file>]\n" ++
-  " named-check --bundle <dir> --output <dir>\n" ++
-  " interval-compare --interval-dir <dir> --output <dir>\n" ++
   " interval-vm --vm-dir <dir> --cli <benitoite> [--jobs N] --output <dir>\n" ++
-  " range-check --bundle <dir> [--cli <benitoite>] --output <dir>\n" ++
   " surface-all --bundle <dir> --solver <exe> --output <dir> [--first N] [--last M] [--proof-steps N]\n" ++
   " entry-acceptance --exports <dir> --cases <file> --controls <file> --solver <exe> --output <dir>\n" ++
   " result-annotations --exports <dir> [--work <dir>] [--output <report.json>]\n" ++
@@ -84,13 +81,35 @@ private def reqNatOpt (args : List String) (flag : String) : IO Nat := do
 
 private def optNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
   match getOpt args flag with
-  | none => return defaultVal
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
   | some s =>
     match s.toNat? with
     | some n =>
       if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
       return n
     | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def optNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match getOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def optNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match getOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
 
 private def reqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
   match getOpt args flag with
@@ -179,15 +198,6 @@ private def dispatchCli (args : List String) : IO UInt32 := do
       ])
     IO.println s!"formalSuite test-all: ok={ok} (total {t1 - t0}ms)"
     return if ok then 0 else 1
-  | "named-check" :: rest =>
-    let env ← loadSuiteEnv
-    let b ← match getOpt rest "--bundle" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --bundle")
-    let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
-    FormalSuite.Exchange.Named.runNamedCheck env b o
-  | "interval-compare" :: rest =>
-    let i ← match getOpt rest "--interval-dir" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --interval-dir")
-    let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
-    FormalSuite.Interval.Compare.runIntervalCompare i o
   | "interval-collect" :: rest =>
     let c ← reqPathOpt rest "--coverage-dir"
     let d ← reqPathOpt rest "--desugar-dir"
@@ -225,12 +235,6 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let exe? := (getOpt rest "--executable").map System.FilePath.mk
     let j := ((getOpt rest "--jobs").bind String.toNat?).getD 4
     FormalSuite.Interval.Stage.runIntervalStage adjRoots o sDir? rDirs vDir? cli? exe? j
-  | "range-check" :: rest =>
-    let env ← loadSuiteEnv
-    let b ← match getOpt rest "--bundle" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --bundle")
-    let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
-    let c := (getOpt rest "--cli").map System.FilePath.mk
-    FormalSuite.Exchange.Range.runRangeCheck env b o c
   | "surface-all" :: rest =>
     let roots ← resolveRoots
     let fRoot := (getOpt rest "--formal-root").map System.FilePath.mk |>.getD roots.formal
@@ -238,12 +242,12 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let expP := (getOpt rest "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
     let s ← reqPathOpt rest "--solver"
     let o ← reqPathOpt rest "--output"
-    let firstIdx := ((getOpt rest "--first").bind String.toNat?).getD 0
-    let lastIdx? := (getOpt rest "--last").bind String.toNat?
-    let steps := ((getOpt rest "--proof-steps").bind String.toNat?).getD 100000
-    let mult := ((getOpt rest "--proof-multiplier").bind String.toNat?).getD 10
-    let maxR := ((getOpt rest "--max-rounds").bind String.toNat?).getD 2
-    let perCall := ((getOpt rest "--per-case-timeout").bind String.toNat?).getD 60
+    let firstIdx ← optNatNonNegStrict rest "--first" 0
+    let lastIdx? ← optNatMaybeStrict rest "--last"
+    let steps ← optNatStrict rest "--proof-steps" 100000
+    let mult ← optNatStrict rest "--proof-multiplier" 10
+    let maxR ← optNatStrict rest "--max-rounds" 2
+    let perCall ← optNatStrict rest "--per-case-timeout" 60
     let fk? ← match getOpt rest "--filter-keys" with
       | none => pure none
       | some p => do
@@ -356,8 +360,8 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let w ← reqPathOpt rest "--work"
     let o ← reqPathOpt rest "--output"
     let perCase ← optNatStrict rest "--per-case-timeout" 60
-    let firstIdx := ((getOpt rest "--first").bind String.toNat?).getD 0
-    let lastIdx? := (getOpt rest "--last").bind String.toNat?
+    let firstIdx ← optNatNonNegStrict rest "--first" 0
+    let lastIdx? ← optNatMaybeStrict rest "--last"
     let fk? ← match getOpt rest "--filter-keys" with
       | none => pure none
       | some p => do
@@ -430,14 +434,35 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     FormalSuite.Exchange.RangeSources.runRangeSources roots fRoot exp srcs repExp repIn cli o
     return 0
   | "named-final" :: rest =>
-    let roots ← resolveRoots
     let fRoot ← reqPathOpt rest "--formal-root"
     let d ← reqPathOpt rest "--desugar"
     let c ← reqPathOpt rest "--coverage"
     let b2 ← reqPathOpt rest "--batch2"
     let expP := (getOpt rest "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
     let o ← reqPathOpt rest "--output"
-    FormalSuite.Exchange.NamedFinal.runNamedFinal roots fRoot d c b2 expP o (!hasFlag rest "--no-staged-reports")
+    -- Derive binary directory from the running executable so sandboxed `BENITOITE_FORMAL_REPO` works cleanly
+    let binDir ← do
+      let appDir? := (← IO.appPath).parent
+      match appDir? with
+      | some dir =>
+        if (← (dir / "desugarDiff").pathExists) then pure dir
+        else pure ((← resolveFormalRoot) / ".lake" / "build" / "bin")
+      | none => pure ((← resolveFormalRoot) / ".lake" / "build" / "bin")
+    -- Prefer staged sandbox processor directory (`<formalRoot>/processor`) before falling back to `BENITOITE_REPO`
+    let procRoot ← do
+      let stagedProc := fRoot / "processor"
+      if (← (stagedProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "routing-manifest.json").pathExists) then
+        pure stagedProc
+      else
+        match ← IO.getEnv "BENITOITE_REPO" with
+        | some envProc =>
+          let p := System.FilePath.mk envProc
+          if (← (p / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "routing-manifest.json").pathExists) then
+            pure p
+          else
+            pure (← resolveRoots).processor
+        | none => pure (← resolveRoots).processor
+    FormalSuite.Exchange.NamedFinal.runNamedFinal binDir procRoot fRoot d c b2 expP o (!hasFlag rest "--no-staged-reports")
     return 0
   | "budget-whole-inner" :: rest =>
     let roots ← resolveRoots

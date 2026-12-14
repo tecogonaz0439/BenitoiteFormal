@@ -135,10 +135,13 @@ private def serializeProofRuns (outDir : System.FilePath) (group name : String)
     let finalRef ← makeArtifactRef outDir run.finalReportPath
     let mut roundObjs : Array Json := #[]
     if run.rounds.isEmpty then
+      let initQRef ← match run.initialQueryPath? with
+        | some qp => makeArtifactRef outDir qp
+        | none => pure Json.null
       roundObjs := roundObjs.push (Json.mkObj [
         ("round", toJson (0 : Nat)),
         ("issued", Json.null),
-        ("queries", Json.null),
+        ("queries", initQRef),
         ("responses", Json.null),
         ("certificates", Json.null),
         ("recheck", finalRef)
@@ -522,8 +525,11 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
       if independentBatch then
         if reusedCount != 0 then
           throw (IO.userError s!"({g}, {n}): independent batch proof input reused {reusedCount} round-0 certificates")
-        let origHasExt := origRuns.any fun run => run.rounds.any fun rd => rd.round > 0
-        let batchHasExt := batchRuns.any fun run => run.rounds.any fun rd => rd.round > 0
+        let hasAnsweredExt (runs : Array AnswerRun) : Bool :=
+          runs.any fun run => run.rounds.any fun rd =>
+            rd.round > 0 && !rd.responsesPath.toString.isEmpty && !rd.responsesSha256.isEmpty
+        let origHasExt := hasAnsweredExt origRuns
+        let batchHasExt := hasAnsweredExt batchRuns
         if !(origHasExt && batchHasExt) then
           throw (IO.userError s!"({g}, {n}): nonempty proof exchange is required in both entries (original={origHasExt}, batch={batchHasExt})")
 

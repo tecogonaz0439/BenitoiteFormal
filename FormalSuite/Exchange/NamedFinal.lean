@@ -1038,6 +1038,15 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
       let sRep ← readFileStrict sRepP
       if (sRep.getObjValAs? Bool "passed").toOption != some true then
         throw (IO.userError s!"named-final: surface-all shard '{e.fileName}' did not pass")
+      let sRuns ← IO.ofExcept (reqArr sRep "proofRuns" e.fileName)
+      let mut sRunByKeyEntry : Std.HashMap (String × String) Json := {}
+      for run in sRuns do
+        let rk ← IO.ofExcept (reqField run "key" "shard proofRun")
+        let rg ← IO.ofExcept (reqStr rk "group" "shard proofRun.key")
+        let ri ← IO.ofExcept (reqStr rk "input" "shard proofRun.key")
+        let ent ← IO.ofExcept (reqField run "entry" "shard proofRun")
+        let mode ← IO.ofExcept (reqStr ent "mode" "shard proofRun.entry")
+        sRunByKeyEntry := sRunByKeyEntry.insert (rg ++ "\x00" ++ ri, mode) run
       let sInputs ← IO.ofExcept (reqArr sRep "inputs" e.fileName)
       for pos in [:sInputs.size] do
         let row := sInputs[pos]!
@@ -1052,6 +1061,9 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
         if (!rustExcl.isEmpty) != isExcl then
           throw (IO.userError s!"named-final: shard rustExcluded differs for ({rg}, {ri})")
         if isExcl || !outNames.isEmpty then
+          if (row.getObjVal? "original").toOption != some Json.null ||
+             (row.getObjVal? "batch").toOption != some Json.null then
+            throw (IO.userError s!"named-final: shard excluded/outside input ({rg}, {ri}) has non-null surface run")
           if isExcl then batchExcludedAcc := batchExcludedAcc + 1
           if !outNames.isEmpty then outsideObs := outsideObs.insert pk outNames
         else
@@ -1060,13 +1072,20 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
           if (origObj.getObjVal? "reason").toOption != some Json.null ||
              (batchObj.getObjVal? "reason").toOption != some Json.null then
             throw (IO.userError s!"named-final: shard surface failed for ({rg}, {ri})")
-          let origRel ← IO.ofExcept ((← IO.ofExcept (reqField origObj "report" pk)).getObjValAs? String "path")
+          let some origRun := sRunByKeyEntry[(pk, "program")]?
+            | throw (IO.userError s!"named-final: missing shard strict proofRun for ({rg}, {ri})")
+          let origRel ← IO.ofExcept ((← IO.ofExcept (reqField origRun "final" pk)).getObjValAs? String "path")
           let origRep ← readFileStrict (sDir / origRel)
           if canonical ((origRep.getObjVal? "result").toOption.getD Json.null) != canonical (Json.mkObj [("ok", Json.bool true)]) then
             throw (IO.userError s!"named-final: shard strict verdict not ok for ({rg}, {ri})")
           originalsOk := originalsOk.insert pk
           batchInputsAcc := batchInputsAcc + 1
-          let batchRel ← IO.ofExcept ((← IO.ofExcept (reqField batchObj "report" pk)).getObjValAs? String "path")
+          let batchRel ← match batchObj.getObjVal? "report" >>= (·.getObjValAs? String "path") with
+            | .ok p => pure p
+            | .error _ =>
+              match sRunByKeyEntry[(pk, "batch")]? with
+              | some bRun => IO.ofExcept ((← IO.ofExcept (reqField bRun "final" pk)).getObjValAs? String "path")
+              | none => throw (IO.userError s!"named-final: missing shard batch report path for ({rg}, {ri})")
           let bRep ← readFileStrict (sDir / batchRel)
           batchCntAcc ← addBatchCounts batchCntAcc (← IO.ofExcept (reqField bRep "counts" pk))
           allOutcomes := allOutcomes ++ (← IO.ofExcept (reqArr bRep "outcomes" pk))
@@ -1122,13 +1141,12 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
   let obsSurfCounts ← checkProgramSurfaceCounts combinedBatch fixedSurfCounts
   return (originalsOk.size, stdChecked, obsSurfCounts)
 
-def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2Dir expectationsPath outDir : System.FilePath)
+def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir expectationsPath outDir : System.FilePath)
     (verifyStagedReports : Bool := true) : IO Unit := do
   IO.FS.createDirAll outDir
   for stale in ["named-final-summary.json", "surface-preparation-rejections.json"] do
     let sp := outDir / stale
     if (← sp.pathExists) then IO.FS.removeFile sp
-  let binDir := roots.formal / ".lake" / "build" / "bin"
   let manifest ← readFileStrict (formalRoot / "exchange" / "desugar_export" / "exchange-manifest.json")
   let catalog ← loadCatalogInfo formalRoot
 
@@ -1209,7 +1227,7 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
 
   -- Load `routing-manifest.json` from processor repo
   let rmRel ← IO.ofExcept (reqStr manifest "routingManifest" "manifest")
-  let routingArr ← match ← readFileStrict (roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / rmRel) with
+  let routingArr ← match ← readFileStrict (procRoot / "crates" / "benitoite-cli" / "tests" / "desugar_export" / rmRel) with
     | .arr xs => pure xs
     | _ => throw (IO.userError "routing-manifest.json must be array")
   let mut routingExpMap : Std.HashMap String Json := {}
@@ -1364,8 +1382,8 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     throw (IO.userError "named-final: corpus standardTable mismatch")
 
   -- Golden discovery & random 0..999 verification
-  let discoveredGolden ← discoverGoldenRec (roots.processor / "crates" / "benitoite-cli")
-    (roots.processor / "crates" / "benitoite-cli" / "testdata")
+  let discoveredGolden ← discoverGoldenRec (procRoot / "crates" / "benitoite-cli")
+    (procRoot / "crates" / "benitoite-cli" / "testdata")
   let actualGolden ← goldenNamesRef.get
   if actualGolden.size != discoveredGolden.size || actualGolden.toArray.any (fun k => !discoveredGolden.contains k) then
     throw (IO.userError s!"named-final: golden set ({actualGolden.size}) != discovered testdata ({discoveredGolden.size})")

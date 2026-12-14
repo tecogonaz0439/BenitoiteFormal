@@ -793,7 +793,7 @@ private def applyRejectionSurface (item : Json) (name : String) : Except String 
   else
     throw s!"{name}: no independent rejection surface"
 
-/-- Verify `changed_premise` tamper rejection on `argument-bare` (`test_entry_acceptance.py:100-127`). -/
+/-- Verify `changed_premise` tamper rejection on `argument-bare`. -/
 private def runChangedPremiseCheck (surfaceCheckBin : System.FilePath)
     (cPath bPath sPath : System.FilePath) (capturedDir outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -875,6 +875,7 @@ def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
     throw (IO.userError s!"entry-acceptance: observed count ({obsArr.size}) != expected ({expectedRows.size})")
 
   let mut results : List (String × Json) := []
+  let mut assessments : List (String × Json) := []
   let mut matchedCnt : Nat := 0
   let mut expRejCnt : Nat := 0
   for i in [:expectedRows.size] do
@@ -978,6 +979,7 @@ def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
         runChangedPremiseCheck bins.surfaceCheck cPath bPath sPath caseDir (outDir / "changed-premise")
       matchedCnt := matchedCnt + 1
       results := results ++ [(name, Json.arr #[Json.str "matched", Json.null])]
+      assessments := assessments ++ [(name, Json.arr (cyc.runs.map (·.assessment)))]
 
   -- 4 EXTRA_ACCEPTED variants
   let extraAccepted : List String := [
@@ -1014,8 +1016,10 @@ def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
     | _ => throw (IO.userError s!"entry-acceptance/{name}: proofExchange missing observations")
     matchedCnt := matchedCnt + 1
     results := results ++ [(name, Json.arr #[Json.str "matched", Json.null])]
+    assessments := assessments ++ [(name, Json.arr (cyc.runs.map (·.assessment)))]
 
   writePretty (outDir / "result.json") (Json.mkObj results)
+  writePretty (outDir / "assessments.json") (Json.mkObj assessments)
   IO.println s!"entry-acceptance: {matchedCnt} matched, {expRejCnt} expectedRejection (21/21 cases + changed_premise verified)"
 
 /-! ## 6. `batch5` (`tests/test_batch5_exchange.py`: 8 unittest suites + full `check_rust`) -/

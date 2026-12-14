@@ -1266,14 +1266,6 @@ def runIntervalCompareAllDirs (intervalDir outDir : System.FilePath) : IO UInt32
   IO.println s!"interval-compare: ok={ok} dirs={evidences.size} files={inv.size} matched={totalMatched} mismatched={totalMismatched}"
   return if ok then 0 else 1
 
-/--
-Entry point for `formalSuite interval-compare`.
-Explicitly unported (exits 2) until `interval-collect` (`programs/` source directory synthesis)
-and `interval-manifest` parity verification are implemented in the interval porting round.
--/
-def runIntervalCompare (_intervalDir _outDir : System.FilePath) : IO UInt32 := do
-  throw (IO.userError "interval-compare is unported: requires interval-collect ('programs' source dir), full 10-directory evidence, and interval-manifest parity verification")
-
 -- ============================================================================
 -- Return-range evidence, stopped-independent check, and constant-memory
 -- real-source directory runner (`interval_artifacts.py` + `interval_source_compare.py`)

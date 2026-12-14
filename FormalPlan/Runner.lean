@@ -369,6 +369,11 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       ("CARGO_TARGET_DIR", some targetDir.toString),
       ("CARGO_INCREMENTAL", some "0")
     ]
+    let pidWaitMs ← do
+      try
+        let lc ← Prepare.loadLimitsConfig roots.formal
+        pure lc.pidWaitTimeoutMs
+      catch _ => pure 10000
     let proc ← runManaged {
       cmd := cmd
       args := args
@@ -376,6 +381,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       env := env
       timeoutSec := some task.timeoutSec
       memoryLimitBytes := task.memoryLimitBytes
+      pidWaitTimeoutMs := pidWaitMs
     } (some absPlanExe) (some storeTmp)
     IO.FS.writeFile (outDir / "stdout.log") proc.stdout
     IO.FS.writeFile (outDir / "stderr.log") proc.stderr
