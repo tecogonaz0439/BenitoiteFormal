@@ -192,7 +192,8 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let c ← reqPathOpt rest "--coverage-dir"
     let d ← reqPathOpt rest "--desugar-dir"
     let i ← reqPathOpt rest "--interval-dir"
-    let _ ← FormalSuite.Interval.Collect.runIntervalCollect c d i (!hasFlag rest "--no-manifest")
+    let idxBase? := (getOpt rest "--index-base").map System.FilePath.mk
+    let _ ← FormalSuite.Interval.Collect.runIntervalCollect c d i (!hasFlag rest "--no-manifest") idxBase?
     return 0
   | "interval-vm" :: rest =>
     let roots ← resolveRoots
@@ -355,6 +356,8 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let w ← reqPathOpt rest "--work"
     let o ← reqPathOpt rest "--output"
     let perCase ← optNatStrict rest "--per-case-timeout" 60
+    let firstIdx := ((getOpt rest "--first").bind String.toNat?).getD 0
+    let lastIdx? := (getOpt rest "--last").bind String.toNat?
     let fk? ← match getOpt rest "--filter-keys" with
       | none => pure none
       | some p => do
@@ -370,7 +373,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
       | "builtins" => bins.builtinCheck
       | "coverage-program" => bins.coverageProgramDiff
       | _ => bins.desugarDiff
-    FormalSuite.Exchange.Group3Programs.runProgramShardStage fRoot st toolBin d w o perCase fk? (hasFlag rest "--allow-mismatches")
+    FormalSuite.Exchange.Group3Programs.runProgramShardStage fRoot st toolBin d w o perCase fk? (hasFlag rest "--allow-mismatches") firstIdx lastIdx?
     return 0
   | "batch-profile" :: rest =>
     let roots ← resolveRoots

@@ -806,22 +806,59 @@ def compareStructure (lean manifest : Json) (observed : Std.HashMap String Json)
       let defName := lpDef?.getD ""
       if (lp.getObjVal? "next").toOption != some (Json.arr #[toJson defName, toJson "0"]) then
         throw s!"wrong discovery stop position for {defName}"
-      if let some root := observed[defName]? then
-        let ctxBudget ← reqField root "contextBudget" "discovery root"
-        let expCtx := Json.mkObj [
-          ("budget", ctxBudget), ("next", Json.arr #[toJson defName, toJson "0"]),
-          ("identities", Json.arr #[]), ("unsupported", toJson false)
-        ]
-        if (lp.getObjVal? "context").toOption != some expCtx then
-          throw s!"discovery stop context mismatch for {defName}"
+      let some root := observed[defName]?
+        | throw s!"missing observed root for discovery stop {defName}"
+      let ctxBudget ← reqField root "contextBudget" "discovery root"
+      let bodyOps := parseNatField ((ctxBudget.getObjVal? "body").toOption.getD Json.null) "operations"
+      let limBodyOps := parseNatField ((whole.getObjVal? "limits" >>= (·.getObjVal? "body")).toOption.getD Json.null) "operations"
+      if bodyOps != limBodyOps then
+        throw s!"discovery stop body operations {bodyOps} != limit {limBodyOps} for {defName}"
+      let expCtx := Json.mkObj [
+        ("budget", ctxBudget), ("next", Json.arr #[toJson defName, toJson "0"]),
+        ("identities", Json.arr #[]), ("unsupported", toJson false)
+      ]
+      if (lp.getObjVal? "context").toOption != some expCtx then
+        throw s!"discovery stop context mismatch for {defName}"
     else if lpPhase == "queue" then
       let defName := lpDef?.getD ""
       if (lp.getObjVal? "next").toOption != some (Json.arr #[toJson defName, toJson "0"]) then
         throw s!"queue stop position mismatch for {defName}"
-      if let some root := observed[defName]? then
-        let expAfter ← finishBudget (← reqField root "contextBudget" "queue root")
-        if (lp.getObjVal? "afterDefinition").toOption != some expAfter then
-          throw s!"queue stop afterDefinition mismatch for {defName}"
+      let some root := observed[defName]?
+        | throw s!"missing observed root for queue stop {defName}"
+      let expAfter ← finishBudget (← reqField root "contextBudget" "queue root")
+      if (lp.getObjVal? "afterDefinition").toOption != some expAfter then
+        throw s!"queue stop afterDefinition mismatch for {defName}"
+    else if lpPhase == "embedded" then
+      let defName := lpDef?.getD ""
+      let expNext : Json :=
+        match phases.back? with
+        | some lastP =>
+          match lastP.getObjVal? "pending" with
+          | .ok (.arr pend) =>
+            if h : 0 < pend.size then Json.arr #[pend[0], toJson "0"] else Json.null
+          | _ => Json.null
+        | none => Json.null
+      if (lp.getObjVal? "next").toOption != some expNext then
+        throw s!"embedded stop next mismatch for {defName}"
+      let some root := observed[defName]?
+        | throw s!"missing observed root for embedded stop {defName}"
+      let expAfter ← finishBudget (← reqField root "contextBudget" "embedded root")
+      if (lp.getObjVal? "afterDefinition").toOption != some expAfter then
+        throw s!"embedded stop afterDefinition mismatch for {defName}"
+    else if lpPhase != "whole" then
+      throw s!"uncovered entry stop position: {lpPhase}"
+  -- Verify `bodyStops` in manifest order against observed body coverages
+  let manKeys ← reqArr manifest "manifest" "manifest"
+  let mut expBodyStops : Array Json := #[]
+  for mk in manKeys do
+    let nm ← mk.getStr?
+    if let some ob := observed[nm]? then
+      let cov ← parseCoverage ob
+      if let .ok st := cov.getObjVal? "stopped" then
+        expBodyStops := expBodyStops.push st
+  let leanBodyStops ← reqArr lean "bodyStops" "lean"
+  if leanBodyStops != expBodyStops then
+    throw s!"bodyStops mismatch: lean={leanBodyStops.size}, expected={expBodyStops.size}"
 
 /-- Compare projected Lean warnings + legacy warnings against Rust user warnings (`W0401`/`W0402`/`W0404`). -/
 def compareWarnings (lean observation manifest : Json)

@@ -1437,6 +1437,305 @@ private def testProcessGroupTimeoutAndOom (tmpRoot : System.FilePath) : IO Unit 
     assertEq "grandchild OOM NOT cached in CAS" (← lookupPassed store oomTask.taskDigest oomTask.taskKey).isNone true
     IO.println s!" [oom-check] true grandchild OOM verified (peakRss={rOom.peakRssBytes})"
 
+def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
+  let root := tmpRoot / "evidence-semantic"
+  let fRoot := root / "formal"
+  let pRoot := root / "processor"
+  IO.FS.createDirAll (fRoot / "scripts" / "check" / "fixtures")
+  IO.FS.createDirAll (fRoot / "exchange" / "desugar_export")
+  IO.FS.createDirAll (fRoot / "Benitoite" / "Exchange" / "standard")
+  IO.FS.createDirAll (pRoot / "crates" / "benitoite-cli" / "testdata" / "sample")
+  IO.FS.createDirAll (pRoot / "crates" / "benitoite-cli" / "testdata" / "nomain_dir")
+  IO.FS.createDirAll (pRoot / "crates" / "benitoite-cli" / "tests" / "desugar_export")
+  IO.FS.createDirAll (pRoot / "docs" / "notes")
+  IO.FS.writeFile (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") "# Approval ledger\n"
+  IO.FS.writeFile (pRoot / "docs" / "notes" / "old.md") "# Old doc\n"
+  let roots : RepoRoots := { formal := fRoot, processor := pRoot }
+  let dummySha := String.ofList (List.replicate 64 'a')
+  let mkLoc (src : String) (st en : Nat) : Json :=
+    Json.mkObj [("source", Json.str src), ("start", toJson st), ("end", toJson en), ("path", Json.null), ("index", Json.null)]
+  let mkEv (repo path : String) (bytes : Nat := 1) : Json :=
+    Json.mkObj [("repo", Json.str repo), ("path", Json.str path), ("bytes", toJson bytes), ("sha256", Json.str dummySha)]
+  let mkApp (dRepo dPath : String) : Json :=
+    Json.mkObj [("date", Json.str "2026-11-25"), ("reviewer", Json.str "取りまとめと独立のレビュー"),
+                ("decision", Json.mkObj [("repo", Json.str dRepo), ("path", Json.str dPath)])]
+  let mkDiagLine (sev code file : String) (st en : Nat) (msg : String) : String :=
+    Json.compress (Json.mkObj [
+      ("severity", Json.str sev), ("code", Json.str code), ("message", Json.str msg),
+      ("primary", Json.mkObj [
+        ("file", Json.str file),
+        ("start", Json.mkObj [("offset", toJson st)]),
+        ("end", Json.mkObj [("offset", toJson en)])
+      ])
+    ])
+
+  -- Write fixture files for all evidence kinds (note bytes/sha intentionally differ from dummySha!)
+  let diagRel := "crates/benitoite-cli/testdata/sample/err.diag.json"
+  let modeRel := "crates/benitoite-cli/testdata/sample/err.mode"
+  let bntRel := "crates/benitoite-cli/testdata/sample/frag.bnt"
+  let fragModeRel := "crates/benitoite-cli/testdata/sample/frag.mode"
+  let nomainModeRel := "crates/benitoite-cli/testdata/nomain_dir.mode"
+  let routingRel := "crates/benitoite-cli/tests/desugar_export/routing-manifest.json"
+  IO.FS.writeFile (pRoot / diagRel)
+    (mkDiagLine "warning" "W0001" "testdata/sample/err.bnt" 0 3 "warn" ++ "\n" ++
+     mkDiagLine "error" "E0401" "testdata/sample/err.bnt" 10 20 "reworded diagnostic message and help" ++ "\n")
+  IO.FS.writeFile (pRoot / modeRel) "check\n"
+  IO.FS.writeFile (pRoot / bntRel) "fn main() -> Int { 1 + 2 + 3 + 4 }\n"
+  IO.FS.writeFile (pRoot / fragModeRel) "fmt-check\n"
+  IO.FS.writeFile (pRoot / nomainModeRel) "run\n"
+  writePretty (pRoot / routingRel) (Json.arr #[
+    Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/sample/frag.bnt"),
+                ("excluded", Json.arr #[Json.str "Some(E0469): fragment"])],
+    Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/nomain_dir"),
+                ("excluded", Json.arr #[Json.str "entry: NoMainFile testdata/nomain_dir"])]
+  ])
+  writePretty (fRoot / "scripts" / "check" / "fixtures" / "formal-fragment-rejections.json") (Json.arr #[
+    Json.mkObj [("input", Json.str "testdata/sample/frag.bnt"), ("code", Json.str "E0469"),
+                ("location", mkLoc "testdata/sample/frag.bnt" 3 10), ("reason", Json.str "fragment reason")]
+  ])
+  writePretty (fRoot / "scripts" / "check" / "fixtures" / "formal-fragment-order-approval.json") (Json.arr #[
+    Json.mkObj [("input", Json.str "testdata/sample/frag.bnt"), ("firstCode", Json.str "E0469"),
+                ("codes", Json.arr #[Json.str "E0469", Json.str "E0414"]), ("reason", Json.str "ordered")]
+  ])
+  writePretty (fRoot / "scripts" / "check" / "fixtures" / "formal-budget-rejection-evidence.json") (Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "budget-whole-inner"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "expectedRejection"), ("reason", Json.str "budgetExceeded"), ("exitCode", toJson (1 : Nat)),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null)]),
+    ("lean", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null),
+                         ("ok", Json.bool false), ("cover", Json.mkObj [("reason", Json.str "budgetExceeded")])])
+  ])
+  writePretty (fRoot / "exchange" / "desugar_export" / "exchange-manifest.json") (Json.mkObj [
+    ("programs", Json.arr #[
+      Json.mkObj [("group", Json.str "golden"), ("name", Json.str "testdata/sample/out.bnt"),
+                  ("p1Outside", Json.arr #[Json.str "IO.Http.get"])]
+    ]),
+    ("p1OutsideByGroup", Json.mkObj [])
+  ])
+  writePretty (fRoot / "Benitoite" / "Exchange" / "standard" / "catalog.json") (Json.mkObj [
+    ("outside", Json.arr #[Json.str "IO.Http.get"]),
+    ("definitions", Json.arr #[])
+  ])
+
+  let goodDiagRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/err.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0401"), ("location", mkLoc "testdata/sample/err.bnt" 10 20)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("evidence", Json.arr #[mkEv "processor" diagRel 999999, mkEv "processor" modeRel 999999]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  let goodFragRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/frag.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0469"), ("location", mkLoc "testdata/sample/frag.bnt" 3 10)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("evidence", Json.arr #[
+      mkEv "formal" "scripts/check/fixtures/formal-fragment-rejections.json",
+      mkEv "formal" "scripts/check/fixtures/formal-fragment-order-approval.json",
+      mkEv "processor" routingRel, mkEv "processor" fragModeRel, mkEv "processor" bntRel
+    ]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  let goodNoMainRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/nomain_dir"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.null), ("location", Json.null)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "noMainFile"),
+    ("evidence", Json.arr #[mkEv "processor" routingRel, mkEv "processor" nomainModeRel]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  let goodOutsideRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/out.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "notComparable"),
+    ("rust", Json.mkObj [("status", Json.str "accepted"), ("code", Json.null), ("location", Json.null)]),
+    ("lean", Json.mkObj [("status", Json.str "outOfScope"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "outOfScope"),
+    ("evidence", Json.arr #[
+      mkEv "formal" "exchange/desugar_export/exchange-manifest.json",
+      mkEv "formal" "Benitoite/Exchange/standard/catalog.json"
+    ]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  let goodBudgetRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "budget-whole-inner"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "expectedRejection"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null)]),
+    ("lean", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0519"), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "budgetExceeded"),
+    ("evidence", Json.arr #[mkEv "formal" "scripts/check/fixtures/formal-budget-rejection-evidence.json"]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+
+  -- Positive: all 5 evidence categories pass despite mismatched bytes/sha256 & reworded diag message
+  let expGood := fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json"
+  writePretty expGood (Json.arr #[goodDiagRow, goodFragRow, goodNoMainRow, goodOutsideRow, goodBudgetRow])
+  let (cPos, dPos, errPos) ← Checks.checkEvidenceFile roots expGood
+  assertEq "semantic evidence positive: refs count" cPos 12
+  assertEq "semantic evidence positive: decisions count" dPos 1
+  if !errPos.isEmpty then
+    throw (IO.userError s!"semantic evidence positive failed unexpectedly: {errPos.toList}")
+
+  -- Negative 1: .diag.json code mutated (E0401 -> E0402)
+  IO.FS.writeFile (pRoot / diagRel)
+    (mkDiagLine "error" "E0402" "testdata/sample/err.bnt" 10 20 "changed code" ++ "\n")
+  let (_, _, errCode) ← Checks.checkEvidenceFile roots expGood
+  assertEq "semantic evidence neg1 (diag code mismatch) fails" errCode.isEmpty false
+
+  -- Negative 2: .diag.json primary location mutated (10..20 -> 11..20)
+  IO.FS.writeFile (pRoot / diagRel)
+    (mkDiagLine "error" "E0401" "testdata/sample/err.bnt" 11 20 "changed location" ++ "\n")
+  let (_, _, errLoc) ← Checks.checkEvidenceFile roots expGood
+  assertEq "semantic evidence neg2 (diag primary location mismatch) fails" errLoc.isEmpty false
+
+  -- Negative 3: .diag.json rejected diagnostic changed to accepted (warning only, no errors)
+  IO.FS.writeFile (pRoot / diagRel)
+    (mkDiagLine "warning" "W0001" "testdata/sample/err.bnt" 10 20 "accepted with warning only" ++ "\n")
+  let (_, _, errAcc) ← Checks.checkEvidenceFile roots expGood
+  assertEq "semantic evidence neg3 (diag rejected -> accepted) fails" errAcc.isEmpty false
+
+  -- Restore valid diag.json for remaining negatives
+  IO.FS.writeFile (pRoot / diagRel)
+    (mkDiagLine "error" "E0401" "testdata/sample/err.bnt" 10 20 "restored" ++ "\n")
+
+  -- Negative 4: approval.decision pointing under processor:docs/
+  let expBadDec := root / "exp-bad-decision.json"
+  let badDecRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/err.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0401"), ("location", mkLoc "testdata/sample/err.bnt" 10 20)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("evidence", Json.arr #[mkEv "processor" diagRel, mkEv "processor" modeRel]),
+    ("approval", mkApp "processor" "docs/notes/old.md")
+  ]
+  writePretty expBadDec (Json.arr #[badDecRow])
+  let (_, _, errDec) ← Checks.checkEvidenceFile roots expBadDec
+  assertEq "semantic evidence neg4 (processor:docs/ approval decision) fails" errDec.isEmpty false
+
+  -- Negative 5: evidence pointing under processor:docs/
+  let expBadEvDocs := root / "exp-bad-ev-docs.json"
+  let badEvDocsRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/err.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0401"), ("location", mkLoc "testdata/sample/err.bnt" 10 20)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("evidence", Json.arr #[mkEv "processor" "docs/notes/old.md"]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  writePretty expBadEvDocs (Json.arr #[badEvDocsRow])
+  let (_, _, errEvDocs) ← Checks.checkEvidenceFile roots expBadEvDocs
+  assertEq "semantic evidence neg5 (processor:docs/ evidence) fails" errEvDocs.isEmpty false
+
+  -- Negative 6: missing evidence file
+  let expMissingEv := root / "exp-missing-ev.json"
+  let missingEvRow : Json := Json.mkObj [
+    ("key", Json.mkObj [("group", Json.str "golden"), ("input", Json.str "testdata/sample/err.bnt"), ("kind", Json.str "program"), ("name", Json.null)]),
+    ("comparison", Json.str "excluded"),
+    ("rust", Json.mkObj [("status", Json.str "rejected"), ("code", Json.str "E0401"), ("location", mkLoc "testdata/sample/err.bnt" 10 20)]),
+    ("lean", Json.mkObj [("status", Json.str "notRun"), ("code", Json.null), ("location", Json.null)]),
+    ("batch", Json.null), ("reason", Json.str "rustDiagnostic"),
+    ("evidence", Json.arr #[mkEv "processor" "crates/benitoite-cli/testdata/sample/does-not-exist.diag.json"]),
+    ("approval", mkApp "formal" "scripts/check/fixtures/formal-surface-approval.md")
+  ]
+  writePretty expMissingEv (Json.arr #[missingEvRow])
+  let (_, _, errMissing) ← Checks.checkEvidenceFile roots expMissingEv
+  assertEq "semantic evidence neg6 (missing evidence file) fails" errMissing.isEmpty false
+
+  -- Negative 7: invalid .mode content
+  IO.FS.writeFile (pRoot / modeRel) "invalid-mode\n"
+  let (_, _, errMode) ← Checks.checkEvidenceFile roots expGood
+  assertEq "semantic evidence neg7 (invalid .mode content) fails" errMode.isEmpty false
+  IO.FS.writeFile (pRoot / modeRel) "check\n"
+
+/-- Suite 16: Upstream directory & multi-artifact CAS staging + tamper rejection, and
+    process memory measurement failure guard (`memoryMeasured == false` when pidfile cannot be written). -/
+private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : IO Unit := do
+  -- Part A: Upstream directory & multi-artifact CAS staging + corruption rejection
+  let root := tmpRoot / "upstream-dir-stage"
+  let fRoot := root / "formal"
+  let pRoot := root / "processor"
+  let store := root / "store"
+  IO.FS.createDirAll fRoot
+  IO.FS.createDirAll pRoot
+  IO.FS.createDirAll store
+  writeTestLimits fRoot
+  let roots : RepoRoots := { formal := fRoot, processor := pRoot }
+  let upDig := "1111111111111111111111111111111111111111111111111111111111111111"
+  let upDir := Cas.taskDir store upDig
+  IO.FS.createDirAll (upDir / "artifacts" / "programs")
+  IO.FS.writeFile (upDir / "artifacts" / "programs" / "a.json") "{\"a\":1}\n"
+  IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":2}\n"
+  IO.FS.writeFile (upDir / "artifacts" / "manifest.json") "{\"ok\":true}\n"
+  let (szA, shaA) ← hashFile (upDir / "artifacts" / "programs" / "a.json")
+  let (szB, shaB) ← hashFile (upDir / "artifacts" / "programs" / "b.json")
+  let (szM, shaM) ← hashFile (upDir / "artifacts" / "manifest.json")
+  let upKey : TaskKey := ({ stage := "up-dir" } : TaskKey).normalize
+  let upRes : TaskResult := {
+    taskDigest := upDig
+    taskKey := upKey
+    stage := "up-dir"
+    status := "passed"
+    exitCode := 0
+    elapsedMs := 1
+    processGroup := true
+    memoryMeasured := true
+    artifacts := #[
+      { path := "programs/a.json", bytes := szA, sha256 := shaA },
+      { path := "programs/b.json", bytes := szB, sha256 := shaB },
+      { path := "manifest.json", bytes := szM, sha256 := shaM }
+    ]
+  }
+  writePretty (upDir / "result.json") (toJson upRes)
+  let downKey : TaskKey := ({
+    stage := "down-consumer"
+    config := Json.mkObj [("upstreamDigest", Json.str upDig)]
+  } : TaskKey).normalize
+  let downTask : PlanTask := {
+    id := "down-0000"
+    stage := "down-consumer"
+    taskKey := downKey
+    taskDigest := downKey.digest
+    cmd := "python3"
+    args := #["-B", "-c", "import pathlib, sys; sb=pathlib.Path(sys.argv[1]); assert (sb/'interval/programs/a.json').is_file() and (sb/'interval/programs/b.json').is_file() and (sb/'interval/manifest.json').is_file()", "$SANDBOX"]
+    cwdRole := "sandbox"
+    upstreamArtifacts := #[
+      (upDig, "programs", "interval/programs"),
+      (upDig, "manifest.json", "interval/manifest.json")
+    ]
+    timeoutSec := 30
+    memoryLimitBytes := some (512 * 1024 * 1024)
+  }
+  let opts : Runner.RunOptions := {
+    fresh := true
+    jobs := 1
+    machineName := some "local"
+    planExe := fRoot / "plan"
+    suiteExe := fRoot / "suite"
+  }
+  let (refOk, _) ← Runner.runTask roots store downTask opts
+  assertEq "upstream dir+multi staging succeeds" refOk.status "passed"
+  -- Corrupt one file inside the upstream directory and verify downstream refuses it
+  IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":999}\n"
+  assertThrows "upstream dir file corruption rejected" "corrupted"
+    (Runner.runTask roots store downTask opts)
+
+  -- Part B: Memory measurement guard when pidfile cannot be written
+  let blockerFile := root / "not-a-dir"
+  IO.FS.writeFile blockerFile "blocker\n"
+  let rFail ← FormalCore.Sys.Process.runManaged {
+    cmd := "/bin/echo"
+    args := #["hi"]
+    timeoutSec := some 10
+    memoryLimitBytes := some (256 * 1024 * 1024)
+  } none none (some (blockerFile / "child.pid"))
+  assertEq "unwritable pidFile yields memoryMeasured=false" rFail.memoryMeasured false
+  assertEq "unwritable pidFile records measurementError" rFail.measurementError?.isSome true
+  assertEq "unwritable pidFile yields non-zero exit" (rFail.exitCode != 0) true
+
 def runAll : IO UInt32 := do
   let nonce ← IO.monoNanosNow
   let rawBase : System.FilePath := match ← IO.getEnv "BENITOITE_FORMAL_TMP" with
@@ -1462,7 +1761,9 @@ def runAll : IO UInt32 := do
     testSurfaceAllShardingAndHeader tmpRoot
     testGenCatalog tmpRoot
     testParityComparison
-    IO.println "formalPlan self-test: ALL 14 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare)"
+    testSemanticEvidenceCheck tmpRoot
+    testUpstreamDirStagingAndMemoryGuard tmpRoot
+    IO.println "formalPlan self-test: ALL 16 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare, SemanticEvidence, UpstreamDirStaging+MemGuard)"
     return 0
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpRoot.toString] }

@@ -289,7 +289,9 @@ private def dispatchCli (args : List String) : IO UInt32 := do
       let logOv ← optAbsOpt rest "--log"
       let expOv ← optAbsOpt rest "--expectations"
       let mutLean := getOpt rest "--mutate-lean"
-      FormalPlan.Parity.runParityCheck roots planExe suiteExe stage bundle? out corpusOv storeOv logOv mutLean expOv
+      let mutInput := getOpt rest "--mutate-input"
+      let stagedDir? ← optAbsOpt rest "--staged-dir"
+      FormalPlan.Parity.runParityCheck roots planExe suiteExe stage bundle? out corpusOv storeOv logOv mutLean expOv mutInput stagedDir?
   | "compare-runs" :: rest =>
     let left ← reqAbsOpt rest "--left"
     let right ← reqAbsOpt rest "--right"

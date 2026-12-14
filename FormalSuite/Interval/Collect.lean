@@ -137,25 +137,49 @@ private def scanTopKeys (raw : ByteArray) (stopOnName : Bool := false) (stopOnGr
       return .error "expected ',' or '}' in JSON object"
   return .error "unterminated JSON object"
 
-/-- Recursively expand `interval-source-index` v1 files into concrete source paths. -/
-partial def resolveSourceFiles (path : System.FilePath) : IO (Array System.FilePath) := do
+/-- Recursively expand `interval-source-index` v1 files into concrete source paths,
+    validating `version == 1`, non-empty `sources`, and rejecting index cycles. -/
+private partial def resolveSourceFilesAux (visited : Std.HashSet String) (path : System.FilePath) :
+    IO (Array System.FilePath) := do
+  let realP ← IO.FS.realPath path
+  let key := realP.toString
+  if visited.contains key then
+    throw (IO.userError s!"cyclic interval-source-index detected at {path}")
   let md ← path.metadata
   if md.byteSize < 4096 then
     if let .ok j := parseStrict (← IO.FS.readFile path) then
       if (j.getObjValAs? String "kind").toOption == some "interval-source-index" then
+        if (j.getObjValAs? Nat "version").toOption != some 1 then
+          throw (IO.userError s!"{path}: unsupported interval-source-index version")
         let srcs ← IO.ofExcept (reqArr j "sources" "interval-source-index")
+        if srcs.isEmpty then
+          throw (IO.userError s!"{path}: empty interval-source-index sources")
         let parent := path.parent.getD "."
+        let nextVisited := visited.insert key
         let mut out : Array System.FilePath := #[]
         for s in srcs do
           let rel ← IO.ofExcept s.getStr?
-          out := out ++ (← resolveSourceFiles (parent / rel))
+          out := out ++ (← resolveSourceFilesAux nextVisited (parent / rel))
         return out
   return #[path]
 
+def resolveSourceFiles (path : System.FilePath) : IO (Array System.FilePath) :=
+  resolveSourceFilesAux {} path
+
+private partial def resolveNormalizedPath (p : System.FilePath) : IO System.FilePath := do
+  if (← p.pathExists) then
+    IO.FS.realPath p
+  else
+    match p.parent, p.fileName with
+    | some par, some fn =>
+      if par.toString == p.toString then return p
+      return (← resolveNormalizedPath par) / fn
+    | _, _ => return p
+
 /-- Compute POSIX relative path from `fromDir` to `target` (like `os.path.relpath`). -/
 private def relPathBetween (fromDir target : System.FilePath) : IO String := do
-  let a ← IO.FS.realPath fromDir
-  let b ← IO.FS.realPath target
+  let a ← resolveNormalizedPath fromDir
+  let b ← resolveNormalizedPath target
   let aParts := (a.toString.splitOn "/").filter (!·.isEmpty)
   let bParts := (b.toString.splitOn "/").filter (!·.isEmpty)
   let rec dropCommon : List String → List String → (List String × List String)
@@ -229,8 +253,10 @@ When `writeInputManifest` is true (default), also hashes all non-report `.json`/
 across `coverageDir`, `desugarDir`, and `intervalDir` into `intervalDir/input-manifest.json`.
 -/
 def runIntervalCollect (coverageDir desugarDir intervalDir : System.FilePath)
-    (writeInputManifest : Bool := true) : IO Json := do
+    (writeInputManifest : Bool := true)
+    (indexBaseDir? : Option System.FilePath := none) : IO Json := do
   let programsDir := intervalDir / "programs"
+  let indexBaseProgramsDir := (indexBaseDir?.getD intervalDir) / "programs"
   IO.FS.createDirAll programsDir
   let mut legacyPairs : Array (String × String) := #[]
   let mut fileCounts : List (String × Json) := []
@@ -288,8 +314,8 @@ def runIntervalCollect (coverageDir desugarDir intervalDir : System.FilePath)
         if pairs != before then
           throw (IO.userError s!"{stem}: legacy inputs differ (manifest={pairs.size}, corpus={before.size})")
         legacyPairs := legacyPairs ++ before
-    let rel1 ← relPathBetween programsDir (desugarDir / "named-programs-interval" / filename)
-    let rel2 ← relPathBetween programsDir (desugarDir / "independent-program-interval" / filename)
+    let rel1 ← relPathBetween indexBaseProgramsDir (desugarDir / "named-programs-interval" / filename)
+    let rel2 ← relPathBetween indexBaseProgramsDir (desugarDir / "independent-program-interval" / filename)
     let idxJson := Json.mkObj [
       ("kind", Json.str "interval-source-index"),
       ("version", toJson (1 : Nat)),

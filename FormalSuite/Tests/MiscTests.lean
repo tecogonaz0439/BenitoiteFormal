@@ -729,6 +729,16 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
     FormalSuite.Exchange.Expectations.verifyExpectationDecisionDocs env.roots #[missingDecRow]
   catch _ => caughtMissingDec := true
   assertTrue "verifyExpectationDecisionDocs rejects missing approval decision document" caughtMissingDec
+  -- 4j. Negative: processor:docs/ forbidden in both evidence and approval.decision
+  let procDocsDecRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "approval"
+    (Json.mkObj [("date", Json.str "2026-11-26"), ("reviewer", Json.str "reviewer"),
+                 ("decision", Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "docs/old.md")])])
+  assertErrContains "processor:docs/ approval decision rejected" "forbidden processor docs reference"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsDecRow)
+  let procDocsEvRow := (mkExclRow "rejected" "notRun" "noMainFile" Json.null Json.null).setObjVal! "evidence"
+    (Json.arr #[Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "docs/old.md"), ("bytes", toJson (10 : Nat)), ("sha256", Json.str dummySha)]])
+  assertErrContains "processor:docs/ evidence rejected" "forbidden processor docs reference"
+    (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsEvRow)
   -- 5. `validateExchangeTriple` body-limits & constants validation (`_corpus_body_limits` / `_read_constants`)
   let cVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "corpus")
   let tVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "table")

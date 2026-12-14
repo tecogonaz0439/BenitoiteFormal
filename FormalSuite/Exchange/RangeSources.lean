@@ -817,6 +817,9 @@ private def checkReports (roots : RepoRoots) (cliExe reportExpectedPath reportIn
 
 def runRangeSources (roots : RepoRoots) (formalRoot exportsDir sourcesDir reportExpectedPath reportInputsDir cliExe outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
+  for stale in ["summary.json", "p1-scope.json", "range-rejections.json", "report-subset.json"] do
+    let sp := outDir / stale
+    if (← sp.pathExists) then IO.FS.removeFile sp
   let expPath := sourcesDir / "expected.json"
   let expected ← readFileStrict expPath
   let (_, expSha) ← hashFile expPath

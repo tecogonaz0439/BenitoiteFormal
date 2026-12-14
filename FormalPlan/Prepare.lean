@@ -351,7 +351,8 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     (limitsCfg? : Option LimitsConfig := none)
     (cachedLeanBuild? : Option (String × Array String) := none)
     (upstreamDigests : Std.HashMap String String := {})
-    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) : IO PlanTask := do
+    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none)
+    (upstreamShards : Std.HashMap String (Array (String × String)) := {}) : IO PlanTask := do
   let cachedLeanClosure (mods extra : List String) : IO String := do
     let cacheKey := String.intercalate "," mods ++ "|" ++ String.intercalate "," extra
     if let some ref := leanCache? then
@@ -572,8 +573,9 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       roots := #[memberDir, rootFile]
       expectedDigest := "clean"
     }
-  -- Resolve upstream CAS artifact dependency (e.g. `check-axioms` reading `refinement-axioms`'s `audit.log`)
+  -- Resolve upstream CAS artifact dependencies (single legacy + multiple file/directory/sharded specs)
   let mut upstreamArtifact : Option (String × String × String) := none
+  let mut upstreamArtifacts : Array (String × String × String) := #[]
   let mut upstreamCfg : List (String × Json) := []
   if let some (upStage, artRel, sandboxRel) := spec.upstreamArtifactSpec then
     match upstreamDigests[upStage]? with
@@ -581,12 +583,50 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       throw (IO.userError s!"stage '{spec.name}' declares upstreamArtifact from '{upStage}', which has not been planned yet")
     | some upDig =>
       upstreamArtifact := some (upDig, artRel, sandboxRel)
-      upstreamCfg := [("upstreamArtifact", Json.mkObj [
+      upstreamCfg := upstreamCfg ++ [("upstreamArtifact", Json.mkObj [
         ("stage", toJson upStage),
         ("taskDigest", toJson upDig),
         ("artifact", toJson artRel),
         ("sandbox", toJson sandboxRel)
       ])]
+  if !spec.upstreamArtifactSpecs.isEmpty then
+    let mut cfgEntries : Array Json := #[]
+    for (upStage, artRel, sandboxRel) in spec.upstreamArtifactSpecs do
+      if (sandboxRel.splitOn "$SHARD").length > 1 then
+        match upstreamShards[upStage]? with
+        | none =>
+          throw (IO.userError s!"stage '{spec.name}' declares sharded upstreamArtifact from '{upStage}', which has not been planned yet")
+        | some shards =>
+          for (tid, tdig) in shards do
+            let resolvedSb := sandboxRel.replace "$SHARD" tid
+            upstreamArtifacts := upstreamArtifacts.push (tdig, artRel, resolvedSb)
+            cfgEntries := cfgEntries.push (Json.mkObj [
+              ("stage", toJson upStage), ("taskId", toJson tid), ("taskDigest", toJson tdig),
+              ("artifact", toJson artRel), ("sandbox", toJson resolvedSb)
+            ])
+      else
+        match upstreamDigests[upStage]? with
+        | none =>
+          throw (IO.userError s!"stage '{spec.name}' declares upstreamArtifact from '{upStage}', which has not been planned yet")
+        | some upDig =>
+          upstreamArtifacts := upstreamArtifacts.push (upDig, artRel, sandboxRel)
+          cfgEntries := cfgEntries.push (Json.mkObj [
+            ("stage", toJson upStage), ("taskDigest", toJson upDig),
+            ("artifact", toJson artRel), ("sandbox", toJson sandboxRel)
+          ])
+    upstreamCfg := upstreamCfg ++ [("upstreamArtifacts", Json.arr cfgEntries)]
+  -- Expand dependsOn across sharded upstream stages
+  let mut resolvedDeps : Array String := #[]
+  for dep in spec.dependsOn do
+    match upstreamShards[dep]? with
+    | some shards =>
+      if !shards.isEmpty then
+        for (tid, _) in shards do
+          resolvedDeps := resolvedDeps.push tid
+      else
+        resolvedDeps := resolvedDeps.push s!"{dep}-0000"
+    | none =>
+      resolvedDeps := resolvedDeps.push s!"{dep}-0000"
   -- Canonical launch specification + semantic proof config in `TaskKey.config`
   let isolateProc :=
     spec.category == "rust-check" ||
@@ -630,7 +670,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     memoryClass := spec.memoryClass
     memoryLimitBytes := memLimit
     timeoutSec := timeoutSec
-    dependsOn := (spec.dependsOn.map (s!"{·}-0000")).toArray
+    dependsOn := resolvedDeps
     taskKey := key
     taskDigest := digest
     cmd := spec.cmdTemplate
@@ -648,6 +688,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     verifyCargoTests := spec.verifyCargoTests
     verifyLeanBuild := spec.verifyLeanBuild
     upstreamArtifact := upstreamArtifact
+    upstreamArtifacts := upstreamArtifacts
   }
 
 /-- Helper: stream canonical header digest + per-input raw byte digests from a JSON file with `"inputs"`. -/
@@ -735,6 +776,49 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
     first := last
   return tasks
 
+/-- Shard a local per-input program stage (`desugar`, `builtins`, `coverage-program`) into
+    chunks of `localShardSize` inputs so each shard stays well within the 300s task limit. -/
+def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (spec : StageSpec)
+    (proofCfg : ProofConfig) (localShardSize : Nat := 500)
+    (cachedRustDigest? : Option String := none) (bundleManifest? : Option BundleManifest := none)
+    (cachedEngineDigest? : Option String := none) (limitsCfg? : Option LimitsConfig := none)
+    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) : IO (Array PlanTask) := do
+  let corpusPath := bundleDir / "desugar" / "named-programs-corpus.json"
+  let totalRef ← IO.mkRef (0 : Nat)
+  let _ ← streamArrayFile corpusPath "inputs" fun _ _ _ => totalRef.modify (· + 1)
+  let totalInputs ← totalRef.get
+  if totalInputs == 0 then
+    throw (IO.userError s!"{spec.name}: corpus has 0 inputs: {corpusPath}")
+  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? cachedEngineDigest? limitsCfg? none {} leanCache?
+  let step := max 1 localShardSize
+  let mut tasks : Array PlanTask := #[]
+  let mut shardIdx : Nat := 0
+  let mut first : Nat := 0
+  while first < totalInputs do
+    let last := min totalInputs (first + step)
+    let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
+    let key : TaskKey := ({
+      schemaVersion := 1
+      stage := spec.name
+      itemKey := itemKey
+      inputs := baseTask.taskKey.inputs
+      tools := baseTask.taskKey.tools
+      config := baseTask.taskKey.config
+    } : TaskKey).normalize
+    let shardId := s!"{spec.name}-{String.ofList (List.replicate (4 - (toString shardIdx).length) '0')}{shardIdx}"
+    let shardArgs := baseTask.args ++ #["--first", toString first, "--last", toString last]
+    tasks := tasks.push {
+      baseTask with
+      id := shardId
+      itemKey := itemKey
+      taskKey := key
+      taskDigest := key.digest
+      args := shardArgs
+    }
+    shardIdx := shardIdx + 1
+    first := last
+  return tasks
+
 /--
 Verify `<bundleDir>/bundle-manifest.json` against the current processor workspace source closure,
 optional formal generator closure (`formalGeneratorDigest`), and on-disk bundle files.
@@ -805,6 +889,7 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
   let specs := stagesForProfile profile
   let mut tasks : Array PlanTask := Array.mkEmpty specs.length
   let mut stageDigests : Std.HashMap String String := {}
+  let mut stageShards : Std.HashMap String (Array (String × String)) := {}
   let leanCache ← IO.mkRef ({} : Std.HashMap String String)
   let mut cacheHits : Nat := 0
   for spec in specs do
@@ -812,11 +897,16 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
       match absBundle? with
       | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardSize procDigest? bundleManifest? (some engineDigest) (some limitsCfg) (some leanCache)
       | none => throw (IO.userError "surface-all requires --bundle")
+    else if spec.category == "local-compare" then
+      match absBundle? with
+      | some bDir => shardLocalProgramStage roots bDir spec proofCfg 250 procDigest? bundleManifest? (some engineDigest) (some limitsCfg) (some leanCache)
+      | none => throw (IO.userError s!"{spec.name} requires --bundle")
     else
-      pure #[← materializeStage roots absBundle? spec proofCfg procDigest? bundleManifest? (some engineDigest) (some limitsCfg) cachedLeanBuild stageDigests (some leanCache)]
+      pure #[← materializeStage roots absBundle? spec proofCfg procDigest? bundleManifest? (some engineDigest) (some limitsCfg) cachedLeanBuild stageDigests (some leanCache) stageShards]
     for task in generated do
       if !stageDigests.contains task.stage then
         stageDigests := stageDigests.insert task.stage task.taskDigest
+      stageShards := stageShards.insert task.stage ((stageShards.getD task.stage #[]).push (task.id, task.taskDigest))
       if !task.neverReuse && task.producesTool.isNone then
         if (← Cas.lookupPassed absStore task.taskDigest task.taskKey).isSome then
           cacheHits := cacheHits + 1

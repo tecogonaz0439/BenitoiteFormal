@@ -876,9 +876,29 @@ def validateProofReportHeader (raw : Json) (group name : String) (batch : Bool) 
       | .error _ => pure ()
     return order.map fun t => (t, map[t]!)
 
+/-- Exact port of `formal_plan.py:_strict_terminal_rejection`. -/
+def strictTerminalRejection (result : Json) (reason? : Option String) (roundIdx : Nat) : Bool :=
+  let okFalse := (result.getObjValAs? Bool "ok").toOption == some false
+  let isUnknown := match result.getObjVal? "error" with
+    | .ok errObj => (errObj.getObjValAs? String "kind").toOption == some "unknown"
+    | .error _ => false
+  let isRejected := okFalse && !isUnknown
+  if !isRejected then false
+  else
+    let hasCover := (result.getObjVal? "cover").isOk
+    match reason? with
+    | some r =>
+      (hasCover && r.startsWith "required check failed at ") ||
+      (roundIdx == 0 && r == "strict entry failed and the walk produced no external query") ||
+      (roundIdx > 0 && (r == "no progress: no new or changed pending query" ||
+                        r == "repeated certificate query state" ||
+                        r == "rejectedCertificates"))
+    | none => false
+
 /-- Exact port of `formal_plan.py` round-state transition invariants inside `_proof_cycle`. -/
 def validateRoundState (pe : Json) (batch : Bool) (roundIdx : Nat) (hasOrigRounds : Bool)
-    (prevRoundCount : Nat) (nextRound? : Option Nat) (rowsEmpty : Bool) (strictOk : Bool) :
+    (prevRoundCount : Nat) (nextRound? : Option Nat) (rowsEmpty : Bool) (strictOk : Bool)
+    (terminalRejection : Bool := false) :
     Except String Unit := do
   let nextRoundJson := match nextRound? with | some nr => toJson nr | none => Json.null
   if batch || roundIdx > 0 then
@@ -896,13 +916,13 @@ def validateRoundState (pe : Json) (batch : Bool) (roundIdx : Nat) (hasOrigRound
   | some nr =>
     if nr != prevRoundCount + 1 then
       throw s!"unexpected proof exchange nextRound {nr} (expected {prevRoundCount + 1})"
-    if stage != "collected" then
+    if stage != "collected" && !terminalRejection then
       throw s!"pending proof exchange stage differs: expected collected, got {stage}"
     if rowsEmpty then
-      if !(!batch && roundIdx == 0 && strictOk) then
+      if !(!batch && roundIdx == 0 && (strictOk || terminalRejection)) then
         throw "requested empty proof round"
   | none =>
-    if !(stage == "rechecked" || (roundIdx == 0 && !hasOrigRounds)) then
+    if !(stage == "rechecked" || (roundIdx == 0 && !hasOrigRounds) || terminalRejection) then
       throw "final proof exchange did not recheck"
 
 private def extractProofReports (raw : Json) (group name : String) (batch : Bool) : IO (Array (String × Json)) :=
@@ -1124,7 +1144,8 @@ Execute a full multi-round proof cycle (`_proof_cycle`) with full `_check_query_
 def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
     (corpusFile builtinsFile stdlibFile : System.FilePath)
     (group name : String) (cfg : ExchangeConfig)
-    (batch : Bool := false) (originalRuns : Array AnswerRun := #[]) : IO ProofCycleResult := do
+    (batch : Bool := false) (originalRuns : Array AnswerRun := #[])
+    (allowTerminalRejection : Bool := false) : IO ProofCycleResult := do
   IO.FS.createDirAll workDir
   let (_, cSha) ← hashFile corpusFile
   let (_, bSha) ← hashFile builtinsFile
@@ -1312,11 +1333,15 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
           | .ok (.arr rs) => pure rs
           | _ => throw (IO.userError s!"({group}, {name}): query document missing queryRows")
         let strictOk := !batch && (raw.getObjVal? "result").toOption.map canonical == some (canonical (Json.mkObj [("ok", Json.bool true)]))
+        let peReason? := (pe.getObjValAs? String "reason").toOption
+        let termRej := allowTerminalRejection && !batch && rc == 1 &&
+          (pe.getObjValAs? String "stage").toOption == some "failed" &&
+          strictTerminalRejection ((raw.getObjVal? "result").toOption.getD Json.null) peReason? n
         let prevCnt := (runMap[tag]!).rounds.size
-        IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt (some nextRound) rows.isEmpty strictOk)
+        IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt (some nextRound) rows.isEmpty strictOk termRej)
         -- Full `_check_query_limits` validation (productionLimit against body/constant limits + comparisonLimit saturation)
         IO.ofExcept (checkQueryLimitsStrict rows cfg.proofMultiplier bodyLimits cfg.proofSteps)
-        if !rows.isEmpty then
+        if !rows.isEmpty && !termRej then
           let mut seen := seenStates.getD tag {}
           let mut hasNew := false
           for row in rows do
@@ -1330,10 +1355,21 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
           histories := histories.insert tag ((histories.getD tag #[]) ++ rows)
           pending := pending.push (tag, basis, nextRound, qPath, qDoc, pe)
       else
+        let peReason? := (pe.getObjValAs? String "reason").toOption
+        let termRej := allowTerminalRejection && !batch && rc == 1 &&
+          (pe.getObjValAs? String "stage").toOption == some "failed" &&
+          strictTerminalRejection ((raw.getObjVal? "result").toOption.getD Json.null) peReason? n
         let prevCnt := (runMap[tag]!).rounds.size
-        IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt none true false)
+        IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt none true false termRej)
 
     if pending.isEmpty then
+      let singleTermRej := allowTerminalRejection && !batch && rc == 1 &&
+        exchanges.size == 1 &&
+        (exchanges[0]!.2.getObjValAs? String "stage").toOption == some "failed" &&
+        strictTerminalRejection ((raw.getObjVal? "result").toOption.getD Json.null)
+          (exchanges[0]!.2.getObjValAs? String "reason").toOption n
+      if singleTermRej then
+        break
       if rc != 0 then
         throw (IO.userError s!"({group}, {name}): surface entry exited {rc}")
       if !batch then

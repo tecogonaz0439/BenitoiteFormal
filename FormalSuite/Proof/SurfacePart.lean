@@ -475,10 +475,10 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
       writeSingleStreamInput sb bHdr rawBuiltins
       writeSingleStreamInput ss sHdr rawStdlib
 
-      -- 1. Strict surfaceCheck proof cycle
+      -- 1. Strict surfaceCheck proof cycle (preserving terminal rejection evidence for P1 detection)
       let origRes? ←
         try
-          let r ← runProofCycle bins (inputDir / "program") sc sb ss g n cfg false #[]
+          let r ← runProofCycle bins (inputDir / "program") sc sb ss g n cfg false #[] (allowTerminalRejection := true)
           pure (Except.ok r)
         catch e =>
           pure (Except.error e.toString)
@@ -519,17 +519,23 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
             let qDoc ← readFileStrict rd.queriesPath
             if let .ok (.arr qRows) := qDoc.getObjVal? "queryRows" then
               addlQueries := addlQueries + qRows.size
-      if independentBatch && reusedCount != 0 then
-        throw (IO.userError s!"({g}, {n}): independent batch proof input reused {reusedCount} round-0 certificates")
+      if independentBatch then
+        if reusedCount != 0 then
+          throw (IO.userError s!"({g}, {n}): independent batch proof input reused {reusedCount} round-0 certificates")
+        let origHasExt := origRuns.any fun run => run.rounds.any fun rd => rd.round > 0
+        let batchHasExt := batchRuns.any fun run => run.rounds.any fun rd => rd.round > 0
+        if !(origHasExt && batchHasExt) then
+          throw (IO.userError s!"({g}, {n}): nonempty proof exchange is required in both entries (original={origHasExt}, batch={batchHasExt})")
 
       -- 3. Production multiplier=1 entry check
       if runProduction then
         let prodOk ← runProductionEntry bins.surfaceCheck sc sb ss g n inputDir proofSteps perCallTimeoutSec
         let initRepP := inputDir / "program" / "report-0.json"
-        if (← initRepP.pathExists) then
-          let initDoc ← readFileStrict initRepP
-          let initOk := (initDoc.getObjVal? "result").toOption.map canonical == some (canonical (Json.mkObj [("ok", Json.bool true)]))
-          prodInitial := prodInitial.record initOk prodOk
+        if !(← initRepP.pathExists) then
+          throw (IO.userError s!"({g}, {n}): missing initial strict report {initRepP}")
+        let initDoc ← readFileStrict initRepP
+        let initOk := (initDoc.getObjVal? "result").toOption.map canonical == some (canonical (Json.mkObj [("ok", Json.bool true)]))
+        prodInitial := prodInitial.record initOk prodOk
         prodRechecked := prodRechecked.record origOk prodOk
 
       -- Serialize proof runs and index by (mode, target)
@@ -631,6 +637,7 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
         pure m
 
       -- Build comparison rows for each definition / implementation / unconverted sub-row
+      let mut consumedBatch : Std.HashSet (String × String) := {}
       for srk in itemSubRowKeys do
         let rkKind ← IO.ofExcept (reqStr srk "kind" "subRowKey")
         let rkName ← IO.ofExcept (reqStr srk "name" "subRowKey")
@@ -641,6 +648,7 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
         if let some (_, fRel) := proofPair? then wits := wits.push fRel
         match batchChecks[(rkKind, rkName)]? with
         | some rawOut =>
+          consumedBatch := consumedBatch.insert (rkKind, rkName)
           if let some bRel := batchRel? then wits := wits.push bRel
           let batchObj := Json.mkObj [
             ("category", (rawOut.getObjVal? "category").toOption.getD Json.null),
@@ -708,6 +716,26 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
             ("key", srk), ("rust", mkJudgment "accepted"), ("lean", mkJudgment "unknown" (Json.str r)),
             ("batch", Json.null), ("proof", pVal), ("comparison", Json.str "mismatched"),
             ("reason", Json.str r), ("witnesses", toJson (dedupStrings wits))
+          ])
+
+      -- Emit any unexpected leftover batch outcomes not in planned rowKeys so key verification fails
+      for ((bk, bn), rawOut) in batchChecks.toArray do
+        if !consumedBatch.contains (bk, bn) then
+          let unexpKey := Json.mkObj [
+            ("group", Json.str g), ("input", Json.str n),
+            ("kind", Json.str bk), ("name", Json.str bn)
+          ]
+          let mut uwits : Array String := #[scopeRel]
+          if let some bRel := batchRel? then uwits := uwits.push bRel
+          allRows := allRows.push (Json.mkObj [
+            ("key", unexpKey),
+            ("rust", mkJudgment "accepted"),
+            ("lean", mkJudgment "unknown" rawOut),
+            ("batch", Json.null),
+            ("proof", Json.null),
+            ("comparison", Json.str "mismatched"),
+            ("reason", Json.str s!"unexpected batch outcome ({bk}, {bn}) not in planned rowKeys"),
+            ("witnesses", toJson (dedupStrings uwits))
           ])
 
   -- Verify all rows against `formal-surface-expectations.json`

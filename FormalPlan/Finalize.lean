@@ -166,6 +166,8 @@ def checkPlanTaskGuards (exp act : PlanTask) : Except String Unit := do
     throw s!"--final plan guard mismatch for '{act.id}': producesClosureBuild differs from canonical plan"
   if act.upstreamArtifact != exp.upstreamArtifact then
     throw s!"--final plan guard mismatch for '{act.id}': upstreamArtifact differs from canonical plan"
+  if act.upstreamArtifacts != exp.upstreamArtifacts then
+    throw s!"--final plan guard mismatch for '{act.id}': upstreamArtifacts differs from canonical plan"
   -- Final whole-structure equality catch-all (normalizing only physical `isolatedInputs.sourcePath` and `taskKey` order)
   let normTask (t : PlanTask) : PlanTask :=
     { t with

@@ -1610,25 +1610,29 @@ private def checkBatchCandidates (roots : RepoRoots) (formalRoot solverExe root 
     throw (IO.userError "proof-recheck batch-candidates: used/unused/premises/rejected mismatch")
   if origRes.runs.size != 1 then throw (IO.userError "proof-recheck batch-candidates: expected 1 strict run")
   let strictRun := origRes.runs[0]!
-  if (strictRun.assessment.getObjValAs? Nat "candidateKeyVariants").toOption != some 1 then
-    throw (IO.userError "proof-recheck batch-candidates: candidateKeyVariants != 1")
-  -- Tamper candidateKeyVariants to 0 and verify disk read-back rejects it
-  let tamperedAss := strictRun.assessment.setObjVal! "candidateKeyVariants" (toJson (0 : Nat))
-  let strictPe ← IO.ofExcept (reqField origRes.finalReport "proofExchange" "strict final")
+  let obsCandVariants ← IO.ofExcept (reqNat strictRun.assessment "candidateKeyVariants" "strictRun.assessment")
+  if obsCandVariants != 1 then
+    throw (IO.userError s!"proof-recheck batch-candidates: candidateKeyVariants={obsCandVariants} != 1")
+  -- Write tampered assessment to disk, read both assessment and final report back from disk, and verify rejection
+  let tamperedPath := root / "tampered-assessment.json"
+  writePretty tamperedPath (strictRun.assessment.setObjVal! "candidateKeyVariants" (toJson (0 : Nat)))
+  let tamperedAssFromDisk ← readFileStrict tamperedPath
+  let strictFinalFromDisk ← readFileStrict origRes.finalReportPath
+  let strictPeFromDisk ← IO.ofExcept (reqField strictFinalFromDisk "proofExchange" "strict final from disk")
   let mut caughtTamper := false
   try
-    let _ ← verifyProofRunFromDisk strictRun strictPe {} scanGroup "mixed" false tamperedAss
+    let _ ← verifyProofRunFromDisk strictRun strictPeFromDisk {} scanGroup "mixed" false tamperedAssFromDisk
   catch e =>
     if hasSubstr (toString e) "proof assessment differs from the raw exchange" then
       caughtTamper := true
   if !caughtTamper then
     throw (IO.userError "proof-recheck batch-candidates: disk read-back did not reject tampered candidateKeyVariants")
   return Json.mkObj [
-    ("counts", expCounts),
+    ("counts", (batchRes.finalReport.getObjVal? "counts").toOption.getD Json.null),
     ("used", toJson usedCount),
     ("unused", toJson unusedCount),
-    ("candidateKeyVariants", toJson (1 : Nat)),
-    ("tamperedVariantRejected", Json.bool true)
+    ("candidateKeyVariants", toJson obsCandVariants),
+    ("tamperedVariantRejected", Json.bool caughtTamper)
   ]
 
 /--

@@ -103,7 +103,7 @@ private def killProcessTree (rootPid : Nat) : IO Unit := do
   | .error _ => pure ()
   let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString rootPid] }
 
-private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
+private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.FilePath := none) : IO CmdResult := do
   let t0 ← IO.monoMsNow
   let needWatch := spec.timeoutSec.isSome || spec.memoryLimitBytes.isSome
   if !needWatch then
@@ -128,13 +128,20 @@ private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
   | .ok () => pure ()
   | .error err =>
     throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
-  let (_, pidFile) ← IO.FS.createTempFile
+  let pidFile ← match pidFileOverride? with
+    | some pf => pure pf
+    | none => do
+      let (_, pf) ← IO.FS.createTempFile
+      try IO.FS.removeFile pf catch _ => pure ()
+      pure pf
   let pidTmpFile := System.FilePath.mk (pidFile.toString ++ ".tmp")
-  try IO.FS.removeFile pidFile catch _ => pure ()
   try
     let perlProg :=
       "setpgrp(0,0); my $pf = shift @ARGV; " ++
-      "if (open my $fh, '>', \"$pf.tmp\") { print $fh \"$$\\n\"; close $fh; rename \"$pf.tmp\", $pf; } " ++
+      "open(my $fh, '>', \"$pf.tmp\") or die \"pidfile open failed: $!\"; " ++
+      "print $fh \"$$\\n\"; " ++
+      "close($fh) or die \"pidfile close failed: $!\"; " ++
+      "rename(\"$pf.tmp\", $pf) or die \"pidfile rename failed: $!\"; " ++
       "exec { $ARGV[0] } @ARGV"
     let actualCmd := "/usr/bin/perl"
     let actualArgs := #["-e", perlProg, "--", pidFile.toString, spec.cmd] ++ spec.args
@@ -168,7 +175,7 @@ private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
     let doneRef ← IO.mkRef false
     let rootPidRef ← IO.mkRef (none : Option Nat)
     let peakRef ← IO.mkRef (0 : Nat)
-    let measuredRef ← IO.mkRef true
+    let measuredRef ← IO.mkRef false
     let measErrRef ← IO.mkRef (none : Option String)
     let timedOutRef ← IO.mkRef false
     let oomRef ← IO.mkRef false
@@ -197,7 +204,8 @@ private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
             timedOutRef.set true
             terminateTree
             break
-        if let some rootPid := ← readRootPid then
+        match ← readRootPid with
+        | some rootPid =>
           match ← measureProcessTree rootPid with
           | .error err =>
             measuredRef.set false
@@ -214,6 +222,12 @@ private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
                   oomRef.set true
                   killProcessTree rootPid
                   break
+        | none =>
+          if now - t0 > 3000 then
+            measuredRef.set false
+            measErrRef.set (some "child pid file not readable within 3000ms")
+            terminateTree
+            break
         IO.sleep 150
     let code ← child.wait
     doneRef.set true
@@ -221,6 +235,15 @@ private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
     -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
     if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
       terminateTree
+    -- If the child finished before the first 150ms watchdog tick, confirm pid recording and monitor health
+    if !(← measuredRef.get) && (← measErrRef.get).isNone then
+      match ← readRootPid with
+      | some rootPid =>
+        match ← measureProcessTree rootPid with
+        | .ok _ => measuredRef.set true
+        | .error err => measErrRef.set (some err)
+      | none =>
+        measErrRef.set (some "child exited without recording pid file")
     let stdout ← IO.ofExcept outTask.get
     let stderr ← IO.ofExcept errTask.get
     let t1 ← IO.monoMsNow
@@ -254,7 +277,8 @@ via `systemd-run --user --scope` and reads `memory.peak`.
 On macOS, monitors descendant RSS sum across the process group and kills the whole group on limit/timeout.
 -/
 def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none)
-    (peakDir : Option System.FilePath := none) : IO CmdResult := do
+    (peakDir : Option System.FilePath := none)
+    (pidFileOverride? : Option System.FilePath := none) : IO CmdResult := do
   let os ← detectOS
   let t0 ← IO.monoMsNow
   if os == "Linux" && spec.memoryLimitBytes.isSome && scopeHelperExe.isSome then
@@ -283,7 +307,7 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
       peakRssBytes := peak
       oomKilled := !res.timedOut && res.exitCode == 137
       memoryMeasured := peak.isSome || res.memoryMeasured }
-  spawnAndMonitor spec
+  spawnAndMonitor spec pidFileOverride?
 
 /-- Bounded-concurrency parallel task executor using Lean `IO.asTask`. -/
 def runParallel (maxJobs : Nat) (tasks : Array (IO α)) : IO (Array α) := do

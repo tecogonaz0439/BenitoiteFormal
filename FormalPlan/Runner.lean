@@ -295,24 +295,51 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     -- 1. Stage declared inputs as independent copies & re-hash against taskKey.inputs
     prepareIsolatedInputs sandboxDir task.isolatedInputs
     verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
-    -- 1b. Stage verified upstream CAS artifact into sandbox if declared (e.g. check-axioms reading audit.log)
-    if let some (upDig, artRel, sandboxRel) := task.upstreamArtifact then
+    -- 1b. Stage verified upstream CAS artifacts (files or directories) into sandbox
+    let allUpstream : Array (String × String × String) :=
+      (match task.upstreamArtifact with | some x => #[x] | none => #[]) ++ task.upstreamArtifacts
+    let mut cachedUpRes : Std.HashMap String TaskResult := {}
+    for (upDig, artRel, sandboxRel) in allUpstream do
       let upDir := absStore / "tasks" / upDig
-      let upResPath := upDir / "result.json"
-      if !(← upResPath.pathExists) then
-        throw (IO.userError s!"upstream CAS task '{upDig}' missing for '{task.id}'")
-      let upRes : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict upResPath))
-      if upRes.status != "passed" || upRes.taskDigest != upDig then
-        throw (IO.userError s!"upstream CAS task '{upDig}' did not pass or digest mismatch")
-      let some artEntry := upRes.artifacts.find? (·.path == artRel)
-        | throw (IO.userError s!"upstream CAS task '{upDig}' missing artifact '{artRel}' in result.json")
-      let srcArt := upDir / "artifacts" / artRel
-      if !(← srcArt.pathExists) then
-        throw (IO.userError s!"upstream CAS artifact file missing on disk: {srcArt}")
-      let (sz, sha) ← hashFile srcArt
-      if sz != artEntry.bytes || sha != artEntry.sha256 then
-        throw (IO.userError s!"upstream CAS artifact '{artRel}' corrupted: expected {artEntry.bytes}/{artEntry.sha256}, got {sz}/{sha}")
-      copyFile srcArt (sandboxDir / sandboxRel)
+      let upRes : TaskResult ← match cachedUpRes[upDig]? with
+        | some r => pure r
+        | none =>
+          let upResPath := upDir / "result.json"
+          if !(← upResPath.pathExists) then
+            throw (IO.userError s!"upstream CAS task '{upDig}' missing for '{task.id}'")
+          let r : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict upResPath))
+          if r.status != "passed" || r.taskDigest != upDig then
+            throw (IO.userError s!"upstream CAS task '{upDig}' did not pass or digest mismatch")
+          cachedUpRes := cachedUpRes.insert upDig r
+          pure r
+      let _ ← IO.ofExcept (checkRelative sandboxRel)
+      match upRes.artifacts.find? (·.path == artRel) with
+      | some artEntry =>
+        let srcArt := upDir / "artifacts" / artRel
+        if !(← srcArt.pathExists) then
+          throw (IO.userError s!"upstream CAS artifact file missing on disk: {srcArt}")
+        let (sz, sha) ← hashFile srcArt
+        if sz != artEntry.bytes || sha != artEntry.sha256 then
+          throw (IO.userError s!"upstream CAS artifact '{artRel}' corrupted: expected {artEntry.bytes}/{artEntry.sha256}, got {sz}/{sha}")
+        copyFile srcArt (sandboxDir / sandboxRel)
+      | none =>
+        -- Directory prefix match (`"."` copies all artifacts; `"dir"` copies all `"dir/..."` artifacts)
+        let isAll := artRel == "." || artRel.isEmpty
+        let prefixStr := if isAll then "" else artRel ++ "/"
+        let matched := upRes.artifacts.filter fun a => isAll || a.path.startsWith prefixStr
+        if matched.isEmpty then
+          throw (IO.userError s!"upstream CAS task '{upDig}' missing artifact or directory '{artRel}' in result.json")
+        for artEntry in matched do
+          let _ ← IO.ofExcept (checkRelative artEntry.path)
+          let srcArt := upDir / "artifacts" / artEntry.path
+          if !(← srcArt.pathExists) then
+            throw (IO.userError s!"upstream CAS artifact file missing on disk: {srcArt}")
+          let (sz, sha) ← hashFile srcArt
+          if sz != artEntry.bytes || sha != artEntry.sha256 then
+            throw (IO.userError s!"upstream CAS artifact '{artEntry.path}' corrupted: expected {artEntry.bytes}/{artEntry.sha256}, got {sz}/{sha}")
+          let tailRel := if isAll then artEntry.path else (artEntry.path.drop prefixStr.length).toString
+          let _ ← IO.ofExcept (checkRelative tailRel)
+          copyFile srcArt (sandboxDir / sandboxRel / tailRel)
     -- 2. Verify machine-local build attestation for every executable required by this task
     for req in task.requiredTools do
       let binPath := System.FilePath.mk

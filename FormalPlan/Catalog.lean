@@ -69,6 +69,9 @@ structure StageSpec where
   /-- Upstream stage artifact to stage into `$SANDBOX` before running:
       `(upstreamStageName, artifactRelPath, sandboxRelPath)`. -/
   upstreamArtifactSpec : Option (String × String × String) := none
+  /-- Multiple upstream stage artifacts (files or directories; `$SHARD` in `sandboxRelPath`
+      expands across sharded upstream stages). -/
+  upstreamArtifactSpecs : List (String × String × String) := []
   /-- Logical bundle paths (relative to bundle dir) that this stage actually reads. -/
   bundleInputs : List String := []
   /-- Logical formal fixture paths (relative to formal root) that this stage reads. -/
@@ -937,9 +940,28 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
                          binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
+      "Benitoite/Exchange/StandardBodyBundles/CoreLinks.lean",
+      "Benitoite/Exchange/StandardBodyBundles/CatalogKeys.lean",
+      "Benitoite/Exchange/StandardBodyBundles/Inventory.lean",
       "exchange/desugar_export/exchange-manifest.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
     ],
+    upstreamArtifactSpecs := [
+      ("program-desugar", "p1-scope", "desugar/p1-scope"),
+      ("program-desugar", "report.json", "desugar/report.json"),
+      ("program-builtins", "builtin-report.json", "desugar/builtin-report.json"),
+      ("program-coverage", "named-programs-coverage-report.json", "desugar/named-programs-coverage-report.json"),
+      ("coverage-total", "report.json", "coverage-source/report.json"),
+      ("coverage-view-total", "future-report.json", "coverage-source/future-report.json"),
+      ("batch-profile-k3", "k3-exchange-results.json", "desugar/batch3/k3-exchange-results.json"),
+      ("batch-profile-k4", "k4-exchange-results.json", "desugar/batch3/k4-exchange-results.json"),
+      ("batch-profile-m1", "m1-exchange-results.json", "desugar/batch3/m1-exchange-results.json"),
+      ("batch-profile-t3", "t3-exchange-results.json", "desugar/batch3/t3-exchange-results.json"),
+      ("surface-all", ".", "desugar/surface-check/shards/$SHARD")
+    ] ++ (["named-types", "named-declarations", "named-calls", "named-static-calls",
+           "named-positional-holes", "named-annotation-only", "independent-program",
+           "extensible-package", "generated-record-property", "checked-index-replay"].map fun st =>
+      (s!"named-input-{st}", s!"{st}-surfaceCheck-report.json", s!"desugar/{st}-surfaceCheck-report.json")),
     processorInputs := [
       "crates/benitoite-cli/tests/desugar_export/routing-manifest.json",
       "crates/benitoite-cli/testdata"
@@ -992,14 +1014,19 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       "interval-collect",
       "--coverage-dir", "$SANDBOX/coverage-source",
       "--desugar-dir", "$SANDBOX/desugar",
-      "--interval-dir", "$OUT"
+      "--interval-dir", "$OUT",
+      "--index-base", "$SANDBOX/interval"
     ],
     cwdRole := "sandbox" },
   { name := "interval", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-intervalDiff", "build-cli", "interval-collect"],
     requiredLeanBins := [binFormalSuite, binIntervalDiff],
     requiredRustBins := [binCli],
-    upstreamArtifactSpec := some ("interval-collect", "programs", "interval/programs"),
+    upstreamArtifactSpecs := [
+      ("interval-collect", "programs", "interval/programs"),
+      ("interval-collect", "program-inputs.json", "interval/program-inputs.json"),
+      ("interval-collect", "input-manifest.json", "interval/input-manifest.json")
+    ],
     formalInputs := ["exchange/desugar_export/interval/range-expectations.json"],
     bundleInputs := [
       "desugar/named-programs-interval",
@@ -1037,7 +1064,16 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       "batch-profile-g2", "range-sources", "range-budget", "range-known-differences"
     ],
     requiredLeanBins := [binFormalSuite, binIntervalDiff],
-    upstreamArtifactSpec := some ("interval", "comparison", "interval/comparison"),
+    upstreamArtifactSpecs := [
+      ("interval-collect", "programs", "interval/programs"),
+      ("interval-collect", "program-inputs.json", "interval/program-inputs.json"),
+      ("interval-collect", "input-manifest.json", "interval/input-manifest.json"),
+      ("interval", "comparison", "interval/comparison"),
+      ("batch-profile-g2", "g2-exchange-results.json", "desugar/batch3/g2-exchange-results.json"),
+      ("range-sources", "summary.json", "desugar/range-source-comparison/summary.json"),
+      ("range-budget", "summary.json", "desugar/range-budget-comparison/summary.json"),
+      ("range-known-differences", "summary.json", "desugar/range-known-differences/summary.json")
+    ],
     formalInputs := [
       "exchange/desugar_export/range-sources/report-expected.json"
     ],
@@ -1047,6 +1083,8 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     ],
     bundleInputs := [
       "coverage-source",
+      "desugar/named-programs-corpus.json",
+      "desugar/independent-program-corpus.json",
       "desugar/batch3/g2",
       "desugar/named-programs-interval",
       "desugar/independent-program-interval",
@@ -1059,7 +1097,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     argsTemplate := [
       "interval-manifest",
       "--formal-root", "$SANDBOX",
-      "--processor-root", "$SANDBOX",
+      "--processor-root", "$SANDBOX/processor",
       "--coverage-dir", "$SANDBOX/coverage-source",
       "--desugar-dir", "$SANDBOX/desugar",
       "--interval-dir", "$SANDBOX/interval",

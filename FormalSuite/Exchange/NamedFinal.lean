@@ -781,9 +781,353 @@ When `verifyStagedReports` is true (full-plan mode), also checks staged upstream
 (`surface-all` + `programReports.surfaceCounts`), 10 `{stem}-surfaceCheck-report.json`, and
 `coverage/{report.json, future-report.json}`.
 -/
+private def surfaceCategories : List String :=
+  ["matched", "tailMatchNormalized", "outOfScope", "lazyRestriction", "mismatched", "preparationFailure"]
+
+/-- Port of `check_named.py:check_program_surface_counts`:
+    Groups non-standard batch outcomes by `(group, category)` (mapping `unconverted` -> `outOfScope`),
+    verifies totals match `batch.counts`, and asserts exact equality with `manifest.programReports.surfaceCounts`. -/
+private def checkProgramSurfaceCounts (batch : Json) (fixedCounts : Json) : IO Json := do
+  let fixedObj ← IO.ofExcept fixedCounts.getObj?
+  let mut observed : Std.HashMap String (Std.HashMap String Nat) := {}
+  for (grp, _) in fixedObj.toArray do
+    let mut cm : Std.HashMap String Nat := {}
+    for c in surfaceCategories do cm := cm.insert c 0
+    observed := observed.insert grp cm
+  let outs ← IO.ofExcept (reqArr batch "outcomes" "surfaceCheckAll")
+  for row in outs do
+    if (row.getObjValAs? Bool "standardBody").toOption == some true then continue
+    let grp ← IO.ofExcept (reqStr row "group" "batchOutcome")
+    let rawCat ← IO.ofExcept (reqStr row "category" "batchOutcome")
+    let cat := if rawCat == "unconverted" then "outOfScope" else rawCat
+    if !surfaceCategories.contains cat then
+      throw (IO.userError s!"general batch: unknown category '{rawCat}'")
+    let some grpMap := observed[grp]?
+      | throw (IO.userError s!"general batch: unexpected group '{grp}'")
+    observed := observed.insert grp (grpMap.insert cat (grpMap.getD cat 0 + 1))
+  let batchCnts ← IO.ofExcept (reqField batch "counts" "surfaceCheckAll")
+  for cat in surfaceCategories do
+    let tot := observed.toArray.foldl (init := 0) fun acc (_, gm) => acc + gm.getD cat 0
+    let bVal := (batchCnts.getObjValAs? Nat cat).toOption.getD 0
+    if tot != bVal then
+      throw (IO.userError s!"general batch: grouped surface count for '{cat}' ({tot}) != aggregate ({bVal})")
+  let obsJson := Json.mkObj (observed.toList.map fun (grp, gm) =>
+    (grp, Json.mkObj (surfaceCategories.map fun c => (c, toJson (gm.getD c 0)))))
+  if canonical obsJson != canonical fixedCounts then
+    throw (IO.userError s!"program surface counts differ from fixed counts: {canonical obsJson} != {canonical fixedCounts}")
+  return obsJson
+
+private def addAnnotCounts (acc : Std.HashMap String (Nat × Nat)) (item : Json) : Std.HashMap String (Nat × Nat) := Id.run do
+  let mut m := acc
+  if let .ok (.arr defs) := item.getObjVal? "definitions" then
+    for d in defs do
+      if let .ok (.obj akvs) := d.getObjVal? "annotations" then
+        for (k, v) in akvs.toArray do
+          if let .arr xs := v then
+            if xs.size == 2 then
+              let a := xs[0]!.getNat?.toOption.getD 0
+              let b := xs[1]!.getNat?.toOption.getD 0
+              let (pa, pb) := m.getD k (0, 0)
+              m := m.insert k (pa + a, pb + b)
+  return m
+
+private def annotsToJson (m : Std.HashMap String (Nat × Nat)) : Json :=
+  Json.mkObj (m.toList.map fun (k, (a, b)) => (k, Json.arr #[toJson a, toJson b]))
+
+private def headerWithOptionalAnnots (hdr : StreamHeader) (newAnnots? : Option Json) : Json :=
+  let fields := hdr.fields.map fun (k, v) =>
+    if k == "annotations" then
+      match newAnnots? with | some a => (k, a) | none => (k, v)
+    else (k, v)
+  Json.mkObj fields
+
+private def verifyStagedScopedDocs (scopedDir : System.FilePath) (desugarDir : System.FilePath)
+    (bOrder : Array (String × String)) (removedMap : Std.HashMap String (Array String))
+    (defCountsMap : Std.HashMap String Nat)
+    (cHdr bHdr sHdr covHdr : StreamHeader)
+    (bMap sMap covMap : Std.HashMap String (ByteArray × Json))
+    (keptCorpusHashes : Array (String × String)) (keptAnnots : Std.HashMap String (Nat × Nat)) : IO Unit := do
+  let outInps ← readFileStrict (scopedDir / "outside-inputs.json")
+  let mut expOutRows : Array Json := #[]
+  for (g, n) in bOrder do
+    let pk := g ++ "\x00" ++ n
+    if let some nms := removedMap[pk]? then
+      expOutRows := expOutRows.push (Json.mkObj [
+        ("group", Json.str g), ("input", Json.str n),
+        ("names", toJson nms), ("definitions", toJson (defCountsMap.getD pk 0))
+      ])
+  let expOutDoc := Json.mkObj [("version", toJson (1 : Nat)), ("inputs", Json.arr expOutRows)]
+  if canonical outInps != canonical expOutDoc then
+    throw (IO.userError "named-final: staged p1-scope/outside-inputs.json differs from corpus")
+
+  let keptOrder := bOrder.filter fun (g, n) => !removedMap.contains (g ++ "\x00" ++ n)
+  let expCorpusAnnots? := if (cHdr.get? "annotations").isSome then some (annotsToJson keptAnnots) else none
+  let expCorpusHdr := headerWithOptionalAnnots cHdr expCorpusAnnots?
+  let expBuiltinsHdr := headerWithOptionalAnnots bHdr none
+  let expStdlibHdr := headerWithOptionalAnnots sHdr none
+  let expCovHdr := headerWithOptionalAnnots covHdr none
+
+  let stagedCorpusP := scopedDir / "named-programs-corpus.json"
+  if (← stagedCorpusP.pathExists) then
+    let verifyStreamedDoc (p : System.FilePath) (expHdr : Json) (expHashes : Array String) (lbl : String) : IO Unit := do
+      let idxRef ← IO.mkRef (0 : Nat)
+      let hdr ← streamArrayFile p "inputs" fun i _ raw => do
+        if i >= expHashes.size then
+          throw (IO.userError s!"named-final: staged p1-scope/{lbl} has extra rows")
+        let rowSha := hashBytes raw
+        if rowSha != expHashes[i]! then
+          let txt ← match String.fromUTF8? raw with | some s => pure s | none => throw (IO.userError s!"{lbl}[{i}]: invalid UTF-8")
+          let j ← IO.ofExcept (parseStrict txt)
+          if hashString (canonical j) != expHashes[i]! then
+            throw (IO.userError s!"named-final: staged p1-scope/{lbl} row {i} content differs from source")
+        idxRef.set (i + 1)
+      let actHdr := Json.mkObj hdr.fields
+      if canonical actHdr != canonical expHdr then
+        throw (IO.userError s!"named-final: staged p1-scope/{lbl} header differs from source")
+      if (← idxRef.get) != expHashes.size then
+        throw (IO.userError s!"named-final: staged p1-scope/{lbl} row count {(← idxRef.get)} != {expHashes.size}")
+    let keptBHashes := keptOrder.map fun (g, n) => hashString (canonical bMap[g ++ "\x00" ++ n]!.2)
+    let keptSHashes := keptOrder.map fun (g, n) => hashString (canonical sMap[g ++ "\x00" ++ n]!.2)
+    let keptCovHashes := keptOrder.map fun (g, n) => hashString (canonical covMap[g ++ "\x00" ++ n]!.2)
+    verifyStreamedDoc stagedCorpusP expCorpusHdr (keptCorpusHashes.map Prod.fst) "named-programs-corpus.json"
+    verifyStreamedDoc (scopedDir / "named-programs-builtins.json") expBuiltinsHdr keptBHashes "named-programs-builtins.json"
+    verifyStreamedDoc (scopedDir / "named-programs-stdlib.json") expStdlibHdr keptSHashes "named-programs-stdlib.json"
+    verifyStreamedDoc (scopedDir / "named-programs-coverage.json") expCovHdr keptCovHashes "named-programs-coverage.json"
+  else
+    let hashesP := scopedDir / "scoped-hashes.json"
+    if !(← hashesP.pathExists) then
+      throw (IO.userError "named-final: missing staged p1-scope documents and scoped-hashes.json")
+    let hDoc ← readFileStrict hashesP
+    let docsObj ← IO.ofExcept (reqField hDoc "documents" "scoped-hashes.json")
+    let checkEntry (fn : String) (expHdr : Json) (expRawHashes : Array String) : IO Unit := do
+      let ent ← IO.ofExcept (reqField docsObj fn "scoped-hashes.documents")
+      let actHdr ← IO.ofExcept (reqField ent "header" fn)
+      if canonical actHdr != canonical expHdr then
+        throw (IO.userError s!"named-final: scoped-hashes.json header mismatch for {fn}")
+      let actRows ← IO.ofExcept (reqArr ent "rows" fn)
+      if actRows.size != expRawHashes.size || actRows.size != keptOrder.size then
+        throw (IO.userError s!"named-final: scoped-hashes.json row count {actRows.size} != {expRawHashes.size} for {fn}")
+      for i in [:actRows.size] do
+        let r := actRows[i]!
+        let (eg, en) := keptOrder[i]!
+        let ag ← IO.ofExcept (reqStr r "group" fn)
+        let an ← IO.ofExcept (reqStr r "input" fn)
+        let asha ← IO.ofExcept (reqStr r "sha256" fn)
+        if ag != eg || an != en || asha != expRawHashes[i]! then
+          throw (IO.userError s!"named-final: scoped-hashes.json row {i} mismatch for {fn}")
+    let keptBRaw := keptOrder.map fun (g, n) => hashBytes bMap[g ++ "\x00" ++ n]!.1
+    let keptSRaw := keptOrder.map fun (g, n) => hashBytes sMap[g ++ "\x00" ++ n]!.1
+    let keptCovRaw := keptOrder.map fun (g, n) => hashBytes covMap[g ++ "\x00" ++ n]!.1
+    checkEntry "named-programs-corpus.json" expCorpusHdr (keptCorpusHashes.map Prod.snd)
+    checkEntry "named-programs-builtins.json" expBuiltinsHdr keptBRaw
+    checkEntry "named-programs-stdlib.json" expStdlibHdr keptSRaw
+    checkEntry "named-programs-coverage.json" expCovHdr keptCovRaw
+  let _ := desugarDir
+
+/-- Verify staged `surface-check` reports (`proof-report.json` or sharded `shards/*/surface-report.json`):
+    every strict original `result == {"ok": true}`, `outside == removed`, batch counts & `surfaceCounts`,
+    and `checkStandardBodyRowsIndexed`. Returns `(originalsOkCount, standardBodiesChecked, surfaceCountsJson)`. -/
+private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (manifest : Json)
+    (bOrder : Array (String × String))
+    (excludedMap : Std.HashMap String (Array Json × Json))
+    (removedMap : Std.HashMap String (Array String))
+    (surfCountsMap : Std.HashMap String Nat)
+    (sMap : Std.HashMap String (ByteArray × Json)) : IO (Nat × Nat × Json) := do
+  let proofDir := desugarDir / "surface-check"
+  let proofRepP := proofDir / "proof-report.json"
+  let shardsDir := proofDir / "shards"
+  let mut originalsOk : Std.HashSet String := {}
+  let mut outsideObs : Std.HashMap String (Array String) := {}
+  let mut allOutcomes : Array Json := #[]
+  let mut batchCntAcc : Std.HashMap String Nat := {}
+  for c in surfaceCategories do batchCntAcc := batchCntAcc.insert c 0
+  let mut stdCheckedAcc : Nat := 0
+  let mut stdTailAcc : Nat := 0
+  let mut tailAgreeAcc : Bool := true
+  let mut prepErrsAcc : Array Json := #[]
+  let mut batchInputsAcc : Nat := 0
+  let mut batchExcludedAcc : Nat := 0
+
+  let addBatchCounts (m0 : Std.HashMap String Nat) (cnts : Json) : IO (Std.HashMap String Nat) := do
+    let mut m := m0
+    match cnts with
+    | .obj kvs =>
+      for (k, v) in kvs.toArray do
+        let n ← IO.ofExcept v.getNat?
+        m := m.insert k (m.getD k 0 + n)
+    | _ => throw (IO.userError "surfaceCheckAll batch counts must be object")
+    return m
+
+  if (← proofRepP.pathExists) then
+    let pr ← readFileStrict proofRepP
+    if (pr.getObjValAs? Nat "version").toOption != some 1 then
+      throw (IO.userError "named-final: unsupported surface-check/proof-report.json version")
+    let prInputs ← IO.ofExcept (reqArr pr "inputs" "proof-report.json")
+    if prInputs.size != bOrder.size then
+      throw (IO.userError s!"named-final: proof-report.json inputs count {prInputs.size} != {bOrder.size}")
+    let prRuns ← IO.ofExcept (reqArr pr "proofRuns" "proof-report.json")
+    let mut runByKeyEntry : Std.HashMap (String × String) Json := {}
+    for run in prRuns do
+      let rk ← IO.ofExcept (reqField run "key" "proofRun")
+      let rg ← IO.ofExcept (reqStr rk "group" "proofRun.key")
+      let ri ← IO.ofExcept (reqStr rk "input" "proofRun.key")
+      let ent ← IO.ofExcept (reqField run "entry" "proofRun")
+      let mode ← IO.ofExcept (reqStr ent "mode" "proofRun.entry")
+      runByKeyEntry := runByKeyEntry.insert (rg ++ "\x00" ++ ri, mode) run
+    for idx in [:prInputs.size] do
+      let row := prInputs[idx]!
+      let rk ← IO.ofExcept (reqField row "key" "proof-report.input")
+      let rg ← IO.ofExcept (reqStr rk "group" "proof-report.key")
+      let ri ← IO.ofExcept (reqStr rk "input" "proof-report.key")
+      if (rg, ri) != bOrder[idx]! then
+        throw (IO.userError s!"named-final: proof-report input order differs at {idx}")
+      let pk := rg ++ "\x00" ++ ri
+      let outArr ← IO.ofExcept (reqArr row "outsideNames" pk)
+      let outNames ← outArr.mapM fun x => IO.ofExcept x.getStr?
+      let rustExcl ← IO.ofExcept (reqArr row "rustExcluded" pk)
+      let isExcl := excludedMap.contains pk
+      if (!rustExcl.isEmpty) != isExcl then
+        throw (IO.userError s!"named-final: proof-report rustExcluded differs for ({rg}, {ri})")
+      if isExcl || !outNames.isEmpty then
+        if (row.getObjVal? "original").toOption != some Json.null ||
+           (row.getObjVal? "batch").toOption != some Json.null then
+          throw (IO.userError s!"named-final: excluded/outside input ({rg}, {ri}) has non-null surface run")
+        if isExcl then batchExcludedAcc := batchExcludedAcc + 1
+        if !outNames.isEmpty then outsideObs := outsideObs.insert pk outNames
+      else
+        let origObj ← IO.ofExcept (reqField row "original" pk)
+        let batchObj ← IO.ofExcept (reqField row "batch" pk)
+        if (origObj.getObjVal? "reason").toOption != some Json.null ||
+           (batchObj.getObjVal? "reason").toOption != some Json.null then
+          throw (IO.userError s!"named-final: surface proof failed for ({rg}, {ri})")
+        let some origRun := runByKeyEntry[(pk, "program")]?
+          | throw (IO.userError s!"named-final: missing strict proofRun for ({rg}, {ri})")
+        let origFinalRel ← IO.ofExcept ((← IO.ofExcept (reqField origRun "final" pk)).getObjValAs? String "path")
+        let origRep ← readFileStrict (proofDir / origFinalRel)
+        if canonical ((origRep.getObjVal? "result").toOption.getD Json.null) != canonical (Json.mkObj [("ok", Json.bool true)]) then
+          throw (IO.userError s!"named-final: strict surface verdict not ok for ({rg}, {ri})")
+        originalsOk := originalsOk.insert pk
+        batchInputsAcc := batchInputsAcc + 1
+        let batchFinalRel ← match batchObj.getObjVal? "report" >>= (·.getObjValAs? String "path") with
+          | .ok p => pure p
+          | .error _ =>
+            match runByKeyEntry[(pk, "batch")]? with
+            | some bRun => IO.ofExcept ((← IO.ofExcept (reqField bRun "final" pk)).getObjValAs? String "path")
+            | none => throw (IO.userError s!"named-final: missing batch report path for ({rg}, {ri})")
+        let bRep ← readFileStrict (proofDir / batchFinalRel)
+        batchCntAcc ← addBatchCounts batchCntAcc (← IO.ofExcept (reqField bRep "counts" pk))
+        let bOuts ← IO.ofExcept (reqArr bRep "outcomes" pk)
+        allOutcomes := allOutcomes ++ bOuts
+        let sbObj ← IO.ofExcept (reqField bRep "standardBodies" pk)
+        stdCheckedAcc := stdCheckedAcc + (← IO.ofExcept (reqNat sbObj "checked" pk))
+        stdTailAcc := stdTailAcc + (← IO.ofExcept (reqNat sbObj "tailNotCompared" pk))
+        if (bRep.getObjValAs? Bool "tailMatchAgrees").toOption != some true then
+          tailAgreeAcc := false
+        let pErrs ← IO.ofExcept (reqArr bRep "preparationErrors" pk)
+        prepErrsAcc := prepErrsAcc ++ pErrs
+  else if (← shardsDir.isDir) then
+    let entries := (← shardsDir.readDir).qsort (fun a b => a.fileName < b.fileName)
+    if entries.isEmpty then
+      throw (IO.userError "named-final: surface-check/shards directory is empty")
+    let mut seenOrder : Array (String × String) := #[]
+    for e in entries do
+      let sDir := e.path
+      let sRepP := sDir / "surface-report.json"
+      if !(← sRepP.pathExists) then
+        throw (IO.userError s!"named-final: missing shard surface-report.json in {sDir}")
+      let sRep ← readFileStrict sRepP
+      if (sRep.getObjValAs? Bool "passed").toOption != some true then
+        throw (IO.userError s!"named-final: surface-all shard '{e.fileName}' did not pass")
+      let sInputs ← IO.ofExcept (reqArr sRep "inputs" e.fileName)
+      for pos in [:sInputs.size] do
+        let row := sInputs[pos]!
+        let rk ← IO.ofExcept (reqField row "key" e.fileName)
+        let rg ← IO.ofExcept (reqStr rk "group" e.fileName)
+        let ri ← IO.ofExcept (reqStr rk "input" e.fileName)
+        let pk := rg ++ "\x00" ++ ri
+        seenOrder := seenOrder.push (rg, ri)
+        let outNames ← (← IO.ofExcept (reqArr row "outsideNames" pk)).mapM fun x => IO.ofExcept x.getStr?
+        let rustExcl ← IO.ofExcept (reqArr row "rustExcluded" pk)
+        let isExcl := excludedMap.contains pk
+        if (!rustExcl.isEmpty) != isExcl then
+          throw (IO.userError s!"named-final: shard rustExcluded differs for ({rg}, {ri})")
+        if isExcl || !outNames.isEmpty then
+          if isExcl then batchExcludedAcc := batchExcludedAcc + 1
+          if !outNames.isEmpty then outsideObs := outsideObs.insert pk outNames
+        else
+          let origObj ← IO.ofExcept (reqField row "original" pk)
+          let batchObj ← IO.ofExcept (reqField row "batch" pk)
+          if (origObj.getObjVal? "reason").toOption != some Json.null ||
+             (batchObj.getObjVal? "reason").toOption != some Json.null then
+            throw (IO.userError s!"named-final: shard surface failed for ({rg}, {ri})")
+          let origRel ← IO.ofExcept ((← IO.ofExcept (reqField origObj "report" pk)).getObjValAs? String "path")
+          let origRep ← readFileStrict (sDir / origRel)
+          if canonical ((origRep.getObjVal? "result").toOption.getD Json.null) != canonical (Json.mkObj [("ok", Json.bool true)]) then
+            throw (IO.userError s!"named-final: shard strict verdict not ok for ({rg}, {ri})")
+          originalsOk := originalsOk.insert pk
+          batchInputsAcc := batchInputsAcc + 1
+          let batchRel ← IO.ofExcept ((← IO.ofExcept (reqField batchObj "report" pk)).getObjValAs? String "path")
+          let bRep ← readFileStrict (sDir / batchRel)
+          batchCntAcc ← addBatchCounts batchCntAcc (← IO.ofExcept (reqField bRep "counts" pk))
+          allOutcomes := allOutcomes ++ (← IO.ofExcept (reqArr bRep "outcomes" pk))
+          let sbObj ← IO.ofExcept (reqField bRep "standardBodies" pk)
+          stdCheckedAcc := stdCheckedAcc + (← IO.ofExcept (reqNat sbObj "checked" pk))
+          stdTailAcc := stdTailAcc + (← IO.ofExcept (reqNat sbObj "tailNotCompared" pk))
+          if (bRep.getObjValAs? Bool "tailMatchAgrees").toOption != some true then
+            tailAgreeAcc := false
+          prepErrsAcc := prepErrsAcc ++ (← IO.ofExcept (reqArr bRep "preparationErrors" pk))
+    if seenOrder != bOrder then
+      throw (IO.userError s!"named-final: surface-all shards input coverage ({seenOrder.size}) != corpus ({bOrder.size})")
+  else
+    throw (IO.userError "named-final: missing staged surface-check/proof-report.json (or surface-check/shards)")
+
+  if outsideObs.size != removedMap.size then
+    throw (IO.userError s!"named-final: surface outside ({outsideObs.size}) != P1 removed ({removedMap.size})")
+  for (pk, nms) in removedMap.toArray do
+    if outsideObs[pk]? != some nms then
+      throw (IO.userError "named-final: surface outside names differ from P1 removed")
+  let mut checkedSet : Std.HashSet String := {}
+  for (g, n) in bOrder do
+    let pk := g ++ "\x00" ++ n
+    if !excludedMap.contains pk then checkedSet := checkedSet.insert pk
+  if originalsOk.size + outsideObs.size != checkedSet.size then
+    throw (IO.userError s!"named-final: strict + outside ({originalsOk.size} + {outsideObs.size}) != checked ({checkedSet.size})")
+  for pk in originalsOk.toArray do
+    if outsideObs.contains pk || !checkedSet.contains pk then
+      throw (IO.userError "named-final: strict/outside partition invalid")
+  if batchInputsAcc != originalsOk.size || batchExcludedAcc != excludedMap.size then
+    throw (IO.userError s!"named-final: batch inputs ({batchInputsAcc}) / excluded ({batchExcludedAcc}) mismatch")
+  if batchCntAcc.getD "preparationFailure" 0 != 0 || batchCntAcc.getD "mismatched" 0 != 0 then
+    throw (IO.userError "named-final: general batch had preparationFailure or mismatched")
+  let batchCntSum := batchCntAcc.toArray.foldl (init := 0) fun acc (_, v) => acc + v
+  let expSurfSum := originalsOk.toArray.foldl (init := 0) fun acc pk => acc + surfCountsMap.getD pk 0
+  if batchCntSum != expSurfSum then
+    throw (IO.userError s!"named-final: batch counts sum ({batchCntSum}) != fixed surface cases ({expSurfSum})")
+
+  let combinedBatch := Json.mkObj [
+    ("counts", Json.mkObj (batchCntAcc.toList.map fun (k, v) => (k, toJson v))),
+    ("outcomes", Json.arr allOutcomes),
+    ("preparationErrors", Json.arr prepErrsAcc),
+    ("standardBodies", Json.mkObj [("checked", toJson stdCheckedAcc), ("tailNotCompared", toJson stdTailAcc)]),
+    ("tailMatchAgrees", Json.bool tailAgreeAcc)
+  ]
+  let mut sJsonMap : Std.HashMap String Json := {}
+  for (pk, (_, j)) in sMap.toArray do sJsonMap := sJsonMap.insert pk j
+  let mut exclSet : Std.HashSet String := {}
+  for (pk, _) in excludedMap.toArray do exclSet := exclSet.insert pk
+  let mut remSet : Std.HashSet String := {}
+  for (pk, _) in removedMap.toArray do remSet := remSet.insert pk
+  let stdChecked ← checkStandardBodyRowsIndexed formalRoot combinedBatch bOrder sJsonMap exclSet {} remSet
+  let fixedSurfCounts ← IO.ofExcept ((← IO.ofExcept (reqField manifest "programReports" "manifest")).getObjVal? "surfaceCounts")
+  let obsSurfCounts ← checkProgramSurfaceCounts combinedBatch fixedSurfCounts
+  return (originalsOk.size, stdChecked, obsSurfCounts)
+
 def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2Dir expectationsPath outDir : System.FilePath)
     (verifyStagedReports : Bool := true) : IO Unit := do
   IO.FS.createDirAll outDir
+  for stale in ["named-final-summary.json", "surface-preparation-rejections.json"] do
+    let sp := outDir / stale
+    if (← sp.pathExists) then IO.FS.removeFile sp
   let binDir := roots.formal / ".lake" / "build" / "bin"
   let manifest ← readFileStrict (formalRoot / "exchange" / "desugar_export" / "exchange-manifest.json")
   let catalog ← loadCatalogInfo formalRoot
@@ -849,7 +1193,7 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
 
   let (bHdr, bOrder, bMap) ← loadSidecar (desugarDir / "named-programs-builtins.json") tVer "builtins" true
   let (sHdr, sOrder, sMap) ← loadSidecar (desugarDir / "named-programs-stdlib.json") tVer "stdlib" true
-  let (_, covOrder, covMap) ← loadSidecar (desugarDir / "named-programs-coverage.json") covVer "coverage" false
+  let (covHdr, covOrder, covMap) ← loadSidecar (desugarDir / "named-programs-coverage.json") covVer "coverage" false
   if bOrder != sOrder || bOrder != covOrder then
     throw (IO.userError "named-final: sidecar input keys or order differ")
 
@@ -892,6 +1236,11 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
   let randomNamesRef ← IO.mkRef ({} : Std.HashSet String)
   let removedRef ← IO.mkRef ({} : Std.HashMap String (Array String))
   let excludedRef ← IO.mkRef ({} : Std.HashMap String (Array Json × Json))
+  let defCountsRef ← IO.mkRef ({} : Std.HashMap String Nat)
+  let surfCountsRef ← IO.mkRef ({} : Std.HashMap String Nat)
+  let checkedOrderRef ← IO.mkRef (#[] : Array (String × String))
+  let keptCorpusHashesRef ← IO.mkRef (#[] : Array (String × String))
+  let keptAnnotsRef ← IO.mkRef (Std.HashMap.ofList [("tailMatch", (0, 0))])
   let totalDefsRef ← IO.mkRef (0 : Nat)
   let totalCovRef ← IO.mkRef (0 : Nat)
   let keptCovRef ← IO.mkRef (0 : Nat)
@@ -919,6 +1268,7 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     IO.ofExcept (checkRepoRelativeRouting n exclArr)
     let defs ← IO.ofExcept (reqArr item "definitions" pk)
     totalDefsRef.modify (· + defs.size)
+    defCountsRef.modify (·.insert pk defs.size)
 
     -- Empty sidecar check on rejected inputs
     if !exclArr.isEmpty then
@@ -978,11 +1328,14 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     if implSet.size != (← IO.ofExcept (reqNat pe "implementations" pk)) ||
        surfChecks != (← IO.ofExcept (reqNat pe "surfaceChecks" pk)) then
       throw (IO.userError s!"{pk}: implementations or surfaceChecks differs from manifest.programs")
+    let outOfScopeCnt := progScopes.getD "outOfScope" 0
+    surfCountsRef.modify (·.insert pk (surfChecks + outOfScopeCnt))
     if !exclArr.isEmpty then
       if !defs.isEmpty || covM + covB > 0 || (pe.getObjVal? "coverage").toOption != some Json.null then
         throw (IO.userError s!"{pk}: Rust rejection has definitions or coverage")
     else
       checkedCntRef.modify (· + 1)
+      checkedOrderRef.modify (·.push (g, n))
       let actCov := Json.mkObj [("matches", toJson covM), ("bindings", toJson covB)]
       if canonical actCov != canonical (← IO.ofExcept (reqField pe "coverage" pk)) then
         throw (IO.userError s!"{pk}: coverage counts differ from manifest.programs")
@@ -993,8 +1346,11 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     if !outs.isEmpty then
       if !exclArr.isEmpty then throw (IO.userError s!"{pk}: excluded input has outside references")
       removedRef.modify (·.insert pk outs)
-    else if exclArr.isEmpty then
-      keptCovRef.modify (· + covM + covB)
+    else
+      keptCorpusHashesRef.modify (·.push (hashString (canonical item), hashBytes raw))
+      keptAnnotsRef.modify (fun acc => addAnnotCounts acc item)
+      if exclArr.isEmpty then
+        keptCovRef.modify (· + covM + covB)
 
     -- Capture mutation targets
     if n.endsWith "named_partials.bnt" then partialsRef.set (some (item, bRaw, sRaw))
@@ -1020,37 +1376,38 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
   let removedMap ← removedRef.get
   let excludedMap ← excludedRef.get
 
-  -- 6. Staged program reports, P1 `scoped-hashes.json`, surface-all counts, 10 named inputs, coverage reports
+  -- 6. Staged program reports, P1 scoped docs, desugar/builtins/coverage counts, surface-all & standard body checks, 10 named inputs, coverage reports
+  let mut stagedSummaryFields : List (String × Json) := []
   if verifyStagedReports then
-    -- Verify staged P1 `outside-inputs.json` and `scoped-hashes.json` (if present)
+    -- Verify staged P1 `outside-inputs.json` and exact scoped documents (or `scoped-hashes.json`)
     let scopedDir := desugarDir / "p1-scope"
-    let outInps ← readFileStrict (scopedDir / "outside-inputs.json")
-    let outArr ← IO.ofExcept (reqArr outInps "inputs" "outside-inputs.json")
-    if outArr.size != removedMap.size then
-      throw (IO.userError s!"named-final: outside-inputs.json size {outArr.size} != {removedMap.size}")
-    let hashesP := scopedDir / "scoped-hashes.json"
-    if (← hashesP.pathExists) then
-      let hDoc ← readFileStrict hashesP
-      match hDoc.getObjVal? "files" with
-      | .ok (.obj fkvs) =>
-        for (rel, expH) in fkvs.toList do
-          let expSha ← IO.ofExcept expH.getStr?
-          let (_, curSha) ← hashFile (scopedDir / rel)
-          if curSha != expSha then
-            throw (IO.userError s!"named-final: staged p1-scope/{rel} SHA-256 mismatch")
-      | _ => pure ()
-    -- Staged `program-desugar` report
+    verifyStagedScopedDocs scopedDir desugarDir bOrder removedMap (← defCountsRef.get)
+      cHdr bHdr sHdr covHdr bMap sMap covMap (← keptCorpusHashesRef.get) (← keptAnnotsRef.get)
+    -- Staged `program-desugar` report: full `check_program_desugar` (fixed outside + golden/random counts)
     let ddRep ← readFileStrict (desugarDir / "report.json")
-    if (ddRep.getObjVal? "mismatches").toOption != some (Json.arr #[]) then
-      throw (IO.userError "named-final: staged program-desugar has mismatches")
-    -- Staged `program-builtins` report
+    let byGroup := manifest.getObjVal? "p1OutsideByGroup" |>.toOption
+    let expOutMap ← expectedInputsMap progArr byGroup
+    let mut fixedNonEmpty : Std.HashMap String (Array String) := {}
+    for (pk, nms) in expOutMap.toArray do
+      if !nms.isEmpty then fixedNonEmpty := fixedNonEmpty.insert pk (nms.qsort (· < ·))
+    if removedMap.size != fixedNonEmpty.size ||
+        fixedNonEmpty.toArray.any (fun (pk, nms) => removedMap[pk]? != some nms) then
+      throw (IO.userError "named-final: removed P1 inputs differ from manifest p1Outside")
+    let (_, obsDesugarJson, ddErr?) ← IO.ofExcept (FormalSuite.Exchange.Group3Programs.evaluateProgramDesugarGate ddRep progArr removedMap)
+    if let some err := ddErr? then
+      throw (IO.userError s!"named-final: staged program-desugar failed: {err}")
+    -- Staged `program-builtins` report (exact `inputs` list order + `checkedInputs`)
     let biRep ← readFileStrict (desugarDir / "builtin-report.json")
-    let expectedCompared := (← checkedCntRef.get) - removedMap.size
+    let comparedOrder := (← checkedOrderRef.get).filter fun (g, n) => !removedMap.contains (g ++ "\x00" ++ n)
+    let biInputs ← IO.ofExcept (reqArr biRep "inputs" "builtin-report.json")
+    let biPairs ← biInputs.mapM fun row => do
+      pure (← IO.ofExcept (reqStr row "group" "builtin.input"), ← IO.ofExcept (reqStr row "name" "builtin.input"))
     if (biRep.getObjVal? "errors").toOption != some (Json.arr #[]) ||
        (biRep.getObjValAs? Nat "summaryMismatchCount").toOption != some 0 ||
        (biRep.getObjValAs? Nat "nonconvergedCount").toOption != some 0 ||
-       (biRep.getObjValAs? Nat "checkedInputs").toOption != some expectedCompared then
-      throw (IO.userError "named-final: staged program-builtins report invalid")
+       (biRep.getObjValAs? Nat "checkedInputs").toOption != some comparedOrder.size ||
+       biPairs != comparedOrder then
+      throw (IO.userError "named-final: staged program-builtins report invalid or input order differs")
     -- Staged `program-coverage` report
     let cpRep ← readFileStrict (desugarDir / "named-programs-coverage-report.json")
     let keptCov ← keptCovRef.get
@@ -1062,10 +1419,9 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
        (cpRep.getObjValAs? Nat "outOfScope").toOption != some 0 ||
        (cpRep.getObjValAs? Nat "fuelExhausted").toOption != some 0 then
       throw (IO.userError "named-final: staged program-coverage report invalid")
-    -- Staged `surface-all` proof-report.json + fixed surfaceCounts
-    let surfProofP := desugarDir / "surface-check" / "proof-report.json"
-    if !(← surfProofP.pathExists) then
-      throw (IO.userError "named-final: missing staged surface-check/proof-report.json")
+    -- Staged `surface-all`: full strict ok, outside == removed, surfaceCounts, and check_standard_body_rows
+    let (surfOrigOk, stdBodiesChecked, obsSurfCounts) ←
+      verifyStagedSurfaceCheck formalRoot desugarDir manifest bOrder excludedMap removedMap (← surfCountsRef.get) sMap
     -- Staged 10 named input reports
     for entry in ← IO.ofExcept (reqArr manifest "named" "manifest.named") do
       let stem ← IO.ofExcept (reqStr entry "stem" "manifest.named")
@@ -1083,6 +1439,14 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     for k in ["matched", "mismatched", "fuelExhausted"] do
       if (futCovGot.getObjVal? k).toOption.map canonical != (futCovExp.getObjVal? k).toOption.map canonical then
         throw (IO.userError s!"named-final: futureCoverageReport.{k} mismatch")
+    stagedSummaryFields := [
+      ("stagedDesugarCounts", obsDesugarJson),
+      ("stagedBuiltinsChecked", toJson comparedOrder.size),
+      ("stagedCoverageMatched", toJson keptCov),
+      ("stagedSurfaceOriginalsOk", toJson surfOrigOk),
+      ("stagedStandardBodiesChecked", toJson stdBodiesChecked),
+      ("stagedSurfaceCounts", obsSurfCounts)
+    ]
 
   -- 7. `check_special_rejections` (3) & `check_program_rejections` (6)
   let some mTarget := (← methodsRef.get) | throw (IO.userError "named-final: named_methods.bnt not found")
@@ -1141,7 +1505,7 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
   writePretty (outDir / "surface-preparation-rejections.json") prepSummary
   let totalDefs ← totalDefsRef.get
   let totalCov ← totalCovRef.get
-  let summary := Json.mkObj [
+  let summary := Json.mkObj ([
     ("passed", Json.bool true),
     ("batch2", Json.arr batch2Res),
     ("batch2Failure", failRes),
@@ -1155,7 +1519,9 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     ("p1OutsideInputs", toJson removedMap.size),
     ("totalDefinitions", toJson totalDefs),
     ("totalCoverageEntries", toJson totalCov),
-    ("namedCoverageMatched", toJson expNamedCovCases),
+    ("namedCoverageMatched", (ncr.getObjVal? "matched").toOption.getD Json.null),
+    ("namedCoverageMismatched", (ncr.getObjVal? "mismatched").toOption.getD Json.null),
+    ("namedCoverageFuelExhausted", (ncr.getObjVal? "fuelExhausted").toOption.getD Json.null),
     ("specialRejections", specialRej),
     ("programRejections", progRej),
     ("extensiblePackage", extPkgRes),
@@ -1163,7 +1529,7 @@ def runNamedFinal (roots : RepoRoots) (formalRoot desugarDir coverageDir batch2D
     ("approvedExpectationCount", toJson allExps.size),
     ("expectedDiffSha256", Json.str expectedDiffSha256),
     ("preparationRejections", prepSummary)
-  ]
+  ] ++ stagedSummaryFields)
   writePretty (outDir / "named-final-summary.json") summary
   IO.println s!"named-final: passed (inputs={bOrder.size}, defs={totalDefs}, cov={totalCov}, excluded={excludedMap.size}, outside={removedMap.size}, expectedDiffSha256={expectedDiffSha256.take 12})"
 

@@ -234,6 +234,8 @@ def validateExpectationRow (row : Json) : Except String String := do
     let rel ← reqStr ev "path" "evidence"
     if !isSafeRelativePath rel then
       throw s!"invalid evidence path: {rel}"
+    if repo == "processor" && (rel == "docs" || rel.startsWith "docs/") then
+      throw s!"forbidden processor docs reference in evidence: {repo}:{rel}"
     if seenEv.contains (repo, rel) then
       throw s!"duplicate expectation evidence entry: {repo}:{rel}"
     seenEv := seenEv.insert (repo, rel)
@@ -257,6 +259,8 @@ def validateExpectationRow (row : Json) : Except String String := do
   let decRel ← reqStr dec "path" "decision"
   if !isSafeRelativePath decRel then
     throw s!"invalid approval decision path: {decRel}"
+  if decRepo == "processor" && (decRel == "docs" || decRel.startsWith "docs/") then
+    throw s!"forbidden processor docs reference in approval decision: {decRepo}:{decRel}"
   return rk
 
 /-- Verify that every row's `approval.decision` document exists in its declared repository. -/

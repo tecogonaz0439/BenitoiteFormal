@@ -322,7 +322,8 @@ def runProgramShardStage (formalRoot : System.FilePath) (stage : String)
     (toolBin : System.FilePath) (desugarDir workDir : System.FilePath)
     (outReport : System.FilePath) (perCaseTimeoutSec : Nat := 60)
     (filterKeys : Option (Std.HashSet String) := none)
-    (allowMismatches : Bool := false) : IO Unit := do
+    (allowMismatches : Bool := false)
+    (firstIdx : Nat := 0) (lastIdx? : Option Nat := none) : IO Unit := do
   if perCaseTimeoutSec == 0 then
     throw (IO.userError s!"{stage}: per-case timeout must be positive (got 0)")
   IO.FS.createDirAll workDir
@@ -564,6 +565,9 @@ def runProgramShardStage (formalRoot : System.FilePath) (stage : String)
     if let some fk := filterKeys then
       if !fk.contains keyStr then return
     else
+      if idx < firstIdx then return
+      if let some l := lastIdx? then
+        if idx >= l then return
       -- Full local plan stage: run every comparable input after verifying excluded/outside/empty invariants.
       if excluded || p1Outside.contains pk then return
       if stage == "coverage-program" then

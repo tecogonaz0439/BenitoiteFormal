@@ -1010,14 +1010,16 @@ private partial def collectStdRefEdges (j : Json) (acc : Array (String × String
   | _ => acc
 
 /--
-Exact Lean 4 port of `exchange/desugar_export/check_named.py:standard_body_checks`.
+Pre-indexed Lean 4 port of `exchange/desugar_export/check_named.py:standard_body_checks`.
 Computes the transitive closure of expected standard functions & implementations from
-`catalog.json` + `StandardBodyBundles/{CoreLinks,CatalogKeys,Inventory}.lean`, and asserts
+`catalog.json` + `StandardBodyBundles/{CoreLinks,CatalogKeys,Inventory}.lean`, asserts
 exact set equality of `standardBody == true` outcomes, `standardBodies` counts, zero
-mismatched standard bodies, and `tailMatchAgrees == true`.
+mismatched standard bodies, and `tailMatchAgrees == true`, and returns the verified count.
 -/
-def checkStandardBodyChecks (formalRoot : System.FilePath) (report corpus stdlib : Json)
-    (rejectedKeys : Std.HashSet String := {}) (outsideKeys : Std.HashSet String := {}) : IO Unit := do
+def checkStandardBodyRowsIndexed (formalRoot : System.FilePath) (report : Json)
+    (inputOrder : Array (String × String)) (sMap : Std.HashMap String Json)
+    (excludedKeys : Std.HashSet String)
+    (rejectedKeys : Std.HashSet String := {}) (outsideKeys : Std.HashSet String := {}) : IO Nat := do
   let exDir := formalRoot / "Benitoite" / "Exchange"
   let catalog ← readFileStrict (exDir / "standard" / "catalog.json")
   let bundlesDir := exDir / "StandardBodyBundles"
@@ -1085,20 +1087,15 @@ def checkStandardBodyChecks (formalRoot : System.FilePath) (report corpus stdlib
       prepFailures.toArray.any (fun k => !rejectedKeys.contains k) then
     throw (IO.userError "standard body expectation preparation rejections differ")
 
-  let cRows ← match corpus.getObjVal? "inputs" with | .ok (.arr xs) => pure xs | _ => throw (IO.userError "corpus missing inputs")
-  let sRows ← match stdlib.getObjVal? "inputs" with | .ok (.arr xs) => pure xs | _ => throw (IO.userError "stdlib missing inputs")
-  let (cOrder, cMap) ← indexRowsStrict cRows "corpus"
-  let (_, sMap) ← indexRowsStrict sRows "stdlib"
-  if cMap.size != sMap.size || cOrder.any (fun (g, n) => !sMap.contains (pairKey g n)) then
+  if inputOrder.size != sMap.size || inputOrder.any (fun (g, n) => !sMap.contains (pairKey g n)) then
     throw (IO.userError "standard body expectation input keys differ")
 
   -- Compute expected set of `(group, input, kind, name)` encoded as 4-part null-separated key
   let mkQuad (g i k nm : String) : String := g ++ "\x00" ++ i ++ "\x00" ++ k ++ "\x00" ++ nm
   let mut expected : Std.HashSet String := {}
-  for (g, n) in cOrder do
+  for (g, n) in inputOrder do
     let pk := pairKey g n
-    let excl ← IO.ofExcept (isRowExcluded cMap[pk]!)
-    if excl || rejectedKeys.contains pk || outsideKeys.contains pk then continue
+    if excludedKeys.contains pk || rejectedKeys.contains pk || outsideKeys.contains pk then continue
     let sRow := sMap[pk]!
     let mut roots : Array String := #[]
     let mut retained : Std.HashSet String := {}
@@ -1199,5 +1196,19 @@ def checkStandardBodyChecks (formalRoot : System.FilePath) (report corpus stdlib
   if rejectedKeys.isEmpty then
     if (report.getObjValAs? Bool "tailMatchAgrees").toOption != some true then
       throw (IO.userError "source tail matches disagree (tailMatchAgrees != true)")
+  return expected.size
+
+def checkStandardBodyChecks (formalRoot : System.FilePath) (report corpus stdlib : Json)
+    (rejectedKeys : Std.HashSet String := {}) (outsideKeys : Std.HashSet String := {}) : IO Unit := do
+  let cRows ← match corpus.getObjVal? "inputs" with | .ok (.arr xs) => pure xs | _ => throw (IO.userError "corpus missing inputs")
+  let sRows ← match stdlib.getObjVal? "inputs" with | .ok (.arr xs) => pure xs | _ => throw (IO.userError "stdlib missing inputs")
+  let (cOrder, cMap) ← indexRowsStrict cRows "corpus"
+  let (_, sMap) ← indexRowsStrict sRows "stdlib"
+  let mut excludedKeys : Std.HashSet String := {}
+  for (g, n) in cOrder do
+    let pk := pairKey g n
+    if (← IO.ofExcept (isRowExcluded cMap[pk]!)) then
+      excludedKeys := excludedKeys.insert pk
+  let _ ← checkStandardBodyRowsIndexed formalRoot report cOrder sMap excludedKeys rejectedKeys outsideKeys
 
 end FormalSuite.Exchange.P1Scope

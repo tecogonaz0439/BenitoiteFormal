@@ -611,11 +611,87 @@ private def buildFiveProfileCorpora : Array Json := Id.run do
   return #[baseCorpus, flowCorpus, widthCorpus, rangeCorpus, domainCorpus]
 
 -- ============================================================================
--- Helper: run analyze / eval in-process and write report
+-- Helper: JSON path mutation + in-process analyze/eval + case name tracking
 -- ============================================================================
 
-private def invokeInProcess (outDir : System.FilePath) (label mode : String) (corpusJson : Json)
+private inductive JStep where
+  | key (k : String)
+  | idx (i : Int)
+
+private partial def jModifyAt (j : Json) (path : List JStep) (f : Json → Json) : Json :=
+  match path with
+  | [] => f j
+  | .key k :: rest =>
+    match j with
+    | .obj _ =>
+      let cur := (j.getObjVal? k).toOption.getD Json.null
+      j.setObjVal! k (jModifyAt cur rest f)
+    | other => other
+  | .idx i :: rest =>
+    match j with
+    | .arr xs =>
+      let n : Int := Int.ofNat xs.size
+      let posInt := if i < 0 then n + i else i
+      if 0 ≤ posInt && posInt < n then
+        let u := posInt.toNat
+        Json.arr (xs.set! u (jModifyAt xs[u]! rest f))
+      else j
+    | other => other
+
+private def jSetAt (j : Json) (path : List JStep) (v : Json) : Json :=
+  jModifyAt j path (fun _ => v)
+
+private def jDelKey (k : String) (j : Json) : Json :=
+  match j with
+  | .obj kvs => Json.mkObj (kvs.toList.filter (·.1 != k))
+  | other => other
+
+private def jArrPush (v : Json) (j : Json) : Json :=
+  match j with
+  | .arr xs => .arr (xs.push v)
+  | other => other
+
+private def jArrPop (j : Json) : Json :=
+  match j with
+  | .arr xs => .arr xs.pop
+  | other => other
+
+private def jArrRev (j : Json) : Json :=
+  match j with
+  | .arr xs => .arr xs.reverse
+  | other => other
+
+private def jArrClear (j : Json) : Json :=
+  match j with
+  | .arr _ => .arr #[]
+  | other => other
+
+private def jDefPath (inpIdx : Int) (defIdx : Int := 0) : List JStep :=
+  [.key "inputs", .idx inpIdx, .key "modules", .idx 0, .key "definitions", .idx defIdx]
+
+private def replaceFirst (s needle repl : String) : String :=
+  match s.splitOn needle with
+  | a :: b :: rest => a ++ repl ++ String.intercalate needle (b :: rest)
+  | _ => s
+
+private def mkInputExpected (afterState : Json) (phases : Array Json := #[])
+    (skipped : Nat := 0) (defs : Nat := 1) : Json :=
+  Json.mkObj [
+    ("after", afterState),
+    ("phaseStops", Json.arr phases),
+    ("counts", Json.mkObj [
+      ("inputDefinitions", Json.str (toString defs)),
+      ("wholeBudgetSkipped", Json.str (toString skipped)),
+      ("bodyBudgetExceeded", Json.str "0"),
+      ("unidentifiedBodies", Json.str "0"),
+      ("unsupportedBodies", Json.str "0")
+    ])
+  ]
+
+private def invokeInProcess (casesRef : IO.Ref (Array String)) (outDir : System.FilePath)
+    (label mode : String) (corpusJson : Json)
     (expectedExit : Nat) (contains? : Option String := none) (writeInput : Bool := false) : IO Json := do
+  casesRef.modify (·.push label)
   let raw := corpusJson.compress
   if writeInput then
     IO.FS.writeFile (outDir / s!"{label}.json") raw
@@ -640,7 +716,9 @@ private def invokeInProcess (outDir : System.FilePath) (label mode : String) (co
       throw (IO.userError s!"[interval:{label}] expected '{needle}' in report: {reportJson.compress}")
   return reportJson
 
-private def invokeRawInProcess (label : String) (raw : String) (expectedExit : Nat) (contains? : Option String := none) : IO Unit := do
+private def invokeRawInProcess (casesRef : IO.Ref (Array String))
+    (label : String) (raw : String) (expectedExit : Nat) (contains? : Option String := none) : IO Unit := do
+  casesRef.modify (·.push label)
   let (exitCode, msg) :=
     match readCorpus raw with
     | .error err => (2, err)
@@ -732,13 +810,13 @@ private partial def mutateFirstTagged (v : Json) (tag : String) (f : Json → Js
       return (changed, Json.arr out)
   | other => (false, other)
 
-private def exerciseSourceIdentity (outDir sourceDir : System.FilePath) : IO Json := do
+private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir sourceDir : System.FilePath) : IO Json := do
   let source ← readFileStrict (sourceDir / "reader-corpus.json")
   let records ← IO.ofExcept ((← readFileStrict (sourceDir / "correspondence.json")).getArr?)
   let srcInps ← IO.ofExcept (reqArr source "inputs" "reader-corpus")
   if srcInps.size != records.size || records.isEmpty then
     throw (IO.userError s!"exerciseSourceIdentity: input/record count mismatch {srcInps.size} vs {records.size}")
-  let r ← invokeInProcess outDir "source-reader" "analyze" source 1 (some "allTop")
+  let r ← invokeInProcess casesRef outDir "source-reader" "analyze" source 1 (some "allTop")
   if (r.getObjValAs? Bool "matched").toOption != some true ||
      (r.getObjValAs? Bool "accepted").toOption != some false ||
      (r.getObjValAs? String "comparedCount").toOption != some "0" ||
@@ -746,13 +824,18 @@ private def exerciseSourceIdentity (outDir sourceDir : System.FilePath) : IO Jso
      (r.getObjValAs? String "phaseDepthCount").toOption != some "0" then
     throw (IO.userError s!"exerciseSourceIdentity: unexpected source-reader report: {r.compress}")
   let point ← readFileStrict (sourceDir / "point.json")
-  let acc ← invokeInProcess outDir "source-point" "analyze" point 0
+  let acc ← invokeInProcess casesRef outDir "source-point" "analyze" point 0
   if (acc.getObjValAs? Bool "matched").toOption != some true ||
      (acc.getObjValAs? Bool "accepted").toOption != some true ||
      (acc.getObjValAs? String "informativeCount").toOption != some "1" then
     throw (IO.userError "exerciseSourceIdentity: source-point not accepted")
   -- Missing returnedInteger / returnedWidths & old surfaceVersion
-  let _ ← invokeInProcess outDir "source-old-surface" "analyze" (point.setObjVal! "surfaceVersion" (toJson (17 : Nat))) 2 (some "unsupported Surface version")
+  for fld in ["returnedInteger", "returnedWidths"] do
+    let changed := jModifyAt point (jDefPath 0 ++ [.key "expected"]) (jDelKey fld)
+    let refused ← invokeInProcess casesRef outDir ("source-missing-" ++ fld) "analyze" changed 2 (some fld)
+    if (refused.getObjValAs? Bool "accepted").toOption != some false then
+      throw (IO.userError s!"source-missing-{fld} unexpectedly accepted")
+  let _ ← invokeInProcess casesRef outDir "source-old-surface" "analyze" (point.setObjVal! "surfaceVersion" (toJson (17 : Nat))) 2 (some "unsupported Surface version")
   let rInps ← IO.ofExcept (reqArr r "inputs" "source-reader report")
   if rInps.size != records.size then throw (IO.userError "exerciseSourceIdentity: report input count mismatch")
   let mut arithmetic : Std.HashSet (String × String) := {}
@@ -822,19 +905,77 @@ private def exerciseSourceIdentity (outDir sourceDir : System.FilePath) : IO Jso
         if (ex.getObjVal? "primName").isOk then hasPrimOp := true
         if (ex.getObjVal? "opName").isOk then hasOpName := true
         if (ex.getObjVal? "funName").isOk then hasFunOp := true
-  if arithmetic.size != 81 || declarations.size != 27 || primHeads != 40 || funHeads != 14 then
-    throw (IO.userError s!"exerciseSourceIdentity: counts mismatch arith={arithmetic.size} decls={declarations.size} prim={primHeads} fun={funHeads}")
+  -- Exact set equality for expected arithmetic (type, op) pairs (not just count!)
+  let expectedOps : List String := ["add", "sub", "mul", "intDiv", "mod", "eq", "ne", "lt", "le", "gt", "ge"]
+  let arithTypes : List String := "Integer" :: widthDefs.map (·.1)
+  let negTypes : List String := ["Integer", "Integer8", "Integer16", "Integer32"]
+  let mut expectedArithmetic : Std.HashSet (String × String) := {}
+  for ty in arithTypes do
+    for op in expectedOps do
+      expectedArithmetic := expectedArithmetic.insert (ty, op)
+  for ty in negTypes do
+    expectedArithmetic := expectedArithmetic.insert (ty, "neg")
+  if arithmetic.size != expectedArithmetic.size ||
+     expectedArithmetic.toArray.any (fun p => !arithmetic.contains p) ||
+     arithmetic.toArray.any (fun p => !expectedArithmetic.contains p) then
+    throw (IO.userError s!"exerciseSourceIdentity: arithmetic pair set mismatch (got {arithmetic.size}, expected {expectedArithmetic.size})")
+  if declarations.size != 27 || primHeads != 40 || funHeads != 14 then
+    throw (IO.userError s!"exerciseSourceIdentity: shift counts mismatch decls={declarations.size} prim={primHeads} fun={funHeads}")
   if withForms != 2 || !hasPrimOp || !hasOpName || !hasFunOp then
     throw (IO.userError s!"exerciseSourceIdentity: forms check failed with={withForms}")
-  -- Deep field & constructor & duplicate JSON negative checks
+  -- Deep field, constructor, all 9 source-invalid-*, and duplicate JSON negative checks
   for tag in ["withE", "interpolation", "listSpread", "lam", "lazyE", "handleE", "matchE", "constName"] do
     let (found, mutated) := mutateFirstTagged source tag fun node => node.setObjVal! "futureField" (Json.bool true)
     if !found then throw (IO.userError s!"exerciseSourceIdentity: tag '{tag}' not found")
-    let _ ← invokeInProcess outDir ("source-deep-" ++ tag) "analyze" mutated 2 (some "noncanonical Surface fields or constructor")
-  let _ ← invokeInProcess outDir "source-invalid-version" "analyze" (source.setObjVal! "traversalVersion" (toJson (2 : Nat))) 2 (some "version")
+    let _ ← invokeInProcess casesRef outDir ("source-deep-" ++ tag) "analyze" mutated 2 (some "noncanonical Surface fields or constructor")
+  for (tag, child) in [("interpolation", "converters"), ("listSpread", "concat"), ("handleE", "clauses")] do
+    let (found, mutated) := mutateFirstTagged source tag fun node =>
+      let futureCtor := Json.mkObj [("futureConstructor", Json.mkObj [])]
+      if tag == "handleE" then
+        jModifyAt node [.key child, .idx 0, .key "body"] fun body =>
+          (mutateFirstTagged body "last" fun l => l.setObjVal! "expr" futureCtor).2
+      else
+        match node.getObjVal? child with
+        | .ok (.arr _) => jSetAt node [.key child, .idx 0] futureCtor
+        | _ => node.setObjVal! child futureCtor
+    if !found then throw (IO.userError s!"exerciseSourceIdentity: constructor tag '{tag}' not found")
+    let _ ← invokeInProcess casesRef outDir ("source-constructor-" ++ tag) "analyze" mutated 2 (some "unknown Expr constructor")
+  -- Find indices for source-invalid-* mutations
+  let mut eqIdx : Nat := 0
+  let mut shiftIdx : Nat := 0
+  let mut srcKeyIdx : Nat := 0
+  let mut foundEq := false
+  let mut foundShift := false
+  let mut foundSrcKey := false
+  for i in [:srcInps.size] do
+    let inp := srcInps[i]!
+    let d := (((inp.getObjVal? "modules" >>= (·.getArr?)).toOption.getD #[])[0]!.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[] |>.getD 0 Json.null
+    let dName := (d.getObjValAs? String "name").toOption.getD ""
+    let iName := (inp.getObjValAs? String "name").toOption.getD ""
+    let sks := (d.getObjVal? "sourceKeys" >>= (·.getArr?)).toOption.getD #[]
+    if !foundEq && dName.endsWith ".arithmeticeq" then eqIdx := i; foundEq := true
+    if !foundShift && iName.startsWith "shifts:" then shiftIdx := i; foundShift := true
+    if !foundSrcKey && !sks.isEmpty then srcKeyIdx := i; foundSrcKey := true
+  let sourceInvalidCases : List (String × (Json → Json) × String) := [
+    ("version", fun c => c.setObjVal! "traversalVersion" (toJson (2 : Nat)), "version"),
+    ("type-duplicate", fun c => jModifyAt c (jDefPath (-1) ++ [.key "types"]) fun arr =>
+      match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs.back!) | o => o, "duplicate type key"),
+    ("type-missing", fun c => jModifyAt c (jDefPath (-1) ++ [.key "types"]) jArrPop, "type correspondence"),
+    ("comparison-missing", fun c => jModifyAt c (jDefPath (Int.ofNat eqIdx) ++ [.key "sourceKeys"]) jArrClear, "target correspondence"),
+    ("api-missing", fun c => jModifyAt c [.key "inputs", .idx (Int.ofNat shiftIdx), .key "apiAt"] jArrClear, "target correspondence"),
+    ("source-missing", fun c => jModifyAt c (jDefPath (Int.ofNat srcKeyIdx) ++ [.key "sourceKeys"]) jArrPop, "target correspondence"),
+    ("source-duplicate", fun c => jModifyAt c (jDefPath (Int.ofNat srcKeyIdx) ++ [.key "sourceKeys"]) fun arr =>
+      match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs[0]!) | o => o, "duplicate source key"),
+    ("type-number", fun c => jSetAt c (jDefPath (-1) ++ [.key "types", .idx (-1), .key "key", .idx 1]) (Json.str "01"), "decimal"),
+    ("type-field", fun c => jSetAt c (jDefPath (-1) ++ [.key "types", .idx (-1), .key "extra"]) (Json.bool true), "typed key")
+  ]
+  for (lbl, mutFn, rsn) in sourceInvalidCases do
+    let _ ← invokeInProcess casesRef outDir ("source-invalid-" ++ lbl) "analyze" (mutFn source) 2 (some rsn)
   let rawSrc := source.compress
-  invokeRawInProcess "source-duplicate-header"
-    (rawSrc.replace "\"traversalVersion\":1" "\"traversalVersion\":1,\"traversalVersion\":1") 2 (some "duplicate")
+  invokeRawInProcess casesRef "source-duplicate-header"
+    (replaceFirst rawSrc "\"traversalVersion\":1" "\"traversalVersion\":1,\"traversalVersion\":1") 2 (some "duplicate")
+  invokeRawInProcess casesRef "source-duplicate-deep"
+    (replaceFirst rawSrc "\"index\":0" "\"index\":0,\"index\":0") 2 (some "duplicate")
   let summary := Json.mkObj [
     ("readerInputs", toJson records.size),
     ("readerOccurrences", toJson occurrences),
@@ -850,10 +991,212 @@ private def exerciseSourceIdentity (outDir sourceDir : System.FilePath) : IO Jso
   return summary
 
 -- ============================================================================
+-- Table-driven independent negative & boundary suites (`test_interval_exchange.py`)
+-- ============================================================================
+
+private def exerciseProfiles (casesRef : IO.Ref (Array String)) (outDir : System.FilePath) (corpora : Array Json) : IO Unit := do
+  let flow := corpora[1]!
+  let width := corpora[2]!
+  let ranges := corpora[3]!
+  let domain := corpora[4]!
+  let u64Over : Int := Int.ofNat (2 ^ 64)
+  let profileCases : List (String × Json × (Json → Json) × String × Nat × String) := [
+    ("width-value", width, fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "widths", .key "Integer8"]) (closedRng (-127)), "analyze", 1, "widths"),
+    ("width-other", width, fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "nonIntegerOther"]) (Json.bool true), "analyze", 1, "nonIntegerOther"),
+    ("missing-widths", width, fun c => jModifyAt c (jDefPath 0 ++ [.key "expected"]) (jDelKey "widths"), "analyze", 2, "widths"),
+    ("width-endpoint", width, fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "widths", .key "UnsignedInteger64"]) (closedRng u64Over), "analyze", 2, "endpoints"),
+    ("width-type", width, fun c => jModifyAt c (jDefPath 0 ++ [.key "expected", .key "warnings"]) (jArrPush (mkWarn "M.Integer8min" 1 "neg" "overflow")), "analyze", 2, "operation mismatch"),
+    ("concrete-width", width, fun c => jSetAt c (jDefPath 0 ++ [.key "evaluation", .key "outcome", .key "normal", .key "Integer8"]) (Json.str "128"), "eval", 2, "outside range"),
+    ("record-declaration", ranges, fun c => jSetAt c [.key "inputs", .idx 0, .key "standards", .idx 0, .key "rule", .key "rangeCheck", .key "record", .key "args"] (Json.arr #[intTy, intTy]), "analyze", 2, "record declaration"),
+    ("range-deep-field", ranges, fun c => jSetAt c [.key "inputs", .idx 0, .key "standards", .idx 0, .key "rule", .key "rangeCheck", .key "extra"] (Json.bool true), "analyze", 2, "Range names"),
+    ("range-identity", ranges, fun c => jSetAt c [.key "inputs", .idx (-2), .key "standards", .idx 1, .key "rule", .key "rangeValue", .key "constructor"] (Json.str "wrong"), "analyze", 2, "inconsistent Range"),
+    ("range-constructor", ranges, fun c => jSetAt c (jDefPath 0 ++ [.key "evaluation", .key "outcome", .key "normal", .key "con", .key "args", .idx 0, .key "con", .key "name"]) (Json.str "wrong"), "eval", 1, "evaluation"),
+    ("range-payload", ranges, fun c => jSetAt c (jDefPath 0 ++ [.key "evaluation", .key "outcome", .key "normal", .key "con", .key "args", .idx 0, .key "con", .key "args", .idx 2, .key "integer"]) (Json.str "6"), "eval", 1, "evaluation"),
+    ("range-payload-field", ranges, fun c => jSetAt c (jDefPath 0 ++ [.key "evaluation", .key "outcome", .key "normal", .key "con", .key "args", .idx 0, .key "con", .key "args", .idx 2, .key "extra"]) (Json.bool true), "eval", 2, "concrete value"),
+    ("range-rejection", ranges, fun c => jSetAt c (jDefPath 2 ++ [.key "evaluation", .key "trace", .idx 0, .key "result", .key "failed", .key "invalidBounds"]) (Json.arr #[Json.str "10", Json.str "01"]), "eval", 2, "decimal"),
+    ("range-precision", ranges, fun c => jSetAt c (jDefPath (-2) ++ [.key "expected", .key "integer"]) (closedRng 0 (some 9)), "analyze", 1, "integer"),
+    ("standard-operation", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "standards", .idx 0, .key "name"] (Json.str "Benitoite.Process.exit"), "analyze", 2, "false standard"),
+    ("standard-http", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "standards", .idx 0, .key "rule"] (Json.mkObj [("httpField", Json.mkObj [("status", Json.str "200")])]), "analyze", 2, "standard rule"),
+    ("standard-signature", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "standards", .idx 0, .key "argumentTypes"] (Json.arr #[intTy, boolTy]), "analyze", 2, "argument type"),
+    ("standard-duplicate", domain, fun c => jModifyAt c [.key "inputs", .idx 0, .key "standards"] fun arr =>
+      match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs[0]!) | o => o, "analyze", 2, "duplicate standard"),
+    ("standard-role", domain, fun c => jModifyAt c [.key "inputs", .idx 0, .key "standards"] fun arr =>
+      match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push (xs[0]!.setObjVal! "declaration" (Json.str "another"))) | o => o, "analyze", 2, "standard role"),
+    ("api-duplicate", domain, fun c => jModifyAt c [.key "inputs", .idx 0, .key "apiAt"] fun arr =>
+      match arr with | .arr xs => if xs.isEmpty then arr else .arr (xs.push xs[0]!) | o => o, "analyze", 2, "duplicate API"),
+    ("api-absent", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "apiAt", .idx 0, .key "declaration"] (Json.str "missing"), "analyze", 2, "correspondence"),
+    ("api-missing", domain, fun c => jModifyAt c [.key "inputs", .idx 0, .key "apiAt"] jArrClear, "analyze", 2, "correspondence"),
+    ("api-extra", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "apiAt", .idx 0, .key "extra"] (Json.bool true), "analyze", 2, "api occurrence"),
+    ("api-key", domain, fun c => jSetAt c [.key "inputs", .idx 0, .key "apiAt", .idx 0, .key "key"] (Json.arr #[Json.str "M.missing", Json.str "1"]), "analyze", 2, "correspondence"),
+    ("standard-source", domain, fun c => jModifyAt c (jDefPath 0 ++ [.key "sourceKeys"]) jArrClear, "analyze", 2, "correspondence"),
+    ("standard-warning", domain, fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "warnings", .idx 0, .key "operation", .key "standard"]) (Json.str "missing"), "analyze", 2, "standard operation"),
+    ("standard-trace", domain, fun c => jModifyAt c (jDefPath 0 ++ [.key "evaluation", .key "trace", .idx 0, .key "arguments"]) jArrRev, "eval", 1, "evaluation"),
+    ("standard-warning-mismatch", domain, fun c => jModifyAt c (jDefPath 0 ++ [.key "expected", .key "warnings"]) jArrClear, "analyze", 1, "warnings")
+  ]
+  for (lbl, orig, mutFn, md, ec, rsn) in profileCases do
+    let _ ← invokeInProcess casesRef outDir ("profile-" ++ lbl) md (mutFn orig) ec (some rsn)
+  -- Non-direct call heads (`typed`, `effectful`, `operation`)
+  for kind in ["typed", "effectful", "operation"] do
+    let changed := jModifyAt domain (jDefPath 0 ++ [.key "body", .key "last", .key "expr", .key "call", .key "callee"]) fun head =>
+      if kind == "operation" then
+        let nm := (head.getObjVal? "primName" >>= (·.getObjValAs? String "name")).toOption.getD ""
+        Json.mkObj [("opName", Json.mkObj [("name", Json.str nm), ("tys", Json.arr #[]), ("ranges", Json.arr #[])])]
+      else if kind == "typed" then
+        jSetAt head [.key "primName", .key "tys"] (Json.arr #[intTy])
+      else
+        jSetAt head [.key "primName", .key "effs"] (Json.arr #[Json.mkObj [("name", Json.mkObj [("value", Json.str "Console.Write"), ("ix", Json.mkObj [("fixed", Json.str "top")])])]])
+    let _ ← invokeInProcess casesRef outDir ("profile-head-" ++ kind) "analyze" changed 2
+  -- Embedded width top
+  let ty := baseTy "Integer8"
+  let lazyT := Json.mkObj [("lazyT", Json.mkObj [("elem", ty)])]
+  let d0 := mkDef "lazyWidthTop"
+    (lastBlk (Json.mkObj [("lazyE", Json.mkObj [("body", lastBlk (Json.mkObj [("local", Json.mkObj [("index", toJson (0 : Nat))])]))])]))
+    #[lazyT, lazyT, ty] #[]
+    (applyExtended (mkExpected (Json.str "top") 0 0 0 (other := true) (cov := "unsupported")) (unknown := true))
+    (Json.mkObj [("excluded", Json.str "parameters")])
+  let d1 := d0.setObjVal! "params" (Json.arr #[ty])
+  let embExp := Json.mkObj [
+    ("definition", Json.str "M.lazyWidthTop%body:1:0"),
+    ("expected", applyExtended (mkExpected (Json.str "bottom") 0 0 0 (other := true)) (own? := some "Integer8") (rng := Json.str "top"))
+  ]
+  let cEmb := setCorpusFuel (jSetAt (mkCorpus "width" #[mkInputOf d1]) [.key "inputs", .idx 0, .key "expectedBodies"] (Json.arr #[embExp])) 128
+  let rEmb ← invokeInProcess casesRef outDir "profile-embedded-width-top" "analyze" cEmb 1
+  if (rEmb.getObjValAs? String "informativeCount").toOption != some "0" then
+    throw (IO.userError "profile-embedded-width-top expected informativeCount == 0")
+  -- Independent width input (matched allTop, then mismatched)
+  let flowInps ← IO.ofExcept (reqArr flow "inputs" "flow")
+  let indep0 := (flow.setObjVal! "profile" (Json.str "width")).setObjVal! "inputs" (Json.arr #[flowInps[7]!])
+  let indep1 := jModifyAt indep0 (jDefPath 0 ++ [.key "expected"]) fun ex => applyExtended ex (unknown := true)
+  let rInd ← invokeInProcess casesRef outDir "profile-width-independent" "analyze" indep1 1 (some "allTop")
+  if (rInd.getObjValAs? Bool "matched").toOption != some true || (rInd.getObjValAs? String "informativeCount").toOption != some "0" then
+    throw (IO.userError "profile-width-independent invariant failed")
+  let indepMis := jSetAt indep1 (jDefPath 0 ++ [.key "expected", .key "independent", .idx 1, .key "widths", .key "Integer8"]) (closedRng 1)
+  let _ ← invokeInProcess casesRef outDir "profile-width-independent-mismatch" "analyze" indepMis 1 (some "independent")
+
+private def exerciseEntryModules (casesRef : IO.Ref (Array String)) (outDir : System.FilePath) (base : Json) : IO Unit := do
+  let bInps ← IO.ofExcept (reqArr base "inputs" "base")
+  let point := base.setObjVal! "inputs" (Json.arr #[bInps[0]!])
+  let rawEntry := (point.compress.replace "\"name\":\"M\"" "\"name\":\"\"").replace "M.point" ".point"
+  let entry ← IO.ofExcept (parseStrict rawEntry)
+  for (lbl, c, expDef) in [("entry", entry, ".point"), ("named", point, "M.point")] do
+    let r ← invokeInProcess casesRef outDir ("module-" ++ lbl) "analyze" c 0
+    if (r.getObjValAs? Bool "matched").toOption != some true || (r.getObjValAs? Bool "accepted").toOption != some true then
+      throw (IO.userError s!"module-{lbl} failed")
+    let gotDef := ((r.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[])[0]!.getObjVal? "bodies" >>= (·.getArr?) |>.toOption.getD #[] |>.getD 0 Json.null |>.getObjValAs? String "definition" |>.toOption
+    if gotDef != some expDef then throw (IO.userError s!"module-{lbl} def mismatch")
+  let method ← IO.ofExcept (parseStrict (rawEntry.replace ".point" "%impl:2:1:point"))
+  let _ ← invokeInProcess casesRef outDir "module-entry-method" "analyze" method 0
+  let library := Json.mkObj [("name", Json.str "Library"), ("definitions", Json.arr #[])]
+  let emptyMod := Json.mkObj [("name", Json.str ""), ("definitions", Json.arr #[])]
+  let mixed := jModifyAt entry [.key "inputs", .idx 0, .key "modules"] (jArrPush library)
+  let _ ← invokeInProcess casesRef outDir "module-entry-library" "analyze" mixed 0
+  for (lbl, c, mods, rsn) in [
+    ("later-empty", point, #[library, emptyMod], "invalid module name"),
+    ("duplicate-empty", entry, #[emptyMod], "invalid module name"),
+    ("duplicate-named", point, #[Json.mkObj [("name", Json.str "M"), ("definitions", Json.arr #[])]], "duplicate module")
+  ] do
+    let changed := jModifyAt c [.key "inputs", .idx 0, .key "modules"] fun arr =>
+      match arr with | .arr xs => .arr (xs ++ mods) | o => o
+    let _ ← invokeInProcess casesRef outDir ("module-" ++ lbl) "analyze" changed 2 (some rsn)
+  for (lbl, repl) in [("missing-declaration", "."), ("wrong-owner", "Other.point")] do
+    let changed ← IO.ofExcept (parseStrict (rawEntry.replace ".point" repl))
+    let _ ← invokeInProcess casesRef outDir ("module-" ++ lbl) "analyze" changed 2 (some "definition name does not match module")
+  let stale := jSetAt entry (jDefPath 0 ++ [.key "types", .idx 0, .key "key", .idx 0]) (Json.str "M.point")
+  let _ ← invokeInProcess casesRef outDir "module-stale-key" "analyze" stale 2 (some "type correspondence")
+
+private def exerciseReturned (casesRef : IO.Ref (Array String)) (outDir : System.FilePath) : IO Unit := do
+  let name := "M.independentReturn"
+  let parent0 := mkExpected (Json.str "top") 18 11 18 (boolRng := (true, true)) (other := true) (mayFail := true) (cov := "unsupported")
+  let indepArr := Json.arr #[
+    Json.mkObj [
+      ("key", Json.arr #[Json.str name, Json.str "2"]), ("integer", Json.str "top"),
+      ("boolean", Json.arr #[Json.bool false, Json.bool false]), ("other", Json.bool false),
+      ("widths", mkWidths (Json.str "bottom")), ("nonIntegerOther", Json.bool false),
+      ("returnedInteger", Json.str "bottom"), ("returnedWidths", mkWidths (Json.str "bottom")),
+      ("warnings", Json.arr #[mkWarn name 2 "intDiv" "zeroDivisor"]), ("coverage", Json.str "complete")
+    ],
+    Json.mkObj [
+      ("key", Json.arr #[Json.str name, Json.str "5"]), ("integer", Json.str "bottom"),
+      ("boolean", Json.arr #[Json.bool false, Json.bool false]), ("other", Json.bool false),
+      ("widths", mkWidths (Json.str "bottom")), ("nonIntegerOther", Json.bool false),
+      ("returnedInteger", closedRng 17), ("returnedWidths", mkWidths (Json.str "bottom")),
+      ("warnings", Json.arr #[]), ("coverage", Json.str "complete")
+    ]
+  ]
+  let parent := parent0.setObjVal! "independent" indepArr
+  let retE := Json.mkObj [("returnE", Json.mkObj [("ret", intTy), ("inner", litInt 17)])]
+  let indepDef := mkDef "independentReturn"
+    (lastBlk (Json.mkObj [("pipe", Json.mkObj [("lhs", binExpr "intDiv" (litInt 8) (litInt 0)), ("rhs", retE)])]))
+    (Array.replicate 7 intTy) #[2] parent (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
+  let int8 := baseTy "Integer8"
+  let int16 := baseTy "Integer16"
+  let lamTy := Json.mkObj [("fn", Json.mkObj [("names", Json.arr #[]), ("params", Json.arr #[]), ("ret", int8), ("eff", Json.arr #[])])]
+  let lazyTy := Json.mkObj [("lazyT", Json.mkObj [("elem", int16)])]
+  let ret8 := Json.mkObj [("returnE", Json.mkObj [("ret", int8), ("inner", typedLit "Integer8" 11)])]
+  let ret16 := Json.mkObj [("returnE", Json.mkObj [("ret", int16), ("inner", typedLit "Integer16" 13)])]
+  let lamBody := Json.mkObj [("discard", Json.mkObj [("expr", ret8), ("rest", lastBlk (litBool false))])]
+  let lamDef := mkDef "lambdaReturn"
+    (lastBlk (Json.mkObj [("lam", Json.mkObj [("names", Json.arr #[]), ("params", Json.arr #[]), ("ret", int8), ("eff", Json.arr #[]), ("body", lamBody)])]))
+    #[lamTy, lamTy, int8, int8, boolTy] #[]
+    (mkExpected (Json.str "top") 13 6 13 (boolRng := (true, true)) (other := true) (mayFail := true) (cov := "unsupported"))
+    (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
+  let lazyDef := mkDef "lazyReturn"
+    (lastBlk (Json.mkObj [("lazyE", Json.mkObj [("body", lastBlk ret16)])]))
+    #[lazyTy, lazyTy, int16, int16] #[]
+    (mkExpected (Json.str "top") 11 5 12 (boolRng := (true, true)) (other := true) (mayFail := true) (cov := "unsupported"))
+    (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
+  let orig0 := mkCorpus "flow" #[mkInputOf indepDef, mkInputOf lamDef, mkInputOf lazyDef]
+  let emb1Ex := (mkExpected (Json.str "bottom") 39 13 18
+    |>.setObjVal! "returnedWidths" (mkWidthsWith (some "Integer8") (closedRng 11))
+    |>.setObjVal! "context" (mkContext "M.lambdaReturn%body:1:0" 10 5 10 39 8 18 4))
+  let emb2Ex := (mkExpected (Json.str "bottom") 31 11 16
+    |>.setObjVal! "returnedWidths" (mkWidthsWith (some "Integer16") (closedRng 13))
+    |>.setObjVal! "context" (mkContext "M.lazyReturn%body:1:0" 8 4 9 31 7 16 3))
+  let orig1 := jSetAt orig0 [.key "inputs", .idx 1, .key "expectedBodies"]
+    (Json.arr #[Json.mkObj [("definition", Json.str "M.lambdaReturn%body:1:0"), ("expected", emb1Ex)]])
+  let orig2 := jSetAt orig1 [.key "inputs", .idx 2, .key "expectedBodies"]
+    (Json.arr #[Json.mkObj [("definition", Json.str "M.lazyReturn%body:1:0"), ("expected", emb2Ex)]])
+  let original := setCorpusFuel orig2 (computeSelectedFuel orig2)
+  let rep ← invokeInProcess casesRef outDir "returned-positions" "analyze" original 0
+  if (rep.getObjValAs? String "comparedCount").toOption != some "5" then
+    throw (IO.userError "returned-positions expected comparedCount == 5")
+  let embPath : List JStep := [.key "inputs", .idx 1, .key "expectedBodies", .idx 0, .key "expected"]
+  let savedPath : List JStep := jDefPath 0 ++ [.key "expected", .key "independent", .idx 1]
+  for (lbl, mutFn, expField) in [
+    ("independent", fun c => jSetAt c (savedPath ++ [.key "returnedInteger"]) (closedRng 18), "independent"),
+    ("top", fun c => jSetAt c (savedPath ++ [.key "returnedInteger"]) (Json.str "top"), "independent"),
+    ("normal-bottom", fun c => jSetAt c (savedPath ++ [.key "integer"]) (closedRng 17), "independent"),
+    ("embedded", fun c => jSetAt c (embPath ++ [.key "returnedWidths", .key "Integer8"]) (closedRng 12), "returnedWidths"),
+    ("following-sentinel", fun c => jSetAt c (embPath ++ [.key "boolean"]) (Json.arr #[Json.bool true, Json.bool false]), "boolean")
+  ] do
+    let _ ← invokeInProcess casesRef outDir ("mismatch-returned-" ++ lbl) "analyze" (mutFn original) 1 (some expField)
+  for (posName, selPath, errLbl) in [
+    ("parent", jDefPath 0 ++ [.key "expected"], "expected"),
+    ("embedded", embPath, "expected"),
+    ("independent", savedPath, "independent expected")
+  ] do
+    for fld in ["widths", "nonIntegerOther", "returnedInteger", "returnedWidths"] do
+      let _ ← invokeInProcess casesRef outDir s!"missing-{posName}-{fld}" "analyze"
+        (jModifyAt original selPath (jDelKey fld)) 2 (some s!"missing {errLbl} field: {fld}")
+    for fld in ["widths", "returnedWidths"] do
+      let _ ← invokeInProcess casesRef outDir s!"missing-{posName}-{fld}-entry" "analyze"
+        (jModifyAt original (selPath ++ [.key fld]) (jDelKey "Integer8")) 2 (some s!"missing {fld} field: Integer8")
+  let _ ← invokeInProcess casesRef outDir "wrong-embedded-context-next" "analyze"
+    (jSetAt original (embPath ++ [.key "context", .key "next", .idx 0]) (Json.str "M.lazyReturn%body:1:0")) 2 (some "analysis context key outside definition")
+  let _ ← invokeInProcess casesRef outDir "wrong-embedded-context-identities" "analyze"
+    (jSetAt original (embPath ++ [.key "context", .key "identities", .idx 0, .idx 0]) (Json.str "M.lazyReturn%body:1:0")) 2 (some "analysis context key outside definition")
+  let _ ← invokeInProcess casesRef outDir "wrong-embedded-name" "analyze"
+    (jSetAt original [.key "inputs", .idx 1, .key "expectedBodies", .idx 0, .key "definition"] (Json.str "M.lazyReturn%body:1:0")) 2 (some "expected body outside embedded manifest")
+  let _ ← invokeInProcess casesRef outDir "wrong-independent-key" "analyze"
+    (jSetAt original (savedPath ++ [.key "key"]) (Json.arr #[Json.str "M.lambdaReturn", Json.str "5"])) 2 (some "independent input key outside definition")
+  let _ ← invokeInProcess casesRef outDir "missing-embedded-type" "analyze"
+    (jModifyAt original (jDefPath 1 ++ [.key "types"]) jArrPop) 2 (some "missing or out-of-order type correspondence")
+
+-- ============================================================================
 -- Independent 5-profile execution + fuel-selection + negative probes + IO checks
 -- ============================================================================
 
-private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe : System.FilePath) : IO Json := do
+private def exerciseIndependentAndIo (casesRef : IO.Ref (Array String)) (outDir : System.FilePath) (intervalDiffExe : System.FilePath) : IO Json := do
   let corpora := buildFiveProfileCorpora
   let mut selections : Array Json := #[]
   let mut manifests : Array Json := #[]
@@ -868,6 +1211,7 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
     for attempt in [:8] do
       cCur := setCorpusFuel c0 fuel
       let probeLabel := s!"{prof}-analyze-{attempt}"
+      casesRef.modify (·.push probeLabel)
       let raw := cCur.compress
       IO.FS.writeFile (outDir / s!"{probeLabel}.input.json") raw
       let parsed ← IO.ofExcept (readCorpus raw)
@@ -892,7 +1236,7 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
       ("profile", Json.str prof), ("initial", Json.str (toString start)),
       ("selected", Json.str (toString fuel)), ("attempts", Json.arr attempts)
     ])
-    let evalRep ← invokeInProcess outDir s!"{prof}-eval" "eval" cCur 0 (writeInput := true)
+    let evalRep ← invokeInProcess casesRef outDir s!"{prof}-eval" "eval" cCur 0 (writeInput := true)
     let defCount := (corpusDefRows cCur).size
     for (mode, rep) in [("analyze", analyzeRep), ("eval", evalRep)] do
       let pm ← IO.ofExcept (reqField rep "profileManifest" s!"{prof}-{mode}")
@@ -914,12 +1258,58 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
     ("rustAnalysisCompared", Json.bool false),
     ("vmCompared", Json.bool false)
   ])
-  -- Core negative & boundary probes in-process (base / flow / empty / all-top / depth / budget)
+  -- Full profile, module, mismatch, invalid, returned, trace, depth, and budget negative/boundary suites
+  exerciseProfiles casesRef outDir selectedCorpora
   let baseC := selectedCorpora[0]!
   let flowC := selectedCorpora[1]!
+  exerciseEntryModules casesRef outDir baseC
+
+  let mismatchCases : List (String × List JStep × Json × String) := [
+    ("range", [.key "expected", .key "integer"], closedRng 41, "integer"),
+    ("cost", [.key "expected", .key "after", .key "whole", .key "operations"], Json.str "9", "after"),
+    ("context", [.key "expected", .key "context", .key "budget", .key "body", .key "peak"], Json.str "8", "context"),
+    ("unknown-reason", [.key "expected", .key "coverage"], Json.str "unsupported", "coverage"),
+    ("eval-value", [.key "evaluation", .key "outcome"], normalInt 41, "evaluation")
+  ]
+  for (lbl, path, val, fld) in mismatchCases do
+    let md := if lbl.startsWith "eval" then "eval" else "analyze"
+    let _ ← invokeInProcess casesRef outDir ("mismatch-" ++ lbl) md (jSetAt baseC (jDefPath 0 ++ path) val) 1 (some fld)
+
+  let _ ← invokeInProcess casesRef outDir "may-fail-observation" "analyze"
+    (jSetAt baseC (jDefPath 0 ++ [.key "expected", .key "mayFail"]) (Json.bool true)) 0
+
+  for (lbl, mutFn, rsn) in [
+    ("version", fun c => c.setObjVal! "version" (toJson (1 : Nat)), "unsupported interval corpus version"),
+    ("previous-version", fun c => c.setObjVal! "version" (toJson (2 : Nat)), "unsupported interval corpus version"),
+    ("profile", fun c => c.setObjVal! "profile" (Json.str "future"), "profile"),
+    ("deep-extra", fun c => jSetAt c (jDefPath 0 ++ [.key "body", .key "last", .key "expr", .key "literal", .key "value", .key "integer", .key "extra"]) (Json.bool true), "Surface"),
+    ("missing-key", fun c => jModifyAt c (jDefPath 0 ++ [.key "types"]) jArrPop, "correspondence"),
+    ("nondecimal", fun c => jSetAt c [.key "inputs", .idx 0, .key "fuel"] (Json.str "01"), "decimal"),
+    ("bad-endpoint", fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "integer"]) (Json.mkObj [("closed", Json.arr #[Json.str "2", Json.str "1"])]), "endpoints"),
+    ("deep-eval", fun c => jSetAt c (jDefPath 0 ++ [.key "evaluation", .key "outcome", .key "normal", .key "extra"]) (toJson (1 : Nat)), "concrete value"),
+    ("deep-context", fun c => jSetAt c (jDefPath 0 ++ [.key "expected", .key "context", .key "extra"]) (toJson (1 : Nat)), "context")
+  ] do
+    let _ ← invokeInProcess casesRef outDir ("invalid-" ++ lbl) "analyze" (mutFn baseC) 2 (some rsn)
+  invokeRawInProcess casesRef "invalid-duplicate"
+    (replaceFirst baseC.compress "\"value\":42" "\"value\":42,\"value\":43") 2 (some "duplicate JSON field")
+
+  let _ ← invokeInProcess casesRef outDir "mismatch-returned" "analyze"
+    (jSetAt flowC (jDefPath 0 ++ [.key "expected", .key "returnedInteger"]) (closedRng 8)) 1 (some "returnedInteger")
+  exerciseReturned casesRef outDir
+
+  for (lbl, srcC, mutFn, md) in [
+    ("warning", baseC, fun c => jModifyAt c (jDefPath 4 ++ [.key "expected", .key "warnings"]) jArrClear, "analyze"),
+    ("independent", flowC, fun c => jModifyAt c (jDefPath 7 ++ [.key "expected", .key "independent", .idx 0, .key "warnings"]) jArrClear, "analyze"),
+    ("embedded", flowC, fun c => jSetAt c [.key "inputs", .idx 8, .key "expectedBodies", .idx 0, .key "expected", .key "integer"] (closedRng 10), "analyze"),
+    ("trace-order", flowC, fun c => jModifyAt c (jDefPath 5 ++ [.key "evaluation", .key "trace"]) jArrRev, "eval"),
+    ("trace-parent", flowC, fun c => jModifyAt c (jDefPath 6 ++ [.key "evaluation", .key "trace"])
+      (jArrPush (mkEvent "M.childFailure" 1 "intDiv" [1, 0] (Json.mkObj [("failed", Json.str "zeroDivisor")]))), "eval")
+  ] do
+    let _ ← invokeInProcess casesRef outDir ("mismatch-" ++ lbl) md (mutFn srcC) 1
+
   let emptyC := mkCorpus "base" #[]
   for mode in ["analyze", "eval"] do
-    let r ← invokeInProcess outDir ("empty-" ++ mode) mode emptyC 1 (some "emptyComparison")
+    let r ← invokeInProcess casesRef outDir ("empty-" ++ mode) mode emptyC 1 (some "emptyComparison")
     if (r.getObjValAs? Bool "matched").toOption != some true || (r.getObjValAs? Bool "accepted").toOption != some false then
       throw (IO.userError s!"empty-{mode} invariant failed")
   let unkDef := mkDef "unknown"
@@ -928,13 +1318,150 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
     (mkExpected (Json.str "top") 8 3 7 (boolRng := (true, true)) (other := true) (mayFail := true) (cov := "unsupported"))
     (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
   let onlyTop := setCorpusFuel (mkCorpus "base" #[mkInputOf unkDef]) 40
-  let _ ← invokeInProcess outDir "all-top" "analyze" onlyTop 1 (some "allTop")
-  let _ ← invokeInProcess outDir "all-excluded-eval" "eval" onlyTop 1 (some "notClosedOrFuel")
-  -- Version / profile / duplicate key negative gates
-  let _ ← invokeInProcess outDir "invalid-version" "analyze" (baseC.setObjVal! "version" (toJson (1 : Nat))) 2 (some "unsupported interval corpus version")
-  let _ ← invokeInProcess outDir "invalid-profile" "analyze" (baseC.setObjVal! "profile" (Json.str "future")) 2 (some "profile")
-  invokeRawInProcess "invalid-duplicate"
-    (baseC.compress.replace "\"value\":42" "\"value\":42,\"value\":43") 2 (some "duplicate JSON field")
+  let _ ← invokeInProcess casesRef outDir "all-top" "analyze" onlyTop 1 (some "allTop")
+  let _ ← invokeInProcess casesRef outDir "all-excluded-eval" "eval" onlyTop 1 (some "notClosedOrFuel")
+
+  let unitTy := baseTy "Unit"
+  let unitDef := mkDef "unitTop" (lastBlk (Json.str "unit")) #[unitTy, unitTy] #[]
+    (mkExpected (Json.str "bottom") 8 3 7 (other := true))
+    (Json.mkObj [("outcome", Json.mkObj [("normal", Json.str "unit")]), ("trace", Json.arr #[])])
+  let onlyUnit := setCorpusFuel (mkCorpus "base" #[mkInputOf unitDef]) 40
+  let rUnit ← invokeInProcess casesRef outDir "all-top-unit" "analyze" onlyUnit 1 (some "allTop")
+  if (rUnit.getObjValAs? String "informativeCount").toOption != some "0" then
+    throw (IO.userError "all-top-unit expected informativeCount == 0")
+
+  let unkFailDef := mkDef "unknownFailure"
+    (lastBlk (Json.mkObj [("matchE", Json.mkObj [("ret", intTy), ("scrutinee", litInt 1), ("arms", Json.arr #[])])]))
+    #[intTy, intTy, intTy] #[] (mkExpected (Json.str "bottom") 0 0 0)
+    (Json.mkObj [("excluded", Json.str "unknownFailure")])
+  let unkFailC := jModifyAt baseC [.key "inputs"] (jArrPush (mkInputOf unkFailDef))
+  let unkFailC := setCorpusFuel unkFailC (computeSelectedFuel unkFailC)
+  let rUnkF ← invokeInProcess casesRef outDir "unknown-failure-eval" "eval" unkFailC 0 (some "unknownFailure")
+  if (rUnkF.getObjValAs? String "comparedCount").toOption != some "8" || (rUnkF.getObjValAs? String "excludedCount").toOption != some "1" then
+    throw (IO.userError "unknown-failure-eval counts mismatch")
+
+  let paramC := jSetAt (jSetAt baseC (jDefPath 0 ++ [.key "params"]) (Json.arr #[intTy]))
+    (jDefPath 0 ++ [.key "evaluation"]) (Json.mkObj [("excluded", Json.str "parameters")])
+  let rParam ← invokeInProcess casesRef outDir "parameters-eval" "eval" paramC 0 (some "parameters")
+  if (rParam.getObjValAs? String "comparedCount").toOption != some "7" || (rParam.getObjValAs? String "excludedCount").toOption != some "1" then
+    throw (IO.userError "parameters-eval counts mismatch")
+
+  -- Depth exclusions: `depth-bodies`, `depth-sequence`, `depth-exprs`
+  let shallowDef := (corpusDefRows baseC)[0]!
+  let mut deepExpr := litInt 1
+  for _ in [:8] do
+    deepExpr := Json.mkObj [("paren", Json.mkObj [("inner", deepExpr)])]
+  let deepDef := mkDef "deep" (lastBlk deepExpr) (Array.replicate 10 intTy) #[]
+    (mkExpected (Json.str "top") 0 0 0) (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
+  let depthC := setCorpusFuel (jModifyAt (mkCorpus "base" #[mkInputOf shallowDef]) [.key "inputs", .idx 0, .key "modules", .idx 0, .key "definitions"] (jArrPush deepDef)) 4
+  let _ ← invokeInProcess casesRef outDir "depth-bodies" "analyze" depthC 1 (some "depthExclusions")
+
+  let flowInps ← IO.ofExcept (reqArr flowC "inputs" "flow")
+  let shortC := setCorpusFuel (flowC.setObjVal! "inputs" (Json.arr #[flowInps[4]!])) 8
+  let rShort ← invokeInProcess casesRef outDir "depth-sequence" "analyze" shortC 1 (some "depth")
+  if (rShort.getObjValAs? String "excludedCount").toOption == some "0" then
+    throw (IO.userError "depth-sequence expected non-zero excludedCount")
+
+  -- Body budget stops (cap 2 and 3 + 6 sub-cases each)
+  for (cap, kind, nextKey, spent, saved, peak) in [(2, "unidentified", 0, 3, 1, 3), (3, "exceeded", 1, 4, 2, 4)] do
+    let dName := ((corpusDefRows baseC)[1]!.getObjValAs? String "name").toOption.getD ""
+    let dExp := (mkExpected (Json.str "top") spent saved peak (boolRng := (true, true)) (other := true) (cov := "stopped")
+      |>.setObjVal! "coverage" (Json.mkObj [("stopped", Json.mkObj [("kind", Json.str kind), ("scope", Json.str "body"), ("resource", Json.str "operations")])])
+      |>.setObjVal! "context" (mkContext dName cap saved peak spent 0 peak nextKey))
+    let inpExp0 := mkInputExpected (mkAfter spent saved peak) #[
+      Json.mkObj [
+        ("definition", Json.str dName), ("phase", Json.str "discovery"),
+        ("reason", Json.mkObj [("kind", Json.str "unidentified"), ("scope", Json.str "body"), ("resource", Json.str "operations")]),
+        ("next", Json.arr #[Json.str dName, Json.str "0"]),
+        ("context", mkContext dName cap saved peak spent 0 peak 0)
+      ],
+      Json.mkObj [
+        ("definition", Json.str dName), ("phase", Json.str "queue"),
+        ("reason", Json.mkObj [("kind", Json.str "exceeded"), ("scope", Json.str "body"), ("resource", Json.str "operations")]),
+        ("next", Json.arr #[Json.str dName, Json.str "0"]),
+        ("afterDefinition", mkAfter spent saved peak)
+      ]
+    ]
+    let inpExp := jSetAt (jSetAt inpExp0 [.key "counts", .key "unidentifiedBodies"] (Json.str (if kind == "unidentified" then "1" else "0")))
+      [.key "counts", .key "bodyBudgetExceeded"] (Json.str (if kind == "exceeded" then "1" else "0"))
+    let bbC := jSetAt (jSetAt (jSetAt baseC [.key "inputs", .idx 1, .key "limits", .key "body", .key "operations"] (Json.str (toString cap)))
+      (jDefPath 1 ++ [.key "expected"]) dExp) [.key "inputs", .idx 1, .key "expected"] inpExp
+    let _ ← invokeInProcess casesRef outDir s!"body-budget-{cap}" "analyze" bbC 0
+    for (lbl, mutFn, ec, rsn) in [
+      ("position", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "next"] (Json.arr #[Json.str dName, Json.str "1"]), 1, "phaseStops"),
+      ("order", fun c => jModifyAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops"] jArrRev, 1, "phaseStops"),
+      ("context", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "context", .key "budget", .key "body", .key "peak"] (Json.str (toString (peak + 1))), 1, "phaseStops"),
+      ("deep-extra", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "context", .key "extra"] (Json.bool true), 2, "context"),
+      ("unknown-phase", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "phase"] (Json.str "future"), 2, "stop phase"),
+      ("nondecimal-key", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 1, .key "next"] (Json.arr #[Json.str dName, Json.str "01"]), 2, "decimal")
+    ] do
+      let _ ← invokeInProcess casesRef outDir s!"body-budget-{cap}-{lbl}" "analyze" (mutFn bbC) ec (some rsn)
+
+  -- Whole budget stops (cap 0 and 1 + old + 4 mismatch + 7 invalid sub-cases each)
+  for cap in [0, 1] do
+    let wbOld := jSetAt baseC [.key "inputs", .idx 1, .key "limits", .key "whole", .key "operations"] (Json.str (toString cap))
+    let _ ← invokeInProcess casesRef outDir s!"whole-budget-old-{cap}" "analyze" wbOld 1 (some "notAnalyzed")
+    let stopObj := Json.mkObj [("kind", Json.str "exceeded"), ("scope", Json.str "whole"), ("resource", Json.str "operations")]
+    let wbC := jSetAt (jSetAt wbOld (jDefPath 1 ++ [.key "expected"]) (Json.mkObj [("notAnalyzed", stopObj)]))
+      [.key "inputs", .idx 1, .key "expected"]
+      (mkInputExpected (mkAfter cap 0 cap) #[Json.mkObj [("phase", Json.str "whole"), ("reason", stopObj)]] (skipped := 1))
+    let _ ← invokeInProcess casesRef outDir s!"whole-budget-{cap}" "analyze" wbC 0
+    for (lbl, mutFn, fld) in [
+      ("reason", fun c => jSetAt c (jDefPath 1 ++ [.key "expected", .key "notAnalyzed", .key "resource"]) (Json.str "items"), "notAnalyzed"),
+      ("after", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "after", .key "whole", .key "operations"] (Json.str (toString (cap + 1))), "after"),
+      ("phase", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "reason", .key "kind"] (Json.str "unidentified"), "phaseStops"),
+      ("counts", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "counts", .key "wholeBudgetSkipped"] (Json.str "0"), "counts")
+    ] do
+      let _ ← invokeInProcess casesRef outDir s!"whole-budget-{cap}-{lbl}" "analyze" (mutFn wbC) 1 (some fld)
+    for (lbl, mutFn, rsn) in [
+      ("extra", fun c => jSetAt c (jDefPath 1 ++ [.key "expected", .key "integer"]) (Json.str "top"), "not analyzed"),
+      ("stop", fun c => jSetAt c (jDefPath 1 ++ [.key "expected", .key "notAnalyzed", .key "extra"]) (Json.bool true), "halt"),
+      ("unknown-stop", fun c => jSetAt c (jDefPath 1 ++ [.key "expected", .key "notAnalyzed"]) (Json.str "future"), "object"),
+      ("phase-extra", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "phaseStops", .idx 0, .key "extra"] (Json.bool true), "whole phase"),
+      ("input-extra", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "extra"] (Json.bool true), "input expectation"),
+      ("missing-count", fun c => jModifyAt c [.key "inputs", .idx 1, .key "expected", .key "counts"] (jDelKey "unsupportedBodies"), "counts"),
+      ("count-decimal", fun c => jSetAt c [.key "inputs", .idx 1, .key "expected", .key "counts", .key "wholeBudgetSkipped"] (Json.str "01"), "decimal")
+    ] do
+      let _ ← invokeInProcess casesRef outDir s!"whole-budget-invalid-{cap}-{lbl}" "analyze" (mutFn wbC) 2 (some rsn)
+
+  -- Partial input expected fields
+  let finalPoint := mkInputExpected (mkAfter 14 3 7)
+  for fld in ["after", "phaseStops", "counts"] do
+    let partExp := Json.mkObj [(fld, (finalPoint.getObjVal? fld).toOption.getD Json.null)]
+    let _ ← invokeInProcess casesRef outDir ("input-expected-" ++ fld) "analyze"
+      (jSetAt baseC [.key "inputs", .idx 0, .key "expected"] partExp) 0
+
+  -- Embedded unproduced & manifest & missing-context checks
+  let embOld := jSetAt flowC [.key "inputs", .idx (-1), .key "limits", .key "whole", .key "operations"] (Json.str "10")
+  let _ ← invokeInProcess casesRef outDir "embedded-unproduced-old" "analyze" embOld 1 (some "notAnalyzed")
+  let embStop := Json.mkObj [("kind", Json.str "exceeded"), ("scope", Json.str "whole"), ("resource", Json.str "operations")]
+  let embInpExp := jSetAt (mkInputExpected (mkAfter 10 4 10)
+    #[Json.mkObj [("definition", Json.str "M.lazy"), ("phase", Json.str "embedded"),
+                  ("reason", embStop), ("next", Json.null), ("afterDefinition", mkAfter 10 4 10)]]
+    (skipped := 1)) [.key "counts", .key "unsupportedBodies"] (Json.str "1")
+  let embUnp := jSetAt (jSetAt embOld [.key "inputs", .idx (-1), .key "expectedBodies", .idx 0, .key "expected"]
+    (Json.mkObj [("notAnalyzed", embStop)])) [.key "inputs", .idx (-1), .key "expected"] embInpExp
+  let _ ← invokeInProcess casesRef outDir "embedded-unproduced" "analyze" embUnp 0
+  let _ ← invokeInProcess casesRef outDir "embedded-analyzed-expected-unproduced" "analyze"
+    (jSetAt flowC [.key "inputs", .idx (-1), .key "expectedBodies", .idx 0, .key "expected"] (Json.mkObj [("notAnalyzed", Json.str "depth")])) 1 (some "notAnalyzed")
+  let _ ← invokeInProcess casesRef outDir "analyzed-expected-unproduced" "analyze"
+    (jSetAt baseC (jDefPath 0 ++ [.key "expected"]) (Json.mkObj [("notAnalyzed", Json.str "depth")])) 1 (some "notAnalyzed")
+  let _ ← invokeInProcess casesRef outDir "invalid-embedded-manifest" "analyze"
+    (jSetAt flowC [.key "inputs", .idx (-1), .key "expectedBodies", .idx 0, .key "definition"] (Json.str "M.unknown%body:1:0")) 2 (some "embedded manifest")
+  let _ ← invokeInProcess casesRef outDir "missing-context" "analyze"
+    (jModifyAt baseC (jDefPath 0 ++ [.key "expected"]) (jDelKey "context")) 1 (some "context")
+
+  -- `depth-exprs`: list of 12 elements under fuel=6
+  let listTy := Json.mkObj [("list", Json.mkObj [("elem", intTy)])]
+  let listDef := mkDef "listDepth"
+    (lastBlk (Json.mkObj [("list", Json.mkObj [("elem", intTy), ("elems", Json.arr (Array.replicate 12 (litInt 1)))])]))
+    (#[listTy, listTy] ++ Array.replicate 12 intTy) #[]
+    (mkExpected (Json.str "top") 0 0 0) (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
+  let listC := setCorpusFuel (mkCorpus "flow" #[mkInputOf listDef]) 6
+  let rList ← invokeInProcess casesRef outDir "depth-exprs" "analyze" listC 1
+  if (rList.getObjValAs? String "excludedCount").toOption != some "1" then
+    throw (IO.userError "depth-exprs expected excludedCount == 1")
+
   -- Flow-containers 64-builderBind fuel test (initial=40 fails with depthExclusions, 80 passes!)
   let mut bBody := lastBlk (litInt 9)
   for _ in [:64] do
@@ -946,16 +1473,16 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
   let fcStart := computeSelectedFuel fc0
   if fcStart != 40 then throw (IO.userError s!"flow-containers expected start fuel 40, got {fcStart}")
   let fcInit := setCorpusFuel fc0 fcStart
-  let rInit ← invokeInProcess outDir "fuel-initial" "analyze" fcInit 1 (some "depthExclusions")
+  let rInit ← invokeInProcess casesRef outDir "fuel-initial" "analyze" fcInit 1 (some "depthExclusions")
   if (rInit.getObjValAs? Bool "matched").toOption != some true ||
      (rInit.getObjValAs? String "excludedCount").toOption != some "1" then
     throw (IO.userError "flow-containers fuel-initial invariant failed")
   let fcSel := setCorpusFuel fc0 (fcStart * 2)
-  let rSel ← invokeInProcess outDir "fuel-selected" "analyze" fcSel 0 (writeInput := true)
+  let rSel ← invokeInProcess casesRef outDir "fuel-selected" "analyze" fcSel 0 (writeInput := true)
   if (rSel.getObjValAs? String "excludedCount").toOption != some "0" ||
      (rSel.getObjValAs? String "phaseDepthCount").toOption != some "0" then
     throw (IO.userError "flow-containers fuel-selected invariant failed")
-  let _ ← invokeInProcess outDir "fuel-selected-eval" "eval" fcSel 0
+  let _ ← invokeInProcess casesRef outDir "fuel-selected-eval" "eval" fcSel 0
   selections := selections.push (Json.mkObj [
     ("profile", Json.str "flow-containers"),
     ("initial", Json.str (toString fcStart)),
@@ -966,7 +1493,6 @@ private def exerciseIndependentAndIo (outDir : System.FilePath) (intervalDiffExe
     ])
   ])
   writePretty (outDir / "fuel-selection.json") (Json.arr selections)
-  let _ := flowC
   -- CLI IO/argument exit-2 checks via `intervalDiff`
   IO.FS.createDirAll (outDir / "path-subdir")
   let ioCases : Array (Array String × String) := #[
@@ -999,6 +1525,7 @@ def runIntervalStage (roots : RepoRoots) (outDir : System.FilePath)
     (vmDir? : Option System.FilePath) (cliExe? : Option System.FilePath)
     (intervalDiffExe? : Option System.FilePath) (jobs : Nat := 4) : IO UInt32 := do
   IO.FS.createDirAll outDir
+  let casesRef ← IO.mkRef (#[] : Array String)
   exerciseObservationInventory
   if let some vmDir := vmDir? then
     let cliExe := cliExe?.getD (roots.processor / "target" / "debug" / "benitoite")
@@ -1008,7 +1535,7 @@ def runIntervalStage (roots : RepoRoots) (outDir : System.FilePath)
     let _ ← exerciseRangeVm roots.formal (vmDir / "range") cliExe (vmOut / "range") jobs
     let _ ← exerciseShiftVm (vmDir / "shifts") cliExe (vmOut / "shifts") jobs
   if let some srcDir := sourceDir? then
-    let _ ← exerciseSourceIdentity outDir srcDir
+    let _ ← exerciseSourceIdentity casesRef outDir srcDir
   if !rustDirs.isEmpty then
     let mut summaries : Array Json := #[]
     for i in [:rustDirs.size] do
@@ -1018,7 +1545,9 @@ def runIntervalStage (roots : RepoRoots) (outDir : System.FilePath)
       summaries := summaries.push sum
     writePretty (outDir / "real-source-summary.json") (Json.arr summaries)
   let exe ← IO.FS.realPath (intervalDiffExe?.getD (roots.formal / ".lake" / "build" / "bin" / "intervalDiff"))
-  let indSummary ← exerciseIndependentAndIo outDir exe
+  let indSummary ← exerciseIndependentAndIo casesRef outDir exe
+  let caseNames := ((← casesRef.get).toList.eraseDups.toArray).qsort (· < ·)
+  writePretty (outDir / "case-names.json") (toJson caseNames)
   IO.println indSummary.compress
   return 0
 

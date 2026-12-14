@@ -268,6 +268,8 @@ structure PlanTask where
   verifyLeanBuild : Bool := false
   /-- Optional upstream CAS task whose output artifact is staged into `$SANDBOX` (e.g., `check-axioms` reads `refinement-axioms`'s `audit.log`). -/
   upstreamArtifact : Option (String × String × String) := none -- (upstreamTaskDigest, artifactRelPath, sandboxLogicalName)
+  /-- Multiple upstream CAS artifacts (files or directories) staged into `$SANDBOX`. -/
+  upstreamArtifacts : Array (String × String × String) := #[]
   deriving BEq, ToJson, FromJson, Inhabited
 
 structure ExecutionPlan where

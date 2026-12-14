@@ -583,76 +583,103 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
     let subSummary ← readFileStrict (logDir / "source-analysis-summary.json")
     if canonical src != canonical subSummary then
       throw (IO.userError s!"{name}: source summary differs from real-source-{idx}/source-analysis-summary.json")
-    -- Count top-level `source-analysis-<n>.report.json` files and sum `comparedCount`
+    -- Collect top-level `source-analysis-<n>.report.json` filenames; verify count, exact set,
+    -- and `comparedCount` sum inside the single lockstep pass below (avoids parsing reports twice).
     let dirEntries ← logDir.readDir
-    let mut repFiles : Array System.FilePath := #[]
+    let mut repFileSet : Std.HashSet String := {}
     for e in dirEntries do
       if isSourceAnalysisReportName e.fileName then
-        repFiles := repFiles.push e.path
+        repFileSet := repFileSet.insert e.fileName
     let expInputs := (src.getObjValAs? Nat "inputs").toOption.getD 999999999
-    if repFiles.size != expInputs then
-      throw (IO.userError s!"{name}: source reports count {repFiles.size} != {expInputs}")
+    if repFileSet.size != expInputs then
+      throw (IO.userError s!"{name}: source reports count {repFileSet.size} != {expInputs}")
     let mut repCmpSum : Nat := 0
-    for rp in repFiles do
-      let rj ← readFileStrict rp
-      repCmpSum := repCmpSum + parseNatField rj "comparedCount"
-    if repCmpSum != parseNatField src "comparedBodies" then
-      throw (IO.userError s!"{name}: source report comparedCount sum {repCmpSum} != {parseNatField src "comparedBodies"}")
+    let mut seenRepFiles : Std.HashSet String := {}
     -- Lockstep constant-memory verification of manifest + observations against saved reports
+    -- in small 4-way parallel batches (preserves exact order and every check).
     let manCur ← openJsonArrayCursor (intervalDir / name / "interval-manifest.json") "inputs"
     let obsCur ← openJsonArrayCursor (intervalDir / name / "interval-observations.json") "inputs"
     let mut tot : ComparisonEvidence := {}
     let mut succeededCount : Nat := 0
     repeat do
-      let some expRow ← manCur.nextJson? | break
-      let outside ← IO.ofExcept (validateExclusionRows expRow)
-      let chk ← IO.ofExcept (reqStr expRow "checker" name)
-      if chk == "failed" then
-        if !outside.isEmpty then throw (IO.userError s!"{name}: unchecked input has exclusions")
-        continue
-      if chk != "succeeded" then throw (IO.userError s!"{name}: invalid checker status '{chk}'")
-      let num := succeededCount
-      succeededCount := succeededCount + 1
-      let some obsRow ← obsCur.nextJson? | throw (IO.userError s!"{name}: observations ended early at {num}")
-      let expInp ← IO.ofExcept (reqStr expRow "input" name)
-      if (obsRow.getObjValAs? String "name").toOption != some expInp then
-        throw (IO.userError s!"{name}: observation order differs at {expInp}")
-      let stem := s!"source-analysis-{num}"
-      let repPath := logDir / s!"{stem}.report.json"
-      let rep ←
-        if !outside.isEmpty then
-          let r ← readFileStrict repPath
-          if (r.getObjValAs? String "kind").toOption != some "source-analysis-with-exclusions" then
-            throw (IO.userError s!"{name}: expected source-analysis-with-exclusions")
-          let nDefs := ((expRow.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[]).size
-          let expChildren : Array String := (Array.range (nDefs - outside.size)).map fun i => s!"{stem}-definition-{i}.report.json"
-          let actChildren ← IO.ofExcept ((← IO.ofExcept (reqArr r "definitionReports" name)).mapM (·.getStr?))
-          if actChildren != expChildren then
-            throw (IO.userError s!"{name}: source definition reports differ")
-          for ch in expChildren do
-            let _ ← readIntervalReport (logDir / ch)
-          pure r
-        else
-          readIntervalReport repPath
-      let repInp0 := ((rep.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]).getD 0 Json.null
-      let rCounts ← IO.ofExcept (reqField expRow "counts" name)
-      let expCmp := parseNatField rCounts "analyzedBodies" - parseNatField rCounts "excludedBodies"
-      if (rep.getObjValAs? Bool "matched").toOption != some true ||
-         (repInp0.getObjValAs? String "name").toOption != some expInp ||
-         canonical ((repInp0.getObjVal? "manifest").toOption.getD Json.null) != canonical ((expRow.getObjVal? "manifest").toOption.getD Json.null) ||
-         parseNatField rep "comparedCount" != expCmp then
-        throw (IO.userError s!"{name}: source report/manifest differs at {expInp}")
-      let ev ← IO.ofExcept (computeComparisonEvidence expRow rep obsRow)
-      tot := {
-        nonBottomInformativeBodies := tot.nonBottomInformativeBodies + ev.nonBottomInformativeBodies
-        informativeBottomBodies := tot.informativeBottomBodies + ev.informativeBottomBodies
-        nonTopIndependentInputs := tot.nonTopIndependentInputs + ev.nonTopIndependentInputs
-        userWarnings := tot.userWarnings + ev.userWarnings
-        bodyReturns := tot.bodyReturns.add ev.bodyReturns
-        independentReturns := tot.independentReturns.add ev.independentReturns
-      }
-    if expInputs != succeededCount then
-      throw (IO.userError s!"{name}: source input count differs ({expInputs} != {succeededCount})")
+      let mut rawBatch : Array ByteArray := #[]
+      for _ in [:16] do
+        match ← manCur.nextRaw? with
+        | some raw => rawBatch := rawBatch.push raw
+        | none => break
+      if rawBatch.isEmpty then break
+      let parseManTasks : Array (IO Json) := rawBatch.map fun raw => do
+        let txt ← match String.fromUTF8? raw with
+          | some s => pure s
+          | none => throw (IO.userError s!"{name}: invalid UTF-8 in interval-manifest.json")
+        IO.ofExcept (parseStrict txt)
+      let expRows ← runParallel 4 parseManTasks
+      let mut workBatch : Array (Nat × Json × Array Json × ByteArray) := #[]
+      for expRow in expRows do
+        let outside ← IO.ofExcept (validateExclusionRows expRow)
+        let chk ← IO.ofExcept (reqStr expRow "checker" name)
+        if chk == "failed" then
+          if !outside.isEmpty then throw (IO.userError s!"{name}: unchecked input has exclusions")
+          continue
+        if chk != "succeeded" then throw (IO.userError s!"{name}: invalid checker status '{chk}'")
+        let num := succeededCount
+        succeededCount := succeededCount + 1
+        let some obsRaw ← obsCur.nextRaw? | throw (IO.userError s!"{name}: observations ended early at {num}")
+        let repFileName := s!"source-analysis-{num}.report.json"
+        seenRepFiles := seenRepFiles.insert repFileName
+        workBatch := workBatch.push (num, expRow, outside, obsRaw)
+      let verifyTasks : Array (IO (Nat × ComparisonEvidence)) := workBatch.map fun (num, expRow, outside, obsRaw) => do
+        let obsTxt ← match String.fromUTF8? obsRaw with
+          | some s => pure s
+          | none => throw (IO.userError s!"{name}: invalid UTF-8 in interval-observations.json")
+        let obsRow ← IO.ofExcept (parseStrict obsTxt)
+        let expInp ← IO.ofExcept (reqStr expRow "input" name)
+        if (obsRow.getObjValAs? String "name").toOption != some expInp then
+          throw (IO.userError s!"{name}: observation order differs at {expInp}")
+        let stem := s!"source-analysis-{num}"
+        let repPath := logDir / s!"{stem}.report.json"
+        let rep ←
+          if !outside.isEmpty then
+            let r ← readFileStrict repPath
+            if (r.getObjValAs? String "kind").toOption != some "source-analysis-with-exclusions" then
+              throw (IO.userError s!"{name}: expected source-analysis-with-exclusions")
+            let nDefs := ((expRow.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[]).size
+            let expChildren : Array String := (Array.range (nDefs - outside.size)).map fun i => s!"{stem}-definition-{i}.report.json"
+            let actChildren ← IO.ofExcept ((← IO.ofExcept (reqArr r "definitionReports" name)).mapM (·.getStr?))
+            if actChildren != expChildren then
+              throw (IO.userError s!"{name}: source definition reports differ")
+            for ch in expChildren do
+              let _ ← readIntervalReport (logDir / ch)
+            pure r
+          else
+            readIntervalReport repPath
+        let cmpN := parseNatField rep "comparedCount"
+        let repInp0 := ((rep.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]).getD 0 Json.null
+        let rCounts ← IO.ofExcept (reqField expRow "counts" name)
+        let expCmp := parseNatField rCounts "analyzedBodies" - parseNatField rCounts "excludedBodies"
+        if (rep.getObjValAs? Bool "matched").toOption != some true ||
+           (repInp0.getObjValAs? String "name").toOption != some expInp ||
+           canonical ((repInp0.getObjVal? "manifest").toOption.getD Json.null) != canonical ((expRow.getObjVal? "manifest").toOption.getD Json.null) ||
+           cmpN != expCmp then
+          throw (IO.userError s!"{name}: source report/manifest differs at {expInp}")
+        let ev ← IO.ofExcept (computeComparisonEvidence expRow rep obsRow)
+        return (cmpN, ev)
+      let batchRes ← runParallel 4 verifyTasks
+      for (cmpN, ev) in batchRes do
+        repCmpSum := repCmpSum + cmpN
+        tot := {
+          nonBottomInformativeBodies := tot.nonBottomInformativeBodies + ev.nonBottomInformativeBodies
+          informativeBottomBodies := tot.informativeBottomBodies + ev.informativeBottomBodies
+          nonTopIndependentInputs := tot.nonTopIndependentInputs + ev.nonTopIndependentInputs
+          userWarnings := tot.userWarnings + ev.userWarnings
+          bodyReturns := tot.bodyReturns.add ev.bodyReturns
+          independentReturns := tot.independentReturns.add ev.independentReturns
+        }
+    if expInputs != succeededCount || seenRepFiles.size != repFileSet.size ||
+       !repFileSet.toList.all (seenRepFiles.contains ·) then
+      throw (IO.userError s!"{name}: source input count differs ({expInputs} != {succeededCount}) or report filename mismatch")
+    if repCmpSum != parseNatField src "comparedBodies" then
+      throw (IO.userError s!"{name}: source report comparedCount sum {repCmpSum} != {parseNatField src "comparedBodies"}")
     if (← obsCur.nextJson?).isSome then
       throw (IO.userError s!"{name}: extra source observation")
     evidences := evidences.push tot
