@@ -89,14 +89,14 @@ def registry : List (List PreparedLeaf) := samples.map fun (_, l) =>
   | .closed | .lengthNonnegative => [l]
   | _ => (candidates l.lemma l.arguments).map fun p => {l with predicate := p, references := []}
 
-theorem registry_100 : registry.map List.length = [1,1,7,2,22,1,1,16,30,1,6,12] ∧
-    registry.flatten.length = 100 ∧ registry.flatten.all (PreparedLeaf.checkRaw []) = true := by decide
+theorem registry_101 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12] ∧
+    registry.flatten.length = 101 ∧ registry.flatten.all (PreparedLeaf.checkRaw []) = true := by decide
 
--- 100行の具体検査と、任意の置換像での意味を同じ葉について合成する。
+-- 101行の具体検査と、任意の置換像での意味を同じ葉について合成する。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     ∀ l ∈ registry.flatten, (predBind ν l.predicate).interpret η = true := by
   intro l hl
-  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_100.2.2) l hl) ν η (by simp)
+  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_101.2.2) l hl) ν η (by simp)
 
 -- Floatの順序の否定は、eq/neの補則の表へ紛れ込ませない。
 example : PreparedLeaf.checkRaw []

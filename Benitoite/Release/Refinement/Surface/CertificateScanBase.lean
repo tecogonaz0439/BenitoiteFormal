@@ -79,6 +79,20 @@ def Draft.after (prior later : Draft) : Draft :=
 def Draft.afterJoins (prior later : Draft) : Draft :=
   prior.and (later.withDependencies prior.pendingJoins)
 
+/-- 条件の位置の版を構造的な証明書で組めずに戻った照会（`andSubtype`・`andFalse`・版の事実の `branchFact`）の
+保留の鍵。版の型と事実は、これらの答えで変わる。 -/
+def Draft.versionKeys (draft : Draft) : List Key :=
+  draft.pendingKeys.filter fun key => draft.obligations.any fun (k, o) =>
+    k == key && (o == .andSubtype || o == .andFalse || o == .branchFact)
+
+/-- 条件の版の事実を読む後続の照会に、条件の戻りの照会の鍵を付ける。 -/
+def Draft.afterVersions (prior later : Draft) : Draft :=
+  prior.and (later.withDependencies prior.versionKeys)
+
+/-- 条件の合流の鍵と、条件の版の戻りの照会の鍵を、後続の照会に付ける。 -/
+def Draft.afterCondition (prior later : Draft) : Draft :=
+  prior.and (later.withDependencies (prior.pendingJoins ++ prior.versionKeys))
+
 inductive Progress where
   | checked
   | pending

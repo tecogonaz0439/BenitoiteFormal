@@ -61,6 +61,18 @@ theorem boolean_apart_at (t : Term) (b : Bool)
   rename_i v
   cases v <;> cases b <;> rfl
 
+/-- 真偽の比較の網羅。`observeAs` は Boolean の sort で常に真偽の観測を返すので、
+同じ項は `true` か `false` のどちらかに等しい。 -/
+theorem boolean_exhaust_at (t : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
+    (predBind ν (.or (.compare .boolean .eq t (.boolean true))
+      (.compare .boolean .eq t (.boolean false)))).interpret η = true := by
+  have hs := observeAs_sort η .boolean (termBind ν t)
+  simp only [predBind, Pred.interpret, Pred.atomValue]
+  cases ho : observeAs η .boolean (termBind ν t) <;>
+    simp only [ho, Observation.sort] at hs <;> try contradiction
+  rename_i v
+  cases v <;> rfl
+
 theorem characterCode_projection (t : Term) (η : ObservationEnvModel) :
     integerAs η (.measure .characterCode t) =
       match observeAs η .character t with | .character c => (c.toNat : Int) | _ => 0 := by

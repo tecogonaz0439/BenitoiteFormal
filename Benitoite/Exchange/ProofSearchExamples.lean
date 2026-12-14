@@ -1,3 +1,4 @@
+import Benitoite.Exchange.ProofAnswerData
 import Benitoite.Exchange.RefinedJson
 import Benitoite.Release.Refinement.Surface.CertificateScan
 
@@ -174,6 +175,41 @@ private def declinedRequired : CertificateScan.Draft :=
   | [row] => (row.evidence matches .declined) && declinedRequired.pendingKeys.isEmpty &&
       declinedRequired.progress == .failed
   | _ => false
+
+-- 構造的な証明書を組めないときの戻りの照会（条件の位置の版の部分型と偽・真の子）は、
+-- `.andSubtype`・`.andFalse` の印を持つ。外の証明書が無く探索の手数が尽きれば保留、
+-- 上限を超える証明書が供給されれば打ち切りになり、どちらも印を義務に残す。
+private def versionFallback (obligation : CertificateScan.Obligation) (supplied : Bool) :
+    CertificateScan.Draft :=
+  let answer : List Nat → Nat → Option CheckSubtyping.ExchangeCertificate := fun path index =>
+    if supplied && path == [0, 3] && index == 0 then some suppliedBranch else none
+  let proof := CertificateScan.taggedProofWith
+    {searchLimit := 1, logic := answer, obligation} countedPremises [0, 3] 0 countedGoal
+  CertificateScan.proofDraft [some bool, some bool] proof 1 countedPremises countedGoal
+
+#guard [CertificateScan.Obligation.andSubtype, .andFalse].all fun obligation =>
+  let key : CertificateScan.Key := ⟨[0, 3], 0⟩
+  let pending := versionFallback obligation false
+  let stopped := versionFallback obligation true
+  pending.progress == .pending && pending.pendingKeys == [key] &&
+    pending.obligations.contains (key, obligation) &&
+  stopped.progress == .stopped && stopped.pendingKeys.isEmpty &&
+    stopped.obligations.contains (key, obligation) &&
+    (match stopped.observations with
+      | [row] => (row.evidence matches .stopped (some .stepsExhausted))
+      | _ => false)
+
+-- 比較用の上限で打ち切った戻りの照会は、発行時の観測の義務が `andSubtype`・`andFalse` なら
+-- 任意の義務の打ち切りとして扱い（`optionalComparisonStop`）、`required` なら扱わない。
+private def comparisonStop (obligation : String) : Bool :=
+  let query := Json.mkObj [("comparisonLimit", toJson (8 : Nat))]
+  let entry : ProofQueries.Entry := {key := ⟨[0, 3], 0⟩, candidate := ⟨.related, true, true⟩, query := query}
+  let answer : ProofAnswerData.Answer := ⟨entry, "stopped", some "stepsExhausted", some 8, .ok none⟩
+  let report : ProofQueries.Report := {observations := #[Json.mkObj [("query", query),
+    ("obligation", toJson obligation)]]}
+  ProofAnswerData.optionalComparisonStop report answer
+
+#guard comparisonStop "andSubtype" && comparisonStop "andFalse" && !comparisonStop "required"
 
 private def wideSearch (limit : Nat) : Def :=
   let repeated := Pred.or (flag 2) (flag 2)

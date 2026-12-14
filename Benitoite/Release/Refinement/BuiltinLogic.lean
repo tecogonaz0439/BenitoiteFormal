@@ -191,8 +191,13 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     obtain ⟨m, _, rfl⟩ := List.mem_map.mp hp
     exact measure_nonnegative_at m t ν η
   · rename_i t
-    obtain ⟨b, _, rfl⟩ := List.mem_map.mp hp
-    exact boolean_apart_at t b ν η
+    rcases List.mem_append.mp hp with hp | hp
+    · obtain ⟨b, _, rfl⟩ := List.mem_map.mp hp
+      exact boolean_apart_at t b ν η
+    · have he : p = .or (.compare .boolean .eq t (.boolean true))
+          (.compare .boolean .eq t (.boolean false)) := by simpa using hp
+      rw [he]
+      exact boolean_exhaust_at t ν η
   · rename_i a b
     rcases List.mem_append.mp hp with hp | hp
     · obtain ⟨s, hs, hp⟩ := List.mem_flatMap.mp hp

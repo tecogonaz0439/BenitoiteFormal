@@ -186,8 +186,9 @@ def measuredCandidates (a b : Term) : List Pred :=
 def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   match lemma, arguments with
   | .measureNonnegative, [t] => measures.map fun m => .le (.integer 0) (.measure m t)
-  | .booleanApart, [t] => [false,true].map fun b =>
-      .not (.and (.compare .boolean .eq t (.boolean b)) (.compare .boolean .eq t (.boolean (!b))))
+  | .booleanApart, [t] => ([false,true].map fun b =>
+      .not (.and (.compare .boolean .eq t (.boolean b)) (.compare .boolean .eq t (.boolean (!b))))) ++
+      [.or (.compare .boolean .eq t (.boolean true)) (.compare .boolean .eq t (.boolean false))]
   | .compareComplement, [a,b] =>
       (scalarSorts.flatMap fun s =>
         [implies (.not (.compare s .eq a b)) (.compare s .ne a b),

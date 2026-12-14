@@ -29107,7 +29107,7 @@
     },
     {
       "group": "golden",
-      "name": "testdata/types/refinement-exit-or-step-limit.bnt",
+      "name": "testdata/types/refinement-exit-or-long.bnt",
       "excluded": [],
       "definitions": 3,
       "scopes": {
@@ -29122,7 +29122,7 @@
     },
     {
       "group": "golden",
-      "name": "testdata/types/refinement-e0474-exit-or-step-limit.bnt",
+      "name": "testdata/types/refinement-e0474-exit-or-facts.bnt",
       "excluded": [
         "Some(E0474)"
       ],

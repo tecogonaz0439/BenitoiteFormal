@@ -173,6 +173,28 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
             r"Draft.afterJoins (\1) (Draft.all [\2,\3,\n"
             r"            Draft.afterJoins (joins q Γ Φ (h.subtypes.drop 1)) (Draft.all [\n\4])])",
             check, flags=re.S)
+        # The branches of an if read the facts of the condition's refined versions. When a version falls back to
+        # its query, the queries of the branches depend on that pending query.
+        check = replace(2, check,
+            "Draft.afterJoins (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [",
+            "Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [")
+        check = sub(2,
+            r"Draft.all \[(rawTyEq q\.formation\.atoms [^\n]+ a),\n(\s+)"
+            r"(checkExprAt q rows Δ C Γ Φ R \.other \(child path 0\) cond t ε gc), (decide \(Ordinary t\)),\n"
+            r"(.*?)\]\n(?=\s+\| _, _ => false)",
+            lambda m: f"Draft.afterVersions ({m[3]})\n{m[2]}(Draft.all [{m[1]}, {m[4]},\n{m[5]}])\n",
+            check, flags=re.S)
+        # The right operand of a refined version reads the left facts, and the version reads the left version.
+        check = sub(2,
+            r"Draft.all \[(checkExprAt q rows Δ C Γ Φ R \.other \(child path 0\) lhs t ε gl), (decide \(Ordinary t\)),\n"
+            r"(\s+)(CertificateScan\.subtype [^\n]+),\n"
+            r"\s+(CertificateScan\.factsEntailed [^\n]+\n\s+\(facts\.map \(Pred\.shiftV 1 0\)\) \(h\.proofsAt 0\)),\n"
+            r"\s+(checkExprAt q rows Δ C Γ facts R p \(child path 1\) rhs a ε gr),\n"
+            r"\s+(checkExprAt q rows Δ C Γ Φ R p \(child path 2\) [^\n]+),\n"
+            r"\s+(CheckFormation\.declaredTy q\.formation q\.D\.core C Γ path a)\]",
+            lambda m: f"Draft.afterVersions ({m[1]})\n{m[3]}(Draft.all [{m[2]}, {m[4]},\n"
+                      f"{m[3]}Draft.after ({m[5]})\n{m[3]}  ({m[6]}),\n{m[3]}{m[7]},\n{m[3]}{m[8]}])",
+            check)
         check = sub(1,
             r"Draft.all \[joins q Γ Φ h.subtypes,\n(\s+checkBlockAt[^\n]+\n[^]]+)\]",
             r"Draft.afterJoins (joins q Γ Φ h.subtypes) (Draft.all [\n\1])", check)

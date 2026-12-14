@@ -49,8 +49,73 @@ private def booleanApart (p q : Pred) (i j count : Nat) : Option Refutation :=
       else none
   | _, _ => none
 
+private def boolEq? : NNF → Option (Term × Term × Bool)
+  | .literal (.compare .boolean .eq a b) negative => some (a, b, negative)
+  | _ => none
+
+private def eqB (a b : Term) : Pred := .compare .boolean .eq a b
+
+/-- 正の事実 `i`（`x = y`）を `target` を左に置く向きで次へ渡す。逆向きなら登録済みの補題
+`scalarOrder` の `eqSymm` で向きを替える。`k` は事実の位置と、次に足す事実の位置を受ける。 -/
+private def orient (i : Nat) (x y target : Term) (count : Nat)
+    (k : Nat → Nat → Option Refutation) : Option Refutation :=
+  if termEq x target then k i count
+  else if termEq y target then do
+    let r ← k count (count + 1)
+    pure (.builtin ⟨BuiltinSchema.implies (eqB x y) (eqB y x), .scalarOrder, [x, y, y], []⟩
+      (.cases (.consume (.closeAtom i count)) (.consume r)))
+  else none
+
+/-- 否定の事実 `n`（`s = u`）を、`a` と `s` を結ぶ正の事実 `i1` と `a` と `u` を結ぶ正の事実 `i2` から
+`eqTrans` で閉じる（`v = t` の前提と `v = true` から `true = t` を出す形）。 -/
+private def chain (count n : Nat) (s u a : Term) (i1 : Nat) (x1 y1 : Term) (i2 : Nat) (x2 y2 : Term) :
+    Option Refutation :=
+  orient i1 x1 y1 s count fun j1 c1 =>
+    orient i2 x2 y2 a c1 fun j2 c2 =>
+      some (.builtin ⟨BuiltinSchema.implies (.and (eqB s a) (eqB a u)) (eqB s u), .scalarOrder, [s, a, u], []⟩
+        (.cases (.cases (.consume (.closeAtom j1 c2)) (.consume (.closeAtom j2 c2)))
+          (.consume (.closeAtom c2 n))))
+
+private def other (x y t : Term) : Option Term :=
+  if termEq x t then some y else if termEq y t then some x else none
+
+private def isConstant : Term → Bool
+  | .boolean _ => true
+  | _ => false
+
+/-- 真偽の等号だけで閉じる。否定の事実 `s = u` を、共通の項を持つ二つの正の事実の `eqTrans` で閉じるか、
+否定の事実 `a = d`（`d` は定数）があれば、`a` の網羅（`booleanApart` の候補 `a = true or a = false`）で
+場合を分け、`a = d` の枝はその否定の事実で、`a = !d` の枝はその事実を足した `eqTrans` で閉じる。
+探索は一段だけである。 -/
+private def booleanChain (facts : List NNF) : Option Refutation :=
+  let count := facts.length
+  let eqs := facts.zipIdx.filterMap fun (f, i) => (boolEq? f).map fun (a, b, neg) => (i, a, b, neg)
+  let negs := eqs.filter fun e => e.2.2.2
+  let direct (pos : List (Nat × Term × Term × Bool)) (next n : Nat) (s u : Term) : Option Refutation :=
+    pos.findSome? fun (i1, x1, y1, _) => (other x1 y1 s).bind fun a =>
+      if isConstant a && isConstant s then none else
+      pos.findSome? fun (i2, x2, y2, _) =>
+        if i2 == i1 then none else
+        match other x2 y2 a with
+        | some w => if termEq w u then chain next n s u a i1 x1 y1 i2 x2 y2 else none
+        | none => none
+  let pos := eqs.filter fun e => !e.2.2.2
+  let plain := negs.findSome? fun (n, s, u, _) => direct pos count n s u
+  plain.orElse fun _ => negs.findSome? fun (m, a, d, _) =>
+    match d with
+    | .boolean d =>
+      if isConstant a then none else
+      let c := !d
+      let pos' := pos ++ [(count, a, .boolean c, false)]
+      (negs.findSome? fun (n, s, u, _) => if n == m then none else direct pos' (count + 1) n s u).map
+        fun close =>
+          let hit := Refutation.consume (.closeAtom count m)
+          .builtin ⟨.or (eqB a (.boolean true)) (eqB a (.boolean false)), .booleanApart, [a], []⟩
+            (if c then .cases (.consume close) hit else .cases hit (.consume close))
+    | _ => none
+
 /-- 位置 `j` に足した事実で枝を閉じる。同じ原子の肯定と否定、閉じた原子、真偽の相異、
-符号の逆の二つの一次の事実の和だけを調べる（探索はしない）。 -/
+真偽の等号の一段の連鎖（`booleanChain`）、符号の逆の二つの一次の事実の和だけを調べる。 -/
 private def closeWith (n : Nat) (facts : List NNF) (j : Nat) : Option Refutation :=
   let count := facts.length
   match facts[j]? with
@@ -69,7 +134,7 @@ private def closeWith (n : Nat) (facts : List NNF) (j : Nat) : Option Refutation
     let boolean := if negative then none else facts.zipIdx.findSome? fun (f, i) => match f with
       | .literal q false => if i != j then booleanApart q p i j count else none
       | _ => none
-    pair.orElse fun _ => closed.orElse fun _ => boolean
+    pair.orElse fun _ => closed.orElse fun _ => boolean.orElse fun _ => booleanChain facts
   | some (.linear _) =>
     if CertificateKernel.closeLinear facts j then some (.closeLinear j) else
     facts.zipIdx.findSome? fun (f, i) => match f with
