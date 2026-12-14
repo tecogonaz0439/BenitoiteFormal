@@ -25,6 +25,24 @@ def versionPred (left : Pred) (facts : List Pred) : Pred :=
 def andLeft : Pred := .not (boolCond (.var 0) true)
 def orLeft : Pred := boolCond (.var 0) true
 
+/-- 否定。`not Q` の否定は `Q` にする。 -/
+def negateFact : Pred → Pred
+  | .not q => q
+  | q => .not q
+
+/-- 篩 `p` を値 `value` で開いた事実。比較の型付けの規則が付ける同値の篩
+`(v = true and P) or (not (v = true) and not P)`（`predicateIff (boolCond (var 0) true) P`）は、
+極性で簡約して真なら `P`、偽なら `P` の否定（`negateFact`）にする。そのほかは `p.open value` である。
+事実の列の形は規則が縛らず、簡約した事実も前提から導けることを証明書で示す。 -/
+def openFact (p : Pred) (value : Bool) : Pred :=
+  match p with
+  | .or (.and a body) (.and (.not a') (.not body')) =>
+      if predEq a orLeft && predEq a' orLeft && predEq body body' then
+        let opened := body.open (.boolean value)
+        if value then opened else negateFact opened
+      else p.open (.boolean value)
+  | _ => p.open (.boolean value)
+
 /-- 反証の作業の項目。`spine` は平らにした前提の残り（`Pred.ofConjuncts` の右に入れ子の連言）である。 -/
 private inductive Item where
   | node (formula : NNF) (keep : Bool)
@@ -114,8 +132,33 @@ private def booleanChain (facts : List NNF) : Option Refutation :=
             (if c then .cases (.consume close) hit else .cases hit (.consume close))
     | _ => none
 
+private def neB (a b : Term) : Pred := .compare .boolean .ne a b
+
+/-- 真偽の `<>` の事実を、登録済みの補題 `compareComplement` で等号の形に替えてから `booleanChain` で閉じる。
+正の `a <> b` には否定の `a = b` を、否定の `a <> b` には正の `a = b` を足す（補題の葉の `cases` の
+片方は元の事実で閉じる）。 -/
+private def booleanNe (facts : List NNF) : Option Refutation :=
+  let nes := facts.zipIdx.filterMap fun (f, i) => match f with
+    | .literal (.compare .boolean .ne a b) negative => some (i, a, b, negative)
+    | _ => none
+  go nes facts
+where
+  go : List (Nat × Term × Term × Bool) → List NNF → Option Refutation
+    | [], facts => booleanChain facts
+    | (i, a, b, false) :: rest, facts =>
+        let count := facts.length
+        (go rest (facts ++ [.literal (eqB a b) true])).map fun r =>
+          .builtin ⟨BuiltinSchema.implies (neB a b) (.not (eqB a b)), .compareComplement, [a, b], []⟩
+            (.cases (.consume (.closeAtom i count)) (.consume r))
+    | (i, a, b, true) :: rest, facts =>
+        let count := facts.length
+        (go rest (facts ++ [.literal (eqB a b) false])).map fun r =>
+          .builtin ⟨BuiltinSchema.implies (.not (eqB a b)) (neB a b), .compareComplement, [a, b], []⟩
+            (.cases (.consume r) (.consume (.closeAtom count i)))
+
 /-- 位置 `j` に足した事実で枝を閉じる。同じ原子の肯定と否定、閉じた原子、真偽の相異、
-真偽の等号の一段の連鎖（`booleanChain`）、符号の逆の二つの一次の事実の和だけを調べる。 -/
+真偽の等号の一段の連鎖（`booleanChain`。真偽の `<>` は `booleanNe` で等号に替える）、
+一つの一次の事実の矛盾、符号の逆の二つの一次の事実の和だけを調べる。 -/
 private def closeWith (n : Nat) (facts : List NNF) (j : Nat) : Option Refutation :=
   let count := facts.length
   match facts[j]? with
@@ -134,7 +177,7 @@ private def closeWith (n : Nat) (facts : List NNF) (j : Nat) : Option Refutation
     let boolean := if negative then none else facts.zipIdx.findSome? fun (f, i) => match f with
       | .literal q false => if i != j then booleanApart q p i j count else none
       | _ => none
-    pair.orElse fun _ => closed.orElse fun _ => boolean.orElse fun _ => booleanChain facts
+    pair.orElse fun _ => closed.orElse fun _ => boolean.orElse fun _ => booleanNe facts
   | some (.linear _) =>
     if CertificateKernel.closeLinear facts j then some (.closeLinear j) else
     facts.zipIdx.findSome? fun (f, i) => match f with
@@ -203,6 +246,14 @@ def versionFact (left : Pred) (value : Bool) (premises : List Pred) (goal : Pred
   let refutation ← refuteWith (fun p => predEq p left || predEq p cond) (left :: ps.drop (i+1)) goal
   let c := discards i (.cases refutation (.use 0))
   if CertificateKernel.check (Pred.ofConjuncts premises) goal c then some (structural c) else none
+
+/-- 葉の事実（条件の篩を値で開いた事実）。前提のうち条件の値の自己の事実 `sources` の項と
+`boolCond (var 0) value` だけを残す反証で閉じる。 -/
+def leafFact (sources : List Pred) (value : Bool) (premises : List Pred) (goal : Pred) :
+    Option LogicCertificate :=
+  let cond := boolCond (.var 0) value
+  let kept := sources.flatMap Pred.conjuncts
+  (refuteWith (fun p => predEq p cond || kept.any (predEq p)) premises goal).map structural
 
 /-- 前提を使わずに閉じる結論（`false`・`true` を版の篩で開いた述語）。 -/
 def closedVersion (premises : List Pred) (goal : Pred) : Option LogicCertificate :=

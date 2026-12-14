@@ -527,9 +527,11 @@ elab "#expected_branch_result " label:str "(" e:term ")" : command => do
 
 /-! ### (A) property_library "if expression"・"else if expression" -/
 
-#guard expected_branch% "(A if) 拒否（証明書なし）" (obligationRejected false [("expression", ifExprDef)])
+-- (A) の二つは、真の枝の事実が比較そのもの（比較の同値の篩を極性で簡約して開いた事実）なので、
+-- 推論の自前の探索が証明書なしで示して受理する。
+#guard expected_branch% "(A if) 受理（証明書なし）" (accepted false [("expression", ifExprDef)])
 #guard expected_branch% "(A if) 受理（証明書あり）" (accepted true [("expression", ifExprDef)])
-#guard expected_branch% "(A else if) 拒否（証明書なし）" (obligationRejected false [("expression", elseIfExprDef)])
+#guard expected_branch% "(A else if) 受理（証明書なし）" (accepted false [("expression", elseIfExprDef)])
 #guard expected_branch% "(A else if) 受理（証明書あり）" (accepted true [("expression", elseIfExprDef)])
 #guard expected_branch% "(A 対照 偽の枝) 拒否" (proofRejected [("expression", ifExprElseDef)])
 #guard expected_branch% "条件から非負の事実を得られない if を拒否" (proofRejected [("f", ifNoFactDef)])
@@ -580,7 +582,7 @@ elab "#expected_branch_result " label:str "(" e:term ")" : command => do
 
 #guard expected_branch% "引数位置の if を期待型なしに推論すると非負を示せない" (proofRejected [("need", needNonnegDef), ("f", argIfDef)])
 #guard expected_branch% "(E 対照 偽の枝) 拒否" (proofRejected [("need", needNonnegDef), ("f", argIfElseDef)])
-#guard expected_branch% "(E 束縛) 拒否（証明書なし）" (obligationRejected false [("need", needNonnegDef), ("f", argBoundDef)])
+#guard expected_branch% "(E 束縛) 受理（証明書なし）" (accepted false [("need", needNonnegDef), ("f", argBoundDef)])
 #guard expected_branch% "(E 束縛) 受理（証明書あり）" (accepted true [("need", needNonnegDef), ("f", argBoundDef)])
 
 /-! ### (F) 探り3: スロットを参照する篩の引数の位置の if -/
@@ -605,9 +607,11 @@ private def incrementLambda (ret signature : Ty) : Def :=
 
 #guard expected_branch% "(G) g の束縛の型は推論した型"
   (inferredAs [("f", lambdaDef id)] (paramCtx [int]) (lambdaExpr id) lambdaFnTy)
-#guard expected_branch% "(G 末尾) 拒否（証明書なし）" (obligationRejected false [("f", lambdaDef id)])
+-- (G) の二つは、真の枝の事実が比較そのもの（比較の同値の篩を極性で簡約して開いた事実）なので、
+-- 推論の自前の探索が証明書なしで示して受理する。
+#guard expected_branch% "(G 末尾) 受理（証明書なし）" (accepted false [("f", lambdaDef id)])
 #guard expected_branch% "(G 末尾) 受理（証明書あり）" (accepted true [("f", lambdaDef id)])
-#guard expected_branch% "(G returnE) 拒否（証明書なし）" (obligationRejected false [("f", lambdaDef (.returnE nonnegTy))])
+#guard expected_branch% "(G returnE) 受理（証明書なし）" (accepted false [("f", lambdaDef (.returnE nonnegTy))])
 #guard expected_branch% "(G returnE) 受理（証明書あり）" (accepted true [("f", lambdaDef (.returnE nonnegTy))])
 #guard expected_branch% "(G 対照 偽の枝) 拒否" (proofRejected [("f", lambdaElseDef)])
 
@@ -671,8 +675,9 @@ private def fixedBranches (trueIndex falseIndex : Nat) (joinPath : List Nat) :
   (fixedRejected leafDefs [([0,0,1,0], 1, nonnegativeProof 7 2 3)])
 #guard expected_branch% "真・偽の枝と合流の固定鍵で受理"
   ((fixedEntry branchDefs (fixedBranches 1 2 [0,0,1,0,3])).isOk)
-#guard expected_branch% "真・偽の番号だけを交換すると拒否"
-  (fixedRejected branchDefs (fixedBranches 2 1 [0,0,1,0,3]))
+-- 枝の事実は構造的な証明書で示し、`[0,0,1,0]` の鍵を読まない。真・偽の番号を交換しても受理する。
+#guard expected_branch% "真・偽の番号を交換しても、枝の事実の鍵を読まずに受理"
+  ((fixedEntry branchDefs (fixedBranches 2 1 [0,0,1,0,3])).isOk)
 #guard expected_branch% "合流の位置だけを条件の位置へ移すと拒否"
   (fixedRejected branchDefs (fixedBranches 1 2 [0,0,1,0]))
 
@@ -795,10 +800,13 @@ private def rejectedSecondDef (defs : List (String × Def))
   (rejectedSecondDef splitSpreadDefs [([0,1,1,0,1], 0, prefixLengthProof)])
 #guard expected_branch% "最初の事実を採らず、二番目の元の番号で受理"
   ((fixedEntry splitFactDefs [([0,1,1,0], 2, secondFactProof)]).isOk)
-#guard expected_branch% "二番目の番号を詰めた旧鍵を拒否"
-  (rejectedSecondDef splitFactDefs [([0,1,1,0], 1, secondFactProof)])
-#guard expected_branch% "二番目の証明書の欠落を拒否"
-  (rejectedSecondDef splitFactDefs [])
+-- 条件の二つの篩の事実は、どちらも構造的な証明書で示し、`[0,1,1,0]` の鍵を読まない。
+-- 番号を詰めた旧鍵も、証明書の欠落も受理する（元の番号で読む規則は、構造的な証明書を組めずに
+-- 照会へ戻る事実に残る）。
+#guard expected_branch% "二番目の番号を詰めた旧鍵でも、枝の事実の鍵を読まずに受理"
+  ((fixedEntry splitFactDefs [([0,1,1,0], 1, secondFactProof)]).isOk)
+#guard expected_branch% "二番目の証明書が無くても、枝の事実の鍵を読まずに受理"
+  ((fixedEntry splitFactDefs []).isOk)
 
 #print axioms splitSpreadDefs
 #print axioms prefixLengthProof

@@ -39,7 +39,7 @@ def proofDraft(s, expected):
     return sub(expected, r"(\(h\.proof 0\)|proof)\.checkAt (Γ'?|\(bindParams Γ as\)) (q\.proofSteps|limit)",
                r'proofDraft \2 \1 \3', s)
 def dropTheorems(text):
-    return sub(13, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
+    return sub(14, r"(?ms)^(?:private )?theorem .*?(?=^(?:private |def |theorem |local |mutual|end|/--|--)|\Z)", "", text)
 
 def draft_check():
     lean = """import Benitoite.Release.Refinement.Surface.CertificateScanBase\nimport Benitoite.Release.Refinement.Surface.CheckOpen
@@ -195,6 +195,12 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
             lambda m: f"Draft.afterVersions ({m[1]})\n{m[3]}(Draft.all [{m[2]}, {m[4]},\n"
                       f"{m[3]}Draft.after ({m[5]})\n{m[3]}  ({m[6]}),\n{m[3]}{m[7]},\n{m[3]}{m[8]}])",
             check)
+        # The right operand of an ordinary and/or reads the facts of the left operand. When a fact falls back to
+        # its query, the queries of the right operand depend on that pending query.
+        check = sub(2,
+            r"(CertificateScan\.factsEntailed [^\n]+\n\s+\(facts\.map \(Pred\.shiftV 1 0\)\) \(h\.proofsAt 0\)),\n\s+"
+            r"(checkExprAt q rows Δ C Γ facts R p \(child path 1\) rhs \(\.base \.boolean\) ε gr)\]",
+            lambda m: f"Draft.after ({m[1]})\n              ({m[2]})]", check)
         check = sub(1,
             r"Draft.all \[joins q Γ Φ h.subtypes,\n(\s+checkBlockAt[^\n]+\n[^]]+)\]",
             r"Draft.afterJoins (joins q Γ Φ h.subtypes) (Draft.all [\n\1])", check)
@@ -274,8 +280,6 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
             "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
         contents = sub(1, r"let subOk := LeCertificate.checkAs ([^\n]+) \|\|\n +(\(certs\.logic \(child path 3\) 0\)\.isSome)",
             r"let subDraft := subtypeDraftAs \1\n            let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || \2", contents)
-        contents = replace(1, contents, "map fun pred => pred.open (.boolean true)",
-            "map fun (pred : Pred) => pred.open (.boolean true)")
         contents = replace(1, contents, "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal",
             "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal")
         contents = replace(1, contents, "| .rejected | .unknown (some .stepsExhausted) => (certs.logic (child path 2) 0).isSome",
@@ -304,7 +308,7 @@ def draftWith (q : Check.Input) (certs : Certificates) (rows : List Bool)
   return {checker}.checkBlockAt q rows [] C Γ Φ (some a) .tail path body a e
     (CheckFinite.guide q.formation.atoms synth.guide)
 """, "{checker}", ns)
-        contents = replace(32, contents, "(certs : Certificates)", "(certs : Source)")
+        contents = replace(33, contents, "(certs : Certificates)", "(certs : Source)")
         contents += """
 
 def draft (q : Check.Input) (certs : Certificates) (rows : List Bool)

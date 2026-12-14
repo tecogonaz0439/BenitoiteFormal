@@ -844,9 +844,9 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
-              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+              (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と偽の枝の false の型として検査する（条件の位置の篩付きの and）。
         | .and lhs rhs, [gl, gr, gf] =>
           let t := h.ty 0; let facts := h.factsAt 0
@@ -864,9 +864,9 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
-              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+              (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
         | .or lhs rhs, [gl, gr, gt] =>
           let t := h.ty 0; let facts := h.factsAt 0
@@ -2037,9 +2037,9 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
-              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+              (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と偽の枝の false の型として検査する（条件の位置の篩付きの and）。
         | .and lhs rhs, [gl, gr, gf] =>
           let t := h.ty 0; let facts := h.factsAt 0
@@ -2057,9 +2057,9 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
-              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+              (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+              (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
         | .or lhs rhs, [gl, gr, gt] =>
           let t := h.ty 0; let facts := h.factsAt 0

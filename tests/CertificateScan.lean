@@ -353,14 +353,15 @@ private def replayProgram (arm : Block) : Surface.Program :=
   let one : Surface.Expr := .literal (.integer ⟨1, by decide⟩)
   let proof : CheckSubtyping.ExchangeCertificate :=
     ⟨.leaf ⟨.lt (.integer 0) (.integer 1), .closed, [], []⟩, []⟩
-  let branch := ("required", "branchFact")
+  -- 枝の事実（`guard` の篩を真で開いた `flag = true`）は、推論が構造的な証明書で示すので、
+  -- 使う・使わないにかかわらず観測にも照会にもならない。
   let cases : List (String × Block × Option CheckSubtyping.ExchangeCertificate × List (String × String)) := [
-    ("unused branch fact", .last .unit, none, [("unused", "branchFact")]),
-    ("replay requires the fact", .lastBind .bind trueFlag (.local 1), none, [branch]),
+    ("branch fact proved structurally", .last .unit, none, []),
+    ("replay requires the fact", .lastBind .bind trueFlag (.local 1), none, []),
     ("supplied proof changes premises", .lastBind .bind positive one, some proof,
-      [branch, ("undetermined", "required")]),
+      [("undetermined", "required")]),
     ("join is also pending", .lastDiscard (.ite (.local 1) (.last (.local 3)) (.last (.local 2))),
-      none, [branch, ("required", "join"), ("required", "required")])]
+      none, [("required", "join"), ("required", "required")])]
   for (label, arm, fixed, expected) in cases do
     let program := replayProgram arm
     let q := {joinInput program with
@@ -534,29 +535,51 @@ open Benitoite.Exchange Benitoite.Exchange.ProofAnswerData in
 #print axioms limitProbe
 #print axioms probePrepared
 
+/-- 期待の型の無い `if b then x else y`（`x` は正、`y` は非負）。合流の照会（義務 `join`）と、合流した型への
+枝の照会（義務 `required`）を作り、どちらを示さなくても受理する。 -/
+private def optionalJoinProgram : Surface.Program :=
+  let integer : Ty := .base .integer
+  let positive := Ty.refined integer (.lt (.integer 0) (.var 0))
+  let nonneg := Ty.refined integer (.le (.integer 0) (.var 0))
+  let probe : Surface.Def :=
+    { tparams := [], neffs := 0, names := ["b", "x", "y"], params := [.base .boolean, positive, nonneg]
+      ret := .base .unit, eff := .empty
+      body := .lastDiscard (.ite (.local 2) (.last (.local 1)) (.last (.local 0))) }
+  { defs := fun name => if name == "probe" then some probe else none
+    cons := fun _ => none }
+
+-- 必須でない照会の打ち切りの扱いを、合流の照会で確かめる。合流の照会だけを打ち切り、枝の照会は示さない答えにする。
+-- 枝の照会（必須の義務）も打ち切ると、比較の打ち切りとして失敗する。
 open Benitoite.Exchange in
 #eval show IO Unit from do
-  let program := replayProgram (.last .unit)
+  let joinKey := [0, 0, 1, 0, 3]
+  let program := optionalJoinProgram
   let q := withInheritedLimit (joinInput program) 3
   let scanned ← IO.ofExcept ((collect q program 1).mapError (·.reason))
   let report ← IO.ofExcept (report scanned 1)
-  unless report.rows.size == 6 && report.rows.all (fun entry =>
-      entry.query.getObjValAs? Nat "comparisonLimit" matches .ok 3) do
-    throw (IO.userError "expected six queries with a three-step comparison limit")
+  unless report.rows.size == 12 && report.rows.all (fun entry =>
+      entry.query.getObjValAs? Nat "comparisonLimit" matches .ok 3) &&
+      (report.rows.filter (·.key.path == joinKey)).size == 6 do
+    throw (IO.userError "expected six join and six branch queries with a three-step comparison limit")
   let basis : Basis := ⟨.null, .null, "", "", "", ⟨3, "--proof-steps"⟩, 1⟩
   let queries := roundDocument basis 1 report
   let digest ← digest (queries.pretty ++ "\n")
-  for (used, complete) in [(3, true), (2, true), (1, false), (0, false), (4, false)] do
-    let rows := report.rows.map fun entry => Json.mkObj [
-      ("path", toJson entry.key.path), ("index", toJson entry.key.index),
-      ("candidate", candidateJson entry.candidate), ("status", toJson "stopped"),
-      ("reason", toJson "comparisonStepsExhausted"), ("usedOperations", toJson (used : Nat)),
-      ("certificate", .null), ("actions", .arr #[])]
+  for (used, onlyJoin, complete) in
+      [(3, true, true), (2, true, true), (1, true, false), (0, true, false), (4, true, false), (3, false, false)] do
+    let rows := report.rows.map fun entry =>
+      let stop := !onlyJoin || entry.key.path == joinKey
+      Json.mkObj [
+        ("path", toJson entry.key.path), ("index", toJson entry.key.index),
+        ("candidate", candidateJson entry.candidate),
+        ("status", toJson (if stop then "stopped" else "unproved")),
+        ("reason", toJson (if stop then "comparisonStepsExhausted" else "handwritten unproved")),
+        ("usedOperations", toJson (if stop then used else 0)),
+        ("certificate", .null), ("actions", .arr #[])]
     let responses := Json.mkObj [("version", toJson (2 : Nat)), ("basis", toJson basis),
       ("round", toJson (1 : Nat)), ("queriesSha256", toJson digest), ("responses", .arr rows)]
     let result ← IO.ofExcept (ProofRecheck.run q probeAccept program basis [⟨queries, digest, responses⟩])
     let reason ← IO.ofExcept (result.exchange.getObjVal? "reason")
     unless result.verdict.isOk && result.complete == complete &&
         reason == (if complete then .null else toJson "comparisonStepsExhausted") do
-      throw (IO.userError s!"unexpected optional stop disposition with {used} operations")
-  IO.println "optional proof stop at limit 3: use 3 and 2 completed; use 1, 0 and 4 failed"
+      throw (IO.userError s!"unexpected optional stop disposition with {used} operations, join only {onlyJoin}")
+  IO.println "optional join stop at limit 3: use 3 and 2 completed; use 1, 0 and 4 failed; stopped required queries failed"

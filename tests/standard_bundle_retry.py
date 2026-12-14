@@ -1,4 +1,4 @@
-"""束 1・3・4 の停止した 17 照会から、元の上限で再検査する資料を作る。"""
+"""束 1・3・4 の停止した 4 照会（束 1 が 4、束 3・4 は 0）から、元の上限で再検査する資料を作る。"""
 
 import argparse
 import json
@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-BUNDLE_COUNTS = {1: 10, 3: 1, 4: 6}
+BUNDLE_COUNTS = {1: 4, 3: 0, 4: 0}
 SEARCH_LIMIT = 250_000
 
 

@@ -431,18 +431,20 @@ elab "#and_cond_result " label:str "(" e:term ")" : command => do
 
 /-! ## 証明書を渡さない入力
 
-受理した行は、証明書を渡さない入力ではどれも義務の段で断る。右辺から b への部分型と真の枝の事実の含意が、
-`true = true` の閉じた述語を含む命題の場合分けと比較の結合を要し、自動の候補が閉じない（入れ子の if と同じ）。 -/
+(i) の行は、証明書を渡さない入力では義務の段で断る。義務が比較の結合（`i < n` と長さの等式など）を要し、
+自動の候補が閉じない（入れ子の if と同じ）。(iii 対照)・(iv)・(iv 入れ子) は、真の枝の事実が比較そのもの
+（比較の同値の篩を極性で簡約して開いた事実）なので、義務の結論の各項が前提にそのまま在り、推論の自前の探索が
+証明書なしで示して受理する。 -/
 
 #guard and_cond% "(i 括弧) 拒否（証明書なし）" (obligationRejected false [("probe", atAndParenDef)])
 #guard and_cond% "(i 文) 拒否（証明書なし）" (obligationRejected false [("use", atAndStatementDef)])
 #guard and_cond% "(i 左の入れ子) 拒否（証明書なし）" (obligationRejected false [("probe", atAndLeftDef)])
 #guard and_cond% "(i 右の入れ子) 拒否（証明書なし）" (obligationRejected false [("probe", atAndRightDef)])
 #guard and_cond% "(i else if) 拒否（証明書なし）" (obligationRejected false [("probe", atAndElseIfDef)])
-#guard and_cond% "(iii 対照) and の真の枝の拒否（証明書なし）"
-  (obligationRejected false [("nonneg", nonnegDef), ("probe", nonnegAndDef)])
-#guard and_cond% "(iv) 拒否（証明書なし）" (obligationRejected false [("conjunction", conjunctionDef)])
-#guard and_cond% "(iv 入れ子) 拒否（証明書なし）" (obligationRejected false [("conjunction", conjunctionNestedDef)])
+#guard and_cond% "(iii 対照) and の真の枝の受理（証明書なし）"
+  (accepted false [("nonneg", nonnegDef), ("probe", nonnegAndDef)])
+#guard and_cond% "(iv) 受理（証明書なし）" (accepted false [("conjunction", conjunctionDef)])
+#guard and_cond% "(iv 入れ子) 受理（証明書なし）" (accepted false [("conjunction", conjunctionNestedDef)])
 
 /-! ## 受理した行の問い合わせ -/
 

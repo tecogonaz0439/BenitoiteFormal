@@ -92,12 +92,12 @@ private def checkFact (limit : Nat) (opened hasFact needsFact : Bool) : Check.Re
 private def suppliedBranch : CheckSubtyping.ExchangeCertificate :=
   ⟨.use 0, [.work .search .node, .work .search .node]⟩
 
+-- 枝の事実は、推論が条件の自己の事実と `v = value` だけから構造的な証明書で示す（`CheckStructural.leafFact`）。
+-- その証明書は手数を数えないので、同じ鍵に上限を越す交換の証明書を渡しても読まず、上限 1 で受理する。
 #guard [false, true].all fun opened =>
   let q := {input emptyProgram with logicCertificates := fun path index =>
     if path == [0, 0, 1, 0] && index == 1 then some suppliedBranch else none}
-  match CheckDeclarations.checkDef q [0, 0] (optionalFact 1 opened true false) with
-  | .error err => err.kind == .unknown && err.reason == "proof accounting stopped"
-  | .ok () => false
+  (CheckDeclarations.checkDef q [0, 0] (optionalFact 1 opened true false)).isOk
 
 private def andFalseDef (limit : Nat) (opened needsFact : Bool) : Def :=
   let d := optionalFact limit opened true needsFact
@@ -240,5 +240,15 @@ private def wideScan (limit multiplier : Nat) : Check.Result CertificateScan.Sca
       statuses low == List.replicate 6 (some .pending) &&
       statuses high == List.replicate 6 (some .checked)
   | _, _ => false
+
+/-- 反証の探索を通る照会の訪問の数。処理系の写しの単体の試験
+（`proof::propositional` の `refutation_search_count_matches_lean`）と同じ前提と結論で、
+同じ数（連言を分ける照会は 25、選言を結論にする照会は 13）を確かめる。 -/
+private def searchedPremises : List Pred :=
+  [.or (.and (flag 0) (flag 1)) (flag 2), .not (flag 2)]
+
+#guard [(Pred.and (flag 0) (flag 1), 25), (.or (flag 0) (flag 2), 13)].all fun (goal, count) =>
+  let proof := CheckPropositional.automatic 100 searchedPremises goal
+  proof.actions.length == count && (proof.result 100 searchedPremises goal).isProved
 
 end Benitoite.Release.Refinement.Surface.ProofSearchExamples

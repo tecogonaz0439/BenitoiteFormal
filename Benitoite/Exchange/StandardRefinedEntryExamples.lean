@@ -713,12 +713,14 @@ private def joinProofs (reverse : Bool) : List LogicCertificateEntry :=
   let doc ← V19.loadStandardDocument
   let branch ← IO.ofExcept (branchEntry doc)
   let report ← IO.ofExcept (queries branch)
-  require "open branches: 24 C2 rows with the expected contexts"
-    (!report.incomplete && report.errors.isEmpty && report.rows.size == 24 &&
-      report.rows.all branchQuery)
+  -- 枝の事実（`[0,2,1,0]` の番号 1・2）は、推論が条件の自己の事実と `flag = value` だけから
+  -- 構造的な証明書で示すので、照会にならない。残るのは二つの腕の照会である。
+  require "open branches: 12 C2 rows with the expected contexts"
+    (!report.incomplete && report.errors.isEmpty && report.rows.size == 12 &&
+      report.rows.all branchQuery &&
+      report.rows.all (fun (row : ProofQueries.Entry) => row.key.path != [0,2,1,0]))
   let branchKeys : List (List Nat × Nat × Option Bool) :=
-    [([0,2,1,0], 1, none), ([0,2,1,0], 2, none),
-     ([0,2,1,0,1,0,1], 0, some true), ([0,2,1,0,2,0,1], 0, some false)]
+    [([0,2,1,0,1,0,1], 0, some true), ([0,2,1,0,2,0,1], 0, some false)]
   for (path, index, arm) in branchKeys do
     let rows := report.rows.filter (fun (row : ProofQueries.Entry) =>
       row.key.path == path && row.key.index == index)

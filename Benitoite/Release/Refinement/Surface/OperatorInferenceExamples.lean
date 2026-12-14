@@ -368,21 +368,9 @@ private def branchFalseProof : Certificate :=
                                             (Refutation.closeLinear
                                               7)).consume).consume).consume.consume.consume.consume.consume.consume.consume.consume.consume).consume.consume)
 
-private def positiveLocalProof : Certificate :=
-  (Certificate.refute
-          ((Refutation.derive
-                                  (LinearStep.combine [(3, 1), (4, 1)]
-                                    { coefficients := List.replicate 5 0,
-                                      bound := -1 })
-                                  (Refutation.closeLinear 5)).consume.consume.consume.consume.cases
-                      (Refutation.builtin
-                                {
-                                  predicate :=
-                                    Pred.compare «Sort».boolean Comparison.eq (Term.boolean true) (Term.boolean true),
-                                  lemma := BuiltinLemma.closed, arguments := [], references := [] }
-                                (Refutation.closeAtom 5
-                                    2).consume).consume.consume.consume.consume).consume.consume.consume.consume.consume)
-
+/-- 真の枝の事実は比較そのもの `0 < x` である（比較の同値の篩を極性で簡約して開く）。前提は
+`[下限, 上限, 0 < x]` で、結論は前提の 2 番そのものである。 -/
+private def positiveLocalProof : Certificate := .use 2
 
 private def boolCertificates (path : List Nat) (index : Nat) : Option CheckSubtyping.ExchangeCertificate :=
   if path.reverse.take 2 = [0,1] ∧ index = 1 then some ⟨branchTrueProof,[]⟩
@@ -403,21 +391,13 @@ theorem integer_true_branch :
   refine ⟨?_,?_,?_,?_⟩
   all_goals cbv
 
+/-- 偽の枝の事実は比較の否定 `not (0 < x)` である。前提 `[下限, 上限, not (0 < x)]` と結論の否定を
+順に取り出し（連言を分ける二手を含む七手）、事実 2（`x <= 0`）と事実 3（`0 < x`）の和で矛盾を導く。
+係数の列の長さは、前提と結論の一次の鍵の数 4 である。 -/
 private def nonpositiveLocalProof : Certificate :=
-  (Certificate.refute
-          ((Refutation.builtin
-                                  {
-                                    predicate :=
-                                      (Pred.compare «Sort».boolean Comparison.eq (Term.boolean false)
-                                          (Term.boolean true)).not,
-                                    lemma := BuiltinLemma.closed, arguments := [], references := [] }
-                                  (Refutation.closeAtom 2 5).consume).consume.consume.consume.consume.cases
-                      (Refutation.derive
-                                (LinearStep.combine [(3, 1), (4, 1)]
-                                  { coefficients := List.replicate 5 0,
-                                    bound := -1 })
-                                (Refutation.closeLinear
-                                  5)).consume.consume.consume.consume).consume.consume.consume.consume.consume)
+  .refute ((Refutation.derive
+      (LinearStep.combine [(2, 1), (3, 1)] { coefficients := List.replicate 4 0, bound := -1 })
+      (Refutation.closeLinear 4)).consume.consume.consume.consume.consume.consume.consume)
 
 private def incrementProof : Certificate :=
   (Certificate.refute

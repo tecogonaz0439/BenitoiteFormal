@@ -566,20 +566,31 @@ private def branchProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : Lis
     | .rejected | .unknown (some .stepsExhausted) => if externalState c == .supplied || (certs.speculate && externalState c == .absent) then facts ++ [(goal, c)] else facts
     | .proved | .unknown _ => facts ++ [(goal, c)]) outer
 
-/-- 旧候補は外側の篩一つ、関係を付ける候補は全ての篩の連言を内側から読む。 -/
-private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
-    (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
-  if certs.bindingMode == .ordinary then
-    let goals := match t with | .refined (.base .boolean) p => [p.open (.boolean value)] | _ => []
-    branchProofs q certs Γ Φ path t value 1 goals
-  else
-    let preds := t.refinementPredicates
-    let goals := if rawTyEq q.formation.atoms t.core (.base .boolean) then
-      preds.map (·.open (.boolean value)) else []
-    branchProofs q certs Γ Φ path t value preds.length goals
-
+/-- 葉の事実の候補の幅（旧候補は外側の篩一つ、関係を付ける候補は全ての篩の数）。 -/
 private def branchWidth (certs : Source) (t : Ty) : Nat :=
   if certs.bindingMode == .ordinary then 1 else t.refinementPredicates.length
+
+/-- 旧候補は外側の篩一つ、関係を付ける候補は全ての篩の連言を内側から読む。篩は値で開き、
+比較の同値の篩は極性で簡約する（`CheckStructural.openFact`）。 -/
+private def leafGoals (q : Check.Input) (certs : Source) (t : Ty) (value : Bool) : List Pred :=
+  if certs.bindingMode == .ordinary then
+    match t with | .refined (.base .boolean) p => [CheckStructural.openFact p value] | _ => []
+  else if rawTyEq q.formation.atoms t.core (.base .boolean) then
+    t.refinementPredicates.map (CheckStructural.openFact · value) else []
+
+/-- 葉の事実。どの候補も、条件の値の自己の事実と `boolCond (var 0) value` だけを残す構造的な証明書
+（`CheckStructural.leafFact`）で示せれば、外の照会を作らない。どれかを組めなければ、従来の照会に戻す。 -/
+private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
+    (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
+  let goals := leafGoals q certs t value
+  let width := branchWidth certs t
+  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let sources := (t.shiftV 1 0).assume.map (·.open (.var 0))
+  let proof (goal : Pred) := CheckStructural.leafFact sources value premise (goal.shiftV 1 0)
+  if goals.all fun goal => (proof goal).isSome then
+    branchProofs q certs Γ Φ path t value width [] ++
+      goals.map fun goal => (goal, (proof goal).getD (CheckStructural.structural (.use 0)))
+  else branchProofs q certs Γ Φ path t value width goals
 
 /-- 条件の版の事実。版の型の篩の項 `not (v = true) or Fi`（or の版は `v = true or Gi`）を、前提の探索をせずに
 構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
@@ -978,7 +989,7 @@ mutual
             let (rt, re, rg, rfs) := match andCond? sr' with
               | some (t, f, facts, g) => (t, f, g, facts)
               | none => (sr'.type, sr'.effect, sr'.guide,
-                  sr'.type.refinementPredicates.map fun (pred : Pred) => pred.open (.boolean true))
+                  sr'.type.refinementPredicates.map fun (pred : Pred) => CheckStructural.openFact pred true)
             let facts := rf'.drop Φ.length ++ rfs
             let b := andType facts
             let pred := CheckStructural.versionPred CheckStructural.andLeft facts
@@ -1023,7 +1034,7 @@ mutual
             let (rt, re, rg, rns) := match orCond? sr2 with
               | some (t, f, facts, g) => (t, f, g, facts)
               | none => (sr2.type, sr2.effect, sr2.guide,
-                  sr2.type.refinementPredicates.map fun (r : Pred) => r.open (.boolean false))
+                  sr2.type.refinementPredicates.map fun (r : Pred) => CheckStructural.openFact r false)
             let facts := rn.drop Φ.length ++ rns
             let b := orType facts
             let orPred := CheckStructural.versionPred CheckStructural.orLeft facts
@@ -1992,20 +2003,31 @@ private def branchProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : Lis
     | .rejected | .unknown (some .stepsExhausted) => if externalState c == .supplied || (certs.speculate && externalState c == .absent) then facts ++ [(goal, c)] else facts
     | .proved | .unknown _ => facts ++ [(goal, c)]) outer
 
-/-- 旧候補は外側の篩一つ、関係を付ける候補は全ての篩の連言を内側から読む。 -/
-private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
-    (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
-  if certs.bindingMode == .ordinary then
-    let goals := match t with | .refined (.base .boolean) p => [p.open (.boolean value)] | _ => []
-    branchProofs q certs Γ Φ path t value 1 goals
-  else
-    let preds := t.refinementPredicates
-    let goals := if rawTyEq q.formation.atoms t.core (.base .boolean) then
-      preds.map (·.open (.boolean value)) else []
-    branchProofs q certs Γ Φ path t value preds.length goals
-
+/-- 葉の事実の候補の幅（旧候補は外側の篩一つ、関係を付ける候補は全ての篩の数）。 -/
 private def branchWidth (certs : Source) (t : Ty) : Nat :=
   if certs.bindingMode == .ordinary then 1 else t.refinementPredicates.length
+
+/-- 旧候補は外側の篩一つ、関係を付ける候補は全ての篩の連言を内側から読む。篩は値で開き、
+比較の同値の篩は極性で簡約する（`CheckStructural.openFact`）。 -/
+private def leafGoals (q : Check.Input) (certs : Source) (t : Ty) (value : Bool) : List Pred :=
+  if certs.bindingMode == .ordinary then
+    match t with | .refined (.base .boolean) p => [CheckStructural.openFact p value] | _ => []
+  else if rawTyEq q.formation.atoms t.core (.base .boolean) then
+    t.refinementPredicates.map (CheckStructural.openFact · value) else []
+
+/-- 葉の事実。どの候補も、条件の値の自己の事実と `boolCond (var 0) value` だけを残す構造的な証明書
+（`CheckStructural.leafFact`）で示せれば、外の照会を作らない。どれかを組めなければ、従来の照会に戻す。 -/
+private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
+    (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
+  let goals := leafGoals q certs t value
+  let width := branchWidth certs t
+  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let sources := (t.shiftV 1 0).assume.map (·.open (.var 0))
+  let proof (goal : Pred) := CheckStructural.leafFact sources value premise (goal.shiftV 1 0)
+  if goals.all fun goal => (proof goal).isSome then
+    branchProofs q certs Γ Φ path t value width [] ++
+      goals.map fun goal => (goal, (proof goal).getD (CheckStructural.structural (.use 0)))
+  else branchProofs q certs Γ Φ path t value width goals
 
 /-- 条件の版の事実。版の型の篩の項 `not (v = true) or Fi`（or の版は `v = true or Gi`）を、前提の探索をせずに
 構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
@@ -2404,7 +2426,7 @@ mutual
             let (rt, re, rg, rfs) := match andCond? sr' with
               | some (t, f, facts, g) => (t, f, g, facts)
               | none => (sr'.type, sr'.effect, sr'.guide,
-                  sr'.type.refinementPredicates.map fun (pred : Pred) => pred.open (.boolean true))
+                  sr'.type.refinementPredicates.map fun (pred : Pred) => CheckStructural.openFact pred true)
             let facts := rf'.drop Φ.length ++ rfs
             let b := andType facts
             let pred := CheckStructural.versionPred CheckStructural.andLeft facts
@@ -2449,7 +2471,7 @@ mutual
             let (rt, re, rg, rns) := match orCond? sr2 with
               | some (t, f, facts, g) => (t, f, g, facts)
               | none => (sr2.type, sr2.effect, sr2.guide,
-                  sr2.type.refinementPredicates.map fun (r : Pred) => r.open (.boolean false))
+                  sr2.type.refinementPredicates.map fun (r : Pred) => CheckStructural.openFact r false)
             let facts := rn.drop Φ.length ++ rns
             let b := orType facts
             let orPred := CheckStructural.versionPred CheckStructural.orLeft facts

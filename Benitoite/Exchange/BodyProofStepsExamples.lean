@@ -2,7 +2,7 @@ import Benitoite.Exchange.ProofRecheck
 import Benitoite.Exchange.StandardCatalog
 
 /-! 版付きの本文から元の検査と比較の検査まで、同じ本体の上限を照合する。
-枝の事実と必須の引数の証明書は、同じ問いに対して操作数と証明書を別々に変える。
+枝の中と外の必須の引数の証明書は、同じ問いに対して操作数と証明書を別々に変える。
 実装メソッドの属性は同名メソッドを持つ別の実装に適用せず、型クラスの宣言から継承しない
 （設計書 07-04「Exchange format versions」、01-12「Refinement coefficients and primitive-operation accounting」）。 -/
 namespace Benitoite.Exchange.BodyProofStepsExamples
@@ -194,14 +194,24 @@ private def checkLimits (p : Prepared) (multiplier : Nat) : IO CertificateScan.S
     ((compareP.defs "fn:1").bind (·.proofSteps) == some (if multiplier == 1 then 9000 else 90000))
   return scan
 
-private def queryAt (scan : CertificateScan.ScanResult) (path : List Nat) (index : Nat)
-    (role : CertificateScan.Obligation) : Except String CertificateScan.Query := do
-  let observations := scan.bodies.flatMap fun body => match body.outcome with
+private def queriesOf (scan : CertificateScan.ScanResult) (role : CertificateScan.Obligation) :
+    List CertificateScan.Query :=
+  scan.bodies.flatMap fun body => match body.outcome with
     | .ok draft => draft.observations.filterMap fun row =>
         if draft.obligations.contains (row.query.key, role) then some row.query else none
     | .error _ => []
-  let some query := observations.find? (fun q => q.key.path == path && q.key.index == index)
+
+private def queryAt (scan : CertificateScan.ScanResult) (path : List Nat) (index : Nat)
+    (role : CertificateScan.Obligation) : Except String CertificateScan.Query := do
+  let some query := (queriesOf scan role).find? (fun q => q.key.path == path && q.key.index == index)
     | throw s!"missing proof query: {path}, {index}"
+  return query
+
+/-- 本体の位置 `body` の下で最初の照会。 -/
+private def queryUnder (scan : CertificateScan.ScanResult) (body : List Nat)
+    (role : CertificateScan.Obligation) : Except String CertificateScan.Query := do
+  let some query := (queriesOf scan role).find? (fun q => body.isPrefixOf q.key.path)
+    | throw s!"missing proof query under: {body}"
   return query
 
 private def strict (p : Prepared) (entries : List LogicCertificateEntry) : ProofRecheck.Verdict :=
@@ -350,13 +360,32 @@ private def writeMethodCases (doc : V19.StandardDocument) (row : Json)
   let branchPath := (BodyKey.definition "fn:1").path p.input
   let argumentPath := (BodyKey.definition "fn:2").path p.input
   let methodPath := (BodyKey.method "impl:0" methodKey).path p.input
-  let branch ← IO.ofExcept (queryAt original (branchPath ++ [0]) 1 .branchFact)
+  -- 枝の真の事実（`flag` の篩を真で開いた事実）は、推論が構造的な証明書で示し、照会にならない。
+  -- 明示 9,000 の本体の上限は、枝の中の必須の引数の照会で確かめる。構造的な証明書は会計を持たないので、
+  -- 上限を一つ越える証明書は、枝の外と同じく手数の打ち切り（`proof accounting stopped`）として報告される。
+  require "the branch fact is proved by a structural certificate without a query"
+    ((queryAt original (branchPath ++ [0]) 1 .branchFact) matches .error _)
+  let branch ← IO.ofExcept (queryUnder original branchPath .required)
   let argument ← IO.ofExcept (queryAt original (argumentPath ++ [0, 1]) 0 .required)
   let methodArgument ← IO.ofExcept (queryAt original (methodPath ++ [0, 1]) 0 .required)
-  checkCertificate p branch branchPath "枝の真の事実" 9000 false
+  checkCertificate p branch branchPath "枝の中の必須の引数" 9000 true
   checkCertificate p argument argumentPath "依存関数を呼ぶ入口の必須の引数" 17000 true
   checkCertificate p methodArgument methodPath "明示属性を持つメソッドの必須の引数" 9000 false (some 90000)
-  let _ ← IO.ofExcept (prepared doc (toJson withoutAttribute))
+  -- 条件が篩付きの真偽値の `and`・`or` なら、版の事実と版の部分型も構造的な証明書で示し、照会にならない。
+  -- そうした関数でも、枝の中の必須の引数の手数の打ち切りは `proof accounting stopped`、不正な証明書は拒否である。
+  let versionDef (id : Nat) (cond : Expr) :=
+    definition id (header [("flag", condition), ("other", condition)] (some 9000))
+      (.last (.ite cond (call 3) (.last .unit))) (some 9000)
+  let versioned ← IO.ofExcept (prepared doc (toJson {fixture with definitions := fixture.definitions ++
+    [versionDef 9 (.and (.local 1) (.local 0)), versionDef 10 (.or (.local 1) (.local 0))]}))
+  let versionScan ← IO.ofExcept ((CertificateScan.collect versioned.input versioned.materials.program 1).mapError reprStr)
+  for (name, label) in [("fn:9", "and の条件の枝の中の必須の引数"), ("fn:10", "or の条件の枝の中の必須の引数")] do
+    let path := (BodyKey.definition name).path versioned.input
+    require s!"{label}: the version facts and subtypes are proved without queries"
+      ([CertificateScan.Obligation.branchFact, .andSubtype, .andFalse, .join].all fun role =>
+        !((queriesOf versionScan role).any fun (q : CertificateScan.Query) => path.isPrefixOf q.key.path))
+    let query ← IO.ofExcept (queryUnder versionScan path .required)
+    checkCertificate versioned query path label 9000 true
   for (name, input, reason) in methodCases do
     require s!"{name}: expected {reason}" (preparationError reason (prepared doc input))
     IO.println s!"{name}: {reason}"

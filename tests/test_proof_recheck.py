@@ -10,8 +10,8 @@ import sys
 import time
 
 from certificate_scan_inputs import (
-    GROUP, base, escape, finish, fn, fname, fnref, header, int_ty, integer, last, local, nonneg, pos,
-    ref, rel, ret, row, scalar_proof, tag, unit, unit_expr, unit_val, var, write_inputs,
+    GROUP, base, escape, finish, fn, fname, fnref, header, int_ty, integer, join_case, last, local, nonneg,
+    pos, ref, rel, ret, row, scalar_proof, tag, unit, unit_expr, unit_val, var, write_inputs,
 )
 
 KEY = ([0, 0, 1, 0, 0], 0)
@@ -104,7 +104,9 @@ def fixtures(root):
         fn("probe (fn:0)", header(["x", "c"], [boolean, condition], unit, steps=1),
            last(tag("ite", cond=local(0), yes=last(unit_expr), no=last(unit_expr))),
            tag("ite", cond=var(0), yes=ret(unit_val), no=ret(unit_val)))])
-    programs = [sparse, sparse_two, mixed, optional]
+    # 期待の型が篩なしなので、合流の照会（義務 join）を示せなくても受理する。
+    optional_join = join_case("optional-join", pos, nonneg, int_ty)
+    programs = [sparse, sparse_two, mixed, optional, optional_join]
     for file, extra in [
         ("corpus", programs),
         ("builtins", [dict(name=p["name"], primitives=[], effects=[], dataDecls=[]) for p in programs]),
@@ -367,29 +369,45 @@ def check(exe, root):
     assert all(r["tried"] for r in ex["tableTrials"])
     print("comparison stops: other candidate tolerated, selected candidate and unaccepted stops fail", flush=True)
 
+    # 枝の事実は、条件の自己の事実と `v = value` だけを残す構造的な証明書で示すので、照会にならない
+    # （設計書 01-12「Observation relations of value bindings and value-term substitution」）。
+    # 条件の篩が選言でも、受理し、照会の行を作らない。
     name = "optional-branch"
     ex, result, path, _ = invoke(exe, root, name, "optional-initial", 0, multiplier=1)
     assert result == {"ok": True}
+    queries_file = path / "queries.json"
+    assert not queries_file.exists() or read(queries_file)["queryRows"] == []
+    assert [o for o in ex.get("observations", []) if o["obligation"] == "branchFact"] == []
+    print("optional branch: branch facts proved structurally without queries", flush=True)
+
+    # 必須でない照会の比較の上限での打ち切りは保ち、不正な証明書は拒否する。義務 join の照会で確かめる
+    # （設計書 07-04「Properties proved」）。合流の後の枝の照会（義務 required）は示さない答えにする。
+    name = "optional-join"
+    ex, result, path, _ = invoke(exe, root, name, "optional-join-initial", 0, multiplier=1)
+    assert result == {"ok": True}
     optional_queries = read(path / "queries.json")
     optional_rows = optional_queries["queryRows"]
-    assert len(optional_rows) == 12
-    assert [o["obligation"] for o in ex["observations"] if o["status"] == "required"] == ["branchFact"] * 12
-    stops = [dict(unproved(q), status="stopped", reason="comparisonStepsExhausted",
-                  usedOperations=1) for q in optional_rows]
-    ex, result, _, certs = recheck(name, "optional-stops", 0, optional_queries, stops, multiplier=1)
+    assert len(optional_rows) == 12 and optional_rows[0]["path"] == JOIN
+    assert [o["obligation"] for o in ex["observations"] if o["status"] == "required"] == ["join", "required"] * 6
+    answers = [dict(unproved(q), status="stopped", reason="comparisonStepsExhausted",
+                    usedOperations=q["comparisonLimit"]) if q["path"] == JOIN else unproved(q)
+               for q in optional_rows]
+    stops = [a for a in answers if a["status"] == "stopped"]
+    assert len(stops) == 6
+    ex, result, _, certs = recheck(name, "optional-join-stops", 0, optional_queries, answers, multiplier=1)
     assert result == {"ok": True} and ex["stage"] == "rechecked" and ex["nextRound"] is None
-    assert len(ex["selectedBodies"]) == 1 and ex["rejectedCertificates"] == []
+    assert ex["rejectedCertificates"] == []
     assert read(certs / "certificates.json") == {"logicCertificates": []}
     fields = ("path", "index", "candidate", "status", "reason", "usedOperations")
     assert [{k: row[k] for k in fields} for row in ex["comparisonLimitExceeded"]] == [
         {k: row[k] for k in fields} for row in stops]
-    bad = [proved(optional_rows[0], tag("use", index=999)), *stops[1:]]
-    ex, result, _, _ = recheck(name, "optional-bad-proof", 1, optional_queries, bad, multiplier=1)
+    bad = [proved(optional_rows[0], tag("use", index=999)), *answers[1:]]
+    ex, result, _, _ = recheck(name, "optional-join-bad-proof", 1, optional_queries, bad, multiplier=1)
     assert result == {"ok": True} and ex["stage"] == "failed"
     assert ex["reason"] == "rejectedCertificates"
     [rejected] = ex["rejectedCertificates"]
     assert rejected["query"] == optional_rows[0] and rejected["reason"] == "malformed certificate or actions"
-    print("optional branch: 12 stops retained, invalid optional proof rejected", flush=True)
+    print("optional join: 6 stops retained, invalid optional proof rejected", flush=True)
 
     opened, _ = query("return-open", "return-open-production-initial", multiplier=10)
     replies = [proved(q) for q in opened["queryRows"]]
