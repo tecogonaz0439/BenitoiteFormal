@@ -335,17 +335,26 @@ private def probeAccept : CheckAccept.AcceptInput :=
     verify true
   IO.println "closed and open reverse joins accepted; rejected forward certificates preserved (6 each)"
 
-private def replayProgram (arm : Block) : Surface.Program :=
+private def replayProgramWith (guard : Ty) (arm : Block) : Surface.Program :=
   let integer : Ty := .base .integer
   let boolean : Ty := .base .boolean
   let probe : Surface.Def :=
     { tparams := [], neffs := 0, names := ["positive", "negative", "flag", "guard"]
       params := [.refined integer (.lt (.integer 0) (.var 0)),
-        .refined integer (.lt (.var 0) (.integer 0)), boolean,
-        .refined boolean (.compare .boolean .eq (.var 1) (.var 0))]
+        .refined integer (.lt (.var 0) (.integer 0)), boolean, guard]
       ret := .base .unit, eff := .empty, body := .last (.ifOnly (.local 0) arm) }
   { defs := fun name => if name == "probe" then some probe else none
     cons := fun _ => none }
+
+/-- 篩 `flag = v` の条件。枝の事実 `flag = true` は構造的な証明書で示す。 -/
+private def replayGuard : Ty := .refined (.base .boolean) (.compare .boolean .eq (.var 1) (.var 0))
+
+/-- 篩 `listLength([v]) = positive` の条件。枝の事実 `listLength([true]) = positive` は `v` を値に替える
+合同を要し、構造的な証明書を組めないので、照会に戻る。 -/
+private def fallbackGuard : Ty :=
+  .refined (.base .boolean) (.eq (.measure .listLength (.listValue [some (.var 0)])) (.var 3))
+
+private def replayProgram (arm : Block) : Surface.Program := replayProgramWith replayGuard arm
 
 #eval show IO Unit from do
   let positive : Ty := .refined (.base .integer) (.lt (.integer 0) (.var 0))
@@ -354,16 +363,24 @@ private def replayProgram (arm : Block) : Surface.Program :=
   let proof : CheckSubtyping.ExchangeCertificate :=
     ⟨.leaf ⟨.lt (.integer 0) (.integer 1), .closed, [], []⟩, []⟩
   -- 枝の事実（`guard` の篩を真で開いた `flag = true`）は、推論が構造的な証明書で示すので、
-  -- 使う・使わないにかかわらず観測にも照会にもならない。
-  let cases : List (String × Block × Option CheckSubtyping.ExchangeCertificate × List (String × String)) := [
-    ("branch fact proved structurally", .last .unit, none, []),
-    ("replay requires the fact", .lastBind .bind trueFlag (.local 1), none, []),
-    ("supplied proof changes premises", .lastBind .bind positive one, some proof,
+  -- 使う・使わないにかかわらず観測にも照会にもならない。構造的な証明書を組めない条件
+  -- （`fallbackGuard`）の枝の事実は照会に戻り、使わなければ `unused`、使えば `required` と観測する。
+  let lengthTrue : Ty :=
+    .refined (.list (.base .boolean)) (.eq (.measure .listLength (.var 0)) (.var 4))
+  let listTrue : Surface.Expr := .list (.base .boolean) (.cons (.literal (.boolean true)) .nil)
+  let cases : List (String × Ty × Block × Option CheckSubtyping.ExchangeCertificate × List (String × String)) := [
+    ("branch fact proved structurally", replayGuard, .last .unit, none, []),
+    ("replay requires the fact", replayGuard, .lastBind .bind trueFlag (.local 1), none, []),
+    ("supplied proof changes premises", replayGuard, .lastBind .bind positive one, some proof,
       [("undetermined", "required")]),
-    ("join is also pending", .lastDiscard (.ite (.local 1) (.last (.local 3)) (.last (.local 2))),
-      none, [("required", "join"), ("required", "required")])]
-  for (label, arm, fixed, expected) in cases do
-    let program := replayProgram arm
+    ("join is also pending", replayGuard,
+      .lastDiscard (.ite (.local 1) (.last (.local 3)) (.last (.local 2))),
+      none, [("required", "join"), ("required", "required")]),
+    ("unused fallback branch fact", fallbackGuard, .last .unit, none, [("unused", "branchFact")]),
+    ("replay requires the fallback fact", fallbackGuard, .lastBind .bind lengthTrue listTrue, none,
+      [("required", "branchFact"), ("required", "required")])]
+  for (label, guard, arm, fixed, expected) in cases do
+    let program := replayProgramWith guard arm
     let q := {joinInput program with
       fixedProofFunctions := ["probe"]
       functionSteps := fun _ => 1000

@@ -830,5 +830,51 @@ private def rejectedSecondDef (defs : List (String × Def))
 #print axioms secondFactProof
 #print axioms rejectedSecondDef
 
+/-! ## 構造的な証明書を組めずに照会へ戻る枝の事実
+
+条件の篩 `listLength([v]) = n` を値で開いた事実 `listLength([true]) = n` は、`v` を値に替える合同を
+要するので、構造的な証明書（`CheckStructural.leafFact`）を組めない。そのとき枝の事実は従来の照会
+（`branchProofs`）に戻り、採否の前の候補の番号（真の枝は 1）で証明書を読み、示せない事実を落とす。
+
+- `fallbackDefs`: `n` の篩 `listLength([true]) = n` から、検査器の既定の探索が事実を示す。番号 1 に
+  示せない証明書を渡すと読んで断り、同じ証明書を番号 2 に置くと読まずに既定の探索で受理する。
+- `unprovedDefs`: `n` に篩が無く、事実は既定の探索で示せない。証明書が無ければ事実を落とし、
+  その事実（前提の 3 番目）を `use` する本体の義務を断る。 -/
+
+private def lengthOfTrue : Pred := .eq (.measure .listLength (.listValue [some (.boolean true)])) (.var 0)
+private def lengthOfSelf : Pred := .eq (.measure .listLength (.listValue [some (.var 0)])) (.var 1)
+
+private def needLengthDef : Def :=
+  definition ["n", "xs"] [int, .refined (.list boolean) (.eq (.measure .listLength (.var 0)) (.var 1))] unit
+    (.last .unit)
+
+private def fallbackProbe (n : Ty) : List (String × Def) :=
+  [("need", needLengthDef),
+   ("probe", definition ["n", "b"] [n, .refined boolean lengthOfSelf] unit
+      (.last (.ifOnly (.local 0) (.last (call "need" [some "n", some "xs"]
+        [.local 1, .list boolean (args [.literal (.boolean true)])])))))]
+
+private def fallbackDefs : List (String × Def) := fallbackProbe (.refined int lengthOfTrue)
+private def unprovedDefs : List (String × Def) := fallbackProbe int
+
+private def fallbackProofs (fact : Option (Nat × Nat)) (use : Nat) : List (List Nat × Nat × Certificate) :=
+  (match fact with | some (i, j) => [([0,1,1,0], i, .use j)] | none => []) ++
+  [([0,1,1,0,1,0,2,1], 0, .use use)]
+
+#guard expected_branch% "照会へ戻る枝の事実を、候補の番号の証明書で受理"
+  ((fixedEntry fallbackDefs (fallbackProofs (some (1, 4)) 4)).isOk)
+#guard expected_branch% "照会へ戻る枝の事実の番号に示せない証明書を渡すと拒否"
+  (rejectedSecondDef fallbackDefs (fallbackProofs (some (1, 0)) 4))
+#guard expected_branch% "示せない証明書を別の番号へ移すと読まず、既定の探索で受理"
+  ((fixedEntry fallbackDefs (fallbackProofs (some (2, 0)) 4)).isOk)
+#guard expected_branch% "照会へ戻る示せない事実は、証明書が無ければ落として、それを使う義務を拒否"
+  (rejectedSecondDef unprovedDefs (fallbackProofs none 3))
+
+#print axioms lengthOfTrue
+#print axioms lengthOfSelf
+#print axioms needLengthDef
+#print axioms fallbackProbe
+#print axioms fallbackProofs
+
 end
 end Benitoite.Release.Refinement.Surface.ExpectedBranchEntryExamples
