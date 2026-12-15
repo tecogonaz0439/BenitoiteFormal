@@ -975,6 +975,14 @@ private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir so
   for i in [:srcInps.size] do
     let iName := (srcInps[i]!.getObjValAs? String "name").toOption.getD ""
     if !foundShift && iName.startsWith "shifts:" then shiftIdx := i; foundShift := true
+  -- Like the Python test (`next(...)` and `[-1]` raise when nothing matches), require every
+  -- mutation target to exist instead of silently mutating a fallback definition or input 0.
+  if !foundEq then throw (IO.userError "exerciseSourceIdentity: no '.arithmeticeq' definition in source corpus")
+  if !foundSrcKey then throw (IO.userError "exerciseSourceIdentity: no definition with sourceKeys in source corpus")
+  if !foundShift then throw (IO.userError "exerciseSourceIdentity: no 'shifts:' input in source corpus")
+  let (_, _, _, lastDj) := flatDefs.back!
+  if ((lastDj.getObjVal? "types" >>= (·.getArr?)).toOption.getD #[]).isEmpty then
+    throw (IO.userError "exerciseSourceIdentity: last definition has no types")
   let sourceInvalidCases : List (String × (Json → Json) × String) := [
     ("version", fun c => c.setObjVal! "traversalVersion" (toJson (2 : Nat)), "version"),
     ("type-duplicate", fun c => jModifyAt c (lastDefPath ++ [.key "types"]) fun arr =>

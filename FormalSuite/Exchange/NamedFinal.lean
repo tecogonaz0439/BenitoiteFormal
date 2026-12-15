@@ -1039,14 +1039,23 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
       if (sRep.getObjValAs? Bool "passed").toOption != some true then
         throw (IO.userError s!"named-final: surface-all shard '{e.fileName}' did not pass")
       let sRuns ← IO.ofExcept (reqArr sRep "proofRuns" e.fileName)
-      let mut sRunByKeyEntry : Std.HashMap (String × String) Json := {}
+      -- Index the strict (`original`) run of each input; like the Python reader, reject a repeated
+      -- (input, entry) pair instead of letting a later run silently replace an earlier one.
+      let strictEntry := Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
+      let mut seenRunKeys : Std.HashSet String := {}
+      let mut strictRunByKey : Std.HashMap String Json := {}
       for run in sRuns do
         let rk ← IO.ofExcept (reqField run "key" "shard proofRun")
         let rg ← IO.ofExcept (reqStr rk "group" "shard proofRun.key")
         let ri ← IO.ofExcept (reqStr rk "input" "shard proofRun.key")
         let ent ← IO.ofExcept (reqField run "entry" "shard proofRun")
-        let mode ← IO.ofExcept (reqStr ent "mode" "shard proofRun.entry")
-        sRunByKeyEntry := sRunByKeyEntry.insert (rg ++ "\x00" ++ ri, mode) run
+        let _ ← IO.ofExcept (reqStr ent "mode" "shard proofRun.entry")
+        let runKey := rg ++ "\x00" ++ ri ++ "\x00" ++ canonical ent
+        if seenRunKeys.contains runKey then
+          throw (IO.userError s!"named-final: duplicate shard proofRun for ({rg}, {ri}) entry {canonical ent}")
+        seenRunKeys := seenRunKeys.insert runKey
+        if canonical ent == canonical strictEntry then
+          strictRunByKey := strictRunByKey.insert (rg ++ "\x00" ++ ri) run
       let sInputs ← IO.ofExcept (reqArr sRep "inputs" e.fileName)
       for pos in [:sInputs.size] do
         let row := sInputs[pos]!
@@ -1072,7 +1081,7 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
           if (origObj.getObjVal? "reason").toOption != some Json.null ||
              (batchObj.getObjVal? "reason").toOption != some Json.null then
             throw (IO.userError s!"named-final: shard surface failed for ({rg}, {ri})")
-          let some origRun := sRunByKeyEntry[(pk, "program")]?
+          let some origRun := strictRunByKey[pk]?
             | throw (IO.userError s!"named-final: missing shard strict proofRun for ({rg}, {ri})")
           let origRel ← IO.ofExcept ((← IO.ofExcept (reqField origRun "final" pk)).getObjValAs? String "path")
           let origRep ← readFileStrict (sDir / origRel)
@@ -1082,10 +1091,7 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
           batchInputsAcc := batchInputsAcc + 1
           let batchRel ← match batchObj.getObjVal? "report" >>= (·.getObjValAs? String "path") with
             | .ok p => pure p
-            | .error _ =>
-              match sRunByKeyEntry[(pk, "batch")]? with
-              | some bRun => IO.ofExcept ((← IO.ofExcept (reqField bRun "final" pk)).getObjValAs? String "path")
-              | none => throw (IO.userError s!"named-final: missing shard batch report path for ({rg}, {ri})")
+            | .error _ => throw (IO.userError s!"named-final: missing shard batch report path for ({rg}, {ri})")
           let bRep ← readFileStrict (sDir / batchRel)
           batchCntAcc ← addBatchCounts batchCntAcc (← IO.ofExcept (reqField bRep "counts" pk))
           allOutcomes := allOutcomes ++ (← IO.ofExcept (reqArr bRep "outcomes" pk))

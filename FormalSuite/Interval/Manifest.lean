@@ -219,7 +219,8 @@ def checkSourceManifest (srcDir outDir intervalDiffExe : System.FilePath) : IO J
         let actBodies ← IO.ofExcept (reqArr actual "bodies" "actual")
         let actUnprod ← IO.ofExcept (reqArr actual "unproducedBodies" "actual")
         let unprodDefs ← IO.ofExcept (actUnprod.mapM (reqStr · "definition" "unproduced"))
-        let unprodClean := actUnprod.all fun u => ((u.getObjVal? "mismatches" >>= (·.getArr?)).toOption.getD #[]).isEmpty
+        let unprodMismatches ← IO.ofExcept (actUnprod.mapM (reqArr · "mismatches" "unproduced"))
+        let unprodClean := unprodMismatches.all (·.isEmpty)
         let actRootCnt ← reqCount (← IO.ofExcept (reqField actual "counts" "actual")) "inputDefinitions"
         if actName != expName || actMan != expBodies || !actBodies.isEmpty ||
            unprodDefs != expBodies || !unprodClean || actRootCnt != expRoots then
@@ -324,15 +325,15 @@ private def requireSourceEvidence (sources : Array Json) (evidences : Array Comp
     let name := sourceDirNames[i]!
     let src := sources[i]!
     let act := evidences[i]!
-    let srcNonBot := (src.getObjValAs? Nat "nonBottomInformativeBodies").toOption.getD 999999999
-    let srcUserW := (src.getObjValAs? Nat "userWarnings").toOption.getD 999999999
+    let srcNonBot ← reqCount src "nonBottomInformativeBodies"
+    let srcUserW ← reqCount src "userWarnings"
     if srcNonBot != act.nonBottomInformativeBodies then
       throw (IO.userError s!"{name}: source evidence differs: nonBottomInformativeBodies ({srcNonBot} != {act.nonBottomInformativeBodies})")
     if srcUserW != act.userWarnings then
       throw (IO.userError s!"{name}: source evidence differs: userWarnings ({srcUserW} != {act.userWarnings})")
-    if canonical ((src.getObjVal? "bodyReturns").toOption.getD Json.null) != canonical act.bodyReturns.toJson then
+    if canonical (← IO.ofExcept (reqField src "bodyReturns" name)) != canonical act.bodyReturns.toJson then
       throw (IO.userError s!"{name}: source return evidence differs: bodyReturns")
-    if canonical ((src.getObjVal? "independentReturns").toOption.getD Json.null) != canonical act.independentReturns.toJson then
+    if canonical (← IO.ofExcept (reqField src "independentReturns" name)) != canonical act.independentReturns.toJson then
       throw (IO.userError s!"{name}: source return evidence differs: independentReturns")
     if act.nonBottomInformativeBodies == 0 && act.userWarnings == 0 && act.nonTopIndependentInputs == 0 then
       throw (IO.userError s!"{name}: no non-Bottom informative body, user warning or non-Top independent input")
@@ -351,10 +352,11 @@ private def requireSourceEvidence (sources : Array Json) (evidences : Array Comp
         throw (IO.userError s!"{name}: required negative case missing: {req}")
     if absent.contains "independent" && (← reqCount src "independentCandidates") != 0 then
       throw (IO.userError s!"{name}: independent exemption has warning candidates")
-    let pStops := (src.getObjVal? "phaseStops" >>= (·.getArr?)).toOption.getD #[]
-    if absent.contains "phasePosition" && pStops.any (fun p => (p.getObjValAs? String "phase").toOption == some "discovery") then
+    let pStops ← IO.ofExcept (reqArr src "phaseStops" name)
+    let pPhases ← IO.ofExcept (pStops.mapM (reqStr · "phase" s!"{name}.phaseStops"))
+    if absent.contains "phasePosition" && pPhases.contains "discovery" then
       throw (IO.userError s!"{name}: phasePosition exemption has discovery stop")
-    let excl := (src.getObjVal? "excluded" >>= (·.getArr?)).toOption.getD #[]
+    let excl ← IO.ofExcept (reqArr src "excluded" name)
     if absent.any (fun a => negativeExclusion.contains a || negativeUnknown.contains a) && !excl.isEmpty then
       throw (IO.userError s!"{name}: exclusion exemption has excluded definitions")
     totalNonBot := totalNonBot + act.nonBottomInformativeBodies
@@ -601,7 +603,7 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
     for e in dirEntries do
       if isSourceAnalysisReportName e.fileName then
         repFileSet := repFileSet.insert e.fileName
-    let expInputs := (src.getObjValAs? Nat "inputs").toOption.getD 999999999
+    let expInputs ← reqCount src "inputs"
     if repFileSet.size != expInputs then
       throw (IO.userError s!"{name}: source reports count {repFileSet.size} != {expInputs}")
     let mut repCmpSum : Nat := 0
@@ -654,7 +656,9 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
             let r ← readFileStrict repPath
             if (r.getObjValAs? String "kind").toOption != some "source-analysis-with-exclusions" then
               throw (IO.userError s!"{name}: expected source-analysis-with-exclusions")
-            let nDefs := ((expRow.getObjVal? "definitions" >>= (·.getArr?)).toOption.getD #[]).size
+            let nDefs := (← IO.ofExcept (reqArr expRow "definitions" name)).size
+            if nDefs < outside.size then
+              throw (IO.userError s!"{name}: more exclusions ({outside.size}) than definitions ({nDefs}) at {expInp}")
             let expChildren : Array String := (Array.range (nDefs - outside.size)).map fun i => s!"{stem}-definition-{i}.report.json"
             let actChildren ← IO.ofExcept ((← IO.ofExcept (reqArr r "definitionReports" name)).mapM (·.getStr?))
             if actChildren != expChildren then
@@ -665,12 +669,18 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
           else
             readIntervalReport repPath
         let cmpN ← reqCount rep "comparedCount"
-        let repInp0 := ((rep.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]).getD 0 Json.null
+        let some repInp0 := (← IO.ofExcept (reqArr rep "inputs" name))[0]?
+          | throw (IO.userError s!"{name}: source report has no input at {expInp}")
         let rCounts ← IO.ofExcept (reqField expRow "counts" name)
-        let expCmp := (← reqCount rCounts "analyzedBodies") - (← reqCount rCounts "excludedBodies")
+        let analyzed ← reqCount rCounts "analyzedBodies"
+        let excluded ← reqCount rCounts "excludedBodies"
+        -- Python compares with signed integers; reject instead of letting `Nat` subtraction saturate at 0.
+        if excluded > analyzed then
+          throw (IO.userError s!"{name}: excludedBodies {excluded} > analyzedBodies {analyzed} at {expInp}")
+        let expCmp := analyzed - excluded
         if (rep.getObjValAs? Bool "matched").toOption != some true ||
            (repInp0.getObjValAs? String "name").toOption != some expInp ||
-           canonical ((repInp0.getObjVal? "manifest").toOption.getD Json.null) != canonical ((expRow.getObjVal? "manifest").toOption.getD Json.null) ||
+           canonical (← IO.ofExcept (reqField repInp0 "manifest" name)) != canonical (← IO.ofExcept (reqField expRow "manifest" name)) ||
            cmpN != expCmp then
           throw (IO.userError s!"{name}: source report/manifest differs at {expInp}")
         let ev ← IO.ofExcept (computeComparisonEvidence expRow rep obsRow)
@@ -701,9 +711,9 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
   let ranged ← readFileStrict (comparison / "vm" / "range" / "range-vm-summary.json")
   let shifts ← readFileStrict (comparison / "vm" / "shifts" / "shift-vm-summary.json")
   let aCmp ← reqCount arith "compared"
-  let aRuns := ((arith.getObjVal? "runs" >>= (·.getArr?)).toOption.getD #[]).size
+  let aRuns := (← IO.ofExcept (reqArr arith "runs" "vm-summary")).size
   let rCmp ← reqCount ranged "compared"
-  let rRuns := ((ranged.getObjVal? "runs" >>= (·.getArr?)).toOption.getD #[]).size
+  let rRuns := (← IO.ofExcept (reqArr ranged "runs" "range-vm-summary")).size
   if aCmp == 0 || aCmp != aRuns || rCmp == 0 || rCmp != rRuns then
     throw (IO.userError "empty VM comparison")
   if (arith.getObjValAs? Nat "excluded").toOption != some 0 ||
@@ -712,11 +722,16 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
   let sCmp ← reqCount shifts "compared"
   let sInd ← reqCount shifts "independentOnly"
   let sVmRuns ← reqCount shifts "vmRuns"
-  let sRuns := ((shifts.getObjVal? "runs" >>= (·.getArr?)).toOption.getD #[]).size
+  let sRuns := (← IO.ofExcept (reqArr shifts "runs" "shift-vm-summary")).size
   if sCmp == 0 || sInd == 0 || sCmp + sInd != sVmRuns || sVmRuns != sRuns then
     throw (IO.userError "shift comparison counts differ")
   let sExclObj ← IO.ofExcept ((← IO.ofExcept (reqField shifts "evaluationExcluded" "shifts")).getObj?)
-  let sExclSum := sExclObj.toArray.foldl (init := 0) fun acc (_, v) => acc + (v.getNat?.toOption.getD 0)
+  let mut sExclSum : Nat := 0
+  for (k, v) in sExclObj.toArray do
+    let n ← match v.getNat? with
+      | .ok n => pure n
+      | .error _ => throw (IO.userError s!"shift evaluationExcluded '{k}' is not a natural number")
+    sExclSum := sExclSum + n
   if sExclSum != sInd then
     throw (IO.userError "shift independent-only counts differ")
   -- 4d. Log (`batch3/g2`) direct call & 6-tool report hash check

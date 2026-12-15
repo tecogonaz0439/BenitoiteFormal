@@ -72,7 +72,16 @@ def zeroBodyStateJson : Json :=
 def zeroUsageJson : Json :=
   Json.mkObj [("operations", toJson "0"), ("saved", toJson "0"), ("peak", toJson "0")]
 
-private def parseNatField (j : Json) (field : String) : Nat :=
+/-- Read a decimal-string count. Like the Python reader (`int(x[field])`), a missing or
+    non-numeric field is an error rather than 0. -/
+private def parseNatField (j : Json) (field : String) : Except String Nat := do
+  let s ← reqStr j field "count"
+  match s.toNat? with
+  | some n => pure n
+  | none => throw s!"count field '{field}' is not a natural number: '{s}'"
+
+/-- Lenient read used only to build a different value for a negative probe's mutation. -/
+private def mutationNatField (j : Json) (field : String) : Nat :=
   ((j.getObjValAs? String field).toOption.bind String.toNat?).getD 0
 
 private def parseNatStr (s : String) (ctx : String) : Except String Nat :=
@@ -157,10 +166,10 @@ def parseCoverage (row : Json) : Except String Json := do
 def finishBudget (ctxBudget : Json) : Except String Json := do
   let body ← reqField ctxBudget "body" "contextBudget"
   let whole ← reqField ctxBudget "whole" "contextBudget"
-  let bSaved := parseNatField body "saved"
-  let wOps := (whole.getObjValAs? String "operations").toOption.getD "0"
-  let wSaved := parseNatField whole "saved"
-  let wPeak := (whole.getObjValAs? String "peak").toOption.getD "0"
+  let bSaved ← parseNatField body "saved"
+  let wOps ← reqStr whole "operations" "contextBudget.whole"
+  let wSaved ← parseNatField whole "saved"
+  let wPeak ← reqStr whole "peak" "contextBudget.whole"
   return Json.mkObj [
     ("body", zeroBodyStateJson),
     ("whole", Json.mkObj [
@@ -264,8 +273,8 @@ def validateCoverage (manifest : Json) (observed : Std.HashMap String Json) : Ex
     if !seen.contains nm then
       throw s!"observation outside body manifest: {nm}"
   let counts ← reqField manifest "counts" "manifest"
-  let analyzedN := parseNatField counts "analyzedBodies"
-  let notAnalyzedN := parseNatField counts "notAnalyzedBodies"
+  let analyzedN ← parseNatField counts "analyzedBodies"
+  let notAnalyzedN ← parseNatField counts "notAnalyzedBodies"
   if analyzedN != observed.size then
     throw s!"analyzed body count {analyzedN} != observed {observed.size}"
   if notAnalyzedN != rows.size - observed.size then
@@ -676,7 +685,7 @@ def compareExcluding (profile : String) (inp manifest observation : Json)
         if (ob.getObjValAs? String "coverage").toOption != some "Prepared" then
           throw s!"excluded input has stopped body {bKey}"
         let usage ← reqField ob "usage" "observed body"
-        state := state.applyBody (parseNatField usage "operations") (parseNatField usage "saved") (parseNatField usage "peak")
+        state := state.applyBody (← parseNatField usage "operations") (← parseNatField usage "saved") (← parseNatField usage "peak")
         let bUnsup := (ob.getObjValAs? Bool "unsupported").toOption.getD false
         let indUnsup := match ob.getObjVal? "independent" with
           | .ok (.arr cs) => cs.any (fun c => (c.getObjValAs? Bool "unsupported").toOption == some true)
@@ -721,8 +730,8 @@ def compareExcluding (profile : String) (inp manifest observation : Json)
       if let .ok (.arr bs) := rInp.getObjVal? "bodies" then allBodies := allBodies ++ bs
       if let .ok (.arr ps) := rInp.getObjVal? "progress" then allProgress := allProgress ++ ps
       compManifest := compManifest ++ recMan
-      totalCompared := totalCompared + parseNatField res.report "comparedCount"
-      totalInformative := totalInformative + parseNatField res.report "informativeCount"
+      totalCompared := totalCompared + (← parseNatField res.report "comparedCount")
+      totalInformative := totalInformative + (← parseNatField res.report "informativeCount")
   if defCursor != manDefs.size then throw "source module order differs in compareExcluding"
   let wholeAfter ← reqField whole "after" "manifest.whole"
   if state.toUsageJson != wholeAfter then
@@ -809,8 +818,8 @@ def compareStructure (lean manifest : Json) (observed : Std.HashMap String Json)
       let some root := observed[defName]?
         | throw s!"missing observed root for discovery stop {defName}"
       let ctxBudget ← reqField root "contextBudget" "discovery root"
-      let bodyOps := parseNatField ((ctxBudget.getObjVal? "body").toOption.getD Json.null) "operations"
-      let limBodyOps := parseNatField ((whole.getObjVal? "limits" >>= (·.getObjVal? "body")).toOption.getD Json.null) "operations"
+      let bodyOps ← parseNatField (← reqField ctxBudget "body" "discovery root.contextBudget") "operations"
+      let limBodyOps ← parseNatField (← reqField (← reqField whole "limits" "manifest.whole") "body" "manifest.whole.limits") "operations"
       if bodyOps != limBodyOps then
         throw s!"discovery stop body operations {bodyOps} != limit {limBodyOps} for {defName}"
       let expCtx := Json.mkObj [
@@ -972,13 +981,13 @@ def runNegativeProbes (profile : String) (inp report manifest observation : Json
           else if fld == "after" then
             let aft := (ex.getObjVal? "after").toOption.getD Json.null
             let w := (aft.getObjVal? "whole").toOption.getD Json.null
-            let n := parseNatField w "operations"
+            let n := mutationNatField w "operations"
             ex.setObjVal! "after" (aft.setObjVal! "whole" (w.setObjVal! "operations" (toJson (toString (n + 1)))))
           else if fld == "context" then
             let ctx := (ex.getObjVal? "context").toOption.getD Json.null
             let bud := (ctx.getObjVal? "budget").toOption.getD Json.null
             let b := (bud.getObjVal? "body").toOption.getD Json.null
-            let n := parseNatField b "peak"
+            let n := mutationNatField b "peak"
             ex.setObjVal! "context" (ctx.setObjVal! "budget" (bud.setObjVal! "body" (b.setObjVal! "peak" (toJson (toString (n + 1))))))
           else if fld == "next" then
             let ctx := (ex.getObjVal? "context").toOption.getD Json.null
@@ -1189,8 +1198,8 @@ def compareSourceDir (srcDir : System.FilePath) (label : String) (profile : Stri
             let cmp ← IO.ofExcept (runAnalyzeSingle profile merged)
             if !cmp.matched then
               throw (IO.userError s!"interval analysis mismatch on {gk}: {cmp.report.compress}")
-            let depthExcl := parseNatField cmp.report "excludedCount"
-            let phaseDepth := parseNatField cmp.report "phaseDepthCount"
+            let depthExcl ← IO.ofExcept (parseNatField cmp.report "excludedCount")
+            let phaseDepth ← IO.ofExcept (parseNatField cmp.report "phaseDepthCount")
             if depthExcl > 0 || phaseDepth > 0 then
               throw (IO.userError s!"interval analysis depth exhaustion on {gk}: excludedCount={depthExcl}, phaseDepthCount={phaseDepth}")
             pure cmp.report
@@ -1201,13 +1210,15 @@ def compareSourceDir (srcDir : System.FilePath) (label : String) (profile : Stri
           let warns ← IO.ofExcept (compareWarnings leanRow oRow mRow entries)
           evRef.modify fun e => { e with userWarnings := e.userWarnings + warns.size }
         runNegativeProbes profile merged report mRow oRow entries probedRef
+        let repCompared ← IO.ofExcept (parseNatField report "comparedCount")
+        let repInformative ← IO.ofExcept (parseNatField report "informativeCount")
         evRef.modify fun e => {
           e with
           inputsCount := e.inputsCount + 1
           matchedCount := e.matchedCount + 1
           excludedCount := e.excludedCount + exclBodies.size
-          comparedBodies := e.comparedBodies + parseNatField report "comparedCount"
-          informativeBodies := e.informativeBodies + parseNatField report "informativeCount"
+          comparedBodies := e.comparedBodies + repCompared
+          informativeBodies := e.informativeBodies + repInformative
         }
       else
         evRef.modify fun e => { e with inputsCount := e.inputsCount + 1, excludedCount := e.excludedCount + exclBodies.size }
@@ -1325,7 +1336,7 @@ def bodyReturnTypes (defRow : Json) : Except String (Array (String × Json)) := 
             let e := entries[j]
             let node := (e.getObjVal? "expression").toOption.getD Json.null
             if let .ok lam := node.getObjVal? "lam" then
-              let endIdx := parseNatField e "end"
+              let endIdx ← parseNatField e "end"
               if owner < endIdx then
                 if let .ok retTy := lam.getObjVal? "ret" then
                   res := retTy
@@ -1428,7 +1439,7 @@ def computeComparisonEvidence (manifest report observation : Json) : Except Stri
         if bodyNames.contains dn then throw s!"duplicate compared body '{dn}'"
         bodyNames := bodyNames.insert dn
         bodies := bodies.push b
-  let cmpCnt := parseNatField report "comparedCount"
+  let cmpCnt ← parseNatField report "comparedCount"
   if bodies.size != cmpCnt then
     throw s!"compared body count {bodies.size} != comparedCount {cmpCnt}"
   let manBodies ← reqArr manifest "bodies" "manifest"
@@ -1447,7 +1458,7 @@ def computeComparisonEvidence (manifest report observation : Json) : Except Stri
         if isBot then bottom := bottom + 1
   if bodyNames.size != expSet.size || !expSet.toList.all (bodyNames.contains ·) then
     throw s!"compared body inventory differs for {(manifest.getObjValAs? String "input").toOption.getD ""}"
-  let infCnt := parseNatField report "informativeCount"
+  let infCnt ← parseNatField report "informativeCount"
   if informative != infCnt then
     throw s!"informative count {informative} != report.informativeCount {infCnt}"
   let mut entries : Std.HashMap String (Array Json) := {}
@@ -1599,7 +1610,7 @@ def compareExcludingToDir (outDir : System.FilePath) (label profile : String)
         if (ob.getObjValAs? String "coverage").toOption != some "Prepared" then
           throw (IO.userError s!"excluded input has stopped body {bKey}")
         let usage ← IO.ofExcept (reqField ob "usage" "observed body")
-        state := state.applyBody (parseNatField usage "operations") (parseNatField usage "saved") (parseNatField usage "peak")
+        state := state.applyBody (← IO.ofExcept (parseNatField usage "operations")) (← IO.ofExcept (parseNatField usage "saved")) (← IO.ofExcept (parseNatField usage "peak"))
         let bUnsup := (ob.getObjValAs? Bool "unsupported").toOption.getD false
         let indUnsup := match ob.getObjVal? "independent" with
           | .ok (.arr cs) => cs.any (fun c => (c.getObjValAs? Bool "unsupported").toOption == some true)
@@ -1646,7 +1657,7 @@ def compareExcludingToDir (outDir : System.FilePath) (label profile : String)
             recInf := recInf + 1
       if !res.matched || res.accepted != (recInf > 0) then
         throw (IO.userError s!"compareExcludingToDir mismatch on {defName}: matched={res.matched}, accepted={res.accepted}, recInf={recInf}")
-      if parseNatField res.report "excludedCount" != 0 || parseNatField res.report "phaseDepthCount" != 0 then
+      if (← IO.ofExcept (parseNatField res.report "excludedCount")) != 0 || (← IO.ofExcept (parseNatField res.report "phaseDepthCount")) != 0 then
         throw (IO.userError s!"compareExcludingToDir depth exclusion on {defName}")
       let defRepName := s!"{label}-definition-{defReports.size}.report.json"
       IO.FS.writeFile (outDir / defRepName) (res.report.compress ++ "\n")
@@ -1659,8 +1670,8 @@ def compareExcludingToDir (outDir : System.FilePath) (label profile : String)
       if let .ok (.arr bs) := rInp.getObjVal? "bodies" then allBodies := allBodies ++ bs
       if let .ok (.arr ps) := rInp.getObjVal? "progress" then allProgress := allProgress ++ ps
       compManifest := compManifest ++ recMan
-      totalCompared := totalCompared + parseNatField res.report "comparedCount"
-      totalInformative := totalInformative + parseNatField res.report "informativeCount"
+      totalCompared := totalCompared + (← IO.ofExcept (parseNatField res.report "comparedCount"))
+      totalInformative := totalInformative + (← IO.ofExcept (parseNatField res.report "informativeCount"))
   if defCursor != manDefs.size then throw (IO.userError "source module order differs in compareExcludingToDir")
   let wholeAfter ← IO.ofExcept (reqField whole "after" "manifest.whole")
   if state.toUsageJson != wholeAfter then
@@ -1772,9 +1783,9 @@ def exerciseSourceDir (srcDir outDir : System.FilePath) (profile : String := "do
     let entries ← IO.ofExcept (extractCorrespondence mRow)
     let merged ← IO.ofExcept (mergeInputExpected matRow mRow obsRow obsMap entries exclBodies)
     let mCounts ← IO.ofExcept (reqField mRow "counts" "manifest")
-    let expInf := parseNatField mCounts "informativeBodies"
-    let expAna := parseNatField mCounts "analyzedBodies"
-    let expExclB := parseNatField mCounts "excludedBodies"
+    let expInf ← IO.ofExcept (parseNatField mCounts "informativeBodies")
+    let expAna ← IO.ofExcept (parseNatField mCounts "analyzedBodies")
+    let expExclB ← IO.ofExcept (parseNatField mCounts "excludedBodies")
     let exclArr := match mRow.getObjVal? "excluded" with | .ok (.arr xs) => xs | _ => #[]
     let stem := s!"source-analysis-{checked}"
     let report ←
@@ -1788,10 +1799,10 @@ def exerciseSourceDir (srcDir outDir : System.FilePath) (profile : String := "do
         if cmp.accepted != (expInf > 0) then
           throw (IO.userError s!"interval analysis acceptance mismatch on {inpName}: accepted={cmp.accepted}, expInf={expInf}")
         pure cmp.report
-    let rExcl := parseNatField report "excludedCount"
-    let rPDepth := parseNatField report "phaseDepthCount"
-    let rCmp := parseNatField report "comparedCount"
-    let rInf := parseNatField report "informativeCount"
+    let rExcl ← IO.ofExcept (parseNatField report "excludedCount")
+    let rPDepth ← IO.ofExcept (parseNatField report "phaseDepthCount")
+    let rCmp ← IO.ofExcept (parseNatField report "comparedCount")
+    let rInf ← IO.ofExcept (parseNatField report "informativeCount")
     if rExcl != 0 || rPDepth != 0 then
       throw (IO.userError s!"depth exclusion on {inpName}: excluded={rExcl}, phaseDepth={rPDepth}")
     if rCmp != expAna - expExclB then

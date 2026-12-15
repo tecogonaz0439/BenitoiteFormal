@@ -850,11 +850,6 @@ private def testProofCompareSemantics : IO Unit := do
   let kLeft := semanticEntryKey "impl:8091" (some metaJson)
   let kRight := semanticEntryKey "impl:8094" (some metaJson)
   assertEq "semantic key immune to impl ID shift" kLeft kRight
-  let rL : ProofRowSummary := { semanticKey := kLeft, queryKey := "q0", status := "proved", used := 2, unused := 1 }
-  let rR : ProofRowSummary := { semanticKey := kRight, queryKey := "q0", status := "proved", used := 1, undetermined := 1, unused := 1 }
-  assertEq "used+undetermined split tolerated" (compareProofRows #[rL] #[rR]).passed true
-  assertEq "provedLost detected" (compareProofRows #[rL] #[{ rR with status := "stopped" }]).passed false
-  assertEq "rejectedCertificate detected" (compareProofRows #[rL] #[{ rR with status := "rejectedCertificate" }]).passed false
 
 private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Unit := do
   let fakeFormal := tmpRoot / "shard-formal"
@@ -1676,6 +1671,54 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   let (_, _, errOrder) ← Checks.checkEvidenceFile roots expGood
   assertErrContainsMsg "semantic evidence neg8 (fragment order full codes mismatch)" "differ from routing-manifest excluded" errOrder
 
+  -- Negative 9: `.mode` evidence whose path belongs to another input
+  let otherModeRel := "crates/benitoite-cli/testdata/sample/other.mode"
+  IO.FS.writeFile (pRoot / otherModeRel) "check\n"
+  let expModePath := root / "exp-mode-path.json"
+  writePretty expModePath (Json.arr #[goodDiagRow.setObjVal! "evidence" (Json.arr #[mkEv "processor" diagRel, mkEv "processor" otherModeRel])])
+  let (_, _, errModePath) ← Checks.checkEvidenceFile roots expModePath
+  assertErrContainsMsg "semantic evidence neg9 (.mode path of another input)" "does not correspond to input" errModePath
+
+  -- Negative 10: `.mode` evidence on a row whose reason does not use `.mode` facts
+  let expModeReason := root / "exp-mode-reason.json"
+  writePretty expModeReason (Json.arr #[goodDiagRow.setObjVal! "reason" (Json.str "outOfScope")])
+  let (_, _, errModeReason) ← Checks.checkEvidenceFile roots expModeReason
+  assertErrContainsMsg "semantic evidence neg10 (.mode evidence for unknown reason)" "unexpected .mode evidence for reason 'outOfScope'" errModeReason
+
+  -- Negatives 11-13: budget evidence `scopeRuns` empty, missing the cover definition, or not stopped on whole operations
+  let budgetRel := fRoot / "scripts" / "check" / "fixtures" / "formal-budget-rejection-evidence.json"
+  let budgetGood ← readFileStrict budgetRel
+  let expBudget := root / "exp-budget.json"
+  writePretty expBudget (Json.arr #[goodBudgetRow])
+  let budgetRun (definition : String) (stopped : Json) : Json := Json.mkObj [
+    ("key", Json.mkObj [("definition", Json.str definition), ("surfacePreorder", toJson (0 : Nat))]),
+    ("at", Json.mkObj [("stopped", stopped), ("wholeOperations", toJson (65536 : Nat))])]
+  let wholeOps := Json.mkObj [("scope", Json.str "whole"), ("resource", Json.str "operations")]
+  for (label, runs, needle) in [
+      ("neg11 (empty scopeRuns)", (#[] : Array Json), "scopeRuns must be non-empty"),
+      ("neg12 (scopeRuns without the cover definition)", #[budgetRun "fn:44" wholeOps], "missing entry for cover definition 'fn:43'"),
+      ("neg13 (scopeRuns not stopped on whole operations)",
+        #[budgetRun "fn:43" (Json.mkObj [("scope", Json.str "definition"), ("resource", Json.str "operations")])],
+        "did not stop on whole operations")] do
+    writePretty budgetRel (budgetGood.setObjVal! "scopeRuns" (Json.arr runs))
+    let (_, _, errBudget) ← Checks.checkEvidenceFile roots expBudget
+    assertErrContainsMsg s!"semantic evidence {label}" needle errBudget
+  writePretty budgetRel budgetGood
+  let (_, _, errBudgetOk) ← Checks.checkEvidenceFile roots expBudget
+  if !errBudgetOk.isEmpty then
+    throw (IO.userError s!"restored budget evidence failed unexpectedly: {errBudgetOk.toList}")
+
+  -- Negative 14: the `noMainFileDirs` snapshot (part of the `check-evidence` key) changes when `main.bnt` appears
+  let snapBefore ← Checks.snapshotNoMainFileDirs roots
+  let addedMain := pRoot / "crates" / "benitoite-cli" / "testdata" / "nomain_dir" / "main.bnt"
+  IO.FS.writeFile addedMain "fn main() -> Unit { }\n"
+  let snapAfter ← Checks.snapshotNoMainFileDirs roots
+  IO.FS.removeFile addedMain
+  if canonical snapBefore == canonical snapAfter then
+    throw (IO.userError "noMainFileDirs snapshot did not change after adding main.bnt")
+  let snapRestored ← Checks.snapshotNoMainFileDirs roots
+  assertEq "noMainFileDirs snapshot restored after removing main.bnt" (canonical snapRestored) (canonical snapBefore)
+
 /-- Suite 16: Upstream directory & multi-artifact CAS staging + tamper rejection, and
     process memory measurement failure guard (`memoryMeasured == false` when pidfile cannot be written). -/
 private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : IO Unit := do
@@ -1833,6 +1876,11 @@ private def testMutationReasonsAndFullPlanRounds (tmpRoot : System.FilePath) : I
   -- An answered round of another input does not stand in for the designated input.
   mkReport "d1" (designated #[outcome keyJ 0 11] #[run keyJ origEntry #[round 1 true], run otherKey defEntry #[round 1 true]] 3)
   assertThrows "answered batch round of another input rejected" "nonempty proof exchange is required in both entries"
+    (verifyFullPlanSurfaceInvariants plan store)
+  let rejectedOutcome := (outcome keyJ 0 11).setObjVal! "original"
+    (Json.mkObj [("result", Json.mkObj [("ok", Json.bool false), ("cover", Json.mkObj [])]), ("reason", Json.null)])
+  mkReport "d1" (designated #[rejectedOutcome] goodRuns 3)
+  assertThrows "designated input whose strict entry rejected rejected" "strict entry did not accept"
     (verifyFullPlanSurfaceInvariants plan store)
   mkReport "d1" (designated #[outcome keyJ 2 11] goodRuns 3)
   assertThrows "designated input reusing round-0 certificates rejected" "reused round-0 certificates"

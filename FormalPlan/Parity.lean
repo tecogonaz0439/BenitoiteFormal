@@ -3112,7 +3112,12 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
   -- 6. `certificate-scan` (Catalog command expansion + observed cases & invalid CLI checks + dual-side input mutation)
   if stage == "certificate-scan" then
     let planExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
-    let preHash ← hashCatalogSources "certificate-scan" roots none
+    -- The hard-linked Python-side files share inodes with the formal tree, so they join the before/after hash.
+    let linkedRoots : Array System.FilePath := #[
+      roots.formal / "tests" / "test_certificate_scan.py", roots.formal / "tests" / "certificate_scan_inputs.py",
+      roots.formal / "Benitoite" / "Release" / "Refinement" / "Surface" / "generate_certificate_scan.py",
+      roots.formal / "scripts" / "check", roots.formal / "lakefile.toml", roots.formal / "Benitoite.lean"]
+    let preHash ← hashCatalogSources "certificate-scan" roots none linkedRoots
     let pySandbox := absOut / "py-sandbox"
     let leanSandbox := absOut / "lean-sandbox"
     stageCatalogSandbox "certificate-scan" roots none pySandbox
@@ -3197,7 +3202,7 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
     let leanR ← runSimple { cmd := leanCmd, args := leanArgs, cwd := some leanSandbox, env := baseEnv }
     IO.FS.writeFile (absOut / "python.stderr.log") pyR.stderr
     IO.FS.writeFile (absOut / "lean.stderr.log") leanR.stderr
-    verifyCatalogSourcesUnchanged "certificate-scan" roots none preHash
+    verifyCatalogSourcesUnchanged "certificate-scan" roots none preHash linkedRoots
     applyLeanMutation leanOut mutateLean?
     let pyPassed := pyR.exitCode == 0
     let leanPassed := leanR.exitCode == 0
@@ -3233,7 +3238,10 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
     let (cargoBase, solver) ← resolveParitySolver roots storeOpt?
     let scExe := roots.formal / ".lake" / "build" / "bin" / "surfaceCheck"
     let scaExe := roots.formal / ".lake" / "build" / "bin" / "surfaceCheckAll"
-    let preHash ← hashCatalogSources "proof-recheck" roots none
+    -- The hard-linked Python-side files share inodes with the formal tree, so they join the before/after hash.
+    let linkedRoots : Array System.FilePath := #[
+      roots.formal / "tests", roots.formal / "scripts" / "check", roots.formal / "lakefile.toml", roots.formal / "Benitoite.lean"]
+    let preHash ← hashCatalogSources "proof-recheck" roots none linkedRoots
     let pySandbox := absOut / "py-sandbox"
     let leanSandbox := absOut / "lean-sandbox"
     stageCatalogSandbox "proof-recheck" roots none pySandbox
@@ -3340,7 +3348,7 @@ private def runGroup4StageParity (roots : RepoRoots) (suiteExe : System.FilePath
     let leanR ← runSimple { cmd := leanCmd, args := leanArgs, cwd := some leanSandbox, env := baseEnv }
     IO.FS.writeFile (absOut / "python.stderr.log") pyR.stderr
     IO.FS.writeFile (absOut / "lean.stderr.log") leanR.stderr
-    verifyCatalogSourcesUnchanged "proof-recheck" roots none preHash
+    verifyCatalogSourcesUnchanged "proof-recheck" roots none preHash linkedRoots
     applyLeanMutation leanOut mutateLean?
     let pyPassed := pyR.exitCode == 0
     let leanPassed := leanR.exitCode == 0

@@ -554,6 +554,10 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
         let tgt? : Option String := match entry.getObjVal? "target" with
           | .ok (.str s) => some s
           | _ => none
+        -- Like the Python reader (`duplicate proof run`), reject a second run for the same
+        -- (mode, target) instead of letting it silently replace the first assessment.
+        if proofByTarget.contains (mode, tgt?) then
+          throw (IO.userError s!"({g}, {n}): duplicate proof run for entry {canonical entry}")
         proofByTarget := proofByTarget.insert (mode, tgt?) (run.assessment, relPathFrom outDir run.finalReportPath)
 
       let batchRefJson ← match batchFinalPath? with

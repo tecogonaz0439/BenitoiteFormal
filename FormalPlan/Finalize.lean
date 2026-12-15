@@ -1,9 +1,9 @@
 /-
 Lightweight finalization (`finalize`), constant-memory streaming verification (`verify`),
-and unified run/proof comparison (`compareRuns`, `compareProofExchanges`).
+and run comparison (`compareRuns`).
 - Content-addressed `--final` verifies completeness, artifact hashes, zero P1 violations,
   and valid expectations while allowing verified CAS hits (unless `--fresh` is requested).
-- `compareProofExchanges` keys entries semantically (class + target + canonical method/def name)
+- `semanticEntryKey` keys proof entries semantically (class + target + canonical method/def name)
   instead of unstable compiler-assigned `impl:<id>` numbers.
 -/
 import Lean.Data.Json
@@ -43,18 +43,6 @@ def semanticEntryKey (entry : String) (meta? : Option Json := none) : String :=
     | none => entry
   else entry
 
-structure ProofRowSummary where
-  semanticKey : String
-  queryKey : String
-  status : String -- "proved" | "stopped" | "unproved" | "rejectedCertificate"
-  used : Nat := 0
-  unused : Nat := 0
-  undetermined : Nat := 0
-  aboveProductionLimit : Bool := false
-  comparisonLimitExceeded : Bool := false
-  p1Violation : Bool := false
-  deriving BEq, Repr, ToJson, FromJson
-
 structure ProofCompareReport where
   schemaVersion : Nat := 2
   provedLost : Array String := #[]
@@ -65,46 +53,6 @@ structure ProofCompareReport where
   rightTotal : Nat := 0
   passed : Bool := true
   deriving BEq, Repr, ToJson, FromJson
-
-/--
-Compare two arrays of `ProofRowSummary` by `(semanticKey, queryKey)` across all regression gates:
-1. Previously `proved` queries must remain `proved`.
-2. For entries present on both sides, `used + undetermined` and `unused` totals must match.
-3. Zero `rejectedCertificate` rows on the right side.
-4. Zero `p1Violation` rows on the right side.
--/
-def compareProofRows (left right : Array ProofRowSummary) : ProofCompareReport := Id.run do
-  let mut leftMap : Std.HashMap String ProofRowSummary := {}
-  for r in left do
-    leftMap := leftMap.insert s!"{r.semanticKey}::{r.queryKey}" r
-  let mut rightMap : Std.HashMap String ProofRowSummary := {}
-  for r in right do
-    rightMap := rightMap.insert s!"{r.semanticKey}::{r.queryKey}" r
-  let mut provedLost : Array String := #[]
-  let mut usageDiff : Array String := #[]
-  let mut rejectedNew : Array String := #[]
-  let mut p1New : Array String := #[]
-  for r in right do
-    let k := s!"{r.semanticKey}::{r.queryKey}"
-    if r.status == "rejectedCertificate" then
-      rejectedNew := rejectedNew.push k
-    if r.p1Violation then
-      p1New := p1New.push k
-    if let some l := leftMap[k]? then
-      if l.status == "proved" && r.status != "proved" then
-        provedLost := provedLost.push k
-      if (l.used + l.undetermined != r.used + r.undetermined) || (l.unused != r.unused) then
-        usageDiff := usageDiff.push k
-  let ok := provedLost.isEmpty && usageDiff.isEmpty && rejectedNew.isEmpty && p1New.isEmpty
-  return {
-    provedLost := provedLost
-    proofUsageDiff := usageDiff
-    rejectedNew := rejectedNew
-    p1ViolationsNew := p1New
-    leftTotal := left.size
-    rightTotal := right.size
-    passed := ok
-  }
 
 /-- Render a concise human-readable Markdown summary of a `RunManifest`. -/
 def renderMarkdown (m : RunManifest) : String := Id.run do
@@ -250,7 +198,7 @@ private def hasAnsweredExternalRound (run : Json) : Bool :=
 /-- Verify, for a full plan, what the shard-level independent batch check cannot show by itself:
     that the designated input `independentBatchKey` was in fact checked.
     Exactly one `surface-all` report must contain that input, and in that report:
-    the strict entry produced a verdict without failure, the batch cycle ran without failure,
+    the strict entry accepted it (`{"ok": true}`) without failure, the batch cycle ran without failure,
     reused no round-0 certificate and sent additional queries, both the strict entry and a batch
     entry of that input have an answered external round, and the production entry recorded at
     least one input. The production entry must also have recorded inputs across the whole plan.
@@ -291,6 +239,8 @@ def verifyFullPlanSurfaceInvariants (plan : ExecutionPlan) (absStore : System.Fi
     | .ok (.obj _) =>
       if ((o.getObjVal? "original" >>= (·.getObjVal? "reason")).toOption.getD Json.null) != Json.null then
         fail "strict entry failed"
+      if (o.getObjVal? "original" >>= (·.getObjVal? "result")).toOption != some (Json.mkObj [("ok", Json.bool true)]) then
+        fail "strict entry did not accept"
     | _ => fail "strict entry did not run"
     let batch := (o.getObjVal? "batch").toOption.getD Json.null
     if batch == Json.null then fail "batch cycle did not run"
