@@ -4,6 +4,7 @@ Strictly separates semantic execution identity (`TaskKey`) from audit provenance
 -/
 import Lean.Data.Json
 import FormalCore.Json.Strict
+import FormalPlan.CountTypes
 
 namespace FormalPlan.Types
 open Lean
@@ -148,7 +149,12 @@ Two runs with identical `TaskKey` execute the exact same pure comparison on the 
 tools, and relevant configuration—regardless of git commit IDs, unrelated files, or host OS/arch.
 -/
 structure TaskKey where
-  schemaVersion : Nat := 1
+  /-- Bump explicitly when the meaning of a task key changes incompatibly
+      (what `tools`, `inputs`, or `config` contain), so entries stored under
+      the old meaning can never be read back as new results. The semantic
+      narrowing of `tools` (result-evaluating closures only, no whole-engine
+      closure) raised this from 1 to 2. -/
+  schemaVersion : Nat := 2
   stage : String
   itemKey : Json := Json.null
   inputs : Array InputDigest := #[]
@@ -178,23 +184,7 @@ structure Provenance where
   timestampMs : Nat := 0
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
-structure TaskCounts where
-  matched : Nat := 0
-  mismatched : Nat := 0
-  outside : Nat := 0
-  excluded : Nat := 0
-  notReached : Nat := 0
-  p1Violations : Nat := 0
-  deriving BEq, Repr, ToJson, FromJson, Inhabited
-
-def TaskCounts.add (a b : TaskCounts) : TaskCounts := {
-  matched := a.matched + b.matched
-  mismatched := a.mismatched + b.mismatched
-  outside := a.outside + b.outside
-  excluded := a.excluded + b.excluded
-  notReached := a.notReached + b.notReached
-  p1Violations := a.p1Violations + b.p1Violations
-}
+-- `TaskCounts` and `TaskCounts.add` are defined in `FormalPlan/CountTypes.lean`.
 
 structure TaskResult where
   taskDigest : String

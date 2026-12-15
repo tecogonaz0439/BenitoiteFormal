@@ -68,7 +68,7 @@ def toAbsPath (p : System.FilePath) : IO System.FilePath := do
   return System.FilePath.mk (normalizePosixPath raw)
 
 private partial def findFormalUpwards (dir : System.FilePath) : IO (Option System.FilePath) := do
-  let lakefile := dir / "lakefile.toml"
+  let lakefile := dir / "lakefile.lean"
   let rootLean := dir / "Benitoite.lean"
   if (← lakefile.pathExists) && (← rootLean.pathExists) then
     return some (← IO.FS.realPath dir)
@@ -82,9 +82,9 @@ def resolveFormalRoot : IO System.FilePath := do
   if let some envRoot ← IO.getEnv "BENITOITE_FORMAL_REPO" then
     if !envRoot.isEmpty then
       let p ← toAbsPath (System.FilePath.mk envRoot)
-      if (← (p / "lakefile.toml").pathExists) && (← (p / "Benitoite.lean").pathExists) then
+      if (← (p / "lakefile.lean").pathExists) && (← (p / "Benitoite.lean").pathExists) then
         return (← IO.FS.realPath p)
-      throw (IO.userError s!"BENITOITE_FORMAL_REPO={envRoot}: missing lakefile.toml or Benitoite.lean")
+      throw (IO.userError s!"BENITOITE_FORMAL_REPO={envRoot}: missing lakefile.lean or Benitoite.lean")
   let appFound ← try
     let appPath ← IO.appPath
     match appPath.parent with
@@ -103,7 +103,7 @@ def resolveFormalRoot : IO System.FilePath := do
   | some a, none => return a
   | none, some c => return c
   | none, none =>
-    throw (IO.userError "could not locate BenitoiteFormal root (missing lakefile.toml + Benitoite.lean)")
+    throw (IO.userError "could not locate BenitoiteFormal root (missing lakefile.lean + Benitoite.lean)")
 
 /-- Compute candidate processor root path without requiring its manifest (for error redaction). -/
 def processorLocation (formal : System.FilePath) : IO System.FilePath := do

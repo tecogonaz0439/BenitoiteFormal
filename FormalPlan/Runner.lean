@@ -15,6 +15,10 @@ import FormalCore.Sys.Process
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Prepare
+import FormalPlan.ResultEval
+import FormalPlan.CargoTestEval
+import FormalPlan.LeanBuildEval
+import FormalPlan.RustCheckAudit
 
 namespace FormalPlan.Runner
 open Lean
@@ -54,73 +58,11 @@ private def resolveCargoBase (roots : RepoRoots) (absStore : System.FilePath) (o
 
 private def expandTemplate (s : String) (roots : RepoRoots) (sandboxDir outDir : System.FilePath)
     (cargoBase : System.FilePath) (lakeCmd : String) (opts : RunOptions) : String :=
-  let solver := (cargoBase / "formal-exchange" / "debug" / "examples" / "answer_proof_queries").toString
-  let cli := (cargoBase / "formal-cli" / "debug" / "benitoite").toString
-  s.replace "$SANDBOX" sandboxDir.toString
-    |>.replace "$OUT" outDir.toString
-    |>.replace "$FORMAL" roots.formal.toString
-    |>.replace "$PROCESSOR" roots.processor.toString
-    |>.replace "$PLAN" opts.planExe.toString
-    |>.replace "$SUITE" opts.suiteExe.toString
-    |>.replace "$SOLVER" solver
-    |>.replace "$CLI" cli
-    |>.replace "$LAKE" lakeCmd
+  ResultEval.expandTemplate s sandboxDir.toString outDir.toString
+    roots.formal.toString roots.processor.toString
+    opts.planExe.toString opts.suiteExe.toString cargoBase.toString lakeCmd
 
-private def parseCountsJson (j : Json) : Option TaskCounts :=
-  if let .ok c := (fromJson? j : Except String TaskCounts) then
-    some c
-  else if let .ok cj := j.getObjVal? "counts" then
-    (fromJson? cj : Except String TaskCounts).toOption
-  else
-    -- Also extract counts from suite/report JSON objects (`matched`, `mismatched`, `passed`, `failed`, `fuelExhausted`)
-    let m1 := (j.getObjValAs? Nat "matched").toOption
-    let m2 := (j.getObjValAs? Nat "mismatched").toOption
-    let f1 := (j.getObjValAs? Nat "fuelExhausted").toOption
-    let p1 := (j.getObjValAs? Nat "p1Violations").toOption
-    let pPass := (j.getObjValAs? Nat "passed").toOption
-    let pFail := (j.getObjValAs? Nat "failed").toOption
-    let outN := (j.getObjValAs? Nat "outside").toOption.getD 0
-    let excN := (j.getObjValAs? Nat "excluded").toOption.getD 0
-    let nrN := (j.getObjValAs? Nat "notReached").toOption.getD 0
-    match m1, m2, pPass, pFail with
-    | some matched, some mismatched, _, _ =>
-      some {
-        matched := matched
-        mismatched := mismatched + f1.getD 0
-        outside := outN
-        excluded := excN
-        notReached := nrN
-        p1Violations := p1.getD 0
-      }
-    | _, _, some passed, some failed =>
-      some {
-        matched := passed
-        mismatched := failed
-        outside := outN
-        excluded := excN
-        notReached := nrN
-        p1Violations := p1.getD 0
-      }
-    | _, _, _, _ => none
-
-/-- Parse optional structured `TaskCounts` from task output JSON files. -/
-private def readOptionalCounts (outDir : System.FilePath) : IO TaskCounts := do
-  let candidates := [
-    "counts.json", "summary.json", "report.json", "future-report.json",
-    "coverage-shard.json", "coverage-views-shard.json",
-    "vm-summary.json", "exchange-tests.json", "interval-tests.json",
-    "proof-tests.json", "misc-tests.json", "axioms.json", "check-axioms.json",
-    "cert-axioms.json", "proj-axioms.json", "retry-bundle.json"
-  ]
-  for name in candidates do
-    let p := outDir / name
-    if (← p.pathExists) then
-      try
-        let j ← readFileStrict p
-        if let some c := parseCountsJson j then
-          return c
-      catch _ => pure ()
-  return {}
+-- Counts reading and the pass verdict live in `FormalPlan.ResultEval`.
 
 /-- Resolve optional `BENITOITE_LAKE_CMD` and `BENITOITE_LAKE_ARGS` (for locked builds without hardcoding private paths). -/
 private def resolveLakeInvocation : IO (String × Array String) := do
@@ -142,7 +84,7 @@ def verifySourceChecks (roots : RepoRoots) (checks : Array SourceClosureCheck) (
     if chk.kind == "rust-check-audit" then
       if chk.roots.size != 2 then
         throw (IO.userError s!"{phase} malformed rust-check-audit check for '{chk.toolName}': expected [memberDir, rootFile]")
-      let _ ← auditRustCheckRuntimeReads roots.processor chk.roots[0]! chk.roots[1]!
+      let _ ← RustCheckAudit.auditRustCheckRuntimeReads roots.processor chk.roots[0]! chk.roots[1]!
     else
       let actual ← match chk.kind with
         | "lean-mod" =>
@@ -361,17 +303,9 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       | none => cargoBase / "formal-exchange"
     let storeTmp := absStore / "tmp"
     IO.FS.createDirAll storeTmp
-    let env : Array (String × Option String) := #[
-      ("BENITOITE_REPO", some effectiveProcRoot.toString),
-      ("BENITOITE_FORMAL_REPO", some roots.formal.toString),
-      ("BENITOITE_FORMAL_TMP", some storeTmp.toString),
-      ("CARGO_TARGET_DIR", some targetDir.toString),
-      ("CARGO_INCREMENTAL", some "0")
-    ]
-    -- A missing or malformed limits configuration is an error, never a silent default:
-    -- the wait bound is part of the measurement contract, so fail the task loudly.
-    let lc ← Prepare.loadLimitsConfig roots.formal
-    let pidWaitMs := lc.pidWaitTimeoutMs
+    let env : Array (String × Option String) :=
+      ResultEval.fixedEnv effectiveProcRoot.toString roots.formal.toString
+        storeTmp.toString targetDir.toString
     let proc ← runManaged {
       cmd := cmd
       args := args
@@ -379,7 +313,6 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       env := env
       timeoutSec := some task.timeoutSec
       memoryLimitBytes := task.memoryLimitBytes
-      pidWaitTimeoutMs := pidWaitMs
     } (some absPlanExe) (some storeTmp)
     IO.FS.writeFile (outDir / "stdout.log") proc.stdout
     IO.FS.writeFile (outDir / "stderr.log") proc.stderr
@@ -388,6 +321,8 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       gateErr := some s!"process-tree RSS measurement failed: {merr}"
     else if !proc.processGroup || !proc.memoryMeasured then
       gateErr := some s!"resource-limit enforcement incomplete (processGroup={proc.processGroup}, memoryMeasured={proc.memoryMeasured})"
+    else if task.memoryLimitBytes.isSome && proc.peakRssBytes.isNone then
+      gateErr := some "resource-limit enforcement incomplete (peakRssBytes is missing for a memory-limited stage)"
     -- Verify sandbox isolated inputs remained unmodified during execution
     if gateErr.isNone && !task.isolatedInputs.isEmpty then
       try
@@ -407,17 +342,17 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       let _ ← Prepare.ensureIsolatedProcessorWorktree roots.processor absStore procDig procFps (some task.stage)
     if gateErr.isNone && proc.exitCode == 0 && !proc.timedOut && !proc.oomKilled then
       if task.verifyCargoTests then
-        match Prepare.verifyCargoTestOutput task.stage proc.stdout proc.stderr with
+        match CargoTestEval.verifyCargoTestOutput task.stage proc.stdout proc.stderr with
         | .ok _ => pure ()
         | .error e => gateErr := some e
       if gateErr.isNone && task.verifyLeanBuild then
-        match Prepare.verifyLeanBuildOutput task.stage proc.stdout proc.stderr with
+        match LeanBuildEval.verifyLeanBuildOutput task.stage proc.stdout proc.stderr with
         | .ok () => pure ()
         | .error e => gateErr := some e
-    let counts ← readOptionalCounts outDir
+    let counts ← ResultEval.readOptionalCounts outDir
     let artifacts ← inventoryArtifacts outDir
-    let passed := proc.exitCode == 0 && !proc.timedOut && !proc.oomKilled &&
-      gateErr.isNone && counts.p1Violations == 0 && counts.mismatched == 0
+    let passed := ResultEval.isPassed proc.exitCode proc.timedOut proc.oomKilled
+      gateErr.isNone counts
     let reason : Option String :=
       if proc.timedOut then some s!"timeout ({task.timeoutSec}s)"
       else if proc.oomKilled then some "memory limit exceeded (OOM)"
@@ -629,5 +564,29 @@ def oomChild (args : List String) : IO UInt32 := do
     return if touched == 0 then 1 else 0
   | _ =>
     throw (IO.userError "usage: formalPlan _oom-child <mib> <seconds>")
+
+/--
+Test-only spike allocator (`formalPlan _spike-child <mib>`): reserves the
+requested memory, touches one byte per page so it becomes resident, and
+exits at once. The self-test uses it as a workload that exceeds a memory
+limit for far less than one monitor polling interval, so only the kernel's
+recorded peak (`wait4` rusage) can still prove the excess afterwards.
+-/
+def spikeChild (args : List String) : IO UInt32 := do
+  match args with
+  | mibStr :: [] =>
+    let mib ← match mibStr.toNat? with
+      | some n => pure n
+      | none => throw (IO.userError s!"_spike-child: invalid size '{mibStr}'")
+    let total := mib * 1024 * 1024
+    let mut blob : ByteArray := ByteArray.mk (Array.mkEmpty total)
+    let mut touched : Nat := 0
+    let mut i : Nat := 0
+    while i < blob.size do
+      touched := touched + (blob.get! i).toNat + 1
+      i := i + 4096
+    return if touched == 0 then 1 else 0
+  | _ =>
+    throw (IO.userError "usage: formalPlan _spike-child <mib>")
 
 end FormalPlan.Runner

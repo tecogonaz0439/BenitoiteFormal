@@ -7,6 +7,7 @@ import Std.Data.HashMap
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
+import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
 import FormalPlan.Types
 
@@ -15,6 +16,7 @@ open Lean
 open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Json.Stream
+open FormalCore.Repo.Roots
 open FormalCore.Sys.Fs
 open FormalPlan.Types
 
@@ -241,6 +243,62 @@ def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : Sy
       let _ ← lookupPassed store res.taskDigest res.taskKey
     else
       throw (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {mv.stderr}")
+
+/-- A CAS entry directory name is the task digest: exactly 64 lowercase hex digits. -/
+def isValidCasDigest (d : String) : Bool :=
+  d.length == 64 && d.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
+
+private def removeCasEntryDir (store : System.FilePath) (digest : String) : IO Bool := do
+  if !isValidCasDigest digest then
+    throw (IO.userError s!"cas-invalidate: invalid task digest '{digest}' (expected 64 lowercase hex digits)")
+  let dir := taskDir store digest
+  if (← dir.pathExists) then
+    let r ← IO.Process.output { cmd := "rm", args := #["-rf", dir.toString] }
+    if r.exitCode != 0 then
+      throw (IO.userError s!"cas-invalidate: failed to remove CAS entry {digest}: {r.stderr}")
+    return true
+  return false
+
+/--
+Discard passed CAS entries (`<store>/tasks/<digest>`) so the next `run`
+re-executes the affected stages instead of reusing them. This is the escape
+hatch for a defect in execution infrastructure (which is deliberately not
+part of task keys): after fixing such a defect, discard the affected
+stages' entries, or all entries with `all`, rather than trusting results
+passed before the fix. Failed-attempt records under `<store>/attempts` and
+machine-local build receipts are kept. At least one of `digests`, `stages`,
+or `all` must be given; a bare call refuses to discard anything.
+Returns the number of entries removed.
+-/
+def invalidatePassed (store : System.FilePath) (stages digests : List String) (all : Bool) :
+    IO Nat := do
+  if !all && stages.isEmpty && digests.isEmpty then
+    throw (IO.userError "cas-invalidate: nothing selected; pass --stage <name>..., --digest <hex>..., or --all")
+  let absStore ← toAbsPath store
+  let mut removed : Nat := 0
+  for d in digests do
+    if (← removeCasEntryDir absStore d) then
+      removed := removed + 1
+  if all || !stages.isEmpty then
+    let tasksDir := absStore / "tasks"
+    if (← tasksDir.pathExists) then
+      let entries ← tasksDir.readDir
+      let names := (entries.map (·.fileName)).qsort (· < ·)
+      for name in names do
+        if !isValidCasDigest name then
+          if all then
+            throw (IO.userError s!"cas-invalidate: unexpected non-digest entry in tasks/: {name}")
+          continue
+        if all then
+          if (← removeCasEntryDir absStore name) then
+            removed := removed + 1
+        else
+          let resFile := taskDir absStore name / "result.json"
+          if (← resFile.pathExists) then
+            let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
+            if stages.contains res.stage && (← removeCasEntryDir absStore name) then
+              removed := removed + 1
+  return removed
 
 /-- Record a failed attempt permanently under `<store>/attempts/<taskDigest>/<attemptId>/`. -/
 def storeAttempt (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath)

@@ -2,6 +2,16 @@
 Subprocess execution, bounded parallel task pools, timeout & memory-limit enforcement
 (Linux `systemd-run --user --scope` + cgroup v2 `memory.peak`, macOS process-group
 descendant RSS monitoring and whole-group termination).
+
+A managed process is started directly in its own process group by the C
+helper in `process_rusage.c` (`posix_spawn` with `POSIX_SPAWN_SETPGROUP`),
+so its pid and group are known at once; no wrapper process or pid file is
+involved. While it runs, the process tree's RSS is sampled and the group
+is killed on timeout or limit excess. When it exits, the kernel's own
+peak RSS is read back with `wait4` rusage, so even a command that finishes
+before the first sample has a measured peak: `peakRssBytes` is the larger
+of the two, and `memoryMeasured` means the kernel returned a peak and the
+monitor saw no error.
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
@@ -17,7 +27,9 @@ structure CmdSpec where
   stdinData : Option String := none
   timeoutSec : Option Nat := none
   memoryLimitBytes : Option Nat := none
-  pidWaitTimeoutMs : Nat := 10000
+  /-- Test-only hook: fail the run as if RSS measurement itself had failed,
+      so the fail-closed path can be exercised. Never set outside tests. -/
+  simulateMeasurementFailure : Bool := false
   deriving Inhabited
 
 structure CmdResult where
@@ -44,6 +56,46 @@ def detectArch : IO String := do
 def detectHost : IO String := do
   let r ← IO.Process.output { cmd := "hostname", args := #[] }
   return r.stdout.trimAscii.toString
+
+/-- Sentinel for an absent stream in the C helper's fd accessors. -/
+private def noFd : UInt32 := 0xFFFFFFFF
+
+@[extern "benitoite_spawn_pgrp"]
+private def spawnPgrp (cmd : @& String) (args : @& Array String) (cwd : @& String)
+    (envMods : @& Array String) (hasStdin : UInt32) : IO UInt64 :=
+  panic! "benitoite_spawn_pgrp extern"
+
+@[extern "benitoite_child_pid"]
+private def childPid (handle : UInt64) : IO UInt32 :=
+  panic! "benitoite_child_pid extern"
+
+@[extern "benitoite_child_fd"]
+private def childFd (handle : UInt64) (which : UInt32) : IO UInt32 :=
+  panic! "benitoite_child_fd extern"
+
+@[extern "benitoite_free_child"]
+private def freeChild (handle : UInt64) : IO UInt32 :=
+  panic! "benitoite_free_child extern"
+
+@[extern "benitoite_wait4_rusage"]
+private def wait4Rusage (pid : UInt32) : IO String :=
+  panic! "benitoite_wait4_rusage extern"
+
+@[extern "benitoite_kill_pgrp"]
+private def killPgrp (pid : UInt32) : IO UInt32 :=
+  panic! "benitoite_kill_pgrp extern"
+
+@[extern "benitoite_read_all"]
+private def readAllFd (fd : UInt32) : IO String :=
+  panic! "benitoite_read_all extern"
+
+@[extern "benitoite_write_all"]
+private def writeAllFd (fd : UInt32) (data : @& String) : IO UInt32 :=
+  panic! "benitoite_write_all extern"
+
+@[extern "benitoite_close_fd"]
+private def closeFd (fd : UInt32) : IO UInt32 :=
+  panic! "benitoite_close_fd extern"
 
 /--
 Parse `ps -A -o pid=,ppid=,pgid=,rss=` output and compute:
@@ -94,7 +146,7 @@ def probeProcessMeasurement : IO (Except String Unit) := do
 
 /-- Terminate the entire process group `-rootPid` plus any surviving descendants. -/
 private def killProcessTree (rootPid : Nat) : IO Unit := do
-  -- Kill process group first (requires process launched with `setpgrp(0, 0)`)
+  -- Kill process group first (the child was started as group leader)
   let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", s!"-{rootPid}"] }
   match ← measureProcessTree rootPid with
   | .ok (_, pids) =>
@@ -104,7 +156,7 @@ private def killProcessTree (rootPid : Nat) : IO Unit := do
   | .error _ => pure ()
   let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString rootPid] }
 
-private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.FilePath := none) : IO CmdResult := do
+private def spawnAndMonitor (spec : CmdSpec) : IO CmdResult := do
   let t0 ← IO.monoMsNow
   let needWatch := spec.timeoutSec.isSome || spec.memoryLimitBytes.isSome
   if !needWatch then
@@ -123,151 +175,123 @@ private def spawnAndMonitor (spec : CmdSpec) (pidFileOverride? : Option System.F
       stderr := out.stderr
       elapsedMs := t1 - t0
     }
-  if !(← System.FilePath.mk "/usr/bin/perl" |>.pathExists) then
-    throw (IO.userError "resource-limited execution requires /usr/bin/perl for process-group isolation, but /usr/bin/perl is missing")
   match ← probeProcessMeasurement with
   | .ok () => pure ()
   | .error err =>
     throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
-  let pidFile ← match pidFileOverride? with
-    | some pf => pure pf
-    | none => do
-      let (_, pf) ← IO.FS.createTempFile
-      try IO.FS.removeFile pf catch _ => pure ()
-      pure pf
-  let pidTmpFile := System.FilePath.mk (pidFile.toString ++ ".tmp")
-  try
-    let perlProg :=
-      "setpgrp(0,0); my $pf = shift @ARGV; " ++
-      "open(my $fh, '>', \"$pf.tmp\") or die \"pidfile open failed: $!\"; " ++
-      "print $fh \"$$\\n\"; " ++
-      "close($fh) or die \"pidfile close failed: $!\"; " ++
-      "rename(\"$pf.tmp\", $pf) or die \"pidfile rename failed: $!\"; " ++
-      "exec { $ARGV[0] } @ARGV"
-    let actualCmd := "/usr/bin/perl"
-    let actualArgs := #["-e", perlProg, "--", pidFile.toString, spec.cmd] ++ spec.args
-    let child ← match spec.stdinData with
-      | some data =>
-        let c0 ← IO.Process.spawn {
-          cmd := actualCmd
-          args := actualArgs
-          cwd := spec.cwd
-          env := spec.env
-          stdin := .piped
-          stdout := .piped
-          stderr := .piped
-        }
-        let (h, c1) ← c0.takeStdin
-        h.putStr data
-        h.flush
-        pure c1
-      | none =>
-        IO.Process.spawn {
-          cmd := actualCmd
-          args := actualArgs
-          cwd := spec.cwd
-          env := spec.env
-          stdin := .null
-          stdout := .piped
-          stderr := .piped
-        }
-    let outTask ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
-    let errTask ← IO.asTask (prio := .dedicated) child.stderr.readToEnd
-    let doneRef ← IO.mkRef false
-    let rootPidRef ← IO.mkRef (none : Option Nat)
-    let peakRef ← IO.mkRef (0 : Nat)
-    let measuredRef ← IO.mkRef false
-    let measErrRef ← IO.mkRef (none : Option String)
-    let timedOutRef ← IO.mkRef false
-    let oomRef ← IO.mkRef false
-    let readRootPid : IO (Option Nat) := do
-      if let some p := ← rootPidRef.get then
-        return some p
-      if (← pidFile.pathExists) then
-        try
-          let txt := (← IO.FS.readFile pidFile).trimAscii.toString
-          if let some p := txt.toNat? then
-            rootPidRef.set (some p)
-            return some p
-        catch _ => pure ()
-      return none
-    let terminateTree : IO Unit := do
-      match ← readRootPid with
-      | some p => killProcessTree p
-      | none =>
-        try child.kill catch _ => pure ()
-    let watchTask ← IO.asTask (prio := .dedicated) do
-      let mut tick : Nat := 0
-      repeat do
-        if (← doneRef.get) then break
-        let now ← IO.monoMsNow
-        if let some limitSec := spec.timeoutSec then
-          if now - t0 > limitSec * 1000 then
-            timedOutRef.set true
-            terminateTree
-            break
-        match ← readRootPid with
-        | some rootPid =>
-          match ← measureProcessTree rootPid with
-          | .error err =>
-            measuredRef.set false
-            measErrRef.set (some err)
-            killProcessTree rootPid
-            break
-          | .ok (bytes, pids) =>
-            -- Only mark measured when at least one live process in the group was observed
-            if !pids.isEmpty then
-              measuredRef.set true
-            if bytes > 0 then
-              let prev ← peakRef.get
-              if bytes > prev then peakRef.set bytes
-              if let some cap := spec.memoryLimitBytes then
-                if bytes > cap then
-                  oomRef.set true
-                  killProcessTree rootPid
-                  break
-        | none =>
-          if now - t0 > spec.pidWaitTimeoutMs then
-            measuredRef.set false
-            measErrRef.set (some s!"child pid file not readable within {spec.pidWaitTimeoutMs}ms")
-            terminateTree
-            break
-        let sleepMs : UInt32 := if tick < 10 then 5 else if tick < 20 then 50 else 150
-        tick := tick + 1
-        IO.sleep sleepMs
-    let code ← child.wait
-    doneRef.set true
-    let _ := watchTask.get
-    -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
-    if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
+  let envMods : Array String := spec.env.map fun (k, v) =>
+    match v with
+    | some val => s!"{k}={val}"
+    | none => s!"-{k}"
+  let cwdStr := (spec.cwd.map (·.toString)).getD ""
+  let hasStdin : UInt32 := if spec.stdinData.isSome then 1 else 0
+  let handle ← spawnPgrp spec.cmd spec.args cwdStr envMods hasStdin
+  let pidU32 ← childPid handle
+  let rootPid := pidU32.toNat
+  let stdinFd ← childFd handle 0
+  let stdoutFd ← childFd handle 1
+  let stderrFd ← childFd handle 2
+  let terminateTree : IO Unit := do
+    let _ ← killPgrp pidU32
+    killProcessTree rootPid
+  let outTask ← IO.asTask (prio := .dedicated) (readAllFd stdoutFd)
+  let errTask ← IO.asTask (prio := .dedicated) (readAllFd stderrFd)
+  if let some data := spec.stdinData then
+    let wrote ← writeAllFd stdinFd data
+    let _ ← closeFd stdinFd
+    if wrote == 0 then
       terminateTree
-    -- If the child finished before any live sample, verify pid recording without claiming measurement
-    if !(← measuredRef.get) && (← measErrRef.get).isNone then
-      match ← readRootPid with
-      | some _ => pure ()
-      | none =>
-        measErrRef.set (some "child exited without recording pid file")
-    let stdout ← IO.ofExcept outTask.get
-    let stderr ← IO.ofExcept errTask.get
-    let t1 ← IO.monoMsNow
-    let peak ← peakRef.get
-    let measErr ← measErrRef.get
-    let memOk := (← measuredRef.get) && measErr.isNone
-    return {
-      exitCode := if measErr.isSome && code.toNat == 0 then 1 else code.toNat
-      stdout := stdout
-      stderr := stderr
-      elapsedMs := t1 - t0
-      peakRssBytes := if peak > 0 then some peak else none
-      timedOut := (← timedOutRef.get)
-      oomKilled := (← oomRef.get)
-      processGroup := true
-      memoryMeasured := memOk
-      measurementError? := measErr
-    }
-  finally
-    try if (← pidFile.pathExists) then IO.FS.removeFile pidFile catch _ => pure ()
-    try if (← pidTmpFile.pathExists) then IO.FS.removeFile pidTmpFile catch _ => pure ()
+      throw (IO.userError s!"failed to write stdin of '{spec.cmd}'")
+  let doneRef ← IO.mkRef false
+  let peakRef ← IO.mkRef (0 : Nat)
+  let measuredRef ← IO.mkRef false
+  let measErrRef ← IO.mkRef (none : Option String)
+  let timedOutRef ← IO.mkRef false
+  let oomRef ← IO.mkRef false
+  let watchTask ← IO.asTask (prio := .dedicated) do
+    let mut tick : Nat := 0
+    repeat do
+      if (← doneRef.get) then break
+      if spec.simulateMeasurementFailure then
+        measErrRef.set (some "simulated process-tree RSS measurement failure (self-test hook)")
+        terminateTree
+        break
+      let now ← IO.monoMsNow
+      if let some limitSec := spec.timeoutSec then
+        if now - t0 > limitSec * 1000 then
+          timedOutRef.set true
+          terminateTree
+          break
+      match ← measureProcessTree rootPid with
+      | .error err =>
+        measuredRef.set false
+        measErrRef.set (some err)
+        killProcessTree rootPid
+        break
+      | .ok (bytes, pids) =>
+        -- Only mark sampled when at least one live process in the group was observed
+        if !pids.isEmpty then
+          measuredRef.set true
+        if bytes > 0 then
+          let prev ← peakRef.get
+          if bytes > prev then peakRef.set bytes
+          if let some cap := spec.memoryLimitBytes then
+            if bytes > cap then
+              oomRef.set true
+              terminateTree
+              break
+      let sleepMs : UInt32 := if tick < 10 then 5 else if tick < 20 then 50 else 150
+      tick := tick + 1
+      IO.sleep sleepMs
+  let waitTask ← IO.asTask (prio := .dedicated) (wait4Rusage pidU32)
+  let waitStr ← IO.ofExcept waitTask.get
+  doneRef.set true
+  let _ := watchTask.get
+  -- Ensure no orphan grandchildren keep stdout/stderr pipes open after abnormal exit
+  if (← timedOutRef.get) || (← oomRef.get) || (← measErrRef.get).isSome then
+    terminateTree
+  let stdout ← IO.ofExcept outTask.get
+  let stderr ← IO.ofExcept errTask.get
+  if stdoutFd != noFd then
+    let _ ← closeFd stdoutFd
+  if stderrFd != noFd then
+    let _ ← closeFd stderrFd
+  let _ ← freeChild handle
+  let t1 ← IO.monoMsNow
+  let sampledPeak ← peakRef.get
+  let sampledMeasured ← measuredRef.get
+  let mut measErr ← measErrRef.get
+  let mut exitCode : Nat := 0
+  let mut kernelPeak : Nat := 0
+  match waitStr.splitOn ":" with
+  | ["error", errnoStr] =>
+    measErr := some s!"wait4 failed for child {rootPid} (errno {errnoStr})"
+  | [codeStr, peakStr] =>
+    match codeStr.toNat?, peakStr.toNat? with
+    | some c, some pk =>
+      exitCode := c
+      kernelPeak := pk
+    | _, _ =>
+      measErr := some s!"unparseable wait4 result '{waitStr}' for child {rootPid}"
+  | _ =>
+    measErr := some s!"unparseable wait4 result '{waitStr}' for child {rootPid}"
+  let peak := max sampledPeak kernelPeak
+  let postOom : Bool := match spec.memoryLimitBytes with
+    | some cap => peak > cap
+    | none => false
+  let memOk := measErr.isNone && (kernelPeak > 0 || sampledMeasured)
+  return {
+    exitCode := if measErr.isSome && exitCode == 0 then 1 else exitCode
+    stdout := stdout
+    stderr := stderr
+    elapsedMs := t1 - t0
+    peakRssBytes := if peak > 0 then some peak else none
+    timedOut := (← timedOutRef.get)
+    oomKilled := (← oomRef.get) || postOom
+    processGroup := true
+    memoryMeasured := memOk
+    measurementError? := measErr
+  }
 
 /-- Run a command capturing stdout, stderr, exit code, and wall time without watchdog overhead. -/
 def runSimple (spec : CmdSpec) : IO CmdResult :=
@@ -278,11 +302,9 @@ Run a command with optional timeout and memory cap.
 On Linux with `memoryLimitBytes` and `scopeHelperExe`, enforces hard cgroup v2 `MemoryMax`
 via `systemd-run --user --scope` and reads `memory.peak`.
 On macOS, monitors descendant RSS sum across the process group and kills the whole group on limit/timeout.
-`pidFileOverride?` is reserved exclusively for unit/self-tests exercising pid-file failure paths.
 -/
 def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none)
-    (peakDir : Option System.FilePath := none)
-    (pidFileOverride? : Option System.FilePath := none) : IO CmdResult := do
+    (peakDir : Option System.FilePath := none) : IO CmdResult := do
   let os ← detectOS
   let t0 ← IO.monoMsNow
   if os == "Linux" && spec.memoryLimitBytes.isSome && scopeHelperExe.isSome then
@@ -307,11 +329,19 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
       try IO.FS.removeFile evFile catch _ => pure ()
       pure txt.toNat?
     else pure none
+    let combinedPeak : Option Nat := match peak, res.peakRssBytes with
+      | some a, some b => some (max a b)
+      | some a, none => some a
+      | none, some b => some b
+      | none, none => none
+    let peakOverLimit : Bool := match combinedPeak with
+      | some pk => pk > limit
+      | none => false
     return { res with
-      peakRssBytes := peak
-      oomKilled := !res.timedOut && res.exitCode == 137
-      memoryMeasured := peak.isSome || res.memoryMeasured }
-  spawnAndMonitor spec pidFileOverride?
+      peakRssBytes := combinedPeak
+      oomKilled := res.oomKilled || (!res.timedOut && res.exitCode == 137) || peakOverLimit
+      memoryMeasured := peak.isSome && res.memoryMeasured }
+  spawnAndMonitor spec
 
 /-- Bounded-concurrency parallel task executor using Lean `IO.asTask`. -/
 def runParallel (maxJobs : Nat) (tasks : Array (IO α)) : IO (Array α) := do

@@ -286,6 +286,8 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
         throw (IO.userError s!"finalize rejected failing counts in task '{t.id}'")
       if isFinal && (!res.processGroup || !res.memoryMeasured) then
         throw (IO.userError s!"finalize --final rejected task '{t.id}': process-group isolation or RSS measurement was inactive during execution (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
+      if isFinal && t.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
+        throw (IO.userError s!"finalize --final rejected task '{t.id}': peak RSS is missing for a memory-limited stage")
       let (wasCached, inThisSession) := match refLookup[t.id]? with
         | some r => (r.cached, r.status == "passed" && r.taskDigest == expectedDigest)
         | none => (true, false)
@@ -427,6 +429,8 @@ def verifyRun (planPath : System.FilePath) (runDir : System.FilePath) (store : S
     | some res =>
       if requireFinal && (!res.processGroup || !res.memoryMeasured) then
         throw (IO.userError s!"verify --final failed: task '{pt.id}' ran without verified process-group isolation or RSS measurement (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
+      if requireFinal && pt.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
+        throw (IO.userError s!"verify --final failed: task '{pt.id}' has no peak RSS although it is memory-limited")
       if res.counts != mt.counts then
         throw (IO.userError s!"verify failed: counts mismatch for {pt.id}")
       recomputed := TaskCounts.add recomputed res.counts

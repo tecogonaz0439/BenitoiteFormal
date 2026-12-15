@@ -18,6 +18,10 @@ import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
 import FormalPlan.Checks
+import FormalPlan.ResultEval
+import FormalPlan.CargoTestEval
+import FormalPlan.LeanBuildEval
+import FormalPlan.RustCheckAudit
 
 namespace FormalPlan.Prepare
 open Lean
@@ -74,59 +78,6 @@ def captureProvenance (roots : RepoRoots) (machineName : Option String := none) 
     timestampMs := ts
   }
 
-/--
-Verify Cargo test output contains `test result: ok. N passed;` with total `N >= 1`
-and `0 failed`. Prevents silent 0-test filter passes.
--/
-def verifyCargoTestOutput (stageName stdout stderr : String) : Except String Nat := do
-  let combined := stdout ++ "\n" ++ stderr
-  let mut totalPassed : Nat := 0
-  let mut sawResult := false
-  for line in combined.splitOn "\n" do
-    let t := line.trimAscii.toString
-    if t.startsWith "test result:" then
-      sawResult := true
-      if !t.startsWith "test result: ok." then
-        throw s!"{stageName}: cargo test reported non-ok result: {t}"
-      let afterOk := (t.drop "test result: ok.".length).trimAsciiStart.toString
-      let tokens := afterOk.splitOn " "
-      match tokens with
-      | numStr :: label :: _ =>
-        if !label.startsWith "passed" then
-          throw s!"{stageName}: unexpected cargo test summary format: {t}"
-        match numStr.toNat? with
-        | some n => totalPassed := totalPassed + n
-        | none => throw s!"{stageName}: could not parse passed test count in: {t}"
-      | _ => throw s!"{stageName}: malformed cargo test summary: {t}"
-  if !sawResult then
-    throw s!"{stageName}: missing 'test result: ok.' summary line in cargo test output"
-  if totalPassed == 0 then
-    throw s!"{stageName}: cargo test matched 0 tests (expected >= 1)"
-  return totalPassed
-
-/--
-Verify Lean `lake build` output reports `Build completed successfully (N jobs)` with `N >= 1`
-and contains zero `sorry`/`sorryAx` warnings.
--/
-def verifyLeanBuildOutput (stageName stdout stderr : String) : Except String Unit := do
-  let combined := stdout ++ "\n" ++ stderr
-  for forbidden in ["declaration uses 'sorry'", "declaration uses `sorry`", "sorryAx", "uses 'sorry'", "uses `sorry`"] do
-    if (combined.splitOn forbidden).length > 1 then
-      throw s!"{stageName}: forbidden '{forbidden}' found in Lean build output"
-  let marker := "Build completed successfully ("
-  match combined.splitOn marker with
-  | _ :: rest :: _ =>
-    match rest.splitOn " jobs)" with
-    | countStr :: _ =>
-      match countStr.trimAscii.toString.toNat? with
-      | some n =>
-        if n >= 1 then return ()
-        else throw s!"{stageName}: Lean build reported 0 jobs (expected >= 1)"
-      | none => throw s!"{stageName}: malformed job count in Lean build output: '{countStr}'"
-    | _ => throw s!"{stageName}: malformed 'Build completed successfully (... jobs)' line"
-  | _ =>
-    throw s!"{stageName}: missing 'Build completed successfully (N jobs)' in Lean build output"
-
 /-- Run `lake build` in the formal tree and reject the build when it fails or when
     `verifyLeanBuildOutput` rejects its output (a `sorry` warning, including one replayed
     from a cached build log, or a missing success summary). Only the formal tree is
@@ -148,7 +99,7 @@ def checkBuild (formalRoot : System.FilePath) : IO UInt32 := do
     (← IO.getStderr).putStrLn res.stderr
     (← IO.getStderr).putStrLn res.stdout
     return 1
-  match verifyLeanBuildOutput "check-build" res.stdout res.stderr with
+  match LeanBuildEval.verifyLeanBuildOutput "check-build" res.stdout res.stderr with
   | .ok () =>
     IO.println "check-build: lake build passed (no 'sorry' in build output)"
     return 0
@@ -240,7 +191,6 @@ structure LimitsConfig where
   memoryRoles : Std.HashMap String (Option Nat) := {}
   defaultTimeoutSec : Nat := 600
   perCaseTimeoutSec : Nat := 60
-  pidWaitTimeoutMs : Nat := 10000
   stageOverrides : Std.HashMap String StageLimitOverride := {}
   deriving Inhabited
 
@@ -281,12 +231,6 @@ def loadLimitsConfig (formalRoot : System.FilePath) : IO LimitsConfig := do
       if n == 0 then throw (IO.userError s!"{p}: 'perCaseTimeoutSec' must be >= 1")
       pure n
     | .error e => throw (IO.userError s!"{p}: missing or invalid 'perCaseTimeoutSec': {e}")
-  let pidWaitMs ← match j.getObjVal? "pidWaitTimeoutMs" with
-    | .ok v =>
-      let n ← IO.ofExcept v.getNat?
-      if n == 0 then throw (IO.userError s!"{p}: 'pidWaitTimeoutMs' must be >= 1")
-      pure n
-    | .error _ => pure 10000
   let mut overrides : Std.HashMap String StageLimitOverride := {}
   match j.getObjVal? "stageOverrides" with
   | .ok (.obj ovs) =>
@@ -318,7 +262,6 @@ def loadLimitsConfig (formalRoot : System.FilePath) : IO LimitsConfig := do
     memoryRoles := roles
     defaultTimeoutSec := defTimeout
     perCaseTimeoutSec := perCaseTimeout
-    pidWaitTimeoutMs := pidWaitMs
     stageOverrides := overrides
   }
 
@@ -365,7 +308,7 @@ def cliAndBundleReusableStages : List String := [
   "list-value-length"
 ]
 
-/-- Stage-name policy check used consistently by `Prepare`, `Dispatch.importStore`, and `Finalize`:
+/-- Stage-name policy check used consistently by `Prepare`, `Queue.importStore`, and `Finalize`:
     only machine-local build stages are excluded from CAS reuse. -/
 def isNonReusableStageName (name : String) : Bool :=
   buildStageNames.contains name
@@ -384,22 +327,21 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     (spec : StageSpec) (proofCfg : ProofConfig)
     (cachedRustDigest? : Option String := none)
     (bundleManifest? : Option BundleManifest := none)
-    (cachedEngineDigest? : Option String := none)
     (limitsCfg? : Option LimitsConfig := none)
     (cachedLeanBuild? : Option (String × Array String) := none)
     (upstreamDigests : Std.HashMap String String := {})
-    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none)
+    (leanCache? : Option (IO.Ref (Std.HashMap String (String × Array FileFingerprint))) := none)
     (upstreamShards : Std.HashMap String (Array (String × String)) := {}) : IO PlanTask := do
-  let cachedLeanClosure (mods extra : List String) : IO String := do
+  let cachedLeanClosure (mods extra : List String) : IO (String × Array FileFingerprint) := do
     let cacheKey := String.intercalate "," mods ++ "|" ++ String.intercalate "," extra
     if let some ref := leanCache? then
       let m ← ref.get
       if let some d := m[cacheKey]? then
         return d
-    let (d, _) ← leanSourceClosure roots.formal mods extra
+    let df ← leanSourceClosure roots.formal mods extra
     if let some ref := leanCache? then
-      ref.modify (·.insert cacheKey d)
-    return d
+      ref.modify (·.insert cacheKey df)
+    return df
   let limitsCfg ← match limitsCfg? with
     | some c => pure c
     | none => loadLimitsConfig roots.formal
@@ -466,7 +408,15 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
         let (d, iso) ← collectLogicalPath bDir rel "" mmap? mpaths?
         let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
         inputs := ins'; isoInputs := isos'; seenLogical := s'
-  -- 6. Tool identities (automatic transitive Lean import closure + embedded data + full Rust workspace + engine closure)
+  -- 6. Tool identities. Task keys carry only semantic closures: the
+  -- result-evaluating modules (always), the output-verification modules
+  -- (only for stages that run that verification), and each declared Lean
+  -- executable's semantic root (see `LeanBinRef`). Machine-local freshness
+  -- (`requiredTools`, `producesTool`, `sourceChecks`) keeps using full
+  -- closures and is never part of the key. The whole-engine closure and
+  -- `FormalPlan.Catalog` itself are deliberately absent: planning and
+  -- monitoring code decides no stage result, and a stage's own settings
+  -- already enter its key through `TaskKey.config`.
   let mut tools : Array ToolIdentity := #[]
   let mut requiredTools : Array ToolBinding := #[]
   let mut producesTool : Option ToolBinding := none
@@ -474,19 +424,42 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   let mut requiredClosureBuilds : Array ClosureBuildReq := #[]
   let mut sourceChecks : Array SourceClosureCheck := #[]
   let mut seenTools : Std.HashMap String Unit := {}
-  -- Always include `FormalPlan.Runner` + `FormalPlan.Catalog` engine closure in `TaskKey.tools`
-  let engineDigest? ← match cachedEngineDigest? with
-    | some d => pure (some d)
-    | none =>
-      if (← (roots.formal / "FormalPlan" / "Runner.lean").pathExists) &&
-         (← (roots.formal / "FormalPlan" / "Catalog.lean").pathExists) then
-        let (d, _) ← leanSourceClosure roots.formal ["FormalPlan.Runner", "FormalPlan.Catalog"]
-        pure (some d)
-      else pure none
-  if let some ed := engineDigest? then
-    let tName := "lean:formalPlan-engine"
-    seenTools := seenTools.insert tName ()
-    tools := tools.push { name := tName, sourceDigest := ed }
+  -- Add a semantic tool whose root modules exist under this formal root
+  -- (synthetic roots in unit tests may not contain the real tool modules).
+  let addSemanticTool (tName : String) (rootMods : List String)
+      (tools : Array ToolIdentity) (seen : Std.HashMap String Unit) :
+      IO (Array ToolIdentity × Std.HashMap String Unit) := do
+    if !seen.contains tName then
+      let present ← rootMods.mapM (fun m => (roots.formal / moduleToRelPath m).pathExists)
+      if present.all id then
+        let (_, fps) ← cachedLeanClosure rootMods []
+        return (tools.push { name := tName, sourceDigest := semanticDigestOfFingerprints fps },
+          seen.insert tName ())
+    return (tools, seen)
+  let (tools1, seen1) ← addSemanticTool "lean:result-eval" ["FormalPlan.ResultEval"] tools seenTools
+  tools := tools1; seenTools := seen1
+  if spec.verifyCargoTests then
+    let (tools2, seen2) ← addSemanticTool "lean:cargo-test-eval" ["FormalPlan.CargoTestEval"] tools seenTools
+    tools := tools2; seenTools := seen2
+  if spec.verifyLeanBuild then
+    let (tools3, seen3) ← addSemanticTool "lean:lean-build-eval" ["FormalPlan.LeanBuildEval"] tools seenTools
+    tools := tools3; seenTools := seen3
+  if spec.rustCheckAuditTarget.isSome then
+    let (tools4, seen4) ← addSemanticTool "lean:rust-check-audit" ["FormalPlan.RustCheckAudit"] tools seenTools
+    tools := tools4; seenTools := seen4
+  -- Semantic digest for a declared Lean executable: full closure only for
+  -- the `policy-selftest` exception, otherwise the semantic roots'
+  -- filtered closure, falling back to its own filtered closure.
+  let semanticBinDigest (bin : LeanBinRef) (fullDigest : String)
+      (fullFps : Array FileFingerprint) : IO String := do
+    if bin.fullClosureInKey then
+      pure fullDigest
+    else
+      match bin.semanticRootModules with
+      | none => pure (semanticDigestOfFingerprints fullFps)
+      | some semRoots =>
+        let (_, semFps) ← cachedLeanClosure semRoots spec.extraFormalData
+        pure (semanticDigestOfFingerprints semFps)
   let needRust := !spec.requiredRustBins.isEmpty || spec.producesRustBin.isSome || spec.usesRustWorkspace
   let rustDigest ← if needRust then
     match cachedRustDigest? with
@@ -496,22 +469,24 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       pure d
   else pure ""
   for bin in spec.requiredLeanBins do
-    let leanDigest ← cachedLeanClosure bin.rootModules spec.extraFormalData
+    let (leanDigest, leanFps) ← cachedLeanClosure bin.rootModules spec.extraFormalData
     let tName := s!"lean:{bin.toolName}"
     if !seenTools.contains tName then
+      let semDigest ← semanticBinDigest bin leanDigest leanFps
       seenTools := seenTools.insert tName ()
-      tools := tools.push { name := tName, sourceDigest := leanDigest }
+      tools := tools.push { name := tName, sourceDigest := semDigest }
     requiredTools := requiredTools.push {
       toolName := tName
       sourceDigest := leanDigest
       binaryTemplate := bin.binaryTemplate
     }
   if let some bin := spec.producesLeanBin then
-    let leanDigest ← cachedLeanClosure bin.rootModules spec.extraFormalData
+    let (leanDigest, leanFps) ← cachedLeanClosure bin.rootModules spec.extraFormalData
     let tName := s!"lean:{bin.toolName}"
     if !seenTools.contains tName then
+      let semDigest ← semanticBinDigest bin leanDigest leanFps
       seenTools := seenTools.insert tName ()
-      tools := tools.push { name := tName, sourceDigest := leanDigest }
+      tools := tools.push { name := tName, sourceDigest := semDigest }
     producesTool := some {
       toolName := tName
       sourceDigest := leanDigest
@@ -529,7 +504,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     let tName := s!"lean-audit:{auditFile}"
     if !seenTools.contains tName then
       seenTools := seenTools.insert tName ()
-      tools := tools.push { name := tName, sourceDigest := auditDigest }
+      tools := tools.push { name := tName, sourceDigest := semanticDigestOfFingerprints auditFps }
     sourceChecks := sourceChecks.push {
       toolName := tName
       kind := "lean-file"
@@ -555,7 +530,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     let tName := s!"lean-mod:{String.intercalate "+" spec.extraLeanModules}"
     if !seenTools.contains tName then
       seenTools := seenTools.insert tName ()
-      tools := tools.push { name := tName, sourceDigest := leanDigest }
+      tools := tools.push { name := tName, sourceDigest := semanticDigestOfFingerprints extraFps }
     sourceChecks := sourceChecks.push {
       toolName := tName
       kind := "lean-mod"
@@ -606,7 +581,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     }
   -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution)
   if let some (memberDir, rootFile) := spec.rustCheckAuditTarget then
-    let _ ← auditRustCheckRuntimeReads roots.processor memberDir rootFile
+    let _ ← RustCheckAudit.auditRustCheckRuntimeReads roots.processor memberDir rootFile
     sourceChecks := sourceChecks.push {
       toolName := s!"rust-check-audit:{spec.name}"
       kind := "rust-check-audit"
@@ -686,7 +661,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     if spec.usesProofConfig then launchCfg ++ [("proofConfig", toJson proofCfg)] else launchCfg
   )
   let key : TaskKey := ({
-    schemaVersion := 1
+    schemaVersion := 2
     stage := spec.name
     itemKey := Json.null
     inputs := inputs
@@ -762,9 +737,8 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
     (spec : StageSpec) (proofCfg : ProofConfig) (shardSize : Nat := 64)
     (cachedRustDigest? : Option String := none)
     (bundleManifest? : Option BundleManifest := none)
-    (cachedEngineDigest? : Option String := none)
     (limitsCfg? : Option LimitsConfig := none)
-    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) :
+    (leanCache? : Option (IO.Ref (Std.HashMap String (String × Array FileFingerprint))) := none) :
     IO (Array PlanTask) := do
   let corpusPath := bundleDir / "desugar" / "named-programs-corpus.json"
   let (corpusHdr, corpusRows) ← streamHeaderAndRowDigests corpusPath "desugar/named-programs-corpus.json"
@@ -776,7 +750,7 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
   let (stdlibHdr, stdlibRows) ← streamHeaderAndRowDigests stdlibPath "desugar/named-programs-stdlib.json"
   let shardBuiltins := builtinsRows.size == corpusRows.size
   let shardStdlib := stdlibRows.size == corpusRows.size
-  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? cachedEngineDigest? limitsCfg? none {} leanCache?
+  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? limitsCfg? none {} leanCache?
   let sidecarInputs := baseTask.taskKey.inputs.filter fun d =>
     d.logicalName != "desugar/named-programs-corpus.json" &&
     !(shardBuiltins && d.logicalName == "desugar/named-programs-builtins.json") &&
@@ -795,7 +769,7 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
     if shardStdlib then shardRows := shardRows ++ stdlibRows.extract first last
     let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
     let key : TaskKey := ({
-      schemaVersion := 1
+      schemaVersion := 2
       stage := spec.name
       itemKey := itemKey
       inputs := sidecarInputs ++ headerInputs ++ shardRows
@@ -821,15 +795,15 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
 def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (spec : StageSpec)
     (proofCfg : ProofConfig) (localShardSize : Nat := 500)
     (cachedRustDigest? : Option String := none) (bundleManifest? : Option BundleManifest := none)
-    (cachedEngineDigest? : Option String := none) (limitsCfg? : Option LimitsConfig := none)
-    (leanCache? : Option (IO.Ref (Std.HashMap String String)) := none) : IO (Array PlanTask) := do
+    (limitsCfg? : Option LimitsConfig := none)
+    (leanCache? : Option (IO.Ref (Std.HashMap String (String × Array FileFingerprint))) := none) : IO (Array PlanTask) := do
   let corpusPath := bundleDir / "desugar" / "named-programs-corpus.json"
   let totalRef ← IO.mkRef (0 : Nat)
   let _ ← streamArrayFile corpusPath "inputs" fun _ _ _ => totalRef.modify (· + 1)
   let totalInputs ← totalRef.get
   if totalInputs == 0 then
     throw (IO.userError s!"{spec.name}: corpus has 0 inputs: {corpusPath}")
-  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? cachedEngineDigest? limitsCfg? none {} leanCache?
+  let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? limitsCfg? none {} leanCache?
   let step := max 1 localShardSize
   let mut tasks : Array PlanTask := #[]
   let mut shardIdx : Nat := 0
@@ -838,7 +812,7 @@ def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (sp
     let last := min totalInputs (first + step)
     let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
     let key : TaskKey := ({
-      schemaVersion := 1
+      schemaVersion := 2
       stage := spec.name
       itemKey := itemKey
       inputs := baseTask.taskKey.inputs
@@ -906,7 +880,6 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
     | none => pure none
   let prov ← captureProvenance roots
   let limitsCfg ← loadLimitsConfig roots.formal
-  let (engineDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Runner", "FormalPlan.Catalog"]
   -- Narrow generator closure to export-relevant modules (`Generators` + `Prepare`), excluding `SelfTest`
   let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
   let (lbDigest, lbFps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
@@ -930,19 +903,19 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
   let mut tasks : Array PlanTask := Array.mkEmpty specs.length
   let mut stageDigests : Std.HashMap String String := {}
   let mut stageShards : Std.HashMap String (Array (String × String)) := {}
-  let leanCache ← IO.mkRef ({} : Std.HashMap String String)
+  let leanCache ← IO.mkRef ({} : Std.HashMap String (String × Array FileFingerprint))
   let mut cacheHits : Nat := 0
   for spec in specs do
     let generated ← if spec.name == "surface-all" then
       match absBundle? with
-      | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardSize procDigest? bundleManifest? (some engineDigest) (some limitsCfg) (some leanCache)
+      | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardSize procDigest? bundleManifest? (some limitsCfg) (some leanCache)
       | none => throw (IO.userError "surface-all requires --bundle")
     else if spec.category == "local-compare" then
       match absBundle? with
-      | some bDir => shardLocalProgramStage roots bDir spec proofCfg 250 procDigest? bundleManifest? (some engineDigest) (some limitsCfg) (some leanCache)
+      | some bDir => shardLocalProgramStage roots bDir spec proofCfg 250 procDigest? bundleManifest? (some limitsCfg) (some leanCache)
       | none => throw (IO.userError s!"{spec.name} requires --bundle")
     else
-      pure #[← materializeStage roots absBundle? spec proofCfg procDigest? bundleManifest? (some engineDigest) (some limitsCfg) cachedLeanBuild stageDigests (some leanCache) stageShards]
+      pure #[← materializeStage roots absBundle? spec proofCfg procDigest? bundleManifest? (some limitsCfg) cachedLeanBuild stageDigests (some leanCache) stageShards]
     for task in generated do
       if !stageDigests.contains task.stage then
         stageDigests := stageDigests.insert task.stage task.taskDigest
@@ -1138,7 +1111,7 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
       if res.exitCode != 0 then
         throw (IO.userError s!"export stage '{spec.name}' failed (exit {res.exitCode}); see {absBundle}/logs/{spec.name}.stderr.log")
       if spec.verifyCargoTests then
-        match verifyCargoTestOutput spec.name res.stdout res.stderr with
+        match CargoTestEval.verifyCargoTestOutput spec.name res.stdout res.stderr with
         | .ok n => IO.println s!"[prepare] {spec.name}: {n} cargo tests passed"
         | .error e => throw (IO.userError e)
       if spec.name == "standard-capture" then

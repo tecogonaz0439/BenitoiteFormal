@@ -24,11 +24,24 @@ structure ProofConfig where
   maxRounds : Nat := 2
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
-/-- Lean executable dependency: `(toolName, binaryTemplate, rootModules)`. -/
+/--
+Lean executable dependency: `(toolName, binaryTemplate, rootModules)`, plus the
+semantic roots used for the executable's entry in a task key.
+
+`rootModules` always gives the full closure used for machine-local freshness
+(`requiredTools`, build receipts, live source checks). For the task key, the
+closure of `semanticRootModules` is taken instead when set, with the process
+monitor files filtered out by the semantic digest; when unset, the filtered
+closure of `rootModules` itself is taken. The one exception is
+`fullClosureInKey`, used only by `policy-selftest`, which exercises the whole
+tool and therefore carries the full `rootModules` closure in its key.
+-/
 structure LeanBinRef where
   toolName : String
   binaryTemplate : String
   rootModules : List String
+  semanticRootModules : Option (List String) := none
+  fullClosureInKey : Bool := false
   deriving BEq, Repr, Inhabited
 
 /-- Rust executable dependency: `(toolName, binaryTemplate)`. -/
@@ -102,6 +115,35 @@ structure StageSpec where
 
 def binFormalPlan : LeanBinRef :=
   { toolName := "formalPlan", binaryTemplate := "$PLAN", rootModules := ["FormalPlan.Main"] }
+
+/-- `policy-selftest` runs the whole tool against itself, so its key carries
+    the full `FormalPlan.Main` closure (the single exception to semantic roots). -/
+def binFormalPlanSelfTest : LeanBinRef :=
+  { binFormalPlan with fullClosureInKey := true }
+
+/-- `$PLAN gen-cert-scan` (also invoked by the `certificate-scan` stage). -/
+def binFormalPlanGenCertScan : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.CertScanGen"] }
+
+/-- `$PLAN check-inputs evidence`. -/
+def binFormalPlanCheckEvidence : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.Checks.Evidence"] }
+
+/-- `$PLAN check-inputs shared`. -/
+def binFormalPlanCheckShared : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.Checks.Shared"] }
+
+/-- `$PLAN check-axioms` in all its forms. -/
+def binFormalPlanCheckAxioms : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.Checks.Axioms"] }
+
+/-- `$PLAN gen-budget`. -/
+def binFormalPlanGenBudget : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.Generators.Budget"] }
+
+/-- `$PLAN retry-bundle`. -/
+def binFormalPlanRetryBundle : LeanBinRef :=
+  { binFormalPlan with semanticRootModules := some ["FormalPlan.Generators.RetryBundle"] }
 
 def binFormalSuite : LeanBinRef :=
   { toolName := "formalSuite", binaryTemplate := "$SUITE", rootModules := ["FormalSuite.Main"] }
@@ -220,7 +262,7 @@ def exportStages : List StageSpec := [
       "export_interval_vm", "--", "--nocapture"],
     cwdRole := "processor" },
   { name := "budget-source", category := "export",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanGenBudget],
     processorInputs := ["crates/benitoite-cli/tests/desugar_export/at-entry/based-projection.bnt"],
     cmdTemplate := "$PLAN",
     argsTemplate := ["gen-budget", "$OUT/whole-budget/source"],
@@ -302,25 +344,25 @@ def fullBuildStages : List StageSpec := [
 /-- Fast work-level formal checks (run without full Rust exports). -/
 def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "policy-selftest", category := "fast-formal",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanSelfTest],
     cmdTemplate := "$PLAN",
     argsTemplate := ["self-test"],
     cwdRole := "formal" },
   { name := "gen-cert-scan-check", category := "fast-formal",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanGenCertScan],
     formalInputs := certScanInputs,
     cmdTemplate := "$PLAN",
     argsTemplate := ["gen-cert-scan", "--check"],
     cwdRole := "formal" },
   { name := "check-evidence", category := "fast-formal",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckEvidence],
     formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
     dynamicEvidenceInputs := true,
     cmdTemplate := "$PLAN",
     argsTemplate := ["check-inputs", "evidence"],
     cwdRole := "formal" },
   { name := "check-shared", category := "fast-formal",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckShared],
     processorInputs := ["crates/benitoite-cli/formal-shared/manifest.json"],
     dynamicSharedInputs := true,
     cmdTemplate := "$PLAN",
@@ -360,7 +402,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "refinement-axioms", category := "fast-formal",
     dependsOn := ["lean-build"],
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckAxioms],
     requiresLeanBuild := true,
     leanAuditFile := some "tests/refinement_type_audit.lean",
     formalInputs := ["tests/refinement_type_audit.lean"],
@@ -369,14 +411,14 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "check-axioms", category := "fast-formal",
     dependsOn := ["refinement-axioms"],
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckAxioms],
     upstreamArtifactSpec := some ("refinement-axioms", "audit.log", "refinement-type-audit.log"),
     cmdTemplate := "$PLAN",
     argsTemplate := ["check-axioms", "--file", "$SANDBOX/refinement-type-audit.log", "--output", "$OUT/check-axioms.json"],
     cwdRole := "formal" },
   { name := "certificate-scan-axioms", category := "fast-formal",
     dependsOn := ["lean-build"],
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckAxioms],
     requiresLeanBuild := true,
     leanAuditFile := some "tests/CertificateScan.lean",
     formalInputs := ["tests/CertificateScan.lean"],
@@ -385,7 +427,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "record-projection-axioms", category := "fast-formal",
     dependsOn := ["lean-build"],
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanCheckAxioms],
     requiresLeanBuild := true,
     leanAuditFile := some "tests/RecordProjection.lean",
     formalInputs := ["tests/RecordProjection.lean"],
@@ -393,7 +435,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     argsTemplate := ["check-axioms", "--local-audit", "--run-audit", "tests/RecordProjection.lean", "--output", "$OUT/proj-axioms.json"],
     cwdRole := "formal" },
   { name := "standard-bundle-retry", category := "fast-formal",
-    requiredLeanBins := [binFormalPlan],
+    requiredLeanBins := [binFormalPlanRetryBundle],
     cmdTemplate := "$PLAN",
     argsTemplate := ["retry-bundle", "--self-test", "--output", "$OUT/retry-bundle.json"],
     cwdRole := "formal" }
@@ -888,7 +930,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "certificate-scan", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binFormalPlan, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuite, binFormalPlanGenCertScan, binSurfaceCheck],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"] ++ certScanInputs,
     cmdTemplate := "$SUITE",
     argsTemplate := ["certificate-scan", "--formal-root", "$SANDBOX", "--plan", "$PLAN", "--output", "$OUT"],

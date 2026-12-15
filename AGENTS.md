@@ -24,7 +24,7 @@
 |---|---|
 | `Benitoite/`・`Benitoite.lean` | Lean の形式化の本体 |
 | `DesugarDiff/`・`BuiltinCheck/`・`CoverageDiff/`・`CoverageProgramDiff/`・`SurfaceCheck/`・`IntervalDiff/` | 全比較で処理系の書き出しを読む Lean の実行ファイルの入口 |
-| `lakefile.toml`・`lake-manifest.json`・`lean-toolchain` | Lake の設定と Lean の版の固定。各 Lean のプロセスのメモリを `moreLeanArgs` の `-M` で制限する |
+| `lakefile.lean`・`lake-manifest.json`・`lean-toolchain` | Lake の設定と Lean の版の固定。各 Lean のプロセスのメモリを `moreLeanArgs` の `-M` で制限する |
 | `tests/` | 交換の独立入力（Lean の実行ファイルの試験は `FormalSuite.Tests` が正） |
 | `exchange/desugar_export/` | 処理系の書き出しの交換資料と区間の比較の入力 |
 | `FormalPlan/`・`FormalSuite/` | 全比較の入口（`formalPlan`）と段の道具、その自己検査（`formalPlan self-test`・`formalSuite test-all`） |
@@ -38,7 +38,7 @@
 - 形式化した規則を変えるときは、Lean の定義と証明、処理系の英語版 01-12 の写し、07-04「Correspondence with 01-12」の対応表のうち要るものを、同じ改造で直す。二つのリポジトリにまたがる変更は、リポジトリごとにコミットする。内外の判定と、Lean を処理系より先に進める順序は、処理系の設計書 07-04「Correspondence with 01-12」に従う。
 - 処理系の作業へ進む前に、`formalPlan check-build` が通ること（`lake build` を走らせて `sorry` を拒む）と、定義・言明・仮定のレビューを済ませる。レビューの観点は 07-04「Review and handling of discovered errors」に従う。
 - 新しい公理、`sorry`、主な定理の前提・結論の変更と結論の弱化は、先に設計者に相談する。補助の補題の前提を広げることを任されたときも、主な定理の変更へ広げない。
-- Lean のプロセスのメモリの上限（`lakefile.toml` の `-M`）を外さない。ファイルを一つ検査する `lake env lean` にも同じ `-M` を付ける。Lean のビルドを並行して走らせない。
+- Lean のプロセスのメモリの上限（`lakefile.lean` の `-M`）を外さない。ファイルを一つ検査する `lake env lean` にも同じ `-M` を付ける。Lean のビルドを並行して走らせない。
 
 ## 共有の写し
 

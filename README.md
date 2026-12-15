@@ -30,14 +30,14 @@ The following are required for local checks that do not need the language implem
 - Lean 4.34.1 (fixed by `lean-toolchain`). The toolchain is installed by elan.
 - `sha256sum` (GNU coreutils format output). The default `lake build` uses it to check the fingerprint of the standard catalog ([Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)).
 - `git`.
-- A 12 GiB memory limit per Lean process (the `moreLeanArgs` of `lakefile.toml`). The same limit is applied to `lake env lean` when checking a single file. Lean builds are not run in parallel. Run on a machine with at least 12 GiB of free memory.
+- A 12 GiB memory limit per Lean process (the `moreLeanArgs` of `lakefile.lean`). The same limit is applied to `lake env lean` when checking a single file. Lean builds are not run in parallel. Run on a machine with at least 12 GiB of free memory. The Lake configuration is written in Lean (`lakefile.lean`) because the process monitor's C helper (`FormalCore/Sys/process_rusage.c`) is linked as an `extern_lib`.
 
 The evidence and shared-input checks and the full comparison require the language implementation's working tree (the same version tag). Specify it with `BENITOITE_REPO`.
 
 The following are required only for the full comparison.
 
 - The Rust toolchain (`cargo`, `rustc`) and the feature `formal-exchange`.
-- On Linux, `systemd-run --user --scope` (it must reach the user's systemd and its DBus even over ssh). On macOS, the full comparison itself watches with `ps` (no separate tool is needed).
+- On Linux, `systemd-run --user --scope` (it must reach the user's systemd and its DBus even over ssh). On macOS, the full comparison itself launches each stage in its own process group and watches it (no separate tool is needed).
 
 ## Checks
 
@@ -325,6 +325,19 @@ For a stage that reads all surface parts, such as `named-final`, the run stages 
 
 Reuse is by task key: rerunning `formalPlan run` with the same store passes tasks whose keys still match without executing them, and executes the rest. `--fresh` forces every task to execute in that run. In the final relevant state, every task must execute in that state: use `run --fresh`, `finalize --final --fresh`, and `verify --final --fresh`, and do not rely on reuse (or on results imported from another machine) as evidence of execution in that state. For non-final runs, record which tasks were store hits in the run manifest.
 
+A task key contains the stage's declared inputs, its launch configuration (the normalized per-stage settings in `TaskKey.config`), and the semantic closures of the code that decides the stage's result: the result-evaluation module (`FormalPlan.ResultEval`: counts reading, the pass verdict, template expansion, and the fixed stage environment) for every run stage; the Cargo-test and Lean-build output verifiers only for stages that run those verifications; the Rust runtime-read audit only for stages that declare it; and, for each declared Lean or Rust executable, the closure of the module that implements the invoked command. A stage that runs a `formalPlan` subcommand therefore carries only that subcommand's module (for example `FormalPlan.Checks.Axioms` for `check-axioms`), not the whole `formalPlan` closure. The one exception is `policy-selftest`, which exercises the whole tool and carries the full `FormalPlan.Main` closure. The stage catalog (`FormalPlan/Catalog.lean`) as a whole, the runner and plan-building wiring, the store, and the process monitor (`FormalCore/Sys/Process.lean` and its C helper) are not in any key (except through `policy-selftest`): editing them, or editing another stage's catalog entry, does not invalidate a stage's passed result, because each stage's own settings already travel in its config. Machine-local freshness is a separate concern with a separate root: before execution, the full closure of each required executable is checked against the machine-local build receipt (`attest-self` and `requiredTools`), so a stale binary is rejected even though the monitor's code is not part of any key. Defects in that unkeyed infrastructure are caught by `formalPlan self-test` and by the final `--fresh` execution; if a defect is found after results were passed, discard the affected entries with `cas-invalidate` (below) instead of trusting them.
+
+`TaskKey.schemaVersion` (currently 2) is raised explicitly whenever the meaning of a key changes incompatibly — what its inputs, tools, or config contain — so that entries stored under the old meaning can never be read back as new results. Raise it in the same change that alters the key's composition; raising it invalidates every stored entry by construction, which is the intended one-time cost of a semantic change.
+
+```sh
+# Discard passed store entries by stage or digest so the next run re-executes them (--all discards every entry; a bare call refuses to discard anything):
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <stage-name>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --digest <task-digest>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --all
+```
+
+Each stage runs in its own process group (`posix_spawn` with `POSIX_SPAWN_SETPGROUP`, via `FormalCore/Sys/process_rusage.c`). While it runs, the whole process tree's RSS is sampled and the group is killed on timeout or limit excess; when it exits, the kernel's peak RSS is read back with `wait4` (`ru_maxrss`, converted to bytes on Linux), and `peakRssBytes` is the larger of the sampled tree peak and the kernel record (on Linux, also the cgroup `memory.peak` when the `systemd-run --user --scope` path is used). A stage whose recorded peak exceeds its memory limit is judged OOM after exit as well, so a brief spike between samples cannot slip through, and stages without a memory limit are measured the same way. `memoryMeasured` means the kernel returned a peak and the monitor saw no error; `run` and `finalize --final`/`verify --final` require the process group, that measurement, and — for memory-limited stages — a recorded peak.
+
 `compare-runs` compares two finalized runs by task digest, status, counts, and totals. It does not compare per-row proof-exchange state (see the next section).
 
 ### Comparing proofs with the previous full comparison
@@ -353,7 +366,7 @@ The judgments, checks, and theorems of the old `Core` and old `Surface`, and the
 | `Benitoite/Interval/` | The evaluation relation, analysis, and budget of interval analysis, and the connection to the surface with refinements | 01-12 "Domain of closed integer intervals" through 01-12 "Standalone exchange reader for interval analysis" |
 | `Benitoite/Scope/` | The domain and covering of operation target ranges, and the adopted definitions of local analysis | 01-12 "Domain and covering of operation target ranges" through 01-12 "Connection theorems for local Scope analysis" |
 | `Benitoite/Checked/` / `Benitoite/Library/ResultLaws.lean` / `Benitoite/Shared/` | Independent small models of checked values, small proofs of the laws of Result, and shared definitions of intervals and approximations | 01-12 "Standalone small models of checked values" and 01-12 "Result laws and concrete examples of two-argument dictionaries" |
-| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | The 7 executables (`lean_exe` of `lakefile.toml`). The six entry points and `intervalDiff` | |
+| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | The 7 executables (`lean_exe` of `lakefile.lean`). The six entry points and `intervalDiff` | |
 | `FormalCore/` / `FormalPlan/` / `FormalSuite/` | The full-comparison tools (`formalPlan` and `formalSuite`) and their shared core (strict JSON, hashing, process management, and the content-addressed store) | 07-03 "Differential testing" |
 | `scripts/check/fixtures/` | Approved surface expectations and their evidence fixtures | 07-03 "Recording and citing results" |
 

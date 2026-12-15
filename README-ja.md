@@ -30,14 +30,14 @@ git -C ../Benitoite checkout v0.0.15
 - Lean 4.34.1（`lean-toolchain` で固定する）。toolchain は elan が入れる。
 - `sha256sum`（GNU coreutils 形式の出力）。既定の `lake build` は、標準カタログの指紋の照合に使う（[Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)）。
 - `git`。
-- Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.toml` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。
+- Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.lean` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。Lake の設定は Lean で書く（`lakefile.lean`）。プロセスの見張りの C の補助（`FormalCore/Sys/process_rusage.c`）を `extern_lib` として組み込むためである。
 
 証拠と共有入力の検査、および全比較には、処理系の作業ツリー（同じ版のタグ）が要る。`BENITOITE_REPO` で指定する。
 
 全比較だけに必要なものは次のとおりである。
 
 - Rust toolchain（`cargo`・`rustc`）と `formal-exchange` の feature。
-- Linux では `systemd-run --user --scope`（ssh からでも利用者の systemd と DBus に届くこと）。macOS では全比較自身が `ps` で監視する（別の道具は要らない）。
+- Linux では `systemd-run --user --scope`（ssh からでも利用者の systemd と DBus に届くこと）。macOS では全比較自身が各段を独立のプロセスの群れで起動して監視する（別の道具は要らない）。
 
 ## 検査
 
@@ -325,6 +325,19 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 再利用は課題の鍵で行う。同じ保管所で `formalPlan run` を再び走らせると、鍵が一致する合格した課題は実行せずに引き継ぎ、残りを実行する。`--fresh` は、その実行で全課題を実行させる。最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。再利用や、別の機械から取り込んだ結果を、その状態での実行の証拠にしない。最終でない実行では、保管所から引き継いだ課題を実行の manifest に残す。
 
+課題の鍵には、その段が宣言した入力と起動の設定（正規化した段ごとの設定。`TaskKey.config`）と、段の結果を決めるコードの意味論的な閉包を入れる。すなわち、走る全ての段に結果の評価のモジュール（`FormalPlan.ResultEval`。件数の読み取り、合否の判定、テンプレートの展開、段の起動の環境）を含め、Cargo の試験の出力と Lean のビルドの出力の検証は、その検証を行う段にだけ入れ、Rust の実行時の読みの監査は、それを宣言した段にだけ入れ、宣言した各 Lean・Rust の実行ファイルについては、呼び出した命令を実装するモジュールの閉包を入れる。`formalPlan` の部分命令を走らせる段（例えば `check-axioms`）は、`formalPlan` の全体の閉包ではなく、その命令のモジュール（`FormalPlan.Checks.Axioms`）だけを鍵に入れる。例外は `policy-selftest` である。道具の全体を試すため、`FormalPlan.Main` の全体の閉包を鍵に入れる。段の目録（`FormalPlan/Catalog.lean`）の全体、実行器と計画生成の配線、保管所、プロセスの見張り（`FormalCore/Sys/Process.lean` とその C の補助）は、どの鍵にも入れない（`policy-selftest` を除く）。これらや、別の段の目録の項目を変えても、その段の合格は無効にならない。各段の設定は自分の鍵の `config` に入るからである。機械の中の鮮度は別の根で確かめる。実行の前に、各実行ファイルの全体の閉包を機械の中のビルドの記録（`attest-self` と `requiredTools`）と照合する。見張りのコードがどの鍵にも入らなくても、古い実行ファイルは拒否される。鍵に入らない基盤の誤りは、`formalPlan self-test` と最終の `--fresh` の実行で捕まえる。誤りが見つかった後に合格していた結果は、捨てて走らせ直す（下の `cas-invalidate`）。
+
+`TaskKey.schemaVersion`（現在は 2）は、鍵の意味が非互換に変わったとき、すなわち、その入力・道具・設定の中身が変わったときに、明示的に上げる。鍵の組み立てを変える改造の中で上げる。上げると、保管済みの項目は全て作り直しになる。これは、意味の変更の一回だけの費用として意図したものである。
+
+```sh
+# 段またはハッシュで指定した合格項目を捨て、次回の実行で走らせ直させる（--all は全項目。何も指定しなければ捨てずに拒否する）:
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <段の名前>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --digest <課題のハッシュ>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --all
+```
+
+各段は独立のプロセスの群れで起動する（`posix_spawn` の `POSIX_SPAWN_SETPGROUP`。`FormalCore/Sys/process_rusage.c`）。実行中はプロセスの木の全体の RSS を標本として取り、時間切れや上限超過では群れを止める。終了後は `wait4` でカーネルの記録した最大の RSS（`ru_maxrss`。Linux では KiB からバイトに換算する）を読み、`peakRssBytes` を標本の木のピークとカーネルの記録の大きい方にする（Linux で `systemd-run --user --scope` の経路を使うときは cgroup の `memory.peak` も加えた大きい方。これが上限を超えていれば、終了の後でも OOM の不合格になるため、標本の間の一瞬の超過もすり抜けない。上限の無い段も同じように測る）。`memoryMeasured` は、カーネルが最大の RSS を返し、見張りに誤りが無かったことを意味する。`run` と `finalize --final`・`verify --final` は、プロセスの群れ、測定の完了、そして上限のある段では記録されたピークを要する。
+
 `compare-runs` は、確定した二つの実行を課題のハッシュ（digest）・状態・件数・合計で比べる。行ごとの証明の交換の状態は比べない（次節）。
 
 ### 前の全比較との証明の突き合わせ
@@ -353,7 +366,7 @@ corpus 21 と table 10 の欄の規則は[07-04「Exchange format versions」](h
 | `Benitoite/Interval/` | 区間解析の評価関係・解析・予算と、篩付きの表層との接続 | 01-12「Domain of closed integer intervals」から 01-12「Standalone exchange reader for interval analysis」まで |
 | `Benitoite/Scope/` | 操作の対象の範囲の領域と被覆、局所解析の採用定義 | 01-12「Domain and covering of operation target ranges」から 01-12「Connection theorems for local Scope analysis」まで |
 | `Benitoite/Checked/` / `Benitoite/Library/ResultLaws.lean` / `Benitoite/Shared/` | 検査済みの値の独立した小モデル、Result の法則の小証明、区間と近似の共有の定義 | 01-12「Standalone small models of checked values」・01-12「Result laws and concrete examples of two-argument dictionaries」 |
-| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | 7つの実行ファイル（`lakefile.toml` の `lean_exe`）。6つの入口と `intervalDiff` | |
+| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | 7つの実行ファイル（`lakefile.lean` の `lean_exe`）。6つの入口と `intervalDiff` | |
 | `FormalCore/` / `FormalPlan/` / `FormalSuite/` | 全比較の道具（`formalPlan`・`formalSuite`）と、その共有の土台（厳密な JSON、ハッシュ、プロセス管理、内容アドレスの保管所） | 07-03「Differential testing」 |
 | `scripts/check/fixtures/` | 承認済みの表層の期待値と証拠の fixture | 07-03「Recording and citing results」 |
 

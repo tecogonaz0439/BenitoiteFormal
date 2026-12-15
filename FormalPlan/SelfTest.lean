@@ -17,6 +17,12 @@ Verifies:
    + `ProofConfig`-derived CLI args.
 9. `gen-catalog` end-to-end + duplicate/order validation.
 10. Repository-path redaction with prefix-related roots.
+11. Semantic task-key partition (monitor/catalog edits do not invalidate
+    unrelated stage keys; result-deciding edits invalidate exactly the
+    stages that run them), local freshness rejection, and `cas-invalidate`.
+12. Short-lived process measurement (kernel peak for commands that finish
+    before the first sample, post-exit spike detection, grandchild sweep,
+    byte-exact streams, fail-closed spawn errors).
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -31,7 +37,7 @@ import FormalPlan.Cas
 import FormalPlan.Catalog
 import FormalPlan.Prepare
 import FormalPlan.Runner
-import FormalPlan.Dispatch
+import FormalPlan.Queue
 import FormalPlan.Finalize
 import FormalPlan.Checks
 import FormalPlan.InputMutation
@@ -124,7 +130,7 @@ private def testImportAndWorkspaceClosures (tmpRoot : System.FilePath) : IO Unit
   let fakeFormal := tmpRoot / "fake-formal"
   IO.FS.createDirAll (fakeFormal / "Mod" / "data")
   IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
-  IO.FS.writeFile (fakeFormal / "lakefile.toml") "name = \"test\"\n"
+  IO.FS.writeFile (fakeFormal / "lakefile.lean") "name = \"test\"\n"
   IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (fakeFormal / "Mod" / "Root.lean") "import Mod.DepA Mod.DepB\ndef r := 1\n"
   IO.FS.writeFile (fakeFormal / "Mod" / "DepA.lean") "def a := include_str \"data/certs.json\"\n"
@@ -487,7 +493,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   let n1Formal := tmpRoot / "n1-formal"
   writeTestLimits n1Formal
   IO.FS.writeFile (n1Formal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
-  IO.FS.writeFile (n1Formal / "lakefile.toml") "name = \"n1\"\n"
+  IO.FS.writeFile (n1Formal / "lakefile.lean") "name = \"n1\"\n"
   IO.FS.writeFile (n1Formal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (n1Formal / "FormalPlan" / "CertScanGen.lean") "def rule := 1\n"
   IO.FS.writeFile (n1Formal / "FormalPlan" / "Main.lean") "import FormalPlan.CertScanGen\ndef main := rule\n"
@@ -590,7 +596,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   let liveFormal := tmpRoot / "live-r1-formal"
   IO.FS.createDirAll (liveFormal / "Live")
   IO.FS.writeFile (liveFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
-  IO.FS.writeFile (liveFormal / "lakefile.toml") "name = \"live\"\n"
+  IO.FS.writeFile (liveFormal / "lakefile.lean") "name = \"live\"\n"
   IO.FS.writeFile (liveFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (liveFormal / "Live" / "Mod.lean") "def v := 1\n"
   writeTestLimits liveFormal
@@ -643,15 +649,15 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
     (Prepare.materializeStage fakeRoots none badSpec {})
   -- 9. Negative: disabled dispatch & pack & forged importStore & non-reusable import skip
   assertThrows "dispatch disabled" "dispatch is disabled"
-    (Dispatch.dispatchQueue fakeRoots plan1 #[] opts)
+    (Queue.dispatchQueue fakeRoots plan1 #[] opts)
   assertThrows "pack disabled" "pack is disabled"
-    (Dispatch.packDelta plan1 store (tmpRoot / "pack-out"))
+    (Queue.packDelta plan1 store (tmpRoot / "pack-out"))
   let buildImportSrc := tmpRoot / "build-import-src"
   let bDig := nrTask.taskDigest
   let bDir := buildImportSrc / "tasks" / bDig
   IO.FS.createDirAll (bDir / "artifacts")
   writePretty (bDir / "result.json") (toJson { r1 with stage := "lean-build", taskDigest := bDig, taskKey := nrTask.taskKey, artifacts := #[] })
-  let (impBuildN, _) ← Dispatch.importStore buildImportSrc (tmpRoot / "build-import-dst")
+  let (impBuildN, _) ← Queue.importStore buildImportSrc (tmpRoot / "build-import-dst")
   assertEq "importStore skips build stages" impBuildN 0
   -- Non-build CLI/bundle stages are CAS-reusable and importable
   let reuseKey : TaskKey := ({ t1.taskKey with stage := "record-projection", inputs := #[] } : TaskKey).normalize
@@ -660,7 +666,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   let reuseDir := reuseImportSrc / "tasks" / reuseDig
   IO.FS.createDirAll (reuseDir / "artifacts")
   writePretty (reuseDir / "result.json") (toJson { r1 with stage := "record-projection", taskDigest := reuseDig, taskKey := reuseKey, artifacts := #[] })
-  let (impReuseN, _) ← Dispatch.importStore reuseImportSrc (tmpRoot / "reuse-import-dst")
+  let (impReuseN, _) ← Queue.importStore reuseImportSrc (tmpRoot / "reuse-import-dst")
   assertEq "importStore accepts reusable non-build stage (record-projection)" impReuseN 1
   -- End-to-end CAS reuse for non-build CLI/responder stage, invalidation on Rust closure edit, and --fresh override
   let reuseStore := tmpRoot / "reuse-store"
@@ -737,7 +743,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   IO.FS.createDirAll (forgedDir / "artifacts")
   writePretty (forgedDir / "result.json") (toJson { r1 with taskDigest := "deadbeef" })
   assertThrows "forged importStore digest rejected" "forged taskDigest"
-    (Dispatch.importStore badImport (tmpRoot / "dst-store"))
+    (Queue.importStore badImport (tmpRoot / "dst-store"))
   -- 10. Negative: tampering stored CAS artifact detected by verifyRun
   let artPath := taskArtifactsDir store t1.taskDigest / "echo.json"
   IO.FS.writeFile artPath "TAMPERED\n"
@@ -867,7 +873,7 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
   IO.FS.createDirAll (fakeProc / "crates")
   IO.FS.createDirAll (bundle / "desugar")
   IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
-  IO.FS.writeFile (fakeFormal / "lakefile.toml") "name = \"t\"\n"
+  IO.FS.writeFile (fakeFormal / "lakefile.lean") "name = \"t\"\n"
   IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (fakeFormal / "Benitoite" / "Dummy.lean") "def x := 1\n"
   let mkDoc (ver : Nat) (v2 : Nat) : Json :=
@@ -1231,15 +1237,15 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
     assertEq s!"non-build stage '{st}' is CAS-reusable" (Prepare.isNonReusableStageName st) false
   -- verifyLeanBuildOutput requires jobs >= 1 and rejects 0 jobs / sorry
   assertThrows "verifyLeanBuildOutput rejects 0 jobs" "0 jobs"
-    (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "Build completed successfully (0 jobs)." ""))
+    (IO.ofExcept (LeanBuildEval.verifyLeanBuildOutput "lean-build" "Build completed successfully (0 jobs)." ""))
   assertThrows "verifyLeanBuildOutput rejects sorry" "sorry"
-    (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "declaration uses 'sorry'\nBuild completed successfully (5 jobs)." ""))
+    (IO.ofExcept (LeanBuildEval.verifyLeanBuildOutput "lean-build" "declaration uses 'sorry'\nBuild completed successfully (5 jobs)." ""))
   -- A replayed (cached) build log still carries its warnings; a replayed `sorry`
   -- warning after the `Replayed` line must be rejected, and a clean replay passes.
   assertThrows "verifyLeanBuildOutput rejects replayed sorry" "sorry"
-    (IO.ofExcept (Prepare.verifyLeanBuildOutput "check-build"
+    (IO.ofExcept (LeanBuildEval.verifyLeanBuildOutput "check-build"
       "⚠ [2/3] Replayed Probe\nwarning: Probe.lean:1:8: declaration uses `sorry`\nBuild completed successfully (3 jobs)." ""))
-  let _ ← IO.ofExcept (Prepare.verifyLeanBuildOutput "check-build"
+  let _ ← IO.ofExcept (LeanBuildEval.verifyLeanBuildOutput "check-build"
     "⚠ [2/3] Replayed Probe\nBuild completed successfully (3 jobs)." "")
   -- CLI numeric options are strict: a bad `--jobs` / `--probe` value is a usage
   -- error (exit 2 naming the option), never silently a default. Exercised through
@@ -1636,7 +1642,7 @@ def testSemanticEvidenceCheck (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "noMainFileDirs snapshot restored after removing main.bnt" (canonical snapRestored) (canonical snapBefore)
 
 /-- Suite 16: Upstream directory & multi-artifact CAS staging + tamper rejection, and
-    process memory measurement failure guard (`memoryMeasured == false` when pidfile cannot be written). -/
+    process memory measurement failure guard (`memoryMeasured == false` when RSS measurement fails). -/
 private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : IO Unit := do
   -- Part A: Upstream directory & multi-artifact CAS staging + corruption rejection
   let root := tmpRoot / "upstream-dir-stage"
@@ -1707,18 +1713,19 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   assertThrows "upstream dir file corruption rejected" "corrupted"
     (Runner.runTask roots store downTask opts)
 
-  -- Part B: Memory measurement guard when pidfile cannot be written
-  let blockerFile := root / "not-a-dir"
-  IO.FS.writeFile blockerFile "blocker\n"
+  -- Part B: Memory measurement guard when RSS measurement itself fails
+  -- (simulated through the monitor's test hook; a real monitor error takes
+  -- the same path and must fail closed, never silently pass).
   let rFail ← FormalCore.Sys.Process.runManaged {
     cmd := "/bin/echo"
     args := #["hi"]
     timeoutSec := some 10
     memoryLimitBytes := some (256 * 1024 * 1024)
-  } none none (some (blockerFile / "child.pid"))
-  assertEq "unwritable pidFile yields memoryMeasured=false" rFail.memoryMeasured false
-  assertEq "unwritable pidFile records measurementError" rFail.measurementError?.isSome true
-  assertEq "unwritable pidFile yields non-zero exit" (rFail.exitCode != 0) true
+    simulateMeasurementFailure := true
+  }
+  assertEq "measurement failure yields memoryMeasured=false" rFail.memoryMeasured false
+  assertEq "measurement failure records measurementError" rFail.measurementError?.isSome true
+  assertEq "measurement failure yields non-zero exit" (rFail.exitCode != 0) true
 
 /-- Suite: the full-plan external-round invariant (the designated independent batch input). -/
 private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
@@ -1803,6 +1810,243 @@ private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
   assertThrows "drifted independent batch key rejected" "does not define batchWithoutReuseKey"
     (checkIndependentBatchKeySource fakeFormal)
 
+/-- Run `act` with one extra line appended to `path`, restoring the exact
+    original contents afterwards (also when `act` throws). -/
+private def withMutatedFile {α : Type} (path : System.FilePath) (extra : String) (act : IO α) : IO α := do
+  let orig ← IO.FS.readFile path
+  try
+    IO.FS.writeFile path (orig ++ extra)
+    act
+  finally
+    IO.FS.writeFile path orig
+
+/--
+Semantic task-key partition: editing the process monitor, an unrelated
+catalog entry, or unrelated tool modules must not change a stage's digest
+(the `policy-selftest` stage, which tests the whole tool, excepted), while
+editing result-deciding code must change the digests of exactly the stages
+that run it. Also covers local freshness (a Main edit without rebuild is
+rejected through the machine-local receipt, not through the key) and
+`cas-invalidate` (discarded entries make the next run re-execute).
+-/
+private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
+  let roots ← resolveRoots
+  let findSpec (nm : String) : IO Catalog.StageSpec := do
+    match (Catalog.fastStages ++ Catalog.fullOnlyStages).find? (·.name == nm) with
+    | some sp => pure sp
+    | none => throw (IO.userError s!"[self-test] stage '{nm}' not in catalog")
+  let leanCache ← IO.mkRef ({} : Std.HashMap String (String × Array FileFingerprint))
+  let mat (nm : String) : IO PlanTask := do
+    let sp ← findSpec nm
+    Prepare.materializeStage roots none sp {} (leanCache? := some leanCache)
+  let matCheckAxioms : IO PlanTask := do
+    let sp ← findSpec "check-axioms"
+    Prepare.materializeStage roots none sp {}
+      (upstreamDigests := ({} : Std.HashMap String String).insert "refinement-axioms" "0000000000000000000000000000000000000000000000000000000000000000")
+  let clearCache : IO Unit := leanCache.set {}
+  let baseGen ← mat "gen-cert-scan-check"
+  let baseEv ← mat "check-evidence"
+  let baseSuite ← mat "exchange-tests"
+  let basePolicy ← mat "policy-selftest"
+  let baseAxioms ← matCheckAxioms
+  let baseCargo ← mat "proof-rust-test"
+  let baseLeanBuild ← mat "lean-build"
+  for (label, t) in [("gen-cert-scan-check", baseGen), ("check-evidence", baseEv),
+      ("exchange-tests", baseSuite), ("policy-selftest", basePolicy),
+      ("check-axioms", baseAxioms), ("proof-rust-test", baseCargo), ("lean-build", baseLeanBuild)] do
+    if t.taskKey.tools.any (·.name == "lean:formalPlan-engine") then
+      throw (IO.userError s!"[self-test] {label}: task key still carries lean:formalPlan-engine")
+    if !(t.taskKey.tools.any (·.name == "lean:result-eval")) then
+      throw (IO.userError s!"[self-test] {label}: task key is missing lean:result-eval")
+  if !(baseCargo.taskKey.tools.any (·.name == "lean:cargo-test-eval")) then
+    throw (IO.userError "[self-test] proof-rust-test: missing lean:cargo-test-eval")
+  if baseGen.taskKey.tools.any (·.name == "lean:cargo-test-eval") then
+    throw (IO.userError "[self-test] gen-cert-scan-check: unexpectedly carries lean:cargo-test-eval")
+  if !(baseCargo.taskKey.tools.any (·.name == "lean:rust-check-audit")) then
+    throw (IO.userError "[self-test] proof-rust-test: missing lean:rust-check-audit")
+  if !(baseLeanBuild.taskKey.tools.any (·.name == "lean:lean-build-eval")) then
+    throw (IO.userError "[self-test] lean-build: missing lean:lean-build-eval")
+  let probe := "\n-- self-test probe mutation\n"
+  -- Monitor edit: handler and suite digests unchanged; policy-selftest changes.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalCore" / "Sys" / "Process.lean") probe (do
+    assertEq "monitor edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest
+    clearCache
+    assertEq "monitor edit leaves exchange-tests key unchanged" (← mat "exchange-tests").taskDigest baseSuite.taskDigest
+    clearCache
+    assertEq "monitor edit leaves check-axioms key unchanged" (← matCheckAxioms).taskDigest baseAxioms.taskDigest
+    clearCache
+    let pol2 ← mat "policy-selftest"
+    if pol2.taskDigest == basePolicy.taskDigest then
+      throw (IO.userError "[self-test] policy-selftest key must change when the whole-tool closure changes"))
+  -- Catalog edit: other stages' keys unchanged (settings travel in config).
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "Catalog.lean") probe (do
+    assertEq "catalog edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest
+    clearCache
+    assertEq "catalog edit leaves exchange-tests key unchanged" (← mat "exchange-tests").taskDigest baseSuite.taskDigest)
+  -- Finalize edit: a $PLAN handler stage's key unchanged.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "Finalize.lean") probe (do
+    assertEq "finalize edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest)
+  -- Result evaluation edit: every run stage's key changes.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "ResultEval.lean") probe (do
+    let g2 ← mat "gen-cert-scan-check"
+    if g2.taskDigest == baseGen.taskDigest then
+      throw (IO.userError "[self-test] ResultEval edit must change gen-cert-scan-check key")
+    clearCache
+    let s2 ← mat "exchange-tests"
+    if s2.taskDigest == baseSuite.taskDigest then
+      throw (IO.userError "[self-test] ResultEval edit must change exchange-tests key")
+    let e2 ← mat "check-evidence"
+    if e2.taskDigest == baseEv.taskDigest then
+      throw (IO.userError "[self-test] ResultEval edit must change check-evidence key"))
+  -- Axiom handler edit: check-axioms changes, gen-cert-scan-check does not.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "Checks" / "Axioms.lean") probe (do
+    let a2 ← matCheckAxioms
+    if a2.taskDigest == baseAxioms.taskDigest then
+      throw (IO.userError "[self-test] Axioms edit must change check-axioms key")
+    assertEq "Axioms edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest)
+  -- Cert-scan handler edit: gen-cert-scan-check changes.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "CertScanGen.lean") probe (do
+    let g3 ← mat "gen-cert-scan-check"
+    if g3.taskDigest == baseGen.taskDigest then
+      throw (IO.userError "[self-test] CertScanGen edit must change gen-cert-scan-check key"))
+  -- Cargo output verification edit: only the cargo-test stage changes.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "CargoTestEval.lean") probe (do
+    let c2 ← mat "proof-rust-test"
+    if c2.taskDigest == baseCargo.taskDigest then
+      throw (IO.userError "[self-test] CargoTestEval edit must change proof-rust-test key")
+    assertEq "CargoTestEval edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest)
+  -- Lean build output verification edit: only the lean-build stage changes.
+  clearCache
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "LeanBuildEval.lean") probe (do
+    let l2 ← mat "lean-build"
+    if l2.taskDigest == baseLeanBuild.taskDigest then
+      throw (IO.userError "[self-test] LeanBuildEval edit must change lean-build key"))
+  -- Local freshness: an unrebuilt Main edit is rejected through the receipt.
+  let freshStore := tmpRoot / "freshness-store"
+  IO.FS.createDirAll freshStore
+  let planExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
+  let (liveDig, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
+  let _ ← recordLocalBuild freshStore "selftest-machine" "lean:formalPlan" liveDig planExe
+  let _ ← withMutatedFile (roots.formal / "FormalPlan" / "Main.lean") probe (do
+    assertThrows "stale formalPlan binary rejected after Main edit" "stale local build"
+      (Runner.verifyFormalPlanSelf roots (some freshStore) planExe (some "selftest-machine")))
+  -- cas-invalidate: discarding a passed entry makes the next run re-execute.
+  let invStore := tmpRoot / "inv-store"
+  let invProc := tmpRoot / "inv-proc"
+  IO.FS.createDirAll invProc
+  writeTestLimits tmpRoot
+  let invRoots : RepoRoots := { formal := tmpRoot, processor := invProc }
+  let counter := tmpRoot / "inv-counter.txt"
+  let invKey : TaskKey := ({ stage := "demo-stage", config := Json.null } : TaskKey).normalize
+  let invTask : PlanTask := {
+    id := "demo-stage-0000", stage := "demo-stage",
+    taskKey := invKey, taskDigest := invKey.digest,
+    cmd := "/bin/sh", args := #["-c", s!"printf 'x\\n' >> '{counter}'"],
+    cwdRole := "sandbox"
+  }
+  let invOpts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan", suiteExe := tmpRoot / "dummy-suite",
+    machineName := some "machine-a"
+  }
+  let countRuns : IO Nat := do
+    if (← counter.pathExists) then
+      let txt ← IO.FS.readFile counter
+      return ((txt.splitOn "\n").filter (fun s => !s.isEmpty)).length
+    return 0
+  let (_, invCold) ← Runner.runTask invRoots invStore invTask invOpts
+  assertEq "cas-invalidate setup: cold run executes" invCold false
+  let (_, invWarm) ← Runner.runTask invRoots invStore invTask invOpts
+  assertEq "cas-invalidate setup: warm run hits CAS" invWarm true
+  assertEq "cas-invalidate by stage removes one entry" (← Cas.invalidatePassed invStore ["demo-stage"] [] false) 1
+  assertEq "cas-invalidate by stage empties the lookup" (← lookupPassed invStore invTask.taskDigest invTask.taskKey).isNone true
+  let (_, invAfter) ← Runner.runTask invRoots invStore invTask invOpts
+  assertEq "run after cas-invalidate re-executes" invAfter false
+  assertEq "re-execution actually ran the command" (← countRuns) 2
+  assertEq "cas-invalidate by digest removes one entry" (← Cas.invalidatePassed invStore [] [invTask.taskDigest] false) 1
+  assertThrows "cas-invalidate without selection refuses" "nothing selected"
+    (Cas.invalidatePassed invStore [] [] false)
+  assertThrows "cas-invalidate rejects a malformed digest" "invalid task digest"
+    (Cas.invalidatePassed invStore [] ["zz"] false)
+
+/--
+Short-lived process measurement: commands that finish before (or between)
+monitor samples are still measured from the kernel's peak record, a brief
+memory spike is still caught after exit, a sustained excess is killed with
+its whole group, and the captured streams stay byte-exact.
+-/
+private def testShortLivedProcesses (_tmpRoot : System.FilePath) : IO Unit := do
+  -- 20 parallel runs of a command that exits within a few milliseconds.
+  let mkTrue : IO CmdResult := FormalCore.Sys.Process.runManaged {
+    cmd := "/usr/bin/true", args := #[],
+    timeoutSec := some 30, memoryLimitBytes := some (8 * 1024 * 1024 * 1024)
+  }
+  let results ← runParallel 4 ((Array.range 20).map fun _ => mkTrue)
+  assertEq "short-lived: all 20 runs completed" results.size 20
+  for r in results do
+    assertEq "short-lived: exit code 0" r.exitCode 0
+    assertEq "short-lived: process group" r.processGroup true
+    assertEq "short-lived: memory measured" r.memoryMeasured true
+    match r.peakRssBytes with
+    | some pk =>
+      if pk == 0 then throw (IO.userError "[self-test] short-lived: peak RSS is zero")
+    | none => throw (IO.userError "[self-test] short-lived: peak RSS missing")
+  -- Brief spike: exceeds the limit only momentarily, then exits; the
+  -- kernel peak must still prove the excess after exit.
+  let appPath ← IO.appPath
+  let perlExists ← (System.FilePath.mk "/usr/bin/perl").pathExists
+  let spikeRes ← if perlExists then
+    FormalCore.Sys.Process.runManaged {
+      cmd := "/usr/bin/perl",
+      args := #["-e", "$x = \"a\" x (64 * 1024 * 1024); exit(0)"],
+      timeoutSec := some 30, memoryLimitBytes := some (16 * 1024 * 1024)
+    }
+  else do
+    let base ← FormalCore.Sys.Process.runManaged {
+      cmd := appPath.toString, args := #["_spike-child", "1"], timeoutSec := some 30
+    }
+    let lim := (base.peakRssBytes.getD 0)
+    FormalCore.Sys.Process.runManaged {
+      cmd := appPath.toString, args := #["_spike-child", "48"],
+      timeoutSec := some 30, memoryLimitBytes := some lim
+    }
+  assertEq "spike: memory measured" spikeRes.memoryMeasured true
+  assertEq "spike: post-exit OOM detected from kernel peak" spikeRes.oomKilled true
+  -- Sustained excess in a grandchild: killed, and no survivor remains.
+  let oomRes ← FormalCore.Sys.Process.runManaged {
+    cmd := "/bin/sh",
+    args := #["-c", "\"$1\" _oom-child 64 10 & wait", "--", appPath.toString],
+    timeoutSec := some 15, memoryLimitBytes := some (16 * 1024 * 1024)
+  }
+  assertEq "running OOM: killed" oomRes.oomKilled true
+  assertEq "running OOM: measured" oomRes.memoryMeasured true
+  let ps ← IO.Process.output { cmd := "/bin/ps", args := #["-A", "-o", "command="] }
+  let survivors := (ps.stdout.splitOn "\n").filter (fun l => (l.splitOn "_oom-child").length > 1)
+  if !survivors.isEmpty then
+    throw (IO.userError s!"[self-test] running OOM: surviving _oom-child processes: {survivors}")
+  -- Captured streams are byte-exact (nothing from the monitor leaks in).
+  let ioRes ← FormalCore.Sys.Process.runManaged {
+    cmd := "/bin/sh",
+    args := #["-c", "printf 'out-fixed'; printf 'err-fixed' >&2"],
+    timeoutSec := some 30, memoryLimitBytes := some (256 * 1024 * 1024)
+  }
+  assertEq "streams: exit code 0" ioRes.exitCode 0
+  assertEq "streams: stdout exact" ioRes.stdout "out-fixed"
+  assertEq "streams: stderr exact" ioRes.stderr "err-fixed"
+  assertEq "streams: memory measured" ioRes.memoryMeasured true
+  -- A spawn failure is a hard error, never a silent pass.
+  assertThrows "spawn failure fails closed" "failed to spawn"
+    (FormalCore.Sys.Process.runManaged {
+      cmd := "/nonexistent/probe-cmd-xyz", args := #[],
+      timeoutSec := some 5, memoryLimitBytes := some (64 * 1024 * 1024)
+    })
+
 def runAll : IO UInt32 := do
   let nonce ← IO.monoNanosNow
   let rawBase : System.FilePath := match ← IO.getEnv "BENITOITE_FORMAL_TMP" with
@@ -1829,7 +2073,9 @@ def runAll : IO UInt32 := do
     testSemanticEvidenceCheck tmpRoot
     testUpstreamDirStagingAndMemoryGuard tmpRoot
     testFullPlanRounds tmpRoot
-    IO.println "formalPlan self-test: ALL 15 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SurfaceAllSharding+Header, GenCatalog, SemanticEvidence, UpstreamDirStaging+MemGuard, FullPlanRounds)"
+    testSemanticKeyPartition tmpRoot
+    testShortLivedProcesses tmpRoot
+    IO.println "formalPlan self-test: ALL 17 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SurfaceAllSharding+Header, GenCatalog, SemanticEvidence, UpstreamDirStaging+MemGuard, FullPlanRounds, SemanticKeyPartition, ShortLivedProcesses)"
     return 0
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpRoot.toString] }

@@ -424,6 +424,27 @@ private def finalizeLeanClosure (formalRoot : System.FilePath) (relPaths : Array
     hasher := Sha256.update hasher s!"{rel}\t{sz}\t{digest}\n".toUTF8
   return (Sha256.finishHex hasher, fps)
 
+/--
+Files excluded from semantic (task-key) digests: the process monitor and its
+C helper decide how a stage is watched and killed, never what its result is.
+Changing them must not invalidate passed results; their freshness is checked
+separately against the full closure (machine-local build receipts), and
+`--final --fresh` execution exercises them. The `policy-selftest` stage,
+which tests the whole tool including the monitor, is the one exception and
+uses the full closure digest instead.
+-/
+def semanticExcludedRelPath (rel : String) : Bool :=
+  rel == "FormalCore/Sys/Process.lean" || rel == "FormalCore/Sys/process_rusage.c"
+
+/-- Recompute a closure digest from fingerprints with the semantically
+    excluded files (see `semanticExcludedRelPath`) removed. The fingerprints
+    must already be sorted, as returned by the closure functions. -/
+def semanticDigestOfFingerprints (fps : Array FileFingerprint) : String :=
+  let hasher := fps.foldl (fun h fp =>
+    if semanticExcludedRelPath fp.relPath then h
+    else Sha256.update h s!"{fp.relPath}\t{fp.bytes}\t{fp.sha256}\n".toUTF8) Sha256.init
+  Sha256.finishHex hasher
+
 private partial def traceLeanQueue (formalRoot : System.FilePath)
     (initQueue : List String) (initRelPaths : Array String) :
     IO (Array String) := do
@@ -441,6 +462,11 @@ private partial def traceLeanQueue (formalRoot : System.FilePath)
       let full := formalRoot / rel
       if (← full.pathExists) then
         relPaths := relPaths.push rel
+        -- The C helper linked to the process monitor is part of every full
+        -- closure that reaches the monitor, so stale-binary checks see it.
+        if rel == "FormalCore/Sys/Process.lean" &&
+            (← (formalRoot / "FormalCore/Sys/process_rusage.c").pathExists) then
+          relPaths := relPaths.push "FormalCore/Sys/process_rusage.c"
         let content ← IO.FS.readFile full
         let embedded ← IO.ofExcept (parseEmbeddedDataPaths rel content)
         for emb in embedded do
@@ -454,7 +480,7 @@ private partial def traceLeanQueue (formalRoot : System.FilePath)
 
 /--
 Compute the exact transitive local Lean source closure starting from `rootModules`
-plus `lean-toolchain`, `lakefile.toml`, `lake-manifest.json`, every automatically discovered
+plus `lean-toolchain`, `lakefile.lean`, `lake-manifest.json`, every automatically discovered
 compile-time embedded data file (`include_str` / elaborator `readFile`), and any `extraDataFiles`.
 Fails loudly if a root module, declared `extraDataFile`, embedded file, or unparseable
 compile-time file/process read is encountered!
@@ -465,7 +491,7 @@ def leanSourceClosure (formalRoot : System.FilePath)
     IO (String × Array FileFingerprint) := do
   if rootModules.isEmpty then
     throw (IO.userError "leanSourceClosure: rootModules cannot be empty")
-  let mut relPaths : Array String := #["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
+  let mut relPaths : Array String := #["lean-toolchain", "lakefile.lean", "lake-manifest.json"]
   for extra in extraDataFiles do
     let full := formalRoot / extra
     if !(← full.pathExists) then
@@ -488,7 +514,7 @@ def leanFileClosure (formalRoot : System.FilePath)
     IO (String × Array FileFingerprint) := do
   if rootFiles.isEmpty then
     throw (IO.userError "leanFileClosure: rootFiles cannot be empty")
-  let mut relPaths : Array String := #["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
+  let mut relPaths : Array String := #["lean-toolchain", "lakefile.lean", "lake-manifest.json"]
   for extra in extraDataFiles do
     let full := formalRoot / extra
     if !(← full.pathExists) then

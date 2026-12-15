@@ -7,7 +7,6 @@
   },
   "defaultTimeoutSec": 600,
   "perCaseTimeoutSec": 60,
-  "pidWaitTimeoutMs": 10000,
   "stageOverrides": {
     "lean-build": { "memoryRole": "none", "timeoutSec": 1800 },
     "build-formalSuite": { "memoryRole": "none", "timeoutSec": 1800 },
