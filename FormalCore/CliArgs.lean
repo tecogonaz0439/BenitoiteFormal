@@ -53,6 +53,46 @@ def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO
       return n
     | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
 
+def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+def cliGetAllOpts (args : List String) (flag : String) : Array System.FilePath := Id.run do
+  let mut out : Array System.FilePath := #[]
+  let mut xs := args
+  while !xs.isEmpty do
+    match xs with
+    | f :: v :: rest =>
+      if f == flag then
+        out := out.push (System.FilePath.mk v)
+        xs := rest
+      else
+        xs := v :: rest
+    | _ :: rest => xs := rest
+    | [] => break
+  return out
+
 def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
   let binDir := roots.formal / ".lake" / "build" / "bin"
   return (binDir / "formalPlan", binDir / "formalSuite")

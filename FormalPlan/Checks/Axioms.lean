@@ -179,16 +179,6 @@ def runAndAuditAxioms (roots : RepoRoots) (auditFile : String) (localAudit : Boo
 
 
 
-private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return none
-  | some s =>
-    match s.toNat? with
-    | some n => return some n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
-
 /-- `check-axioms` command entry point (argument interpretation, output
     JSON, and exit-code decision live here so the stage key captures them). -/
 def cliMainCheckAxioms (args : List String) : IO UInt32 := do

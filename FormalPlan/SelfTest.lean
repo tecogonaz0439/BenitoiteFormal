@@ -27,7 +27,11 @@ Verifies:
     before the first sample, post-exit spike detection, grandchild sweep,
     byte-exact streams, fail-closed spawn errors, broken-`ps` synthesis
     (unparseable/rootless/empty/throwing samples), SIGPIPE disposition
-    reset, and the Linux cgroup scope path when on Linux).
+    reset, environment-variable matching by name and child `PATH`
+    lookup, no leaked parent fds in a managed child, a deadline bound
+    on a blocked stdin transfer, and the Linux cgroup scope path —
+    within-limit, OOM, and unmeasured — when on Linux, with the pure
+    cgroup verdict exercised everywhere).
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -1830,10 +1834,20 @@ private def textAfterNeedle (text needle : String) : Option String :=
   | [] => none
 
 /-- Whether the routing arm introduced by `needle` in `FormalSuite/Main.lean`
-    forwards to a `cliMain` of `module` (the first qualified name after the arm). -/
+    forwards to a `cliMain` of `module`: the first qualified name after
+    the arm, minus its last component, must be exactly `module` (a mere
+    prefix match would also accept a namespace above the real target,
+    or a longer module sharing the name). -/
 private def routesToModule (mainText needle module : String) : Bool :=
   match textAfterNeedle mainText needle with
-  | some tail => tail.trimAscii.toString.startsWith (module ++ ".")
+  | some tail =>
+    let trimmed := tail.trimAscii.toString
+    let tok := (((trimmed.splitOn " ").head?.getD "").splitOn "\n").head?.getD ""
+    let parts := tok.splitOn "."
+    match parts.reverse with
+    | [] => false
+    | _last :: revInit =>
+      parts.length >= 2 && (String.intercalate "." revInit.reverse) == module
   | none => false
 
 /-- The value following `--flag` in a stage's argument template, if present. -/
@@ -1931,6 +1945,48 @@ private def snapshotTreeHash (root : System.FilePath) : IO String := do
   let rels ← collectTreeFiles root ""
   snapshotTreeHashOfRels root rels
 
+/-- Recursive worker for `snapshotWholeTree`: every regular file and
+    symlink under `root`, skipping only the top-level `.lake` and `.git`
+    directories (build products and repository metadata, never inputs a
+    self-test should touch). Unlike `collectTreeFiles` this does not
+    filter by extension, so a write anywhere in the real tree — a
+    document, agent configuration, an uncopied directory — is caught. -/
+private partial def collectAllTreeFiles (root : System.FilePath) (rel : String) :
+    IO (Array String) := do
+  let dir := if rel.isEmpty then root else root / rel
+  let entries ← dir.readDir
+  let mut out : Array String := #[]
+  for e in entries do
+    let childRel := if rel.isEmpty then e.fileName else s!"{rel}/{e.fileName}"
+    if rel.isEmpty && (e.fileName == ".lake" || e.fileName == ".git") then
+      pure ()
+    else
+      let md ← e.path.symlinkMetadata
+      if md.type == .symlink then
+        out := out.push childRel
+      else if md.type == .dir then
+        out := out ++ (← collectAllTreeFiles root childRel)
+      else if md.type == .file then
+        out := out.push childRel
+  return out
+
+/-- Whole-tree content snapshot (all files, not only the copied subset
+    `collectTreeFiles` returns), used to prove a self-test left the real
+    working tree untouched anywhere. Symlinks contribute their path
+    only. -/
+private def snapshotWholeTree (root : System.FilePath) : IO String := do
+  let rels ← collectAllTreeFiles root ""
+  let sorted := rels.qsort (· < ·)
+  let mut acc : String := ""
+  for rel in sorted do
+    let md ← (root / rel).symlinkMetadata
+    if md.type == .symlink then
+      acc := acc ++ s!"{rel}\tsymlink\n"
+    else
+      let (sz, digest) ← hashFile (root / rel)
+      acc := acc ++ s!"{rel}\t{sz}\t{digest}\n"
+  return hashString acc
+
 /--
 Semantic task-key partition, exercised on a copy of the formal tree so the
 real working tree is never mutated (this suite runs alongside `lean-build`
@@ -1952,9 +2008,23 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     (roots.formal / ".lake" / "build" / "bin" / "formalPlan").toString,
     (copyDir / ".lake" / "build" / "bin" / "formalPlan").toString] }
   -- The copy holds only the allowlisted subset; compare that subset.
+  -- The whole-tree snapshot is taken too, over every file in the real
+  -- tree, so a mutation outside the copied subset is caught as well.
   let copyRels ← collectTreeFiles copyDir ""
   let realHashBefore ← snapshotTreeHashOfRels roots.formal copyRels
+  let wholeHashBefore ← snapshotWholeTree roots.formal
   assertEq "copied tree snapshot matches the real tree" (← snapshotTreeHash copyDir) realHashBefore
+  -- Routing check strictness: the exact parent module of the routed-to
+  -- name is required, a namespace prefix above it is not enough.
+  assertEq "routing check: exact parent module accepted"
+    (routesToModule "\"probe\" :: rest => FormalSuite.Proof.Suite.cliMain args"
+      "\"probe\" :: rest =>" "FormalSuite.Proof.Suite") true
+  assertEq "routing check: namespace prefix above target rejected"
+    (routesToModule "\"probe\" :: rest => FormalSuite.Proof.Suite.cliMain args"
+      "\"probe\" :: rest =>" "FormalSuite.Proof") false
+  assertEq "routing check: longer module sharing the name rejected"
+    (routesToModule "\"probe\" :: rest => FormalSuite.Proof.Suite.cliMain args"
+      "\"probe\" :: rest =>" "FormalSuite.Proof.Suite.Extra") false
   let copyRoots : RepoRoots := { formal := copyDir, processor := roots.processor }
   let findSpec (nm : String) : IO Catalog.StageSpec := do
     match (Catalog.fastStages ++ Catalog.fullOnlyStages).find? (·.name == nm) with
@@ -2292,10 +2362,30 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "cas-invalidate --all removes the broken entry without parsing it"
     (← Cas.invalidatePassed brokenStore [] [] true) 1
   assertEq "broken entry gone after --all" (← brokenDir.pathExists) false
-  -- The real working tree must be byte-identical throughout (over the
-  -- copied subset, which is every file this suite could have mutated).
+  -- Digest selection discards dependents too, and a broken sibling
+  -- blocks stage selection but not the digest closure.
+  let _ ← Runner.runTask invRoots depStore upTask invOpts
+  let (_, depWarm2) ← Runner.runTask invRoots depStore downTask invOpts
+  assertEq "digest-invalidation setup: downstream hits CAS" depWarm2 true
+  let broken2Digest := String.ofList (List.replicate 64 'b')
+  let broken2Dir := depStore / "tasks" / broken2Digest
+  IO.FS.createDirAll broken2Dir
+  IO.FS.writeFile (broken2Dir / "result.json") "not-json\n"
+  assertThrows "cas-invalidate by stage blocked by broken sibling" "unparseable entry"
+    (Cas.invalidatePassed depStore ["refinement-axioms"] [] false)
+  assertEq "blocked stage invalidation removes nothing"
+    (← lookupPassed depStore downTask.taskDigest downTask.taskKey).isSome true
+  assertEq "cas-invalidate by digest removes upstream and dependent despite broken sibling"
+    (← Cas.invalidatePassed depStore [] [upKey.digest] false) 2
+  assertEq "digest invalidation removed the dependent entry"
+    (← lookupPassed depStore downTask.taskDigest downTask.taskKey).isNone true
+  assertEq "broken sibling untouched by digest invalidation" (← broken2Dir.pathExists) true
+  -- The real working tree must be byte-identical throughout, both over
+  -- the copied subset and over the whole tree.
   assertEq "real tree unchanged by semantic key partition suite"
     (← snapshotTreeHashOfRels roots.formal copyRels) realHashBefore
+  assertEq "whole real tree unchanged by semantic key partition suite"
+    (← snapshotWholeTree roots.formal) wholeHashBefore
 
 /--
 Short-lived process measurement: commands that finish before (or between)
@@ -2305,8 +2395,15 @@ past the child's whole life, so the kernel record is the only witness), a
 sustained excess is killed with its whole group, a simulated monitor
 failure fails closed, broken `ps` samples (unparseable, rootless, empty,
 erroring, throwing) fail closed through the same synthesis, a child
-spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE, the Linux
-cgroup scope path measures a timeout-free run (Linux only), and the
+spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE, the child
+environment is matched and searched by variable name (same-length
+neighbours untouched, `-KEY` removing only its key, a bare command
+found through the child's `PATH` after a same-length decoy, a relative
+PATH component resolved in the child's directory), no parent fd leaks
+into a managed child and capture duplicates are close-on-exec, a
+blocked stdin transfer stays under its deadline, the pure cgroup
+verdict judges OOM/within-limit/unmeasured records from the kernel
+evidence alone (Linux only for the scope runs themselves), and the
 captured streams stay byte-exact.
 -/
 private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
@@ -2448,6 +2545,178 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   }
   assertEq "stdin: exit code 0" catRes.exitCode 0
   assertEq "stdin: bytes exact (no trailing NUL)" catRes.stdout "hello\n"
+  -- Environment names are matched by name, not by length: setting or
+  -- removing one variable must never rewrite another variable that
+  -- merely shares its length (HOME/USER/LANG against PATH), and a
+  -- command without a slash is found through the child's own PATH even
+  -- when a same-length variable precedes PATH in its environment. The
+  -- child environment is read back from `/usr/bin/env` output.
+  let envLookup (txt key : String) : Option String :=
+    (txt.splitOn "\n").findSome? fun l =>
+      if l.startsWith (key ++ "=") then some (l.drop (key.length + 1)).trimAscii.toString
+      else none
+  let envIndexOf (txt key : String) : Nat :=
+    let rec go : List String → Nat → Nat
+      | [], n => n
+      | l :: ls, n => if l.startsWith (key ++ "=") then n else go ls (n + 1)
+    go (txt.splitOn "\n") 0
+  let envProbeDir := tmpRoot / "env-probe"
+  IO.FS.createDirAll envProbeDir
+  let envProbeScript := envProbeDir / "probe-env-xyz"
+  -- A symlink to `env` rather than a `#!/bin/sh` script: Linux's
+  -- `/bin/sh` (dash) does not keep the environment's order when it
+  -- execs, and the order check below needs the child's exact order.
+  let _ ← IO.Process.output { cmd := "ln", args := #["-sf", "/usr/bin/env", envProbeScript.toString] }
+  let parentHome ← IO.getEnv "HOME"
+  let parentLang ← IO.getEnv "LANG"
+  let parentPath ← IO.getEnv "PATH"
+  let envLimit := some (256 * 1024 * 1024)
+  -- A same-length decoy (AFKE) is placed before PATH in the child
+  -- environment and PATH is replaced: the decoy must survive, the
+  -- inherited same-length variables must survive, and the bare command
+  -- name must be found through the child's new PATH.
+  let envRes1 ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "probe-env-xyz", args := #[],
+    env := #[("AFKE", some "/nonexistent-decoy-dir"), ("PATH", none),
+      ("PATH", some envProbeDir.toString)],
+    -- No memory limit: on Linux a limited run goes through the cgroup
+    -- helper's `/bin/sh` shim, which does not keep the environment's
+    -- order; the order check below needs the direct spawn.
+    timeoutSec := some 10, memoryLimitBytes := none
+  }
+  assertEq "env decoy run: exit code 0" envRes1.exitCode 0
+  assertEq "env decoy (same length as PATH) survives a PATH replacement"
+    (envLookup envRes1.stdout "AFKE") (some "/nonexistent-decoy-dir")
+  assertEq "env decoy run: child PATH is the replacement"
+    (envLookup envRes1.stdout "PATH") (some envProbeDir.toString)
+  if !(envIndexOf envRes1.stdout "AFKE" < envIndexOf envRes1.stdout "PATH") then
+    throw (IO.userError "[self-test] env decoy run: AFKE must precede PATH in the child environment")
+  match parentHome with
+  | some h => assertEq "env decoy run: HOME untouched" (envLookup envRes1.stdout "HOME") (some h)
+  | none => pure ()
+  match parentLang with
+  | some l => assertEq "env decoy run: LANG untouched" (envLookup envRes1.stdout "LANG") (some l)
+  | none => pure ()
+  -- Removing one variable removes only that variable.
+  let envRes2 ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "/usr/bin/env", args := #[],
+    env := #[("ZZZZ", some "gone"), ("ZZZY", some "stays"), ("ZZZZ", none)],
+    timeoutSec := some 10, memoryLimitBytes := envLimit
+  }
+  assertEq "env removal run: exit code 0" envRes2.exitCode 0
+  assertEq "env removal: ZZZZ removed" (envLookup envRes2.stdout "ZZZZ") none
+  assertEq "env removal: same-length ZZZY stays" (envLookup envRes2.stdout "ZZZY") (some "stays")
+  match parentPath with
+  | some p => assertEq "env removal: PATH untouched" (envLookup envRes2.stdout "PATH") (some p)
+  | none => pure ()
+  match parentHome with
+  | some h => assertEq "env removal: HOME untouched" (envLookup envRes2.stdout "HOME") (some h)
+  | none => pure ()
+  -- Setting same-length variables by name sets each of them.
+  let envRes3 ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "/usr/bin/env", args := #[],
+    env := #[("HOME", some "home-probe-value"), ("USER", some "user-probe-value"),
+      ("LANG", some "lang-probe-value"), ("PATH", some envProbeDir.toString)],
+    timeoutSec := some 10, memoryLimitBytes := envLimit
+  }
+  assertEq "env set run: exit code 0" envRes3.exitCode 0
+  assertEq "env set: HOME set by name" (envLookup envRes3.stdout "HOME") (some "home-probe-value")
+  assertEq "env set: USER set by name" (envLookup envRes3.stdout "USER") (some "user-probe-value")
+  assertEq "env set: LANG set by name" (envLookup envRes3.stdout "LANG") (some "lang-probe-value")
+  assertEq "env set: PATH set by name" (envLookup envRes3.stdout "PATH") (some envProbeDir.toString)
+  -- No parent fd leaks into a managed child: the child's `/dev/fd`
+  -- glob may show only the standard three and the glob's own directory
+  -- fd (the lowest free number, 3). (The shell built-in glob is used
+  -- rather than `ls`, which itself holds two directory fds open while
+  -- listing.) On Linux the pre-fix fork path passed every parent fd
+  -- through; the macOS spawn flag already closed them, so this half
+  -- pins the shared behaviour.
+  let fdRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "/bin/sh", args := #["-c", "echo /dev/fd/*"],
+    timeoutSec := some 10, memoryLimitBytes := envLimit
+  }
+  assertEq "fd leak check: exit code 0" fdRes.exitCode 0
+  for tok in fdRes.stdout.splitOn " " do
+    let t := tok.trimAscii.toString
+    if t.startsWith "/dev/fd/" then
+      match (t.drop "/dev/fd/".length).trimAscii.toString.toNat? with
+      | some n =>
+        if n > 3 then
+          throw (IO.userError s!"[self-test] fd leak check: managed child sees parent fd {n} (listing '{fdRes.stdout}')")
+      | none => pure ()
+  -- A capture-fd duplicate is close-on-exec on both platforms (checked
+  -- by flag, since the macOS spawn flag would mask a missing one).
+  let fdHandle ← spawnPgrp "/bin/sh" #["-c", "sleep 5"] "" #[] 0
+  let outFd ← childFd fdHandle 1
+  let dup ← dupFd outFd
+  assertEq "dupFd duplicate is close-on-exec" (← fdCloexecFlag dup) 1
+  let _ ← closeFd dup
+  let fdPid ← childPid fdHandle
+  let _ ← killPgrp fdPid
+  let _ ← waitExited fdPid
+  let _ ← wait4Rusage fdPid
+  let errFd ← childFd fdHandle 2
+  if outFd != noFd then let _ ← closeFd outFd else pure ()
+  if errFd != noFd then let _ ← closeFd errFd else pure ()
+  let _ ← freeChild fdHandle
+  -- A stdin transfer blocked on a child that never reads is still
+  -- bounded by the deadline: the watcher (started before the write)
+  -- times the group out instead of letting the write hang.
+  let bigStdin := String.ofList (List.replicate 262144 'x')
+  let stdinT0 ← IO.monoMsNow
+  let stdinBlockRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "/bin/sh", args := #["-c", "sleep 10"],
+    stdinData := some bigStdin,
+    timeoutSec := some 1, memoryLimitBytes := envLimit
+  }
+  let stdinElapsed := (← IO.monoMsNow) - stdinT0
+  assertEq "blocked stdin: deadline enforced" stdinBlockRes.timedOut true
+  if stdinElapsed > 8000 then
+    throw (IO.userError s!"[self-test] blocked stdin: run took {stdinElapsed}ms despite a 1s deadline")
+  -- A relative PATH component resolves against the child's working
+  -- directory, not the parent's.
+  let relDir := tmpRoot / "rel-cwd"
+  IO.FS.createDirAll relDir
+  let relScript := relDir / "probe-rel-xyz"
+  IO.FS.writeFile relScript "#!/bin/sh\necho rel-marker\n"
+  let _ ← IO.Process.output { cmd := "chmod", args := #["+x", relScript.toString] }
+  let relRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := "probe-rel-xyz", args := #[],
+    cwd := some relDir, env := #[("PATH", some ".")],
+    timeoutSec := some 10, memoryLimitBytes := envLimit
+  }
+  assertEq "relative PATH: exit code 0" relRes.exitCode 0
+  assertEq "relative PATH: child cwd searched" relRes.stdout "rel-marker\n"
+  -- The cgroup verdict (pure half, exercised on every platform): the
+  -- kernel record decides. `oom_kill > 0` or a peak over the limit is
+  -- OOM; a missing or broken record is unmeasured and never OOM; the
+  -- exit code is not consulted at all.
+  let cgLimit : Nat := 16 * 1024 * 1024
+  match cgroupVerdict cgLimit (some { peak := some cgLimit, oomKill := some 1 }) true false with
+  | (some pk, true, true, none) =>
+    assertEq "cgroup verdict: complete OOM peak kept" pk cgLimit
+    let cgFacts : ResultEval.RunFacts := {
+      exitCode := 137, timedOut := false, oomKilled := true,
+      measurementError? := none, processGroup := true, memoryMeasured := true,
+      peakRssBytes := some pk, hasMemoryLimit := true }
+    assertEq "cgroup verdict: OOM failure reason"
+      (ResultEval.failureReason cgFacts none {} 10) (some "memory limit exceeded (OOM)")
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: complete OOM record misjudged: {repr other}")
+  match cgroupVerdict cgLimit (some { peak := some 100, oomKill := some 0 }) true false with
+  | (some 100, false, true, none) => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: within-limit record misjudged: {repr other}")
+  match cgroupVerdict cgLimit none true false with
+  | (none, false, false, some _) => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: missing record must be unmeasured, not OOM: {repr other}")
+  match cgroupVerdict cgLimit (some { error := some "boom" }) true false with
+  | (none, false, false, some "boom") => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: error record misjudged: {repr other}")
+  match cgroupVerdict cgLimit (some { oomKill := some 2 }) true false with
+  | (none, true, false, some _) => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: oom_kill without peak must stay OOM but unmeasured: {repr other}")
+  match cgroupVerdict cgLimit (some { peak := some (cgLimit + 1), oomKill := some 0 }) true false with
+  | (some _, true, true, none) => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: peak over limit must be OOM: {repr other}")
   -- Linux cgroup path: with a memory limit but no timeout, the run must
   -- still go through the managed (scope) path and come back measured
   -- from `memory.peak`. On non-Linux systems this is skipped by design.
@@ -2459,10 +2728,48 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     } (some appPath) (some tmpRoot)
     assertEq "linux cgroup scope: exit code 0" cgRes.exitCode 0
     assertEq "linux cgroup scope: measured without a timeout" cgRes.memoryMeasured true
+    assertEq "linux cgroup scope: within limit is not OOM" cgRes.oomKilled false
     match cgRes.peakRssBytes with
     | some pk =>
       if pk == 0 then throw (IO.userError "[self-test] linux cgroup scope: peak RSS is zero")
     | none => throw (IO.userError "[self-test] linux cgroup scope: peak RSS missing")
+    -- The command alone runs under MemoryMax in its child cgroup, so
+    -- the kernel OOM-kills it there while the helper survives to
+    -- record `memory.peak` and `memory.events`: the run must come back
+    -- measured, peaked, and judged OOM (never merely "incomplete").
+    let cgOom ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := appPath.toString, args := #["_oom-child", "40", "10"],
+      timeoutSec := some 20, memoryLimitBytes := some (16 * 1024 * 1024)
+    } (some appPath) (some tmpRoot)
+    assertEq "linux cgroup OOM: exit code 137" cgOom.exitCode 137
+    assertEq "linux cgroup OOM: judged OOM from the kernel record" cgOom.oomKilled true
+    assertEq "linux cgroup OOM: measured" cgOom.memoryMeasured true
+    match cgOom.peakRssBytes with
+    | some pk =>
+      if pk == 0 then throw (IO.userError "[self-test] linux cgroup OOM: peak RSS is zero")
+    | none => throw (IO.userError "[self-test] linux cgroup OOM: peak RSS missing")
+    let cgOomFacts : ResultEval.RunFacts := {
+      exitCode := cgOom.exitCode, timedOut := cgOom.timedOut, oomKilled := cgOom.oomKilled,
+      measurementError? := cgOom.measurementError?, processGroup := cgOom.processGroup,
+      memoryMeasured := cgOom.memoryMeasured, peakRssBytes := cgOom.peakRssBytes,
+      hasMemoryLimit := true }
+    assertEq "linux cgroup OOM: failure reason is the memory limit"
+      (ResultEval.failureReason cgOomFacts (ResultEval.gateError cgOomFacts) {} 20)
+      (some "memory limit exceeded (OOM)")
+    -- A helper that produces no record at all (here `/bin/true` stands
+    -- in for a silently broken helper and exits 0 without running the
+    -- command) is unmeasured, with no peak and no guessed OOM.
+    let cgUn ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := appPath.toString, args := #["_spike-child", "8"],
+      timeoutSec := some 20, memoryLimitBytes := some (256 * 1024 * 1024)
+    } (some (System.FilePath.mk "/bin/true")) (some tmpRoot)
+    assertEq "linux cgroup unmeasured: not measured" cgUn.memoryMeasured false
+    assertEq "linux cgroup unmeasured: not OOM by guesswork" cgUn.oomKilled false
+    assertEq "linux cgroup unmeasured: no peak" cgUn.peakRssBytes.isNone true
+    assertEq "linux cgroup unmeasured: measurement error recorded"
+      cgUn.measurementError?.isSome true
+    if cgUn.exitCode == 0 then
+      throw (IO.userError "[self-test] linux cgroup unmeasured: exit code must not be 0")
   else
     IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.

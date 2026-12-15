@@ -37,16 +37,6 @@ def draftExpectations (roots : RepoRoots) (outputPath : System.FilePath) : IO UI
 
 
 
-private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return none
-  | some s =>
-    match s.toNat? with
-    | some n => return some n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
-
 /-- `draft-expectations` command entry point. -/
 def cliMainDraftExpectations (args : List String) : IO UInt32 := do
   let roots ← resolveRoots

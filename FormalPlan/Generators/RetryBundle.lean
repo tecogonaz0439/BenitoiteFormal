@@ -229,16 +229,6 @@ def runRetryBundle (bundle : Nat) (solver queryFile outputFile : System.FilePath
 
 
 
-private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return none
-  | some s =>
-    match s.toNat? with
-    | some n => return some n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
-
 /-- `retry-bundle` command entry point (self-test output JSON and exit
     code are decided here, so the stage key captures them). -/
 def cliMainRetryBundle (args : List String) : IO UInt32 := do

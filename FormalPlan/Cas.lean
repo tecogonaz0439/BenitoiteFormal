@@ -287,12 +287,16 @@ is removed, so a failure part way through selection removes nothing.
 Stage-based selection parses every candidate `result.json` (it must, to
 find the stage's entries and their dependents), so an unparseable entry
 blocks `--stage` selection until it is discarded by digest. `--digest`
-and `--all` selections never parse results, so a broken entry can always
-be discarded that way; their dependents closure comes only from the
-optional plan widening below. Discarding an upstream stage also discards
-the entries that depend on it: by default every passed entry whose task
-key references a removed digest, transitively; when `planPath?` names an
-execution plan, the plan's `dependsOn` graph widens that closure.
+selection also parses the candidates, but only to compute the
+dependents closure: an unparseable entry is simply left out of that
+closure (it can never be passed again as-is, so keeping it cannot
+preserve a stale pass), and the selection itself is never blocked —
+the broken entry can still be named and discarded by digest. `--all`
+never parses results. Discarding an upstream entry also discards the
+entries that depend on it, whichever selection named it: by default
+every passed entry whose task key references a removed digest,
+transitively; when `planPath?` names an execution plan, the plan's
+`dependsOn` graph widens that closure.
 Returns the number of entries removed (dependents included).
 -/
 def invalidatePassed (store : System.FilePath) (stages digests : List String) (all : Bool)
@@ -316,18 +320,31 @@ def invalidatePassed (store : System.FilePath) (stages digests : List String) (a
       for n in names do
         if !isValidCasDigest n then
           throw (IO.userError s!"cas-invalidate: unexpected non-digest entry in tasks/: {n}")
-    -- Collect and parse candidate entries before removing anything, but
-    -- only when selection is by stage: `--digest`/`--all` must be able to
-    -- discard a broken entry whose `result.json` no longer parses.
-    let needEntries := !all && !stages.isEmpty
+    -- Collect and parse candidate entries before removing anything,
+    -- unless `--all` already selects everything: the keys are needed
+    -- for the dependents closure under both stage and digest
+    -- selection, so discarding an upstream digest discards its
+    -- dependents exactly like discarding its stage. An unparseable
+    -- entry blocks stage selection (which cannot tell whether the
+    -- broken entry belongs to the named stage), but under digest
+    -- selection it is merely excluded from the closure candidates:
+    -- it can never be reused as a pass, it can still be named and
+    -- discarded by its digest, and it must not block the closure.
+    let needEntries := !all
     let mut entries : Array (String × TaskResult) := #[]
+    let mut broken : Array String := #[]
     if needEntries then
       for n in names do
         if isValidCasDigest n then
           let resFile := taskDir absStore n / "result.json"
           if (← resFile.pathExists) then
-            let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
-            entries := entries.push (n, res)
+            try
+              let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
+              entries := entries.push (n, res)
+            catch _ =>
+              broken := broken.push n
+    if !stages.isEmpty && !broken.isEmpty then
+      throw (IO.userError s!"cas-invalidate: unparseable entry in tasks/ ({broken[0]!}); discard it by digest before stage selection")
     -- Key texts for the dependents closure, computed once per entry.
     let entryKeyTexts : Array (String × String) :=
       entries.map (fun (n, res) => (n, (toJson res.taskKey).compress))

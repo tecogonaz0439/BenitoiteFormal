@@ -11,17 +11,13 @@ import FormalSuite.Tests.ExchangeCore
 import FormalSuite.Tests.IntervalTests
 import FormalSuite.Tests.MiscTests
 import FormalSuite.Proof.Suite
+import FormalCore.CliArgs
 
 namespace FormalSuite.Tests.TestAll
+open FormalCore.CliArgs
 open Lean
 open FormalCore.Json.Strict
 open FormalSuite.Harness
-
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
 /-- `test-all` command entry point. -/
 def cliMainTestAll (args : List String) : IO UInt32 := do

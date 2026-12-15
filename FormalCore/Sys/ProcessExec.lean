@@ -110,6 +110,12 @@ def closeFd (fd : UInt32) : IO UInt32 :=
 def dupFd (fd : UInt32) : IO UInt32 :=
   panic! "benitoite_dup_fd extern"
 
+/-- Test support: 1 when `fd`'s close-on-exec flag is set, 0 when clear,
+    `0xFFFFFFFF` on error (see the C helper). -/
+@[extern "benitoite_fd_cloexec"]
+def fdCloexecFlag (fd : UInt32) : IO UInt32 :=
+  panic! "benitoite_fd_cloexec extern"
+
 /-- Test support: ignore `SIGPIPE` in this process (see the C helper). -/
 @[extern "benitoite_ignore_sigpipe"]
 def ignoreSigpipe : IO UInt32 :=
@@ -223,26 +229,13 @@ def runWithWatch (spec : CmdSpec)
       IO.sleep 10
       done ← readersDone
     return done
-  if let some data := spec.stdinData then
-    let wrote ← writeAllFd stdinFd data
-    if stdinFd != noFd then
-      let _ ← closeFd stdinFd
-    if wrote == 0 then
-      -- Failure cleanup: kill the group, observe the exit, drain or
-      -- abandon the readers, and only then reap — every kill happens
-      -- while the child is unreaped and its pid/group id are reserved.
-      killTree pidU32 rootPid
-      let _ ← waitExited pidU32
-      if !(← pollReaders 2000) then
-        killTree pidU32 rootPid
-        let _ ← pollReaders 1000
-      let _ ← wait4Rusage pidU32
-      if stdoutFd != noFd then
-        let _ ← closeFd stdoutFd
-      if stderrFd != noFd then
-        let _ ← closeFd stderrFd
-      let _ ← freeChild handle
-      throw (IO.userError s!"failed to write stdin of '{spec.cmd}'")
+  -- The watcher starts before stdin is written, so the deadline and the
+  -- hook's kill decisions are enforced while a large stdin transfer is
+  -- blocked on a child that is not reading: the timed-out (or hook-killed)
+  -- group dies, the blocked write fails, and the run falls through to the
+  -- ordinary reap below with its timeout/kill flags recorded instead of
+  -- hanging until the child finishes on its own. Only a write failure
+  -- with no deadline/kill behind it is reported as a stdin failure.
   let doneRef ← IO.mkRef false
   let timedOutRef ← IO.mkRef false
   let watchKillRef ← IO.mkRef false
@@ -275,6 +268,31 @@ def runWithWatch (spec : CmdSpec)
       try
         killTree pidU32 rootPid
       catch _ => pure ()
+  if let some data := spec.stdinData then
+    let wrote ← writeAllFd stdinFd data
+    if stdinFd != noFd then
+      let _ ← closeFd stdinFd
+    if wrote == 0 && !(← timedOutRef.get) && !(← watchKillRef.get) then
+      -- Failure cleanup: stop the watcher, kill the group, observe the
+      -- exit, drain or abandon the readers, and only then reap — every
+      -- kill happens while the child is unreaped and its pid/group id
+      -- are reserved. (When the write failed because the deadline or
+      -- the hook killed the group above, fall through instead: the
+      -- ordinary path reaps and records the timeout/kill.)
+      doneRef.set true
+      let _ ← IO.wait watchTask
+      killTree pidU32 rootPid
+      let _ ← waitExited pidU32
+      if !(← pollReaders 2000) then
+        killTree pidU32 rootPid
+        let _ ← pollReaders 1000
+      let _ ← wait4Rusage pidU32
+      if stdoutFd != noFd then
+        let _ ← closeFd stdoutFd
+      if stderrFd != noFd then
+        let _ ← closeFd stderrFd
+      let _ ← freeChild handle
+      throw (IO.userError s!"failed to write stdin of '{spec.cmd}'")
   let exited ← waitExited pidU32
   doneRef.set true
   let _ ← IO.wait watchTask

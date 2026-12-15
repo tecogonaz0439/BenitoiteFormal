@@ -317,7 +317,9 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       env := env
       timeoutSec := some task.timeoutSec
       memoryLimitBytes := task.memoryLimitBytes
-    } (some absPlanExe) (some storeTmp)
+      -- The cgroup helper (`_scope-child`) is part of the running
+      -- executable, not of the plan under test, so pass this executable.
+    } (some (← IO.appPath)) (some storeTmp)
     IO.FS.writeFile (outDir / "stdout.log") proc.stdout
     IO.FS.writeFile (outDir / "stderr.log") proc.stderr
     -- Collect the facts and let `ResultEval` decide every condition: the
@@ -498,34 +500,145 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
     return refs
 
 /--
-Linux cgroup v2 helper (`formalPlan _scope-child <unit> <peakFile> <cmd> <args...>`).
-Runs the child process and captures `/sys/fs/cgroup/.../memory.peak` before the scope vanishes.
+Linux cgroup v2 helper (`formalPlan _scope-child <unit> <peakFile> <limitBytes> <cmd> <args...>`).
+
+The helper itself runs in the (unlimited) systemd scope; only the
+command runs under the limit. It creates a child cgroup `child/` under
+its own scope cgroup, writes the byte limit to its `memory.max` (and 0
+to `memory.swap.max`), and moves the command there before the command
+can allocate: the command is spawned through a `/bin/sh` shim that
+writes its pid to a file and stops itself (`kill -STOP $$`), the helper
+waits for the stopped state in `/proc/<pid>/stat`, moves the pid into
+the child cgroup via `cgroup.procs`, and only then resumes it with
+SIGCONT, so the shell execs the command already inside the limited
+cgroup. When the kernel OOM-kills the command, the kill is charged to
+the child cgroup alone and this helper — outside it — survives to read
+`memory.peak` and the `oom_kill` count from `memory.events`, kills any
+grandchildren still in the child cgroup, removes it, and writes the
+evidence record (`peak=...` / `oom_kill=...` lines) the caller composes
+its verdict from. Any failure before or during the run writes an
+`error=...` evidence line instead and exits 1 without running (or after
+killing) the command, so the caller fails closed and never guesses an
+OOM from an exit code.
 -/
 def scopeChild (args : List String) : IO UInt32 := do
   match args with
-  | _unit :: peakFile :: cmd :: rest =>
-    let child ← IO.Process.spawn {
-      cmd := cmd
-      args := rest.toArray
-      stdin := .inherit
-      stdout := .inherit
-      stderr := .inherit
-    }
-    let code ← child.wait
+  | _unit :: peakFile :: limitStr :: cmd :: rest =>
+    let limit ← match limitStr.toNat? with
+      | some n => pure n
+      | none => throw (IO.userError s!"_scope-child: invalid limit '{limitStr}'")
+    let evPath : System.FilePath := System.FilePath.mk peakFile
+    let writeEvidence : String → IO Unit := fun txt => do
+      try IO.FS.writeFile evPath txt catch _ => pure ()
+    let mut spawnedPid : Option String := none
     try
       let cg ← IO.FS.readFile "/proc/self/cgroup"
+      let mut relOpt : Option String := none
       for line in cg.splitOn "\n" do
         if line.startsWith "0::" then
-          let rel := (line.drop 3).trimAscii.toString
-          let peakPath : System.FilePath := s!"/sys/fs/cgroup{rel}/memory.peak"
-          if (← peakPath.pathExists) then
-            let peakVal ← IO.FS.readFile peakPath
-            IO.FS.writeFile peakFile (peakVal.trimAscii.toString ++ "\n")
-            break
-    catch _ => pure ()
-    return code
+          relOpt := some ((line.drop 3).trimAscii.toString)
+      let rel ← match relOpt with
+        | some r => pure r
+        | none => throw (IO.userError "_scope-child: no cgroup v2 path in /proc/self/cgroup")
+      let scopeCg : System.FilePath := System.FilePath.mk ("/sys/fs/cgroup" ++ rel)
+      let sub : System.FilePath := scopeCg / "child"
+      -- cgroup v2 forbids enabling a controller for the children of a
+      -- cgroup that holds processes ("no internal processes"), so the
+      -- helper first moves itself into a leaf `helper/` cgroup, then
+      -- enables the memory controller for the scope's children; only
+      -- then does `child/` get a writable `memory.max`.
+      let helperCg : System.FilePath := scopeCg / "helper"
+      IO.FS.createDir helperCg
+      IO.FS.writeFile (helperCg / "cgroup.procs") (toString (← IO.Process.getPID) ++ "\n")
+      IO.FS.writeFile (scopeCg / "cgroup.subtree_control") "+memory\n"
+      IO.FS.createDir sub
+      IO.FS.writeFile (sub / "memory.max") ((toString limit) ++ "\n")
+      try IO.FS.writeFile (sub / "memory.swap.max") "0\n" catch _ => pure ()
+      -- Spawn the command through a self-stopping shell shim so it can
+      -- be moved into the child cgroup before it execs anything.
+      let pidFileStr := peakFile ++ ".childpid"
+      let pidPath : System.FilePath := System.FilePath.mk pidFileStr
+      let script := "printf '%s' \"$$\" > \"$1\"; kill -STOP $$; shift; exec \"$@\""
+      let child ← IO.Process.spawn {
+        cmd := "/bin/sh"
+        args := #["-c", script, "sh", pidFileStr, cmd] ++ rest.toArray
+        stdin := .inherit
+        stdout := .inherit
+        stderr := .inherit
+      }
+      let mut waited : Nat := 0
+      while waited < 500 && !(← pidPath.pathExists) do
+        IO.sleep 10
+        waited := waited + 1
+      if waited >= 500 then
+        throw (IO.userError "_scope-child: stopped shim did not report its pid")
+      let pidStr := (← IO.FS.readFile pidPath).trimAscii.toString
+      if pidStr.toNat?.isNone then
+        throw (IO.userError s!"_scope-child: shim reported invalid pid '{pidStr}'")
+      spawnedPid := some pidStr
+      let mut stopped := false
+      let mut waited2 : Nat := 0
+      while waited2 < 500 && !stopped do
+        try
+          let st ← IO.FS.readFile (s!"/proc/{pidStr}/stat")
+          match (st.splitOn ")").reverse with
+          | last :: _ =>
+            if (last.trimAscii.toString).startsWith "T" then stopped := true
+          | [] => pure ()
+        catch _ => pure ()
+        if !stopped then IO.sleep 10
+        waited2 := waited2 + 1
+      if !stopped then
+        throw (IO.userError s!"_scope-child: shim pid {pidStr} did not stop")
+      IO.FS.writeFile (sub / "cgroup.procs") (pidStr ++ "\n")
+      let cont ← IO.Process.output { cmd := "/bin/kill", args := #["-CONT", pidStr] }
+      if cont.exitCode != 0 then
+        throw (IO.userError s!"_scope-child: SIGCONT to shim pid {pidStr} failed")
+      let code ← child.wait
+      -- The command is finished; read the kernel record from the child
+      -- cgroup this helper (outside the limit) still owns.
+      let peakStr : String ←
+        try
+          pure ((← IO.FS.readFile (sub / "memory.peak")).trimAscii.toString)
+        catch _ => pure "none"
+      let mut oomKillStr : String := "none"
+      try
+        let events ← IO.FS.readFile (sub / "memory.events")
+        for line in events.splitOn "\n" do
+          match ((line.replace "\t" " ").splitOn " ").filter (fun s => !s.isEmpty) with
+          | ["oom_kill", v] => oomKillStr := v
+          | _ => pure ()
+      catch _ => pure ()
+      writeEvidence s!"peak={peakStr}\noom_kill={oomKillStr}\n"
+      -- Kill grandchildren still inside the child cgroup, then remove it.
+      try
+        let procs ← IO.FS.readFile (sub / "cgroup.procs")
+        for line in procs.splitOn "\n" do
+          let tok := line.trimAscii.toString
+          if !tok.isEmpty && tok.toNat?.isSome then
+            let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", tok] }
+        let mut rounds : Nat := 0
+        let mut remaining := (← IO.FS.readFile (sub / "cgroup.procs")).trimAscii.toString
+        while !remaining.isEmpty && rounds < 20 do
+          IO.sleep 100
+          remaining := (← IO.FS.readFile (sub / "cgroup.procs")).trimAscii.toString
+          rounds := rounds + 1
+        IO.FS.removeDir sub
+        -- Undo the split so the scope can be collected: disable the
+        -- controller, move the helper back to the scope, drop `helper/`.
+        IO.FS.writeFile (scopeCg / "cgroup.subtree_control") "-memory\n"
+        IO.FS.writeFile (scopeCg / "cgroup.procs") (toString (← IO.Process.getPID) ++ "\n")
+        IO.FS.removeDir helperCg
+      catch _ => pure ()
+      try IO.FS.removeFile pidPath catch _ => pure ()
+      return code
+    catch e =>
+      if let some pidStr := spawnedPid then
+        let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", pidStr] }
+      writeEvidence s!"error={(toString e).replace "\n" " "}\n"
+      return 1
   | _ =>
-    throw (IO.userError "usage: formalPlan _scope-child <unit> <peakFile> <cmd> [args...]")
+    throw (IO.userError "usage: formalPlan _scope-child <unit> <peakFile> <limitBytes> <cmd> [args...]")
 
 /--
 Test-only allocator (`formalPlan _oom-child <mib> <seconds>`): allocates the given

@@ -25,8 +25,10 @@ import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalCore.Repo.Roots
 import FormalSuite.Interval.Compare
+import FormalCore.CliArgs
 
 namespace FormalSuite.Interval.Vm
+open FormalCore.CliArgs
 open Lean
 open Benitoite.Interval.Exchange
 open FormalCore.Json.Strict
@@ -1620,52 +1622,6 @@ def runIntervalVm (formalRoot vmDir cliExe outDir : System.FilePath) (jobs : Nat
   let _ ← exerciseShiftVm (vmDir / "shifts") cliExe (outDir / "shifts") jobs
   return 0
 
-
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
-
-private def cliHasFlag (args : List String) (flag : String) : Bool :=
-  args.contains flag
-
-private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
-  match cliGetOpt args flag with
-  | some p => pure (System.FilePath.mk p)
-  | none => throw (IO.userError s!"missing {flag}")
-
-private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return defaultVal
-  | some s =>
-    match s.toNat? with
-    | some n =>
-      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
-      return n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
-
-private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return defaultVal
-  | some s =>
-    match s.toNat? with
-    | some n => return n
-    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
-
-private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return none
-  | some s =>
-    match s.toNat? with
-    | some n => return some n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
 
 /-- `interval-vm` command entry point. -/
 def cliMain (args : List String) : IO UInt32 := do

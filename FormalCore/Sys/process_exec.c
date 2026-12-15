@@ -47,7 +47,12 @@
  * `read`, or invalid UTF-8) is reported as an IO error rather than a
  * truncated string, matching the previous `Handle.readToEnd` behaviour.
  * `benitoite_dup_fd` duplicates a capture fd so a reader task owns a
- * private descriptor that the caller never closes underneath it.
+ * private descriptor that the caller never closes underneath it; the
+ * duplicate is close-on-exec, so no later spawn on any thread can inherit
+ * it. On Linux the forked child closes every inherited fd above the
+ * standard three (the parent lists `/proc/self/fd` before the fork, or
+ * falls back to the `RLIMIT_NOFILE` bound) before `execve`, matching the
+ * macOS `POSIX_SPAWN_CLOEXEC_DEFAULT` behaviour.
  *
  * Handles are heap structs whose address is passed to Lean as a UInt64;
  * the fds inside stay owned by the caller and are closed there.
@@ -68,6 +73,9 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <dirent.h>
+#endif
 #include <lean/lean.h>
 
 #if defined(__APPLE__)
@@ -145,10 +153,14 @@ static int make_pipe(int fds[2]) {
   return 0;
 }
 
+/* An env entry matches `key` only when the `keylen` bytes before its `=`
+ * are exactly `key`: comparing the length alone would let any variable
+ * of the same length (HOME for PATH, for instance) be read or rewritten
+ * in its place. */
 static int key_matches(const char *entry, const char *key, size_t keylen) {
   size_t i = 0;
   while (entry[i] && entry[i] != '=' && i < keylen) i++;
-  return i == keylen && entry[i] == '=';
+  return i == keylen && entry[i] == '=' && strncmp(entry, key, keylen) == 0;
 }
 
 static void free_envp_upto(char **envp, size_t n) {
@@ -216,10 +228,12 @@ static void free_envp(char **envp) {
   free(envp);
 }
 
+#if defined(__APPLE__)
 /* The set of signals whose disposition the child must reset to the
  * default: every signal except the uncatchable SIGKILL/SIGSTOP.
  * Caught dispositions reset on exec anyway; ignored ones (the parent's
- * SIGPIPE, for instance) only reset when named here. */
+ * SIGPIPE, for instance) only reset when named here. Only the macOS
+ * spawn path uses this helper. */
 static int build_default_sigset(sigset_t *set) {
   if (sigemptyset(set) != 0) return -1;
   if (sigfillset(set) != 0) {
@@ -233,6 +247,7 @@ static int build_default_sigset(sigset_t *set) {
   sigdelset(set, SIGSTOP);
   return 0;
 }
+#endif
 
 static char *join_candidate(const char *dir, size_t dlen, const char *cmd) {
   size_t clen = strlen(cmd);
@@ -244,6 +259,20 @@ static char *join_candidate(const char *dir, size_t dlen, const char *cmd) {
   return out;
 }
 
+/* Join `a`/`b`/`c` (the first two given with lengths) into one path. */
+static char *join3_candidate(const char *a, size_t alen, const char *b,
+                             size_t blen, const char *c) {
+  size_t clen = strlen(c);
+  char *out = malloc(alen + 1 + blen + 1 + clen + 1);
+  if (!out) return NULL;
+  memcpy(out, a, alen);
+  out[alen] = '/';
+  memcpy(out + alen + 1, b, blen);
+  out[alen + 1 + blen] = '/';
+  memcpy(out + alen + 1 + blen + 1, c, clen + 1);
+  return out;
+}
+
 /*
  * Resolve `cmd` to the concrete path to exec, in the parent, following
  * `execvp`'s search in the child's PATH (the `PATH` entry of `envp`, or
@@ -252,10 +281,14 @@ static char *join_candidate(const char *dir, size_t dlen, const char *cmd) {
  * that exists but is not an executable regular file is skipped and
  * remembered as EACCES, so if nothing executable is found the error is
  * EACCES when such a candidate was seen and ENOENT otherwise. Commands
- * containing a slash are used as given. On success returns 0 and sets
- * `*out_path` (owned by the caller); on failure returns the errno.
+ * containing a slash are used as given. A relative PATH component (or an
+ * empty one) is resolved against the child's working directory `cwd_s`
+ * (the parent's when `cwd_s` is empty), and the candidate returned is
+ * absolute in that case, so the path stays valid after the child changes
+ * directory. On success returns 0 and sets `*out_path` (owned by the
+ * caller); on failure returns the errno.
  */
-static int resolve_executable(const char *cmd, char **envp, char **out_path) {
+static int resolve_executable(const char *cmd, char **envp, const char *cwd_s, char **out_path) {
   if (strchr(cmd, '/') != NULL) {
     *out_path = strdup(cmd);
     return *out_path ? 0 : ENOMEM;
@@ -272,7 +305,29 @@ static int resolve_executable(const char *cmd, char **envp, char **out_path) {
     size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
     const char *dir = dlen ? p : ".";
     size_t efflen = dlen ? dlen : 1;
-    char *cand = join_candidate(dir, efflen, cmd);
+    char *cand = NULL;
+    if (efflen > 0 && dir[0] == '/') {
+      cand = join_candidate(dir, efflen, cmd);
+    } else {
+      /* Relative component: resolve against the child's directory, not
+       * the parent's, and return an absolute candidate. */
+      const char *base = (cwd_s && cwd_s[0]) ? cwd_s : ".";
+      if (base[0] == '/') {
+        cand = join3_candidate(base, strlen(base), dir, efflen, cmd);
+      } else {
+        char cwdbuf[4096];
+        if (!getcwd(cwdbuf, sizeof(cwdbuf))) return ENOMEM;
+        char *absbase = NULL;
+        if (base[0] == '.' && base[1] == '\0') {
+          absbase = strdup(cwdbuf);
+        } else {
+          absbase = join_candidate(cwdbuf, strlen(cwdbuf), base);
+        }
+        if (!absbase) return ENOMEM;
+        cand = join3_candidate(absbase, strlen(absbase), dir, efflen, cmd);
+        free(absbase);
+      }
+    }
     if (!cand) return ENOMEM;
     struct stat st;
     if (stat(cand, &st) != 0) {
@@ -350,8 +405,14 @@ static int spawn_with_posix_spawn(const char *exec_path, char **args, char **sh_
   if (rc == 0 && cwd_s && cwd_s[0]) {
     /* macOS declares the `_np` form (replaced by the standardized
      * `addchdir` in newer SDKs); the glibc 2.29+ form is never referenced
-     * from Linux code (see the fork path below). */
-#if defined(__clang__)
+     * from Linux code (see the fork path below). The non-`_np` name is
+     * only declared by SDKs for macOS 26 and later, so the reference to
+     * it must not even appear when compiling against an older SDK
+     * (`__builtin_available` alone guards the runtime, not the
+     * declaration): the preprocessor guard below drops it there, and
+     * the `_np` form is used unconditionally. */
+#if defined(__clang__) && defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && \
+    __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (__builtin_available(macos 26.0, *)) {
       note_rc(&rc, posix_spawn_file_actions_addchdir(&actions, cwd_s));
     } else
@@ -403,6 +464,46 @@ static int spawn_with_posix_spawn(const char *exec_path, char **args, char **sh_
   return rc;
 }
 #else
+/* List this process's open fd numbers from `/proc/self/fd` (Linux only).
+ * Runs in the parent before the fork; the child then only calls `close`
+ * on the inherited array. Returns a malloc'd array (owned by the caller)
+ * or NULL when the listing is unavailable. The directory's own fd is
+ * excluded; it is closed by `closedir` before the fork in any case. */
+static int *list_open_fds(size_t *out_n) {
+  *out_n = 0;
+  DIR *d = opendir("/proc/self/fd");
+  if (!d) return NULL;
+  int dfd = dirfd(d);
+  size_t cap = 256, n = 0;
+  int *arr = malloc(cap * sizeof(int));
+  if (!arr) { closedir(d); return NULL; }
+  struct dirent *e;
+  while ((e = readdir(d)) != NULL) {
+    if (e->d_name[0] == '.') continue;
+    /* Parse the decimal name by hand: with newer glibc headers `strtol`
+     * is redirected to `__isoc23_strtol` (glibc 2.38), which the glibc
+     * bundled with the Lean toolchain (2.26) does not export. */
+    long v = 0;
+    const char *q = e->d_name;
+    int ok = (*q != '\0');
+    for (; *q; q++) {
+      if (*q < '0' || *q > '9' || v >= (1L << 28)) { ok = 0; break; }
+      v = v * 10 + (*q - '0');
+    }
+    if (!ok || v >= (1L << 28) || v == dfd) continue;
+    if (n == cap) {
+      cap *= 2;
+      int *na = realloc(arr, cap * sizeof(int));
+      if (!na) { free(arr); closedir(d); return NULL; }
+      arr = na;
+    }
+    arr[n++] = (int)v;
+  }
+  closedir(d);
+  *out_n = n;
+  return arr;
+}
+
 /* Linux spawn: fork + execve with only async-signal-safe calls between
  * fork and exec (the parent resolves the command and blocks all signals
  * in this thread before forking, so no allocation or locking happens in
@@ -417,10 +518,24 @@ static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
                            const char *cwd_s, pid_t *out_pid) {
   int experr[2] = {-1, -1};
   if (make_pipe(experr) != 0) return errno ? errno : EIO;
+  /* Snapshot the open fds and the NOFILE bound in the parent; the child
+   * closes every inherited fd above 2 (except the error pipe's write
+   * end, which close-on-exec drops at exec) so no parent descriptor
+   * leaks into the command, matching POSIX_SPAWN_CLOEXEC_DEFAULT. */
+  size_t open_fds_n = 0;
+  int *open_fds = list_open_fds(&open_fds_n);
+  unsigned long fd_limit = 65536;
+  {
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY) {
+      fd_limit = rl.rlim_cur < 1048576UL ? (unsigned long)rl.rlim_cur : 1048576UL;
+    }
+  }
   sigset_t allset, oldset;
   sigfillset(&allset);
   if (sigprocmask(SIG_BLOCK, &allset, &oldset) != 0) {
     int e = errno;
+    free(open_fds);
     close_quiet(experr[0]);
     close_quiet(experr[1]);
     return e ? e : EIO;
@@ -454,6 +569,21 @@ static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
     close(outpipe[1]);
     close(errpipe[0]);
     close(errpipe[1]);
+    /* Close every other inherited fd above 2 (close is
+     * async-signal-safe; the numbers were listed in the parent before
+     * the fork). The error pipe's write end stays open until exec drops
+     * it via its close-on-exec flag. No fd is opened after this point,
+     * so a closed number cannot be reused underneath the loop. */
+    if (open_fds) {
+      for (size_t i = 0; i < open_fds_n; i++) {
+        int fd = open_fds[i];
+        if (fd > 2 && fd != experr[1]) close(fd);
+      }
+    } else {
+      for (unsigned long fd = 3; fd < fd_limit; fd++) {
+        if (fd != (unsigned long)experr[1]) close((int)fd);
+      }
+    }
     if (!fail && cwd_s && cwd_s[0]) {
       if (chdir(cwd_s) != 0) fail = errno;
     }
@@ -476,6 +606,7 @@ static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
     _exit(127);
   }
   sigprocmask(SIG_SETMASK, &oldset, NULL);
+  free(open_fds);
   if (pid < 0) {
     int e = errno;
     close_quiet(experr[0]);
@@ -562,7 +693,7 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
 
   /* Resolve the executable and prepare the shell-fallback argv in the
    * parent; the Linux child must not allocate between fork and exec. */
-  rc = resolve_executable(cmd_s, envp, &exec_path);
+  rc = resolve_executable(cmd_s, envp, cwd_s, &exec_path);
   if (rc == 0) {
     sh_args = build_sh_args(exec_path, args, nargs);
     if (!sh_args) rc = ENOMEM;
@@ -823,12 +954,25 @@ lean_obj_res benitoite_close_fd(uint32_t fd, lean_obj_arg w_or_s) {
  * error/absent). Reader tasks read from their own duplicate so the
  * caller closing the original capture fd (on the incomplete-capture
  * path) can never let a still-running reader consume a reused fd
- * number belonging to another task. */
+ * number belonging to another task. The duplicate is close-on-exec
+ * (`F_DUPFD_CLOEXEC`), so a concurrent spawn can never inherit it. */
 lean_obj_res benitoite_dup_fd(uint32_t fd, lean_obj_arg w_or_s) {
   (void)w_or_s;
   if (fd == 0xFFFFFFFFu) return io_u32(0xFFFFFFFFu);
-  int r = dup((int)fd);
+  int r = fcntl((int)fd, F_DUPFD_CLOEXEC, 0);
+  if (r < 0 && errno == EINVAL) r = dup((int)fd);
   return io_u32(r >= 0 ? (uint32_t)r : 0xFFFFFFFFu);
+}
+
+/* benitoite_fd_cloexec(fd) : IO UInt32 — test support: 1 when the
+ * close-on-exec flag is set, 0 when clear, 0xFFFFFFFF on error. Lets
+ * the self-test prove a duplicate is close-on-exec directly (on macOS
+ * the spawn flag would hide a missing flag on the duplicate). */
+lean_obj_res benitoite_fd_cloexec(uint32_t fd, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  int fl = fcntl((int)fd, F_GETFD);
+  if (fl < 0) return io_u32(0xFFFFFFFFu);
+  return io_u32(fl & FD_CLOEXEC ? 1u : 0u);
 }
 
 /* benitoite_ignore_sigpipe() : IO UInt32 — test support: ignore SIGPIPE

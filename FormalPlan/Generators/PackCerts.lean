@@ -139,16 +139,6 @@ def runPackCerts (catalogPath capturePath outputPath : System.FilePath) (tablePa
 
 
 
-private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return none
-  | some s =>
-    match s.toNat? with
-    | some n => return some n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
-
 /-- `pack-certs` command entry point. -/
 def cliMainPackCerts (args : List String) : IO UInt32 := do
   match args with

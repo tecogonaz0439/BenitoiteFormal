@@ -77,14 +77,17 @@ private def psRows : IO (Except String (Array (Nat × Nat × Nat × Nat))) :=
 Summarize one `ps -A -o pid=,ppid=,pgid=,rss=` sample (pure):
 1. Total RSS (in bytes) across the entire process tree rooted at `rootPid` (all processes with
    `pgid == rootPid` OR reachable from `rootPid` via `ppid` links).
-2. All PIDs in that tree so whole-tree termination never leaves grandchildren holding stdout pipes.
+2. All `(pid, pgid)` pairs in that tree so whole-tree termination never
+   leaves grandchildren holding stdout pipes, and so killers can tell
+   group members (whose group the group kill already covers) from
+   descendants that escaped the group.
 3. Whether the root pid itself appeared in the sample.
 
 Returns `.error` when the output is non-empty but no row parses, so
 memory limits can never silently degrade.
 -/
-def summarizePsOutput (stdout : String) (rootPid : Nat) :
-    Except String (Nat × Array Nat × Bool) := do
+def summarizePsOutputFull (stdout : String) (rootPid : Nat) :
+    Except String (Nat × Array (Nat × Nat) × Bool) := do
   let rows := parsePsRows stdout
   if !stdout.trimAscii.toString.isEmpty && rows.isEmpty then
     throw "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
@@ -103,28 +106,43 @@ def summarizePsOutput (stdout : String) (rootPid : Nat) :
         inTree := inTree.insert p ()
         changed := true
   let mut totalKib : Nat := 0
-  let mut pids : Array Nat := #[]
-  for (p, _, _, r) in rows do
+  let mut pairs : Array (Nat × Nat) := #[]
+  for (p, _, pg, r) in rows do
     if inTree.contains p then
       totalKib := totalKib + r
-      pids := pids.push p
-  return (totalKib * 1024, pids, rootSeen)
+      pairs := pairs.push (p, pg)
+  return (totalKib * 1024, pairs, rootSeen)
+
+/-- `summarizePsOutputFull` without the process-group column. -/
+def summarizePsOutput (stdout : String) (rootPid : Nat) :
+    Except String (Nat × Array Nat × Bool) :=
+  (summarizePsOutputFull stdout rootPid).map fun (b, pairs, rootSeen) =>
+    (b, pairs.map Prod.fst, rootSeen)
+
+/-- Measure the process tree from one sample obtained with `sampler`,
+    keeping each tree member's process group. A sampler that throws is
+    reported as a measurement error, never propagated, so the watcher
+    hook can fail closed on it. -/
+def measureProcessTreeFullWithSampler (sampler : PsSampler) (rootPid : Nat) :
+    IO (Except String (Nat × Array (Nat × Nat) × Bool)) := do
+  try
+    match ← sampler with
+    | .error e => return .error e
+    | .ok stdout => return summarizePsOutputFull stdout rootPid
+  catch e =>
+    return .error s!"process tree RSS measurement failed: sampler threw: {e}"
 
 /-- Measure the process tree from one sample obtained with `sampler`.
     A sampler that throws is reported as a measurement error, never
     propagated, so the watcher hook can fail closed on it. -/
 def measureProcessTreeWithSampler (sampler : PsSampler) (rootPid : Nat) :
     IO (Except String (Nat × Array Nat × Bool)) := do
-  try
-    match ← sampler with
-    | .error e => return .error e
-    | .ok stdout => return summarizePsOutput stdout rootPid
-  catch e =>
-    return .error s!"process tree RSS measurement failed: sampler threw: {e}"
+  return (← measureProcessTreeFullWithSampler sampler rootPid).map
+    fun (b, pairs, rootSeen) => (b, pairs.map Prod.fst, rootSeen)
 
 private def measureProcessTree (rootPid : Nat) :
-    IO (Except String (Nat × Array Nat × Bool)) :=
-  measureProcessTreeWithSampler realPsSampler rootPid
+    IO (Except String (Nat × Array (Nat × Nat) × Bool)) :=
+  measureProcessTreeFullWithSampler realPsSampler rootPid
 
 /-- Verify `/bin/ps -A` is functional in this environment before enforcing
     resource limits: it must exit 0 and produce at least one parseable row. -/
@@ -136,17 +154,27 @@ def probeProcessMeasurement : IO (Except String Unit) := do
       return .error "process RSS monitor unavailable: '/bin/ps -A' produced no parseable rows"
     return .ok ()
 
-/-- Terminate the whole process group plus surviving descendants named by
-    a fresh sample. Only ever called before the child is reaped (while it
-    is running or a zombie whose pid is still reserved), so killing by
-    pid can never hit an unrelated process that reused the pid. The root
-    pid itself is never signalled directly: the group kill covers it. -/
+/-- Terminate the whole process group plus surviving group members
+    named by a fresh sample. Only ever called before the child is reaped
+    (while it is running or a zombie whose pid is still reserved), and
+    the root pid itself is never signalled directly: the group kill
+    covers it. Individual kills are limited to pids the fresh sample
+    still shows in the root's group. That reservation covers only the
+    root: a descendant that escaped the group could exit, be reaped by
+    init, and have its pid reused between the sample and the kill, so
+    escaped descendants are no longer signalled by bare pid — the
+    pre-reap group kill covers group members, and an escaped descendant
+    still holding a capture pipe is handled by the incomplete-capture
+    path instead. Even for group members a pid sampled moments earlier
+    carries a residual reuse window; the sample is taken immediately
+    before the kills, which keeps that window to the length of one
+    `/bin/kill` spawn per pid. -/
 private def killTreePreReap (pidU32 : UInt32) (rootPid : Nat) : IO Unit := do
   let _ ← killPgrp pidU32
   match ← measureProcessTree rootPid with
-  | .ok (_, pids, _) =>
-    for p in pids do
-      if p != rootPid then
+  | .ok (_, pairs, _) =>
+    for (p, pg) in pairs do
+      if p != rootPid && pg == rootPid then
         let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString p] }
   | .error _ => pure ()
 
@@ -245,15 +273,62 @@ private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
     memoryMeasured := memOk
     measurementError? := measErr }
 
+/-- The kernel record the cgroup helper (`formalPlan _scope-child`) hands
+    back for one run: the `memory.peak` and `memory.events` `oom_kill`
+    count of the child's own cgroup, or the reason the record could not
+    be produced. -/
+structure CgroupEvidence where
+  peak : Option Nat := none
+  oomKill : Option Nat := none
+  error : Option String := none
+  deriving Repr, Inhabited
+
+/-- Parse a helper evidence file (`peak=<n|none>`, `oom_kill=<n|none>`,
+    `error=<text>` lines). A `none` value and a missing key both stay
+    `none` (unmeasured); unknown lines are ignored. -/
+def parseCgroupEvidence (txt : String) : CgroupEvidence := Id.run do
+  let mut ev : CgroupEvidence := {}
+  for line in txt.splitOn "\n" do
+    match line.splitOn "=" with
+    | ["peak", v] => ev := { ev with peak := v.trimAscii.toString.toNat? }
+    | ["oom_kill", v] => ev := { ev with oomKill := v.trimAscii.toString.toNat? }
+    | "error" :: rest => ev := { ev with error := some (String.intercalate "=" rest) }
+    | _ => pure ()
+  return ev
+
+/-- The peak / OOM / measured verdict composed from one cgroup evidence
+    record (pure). The kernel's `oom_kill` count and a peak over the
+    limit are the only OOM witnesses besides the outer monitor's own:
+    the exit code alone (137 included) never proves an OOM kill. A
+    missing or half-written record is unmeasured — never OOM by
+    guesswork — while a record that does carry `oom_kill > 0` still
+    proves the OOM even when the peak itself is missing. -/
+def cgroupVerdict (limit : Nat) (ev : Option CgroupEvidence)
+    (outerMeasured outerOom : Bool) :
+    (Option Nat × Bool × Bool × Option String) :=
+  match ev with
+  | none =>
+    (none, outerOom, false,
+      some "linux cgroup evidence missing: the scope helper produced no record")
+  | some e =>
+    let peakOver := match e.peak with | some pk => pk > limit | none => false
+    let kernelOom := match e.oomKill with | some n => n > 0 | none => false
+    let complete := e.error.isNone && e.peak.isSome && e.oomKill.isSome
+    (e.peak, outerOom || kernelOom || peakOver, complete && outerMeasured,
+      if complete then none
+      else some (e.error.getD "linux cgroup evidence incomplete: peak or oom_kill record missing"))
+
 /-- Run a command with optional timeout and memory cap.
 On Linux with `memoryLimitBytes` and `scopeHelperExe`, enforces hard cgroup v2 `MemoryMax`
-via `systemd-run --user --scope` and reads `memory.peak`. The cgroup path always
-runs through the monitor, even without a timeout. When the OOM policy kills the
-scope, the helper that would record `memory.peak` is killed with it and no peak
-file appears: the run then records no peak (`peakRssBytes = none`) and
-`memoryMeasured = false`, failing closed, while the 137 exit still reports the
-OOM kill. On other systems the process group's RSS is sampled and the group is
-killed on limit/timeout (see `FormalCore.Sys.Process` for the execution half).
+via `systemd-run --user --scope`: the helper (`Runner.scopeChild`) places
+only the command in a child cgroup under its scope, sets `MemoryMax`
+there, and reads `memory.peak`/`memory.events` from outside the limited
+cgroup, so a kernel OOM kill of the command cannot destroy the record
+with it. The cgroup path always runs through the monitor, even without
+a timeout. The verdict is composed by `cgroupVerdict` from that kernel
+record alone. On other systems the process group's RSS is sampled and
+the group is killed on limit/timeout (see `FormalCore.Sys.Process` for
+the execution half).
 
 `sampleIntervalMs` is a test-only hook delaying the first sample (see
 `runMonitored`); never set outside tests. `psSamplerOverride` is a
@@ -272,27 +347,37 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
     let evRoot := peakDir.getD (System.FilePath.mk "/tmp")
     IO.FS.createDirAll evRoot
     let evFile : System.FilePath := evRoot / s!"{unitName}.peak"
+    -- No limit on the scope itself: the helper sets MemoryMax on the
+    -- child's own cgroup and stays outside it (OOMPolicy=continue keeps
+    -- systemd from stopping the helper's scope when the kernel kills
+    -- the command), so the kernel record survives an OOM kill.
     let mut sdArgs : Array String := #[
       "--user", "--scope", "--quiet", "--collect",
       s!"--unit={unitName}",
-      "-p", s!"MemoryMax={limit}",
-      "-p", "MemorySwapMax=0",
-      "-p", "OOMPolicy=stop",
-      "--", helper.toString, "_scope-child", unitName, evFile.toString, spec.cmd
+      "-p", "OOMPolicy=continue",
+      "--", helper.toString, "_scope-child", unitName, evFile.toString, toString limit, spec.cmd
     ]
     sdArgs := sdArgs ++ spec.args
     let res ← runMonitored { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none }
       sampleIntervalMs true psSamplerOverride
-    let peak ← if (← evFile.pathExists) then
-      let txt := (← IO.FS.readFile evFile).trimAscii.toString
-      try IO.FS.removeFile evFile catch _ => pure ()
-      pure txt.toNat?
-    else pure none
-    let peakOverLimit : Bool := match peak with
-      | some pk => pk > limit
-      | none => false
+    let evOpt : Option CgroupEvidence ←
+      if (← evFile.pathExists) then
+        try
+          let txt ← IO.FS.readFile evFile
+          try IO.FS.removeFile evFile catch _ => pure ()
+          pure (some (parseCgroupEvidence txt))
+        catch _ => pure none
+      else pure none
+    let (peak, oomKilled, cgMeasured, cgErr) :=
+      cgroupVerdict limit evOpt res.memoryMeasured res.oomKilled
+    let measErr : Option String := match res.measurementError?, cgErr with
+      | some a, some b => some (a ++ "; " ++ b)
+      | some a, none => some a
+      | none, b => b
     return { res with
+      exitCode := if measErr.isSome && res.exitCode == 0 then 1 else res.exitCode
       peakRssBytes := peak
-      oomKilled := res.oomKilled || (!res.timedOut && res.exitCode == 137) || peakOverLimit
-      memoryMeasured := peak.isSome && res.memoryMeasured }
+      oomKilled := oomKilled
+      memoryMeasured := cgMeasured
+      measurementError? := measErr }
   runMonitored spec sampleIntervalMs false psSamplerOverride
