@@ -423,7 +423,7 @@ theorem value_response {P B Ψ xs}
    have refined := StandardHeadTail.refine_value base rfl (sort := .string) rfl ret (by
     simp [predicate,Pred.open,predBind,termBind_var,termBind_measure,Option.getD_some,
      closed,Pred.evalWith,Pred.atomReady,termReady,Term.observe,Observation.measure,
-     Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,Pred.atomValue,
+     Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,interpretSlots_length,Pred.atomValue,
      integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD,
      String.toList_ofList])
    exact ⟨⟨refined,trivial⟩,by intro σ _ _; trivial,by intro n; simp [reply]⟩

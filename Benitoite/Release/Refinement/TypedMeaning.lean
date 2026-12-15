@@ -236,9 +236,8 @@ theorem bridge_slots (xs : List (Option Term)) (ν : ObservationEnv) (ξ ζ : Ob
     obtain ⟨s, hbind, hobs, _⟩ := h i
     exact ⟨s, hbind, hobs⟩)
 /-- 値の項の最上位は field 等の演算を含まない -/
-theorem toTerm_interpret {v : Val} {t : Term} (ht : v.toTerm? = some t) (η) : t.interpret η = t.observe η := by
-  unfold Val.toTerm? at ht
-  split at ht <;> cases ht <;> rfl
+theorem toTerm_interpret {v : Val} {t : Term} (ht : v.toTerm? = some t) (η) : t.interpret η = t.observe η :=
+  Term.interpret_eq_observe_of_valueForm η (Val.toTerm?_valueForm ht)
 
 private theorem openObservation {v : Val} {t : Term} (ht : v.toTerm? = some t)
     (hc : t.Closed) (η : ObservationEnvModel) :
@@ -410,17 +409,17 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
               cases rs' with
               | nil =>
                 simp [projectPath, Term.interpret, Observation.projectField,
-                  observeSlots_lookup, hslot, fieldPathLastResult]
+                  interpretSlots_lookup, hslot, fieldPathLastResult]
               | cons r2 rs2 =>
                 have hproj1 : (Observation.dataValue r.constructor
-                    (observeSlots η xs)).projectField r =
+                    (interpretSlots η xs)).projectField r =
                     Observation.default r.result := by
-                  simp [Observation.projectField, observeSlots_lookup, hslot]
+                  simp [Observation.projectField, interpretSlots_lookup, hslot]
                 show projectPath (r :: r2 :: rs2)
-                  (some (Observation.dataValue r.constructor (observeSlots η xs))) = _
+                  (some (Observation.dataValue r.constructor (interpretSlots η xs))) = _
                 show projectPath (r2 :: rs2)
                   (some ((Observation.dataValue r.constructor
-                    (observeSlots η xs)).projectField r)) = _
+                    (interpretSlots η xs)).projectField r)) = _
                 rw [hproj1, projectPath_default (by simp : (r2 :: rs2) ≠ [])]
                 rfl
             rw [eL, eR]
@@ -438,17 +437,17 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
                 cases rs' with
                 | nil =>
                   simp [projectPath, Term.interpret, Observation.projectField,
-                    observeSlots_lookup, hslot, fieldPathLastResult]
+                    interpretSlots_lookup, hslot, fieldPathLastResult]
                 | cons r2 rs2 =>
                   have hproj1 : (Observation.dataValue r.constructor
-                      (observeSlots η xs)).projectField r =
+                      (interpretSlots η xs)).projectField r =
                       Observation.default r.result := by
-                    simp [Observation.projectField, observeSlots_lookup, hslot]
+                    simp [Observation.projectField, interpretSlots_lookup, hslot]
                   show projectPath (r :: r2 :: rs2)
-                    (some (Observation.dataValue r.constructor (observeSlots η xs))) = _
+                    (some (Observation.dataValue r.constructor (interpretSlots η xs))) = _
                   show projectPath (r2 :: rs2)
                     (some ((Observation.dataValue r.constructor
-                      (observeSlots η xs)).projectField r)) = _
+                      (interpretSlots η xs)).projectField r)) = _
                   rw [hproj1, projectPath_default (by simp : (r2 :: rs2) ≠ [])]
                   rfl
               rw [eL, eR]
@@ -461,15 +460,15 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
                   simp at hlt hn; omega) hw ha_closed rfl
               have hInt : a.interpret η = a.observe η := toTerm_interpret hw η
               obtain ⟨o, ho⟩ := value_observe_some hw ha_closed η
-              have hprojo : (observeSlots η xs)[r.position]? = some (some o) := by
-                simp [observeSlots_lookup, hslot, ho]
+              have hprojo : (interpretSlots η xs)[r.position]? = some (some o) := by
+                simp [interpretSlots_lookup, hslot, hInt, ho]
               by_cases hsort : o.sort = r.result
               · have haint : a.interpret η = some o := by rw [hInt, ho]
                 have hslot' : interpretPathSlot η (r :: rs') xs r.position =
                     some (interpretPath η rs' a) :=
                   interpretPathSlot_lookup_cons_of_sort_eq hslot haint hsort
                 have hproj1 : (Observation.dataValue r.constructor
-                    (observeSlots η xs)).projectField r = o := by
+                    (interpretSlots η xs)).projectField r = o := by
                   simp [Observation.projectField, hprojo, hsort]
                 show interpretPath η (r :: rs') (.dataValue r.constructor xs) =
                   projectPath (r :: rs')
@@ -477,18 +476,18 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
                 simp only [interpretPath, hslot']
                 show interpretPath η rs' a =
                   projectPath (r :: rs')
-                    (some (Observation.dataValue r.constructor (observeSlots η xs)))
+                    (some (Observation.dataValue r.constructor (interpretSlots η xs)))
                 show interpretPath η rs' a =
                   projectPath rs'
                     (some ((Observation.dataValue r.constructor
-                      (observeSlots η xs)).projectField r))
+                      (interpretSlots η xs)).projectField r))
                 rw [hproj1, hIH, haint]
               · have haint : a.interpret η = some o := by rw [hInt, ho]
                 have hslot' : interpretPathSlot η (r :: rs') xs r.position =
                     some (some (Observation.default (fieldPathLastResult (r :: rs')))) :=
                   interpretPathSlot_lookup_cons_of_sort_ne hslot haint hsort
                 have hproj1 : (Observation.dataValue r.constructor
-                    (observeSlots η xs)).projectField r =
+                    (interpretSlots η xs)).projectField r =
                     Observation.default r.result := by
                   simp [Observation.projectField, hprojo, hsort]
                 show interpretPath η (r :: rs') (.dataValue r.constructor xs) =
@@ -498,7 +497,7 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
                 show some (Observation.default (fieldPathLastResult (r :: rs'))) =
                   projectPath rs'
                     (some ((Observation.dataValue r.constructor
-                      (observeSlots η xs)).projectField r))
+                      (interpretSlots η xs)).projectField r))
                 rw [hproj1]
                 cases rs' with
                 | nil => rfl
@@ -515,13 +514,13 @@ private theorem interpretPath_of_toTerm {v : Val} {t : Term} (ht : v.toTerm? = s
               simp [projectPath, Term.interpret, Observation.projectField, hc2,
                 fieldPathLastResult]
             | cons r2 rs2 =>
-              have hproj1 : (Observation.dataValue c (observeSlots η xs)).projectField r =
+              have hproj1 : (Observation.dataValue c (interpretSlots η xs)).projectField r =
                   Observation.default r.result := by
                 simp [Observation.projectField, hc2]
               show projectPath (r :: r2 :: rs2)
-                (some (Observation.dataValue c (observeSlots η xs))) = _
+                (some (Observation.dataValue c (interpretSlots η xs))) = _
               show projectPath (r2 :: rs2)
-                (some ((Observation.dataValue c (observeSlots η xs)).projectField r)) = _
+                (some ((Observation.dataValue c (interpretSlots η xs)).projectField r)) = _
               rw [hproj1, projectPath_default (by simp : (r2 :: rs2) ≠ [])]
               rfl
           rw [eL, eR]
@@ -576,8 +575,10 @@ private theorem interpretPath_eq_of_view_some_value {v : Val} {t : Term}
               exact ihx (fun a' ha' => hdata a' (List.mem_cons_of_mem _ ha'))
         have ho : o = .dataValue c (dataViewSlots η xs) := by
           simpa [dataSeeView] using hv.symm
+        have hIS : interpretSlots η xs = observeSlots η xs :=
+          interpretSlots_eq_observeSlots_of_valueForm η (Val.toTerm?_valueForm ht)
         rw [interpretPath_nil]
-        simp [Term.interpret, ho, hslots]
+        simp [Term.interpret, ho, hslots, hIS]
       | cons r rs' =>
         obtain ⟨hc2, a, o', hslot, hview, hs, ho'⟩ :=
           dataSeeView_cons_dataValue_some hv
@@ -626,6 +627,8 @@ private theorem self_field {P B Ψ Q C Φ v a t η}
   have hval := (toTerm_interpret ht η).trans hmodel
   cases t
   case' dataValue c xs =>
+    have hIS : interpretSlots η xs = observeSlots η xs :=
+      interpretSlots_eq_observeSlots_of_valueForm η (Val.toTerm?_valueForm ht)
     simp only [Term.observe] at hmodel
     by_cases he : c = r.constructor
     · subst he
@@ -634,26 +637,30 @@ private theorem self_field {P B Ψ Q C Φ v a t η}
         have hslot : interpretPathSlot η [r] xs r.position = none :=
           interpretPathSlot_eq_none (by intro a ha; simp [hi] at ha)
         simp [Term.interpret, interpretPath, hslot, projectPath, Observation.projectField, ← hmodel,
-          observeSlots_lookup, hi, fieldPathLastResult]
+          observeSlots_lookup, hi, fieldPathLastResult, hIS]
       | some slot =>
         cases slot with
         | none =>
           have hslot : interpretPathSlot η [r] xs r.position = none :=
             interpretPathSlot_eq_none (by intro a ha; simp [hi] at ha)
           simp [Term.interpret, interpretPath, hslot, projectPath, Observation.projectField, ← hmodel,
-            observeSlots_lookup, hi, fieldPathLastResult]
+            observeSlots_lookup, hi, fieldPathLastResult, hIS]
         | some argument =>
           obtain ⟨o, ho, hsort⟩ := self_slot_observed hv valid hd ht hi η
+          have hoi : argument.interpret η = some o :=
+            (Term.interpret_eq_observe_of_valueForm η
+              (valueFormSlots_lookup (Val.toTerm?_valueForm ht) hi)).trans ho
           have hL : interpretPath η [r] (Term.dataValue r.constructor xs) =
               argument.interpret η :=
-            Term.interpret_constructed_field rfl hi (Term.observe_sound ho) hsort
+            Term.interpret_constructed_field rfl hi hoi hsort
           have hR : interpretPath (selfModel η v) [r] (Term.var 0) = some o := by
             simp only [interpretPath]
             rw [← hmodel]
             simp [projectPath, Observation.projectField, observeSlots_lookup, hi, ho, hsort]
           simp only [Term.interpret]
-          rw [hL, hR, Term.observe_sound ho]
-    · simp [Term.interpret, interpretPath, projectPath, Observation.projectField, ← hmodel, he, fieldPathLastResult]
+          rw [hL, hR, hoi]
+    · simp [Term.interpret, interpretPath, projectPath, Observation.projectField, ← hmodel, he, fieldPathLastResult,
+        hIS]
   all_goals
     simp only [interpretPath, Term.interpret, ← hval]
     try exact (toTerm?_not_field ht).elim
@@ -798,7 +805,7 @@ mutual
       | nil =>
         rw [interpretPath_nil, interpretPath_nil]
         simp only [termBind_dataValue, Term.interpret,
-          bridge_observe_slots _ _ _ _ (openImage_observes ht hc η)]
+          bridge_interpretSlots ht hc fields xs hu.1]
       | cons r rs' =>
         by_cases hc2 : c = r.constructor
         · subst hc2
@@ -834,17 +841,35 @@ mutual
         rwa [interpretPath_nil, interpretPath_nil] at h2
       simp only [termBind_measure, interpretPath, ha2]
     | listValue xs =>
-      simp only [termBind_listValue, interpretPath,
-        bridge_observe_slots _ _ _ _ (openImage_observes ht hc η)]
+      simp only [termBind_listValue, interpretPath, bridge_interpretSlots ht hc fields xs hu]
     | setValue xs =>
-      simp only [termBind_setValue, interpretPath,
-        bridge_observe_slots _ _ _ _ (openImage_observes ht hc η)]
+      simp only [termBind_setValue, interpretPath, bridge_interpretSlots ht hc fields xs hu]
     | mapValue ks vs =>
       simp only [termBind_mapValue, interpretPath,
-        bridge_observe_slots ks _ _ _ (openImage_observes ht hc η),
-        bridge_observe_slots vs _ _ _ (openImage_observes ht hc η)]
+        bridge_interpretSlots ht hc fields ks hu.1,
+        bridge_interpretSlots ht hc fields vs hu.2]
     | _ => rfl
   termination_by structural u
+
+  private theorem bridge_interpretSlots {P C a v t η}
+      (ht : v.toTerm? = some t) (hc : t.Closed)
+      (fields : ∀ (r : FieldRef), r.Declared P C (Ctx.extend [] a) (.var 0) →
+        (Term.field r t).interpret η = (Term.field r (.var 0)).interpret (selfModel η v))
+      (xs : List (Option Term)) (hxs : declaredSlots P C (Ctx.extend [] a) xs) :
+      interpretSlots η (bindSlots (openImage t) xs) = interpretSlots (selfModel η v) xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [bindSlots, slotBind, interpretSlots]
+        rw [bridge_interpretSlots ht hc fields xs hxs.2]
+      | some u =>
+        simp only [bindSlots, slotBind, openSlot_bind (η := η) ht hc, interpretSlots]
+        have h2 := bridge_interpretPath ht hc fields [] u hxs.1
+        rw [interpretPath_nil, interpretPath_nil] at h2
+        rw [h2, bridge_interpretSlots ht hc fields xs hxs.2]
+  termination_by structural xs
 
   private theorem bridge_interpretPathSlot {P C a v t η}
       (ht : v.toTerm? = some t) (hc : t.Closed)

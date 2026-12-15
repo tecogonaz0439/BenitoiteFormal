@@ -257,7 +257,7 @@ example : integerAs (fun _ => none) (.var 0) = integerAs (fun _ => none) (.integ
     (.eq (.measure .setSize (.setValue [some (.integer 0)])) (.integer 0) : Pred).interpret (fun _ => none) = false := by
   constructor
   · rfl
-  · simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, Term.observe, Observation.measure, observeSlots, keySetCodes, Observation.keyCode?, Observation.sort]
+  · simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, Term.observe, Observation.measure, interpretSlots, keySetCodes, Observation.keyCode?, Observation.sort]
 
 private def measureInputs : List (Measure × Term) :=
   [(.stringBytes,.string "a"),(.stringCharacters,.string "a"),(.listLength,.listValue []),

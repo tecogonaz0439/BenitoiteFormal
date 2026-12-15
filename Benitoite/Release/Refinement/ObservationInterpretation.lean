@@ -31,8 +31,25 @@ mutual
       exact interpretPath_rename_model [r] t f η
     all_goals
       simp only [termBind?, Option.getD_some, Term.interpret] <;>
-        first | rfl | simp only [Term.interpret_rename_model, observeSlots_rename_model]
+        first | rfl | simp only [Term.interpret_rename_model, interpretSlots_rename_model]
   termination_by structural t
+
+  theorem interpretSlots_rename_model (xs : List (Option Term)) (f : Nat → Nat)
+      (η : ObservationEnvModel) :
+      interpretSlots η (bindSlots (fun i => some (.var (f i))) xs) =
+        interpretSlots (fun i => η (f i)) xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [bindSlots, slotBind, interpretSlots]
+        rw [interpretSlots_rename_model xs f η]
+      | some t =>
+        simp only [bindSlots, slotBind, termBind?_renaming, interpretSlots]
+        simp only [termBind]
+        rw [Term.interpret_rename_model t f η, interpretSlots_rename_model xs f η]
+  termination_by structural xs
 
   private theorem interpretFieldSlot_rename_model (xs : List (Option Term)) (i : Nat)
       (f : Nat → Nat) (η : ObservationEnvModel) :
@@ -67,7 +84,7 @@ mutual
     | dataValue c xs =>
       cases rs with
       | nil =>
-        simp only [termBind_dataValue, interpretPath, observeSlots_rename_model]
+        simp only [termBind_dataValue, interpretPath, interpretSlots_rename_model]
       | cons r rs =>
         by_cases hc : c = r.constructor
         · simp only [termBind_dataValue, interpretPath, hc, ↓reduceIte,
@@ -94,11 +111,11 @@ mutual
     | var i =>
       simp only [termBind_var, interpretPath, Option.getD_some]
     | listValue xs =>
-      simp only [termBind_listValue, interpretPath, observeSlots_rename_model]
+      simp only [termBind_listValue, interpretPath, interpretSlots_rename_model]
     | setValue xs =>
-      simp only [termBind_setValue, interpretPath, observeSlots_rename_model]
+      simp only [termBind_setValue, interpretPath, interpretSlots_rename_model]
     | mapValue ks vs =>
-      simp only [termBind_mapValue, interpretPath, observeSlots_rename_model]
+      simp only [termBind_mapValue, interpretPath, interpretSlots_rename_model]
     | _ => rfl
   termination_by structural t
 

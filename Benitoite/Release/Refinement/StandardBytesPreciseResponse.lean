@@ -57,8 +57,8 @@ private theorem eq_true {a b : Term} {n : Int}
     (ha : a.observe (fun _ => none) = some (.integer n))
     (hb : b.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq a b).evalWith (fun _ => none) = some true := by
-  have ia := Term.observe_sound ha
-  have ib := Term.observe_sound hb
+  have ia := Term.observe_sound_integer ha
+  have ib := Term.observe_sound_integer hb
   simp [Pred.evalWith,Pred.atomReady,termReady,ha,hb,Observation.sort,Pred.atomValue,
     integerAs,observeAs,ia,ib]
 
@@ -142,7 +142,7 @@ private theorem byte_values (xs : List UInt8) :
 private theorem list_slots_length (xs : List Val) :
     (Term.measure .listLength (.listValue (Val.toTermSlots xs))).observe (fun _ => none) =
       some (.integer xs.length) := by
-  simp [Term.observe,Observation.measure,MatchFacts.observeSlots_length]
+  simp [Term.observe,Observation.measure,MatchFacts.observeSlots_length,interpretSlots_length]
 
 private theorem bytes_length (ns : List Nat) (bound : ns.all (· ≤ 255) = true) :
     (Term.measure .bytesLength (.bytesValue ns)).observe (fun _ => none) =

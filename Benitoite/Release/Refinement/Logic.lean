@@ -24,9 +24,10 @@ inductive Entails : List Pred → Pred → Prop where
   | integer_le {Ξ n m} : n ≤ m → Entails Ξ (.le (.integer n) (.integer m))
   | integer_lt {Ξ n m} : n < m → Entails Ξ (.lt (.integer n) (.integer m))
   | closed {Ξ p} : p.WF 0 → p.Sorted [] none → p.evalClosed = some true → Entails Ξ p
-  /-- 同じ閉じた観測の測度を結ぶ。測度の部分評価が不能でも、モデルの両辺は同じ射影を持つ。 -/
+  /-- 全域のモデルで同じ値を持つ閉じた二項の測度を結ぶ。測度の部分評価が不能でも、モデルの両辺は
+  同じ射影を持つ。 -/
   | measured {Ξ a b m o} : a.Closed → b.Closed →
-      a.observe (fun _ => none) = some o → b.observe (fun _ => none) = some o →
+      a.interpret (fun _ => none) = some o → b.interpret (fun _ => none) = some o →
       Entails Ξ (.eq (.measure m a) (.measure m b))
 
   /-- 解釈を保存する原子だけを、欄の関係の左辺から右辺へ移す。 -/

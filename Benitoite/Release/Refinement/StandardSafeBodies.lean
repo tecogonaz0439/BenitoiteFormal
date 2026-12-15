@@ -1810,7 +1810,7 @@ theorem length_check_true (lo hi n : Integer64Value) (xs : List Val) (element : 
  Pred.atomValue,integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.integerD,lower,upper,count,
  bind,show varsInSlots (fun i => i<0) (Val.toTermSlots xs) from closed,
  show varsInSlots (Ctx.Readable []) (Val.toTermSlots xs) from refs,
- MatchFacts.observeSlots_length,Val.toTermSlots_eq_map]
+ MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map]
 
  simp_all [termWF,Term.VarsIn,Val.toTermSlots_eq_map,Measure.input,Measure.output]
  exact refs
@@ -1843,7 +1843,7 @@ theorem index_check_true (i : Integer64Value) (xs : List Val) (element : Val) (a
  Pred.Sorted,Term.HasSort,Term.References,Term.Shape,Ctx.Readable,Term.Source,
  Pred.evalWith,Pred.atomReady,termReady,Term.observe,observeSlots,Observation.sort,Observation.measure,
  Pred.atomValue,integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Observation.integerD,lower,upper,
- bind,slot,slotrefs,slotbind,MatchFacts.observeSlots_length,Val.toTermSlots_eq_map]
+ bind,slot,slotrefs,slotbind,MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map]
  simp_all [termWF,Term.VarsIn,Val.toTermSlots_eq_map,Measure.input,Measure.output]
  simpa only [varsInSlot,Term.VarsIn,Term.References] using And.intro closed (And.intro True.intro (And.intro refs True.intro))
 

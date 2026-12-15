@@ -83,10 +83,13 @@ mutual
 
 end
 
+/-- 置換の像の環境でもreadyで、二つのモデルの射影は共通の下界（部分の観測）を持つ。
+スカラーの sort では等号、data では構成子の名前の等しさを与える。 -/
 theorem termReady_bind_mono {η ξ s t} (ν : ObservationEnv) (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))
     (hr : termReady η s t = true) :
-    termReady ξ s (termBind ν t) = true ∧ Observation.InfoLE (observeAs η s t) (observeAs ξ s (termBind ν t)) := by
-  obtain ⟨o,ho,hs,_,he⟩ := termReady_observation hr
+    termReady ξ s (termBind ν t) = true ∧ ∃ o, o.sort = s ∧ Observation.InfoLE o (observeAs η s t) ∧
+      Observation.InfoLE o (observeAs ξ s (termBind ν t)) := by
+  obtain ⟨o,o',ho,hs,_,hoo',he⟩ := termReady_observation hr
   have hi := (t.bind_observe_info ν η ξ h).2
   rw [ho] at hi
   cases hp : (termBind ν t).observe ξ with
@@ -96,18 +99,17 @@ theorem termReady_bind_mono {η ξ s t} (ν : ObservationEnv) (h : ∀ i, Observ
     have hh : o.InfoLE p := by cases hi; assumption
     have hps : p.sort = s := hh.sort.symm.trans hs
     have hpr : termReady ξ s (termBind ν t) = true := by simp [termReady,hp,hps]
-    have he' : observeAs ξ s (termBind ν t) = p := by simp [observeAs,Term.observe_sound hp,hps]
-    exact ⟨hpr,by rw [he,he']; exact hh⟩
+    obtain ⟨q,q',hq,_,_,hqq',he'⟩ := termReady_observation hpr
+    rw [hp] at hq
+    cases hq
+    exact ⟨hpr,o,hs,he ▸ hoo',he' ▸ hh.trans hqq'⟩
 
 private theorem observeAs_bind_scalar_mono {η ξ s t} (ν : ObservationEnv) (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))
     (hr : termReady η s t = true)
     (hs : s ≠ .list ∧ s ≠ .map ∧ s ≠ .set ∧ s ≠ .data) :
     observeAs η s t = observeAs ξ s (termBind ν t) := by
-  obtain ⟨_,hi⟩ := termReady_bind_mono ν h hr
-  obtain ⟨o,_,ho,_,he⟩ := termReady_observation hr
-  rw [he] at hi
-  have hh := Observation.OptionInfoLE.scalar (.some hi) (ho ▸ hs)
-  exact he.trans (Option.some.inj hh).symm
+  obtain ⟨_,o,ho,ha,hb⟩ := termReady_bind_mono ν h hr
+  exact ha.common_scalar hb (ho ▸ hs)
 
 private theorem memberReady_bind_interpret_mono {η ξ k t r} (ν : ObservationEnv) (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))
     (hr : memberReady η k t r = true) : memberReady ξ k (termBind ν t) r = true ∧
@@ -123,7 +125,8 @@ private theorem memberReady_bind_interpret_mono {η ξ k t r} (ν : ObservationE
           (by simp [Observation.sort])).trans ht.symm
       rw [ht] at hh
       exact ⟨by simpa only [memberReady,hh] using hr,
-        (Term.observe_sound ht).trans (Term.observe_sound hh).symm⟩
+        (Term.observe_sound_scalar ht (by simp [Observation.sort])).trans
+          (Term.observe_sound_scalar hh (by simp [Observation.sort])).symm⟩
 
 private theorem memberReady_bind_mono {η ξ k t r} (ν : ObservationEnv)
     (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))
@@ -164,12 +167,12 @@ private theorem Pred.atom_bind_mono {p : Pred} {η ξ : ObservationEnvModel} (ν
     exact ⟨hr,by simp only [predBind,Pred.atomValue,observeAs,he]⟩
   | obsEq _ a b => cases ha
   | constructorIs a c =>
-    obtain ⟨hr,hi⟩ := termReady_bind_mono ν h ha
+    obtain ⟨hr,o,_,hi,hj⟩ := termReady_bind_mono ν h ha
     refine ⟨hr,?_⟩
     simp only [predBind,Pred.atomValue]
-    generalize observeAs η .data a = o at hi ⊢
-    generalize observeAs ξ .data (termBind ν a) = p at hi ⊢
-    cases hi <;> rfl
+    generalize observeAs η .data a = x at hi ⊢
+    generalize observeAs ξ .data (termBind ν a) = y at hj ⊢
+    cases hi <;> cases hj <;> rfl
 
 theorem Pred.evalWith_bind_mono (p : Pred) (ν : ObservationEnv) (η ξ : ObservationEnvModel) (b : Bool)
     (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))

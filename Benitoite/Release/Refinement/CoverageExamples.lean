@@ -61,7 +61,7 @@ theorem nonempty_input : Inhabits program (nonemptyType (.base .unit)) (.list [.
   refine .refined (.list (.cons (Inhabits.const (c := .unit)) .nil)) ?_
   simp [RefinementPossible, nonemptyPredicate, Pred.evalWith, Pred.atomReady, Pred.atomValue,
     termReady, observeAs, integerAs, selfModel, selfObservation, Val.toTerm?, Term.observe,
-    Term.interpret, Observation.sort, Observation.measure, MatchFacts.observeSlots_length,
+    Term.interpret, Observation.sort, Observation.measure, MatchFacts.observeSlots_length,interpretSlots_length,
     Val.toTermSlots_eq_map]
 
 theorem nonempty_accept_reject :
@@ -76,7 +76,7 @@ theorem length_input : Inhabits program (lengthType (.base .unit) 2) (.list [.co
   refine .refined (.list (.cons (Inhabits.const (c := .unit)) (.cons (Inhabits.const (c := .unit)) .nil))) ?_
   simp [RefinementPossible, Pred.evalWith, Pred.atomReady, Pred.atomValue,
     termReady, observeAs, integerAs, selfModel, selfObservation, Val.toTerm?, Term.observe,
-    Term.interpret, Observation.sort, Observation.measure, MatchFacts.observeSlots_length,
+    Term.interpret, Observation.sort, Observation.measure, MatchFacts.observeSlots_length,interpretSlots_length,
     Val.toTermSlots_eq_map]
 
 theorem length_accept_reject :

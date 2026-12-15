@@ -35,7 +35,7 @@ private theorem constructed_field_interpret_of_bind_none {c : ConName} {r : Fiel
     (t := .dataValue c (bindSlots ν xs)) hnone_res
   show interpretPath η [r] (.dataValue c (bindSlots ν xs)) = _
   rw [hpath]
-  simp [Term.interpret, projectPath, Observation.projectField, hc, observeSlots_lookup, hslot]
+  simp [Term.interpret, projectPath, Observation.projectField, hc, interpretSlots_lookup, hslot]
 
 /-- 整数を読む位置のための等式。値の像が欠けても元の整数射影を保持する。 -/
 private theorem integerAs_constructed_field_at {c : ConName} {r : FieldRef}

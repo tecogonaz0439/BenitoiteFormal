@@ -104,7 +104,7 @@ private theorem eq_eval {t u : Term} {n : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,
     Pred.atomValue,integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD]
 
 private theorem or_left {p q : Pred} (h : p.evalWith (fun _ => none) = some true) :
@@ -161,7 +161,7 @@ theorem projection_eval {xs : List Val} {m : Term} {n : Nat} (hlen : xs.length =
     (hm : (size m).observe (fun _ => none) = some (.integer n)) :
     (projectionPredicate (.listValue (Val.toTermSlots xs)) m).evalWith (fun _ => none) = some true := by
   apply eq_eval _ hm
-  simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,hlen]
+  simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,interpretSlots_length,hlen]
 
 private def one : Term := .integer 1
 private def m1 : Term := .mapValue [some one] [some one]
@@ -170,7 +170,7 @@ private def m0 : Term := .mapValue [] []
 local macro "example_simp" : tactic => `(tactic|
   simp [sizePredicate,setPredicate,removePredicate,projectionPredicate,size,length,m1,m0,one,
     Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,Term.observe,Term.interpret,integerAs,
-    observeAs,Observation.sort,Observation.measure,Observation.integerD,observeSlots,mapKeys,
+    observeAs,Observation.sort,Observation.measure,Observation.integerD,observeSlots,interpretSlots,mapKeys,
     mapKeys.go,insertKey,Observation.keyCode?])
 
 /-- 述語は空でない。契約を越える組（大きさの合わない結果）では偽になる。 -/

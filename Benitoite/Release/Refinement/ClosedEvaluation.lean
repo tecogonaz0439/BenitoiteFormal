@@ -1,4 +1,4 @@
-import Benitoite.Release.Refinement.Observation
+import Benitoite.Release.Refinement.ObservationInfo
 import Benitoite.Release.Refinement.ClosedDecidable
 import Benitoite.Release.Refinement.TargetText
 
@@ -56,6 +56,12 @@ def Observation.compare (o : Comparison) (a b : Observation) : Bool := match a,b
   | .unitValue, .unitValue => o.fromEqLt true false false
   | _,_ => false
 
+/-- 共通の下界を持つ観測どうしの比較は、下界どうしの比較と同じ値を返す（list・map・set・data の
+比較は偽である）。 -/
+theorem Observation.InfoLE.compare_eq {a a' b b' : Observation} (ha : Observation.InfoLE a a') (hb : Observation.InfoLE b b')
+    (op : Comparison) : a'.compare op b' = a.compare op b := by
+  cases ha <;> cases hb <;> (try rfl) <;> (try (cases a)) <;> (try (cases b)) <;> rfl
+
 /-- String の対象は絶対形だけを読み、解析できなければ所属しない。 -/
 def stringMember (k : Scope.Domain.Kind) (r : RangeExpr) (s : String) : Bool :=
   match parseTargetInput k s with
@@ -96,17 +102,28 @@ def Pred.interpret (η : ObservationEnvModel) : Pred → Bool
 def termReady (η : ObservationEnvModel) (s : «Sort») (t : Term) : Bool :=
   (t.observe η).any fun o => o.sort == s
 
-/-- readyなら、部分的な観測とモデルの射影が同じsortの値を返す。 -/
+/-- readyなら、モデルの射影は部分的な観測と同じsortで、それより情報が多い。 -/
 theorem termReady_observation {η : ObservationEnvModel} {s : «Sort»} {t : Term}
     (h : termReady η s t = true) :
-    ∃ o, t.observe η = some o ∧ o.sort = s ∧ t.interpret η = some o ∧ observeAs η s t = o := by
+    ∃ o o', t.observe η = some o ∧ o.sort = s ∧ t.interpret η = some o' ∧
+      Observation.InfoLE o o' ∧ observeAs η s t = o' := by
   unfold termReady at h
   cases ho : t.observe η with
   | none => simp [ho] at h
   | some o =>
     have hs : o.sort = s := by simpa [ho] using h
-    have hi := Term.observe_sound ho
-    exact ⟨o,rfl,hs,hi,by simp [observeAs,hi,hs]⟩
+    obtain ⟨o', hi, hle⟩ := Term.observe_sound ho
+    have hs' : o'.sort = s := hle.sort ▸ hs
+    exact ⟨o, o', rfl, hs, hi, hle, by simp [observeAs, hi, hs']⟩
+
+/-- スカラーの sort では、readyなら部分的な観測とモデルの射影が同じ値を返す。 -/
+theorem termReady_observation_scalar {η : ObservationEnvModel} {s : «Sort»} {t : Term}
+    (h : termReady η s t = true) (hsc : s ≠ .list ∧ s ≠ .map ∧ s ≠ .set ∧ s ≠ .data) :
+    ∃ o, t.observe η = some o ∧ o.sort = s ∧ t.interpret η = some o ∧ observeAs η s t = o := by
+  obtain ⟨o, o', ho, hs, hi, hle, he⟩ := termReady_observation h
+  have heq : o = o' := hle.eq_of_scalar (hs ▸ hsc)
+  subst heq
+  exact ⟨o, ho, hs, hi, he⟩
 
 /-- String は解析失敗を偽とする。起点を必要とする未解決の範囲は評価不能として扱う。 -/
 def memberReady (η : ObservationEnvModel) (k : Scope.Domain.Kind) (a : Term) (r : RangeExpr) : Bool :=
@@ -324,12 +341,12 @@ theorem dataSeeG_constructor_of_observeAs {η : ObservationEnvModel} {t : Term}
     rw [hcomp] at hdv_view
     have hdeep_eq : deep = .dataValue c' (dataViewSlots η xs') :=
       (Option.some.inj hdv_view).symm
-    have hinterpret : t.interpret η = some (.dataValue c' (observeSlots η xs')) := by
+    have hinterpret : t.interpret η = some (.dataValue c' (interpretSlots η xs')) := by
       have hpath := (resolves_eq_of_view_some (η := η) hdv hv).2
       rw [interpretPath_nil] at hpath
       rw [hpath]
       simp [Term.interpret]
-    have hobs : observeAs η .data t = .dataValue c' (observeSlots η xs') := by
+    have hobs : observeAs η .data t = .dataValue c' (interpretSlots η xs') := by
       simp [observeAs, hinterpret, Observation.sort]
     rw [hobs] at h
     cases h

@@ -38,7 +38,8 @@ theorem typed_observation {P B Ψ Q C Φ v a s}
       t.observe η = some o ∧ o.sort = s ∧ t.interpret η = some o := by
   obtain ⟨t,ht,hst,hc⟩ := hv.represented hs
   obtain ⟨o,ho,hsort⟩ := Val.toTerm_observed ht hst η
-  exact ⟨t,o,ht,hst,hc,ho,hsort,Term.observe_sound ho⟩
+  exact ⟨t,o,ht,hst,hc,ho,hsort,
+    (Term.interpret_eq_observe_of_valueForm η (Val.toTerm?_valueForm ht)).trans ho⟩
 
 example (P : Program) (B : Builtins) (η : ObservationEnvModel) :
     ∃ t o, (Val.const (.character 'A')).toTerm? = some t ∧ t.HasSort [] .character ∧

@@ -96,7 +96,7 @@ theorem snapshot_integer_equality_insufficient :
     (Term.measure .setSize (.setValue [some (.integer 0)])).interpret (fun _ => none) = some (.integer 1) := by
   constructor
   · decide
-  · simp [Term.interpret, Term.observe, Observation.measure, observeSlots, keySetCodes, Observation.keyCode?]
+  · simp [Term.interpret, Term.observe, Observation.measure, interpretSlots, keySetCodes, Observation.keyCode?]
 
 theorem integer_position (σ τ : ObservationEnv) (η : ObservationEnvModel)
     (h0 : integerAs η ((σ 0).getD (.integer 0)) = integerAs η ((τ 0).getD (.integer 0)))

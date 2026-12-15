@@ -11,7 +11,7 @@ theorem measure_machine_exact {m : Measure} {o : Observation} {n : Int}
     (Term.measure m t).interpret η = some (.integer n) ∧ 0 ≤ n := by
   have hh : (Term.measure m t).observe η = some (.integer n) := by
     simp [Term.observe, ht, h]
-  exact ⟨hh, Term.observe_sound hh, Observation.measure_nonnegative h⟩
+  exact ⟨hh, Term.observe_sound_integer hh, Observation.measure_nonnegative h⟩
 
 theorem measure_stable {m : Measure} {t : Term} {n : Int}
     (ν : ObservationEnv) (η ξ : ObservationEnvModel)

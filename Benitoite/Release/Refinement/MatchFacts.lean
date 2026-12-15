@@ -175,7 +175,8 @@ theorem observeSlots_length (η : ObservationEnvModel) (slots : List (Option Ter
 macro "match_eval_simp" : tactic => `(tactic|
   simp_all [PathTest.predicate,PathLiteral.predicate,Pred.evalWith,Pred.atomReady,Pred.atomValue,
     Integer64Value.toInt,termReady,Term.observe,Term.interpret,Observation.sort,Observation.compare,Comparison.fromEqLt,
-    allowed_character,allowed_boolean_eq,allowed_string_eq,allowed_unit_eq,observeAs,integerAs,Observation.measure,observeSlots_length])
+    allowed_character,allowed_boolean_eq,allowed_string_eq,allowed_unit_eq,observeAs,integerAs,Observation.measure,observeSlots_length,
+    interpretSlots_length])
 
 theorem eval_constructor (c d : ConName) (slots : List (Option Term)) :
     (Pred.constructorIs (.dataValue d slots) c).evalWith (fun _ => none) = some (decide (d=c)) := by
@@ -914,8 +915,8 @@ private theorem integer_equality_eval {a b : Term} {z : Int}
     (ha : a.observe (fun _ => none) = some (.integer z))
     (hb : b.observe (fun _ => none) = some (.integer z)) :
     (Pred.eq a b).evalWith (fun _ => none) = some true := by
-  have hai := Term.observe_sound ha
-  have hbi := Term.observe_sound hb
+  have hai := Term.observe_sound_integer ha
+  have hbi := Term.observe_sound_integer hb
   simp [Pred.evalWith,Pred.atomReady,termReady,ha,hb,Observation.sort,
     Pred.atomValue,integerAs,observeAs,hai,hbi]
 
@@ -974,6 +975,13 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
   obtain ⟨o,ho,hos⟩ := value_observe_shape hw sl.2 (fun _ => none)
   have ho' : w.toTerm?.bind (Term.observe (fun _ => none)) = some o := by rw [hw]; exact ho
   have hright := readPath_observe hr ht sr.2 ho' hos
+  have ia : tw.interpret (fun _ => none) = some o :=
+    (Term.interpret_eq_observe_of_valueForm _ (Val.toTerm?_valueForm hw)).trans ho
+  have ib : (routeTerm t route).interpret (fun _ => none) = some o := by
+    obtain ⟨u, hu⟩ := htv
+    rw [routeTerm_eq_fieldPathWrap, interpret_fieldPathWrap]
+    exact Term.observe_exact_path_of_valueForm (Val.toTerm?_valueForm hu) route
+      (by rw [← routeTerm_eq_fieldPathWrap]; exact hright)
   have hsee : m = none → s = .data →
       dataSeeG (fun _ => none) tw = dataSeeG (fun _ => none) (routeTerm t route) := by
     intro hm0 hsdata
@@ -1031,7 +1039,7 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
             rw [routeTerm_eq_fieldPathWrap]
             exact (dataSeeG_fieldPathWrap hresults).symm
   exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1)
-    ho hright hos sorted hsee
+    ho hright ia ib hos sorted hsee
 
 
 end Benitoite.Release.Refinement.MatchFacts

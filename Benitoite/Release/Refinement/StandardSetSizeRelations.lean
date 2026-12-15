@@ -121,14 +121,14 @@ private theorem eq_eval {t u : Term} {n : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,
     Pred.atomValue,integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD]
 
 private theorem le_eval {t u : Term} {n m : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer m)) (le : n ≤ m) :
     (Pred.le t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,
     Pred.atomValue,integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD,le]
 
 private theorem or_left {p q : Pred} (h : p.evalWith (fun _ => none) = some true) :
@@ -227,7 +227,7 @@ local macro "example_simp" : tactic => `(tactic|
   simp [sizePredicate,addPredicate,removePredicate,unionPredicate,intersectionPredicate,
     differencePredicate,size,s1,s0,one,
     Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,Term.observe,Term.interpret,integerAs,
-    observeAs,Observation.sort,Observation.measure,Observation.integerD,observeSlots,keySetCodes,
+    observeAs,Observation.sort,Observation.measure,Observation.integerD,observeSlots,interpretSlots,keySetCodes,
     Observation.keyCode?])
 
 /-- 述語は空でない。契約を越える組（大きさの合わない結果）では偽になる。 -/

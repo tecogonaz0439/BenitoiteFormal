@@ -42,8 +42,10 @@ theorem floatFieldRelation_eval {w : FloatWidth} {a b : Term} {o : Observation}
     (ha : a.observe η = some o) (hb : b.observe η = some o)
     (hs : o.sort = (match w with | .binary32 => .float32 | .binary64 => .float64)) :
     (floatFieldRelation w a b).evalWith η = some true := by
-  have hai := Term.observe_sound ha
-  have hbi := Term.observe_sound hb
+  have hsc : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data := by
+    cases w <;> simp [hs]
+  have hai := Term.observe_sound_scalar ha hsc
+  have hbi := Term.observe_sound_scalar hb hsc
   have allowed32 : decide (Comparison.Allowed .float32 .eq) = true := decide_eq_true trivial
   have allowed64 : decide (Comparison.Allowed .float64 .eq) = true := decide_eq_true trivial
   have hc (c : FloatClass) :
@@ -75,8 +77,10 @@ theorem compare_observed_eval {s : «Sort»} {a b : Term} {o : Observation} {η 
     (ha : a.observe η = some o) (hb : b.observe η = some o)
     (hs : o.sort = s) (allowed : Comparison.Allowed s .eq) (hreflexive : o.compare .eq o = true) :
     (Pred.compare s .eq a b).evalWith η = some true := by
-  have hai := Term.observe_sound ha
-  have hbi := Term.observe_sound hb
+  have hsc : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data := by
+    rw [hs]; cases s <;> simp_all [Comparison.Allowed]
+  have hai := Term.observe_sound_scalar ha hsc
+  have hbi := Term.observe_sound_scalar hb hsc
   have had := decide_eq_true allowed
   simp [Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, ha, hb, hs, had,
     observeAs, hai, hbi, hreflexive]
@@ -86,15 +90,15 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
     {η : ObservationEnvModel}
     (ha : a.observe η = some o) (hb : b.observe η = some o) (hs : o.sort = .data) :
     (constructorFieldRelation cs a b).evalWith η = some true := by
-  have hai := Term.observe_sound ha
-  have hbi := Term.observe_sound hb
+  obtain ⟨oa, hai, hla⟩ := Term.observe_sound ha
+  obtain ⟨ob, hbi, hlb⟩ := Term.observe_sound hb
   have hc (c : ConName) :
       (predicateIff (.constructorIs a c) (.constructorIs b c)).evalWith η = some true := by
     cases o <;> simp only [Observation.sort, reduceCtorEq] at hs
     rename_i d fields
     apply predicateIff_eval (b := decide (d = c))
-    all_goals simp [Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, ha, hb,
-      Observation.sort, observeAs, hai, hbi]
+    all_goals cases hla <;> cases hlb <;> simp [Pred.evalWith, Pred.atomReady, Pred.atomValue,
+      termReady, ha, hb, Observation.sort, observeAs, hai, hbi]
   induction cs with
   | nil => rfl
   | cons c cs ih =>
@@ -116,6 +120,7 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     {a b : Term} {o : Observation}
     (ha : a.Closed) (hb : b.Closed)
     (oa : a.observe (fun _ => none) = some o) (ob : b.observe (fun _ => none) = some o)
+    (ia : a.interpret (fun _ => none) = some o) (ib : b.interpret (fun _ => none) = some o)
     (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none)
     (hsee : m = none → s = .data →
       dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b) :
@@ -126,12 +131,12 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
       rw [Pred.evalClosed, ite_eq_left ⟨hs.wf_none, hs⟩]
       exact he)
   cases m with
-  | some m => exact .measured ha hb oa ob
+  | some m => exact .measured ha hb ia ib
   | none =>
     cases s with
     | integer =>
-        have hai := Term.observe_sound oa
-        have hbi := Term.observe_sound ob
+        have hai := ia
+        have hbi := ib
         cases o <;> simp only [Observation.sort, reduceCtorEq] at hos
         apply evaluated _ sorted
         simp [fieldRelation, Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, oa, ob,
@@ -145,13 +150,13 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     | character =>
         exact .and_intro
           (evaluated _ sorted.1 (compare_observed_eval oa ob hos (by trivial)
-            (Observation.scalar_eq_refl (by simp [hos])))) (.measured ha hb oa ob)
+            (Observation.scalar_eq_refl (by simp [hos])))) (.measured ha hb ia ib)
     | string =>
         exact .and_intro
           (evaluated _ sorted.1 (compare_observed_eval oa ob hos (by trivial)
             (Observation.scalar_eq_refl (by simp [hos]))))
-          (.and_intro (.measured ha hb oa ob) (.measured ha hb oa ob))
-    | list | bytes | map | set => exact .measured ha hb oa ob
+          (.and_intro (.measured ha hb ia ib) (.measured ha hb ia ib))
+    | list | bytes | map | set => exact .measured ha hb ia ib
     | data =>
         exact Entails.and_intro
           (evaluated _ sorted.1 (constructorFieldRelation_eval oa ob hos))

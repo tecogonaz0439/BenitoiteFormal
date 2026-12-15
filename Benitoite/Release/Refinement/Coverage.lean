@@ -1616,7 +1616,7 @@ private theorem length_eq_eval (xs : List Val) (n : Int) :
       (selfModel (fun _ => none) (.list xs)) = some (decide ((xs.length : Int) = n)) := by
   simp [Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, integerAs, observeAs,
     selfModel, selfObservation, Val.toTerm?, Term.observe, Term.interpret, Observation.sort,
-    Observation.measure, MatchFacts.observeSlots_length, Val.toTermSlots_eq_map]
+    Observation.measure, MatchFacts.observeSlots_length,interpretSlots_length, Val.toTermSlots_eq_map]
 
 /-- 閉じた長さは任意であり、要素の観測可能性を要求しない。負の長さの型は空である。 -/
 theorem length_exhaustive (P : Program) (a : Ty) (n : Int) :

@@ -123,7 +123,7 @@ private theorem observeSlots_length (η : ObservationEnvModel) (xs : List (Optio
 local macro "eval_simp" : tactic => `(tactic|
   simp [isEmptyPredicate,prependPredicate,concatenatePredicate,reversePredicate,length,
     predicateIff,boolCond,Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,Term.observe,
-    Term.interpret,integerAs,observeAs,Observation.sort,Observation.measure,observeSlots_length,
+    Term.interpret,integerAs,observeAs,Observation.sort,Observation.measure,observeSlots_length,interpretSlots_length,
     Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add,Pred.interpret,
     Observation.compare,Comparison.fromEqLt])
 

@@ -141,14 +141,14 @@ theorem measuredCandidates_sound_at {a b p} (hp : p ∈ measuredCandidates a b)
   unfold measuredCandidates at hp
   split at hp
   · rename_i h
-    obtain ⟨ha, hb, o, oa, ob⟩ := sameClosedObservation_sound h
+    obtain ⟨ha, hb, o, _, _, ia, ib⟩ := sameClosedObservation_sound h
     obtain ⟨m, _, rfl⟩ := List.mem_map.mp hp
     have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
       have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))
         (Term.varsIn_mono h (fun i hi => by omega))
       simp only [termBind, hh, termBind?_id, Option.getD_some]
-    have hai := Term.observe_sound ((Term.observe_closed ha η).trans oa)
-    have hbi := Term.observe_sound ((Term.observe_closed hb η).trans ob)
+    have hai : a.interpret η = some o := (Term.interpret_closed ha η).trans ia
+    have hbi : b.interpret η = some o := (Term.interpret_closed hb η).trans ib
     simp [predBind, termBind_measure, bound a ha, bound b hb,
       Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, hai, hbi]
   · simp at hp
@@ -160,13 +160,6 @@ private theorem bindSlots_length (ν : ObservationEnv) (slots : List (Option Ter
   | nil => rfl
   | cons x xs ih => simp [bindSlots, ih]
 
-/-- 観測できないスロットも要素として数える。 -/
-private theorem observeSlots_length' (η : ObservationEnvModel) (slots : List (Option Term)) :
-    (observeSlots η slots).length = slots.length := by
-  induction slots with
-  | nil => rfl
-  | cons x xs ih => cases x <;> simp [observeSlots, ih]
-
 /-- 要素を並べたリストの値の長さは、任意の置換像と全域の解釈でスロットの数に等しい。
 閉性や要素の観測の成功を仮定しない。 -/
 theorem listValueLength_sound_at (slots : List (Option Term))
@@ -174,7 +167,7 @@ theorem listValueLength_sound_at (slots : List (Option Term))
     (predBind ν (.eq (.measure .listLength (.listValue slots)) (.integer slots.length))).interpret η = true := by
   simp [predBind, termBind_measure, termBind_listValue, Pred.interpret, Pred.atomValue, integerAs,
     observeAs, Term.interpret, Observation.measure, Observation.sort, bindSlots_length,
-    observeSlots_length']
+    interpretSlots_length]
 
 private theorem bindSlots_lookup (ν : ObservationEnv) (xs : List (Option Term)) (i : Nat) :
     (bindSlots ν xs)[i]? = xs[i]?.map (slotBind ν) := by
@@ -368,7 +361,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
             show interpretPath η [r] (.dataValue c (bindSlots ν xs)) = _
             rw [hpath]
             simp [Term.interpret, projectPath, Observation.projectField, hc,
-              observeSlots_lookup, hslotNone]
+              interpretSlots_lookup, hslotNone]
           refine fieldRelation_of_observeAs_eq ?_ ?_ ?_
           · intro _
             rw [htermBind]
@@ -413,7 +406,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
                 (.dataValue c (bindSlots ν xs))) = _
               rw [interpretPath_of_chainSlot_none_single (η := η) hnone_res]
               simp [Term.interpret, projectPath, Observation.projectField, hc,
-                observeSlots_lookup, hslotNone, normalizeData_default]
+                interpretSlots_lookup, hslotNone, normalizeData_default]
             rw [h1, htermBind]
             simp [dataSeeG, dataViewG, dataSeeView, Term.interpret, normalizeData,
               Observation.atSort, Observation.sort]

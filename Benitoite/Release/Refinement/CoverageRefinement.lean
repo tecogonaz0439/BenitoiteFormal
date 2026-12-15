@@ -95,7 +95,7 @@ private theorem self_list_length (xs : List Val) :
     nonemptyPredicate.evalWith (selfModel (fun _ => none) (.list xs)) = some (decide (0 < xs.length)) := by
   simp [nonemptyPredicate,Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,integerAs,observeAs,
     selfModel,selfObservation,Val.toTerm?,Term.observe,Term.interpret,Observation.sort,Observation.measure,
-    MatchFacts.observeSlots_length,Val.toTermSlots_eq_map]
+    MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map]
 
 theorem nonempty_exhaustive (P : Program) (a : Ty) :
     Exhaustive P (nonemptyType a) [headRestPattern] := by
@@ -164,7 +164,7 @@ theorem length_refinement_representative {P : Program} {B : Builtins} {Ψ : Stor
       (show Pred.Sorted [] none _ from ⟨ml,sint n⟩)
     simp [Pred.open,openingEnv,predBind,termBind,termBind?,Pred.evalWith,Pred.atomReady,Pred.atomValue,
       termReady,integerAs,observeAs,Term.observe,Term.interpret,Observation.measure,Observation.sort,
-      MatchFacts.observeSlots_length,Val.toTermSlots_eq_map,hlen]
+      MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map,hlen]
   · apply closed_list_refine (p := nonemptyPredicate) hv ha
       (show Pred.Sorted [] (some (.list T)) nonemptyPredicate from ⟨sint' 0,mself⟩)
       (show Pred.Declared P [] [] (some (.list T)) nonemptyPredicate from
@@ -172,7 +172,7 @@ theorem length_refinement_representative {P : Program} {B : Builtins} {Ψ : Stor
       (show Pred.Sorted [] none _ from ⟨sint 0,ml⟩)
     simp [nonemptyPredicate,Pred.open,openingEnv,predBind,termBind,termBind?,Pred.evalWith,Pred.atomReady,Pred.atomValue,
       termReady,integerAs,observeAs,Term.observe,Term.interpret,Observation.measure,Observation.sort,
-      MatchFacts.observeSlots_length,Val.toTermSlots_eq_map,hlen,hn]
+      MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map,hlen,hn]
 
 /-- 長さの代表は型付けだけで終わらず、同じ非空型の網羅性を渡す。 -/
 theorem length_refinement_coverage {P : Program} {B : Builtins} {Ψ : StoreTy} {T : Ty}

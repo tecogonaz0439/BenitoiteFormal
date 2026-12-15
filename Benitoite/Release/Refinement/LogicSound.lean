@@ -51,8 +51,8 @@ theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
     exact Pred.evalClosed_sound hw hs he
   | measured ha hb oa ob =>
     intro η _
-    have hai := Term.observe_sound ((Term.observe_closed ha η).trans oa)
-    have hbi := Term.observe_sound ((Term.observe_closed hb η).trans ob)
+    have hai := (Term.interpret_closed ha η).trans oa
+    have hbi := (Term.interpret_closed hb η).trans ob
     simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, hai, hbi]
   | fieldAtom atom _ _ ih₁ ih₂ =>
     intro η hm

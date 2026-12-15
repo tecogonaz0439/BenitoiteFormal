@@ -1,0 +1,754 @@
+import Benitoite.Release.Refinement.Observation
+
+/-! # 観測の情報の順序
+
+部分の評価 `Term.observe` と全域のモデル `Term.interpret` を比べる順序。全域のモデルは構成子の値・リスト・
+写像・集合の項の欄を `Term.interpret` で読み、部分の評価は欄を `Term.observe` で読むので、
+二つは等号でなくこの順序で並ぶ。 -/
+namespace Benitoite.Release.Refinement
+
+mutual
+  inductive Observation.InfoLE : Observation → Observation → Prop where
+    | refl (o) : InfoLE o o
+    | list {xs ys} : Observation.SlotsInfoLE xs ys → InfoLE (.listValue xs) (.listValue ys)
+    | map {ks ls vs ws} : Observation.SlotsInfoLE ks ls → Observation.SlotsInfoLE vs ws →
+        InfoLE (.mapValue ks vs) (.mapValue ls ws)
+    | set {xs ys} : Observation.SlotsInfoLE xs ys → InfoLE (.setValue xs) (.setValue ys)
+    | data {c xs ys} : Observation.SlotsInfoLE xs ys → InfoLE (.dataValue c xs) (.dataValue c ys)
+  inductive Observation.OptionInfoLE : Option Observation → Option Observation → Prop where
+    | none (o) : OptionInfoLE none o
+    | some {o p} : Observation.InfoLE o p → OptionInfoLE (some o) (some p)
+  inductive Observation.SlotsInfoLE : List (Option Observation) → List (Option Observation) → Prop where
+    | nil : SlotsInfoLE [] []
+    | cons {x y xs ys} : Observation.OptionInfoLE x y → SlotsInfoLE xs ys →
+        SlotsInfoLE (x::xs) (y::ys)
+end
+
+def ObservationEnvModel.InfoLE (η ξ : ObservationEnvModel) : Prop :=
+  ∀ i, Observation.OptionInfoLE (η i) (ξ i)
+
+theorem Observation.InfoLE.sort {o p} (h : InfoLE o p) : o.sort = p.sort := by
+  cases h <;> rfl
+
+theorem Observation.SlotsInfoLE.length {xs ys} (h : SlotsInfoLE xs ys) : xs.length = ys.length := by
+  cases h with
+  | nil => rfl
+  | cons _ hs => exact congrArg Nat.succ hs.length
+
+theorem Observation.SlotsInfoLE.get {xs ys} (h : SlotsInfoLE xs ys) (i : Nat) :
+    match xs[i]?, ys[i]? with
+    | none, none => True
+    | some x, some y => OptionInfoLE x y
+    | _, _ => False := by
+  cases h with
+  | nil => trivial
+  | cons h hs => cases i with
+    | zero => exact h
+    | succ i => exact hs.get i
+
+mutual
+  theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}
+      (hc : o.keyCode? = some code) : p.keyCode? = some code := by
+    cases h with
+    | refl => exact hc
+    | @list xs ys hs | @data c xs ys hs =>
+      simp only [Observation.keyCode?] at hc ⊢
+      cases hk : keySlotCodes xs with
+      | none => simp [hk] at hc
+      | some codes => rw [Observation.SlotsInfoLE.keyCodes hs hk]; simpa only [hk] using hc
+    | @set xs ys hs =>
+      simp only [Observation.keyCode?] at hc ⊢
+      cases hk : keySetCodes xs [] with
+      | none => simp [hk] at hc
+      | some codes => rw [Observation.SlotsInfoLE.setCodes hs [] hk]; simpa only [hk] using hc
+    | @map ks ls vs ws hk hv =>
+      simp only [Observation.keyCode?] at hc ⊢
+      cases hm : keyMapCodes ks vs [] with
+      | none => simp [hm] at hc
+      | some codes => rw [Observation.SlotsInfoLE.mapCodes hk hv [] hm]; simpa only [hm] using hc
+  termination_by sizeOf o
+  theorem Observation.SlotsInfoLE.keyCodes {xs ys} (h : SlotsInfoLE xs ys) {codes}
+      (hc : keySlotCodes xs = some codes) : keySlotCodes ys = some codes := by
+    cases h with
+    | nil => exact hc
+    | @cons x y xs ys h hs =>
+      cases h with
+      | none => simp only [keySlotCodes, reduceCtorEq] at hc
+      | @some o p ho =>
+        simp only [keySlotCodes] at hc ⊢
+        cases hk : Observation.keyCode? o with
+        | none => simp [hk] at hc
+        | some code =>
+          rw [Observation.InfoLE.keyCode ho hk]
+          cases ht : keySlotCodes xs with
+          | none => simp [hk,ht] at hc
+          | some codes => rw [Observation.SlotsInfoLE.keyCodes hs ht]; simpa only [hk,ht] using hc
+  termination_by sizeOf xs
+  theorem Observation.SlotsInfoLE.setCodes {xs ys} (h : SlotsInfoLE xs ys) (acc) {codes}
+      (hc : keySetCodes xs acc = some codes) : keySetCodes ys acc = some codes := by
+    cases h with
+    | nil => exact hc
+    | @cons x y xs ys h hs =>
+      cases h with
+      | none => simp only [keySetCodes, reduceCtorEq] at hc
+      | @some o p ho =>
+        simp only [keySetCodes] at hc ⊢
+        cases hk : Observation.keyCode? o with
+        | none => simp [hk] at hc
+        | some code =>
+          rw [Observation.InfoLE.keyCode ho hk]
+          exact Observation.SlotsInfoLE.setCodes hs _ (by simpa [hk] using hc)
+  termination_by sizeOf xs
+  theorem Observation.SlotsInfoLE.mapCodes {ks ls vs ws}
+      (hk : SlotsInfoLE ks ls) (hv : SlotsInfoLE vs ws) (acc) {codes}
+      (hc : keyMapCodes ks vs acc = some codes) : keyMapCodes ls ws acc = some codes := by
+    cases hk with
+    | nil => cases hv with
+      | nil => exact hc
+      | cons => simp only [keyMapCodes, reduceCtorEq] at hc
+    | @cons k l ks ls h hs =>
+      cases hv with
+      | nil => simp only [keyMapCodes, reduceCtorEq] at hc
+      | @cons v w vs ws g gs =>
+        cases h with
+        | none => simp only [keyMapCodes, reduceCtorEq] at hc
+        | @some o p ho => cases g with
+          | none => simp only [keyMapCodes, reduceCtorEq] at hc
+          | @some v w go =>
+            simp only [keyMapCodes] at hc ⊢
+            cases hh : Observation.keyCode? o with
+            | none => simp [hh] at hc
+            | some key =>
+              rw [Observation.InfoLE.keyCode ho hh]
+              cases gg : Observation.keyCode? v with
+              | none => simp [hh,gg] at hc
+              | some value =>
+                rw [Observation.InfoLE.keyCode go gg]
+                exact Observation.SlotsInfoLE.mapCodes hs gs _ (by simpa [hh,gg] using hc)
+  termination_by sizeOf ks + sizeOf vs
+end
+
+
+mutual
+  theorem Observation.InfoLE.trans {a b c} (h : InfoLE a b) (g : InfoLE b c) : InfoLE a c := by
+    cases h with
+    | refl => exact g
+    | list hs => cases g with
+      | refl => exact .list hs
+      | list gs => exact .list (hs.trans gs)
+    | map hk hv => cases g with
+      | refl => exact .map hk hv
+      | map gk gv => exact .map (hk.trans gk) (hv.trans gv)
+    | set hs => cases g with
+      | refl => exact .set hs
+      | set gs => exact .set (hs.trans gs)
+    | data hs => cases g with
+      | refl => exact .data hs
+      | data gs => exact .data (hs.trans gs)
+  theorem Observation.OptionInfoLE.trans {a b c} (h : OptionInfoLE a b) (g : OptionInfoLE b c) : OptionInfoLE a c := by
+    cases h with
+    | none => exact .none _
+    | some h => cases g with
+      | some g => exact .some (h.trans g)
+  theorem Observation.SlotsInfoLE.trans {a b c} (h : SlotsInfoLE a b) (g : SlotsInfoLE b c) : SlotsInfoLE a c := by
+    cases h with
+    | nil => cases g; exact .nil
+    | cons h hs => cases g with
+      | cons g gs => exact .cons (h.trans g) (hs.trans gs)
+end
+
+mutual
+  theorem Observation.InfoLE.antisymm {a b} (h : InfoLE a b) (g : InfoLE b a) : a = b := by
+    cases h with
+    | refl => rfl
+    | list hs => cases g with
+      | refl => rfl
+      | list gs => rw [hs.antisymm gs]
+    | map hk hv => cases g with
+      | refl => rfl
+      | map gk gv => rw [hk.antisymm gk,hv.antisymm gv]
+    | set hs => cases g with
+      | refl => rfl
+      | set gs => rw [hs.antisymm gs]
+    | data hs => cases g with
+      | refl => rfl
+      | data gs => rw [hs.antisymm gs]
+  theorem Observation.OptionInfoLE.antisymm {a b} (h : OptionInfoLE a b) (g : OptionInfoLE b a) : a = b := by
+    cases h with
+    | none => cases g; rfl
+    | some h => cases g with
+      | some g => rw [h.antisymm g]
+  theorem Observation.SlotsInfoLE.antisymm {a b} (h : SlotsInfoLE a b) (g : SlotsInfoLE b a) : a = b := by
+    cases h with
+    | nil => rfl
+    | cons h hs => cases g with
+      | cons g gs => rw [h.antisymm g,hs.antisymm gs]
+end
+
+private theorem insertKey_keys {α : Type} (key : List Nat) (v : α) (xs : List (List Nat × α)) :
+    (insertKey key v xs).map Prod.fst =
+      if key ∈ xs.map Prod.fst then xs.map Prod.fst else xs.map Prod.fst ++ [key] := by
+  induction xs with
+  | nil => simp [insertKey]
+  | cons x xs ih =>
+    rcases x with ⟨k,w⟩
+    by_cases hk : key = k
+    · simp [insertKey,hk]
+    · simp [insertKey,hk,ih]
+      split <;> simp_all
+
+private theorem mapKeys_keys {ks vs acc} (hl : ks.length = vs.length) :
+    (mapKeys.go ks vs acc).map (List.map Prod.fst) = keySetCodes ks (acc.map Prod.fst) := by
+  induction ks generalizing vs acc with
+  | nil => cases vs <;> simp_all [mapKeys.go,keySetCodes]
+  | cons k ks ih =>
+    cases vs with
+    | nil => simp at hl
+    | cons v vs =>
+      cases k with
+      | none => simp [mapKeys.go,keySetCodes]
+      | some k =>
+        simp only [mapKeys.go,keySetCodes]
+        cases hk : k.keyCode? with
+        | none => rfl
+        | some code =>
+          change (mapKeys.go ks vs (insertKey code v acc)).map (List.map Prod.fst) = _
+          rw [ih (by simpa using hl),insertKey_keys]
+          rfl
+
+private theorem mapKeys_length_mono {ks ls vs ws} (hk : Observation.SlotsInfoLE ks ls)
+    (hv : Observation.SlotsInfoLE vs ws) {n}
+    (hn : (mapKeys ks vs).map List.length = some n) :
+    (mapKeys ls ws).map List.length = some n := by
+  have hl : ks.length = vs.length := by
+    apply Classical.byContradiction
+    intro hne
+    have bad : ∀ (ks vs : List (Option Observation)) (acc), ks.length ≠ vs.length → mapKeys.go ks vs acc = none := by
+      intro ks
+      induction ks with
+      | nil => intro vs acc hh; cases vs <;> simp_all [mapKeys.go]
+      | cons k ks ih =>
+        intro vs acc hh
+        cases vs with
+        | nil => simp [mapKeys.go]
+        | cons v vs =>
+          cases k with
+          | none => rfl
+          | some k => simp [mapKeys.go]; cases hcode : k.keyCode? <;> simp [ih vs _ (by simpa using hh)]
+    simp [mapKeys,bad ks vs [] hne] at hn
+  have hr : ls.length = ws.length := hk.length.symm.trans (hl.trans hv.length)
+  have hkeys := mapKeys_keys (acc := []) hl
+  have hkeys' := mapKeys_keys (acc := []) hr
+  change (mapKeys.go ks vs []).map List.length = some n at hn
+  cases hm : mapKeys.go ks vs [] with
+  | none => simp [hm] at hn
+  | some items =>
+    have hc : keySetCodes ks [] = some (items.map Prod.fst) := by simpa [hm] using hkeys.symm
+    have hc' := hk.setCodes [] hc
+    simp only [List.map_nil] at hkeys'
+    rw [hc'] at hkeys'
+    cases hm' : mapKeys.go ls ws [] with
+    | none => simp [hm'] at hkeys'
+    | some items' =>
+      have he : items'.length = items.length := by
+        have hh := congrArg (Option.map List.length) hkeys'
+        simpa [hm'] using hh
+      simpa [mapKeys,hm',he] using (by simpa [hm] using hn : some items.length = some n)
+
+theorem Observation.InfoLE.measure {o p} (h : InfoLE o p) (m : Measure) {r}
+    (hm : o.measure m = some r) : p.measure m = some r := by
+  cases h with
+  | refl => exact hm
+  | list hs => cases m <;> simpa [Observation.measure,hs.length] using hm
+  | data hs => cases m <;> exact hm
+  | @set xs ys hs =>
+    cases m <;> try exact hm
+    cases hk : keySetCodes xs [] with
+    | none => simp [Observation.measure,hk] at hm
+    | some cs => simpa [Observation.measure,hs.setCodes [] hk] using (by simpa [Observation.measure,hk] using hm)
+  | @map ks ls vs ws hs ht =>
+    cases m <;> try exact hm
+    cases hk : (mapKeys ks vs).map List.length with
+    | none => simp [Observation.measure,hk] at hm
+    | some n => simpa only [Observation.measure,mapKeys_length_mono hs ht hk] using (by simpa [Observation.measure,hk] using hm)
+
+
+theorem Observation.OptionInfoLE.refl (o : Option Observation) : OptionInfoLE o o := by
+  cases o with
+  | none => exact .none _
+  | some o => exact .some (.refl o)
+
+theorem Observation.OptionInfoLE.integer {n o} (h : OptionInfoLE (Option.some (.integer n)) o) :
+    o = Option.some (.integer n) := by cases h with | some h => cases h; rfl
+
+theorem Observation.OptionInfoLE.scalar {o p} (h : OptionInfoLE (Option.some o) p)
+    (hs : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data) : p = Option.some o := by
+  cases h with
+  | some h => cases h <;> simp_all [Observation.sort]
+
+theorem optionInfo_field_mono {o p} (h : Observation.OptionInfoLE o p) (r : FieldRef) :
+    Observation.OptionInfoLE
+      (do let .dataValue c xs ← o | none
+          if c != r.constructor then none else do
+            let some x ← xs[r.position]? | none
+            if x.sort = r.result then some x else none)
+      (do let .dataValue c xs ← p | none
+          if c != r.constructor then none else do
+            let some x ← xs[r.position]? | none
+            if x.sort = r.result then some x else none) := by
+  cases h with
+  | none => exact .none _
+  | some h =>
+    cases h with
+    | refl => exact .refl _
+    | list _ | map _ _ | set _ => exact .none _
+    | @data c xs ys hs =>
+      dsimp only [Bind.bind,Option.bind]
+      by_cases hc : c = r.constructor
+      · simp only [hc, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        have hh := hs.get r.position
+        cases hx : xs[r.position]? <;> cases hy : ys[r.position]? <;> simp only [hx,hy] at hh
+        all_goals try dsimp only [Bind.bind,Option.bind]
+        all_goals try contradiction
+        · exact .none _
+        · rename_i x y
+          cases hh with
+          | none => exact .none _
+          | @some o p ho =>
+            by_cases hsort : o.sort = r.result
+            · simp only [hsort,ho.sort.symm.trans hsort,↓reduceIte]; exact .some ho
+            · have hsort' : p.sort ≠ r.result := fun hh => hsort (ho.sort.trans hh)
+              simp only [hsort,hsort',↓reduceIte]; exact .none _
+      · simp [hc]; exact .none _
+
+theorem optionInfo_measure_mono {o p} (h : Observation.OptionInfoLE o p) (m : Measure) :
+    Observation.OptionInfoLE (o.bind (Observation.measure m)) (p.bind (Observation.measure m)) := by
+  cases h with
+  | none => exact .none _
+  | @some o p h =>
+    simp only [Option.bind_some]
+    cases hm : o.measure m with
+    | none => exact .none _
+    | some r => rw [h.measure m hm]; exact .some (.refl r)
+
+
+theorem Observation.SlotsInfoLE.lookup {xs ys : List (Option Observation)} (h : SlotsInfoLE xs ys)
+    (i : Nat) {x : Observation} (hx : xs[i]? = some (some x)) :
+    ∃ y, ys[i]? = some (some y) ∧ InfoLE x y := by
+  induction i generalizing xs ys with
+  | zero =>
+    cases h with
+    | nil => simp at hx
+    | cons hxy _ =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hx
+      subst hx
+      cases hxy with
+      | some h => exact ⟨_, by simp, h⟩
+  | succ i ih =>
+    cases h with
+    | nil => simp at hx
+    | cons _ hs => simpa using ih hs (by simpa using hx)
+
+theorem Observation.InfoLE.eq_of_scalar {o p : Observation} (h : InfoLE o p)
+    (hs : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data) : o = p := by
+  cases h with
+  | refl => rfl
+  | list _ => exact (hs.1 rfl).elim
+  | map _ _ => exact (hs.2.1 rfl).elim
+  | set _ => exact (hs.2.2.1 rfl).elim
+  | data _ => exact (hs.2.2.2 rfl).elim
+
+/-- 部分の観測で射影できた欄は、順序で上の観測の射影より情報が少ない。 -/
+theorem projectObserveOption_info {r : FieldRef} {v v' x : Observation}
+    (h : projectObserveOption r (some v) = some x) (hv : Observation.InfoLE v v') :
+    Observation.InfoLE x (v'.projectField r) := by
+  have hx := projectObserveOption_projectField h
+  cases hv with
+  | refl => rw [hx]; exact .refl _
+  | @data c xs ys hs =>
+    by_cases hc : c = r.constructor
+    · cases hslot : xs[r.position]? with
+      | none => simp [projectObserveOption, hc, hslot] at h
+      | some slot =>
+        cases slot with
+        | none => simp [projectObserveOption, hc, hslot] at h
+        | some y =>
+          by_cases hs' : y.sort = r.result
+          · have hyx : y = x := by simpa [projectObserveOption, hc, hslot, hs'] using h
+            subst hyx
+            obtain ⟨z, hz, hyz⟩ := hs.lookup r.position hslot
+            have hzs : z.sort = r.result := hyz.sort ▸ hs'
+            simpa [Observation.projectField, hc, hz, hzs] using hyz
+          · simp [projectObserveOption, hc, hslot, hs'] at h
+    · simp [projectObserveOption, hc] at h
+  | list _ | map _ _ | set _ => simp [projectObserveOption] at h
+
+theorem projectPath_info_of_projectObservePath {rs : List FieldRef} {v v' o : Observation}
+    (h : projectObservePath rs (some v) = some o) (hv : Observation.InfoLE v v') :
+    ∃ o', projectPath rs (some v') = some o' ∧ Observation.InfoLE o o' := by
+  induction rs generalizing v v' o with
+  | nil =>
+    have hvo : v = o := Option.some.inj h
+    subst hvo
+    exact ⟨v', rfl, hv⟩
+  | cons r rs ih =>
+    simp only [projectObservePath] at h
+    cases hstep : projectObserveOption r (some v) with
+    | none => rw [hstep, projectObservePath_none] at h; cases h
+    | some x =>
+      rw [hstep] at h
+      simp only [projectPath]
+      exact ih h (projectObserveOption_info hstep hv)
+
+private theorem path_info_of_other {t : Term} {η : ObservationEnvModel} {v v' : Observation}
+    (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
+    (ho : t.observe η = some v) (hi : t.interpret η = some v') (hle : Observation.InfoLE v v') :
+    ∀ rs o', (fieldPathWrap rs t).observe η = some o' →
+      ∃ o'', interpretPath η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
+  intro rs o' hw
+  cases rs with
+  | nil =>
+    have hw2 : t.observe η = some o' := hw
+    rw [interpretPath_nil, hi]
+    have hvo : v = o' := Option.some.inj (ho.symm.trans hw2)
+    subst hvo
+    exact ⟨v', rfl, hle⟩
+  | cons r rs =>
+    rw [interpretPath_other hf hd, hi]
+    have hproj : projectObservePath (r :: rs) (some v) = some o' := by
+      rw [← ho, ← fieldPathWrap_observe_eq]; exact hw
+    exact projectPath_info_of_projectObservePath hproj hle
+
+/-- 部分の観測が成功したとき、全域のモデルはそれより情報の多い値を返す。
+射影の列を付けた項についても同じ形で示す。 -/
+theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Observation}
+    (h : t.observe η = some o) :
+    (∃ o', t.interpret η = some o' ∧ Observation.InfoLE o o') ∧
+      ∀ rs o', (fieldPathWrap rs t).observe η = some o' →
+        ∃ o'', interpretPath η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t o with
+  | ind n ih =>
+    have slots : ∀ (xs : List (Option Term)), sizeOf xs < n →
+        Observation.SlotsInfoLE (observeSlots η xs) (interpretSlots η xs) := by
+      intro xs hxs
+      induction xs with
+      | nil => exact .nil
+      | cons x xs ihx =>
+        have hrest : sizeOf xs < n := by simp at hxs; omega
+        cases x with
+        | none => exact .cons (.none _) (ihx hrest)
+        | some a =>
+          have ha : sizeOf a < n := by simp at hxs; omega
+          cases hao : a.observe η with
+          | none =>
+            simp only [observeSlots, interpretSlots, hao]
+            exact .cons (.none _) (ihx hrest)
+          | some v =>
+            obtain ⟨v', hv', hle⟩ := (ih (sizeOf a) ha hao rfl).1
+            simp only [observeSlots, interpretSlots, hao, hv']
+            exact .cons (.some hle) (ihx hrest)
+    cases t with
+    | field r t =>
+      cases ht : t.observe η with
+      | none => simp [field_observe_eq, ht, projectObserveOption] at h
+      | some v =>
+        have ih' := (ih (sizeOf t) (by simp at hn; omega) ht rfl).2
+        exact ⟨ih' [r] o h, fun rs o' hw => ih' (r :: rs) o' hw⟩
+    | dataValue c xs =>
+      have hs := slots xs (by simp at hn; omega)
+      have hv : o = .dataValue c (observeSlots η xs) := by
+        simp only [Term.observe, Option.some.injEq] at h; exact h.symm
+      subst hv
+      refine ⟨⟨_, rfl, .data hs⟩, fun rs o' hw => ?_⟩
+      cases rs with
+      | nil =>
+        have hw2 : (Term.dataValue c xs).observe η = some o' := hw
+        simp only [Term.observe, Option.some.injEq] at hw2
+        subst hw2
+        exact ⟨_, rfl, .data hs⟩
+      | cons r rs =>
+        have hw' : (fieldPathWrap rs (.field r (.dataValue c xs))).observe η = some o' := hw
+        by_cases hc : c = r.constructor
+        · cases hslot : xs[r.position]? with
+          | none =>
+            have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+              simp [Term.observe, observeSlots_lookup, hc, hslot]
+            simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+          | some slot =>
+            cases slot with
+            | none =>
+              have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                simp [Term.observe, observeSlots_lookup, hc, hslot]
+              simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+            | some a =>
+              cases ha : a.observe η with
+              | none =>
+                have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                  simp [Term.observe, observeSlots_lookup, hc, hslot, ha]
+                simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+              | some x =>
+                by_cases hs' : x.sort = r.result
+                · have hfield : (Term.field r (.dataValue c xs)).observe η = a.observe η := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs']
+                  have hwa : (fieldPathWrap rs a).observe η = some o' := by
+                    rw [fieldPathWrap_observe_eq, ← hfield, ← fieldPathWrap_observe_eq]
+                    exact hw'
+                  have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                  have iha := ih (sizeOf a) (by simp at smaller; simp at hn; omega) ha rfl
+                  obtain ⟨x', haint, hxx⟩ := iha.1
+                  simp only [interpretPath, hc, ↓reduceIte,
+                    interpretPathSlot_lookup_cons_of_sort_eq hslot haint (hxx.sort ▸ hs')]
+                  exact iha.2 rs o' hwa
+                · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs']
+                  simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+        · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+            simp [Term.observe, hc]
+          simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+    | listValue xs =>
+      have hs := slots xs (by simp at hn; omega)
+      have hv : o = .listValue (observeSlots η xs) := by
+        simp only [Term.observe, Option.some.injEq] at h; exact h.symm
+      subst hv
+      exact ⟨⟨_, rfl, .list hs⟩, path_info_of_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq) rfl rfl (.list hs)⟩
+    | setValue xs =>
+      have hs := slots xs (by simp at hn; omega)
+      have hv : o = .setValue (observeSlots η xs) := by
+        simp only [Term.observe, Option.some.injEq] at h; exact h.symm
+      subst hv
+      exact ⟨⟨_, rfl, .set hs⟩, path_info_of_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq) rfl rfl (.set hs)⟩
+    | mapValue ks vs =>
+      have hk := slots ks (by simp at hn; omega)
+      have hs := slots vs (by simp at hn; omega)
+      have hv : o = .mapValue (observeSlots η ks) (observeSlots η vs) := by
+        simp only [Term.observe, Option.some.injEq] at h; exact h.symm
+      subst hv
+      exact ⟨⟨_, rfl, .map hk hs⟩, path_info_of_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq) rfl rfl (.map hk hs)⟩
+    | measure m t =>
+      cases ht : t.observe η with
+      | none => simp [Term.observe, ht] at h
+      | some v =>
+        obtain ⟨v', hv', hle⟩ := (ih (sizeOf t) (by simp at hn; omega) ht rfl).1
+        have hmo : v.measure m = some o := by simpa [Term.observe, ht] using h
+        have hm' : v'.measure m = some o := hle.measure m hmo
+        have hi : (Term.measure m t).interpret η = some o := by simp [Term.interpret, hv', hm']
+        exact ⟨⟨o, hi, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
+          (by intro c xs heq; cases heq) h hi (.refl _)⟩
+    | add a b =>
+      cases ha : a.observe η with
+      | none => simp [Term.observe, ha] at h
+      | some x =>
+        obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
+        cases x <;> simp only [Term.observe, ha] at h <;> try cases h
+        rename_i n'
+        have iha : a.interpret η = some (.integer n') := by cases hlea; exact hx'
+        cases hb : b.observe η with
+        | none => simp [hb] at h
+        | some y =>
+          obtain ⟨y', hy', hleb⟩ := (ih (sizeOf b) (by simp at hn; omega) hb rfl).1
+          cases y <;> simp only [hb] at h <;> cases h
+          rename_i m
+          have ihb : b.interpret η = some (.integer m) := by cases hleb; exact hy'
+          have hvint : (Term.add a b).interpret η = some (.integer (n' + m)) := by
+            simp [Term.interpret, iha, ihb, Observation.integerD]
+          have hvobs : (Term.add a b).observe η = some (.integer (n' + m)) := by
+            simp [Term.observe, ha, hb]
+          exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
+            (by intro c xs heq; cases heq) hvobs hvint (.refl _)⟩
+    | neg a =>
+      cases ha : a.observe η with
+      | none => simp [Term.observe, ha] at h
+      | some x =>
+        obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
+        cases x <;> simp only [Term.observe, ha] at h <;> cases h
+        rename_i m
+        have iha : a.interpret η = some (.integer m) := by cases hlea; exact hx'
+        have hvint : (Term.neg a).interpret η = some (.integer (-m)) := by
+          simp [Term.interpret, iha, Observation.integerD]
+        have hvobs : (Term.neg a).observe η = some (.integer (-m)) := by simp [Term.observe, ha]
+        exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
+          (by intro c xs heq; cases heq) hvobs hvint (.refl _)⟩
+    | scale c a =>
+      cases ha : a.observe η with
+      | none => simp [Term.observe, ha] at h
+      | some x =>
+        obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
+        cases x <;> simp only [Term.observe, ha] at h <;> cases h
+        rename_i m
+        have iha : a.interpret η = some (.integer m) := by cases hlea; exact hx'
+        have hvint : (Term.scale c a).interpret η = some (.integer (c * m)) := by
+          simp [Term.interpret, iha, Observation.integerD]
+        have hvobs : (Term.scale c a).observe η = some (.integer (c * m)) := by simp [Term.observe, ha]
+        exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
+          (by intro c xs heq; cases heq) hvobs hvint (.refl _)⟩
+    | _ =>
+      exact ⟨⟨o, h, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
+        (by intro c xs heq; cases heq) h h (.refl _)⟩
+
+/-- 部分の観測が成功したとき、全域のモデルはそれより情報の多い値を返す。 -/
+theorem Term.observe_sound {t : Term} {η : ObservationEnvModel} {o : Observation}
+    (h : t.observe η = some o) : ∃ o', t.interpret η = some o' ∧ Observation.InfoLE o o' :=
+  (Term.observe_sound_path h).1
+
+/-- スカラーの sort（list・map・set・data でない）では、全域のモデルは同じ値を返す。 -/
+theorem Term.observe_sound_scalar {t : Term} {η : ObservationEnvModel} {o : Observation}
+    (h : t.observe η = some o)
+    (hs : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data) :
+    t.interpret η = some o := by
+  obtain ⟨o', hi, hle⟩ := Term.observe_sound h
+  rw [hi, ← hle.eq_of_scalar hs]
+
+/-- 整数の観測では、全域のモデルは同じ値を返す。 -/
+theorem Term.observe_sound_integer {t : Term} {η : ObservationEnvModel} {n : Int}
+    (h : t.observe η = some (.integer n)) : t.interpret η = some (.integer n) :=
+  Term.observe_sound_scalar h (by simp [Observation.sort])
+
+mutual
+  /-- 射影・測度・演算・記号の適用を含まない値の形の項。部分の観測と全域のモデルが同じ値を返す。 -/
+  def Term.ValueForm : Term → Prop
+    | .field _ _ | .measure _ _ | .add _ _ | .neg _ | .scale _ _ | .app _ _ _ => False
+    | .listValue xs | .setValue xs | .dataValue _ xs => valueFormSlots xs
+    | .mapValue ks vs => valueFormSlots ks ∧ valueFormSlots vs
+    | _ => True
+  def valueFormSlot : Option Term → Prop
+    | none => True
+    | some t => t.ValueForm
+  def valueFormSlots : List (Option Term) → Prop
+    | [] => True
+    | x :: xs => valueFormSlot x ∧ valueFormSlots xs
+end
+
+mutual
+  /-- 値の形の項では、全域のモデルは部分の観測と同じ値を返す。 -/
+  theorem Term.interpret_eq_observe_of_valueForm {t : Term} (η : ObservationEnvModel)
+      (h : t.ValueForm) : t.interpret η = t.observe η := by
+    cases t
+    case field | measure | add | neg | scale | app => exact h.elim
+    all_goals
+      simp only [Term.ValueForm] at h
+      simp only [Term.interpret, Term.observe] <;> first
+      | rfl
+      | rw [interpretSlots_eq_observeSlots_of_valueForm η h]
+      | rw [interpretSlots_eq_observeSlots_of_valueForm η h.1,
+          interpretSlots_eq_observeSlots_of_valueForm η h.2]
+  termination_by structural t
+
+  theorem interpretSlots_eq_observeSlots_of_valueForm {xs : List (Option Term)}
+      (η : ObservationEnvModel) (h : valueFormSlots xs) : interpretSlots η xs = observeSlots η xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [interpretSlots, observeSlots]
+        rw [interpretSlots_eq_observeSlots_of_valueForm η h.2]
+      | some t =>
+        simp only [interpretSlots, observeSlots]
+        rw [Term.interpret_eq_observe_of_valueForm (t := t) η h.1,
+          interpretSlots_eq_observeSlots_of_valueForm η h.2]
+  termination_by structural xs
+end
+
+/-- 解釈できないスロットも要素として数える。 -/
+theorem interpretSlots_length (η : ObservationEnvModel) (slots : List (Option Term)) :
+    (interpretSlots η slots).length = slots.length := by
+  induction slots with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp [interpretSlots, ih]
+
+theorem interpret_fieldPathWrap (rs : List FieldRef) (t : Term) (η : ObservationEnvModel) :
+    (fieldPathWrap rs t).interpret η = interpretPath η rs t := by
+  induction rs generalizing t with
+  | nil => exact (interpretPath_nil t).symm
+  | cons r rs ih =>
+    show (fieldPathWrap rs (.field r t)).interpret η = _
+    rw [ih]
+    simp only [interpretPath]
+
+theorem valueFormSlots_lookup {xs : List (Option Term)} (h : valueFormSlots xs) {i : Nat} {a : Term}
+    (hi : xs[i]? = some (some a)) : a.ValueForm := by
+  induction xs generalizing i with
+  | nil => simp at hi
+  | cons x xs ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+      subst hi
+      exact h.1
+    | succ i => exact ih h.2 (by simpa using hi)
+
+private theorem exact_path_of_other {t : Term} {η : ObservationEnvModel}
+    (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
+    (hint : t.interpret η = t.observe η) {rs : List FieldRef} {o : Observation}
+    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath η rs t = some o := by
+  cases rs with
+  | nil => rw [interpretPath_nil, hint]; exact hw
+  | cons r rs =>
+    rw [interpretPath_other hf hd, hint]
+    rw [fieldPathWrap_observe_eq] at hw
+    cases ht : t.observe η with
+    | none => rw [ht, projectObservePath_none] at hw; cases hw
+    | some v => rw [ht] at hw; exact projectPath_eq_of_projectObservePath_some hw
+
+/-- 値の形の項では、射影の列の観測が成功すれば、全域のモデルも同じ値を返す。 -/
+theorem Term.observe_exact_path_of_valueForm {t : Term} {η : ObservationEnvModel}
+    (hv : t.ValueForm) (rs : List FieldRef) {o : Observation}
+    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath η rs t = some o := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t rs o with
+  | ind n ih =>
+    have hint := Term.interpret_eq_observe_of_valueForm η hv
+    cases t with
+    | field _ _ | measure _ _ | add _ _ | neg _ | scale _ _ | app _ _ _ => exact hv.elim
+    | dataValue c xs =>
+      cases rs with
+      | nil => rw [interpretPath_nil, hint]; exact hw
+      | cons r rs =>
+        have hw' : (fieldPathWrap rs (.field r (.dataValue c xs))).observe η = some o := hw
+        by_cases hc : c = r.constructor
+        · cases hslot : xs[r.position]? with
+          | none =>
+            have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+              simp [Term.observe, observeSlots_lookup, hc, hslot]
+            simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+          | some slot =>
+            cases slot with
+            | none =>
+              have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                simp [Term.observe, observeSlots_lookup, hc, hslot]
+              simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+            | some a =>
+              have hva : a.ValueForm := valueFormSlots_lookup hv hslot
+              cases ha : a.observe η with
+              | none =>
+                have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                  simp [Term.observe, observeSlots_lookup, hc, hslot, ha]
+                simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+              | some x =>
+                by_cases hs : x.sort = r.result
+                · have hfield : (Term.field r (.dataValue c xs)).observe η = a.observe η := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs]
+                  have hwa : (fieldPathWrap rs a).observe η = some o := by
+                    rw [fieldPathWrap_observe_eq, ← hfield, ← fieldPathWrap_observe_eq]
+                    exact hw'
+                  have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+                  have haint : a.interpret η = some x :=
+                    (Term.interpret_eq_observe_of_valueForm η hva).trans ha
+                  have hres := ih (sizeOf a) (by simp at smaller; simp at hn; omega) hva rs hwa rfl
+                  simp only [interpretPath, hc, ↓reduceIte,
+                    interpretPathSlot_lookup_cons_of_sort_eq hslot haint hs]
+                  exact hres
+                · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+                    simp [Term.observe, observeSlots_lookup, hc, hslot, ha, hs]
+                  simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+        · have hfn : (Term.field r (.dataValue c xs)).observe η = none := by
+            simp [Term.observe, hc]
+          simp [fieldPathWrap_observe_eq, hfn, projectObservePath_none] at hw'
+    | _ =>
+      exact exact_path_of_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq) hint hw
+
+end Benitoite.Release.Refinement

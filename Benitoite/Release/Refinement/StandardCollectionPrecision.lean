@@ -34,20 +34,20 @@ private theorem closed_term {v : Val} {t : Term} (ground : v.Ground) (ht : v.toT
 
 private theorem list_length (xs : List Val) :
     (length (.listValue (Val.toTermSlots xs))).observe (fun _ => none) = some (.integer xs.length) := by
-  simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length]
+  simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,interpretSlots_length]
 
 private theorem eq_eval {t u : Term} {n : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,Pred.atomValue,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,Pred.atomValue,
     integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD]
 
 private theorem le_eval {t u : Term} {n m : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer m)) (bound : n ≤ m) :
     (Pred.le t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,Pred.atomValue,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,Pred.atomValue,
     integerAs,observeAs,Term.interpret,Observation.sort,Observation.integerD,bound]
 
 /-- Mapの実toList/fromListの全入力。値の観測可能性は要求しない。 -/

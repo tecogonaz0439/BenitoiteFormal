@@ -60,8 +60,12 @@ theorem compare_exact {s : «Sort»} {t u : Term} {a b : Observation}
     (η : ObservationEnvModel) (ht : t.observe η = some a) (hu : u.observe η = some b)
     (ha : a.sort = s) (hb : b.sort = s) (op : Comparison) :
     (Pred.compare s op t u).interpret η = a.compare op b := by
-  simp [Pred.interpret, Pred.atomValue, observeAs, Term.observe_sound ht,
-    Term.observe_sound hu, ha, hb]
+  obtain ⟨a', hta, hla⟩ := Term.observe_sound ht
+  obtain ⟨b', hub, hlb⟩ := Term.observe_sound hu
+  have ha' : a'.sort = s := hla.sort ▸ ha
+  have hb' : b'.sort = s := hlb.sort ▸ hb
+  have key := hla.compare_eq hlb op
+  simp [Pred.interpret, Pred.atomValue, observeAs, hta, hub, ha', hb', key]
 
 /-- 二幅の分類は、観測されたビット列をそのまま読む。 -/
 theorem float_class_exact (η : ObservationEnvModel) (t : Term) (c : FloatClass) :
@@ -70,7 +74,8 @@ theorem float_class_exact (η : ObservationEnvModel) (t : Term) (c : FloatClass)
     (∀ b : UInt64, t.observe η = some (.float64 b) →
       (Pred.floatClass .binary64 c t).interpret η = ieeeClass 52 11 b.toNat c) := by
   constructor <;> intro b h <;>
-    simp [Pred.interpret, Pred.atomValue, observeAs, Term.observe_sound h, Observation.sort]
+    simp [Pred.interpret, Pred.atomValue, observeAs,
+      Term.observe_sound_scalar h (by simp [Observation.sort]), Observation.sort]
 
 /-- 表現可能な Decimal の実定数は、型域と同じ係数・scale で観測される。 -/
 theorem decimal_result {B : Builtins} {c : Int} {scale : Nat}

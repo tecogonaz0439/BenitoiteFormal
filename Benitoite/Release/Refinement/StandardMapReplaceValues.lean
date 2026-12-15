@@ -118,7 +118,7 @@ private theorem eq_eval {t u : Term} {n : Int}
     (ht : t.observe (fun _ => none) = some (.integer n))
     (hu : u.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq t u).evalWith (fun _ => none) = some true := by
-  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound ht,Term.observe_sound hu,
+  simp [Pred.evalWith,Pred.atomReady,termReady,ht,hu,Term.observe_sound_integer ht,Term.observe_sound_integer hu,
     Pred.atomValue,integerAs,observeAs,Observation.sort,Observation.integerD]
 
 private theorem response_value {P B Ψ a b c ks vs ys es}
@@ -286,11 +286,11 @@ theorem response {P B Ψ name ts es rs ws r e}
         have hm := normalized_map_measure (fun _ => none)
           (StandardKeyTyping.key_closed_slots table valid hk sat) normal
         have hm' : (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))).interpret (fun _ => none) =
-            some (.integer entries.length) := Term.observe_sound hm
+            some (.integer entries.length) := Term.observe_sound_integer hm
         have hl : (length (.listValue (Val.toTermSlots ys))).observe (fun _ => none) = some (.integer ys.length) := by
-          simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length]
+          simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,interpretSlots_length]
         simpa only [Pred.interpret,Pred.atomValue,integerAs,observeAs,hm',
-          Term.observe_sound hl,Observation.sort,Observation.integerD,Option.bind_some,ite_true,decide_eq_true_eq,Int.ofNat_inj] using truth
+          Term.observe_sound_integer hl,Observation.sort,Observation.integerD,Option.bind_some,ite_true,decide_eq_true_eq,Int.ofNat_inj] using truth
       simp [Tel.bind,Tel.rawBind,Ty.rawBind,Eff.rawBind,Tel.norm,Ty.norm,Tel.argumentsEnv,valEnv,
         SubstEnv.up,rawBindTys,Ty.normTys,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,
         Pred.conjuncts,Pred.ofConjuncts,Ty.core,Eff.norm,Eff.empty,rowFails,substAtoms_nil,instAtoms_nil,

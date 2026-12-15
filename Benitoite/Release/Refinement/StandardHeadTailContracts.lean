@@ -49,12 +49,12 @@ theorem head_reply (a : Ty) (xs : List Val) :
     refine ⟨_,rfl,?_⟩
     simp [headPredicate,length,Pred.evalWith,Pred.atomReady,Pred.atomValue,
       termReady,Term.observe,Term.interpret,integerAs,observeAs,Observation.sort,
-      Observation.measure,Observation.integerD,observeSlots]
+      Observation.measure,Observation.integerD,observeSlots,interpretSlots]
   | cons x xs =>
     refine ⟨_,rfl,?_⟩
     simp [headPredicate,length,Pred.evalWith,Pred.atomReady,Pred.atomValue,
       termReady,Term.observe,Term.interpret,integerAs,observeAs,Observation.sort,
-      Observation.measure,Observation.integerD,observeSlots]
+      Observation.measure,Observation.integerD,observeSlots,interpretSlots]
 
 /-- 実tailのNone/Someの全有限入力。列の大きさを具体化しない。 -/
 theorem tail_reply (a : Ty) (xs : List Val) :
@@ -65,20 +65,20 @@ theorem tail_reply (a : Ty) (xs : List Val) :
     refine ⟨_,rfl,?_⟩
     simp [tailPredicate,headPredicate,length,someField,Pred.evalWith,Pred.atomReady,
       termReady,Term.observe,Observation.measure,Observation.sort,Pred.atomValue,
-      integerAs,observeAs,Term.interpret,observeSlots]
+      integerAs,observeAs,Term.interpret,observeSlots,interpretSlots]
   | cons x xs =>
     refine ⟨_,rfl,?_⟩
     simp [tailPredicate,headPredicate,length,someField,Pred.evalWith,Pred.atomReady,
       termReady,Term.observe,Observation.measure,Observation.sort,Pred.atomValue,
-      integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Val.toTerm?,Val.toTermSlots,observeSlots,
-      observeSlots_length,Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add,Int.add_assoc]
+      integerAs,observeAs,Term.interpret,interpretPath,interpretPathSlot,projectPath,Val.toTerm?,Val.toTermSlots,observeSlots,interpretSlots,
+      observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add,Int.add_assoc]
 
 /-- 実appendが返す同じ列の全有限入力。停止応答に長さを要求しない。 -/
 theorem append_reply (xs : List Val) (x : Val) :
     (appendPredicate (.listValue (Val.toTermSlots (xs++[x]))) (.listValue (Val.toTermSlots xs))).evalWith (fun _ => none) = some true := by
   simp [appendPredicate,length,Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,
     Term.observe,Term.interpret,integerAs,observeAs,Observation.sort,Observation.measure,
-    observeSlots_length,Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add]
+    observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map,Observation.integerD,Int.natCast_add]
 
 /-- 三つの応答の字面を、通常の実δへの呼出しと照合する。 -/
 theorem real_head (a : Ty) (xs : List Val) :

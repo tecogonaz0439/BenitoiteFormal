@@ -104,7 +104,7 @@ private theorem slice_fact (xs ys : List Val) (front back : Int)
  simp [Pred.evalClosed,Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,integerAs,observeAs,
   Pred.WF,Pred.VarsIn,Term.VarsIn,Pred.Sorted,Term.HasSort,Term.Shape,Term.References,rx,ry,Measure.input,Measure.output,
   Term.observe,Term.interpret,Observation.sort,Observation.measure,Observation.integerD,
-  MatchFacts.observeSlots_length,Val.toTermSlots_eq_map,len,Int.sub_eq_add_neg,wx,wy,termWF]
+  MatchFacts.observeSlots_length,interpretSlots_length,Val.toTermSlots_eq_map,len,Int.sub_eq_add_neg,wx,wy,termWF]
 
 /-- 追加した精密結果の注釈の下で、同じ実slice応答を型付ける。 -/
 theorem slice_reply {P B Ψ a xs} (front back : Integer64Value)
