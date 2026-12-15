@@ -10,7 +10,7 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Proof.SurfaceExchange
 
 namespace FormalSuite.Proof.Group4Proof
@@ -418,7 +418,7 @@ private def invokeSurfaceCheck (scExe root : System.FilePath) (caseName label : 
     let some idxP := answerIndex? | throw (IO.userError "recheck requires answerIndex")
     args := args ++ #["--read-answers", idxP.toString, "--write-queries", qDir.toString,
                       "--write-certificates", cDir.toString, "--proof-multiplier", "10", "--proof-steps", "100000"]
-  let res ← runManaged { cmd := scExe.toString, args := args, timeoutSec := some 60 }
+  let res ← runTimed { cmd := scExe.toString, args := args, timeoutSec := some 60 }
   let rc : Nat := res.exitCode
   if rc != expectedRc || !(← repPath.pathExists) then
     throw (IO.userError s!"record-projection [{label}]: surfaceCheck exit={rc} (expected {expectedRc}): {res.stderr}")
@@ -518,7 +518,7 @@ private def checkFixedMeasureAnswers (formalRoot solverExe root : System.FilePat
   let reqP := root / "queries.json"
   let respP := root / "responses.json"
   writePretty reqP (Json.mkObj [("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr rows)])
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := solverExe.toString
     args := #[(root / "corpus.json").toString, (root / "builtins.json").toString, (root / "stdlib.json").toString, reqP.toString, respP.toString]
     timeoutSec := some 60
@@ -585,7 +585,7 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
     throw (IO.userError "record-projection: initial query shapes differ")
   -- 2. Rust solver answers -> recheck
   let rustRespP := mainDir / "rust-responses.json"
-  let sRes ← runManaged {
+  let sRes ← runTimed {
     cmd := solverExe.toString
     args := #[(mainDir / "corpus.json").toString, (mainDir / "builtins.json").toString, (mainDir / "stdlib.json").toString, qPath.toString, rustRespP.toString]
     timeoutSec := some 60
@@ -793,7 +793,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
   let scExe := roots.formal / ".lake" / "build" / "bin" / "surfaceCheck"
   let realSurfaceDir := formalRoot / "Benitoite" / "Release" / "Refinement" / "Surface"
   -- 1. Generation check + mutated CheckInfer.lean negative check
-  let genOk ← runManaged {
+  let genOk ← runTimed {
     cmd := planExe.toString
     args := #["gen-cert-scan", "--check", "--surface-dir", realSurfaceDir.toString]
     timeoutSec := some 60
@@ -817,7 +817,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
   if countSubstr inferSrc anchor != 1 then
     throw (IO.userError "certificate-scan: CheckInfer.lean join anchor count != 1")
   IO.FS.writeFile inferPath (inferSrc.replace anchor (anchor.replace "then .ok" "then  .ok"))
-  let stale ← runManaged {
+  let stale ← runTimed {
     cmd := planExe.toString
     args := #["gen-cert-scan", "--check", "--surface-dir", scratch.toString]
     timeoutSec := some 60
@@ -848,7 +848,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
       args := args ++ #["--write-queries", qDir.toString, "--proof-multiplier", toString mult]
       if let some st := steps? then
         args := args ++ #["--proof-steps", toString st]
-    let res ← runManaged { cmd := scExe.toString, args := args, timeoutSec := some 60 }
+    let res ← runTimed { cmd := scExe.toString, args := args, timeoutSec := some 60 }
     if res.exitCode != expectedExit || !(← repP.pathExists) then
       throw (IO.userError s!"certificate-scan [{name}]: exit={res.exitCode} (expected {expectedExit}): {res.stderr}")
     let rep ← readFileStrict repP
@@ -1162,7 +1162,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
     #["fn:0"] ++ qArgs ++ #["10"]
   ]
   for suf in invalidSuffixes do
-    let r ← runManaged { cmd := scExe.toString, args := prefixArgs ++ suf, timeoutSec := some 60 }
+    let r ← runTimed { cmd := scExe.toString, args := prefixArgs ++ suf, timeoutSec := some 60 }
     if r.exitCode != 2 || (← badRep.pathExists) then
       throw (IO.userError s!"certificate-scan: invalid CLI form {suf.toList} not rejected with exit 2")
 
@@ -1305,7 +1305,7 @@ private def invokeRecheckTool (scExe root : System.FilePath) (name caseLabel : S
     if mode == "recheck" then
       args := args ++ #["--write-certificates", cDir.toString]
     args := args ++ #["--proof-multiplier", toString multiplier, "--proof-steps", "100000"]
-  let res ← runManaged { cmd := scExe.toString, args := args, timeoutSec := some 60 }
+  let res ← runTimed { cmd := scExe.toString, args := args, timeoutSec := some 60 }
   if res.exitCode != expectedRc then
     throw (IO.userError s!"proof-recheck [{caseLabel}]: exit={res.exitCode} (expected {expectedRc}): {res.stderr}")
   if let some expErr := expectedStderr? then
@@ -1489,7 +1489,7 @@ private def checkBatchStopBoundaries (formalRoot scaExe root : System.FilePath)
     args := args ++ #["--write-queries", qDir.toString]
     if ansIdx?.isSome then args := args ++ #["--write-certificates", (dir / "certificates").toString]
     args := args ++ #["--proof-multiplier", "1", "--proof-steps", "100000"]
-    let res ← runManaged { cmd := scaExe.toString, args := args, timeoutSec := some 60 }
+    let res ← runTimed { cmd := scaExe.toString, args := args, timeoutSec := some 60 }
     if res.exitCode != expectedRc || !(← repP.pathExists) then
       throw (IO.userError s!"proof-recheck batch-stop [{label}]: exit={res.exitCode} (expected {expectedRc}): {res.stderr}")
     return (← readFileStrict repP, qDir)
@@ -2039,5 +2039,79 @@ def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.Fi
   ]
   writePretty (outDir / "proof-recheck.json") summary
   IO.println s!"proof-recheck: all {caseRecs.size} cases + {batchRecs.size} batch stops + batch candidates passed"
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `record-projection` command entry point. -/
+def cliMainRecordProjection (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let s ← cliReqPathOpt args "--solver"
+  let o ← cliReqPathOpt args "--output"
+  runRecordProjection roots fRoot s o
+  return 0
+
+/-- `certificate-scan` command entry point. -/
+def cliMainCertificateScan (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let pExe := (cliGetOpt args "--plan").map System.FilePath.mk |>.getD (roots.formal / ".lake" / "build" / "bin" / "formalPlan")
+  let o ← cliReqPathOpt args "--output"
+  runCertificateScan roots fRoot pExe o
+  return 0
+
+/-- `proof-recheck` command entry point. -/
+def cliMainProofRecheck (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let s ← cliReqPathOpt args "--solver"
+  let o ← cliReqPathOpt args "--output"
+  runProofRecheck roots fRoot s o
+  return 0
 
 end FormalSuite.Proof.Group4Proof

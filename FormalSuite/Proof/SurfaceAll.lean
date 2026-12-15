@@ -22,7 +22,8 @@ import Benitoite.Exchange.ProofRecheck
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
+import FormalCore.Sys.ProcessMonitor
 import FormalSuite.Harness
 
 namespace FormalSuite.Proof.SurfaceAll
@@ -34,6 +35,7 @@ open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Json.Stream
 open FormalCore.Sys.Process
+open FormalCore.Sys.ProcessMonitor
 open FormalSuite.Harness
 
 def u64Max : Nat := 18446744073709551615

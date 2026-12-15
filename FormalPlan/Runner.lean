@@ -11,7 +11,8 @@ import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Repo.ImportClosure
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
+import FormalCore.Sys.ProcessMonitor
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Prepare
@@ -28,6 +29,7 @@ open FormalCore.Repo.Roots
 open FormalCore.Repo.ImportClosure
 open FormalCore.Sys.Fs
 open FormalCore.Sys.Process
+open FormalCore.Sys.ProcessMonitor
 open FormalPlan.Types
 open FormalPlan.Cas
 
@@ -316,21 +318,28 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     } (some absPlanExe) (some storeTmp)
     IO.FS.writeFile (outDir / "stdout.log") proc.stdout
     IO.FS.writeFile (outDir / "stderr.log") proc.stderr
-    let mut gateErr : Option String := none
-    if let some merr := proc.measurementError? then
-      gateErr := some s!"process-tree RSS measurement failed: {merr}"
-    else if !proc.processGroup || !proc.memoryMeasured then
-      gateErr := some s!"resource-limit enforcement incomplete (processGroup={proc.processGroup}, memoryMeasured={proc.memoryMeasured})"
-    else if task.memoryLimitBytes.isSome && proc.peakRssBytes.isNone then
-      gateErr := some "resource-limit enforcement incomplete (peakRssBytes is missing for a memory-limited stage)"
+    -- Collect the facts and let `ResultEval` decide every condition: the
+    -- runner runs exactly the IO verifications its predicates select, and
+    -- the verdict and reason are composed there too.
+    let facts : ResultEval.RunFacts := {
+      exitCode := proc.exitCode
+      timedOut := proc.timedOut
+      oomKilled := proc.oomKilled
+      measurementError? := proc.measurementError?
+      processGroup := proc.processGroup
+      memoryMeasured := proc.memoryMeasured
+      peakRssBytes := proc.peakRssBytes
+      hasMemoryLimit := task.memoryLimitBytes.isSome
+    }
+    let mut gateErr : Option String := ResultEval.gateError facts
     -- Verify sandbox isolated inputs remained unmodified during execution
-    if gateErr.isNone && !task.isolatedInputs.isEmpty then
+    if ResultEval.shouldVerifyIsolated gateErr !task.isolatedInputs.isEmpty then
       try
         verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
       catch e =>
         gateErr := some s!"post-run sandbox input check failed: {e}"
     -- Verify live source closures AFTER running, BEFORE recording any build receipt or CAS entry
-    if gateErr.isNone && !task.sourceChecks.isEmpty then
+    if ResultEval.shouldVerifySources gateErr !task.sourceChecks.isEmpty then
       try
         verifySourceChecks roots task.sourceChecks "post-run"
       catch e =>
@@ -340,27 +349,18 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     if task.isolateProcessorWorktree && task.verifyCargoTests then
       let (procDig, procFps) ← rustWorkspaceClosure roots.processor
       let _ ← Prepare.ensureIsolatedProcessorWorktree roots.processor absStore procDig procFps (some task.stage)
-    if gateErr.isNone && proc.exitCode == 0 && !proc.timedOut && !proc.oomKilled then
-      if task.verifyCargoTests then
-        match CargoTestEval.verifyCargoTestOutput task.stage proc.stdout proc.stderr with
-        | .ok _ => pure ()
-        | .error e => gateErr := some e
-      if gateErr.isNone && task.verifyLeanBuild then
-        match LeanBuildEval.verifyLeanBuildOutput task.stage proc.stdout proc.stderr with
-        | .ok () => pure ()
-        | .error e => gateErr := some e
+    if ResultEval.shouldVerifyCargoTests facts gateErr task.verifyCargoTests then
+      match CargoTestEval.verifyCargoTestOutput task.stage proc.stdout proc.stderr with
+      | .ok _ => pure ()
+      | .error e => gateErr := some e
+    if ResultEval.shouldVerifyLeanBuild facts gateErr task.verifyLeanBuild then
+      match LeanBuildEval.verifyLeanBuildOutput task.stage proc.stdout proc.stderr with
+      | .ok () => pure ()
+      | .error e => gateErr := some e
     let counts ← ResultEval.readOptionalCounts outDir
     let artifacts ← inventoryArtifacts outDir
-    let passed := ResultEval.isPassed proc.exitCode proc.timedOut proc.oomKilled
-      gateErr.isNone counts
-    let reason : Option String :=
-      if proc.timedOut then some s!"timeout ({task.timeoutSec}s)"
-      else if proc.oomKilled then some "memory limit exceeded (OOM)"
-      else if let some ge := gateErr then some ge
-      else if counts.p1Violations > 0 then some s!"P1 violations: {counts.p1Violations}"
-      else if counts.mismatched > 0 then some s!"mismatches: {counts.mismatched}"
-      else if proc.exitCode != 0 then some s!"exit code {proc.exitCode}"
-      else none
+    let passed := ResultEval.isPassedFacts facts gateErr counts
+    let reason : Option String := ResultEval.failureReason facts gateErr counts task.timeoutSec
     -- 4. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
     let mut finalPassed := passed
     let mut finalReason := reason
@@ -579,14 +579,125 @@ def spikeChild (args : List String) : IO UInt32 := do
       | some n => pure n
       | none => throw (IO.userError s!"_spike-child: invalid size '{mibStr}'")
     let total := mib * 1024 * 1024
+    -- Actually allocate and fill the requested bytes (an empty byte array
+    -- with capacity `total` reserves nothing resident): append one page
+    -- at a time from a reusable page, then touch one byte per page.
+    let page : ByteArray := ByteArray.mk (Array.replicate 4096 (1 : UInt8))
     let mut blob : ByteArray := ByteArray.mk (Array.mkEmpty total)
+    while blob.size < total do
+      let chunk := min 4096 (total - blob.size)
+      for j in [:chunk] do
+        blob := blob.push (page.get! j)
     let mut touched : Nat := 0
     let mut i : Nat := 0
     while i < blob.size do
-      touched := touched + (blob.get! i).toNat + 1
+      touched := touched + (blob.get! i).toNat
       i := i + 4096
     return if touched == 0 then 1 else 0
   | _ =>
     throw (IO.userError "usage: formalPlan _spike-child <mib>")
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
+  let binDir := roots.formal / ".lake" / "build" / "bin"
+  return (binDir / "formalPlan", binDir / "formalSuite")
+
+/-- Command entry points owned by the runner: `attest-self`, `prepare`,
+    `plan`, `run`, and the hidden test children. -/
+def cliMain (cmd : String) (args : List String) : IO UInt32 := do
+  match cmd with
+  | "_scope-child" => scopeChild args
+  | "_oom-child" => oomChild args
+  | "_spike-child" => spikeChild args
+  | "attest-self" => do
+    let roots ← resolveRoots
+    let (planExe, _) ← cliDefaultExePaths roots
+    let store ← cliReqAbsOpt args "--store"
+    let rec ← attestFormalPlanSelf roots store planExe (cliGetOpt args "--machine")
+    IO.println s!"attested lean:formalPlan (closure={rec.sourceClosureDigest}, bytes={rec.binaryBytes})"
+    return 0
+  | "prepare" => do
+    let roots ← resolveRoots
+    let (planExe, _) ← cliDefaultExePaths roots
+    let storeOpt ← cliOptAbsOpt args "--store"
+    verifyFormalPlanSelf roots storeOpt planExe (cliGetOpt args "--machine")
+    let out ← cliReqAbsOpt args "--output"
+    let stages := cliGetMultiOpt args "--stage"
+    let cargoTarget ← cliOptAbsOpt args "--cargo-target"
+    let allowStaging := cliHasFlag args "--allow-processor-target-staging"
+    FormalPlan.Prepare.prepareBundle roots out planExe stages cargoTarget allowStaging
+    return 0
+  | "plan" => do
+    let roots ← resolveRoots
+    let (planExe, _) ← cliDefaultExePaths roots
+    let profile := (cliGetOpt args "--profile").getD "full"
+    let store ← cliReqAbsOpt args "--store"
+    verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
+    let out ← cliReqAbsOpt args "--output"
+    let bundle ← cliOptAbsOpt args "--bundle"
+    let expDiff ← cliOptAbsOpt args "--expected-diff"
+    let (plan, hits) ← FormalPlan.Prepare.buildPlan roots profile bundle store {} expDiff
+    writePretty out (toJson plan)
+    IO.println s!"plan written to {out}: {plan.tasks.size} tasks ({hits} predicted CAS hits, {plan.tasks.size - hits} to execute)"
+    return 0
+  | "run" => do
+    let roots ← resolveRoots
+    let (planExe, suiteExe) ← cliDefaultExePaths roots
+    let jobs ← cliOptNatStrict args "--jobs" 1
+    let planPath ← cliReqAbsOpt args "--plan"
+    let plan0 : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict planPath))
+    let storeOv ← cliOptAbsOpt args "--store"
+    let plan := match storeOv with | some s => { plan0 with storeDir := s.toString } | none => plan0
+    let cargoTarget ← cliOptAbsOpt args "--cargo-target"
+    let opts : RunOptions := {
+      fresh := cliHasFlag args "--fresh"
+      jobs := jobs
+      machineName := cliGetOpt args "--machine"
+      cargoTargetDir := cargoTarget
+      planExe := planExe
+      suiteExe := suiteExe
+    }
+    let onlyIds := cliGetMultiOpt args "--part"
+    let refs ← runLocal roots plan opts onlyIds
+    let failed := (refs.filter (fun r => r.status != "passed")).size
+    return if failed == 0 then 0 else 1
+  | _ => throw (IO.userError s!"unknown runner command: {cmd}")
 
 end FormalPlan.Runner

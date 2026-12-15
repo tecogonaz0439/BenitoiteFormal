@@ -29,7 +29,7 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Exchange.P1Scope
 import FormalSuite.Exchange.Expectations
 import FormalSuite.Exchange.Group3Programs
@@ -50,7 +50,7 @@ private def hasSubstr (haystack needle : String) : Bool :=
 private def runTool (exe : System.FilePath) (args : Array String) (reportPath : System.FilePath)
     (expectedExits : List Nat := [0]) (timeoutSec : Nat := 120) : IO (Nat × Option Json × String) := do
   if let some p := reportPath.parent then IO.FS.createDirAll p
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := exe.toString
     args := args.push reportPath.toString
     timeoutSec := some timeoutSec
@@ -1561,5 +1561,85 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
   ] ++ stagedSummaryFields)
   writePretty (outDir / "named-final-summary.json") summary
   IO.println s!"named-final: passed (inputs={bOrder.size}, defs={totalDefs}, cov={totalCov}, excluded={excludedMap.size}, outside={removedMap.size}, expectedDiffSha256={expectedDiffSha256.take 12})"
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `named-final` command entry point. -/
+def cliMain (args : List String) : IO UInt32 := do
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let d ← cliReqPathOpt args "--desugar"
+  let c ← cliReqPathOpt args "--coverage"
+  let b2 ← cliReqPathOpt args "--batch2"
+  let expP := (cliGetOpt args "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+  let o ← cliReqPathOpt args "--output"
+  -- Derive binary directory from the running executable so sandboxed `BENITOITE_FORMAL_REPO` works cleanly
+  let binDir ← do
+    let appDir? := (← IO.appPath).parent
+    match appDir? with
+    | some dir =>
+      if (← (dir / "desugarDiff").pathExists) then pure dir
+      else pure ((← resolveFormalRoot) / ".lake" / "build" / "bin")
+    | none => pure ((← resolveFormalRoot) / ".lake" / "build" / "bin")
+  -- Prefer staged sandbox processor directory (`<formalRoot>/processor`) before falling back to `BENITOITE_REPO`
+  let procRoot ← do
+    let stagedProc := fRoot / "processor"
+    if (← (stagedProc / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "routing-manifest.json").pathExists) then
+      pure stagedProc
+    else
+      match ← IO.getEnv "BENITOITE_REPO" with
+      | some envProc =>
+        let p := System.FilePath.mk envProc
+        if (← (p / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "routing-manifest.json").pathExists) then
+          pure p
+        else
+          pure (← resolveRoots).processor
+      | none => pure (← resolveRoots).processor
+  runNamedFinal binDir procRoot fRoot d c b2 expP o (!cliHasFlag args "--no-staged-reports")
+  return 0
 
 end FormalSuite.Exchange.NamedFinal

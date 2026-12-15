@@ -119,4 +119,70 @@ def isPassed (exitCode : Nat) (timedOut oomKilled gateOk : Bool) (counts : TaskC
   exitCode == 0 && !timedOut && !oomKilled && gateOk &&
     counts.p1Violations == 0 && counts.mismatched == 0
 
+/-- Facts about one stage execution that the verdict is composed from.
+    The runner only collects these (running the process and any IO
+    verifications the predicates below select); every decision that turns
+    facts into a gate error, a pass verdict, or a failure reason is made
+    here, so changing a condition changes every run stage's key. -/
+structure RunFacts where
+  exitCode : Nat
+  timedOut : Bool
+  oomKilled : Bool
+  measurementError? : Option String
+  processGroup : Bool
+  memoryMeasured : Bool
+  peakRssBytes : Option Nat
+  hasMemoryLimit : Bool
+  deriving Repr, Inhabited
+
+/-- The resource-enforcement gate: measurement must have succeeded, the
+    process group and memory measurement must be recorded, and a
+    memory-limited stage must carry a recorded peak. -/
+def gateError (f : RunFacts) : Option String :=
+  match f.measurementError? with
+  | some merr => some s!"process-tree RSS measurement failed: {merr}"
+  | none =>
+    if !f.processGroup || !f.memoryMeasured then
+      some s!"resource-limit enforcement incomplete (processGroup={f.processGroup}, memoryMeasured={f.memoryMeasured})"
+    else if f.hasMemoryLimit && f.peakRssBytes.isNone then
+      some "resource-limit enforcement incomplete (peakRssBytes is missing for a memory-limited stage)"
+    else none
+
+/-- Whether the post-run sandbox-input verification runs at all. -/
+def shouldVerifyIsolated (gate : Option String) (hasIsolatedInputs : Bool) : Bool :=
+  gate.isNone && hasIsolatedInputs
+
+/-- Whether the post-run live-source verification runs at all. -/
+def shouldVerifySources (gate : Option String) (hasSourceChecks : Bool) : Bool :=
+  gate.isNone && hasSourceChecks
+
+/-- Whether output verifications (Cargo test output, Lean build output)
+    may run: the execution itself must be clean so far. -/
+def shouldVerifyOutputs (f : RunFacts) (gate : Option String) : Bool :=
+  gate.isNone && f.exitCode == 0 && !f.timedOut && !f.oomKilled
+
+/-- Whether Cargo test output verification runs for this stage. -/
+def shouldVerifyCargoTests (f : RunFacts) (gate : Option String) (taskFlag : Bool) : Bool :=
+  shouldVerifyOutputs f gate && taskFlag
+
+/-- Whether Lean build output verification runs for this stage. -/
+def shouldVerifyLeanBuild (f : RunFacts) (gate : Option String) (taskFlag : Bool) : Bool :=
+  shouldVerifyOutputs f gate && taskFlag
+
+/-- The pass verdict over collected facts and the accumulated gate error. -/
+def isPassedFacts (f : RunFacts) (gate : Option String) (counts : TaskCounts) : Bool :=
+  isPassed f.exitCode f.timedOut f.oomKilled gate.isNone counts
+
+/-- The failure reason, in priority order: timeout, memory limit, gate
+    error, P1 violations, mismatches, then the exit code. -/
+def failureReason (f : RunFacts) (gate : Option String) (counts : TaskCounts)
+    (timeoutSec : Nat) : Option String :=
+  if f.timedOut then some s!"timeout ({timeoutSec}s)"
+  else if f.oomKilled then some "memory limit exceeded (OOM)"
+  else if let some ge := gate then some ge
+  else if counts.p1Violations > 0 then some s!"P1 violations: {counts.p1Violations}"
+  else if counts.mismatched > 0 then some s!"mismatches: {counts.mismatched}"
+  else if f.exitCode != 0 then some s!"exit code {f.exitCode}"
+  else none
+
 end FormalPlan.ResultEval

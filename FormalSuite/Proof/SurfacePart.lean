@@ -17,11 +17,12 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Exchange.P1Scope
 import FormalSuite.Exchange.Expectations
 import FormalSuite.Proof.SurfaceAll
 import FormalSuite.Proof.SurfaceExchange
+import FormalSuite.Exchange.Group3Standalone
 
 namespace FormalSuite.Proof.SurfacePart
 open Lean
@@ -195,7 +196,7 @@ private def runProductionEntry (surfaceCheckExe : System.FilePath)
     (sc sb ss : System.FilePath) (group name : String) (inputDir : System.FilePath)
     (proofSteps timeoutSec : Nat) : IO Bool := do
   let prodPath := inputDir / "production.json"
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := surfaceCheckExe.toString
     args := #[sc.toString, sb.toString, ss.toString, group, name, prodPath.toString,
               "--proof-steps", toString proofSteps]
@@ -781,5 +782,85 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
   if !passed then
     throw (IO.userError s!"surface-all: comparison verification failed: {gateErr}")
   IO.println s!"surface-all: passed (inputs={inputOutcomes.size}, rows={allRows.size})"
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `surface-all` command entry point. -/
+def cliMain (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot := (cliGetOpt args "--formal-root").map System.FilePath.mk |>.getD roots.formal
+  let b ← cliReqPathOpt args "--bundle"
+  let expP := (cliGetOpt args "--expectations").map System.FilePath.mk |>.getD (fRoot / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json")
+  let s ← cliReqPathOpt args "--solver"
+  let o ← cliReqPathOpt args "--output"
+  let firstIdx ← cliOptNatNonNegStrict args "--first" 0
+  let lastIdx? ← cliOptNatMaybeStrict args "--last"
+  let steps ← cliOptNatStrict args "--proof-steps" 100000
+  let mult ← cliOptNatStrict args "--proof-multiplier" 10
+  let maxR ← cliOptNatStrict args "--max-rounds" 2
+  let perCall ← cliOptNatStrict args "--per-case-timeout" 60
+  let fk? ← match cliGetOpt args "--filter-keys" with
+    | none => pure none
+    | some p => do
+      let txt ← IO.FS.readFile (System.FilePath.mk p)
+      let mut set : Std.HashSet String := {}
+      for line in txt.splitOn "\n" do
+        let tr := line.trimAscii.toString
+        if !tr.isEmpty then set := set.insert tr
+      pure (some set)
+  let bins := FormalSuite.Exchange.Group3Standalone.mkSixToolBins roots
+  let exBins : FormalSuite.Proof.SurfaceExchange.BinPaths := {
+    formalRoot := fRoot
+    surfaceCheck := bins.surfaceCheck
+    surfaceCheckAll := bins.surfaceCheckAll
+    solver := s
+  }
+  runSurfaceAllPart exBins b expP o firstIdx lastIdx? fk? steps mult maxR perCall (!cliHasFlag args "--no-production")
+  return 0
 
 end FormalSuite.Proof.SurfacePart

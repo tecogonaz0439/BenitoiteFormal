@@ -104,29 +104,40 @@ structure ArtifactEntry where
   sha256 : String
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
+/-- Freshness key of one bundle export stage: the stage's launch
+    configuration plus the semantic closures of the tools it runs. -/
+structure ExportKeyEntry where
+  stage : String
+  key : String
+  deriving BEq, Repr, ToJson, FromJson, Inhabited
+
 /--
 Manifest written by `formalPlan prepare` into `<bundleDir>/bundle-manifest.json`.
 Binds exported bundle files to the exact processor workspace source closure (`processorSourceDigest`)
-and formal generator closure (`formalGeneratorDigest`), without using git commit IDs or binary hashes.
+and one freshness key per completed export stage (`exportKeys`), without using git commit IDs or
+binary hashes. `formalGeneratorDigest` is a legacy field kept only so older manifests still parse;
+it is no longer written or checked.
 -/
 structure BundleManifest where
-  schemaVersion : Nat := 3
+  schemaVersion : Nat := 4
   processorSourceDigest : String
   formalGeneratorDigest : String := ""
   cargoFeatures : String := "formal-exchange"
   exportTestOptLevel : String := "1"
   exports : Array String := #[]
+  exportKeys : Array ExportKeyEntry := #[]
   files : Array ArtifactEntry := #[]
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
-/-- Semantic digest of a `BundleManifest` excluding `schemaVersion`. -/
+/-- Semantic digest of a `BundleManifest` excluding `schemaVersion` and the
+    legacy `formalGeneratorDigest` field. -/
 def BundleManifest.semanticDigest (m : BundleManifest) : String :=
   canonicalSha256 (Json.mkObj [
     ("processorSourceDigest", toJson m.processorSourceDigest),
-    ("formalGeneratorDigest", toJson m.formalGeneratorDigest),
     ("cargoFeatures", toJson m.cargoFeatures),
     ("exportTestOptLevel", toJson m.exportTestOptLevel),
     ("exports", toJson m.exports),
+    ("exportKeys", toJson m.exportKeys),
     ("files", toJson m.files)
   ])
 
@@ -153,8 +164,11 @@ structure TaskKey where
       (what `tools`, `inputs`, or `config` contain), so entries stored under
       the old meaning can never be read back as new results. The semantic
       narrowing of `tools` (result-evaluating closures only, no whole-engine
-      closure) raised this from 1 to 2. -/
-  schemaVersion : Nat := 2
+      closure) raised this from 1 to 2; splitting execution into the
+      key-carrying process-execution half and the key-excluded monitor,
+      per-subcommand `formalSuite` roots, and the expanded-argument
+      `config` raised it from 2 to 3. -/
+  schemaVersion : Nat := 3
   stage : String
   itemKey : Json := Json.null
   inputs : Array InputDigest := #[]

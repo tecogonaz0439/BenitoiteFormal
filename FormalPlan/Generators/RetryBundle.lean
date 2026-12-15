@@ -14,7 +14,7 @@ import Std.Data.HashMap
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 
 namespace FormalPlan.Generators
 open Lean
@@ -219,5 +219,79 @@ def runRetryBundle (bundle : Nat) (solver queryFile outputFile : System.FilePath
     if (← tmpPath.pathExists) then IO.FS.removeFile tmpPath
   return 0
 
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `retry-bundle` command entry point (self-test output JSON and exit
+    code are decided here, so the stage key captures them). -/
+def cliMainRetryBundle (args : List String) : IO UInt32 := do
+  if cliHasFlag args "--self-test" then
+    let (posN, negN, cases) ← runRetryBundleSelfTestDetailed
+    if let some out ← cliOptAbsOpt args "--output" then
+      writePretty out (Json.mkObj [
+        ("ok", toJson true),
+        ("positive", toJson posN),
+        ("negative", toJson negN),
+        ("cases", Json.arr cases),
+        ("counts", Json.mkObj [
+          ("matched", toJson (posN + negN)), ("mismatched", toJson (0 : Nat)),
+          ("outside", toJson (0 : Nat)), ("excluded", toJson (0 : Nat)),
+          ("notReached", toJson (0 : Nat)), ("p1Violations", toJson (0 : Nat))
+        ])
+      ])
+    IO.println s!"retry-bundle self-test: {posN} positive and {negN} negative cases passed"
+    return 0
+  else
+    match args with
+    | [bStr, solver, qf, out] =>
+      let b ← match bStr.toNat? with | some n => pure n | none => throw (IO.userError s!"bad bundle: {bStr}")
+      runRetryBundle b (← toAbsPath solver) (← toAbsPath qf) (← toAbsPath out)
+    | _ => throw (IO.userError "retry-bundle requires --self-test or <bundle> <solver> <query> <output>")
 
 end FormalPlan.Generators

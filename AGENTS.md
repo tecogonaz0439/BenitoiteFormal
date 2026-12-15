@@ -46,7 +46,7 @@
 
 ## 検査
 
-局所の検査の命令と中身、処理系の作業ツリーを要する検査は `README.md` の「Checks」に書く。Lean を変えない作業（文書だけ）では `formalPlan check-inputs evidence`・`shared` を走らせる。形式化の側の文書と Lean のコメントにある見出しへの参照は、自動では照合しない。`sorry` の拒否には `formalPlan check-build` を使う。`lake build` は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。
+局所の検査の命令と中身、処理系の作業ツリーを要する検査は `README.md` の「Checks」に書く。Lean を変えない作業（文書だけ）では `formalPlan check-inputs evidence`・`shared` を走らせる。自己検査の組を一つだけ走らせるときは `formalPlan self-test --only <群>` を使う。形式化の側の文書と Lean のコメントにある見出しへの参照は、自動では照合しない。`sorry` の拒否には `formalPlan check-build` を使う。`lake build` は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。
 
 Lean と処理系の全比較（`formalPlan prepare`・`plan`・`run`・`finalize`・`verify`）は、Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。割り当てと結果の引用の条件は処理系の設計書 07-03 に従う。出力は利用者が指定する置き場（store と run のディレクトリ）に置く。このリポジトリの中には置かない。
 

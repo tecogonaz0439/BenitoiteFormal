@@ -13,7 +13,7 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 
 namespace FormalSuite.Tests.IndependentCommon
 open Lean

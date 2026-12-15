@@ -19,7 +19,7 @@ import Benitoite.Interval.Exchange
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Interval.Compare
 import FormalSuite.Interval.Vm
 
@@ -1587,5 +1587,81 @@ def runIntervalStage (roots : RepoRoots) (outDir : System.FilePath)
   writePretty (outDir / "case-names.json") (toJson caseNames)
   IO.println indSummary.compress
   return 0
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliGetAllOpts (args : List String) (flag : String) : Array System.FilePath := Id.run do
+  let mut out : Array System.FilePath := #[]
+  let mut xs := args
+  while !xs.isEmpty do
+    match xs with
+    | f :: v :: rest =>
+      if f == flag then
+        out := out.push (System.FilePath.mk v)
+        xs := rest
+      else
+        xs := v :: rest
+    | _ :: rest => xs := rest
+    | [] => break
+  return out
+
+/-- `interval` command entry point. -/
+def cliMain (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot := (cliGetOpt args "--formal-root").map System.FilePath.mk |>.getD roots.formal
+  let adjRoots := { roots with formal := fRoot }
+  let o ← cliReqPathOpt args "--output"
+  let sDir? := (cliGetOpt args "--source-dir").map System.FilePath.mk
+  let rDirs := cliGetAllOpts args "--rust-dir"
+  let vDir? := (cliGetOpt args "--vm-dir").map System.FilePath.mk
+  let cli? := (cliGetOpt args "--cli").map System.FilePath.mk
+  let exe? := (cliGetOpt args "--executable").map System.FilePath.mk
+  let j ← cliOptNatStrict args "--jobs" 4
+  runIntervalStage adjRoots o sDir? rDirs vDir? cli? exe? j
 
 end FormalSuite.Interval.Stage

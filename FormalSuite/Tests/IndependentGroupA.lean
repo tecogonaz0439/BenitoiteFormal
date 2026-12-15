@@ -855,4 +855,71 @@ def runTryIndependent (roots : RepoRoots) (outPath? : Option System.FilePath := 
           assertEqIO s!"try remaining {tool}" (← IO.ofExcept (reqNat rep "mismatched" tool)) 1)
     finishStageReport "try-independent" methods outPath?
 
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliIndependentCommon (args : List String) :
+    IO (RepoRoots × Option System.FilePath × Option System.FilePath × Option System.FilePath × String) := do
+  let roots ← resolveRoots
+  let st ← match cliGetOpt args "--stage" with | some s => pure s | none => throw (IO.userError "missing --stage")
+  let o := (cliGetOpt args "--output").map System.FilePath.mk
+  let fix := (cliGetOpt args "--fixture").map System.FilePath.mk
+  let fRoot := (cliGetOpt args "--fixture-root").map System.FilePath.mk
+  return (roots, o, fix, fRoot, st)
+
+/-- `independent` command entry point for this group's stages
+    (width-independent, batch3-independent, batch2-independent, try-independent). -/
+def cliMain (args : List String) : IO UInt32 := do
+  let (roots, o, fix, fRoot, st) ← cliIndependentCommon args
+  match st with
+  | "width-independent" => runWidthIndependent roots o fix fRoot
+  | "batch3-independent" => runBatch3Independent roots o fix fRoot
+  | "batch2-independent" => runBatch2Independent roots o fix fRoot
+  | "try-independent" => runTryIndependent roots o fix fRoot
+  | other => throw (IO.userError s!"unknown independent stage for group A: {other}")
+
 end FormalSuite.Tests.IndependentGroupA

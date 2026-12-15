@@ -5,7 +5,7 @@ axiom-audit stage keys depend only on this module's closure.
 import Lean.Data.Json
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 
 namespace FormalPlan.Checks
 open Lean
@@ -169,5 +169,74 @@ def runAndAuditAxioms (roots : RepoRoots) (auditFile : String) (localAudit : Boo
   return 0
 
 
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `check-axioms` command entry point (argument interpretation, output
+    JSON, and exit-code decision live here so the stage key captures them). -/
+def cliMainCheckAxioms (args : List String) : IO UInt32 := do
+  let localAudit := cliHasFlag args "--local-audit"
+  let outPath ← cliOptAbsOpt args "--output"
+  if let some logFile ← cliOptAbsOpt args "--file" then
+    let txt ← IO.FS.readFile logFile
+    let audit := auditAxiomLog txt localAudit
+    if let some out := outPath then writePretty out (toJson audit)
+    if !audit.passed then
+      (← IO.getStderr).putStrLn s!"axiom audit failed: {audit.errors.toList}"
+      return 1
+    IO.println s!"axiom audit passed: {audit.reports} reports"
+    return 0
+  else if let some leanFile := cliGetOpt args "--run-audit" then
+    let roots ← resolveRoots
+    let logOut ← cliOptAbsOpt args "--log-out"
+    runAndAuditAxioms roots leanFile localAudit outPath logOut
+  else
+    throw (IO.userError "check-axioms requires --file <log> or --run-audit <leanFile>")
 
 end FormalPlan.Checks

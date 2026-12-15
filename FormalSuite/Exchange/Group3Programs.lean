@@ -18,7 +18,7 @@ import FormalCore.Json.Strict
 import FormalCore.Json.Stream
 import FormalCore.Crypto.Sha256
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Exchange.P1Scope
 import FormalSuite.Proof.SurfaceExchange
 import FormalSuite.Exchange.Group3Standalone
@@ -70,7 +70,7 @@ private def runFastTimed (exe : System.FilePath) (args : Array String) (timeoutS
 
 private def runToolTimed (exe : System.FilePath) (args : Array String) (timeoutSec : Nat := 600) :
     IO (Nat × String × String) := do
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := exe.toString
     args := args
     timeoutSec := some timeoutSec
@@ -1460,5 +1460,126 @@ def runNamedInput (formalRoot : System.FilePath) (sixBins : SixToolBins) (solver
   | _ => pure ()
 
   IO.println s!"named-input-{stem}: verified ({expDefs} defs, {expSurfChecks} surface checks)"
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `program-stage` command entry point. -/
+def cliMainProgramStage (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let st ← match cliGetOpt args "--stage" with | some s => pure s | none => throw (IO.userError "missing --stage")
+  let d ← cliReqPathOpt args "--desugar"
+  let w ← cliReqPathOpt args "--work"
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let bins := FormalSuite.Exchange.Group3Standalone.mkSixToolBins roots
+  let toolBin := match st with
+    | "program-desugar" => bins.desugarDiff
+    | "program-builtins" => bins.builtinCheck
+    | "program-coverage" => bins.coverageProgramDiff
+    | _ => bins.desugarDiff
+  runProgramStage fRoot st toolBin d w outOpt
+  return 0
+
+/-- `program-shard` command entry point. -/
+def cliMainProgramShard (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let st ← match cliGetOpt args "--stage" with | some s => pure s | none => throw (IO.userError "missing --stage")
+  let d ← cliReqPathOpt args "--desugar"
+  let w ← cliReqPathOpt args "--work"
+  let o ← cliReqPathOpt args "--output"
+  let perCase ← cliOptNatStrict args "--per-case-timeout" 60
+  let firstIdx ← cliOptNatNonNegStrict args "--first" 0
+  let lastIdx? ← cliOptNatMaybeStrict args "--last"
+  let fk? ← match cliGetOpt args "--filter-keys" with
+    | none => pure none
+    | some p => do
+      let txt ← IO.FS.readFile (System.FilePath.mk p)
+      let mut set : Std.HashSet String := {}
+      for line in txt.splitOn "\n" do
+        let tr := line.trimAscii.toString
+        if !tr.isEmpty then set := set.insert tr
+      pure (some set)
+  let bins := FormalSuite.Exchange.Group3Standalone.mkSixToolBins roots
+  let toolBin := match st with
+    | "desugar" => bins.desugarDiff
+    | "builtins" => bins.builtinCheck
+    | "coverage-program" => bins.coverageProgramDiff
+    | _ => bins.desugarDiff
+  runProgramShardStage fRoot st toolBin d w o perCase fk? (cliHasFlag args "--allow-mismatches") firstIdx lastIdx?
+  return 0
+
+/-- `batch-profile` command entry point. -/
+def cliMainBatchProfile (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let prof ← match cliGetOpt args "--profile" with | some s => pure s | none => throw (IO.userError "missing --profile")
+  let r ← cliReqPathOpt args "--rust-dir"
+  let s := match cliGetOpt args "--solver" with
+    | some p => System.FilePath.mk p
+    | none => System.FilePath.mk "/nonexistent-solver"
+  let w ← cliReqPathOpt args "--work"
+  let o ← cliReqPathOpt args "--output"
+  let bins := FormalSuite.Exchange.Group3Standalone.mkSixToolBins roots
+  runBatchProfile fRoot bins s prof r w o
+  return 0
+
+/-- `named-input` command entry point. -/
+def cliMainNamedInput (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let stem ← match cliGetOpt args "--stem" with | some s => pure s | none => throw (IO.userError "missing --stem")
+  let d ← cliReqPathOpt args "--desugar"
+  let s ← cliReqPathOpt args "--solver"
+  let w ← cliReqPathOpt args "--work"
+  let o ← cliReqPathOpt args "--output"
+  let bins := FormalSuite.Exchange.Group3Standalone.mkSixToolBins roots
+  runNamedInput fRoot bins s stem d w o
+  return 0
 
 end FormalSuite.Exchange.Group3Programs

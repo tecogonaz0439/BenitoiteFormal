@@ -13,7 +13,7 @@ import Std.Data.HashMap
 import FormalCore.Json.Strict
 import FormalCore.Crypto.Sha256
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Proof.SurfaceExchange
 
 namespace FormalSuite.Exchange.Group3Standalone
@@ -78,7 +78,7 @@ private def jObjDel (j : Json) (k : String) : Except String Json :=
 
 private def runTool (exe : System.FilePath) (args : Array String) (timeoutSec : Nat := 60) :
     IO (Nat × String × String) := do
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := exe.toString
     args := args
     timeoutSec := some timeoutSec
@@ -1502,5 +1502,140 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
   writePretty (rustOutDir / "exchange-results.json") finalRep
   if let some out := outReport then writePretty out finalRep
   IO.println s!"batch5: {unitChecks} unit checks + {manDefs} Rust definitions across 6 entries verified"
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- The six checker binaries under the formal root's build directory. -/
+def mkSixToolBins (roots : RepoRoots) : SixToolBins :=
+  let bin := roots.formal / ".lake" / "build" / "bin"
+  {
+    desugarDiff := bin / "desugarDiff"
+    builtinCheck := bin / "builtinCheck"
+    coverageDiff := bin / "coverageDiff"
+    coverageProgramDiff := bin / "coverageProgramDiff"
+    surfaceCheck := bin / "surfaceCheck"
+    surfaceCheckAll := bin / "surfaceCheckAll"
+  }
+
+/-- `result-annotations` command entry point. -/
+def cliMainResultAnnotations (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let e ← match cliGetOpt args "--exports" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --exports")
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let w := match cliGetOpt args "--work" with
+    | some p => System.FilePath.mk p
+    | none => (outOpt.bind (·.parent)).getD e / "result-annotations-work"
+  let bins := mkSixToolBins roots
+  runResultAnnotations bins.surfaceCheck e w outOpt
+  return 0
+
+/-- `named-accessor-range` command entry point. -/
+def cliMainNamedAccessorRange (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let e ← match cliGetOpt args "--exports" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --exports")
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let w := match cliGetOpt args "--work" with
+    | some p => System.FilePath.mk p
+    | none => (outOpt.bind (·.parent)).getD e / "named-accessor-range-work"
+  let bins := mkSixToolBins roots
+  runNamedAccessorRange bins.surfaceCheck e w outOpt
+  return 0
+
+/-- `refinement-plain` command entry point. -/
+def cliMainRefinementPlain (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let e ← match cliGetOpt args "--exports" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --exports")
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let w := match cliGetOpt args "--work" with
+    | some p => System.FilePath.mk p
+    | none => (outOpt.bind (·.parent)).getD e / "refinement-plain-work"
+  let bins := mkSixToolBins roots
+  runRefinementPlain bins.desugarDiff e w outOpt
+  return 0
+
+/-- `at-check` command entry point. -/
+def cliMainAtCheck (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let e ← match cliGetOpt args "--exports" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --exports")
+  let w ← match cliGetOpt args "--work" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --work")
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let bins := mkSixToolBins roots
+  runAtStage bins.desugarDiff bins.surfaceCheck e w (cliHasFlag args "--self-test") outOpt
+  return 0
+
+/-- `entry-acceptance` command entry point. -/
+def cliMainEntryAcceptance (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let e ← cliReqPathOpt args "--exports"
+  let s ← cliReqPathOpt args "--solver"
+  let o ← cliReqPathOpt args "--output"
+  let casesP ← cliReqPathOpt args "--cases"
+  let controlsP ← cliReqPathOpt args "--controls"
+  let bins := mkSixToolBins roots
+  let exBins : FormalSuite.Proof.SurfaceExchange.BinPaths := {
+    formalRoot := fRoot
+    surfaceCheck := bins.surfaceCheck
+    surfaceCheckAll := bins.surfaceCheckAll
+    solver := s
+  }
+  runEntryAcceptance exBins e casesP controlsP o
+  return 0
+
+/-- `batch5` command entry point. -/
+def cliMainBatch5 (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot := (cliGetOpt args "--formal-root").map System.FilePath.mk |>.getD roots.formal
+  let r ← cliReqPathOpt args "--rust-dir"
+  let w ← cliReqPathOpt args "--work"
+  let outOpt := (cliGetOpt args "--output").map System.FilePath.mk
+  let bins := mkSixToolBins roots
+  runBatch5 fRoot bins r w outOpt
+  return 0
 
 end FormalSuite.Exchange.Group3Standalone

@@ -5,14 +5,14 @@ package "benitoite-formal" where
   -- Lean のプロセスごとのメモリの上限（MiB）。証明の計算の展開でメモリが際限なく増えるのを止める。
   moreLeanArgs := #["-M", "12288"]
 
-def buildProcessRusageLib (pkg : Package) : FetchM (Job FilePath) := do
-  let srcJob ← inputTextFile (pkg.dir / "FormalCore" / "Sys" / "process_rusage.c")
-  let oFile := pkg.buildDir / "native" / "process_rusage.o"
+def buildProcessExecLib (pkg : Package) : FetchM (Job FilePath) := do
+  let srcJob ← inputTextFile (pkg.dir / "FormalCore" / "Sys" / "process_exec.c")
+  let oFile := pkg.buildDir / "native" / "process_exec.o"
   let leanInstall ← getLeanInstall
   let oJob ← buildO oFile srcJob #["-I", leanInstall.includeDir.toString, "-Wno-deprecated-declarations"]
-  buildStaticLib (pkg.buildDir / "native" / nameToStaticLib "processRusage") #[oJob]
+  buildStaticLib (pkg.buildDir / "native" / nameToStaticLib "processExec") #[oJob]
 
-extern_lib processRusage (pkg : NPackage __name__) := buildProcessRusageLib pkg
+extern_lib processExec (pkg : NPackage __name__) := buildProcessExecLib pkg
 
 @[default_target]
 lean_lib Benitoite

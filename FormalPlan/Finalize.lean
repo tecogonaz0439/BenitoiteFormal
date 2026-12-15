@@ -15,6 +15,7 @@ import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
 import FormalPlan.Prepare
+import FormalPlan.Runner
 
 namespace FormalPlan.Finalize
 open Lean
@@ -488,5 +489,91 @@ def compareRuns (leftDir rightDir : System.FilePath) : IO RunCompareSummary := d
     totalsEqual := totalsEq
     passed := ok
   }
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
+  let binDir := roots.formal / ".lake" / "build" / "bin"
+  return (binDir / "formalPlan", binDir / "formalSuite")
+
+/-- Command entry points owned by finalization: `finalize`, `verify`,
+    `compare-runs`. -/
+def cliMain (cmd : String) (args : List String) : IO UInt32 := do
+  match cmd with
+  | "finalize" => do
+    let roots ← resolveRoots
+    let (planExe, _) ← cliDefaultExePaths roots
+    let planPath ← cliReqAbsOpt args "--plan"
+    let store ← cliReqAbsOpt args "--store"
+    FormalPlan.Runner.verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
+    let out ← cliReqAbsOpt args "--output"
+    let isFinal := cliHasFlag args "--final"
+    let isFresh := cliHasFlag args "--fresh"
+    let sessId := cliGetOpt args "--session"
+    let bundleOv ← cliOptAbsOpt args "--bundle"
+    let roots? := if isFinal then some roots else none
+    let plan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict planPath))
+    let m ← finalizeRun plan store out isFinal isFresh none roots? sessId bundleOv
+    IO.println s!"finalized {m.tasks.size} tasks into {out} (isFinal={m.isFinal}, session={m.sessionId}, explicitSession={m.explicitSession}, attemptP1Violations={m.attemptP1Violations})"
+    return 0
+  | "verify" => do
+    let roots ← resolveRoots
+    let (planExe, _) ← cliDefaultExePaths roots
+    let planPath ← cliReqAbsOpt args "--plan"
+    let runDir ← cliReqAbsOpt args "--run"
+    let store ← cliReqAbsOpt args "--store"
+    FormalPlan.Runner.verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
+    let reqFinal := cliHasFlag args "--final"
+    let reqFresh := cliHasFlag args "--fresh"
+    let bundleOv ← cliOptAbsOpt args "--bundle"
+    let roots? := if reqFinal then some roots else none
+    let m ← verifyRun planPath runDir store reqFinal reqFresh roots? bundleOv
+    IO.println s!"verified {m.tasks.size} tasks in {runDir} (isFinal={m.isFinal})"
+    return 0
+  | "compare-runs" => do
+    let left ← cliReqAbsOpt args "--left"
+    let right ← cliReqAbsOpt args "--right"
+    let summary ← compareRuns left right
+    if let some out ← cliOptAbsOpt args "--output" then
+      writePretty out (toJson summary)
+    IO.println s!"compare-runs: identicalByDigest={summary.identicalByDigest}, diffs={summary.differingTasks.size}, passed={summary.passed}"
+    return if summary.passed then 0 else 1
+  | _ => throw (IO.userError s!"unknown finalize command: {cmd}")
 
 end FormalPlan.Finalize

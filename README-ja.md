@@ -30,7 +30,8 @@ git -C ../Benitoite checkout v0.0.15
 - Lean 4.34.1（`lean-toolchain` で固定する）。toolchain は elan が入れる。
 - `sha256sum`（GNU coreutils 形式の出力）。既定の `lake build` は、標準カタログの指紋の照合に使う（[Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)）。
 - `git`。
-- Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.lean` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。Lake の設定は Lean で書く（`lakefile.lean`）。プロセスの見張りの C の補助（`FormalCore/Sys/process_rusage.c`）を `extern_lib` として組み込むためである。
+- Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.lean` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。Lake の設定は Lean で書く（`lakefile.lean`）。プロセス実行の C の補助（`FormalCore/Sys/process_exec.c`）を `extern_lib` として組み込むためである。
+- C コンパイラ（`cc`。Lake の `buildO` が既定で使うもの）。上の補助をビルドするために要る。Linux では glibc 2.36 以上を要する（補助は `posix_spawn_file_actions_addchdir_np`、`waitid`、`pipe2(O_CLOEXEC)` を使う）。macOS では対応する SDK でよい。
 
 証拠と共有入力の検査、および全比較には、処理系の作業ツリー（同じ版のタグ）が要る。`BENITOITE_REPO` で指定する。
 
@@ -58,7 +59,7 @@ lake build
 | `formalPlan check-inputs evidence` | 表層の期待値の証拠と承認の決定の、実質的な事実の照合（状態、診断のコードと位置、mode など、各行が依る事実。文言と help は比べない） | 要る |
 | `formalPlan check-inputs shared` | 共有の写しのバイト一致 | 要る |
 | `formalPlan input-mutation-test --bundle <束> --work <作業> [--store <保管所>] [--cargo-target <Cargo の出力先>] [--staged <上流の報告>] [--only <段>]...` | 8つの段への9種の書き換え（`certificate-scan`、`proof-recheck`、`range-sources`、`surface-all`、`named-final`（2種）、`interval-collect`、`interval`、`interval-manifest`）の入力の改ざんの試験。各段を、書き換え前の写しで対照として走らせ、書き換えた写しで登録した理由で失敗することを確かめる。写した実物の入力は対照の前にハッシュを取り、書き換え後の実行の後に変わっていないことを確かめる。`named-final` の書き換えには `--staged`（上流の段の報告）が要る | 要る。準備した束も要る |
-| `formalPlan self-test` | 全比較の道具の自己検査（内容アドレスの保管所、課題の鍵とその無効化、ビルドとプロセスの上限（OOM の守りを含む）、公理の監査、証拠の実質的な事実の検査（`check-inputs evidence`）） | 一部の群で要る |
+| `formalPlan self-test` | 全比較の道具の自己検査（内容アドレスの保管所、課題の鍵とその無効化、ビルドとプロセスの上限（OOM の守りを含む）、公理の監査、証拠の実質的な事実の検査（`check-inputs evidence`））。`--only <群>` で一つの群だけを走らせる | 一部の群で要る |
 | `formalSuite test-all` | 独立入力の交換・区間・証明・雑多な試験と CLI の煙試験 | 一部の群で要る |
 
 `input-mutation-test` には、処理系の CLI と証明の solver（`answer_proof_queries`）が事前にビルドされていることも要る。置き場は `--cargo-target`（または `CARGO_TARGET_DIR`、`--store`）の下であり、`formalPlan prepare` が作る。`named-final` の2種の書き換えでは、`--staged <dir>` に上流の段の報告が次の並びで入っていなければならない。`desugar/p1-scope`（`program-desugar` から）、`desugar/surface-check/shards`（`surface-all` から）、および単独の報告 `desugar/report.json`、`desugar/builtin-report.json`、`desugar/named-programs-coverage-report.json`、`coverage-source/report.json`、`coverage-source/future-report.json`、`desugar/batch3/{k3,k4,m1,t3}-exchange-results.json` の4件、named-input の段の `desugar/<幹>-surfaceCheck-report.json` 10件である。
@@ -325,18 +326,21 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 再利用は課題の鍵で行う。同じ保管所で `formalPlan run` を再び走らせると、鍵が一致する合格した課題は実行せずに引き継ぎ、残りを実行する。`--fresh` は、その実行で全課題を実行させる。最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。再利用や、別の機械から取り込んだ結果を、その状態での実行の証拠にしない。最終でない実行では、保管所から引き継いだ課題を実行の manifest に残す。
 
-課題の鍵には、その段が宣言した入力と起動の設定（正規化した段ごとの設定。`TaskKey.config`）と、段の結果を決めるコードの意味論的な閉包を入れる。すなわち、走る全ての段に結果の評価のモジュール（`FormalPlan.ResultEval`。件数の読み取り、合否の判定、テンプレートの展開、段の起動の環境）を含め、Cargo の試験の出力と Lean のビルドの出力の検証は、その検証を行う段にだけ入れ、Rust の実行時の読みの監査は、それを宣言した段にだけ入れ、宣言した各 Lean・Rust の実行ファイルについては、呼び出した命令を実装するモジュールの閉包を入れる。`formalPlan` の部分命令を走らせる段（例えば `check-axioms`）は、`formalPlan` の全体の閉包ではなく、その命令のモジュール（`FormalPlan.Checks.Axioms`）だけを鍵に入れる。例外は `policy-selftest` である。道具の全体を試すため、`FormalPlan.Main` の全体の閉包を鍵に入れる。段の目録（`FormalPlan/Catalog.lean`）の全体、実行器と計画生成の配線、保管所、プロセスの見張り（`FormalCore/Sys/Process.lean` とその C の補助）は、どの鍵にも入れない（`policy-selftest` を除く）。これらや、別の段の目録の項目を変えても、その段の合格は無効にならない。各段の設定は自分の鍵の `config` に入るからである。機械の中の鮮度は別の根で確かめる。実行の前に、各実行ファイルの全体の閉包を機械の中のビルドの記録（`attest-self` と `requiredTools`）と照合する。見張りのコードがどの鍵にも入らなくても、古い実行ファイルは拒否される。鍵に入らない基盤の誤りは、`formalPlan self-test` と最終の `--fresh` の実行で捕まえる。誤りが見つかった後に合格していた結果は、捨てて走らせ直す（下の `cas-invalidate`）。
+課題の鍵には、その段が宣言した入力と起動の設定（正規化した段ごとの設定。`TaskKey.config`。証明の探査の引数は展開した後）と、段の結果を決めるコードの意味論的な閉包を入れる。すなわち、走る全ての段に結果の評価のモジュール（`FormalPlan.ResultEval`。件数の読み取り、出力の検証をどの条件で走らせるかを含む合否の判定、テンプレートの展開、段の起動の環境）を含め、Cargo の試験の出力と Lean のビルドの出力の検証は、その検証を行う段にだけ入れ、Rust の実行時の読みの監査は、それを宣言した段にだけ入れ（監査の実装は `FormalPlan.RustCheckAudit` にあり、Lean の閉包の計算とは独立である）、宣言した各 Lean・Rust の実行ファイルについては、呼び出した命令を実装するモジュールの閉包を入れる（`formalSuite` では部分命令のモジュールであり、91 の段が一つの閉包を共有しない）。`formalPlan` の部分命令を走らせる段（例えば `check-axioms`）は、`formalPlan` の全体の閉包ではなく、その命令のモジュール（`FormalPlan.Checks.Axioms`）だけを鍵に入れる。例外は `policy-selftest` である。道具の全体を試すため、`FormalPlan.Main` の全体の閉包を鍵に入れる。段の目録（`FormalPlan/Catalog.lean`）の全体、実行器と計画生成の配線、保管所、プロセスの見張り（`FormalCore/Sys/ProcessMonitor.lean`。RSS の標本、メモリ上限の強制、`memoryMeasured`・`oomKilled` の判定、Linux の cgroup の経路）は、どの鍵にも入れない（`policy-selftest` を除く）。これらや、別の段の目録の項目を変えても、その段の合格は無効にならない。各段の設定は自分の鍵の `config` に入るからである。見張りが使う実行の半分（`FormalCore/Sys/ProcessExec.lean` と `process_exec.c`。起動、管による入出力の捕らえ方、終了コードの読み方、時間切れの強制）は、それに届く全ての段の鍵に入る。比較の合否はそれが捕らえた内容で決まるからである。束も同じ作りで縛る。`bundle-manifest.json` は、書き出しの段ごとの鮮度の鍵（その段の起動の設定と道具の意味論的な閉包）と処理系のソースのハッシュを記録し、`plan` は記録された鍵だけを照らすため、見張り・保管所・他の段を変えても束を作り直さずに済む。機械の中の鮮度は別の根で確かめる。実行の前に、各実行ファイルの全体の閉包を機械の中のビルドの記録（`attest-self` と `requiredTools`）と照合する。見張りのコードがどの鍵にも入らなくても、古い実行ファイルは拒否される。鍵に入らない基盤の誤りは、`formalPlan self-test` と最終の `--fresh` の実行で捕まえる。誤りが見つかった後に合格していた結果は、捨てて走らせ直す（下の `cas-invalidate`）。
 
-`TaskKey.schemaVersion`（現在は 2）は、鍵の意味が非互換に変わったとき、すなわち、その入力・道具・設定の中身が変わったときに、明示的に上げる。鍵の組み立てを変える改造の中で上げる。上げると、保管済みの項目は全て作り直しになる。これは、意味の変更の一回だけの費用として意図したものである。
+`TaskKey.schemaVersion`（現在は 3）は、鍵の意味が非互換に変わったとき、すなわち、その入力・道具・設定の中身が変わったときに、明示的に上げる。鍵の組み立てを変える改造の中で上げる。上げると、保管済みの項目は全て作り直しになる。これは、意味の変更の一回だけの費用として意図したものである。版 3（版 2 から）は、実行と見張りの分け方、`formalSuite` の部分命令ごとの根、展開した引数の起動の設定を反映する。
 
 ```sh
 # 段またはハッシュで指定した合格項目を捨て、次回の実行で走らせ直させる（--all は全項目。何も指定しなければ捨てずに拒否する）:
 ./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <段の名前>...
 ./.lake/build/bin/formalPlan cas-invalidate --store "$store" --digest <課題のハッシュ>...
 ./.lake/build/bin/formalPlan cas-invalidate --store "$store" --all
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <段の名前>... --plan <plan.json>
 ```
 
-各段は独立のプロセスの群れで起動する（`posix_spawn` の `POSIX_SPAWN_SETPGROUP`。`FormalCore/Sys/process_rusage.c`）。実行中はプロセスの木の全体の RSS を標本として取り、時間切れや上限超過では群れを止める。終了後は `wait4` でカーネルの記録した最大の RSS（`ru_maxrss`。Linux では KiB からバイトに換算する）を読み、`peakRssBytes` を標本の木のピークとカーネルの記録の大きい方にする（Linux で `systemd-run --user --scope` の経路を使うときは cgroup の `memory.peak` も加えた大きい方。これが上限を超えていれば、終了の後でも OOM の不合格になるため、標本の間の一瞬の超過もすり抜けない。上限の無い段も同じように測る）。`memoryMeasured` は、カーネルが最大の RSS を返し、見張りに誤りが無かったことを意味する。`run` と `finalize --final`・`verify --final` は、プロセスの群れ、測定の完了、そして上限のある段では記録されたピークを要する。
+捨てる処理は保管所の実行の鍵の下で走り、消す前に全てを確かめる。段の名前は目録の既知の段でなければならず、ハッシュは形が正しくなければならず、候補の全項目が読めなければならず、さもなければ何も消さない。段を捨てるときは、その段に依る下流の合格項目も（既定で）捨てる。下流は、鍵が捨てるハッシュを参照する項目であり、推移的に辿る。`--plan <plan.json>` を付けると、その閉包を計画の `dependsOn` のグラフでも広げる。
+
+各段は独立のプロセスの群れで起動する（`posix_spawn` の `POSIX_SPAWN_SETPGROUP`。`FormalCore/Sys/process_exec.c`）。終了は先に `waitid`（`WEXITED | WNOWAIT`）で観測するため、見張りは子の pid がまだ取られたままのうちに止まり群れを掃除でき、その後に `wait4` が回収する。実行中はプロセスの木の全体の RSS を標本として取り（`FormalCore/Sys/ProcessMonitor.lean`）、時間切れや上限超過では群れを止める。`peakRssBytes` は標本の木のピークと、カーネルの記録した子自身の最大の RSS（`ru_maxrss`。Linux では KiB からバイトに換算する）の大きい方にする（Linux で `systemd-run --user --scope` の経路を使うときは cgroup の `memory.peak` がその記録に代わり、OOM の方針でそのピークが記録される前に範囲が止められたときはピークを記録しない）。`ru_maxrss` は一つのプロセス自身の最大であり、木の同時の合計ではないため、孫の一瞬の超過は標本がそれを見たときにだけ捕まる。上限のある段で記録されたピークが上限を超えていれば、終了の後でも OOM の不合格になる。上限の無い段も同じように測る。`memoryMeasured` は、カーネルが最大の RSS を返し、測定の誤りが無く、見張りが実際に働いたこと（生きている標本で根の pid を見たか、回収の前に標本が一度も完了しなかったか）を意味する。`run` と `finalize --final`・`verify --final` は、プロセスの群れ、測定の完了、そして上限のある段では記録されたピークを要する。
 
 `compare-runs` は、確定した二つの実行を課題のハッシュ（digest）・状態・件数・合計で比べる。行ごとの証明の交換の状態は比べない（次節）。
 

@@ -4,12 +4,14 @@ and isolated per-task input sandboxes (anti-leakage guarantee).
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
+import Std.Data.HashSet
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
 import FormalPlan.Types
+import FormalPlan.Catalog
 
 namespace FormalPlan.Cas
 open Lean
@@ -19,6 +21,7 @@ open FormalCore.Json.Stream
 open FormalCore.Repo.Roots
 open FormalCore.Sys.Fs
 open FormalPlan.Types
+open FormalPlan.Catalog
 
 def taskDir (store : System.FilePath) (digest : String) : System.FilePath :=
   store / "tasks" / digest
@@ -259,6 +262,11 @@ private def removeCasEntryDir (store : System.FilePath) (digest : String) : IO B
     return true
   return false
 
+/-- Whether a task key's JSON text mentions a digest (a 64-hex upstream
+    reference cannot occur by accident). -/
+private def keyMentionsDigest (key : TaskKey) (digest : String) : Bool :=
+  ((toJson key).compress.splitOn digest).length > 1
+
 /--
 Discard passed CAS entries (`<store>/tasks/<digest>`) so the next `run`
 re-executes the affected stages instead of reusing them. This is the escape
@@ -268,37 +276,82 @@ stages' entries, or all entries with `all`, rather than trusting results
 passed before the fix. Failed-attempt records under `<store>/attempts` and
 machine-local build receipts are kept. At least one of `digests`, `stages`,
 or `all` must be given; a bare call refuses to discard anything.
-Returns the number of entries removed.
+
+Safety: the whole operation runs under the store's `run-worker.lock`, so it
+never races a running `run`. Stage names must be known catalog stages and
+digests must be well-formed; every selected entry (and every candidate
+`result.json`) is validated before anything is removed, so a failure part
+way through selection removes nothing. Discarding an upstream stage also
+discards the entries that depend on it: by default every passed entry whose
+task key references a removed digest, transitively; when `planPath?` names
+an execution plan, the plan's `dependsOn` graph widens that closure.
+Returns the number of entries removed (dependents included).
 -/
-def invalidatePassed (store : System.FilePath) (stages digests : List String) (all : Bool) :
+def invalidatePassed (store : System.FilePath) (stages digests : List String) (all : Bool)
+    (planPath? : Option System.FilePath := none) :
     IO Nat := do
   if !all && stages.isEmpty && digests.isEmpty then
     throw (IO.userError "cas-invalidate: nothing selected; pass --stage <name>..., --digest <hex>..., or --all")
-  let absStore ← toAbsPath store
-  let mut removed : Nat := 0
+  for s in stages do
+    if !allKnownStageNames.contains s then
+      throw (IO.userError s!"cas-invalidate: unknown stage '{s}' (not a catalog stage)")
   for d in digests do
-    if (← removeCasEntryDir absStore d) then
-      removed := removed + 1
-  if all || !stages.isEmpty then
+    if !isValidCasDigest d then
+      throw (IO.userError s!"cas-invalidate: invalid task digest '{d}' (expected 64 lowercase hex digits)")
+  let absStore ← toAbsPath store
+  withDirLock (absStore / "run-worker.lock") (Json.mkObj [("tool", toJson "cas-invalidate")]) do
     let tasksDir := absStore / "tasks"
+    let mut names : Array String := #[]
     if (← tasksDir.pathExists) then
-      let entries ← tasksDir.readDir
-      let names := (entries.map (·.fileName)).qsort (· < ·)
-      for name in names do
-        if !isValidCasDigest name then
-          if all then
-            throw (IO.userError s!"cas-invalidate: unexpected non-digest entry in tasks/: {name}")
-          continue
-        if all then
-          if (← removeCasEntryDir absStore name) then
-            removed := removed + 1
-        else
-          let resFile := taskDir absStore name / "result.json"
-          if (← resFile.pathExists) then
-            let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
-            if stages.contains res.stage && (← removeCasEntryDir absStore name) then
-              removed := removed + 1
-  return removed
+      names := ((← tasksDir.readDir).map (·.fileName)).qsort (· < ·)
+    if all then
+      for n in names do
+        if !isValidCasDigest n then
+          throw (IO.userError s!"cas-invalidate: unexpected non-digest entry in tasks/: {n}")
+    -- Collect and parse every candidate entry before removing anything.
+    let mut entries : Array (String × TaskResult) := #[]
+    for n in names do
+      if isValidCasDigest n then
+        let resFile := taskDir absStore n / "result.json"
+        if (← resFile.pathExists) then
+          let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
+          entries := entries.push (n, res)
+    let mut selected : Std.HashSet String := {}
+    for d in digests do
+      selected := selected.insert d
+    if all then
+      for n in names do
+        selected := selected.insert n
+    for (n, res) in entries do
+      if stages.contains res.stage then
+        selected := selected.insert n
+    -- Dependents closure over recorded upstream digest references.
+    let mut changed := true
+    while changed do
+      changed := false
+      for (n, res) in entries do
+        if !selected.contains n &&
+            selected.toList.any (fun rd => keyMentionsDigest res.taskKey rd) then
+          selected := selected.insert n
+          changed := true
+    -- Optional widening over an execution plan's dependsOn graph.
+    if let some planPath := planPath? then
+      let plan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict planPath))
+      changed := true
+      while changed do
+        changed := false
+        for task in plan.tasks do
+          if !selected.contains task.taskDigest &&
+              task.dependsOn.any (fun depId =>
+                plan.tasks.any (fun u => u.id == depId && selected.contains u.taskDigest)) then
+            selected := selected.insert task.taskDigest
+            changed := true
+    let mut removed : Nat := 0
+    for d in selected.toList.toArray.qsort (· < ·) do
+      if isValidCasDigest d && (← (taskDir absStore d).pathExists) then
+        if (← removeCasEntryDir absStore d) then
+          removed := removed + 1
+    return removed
 
 /-- Record a failed attempt permanently under `<store>/attempts/<taskDigest>/<attemptId>/`. -/
 def storeAttempt (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath)
@@ -429,5 +482,42 @@ def inventoryArtifacts (artDir : System.FilePath) : IO (Array ArtifactEntry) := 
   if !(← artDir.pathExists) then return #[]
   let hashed ← hashTree artDir
   return hashed.map fun (rel, sz, sha) => { path := rel, bytes := sz, sha256 := sha }
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+/-- `cas-invalidate` command entry point. -/
+def cliMain (args : List String) : IO UInt32 := do
+  let store ← cliReqAbsOpt args "--store"
+  let stages := cliGetMultiOpt args "--stage"
+  let digests := cliGetMultiOpt args "--digest"
+  let all := cliHasFlag args "--all"
+  let planPath ← cliOptAbsOpt args "--plan"
+  let removed ← invalidatePassed store stages digests all planPath
+  IO.println s!"cas-invalidate: removed {removed} passed CAS entries from {store}"
+  return 0
 
 end FormalPlan.Cas

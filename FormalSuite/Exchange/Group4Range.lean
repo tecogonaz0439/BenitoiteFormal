@@ -12,7 +12,7 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Exchange.Named
 import FormalSuite.Exchange.Expectations
 
@@ -28,7 +28,7 @@ open FormalSuite.Exchange.Expectations
 
 private def runTimedTool (exe : System.FilePath) (args : Array String) (timeoutSec : Nat := 60) :
     IO (Nat × String × String × Bool × Nat) := do
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := exe.toString
     args := args
     timeoutSec := some timeoutSec
@@ -665,5 +665,80 @@ def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath out
     IO.println s!"budget-whole-inner: {cmpStr} ({rsnStr}, def={defKey?.getD "none"})"
   | .error e =>
     throw (IO.userError s!"budget-whole-inner: {e}")
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliReqPathOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => pure (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliOptNatNonNegStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n => return n
+    | none => throw (IO.userError s!"invalid non-negative integer for {flag}: '{s}'")
+
+private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- `range-known-differences` command entry point. -/
+def cliMainRangeKnownDifferences (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let fRoot ← cliReqPathOpt args "--formal-root"
+  let c ← cliReqPathOpt args "--cli"
+  let o ← cliReqPathOpt args "--output-dir"
+  runRangeKnownDifferences roots fRoot c o
+  return 0
+
+/-- `range-budget` command entry point. -/
+def cliMainRangeBudget (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let r ← cliReqPathOpt args "--rust-dir"
+  let e ← cliReqPathOpt args "--expected"
+  let o ← cliReqPathOpt args "--output-dir"
+  runRangeBudget roots r e o
+  return 0
+
+/-- `budget-whole-inner` command entry point. -/
+def cliMainBudgetWholeInner (args : List String) : IO UInt32 := do
+  let roots ← resolveRoots
+  let b ← cliReqPathOpt args "--whole-budget"
+  let expP ← cliReqPathOpt args "--expectations"
+  let o ← cliReqPathOpt args "--output"
+  let tSec ← cliOptNatStrict args "--timeout" 600
+  runBudgetWholeInner roots b expP o tSec
+  return 0
 
 end FormalSuite.Exchange.Group4Range

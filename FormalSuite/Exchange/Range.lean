@@ -8,7 +8,7 @@ import Std.Data.HashMap
 import Benitoite.Exchange.Convert
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Harness
 
 namespace FormalSuite.Exchange.Range

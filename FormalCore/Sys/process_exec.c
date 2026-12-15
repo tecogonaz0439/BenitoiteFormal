@@ -1,19 +1,25 @@
-/* Process spawning in a new process group and kernel peak-RSS recovery
- * for the full-comparison tools (`FormalCore/Sys/Process.lean`).
+/* Process spawning in a new process group, pipe capture, and exit waiting
+ * for the full-comparison tools (`FormalCore/Sys/ProcessExec.lean`).
  *
- * `benitoite_spawn_pgrp` starts the command directly with `posix_spawnp`
+ * `benitoite_spawn_pgrp` starts the command directly with `posix_spawn`
  * in a new process group (`POSIX_SPAWN_SETPGROUP`), wiring its standard
  * streams to pipes owned by the caller and returning the child pid at
  * once. No wrapper process is involved, so the returned pid is the
- * process-group id from the start.
+ * process-group id from the start. The command is searched in the
+ * *child's* `PATH` (from the built environment), matching the search the
+ * previous wrapper-based launcher performed.
  *
- * `benitoite_wait4_rusage` reaps the child with `wait4` and reports the
- * exit code together with the kernel's peak RSS (`ru_maxrss`, converted
- * to bytes: macOS reports bytes, Linux reports KiB). Even a command that
- * finishes before the first monitoring sample therefore has a measured
- * peak.
+ * `benitoite_wait_exited` blocks until the child has exited without
+ * reaping it (`waitid` with `WEXITED | WNOWAIT`), so the caller can stop
+ * its watcher and sweep the group while the pid is still owned (a zombie
+ * keeps its pid reserved). `benitoite_wait4_rusage` then reaps the child
+ * and reports the exit code together with the kernel's peak RSS
+ * (`ru_maxrss`, converted to bytes: macOS reports bytes, Linux KiB).
  *
- * `benitoite_kill_pgrp` kills a whole process group.
+ * `benitoite_kill_pgrp` kills a whole process group. `benitoite_read_all`
+ * and `benitoite_write_all` move pipe bytes; a read failure (allocation,
+ * `read`, or invalid UTF-8) is reported as an IO error rather than a
+ * truncated string, matching the previous `Handle.readToEnd` behaviour.
  *
  * Handles are heap structs whose address is passed to Lean as a UInt64;
  * the fds inside stay owned by the caller and are closed there.
@@ -65,17 +71,32 @@ static void close_quiet(int fd) {
   if (fd >= 0) close(fd);
 }
 
+/* Pipes are born close-on-exec where the platform allows it, so a
+ * concurrent spawn on another thread can never inherit a pipe end and
+ * block the reader in this process. (macOS has no `pipe2`; there the
+ * `POSIX_SPAWN_CLOEXEC_DEFAULT` spawn flag closes every inherited fd
+ * above the standard three in the child.) */
 static int make_pipe(int fds[2]) {
+#if defined(__linux__)
+  return pipe2(fds, O_CLOEXEC);
+#else
   if (pipe(fds) != 0) return -1;
   fcntl(fds[0], F_SETFD, FD_CLOEXEC);
   fcntl(fds[1], F_SETFD, FD_CLOEXEC);
   return 0;
+#endif
 }
 
 static int key_matches(const char *entry, const char *key, size_t keylen) {
   size_t i = 0;
   while (entry[i] && entry[i] != '=' && i < keylen) i++;
   return i == keylen && entry[i] == '=';
+}
+
+static void free_envp_upto(char **envp, size_t n) {
+  if (!envp) return;
+  for (size_t i = 0; i < n; i++) free(envp[i]);
+  free(envp);
 }
 
 /* Build the child environment: a copy of `environ` with each modification
@@ -89,7 +110,7 @@ static char **build_envp(b_lean_obj_arg mods) {
   size_t n = 0;
   for (size_t i = 0; i < nenv; i++) {
     envp[n] = strdup(environ[i]);
-    if (!envp[n]) { free(envp); return NULL; }
+    if (!envp[n]) { free_envp_upto(envp, n); return NULL; }
     n++;
   }
   for (size_t m = 0; m < lean_array_size(mods); m++) {
@@ -113,7 +134,7 @@ static char **build_envp(b_lean_obj_arg mods) {
       for (size_t i = 0; i < n; i++) {
         if (key_matches(envp[i], mod, keylen)) {
           char *copy = strdup(mod);
-          if (!copy) { for (size_t j = 0; j < n; j++) free(envp[j]); free(envp); return NULL; }
+          if (!copy) { free_envp_upto(envp, n); return NULL; }
           free(envp[i]);
           envp[i] = copy;
           replaced = 1;
@@ -122,7 +143,7 @@ static char **build_envp(b_lean_obj_arg mods) {
       }
       if (!replaced) {
         envp[n] = strdup(mod);
-        if (!envp[n]) { for (size_t j = 0; j < n; j++) free(envp[j]); free(envp); return NULL; }
+        if (!envp[n]) { free_envp_upto(envp, n); return NULL; }
         n++;
       }
     }
@@ -144,12 +165,26 @@ static int add_chdir(posix_spawn_file_actions_t *actions, const char *cwd) {
   return posix_spawn_file_actions_addchdir_np(actions, cwd);
 }
 
+/* Record the first spawn-API error; later calls still run so cleanup and
+ * diagnostics stay simple, but the first failure wins. */
+static void note_rc(int *rc, int v) {
+  if (*rc == 0 && v != 0) *rc = v;
+}
+
+/* Close a pipe fd in the child only when it is a real, non-standard fd:
+ * absent streams are -1 (closing one is an error) and fds 0..2 are the
+ * standard streams the child must keep. */
+static void add_close_if_any(posix_spawn_file_actions_t *actions, int *rc, int fd) {
+  if (fd > 2) note_rc(rc, posix_spawn_file_actions_addclose(actions, fd));
+}
+
 /*
  * benitoite_spawn_pgrp(cmd, argv, cwd, env_mods, has_stdin) : IO UInt64
- * Spawns `cmd` (PATH-searched like `execvp`) with `argv` (without argv[0]),
- * in `cwd` (empty means inherit), with the environment modifications, and
- * with stdin from a pipe (when has_stdin != 0) or /dev/null, and stdout and
- * stderr to pipes. Returns the child handle, or an IO error.
+ * Spawns `cmd` (searched in the child's PATH when it contains no slash)
+ * with `argv` (without argv[0]), in `cwd` (empty means inherit), with the
+ * environment modifications, and with stdin from a pipe (when has_stdin
+ * != 0) or /dev/null, and stdout and stderr to pipes. Returns the child
+ * handle, or an IO error.
  */
 lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
                                   b_lean_obj_arg cwd, b_lean_obj_arg env_mods,
@@ -176,29 +211,43 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
 
   if (make_pipe(outpipe) != 0 || make_pipe(errpipe) != 0 ||
       (has_stdin && make_pipe(inpipe) != 0)) {
-    rc = errno;
+    rc = errno ? errno : EIO;
     goto fail_early;
   }
 
-  posix_spawn_file_actions_init(&actions);
-  posix_spawnattr_init(&attr);
-  posix_spawnattr_setpgroup(&attr, 0);
-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-  rc = add_chdir(&actions, cwd_s);
+  note_rc(&rc, posix_spawn_file_actions_init(&actions));
+  note_rc(&rc, posix_spawnattr_init(&attr));
+  if (rc == 0) {
+    sigset_t empty;
+    sigemptyset(&empty);
+    note_rc(&rc, posix_spawnattr_setpgroup(&attr, 0));
+    /* CLOEXEC_DEFAULT (macOS) closes inherited pipe fds in the child even
+     * if they were created after the last `fcntl`; SETSIGMASK/SETSIGDEF
+     * with empty sets give the child the default signal mask and
+     * dispositions instead of the parent's. */
+    int flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+#if defined(__APPLE__)
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+    note_rc(&rc, posix_spawnattr_setflags(&attr, (short)flags));
+    note_rc(&rc, posix_spawnattr_setsigmask(&attr, &empty));
+    note_rc(&rc, posix_spawnattr_setsigdefault(&attr, &empty));
+  }
+  if (rc == 0) note_rc(&rc, add_chdir(&actions, cwd_s));
   if (rc == 0) {
     if (has_stdin) {
-      posix_spawn_file_actions_adddup2(&actions, inpipe[0], 0);
+      note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, inpipe[0], 0));
     } else {
-      posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+      note_rc(&rc, posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0));
     }
-    posix_spawn_file_actions_adddup2(&actions, outpipe[1], 1);
-    posix_spawn_file_actions_adddup2(&actions, errpipe[1], 2);
-    posix_spawn_file_actions_addclose(&actions, inpipe[0]);
-    posix_spawn_file_actions_addclose(&actions, inpipe[1]);
-    posix_spawn_file_actions_addclose(&actions, outpipe[0]);
-    posix_spawn_file_actions_addclose(&actions, outpipe[1]);
-    posix_spawn_file_actions_addclose(&actions, errpipe[0]);
-    posix_spawn_file_actions_addclose(&actions, errpipe[1]);
+    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, outpipe[1], 1));
+    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, errpipe[1], 2));
+    add_close_if_any(&actions, &rc, inpipe[0]);
+    add_close_if_any(&actions, &rc, inpipe[1]);
+    add_close_if_any(&actions, &rc, outpipe[0]);
+    add_close_if_any(&actions, &rc, outpipe[1]);
+    add_close_if_any(&actions, &rc, errpipe[0]);
+    add_close_if_any(&actions, &rc, errpipe[1]);
   }
 
   child = malloc(sizeof(benitoite_child_t));
@@ -206,11 +255,48 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
 
   if (rc == 0) {
     pid_t pid = 0;
-    rc = posix_spawnp(&pid, cmd_s, &actions, &attr, args, envp);
+    if (strchr(cmd_s, '/') != NULL) {
+      rc = posix_spawn(&pid, cmd_s, &actions, &attr, args, envp);
+    } else {
+      /* Search the child's PATH: `posix_spawnp` would use the parent's. */
+      const char *child_path = NULL;
+      for (size_t i = 0; envp[i]; i++) {
+        if (key_matches(envp[i], "PATH", 4)) { child_path = envp[i] + 5; break; }
+      }
+      if (!child_path) {
+        rc = posix_spawnp(&pid, cmd_s, &actions, &attr, args, envp);
+      } else {
+        rc = ENOENT;
+        const char *p = child_path;
+        for (;;) {
+          const char *colon = strchr(p, ':');
+          size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
+          char cand[4096];
+          int w;
+          if (dlen == 0) {
+            w = snprintf(cand, sizeof(cand), "./%s", cmd_s);
+          } else {
+            w = snprintf(cand, sizeof(cand), "%.*s/%s", (int)dlen, p, cmd_s);
+          }
+          if (w >= 0 && (size_t)w < sizeof(cand)) {
+            pid_t cand_pid = 0;
+            int crc = posix_spawn(&cand_pid, cand, &actions, &attr, args, envp);
+            if (crc == 0) { pid = cand_pid; rc = 0; break; }
+            rc = crc;
+            if (crc != ENOENT && crc != ENOTDIR) break;
+          } else {
+            rc = ENAMETOOLONG;
+            break;
+          }
+          if (!colon) break;
+          p = colon + 1;
+        }
+      }
+    }
     if (rc == 0) child->pid = pid;
   }
-  posix_spawn_file_actions_destroy(&actions);
-  posix_spawnattr_destroy(&attr);
+  note_rc(&rc, posix_spawn_file_actions_destroy(&actions));
+  note_rc(&rc, posix_spawnattr_destroy(&attr));
 
   if (rc != 0) {
     snprintf(errbuf, sizeof(errbuf), "failed to spawn '%s': %s", cmd_s, strerror(rc));
@@ -278,15 +364,37 @@ lean_obj_res benitoite_free_child(uint64_t h, lean_obj_arg w_or_s) {
 }
 
 /*
+ * benitoite_wait_exited(pid) : IO UInt32
+ * Blocks until the child exits, WITHOUT reaping it (`waitid` with
+ * `WEXITED | WNOWAIT`): the child remains a zombie whose pid stays
+ * reserved, so no other process can reuse the pid (or the process-group
+ * id) while the caller stops its watcher and sweeps the group. Returns 1
+ * when the exit was observed, 0 on error.
+ */
+lean_obj_res benitoite_wait_exited(uint32_t pid, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  siginfo_t si;
+  memset(&si, 0, sizeof(si));
+  int r;
+  do {
+    r = waitid(P_PID, (pid_t)pid, &si, WEXITED | WNOWAIT);
+  } while (r == -1 && errno == EINTR);
+  return io_u32(r == 0 ? 1u : 0u);
+}
+
+/*
  * benitoite_wait4_rusage(pid) : IO String
  * Blocks until the child exits, then returns "<exitCode>:<peakRssBytes>"
  * (exitCode is 128+signal when killed by a signal), or "error:<errno>".
  * Peak RSS comes from `wait4`'s rusage: bytes on macOS, KiB on Linux.
+ * This call reaps the child; use `benitoite_wait_exited` first when the
+ * caller must finish its watcher before reaping.
  */
 lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
   int status = 0;
   struct rusage ru;
+  memset(&ru, 0, sizeof(ru));
   pid_t r;
   do {
     r = wait4((pid_t)pid, &status, 0, &ru);
@@ -306,6 +414,7 @@ lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
 #else
   peak = (unsigned long long)ru.ru_maxrss * 1024ULL;
 #endif
+  if (ru.ru_maxrss < 0) peak = 0;
   char buf[96];
   snprintf(buf, sizeof(buf), "%d:%llu", code, peak);
   return io_str(buf);
@@ -319,18 +428,47 @@ lean_obj_res benitoite_kill_pgrp(uint32_t pid, lean_obj_arg w_or_s) {
   return io_u32(errno == ESRCH ? 1 : 0);
 }
 
-/* benitoite_read_all(fd) : IO String (reads until EOF; a non-EINTR read
- * error ends the read with whatever was gathered) */
+/* Strict UTF-8 validation (rejects overlong forms, surrogates, truncated
+ * sequences, and code points above U+10FFFF), so captured output is
+ * checked exactly like the previous `Handle.readToEnd` checked it. */
+static int valid_utf8(const unsigned char *s, size_t len) {
+  size_t i = 0;
+  while (i < len) {
+    unsigned char c = s[i];
+    if (c < 0x80) { i++; continue; }
+    uint32_t cp;
+    size_t need;
+    if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; need = 1; if (cp < 2) return 0; }
+    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; need = 2; }
+    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; need = 3; }
+    else return 0;
+    if (i + need >= len) return 0;
+    for (size_t j = 1; j <= need; j++) {
+      unsigned char cc = s[i + j];
+      if ((cc & 0xC0) != 0x80) return 0;
+      cp = (cp << 6) | (cc & 0x3F);
+    }
+    if (need == 2 && cp < 0x800) return 0;
+    if (need == 3 && cp < 0x10000) return 0;
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+    i += need + 1;
+  }
+  return 1;
+}
+
+/* benitoite_read_all(fd) : IO String (reads until EOF). Allocation and
+ * read failures, and invalid UTF-8, are IO errors: a truncated or
+ * repaired capture must never be compared as if it were the output. */
 lean_obj_res benitoite_read_all(uint32_t fd, lean_obj_arg w_or_s) {
   (void)w_or_s;
   size_t cap = 16384, len = 0;
   char *buf = malloc(cap);
-  if (!buf) return io_str("");
+  if (!buf) return io_error("failed to allocate capture buffer");
   for (;;) {
     if (len == cap) {
       size_t ncap = cap * 2;
       char *nbuf = realloc(buf, ncap);
-      if (!nbuf) break;
+      if (!nbuf) { free(buf); return io_error("failed to grow capture buffer"); }
       buf = nbuf;
       cap = ncap;
     }
@@ -342,19 +480,30 @@ lean_obj_res benitoite_read_all(uint32_t fd, lean_obj_arg w_or_s) {
     } else if (errno == EINTR) {
       continue;
     } else {
-      break;
+      int e = errno;
+      free(buf);
+      char msg[128];
+      snprintf(msg, sizeof(msg), "failed to read captured output: %s", strerror(e));
+      return io_error(msg);
     }
+  }
+  if (!valid_utf8((const unsigned char *)buf, len)) {
+    free(buf);
+    return io_error("captured output is not valid UTF-8");
   }
   lean_obj_res s = lean_mk_string_from_bytes(buf, len);
   free(buf);
   return lean_io_result_mk_ok(s);
 }
 
-/* benitoite_write_all(fd, data) : IO UInt32 (1 on success, 0 on error) */
+/* benitoite_write_all(fd, data) : IO UInt32 (1 on success, 0 on error).
+ * `lean_string_size` includes the terminating NUL, which is not part of
+ * the data and must not be written. */
 lean_obj_res benitoite_write_all(uint32_t fd, b_lean_obj_arg data, lean_obj_arg w_or_s) {
   (void)w_or_s;
   const char *s = lean_string_cstr(data);
-  size_t left = lean_string_size(data);
+  size_t total = lean_string_size(data);
+  size_t left = total > 0 ? total - 1 : 0;
   const char *p = s;
   while (left > 0) {
     ssize_t nw = write((int)fd, p, left);

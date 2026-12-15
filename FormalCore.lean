@@ -4,4 +4,6 @@ import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
 import FormalCore.Repo.ImportClosure
 import FormalCore.Sys.Fs
+import FormalCore.Sys.ProcessExec
+import FormalCore.Sys.ProcessMonitor
 import FormalCore.Sys.Process

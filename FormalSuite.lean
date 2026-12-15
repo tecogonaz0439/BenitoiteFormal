@@ -9,3 +9,4 @@ import FormalSuite.Interval.Vm
 import FormalSuite.Tests.ExchangeCore
 import FormalSuite.Tests.IntervalTests
 import FormalSuite.Tests.MiscTests
+import FormalSuite.Tests.TestAll

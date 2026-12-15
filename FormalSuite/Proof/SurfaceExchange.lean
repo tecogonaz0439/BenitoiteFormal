@@ -15,7 +15,7 @@ import Std.Data.HashMap
 import FormalCore.Json.Strict
 import FormalCore.Crypto.Sha256
 import FormalCore.Repo.Roots
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
 import FormalSuite.Exchange.P1Scope
 import FormalSuite.Exchange.Expectations
 import FormalSuite.Proof.SurfaceAll
@@ -68,7 +68,7 @@ def makeArtifactRef (baseDir filePath : System.FilePath) : IO Json := do
 
 private def runCmdChecked (exe : System.FilePath) (args : Array String) (logPath : System.FilePath)
     (timeoutSec : Nat := 60) : IO (Nat × String × String) := do
-  let res ← runManaged {
+  let res ← runTimed {
     cmd := exe.toString
     args := args
     timeoutSec := some timeoutSec

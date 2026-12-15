@@ -13,7 +13,8 @@ import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
 import FormalCore.Repo.ImportClosure
 import FormalCore.Sys.Fs
-import FormalCore.Sys.Process
+import FormalCore.Sys.ProcessExec
+import FormalCore.Sys.ProcessMonitor
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
@@ -32,6 +33,7 @@ open FormalCore.Repo.Roots
 open FormalCore.Repo.ImportClosure
 open FormalCore.Sys.Fs
 open FormalCore.Sys.Process
+open FormalCore.Sys.ProcessMonitor
 open FormalPlan.Types
 open FormalPlan.Catalog
 
@@ -424,8 +426,11 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   let mut requiredClosureBuilds : Array ClosureBuildReq := #[]
   let mut sourceChecks : Array SourceClosureCheck := #[]
   let mut seenTools : Std.HashMap String Unit := {}
-  -- Add a semantic tool whose root modules exist under this formal root
-  -- (synthetic roots in unit tests may not contain the real tool modules).
+  -- Add a semantic tool whose root modules exist under this formal root.
+  -- Synthetic roots in unit tests may not contain the real tool modules
+  -- and are skipped silently; on the real root (where `FormalPlan/Main.lean`
+  -- exists) a missing root module is an error, never a silent key hole.
+  let isRealFormalRoot ← (roots.formal / "FormalPlan" / "Main.lean").pathExists
   let addSemanticTool (tName : String) (rootMods : List String)
       (tools : Array ToolIdentity) (seen : Std.HashMap String Unit) :
       IO (Array ToolIdentity × Std.HashMap String Unit) := do
@@ -435,6 +440,8 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
         let (_, fps) ← cachedLeanClosure rootMods []
         return (tools.push { name := tName, sourceDigest := semanticDigestOfFingerprints fps },
           seen.insert tName ())
+      else if isRealFormalRoot then
+        throw (IO.userError s!"semantic tool '{tName}': root module file missing under {roots.formal} ({String.intercalate ", " rootMods})")
     return (tools, seen)
   let (tools1, seen1) ← addSemanticTool "lean:result-eval" ["FormalPlan.ResultEval"] tools seenTools
   tools := tools1; seenTools := seen1
@@ -647,9 +654,37 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     spec.category == "rust-check" ||
     spec.cwdRole == "processor" ||
     spec.requiredRustBins.any (fun r => r.toolName == "benitoite-cli" || r.toolName == "answer_proof_queries")
+  -- StageSpec -> key mapping (audited): `name` -> stage; requiredLeanBins /
+  -- producesLeanBin / leanAuditFile / extraLeanModules -> tools closures;
+  -- requiredRustBins / producesRustBin / usesRustWorkspace -> rust tools;
+  -- bundleInputs / formalInputs / processorInputs / dynamicEvidenceInputs /
+  -- dynamicSharedInputs -> inputs; upstreamArtifactSpec(s) -> config
+  -- upstream digests; exportEnv / cargoTargetSubdir / verifyCargoTests /
+  -- verifyLeanBuild / cmdTemplate / cwdRole -> config; argsTemplate ->
+  -- config `args` with passProofArgs expanded ($PER_CASE_TIMEOUT stays
+  -- symbolic: per-case timeouts are limits, outside keys by design);
+  -- rustCheckAuditTarget -> config; usesProofConfig -> proofConfig in
+  -- config. Deliberately outside the key: category (its effects are the
+  -- isolation flag above and the sharding path in buildPlan), memoryClass
+  -- and the numeric limits (resource limits live in limits.json),
+  -- dependsOn (ordering only; artifact flow is keyed via upstream
+  -- digests), requiresLeanBuild / producesLeanBuild (machine-local receipt
+  -- bookkeeping; the closures they guard are keyed via leanAuditFile /
+  -- extraLeanModules), and extraFormalData beyond the closures taking it.
+  let keyArgs : Array String := (spec.argsTemplate ++
+    (if spec.passProofArgs then
+      ["--proof-steps", toString proofCfg.proofSteps,
+       "--proof-multiplier", toString proofCfg.proofMultiplier,
+       "--max-rounds", toString proofCfg.maxRounds]
+    else [])).toArray
+  let rustAuditCfg : Json := match spec.rustCheckAuditTarget with
+    | none => Json.null
+    | some (m, r) => Json.arr #[toJson m, toJson r]
   let launchCfg : List (String × Json) := [
     ("cmdTemplate", toJson spec.cmdTemplate),
-    ("argsTemplate", toJson spec.argsTemplate),
+    ("args", toJson keyArgs),
+    ("passProofArgs", toJson spec.passProofArgs),
+    ("rustCheckAuditTarget", rustAuditCfg),
     ("cwdRole", toJson spec.cwdRole),
     ("exportEnv", Json.arr (spec.exportEnv.map (fun (k, v) => Json.arr #[toJson k, toJson v])).toArray),
     ("cargoTargetSubdir", toJson spec.cargoTargetSubdir),
@@ -661,7 +696,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     if spec.usesProofConfig then launchCfg ++ [("proofConfig", toJson proofCfg)] else launchCfg
   )
   let key : TaskKey := ({
-    schemaVersion := 2
+    schemaVersion := 3
     stage := spec.name
     itemKey := Json.null
     inputs := inputs
@@ -669,14 +704,8 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     config := cfgJson
   } : TaskKey).normalize
   let digest := key.digest
-  let mut finalArgs := (spec.argsTemplate.map fun a =>
-    a.replace "$PER_CASE_TIMEOUT" (toString limitsCfg.perCaseTimeoutSec)).toArray
-  if spec.passProofArgs then
-    finalArgs := finalArgs ++ #[
-      "--proof-steps", toString proofCfg.proofSteps,
-      "--proof-multiplier", toString proofCfg.proofMultiplier,
-      "--max-rounds", toString proofCfg.maxRounds
-    ]
+  let finalArgs := keyArgs.map fun a =>
+    a.replace "$PER_CASE_TIMEOUT" (toString limitsCfg.perCaseTimeoutSec)
   let neverReuse := isNonReusableStage spec
   return {
     id := s!"{spec.name}-0000"
@@ -769,7 +798,7 @@ def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
     if shardStdlib then shardRows := shardRows ++ stdlibRows.extract first last
     let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
     let key : TaskKey := ({
-      schemaVersion := 2
+      schemaVersion := 3
       stage := spec.name
       itemKey := itemKey
       inputs := sidecarInputs ++ headerInputs ++ shardRows
@@ -812,7 +841,7 @@ def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (sp
     let last := min totalInputs (first + step)
     let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
     let key : TaskKey := ({
-      schemaVersion := 2
+      schemaVersion := 3
       stage := spec.name
       itemKey := itemKey
       inputs := baseTask.taskKey.inputs
@@ -834,23 +863,81 @@ def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (sp
   return tasks
 
 /--
-Verify `<bundleDir>/bundle-manifest.json` against the current processor workspace source closure,
-optional formal generator closure (`formalGeneratorDigest`), and on-disk bundle files.
-Returns `(manifest, canonicalManifestDigest)`.
+Freshness key of one bundle export stage: its launch configuration as
+`prepareBundle` runs it (command/args templates with placeholders kept
+symbolic, export environment, Cargo target subdir, workspace use, the
+Cargo-output verification flag, working-directory role) plus the semantic
+closures of the Lean tools the stage runs. Editing the monitor, the
+store, the plan builder, or another stage's catalog entry does not change
+an export key, so such edits never force a bundle rebuild; editing the
+export stage itself (or its tool) does. The processor workspace is bound
+separately by `BundleManifest.processorSourceDigest`.
+-/
+def exportStageKey (roots : RepoRoots) (spec : StageSpec) : IO String := do
+  let mut tools : Array Json := #[]
+  for bin in spec.requiredLeanBins do
+    let semDigest ← match bin.semanticRootModules with
+      | some semRoots =>
+        let (_, fps) ← leanSourceClosure roots.formal semRoots spec.extraFormalData
+        pure (semanticDigestOfFingerprints fps)
+      | none =>
+        let (_, fps) ← leanSourceClosure roots.formal bin.rootModules spec.extraFormalData
+        pure (semanticDigestOfFingerprints fps)
+    tools := tools.push (Json.mkObj [
+      ("name", toJson s!"lean:{bin.toolName}"),
+      ("sourceDigest", toJson semDigest)])
+  pure (canonicalSha256 (Json.mkObj [
+    ("stage", toJson spec.name),
+    ("cmdTemplate", toJson spec.cmdTemplate),
+    ("argsTemplate", toJson spec.argsTemplate),
+    ("cwdRole", toJson spec.cwdRole),
+    ("exportEnv", Json.arr (spec.exportEnv.map (fun (k, v) => Json.arr #[toJson k, toJson v])).toArray),
+    ("cargoTargetSubdir", toJson spec.cargoTargetSubdir),
+    ("verifyCargoTests", toJson spec.verifyCargoTests),
+    ("usesRustWorkspace", toJson spec.usesRustWorkspace),
+    ("tools", Json.arr tools)
+  ]))
+
+/-- The current freshness keys of all export stages, by stage name. -/
+def currentExportKeys (roots : RepoRoots) : IO (Std.HashMap String String) := do
+  let mut m : Std.HashMap String String := {}
+  for spec in exportStages do
+    m := m.insert spec.name (← exportStageKey roots spec)
+  return m
+
+/--
+Verify `<bundleDir>/bundle-manifest.json` against the current processor
+workspace source closure, the current per-export-stage freshness keys
+(when supplied), and on-disk bundle files. Returns `(manifest,
+canonicalManifestDigest)`.
 -/
 def verifyBundleManifest (bundleDir : System.FilePath) (expectedProcessorSourceDigest : String)
-    (expectedFormalGeneratorDigest? : Option String := none) :
+    (expectedExportKeys? : Option (Std.HashMap String String) := none) :
     IO (BundleManifest × String) := do
   let manifestPath := bundleDir / "bundle-manifest.json"
   if !(← manifestPath.pathExists) then
     throw (IO.userError s!"bundle-manifest.json not found in {bundleDir}; run 'formalPlan prepare' first")
   let j ← readFileStrict manifestPath
   let manifest : BundleManifest ← IO.ofExcept (fromJson? j)
+  if manifest.schemaVersion != 4 then
+    throw (IO.userError s!"bundle-manifest.json in {bundleDir} has schemaVersion {manifest.schemaVersion}; re-run 'formalPlan prepare'")
   if manifest.processorSourceDigest != expectedProcessorSourceDigest then
     throw (IO.userError s!"bundle '{bundleDir}' processorSourceDigest mismatch: bundle has {manifest.processorSourceDigest}, current processor workspace has {expectedProcessorSourceDigest}; re-run 'formalPlan prepare'")
-  if let some expGen := expectedFormalGeneratorDigest? then
-    if manifest.formalGeneratorDigest != expGen then
-      throw (IO.userError s!"bundle '{bundleDir}' formalGeneratorDigest mismatch: bundle has '{manifest.formalGeneratorDigest}', current formal generator has '{expGen}'; re-run 'formalPlan prepare'")
+  if let some expected := expectedExportKeys? then
+    for e in manifest.exports do
+      match manifest.exportKeys.find? (·.stage == e) with
+      | none =>
+        throw (IO.userError s!"bundle '{bundleDir}' has no export key for export stage '{e}'; re-run 'formalPlan prepare'")
+      | some entry =>
+        match expected[e]? with
+        | none =>
+          throw (IO.userError s!"bundle '{bundleDir}' records unknown export stage '{e}'")
+        | some cur =>
+          if entry.key != cur then
+            throw (IO.userError s!"bundle '{bundleDir}' export stage '{e}' freshness key mismatch: bundle has '{entry.key}', current export stage has '{cur}'; re-run 'formalPlan prepare'")
+    for entry in manifest.exportKeys do
+      if !manifest.exports.contains entry.stage then
+        throw (IO.userError s!"bundle '{bundleDir}' has an export key for stage '{entry.stage}' that is not in its exports list")
   if manifest.files.isEmpty then
     throw (IO.userError s!"bundle-manifest.json in {bundleDir} lists 0 files")
   for entry in manifest.files do
@@ -880,8 +967,6 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
     | none => pure none
   let prov ← captureProvenance roots
   let limitsCfg ← loadLimitsConfig roots.formal
-  -- Narrow generator closure to export-relevant modules (`Generators` + `Prepare`), excluding `SelfTest`
-  let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
   let (lbDigest, lbFps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
   let cachedLeanBuild := some (lbDigest, lbFps.map (·.relPath))
   let mut procDigest? : Option String := none
@@ -891,7 +976,8 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
     let (rDig, _) ← rustWorkspaceClosure roots.processor
     procDigest? := some rDig
     if let some bDir := absBundle? then
-      let (man, mDig) ← verifyBundleManifest bDir rDig (some formalGenDigest)
+      let exportKeysNow ← currentExportKeys roots
+      let (man, mDig) ← verifyBundleManifest bDir rDig (some exportKeysNow)
       if profile == "full" then
         let reqExports := exportStages.map (·.name)
         let missingExports := reqExports.filter (fun e => !man.exports.contains e)
@@ -1017,8 +1103,8 @@ private def parseStandardCaptureDir (stdout : String) : Except String String := 
   return found[0]!
 
 /-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
-    binding the resulting bundle to the current processor workspace source closure and formal
-    generator closure. When `bundleDir` lies outside `roots.processor/target/`, requires
+    binding the resulting bundle to the current processor workspace source closure and one
+    freshness key per export stage. When `bundleDir` lies outside `roots.processor/target/`, requires
     `allowProcessorTargetStaging := true` and stages an isolated processor worktree inside
     `bundleDir/.prepare-worktree` (removed in `finally`) so `roots.processor/target/` is never
     modified. Handles all 12 export stages including `standard-capture`, `desugar-export`
@@ -1042,7 +1128,9 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     throw (IO.userError s!"no export stages matched: {onlyStages}")
   let limitsCfg ← loadLimitsConfig roots.formal
   let (procSourceDigest, procFps) ← rustWorkspaceClosure roots.processor
-  let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
+  let exportKeysBefore : Array ExportKeyEntry ←
+    targets.toArray.mapM (fun spec => do
+      pure ({ stage := spec.name, key := (← exportStageKey roots spec) } : ExportKeyEntry))
   let envCargoTarget ← IO.getEnv "CARGO_TARGET_DIR"
   let cargoBase : System.FilePath ←
     match cargoTargetDir, envCargoTarget with
@@ -1154,24 +1242,81 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
   let (procSourceAfter, _) ← rustWorkspaceClosure roots.processor
   if procSourceAfter != procSourceDigest then
     throw (IO.userError s!"prepare aborted: processor workspace source closure changed during export ({procSourceDigest} -> {procSourceAfter})")
-  let (formalGenAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
-  if formalGenAfter != formalGenDigest then
-    throw (IO.userError s!"prepare aborted: formal generator source closure changed during export ({formalGenDigest} -> {formalGenAfter})")
-  -- Write bundle manifest binding all non-log exported files to processorSourceDigest + formalGeneratorDigest
+  let exportKeysAfter : Array ExportKeyEntry ←
+    targets.toArray.mapM (fun spec => do
+      pure ({ stage := spec.name, key := (← exportStageKey roots spec) } : ExportKeyEntry))
+  if exportKeysAfter != exportKeysBefore then
+    throw (IO.userError "prepare aborted: an export stage freshness key changed during export")
+  -- Write bundle manifest binding all non-log exported files to the
+  -- processor source closure and the per-export-stage freshness keys.
   let entries ← hashTree absBundle
   let filtered := entries.filter fun (rel, _, _) =>
     !rel.startsWith "logs/" && rel != "bundle-manifest.json"
   let artifactEntries : Array ArtifactEntry := filtered.map fun (rel, sz, sha) =>
     { path := rel, bytes := sz, sha256 := sha }
   let manifest : BundleManifest := {
-    schemaVersion := 3
+    schemaVersion := 4
     processorSourceDigest := procSourceDigest
-    formalGeneratorDigest := formalGenDigest
     cargoFeatures := "formal-exchange"
     exportTestOptLevel := "1"
     exports := completedExports
+    exportKeys := exportKeysBefore.filter (fun e => completedExports.contains e.stage)
     files := artifactEntries
   }
   writePretty (absBundle / "bundle-manifest.json") (toJson manifest)
+
+
+private def cliGetOpt (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
+private def cliHasFlag (args : List String) (flag : String) : Bool :=
+  args.contains flag
+
+private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
+  let rec go : List String → List String
+    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
+    | _ => []
+  go args
+
+private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
+  match cliGetOpt args flag with
+  | some p => toAbsPath (System.FilePath.mk p)
+  | none => throw (IO.userError s!"missing {flag}")
+
+private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
+  match cliGetOpt args flag with
+  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
+  | none => pure none
+
+private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match cliGetOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+private def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
+  let binDir := roots.formal / ".lake" / "build" / "bin"
+  return (binDir / "formalPlan", binDir / "formalSuite")
+
+/-- `check-build` command entry point. -/
+def cliMain (cmd : String) (args : List String) : IO UInt32 := do
+  match cmd with
+  | "check-build" =>
+    match args with
+    | [] =>
+      let formalRoot ← resolveFormalRoot
+      checkBuild formalRoot
+    | extra :: _ =>
+      throw (IO.userError s!"check-build: unexpected argument '{extra}' (check-build takes no arguments)")
+  | _ => throw (IO.userError s!"unknown prepare command: {cmd}")
 
 end FormalPlan.Prepare

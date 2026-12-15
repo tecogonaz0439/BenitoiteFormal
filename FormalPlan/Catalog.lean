@@ -148,6 +148,68 @@ def binFormalPlanRetryBundle : LeanBinRef :=
 def binFormalSuite : LeanBinRef :=
   { toolName := "formalSuite", binaryTemplate := "$SUITE", rootModules := ["FormalSuite.Main"] }
 
+/-- `formalSuite` per-subcommand semantic roots: each stage carries only
+    the closure of the module implementing the subcommand it runs. -/
+def binFormalSuiteExchange : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.ExchangeCore"] }
+
+def binFormalSuiteIntervalTests : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.IntervalTests"] }
+
+def binFormalSuiteProof : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Proof.Suite"] }
+
+def binFormalSuiteMisc : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.MiscTests"] }
+
+def binFormalSuiteHarness : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Harness"] }
+
+def binFormalSuiteIntervalVm : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Interval.Vm"] }
+
+def binFormalSuiteSurfaceAll : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Proof.SurfacePart"] }
+
+def binFormalSuiteGroup3Standalone : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.Group3Standalone"] }
+
+def binFormalSuiteP1Scope : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.P1Scope"] }
+
+def binFormalSuiteGroup3Programs : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.Group3Programs"] }
+
+def binFormalSuiteGroup4Range : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.Group4Range"] }
+
+def binFormalSuiteRangeSources : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.RangeSources"] }
+
+def binFormalSuiteNamedFinal : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.NamedFinal"] }
+
+def binFormalSuiteGroup4Proof : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Proof.Group4Proof"] }
+
+def binFormalSuiteCollect : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Interval.Collect"] }
+
+def binFormalSuiteStage : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Interval.Stage"] }
+
+def binFormalSuiteManifest : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Interval.Manifest"] }
+
+def binFormalSuiteIndependentA : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.IndependentGroupA"] }
+
+def binFormalSuiteIndependentB : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.IndependentGroupB"] }
+
+def binFormalSuiteIndependentC : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.IndependentGroupC"] }
+
 def binCoverageDiff : LeanBinRef :=
   { toolName := "coverageDiff", binaryTemplate := "$FORMAL/.lake/build/bin/coverageDiff", rootModules := ["CoverageDiff.Main"] }
 
@@ -370,7 +432,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "exchange-tests", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteExchange],
     formalInputs := [
       "tests/named-exchange", "tests/batch2-exchange", "tests/batch3-exchange",
       "tests/batch4-exchange", "tests/batch5-exchange", "tests/extensible-exchange",
@@ -381,13 +443,13 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "interval-independent", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteIntervalTests],
     cmdTemplate := "$SUITE",
     argsTemplate := ["interval-tests", "--output", "$OUT/interval-tests.json"],
     cwdRole := "formal" },
   { name := "proof-independent", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteProof],
     formalInputs := ["tests/named-exchange"],
     usesProofConfig := true,
     cmdTemplate := "$SUITE",
@@ -395,7 +457,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "misc-independent", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteMisc],
     formalInputs := ["tests/resource_trace_v1", "tests/range-known-differences"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["misc-tests", "--output", "$OUT/misc-tests.json"],
@@ -462,7 +524,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "processor" },
   { name := "coverage-total", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-coverageDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageDiff],
+    requiredLeanBins := [binFormalSuiteHarness, binCoverageDiff],
     bundleInputs := ["coverage-source/named-all-corpus.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["coverage-check", "--corpus", "$SANDBOX/coverage-source/named-all-corpus.json",
@@ -470,7 +532,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "formal" },
   { name := "coverage-view-total", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-coverageDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageDiff],
+    requiredLeanBins := [binFormalSuiteHarness, binCoverageDiff],
     bundleInputs := ["coverage-source/future-corpus.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["coverage-check", "--corpus", "$SANDBOX/coverage-source/future-corpus.json",
@@ -478,7 +540,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "formal" },
   { name := "coverage", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-coverageDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageDiff],
+    requiredLeanBins := [binFormalSuiteHarness, binCoverageDiff],
     bundleInputs := ["coverage-source/named-all-corpus.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["coverage-shard", "--stage", "coverage", "--corpus", "$SANDBOX/coverage-source/named-all-corpus.json",
@@ -486,7 +548,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "coverage-views", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-coverageDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageDiff],
+    requiredLeanBins := [binFormalSuiteHarness, binCoverageDiff],
     bundleInputs := ["coverage-source/future-corpus.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["coverage-shard", "--stage", "coverage-views", "--corpus", "$SANDBOX/coverage-source/future-corpus.json",
@@ -510,7 +572,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "formal" },
   { name := "interval-vm", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-intervalDiff", "build-cli"],
-    requiredLeanBins := [binFormalSuite, binIntervalDiff],
+    requiredLeanBins := [binFormalSuiteIntervalVm, binIntervalDiff],
     requiredRustBins := [binCli],
     bundleInputs := ["interval/vm"],
     cmdTemplate := "$SUITE",
@@ -518,7 +580,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "surface-all", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-surfaceCheckAll", "build-surfaceCheck", "proof-rust-build"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheckAll, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteSurfaceAll, binSurfaceCheckAll, binSurfaceCheck],
     requiredRustBins := [binAnswerer],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
@@ -543,7 +605,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "entry-acceptance", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck", "proof-rust-build"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binSurfaceCheck],
     requiredRustBins := [binAnswerer],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
     processorInputs := [
@@ -565,14 +627,14 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "resource-compare", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteMisc],
     bundleInputs := ["desugar/resource-trace"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["resource-trace", "--traces", "$SANDBOX/desugar/resource-trace", "--output", "$OUT/report.json"],
     cwdRole := "sandbox" },
   { name := "result-annotations", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binSurfaceCheck],
     bundleInputs := [
       "desugar/annotation-rejections-corpus.json",
       "desugar/annotation-rejections-builtins.json",
@@ -583,7 +645,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "named-accessor-range", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binSurfaceCheck],
     bundleInputs := [
       "desugar/request-in-corpus.json", "desugar/request-in-builtins.json", "desugar/request-in-stdlib.json",
       "desugar/effects-corpus.json", "desugar/effects-builtins.json", "desugar/effects-stdlib.json",
@@ -594,28 +656,28 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "refinement-plain", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binDesugarDiff],
     bundleInputs := ["desugar/refinement-check-core"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["refinement-plain", "--exports", "$SANDBOX/desugar/refinement-check-core", "--work", "$OUT/work", "--output", "$OUT/refinement-plain.json"],
     cwdRole := "sandbox" },
   { name := "at-entry", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binDesugarDiff, binSurfaceCheck],
     bundleInputs := ["desugar/at-entry"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["at-check", "--exports", "$SANDBOX/desugar/at-entry", "--work", "$OUT", "--self-test", "--output", "$OUT/at-entry.json"],
     cwdRole := "sandbox" },
   { name := "at-runtime", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binDesugarDiff, binSurfaceCheck],
     bundleInputs := ["desugar/at-runtime"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["at-check", "--exports", "$SANDBOX/desugar/at-runtime", "--work", "$OUT", "--output", "$OUT/at-runtime.json"],
     cwdRole := "sandbox" },
   { name := "batch5", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteGroup3Standalone, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/batch5-exchange"],
     bundleInputs := ["desugar/batch5"],
     cmdTemplate := "$SUITE",
@@ -623,7 +685,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "p1-scope", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteP1Scope],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "exchange/desugar_export/exchange-manifest.json",
@@ -658,7 +720,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "program-desugar", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-desugarDiff"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "exchange/desugar_export/exchange-manifest.json",
@@ -675,7 +737,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "program-builtins", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-builtinCheck"],
-    requiredLeanBins := [binFormalSuite, binBuiltinCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binBuiltinCheck],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -691,7 +753,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "program-coverage", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-coverageProgramDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageProgramDiff],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binCoverageProgramDiff],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -707,7 +769,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "list-value-length", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck", "build-cli"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteProof, binSurfaceCheck],
     requiredRustBins := [binCli],
     cmdTemplate := "$SUITE",
     argsTemplate := ["list-value-length", "--cli", "$CLI", "--output-dir", "$OUT"],
@@ -715,56 +777,56 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   -- Independent exchange stages (all 8 stages; reads exclusively from $SANDBOX):
   { name := "width-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentA, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/width-exchange.json", "Benitoite/Exchange/standard/catalog.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "width-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/width-independent.json"],
     cwdRole := "formal" },
   { name := "named-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentC, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/named-exchange"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "named-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/named-independent.json"],
     cwdRole := "formal" },
   { name := "extensible-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentB, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/extensible-exchange"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "extensible-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/extensible-independent.json"],
     cwdRole := "formal" },
   { name := "try-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentA, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/try-exchange"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "try-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/try-independent.json"],
     cwdRole := "formal" },
   { name := "batch2-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentA, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/batch2-exchange"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "batch2-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/batch2-independent.json"],
     cwdRole := "formal" },
   { name := "batch3-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentA, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/batch3-exchange", "exchange/desugar_export/batch3/manifest.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "batch3-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/batch3-independent.json"],
     cwdRole := "formal" },
   { name := "batch4-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteIndependentB, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := ["tests/batch4-exchange", "tests/batch2-exchange"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "batch4-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/batch4-independent.json"],
     cwdRole := "formal" },
   { name := "range-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll", "build-intervalDiff"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll, binIntervalDiff],
+    requiredLeanBins := [binFormalSuiteIndependentC, binDesugarDiff, binBuiltinCheck, binCoverageDiff, binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll, binIntervalDiff],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
     cmdTemplate := "$SUITE",
     argsTemplate := ["independent", "--stage", "range-independent", "--fixture-root", "$SANDBOX", "--output", "$OUT/range-independent.json"],
@@ -779,7 +841,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck",
                     "build-coverageDiff", "build-coverageProgramDiff", "build-surfaceCheck",
                     "build-surfaceCheckAll"] ++ (if needsProof then ["proof-rust-build"] else [])
-      requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
+      requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
                            binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll]
       requiredRustBins := if needsProof then [binAnswerer] else []
       formalInputs := [
@@ -810,7 +872,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck",
                     "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll",
                     "proof-rust-build"]
-      requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck,
+      requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff, binBuiltinCheck,
                            binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll]
       requiredRustBins := [binAnswerer]
       formalInputs := [
@@ -864,7 +926,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   -- Range, budget, and proof stages
   { name := "range-known-differences", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-cli"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteGroup4Range],
     requiredRustBins := [binCli],
     formalInputs := ["tests/range-known-differences"],
     cmdTemplate := "$SUITE",
@@ -873,7 +935,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   { name := "range-sources", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff",
                   "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll", "build-cli"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
+    requiredLeanBins := [binFormalSuiteRangeSources, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
                          binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     requiredRustBins := [binCli],
     formalInputs := [
@@ -898,7 +960,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "range-budget", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-surfaceCheck", "build-surfaceCheckAll"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteGroup4Range, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
     processorInputs := ["crates/benitoite-cli/tests/desugar_export/range-budget/expected.json"],
     bundleInputs := ["desugar/range-budget"],
     cmdTemplate := "$SUITE",
@@ -908,7 +970,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "budget-whole-inner", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup4Range, binSurfaceCheck],
     formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
     bundleInputs := ["whole-budget"],
     cmdTemplate := "$SUITE",
@@ -922,7 +984,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "record-projection", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck", "proof-rust-build"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup4Proof, binSurfaceCheck],
     requiredRustBins := [binAnswerer],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
     cmdTemplate := "$SUITE",
@@ -930,7 +992,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "certificate-scan", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
-    requiredLeanBins := [binFormalSuite, binFormalPlanGenCertScan, binSurfaceCheck],
+    requiredLeanBins := [binFormalSuiteGroup4Proof, binFormalPlanGenCertScan, binSurfaceCheck],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"] ++ certScanInputs,
     cmdTemplate := "$SUITE",
     argsTemplate := ["certificate-scan", "--formal-root", "$SANDBOX", "--plan", "$PLAN", "--output", "$OUT"],
@@ -949,7 +1011,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       "named-input-extensible-package", "named-input-generated-record-property",
       "named-input-checked-index-replay"
     ],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
+    requiredLeanBins := [binFormalSuiteNamedFinal, binDesugarDiff, binBuiltinCheck, binCoverageDiff,
                          binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
@@ -1014,7 +1076,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "interval-collect", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite"],
-    requiredLeanBins := [binFormalSuite],
+    requiredLeanBins := [binFormalSuiteCollect],
     bundleInputs := [
       "coverage-source",
       "desugar/named-programs-corpus.json",
@@ -1033,7 +1095,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "interval", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-intervalDiff", "build-cli", "interval-collect"],
-    requiredLeanBins := [binFormalSuite, binIntervalDiff],
+    requiredLeanBins := [binFormalSuiteStage, binIntervalDiff],
     requiredRustBins := [binCli],
     upstreamArtifactSpecs := [
       ("interval-collect", "programs", "interval/programs"),
@@ -1076,7 +1138,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       "interval-collect", "interval",
       "batch-profile-g2", "range-sources", "range-budget", "range-known-differences"
     ],
-    requiredLeanBins := [binFormalSuite, binIntervalDiff],
+    requiredLeanBins := [binFormalSuiteManifest, binIntervalDiff],
     upstreamArtifactSpecs := [
       ("interval-collect", "programs", "interval/programs"),
       ("interval-collect", "program-inputs.json", "interval/program-inputs.json"),
@@ -1120,7 +1182,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "sandbox" },
   { name := "proof-recheck", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck", "build-surfaceCheckAll", "proof-rust-build"],
-    requiredLeanBins := [binFormalSuite, binSurfaceCheck, binSurfaceCheckAll],
+    requiredLeanBins := [binFormalSuiteGroup4Proof, binSurfaceCheck, binSurfaceCheckAll],
     requiredRustBins := [binAnswerer],
     formalInputs := ["Benitoite/Exchange/standard/catalog.json"],
     usesProofConfig := true,
@@ -1138,7 +1200,7 @@ excluded/outside/empty rows; these stages remain available for targeted local ru
 def localComparisonStages : List StageSpec := [
   { name := "desugar", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-desugarDiff"],
-    requiredLeanBins := [binFormalSuite, binDesugarDiff],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -1153,7 +1215,7 @@ def localComparisonStages : List StageSpec := [
     cwdRole := "sandbox" },
   { name := "builtins", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-builtinCheck"],
-    requiredLeanBins := [binFormalSuite, binBuiltinCheck],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binBuiltinCheck],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -1168,7 +1230,7 @@ def localComparisonStages : List StageSpec := [
     cwdRole := "sandbox" },
   { name := "coverage-program", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-coverageProgramDiff"],
-    requiredLeanBins := [binFormalSuite, binCoverageProgramDiff],
+    requiredLeanBins := [binFormalSuiteGroup3Programs, binCoverageProgramDiff],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -1226,6 +1288,8 @@ def mandatoryFullStages : List String := [
   "budget-whole-inner", "interval-collect", "interval", "interval-manifest"
 ]
 
+-- Unported placeholder stages keep the full `formalSuite` root: they run
+-- the entry point's rejection stub, which has no owning submodule.
 private def mkUnportedStage (stageName : String) : StageSpec :=
   { name := stageName
     category := "full-compare"
