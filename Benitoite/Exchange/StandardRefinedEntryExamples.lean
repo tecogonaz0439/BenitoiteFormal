@@ -662,7 +662,7 @@ private def checkBranchArm (row : ProofQueries.Entry) (value : Bool) : IO Unit :
   require "open branch: matching certificate replays"
     (ProofAnswerData.replay row matching.actions matching.certificate).isOk
   require "open branch: the other arm's certificate fails the logical check"
-    (!swapped.certificate.check premises goal &&
+    (!swapped.certificate.check [] .empty [] premises goal &&
       !(ProofAnswerData.replay row swapped.actions swapped.certificate).isOk)
 
 private def recheck (p : Prepared) (entries : List LogicCertificateEntry) : ProofRecheck.Verdict :=

@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.BuiltinSchema
 import Benitoite.Release.Refinement.ValueSlotSound
+import Benitoite.Release.Refinement.LogicDefs
 
 /-! # 有限な論理補題の検査と置換像での健全性 -/
 namespace Benitoite.Release.Refinement
@@ -553,7 +554,8 @@ theorem dataEqChainCheck_reindex {Φ : List Pred} {a b : Term} {is : List Nat}
 
 /-- 既存の閉じた二種類は、引数・参照の未使用欄を含む旧の成功を保つ。
 開いた補題の参照は現在のΦの先行する原子だけを読む。 -/
-def PreparedLeaf.checkRaw (Φ : List Pred) (l : PreparedLeaf) : Bool :=
+def PreparedLeaf.checkRaw (_L : LogicDefs) (_A : ResultScope) (_S : List SortSlot) (Φ : List Pred)
+    (l : PreparedLeaf) : Bool :=
   match l.lemma with
   | .closed => l.predicate.closedTrue
   | .lengthNonnegative => l.predicate.closedTrue && match l.predicate with
@@ -577,8 +579,8 @@ def PreparedLeaf.checkRaw (Φ : List Pred) (l : PreparedLeaf) : Bool :=
   | _ => l.references.isEmpty &&
       (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate)
 
-theorem PreparedLeaf.raw_sound_at {Φ : List Pred} {l : PreparedLeaf}
-    (h : PreparedLeaf.checkRaw Φ l = true) (ν : ObservationEnv) (η : ObservationEnvModel)
+theorem PreparedLeaf.raw_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Φ : List Pred}
+    {l : PreparedLeaf} (h : PreparedLeaf.checkRaw L A S Φ l = true) (ν : ObservationEnv) (η : ObservationEnvModel)
     (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
     (predBind ν l.predicate).interpret ι η = true := by
   have candidates (hc : (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate) = true) :

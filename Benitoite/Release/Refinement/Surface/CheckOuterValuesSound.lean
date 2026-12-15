@@ -155,19 +155,19 @@ theorem hasPremise_mem {facts : List Pred} {p : Pred} (h : p ∈ facts) :
   exact ⟨atom, List.mem_flatMap.mpr ⟨p,h,ha⟩, (predEq_spec _ _).mpr rfl⟩
 
 /-- 構文条件を満たす層の証明書の生成は、含意探索の成功を条件にしない。 -/
-theorem transferLeaf_check {facts s cs i p u}
+theorem transferLeaf_check {L A S facts s cs i p u}
     (retained : retainableAt s cs i p = true)
     (source : hasPremise facts p = true)
     (relation : hasPremise facts (fieldRelation s cs none (.var i) u) = true) :
-    (Certificate.leaf ⟨replacePred i u p, .valueSlotTransfer s cs i p,[u],[]⟩).check
+    (Certificate.leaf ⟨replacePred i u p, .valueSlotTransfer s cs i p,[u],[]⟩).check L A S
       facts (replacePred i u p) = true := by
   simp only [Certificate.check, PreparedLeaf.checkRaw, List.isEmpty_nil, Bool.true_and, (predEq_spec _ _).mpr rfl]
   exact transferCheck_complete retained source relation
 
 /-- 元の層とRが前提列にある全入力で、探索・外部証明書なしに葉を生成できる。 -/
-theorem transferLeaf_complete (facts : List Pred) (s : «Sort») (cs : List ConName)
+theorem transferLeaf_complete {L A S} (facts : List Pred) (s : «Sort») (cs : List ConName)
     (i : Nat) (p : Pred) (u : Term) (retained : retainableAt s cs i p = true) :
-    (Certificate.leaf ⟨replacePred i u p, .valueSlotTransfer s cs i p,[u],[]⟩).check
+    (Certificate.leaf ⟨replacePred i u p, .valueSlotTransfer s cs i p,[u],[]⟩).check L A S
       (p :: fieldRelation s cs none (.var i) u :: facts) (replacePred i u p) = true :=
   transferLeaf_check retained (hasPremise_mem (by simp)) (hasPremise_mem (by simp))
 

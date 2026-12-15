@@ -24,17 +24,17 @@ def bindingReflCertificate (s : «Sort») (cs : List ConName) (u : Term) : Certi
   .leaf (bindingReflLeaf s cs u)
 
 /-- 全ての前提列と全ての項で、探索なしに作った葉をraw検査できる。 -/
-theorem bindingReflCertificate_check (s : «Sort») (cs : List ConName) (u : Term)
+theorem bindingReflCertificate_check {L A S} (s : «Sort») (cs : List ConName) (u : Term)
     (Φ : List Pred) :
-    (bindingReflCertificate s cs u).check Φ (fieldRelation s cs none u u) = true := by
+    (bindingReflCertificate s cs u).check L A S Φ (fieldRelation s cs none u u) = true := by
   have he := (predEq_spec (fieldRelation s cs none u u) _).mpr rfl
   simp [bindingReflCertificate, bindingReflLeaf, Certificate.check,
     PreparedLeaf.checkRaw, BuiltinSchema.candidates, he]
 
 /-- 自己束縛を開く問い合わせも、同じ葉で再検査できる。 -/
-theorem bindingReflCertificate_open_check (s : «Sort») (cs : List ConName) (u : Term)
+theorem bindingReflCertificate_open_check {L A S} (s : «Sort») (cs : List ConName) (u : Term)
     (Φ : List Pred) :
-    (bindingReflCertificate s cs u).check Φ
+    (bindingReflCertificate s cs u).check L A S Φ
       ((fieldRelation s cs none (.var 0)
         (termBind (fun i => some (.var (i+1))) u)).open u) = true := by
   rw [fieldRelation_open_binding]

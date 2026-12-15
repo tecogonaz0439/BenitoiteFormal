@@ -14,32 +14,33 @@ private theorem predicates_eq {as bs : List Pred} : List.isEqv as bs predEq = tr
     | nil => simp
     | cons b bs => simp only [List.isEqv_cons_cons, Bool.and_eq_true, predEq_spec, ih, List.cons.injEq]
 
-def Certificate.check (Φ : List Pred) (goal : Pred) : Certificate → Bool
+def Certificate.check (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (Φ : List Pred) (goal : Pred) :
+    Certificate → Bool
   | .use i => match Φ[i]? with | some p => predEq p goal | none => false
-  | .leaf l => predEq l.predicate goal && l.checkRaw Φ
+  | .leaf l => predEq l.predicate goal && l.checkRaw L A S Φ
   | .substitute p t u eq c mode => predEq goal (p.open u) && eq.checkRaw Φ mode t u &&
-      rewritePosition p mode && c.check Φ (p.open t)
+      rewritePosition p mode && c.check L A S Φ (p.open t)
   | .consume c => match Φ with
-    | .and p q :: rest => c.check (p::q::rest) goal | _ => false
+    | .and p q :: rest => c.check L A S (p::q::rest) goal | _ => false
   | .cases l r => match Φ with
-    | .or p q :: rest => l.check (p::rest) goal && r.check (q::rest) goal | _ => false
-  | .discard c => match Φ with | _::rest => c.check rest goal | [] => false
+    | .or p q :: rest => l.check L A S (p::rest) goal && r.check L A S (q::rest) goal | _ => false
+  | .discard c => match Φ with | _::rest => c.check L A S rest goal | [] => false
   | .refute r =>
       let premise := Pred.ofConjuncts (Φ.flatMap Pred.conjuncts)
       let keys := (Certificate.refute r).keys premise goal
       match normalize keys (.and premise (.not goal)) false with
-      | some q => CertificateKernel.refute keys [q] [] r
+      | some q => CertificateKernel.refute L A S keys [q] [] r
       | none => false
-  | .andGoal p q l r => predEq goal (.and p q) && l.check Φ p && r.check Φ q
+  | .andGoal p q l r => predEq goal (.and p q) && l.check L A S Φ p && r.check L A S Φ q
   | .withProjection allow premises conclusion proof =>
       List.isEqv (Φ.flatMap Pred.conjuncts) (premises.flatMap Pred.conjuncts) predEq &&
         predEq goal conclusion &&
-        (proof.check premises conclusion ||
-          proof.check (premises.map (IntegerProjection.predicate allow))
+        (proof.check L A S premises conclusion ||
+          proof.check L A S (premises.map (IntegerProjection.predicate allow))
             (IntegerProjection.predicate allow conclusion))
 
-theorem Certificate.sound_at {Φ : List Pred} {goal : Pred} {c : Certificate}
-    (h : c.check Φ goal = true) (ν : ObservationEnv) (η : ObservationEnvModel)
+theorem Certificate.sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Φ : List Pred} {goal : Pred}
+    {c : Certificate} (h : c.check L A S Φ goal = true) (ν : ObservationEnv) (η : ObservationEnvModel)
     (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
     (predBind ν goal).interpret ι η = true := by
   induction c generalizing Φ goal with
@@ -148,20 +149,21 @@ theorem Certificate.sound_at {Φ : List Pred} {goal : Pred} {c : Certificate}
 
 namespace CertificateKernel
 
-def check (premise goal : Pred) (c : Certificate) : Bool := c.check premise.conjuncts goal
+def check (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (premise goal : Pred) (c : Certificate) : Bool :=
+  c.check L A S premise.conjuncts goal
 
-theorem implication_sound_at {p q : Pred} {c : Certificate} (h : check p q c = true) :
+theorem implication_sound_at {L A S} {p q : Pred} {c : Certificate} (h : check L A S p q c = true) :
     ∀ (ν : ObservationEnv) (η : ObservationEnvModel),
       (predBind ν p).interpret ι η = true → (predBind ν q).interpret ι η = true := by
   intro ν η hp
   exact Certificate.sound_at h ν η ((Pred.interpret_conjuncts_at p ν η).mp hp)
 
-theorem implication_sound {p q : Pred} {c : Certificate} (h : check p q c = true) :
+theorem implication_sound {L A S} {p q : Pred} {c : Certificate} (h : check L A S p q c = true) :
     ∀ η : ObservationEnvModel, p.interpret ι η = true → q.interpret ι η = true := by
   intro η
   simpa only [predBind_id] using implication_sound_at h (fun i => some (.var i)) η
 
-theorem check_sound {premise goal : Pred} {c : Certificate} (h : check premise goal c = true) :
+theorem check_sound {L A S} {premise goal : Pred} {c : Certificate} (h : check L A S premise goal c = true) :
     ∀ η : ObservationEnvModel, (Pred.and premise (.not goal)).interpret ι η ≠ true := by
   intro η ha
   simp only [Pred.interpret, Bool.and_eq_true] at ha

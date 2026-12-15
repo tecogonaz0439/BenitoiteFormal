@@ -244,7 +244,7 @@ private def queryProof (query : CheckSubtyping.LogicQuery) : Option CheckSubtypi
   let nnf ← normalize keys (.and premise (.not query.goal)) false
   let proof ← proofSearch keys (nnfWeight nnf + 1) [nnf] []
   let certificate := Certificate.refute proof
-  if certificate.check query.premises query.goal then
+  if certificate.check [] .empty [] query.premises query.goal then
     some { certificate := certificate, actions := [] }
   else none
 
@@ -580,7 +580,7 @@ private def wideCertificate (query : CheckSubtyping.LogicQuery) : Option Certifi
   let nnf ← normalize keys (.and premise (.not query.goal)) false
   let proof ← wideSearch keys (nnfWeight nnf + 1) [nnf] []
   let c : Certificate := .refute proof
-  if c.check query.premises query.goal then some c else none
+  if c.check [] .empty [] query.premises query.goal then some c else none
 
 private def localQueries (defs : List (String × Def)) : List CheckSubtyping.LogicQuery :=
   let q := input defs
@@ -595,7 +595,7 @@ private def wideCertifiedInput (defs : List (String × Def)) : Check.Input :=
       let here := queries.filter (·.path == path)
       here.findSome? fun query => do
         let c ← wideCertificate query
-        if here.all (fun other => c.check other.premises other.goal) then
+        if here.all (fun other => c.check [] .empty [] other.premises other.goal) then
           some { certificate := c, actions := [] }
         else none }
 

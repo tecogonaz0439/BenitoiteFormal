@@ -36,8 +36,8 @@ private def odd : Refutation :=
   .derive (.round 0 2 ⟨[1],0⟩)
     (.derive (.round 1 2 ⟨[-1],-1⟩)
       (.derive (.combine [(2,1),(3,1)] ⟨[0],-1⟩) (.closeLinear 4)))
-example : refute x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] odd = true := by decide
-example : refute x [] f close = true := by decide
+example : refute [] .empty [] x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] odd = true := by decide
+example : refute [] .empty [] x [] f close = true := by decide
 
 -- 零と矛盾する上限だけを閉じる。原子は同じ構文の正負だけを閉じる。
 example : ([closeLinear [.linear ⟨[], -1⟩] 0,
@@ -51,16 +51,16 @@ example : ([closeLinear [.linear ⟨[], -1⟩] 0,
     !closeAtom [.literal .truth false,.literal .truth false] 0 1].all id) = true := by decide
 
 -- Orはconsumeで読めず、casesは両枝を要求する。兄弟の追記も参照できない。
-example : refute x [.or .falsity .falsity] [] (.cases (.consume (.closeLinear 0)) (.consume (.closeLinear 0))) = true ∧
-    refute x [.or .falsity .truth] [] (.cases (.consume (.closeLinear 0)) (.consume (.closeLinear 0))) = false ∧
-    refute x [.or .falsity .falsity] [] (.consume (.closeLinear 0)) = false ∧
-    refute x [.or (.linear ⟨[0],-1⟩) .truth] []
+example : refute [] .empty [] x [.or .falsity .falsity] [] (.cases (.consume (.closeLinear 0)) (.consume (.closeLinear 0))) = true ∧
+    refute [] .empty [] x [.or .falsity .truth] [] (.cases (.consume (.closeLinear 0)) (.consume (.closeLinear 0))) = false ∧
+    refute [] .empty [] x [.or .falsity .falsity] [] (.consume (.closeLinear 0)) = false ∧
+    refute [] .empty [] x [.or (.linear ⟨[0],-1⟩) .truth] []
       (.cases (.consume (.closeLinear 0)) (.consume (.closeLinear 0))) = false := by decide
 
 -- splitは同じ列から左右を検査し、未知の鍵や片枝の欠落を拒否する。
-example : refute x [] [.linear ⟨[0],-1⟩] (.split 0 0 (.closeLinear 0) (.closeLinear 0)) = true ∧
-    refute x [] [.linear ⟨[0],-1⟩] (.split 0 0 (.closeLinear 0) (.closeLinear 1)) = false ∧
-    refute x [] [.linear ⟨[0],-1⟩] (.split 1 0 (.closeLinear 0) (.closeLinear 0)) = false := by decide
+example : refute [] .empty [] x [] [.linear ⟨[0],-1⟩] (.split 0 0 (.closeLinear 0) (.closeLinear 0)) = true ∧
+    refute [] .empty [] x [] [.linear ⟨[0],-1⟩] (.split 0 0 (.closeLinear 0) (.closeLinear 1)) = false ∧
+    refute [] .empty [] x [] [.linear ⟨[0],-1⟩] (.split 1 0 (.closeLinear 0) (.closeLinear 0)) = false := by decide
 
 -- 左は2·(x≤0)+(−2x≤−1)、右は2·(−x≤−1)+(2x≤1)で閉じる。
 -- 両枝ともsplitが末尾の位置2へ加えた事実を使い、丸めは使わない。
@@ -68,16 +68,16 @@ private def splitOddLeft : Refutation :=
   .derive (.combine [(2,2),(1,1)] ⟨[0],-1⟩) (.closeLinear 3)
 private def splitOddRight : Refutation :=
   .derive (.combine [(2,2),(0,1)] ⟨[0],-1⟩) (.closeLinear 3)
-example : refute x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩]
+example : refute [] .empty [] x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩]
       (.split 0 0 splitOddLeft splitOddRight) = true ∧
-    refute x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩]
+    refute [] .empty [] x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩]
       (.split 0 0 splitOddLeft splitOddLeft) = false := by decide
 
 -- 削除後のindex 0だけが矛盾を指し、旧index 1と範囲外の削除を拒否する。
-example : refute x [.or .truth .truth] [.truth,.linear ⟨[0],-1⟩]
+example : refute [] .empty [] x [.or .truth .truth] [.truth,.linear ⟨[0],-1⟩]
       (.discardTodo (.discardFact 0 (.closeLinear 0))) = true ∧
-    refute x [] [.truth,.linear ⟨[0],-1⟩] (.discardFact 0 (.closeLinear 1)) = false ∧
-    refute x [] [.truth,.linear ⟨[0],-1⟩] (.discardFact 2 (.closeLinear 1)) = false := by decide
+    refute [] .empty [] x [] [.truth,.linear ⟨[0],-1⟩] (.discardFact 0 (.closeLinear 1)) = false ∧
+    refute [] .empty [] x [] [.truth,.linear ⟨[0],-1⟩] (.discardFact 2 (.closeLinear 1)) = false := by decide
 
 theorem combine_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
     BranchRefutedAt SymbolModel.empty x [] f ν η := by
@@ -87,12 +87,12 @@ theorem combine_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
 theorem odd_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
     BranchRefutedAt SymbolModel.empty x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
   apply derive_sound_at (step := .round 0 2 ⟨[1],0⟩)
-    (next := fun ts fs => refute x ts fs
+    (next := fun ts fs => refute [] .empty [] x ts fs
       (.derive (.round 1 2 ⟨[-1],-1⟩)
         (.derive (.combine [(2,1),(3,1)] ⟨[0],-1⟩) (.closeLinear 4)))) (by decide) ν η
   intro ts fs h
   apply derive_sound_at (step := .round 1 2 ⟨[-1],-1⟩)
-    (next := fun ts fs => refute x ts fs
+    (next := fun ts fs => refute [] .empty [] x ts fs
       (.derive (.combine [(2,1),(3,1)] ⟨[0],-1⟩) (.closeLinear 4))) h ν η
   intro ts fs h
   apply derive_sound_at (step := .combine [(2,1),(3,1)] ⟨[0],-1⟩)
@@ -101,12 +101,12 @@ theorem odd_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
 
 theorem consumed_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
     BranchRefutedAt SymbolModel.empty x [.and (.linear ⟨[1],0⟩) (.linear ⟨[-1],-1⟩)] [] ν η := by
-  let k := fun ts fs => refute x ts fs (.consume (.consume close))
+  let k := fun ts fs => refute [] .empty [] x ts fs (.consume (.consume close))
   apply consume_sound_at (next := k) (by decide) ν η
   intro ts fs h
-  apply consume_sound_at (next := fun ts fs => refute x ts fs (.consume close)) h ν η
+  apply consume_sound_at (next := fun ts fs => refute [] .empty [] x ts fs (.consume close)) h ν η
   intro ts fs h
-  apply consume_sound_at (next := fun ts fs => refute x ts fs close) h ν η
+  apply consume_sound_at (next := fun ts fs => refute [] .empty [] x ts fs close) h ν η
   intro ts fs h
   apply derive_sound_at (step := addBoth) (next := fun _ fs => closeLinear fs 2) h ν η
   exact fun _ _ h => close_linear_sound_at h ν η
@@ -136,8 +136,8 @@ example (ν : ObservationEnv) (η : ObservationEnvModel) :
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     BranchRefutedAt SymbolModel.empty x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
   apply split_sound_at (key := 0) (cut := 0)
-    (left := fun ts fs => refute x ts fs splitOddLeft)
-    (right := fun ts fs => refute x ts fs splitOddRight) (by decide) ν η
+    (left := fun ts fs => refute [] .empty [] x ts fs splitOddLeft)
+    (right := fun ts fs => refute [] .empty [] x ts fs splitOddRight) (by decide) ν η
   · intro ts fs h
     apply derive_sound_at (step := .combine [(2,2),(1,1)] ⟨[0],-1⟩)
       (next := fun _ fs => closeLinear fs 3) h ν η

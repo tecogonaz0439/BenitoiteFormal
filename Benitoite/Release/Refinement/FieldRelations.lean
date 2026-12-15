@@ -110,7 +110,7 @@ theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
     (hsee : dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
     Entails [] .empty [] [] (.dataEq a b) := by
   have he : predEq (.dataEq a b) (.dataEq a b) = true := (predEq_spec _ _).mpr rfl
-  have hcheck : (Certificate.leaf ⟨.dataEq a b, .dataEqClosed, [a, b], []⟩).check []
+  have hcheck : (Certificate.leaf ⟨.dataEq a b, .dataEqClosed, [a, b], []⟩).check [] .empty [] []
       (.dataEq a b) = true := by
     simp [Certificate.check, PreparedLeaf.checkRaw, BuiltinSchema.candidates, ha, hb, he, hna, hnb,
       (BuiltinSchema.observationEq_spec _ _).mpr hsee]

@@ -14,21 +14,21 @@ private def sorts : List «Sort» :=
 
 /-- 開いた同じ項の反射性は外部の証明書を読まずに生成する。 -/
 example : sorts.all (fun s => bindingRelationEnabled s ["Left", "Right"] &&
-    (bindingReflCertificate s ["Left", "Right"] (.var 7)).check []
+    (bindingReflCertificate s ["Left", "Right"] (.var 7)).check [] .empty [] []
       (fieldRelation s ["Left", "Right"] none (.var 7) (.var 7))) = true := by decide
 
 /-- 旧い閉評価の葉では開いたFloat項を証明できない。 -/
 example : (PreparedLeaf.mk (floatFieldRelation .binary64 (.var 0) (.var 0))
-    .closed [] []).checkRaw [] = false := by decide
-example : (bindingReflCertificate .float64 [] (.var 0)).check []
+    .closed [] []).checkRaw [] .empty [] [] = false := by decide
+example : (bindingReflCertificate .float64 [] (.var 0)).check [] .empty [] []
     (floatFieldRelation .binary64 (.var 0) (.var 0)) = true := by decide
-example : (bindingReflCertificate .float32 [] (.var 0)).check []
+example : (bindingReflCertificate .float32 [] (.var 0)).check [] .empty [] []
     (floatFieldRelation .binary32 (.var 0) (.var 0)) = true := by decide
 
 /-- FloatのIEEE等号だけにはNaNの反射性を与えない。偽の葉は拒否する。 -/
 example : (PreparedLeaf.mk (.compare .float64 .eq (.var 0) (.var 0))
-    (.valueBindingRefl .float64 []) [.var 0] []).checkRaw [] = false := by decide
-example : { bindingReflLeaf .float64 [] (.var 0) with arguments := [.var 1] }.checkRaw [] = false := by decide
+    (.valueBindingRefl .float64 []) [.var 0] []).checkRaw [] .empty [] [] = false := by decide
+example : { bindingReflLeaf .float64 [] (.var 0) with arguments := [.var 1] }.checkRaw [] .empty [] [] = false := by decide
 
 /-- rawの整数射影の等号だけでFloatの型を捏造しない。 -/
 example (Γ : Ctx) : ¬(Pred.eq (.float64 0) (.float64 0)).Sorted Γ none := by
@@ -58,7 +58,7 @@ example : valueBindingType intTy [] (.var 0) =
     .refined (.base .integer) (.and positive intRel) := by rfl
 
 /-- 入れ子の導入の問いは新しい反射性の葉だけで閉じる。 -/
-example : (bindingReflCertificate .integer [] (.var 0)).check [positive]
+example : (bindingReflCertificate .integer [] (.var 0)).check [] .empty [] [positive]
     (intRel.open (.var 0)) = true := by decide
 
 private def builtins : Builtins := {

@@ -105,7 +105,7 @@ private def searchGoal (premise : Pred) (premises : List Pred) (goal : Pred)
       search (weight nnf + 1) [nnf] {} none meter
     let some proof := proof | return (none, final)
     let certificate := Certificate.refute proof
-    if certificate.check premises goal then return (some certificate, final)
+    if certificate.check [] .empty [] premises goal then return (some certificate, final)
     else return (none, final)
 
 private def closed (goal : Pred) : Certificate := .leaf ⟨goal, .closed, [], []⟩

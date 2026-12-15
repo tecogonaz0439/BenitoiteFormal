@@ -231,7 +231,7 @@ private def queryCertificate (query : CheckSubtyping.LogicQuery) : Option Certif
   let nnf ← normalize keys (.and premise (.not query.goal)) false
   let proof ← proofSearch keys (nnfWeight nnf + 1) [nnf] []
   let certificate := Certificate.refute proof
-  if certificate.check query.premises query.goal then some certificate else none
+  if certificate.check [] .empty [] query.premises query.goal then some certificate else none
 
 private def bodyQueries (q : Check.Input) (rows : List Bool) (C : TypeCtx)
     (Γ : Ctx) (path : List Nat) : Tel → Block → List CheckSubtyping.LogicCertificate
@@ -256,7 +256,7 @@ private def certifiedInput (defs : List (String × Def)) : Check.Input :=
       let here := queries.filter (·.path == path)
       here.findSome? fun query => do
         let c ← queryCertificate query
-        if here.all (fun other => c.check other.premises other.goal) then
+        if here.all (fun other => c.check [] .empty [] other.premises other.goal) then
           some { certificate := c, actions := [] }
         else none }
 

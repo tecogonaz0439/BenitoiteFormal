@@ -35,14 +35,14 @@ def Certificate.Legacy.embed : Certificate.Legacy → Certificate
   | .cases l r => .cases l.embed r.embed
   | .discard c => .discard c.embed
 
-theorem PreparedLeaf.raw_of_check {l : PreparedLeaf} (h : l.check = true) (Φ : List Pred) :
-    l.checkRaw Φ = true := by
+theorem PreparedLeaf.raw_of_check {L A S} {l : PreparedLeaf} (h : l.check = true) (Φ : List Pred) :
+    l.checkRaw L A S Φ = true := by
   cases he : l.lemma <;> simp_all [PreparedLeaf.check, PreparedLeaf.checkRaw]
   have hh := h.2
   split at hh <;> simp_all
 
-theorem Certificate.Legacy.success_preserved {c : Certificate.Legacy} {Φ : List Pred} {goal : Pred}
-    (h : c.check Φ goal = true) : c.embed.check Φ goal = true := by
+theorem Certificate.Legacy.success_preserved {L A S} {c : Certificate.Legacy} {Φ : List Pred} {goal : Pred}
+    (h : c.check Φ goal = true) : c.embed.check L A S Φ goal = true := by
   induction c generalizing Φ goal with
   | use i =>
     have hi : Φ[i]? = some goal := by simpa only [check, beq_iff_eq] using h

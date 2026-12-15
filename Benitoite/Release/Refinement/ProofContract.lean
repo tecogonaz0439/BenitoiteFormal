@@ -47,12 +47,12 @@ theorem storeCoefficient_sound {bits : Nat} {n result : Int}
 
 /-- raw の再生だけを行う。全実作業の計上との区別は設計書 01-12「Refinement coefficients and primitive-operation accounting」に従う。 -/
 def replayProof (premise goal : Pred) (certificate : Certificate) : ProofResult :=
-  if CertificateKernel.check premise goal certificate then .proved certificate
+  if CertificateKernel.check [] .empty [] premise goal certificate then .proved certificate
   else .stopped .malformed
 
 theorem replay_checked {p q : Pred} {c : Certificate} :
-    (replayProof p q c).isProved = true ↔ CertificateKernel.check p q c = true := by
-  cases hc : CertificateKernel.check p q c <;> simp [replayProof,ProofResult.isProved,hc]
+    (replayProof p q c).isProved = true ↔ CertificateKernel.check [] .empty [] p q c = true := by
+  cases hc : CertificateKernel.check [] .empty [] p q c <;> simp [replayProof,ProofResult.isProved,hc]
 
 theorem replay_proved {p q : Pred} {c : Certificate}
     (h : (replayProof p q c).isProved = true) : Entails [] .empty [] [p] q := by
@@ -71,7 +71,7 @@ def coefficientBits : Nat := CoefficientModel.storageBits
 structure Accepted (p q : Pred) (c : Certificate)
     (limit : Nat) (actions : List StepAccounting.Action) (final : StepAccounting.StepState) : Prop where
   accounted : StepAccounting.runActions (StepAccounting.initial limit) actions = .ok final
-  checked : CertificateKernel.check p q c = true
+  checked : CertificateKernel.check [] .empty [] p q c = true
 
 theorem Accepted.sound {p q : Pred} {c : Certificate} {limit actions final}
     (h : Accepted p q c limit actions final) :

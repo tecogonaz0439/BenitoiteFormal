@@ -7,16 +7,16 @@ open CertificateKernelExamples
 
 /-- この列を核内の decide で検査する。実行時の再生も同じ rows を読む。 -/
 def rows : List (String × Bool) :=
-  [("linear",CertificateKernel.check premise goal twice),
-   ("alteredLinear",!(CertificateKernel.check premise goal badTwice)),
-   ("measure",CertificateKernel.check
+  [("linear",CertificateKernel.check [] .empty [] premise goal twice),
+   ("alteredLinear",!(CertificateKernel.check [] .empty [] premise goal badTwice)),
+   ("measure",CertificateKernel.check [] .empty []
      (.lt (.measure .listLength (.var 0)) (.integer 0)) .falsity negativeLength),
-   ("boolean",CertificateKernel.check .truth booleanApart booleanLeaf),
-   ("substitute",replacing.check [.eq (.var 0) (.var 1),source] target),
-   ("legacySix",legacySix.embed.check [.and .truth (.or .truth .truth)] .truth),
-   ("builtin100",BuiltinLogicExamples.registry.flatten.all (PreparedLeaf.checkRaw [])),
+   ("boolean",CertificateKernel.check [] .empty [] .truth booleanApart booleanLeaf),
+   ("substitute",replacing.check [] .empty [] [.eq (.var 0) (.var 1),source] target),
+   ("legacySix",legacySix.embed.check [] .empty [] [.and .truth (.or .truth .truth)] .truth),
+   ("builtin100",BuiltinLogicExamples.registry.flatten.all (PreparedLeaf.checkRaw [] .empty [] [])),
    ("alteredBuiltin",BuiltinLogicExamples.alteredLeaves.all
-     (fun (facts,leaf) => !(leaf.checkRaw facts))),
+     (fun (facts,leaf) => !(leaf.checkRaw [] .empty [] facts))),
    ("closedComparisons",BuiltinLogicExamples.closedComparisons.all
      (fun (p,b) => p.evalClosed == some b)),
    ("comparisonBoundaries",BuiltinLogicExamples.closedComparisonBoundaries.all

@@ -240,7 +240,7 @@ def refuteWith (select : Pred → Bool) (Φ : List Pred) (goal : Pred) : Option 
   let fuel := 2 * ps.length + 3 * (kept + predNodes goal) + 8
   let r ← run keys select fuel [.spine ps, .node ng true] []
   let c := Certificate.refute (.consume r)
-  if c.check Φ goal then some c else none
+  if c.check [] .empty [] Φ goal then some c else none
 
 /-- 操作列の無い論理の証明書。利用者の上限を使わず、照会の鍵を持たない。診断の分類が読む印
 `structural` を付ける。 -/
@@ -255,7 +255,7 @@ def versionFact (left : Pred) (value : Bool) (premises : List Pred) (goal : Pred
   let cond := boolCond (.var 0) value
   let refutation ← refuteWith (fun p => predEq p left || predEq p cond) (left :: ps.drop (i+1)) goal
   let c := discards i (.cases refutation (.use 0))
-  if CertificateKernel.check (Pred.ofConjuncts premises) goal c then some (structural c) else none
+  if CertificateKernel.check [] .empty [] (Pred.ofConjuncts premises) goal c then some (structural c) else none
 
 /-- 葉の事実（条件の篩を値で開いた事実）。前提のうち条件の値の自己の事実 `sources` の項と
 `boolCond (var 0) value` だけを残す反証で閉じる。 -/
@@ -309,7 +309,7 @@ def versionSubtype (atoms : List Atom) (Γ : Ctx) (Φ : List Pred) (conjuncts : 
           let sources := (p :: x.assume).flatMap Pred.conjuncts
           let proof ← conjunctsProof (conjunctProof ps sources) conjuncts
           if predEq r (Pred.ofConjuncts conjuncts) &&
-              CertificateKernel.check (Pred.ofConjuncts premises) r proof then
+              CertificateKernel.check [] .empty [] (Pred.ofConjuncts premises) r proof then
             some (.refine base p r (structural proof))
           else none
       | .base .boolean => do
@@ -317,7 +317,7 @@ def versionSubtype (atoms : List Atom) (Γ : Ctx) (Φ : List Pred) (conjuncts : 
           let ps := (Pred.ofConjuncts premises).conjuncts
           let proof ← conjunctsProof (conjunctProof ps []) conjuncts
           if predEq r (Pred.ofConjuncts conjuncts) &&
-              CertificateKernel.check (Pred.ofConjuncts premises) r proof then
+              CertificateKernel.check [] .empty [] (Pred.ofConjuncts premises) r proof then
             some (.trans (.refl rt) (.introduce (.base .boolean) r (structural proof)))
           else none
       | _ => none

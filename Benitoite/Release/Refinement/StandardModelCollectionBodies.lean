@@ -352,17 +352,17 @@ private theorem replace_function {P B Γ Φ Q} (table : StandardKeyTyping.Table 
 private def upper_map_premise : Pred := (.and (.le (.var (0)) (.var (1))) (.and (.eq (.var (1)) (.var (2))) (.eq (.var (2)) (.var (3)))))
 private def upper_map_goal : Pred := (.le (.var (0)) (.var (3)))
 private def upper_map_certificate : Certificate := (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1),(1,1),(3,1),(5,1)] ⟨List.replicate 8 0,-1⟩) (.closeLinear 6))))))))))))))
-private theorem upper_map_checked : CertificateKernel.check upper_map_premise upper_map_goal upper_map_certificate = true := by decide
+private theorem upper_map_checked : CertificateKernel.check [] .empty [] upper_map_premise upper_map_goal upper_map_certificate = true := by decide
 
 private def upper_filter_premise : Pred := (.and (.le (.var (0)) (.var (1))) (.and (.le (.var (1)) (.var (2))) (.eq (.var (2)) (.var (3)))))
 private def upper_filter_goal : Pred := (.le (.var (0)) (.var (3)))
 private def upper_filter_certificate : Certificate := (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1),(1,1),(2,1),(4,1)] ⟨List.replicate 8 0,-1⟩) (.closeLinear 5))))))))))))
-private theorem upper_filter_checked : CertificateKernel.check upper_filter_premise upper_filter_goal upper_filter_certificate = true := by decide
+private theorem upper_filter_checked : CertificateKernel.check [] .empty [] upper_filter_premise upper_filter_goal upper_filter_certificate = true := by decide
 
 private def equal_chain_premise : Pred := (.and (.eq (.var (0)) (.var (1))) (.eq (.var (1)) (.var (2))))
 private def equal_chain_goal : Pred := (.eq (.var (0)) (.var (2)))
 private def equal_chain_certificate : Certificate := (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.cases (.consume (.derive (.combine [(1,1),(3,1),(4,1)] ⟨List.replicate 6 0,-1⟩) (.closeLinear 5))) (.consume (.derive (.combine [(0,1),(2,1),(4,1)] ⟨List.replicate 6 0,-1⟩) (.closeLinear 5)))))))))))))
-private theorem equal_chain_checked : CertificateKernel.check equal_chain_premise equal_chain_goal equal_chain_certificate = true := by decide
+private theorem equal_chain_checked : CertificateKernel.check [] .empty [] equal_chain_premise equal_chain_goal equal_chain_certificate = true := by decide
 
 
 private theorem upper_entails {Ξ : List Pred} (map filter : Bool) (original xs ys output : Term)

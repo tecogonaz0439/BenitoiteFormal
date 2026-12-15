@@ -361,7 +361,7 @@ theorem string_member_program_rejected :
       (.dependentFn (definition (.base .string) (memberAtom (field .string (.var 0))) (memberAtom (.var 0))).toFunDecl.tel) = true ∧
     (memberAtom (field .string (.var 0))).interpret ι
       (fun _ => some (.dataValue "Box" [some (.string "/")])) = true ∧
-    memberLeaf.checkRaw [] = false ∧
+    memberLeaf.checkRaw [] .empty [] [] = false ∧
     (checkProgram (memberMaterials.input (baseInput ⟨.refute (.builtin memberLeaf (.closeAtom 0 0)),[]⟩)) memberMaterials.program).toBool = false ∧
     (CheckAccept.checkProgramAccepted (memberMaterials.input (baseInput ⟨.refute (.builtin memberLeaf (.closeAtom 0 0)),[]⟩))
       acceptInput memberMaterials.program).toBool = false := by cbv
@@ -388,7 +388,7 @@ theorem decimal_representation_program_rejected :
       (.decimalRepresented (field .decimal (.var 0)))).interpret ι
         (fun _ => some (.dataValue "Box" [some (.decimal 0 0)])) = true ∧
     (Pred.decimalRepresented decimalBad).evalClosed = some false ∧
-    decimalRepresentationLeaf.checkRaw [] = false ∧
+    decimalRepresentationLeaf.checkRaw [] .empty [] [] = false ∧
     (checkProgram (decimalRepresentationMaterials.input (baseInput ⟨.refute (.builtin decimalRepresentationLeaf (.closeAtom 0 0)),[]⟩))
       decimalRepresentationMaterials.program).toBool = false ∧
     (CheckAccept.checkProgramAccepted
@@ -397,12 +397,12 @@ theorem decimal_representation_program_rejected :
 
 /-- 閉性・成功した観測・観測の一致をそれぞれ欠く葉は、測度の既定値が一致しても拒否する。 -/
 theorem measured_leaves_rejected :
-    (PreparedLeaf.checkRaw [] ⟨.eq (.measure .mapSize (.var 0)) (.measure .mapSize (.var 0)),
+    (PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .mapSize (.var 0)) (.measure .mapSize (.var 0)),
       .measured, [.var 0,.var 0], []⟩) = false ∧
-    (PreparedLeaf.checkRaw [] ⟨.eq (.measure .mapSize (field .map (.dataValue "Box" [])))
+    (PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .mapSize (field .map (.dataValue "Box" [])))
       (.measure .mapSize (field .map (.dataValue "Box" []))), .measured,
       [field .map (.dataValue "Box" []),field .map (.dataValue "Box" [])], []⟩) = false ∧
-    (PreparedLeaf.checkRaw [] ⟨.eq (.measure .mapSize (.mapValue [none] [none]))
+    (PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .mapSize (.mapValue [none] [none]))
       (.measure .mapSize (.mapValue [none,none] [none,none])), .measured,
       [.mapValue [none] [none], .mapValue [none,none] [none,none]], []⟩) = false := by decide
 

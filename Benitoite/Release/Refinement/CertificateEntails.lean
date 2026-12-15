@@ -26,7 +26,7 @@ private theorem substitute_atomic {Φ : List Pred} {p : Pred} {t u : Term} {eq :
     rw [ha]
     exact List.mem_cons_self
   obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hs
-  have hc : CertificateKernel.check premise (p.open u)
+  have hc : CertificateKernel.check [] .empty S premise (p.open u)
       (.substitute p t u d (.use i) mode) = true := by
     simp only [CertificateKernel.check, Certificate.check, Bool.and_eq_true, predEq_spec]
     exact ⟨⟨⟨trivial, hd⟩, hr⟩, by simp only [hi, predEq_spec]⟩
@@ -63,16 +63,16 @@ private theorem flatMap_conjuncts_eq (fs : List Pred)
     simp only [List.flatMap_cons, hf, List.singleton_append, ih htail]
 
 theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
-    (h : l.checkRaw Φ = true) : Entails [] .empty S Φ l.predicate := by
+    (h : l.checkRaw [] .empty S Φ = true) : Entails [] .empty S Φ l.predicate := by
   by_cases hn : ∃ s cs i p, l.lemma = .valueSlotTransfer s cs i p
   · obtain ⟨s,cs,i,p,hl⟩ := hn
     have flat (q : Pred) :
         ValueSlot.hasPremise (Pred.ofConjuncts Φ).conjuncts q = ValueSlot.hasPremise Φ q := by
       simp only [ValueSlot.hasPremise, Pred.conjuncts_ofConjuncts_flat, Pred.conjuncts_flat_idem]
-    have stable : l.checkRaw (Pred.ofConjuncts Φ).conjuncts = l.checkRaw Φ := by
+    have stable : l.checkRaw [] .empty S (Pred.ofConjuncts Φ).conjuncts = l.checkRaw [] .empty S Φ := by
       simp only [PreparedLeaf.checkRaw, hl]
       split <;> simp only [ValueSlot.transferCheck, flat]
-    have hc : CertificateKernel.check (Pred.ofConjuncts Φ) l.predicate (.leaf l) = true := by
+    have hc : CertificateKernel.check [] .empty S (Pred.ofConjuncts Φ) l.predicate (.leaf l) = true := by
       simp only [CertificateKernel.check, Certificate.check, Bool.and_eq_true, predEq_spec]
       exact ⟨trivial, stable.trans h⟩
     exact Entails.checked hc (premise_entails Φ)
@@ -94,7 +94,7 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
           { l with arguments := [], references := idxs }
         have hl' : l'.lemma = .dataEqChain := hchain
         have hp' : l'.predicate = Pred.dataEq a b := hp
-        have hc : CertificateKernel.check (Pred.ofConjuncts fs) l.predicate (.leaf l') = true := by
+        have hc : CertificateKernel.check [] .empty S (Pred.ofConjuncts fs) l.predicate (.leaf l') = true := by
           simp only [CertificateKernel.check, Certificate.check, Bool.and_eq_true, predEq_spec]
           refine ⟨rfl, ?_⟩
           simp only [PreparedLeaf.checkRaw, hl', hp', hflat, Bool.and_eq_true]
@@ -110,7 +110,7 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
       by_cases he : l.lemma = .sameObservation
       · cases hr : l.references with
         | nil =>
-          have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
+          have hc : CertificateKernel.check [] .empty S .truth l.predicate (.leaf l) = true := by
             simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
             exact ⟨trivial, by simpa only [PreparedLeaf.checkRaw, he, hr] using h⟩
           exact Entails.checked hc .truth
@@ -125,19 +125,19 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
               exact .hyp (List.mem_of_getElem? hi)
             · cases h
           | cons j rest => simp [PreparedLeaf.checkRaw, he, hr] at h
-      · have hc : CertificateKernel.check .truth l.predicate (.leaf l) = true := by
+      · have hc : CertificateKernel.check [] .empty S .truth l.predicate (.leaf l) = true := by
           simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
           refine ⟨trivial, ?_⟩
           cases hl : l.lemma <;> simp_all [PreparedLeaf.checkRaw]
         exact Entails.checked hc .truth
 
 theorem Certificate.refutation_entails {Φ : List Pred} {goal : Pred} {c : Certificate}
-    (h : CertificateKernel.check (Pred.ofConjuncts Φ) goal c = true) : Entails [] .empty S Φ goal := by
+    (h : CertificateKernel.check [] .empty S (Pred.ofConjuncts Φ) goal c = true) : Entails [] .empty S Φ goal := by
   apply Entails.checked h
   exact premise_entails Φ
 
 theorem Certificate.sound {Φ : List Pred} {goal : Pred} {c : Certificate}
-    (h : c.check Φ goal = true) : Entails [] .empty S Φ goal := by
+    (h : c.check [] .empty S Φ goal = true) : Entails [] .empty S Φ goal := by
   induction c generalizing Φ goal with
   | use i =>
     unfold check at h

@@ -916,35 +916,35 @@ private theorem precise_result_shift_annotation (g : PreciseGetter) :
 
 
 private theorem integer_symmetry {Ξ : List Pred} (x y : Term) (h : Entails [] .empty S Ξ (.eq x y)) : Entails [] .empty S Ξ (.eq y x) := by
-  have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.eq (.var 0) (.var 0)))
+  have checked : CertificateKernel.check [] .empty [] (.and (.eq (.var 0) (.var 1)) (.eq (.var 0) (.var 0)))
       (.eq (.var 1) (.var 0))
       (.substitute (.eq (.var 0) (.var 1)) (.var 0) (.var 1) (.hyp 0) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else some y) (.nil _ _) (.empty _ _) checked (.and_intro h .eq_refl)
 
 private theorem integer_lower {Ξ : List Pred} (x y z : Term)
     (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.le z y)) : Entails [] .empty S Ξ (.le z x) := by
-  have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.le (.var 2) (.var 1)))
+  have checked : CertificateKernel.check [] .empty [] (.and (.eq (.var 0) (.var 1)) (.le (.var 2) (.var 1)))
       (.le (.var 2) (.var 0))
       (.substitute (.le (.var 3) (.var 0)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_upper {Ξ : List Pred} (x y z : Term)
     (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.le y z)) : Entails [] .empty S Ξ (.le x z) := by
-  have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.le (.var 1) (.var 2)))
+  have checked : CertificateKernel.check [] .empty [] (.and (.eq (.var 0) (.var 1)) (.le (.var 1) (.var 2)))
       (.le (.var 0) (.var 2))
       (.substitute (.le (.var 0) (.var 3)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_strictUpper {Ξ : List Pred} (x y z : Term)
     (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.lt y z)) : Entails [] .empty S Ξ (.lt x z) := by
-  have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.lt (.var 1) (.var 2)))
+  have checked : CertificateKernel.check [] .empty [] (.and (.eq (.var 0) (.var 1)) (.lt (.var 1) (.var 2)))
       (.lt (.var 0) (.var 2))
       (.substitute (.lt (.var 0) (.var 3)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_equality {Ξ : List Pred} (x y z : Term)
     (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.eq y z)) : Entails [] .empty S Ξ (.eq x z) := by
-  have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.eq (.var 1) (.var 2)))
+  have checked : CertificateKernel.check [] .empty [] (.and (.eq (.var 0) (.var 1)) (.eq (.var 1) (.var 2)))
       (.eq (.var 0) (.var 2))
       (.substitute (.eq (.var 1) (.var 0)) (.var 1) (.var 2) (.hyp 1) (.use 0) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)

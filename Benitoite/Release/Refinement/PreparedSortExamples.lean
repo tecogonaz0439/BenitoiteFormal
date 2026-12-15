@@ -88,7 +88,7 @@ example : ∃ P C Γ, Certificate.AllKeysChecked P C Γ
 
 -- consumeとcasesの下のrefuteでも、平坦化後の鍵列を検査する。
 example :
-    (Certificate.consume (.cases CertificateKernelExamples.twice CertificateKernelExamples.twice)).check
+    (Certificate.consume (.cases CertificateKernelExamples.twice CertificateKernelExamples.twice)).check [] .empty []
       [.and (.or CertificateKernelExamples.premise CertificateKernelExamples.premise) .truth]
       CertificateKernelExamples.goal = true ∧
     ∃ P C Γ, Certificate.AllKeysChecked P C Γ

@@ -138,11 +138,11 @@ theorem open_ranges :
 /-- 元の関係が無い葉、別の値に差し替えた葉、保持対象外の葉を拒否する。 -/
 theorem forged_transfer :
     (PreparedLeaf.mk (.eq (.var 0) (.integer 1)) (.valueSlotTransfer .integer [] 1 (.eq (.var 0) (.var 1)))
-      [.integer 1] []).checkRaw [.eq (.var 0) (.var 1)] = false ∧
+      [.integer 1] []).checkRaw [] .empty [] [.eq (.var 0) (.var 1)] = false ∧
     (PreparedLeaf.mk (.eq (.var 0) (.integer 2)) (.valueSlotTransfer .integer [] 1 (.eq (.var 0) (.var 1)))
-      [.integer 2] []).checkRaw [.eq (.var 0) (.var 1), .eq (.var 1) (.integer 1)] = false ∧
+      [.integer 2] []).checkRaw [] .empty [] [.eq (.var 0) (.var 1), .eq (.var 1) (.integer 1)] = false ∧
     (PreparedLeaf.mk (.decimalRepresented (.decimal 1 0)) (.valueSlotTransfer .decimal [] 1 (.decimalRepresented (.var 1)))
-      [.decimal 1 0] []).checkRaw [.decimalRepresented (.var 1), fieldRelation .decimal [] none (.var 1) (.decimal 1 0)] = false := by cbv
+      [.decimal 1 0] []).checkRaw [] .empty [] [.decimalRepresented (.var 1), fieldRelation .decimal [] none (.var 1) (.decimal 1 0)] = false := by cbv
 
 private def rangeCall : Bool :=
   let base := Ty.scoped "Scope.PathIn" .path (.rvar 0)

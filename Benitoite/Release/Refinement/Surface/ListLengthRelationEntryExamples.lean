@@ -221,7 +221,7 @@ private def refuteWith (premise goal : Pred) (leaves : List PreparedLeaf) : Opti
 private def queryCertificate (query : CheckSubtyping.LogicQuery) : Option Certificate :=
   let premise := Pred.ofConjuncts (query.premises.flatMap Pred.conjuncts)
   let checked (c : Certificate) : Option Certificate :=
-    if c.check query.premises query.goal then some c else none
+    if c.check [] .empty [] query.premises query.goal then some c else none
   match (refuteWith premise query.goal []).bind checked with
   | some c => some c
   | none => (refuteWith premise query.goal
@@ -245,7 +245,7 @@ private def certifiedInput (defs : List (String × Def)) : Check.Input :=
       let here := queries.filter (·.path == path)
       here.findSome? fun query => do
         let c ← queryCertificate query
-        if here.all (fun other => c.check other.premises other.goal) then
+        if here.all (fun other => c.check [] .empty [] other.premises other.goal) then
           some { certificate := c, actions := [] }
         else none }
 

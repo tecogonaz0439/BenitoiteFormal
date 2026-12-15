@@ -144,7 +144,7 @@ private def queryProof (query : CheckSubtyping.LogicQuery) : Option CheckSubtypi
   let nnf ← normalize keys (.and premise (.not query.goal)) false
   let proof ← proofSearch keys (nnfWeight nnf + 1) [nnf] []
   let certificate := Certificate.refute proof
-  if certificate.check query.premises query.goal then
+  if certificate.check [] .empty [] query.premises query.goal then
     some { certificate := certificate, actions := [] }
   else none
 

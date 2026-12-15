@@ -29,7 +29,7 @@ theorem string_length_not_member : ¬ Entails [] .empty [] [stringLengthPremise]
 
 /-- 篩の検査器も、同じ前提から所属を結論する証明書を受理しない。 -/
 theorem string_length_certificate_rejected (c : Certificate) :
-    CertificateKernel.check stringLengthPremise stringMemberGoal c ≠ true := by
+    CertificateKernel.check [] .empty [] stringLengthPremise stringMemberGoal c ≠ true := by
   intro hc
   exact string_length_not_member (Entails.checked hc (.hyp List.mem_cons_self))
 
@@ -46,7 +46,7 @@ theorem predicate_no_targets (api : PredicateResponse.API) (ws : List Val) :
     (Val.const (.boolean (api.run ws))).reqTarget = none := ⟨rfl,rfl⟩
 
 /-- 仮定の再使用の証明書も、長さの事実を所属へ読み替えられない。 -/
-example : CertificateKernel.check stringLengthPremise stringMemberGoal (.use 0) ≠ true :=
+example : CertificateKernel.check [] .empty [] stringLengthPremise stringMemberGoal (.use 0) ≠ true :=
   string_length_certificate_rejected (.use 0)
 
 /-- 絶対形の正常な二つの String を判定しても、保持対象と要求は生じない。 -/

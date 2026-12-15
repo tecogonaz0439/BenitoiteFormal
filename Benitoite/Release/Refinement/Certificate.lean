@@ -34,10 +34,10 @@ theorem EqProof.checkSorted_sound {Γ s t u c} (h : EqProof.checkSorted Γ s t u
 
 /-- 論理の再生とsortの入口を一つにし、不適格な仮定も拒否する。 -/
 def Certificate.checkSorted (Γ : Ctx) (Φ : List Pred) (goal : Pred) (c : Certificate) : Bool :=
-  decide (goal.Sorted Γ none ∧ ∀ p ∈ Φ, p.Sorted Γ none) && c.check Φ goal
+  decide (goal.Sorted Γ none ∧ ∀ p ∈ Φ, p.Sorted Γ none) && c.check [] .empty Γ.sortTable Φ goal
 
 theorem Certificate.checkSorted_sound {Γ Φ goal c} (h : Certificate.checkSorted Γ Φ goal c = true) :
-    goal.Sorted Γ none ∧ (∀ p ∈ Φ, p.Sorted Γ none) ∧ Entails [] .empty S Φ goal := by
+    goal.Sorted Γ none ∧ (∀ p ∈ Φ, p.Sorted Γ none) ∧ Entails [] .empty Γ.sortTable Φ goal := by
   simp only [checkSorted,Bool.and_eq_true,decide_eq_true_eq] at h
   exact ⟨h.1.1,h.1.2,Certificate.sound h.2⟩
 
@@ -66,7 +66,7 @@ def Certificate.AdmissibleIn (P : Program) (C : TypeCtx) (Γ : Ctx)
   | .andGoal p q l r => l.AdmissibleIn P C Γ Φ p ∧ r.AdmissibleIn P C Γ Φ q
   | .withProjection allow premises goal proof =>
     let project := IntegerProjection.predicate allow
-    (proof.check premises goal = true ∧ proof.AdmissibleIn P C Γ premises goal) ∨
+    (proof.check [] .empty Γ.sortTable premises goal = true ∧ proof.AdmissibleIn P C Γ premises goal) ∨
       ((project goal).Sorted Γ none ∧ (project goal).Declared P C Γ none ∧
         (∀ p ∈ premises.map project, p.Sorted Γ none ∧ p.Declared P C Γ none) ∧
         proof.AdmissibleIn P C Γ (premises.map project) (project goal))
@@ -75,7 +75,7 @@ def Certificate.AdmissibleIn (P : Program) (C : TypeCtx) (Γ : Ctx)
 def Certificate.checkIn (P : Program) (C : TypeCtx) (Γ : Ctx)
     (Φ : List Pred) (goal : Pred) (c : Certificate) : Bool := by
   classical
-  exact c.check Φ goal && KeyTable.checkIn P C Γ (c.keys (Pred.ofConjuncts Φ) goal) &&
+  exact c.check [] .empty Γ.sortTable Φ goal && KeyTable.checkIn P C Γ (c.keys (Pred.ofConjuncts Φ) goal) &&
     decide (goal.Sorted Γ none ∧ goal.Declared P C Γ none ∧
       (∀ p ∈ Φ, p.Sorted Γ none ∧ p.Declared P C Γ none) ∧ c.AdmissibleIn P C Γ Φ goal)
 
@@ -84,7 +84,7 @@ theorem Certificate.checkIn_sound {P C Γ Φ goal c}
     KeyTable.checkIn P C Γ (c.keys (Pred.ofConjuncts Φ) goal) = true ∧
       goal.Sorted Γ none ∧ goal.Declared P C Γ none ∧
       (∀ p ∈ Φ, p.Sorted Γ none ∧ p.Declared P C Γ none) ∧
-      c.AdmissibleIn P C Γ Φ goal ∧ Entails [] .empty S Φ goal := by
+      c.AdmissibleIn P C Γ Φ goal ∧ Entails [] .empty Γ.sortTable Φ goal := by
   classical
   simp only [Certificate.checkIn, Bool.and_eq_true, decide_eq_true_eq] at h
   exact ⟨h.1.2,h.2.1,h.2.2.1,h.2.2.2.1,h.2.2.2.2,Certificate.sound h.1.1⟩

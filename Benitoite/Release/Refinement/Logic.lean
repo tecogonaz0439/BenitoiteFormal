@@ -41,13 +41,20 @@ inductive Entails (L : LogicDefs) (A : ResultScope) (S : List SortSlot) : List P
   `S`・`A` と分ける。 -/
   | checkedAt {Ξ p q c S₀ A₀} (ν : ObservationEnv) :
       ObservationEnv.SortPreserving ν S₀ S → ResultScope.Linked ν A₀ A →
-      CertificateKernel.check p q c = true → Entails L A S Ξ (predBind ν p) → Entails L A S Ξ (predBind ν q)
+      CertificateKernel.check L A₀ S₀ p q c = true → Entails L A S Ξ (predBind ν p) → Entails L A S Ξ (predBind ν q)
 
 /-- 恒等置換で検査済みの含意を適用する。 -/
-theorem Entails.checked {L A S Ξ p q c} (hc : CertificateKernel.check p q c = true)
+theorem Entails.checked {L A S Ξ p q c} (hc : CertificateKernel.check L A S p q c = true)
     (hp : Entails L A S Ξ p) : Entails L A S Ξ q := by
   simpa only [predBind_id] using
     (Entails.checkedAt (S₀ := S) (A₀ := A) (fun i => some (.var i)) (.id S) (.id A) hc
+      (by simpa only [predBind_id] using hp))
+
+/-- 空の sort の表と空の結果の範囲で検査した含意を、恒等置換でどの導出の表にも当てる。 -/
+theorem Entails.checkedNil {L A S Ξ p q c} (hc : CertificateKernel.check L .empty [] p q c = true)
+    (hp : Entails L A S Ξ p) : Entails L A S Ξ q := by
+  simpa only [predBind_id] using
+    (Entails.checkedAt (S₀ := []) (A₀ := .empty) (fun i => some (.var i)) (.nil _ S) (.empty _ A) hc
       (by simpa only [predBind_id] using hp))
 
 /-- 導出の sort の表を細かくする。 -/

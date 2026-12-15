@@ -207,9 +207,9 @@ theorem discard_fact_sound_at {keys todo facts next i} (h : discardFact next tod
     · exact hm a (List.mem_append_right _ (List.mem_of_mem_eraseIdx ha))
   · cases h
 
-theorem builtin_sound_at {keys todo facts} {l : PreparedLeaf}
+theorem builtin_sound_at {L A S keys todo facts} {l : PreparedLeaf}
     {next : List NNF → List NNF → Bool}
-    (h : (l.checkRaw (facts.map (NNF.toPred keys)) &&
+    (h : (l.checkRaw L A S (facts.map (NNF.toPred keys)) &&
       match normalize keys l.predicate false with
       | some q => next (q::todo) facts | none => false) = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
@@ -231,14 +231,14 @@ theorem builtin_sound_at {keys todo facts} {l : PreparedLeaf}
     · exact hm a ha
 
 /-- 探索の完全性を要求せず、検査の成功だけから同じ置換像で矛盾を導く。 -/
-theorem refute_sound_at {keys : KeyTable} {todo facts : List NNF} {c : Refutation}
-    (h : refute keys todo facts c = true) (ν : ObservationEnv) (η : ObservationEnvModel) :
+theorem refute_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {keys : KeyTable} {todo facts : List NNF} {c : Refutation}
+    (h : refute L A S keys todo facts c = true) (ν : ObservationEnv) (η : ObservationEnvModel) :
     (∀ q ∈ todo ++ facts, (predBind ν (q.toPred keys)).interpret ι η = true) → False := by
   induction c generalizing todo facts with
   | consume c ih => exact consume_sound_at h ν η (fun _ _ => ih)
   | cases l r ihl ihr => exact cases_sound_at h ν η (fun _ _ => ihl) (fun _ _ => ihr)
   | derive step c ih =>
-    exact derive_sound_at (step := step) (next := fun ts fs => refute keys ts fs c)
+    exact derive_sound_at (step := step) (next := fun ts fs => refute L A S keys ts fs c)
       h ν η (fun _ _ => ih)
   | closeLinear i => exact close_linear_sound_at h ν η
   | closeAtom p n => exact close_atom_sound_at h ν η
@@ -246,7 +246,7 @@ theorem refute_sound_at {keys : KeyTable} {todo facts : List NNF} {c : Refutatio
   | discardTodo c ih => exact discard_todo_sound_at h ν η (fun _ _ => ih)
   | discardFact i c ih => exact discard_fact_sound_at h ν η (fun _ _ => ih)
   | builtin l c ih =>
-    exact builtin_sound_at (next := fun ts fs => refute keys ts fs c) h ν η (fun _ _ => ih)
+    exact builtin_sound_at (next := fun ts fs => refute L A S keys ts fs c) h ν η (fun _ _ => ih)
 
 end CertificateKernel
 end Benitoite.Release.Refinement

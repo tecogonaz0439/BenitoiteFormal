@@ -510,7 +510,7 @@ private def checkConstants (doc : V19.StandardDocument) : IO Unit := do
       let some query := entry.original | throw (IO.userError "元の照会がない")
       require s!"{label} の上限 {steps} の照会の目標: {reprStr query.goal}" (predEq query.goal goal)
       let certificate := answer query.premises query.goal
-      require s!"{label} の照会を証明できない" (certificate.check query.premises query.goal)
+      require s!"{label} の照会を証明できない" (certificate.check [] .empty [] query.premises query.goal)
       pure (steps, (⟨entry.key.path, entry.key.index, certificate, []⟩ : LogicCertificateEntry))
     let checkBounds (multiplier : Nat) (check : List LogicCertificateEntry → ProofRecheck.Verdict) : IO Unit := do
       let atLimit := answers.map fun (steps, answer) =>
@@ -669,7 +669,7 @@ private def checkBindingUserRelation (doc : V19.StandardDocument) : IO Unit := d
       | .ok draft => draft.observations.filterMap fun row =>
           let query := row.query
           let certificate := refuted query.premises query.goal
-          if certificate.check query.premises query.goal then
+          if certificate.check [] .empty [] query.premises query.goal then
             some ⟨query.key.path, query.key.index, certificate, []⟩
           else none
       | .error _ => []
@@ -694,7 +694,7 @@ private def checkBindingUserRelation (doc : V19.StandardDocument) : IO Unit := d
     let answers : List LogicCertificateEntry := scan.bodies.flatMap fun body => match body.outcome with
       | .ok draft => draft.observations.filterMap fun row =>
           let certificate := refuted row.query.premises row.query.goal
-          if certificate.check row.query.premises row.query.goal then
+          if certificate.check [] .empty [] row.query.premises row.query.goal then
             some ⟨row.query.key.path, row.query.key.index, certificate, []⟩
           else none
       | .error _ => []

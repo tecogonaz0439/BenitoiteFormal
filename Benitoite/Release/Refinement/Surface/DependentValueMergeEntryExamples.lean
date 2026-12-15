@@ -219,7 +219,7 @@ private def refuteWith (query : CheckSubtyping.LogicQuery) (leaves : List Prepar
   let todo ← (leaves.reverse.mapM fun l => normalize keys l.predicate false).map (· ++ [nnf])
   let proof ← proofSearch keys (todo.foldl (fun n q => n + nnfWeight q) 1) todo []
   let c : Certificate := .refute (leaves.foldr Refutation.builtin proof)
-  if c.check query.premises query.goal then some c else none
+  if c.check [] .empty [] query.premises query.goal then some c else none
 
 /-- 葉を使わない反駁を先に試し、閉じなければ `listValueLength` の葉を加えて試す。 -/
 private def queryCertificate (query : CheckSubtyping.LogicQuery) : Option Certificate :=
@@ -262,7 +262,7 @@ private def certifiedInput (defs : List (String × Def)) : Check.Input :=
       let here := (queries.filter fun (p, k, _) => p == path && k == index).map fun (_, _, query) => query
       here.findSome? fun query => do
         let c ← queryCertificate query
-        if here.all (fun other => c.check other.premises other.goal) then
+        if here.all (fun other => c.check [] .empty [] other.premises other.goal) then
           some { certificate := c, actions := [] }
         else none }
 

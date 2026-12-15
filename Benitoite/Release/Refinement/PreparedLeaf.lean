@@ -16,8 +16,8 @@ def PreparedLeaf.checkIn (P : Program) (C : TypeCtx) (Γ : Ctx)
     decide (∀ t ∈ l.arguments, ∃ s, t.AdmissibleIn P C Γ s)
 
 theorem PreparedLeaf.entailsIn {P : Program} {C : TypeCtx} {Γ : Ctx}
-    {Φ : List Pred} {l : PreparedLeaf} {S : List SortSlot} (h : l.checkIn P C Γ Φ = true) :
-    Entails [] .empty S (Γ.facts ++ Φ) l.predicate := by
+    {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) :
+    Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) l.predicate := by
   simp only [PreparedLeaf.checkIn, Bool.and_eq_true] at h
   exact (Certificate.checkIn_sound h.1).2.2.2.2.2
 
@@ -31,7 +31,7 @@ theorem checked_refinement {P : Program} {Γ : Ctx} {Φ : List Pred}
     {a b : Ty} {p q : Pred} {c : Certificate}
     (hab : Ty.LeQ P Γ Φ a b)
     (hp : p.Sorted Γ (some a)) (hq : q.Sorted Γ (some b))
-    (hc : CertificateKernel.check (Pred.ofConjuncts (p :: assumptions Γ Φ a)) q c = true) :
+    (hc : CertificateKernel.check [] .empty (Ctx.sortTable (some a :: Γ)) (Pred.ofConjuncts (p :: assumptions Γ Φ a)) q c = true) :
     Ty.LeQ P Γ Φ (.refined a p) (.refined b q) :=
   .refine hab hp hq (Certificate.refutation_entails hc)
 

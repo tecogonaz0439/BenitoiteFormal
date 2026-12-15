@@ -834,7 +834,7 @@ private def exit_certificate (filter : Bool) : Certificate :=
   else
     (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.cases (.consume (.derive (.combine [(1,1), (4,1), (5,1), (6,1)] ⟨[0,0,0,0,0,0,0,0,0,0],(-1)⟩) (.closeLinear 7))) (.consume (.derive (.combine [(0,1), (2,1), (3,1), (6,1)] ⟨[0,0,0,0,0,0,0,0,0,0],(-1)⟩) (.closeLinear 7)))))))))))))))))
 private theorem exit_checked (filter : Bool) :
-    CertificateKernel.check (exit_premise filter) (exit_goal filter) (exit_certificate filter) = true := by
+    CertificateKernel.check [] .empty [] (exit_premise filter) (exit_goal filter) (exit_certificate filter) = true := by
   cases filter <;> decide
 
 -- 添字の上限: 0=i, 1=n, 2=j。i<n と j=i+1 から j≤n。
@@ -842,7 +842,7 @@ private def bound_premise : Pred := .and (.lt (.var 0) (.var 1)) (.eq (.var 2) (
 private def bound_goal : Pred := .le (.var 2) (.var 1)
 private def bound_certificate : Certificate :=
   (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1), (1,1), (3,1)] ⟨[0,0,0,0,0,0],(-1)⟩) (.closeLinear 4))))))))))
-private theorem bound_checked : CertificateKernel.check bound_premise bound_goal bound_certificate = true := by decide
+private theorem bound_checked : CertificateKernel.check [] .empty [] bound_premise bound_goal bound_certificate = true := by decide
 
 -- 累積: 0=L(acc), 1=i, 2=j, 3=L(acc')。
 private def append_premise (filter : Bool) : Pred :=
@@ -855,7 +855,7 @@ private def append_certificate (filter : Bool) : Certificate :=
   else
     (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.cases (.consume (.derive (.combine [(1,1), (2,1), (5,1), (6,1)] ⟨[0,0,0,0,0,0,0,0],(-1)⟩) (.closeLinear 7))) (.consume (.derive (.combine [(0,1), (3,1), (4,1), (6,1)] ⟨[0,0,0,0,0,0,0,0],(-1)⟩) (.closeLinear 7)))))))))))))))))
 private theorem append_checked (filter : Bool) :
-    CertificateKernel.check (append_premise filter) (append_goal filter) (append_certificate filter) = true := by
+    CertificateKernel.check [] .empty [] (append_premise filter) (append_goal filter) (append_certificate filter) = true := by
   cases filter <;> decide
 
 -- filter の読み飛ばし: 0=L(acc), 1=i, 2=j。
@@ -863,7 +863,7 @@ private def skip_premise : Pred := .and (.le (.var 0) (.var 1)) (.eq (.var 2) (.
 private def skip_goal : Pred := .le (.var 0) (.var 2)
 private def skip_certificate : Certificate :=
   (.refute (.consume (.consume (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1), (2,1), (3,1)] ⟨[0,0,0,0,0,0],(-2)⟩) (.closeLinear 4))))))))))
-private theorem skip_checked : CertificateKernel.check skip_premise skip_goal skip_certificate = true := by decide
+private theorem skip_checked : CertificateKernel.check [] .empty [] skip_premise skip_goal skip_certificate = true := by decide
 
 -- 開始: 0=n, 1=xs。長さの非負の葉で 0≤n を導く。
 private def start_leaf : PreparedLeaf :=
@@ -872,19 +872,19 @@ private def start_premise : Pred := .eq (.var 0) (.measure .listLength (.var 1))
 private def start_goal : Pred := .le (.integer 0) (.var 0)
 private def start_certificate : Certificate :=
   (.refute (.builtin start_leaf (.consume (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1), (2,1), (3,1)] ⟨[0,0,0,0],(-1)⟩) (.closeLinear 4))))))))))
-private theorem start_checked : CertificateKernel.check start_premise start_goal start_certificate = true := by decide
+private theorem start_checked : CertificateKernel.check [] .empty [] start_premise start_goal start_certificate = true := by decide
 
 -- 空の累積の長さ0から filter の ≤ を導く。
 private def empty_le_premise : Pred := .eq (.var 0) (.integer 0)
 private def empty_le_goal : Pred := .le (.var 0) (.integer 0)
 private def empty_le_certificate : Certificate :=
   (.refute (.consume (.consume (.consume (.consume (.consume (.derive (.combine [(0,1), (2,1)] ⟨[0,0],(-1)⟩) (.closeLinear 3))))))))
-private theorem empty_le_checked : CertificateKernel.check empty_le_premise empty_le_goal empty_le_certificate = true := by decide
+private theorem empty_le_checked : CertificateKernel.check [] .empty [] empty_le_premise empty_le_goal empty_le_certificate = true := by decide
 
 -- 条件値の真と偽は同時に成り立たない。
 private def apart : Pred := .not (.and (boolCond (.var 0) true) (boolCond (.var 0) false))
 private theorem apart_checked :
-    CertificateKernel.check .truth apart (.leaf ⟨apart,.booleanApart,[.var 0],[]⟩) = true := by decide
+    CertificateKernel.check [] .empty [] .truth apart (.leaf ⟨apart,.booleanApart,[.var 0],[]⟩) = true := by decide
 
 /-- 比較の結果が真の枝では、比較の述語が成り立つ。 -/
 private theorem less_true {Ξ : List Pred} (c i n : Term)
@@ -1335,7 +1335,7 @@ private theorem positive_eq {Ξ : List Pred} (xs ys : Term)
     (eq : Entails [] .empty S Ξ (.eq (length ys) (length xs)))
     (pos : Entails [] .empty S Ξ (.lt (.integer 0) (length xs))) :
     Entails [] .empty S Ξ (.lt (.integer 0) (length ys)) := by
-  have checked : CertificateKernel.check
+  have checked : CertificateKernel.check [] .empty []
       (.and (.eq (.var 0) (.var 1)) (.lt (.integer 0) (.var 1)))
       (.lt (.integer 0) (.var 0))
       (.substitute (.lt (.integer 0) (.var 0)) (.var 1) (.var 0)
@@ -1408,7 +1408,7 @@ private def tail_none_certificate : Certificate :=
   (.refute (.consume (.consume (.consume (.consume (.consume
     (.derive (.combine [(0,1),(1,1)] ⟨List.replicate 4 0,-1⟩) (.closeLinear 2))))))))
 private theorem tail_none_checked :
-    CertificateKernel.check tail_none_premise tail_none_goal tail_none_certificate = true := by decide
+    CertificateKernel.check [] .empty [] tail_none_premise tail_none_goal tail_none_certificate = true := by decide
 
 private def tail_some_premise : Pred :=
   .and (.eq (.var 0) (.var 1)) (.eq (.var 1) (.add (.var 2) (.integer (-1))))
@@ -1416,7 +1416,7 @@ private def tail_some_goal : Pred := .eq (.var 0) (.add (.var 2) (.integer (-1))
 private def tail_some_certificate : Certificate :=
   .substitute (.eq (.var 0) (.add (.var 3) (.integer (-1)))) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer
 private theorem tail_some_checked :
-    CertificateKernel.check tail_some_premise tail_some_goal tail_some_certificate = true := by decide
+    CertificateKernel.check [] .empty [] tail_some_premise tail_some_goal tail_some_certificate = true := by decide
 
 /-- `None` の腕の含意。`List.tail` の契約は `None` のとき入力が空であることを記し、入力の非空の篩と
 矛盾するので、どの結論も導ける（腕は届かない）。 -/

@@ -233,7 +233,7 @@ def ProjectionRow.agreementCertificate (row : ProjectionRow) : Certificate :=
   else .use 0
 
 theorem agreement_checked :
-    rows.all (fun row => row.agreementCertificate.check row.agreementPremises row.agreementGoal) = true := by
+    rows.all (fun row => row.agreementCertificate.check [] .empty [] row.agreementPremises row.agreementGoal) = true := by
   decide
 
 /-- 9行のそれぞれで、契約の結果の篩と引数の篩から、結果の観測と写した項の観測の等号が従う（処理系が篩の中の
@@ -387,7 +387,7 @@ private def queryCertificate (query : CheckSubtyping.LogicQuery) : Option Certif
   let nnf ← normalize keys (.and premise (.not query.goal)) false
   let proof ← proofSearch keys (nnfWeight nnf + 1) [nnf] []
   let c : Certificate := .refute proof
-  if c.check query.premises query.goal then some c else none
+  if c.check [] .empty [] query.premises query.goal then some c else none
 
 private def bodyQueries (q : Check.Input) (rows : List Bool) (C : TypeCtx)
     (Γ : Ctx) (path : List Nat) : Tel → Block → List CheckSubtyping.LogicCertificate
@@ -407,7 +407,7 @@ private def certifiedInput (defs : List (String × Def)) : Check.Input :=
       let here := queries.filter (·.path == path)
       let shared := here.findSome? fun query => do
         let c ← queryCertificate query
-        if here.all (fun other => c.check other.premises other.goal) then
+        if here.all (fun other => c.check [] .empty [] other.premises other.goal) then
           some { certificate := c, actions := [] }
         else none
       shared }

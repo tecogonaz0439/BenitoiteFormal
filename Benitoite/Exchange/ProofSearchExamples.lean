@@ -38,9 +38,9 @@ private def conjunction : Pred := .and left right
 private def both : Certificate := .andGoal left right (.use 0) (.use 1)
 
 #guard (strict 1 [conjunction] conjunction).isOk &&
-  CertificateKernel.check conjunction conjunction both
+  CertificateKernel.check [] .empty [] conjunction conjunction both
 #guard [ [left], [left, choice 2 4] ].all fun premises =>
-  !CertificateKernel.check (Pred.ofConjuncts premises) conjunction both &&
+  !CertificateKernel.check [] .empty [] (Pred.ofConjuncts premises) conjunction both &&
     match strict 4096 premises conjunction with
     | .error err => err.kind == .rejected && err.reason == "type or certificate check failed"
     | .ok () => false

@@ -18,7 +18,7 @@ def lengthGoal : Pred := .lt (.integer 0) (.measure .listLength (.var 0))
 def lengthCertificate : Certificate := .substitute (.lt (.integer 0) (.var 0))
   (.var 1) (.measure .listLength (.var 0)) (.symm (.hyp 0)) (.use 1) .integer
 
-theorem length_checked : CertificateKernel.check lengthPremise lengthGoal lengthCertificate = true := by decide
+theorem length_checked : CertificateKernel.check [] .empty [] lengthPremise lengthGoal lengthCertificate = true := by decide
 
 theorem length_positive {Ξ : List Pred} (t n : Term)
     (eq : Entails [] .empty [] Ξ (.eq (.measure .listLength t) n))
@@ -147,8 +147,12 @@ theorem apart_checked : apartLeaf.checkIn P [] booleanContext [] = true := by
     Term.HasSort, Term.Shape, Term.References, Term.VarsIn, Ctx.Readable, Ty.HasSort,
     Ty.sort?, Ordinary, Ctx.declarationSelf]
 
-theorem apart_entails : Entails [] .empty [] [] apart := by
-  exact PreparedLeaf.entailsIn apart_checked
+theorem apart_entails : Entails [] .empty [] [] apart :=
+  Entails.checked (p := .truth) (c := .leaf apartLeaf) (by decide) .truth
+
+/-- 型の入口の検査は、文脈の sort の表の導出を返す。 -/
+example : Entails [] .empty (Ctx.sortTable booleanContext) (Ctx.facts booleanContext ++ []) apart :=
+  PreparedLeaf.entailsIn apart_checked
 
 theorem false_side : Entails [] .empty [] [boolCond (.var 0) false]
     (.and (boolCond (.var 0) false) (.not (boolCond (.var 0) true))) := by
@@ -186,7 +190,7 @@ example (ν : ObservationEnv) :
     ⟨2,by decide⟩ ⟨3,by decide⟩ ⟨5,by decide⟩ (Or.inl rfl) rfl ν
 
 -- 正常結果と違う整数を入れた葉は、同じ有限検査で拒否する。
-example : (NormalResultLeaves.leaf .add 2 3 6).checkRaw [] = false := by decide
+example : (NormalResultLeaves.leaf .add 2 3 6).checkRaw [] .empty [] [] = false := by decide
 
 private def badArguments : PreparedLeaf :=
   {NormalResultLeaves.leaf .add 2 3 5 with arguments := [.var 9]}

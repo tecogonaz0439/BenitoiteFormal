@@ -115,7 +115,7 @@ def LogicCertificate.checkAt (Γ : Ctx) (limit : Nat) (Φ : List Pred) (goal : P
 theorem LogicCertificate.sound {limit : Nat} {Φ : List Pred} {goal : Pred} {c : LogicCertificate} (h : c.check limit Φ goal = true) : Entails [] .empty S Φ goal := by
   simp only [check, result, classify_proved] at h
   obtain ⟨final, hf⟩ := checkAccounted_proved h
-  exact Certificate.refutation_entails hf.checked
+  exact (Certificate.refutation_entails (S := []) hf.checked).ofNil
 
 theorem LogicCertificate.soundAt {Γ : Ctx} {limit : Nat} {Φ : List Pred} {goal : Pred}
     {c : LogicCertificate} (h : c.checkAt Γ limit Φ goal = true) : Entails [] .empty S Φ goal :=

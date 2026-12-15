@@ -62,8 +62,8 @@ def samples : List (List Pred × PreparedLeaf) :=
    ([], ⟨floatClass .binary32 .positiveInfinity (.var 0) (.var 1),.floatCompareClass,[.var 0,.var 1],[]⟩)]
 
 theorem registered_samples : samples.length = 12 ∧
-    samples.all (fun (Φ,l) => l.checkRaw Φ) = true ∧
-    samples.all (fun (Φ,l) => !(PreparedLeaf.checkRaw Φ {l with predicate := .falsity})) = true := by decide
+    samples.all (fun (Φ,l) => l.checkRaw [] .empty [] Φ) = true ∧
+    samples.all (fun (Φ,l) => !(PreparedLeaf.checkRaw [] .empty [] Φ {l with predicate := .falsity})) = true := by decide
 
 /-- 有効な葉に近い改竄。falsityへの一律の差し替えとは別に検査する。 -/
 def alteredLeaves : List (List Pred × PreparedLeaf) :=
@@ -81,7 +81,7 @@ def alteredLeaves : List (List Pred × PreparedLeaf) :=
    ([.and .truth .truth], ⟨.and .truth .truth,.sameObservation,[.var 0,.var 0],[0]⟩)]
 
 theorem altered_leaves_rejected : alteredLeaves.length = 6 ∧
-    alteredLeaves.all (fun (Φ,l) => !(l.checkRaw Φ)) = true := by decide
+    alteredLeaves.all (fun (Φ,l) => !(l.checkRaw [] .empty [] Φ)) = true := by decide
 
 /-- 旧二形は元の葉、開いた十形は登録表の全分岐を同じraw入口で読む。 -/
 def registry : List (List PreparedLeaf) := samples.map fun (_, l) =>
@@ -90,7 +90,7 @@ def registry : List (List PreparedLeaf) := samples.map fun (_, l) =>
   | _ => (candidates l.lemma l.arguments).map fun p => {l with predicate := p, references := []}
 
 theorem registry_101 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12] ∧
-    registry.flatten.length = 101 ∧ registry.flatten.all (PreparedLeaf.checkRaw []) = true := by decide
+    registry.flatten.length = 101 ∧ registry.flatten.all (PreparedLeaf.checkRaw [] .empty [] []) = true := by decide
 
 -- 101行の具体検査と、任意の置換像での意味を同じ葉について合成する。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
@@ -99,16 +99,16 @@ example (ν : ObservationEnv) (η : ObservationEnvModel) :
   exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_101.2.2) l hl) ν η (by simp)
 
 -- Floatの順序の否定は、eq/neの補則の表へ紛れ込ませない。
-example : PreparedLeaf.checkRaw []
+example : PreparedLeaf.checkRaw [] .empty [] []
     ⟨implies (.not (.compare .decimal .lt (.var 0) (.var 1)))
       (.compare .decimal .ge (.var 0) (.var 1)),.compareComplement,[.var 0,.var 1],[]⟩ = true := by decide
-example : PreparedLeaf.checkRaw []
+example : PreparedLeaf.checkRaw [] .empty [] []
     ⟨implies (.not (.compare .float64 .lt (.var 0) (.var 1)))
       (.compare .float64 .ge (.var 0) (.var 1)),.compareComplement,[.var 0,.var 1],[]⟩ = false := by decide
 
 -- 前方参照と同じ名前だけの別項は、実際の先行原子を写す根拠にならない。
-example : PreparedLeaf.checkRaw [] ⟨.constructorIs (.var 0) "A",.sameObservation,[.var 0,.var 0],[0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.constructorIs (.var 0) "A"]
+example : PreparedLeaf.checkRaw [] .empty [] [] ⟨.constructorIs (.var 0) "A",.sameObservation,[.var 0,.var 0],[0]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [.constructorIs (.var 0) "A"]
       ⟨.constructorIs (.var 0) "A",.sameObservation,[.var 0,.var 1],[0]⟩ = false := by decide
 
 -- listValueLength: 要素を並べたリストの値の長さはスロットの数である。束縛の変数のスロットと観測のないスロットを含んでよい。
@@ -117,51 +117,51 @@ def literalLength (n : Int) (slots : List (Option Term) := literalSlots) : Pred 
   .eq (.measure .listLength (.listValue slots)) (.integer n)
 example : (candidates .listValueLength [.listValue literalSlots]).length = 1 ∧
     (candidates .listValueLength [.listValue literalSlots]).all (predEq (literalLength 3)) = true := by decide
-example : PreparedLeaf.checkRaw [] ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩ = true ∧
-    PreparedLeaf.checkRaw [] ⟨literalLength 0 [],.listValueLength,[.listValue []],[]⟩ = true := by decide
+example : PreparedLeaf.checkRaw [] .empty [] [] ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩ = true ∧
+    PreparedLeaf.checkRaw [] .empty [] [] ⟨literalLength 0 [],.listValueLength,[.listValue []],[]⟩ = true := by decide
 -- 長さの違い・別のリストの引数・リストの値でない引数・余分な引数・参照列・向きを変えた等号は候補に一致しない。
-example : PreparedLeaf.checkRaw [] ⟨literalLength 2,.listValueLength,[.listValue literalSlots],[]⟩ = false ∧
-    PreparedLeaf.checkRaw [] ⟨literalLength 3,.listValueLength,[.listValue [some (.var 0)]],[]⟩ = false ∧
-    PreparedLeaf.checkRaw [] ⟨.eq (.measure .listLength (.var 0)) (.integer 3),.listValueLength,[.var 0],[]⟩ = false ∧
-    PreparedLeaf.checkRaw [] ⟨literalLength 3,.listValueLength,[.listValue literalSlots,.var 0],[]⟩ = false ∧
-    PreparedLeaf.checkRaw [.truth] ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[0]⟩ = false ∧
-    PreparedLeaf.checkRaw [] ⟨.eq (.integer 3) (.measure .listLength (.listValue literalSlots)),
+example : PreparedLeaf.checkRaw [] .empty [] [] ⟨literalLength 2,.listValueLength,[.listValue literalSlots],[]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [] ⟨literalLength 3,.listValueLength,[.listValue [some (.var 0)]],[]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .listLength (.var 0)) (.integer 3),.listValueLength,[.var 0],[]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [] ⟨literalLength 3,.listValueLength,[.listValue literalSlots,.var 0],[]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [.truth] ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[0]⟩ = false ∧
+    PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.integer 3) (.measure .listLength (.listValue literalSlots)),
       .listValueLength,[.listValue literalSlots],[]⟩ = false := by decide
 -- Set の値の大きさは重複を除くので、この補題の対象にしない。
-example : PreparedLeaf.checkRaw [] ⟨.eq (.measure .setSize (.setValue [some (.integer 1), some (.integer 1)])) (.integer 2),
+example : PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .setSize (.setValue [some (.integer 1), some (.integer 1)])) (.integer 2),
     .listValueLength,[.setValue [some (.integer 1), some (.integer 1)]],[]⟩ = false := by decide
 -- 任意の置換像と全域の解釈での意味（閉性・観測の成功を仮定しない）。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν (literalLength 3)).interpret SymbolModel.empty η = true :=
-  PreparedLeaf.raw_sound_at (Φ := []) (l := ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩)
+  PreparedLeaf.raw_sound_at (L := []) (A := .empty) (S := []) (Φ := []) (l := ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩)
     (by decide) ν η (by simp)
 
 -- dataEqChain: 順向き・逆向き・混ざった向き・長さ1の鎖は受理する。
-example : PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
+example : PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 0), .dataEq (.var 2) (.var 1)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 1) (.var 0), .dataEq (.var 2) (.var 1)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 2) (.var 1)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1), .dataEq (.var 2) (.var 1)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0, 1]⟩ = true ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 0)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 1) (.var 0)]
       ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [], [0]⟩ = true := by decide
 -- dataEqChain: 引数あり・参照なし・述語が dataEq でない・範囲外・原子でない事実・
 -- 端点の不一致・終点の不一致は拒否する。
-example : PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+example : PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1)]
       ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [.var 0], [0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1)]
       ⟨.dataEq (.var 0) (.var 0), .dataEqChain, [], []⟩ = false ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1)]
       ⟨.truth, .dataEqChain, [], [0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [5]⟩ = false ∧
-    PreparedLeaf.checkRaw [.not (.dataEq (.var 0) (.var 1))]
+    PreparedLeaf.checkRaw [] .empty [] [.not (.dataEq (.var 0) (.var 1))]
       ⟨.dataEq (.var 0) (.var 1), .dataEqChain, [], [0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.and (.dataEq (.var 0) (.var 1)) (.dataEq (.var 1) (.var 2))]
+    PreparedLeaf.checkRaw [] .empty [] [.and (.dataEq (.var 0) (.var 1)) (.dataEq (.var 1) (.var 2))]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 1) (.var 2)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 1) (.var 2)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false ∧
-    PreparedLeaf.checkRaw [.dataEq (.var 0) (.var 1)]
+    PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1)]
       ⟨.dataEq (.var 0) (.var 2), .dataEqChain, [], [0]⟩ = false := by decide
 
 -- NaNは自身との等号を満たさず、符号の違うゼロは数として等しい。

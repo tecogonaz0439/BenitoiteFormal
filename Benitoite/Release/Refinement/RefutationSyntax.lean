@@ -62,22 +62,23 @@ def discardFact (next : List NNF → List NNF → Bool) (todo facts : List NNF) 
   if i < facts.length then next todo (facts.eraseIdx i) else false
 
 /-- 組込みの葉を再検査し、再計算したNNFを同じ枝へ追加する。 -/
-def refute (keys : KeyTable) (todo facts : List NNF) : Refutation → Bool
-  | .consume c => consume (fun todo facts => refute keys todo facts c) todo facts
-  | .cases l r => cases (fun todo facts => refute keys todo facts l)
-      (fun todo facts => refute keys todo facts r) todo facts
+def refute (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (keys : KeyTable) (todo facts : List NNF) :
+    Refutation → Bool
+  | .consume c => consume (fun todo facts => refute L A S keys todo facts c) todo facts
+  | .cases l r => cases (fun todo facts => refute L A S keys todo facts l)
+      (fun todo facts => refute L A S keys todo facts r) todo facts
   | .derive step c => step.check keys.length facts &&
-      refute keys todo (facts ++ [.linear step.result]) c
+      refute L A S keys todo (facts ++ [.linear step.result]) c
   | .split key cut l r => split keys todo facts key cut
-      (fun todo facts => refute keys todo facts l) (fun todo facts => refute keys todo facts r)
+      (fun todo facts => refute L A S keys todo facts l) (fun todo facts => refute L A S keys todo facts r)
   | .closeLinear i => closeLinear facts i
   | .closeAtom p n => closeAtom facts p n
-  | .discardTodo c => discardTodo (fun todo facts => refute keys todo facts c) todo facts
-  | .discardFact i c => discardFact (fun todo facts => refute keys todo facts c) todo facts i
+  | .discardTodo c => discardTodo (fun todo facts => refute L A S keys todo facts c) todo facts
+  | .discardFact i c => discardFact (fun todo facts => refute L A S keys todo facts c) todo facts i
   | .builtin l c =>
-      l.checkRaw (facts.map (NNF.toPred keys)) &&
+      l.checkRaw L A S (facts.map (NNF.toPred keys)) &&
         match normalize keys l.predicate false with
-        | some q => refute keys (q::todo) facts c
+        | some q => refute L A S keys (q::todo) facts c
         | none => false
 
 end CertificateKernel

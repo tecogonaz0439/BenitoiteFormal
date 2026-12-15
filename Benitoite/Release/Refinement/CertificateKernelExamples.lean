@@ -10,7 +10,7 @@ def goal : Pred := .le (.scale 2 (.var 0)) (.integer 10)
 def twice : Certificate := .refute (.consume (.consume (.consume
   (.derive (.combine [(0,2),(1,1)] ⟨[0,0],-1⟩) (.closeLinear 2)))))
 
-theorem twice_checked : CertificateKernel.check premise goal twice = true := by decide
+theorem twice_checked : CertificateKernel.check [] .empty [] premise goal twice = true := by decide
 
 theorem twice_entails : Entails [] .empty [] [premise] goal :=
   Entails.checked twice_checked (.hyp List.mem_cons_self)
@@ -53,14 +53,14 @@ example (η : ObservationEnvModel) (h : premise.interpret SymbolModel.empty η =
 -- 正しい結合の係数だけを変えると検査が拒否する。
 def badTwice : Certificate := .refute (.consume (.consume (.consume
   (.derive (.combine [(0,1),(1,1)] ⟨[0,0],-1⟩) (.closeLinear 2)))))
-theorem bad_twice_rejected : CertificateKernel.check premise goal badTwice = false := by decide
+theorem bad_twice_rejected : CertificateKernel.check [] .empty [] premise goal badTwice = false := by decide
 
 def nonnegative : PreparedLeaf :=
   ⟨.le (.integer 0) (.measure .listLength (.var 0)),.measureNonnegative,[.var 0],[]⟩
 def negativeLength : Certificate := .refute (.consume (.consume (.discardTodo
   (.builtin nonnegative (.consume
     (.derive (.combine [(0,1),(1,1)] ⟨[0,0],-1⟩) (.closeLinear 2)))))))
-theorem negative_length_checked : CertificateKernel.check
+theorem negative_length_checked : CertificateKernel.check [] .empty []
     (.lt (.measure .listLength (.var 0)) (.integer 0)) .falsity negativeLength = true := by decide
 example : Entails [] .empty [] [.lt (.measure .listLength (.var 0)) (.integer 0)] .falsity :=
   Entails.checked negative_length_checked (.hyp List.mem_cons_self)
@@ -69,9 +69,9 @@ def booleanApart : Pred := .not (.and
   (.compare .boolean .eq (.var 0) (.boolean true))
   (.compare .boolean .eq (.var 0) (.boolean false)))
 def booleanLeaf : Certificate := .leaf ⟨booleanApart,.booleanApart,[.var 0],[]⟩
-example : CertificateKernel.check .truth booleanApart booleanLeaf = true := by decide
+example : CertificateKernel.check [] .empty [] .truth booleanApart booleanLeaf = true := by decide
 example : Entails [] .empty [] [] booleanApart := Entails.checked (c := booleanLeaf) (by decide) .truth
-example : CertificateKernel.check .truth (.compare .boolean .eq (.var 0) (.boolean true))
+example : CertificateKernel.check [] .empty [] .truth (.compare .boolean .eq (.var 0) (.boolean true))
     (.leaf ⟨.compare .boolean .eq (.var 0) (.boolean true),.booleanApart,[.var 0],[]⟩) = false := by decide
 
 -- 整数等号の参照と、Andの下の許された書換えを実際の構文の導出へ移す。
@@ -80,18 +80,18 @@ def target : Pred := .and (.le (.var 1) (.integer 7)) (.lt (.integer 0) (.var 1)
 def replacing : Certificate := .substitute
   (.and (.le (.var 0) (.integer 7)) (.lt (.integer 0) (.var 0)))
   (.var 0) (.var 1) (.hyp 0) (.use 1) .integer
-example : replacing.check [.eq (.var 0) (.var 1),source] target = true := by decide
+example : replacing.check [] .empty [] [.eq (.var 0) (.var 1),source] target = true := by decide
 example : Entails [] .empty [] [.eq (.var 0) (.var 1),source] target := Certificate.sound (c := replacing) (by decide)
 
 -- 旧の各分岐の保存を、同じ一般の定理で読める。
-example {c : Certificate.Legacy} {Φ goal} (h : c.check Φ goal = true) : c.embed.check Φ goal = true :=
+example {c : Certificate.Legacy} {Φ goal} (h : c.check Φ goal = true) : c.embed.check [] .empty [] Φ goal = true :=
   Certificate.Legacy.success_preserved h
 
 -- 一つの旧証明書が六構成子を全て読み、埋め込み後にも成功する。
 def legacySix : Certificate.Legacy := .consume (.discard (.cases (.use 0)
   (.substitute .truth (.integer 1) (.integer 1) .refl
     (.leaf ⟨.truth,.closed,[],[]⟩))))
-example : legacySix.embed.check [.and .truth (.or .truth .truth)] .truth = true := by
+example : legacySix.embed.check [] .empty [] [.and .truth (.or .truth .truth)] .truth = true := by
   apply Certificate.Legacy.success_preserved
   have ht : Pred.truth.closedTrue = true := by decide
   simp [legacySix, Certificate.Legacy.check, PreparedLeaf.check,
@@ -123,10 +123,11 @@ theorem typed_twice : twice.checkIn P [] Γ [premise] goal = true := by
     exact ⟨⟨hs,by decide⟩,hd,trivial⟩
   · trivial
 
-example : Entails [] .empty [] [premise] goal := (Certificate.checkIn_sound typed_twice).2.2.2.2.2
+-- 型の入口は文脈の sort の表で検査し、その表の導出を返す。
+example : Entails [] .empty (Ctx.sortTable Γ) [premise] goal := (Certificate.checkIn_sound typed_twice).2.2.2.2.2
 
 -- この入力のraw検査は整数射影で成功する。上層はBooleanの両辺と鍵を拒否する。
-example : Certificate.check [.eq (.boolean true) (.boolean true)]
+example : Certificate.check [] .empty [] [.eq (.boolean true) (.boolean true)]
     (.eq (.boolean true) (.boolean true)) (.use 0) = true := by decide
 example : Certificate.checkIn P [] [] [.eq (.boolean true) (.boolean true)]
     (.eq (.boolean true) (.boolean true)) (.use 0) = false := by
@@ -197,6 +198,6 @@ example : Entails [] .empty [] [.floatClass .binary64 .finite (.float64 0),
   let p : Pred := .le (.add (.integer 1) (.neg (.scale 2 selected))) (.integer 8)
   let q : Pred := .le (.add (.integer 1) (.neg (.scale 2 field))) (.integer 8)
   let proof := (Certificate.use 0).prepareProjection (termEq field) [p] q
-  CertificateKernel.check p q proof
+  CertificateKernel.check [] .empty [] p q proof
 
 end Benitoite.Release.Refinement.CertificateKernelExamples
