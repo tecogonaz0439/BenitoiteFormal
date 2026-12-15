@@ -80,12 +80,12 @@ example : refute x [.or .truth .truth] [.truth,.linear ⟨[0],-1⟩]
     refute x [] [.truth,.linear ⟨[0],-1⟩] (.discardFact 2 (.closeLinear 1)) = false := by decide
 
 theorem combine_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [] f ν η := by
+    BranchRefutedAt SymbolModel.empty x [] f ν η := by
   apply derive_sound_at (step := addBoth) (next := fun _ fs => closeLinear fs 2) (by decide) ν η
   exact fun _ _ h => close_linear_sound_at h ν η
 
 theorem odd_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
+    BranchRefutedAt SymbolModel.empty x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
   apply derive_sound_at (step := .round 0 2 ⟨[1],0⟩)
     (next := fun ts fs => refute x ts fs
       (.derive (.round 1 2 ⟨[-1],-1⟩)
@@ -100,7 +100,7 @@ theorem odd_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
   exact fun _ _ h => close_linear_sound_at h ν η
 
 theorem consumed_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [.and (.linear ⟨[1],0⟩) (.linear ⟨[-1],-1⟩)] [] ν η := by
+    BranchRefutedAt SymbolModel.empty x [.and (.linear ⟨[1],0⟩) (.linear ⟨[-1],-1⟩)] [] ν η := by
   let k := fun ts fs => refute x ts fs (.consume (.consume close))
   apply consume_sound_at (next := k) (by decide) ν η
   intro ts fs h
@@ -112,21 +112,21 @@ theorem consumed_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
   exact fun _ _ h => close_linear_sound_at h ν η
 
 theorem normalized_refutes_at (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.and (.le (.var 0) (.integer 0)) (.le (.integer 1) (.var 0)))).interpret η ≠ true := by
+    (predBind ν (.and (.le (.var 0) (.integer 0)) (.le (.integer 1) (.var 0)))).interpret SymbolModel.empty η ≠ true := by
   intro hp
-  have hn := (normalize_holds_at (keys := x) (p := .and (.le (.var 0) (.integer 0))
+  have hn := (normalize_holds_at (ι := SymbolModel.empty) (keys := x) (p := .and (.le (.var 0) (.integer 0))
     (.le (.integer 1) (.var 0))) (negative := false) (q := .and (.linear ⟨[1],0⟩) (.linear ⟨[-1],-1⟩))
     (by rfl) ν η).mpr hp
   exact consumed_refutes_at ν η (by simpa [BranchHoldsAt] using hn)
 
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (Linear.mk [1] 3).Holds (keyEnv η (x.map (termBind ν))) ↔
-      (predBind ν (.le (.var 0) (.integer 3))).interpret η = true :=
+    (Linear.mk [1] 3).Holds (keyEnv SymbolModel.empty η (x.map (termBind ν))) ↔
+      (predBind ν (.le (.var 0) (.integer 3))).interpret SymbolModel.empty η = true :=
   normalize_linear_at (keys := x) (p := .le (.var 0) (.integer 3))
     (l := ⟨[1],3⟩) (negative := false) rfl ν η
 
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [.or .falsity .falsity] [] ν η := by
+    BranchRefutedAt SymbolModel.empty x [.or .falsity .falsity] [] ν η := by
   apply cases_sound_at (left := fun ts fs => consume (fun _ _ => false) ts fs)
     (right := fun ts fs => consume (fun _ _ => false) ts fs) (by decide) ν η
   all_goals
@@ -134,7 +134,7 @@ example (ν : ObservationEnv) (η : ObservationEnvModel) :
     exact consume_sound_at h ν η (by intro _ _ h; cases h)
 
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
+    BranchRefutedAt SymbolModel.empty x [] [.linear ⟨[2],1⟩,.linear ⟨[-2],-1⟩] ν η := by
   apply split_sound_at (key := 0) (cut := 0)
     (left := fun ts fs => refute x ts fs splitOddLeft)
     (right := fun ts fs => refute x ts fs splitOddRight) (by decide) ν η
@@ -148,14 +148,14 @@ example (ν : ObservationEnv) (η : ObservationEnvModel) :
     exact fun _ _ h => close_linear_sound_at h ν η
 
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [.or .truth .truth] [.truth,.linear ⟨[0],-1⟩] ν η := by
+    BranchRefutedAt SymbolModel.empty x [.or .truth .truth] [.truth,.linear ⟨[0],-1⟩] ν η := by
   apply discard_todo_sound_at (next := fun ts fs => discardFact (fun _ fs => closeLinear fs 0) ts fs 0)
     (by decide) ν η
   intro ts fs h
   exact discard_fact_sound_at h ν η (fun _ _ h => close_linear_sound_at h ν η)
 
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    BranchRefutedAt x [] [.literal (.floatClass .binary64 .nan (.var 0)) false,
+    BranchRefutedAt SymbolModel.empty x [] [.literal (.floatClass .binary64 .nan (.var 0)) false,
       .literal (.floatClass .binary64 .nan (.var 0)) true] ν η :=
   close_atom_sound_at (p := 0) (n := 1) (by decide) ν η
 

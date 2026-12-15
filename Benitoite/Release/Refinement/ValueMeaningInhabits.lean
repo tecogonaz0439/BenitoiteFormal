@@ -5,13 +5,13 @@ namespace Benitoite.Release.Refinement
 noncomputable section
 
 theorem RefinementPossible.of_meaning {p : Pred} {v : Val} {η : ObservationEnvModel}
-    (hp : p.interpret (selfModel η v) = true) : RefinementPossible p v := by
+    (hp : p.interpret ι (selfModel η v) = true) : RefinementPossible p v := by
   intro hn
   have hm : ObservationEnvModel.InfoLE (selfModel (fun _ => none) v) (selfModel η v) := by
     intro i; cases i with
     | zero => exact .refl _
     | succ i => exact .none _
-  have hf := Pred.evalWith_sound (p.evalWith_mono _ _ false hm hn)
+  have hf := Pred.evalWith_sound (ι := ι) (p.evalWith_mono _ _ false hm hn)
   rw [hp] at hf
   cases hf
 

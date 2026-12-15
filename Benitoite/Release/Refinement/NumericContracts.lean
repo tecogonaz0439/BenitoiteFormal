@@ -59,9 +59,9 @@ theorem byte_and_u16_represented (n : Nat) (h : n ≤ 255) :
 theorem compare_exact {s : «Sort»} {t u : Term} {a b : Observation}
     (η : ObservationEnvModel) (ht : t.observe η = some a) (hu : u.observe η = some b)
     (ha : a.sort = s) (hb : b.sort = s) (op : Comparison) :
-    (Pred.compare s op t u).interpret η = a.compare op b := by
-  obtain ⟨a', hta, hla⟩ := Term.observe_sound ht
-  obtain ⟨b', hub, hlb⟩ := Term.observe_sound hu
+    (Pred.compare s op t u).interpret ι η = a.compare op b := by
+  obtain ⟨a', hta, hla⟩ := Term.observe_sound (ι := ι) ht
+  obtain ⟨b', hub, hlb⟩ := Term.observe_sound (ι := ι) hu
   have ha' : a'.sort = s := hla.sort ▸ ha
   have hb' : b'.sort = s := hlb.sort ▸ hb
   have key := hla.compare_eq hlb op
@@ -70,9 +70,9 @@ theorem compare_exact {s : «Sort»} {t u : Term} {a b : Observation}
 /-- 二幅の分類は、観測されたビット列をそのまま読む。 -/
 theorem float_class_exact (η : ObservationEnvModel) (t : Term) (c : FloatClass) :
     (∀ b : UInt32, t.observe η = some (.float32 b) →
-      (Pred.floatClass .binary32 c t).interpret η = ieeeClass 23 8 b.toNat c) ∧
+      (Pred.floatClass .binary32 c t).interpret ι η = ieeeClass 23 8 b.toNat c) ∧
     (∀ b : UInt64, t.observe η = some (.float64 b) →
-      (Pred.floatClass .binary64 c t).interpret η = ieeeClass 52 11 b.toNat c) := by
+      (Pred.floatClass .binary64 c t).interpret ι η = ieeeClass 52 11 b.toNat c) := by
   constructor <;> intro b h <;>
     simp [Pred.interpret, Pred.atomValue, observeAs,
       Term.observe_sound_scalar h (by simp [Observation.sort]), Observation.sort]
@@ -84,7 +84,7 @@ theorem decimal_result {B : Builtins} {c : Int} {scale : Nat}
     (Val.const (.decimal c scale)).toTerm? = some (.decimal c scale) ∧
     (Term.decimal c scale).observe η = some (.decimal c scale) ∧
     ∀ p ∈ (Const.decimal c scale).type.carrierFacts,
-      p.interpret (selfModel η (.const (.decimal c scale))) = true :=
+      p.interpret ι (selfModel η (.const (.decimal c scale))) = true :=
   ⟨ok.represented, rfl, rfl, ok.represented.carrierFacts η⟩
 
 end NumericContracts

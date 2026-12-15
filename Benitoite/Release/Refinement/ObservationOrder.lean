@@ -70,9 +70,9 @@ theorem Observation.InfoLE.common_data {o : Observation} {c d : ConName}
 スカラーの sort では等号、data では構成子の名前の等しさを与える。 -/
 theorem termReady_mono {η ξ s t} (h : ObservationEnvModel.InfoLE η ξ)
     (hr : termReady η s t = true) :
-    termReady ξ s t = true ∧ ∃ o, o.sort = s ∧ Observation.InfoLE o (observeAs η s t) ∧
-      Observation.InfoLE o (observeAs ξ s t) := by
-  obtain ⟨o,o',ho,hs,_,hoo',he⟩ := termReady_observation hr
+    termReady ξ s t = true ∧ ∃ o, o.sort = s ∧ Observation.InfoLE o (observeAs ι η s t) ∧
+      Observation.InfoLE o (observeAs ι ξ s t) := by
+  obtain ⟨o,o',ho,hs,_,hoo',he⟩ := termReady_observation (ι := ι) hr
   have hi := t.observe_mono η ξ h
   rw [ho] at hi
   cases hp : t.observe ξ with
@@ -82,7 +82,7 @@ theorem termReady_mono {η ξ s t} (h : ObservationEnvModel.InfoLE η ξ)
     have hh : o.InfoLE p := by cases hi; assumption
     have hps : p.sort = s := hh.sort.symm.trans hs
     have hpr : termReady ξ s t = true := by simp [termReady,hp,hps]
-    obtain ⟨q,q',hq,_,_,hqq',he'⟩ := termReady_observation hpr
+    obtain ⟨q,q',hq,_,_,hqq',he'⟩ := termReady_observation (ι := ι) hpr
     rw [hp] at hq
     cases hq
     exact ⟨hpr,o,hs,he ▸ hoo',he' ▸ hh.trans hqq'⟩
@@ -90,13 +90,13 @@ theorem termReady_mono {η ξ s t} (h : ObservationEnvModel.InfoLE η ξ)
 private theorem observeAs_scalar_mono {η ξ s t} (h : ObservationEnvModel.InfoLE η ξ)
     (hr : termReady η s t = true)
     (hs : s ≠ .list ∧ s ≠ .map ∧ s ≠ .set ∧ s ≠ .data) :
-    observeAs η s t = observeAs ξ s t := by
-  obtain ⟨_,o,ho,ha,hb⟩ := termReady_mono h hr
+    observeAs ι η s t = observeAs ι ξ s t := by
+  obtain ⟨_,o,ho,ha,hb⟩ := termReady_mono (ι := ι) h hr
   exact ha.common_scalar hb (ho ▸ hs)
 
 private theorem memberReady_interpret_mono {η ξ k t r} (h : ObservationEnvModel.InfoLE η ξ)
     (hr : memberReady η k t r = true) : memberReady ξ k t r = true ∧
-      t.interpret η = t.interpret ξ := by
+      t.interpret ι η = t.interpret ι ξ := by
   cases ht : t.observe η with
   | none => simp [memberReady,ht] at hr
   | some o =>
@@ -112,21 +112,21 @@ private theorem memberReady_interpret_mono {η ξ k t r} (h : ObservationEnvMode
           (Term.observe_sound_scalar hh (by simp [Observation.sort])).symm⟩
 
 private theorem memberReady_mono {η ξ k t r} (h : ObservationEnvModel.InfoLE η ξ) (hr : memberReady η k t r = true) :
-    memberReady ξ k t r = true ∧ observeAs η (.target k) t = observeAs ξ (.target k) t := by
-  obtain ⟨ready, same⟩ := memberReady_interpret_mono h hr
+    memberReady ξ k t r = true ∧ observeAs ι η (.target k) t = observeAs ι ξ (.target k) t := by
+  obtain ⟨ready, same⟩ := memberReady_interpret_mono (ι := ι) h hr
   exact ⟨ready, by simp only [observeAs, same]⟩
 
 private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
     (h : ObservationEnvModel.InfoLE η ξ) (ha : p.atomReady η = true) :
-    p.atomReady ξ = true ∧ p.atomValue η = p.atomValue ξ := by
+    p.atomReady ξ = true ∧ p.atomValue ι η = p.atomValue ι ξ := by
   cases p with
   | truth | falsity => exact ⟨rfl,rfl⟩
   | and _ _ | or _ _ | not _ => cases ha
   | eq a b | le a b | lt a b =>
     have hs : termReady η .integer a = true ∧ termReady η .integer b = true := by simpa only [Pred.atomReady,Bool.and_eq_true] using ha
-    have ea := observeAs_scalar_mono h hs.1 (by decide)
-    have eb := observeAs_scalar_mono h hs.2 (by decide)
-    exact ⟨by simp [Pred.atomReady,(termReady_mono h hs.1).1,(termReady_mono h hs.2).1],
+    have ea := observeAs_scalar_mono (ι := ι) h hs.1 (by decide)
+    have eb := observeAs_scalar_mono (ι := ι) h hs.2 (by decide)
+    exact ⟨by simp [Pred.atomReady,(termReady_mono (ι := ι) h hs.1).1,(termReady_mono (ι := ι) h hs.2).1],
       by simp only [Pred.atomValue,integerAs,ea,eb]; rfl⟩
   | compare s o a b =>
     have hs : Comparison.Allowed s o ∧ termReady η s a = true ∧ termReady η s b = true := by
@@ -134,24 +134,24 @@ private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
     have scalar : s ≠ .list ∧ s ≠ .map ∧ s ≠ .set ∧ s ≠ .data := by
       cases s <;> cases o <;> simp_all [Comparison.Allowed]
     exact ⟨by simp [Pred.atomReady,show decide (Comparison.Allowed s o) = true from decide_eq_true hs.1,
-        (termReady_mono h hs.2.1).1,(termReady_mono h hs.2.2).1],
+        (termReady_mono (ι := ι) h hs.2.1).1,(termReady_mono (ι := ι) h hs.2.2).1],
       by simp only [Pred.atomValue,observeAs_scalar_mono h hs.2.1 scalar,observeAs_scalar_mono h hs.2.2 scalar]⟩
   | floatClass w c a =>
     cases w <;>
-      exact ⟨(termReady_mono h ha).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide)]⟩
+      exact ⟨(termReady_mono (ι := ι) h ha).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide)]⟩
   | decimalRepresented a | charactersIn a lo hi =>
-    exact ⟨(termReady_mono h ha).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide)]⟩
+    exact ⟨(termReady_mono (ι := ι) h ha).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide)]⟩
   | member k a r =>
-    have hr := (memberReady_mono h ha).1
-    have he := (memberReady_interpret_mono h ha).2
+    have hr := (memberReady_mono (ι := ι) h ha).1
+    have he := (memberReady_interpret_mono (ι := ι) h ha).2
     exact ⟨hr,by simp only [Pred.atomValue,observeAs,he]⟩
   | obsEq _ a b => cases ha
   | constructorIs a c =>
-    obtain ⟨hr,o,_,hi,hj⟩ := termReady_mono h ha
+    obtain ⟨hr,o,_,hi,hj⟩ := termReady_mono (ι := ι) h ha
     refine ⟨hr,?_⟩
     simp only [Pred.atomValue]
-    generalize observeAs η .data a = x at hi ⊢
-    generalize observeAs ξ .data a = y at hj ⊢
+    generalize observeAs ι η .data a = x at hi ⊢
+    generalize observeAs ι ξ .data a = y at hj ⊢
     cases hi <;> cases hj <;> rfl
 
 theorem Pred.evalWith_mono (p : Pred) (η ξ : ObservationEnvModel) (b : Bool)
@@ -180,7 +180,7 @@ theorem Pred.evalWith_mono (p : Pred) (η ξ : ObservationEnvModel) (b : Bool)
     simp only [Pred.evalWith] at hp ⊢
     split at hp
     · rename_i hr
-      obtain ⟨hr',he⟩ := Pred.atom_mono h hr
+      obtain ⟨hr',he⟩ := Pred.atom_mono (ι := SymbolModel.empty) h hr
       simpa only [hr',↓reduceIte,←he] using hp
     · cases hp
 

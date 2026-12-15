@@ -324,7 +324,8 @@ theorem partial_map_measure :
     Entails [] (.eq (.measure .mapSize a) (.measure .mapSize b)) ∧
       (Pred.eq (.measure .mapSize a) (.measure .mapSize b)).evalClosed = none := by
   constructor
-  · exact .measured (by trivial) (by trivial) rfl rfl
+  · exact .measured (o := .mapValue [none] [some .unitValue]) (by trivial) (by trivial)
+      (fun _ => rfl) (fun _ => rfl)
   · simp [Pred.evalClosed, Pred.WF, Pred.VarsIn, Pred.Sorted, Term.HasSort, Term.References,
       Term.Shape, Term.VarsIn, Measure.input, Measure.output, Pred.evalWith, Pred.atomReady,
       termReady, Term.observe, Observation.measure, mapKeys, mapKeys.go, observeSlots, field, Observation.sort]
@@ -391,22 +392,22 @@ theorem charactersIn_projection (lo hi : Char) :
 
 /-- 関係と両方の原子の形成が合っても、数値等号は Decimal の表現可能性を保存しない。 -/
 theorem decimal_representation_not_preserved :
-    (fieldRelation .decimal [] none (.decimal 0 0) (.decimal 0 29)).interpret (fun _ => none) = true ∧
-    (Pred.decimalRepresented (.decimal 0 0)).interpret (fun _ => none) = true ∧
-    (Pred.decimalRepresented (.decimal 0 29)).interpret (fun _ => none) = false := by decide
+    (fieldRelation .decimal [] none (.decimal 0 0) (.decimal 0 29)).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Pred.decimalRepresented (.decimal 0 0)).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Pred.decimalRepresented (.decimal 0 29)).interpret SymbolModel.empty (fun _ => none) = false := by decide
 
 /-- 全域モデルの String への既定値は、member が読む元の観測を同定しない。 -/
 theorem string_member_not_preserved :
-    (fieldRelation .string [] none (.var 0) (.string "")).interpret (fun _ => none) = true ∧
-    (Pred.member .path (.var 0) .top).interpret (fun _ => none) = true ∧
-    (Pred.member .path (.string "") .top).interpret (fun _ => none) = false := by decide
+    (fieldRelation .string [] none (.var 0) (.string "")).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Pred.member .path (.var 0) .top).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Pred.member .path (.string "") .top).interpret SymbolModel.empty (fun _ => none) = false := by decide
 
 /-- 有限列に含まれない構成子でも、関係は `dataEq` で区別できる。 -/
 theorem unlisted_constructor_distinguished_by_dataEq :
-    (fieldRelation .data ["Other"] none (.dataValue "A" []) (.dataValue "B" [])).interpret
+    (fieldRelation .data ["Other"] none (.dataValue "A" []) (.dataValue "B" [])).interpret ι
       (fun _ => none) = false ∧
-    (Pred.constructorIs (.dataValue "A" []) "A").interpret (fun _ => none) = true ∧
-    (Pred.constructorIs (.dataValue "B" []) "A").interpret (fun _ => none) = false := by
+    (Pred.constructorIs (.dataValue "A" []) "A").interpret ι (fun _ => none) = true ∧
+    (Pred.constructorIs (.dataValue "B" []) "A").interpret ι (fun _ => none) = false := by
   simp [fieldRelation, constructorFieldRelation, Pred.interpret, Pred.atomValue, observeAs,
     Term.interpret, dataSeeG_dataValue, Observation.structEq, Observation.structSlotsEq,
     Observation.structSlotEq, Observation.sort]
@@ -414,11 +415,11 @@ theorem unlisted_constructor_distinguished_by_dataEq :
 /-- data の構成子が等しくても、内部の欄の値も `dataEq` で比べる。 -/
 theorem data_field_content_distinguished_by_dataEq :
     (fieldRelation .data ["Box"] none
-      (.dataValue "Box" [some (.integer 0)]) (.dataValue "Box" [some (.integer 1)])).interpret
+      (.dataValue "Box" [some (.integer 0)]) (.dataValue "Box" [some (.integer 1)])).interpret ι
       (fun _ => none) = false ∧
-    (Pred.eq (field .integer (.dataValue "Box" [some (.integer 0)])) (.integer 0)).interpret
+    (Pred.eq (field .integer (.dataValue "Box" [some (.integer 0)])) (.integer 0)).interpret ι
       (fun _ => none) = true ∧
-    (Pred.eq (field .integer (.dataValue "Box" [some (.integer 1)])) (.integer 0)).interpret
+    (Pred.eq (field .integer (.dataValue "Box" [some (.integer 1)])) (.integer 0)).interpret ι
       (fun _ => none) = false := by
   simp [fieldRelation, constructorFieldRelation, predicateIff, Pred.interpret, Pred.atomValue,
     observeAs, integerAs, dataViewSlots, dataSeeView, Term.interpret, interpretPath, interpretPathSlot,

@@ -33,7 +33,7 @@ theorem floatClass_observed {w : FloatWidth} {a : Term} {o : Observation}
     (ha : a.observe η = some o)
     (hs : o.sort = (match w with | .binary32 => .float32 | .binary64 => .float64))
     (c : FloatClass) :
-    (Pred.floatClass w c a).evalWith η = some ((Pred.floatClass w c a).atomValue η) := by
+    (Pred.floatClass w c a).evalWith η = some ((Pred.floatClass w c a).atomValue SymbolModel.empty η) := by
   cases w <;> cases o <;> simp_all [Pred.evalWith, Pred.atomReady, termReady, Observation.sort]
 
 /-- Float の同じ観測に対する関係は、NaN と符号付きゼロを含めて真である。 -/
@@ -44,13 +44,13 @@ theorem floatFieldRelation_eval {w : FloatWidth} {a b : Term} {o : Observation}
     (floatFieldRelation w a b).evalWith η = some true := by
   have hsc : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data := by
     cases w <;> simp [hs]
-  have hai := Term.observe_sound_scalar ha hsc
-  have hbi := Term.observe_sound_scalar hb hsc
+  have hai := Term.observe_sound_scalar (ι := SymbolModel.empty) ha hsc
+  have hbi := Term.observe_sound_scalar (ι := SymbolModel.empty) hb hsc
   have allowed32 : decide (Comparison.Allowed .float32 .eq) = true := decide_eq_true trivial
   have allowed64 : decide (Comparison.Allowed .float64 .eq) = true := decide_eq_true trivial
   have hc (c : FloatClass) :
       (predicateIff (.floatClass w c a) (.floatClass w c b)).evalWith η = some true := by
-    have he : (Pred.floatClass w c a).atomValue η = (Pred.floatClass w c b).atomValue η := by
+    have he : (Pred.floatClass w c a).atomValue SymbolModel.empty η = (Pred.floatClass w c b).atomValue SymbolModel.empty η := by
       simp only [Pred.atomValue, observeAs, hai, hbi]
     exact predicateIff_eval (floatClass_observed ha hs c) (he ▸ floatClass_observed hb hs c)
   simp only [floatFieldRelation, List.foldr_cons, List.foldr_nil, Pred.evalWith, hc]
@@ -79,8 +79,8 @@ theorem compare_observed_eval {s : «Sort»} {a b : Term} {o : Observation} {η 
     (Pred.compare s .eq a b).evalWith η = some true := by
   have hsc : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data := by
     rw [hs]; cases s <;> simp_all [Comparison.Allowed]
-  have hai := Term.observe_sound_scalar ha hsc
-  have hbi := Term.observe_sound_scalar hb hsc
+  have hai := Term.observe_sound_scalar (ι := SymbolModel.empty) ha hsc
+  have hbi := Term.observe_sound_scalar (ι := SymbolModel.empty) hb hsc
   have had := decide_eq_true allowed
   simp [Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, ha, hb, hs, had,
     observeAs, hai, hbi, hreflexive]
@@ -90,8 +90,8 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
     {η : ObservationEnvModel}
     (ha : a.observe η = some o) (hb : b.observe η = some o) (hs : o.sort = .data) :
     (constructorFieldRelation cs a b).evalWith η = some true := by
-  obtain ⟨oa, hai, hla⟩ := Term.observe_sound ha
-  obtain ⟨ob, hbi, hlb⟩ := Term.observe_sound hb
+  obtain ⟨oa, hai, hla⟩ := Term.observe_sound (ι := SymbolModel.empty) ha
+  obtain ⟨ob, hbi, hlb⟩ := Term.observe_sound (ι := SymbolModel.empty) hb
   have hc (c : ConName) :
       (predicateIff (.constructorIs a c) (.constructorIs b c)).evalWith η = some true := by
     cases o <;> simp only [Observation.sort, reduceCtorEq] at hs
@@ -106,12 +106,13 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
       rw [ih]
 
 theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
-    (hsee : dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b) :
+    (hna : a.noApp = true) (hnb : b.noApp = true)
+    (hsee : dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
     Entails [] (.dataEq a b) := by
   have he : predEq (.dataEq a b) (.dataEq a b) = true := (predEq_spec _ _).mpr rfl
   have hcheck : (Certificate.leaf ⟨.dataEq a b, .dataEqClosed, [a, b], []⟩).check []
       (.dataEq a b) = true := by
-    simp [Certificate.check, PreparedLeaf.checkRaw, BuiltinSchema.candidates, ha, hb, he,
+    simp [Certificate.check, PreparedLeaf.checkRaw, BuiltinSchema.candidates, ha, hb, he, hna, hnb,
       (BuiltinSchema.observationEq_spec _ _).mpr hsee]
   exact Certificate.sound hcheck
 
@@ -120,10 +121,11 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     {a b : Term} {o : Observation}
     (ha : a.Closed) (hb : b.Closed)
     (oa : a.observe (fun _ => none) = some o) (ob : b.observe (fun _ => none) = some o)
-    (ia : a.interpret (fun _ => none) = some o) (ib : b.interpret (fun _ => none) = some o)
+    (ia : ∀ ι : SymbolModel, a.interpret ι (fun _ => none) = some o)
+    (ib : ∀ ι : SymbolModel, b.interpret ι (fun _ => none) = some o)
     (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none)
-    (hsee : m = none → s = .data →
-      dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b) :
+    (hsee : m = none → s = .data → a.noApp = true ∧ b.noApp = true ∧
+      dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
     Entails [] (fieldRelation s cs m a b) := by
   have evaluated (p : Pred) (hs : p.Sorted [] none) (he : p.evalWith (fun _ => none) = some true) :
       Entails [] p :=
@@ -135,8 +137,8 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
   | none =>
     cases s with
     | integer =>
-        have hai := ia
-        have hbi := ib
+        have hai := ia SymbolModel.empty
+        have hbi := ib SymbolModel.empty
         cases o <;> simp only [Observation.sort, reduceCtorEq] at hos
         apply evaluated _ sorted
         simp [fieldRelation, Pred.evalWith, Pred.atomReady, Pred.atomValue, termReady, oa, ob,
@@ -160,7 +162,7 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     | data =>
         exact Entails.and_intro
           (evaluated _ sorted.1 (constructorFieldRelation_eval oa ob hos))
-          (dataEq_entails_closed ha hb (hsee rfl rfl))
+          (dataEq_entails_closed ha hb (hsee rfl rfl).1 (hsee rfl rfl).2.1 (hsee rfl rfl).2.2)
     | target k => exact .truth
 
 end Benitoite.Release.Refinement

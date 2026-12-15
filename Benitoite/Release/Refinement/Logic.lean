@@ -27,7 +27,8 @@ inductive Entails : List Pred → Pred → Prop where
   /-- 全域のモデルで同じ値を持つ閉じた二項の測度を結ぶ。測度の部分評価が不能でも、モデルの両辺は
   同じ射影を持つ。 -/
   | measured {Ξ a b m o} : a.Closed → b.Closed →
-      a.interpret (fun _ => none) = some o → b.interpret (fun _ => none) = some o →
+      (∀ ι : SymbolModel, a.interpret ι (fun _ => none) = some o) →
+      (∀ ι : SymbolModel, b.interpret ι (fun _ => none) = some o) →
       Entails Ξ (.eq (.measure m a) (.measure m b))
 
   /-- 解釈を保存する原子だけを、欄の関係の左辺から右辺へ移す。 -/

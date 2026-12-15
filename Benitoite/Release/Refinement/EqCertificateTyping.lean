@@ -66,7 +66,7 @@ theorem EqProof.checkIn_sound {P C Γ Φ s mode t u c}
 
 theorem EqProof.integer_sound {P : Program} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {t u : Term} {c : EqProof}
     (h : EqProof.checkIn P C Γ Φ .integer .integer t u c = true) :
-    ∀ η : ObservationEnvModel, (∀ p ∈ Φ, p.interpret η = true) → integerAs η t = integerAs η u := by
+    ∀ η : ObservationEnvModel, (∀ p ∈ Φ, p.interpret ι η = true) → integerAs ι η t = integerAs ι η u := by
   intro η hf
   simpa only [termBind_id, predBind_id] using
     EqProof.integer_sound_at (EqProof.checkIn_sound h).1 (fun i => some (.var i)) η
@@ -83,10 +83,10 @@ noncomputable def EqProof.substituteIn (P : Program) (C : TypeCtx) (Γ : Ctx) (�
 theorem EqProof.substituteIn_sound_at {P C Γ Φ s mode p t u c}
     (h : EqProof.substituteIn P C Γ Φ s mode p t u c = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ q ∈ Φ, (predBind ν q).interpret η = true) :
+    (facts : ∀ q ∈ Φ, (predBind ν q).interpret ι η = true) :
     ((p.open t).Sorted Γ none ∧ (p.open t).Declared P C Γ none ∧
       (p.open u).Sorted Γ none ∧ (p.open u).Declared P C Γ none) ∧
-      (predBind ν (p.open t)).interpret η = (predBind ν (p.open u)).interpret η := by
+      (predBind ν (p.open t)).interpret ι η = (predBind ν (p.open u)).interpret ι η := by
   classical
   simp only [substituteIn, Bool.and_eq_true, decide_eq_true_eq] at h
   exact ⟨h.2, EqProof.substitute_sound_at (EqProof.checkIn_sound h.1.1).1 h.1.2 ν η facts⟩

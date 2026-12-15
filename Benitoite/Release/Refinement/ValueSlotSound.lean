@@ -6,30 +6,30 @@ import Benitoite.Release.Refinement.ConjunctionMeaning
 namespace Benitoite.Release.Refinement.ValueSlot
 
 theorem measured_sound {s m a b ν η} (hm : measured s m = true)
-    (h : (predBind ν (fieldRelation s [] none a b)).interpret η = true) :
-    integerAs η (termBind ν (.measure m a)) = integerAs η (termBind ν (.measure m b)) := by
+    (h : (predBind ν (fieldRelation s [] none a b)).interpret ι η = true) :
+    integerAs ι η (termBind ν (.measure m a)) = integerAs ι η (termBind ν (.measure m b)) := by
   cases s <;> cases m <;>
     simp_all [measured, fieldRelation, predBind, Pred.interpret, Pred.atomValue, decide_eq_true_eq]
 
 theorem measured_sound_cs {s cs m a b ν η} (hm : measured s m = true)
-    (h : (predBind ν (fieldRelation s cs none a b)).interpret η = true) :
-    integerAs η (termBind ν (.measure m a)) = integerAs η (termBind ν (.measure m b)) := by
+    (h : (predBind ν (fieldRelation s cs none a b)).interpret ι η = true) :
+    integerAs ι η (termBind ν (.measure m a)) = integerAs ι η (termBind ν (.measure m b)) := by
   have hn : s ≠ .data := by cases s <;> cases m <;> simp_all [measured]
   apply measured_sound hm
   cases s <;> first | exact h | contradiction
 
 theorem fieldRelation_data_dataSeeG {cs : List ConName} {i : Nat} {u : Term}
     {ν : ObservationEnv} {η : ObservationEnvModel}
-    (hr : (predBind ν (fieldRelation .data cs none (.var i) u)).interpret η = true) :
-    dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u) := by
+    (hr : (predBind ν (fieldRelation .data cs none (.var i) u)).interpret ι η = true) :
+    dataSeeG ι η (termBind ν (.var i)) = dataSeeG ι η (termBind ν u) := by
   rw [fieldRelation_bind] at hr
   simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true] at hr
   exact (Observation.structEq_spec _ _).mp hr.2
 
 theorem chainResult_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
     {η : ObservationEnvModel} (hchain : chainResult i t = some .data)
-    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
-    dataSeeG η (termBind ν t) = dataSeeG η (termBind ν (replaceTerm i u t)) := by
+    (hr : dataSeeG ι η (termBind ν (.var i)) = dataSeeG ι η (termBind ν u)) :
+    dataSeeG ι η (termBind ν t) = dataSeeG ι η (termBind ν (replaceTerm i u t)) := by
   cases t with
   | var j =>
     have hj : j = i := by
@@ -49,13 +49,13 @@ theorem chainResult_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
     have hrres : r.result = .data := by
       simp only [chainResult, hu] at hchain
       exact Option.some.inj hchain
-    calc dataSeeG η (termBind ν (.field r w))
-        = (dataSeeG η (termBind ν w)).projectField r := by
+    calc dataSeeG ι η (termBind ν (.field r w))
+        = (dataSeeG ι η (termBind ν w)).projectField r := by
           simp only [termBind_field]
           exact dataSeeG_field_data hrres
-      _ = (dataSeeG η (termBind ν (replaceTerm i u w))).projectField r := by
+      _ = (dataSeeG ι η (termBind ν (replaceTerm i u w))).projectField r := by
           rw [chainResult_dataSeeG hu hr]
-      _ = dataSeeG η (termBind ν (replaceTerm i u (.field r w))) := by
+      _ = dataSeeG ι η (termBind ν (replaceTerm i u (.field r w))) := by
           simp only [replaceTerm, termBind_field]
           exact (dataSeeG_field_data hrres).symm
   | _ => simp [chainResult] at hchain
@@ -63,8 +63,8 @@ theorem chainResult_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
 
 theorem dataPosition_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
     {η : ObservationEnvModel} (hpos : dataPosition i t = true)
-    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
-    dataSeeG η (termBind ν t) = dataSeeG η (termBind ν (replaceTerm i u t)) := by
+    (hr : dataSeeG ι η (termBind ν (.var i)) = dataSeeG ι η (termBind ν u)) :
+    dataSeeG ι η (termBind ν t) = dataSeeG ι η (termBind ν (replaceTerm i u t)) := by
   simp only [dataPosition, Bool.or_eq_true] at hpos
   rcases hpos with hfree | hchain
   · rw [replaceTerm_free hfree]
@@ -73,8 +73,8 @@ theorem dataPosition_dataSeeG {i : Nat} {u t : Term} {ν : ObservationEnv}
 theorem chainResult_observeAs {i : Nat} {u t : Term} {s : «Sort»}
     {ν : ObservationEnv} {η : ObservationEnvModel}
     (hchain : chainResult i t = some s) (hs : s ≠ .data)
-    (hr : dataSeeG η (termBind ν (.var i)) = dataSeeG η (termBind ν u)) :
-    observeAs η s (termBind ν t) = observeAs η s (termBind ν (replaceTerm i u t)) := by
+    (hr : dataSeeG ι η (termBind ν (.var i)) = dataSeeG ι η (termBind ν u)) :
+    observeAs ι η s (termBind ν t) = observeAs ι η s (termBind ν (replaceTerm i u t)) := by
   cases t with
   | var j =>
     by_cases hj : j = i
@@ -106,8 +106,8 @@ theorem chainResult_observeAs {i : Nat} {u t : Term} {s : «Sort»}
   | _ => simp [chainResult] at hchain
 
 theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = true)
-    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret η = true) :
-    integerAs η (termBind ν t) = integerAs η (termBind ν (replaceTerm i u t)) := by
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    integerAs ι η (termBind ν t) = integerAs ι η (termBind ν (replaceTerm i u t)) := by
   unfold integerPosition at hp
   split at hp
   · rw [replaceTerm_free (by assumption)]
@@ -128,29 +128,29 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
     | add a b =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨ha,hb⟩ := hp
-        have aeq := integerPosition_sound ha hr
-        have beq := integerPosition_sound hb hr
+        have aeq := integerPosition_sound (ι := ι) ha hr
+        have beq := integerPosition_sound (ι := ι) hb hr
         simp only [replaceTerm, termBind_add, integerAs_eq_integerD, Term.interpret, Observation.integerD] at aeq beq ⊢
         rw [aeq,beq]
     | neg a =>
-        have he := integerPosition_sound hp hr
+        have he := integerPosition_sound (ι := ι) hp hr
         simpa only [replaceTerm, termBind_neg, integerAs_eq_integerD, Term.interpret, Observation.integerD] using congrArg (fun x : Int => -x) he
     | scale k a =>
-        have he := integerPosition_sound hp hr
+        have he := integerPosition_sound (ι := ι) hp hr
         simpa only [replaceTerm, termBind_scale, integerAs_eq_integerD, Term.interpret, Observation.integerD] using congrArg (fun x : Int => k * x) he
     | field r u =>
         have hp' : s = .data ∧ chainResult i (.field r u) = some .integer :=
           of_decide_eq_true hp
         obtain ⟨rfl, hchain⟩ := hp'
-        have hrSee := fieldRelation_data_dataSeeG hr
-        have hobs := chainResult_observeAs hchain (by decide) hrSee
+        have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
+        have hobs := chainResult_observeAs (ι := ι) hchain (by decide) hrSee
         simp only [integerAs, hobs]
     | _ => cases hp
   termination_by t
 
 theorem directPosition_relation {s cs i u t ν η} (hp : directPosition i t = true)
-    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret η = true) :
-    (fieldRelation s cs none (termBind ν t) (termBind ν (replaceTerm i u t))).interpret η = true := by
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (fieldRelation s cs none (termBind ν t) (termBind ν (replaceTerm i u t))).interpret ι η = true := by
   simp only [directPosition, Bool.or_eq_true] at hp
   rcases hp with hf | hv
   · rw [replaceTerm_free hf]
@@ -163,8 +163,8 @@ theorem directPosition_relation {s cs i u t ν η} (hp : directPosition i t = tr
 
 /-- 構文上の全true入力で、任意の置換と解釈の下で層の真偽を保つ。 -/
 theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true)
-    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret η = true) :
-    (predBind ν p).interpret η = (predBind ν (replacePred i u p)).interpret η := by
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν p).interpret ι η = (predBind ν (replacePred i u p)).interpret ι η := by
   unfold retainableAt at hp
   split at hp
   · rw [replacePred_free (by assumption)]
@@ -172,8 +172,8 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
     | eq a b | le a b | lt a b =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨ha,hb⟩ := hp
-        have hea := integerPosition_sound ha hr
-        have heb := integerPosition_sound hb hr
+        have hea := integerPosition_sound (ι := ι) ha hr
+        have heb := integerPosition_sound (ι := ι) hb hr
         simp only [replacePred, predBind, Pred.interpret, Pred.atomValue]
         rw [hea,heb]
         rfl
@@ -182,8 +182,8 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         obtain ⟨hab,hb⟩ := hp
         obtain ⟨hs,ha⟩ := hab
         obtain ⟨rfl,scalar⟩ := of_decide_eq_true hs
-        have ea := FieldAtom.sound (.compareLeft scalar op (termBind ν b)) η (directPosition_relation ha hr)
-        have eb := FieldAtom.sound (.compareRight scalar op (termBind ν (replaceTerm i u a))) η (directPosition_relation hb hr)
+        have ea := FieldAtom.sound (ι := ι) (.compareLeft scalar op (termBind ν b)) η (directPosition_relation ha hr)
+        have eb := FieldAtom.sound (ι := ι) (.compareRight scalar op (termBind ν (replaceTerm i u a))) η (directPosition_relation hb hr)
         exact ea.trans eb
     | charactersIn t lo hi =>
         simp only [Bool.and_eq_true] at hp
@@ -201,9 +201,9 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hs,ht⟩ := hp
         obtain ⟨rfl,hc⟩ := of_decide_eq_true hs
-        have hrSee := fieldRelation_data_dataSeeG hr
-        have hSee : dataSeeG η (termBind ν t) =
-            dataSeeG η (termBind ν (replaceTerm i u t)) :=
+        have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
+        have hSee : dataSeeG ι η (termBind ν t) =
+            dataSeeG ι η (termBind ν (replaceTerm i u t)) :=
           dataPosition_dataSeeG ht hrSee
         simp only [replacePred, predBind, Pred.interpret]
         exact constructorIs_eq_of_dataSeeG_eq hSee c
@@ -211,28 +211,28 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         simp only [Bool.and_eq_true] at hp
         obtain ⟨⟨hs,ha⟩,hb⟩ := hp
         obtain ⟨rfl, rfl⟩ : s = .data ∧ r = .data := of_decide_eq_true hs
-        have hrSee := fieldRelation_data_dataSeeG hr
-        have hSeeA := dataPosition_dataSeeG ha hrSee
-        have hSeeB := dataPosition_dataSeeG hb hrSee
+        have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
+        have hSeeA := dataPosition_dataSeeG (ι := ι) ha hrSee
+        have hSeeB := dataPosition_dataSeeG (ι := ι) hb hrSee
         simp only [replacePred, predBind, Pred.interpret, Pred.atomValue, ↓reduceIte]
         rw [hSeeA, hSeeB]
         rfl
     | and p q | or p q =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hp,hq⟩ := hp
-        have ep := retainableAt_sound hp hr
-        have eq := retainableAt_sound hq hr
+        have ep := retainableAt_sound (ι := ι) hp hr
+        have eq := retainableAt_sound (ι := ι) hq hr
         simp only [replacePred, predBind, Pred.interpret] at *
         rw [ep,eq]
     | not p =>
-        have he := retainableAt_sound hp hr
+        have he := retainableAt_sound (ι := ι) hp hr
         simpa only [replacePred, predBind, Pred.interpret] using congrArg Bool.not he
     | _ => cases hp
   termination_by p
 
 theorem hasPremise_sound {facts p ν η} (h : hasPremise facts p = true)
-    (hf : ∀ q ∈ facts, (predBind ν q).interpret η = true) :
-    (predBind ν p).interpret η = true := by
+    (hf : ∀ q ∈ facts, (predBind ν q).interpret ι η = true) :
+    (predBind ν p).interpret ι η = true := by
   apply (Pred.interpret_conjuncts_at p ν η).mpr
   intro atom ha
   obtain ⟨q,hq,he⟩ := List.any_eq_true.mp ((List.all_eq_true.mp h) atom ha)
@@ -244,8 +244,8 @@ theorem hasPremise_sound {facts p ν η} (h : hasPremise facts p = true)
 /-- この検査で使う全ての根拠は、同じ実前提の列と既存の観測関係である。 -/
 theorem transferCheck_sound {facts s cs i p u goal ν η}
     (h : transferCheck facts s cs i p u goal = true)
-    (hf : ∀ q ∈ facts, (predBind ν q).interpret η = true) :
-    (predBind ν goal).interpret η = true := by
+    (hf : ∀ q ∈ facts, (predBind ν q).interpret ι η = true) :
+    (predBind ν goal).interpret ι η = true := by
   unfold transferCheck at h
   split at h
   · simp only [Bool.and_eq_true] at h

@@ -30,15 +30,15 @@ example (ν : ObservationEnv) (τ : ObservationEnv) :
       (predBind (fun i => (ν i).bind (termBind? τ)) goal) := by
   simpa only [List.map_cons, List.map_nil, predBind_comp] using (twice_entails_at ν).bind τ
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν premise).interpret η = true → (predBind ν goal).interpret η = true :=
+    (predBind ν premise).interpret SymbolModel.empty η = true → (predBind ν goal).interpret SymbolModel.empty η = true :=
   CertificateKernel.implication_sound_at twice_checked ν η
 example (σ τ : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind τ (predBind σ premise)).interpret η = true →
-      (predBind τ (predBind σ goal)).interpret η = true :=
+    (predBind τ (predBind σ premise)).interpret SymbolModel.empty η = true →
+      (predBind τ (predBind σ goal)).interpret SymbolModel.empty η = true :=
   Pred.bind_implication_comp (CertificateKernel.implication_sound_at twice_checked) σ τ η
-example (η : ObservationEnvModel) : premise.interpret η = true → goal.interpret η = true :=
+example (η : ObservationEnvModel) : premise.interpret SymbolModel.empty η = true → goal.interpret SymbolModel.empty η = true :=
   CertificateKernel.implication_sound twice_checked η
-example (η : ObservationEnvModel) : (Pred.and premise (.not goal)).interpret η ≠ true :=
+example (η : ObservationEnvModel) : (Pred.and premise (.not goal)).interpret SymbolModel.empty η ≠ true :=
   CertificateKernel.check_sound twice_checked η
 example : ∀ ν ∈ images, Entails [predBind ν premise] (predBind ν goal) := by
   intro ν _; exact twice_entails_at ν
@@ -47,7 +47,7 @@ example : Entails [.and premise .truth] goal := twice_entails.cut (by
   intro p hp
   cases List.mem_singleton.mp hp
   exact .and_left (.hyp List.mem_cons_self))
-example (η : ObservationEnvModel) (h : premise.interpret η = true) : goal.interpret η = true :=
+example (η : ObservationEnvModel) (h : premise.interpret SymbolModel.empty η = true) : goal.interpret SymbolModel.empty η = true :=
   twice_entails.sound η (by intro p hp; cases List.mem_singleton.mp hp; exact h)
 
 -- 正しい結合の係数だけを変えると検査が拒否する。

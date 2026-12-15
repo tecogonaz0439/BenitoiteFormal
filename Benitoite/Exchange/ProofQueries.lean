@@ -109,9 +109,9 @@ def encodedQuery (q : Query) : Query :=
   else q
 
 theorem encodedQuery_sound (q : Query) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (encodedQuery q).goal).interpret η = (predBind ν q.goal).interpret η ∧
-      (encodedQuery q).premises.map (fun p => (predBind ν p).interpret η) =
-        q.premises.map (fun p => (predBind ν p).interpret η) := by
+    (predBind ν (encodedQuery q).goal).interpret ι η = (predBind ν q.goal).interpret ι η ∧
+      (encodedQuery q).premises.map (fun p => (predBind ν p).interpret ι η) =
+        q.premises.map (fun p => (predBind ν p).interpret ι η) := by
   unfold encodedQuery
   dsimp only
   split

@@ -124,7 +124,7 @@ theorem false_notTrue (D : Declarations) (B : Builtins) (op : OpPrim) (Q : NoFai
 /-- 誤った値 `true` には、篩の導入の前提（値の項について篩が導けること）が成り立たない（含意の健全性）。 -/
 theorem true_not_notTrue : ¬ Entails [] (notTrue.open (.boolean true)) := by
   intro h
-  have := h.sound (fun _ => none) (by simp)
+  have := h.sound (ι := SymbolModel.empty) (fun _ => none) (by simp)
   simp [notTrue, boolCond, Pred.open, predBind, termBind, termBind?, Pred.interpret, Pred.atomValue, observeAs,
     Observation.compare, Term.interpret, Observation.sort, Comparison.fromEqLt] at this
 

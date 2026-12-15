@@ -52,30 +52,30 @@ theorem HasTypeVQ.target_member {P B Ψ Q v T o k r σ}
 /-- 対象の所属の解釈は、同じ snapshot のまま被覆で広げられる。 -/
 theorem Pred.member_mono {η : ObservationEnvModel} {k : Kind} {a : Term}
     {r s : RangeExpr} (hc : s.Covers r)
-    (hm : (Pred.member k a r).interpret η = true) :
-    (Pred.member k a s).interpret η = true := by
-  change (Pred.member k a r).atomValue η = true at hm
-  change (Pred.member k a s).atomValue η = true
+    (hm : (Pred.member k a r).interpret ι η = true) :
+    (Pred.member k a s).interpret ι η = true := by
+  change (Pred.member k a r).atomValue ι η = true at hm
+  change (Pred.member k a s).atomValue ι η = true
   simp only [Pred.atomValue] at hm ⊢
   split at hm
   · unfold stringMember at hm ⊢
     split at hm <;> try cases hm
     exact of_decide_eq_true hm |>.mono hc |> decide_eq_true
-  · cases ho : observeAs η (.target k) a <;> simp only [ho] at hm ⊢ <;> try cases hm
+  · cases ho : observeAs ι η (.target k) a <;> simp only [ho] at hm ⊢ <;> try cases hm
     exact of_decide_eq_true hm |>.mono hc |> decide_eq_true
 
 example {η : ObservationEnvModel} {a : Term} {r s : RangeExpr} (hc : s.Covers r) :
-    ((Pred.member .path a r).interpret η = true → (Pred.member .path a s).interpret η = true) ∧
-    ((Pred.member .host a r).interpret η = true → (Pred.member .host a s).interpret η = true) ∧
-    ((Pred.member .endpoint a r).interpret η = true → (Pred.member .endpoint a s).interpret η = true) :=
+    ((Pred.member .path a r).interpret SymbolModel.empty η = true → (Pred.member .path a s).interpret SymbolModel.empty η = true) ∧
+    ((Pred.member .host a r).interpret SymbolModel.empty η = true → (Pred.member .host a s).interpret SymbolModel.empty η = true) ∧
+    ((Pred.member .endpoint a r).interpret SymbolModel.empty η = true → (Pred.member .endpoint a s).interpret SymbolModel.empty η = true) :=
   ⟨Pred.member_mono hc, Pred.member_mono hc, Pred.member_mono hc⟩
 
 /-- 範囲の具体化で固定範囲を得た所属を、同時に具体化した被覆側へ渡す。 -/
 theorem Pred.member_inst_mono {η : ObservationEnvModel} {k : Kind} {a : Term}
     {outer inner : RangeIx} (hc : outer.Covers inner) (rs : List RangeExpr)
     {r : RangeExpr} (hi : inner.inst rs = .fixed r)
-    (hm : (Pred.member k a r).interpret η = true) :
-    ∃ s, outer.inst rs = .fixed s ∧ (Pred.member k a s).interpret η = true := by
+    (hm : (Pred.member k a r).interpret ι η = true) :
+    ∃ s, outer.inst rs = .fixed s ∧ (Pred.member k a s).interpret ι η = true := by
   have hh := hc.inst rs
   rw [hi] at hh
   cases ho : outer.inst rs with
@@ -84,8 +84,8 @@ theorem Pred.member_inst_mono {η : ObservationEnvModel} {k : Kind} {a : Term}
 
 example {η : ObservationEnvModel} (k : Kind) (a : Term) (rs : List RangeExpr)
     (i : Nat) {r : RangeExpr} (hi : rs[i]? = some r)
-    (hm : (Pred.member k a r).interpret η = true) :
-    ∃ s, (RangeIx.rvar i).inst rs = .fixed s ∧ (Pred.member k a s).interpret η = true :=
+    (hm : (Pred.member k a r).interpret SymbolModel.empty η = true) :
+    ∃ s, (RangeIx.rvar i).inst rs = .fixed s ∧ (Pred.member k a s).interpret SymbolModel.empty η = true :=
   Pred.member_inst_mono (outer := .rvar i) (inner := .rvar i) rfl rs
     (by simp [RangeIx.inst, hi]) hm
 
@@ -116,24 +116,24 @@ theorem HasTypeVQ.target_member_interpret {P B Ψ Q v T o k r σ η a}
     (ht : T.Holds o k (.fixed r)) (hk : B.valKind o = some k)
     (ha : v.Adequate σ) (valid : σ.Valid)
     (observed : ∀ t, v.target? = some t →
-      observeAs η (.target k) a = .targetValue (some σ) t) :
+      observeAs ι η (.target k) a = .targetValue (some σ) t) :
     ∃ t, v.target? = some t ∧ r.Mem σ k t ∧
-      (Pred.member k a r).interpret η = true := by
+      (Pred.member k a r).interpret ι η = true := by
   obtain ⟨t,he,hm,_⟩ := hv.canonical_target ht hk ha
   refine ⟨t,he,hm,?_⟩
-  have hn : ∀ text, a.interpret η ≠ some (.string text) := by
+  have hn : ∀ text, a.interpret ι η ≠ some (.string text) := by
     intro text hs
     have hh := observed t he
     cases k <;> simp [observeAs, hs, Observation.sort, Observation.default] at hh
-  have hmem : (Pred.member k a r).atomValue η =
-      (match observeAs η (.target k) a with
+  have hmem : (Pred.member k a r).atomValue ι η =
+      (match observeAs ι η (.target k) a with
        | .targetValue bs t => decide (SnapshotMem bs k r t) | _ => false) := by
     simp only [Pred.atomValue]
-    cases hx : a.interpret η with
+    cases hx : a.interpret ι η with
     | none => rfl
     | some obs =>
       cases obs <;> try rfl
-  change (Pred.member k a r).atomValue η = true
+  change (Pred.member k a r).atomValue ι η = true
   rw [hmem, observed t he]
   exact decide_eq_true (show SnapshotMem (some σ) k r t from ⟨valid,hm⟩)
 
@@ -143,9 +143,9 @@ example {P B Ψ Q v T o r σ η a} (k : Scope.Domain.Kind)
     (ht : T.Holds o k (.fixed r)) (hk : B.valKind o = some k)
     (ha : v.Adequate σ) (valid : σ.Valid)
     (observed : ∀ t, v.target? = some t →
-      observeAs η (.target k) a = .targetValue (some σ) t) :
+      observeAs SymbolModel.empty η (.target k) a = .targetValue (some σ) t) :
     ∃ t, v.target? = some t ∧ r.Mem σ k t ∧
-      (Pred.member k a r).interpret η = true := by
+      (Pred.member k a r).interpret SymbolModel.empty η = true := by
   cases k <;> exact hv.target_member_interpret ht hk ha valid observed
 
 /-- 内容型を持つ端点の型付き値は、要求を保持する二構文のいずれかである。 -/

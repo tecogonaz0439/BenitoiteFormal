@@ -14,7 +14,7 @@ theorem PreparedLeaf.entails {l : PreparedLeaf} (h : l.check = true) : Entails �
 
 /-- 機械評価が成功した葉は、全域モデルでも真となる。 -/
 theorem PreparedLeaf.machine_exact {l : PreparedLeaf} (h : l.check = true) (η : ObservationEnvModel) :
-    l.predicate.interpret η = true := (l.entails (Φ := []) h).sound η (by simp)
+    l.predicate.interpret ι η = true := (l.entails (Φ := []) h).sound η (by simp)
 
 /-- 閉じた葉は任意の値置換で変わらない。 -/
 theorem PreparedLeaf.stable {l : PreparedLeaf} (h : l.check = true) (ν : ObservationEnv) :

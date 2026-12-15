@@ -497,7 +497,7 @@ private theorem whole_type_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) 
   have mem : Pred.le (.integer 1) (.var 0) ∈ monthType.assume := by
     simp [monthType,monthPredicate,Ty.assume,Ty.core,Ty.carrierFacts,
       Ty.refinementPredicates,Pred.conjuncts]
-  have unsound := Entails.sound (z.subtype_facts le rfl _ mem) (fun _ => none) (by simp [Ctx.facts])
+  have unsound := Entails.sound (ι := SymbolModel.empty) (z.subtype_facts le rfl _ mem) (fun _ => none) (by simp [Ctx.facts])
   revert unsound
   decide
 

@@ -26,12 +26,12 @@ def valueBindingType (a : Ty) (cs : List ConName) (u : Term) : Ty :=
 
 /-- 全解釈でのsort付き射影。欠けた観測も同じsortの既定値になる。 -/
 theorem observeAs_hasSort (η : ObservationEnvModel) (s : «Sort») (t : Term) :
-    (observeAs η s t).sort = s := by
+    (observeAs ι η s t).sort = s := by
   have hd (s : «Sort») : (Observation.default s).sort = s := by
     cases s <;> try rfl
     rename_i k
     cases k <;> rfl
-  cases ho : t.interpret η with
+  cases ho : t.interpret ι η with
   | none => simpa only [observeAs, ho] using hd s
   | some o =>
     simp only [observeAs, ho]
@@ -41,9 +41,9 @@ theorem observeAs_hasSort (η : ObservationEnvModel) (s : «Sort») (t : Term) :
 
 /-- 同じ判定の同値は、部分評価でなく全解釈で真になる。 -/
 theorem predicateIff_self_interpret (p : Pred) (η : ObservationEnvModel) :
-    (predicateIff p p).interpret η = true := by
+    (predicateIff p p).interpret ι η = true := by
   simp only [predicateIff, Pred.interpret]
-  cases p.interpret η <;> rfl
+  cases p.interpret ι η <;> rfl
 
 /-- NaNを含む同じIEEE値の反射性。 -/
 private theorem ieee_binding_refl (f e bits : Nat) :
@@ -52,13 +52,13 @@ private theorem ieee_binding_refl (f e bits : Nat) :
 
 /-- 開いたFloat項の反射性。±0の分類も同じ項同士なら一致する。 -/
 theorem floatFieldRelation_refl_interpret (w : FloatWidth) (u : Term)
-    (η : ObservationEnvModel) : (floatFieldRelation w u u).interpret η = true := by
-  have hs := observeAs_hasSort η (match w with | .binary32 => .float32 | .binary64 => .float64) u
+    (η : ObservationEnvModel) : (floatFieldRelation w u u).interpret ι η = true := by
+  have hs := observeAs_hasSort (ι := ι) η (match w with | .binary32 => .float32 | .binary64 => .float64) u
   simp only [floatFieldRelation, List.foldr_cons, List.foldr_nil, Pred.interpret,
     predicateIff_self_interpret, Bool.true_and]
   cases w with
   | binary32 =>
-    cases ho : observeAs η .float32 u <;>
+    cases ho : observeAs ι η .float32 u <;>
       simp only [ho, Observation.sort, reduceCtorEq] at hs <;> try contradiction
     simp only [Pred.atomValue, ho, Observation.compare, ieeeClass]
     rename_i bits
@@ -66,7 +66,7 @@ theorem floatFieldRelation_refl_interpret (w : FloatWidth) (u : Term)
     cases hnan : ieeeNaN 23 8 bits.toNat <;>
       cases heq : ieeeCompare 23 8 bits.toNat bits.toNat .eq <;> simp_all
   | binary64 =>
-    cases ho : observeAs η .float64 u <;>
+    cases ho : observeAs ι η .float64 u <;>
       simp only [ho, Observation.sort, reduceCtorEq] at hs <;> try contradiction
     simp only [Pred.atomValue, ho, Observation.compare, ieeeClass]
     rename_i bits
@@ -76,7 +76,7 @@ theorem floatFieldRelation_refl_interpret (w : FloatWidth) (u : Term)
 
 /-- 列挙した構成子の判定は、同じ項同士なら全て一致する。 -/
 theorem constructorFieldRelation_refl_interpret (cs : List ConName) (u : Term)
-    (η : ObservationEnvModel) : (constructorFieldRelation cs u u).interpret η = true := by
+    (η : ObservationEnvModel) : (constructorFieldRelation cs u u).interpret ι η = true := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>
@@ -86,11 +86,11 @@ theorem constructorFieldRelation_refl_interpret (cs : List ConName) (u : Term)
 
 /-- 観測関係の反射性は全sortと全項で成立する。 -/
 theorem fieldRelation_refl_interpret (s : «Sort») (cs : List ConName) (u : Term)
-    (η : ObservationEnvModel) : (fieldRelation s cs none u u).interpret η = true := by
+    (η : ObservationEnvModel) : (fieldRelation s cs none u u).interpret ι η = true := by
   have scalar (s : «Sort»)
       (hs : s = .character ∨ s = .decimal ∨ s = .boolean ∨ s = .string ∨ s = .unit) :
-      (observeAs η s u).compare .eq (observeAs η s u) = true := by
-    have ho := observeAs_hasSort η s u
+      (observeAs ι η s u).compare .eq (observeAs ι η s u) = true := by
+    have ho := observeAs_hasSort (ι := ι) η s u
     have scalar_refl (o : Observation)
         (h : o.sort = .character ∨ o.sort = .decimal ∨ o.sort = .boolean ∨
           o.sort = .string ∨ o.sort = .unit) : o.compare .eq o = true := by
@@ -113,9 +113,9 @@ theorem fieldRelation_refl_interpret (s : «Sort») (cs : List ConName) (u : Ter
 
 theorem floatFieldRelation_of_observeAs_eq {w : FloatWidth} {t u : Term}
     {η : ObservationEnvModel}
-    (h : observeAs η (match w with | .binary32 => .float32 | .binary64 => .float64) t =
-      observeAs η (match w with | .binary32 => .float32 | .binary64 => .float64) u) :
-    (floatFieldRelation w t u).interpret η = true := by
+    (h : observeAs ι η (match w with | .binary32 => .float32 | .binary64 => .float64) t =
+      observeAs ι η (match w with | .binary32 => .float32 | .binary64 => .float64) u) :
+    (floatFieldRelation w t u).interpret ι η = true := by
   cases w with
   | binary32 =>
     simpa [floatFieldRelation, predicateIff, Pred.interpret, Pred.atomValue,
@@ -128,40 +128,40 @@ theorem floatFieldRelation_of_observeAs_eq {w : FloatWidth} {t u : Term}
 
 /-- 深い見方が等しい項の構成子の判定は一致する。 -/
 theorem constructorFieldRelation_of_dataSeeG_eq {cs : List ConName} {t u : Term}
-    {η : ObservationEnvModel} (h : dataSeeG η t = dataSeeG η u) :
-    (constructorFieldRelation cs t u).interpret η = true := by
+    {η : ObservationEnvModel} (h : dataSeeG ι η t = dataSeeG ι η u) :
+    (constructorFieldRelation cs t u).interpret ι η = true := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>
-    have he := constructorIs_eq_of_dataSeeG_eq h c
+    have he := constructorIs_eq_of_dataSeeG_eq (ι := ι) h c
     simp only [constructorFieldRelation, List.foldr_cons, Pred.interpret, Pred.atomValue,
       Bool.and_eq_true]
     refine ⟨?_, ih⟩
-    have he2 : (Pred.constructorIs t c).interpret η =
-        (Pred.constructorIs u c).interpret η := he
-    show (((Pred.constructorIs t c).interpret η && (Pred.constructorIs u c).interpret η) ||
-      (!(Pred.constructorIs t c).interpret η && !(Pred.constructorIs u c).interpret η)) = true
+    have he2 : (Pred.constructorIs t c).interpret ι η =
+        (Pred.constructorIs u c).interpret ι η := he
+    show (((Pred.constructorIs t c).interpret ι η && (Pred.constructorIs u c).interpret ι η) ||
+      (!(Pred.constructorIs t c).interpret ι η && !(Pred.constructorIs u c).interpret ι η)) = true
     rw [he2]
-    cases (Pred.constructorIs u c).interpret η <;> simp
+    cases (Pred.constructorIs u c).interpret ι η <;> simp
 
 /-- 観測の一致（`data` の場合は深い見方の一致）から欄の関係が成り立つ。 -/
 theorem fieldRelation_of_observeAs_eq {s : «Sort»} {cs : List ConName} {t u : Term}
     {η : ObservationEnvModel}
-    (hObs : s ≠ .data → observeAs η s t = observeAs η s u)
+    (hObs : s ≠ .data → observeAs ι η s t = observeAs ι η s u)
     (hMeas : ∀ m, m.input = s →
-      integerAs η (.measure m t) = integerAs η (.measure m u))
-    (hSee : s = .data → dataSeeG η t = dataSeeG η u) :
-    (fieldRelation s cs none t u).interpret η = true := by
+      integerAs ι η (.measure m t) = integerAs ι η (.measure m u))
+    (hSee : s = .data → dataSeeG ι η t = dataSeeG ι η u) :
+    (fieldRelation s cs none t u).interpret ι η = true := by
   have scalar_refl
       (hs : s = .character ∨ s = .decimal ∨ s = .boolean ∨ s = .string ∨ s = .unit) :
-      (observeAs η s t).compare .eq (observeAs η s u) = true := by
+      (observeAs ι η s t).compare .eq (observeAs ι η s u) = true := by
     have hsc : ∀ o : Observation, o.sort = .character ∨ o.sort = .decimal ∨
         o.sort = .boolean ∨ o.sort = .string ∨ o.sort = .unit →
         o.compare .eq o = true := by
       intro o ho
       cases o <;> simp_all [Observation.sort, Observation.compare, Comparison.fromEqLt]
-    have ho' := observeAs_hasSort η s u
-    have htu : observeAs η s t = observeAs η s u := hObs (by
+    have ho' := observeAs_hasSort (ι := ι) η s u
+    have htu : observeAs ι η s t = observeAs ι η s u := hObs (by
       rcases hs with rfl | rfl | rfl | rfl | rfl <;> simp)
     rw [htu]
     exact hsc _ (by rw [ho']; exact hs)
@@ -173,7 +173,7 @@ theorem fieldRelation_of_observeAs_eq {s : «Sort»} {cs : List ConName} {t u : 
   | float32 =>
     exact floatFieldRelation_of_observeAs_eq (hObs (by decide))
   | character =>
-    have hc := observeAs_hasSort η .character t
+    have hc := observeAs_hasSort (ι := ι) η .character t
     simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true]
     exact ⟨scalar_refl (by simp), by simp [hMeas .characterCode rfl]⟩
   | string =>
@@ -210,7 +210,7 @@ theorem fieldRelation_of_observeAs_eq {s : «Sort»} {cs : List ConName} {t u : 
 /-- 置換像についても反射性が成立する。 -/
 theorem valueBindingRelation_refl_sound_at (s : «Sort») (cs : List ConName)
     (u : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (fieldRelation s cs none u u)).interpret η = true := by
+    (predBind ν (fieldRelation s cs none u u)).interpret ι η = true := by
   rw [fieldRelation_bind]
   exact fieldRelation_refl_interpret s cs (termBind ν u) η
 

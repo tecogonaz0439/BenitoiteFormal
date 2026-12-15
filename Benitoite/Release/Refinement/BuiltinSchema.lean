@@ -161,7 +161,7 @@ end
 /-- 閉じた項の部分の観測が全域のモデルの値と一致する。欄の項の観測が失敗する項（構文の欄が
 `none` の位置はそのまま `none` で一致する）を除く。 -/
 def closedObservationExact (t : Term) : Bool :=
-  match t.observe (fun _ => none), t.interpret (fun _ => none) with
+  t.noApp && match t.observe (fun _ => none), t.interpret SymbolModel.empty (fun _ => none) with
   | some x, some y => observationEq x y
   | _, _ => false
 
@@ -175,22 +175,24 @@ def sameClosedObservation (a b : Term) : Bool :=
     closedObservationExact a && closedObservationExact b
 
 theorem closedObservationExact_sound {t : Term} (h : closedObservationExact t = true) :
-    ∃ o, t.observe (fun _ => none) = some o ∧ t.interpret (fun _ => none) = some o := by
+    ∃ o, t.observe (fun _ => none) = some o ∧ t.interpret ι (fun _ => none) = some o := by
   unfold closedObservationExact at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hn, h⟩ := h
   split at h
   · rename_i x y hx hy
     have he := (observationEq_spec x y).mp h
-    exact ⟨x, hx, he ▸ hy⟩
+    exact ⟨x, hx, (Term.interpret_model_irrel hn).trans (he ▸ hy)⟩
   · cases h
 
 /-- 同じ成功した観測を持ち、その観測が全域のモデルの値と一致する閉じた二項だけを受ける。 -/
 theorem sameClosedObservation_sound {a b : Term} (h : sameClosedObservation a b = true) :
     a.Closed ∧ b.Closed ∧ ∃ o, a.observe (fun _ => none) = some o ∧ b.observe (fun _ => none) = some o ∧
-      a.interpret (fun _ => none) = some o ∧ b.interpret (fun _ => none) = some o := by
+      a.interpret ι (fun _ => none) = some o ∧ b.interpret ι (fun _ => none) = some o := by
   simp only [sameClosedObservation, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨closed, h⟩, ea⟩, eb⟩ := h
-  obtain ⟨oa, hoa, hia⟩ := closedObservationExact_sound ea
-  obtain ⟨ob, hob, hib⟩ := closedObservationExact_sound eb
+  obtain ⟨oa, hoa, hia⟩ := closedObservationExact_sound (ι := ι) ea
+  obtain ⟨ob, hob, hib⟩ := closedObservationExact_sound (ι := ι) eb
   split at h
   · rename_i x y hx hy
     have he := (observationEq_spec x y).mp h
@@ -249,8 +251,9 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   | .dataEqRefl, [a] => [.dataEq a a]
   | .dataEqChain, _ => []
   | .dataEqClosed, [a, b] =>
-      if decide (a.Closed ∧ b.Closed) &&
-          observationEq (dataSeeG (fun _ => none) a) (dataSeeG (fun _ => none) b) then
+      if decide (a.Closed ∧ b.Closed) && a.noApp && b.noApp &&
+          observationEq (dataSeeG SymbolModel.empty (fun _ => none) a)
+            (dataSeeG SymbolModel.empty (fun _ => none) b) then
         [.dataEq a b] else []
   | .dataEqFieldCongr r cs, [a, b] =>
       [implies (.dataEq a b) (fieldRelation r.result cs none (.field r a) (.field r b))]

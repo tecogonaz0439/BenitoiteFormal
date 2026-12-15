@@ -7,7 +7,7 @@ namespace Benitoite.Release.Refinement
 noncomputable section
 
 theorem Const.NumericRepresented.carrierFacts {c : Const} (h : c.NumericRepresented) (η : ObservationEnvModel) :
-    ∀ p ∈ c.type.carrierFacts, p.interpret (selfModel η (.const c)) = true := by
+    ∀ p ∈ c.type.carrierFacts, p.interpret ι (selfModel η (.const c)) = true := by
   cases c <;> simp_all [Const.type, Ty.carrierFacts, Ty.core, integerBounds,
     Pred.interpret, Pred.atomValue, integerAs, observeAs,
     selfModel, selfObservation, Val.toTerm?, Term.observe,

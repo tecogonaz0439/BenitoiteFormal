@@ -64,7 +64,7 @@ def predicate (kind : Kind) (op : Comparison) (left right : Term) : Pred :=
 def Relation (kind : Kind) (op : Comparison) (η : ObservationEnvModel) (ws : List Val) (out : Outcome) : Prop :=
   ∃ left right : Val, ∃ lt rt : Term, ∃ value : Bool,
     ws = [left,right] ∧ left.toTerm? = some lt ∧ right.toTerm? = some rt ∧
-    out = .val (.const (.boolean value)) ∧ (predicate kind op lt rt).interpret η = value
+    out = .val (.const (.boolean value)) ∧ (predicate kind op lt rt).interpret SymbolModel.empty η = value
 
 private theorem instantiated (kind : Kind) :
     instantiatedTel (Tel.instR [] (signature kind).tel) [] [] =
@@ -115,7 +115,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | integer8 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer8 hl
       obtain ⟨right,rfl⟩ := integer_shape .integer8 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .integer8 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .integer8 left)),.const (embedConst (IntegerValue.toConst .integer8 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -133,7 +133,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | integer16 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer16 hl
       obtain ⟨right,rfl⟩ := integer_shape .integer16 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .integer16 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .integer16 left)),.const (embedConst (IntegerValue.toConst .integer16 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -151,7 +151,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | integer32 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer32 hl
       obtain ⟨right,rfl⟩ := integer_shape .integer32 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .integer32 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .integer32 left)),.const (embedConst (IntegerValue.toConst .integer32 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -169,7 +169,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | integer64 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer64 hl
       obtain ⟨right,rfl⟩ := integer_shape .integer64 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .integer64 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .integer64 left)),.const (embedConst (IntegerValue.toConst .integer64 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -187,7 +187,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | unsignedInteger16 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger16 hl
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger16 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .unsignedInteger16 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .unsignedInteger16 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger16 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -205,7 +205,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | unsignedInteger32 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger32 hl
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger32 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .unsignedInteger32 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .unsignedInteger32 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger32 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -223,7 +223,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
     | unsignedInteger64 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger64 hl
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger64 hr
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η op left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η op left.toInt right.toInt
       have named : integerDelta (name .unsignedInteger64 op) [] [] []
           [.const (embedConst (IntegerValue.toConst .unsignedInteger64 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger64 right))] =
           some (integerCompareDelta op left.toInt right.toInt) := by
@@ -247,7 +247,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
       rename_i m
       let left : UInt8 := UInt8.ofNatLT n (by change n < 256; change n ≤ 255 at hc; omega)
       let right : UInt8 := UInt8.ofNatLT m (by change m < 256; change m ≤ 255 at hd; omega)
-      obtain ⟨value,delta,typed,fact⟩ := byte_compare P B Ψ η left right op
+      obtain ⟨value,delta,typed,fact⟩ := byte_compare (ι := SymbolModel.empty) P B Ψ η left right op
       have named : byteDelta (name .byte op) [] [] [] [.const (.byte n),.const (.byte m)] = some (.val (.const (.boolean value))) := by
         rcases ordered with rfl | rfl | rfl | rfl <;> exact delta
       exact ⟨.val (.const (.boolean value)),named,⟨typed,trivial⟩,by intro σ _ _; trivial,by intro i; simp,
@@ -259,7 +259,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .character hr
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := character_compare P B Ψ η left right op
+      obtain ⟨value,delta,typed,fact⟩ := character_compare (ι := SymbolModel.empty) P B Ψ η left right op
       have named : characterDelta (name .character op) [] [] [] [.const (.character left),.const (.character right)] = some (.val (.const (.boolean value))) := by
         rcases ordered with rfl | rfl | rfl | rfl <;> exact delta
       exact ⟨.val (.const (.boolean value)),named,⟨typed,trivial⟩,by intro σ _ _; trivial,by intro i; simp,
@@ -271,7 +271,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .float32 hr
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := float32_compare_reply P B Ψ η left right op
+      obtain ⟨value,delta,typed,fact⟩ := float32_compare_reply (ι := SymbolModel.empty) P B Ψ η left right op
       have named : float32Delta (name .float32 op) [] [] [] [.const (.float32 left),.const (.float32 right)] = some (.val (.const (.boolean value))) := by
         rcases ordered with rfl | rfl | rfl | rfl <;> exact delta
       exact ⟨.val (.const (.boolean value)),named,⟨typed,trivial⟩,by intro σ _ _; trivial,by intro i; simp,
@@ -283,7 +283,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .float hr
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := float64_compare_reply P B Ψ η left right op
+      obtain ⟨value,delta,typed,fact⟩ := float64_compare_reply (ι := SymbolModel.empty) P B Ψ η left right op
       have named : float64Delta (name .float64 op) [] [] [] [.const (.float64 left),.const (.float64 right)] = some (.val (.const (.boolean value))) := by
         rcases ordered with rfl | rfl | rfl | rfl <;> exact delta
       exact ⟨.val (.const (.boolean value)),named,⟨typed,trivial⟩,by intro σ _ _; trivial,by intro i; simp,
@@ -295,7 +295,7 @@ theorem response_values {P B Ψ ws} (kind : Kind) (op : Comparison)
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .decimal hr
       cases c <;> cases tag
       rename_i right rs
-      obtain ⟨value,delta,typed,fact⟩ := decimal_compare_reply P B Ψ η left right ls rs hc hd op
+      obtain ⟨value,delta,typed,fact⟩ := decimal_compare_reply (ι := SymbolModel.empty) P B Ψ η left right ls rs hc hd op
       have named : decimalDelta (name .decimal op) [] [] [] [.const (.decimal left ls),.const (.decimal right rs)] = some (.val (.const (.boolean value))) := by
         rcases ordered with rfl | rfl | rfl | rfl <;> exact delta
       exact ⟨.val (.const (.boolean value)),named,⟨typed,trivial⟩,by intro σ _ _; trivial,by intro i; simp,

@@ -313,8 +313,8 @@ private def missingLengthModel (indexed : Bool) (depth : Nat) : ObservationEnvMo
 
 private def modelOnQueries (indexed : Bool) (queries : List CheckSubtyping.LogicQuery) : Bool :=
   queries.any fun query => [0, 1].any fun depth =>
-    query.premises.all (fun p => p.interpret (missingLengthModel indexed depth)) &&
-      !(query.goal.interpret (missingLengthModel indexed depth))
+    query.premises.all (fun p => p.interpret SymbolModel.empty (missingLengthModel indexed depth)) &&
+      !(query.goal.interpret SymbolModel.empty (missingLengthModel indexed depth))
 
 private def hasLengthCountermodel (indexed : Bool) (defs : List (String × Def)) : Bool :=
   modelOnQueries indexed (lengthQueries defs)

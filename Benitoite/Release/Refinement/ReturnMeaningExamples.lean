@@ -67,7 +67,7 @@ theorem returned : (Config.initial (Closure.pure body)).state.NormalReturn (.con
 /-- 前提が全て満たされ、結論は篩の述語 `v ≤ 127` を返却値 127 について述べる。 -/
 theorem return_refinement (reply : Builtins.StatefulResponses) :
     ValueMeaning P0 (fun _ => none) (.base .integer8) (.const (.integer8 127)) ∧
-      upper.interpret (selfModel (fun _ => none) (.const (.integer8 127))) = true := by
+      upper.interpret SymbolModel.empty (selfModel (fun _ => none) (.const (.integer8 127))) = true := by
   obtain ⟨hf, hp, he, hc⟩ := Surface.ConfigTargetExamples.config_facts "/data/a.txt" reply
   exact config_return_refinement hf hp he hc typed start .nil returned
 
@@ -80,7 +80,7 @@ theorem guarantees_return_meaning (reply : Builtins.StatefulResponses) :
 
 /-- 同じ述語は 1000 について偽であり、結論の述語の成分は自明に真ではない。 -/
 theorem upper_false_1000 :
-    upper.interpret (selfModel (fun _ => none) (.const (.integer8 1000))) = false := by
+    upper.interpret ι (selfModel (fun _ => none) (.const (.integer8 1000))) = false := by
   simp [upper, Pred.interpret, Pred.atomValue, integerAs, observeAs, selfModel,
     selfObservation, Val.toTerm?, Term.observe, Term.interpret, Observation.sort]
 

@@ -123,7 +123,7 @@ theorem predicate_observed (entry : Entry) (valid : entry.Valid) {c : Const} {t 
   cases entry <;> try (rename_i w test; cases w using FloatWidth.casesOn <;> cases test)
   all_goals cases c <;> cases tag
   all_goals simp only [Val.toTerm?, Option.bind_some, Term.observe] at observed
-  all_goals have interpreted := Term.observe_sound_scalar observed (by simp [Observation.sort])
+  all_goals have interpreted := Term.observe_sound_scalar (ι := SymbolModel.empty) observed (by simp [Observation.sort])
   all_goals simp only [Entry.sort, Entry.Valid] at shape valid
   all_goals simp +decide [Entry.predicate, Entry.run,
     FloatTest.predicate, FloatTest.test, API.run,

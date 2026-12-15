@@ -24,7 +24,7 @@ private theorem measure_observations : ∀ row ∈ measures,
 theorem measures_machine_exact (η : ObservationEnvModel) (t : Term) :
     ∀ row ∈ measures, t.observe η = some row.2.1 →
       (Term.measure row.1 t).observe η = some (.integer row.2.2) ∧
-      (Term.measure row.1 t).interpret η = some (.integer row.2.2) ∧ 0 ≤ row.2.2 := by
+      (Term.measure row.1 t).interpret ι η = some (.integer row.2.2) ∧ 0 ≤ row.2.2 := by
   intro row hr ht
   exact measure_machine_exact (measure_observations row hr) η t ht
 
@@ -139,21 +139,21 @@ example (η : ObservationEnvModel) :
     (Val.const (.decimal 1 0)).toTerm? = some (.decimal 1 0) ∧
     (Term.decimal 1 0).observe η = some (.decimal 1 0) ∧
     ∀ p ∈ (Const.decimal 1 0).type.carrierFacts,
-      p.interpret (selfModel η (.const (.decimal 1 0))) = true :=
+      p.interpret SymbolModel.empty (selfModel η (.const (.decimal 1 0))) = true :=
   decimal_result (B := LegacyPatternExamples.builtins) (by constructor <;> decide) η
 
 example (η : ObservationEnvModel) (op : Comparison) :
-    (Pred.compare .character op (.character 'a') (.character 'b')).interpret η =
+    (Pred.compare .character op (.character 'a') (.character 'b')).interpret SymbolModel.empty η =
       (Observation.character 'a').compare op (.character 'b') :=
   compare_exact (t := .character 'a') (u := .character 'b') η rfl rfl rfl rfl op
 
 -- 12分類の全件はBuiltinLogicExamples.classes_12。同じ本番bitsの入口も読む。
 example (η : ObservationEnvModel) :
-    (Pred.floatClass .binary32 .nan (.float32 2143289344)).interpret η = true ∧
-    (Pred.floatClass .binary64 .negativeZero (.float64 9223372036854775808)).interpret η = true := by
+    (Pred.floatClass .binary32 .nan (.float32 2143289344)).interpret SymbolModel.empty η = true ∧
+    (Pred.floatClass .binary64 .negativeZero (.float64 9223372036854775808)).interpret SymbolModel.empty η = true := by
   constructor
-  · exact (float_class_exact η (.float32 2143289344) .nan).1 _ rfl
-  · exact (float_class_exact η (.float64 9223372036854775808) .negativeZero).2 _ rfl
+  · exact (float_class_exact (ι := SymbolModel.empty) η (.float32 2143289344) .nan).1 _ rfl
+  · exact (float_class_exact (ι := SymbolModel.empty) η (.float64 9223372036854775808) .negativeZero).2 _ rfl
 
 -- 実際の制約表の成功と有限構造の証拠を別々に供給する。
 example : Benitoite.Release.satB [] []

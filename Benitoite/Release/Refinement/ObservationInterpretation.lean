@@ -22,22 +22,40 @@ end
 
 mutual
   theorem Term.interpret_rename_model (t : Term) (f : Nat → Nat) (η : ObservationEnvModel) :
-      ((termBind? (fun i => some (.var (f i))) t).getD (.integer 0)).interpret η =
-        t.interpret (fun i => η (f i)) := by
+      ((termBind? (fun i => some (.var (f i))) t).getD (.integer 0)).interpret ι η =
+        t.interpret ι (fun i => η (f i)) := by
     cases t
     case field r t =>
-      show interpretPath η [r] (termBind (fun i => some (.var (f i))) t) =
-        interpretPath (fun i => η (f i)) [r] t
+      show interpretPath ι η [r] (termBind (fun i => some (.var (f i))) t) =
+        interpretPath ι (fun i => η (f i)) [r] t
       exact interpretPath_rename_model [r] t f η
     all_goals
       simp only [termBind?, Option.getD_some, Term.interpret] <;>
-        first | rfl | simp only [Term.interpret_rename_model, interpretSlots_rename_model]
+        first | rfl | simp only [Term.interpret_rename_model, interpretSlots_rename_model,
+          symArgs_rename_model]
   termination_by structural t
+
+  theorem symArgs_rename_model (ss : List SortSlot) (xs : List (Option Term)) (f : Nat → Nat)
+      (η : ObservationEnvModel) :
+      symArgs ι η ss (bindSlots (fun i => some (.var (f i))) xs) =
+        symArgs ι (fun i => η (f i)) ss xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [bindSlots, slotBind, symArgs]
+        rw [symArgs_rename_model ss.tail xs f η]
+      | some t =>
+        simp only [bindSlots, slotBind, termBind?_renaming, symArgs]
+        simp only [termBind]
+        rw [Term.interpret_rename_model t f η, symArgs_rename_model ss.tail xs f η]
+  termination_by structural xs
 
   theorem interpretSlots_rename_model (xs : List (Option Term)) (f : Nat → Nat)
       (η : ObservationEnvModel) :
-      interpretSlots η (bindSlots (fun i => some (.var (f i))) xs) =
-        interpretSlots (fun i => η (f i)) xs := by
+      interpretSlots ι η (bindSlots (fun i => some (.var (f i))) xs) =
+        interpretSlots ι (fun i => η (f i)) xs := by
     cases xs with
     | nil => rfl
     | cons x xs =>
@@ -53,8 +71,8 @@ mutual
 
   private theorem interpretFieldSlot_rename_model (xs : List (Option Term)) (i : Nat)
       (f : Nat → Nat) (η : ObservationEnvModel) :
-      interpretFieldSlot η (bindSlots (fun j => some (.var (f j))) xs) i =
-        interpretFieldSlot (fun j => η (f j)) xs i := by
+      interpretFieldSlot ι η (bindSlots (fun j => some (.var (f j))) xs) i =
+        interpretFieldSlot ι (fun j => η (f j)) xs i := by
     cases xs with
     | nil => rfl
     | cons x xs =>
@@ -75,8 +93,8 @@ mutual
 
   theorem interpretPath_rename_model (rs : List FieldRef) (t : Term) (f : Nat → Nat)
       (η : ObservationEnvModel) :
-      interpretPath η rs (termBind (fun i => some (.var (f i))) t) =
-        interpretPath (fun i => η (f i)) rs t := by
+      interpretPath ι η rs (termBind (fun i => some (.var (f i))) t) =
+        interpretPath ι (fun i => η (f i)) rs t := by
     cases t with
     | field r t =>
       simp only [termBind_field, interpretPath]
@@ -92,22 +110,22 @@ mutual
         · simp [termBind_dataValue, interpretPath, hc]
     | add a b =>
       simp only [termBind_add, interpretPath]
-      rw [show (termBind (fun i => some (.var (f i))) a).interpret η =
-          a.interpret (fun i => η (f i)) from Term.interpret_rename_model a f η,
-        show (termBind (fun i => some (.var (f i))) b).interpret η =
-          b.interpret (fun i => η (f i)) from Term.interpret_rename_model b f η]
+      rw [show (termBind (fun i => some (.var (f i))) a).interpret ι η =
+          a.interpret ι (fun i => η (f i)) from Term.interpret_rename_model a f η,
+        show (termBind (fun i => some (.var (f i))) b).interpret ι η =
+          b.interpret ι (fun i => η (f i)) from Term.interpret_rename_model b f η]
     | measure m t =>
       simp only [termBind_measure, interpretPath]
-      rw [show (termBind (fun i => some (.var (f i))) t).interpret η =
-        t.interpret (fun i => η (f i)) from Term.interpret_rename_model t f η]
+      rw [show (termBind (fun i => some (.var (f i))) t).interpret ι η =
+        t.interpret ι (fun i => η (f i)) from Term.interpret_rename_model t f η]
     | neg a =>
       simp only [termBind_neg, interpretPath]
-      rw [show (termBind (fun i => some (.var (f i))) a).interpret η =
-        a.interpret (fun i => η (f i)) from Term.interpret_rename_model a f η]
+      rw [show (termBind (fun i => some (.var (f i))) a).interpret ι η =
+        a.interpret ι (fun i => η (f i)) from Term.interpret_rename_model a f η]
     | scale c a =>
       simp only [termBind_scale, interpretPath]
-      rw [show (termBind (fun i => some (.var (f i))) a).interpret η =
-        a.interpret (fun i => η (f i)) from Term.interpret_rename_model a f η]
+      rw [show (termBind (fun i => some (.var (f i))) a).interpret ι η =
+        a.interpret ι (fun i => η (f i)) from Term.interpret_rename_model a f η]
     | var i =>
       simp only [termBind_var, interpretPath, Option.getD_some]
     | listValue xs =>
@@ -116,13 +134,15 @@ mutual
       simp only [termBind_setValue, interpretPath, interpretSlots_rename_model]
     | mapValue ks vs =>
       simp only [termBind_mapValue, interpretPath, interpretSlots_rename_model]
+    | app g sig xs =>
+      simp only [termBind_app, interpretPath, symArgs_rename_model]
     | _ => rfl
   termination_by structural t
 
   private theorem interpretPathSlot_rename_model (rs : List FieldRef)
       (xs : List (Option Term)) (i : Nat) (f : Nat → Nat) (η : ObservationEnvModel) :
-      interpretPathSlot η rs (bindSlots (fun j => some (.var (f j))) xs) i =
-        interpretPathSlot (fun j => η (f j)) rs xs i := by
+      interpretPathSlot ι η rs (bindSlots (fun j => some (.var (f j))) xs) i =
+        interpretPathSlot ι (fun j => η (f j)) rs xs i := by
     cases xs with
     | nil => simp only [bindSlots, interpretPathSlot]
     | cons x xs =>
@@ -140,19 +160,19 @@ mutual
           | nil =>
             exact congrArg some (Term.interpret_rename_model a f η)
           | cons r rs =>
-            have hplain : (termBind (fun i => some (.var (f i))) a).interpret η =
-                a.interpret (fun j => η (f j)) :=
+            have hplain : (termBind (fun i => some (.var (f i))) a).interpret ι η =
+                a.interpret ι (fun j => η (f j)) :=
               Term.interpret_rename_model a f η
-            have hpath : interpretPath η rs (termBind (fun i => some (.var (f i))) a) =
-                interpretPath (fun j => η (f j)) rs a :=
+            have hpath : interpretPath ι η rs (termBind (fun i => some (.var (f i))) a) =
+                interpretPath ι (fun j => η (f j)) rs a :=
               interpretPath_rename_model rs a f η
-            cases ha : (termBind (fun i => some (.var (f i))) a).interpret η with
+            cases ha : (termBind (fun i => some (.var (f i))) a).interpret ι η with
             | none =>
-              have ha2 : a.interpret (fun j => η (f j)) = none :=
+              have ha2 : a.interpret ι (fun j => η (f j)) = none :=
                 hplain.symm.trans ha
               simp [interpretPathSlot, ha, ha2, hpath]
             | some y =>
-              have ha2 : a.interpret (fun j => η (f j)) = some y :=
+              have ha2 : a.interpret ι (fun j => η (f j)) = some y :=
                 hplain.symm.trans ha
               by_cases hy : y.sort = r.result <;> simp [interpretPathSlot, ha, ha2, hy, hpath]
         | succ i => simpa only [bindSlots, slotBind, interpretPathSlot] using
@@ -164,8 +184,8 @@ end
 mutual
   theorem dataSeeView_rename_model (rs : List FieldRef) (t : Term) (f : Nat → Nat)
       (η : ObservationEnvModel) :
-      dataSeeView η rs (termBind (fun i => some (.var (f i))) t) =
-        dataSeeView (fun i => η (f i)) rs t := by
+      dataSeeView ι η rs (termBind (fun i => some (.var (f i))) t) =
+        dataSeeView ι (fun i => η (f i)) rs t := by
     cases t with
     | field r t =>
       simp only [termBind_field, dataSeeView]
@@ -184,8 +204,8 @@ mutual
 
   theorem dataViewSlots_rename_model (xs : List (Option Term)) (f : Nat → Nat)
       (η : ObservationEnvModel) :
-      dataViewSlots η (bindSlots (fun j => some (.var (f j))) xs) =
-        dataViewSlots (fun j => η (f j)) xs := by
+      dataViewSlots ι η (bindSlots (fun j => some (.var (f j))) xs) =
+        dataViewSlots ι (fun j => η (f j)) xs := by
     cases xs with
     | nil => rfl
     | cons x xs =>
@@ -194,16 +214,16 @@ mutual
         simp only [bindSlots, slotBind, dataViewSlots]
         rw [dataViewSlots_rename_model]
       | some t =>
-        have hInt : (termBind (fun i => some (.var (f i))) t).interpret η =
-            t.interpret (fun i => η (f i)) := Term.interpret_rename_model t f η
+        have hInt : (termBind (fun i => some (.var (f i))) t).interpret ι η =
+            t.interpret ι (fun i => η (f i)) := Term.interpret_rename_model t f η
         simp only [bindSlots, slotBind, termBind?_renaming, dataViewSlots]
         rw [dataSeeView_rename_model, hInt, dataViewSlots_rename_model]
   termination_by structural xs
 
   theorem dataViewSlot_rename_model (rs : List FieldRef) (xs : List (Option Term))
       (i : Nat) (f : Nat → Nat) (η : ObservationEnvModel) :
-      dataViewSlot η rs (bindSlots (fun j => some (.var (f j))) xs) i =
-        dataViewSlot (fun j => η (f j)) rs xs i := by
+      dataViewSlot ι η rs (bindSlots (fun j => some (.var (f j))) xs) i =
+        dataViewSlot ι (fun j => η (f j)) rs xs i := by
     cases xs with
     | nil => rfl
     | cons x xs =>
@@ -221,29 +241,29 @@ mutual
 end
 
 theorem dataViewG_rename_model (t : Term) (f : Nat → Nat) (η : ObservationEnvModel) :
-    dataViewG η (termBind (fun i => some (.var (f i))) t) =
-      dataViewG (fun i => η (f i)) t := by
-  have hInt : (termBind (fun i => some (.var (f i))) t).interpret η =
-      t.interpret (fun i => η (f i)) := Term.interpret_rename_model t f η
-  cases hv : dataSeeView η [] (termBind (fun i => some (.var (f i))) t) with
+    dataViewG ι η (termBind (fun i => some (.var (f i))) t) =
+      dataViewG ι (fun i => η (f i)) t := by
+  have hInt : (termBind (fun i => some (.var (f i))) t).interpret ι η =
+      t.interpret ι (fun i => η (f i)) := Term.interpret_rename_model t f η
+  cases hv : dataSeeView ι η [] (termBind (fun i => some (.var (f i))) t) with
   | none =>
-    have hv' : dataSeeView (fun i => η (f i)) [] t = none := by
+    have hv' : dataSeeView ι (fun i => η (f i)) [] t = none := by
       rw [← dataSeeView_rename_model]
       exact hv
     simp [dataViewG, hv, hv', hInt]
   | some o =>
-    have hv' : dataSeeView (fun i => η (f i)) [] t = some o := by
+    have hv' : dataSeeView ι (fun i => η (f i)) [] t = some o := by
       rw [← dataSeeView_rename_model]
       exact hv
     simp [dataViewG, hv, hv']
 
 theorem dataSeeG_rename_model (t : Term) (f : Nat → Nat) (η : ObservationEnvModel) :
-    dataSeeG η (termBind (fun i => some (.var (f i))) t) =
-      dataSeeG (fun i => η (f i)) t := by
+    dataSeeG ι η (termBind (fun i => some (.var (f i))) t) =
+      dataSeeG ι (fun i => η (f i)) t := by
   simp only [dataSeeG, dataViewG_rename_model]
 
 theorem Pred.interpret_rename_model (p : Pred) (f : Nat → Nat) (η : ObservationEnvModel) :
-    (predBind (fun i => some (.var (f i))) p).interpret η = p.interpret (fun i => η (f i)) := by
+    (predBind (fun i => some (.var (f i))) p).interpret ι η = p.interpret ι (fun i => η (f i)) := by
   cases p with
   | and p q | or p q => simp only [predBind,Pred.interpret,Pred.interpret_rename_model]
   | not p => simp only [predBind,Pred.interpret,Pred.interpret_rename_model]
@@ -253,7 +273,7 @@ theorem Pred.interpret_rename_model (p : Pred) (f : Nat → Nat) (η : Observati
   | _ => simp only [predBind,Pred.interpret,Pred.atomValue,integerAs,observeAs,termBind,Term.interpret_rename_model] <;> rfl
 
 theorem Pred.interpret_lift_self (p : Pred) (η : ObservationEnvModel) (v : Val) :
-    p.lift.interpret (selfModel η v) = p.interpret η := by
+    p.lift.interpret ι (selfModel η v) = p.interpret ι η := by
   simpa only [Pred.lift,Pred.shiftV,shiftIndex,Nat.not_lt_zero,↓reduceIte,Nat.add_comm,selfModel]
     using p.interpret_rename_model (fun i => i+1) (selfModel η v)
 

@@ -21,11 +21,11 @@ private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []
  ¬ Ty.LeQ P Γ [] I R := by
  intro h
  have he := h.assume (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
- have bad := he.sound (fun _ => some (.integer 8)) (by
+ have bad := he.sound (ι := SymbolModel.empty) (fun _ => some (.integer 8)) (by
    intro p hp
    simp [I,Ty.assume,Ty.core,Ty.carrierFacts,integerBounds,Ty.refinementPredicates,facts] at hp
    rcases hp with rfl | rfl <;> decide)
- have no : (Pred.eq (.var 0) (.integer 7)).interpret (fun _ => some (.integer 8)) = false := by decide
+ have no : (Pred.eq (.var 0) (.integer 7)).interpret SymbolModel.empty (fun _ => some (.integer 8)) = false := by decide
  rw [no] at bad; cases bad
 
 private theorem var_core {P B Ψ source target}
@@ -390,9 +390,9 @@ private theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : Store
  have he := h.facts (t := .integer 25) rfl
    (.eq (.var 0) (.add (.scale 10 (.integer 5)) (.integer 2))) (by
     simp [r52,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
- have bad := he.sound (fun _ => none) (by simp [Ctx.facts])
- have no : (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret (fun _ => none) = false := by decide
- change (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret (fun _ => none) = true at bad
+ have bad := he.sound (ι := SymbolModel.empty) (fun _ => none) (by simp [Ctx.facts])
+ have no : (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = false := by decide
+ change (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = true at bad
  rw [no] at bad; cases bad
 
 -- 長さの前提を読む既存の導出へ、四種の置換像を実際に適用する。

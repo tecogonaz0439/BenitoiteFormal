@@ -11,8 +11,8 @@ example : linearize [.integer 7, .var 0] (.integer 7) = some ([0,0],7) := by dec
 private def expression : Term := .add (.scale 3 (.var 0)) (.neg (.add (.var 1) (.integer 7)))
 example : linearize [.var 0, .var 1, .var 0] expression = some ([3,-1,0],-7) := by decide
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    integerAs η (termBind ν expression) =
-      linearDot [3,-1,0] (keyEnv η ([.var 0,.var 1,.var 0].map (termBind ν))) - 7 :=
+    integerAs SymbolModel.empty η (termBind ν expression) =
+      linearDot [3,-1,0] (keyEnv SymbolModel.empty η ([.var 0,.var 1,.var 0].map (termBind ν))) - 7 :=
   linearize_sound_at (by decide) ν η
 example : linearize [] (.var 0) = none ∧ keyIndex [.var 0] (.var 1) = none := by decide
 example : keyIndex [.var 0,.var 0] (.var 0) = some 0 ∧
@@ -29,8 +29,8 @@ example : linearize [.var 0] (.var 0) = some ([1],0) ∧
 
 -- 既定ビルドの具体読者として、同じ像の符号化も使う。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν ((Linear.mk [3,-1,0] 7).toPred [.var 0,.var 1,.var 0])).interpret η = true ↔
-      (Linear.mk [3,-1,0] 7).Holds (keyEnv η ([.var 0,.var 1,.var 0].map (termBind ν))) :=
+    (predBind ν ((Linear.mk [3,-1,0] 7).toPred [.var 0,.var 1,.var 0])).interpret SymbolModel.empty η = true ↔
+      (Linear.mk [3,-1,0] 7).Holds (keyEnv SymbolModel.empty η ([.var 0,.var 1,.var 0].map (termBind ν))) :=
   Linear.toPred_sound_at η ν _ _
 example (ν : ObservationEnv) :
     predBind ν ((Linear.mk [3,-1,0] 7).toPred [.var 0,.var 1,.var 0]) =
@@ -39,10 +39,10 @@ example (ν : ObservationEnv) :
 
 -- 鍵と係数の列長が違っても、符号化の意味は同じ整数射影で読める。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    ((predBind ν ((Linear.mk [1,9] 2).toPred [.var 0])).interpret η = true ↔
-      (Linear.mk [1,9] 2).Holds (keyEnv η ([.var 0].map (termBind ν)))) ∧
-    ((predBind ν ((Linear.mk [1] 2).toPred [.var 0,.var 1])).interpret η = true ↔
-      (Linear.mk [1] 2).Holds (keyEnv η ([.var 0,.var 1].map (termBind ν)))) :=
+    ((predBind ν ((Linear.mk [1,9] 2).toPred [.var 0])).interpret SymbolModel.empty η = true ↔
+      (Linear.mk [1,9] 2).Holds (keyEnv SymbolModel.empty η ([.var 0].map (termBind ν)))) ∧
+    ((predBind ν ((Linear.mk [1] 2).toPred [.var 0,.var 1])).interpret SymbolModel.empty η = true ↔
+      (Linear.mk [1] 2).Holds (keyEnv SymbolModel.empty η ([.var 0,.var 1].map (termBind ν)))) :=
   ⟨Linear.toPred_sound_at η ν _ _, Linear.toPred_sound_at η ν _ _⟩
 
 -- raw核に明示登録できる13形も、既存のHasSortでは整数sortを満たさない。

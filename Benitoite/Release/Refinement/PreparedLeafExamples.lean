@@ -52,12 +52,12 @@ theorem unrelated_length_rejected : ¬ Entails
   let η : ObservationEnvModel := fun i =>
     if i = 0 then some (.listValue [none]) else if i = 1 then some (.integer 1) else some (.listValue [])
   have facts : ∀ p ∈ [Pred.eq (.measure .listLength (.var 0)) (.var 1), .lt (.integer 0) (.var 1)],
-      p.interpret η = true := by
+      p.interpret SymbolModel.empty η = true := by
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl <;> decide
-  have bad := h.sound η facts
-  have no : (Pred.lt (.integer 0) (.measure .listLength (.var 2))).interpret η = false := by decide
+  have bad := h.sound (ι := SymbolModel.empty) η facts
+  have no : (Pred.lt (.integer 0) (.measure .listLength (.var 2))).interpret SymbolModel.empty η = false := by decide
   rw [no] at bad
   cases bad
 
@@ -155,9 +155,9 @@ example (ν : ObservationEnv) :
 
 theorem false_guard_rejects_true : ¬ Entails [boolCond (.var 0) false] (boolCond (.var 0) true) := by
   intro h
-  have bad := h.sound (fun _ => some (.boolean false)) (by
+  have bad := h.sound (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
     intro p hp; cases List.mem_singleton.mp hp; decide)
-  have no : (boolCond (.var 0) true).interpret (fun _ => some (.boolean false)) = false := by decide
+  have no : (boolCond (.var 0) true).interpret SymbolModel.empty (fun _ => some (.boolean false)) = false := by decide
   rw [no] at bad; cases bad
 
 -- 述語と引数の両方を整数に変えた改竄を、述語のsortで拒否する。

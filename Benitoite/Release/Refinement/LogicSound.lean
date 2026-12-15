@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.FieldAtomSound
 namespace Benitoite.Release.Refinement
 
 theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
-    ∀ η : ObservationEnvModel, (∀ q ∈ Φ, q.interpret η = true) → p.interpret η = true := by
+    ∀ η : ObservationEnvModel, (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true := by
   induction h with
   | hyp h => exact fun _ hm => hm _ h
   | truth => exact fun _ _ => rfl
@@ -16,7 +16,7 @@ theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
   | or_right _ ih => intro η hm; simp [Pred.interpret, ih η hm]
   | @or_elim Φ p q r _ _ _ ih₀ ih₁ ih₂ =>
     intro η hm
-    have hm' (s : Pred) (hs : s.interpret η = true) : ∀ t ∈ s::Φ, t.interpret η = true := by
+    have hm' (s : Pred) (hs : s.interpret ι η = true) : ∀ t ∈ s::Φ, t.interpret ι η = true := by
       intro t ht; rcases List.mem_cons.mp ht with rfl | ht
       · exact hs
       · exact hm _ ht
@@ -27,7 +27,7 @@ theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
     · exact ih₂ η (hm' q hq)
   | @not_intro Φ p _ ih =>
     intro η hm
-    cases hp : p.interpret η with
+    cases hp : p.interpret ι η with
     | false => simp [Pred.interpret, hp]
     | true =>
       have hf := ih η (fun q hq => by
@@ -51,8 +51,8 @@ theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
     exact Pred.evalClosed_sound hw hs he
   | measured ha hb oa ob =>
     intro η _
-    have hai := (Term.interpret_closed ha η).trans oa
-    have hbi := (Term.interpret_closed hb η).trans ob
+    have hai := (Term.interpret_closed (ι := ι) ha η).trans (oa ι)
+    have hbi := (Term.interpret_closed (ι := ι) hb η).trans (ob ι)
     simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, hai, hbi]
   | fieldAtom atom _ _ ih₁ ih₂ =>
     intro η hm

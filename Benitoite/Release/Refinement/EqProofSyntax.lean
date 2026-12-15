@@ -61,8 +61,8 @@ theorem EqProof.structural_sound {Φ : List Pred} {t u : Term} {c : EqProof}
 
 theorem EqProof.integer_sound_at {Φ : List Pred} {t u : Term} {c : EqProof}
     (h : EqProof.checkRaw Φ .integer t u c = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ p ∈ Φ, (predBind ν p).interpret η = true) :
-    integerAs η (termBind ν t) = integerAs η (termBind ν u) := by
+    (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    integerAs ι η (termBind ν t) = integerAs ι η (termBind ν u) := by
   induction c generalizing t u with
   | refl => rw [(termEq_spec t u).mp h]
   | symm c ih => exact (ih h).symm

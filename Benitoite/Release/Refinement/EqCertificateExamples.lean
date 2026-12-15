@@ -25,9 +25,9 @@ example : scaled.checkRaw facts .integer (.scale (-3) (.neg (.var 0))) (.scale (
       (.boolean true) (.boolean true) = false := by decide
 
 example (ν : ObservationEnv) (η : ObservationEnvModel)
-    (hf : ∀ p ∈ facts, (predBind ν p).interpret η = true) :
-    integerAs η (termBind ν (.scale (-3) (.neg (.var 0)))) =
-      integerAs η (termBind ν (.scale (-3) (.neg (.var 1)))) :=
+    (hf : ∀ p ∈ facts, (predBind ν p).interpret SymbolModel.empty η = true) :
+    integerAs SymbolModel.empty η (termBind ν (.scale (-3) (.neg (.var 0)))) =
+      integerAs SymbolModel.empty η (termBind ν (.scale (-3) (.neg (.var 1)))) :=
   EqProof.integer_sound_at (c := scaled) (by decide) ν η hf
 
 example : termBind aliases (.var 0) = termBind aliases (.var 1) :=
@@ -207,9 +207,9 @@ example : rewritePosition rewrite .integer = true ∧ rewritePosition dangerous 
 example : RewritePosition rewrite .integer := (rewritePosition_spec _ _).mp (by decide)
 
 example (ν : ObservationEnv) (η : ObservationEnvModel)
-    (hf : ∀ p ∈ facts, (predBind ν p).interpret η = true) :
-    (predBind ν (rewrite.open (.var 0))).interpret η =
-      (predBind ν (rewrite.open (.var 1))).interpret η :=
+    (hf : ∀ p ∈ facts, (predBind ν p).interpret SymbolModel.empty η = true) :
+    (predBind ν (rewrite.open (.var 0))).interpret SymbolModel.empty η =
+      (predBind ν (rewrite.open (.var 1))).interpret SymbolModel.empty η :=
   EqProof.substitute_sound_at (mode := .integer) (c := .hyp 0) (by decide) (by decide) ν η hf
 
 private def Γ : Ctx := [some (.base .integer8),some (.base .integer8)]
@@ -230,8 +230,8 @@ private theorem hyp_checked : EqProof.checkIn P [] Γ facts .integer .integer (.
   simp only [EqProof.checkIn, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨by decide,hyp_admissible,valid,facts_admissible⟩
 
-example (η : ObservationEnvModel) (hf : ∀ p ∈ facts, p.interpret η = true) :
-    integerAs η (.var 0) = integerAs η (.var 1) := EqProof.integer_sound hyp_checked η hf
+example (η : ObservationEnvModel) (hf : ∀ p ∈ facts, p.interpret SymbolModel.empty η = true) :
+    integerAs SymbolModel.empty η (.var 0) = integerAs SymbolModel.empty η (.var 1) := EqProof.integer_sound hyp_checked η hf
 
 private def simple : Pred := .le (.scale (-2) (.neg (.var 0))) (.integer 7)
 private theorem substitution_checked : EqProof.substituteIn P [] Γ facts .integer .integer simple
@@ -245,16 +245,16 @@ private theorem substitution_checked : EqProof.substituteIn P [] Γ facts .integ
   · exact ⟨hyp_admissible.2.1.2,trivial⟩
 
 example (ν : ObservationEnv) (η : ObservationEnvModel)
-    (hf : ∀ p ∈ facts, (predBind ν p).interpret η = true) :
+    (hf : ∀ p ∈ facts, (predBind ν p).interpret SymbolModel.empty η = true) :
     (simple.open (.var 0)).Sorted Γ none ∧
-    (predBind ν (simple.open (.var 0))).interpret η = (predBind ν (simple.open (.var 1))).interpret η := by
-  have hs := EqProof.substituteIn_sound_at substitution_checked ν η hf
+    (predBind ν (simple.open (.var 0))).interpret SymbolModel.empty η = (predBind ν (simple.open (.var 1))).interpret SymbolModel.empty η := by
+  have hs := EqProof.substituteIn_sound_at (ι := SymbolModel.empty) substitution_checked ν η hf
   exact ⟨hs.1.1,hs.2⟩
 
 -- 整数射影では等しいが、Setの鍵として置き換えると観測の結果が変わる。
-example : integerAs (fun _ => none) (.var 0) = integerAs (fun _ => none) (.integer 0) ∧
-    (.eq (.measure .setSize (.setValue [some (.var 0)])) (.integer 0) : Pred).interpret (fun _ => none) = true ∧
-    (.eq (.measure .setSize (.setValue [some (.integer 0)])) (.integer 0) : Pred).interpret (fun _ => none) = false := by
+example : integerAs SymbolModel.empty (fun _ => none) (.var 0) = integerAs SymbolModel.empty (fun _ => none) (.integer 0) ∧
+    (.eq (.measure .setSize (.setValue [some (.var 0)])) (.integer 0) : Pred).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (.eq (.measure .setSize (.setValue [some (.integer 0)])) (.integer 0) : Pred).interpret SymbolModel.empty (fun _ => none) = false := by
   constructor
   · rfl
   · simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, Term.observe, Observation.measure, interpretSlots, keySetCodes, Observation.keyCode?, Observation.sort]

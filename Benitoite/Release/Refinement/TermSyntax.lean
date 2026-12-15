@@ -149,6 +149,23 @@ mutual
     | x :: xs => varsInSlot P x ∧ varsInSlots P xs
 end
 
+mutual
+  /-- 項が記号の適用を含まない。閉じた項の評価の結果を記号の意味に依らずに使う検査が読む。 -/
+  def Term.noApp : Term → Bool
+    | .app _ _ _ => false
+    | .field _ a | .measure _ a | .neg a | .scale _ a => a.noApp
+    | .add a b => a.noApp && b.noApp
+    | .listValue xs | .setValue xs | .dataValue _ xs => noAppSlots xs
+    | .mapValue ks vs => noAppSlots ks && noAppSlots vs
+    | _ => true
+  def noAppSlot : Option Term → Bool
+    | none => true
+    | some t => t.noApp
+  def noAppSlots : List (Option Term) → Bool
+    | [] => true
+    | x :: xs => noAppSlot x && noAppSlots xs
+end
+
 def Pred.VarsIn (P : Nat → Prop) : Pred → Prop
   | .truth | .falsity => True
   | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b => a.VarsIn P ∧ b.VarsIn P

@@ -162,7 +162,7 @@ def integerCompareDelta (op : Comparison) (a b : Int) : Outcome :=
 
 theorem integerCompare_reply (η : ObservationEnvModel) (op : Comparison) (a b : Int) :
     ∃ value, integerCompareDelta op a b = .val (.const (.boolean value)) ∧
-      (integerComparePred op (.integer a) (.integer b)).interpret η = value := by
+      (integerComparePred op (.integer a) (.integer b)).interpret ι η = value := by
   refine ⟨_,rfl,?_⟩
   cases op <;> simp [integerComparePred,Pred.interpret,Pred.atomValue,
     integerAs,observeAs,Term.interpret,Observation.sort,Comparison.fromEqLt]
@@ -238,7 +238,7 @@ example (k : IntKind) (small : k ≠ .unsignedInteger64) (v : IntegerValue k) :
 
 example (η : ObservationEnvModel) (a b : Int) :
     ∃ v, integerCompareDelta .le a b = .val (.const (.boolean v)) ∧
-      (integerComparePred .le (.integer a) (.integer b)).interpret η = v :=
+      (integerComparePred .le (.integer a) (.integer b)).interpret SymbolModel.empty η = v :=
   integerCompare_reply η .le a b
 
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (k : IntKind) (v : IntegerValue k) :
@@ -620,8 +620,8 @@ example (k : IntKind) (a b : IntegerValue k) (η : ObservationEnvModel) (op : Co
     ∃ v, integerDelta (integerOrderName k op) [] [] []
       [.const (embedConst (IntegerValue.toConst k a)),.const (embedConst (IntegerValue.toConst k b))] =
         some (.val (.const (.boolean v))) ∧
-      (integerComparePred op (.integer a.toInt) (.integer b.toInt)).interpret η = v := by
-  obtain ⟨v,hv,hp⟩ := integerCompare_reply η op a.toInt b.toInt
+      (integerComparePred op (.integer a.toInt) (.integer b.toInt)).interpret SymbolModel.empty η = v := by
+  obtain ⟨v,hv,hp⟩ := integerCompare_reply (ι := SymbolModel.empty) η op a.toInt b.toInt
   exact ⟨v,(integerDelta_order k op a b ordered).trans (congrArg some hv),hp⟩
 
 

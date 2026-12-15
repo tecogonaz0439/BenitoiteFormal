@@ -116,7 +116,7 @@ theorem comparison_fact (k : StandardOrderResponse.Kind) (op : Order) (left righ
     (hwl : left.Closed) (hwr : right.Closed)
     (rl : termReady (fun _ => none) (inputSort (.order k op)) left = true)
     (rr : termReady (fun _ => none) (inputSort (.order k op)) right = true)
-    (fact : (StandardOrderResponse.predicate k op.comparison left right).interpret (fun _ => none) = value) :
+    (fact : (StandardOrderResponse.predicate k op.comparison left right).interpret SymbolModel.empty (fun _ => none) = value) :
     Entails [] (((Entry.order k op).predicate left right).open (.boolean value)) := by
   have hw : (StandardOrderResponse.predicate k op.comparison left right).WF 0 := by
     cases k <;> cases op <;>

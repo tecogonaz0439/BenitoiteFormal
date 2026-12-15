@@ -234,7 +234,7 @@ theorem RangeExpr.MappedHostOnly.not_refuted {r : RangeExpr} (h : r.MappedHostOn
     {k : Kind} (hk : r.FitsKind k) : ¬ Entails [Pred.member k (.var 0) r] .falsity := by
   intro he
   obtain ⟨t, ht⟩ := h.member_true hk
-  have hf := he.sound (selfModel (fun _ => none) (.checked t)) (by
+  have hf := he.sound (ι := SymbolModel.empty) (selfModel (fun _ => none) (.checked t)) (by
     intro q hq
     simp only [List.mem_singleton] at hq
     subst hq

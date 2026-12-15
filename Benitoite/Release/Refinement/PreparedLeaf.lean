@@ -58,13 +58,13 @@ theorem HasTypeVQ.observed_measure {P B Ψ Q C Φ v a m o n}
     (normal : Observation.measure m o = some (.integer n)) :
     ∃ t, v.toTerm? = some t ∧ t.HasSort [] m.input ∧ t.Closed ∧
       (Term.measure m t).observe η = some (.integer n) ∧
-      (Term.measure m t).interpret η = some (.integer n) ∧ 0 ≤ n ∧
+      (Term.measure m t).interpret ι η = some (.integer n) ∧ 0 ≤ n ∧
       ∀ (ν : ObservationEnv) (ξ : ObservationEnvModel),
         (∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ))) →
         (Term.measure m (termBind ν t)).observe ξ = some (.integer n) := by
   obtain ⟨t, ht, hs, closed⟩ := typed.represented sort
   rw [ht, Option.bind_some] at observed
-  obtain ⟨ho, hi, nonnegative⟩ := measure_machine_exact normal η t observed
+  obtain ⟨ho, hi, nonnegative⟩ := measure_machine_exact (ι := ι) normal η t observed
   exact ⟨t, ht, hs, closed, ho, hi, nonnegative, fun ν ξ info => measure_stable ν η ξ info ho⟩
 
 end

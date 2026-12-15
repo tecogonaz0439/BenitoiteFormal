@@ -125,7 +125,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | integer8 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer8 hl core
       obtain ⟨right,rfl⟩ := integer_shape .integer8 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .integer8 left right equal
       have actual := type_delta .integer8 T equal
         [.const (embedConst (IntegerValue.toConst .integer8 left)),.const (embedConst (IntegerValue.toConst .integer8 right))] core
@@ -138,7 +138,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | integer16 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer16 hl core
       obtain ⟨right,rfl⟩ := integer_shape .integer16 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .integer16 left right equal
       have actual := type_delta .integer16 T equal
         [.const (embedConst (IntegerValue.toConst .integer16 left)),.const (embedConst (IntegerValue.toConst .integer16 right))] core
@@ -151,7 +151,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | integer32 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer32 hl core
       obtain ⟨right,rfl⟩ := integer_shape .integer32 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .integer32 left right equal
       have actual := type_delta .integer32 T equal
         [.const (embedConst (IntegerValue.toConst .integer32 left)),.const (embedConst (IntegerValue.toConst .integer32 right))] core
@@ -164,7 +164,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | integer64 =>
       obtain ⟨left,rfl⟩ := integer_shape .integer64 hl core
       obtain ⟨right,rfl⟩ := integer_shape .integer64 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .integer64 left right equal
       have actual := type_delta .integer64 T equal
         [.const (embedConst (IntegerValue.toConst .integer64 left)),.const (embedConst (IntegerValue.toConst .integer64 right))] core
@@ -177,7 +177,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | unsignedInteger16 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger16 hl core
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger16 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .unsignedInteger16 left right equal
       have actual := type_delta .unsignedInteger16 T equal
         [.const (embedConst (IntegerValue.toConst .unsignedInteger16 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger16 right))] core
@@ -190,7 +190,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | unsignedInteger32 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger32 hl core
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger32 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .unsignedInteger32 left right equal
       have actual := type_delta .unsignedInteger32 T equal
         [.const (embedConst (IntegerValue.toConst .unsignedInteger32 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger32 right))] core
@@ -203,7 +203,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
     | unsignedInteger64 =>
       obtain ⟨left,rfl⟩ := integer_shape .unsignedInteger64 hl core
       obtain ⟨right,rfl⟩ := integer_shape .unsignedInteger64 hr core
-      obtain ⟨value,reply,fact⟩ := integerCompare_reply η (if equal then .eq else .ne) left.toInt right.toInt
+      obtain ⟨value,reply,fact⟩ := integerCompare_reply (ι := SymbolModel.empty) η (if equal then .eq else .ne) left.toInt right.toInt
       have named := integerDelta_equality .unsignedInteger64 left right equal
       have actual := type_delta .unsignedInteger64 T equal
         [.const (embedConst (IntegerValue.toConst .unsignedInteger64 left)),.const (embedConst (IntegerValue.toConst .unsignedInteger64 right))] core
@@ -222,7 +222,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
       rename_i m
       let left : UInt8 := UInt8.ofNatLT n (by change n < 256; change n ≤ 255 at hc; omega)
       let right : UInt8 := UInt8.ofNatLT m (by change m < 256; change m ≤ 255 at hd; omega)
-      obtain ⟨value,delta,typed,fact⟩ := byte_compare P B Ψ η left right (if equal then .eq else .ne)
+      obtain ⟨value,delta,typed,fact⟩ := byte_compare (ι := SymbolModel.empty) P B Ψ η left right (if equal then .eq else .ne)
       have named : byteDelta (if equal then "%eq" else "%ne") [.base .byte] [] []
           [.const (.byte n),.const (.byte m)] = some (.val (.const (.boolean value))) := by
         cases equal <;> exact delta
@@ -236,7 +236,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .character hr core
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := character_compare P B Ψ η left right (if equal then .eq else .ne)
+      obtain ⟨value,delta,typed,fact⟩ := character_compare (ι := SymbolModel.empty) P B Ψ η left right (if equal then .eq else .ne)
       have named : characterDelta (if equal then "%eq" else "%ne") [.base .character] [] []
           [.const (.character left),.const (.character right)] = some (.val (.const (.boolean value))) := by
         cases equal <;> exact delta
@@ -250,7 +250,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .float32 hr core
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := float32_compare_reply P B Ψ η left right (if equal then .eq else .ne)
+      obtain ⟨value,delta,typed,fact⟩ := float32_compare_reply (ι := SymbolModel.empty) P B Ψ η left right (if equal then .eq else .ne)
       have named : float32Delta (if equal then "%eq" else "%ne") [.base .float32] [] []
           [.const (.float32 left),.const (.float32 right)] = some (.val (.const (.boolean value))) := by
         cases equal <;> exact delta
@@ -264,7 +264,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .float hr core
       cases c <;> cases tag
       rename_i right
-      obtain ⟨value,delta,typed,fact⟩ := float64_compare_reply P B Ψ η left right (if equal then .eq else .ne)
+      obtain ⟨value,delta,typed,fact⟩ := float64_compare_reply (ι := SymbolModel.empty) P B Ψ η left right (if equal then .eq else .ne)
       have named : float64Delta (if equal then "%eq" else "%ne") [.base .float] [] []
           [.const (.float64 left),.const (.float64 right)] = some (.val (.const (.boolean value))) := by
         cases equal <;> exact delta
@@ -278,7 +278,7 @@ theorem response_math {P B Ψ ts es rs ws a e} (kind : StandardOrderResponse.Kin
       obtain ⟨c,rfl,hd,tag⟩ := scalar_shape .decimal hr core
       cases c <;> cases tag
       rename_i right rs
-      obtain ⟨value,delta,typed,fact⟩ := decimal_compare_reply P B Ψ η left right ls rs hc hd (if equal then .eq else .ne)
+      obtain ⟨value,delta,typed,fact⟩ := decimal_compare_reply (ι := SymbolModel.empty) P B Ψ η left right ls rs hc hd (if equal then .eq else .ne)
       have named : decimalDelta (if equal then "%eq" else "%ne") [.base .decimal] [] []
           [.const (.decimal left ls),.const (.decimal right rs)] = some (.val (.const (.boolean value))) := by
         cases equal <;> exact delta

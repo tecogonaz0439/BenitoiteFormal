@@ -504,12 +504,12 @@ def API.isFloatClass : API → Bool
 
 def FloatClassRelation (η : ObservationEnvModel) : API → List Val → Outcome → Prop
   | .floatNaN,[.const (.float64 bits)],.val (.const (.boolean value)) =>
-      (Pred.floatClass .binary64 .nan (.float64 bits)).interpret η = value
+      (Pred.floatClass .binary64 .nan (.float64 bits)).interpret SymbolModel.empty η = value
   | .float32NaN,[.const (.float32 bits)],.val (.const (.boolean value)) =>
-      (Pred.floatClass .binary32 .nan (.float32 bits)).interpret η = value
+      (Pred.floatClass .binary32 .nan (.float32 bits)).interpret SymbolModel.empty η = value
   | .float32Infinite,[.const (.float32 bits)],.val (.const (.boolean value)) =>
       (Pred.or (.floatClass .binary32 .positiveInfinity (.float32 bits))
-        (.floatClass .binary32 .negativeInfinity (.float32 bits))).interpret η = value
+        (.floatClass .binary32 .negativeInfinity (.float32 bits))).interpret SymbolModel.empty η = value
   | _,_,_ => False
 
 theorem float_class_relation {P B Ψ ts es rs ws a e out} (api : API) (supported : api.isFloatClass = true)
@@ -527,7 +527,7 @@ theorem float_class_relation {P B Ψ ts es rs ws a e out} (api : API) (supported
       rename_i bits
       have same : out = .val (.const (.boolean (ieeeClass 52 11 bits.toNat .nan))) := (Option.some.inj delta).symm
       rw [same]
-      exact (NumericContracts.float_class_exact η (.float64 bits) .nan).2 bits rfl
+      exact (NumericContracts.float_class_exact (ι := SymbolModel.empty) η (.float64 bits) .nan).2 bits rfl
   | float32NaN =>
     cases values with | cons typed rest =>
       cases rest
@@ -536,7 +536,7 @@ theorem float_class_relation {P B Ψ ts es rs ws a e out} (api : API) (supported
       rename_i bits
       have same : out = .val (.const (.boolean (ieeeClass 23 8 bits.toNat .nan))) := (Option.some.inj delta).symm
       rw [same]
-      exact (NumericContracts.float_class_exact η (.float32 bits) .nan).1 bits rfl
+      exact (NumericContracts.float_class_exact (ι := SymbolModel.empty) η (.float32 bits) .nan).1 bits rfl
   | float32Infinite =>
     cases values with | cons typed rest =>
       cases rest
@@ -547,10 +547,10 @@ theorem float_class_relation {P B Ψ ts es rs ws a e out} (api : API) (supported
           (ieeeClass 23 8 bits.toNat .positiveInfinity || ieeeClass 23 8 bits.toNat .negativeInfinity))) :=
         (Option.some.inj delta).symm
       rw [same]
-      have positive := (NumericContracts.float_class_exact η (.float32 bits) .positiveInfinity).1 bits rfl
-      have negative := (NumericContracts.float_class_exact η (.float32 bits) .negativeInfinity).1 bits rfl
-      change ((Pred.floatClass .binary32 .positiveInfinity (.float32 bits)).interpret η ||
-        (Pred.floatClass .binary32 .negativeInfinity (.float32 bits)).interpret η) = _
+      have positive := (NumericContracts.float_class_exact (ι := SymbolModel.empty) η (.float32 bits) .positiveInfinity).1 bits rfl
+      have negative := (NumericContracts.float_class_exact (ι := SymbolModel.empty) η (.float32 bits) .negativeInfinity).1 bits rfl
+      change ((Pred.floatClass .binary32 .positiveInfinity (.float32 bits)).interpret SymbolModel.empty η ||
+        (Pred.floatClass .binary32 .negativeInfinity (.float32 bits)).interpret SymbolModel.empty η) = _
       rw [positive,negative]
 
 theorem float_class_math {P B Ψ ts es rs ws a e} (api : API) (supported : api.isFloatClass = true)

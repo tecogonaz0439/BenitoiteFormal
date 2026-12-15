@@ -22,18 +22,18 @@ def explicitFacts (Γ : Ctx) : List Pred :=
 
 theorem explicit_width_upper_unprovable : ¬ Entails (explicitFacts widthCtx) upper := by
   intro h
-  have hh := h.sound (fun _ => some (.integer 1000)) (by simp [explicitFacts,widthCtx,Ty.refinementPredicates])
-  have hn : upper.interpret (fun _ => some (.integer 1000)) = false := by decide
+  have hh := h.sound (ι := SymbolModel.empty) (fun _ => some (.integer 1000)) (by simp [explicitFacts,widthCtx,Ty.refinementPredicates])
+  have hn : upper.interpret SymbolModel.empty (fun _ => some (.integer 1000)) = false := by decide
   rw [hn] at hh
   cases hh
 
 theorem width_128_unprovable : ¬ Entails widthCtx.facts (.le (.integer 128) (.var 0)) := by
   intro h
-  have hh := h.sound (fun _ => some (.integer 127)) (by
+  have hh := h.sound (ι := SymbolModel.empty) (fun _ => some (.integer 127)) (by
     simp [widthCtx,Ctx.facts,Ty.assume,Ty.carrierFacts,Ty.core,
       Ty.refinementPredicates,integerBounds,Pred.open,predBind,termBind_var,termBind_integer,
       Pred.interpret,Pred.atomValue,integerAs,observeAs,Term.interpret,Observation.sort])
-  have hn : Pred.interpret (fun _ => some (.integer 127)) (.le (.integer 128) (.var 0)) = false := by decide
+  have hn : Pred.interpret SymbolModel.empty (fun _ => some (.integer 127)) (.le (.integer 128) (.var 0)) = false := by decide
   rw [hn] at hh
   cases hh
 
@@ -96,7 +96,7 @@ theorem closed_integer8_meaning :
 
 theorem closed_integer8_carrier (η : ObservationEnvModel) :
     ∀ p ∈ upperType.carrierFacts,
-      p.interpret (selfModel η (.const (.integer8 127))) = true :=
+      p.interpret ι (selfModel η (.const (.integer8 127))) = true :=
   TypedMeaning.carrierFacts_meaning_closed closed_integer8_upper η
 
 theorem raw_1000_not_meaning (P : Program) (η : ObservationEnvModel) :
@@ -104,7 +104,7 @@ theorem raw_1000_not_meaning (P : Program) (η : ObservationEnvModel) :
   intro h
   have hh := h.assume upper (by
     simp [upper,Ty.assume,Ty.carrierFacts,Ty.core,Ty.refinementPredicates,integerBounds])
-  have hf : upper.interpret (selfModel η (.const (.integer8 1000))) = false := by
+  have hf : upper.interpret SymbolModel.empty (selfModel η (.const (.integer8 1000))) = false := by
     simp [upper,Pred.interpret,Pred.atomValue,integerAs,observeAs,selfModel,
       selfObservation,Val.toTerm?,Term.observe,Term.interpret,Observation.sort]
   rw [hf] at hh

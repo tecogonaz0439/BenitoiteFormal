@@ -94,7 +94,7 @@ theorem registry_101 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12] 
 
 -- 101行の具体検査と、任意の置換像での意味を同じ葉について合成する。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    ∀ l ∈ registry.flatten, (predBind ν l.predicate).interpret η = true := by
+    ∀ l ∈ registry.flatten, (predBind ν l.predicate).interpret SymbolModel.empty η = true := by
   intro l hl
   exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_101.2.2) l hl) ν η (by simp)
 
@@ -132,7 +132,7 @@ example : PreparedLeaf.checkRaw [] ⟨.eq (.measure .setSize (.setValue [some (.
     .listValueLength,[.setValue [some (.integer 1), some (.integer 1)]],[]⟩ = false := by decide
 -- 任意の置換像と全域の解釈での意味（閉性・観測の成功を仮定しない）。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (literalLength 3)).interpret η = true :=
+    (predBind ν (literalLength 3)).interpret SymbolModel.empty η = true :=
   PreparedLeaf.raw_sound_at (Φ := []) (l := ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩)
     (by decide) ν η (by simp)
 

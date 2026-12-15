@@ -9,45 +9,45 @@ import Benitoite.Release.Refinement.RefutationSyntax
 namespace Benitoite.Release.Refinement
 
 /-- literalを含むため、鍵列のmapだけで述語の置換を代用しない。 -/
-def NNF.HoldsAt (keys : KeyTable) (ν : ObservationEnv) (η : ObservationEnvModel) (q : NNF) : Prop :=
-  (predBind ν (q.toPred keys)).interpret η = true
+def NNF.HoldsAt (ι : SymbolModel) (keys : KeyTable) (ν : ObservationEnv) (η : ObservationEnvModel) (q : NNF) : Prop :=
+  (predBind ν (q.toPred keys)).interpret ι η = true
 
 theorem normalize_holds_at {keys p negative q} (h : normalize keys p negative = some q)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    q.HoldsAt keys ν η ↔
-      (if negative then !((predBind ν p).interpret η) else (predBind ν p).interpret η) = true := by
+    q.HoldsAt ι keys ν η ↔
+      (if negative then !((predBind ν p).interpret ι η) else (predBind ν p).interpret ι η) = true := by
   unfold NNF.HoldsAt
   rw [normalize_sound_at h ν η]
 
 /-- 線形化とNNFの意味を同じkeysとνの上で合成する。 -/
 theorem normalize_linear_at {keys p negative l} (h : normalize keys p negative = some (.linear l))
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    l.Holds (keyEnv η (keys.map (termBind ν))) ↔
-      (if negative then !((predBind ν p).interpret η) else (predBind ν p).interpret η) = true := by
+    l.Holds (keyEnv ι η (keys.map (termBind ν))) ↔
+      (if negative then !((predBind ν p).interpret ι η) else (predBind ν p).interpret ι η) = true := by
   rw [← Linear.toPred_sound_at η ν keys l]
   exact normalize_holds_at h ν η
 
 /-- 同じνの上で、未処理と既知の両方の条件を読む。 -/
-def BranchHoldsAt (keys : KeyTable) (todo facts : List NNF)
+def BranchHoldsAt (ι : SymbolModel) (keys : KeyTable) (todo facts : List NNF)
     (ν : ObservationEnv) (η : ObservationEnvModel) : Prop :=
-  ∀ q ∈ todo ++ facts, q.HoldsAt keys ν η
+  ∀ q ∈ todo ++ facts, q.HoldsAt ι keys ν η
 
-def BranchRefutedAt (keys : KeyTable) (todo facts : List NNF)
+def BranchRefutedAt (ι : SymbolModel) (keys : KeyTable) (todo facts : List NNF)
     (ν : ObservationEnv) (η : ObservationEnvModel) : Prop :=
-  BranchHoldsAt keys todo facts ν η → False
+  BranchHoldsAt ι keys todo facts ν η → False
 
 namespace CertificateKernel
 
 theorem consume_sound_at {keys todo facts next}
     (h : consume next todo facts = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   cases todo with
   | nil => simp [consume] at h
   | cons q rest =>
     have hq := hm q (by simp)
-    have tail : BranchHoldsAt keys rest facts ν η := fun a ha => hm a (by simp_all)
+    have tail : BranchHoldsAt ι keys rest facts ν η := fun a ha => hm a (by simp_all)
     cases q with
     | truth => exact child _ _ h tail
     | falsity => exact Bool.noConfusion hq
@@ -60,7 +60,7 @@ theorem consume_sound_at {keys todo facts next}
       · exact tail a (List.mem_append_right _ ha)
       · exact hq
     | and p q =>
-      have hh : p.HoldsAt keys ν η ∧ q.HoldsAt keys ν η := by
+      have hh : p.HoldsAt ι keys ν η ∧ q.HoldsAt ι keys ν η := by
         simpa only [NNF.HoldsAt, NNF.toPred, predBind, Pred.interpret, Bool.and_eq_true] using hq
       apply child _ _ h
       intro a ha
@@ -74,9 +74,9 @@ theorem consume_sound_at {keys todo facts next}
 
 theorem cases_sound_at {keys todo facts left right}
     (h : cases left right todo facts = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (hl : ∀ ts fs, left ts fs = true → BranchRefutedAt keys ts fs ν η)
-    (hr : ∀ ts fs, right ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (hl : ∀ ts fs, left ts fs = true → BranchRefutedAt ι keys ts fs ν η)
+    (hr : ∀ ts fs, right ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   cases todo with
   | nil => simp [cases] at h
@@ -84,10 +84,10 @@ theorem cases_sound_at {keys todo facts left right}
     cases q <;> simp only [cases, Bool.false_eq_true] at h
     rename_i p q
     have hq := hm (.or p q) (by simp)
-    have hh : p.HoldsAt keys ν η ∨ q.HoldsAt keys ν η := by
+    have hh : p.HoldsAt ι keys ν η ∨ q.HoldsAt ι keys ν η := by
       simpa only [NNF.HoldsAt, NNF.toPred, predBind, Pred.interpret, Bool.or_eq_true] using hq
-    have tail : ∀ a ∈ rest ++ facts, a.HoldsAt keys ν η := fun a ha => hm a (by simp_all)
-    have extend (a : NNF) (ha : a.HoldsAt keys ν η) : BranchHoldsAt keys (a::rest) facts ν η := by
+    have tail : ∀ a ∈ rest ++ facts, a.HoldsAt ι keys ν η := fun a ha => hm a (by simp_all)
+    have extend (a : NNF) (ha : a.HoldsAt ι keys ν η) : BranchHoldsAt ι keys (a::rest) facts ν η := by
       intro b hb
       rcases List.mem_cons.mp hb with rfl | hb
       · exact ha
@@ -102,11 +102,11 @@ theorem derive_sound_at {keys : KeyTable} {todo facts : List NNF} {step : Linear
     {next : List NNF → List NNF → Bool}
     (h : (step.check keys.length facts && next todo (facts ++ [.linear step.result])) = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   simp only [Bool.and_eq_true] at h
-  have hl := LinearStep.sound h.1 (keyEnv η (keys.map (termBind ν))) (by
+  have hl := LinearStep.sound h.1 (keyEnv ι η (keys.map (termBind ν))) (by
     intro q hq a he
     subst q
     exact (Linear.toPred_sound_at η ν keys a).mp (hm _ (List.mem_append_right _ hq)))
@@ -121,9 +121,9 @@ theorem derive_sound_at {keys : KeyTable} {todo facts : List NNF} {step : Linear
 theorem split_sound_at {keys todo facts key cut left right}
     (h : split keys todo facts key cut left right = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (hl : ∀ ts fs, left ts fs = true → BranchRefutedAt keys ts fs ν η)
-    (hr : ∀ ts fs, right ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (hl : ∀ ts fs, left ts fs = true → BranchRefutedAt ι keys ts fs ν η)
+    (hr : ∀ ts fs, right ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   unfold split at h
   cases hk : keys[key]? with
@@ -131,10 +131,10 @@ theorem split_sound_at {keys todo facts key cut left right}
   | some t =>
     simp only [hk, Bool.and_eq_true] at h
     have hi := (List.getElem?_eq_some_iff.mp hk).1
-    have he : keyEnv η (keys.map (termBind ν)) key = integerAs η (termBind ν t) := by
+    have he : keyEnv ι η (keys.map (termBind ν)) key = integerAs ι η (termBind ν t) := by
       simp [keyEnv, List.getElem?_map, hk]
-    have extend (q : NNF) (hq : q.HoldsAt keys ν η) :
-        BranchHoldsAt keys todo (facts ++ [q]) ν η := by
+    have extend (q : NNF) (hq : q.HoldsAt ι keys ν η) :
+        BranchHoldsAt ι keys todo (facts ++ [q]) ν η := by
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with ha | ha | rfl
@@ -144,27 +144,27 @@ theorem split_sound_at {keys todo facts key cut left right}
     rcases integerAs_split_at η ν t cut with hleft | hright
     · apply hl _ _ h.1
       apply extend
-      change (predBind ν ((Linear.mk (keyCoefficients keys.length key) cut).toPred keys)).interpret η = true
+      change (predBind ν ((Linear.mk (keyCoefficients keys.length key) cut).toPred keys)).interpret ι η = true
       rw [Linear.toPred_sound_at]
       change linearDot _ _ ≤ cut
       rw [linearDot_keyCoefficients hi, he]
       exact hleft
     · apply hr _ _ h.2
       apply extend
-      change (predBind ν ((Linear.mk ((keyCoefficients keys.length key).map ((-1) * ·)) (-(cut+1))).toPred keys)).interpret η = true
+      change (predBind ν ((Linear.mk ((keyCoefficients keys.length key).map ((-1) * ·)) (-(cut+1))).toPred keys)).interpret ι η = true
       rw [Linear.toPred_sound_at]
       change linearDot _ _ ≤ -(cut+1)
       rw [linearDot_scale, linearDot_keyCoefficients hi, he]
       omega
 
 theorem close_linear_sound_at {keys todo facts i} (h : closeLinear facts i = true)
-    (ν : ObservationEnv) (η : ObservationEnvModel) : BranchRefutedAt keys todo facts ν η := by
+    (ν : ObservationEnv) (η : ObservationEnvModel) : BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   unfold closeLinear at h
   split at h
   · rename_i l hi
     have hc := of_decide_eq_true h
-    have ht := (Linear.toPred_sound_at η ν keys l).mp
+    have ht := (Linear.toPred_sound_at (ι := ι) η ν keys l).mp
       (hm _ (List.mem_append_right _ (List.mem_of_getElem? hi)))
     change linearDot l.coefficients _ ≤ l.bound at ht
     rw [hc.1, linearDot_zero] at ht
@@ -172,7 +172,7 @@ theorem close_linear_sound_at {keys todo facts i} (h : closeLinear facts i = tru
   · cases h
 
 theorem close_atom_sound_at {keys todo facts p n} (h : closeAtom facts p n = true)
-    (ν : ObservationEnv) (η : ObservationEnvModel) : BranchRefutedAt keys todo facts ν η := by
+    (ν : ObservationEnv) (η : ObservationEnvModel) : BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   unfold closeAtom at h
   split at h
@@ -186,8 +186,8 @@ theorem close_atom_sound_at {keys todo facts p n} (h : closeAtom facts p n = tru
 
 theorem discard_todo_sound_at {keys todo facts next} (h : discardTodo next todo facts = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   cases todo with
   | nil => simp [discardTodo] at h
@@ -195,8 +195,8 @@ theorem discard_todo_sound_at {keys todo facts next} (h : discardTodo next todo 
 
 theorem discard_fact_sound_at {keys todo facts next i} (h : discardFact next todo facts i = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   unfold discardFact at h
   split at h
@@ -213,11 +213,11 @@ theorem builtin_sound_at {keys todo facts} {l : PreparedLeaf}
       match normalize keys l.predicate false with
       | some q => next (q::todo) facts | none => false) = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt keys ts fs ν η) :
-    BranchRefutedAt keys todo facts ν η := by
+    (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
+    BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   simp only [Bool.and_eq_true] at h
-  have hl := PreparedLeaf.raw_sound_at h.1 ν η (by
+  have hl := PreparedLeaf.raw_sound_at (ι := ι) h.1 ν η (by
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
     exact hm q (List.mem_append_right _ hq))
@@ -233,7 +233,7 @@ theorem builtin_sound_at {keys todo facts} {l : PreparedLeaf}
 /-- 探索の完全性を要求せず、検査の成功だけから同じ置換像で矛盾を導く。 -/
 theorem refute_sound_at {keys : KeyTable} {todo facts : List NNF} {c : Refutation}
     (h : refute keys todo facts c = true) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (∀ q ∈ todo ++ facts, (predBind ν (q.toPred keys)).interpret η = true) → False := by
+    (∀ q ∈ todo ++ facts, (predBind ν (q.toPred keys)).interpret ι η = true) → False := by
   induction c generalizing todo facts with
   | consume c ih => exact consume_sound_at h ν η (fun _ _ => ih)
   | cases l r ihl ihr => exact cases_sound_at h ν η (fun _ _ => ihl) (fun _ _ => ihr)

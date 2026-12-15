@@ -3,20 +3,20 @@ import Benitoite.Release.Refinement.CertificateKernelBind
 /-! # 整数の床丸めと分枝の被覆 -/
 namespace Benitoite.Release.Refinement
 
-def keyEnv (η : ObservationEnvModel) (keys : List Term) : Nat → Int :=
-  fun i => integerAs η (keys[i]?.getD (.integer 0))
+def keyEnv (ι : SymbolModel) (η : ObservationEnvModel) (keys : List Term) : Nat → Int :=
+  fun i => integerAs ι η (keys[i]?.getD (.integer 0))
 
 theorem linearTerm_integerAs (η : ObservationEnvModel) (keys : List Term) (cs : List Int) :
-    integerAs η (linearTerm keys cs) = linearDot cs (keyEnv η keys) := by
+    integerAs ι η (linearTerm keys cs) = linearDot cs (keyEnv ι η keys) := by
   induction keys generalizing cs with
   | nil =>
     induction cs with
     | nil => simp [linearTerm, linearDot, integerAs_eq_integerD, Term.interpret, Observation.integerD]
     | cons c cs ih =>
       simp only [linearTerm, linearDot] at ih ⊢
-      have h0 : keyEnv η [] 0 = 0 := by
+      have h0 : keyEnv ι η [] 0 = 0 := by
         simp [keyEnv, integerAs_eq_integerD, Term.interpret, Observation.integerD]
-      have h2 : (fun i => keyEnv η [] (i+1)) = keyEnv η [] := by
+      have h2 : (fun i => keyEnv ι η [] (i+1)) = keyEnv ι η [] := by
         funext i
         simp [keyEnv]
       rw [h0, h2, ← ih]
@@ -26,22 +26,22 @@ theorem linearTerm_integerAs (η : ObservationEnvModel) (keys : List Term) (cs :
     | nil => simp [linearTerm, linearDot, integerAs_eq_integerD, Term.interpret, Observation.integerD]
     | cons c cs =>
       rw [linearTerm]
-      have ha := integerAs_bind_add η (fun i => some (.var i)) (.scale c k) (linearTerm ks cs)
-      have hc := integerAs_bind_scale η (fun i => some (.var i)) c k
+      have ha := integerAs_bind_add (ι := ι) η (fun i => some (.var i)) (.scale c k) (linearTerm ks cs)
+      have hc := integerAs_bind_scale (ι := ι) η (fun i => some (.var i)) c k
       simp only [termBind_id] at ha hc
       rw [ha, hc, ih cs]
       rfl
 
 theorem Linear.toPred_sound (η : ObservationEnvModel) (keys : List Term) (l : Linear) :
-    (l.toPred keys).interpret η = true ↔ l.Holds (keyEnv η keys) := by
+    (l.toPred keys).interpret ι η = true ↔ l.Holds (keyEnv ι η keys) := by
   simp only [Linear.toPred, Pred.interpret, Pred.atomValue, decide_eq_true_eq,
     linearTerm_integerAs η keys l.coefficients, Linear.Holds, Linear.eval]
   rfl
 
 theorem Linear.toPred_sound_at (η : ObservationEnvModel) (ν : ObservationEnv)
     (keys : List Term) (l : Linear) :
-    (predBind ν (l.toPred keys)).interpret η = true ↔
-      l.Holds (keyEnv η (keys.map (termBind ν))) := by
+    (predBind ν (l.toPred keys)).interpret ι η = true ↔
+      l.Holds (keyEnv ι η (keys.map (termBind ν))) := by
   rw [l.encode_bind]
   exact l.toPred_sound η _
 
@@ -77,13 +77,13 @@ theorem integer_combination {x y b c k l : Int} (hk : 0 ≤ k) (hl : 0 ≤ l)
 
 theorem integerAs_round_at (η : ObservationEnvModel) (ν : ObservationEnv)
     (t : Term) {b d : Int} (hd : 0 < d)
-    (h : integerAs η (termBind ν (.scale d t)) ≤ b) :
-    integerAs η (termBind ν t) ≤ b/d := by
+    (h : integerAs ι η (termBind ν (.scale d t)) ≤ b) :
+    integerAs ι η (termBind ν t) ≤ b/d := by
   rw [integerAs_bind_scale] at h
   exact integer_round hd h
 
 theorem integerAs_split_at (η : ObservationEnvModel) (ν : ObservationEnv) (t : Term) (cut : Int) :
-    integerAs η (termBind ν t) ≤ cut ∨ cut+1 ≤ integerAs η (termBind ν t) :=
+    integerAs ι η (termBind ν t) ≤ cut ∨ cut+1 ≤ integerAs ι η (termBind ν t) :=
   integer_split _ cut
 
 end Benitoite.Release.Refinement

@@ -8,13 +8,13 @@ namespace BuiltinSchema
 theorem scalarOrder_sound_at {s : «Sort»} (hs : s ∈ scalarSorts)
     (r : ScalarRule) (hr : s ∈ orderedScalarSorts ∨ r ∈ equalityRules)
     (a b c : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (scalarOrder s r a b c)).interpret η = true := by
-  have ha := observeAs_sort η s (termBind ν a)
-  have hb := observeAs_sort η s (termBind ν b)
-  have hc := observeAs_sort η s (termBind ν c)
+    (predBind ν (scalarOrder s r a b c)).interpret ι η = true := by
+  have ha := observeAs_sort (ι := ι) η s (termBind ν a)
+  have hb := observeAs_sort (ι := ι) η s (termBind ν b)
+  have hc := observeAs_sort (ι := ι) η s (termBind ν c)
   have h : r.test (fun o x y => x.compare o y)
-      (observeAs η s (termBind ν a)) (observeAs η s (termBind ν b))
-      (observeAs η s (termBind ν c)) = true := by
+      (observeAs ι η s (termBind ν a)) (observeAs ι η s (termBind ν b))
+      (observeAs ι η s (termBind ν c)) = true := by
     rcases hr with hr | hr
     · exact observation_order_test hr _ _ _ ha hb hc r
     · rcases List.mem_append.mp hs with hs | hs
@@ -24,29 +24,29 @@ theorem scalarOrder_sound_at {s : «Sort»} (hs : s ∈ scalarSorts)
 
 theorem characterCompare_sound_at (o : Comparison) (a b : Term)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (characterCompare o a b)).interpret η = true := by
-  have ha := observeAs_sort η .character (termBind ν a)
-  have hb := observeAs_sort η .character (termBind ν b)
+    (predBind ν (characterCompare o a b)).interpret ι η = true := by
+  have ha := observeAs_sort (ι := ι) η .character (termBind ν a)
+  have hb := observeAs_sort (ι := ι) η .character (termBind ν b)
   cases o <;> simp only [characterCompare, comparisonInteger, implies, predBind,
     Pred.interpret, Pred.atomValue, termBind_measure, characterCode_projection]
-  all_goals cases ha' : observeAs η .character (termBind ν a) <;>
+  all_goals cases ha' : observeAs ι η .character (termBind ν a) <;>
     simp only [ha', Observation.sort, reduceCtorEq] at ha <;> try contradiction
-  all_goals cases hb' : observeAs η .character (termBind ν b) <;>
+  all_goals cases hb' : observeAs ι η .character (termBind ν b) <;>
     simp only [hb', Observation.sort, reduceCtorEq] at hb <;> try contradiction
   all_goals simp [Observation.compare, Comparison.fromEqLt, ← Char.toNat_inj]
   all_goals omega
 
 theorem floatClass_sound_at (w : FloatWidth) (c : FloatClass) (a b : Term)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (floatClass w c a b)).interpret η = true := by
-  have ha := observeAs_sort η (floatSort w) (termBind ν a)
-  have hb := observeAs_sort η (floatSort w) (termBind ν b)
+    (predBind ν (floatClass w c a b)).interpret ι η = true := by
+  have ha := observeAs_sort (ι := ι) η (floatSort w) (termBind ν a)
+  have hb := observeAs_sort (ι := ι) η (floatSort w) (termBind ν b)
   cases w with
   | binary32 =>
     simp only [floatSort] at ha hb
-    cases ha' : observeAs η .float32 (termBind ν a) <;>
+    cases ha' : observeAs ι η .float32 (termBind ν a) <;>
       simp only [ha', Observation.sort, reduceCtorEq] at ha <;> try contradiction
-    cases hb' : observeAs η .float32 (termBind ν b) <;>
+    cases hb' : observeAs ι η .float32 (termBind ν b) <;>
       simp only [hb', Observation.sort, reduceCtorEq] at hb <;> try contradiction
     rename_i x y
     have h := ieee_class_test (f := 23) (e := 8) (by decide)
@@ -58,9 +58,9 @@ theorem floatClass_sound_at (w : FloatWidth) (c : FloatClass) (a b : Term)
       ieeeClassTest, ieeePartition, Bool.and_assoc, Bool.or_assoc] using h
   | binary64 =>
     simp only [floatSort] at ha hb
-    cases ha' : observeAs η .float64 (termBind ν a) <;>
+    cases ha' : observeAs ι η .float64 (termBind ν a) <;>
       simp only [ha', Observation.sort, reduceCtorEq] at ha <;> try contradiction
-    cases hb' : observeAs η .float64 (termBind ν b) <;>
+    cases hb' : observeAs ι η .float64 (termBind ν b) <;>
       simp only [hb', Observation.sort, reduceCtorEq] at hb <;> try contradiction
     rename_i x y
     have h := ieee_class_test (f := 52) (e := 11) (by decide)
@@ -72,31 +72,31 @@ theorem floatClass_sound_at (w : FloatWidth) (c : FloatClass) (a b : Term)
       ieeeClassTest, ieeePartition, Bool.and_assoc, Bool.or_assoc] using h
 
 theorem implies_sound_at {p q : Pred} (ν : ObservationEnv) (η : ObservationEnvModel)
-    (h : (predBind ν p).interpret η = true → (predBind ν q).interpret η = true) :
-    (predBind ν (implies p q)).interpret η = true := by
+    (h : (predBind ν p).interpret ι η = true → (predBind ν q).interpret ι η = true) :
+    (predBind ν (implies p q)).interpret ι η = true := by
   simp only [implies, predBind, Pred.interpret]
-  cases hp : (predBind ν p).interpret η <;> simp_all
+  cases hp : (predBind ν p).interpret ι η <;> simp_all
 
 theorem eqComplement_sound_at {s : «Sort»} (hs : s ∈ scalarSorts)
     (a b : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.compare s .ne a b)).interpret η =
-      (predBind ν (.not (.compare s .eq a b))).interpret η := by
+    (predBind ν (.compare s .ne a b)).interpret ι η =
+      (predBind ν (.not (.compare s .eq a b))).interpret ι η := by
   exact observation_eq_ne hs _ _ (observeAs_sort η s _) (observeAs_sort η s _)
 
 theorem orderComplement_sound_at {s : «Sort»} (hs : s = .character ∨ s = .decimal)
     (a b : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.compare s .ge a b)).interpret η =
-      (predBind ν (.not (.compare s .lt a b))).interpret η ∧
-    (predBind ν (.compare s .gt a b)).interpret η =
-      (predBind ν (.not (.compare s .le a b))).interpret η := by
+    (predBind ν (.compare s .ge a b)).interpret ι η =
+      (predBind ν (.not (.compare s .lt a b))).interpret ι η ∧
+    (predBind ν (.compare s .gt a b)).interpret ι η =
+      (predBind ν (.not (.compare s .le a b))).interpret ι η := by
   exact observation_order_complement hs _ _ (observeAs_sort η s _) (observeAs_sort η s _)
 
 theorem fieldTransfer_sound_at {s cs a b p q r}
     (atom : FieldAtom s cs a b p q) (hr : r ∈ fieldTransfer s cs a b p q)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν r).interpret η = true := by
+    (predBind ν r).interpret ι η = true := by
   have forward {p q} (h : FieldAtom s cs a b p q) :
-      (predBind ν (implies (.and (fieldRelation s cs none a b) p) q)).interpret η = true := by
+      (predBind ν (implies (.and (fieldRelation s cs none a b) p) q)).interpret ι η = true := by
     apply implies_sound_at ν η
     simp only [predBind, Pred.interpret, Bool.and_eq_true]
     intro ⟨rel, hp⟩
@@ -109,7 +109,7 @@ theorem fieldTransfer_sound_at {s cs a b p q r}
 
 theorem fieldCandidates_sound_at {s cs args p} (hp : p ∈ fieldCandidates s cs args)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν p).interpret η = true := by
+    (predBind ν p).interpret ι η = true := by
   unfold fieldCandidates at hp
   split at hp
   · rename_i a b t
@@ -137,18 +137,18 @@ theorem fieldCandidates_sound_at {s cs args p} (hp : p ∈ fieldCandidates s cs 
 
 theorem measuredCandidates_sound_at {a b p} (hp : p ∈ measuredCandidates a b)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν p).interpret η = true := by
+    (predBind ν p).interpret ι η = true := by
   unfold measuredCandidates at hp
   split at hp
   · rename_i h
-    obtain ⟨ha, hb, o, _, _, ia, ib⟩ := sameClosedObservation_sound h
+    obtain ⟨ha, hb, o, _, _, ia, ib⟩ := sameClosedObservation_sound (ι := ι) h
     obtain ⟨m, _, rfl⟩ := List.mem_map.mp hp
     have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
       have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))
         (Term.varsIn_mono h (fun i hi => by omega))
       simp only [termBind, hh, termBind?_id, Option.getD_some]
-    have hai : a.interpret η = some o := (Term.interpret_closed ha η).trans ia
-    have hbi : b.interpret η = some o := (Term.interpret_closed hb η).trans ib
+    have hai : a.interpret ι η = some o := (Term.interpret_closed ha η).trans ia
+    have hbi : b.interpret ι η = some o := (Term.interpret_closed hb η).trans ib
     simp [predBind, termBind_measure, bound a ha, bound b hb,
       Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, hai, hbi]
   · simp at hp
@@ -164,7 +164,7 @@ private theorem bindSlots_length (ν : ObservationEnv) (slots : List (Option Ter
 閉性や要素の観測の成功を仮定しない。 -/
 theorem listValueLength_sound_at (slots : List (Option Term))
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.eq (.measure .listLength (.listValue slots)) (.integer slots.length))).interpret η = true := by
+    (predBind ν (.eq (.measure .listLength (.listValue slots)) (.integer slots.length))).interpret ι η = true := by
   simp [predBind, termBind_measure, termBind_listValue, Pred.interpret, Pred.atomValue, integerAs,
     observeAs, Term.interpret, Observation.measure, Observation.sort, bindSlots_length,
     interpretSlots_length]
@@ -177,7 +177,7 @@ private theorem bindSlots_lookup (ν : ObservationEnv) (xs : List (Option Term))
 
 theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν p).interpret η = true := by
+    (predBind ν p).interpret ι η = true := by
   unfold candidates at hp
   split at hp
   · rename_i t
@@ -195,7 +195,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     rcases List.mem_append.mp hp with hp | hp
     · obtain ⟨s, hs, hp⟩ := List.mem_flatMap.mp hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      have he := eqComplement_sound_at hs a b ν η
+      have he := eqComplement_sound_at (ι := ι) hs a b ν η
       rcases hp with rfl | rfl
       · apply implies_sound_at ν η
         intro h; rw [he]; exact h
@@ -203,7 +203,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
         intro h; rw [←he]; exact h
     · obtain ⟨s, hs, hp⟩ := List.mem_flatMap.mp hp
       have hsort : s = .character ∨ s = .decimal := by simpa using hs
-      have he := orderComplement_sound_at hsort a b ν η
+      have he := orderComplement_sound_at (ι := ι) hsort a b ν η
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl
       · apply implies_sound_at ν η; intro h; rw [he.1]; exact h
@@ -275,16 +275,18 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
       simp only [List.mem_singleton] at hp
       subst p
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      obtain ⟨⟨haClosed, hbClosed⟩, hobsEq⟩ := hcond
-      have hsee0 : dataSeeG (fun _ => none) a = dataSeeG (fun _ => none) b :=
-        (observationEq_spec _ _).mp hobsEq
+      obtain ⟨⟨⟨⟨haClosed, hbClosed⟩, hna⟩, hnb⟩, hobsEq⟩ := hcond
+      have hsee0 : dataSeeG ι (fun _ => none) a = dataSeeG ι (fun _ => none) b := by
+        rw [dataSeeG_model_irrel (ι' := SymbolModel.empty) hna,
+          dataSeeG_model_irrel (ι' := SymbolModel.empty) hnb]
+        exact (observationEq_spec _ _).mp hobsEq
       have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
         have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))
           (Term.varsIn_mono h (fun i hi => by omega))
         simp only [termBind, hh, termBind?_id, Option.getD_some]
-      have hca : dataSeeG η a = dataSeeG (fun _ => none) a :=
+      have hca : dataSeeG ι η a = dataSeeG ι (fun _ => none) a :=
         dataSeeG_congr (Term.varsIn_mono haClosed (fun i hi => by omega))
-      have hcb : dataSeeG η b = dataSeeG (fun _ => none) b :=
+      have hcb : dataSeeG ι η b = dataSeeG ι (fun _ => none) b :=
         dataSeeG_congr (Term.varsIn_mono hbClosed (fun i hi => by omega))
       simp only [predBind, Pred.interpret, Pred.atomValue, bound a haClosed,
         bound b hbClosed, ↓reduceIte, Observation.structEq_spec]
@@ -296,7 +298,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     subst p
     apply implies_sound_at ν η
     intro h
-    have hSee : dataSeeG η (termBind ν a) = dataSeeG η (termBind ν b) :=
+    have hSee : dataSeeG ι η (termBind ν a) = dataSeeG ι η (termBind ν b) :=
       (Observation.structEq_spec _ _).mp (by simpa [predBind, Pred.interpret,
         Pred.atomValue] using h)
     rw [fieldRelation_bind]
@@ -354,21 +356,21 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
               ChainResolves_nil_dv_unique hdv ChainResolves.nil
             rw [hslotNone] at hslot₂
             simp at hslot₂
-          have hint : (Term.field r (.dataValue c (bindSlots ν xs))).interpret η =
+          have hint : (Term.field r (.dataValue c (bindSlots ν xs))).interpret ι η =
               some (Observation.default r.result) := by
-            have hpath := interpretPath_of_chainSlot_none_single (η := η)
+            have hpath := interpretPath_of_chainSlot_none_single (ι := ι) (η := η)
               (t := .dataValue c (bindSlots ν xs)) hnone_res
-            show interpretPath η [r] (.dataValue c (bindSlots ν xs)) = _
+            show interpretPath ι η [r] (.dataValue c (bindSlots ν xs)) = _
             rw [hpath]
             simp [Term.interpret, projectPath, Observation.projectField, hc,
               interpretSlots_lookup, hslotNone]
           refine fieldRelation_of_observeAs_eq ?_ ?_ ?_
           · intro _
             rw [htermBind]
-            have h1 : observeAs η r.result (.field r (.dataValue c (bindSlots ν xs))) =
+            have h1 : observeAs ι η r.result (.field r (.dataValue c (bindSlots ν xs))) =
                 Observation.default r.result := by
               simp [observeAs, hint, Observation.default_sort]
-            have h2 : observeAs η r.result (.integer 0) =
+            have h2 : observeAs ι η r.result (.integer 0) =
                 Observation.default r.result := by
               by_cases hr : r.result = .integer
               · simp [observeAs, Term.interpret, Observation.sort, hr, Observation.default]
@@ -381,10 +383,10 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
               cases m <;> simp [Measure.input]
             exact integerAs_measure_eq_of_observeAs_eq hm (by
               rw [htermBind]
-              have h1 : observeAs η r.result (.field r (.dataValue c (bindSlots ν xs))) =
+              have h1 : observeAs ι η r.result (.field r (.dataValue c (bindSlots ν xs))) =
                   Observation.default r.result := by
                 simp [observeAs, hint, Observation.default_sort]
-              have h2 : observeAs η r.result (.integer 0) =
+              have h2 : observeAs ι η r.result (.integer 0) =
                   Observation.default r.result := by
                 by_cases hr : r.result = .integer
                 · simp [observeAs, Term.interpret, Observation.sort, hr,
@@ -393,16 +395,16 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
                   simp [observeAs, Term.interpret, Observation.sort, hr']
               rw [h1, h2])
           · intro _
-            have hview : dataSeeView η [r] (.dataValue c (bindSlots ν xs)) = none := by
+            have hview : dataSeeView ι η [r] (.dataValue c (bindSlots ν xs)) = none := by
               simp only [dataSeeView, hc, ↓reduceIte, dataViewSlot_lookup, hslotNone]
-            have h1 : dataSeeG η (.field r (.dataValue c (bindSlots ν xs))) =
+            have h1 : dataSeeG ι η (.field r (.dataValue c (bindSlots ν xs))) =
                 Observation.default .data := by
-              have h2 : dataSeeG η (.field r (.dataValue c (bindSlots ν xs))) =
-                  normalizeData (interpretPath η [r] (.dataValue c (bindSlots ν xs))) := by
+              have h2 : dataSeeG ι η (.field r (.dataValue c (bindSlots ν xs))) =
+                  normalizeData (interpretPath ι η [r] (.dataValue c (bindSlots ν xs))) := by
                 simp [dataSeeG, dataViewG, dataSeeView, hview, hc, dataViewSlot_lookup, hslotNone,
                   Term.interpret]
               rw [h2]
-              show normalizeData (interpretPath η [r]
+              show normalizeData (interpretPath ι η [r]
                 (.dataValue c (bindSlots ν xs))) = _
               rw [interpretPath_of_chainSlot_none_single (η := η) hnone_res]
               simp [Term.interpret, projectPath, Observation.projectField, hc,
@@ -445,8 +447,8 @@ def dataEqChainCheck (Φ : List Pred) : Term → List Nat → Term → Bool
 /-- 鎖の検査が通り、Φ の全ての事実が真なら、両端は深い見方で等しい。 -/
 theorem dataEqChainCheck_sound_at {Φ : List Pred} {a b : Term} {is : List Nat}
     (h : dataEqChainCheck Φ a is b = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ p ∈ Φ, (predBind ν p).interpret η = true) :
-    dataSeeG η (termBind ν a) = dataSeeG η (termBind ν b) := by
+    (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    dataSeeG ι η (termBind ν a) = dataSeeG ι η (termBind ν b) := by
   induction is generalizing a with
   | nil =>
     simp only [dataEqChainCheck] at h
@@ -460,9 +462,9 @@ theorem dataEqChainCheck_sound_at {Φ : List Pred} {a b : Term} {is : List Nat}
         cases s with
         | data =>
             simp only [dataEqChainCheck, hi] at h
-            have hfact : (predBind ν (.dataEq x y)).interpret η = true :=
+            have hfact : (predBind ν (.dataEq x y)).interpret ι η = true :=
               facts _ (List.mem_of_getElem? hi)
-            have hxy : dataSeeG η (termBind ν x) = dataSeeG η (termBind ν y) :=
+            have hxy : dataSeeG ι η (termBind ν x) = dataSeeG ι η (termBind ν y) :=
               (Observation.structEq_spec _ _).mp (by
                 simpa [predBind, Pred.interpret, Pred.atomValue] using hfact)
             by_cases hx : termEq a x = true
@@ -577,10 +579,10 @@ def PreparedLeaf.checkRaw (Φ : List Pred) (l : PreparedLeaf) : Bool :=
 
 theorem PreparedLeaf.raw_sound_at {Φ : List Pred} {l : PreparedLeaf}
     (h : PreparedLeaf.checkRaw Φ l = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ p ∈ Φ, (predBind ν p).interpret η = true) :
-    (predBind ν l.predicate).interpret η = true := by
+    (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    (predBind ν l.predicate).interpret ι η = true := by
   have candidates (hc : (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate) = true) :
-      (predBind ν l.predicate).interpret η = true := by
+      (predBind ν l.predicate).interpret ι η = true := by
     obtain ⟨p, hp, he⟩ := List.any_eq_true.mp hc
     have heq := (predEq_spec l.predicate p).mp he
     rw [heq]

@@ -7,12 +7,12 @@ namespace Benitoite.Release.Refinement
 noncomputable section
 
 theorem ValueMeaning.refined_iff {P η a p v} :
-    ValueMeaning P η (.refined a p) v ↔ ValueMeaning P η a v ∧ p.interpret (selfModel η v) = true := by
+    ValueMeaning P η (.refined a p) v ↔ ValueMeaning P η a v ∧ p.interpret SymbolModel.empty (selfModel η v) = true := by
   constructor
   · intro h
     cases h with
     | mk hs hp hc =>
-      have hh : ∀ q ∈ a.refinementPredicates ++ p.conjuncts, q.interpret (selfModel η v) = true := by
+      have hh : ∀ q ∈ a.refinementPredicates ++ p.conjuncts, q.interpret SymbolModel.empty (selfModel η v) = true := by
         simpa only [Ty.predicates_norm,Ty.refinementPredicates] using hp
       exact ⟨.mk (by simpa only [Ty.norm,Ty.core_refineNorm] using hs)
         (by intro q hq; exact hh q (List.mem_append_left _ (by simpa only [Ty.predicates_norm] using hq))) hc,
@@ -31,7 +31,7 @@ theorem ValueMeaning.refined_iff {P η a p v} :
 theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
     {a b : Ty} {p q : Pred} {η : ObservationEnvModel} {v : Val}
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
-    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret η = true)
+    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
     (entails : Entails (p :: assumptions Γ Φ a) q) : ValueMeaning P η (.refined b q) v := by
   obtain ⟨ha,hp⟩ := ValueMeaning.refined_iff.mp source
   have hq := entails.sound (selfModel η v) (by
@@ -51,7 +51,7 @@ theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (entails : Entails (p :: assumptions Γ Φ a) q)
     (annotation : Ty.Annotation P C Γ (.refined b q))
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
-    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret η = true) :
+    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.refined b q) ∧ ValueMeaning P η (.refined b q) v :=
   ⟨.V_Sub typed (.refine sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
     valueMeaning_refine source base facts entails⟩

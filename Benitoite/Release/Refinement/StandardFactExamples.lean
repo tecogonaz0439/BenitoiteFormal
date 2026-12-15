@@ -36,14 +36,14 @@ theorem length_without_positive_rejected (P : Program) :
     simp [lengthTarget,nonemptyType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,nonemptyPredicate])
   let η : ObservationEnvModel := fun i => if i = 0 then some (.listValue []) else some (.integer 0)
   have facts : ∀ p ∈ lengthSource.assume ++ (lengthContext.facts ++ []).map Pred.lift,
-      p.interpret η = true := by
+      p.interpret SymbolModel.empty η = true := by
     intro p hp
     simp [lengthSource,lengthEq,lengthContext,Ty.assume,Ty.carrierFacts,Ty.core,
       Ty.refinementPredicates,Pred.conjuncts,Ctx.facts,integerBounds,
       Pred.open,predBind,Pred.lift,termBind,termBind?] at hp
     rcases hp with rfl | rfl | rfl <;> decide
-  have bad := he.sound η facts
-  have no : nonemptyPredicate.interpret η = false := by decide
+  have bad := he.sound (ι := SymbolModel.empty) η facts
+  have no : nonemptyPredicate.interpret SymbolModel.empty η = false := by decide
   rw [no] at bad; cases bad
 
 example (P : Program) : Ty.LeQ P lengthContext [positiveN] lengthSource lengthTarget := length_le P
@@ -98,10 +98,10 @@ theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
   intro h
   have he := (h.ret_value rfl).facts (t := .var 0) rfl notTrue (by
     simp [falseType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,notTrue])
-  have bad := he.sound (fun _ => some (.boolean true)) (by
+  have bad := he.sound (ι := SymbolModel.empty) (fun _ => some (.boolean true)) (by
     intro p hp
     simp [booleanContext,Ctx.facts,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates] at hp)
-  have no : (notTrue.open (.var 0)).interpret (fun _ => some (.boolean true)) = false := by decide
+  have no : (notTrue.open (.var 0)).interpret SymbolModel.empty (fun _ => some (.boolean true)) = false := by decide
   rw [no] at bad; cases bad
 
 /-- 元の CaptureOk を保持して if 全体を閉じる。 -/
@@ -236,9 +236,9 @@ example : (boolCond (.var 0) true).evalWith (fun _ => none) = none ∧
 theorem unreachable_right_rejected :
     ¬ Entails [boolCond (.var 0) false] (boolCond (.var 1) true) := by
   intro h
-  have bad := h.sound (fun _ => some (.boolean false)) (by
+  have bad := h.sound (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
     intro p hp; cases List.mem_singleton.mp hp; decide)
-  have no : (boolCond (.var 1) true).interpret (fun _ => some (.boolean false)) = false := by decide
+  have no : (boolCond (.var 1) true).interpret SymbolModel.empty (fun _ => some (.boolean false)) = false := by decide
   rw [no] at bad; cases bad
 
 example : Entails [boolCond (.var 0) false]

@@ -153,7 +153,7 @@ theorem config_return_refinement {P B σ reply q a p e evs c v}
     (hB : B.StatefulCoreAssumptions P reply)
     (typed : ClosureTy P B StoreTy.empty [] none q (.refined a p) e) (start : StartCondition P B σ q)
     (trace : ConfigSteps P B σ reply (Config.initial q) evs c) (returned : c.state.NormalReturn v) :
-    ValueMeaning P (fun _ => none) a v ∧ p.interpret (selfModel (fun _ => none) v) = true :=
+    ValueMeaning P (fun _ => none) a v ∧ p.interpret SymbolModel.empty (selfModel (fun _ => none) v) = true :=
   ValueMeaning.refined_iff.mp
     (config_return_meaning P B σ reply hP hPB hdecl hB q _ e typed start evs c v trace returned).2
 

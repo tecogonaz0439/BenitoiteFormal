@@ -176,8 +176,8 @@ private def eta (n : Nat) : ObservationEnvModel := fun
 
 private theorem assumptions_true (n : Nat) (large : 4294967295 < n)
     (fits : (n : Int) ≤ 9223372036854775807) :
-    ∀ p ∈ gamma.facts ++ phi, p.interpret (eta n) = true := by
-  have all : (gamma.facts ++ phi).all (fun p => p.interpret (eta n)) = true := by
+    ∀ p ∈ gamma.facts ++ phi, p.interpret ι (eta n) = true := by
+  have all : (gamma.facts ++ phi).all (fun p => p.interpret ι (eta n)) = true := by
     simp [gamma,before,getType,indexType,accumulatorType,callback,faithfulPredicate,phi,
       pathFacts,matchedTests,patternTest?,PathTest.predicate,Ctx.extend,Ctx.facts,
       Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ordinary,Ty.core,
@@ -187,7 +187,7 @@ private theorem assumptions_true (n : Nat) (large : 4294967295 < n)
     omega
   exact List.all_eq_true.mp all
 
-private theorem goal_false (n : Nat) : goal.interpret (eta n) = false := by
+private theorem goal_false (n : Nat) : goal.interpret ι (eta n) = false := by
   simp [goal,length,Pred.interpret,Pred.atomValue,integerAs,observeAs,Term.interpret,
     Observation.measure,Observation.integerD,Observation.sort,eta]
   omega
@@ -195,7 +195,7 @@ private theorem goal_false (n : Nat) : goal.interpret (eta n) = false := by
 /-- 精密なgetの変換失敗も含むと、None枝で同長は含意されない。 -/
 theorem none_branch_gap : ¬Entails (gamma.facts ++ phi) goal := by
   intro h
-  have impossible := h.sound (eta 4294967296) (assumptions_true 4294967296 (by decide) (by decide))
+  have impossible := h.sound (ι := SymbolModel.empty) (eta 4294967296) (assumptions_true 4294967296 (by decide) (by decide))
   rw [goal_false 4294967296] at impossible
   cases impossible
 

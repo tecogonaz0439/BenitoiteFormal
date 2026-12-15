@@ -35,7 +35,7 @@ theorem typed_observation {P B Ψ Q C Φ v a s}
     (hv : HasTypeVQ P B Ψ Q C [] Φ v a) (hs : a.carrier.HasSort s)
     (η : ObservationEnvModel) :
     ∃ t o, v.toTerm? = some t ∧ t.HasSort [] s ∧ t.Closed ∧
-      t.observe η = some o ∧ o.sort = s ∧ t.interpret η = some o := by
+      t.observe η = some o ∧ o.sort = s ∧ t.interpret ι η = some o := by
   obtain ⟨t,ht,hst,hc⟩ := hv.represented hs
   obtain ⟨o,ho,hsort⟩ := Val.toTerm_observed ht hst η
   exact ⟨t,o,ht,hst,hc,ho,hsort,
@@ -43,18 +43,18 @@ theorem typed_observation {P B Ψ Q C Φ v a s}
 
 example (P : Program) (B : Builtins) (η : ObservationEnvModel) :
     ∃ t o, (Val.const (.character 'A')).toTerm? = some t ∧ t.HasSort [] .character ∧
-      t.Closed ∧ t.observe η = some o ∧ o.sort = .character ∧ t.interpret η = some o :=
+      t.Closed ∧ t.observe η = some o ∧ o.sort = .character ∧ t.interpret SymbolModel.empty η = some o :=
   typed_observation (Ψ := StoreTy.empty) (Q := Qempty) (C := []) (Φ := [])
     (HasTypeVQ.V_Const (P := P) (B := B) (c := .character 'A') trivial) rfl η
 
 example (P : Program) (B : Builtins) (η : ObservationEnvModel) :
     (Term.measure .stringBytes (.string "é")).observe η = some (.integer 2) ∧
-    (Term.measure .stringBytes (.string "é")).interpret η = some (.integer 2) ∧
+    (Term.measure .stringBytes (.string "é")).interpret SymbolModel.empty η = some (.integer 2) ∧
     0 ≤ (2 : Int) ∧
     ∀ (ν : ObservationEnv) (ξ : ObservationEnvModel),
       (∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ))) →
       (Term.measure .stringBytes (termBind ν (.string "é"))).observe ξ = some (.integer 2) := by
-  obtain ⟨t,ht,_,_,ho,hi,hn,stable⟩ := HasTypeVQ.observed_measure
+  obtain ⟨t,ht,_,_,ho,hi,hn,stable⟩ := HasTypeVQ.observed_measure (ι := SymbolModel.empty)
     (Ψ := StoreTy.empty) (Q := Qempty) (C := []) (Φ := []) (m := .stringBytes)
     (HasTypeVQ.V_Const (P := P) (B := B) (c := .string "é") trivial) rfl η rfl rfl
   cases ht

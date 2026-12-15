@@ -19,7 +19,7 @@ theorem integer8_facts :
 
 theorem decimal_facts (η : ObservationEnvModel) :
     ∀ p ∈ (Ty.base .decimal).carrierFacts,
-      p.interpret (selfModel η (.const (.decimal 123 2))) = true :=
+      p.interpret SymbolModel.empty (selfModel η (.const (.decimal 123 2))) = true :=
   Const.NumericRepresented.carrierFacts (c := .decimal 123 2)
     (ConstOK.represented (B := LegacyPatternExamples.builtins) (by constructor; decide; constructor <;> decide)) η
 
@@ -30,35 +30,35 @@ theorem integer8_outside :
 
 theorem integer8_carrier (η : ObservationEnvModel) :
     ∀ p ∈ (Ty.base .integer8).carrierFacts,
-      p.interpret (selfModel η (.const (.integer8 5))) = true :=
+      p.interpret SymbolModel.empty (selfModel η (.const (.integer8 5))) = true :=
   Const.NumericRepresented.carrierFacts (c := .integer8 5)
     (ConstOK.represented (B := LegacyPatternExamples.builtins) (by constructor <;> decide)) η
 
 theorem scaled_snapshot (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν (.le (.add (.measure .setSize (.setValue [some (.var 0)])) (.var 1))
-      (.integer 5))).interpret η = true →
+      (.integer 5))).interpret SymbolModel.empty η = true →
     (predBind ν (.le (.scale 2 (.add (.measure .setSize (.setValue [some (.var 0)])) (.var 1)))
-      (.integer 10))).interpret η = true := Pred.scaled_le_at _ (by decide) ν η
+      (.integer 10))).interpret SymbolModel.empty η = true := Pred.scaled_le_at _ (by decide) ν η
 
 theorem scaled_snapshot_comp (σ τ : ObservationEnv) (η : ObservationEnvModel) :
     (predBind τ (predBind σ (.le (.add (.measure .setSize (.setValue [some (.var 0)])) (.var 1))
-      (.integer 5)))).interpret η = true →
+      (.integer 5)))).interpret SymbolModel.empty η = true →
     (predBind τ (predBind σ (.le (.scale 2 (.add (.measure .setSize (.setValue [some (.var 0)])) (.var 1)))
-      (.integer 10)))).interpret η = true :=
+      (.integer 10)))).interpret SymbolModel.empty η = true :=
   Pred.bind_implication_comp scaled_snapshot σ τ η
 
 theorem opposite_snapshot (ν : ObservationEnv) (η : ObservationEnvModel) :
-    ¬ ((predBind ν (.eq (.measure .setSize (.setValue [some (.var 0)])) (.var 1))).interpret η = true ∧
-      (predBind ν (.not (.eq (.measure .setSize (.setValue [some (.var 0)])) (.var 1)))).interpret η = true) :=
+    ¬ ((predBind ν (.eq (.measure .setSize (.setValue [some (.var 0)])) (.var 1))).interpret ι η = true ∧
+      (predBind ν (.not (.eq (.measure .setSize (.setValue [some (.var 0)])) (.var 1)))).interpret ι η = true) :=
   Pred.opposite_at _ ν η
 
 theorem closed_leaf (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.le (.integer 0) (.integer 1))).interpret η = true :=
+    (predBind ν (.le (.integer 0) (.integer 1))).interpret SymbolModel.empty η = true :=
   Pred.closed_sound_at (by trivial) (by constructor <;> constructor <;> trivial) (by decide) ν η
 
 theorem encoded_snapshot (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν ((Linear.mk [2] 7).toPred [.measure .setSize (.setValue [some (.var 0)])])).interpret η = true ↔
-      (Linear.mk [2] 7).Holds (keyEnv η ([.measure .setSize (.setValue [some (.var 0)])].map (termBind ν))) :=
+    (predBind ν ((Linear.mk [2] 7).toPred [.measure .setSize (.setValue [some (.var 0)])])).interpret ι η = true ↔
+      (Linear.mk [2] 7).Holds (keyEnv ι η ([.measure .setSize (.setValue [some (.var 0)])].map (termBind ν))) :=
   Linear.toPred_sound_at η ν _ _
 
 theorem negative_floor (ρ : Nat → Int) (h : (Linear.mk [2] (-3)).Holds ρ) :
@@ -80,29 +80,29 @@ theorem combination (x y : Int) (hx : x ≤ 3) (hy : y ≤ -2) : 2*x+3*y ≤ 0 :
   integer_combination (by decide) (by decide) hx hy
 
 theorem round_image (ν : ObservationEnv) (η : ObservationEnvModel) (t : Term)
-    (h : integerAs η (termBind ν (.scale 2 t)) ≤ -3) :
-    integerAs η (termBind ν t) ≤ -2 := integerAs_round_at η ν t (by decide) h
+    (h : integerAs SymbolModel.empty η (termBind ν (.scale 2 t)) ≤ -3) :
+    integerAs SymbolModel.empty η (termBind ν t) ≤ -2 := integerAs_round_at η ν t (by decide) h
 
 theorem split_image (ν : ObservationEnv) (η : ObservationEnvModel) (t : Term) :
-    integerAs η (termBind ν t) ≤ 7 ∨ 8 ≤ integerAs η (termBind ν t) := integerAs_split_at η ν t 7
+    integerAs ι η (termBind ν t) ≤ 7 ∨ 8 ≤ integerAs ι η (termBind ν t) := integerAs_split_at η ν t 7
 
 theorem snapshot_rewrite_rejected :
     ¬ RewritePosition (.le (.measure .setSize (.setValue [some (.var 0)])) (.integer 7)) .integer := by
   simp [RewritePosition, Term.IntegerRewritePosition, Term.VarsIn, varsInSlots, varsInSlot]
 
 theorem snapshot_integer_equality_insufficient :
-    (.eq (.var 0) (.integer 0) : Pred).interpret (fun _ => none) = true ∧
-    (Term.measure .setSize (.setValue [some (.var 0)])).interpret (fun _ => none) = some (.integer 0) ∧
-    (Term.measure .setSize (.setValue [some (.integer 0)])).interpret (fun _ => none) = some (.integer 1) := by
+    (.eq (.var 0) (.integer 0) : Pred).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Term.measure .setSize (.setValue [some (.var 0)])).interpret SymbolModel.empty (fun _ => none) = some (.integer 0) ∧
+    (Term.measure .setSize (.setValue [some (.integer 0)])).interpret SymbolModel.empty (fun _ => none) = some (.integer 1) := by
   constructor
   · decide
   · simp [Term.interpret, Term.observe, Observation.measure, interpretSlots, keySetCodes, Observation.keyCode?]
 
 theorem integer_position (σ τ : ObservationEnv) (η : ObservationEnvModel)
-    (h0 : integerAs η ((σ 0).getD (.integer 0)) = integerAs η ((τ 0).getD (.integer 0)))
+    (h0 : integerAs ι η ((σ 0).getD (.integer 0)) = integerAs ι η ((τ 0).getD (.integer 0)))
     (hr : ∀ i, i ≠ 0 → σ i = τ i) :
-    (predBind σ (.le (.scale 2 (.neg (.var 0))) (.var 1))).interpret η =
-      (predBind τ (.le (.scale 2 (.neg (.var 0))) (.var 1))).interpret η :=
+    (predBind σ (.le (.scale 2 (.neg (.var 0))) (.var 1))).interpret ι η =
+      (predBind τ (.le (.scale 2 (.neg (.var 0))) (.var 1))).interpret ι η :=
   RewritePosition.integer_sound (by trivial) σ τ η h0 hr
 
 private def P : Program :=
@@ -161,13 +161,13 @@ theorem captured_measure :
   constructor <;> rfl
 
 theorem list_length_image (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (.and (.eq (.measure .listLength (.var 0)) (.var 1)) (.lt (.integer 0) (.var 1)))).interpret η = true →
-    (predBind ν (.lt (.integer 0) (.measure .listLength (.var 0)))).interpret η = true :=
+    (predBind ν (.and (.eq (.measure .listLength (.var 0)) (.var 1)) (.lt (.integer 0) (.var 1)))).interpret ι η = true →
+    (predBind ν (.lt (.integer 0) (.measure .listLength (.var 0)))).interpret ι η = true :=
   Pred.eq_positive_at _ _ ν η
 
 theorem measure_length :
     (Term.measure .listLength (.listValue [none, none])).observe (fun _ => none) = some (.integer 2) ∧
-    (Term.measure .listLength (.listValue [none, none])).interpret (fun _ => none) = some (.integer 2) ∧ 0 ≤ (2 : Int) :=
+    (Term.measure .listLength (.listValue [none, none])).interpret ι (fun _ => none) = some (.integer 2) ∧ 0 ≤ (2 : Int) :=
   measure_machine_exact (by rfl) _ _ rfl
 
 theorem measure_length_stable (ν : ObservationEnv) (η ξ : ObservationEnvModel)

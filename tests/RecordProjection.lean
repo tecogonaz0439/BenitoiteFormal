@@ -34,35 +34,36 @@ private def model : ObservationEnvModel := fun _ => none
 
 -- 欄の関係を付けた候補。元の置換の反例では、前提だけが真になった。
 private theorem premisesTrue :
-    (premises.map (predBind substitution)).all (Pred.interpret model) = true := by decide
+    (premises.map (predBind substitution)).all (Pred.interpret SymbolModel.empty model) = true := by decide
 
-private theorem originalTrue : (predBind substitution original).interpret model = true := by decide
-private theorem scalarTrue : (predBind substitution scalar).interpret model = true := by decide
+private theorem originalTrue : (predBind substitution original).interpret SymbolModel.empty model = true := by decide
+private theorem scalarTrue : (predBind substitution scalar).interpret SymbolModel.empty model = true := by decide
 private theorem projectionPartialNone :
     (termBind substitution (projection 0)).observe model = none := by rfl
 
--- 構成子の値の欄の射影は、その欄の項の解釈を読む。項の解釈が none なら none のまま既定値にしない。
--- 欄の結果の sort と合う観測はそのまま返し、合わない観測は結果の sort の既定値にする。
+-- 構成子の値の欄の射影は、その欄の項の解釈を読む。欄の結果の sort と合う観測はそのまま返し、
+-- 合わない観測と、項の解釈が none の場合は、結果の sort の既定値にする。
 private theorem selectedProjection (η : ObservationEnvModel) :
-    (projection 0).interpret η =
+    (projection 0).interpret SymbolModel.empty η =
       match η 1 with
       | some x => if x.sort = (reference 0).result then some x
           else some (Observation.default (reference 0).result)
-      | none => none :=
-  Term.interpret_constructed_field_eq (r := reference 0) (c := "R")
+      | none => some (Observation.default (reference 0).result) :=
+  Term.interpret_constructed_field_eq (ι := SymbolModel.empty) (r := reference 0) (c := "R")
     (xs := [some (.var 1), some (.var 0)]) (a := .var 1) rfl rfl
 
 private theorem selectedNoneStillNone (η : ObservationEnvModel) (h : η 1 = none) :
-    (projection 0).interpret η = none := by
+    (projection 0).interpret SymbolModel.empty η = some (.integer 0) := by
   rw [selectedProjection, h]
+  rfl
 
 private theorem selectedIntegerKept (η : ObservationEnvModel) (n : Int) (h : η 1 = some (.integer n)) :
-    (projection 0).interpret η = η 1 :=
+    (projection 0).interpret SymbolModel.empty η = η 1 :=
   Term.interpret_constructed_field (r := reference 0) (c := "R")
     (xs := [some (.var 1), some (.var 0)]) (a := .var 1) rfl rfl h rfl
 
 private theorem selectedWrongSortDefault (η : ObservationEnvModel) (h : η 1 = some (.string "x")) :
-    (projection 0).interpret η = some (.integer 0) := by
+    (projection 0).interpret SymbolModel.empty η = some (.integer 0) := by
   rw [selectedProjection, h]
   rfl
 
@@ -75,26 +76,25 @@ private def innerField : Term :=
 private def wrongSortInner : Term :=
   .field ⟨"Outer", "Outer", 0, .integer⟩ (.dataValue "Outer" [some record])
 private theorem nestedReceiverWarning :
-    integerAs model (.field (reference 0) innerField) = 1 ∧
-      integerAs model (.field (reference 0) wrongSortInner) = 0 ∧
-      integerAs model (.field (reference 0) record) = 1 := by decide
+    integerAs SymbolModel.empty model (.field (reference 0) innerField) = 1 ∧
+      integerAs SymbolModel.empty model (.field (reference 0) wrongSortInner) = 0 ∧
+      integerAs SymbolModel.empty model (.field (reference 0) record) = 1 := by decide
 
 private def recordImage : ObservationEnv := fun _ => some record
 private def recordModel : ObservationEnvModel := fun _ => record.observe model
 
 private theorem bridgeImages :
-    ∀ i, ∃ u, recordImage i = some u ∧ u.observe model = recordModel i ∧
-      u.interpret model = recordModel i := by
+    ∀ i, ∃ u, recordImage i = some u ∧ u.observe model = recordModel i := by
   intro i
-  exact ⟨record, rfl, rfl, rfl⟩
+  exact ⟨record, rfl, rfl⟩
 
 -- 像の一致だけでは、任意の項の全域解釈は移送できない。スロットの部分観測は移送できる。
 private theorem openBridgeCounterexample :
-    (termBind recordImage (.field (reference 0) (.var 0))).interpret model = some (.integer 1) ∧
-    (Term.field (reference 0) (.var 0)).interpret recordModel = some (.integer 0) ∧
+    (termBind recordImage (.field (reference 0) (.var 0))).interpret SymbolModel.empty model = some (.integer 1) ∧
+    (Term.field (reference 0) (.var 0)).interpret SymbolModel.empty recordModel = some (.integer 0) ∧
     observeSlots model (bindSlots recordImage [some (.var 0)]) =
       observeSlots recordModel [some (.var 0)] := by
-  exact ⟨rfl, rfl, TypedMeaning.bridge_slots _ _ _ _ bridgeImages⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 -- 旧補題の前提（値の項が閉じていること）を満たす述語は、型付きの新しい前提を満たさない。
 -- 欄の sort を確かめずに読むと（`projectFieldRaw`）、Integer と宣言した欄から String の値を読み、
@@ -108,9 +108,9 @@ private def p : Pred :=
 
 private theorem closedBridgeCounterexample :
     v.toTerm? = some t ∧ t.Closed ∧
-      (t.interpret η).map (Observation.projectFieldRaw ⟨"R", "R", 0, .integer⟩) = some (.string "x") ∧
-      (p.open t).interpret η = false ∧
-      p.interpret (selfModel η v) = false ∧
+      (t.interpret SymbolModel.empty η).map (Observation.projectFieldRaw ⟨"R", "R", 0, .integer⟩) = some (.string "x") ∧
+      (p.open t).interpret SymbolModel.empty η = false ∧
+      p.interpret SymbolModel.empty (selfModel η v) = false ∧
       ¬ p.Sorted [] (some (.data "R" [])) := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, by decide⟩
   simp [t, Term.Closed, termWF, Term.VarsIn, varsInSlots, varsInSlot]
@@ -202,7 +202,7 @@ private def absentMeasureChecks (m : Measure) : Bool :=
     let x := termBind ν original
     let y := termBind ν selected
     (x.observe model).isNone && (y.observe model).isNone &&
-      integerAs model x == 0 && integerAs model y == 0
+      integerAs SymbolModel.empty model x == 0 && integerAs SymbolModel.empty model y == 0
   check (fun _ => none) && check (fun i => some (.var i))
 
 -- 置換像の欠落と、像はあるが観測できない場合は、部分観測を成功にしない。

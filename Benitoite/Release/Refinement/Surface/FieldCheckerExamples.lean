@@ -359,7 +359,7 @@ theorem string_member_program_rejected :
     CheckFormation.annotation (memberMaterials.input (baseInput ⟨.use 0,[]⟩)).formation
       memberMaterials.declarations.core [] [] []
       (.dependentFn (definition (.base .string) (memberAtom (field .string (.var 0))) (memberAtom (.var 0))).toFunDecl.tel) = true ∧
-    (memberAtom (field .string (.var 0))).interpret
+    (memberAtom (field .string (.var 0))).interpret ι
       (fun _ => some (.dataValue "Box" [some (.string "/")])) = true ∧
     memberLeaf.checkRaw [] = false ∧
     (checkProgram (memberMaterials.input (baseInput ⟨.refute (.builtin memberLeaf (.closeAtom 0 0)),[]⟩)) memberMaterials.program).toBool = false ∧
@@ -385,7 +385,7 @@ theorem decimal_representation_program_rejected :
         (.and (.compare .decimal .eq (field .decimal (.var 0)) decimalBad)
           (.decimalRepresented (field .decimal (.var 0)))) (.decimalRepresented decimalBad)).toFunDecl.tel) = true ∧
     (Pred.and (.compare .decimal .eq (field .decimal (.var 0)) decimalBad)
-      (.decimalRepresented (field .decimal (.var 0)))).interpret
+      (.decimalRepresented (field .decimal (.var 0)))).interpret ι
         (fun _ => some (.dataValue "Box" [some (.decimal 0 0)])) = true ∧
     (Pred.decimalRepresented decimalBad).evalClosed = some false ∧
     decimalRepresentationLeaf.checkRaw [] = false ∧

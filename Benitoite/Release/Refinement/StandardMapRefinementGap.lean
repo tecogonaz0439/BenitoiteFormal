@@ -54,16 +54,16 @@ theorem annotations (P : Program) :
   Ctx.extend,Ty.shiftV,Eff.shiftV,predBind,termBind,Measure.input,Measure.output,
   Pred.Declared,Term.Declared,Ty.NotContCore,Ctx.declarationSelf]
 
-private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret eta = true := by
- have h : (gamma.facts ++ phi).all (fun p => p.interpret eta) = true := by decide
+private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret SymbolModel.empty eta = true := by
+ have h : (gamma.facts ++ phi).all (fun p => p.interpret SymbolModel.empty eta) = true := by decide
  exact List.all_eq_true.mp h
 
-private theorem goal_false : goal.interpret eta = false := by decide
+private theorem goal_false : goal.interpret SymbolModel.empty eta = false := by decide
 
 /-- 通常のgetの結果型とNoneの経路だけから、accとxsの同長は導けない。 -/
 theorem none_branch_gap : ¬Entails (gamma.facts ++ phi) goal := by
  intro h
- have impossible := h.sound eta assumptions_true
+ have impossible := h.sound (ι := SymbolModel.empty) eta assumptions_true
  rw [goal_false] at impossible
  cases impossible
 

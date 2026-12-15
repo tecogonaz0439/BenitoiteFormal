@@ -46,9 +46,9 @@ private theorem cases28_checked : cases28.length = 28 ∧ cases28.all (fun (p,ne
 -- 実際の正規化の成功と構造比較から、期待した28出力の意味へ接続する。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     ∀ entry ∈ cases28,
-      (predBind ν (entry.2.2.toPred [.var 0])).interpret η =
-        (if entry.2.1 then !((predBind ν entry.1).interpret η)
-          else (predBind ν entry.1).interpret η) := by
+      (predBind ν (entry.2.2.toPred [.var 0])).interpret SymbolModel.empty η =
+        (if entry.2.1 then !((predBind ν entry.1).interpret SymbolModel.empty η)
+          else (predBind ν entry.1).interpret SymbolModel.empty η) := by
   intro entry he
   have checked := List.all_eq_true.mp cases28_checked.2 entry he
   cases hn : normalize [.var 0] entry.1 entry.2.1 with
@@ -65,34 +65,34 @@ example : normalize [.var 0] (.not (.and belowOne differentThree)) false =
 
 -- 正規化した線形の葉の真から、列長の証拠なしにHoldsを取り出す。
 example (ν : ObservationEnv) (η : ObservationEnvModel)
-    (h : (predBind ν belowOne).interpret η = true) :
-    (Linear.mk [1] 0).Holds (keyEnv η ([.var 0].map (termBind ν))) := by
+    (h : (predBind ν belowOne).interpret SymbolModel.empty η = true) :
+    (Linear.mk [1] 0).Holds (keyEnv SymbolModel.empty η ([.var 0].map (termBind ν))) := by
   have hn : normalize [.var 0] belowOne false = some (.linear ⟨[1],0⟩) := rfl
-  have hp := normalize_sound_at hn ν η
-  have encoded : (predBind ν ((Linear.mk [1] 0).toPred [.var 0])).interpret η = true := hp.trans h
+  have hp := normalize_sound_at (ι := SymbolModel.empty) hn ν η
+  have encoded : (predBind ν ((Linear.mk [1] 0).toPred [.var 0])).interpret SymbolModel.empty η = true := hp.trans h
   exact (Linear.toPred_sound_at η ν _ _).mp encoded
 
 -- Andから取り出した二つの葉を、同じ鍵の整数環境で非負結合する。
 private def bounds : Pred := .and (.le (.var 0) (.integer 2)) (.le (.integer 1) (.var 0))
 example (ν : ObservationEnv) (η : ObservationEnvModel)
-    (h : (predBind ν bounds).interpret η = true) :
-    (Linear.mk [1] 3).Holds (keyEnv η ([.var 0].map (termBind ν))) := by
+    (h : (predBind ν bounds).interpret SymbolModel.empty η = true) :
+    (Linear.mk [1] 3).Holds (keyEnv SymbolModel.empty η ([.var 0].map (termBind ν))) := by
   have hn : normalize [.var 0] bounds false =
       some (.and (.linear ⟨[1],2⟩) (.linear ⟨[-1],-1⟩)) := rfl
-  have hp := normalize_sound_at hn ν η
+  have hp := normalize_sound_at (ι := SymbolModel.empty) hn ν η
   have encoded : (predBind ν ((NNF.and (.linear ⟨[1],2⟩)
-      (.linear ⟨[-1],-1⟩)).toPred [.var 0])).interpret η = true := hp.trans h
+      (.linear ⟨[-1],-1⟩)).toPred [.var 0])).interpret SymbolModel.empty η = true := hp.trans h
   simp only [NNF.toPred, predBind, Pred.interpret, Bool.and_eq_true] at encoded
-  have left := (Linear.toPred_sound_at η ν [.var 0] (Linear.mk [1] 2)).mp encoded.1
-  have right := (Linear.toPred_sound_at η ν [.var 0] (Linear.mk [-1] (-1))).mp encoded.2
+  have left := (Linear.toPred_sound_at (ι := SymbolModel.empty) η ν [.var 0] (Linear.mk [1] 2)).mp encoded.1
+  have right := (Linear.toPred_sound_at (ι := SymbolModel.empty) η ν [.var 0] (Linear.mk [-1] (-1))).mp encoded.2
   have combined := integer_combination (k := 2) (l := 1) (by decide) (by decide) left right
   simp only [Linear.Holds, Linear.eval, linearDot] at combined ⊢
   omega
 
 -- 不等号の負側を逆向きの非厳密比較へ変えるとNaNで意味が変わる。
-example : scalar.interpret (fun _ => none) = false ∧
-    (.not scalar : Pred).interpret (fun _ => none) = true ∧
-    (.compare .float64 .ge (.float64 0x7ff8000000000000) (.float64 0) : Pred).interpret
+example : scalar.interpret SymbolModel.empty (fun _ => none) = false ∧
+    (.not scalar : Pred).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (.compare .float64 .ge (.float64 0x7ff8000000000000) (.float64 0) : Pred).interpret SymbolModel.empty
       (fun _ => none) = false := by decide
 
 -- 未観測の対象の原子を、正規化の際に定数へ変えない。
@@ -118,20 +118,20 @@ private def addition : ObservationEnv := fun i =>
 private def intoSnapshot : ObservationEnv := fun i =>
   if i = 0 then some (.measure .setSize (.setValue [some (.var 1)])) else some (.var i)
 example (η : ObservationEnvModel) :
-    ((predBind collision (affineNNF.toPred [.var 0,.var 1])).interpret η =
-      (predBind collision affinePredicate).interpret η) ∧
-    ((predBind freshMatch (affineNNF.toPred [.var 0,.var 1])).interpret η =
-      (predBind freshMatch affinePredicate).interpret η) ∧
-    ((predBind addition (affineNNF.toPred [.var 0,.var 1])).interpret η =
-      (predBind addition affinePredicate).interpret η) ∧
-    ((predBind intoSnapshot (affineNNF.toPred [.var 0,.var 1])).interpret η =
-      (predBind intoSnapshot affinePredicate).interpret η) :=
+    ((predBind collision (affineNNF.toPred [.var 0,.var 1])).interpret SymbolModel.empty η =
+      (predBind collision affinePredicate).interpret SymbolModel.empty η) ∧
+    ((predBind freshMatch (affineNNF.toPred [.var 0,.var 1])).interpret SymbolModel.empty η =
+      (predBind freshMatch affinePredicate).interpret SymbolModel.empty η) ∧
+    ((predBind addition (affineNNF.toPred [.var 0,.var 1])).interpret SymbolModel.empty η =
+      (predBind addition affinePredicate).interpret SymbolModel.empty η) ∧
+    ((predBind intoSnapshot (affineNNF.toPred [.var 0,.var 1])).interpret SymbolModel.empty η =
+      (predBind intoSnapshot affinePredicate).interpret SymbolModel.empty η) :=
   ⟨normalize_sound_at affine_normalizes collision η,
    normalize_sound_at affine_normalizes freshMatch η,
    normalize_sound_at affine_normalizes addition η,
    normalize_sound_at affine_normalizes intoSnapshot η⟩
 example (η : ObservationEnvModel) :
-    (affineNNF.toPred [.var 0,.var 1]).interpret η = affinePredicate.interpret η :=
+    (affineNNF.toPred [.var 0,.var 1]).interpret SymbolModel.empty η = affinePredicate.interpret SymbolModel.empty η :=
   normalize_sound affine_normalizes η
 
 end Benitoite.Release.Refinement.LogicNormalizationExamples

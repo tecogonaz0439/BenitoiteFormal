@@ -131,9 +131,9 @@ example {P io Ψ b sg ts es rs ws a e v o k r σ η term} (hp : HasHttp P)
     (valid : σ.Valid) (had : ∀ w ∈ ws, w.Adequate σ)
     (holds : a.Holds o k (.fixed r)) (hk : (builtins delta io).valKind o = some k)
     (observed : ∀ target, v.target? = some target →
-      observeAs η (.target k) term = .targetValue (some σ) target) :
+      observeAs SymbolModel.empty η (.target k) term = .targetValue (some σ) target) :
     ∃ target, v.target? = some target ∧ r.Mem σ k target ∧
-      (Pred.member k term r).interpret η = true := by
+      (Pred.member k term r).interpret SymbolModel.empty η = true := by
   have safe := outcome_typed hp hs kind args hd
   exact safe.1.1.target_member_interpret holds hk (safe.2.1 σ valid had) valid observed
 

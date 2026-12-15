@@ -165,7 +165,7 @@ theorem decimal_compare_reply (P : Program) (B : Builtins) (Ψ : StoreTy) (η : 
     ∃ value, decimalDelta (decimalCompareName op) (comparisonTypes .decimal op) [] [] [.const (.decimal a s),.const (.decimal b t)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .decimal op (.decimal a s) (.decimal b t)).interpret η = value := by
+      (Pred.compare .decimal op (.decimal a s) (.decimal b t)).interpret ι η = value := by
   refine ⟨(Observation.decimal a s).compare op (.decimal b t),?_,.V_Const trivial,?_⟩
   · cases op <;> simp [decimalDelta,scalarDelta,scalarArguments,scalarTypeCore,comparisonTypes,decimalDeltaAt,decimalCompareName,ha,hb,decimalCompareReply]
   · exact NumericContracts.compare_exact η (t := .decimal a s) (u := .decimal b t) rfl rfl rfl rfl op
@@ -191,7 +191,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (
     ∃ value, decimalDelta (decimalCompareName op) (comparisonTypes .decimal op) [] [] [.const (.decimal a s),.const (.decimal b t)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .decimal op (.decimal a s) (.decimal b t)).interpret η = value :=
+      (Pred.compare .decimal op (.decimal a s) (.decimal b t)).interpret SymbolModel.empty η = value :=
   decimal_compare_reply P B Ψ η a b s t ha hb op
 example (c : Int) (s : Nat) (h : decimalRepresentable c s) (places : Benitoite.Release.Integer64Value)
     (mode : DecimalRounding) :

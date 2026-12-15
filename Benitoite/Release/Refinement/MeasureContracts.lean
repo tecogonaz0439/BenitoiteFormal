@@ -8,7 +8,7 @@ theorem measure_machine_exact {m : Measure} {o : Observation} {n : Int}
     (h : Observation.measure m o = some (.integer n))
     (η : ObservationEnvModel) (t : Term) (ht : t.observe η = some o) :
     (Term.measure m t).observe η = some (.integer n) ∧
-    (Term.measure m t).interpret η = some (.integer n) ∧ 0 ≤ n := by
+    (Term.measure m t).interpret ι η = some (.integer n) ∧ 0 ≤ n := by
   have hh : (Term.measure m t).observe η = some (.integer n) := by
     simp [Term.observe, ht, h]
   exact ⟨hh, Term.observe_sound_integer hh, Observation.measure_nonnegative h⟩
@@ -67,6 +67,6 @@ theorem field_measure_stable {r : FieldRef} {t : Term} {o : Observation}
   constructor
   · have h := ((Term.field r t).bind_observe_info ν η ξ hi).2
     simpa only [field, termBind_field] using h
-  · exact measure_stable ν η ξ hi (measure_machine_exact normal η (.field r t) field).1
+  · exact measure_stable ν η ξ hi (measure_machine_exact (ι := SymbolModel.empty) normal η (.field r t) field).1
 
 end Benitoite.Release.Refinement

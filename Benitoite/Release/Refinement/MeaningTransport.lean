@@ -11,7 +11,7 @@ namespace MeaningTransport
 def MOrder {P : Program} {Γ : Ctx} {Φ : List Pred} {a b : Ty}
     (v : Val) (_h : MeaningLe P Γ Φ a b) : Prop :=
   ∀ (η : ObservationEnvModel),
-    (∀ p ∈ Γ.facts ++ Φ, p.interpret η = true) →
+    (∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true) →
     ValueMeaning P η a v → ValueMeaning P η b v
 
 def Outer (n : Nat) : Prop :=
@@ -26,7 +26,7 @@ def Below (n : Nat) : Prop :=
 noncomputable section
 
 theorem fields_meaning {n P Γ Φ η vs as bs} (ih : Below n) (valid : P.VarianceValid)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (args : MeaningArgs P Γ Φ vs as bs) (fields : List Ty)
     (occurs : ∀ a ∈ fields, a.VarianceOK P vs .positive)
     {xs : List Val} (small : ∀ w ∈ xs, sizeOf w < n)
@@ -43,7 +43,7 @@ theorem fields_meaning {n P Γ Φ η vs as bs} (ih : Below n) (valid : P.Varianc
         (fun w hw => small w (by simp [hw])) hs
 
 theorem data_shape_meaning {n P Γ Φ η d as bs v} (ih : Below n) (valid : P.VarianceValid)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (args : MeaningArgs P Γ Φ (P.varianceFor d as.length) as bs)
     (small : sizeOf v = n) (source : ValueShapeMeaning P η (.data d as) v) :
     ValueShapeMeaning P η (.data d bs) v := by
@@ -73,7 +73,7 @@ theorem data_shape_meaning {n P Γ Φ η d as bs v} (ih : Below n) (valid : P.Va
     .checked | .checkedRequest | .checkedAtOpaque => cases he
 
 theorem each_meaning {n P Γ Φ η a b xs} (ih : Below n) (valid : P.VarianceValid)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (order : MeaningLe P Γ Φ a b) (small : ∀ w ∈ xs, sizeOf w < n)
     (source : ValueMeaningEach P η a xs) : ValueMeaningEach P η b xs := by
   match source with
@@ -83,7 +83,7 @@ theorem each_meaning {n P Γ Φ η a b xs} (ih : Below n) (valid : P.VarianceVal
       (each_meaning ih valid facts order (fun w hw => small w (by simp [hw])) hs)
 
 theorem list_shape_meaning {n P Γ Φ η a b v} (ih : Below n) (valid : P.VarianceValid)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (order : MeaningLe P Γ Φ a b) (small : sizeOf v = n)
     (source : ValueShapeMeaning P η (.list a) v) : ValueShapeMeaning P η (.list b) v := by
   generalize he : Ty.list a = t at source
@@ -112,8 +112,8 @@ theorem dependentFn_meaning {P η t v} : ValueMeaning P η (.dependentFn t) v :=
   · simp only [Ty.predicates_norm, Ty.refinementPredicates, List.not_mem_nil, false_implies, implies_true]
 
 theorem assumptions_meaning {P Γ Φ η a v} (source : ValueMeaning P η a v)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true) :
-    ∀ p ∈ assumptions Γ Φ a, p.interpret (selfModel η v) = true := by
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true) :
+    ∀ p ∈ assumptions Γ Φ a, p.interpret SymbolModel.empty (selfModel η v) = true := by
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · exact source.assume p hp
@@ -184,14 +184,14 @@ theorem outer_complete : ∀ n, Outer n := by
 
 theorem meaning_order_sound {P Γ Φ a b v η} (valid : P.VarianceValid)
     (order : MeaningLe P Γ Φ a b)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (source : ValueMeaning P η a v) : ValueMeaning P η b v :=
   outer_complete (sizeOf v) v rfl P valid Γ Φ a b order η facts source
 
 /-- 宣言の欄の型の意味は、型像の Ordinary や新しい形成の前提なしで移送できる。 -/
 theorem valueMeaning_field_mono {P Γ Φ vs as bs a v η} (valid : P.VarianceValid)
     (occurs : Ty.VarianceOK P vs .positive a) (args : TypeArgsLe P Γ Φ vs as bs)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (source : ValueMeaning P η (a.subst as []) v) : ValueMeaning P η (a.subst bs []) v :=
   meaning_order_sound valid (field_order occurs (of_args args)) facts source
 
@@ -201,7 +201,7 @@ end MeaningTransport
 /-- 型像の非継続を独立に要求せず、型の構造と値の子への下降から意味を移送する。 -/
 theorem valueMeaning_sub {P Γ Φ a b v η} (valid : P.VarianceValid)
     (sub : Ty.LeQ P Γ Φ a b)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (source : ValueMeaning P η a v) : ValueMeaning P η b v :=
   MeaningTransport.meaning_order_sound valid (MeaningTransport.of_le sub) facts source
 

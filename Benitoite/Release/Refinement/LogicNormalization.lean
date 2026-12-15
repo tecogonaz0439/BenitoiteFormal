@@ -36,12 +36,12 @@ termination_by structural p
 
 theorem normalizeBound_sound_at {keys : KeyTable} {a b : Term} {bound : Int} {q : NNF}
     (h : normalizeBound keys a b bound = some q) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (q.toPred keys)).interpret η =
-      decide (integerAs η (termBind ν a) - integerAs η (termBind ν b) ≤ bound) := by
+    (predBind ν (q.toPred keys)).interpret ι η =
+      decide (integerAs ι η (termBind ν a) - integerAs ι η (termBind ν b) ≤ bound) := by
   simp only [normalizeBound, bind, Option.bind_eq_some_iff] at h
   obtain ⟨⟨cs,c⟩, hl, h⟩ := h
   cases h
-  have hv := linearize_sound_at hl ν η
+  have hv := linearize_sound_at (ι := ι) hl ν η
   rw [integerAs_bind_add, integerAs_bind_neg] at hv
   apply Bool.eq_iff_iff.mpr
   rw [NNF.toPred, Linear.toPred_sound_at η ν _ _]
@@ -50,8 +50,8 @@ theorem normalizeBound_sound_at {keys : KeyTable} {a b : Term} {bound : Int} {q 
 
 private theorem literal_sound (keys : KeyTable) (p : Pred) (negative : Bool)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν ((NNF.literal p negative).toPred keys)).interpret η =
-      (if negative then !((predBind ν p).interpret η) else (predBind ν p).interpret η) := by
+    (predBind ν ((NNF.literal p negative).toPred keys)).interpret ι η =
+      (if negative then !((predBind ν p).interpret ι η) else (predBind ν p).interpret ι η) := by
   cases negative <;> rfl
 
 private theorem integer_eq_normalized (x y : Int) (negative : Bool) :
@@ -72,8 +72,8 @@ private theorem integer_lt_normalized (x y : Int) (negative : Bool) :
 
 theorem normalize_sound_at {keys : KeyTable} {p : Pred} {negative : Bool} {q : NNF}
     (h : normalize keys p negative = some q) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (q.toPred keys)).interpret η =
-      (if negative then !((predBind ν p).interpret η) else (predBind ν p).interpret η) := by
+    (predBind ν (q.toPred keys)).interpret ι η =
+      (if negative then !((predBind ν p).interpret ι η) else (predBind ν p).interpret ι η) := by
   cases p with
   | truth | falsity =>
     unfold normalize at h
@@ -84,8 +84,8 @@ theorem normalize_sound_at {keys : KeyTable} {p : Pred} {negative : Bool} {q : N
     simp only [bind, Option.bind_eq_some_iff] at h
     obtain ⟨l, hl, r, hr, h⟩ := h
     cases h
-    have hleft := normalizeBound_sound_at hl ν η
-    have hright := normalizeBound_sound_at hr ν η
+    have hleft := normalizeBound_sound_at (ι := ι) hl ν η
+    have hright := normalizeBound_sound_at (ι := ι) hr ν η
     cases negative <;>
       simp only [Bool.false_eq_true, ↓reduceIte, NNF.toPred,
         predBind, Pred.interpret, Pred.atomValue] at hleft hright ⊢
@@ -113,8 +113,8 @@ theorem normalize_sound_at {keys : KeyTable} {p : Pred} {negative : Bool} {q : N
     simp only [bind, Option.bind_eq_some_iff] at h
     obtain ⟨l, hl, r, hr, h⟩ := h
     cases h
-    have hleft := normalize_sound_at hl ν η
-    have hright := normalize_sound_at hr ν η
+    have hleft := normalize_sound_at (ι := ι) hl ν η
+    have hright := normalize_sound_at (ι := ι) hr ν η
     cases negative <;> simp_all [NNF.toPred, predBind, Pred.interpret,
       Bool.not_and, Bool.not_or]
   | not a =>
@@ -129,7 +129,7 @@ termination_by p
 
 theorem normalize_sound {keys : KeyTable} {p : Pred} {negative : Bool} {q : NNF}
     (h : normalize keys p negative = some q) : ∀ η : ObservationEnvModel,
-    (q.toPred keys).interpret η = (if negative then !(p.interpret η) else p.interpret η) := by
+    (q.toPred keys).interpret ι η = (if negative then !(p.interpret ι η) else p.interpret ι η) := by
   intro η
   simpa only [predBind_id] using normalize_sound_at h (fun i => some (.var i)) η
 

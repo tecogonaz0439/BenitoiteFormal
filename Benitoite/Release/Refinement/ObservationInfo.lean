@@ -402,9 +402,9 @@ theorem projectPath_info_of_projectObservePath {rs : List FieldRef} {v v' o : Ob
 
 private theorem path_info_of_other {t : Term} {η : ObservationEnvModel} {v v' : Observation}
     (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
-    (ho : t.observe η = some v) (hi : t.interpret η = some v') (hle : Observation.InfoLE v v') :
+    (ho : t.observe η = some v) (hi : t.interpret ι η = some v') (hle : Observation.InfoLE v v') :
     ∀ rs o', (fieldPathWrap rs t).observe η = some o' →
-      ∃ o'', interpretPath η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
+      ∃ o'', interpretPath ι η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
   intro rs o' hw
   cases rs with
   | nil =>
@@ -423,14 +423,14 @@ private theorem path_info_of_other {t : Term} {η : ObservationEnvModel} {v v' :
 射影の列を付けた項についても同じ形で示す。 -/
 theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Observation}
     (h : t.observe η = some o) :
-    (∃ o', t.interpret η = some o' ∧ Observation.InfoLE o o') ∧
+    (∃ o', t.interpret ι η = some o' ∧ Observation.InfoLE o o') ∧
       ∀ rs o', (fieldPathWrap rs t).observe η = some o' →
-        ∃ o'', interpretPath η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
+        ∃ o'', interpretPath ι η rs t = some o'' ∧ Observation.InfoLE o' o'' := by
   generalize hn : sizeOf t = n
   induction n using Nat.strongRecOn generalizing t o with
   | ind n ih =>
     have slots : ∀ (xs : List (Option Term)), sizeOf xs < n →
-        Observation.SlotsInfoLE (observeSlots η xs) (interpretSlots η xs) := by
+        Observation.SlotsInfoLE (observeSlots η xs) (interpretSlots ι η xs) := by
       intro xs hxs
       induction xs with
       | nil => exact .nil
@@ -535,7 +535,7 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         obtain ⟨v', hv', hle⟩ := (ih (sizeOf t) (by simp at hn; omega) ht rfl).1
         have hmo : v.measure m = some o := by simpa [Term.observe, ht] using h
         have hm' : v'.measure m = some o := hle.measure m hmo
-        have hi : (Term.measure m t).interpret η = some o := by simp [Term.interpret, hv', hm']
+        have hi : (Term.measure m t).interpret ι η = some o := by simp [Term.interpret, hv', hm']
         exact ⟨⟨o, hi, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
           (by intro c xs heq; cases heq) h hi (.refl _)⟩
     | add a b =>
@@ -545,15 +545,15 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
         cases x <;> simp only [Term.observe, ha] at h <;> try cases h
         rename_i n'
-        have iha : a.interpret η = some (.integer n') := by cases hlea; exact hx'
+        have iha : a.interpret ι η = some (.integer n') := by cases hlea; exact hx'
         cases hb : b.observe η with
         | none => simp [hb] at h
         | some y =>
           obtain ⟨y', hy', hleb⟩ := (ih (sizeOf b) (by simp at hn; omega) hb rfl).1
           cases y <;> simp only [hb] at h <;> cases h
           rename_i m
-          have ihb : b.interpret η = some (.integer m) := by cases hleb; exact hy'
-          have hvint : (Term.add a b).interpret η = some (.integer (n' + m)) := by
+          have ihb : b.interpret ι η = some (.integer m) := by cases hleb; exact hy'
+          have hvint : (Term.add a b).interpret ι η = some (.integer (n' + m)) := by
             simp [Term.interpret, iha, ihb, Observation.integerD]
           have hvobs : (Term.add a b).observe η = some (.integer (n' + m)) := by
             simp [Term.observe, ha, hb]
@@ -566,8 +566,8 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
         cases x <;> simp only [Term.observe, ha] at h <;> cases h
         rename_i m
-        have iha : a.interpret η = some (.integer m) := by cases hlea; exact hx'
-        have hvint : (Term.neg a).interpret η = some (.integer (-m)) := by
+        have iha : a.interpret ι η = some (.integer m) := by cases hlea; exact hx'
+        have hvint : (Term.neg a).interpret ι η = some (.integer (-m)) := by
           simp [Term.interpret, iha, Observation.integerD]
         have hvobs : (Term.neg a).observe η = some (.integer (-m)) := by simp [Term.observe, ha]
         exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
@@ -579,32 +579,33 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         obtain ⟨x', hx', hlea⟩ := (ih (sizeOf a) (by simp at hn; omega) ha rfl).1
         cases x <;> simp only [Term.observe, ha] at h <;> cases h
         rename_i m
-        have iha : a.interpret η = some (.integer m) := by cases hlea; exact hx'
-        have hvint : (Term.scale c a).interpret η = some (.integer (c * m)) := by
+        have iha : a.interpret ι η = some (.integer m) := by cases hlea; exact hx'
+        have hvint : (Term.scale c a).interpret ι η = some (.integer (c * m)) := by
           simp [Term.interpret, iha, Observation.integerD]
         have hvobs : (Term.scale c a).observe η = some (.integer (c * m)) := by simp [Term.observe, ha]
         exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
           (by intro c xs heq; cases heq) hvobs hvint (.refl _)⟩
+    | app _ _ _ => simp [Term.observe] at h
     | _ =>
       exact ⟨⟨o, h, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
         (by intro c xs heq; cases heq) h h (.refl _)⟩
 
 /-- 部分の観測が成功したとき、全域のモデルはそれより情報の多い値を返す。 -/
 theorem Term.observe_sound {t : Term} {η : ObservationEnvModel} {o : Observation}
-    (h : t.observe η = some o) : ∃ o', t.interpret η = some o' ∧ Observation.InfoLE o o' :=
-  (Term.observe_sound_path h).1
+    (h : t.observe η = some o) : ∃ o', t.interpret ι η = some o' ∧ Observation.InfoLE o o' :=
+  (Term.observe_sound_path (ι := ι) h).1
 
 /-- スカラーの sort（list・map・set・data でない）では、全域のモデルは同じ値を返す。 -/
 theorem Term.observe_sound_scalar {t : Term} {η : ObservationEnvModel} {o : Observation}
     (h : t.observe η = some o)
     (hs : o.sort ≠ .list ∧ o.sort ≠ .map ∧ o.sort ≠ .set ∧ o.sort ≠ .data) :
-    t.interpret η = some o := by
-  obtain ⟨o', hi, hle⟩ := Term.observe_sound h
+    t.interpret ι η = some o := by
+  obtain ⟨o', hi, hle⟩ := Term.observe_sound (ι := ι) h
   rw [hi, ← hle.eq_of_scalar hs]
 
 /-- 整数の観測では、全域のモデルは同じ値を返す。 -/
 theorem Term.observe_sound_integer {t : Term} {η : ObservationEnvModel} {n : Int}
-    (h : t.observe η = some (.integer n)) : t.interpret η = some (.integer n) :=
+    (h : t.observe η = some (.integer n)) : t.interpret ι η = some (.integer n) :=
   Term.observe_sound_scalar h (by simp [Observation.sort])
 
 mutual
@@ -623,9 +624,37 @@ mutual
 end
 
 mutual
+  /-- 値の形の項は記号の適用を含まない。 -/
+  theorem Term.ValueForm.noApp {t : Term} (h : t.ValueForm) : t.noApp = true := by
+    cases t <;> simp only [Term.ValueForm] at h <;> simp only [Term.noApp]
+    all_goals first
+      | exact h.elim
+      | exact valueFormSlots_noApp h
+      | (simp only [Bool.and_eq_true]; exact ⟨valueFormSlots_noApp h.1, valueFormSlots_noApp h.2⟩)
+  termination_by structural t
+  theorem valueFormSlots_noApp {xs : List (Option Term)} (h : valueFormSlots xs) :
+      noAppSlots xs = true := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      simp only [noAppSlots, Bool.and_eq_true]
+      cases x with
+      | none => exact ⟨rfl, valueFormSlots_noApp h.2⟩
+      | some t => exact ⟨Term.ValueForm.noApp h.1, valueFormSlots_noApp h.2⟩
+  termination_by structural xs
+end
+
+/-- 記号の適用を含まない項に射影を重ねても、記号の適用を含まない。 -/
+theorem fieldPathWrap_noApp {t : Term} (h : t.noApp = true) (rs : List FieldRef) :
+    (fieldPathWrap rs t).noApp = true := by
+  induction rs generalizing t with
+  | nil => exact h
+  | cons r rs ih => exact ih (t := .field r t) (by simpa only [Term.noApp] using h)
+
+mutual
   /-- 値の形の項では、全域のモデルは部分の観測と同じ値を返す。 -/
   theorem Term.interpret_eq_observe_of_valueForm {t : Term} (η : ObservationEnvModel)
-      (h : t.ValueForm) : t.interpret η = t.observe η := by
+      (h : t.ValueForm) : t.interpret ι η = t.observe η := by
     cases t
     case field | measure | add | neg | scale | app => exact h.elim
     all_goals
@@ -638,7 +667,7 @@ mutual
   termination_by structural t
 
   theorem interpretSlots_eq_observeSlots_of_valueForm {xs : List (Option Term)}
-      (η : ObservationEnvModel) (h : valueFormSlots xs) : interpretSlots η xs = observeSlots η xs := by
+      (η : ObservationEnvModel) (h : valueFormSlots xs) : interpretSlots ι η xs = observeSlots η xs := by
     cases xs with
     | nil => rfl
     | cons x xs =>
@@ -655,17 +684,17 @@ end
 
 /-- 解釈できないスロットも要素として数える。 -/
 theorem interpretSlots_length (η : ObservationEnvModel) (slots : List (Option Term)) :
-    (interpretSlots η slots).length = slots.length := by
+    (interpretSlots ι η slots).length = slots.length := by
   induction slots with
   | nil => rfl
   | cons x xs ih => cases x <;> simp [interpretSlots, ih]
 
 theorem interpret_fieldPathWrap (rs : List FieldRef) (t : Term) (η : ObservationEnvModel) :
-    (fieldPathWrap rs t).interpret η = interpretPath η rs t := by
+    (fieldPathWrap rs t).interpret ι η = interpretPath ι η rs t := by
   induction rs generalizing t with
   | nil => exact (interpretPath_nil t).symm
   | cons r rs ih =>
-    show (fieldPathWrap rs (.field r t)).interpret η = _
+    show (fieldPathWrap rs (.field r t)).interpret ι η = _
     rw [ih]
     simp only [interpretPath]
 
@@ -683,8 +712,8 @@ theorem valueFormSlots_lookup {xs : List (Option Term)} (h : valueFormSlots xs) 
 
 private theorem exact_path_of_other {t : Term} {η : ObservationEnvModel}
     (hf : ∀ r t', t ≠ .field r t') (hd : ∀ c xs, t ≠ .dataValue c xs)
-    (hint : t.interpret η = t.observe η) {rs : List FieldRef} {o : Observation}
-    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath η rs t = some o := by
+    (hint : t.interpret ι η = t.observe η) {rs : List FieldRef} {o : Observation}
+    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath ι η rs t = some o := by
   cases rs with
   | nil => rw [interpretPath_nil, hint]; exact hw
   | cons r rs =>
@@ -697,11 +726,11 @@ private theorem exact_path_of_other {t : Term} {η : ObservationEnvModel}
 /-- 値の形の項では、射影の列の観測が成功すれば、全域のモデルも同じ値を返す。 -/
 theorem Term.observe_exact_path_of_valueForm {t : Term} {η : ObservationEnvModel}
     (hv : t.ValueForm) (rs : List FieldRef) {o : Observation}
-    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath η rs t = some o := by
+    (hw : (fieldPathWrap rs t).observe η = some o) : interpretPath ι η rs t = some o := by
   generalize hn : sizeOf t = n
   induction n using Nat.strongRecOn generalizing t rs o with
   | ind n ih =>
-    have hint := Term.interpret_eq_observe_of_valueForm η hv
+    have hint := Term.interpret_eq_observe_of_valueForm (ι := ι) η hv
     cases t with
     | field _ _ | measure _ _ | add _ _ | neg _ | scale _ _ | app _ _ _ => exact hv.elim
     | dataValue c xs =>
@@ -736,7 +765,7 @@ theorem Term.observe_exact_path_of_valueForm {t : Term} {η : ObservationEnvMode
                     rw [fieldPathWrap_observe_eq, ← hfield, ← fieldPathWrap_observe_eq]
                     exact hw'
                   have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
-                  have haint : a.interpret η = some x :=
+                  have haint : a.interpret ι η = some x :=
                     (Term.interpret_eq_observe_of_valueForm η hva).trans ha
                   have hres := ih (sizeOf a) (by simp at smaller; simp at hn; omega) hva rs hwa rfl
                   simp only [interpretPath, hc, ↓reduceIte,

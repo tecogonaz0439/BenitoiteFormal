@@ -185,7 +185,7 @@ theorem length_reply {P B Ψ} (name : PrimName) (ts : List Ty) (input : Val)
     (Term.measure m t).observe η = some (.integer v.toInt) ∧ 0 ≤ v.toInt := by
   have eq := (countReply_normal n v).mp normal
   exact ⟨normal ▸ delta,countReply_typed n v normal,term,
-    eq ▸ (measure_machine_exact measure η t observed).1,by omega⟩
+    eq ▸ (measure_machine_exact (ι := SymbolModel.empty) measure η t observed).1,by omega⟩
 
 /-- 観測できない要素も外側の長さに含める。 -/
 theorem list_length (a : Ty) (xs : List Val) (η : ObservationEnvModel) :

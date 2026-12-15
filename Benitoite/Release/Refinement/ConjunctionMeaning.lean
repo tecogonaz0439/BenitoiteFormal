@@ -5,7 +5,7 @@ import Benitoite.Release.Refinement.Conjunction
 namespace Benitoite.Release.Refinement
 
 theorem Pred.interpret_conjuncts (p : Pred) (η : ObservationEnvModel) :
-    p.interpret η = true ↔ ∀ q ∈ p.conjuncts, q.interpret η = true := by
+    p.interpret ι η = true ↔ ∀ q ∈ p.conjuncts, q.interpret ι η = true := by
   induction p with
   | truth => simp [Pred.interpret,Pred.atomValue,Pred.conjuncts]
   | and p q ihp ihq => simp only [Pred.interpret,Bool.and_eq_true,Pred.conjuncts,
@@ -13,7 +13,7 @@ theorem Pred.interpret_conjuncts (p : Pred) (η : ObservationEnvModel) :
   | _ => simp only [Pred.conjuncts,List.mem_singleton,forall_eq]
 
 theorem Pred.interpret_conjuncts_at (p : Pred) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν p).interpret η = true ↔ ∀ q ∈ p.conjuncts, (predBind ν q).interpret η = true := by
+    (predBind ν p).interpret ι η = true ↔ ∀ q ∈ p.conjuncts, (predBind ν q).interpret ι η = true := by
   rw [Pred.interpret_conjuncts, Pred.conjuncts_bind]
   simp only [List.mem_map, forall_exists_index, and_imp]
   constructor
@@ -21,8 +21,8 @@ theorem Pred.interpret_conjuncts_at (p : Pred) (ν : ObservationEnv) (η : Obser
   · intro h q a ha he; subst q; exact h a ha
 
 theorem Pred.interpret_ofConjuncts_at (ps : List Pred) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (Pred.ofConjuncts ps)).interpret η = true ↔
-      ∀ p ∈ ps, (predBind ν p).interpret η = true := by
+    (predBind ν (Pred.ofConjuncts ps)).interpret ι η = true ↔
+      ∀ p ∈ ps, (predBind ν p).interpret ι η = true := by
   induction ps with
   | nil => simp [Pred.ofConjuncts, predBind, Pred.interpret, Pred.atomValue]
   | cons p ps ih =>

@@ -26,8 +26,8 @@ def RewritePosition (p : Pred) (mode : EqualityMode) : Prop :=
 
 theorem Term.IntegerRewritePosition.sound {t : Term} (h : t.IntegerRewritePosition)
     (σ τ : ObservationEnv) (η : ObservationEnvModel)
-    (zero : integerAs η ((σ 0).getD (.integer 0)) = integerAs η ((τ 0).getD (.integer 0)))
-    (rest : ∀ i, i ≠ 0 → σ i = τ i) : integerAs η (termBind σ t) = integerAs η (termBind τ t) := by
+    (zero : integerAs ι η ((σ 0).getD (.integer 0)) = integerAs ι η ((τ 0).getD (.integer 0)))
+    (rest : ∀ i, i ≠ 0 → σ i = τ i) : integerAs ι η (termBind σ t) = integerAs ι η (termBind τ t) := by
   cases t with
   | var i => cases i with
     | zero => exact zero
@@ -43,9 +43,9 @@ theorem Term.IntegerRewritePosition.sound {t : Term} (h : t.IntegerRewritePositi
 
 theorem RewritePosition.integer_sound {p : Pred} (h : RewritePosition p .integer)
     (σ τ : ObservationEnv) (η : ObservationEnvModel)
-    (zero : integerAs η ((σ 0).getD (.integer 0)) = integerAs η ((τ 0).getD (.integer 0)))
+    (zero : integerAs ι η ((σ 0).getD (.integer 0)) = integerAs ι η ((τ 0).getD (.integer 0)))
     (rest : ∀ i, i ≠ 0 → σ i = τ i) :
-    (predBind σ p).interpret η = (predBind τ p).interpret η := by
+    (predBind σ p).interpret ι η = (predBind τ p).interpret ι η := by
   cases p with
   | eq a b | le a b | lt a b =>
     simp only [predBind, Pred.interpret, Pred.atomValue,
@@ -87,8 +87,8 @@ theorem rewritePosition_spec (p : Pred) (mode : EqualityMode) :
 theorem EqProof.substitute_sound_at {Φ : List Pred} {mode : EqualityMode} {t u : Term} {c : EqProof}
     (h : c.checkRaw Φ mode t u = true) {p : Pred} (hp : rewritePosition p mode = true)
     (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ q ∈ Φ, (predBind ν q).interpret η = true) :
-    (predBind ν (p.open t)).interpret η = (predBind ν (p.open u)).interpret η := by
+    (facts : ∀ q ∈ Φ, (predBind ν q).interpret ι η = true) :
+    (predBind ν (p.open t)).interpret ι η = (predBind ν (p.open u)).interpret ι η := by
   cases mode with
   | structural => rw [EqProof.structural_sound h]
   | integer =>

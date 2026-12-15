@@ -57,8 +57,8 @@ private theorem eq_true {a b : Term} {n : Int}
     (ha : a.observe (fun _ => none) = some (.integer n))
     (hb : b.observe (fun _ => none) = some (.integer n)) :
     (Pred.eq a b).evalWith (fun _ => none) = some true := by
-  have ia := Term.observe_sound_integer ha
-  have ib := Term.observe_sound_integer hb
+  have ia := Term.observe_sound_integer (ι := SymbolModel.empty) ha
+  have ib := Term.observe_sound_integer (ι := SymbolModel.empty) hb
   simp [Pred.evalWith,Pred.atomReady,termReady,ha,hb,Observation.sort,Pred.atomValue,
     integerAs,observeAs,ia,ib]
 

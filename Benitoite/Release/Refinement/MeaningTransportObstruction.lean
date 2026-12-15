@@ -103,7 +103,7 @@ theorem ordinary_supply_counterexample :
     Ty.LeQ boxProgram [] [] (.data "MeaningBox" [sourceArgument])
       (.data "MeaningBox" [continuation]) ∧
     (∀ p ∈ Ctx.facts ([] : Ctx) ++ ([] : List Pred),
-      p.interpret (fun _ => none) = true) ∧
+      p.interpret SymbolModel.empty (fun _ => none) = true) ∧
     ValueMeaning boxProgram (fun _ => none) (.data "MeaningBox" [sourceArgument])
       (.con "MeaningBox.mk" [] [.const .unit]) ∧
     ¬ (∀ t ∈ [sourceArgument], Ordinary t) ∧

@@ -508,14 +508,14 @@ private theorem pattern_target_inv {bs t out}
 theorem patternTermReady_mono {η ξ s t} (h : ObservationEnvModel.PatternLE η ξ)
     (hr : termReady η s t = true) (ht : ∀ k, s ≠ .target k) :
     termReady ξ s t = true ∧ ∃ o p, o.sort = s ∧ Observation.PatternLE o p ∧
-      Observation.InfoLE o (observeAs η s t) ∧ Observation.InfoLE p (observeAs ξ s t) := by
-  obtain ⟨o,o',ho,hs,_,hoo',he⟩ := termReady_observation hr
+      Observation.InfoLE o (observeAs ι η s t) ∧ Observation.InfoLE p (observeAs ι ξ s t) := by
+  obtain ⟨o,o',ho,hs,_,hoo',he⟩ := termReady_observation (ι := ι) hr
   have hi := t.patternObserve_mono η ξ h
   rw [ho] at hi
   obtain ⟨p,hp,hh⟩ := pattern_scalar_inv hi (hs ▸ ht)
   have hps : p.sort = s := hh.sort.symm.trans hs
   have hpr : termReady ξ s t = true := by simp [termReady,hp,hps]
-  obtain ⟨q,q',hq,_,_,hqq',he'⟩ := termReady_observation hpr
+  obtain ⟨q,q',hq,_,_,hqq',he'⟩ := termReady_observation (ι := ι) hpr
   rw [hp] at hq
   cases hq
   exact ⟨hpr,o,p,hs,hh,he ▸ hoo',he' ▸ hqq'⟩
@@ -524,15 +524,15 @@ private theorem observeAs_scalar_mono {η ξ s t} (h : ObservationEnvModel.Patte
     (hr : termReady η s t = true)
     (hs : s ≠ .list ∧ s ≠ .map ∧ s ≠ .set ∧ s ≠ .data)
     (ht : ∀ k, s ≠ .target k) :
-    observeAs η s t = observeAs ξ s t := by
-  obtain ⟨_,o,p,ho,hop,hi,hj⟩ := patternTermReady_mono h hr ht
+    observeAs ι η s t = observeAs ι ξ s t := by
+  obtain ⟨_,o,p,ho,hop,hi,hj⟩ := patternTermReady_mono (ι := ι) h hr ht
   have hp : p = o := Option.some.inj (Observation.PatternOptionLE.scalar (.some hop) (ho ▸ hs) (ho ▸ ht))
   subst hp
   exact (hi.eq_of_scalar (ho ▸ hs)).symm.trans (hj.eq_of_scalar (ho ▸ hs))
 
 private theorem memberReady_mono {η ξ k t r} (h : ObservationEnvModel.PatternLE η ξ)
     (hr : memberReady η k t r = true) : memberReady ξ k t r = true ∧
-      t.interpret η = t.interpret ξ := by
+      t.interpret ι η = t.interpret ι ξ := by
   cases ht : t.observe η with
   | none => simp [memberReady,ht] at hr
   | some o =>
@@ -557,15 +557,15 @@ private theorem memberReady_mono {η ξ k t r} (h : ObservationEnvModel.PatternL
 
 private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
     (h : ObservationEnvModel.PatternLE η ξ) (ha : p.atomReady η = true) :
-    p.atomReady ξ = true ∧ p.atomValue η = p.atomValue ξ := by
+    p.atomReady ξ = true ∧ p.atomValue ι η = p.atomValue ι ξ := by
   cases p with
   | truth | falsity => exact ⟨rfl,rfl⟩
   | and _ _ | or _ _ | not _ => cases ha
   | eq a b | le a b | lt a b =>
     have hs : termReady η .integer a = true ∧ termReady η .integer b = true := by simpa only [Pred.atomReady,Bool.and_eq_true] using ha
-    have ea := observeAs_scalar_mono h hs.1 (by decide) (by intro k; cases k <;> decide)
-    have eb := observeAs_scalar_mono h hs.2 (by decide) (by intro k; cases k <;> decide)
-    exact ⟨by simp [Pred.atomReady,(patternTermReady_mono h hs.1 (by intro k; cases k <;> decide)).1,(patternTermReady_mono h hs.2 (by intro k; cases k <;> decide)).1],
+    have ea := observeAs_scalar_mono (ι := ι) h hs.1 (by decide) (by intro k; cases k <;> decide)
+    have eb := observeAs_scalar_mono (ι := ι) h hs.2 (by decide) (by intro k; cases k <;> decide)
+    exact ⟨by simp [Pred.atomReady,(patternTermReady_mono (ι := ι) h hs.1 (by intro k; cases k <;> decide)).1,(patternTermReady_mono (ι := ι) h hs.2 (by intro k; cases k <;> decide)).1],
       by simp only [Pred.atomValue,integerAs,ea,eb]; rfl⟩
   | compare s o a b =>
     have hs : Comparison.Allowed s o ∧ termReady η s a = true ∧ termReady η s b = true := by
@@ -576,23 +576,23 @@ private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
       intro k
       cases s <;> cases o <;> simp_all [Comparison.Allowed]
     exact ⟨by simp [Pred.atomReady,show decide (Comparison.Allowed s o) = true from decide_eq_true hs.1,
-        (patternTermReady_mono h hs.2.1 target).1,(patternTermReady_mono h hs.2.2 target).1],
+        (patternTermReady_mono (ι := ι) h hs.2.1 target).1,(patternTermReady_mono (ι := ι) h hs.2.2 target).1],
       by simp only [Pred.atomValue,observeAs_scalar_mono h hs.2.1 scalar target,observeAs_scalar_mono h hs.2.2 scalar target]⟩
   | floatClass w c a =>
     cases w <;>
-      exact ⟨(patternTermReady_mono h ha (by intro k; cases k <;> decide)).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide) (by intro k; cases k <;> decide)]⟩
+      exact ⟨(patternTermReady_mono (ι := ι) h ha (by intro k; cases k <;> decide)).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide) (by intro k; cases k <;> decide)]⟩
   | decimalRepresented a | charactersIn a lo hi =>
-    exact ⟨(patternTermReady_mono h ha (by intro k; cases k <;> decide)).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide) (by intro k; cases k <;> decide)]⟩
+    exact ⟨(patternTermReady_mono (ι := ι) h ha (by intro k; cases k <;> decide)).1,by simp only [Pred.atomValue,observeAs_scalar_mono h ha (by decide) (by intro k; cases k <;> decide)]⟩
   | member k a r =>
-    obtain ⟨hr,he⟩ := memberReady_mono h ha
+    obtain ⟨hr,he⟩ := memberReady_mono (ι := ι) h ha
     exact ⟨hr,by simp only [Pred.atomValue,observeAs,he]⟩
   | obsEq _ a b => cases ha
   | constructorIs a c =>
-    obtain ⟨hr,o,p,_,hop,hi,hj⟩ := patternTermReady_mono h ha (by intro k; cases k <;> decide)
+    obtain ⟨hr,o,p,_,hop,hi,hj⟩ := patternTermReady_mono (ι := ι) h ha (by intro k; cases k <;> decide)
     refine ⟨hr,?_⟩
     simp only [Pred.atomValue]
-    generalize observeAs η .data a = x at hi ⊢
-    generalize observeAs ξ .data a = y at hj ⊢
+    generalize observeAs ι η .data a = x at hi ⊢
+    generalize observeAs ι ξ .data a = y at hj ⊢
     cases hop <;> cases hi <;> cases hj <;> rfl
 
 theorem Pred.patternEval_mono (p : Pred) (η ξ : ObservationEnvModel) (b : Bool)
@@ -621,7 +621,7 @@ theorem Pred.patternEval_mono (p : Pred) (η ξ : ObservationEnvModel) (b : Bool
     simp only [Pred.evalWith] at hp ⊢
     split at hp
     · rename_i hr
-      obtain ⟨hr',he⟩ := Pred.atom_mono h hr
+      obtain ⟨hr',he⟩ := Pred.atom_mono (ι := SymbolModel.empty) h hr
       simpa only [hr',↓reduceIte,←he] using hp
     · cases hp
 

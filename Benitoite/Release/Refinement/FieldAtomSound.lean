@@ -5,12 +5,12 @@ import Benitoite.Release.Refinement.ScalarLogic
 namespace Benitoite.Release.Refinement
 
 private theorem observeAs_sort (η : ObservationEnvModel) (s : «Sort») (t : Term) :
-    (observeAs η s t).sort = s := by
+    (observeAs ι η s t).sort = s := by
   have hd (s : «Sort») : (Observation.default s).sort = s := by
     cases s <;> try rfl
     rename_i k
     cases k <;> rfl
-  cases ho : t.interpret η with
+  cases ho : t.interpret ι η with
   | none => simpa only [observeAs, ho] using hd s
   | some o =>
       simp only [observeAs, ho]
@@ -56,21 +56,21 @@ private theorem ieee_compare_congr {f e x y z : Nat}
 
 private theorem scalar_compare_congr {η : ObservationEnvModel} {s : «Sort»} {cs : List ConName}
     {a b : Term} (hs : FieldRelation.Scalar s)
-    (h : (fieldRelation s cs none a b).interpret η = true) (o : Comparison) (t : Term) :
-    (Pred.compare s o a t).interpret η = (Pred.compare s o b t).interpret η ∧
-    (Pred.compare s o t a).interpret η = (Pred.compare s o t b).interpret η := by
-  have ha := observeAs_sort η s a
-  have hb := observeAs_sort η s b
-  have ht := observeAs_sort η s t
+    (h : (fieldRelation s cs none a b).interpret ι η = true) (o : Comparison) (t : Term) :
+    (Pred.compare s o a t).interpret ι η = (Pred.compare s o b t).interpret ι η ∧
+    (Pred.compare s o t a).interpret ι η = (Pred.compare s o t b).interpret ι η := by
+  have ha := observeAs_sort (ι := ι) η s a
+  have hb := observeAs_sort (ι := ι) η s b
+  have ht := observeAs_sort (ι := ι) η s t
   simp only [FieldRelation.Scalar] at hs
   rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
     simp only [fieldRelation, floatFieldRelation, List.foldr_cons, List.foldr_nil,
       Pred.interpret, Pred.atomValue, Bool.and_eq_true, Bool.or_eq_true] at h
     simp only [Pred.interpret, Pred.atomValue]
-    generalize hx : observeAs η _ a = x at *
-    generalize hy : observeAs η _ b = y at *
-    generalize hz : observeAs η _ t = z at *
+    generalize hx : observeAs ι η _ a = x at *
+    generalize hy : observeAs ι η _ b = y at *
+    generalize hz : observeAs ι η _ t = z at *
     cases x <;> simp only [Observation.sort, reduceCtorEq] at ha <;> try contradiction
     cases y <;> simp only [Observation.sort, reduceCtorEq] at hb <;> try contradiction
     cases z <;> simp only [Observation.sort, reduceCtorEq] at ht <;> try contradiction
@@ -95,24 +95,24 @@ private theorem scalar_compare_congr {η : ObservationEnvModel} {s : «Sort»} {
   case unitValue.unitValue.unitValue => exact ⟨rfl,rfl⟩
 
 private theorem predicateIff_sound {η : ObservationEnvModel} {p q : Pred}
-    (h : (predicateIff p q).interpret η = true) : p.interpret η = q.interpret η := by
-  cases hp : p.interpret η <;> cases hq : q.interpret η <;>
+    (h : (predicateIff p q).interpret ι η = true) : p.interpret ι η = q.interpret ι η := by
+  cases hp : p.interpret ι η <;> cases hq : q.interpret ι η <;>
     simp_all [predicateIff, Pred.interpret]
 
 /-- 関係を満たす二項の対応する原子は、任意の全域モデルで同じ二値を返す。 -/
 theorem FieldAtom.sound {s cs a b p q} (atom : FieldAtom s cs a b p q)
-    (η : ObservationEnvModel) (h : (fieldRelation s cs none a b).interpret η = true) :
-    p.interpret η = q.interpret η := by
+    (η : ObservationEnvModel) (h : (fieldRelation s cs none a b).interpret ι η = true) :
+    p.interpret ι η = q.interpret ι η := by
   induction atom with
-  | compareLeft hs o t => exact (scalar_compare_congr hs h o t).1
-  | compareRight hs o t => exact (scalar_compare_congr hs h o t).2
+  | compareLeft hs o t => exact (scalar_compare_congr (ι := ι) hs h o t).1
+  | compareRight hs o t => exact (scalar_compare_congr (ι := ι) hs h o t).2
   | @charactersIn cs a b lo hi =>
-      have ha := observeAs_sort η .string a
-      have hb := observeAs_sort η .string b
+      have ha := observeAs_sort (ι := ι) η .string a
+      have hb := observeAs_sort (ι := ι) η .string b
       simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true] at h
       simp only [Pred.interpret, Pred.atomValue]
-      generalize hx : observeAs η .string a = x at *
-      generalize hy : observeAs η .string b = y at *
+      generalize hx : observeAs ι η .string a = x at *
+      generalize hy : observeAs ι η .string b = y at *
       cases x <;> simp only [Observation.sort, reduceCtorEq] at ha <;> try contradiction
       cases y <;> simp only [Observation.sort, reduceCtorEq] at hb <;> try contradiction
       rename_i x y
@@ -122,15 +122,15 @@ theorem FieldAtom.sound {s cs a b p q} (atom : FieldAtom s cs a b p q)
   | @floatClass cs a b w c =>
       have hc : c ∈ [FloatClass.finite,.nan,.positiveInfinity,.negativeInfinity,.positiveZero,.negativeZero] := by
         cases c <;> simp
-      have hf : (floatFieldRelation w a b).interpret η = true := by cases w <;> exact h
+      have hf : (floatFieldRelation w a b).interpret ι η = true := by cases w <;> exact h
       simp only [floatFieldRelation, Pred.interpret, List.foldr_cons,
         List.foldr_nil, Bool.and_eq_true] at hf
       have hi : ∀ c ∈ [FloatClass.finite,.nan,.positiveInfinity,.negativeInfinity,.positiveZero,.negativeZero],
-          (predicateIff (.floatClass w c a) (.floatClass w c b)).interpret η = true := by
+          (predicateIff (.floatClass w c a) (.floatClass w c b)).interpret ι η = true := by
         simpa [Pred.interpret, Pred.atomValue] using hf.2
       exact predicateIff_sound (hi c hc)
   | @constructorIs cs a b c hc =>
-      have hctor : (constructorFieldRelation cs a b).interpret η = true := by
+      have hctor : (constructorFieldRelation cs a b).interpret ι η = true := by
         have h2 := h
         simp only [fieldRelation, Pred.interpret, Bool.and_eq_true] at h2
         exact h2.1

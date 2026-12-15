@@ -78,15 +78,15 @@ private theorem exact_result_type :
 private theorem exact_open_goal :
  (Pred.eq (.var 0) (.field minimumRef (.var 2))).open (.var 0) = goal := by rfl
 
-private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret eta = true := by
- have h : (gamma.facts ++ phi).all (fun p => p.interpret eta) = true := by decide
+private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret SymbolModel.empty eta = true := by
+ have h : (gamma.facts ++ phi).all (fun p => p.interpret SymbolModel.empty eta) = true := by decide
  exact List.all_eq_true.mp h
 
-private theorem goal_false : goal.interpret eta = false := by decide
+private theorem goal_false : goal.interpret SymbolModel.empty eta = false := by decide
 
 private theorem not_entails : ¬ Entails (gamma.facts ++ phi) goal := by
  intro h
- have he := h.sound eta assumptions_true
+ have he := h.sound (ι := SymbolModel.empty) eta assumptions_true
  rw [goal_false] at he
  cases he
 

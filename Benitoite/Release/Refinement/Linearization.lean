@@ -66,7 +66,7 @@ theorem linearize_length {keys : KeyTable} {t : Term} {cs : List Int} {b : Int}
 
 private theorem keyEnv_lookup {keys : KeyTable} {t : Term} {i : Nat}
     (h : keys[i]? = some t) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    keyEnv η (keys.map (termBind ν)) i = integerAs η (termBind ν t) := by
+    keyEnv ι η (keys.map (termBind ν)) i = integerAs ι η (termBind ν t) := by
   simp [keyEnv, List.getElem?_map, h]
 
 theorem linearDot_add {as bs : List Int} (h : as.length = bs.length) (ρ : Nat → Int) :
@@ -83,7 +83,7 @@ theorem linearDot_add {as bs : List Int} (h : as.length = bs.length) (ρ : Nat �
 
 theorem linearize_sound_at {keys : KeyTable} {t : Term} {cs : List Int} {b : Int}
     (h : linearize keys t = some (cs,b)) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    integerAs η (termBind ν t) = linearDot cs (keyEnv η (keys.map (termBind ν))) + b := by
+    integerAs ι η (termBind ν t) = linearDot cs (keyEnv ι η (keys.map (termBind ν))) + b := by
   cases t with
   | integer n =>
     unfold linearize at h

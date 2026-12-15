@@ -282,10 +282,10 @@ theorem response {P B Ψ name ts es rs ws r e}
             (.eq (length (.var 0)) (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))))
             (by simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,size,length])
           simpa [size,length,Pred.open,predBind,termBind,termBind?,upValues,closedInput,closedKeys,closedValues,Ctx.facts,←Val.toTermSlots_eq_map] using h
-        have truth := Entails.sound eq (fun _ => none) (by intro p hp; cases hp)
+        have truth := Entails.sound (ι := SymbolModel.empty) eq (fun _ => none) (by intro p hp; cases hp)
         have hm := normalized_map_measure (fun _ => none)
           (StandardKeyTyping.key_closed_slots table valid hk sat) normal
-        have hm' : (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))).interpret (fun _ => none) =
+        have hm' : (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))).interpret SymbolModel.empty (fun _ => none) =
             some (.integer entries.length) := Term.observe_sound_integer hm
         have hl : (length (.listValue (Val.toTermSlots ys))).observe (fun _ => none) = some (.integer ys.length) := by
           simp [length,Term.observe,Observation.measure,Val.toTermSlots_eq_map,MatchFacts.observeSlots_length,interpretSlots_length]

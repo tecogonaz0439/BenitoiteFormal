@@ -915,8 +915,8 @@ private theorem integer_equality_eval {a b : Term} {z : Int}
     (ha : a.observe (fun _ => none) = some (.integer z))
     (hb : b.observe (fun _ => none) = some (.integer z)) :
     (Pred.eq a b).evalWith (fun _ => none) = some true := by
-  have hai := Term.observe_sound_integer ha
-  have hbi := Term.observe_sound_integer hb
+  have hai := Term.observe_sound_integer (ι := SymbolModel.empty) ha
+  have hbi := Term.observe_sound_integer (ι := SymbolModel.empty) hb
   simp [Pred.evalWith,Pred.atomReady,termReady,ha,hb,Observation.sort,
     Pred.atomValue,integerAs,observeAs,hai,hbi]
 
@@ -975,20 +975,21 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
   obtain ⟨o,ho,hos⟩ := value_observe_shape hw sl.2 (fun _ => none)
   have ho' : w.toTerm?.bind (Term.observe (fun _ => none)) = some o := by rw [hw]; exact ho
   have hright := readPath_observe hr ht sr.2 ho' hos
-  have ia : tw.interpret (fun _ => none) = some o :=
-    (Term.interpret_eq_observe_of_valueForm _ (Val.toTerm?_valueForm hw)).trans ho
-  have ib : (routeTerm t route).interpret (fun _ => none) = some o := by
+  have ia : ∀ ι : SymbolModel, tw.interpret ι (fun _ => none) = some o := fun ι =>
+    (Term.interpret_eq_observe_of_valueForm (ι := ι) _ (Val.toTerm?_valueForm hw)).trans ho
+  have ib : ∀ ι : SymbolModel, (routeTerm t route).interpret ι (fun _ => none) = some o := by
+    intro ι
     obtain ⟨u, hu⟩ := htv
     rw [routeTerm_eq_fieldPathWrap, interpret_fieldPathWrap]
     exact Term.observe_exact_path_of_valueForm (Val.toTerm?_valueForm hu) route
       (by rw [← routeTerm_eq_fieldPathWrap]; exact hright)
   have hsee : m = none → s = .data →
-      dataSeeG (fun _ => none) tw = dataSeeG (fun _ => none) (routeTerm t route) := by
+      dataSeeG SymbolModel.empty (fun _ => none) tw = dataSeeG SymbolModel.empty (fun _ => none) (routeTerm t route) := by
     intro hm0 hsdata
     subst hm0
     subst hsdata
     obtain ⟨u, hu⟩ := htv
-    have hdatat : dataSeeG (fun _ => none) t =
+    have hdatat : dataSeeG SymbolModel.empty (fun _ => none) t =
         normalizeData (t.observe (fun _ => none)) := dataSeeG_toTerm?_eq hu
     have hresults : ∀ r ∈ route, r.result = .data := by
       have key : ∀ (route : List FieldRef) (t : Term),
@@ -1028,18 +1029,23 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
           | dataValue c xs => rfl
           | _ =>
             simp [projectObservePath, projectObserveOption, projectObservePath_none] at hproj
-      calc dataSeeG (fun _ => none) tw = normalizeData (some o) := by
+      calc dataSeeG SymbolModel.empty (fun _ => none) tw = normalizeData (some o) := by
             rw [dataSeeG_toTerm?_eq hw, ho]
         _ = o := by simp [normalizeData, Observation.atSort, hos]
         _ = projPathObs route ov := (projPathObs_eq_of_projectObservePath_some hproj).symm
-        _ = projPathObs route (dataSeeG (fun _ => none) t) := by
+        _ = projPathObs route (dataSeeG SymbolModel.empty (fun _ => none) t) := by
             rw [hdatat, htobs]
             simp [normalizeData, Observation.atSort, hov]
-        _ = dataSeeG (fun _ => none) (routeTerm t route) := by
+        _ = dataSeeG SymbolModel.empty (fun _ => none) (routeTerm t route) := by
             rw [routeTerm_eq_fieldPathWrap]
             exact (dataSeeG_fieldPathWrap hresults).symm
+  have hna : tw.noApp = true := (Val.toTerm?_valueForm hw).noApp
+  have hnb : (routeTerm t route).noApp = true := by
+    obtain ⟨u, hu⟩ := htv
+    rw [routeTerm_eq_fieldPathWrap]
+    exact fieldPathWrap_noApp (Val.toTerm?_valueForm hu).noApp route
   exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1)
-    ho hright ia ib hos sorted hsee
+    ho hright ia ib hos sorted (fun hm hs => ⟨hna, hnb, hsee hm hs⟩)
 
 
 end Benitoite.Release.Refinement.MatchFacts

@@ -53,7 +53,7 @@ theorem float32_class_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
     (η : ObservationEnvModel) (bits : UInt32) (c : FloatClass) :
     ∃ value, float32ClassReply c bits = .val (.const (.boolean value)) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.floatClass .binary32 c (.float32 bits)).interpret η = value :=
+      (Pred.floatClass .binary32 c (.float32 bits)).interpret ι η = value :=
   ⟨_,rfl,.V_Const trivial,(NumericContracts.float_class_exact η (.float32 bits) c).1 bits rfl⟩
 
 /-- 同じ実名の比較応答は、NaN と符号付き零を含む有限述語と一致する。 -/
@@ -62,7 +62,7 @@ theorem float32_compare_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
     ∃ value, float32Delta (float32CompareName op) (comparisonTypes .float32 op) [] [] [.const (.float32 a),.const (.float32 b)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .float32 op (.float32 a) (.float32 b)).interpret η = value := by
+      (Pred.compare .float32 op (.float32 a) (.float32 b)).interpret ι η = value := by
   refine ⟨ieeeCompare 23 8 a.toNat b.toNat op,?_,.V_Const trivial,?_⟩
   · cases op <;> rfl
   · exact NumericContracts.compare_exact η (t := .float32 a) (u := .float32 b) rfl rfl rfl rfl op
@@ -70,12 +70,12 @@ theorem float32_compare_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (bits : UInt32) (c : FloatClass) :
     ∃ value, float32ClassReply c bits = .val (.const (.boolean value)) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.floatClass .binary32 c (.float32 bits)).interpret η = value := float32_class_reply P B Ψ η bits c
+      (Pred.floatClass .binary32 c (.float32 bits)).interpret SymbolModel.empty η = value := float32_class_reply P B Ψ η bits c
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (a b : UInt32) (op : Comparison) :
     ∃ value, float32Delta (float32CompareName op) (comparisonTypes .float32 op) [] [] [.const (.float32 a),.const (.float32 b)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .float32 op (.float32 a) (.float32 b)).interpret η = value := float32_compare_reply P B Ψ η a b op
+      (Pred.compare .float32 op (.float32 a) (.float32 b)).interpret SymbolModel.empty η = value := float32_compare_reply P B Ψ η a b op
 
 /-- finite は零も含む。分類の六行を排他的な六分割とは扱わない。 -/
 example : ([1065353216,2143289344,2139095040,4286578688,0,2147483648] : List UInt32).map
@@ -140,7 +140,7 @@ theorem float64_class_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
     (η : ObservationEnvModel) (bits : UInt64) (c : FloatClass) :
     ∃ value, float64ClassReply c bits = .val (.const (.boolean value)) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.floatClass .binary64 c (.float64 bits)).interpret η = value :=
+      (Pred.floatClass .binary64 c (.float64 bits)).interpret ι η = value :=
   ⟨_,rfl,.V_Const trivial,(NumericContracts.float_class_exact η (.float64 bits) c).2 bits rfl⟩
 
 /-- 同じ実名の比較応答は、NaN と符号付き零を含む有限述語と一致する。 -/
@@ -149,7 +149,7 @@ theorem float64_compare_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
     ∃ value, float64Delta (float64CompareName op) (comparisonTypes .float op) [] [] [.const (.float64 a),.const (.float64 b)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .float64 op (.float64 a) (.float64 b)).interpret η = value := by
+      (Pred.compare .float64 op (.float64 a) (.float64 b)).interpret ι η = value := by
   refine ⟨ieeeCompare 52 11 a.toNat b.toNat op,?_,.V_Const trivial,?_⟩
   · cases op <;> rfl
   · exact NumericContracts.compare_exact η (t := .float64 a) (u := .float64 b) rfl rfl rfl rfl op
@@ -157,12 +157,12 @@ theorem float64_compare_reply (P : Program) (B : Builtins) (Ψ : StoreTy)
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (bits : UInt64) (c : FloatClass) :
     ∃ value, float64ClassReply c bits = .val (.const (.boolean value)) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.floatClass .binary64 c (.float64 bits)).interpret η = value := float64_class_reply P B Ψ η bits c
+      (Pred.floatClass .binary64 c (.float64 bits)).interpret SymbolModel.empty η = value := float64_class_reply P B Ψ η bits c
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (a b : UInt64) (op : Comparison) :
     ∃ value, float64Delta (float64CompareName op) (comparisonTypes .float op) [] [] [.const (.float64 a),.const (.float64 b)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .float64 op (.float64 a) (.float64 b)).interpret η = value := float64_compare_reply P B Ψ η a b op
+      (Pred.compare .float64 op (.float64 a) (.float64 b)).interpret SymbolModel.empty η = value := float64_compare_reply P B Ψ η a b op
 
 /-- finite は零も含む。分類の六行を排他的な六分割とは扱わない。 -/
 example : ([4607182418800017408,9221120237041090560,9218868437227405312,18442240474082181120,0,9223372036854775808] : List UInt64).map

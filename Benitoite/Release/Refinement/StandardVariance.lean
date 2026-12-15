@@ -315,7 +315,7 @@ theorem covariant_positions {Γ Φ a b} (le : Ty.LeQ program Γ Φ a b) :
 
 /-- Optionの共変な位置で、検証した同じ表を既存の値の意味の移送へ渡す。 -/
 example {Γ Φ a b v η} (le : Ty.LeQ program Γ Φ a b)
-    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret η = true)
+    (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (source : ValueMeaning program η (.data "Option" [a]) v) :
     ValueMeaning program η (.data "Option" [b]) v :=
   valueMeaning_sub valid (covariant_positions le).2.1 facts source

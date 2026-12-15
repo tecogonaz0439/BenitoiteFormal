@@ -189,7 +189,7 @@ theorem character_code (P : Program) (B : Builtins) (Ψ : StoreTy) (c : Char) (�
       some (.val (.const (.integer (characterToInteger c)))) ∧
     HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer (characterToInteger c))) (.base .integer) ∧
     (Term.measure .characterCode (.character c)).observe η = some (.integer c.toNat) :=
-  ⟨rfl,.V_Const trivial,(measure_machine_exact rfl η (.character c) rfl).1⟩
+  ⟨rfl,.V_Const trivial,(measure_machine_exact (ι := SymbolModel.empty) rfl η (.character c) rfl).1⟩
 
 /-- 同じ二文字の六比較は、観測の比較と型付きの Boolean 応答になる。 -/
 theorem character_compare (P : Program) (B : Builtins) (Ψ : StoreTy)
@@ -197,7 +197,7 @@ theorem character_compare (P : Program) (B : Builtins) (Ψ : StoreTy)
     ∃ value, characterDelta (characterCompareName op) (comparisonTypes .character op) [] [] [.const (.character a),.const (.character b)] =
         some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .character op (.character a) (.character b)).interpret η = value := by
+      (Pred.compare .character op (.character a) (.character b)).interpret ι η = value := by
   refine ⟨(Observation.character a).compare op (.character b),?_,.V_Const trivial,?_⟩
   · cases op <;> rfl
   · exact NumericContracts.compare_exact η (t := .character a) (u := .character b) rfl rfl rfl rfl op
@@ -228,9 +228,9 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (c : Char) (η : Observation
     (Term.measure .characterCode (.character c)).observe η = some (.integer c.toNat) := (character_code P B Ψ c η).2.2
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) (a b : Char) :
     ∃ value, HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (Pred.compare .character .le (.character a) (.character b)).interpret η = value :=
+      (Pred.compare .character .le (.character a) (.character b)).interpret SymbolModel.empty η = value :=
   by
-    obtain ⟨v,_,ht,hp⟩ := character_compare P B Ψ η a b .le
+    obtain ⟨v,_,ht,hp⟩ := character_compare (ι := SymbolModel.empty) P B Ψ η a b .le
     exact ⟨v,ht,hp⟩
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeVQ P B Ψ Qempty [] [] [] (bytesFromList [0,255]) .bytes := (bytesFromList_typed P B Ψ [0,255]).1
@@ -258,7 +258,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
 
 /-- String 内の各 Character は scalar の上端を越えない。 -/
 theorem string_scalar_range (s : String) (η : ObservationEnvModel) :
-    (Pred.charactersIn (.string s) (Char.ofNat 0) (Char.ofNat 0x10ffff)).interpret η = true := by
+    (Pred.charactersIn (.string s) (Char.ofNat 0) (Char.ofNat 0x10ffff)).interpret ι η = true := by
   simp only [Pred.interpret,Pred.atomValue,observeAs,Term.interpret,Observation.sort,ite_true]
   apply List.all_eq_true.mpr
   intro c _
@@ -268,7 +268,7 @@ theorem string_scalar_range (s : String) (η : ObservationEnvModel) :
   omega
 
 example (s : String) (η : ObservationEnvModel) :
-    (Pred.charactersIn (.string s) (Char.ofNat 0) (Char.ofNat 0x10ffff)).interpret η = true :=
+    (Pred.charactersIn (.string s) (Char.ofNat 0) (Char.ofNat 0x10ffff)).interpret SymbolModel.empty η = true :=
   string_scalar_range s η
 
 def byteCompareName : Comparison → PrimName
@@ -281,10 +281,10 @@ theorem byte_compare (P : Program) (B : Builtins) (Ψ : StoreTy) (η : Observati
     ∃ value, byteDelta (byteCompareName op) (comparisonTypes .byte op) [] []
         [.const (.byte a.toNat),.const (.byte b.toNat)] = some (.val (.const (.boolean value))) ∧
       HasTypeVQ P B Ψ Qempty [] [] [] (.const (.boolean value)) (.base .boolean) ∧
-      (integerComparePred op (.integer a.toNat) (.integer b.toNat)).interpret η = value := by
+      (integerComparePred op (.integer a.toNat) (.integer b.toNat)).interpret ι η = value := by
   have ha : a.toNat ≤ 255 := by have := a.toNat_lt; omega
   have hb : b.toNat ≤ 255 := by have := b.toNat_lt; omega
-  obtain ⟨v,hv,hp⟩ := integerCompare_reply η op a.toNat b.toNat
+  obtain ⟨v,hv,hp⟩ := integerCompare_reply (ι := ι) η op a.toNat b.toNat
   refine ⟨v,?_,.V_Const trivial,hp⟩
   cases op <;> simpa [byteDelta,scalarDelta,scalarArguments,scalarTypeCore,comparisonTypes,
     byteCompareName,byteDeltaAt,ha,hb] using congrArg some hv
@@ -322,9 +322,9 @@ theorem character_fromInteger_typed (P : Program) (B : Builtins) (Ψ : StoreTy)
   · exact scalarOption_typed P B Ψ .character _ _ someDecl noneDecl arity (fun _ => .V_Const trivial)
 
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) :=
-  byte_compare P B Ψ η 0 255 .lt
+  byte_compare (ι := SymbolModel.empty) P B Ψ η 0 255 .lt
 example (P : Program) (B : Builtins) (Ψ : StoreTy) (η : ObservationEnvModel) :=
-  byte_compare P B Ψ η 255 255 .eq
+  byte_compare (ι := SymbolModel.empty) P B Ψ η 255 255 .eq
 example : byteDelta "%eq" [] [] [] [.const (.byte 7),.const (.byte 7)] = none ∧
     byteDelta "%eq" [.base .byte] [] [] [.const (.byte 7),.const (.byte 7)] =
       some (.val (.const (.boolean true))) := ⟨rfl,rfl⟩

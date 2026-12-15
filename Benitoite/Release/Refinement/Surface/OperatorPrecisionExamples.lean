@@ -122,8 +122,8 @@ theorem replies :
 
 /-- NaNのgreaterが偽でも、lessOrEqualが真になるとは限らない。 -/
 theorem nan_boundary :
-    (Pred.not (.compare .float32 .gt (.float32 2143289344) (.float32 0))).interpret (fun _ => none) = true ∧
-    (Pred.compare .float32 .le (.float32 2143289344) (.float32 0)).interpret (fun _ => none) = false := by decide
+    (Pred.not (.compare .float32 .gt (.float32 2143289344) (.float32 0))).interpret SymbolModel.empty (fun _ => none) = true ∧
+    (Pred.compare .float32 .le (.float32 2143289344) (.float32 0)).interpret SymbolModel.empty (fun _ => none) = false := by decide
 
 end
 end Benitoite.Release.Refinement.Surface.OperatorPrecisionExamples

@@ -19,8 +19,8 @@ theorem ScopedValue.covers {outer inner v} (hc : RangeIx.Covers outer inner)
 mutual
   inductive ValueMeaning (P : Program) (η : ObservationEnvModel) : Ty → Val → Prop where
     | mk {a v} : ValueShapeMeaning P η a.norm.core v →
-        (∀ p ∈ a.norm.refinementPredicates, p.interpret (selfModel η v) = true) →
-        (∀ p ∈ a.carrierFacts, p.interpret (selfModel η v) = true) → ValueMeaning P η a v
+        (∀ p ∈ a.norm.refinementPredicates, p.interpret SymbolModel.empty (selfModel η v) = true) →
+        (∀ p ∈ a.carrierFacts, p.interpret SymbolModel.empty (selfModel η v) = true) → ValueMeaning P η a v
   inductive ValueShapeMeaning (P : Program) (η : ObservationEnvModel) : Ty → Val → Prop where
     | const {c} : ValueShapeMeaning P η c.type (.const c)
     | con {c ts tys args cd} : P.cons c = some cd → cd.ntys = ts.length →
@@ -70,7 +70,7 @@ theorem ValueMeaning.norm_iff (P : Program) (η : ObservationEnvModel) (a : Ty) 
       (by simpa only [Ty.carrierFacts_norm] using hc)
 
 theorem ValueMeaning.assume {P η a v} (h : ValueMeaning P η a v) :
-    ∀ p ∈ a.assume, p.interpret (selfModel η v) = true := by
+    ∀ p ∈ a.assume, p.interpret SymbolModel.empty (selfModel η v) = true := by
   intro p hp
   have ho := Ty.assume_ordinary hp
   rw [Ty.assume_eq_carrier_append ho] at hp
