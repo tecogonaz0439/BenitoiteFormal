@@ -1,11 +1,11 @@
 /-
-Faithful Lean 4 implementations of standalone Group 3 verification stages:
-- `result-annotations` (`tests/test_result_annotations.py`, all 12 cases via real `surfaceCheck`)
-- `named-accessor-range` (`tests/test_named_exchange.py:check_ranged_exports`, all 5 cases via `surfaceCheck`)
-- `refinement-plain` (`tests/test_named_exchange.py:check_plain_erasure`, via real `desugarDiff`)
-- `at-entry` & `at-runtime` (`exchange/desugar_export/check_at.py`, 22-rejection self-test + top-level array schemas + real `desugarDiff` & `surfaceCheck`)
-- `entry-acceptance` (`tests/test_entry_acceptance.py` + `check_at.py`, 15 cases + 2 controls + 4 extra accepted + 9 `rejection_surface` mutations + `changed_premise` tamper check)
-- `batch5` (`tests/test_batch5_exchange.py`, all 8 unittest suites + full `check_rust` against bundle)
+Faithful Lean 4 implementations of the standalone verification stages:
+- `result-annotations` (all 12 cases via real `surfaceCheck`)
+- `named-accessor-range` (ranged-export cases via `surfaceCheck`)
+- `refinement-plain` (plain-erasure cases via real `desugarDiff`)
+- `at-entry` & `at-runtime` (22-rejection self-test + top-level array schemas + real `desugarDiff` & `surfaceCheck`)
+- `entry-acceptance` (15 cases + 2 controls + 4 extra accepted + 9 rejection-surface mutations + a changed-premise tamper check)
+- `batch5` (all 8 suites + full Rust-output comparison against bundle)
 -/
 import Lean.Data.Json
 import Std.Data.HashSet
@@ -116,7 +116,7 @@ private def expectTypeCertError (report : Json) (label : String) : IO Unit := do
   if canonical res != canonical exp then
     throw (IO.userError s!"{label}: expected {canonical exp}, got {canonical res}")
 
-/-! ## 1. `result-annotations` (all 12 cases from `tests/test_result_annotations.py`) -/
+/-! ## 1. `result-annotations` (all 12 cases) -/
 
 private structure ResultAnnCase where
   name : String
@@ -284,7 +284,7 @@ def runResultAnnotations (surfaceCheckBin : System.FilePath) (exportsDir workDir
       ("passed", toJson caseResults.size)
     ])
 
-/-! ## 2. `named-accessor-range` (`tests/test_named_exchange.py:check_ranged_exports`, 5 cases) -/
+/-! ## 2. `named-accessor-range` (`runNamedAccessorRange`, 5 cases) -/
 
 def runNamedAccessorRange (surfaceCheckBin : System.FilePath) (exportsDir workDir : System.FilePath)
     (outReport : Option System.FilePath := none) : IO Unit := do
@@ -327,7 +327,7 @@ def runNamedAccessorRange (surfaceCheckBin : System.FilePath) (exportsDir workDi
   if let some out := outReport then
     writePretty out (Json.mkObj [("ok", Json.bool true), ("cases", Json.arr rows)])
 
-/-! ## 3. `refinement-plain` (`tests/test_named_exchange.py:check_plain_erasure`) -/
+/-! ## 3. `refinement-plain` (`runRefinementPlain`) -/
 
 def runRefinementPlain (desugarDiffBin : System.FilePath) (exportsDir workDir : System.FilePath)
     (outReport : Option System.FilePath := none) : IO Unit := do
@@ -389,7 +389,7 @@ def runRefinementPlain (desugarDiffBin : System.FilePath) (exportsDir workDir : 
   if let some out := outReport then
     writePretty out (Json.mkObj [("ok", Json.bool true), ("report", data)])
 
-/-! ## 4. `at-entry` and `at-runtime` (`exchange/desugar_export/check_at.py`) -/
+/-! ## 4. `at-entry` and `at-runtime` -/
 
 private def atPublicName : String := "Scope.checkPathInAt"
 
@@ -468,7 +468,7 @@ def checkAtPair (delta core : Json) : IO Nat := do
     throw (IO.userError "At: dedicated core differs (arguments/index/result or surrounding tree)")
   return (← occRef.get).size
 
-/-- Exact 2-index × 11-mutation = 22-rejection self-test (`check_at.py:selftest`). -/
+/-- Exact 2-index × 11-mutation = 22-rejection self-test. -/
 def runAtSelfTest : IO Nat := do
   let indices : List Json := [
     Json.mkObj [("fixed", Json.mkObj [("based", Json.mkObj [
@@ -688,9 +688,9 @@ def runAtStage (desugarDiffBin surfaceCheckBin : System.FilePath)
   if let some out := outReport then writePretty out reportObj
   IO.println s!"At check passed: {results.size} cases, {totalAtOcc} At occurrences (selfTest={selfTestRows})"
 
-/-! ## 5. `entry-acceptance` (`tests/test_entry_acceptance.py` + `check_at.py`) -/
+/-! ## 5. `entry-acceptance` -/
 
-/-- Exact Lean port of `check_at.py:rejection_surface` for all 9 rejected entry-acceptance cases. -/
+/-- Apply the rejection-surface mutations to all 9 rejected entry-acceptance cases (`applyRejectionSurface`). -/
 private def applyRejectionSurface (item : Json) (name : String) : Except String Json := do
   match item.getObjVal? "logicCertificates", item.getObjVal? "excluded" with
   | .ok (.arr lcs), .ok (.arr exs) =>
@@ -793,7 +793,7 @@ private def applyRejectionSurface (item : Json) (name : String) : Except String 
   else
     throw s!"{name}: no independent rejection surface"
 
-/-- Verify `changed_premise` tamper rejection on `argument-bare`. -/
+/-- Verify changed-premise tamper rejection on `argument-bare` (`runChangedPremiseCheck`). -/
 private def runChangedPremiseCheck (surfaceCheckBin : System.FilePath)
     (cPath bPath sPath : System.FilePath) (capturedDir outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -858,7 +858,7 @@ private def runChangedPremiseCheck (surfaceCheckBin : System.FilePath)
     throw (IO.userError s!"changed_premise failed: rc={rc}, stage={stage}, reason={reason}, stderr={err}")
   IO.println "entry-acceptance: changed_premise tamper check rejected as expected"
 
-/-- Full `entry-acceptance` stage: 15 required + 2 controls + 4 extra accepted + `changed_premise`. -/
+/-- Full `entry-acceptance` stage: 15 required + 2 controls + 4 extra accepted + the changed-premise check. -/
 def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
     (casesJsonPath controlsJsonPath : System.FilePath) (outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -981,7 +981,7 @@ def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
       results := results ++ [(name, Json.arr #[Json.str "matched", Json.null])]
       assessments := assessments ++ [(name, Json.arr (cyc.runs.map (·.assessment)))]
 
-  -- 4 EXTRA_ACCEPTED variants
+  -- 4 extra-accepted variants
   let extraAccepted : List String := [
     "mixed-lambda-bounds", "mixed-lambda-nonconstant",
     "mixed-lambda-list-parameter", "contravariant-open-range-forward"
@@ -1022,7 +1022,7 @@ def runEntryAcceptance (bins : BinPaths) (exportsDir : System.FilePath)
   writePretty (outDir / "assessments.json") (Json.mkObj assessments)
   IO.println s!"entry-acceptance: {matchedCnt} matched, {expRejCnt} expectedRejection (21/21 cases + changed_premise verified)"
 
-/-! ## 6. `batch5` (`tests/test_batch5_exchange.py`: 8 unittest suites + full `check_rust`) -/
+/-! ## 6. `batch5` (8 suites + full Rust-output comparison) -/
 
 structure SixToolBins where
   desugarDiff : System.FilePath
@@ -1111,10 +1111,10 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
   ]
   let specPath (idx : Nat) : List JStep := interpPath idx ++ [.key "parts", .idx 1, .key "formatted", .key "spec"]
 
-  -- Part 1: All 8 unittest suites from `tests/test_batch5_exchange.py`
+  -- Part 1: All 8 suites
   let mut unitChecks : Nat := 0
 
-  -- 1. test_six_entries
+  -- 1. Six entries (one per tool)
   for tool in ["desugarDiff", "builtinCheck", "coverageDiff", "coverageProgramDiff", "surfaceCheck", "surfaceCheckAll"] do
     let (rc, out, err, rep?) ← runMut s!"six-{tool}" tool baseData
     if rc != 0 then throw (IO.userError s!"batch5/test_six_entries/{tool}: rc={rc} {err} {out}")
@@ -1145,7 +1145,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
         throw (IO.userError "batch5/test_six_entries/surfaceCheckAll mismatch")
     unitChecks := unitChecks + 1
 
-  -- 2. test_invalid_specs_and_types (16 spec mutations + 6 formatted interpolation mutations)
+  -- 2. Invalid specs and types (16 spec mutations + 6 formatted interpolation mutations)
   let invalidSpecs : List (List (String × Json) × String) := [
     ([("width", toJson (0 : Nat))], "invalid format"),
     ([("width", toJson (65536 : Nat))], "invalid format"),
@@ -1196,7 +1196,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
       throw (IO.userError s!"batch5/inv-fmt-{idxN}: expected rc=2 'invalid formatted interpolation', got rc={rc} stderr='{err}'")
     idxN := idxN + 1; unitChecks := unitChecks + 1
 
-  -- 3. test_required_fields (8 spec keys + 4 part keys)
+  -- 3. Required fields (8 spec keys + 4 part keys)
   for k in ["kind", "align", "sign", "alternate", "zero", "width", "precision", "extra"] do
     let mut c := baseData["corpus"]!
     let sp ← IO.ofExcept (jGet c (specPath 0))
@@ -1224,7 +1224,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
       throw (IO.userError s!"batch5/req-part-{k}: expected rc=2, got {rc}")
     unitChecks := unitChecks + 1
 
-  -- 4. test_counts_and_direct_head (3 mutations)
+  -- 4. Counts and direct head (3 mutations)
   for tag in ["expression", "converter", "indirect"] do
     let mut c := baseData["corpus"]!
     let (p, val, expSub) :=
@@ -1237,7 +1237,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
       throw (IO.userError s!"batch5/head-{tag}: expected rc=2 '{expSub}', got rc={rc} stderr='{err}'")
     unitChecks := unitChecks + 1
 
-  -- 5. test_formatted_head_identity_and_membership (5 mutations on fn:500)
+  -- 5. Formatted head identity and membership (5 mutations on fn:500)
   for tag in ["wrong-type", "alias", "function", "type-argument", "missing"] do
     let mut m := baseData
     if tag == "missing" then
@@ -1265,7 +1265,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
       throw (IO.userError s!"batch5/fmt-id-{tag}: expected rc=2 '{expSub}', got rc={rc} stderr='{err}'")
     unitChecks := unitChecks + 1
 
-  -- 6. test_format_builtin_references (8 mutations)
+  -- 6. Format builtin references (8 mutations)
   let builtinRefCases : List (String × Json × String) := [
     ("name", Json.str "%Format.Unit", "unknown builtin catalog key: %Format.Unit"),
     ("kind", Json.str "operation", "builtin reference kind mismatch: %Format.Integer"),
@@ -1286,7 +1286,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
       throw (IO.userError s!"batch5/bref-{field}: expected rc=2 '{reason}', got rc={rc} stderr='{err}'")
     unitChecks := unitChecks + 1
 
-  -- 7. test_old_versions_are_rejected (every tool × every role × all old versions)
+  -- 7. Old versions are rejected (every tool × every role × all old versions)
   let toolRoles : List (String × List String) := [
     ("desugarDiff", ["corpus", "builtins", "stdlib"]),
     ("builtinCheck", ["corpus", "builtins", "stdlib"]),
@@ -1315,7 +1315,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
           throw (IO.userError s!"batch5/oldver-{tool}-{role}-{ver}: expected rc=2 'version', got rc={rc} stderr='{err}'")
         unitChecks := unitChecks + 1
 
-  -- 8. test_catalog_identity_and_required_fields (6 + 3 = 9 mutations)
+  -- 8. Catalog identity and required fields (6 + 3 = 9 mutations)
   for role in ["corpus", "builtins", "stdlib"] do
     let d := baseData[role]!
     let dBad ← IO.ofExcept (jSet d [.key "standardTable", .key "digest"] (Json.str (String.ofList (List.replicate 64 '0'))))
@@ -1340,7 +1340,7 @@ def runBatch5 (formalRoot : System.FilePath) (bins : SixToolBins)
 
   IO.println s!"batch5 unit tests: {unitChecks} real-binary assertions passed"
 
-  -- Part 2: `check_rust` against `rustDir`
+  -- Part 2: Rust-output comparison against `rustDir`
   let mut rustData : Std.HashMap String Json := {}
   for r in roleNames do
     let doc ← readFileStrict (rustDir / s!"{r}.json")

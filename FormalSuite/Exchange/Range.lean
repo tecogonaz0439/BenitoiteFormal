@@ -1,7 +1,5 @@
 /-
-Full range real-source, rejection, budget-sources, and known-differences verifier
-(replaces `test_range_sources.py`, `test_range_rejections.py`,
-`test_range_budget_sources.py`, and `test_range_known_differences.py`).
+Full range real-source, rejection, budget-sources, and known-differences verifier.
 
 Runs all Lean checks in-process via `Harness` and invokes Rust `benitoite` CLI via `Process`.
 -/
@@ -48,7 +46,7 @@ def verifyKnownDifferenceManifest (roots : FormalCore.Repo.Roots.RepoRoots) : IO
   return files.size
 
 /--
-Exact port of `tests/test_range_known_differences.py`:
+Known-differences verification:
 - Verifies `manifest.json` SHA-256 of every `.bnt`
 - Runs `benitoite check --report=json` on every case in `expected.json`
 - Asserts exact `exitCode == case.status`, exact error `codes == case.codes`,
@@ -107,10 +105,10 @@ def checkKnownDifferences (roots : FormalCore.Repo.Roots.RepoRoots) (cliExe : Sy
   return { ok := mismatched == 0, matched, mismatched, detail := firstErr }
 
 /--
-Exact port of `tests/test_range_budget_sources.py`:
+Range-budget verification:
 Validates `range-budget` exports against `Benitoite/crates/benitoite/tests/desugar_export/range-budget/expected.json`,
 checking Rust `calls`/`numberingComplete`/`finalStop`/`auxiliaryFirstStopActual`, non-Top range positivity,
-`desugarDiff`, `builtinCheck`, `surfaceCheck` cover key/reason + `scopeRuns` parity, and `surfaceCheckAll`.
+`desugarDiff`, `builtinCheck`, `surfaceCheck` cover key/reason + `scopeRuns` agreement, and `surfaceCheckAll`.
 -/
 def checkRangeBudgetSources (env : SuiteEnv) (budgetDir outDir : System.FilePath) : IO CheckOutcome := do
   let expPath := env.roots.processor / "crates" / "benitoite-cli" / "tests" / "desugar_export" / "range-budget" / "expected.json"
@@ -178,7 +176,7 @@ def checkRangeBudgetSources (env : SuiteEnv) (budgetDir outDir : System.FilePath
     let fnKey := match defNm.splitOn "(" with
       | _ :: tail :: _ => if tail.endsWith ")" then (tail.dropEnd 1).toString else defNm
       | _ => defNm
-    -- Run `surfaceCheck` on the stripped corpus to check exact `cover` and `scopeRuns` parity with `rust.json`
+    -- Run `surfaceCheck` on the stripped corpus to check exact `cover` and `scopeRuns` agreement with `rust.json`
     let caseOut := outDir / s!"budget-{nm}"
     IO.FS.createDirAll caseOut
     let strippedPath := caseOut / "corpus-without-candidates.json"
@@ -212,7 +210,7 @@ def checkRangeBudgetSources (env : SuiteEnv) (budgetDir outDir : System.FilePath
   return { ok := mismatched == 0, matched, mismatched, detail := firstErr }
 
 /--
-Exact port of `tests/test_range_rejections.py` for exported `range-rejections/` bundles:
+Verification of exported `range-rejections/` bundles:
 Checks `nonTopRanges`, `desugarDiff`, `surfaceCheckAll`, `surfaceCheck` exact `cover`/`error`
 reason & path, Rust diagnostic codes, and `effect-top-exceeded-provenance.json`.
 -/

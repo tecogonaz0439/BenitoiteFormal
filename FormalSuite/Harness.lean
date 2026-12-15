@@ -232,7 +232,7 @@ private def runWithWallTimeout (exe : System.FilePath) (args : Array String) (ti
   }
 
 /--
-Per-case coverage comparison matching `formal_plan.py::_compare_shard` for `coverage` and
+Per-case coverage comparison for `coverage` and
 `coverage-views`: splits `cases` into single-case corpora (updating `randomCases` / `boundaryCases`
 according to `future/random/` vs `random/`), invokes the real compiled `coverageDiff` binary for
 each case with a per-case wall timeout, and verifies
@@ -467,6 +467,27 @@ def runCliSmoke (roots : RepoRoots) : IO UInt32 := do
     let r ← runSimple { cmd := exe.toString, args := #[] }
     if r.exitCode != 2 then
       throw (IO.userError s!"cli-smoke: {tool} with empty args returned exit {r.exitCode}, expected 2")
+  -- `batch5` without `--formal-root` defaults to the resolved formal root, so the
+  -- first missing required option it reports is `--rust-dir`, not `--formal-root`;
+  -- and a non-numeric `--jobs` is an error, never a silent default.
+  let suiteExe := binDir / "formalSuite"
+  let cliCases : List (List String × String) := [
+    (["batch5"], "--rust-dir"),
+    (["interval", "--output", "/nonexistent-interval-out", "--jobs", "abc"], "--jobs")
+  ]
+  for (cliArgs, needle) in cliCases do
+    let r ← runSimple {
+      cmd := suiteExe.toString
+      args := cliArgs.toArray
+      cwd := some roots.formal
+      env := #[
+        ("BENITOITE_REPO", some roots.processor.toString),
+        ("BENITOITE_FORMAL_REPO", some roots.formal.toString)
+      ]
+    }
+    if r.exitCode != 2 || (r.stderr.splitOn needle).length <= 1 then
+      throw (IO.userError
+        s!"cli-smoke: formalSuite {cliArgs} expected exit 2 mentioning '{needle}', got exit={r.exitCode} stderr={r.stderr}")
   -- Run 1 end-to-end positive invocation on tests/batch3-exchange via real binaries
   let b3 := roots.formal / "tests" / "batch3-exchange"
   let tmp ← workspaceTmpDir roots "cli-smoke"

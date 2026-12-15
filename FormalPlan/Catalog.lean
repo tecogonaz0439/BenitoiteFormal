@@ -149,7 +149,7 @@ def certScanInputs : List String := [
   "Benitoite/Release/Refinement/Surface/CertificateDraftInfer.lean"
 ]
 
-/-- Export stages matching `tamura` (`scripts/check/formal_plan.py`) workspace package/test/env layout. -/
+/-- Export stages: processor workspace package/test/env layout. -/
 def exportStages : List StageSpec := [
   { name := "coverage-export", category := "export",
     usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
@@ -670,7 +670,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cmdTemplate := "$SUITE",
     argsTemplate := ["list-value-length", "--cli", "$CLI", "--output-dir", "$OUT"],
     cwdRole := "sandbox" },
-  -- Ported independent exchange stages (Group 1, all 8 stages; reads exclusively from $SANDBOX):
+  -- Independent exchange stages (all 8 stages; reads exclusively from $SANDBOX):
   { name := "width-independent", category := "full-compare",
     dependsOn := ["build-formalSuite", "build-desugarDiff", "build-builtinCheck", "build-surfaceCheck", "build-surfaceCheckAll"],
     requiredLeanBins := [binFormalSuite, binDesugarDiff, binBuiltinCheck, binSurfaceCheck, binSurfaceCheckAll],
@@ -793,7 +793,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
         "--output", "$OUT"
       ]
       cwdRole := "sandbox" }) ++
-  -- Ported Group 4 standard bundle certificate stages (10 stages)
+  -- Standard bundle certificate stages (10 stages)
   (([1, 2, 3, 4, 5, 6, 7, 8].map fun n => (s!"standard-check-{n}", "check", toString n)) ++ [
     ("standard-list-contrast-3", "list-contrast", "3"),
     ("standard-refinement-contrast-4", "refinement-contrast", "4")
@@ -819,7 +819,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
         "$SANDBOX/standard-bodies/standard-bodies-operators.json"
       ]
       cwdRole := "formal" }) ++ [
-  -- Ported Group 4 range, budget, and proof stages
+  -- Range, budget, and proof stages
   { name := "range-known-differences", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-cli"],
     requiredLeanBins := [binFormalSuite],
@@ -1088,10 +1088,10 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
 ]
 
 /--
-Per-input diagnostic program shard stages (matching Python's `_COMPARISON_TOOLS` for programs).
-Python's `full` profile (`_full_stages`) uses `program-desugar`, `program-builtins`, and
+Per-input diagnostic program shard stages.
+The `full` profile uses `program-desugar`, `program-builtins`, and
 `program-coverage` as full-corpus gates rather than running unfiltered per-input shards on
-excluded/outside/empty rows; these stages remain available for targeted local runs and parity checks.
+excluded/outside/empty rows; these stages remain available for targeted local runs.
 -/
 def localComparisonStages : List StageSpec := [
   { name := "desugar", category := "local-compare", memoryClass := .high,

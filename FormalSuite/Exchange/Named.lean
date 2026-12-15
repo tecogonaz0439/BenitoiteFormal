@@ -1,14 +1,13 @@
 /-
-Unified single-pass named/batch3/failure/at/named-final verifier (replaces `check_named.py`,
-`check_batch3.py`, `check_failure.py`, `check_at.py`, `at_mutations.py`, and `test_named_final.py`).
+Unified single-pass named/batch3/failure/at/named-final verifier.
 
 Implements:
 - Full `applyAtMutation` (`replaceTop`, `replaceTopIx`, `replaceTopPath`, `alias`, `clauseArgument`,
-  `legacyRelative`, `atPattern` — exact port of `scripts/check/at_mutations.py`)
+  `legacyRelative`, `atPattern`)
 - Typed `AtDelta.core_agrees` correspondence (`dedicatedAtCore` + `verifyAtPair` + self-test)
 - Strict `checkAtDirectory` (fails on any `verifyAtPair` mismatch, tests `withE.o` `File.Writer`
   negative mutation, and runs counterpart mutations when declared)
-- `checkFailureDir` (exact port of `exchange/desugar_export/check_failure.py`: manifest counts,
+- `checkFailureDir` (manifest counts,
   `Fail`/`NoFail` headers, `failure-nofail-rejected.bnt` diff, semantic `NoFail` violation with
   exact reason/path, and `NoFail signature mismatch` rejection)
 - `checkNamedRanges` & `checkNamedFinal` + single-pass P1-scope/desugar/builtins/coverage checks.
@@ -32,7 +31,7 @@ open FormalSuite.Harness
 open FormalSuite.Exchange.P1Scope
 
 -- ============================================================================
--- 1. Full `at_mutations.py` port (`applyAtMutation`)
+-- 1. Full port (`applyAtMutation`)
 -- ============================================================================
 
 private def fixedTopJson : Json := Json.mkObj [("fixed", toJson "top")]
@@ -173,7 +172,7 @@ private def firstInputName (corpus : Json) (fallback : String) : String :=
   | _ => fallback
 
 /--
-Apply a declarative `at_mutations.py` mutation spec (`replaceTop`, `replaceTopIx`,
+Apply a declarative mutation spec (`replaceTop`, `replaceTopIx`,
 `replaceTopPath`, `alias`, `clauseArgument`, `legacyRelative`, `atPattern`) to a corpus JSON.
 -/
 def applyAtMutation (corpus mutation : Json) : Except String Json := do
@@ -234,7 +233,7 @@ def applyAtMutation (corpus mutation : Json) : Except String Json := do
   return corpus.setObjVal! "inputs" (.arr (inputs.set! 0 inp0'))
 
 -- ============================================================================
--- 2. Typed `AtDelta.core_agrees` correspondence (`check_at.py`)
+-- 2. Typed `AtDelta.core_agrees` correspondence
 -- ============================================================================
 
 partial def dedicatedAtCore (j : Json) : Except String Json :=
@@ -284,7 +283,7 @@ def verifyAtPair (deltaCore dedicatedCore : Json) : Except String Unit := do
   if canonical expected != canonical dedicatedCore then
     throw "AtDelta correspondence mismatch between delta core and dedicated checkAt core"
 
-/-- Built-in self-test for `AtDelta` correspondence & `applyAtMutation` (`check_at.py --self-test` + `at_mutations.py`). -/
+/-- Built-in self-test for `AtDelta` correspondence & `applyAtMutation`. -/
 def runAtCorrespondenceSelfTest : IO Nat := do
   let mut checks : Nat := 0
   let ix := Json.mkObj [("fixed", Json.mkObj [("based", Json.mkObj [("base", toJson "root")])])]
@@ -354,14 +353,14 @@ def runAtCorrespondenceSelfTest : IO Nat := do
   checks := checks + 1
   return checks
 
-/-- Verify fixed non-Top range occurrences (`check_named.py:check_named_ranges`). -/
+/-- Verify fixed non-Top range occurrences. -/
 def checkNamedRanges (corpusWithoutCandidates : Json) (expectedCount : Nat) : Except String Nat := do
   let actual := countNonTopRanges corpusWithoutCandidates
   if actual != expectedCount then
     throw s!"non-Top occurrences {actual}, expected {expectedCount}"
   return actual
 
-/-- Verify `withE.o` resource-name negative mutation (`check_at.py:check_resource_name`). -/
+/-- Verify `withE.o` resource-name negative mutation (`mutateWithEO`). -/
 private partial def mutateWithEO (j : Json) (newVal : String) : (Json × Bool) :=
   match j with
   | .arr xs =>
@@ -380,7 +379,7 @@ private partial def mutateWithEO (j : Json) (newVal : String) : (Json × Bool) :
   | other => (other, false)
 
 /--
-Strict `check_at.py` directory verifier:
+Strict directory verifier:
 - Checks `desugarDiff` in-process on every case
 - Strictly verifies `verifyAtPair` on every `at-core.json` / `delta` core (NEVER swallows mismatches!)
 - Verifies `withE.o` `File.Writer` negative mutation when `withE` is present
@@ -475,11 +474,11 @@ def checkAtDirectory (env : SuiteEnv) (atDir : System.FilePath) : IO CheckOutcom
   return { ok := mismatched == 0, matched, mismatched, detail := firstErr }
 
 -- ============================================================================
--- 3. `check_failure.py` exact port (`checkFailureDir`)
+-- 3. exact port (`checkFailureDir`)
 -- ============================================================================
 
 /--
-Verify `batch2Failure` real-source export directory (replaces `exchange/desugar_export/check_failure.py`):
+Verify `batch2Failure` real-source export directory:
 - Verifies definition counts against `exchange/desugar_export/exchange-manifest.json:batch2Failure`
 - Verifies `Fail` / `NoFail` header & coverage invariants
 - Verifies `failure-nofail-rejected.bnt` source diff
@@ -558,7 +557,7 @@ def checkFailureDir (env : SuiteEnv) (rustDir : System.FilePath) : IO CheckOutco
       return { ok := false, mismatched := 1, detail := s!"unexpected error for NoFail mismatch: {e}" }
   return { ok := true, matched := inputs.size + 2, detail := "batch2Failure verified (positive + NoFail semantic & signature negatives)" }
 
-/-- Verify a batch3 export directory in-process across all 6 Lean checkers (replaces `check_batch3.py`). -/
+/-- Verify a batch3 export directory in-process across all 6 Lean checkers. -/
 def checkBatch3Dir (env : SuiteEnv) (rustDir : System.FilePath) : IO CheckOutcome := do
   let b ← loadFixtureBundle rustDir
   let rDes ← IO.ofExcept (checkDesugar env b.corpus b.builtins b.stdlib)

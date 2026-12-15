@@ -1,8 +1,8 @@
 /-
 Two-repository root resolution (BenitoiteFormal + Benitoite processor),
 canonical relative path validation, symlink rejection, and path redaction.
-Matches `tamura/scripts/check/repo_roots.py` for the split workspace layout
-(`crates/benitoite-cli/Cargo.toml`).
+Resolves the split workspace layout (`crates/benitoite-cli/Cargo.toml` in the
+processor tree).
 -/
 import Lean.Data.Json
 
@@ -172,8 +172,7 @@ def redactRepositoryPaths (formal processor : System.FilePath) (text : String)
 def redactPaths (roots : RepoRoots) (text : String) : String :=
   redactRepositoryPaths roots.formal roots.processor text
 
-/-- Single source of truth for exchange document format versions,
-    kept in lockstep with `scripts/check/formal_plan.py::_DOCUMENT_VERSIONS`. -/
+/-- Single source of truth for exchange document format versions. -/
 def exchangeDocumentVersions : List (String × Nat) := [
   ("corpus", 21),
   ("table", 10),

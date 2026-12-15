@@ -3,8 +3,6 @@ Lightweight finalization (`finalize`), constant-memory streaming verification (`
 and run comparison (`compareRuns`).
 - Content-addressed `--final` verifies completeness, artifact hashes, zero P1 violations,
   and valid expectations while allowing verified CAS hits (unless `--fresh` is requested).
-- `semanticEntryKey` keys proof entries semantically (class + target + canonical method/def name)
-  instead of unstable compiler-assigned `impl:<id>` numbers.
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
@@ -28,31 +26,6 @@ open FormalCore.Sys.Fs
 open FormalPlan.Types
 open FormalPlan.Cas
 open FormalPlan.Catalog
-
-/-- Normalize compiler-assigned `impl:<digits>` entry names to semantic keys when metadata is present. -/
-def semanticEntryKey (entry : String) (meta? : Option Json := none) : String :=
-  if entry.startsWith "impl:" then
-    match meta? with
-    | some m =>
-      let cls := (m.getObjValAs? String "class").toOption.getD ""
-      let tgt := (m.getObjValAs? String "target").toOption.getD ""
-      let meth := (m.getObjValAs? String "method").toOption.getD ""
-      if !cls.isEmpty || !tgt.isEmpty then
-        s!"impl-semantic:{cls}[{tgt}].{meth}"
-      else entry
-    | none => entry
-  else entry
-
-structure ProofCompareReport where
-  schemaVersion : Nat := 2
-  provedLost : Array String := #[]
-  proofUsageDiff : Array String := #[]
-  rejectedNew : Array String := #[]
-  p1ViolationsNew : Array String := #[]
-  leftTotal : Nat := 0
-  rightTotal : Nat := 0
-  passed : Bool := true
-  deriving BEq, Repr, ToJson, FromJson
 
 /-- Render a concise human-readable Markdown summary of a `RunManifest`. -/
 def renderMarkdown (m : RunManifest) : String := Id.run do
@@ -472,7 +445,6 @@ structure RunCompareSummary where
   onlyLeft : Array String := #[]
   onlyRight : Array String := #[]
   totalsEqual : Bool := true
-  proofReport : Option ProofCompareReport := none
   passed : Bool := true
   deriving BEq, ToJson, FromJson
 

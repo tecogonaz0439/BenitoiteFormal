@@ -1,8 +1,8 @@
 /-
-Group 4 range & budget full-comparison stages:
-1. `range-known-differences` (exact port of `tests/test_range_known_differences.py`)
-2. `range-budget` (exact port of `tests/test_range_budget_sources.py`)
-3. `budget-whole-inner` (exact port of `scripts/check/formal_plan.py` whole-budget runner,
+Range & budget full-comparison stages:
+1. `range-known-differences`
+2. `range-budget`
+3. `budget-whole-inner` (exact port of whole-budget runner,
    including `formal-surface-expectations.json` row verification and approved timeout handling)
 -/
 import Lean.Data.Json
@@ -42,7 +42,7 @@ private def redactLog (roots : RepoRoots) (s : String) : IO String := do
     if !h.isEmpty then return r1.replace h "<home>" else return r1
   | none => return r1
 
-/-- Recursively replace every `"candidates"` object property with `[]` (matching `check_named.without_candidates`). -/
+/-- Recursively replace every `"candidates"` object property with `[]`. -/
 partial def stripCandidates : Json → Json
   | .arr xs => .arr (xs.map stripCandidates)
   | .obj kvs =>
@@ -52,7 +52,7 @@ partial def stripCandidates : Json → Json
     Json.mkObj pairs
   | other => other
 
-/-- Count non-Top range occurrences outside `"candidates"` (matching `check_named.non_top_ranges`). -/
+/-- Count non-Top range occurrences outside `"candidates"`. -/
 partial def countNonTopRanges (j : Json) : Nat :=
   let topRangeCanon := canonical (Json.mkObj [("fixed", Json.str "top")])
   let rec go : Json → Nat
@@ -101,7 +101,7 @@ private def extractFnKey (defName : String) : Except String String := do
 /-! ## 1. `range-known-differences` -/
 
 /--
-Exact port of `tests/test_range_known_differences.py`:
+Range known-differences verification:
 - Verifies SHA-256 of every file listed in `tests/range-known-differences/manifest.json`
 - Runs `<cli> check --report=json <case.file>` for every case in `expected.json`
 - Verifies exact exit code, error diagnostic code list, and exclusion counts `{"E0711": 1, "leanStringPrecision": 1}`
@@ -185,7 +185,7 @@ def runRangeKnownDifferences (roots : RepoRoots) (formalRoot cliExe outDir : Sys
 /-! ## 2. `range-budget` -/
 
 /--
-Exact port of `tests/test_range_budget_sources.py`:
+Range budget verification:
 - Verifies `manifest.json` input names match `expected.json` case names
 - Strictly requires `auxiliaryFirstStopMatches`, `auxiliaryFirstStopExpected`, `auxiliaryFirstStopActual`,
   `calls`, `numberingComplete`, `finalStop` (no silent fallback on missing fields)
@@ -376,7 +376,7 @@ def runRangeBudget (roots : RepoRoots) (rustDir expectedPath outDir : System.Fil
 
 /-! ## 3. `budget-whole-inner` (pure helpers + full approval-checked stage) -/
 
-/-- Exact pure port of `formal_plan.py:_scope_runs_match`. -/
+/-- Exact pure port of `scopeRunsMatch`. -/
 def scopeRunsMatch (report observed : Json) (defKey : String) : Bool :=
   match report.getObjVal? "scopeRuns", observed.getObjVal? "budget" with
   | .ok (.arr leanScopeRuns), .ok (.arr obsBudget) =>
@@ -438,7 +438,7 @@ def budgetWholeRowKey : Json :=
   ]
 
 /--
-Exact pure port of `formal_plan.py:_budget_whole_row`:
+Exact pure port of `buildBudgetWholeRow`:
 Derives `comparison`, `reason`, `rust`, `lean` (including `lean.code` solely from observation),
 and `witnesses` from the actual process exit, wall time, optional `surface.json`, and approval rows.
 -/
@@ -511,7 +511,7 @@ def buildBudgetWholeRow (expectedRows : Array Json) (observed : Json)
   ]
   return (row, defKey?)
 
-/-- Exact pure port of `formal_plan.py:_budget_part_status` + `_comparison_exit`. -/
+/-- Budget-whole gate status and comparison exit (`evaluateBudgetWholeGate`). -/
 def evaluateBudgetWholeGate (expectedRows : Array Json) (row : Json) (procExit : BudgetProcessExit)
     (inventoryPaths : Std.HashSet String) : Except String ComparisonCounts := do
   let cmp ← reqStr row "comparison" "budget row"
@@ -528,15 +528,15 @@ def evaluateBudgetWholeGate (expectedRows : Array Json) (row : Json) (procExit :
   return counts
 
 /--
-Exact port of `scripts/check/formal_plan.py` `_budget_whole_part` + `_budget_whole_row` +
-`_budget_part_status` + `_comparison_exit`:
+Budget-whole-inner stage (`runBudgetWholeInner`), built on `buildBudgetWholeRow` +
+`evaluateBudgetWholeGate`:
 - Verifies all 5 source files in `whole-budget/source/source-artifacts.json`
 - Verifies `whole-budget/at-entry/rust-observed.json` diagnostic (`Some(E0519)`, `whole`/`operations`, default limits)
 - Validates all 3 exchange documents with `Expectations.validateExchangeTriple` (versions, unique aligned keys,
   equal `standardTable`, body limits) and checks default `scopeAcceptance.limits`
 - Loads and validates `formal-surface-expectations.json` for `budget-whole-inner`
 - Runs `surfaceCheck` with `timeoutSec`, builds row purely from observation (including approved timeout path),
-  and enforces `evaluateBudgetWholeGate` (`_rows` + `_compared_part` + `_budget_part_status`)
+  and enforces `evaluateBudgetWholeGate` (the comparison-row and budget-part checks)
 - Writes `budget-whole-inner.json`.
 -/
 def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath outDir : System.FilePath)
@@ -595,7 +595,7 @@ def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath out
     (item.getObjValAs? String "resource").toOption == some "operations"
   if !hasWholeOps then
     throw (IO.userError "budget-whole-inner: Rust diagnostic budget missing whole/operations")
-  -- 3. Full `_exchange_inputs` validation + default limits + mutation
+  -- 3. Full `validateExchangeTriple` validation + default limits + mutation
   let caseDir := atEntryDir / "budget-whole-inner"
   let cPath := caseDir / "named-programs-corpus.json"
   let bPath := caseDir / "named-programs-builtins.json"
@@ -634,7 +634,7 @@ def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath out
   let (row, defKey?) ← IO.ofExcept (buildBudgetWholeRow expectedRows observed procExit (elapsedMs * 1000000) timeoutSec "surfaceCheck.log" surfaceDoc? surfaceWit?)
   let mut inv : Std.HashSet String := Std.HashSet.ofList ["surfaceCheck.log"]
   if surfaceDoc?.isSome then inv := inv.insert "surface.json"
-  -- 5. Enforce `_rows` + `_compared_part` + `_budget_part_status` against formal-surface-expectations.json
+  -- 5. Enforce the comparison-row and budget-part checks against formal-surface-expectations.json
   let gateRes := evaluateBudgetWholeGate expectedRows row procExit inv
   let rustObj := (row.getObjVal? "rust").toOption.getD Json.null
   let leanObj := (row.getObjVal? "lean").toOption.getD Json.null

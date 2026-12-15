@@ -4,7 +4,7 @@
 
 処理系のリポジトリ [Benitoite](https://github.com/tecogonaz0439/Benitoite) の形式検証の段階 2（主定理を扱う段階）の Lean 4 のプロジェクトと、処理系との全比較の道具を置くリポジトリである。Benitoite と並べて開発し、同じ版の番号のタグを付ける。配布物は作らない。このリポジトリの構成は下の「構成」に、エージェント向けの作業の決まりは [AGENTS.md](AGENTS.md) にある。
 
-設計書 [Core calculus and desugaring](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/01-spec/01-12-core-calculus.md) の規則を Lean で定義し、篩付きの核 `Benitoite.Release.Refinement` と篩付きの表層 `Benitoite.Release.Refinement.Surface` について、性質 1〜3・対象健全性・網羅性の判定・検査器と受理の健全性を証明する。規範とする判断と主定理はこの2つの名前空間に置く。旧 `Benitoite.Release` と旧 `Benitoite.Surface` のモジュールは、篩付きの核への埋め込みの定義域、共有の定義とその依存、区間の入力の構文に限る（[07-04「Correspondence with 01-12」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#01-12-との対応)）。対象、進め方、仮定、01-12 との対応は 07-04 で定める。設計書は処理系のリポジトリの英語版を正とする。形式化した規則はここの Lean の定義を正とし、01-12 の規則はその写しである。形式化した規則を変えるときは、Lean の定義と 01-12 の写しを同じ変更で直し、`lake build` が `sorry` なしで通ることを確かめる。処理系の判定と型検査の出力をこれらと比べる（段階 E）。
+設計書 [Core calculus and desugaring](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/01-spec/01-12-core-calculus.md) の規則を Lean で定義し、篩付きの核 `Benitoite.Release.Refinement` と篩付きの表層 `Benitoite.Release.Refinement.Surface` について、性質 1〜3・対象健全性・網羅性の判定・検査器と受理の健全性を証明する。規範とする判断と主定理はこの2つの名前空間に置く。旧 `Benitoite.Release` と旧 `Benitoite.Surface` のモジュールは、篩付きの核への埋め込みの定義域、共有の定義とその依存、区間の入力の構文に限る（[07-04「Correspondence with 01-12」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#01-12-との対応)）。対象、進め方、仮定、01-12 との対応は 07-04 で定める。設計書は処理系のリポジトリの英語版を正とする。形式化した規則はここの Lean の定義を正とし、01-12 の規則はその写しである。形式化した規則を変えるときは、Lean の定義と 01-12 の写しを同じ変更で直し、`formalPlan check-build`（`lake build` を走らせて `sorry` を拒む）が通ることを確かめる。処理系の判定と型検査の出力をこれらと比べる（段階 E）。
 
 2つのリポジトリは、同じ親のディレクトリの下に並べて置く。このリポジトリを clone した後、このリポジトリの根で次を走らせ、処理系を同じ版のタグで用意する。
 
@@ -25,42 +25,49 @@ git -C ../Benitoite checkout v0.0.15
 
 ## 必要なもの
 
-局所の検査のうち、処理系の作業ツリーを要しないもの（`lean` の単位、既定の `lake build`、公理の監査）には次が要る。
+局所の検査のうち、処理系の作業ツリーを要しないもの（`lean` の単位、既定の `lake build`、公理の監査）に必要なものは次のとおりである。
 
-- Lean 4.34.1（`lean-toolchain` で固定する）。ツールチェーンは elan が導入する。
-- `sha256sum`（GNU coreutils の形の出力）。既定の `lake build` が標準カタログの指紋を照合するのに使う（[Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)）。
-- `git`、Bash 3.2 以上、Python 3.9 以上。Python は `Path.is_relative_to` を使うため 3.9 以上を要する。
-- Lean のプロセスごとに 12 GiB のメモリの上限を付ける（`lakefile.toml` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行させない。メモリが 12 GiB 以上空いている機械で走らせる。
+- Lean 4.34.1（`lean-toolchain` で固定する）。toolchain は elan が入れる。
+- `sha256sum`（GNU coreutils 形式の出力）。既定の `lake build` は、標準カタログの指紋の照合に使う（[Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)）。
+- `git`。
+- Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.toml` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。
 
-`python`・`headings`・`shared` の単位には処理系の作業ツリー（同じ版のタグ）が要る。`BENITOITE_REPO` で指定する。
+証拠と共有入力の検査、および全比較には、処理系の作業ツリー（同じ版のタグ）が要る。`BENITOITE_REPO` で指定する。
 
-全比較にだけ要るものは次のとおりである。
+全比較だけに必要なものは次のとおりである。
 
-- Rust のツールチェーン（`cargo`、`rustc`）と feature `formal-exchange`。
-- Linux では `systemd-run --user --scope`（ssh の先でも利用者の systemd とその DBus に届くこと）。macOS では `ps` による見張りを全比較が自分で行う（別の道具は要らない）。
-- `awk`。証明の公理の一覧の照合に使う。
-- 複数機に分けた場合で約 1 時間（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)）。
+- Rust toolchain（`cargo`・`rustc`）と `formal-exchange` の feature。
+- Linux では `systemd-run --user --scope`（ssh からでも利用者の systemd と DBus に届くこと）。macOS では全比較自身が `ps` で監視する（別の道具は要らない）。
 
 ## 検査
 
+局所の検査は直接の命令で走らせる。先に実行ファイルをビルドする（`lake build` は `.lake/build/bin/` に作る）。
+
 ```sh
-scripts/check.sh --only lean
+lake build
+./.lake/build/bin/formalPlan check-build
+./.lake/build/bin/formalPlan check-inputs evidence
+./.lake/build/bin/formalPlan check-inputs shared
+./.lake/build/bin/formalPlan self-test
+./.lake/build/bin/formalSuite test-all
 ```
 
-`lake build` は、証明を省いた箇所（`sorry`）を警告として示す。`scripts/check.sh` の `lean` は、この既定ビルドと `sorry` の拒否だけを行う。Rust との接続を含む全比較は、下の「全比較」で行う。
-
-`scripts/check.sh` は次の単位を持つ。`--only lean,python,headings,shared` の形で選べる。省略するとすべて走らせる。
-
-| 単位 | 中身 | 処理系の作業ツリー |
+| 検査 | 内容 | 処理系の作業ツリー |
 |---|---|---|
-| `lean` | 既定の `lake build` と `sorry` の拒否 | 要らない |
-| `python` | 全比較の道具の自己検査（`test_formal_policy.py`）、Python の構文検査、表層の期待値の証拠の指紋の照合 | 要る |
-| `headings` | このリポジトリの Lean・Python・文書から処理系の設計書の見出しへの参照の照合（処理系の英語版の設計書を読む） | 要る |
-| `shared` | 共有の写しのバイトの一致 | 要る |
+| `formalPlan check-build` | `lake build` で、証明を省いた箇所（`sorry`）を拒む。キャッシュしたビルドの記録から再表示された警告も拒否する。全比較の `lean-build` の段と同じ関門（`verifyLeanBuildOutput`）を使うが、対象が違う。`check-build` は既定の対象のうち走っている `formalPlan` 実行ファイルだけを外し（代わりに `FormalPlan` ライブラリを作る）。実行ファイル自体を作り直すときは、先に `lake build` を走らせる | 要らない |
+| `formalPlan check-inputs evidence` | 表層の期待値の証拠と承認の決定の、実質的な事実の照合（状態、診断のコードと位置、mode など、各行が依る事実。文言と help は比べない） | 要る |
+| `formalPlan check-inputs shared` | 共有の写しのバイト一致 | 要る |
+| `formalPlan input-mutation-test --bundle <束> --work <作業> [--store <保管所>] [--cargo-target <Cargo の出力先>] [--staged <上流の報告>] [--only <段>]...` | 8つの段への9種の書き換え（`certificate-scan`、`proof-recheck`、`range-sources`、`surface-all`、`named-final`（2種）、`interval-collect`、`interval`、`interval-manifest`）の入力の改ざんの試験。各段を、書き換え前の写しで対照として走らせ、書き換えた写しで登録した理由で失敗することを確かめる。写した実物の入力は対照の前にハッシュを取り、書き換え後の実行の後に変わっていないことを確かめる。`named-final` の書き換えには `--staged`（上流の段の報告）が要る | 要る。準備した束も要る |
+| `formalPlan self-test` | 全比較の道具の自己検査（内容アドレスの保管所、課題の鍵とその無効化、ビルドとプロセスの上限（OOM の守りを含む）、公理の監査、証拠の実質的な事実の検査（`check-inputs evidence`）） | 一部の群で要る |
+| `formalSuite test-all` | 独立入力の交換・区間・証明・雑多な試験と CLI の煙試験 | 一部の群で要る |
 
-`python`・`headings`・`shared` は処理系の作業ツリーを要する。Lean を変えない作業（文書・Python・シェルだけ）では `--only python,headings,shared` を走らせる。`lean` の単位は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。全比較の出力先と保存物は、下の「全比較」の「実行と出力」に書く。
+`input-mutation-test` には、処理系の CLI と証明の solver（`answer_proof_queries`）が事前にビルドされていることも要る。置き場は `--cargo-target`（または `CARGO_TARGET_DIR`、`--store`）の下であり、`formalPlan prepare` が作る。`named-final` の2種の書き換えでは、`--staged <dir>` に上流の段の報告が次の並びで入っていなければならない。`desugar/p1-scope`（`program-desugar` から）、`desugar/surface-check/shards`（`surface-all` から）、および単独の報告 `desugar/report.json`、`desugar/builtin-report.json`、`desugar/named-programs-coverage-report.json`、`coverage-source/report.json`、`coverage-source/future-report.json`、`desugar/batch3/{k3,k4,m1,t3}-exchange-results.json` の4件、named-input の段の `desugar/<幹>-surfaceCheck-report.json` 10件である。
 
-`surfaceCheck --write-queries` の照会（Lean が証明の候補を問い合わせる単位）の索引にも、`PATH` 上の `sha256sum` を使う。照会の索引と比較報告に入力3文書および照会文書の実バイトの SHA-256 を記録する。
+このリポジトリの Lean のソースと文書から引く見出しへの参照は、自動では照合しない。処理系のリポジトリの見出しの検査は自分の木だけを見るため、このリポジトリからの参照はどこでも比べられない。見出しが変わったら、参照を合わせて直す。
+
+Lean を変えない作業（文書だけ）では、2つの `check-inputs` を走らせる。Lean を変えた作業では、メモリに余裕のある機械で先に `lake build` を走らせてから `formalPlan check-build` を走らせる。`check-build` は走っている `formalPlan` を作り直さないので、実行ファイル自体の作り直しは先の `lake build` が行う。全比較の出力先と保存する成果物は、下の「全比較」の「計画と実行」と「複数機での実行」に書く。
+
+`surfaceCheck --write-queries` も、照会の索引に `PATH` 上の `sha256sum` を使う（Lean が証明の候補を尋ねる単位）。照会の索引と照合の報告には、3つの入力文書と照会文書の実際のバイトの SHA-256 を記す。
 
 ### 公理
 
@@ -205,224 +212,128 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 ### 独立入力の試験
 
-先に既定の `lake build` を走らせる。試験は `.lake/build/bin/` の実行ファイルを呼ぶ。リポジトリの根で次を実行する。
+先に既定の `lake build` を走らせる。試験は `formalSuite` に実装し、`.lake/build/bin/` の実行ファイルを呼ぶ。リポジトリの根で次を走らせる。
 
 ```sh
-python3 -B tests/test_batch2_exchange.py
-python3 -B tests/test_batch3_exchange.py
-python3 -B tests/test_batch4_exchange.py
-python3 -B tests/test_batch5_exchange.py
-python3 -I tests/test_named_exchange.py
-python3 -I tests/test_extensible_exchange.py
-python3 -I tests/test_try_exchange.py
-python3 -B tests/test_width_exchange.py
-python3 -B tests/test_range_exchange.py
-python3 -B tests/test_interval_exchange.py
+./.lake/build/bin/formalSuite test-all
 ```
 
-一覧は、独立入力の交換を確かめる試験である。証明書の走査、証明の再検査、処理系の実ソースや全比較の出力を読む試験（`test_certificate_scan.py`・`test_proof_recheck.py`・`test_range_sources.py`・`test_range_rejections.py` など）はここに含めず、全比較の段で走らせる。`test_named_final.py` は `scripts/check.sh` の `python` の単位から走る。一覧の `test_width_exchange.py` は、引数を省くと処理系の作業ツリーの `target/` の下に入力と出力を書く。`batch2`〜`batch5` は独立入力のディレクトリの名前、`b3`・`g2`・`g3` は処理系の書き出しの群の名前である。
+`test-all` は交換の試験、区間の試験、証明の試験、雑多な試験、CLI の煙試験を走らせる。8つの独立交換の段は含めない。一つずつ `formalSuite independent --stage <名前>` で走らせる（`width-independent`・`named-independent`・`extensible-independent`・`try-independent`・`batch2-independent`・`batch3-independent`・`batch4-independent`・`range-independent`）。区間の試験は `formalSuite interval-tests` である。
+
+証明書の走査、証明の再検査、処理系の実ソースや全比較の出力を読む試験は、ここには含めない。全比較の段として走らせる。`tests/` の下の独立入力の fixture のうち、`width-independent` は全比較を通して走らせると、処理系の作業ツリーの `target/` の下に入出力を書く。`batch2`–`batch5` は独立入力のディレクトリの名であり、`b3`・`g2`・`g3` は処理系の書き出しの群の名である。
 
 ## 全比較
 
-全比較は、Lean の6つの入口と `intervalDiff` を処理系の書き出しに対して走らせ、脱糖・組み込み表・網羅性・表層検査・区間解析・実 VM の結果を比べる（[07-03「Differential testing」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#差分テスト)）。6つの入口は `desugarDiff`・`builtinCheck`・`coverageDiff`・`coverageProgramDiff`・`surfaceCheck`・`surfaceCheckAll` である。既定の `lake build`、6つの入口と `intervalDiff` のビルド、処理系の書き出し、各独立交換と実ソースの比較を順に行う。所要時間は入力とビルドの状態に依存するため、その実行の記録へ残す。出力は処理系の作業ツリーの `target/` の下に置き、このリポジトリの中には置かない。
+全比較は、6つの Lean の入口と `intervalDiff` を処理系の書き出しに対して走らせ、脱糖・組込み表・網羅性・表層の検査・区間解析・実 VM の結果を比べる（[07-03「Differential testing」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#differential-testing)）。6つの入口は `desugarDiff`・`builtinCheck`・`coverageDiff`・`coverageProgramDiff`・`surfaceCheck`・`surfaceCheckAll` である。既定の `lake build`、6つの入口と `intervalDiff` のビルド、処理系の書き出し、各独立交換と実ソースの比較を順に行う。要する時間は入力とビルドの状態で変わるので、実行の記録に残す。出力は `formalPlan` に渡した束・保管所・実行のディレクトリに置き、このリポジトリの中には置かない。処理系の Cargo の成果物は、`--cargo-target` で渡した Cargo の出力先（無ければ `CARGO_TARGET_DIR`、どちらも無ければ `run`・`prepare` に渡した保管所の下の `cargo-target`）に置く。処理系の作業ツリーの中の出力先は拒否する。
 
 ### 用語と変数
 
-| 語 | 内容 |
+| 用語 | 内容 |
 |---|---|
-| 部分 | 計画の `units` の一つ（`part`）。段の入力の範囲と期待を持つ。 |
-| 段 | 部分の `stage`。ビルド・書き出し・比較の単位。 |
-| 束 | 部分が読む資料をまとめたディレクトリ（`bundle`）。`prepare` と `pack-worker` が作る。 |
-| 置き場 | `collect` が各機の結果を重ねる出力先。 |
-| 錠 | `run-worker` が出力先に作る `run-worker.lock`。 |
-| 応答器 | 証明の問い合わせに答える `answer_proof_queries`。 |
-| 照会 | Lean が証明の候補を問い合わせる単位。 |
-| 関係状態 | 検査の結果に関わる入力・コード・道具の状態。最終の関係状態は、変更の完了と公開の候補の状態（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)）。 |
-| P1 | Rust が受理した入力を Lean の入口も受理するという受理の条件。 |
-| A1 | 区間解析の評価関係の保証の水準（[07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#区間解析の対象構文の評価関係)）。 |
-| 段階 2・段階 E | 07-04 の形式化の段階。段階 2 は主定理、段階 E は処理系の出力との接続を扱う。 |
-| 独立交換・独立入力 | 独立交換は、独立に用意した交換の形式と入力の組である。独立入力はその入力文書を指す。 |
+| 課題（task） | 計画の一単位。入力・道具の閉包・設定から作る内容の鍵で識別し、表示の ID は段と分片を示す（例: `surface-all-0000`）。 |
+| 段（stage） | 課題の種類（ビルド・書き出し・一つの比較）。検査と実行の単位。 |
+| 束（bundle） | `prepare` が処理系の書き出しから作った材料を集めたディレクトリ。 |
+| 保管所（store） | 合格した課題の結果と実行のセッションを置く、内容アドレスの保管所。同じ保管所で再び走らせると、鍵が一致する合格した課題を引き継ぐ。 |
+| 応答器（responder） | 証明の照会に答える `answer_proof_queries`。 |
+| 照会（query） | Lean が証明の候補を尋ねる単位。 |
+| 関係状態（relevant state） | 検査の結果に関係する入力・コード・道具の状態。最終の関係状態は、変更の完了時と release candidate の時点である（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)）。 |
+| P1 | Lean の入口も Rust が受理した入力を受理する、という受け入れ条件。 |
+| A1 | 区間解析の評価関係の保証の水準（[07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#evaluation-relation-for-the-interval-analysis-target-fragment)）。 |
+| 段階2と段階E | 07-04 の形式化の段階。段階2は主定理を受け持ち、段階Eは処理系の出力との接続を受け持つ。 |
+| 独立交換と独立入力 | 独立交換は、独立に用意した交換形式と入力の組である。独立入力はその入力文書である。 |
 
-次の変数は、この節のコマンドで使う。
+この節の命令で使う変数は次のとおりである。
 
 | 変数 | 内容 |
 |---|---|
-| `$draft` | 全比較の計画の JSON のパス。 |
-| `$prep` | `prepare` の出力先。 |
-| `$pack` | `pack-worker` の出力先。 |
-| `$host` | 部分を走らせる機械の名前（`machines/<名前>/` に使う）。 |
-| `$repo` | 部分を走らせる機械の、このリポジトリの作業ツリーの根（絶対パス）。処理系の作業ツリーはその隣の `../Benitoite` か `BENITOITE_REPO`。 |
-| `$results` | `run-worker` の出力先（機械ごと）。 |
-| `$results_a`・`$results_b` | 2台の機械の `run-worker` の出力先。 |
+| `$bundle` | `prepare` の出力先（書き出しの材料）。 |
+| `$store` | 内容アドレスの保管所のディレクトリ。 |
+| `$plan` | `formalPlan plan` が書く計画 JSON のパス。 |
+| `$run` | `finalize` の出力先（`run-manifest.json` を持つ）。 |
+| `$previous_run` | 前回の確定した実行のディレクトリ（`compare-runs` 用）。 |
 | `$cargo_target` | 処理系の Cargo の出力先。 |
-| `$store` | `collect` の置き場。 |
-| `$failed` | 失敗した部分のディレクトリを移す先。 |
-| `$merged` | `merge` の出力先。 |
-| `$reuse` | `reuse-plan` の出力先。 |
-| `$previous_prep`・`$previous_results`・`$previous_diff` | 前回の `prepare` の出力先・結果の置き場・前回の計画を作ったときの未コミット差分の全体（`git diff --binary HEAD` の出力）。 |
-| `$previous_merged` | 前回の `merge` の出力先。 |
-| `$merged_full` | 再利用を使わずに別に合成した結果。 |
-| `$compare_json`・`$proof_compare_json` | `compare-results`・`formal_proof_compare.py` の報告の出力先。 |
-| `$parts` | `run-worker` に渡す部分の ID の列。 |
+| `$compare_json` | `compare-runs` の報告の出力先。 |
 
-### 計画
+### 計画と実行
 
-全比較には計画の JSON が要る。このリポジトリには計画を含めない。計画の JSON そのものを作る生成器はない。計画は、下の欄を持つ JSON として用意する。形式は[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)に従い、`scripts/check/formal_plan.py` の計画の検証が次の欄を確かめる。
-
-| 欄 | 内容 |
-|---|---|
-| `version` | 1 または 2。版 1 は単機の計画で、`distributed` を持たない。版 2 は複数機の計画で、`distributed: true` を必ず持つ。 |
-| `profile` | `full` または `local`。引数なしの実行は `full` だけ。 |
-| `base`・`head` | 40 桁の Git の ID。`head` はこのリポジトリの作業ツリーの `HEAD` と一致する。 |
-| `source` | `changedPaths`・`diffSha256`・`untracked`。`diffSha256` は `git diff --binary HEAD` の SHA-256。 |
-| `tools` | `name`・`version`・`sha256` を持つ道具。`lean-toolchain` と `lean` の名前の道具を必ず含み、複数機では `rustc` も含む。 |
-| `config` | `cargoFeatures`・`leanArgs`・`exchangeVersions`・`seed`・`proofSteps`・`timeoutSeconds`・`proofExchange`・`memoryLimits`。`full` では `exportTestOptLevel`・`productionProofMultiplier` も持つ。 |
-| `artifacts` | 束に入れる資料の `path`・`bytes`・`sha256`。 |
-| `units` | 部分。`id`・`stage`・`first`・`last`・`keys`・`rowKeys`・`expected`・`dependsOn` を持つ。 |
-
-`units` の `stage`・`keys`・`rowKeys` は、`scripts/check/formal_plan.py` が定義する検査段と入力の形に合わせる。
-
-計画は、`artifacts` を空の配列にして `prepare` を走らせると、処理系の書き出しから束を作って `artifacts` を埋める（`full` の計画に限る）。`full` の計画では、計画のファイルと同じディレクトリにレビュー済みの `expected-diff.json` を置く（欄は `scripts/check/formal_plan.py` の `_preparation_diff` が検査する）。`head` と `source` は、計画を作るときのこのリポジトリの作業ツリーから取り、`head` はそのときの `HEAD`、`source.changedPaths` は `git diff --name-only HEAD` の一覧、`source.diffSha256` は `git diff --binary HEAD` の SHA-256 に一致させる。
-
-引数なしの `scripts/check-formal.sh` は `BENITOITE_FORMAL_PLAN` の計画を読む（既定は `scripts/check/formal-execution-plan.json`）。計画が無ければ `full execution plan is missing` で終わる。計画を指定して走らせるには、次のように環境変数を渡す。
+計画の JSON は `formalPlan plan` が作る。手で書くことはなく、このリポジトリには計画を含めない。`prepare` は処理系の書き出しを束へ集め、`plan` は束・保管所・各段が読む道具と入力の閉包から全課題の鍵を計算する。
 
 ```sh
-BENITOITE_FORMAL_PLAN=/path/to/execution-plan.json scripts/check-formal.sh
+./.lake/build/bin/formalPlan attest-self --store "$store"
+./.lake/build/bin/formalPlan prepare --output "$bundle" --store "$store" --cargo-target "$cargo_target" --allow-processor-target-staging
+./.lake/build/bin/formalPlan plan --profile full --bundle "$bundle" --store "$store" --output "$plan"
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final
+./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final
 ```
 
-引数なしで走るのは、単機の版 1 の `full` の計画だけである。この起動は、計画の全部分を順に走らせ、合成して `verify` し、3つの出力先に manifest を写す。`local` の計画と、複数機の計画（版 2、`distributed: true`）は、`prepare` 以下の手順を使う。
+`run` は、保管所に鍵が一致する合格した結果がある課題を引き継ぎ、無い課題を実行する。`--fresh` を付けると、その実行では全課題を実行する。資源の上限（段ごとのメモリと時間）は `FormalPlan/limits.json` から読み、課題の鍵には入れない。`finalize --final` は計画の完全性・成果物のハッシュ・P1 違反のゼロを確かめ、`run-manifest.json` を書く。`verify` は確定した実行を読み直して同じ検査を繰り返す。
 
-### 実行と出力
+最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。保管所の引き継ぎや、別の機械の合格した結果を、その状態での実行の証拠にしない。
 
-`prepare` は計画を検証し、`execution-plan.json` と束を出力する。処理系の書き出しを作り直す場合も `prepare` から始める。計画を用意したら、次のように `prepare` を走らせる。
+全比較の識別の制約は「何を証明し、何を証明しないか」に書く。`prepare` の `desugar-export` は、処理系の追跡ファイルだけを写した一時的な木で走るため、実際の木を使う段と異なり未追跡ファイルは見えない。
+
+確定した二つの実行を比べるには次を使う。
 
 ```sh
-bash scripts/check-formal.sh prepare --plan "$draft" --output "$prep"
+./.lake/build/bin/formalPlan compare-runs --left "$previous_run" --right "$run" --output "$compare_json"
 ```
-
-比較の出力先は3つに分ける。`run-ID` は既定ではシェルのプロセス番号を使い、各環境変数で変更できる。
-
-| 出力 | 既定の出力先 | 環境変数 |
-|---|---|---|
-| 脱糖・組み込み表・プログラム網羅性・表層検査と機能別の交換 | `target/desugar-diff/run-ID/` | `BENITOITE_DESUGAR_DIFF_DIR` |
-| 通常網羅性と view の独立入力 | `target/coverage-diff/run-ID/` | `BENITOITE_COVERAGE_DIFF_DIR` |
-| 区間の書き出し・独立比較・Rust/Lean 解析・評価関係/VM・全体の manifest | `target/interval-diff/run-ID/` | `BENITOITE_INTERVAL_DIFF_DIR` |
-
-3つの出力先は、毎回処理系の作業ツリーの中の新しい場所、または空のディレクトリを指定する。区間の出力先は `target/interval-diff/` の下に置く。実パスで同じ場所・親子になる場所、`..` を含むパス、古い出力の再利用は拒否する。シンボリックリンクを解決した後もこの条件を要求する。
-
-`check-formal.sh` に渡す相対の入力パス（`--plan`、`--input`、`--source`、`--previous-results` など）の基点は BenitoiteFormal の根である。比較の出力先を指定する相対の `--output`（`verify` の再読先を含む）と上の表の環境変数の基点は処理系の作業ツリーの根であり、処理系の木の外は指定できない。`prepare` の出力を次のコマンドの入力にする場合は、`--plan` と `--input` に絶対パスを渡すと基点を取り違えない。比較報告だけを書く `compare-results --output` は、入力と同じく BenitoiteFormal の根が基点である（処理系の木の外にも書ける）。
-
-全比較の識別の制約は「何を証明し、何を証明しないか」に書いた。再利用（`reuse-plan`）の指紋も形式化の木だけから作り、処理系の変更は検出しない。`prepare` の `desugar-export` は処理系の追跡ファイルだけを写した一時の木で走る。処理系の未追跡ファイルはこの段からは見えないが、実際の処理系の木を使う段からは見える。
 
 ### 区間の比較
 
-区間解析では、同じ関係状態から実 CLI もビルドし、閉じた対象入力の評価関係と VM の値・失敗・到達を比較する。区間の4つの書き出しは identity・manifest・range・vm ごとに逐次実行する。`tests/test_interval_exchange.py` は5つの profile（base・flow・width・range・domain）の独立期待値を analyze/eval で比較し、次の10系統をそれぞれ `--rust-dir` から読み、通常解析を照合する。表のパスは区間の出力先からの相対パスである。
+区間解析では、同じ関係状態から実 CLI もビルドし、閉じた対象入力の評価関係と VM の値・失敗・到達を比較する。区間の4つの書き出しは identity・manifest・range・vm ごとに逐次実行する。`interval` の段（`formalSuite interval`）は5つの profile（base・flow・width・range・domain）の独立期待値を analyze/eval と比べ、`--rust-dir` で渡した次の10系統を読み、通常解析を検査する。表のパスは区間の出力先からの相対である。
 
 | 実ソースの集合 | ディレクトリ |
 |---|---|
-| 既存の全件と独立プログラム | `programs/`。元の2 corpus の入力名・群・順序を照合して連結する |
+| 全既存ケースと独立プログラム | `programs/`。元の2つの corpus の入力名・群・順序を確かめてから連結する |
 | 元 AST と Surface の識別の対応 | `identity/` |
 | 全関係定義と予算停止 | `manifest/manifest-interval/` |
 | Range の通常解析 | `range/interval/` |
-| 算術・フローの元ソースと標識付きソース | `vm/original/`・`vm/instrumented/` |
-| Range の元ソースと標識付きソース | `vm/range/original/`・`vm/range/instrumented/` |
-| シフトの元ソースと標識付きソース | `vm/shifts/original/`・`vm/shifts/instrumented/` |
+| 算術とフロー、注釈付きの元ソース | `vm/original/` と `vm/instrumented/` |
+| Range の元・注釈付きソース | `vm/range/original/` と `vm/range/instrumented/` |
+| シフトの元・注釈付きソース | `vm/shifts/original/` と `vm/shifts/instrumented/` |
 
-The standalone interval exchange uses version 3 of `interval-corpus` and `interval-report`, embedded Surface version 18, and traversal version 1. Every original definition must have a `rangeParams` array listing the kinds of its range parameters in declaration order. The array is empty if no range parameters are declared. The Lean reader rejects older interval inputs and inputs with a different embedded Surface version. The field contracts are specified in [07-04「Standalone exchange reader for interval analysis」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#区間解析の独立交換の読者).
+独立の区間交換は `interval-corpus` と `interval-report` の版3、埋め込み Surface の版18、横断（traversal）の版1を使う。全ての元定義は、範囲パラメータの種類を宣言順に並べた `rangeParams` の配列を持たなければならない。配列は空でもよい。Lean の読者は、版の古い区間入力と埋め込み Surface の版が違う入力を拒否する。欄の契約は [07-04「Standalone exchange reader for interval analysis」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#standalone-exchange-reader-for-interval-analysis) に定める。
 
-版を揃えた比較では、正常値・警告候補・統合後の利用者向け警告・操作数・最大同時保持・停止位置と分類を照合し、全関係定義の manifest と未発見・未解析の範囲も確認する。型検査の成功件数、解析の対象外・Top・予算停止と、評価の理由付き除外を分けて読む。空の比較・全 Top だけの一致・解析の深さ除外を成功にしない。
+版を合わせた比較は、正常値、警告候補、まとめた利用者向け警告、操作数、最大の同時保持、停止の位置と分類を照らす。あわせて、全関係定義の manifest と、観測されなかった範囲・未解析の範囲を確かめる。型検査の成功数、解析の対象外、Top、予算停止を、理由付きで除外した評価と分けて読む。空の比較、全 Top だけの一致、深さによる解析の除外を成功として扱わない。
 
-比較の出力は `comparison/` に置く。5つの profile の両モードは `profile-manifest.json`、10系統の解析は `real-source-summary.json`、評価関係と実 VM は `vm/vm-summary.json`・`vm/range/range-vm-summary.json`・`vm/shifts/shift-vm-summary.json` にまとめる（いずれも `comparison/` 配下）。シフトの域内と Byte・UnsignedInteger8 の入力は独立期待値による VM の照合として分け、評価関係との一致件数に加えない。Range の三欄・同じ成功値の射影・逆転の優先を含む比較範囲と A1 の限界は[07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#区間解析の対象構文の評価関係)に従う。
+比較の出力は `comparison/` に置く。5つの profile の2つのモードは `profile-manifest.json` に、10系統の解析は `real-source-summary.json` に、評価関係と実 VM は `vm/vm-summary.json`・`vm/range/range-vm-summary.json`・`vm/shifts/shift-vm-summary.json`（いずれも `comparison/` の下）にまとめる。シフトの領域にある入力と Byte・UnsignedInteger8 の入力は、独立期待値への VM の検査として分け、評価関係の一致の件数へ足さない。Range の三欄、同じ成功値の射影、逆転の優先を含む比較の範囲と、A1 の限界は [07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#evaluation-relation-for-the-interval-analysis-target-fragment) に従う。
 
-比較前の `interval-collect` は、書き出しを一件ずつ読み、書き出し間のヘッダーと、元の2 corpus の入力名・群・順序を照合する。本文は複写せず、相対索引と入力順、比較前の入力ハッシュ（`input-manifest.json`）を区間の出力先に保存する。
+比較の前に、`interval-collect` が書き出しを一つずつ読み、書き出し間のヘッダと、2つの元の corpus の入力名・群・順序を検査する。本体は写さず、相対の索引・入力順・比較前の入力のハッシュ（`input-manifest.json`）を区間の出力先に保存する。
 
-全比較の最後に `scripts/check/formal_interval.py` が3つの出力先の全入力・全報告と件数を照合する。`manifest-comparison.json` は独立入力と10系統の全定義の対応、`manifest.json` は実行後の全ファイルのハッシュと比較件数を持つ。manifest 自身はハッシュの一覧から除く。6つの入口の最終照合が成功してから確定し、読み戻して追加・欠落・改変・件数の相違を拒否する。`Log.formatRecord` の公開利用も、脱糖の出力先の `batch3/g2/corpus.json` の `log-standard` に直接の call があることと、`batch3/g2-exchange-results.json` の6つの入口の成功・入力ハッシュで照合する。
+全比較の最後に、`interval-manifest` の段が全入力と全報告と件数を照合する。`manifest-comparison.json` は独立入力と10系統の全定義の対応を持ち、`manifest.json` は実行後の全ファイルのハッシュと比較の件数を持つ。manifest 自身はハッシュの一覧から除く。6つの入口の最終検査が成功した後に確定し、読み直して追加・欠落・改ざん・件数の違いを拒否する。`Log.formatRecord` の公開の利用も、脱糖の出力先の `batch3/g2/corpus.json` への `log-standard` の直接の呼出しと、`batch3/g2-exchange-results.json` の6つの入口の成功と入力ハッシュで検査する。
 
-全比較は Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。既定ビルド・独立入力だけの検査・全件を使わない局所比較の成功は、それぞれの範囲の証拠である。全比較の結果を保存・引用するときは、一時的な `target/` のログだけに依存せず、入力一覧・ハッシュ・各入口の件数・除外理由・実行状態を永続の記録へ残す。具体的な割り当てと引用条件は[07-03「Implementation conventions and static checks」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#実装の規約と静的な検査)に従う。
+全比較は、Rust と Lean の接続を閉じる区切りと、最終の関係状態に割り当てる。既定ビルドの成功、独立入力だけの検査、全件を使わない局所の比較は、それぞれの範囲の証拠である。全比較の結果を保存・引用するときは、一時的なログだけに依らず、入力の一覧・ハッシュ・各入口の件数・除外の理由・実行の状態を恒久的な記録に残す。割り当てと引用の具体的な条件は [07-03「Implementation conventions and static checks」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#implementation-conventions-and-static-checks) に従う。
 
 ### 複数機での実行
 
-複数機の全比較の計画（版 2、`distributed: true`）は部分・依存・道具・設定・期待を持ち、部分を走らせる機械は実行のときに選ぶ。各機には、走らせる部分か段の資料だけを詰めた束を送る。資料は段ごとに決まるので、同じ段の部分は束を作り直さずに機械の間で移せる。
+遠隔の配分は今の道具には無い。`formalPlan dispatch` と `formalPlan pack` は実行を拒否する。各機械で計画を局所に走らせ、結果の保管所を調整機へ取り込み、調整機でもう一度計画を走らせてから、そこで確定する。
 
 ```sh
-bash scripts/check-formal.sh pack-worker --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --stage surface-all --stage refinement-axioms --output "$pack"
-# 機械の名前（ふつうはホスト名）と同時数を渡す。要るビルドが無ければ先に走らせ、
-# 出力先の machines/<機械の名前>/ にあれば、今の実行ファイルの SHA-256 を記録と比べて使う。
-ssh "$host" "BENITOITE_FORMAL_JOBS=3 bash '$repo/scripts/check-formal-worker.sh' '$repo' '$host' '$pack' \
-  '$results' '$cargo_target' surface-all-0000 surface-all-0001 refinement-axioms-0000"
+./.lake/build/bin/formalPlan import --source <作業機の保管所> --store "$store"
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final
 ```
 
-ワーカーに渡す `$repo`・`$pack`・`$results`・`$cargo_target` は絶対パスでなければならない。
+`import` は、各合格課題の鍵と成果物のハッシュを確かめてから写し、ビルドの段は写さない。調整機の `run` は、ビルドの段を自分のセッションで新しく実行する（`finalize --final` は、引き継ぎでない段が確定するセッションで新しく実行されたことを要する）。取り込んだ合格した課題は、鍵が一致すれば引き継ぐ。`--fresh` の実行と確定は、取り込むか引き継いだ課題ではなく、その実行で実行した課題だけを受け付けるため、取り込んだ結果は最終の関係状態の証拠にはならない。最終の関係状態では、調整機で `--fresh` 付きで走らせる（「前回の結果の再利用」参照）。応答器と Lean の比較コマンドは、メモリの上限付きで起動する（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)）。Linux の機械では `systemd-run --user --scope` が使えなければならない（ssh からでも利用者の systemd と DBus に届くこと）。使えなければ、測定は不完全として報告され、課題は失敗する。
 
-応答器と Lean の比較の実行ファイルはメモリの上限つきで起動する（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)）。Linux の機械では `systemd-run --user --scope` が使えること（ssh の先でも利用者の systemd とその DBus に届くこと）が要り、使えなければその部分は走らずに断る。
+比較の CLI は、Cargo の出力先（`--cargo-target` で指定したもの。無ければ `CARGO_TARGET_DIR`、どちらも無ければ保管所の下の `cargo-target`）の下の `formal-cli/` にビルドする。処理系の作業ツリーの中の出力先は拒否する。`proof-rust-*` と `formal-check-test` は `formal-exchange/` を使う。Range と区間の比較は `formal-cli/` の CLI を使い、ビルドの記録の SHA-256 と照合する。
 
-Linux の部分 JSON の `environment.peakRssBytes` は、起動ごとに作る scope の cgroup v2 の `memory.peak` の最大値である。スクリプトの段ではスクリプトと子孫を含む scope 全体の値であり、一つのプロセスの RSS ではない。読めた値が無い部分は `null` とし、設定した上限があれば `memoryLimitBytes` に残す。macOS の見張りと `wait4` による記録は変わらない。
-
-比較用の CLI は処理系の作業ツリーの Cargo の出力先（明示した `CARGO_TARGET_DIR`、未指定なら処理系の作業ツリーの `target/`）の `formal-cli/` にビルドする。`proof-rust-*` と `formal-check-test` は `formal-exchange/` を使う。範囲と区間の比較は `formal-cli/` の CLI を使い、ビルドの記録の SHA-256 と照合する。書き出し用の Cargo と、処理系の作業ツリーの `target/` を直接読む道具の出力先は変わらない。
-
-同じホストの2つの作業ツリーを同時に使うときは、`host-a-2` のように別の機械の名前を渡す。ビルドの出力先が作業ツリーごとに違うためである。`run-worker` は出力先に錠 `run-worker.lock`（中身は PID・ホスト名・機械の名前）を排他で作り、終わると消す。錠があると、同じ出力先の `run-worker` と、そこを元か置き場とする `collect` は断る。異常終了で錠が残ったときは、錠に書かれたホストで `ps -p <PID>` を見て走っていないことを確かめてから、操作者が錠を消す。走っている機械から未起動の部分を外すには、出力先に `stop` を置く。走っている部分の終わりを待ち、起動しなかった部分を `worker-<機械の名前>-exits.json` に `notStarted` として記して終了 1 で終わる。外した部分は別の機械で走らせる。
-
-失敗した部分を別の機械で走らせ直すときは、失敗した部分のディレクトリを出力先の外へ移してから、同じ ID を走らせる。各機の出力先は `collect` で一つの置き場へ重ねる。`collect` は中身の違う同じ名前の部分を断り、中身が同じなら一つにまとめる。照合はすべて写す前に行うので、断ったときは置き場が変わらず、引数を直して同じ置き場でやり直せる。移した失敗の試行は `--attempt` に渡し、原因と修正を `--cause` と `--fix` に同じ順で渡す（ビルドの試行は `機械の名前/部分の ID=ディレクトリ`）。`collect` は試行の連鎖を置き場の `collect.json` に記し、`merge` がそれを読む。
-
-```sh
-bash scripts/check-formal.sh collect --plan "$prep/execution-plan.json" --output "$store" \
-  --source "$results_a" --source "$results_b" \
-  --attempt "surface-all-0021=$failed/surface-all-0021" --cause 'signal 9 (memory)' --fix 'moved to host-b'
-bash scripts/check-formal.sh merge --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --results "$store" --output "$merged"
-bash scripts/check-formal.sh verify --plan "$prep/execution-plan.json" --output "$merged"
-```
-
-`named-final` のように全表層部分を読む段は、集めた置き場を出力先として、その置き場のビルドを持つ機械で走らせる。合成の照合と、OS・CPU を照合しないことは[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)に従う。
+表層の全部分を読む段（`named-final` など）は、上流の成果物を保管所から課題のサンドボックスへ写して読むため、その上流の結果を保管所が持つ機械で走らせる。合成の検査と、OS・CPU を比べないことは [07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results) に従う。
 
 ### 前回の結果の再利用
 
-複数機の全比較では、前回の計画と部分結果を指定すると、鍵の一致した表層の入力と段について Lean の比較を走らせずに前回の成功した部分の生の証拠を写す。写す対象・鍵・写さない条件と、最終の関係状態では写さないことは[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)に従う。
+再利用は課題の鍵で行う。同じ保管所で `formalPlan run` を再び走らせると、鍵が一致する合格した課題は実行せずに引き継ぎ、残りを実行する。`--fresh` は、その実行で全課題を実行させる。最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。再利用や、別の機械から取り込んだ結果を、その状態での実行の証拠にしない。最終でない実行では、保管所から引き継いだ課題を実行の manifest に残す。
 
-前回の全部分は、`collect` の置き場と同じ形で、一つの置き場の `<前回の結果>/<部分の ID>/part.json` に、ビルドは `<前回の結果>/machines/<機械の名前>/<部分の ID>/part.json` に集める。この形でない前回の計画の `part.json` があると `reuse-plan` は断る。前回の合成の出力（`merge` の出力先）もこの形であり、そのまま渡せる。担当の割り当て（版 1 の `workers`）を持つ前回の計画は断る。前回の計画の未コミット差分が `formal_plan.py` を含むときは、前回の未コミット差分の全体を `--previous-source-diff` に渡す。渡さないと、表層の入力をすべて走らせる。
-
-```sh
-bash scripts/check-formal.sh prepare --plan "$draft" --output "$prep"
-bash scripts/check-formal.sh reuse-plan --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --previous-plan "$previous_prep/execution-plan.json" --previous-results "$previous_results" \
-  --previous-source-diff "$previous_diff" --output "$reuse"
-# 写す入力と段の前回の資料を束に入れる。部分を走らせる機械は実行のときに選ぶので、前回に別の機械で
-# 走った部分も写せるようにする。
-bash scripts/check-formal.sh pack-worker --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --stage surface-all --output "$pack" --reuse "$reuse" --previous-results "$previous_results"
-ssh "$host" "bash '$repo/scripts/check-formal-worker.sh' '$repo' '$host' '$pack' '$results' '$cargo_target' $parts"
-bash scripts/check-formal.sh collect --plan "$prep/execution-plan.json" --output "$store" --source "$results"
-bash scripts/check-formal.sh merge --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --results "$store" --output "$merged" --reuse "$reuse"
-bash scripts/check-formal.sh verify --plan "$prep/execution-plan.json" --output "$merged"
-```
-
-`--previous-results` を渡すのを既定とする。前回の全部分の置き場を持つ機械で走らせるときだけ、`--previous-results` を省いて束を小さくし、`BENITOITE_FORMAL_REUSE_SOURCES` に置き場の絶対パスを渡して直接読ませてよい（`run-worker --reuse "$pack/reuse" --reuse-sources "$previous_results"`）。写せなかった入力は表層の部分の報告の `reuseFallbacks`、写せなかった段の組は出力の `worker-<機械の名前>-reuse-fallbacks.json` に理由が残る。写すかは、写す機械の今の実行ファイルの SHA-256 を記録と比べて決め、前回の機械の OS・CPU とは比べない。
-
-再利用を初めて使う変更では、空いている機械で同じ計画を `--reuse` なしで走らせて別に合成し、2つを比べる。終了 0 を受け入れの条件とする。
-
-```sh
-bash scripts/check-formal.sh compare-results --left "$merged" --right "$merged_full" --strict-raw \
-  --output "$compare_json"
-```
-
-最終の関係状態では `--reuse` を使わず、合成と再読に `--final` を付ける。`--final` は再利用の一覧の指定と、写した部分・入力を含む結果を断る。
+`compare-runs` は、確定した二つの実行を課題のハッシュ（digest）・状態・件数・合計で比べる。行ごとの証明の交換の状態は比べない（次節）。
 
 ### 前の全比較との証明の突き合わせ
 
-応答器や Lean の再検査を変えた後の全比較は、前の全比較と、表層の部分の証明の交換を入力・入口・照会の鍵ごとに突き合わせる。`compare-results` は行・件数・生の資料を部分の ID ごとに比べるので、計画の版や部分の分け方が違うと差が多く、照会の応答の行ごとの状態と、入口ごとの証明書の使い方は比べない。突き合わせは次のスクリプトで行い、終了 0 を受け入れの条件とする。
-
-```sh
-python3 -B scripts/check/formal_proof_compare.py --left "$previous_merged" --right "$merged" \
-  --output "$proof_compare_json"
-```
-
-両方とも `merge` の出力先（`results.json` と部分の `part.json`）を渡す。担当の割り当ての版 1 の計画の合成も読む。合格の条件は次のとおりである。前に証明した照会の行が証明以外にならない。両側にある入口ごとに `used`＋`undetermined` と `unused` が等しい（`used` と `undetermined` の分け方の違いは既知の差とする）。今の側の拒否した証明書が 0 である。証明書を伴わない打ち切りだけを理由とする準備の失敗が無い。受理で終わった交換の打ち切りの行は、受理した候補と異なる候補のもの（[07-04「Properties proved」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#証明する性質)の打ち切りの段落）か、任意の義務のものに限る。前に一致した行と Lean が受理した行は今も同じであり、P1 の違反の行が無い。終了 1 は条件が破れたこと、2 は置き場が読めないことを表す。報告には、ほかに `aboveProductionLimit`・`comparisonLimitExceeded` の数と入口ごとの変化、応答の操作の数と使った手数の合計、受け入れた打ち切りの行とその入口の前の交換の状態を記す。自己検査は `--self-test` で、全比較の自己検査（`scripts/check/test_formal_policy.py`）から走る。
+二つの全比較の間で、証明した照会の行が失われていないか、入口ごとに証明の利用がどう移ったか、比較の停止が受理した候補のものかを、行ごとに比べる道具は今の道具には無い。かつてこれを行った台本は、前の合成の置き場の形式を読み、今の `finalize` はその形式を作らないため、同じ働きの命令はまだ無い。あるまでは、この突き合わせを行ったとは引用しない。実行の間の比較で使えるのは、上の `compare-runs` である。
 
 ## 状態
 
-通常の6つの入口は corpus 21、builtins・stdlib は table 10、coverage は版 8、coverage-program は版 9 を読む。corpus 21 は脱糖の入力の形式の版、table 10 は builtins と stdlib の表の形式の版である。corpus・builtins・stdlib は埋め込みの標準カタログと同じ `standardTable` の識別子を持つ。各入口と区間解析の `intervalDiff` には、独立入力の試験で手書きの独立入力を渡す。既定ビルドと独立入力の試験と公理の確かめは Lean 段の証拠であり、`scripts/check-formal.sh` による Rust との全比較の証拠とは区別する。
+通常の6つの入口は corpus 21、builtins・stdlib は table 10、coverage は版 8、coverage-program は版 9 を読む。corpus 21 は脱糖の入力の形式の版、table 10 は builtins と stdlib の表の形式の版である。corpus・builtins・stdlib は埋め込みの標準カタログと同じ `standardTable` の識別子を持つ。各入口と区間解析の `intervalDiff` には、独立入力の試験で手書きの独立入力を渡す。既定ビルドと独立入力の試験と公理の確かめは Lean の段階の証拠であり、確定した全比較の実行（`formalPlan finalize --final`）で得たかどうかで、Rust との全比較の証拠と区別する。
 
 corpus 21 と table 10 の欄の規則は[07-04「Exchange format versions」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#交換の形式の版)と[名前付きの独立入力](tests/named-exchange/README.md#corpus-21-と-table-10-の欄)（日本語）に従う。旧版の拒否、`rangeParams`、`nranges`、`lambdaEffects` の細則はそちらに置く。
 
@@ -443,6 +354,8 @@ corpus 21 と table 10 の欄の規則は[07-04「Exchange format versions」](h
 | `Benitoite/Scope/` | 操作の対象の範囲の領域と被覆、局所解析の採用定義 | 01-12「Domain and covering of operation target ranges」から 01-12「Connection theorems for local Scope analysis」まで |
 | `Benitoite/Checked/` / `Benitoite/Library/ResultLaws.lean` / `Benitoite/Shared/` | 検査済みの値の独立した小モデル、Result の法則の小証明、区間と近似の共有の定義 | 01-12「Standalone small models of checked values」・01-12「Result laws and concrete examples of two-argument dictionaries」 |
 | `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | 7つの実行ファイル（`lakefile.toml` の `lean_exe`）。6つの入口と `intervalDiff` | |
+| `FormalCore/` / `FormalPlan/` / `FormalSuite/` | 全比較の道具（`formalPlan`・`formalSuite`）と、その共有の土台（厳密な JSON、ハッシュ、プロセス管理、内容アドレスの保管所） | 07-03「Differential testing」 |
+| `scripts/check/fixtures/` | 承認済みの表層の期待値と証拠の fixture | 07-03「Recording and citing results」 |
 
 定義の名前は 01-12 の規則の名前に対応させる（規則 `E-Return` は構成子 `Step.E_Return`、規則 `C-Sub` は `HasTypeCQ.C_Sub`、規則 `K-Let` は `ContTy.K_Let`）。
 
@@ -450,7 +363,7 @@ corpus 21 と table 10 の欄の規則は[07-04「Exchange format versions」](h
 
 定義と言明のレビューの依頼と回答は、対応する変更の記録とともに保管し、公開しない。
 
-レビューでは、定義が変更の理由と 01-12 の規則の意図と一致すること、英語版 01-12 の写しが定義と一致すること、定理の言明が 01-12 の性質と一致すること、仮定が 07-04 に挙げたものに限られることを確かめる。証明の本体は、`lake build` を通ればレビューしない（07-04「Review and handling of discovered errors」）。
+レビューでは、定義が変更の理由と 01-12 の規則の意図と一致すること、英語版 01-12 の写しが定義と一致すること、定理の言明が 01-12 の性質と一致すること、仮定が 07-04 に挙げたものに限られることを確かめる。証明の本体は、`formalPlan check-build` を通ればレビューしない（07-04「Review and handling of discovered errors」）。
 
 ## ライセンス
 

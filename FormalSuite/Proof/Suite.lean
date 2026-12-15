@@ -1,9 +1,7 @@
 /-
 Comprehensive proof-certificate scanning, replay, recheck, record-projection,
-result-annotations (12 mutations), entry-acceptance (2-round + changed_premise tamper),
-and list-value-length verification suite (replaces `certificate_scan_inputs.py`,
-`test_certificate_scan.py`, `test_proof_recheck.py`, `test_record_projection.py`,
-`test_entry_acceptance.py`, `test_result_annotations.py`, and `test_list_value_length.py`).
+result-annotations (12 mutations), entry-acceptance (2-round + changed-premise tamper),
+and list-value-length verification suite.
 -/
 import Lean.Data.Json
 import Benitoite.Exchange.StandardCatalog
@@ -15,7 +13,10 @@ import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Sys.Process
 import FormalSuite.Harness
+import FormalSuite.Exchange.NamedFinal
 import FormalSuite.Proof.SurfaceAll
+import FormalSuite.Proof.SurfaceExchange
+import FormalSuite.Proof.SurfacePart
 
 namespace FormalSuite.Proof.Suite
 open Lean
@@ -27,6 +28,7 @@ open FormalCore.Json.Strict
 open FormalCore.Sys.Process
 open FormalSuite.Harness
 open FormalSuite.Proof.SurfaceAll
+open FormalSuite.Proof.SurfaceExchange
 
 private def assertTrue (label : String) (cond : Bool) : IO Unit := do
   if !cond then throw (IO.userError s!"[proof-tests] {label}: assertion failed")
@@ -38,7 +40,7 @@ private def assertErrContains (label needle : String) (res : Except String α) :
     if (e.splitOn needle).length < 2 then
       throw (IO.userError s!"[proof-tests] {label}: expected '{needle}' in '{e}'")
 
-/-- Test `ProofAnswerData.validComparisonStop` across `STOP_BOUNDARIES` (`0, none, 71, 72, 73, 74` at limit=73). -/
+/-- Test `ProofAnswerData.validComparisonStop` across the stop-boundary values (`0, none, 71, 72, 73, 74` at limit=73). -/
 private def testComparisonStopBoundaries : IO Nat := do
   let dummyEntry : ProofQueries.Entry := {
     key := ⟨[0, 0, 1, 0, 0], 0⟩
@@ -66,7 +68,7 @@ private def testComparisonStopBoundaries : IO Nat := do
   assertTrue "stop with certificate rejected" (!(ProofAnswerData.validComparisonStop (mkAns (some 73) (.error "bad"))))
   return boundaries.length + 1
 
-/-- Test `SurfaceAll.validateResponseDoc`, `checkQueryLimits`, and `isP1Violation` across all negative mutations from `test_proof_recheck.py`. -/
+/-- Test `SurfaceAll.validateResponseDoc`, `checkQueryLimits`, and `isP1Violation` across all negative mutations. -/
 private def testResponseAndLimitValidation : IO Nat := do
   let mut checks : Nat := 0
   let basis := Json.mkObj [("mode", toJson "program"), ("proofMultiplier", toJson (10 : Nat))]
@@ -167,8 +169,7 @@ private def testInProcessCertificateScan (env : SuiteEnv) : IO Nat := do
 
 /--
 Run all 7 fixed-measure solver checks (`stringCharacters`, `stringBytes`, `bytesLength`,
-`mapSize`, `setSize`, `characterCode`, `listLength`) when `answer_proof_queries` binary is supplied
-(replaces `test_record_projection.py:check_fixed_measure_answers`).
+`mapSize`, `setSize`, `characterCode`, `listLength`) when `answer_proof_queries` binary is supplied.
 -/
 def runRecordProjectionMeasures (roots : FormalCore.Repo.Roots.RepoRoots) (solverExe : System.FilePath) (corpusPath builtinsPath stdlibPath : System.FilePath) : IO Nat := do
   let measures : List (String × String) := [
@@ -214,8 +215,7 @@ def runRecordProjectionMeasures (roots : FormalCore.Repo.Roots.RepoRoots) (solve
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmp.toString] }
 
 /--
-Run all 12 result-annotation mutation rejections in-process on `annotation-rejections-{corpus,builtins,stdlib}.json`
-(replaces `tests/test_result_annotations.py`).
+Run all 12 result-annotation mutation rejections in-process on `annotation-rejections-{corpus,builtins,stdlib}.json`.
 -/
 private partial def mutateJsonPath (j : Json) (path : List String) (newVal : Json) : Except String Json :=
   match path with
@@ -300,10 +300,10 @@ private def testStandardBundleCertificateArchive (env : SuiteEnv) : IO Nat := do
   assertTrue "bundle-certificates has 99 reviewed certificate entries" (totalEntries == 99); checks := checks + 1
   return checks
 
-/-- Test `changed_premise` tamper detection & record-projection `wrong_proof` rejection (`test_proof_recheck.py`, `test_record_projection.py`). -/
+/-- Test changed-premise tamper detection and record-projection wrong-proof rejection. -/
 private def testChangedPremiseAndRecordProjection : IO Nat := do
   let mut checks : Nat := 0
-  -- 1. `changed_premise`: mutating a premise changes queriesSha256 so response binding MUST reject!
+  -- 1. Changed premise: mutating a premise changes queriesSha256 so response binding MUST reject!
   let basis := Json.mkObj [("mode", toJson "program"), ("proofMultiplier", toJson (10 : Nat))]
   let cand := Json.mkObj [("bindingMode", toJson "related"), ("closeValues", toJson true), ("operatorRelations", toJson true)]
   let prem1 := Json.mkObj [("le", Json.mkObj [("left", Json.mkObj [("integer", Json.mkObj [("value", toJson (0 : Int))])]), ("right", Json.mkObj [("var", Json.mkObj [("index", toJson (0 : Nat))])])])]
@@ -336,6 +336,43 @@ private def testChangedPremiseAndRecordProjection : IO Nat := do
     (validateResponseDoc qTampered respOrig shaTampered 1 true); checks := checks + 1
   return checks
 
+/-- Duplicate proof runs are rejected: by (mode, target) in `surface-all`
+    parts and by (input, entry) in `named-final` shard reports. -/
+private def testDuplicateProofRunRejection : IO Nat := do
+  let mut checks : Nat := 0
+  let mkRun (mode : String) (target : Json) : AnswerRun := {
+    tag := "t"
+    basis := Json.mkObj [("entry", Json.mkObj [("mode", toJson mode), ("target", target)])]
+    rounds := #[]
+    finalReportPath := System.FilePath.mk "r.json"
+    assessment := Json.mkObj [("status", toJson "complete")]
+  }
+  let progRun := mkRun "program" Json.null
+  let defRun := mkRun "definition" (toJson "fn:1")
+  let idxOk ← FormalSuite.Proof.SurfacePart.indexProofRuns
+    (System.FilePath.mk "out") "g" "n" #[progRun, defRun]
+  assertTrue "distinct proof runs indexed" (idxOk.size == 2); checks := checks + 1
+  let mut dupRejected := false
+  try
+    let _ ← FormalSuite.Proof.SurfacePart.indexProofRuns
+      (System.FilePath.mk "out") "g" "n" #[progRun, progRun]
+  catch e =>
+    dupRejected := (e.toString.splitOn "duplicate proof run").length > 1
+  assertTrue "duplicate proof run rejected" dupRejected; checks := checks + 1
+  let strictEntry := Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
+  let runJ := Json.mkObj [
+    ("key", Json.mkObj [("group", toJson "golden"), ("input", toJson "x.bnt")]),
+    ("entry", strictEntry)]
+  let shardOk ← FormalSuite.Exchange.NamedFinal.indexStrictShardRuns #[runJ]
+  assertTrue "single strict shard run indexed" (shardOk.size == 1); checks := checks + 1
+  let mut shardDupRejected := false
+  try
+    let _ ← FormalSuite.Exchange.NamedFinal.indexStrictShardRuns #[runJ, runJ]
+  catch e =>
+    shardDupRejected := (e.toString.splitOn "duplicate shard proofRun").length > 1
+  assertTrue "duplicate shard proofRun rejected" shardDupRejected; checks := checks + 1
+  return checks
+
 def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let nStop ← testComparisonStopBoundaries
@@ -343,8 +380,9 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
   let nScan ← testInProcessCertificateScan env
   let nBundle ← testStandardBundleCertificateArchive env
   let nRec ← testChangedPremiseAndRecordProjection
+  let nDup ← testDuplicateProofRunRejection
   let t1 ← IO.monoMsNow
-  let total := nStop + nVal + nScan + nBundle + nRec
+  let total := nStop + nVal + nScan + nBundle + nRec + nDup
   let summary := Json.mkObj [
     ("ok", toJson true),
     ("elapsedMs", toJson (t1 - t0)),
@@ -353,6 +391,7 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
     ("certificateScanChecked", toJson nScan),
     ("bundleCertificatesChecked", toJson nBundle),
     ("recordAndTamperChecks", toJson nRec),
+    ("duplicateProofRunChecks", toJson nDup),
     ("counts", Json.mkObj [
       ("matched", toJson total), ("mismatched", toJson (0 : Nat)),
       ("outside", toJson (0 : Nat)), ("excluded", toJson (0 : Nat)),
@@ -360,12 +399,12 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
     ])
   ]
   if let some out := outPath? then writePretty out summary
-  IO.println s!"proof-tests: PASSED ({total} checks: {nStop} stop-boundaries + {nVal} response/limit/P1 + {nScan} scan + {nBundle} bundle-certs + {nRec} tamper/record in {t1 - t0}ms)"
+  IO.println s!"proof-tests: PASSED ({total} checks: {nStop} stop-boundaries + {nVal} response/limit/P1 + {nScan} scan + {nBundle} bundle-certs + {nRec} tamper/record + {nDup} duplicate-proof-run in {t1 - t0}ms)"
   return 0
 
 /--
 Full 2-round `entry-acceptance` driver against Rust `answer_proof_queries`, including
-the `changed_premise` tamper check (recomputing `queriesSha256` with a mutated premise
+the changed-premise tamper check (recomputing `queriesSha256` with a mutated premise
 must fail recheck with `"recorded queries differ"`).
 -/
 def runEntryAcceptance (env : SuiteEnv) (exportsDir solverExe outDir : System.FilePath) : IO UInt32 := do
@@ -414,8 +453,7 @@ def runEntryAcceptance (env : SuiteEnv) (exportsDir solverExe outDir : System.Fi
   IO.println s!"entry-acceptance: ok={ok} matched={matched} mismatched={mismatched}"
   return if ok then 0 else 1
 
-/-- Exact port of `tests/test_list_value_length.py`:
-    runs all 13 accepted and 3 rejected `List.length` refinement obligation programs through
+/-- Runs all 13 accepted and 3 rejected `List.length` refinement obligation programs through
     `benitoite formal-check <file> --lean-bin <surfaceCheck>` using temporary files under `outDir`,
     verifies exit code, `rust`/`lean` statuses, `proved` responses (requiring >= 1 response on all
     10 `EXCHANGED` cases), and `E0474` on all 3 rejected cases, and writes `list-value-length.json`. -/

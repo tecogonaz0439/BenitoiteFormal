@@ -1,9 +1,6 @@
 /-
 Unified in-process exchange test suite with fine-grained semantic & structural negative
-mutations (replaces `test_named_exchange.py`, `test_batch2_exchange.py`,
-`test_batch3_exchange.py`, `test_batch4_exchange.py`, `test_batch5_exchange.py`,
-`test_extensible_exchange.py`, `test_try_exchange.py`, `test_width_exchange.py`,
-and `test_range_exchange.py`).
+mutations (the independent exchange suites).
 
 Loads `V19.StandardDocument` ONCE and verifies:
 1. Full 6-entry acceptance across all 7 real fixture bundles.
@@ -242,10 +239,10 @@ private def testBatch2Mutations (env : SuiteEnv) (dir : System.FilePath) : IO Na
   -- 2. Empty effParams when neffs > 0 (`row-count`)
   let m2 ← IO.ofExcept (setAt b.corpus (def3Hdr ++ ["effParams"]) (Json.arr #[]))
   assertErrSpecific "batch2 row-count" ["NoFail", "row count"] (checkSurfaceSingle env m2 b.builtins b.stdlib "golden" "independent-batch2"); count := count + 1
-  -- 3. Wrong raise error type -> surface rejects with exact Python diagnostic
+  -- 3. Wrong raise error type -> surface rejects with the exact diagnostic
   let m3 ← IO.ofExcept (setAt b.corpus (def1Expr ++ ["call", "callee", "raise", "error"]) (Json.mkObj [("base", Json.mkObj [("name", toJson "Integer")])]))
   assertRejectsSpecific "batch2 wrong raise error" ["type or certificate check failed"] (checkSurfaceSingle env m3 b.builtins b.stdlib "golden" "independent-batch2"); count := count + 1
-  -- 4. Missing op dictionary -> surface rejects with exact Python diagnostic
+  -- 4. Missing op dictionary -> surface rejects with the exact diagnostic
   let m4 ← IO.ofExcept (setAt b.corpus def4Dicts (Json.arr #[]))
   assertRejectsSpecific "batch2 missing opDicts" ["dependent argument signature mismatch"] (checkSurfaceSingle env m4 b.builtins b.stdlib "golden" "independent-batch2"); count := count + 1
   -- 5. Clause missing dictCount -> reader error naming dictCount

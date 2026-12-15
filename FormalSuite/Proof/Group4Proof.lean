@@ -1,9 +1,9 @@
 /-
-Group 4 proof stages:
-- Complete Lean port of `tests/certificate_scan_inputs.py` (all 18 corpus-21/table-10 fixtures)
-- `record-projection`: exact port of `tests/test_record_projection.py`
-  (`check` + `check_rust_answers` + handwritten `conjunction_proof` recheck & strict +
-   `check_missing_field` + `check_fixed_measure_answers` across all 7 measure ops)
+Proof stages:
+- Complete Lean corpus (all 18 corpus-21/table-10 fixtures)
+- `record-projection`
+  (query collection + Rust-answer recheck + handwritten conjunction-proof recheck & strict +
+   missing-field check + fixed measure answers across all 7 measure ops)
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -22,7 +22,7 @@ open FormalCore.Sys.Fs
 open FormalCore.Sys.Process
 open FormalSuite.Proof.SurfaceExchange
 
-/-! ## 1. Exact port of `tests/certificate_scan_inputs.py` -/
+/-! ## 1. Certificate-scan inputs -/
 
 def scanGroup : String := "certificate-scan"
 
@@ -278,7 +278,7 @@ private def allScanCases : Array Json := Id.run do
     joinCase "join-pending" posTy nonnegTy (jRef intTy (jRel "le" (jInt (-1)) (jVar 0)))
   ]
 
-/-- The 4 additional inputs appended by `tests/test_proof_recheck.py:fixtures`
+/-- The 4 additional inputs appended by `fixtures`
     (`sparse`, `sparse-two`, `mixed`, `optional-branch`). -/
 private def extraRecheckCases : Array Json := Id.run do
   let reference : Json := jTag "reference" [("elem", intTy)]
@@ -347,11 +347,11 @@ def writeScanCorpusWith (formalRoot outDir : System.FilePath) (cases : Array Jso
 def writeCertificateScanInputs (formalRoot outDir : System.FilePath) : IO Unit :=
   writeScanCorpusWith formalRoot outDir allScanCases
 
-/-- Exact port of `tests/test_proof_recheck.py:fixtures` (18 base + 4 extra = 22 inputs). -/
+/-- Exact port of `fixtures` (18 base + 4 extra = 22 inputs). -/
 def writeRecheckFixtures (formalRoot outDir : System.FilePath) : IO Unit :=
   writeScanCorpusWith formalRoot outDir (allScanCases ++ extraRecheckCases)
 
-/-! ## 2. `record-projection` (exact port of `tests/test_record_projection.py`) -/
+/-! ## 2. `record-projection` -/
 
 private def makeArtifactRef (baseDir path : System.FilePath) : IO Json := do
   let (sz, sha) ← hashFile path
@@ -552,12 +552,12 @@ private def checkFixedMeasureAnswers (formalRoot solverExe root : System.FilePat
   return rows.size
 
 /--
-Exact port of `tests/test_record_projection.py`:
+Record-projection verification:
 1. Initial query collection on `record` fixture + exact 6-row query shape check
 2. Rust `answer_proof_queries` recheck (ok=true, stage=rechecked, rejectedCertificates=[], 5 unused + 1 used)
-3. Handwritten `conjunction_proof` recheck, certificate emission check, and strict replay check
-4. `check_missing_field`: missing-field mutation -> 12 queries, rejectedCertificates on all 6 missing-field rows, strict rejection
-5. `check_fixed_measure_answers`: all 7 fixed field measure ops proved by `answer_proof_queries`.
+3. Handwritten conjunction-proof recheck, certificate emission check, and strict replay check
+4. Missing-field mutation -> 12 queries, rejectedCertificates on all 6 missing-field rows, strict rejection
+5. All 7 fixed field measure ops proved by `answer_proof_queries`.
 -/
 def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -614,7 +614,7 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
   let expStatuses : Array String := #["unused", "unused", "unused", "unused", "unused", "used"]
   if rustStatuses != expStatuses then
     throw (IO.userError s!"record-projection: Rust recheck statuses {rustStatuses.toList} != {expStatuses.toList}")
-  -- 3. Handwritten conjunction_proof recheck + certificate verification + strict replay
+  -- 3. Handwritten conjunction-proof recheck + certificate verification + strict replay
   let mut handAnswers : Array Json := #[]
   for i in [:qRows.size] do
     let (mode, _) := candidates[i]!
@@ -751,7 +751,7 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
   writePretty (outDir / "record-projection.json") summary
   IO.println s!"record-projection: all checks passed (fixtures={fixtureCount}, queries={qRows.size}, missingFieldRejected={rejCerts.size}, measures={measureCnt})"
 
-/-! ## 3. `certificate-scan` (exact port of `tests/test_certificate_scan.py`) -/
+/-! ## 3. `certificate-scan` -/
 
 private def hasSubstr (hay needle : String) : Bool :=
   (hay.splitOn needle).length > 1
@@ -781,10 +781,10 @@ private def scanReturnPremises : Array Json := #[
 ]
 
 /--
-Exact port of `tests/test_certificate_scan.py`:
-1. `check_generation`: verifies byte-for-byte generator parity and confirms that modifying
+Certificate-scan verification:
+1. Generation check: verifies byte-for-byte generator agreement and confirms that modifying
    the join rule in `CheckInfer.lean` is rejected by replacement count (`exit 1`).
-2. `check`: exercises all 18 fixtures through `surfaceCheck` (query collection, strict replay,
+2. Fixture check: exercises all 18 fixtures through `surfaceCheck` (query collection, strict replay,
    saturation, lean-default, join reversal/pending, record projections, list/spread obligations,
    auto, formation) plus 4 invalid CLI forms (`exit 2`, no report emitted).
 -/
@@ -1178,7 +1178,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
   writePretty (outDir / "certificate-scan.json") summary
   IO.println s!"certificate-scan: generation + {caseRecs.size} cases + {invalidSuffixes.size} invalid CLI checks passed"
 
-/-! ## 4. `proof-recheck` (exact port of `tests/test_proof_recheck.py`) -/
+/-! ## 4. `proof-recheck` -/
 
 private def prKeyPath : Json := toJson #[0, 0, 1, 0, 0]
 private def prJoinPath : Json := toJson #[0, 1, 1, 0, 0, 0, 3]
@@ -1636,15 +1636,15 @@ private def checkBatchCandidates (roots : RepoRoots) (formalRoot solverExe root 
   ]
 
 /--
-Exact port of `tests/test_proof_recheck.py`:
+Proof-recheck verification:
 1. `check`: handwritten proof, bad path/index/premises/sorts/comparisonLimit/dependsOn,
    extra-response, bad-ticket, missing-work, budget-reservation, required-stop boundaries (6),
    selected-stop, unaccepted-stops, optional-branch stops & bad proof, above-production,
    sparse/restored-slot, sparse-two/restored-split, mixed/mixed-recheck, join-pending 2 rounds,
    record distinct contexts, projection declarations (`changed-sort`, `projection-A/B`),
    no-progress, bad-hash, strict replays (4).
-2. `check_batch_stop_boundaries`: 6 stop boundaries via `surfaceCheckAll`.
-3. `check_batch_candidates`: full `SurfaceExchange` cycle on `mixed` + read-back tamper rejection.
+2. `checkBatchStopBoundaries`: 6 stop boundaries via `surfaceCheckAll`.
+3. `checkBatchCandidates`: full `SurfaceExchange` cycle on `mixed` + read-back tamper rejection.
 -/
 def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -1969,7 +1969,7 @@ def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.Fi
      (exJ2.getObjVal? "nextRound").toOption != some Json.null then
     throw (IO.userError "proof-recheck [join-round-2]: mismatch")
 
-  -- 13. record (distinct-contexts-no-proof) + check_projection_declarations
+  -- 13. record (distinct-contexts-no-proof) + checkProjectionDeclarations
   let (recQ, _) ← queryCase "record"
   let recRows ← IO.ofExcept (reqArr recQ "queryRows" "record")
   let recCounts ← recRows.mapM fun q => do return (← IO.ofExcept (reqArr q "premises" "record")).size
@@ -2021,11 +2021,11 @@ def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.Fi
   if (resSt4?.bind (fun r => (r.getObjVal? "error" >>= (·.getObjValAs? String "reason")).toOption)) != some "type or certificate check failed" then
     throw (IO.userError "proof-recheck [strict-negative]: mismatch")
 
-  -- 16. check_batch_stop_boundaries
+  -- 16. checkBatchStopBoundaries
   let batchRecsRef ← IO.mkRef (#[] : Array Json)
   checkBatchStopBoundaries formalRoot scaExe (outDir / "batch-stop-boundaries") batchRecsRef
 
-  -- 17. check_batch_candidates
+  -- 17. checkBatchCandidates
   let candSummary ← checkBatchCandidates roots formalRoot solverExe (outDir / "batch-candidates")
 
   let caseRecs ← recRef.get

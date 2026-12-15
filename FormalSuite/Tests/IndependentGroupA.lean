@@ -1,12 +1,12 @@
 /-
 Ported independent exchange stages (Group A: 4 stages):
-1. `width-independent` (`tests/test_width_exchange.py` — all 4 methods)
-2. `batch3-independent` (`tests/test_batch3_exchange.py` — all 6 methods)
-3. `batch2-independent` (`tests/test_batch2_exchange.py` — all 8 methods)
-4. `try-independent` (`tests/test_try_exchange.py` — all 9 methods)
+1. `width-independent` (all 4 methods)
+2. `batch3-independent` (all 6 methods)
+3. `batch2-independent` (all 8 methods)
+4. `try-independent` (all 9 methods)
 
 Every method runs the exact compiled Lean executables and verifies every positive count
-and negative diagnostic/reason/path checked by `tamura`'s Python scripts.
+and negative diagnostic/reason/path checked by the independent exchange suites.
 -/
 import Lean.Data.Json
 import FormalCore.Json.Strict
@@ -21,7 +21,7 @@ open FormalCore.Repo.Roots
 open FormalCore.Sys.Fs
 open FormalSuite.Tests.IndependentCommon
 
-/-! ### 1. `width-independent` (`tests/test_width_exchange.py`) -/
+/-! ### 1. `width-independent` -/
 
 private def widthBase (name : String) : Json :=
   Json.mkObj [("base", Json.mkObj [("name", toJson name)])]
@@ -263,7 +263,7 @@ def runWidthIndependent (roots : RepoRoots) (outPath? : Option System.FilePath :
             assertIn s!"width pattern {nm} {tool}" "constant pattern is not supported" combined)
     finishStageReport "width-independent" methods outPath?
 
-/-! ### 2. `batch3-independent` (`tests/test_batch3_exchange.py`) -/
+/-! ### 2. `batch3-independent` -/
 
 private def checkBatch3RustInputs (fixtureRoot : System.FilePath) (dir : System.FilePath) (profile? : Option String := none) :
     IO (FiveFiles × Json) := do
@@ -476,7 +476,7 @@ def runBatch3Independent (roots : RepoRoots) (outPath? : Option System.FilePath 
           assertIn s!"batch3 manifest mutation {mutKind} error kind" expectedNeedle errMsg)
     finishStageReport "batch3-independent" methods outPath?
 
-/-! ### 3. `batch2-independent` (`tests/test_batch2_exchange.py`) -/
+/-! ### 3. `batch2-independent` -/
 
 private def checkBatch2RustDir (dir : System.FilePath) : IO Unit := do
   let data ← loadFiveFiles dir
@@ -618,7 +618,7 @@ def runBatch2Independent (roots : RepoRoots) (outPath? : Option System.FilePath 
         assertIn s!"batch2 stale {stale.head!}" s!"{stale.head!}: expected batch2 version" msg)
     finishStageReport "batch2-independent" methods outPath?
 
-/-! ### 4. `try-independent` (`tests/test_try_exchange.py`) -/
+/-! ### 4. `try-independent` -/
 
 private def tryPayloadPath (corpus : Json) (idx : Nat := 0) : Except String (List String) := do
   let baseP := ["inputs", "0", "definitions", toString idx, "scope", "inScope", "surface", "body", "last", "expr", "returnE", "inner"]

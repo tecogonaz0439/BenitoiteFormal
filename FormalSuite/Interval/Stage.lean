@@ -1,7 +1,5 @@
 /-
-Full Lean implementation of the `interval` full-comparison stage
-(corresponding to `tests/test_interval_exchange.py`, `tests/interval_source_compare.py`,
-`tests/interval_vm_compare.py`, `tests/interval_range_vm.py`, and `tests/interval_shift_vm.py`).
+Full Lean implementation of the `interval` full-comparison stage.
 
 Executes:
 1. Observation & exclusion inventory validation (positive + negative probes).
@@ -614,9 +612,10 @@ private def buildFiveProfileCorpora : Array Json := Id.run do
 -- Helper: JSON path mutation + in-process analyze/eval + case name tracking
 -- ============================================================================
 
-private inductive JStep where
+inductive JStep where
   | key (k : String)
   | idx (i : Int)
+  deriving BEq, Repr
 
 private partial def jModifyAt (j : Json) (path : List JStep) (f : Json → Json) : Json :=
   match path with
@@ -669,8 +668,7 @@ private def jArrClear (j : Json) : Json :=
 private def jDefPath (inpIdx : Int) (defIdx : Int := 0) : List JStep :=
   [.key "inputs", .idx inpIdx, .key "modules", .idx 0, .key "definitions", .idx defIdx]
 
-/-- Collect flattened `(inpIdx, modIdx, defIdx, defJson)` across all inputs and modules,
-    matching Python's `definition_rows(corpus)`. -/
+/-- Collect flattened `(inpIdx, modIdx, defIdx, defJson)` across all inputs and modules. -/
 private def flatDefRows (corpus : Json) : Array (Nat × Nat × Nat × Json) := Id.run do
   let mut out : Array (Nat × Nat × Nat × Json) := #[]
   let inps := (corpus.getObjVal? "inputs" >>= (·.getArr?)).toOption.getD #[]
@@ -684,6 +682,34 @@ private def flatDefRows (corpus : Json) : Array (Nat × Nat × Nat × Json) := I
 
 private def flatDefPath (i m d : Nat) : List JStep :=
   [.key "inputs", .idx (Int.ofNat i), .key "modules", .idx (Int.ofNat m), .key "definitions", .idx (Int.ofNat d)]
+
+/-- Mutation targets for the source-invalid cases: the first definition whose
+    name ends with `.arithmeticeq`, the first definition with source keys, and
+    the first `shifts:` input. A missing target is an error, never a silent
+    fallback to the last definition or input 0. -/
+def findMutationTargets (flatDefs : Array (Nat × Nat × Nat × Json)) (srcInps : Array Json) :
+    Except String (List JStep × List JStep × Nat) := do
+  let mut eqDefPath? : Option (List JStep) := none
+  let mut srcKeyDefPath? : Option (List JStep) := none
+  for (i, m, d, dj) in flatDefs do
+    let dName := (dj.getObjValAs? String "name").toOption.getD ""
+    let sks := (dj.getObjVal? "sourceKeys" >>= (·.getArr?)).toOption.getD #[]
+    if eqDefPath?.isNone && dName.endsWith ".arithmeticeq" then
+      eqDefPath? := some (flatDefPath i m d)
+    if srcKeyDefPath?.isNone && !sks.isEmpty then
+      srcKeyDefPath? := some (flatDefPath i m d)
+  let mut shiftIdx? : Option Nat := none
+  for i in [:srcInps.size] do
+    let iName := (srcInps[i]!.getObjValAs? String "name").toOption.getD ""
+    if shiftIdx?.isNone && iName.startsWith "shifts:" then
+      shiftIdx? := some i
+  let some eqDefPath := eqDefPath?
+    | throw "exerciseSourceIdentity: no '.arithmeticeq' definition in source corpus"
+  let some srcKeyDefPath := srcKeyDefPath?
+    | throw "exerciseSourceIdentity: no definition with sourceKeys in source corpus"
+  let some shiftIdx := shiftIdx?
+    | throw "exerciseSourceIdentity: no 'shifts:' input in source corpus"
+  return (eqDefPath, srcKeyDefPath, shiftIdx)
 
 private def replaceFirst (s needle repl : String) : String :=
   match s.splitOn needle with
@@ -748,7 +774,7 @@ private def invokeRawInProcess (casesRef : IO.Ref (Array String))
       throw (IO.userError s!"[interval:{label}] raw expected '{needle}' in: {msg}")
 
 -- ============================================================================
--- Observation inventory self-check (`exercise_observation_inventory`)
+-- Observation inventory self-check (`exerciseObservationInventory`)
 -- ============================================================================
 
 private def exerciseObservationInventory : IO Unit := do
@@ -794,7 +820,7 @@ private def exerciseObservationInventory : IO Unit := do
     throw (IO.userError "observation inventory: accepted wrong excluded body owner")
 
 -- ============================================================================
--- Real-source reader/correspondence check (`exercise_source`)
+-- Real-source reader/correspondence check (`exerciseSourceIdentity`)
 -- ============================================================================
 
 private partial def mutateFirstTagged (v : Json) (tag : String) (f : Json → Json) : (Bool × Json) :=
@@ -956,30 +982,14 @@ private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir so
         | _ => node.setObjVal! child futureCtor
     if !found then throw (IO.userError s!"exerciseSourceIdentity: constructor tag '{tag}' not found")
     let _ ← invokeInProcess casesRef outDir ("source-constructor-" ++ tag) "analyze" mutated 2 (some "unknown Expr constructor")
-  -- Find flattened definition coordinates (`definition_rows(c)`) for `source-invalid-*` mutations
+  -- Find flattened definition coordinates for `source-invalid-*` mutations
   let flatDefs := flatDefRows source
   if flatDefs.isEmpty then throw (IO.userError "exerciseSourceIdentity: no definitions in source corpus")
   let (lastI, lastM, lastD, _) := flatDefs.back!
   let lastDefPath := flatDefPath lastI lastM lastD
-  let mut eqDefPath := lastDefPath
-  let mut srcKeyDefPath := lastDefPath
-  let mut foundEq := false
-  let mut foundSrcKey := false
-  for (i, m, d, dj) in flatDefs do
-    let dName := (dj.getObjValAs? String "name").toOption.getD ""
-    let sks := (dj.getObjVal? "sourceKeys" >>= (·.getArr?)).toOption.getD #[]
-    if !foundEq && dName.endsWith ".arithmeticeq" then eqDefPath := flatDefPath i m d; foundEq := true
-    if !foundSrcKey && !sks.isEmpty then srcKeyDefPath := flatDefPath i m d; foundSrcKey := true
-  let mut shiftIdx : Nat := 0
-  let mut foundShift := false
-  for i in [:srcInps.size] do
-    let iName := (srcInps[i]!.getObjValAs? String "name").toOption.getD ""
-    if !foundShift && iName.startsWith "shifts:" then shiftIdx := i; foundShift := true
-  -- Like the Python test (`next(...)` and `[-1]` raise when nothing matches), require every
-  -- mutation target to exist instead of silently mutating a fallback definition or input 0.
-  if !foundEq then throw (IO.userError "exerciseSourceIdentity: no '.arithmeticeq' definition in source corpus")
-  if !foundSrcKey then throw (IO.userError "exerciseSourceIdentity: no definition with sourceKeys in source corpus")
-  if !foundShift then throw (IO.userError "exerciseSourceIdentity: no 'shifts:' input in source corpus")
+  -- Require every mutation target to exist instead of silently mutating a
+  -- fallback definition or input 0.
+  let (eqDefPath, srcKeyDefPath, shiftIdx) ← IO.ofExcept (findMutationTargets flatDefs srcInps)
   let (_, _, _, lastDj) := flatDefs.back!
   if ((lastDj.getObjVal? "types" >>= (·.getArr?)).toOption.getD #[]).isEmpty then
     throw (IO.userError "exerciseSourceIdentity: last definition has no types")
@@ -1018,7 +1028,7 @@ private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir so
   return summary
 
 -- ============================================================================
--- Table-driven independent negative & boundary suites (`test_interval_exchange.py`)
+-- Table-driven independent negative & boundary suites
 -- ============================================================================
 
 private def exerciseProfiles (casesRef : IO.Ref (Array String)) (outDir : System.FilePath) (corpora : Array Json) : IO Unit := do

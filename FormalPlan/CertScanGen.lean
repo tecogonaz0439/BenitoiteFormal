@@ -1,6 +1,5 @@
 /-
-Pure Lean 4 replacement for `Benitoite/Release/Refinement/Surface/generate_certificate_scan.py`.
-Generates `CertificateDraftCheck.lean` and `CertificateDraftInfer.lean` byte-for-byte identically
+Generates `CertificateDraftCheck.lean` and `CertificateDraftInfer.lean`
 from the 10 strict checker and inference `.lean` sources, supporting both `--check` (exact byte
 comparison) and generation/write mode.
 -/
@@ -10,7 +9,7 @@ namespace FormalPlan.CertScanGen
 open FormalCore.Repo.Roots
 
 private def headerComment : String :=
-  "\n\n/-! 証明書の照会専用の走査。元の検査・推論の関数は別のモジュールに保持する。\n対応する関数から生成する。generate_certificate_scan.py で生成する。 -/"
+  "\n\n/-! 証明書の照会専用の走査。元の検査・推論の関数は別のモジュールに保持する。\n対応する関数から生成する。formalPlan gen-cert-scan で生成する。 -/"
 
 private def countSubstr (haystack needle : String) : Nat :=
   if needle.isEmpty then 0
@@ -314,7 +313,7 @@ private def rewriteCheckBranches (src : String) : Except String String := do
   if c3 != 4 then throw s!"rewriteCheckBranches (expr+block): expected 4, found {c3}"
   return String.intercalate "\n" out3.toList
 
-/-- Apply the 3 `Draft.afterJoins` rewrites + 29 `argument_checks` rewrites on `Check*`. -/
+/-- Apply the 3 `Draft.afterJoins` rewrites + 29 argument-check rewrites on `Check*`. -/
 private def rewriteAfterJoinsAndArgs (src : String) : Except String String := do
   -- 1. `Draft.all [joins q Γ Φ (h.subtypes.drop 1),\n  checkExprAt... ε gc, decide (Ordinary t),\n  CertificateScan.subtype...,\n  Draft.after ...\n  CheckFormation.declaredTy...]` (2 matches)
   let ls0 := (src.splitOn "\n").toArray
@@ -416,7 +415,7 @@ private def rewriteAfterJoinsAndArgs (src : String) : Except String String := do
     i := i + 1
   if c3 != 2 then throw s!"rewriteAfterJoins (3): expected 2, found {c3}"
 
-  -- 4. `argument_checks` (29 matches):
+  -- 4. Argument-check calls (29 matches):
   -- ((?:check(?:Expr|Types|Fixed)At [^\n]+,\n[ ]+)+)((?:hintedvals(?:Tys|Tel)|\w+Interpolation\.check\w+) .*?)\](?=\n[ ]*\|)
   let isCheckStart (s : String) : Bool :=
     s.startsWith "checkExprAt " || s.startsWith "checkTypesAt " || s.startsWith "checkFixedAt "
@@ -877,7 +876,7 @@ private def finalizeGenerated (source : String) : Except String String := do
 
 /--
 Generate or verify (`--check`) `CertificateDraftCheck.lean` and `CertificateDraftInfer.lean`
-with exact byte-for-byte parity against `generate_certificate_scan.py`.
+with exact byte-for-byte comparison against the checked-in files.
 Optional `surfaceDirOverride?` overrides the surface source directory (used to verify that
 mutations to `CheckInfer.lean` are rejected by replacement count).
 -/

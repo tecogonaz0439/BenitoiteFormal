@@ -4,8 +4,6 @@ Full single-pass streaming interval comparison, 3-file corpus synthesis (`manife
 verification (`compareStructure` / `compareWarnings`), negative mutation probes (`runNegativeProbes`),
 and chunked >8 MiB raw source validation in Lean 4.
 
-Replaces `formal_interval.py`, `interval_artifacts.py`, `check-manifest.py`,
-`interval_source_compare.py`, `prepare-range.py`, and `surface_keys.py`.
 Calls `Benitoite.Interval.Exchange.{validateSourceObservations, validateSourceExclusions,
 readCorpus, analyzeCorpus}` directly in-process with zero subprocess spawning.
 -/
@@ -33,7 +31,7 @@ def sourceDirNames : List String := [
   "vm/shifts/original", "vm/shifts/instrumented"
 ]
 
-/-- Exact integer width bounds matching `interval_artifacts.py:BOUNDS`. -/
+/-- Exact integer width bounds matching `BOUNDS`. -/
 def widthBounds : List (String × String × String) := [
   ("integer", "-9223372036854775808", "9223372036854775807"),
   ("Integer8", "-128", "127"),
@@ -72,8 +70,7 @@ def zeroBodyStateJson : Json :=
 def zeroUsageJson : Json :=
   Json.mkObj [("operations", toJson "0"), ("saved", toJson "0"), ("peak", toJson "0")]
 
-/-- Read a decimal-string count. Like the Python reader (`int(x[field])`), a missing or
-    non-numeric field is an error rather than 0. -/
+/-- Read a decimal-string count. A missing or non-numeric field is an error rather than 0. -/
 private def parseNatField (j : Json) (field : String) : Except String Nat := do
   let s ← reqStr j field "count"
   match s.toNat? with
@@ -254,7 +251,7 @@ def unobservedReason (name : String) (whole : Json) : Except String String := do
         if !stopped.isEmpty then return stopped
   throw s!"missing body without stop: {name}"
 
-/-- Validate `manifest["bodies"]` coverage against observed bodies (`interval_artifacts.py:validate_coverage`). -/
+/-- Validate `manifest["bodies"]` coverage against observed bodies (`validateCoverage`). -/
 def validateCoverage (manifest : Json) (observed : Std.HashMap String Json) : Except String Unit := do
   let whole ← reqField manifest "whole" "manifest"
   let rows ← reqArr manifest "bodies" "manifest"
@@ -294,7 +291,7 @@ def validateCoverage (manifest : Json) (observed : Std.HashMap String Json) : Ex
       if cov != "notAnalyzed" then throw s!"unobserved body coverage differs for {nm}: {cov}"
       let _ ← unobservedReason nm whole
 
-/-- Validate `manifest["excluded"]` rows and counts (`interval_artifacts.py:exclusion_rows`). -/
+/-- Validate `manifest["excluded"]` rows and counts (`validateExclusionRows`). -/
 def validateExclusionRows (manifest : Json) : Except String (Array Json) := do
   let rows ← reqArr manifest "excluded" "manifest"
   let mut seenDefs : Std.HashSet String := {}
@@ -430,7 +427,7 @@ def extractCorrespondence (manifest : Json) : Except String (Std.HashMap String 
         rows := rows.insert cName cCorr
   return rows
 
-/-- Compute primary warning span from correspondence entries (`interval_source_compare.py:warning_primary`). -/
+/-- Compute primary warning span from correspondence entries (`warningPrimary`). -/
 def warningPrimary (warning : Json) (entries : Array Json) : Except String Json := do
   let keyArr ← reqArr warning "key" "warning"
   if keyArr.size < 2 then throw "warning key must have 2 elements"
@@ -515,7 +512,7 @@ def buildCandidate (c : Json) (defName : String) (entries : Array Json)
     throw s!"candidate primary span mismatch at {defName}:{preStr}"
   return w
 
-/-- Build exchange `expected` object from a single observed body (`interval_source_compare.py:expectation`). -/
+/-- Build exchange `expected` object from a single observed body (`expectation`). -/
 def buildExpectation (row : Json) (entries : Array Json) (sites : Std.HashMap String String) : Except String Json := do
   let defName ← reqStr row "definition" "observed body"
   let val := canonicalizeApprox (← reqField row "value" "observed body")
@@ -635,7 +632,7 @@ def runAnalyzeSingle (profile : String) (inp : Json) : Except String Comparison 
   return analyzeCorpus corpus
 
 /--
-Per-definition exclusion splitting (`interval_source_compare.py:compare_excluding`),
+Per-definition exclusion splitting (`compareExcluding`),
 running `analyzeCorpus` directly in-process for every non-excluded definition while preserving
 exact whole-budget state across excluded definitions.
 -/
@@ -1279,7 +1276,7 @@ def runIntervalCompareAllDirs (intervalDir outDir : System.FilePath) : IO UInt32
 
 -- ============================================================================
 -- Return-range evidence, stopped-independent check, and constant-memory
--- real-source directory runner (`interval_artifacts.py` + `interval_source_compare.py`)
+-- real-source directory runner
 -- ============================================================================
 
 def returnCountKeys : List String := ["nonTop", "top", "unsupported", "stopped", "otherType"]
@@ -1709,7 +1706,7 @@ def compareExcludingToDir (outDir : System.FilePath) (label profile : String)
 
 /--
 Constant-memory lockstep runner for a single real-source interval directory
-(exact Lean counterpart of `tests/interval_source_compare.py:exercise`).
+(exact Lean counterpart of `exercise`).
 Writes `source-analysis-<k>.report.json` and `source-analysis-summary.json` into `outDir`.
 -/
 def exerciseSourceDir (srcDir outDir : System.FilePath) (profile : String := "domain") : IO Json := do

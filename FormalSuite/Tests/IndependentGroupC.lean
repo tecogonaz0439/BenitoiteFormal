@@ -1,11 +1,11 @@
 /-
 Ported independent exchange stages (Group C: 2 stages):
-7. `named-independent` (`tests/test_named_exchange.py` — all 14 methods)
-8. `range-independent` (`tests/test_range_exchange.py` — all 10 methods across
+7. `named-independent` (all 14 methods)
+8. `range-independent` (all 10 methods across
    `RangeExchangeTests` [8] + `IntervalSurfaceVersionTests` [2])
 
 Every method invokes the compiled Lean executables and checks every positive count
-and negative diagnostic/reason/path checked by `tamura`'s Python scripts.
+and negative diagnostic/reason/path checked by the independent exchange suites.
 -/
 import Lean.Data.Json
 import FormalCore.Json.Strict
@@ -23,7 +23,7 @@ open FormalSuite.Tests.IndependentCommon
 private def baseTy (name : String) : Json :=
   Json.mkObj [("base", Json.mkObj [("name", toJson name)])]
 
-/-! ### 7. `named-independent` (`tests/test_named_exchange.py`) -/
+/-! ### 7. `named-independent` -/
 
 private def patchNamedPairLeft (corpus : Json) : Except String Json := do
   let refinedRet := Json.mkObj [("refined", Json.mkObj [
@@ -432,7 +432,7 @@ def runNamedIndependent (roots : RepoRoots) (outPath? : Option System.FilePath :
       assertEqIO "named cov mismatch count" (← IO.ofExcept (reqNat rep2 "mismatched" "rep")) 1)
     finishStageReport "named-independent" methods outPath?
 
-/-! ### 8. `range-independent` (`tests/test_range_exchange.py`) -/
+/-! ### 8. `range-independent` -/
 
 private def rTop : Json := toJson "top"
 private def rTree : Json := Json.mkObj [("path", Json.mkObj [("tree", toJson #["data"])])]
@@ -680,7 +680,7 @@ private def buildRangeFixtures (fixtureRoot : System.FilePath) :
           pathDefs.map fun x => (x.1, x.2.2),
           budgetDefs.map fun x => (x.1, x.2.2))
 
-/-- Build the exact `domain` interval corpus used by `IntervalSurfaceVersionTests` in `test_range_exchange.py`. -/
+/-- Build the exact `domain` interval corpus used by `IntervalSurfaceVersionTests`. -/
 private def buildDomainIntervalCorpus : Json := Id.run do
   let intTy := baseTy "Integer"
   let zeroBody := Json.mkObj [("operations", toJson "0"), ("temporary", toJson "0"), ("saved", toJson "0"), ("peak", toJson "0")]

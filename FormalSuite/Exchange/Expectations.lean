@@ -1,8 +1,8 @@
 /-
-Shared formal-surface expectations validation, row-level approval comparison (`_rows`),
-approved budget timeout rules (`_approved_budget_timeout`), batch-row structural
-validation (`_batch`), Rust rejection validation (`_rust_rejection`), and exchange-document
-input alignment (`_exchange_inputs`, `_corpus_body_limits`, `_read_constants`).
+Shared formal-surface expectations validation, row-level approval comparison (`verifyComparisonRows`),
+approved budget timeout rules (`isApprovedBudgetTimeout`), batch-row structural
+validation (`validateBatchField`), Rust rejection validation (`validateRustRejection`), and exchange-document
+input alignment (`validateExchangeTriple`, `validateCorpusBodyLimits`, `validateCorpusConstants`).
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
@@ -101,7 +101,7 @@ def validateLocation (j : Json) : Except String Unit := do
     | other => throw s!"invalid location path: {canonical other}"
   | _ => throw s!"invalid location value: {canonical j}"
 
-/-- Validate Rust rejection shape (matching `formal_plan.py:_rust_rejection`):
+/-- Validate Rust rejection shape (matching `validateRustRejection`):
     either `(reason == "noMainFile", code == null, location == null)` or
     `(reason == "rustDiagnostic", code =~ /^E[0-9]{4}$/, location null or valid primary span)`. -/
 def validateRustRejection (code loc : Json) (reason : String) : Except String Unit := do
@@ -147,7 +147,7 @@ def rowKeyCanon (key : Json) : Except String String := do
     throw s!"invalid row key name: {canonical key}"
   return canonical key
 
-/-- Validate a judgment object (`_judgment`). -/
+/-- Validate a judgment object (`validateJudgment`). -/
 def validateJudgment (j : Json) (expected : Bool) : Except String String := do
   let reqKeys := if expected then ["status", "code", "location"] else ["status", "code", "location", "detail"]
   if !hasExactKeys j reqKeys then
@@ -166,7 +166,7 @@ def validateJudgment (j : Json) (expected : Bool) : Except String String := do
       throw s!"non-accepted judgment ({st}) missing detail"
   return st
 
-/-- Validate a batch row (`_batch`). -/
+/-- Validate a batch row (`validateBatchField`). -/
 def validateBatchField (batch : Json) : Except String Unit := do
   if batch == Json.null then return ()
   if !hasExactKeys batch ["category", "unconvertiblePrims", "check"] then
@@ -203,7 +203,7 @@ def validateBatchField (batch : Json) : Except String Unit := do
     if rsn == Json.null || loc == Json.null then
       throw s!"missing batch check reason or location: {canonical chk}"
 
-/-- Validate one expectation row from `formal-surface-expectations.json` (`_expected` and `_approval`). -/
+/-- Validate one expectation row from `formal-surface-expectations.json` (`validateExpectationRow`). -/
 def validateExpectationRow (row : Json) : Except String String := do
   if !hasExactKeys row ["key", "comparison", "rust", "lean", "batch", "reason", "evidence", "approval"] then
     throw s!"expectation row keys differ: {canonical row}"
@@ -307,7 +307,7 @@ def filterExpectationsForRowKeys (allRows : Array Json) (rowKeys : Array Json) :
       out := out.push r
   return out
 
-/-- Check approved budget-whole-inner timeout row (`_approved_budget_timeout`). -/
+/-- Check approved budget-whole-inner timeout row (`isApprovedBudgetTimeout`). -/
 def isApprovedBudgetTimeout (stage : String) (expectedRows : Array Json) : Bool :=
   if stage != "budget-whole-inner" then false
   else
@@ -366,7 +366,7 @@ structure ComparisonCounts where
 /--
 Verify every comparison row against `expectedRows` (from `formal-surface-expectations.json`)
 and `rowKeys`, rejecting unapproved differences, P1 violations, mismatched/notReached rows,
-field discrepancies, invalid exclusions, and unobserved approved differences (`_rows` / `_compared_part`).
+field discrepancies, invalid exclusions, and unobserved approved differences (`verifyComparisonRows`).
 -/
 def verifyComparisonRows (stage : String) (rowKeys : Array Json) (expectedRows : Array Json)
     (actualRows : Array Json) (inventoryPaths : Std.HashSet String) : Except String ComparisonCounts := do
@@ -489,7 +489,7 @@ private def validateProofStepVal (v : Json) (allowNull : Bool) (ctx : String) : 
       throw s!"{ctx}: effectiveProofSteps out of range ({n})"
     return some n
 
-/-- Validate `constants` array on a corpus input (matching `formal_plan.py:_read_constants`). -/
+/-- Validate `constants` array on a corpus input (matching `validateCorpusConstants`). -/
 def validateCorpusConstants (inp : Json) (independent : Bool := false) : Except String Unit := do
   let consts ← reqArr inp "constants" "corpus.input"
   let mut seen : Std.HashSet String := {}
@@ -506,7 +506,7 @@ def validateCorpusConstants (inp : Json) (independent : Bool := false) : Except 
     let _ ← validateProofStepVal stepsVal independent s!"constant '{nm}'"
 
 /-- Validate `definitions` scope and proof-step limits on a corpus input
-    (matching `formal_plan.py:_corpus_body_limits`). -/
+    (matching `validateCorpusBodyLimits`). -/
 def validateCorpusBodyLimits (inp : Json) (independent : Bool := false) : Except String Unit := do
   validateCorpusConstants inp independent
   let _ ← reqArr inp "impls" "corpus.input"
@@ -541,8 +541,8 @@ def validateCorpusBodyLimits (inp : Json) (independent : Bool := false) : Except
 
 /-- Validate exchange document triple (`corpus`, `builtins`, `stdlib`):
     versions, non-empty unique `(group, name)` key order alignment, equal `standardTable`,
-    constants shape, and body proof-step limits (`_exchange_inputs`, `_read_constants`,
-    and `_corpus_body_limits`). -/
+    constants shape, and body proof-step limits (`validateExchangeTriple`, `validateCorpusConstants`,
+    and `validateCorpusBodyLimits`). -/
 def validateExchangeTriple (corpus builtins stdlib : Json) (independent : Bool := false) :
     Except String (Array (String × String)) := do
   let cVer ← exchangeVersionForRole "corpus"

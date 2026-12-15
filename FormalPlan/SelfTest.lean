@@ -11,13 +11,12 @@ Verifies:
    bundle-to-processor source closure binding, missing declared input rejection,
    `--final` rejecting `fast` plans & session-based `--fresh` tracking,
    disabled `dispatch`, and forged `importStore` rejection.
-6. Axiom audit negative cases (8 rejection patterns).
+6. Axiom audit negative cases.
 7. `checkActions` ticket lifecycle (1 positive + 4 negative cases).
-8. Semantic proof-comparison stability under `impl:<id>` shifts + regression detection.
-9. `surface-all` sharding: single-row isolation + top-level header mutation invalidation
+8. `surface-all` sharding: single-row isolation + top-level header mutation invalidation
    + `ProofConfig`-derived CLI args.
-10. `gen-catalog` end-to-end + duplicate/order validation.
-11. Substantive `Parity.compareCoverageSubstantive` positive & negative divergence detection.
+9. `gen-catalog` end-to-end + duplicate/order validation.
+10. Repository-path redaction with prefix-related roots.
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -35,8 +34,8 @@ import FormalPlan.Runner
 import FormalPlan.Dispatch
 import FormalPlan.Finalize
 import FormalPlan.Checks
+import FormalPlan.InputMutation
 import FormalPlan.Generators
-import FormalPlan.Parity
 
 namespace FormalPlan.SelfTest
 open Lean
@@ -51,7 +50,6 @@ open FormalPlan.Types
 open FormalPlan.Cas
 open FormalPlan.Finalize
 open FormalPlan.Checks
-open FormalPlan.Parity
 
 private def assertEq [BEq α] [Repr α] (label : String) (actual expected : α) : IO Unit := do
   if actual != expected then
@@ -137,6 +135,16 @@ private def testImportAndWorkspaceClosures (tmpRoot : System.FilePath) : IO Unit
   IO.FS.writeFile (fakeFormal / "README.md") "hello\n"
   let (h0, fps0) ← leanSourceClosure fakeFormal ["Mod.Root"]
   assertEq "closure file count (3 cfg + 3 lean + 2 embedded)" fps0.size 8
+  -- Repository-path redaction replaces the longer of two prefix-related roots first,
+  -- in either direction, so the shorter root cannot partially redact the longer one.
+  assertEq "redaction with prefix roots (formal longer)"
+    (redactRepositoryPaths (System.FilePath.mk "/repo/formal") (System.FilePath.mk "/repo")
+      "in /repo/formal/x and /repo/y")
+    "in <formal>/x and <wt>/y"
+  assertEq "redaction with prefix roots (processor longer)"
+    (redactRepositoryPaths (System.FilePath.mk "/repo") (System.FilePath.mk "/repo/formal-proc")
+      "in /repo/formal-proc/x and /repo/y")
+    "in <wt>/x and <formal>/y"
   -- Positive: unrelated .lean and README.md do NOT change closure digest
   IO.FS.writeFile (fakeFormal / "Mod" / "Unrelated.lean") "def u := 999\n"
   IO.FS.writeFile (fakeFormal / "README.md") "changed docs\n"
@@ -585,6 +593,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   IO.FS.writeFile (liveFormal / "lakefile.toml") "name = \"live\"\n"
   IO.FS.writeFile (liveFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (liveFormal / "Live" / "Mod.lean") "def v := 1\n"
+  writeTestLimits liveFormal
   let (liveDig0, _) ← leanSourceClosure liveFormal ["Live.Mod"]
   let liveRoots : RepoRoots := { formal := liveFormal, processor := fakeProcDir }
   let preBadTask : PlanTask := {
@@ -746,6 +755,7 @@ private def testIsolationAndCliPlanInvalidation (tmpRoot : System.FilePath) : IO
     machineName := some "machine-a"
   }
   let isoFormal := tmpRoot / "iso-formal"
+  writeTestLimits isoFormal
   IO.FS.createDirAll (isoFormal / "data")
   let isoLiveFile := isoFormal / "data" / "cfg.json"
   IO.FS.writeFile isoLiveFile "{\"v\":1}\n"
@@ -832,11 +842,14 @@ private def testAxiomAudit : IO Unit := do
   let badCases : List (String × Bool) := [
     ("Benitoite axiom scan: 10 constants; axioms: [propext, sorryAx]\n'T' depends on axioms: [propext]\n", false),
     ("declaration uses 'sorry'\nBenitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: [propext]\n", false),
+    ("warning: Probe.lean:1:8: declaration uses `sorry`\nBenitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: [propext]\n", false),
     ("Benitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: [Lean.ofReduceBool]\n", false),
     ("Benitoite axiom scan: 0 constants; axioms: []\n'T' does not depend on any axioms\n", false),
     ("'T' does not depend on any axioms\n", false),
     ("Benitoite axiom scan: 10 constants; axioms: [propext]\n", false),
     ("'T' depends on axioms: [propext\n", true),
+    ("Benitoite axiom scan: 10 constants; axioms: [propext]\n'T' depends on axioms: propext\n", false),
+    ("Benitoite axiom scan: 010 constants; axioms: [propext]\n'T' does not depend on any axioms\n", false),
     ("", true)
   ]
   let mut idx : Nat := 0
@@ -844,12 +857,6 @@ private def testAxiomAudit : IO Unit := do
     if (auditAxiomLog sample loc).passed then
       throw (IO.userError s!"axiom audit accepted invalid sample #{idx}")
     idx := idx + 1
-
-private def testProofCompareSemantics : IO Unit := do
-  let metaJson := Json.mkObj [("class", toJson "Trait.Show"), ("target", toJson "Integer"), ("method", toJson "show")]
-  let kLeft := semanticEntryKey "impl:8091" (some metaJson)
-  let kRight := semanticEntryKey "impl:8094" (some metaJson)
-  assertEq "semantic key immune to impl ID shift" kLeft kRight
 
 private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Unit := do
   let fakeFormal := tmpRoot / "shard-formal"
@@ -977,59 +984,6 @@ private def testGenCatalog (tmpRoot : System.FilePath) : IO Unit := do
   let digFile ← IO.FS.readFile (catDir / "Exchange" / "StandardDigest.lean")
   if (digFile.splitOn dig).length < 2 then
     throw (IO.userError s!"StandardDigest.lean missing catalog SHA-256 {dig}")
-
-private def testParityComparison : IO Unit := do
-  let mkFullRow (nm cls : String) : Json :=
-    Json.mkObj [
-      ("name", toJson nm), ("classification", toJson cls),
-      ("expected", Json.mkObj [("exhaustive", toJson true)]),
-      ("lean", Json.mkObj [("exhaustive", toJson true)]),
-      ("expectedIrrefutable", toJson false), ("leanIrrefutable", toJson false),
-      ("expectedIrrefutableWitness", Json.null), ("leanIrrefutableWitness", Json.null),
-      ("extraUnreachable", Json.arr #[]), ("changedCoveredBy", Json.arr #[])
-    ]
-  let rowOk := mkFullRow "b0" "matched"
-  let rowBad := mkFullRow "b0" "mismatched"
-  let py : SubstantiveCoverage := {
-    stage := "coverage-total", passed := true, failureCategory := "passed", cases := 10, matched := 10, mismatched := 0,
-    fuelExhausted := 0, boundaryCases := 1, randomCases := 9, kinds := Json.mkObj [("data", toJson (10 : Nat))],
-    boundaryResults := #[rowOk]
-  }
-  let leanSame : SubstantiveCoverage := py
-  assertEq "identical substantive coverage matches" (← IO.ofExcept (compareCoverageSubstantive py leanSame)).equal true
-  let leanDiff : SubstantiveCoverage := { py with passed := false, failureCategory := "mismatched", matched := 9, mismatched := 1, boundaryResults := #[rowBad] }
-  let rep ← IO.ofExcept (compareCoverageSubstantive py leanDiff)
-  assertEq "divergent substantive coverage detected" rep.equal false
-  assertEq "failureCategory divergence detected" (rep.differences.any (fun d => d.field == "failureCategory")) true
-  assertEq "divergence lists field and row" (rep.differences.any (fun d => d.field == "boundaryResults" && d.rowName == some "b0")) true
-  -- `kinds`, `boundaryCases`, `randomCases` divergence detected, and `childExitCode` classification works without substring hacks
-  let leanKindsDiff : SubstantiveCoverage := { py with boundaryCases := 2, randomCases := 8, kinds := Json.mkObj [("data", toJson (9 : Nat))] }
-  let repK ← IO.ofExcept (compareCoverageSubstantive py leanKindsDiff)
-  assertEq "kinds/boundaryCases/randomCases divergence detected" repK.equal false
-  assertEq "kinds field listed" (repK.differences.any (fun d => d.field == "kinds")) true
-  assertEq "boundaryCases field listed" (repK.differences.any (fun d => d.field == "boundaryCases")) true
-  assertEq "randomCases field listed" (repK.differences.any (fun d => d.field == "randomCases")) true
-  assertEq "childExitCode=2 -> childExit" (classifyCoverageFailure false 1 1 0 0 (some 2)) "childExit"
-  assertEq "childExitCode=0 -> gateError" (classifyCoverageFailure false 1 1 0 0 (some 0)) "gateError"
-  -- axiom/build & independent verdict-set divergence detection
-  let axPy : SubstantiveAxiomBuild := { stage := "refinement-axioms", passed := true, sorryFound := false, seenAxioms := #["Classical.choice", "Quot.sound", "propext"], reportsCount := 5, scanConstants := some 100 }
-  let axBad : SubstantiveAxiomBuild := { axPy with passed := false, sorryFound := true, badAxioms := #["sorryAx"] }
-  assertEq "axiom parity match" (compareAxiomBuildSubstantive axPy axPy).equal true
-  assertEq "axiom parity sorry divergence" (compareAxiomBuildSubstantive axPy axBad).equal false
-  let indPy := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (0 : Int)), ("verdict", toJson "accept:matched=7,mismatched=0"), ("inputDigests", Json.arr #[toJson "aaa"]), ("stderrSummary", toJson "")]])]])]
-  let indBad := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (1 : Int)), ("verdict", toJson "reject:mismatched=1"), ("inputDigests", Json.arr #[toJson "aaa"]), ("stderrSummary", toJson "")]])]])]
-  let indBadInp := Json.mkObj [("passed", toJson true), ("methods", Json.arr #[Json.mkObj [("name", toJson "test_six"), ("passed", toJson true), ("calls", Json.arr #[Json.mkObj [("tool", toJson "desugarDiff"), ("exitCode", toJson (0 : Int)), ("verdict", toJson "accept:matched=7,mismatched=0"), ("inputDigests", Json.arr #[toJson "bbb"]), ("stderrSummary", toJson "")]])]])]
-  assertEq "independent parity match" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indPy)).equal true
-  assertEq "independent parity call divergence" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indBad)).equal false
-  assertEq "independent parity inputDigests divergence" (← IO.ofExcept (compareIndependentSubstantive "batch2-independent" indPy indBadInp)).equal false
-  -- negative: missing required `mismatches` / `boundaryResults` / `kinds` rejected (no silent empty fallback)
-  let badReport := Json.mkObj [("cases", toJson (1 : Nat)), ("matched", toJson (1 : Nat)), ("mismatched", toJson (0 : Nat)), ("fuelExhausted", toJson (0 : Nat))]
-  assertThrows "missing boundaryCases/mismatches rejected" "boundaryCases"
-    (IO.ofExcept (extractCoverageSubstantive "coverage-total" badReport true))
-  -- negative: duplicate row names rejected
-  let dupSide : SubstantiveCoverage := { py with boundaryResults := #[rowOk, rowOk] }
-  assertThrows "duplicate boundaryResults row name rejected" "duplicate row name"
-    (IO.ofExcept (compareCoverageSubstantive dupSide py))
 
 private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
   let realRoots ← resolveRoots
@@ -1240,88 +1194,6 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
     "{\"memoryRoles\":{\"lean\":8589934592},\"defaultTimeoutSec\":300,\"stageOverrides\":{\"policy-selftest\":{\"memoryRole\":\"lean\"}}}\n"
   assertThrows "missing perCaseTimeoutSec rejected" "perCaseTimeoutSec"
     (Prepare.loadLimitsConfig noPctDir)
-  -- strict `--mutate-lean` tests: `json-set` and `json-del` MUST reject non-existent keys/files
-  let mutDir := tmpRoot / "mutate-strict"
-  IO.FS.createDirAll mutDir
-  IO.FS.writeFile (mutDir / "sample.json") "{\"matched\":10,\"nested\":{\"a\":1}}\n"
-  assertThrows "mutate-lean json-set rejects nonexistent top-level key" "does not exist"
-    (Parity.applyLeanMutation mutDir (some "json-set:sample.json:outside=1"))
-  assertThrows "mutate-lean json-set rejects nonexistent nested key" "does not exist"
-    (Parity.applyLeanMutation mutDir (some "json-set:sample.json:nested.missing=2"))
-  assertThrows "mutate-lean json-del rejects nonexistent key" "does not exist"
-    (Parity.applyLeanMutation mutDir (some "json-del:sample.json:outside"))
-  assertThrows "mutate-lean delete-file rejects nonexistent file" "does not exist"
-    (Parity.applyLeanMutation mutDir (some "delete-file:no-such-file.json"))
-  Parity.applyLeanMutation mutDir (some "json-set:sample.json:matched=9")
-  let afterSet ← readFileStrict (mutDir / "sample.json")
-  assertEq "mutate-lean json-set updated existing key" ((afterSet.getObjValAs? Nat "matched").toOption) (some 9)
-  Parity.applyLeanMutation mutDir (some "json-add:sample.json:extra=42")
-  assertThrows "mutate-lean json-add rejects existing key" "already exists"
-    (Parity.applyLeanMutation mutDir (some "json-add:sample.json:extra=43"))
-  Parity.applyLeanMutation mutDir (some "json-del:sample.json:extra")
-  -- Verify reportGenericOutcome never returns 0 on failed/missing sides or under --mutate-lean
-  let outW4 := tmpRoot / "parity-outcome-checks"
-  IO.FS.createDirAll outW4
-  let bothFailRep : GenericParityReport := {
-    stage := "p1-scope", stageKind := "p1-scope", equal := true, bothFailedSameReason := false,
-    python := Json.mkObj [("passed", Json.bool false)], lean := Json.mkObj [("passed", Json.bool false)]
-  }
-  assertEq "both-failed equal returns exit 1" (← Parity.reportGenericOutcome outW4 bothFailRep "test") 1
-  let bothFailJson ← readFileStrict (outW4 / "parity-report.json")
-  assertEq "both-failed outcomeStatus == FAILED" ((bothFailJson.getObjValAs? String "outcomeStatus").toOption) (some "FAILED")
-  let bothSameRep : GenericParityReport := { bothFailRep with bothFailedSameReason := true }
-  assertEq "both-failed-same-reason returns exit 1" (← Parity.reportGenericOutcome outW4 bothSameRep "test") 1
-  let bothSameJson ← readFileStrict (outW4 / "parity-report.json")
-  assertEq "both-failed-same-reason outcomeStatus" ((bothSameJson.getObjValAs? String "outcomeStatus").toOption) (some "BOTH_FAILED_SAME_REASON")
-  let missingRep : GenericParityReport := {
-    stage := "p1-scope", stageKind := "p1-scope", equal := true,
-    python := Json.mkObj [("passed", Json.bool true), ("p1-scope-named.json", Json.str "<MISSING>")],
-    lean := Json.mkObj [("passed", Json.bool true), ("p1-scope-named.json", Json.str "<MISSING>")]
-  }
-  assertEq "missing report on both sides returns exit 1" (← Parity.reportGenericOutcome outW4 missingRep "test") 1
-  let missingJson ← readFileStrict (outW4 / "parity-report.json")
-  assertEq "missing report outcomeStatus == MISSING_REPORT" ((missingJson.getObjValAs? String "outcomeStatus").toOption) (some "MISSING_REPORT")
-  let mutNotDetRep : GenericParityReport := {
-    stage := "p1-scope", stageKind := "p1-scope", equal := true,
-    python := Json.mkObj [("passed", Json.bool true)], lean := Json.mkObj [("passed", Json.bool true)]
-  }
-  assertEq "mutate-lean with equal reports returns exit 1"
-    (← Parity.reportGenericOutcome outW4 mutNotDetRep "test" (some "json-set:a.json:x=1")) 1
-  let mutNotDetJson ← readFileStrict (outW4 / "parity-report.json")
-  assertEq "mutate-lean recorded in parity-report.json"
-    ((mutNotDetJson.getObjValAs? String "mutateLean").toOption) (some "json-set:a.json:x=1")
-  assertEq "mutate-lean undetected outcomeStatus"
-    ((mutNotDetJson.getObjValAs? String "outcomeStatus").toOption) (some "MUTATION_NOT_DETECTED")
-  -- Input override must be recorded (option, path, sha256) and never exit 0 even when equal & passed
-  let ovFile := mutDir / "override-exp.json"
-  IO.FS.writeFile ovFile "{\"demo\":true}\n"
-  let ovRec ← Parity.recordInputOverride "--expectations" ovFile
-  assertEq "input override option recorded" ovRec.option "--expectations"
-  assertEq "input override sha256 length == 64" ovRec.sha256.length 64
-  assertEq "input override with equal passed reports returns exit 1"
-    (← Parity.reportGenericOutcome outW4 mutNotDetRep "test" none #[ovRec]) 1
-  let ovRepJson ← readFileStrict (outW4 / "parity-report.json")
-  assertEq "input override outcomeStatus == INPUT_OVERRIDE_MATCHED"
-    ((ovRepJson.getObjValAs? String "outcomeStatus").toOption) (some "INPUT_OVERRIDE_MATCHED")
-  let ovArr ← IO.ofExcept (reqArr ovRepJson "inputOverrides" "parity-report")
-  assertEq "inputOverrides array length == 1" ovArr.size 1
-  -- Missing passed/ok boolean on either side must fail loudly (no silent true default)
-  let noPassRep : GenericParityReport := {
-    stage := "p1-scope", stageKind := "p1-scope", equal := true,
-    python := Json.mkObj [("cases", toJson (1 : Nat))], lean := Json.mkObj [("passed", Json.bool true)]
-  }
-  assertThrows "reportGenericOutcome rejects report missing passed/ok" "missing required boolean"
-    (Parity.reportGenericOutcome outW4 noPassRep "test")
-  -- Unsupported --mutate-lean / --expectations / --corpus combinations rejected at parity-check entry
-  assertEq "supportsMutateLean false for coverage-total" (Parity.supportsMutateLean "coverage-total") false
-  assertEq "supportsMutateLean false for lean-build" (Parity.supportsMutateLean "lean-build") false
-  assertEq "supportsMutateLean true for budget-whole-inner" (Parity.supportsMutateLean "budget-whole-inner") true
-  assertThrows "runParityCheck rejects --mutate-lean on unsupported stage" "not supported"
-    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "coverage-total" none (tmpRoot / "unused-out") none none none (some "json-set:a.json:x=1"))
-  assertThrows "runParityCheck rejects --expectations on non-budget stage" "only supported for budget-whole-inner"
-    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "p1-scope" none (tmpRoot / "unused-out2") none none none none (some ovFile))
-  assertThrows "runParityCheck rejects --corpus on budget-whole-inner" "use --expectations"
-    (Parity.runParityCheck realRoots (tmpRoot / "plan") (tmpRoot / "suite") "budget-whole-inner" none (tmpRoot / "unused-out3") (some ovFile) none none none none)
   -- perCaseTimeoutSec == 0 rejected loudly, and changing perCaseTimeoutSec updates expanded arg without altering TaskKey.digest
   let zeroPctDir := tmpRoot / "lim-zero-pct"
   IO.FS.createDirAll (zeroPctDir / "FormalPlan")
@@ -1362,21 +1234,62 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
     (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "Build completed successfully (0 jobs)." ""))
   assertThrows "verifyLeanBuildOutput rejects sorry" "sorry"
     (IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "declaration uses 'sorry'\nBuild completed successfully (5 jobs)." ""))
-  let _ ← IO.ofExcept (Prepare.verifyLeanBuildOutput "lean-build" "Build completed successfully (42 jobs)." "")
-  -- Verify Lean's single-source exchange document versions match `scripts/check/formal_plan.py::_DOCUMENT_VERSIONS`,
-  -- and unknown role is rejected loudly
+  -- A replayed (cached) build log still carries its warnings; a replayed `sorry`
+  -- warning after the `Replayed` line must be rejected, and a clean replay passes.
+  assertThrows "verifyLeanBuildOutput rejects replayed sorry" "sorry"
+    (IO.ofExcept (Prepare.verifyLeanBuildOutput "check-build"
+      "⚠ [2/3] Replayed Probe\nwarning: Probe.lean:1:8: declaration uses `sorry`\nBuild completed successfully (3 jobs)." ""))
+  let _ ← IO.ofExcept (Prepare.verifyLeanBuildOutput "check-build"
+    "⚠ [2/3] Replayed Probe\nBuild completed successfully (3 jobs)." "")
+  -- CLI numeric options are strict: a bad `--jobs` / `--probe` value is a usage
+  -- error (exit 2 naming the option), never silently a default. Exercised through
+  -- this executable itself, as a user would run it.
+  let cliRoots ← resolveRoots
+  let appPath ← IO.appPath
+  let cliCases : List (List String × String) := [
+    (["run", "--plan", "/nonexistent-plan.json", "--jobs", "0"], "--jobs"),
+    (["run", "--plan", "/nonexistent-plan.json", "--jobs", "abc"], "--jobs"),
+    (["gen-budget", (tmpRoot / "gen-budget-out").toString, "--probe", "abc"], "--probe"),
+    (["check-build", "extra"], "check-build"),
+    (["input-mutation-test", "--bundle", "/nonexistent-bundle",
+      "--work", (tmpRoot / "mutation-guard-work").toString,
+      "--only", "certificate-scan", "--only", "bogus-stage"], "--only")
+  ]
+  for (cliArgs, needle) in cliCases do
+    let r ← runSimple {
+      cmd := appPath.toString
+      args := cliArgs.toArray
+      cwd := some cliRoots.formal
+      env := #[
+        ("BENITOITE_REPO", some cliRoots.processor.toString),
+        ("BENITOITE_FORMAL_REPO", some cliRoots.formal.toString)
+      ]
+    }
+    if r.exitCode != 2 || (r.stderr.splitOn needle).length <= 1 then
+      throw (IO.userError
+        s!"CLI strictness case {cliArgs} expected exit 2 mentioning '{needle}', got exit={r.exitCode} stderr={r.stderr}")
+  -- Input-unchanged guard of `input-mutation-test`: snapshot the staged real inputs,
+  -- then change one of them in place on the real side (as a stage writing through
+  -- its sandbox hardlink would); the guard must report exactly that path, and must
+  -- report nothing while the inputs are unchanged.
+  let guardRoot := tmpRoot / "mutation-guard-real"
+  IO.FS.createDirAll (guardRoot / "sub")
+  IO.FS.writeFile (guardRoot / "a.txt") "alpha\n"
+  IO.FS.writeFile (guardRoot / "sub" / "b.txt") "beta\n"
+  let guardInputs := [guardRoot / "a.txt", guardRoot / "sub"]
+  let guardBefore ← FormalPlan.InputMutation.snapshotInputs guardInputs
+  let guardSame ← FormalPlan.InputMutation.snapshotInputs guardInputs
+  assertEq "mutation guard sees unchanged inputs"
+    (FormalPlan.InputMutation.changedInputPaths guardBefore guardSame) []
+  IO.FS.writeFile (guardRoot / "a.txt") "tampered\n"
+  let guardAfter ← FormalPlan.InputMutation.snapshotInputs guardInputs
+  assertEq "mutation guard detects a changed real input"
+    (FormalPlan.InputMutation.changedInputPaths guardBefore guardAfter)
+    [(guardRoot / "a.txt").toString]
+  -- Unknown exchange roles are rejected loudly; known roles resolve.
   assertThrows "unknown exchange role rejected" "unknown exchange document role"
     (IO.ofExcept (exchangeVersionForRole "nonexistent-role"))
-  let pyOut ← runSimple {
-    cmd := "python3"
-    args := #["-B", "-c",
-      s!"import sys, json; sys.path.insert(0, '{realRoots.formal}/scripts/check'); import formal_plan as fp; print(json.dumps(fp._DOCUMENT_VERSIONS, sort_keys=True))"]
-  }
-  assertEq "python _DOCUMENT_VERSIONS read exit 0" pyOut.exitCode 0
-  let pyVers ← IO.ofExcept (parseStrict pyOut.stdout.trimAscii.toString)
-  for (k, v) in exchangeDocumentVersions do
-    let pv ← IO.ofExcept (reqNat pyVers k "formal_plan._DOCUMENT_VERSIONS")
-    assertEq s!"exchange version '{k}' matches Python" v pv
+  let _ ← IO.ofExcept (exchangeVersionForRole "corpus")
   -- Verify OS SHA-256 fast path (>= 1 MiB) matches pure-Lean SHA-256 bit-for-bit
   let bigFile := tmpRoot / "sha-big-1m.bin"
   let chunk := String.ofList (List.replicate 1024 'A')
@@ -1394,6 +1307,7 @@ private def testProcessGroupTimeoutAndOom (tmpRoot : System.FilePath) : IO Unit 
   let fakeProc := tmpRoot / "pg-proc"
   IO.FS.createDirAll fakeProc
   let fakeRoots : RepoRoots := { formal := tmpRoot, processor := fakeProc }
+  writeTestLimits tmpRoot
   let opts : Runner.RunOptions := {
     planExe := tmpRoot / "dummy-plan"
     suiteExe := tmpRoot / "dummy-suite"
@@ -1413,19 +1327,21 @@ private def testProcessGroupTimeoutAndOom (tmpRoot : System.FilePath) : IO Unit 
   assertEq "grandchild timeout NOT cached in CAS" (← lookupPassed store tTask.taskDigest tTask.taskKey).isNone true
   if elapsed > 8000 then
     throw (IO.userError s!"grandchild timeout hung waiting on stdout pipe ({elapsed}ms > 8000ms)")
-  -- True grandchild (`python3 ... & wait`) allocating > 35 MiB under 25 MiB limit MUST be killed for OOM & NOT cached in CAS.
+  -- True grandchild (`_oom-child ... & wait`, this executable allocating itself)
+  -- allocating > 35 MiB under 25 MiB limit MUST be killed for OOM & NOT cached in CAS.
   -- Fails loudly (never silently skips) if process-tree RSS measurement is unavailable.
   match ← probeProcessMeasurement with
   | .error err =>
     throw (IO.userError s!"grandchild OOM test failed because process-tree RSS measurement is unavailable: {err}")
   | .ok () =>
+    let appPath ← IO.appPath
     let oomKey : TaskKey := ({ stage := "grandchild-oom", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
     let oomTask : PlanTask := {
       id := "grandchild-oom-0000", stage := "grandchild-oom",
       memoryLimitBytes := some (25 * 1024 * 1024), timeoutSec := 15,
       taskKey := oomKey, taskDigest := oomKey.digest,
       cmd := "/bin/sh",
-      args := #["-c", "python3 -c 'import time; b = bytearray(70 * 1024 * 1024); time.sleep(10)' & wait"],
+      args := #["-c", "\"$1\" _oom-child 70 10 & wait", "--", appPath.toString],
       cwdRole := "sandbox"
     }
     let (rOom, _) ← Runner.runTask fakeRoots store oomTask opts
@@ -1767,8 +1683,8 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
     stage := "down-consumer"
     taskKey := downKey
     taskDigest := downKey.digest
-    cmd := "python3"
-    args := #["-B", "-c", "import pathlib, sys; sb=pathlib.Path(sys.argv[1]); assert (sb/'interval/programs/a.json').is_file() and (sb/'interval/programs/b.json').is_file() and (sb/'interval/manifest.json').is_file()", "$SANDBOX"]
+    cmd := "/bin/sh"
+    args := #["-c", "sleep 0.2; test -f \"$1/interval/programs/a.json\" && test -f \"$1/interval/programs/b.json\" && test -f \"$1/interval/manifest.json\"", "--", "$SANDBOX"]
     cwdRole := "sandbox"
     upstreamArtifacts := #[
       (upDig, "programs", "interval/programs"),
@@ -1804,35 +1720,8 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   assertEq "unwritable pidFile records measurementError" rFail.measurementError?.isSome true
   assertEq "unwritable pidFile yields non-zero exit" (rFail.exitCode != 0) true
 
-/-- Suite 17: input-mutation failure reasons and the full-plan external-round invariant. -/
-private def testMutationReasonsAndFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
-  -- Only the stage-specific failure text registered for the mutation yields the shared reason.
-  let spec := some "flip-rust-observed"
-  assertEq "registered text yields the mutation reason"
-    (classifyInputMutationFailure "range-sources" spec "python" "x\nValueError: ('golden', 'host-one'): Rust acceptance differs\n")
-    "rust-acceptance-mismatch"
-  assertEq "unrelated failure keeps a side-specific reason"
-    (classifyInputMutationFailure "range-sources" spec "lean" "boom\nmissing file\n")
-    "lean-other:missing file"
-  assertEq "unmutated failure never shares a reason"
-    (classifyInputMutationFailure "range-sources" none "python" "('golden', 'host-one'): Rust acceptance differs")
-    "python-other:('golden', 'host-one'): Rust acceptance differs"
-  let failed (r : String) : Json := Json.mkObj [("passed", Json.bool false), ("failureReason", Json.str r)]
-  assertEq "both failed with the registered reason"
-    (bothFailedForMutation "range-sources" spec false false (failed "rust-acceptance-mismatch") (failed "rust-acceptance-mismatch")) true
-  assertEq "bare passed=false on both sides is not the same reason"
-    (bothFailedForMutation "range-sources" spec false false
-      (Json.mkObj [("passed", Json.bool false)]) (Json.mkObj [("passed", Json.bool false)])) false
-  assertEq "one side failing for another cause is not the same reason"
-    (bothFailedForMutation "range-sources" spec false false (failed "rust-acceptance-mismatch") (failed "lean-other:x")) false
-  assertEq "every registered mutation names both failure texts"
-    ([("certificate-scan", "stale-checkinfer"), ("proof-recheck", "corrupt-catalog"), ("range-sources", "flip-rust-observed"),
-      ("surface-all", "tamper-expectations"), ("named-final", "tamper-proof-report"), ("named-final", "tamper-desugar-report"),
-      ("interval-collect", "corrupt-interval-header"), ("interval", "tamper-rust-interval-body"),
-      ("interval-manifest", "tamper-input-manifest")].all fun (st, sp) =>
-        match inputMutationReason? st sp with
-        | some (l, a, b) => !l.isEmpty && !a.isEmpty && !b.isEmpty
-        | none => false) true
+/-- Suite: the full-plan external-round invariant (the designated independent batch input). -/
+private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
   -- Full plans require the designated independent batch input to have been checked:
   -- one shard, strict and batch entries answered, no reuse, additional queries, production ran.
   let store := tmpRoot / "full-rounds-store"
@@ -1935,14 +1824,12 @@ def runAll : IO UInt32 := do
     testProcessGroupTimeoutAndOom tmpRoot
     testAxiomAudit
     let _ ← Generators.runRetryBundleSelfTest
-    testProofCompareSemantics
     testSurfaceAllShardingAndHeader tmpRoot
     testGenCatalog tmpRoot
-    testParityComparison
     testSemanticEvidenceCheck tmpRoot
     testUpstreamDirStagingAndMemoryGuard tmpRoot
-    testMutationReasonsAndFullPlanRounds tmpRoot
-    IO.println "formalPlan self-test: ALL 17 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate+Versions, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SemanticProofCompare, SurfaceAllSharding+Header, GenCatalog, ParityCompare, SemanticEvidence, UpstreamDirStaging+MemGuard, MutationReasons+FullPlanRounds)"
+    testFullPlanRounds tmpRoot
+    IO.println "formalPlan self-test: ALL 15 suites passed (SHA-256, StrictJSON, StreamJSON, Import+File+RustClosures, CAS/Final/Import, RustCheckAudit, Limits+NonReusable+BuildGate, ProcessTreeTimeout+OOM, AxiomAudit, RetryActions, SurfaceAllSharding+Header, GenCatalog, SemanticEvidence, UpstreamDirStaging+MemGuard, FullPlanRounds)"
     return 0
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpRoot.toString] }

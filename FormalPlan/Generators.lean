@@ -1,9 +1,9 @@
 /-
 Offline generator & certificate archive tools in pure Lean 4:
-- `gen-budget` (replaces `scripts/check/generate-budget.py`)
-- `gen-catalog` (replaces `Benitoite/Exchange/standard/generate.py`)
-- `pack-certs` (replaces `tests/pack_standard_bundle_certificates.py`)
-- `retry-bundle` + `checkActions` (replaces `tests/standard_bundle_retry.py`)
+- `gen-budget`: budget boundary sources
+- `gen-catalog`: the standard catalog
+- `pack-certs`: standard bundle certificate archives
+- `retry-bundle` + `checkActions`: bundle recheck trace extraction
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
@@ -20,7 +20,7 @@ open FormalCore.Repo.Roots
 open FormalCore.Sys.Process
 
 -- ============================================================================
--- 1. gen-budget (replaces scripts/check/generate-budget.py)
+-- 1. gen-budget
 -- ============================================================================
 
 private def budgetPadding (count : Nat) : String := Id.run do
@@ -105,7 +105,7 @@ def runGenBudget (roots : RepoRoots) (outputDir : System.FilePath) (probe? : Opt
   return 0
 
 -- ============================================================================
--- 2. retry-bundle & checkActions (replaces tests/standard_bundle_retry.py)
+-- 2. retry-bundle & checkActions
 -- ============================================================================
 
 private def bundleExpectedCounts (bundle : Nat) : Option Nat :=
@@ -301,7 +301,7 @@ def runRetryBundle (bundle : Nat) (solver queryFile outputFile : System.FilePath
   return 0
 
 -- ============================================================================
--- 3. pack-certs (replaces tests/pack_standard_bundle_certificates.py)
+-- 3. pack-certs
 -- ============================================================================
 
 private def expectedCertCounts : List (String × Nat) := [
@@ -409,7 +409,7 @@ def runPackCerts (catalogPath capturePath outputPath : System.FilePath) (tablePa
   return 0
 
 -- ============================================================================
--- 4. gen-catalog (replaces Benitoite/Exchange/standard/generate.py)
+-- 4. gen-catalog
 -- ============================================================================
 
 private def opaqueRenames : List (String × String) := [

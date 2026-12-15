@@ -1,6 +1,6 @@
 /-
 CLI entry point for `formalPlan` (Benitoite-independent Lean 4 orchestrator, CAS runner,
-multi-machine dispatcher, verifier, proof comparator, and offline generators).
+verifier, and offline generators).
 Exit codes: 0 = pass, 1 = check/comparison failure, 2 = CLI/structural/IO error.
 -/
 import Lean.Data.Json
@@ -14,9 +14,9 @@ import FormalPlan.Runner
 import FormalPlan.Dispatch
 import FormalPlan.Finalize
 import FormalPlan.Checks
+import FormalPlan.InputMutation
 import FormalPlan.CertScanGen
 import FormalPlan.Generators
-import FormalPlan.Parity
 import FormalPlan.SelfTest
 
 open Lean
@@ -36,10 +36,10 @@ private def usageText : String :=
   " finalize --plan <plan.json> --store <dir> --output <runDir> [--final] [--fresh] [--session <id>] [--bundle <dir>] [--machine M]\n" ++
   " verify --plan <plan.json> --run <runDir> --store <dir> [--final] [--fresh] [--bundle <dir>] [--machine M]\n" ++
   " compare-runs --left <runDir> --right <runDir> [--output <report.json>]\n" ++
-  " parity-check --stage <name> --bundle <dir> --output <dir> [--corpus <file>] [--store <dir>] [--machine M]\n" ++
-  " --compare-reports --stage <name> --python-report <file> --lean-report <file> --output <dir> [--store <dir>]\n" ++
   " draft-expectations --output <file>\n" ++
   " check-inputs <evidence|shared>\n" ++
+  " check-build\n" ++
+  " input-mutation-test --bundle <dir> --work <dir> [--store <dir>] [--cargo-target <dir>] [--staged <dir>] [--only <stage>]...\n" ++
   " check-axioms [--local-audit] (--file <log> | --run-audit <leanFile> [--log-out <file>]) [--output <json>]\n" ++
   " gen-budget <outputDir> [--probe N]\n" ++
   " gen-catalog <capture> <bodies> <keys> <output>\n" ++
@@ -73,6 +73,33 @@ private def getMultiOpt (args : List String) (flag : String) : List String :=
 private def hasFlag (args : List String) (flag : String) : Bool :=
   args.contains flag
 
+/-- Strictly read a positive natural option: a non-numeric value, `0`, or a flag
+    without a value is an error, never a silent default. -/
+private def optNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
+  match getOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return defaultVal
+  | some s =>
+    match s.toNat? with
+    | some n =>
+      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
+      return n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
+/-- Strictly read an optional natural option: a non-numeric value or a flag without
+    a value is an error, never a silent `none`. `0` is accepted where it is a
+    meaningful size (a probe padding of zero), unlike a job count. -/
+private def optNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
+  match getOpt args flag with
+  | none =>
+    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
+    return none
+  | some s =>
+    match s.toNat? with
+    | some n => return some n
+    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
+
 private def defaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
   let binDir := roots.formal / ".lake" / "build" / "bin"
   return (binDir / "formalPlan", binDir / "formalSuite")
@@ -86,12 +113,29 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     FormalPlan.SelfTest.runAll
   | "_scope-child" :: rest =>
     FormalPlan.Runner.scopeChild rest
+  | "_oom-child" :: rest =>
+    FormalPlan.Runner.oomChild rest
   | "check-inputs" :: [mode] =>
     let roots ← resolveRoots
     match mode with
     | "evidence" => FormalPlan.Checks.checkEvidence roots
     | "shared" => FormalPlan.Checks.checkShared roots
     | _ => throw (IO.userError s!"unknown check-inputs mode: {mode}")
+  | ["check-build"] =>
+    let formalRoot ← resolveFormalRoot
+    FormalPlan.Prepare.checkBuild formalRoot
+  | "check-build" :: extra =>
+    throw (IO.userError s!"check-build: unexpected argument '{extra.headD ""}' (check-build takes no arguments)")
+  | "input-mutation-test" :: rest =>
+    let roots ← resolveRoots
+    let (planExe, suiteExe) ← defaultExePaths roots
+    let bundle ← reqAbsOpt rest "--bundle"
+    let work ← reqAbsOpt rest "--work"
+    let storeOpt ← optAbsOpt rest "--store"
+    let cargoTarget ← optAbsOpt rest "--cargo-target"
+    let stagedOpt ← optAbsOpt rest "--staged"
+    let onlyStages := getMultiOpt rest "--only"
+    FormalPlan.InputMutation.runInputMutationTest roots planExe suiteExe bundle work storeOpt cargoTarget stagedOpt onlyStages
   | "check-axioms" :: rest =>
     let localAudit := hasFlag rest "--local-audit"
     let outPath ← optAbsOpt rest "--output"
@@ -121,7 +165,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
   | "gen-budget" :: out :: rest =>
     let roots ← resolveRoots
     let absOut ← toAbsPath (System.FilePath.mk out)
-    let probe := (getOpt rest "--probe").bind String.toNat?
+    let probe ← optNatMaybeStrict rest "--probe"
     FormalPlan.Generators.runGenBudget roots absOut probe
   | "gen-catalog" :: [cap, bod, keys, out] =>
     FormalPlan.Generators.runGenCatalog (← toAbsPath cap) (← toAbsPath bod) (← toAbsPath keys) (← toAbsPath out)
@@ -185,11 +229,11 @@ private def dispatchCli (args : List String) : IO UInt32 := do
   | "run" :: rest =>
     let roots ← resolveRoots
     let (planExe, suiteExe) ← defaultExePaths roots
+    let jobs ← optNatStrict rest "--jobs" 1
     let planPath ← reqAbsOpt rest "--plan"
     let plan0 : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict planPath))
     let storeOv ← optAbsOpt rest "--store"
     let plan := match storeOv with | some s => { plan0 with storeDir := s.toString } | none => plan0
-    let jobs := ((getOpt rest "--jobs").bind String.toNat?).getD 1
     let cargoTarget ← optAbsOpt rest "--cargo-target"
     let opts : FormalPlan.Runner.RunOptions := {
       fresh := hasFlag rest "--fresh"
@@ -264,34 +308,6 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let m ← FormalPlan.Finalize.verifyRun planPath runDir store reqFinal reqFresh roots? bundleOv
     IO.println s!"verified {m.tasks.size} tasks in {runDir} (isFinal={m.isFinal})"
     return 0
-  | "parity-check" :: rest =>
-    let roots ← resolveRoots
-    let (planExe, suiteExe) ← defaultExePaths roots
-    let storeOv ← optAbsOpt rest "--store"
-    FormalPlan.Runner.verifyFormalPlanSelf roots storeOv planExe (getOpt rest "--machine")
-    let stage ← match getOpt rest "--stage" with | some s => pure s | none => throw (IO.userError "missing --stage")
-    let out ← reqAbsOpt rest "--output"
-    if hasFlag rest "--compare-reports" then
-      let pyRep ← reqAbsOpt rest "--python-report"
-      let leanRep ← reqAbsOpt rest "--lean-report"
-      FormalPlan.Parity.runCompareReports stage pyRep leanRep out
-    else if hasFlag rest "--compare-verdicts" then
-      let pyRep ← reqAbsOpt rest "--python-report"
-      let leanRep ← reqAbsOpt rest "--lean-report"
-      FormalPlan.Parity.runCompareVerdicts stage pyRep leanRep out
-    else if hasFlag rest "--compare-generic" then
-      let pyRep ← reqAbsOpt rest "--python-report"
-      let leanRep ← reqAbsOpt rest "--lean-report"
-      FormalPlan.Parity.runCompareGenericReports stage pyRep leanRep out
-    else
-      let bundle? ← optAbsOpt rest "--bundle"
-      let corpusOv ← optAbsOpt rest "--corpus"
-      let logOv ← optAbsOpt rest "--log"
-      let expOv ← optAbsOpt rest "--expectations"
-      let mutLean := getOpt rest "--mutate-lean"
-      let mutInput := getOpt rest "--mutate-input"
-      let stagedDir? ← optAbsOpt rest "--staged-dir"
-      FormalPlan.Parity.runParityCheck roots planExe suiteExe stage bundle? out corpusOv storeOv logOv mutLean expOv mutInput stagedDir?
   | "compare-runs" :: rest =>
     let left ← reqAbsOpt rest "--left"
     let right ← reqAbsOpt rest "--right"

@@ -1,7 +1,5 @@
 /-
-Full independent VM execution comparison for interval analysis
-(corresponding to `tests/interval_vm_compare.py`, `tests/interval_range_vm.py`,
-and `tests/interval_shift_vm.py`).
+Full independent VM execution comparison for interval analysis.
 
 Implements:
 1. `normalizeAst`: strips `Console.writeLine("REACH:...")` instrumentation wrapper blocks
@@ -181,7 +179,7 @@ where
     else none
 
 /--
-Closedness gate (`require_closed`): verifies every AST entry in `entries` belongs strictly
+Closedness gate (`requireClosed`): verifies every AST entry in `entries` belongs strictly
 to the modeled closed subset and registered `apiAt` calls, catching unmodeled syntax even
 inside unevaluated short-circuited branches.
 -/
@@ -358,7 +356,7 @@ private def parseSpanPair (spanJ : Json) : Option (Nat × Nat) :=
     | _, _ => none
   | _ => none
 
-/-- Connect `vm-sites.json` entries to instrumented marker calls and operation spans (`connect_sites`). -/
+/-- Connect `vm-sites.json` entries to instrumented marker calls and operation spans (`connectSites`). -/
 def connectSites (sites : Array Json) (markedManifest : Json) (markedBytes : ByteArray) :
     Except String (Array Json) := do
   let entries ← extractCorrespondence markedManifest
@@ -772,7 +770,7 @@ def exerciseArithmeticVm (dir cliExe outDir : System.FilePath) (jobs : Nat := 4)
     match compareCliRun mfRes.exitCode "" mfStderr (expectedReachFromActual evalByDef[".addition"]!) (some "10") none mSpans with
     | .markerFailure code => pure code
     | other => throw (IO.userError s!"arithmetic VM: Console.Write failure not classified as MarkerFailure: {repr other} (rc={mfRes.exitCode}, stderr={mfStderr})")
-  -- Negative probes matching interval_vm_compare.py
+  -- Negative probes
   let mut negatives : Array String := #[]
   let addOrigBody ← IO.ofExcept (reqField origDefs[".addition"]! "body" "addition")
   let addMarkBody ← IO.ofExcept (reqField markDefs[".addition"]! "body" "marked addition")
@@ -1251,7 +1249,7 @@ def exerciseRangeVm (formalRoot dir cliExe outDir : System.FilePath) (jobs : Nat
 -- 3. Independent Shifts VM comparison (108 hand-written specs)
 -- ============================================================================
 
-/-- Generate the 108 independent shift VM expectations (`interval_shift_vm.py:specifications`). -/
+/-- Generate the 108 independent shift VM expectations (`specifications`). -/
 def shiftVmSpecs : Array (String × String × String × Nat × Int × Int × Bool × Option Int × Option String) := Id.run do
   let modules : List (String × String × Nat) := [
     ("Integer", "Integer", 64), ("Integer64", "Integer", 64),
@@ -1483,7 +1481,7 @@ def exerciseShiftVm (dir cliExe outDir : System.FilePath) (jobs : Nat := 4) : IO
   for (dn, row, outS, errS) in runResults do
     runsJson := runsJson.push row
     savedIO := savedIO.insert dn (outS, errS)
-  -- Negative probes matching interval_shift_vm.py
+  -- Negative probes
   let mut negatives : Array String := #[]
   for fld in ["value", "reach", "failureCode", "failureFile", "failurePosition", "wrapperPosition"] do
     let dn := if fld == "value" then ".shiftIntegerLeftzero"

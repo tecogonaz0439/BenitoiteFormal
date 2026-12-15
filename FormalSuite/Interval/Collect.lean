@@ -1,6 +1,6 @@
 /-
-Constant-memory streaming implementation of `interval-collect` and `verify_inputs`
-(corresponding to `scripts/check/formal_interval.py:collect`, `inventory`, and `verify_inputs`).
+Constant-memory streaming implementation of `interval-collect` and input-manifest verification (`verifyIntervalInputs`)
+.
 
 Streams all five interval export files (`interval-summary.json`, `interval-manifest.json`,
 `interval-material.json`, `interval-manifest-corpus.json`, `interval-observations.json`)
@@ -190,7 +190,7 @@ private def relPathBetween (fromDir target : System.FilePath) : IO String := do
   let all := ups ++ bRem
   return if all.isEmpty then "." else String.intercalate "/" all
 
-/-- Walk a root directory and collect `{root, path, bytes, sha256}` rows matching `formal_interval.py:inventory`. -/
+/-- Walk a root directory and collect `{root, path, bytes, sha256}` rows matching `inventory`. -/
 private partial def walkRootFiles (rootLabel : String) (rootReal curDir : System.FilePath)
     (skipFile? : Option System.FilePath) : IO (Array (String × Json)) := do
   let mut out : Array (String × Json) := #[]
@@ -251,7 +251,7 @@ private def headerCanonical (hdr : StreamHeader) : String :=
   canonical (Json.mkObj hdr.fields)
 
 /--
-Run `interval-collect` (`formal_interval.py:collect`).
+Run `interval-collect` (`collect`).
 When `writeInputManifest` is true (default), also hashes all non-report `.json`/`.bnt` artifacts
 across `coverageDir`, `desugarDir`, and `intervalDir` into `intervalDir/input-manifest.json`.
 -/
@@ -357,7 +357,7 @@ def runIntervalCollect (coverageDir desugarDir intervalDir : System.FilePath)
   IO.println s!"interval-collect: passed (programInputs={legacyPairs.size}, manifestArtifacts={artifactCount})"
   return summary
 
-/-- Verify `intervalDir/input-manifest.json` against the current filesystem inventory (`formal_interval.py:verify_inputs`). -/
+/-- Verify `intervalDir/input-manifest.json` against the current filesystem inventory (`verifyIntervalInputs`). -/
 def verifyIntervalInputs (coverageDir desugarDir intervalDir : System.FilePath) : IO Nat := do
   let saved ← readFileStrict (intervalDir / "input-manifest.json")
   if (saved.getObjValAs? String "kind").toOption != some "formal-interval-inputs" ||

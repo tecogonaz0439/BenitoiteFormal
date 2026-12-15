@@ -160,8 +160,7 @@ def verifySourceChecks (roots : RepoRoots) (checks : Array SourceClosureCheck) (
         throw (IO.userError s!"{phase} source closure mismatch for '{chk.toolName}' ({chk.kind}): plan expected {chk.expectedDigest}, live tree has {actual}; re-run 'formalPlan plan'")
 
 /--
-Common self-verification entry point for `prepare`, `plan`, `run`, `finalize`, `verify`,
-and `parity-check`:
+Common self-verification entry point for `prepare`, `plan`, `run`, `finalize`, and `verify`:
 1. Verifies `IO.appPath` resolves to `<formal>/.lake/build/bin/formalPlan`.
 2. Computes live `FormalPlan.Main` source closure.
 3. If `store?` is provided, verifies the machine-local `lean:formalPlan` receipt in `store`;
@@ -369,11 +368,10 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       ("CARGO_TARGET_DIR", some targetDir.toString),
       ("CARGO_INCREMENTAL", some "0")
     ]
-    let pidWaitMs ← do
-      try
-        let lc ← Prepare.loadLimitsConfig roots.formal
-        pure lc.pidWaitTimeoutMs
-      catch _ => pure 10000
+    -- A missing or malformed limits configuration is an error, never a silent default:
+    -- the wait bound is part of the measurement contract, so fail the task loudly.
+    let lc ← Prepare.loadLimitsConfig roots.formal
+    let pidWaitMs := lc.pidWaitTimeoutMs
     let proc ← runManaged {
       cmd := cmd
       args := args
@@ -591,5 +589,45 @@ def scopeChild (args : List String) : IO UInt32 := do
     return code
   | _ =>
     throw (IO.userError "usage: formalPlan _scope-child <unit> <peakFile> <cmd> [args...]")
+
+/--
+Test-only allocator (`formalPlan _oom-child <mib> <seconds>`): allocates the given
+amount of memory, keeps it live, and sleeps. The self-test uses it as a workload
+whose process-tree RSS must trip the memory limit, without depending on any
+external interpreter.
+-/
+def oomChild (args : List String) : IO UInt32 := do
+  match args with
+  | mibStr :: secStr :: [] =>
+    let mib ← match mibStr.toNat? with
+      | some n => pure n
+      | none => throw (IO.userError s!"_oom-child: invalid size '{mibStr}'")
+    let secs ← match secStr.toNat? with
+      | some n => pure n
+      | none => throw (IO.userError s!"_oom-child: invalid duration '{secStr}'")
+    -- Reserve exactly the requested size up front (an empty byte array with capacity
+    -- `total`, plus one 4 KiB page), then append the blob one page at a time from
+    -- that page. The live allocation never greatly exceeds the requested number of
+    -- MiB: there is no doubling and no whole-blob extract copy, and after building
+    -- only the requested bytes remain.
+    let total := mib * 1024 * 1024
+    let page : ByteArray := ByteArray.mk (Array.replicate 4096 (1 : UInt8))
+    let mut blob : ByteArray := ByteArray.mk (Array.mkEmpty total)
+    while blob.size < total do
+      let chunk := min 4096 (total - blob.size)
+      for j in [:chunk] do
+        blob := blob.push (page.get! j)
+    for _ in [:secs] do
+      IO.sleep 1000
+    -- Touch one byte per page after sleeping so the allocation stays live (and resident)
+    -- throughout, without converting the byte array to a boxed element array.
+    let mut touched : Nat := 0
+    let mut i : Nat := 0
+    while i < blob.size do
+      touched := touched + (blob.get! i).toNat
+      i := i + 4096
+    return if touched == 0 then 1 else 0
+  | _ =>
+    throw (IO.userError "usage: formalPlan _oom-child <mib> <seconds>")
 
 end FormalPlan.Runner

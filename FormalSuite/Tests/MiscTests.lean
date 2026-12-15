@@ -1,6 +1,6 @@
 /-
 Resource-trace v1 verification and P1-scope streaming memory regression tests
-(replaces `test_resource_trace.py` + `tests/resource_trace.lean` wrapper + `test_named_final.py`).
+(the `resource_trace.lean` wrapper plus the named-final checks).
 -/
 import Lean.Data.Json
 import Benitoite.Exchange.ResourceTraceCheck
@@ -92,7 +92,7 @@ private partial def delJsonPath (j : Json) (path : List String) (delKey : String
         return j.setObjVal! k (← delJsonPath cur rest delKey)
       | _ => throw "expected obj"
 
-/-- Full `resource-compare` stage matching `tests/test_resource_trace.py` 1-to-1:
+/-- Full `resource-compare` stage:
     verifies all 3 real traces (`file-reader`, `file-writer`, `http-exchange`) with exact row counts
     AND all 23 mutations (22 structural/semantic mutations + `duplicate-version.json`) with exact
     rejection layer (`code == 1` vs `code == 2`) and message substring. -/
@@ -122,7 +122,7 @@ def runResourceTraceDir (tracesDir : System.FilePath) (outReport? : Option Syste
       ("path", toJson s!"{name}.json"), ("code", toJson code), ("message", toJson msg),
       ("rows", toJson rows), ("sha256", toJson sha)
     ])
-  -- 2. Verify all 22 mutations from `tests/test_resource_trace.py::MUTATIONS`
+  -- 2. Verify all 22 mutations from `MUTATIONS`
   let mutations : List (String × String × List String × Option Json × Nat × String) := [
     ("version", "file-reader", ["version"], some (toJson "resource-trace-v0"), 2, "unsupported resource trace version"),
     ("empty", "file-reader", ["rows"], some (Json.arr #[]), 1, "empty trace"),
@@ -561,11 +561,11 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
   | .ok _ => throw (IO.userError "[misc-tests] validateRoundState accepted mismatched nextRound")
   return 23
 
-/-- Self-tests for `scopeRunsMatch` (all 5 cases of Python `_test_scope_runs_match`),
-    `buildBudgetWholeRow`/`evaluateBudgetWholeGate` (all 4 cases of `_test_budget_timeout`),
+/-- Self-tests for `scopeRunsMatch` (5 cases),
+    `buildBudgetWholeRow`/`evaluateBudgetWholeGate` (4 budget-timeout cases),
     approval-table rejection of mutated/missing expectation rows, and `validateExchangeTriple`. -/
 private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
-  -- 1. `_test_scope_runs_match` (5 cases)
+  -- 1. `scopeRunsMatch` (5 cases)
   let runsLegacy := Json.mkObj [("stopped", Json.null), ("wholeOperations", toJson (49159 : Nat))]
   let runsAt := Json.mkObj [
     ("stopped", Json.mkObj [("scope", Json.str "whole"), ("resource", Json.str "operations")]),
@@ -609,7 +609,7 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
   assertTrue "scopeRunsMatch rejects at.stopped == null" (!FormalSuite.Exchange.Group4Range.scopeRunsMatch badAtRep observed "fn:43")
   assertTrue "scopeRunsMatch rejects empty report" (!FormalSuite.Exchange.Group4Range.scopeRunsMatch (Json.mkObj []) observed "fn:43")
   assertTrue "scopeRunsMatch rejects missing body fn:2" (!FormalSuite.Exchange.Group4Range.scopeRunsMatch report observed "fn:2")
-  -- 2. `_test_budget_timeout` (4 cases)
+  -- 2. Budget timeout rows (4 cases)
   let fixedTimeout := Json.mkObj [
     ("key", FormalSuite.Exchange.Group4Range.budgetWholeRowKey),
     ("reason", Json.str "budgetWholeInnerTimeout"),
@@ -649,7 +649,7 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
   match FormalSuite.Exchange.Group4Range.evaluateBudgetWholeGate #[badReasonFixed] rowAppr timedOutExit inv with
   | .error _ => pure ()
   | .ok _ => throw (IO.userError "[misc-tests] mutated approval reason passed gate")
-  -- 4. Expectation row & `_rust_rejection` validation (excluded rows, ISO date, approval decision docs)
+  -- 4. Expectation row & `validateRustRejection` validation (excluded rows, ISO date, approval decision docs)
   let dummySha := "0000000000000000000000000000000000000000000000000000000000000000"
   let validLoc := Json.mkObj [
     ("source", Json.str "testdata/a.bnt"), ("start", toJson (1 : Nat)), ("end", toJson (5 : Nat)),
@@ -748,7 +748,7 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
     (Json.arr #[Json.mkObj [("repo", Json.str "processor"), ("path", Json.str "Docs/old.md"), ("bytes", toJson (10 : Nat)), ("sha256", Json.str dummySha)]])
   assertErrContains "processor:Docs/ evidence rejected (case-insensitive)" "forbidden processor docs reference"
     (FormalSuite.Exchange.Expectations.validateExpectationRow procDocsUpperEvRow)
-  -- 5. `validateExchangeTriple` body-limits & constants validation (`_corpus_body_limits` / `_read_constants`)
+  -- 5. `validateExchangeTriple` body-limits & constants validation (`validateCorpusBodyLimits` / `validateCorpusConstants`)
   let cVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "corpus")
   let tVer ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "table")
   let mkTriple (defs : Array Json) (consts : Array Json := #[]) (withImpls : Bool := true) : Json × Json × Json :=

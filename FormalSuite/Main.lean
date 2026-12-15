@@ -47,13 +47,16 @@ private def usageText : String :=
   " coverage-check --corpus <file> --report <file> [--counts <file>]\n" ++
   " coverage-shard --stage <coverage|coverage-views> --corpus <file> --report <file> [--counts <file>]\n" ++
   " interval-vm --vm-dir <dir> --cli <benitoite> [--jobs N] --output <dir>\n" ++
+  " interval-collect --coverage-dir <dir> --desugar-dir <dir> --interval-dir <dir> [--no-manifest] [--index-base <dir>]\n" ++
+  " interval [--formal-root <dir>] --output <dir> [--source-dir <dir>] [--rust-dir <dir>...] [--vm-dir <dir>] [--cli <benitoite>] [--executable <intervalDiff>] [--jobs N]\n" ++
+  " interval-manifest [--formal-root <dir>] [--processor-root <dir>] --coverage-dir <dir> --desugar-dir <dir> --interval-dir <dir> [--executable <intervalDiff>] [--output <dir>] [--no-verify-inputs]\n" ++
   " surface-all --bundle <dir> --solver <exe> --output <dir> [--first N] [--last M] [--proof-steps N]\n" ++
   " entry-acceptance --exports <dir> --cases <file> --controls <file> --solver <exe> --output <dir>\n" ++
   " result-annotations --exports <dir> [--work <dir>] [--output <report.json>]\n" ++
   " named-accessor-range --exports <dir> [--work <dir>] [--output <report.json>]\n" ++
   " refinement-plain --exports <dir> [--work <dir>] [--output <report.json>]\n" ++
   " at-check --exports <dir> --work <dir> [--self-test] [--output <report.json>]\n" ++
-  " batch5 --rust-dir <dir> --work <dir> [--output <report.json>]\n" ++
+  " batch5 [--formal-root <dir>] --rust-dir <dir> --work <dir> [--output <report.json>]\n" ++
   " p1-scope --exports <dir> --range-expected <file> --output <dir>\n" ++
   " program-stage --stage <program-desugar|program-builtins|program-coverage> --desugar <dir> --work <dir> [--output <report.json>]\n" ++
   " program-shard --stage <desugar|builtins|coverage-program> --desugar <dir> --work <dir> --output <report.json> [--per-case-timeout N] [--filter-keys <file>]\n" ++
@@ -210,7 +213,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let v ← match getOpt rest "--vm-dir" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --vm-dir")
     let c ← match getOpt rest "--cli" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --cli")
     let o ← match getOpt rest "--output" with | some p => pure (System.FilePath.mk p) | none => throw (IO.userError "missing --output")
-    let j := ((getOpt rest "--jobs").bind String.toNat?).getD 4
+    let j ← optNatStrict rest "--jobs" 4
     FormalSuite.Interval.Vm.runIntervalVm roots.formal v c o j
   | "interval-manifest" :: rest =>
     let roots ← resolveRoots
@@ -233,7 +236,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     let vDir? := (getOpt rest "--vm-dir").map System.FilePath.mk
     let cli? := (getOpt rest "--cli").map System.FilePath.mk
     let exe? := (getOpt rest "--executable").map System.FilePath.mk
-    let j := ((getOpt rest "--jobs").bind String.toNat?).getD 4
+    let j ← optNatStrict rest "--jobs" 4
     FormalSuite.Interval.Stage.runIntervalStage adjRoots o sDir? rDirs vDir? cli? exe? j
   | "surface-all" :: rest =>
     let roots ← resolveRoots
@@ -323,7 +326,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     return 0
   | "batch5" :: rest =>
     let roots ← resolveRoots
-    let fRoot ← reqPathOpt rest "--formal-root"
+    let fRoot := (getOpt rest "--formal-root").map System.FilePath.mk |>.getD roots.formal
     let r ← reqPathOpt rest "--rust-dir"
     let w ← reqPathOpt rest "--work"
     let outOpt := (getOpt rest "--output").map System.FilePath.mk
@@ -515,7 +518,7 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     | other => throw (IO.userError s!"unknown independent stage: {other}")
   | "unported" :: rest =>
     let st := (getOpt rest "--stage").getD "unknown"
-    throw (IO.userError s!"unported stage '{st}': not yet ported and parity-verified against Python; cannot pass --final")
+    throw (IO.userError s!"unimplemented stage '{st}': not implemented; cannot pass --final")
   | other :: _ =>
     throw (IO.userError s!"unknown subcommand: {other}\n{usageText}")
 

@@ -1,7 +1,7 @@
 /-
 Full independent interval exchange test suite in Lean 4
-(replaces `test_interval_exchange.py` independent profiles, budget stops, depth exhaustion,
-observation/exclusion inventory tests, and `test_interval_source_validation.py`).
+(independent profiles, budget stops, depth exhaustion,
+observation/exclusion inventory tests).
 
 Tests directly in-process via `Benitoite.Interval.Exchange.{readCorpus, analyzeCorpus, evalCorpus}`:
 1. Reader gates: duplicate JSON key rejection (`UniqueJson`), old exchange versions (v1/v2),
@@ -22,6 +22,8 @@ import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
 import FormalSuite.Harness
 import FormalSuite.Interval.Compare
+import FormalSuite.Interval.Manifest
+import FormalSuite.Interval.Stage
 
 namespace FormalSuite.Tests.IntervalTests
 open Lean
@@ -285,7 +287,7 @@ private def testAnalyzeAndEvalContracts : IO Nat := do
   assertTrue s!"base eval matched & accepted ({baseEv.report.compress})" (baseEv.matched && baseEv.accepted); checks := checks + 1
   return checks
 
-/-- 3. `interval_artifacts` exclusion/observation inventory & whole-budget ledger tests. -/
+/-- 3. Exclusion/observation inventory & whole-budget ledger tests. -/
 private def testObservationAndExclusionInventory : IO Nat := do
   let mut checks : Nat := 0
   -- Positive observation + exclusion check
@@ -391,18 +393,71 @@ private def testLargeMultibyteStreaming (roots : RepoRoots) : IO Nat := do
   finally
     let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmp.toString] }
 
+/-- Required manifest fields and mutation targets are errors when missing,
+    never silent defaults or fallbacks. -/
+private def testManifestRequiredFieldsAndMutationTargets : IO Nat := do
+  let mut checks : Nat := 0
+  assertErrContains "missing phaseStops rejected" "phaseStops"
+    (FormalSuite.Interval.Manifest.parseSourceRowStops
+      (Json.mkObj [("excluded", Json.arr #[])]) "row"); checks := checks + 1
+  assertErrContains "missing excluded rejected" "excluded"
+    (FormalSuite.Interval.Manifest.parseSourceRowStops
+      (Json.mkObj [("phaseStops", Json.arr #[])]) "row"); checks := checks + 1
+  match FormalSuite.Interval.Manifest.parseSourceRowStops
+      (Json.mkObj [
+        ("phaseStops", Json.arr #[Json.mkObj [("phase", toJson "discovery")]]),
+        ("excluded", Json.arr #[])]) "row" with
+  | .ok (phases, excl) =>
+    assertTrue "present phaseStops read" (phases == #["discovery"] && excl.isEmpty)
+  | .error e => throw (IO.userError s!"[interval-tests] present fields rejected: {e}")
+  checks := checks + 1
+  let defJ (nm : String) (sks : Json) : Json :=
+    Json.mkObj [("name", toJson nm), ("sourceKeys", sks)]
+  let oneKey : Json := Json.arr #[Json.mkObj []]
+  let flat : Array (Nat × Nat × Nat × Json) := #[
+    (0, 0, 0, defJ "plain" (Json.arr #[])),
+    (0, 2, 1, defJ "mod.fold.arithmeticeq" (Json.arr #[])),
+    (1, 3, 0, defJ "withkeys" oneKey)]
+  let inps : Array Json := #[
+    Json.mkObj [("name", toJson "plain:bnt")],
+    Json.mkObj [("name", toJson "shifts:main")]]
+  match FormalSuite.Interval.Stage.findMutationTargets flat inps with
+  | .ok (eqPath, skPath, shiftIdx) =>
+    -- Compare the selected positions themselves (input/module/definition indexes),
+    -- not only the path length: the `.arithmeticeq` definition is input 0, module 2,
+    -- definition 1, and the first definition with source keys is input 1, module 3,
+    -- definition 0. The non-zero module indexes distinguish the module component.
+    assertTrue "mutation targets are the expected definitions"
+      (shiftIdx == 1 &&
+        eqPath == [.key "inputs", .idx 0, .key "modules", .idx 2, .key "definitions", .idx 1] &&
+        skPath == [.key "inputs", .idx 1, .key "modules", .idx 3, .key "definitions", .idx 0])
+  | .error e => throw (IO.userError s!"[interval-tests] targets rejected: {e}")
+  checks := checks + 1
+  assertErrContains "no arithmeticeq definition rejected" ".arithmeticeq"
+    (FormalSuite.Interval.Stage.findMutationTargets
+      #[(0, 0, 0, defJ "x" oneKey)] inps); checks := checks + 1
+  assertErrContains "no sourceKeys definition rejected" "sourceKeys"
+    (FormalSuite.Interval.Stage.findMutationTargets
+      #[(0, 0, 0, defJ "x.arithmeticeq" (Json.arr #[]))] inps); checks := checks + 1
+  assertErrContains "no shifts input rejected" "shifts:"
+    (FormalSuite.Interval.Stage.findMutationTargets flat
+      #[Json.mkObj [("name", toJson "plain:bnt")]]); checks := checks + 1
+  return checks
+
 def runIntervalTests (roots : RepoRoots) (outPath? : Option System.FilePath := none) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let n1 ← testIntervalReaderGates
   let n2 ← testAnalyzeAndEvalContracts
   let n3 ← testObservationAndExclusionInventory
   let n4 ← testLargeMultibyteStreaming roots
+  let n5 ← testManifestRequiredFieldsAndMutationTargets
   let t1 ← IO.monoMsNow
-  let total := n1 + n2 + n3 + n4
+  let total := n1 + n2 + n3 + n4 + n5
   let summary := Json.mkObj [
     ("ok", toJson true),
     ("elapsedMs", toJson (t1 - t0)),
     ("checks", toJson total),
+    ("manifestAndTargetChecks", toJson n5),
     ("counts", Json.mkObj [
       ("matched", toJson total), ("mismatched", toJson (0 : Nat)),
       ("outside", toJson (0 : Nat)), ("excluded", toJson (0 : Nat)),
@@ -410,7 +465,7 @@ def runIntervalTests (roots : RepoRoots) (outPath? : Option System.FilePath := n
     ])
   ]
   if let some out := outPath? then writePretty out summary
-  IO.println s!"interval-tests: PASSED ({total} checks: {n1} reader-gates + {n2} analyze/eval + {n3} exclusion/ledger + {n4} >9MiB streaming in {t1 - t0}ms)"
+  IO.println s!"interval-tests: PASSED ({total} checks: {n1} reader-gates + {n2} analyze/eval + {n3} exclusion/ledger + {n4} >9MiB streaming + {n5} manifest/targets in {t1 - t0}ms)"
   return 0
 
 end FormalSuite.Tests.IntervalTests

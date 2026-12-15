@@ -1,5 +1,5 @@
 /-
-Faithful Lean 4 implementations of Group 3 program, sharded, batch3 profile, and named-input stages:
+Faithful Lean 4 implementations of the program, sharded, batch3 profile, and named-input stages:
 - `program-desugar`, `program-builtins`, `program-coverage` (3 stages)
 - `desugar`, `builtins`, `coverage-program` (3 per-input sharded stages)
 - `batch-profile-{b3,blocks,g2,g3,k3,k4,m1,t3}` (8 stages)
@@ -97,7 +97,7 @@ private def mkBaseTy (name : String) : Json :=
 
 /-! ## 1. Whole-program stages (`program-desugar`, `program-builtins`, `program-coverage`) -/
 
-/-- Python-equivalent truthiness of `entry.get("excluded")`: non-empty JSON array or `true`. -/
+/-- Truthiness of `entry.get("excluded")`: non-empty JSON array or `true`. -/
 def isManifestExcluded (entry : Json) : Except String Bool :=
   match entry.getObjVal? "excluded" with
   | .ok (.arr xs) => pure (!xs.isEmpty)
@@ -121,7 +121,7 @@ private def countsJson (m mis o e : Nat) : Json :=
   ]
 
 /--
-Pure expected-count calculation for `program-desugar` (`check_named.py:check_program_desugar`).
+Pure expected-count calculation for `program-desugar` (`computeProgramDesugarExpected`).
 Returns `(expectedByGroup, droppedByGroup, totalMatchedDefs)`.
 -/
 def computeProgramDesugarExpected (programs : Array Json)
@@ -310,11 +310,11 @@ private def writeSingleInputFile (dst : System.FilePath) (hdr : StreamHeader)
 
 /--
 Per-input comparison stage for `desugar`, `builtins`, or `coverage-program`, matching
-`formal_plan.py:_compare_shard` 1-to-1:
+per-input shard comparison 1-to-1:
 - Validates corpus and sidecar versions (from `Roots.exchangeVersionForRole`) and `standardTable`.
 - Launches the real compiled Lean binary on EVERY selected input (never silently skipping
   excluded, P1-outside, outOfScope, or empty inputs into a passing bucket).
-- Applies the exact `_compare_shard` judgment (`owns_input`, exact 4-key `definitions`,
+- Applies the exact per-input comparison judgment (the input must own the definition, exact 4-key `definitions`,
   `len(definitions) > 0`, `count > 0`, `rc == 0`) to classify each item as
   `comparison = "matched" | "mismatched"` and `leanStatus = "accepted" | "unknown"`.
 -/
@@ -1104,7 +1104,7 @@ private partial def mapCertificatePremises (j : Json) (change : Nat → Nat → 
     return Json.mkObj newPairs
   | other => return other
 
-/-- Exact Lean port of `check_named.py:check_external_replay` + `refuse_tampered` for `checked-index-replay`. -/
+/-- External replay check with tamper refusal (`checkExternalReplay`) for `checked-index-replay`. -/
 private def checkExternalReplay (sixBins : SixToolBins) (proofDir : System.FilePath)
     (stem : String) (expectedOwner : String) (expectedQueries expectedUsed : Nat) : IO Unit := do
   let proofRep ← readFileStrict (proofDir / "proof-report.json")

@@ -5,7 +5,7 @@
 リポジトリの根で次を実行する。
 
 ```sh
-python3 -I tests/test_named_exchange.py
+.lake/build/bin/formalSuite independent --stage named-independent
 ```
 
 ## 版と入口
@@ -69,4 +69,4 @@ corpus・builtins・stdlib は同じ標準表の識別子を持つ。組込み�
 }
 ```
 
-`decls` の `fields` はレコードの欄名または `null` である。型とパターン、網羅性・到達不能・束縛の反駁不能性の期待値を、Rust の書き出しと同じ形式で比較する。Rust の一般入力全件と独立入力の比較は `scripts/check-formal.sh` が実行する。
+`decls` の `fields` はレコードの欄名または `null` である。型とパターン、網羅性・到達不能・束縛の反駁不能性の期待値を、Rust の書き出しと同じ形式で比較する。Rust の一般入力全件と独立入力の比較は `formalPlan` の全比較が実行する。

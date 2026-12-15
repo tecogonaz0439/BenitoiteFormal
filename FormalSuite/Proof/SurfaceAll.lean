@@ -1,7 +1,6 @@
 /-
 Full 2-round `surface-all` proof-exchange driver and verifier in Lean 4
-(replaces `_surface_exchange`, `_surface_part`, `_proof_cycle`, `_verify_proof_run`,
-`_check_query_limits`, `_validate_response`, and `_p1_violations` in `formal_plan.py`).
+(proof-exchange driving, query-limit checks, response validation, and P1 violation detection).
 
 Features:
 - Constant-memory streaming over `named-programs-{corpus,builtins,stdlib}.json` with
@@ -310,16 +309,5 @@ def runSingleProofExchange (env : SuiteEnv) (row : Input × V19.BuiltinInput × 
     p1Violation := p1,
     detail := finalDetail
   }
-
-/--
-`surface-all` is explicitly marked unported (not yet ported):
-Full parity requires Rust verdict comparison, P1-scope classification, batch entry without reuse,
-approved expectations (`formal-surface-expectations.json`) matching, and independent productionLimit
-verification without hardcoded proof-step drift. Pending parity verification.
--/
-def runSurfaceAllSharded (_env : SuiteEnv) (_bundleDir _solverExe _outDir : System.FilePath)
-    (_firstIdx : Nat := 0) (_lastIdx? : Option Nat := none)
-    (_proofSteps : Nat := 4096) (_multiplier : Nat := 10) : IO UInt32 := do
-  throw (IO.userError "unported (not yet ported): surface-all requires Rust verdict comparison, P1-scope classification, batch entry without reuse, and approved expectations parity (not yet ported)")
 
 end FormalSuite.Proof.SurfaceAll

@@ -6,7 +6,7 @@ Shared runner and JSON mutation helpers for the 8 ported independent exchange st
 Every stage invokes the REAL compiled Lean executables in `.lake/build/bin/`
 (`desugarDiff`, `builtinCheck`, `coverageDiff`, `coverageProgramDiff`, `surfaceCheck`,
 `surfaceCheckAll`, `intervalDiff`) — zero envelope-only shortcuts — and records every
-per-method and per-binary-call substantive verdict for `formalPlan parity-check`.
+per-method and per-binary-call substantive verdict in the stage report.
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -239,7 +239,7 @@ partial def replaceStrInJson (target replacement : String) : Json → Json
 
 /--
 Classify the substantive verdict of a single real Lean binary call.
-Must match `FormalPlan.Parity`'s Python observer classification identically!
+This classification is the substantive verdict the independent stages compare.
 -/
 def classifyToolCall (tool : String) (res : ToolResult) : String :=
   if res.exitCode == 0 then
@@ -325,8 +325,7 @@ def normalizeStderrSummary (stderr : String) (workDir formalRoot : System.FilePa
   return s2
 
 /--
-Run one of the 6 real Lean exchange binaries on `data`, identically to
-`tests/test_named_exchange.py::ExchangeTests.run_tool`, recording its verdict,
+Run one of the 6 real Lean exchange binaries on `data` (`runEntryTool`), recording its verdict,
 per-input canonical JSON SHA-256 digests, and normalized stderr summary.
 -/
 def runEntryTool (rec : CallRecorder) (tool : String) (data : FiveFiles)
@@ -427,7 +426,7 @@ def finishStageReport (stage : String) (methods : Array MethodVerdict)
         stderr.putStrLn s!" - {m.name}: {m.detail.getD "failed"}"
     return 1
 
-/-- Load `standardTable` and `STANDARD_VIEW` from `<fixtureRoot>/Benitoite/Exchange/standard/catalog.json`. -/
+/-- Load `standardTable` and the extensible-name view from `<fixtureRoot>/Benitoite/Exchange/standard/catalog.json`. -/
 def loadStandardMeta (fixtureRoot : System.FilePath) : IO (Json × Array String) := do
   let catPath := fixtureRoot / "Benitoite" / "Exchange" / "standard" / "catalog.json"
   let (_, sha) ← hashFile catPath

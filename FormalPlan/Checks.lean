@@ -1,6 +1,6 @@
 /-
-Repository input integrity checks (`evidence`, `shared` — matching `tamura/scripts/check/check_repository_inputs.py`),
-Lean axiom audit checker (matching `scripts/check/formal_axioms.awk`),
+Repository input integrity checks (`evidence`, `shared`),
+Lean axiom audit checker,
 and surface expectation draft generation.
 -/
 import Lean.Data.Json
@@ -275,7 +275,7 @@ private def checkBudgetEvidenceDoc (doc : Json) (key : Json) (comparison reason 
   if leanOk != false || coverRsn != "budgetExceeded" || coverDef.isEmpty then
     throw s!"lean cover evidence invalid (ok={leanOk}, cover.reason={coverRsn}, def={coverDef})"
   -- `scopeRuns` is recorded at the top level of the evidence document (approval-time copy of
-  -- the analysis runs); the stage output itself is compared by the `budget-whole-inner` parity.
+  -- the analysis runs); the stage output itself is compared by the `budget-whole-inner` stage.
   let sRuns ← reqArr doc "scopeRuns" "budget-evidence"
   if sRuns.isEmpty then
     throw "budget-evidence.scopeRuns must be non-empty"
@@ -527,7 +527,7 @@ private def parseAxiomBracketList (content : String) : Array String × Array Str
   return (seen, bad)
 
 /--
-Audit Lean `#print axioms` + `Benitoite axiom scan:` output (replaces `formal_axioms.awk`).
+Audit Lean `#print axioms` + `Benitoite axiom scan:` output.
 Rejects `declaration uses 'sorry'`, missing/malformed/zero-constant scan summary (unless `localAudit`),
 unterminated axiom lists, empty reports, and any axiom outside `{propext, Quot.sound, Classical.choice}`.
 -/
@@ -542,7 +542,7 @@ def auditAxiomLog (text : String) (localAudit : Bool := false) : AxiomAuditResul
   let mut bracketBuf := ""
   for rawLine in text.splitOn "\n" do
     let line := rawLine.trimAscii.toString
-    if hasSubstr line "declaration uses 'sorry'" then
+    if hasSubstr line "declaration uses 'sorry'" || hasSubstr line "declaration uses `sorry`" then
       sorryFound := true
       errors := errors.push "output contains declaration uses 'sorry'"
     if line.startsWith "Benitoite axiom scan:" then
@@ -552,18 +552,23 @@ def auditAxiomLog (text : String) (localAudit : Bool := false) : AxiomAuditResul
         let afterPrefix := (line.drop "Benitoite axiom scan:".length).trimAscii.toString
         match afterPrefix.splitOn " constants; axioms: [" with
         | [countStr, rest] =>
-          match countStr.trimAscii.toString.toNat? with
+          let countCanon := countStr.trimAscii.toString
+          match countCanon.toNat? with
           | none => errors := errors.push s!"malformed scan constant count: {countStr}"
-          | some 0 => errors := errors.push "Benitoite axiom scan reported 0 constants"
           | some n =>
-            scanCount := some n
-            if !rest.endsWith "]" then
-              errors := errors.push "unterminated axiom list in scan summary"
+            if countCanon != toString n then
+              errors := errors.push s!"malformed scan constant count: {countStr}"
+            else if n == 0 then
+              errors := errors.push "Benitoite axiom scan reported 0 constants"
             else
-              let inner := (rest.dropEnd 1).toString
-              let (s, b) := parseAxiomBracketList inner
-              seenAxioms := seenAxioms ++ s
-              badAxioms := badAxioms ++ b
+              scanCount := some n
+              if !rest.endsWith "]" then
+                errors := errors.push "unterminated axiom list in scan summary"
+              else
+                let inner := (rest.dropEnd 1).toString
+                let (s, b) := parseAxiomBracketList inner
+                seenAxioms := seenAxioms ++ s
+                badAxioms := badAxioms ++ b
         | _ => errors := errors.push s!"malformed Benitoite axiom scan line: {line}"
     else if inBracket then
       bracketBuf := bracketBuf ++ " " ++ line
@@ -578,6 +583,8 @@ def auditAxiomLog (text : String) (localAudit : Bool := false) : AxiomAuditResul
         bracketBuf := ""
     else if hasSubstr line " does not depend on any axioms" then
       reports := reports + 1
+    else if hasSubstr line " depends on axioms:" && !hasSubstr line " depends on axioms: [" then
+      errors := errors.push s!"missing axiom list for: {line}"
     else if hasSubstr line " depends on axioms: [" then
       reports := reports + 1
       match line.splitOn " depends on axioms: [" with

@@ -1,5 +1,5 @@
 /-
-Exact Lean 4 port of `tests/test_range_sources.py` and `tests/test_range_rejections.py`:
+Range-source and rejection verifiers:
 - Verifies real-source SHA-256 digests and Rust observations (`rust-observed.json`) against
   independent `expected.json`, running all 6 comparison tools (`desugarDiff`, `builtinCheck`,
   `surfaceCheck`, `surfaceCheckAll`, `coverageProgramDiff`, `coverageDiff`) plus CLI `run`
@@ -50,7 +50,7 @@ private def redactLog (roots : RepoRoots) (s : String) : IO String := do
   | some h => if !h.isEmpty then return r1.replace h "<home>" else return r1
   | none => return r1
 
-/-! ## 1. Independent public range-syntax parser (`expected_range`) -/
+/-! ## 1. Independent public range-syntax parser (`parseExpectedRange`) -/
 
 private def parseIpv4Bits (s : String) : Option Nat := do
   let parts := s.splitOn "."
@@ -166,7 +166,7 @@ def parseExpectedRange (text : String) : Except String Json := do
   let some hi := (portParts.getLast!.trimAscii.toString).toNat? | throw s!"invalid port hi in '{text}'"
   return Json.mkObj [("endpoint", Json.mkObj [("host", host), ("ports", Json.mkObj [("lo", toJson lo), ("hi", toJson hi)])])]
 
-/-! ## 2. Independent rejection fixtures & contract-counterpart verification (`test_range_rejections.py`) -/
+/-! ## 2. Independent rejection fixtures & contract-counterpart verification -/
 
 private def rTop : Json := Json.str "top"
 private def rTree : Json := Json.mkObj [("path", Json.mkObj [("tree", toJson #["data"])])]
@@ -736,7 +736,7 @@ private def runRejections (roots : RepoRoots) (formalRoot sourcesDir exportsDir 
   writePretty (outDir / "summary.json") summary
   return summary
 
-/-! ## 3. 26 CLI report subset inputs (`check_reports`) -/
+/-! ## 3. 26 CLI report subset inputs (`checkReports`) -/
 
 private def checkReports (roots : RepoRoots) (cliExe reportExpectedPath reportInputsDir outDir : System.FilePath) : IO Json := do
   IO.FS.createDirAll outDir
@@ -813,7 +813,7 @@ private def checkReports (roots : RepoRoots) (cliExe reportExpectedPath reportIn
   writePretty (outDir / "summary.json") res
   return res
 
-/-! ## 4. Main `range-sources` entrypoint (`test_range_sources.py`) -/
+/-! ## 4. Main `range-sources` entrypoint -/
 
 def runRangeSources (roots : RepoRoots) (formalRoot exportsDir sourcesDir reportExpectedPath reportInputsDir cliExe outDir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -894,7 +894,7 @@ def runRangeSources (roots : RepoRoots) (formalRoot exportsDir sourcesDir report
       let sc ← IO.ofExcept (reqField d "scope" nm)
       if !(sc.getObjVal? "inScope").isOk && !(sc.getObjVal? "accessor").isOk then
         throw (IO.userError s!"range-sources/{nm}: excluded body inside accepted source")
-    -- Strip top-level `candidates` on each input entry (matching test_range_sources.py)
+    -- Strip top-level `candidates` on each input entry
     let cleanedInps := cInps.map fun entry => entry.setObjVal! "candidates" (Json.arr #[])
     let cleanCorpus := rawCorpus.setObjVal! "inputs" (.arr cleanedInps)
     let cleanP := caseOut / "corpus.json"

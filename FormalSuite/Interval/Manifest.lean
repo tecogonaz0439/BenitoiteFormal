@@ -1,17 +1,16 @@
 /-
 Full Lean implementation of the `interval-manifest` full-comparison stage
-(corresponding to `scripts/check/formal_interval.py:{manifest, verify, counts,
-require_source_evidence, range_counts, verify_manifest_comparison}` and
-`exchange/desugar_export/interval/check-manifest.py:{check_source, check_independent}`).
+(`checkSourceManifest`, `checkIndependentManifest`, `requireSourceEvidence`,
+`verifyRangeCounts`).
 
 Verifies:
 1. `input-manifest.json` integrity (`verifyIntervalInputs`).
-2. All 10 `SOURCE_DIRS` manifest/material/observation alignment, exclusions, coverage,
+2. All 10 `sourceDirNames` manifest/material/observation alignment, exclusions, coverage,
    and `intervalDiff analyze` reader-only check on `interval-manifest-corpus.json`.
 3. Independent 5-profile + `flow-containers` `fuel-selection.json` manifests.
 4. `profile-manifest.json` (10 profile/mode entries), `real-source-summary.json` (all 10 dirs,
    per-input report verification, recomputed `computeComparisonEvidence`, `requireSourceEvidence`
-   including `NEGATIVE_ALL` union and `NEGATIVE_ABSENT` exemption guards), VM summaries,
+   including the `negativeAll` union and `negativeAbsentFor` exemption guards), VM summaries,
    `batch3/g2` `Log.formatRecord` call & 6-tool SHA-256 verification.
 5. Downstream range verification (`range-source-comparison`, `range-budget-comparison`,
    `range-known-differences`) against fixed independent expectation tables.
@@ -70,7 +69,7 @@ private def negativeAbsentFor (dirName : String) : List String :=
   else negativeExclusion ++ negativeUnknown ++ ["independent", "phasePosition"]
 
 /-- Read a count field, stored as a decimal string or a natural number. A missing or non-numeric
-    count is an error, as with `int(row[field])` on the Python side; it is never read as 0. -/
+    count is an error; it is never read as 0. -/
 private def reqCount (j : Json) (fld : String) : IO Nat := do
   match j.getObjVal? fld with
   | .ok (.str s) =>
@@ -91,7 +90,7 @@ private def readIntervalReport (path : System.FilePath) : IO Json := do
   return rep
 
 -- ============================================================================
--- 1. `check_source` and `check_independent` (`check-manifest.py`)
+-- 1. `checkSourceManifest` and `checkIndependentManifest`
 -- ============================================================================
 
 def checkSourceManifest (srcDir outDir intervalDiffExe : System.FilePath) : IO Json := do
@@ -311,8 +310,17 @@ def checkIndependentManifest (comparisonDir : System.FilePath) : IO (Array Json)
     throw (IO.userError "checkIndependentManifest: required profiles incomplete")
   return results
 
+/-- Read the required `phaseStops` phases and `excluded` rows of one source
+    evidence row. Both fields are mandatory: a missing field is an error,
+    never an empty list. -/
+def parseSourceRowStops (src : Json) (name : String) : Except String (Array String × Array Json) := do
+  let pStops ← reqArr src "phaseStops" name
+  let pPhases ← pStops.mapM (reqStr · "phase" s!"{name}.phaseStops")
+  let excl ← reqArr src "excluded" name
+  return (pPhases, excl)
+
 -- ============================================================================
--- 2. `require_source_evidence`
+-- 2. `requireSourceEvidence`
 -- ============================================================================
 
 private def requireSourceEvidence (sources : Array Json) (evidences : Array ComparisonEvidence) : IO Unit := do
@@ -352,11 +360,9 @@ private def requireSourceEvidence (sources : Array Json) (evidences : Array Comp
         throw (IO.userError s!"{name}: required negative case missing: {req}")
     if absent.contains "independent" && (← reqCount src "independentCandidates") != 0 then
       throw (IO.userError s!"{name}: independent exemption has warning candidates")
-    let pStops ← IO.ofExcept (reqArr src "phaseStops" name)
-    let pPhases ← IO.ofExcept (pStops.mapM (reqStr · "phase" s!"{name}.phaseStops"))
+    let (pPhases, excl) ← IO.ofExcept (parseSourceRowStops src name)
     if absent.contains "phasePosition" && pPhases.contains "discovery" then
       throw (IO.userError s!"{name}: phasePosition exemption has discovery stop")
-    let excl ← IO.ofExcept (reqArr src "excluded" name)
     if absent.any (fun a => negativeExclusion.contains a || negativeUnknown.contains a) && !excl.isEmpty then
       throw (IO.userError s!"{name}: exclusion exemption has excluded definitions")
     totalNonBot := totalNonBot + act.nonBottomInformativeBodies
@@ -370,7 +376,7 @@ private def requireSourceEvidence (sources : Array Json) (evidences : Array Comp
       throw (IO.userError s!"negative case union incomplete: missing '{req}'")
 
 -- ============================================================================
--- 3. `range_counts`
+-- 3. `verifyRangeCounts`
 -- ============================================================================
 
 private def verifyRangeCounts (roots : RepoRoots) (desugarDir : System.FilePath) : IO (List (String × Json)) := do
@@ -577,7 +583,7 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
     if md == "analyze" && (p.getObjValAs? String "excludedCount").toOption != some "0" then
       throw (IO.userError s!"independent analysis exclusion on {pr}")
   if pmSet.size != 10 then throw (IO.userError "missing or duplicate profile/mode")
-  -- 4b. real-source-summary.json + all 10 SOURCE_DIRS
+  -- 4b. real-source-summary.json + all 10 sourceDirNames
   let sources ← IO.ofExcept ((← readFileStrict (comparison / "real-source-summary.json")).getArr?)
   if sources.size != sourceDirNames.length then
     throw (IO.userError s!"missing real source comparison: got {sources.size}, expected {sourceDirNames.length}")
@@ -674,7 +680,7 @@ private def verifyCounts (roots : RepoRoots) (desugarDir intervalDir : System.Fi
         let rCounts ← IO.ofExcept (reqField expRow "counts" name)
         let analyzed ← reqCount rCounts "analyzedBodies"
         let excluded ← reqCount rCounts "excludedBodies"
-        -- Python compares with signed integers; reject instead of letting `Nat` subtraction saturate at 0.
+        -- Compare as signed integers; reject instead of letting `Nat` subtraction saturate at 0.
         if excluded > analyzed then
           throw (IO.userError s!"{name}: excludedBodies {excluded} > analyzedBodies {analyzed} at {expInp}")
         let expCmp := analyzed - excluded

@@ -106,11 +106,11 @@ def verifyCargoTestOutput (stageName stdout stderr : String) : Except String Nat
 
 /--
 Verify Lean `lake build` output reports `Build completed successfully (N jobs)` with `N >= 1`
-and contains zero `sorry`/`sorryAx` warnings (matching `formal_plan._check_gate`).
+and contains zero `sorry`/`sorryAx` warnings.
 -/
 def verifyLeanBuildOutput (stageName stdout stderr : String) : Except String Unit := do
   let combined := stdout ++ "\n" ++ stderr
-  for forbidden in ["declaration uses 'sorry'", "sorryAx", "uses 'sorry'"] do
+  for forbidden in ["declaration uses 'sorry'", "declaration uses `sorry`", "sorryAx", "uses 'sorry'", "uses `sorry`"] do
     if (combined.splitOn forbidden).length > 1 then
       throw s!"{stageName}: forbidden '{forbidden}' found in Lean build output"
   let marker := "Build completed successfully ("
@@ -126,6 +126,35 @@ def verifyLeanBuildOutput (stageName stdout stderr : String) : Except String Uni
     | _ => throw s!"{stageName}: malformed 'Build completed successfully (... jobs)' line"
   | _ =>
     throw s!"{stageName}: missing 'Build completed successfully (N jobs)' in Lean build output"
+
+/-- Run `lake build` in the formal tree and reject the build when it fails or when
+    `verifyLeanBuildOutput` rejects its output (a `sorry` warning, including one replayed
+    from a cached build log, or a missing success summary). Only the formal tree is
+    resolved; the language implementation's working tree is not needed. Returns 0 on
+    success and 1 on any rejection.
+
+    The targets are the default targets with the `formalPlan` executable replaced by
+    the `FormalPlan` library (the same gate function as the `lean-build` stage, which
+    likewise never overwrites the running `formalPlan` binary): every default-target
+    source, including the `FormalPlan` library itself, is still compiled, so a `sorry`
+    there is still rejected, but the running binary is not relinked. Run `lake build`
+    first when the `formalPlan` binary itself must be rebuilt. -/
+def checkBuild (formalRoot : System.FilePath) : IO UInt32 := do
+  let res ← runSimple { cmd := "lake", args := #["build", "Benitoite", "desugarDiff",
+    "builtinCheck", "coverageDiff", "coverageProgramDiff", "surfaceCheck",
+    "surfaceCheckAll", "intervalDiff", "FormalPlan", "formalSuite"], cwd := some formalRoot }
+  if res.exitCode != 0 then
+    (← IO.getStderr).putStrLn s!"check-build: lake build failed with exit code {res.exitCode}"
+    (← IO.getStderr).putStrLn res.stderr
+    (← IO.getStderr).putStrLn res.stdout
+    return 1
+  match verifyLeanBuildOutput "check-build" res.stdout res.stderr with
+  | .ok () =>
+    IO.println "check-build: lake build passed (no 'sorry' in build output)"
+    return 0
+  | .error e =>
+    (← IO.getStderr).putStrLn e
+    return 1
 
 /-- Collect `InputDigest` and `IsolatedInput` entries for a required logical file or directory path,
     optionally enforcing exact `(bytes, sha256)` and directory-membership equality against `bundleManifest?`.
@@ -878,7 +907,7 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
   let prov ← captureProvenance roots
   let limitsCfg ← loadLimitsConfig roots.formal
   let (engineDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Runner", "FormalPlan.Catalog"]
-  -- Narrow generator closure to export-relevant modules (`Generators` + `Prepare`), excluding `SelfTest`/`Parity`
+  -- Narrow generator closure to export-relevant modules (`Generators` + `Prepare`), excluding `SelfTest`
   let (formalGenDigest, _) ← leanSourceClosure roots.formal ["FormalPlan.Generators", "FormalPlan.Prepare"]
   let (lbDigest, lbFps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
   let cachedLeanBuild := some (lbDigest, lbFps.map (·.relPath))

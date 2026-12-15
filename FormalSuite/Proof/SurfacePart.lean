@@ -1,7 +1,6 @@
 /-
 Full sharded `surface-all` proof-exchange and comparison driver in Lean 4
-(corresponding to `formal_plan.py:_surface_part`, `_prepared_surface_keys`, `_surface_rows`,
-`_read_surface_part`, `_production_result`, and `_comparison_exit`).
+(prepared surface keys, surface rows, production-result bucketing, and comparison exits).
 
 Streams `named-programs-{corpus,builtins,stdlib}.json` in constant memory, selects either
 a `[first, last)` shard or a `--filter-keys` subset, runs strict `surfaceCheck` and batch
@@ -126,6 +125,22 @@ private def relPathFrom (baseDir p : System.FilePath) : String :=
   let s := p.toString
   if s.startsWith (b ++ "/") then (s.drop (b.length + 1)).toString
   else p.fileName.getD s
+
+/-- Index proof runs by (mode, target). A second run for the same entry is an
+    error instead of silently replacing the first assessment. -/
+def indexProofRuns (outDir : System.FilePath) (g n : String) (runs : Array AnswerRun) :
+    IO (Std.HashMap (String × Option String) (Json × String)) := do
+  let mut proofByTarget : Std.HashMap (String × Option String) (Json × String) := {}
+  for run in runs do
+    let entry ← IO.ofExcept (run.basis.getObjVal? "entry")
+    let mode ← IO.ofExcept (reqStr entry "mode" "entry")
+    let tgt? : Option String := match entry.getObjVal? "target" with
+      | .ok (.str s) => some s
+      | _ => none
+    if proofByTarget.contains (mode, tgt?) then
+      throw (IO.userError s!"({g}, {n}): duplicate proof run for entry {canonical entry}")
+    proofByTarget := proofByTarget.insert (mode, tgt?) (run.assessment, relPathFrom outDir run.finalReportPath)
+  return proofByTarget
 
 private def serializeProofRuns (outDir : System.FilePath) (group name : String)
     (runs : Array AnswerRun) : IO (Array Json) := do
@@ -360,6 +375,14 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
   let mut prodInitial : ProductionBuckets := {}
   let mut prodRechecked : ProductionBuckets := {}
 
+  -- Index expectations by canonical row key once, before the per-input loop.
+  let subExpMap : Std.HashMap String Json ← do
+    let mut m : Std.HashMap String Json := {}
+    for er in allExpectations do
+      let kCanon ← IO.ofExcept (rowKeyCanon (← IO.ofExcept (reqField er "key" "expectation")))
+      m := m.insert kCanon er
+    pure m
+
   for pos in [:selected.size] do
     let (g, n, rawCorpus, itemJson) := selected[pos]!
     let pk := g ++ "\x00" ++ n
@@ -547,18 +570,7 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
       -- Serialize proof runs and index by (mode, target)
       let serRuns ← serializeProofRuns outDir g n (origRuns ++ batchRuns)
       allProofRuns := allProofRuns ++ serRuns
-      let mut proofByTarget : Std.HashMap (String × Option String) (Json × String) := {}
-      for run in (origRuns ++ batchRuns) do
-        let entry ← IO.ofExcept (run.basis.getObjVal? "entry")
-        let mode ← IO.ofExcept (reqStr entry "mode" "entry")
-        let tgt? : Option String := match entry.getObjVal? "target" with
-          | .ok (.str s) => some s
-          | _ => none
-        -- Like the Python reader (`duplicate proof run`), reject a second run for the same
-        -- (mode, target) instead of letting it silently replace the first assessment.
-        if proofByTarget.contains (mode, tgt?) then
-          throw (IO.userError s!"({g}, {n}): duplicate proof run for entry {canonical entry}")
-        proofByTarget := proofByTarget.insert (mode, tgt?) (run.assessment, relPathFrom outDir run.finalReportPath)
+      let proofByTarget ← indexProofRuns outDir g n (origRuns ++ batchRuns)
 
       let batchRefJson ← match batchFinalPath? with
         | some p => makeArtifactRef outDir p
@@ -637,14 +649,6 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
             if batchChecks.contains (rk, rd) then
               throw (IO.userError s!"({g}, {n}): duplicate batch outcome ({rk}, {rd})")
             batchChecks := batchChecks.insert (rk, rd) row
-
-      -- Filter expectations for this input's sub-rows
-      let subExpMap : Std.HashMap String Json ← do
-        let mut m : Std.HashMap String Json := {}
-        for er in allExpectations do
-          let kCanon ← IO.ofExcept (rowKeyCanon (← IO.ofExcept (reqField er "key" "expectation")))
-          m := m.insert kCanon er
-        pure m
 
       -- Build comparison rows for each definition / implementation / unconverted sub-row
       let mut consumedBatch : Std.HashSet (String × String) := {}

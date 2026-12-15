@@ -1,23 +1,23 @@
 /-
-Full Lean 4 implementation of the `named-final` aggregation stage
-(corresponding to `exchange/desugar_export/check_named.py`, `check_failure.py`,
-`test_batch2_exchange.py:check_rust`, and `formal_plan.py:_named_stage`).
+Full Lean 4 implementation of the `named-final` aggregation stage.
 
 Verifies:
-1. `batch2/{op, failure, character}` against all six Lean tools + `check_failure`
-   (including the two `NoFail` negative mutations) + `batch2Character` definition counts.
+1. `batch2/{op, failure, character}` against all six Lean tools (`checkBatch2Feature`) plus
+   the failure-directory check (`checkBatch2Failure`, including the two `NoFail` negative
+   mutations) and `batch2Character` definition counts.
 2. Staged `batch3/{k3, k4, m1, t3}-exchange-results.json` (when staged reports are enabled).
-3. `check_routing` across all 1,960 `named-programs` inputs against `routing-manifest.json`,
-   `discoverGolden` on `processor/crates/benitoite-cli/testdata`, and `random-0..999.bnt`.
-4. `check_coverage_exports` on `named-`, `named-all-`, and `future-` corpora.
-5. `check_width` on `desugar/width-smoke` (3 inputs, 30 definitions, all six tools).
-6. `check_programs` full inventory check against `exchange-manifest.json`, P1 outside
+3. Routing (`checkRepoRelativeRouting`) across all 1,960 `named-programs` inputs against
+   `routing-manifest.json`, `discoverGolden` on `processor/crates/benitoite-cli/testdata`,
+   and `random-0..999.bnt`.
+4. `checkCoverageExports` on `named-`, `named-all-`, and `future-` corpora.
+5. `checkWidth` on `desugar/width-smoke` (3 inputs, 30 definitions, all six tools).
+6. The full program inventory check against `exchange-manifest.json`, P1 outside
    classification, staged `p1-scope` (including `scoped-hashes.json`), staged program reports
-   (`program-desugar`, `program-builtins`, `program-coverage`, `surface-all` counts & standard
-   body checks), `check_special_rejections` (3 mutations), and `check_program_rejections`
-   (6 hole/pipe mutations).
-7. Independent `named-corpus.json` `coverageDiff` (10 cases), `check_extensible_package`
-   (5 `coverageView` omission mutations), `check_rejections` (6 named call mutations),
+   (`program-desugar`, `program-builtins`, `program-coverage`, `surface-all` counts via
+   `checkProgramSurfaceCounts` & standard body checks), `checkSpecialRejections`
+   (3 mutations), and `checkProgramRejections` (6 hole/pipe mutations).
+7. Independent `named-corpus.json` `coverageDiff` (10 cases), `checkExtensiblePackage`
+   (5 `coverageView` omission mutations), `checkNamedRejections` (6 named call mutations),
    and staged `allCoverageReport` / `futureCoverageReport`.
 8. Full `formal-surface-expectations.json` validation against every `named-programs`
    excluded and P1-outside input plus canonical `expectedDiffSha256`.
@@ -73,7 +73,7 @@ private def writeSingleStream (dst : System.FilePath) (hdr : StreamHeader) (rawE
   h.putStr "]}\n"
   h.flush
 
-/-! ## 1. `batch2` checks (`check_rust`, `check_failure`, `batch2Character`) -/
+/-! ## 1. `batch2` checks (Rust-output comparison, failure-directory check, `batch2Character`) -/
 
 private def checkBatch2Feature (binDir featDir workDir : System.FilePath) (feat : String) : IO Json := do
   IO.FS.createDirAll workDir
@@ -255,7 +255,7 @@ private def checkBatch2Failure (binDir failDir workDir : System.FilePath) (manif
     ("signatureMismatchExit", toJson (2 : Nat))
   ]
 
-/-! ## 2. Golden discovery & routing verification (`check_routing`) -/
+/-! ## 2. Golden discovery & routing verification (`checkRepoRelativeRouting`) -/
 
 private partial def discoverGoldenRec (cliRoot cur : System.FilePath) : IO (Std.HashSet String) := do
   let mut acc : Std.HashSet String := {}
@@ -289,7 +289,7 @@ private def checkRepoRelativeRouting (name : String) (excl : Array Json) : Excep
       if dirStr != expected then
         throw s!"{name}: NoMainFile dir '{dirStr}' != repository-relative '{expected}'"
 
-/-! ## 3. Independent coverage exports verification (`check_coverage_exports`) -/
+/-! ## 3. Independent coverage exports verification (`checkCoverageExports`) -/
 
 private def checkCoverageExports (coverageDir : System.FilePath) (manifest : Json) : IO Json := do
   let expObj ← IO.ofExcept (reqField manifest "coverageExports" "manifest")
@@ -324,7 +324,7 @@ private def checkCoverageExports (coverageDir : System.FilePath) (manifest : Jso
     summaryPairs := summaryPairs ++ [(stem, toJson actualSet.size)]
   return Json.mkObj summaryPairs
 
-/-! ## 4. `width-smoke` verification (`check_width`) -/
+/-! ## 4. `width-smoke` verification (`checkWidth`) -/
 
 private def checkWidth (binDir desugarDir workDir : System.FilePath) (manifest : Json) : IO Json := do
   IO.FS.createDirAll workDir
@@ -385,7 +385,7 @@ private def checkWidth (binDir desugarDir workDir : System.FilePath) (manifest :
       throw (IO.userError s!"width-smoke: coverageProgramDiff {k} != 0")
   return Json.mkObj [("inputs", toJson cInps.size), ("definitions", toJson totalDefs), ("passed", Json.bool true)]
 
-/-! ## 5. Contract mutation helpers (`check_special_rejections`, `check_program_rejections`, `check_rejections`) -/
+/-! ## 5. Contract mutation helpers (`checkSpecialRejections`, `checkProgramRejections`, `checkNamedRejections`) -/
 
 private def mutationExpected (mode : String) : (String × Array Nat) :=
   match mode with
@@ -678,7 +678,7 @@ private def checkNamedRejections (binDir desugarDir workDir : System.FilePath) :
     checked := checked.push mode
   return toJson checked
 
-/-! ## 6. `check_extensible_package` -/
+/-! ## 6. `checkExtensiblePackage` -/
 
 private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : System.FilePath) : IO Json := do
   IO.FS.createDirAll workDir
@@ -784,7 +784,7 @@ When `verifyStagedReports` is true (full-plan mode), also checks staged upstream
 private def surfaceCategories : List String :=
   ["matched", "tailMatchNormalized", "outOfScope", "lazyRestriction", "mismatched", "preparationFailure"]
 
-/-- Port of `check_named.py:check_program_surface_counts`:
+/--
     Groups non-standard batch outcomes by `(group, category)` (mapping `unconverted` -> `outOfScope`),
     verifies totals match `batch.counts`, and asserts exact equality with `manifest.programReports.surfaceCounts`. -/
 private def checkProgramSurfaceCounts (batch : Json) (fixedCounts : Json) : IO Json := do
@@ -924,6 +924,27 @@ private def verifyStagedScopedDocs (scopedDir : System.FilePath) (desugarDir : S
     checkEntry "named-programs-coverage.json" expCovHdr keptCovRaw
   let _ := desugarDir
 
+/-- Index the strict (`original`) run of each input in one shard report.
+    A repeated (input, entry) pair is an error instead of letting a later run
+    silently replace an earlier one. -/
+def indexStrictShardRuns (sRuns : Array Json) : IO (Std.HashMap String Json) := do
+  let strictEntry := Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
+  let mut seenRunKeys : Std.HashSet String := {}
+  let mut strictRunByKey : Std.HashMap String Json := {}
+  for run in sRuns do
+    let rk ← IO.ofExcept (reqField run "key" "shard proofRun")
+    let rg ← IO.ofExcept (reqStr rk "group" "shard proofRun.key")
+    let ri ← IO.ofExcept (reqStr rk "input" "shard proofRun.key")
+    let ent ← IO.ofExcept (reqField run "entry" "shard proofRun")
+    let _ ← IO.ofExcept (reqStr ent "mode" "shard proofRun.entry")
+    let runKey := rg ++ "\x00" ++ ri ++ "\x00" ++ canonical ent
+    if seenRunKeys.contains runKey then
+      throw (IO.userError s!"named-final: duplicate shard proofRun for ({rg}, {ri}) entry {canonical ent}")
+    seenRunKeys := seenRunKeys.insert runKey
+    if canonical ent == canonical strictEntry then
+      strictRunByKey := strictRunByKey.insert (rg ++ "\x00" ++ ri) run
+  return strictRunByKey
+
 /-- Verify staged `surface-check` reports (`proof-report.json` or sharded `shards/*/surface-report.json`):
     every strict original `result == {"ok": true}`, `outside == removed`, batch counts & `surfaceCounts`,
     and `checkStandardBodyRowsIndexed`. Returns `(originalsOkCount, standardBodiesChecked, surfaceCountsJson)`. -/
@@ -1039,23 +1060,7 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
       if (sRep.getObjValAs? Bool "passed").toOption != some true then
         throw (IO.userError s!"named-final: surface-all shard '{e.fileName}' did not pass")
       let sRuns ← IO.ofExcept (reqArr sRep "proofRuns" e.fileName)
-      -- Index the strict (`original`) run of each input; like the Python reader, reject a repeated
-      -- (input, entry) pair instead of letting a later run silently replace an earlier one.
-      let strictEntry := Json.mkObj [("mode", Json.str "program"), ("target", Json.null), ("variant", Json.str "original")]
-      let mut seenRunKeys : Std.HashSet String := {}
-      let mut strictRunByKey : Std.HashMap String Json := {}
-      for run in sRuns do
-        let rk ← IO.ofExcept (reqField run "key" "shard proofRun")
-        let rg ← IO.ofExcept (reqStr rk "group" "shard proofRun.key")
-        let ri ← IO.ofExcept (reqStr rk "input" "shard proofRun.key")
-        let ent ← IO.ofExcept (reqField run "entry" "shard proofRun")
-        let _ ← IO.ofExcept (reqStr ent "mode" "shard proofRun.entry")
-        let runKey := rg ++ "\x00" ++ ri ++ "\x00" ++ canonical ent
-        if seenRunKeys.contains runKey then
-          throw (IO.userError s!"named-final: duplicate shard proofRun for ({rg}, {ri}) entry {canonical ent}")
-        seenRunKeys := seenRunKeys.insert runKey
-        if canonical ent == canonical strictEntry then
-          strictRunByKey := strictRunByKey.insert (rg ++ "\x00" ++ ri) run
+      let strictRunByKey ← indexStrictShardRuns sRuns
       let sInputs ← IO.ofExcept (reqArr sRep "inputs" e.fileName)
       for pos in [:sInputs.size] do
         let row := sInputs[pos]!
@@ -1156,7 +1161,7 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
   let manifest ← readFileStrict (formalRoot / "exchange" / "desugar_export" / "exchange-manifest.json")
   let catalog ← loadCatalogInfo formalRoot
 
-  -- 1. `batch2` checks (`op`, `failure`, `character`) + `check_failure` + `batch2Character`
+  -- 1. `batch2` checks (`op`, `failure`, `character`) + `checkBatch2Failure` + `batch2Character`
   let mut batch2Res : Array Json := #[]
   for feat in ["op", "failure", "character"] do
     let r ← checkBatch2Feature binDir (batch2Dir / feat) (outDir / s!"batch2-{feat}") feat
@@ -1181,14 +1186,14 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
       if inps.isEmpty || sc == 0 then
         throw (IO.userError s!"batch3/{nm}: empty stage report")
 
-  -- 3. `check_coverage_exports`
+  -- 3. `checkCoverageExports`
   let covExportSummary ← checkCoverageExports coverageDir manifest
 
-  -- 4. `check_width`
+  -- 4. `checkWidth`
   let widthSummary ← checkWidth binDir desugarDir (outDir / "width-smoke") manifest
 
-  -- 5. Stream `named-programs-{builtins,stdlib,coverage,corpus}.json` for `check_routing`,
-  --    `check_programs` inventory, P1 outside classification, and mutation base items
+  -- 5. Stream `named-programs-{builtins,stdlib,coverage,corpus}.json` for `checkRepoRelativeRouting`,
+  --    `checkProgramSurfaceCounts` inventory, P1 outside classification, and mutation base items
   let nv ← IO.ofExcept (reqField manifest "namedVersions" "manifest")
   let cVer ← IO.ofExcept (reqNat nv "corpus" "namedVersions")
   let tVer ← IO.ofExcept (reqNat nv "table" "namedVersions")
@@ -1407,7 +1412,7 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
     let scopedDir := desugarDir / "p1-scope"
     verifyStagedScopedDocs scopedDir desugarDir bOrder removedMap (← defCountsRef.get)
       cHdr bHdr sHdr covHdr bMap sMap covMap (← keptCorpusHashesRef.get) (← keptAnnotsRef.get)
-    -- Staged `program-desugar` report: full `check_program_desugar` (fixed outside + golden/random counts)
+    -- Staged `program-desugar` report: full `evaluateProgramDesugarGate` (fixed outside + golden/random counts)
     let ddRep ← readFileStrict (desugarDir / "report.json")
     let byGroup := manifest.getObjVal? "p1OutsideByGroup" |>.toOption
     let expOutMap ← expectedInputsMap progArr byGroup
@@ -1443,7 +1448,7 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
        (cpRep.getObjValAs? Nat "outOfScope").toOption != some 0 ||
        (cpRep.getObjValAs? Nat "fuelExhausted").toOption != some 0 then
       throw (IO.userError "named-final: staged program-coverage report invalid")
-    -- Staged `surface-all`: full strict ok, outside == removed, surfaceCounts, and check_standard_body_rows
+    -- Staged `surface-all`: full strict ok, outside == removed, surfaceCounts, and checkStandardBodyRowsIndexed
     let (surfOrigOk, stdBodiesChecked, obsSurfCounts) ←
       verifyStagedSurfaceCheck formalRoot desugarDir manifest bOrder excludedMap removedMap (← surfCountsRef.get) sMap
     -- Staged 10 named input reports
@@ -1472,7 +1477,7 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
       ("stagedSurfaceCounts", obsSurfCounts)
     ]
 
-  -- 7. `check_special_rejections` (3) & `check_program_rejections` (6)
+  -- 7. `checkSpecialRejections` (3) & `checkProgramRejections` (6)
   let some mTarget := (← methodsRef.get) | throw (IO.userError "named-final: named_methods.bnt not found")
   let some oTarget := (← opsRef.get) | throw (IO.userError "named-final: named_operations.bnt not found")
   let some pTarget := (← partialsRef.get) | throw (IO.userError "named-final: named_partials.bnt not found")
@@ -1494,7 +1499,7 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
      (ncr.getObjValAs? Nat "fuelExhausted").toOption != some 0 then
     throw (IO.userError "named-final: named-corpus coverageDiff failed")
 
-  -- 9. `check_extensible_package` (5 mutations) & `check_rejections` (6 mutations)
+  -- 9. `checkExtensiblePackage` (5 mutations) & `checkNamedRejections` (6 mutations)
   let extPkgRes ← checkExtensiblePackage binDir formalRoot desugarDir (outDir / "extensible-package")
   let namedRejRes ← checkNamedRejections binDir desugarDir (outDir / "named-rejections")
 

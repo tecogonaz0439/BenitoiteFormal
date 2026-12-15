@@ -1,7 +1,6 @@
 /-
 Faithful Lean 4 implementation of P1 scope classification, streaming bundle filtering,
-and standard body expectation verification (corresponding to `tests/p1_scope.py` and
-`exchange/desugar_export/check_named.py:standard_body_checks`).
+and standard body expectation verification (`checkStandardBodyChecks`).
 
 Uses constant-memory streaming (`FormalCore.Json.Stream`) for large `named-programs-*.json`
 documents while strictly matching the catalog identity, resolved-reference extraction,
@@ -72,7 +71,7 @@ def loadCatalogInfo (formalRoot : System.FilePath) : IO CatalogInfo := do
 
 /--
 Extract resolved standard references from a single input's `builtins` and `stdlib` rows.
-Mirrors `tests/p1_scope.py:references`:
+Mirrors `references`:
   1. `builtins.primitives` with `kind == "primitive"` -> `name`
   2. `stdlib.functions` -> `bodyKey`
   3. `stdlib.standardRefs` with `kind == "primitive"` -> `keys[1]`
@@ -304,7 +303,7 @@ def ScopeReportState.addExports (st : ScopeReportState) (corpus builtins stdlib 
 
 /--
 Constant-memory streaming version of `addExports` for the large `named-programs-*.json` files
-(corresponds to `tests/p1_scope.py:add_indexed_exports`).
+.
 Streams corpus to record `(group, name, excluded)` only, then streams builtins and stdlib to
 compute resolved outside references without keeping the full corpus in memory.
 -/
@@ -509,13 +508,13 @@ def runBatch3Scope (catalog : CatalogInfo) (profileDir : System.FilePath) (expec
   st'.write
   return st'
 
-/-- Full `p1-scope` stage (mirrors `tests/p1_scope.py:main`). -/
+/-- Full `p1-scope` stage (mirrors `main`). -/
 def runP1ScopeStage (formalRoot : System.FilePath) (exportsDir : System.FilePath)
     (rangeExpectedPath : System.FilePath) (outDir : System.FilePath) : IO Unit := do
   let catalog ← loadCatalogInfo formalRoot
   let manifestsDir := formalRoot / "exchange" / "desugar_export"
   let exManifest ← readFileStrict (manifestsDir / "exchange-manifest.json")
-  -- 1. named_scope: 10 named stems + named-programs (streamed)
+  -- 1. Named scope: 10 named stems + named-programs (streamed)
   let mut namedSt := ScopeReportState.init catalog (outDir / "p1-scope-named.json")
   match exManifest.getObjVal? "named" with
   | .ok (.arr entries) =>
@@ -538,7 +537,7 @@ def runP1ScopeStage (formalRoot : System.FilePath) (exportsDir : System.FilePath
     (exportsDir / "named-programs-stdlib.json")
     progExp true
   namedSt.write
-  -- 2. batch3_scope: all 8 profiles
+  -- 2. Batch3 scope: all 8 profiles
   let b3Manifest ← readFileStrict (manifestsDir / "batch3" / "manifest.json")
   match b3Manifest.getObjVal? "profiles" with
   | .ok (.obj profiles) =>
@@ -568,7 +567,7 @@ def runP1ScopeStage (formalRoot : System.FilePath) (exportsDir : System.FilePath
       let st' ← compareStem (exportsDir / "batch3" / profName) "" exp st false
       st'.write
   | _ => throw (IO.userError "batch3/manifest.json missing 'profiles' object")
-  -- 3. range_scope
+  -- 3. Range scope
   let rangeExpected ← readFileStrict rangeExpectedPath
   let rangeDir := exportsDir / "range-sources"
   let observed ← readFileStrict (rangeDir / "rust-observed.json")
@@ -643,8 +642,8 @@ def loadApprovedOutside (formalRoot : System.FilePath) : IO (Std.HashSet String)
   return approved
 
 /--
-Streaming constant-memory implementation of `tests/p1_scope.py:scoped_documents` +
-`formal_plan.py:_program_scope` + approved `outOfScope` check against
+Streaming constant-memory implementation of the scoped-documents preparation
+(`prepareScopedProgramDocuments`) plus the approved `outOfScope` check against
 `scripts/check/fixtures/formal-surface-expectations.json`.
 -/
 def prepareScopedProgramDocuments (formalRoot srcDir outScopeDir : System.FilePath)
@@ -922,7 +921,7 @@ def prepareScopedProgramDocuments (formalRoot srcDir outScopeDir : System.FilePa
   ])
   return outsideRows
 
-/-! ## Standard body expectation verification (`check_named.py:standard_body_checks`) -/
+/-! ## Standard body expectation verification (`checkStandardBodyChecks`) -/
 
 private def isDigitChar (c : Char) : Bool := '0' ≤ c && c ≤ '9'
 
@@ -1010,7 +1009,7 @@ private partial def collectStdRefEdges (j : Json) (acc : Array (String × String
   | _ => acc
 
 /--
-Pre-indexed Lean 4 port of `exchange/desugar_export/check_named.py:standard_body_checks`.
+Indexed standard-body rows check (`checkStandardBodyRowsIndexed`).
 Computes the transitive closure of expected standard functions & implementations from
 `catalog.json` + `StandardBodyBundles/{CoreLinks,CatalogKeys,Inventory}.lean`, asserts
 exact set equality of `standardBody == true` outcomes, `standardBodies` counts, zero

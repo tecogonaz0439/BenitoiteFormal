@@ -1,8 +1,8 @@
 /-
 Real-binary proof-exchange driver and strict verifier for `surfaceCheck`, `surfaceCheckAll`,
-and `answer_proof_queries` (corresponding to `formal_plan.py:_corpus_body_limits`,
-`_check_query_limits`, `_validate_response`, `_proof_cycle`, `_verify_proof_run`,
-`_proof_assessment`, `_verify_surface_input`, and `_surface_exchange`).
+and `answer_proof_queries` (corpus body-limit extraction,
+query-limit, solver-response, proof-cycle, and proof-run checks,
+proof-assessment, surface-input, and surface-exchange checks).
 
 Executes up to `maxRounds` rounds of query collection, external solver answering, and
 certificate rechecking, validates corpus body & constant proof step limits, query comparison
@@ -338,7 +338,7 @@ structure BodyLimits where
   constants : Std.HashMap String (Option Nat) := {}
   deriving Inhabited
 
-/-- Verify `effectiveProofSteps` invariants and extract full `BodyLimits` (`_corpus_body_limits`). -/
+/-- Verify `effectiveProofSteps` invariants and extract full `BodyLimits` (`extractCorpusBodyLimits`). -/
 def extractCorpusBodyLimits (formalRoot : Option System.FilePath) (item : Json)
     (independent : Bool) (stdlibItem? : Option Json := none) : IO BodyLimits := do
   let constants ← IO.ofExcept (readConstants item independent)
@@ -472,7 +472,7 @@ def extractCorpusBodyLimits (formalRoot : Option System.FilePath) (item : Json)
 def checkCorpusBodyLimits (item : Json) (independent : Bool) : IO Unit := do
   let _ ← extractCorpusBodyLimits none item independent none
 
-/-- Exact Lean port of `formal_plan.py:_check_query_limits`. -/
+/-- Query-limit validation (`checkQueryLimitsStrict`). -/
 def checkQueryLimitsStrict (rows : Array Json) (multiplier : Nat) (bodyLimits : BodyLimits)
     (inherited : Nat) : Except String Unit := do
   for row in rows do
@@ -544,7 +544,7 @@ structure AnsweredOutcome where
   productionLimit : Nat
   deriving BEq, Repr
 
-/-- Exact Lean port of `formal_plan.py:_proof_assessment`. -/
+/-- Proof assessment (`computeProofAssessment`). -/
 def computeProofAssessment (history : Array Json) (answered : Array AnsweredOutcome)
     (exchange : Json) (reason : Option String) (p1 : Bool) : Except String Json := do
   let responses : Array Json := match exchange.getObjVal? "responses" with | .ok (.arr xs) => xs | _ => #[]
@@ -677,7 +677,7 @@ def verifyRoundComparisonStops (roundNum : Nat) (issuedExchange queryDoc : Json)
   return exhausted
 
 /--
-Exact Lean port of `formal_plan.py:_verify_proof_run` disposition and assessment verification.
+Proof-run disposition and assessment verification (`verifyProofDispositions`).
 Verifies final `responses`, `rejectedCertificates`, `aboveProductionLimit`,
 `comparisonLimitExceeded` against recorded `sources` and `exhausted`, checks assessment,
 and returns the proved answers eligible for round-0 reuse in batch mode.
@@ -782,7 +782,7 @@ def verifyProofDispositions (exchange : Json) (history : Array Json)
 
 /--
 Recompute batch `counts` from `batchReport["outcomes"]` and verify `standardBody` invariants
-(`formal_plan.py:_verify_surface_input`, lines 4750-4762).
+(`verifyBatchCountsFromOutcomes`).
 -/
 def verifyBatchCountsFromOutcomes (batchRep : Json) : Except String Json := do
   let outcomes ← reqArr batchRep "outcomes" "batchReport"
@@ -824,9 +824,9 @@ def verifyBatchCountsFromOutcomes (batchRep : Json) : Except String Json := do
     throw s!"batch counts differ from outcomes: reported={canonical reported}, recomputed={canonical recomputed}"
   return recomputed
 
-/-! ## 3. Multi-round proof cycle (`_proof_cycle`) and `_surface_exchange` -/
+/-! ## 3. Multi-round proof cycle (`runProofCycle`) and surface exchange (`runSurfaceExchange`) -/
 
-/-- Exact port of `formal_plan.py:_proof_reports`: validates top-level report fields
+/-- Proof-report header validation (`validateProofReportHeader`): validates top-level report fields
     for both strict (`surfaceCheck`) and batch (`surfaceCheckAll`) reports and extracts
     unique `(entryTag, proofExchange)` pairs. -/
 def validateProofReportHeader (raw : Json) (group name : String) (batch : Bool) :
@@ -876,7 +876,7 @@ def validateProofReportHeader (raw : Json) (group name : String) (batch : Bool) 
       | .error _ => pure ()
     return order.map fun t => (t, map[t]!)
 
-/-- Exact port of `formal_plan.py:_strict_terminal_rejection`. -/
+/-- Strict terminal rejection (`strictTerminalRejection`). -/
 def strictTerminalRejection (result : Json) (reason? : Option String) (roundIdx : Nat) : Bool :=
   let okFalse := (result.getObjValAs? Bool "ok").toOption == some false
   let isUnknown := match result.getObjVal? "error" with
@@ -895,7 +895,7 @@ def strictTerminalRejection (result : Json) (reason? : Option String) (roundIdx 
                         r == "rejectedCertificates"))
     | none => false
 
-/-- Exact port of `formal_plan.py` round-state transition invariants inside `_proof_cycle`. -/
+/-- Round-state transition invariants of the proof cycle (`validateRoundState`). -/
 def validateRoundState (pe : Json) (batch : Bool) (roundIdx : Nat) (hasOrigRounds : Bool)
     (prevRoundCount : Nat) (nextRound? : Option Nat) (rowsEmpty : Bool) (strictOk : Bool)
     (terminalRejection : Bool := false) :
@@ -928,7 +928,7 @@ def validateRoundState (pe : Json) (batch : Bool) (roundIdx : Nat) (hasOrigRound
 private def extractProofReports (raw : Json) (group name : String) (batch : Bool) : IO (Array (String × Json)) :=
   IO.ofExcept (validateProofReportHeader raw group name batch)
 
-/-- Exact port of `formal_plan.py:_selected_candidate`. -/
+/-- Unique selected candidate (`uniqueSelectedCandidate`). -/
 def uniqueSelectedCandidate (exchange : Json) : Option String :=
   if (exchange.getObjValAs? String "stage").toOption != some "rechecked" then none
   else if (exchange.getObjVal? "reason").toOption != some Json.null then none
@@ -1039,7 +1039,7 @@ structure ProofCycleResult where
   finalReportPath : System.FilePath
   runs : Array AnswerRun
 
-/-- Post-hoc disk re-read verifier (`_verify_proof_run`): verifies all five round artifact
+/-- Post-hoc disk re-read verifier (`verifyProofRunFromDisk`): verifies all five round artifact
     SHA-256 digests on disk (queries, responses, certificates, issuance, and recheck reports),
     checks issuance (`stage == collected`, `reason == null`, `nextRound == round`) and recheck
     (`basis`, `round`, preceding-report chaining), validates comparison stops ONCE against
@@ -1139,8 +1139,8 @@ def verifyProofRunFromDisk (run : AnswerRun) (finalPe : Json)
     finalPe diskHistory diskAnswered diskSources verifiedExh (!batch) (some inCycleAssessment))
 
 /--
-Execute a full multi-round proof cycle (`_proof_cycle`) with full `_check_query_limits`,
-`_validate_response`, `_verify_proof_run`, and `_proof_assessment` verification.
+Execute a full multi-round proof cycle (`runProofCycle`) with full query-limit checks,
+solver-response validation, proof-run verification, and proof assessment (`computeProofAssessment`).
 -/
 def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
     (corpusFile builtinsFile stdlibFile : System.FilePath)
@@ -1340,7 +1340,7 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
           strictTerminalRejection ((raw.getObjVal? "result").toOption.getD Json.null) peReason? n
         let prevCnt := (runMap[tag]!).rounds.size
         IO.ofExcept (validateRoundState pe batch n hasOrigRounds prevCnt (some nextRound) rows.isEmpty strictOk termRej)
-        -- Full `_check_query_limits` validation (productionLimit against body/constant limits + comparisonLimit saturation)
+        -- Full `checkQueryLimitsStrict` validation (productionLimit against body/constant limits + comparisonLimit saturation)
         IO.ofExcept (checkQueryLimitsStrict rows cfg.proofMultiplier bodyLimits cfg.proofSteps)
         -- Only an initial cover rejection (`round == 0`, `cover` present, no `nextRound`) may terminate with non-empty queries
         let initialCoverRejection := termRej && n == 0 &&
@@ -1461,7 +1461,7 @@ def runProofCycle (bins : BinPaths) (workDir : System.FilePath)
       }
       runMap := runMap.insert tag { prevRun with rounds := prevRun.rounds.push newRd }
 
-  -- Final `_verify_proof_run` disposition + assessment verification across every run entry
+  -- Final proof-run disposition + assessment verification across every run entry
   let mut finalRuns : Array AnswerRun := #[]
   for tag in runOrder do
     let run := runMap[tag]!
@@ -1511,7 +1511,7 @@ structure SurfaceExchangeResult where
   outsideCount : Nat
 
 /--
-Full `_surface_exchange` driver for a corpus/builtins/stdlib triple (such as a batch3 profile
+Full surface-exchange driver (`runSurfaceExchange`) for a corpus/builtins/stdlib triple (such as a batch3 profile
 or a named input). Runs strict `surfaceCheck` + `answer_proof_queries` followed by batch
 `surfaceCheckAll` reusing strict certificates in round 0, verifies dispositions, assessments,
 and batch counts from outcomes, and writes `proof-report.json`.

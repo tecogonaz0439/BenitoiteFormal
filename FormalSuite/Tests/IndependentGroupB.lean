@@ -1,10 +1,10 @@
 /-
 Ported independent exchange stages (Group B: 2 stages):
-5. `batch4-independent` (`tests/test_batch4_exchange.py` — all 15 methods)
-6. `extensible-independent` (`tests/test_extensible_exchange.py` — all 22 methods)
+5. `batch4-independent` (all 15 methods)
+6. `extensible-independent` (all 22 methods)
 
 Every method invokes the compiled Lean executables and checks every positive count
-and negative diagnostic/reason/path checked by `tamura`'s Python scripts.
+and negative diagnostic/reason/path checked by the independent exchange suites.
 -/
 import Lean.Data.Json
 import FormalCore.Json.Strict
@@ -40,7 +40,7 @@ private partial def dropViewNames (names : List String) : Json → Json
       else (k, dropViewNames names v))
   | other => other
 
-/-! ### 5. `batch4-independent` (`tests/test_batch4_exchange.py`) -/
+/-! ### 5. `batch4-independent` -/
 
 def runBatch4Independent (roots : RepoRoots) (outPath? : Option System.FilePath := none)
     (fixtureOverride? : Option System.FilePath := none)
@@ -379,7 +379,7 @@ def runBatch4Independent (roots : RepoRoots) (outPath? : Option System.FilePath 
         assertEqIO s!"batch4 log {key} reason" (← IO.ofExcept (getAt rep ["result", "error", "reason"] >>= (·.getStr?))) "type or certificate check failed")
     finishStageReport "batch4-independent" methods outPath?
 
-/-! ### 6. `extensible-independent` (`tests/test_extensible_exchange.py`) -/
+/-! ### 6. `extensible-independent` -/
 
 def runExtensibleIndependent (roots : RepoRoots) (outPath? : Option System.FilePath := none)
     (fixtureOverride? : Option System.FilePath := none)
