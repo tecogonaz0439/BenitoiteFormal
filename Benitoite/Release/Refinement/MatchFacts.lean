@@ -960,9 +960,9 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
     (hw : w.toTerm? = some tw)
     (sl : tw.HasSort [] s) (sr : (routeTerm t route).HasSort [] s)
     (sorted : (fieldRelation s cs m tw (routeTerm t route)).Sorted [] none) :
-    Entails [] (fieldRelation s cs m tw (routeTerm t route)) := by
+    Entails [] .empty [] [] (fieldRelation s cs m tw (routeTerm t route)) := by
   have evaluated (he : (fieldRelation s cs m tw (routeTerm t route)).evalWith (fun _ => none) = some true) :
-      Entails [] (fieldRelation s cs m tw (routeTerm t route)) :=
+      Entails [] .empty [] [] (fieldRelation s cs m tw (routeTerm t route)) :=
     .closed sorted.wf_none sorted (by
       rw [Pred.evalClosed, ite_eq_left ⟨sorted.wf_none,sorted⟩]
       exact he)

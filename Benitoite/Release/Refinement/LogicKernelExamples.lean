@@ -114,7 +114,7 @@ private def Γ : Ctx := (Ctx.extend [] (.base .integer8)).extend (.base .integer
 
 theorem captured_integer8 : CaptureOk P B StoreTy.empty none Γ [] cap ∧
     termBind (valEnv cap.env).values (.var 0) = termBind (valEnv cap.env).values (.var 1) ∧
-    (∀ p ∈ Γ.factsWithCarrier ++ [], Entails [] (predBind (valEnv cap.env).values p)) := by
+    (∀ p ∈ Γ.factsWithCarrier ++ [], Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) := by
   have h1 := (CaptureOk.empty P B StoreTy.empty none).extend
     (a := .base .integer8) ⟨trivial,trivial,trivial⟩ (v := five)
     (.V_Const (by constructor <;> decide)) (by trivial)

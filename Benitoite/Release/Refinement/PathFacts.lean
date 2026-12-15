@@ -224,8 +224,8 @@ theorem FactsWF.rename_paths {P C Γ Δ obs tests} {ξ : Nat → Nat}
   exact (hw q hq).map hs hr hd
 
 theorem Entails.extend_conditions {Γ : Ctx} {Φ Ξ added added' : List Pred} {f : Pred → Pred}
-    (hf : ∀ p ∈ Φ, Entails (Γ.facts ++ Ξ) (f p)) (he : added.map f = added') :
-    ∀ p ∈ added ++ Φ, Entails (Γ.facts ++ (added' ++ Ξ)) (f p) := by
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) (f p)) (he : added.map f = added') :
+    ∀ p ∈ added ++ Φ, Entails [] .empty [] (Γ.facts ++ (added' ++ Ξ)) (f p) := by
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · exact .hyp (List.mem_append_right _ (List.mem_append_left _ (he ▸ List.mem_map.mpr ⟨p,hp,rfl⟩)))

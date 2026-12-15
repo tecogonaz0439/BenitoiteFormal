@@ -17,13 +17,13 @@ def PreparedLeaf.checkIn (P : Program) (C : TypeCtx) (Γ : Ctx)
 
 theorem PreparedLeaf.entailsIn {P : Program} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) :
-    Entails (Γ.facts ++ Φ) l.predicate := by
+    Entails [] .empty [] (Γ.facts ++ Φ) l.predicate := by
   simp only [PreparedLeaf.checkIn, Bool.and_eq_true] at h
   exact (Certificate.checkIn_sound h.1).2.2.2.2.2
 
 theorem PreparedLeaf.bind_entails {P : Program} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) (ν : ObservationEnv) :
-    Entails ((Γ.facts ++ Φ).map (predBind ν)) (predBind ν l.predicate) :=
+    Entails [] .empty [] ((Γ.facts ++ Φ).map (predBind ν)) (predBind ν l.predicate) :=
   (PreparedLeaf.entailsIn h).bind ν
 
 theorem checked_refinement {P : Program} {Γ : Ctx} {Φ : List Pred}

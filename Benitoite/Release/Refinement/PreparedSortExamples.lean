@@ -62,8 +62,8 @@ example (P : Program) (B : Builtins) (η : ObservationEnvModel) :
 
 -- sameObservationを強めなくても、構造等号のsubstituteは任意の原子を移せる。
 example {Ξ : List Pred} (p : Pred) (t u : Term) (c : EqProof)
-    (eq : c.checkRaw Ξ .structural t u = true) (source : Entails Ξ (p.open t)) :
-    Entails Ξ (p.open u) :=
+    (eq : c.checkRaw Ξ .structural t u = true) (source : Entails [] .empty [] Ξ (p.open t)) :
+    Entails [] .empty [] Ξ (p.open u) :=
   EqProof.substitute_entails eq (by cases p <;> rfl) source
 
 example : (Pred.charactersIn (.string "abc") 'a' 'z').evalClosed = some true ∧

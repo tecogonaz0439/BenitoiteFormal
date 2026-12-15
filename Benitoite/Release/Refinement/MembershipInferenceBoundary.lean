@@ -20,9 +20,9 @@ private theorem length_model :
     splitText,splitChars,Scope.Domain.PathWordWF]
 
 /-- 長さの二つの事実から所属を導く論理の導出は存在しない。 -/
-theorem string_length_not_member : ¬ Entails [stringLengthPremise] stringMemberGoal := by
+theorem string_length_not_member : ¬ Entails [] .empty [] [stringLengthPremise] stringMemberGoal := by
   intro h
-  have ht := h.sound (ι := SymbolModel.empty) (fun _ => some (.string "/b")) (by
+  have ht := h.sound_nil (ι := SymbolModel.empty) (fun _ => some (.string "/b")) (by
     intro q hq; cases List.mem_singleton.mp hq; exact length_model.1)
   rw [length_model.2] at ht
   cases ht

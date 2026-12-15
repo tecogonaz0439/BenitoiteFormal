@@ -129,7 +129,7 @@ theorem order_trans {P Γ Φ a b c v} {left : MeaningLe P Γ Φ a b} {right : Me
 
 /-- 基底の内側 IH と自己を加えたモデルでの含意から篩の意味を移送する。 -/
 theorem order_refine {P Γ Φ a b p q v} {base : MeaningLe P Γ Φ a b}
-    (ih : MOrder v base) (entails : Entails (p :: assumptions Γ Φ a) q) :
+    (ih : MOrder v base) (entails : Entails [] .empty [] (p :: assumptions Γ Φ a) q) :
     MOrder v (.refine base entails) := by
   intro η facts source
   exact valueMeaning_refine source (ih η facts (ValueMeaning.refined_iff.mp source).1) facts entails
@@ -165,7 +165,7 @@ theorem order_step {n v P Γ Φ a b} (ih : Below n) (small : sizeOf v = n)
   | forget => intro η facts source; exact (ValueMeaning.refined_iff.mp source).1
   | introduce he =>
     intro η facts source
-    exact ValueMeaning.refined_iff.mpr ⟨source, he.sound _ (assumptions_meaning source facts)⟩
+    exact ValueMeaning.refined_iff.mpr ⟨source, he.sound_nil _ (assumptions_meaning source facts)⟩
   | refine h he base => exact order_refine (base := h) base he
   | «scoped» hc => intro η facts source; exact source.scoped_covers hc
   | scoped_forget => intro η facts source; exact source.scoped_forget

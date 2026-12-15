@@ -116,15 +116,15 @@ theorem false_notTrue (D : Declarations) (B : Builtins) (op : OpPrim) (Q : NoFai
       Term.VarsIn, Ctx.Readable, Ty.HasSort, Ty.sort?])
     (by simp [notTrue, boolCond, Pred.WF, Pred.VarsIn, Term.VarsIn])
     (by simpa [notTrue, boolCond, Pred.open, predBind, termBind, termBind?, Ctx.facts] using
-      (entails_closed closed_not_false_true : Entails [] _))
+      (entails_closed closed_not_false_true : Entails [] .empty [] [] _))
     ⟨trivial, trivial, trivial⟩
     (by simp [notTrue, boolCond, Pred.Declared, Term.Declared, Ctx.declarationSelf, Ctx.Readable, Ctx.extend,
       Ty.shiftV, Ty.core])
 
 /-- 誤った値 `true` には、篩の導入の前提（値の項について篩が導けること）が成り立たない（含意の健全性）。 -/
-theorem true_not_notTrue : ¬ Entails [] (notTrue.open (.boolean true)) := by
+theorem true_not_notTrue : ¬ Entails [] .empty [] [] (notTrue.open (.boolean true)) := by
   intro h
-  have := h.sound (ι := SymbolModel.empty) (fun _ => none) (by simp)
+  have := h.sound_nil (ι := SymbolModel.empty) (fun _ => none) (by simp)
   simp [notTrue, boolCond, Pred.open, predBind, termBind, termBind?, Pred.interpret, Pred.atomValue, observeAs,
     Observation.compare, Term.interpret, Observation.sort, Comparison.fromEqLt] at this
 
@@ -247,11 +247,11 @@ def isTrue : Pred := boolCond (.var 0) true
 /-- ガードの結果の篩: 結果が true でないか、照合する値（番号 1）が true である。 -/
 def guardPred : Pred := .or (.not (boolCond (.var 0) true)) (boolCond (.var 1) true)
 
-theorem excluded_middle {Ξ : List Pred} (p : Pred) : Entails Ξ (.or (.not p) p) := by
+theorem excluded_middle {Ξ : List Pred} (p : Pred) : Entails [] .empty [] Ξ (.or (.not p) p) := by
   have hH : Pred.not (.or (.not p) p) ∈ Pred.not (.or (.not p) p) :: Ξ := List.mem_cons_self
   have hp : p ∈ p :: Pred.not (.or (.not p) p) :: Ξ := List.mem_cons_self
   have hH' : Pred.not (.or (.not p) p) ∈ p :: Pred.not (.or (.not p) p) :: Ξ := List.mem_cons_of_mem _ hH
-  have hc : Entails (p :: Pred.not (.or (.not p) p) :: Ξ) .falsity :=
+  have hc : Entails [] .empty [] (p :: Pred.not (.or (.not p) p) :: Ξ) .falsity :=
     .not_elim (p := .or (.not p) p) (.or_right (.hyp hp)) (.hyp hH')
   exact .not_not_elim (.not_intro (.not_elim (p := .or (.not p) p) (.or_left (.not_intro hc)) (.hyp hH)))
 
@@ -302,7 +302,7 @@ theorem guardArms_typed (D : Declarations) (B : Builtins) (op : OpPrim) (Q : NoF
   · simp only [Ty.shiftV_zero, Eff.shiftV_zero, bindParams_nil, List.length_nil, Option.map_none]
     refine .B_Last (.E_Refine (s := .boolean) (.E_Local hG (by intro b t e; simp [Ty.core])) rfl rfl rfl
       (hsortedT _) (hwfT _) ?_ (hann _) (hpdT _))
-    have hfact : Entails (((Ctx.extend [] (.base .boolean))).facts ++
+    have hfact : Entails [] .empty [] (((Ctx.extend [] (.base .boolean))).facts ++
         (guardPred.open (.boolean true) :: (fieldFacts 0 (scrutObs (Ctx.extend [] (.base .boolean))) [] ++
           liftMany 0 (pathFacts (scrutObs (Ctx.extend [] (.base .boolean)))
             (matchedTests (Alternative.toCoreList [⟨.wild, []⟩])) ++ []))))

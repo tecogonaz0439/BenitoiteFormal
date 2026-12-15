@@ -51,12 +51,12 @@ theorem context_facts :
 theorem context_none : Γ[1]? = some none ∧ Δ[1]? = some none := ⟨rfl, rfl⟩
 
 /-- truth を除いた有限の事実列から、必要な等式を取り出す。 -/
-theorem target_path_from_facts : Entails Δ.facts (predBind σ path) :=
+theorem target_path_from_facts : Entails [] .empty [] Δ.facts (predBind σ path) :=
   .hyp (by rw [context_facts.2]; simp [integerBounds])
 
 private theorem target_carrier_from_path :
     ∀ p ∈ integerBounds (-9223372036854775808) 9223372036854775807,
-      Entails Δ.facts (predBind σ p) := by
+      Entails [] .empty [] Δ.facts (predBind σ p) := by
   intro p hp
   simp only [integerBounds, List.mem_cons, List.not_mem_nil, or_false] at hp
   have he : EqProof.checkRaw [.eq (.add (.var 2) (.integer 1)) (.integer 7)]
@@ -75,7 +75,7 @@ private theorem target_carrier_from_path :
     cases List.mem_singleton.mp hq
     exact target_path_from_facts
 
-theorem target_conditions_from_facts : ∀ p ∈ Ψ, Entails Δ.facts p := by
+theorem target_conditions_from_facts : ∀ p ∈ Ψ, Entails [] .empty [] Δ.facts p := by
   intro p hp
   have hp : p = .or (predBind σ path) .falsity := by simpa only [Ψ, List.mem_singleton] using hp
   subst p

@@ -137,7 +137,7 @@ theorem HasTypeVQ.checkedRequest_facts {P B Ψ Q C Γ Φ T target req}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest target req) T) :
     ∃ A : Ty, HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧
       req.reqTarget = some target ∧
-      ∀ t, req.toTerm? = some t → ∀ p ∈ A.assume, Entails [] (p.open t) := by
+      ∀ t, req.toTerm? = some t → ∀ p ∈ A.assume, Entails [] .empty [] [] (p.open t) := by
   obtain ⟨_,_,A,_,_,_,hh,hg,ht,_,_,_⟩ := h.inv_checkedRequest rfl
   exact ⟨A,hh,hg,ht,fun t he p hp => hh.facts he p (by simpa only [Ty.assume_norm] using hp)⟩
 

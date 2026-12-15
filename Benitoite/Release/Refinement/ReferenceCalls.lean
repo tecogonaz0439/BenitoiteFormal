@@ -360,7 +360,7 @@ theorem ClosureTy.pure_primitive {P B Ψ R a e b ts es rs ws s}
   cases code0 <;> try cases htag
   rw [app_resolve hbody rfl ρ] at hcode
   cases hcode
-  have hΦ : ∀ p ∈ Φ, Entails [] p := by
+  have hΦ : ∀ p ∈ Φ, Entails [] .empty [] [] p := by
     cases hcap with
     | mk _ _ _ _ hfw _ _ hf =>
       intro p hp

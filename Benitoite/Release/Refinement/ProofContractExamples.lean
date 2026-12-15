@@ -147,13 +147,13 @@ theorem stops : storeCoefficient storageBits (temporaryProduct u64max u64max) =
 example : (7 : Int) = 7 ∧ CoefficientRepresented storageBits 7 :=
   storeCoefficient_sound (bits := storageBits) (n := 7) (result := 7) (by rfl)
 example (reason : ProofStop) : (ProofResult.stopped reason).isProved = false := stopped_not_proved reason
-example : Entails [CertificateKernelExamples.premise] CertificateKernelExamples.goal :=
+example : Entails [] .empty [] [CertificateKernelExamples.premise] CertificateKernelExamples.goal :=
   replay_proved (c := CertificateKernelExamples.twice) (by decide)
 
 -- 二条件の読者。全実作業との区別は設計書 01-12「Refinement coefficients and primitive-operation accounting」に従う。
 example (actions : List Action) (limit : Nat) (final : StepState)
     (ha : runActions (initial limit) actions = .ok final) :
-    Entails [CertificateKernelExamples.premise] CertificateKernelExamples.goal ∧
+    Entails [] .empty [] [CertificateKernelExamples.premise] CertificateKernelExamples.goal ∧
       final.used = actions.length ∧ final.Valid :=
   ProofContract.Accepted.sound ⟨ha,CertificateKernelExamples.twice_checked⟩
 

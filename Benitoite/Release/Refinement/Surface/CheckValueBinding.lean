@@ -42,7 +42,7 @@ theorem bindingReflCertificate_open_check (s : «Sort») (cs : List ConName) (u 
 
 /-- 既存の判断へ接続し、宣言的な規則を追加しない。 -/
 theorem bindingReflCertificate_entails (s : «Sort») (cs : List ConName) (u : Term)
-    (Φ : List Pred) : Entails Φ (fieldRelation s cs none u u) :=
+    (Φ : List Pred) : Entails [] .empty [] Φ (fieldRelation s cs none u u) :=
   Certificate.sound (bindingReflCertificate_check s cs u Φ)
 
 /-- 会計用の操作列は呼出側が同じ実作業から供給する。外部の論理証明書は読まない。 -/

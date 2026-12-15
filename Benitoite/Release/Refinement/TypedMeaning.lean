@@ -1167,7 +1167,7 @@ theorem carrierFacts_meaning_closed {P B Ψ Q C v a}
   simp only [ht, Option.getD_some] at he
   have hw := closed_of_refs hr.references
   exact carrier_bridge ht hw hp (by
-    apply he.sound η
+    apply he.sound_nil η
     simp [Ctx.facts])
 
 mutual
@@ -1212,7 +1212,7 @@ mutual
       refine ValueMeaning.refined_iff.mpr ⟨m, ?_⟩
       have href := hv.observation_references ht
       exact refine_bridge hv valid declared ht (closed_of_refs href)
-        (he.sound _ (by simp [Ctx.facts]))
+        (he.sound_nil _ (by simp [Ctx.facts]))
   theorem typed_meaning_auxs {P : Program} {B Ψ Q C Γ Φ vs as} (valid : P.VarianceValid)
       (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) (hΓ : Γ = []) (hΦ : Φ = []) :
       ValueMeanings P (fun _ => none) as vs := by

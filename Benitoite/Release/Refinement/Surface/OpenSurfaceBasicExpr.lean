@@ -76,7 +76,7 @@ theorem and_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr 
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hl : ExprCore P B op Q Δ C Γ Φ R .other lhs a ε σ.val) (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hf : ∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hf : ∀ q ∈ Φr, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hr : ExprCore P B op Q Δ C Γ Φr R p rhs b ε σ.val)
     (hfalse : ExprCore P B op Q Δ C Γ Φ R p (.literal (.boolean false)) b ε σ.val)
     (hb : Ty.Declared D.core C Γ b) :
@@ -91,7 +91,7 @@ theorem or_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr �
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hl : ExprCore P B op Q Δ C Γ Φ R .other lhs a ε σ.val) (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hf : ∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hf : ∀ q ∈ Φr, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hr : ExprCore P B op Q Δ C Γ Φr R p rhs b ε σ.val)
     (htrue : ExprCore P B op Q Δ C Γ Φ R p (.literal (.boolean true)) b ε σ.val)
     (hb : Ty.Declared D.core C Γ b) :
@@ -104,7 +104,7 @@ theorem refine_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a q v t s �
     (hR : D.Realizes P) (σ : Instance ks)
     (he : ExprCore P B op Q Δ C Γ Φ R p e a ε σ.val) (hv : e.valueOf? = some v)
     (ht : v.toTerm? = some t) (hs : a.HasSort s) (hp : Pred.Sorted Γ (some a) q)
-    (hw : Pred.WF (Γ.length + 1) q) (hent : Entails (Γ.facts ++ Φ) (q.open t))
+    (hw : Pred.WF (Γ.length + 1) q) (hent : Entails [] .empty [] (Γ.facts ++ Φ) (q.open t))
     (ha : Ty.AnnotationR D.core ks C Γ a) (hpd : Pred.Declared D.core C Γ (some a) q) :
     ExprCore P B op Q Δ C Γ Φ R p e (.refined a q) ε σ.val := by
   have hra : Ty.AnnotationR D.core ks C Γ (.refined a q) :=
@@ -128,9 +128,9 @@ theorem ifOnlyFacts_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes
     (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
     (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hfy : ∀ r ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0))
-    (hfn : ∀ r ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0))
-    (hq : Entails (Γ.facts ++ Φn) q)
+    (hfy : ∀ r ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0))
+    (hfn : ∀ r ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0))
+    (hq : Entails [] .empty [] (Γ.facts ++ Φn) q)
     (ha : Ty.AnnotationR D.core ks C Γ (.refined (.base .unit) (q.shiftV 1 0)))
     (hy : BlockCore P B op Q Δ C Γ Φy R p yes (.refined (.base .unit) (q.shiftV 1 0)) ε σ.val) :
     ExprCore P B op Q Δ C Γ Φ R p (.ifOnly cond yes) (.refined (.base .unit) (q.shiftV 1 0)) ε σ.val := by

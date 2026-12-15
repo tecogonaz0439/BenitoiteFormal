@@ -48,7 +48,7 @@ theorem subtype_outside : Ty.LeQ P [] [] a b := .introduce trivial .truth
 
 theorem context_facts : Γ.facts = [] ∧ Δ.facts = [] := ⟨rfl, rfl⟩
 
-theorem facts_preserved : ∀ p ∈ Γ.facts, Entails Δ.facts p := by
+theorem facts_preserved : ∀ p ∈ Γ.facts, Entails [] .empty [] Δ.facts p := by
   intro p hp
   rw [context_facts.1] at hp
   cases hp

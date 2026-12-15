@@ -21,14 +21,14 @@ def lengthCertificate : Certificate := .substitute (.lt (.integer 0) (.var 0))
 theorem length_checked : CertificateKernel.check lengthPremise lengthGoal lengthCertificate = true := by decide
 
 theorem length_positive {Ξ : List Pred} (t n : Term)
-    (eq : Entails Ξ (.eq (.measure .listLength t) n))
-    (pos : Entails Ξ (.lt (.integer 0) n)) :
-    Entails Ξ (.lt (.integer 0) (.measure .listLength t)) := by
+    (eq : Entails [] .empty [] Ξ (.eq (.measure .listLength t) n))
+    (pos : Entails [] .empty [] Ξ (.lt (.integer 0) n)) :
+    Entails [] .empty [] Ξ (.lt (.integer 0) (.measure .listLength t)) := by
   let ν : ObservationEnv := fun i => some (if i = 0 then t else n)
   have he : predBind ν lengthPremise = .and (.eq (.measure .listLength t) n) (.lt (.integer 0) n) := rfl
   have hg : predBind ν lengthGoal = .lt (.integer 0) (.measure .listLength t) := rfl
   rw [← hg]
-  exact .checkedAt ν length_checked (he ▸ .and_intro eq pos)
+  exact .checkedAt ν (.nil _ _) (.empty _ _) length_checked (he ▸ .and_intro eq pos)
 
 /-- 同じ長さを使う開いた証明書を、既存の型付けと網羅性の入口へ渡す。 -/
 theorem nonempty_from_length {P B Ψ Q C Γ Φ T v t n}
@@ -36,8 +36,8 @@ theorem nonempty_from_length {P B Ψ Q C Γ Φ T v t n}
     (ha : Ty.Annotation P C Γ (.list T))
     (hp : nonemptyPredicate.Sorted Γ (some (.list T)))
     (hd : nonemptyPredicate.Declared P C Γ (some (.list T)))
-    (eq : Entails (Γ.facts ++ Φ) (.eq (.measure .listLength t) n))
-    (pos : Entails (Γ.facts ++ Φ) (.lt (.integer 0) n)) :
+    (eq : Entails [] .empty [] (Γ.facts ++ Φ) (.eq (.measure .listLength t) n))
+    (pos : Entails [] .empty [] (Γ.facts ++ Φ) (.lt (.integer 0) n)) :
     HasTypeVQ P B Ψ Q C Γ Φ v (nonemptyType T) ∧
       Exhaustive P (nonemptyType T) [headRestPattern] := by
   apply HasTypeVQ.nonempty_from_entails hv ht ha hp hd
@@ -45,7 +45,7 @@ theorem nonempty_from_length {P B Ψ Q C Γ Φ T v t n}
     termBind_measure, termBind_var, Option.getD_some] using length_positive t n eq pos
 
 /-- 正の長さの仮定だけでは別の List の長さは正にならない。 -/
-theorem unrelated_length_rejected : ¬ Entails
+theorem unrelated_length_rejected : ¬ Entails [] .empty []
     [.eq (.measure .listLength (.var 0)) (.var 1), .lt (.integer 0) (.var 1)]
     (.lt (.integer 0) (.measure .listLength (.var 2))) := by
   intro h
@@ -56,7 +56,7 @@ theorem unrelated_length_rejected : ¬ Entails
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl <;> decide
-  have bad := h.sound (ι := SymbolModel.empty) η facts
+  have bad := h.sound_nil (ι := SymbolModel.empty) η facts
   have no : (Pred.lt (.integer 0) (.measure .listLength (.var 2))).interpret SymbolModel.empty η = false := by decide
   rw [no] at bad
   cases bad
@@ -134,28 +134,28 @@ theorem apart_checked : apartLeaf.checkIn P [] booleanContext [] = true := by
     Term.HasSort, Term.Shape, Term.References, Term.VarsIn, Ctx.Readable, Ty.HasSort,
     Ty.sort?, Ordinary, Ctx.declarationSelf]
 
-theorem apart_entails : Entails [] apart := by
+theorem apart_entails : Entails [] .empty [] [] apart := by
   exact PreparedLeaf.entailsIn apart_checked
 
-theorem false_side : Entails [boolCond (.var 0) false]
+theorem false_side : Entails [] .empty [] [boolCond (.var 0) false]
     (.and (boolCond (.var 0) false) (.not (boolCond (.var 0) true))) := by
   refine .and_intro (.hyp List.mem_cons_self) (.not_intro ?_)
   exact .not_elim (.and_intro (.hyp List.mem_cons_self)
     (.hyp (List.mem_cons_of_mem _ List.mem_cons_self))) (apart_entails.weaken (by simp))
 
 -- Andの偽側とOrの真側では、到達しない右辺の事実を仮定へ足さない。
-example : Entails [boolCond (.var 0) false]
+example : Entails [] .empty [] [boolCond (.var 0) false]
     (.or (.not (boolCond (.var 0) true)) (.compare .string .eq (.var 1) (.string ""))) :=
   .or_left (.and_right false_side)
 
 example (ν : ObservationEnv) :
-    Entails (List.map (predBind ν) [boolCond (.var 0) false])
+    Entails [] .empty [] (List.map (predBind ν) [boolCond (.var 0) false])
       (predBind ν (.not (boolCond (.var 0) true))) :=
   (Entails.and_right false_side).bind ν
 
-theorem false_guard_rejects_true : ¬ Entails [boolCond (.var 0) false] (boolCond (.var 0) true) := by
+theorem false_guard_rejects_true : ¬ Entails [] .empty [] [boolCond (.var 0) false] (boolCond (.var 0) true) := by
   intro h
-  have bad := h.sound (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
+  have bad := h.sound_nil (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
     intro p hp; cases List.mem_singleton.mp hp; decide)
   have no : (boolCond (.var 0) true).interpret SymbolModel.empty (fun _ => some (.boolean false)) = false := by decide
   rw [no] at bad; cases bad
@@ -168,7 +168,7 @@ example : PreparedLeaf.checkIn P [] booleanContext []
   simp [PreparedLeaf.checkIn, Certificate.checkIn, Pred.Sorted, Term.HasSort, Term.Shape]
 
 example (ν : ObservationEnv) :
-    Entails [] (predBind ν (NormalResultLeaves.leaf .add 2 3 5).predicate) :=
+    Entails [] .empty [] [] (predBind ν (NormalResultLeaves.leaf .add 2 3 5).predicate) :=
   NormalResultLeaves.binary_entails_at valid .integer8 .add
     ⟨2,by decide⟩ ⟨3,by decide⟩ ⟨5,by decide⟩ (Or.inl rfl) rfl ν
 
@@ -197,8 +197,8 @@ example {P B Ψ T vs t n} (valid : P.VarianceValid)
     (ha : Ty.Annotation P [] [] (.list T))
     (hp : nonemptyPredicate.Sorted [] (some (.list T)))
     (hd : nonemptyPredicate.Declared P [] [] (some (.list T)))
-    (eq : Entails [] (.eq (.measure .listLength t) n))
-    (pos : Entails [] (.lt (.integer 0) n)) :
+    (eq : Entails [] .empty [] [] (.eq (.measure .listLength t) n))
+    (pos : Entails [] .empty [] [] (.lt (.integer 0) n)) :
     HasTypeVQ P B Ψ Benitoite.Release.Qempty [] [] [] (.list vs) (nonemptyType T) ∧
       ∃ v rest ws, vs = v :: rest ∧ ws = [v,.list rest] ∧ vs.length = rest.length + 1 := by
   obtain ⟨typed, exhaustive⟩ := nonempty_from_length hv ht ha hp hd eq pos

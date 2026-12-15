@@ -55,7 +55,7 @@ theorem replay_checked {p q : Pred} {c : Certificate} :
   cases hc : CertificateKernel.check p q c <;> simp [replayProof,ProofResult.isProved,hc]
 
 theorem replay_proved {p q : Pred} {c : Certificate}
-    (h : (replayProof p q c).isProved = true) : Entails [p] q := by
+    (h : (replayProof p q c).isProved = true) : Entails [] .empty [] [p] q := by
   exact Entails.checked (replay_checked.mp h) (.hyp List.mem_cons_self)
 
 /-- 三種の停止は、検査成功の証拠を生成しない。 -/
@@ -75,7 +75,7 @@ structure Accepted (p q : Pred) (c : Certificate)
 
 theorem Accepted.sound {p q : Pred} {c : Certificate} {limit actions final}
     (h : Accepted p q c limit actions final) :
-    Entails [p] q ∧ final.used = actions.length ∧ final.Valid := by
+    Entails [] .empty [] [p] q ∧ final.used = actions.length ∧ final.Valid := by
   refine ⟨Entails.checked h.checked (.hyp List.mem_cons_self), ?_, ?_⟩
   · simpa only [StepAccounting.initial, Nat.zero_add] using StepAccounting.runActions_used h.accounted
   · exact StepAccounting.runActions_valid (StepAccounting.initial_valid limit) h.accounted

@@ -71,7 +71,7 @@ theorem ShiftMap.facts {k c Γ Δ} (h : ShiftMap k c Γ Δ) {p} (hp : p ∈ Γ.f
   · simp only [Pred.shiftV, ← upValues_shiftIndex, predBind_open_renaming, termBind?, termBind, Option.getD_some]
 
 theorem ShiftMap.transport {k c Γ Δ Φ Ξ} (h : ShiftMap k c Γ Δ)
-    (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
     Transport (renEnv (shiftIndex k c)) Γ Φ Δ Ξ := by
   refine ⟨h.values, h.references, (by intro i; simp [renEnv]), ?_⟩
   intro p hp
@@ -167,8 +167,8 @@ theorem ShiftMap.outerNone (Γ : Ctx) : ShiftMap 1 0 Γ Γ.extendNone := by
     simp only [shiftIndex, Nat.not_lt_zero, ↓reduceIte, Ctx.extendNone,
       List.getElem?_cons_succ, List.getElem?_map, hi, Option.map_some]
 
-theorem Entails.under_none {Γ : Ctx} {Φ p} (h : Entails (Γ.facts ++ Φ) p) :
-    Entails (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
+theorem Entails.under_none {Γ : Ctx} {Φ p} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) :
+    Entails [] .empty [] (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
   apply (h.bind (fun i => some (.var (i+1)))).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -211,8 +211,8 @@ theorem liftMany_shiftV (n k c : Nat) (Φ : List Pred) :
   by_cases hi : i<c <;> simp [hi, show (i+n<c+n) ↔ i<c by omega]
   all_goals omega
 
-theorem Entails.under_params {Γ Φ p} (h : Entails (Γ.facts ++ Φ) p) (ps : List Ty) :
-    Entails ((bindParams Γ ps).facts ++ liftMany ps.length Φ) (p.shiftV ps.length 0) := by
+theorem Entails.under_params {Γ Φ p} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) (ps : List Ty) :
+    Entails [] .empty [] ((bindParams Γ ps).facts ++ liftMany ps.length Φ) (p.shiftV ps.length 0) := by
   apply (h.bind (fun i => some (.var (shiftIndex ps.length 0 i)))).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -221,9 +221,9 @@ theorem Entails.under_params {Γ Φ p} (h : Entails (Γ.facts ++ Φ) p) (ps : Li
   · exact List.mem_append_right _ (by rw [liftMany_eq]; exact List.mem_map.mpr ⟨r, hr, rfl⟩)
 
 theorem ShiftMap.conditions_params {k c Γ Δ Φ Ξ} (_h : ShiftMap k c Γ Δ)
-    (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) (ps : List Ty) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) (ps : List Ty) :
     ∀ p ∈ liftMany ps.length Φ,
-      Entails ((bindParams Δ (ps.map (Ty.shiftV k c))).facts ++ liftMany ps.length Ξ)
+      Entails [] .empty [] ((bindParams Δ (ps.map (Ty.shiftV k c))).facts ++ liftMany ps.length Ξ)
         (p.shiftV k (c+ps.length)) := by
   intro p hp
   rw [liftMany_eq] at hp
@@ -246,8 +246,8 @@ theorem Ctx.mem_facts_hide {Γ : Ctx} {p : Pred} : p ∈ (hideConts Γ).facts �
     obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp
     exact Ctx.mem_facts.mpr ⟨i, a, q, hideConts_lookup.mpr ⟨hi, Ty.assume_ordinary hq⟩, hq, rfl⟩
 
-theorem Entails.hideConts {Γ Φ p} (h : Entails (Γ.facts ++ Φ) p) :
-    Entails ((hideConts Γ).facts ++ Φ) p := by
+theorem Entails.hideConts {Γ Φ p} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) :
+    Entails [] .empty [] ((hideConts Γ).facts ++ Φ) p := by
   apply h.weaken
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
@@ -255,7 +255,7 @@ theorem Entails.hideConts {Γ Φ p} (h : Entails (Γ.facts ++ Φ) p) :
   · exact List.mem_append_right _ hq
 
 theorem Transport.entails {θ Γ Φ Δ Ξ p} (ht : Transport θ Γ Φ Δ Ξ)
-    (h : Entails (Γ.facts ++ Φ) p) : Entails (Δ.facts ++ Ξ) (predBind θ.values p) := by
+    (h : Entails [] .empty [] (Γ.facts ++ Φ) p) : Entails [] .empty [] (Δ.facts ++ Ξ) (predBind θ.values p) := by
   apply (h.bind θ.values).cut
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -492,17 +492,17 @@ theorem FullShiftMap.shiftEAt {k c Γ Δ} (h : FullShiftMap k c Γ Δ) (n d : Na
         simp only [Option.map_some,shiftTypes_shiftV]
 
 theorem FullShiftMap.conditions_many {k c Γ Δ Φ Ξ} (h : FullShiftMap k c Γ Δ)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)) (ps : List Ty) :
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)) (ps : List Ty) :
     ∀ p∈liftMany ps.length Φ,
-      Entails ((Δ.extendMany (binderRenames k c ps)).facts++liftMany ps.length Ξ) (p.shiftV k (c+ps.length)) := by
+      Entails [] .empty [] ((Δ.extendMany (binderRenames k c ps)).facts++liftMany ps.length Ξ) (p.shiftV k (c+ps.length)) := by
   induction ps generalizing Γ Δ c Φ Ξ with
   | nil =>
-    change ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)
+    change ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)
     exact hf
   | cons a as ih =>
     have hm : FullShiftMap k (c+1) (Γ.extend a) (Δ.extend (a.shiftV k c)) := by
       simpa only [bindParams_single,List.map_cons,List.map_nil,List.length_cons,List.length_nil,Nat.zero_add] using h.underParams [a]
-    have hf1 : ∀ p∈Φ.map Pred.lift,Entails ((Δ.extend (a.shiftV k c)).facts++Ξ.map Pred.lift) (p.shiftV k (c+1)) := by
+    have hf1 : ∀ p∈Φ.map Pred.lift,Entails [] .empty [] ((Δ.extend (a.shiftV k c)).facts++Ξ.map Pred.lift) (p.shiftV k (c+1)) := by
       simpa only [bindParams_single,List.map_cons,List.map_nil,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one] using h.values.conditions_params hf [a]
     have hh := ih hm hf1
     simpa only [Ctx.extendMany,binderRenames,List.length_cons,←liftMany_one,liftMany_add,Nat.add_assoc,Nat.add_comm 1] using hh
@@ -523,12 +523,12 @@ theorem FullShiftMap.clause {k c Γ Δ} (h : FullShiftMap k c Γ Δ) (sg : OpSig
     Nat.zero_add,Nat.add_assoc,OpSig.continuation_shift_values hw] using hx
 
 theorem FullShiftMap.conditions_clause {k c Γ Δ Φ Ξ} (h : FullShiftMap k c Γ Δ)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)) (sg : OpSig) (hw : sg.WF) (t : Ty) (e : Eff) :
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)) (sg : OpSig) (hw : sg.WF) (t : Ty) (e : Eff) :
     ∀ p∈liftMany (sg.params.length+1) Φ,
-      Entails ((sg.context Δ (t.shiftV k c) (e.shiftV k c)).facts++liftMany (sg.params.length+1) Ξ)
+      Entails [] .empty [] ((sg.context Δ (t.shiftV k c) (e.shiftV k c)).facts++liftMany (sg.params.length+1) Ξ)
         (p.shiftV k (c+(sg.params.length+1))) := by
   have hm0 := h.shiftEAt sg.tparams.length 0
-  have hf0 : ∀ p∈Φ,Entails ((Δ.shiftE sg.tparams.length).facts++Ξ) (p.shiftV k c) :=
+  have hf0 : ∀ p∈Φ,Entails [] .empty [] ((Δ.shiftE sg.tparams.length).facts++Ξ) (p.shiftV k c) :=
     fun p hp => (TypeCtxMap.shiftEAt Δ sg.tparams.length 0).entails (hf p hp)
   have hm1 := hm0.underMany sg.params
   have hf1 := hm0.conditions_many hf0 sg.params
@@ -546,10 +546,10 @@ theorem FullShiftMap.failure {k c Γ Δ} (h : FullShiftMap k c Γ Δ) (E : Ty) :
     Nat.zero_add,←shiftTypes_shiftV,Nat.add_assoc] using hx
 
 theorem FullShiftMap.conditions_failure {k c Γ Δ Φ Ξ} (h : FullShiftMap k c Γ Δ)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)) (E : Ty) :
-    ∀ p∈liftMany 2 Φ,Entails ((failureContext Δ (E.shiftV k c)).facts++liftMany 2 Ξ) (p.shiftV k (c+2)) := by
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)) (E : Ty) :
+    ∀ p∈liftMany 2 Φ,Entails [] .empty [] ((failureContext Δ (E.shiftV k c)).facts++liftMany 2 Ξ) (p.shiftV k (c+2)) := by
   have hm0 := h.shiftEAt 1 0
-  have hf0 : ∀ p∈Φ,Entails ((Δ.shiftE 1).facts++Ξ) (p.shiftV k c) :=
+  have hf0 : ∀ p∈Φ,Entails [] .empty [] ((Δ.shiftE 1).facts++Ξ) (p.shiftV k c) :=
     fun p hp => (TypeCtxMap.shiftEAt Δ 1 0).entails (hf p hp)
   have hf1 := hm0.values.conditions_params hf0 [shiftTypes 1 0 E]
   simp only [bindParams_single,List.map_cons,List.map_nil,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one,←shiftTypes_shiftV] at hf1
@@ -595,7 +595,7 @@ mutual
       (hstore : StoreTy.WF store)
       (hpres : StoreTy.PreservesNormals store store')
       (hm : ShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeVQ P B store' Q C Δ Ξ (v.rename (shiftIndex k c)) (a.shiftV k c) := by
     match h with
     | .V_Var hi ho => exact .V_Var (hm.lookup _ _ hi ho) ((Ty.ordinary_shiftV _ _ _).mpr ho)
@@ -744,7 +744,7 @@ mutual
       (hstore : StoreTy.WF store)
       (hpres : StoreTy.PreservesNormals store store')
       (hm : ShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeVsQ P B store' Q C Δ Ξ (Val.renameList (shiftIndex k c) vs) (as.map (Ty.shiftV k c)) := by
     match h with
     | .nil => exact .nil
@@ -756,7 +756,7 @@ mutual
       (hstore : StoreTy.WF store)
       (hpres : StoreTy.PreservesNormals store store')
       (hm : ShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeEachQ P B store' Q C Δ Ξ (Val.renameList (shiftIndex k c) vs) (a.shiftV k c) := by
     match h with
     | .nil => exact .nil
@@ -769,7 +769,7 @@ mutual
       (hext : StoreTy.Extends store store')
       (hm : FullShiftMap k c Γ Δ)
       (hL : LocalCtx.Shift k c L L')
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeCQ P B store' Q C Δ Ξ (R.map (Ty.shiftV k c)) (m.rename (shiftIndex k c))
         (a.shiftV k c) (Eff.shiftV k c e) L' := by
     match h with
@@ -961,7 +961,7 @@ mutual
       (hA : Builtins.ValueAssumptions P B) (hstore : StoreTy.WF store)
       (hext : StoreTy.Extends store store') (hm : FullShiftMap k c Γ Δ)
       (hL : LocalCtx.Shift k c L L')
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeArmsQ P B store' Q C Δ Ξ (R.map (Ty.shiftV k c))
         (obs.map (termBind (fun i => some (.var (shiftIndex k c i))))) (Arm.renameList (shiftIndex k c) arms) (a.shiftV k c) (b.shiftV k c) (e.shiftV k c) L' := by
     match h with
@@ -1015,7 +1015,7 @@ mutual
       (h : HasTypeClausesQ P B store Q C Γ Φ R eb cs t e L) {k c Δ Ξ store' L'}
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hext : store.Extends store')
       (hm : FullShiftMap k c Γ Δ) (_hL : LocalCtx.Shift k c L L')
-      (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)) :
+      (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)) :
       HasTypeClausesQ P B store' Q C Δ Ξ (R.map (Ty.shiftV k c)) (eb.shiftV k c)
         (Clause.renameList (shiftIndex k c) cs) (t.shiftV k c) (e.shiftV k c) L' := by
     match h with
@@ -1042,7 +1042,7 @@ mutual
       (h : HasFailureClause P B store Q C Γ Φ E R cs t e L) {k c Δ Ξ store' L'}
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hext : store.Extends store')
       (hm : FullShiftMap k c Γ Δ) (_hL : LocalCtx.Shift k c L L')
-      (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) (p.shiftV k c)) :
+      (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) (p.shiftV k c)) :
       HasFailureClause P B store' Q C Δ Ξ (E.shiftV k c) (R.map (Ty.shiftV k c))
         (Clause.renameList (shiftIndex k c) cs) (t.shiftV k c) (e.shiftV k c) L' := by
     match h with
@@ -1059,7 +1059,7 @@ mutual
       (h : HasTypeTelArgsQ P B store Q C Γ Φ vs t a e) {k c Δ Ξ store'}
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF)
       (hpres : StoreTy.PreservesNormals store store') (hm : ShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       HasTypeTelArgsQ P B store' Q C Δ Ξ (Val.renameList (shiftIndex k c) vs)
         (Tel.shiftV k c t) (a.shiftV k c) (e.shiftV k c) := by
     match h with
@@ -1074,7 +1074,7 @@ mutual
       (h : TelBodyTy P B store Q C Γ Φ t body) {k c Δ Ξ store'}
       (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
       (hext : store.Extends store') (hm : FullShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       TelBodyTy P B store' Q C Δ Ξ (Tel.shiftV k c t)
         (body.rename (upRen (telBinders t) (shiftIndex k c))) := by
     match h with
@@ -1145,7 +1145,7 @@ mutual
       (h : AtCallAdmissible P B store Q C Γ Φ kind name shape bases pattern input index)
       {k c Δ Ξ store'} (hA : Builtins.ValueAssumptions P B) (hstore : store.WF)
       (hpres : store.PreservesNormals store') (hm : ShiftMap k c Γ Δ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) (p.shiftV k c)) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (p.shiftV k c)) :
       AtCallAdmissible P B store' Q C Δ Ξ kind name
         {shape with errorType := shape.errorType.shiftV k c}
         (match bases with | none => none | some b => some (b.rename (shiftIndex k c)))
@@ -1212,7 +1212,7 @@ theorem ClosureTy.store {P B store ps R q a e} (h : ClosureTy P B store ps R q a
 theorem HasTypeVQ.weaken_conditions {P B store Q C Γ Φ v a Ξ}
     (h : HasTypeVQ P B store Q C Γ Φ v a)
     (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
-    (hf : ∀ p ∈ Φ, Entails (Γ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) :
     HasTypeVQ P B store Q C Γ Ξ v a := by
   have hh := h.shift_values (k := 0) (c := 0) hA hw (StoreTy.PreservesNormals.refl _)
     ⟨rfl, by intro i a hi _; simpa only [shiftIndex_zero, id_eq, Ty.shiftV_zero] using hi⟩
@@ -1222,7 +1222,7 @@ theorem HasTypeVQ.weaken_conditions {P B store Q C Γ Φ v a Ξ}
 theorem HasTypeCQ.weaken_conditions {P B store Q C Γ Φ R m a e L Ξ}
     (h : HasTypeCQ P B store Q C Γ Φ R m a e L)
     (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
-    (hf : ∀ p ∈ Φ, Entails (Γ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) :
     HasTypeCQ P B store Q C Γ Ξ R m a e L := by
   have hh := h.shift_values (k := 0) (c := 0) hA hw (StoreTy.Extends.refl _)
     ⟨rfl, by intro i a hi; simpa only [shiftIndex_zero, id_eq, Ty.shiftV_zero] using hi⟩
@@ -1233,7 +1233,7 @@ theorem HasTypeCQ.weaken_conditions {P B store Q C Γ Φ R m a e L Ξ}
 theorem ImageOk.weaken_conditions {P B store Q C Γ Φ R ν i a Ξ}
     (h : ImageOk P B store Q C Γ Φ R ν i a)
     (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
-    (hf : ∀ p ∈ Φ, Entails (Γ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) :
     ImageOk P B store Q C Γ Ξ R ν i a := by
   cases h with
   | ordinary ho hv => exact .ordinary ho (hv.weaken_conditions hA hw hf)

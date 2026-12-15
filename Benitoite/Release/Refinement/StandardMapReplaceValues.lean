@@ -276,13 +276,13 @@ theorem response {P B Ψ name ts es rs ws r e}
       obtain ⟨ys,rfl,each⟩ := StandardHeadTail.list_elements listTyped hc
       have gy := args.ground (.list ys) (List.mem_cons_of_mem _ List.mem_cons_self)
       have same : ys.length = entries.length := by
-        have eq : Entails [] (.eq (length (.listValue (Val.toTermSlots ys)))
+        have eq : Entails [] .empty [] [] (.eq (length (.listValue (Val.toTermSlots ys)))
             (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs)))) := by
           have h := typed.facts rfl
             (.eq (length (.var 0)) (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))))
             (by simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,size,length])
           simpa [size,length,Pred.open,predBind,termBind,termBind?,upValues,closedInput,closedKeys,closedValues,Ctx.facts,←Val.toTermSlots_eq_map] using h
-        have truth := Entails.sound (ι := SymbolModel.empty) eq (fun _ => none) (by intro p hp; cases hp)
+        have truth := Entails.sound_nil (ι := SymbolModel.empty) eq (fun _ => none) (by intro p hp; cases hp)
         have hm := normalized_map_measure (fun _ => none)
           (StandardKeyTyping.key_closed_slots table valid hk sat) normal
         have hm' : (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))).interpret SymbolModel.empty (fun _ => none) =

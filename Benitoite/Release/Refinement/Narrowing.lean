@@ -179,13 +179,13 @@ private theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
 
 private theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) {p} (hp : p ∈ Γ.facts) :
-    Entails (Δ.facts ++ Ξ) p := by
+    Entails [] .empty [] (Δ.facts ++ Ξ) p := by
   obtain ⟨i,a,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp
   exact (h.lookup i a hi (Ty.assume_ordinary hq)).assume q hq
 
 private theorem ContextMap.transport {P B store Q C Γ Δ Ξ Φ}
     (h : ContextMap P B store Q C Γ Δ Ξ)
-    (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
     Transport (SubstEnv.valuesOnly (fun i => some (.var i))) Γ Φ Δ Ξ := by
   constructor
   · exact h.values
@@ -269,14 +269,14 @@ private theorem ContextMap.none {P B store Q C Γ Δ Ξ}
           cases hi
           have ht := (h.lookup i u hu ((Ty.ordinary_shiftV _ _ _).mp ho)).shift_values
             (store' := store) hA hstore (.refl _) (ShiftMap.outerNone Δ) (Ξ := Ξ.map Pred.lift) (fun p hp => by
-              change Entails _ p.lift
+              change Entails [] .empty [] _ p.lift
               exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))
           simpa only [Val.rename, shiftIndex_add] using ht
 
 private theorem ContextMap.conditions_params {P B store Q C Γ Δ Ξ Φ}
     (_h : ContextMap P B store Q C Γ Δ Ξ)
-    (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) (ps : List Ty) :
-    ∀ p ∈ liftMany ps.length Φ, Entails ((bindParams Δ ps).facts ++ liftMany ps.length Ξ) p := by
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) (ps : List Ty) :
+    ∀ p ∈ liftMany ps.length Φ, Entails [] .empty [] ((bindParams Δ ps).facts ++ liftMany ps.length Ξ) p := by
   intro p hp
   rw [liftMany_eq] at hp
   obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
@@ -371,14 +371,14 @@ private theorem ContextMap.many {P B store Q C Γ Δ Ξ}
 private theorem ContextMap.conditions_many {P B store Q C Γ Δ Ξ Φ}
     (h : ContextMap P B store Q C Γ Δ Ξ)
     (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) p) (ps : List Ty) :
-    ∀ p∈liftMany ps.length Φ,Entails ((Δ.extendMany ps).facts++liftMany ps.length Ξ) p := by
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) p) (ps : List Ty) :
+    ∀ p∈liftMany ps.length Φ,Entails [] .empty [] ((Δ.extendMany ps).facts++liftMany ps.length Ξ) p := by
   induction ps generalizing Γ Δ Φ Ξ with
   | nil => exact hf
   | cons a as ih =>
     have hm : ContextMap P B store Q C (Γ.extend a) (Δ.extend a) (Ξ.map Pred.lift) := by
       simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.params hA hw [a]
-    have hf1 : ∀ p∈Φ.map Pred.lift,Entails ((Δ.extend a).facts++Ξ.map Pred.lift) p := by
+    have hf1 : ∀ p∈Φ.map Pred.lift,Entails [] .empty [] ((Δ.extend a).facts++Ξ.map Pred.lift) p := by
       simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.conditions_params hf [a]
     have hh := ih hm hf1
     simpa only [Ctx.extendMany,List.length_cons,←liftMany_one,liftMany_add,Nat.add_comm 1] using hh
@@ -395,10 +395,10 @@ private theorem ContextMap.clause {P B store Q C Γ Δ Ξ}
 
 private theorem ContextMap.conditions_clause {P B store Q C Γ Δ Ξ Φ}
     (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) p) (sg : OpSig) (t : Ty) (e : Eff) :
-    ∀ p∈liftMany (sg.params.length+1) Φ,Entails ((sg.context Δ t e).facts++liftMany (sg.params.length+1) Ξ) p := by
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) p) (sg : OpSig) (t : Ty) (e : Eff) :
+    ∀ p∈liftMany (sg.params.length+1) Φ,Entails [] .empty [] ((sg.context Δ t e).facts++liftMany (sg.params.length+1) Ξ) p := by
   have hm := h.shiftE (store' := hideBuilders store) sg.tparams
-  have hf0 : ∀ p∈Φ,Entails ((Δ.shiftE sg.tparams.length).facts++Ξ) p :=
+  have hf0 : ∀ p∈Φ,Entails [] .empty [] ((Δ.shiftE sg.tparams.length).facts++Ξ) p :=
     fun p hp => (TypeCtxMap.shiftEAt Δ sg.tparams.length 0).entails (hf p hp)
   have hf1 := hm.conditions_many hA hw.hide hf0 sg.params
   have hm1 := hm.many hA hw.hide sg.params
@@ -416,10 +416,10 @@ private theorem ContextMap.failure {P B store Q C Γ Δ Ξ}
 
 private theorem ContextMap.conditions_failure {P B store Q C Γ Δ Ξ Φ}
     (h : ContextMap P B store Q C Γ Δ Ξ) (_hA : Builtins.ValueAssumptions P B) (_hw : store.WF)
-    (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) p) (E : Ty) :
-    ∀ p∈liftMany 2 Φ,Entails ((failureContext Δ E).facts++liftMany 2 Ξ) p := by
+    (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) p) (E : Ty) :
+    ∀ p∈liftMany 2 Φ,Entails [] .empty [] ((failureContext Δ E).facts++liftMany 2 Ξ) p := by
   have hm := h.shiftE (store' := hideBuilders store) [TypeCtx.valueParam]
-  have hf0 : ∀ p∈Φ,Entails ((Δ.shiftE 1).facts++Ξ) p :=
+  have hf0 : ∀ p∈Φ,Entails [] .empty [] ((Δ.shiftE 1).facts++Ξ) p :=
     fun p hp => (TypeCtxMap.shiftEAt Δ 1 0).entails (hf p hp)
   have hh := hm.conditions_params hf0 [shiftTypes 1 0 E]
   simp only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] at hh
@@ -431,7 +431,7 @@ mutual
   private theorem context_value {P B store Q C Γ Φ v a}
       (h : HasTypeVQ P B store Q C Γ Φ v a) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeVQ P B store Q C Δ Ξ v a := by
     match h with
     | .V_Var hi ho => exact hm.lookup _ _ hi ho
@@ -488,7 +488,7 @@ mutual
   private theorem context_values {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeVsQ P B store Q C Δ Ξ vs as := by
     match h with
     | .nil => exact .nil
@@ -496,7 +496,7 @@ mutual
   private theorem context_each {P B store Q C Γ Φ vs a}
       (h : HasTypeEachQ P B store Q C Γ Φ vs a) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeEachQ P B store Q C Δ Ξ vs a := by
     match h with
     | .nil => exact .nil
@@ -504,7 +504,7 @@ mutual
   private theorem context_comp {P B store Q C Γ Φ R m a e L}
       (h : HasTypeCQ P B store Q C Γ Φ R m a e L) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeCQ P B store Q C Δ Ξ R m a e L := by
     match h with
     | .C_BuilderLet ha hk hb hd =>
@@ -575,7 +575,7 @@ mutual
       (h : HasTypeArmsQ P B store Q C Γ Φ R obs arms a b e L)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeArmsQ P B store Q C Δ Ξ R obs arms a b e L := by
     match h with
     | .nil ha => exact .nil (hm.annotation ha)
@@ -616,7 +616,7 @@ mutual
   private theorem context_clauses {P B store Q C Γ Φ R eb cs t e L}
       (h : HasTypeClausesQ P B store Q C Γ Φ R eb cs t e L)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
-      (hm : ContextMap P B store Q C Γ Δ Ξ) (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) p) :
+      (hm : ContextMap P B store Q C Γ Δ Ξ) (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) p) :
       HasTypeClausesQ P B store Q C Δ Ξ R eb cs t e L := by
     match h with
     | .nil => exact .nil
@@ -630,7 +630,7 @@ mutual
   private theorem context_failure {P B store Q C Γ Φ E R cs t e L}
       (h : HasFailureClause P B store Q C Γ Φ E R cs t e L)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
-      (hm : ContextMap P B store Q C Γ Δ Ξ) (hf : ∀ p∈Φ,Entails (Δ.facts++Ξ) p) :
+      (hm : ContextMap P B store Q C Γ Δ Ξ) (hf : ∀ p∈Φ,Entails [] .empty [] (Δ.facts++Ξ) p) :
       HasFailureClause P B store Q C Δ Ξ E R cs t e L := by
     match h with
     | .one ha ht he hb =>
@@ -640,7 +640,7 @@ mutual
       (h : HasTypeTelArgsQ P B store Q C Γ Φ vs t a e)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       HasTypeTelArgsQ P B store Q C Δ Ξ vs t a e := by
     match h with
     | .done ha => exact .done (hm.annotation ha)
@@ -652,7 +652,7 @@ mutual
       (h : TelBodyTy P B store Q C Γ Φ t body)
       (hA : Builtins.ValueAssumptions P B) (hw : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       TelBodyTy P B store Q C Δ Ξ t body := by
     match h with
     | .done hb => exact .done (context_comp hb hA hw hm hf)
@@ -664,7 +664,7 @@ mutual
       (h : AtCallAdmissible P B store Q C Γ Φ kind name shape bases pattern input index)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
       (hm : ContextMap P B store Q C Γ Δ Ξ)
-      (hf : ∀ p ∈ Φ, Entails (Δ.facts ++ Ξ) p) :
+      (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) p) :
       AtCallAdmissible P B store Q C Δ Ξ kind name shape bases pattern input index := by
     match h with
     | .mk hs hk hb hp ht hv hw hi =>
@@ -737,7 +737,7 @@ private theorem Ctx.Narrows.contextMap {P B store Q C Γ Φ Δ Ξ}
           .V_Var rfl ((Ty.ordinary_shiftV _ _ _).mpr hoa)
         have hm := ShiftMap.outer Γ [a]
         have hl' := hl.rawBind (renEnv (shiftIndex 1 0)) (hm.transport (Ξ := Φ.map Pred.lift) (fun p hp => by
-          change Entails _ p.lift
+          change Entails [] .empty [] _ p.lift
           exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩))))
         change Ty.LeQ P (Γ.extend a) (Φ.map Pred.lift) (renameTy (shiftIndex 1 0) a) (renameTy (shiftIndex 1 0) b) at hl'
         rw [renameTy_shiftIndex] at hl'

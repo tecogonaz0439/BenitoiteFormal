@@ -209,7 +209,7 @@ theorem equality_fact (entry : Entry) (left right : Term) (value : Bool)
     (hl : left.HasSort [] entry.kind.sort) (hr : right.HasSort [] entry.kind.sort)
     (hwl : left.Closed) (hwr : right.Closed)
     (evaluation : (entry.kind.atom entry.comparison left right).evalWith (fun _ => none) = some value) :
-    Entails [] ((entry.predicate left right).open (.boolean value)) := by
+    Entails [] .empty [] [] ((entry.predicate left right).open (.boolean value)) := by
   obtain ⟨kind,equal⟩ := entry
   have hw : (kind.atom (if equal then .eq else .ne) left right).WF 0 := by
     rcases kind with (k | _ | _ | _)

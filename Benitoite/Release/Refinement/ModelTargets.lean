@@ -262,14 +262,14 @@ theorem normal_facts {P Ψ b sg ts es rs ws a e v t} (hp : HasFile P)
     (hs : builtins.sig b = some sg) (kind : sg.kind = .pure)
     (args : BuiltinArgs P builtins Ψ b sg ts es rs ws a e)
     (hd : builtins.delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] (r.open t) :=
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) :=
   (pure_outcome hp hs kind args hd).1.1.facts ht
 
 example {P Ψ b sg ts es rs ws a e v t} (hp : HasFile P)
     (hs : builtins.sig b = some sg) (kind : sg.kind = .pure)
     (args : BuiltinArgs P builtins Ψ b sg ts es rs ws a e)
     (hd : builtins.delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t) :
-    v.Ground ∧ ∀ r ∈ a.assume, Entails [] (r.open t) :=
+    v.Ground ∧ ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) :=
   ⟨(pure_outcome hp hs kind args hd).2.2.2 v rfl,normal_facts hp hs kind args hd ht⟩
 
 private theorem legacy_result {P Ψ b sg ts es rs ws a e}

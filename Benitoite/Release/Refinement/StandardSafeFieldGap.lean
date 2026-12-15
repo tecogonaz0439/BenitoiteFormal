@@ -84,13 +84,13 @@ private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret Sym
 
 private theorem goal_false : goal.interpret SymbolModel.empty eta = false := by decide
 
-private theorem not_entails : ¬ Entails (gamma.facts ++ phi) goal := by
+private theorem not_entails : ¬ Entails [] .empty [] (gamma.facts ++ phi) goal := by
  intro h
- have he := h.sound (ι := SymbolModel.empty) eta assumptions_true
+ have he := h.sound_nil (ι := SymbolModel.empty) eta assumptions_true
  rw [goal_false] at he
  cases he
 
-private theorem not_entails_actual : ¬ Entails (gamma.facts ++ actualPhi) goal := by
+private theorem not_entails_actual : ¬ Entails [] .empty [] (gamma.facts ++ actualPhi) goal := by
  intro h
  apply not_entails
  apply h.weaken
@@ -107,10 +107,10 @@ theorem missing_field_equality :
  PatTy program pattern inputType [.base .integer] ∧
  AltsTy program alts inputType [.base .integer] ∧
  Pred.WellFormed program [] gamma goal ∧
- ¬Entails (gamma.facts ++ actualPhi) goal ∧ ¬Entails (gamma.facts ++ phi) goal :=
+ ¬Entails [] .empty [] (gamma.facts ++ actualPhi) goal ∧ ¬Entails [] .empty [] (gamma.facts ++ phi) goal :=
  ⟨exact_gamma,exact_actualPhi,actual_pattern_typed,actual_alts_typed,goal_well_formed,not_entails_actual,not_entails⟩
 
-example : ¬Entails (gamma.facts ++ actualPhi) goal := missing_field_equality.2.2.2.2.2.1
+example : ¬Entails [] .empty [] (gamma.facts ++ actualPhi) goal := missing_field_equality.2.2.2.2.2.1
 example : ((checkedIntegerProjection names 0).result.shiftV 1 0) =
  .refined (.base .integer) (.eq (.var 0) (.field minimumRef (.var 2))) := exact_result_type
 example : (Pred.eq (.var 0) (.field minimumRef (.var 2))).open (.var 0) = goal := exact_open_goal

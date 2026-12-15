@@ -15,9 +15,9 @@ mutual
     | fn {Γ Φ ns ms as bs a b e f} : MeaningLe P Γ Φ (.fn ns as a e) (.fn ms bs b f)
     | dependentFn {Γ Φ t u} : MeaningLe P Γ Φ (.dependentFn t) (.dependentFn u)
     | forget {Γ Φ a p} : MeaningLe P Γ Φ (.refined a p) a
-    | introduce {Γ Φ a p} : Entails (assumptions Γ Φ a) p → MeaningLe P Γ Φ a (.refined a p)
+    | introduce {Γ Φ a p} : Entails [] .empty [] (assumptions Γ Φ a) p → MeaningLe P Γ Φ a (.refined a p)
     | refine {Γ Φ a b p q} : MeaningLe P Γ Φ a b →
-        Entails (p :: assumptions Γ Φ a) q → MeaningLe P Γ Φ (.refined a p) (.refined b q)
+        Entails [] .empty [] (p :: assumptions Γ Φ a) q → MeaningLe P Γ Φ (.refined a p) (.refined b q)
     | scoped {Γ Φ o k inner outer} : RangeIx.Covers outer inner →
         MeaningLe P Γ Φ (.scoped o k inner) (.scoped o k outer)
     | scoped_forget {Γ Φ o k ix} : MeaningLe P Γ Φ (.scoped o k ix) (.opaque o ix)

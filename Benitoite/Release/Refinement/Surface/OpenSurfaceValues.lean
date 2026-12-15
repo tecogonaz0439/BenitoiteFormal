@@ -144,7 +144,7 @@ mutual
       have hv' := ArgVal.core hv hR hA hm σ
       have hsorted := rangeCtx_pred_sorted hp σ.val
       have hdeclared := rangeCtx_pred_declared (B := B) (hpd.sameTypes hR.types) σ.val
-      have hproof : Entails ((rangeCtx σ.val Γ).facts ++ Φ) (q.open term) := by simpa only [rangeCtx_facts] using he
+      have hproof : Entails [] .empty [] ((rangeCtx σ.val Γ).facts ++ Φ) (q.open term) := by simpa only [rangeCtx_facts] using he
       have hto : (v.instR σ.val).toTerm? = some _ := (toTerm_instR v σ.val).trans ht
       have out := HasTypeVQ.V_Refine hv' (rangeTy_hasSort hs σ.val) hto hsorted
         (by simpa only [rangeCtx_length] using hw) hproof

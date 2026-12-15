@@ -10,7 +10,7 @@ theorem month_typed (P : Program) (B : Builtins) (Ψ : StoreTy) :
   · exact ⟨⟨⟨trivial,rfl⟩,⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩⟩,
       ⟨⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩,⟨trivial,rfl⟩⟩⟩
   · simp [monthPredicate,Pred.WF,Term.VarsIn,Pred.VarsIn]
-  · change Entails [] (.and (.le (.integer 1) (.integer 5)) (.le (.integer 5) (.integer 12)))
+  · change Entails [] .empty [] [] (.and (.le (.integer 1) (.integer 5)) (.le (.integer 5) (.integer 12)))
     exact .and_intro (.integer_le (by decide)) (.integer_le (by decide))
   · exact ⟨⟨trivial,⟨_,rfl,by intro b t e h; cases h⟩⟩,
       ⟨⟨_,rfl,by intro b t e h; cases h⟩,trivial⟩⟩

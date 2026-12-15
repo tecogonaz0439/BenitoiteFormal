@@ -254,7 +254,7 @@ private theorem pure_ret {P B Ψ R v a e}
     cases hcap with
     | mk _ hn _ _ _ _ _ _ => exact List.length_eq_zero_iff.mp hn.symm
   subst Γ
-  have hΦ : ∀ p ∈ Φ, Entails [] p := by
+  have hΦ : ∀ p ∈ Φ, Entails [] .empty [] [] p := by
     cases hcap with
     | mk _ _ _ _ hfw _ _ hf =>
       intro p hp

@@ -14,13 +14,13 @@ variable {P : Program}
 
 theorem HasTypeVQ.facts {P B Ψ Q C Γ Φ v a t}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (ht : v.toTerm? = some t) :
-    ∀ p ∈ a.assume, Entails (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ a.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) := by
   simpa only [ht, Option.getD_some] using h.assume
 
 theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hl : Ty.LeQ P Γ Φ a b)
     (ht : v.toTerm? = some t) :
-    ∀ p ∈ b.assume, Entails (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ b.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) := by
   intro p hp
   apply ((hl.assume p hp).bind (fun i => match i with
     | 0 => some t | j+1 => some (.var j))).cut
@@ -29,7 +29,7 @@ theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
   rcases List.mem_append.mp hr with hr | hr
   · exact h.facts ht r hr
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-    change Entails _ (s.lift.open t)
+    change Entails [] .empty [] _ (s.lift.open t)
     rw [Pred.open_lift]
     exact .hyp hs
 
@@ -74,7 +74,7 @@ theorem HasTypeVQ.inv_const {P B Ψ Q C Γ Φ v T c}
 theorem HasTypeVQ.integer_facts {P B Ψ Q C Γ Φ T n}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.const (.integer n)) T) :
     ConstOK B (.integer n) ∧ T.norm.core = .base .integer ∧
-    ∀ p ∈ T.assume, Entails (Γ.facts ++ Φ) (p.open (.integer n.toInt)) :=
+    ∀ p ∈ T.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open (.integer n.toInt)) :=
   ⟨(h.inv_const rfl).1, (h.inv_const rfl).2, h.facts rfl⟩
 
 theorem HasTypeEachQ.member {P B Ψ Q C Γ Φ vs a v}
@@ -101,7 +101,7 @@ theorem HasTypeVQ.list_facts {P B Ψ Q C Γ Φ v T vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .list vs) :
     (∃ a b, HasTypeEachQ P B Ψ Q C Γ Φ vs a ∧
       T.listCore = some b ∧ Ty.LeQ P Γ Φ a b) ∧
-    ∀ p ∈ T.assume, Entails (Γ.facts ++ Φ) (p.open (.listValue (Val.toTermSlots vs))) := by
+    ∀ p ∈ T.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open (.listValue (Val.toTermSlots vs))) := by
   obtain ⟨a, ha, b, hb, hl⟩ := h.inv_list hv
   refine ⟨⟨a,b,ha,hb,hl⟩, ?_⟩
   exact h.facts (by rw [hv]; rfl)
@@ -150,7 +150,7 @@ theorem HasTypeVQ.field_facts {P B Ψ Q C Γ Φ T c ts vs cd} {i : Nat} {a : Ty}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.con c ts vs) T)
     (hc : P.cons c = some cd) (ha : cd.args[i]? = some a)
     (ht : (Val.toTermSlots vs)[i]? = some (some t)) :
-    ∀ p ∈ (a.subst ts []).assume, Entails (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ (a.subst ts []).assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) := by
   obtain ⟨v,hv,hvty⟩ := h.con_field hc ha
   have he : v.toTerm? = some t := by
     simpa only [Val.toTermSlots_eq_map, List.getElem?_map, hv, Option.map_some,
@@ -159,7 +159,7 @@ theorem HasTypeVQ.field_facts {P B Ψ Q C Γ Φ T c ts vs cd} {i : Nat} {a : Ty}
 
 theorem HasTypeVQ.list_element_facts {P B Ψ Q C Γ Φ T vs b v t}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.list vs) T) (hb : T.listCore = some b) (hv : v ∈ vs)
-    (ht : v.toTerm? = some t) : ∀ p ∈ b.assume, Entails (Γ.facts ++ Φ) (p.open t) := by
+    (ht : v.toTerm? = some t) : ∀ p ∈ b.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) := by
   obtain ⟨⟨a,b',hs,hb',hl⟩,_⟩ := h.list_facts rfl
   have : b' = b := Option.some.inj (hb'.symm.trans hb)
   subst this
@@ -234,7 +234,7 @@ theorem HasTypeVQ.field_facts_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Na
     (valid : P.VarianceValid)
     (targetTypes : TypeAnnotations P C Γ us) (targetOrd : ∀ t ∈ us, Ordinary t)
     (hs : (Val.toTermSlots vs)[i]? = some (some t)) :
-    ∀ p ∈ (a.subst us []).assume, Entails (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ (a.subst us []).assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) := by
   obtain ⟨v,hv,hvty⟩ := h.con_field_by_type hc hT ha valid targetTypes targetOrd
   have he : v.toTerm? = some t := by
     simpa only [Val.toTermSlots_eq_map, List.getElem?_map, hv, Option.map_some,

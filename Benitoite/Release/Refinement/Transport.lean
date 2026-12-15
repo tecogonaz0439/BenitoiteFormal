@@ -103,7 +103,7 @@ structure Transport (θ : SubstEnv) (Γ : Ctx) (Φ : List Pred) (Δ : Ctx) (Ψ :
   values : Term.ImagesSorted Γ Δ θ.values
   references : Term.ImageReferences Γ Δ θ.values
   typeImages : ∀ i, Ordinary (θ.types i)
-  facts : ∀ p ∈ Γ.facts ++ Φ, Entails (Δ.facts ++ Ψ) (predBind θ.values p)
+  facts : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] (Δ.facts ++ Ψ) (predBind θ.values p)
 
 theorem Transport.integer_values {θ Γ Φ Δ Ψ} (h : Transport θ Γ Φ Δ Ψ) :
     ∀ i a, Γ[i]? = some (some a) → a.IntegerCarrier →
@@ -117,7 +117,7 @@ theorem Transport.imageWF {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) :
 /-- 元の型の事実と Γ/Φ の像を、新しい型の事実と Δ/Ψ から導く。 -/
 theorem Transport.assumptions {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a : Ty) :
     ∀ p ∈ assumptions Γ Φ a,
-      Entails (assumptions Δ Ψ (a.bind θ)) (predBind (upValues θ.values) p) := by
+      Entails [] .empty [] (assumptions Δ Ψ (a.bind θ)) (predBind (upValues θ.values) p) := by
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · exact .hyp (List.mem_append_left _ (Ty.assume_bind a θ ht.typeImages p hp))
@@ -177,8 +177,8 @@ theorem Transport.extend {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a b :
             (ht.references i u hg ((Ty.ordinary_shiftV _ _ _).mp htOrd) w hw) 1 0) _
   · intro i
     exact (Ty.ordinary_shiftV _ _ _).mpr (ht.typeImages i)
-  · have hl : ∀ {p}, Entails (Δ.facts ++ Ψ) p →
-        Entails ((Δ.extend b).facts ++ Ψ.map Pred.lift) p.lift := by
+  · have hl : ∀ {p}, Entails [] .empty [] (Δ.facts ++ Ψ) p →
+        Entails [] .empty [] ((Δ.extend b).facts ++ Ψ.map Pred.lift) p.lift := by
       intro p he
       apply (he.bind (fun i => some (.var (i+1)))).weaken
       intro q hq
@@ -187,7 +187,7 @@ theorem Transport.extend {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a b :
       · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r, hr, rfl⟩))
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
     intro p hp
-    change Entails _ (predBind (upValues θ.values) p)
+    change Entails [] .empty [] _ (predBind (upValues θ.values) p)
     rcases List.mem_append.mp hp with hp | hp
     · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q, hq, rfl⟩
       · exact .hyp (List.mem_append_left _ (Ctx.mem_facts_extend.mpr
@@ -253,8 +253,8 @@ theorem Transport.extendNone {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) :
             (ht.references i u hg ((Ty.ordinary_shiftV _ _ _).mp htOrd) w hw) 1 0) none
   · intro i
     exact (Ty.ordinary_shiftV _ _ _).mpr (ht.typeImages i)
-  · have hl : ∀ {p}, Entails (Δ.facts ++ Ψ) p →
-        Entails (Δ.extendNone.facts ++ Ψ.map Pred.lift) p.lift := by
+  · have hl : ∀ {p}, Entails [] .empty [] (Δ.facts ++ Ψ) p →
+        Entails [] .empty [] (Δ.extendNone.facts ++ Ψ.map Pred.lift) p.lift := by
       intro p he
       apply (he.bind (fun i => some (.var (i+1)))).weaken
       intro q hq
@@ -263,7 +263,7 @@ theorem Transport.extendNone {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) :
       · exact List.mem_append_left _ (Ctx.mem_facts_extendNone.mpr ⟨r, hr, rfl⟩)
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
     intro p hp
-    change Entails _ (predBind (upValues θ.values) p)
+    change Entails [] .empty [] _ (predBind (upValues θ.values) p)
     rcases List.mem_append.mp hp with hp | hp
     · obtain ⟨q, hq, rfl⟩ := Ctx.mem_facts_extendNone.mp hp
       rw [predBind_lift]

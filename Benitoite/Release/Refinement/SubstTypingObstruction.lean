@@ -225,7 +225,7 @@ theorem subst_ok {P B store Q R0} : SubstOk P B store Q [] Γ Φ Δ Φ R0 σ := 
   refine .ordinary ?_ (images_typed hi)
   intro b t e he; cases he
 
-theorem conditions_image : ∀ p ∈ Φ, Entails (Δ.facts ++ Φ) (predBind (valEnv σ).values p) := by
+theorem conditions_image : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Φ) (predBind (valEnv σ).values p) := by
   intro p hp
   exact transport.facts p (List.mem_append_right _ hp)
 
@@ -282,7 +282,7 @@ theorem substituted_lambda_under_none {P B store Q} (hA : Builtins.SubstitutionA
   have hs := (source_v_sub (P := P) (B := B) (store := StoreTy.empty) (Q := Q)).shift_values
     (store' := StoreTy.empty) hA.toValueAssumptions StoreTy.WF.empty (.refl _) (ShiftMap.outerNone Γ)
     (Ξ := Φ.map Pred.lift) (fun p hp => by
-      change Entails _ p.lift
+      change Entails [] .empty [] _ p.lift
       exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))
   simpa only [shiftIndex_add] using (hs.subst_under_none hA StoreTy.WF.empty (by intro i; trivial) (subst_ok (R0 := none)) conditions_image).weaken_empty hA.toValueAssumptions
 
@@ -294,7 +294,7 @@ theorem substituted_return_under_none {P B store Q} (hA : Builtins.SubstitutionA
     ((HasTypeCQ.C_Return (P := P) (B := B) (R := none) (Δ := [])
       ((source_v_sub (P := P) (B := B) (store := StoreTy.empty) (Q := Q)).shift_values (store' := StoreTy.empty) hA.toValueAssumptions StoreTy.WF.empty (.refl _) (ShiftMap.outerNone Γ)
         (Ξ := Φ.map Pred.lift) (fun p hp => by
-          change Entails _ p.lift
+          change Entails [] .empty [] _ p.lift
           exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩))))).subst_under_none (R := none)
           hA StoreTy.WF.empty (by intro i; trivial) subst_ok conditions_image LocalRef.bound (.empty _ _ _ _)).weaken_empty hA.toValueAssumptions
 
@@ -364,7 +364,7 @@ theorem narrowed_under_none {P B store Q} (hA : Builtins.SubstitutionAssumptions
   have hs := (source_value (P := P) (B := B) (store := StoreTy.empty) (Q := Q)).shift_values
     (store' := StoreTy.empty) hA.toValueAssumptions StoreTy.WF.empty (.refl _) (ShiftMap.outerNone source)
     (Ξ := (Φ.map Pred.lift).map Pred.lift) (fun p hp => by
-      change Entails _ p.lift
+      change Entails [] .empty [] _ p.lift
       exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))
   exact (hs.narrow hA.toValueAssumptions StoreTy.WF.empty (.underNone narrows)).weaken_empty hA.toValueAssumptions
 

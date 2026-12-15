@@ -178,7 +178,7 @@ theorem normal_facts {externals Ψ b sg ts es rs ws a e v t}
     (lookup : (builtins (program externals)).sig b = some sg) (kind : sg.kind = .pure)
     (args : BuiltinArgs (program externals) (builtins (program externals)) Ψ b sg ts es rs ws a e)
     (delta : (builtins (program externals)).delta b ts es rs ws = some (.val v)) (term : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] (r.open t) := by
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := by
   obtain ⟨out, hd, _, typed, _⟩ := (core externals).delta_typed Ψ b sg ts es rs ws a e lookup kind args
   cases Option.some.inj (hd.symm.trans delta)
   exact typed.1.facts term
@@ -189,7 +189,7 @@ example (externals : List (ExternalKey × ExternalDecl)) (hw : (program external
       BuiltinArgs (program externals) (builtins (program externals)) Ψ "Map.get" sg ts es rs ws a e ∧
       ∃ out, (builtins (program externals)).delta "Map.get" ts es rs ws = some out ∧
         Outcome.Typed (program externals) (builtins (program externals)) Ψ out a ∧
-        ∀ v t, out = .val v → v.toTerm? = some t → ∀ r ∈ a.assume, Entails [] (r.open t) := by
+        ∀ v t, out = .val v → v.toTerm? = some t → ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := by
   obtain ⟨Ψ, sg, ts, es, rs, ws, a, e, lookup, args⟩ := collection_inputs externals hw .p272 rfl
   obtain ⟨out, delta, _, typed, _⟩ := collection_rows externals .p272 rfl Ψ sg ts es rs ws a e lookup args
   have kind : sg.kind = .pure := by

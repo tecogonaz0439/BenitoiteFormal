@@ -147,7 +147,7 @@ theorem open_transport {P B Ψ Q C Γ Φ v a}
       have ht := images i b hi (Ty.assume_ordinary hq)
       have he := ht.assume_optional (predBind (upValues (valEnv (openValue v)).values) q)
         (Ty.assume_bind b (valEnv (openValue v)) (by intro i; simp [valEnv,Ty.core]) q hq)
-      change Entails _ (predBind (valEnv (openValue v)).values (q.openOptional (some (.var i))))
+      change Entails [] .empty [] _ (predBind (valEnv (openValue v)).values (q.openOptional (some (.var i))))
       rw [predBind_open_optional]
       exact he
     · obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp

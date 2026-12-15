@@ -81,7 +81,7 @@ theorem field_leaf_checked : leaf.checkIn P [] [] [] = true := by
     BuiltinSchema.candidates, BuiltinSchema.measures, Term.AdmissibleIn, href, hshape, hex, hd, Pred.Sorted, Pred.Declared, Term.HasSort, Term.Shape, Term.References,
     Term.VarsIn, Term.Declared, Ctx.declarationSelf, Measure.input, Measure.output]
 
-example : Entails [] leaf.predicate := PreparedLeaf.entailsIn field_leaf_checked
+example : Entails [] .empty [] [] leaf.predicate := PreparedLeaf.entailsIn field_leaf_checked
 
 /-- 同じ閉じた項のmeasureについて、構造合同の反射を照合する。 -/
 example : EqProof.check (Term.measure .stringBytes selected) (Term.measure .stringBytes selected)

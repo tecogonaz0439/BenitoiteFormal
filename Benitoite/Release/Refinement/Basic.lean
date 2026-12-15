@@ -16,9 +16,10 @@ theorem predBind_open_renaming (ξ : Nat → Nat) (p : Pred) (t : Term) :
         (termBind (fun i => some (.var (ξ i))) t) :=
   predBind_open_of_some _ p t _ (termBind?_renaming ξ t)
 
-/-- 有限の含意の全規則に対する、論理項の同時置換。 -/
-theorem Entails.bind {Ξ p} (h : Entails Ξ p) (σ : ObservationEnv) :
-    Entails (Ξ.map (predBind σ)) (predBind σ p) := by
+/-- 有限の含意の全規則に対する、sort を保つ論理項の同時置換。measure の項も同じ置換で写す。 -/
+theorem Entails.bindSorted {L A S S' Ξ p} (h : Entails L A S Ξ p) (σ : ObservationEnv)
+    (hσ : σ.SortPreserving S S') :
+    Entails L (A.bind σ) S' (Ξ.map (predBind σ)) (predBind σ p) := by
   induction h with
   | hyp h => exact .hyp (List.mem_map.mpr ⟨_, h, rfl⟩)
   | truth => exact .truth
@@ -46,9 +47,14 @@ theorem Entails.bind {Ξ p} (h : Entails Ξ p) (σ : ObservationEnv) :
   | fieldAtom atom _ _ ih₁ ih₂ =>
     rw [fieldRelation_bind] at ih₁
     exact .fieldAtom (atom.bind σ) ih₁ ih₂
-  | checkedAt ν hc _ ih =>
+  | checkedAt ν hs hl hc _ ih =>
     simp only [predBind_comp] at ih ⊢
-    exact .checkedAt (fun i => (ν i).bind (termBind? σ)) hc ih
+    exact .checkedAt (fun i => (ν i).bind (termBind? σ)) (hs.comp hσ) (hl.comp σ) hc ih
+
+/-- sort の表が空の導出の同時置換。 -/
+theorem Entails.bind {L Ξ p} (h : Entails L .empty [] Ξ p) (σ : ObservationEnv) :
+    Entails L .empty [] (Ξ.map (predBind σ)) (predBind σ p) :=
+  h.bindSorted σ (.nil σ [])
 
 
 
@@ -62,8 +68,8 @@ theorem upValues_shiftIndex (k c : Nat) :
     simp only [upValues, Option.map_some, termBind, termBind?, Option.getD_some, shiftIndex]
     split <;> split <;> simp_all <;> omega
 
-theorem Entails.shiftV {Ξ p} (h : Entails Ξ p) (k c : Nat) :
-    Entails (Ξ.map (Pred.shiftV k c)) (p.shiftV k c) := h.bind _
+theorem Entails.shiftV {L Ξ p} (h : Entails L .empty [] Ξ p) (k c : Nat) :
+    Entails L .empty [] (Ξ.map (Pred.shiftV k c)) (p.shiftV k c) := h.bind _
 
 theorem Pred.wf_shiftV {nv : Nat} {p : Pred} (h : p.WF nv) (k c : Nat) :
     (p.shiftV k c).WF (nv+k) := by

@@ -61,15 +61,15 @@ private theorem assumptions_true : ∀ p ∈ gamma.facts ++ phi, p.interpret Sym
 private theorem goal_false : goal.interpret SymbolModel.empty eta = false := by decide
 
 /-- 通常のgetの結果型とNoneの経路だけから、accとxsの同長は導けない。 -/
-theorem none_branch_gap : ¬Entails (gamma.facts ++ phi) goal := by
+theorem none_branch_gap : ¬Entails [] .empty [] (gamma.facts ++ phi) goal := by
  intro h
- have impossible := h.sound (ι := SymbolModel.empty) eta assumptions_true
+ have impossible := h.sound_nil (ι := SymbolModel.empty) eta assumptions_true
  rw [goal_false] at impossible
  cases impossible
 
 example (P : Program) : Ty.Annotation P C [] (.dependentFn mapFromTel) := (annotations P).1
 example (P : Program) : Ty.Annotation P C [] (.dependentFn mapTel) := (annotations P).2
-example : ¬Entails (gamma.facts ++ phi) goal := none_branch_gap
+example : ¬Entails [] .empty [] (gamma.facts ++ phi) goal := none_branch_gap
 example : phi = [.constructorIs (.var 0) "Option.None"] := rfl
 example : (resultType.shiftV 1 0).refinementPredicates =
  [(.eq (length (.var 0)) (length (.var 5)))] := rfl

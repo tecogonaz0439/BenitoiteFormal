@@ -208,7 +208,7 @@ theorem HasTypeVQ.toTerm_of_integerCarrier {P B store Q C Γ Φ v a}
 
 theorem Const.NumericRepresented.assume {c : Const} (hc : c.NumericRepresented)
     (Ξ : List Pred) : ∀ p ∈ c.type.assume,
-    Entails Ξ (p.openOptional (Val.const c).toTerm?) := by
+    Entails [] .empty [] Ξ (p.openOptional (Val.const c).toTerm?) := by
   intro p hp
   cases c <;> simp only [Const.type, Ty.assume, Ty.carrierFacts, Ty.core,
     Ty.refinementPredicates, List.append_nil, integerBounds, List.mem_cons,
@@ -248,7 +248,7 @@ theorem Const.NumericRepresented.assume {c : Const} (hc : c.NumericRepresented)
 
 theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
-    ∀ p ∈ a.assume, Entails (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
+    ∀ p ∈ a.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
   match h with
   | .V_Var hg _ =>
     intro p hp
@@ -275,7 +275,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     rcases List.mem_append.mp hr with hr | hr
     · exact hv.assume r hr
     · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails _ (s.lift.open _)
+      change Entails [] .empty [] _ (s.lift.open _)
       rw [Pred.open_lift]
       exact .hyp hs
   | .V_Refine hv hsort ht _ _ he hda hdp =>
@@ -290,7 +290,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
 
 theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
-    ∀ p ∈ a.assume, Entails (Γ.facts ++ Φ) (p.openOptional v.toTerm?) := by
+    ∀ p ∈ a.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.openOptional v.toTerm?) := by
   match h with
   | .V_Var hg _ =>
     intro p hp
@@ -316,9 +316,9 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     rcases List.mem_append.mp hr with hr | hr
     · exact hv.assume_optional r hr
     · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails _ (s.lift.openOptional _)
+      change Entails [] .empty [] _ (s.lift.openOptional _)
       simp only [Pred.openOptional, Pred.lift, predBind_comp] 
-      change Entails _ (predBind (fun i => some (.var i)) s)
+      change Entails [] .empty [] _ (predBind (fun i => some (.var i)) s)
       rw [predBind_id]
       exact .hyp hs
   | .V_Refine hv hsort ht _ _ he hda hdp =>
@@ -334,7 +334,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
 theorem HasTypeVQ.carrierFacts {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
     ∀ p ∈ a.carrierFacts,
-      Entails (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
+      Entails [] .empty [] (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
   intro p hp
   exact h.assume p (Ty.carrierFacts_subset_assume a p hp)
 

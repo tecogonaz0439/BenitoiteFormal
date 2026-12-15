@@ -108,7 +108,7 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
 theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
     (hna : a.noApp = true) (hnb : b.noApp = true)
     (hsee : dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
-    Entails [] (.dataEq a b) := by
+    Entails [] .empty [] [] (.dataEq a b) := by
   have he : predEq (.dataEq a b) (.dataEq a b) = true := (predEq_spec _ _).mpr rfl
   have hcheck : (Certificate.leaf ⟨.dataEq a b, .dataEqClosed, [a, b], []⟩).check []
       (.dataEq a b) = true := by
@@ -126,9 +126,9 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none)
     (hsee : m = none → s = .data → a.noApp = true ∧ b.noApp = true ∧
       dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
-    Entails [] (fieldRelation s cs m a b) := by
+    Entails [] .empty [] [] (fieldRelation s cs m a b) := by
   have evaluated (p : Pred) (hs : p.Sorted [] none) (he : p.evalWith (fun _ => none) = some true) :
-      Entails [] p :=
+      Entails [] .empty [] [] p :=
     .closed hs.wf_none hs (by
       rw [Pred.evalClosed, ite_eq_left ⟨hs.wf_none, hs⟩]
       exact he)

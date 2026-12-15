@@ -191,11 +191,11 @@ theorem reference_no_observed_fact (l : Nat) (tests : List PathTest) :
 
 theorem CaptureOk.reference_write_snapshot {P B σ Ψ μ R Γ Φ cap l a b v p}
     (hA : Builtins.ValueAssumptions P B) (hs : StoreOk P B σ Ψ μ)
-    (hc : CaptureOk P B Ψ R Γ Φ cap) (hp : Entails (Γ.facts ++ Φ) p)
+    (hc : CaptureOk P B Ψ R Γ Φ cap) (hp : Entails [] .empty [] (Γ.facts ++ Φ) p)
     (hl : Ψ l = some (.ref b)) (he : b.norm = a.norm) (hn : a.Normal)
     (hv : HasTypeV P B Ψ [] [] [] v a) (ha : v.Adequate σ) :
     StoreOk P B σ Ψ (μ.set l (.val v)) ∧ CaptureOk P B Ψ R Γ Φ cap ∧
-      Entails [] (predBind (valEnv cap.env).values p) :=
+      Entails [] .empty [] [] (predBind (valEnv cap.env).values p) :=
   ⟨hs.write_reference hl he hn hv ha,
     hc.store hA hs.wf (StoreTy.PreservesNormals.refl _),hc.close_entails hp⟩
 

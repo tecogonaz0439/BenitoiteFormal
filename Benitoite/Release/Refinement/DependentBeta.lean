@@ -332,7 +332,7 @@ theorem Builtins.ExternalAssumptions.received_facts
     (hrec : externalReceive P d ts vs out = some (.val v)) (σ : PathEnv)
     (ht : v.toTerm? = some t) :
     HasTypeV P B Ψ [] [] [] v a ∧ v.Ground ∧ v.Adequate σ ∧
-      ∀ p ∈ a.assume, Entails [] (p.open t) := by
+      ∀ p ∈ a.assume, Entails [] .empty [] [] (p.open t) := by
   obtain ⟨hv,hg,had⟩ := h.received_value hw hd ha hr hrec σ
   exact ⟨hv,hg,had,hv.facts ht⟩
 

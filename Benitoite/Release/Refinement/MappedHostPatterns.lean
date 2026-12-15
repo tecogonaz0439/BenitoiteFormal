@@ -231,10 +231,10 @@ theorem RangeExpr.MappedHostOnly.member_true {r : RangeExpr} (h : r.MappedHostOn
 
 /-- 判定の成り立つ範囲への所属を仮定にしても、論理は矛盾を導かない。 -/
 theorem RangeExpr.MappedHostOnly.not_refuted {r : RangeExpr} (h : r.MappedHostOnly)
-    {k : Kind} (hk : r.FitsKind k) : ¬ Entails [Pred.member k (.var 0) r] .falsity := by
+    {k : Kind} (hk : r.FitsKind k) : ¬ Entails [] .empty [] [Pred.member k (.var 0) r] .falsity := by
   intro he
   obtain ⟨t, ht⟩ := h.member_true hk
-  have hf := he.sound (ι := SymbolModel.empty) (selfModel (fun _ => none) (.checked t)) (by
+  have hf := he.sound_nil (ι := SymbolModel.empty) (selfModel (fun _ => none) (.checked t)) (by
     intro q hq
     simp only [List.mem_singleton] at hq
     subst hq
@@ -293,7 +293,7 @@ example (P : Program) (B : Builtins) (σ : PathEnv) (s : String) (t : Target) (h
     (RangeExpr.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩).MappedHostOnly ∧
       ¬ (RangeExpr.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩).Mem σ .endpoint t ∧
       ¬ (RangeExpr.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩).Mem σ .endpoint t' ∧
-      ¬ Entails [.member .endpoint (.var 0) (.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩)] .falsity ∧
+      ¬ Entails [] .empty [] [.member .endpoint (.var 0) (.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩)] .falsity ∧
       ¬ Exhaustive P (.refined (.scoped "Http.RequestIn" .endpoint (.fixed (.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩)))
         (.member .endpoint (.var 0) (.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩))) [] ∧
       HasTypeVQ P B (fun _ => none) Qempty [] [] [] (.scopePattern (.endpoint ⟨.ip mappedBlock, ⟨0, 65535⟩⟩))

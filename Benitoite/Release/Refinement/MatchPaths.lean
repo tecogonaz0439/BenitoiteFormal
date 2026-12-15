@@ -12,7 +12,7 @@ abbrev BooleanTy : Ty := .base .boolean
 theorem HasTypeArmsQ.weaken_conditions {P B Ψ Q C Γ Φ R obs arms a b e L Ξ}
     (h : HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L)
     (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF)
-    (hf : ∀ p ∈ Φ, Entails (Γ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) :
     HasTypeArmsQ P B Ψ Q C Γ Ξ R obs arms a b e L := by
   have hh := h.shift_values (k := 0) (c := 0) hA hw (StoreTy.Extends.refl _)
     ⟨rfl,by intro i a hi; simpa only [shiftIndex_zero,id_eq,Ty.shiftV_zero] using hi⟩
@@ -138,7 +138,7 @@ theorem GuardBodyTy.of_true {P B Ψ R body input a e}
       rfl
     rw [he] at hv
     have hv' := HasTypeVQ.V_Sub hv (.convert (Ty.norm_idem _)) hg'.wf hg'.sorted hg'.declared
-    have hfact : Entails [] (q.open (.boolean true)) := by
+    have hfact : Entails [] .empty [] [] (q.open (.boolean true)) := by
       apply Entails.of_conjuncts
       intro r hr
       rw [Pred.open,Pred.conjuncts_bind] at hr
@@ -146,7 +146,7 @@ theorem GuardBodyTy.of_true {P B Ψ R body input a e}
       exact hv'.facts rfl s (by
         rw [Ty.assume_refined (by simp [BooleanTy,Ty.Ordinary,Ordinary,Ty.core])]
         exact List.mem_append_right _ hs)
-    have hp : Entails [] (predBind (valEnv cap.env).values (p.open (.boolean true))) := by
+    have hp : Entails [] .empty [] [] (predBind (valEnv cap.env).values (p.open (.boolean true))) := by
       rw [predBind_open_of_some _ p (.boolean true) (.boolean true) rfl]
       exact hfact
     have hcap := hc.addEntailed (hg.open_boolean true) hp

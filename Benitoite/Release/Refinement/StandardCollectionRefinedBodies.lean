@@ -326,21 +326,21 @@ private theorem equal_chain_checked : CertificateKernel.check equal_chain_premis
 
 
 private theorem upper_entails {Ξ : List Pred} (map filter : Bool) (original xs ys output : Term)
-    (build : Entails Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.length ys)))
-    (mapped : Entails Ξ (if filter then .le (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)
+    (build : Entails [] .empty [] Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.length ys)))
+    (mapped : Entails [] .empty [] Ξ (if filter then .le (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)
       else .eq (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)))
-    (projected : Entails Ξ (.eq (StandardCollectionPrecision.length xs) (StandardCollectionPrecision.size map original))) :
-    Entails Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.size map original)) := by
+    (projected : Entails [] .empty [] Ξ (.eq (StandardCollectionPrecision.length xs) (StandardCollectionPrecision.size map original))) :
+    Entails [] .empty [] Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.size map original)) := by
   let ν : ObservationEnv := fun i => if i=0 then some (StandardCollectionPrecision.size map output)
     else if i=1 then some (StandardCollectionPrecision.length ys)
     else if i=2 then some (StandardCollectionPrecision.length xs) else some (StandardCollectionPrecision.size map original)
   cases filter
-  · exact Entails.checkedAt ν upper_map_checked (.and_intro build (.and_intro mapped projected))
-  · exact Entails.checkedAt ν upper_filter_checked (.and_intro build (.and_intro mapped projected))
+  · exact Entails.checkedAt ν (.nil _ _) (.empty _ _) upper_map_checked (.and_intro build (.and_intro mapped projected))
+  · exact Entails.checkedAt ν (.nil _ _) (.empty _ _) upper_filter_checked (.and_intro build (.and_intro mapped projected))
 
 private theorem equal_entails {Ξ : List Pred} (a b c : Term)
-    (first : Entails Ξ (.eq a b)) (second : Entails Ξ (.eq b c)) : Entails Ξ (.eq a c) := by
-  exact Entails.checkedAt (fun i => if i=0 then some a else if i=1 then some b else some c)
+    (first : Entails [] .empty [] Ξ (.eq a b)) (second : Entails [] .empty [] Ξ (.eq b c)) : Entails [] .empty [] Ξ (.eq a c) := by
+  exact Entails.checkedAt (fun i => if i=0 then some a else if i=1 then some b else some c) (.nil _ _) (.empty _ _)
     equal_chain_checked (.and_intro first second)
 
 private theorem variable_carrier {P B Ψ Q C Γ Φ i a p}
@@ -355,7 +355,8 @@ local macro "collection_carrier" : tactic => `(tactic|
 open Lean Elab Tactic in
 elab "collection_assumption" i:num a:term : tactic => do
   let target ← instantiateMVars (← (← getMainGoal).getType)
-  let args := target.getAppArgs[0]!.getAppArgs
+  -- `Entails L A S Ξ p` の仮定の列 `Ξ`（四つ目の引数）
+  let args := target.getAppArgs[3]!.getAppArgs
   let ctx := args[args.size-2]!.getAppArgs[0]!
   let facts := args[args.size-1]!
   let cs ← PrettyPrinter.delab ctx

@@ -123,7 +123,7 @@ theorem shiftMap_hideExtendMany (Γ : Ctx) (ps : List Ty) :
   exact ⟨by simpa [hideConts] using h.length, fun i a hi ho => h.lookup i a (hideConts_lookup.mpr ⟨hi, ho⟩)⟩
 
 theorem facts_extendMany (Γ : Ctx) (Φ : List Pred) (ps : List Ty) :
-    ∀ q ∈ Φ, Entails ((Γ.extendMany ps).facts ++ liftMany ps.length Φ) (q.shiftV ps.length 0) := by
+    ∀ q ∈ Φ, Entails [] .empty [] ((Γ.extendMany ps).facts ++ liftMany ps.length Φ) (q.shiftV ps.length 0) := by
   intro q hq
   apply Entails.hyp
   exact List.mem_append_right _ (by rw [liftMany_eq]; exact List.mem_map_of_mem hq)

@@ -42,7 +42,7 @@ theorem length_without_positive_rejected (P : Program) :
       Ty.refinementPredicates,Pred.conjuncts,Ctx.facts,integerBounds,
       Pred.open,predBind,Pred.lift,termBind,termBind?] at hp
     rcases hp with rfl | rfl | rfl <;> decide
-  have bad := he.sound (ι := SymbolModel.empty) η facts
+  have bad := he.sound_nil (ι := SymbolModel.empty) η facts
   have no : nonemptyPredicate.interpret SymbolModel.empty η = false := by decide
   rw [no] at bad; cases bad
 
@@ -62,7 +62,7 @@ private theorem false_annotation (P : Program) (Γ : Ctx) : Ty.Annotation P [] �
     Term.VarsIn,Ctx.Readable,Ty.HasSort,Ty.sort?,Ordinary,Ty.core,Comparison.Allowed,Ctx.declarationSelf,Ctx.extend,Ty.shiftV]
 
 private theorem return_with_not (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : List Pred)
-    (he : Entails (booleanContext.facts ++ Φ) (.not (boolCond (.var 0) true))) :
+    (he : Entails [] .empty [] (booleanContext.facts ++ Φ) (.not (boolCond (.var 0) true))) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none falseBody falseType Eff.empty [] := by
   apply HasTypeCQ.C_Return
   refine HasTypeVQ.V_Refine (a := .base .boolean) (.V_Var rfl (by intro b t e h; cases h)) rfl rfl
@@ -98,7 +98,7 @@ theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
   intro h
   have he := (h.ret_value rfl).facts (t := .var 0) rfl notTrue (by
     simp [falseType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,notTrue])
-  have bad := he.sound (ι := SymbolModel.empty) (fun _ => some (.boolean true)) (by
+  have bad := he.sound_nil (ι := SymbolModel.empty) (fun _ => some (.boolean true)) (by
     intro p hp
     simp [booleanContext,Ctx.facts,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates] at hp)
   have no : (notTrue.open (.var 0)).interpret SymbolModel.empty (fun _ => some (.boolean true)) = false := by decide
@@ -141,7 +141,7 @@ private theorem guard_annotation (P : Program) : Ty.Annotation P [] booleanConte
     Ctx.declarationSelf,Ctx.extend,Ty.shiftV]
 
 private theorem guard_return (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : List Pred) (b : Bool)
-    (h : Entails (booleanContext.facts ++ Φ) (guardPredicate.open (.boolean b))) :
+    (h : Entails [] .empty [] (booleanContext.facts ++ Φ) (guardPredicate.open (.boolean b))) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none (.ret (.const (.boolean b))) guardType Eff.empty [] :=
   .C_Return (.V_Refine (.V_Const trivial) rfl rfl (guard_annotation P).sorted.2
     (guard_annotation P).wf.2.1 h trivial (guard_annotation P).declared.2)
@@ -150,9 +150,9 @@ private theorem guard_return (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : L
 theorem guard_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeCQ P B Ψ Qempty [] booleanContext [] none guardCode guardType Eff.empty [] := by
   refine .C_If (.V_Var rfl (by intro b t e h; cases h)) rfl (guard_return P B Ψ _ false ?_) (guard_return P B Ψ _ true ?_)
-  · change Entails _ (.or (boolCond (.boolean false) false) (.not (boolCond (.var 0) true)))
+  · change Entails [] .empty [] _ (.or (boolCond (.boolean false) false) (.not (boolCond (.var 0) true)))
     exact .or_left ((CaptureOk.evaluated_fact (p := boolCond (.boolean false) false) (by decide)).weaken (by simp))
-  · change Entails _ (.or (boolCond (.boolean true) false) (.not (boolCond (.var 0) true)))
+  · change Entails [] .empty [] _ (.or (boolCond (.boolean true) false) (.not (boolCond (.var 0) true)))
     apply Entails.or_right
     simpa [booleanContext,Ctx.facts,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates]
       using Entails.and_right PreparedLeafExamples.false_side
@@ -162,8 +162,8 @@ theorem guard_body_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeCQ P B Ψ Qempty [] booleanContext [guardPredicate.open (.boolean true)]
       none falseBody falseType Eff.empty [] := by
   apply return_with_not
-  change Entails _ (.not (boolCond (.var 0) true))
-  have hor : Entails (booleanContext.facts ++ [guardPredicate.open (.boolean true)])
+  change Entails [] .empty [] _ (.not (boolCond (.var 0) true))
+  have hor : Entails [] .empty [] (booleanContext.facts ++ [guardPredicate.open (.boolean true)])
       (.or (boolCond (.boolean true) false) (.not (boolCond (.var 0) true))) :=
     .hyp (by simp [guardPredicate,Pred.open,predBind,boolCond,termBind,termBind?])
   apply Entails.or_elim hor
@@ -234,17 +234,17 @@ example : (boolCond (.var 0) true).evalWith (fun _ => none) = none ∧
 
 /-- 左が偽だったという事実は、到達しない右辺を真にしない。 -/
 theorem unreachable_right_rejected :
-    ¬ Entails [boolCond (.var 0) false] (boolCond (.var 1) true) := by
+    ¬ Entails [] .empty [] [boolCond (.var 0) false] (boolCond (.var 1) true) := by
   intro h
-  have bad := h.sound (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
+  have bad := h.sound_nil (ι := SymbolModel.empty) (fun _ => some (.boolean false)) (by
     intro p hp; cases List.mem_singleton.mp hp; decide)
   have no : (boolCond (.var 1) true).interpret SymbolModel.empty (fun _ => some (.boolean false)) = false := by decide
   rw [no] at bad; cases bad
 
-example : Entails [boolCond (.var 0) false]
+example : Entails [] .empty [] [boolCond (.var 0) false]
     (.or (.not (boolCond (.var 0) true)) (boolCond (.var 1) true)) :=
   .or_left (.and_right PreparedLeafExamples.false_side)
-example : ¬ Entails [boolCond (.var 0) false] (boolCond (.var 1) true) := unreachable_right_rejected
+example : ¬ Entails [] .empty [] [boolCond (.var 0) false] (boolCond (.var 1) true) := unreachable_right_rejected
 
 
 private def booleanCapture (b : Bool) : Capture := Capture.empty.extend (.const (.boolean b))

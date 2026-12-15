@@ -427,14 +427,14 @@ theorem case_V_Refine :
       v.toTerm? = some t →
         Pred.Sorted Γ (some a) p →
           Pred.WF (List.length Γ + 1) p →
-            Entails (Γ.facts ++ Φ) (p.open t) →
+            Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) →
               Ty.Declared P C Γ a →
                 Pred.Declared P C Γ (some a) p → VGoal P B Ψ Q C Γ Φ v a → VGoal P B Ψ Q C Γ Φ v (a.refined p) := by
   intro Ψ Q C Γ Φ v a t p sort hv has ht hs hw he hda hdp ih C0 C1 us fs Q' hC hf hi hc hq
   subst C
   have hm := Transport.types Γ Φ (typeEnvAt C1.length us fs) rfl
     (typeEnvAt_ordinary _ _ _ hi.typeKinds.ordinary)
-  have ent : Entails ((Γ.bindTypes (typeEnvAt C1.length us fs)).facts ++ Φ) (p.open t) := by
+  have ent : Entails [] .empty [] ((Γ.bindTypes (typeEnvAt C1.length us fs)).facts ++ Φ) (p.open t) := by
     simpa only [typeEnvAt, predBind_id] using hm.entails he
   have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Refine (ih rfl hf hi hc hq)
     (Ty.hasSort_bind has _) (by simpa only [Val.toTerm_substTyAt] using ht)
@@ -1014,7 +1014,7 @@ theorem case_Capture_mk :
             (∀ (ov : Option Val), ov ∈ cap.values → ∀ (v : Val), ov = some v → v.Ground) →
               (∀ (i : Nat) (a : Ty),
                   Γ[i]? = some (some a) → ImageOk P B Ψ Benitoite.Release.Qempty [] [] [] R cap.env i a) →
-                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] (predBind (valEnv cap.env).values p)) →
+                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) →
                   (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → True) → CaptureOk P B Ψ R Γ Φ cap := by
   intros
   apply CaptureOk.mk <;> assumption

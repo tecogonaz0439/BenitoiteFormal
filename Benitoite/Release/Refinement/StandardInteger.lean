@@ -444,7 +444,7 @@ theorem integerDelta_binary_facts {P : Program} (valid : P.VarianceValid) (B : B
       some (.val (.const (embedConst (IntegerValue.toConst k v)))) ∧
     HasTypeVQ P B Ψ Qempty [] [] [] (.const (embedConst (IntegerValue.toConst k v)))
       (embedConst (IntegerValue.toConst k v)).type ∧
-    Entails [] (NormalResultLeaves.leaf op a.toInt b.toInt v.toInt).predicate := by
+    Entails [] .empty [] [] (NormalResultLeaves.leaf op a.toInt b.toInt v.toInt).predicate := by
   obtain ⟨reply,_,_,_⟩ := integerBinary_reply k op a b v supported h
   exact ⟨(integerDelta_binary k op a b supported).trans (congrArg some reply),
     integer_result_typed P B Ψ Qempty [] [] [] k v,
@@ -491,7 +491,7 @@ example {P : Program} (valid : P.VarianceValid) (B : Builtins) (Ψ : StoreTy)
     (k : IntKind) (op : WidthBinary) (a b v : IntegerValue k)
     (supported : op = .add ∨ op = .sub ∨ op = .mul)
     (h : op.apply k a b = .normal (.ofInteger k v)) :
-    Entails [] (NormalResultLeaves.leaf op a.toInt b.toInt v.toInt).predicate :=
+    Entails [] .empty [] [] (NormalResultLeaves.leaf op a.toInt b.toInt v.toInt).predicate :=
   (integerDelta_binary_facts valid B Ψ k op a b v supported h).2.2
 
 example (k : IntKind) (signed : k.min < 0) (a v : IntegerValue k)

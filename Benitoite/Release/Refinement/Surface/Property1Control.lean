@@ -14,7 +14,7 @@ variable {P : Refinement.Program} {B : Builtins} {Q : NoFailCtx} {C : TypeCtx}
 /-- 元の文脈の計算を、一つ束縛を加えた文脈へ移す。事実は束縛の下で導ける。 -/
 theorem shift_one {Γ Φ Φ' R L m b ε a} (hA : Builtins.ValueAssumptions P B)
     (h : HasTypeCQ P B StoreTy.empty Q C Γ Φ R m b ε L)
-    (hf : ∀ q ∈ Φ, Entails ((Γ.extend a).facts ++ Φ') (q.shiftV 1 0)) :
+    (hf : ∀ q ∈ Φ, Entails [] .empty [] ((Γ.extend a).facts ++ Φ') (q.shiftV 1 0)) :
     HasTypeCQ P B StoreTy.empty Q C (Γ.extend a) Φ' (R.map (Ty.shiftV 1 0)) (m.rename (· + 1))
       (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 L) := by
   have hm : FullShiftMap 1 0 Γ (Γ.extend a) := by simpa only [bindParams_single, List.length_cons, List.length_nil, Nat.zero_add] using FullShiftMap.outer Γ [a]
@@ -23,7 +23,7 @@ theorem shift_one {Γ Φ Φ' R L m b ε a} (hA : Builtins.ValueAssumptions P B)
 
 /-- 同じ事実の列は、一つ束縛を加えた文脈でも導ける。 -/
 theorem facts_lift (Γ : Ctx) (Φ : List Pred) (a : Ty) (Ξ : List Pred) :
-    ∀ q ∈ Φ, Entails ((Γ.extend a).facts ++ Ξ ++ Φ.map Pred.lift) (q.shiftV 1 0) := by
+    ∀ q ∈ Φ, Entails [] .empty [] ((Γ.extend a).facts ++ Ξ ++ Φ.map Pred.lift) (q.shiftV 1 0) := by
   intro q hq
   have h := Entails.under_params (Γ := Γ) (Φ := Φ) (Entails.hyp (List.mem_append_right _ hq)) [a]
   simp only [bindParams_single, List.length_cons, List.length_nil, Nat.zero_add, liftMany_one] at h
@@ -35,7 +35,7 @@ theorem facts_lift (Γ : Ctx) (Φ : List Pred) (a : Ty) (Ξ : List Pred) :
 
 /-- 同前。条件の値の真偽の事実を一つ加えた文脈でも、元の事実の列は導ける（and の偽の枝の false）。 -/
 theorem facts_lift_cond (Γ : Ctx) (Φ : List Pred) (a : Ty) (b : Bool) :
-    ∀ q ∈ Φ, Entails ((Γ.extend a).facts ++ boolCond (.var 0) b :: Φ.map Pred.lift) (q.shiftV 1 0) := by
+    ∀ q ∈ Φ, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) b :: Φ.map Pred.lift) (q.shiftV 1 0) := by
   simpa only [List.append_assoc, List.singleton_append] using facts_lift Γ Φ a [boolCond (.var 0) b]
 
 /-- 条件の計算を束縛し、その値で分岐する。枝は条件の値を束縛した文脈で型付ける。 -/
@@ -65,14 +65,14 @@ theorem pred_open_shiftV_zero (p : Pred) (t : Term) : (p.shiftV 1 0).open t = p 
 
 /-- 単位値は、事実の列から導ける自己を読まない q の篩付きの `Unit` を持つ（else なしの if の偽の枝）。 -/
 theorem unit_refined {Γ Φ R L q ε} (ha : Ty.Annotation P C Γ (.refined (.base .unit) (q.shiftV 1 0)))
-    (hq : Entails (Γ.facts ++ Φ) q) :
+    (hq : Entails [] .empty [] (Γ.facts ++ Φ) q) :
     HasTypeCQ P B StoreTy.empty Q C Γ Φ R (.ret (.const .unit)) (.refined (.base .unit) (q.shiftV 1 0)) ε L :=
   .C_Eff (.C_Return (.V_Refine (sort := .unit) (.V_Const trivial) rfl rfl ha.sorted.2 ha.wf.2.1
     (by rw [pred_open_shiftV_zero]; exact hq) ha.declared.1 ha.declared.2)) (Eff.covers_empty _ _ _)
 
 /-- `Unit{u | q}` の値を束縛した文脈では、q と外側の事実から導ける事実の列が後ろの文の事実として導ける。 -/
-theorem seq_facts {Γ : Ctx} {Φ Φ' : List Pred} {q : Pred} (hf : ∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r) :
-    ∀ r ∈ Φ', Entails ((Γ.extend (.refined (.base .unit) (q.shiftV 1 0))).facts ++ Φ.map Pred.lift)
+theorem seq_facts {Γ : Ctx} {Φ Φ' : List Pred} {q : Pred} (hf : ∀ r ∈ Φ', Entails [] .empty [] (Γ.facts ++ q :: Φ) r) :
+    ∀ r ∈ Φ', Entails [] .empty [] ((Γ.extend (.refined (.base .unit) (q.shiftV 1 0))).facts ++ Φ.map Pred.lift)
       (r.shiftV 1 0) := by
   intro r hr
   have h := Entails.under_params (hf r hr) [.refined (.base .unit) (q.shiftV 1 0)]

@@ -33,10 +33,10 @@ inductive Ty.LeQ (P : Program) : Ctx → List Pred → Ty → Ty → Prop where
   | lazy {Γ Φ} {a b} : Ty.LeQ P Γ Φ a b → Ty.LeQ P Γ Φ (.lazy a) (.lazy b)
   | map_value {Γ Φ} {k k' a b} : k = k' → Ty.LeQ P Γ Φ a b → Ty.LeQ P Γ Φ (.map k a) (.map k' b)
   | forget {Γ Φ} {a p} : Ty.LeQ P Γ Φ (.refined a p) a
-  | introduce {Γ Φ} {a p} : p.Sorted Γ (some a) → Entails (assumptions Γ Φ a) p →
+  | introduce {Γ Φ} {a p} : p.Sorted Γ (some a) → Entails [] .empty [] (assumptions Γ Φ a) p →
       Ty.LeQ P Γ Φ a (.refined a p)
   | refine {Γ Φ} {a b p q} : Ty.LeQ P Γ Φ a b → p.Sorted Γ (some a) → q.Sorted Γ (some b) →
-      Entails (p :: assumptions Γ Φ a) q → Ty.LeQ P Γ Φ (.refined a p) (.refined b q)
+      Entails [] .empty [] (p :: assumptions Γ Φ a) q → Ty.LeQ P Γ Φ (.refined a p) (.refined b q)
 
   | dependentFn {Γ Φ t u} : TelClosure P Γ Φ t u → Ty.LeQ P Γ Φ (.dependentFn t) (.dependentFn u)
   | scoped {Γ Φ o k inner outer} : RangeIx.Covers outer inner →
@@ -116,7 +116,7 @@ theorem Ty.LeQ.notContCore {P : Program} {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) : 
 
 /-- 部分型の導出で、行き先の各最外の事実を元の事実から導く。 -/
 theorem Ty.LeQ.assume {P : Program} {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
-    ∀ q ∈ b.assume, Entails (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
+    ∀ q ∈ b.assume, Entails [] .empty [] (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
   match h with
   | .refl => intro q hq; exact .hyp (List.mem_append_left _ hq)
   | .convert he =>
@@ -154,13 +154,13 @@ theorem Ty.LeQ.assume {P : Program} {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
       have hsb : (Ty.refined b q).assume = b.assume ++ q.conjuncts :=
         Ty.assume_refined hob q
       have liftOld : ∀ r ∈ assumptions Γ Φ a,
-          Entails (assumptions Γ Φ (.refined a p)) r := by
+          Entails [] .empty [] (assumptions Γ Φ (.refined a p)) r := by
         intro r hr
         simp only [assumptions, hsa] at *
         rcases List.mem_append.mp hr with hr | hr
         · exact .hyp (List.mem_append_left _ (List.mem_append_left _ hr))
         · exact .hyp (List.mem_append_right _ hr)
-      have hp' : Entails (assumptions Γ Φ (.refined a p)) _ := hp.cut (by
+      have hp' : Entails [] .empty [] (assumptions Γ Φ (.refined a p)) _ := hp.cut (by
         intro r hr
         simp only [assumptions, hsa] at *
         rcases List.mem_cons.mp hr with rfl | hr

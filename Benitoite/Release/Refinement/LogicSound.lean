@@ -3,7 +3,9 @@ import Benitoite.Release.Refinement.FieldAtomSound
 
 namespace Benitoite.Release.Refinement
 
-theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
+/-- 導出の各規則の健全性。前提の `ι`・`η` の条件を使わない規則だけを持つ今の論理では、全ての `ι`・`η` で
+述べられる。 -/
+private theorem Entails.sound_all {L A S} {Φ : List Pred} {p : Pred} (h : Entails L A S Φ p) :
     ∀ η : ObservationEnvModel, (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true := by
   induction h with
   | hyp h => exact fun _ hm => hm _ h
@@ -57,8 +59,22 @@ theorem Entails.sound {Φ : List Pred} {p : Pred} (h : Entails Φ p) :
   | fieldAtom atom _ _ ih₁ ih₂ =>
     intro η hm
     exact (atom.sound η (ih₁ η hm)).symm.trans (ih₂ η hm)
-  | checkedAt ν hc _ ih =>
+  | checkedAt ν _ _ hc _ ih =>
     intro η hm
     exact CertificateKernel.implication_sound_at hc ν η (ih η hm)
+
+/-- 導出の健全性。定義の表が整礎で、使える記号の結果の篩が標準のモデルで成り立つとき、標準のモデルと一致する
+全ての記号の意味と、sort の表に合う全ての環境で、仮定が真なら結論も真である。 -/
+theorem Entails.sound {L A S Φ p} (_hL : L.WellFounded) (_hA : L.ResultsHold A.allowed)
+    (h : Entails L A S Φ p) :
+    ∀ ι : SymbolModel, ι.Standard L → ∀ η : ObservationEnvModel, η.WellSorted ι S →
+      (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
+  fun _ _ η _ hm => h.sound_all η hm
+
+/-- 定義の表が空で、sort の表が空の導出の健全性（今の論理の全ての導出）。 -/
+theorem Entails.sound_nil {A Φ p} (h : Entails [] A [] Φ p) :
+    ∀ η : ObservationEnvModel, (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
+  fun η hm => h.sound LogicDefs.wellFounded_nil (LogicDefs.resultsHold_nil _) ι (SymbolModel.standard_nil ι) η
+    (ObservationEnvModel.wellSorted_nil ι η) hm
 
 end Benitoite.Release.Refinement

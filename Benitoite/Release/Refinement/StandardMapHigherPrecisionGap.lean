@@ -42,7 +42,7 @@ def scalarGoal : Pred := .eq (.var 3) (.var 0)
 private def countermodel : ObservationEnvModel := fun i => some (.integer (if i=3 then 1 else 2))
 
 /-- 長さ・大きさだけの中間契約から、Map.mapの等式は導けない。 -/
-theorem scalar_contract_gap : ¬ Entails scalarFacts scalarGoal := by
+theorem scalar_contract_gap : ¬ Entails [] .empty [] scalarFacts scalarGoal := by
   intro h
   have valid : ∀ p ∈ scalarFacts, p.interpret SymbolModel.empty countermodel = true := by
     intro p hp
@@ -56,13 +56,13 @@ theorem scalar_contract_gap : ¬ Entails scalarFacts scalarGoal := by
     · rfl
     cases List.mem_singleton.mp hp
     rfl
-  have bad := Entails.sound (ι := SymbolModel.empty) h countermodel valid
+  have bad := Entails.sound_nil (ι := SymbolModel.empty) h countermodel valid
   change false = true at bad
   cases bad
 
 /-- 全体の反例ではなく、汎用fromListの等式とスカラー契約の経路を退ける。 -/
 example : duplicate.length = distinct.length ∧
-    ¬ Entails scalarFacts scalarGoal := ⟨same_input_length,scalar_contract_gap⟩
+    ¬ Entails [] .empty [] scalarFacts scalarGoal := ⟨same_input_length,scalar_contract_gap⟩
 
 end
 end Benitoite.Release.Refinement.StandardMapHigherPrecisionGap

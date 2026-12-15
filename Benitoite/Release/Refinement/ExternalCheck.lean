@@ -20,7 +20,7 @@ def Outcome.Typed (P : Program) (B : Builtins) (Ψ : StoreTy) (out : Outcome) (a
 
 
 theorem Pred.closedTrue_entails {p : Pred} (h : p.closedTrue = true) :
-    p.WF 0 ∧ p.Sorted [] none ∧ Entails [] p := by
+    p.WF 0 ∧ p.Sorted [] none ∧ Entails [] .empty [] [] p := by
   have he : p.evalClosed = some true := by simpa [Pred.closedTrue] using h
   unfold Pred.evalClosed at he
   split at he

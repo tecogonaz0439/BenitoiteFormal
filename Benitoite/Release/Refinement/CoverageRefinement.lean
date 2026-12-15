@@ -32,9 +32,9 @@ theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
     {a b : Ty} {p q : Pred} {η : ObservationEnvModel} {v : Val}
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
-    (entails : Entails (p :: assumptions Γ Φ a) q) : ValueMeaning P η (.refined b q) v := by
+    (entails : Entails [] .empty [] (p :: assumptions Γ Φ a) q) : ValueMeaning P η (.refined b q) v := by
   obtain ⟨ha,hp⟩ := ValueMeaning.refined_iff.mp source
-  have hq := entails.sound (selfModel η v) (by
+  have hq := entails.sound_nil (selfModel η v) (by
     intro r hr
     rcases List.mem_cons.mp hr with rfl | hr
     · exact hp
@@ -48,7 +48,7 @@ theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
 theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (typed : HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p))
     (sub : Ty.LeQ P Γ Φ a b) (ps : p.Sorted Γ (some a)) (qs : q.Sorted Γ (some b))
-    (entails : Entails (p :: assumptions Γ Φ a) q)
+    (entails : Entails [] .empty [] (p :: assumptions Γ Φ a) q)
     (annotation : Ty.Annotation P C Γ (.refined b q))
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true) :
@@ -210,7 +210,7 @@ theorem HasTypeVQ.nonempty_from_entails {P B Ψ Q C Γ Φ T v t}
     (ha : Ty.Annotation P C Γ (.list T))
     (hp : nonemptyPredicate.Sorted Γ (some (.list T)))
     (hd : nonemptyPredicate.Declared P C Γ (some (.list T)))
-    (he : Entails (Γ.facts ++ Φ) (nonemptyPredicate.open t)) :
+    (he : Entails [] .empty [] (Γ.facts ++ Φ) (nonemptyPredicate.open t)) :
     HasTypeVQ P B Ψ Q C Γ Φ v (nonemptyType T) ∧ Exhaustive P (nonemptyType T) [headRestPattern] :=
   ⟨.V_Refine hv rfl ht hp (Pred.wf_of_sorted hp) he ha.declared hd,nonempty_exhaustive P T⟩
 

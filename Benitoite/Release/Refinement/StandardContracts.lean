@@ -66,7 +66,7 @@ theorem normal_reply_facts {P B Ψ b sg ts es rs ws a e out v t}
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some out)
     (hv : out = .val v) (ht : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] (r.open t) := by
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := by
   obtain ⟨o, ho, _, typed, _⟩ := hB.delta_typed Ψ b sg ts es rs ws a e hs hk args
   cases Option.some.inj (hd.symm.trans ho)
   subst out
@@ -79,7 +79,7 @@ theorem normal_reply_facts_at {P B Ψ b sg ts es rs ws a e v t}
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t)
     (ν : ObservationEnv) :
-    ∀ r ∈ a.assume, Entails [] (predBind ν (r.open t)) := by
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (predBind ν (r.open t)) := by
   intro r hr
   simpa only [List.map_nil] using (normal_reply_facts hB hs hk args hd rfl ht r hr).bind ν
 
@@ -88,7 +88,7 @@ example {P B Ψ b sg ts es rs ws a e}
     (hB : B.CoreAssumptions P) (hs : B.sig b = some sg) (hk : sg.kind = .pure)
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some (.val (.const (.integer ⟨7,by decide⟩)))) :
-    ∀ r ∈ a.assume, Entails []
+    ∀ r ∈ a.assume, Entails [] .empty [] []
       (predBind (fun i => some (.add (.var i) (.integer 1))) (r.open (.integer 7))) :=
   normal_reply_facts_at hB hs hk args hd rfl _
 

@@ -7,14 +7,14 @@ import Benitoite.Release.Refinement.LogicSound
 namespace Benitoite.Release.Refinement
 noncomputable section
 
-theorem PreparedLeaf.entails {l : PreparedLeaf} (h : l.check = true) : Entails Φ l.predicate := by
+theorem PreparedLeaf.entails {l : PreparedLeaf} (h : l.check = true) : Entails [] .empty [] Φ l.predicate := by
   have hc : l.predicate.closedTrue = true := by
     simp only [PreparedLeaf.check, Bool.and_eq_true] at h; exact h.1
   exact (Pred.closedTrue_entails hc).2.2.weaken (by simp)
 
 /-- 機械評価が成功した葉は、全域モデルでも真となる。 -/
 theorem PreparedLeaf.machine_exact {l : PreparedLeaf} (h : l.check = true) (η : ObservationEnvModel) :
-    l.predicate.interpret ι η = true := (l.entails (Φ := []) h).sound η (by simp)
+    l.predicate.interpret ι η = true := (l.entails (Φ := []) h).sound_nil η (by simp)
 
 /-- 閉じた葉は任意の値置換で変わらない。 -/
 theorem PreparedLeaf.stable {l : PreparedLeaf} (h : l.check = true) (ν : ObservationEnv) :
@@ -37,7 +37,7 @@ def Certificate.checkSorted (Γ : Ctx) (Φ : List Pred) (goal : Pred) (c : Certi
   decide (goal.Sorted Γ none ∧ ∀ p ∈ Φ, p.Sorted Γ none) && c.check Φ goal
 
 theorem Certificate.checkSorted_sound {Γ Φ goal c} (h : Certificate.checkSorted Γ Φ goal c = true) :
-    goal.Sorted Γ none ∧ (∀ p ∈ Φ, p.Sorted Γ none) ∧ Entails Φ goal := by
+    goal.Sorted Γ none ∧ (∀ p ∈ Φ, p.Sorted Γ none) ∧ Entails [] .empty [] Φ goal := by
   simp only [checkSorted,Bool.and_eq_true,decide_eq_true_eq] at h
   exact ⟨h.1.1,h.1.2,Certificate.sound h.2⟩
 
@@ -84,7 +84,7 @@ theorem Certificate.checkIn_sound {P C Γ Φ goal c}
     KeyTable.checkIn P C Γ (c.keys (Pred.ofConjuncts Φ) goal) = true ∧
       goal.Sorted Γ none ∧ goal.Declared P C Γ none ∧
       (∀ p ∈ Φ, p.Sorted Γ none ∧ p.Declared P C Γ none) ∧
-      c.AdmissibleIn P C Γ Φ goal ∧ Entails Φ goal := by
+      c.AdmissibleIn P C Γ Φ goal ∧ Entails [] .empty [] Φ goal := by
   classical
   simp only [Certificate.checkIn, Bool.and_eq_true, decide_eq_true_eq] at h
   exact ⟨h.1.2,h.2.1,h.2.2.1,h.2.2.2.1,h.2.2.2.2,Certificate.sound h.1.1⟩

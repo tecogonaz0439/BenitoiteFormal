@@ -123,8 +123,8 @@ theorem FactsWF.extendNone {P C Γ Φ} (h : FactsWF P C Γ Φ) :
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
   exact Pred.WellFormed.shift (ShiftMap.outerValue Γ none) (h q hq)
 
-theorem Ctx.facts_entails_extend {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails (Γ.facts ++ Φ) p) (a : Ty) :
-    Entails ((Γ.extend a).facts ++ Φ.map Pred.lift) p.lift := by
+theorem Ctx.facts_entails_extend {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) (a : Ty) :
+    Entails [] .empty [] ((Γ.extend a).facts ++ Φ.map Pred.lift) p.lift := by
   apply (h.bind (fun i => some (.var (i+1)))).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -132,8 +132,8 @@ theorem Ctx.facts_entails_extend {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Ent
   · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r, hr, rfl⟩))
   · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
 
-theorem Ctx.facts_entails_extendNone {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails (Γ.facts ++ Φ) p) :
-    Entails (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
+theorem Ctx.facts_entails_extendNone {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) :
+    Entails [] .empty [] (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
   apply (h.bind (fun i => some (.var (i+1)))).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
@@ -164,10 +164,10 @@ theorem Capture.bind_extend_assume (cap : Capture) (v : Val) (p : Pred) :
       exact (termBind_shift_open _ t).symm
 
 theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture} {a : Ty} {v : Val}
-    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] (predBind (valEnv cap.env).values p))
+    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p))
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
     ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] (predBind (valEnv (cap.extend v).env).values p) := by
+      Entails [] .empty [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q, hq, rfl⟩
@@ -182,7 +182,7 @@ theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture
 theorem CaptureOk.facts_extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ cap)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
     ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] (predBind (valEnv (cap.extend v).env).values p) := by
+      Entails [] .empty [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   cases h with
   | mk _ _ _ _ _ _ _ hf => exact Capture.facts_extend hf hv
 

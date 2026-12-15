@@ -293,10 +293,10 @@ private def arithmeticCertificate : Certificate := .refute (.consume (.consume (
  (.cases
   (.consume (.derive (.combine [(1,1),(2,1)] ⟨[0,0,0,0],-1⟩) (.closeLinear 3)))
   (.consume (.derive (.combine [(0,1),(2,1)] ⟨[0,0,0,0],-1⟩) (.closeLinear 3))))))))
-private theorem tail_arithmetic (x y : Term) : Entails
+private theorem tail_arithmetic (x y : Term) : Entails [] .empty []
  [.eq x (.add (.add y (.neg (.integer 1))) (.neg (.integer 0)))]
  (.eq x (.add y (.integer (-1)))) := by
- have h : Entails [arithmeticPremise] arithmeticGoal :=
+ have h : Entails [] .empty [] [arithmeticPremise] arithmeticGoal :=
   Entails.checked (c:=arithmeticCertificate) (by decide) (.hyp List.mem_cons_self)
  simpa [arithmeticPremise,arithmeticGoal,predBind,termBind,termBind?] using
   h.bind (fun i => if i=0 then some x else some y)

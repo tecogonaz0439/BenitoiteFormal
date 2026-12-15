@@ -480,7 +480,7 @@ theorem HasTypeVQ.inv_list_core {P B Ψ Q C Γ Φ v T vs}
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ConstOK B (.integer ⟨5,by decide⟩) ∧
     monthType.norm.core = .base .integer ∧
-    ∀ p ∈ monthType.assume, Entails [] (p.open (.integer 5)) := by
+    ∀ p ∈ monthType.assume, Entails [] .empty [] [] (p.open (.integer 5)) := by
   have h := TypedMeaningExamples.month_typed P B Ψ
   exact ⟨(h.inv_const rfl).1,(h.inv_const rfl).2,h.facts rfl⟩
 
@@ -497,7 +497,7 @@ private theorem whole_type_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) 
   have mem : Pred.le (.integer 1) (.var 0) ∈ monthType.assume := by
     simp [monthType,monthPredicate,Ty.assume,Ty.core,Ty.carrierFacts,
       Ty.refinementPredicates,Pred.conjuncts]
-  have unsound := Entails.sound (ι := SymbolModel.empty) (z.subtype_facts le rfl _ mem) (fun _ => none) (by simp [Ctx.facts])
+  have unsound := Entails.sound_nil (ι := SymbolModel.empty) (z.subtype_facts le rfl _ mem) (fun _ => none) (by simp [Ctx.facts])
   revert unsound
   decide
 

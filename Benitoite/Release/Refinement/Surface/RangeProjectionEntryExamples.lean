@@ -238,7 +238,7 @@ theorem agreement_checked :
 
 /-- 9行のそれぞれで、契約の結果の篩と引数の篩から、結果の観測と写した項の観測の等号が従う（処理系が篩の中の
 `Range.NAME(c)` を欄の項に置き換えることの、契約の上の根拠）。 -/
-theorem agreement {row : ProjectionRow} (h : row ∈ rows) : Entails row.agreementPremises row.agreementGoal :=
+theorem agreement {row : ProjectionRow} (h : row ∈ rows) : Entails [] .empty [] row.agreementPremises row.agreementGoal :=
   Certificate.sound (List.all_eq_true.mp agreement_checked row h)
 
 /-- 形 E（等号・直接）: 整数の行は `function v(c: T) -> Integer{r | r = Range.NAME(c)}`（`strict` なら

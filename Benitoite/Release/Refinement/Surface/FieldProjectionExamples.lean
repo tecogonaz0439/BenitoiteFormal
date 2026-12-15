@@ -20,7 +20,7 @@ private theorem project {a : Ty} {cs : List ConName} {p q : Pred}
     (hs : (accessorPred "Box" (box a) 0 cs).Sorted [some (.refined (.data "Box" []) p)]
       (some (accessorBase (box a) 0)))
     (hq : q.Sorted [some (.refined (.data "Box" []) p)] (some (accessorBase (box a) 0)))
-    (transfer : Entails [accessorPred "Box" (box a) 0 cs, Pred.lift (p.open (.var 0))] q) :
+    (transfer : Entails [] .empty [] [accessorPred "Box" (box a) 0 cs, Pred.lift (p.open (.var 0))] q) :
     Projection a cs p q := by
   intro P
   unfold accessorRet
@@ -39,7 +39,7 @@ private theorem project {a : Ty} {cs : List ConName} {p q : Pred}
     simp [Ctx.facts, Ty.assume, Ty.core, Ty.carrierFacts, Ty.refinementPredicates, atom]
 
 private theorem integer_transfer (a b : Term) :
-    Entails [.eq a b, .eq b (.integer 7)] (.eq a (.integer 7)) := by
+    Entails [] .empty [] [.eq a b, .eq b (.integer 7)] (.eq a (.integer 7)) := by
   have h := EqProof.substitute_entails
     (Φ := [.eq a b, .eq b (.integer 7)])
     (p := .eq (.var 0) (.integer 7)) (t := b) (u := a) (mode := .integer)
@@ -47,18 +47,18 @@ private theorem integer_transfer (a b : Term) :
     (by simp [EqProof.checkRaw,termEq_spec])
     (by decide) (by simpa [Pred.open, predBind, termBind, termBind?] using
       (Entails.hyp (List.mem_cons_of_mem _ List.mem_cons_self) :
-        Entails [.eq a b,.eq b (.integer 7)] (.eq b (.integer 7))))
+        Entails [] .empty [] [.eq a b,.eq b (.integer 7)] (.eq b (.integer 7))))
   simpa [Pred.open, predBind, termBind, termBind?] using h
 
 private theorem implication_elim {Φ : List Pred} {p q : Pred}
-    (hi : Entails Φ (BuiltinSchema.implies p q)) (hp : Entails Φ p) : Entails Φ q := by
+    (hi : Entails [] .empty [] Φ (BuiltinSchema.implies p q)) (hp : Entails [] .empty [] Φ p) : Entails [] .empty [] Φ q := by
   apply Entails.or_elim hi
   · exact .false_elim (.not_elim (hp.weaken (fun _ => List.mem_cons_of_mem _)) (.hyp List.mem_cons_self))
   · exact .hyp List.mem_cons_self
 
 private theorem scalar_transfer {s : «Sort»}
     (hs : s ∈ orderedScalarSorts ∨ s ∈ equalityScalarSorts) (a b c : Term) :
-    Entails [.compare s .eq a b, .compare s .eq b c] (.compare s .eq a c) := by
+    Entails [] .empty [] [.compare s .eq a b, .compare s .eq b c] (.compare s .eq a c) := by
   have hm : BuiltinSchema.scalarOrder s .eqTrans a b c ∈ BuiltinSchema.candidates .scalarOrder [a,b,c] := by
     rcases hs with hs | hs
     · apply List.mem_append_left
@@ -74,7 +74,7 @@ private theorem scalar_transfer {s : «Sort»}
     (.hyp (List.mem_cons_of_mem _ List.mem_cons_self)))
 
 private theorem float_transfer (w : FloatWidth) (c : FloatClass) (a b : Term) :
-    Entails [floatFieldRelation w a b, .floatClass w c b] (.floatClass w c a) := by
+    Entails [] .empty [] [floatFieldRelation w a b, .floatClass w c b] (.floatClass w c a) := by
   apply Entails.fieldAtom (.reverse (.floatClass (cs := []) w c))
   · cases w <;> exact .hyp List.mem_cons_self
   · exact .hyp (List.mem_cons_of_mem _ List.mem_cons_self)
@@ -191,13 +191,13 @@ theorem unit_projection :
 private theorem measurement_transfer {a : Ty} {s : «Sort»} {m : Measure}
     (hm : Pred.eq (.measure m (.var 0)) (.measure m (field s (.var 1))) ∈
       (accessorPred "Box" (box a) 0).conjuncts) :
-    Entails [accessorPred "Box" (box a) 0,
+    Entails [] .empty [] [accessorPred "Box" (box a) 0,
       Pred.lift ((Pred.eq (.measure m (field s (.var 0))) (.integer 7)).open (.var 0))]
       (.eq (.measure m (.var 0)) (.integer 7)) := by
   apply (integer_transfer (.measure m (.var 0)) (.measure m (field s (.var 1)))).cut
   intro r hr
   rcases List.mem_cons.mp hr with rfl | hr
-  · exact (show Entails _ (accessorPred "Box" (box a) 0) from .hyp List.mem_cons_self).conjuncts _ hm
+  · exact (show Entails [] .empty [] _ (accessorPred "Box" (box a) 0) from .hyp List.mem_cons_self).conjuncts _ hm
   · cases List.mem_singleton.mp hr
     exact .hyp (List.mem_cons_of_mem _ List.mem_cons_self)
 
@@ -321,7 +321,7 @@ theorem unit_result_rejects_constructor :
 theorem partial_map_measure :
     let a : Term := .mapValue [none] [some .unitValue]
     let b : Term := field .map (.dataValue "Box" [some a])
-    Entails [] (.eq (.measure .mapSize a) (.measure .mapSize b)) ∧
+    Entails [] .empty [] [] (.eq (.measure .mapSize a) (.measure .mapSize b)) ∧
       (Pred.eq (.measure .mapSize a) (.measure .mapSize b)).evalClosed = none := by
   constructor
   · exact .measured (o := .mapValue [none] [some .unitValue]) (by trivial) (by trivial)

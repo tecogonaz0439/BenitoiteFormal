@@ -10,7 +10,7 @@ noncomputable section
 def widthCtx : Ctx := [some (.base .integer8)]
 def upper : Pred := .le (.var 0) (.integer 127)
 
-theorem width_upper : Entails widthCtx.facts upper :=
+theorem width_upper : Entails [] .empty [] widthCtx.facts upper :=
   .hyp (Ctx.mem_facts.mpr ⟨0,.base .integer8,upper,rfl,by simp [upper,
     Ty.assume,Ty.carrierFacts,Ty.core,Ty.refinementPredicates,integerBounds],rfl⟩)
 
@@ -20,16 +20,16 @@ def explicitFacts (Γ : Ctx) : List Pred :=
     | none => []
     | some a => a.refinementPredicates.map (fun p => p.open (.var i))
 
-theorem explicit_width_upper_unprovable : ¬ Entails (explicitFacts widthCtx) upper := by
+theorem explicit_width_upper_unprovable : ¬ Entails [] .empty [] (explicitFacts widthCtx) upper := by
   intro h
-  have hh := h.sound (ι := SymbolModel.empty) (fun _ => some (.integer 1000)) (by simp [explicitFacts,widthCtx,Ty.refinementPredicates])
+  have hh := h.sound_nil (ι := SymbolModel.empty) (fun _ => some (.integer 1000)) (by simp [explicitFacts,widthCtx,Ty.refinementPredicates])
   have hn : upper.interpret SymbolModel.empty (fun _ => some (.integer 1000)) = false := by decide
   rw [hn] at hh
   cases hh
 
-theorem width_128_unprovable : ¬ Entails widthCtx.facts (.le (.integer 128) (.var 0)) := by
+theorem width_128_unprovable : ¬ Entails [] .empty [] widthCtx.facts (.le (.integer 128) (.var 0)) := by
   intro h
-  have hh := h.sound (ι := SymbolModel.empty) (fun _ => some (.integer 127)) (by
+  have hh := h.sound_nil (ι := SymbolModel.empty) (fun _ => some (.integer 127)) (by
     simp [widthCtx,Ctx.facts,Ty.assume,Ty.carrierFacts,Ty.core,
       Ty.refinementPredicates,integerBounds,Pred.open,predBind,termBind_var,termBind_integer,
       Pred.interpret,Pred.atomValue,integerAs,observeAs,Term.interpret,Observation.sort])
@@ -38,7 +38,7 @@ theorem width_128_unprovable : ¬ Entails widthCtx.facts (.le (.integer 128) (.v
   cases hh
 
 -- 正規化した篩、隠した位置、後続の変数の番号を同じ事実で照合する。
-example : Entails (widthCtx.extendNone.facts) upper.lift := by
+example : Entails [] .empty [] (widthCtx.extendNone.facts) upper.lift := by
   apply width_upper.bind (fun i => some (.var (i+1))) |>.weaken
   intro p hp
   obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
@@ -51,7 +51,7 @@ theorem integer8_upper_sub (P : Program) (Γ : Ctx) (Φ : List Pred) :
   · simp [upper, Pred.Sorted, Term.HasSort, Term.Shape, Term.References, Term.VarsIn,
       Ctx.Readable, Ty.HasSort, Ty.sort?, Ordinary, Ty.core]
   · have allFacts : ∀ p ∈ (Ty.base .integer8).assume,
-        Entails (assumptions Γ Φ (.base .integer8)) p :=
+        Entails [] .empty [] (assumptions Γ Φ (.base .integer8)) p :=
       fun _ hp => .hyp (List.mem_append_left _ hp)
     have parts := (Ty.entails_assume_iff _ (.base .integer8)
       (by intro b t e h; cases h)).mp allFacts

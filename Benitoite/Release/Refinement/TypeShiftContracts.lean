@@ -266,7 +266,7 @@ theorem ExternalCallAdmissible.shiftTypes {P B C C' d ts} (h : ExternalCallAdmis
   · intro a ha; simp at ha
 
 theorem TypeCtxMap.entails {k c Γ Δ Φ p} (h : TypeCtxMap k c Γ Δ)
-    (hp : Entails (Γ.facts++Φ) p) : Entails (Δ.facts++Φ) p :=
+    (hp : Entails [] .empty [] (Γ.facts++Φ) p) : Entails [] .empty [] (Δ.facts++Φ) p :=
   hp.weaken (fun _ hq => by
     rcases List.mem_append.mp hq with hq|hq
     · exact List.mem_append_left _ (h.facts hq)

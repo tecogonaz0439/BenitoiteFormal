@@ -120,7 +120,7 @@ theorem normal_facts {P io Ψ b sg ts es rs ws a e v t} (hp : HasHttp P)
     (hs : (builtins delta io).sig b = some sg) (kind : sg.kind = .pure)
     (args : BuiltinArgs P (builtins delta io) Ψ b sg ts es rs ws a e)
     (hd : delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] (r.open t) := by
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := by
   exact (outcome_typed hp hs kind args hd).1.1.facts ht
 
 /-- 同じ正常応答の型と全環境の適格性を、対象所属の観測へ渡す。 -/
@@ -143,7 +143,7 @@ example {P io Ψ b sg ts es rs ws a e v t}
     (hs : (builtins delta io).sig b = some sg) (kind : sg.kind = .pure)
     (args : BuiltinArgs P (builtins delta io) Ψ b sg ts es rs ws a e)
     (hd : delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] (r.open t) := normal_reply_facts core hs kind args hd rfl ht
+    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := normal_reply_facts core hs kind args hd rfl ht
 
 example (id : ExternalFunctionId) (h : ExternalHandle) (ts : List Ty) (r : RangeExpr) (ws : List Val) :
     AdequateResult ws (.val (.externalRef id ts)) ∧

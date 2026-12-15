@@ -70,13 +70,13 @@ mutual
         Ty.Annotation D.core C Γ (.data cd.data ts) →
         ArgFields D B C Γ0 k Γ Φ vs (cd.args.map (Ty.subst ts [])) →
         (∀ rd, D.records c = some rd →
-          Entails (Γ.facts ++ Φ) ((rd.refinement c).open (.dataValue c (Val.toTermSlots vs)))) →
+          Entails [] .empty [] (Γ.facts ++ Φ) ((rd.refinement c).open (.dataValue c (Val.toTermSlots vs)))) →
         ArgVal D B C Γ0 k Γ Φ (.con c ts vs) (.data cd.data ts)
     | list {vs a} : Ty.Annotation D.core C Γ a → ArgElems D B C Γ0 k Γ Φ vs a →
         ArgVal D B C Γ0 k Γ Φ (.list vs) (.list a)
     /-- 値の観測から篩を導入する。値の項について篩が事実から導けることを求める（核の V-Refine）。 -/
     | refine {v a q t s} : ArgVal D B C Γ0 k Γ Φ v a → v.toTerm? = some t → a.HasSort s →
-        Pred.Sorted Γ (some a) q → Pred.WF (Γ.length + 1) q → Entails (Γ.facts ++ Φ) (q.open t) →
+        Pred.Sorted Γ (some a) q → Pred.WF (Γ.length + 1) q → Entails [] .empty [] (Γ.facts ++ Φ) (q.open t) →
         Ty.Declared D.core C Γ a → Pred.Declared D.core C Γ (some a) q →
         ArgVal D B C Γ0 k Γ Φ v (.refined a q)
 
@@ -458,7 +458,7 @@ mutual
     （核の V-Refine）。 -/
     | E_Refine {Δ C Γ Φ R p e a q v t s ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R p e a ε → e.valueOf? = some v → v.toTerm? = some t → a.HasSort s →
-        Pred.Sorted Γ (some a) q → Pred.WF (Γ.length + 1) q → Entails (Γ.facts ++ Φ) (q.open t) →
+        Pred.Sorted Γ (some a) q → Pred.WF (Γ.length + 1) q → Entails [] .empty [] (Γ.facts ++ Φ) (q.open t) →
         Ty.Annotation D.core C Γ a → Pred.Declared D.core C Γ (some a) q →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p e (.refined a q) ε
     /-- 01-12「Names and literals」: リテラル。値域は核の定数の適格性で検査する。 -/
@@ -522,7 +522,7 @@ mutual
         ValsTys D B C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
           (recordFields positions.length positions (boundVars as.length) (.const .unit))
           (cd.args.map (Ty.subst (shiftTs as.length ts) [])) →
-        Entails ((bindParams Γ as).facts ++ liftMany as.length Φ)
+        Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ)
           ((liftRef as.length (rd.refinement c)).open
             (.dataValue c (Val.toTermSlots (recordFields positions.length positions (boundVars as.length) (.const .unit))))) →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.record c ts positions args) (.refined (.data cd.data ts) (rd.refinement c)) ε
@@ -542,7 +542,7 @@ mutual
           (cd.args.map (Ty.subst (shiftTs (as.length + 1 + δ.length) ts) [])) →
         TypeArgsKinded D.core C ts (List.replicate cd.ntys .value) → (∀ t ∈ cd.args, t.WF 0 cd.ntys 0) →
         Exhaustive D.core (.data cd.data ts) [recordUpdatePattern c n positions] →
-        Entails ((bindParams (bindParams Γ (.data cd.data ts :: as)) δ).facts ++
+        Entails [] .empty [] ((bindParams (bindParams Γ (.data cd.data ts :: as)) δ).facts ++
             liftMany δ.length (liftMany (as.length + 1) Φ))
           ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open
             (.dataValue c (Val.toTermSlots (recordUpdateValues c n positions (boundVars as.length))))) →
@@ -854,7 +854,7 @@ mutual
     | E_And {Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φr, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs b ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean false)) b ε →
         Ty.Declared D.core C Γ b →
@@ -865,7 +865,7 @@ mutual
     | E_Or {Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ q ∈ Φr, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φr, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs b ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean true)) b ε →
         Ty.Declared D.core C Γ b →
@@ -881,7 +881,7 @@ mutual
         Ty.Annotation D.core C Γ (.refined (.list a) q) → HasTypesQ D B opPrim Q Δ C Γ Φ R es as ε →
         ValsTys D B C Γ as.length (bindParams Γ as) (liftMany as.length Φ) (boundVars as.length)
           (List.replicate as.length (a.shiftV as.length 0)) →
-        Entails ((bindParams Γ as).facts ++ liftMany as.length Φ)
+        Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ)
           ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length)))) →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.list a es) (.refined (.list a) q) ε
     /-- 01-12「List spread」: 前の要素・展開の式・後の要素を書いた順に束縛し、連結の頭で結果のリストを作る。 -/
@@ -911,8 +911,8 @@ mutual
     | E_If {Δ C Γ Φ R p cond yes no a b Φy Φn ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ q ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
-        (∀ q ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes b ε → HasBlockQ D B opPrim Q Δ C Γ Φn R p no b ε →
         Ty.Declared D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ite cond yes no) b ε
@@ -920,8 +920,8 @@ mutual
     | E_ElseIf {Δ C Γ Φ R p cond yes no a b Φy Φn ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ q ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
-        (∀ q ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes b ε → HasTypeQ D B opPrim Q Δ C Γ Φn R p no b ε →
         Ty.Declared D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.elseIf cond yes no) b ε
@@ -929,7 +929,7 @@ mutual
     | E_IfOnly {Δ C Γ Φ R p cond yes a Φy ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ q ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
+        (∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes (.base .unit) ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.base .unit) ε
     /-- 01-12 同節: else なしで、偽の枝の事実から導ける q を文の後ろへ渡す。真の枝と暗黙の偽の枝（単位値）は
@@ -937,9 +937,9 @@ mutual
     | E_IfOnlyFacts {Δ C Γ Φ R p cond yes a Φy Φn q ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
         Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
-        (∀ r ∈ Φy, Entails ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0)) →
-        (∀ r ∈ Φn, Entails ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0)) →
-        Entails (Γ.facts ++ Φn) q → Ty.Annotation D.core C Γ (.refined (.base .unit) (q.shiftV 1 0)) →
+        (∀ r ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        (∀ r ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0)) →
+        Entails [] .empty [] (Γ.facts ++ Φn) q → Ty.Annotation D.core C Γ (.refined (.base .unit) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes (.refined (.base .unit) (q.shiftV 1 0)) ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.refined (.base .unit) (q.shiftV 1 0)) ε
     /-- 01-05「Semantics of `match`」「Exhaustiveness checking」。照合する値を束縛した文脈の外で各腕を型付ける。 -/
@@ -1189,7 +1189,7 @@ mutual
     /-- 文 e が篩付きの `Unit{u | q}` を持つとき、q と外側の事実から導ける事実の列 Φ' で後ろの文を型付ける。 -/
     | B_SeqFacts {Δ C Γ Φ R p e rest a ε q Φ'} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other e (.refined (.base .unit) (q.shiftV 1 0)) ε → ¬ e.Exits →
-        (∀ r ∈ Φ', Entails (Γ.facts ++ q :: Φ) r) →
+        (∀ r ∈ Φ', Entails [] .empty [] (Γ.facts ++ q :: Φ) r) →
         HasBlockQ D B opPrim Q Δ C Γ Φ' R p rest a ε →
         Ty.Declared D.core C Γ a →
         HasBlockQ D B opPrim Q Δ C Γ Φ R p (.seq e rest) a ε

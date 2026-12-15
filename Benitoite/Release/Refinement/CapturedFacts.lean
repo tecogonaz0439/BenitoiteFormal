@@ -11,7 +11,7 @@ noncomputable section
 
 /-- 閉じた条件の事実は、型付き像の仮定ではなく評価の成功から得る。 -/
 theorem CaptureOk.evaluated_fact {p : Pred}
-    (he : p.evalClosed = some true) : Entails [] p := by
+    (he : p.evalClosed = some true) : Entails [] .empty [] [] p := by
   unfold Pred.evalClosed at he
   split at he
   · rename_i h
@@ -22,7 +22,7 @@ theorem CaptureOk.evaluated_fact {p : Pred}
 theorem CaptureOk.addEntailed {P B Ψ R Γ Φ cap p}
     (hc : CaptureOk P B Ψ R Γ Φ cap)
     (hp : Pred.WellFormed P [] Γ p)
-    (hf : Entails [] (predBind (valEnv cap.env).values p)) :
+    (hf : Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) :
     CaptureOk P B Ψ R Γ (p :: Φ) cap := by
   cases hc with
   | mk hw hn hh hs hΦ hg hi hfact =>
@@ -48,7 +48,7 @@ theorem CaptureOk.addEvaluated {P B Ψ R Γ Φ cap p}
 /-- 閉じた導出の有限列を捕捉の事実へ追加する。 -/
 theorem CaptureOk.addEntailedFacts {P B Ψ R Γ Φ cap added}
     (hc : CaptureOk P B Ψ R Γ Φ cap) (hw : FactsWF P [] Γ added)
-    (he : ∀ p ∈ added, Entails [] (predBind (valEnv cap.env).values p)) :
+    (he : ∀ p ∈ added, Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) :
     CaptureOk P B Ψ R Γ (added ++ Φ) cap := by
   induction added with
   | nil => exact hc
@@ -60,8 +60,8 @@ theorem CaptureOk.addEntailedFacts {P B Ψ R Γ Φ cap added}
 /-- 局所名で書かれた導出を、捕捉した値で閉じて仮定なしで再構成する。 -/
 theorem CaptureOk.close_entails {P B Ψ R Γ Φ cap p}
     (hc : CaptureOk P B Ψ R Γ Φ cap)
-    (hp : Entails (Γ.facts ++ Φ) p) :
-    Entails [] (predBind (valEnv cap.env).values p) := by
+    (hp : Entails [] .empty [] (Γ.facts ++ Φ) p) :
+    Entails [] .empty [] [] (predBind (valEnv cap.env).values p) := by
   apply (hp.bind (valEnv cap.env).values).cut
   intro q hq
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq

@@ -193,9 +193,9 @@ private theorem goal_false (n : Nat) : goal.interpret ι (eta n) = false := by
   omega
 
 /-- 精密なgetの変換失敗も含むと、None枝で同長は含意されない。 -/
-theorem none_branch_gap : ¬Entails (gamma.facts ++ phi) goal := by
+theorem none_branch_gap : ¬Entails [] .empty [] (gamma.facts ++ phi) goal := by
   intro h
-  have impossible := h.sound (ι := SymbolModel.empty) (eta 4294967296) (assumptions_true 4294967296 (by decide) (by decide))
+  have impossible := h.sound_nil (ι := SymbolModel.empty) (eta 4294967296) (assumptions_true 4294967296 (by decide) (by decide))
   rw [goal_false 4294967296] at impossible
   cases impossible
 
@@ -203,7 +203,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :=
   nonnegative_counterexample P B Ψ 4294967296 (by decide) (by decide)
 example := negative_counterexample
 example (B : Builtins) (Ψ : StoreTy) := builtin_arguments_counterexample B Ψ
-example : ¬Entails (gamma.facts ++ phi) goal := none_branch_gap
+example : ¬Entails [] .empty [] (gamma.facts ++ phi) goal := none_branch_gap
 
 end
 end Benitoite.Release.Refinement.StandardListGetPrecisionGap

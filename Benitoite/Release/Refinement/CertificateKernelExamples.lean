@@ -12,12 +12,12 @@ def twice : Certificate := .refute (.consume (.consume (.consume
 
 theorem twice_checked : CertificateKernel.check premise goal twice = true := by decide
 
-theorem twice_entails : Entails [premise] goal :=
+theorem twice_entails : Entails [] .empty [] [premise] goal :=
   Entails.checked twice_checked (.hyp List.mem_cons_self)
 
 theorem twice_entails_at (ν : ObservationEnv) :
-    Entails [predBind ν premise] (predBind ν goal) :=
-  .checkedAt ν twice_checked (.hyp List.mem_cons_self)
+    Entails [] .empty [] [predBind ν premise] (predBind ν goal) :=
+  .checkedAt ν (.nil _ _) (.empty _ _) twice_checked (.hyp List.mem_cons_self)
 
 -- 元のνと外側のτを合成する四つの像。証明書はtwiceのまま使う。
 def images : List ObservationEnv :=
@@ -26,7 +26,7 @@ def images : List ObservationEnv :=
    fun _ => some (.add (.var 1) (.var 2)),
    fun _ => some (.measure .setSize (.setValue [some (.var 1)]))]
 example (ν : ObservationEnv) (τ : ObservationEnv) :
-    Entails [predBind (fun i => (ν i).bind (termBind? τ)) premise]
+    Entails [] .empty [] [predBind (fun i => (ν i).bind (termBind? τ)) premise]
       (predBind (fun i => (ν i).bind (termBind? τ)) goal) := by
   simpa only [List.map_cons, List.map_nil, predBind_comp] using (twice_entails_at ν).bind τ
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
@@ -40,15 +40,15 @@ example (η : ObservationEnvModel) : premise.interpret SymbolModel.empty η = tr
   CertificateKernel.implication_sound twice_checked η
 example (η : ObservationEnvModel) : (Pred.and premise (.not goal)).interpret SymbolModel.empty η ≠ true :=
   CertificateKernel.check_sound twice_checked η
-example : ∀ ν ∈ images, Entails [predBind ν premise] (predBind ν goal) := by
+example : ∀ ν ∈ images, Entails [] .empty [] [predBind ν premise] (predBind ν goal) := by
   intro ν _; exact twice_entails_at ν
-example : Entails [premise,.truth] goal := twice_entails.weaken (by simp)
-example : Entails [.and premise .truth] goal := twice_entails.cut (by
+example : Entails [] .empty [] [premise,.truth] goal := twice_entails.weaken (by simp)
+example : Entails [] .empty [] [.and premise .truth] goal := twice_entails.cut (by
   intro p hp
   cases List.mem_singleton.mp hp
   exact .and_left (.hyp List.mem_cons_self))
 example (η : ObservationEnvModel) (h : premise.interpret SymbolModel.empty η = true) : goal.interpret SymbolModel.empty η = true :=
-  twice_entails.sound η (by intro p hp; cases List.mem_singleton.mp hp; exact h)
+  twice_entails.sound_nil η (by intro p hp; cases List.mem_singleton.mp hp; exact h)
 
 -- 正しい結合の係数だけを変えると検査が拒否する。
 def badTwice : Certificate := .refute (.consume (.consume (.consume
@@ -62,7 +62,7 @@ def negativeLength : Certificate := .refute (.consume (.consume (.discardTodo
     (.derive (.combine [(0,1),(1,1)] ⟨[0,0],-1⟩) (.closeLinear 2)))))))
 theorem negative_length_checked : CertificateKernel.check
     (.lt (.measure .listLength (.var 0)) (.integer 0)) .falsity negativeLength = true := by decide
-example : Entails [.lt (.measure .listLength (.var 0)) (.integer 0)] .falsity :=
+example : Entails [] .empty [] [.lt (.measure .listLength (.var 0)) (.integer 0)] .falsity :=
   Entails.checked negative_length_checked (.hyp List.mem_cons_self)
 
 def booleanApart : Pred := .not (.and
@@ -70,7 +70,7 @@ def booleanApart : Pred := .not (.and
   (.compare .boolean .eq (.var 0) (.boolean false)))
 def booleanLeaf : Certificate := .leaf ⟨booleanApart,.booleanApart,[.var 0],[]⟩
 example : CertificateKernel.check .truth booleanApart booleanLeaf = true := by decide
-example : Entails [] booleanApart := Entails.checked (c := booleanLeaf) (by decide) .truth
+example : Entails [] .empty [] [] booleanApart := Entails.checked (c := booleanLeaf) (by decide) .truth
 example : CertificateKernel.check .truth (.compare .boolean .eq (.var 0) (.boolean true))
     (.leaf ⟨.compare .boolean .eq (.var 0) (.boolean true),.booleanApart,[.var 0],[]⟩) = false := by decide
 
@@ -81,7 +81,7 @@ def replacing : Certificate := .substitute
   (.and (.le (.var 0) (.integer 7)) (.lt (.integer 0) (.var 0)))
   (.var 0) (.var 1) (.hyp 0) (.use 1) .integer
 example : replacing.check [.eq (.var 0) (.var 1),source] target = true := by decide
-example : Entails [.eq (.var 0) (.var 1),source] target := Certificate.sound (c := replacing) (by decide)
+example : Entails [] .empty [] [.eq (.var 0) (.var 1),source] target := Certificate.sound (c := replacing) (by decide)
 
 -- 旧の各分岐の保存を、同じ一般の定理で読める。
 example {c : Certificate.Legacy} {Φ goal} (h : c.check Φ goal = true) : c.embed.check Φ goal = true :=
@@ -123,7 +123,7 @@ theorem typed_twice : twice.checkIn P [] Γ [premise] goal = true := by
     exact ⟨⟨hs,by decide⟩,hd,trivial⟩
   · trivial
 
-example : Entails [premise] goal := (Certificate.checkIn_sound typed_twice).2.2.2.2.2
+example : Entails [] .empty [] [premise] goal := (Certificate.checkIn_sound typed_twice).2.2.2.2.2
 
 -- この入力のraw検査は整数射影で成功する。上層はBooleanの両辺と鍵を拒否する。
 example : Certificate.check [.eq (.boolean true) (.boolean true)]
@@ -134,13 +134,13 @@ example : Certificate.checkIn P [] [] [.eq (.boolean true) (.boolean true)]
   simp [Certificate.checkIn, Pred.Sorted, Term.HasSort, Term.Shape]
 
 private theorem implication_elim {Φ : List Pred} {p q : Pred}
-    (hi : Entails Φ (BuiltinSchema.implies p q)) (hp : Entails Φ p) : Entails Φ q := by
+    (hi : Entails [] .empty [] Φ (BuiltinSchema.implies p q)) (hp : Entails [] .empty [] Φ p) : Entails [] .empty [] Φ q := by
   apply Entails.or_elim hi
   · exact .false_elim (.not_elim (hp.weaken (fun _ => List.mem_cons_of_mem _)) (.hyp List.mem_cons_self))
   · exact .hyp List.mem_cons_self
 
 private theorem float_clause (w : FloatWidth) (c : FloatClass) (a b : Term) (Φ : List Pred) :
-    Entails Φ (BuiltinSchema.floatClass w c a b) := by
+    Entails [] .empty [] Φ (BuiltinSchema.floatClass w c a b) := by
   apply PreparedLeaf.raw_entails (l := ⟨BuiltinSchema.floatClass w c a b,.floatCompareClass,[a,b],[]⟩)
   simp only [PreparedLeaf.checkRaw, List.isEmpty_nil, Bool.true_and]
   apply List.any_eq_true.mpr
@@ -152,28 +152,28 @@ private theorem float_clause (w : FloatWidth) (c : FloatClass) (a b : Term) (Φ 
 
 -- 有限な両端点と成功する二つの境界比較から、分類の有限節だけでfiniteを導く。
 theorem float_between (w : FloatWidth) (a lo hi : Term) :
-    Entails [.floatClass w .finite lo, .floatClass w .finite hi,
+    Entails [] .empty [] [.floatClass w .finite lo, .floatClass w .finite hi,
       .compare (BuiltinSchema.floatSort w) .ge a lo,
       .compare (BuiltinSchema.floatSort w) .le a hi] (.floatClass w .finite a) := by
   let Φ : List Pred := [.floatClass w .finite lo, .floatClass w .finite hi,
     .compare (BuiltinSchema.floatSort w) .ge a lo,
     .compare (BuiltinSchema.floatSort w) .le a hi]
   have nan {Δ : List Pred} (hm : ∀ p ∈ Φ, p ∈ Δ)
-      (hc : Entails Δ (.floatClass w .nan a)) : Entails Δ (.floatClass w .finite a) := by
+      (hc : Entails [] .empty [] Δ (.floatClass w .nan a)) : Entails [] .empty [] Δ (.floatClass w .finite a) := by
     have hh := implication_elim (.and_right (float_clause w .nan a lo Δ)) hc
     exact .false_elim (.not_elim (.hyp (hm _ (by simp [Φ])))
       (.and_right (.and_right (.and_right (.and_right hh)))))
   have pos {Δ : List Pred} (hm : ∀ p ∈ Φ, p ∈ Δ)
-      (hc : Entails Δ (.floatClass w .positiveInfinity a)) : Entails Δ (.floatClass w .finite a) := by
+      (hc : Entails [] .empty [] Δ (.floatClass w .positiveInfinity a)) : Entails [] .empty [] Δ (.floatClass w .finite a) := by
     have hh := implication_elim (.and_right (float_clause w .positiveInfinity a hi Δ))
       (.and_intro hc (.hyp (hm _ (by simp [Φ]))))
     exact .false_elim (.not_elim (.hyp (hm _ (by simp [Φ]))) (.and_right hh))
   have neg {Δ : List Pred} (hm : ∀ p ∈ Φ, p ∈ Δ)
-      (hc : Entails Δ (.floatClass w .negativeInfinity a)) : Entails Δ (.floatClass w .finite a) := by
+      (hc : Entails [] .empty [] Δ (.floatClass w .negativeInfinity a)) : Entails [] .empty [] Δ (.floatClass w .finite a) := by
     have hh := implication_elim (.and_right (float_clause w .negativeInfinity a lo Δ))
       (.and_intro hc (.hyp (hm _ (by simp [Φ]))))
     exact .false_elim (.not_elim (.hyp (hm _ (by simp [Φ]))) (.and_right hh))
-  have hp : Entails Φ (Pred.or
+  have hp : Entails [] .empty [] Φ (Pred.or
       (.or (.or (.floatClass w .finite a) (.floatClass w .nan a)) (.floatClass w .positiveInfinity a))
       (.floatClass w .negativeInfinity a)) := .and_left (.and_left (float_clause w .finite a lo Φ))
   apply Entails.or_elim hp
@@ -184,7 +184,7 @@ theorem float_between (w : FloatWidth) (a lo hi : Term) :
     · exact pos (by intro p hp; simp [hp]) (.hyp List.mem_cons_self)
   · exact neg (by intro p hp; simp [hp]) (.hyp List.mem_cons_self)
 
-example : Entails [.floatClass .binary64 .finite (.float64 0),
+example : Entails [] .empty [] [.floatClass .binary64 .finite (.float64 0),
     .floatClass .binary64 .finite (.float64 4607182418800017408),
     .compare .float64 .ge (.var 0) (.float64 0),
     .compare .float64 .le (.var 0) (.float64 4607182418800017408)]

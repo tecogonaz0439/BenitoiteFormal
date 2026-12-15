@@ -43,7 +43,7 @@ theorem binary_leaf {P : Program} (valid : P.VarianceValid) (k : IntKind) (op : 
 theorem binary_entails_at {P : Program} (valid : P.VarianceValid) (k : IntKind) (op : WidthBinary)
     (a b v : IntegerValue k) (supported : op = .add ∨ op = .sub ∨ op = .mul)
     (normal : op.apply k a b = .normal (.ofInteger k v)) (ν : ObservationEnv) :
-    Entails [] (predBind ν (leaf op a.toInt b.toInt v.toInt).predicate) := by
+    Entails [] .empty [] [] (predBind ν (leaf op a.toInt b.toInt v.toInt).predicate) := by
   simpa [Ctx.facts] using PreparedLeaf.bind_entails (binary_leaf valid k op a b v supported normal).1 ν
 
 end

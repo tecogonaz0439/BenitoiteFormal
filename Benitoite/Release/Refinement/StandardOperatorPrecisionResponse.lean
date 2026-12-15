@@ -117,7 +117,7 @@ theorem comparison_fact (k : StandardOrderResponse.Kind) (op : Order) (left righ
     (rl : termReady (fun _ => none) (inputSort (.order k op)) left = true)
     (rr : termReady (fun _ => none) (inputSort (.order k op)) right = true)
     (fact : (StandardOrderResponse.predicate k op.comparison left right).interpret SymbolModel.empty (fun _ => none) = value) :
-    Entails [] (((Entry.order k op).predicate left right).open (.boolean value)) := by
+    Entails [] .empty [] [] (((Entry.order k op).predicate left right).open (.boolean value)) := by
   have hw : (StandardOrderResponse.predicate k op.comparison left right).WF 0 := by
     cases k <;> cases op <;>
       simp_all [StandardOrderResponse.predicate,Order.comparison,integerComparePred,Pred.WF,Pred.VarsIn,Term.Closed,termWF]
@@ -180,7 +180,7 @@ def arithmeticPredicate (api : StandardArithmeticResponse.API) (left right : Ter
 /-- 正常な整数応答の数値契約から、閉じた篩の証拠を導く。 -/
 theorem integer_fact (api : StandardArithmeticResponse.API) (left right target : Int)
     (math : target = api.number left right) :
-    Entails [] ((arithmeticPredicate api (.integer left) (.integer right)).open (.integer target)) := by
+    Entails [] .empty [] [] ((arithmeticPredicate api (.integer left) (.integer right)).open (.integer target)) := by
   cases api
   all_goals apply Entails.closed
   all_goals simp [arithmeticPredicate,Pred.open,predBind,termBind,termBind?,
