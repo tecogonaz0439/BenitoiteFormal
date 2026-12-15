@@ -365,6 +365,7 @@ mutual
         rename_i x
         rw [Observation.OptionInfoLE.integer (n := x) (o := a.observe ξ) (by simpa only [ha0] using ha)]
         exact .some (.refl _)
+    | app _ _ _ => exact .none _
     | _ => exact .some (.refl _)
   theorem observeSlots_mono (xs : List (Option Term)) (η ξ : ObservationEnvModel)
       (h : ObservationEnvModel.InfoLE η ξ) :
@@ -454,7 +455,7 @@ private theorem Pred.atom_mono {p : Pred} {η ξ : ObservationEnvModel}
     have hr := (memberReady_mono h ha).1
     have he := (memberReady_interpret_mono h ha).2
     exact ⟨hr,by simp only [Pred.atomValue,observeAs,he]⟩
-  | dataEq a b => cases ha
+  | obsEq _ a b => cases ha
   | constructorIs a c =>
     obtain ⟨hr,hi⟩ := termReady_mono h ha
     refine ⟨hr,?_⟩

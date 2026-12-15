@@ -105,7 +105,7 @@ mutual
     | field ref t => exact ⟨Term.Declared.bind (t := t) h.1 hm, h.2.bind hm.data⟩
     | add a b => exact ⟨Term.Declared.bind (t := a) h.1 hm, Term.Declared.bind (t := b) h.2 hm⟩
     | neg t | scale _ t | measure _ t => exact Term.Declared.bind (t := t) h hm
-    | listValue xs | setValue xs => exact declaredSlots_bind (xs := xs) h hm
+    | listValue xs | setValue xs | app _ _ xs => exact declaredSlots_bind (xs := xs) h hm
     | mapValue ks vs => exact ⟨declaredSlots_bind (xs := ks) h.1 hm, declaredSlots_bind (xs := vs) h.2 hm⟩
     | dataValue c xs => exact ⟨declaredSlots_bind (xs := xs) h.1 hm, by simpa only [bindSlots_length] using h.2⟩
     | _ => trivial
@@ -362,7 +362,7 @@ theorem Pred.Declared.map {P C Γ Δ self other ν p} (h : Pred.Declared P C Γ 
     Pred.Declared P C Δ other (predBind ν p) := by
   cases p with
   | truth | falsity => trivial
-  | eq a b | le a b | lt a b | compare _ _ a b | dataEq a b => exact ⟨h.1.bind hm, h.2.bind hm⟩
+  | eq a b | le a b | lt a b | compare _ _ a b | obsEq _ a b => exact ⟨h.1.bind hm, h.2.bind hm⟩
   | floatClass _ _ a | decimalRepresented a | charactersIn a _ _ | member _ a _ => exact Term.Declared.bind h hm
   | constructorIs a c =>
     obtain ⟨ht, d, ts, cd, hd, hc, hn⟩ := h

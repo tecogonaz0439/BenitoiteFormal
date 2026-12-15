@@ -495,6 +495,7 @@ mutual
     | .add a b => .add (term names a) (term names b)
     | .neg a => .neg (term names a)
     | .scale c a => .scale c (term names a)
+    | .app f sig xs => .app f sig (slots names xs)
     | t => t
   /-- 観測しない位置（`none`）を保って、各位置の項を写す。 -/
   def slots (names : CanonicalNames) : List (Option Benitoite.Release.Refinement.Term) → List (Option Benitoite.Release.Refinement.Term)
@@ -661,6 +662,7 @@ mutual
     | .add a b => by simp only [term, resultConstructors_term_twice a, resultConstructors_term_twice b]
     | .neg a => by simp only [term, resultConstructors_term_twice a]
     | .scale c a => by simp only [term, resultConstructors_term_twice a]
+    | .app f sig xs => by simp only [term, resultConstructors_slots_twice xs]
     | .var _ | .integer _ | .character _ | .float64 _ | .float32 _ | .decimal _ _ | .boolean _ | .unitValue
     | .string _ | .bytesValue _ | .targetValue _ _ => rfl
   /-- 位置の列の写しも、二度写すと元に戻る。 -/

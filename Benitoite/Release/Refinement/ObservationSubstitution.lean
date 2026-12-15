@@ -63,6 +63,7 @@ mutual
     | dataValue c xs =>
       have hh := Observation.OptionInfoLE.some (Observation.InfoLE.data (c := c) (observeSlots_bind_info xs ν η ξ h))
       exact ⟨hh,hh⟩
+    | app _ _ _ => exact ⟨.none _, .none _⟩
     | _ => exact ⟨.some (.refl _),.some (.refl _)⟩
   theorem observeSlots_bind_info (xs : List (Option Term)) (ν : ObservationEnv) (η ξ : ObservationEnvModel)
       (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ))) :
@@ -161,7 +162,7 @@ private theorem Pred.atom_bind_mono {p : Pred} {η ξ : ObservationEnvModel} (ν
     have hr := (memberReady_bind_mono ν h ha).1
     have he := (memberReady_bind_interpret_mono ν h ha).2
     exact ⟨hr,by simp only [predBind,Pred.atomValue,observeAs,he]⟩
-  | dataEq a b => cases ha
+  | obsEq _ a b => cases ha
   | constructorIs a c =>
     obtain ⟨hr,hi⟩ := termReady_bind_mono ν h ha
     refine ⟨hr,?_⟩

@@ -238,4 +238,109 @@ instance : NatCode Atom where
     cases a <;> cases b <;> simp_all [atomCode, natPair_eq_iff]
 
 
+private def sortSlotCode : SortSlot → Nat
+  | .fixed s => natPair 0 (code s)
+  | .tvar i => natPair 1 i
+  | .unobserved => natPair 2 0
+instance : NatCode SortSlot where
+  encode := sortSlotCode
+  injective := by
+    intro a b h
+    cases a <;> cases b <;> simp_all [sortSlotCode, natPair_eq_iff]
+
+mutual
+  private def erasedCode : ErasedTy → Nat
+    | .sort s => natPair 0 (code s)
+    | .data d as => natPair 1 (natPair (code d) (erasedListCode as))
+    | .list a => natPair 2 (erasedCode a)
+    | .map k v => natPair 3 (natPair (erasedCode k) (erasedCode v))
+    | .set a => natPair 4 (erasedCode a)
+    | .tvar i => natPair 5 i
+    | .other => natPair 6 0
+  private def erasedListCode : ErasedTyList → Nat
+    | .nil => 0
+    | .cons a as => natPair (erasedCode a) (erasedListCode as) + 1
+end
+
+mutual
+  private theorem erasedCode_inj : (a b : ErasedTy) → erasedCode a = erasedCode b → a = b
+    | .sort s, .sort t, h => by simp_all [erasedCode, natPair_eq_iff]
+    | .data d as, .data e bs, h => by
+      simp only [erasedCode, natPair_eq_iff, true_and] at h
+      rw [code_injective h.1, erasedListCode_inj as bs h.2]
+    | .list a, .list b, h => by
+      simp only [erasedCode, natPair_eq_iff, true_and] at h
+      rw [erasedCode_inj a b h]
+    | .map k v, .map k' v', h => by
+      simp only [erasedCode, natPair_eq_iff, true_and] at h
+      rw [erasedCode_inj k k' h.1, erasedCode_inj v v' h.2]
+    | .set a, .set b, h => by
+      simp only [erasedCode, natPair_eq_iff, true_and] at h
+      rw [erasedCode_inj a b h]
+    | .tvar i, .tvar j, h => by simp_all [erasedCode, natPair_eq_iff]
+    | .other, .other, _ => rfl
+    | .sort _, .data _ _, h | .sort _, .list _, h | .sort _, .map _ _, h | .sort _, .set _, h
+    | .sort _, .tvar _, h | .sort _, .other, h
+    | .data _ _, .sort _, h | .data _ _, .list _, h | .data _ _, .map _ _, h | .data _ _, .set _, h
+    | .data _ _, .tvar _, h | .data _ _, .other, h
+    | .list _, .sort _, h | .list _, .data _ _, h | .list _, .map _ _, h | .list _, .set _, h
+    | .list _, .tvar _, h | .list _, .other, h
+    | .map _ _, .sort _, h | .map _ _, .data _ _, h | .map _ _, .list _, h | .map _ _, .set _, h
+    | .map _ _, .tvar _, h | .map _ _, .other, h
+    | .set _, .sort _, h | .set _, .data _ _, h | .set _, .list _, h | .set _, .map _ _, h
+    | .set _, .tvar _, h | .set _, .other, h
+    | .tvar _, .sort _, h | .tvar _, .data _ _, h | .tvar _, .list _, h | .tvar _, .map _ _, h
+    | .tvar _, .set _, h | .tvar _, .other, h
+    | .other, .sort _, h | .other, .data _ _, h | .other, .list _, h | .other, .map _ _, h
+    | .other, .set _, h | .other, .tvar _, h => by
+      simp [erasedCode, natPair_eq_iff] at h
+  private theorem erasedListCode_inj : (as bs : ErasedTyList) → erasedListCode as = erasedListCode bs → as = bs
+    | .nil, .nil, _ => rfl
+    | .nil, .cons _ _, h | .cons _ _, .nil, h => by simp [erasedListCode] at h
+    | .cons a as, .cons b bs, h => by
+      have hp := natPair_injective (Nat.add_right_cancel h)
+      rw [erasedCode_inj a b hp.1, erasedListCode_inj as bs hp.2]
+end
+
+instance : NatCode ErasedTyList := ⟨erasedListCode, fun a b h => erasedListCode_inj a b h⟩
+
+private def symbolSigCode (sig : SymbolSig) : Nat :=
+  natPair (code sig.arguments) (natPair (code sig.result)
+    (code (sig.resultData.map fun (d, as) => natPair (code d) (code as))))
+instance : NatCode SymbolSig where
+  encode := symbolSigCode
+  injective := by
+    intro a b h
+    rcases a with ⟨aa, ar, ad⟩
+    rcases b with ⟨ba, br, bd⟩
+    simp only [symbolSigCode, natPair_eq_iff, code_eq_iff] at h
+    obtain ⟨h1, h2, h3⟩ := h
+    subst h1; subst h2
+    cases ad with
+    | none => cases bd with
+      | none => rfl
+      | some y => simp at h3
+    | some x => cases bd with
+      | none => simp at h3
+      | some y =>
+        rcases x with ⟨xd, xs⟩
+        rcases y with ⟨yd, ys⟩
+        simp only [Option.map_some, Option.some.injEq, natPair_eq_iff, code_eq_iff] at h3
+        rw [h3.1, h3.2]
+
+instance : NatCode LogicBuiltin where
+  encode b := nomatch b
+  injective a := nomatch a
+
+private def symbolRefCode : SymbolRef → Nat
+  | .defined f => natPair 0 (code f)
+  | .param i => natPair 1 i
+  | .builtin b => natPair 2 (code b)
+instance : NatCode SymbolRef where
+  encode := symbolRefCode
+  injective := by
+    intro a b h
+    cases a <;> cases b <;> simp_all [symbolRefCode, natPair_eq_iff]
+
+
 end Benitoite.Release.Refinement

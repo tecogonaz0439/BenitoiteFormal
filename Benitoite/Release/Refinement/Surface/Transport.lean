@@ -131,6 +131,7 @@ mutual
     | .add a b, h, hs => ⟨Term.Declared.sameTypes (t := a) h.1 hs, Term.Declared.sameTypes (t := b) h.2 hs⟩
     | .listValue xs, h, hs => declaredSlots.sameTypes (xs := xs) h hs
     | .setValue xs, h, hs => declaredSlots.sameTypes (xs := xs) h hs
+    | .app _ _ xs, h, hs => declaredSlots.sameTypes (xs := xs) h hs
     | .mapValue ks vs, h, hs => ⟨declaredSlots.sameTypes (xs := ks) h.1 hs, declaredSlots.sameTypes (xs := vs) h.2 hs⟩
     | .dataValue _ xs, h, hs => ⟨declaredSlots.sameTypes (xs := xs) h.1 hs, by
         obtain ⟨cd, hc, hl⟩ := h.2; exact ⟨cd, hs.cons ▸ hc, hl⟩⟩
@@ -148,7 +149,7 @@ theorem Pred.Declared.sameTypes {C Γ self} : ∀ {p : Pred}, Pred.Declared P C 
     Pred.Declared Q C Γ self p
   | .truth, h, _ | .falsity, h, _ => h
   | .eq _ _, h, hs | .le _ _, h, hs | .lt _ _, h, hs | .compare _ _ _ _, h, hs
-  | .dataEq _ _, h, hs =>
+  | .obsEq _ _ _, h, hs =>
       ⟨h.1.sameTypes hs, h.2.sameTypes hs⟩
   | .floatClass _ _ _, h, hs | .decimalRepresented _, h, hs | .charactersIn _ _ _, h, hs
   | .member _ _ _, h, hs => Term.Declared.sameTypes h hs

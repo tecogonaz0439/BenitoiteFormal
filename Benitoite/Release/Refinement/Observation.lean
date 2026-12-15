@@ -194,6 +194,7 @@ mutual
     | .scale c a => do
         let .integer x ← a.observe η | none
         return .integer (c*x)
+    | .app _ _ _ => none
   def observeSlots (η : ObservationEnvModel) : List (Option Term) → List (Option Observation)
     | [] => []
     | none :: xs => none :: observeSlots η xs
@@ -278,6 +279,7 @@ mutual
     | .add a b => some (.integer (Observation.integerD (a.interpret η) + Observation.integerD (b.interpret η)))
     | .neg a => some (.integer (-Observation.integerD (a.interpret η)))
     | .scale c a => some (.integer (c*Observation.integerD (a.interpret η)))
+    | .app _ _ _ => none
   /-- 構文に項がない欄と、項の解釈が none になる欄を区別する。 -/
   def interpretFieldSlot (η : ObservationEnvModel) :
       List (Option Term) → Nat → Option (Option Observation)
@@ -316,6 +318,7 @@ mutual
     | rs, .mapValue ks vs => projectPath rs (some (.mapValue (observeSlots η ks) (observeSlots η vs)))
     | rs, .setValue xs => projectPath rs (some (.setValue (observeSlots η xs)))
     | rs, .targetValue bs t => projectPath rs (some (.targetValue bs t))
+    | rs, .app _ _ _ => projectPath rs none
   def interpretPathSlot (η : ObservationEnvModel) :
       List FieldRef → List (Option Term) → Nat → Option (Option Observation)
     | [], some a :: _, 0 => some (a.interpret η)
@@ -914,11 +917,12 @@ theorem interpretPath_cons_isSome {η : ObservationEnvModel} (t : Term) (r : Fie
       | (simp only [interpretPath]; exact projectPath_cons_isSome _ _ _)
       | simp [interpretPath, projectPath_some_projPathObs]
 
-/-- 解釈が値を持たない項は、値の無い変数である。 -/
+/-- 解釈が値を持たない項は、値の無い変数か、記号の適用である。 -/
 theorem Term.interpret_eq_none {η : ObservationEnvModel} {t : Term} (h : t.interpret η = none) :
-    ∃ i, t = .var i ∧ η i = none := by
+    (∃ i, t = .var i ∧ η i = none) ∨ ∃ f sig xs, t = .app f sig xs := by
   cases t with
-  | var i => exact ⟨i, rfl, h⟩
+  | var i => exact .inl ⟨i, rfl, h⟩
+  | app f sig xs => exact .inr ⟨f, sig, xs, rfl⟩
   | field r t' =>
     have := interpretPath_cons_isSome (η := η) t' r []
     simp only [Term.interpret] at h
@@ -929,9 +933,11 @@ theorem Term.interpret_eq_none {η : ObservationEnvModel} {t : Term} (h : t.inte
 theorem interpretPath_cons_of_interpret_none {η : ObservationEnvModel} {t : Term}
     (h : t.interpret η = none) (rs : List FieldRef) (hrs : rs ≠ []) :
     interpretPath η rs t = some (Observation.default (fieldPathLastResult rs)) := by
-  obtain ⟨i, rfl, hi⟩ := Term.interpret_eq_none h
-  simp only [interpretPath, hi]
-  exact projectPath_none_default hrs
+  rcases Term.interpret_eq_none h with ⟨i, rfl, hi⟩ | ⟨f, sig, xs, rfl⟩
+  · simp only [interpretPath, hi]
+    exact projectPath_none_default hrs
+  · simp only [interpretPath]
+    exact projectPath_none_default hrs
 
 /-- 欄の項の解釈が値を持たないとき、空でない続きの射影の列では基準と同じ値を読む。 -/
 theorem interpretPathSlot_lookup_cons_none_of_ne {η : ObservationEnvModel}
@@ -1514,8 +1520,8 @@ theorem interpretPath_some_of_dataSeeView_some {η : ObservationEnvModel}
           exact (hys.trans hos.symm).trans hs
         cases ha : a.interpret η with
         | none =>
-          obtain ⟨i, rfl, -⟩ := Term.interpret_eq_none ha
-          cases rs <;> simp [dataSeeView] at hview
+          rcases Term.interpret_eq_none ha with ⟨i, rfl, -⟩ | ⟨f, sig, ys, rfl⟩ <;>
+            cases rs <;> simp [dataSeeView] at hview
         | some y =>
           have hy := haint_sort y ha
           have hslot' : interpretPathSlot η (r :: rs) xs r.position =
@@ -1620,8 +1626,8 @@ theorem resolves_eq_of_view_some {η : ObservationEnvModel} {rs : List FieldRef}
       exact ihv
     · cases ha : a.interpret η with
       | none =>
-        obtain ⟨i, rfl, -⟩ := Term.interpret_eq_none ha
-        cases rs <;> simp [dataSeeView] at hview
+        rcases Term.interpret_eq_none ha with ⟨i, rfl, -⟩ | ⟨f, sig, ys, rfl⟩ <;>
+          cases rs <;> simp [dataSeeView] at hview
       | some y =>
         have hy := haint_sort y ha
         have hslot'' : interpretPathSlot η (r :: rs) xs r.position =

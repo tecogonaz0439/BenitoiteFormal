@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.ScopeSyntax
+import Benitoite.Release.Refinement.LogicSymbol
 
 /-!
 # 観測する有限項と述語
@@ -28,6 +29,8 @@ inductive Term where
   | add (left right : Term)
   | neg (argument : Term)
   | scale (coefficient : Int) (argument : Term)
+  /-- 記号の適用。引数は値の無い位置（観測の無い値）を `none` で保つスロットの列。 -/
+  | app (symbol : SymbolRef) (sig : SymbolSig) (arguments : List (Option Term))
 
 -- 構造の等号。閉じた評価やMapの鍵の等値の計算には使わない。
 noncomputable instance : DecidableEq Term := fun _ _ => Classical.propDecidable _
@@ -43,12 +46,16 @@ inductive Pred where
   | charactersIn (text : Term) (lo hi : Char)
   | member (kind : Scope.Domain.Kind) (value : Term) (range : RangeExpr)
   | constructorIs (value : Term) (constructor : ConName)
-  | dataEq (left right : Term)
+  /-- 観測の構造の等しさ。sort は data・list・map・set に限る（整形式）。 -/
+  | obsEq (sort : «Sort») (left right : Term)
   | and (left right : Pred)
   | or (left right : Pred)
   | not (argument : Pred)
 
 noncomputable instance : DecidableEq Pred := fun _ _ => Classical.propDecidable _
+
+/-- data の観測の構造の等しさ（`obsEq .data`）。 -/
+@[match_pattern] abbrev Pred.dataEq (left right : Term) : Pred := .obsEq .data left right
 
 abbrev ObservationEnv := Nat → Option Term
 
@@ -75,6 +82,7 @@ mutual
         ((termBind? ν b).getD (.integer 0)))
     | .neg a => some (.neg ((termBind? ν a).getD (.integer 0)))
     | .scale c a => some (.scale c ((termBind? ν a).getD (.integer 0)))
+    | .app f sig xs => some (.app f sig (bindSlots ν xs))
   def slotBind (ν : ObservationEnv) : Option Term → Option Term
     | none => none
     | some t => termBind? ν t
@@ -106,6 +114,7 @@ def termBind (ν : ObservationEnv) (t : Term) : Term :=
 @[simp] theorem termBind_add (ν : ObservationEnv) {a} {b} : termBind ν (.add a b) = .add (termBind ν a) (termBind ν b) := rfl
 @[simp] theorem termBind_neg (ν : ObservationEnv) {a} : termBind ν (.neg a) = .neg (termBind ν a) := rfl
 @[simp] theorem termBind_scale (ν : ObservationEnv) {c} {a} : termBind ν (.scale c a) = .scale c (termBind ν a) := rfl
+@[simp] theorem termBind_app (ν : ObservationEnv) {f} {sig} {xs} : termBind ν (.app f sig xs) = .app f sig (bindSlots ν xs) := rfl
 
 def predBind (ν : ObservationEnv) : Pred → Pred
   | .truth => .truth
@@ -119,7 +128,7 @@ def predBind (ν : ObservationEnv) : Pred → Pred
   | .charactersIn a l h => .charactersIn (termBind ν a) l h
   | .member k a r => .member k (termBind ν a) r
   | .constructorIs a c => .constructorIs (termBind ν a) c
-  | .dataEq a b => .dataEq (termBind ν a) (termBind ν b)
+  | .obsEq s a b => .obsEq s (termBind ν a) (termBind ν b)
   | .and p q => .and (predBind ν p) (predBind ν q)
   | .or p q => .or (predBind ν p) (predBind ν q)
   | .not p => .not (predBind ν p)
@@ -129,7 +138,7 @@ mutual
     | .var i => P i
     | .field _ a | .measure _ a | .neg a | .scale _ a => a.VarsIn P
     | .add a b => a.VarsIn P ∧ b.VarsIn P
-    | .listValue xs | .setValue xs | .dataValue _ xs => varsInSlots P xs
+    | .listValue xs | .setValue xs | .dataValue _ xs | .app _ _ xs => varsInSlots P xs
     | .mapValue ks vs => varsInSlots P ks ∧ varsInSlots P vs
     | _ => True
   def varsInSlot (P : Nat → Prop) : Option Term → Prop
@@ -142,7 +151,7 @@ end
 
 def Pred.VarsIn (P : Nat → Prop) : Pred → Prop
   | .truth | .falsity => True
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b => a.VarsIn P ∧ b.VarsIn P
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b => a.VarsIn P ∧ b.VarsIn P
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _
   | .member _ a _ | .constructorIs a _ => a.VarsIn P
   | .and p q | .or p q => p.VarsIn P ∧ q.VarsIn P
@@ -184,7 +193,7 @@ def Pred.Source : Pred → Prop
   | .compare s o a b => Comparison.Allowed s o ∧ a.Source ∧ b.Source
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _
   | .member _ a _ | .constructorIs a _ => a.Source
-  | .dataEq _ _ => False
+  | .obsEq _ _ _ => False
   | .and p q | .or p q => p.Source ∧ q.Source
   | .not p => p.Source
 
@@ -231,6 +240,7 @@ mutual
       | listValue xs => exact congrArg (fun xs => some (Term.listValue xs)) (bindSlots_comp σ τ xs)
       | setValue xs => exact congrArg (fun xs => some (Term.setValue xs)) (bindSlots_comp σ τ xs)
       | dataValue c xs => exact congrArg (fun xs => some (Term.dataValue c xs)) (bindSlots_comp σ τ xs)
+      | app f sig xs => exact congrArg (fun xs => some (Term.app f sig xs)) (bindSlots_comp σ τ xs)
       | mapValue ks vs =>
         exact congr2 (fun ks vs => some (Term.mapValue ks vs))
           (bindSlots_comp σ τ ks) (bindSlots_comp σ τ vs)
@@ -413,7 +423,7 @@ mutual
     | add a b =>
       simp only [termBind?]
       rw [Term.bind_congr h.1, Term.bind_congr h.2]
-    | listValue xs | setValue xs | dataValue _ xs =>
+    | listValue xs | setValue xs | dataValue _ xs | app _ _ xs =>
       simp only [termBind?]
       rw [bindSlots_congr h]
     | mapValue ks vs =>
@@ -459,7 +469,7 @@ mutual
       | add a b =>
         intro u hu; cases hu
         exact ⟨(varsIn_bind_pair h.1 ν hi).2, (varsIn_bind_pair h.2 ν hi).2⟩
-      | listValue xs | setValue xs | dataValue _ xs =>
+      | listValue xs | setValue xs | dataValue _ xs | app _ _ xs =>
         intro u hu; cases hu
         exact varsInSlots_bind h ν hi
       | mapValue ks vs =>

@@ -230,7 +230,9 @@ theorem Pred.interpret_rename_model (p : Pred) (f : Nat → Nat) (η : Observati
   cases p with
   | and p q | or p q => simp only [predBind,Pred.interpret,Pred.interpret_rename_model]
   | not p => simp only [predBind,Pred.interpret,Pred.interpret_rename_model]
-  | dataEq a b => simp only [predBind,Pred.interpret,Pred.atomValue,dataSeeG_rename_model]
+  | obsEq _ a b =>
+    simp only [predBind,Pred.interpret,Pred.atomValue,dataSeeG_rename_model]
+    simp only [observeAs,termBind,Term.interpret_rename_model]
   | _ => simp only [predBind,Pred.interpret,Pred.atomValue,integerAs,observeAs,termBind,Term.interpret_rename_model] <;> rfl
 
 theorem Pred.interpret_lift_self (p : Pred) (η : ObservationEnvModel) (v : Val) :

@@ -216,6 +216,7 @@ mutual
     case add a b => exact ⟨term_decl_bind h.1 hp valid hm hv hg, term_decl_bind h.2 hp valid hm hv hg⟩
     case listValue _ => exact slots_decl_bind h hp valid hm hv hg
     case setValue _ => exact slots_decl_bind h hp valid hm hv hg
+    case app _ _ _ => exact slots_decl_bind h hp valid hm hv hg
     case mapValue _ _ => exact ⟨slots_decl_bind h.1 hp valid hm hv hg, slots_decl_bind h.2 hp valid hm hv hg⟩
     case dataValue _ _ => exact ⟨slots_decl_bind h.1 hp valid hm hv hg, h.2⟩
   private theorem slot_decl_bind {P C D Γ Δ t θ} (h : declaredSlot P C Γ t)

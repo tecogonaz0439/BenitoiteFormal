@@ -54,7 +54,7 @@ def retainableAt (s : «Sort») (cs : List ConName) (i : Nat) (p : Pred) : Bool 
   | .charactersIn t _ _ => decide (s = .string) && directPosition i t
   | .floatClass w _ t => decide (s = match w with | .binary32 => .float32 | .binary64 => .float64) && directPosition i t
   | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && dataPosition i t
-  | .dataEq a b => decide (s = .data) && dataPosition i a && dataPosition i b
+  | .obsEq r a b => decide (s = .data ∧ r = .data) && dataPosition i a && dataPosition i b
   | .and p q | .or p q => retainableAt s cs i p && retainableAt s cs i q
   | .not p => retainableAt s cs i p
   | _ => false

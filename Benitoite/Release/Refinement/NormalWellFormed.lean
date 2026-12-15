@@ -12,7 +12,7 @@ theorem Ty.assume_of_wf {nr nt nv : Nat} {a : Ty} (hw : a.WF nr nt nv) :
 mutual
   theorem Term.varsIn_rename_iff (t : Term) (P : Nat → Prop) (ξ : Nat → Nat) :
       (termBind (fun i => some (.var (ξ i))) t).VarsIn P ↔ t.VarsIn (fun i => P (ξ i)) := by
-    cases t <;> simp only [termBind_var, termBind_integer, termBind_character, termBind_float64, termBind_float32, termBind_decimal, termBind_boolean, termBind_unitValue, termBind_string, termBind_listValue, termBind_bytesValue, termBind_mapValue, termBind_setValue, termBind_dataValue, termBind_targetValue, termBind_field, termBind_measure, termBind_add, termBind_neg, termBind_scale, Option.getD_some, Term.VarsIn, Term.varsIn_rename_iff, slots_rename_iff]
+    cases t <;> simp only [termBind_var, termBind_integer, termBind_character, termBind_float64, termBind_float32, termBind_decimal, termBind_boolean, termBind_unitValue, termBind_string, termBind_listValue, termBind_bytesValue, termBind_mapValue, termBind_setValue, termBind_dataValue, termBind_targetValue, termBind_field, termBind_measure, termBind_add, termBind_neg, termBind_scale, termBind_app, Option.getD_some, Term.VarsIn, Term.varsIn_rename_iff, slots_rename_iff]
   private theorem slot_rename_iff (t : Option Term) (P : Nat → Prop) (ξ : Nat → Nat) :
       varsInSlot P (slotBind (fun i => some (.var (ξ i))) t) ↔ varsInSlot (fun i => P (ξ i)) t := by
     cases t <;> simp only [slotBind, varsInSlot, termBind?_renaming, Term.varsIn_rename_iff]

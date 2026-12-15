@@ -60,6 +60,7 @@ mutual
     case field ref t => exact ⟨term_ranges h.1 ρ, field_ranges h.2 ρ⟩
     case listValue xs => exact slots_ranges h ρ
     case setValue xs => exact slots_ranges h ρ
+    case app _ _ xs => exact slots_ranges h ρ
     case mapValue ks vs => exact ⟨slots_ranges h.1 ρ, slots_ranges h.2 ρ⟩
     case dataValue c xs => exact ⟨slots_ranges h.1 ρ,h.2⟩
   private theorem slots_ranges {P C Γ xs} (h : declaredSlots P C Γ xs)

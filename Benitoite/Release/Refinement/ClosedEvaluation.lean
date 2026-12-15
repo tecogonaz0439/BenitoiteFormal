@@ -82,7 +82,9 @@ def Pred.atomValue (η : ObservationEnvModel) : Pred → Bool
       | .targetValue bs t => decide (SnapshotMem bs k r t) | _ => false
   | .constructorIs a c => match observeAs η .data a with
     | .dataValue d _ => decide (d = c) | _ => false
-  | .dataEq a b => (dataSeeG η a).structEq (dataSeeG η b)
+  -- data は構成子の値の欄を辿る見方、list・map・set は解釈を sort へそろえた値を構造で比べる。
+  | .obsEq s a b => if s = .data then (dataSeeG η a).structEq (dataSeeG η b)
+      else (observeAs η s a).structEq (observeAs η s b)
   | .and _ _ | .or _ _ | .not _ => false
 
 def Pred.interpret (η : ObservationEnvModel) : Pred → Bool
@@ -125,7 +127,7 @@ def Pred.atomReady (η : ObservationEnvModel) : Pred → Bool
   | .charactersIn a _ _ => termReady η .string a
   | .member k a r => memberReady η k a r
   | .constructorIs a _ => termReady η .data a
-  | .dataEq _ _ => false
+  | .obsEq _ _ _ => false
   | .and _ _ | .or _ _ | .not _ => false
 
 def Pred.evalWith (η : ObservationEnvModel) : Pred → Option Bool
@@ -266,8 +268,9 @@ theorem Pred.interpret_congr {p : Pred} {η ξ : ObservationEnvModel}
   | floatClass w c a | decimalRepresented a | charactersIn a lo hi | member k a r | constructorIs a c =>
     simp only [Pred.interpret, Pred.atomValue, observeAs]
     simp only [Term.interpret_congr (t := a) h]
-  | dataEq a b =>
-    simp only [Pred.interpret, Pred.atomValue, dataSeeG_congr h.1, dataSeeG_congr h.2]
+  | obsEq s a b =>
+    simp only [Pred.interpret, Pred.atomValue, dataSeeG_congr h.1, dataSeeG_congr h.2, observeAs]
+    simp only [Term.interpret_congr (t := a) h.1, Term.interpret_congr (t := b) h.2]
 
 theorem Pred.interpret_closed {p : Pred} (h : p.WF 0) (η : ObservationEnvModel) :
     p.interpret η = p.interpret (fun _ => none) :=

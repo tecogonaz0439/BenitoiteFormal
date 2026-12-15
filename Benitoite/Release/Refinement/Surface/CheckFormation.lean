@@ -102,7 +102,7 @@ mutual
     | .field ref t => declaredTerm q P C Γ (path ++ [0]) t && fieldCheck q P Γ (path ++ [1]) t ref
     | .measure _ t | .neg t | .scale _ t => declaredTerm q P C Γ (path ++ [0]) t
     | .add a b => declaredTerm q P C Γ (path ++ [0]) a && declaredTerm q P C Γ (path ++ [1]) b
-    | .listValue xs | .setValue xs => declaredSlots q P C Γ path xs
+    | .listValue xs | .setValue xs | .app _ _ xs => declaredSlots q P C Γ path xs
     | .mapValue ks vs => declaredSlots q P C Γ (path ++ [0]) ks && declaredSlots q P C Γ (path ++ [1]) vs
     | .dataValue c xs => declaredSlots q P C Γ (path ++ [0]) xs &&
         (match P.cons c with | some cd => decide (xs.length = cd.args.length) | none => false)
@@ -125,7 +125,7 @@ mutual
     case neg t => exact declaredTerm_sound (t := t) hq hΓ h
     case scale n t => exact declaredTerm_sound (t := t) hq hΓ h
     case add a b => exact ⟨declaredTerm_sound hq hΓ h.1, declaredTerm_sound hq hΓ h.2⟩
-    case listValue | setValue => exact declaredSlots_sound hq hΓ h
+    case listValue | setValue | app => exact declaredSlots_sound hq hΓ h
     case mapValue ks vs => exact ⟨declaredSlots_sound hq hΓ h.1, declaredSlots_sound hq hΓ h.2⟩
     case dataValue c xs =>
       refine ⟨declaredSlots_sound hq hΓ h.1, ?_⟩
@@ -169,7 +169,7 @@ theorem constructorCheck_sound {q P Γ path t c} (hq : q.Sound P) (hΓ : CtxSupp
 def declaredPred (q : Input) (P : Refinement.Program) (C : TypeCtx) (Γ : Ctx) (self : Option Ty)
     (path : List Nat) : Pred → Bool
   | .truth | .falsity => true
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b =>
       declaredTerm q P C (Γ.declarationSelf self) (path ++ [0]) a &&
         declaredTerm q P C (Γ.declarationSelf self) (path ++ [1]) b
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ =>
@@ -185,7 +185,7 @@ theorem declaredPred_sound {q P C Γ self path p} (hq : q.Sound P) (hΓ : CtxSup
   have hs := hΓ.declarationSelf hself
   cases p <;> simp only [declaredPred, Bool.and_eq_true] at h
   case truth | falsity => trivial
-  case eq | le | lt | compare | dataEq => exact ⟨declaredTerm_sound hq hs h.1, declaredTerm_sound hq hs h.2⟩
+  case eq | le | lt | compare | obsEq => exact ⟨declaredTerm_sound hq hs h.1, declaredTerm_sound hq hs h.2⟩
   case floatClass | decimalRepresented | charactersIn | member => exact declaredTerm_sound hq hs h
   case constructorIs a c => exact ⟨declaredTerm_sound hq hs h.1, constructorCheck_sound hq hs h.2⟩
   case and | or => exact ⟨declaredPred_sound hq hΓ hself h.1, declaredPred_sound hq hΓ hself h.2⟩

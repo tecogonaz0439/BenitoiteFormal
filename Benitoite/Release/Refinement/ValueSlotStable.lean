@@ -183,7 +183,7 @@ theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u =
         simp only [replacePred, predBind]
         rw [retainableAt]
         split <;> simp_all [replaceTerm]
-    | dataEq a b =>
+    | obsEq _ a b =>
         simp only [Bool.and_eq_true] at hp
         have ha := dataPosition_replace hij hu hp.1.2
         have hb := dataPosition_replace hij hu hp.2

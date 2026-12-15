@@ -207,14 +207,14 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
           dataPosition_dataSeeG ht hrSee
         simp only [replacePred, predBind, Pred.interpret]
         exact constructorIs_eq_of_dataSeeG_eq hSee c
-    | dataEq a b =>
+    | obsEq r a b =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨⟨hs,ha⟩,hb⟩ := hp
-        obtain rfl : s = .data := of_decide_eq_true hs
+        obtain ⟨rfl, rfl⟩ : s = .data ∧ r = .data := of_decide_eq_true hs
         have hrSee := fieldRelation_data_dataSeeG hr
         have hSeeA := dataPosition_dataSeeG ha hrSee
         have hSeeB := dataPosition_dataSeeG hb hrSee
-        simp only [replacePred, predBind, Pred.interpret, Pred.atomValue]
+        simp only [replacePred, predBind, Pred.interpret, Pred.atomValue, ↓reduceIte]
         rw [hSeeA, hSeeB]
         rfl
     | and p q | or p q =>

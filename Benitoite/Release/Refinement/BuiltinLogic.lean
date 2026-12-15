@@ -294,7 +294,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
       have hcb : dataSeeG η b = dataSeeG (fun _ => none) b :=
         dataSeeG_congr (Term.varsIn_mono hbClosed (fun i hi => by omega))
       simp only [predBind, Pred.interpret, Pred.atomValue, bound a haClosed,
-        bound b hbClosed, Observation.structEq_spec]
+        bound b hbClosed, ↓reduceIte, Observation.structEq_spec]
       rw [hca, hcb]
       exact hsee0
     · simp at hp
@@ -463,25 +463,28 @@ theorem dataEqChainCheck_sound_at {Φ : List Pred} {a b : Term} {is : List Nat}
     | none => simp [dataEqChainCheck, hi] at h
     | some p =>
       cases p with
-      | dataEq x y =>
-        simp only [dataEqChainCheck, hi] at h
-        have hfact : (predBind ν (.dataEq x y)).interpret η = true :=
-          facts _ (List.mem_of_getElem? hi)
-        have hxy : dataSeeG η (termBind ν x) = dataSeeG η (termBind ν y) :=
-          (Observation.structEq_spec _ _).mp (by
-            simpa [predBind, Pred.interpret, Pred.atomValue] using hfact)
-        by_cases hx : termEq a x = true
-        · rw [if_pos hx] at h
-          have hax : a = x := (termEq_spec a x).mp hx
-          rw [hax]
-          exact hxy.trans (ih h)
-        · by_cases hy : termEq a y = true
-          · rw [if_neg hx, if_pos hy] at h
-            have hay : a = y := (termEq_spec a y).mp hy
-            rw [hay]
-            exact hxy.symm.trans (ih h)
-          · rw [if_neg hx, if_neg hy] at h
-            cases h
+      | obsEq s x y =>
+        cases s with
+        | data =>
+            simp only [dataEqChainCheck, hi] at h
+            have hfact : (predBind ν (.dataEq x y)).interpret η = true :=
+              facts _ (List.mem_of_getElem? hi)
+            have hxy : dataSeeG η (termBind ν x) = dataSeeG η (termBind ν y) :=
+              (Observation.structEq_spec _ _).mp (by
+                simpa [predBind, Pred.interpret, Pred.atomValue] using hfact)
+            by_cases hx : termEq a x = true
+            · rw [if_pos hx] at h
+              have hax : a = x := (termEq_spec a x).mp hx
+              rw [hax]
+              exact hxy.trans (ih h)
+            · by_cases hy : termEq a y = true
+              · rw [if_neg hx, if_pos hy] at h
+                have hay : a = y := (termEq_spec a y).mp hy
+                rw [hay]
+                exact hxy.symm.trans (ih h)
+              · rw [if_neg hx, if_neg hy] at h
+                cases h
+        | _ => simp [dataEqChainCheck, hi] at h
       | _ => simp [dataEqChainCheck, hi] at h
 
 private theorem chainCheck_cons_map (x : Pred) (fs : List Pred) {a' : Term}
@@ -515,39 +518,42 @@ theorem dataEqChainCheck_reindex {Φ : List Pred} {a b : Term} {is : List Nat}
     | none => simp [dataEqChainCheck, hi] at h
     | some p =>
       cases p with
-      | dataEq x y =>
-        simp only [dataEqChainCheck, hi] at h
-        have hmem : ∀ f ∈ ([.dataEq x y] : List Pred), f ∈ Φ ∧ f.conjuncts = [f] := by
-          intro f hf
-          simp only [List.mem_singleton] at hf
-          subst hf
-          exact ⟨List.mem_of_getElem? hi, by simp [Pred.conjuncts]⟩
-        by_cases hx : termEq a x = true
-        · rw [if_pos hx] at h
-          obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
-          refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
-          · intro f hf
-            rcases List.mem_cons.mp hf with rfl | hf
-            · exact hmem _ (by simp)
-            · exact hfs f hf
-          · simp [hilen]
-          · simp only [dataEqChainCheck, List.getElem?_cons_zero, hx, if_true]
-            rw [chainCheck_cons_map]
-            exact hcheck
-        · by_cases hy : termEq a y = true
-          · rw [if_neg hx, if_pos hy] at h
-            obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
-            refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
-            · intro f hf
-              rcases List.mem_cons.mp hf with rfl | hf
-              · exact hmem _ (by simp)
-              · exact hfs f hf
-            · simp [hilen]
-            · simp only [dataEqChainCheck, List.getElem?_cons_zero]
-              rw [if_neg hx, if_pos hy, chainCheck_cons_map]
-              exact hcheck
-          · rw [if_neg hx, if_neg hy] at h
-            cases h
+      | obsEq s x y =>
+        cases s with
+        | data =>
+            simp only [dataEqChainCheck, hi] at h
+            have hmem : ∀ f ∈ ([.dataEq x y] : List Pred), f ∈ Φ ∧ f.conjuncts = [f] := by
+              intro f hf
+              simp only [List.mem_singleton] at hf
+              subst hf
+              exact ⟨List.mem_of_getElem? hi, by simp [Pred.conjuncts]⟩
+            by_cases hx : termEq a x = true
+            · rw [if_pos hx] at h
+              obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
+              refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
+              · intro f hf
+                rcases List.mem_cons.mp hf with rfl | hf
+                · exact hmem _ (by simp)
+                · exact hfs f hf
+              · simp [hilen]
+              · simp only [dataEqChainCheck, List.getElem?_cons_zero, hx, if_true]
+                rw [chainCheck_cons_map]
+                exact hcheck
+            · by_cases hy : termEq a y = true
+              · rw [if_neg hx, if_pos hy] at h
+                obtain ⟨fs, idxs, hfs, hlen, hilen, hcheck⟩ := ih h
+                refine ⟨.dataEq x y :: fs, 0 :: idxs.map (· + 1), ?_, by simp [hlen], ?_, ?_⟩
+                · intro f hf
+                  rcases List.mem_cons.mp hf with rfl | hf
+                  · exact hmem _ (by simp)
+                  · exact hfs f hf
+                · simp [hilen]
+                · simp only [dataEqChainCheck, List.getElem?_cons_zero]
+                  rw [if_neg hx, if_pos hy, chainCheck_cons_map]
+                  exact hcheck
+              · rw [if_neg hx, if_neg hy] at h
+                cases h
+        | _ => simp [dataEqChainCheck, hi] at h
       | _ => simp [dataEqChainCheck, hi] at h
 
 /-- 既存の閉じた二種類は、引数・参照の未使用欄を含む旧の成功を保つ。
@@ -610,7 +616,7 @@ theorem PreparedLeaf.raw_sound_at {Φ : List Pred} {l : PreparedLeaf}
     split at hpred
     · rename_i a b hp
       rw [hp]
-      simp only [predBind, Pred.interpret, Pred.atomValue, Observation.structEq_spec]
+      simp only [predBind, Pred.interpret, Pred.atomValue, ↓reduceIte, Observation.structEq_spec]
       exact dataEqChainCheck_sound_at hpred ν η facts
     · cases hpred
   · simp only [Bool.and_eq_true] at h

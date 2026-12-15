@@ -194,7 +194,7 @@ mutual
     | field ref t => exact ⟨Term.Declared.ofExtends h hd.1, hd.2.ofExtends h⟩
     | measure _ t | neg t | scale _ t => exact Term.Declared.ofExtends h (t := t) hd
     | add a b => exact ⟨Term.Declared.ofExtends h hd.1, Term.Declared.ofExtends h hd.2⟩
-    | listValue xs | setValue xs => exact declaredSlots_ofExtends h hd
+    | listValue xs | setValue xs | app _ _ xs => exact declaredSlots_ofExtends h hd
     | mapValue ks vs => exact ⟨declaredSlots_ofExtends h hd.1, declaredSlots_ofExtends h hd.2⟩
     | dataValue c xs =>
       obtain ⟨hs, cd, hc, hl⟩ := hd
@@ -216,7 +216,7 @@ theorem Pred.Declared.ofExtends (h : P.Extends P') {C Γ self} {p : Pred} (hd : 
     Pred.Declared P' C Γ self p := by
   cases p with
   | truth | falsity => trivial
-  | eq a b | le a b | lt a b | compare _ _ a b | dataEq a b =>
+  | eq a b | le a b | lt a b | compare _ _ a b | obsEq _ a b =>
     exact ⟨hd.1.ofExtends h, hd.2.ofExtends h⟩
   | floatClass _ _ a | decimalRepresented a | charactersIn a _ _ | member _ a _ => exact Term.Declared.ofExtends h hd
   | constructorIs a c =>

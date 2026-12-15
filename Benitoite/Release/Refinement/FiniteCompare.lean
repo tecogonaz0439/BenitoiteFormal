@@ -54,6 +54,7 @@ end
 private theorem predTree_scalar (p : Pred) : scalarTree (predTree p) := by
   cases p <;> simp only [predTree, scalarTree, scalarTrees, scalarLabel,
     termTree_scalar, predTree_scalar, and_self]
+  all_goals (split <;> simp [scalarTrees, scalarTree, scalarLabel])
 
 private def predCompare (a b : Pred) : Ordering :=
   treeCompare scalarLabelCompare (predTree a) (predTree b)

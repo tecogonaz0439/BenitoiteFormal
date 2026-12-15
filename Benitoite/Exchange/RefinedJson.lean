@@ -82,7 +82,76 @@ instance : FromJson UInt32 := ⟨fun j => do
   if n < UInt32.size then return UInt32.ofNat n
   else throw "logic float32 bits outside 32-bit range"⟩
 
+instance : ToJson LogicBuiltin := ⟨fun b => nomatch b⟩
+instance : FromJson LogicBuiltin := ⟨fun _ => .error "no logic builtin"⟩
+deriving instance ToJson, FromJson for SortSlot
+
+/- 消した型は相互の帰納型なので、ToJson・FromJson を導けない。導いた形と同じく、引数を持つ構成子は
+`{"名前": {"欄": …}}`、引数の無い構成子は名前の文字列にし、data の型引数の列は配列にする。 -/
+mutual
+  def erasedTyToJson : ErasedTy → Json
+    | .sort s => Json.mkObj [("sort", Json.mkObj [("s", toJson s)])]
+    | .data d args => Json.mkObj [("data", Json.mkObj
+        [("d", toJson d), ("args", Json.arr (erasedTyListToJson args).toArray)])]
+    | .list a => Json.mkObj [("list", Json.mkObj [("a", erasedTyToJson a)])]
+    | .map k v => Json.mkObj [("map", Json.mkObj [("k", erasedTyToJson k), ("v", erasedTyToJson v)])]
+    | .set a => Json.mkObj [("set", Json.mkObj [("a", erasedTyToJson a)])]
+    | .tvar i => Json.mkObj [("tvar", Json.mkObj [("index", toJson i)])]
+    | .other => Json.str "other"
+  def erasedTyListToJson : ErasedTyList → List Json
+    | .nil => []
+    | .cons a as => erasedTyToJson a :: erasedTyListToJson as
+end
+
+partial def erasedTyFromJson (j : Json) : Except String ErasedTy := do
+  if let .ok name := j.getStr? then
+    if name == "other" then return .other
+    throw s!"unknown erased type {name}"
+  if let .ok b := j.getObjVal? "sort" then return .sort (← b.getObjValAs? «Sort» "s")
+  if let .ok b := j.getObjVal? "data" then
+    let arr ← (← b.getObjVal? "args").getArr?
+    let args ← arr.toList.mapM erasedTyFromJson
+    return .data (← b.getObjValAs? String "d") (.ofList args)
+  if let .ok b := j.getObjVal? "list" then return .list (← erasedTyFromJson (← b.getObjVal? "a"))
+  if let .ok b := j.getObjVal? "map" then
+    return .map (← erasedTyFromJson (← b.getObjVal? "k")) (← erasedTyFromJson (← b.getObjVal? "v"))
+  if let .ok b := j.getObjVal? "set" then return .set (← erasedTyFromJson (← b.getObjVal? "a"))
+  if let .ok b := j.getObjVal? "tvar" then return .tvar (← b.getObjValAs? Nat "index")
+  throw "unknown erased type"
+
+instance : ToJson ErasedTy := ⟨erasedTyToJson⟩
+instance : FromJson ErasedTy := ⟨erasedTyFromJson⟩
+instance : ToJson ErasedTyList := ⟨fun as => Json.arr (erasedTyListToJson as).toArray⟩
+instance : FromJson ErasedTyList := ⟨fun j => do
+  return .ofList ((← (← j.getArr?).toList.mapM erasedTyFromJson))⟩
+deriving instance ToJson, FromJson for SymbolSig, SymbolRef
 deriving instance ToJson, FromJson for Benitoite.Release.Refinement.Term, Pred
+
+/- 交換の形式の版を上げるまで、data の sort の観測の等号は前の形 `{"dataEq": {"left", "right"}}` で書き、
+そう読む。ほかの述語は導いた形のまま。 -/
+private def predToJsonLegacy : Pred → Json
+  | .obsEq .data a b => Json.mkObj [("dataEq", Json.mkObj [("left", toJson a), ("right", toJson b)])]
+  | .and p q => Json.mkObj [("and", Json.mkObj [("left", predToJsonLegacy p), ("right", predToJsonLegacy q)])]
+  | .or p q => Json.mkObj [("or", Json.mkObj [("left", predToJsonLegacy p), ("right", predToJsonLegacy q)])]
+  | .not p => Json.mkObj [("not", Json.mkObj [("argument", predToJsonLegacy p)])]
+  | p => toJson p
+
+private partial def predFromJsonLegacy (j : Json) : Except String Pred := do
+  if let .ok b := j.getObjVal? "dataEq" then
+    return .obsEq .data (← b.getObjValAs? Benitoite.Release.Refinement.Term "left")
+      (← b.getObjValAs? Benitoite.Release.Refinement.Term "right")
+  if let .ok b := j.getObjVal? "and" then
+    return .and (← predFromJsonLegacy (← b.getObjVal? "left")) (← predFromJsonLegacy (← b.getObjVal? "right"))
+  if let .ok b := j.getObjVal? "or" then
+    return .or (← predFromJsonLegacy (← b.getObjVal? "left")) (← predFromJsonLegacy (← b.getObjVal? "right"))
+  if let .ok b := j.getObjVal? "not" then
+    return .not (← predFromJsonLegacy (← b.getObjVal? "argument"))
+  if let .ok _ := j.getObjVal? "obsEq" then
+    throw "obsEq is not in this exchange version"
+  fromJson? j
+
+instance (priority := high) : ToJson Pred := ⟨predToJsonLegacy⟩
+instance (priority := high) : FromJson Pred := ⟨predFromJsonLegacy⟩
 instance : BEq Benitoite.Release.Refinement.Term := ⟨termEq⟩
 instance : BEq Pred := ⟨predEq⟩
 instance : Repr Benitoite.Release.Refinement.Term := ⟨fun t _ => Std.Format.text (toJson t).compress⟩

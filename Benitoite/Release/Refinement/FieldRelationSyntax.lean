@@ -67,7 +67,7 @@ theorem fieldRelation_sorted {Γ : Ctx} {s : «Sort»} {cs : List ConName} {m : 
       | data =>
           cases cs with
           | nil => exact False.elim (valid rfl)
-          | cons c cs => exact h.2
+          | cons c cs => exact h.2.2
       | target k => exact False.elim valid
 
 @[simp] theorem predicateIff_bind (ν : ObservationEnv) (p q : Pred) :

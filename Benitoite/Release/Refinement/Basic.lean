@@ -122,6 +122,7 @@ private theorem Term.shape_bind {Γ Δ : Ctx} {t : Term} {s : «Sort»}
   | field r a | measure r a | neg a | scale r a =>
     obtain ⟨u, hu, hs⟩ := Term.shape_bind h.1 ν hi
     exact ⟨_, rfl, by simpa only [Term.Shape, termBind, hu, Option.getD_some] using And.intro hs h.2⟩
+  | app _ _ _ => exact h.elim
   | add a b =>
     obtain ⟨u, hu, hs⟩ := Term.shape_bind h.1 ν hi
     obtain ⟨v, hv, ht⟩ := Term.shape_bind h.2.1 ν hi

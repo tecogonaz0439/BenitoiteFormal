@@ -28,6 +28,7 @@ mutual
     | .add a0 a1, .add b0 b1 => termEq a0 b0 && termEq a1 b1
     | .neg a0, .neg b0 => termEq a0 b0
     | .scale a0 a1, .scale b0 b1 => decide (a0 = b0) && termEq a1 b1
+    | .app a0 a1 a2, .app b0 b1 b2 => decide (a0 = b0) && decide (a1 = b1) && slotsEq a2 b2
     | _, _ => false
   def slotEq : Option Term → Option Term → Bool
     | none, none => true
@@ -42,7 +43,7 @@ end
 mutual
   theorem termEq_spec (t u : Term) : termEq t u = true ↔ t = u := by
     cases t <;> cases u <;>
-      simp [termEq, termEq_spec, slotsEq_spec, Bool.and_eq_true]
+      simp [termEq, termEq_spec, slotsEq_spec, Bool.and_eq_true, and_assoc]
   theorem slotEq_spec (a b : Option Term) : slotEq a b = true ↔ a = b := by
     cases a <;> cases b <;> simp [slotEq, termEq_spec]
   theorem slotsEq_spec (as bs : List (Option Term)) : slotsEq as bs = true ↔ as = bs := by
@@ -61,7 +62,7 @@ def predEq : Pred → Pred → Bool
   | .charactersIn a0 a1 a2, .charactersIn b0 b1 b2 => termEq a0 b0 && decide (a1 = b1) && decide (a2 = b2)
   | .member a0 a1 a2, .member b0 b1 b2 => decide (a0 = b0) && termEq a1 b1 && decide (a2 = b2)
   | .constructorIs a0 a1, .constructorIs b0 b1 => termEq a0 b0 && decide (a1 = b1)
-  | .dataEq a0 a1, .dataEq b0 b1 => termEq a0 b0 && termEq a1 b1
+  | .obsEq a0 a1 a2, .obsEq b0 b1 b2 => decide (a0 = b0) && termEq a1 b1 && termEq a2 b2
   | .and a0 a1, .and b0 b1 => predEq a0 b0 && predEq a1 b1
   | .or a0 a1, .or b0 b1 => predEq a0 b0 && predEq a1 b1
   | .not a0, .not b0 => predEq a0 b0

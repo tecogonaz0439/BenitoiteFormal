@@ -1086,9 +1086,10 @@ private theorem typed_bridge_pred {P C a v t η}
     simp only [predBind, Pred.interpret, Pred.atomValue, observeAs, bridge u hp]
   | constructorIs u _ =>
     simp only [predBind, Pred.interpret, Pred.atomValue, observeAs, bridge u hp.1]
-  | dataEq a b =>
-    simp only [predBind, Pred.interpret, Pred.atomValue,
-      bridge_dataSeeG ht hc fields a hp.1, bridge_dataSeeG ht hc fields b hp.2]
+  | obsEq _ a b =>
+    simp only [predBind, Pred.interpret, Pred.atomValue, observeAs,
+      bridge_dataSeeG ht hc fields a hp.1, bridge_dataSeeG ht hc fields b hp.2,
+      bridge a hp.1, bridge b hp.2]
 
 private theorem refine_bridge {P B Ψ Q C Φ v a t η} {p : Pred}
     (hv : HasTypeVQ P B Ψ Q C [] Φ v a) (valid : P.VarianceValid)

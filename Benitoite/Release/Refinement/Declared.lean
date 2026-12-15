@@ -46,7 +46,7 @@ mutual
     | .field ref t => Term.Declared P C Γ t ∧ FieldRef.Declared P C Γ t ref
     | .measure _ t | .neg t | .scale _ t => Term.Declared P C Γ t
     | .add a b => Term.Declared P C Γ a ∧ Term.Declared P C Γ b
-    | .listValue xs | .setValue xs => declaredSlots P C Γ xs
+    | .listValue xs | .setValue xs | .app _ _ xs => declaredSlots P C Γ xs
     | .mapValue ks vs => declaredSlots P C Γ ks ∧ declaredSlots P C Γ vs
     | .dataValue c xs => declaredSlots P C Γ xs ∧ ∃ cd, P.cons c = some cd ∧ xs.length = cd.args.length
     | _ => True
@@ -64,7 +64,7 @@ def Ctx.declarationSelf (Γ : Ctx) : Option Ty → Ctx
 
 def Pred.Declared (P : Program) (C : TypeCtx) (Γ : Ctx) (self : Option Ty) : Pred → Prop
   | .truth | .falsity => True
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b =>
       let Δ := Γ.declarationSelf self
       a.Declared P C Δ ∧ b.Declared P C Δ
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ =>

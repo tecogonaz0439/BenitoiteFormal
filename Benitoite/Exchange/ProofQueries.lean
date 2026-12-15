@@ -58,12 +58,13 @@ def slotOnlyTerm (i : Nat) : Term → Bool
   | .field _ t => ValueSlot.termFree i t
   | .measure _ t | .neg t | .scale _ t => slotOnlyTerm i t
   | .add a b => slotOnlyTerm i a && slotOnlyTerm i b
+  | .app _ _ xs => xs.all fun | none => true | some t => ValueSlot.termFree i t
   | _ => true
 
 /-- 述語の全ての項で `slotOnlyTerm` が成り立つか。 -/
 def slotOnlyPred (i : Nat) : Pred → Bool
   | .truth | .falsity => true
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .dataEq a b =>
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b =>
     slotOnlyTerm i a && slotOnlyTerm i b
   | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _
   | .constructorIs a _ => slotOnlyTerm i a

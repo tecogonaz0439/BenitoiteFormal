@@ -32,6 +32,8 @@ mutual
     | .measure x0 x1 => .node (.rank 17) [.node (.nat (code x0)) [], termTree x1]
     | .neg x0 => .node (.rank 18) [termTree x0]
     | .scale x0 x1 => .node (.rank 19) [.node (.nat (code x0)) [], termTree x1]
+    | .app x0 x1 x2 => .node (.rank 20) [.node (.nat (code x0)) [], .node (.nat (code x1)) [],
+        .node (.rank 0) (slotTrees x2)]
   def slotTree : Option Term → Tree Label
     | none => .node (.rank 0) []
     | some t => .node (.rank 1) [termTree t]
@@ -131,6 +133,12 @@ mutual
       have he0 := code_injective h0
       have he1 := termTree_injective h1
       cases he0; cases he1; rfl
+    case app.app =>
+      obtain ⟨h0, h1, h2⟩ := h
+      have he0 := code_injective h0
+      have he1 := code_injective h1
+      have he2 := slotTrees_injective h2
+      cases he0; cases he1; cases he2; rfl
   private theorem slotTree_injective {a b : Option Term} (h : slotTree a = slotTree b) : a = b := by
     cases a <;> cases b <;> simp only [slotTree, Tree.node.injEq, List.cons.injEq,
       Label.rank.injEq, Nat.reduceEqDiff, and_true, true_and, false_and] at h
@@ -164,7 +172,9 @@ def predTree : Pred → Tree Label
   | .charactersIn x0 x1 x2 => .node (.rank 11) [termTree x0, .node (.nat (code x1)) [], .node (.nat (code x2)) []]
   | .member x0 x1 x2 => .node (.rank 12) [.node (.nat (code x0)) [], termTree x1, .node (.nat (code x2)) []]
   | .constructorIs x0 x1 => .node (.rank 13) [termTree x0, .node (.nat (code x1)) []]
-  | .dataEq x0 x1 => .node (.rank 14) [termTree x0, termTree x1]
+  -- data の sort は基準と同じ木。ほかの sort だけ子の末尾に sort の葉を足す。
+  | .obsEq x0 x1 x2 => .node (.rank 14)
+      (termTree x1 :: termTree x2 :: if x0 = .data then [] else [.node (.nat (code x0)) []])
 
 private theorem predTree_injective {a b : Pred} (h : predTree a = predTree b) : a = b := by
   cases a <;> cases b <;> simp only [predTree, Tree.node.injEq, List.cons.injEq,
@@ -237,11 +247,13 @@ private theorem predTree_injective {a b : Pred} (h : predTree a = predTree b) : 
     have he0 := termTree_injective h0
     have he1 := code_injective h1
     cases he0; cases he1; rfl
-  case dataEq.dataEq =>
-    obtain ⟨h0, h1⟩ := h
+  case obsEq.obsEq =>
+    rename_i s x0 x1 t y0 y1
+    obtain ⟨h0, h1, h2⟩ := h
     have he0 := termTree_injective h0
     have he1 := termTree_injective h1
-    cases he0; cases he1; rfl
+    cases he0; cases he1
+    by_cases hs : s = .data <;> by_cases ht : t = .data <;> simp_all
 
 mutual
   /-- 欄の境界を子の木で区切り、名前・引数・結果・潜在効果をすべて保持する。 -/

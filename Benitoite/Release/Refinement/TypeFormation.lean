@@ -393,6 +393,7 @@ mutual
     case add a b => exact ⟨Term.Declared.typesOnly h.1 valid hm, Term.Declared.typesOnly h.2 valid hm⟩
     case listValue _ => exact declaredSlots_typesOnly h valid hm
     case setValue _ => exact declaredSlots_typesOnly h valid hm
+    case app _ _ _ => exact declaredSlots_typesOnly h valid hm
     case mapValue _ _ => exact ⟨declaredSlots_typesOnly h.1 valid hm, declaredSlots_typesOnly h.2 valid hm⟩
     case dataValue _ _ => exact ⟨declaredSlots_typesOnly h.1 valid hm, h.2⟩
   theorem declaredSlot_typesOnly {P C D Γ Δ t f} (h : declaredSlot P C Γ t)
