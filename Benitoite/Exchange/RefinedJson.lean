@@ -127,31 +127,6 @@ instance : FromJson ErasedTyList := ⟨fun j => do
 deriving instance ToJson, FromJson for SymbolSig, SymbolRef
 deriving instance ToJson, FromJson for Benitoite.Release.Refinement.Term, Pred
 
-/- 交換の形式の版を上げるまで、data の sort の観測の等号は前の形 `{"dataEq": {"left", "right"}}` で書き、
-そう読む。ほかの述語は導いた形のまま。 -/
-private def predToJsonLegacy : Pred → Json
-  | .obsEq .data a b => Json.mkObj [("dataEq", Json.mkObj [("left", toJson a), ("right", toJson b)])]
-  | .and p q => Json.mkObj [("and", Json.mkObj [("left", predToJsonLegacy p), ("right", predToJsonLegacy q)])]
-  | .or p q => Json.mkObj [("or", Json.mkObj [("left", predToJsonLegacy p), ("right", predToJsonLegacy q)])]
-  | .not p => Json.mkObj [("not", Json.mkObj [("argument", predToJsonLegacy p)])]
-  | p => toJson p
-
-private partial def predFromJsonLegacy (j : Json) : Except String Pred := do
-  if let .ok b := j.getObjVal? "dataEq" then
-    return .obsEq .data (← b.getObjValAs? Benitoite.Release.Refinement.Term "left")
-      (← b.getObjValAs? Benitoite.Release.Refinement.Term "right")
-  if let .ok b := j.getObjVal? "and" then
-    return .and (← predFromJsonLegacy (← b.getObjVal? "left")) (← predFromJsonLegacy (← b.getObjVal? "right"))
-  if let .ok b := j.getObjVal? "or" then
-    return .or (← predFromJsonLegacy (← b.getObjVal? "left")) (← predFromJsonLegacy (← b.getObjVal? "right"))
-  if let .ok b := j.getObjVal? "not" then
-    return .not (← predFromJsonLegacy (← b.getObjVal? "argument"))
-  if let .ok _ := j.getObjVal? "obsEq" then
-    throw "obsEq is not in this exchange version"
-  fromJson? j
-
-instance (priority := high) : ToJson Pred := ⟨predToJsonLegacy⟩
-instance (priority := high) : FromJson Pred := ⟨predFromJsonLegacy⟩
 instance : BEq Benitoite.Release.Refinement.Term := ⟨termEq⟩
 instance : BEq Pred := ⟨predEq⟩
 instance : Repr Benitoite.Release.Refinement.Term := ⟨fun t _ => Std.Format.text (toJson t).compress⟩

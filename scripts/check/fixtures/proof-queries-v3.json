@@ -1,4 +1,4 @@
-{"version": 2,
+{"version": 3,
  "round": 1,
  "queryRows":
  [{"sorts": ["integer"],
@@ -210,8 +210,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -269,8 +270,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -328,8 +330,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -387,8 +390,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -446,8 +450,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -507,8 +512,9 @@
         "left":
         {"constructorIs":
          {"value": {"var": {"index": 0}}, "constructor": "con:43:0"}}}}}},
-    {"dataEq":
-     {"right":
+    {"obsEq":
+     {"sort": "data",
+      "right":
       {"dataValue":
        {"fields": [{"var": {"index": 1}}], "constructor": "con:43:0"}},
       "left": {"var": {"index": 0}}}},
@@ -539,7 +545,7 @@
     "bindingMode": "ordinary"}}],
  "basis":
  {"stdlibSha256":
-  "36d21690c7db82ff5ae17310535e78f8167b7e2f26a90c00b5e63ff49614f1f9",
+  "de9c834cece50c5c0f5eb1217e7ad2334304aa60acd89251c218fee3748e907d",
   "proofSteps": {"value": 100000, "source": "--proof-steps"},
   "proofMultiplier": 10,
   "key":
@@ -549,6 +555,6 @@
    "group": "golden"},
   "entry": {"variant": "original", "target": null, "mode": "program"},
   "corpusSha256":
-  "b7efd6c8de490dd2c839ad7ca673e34f70db48da8cfab35df114be193e5aea79",
+  "10c796520a81275c825405549141f75ea96aa1ba1723098d7d2d9ca9a5000d0e",
   "builtinsSha256":
-  "7c7c3e2cc14fb4d2221e18f2c6d160e5e679665d5a089382a57f8cdeea6965a4"}}
+  "b2a0e1d38b9ace68f1ba3bb04679dd00bc85a090cd40b904ccf1543a15178431"}}

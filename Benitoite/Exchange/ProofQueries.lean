@@ -280,7 +280,7 @@ def report (scan : ScanResult) (_multiplier : Nat) : Except String Report :=
   scan.bodies.foldlM scanBody {errors, incomplete}
 
 def roundDocument (basis : Basis) (round : Nat) (report : Report) : Json :=
-  Json.mkObj [("version", toJson (2 : Nat)), ("basis", toJson basis),
+  Json.mkObj [("version", toJson (3 : Nat)), ("basis", toJson basis),
     ("round", toJson round), ("queryRows", Json.arr (report.rows.map (·.query)))]
 
 def document (basis : Basis) (report : Report) : Json := roundDocument basis 1 report

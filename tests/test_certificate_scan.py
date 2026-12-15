@@ -71,7 +71,7 @@ def check(root):
         payload = query.read_bytes()
         doc = json.loads(payload)
         assert set(doc) == {"version", "basis", "round", "queryRows"}
-        assert (doc["version"], doc["round"]) == (2, 1)
+        assert (doc["version"], doc["round"]) == (3, 1)
         basis = doc["basis"]
         assert basis == exchange["basis"]
         assert basis["key"] == dict(group=GROUP, input=name, kind="program", name=None)
