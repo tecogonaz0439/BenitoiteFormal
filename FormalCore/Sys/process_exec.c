@@ -1,13 +1,39 @@
 /* Process spawning in a new process group, pipe capture, and exit waiting
  * for the full-comparison tools (`FormalCore/Sys/ProcessExec.lean`).
  *
- * `benitoite_spawn_pgrp` starts the command directly with `posix_spawn`
- * in a new process group (`POSIX_SPAWN_SETPGROUP`), wiring its standard
- * streams to pipes owned by the caller and returning the child pid at
- * once. No wrapper process is involved, so the returned pid is the
- * process-group id from the start. The command is searched in the
- * *child's* `PATH` (from the built environment), matching the search the
- * previous wrapper-based launcher performed.
+ * `benitoite_spawn_pgrp` starts the command directly in its own process
+ * group and returns the child pid at once. No wrapper process is involved,
+ * so the returned pid is the process-group id from the start. The command
+ * is searched in the *child's* `PATH` (from the built environment) and
+ * resolved to a concrete executable path in the parent before spawning,
+ * mirroring `execvp`'s search: empty PATH components mean the current
+ * directory, a present but non-executable candidate is remembered as
+ * `EACCES` while the search continues, directories are skipped the same
+ * way, and an executable whose format the kernel rejects (`ENOEXEC`) is
+ * run through `/bin/sh` with the file as its first argument. When the
+ * child environment has no `PATH` at all, the `execvp` default
+ * (`/bin:/usr/bin`) is used.
+ *
+ * On macOS the spawn is `posix_spawn` with `POSIX_SPAWN_SETPGROUP`,
+ * `POSIX_SPAWN_SETSIGMASK` (empty mask), `POSIX_SPAWN_SETSIGDEF` (every
+ * signal's disposition reset to the default, so a disposition the parent
+ * inherited as ignored — such as `SIGPIPE` — is not carried into the
+ * child), `POSIX_SPAWN_CLOEXEC_DEFAULT`, and
+ * `posix_spawn_file_actions_addchdir_np` for the working directory.
+ *
+ * On Linux the same visible behaviour is produced with `fork`/`execve`,
+ * because the Lean toolchain links against its bundled glibc 2.26, which
+ * predates `posix_spawn_file_actions_addchdir_np` (glibc 2.29). Before
+ * forking, the parent blocks all signals in the calling thread; the child
+ * then uses only async-signal-safe calls (`signal` to reset every
+ * disposition, `setpgid`, `dup2`, `open`, `close`, `chdir`,
+ * `sigprocmask`, `execve`, `write`, `_exit`) — never `malloc` — to enter
+ * its own group, reset signals, wire the pipes, change directory, and
+ * exec. Setup or exec failure is reported to the parent as an errno over
+ * a close-on-exec pipe (EOF with no data means the exec succeeded and
+ * closed the pipe), and the parent reaps the failed child before
+ * reporting the spawn error. Command resolution happens entirely in the
+ * parent, before the fork.
  *
  * `benitoite_wait_exited` blocks until the child has exited without
  * reaping it (`waitid` with `WEXITED | WNOWAIT`), so the caller can stop
@@ -20,6 +46,8 @@
  * and `benitoite_write_all` move pipe bytes; a read failure (allocation,
  * `read`, or invalid UTF-8) is reported as an IO error rather than a
  * truncated string, matching the previous `Handle.readToEnd` behaviour.
+ * `benitoite_dup_fd` duplicates a capture fd so a reader task owns a
+ * private descriptor that the caller never closes underneath it.
  *
  * Handles are heap structs whose address is passed to Lean as a UInt64;
  * the fds inside stay owned by the caller and are closed there.
@@ -31,18 +59,29 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
-#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <lean/lean.h>
 
+#if defined(__APPLE__)
+#include <spawn.h>
+#endif
+
 extern char **environ;
+
+#ifndef F_DUPFD_CLOEXEC
+#define F_DUPFD_CLOEXEC F_DUPFD
+#endif
+#ifndef NSIG
+#define NSIG 64
+#endif
 
 typedef struct {
   pid_t pid;
@@ -71,6 +110,18 @@ static void close_quiet(int fd) {
   if (fd >= 0) close(fd);
 }
 
+/* Raise an fd above 2 (the standard-stream slots) so the child-side
+ * wiring never has to reason about a pipe end sitting in a standard
+ * slot. Returns 0 on success. */
+static int raise_fd(int *fd) {
+  if (*fd < 0 || *fd > 2) return 0;
+  int nfd = fcntl(*fd, F_DUPFD_CLOEXEC, 3);
+  if (nfd < 0) return -1;
+  close(*fd);
+  *fd = nfd;
+  return 0;
+}
+
 /* Pipes are born close-on-exec where the platform allows it, so a
  * concurrent spawn on another thread can never inherit a pipe end and
  * block the reader in this process. (macOS has no `pipe2`; there the
@@ -78,13 +129,20 @@ static void close_quiet(int fd) {
  * above the standard three in the child.) */
 static int make_pipe(int fds[2]) {
 #if defined(__linux__)
-  return pipe2(fds, O_CLOEXEC);
+  if (pipe2(fds, O_CLOEXEC) != 0) return -1;
 #else
   if (pipe(fds) != 0) return -1;
   fcntl(fds[0], F_SETFD, FD_CLOEXEC);
   fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-  return 0;
 #endif
+  if (raise_fd(&fds[0]) != 0 || raise_fd(&fds[1]) != 0) {
+    int e = errno;
+    close_quiet(fds[0]);
+    close_quiet(fds[1]);
+    errno = e;
+    return -1;
+  }
+  return 0;
 }
 
 static int key_matches(const char *entry, const char *key, size_t keylen) {
@@ -158,13 +216,100 @@ static void free_envp(char **envp) {
   free(envp);
 }
 
-static int add_chdir(posix_spawn_file_actions_t *actions, const char *cwd) {
-  if (!cwd || !cwd[0]) return 0;
-  /* macOS and glibc (2.29 or later) both provide the `_np` form; glibc 2.41
-   * still declares only that form. */
-  return posix_spawn_file_actions_addchdir_np(actions, cwd);
+/* The set of signals whose disposition the child must reset to the
+ * default: every signal except the uncatchable SIGKILL/SIGSTOP.
+ * Caught dispositions reset on exec anyway; ignored ones (the parent's
+ * SIGPIPE, for instance) only reset when named here. */
+static int build_default_sigset(sigset_t *set) {
+  if (sigemptyset(set) != 0) return -1;
+  if (sigfillset(set) != 0) {
+    static const int common[] = {SIGPIPE, SIGINT, SIGQUIT, SIGTERM, SIGCHLD,
+                                 SIGHUP, SIGUSR1, SIGUSR2, SIGALRM, SIGCONT};
+    for (size_t i = 0; i < sizeof(common) / sizeof(common[0]); i++)
+      sigaddset(set, common[i]);
+    return 0;
+  }
+  sigdelset(set, SIGKILL);
+  sigdelset(set, SIGSTOP);
+  return 0;
 }
 
+static char *join_candidate(const char *dir, size_t dlen, const char *cmd) {
+  size_t clen = strlen(cmd);
+  char *out = malloc(dlen + 1 + clen + 1);
+  if (!out) return NULL;
+  memcpy(out, dir, dlen);
+  out[dlen] = '/';
+  memcpy(out + dlen + 1, cmd, clen + 1);
+  return out;
+}
+
+/*
+ * Resolve `cmd` to the concrete path to exec, in the parent, following
+ * `execvp`'s search in the child's PATH (the `PATH` entry of `envp`, or
+ * the `execvp` default `/bin:/usr/bin` when the child environment has
+ * none; an empty component means the current directory). A candidate
+ * that exists but is not an executable regular file is skipped and
+ * remembered as EACCES, so if nothing executable is found the error is
+ * EACCES when such a candidate was seen and ENOENT otherwise. Commands
+ * containing a slash are used as given. On success returns 0 and sets
+ * `*out_path` (owned by the caller); on failure returns the errno.
+ */
+static int resolve_executable(const char *cmd, char **envp, char **out_path) {
+  if (strchr(cmd, '/') != NULL) {
+    *out_path = strdup(cmd);
+    return *out_path ? 0 : ENOMEM;
+  }
+  const char *child_path = NULL;
+  for (size_t i = 0; envp[i]; i++) {
+    if (key_matches(envp[i], "PATH", 4)) { child_path = envp[i] + 5; break; }
+  }
+  if (!child_path) child_path = "/bin:/usr/bin";
+  int remembered = 0;
+  const char *p = child_path;
+  for (;;) {
+    const char *colon = strchr(p, ':');
+    size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
+    const char *dir = dlen ? p : ".";
+    size_t efflen = dlen ? dlen : 1;
+    char *cand = join_candidate(dir, efflen, cmd);
+    if (!cand) return ENOMEM;
+    struct stat st;
+    if (stat(cand, &st) != 0) {
+      if (errno == EACCES && !remembered) remembered = EACCES;
+      free(cand);
+    } else if (!S_ISREG(st.st_mode)) {
+      if (!remembered) remembered = EACCES;
+      free(cand);
+    } else if (access(cand, X_OK) != 0) {
+      if (errno == EACCES && !remembered) remembered = EACCES;
+      free(cand);
+    } else {
+      *out_path = cand;
+      return 0;
+    }
+    if (!colon) break;
+    p = colon + 1;
+  }
+  return remembered ? remembered : ENOENT;
+}
+
+/* Build the `execvp` shell-fallback argv for an `ENOEXEC` file:
+ * ["/bin/sh", exec_path, args[1], ..., args[nargs], NULL], where the
+ * caller's `args` is [command as typed, its arguments...]. The strings
+ * are borrowed (exec_path and the argument strings are owned elsewhere);
+ * only the array is allocated. */
+static char **build_sh_args(const char *exec_path, char **args, size_t nargs) {
+  char **sh = malloc((nargs + 3) * sizeof(char *));
+  if (!sh) return NULL;
+  sh[0] = (char *)"/bin/sh";
+  sh[1] = (char *)exec_path;
+  for (size_t i = 1; i <= nargs; i++) sh[i + 1] = args[i];
+  sh[nargs + 2] = NULL;
+  return sh;
+}
+
+#if defined(__APPLE__)
 /* Record the first spawn-API error; later calls still run so cleanup and
  * diagnostics stay simple, but the first failure wins. */
 static void note_rc(int *rc, int v) {
@@ -177,6 +322,206 @@ static void note_rc(int *rc, int v) {
 static void add_close_if_any(posix_spawn_file_actions_t *actions, int *rc, int fd) {
   if (fd > 2) note_rc(rc, posix_spawn_file_actions_addclose(actions, fd));
 }
+
+/* macOS spawn: `posix_spawn` in a new process group with the prepared
+ * pipes, working directory, signal mask/dispositions, and environment.
+ * On ENOEXEC the file is retried through /bin/sh (the execvp script
+ * fallback). Returns 0 with *out_pid set, or the spawn errno. */
+static int spawn_with_posix_spawn(const char *exec_path, char **args, char **sh_args,
+                                  char **envp, uint32_t has_stdin,
+                                  int inpipe[2], int outpipe[2], int errpipe[2],
+                                  const char *cwd_s, pid_t *out_pid) {
+  posix_spawn_file_actions_t actions;
+  posix_spawnattr_t attr;
+  int rc = 0;
+  note_rc(&rc, posix_spawn_file_actions_init(&actions));
+  note_rc(&rc, posix_spawnattr_init(&attr));
+  if (rc == 0) {
+    sigset_t empty, defset;
+    sigemptyset(&empty);
+    if (build_default_sigset(&defset) != 0) rc = EINVAL;
+    note_rc(&rc, posix_spawnattr_setpgroup(&attr, 0));
+    int flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF |
+                POSIX_SPAWN_CLOEXEC_DEFAULT;
+    note_rc(&rc, posix_spawnattr_setflags(&attr, (short)flags));
+    note_rc(&rc, posix_spawnattr_setsigmask(&attr, &empty));
+    note_rc(&rc, posix_spawnattr_setsigdefault(&attr, &defset));
+  }
+  if (rc == 0 && cwd_s && cwd_s[0]) {
+    /* macOS declares the `_np` form (replaced by the standardized
+     * `addchdir` in newer SDKs); the glibc 2.29+ form is never referenced
+     * from Linux code (see the fork path below). */
+#if defined(__clang__)
+    if (__builtin_available(macos 26.0, *)) {
+      note_rc(&rc, posix_spawn_file_actions_addchdir(&actions, cwd_s));
+    } else
+#endif
+    {
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+      note_rc(&rc, posix_spawn_file_actions_addchdir_np(&actions, cwd_s));
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+    }
+  }
+  if (rc == 0) {
+    if (has_stdin) {
+      note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, inpipe[0], 0));
+    } else {
+      note_rc(&rc, posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0));
+    }
+    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, outpipe[1], 1));
+    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, errpipe[1], 2));
+    add_close_if_any(&actions, &rc, inpipe[0]);
+    add_close_if_any(&actions, &rc, inpipe[1]);
+    add_close_if_any(&actions, &rc, outpipe[0]);
+    add_close_if_any(&actions, &rc, outpipe[1]);
+    add_close_if_any(&actions, &rc, errpipe[0]);
+    add_close_if_any(&actions, &rc, errpipe[1]);
+  }
+  pid_t pid = 0;
+  if (rc == 0) {
+    rc = posix_spawn(&pid, exec_path, &actions, &attr, args, envp);
+    if (rc == ENOEXEC && sh_args) {
+      pid_t sh_pid = 0;
+      int src = posix_spawn(&sh_pid, "/bin/sh", &actions, &attr, sh_args, envp);
+      if (src == 0) { pid = sh_pid; rc = 0; }
+    }
+  }
+  {
+    int drc = posix_spawn_file_actions_destroy(&actions);
+    if (rc == 0 && drc != 0) drc = 0; /* a started child is not orphaned over destroy */
+    note_rc(&rc, drc);
+    drc = posix_spawnattr_destroy(&attr);
+    if (rc == 0 && drc != 0) drc = 0;
+    note_rc(&rc, drc);
+  }
+  if (rc == 0) *out_pid = pid;
+  return rc;
+}
+#else
+/* Linux spawn: fork + execve with only async-signal-safe calls between
+ * fork and exec (the parent resolves the command and blocks all signals
+ * in this thread before forking, so no allocation or locking happens in
+ * the child). On ENOEXEC the child retries through /bin/sh with the
+ * prebuilt argv (the execvp script fallback). Setup/exec failure is
+ * reported as an errno over the close-on-exec error pipe; EOF with no
+ * data means the exec succeeded. Returns 0 with *out_pid set, or the
+ * errno to report (the failed child is reaped before returning). */
+static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
+                           char **envp, uint32_t has_stdin,
+                           int inpipe[2], int outpipe[2], int errpipe[2],
+                           const char *cwd_s, pid_t *out_pid) {
+  int experr[2] = {-1, -1};
+  if (make_pipe(experr) != 0) return errno ? errno : EIO;
+  sigset_t allset, oldset;
+  sigfillset(&allset);
+  if (sigprocmask(SIG_BLOCK, &allset, &oldset) != 0) {
+    int e = errno;
+    close_quiet(experr[0]);
+    close_quiet(experr[1]);
+    return e ? e : EIO;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    /* Child: async-signal-safe calls only from here to exec/_exit. */
+    int fail = 0;
+    for (int s = 1; s < NSIG; s++) {
+      if (s == SIGKILL || s == SIGSTOP) continue;
+      signal(s, SIG_DFL);
+    }
+    if (setpgid(0, 0) != 0) fail = errno;
+    if (!fail) {
+      if (has_stdin) {
+        if (dup2(inpipe[0], 0) < 0) fail = errno;
+      } else {
+        int fd = open("/dev/null", O_RDONLY);
+        if (fd < 0) { fail = errno; }
+        else if (fd != 0) {
+          if (dup2(fd, 0) < 0) fail = errno;
+          close(fd);
+        }
+      }
+    }
+    if (!fail && dup2(outpipe[1], 1) < 0) fail = errno;
+    if (!fail && dup2(errpipe[1], 2) < 0) fail = errno;
+    close(inpipe[0]);
+    close(inpipe[1]);
+    close(outpipe[0]);
+    close(outpipe[1]);
+    close(errpipe[0]);
+    close(errpipe[1]);
+    if (!fail && cwd_s && cwd_s[0]) {
+      if (chdir(cwd_s) != 0) fail = errno;
+    }
+    if (!fail) {
+      sigset_t empty;
+      sigemptyset(&empty);
+      sigprocmask(SIG_SETMASK, &empty, NULL);
+      execve(exec_path, args, envp);
+      fail = errno;
+      if (fail == ENOEXEC && sh_args) {
+        execve("/bin/sh", sh_args, envp);
+        fail = errno;
+      }
+    }
+    {
+      int e = fail ? fail : EIO;
+      ssize_t w = write(experr[1], &e, sizeof(e));
+      (void)w;
+    }
+    _exit(127);
+  }
+  sigprocmask(SIG_SETMASK, &oldset, NULL);
+  if (pid < 0) {
+    int e = errno;
+    close_quiet(experr[0]);
+    close_quiet(experr[1]);
+    return e ? e : EIO;
+  }
+  /* Race the child's setpgid; either side establishes the group and a
+   * duplicate setpgid to the same group succeeds, so ignore the result. */
+  (void)setpgid(pid, pid);
+  close_quiet(experr[1]);
+  int child_err = 0;
+  size_t got = 0;
+  char buf[sizeof(int)];
+  for (;;) {
+    ssize_t nr = read(experr[0], buf + got, sizeof(buf) - got);
+    if (nr > 0) {
+      got += (size_t)nr;
+      if (got >= sizeof(buf)) break;
+    } else if (nr == 0) {
+      break;
+    } else if (errno == EINTR) {
+      continue;
+    } else {
+      break;
+    }
+  }
+  close_quiet(experr[0]);
+  if (got == sizeof(buf)) {
+    memcpy(&child_err, buf, sizeof(child_err));
+    int status = 0;
+    pid_t w;
+    do { w = waitpid(pid, &status, 0); } while (w == -1 && errno == EINTR);
+    (void)w;
+    return child_err ? child_err : EIO;
+  }
+  if (got != 0) {
+    int status = 0;
+    pid_t w;
+    do { w = waitpid(pid, &status, 0); } while (w == -1 && errno == EINTR);
+    (void)w;
+    return EIO;
+  }
+  *out_pid = pid;
+  return 0;
+}
+#endif
 
 /*
  * benitoite_spawn_pgrp(cmd, argv, cwd, env_mods, has_stdin) : IO UInt64
@@ -197,8 +542,8 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
   char **envp = build_envp(env_mods);
   int inpipe[2] = {-1, -1}, outpipe[2] = {-1, -1}, errpipe[2] = {-1, -1};
   benitoite_child_t *child = NULL;
-  posix_spawn_file_actions_t actions;
-  posix_spawnattr_t attr;
+  char *exec_path = NULL;
+  char **sh_args = NULL;
   char errbuf[256];
   int rc = 0;
 
@@ -215,39 +560,12 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
     goto fail_early;
   }
 
-  note_rc(&rc, posix_spawn_file_actions_init(&actions));
-  note_rc(&rc, posix_spawnattr_init(&attr));
+  /* Resolve the executable and prepare the shell-fallback argv in the
+   * parent; the Linux child must not allocate between fork and exec. */
+  rc = resolve_executable(cmd_s, envp, &exec_path);
   if (rc == 0) {
-    sigset_t empty;
-    sigemptyset(&empty);
-    note_rc(&rc, posix_spawnattr_setpgroup(&attr, 0));
-    /* CLOEXEC_DEFAULT (macOS) closes inherited pipe fds in the child even
-     * if they were created after the last `fcntl`; SETSIGMASK/SETSIGDEF
-     * with empty sets give the child the default signal mask and
-     * dispositions instead of the parent's. */
-    int flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
-#if defined(__APPLE__)
-    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
-#endif
-    note_rc(&rc, posix_spawnattr_setflags(&attr, (short)flags));
-    note_rc(&rc, posix_spawnattr_setsigmask(&attr, &empty));
-    note_rc(&rc, posix_spawnattr_setsigdefault(&attr, &empty));
-  }
-  if (rc == 0) note_rc(&rc, add_chdir(&actions, cwd_s));
-  if (rc == 0) {
-    if (has_stdin) {
-      note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, inpipe[0], 0));
-    } else {
-      note_rc(&rc, posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0));
-    }
-    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, outpipe[1], 1));
-    note_rc(&rc, posix_spawn_file_actions_adddup2(&actions, errpipe[1], 2));
-    add_close_if_any(&actions, &rc, inpipe[0]);
-    add_close_if_any(&actions, &rc, inpipe[1]);
-    add_close_if_any(&actions, &rc, outpipe[0]);
-    add_close_if_any(&actions, &rc, outpipe[1]);
-    add_close_if_any(&actions, &rc, errpipe[0]);
-    add_close_if_any(&actions, &rc, errpipe[1]);
+    sh_args = build_sh_args(exec_path, args, nargs);
+    if (!sh_args) rc = ENOMEM;
   }
 
   child = malloc(sizeof(benitoite_child_t));
@@ -255,52 +573,21 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
 
   if (rc == 0) {
     pid_t pid = 0;
-    if (strchr(cmd_s, '/') != NULL) {
-      rc = posix_spawn(&pid, cmd_s, &actions, &attr, args, envp);
-    } else {
-      /* Search the child's PATH: `posix_spawnp` would use the parent's. */
-      const char *child_path = NULL;
-      for (size_t i = 0; envp[i]; i++) {
-        if (key_matches(envp[i], "PATH", 4)) { child_path = envp[i] + 5; break; }
-      }
-      if (!child_path) {
-        rc = posix_spawnp(&pid, cmd_s, &actions, &attr, args, envp);
-      } else {
-        rc = ENOENT;
-        const char *p = child_path;
-        for (;;) {
-          const char *colon = strchr(p, ':');
-          size_t dlen = colon ? (size_t)(colon - p) : strlen(p);
-          char cand[4096];
-          int w;
-          if (dlen == 0) {
-            w = snprintf(cand, sizeof(cand), "./%s", cmd_s);
-          } else {
-            w = snprintf(cand, sizeof(cand), "%.*s/%s", (int)dlen, p, cmd_s);
-          }
-          if (w >= 0 && (size_t)w < sizeof(cand)) {
-            pid_t cand_pid = 0;
-            int crc = posix_spawn(&cand_pid, cand, &actions, &attr, args, envp);
-            if (crc == 0) { pid = cand_pid; rc = 0; break; }
-            rc = crc;
-            if (crc != ENOENT && crc != ENOTDIR) break;
-          } else {
-            rc = ENAMETOOLONG;
-            break;
-          }
-          if (!colon) break;
-          p = colon + 1;
-        }
-      }
-    }
+#if defined(__APPLE__)
+    rc = spawn_with_posix_spawn(exec_path, args, sh_args, envp, has_stdin,
+                                inpipe, outpipe, errpipe, cwd_s, &pid);
+#else
+    rc = spawn_with_fork(exec_path, args, sh_args, envp, has_stdin,
+                         inpipe, outpipe, errpipe, cwd_s, &pid);
+#endif
     if (rc == 0) child->pid = pid;
   }
-  note_rc(&rc, posix_spawn_file_actions_destroy(&actions));
-  note_rc(&rc, posix_spawnattr_destroy(&attr));
 
   if (rc != 0) {
     snprintf(errbuf, sizeof(errbuf), "failed to spawn '%s': %s", cmd_s, strerror(rc));
     free(child);
+    free(exec_path);
+    free(sh_args);
     close_quiet(inpipe[0]); close_quiet(inpipe[1]);
     close_quiet(outpipe[0]); close_quiet(outpipe[1]);
     close_quiet(errpipe[0]); close_quiet(errpipe[1]);
@@ -318,6 +605,8 @@ lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
   child->stderr_fd = errpipe[0];
   free(args);
   free_envp(envp);
+  free(exec_path);
+  free(sh_args);
   return io_u64((uint64_t)(uintptr_t)child);
 
 fail_early:
@@ -327,6 +616,8 @@ fail_early:
   close_quiet(errpipe[0]); close_quiet(errpipe[1]);
   free(args);
   free_envp(envp);
+  free(exec_path);
+  free(sh_args);
   return io_error(errbuf);
 }
 
@@ -421,7 +712,9 @@ lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
 }
 
 /* benitoite_kill_pgrp(pid) : IO UInt32 (1 when the group was signalled or
- * already gone, 0 on other errors) */
+ * already gone, 0 on other errors). Callers must only use it while the
+ * child is unreaped (running or a zombie reserving the pid), never after
+ * `benitoite_wait4_rusage` has reaped it. */
 lean_obj_res benitoite_kill_pgrp(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
   if (kill(-(pid_t)pid, SIGKILL) == 0) return io_u32(1);
@@ -523,5 +816,29 @@ lean_obj_res benitoite_write_all(uint32_t fd, b_lean_obj_arg data, lean_obj_arg 
 lean_obj_res benitoite_close_fd(uint32_t fd, lean_obj_arg w_or_s) {
   (void)w_or_s;
   close((int)fd);
+  return io_u32(1);
+}
+
+/* benitoite_dup_fd(fd) : IO UInt32 (the duplicate, or 0xFFFFFFFF on
+ * error/absent). Reader tasks read from their own duplicate so the
+ * caller closing the original capture fd (on the incomplete-capture
+ * path) can never let a still-running reader consume a reused fd
+ * number belonging to another task. */
+lean_obj_res benitoite_dup_fd(uint32_t fd, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  if (fd == 0xFFFFFFFFu) return io_u32(0xFFFFFFFFu);
+  int r = dup((int)fd);
+  return io_u32(r >= 0 ? (uint32_t)r : 0xFFFFFFFFu);
+}
+
+/* benitoite_ignore_sigpipe() : IO UInt32 — test support: ignore SIGPIPE
+ * in this process so a child spawned afterwards can be checked for
+ * having the default disposition restored. (The probe child must not be
+ * a Lean program: the Lean runtime ignores SIGPIPE again at startup,
+ * which would mask the engine's reset — the self-test uses /bin/sh
+ * sending itself SIGPIPE instead.) */
+lean_obj_res benitoite_ignore_sigpipe(lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  signal(SIGPIPE, SIG_IGN);
   return io_u32(1);
 }

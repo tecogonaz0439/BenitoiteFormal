@@ -5,6 +5,7 @@ Provides architecture-independent, commit-independent semantic tool identity for
 -/
 import Std.Data.HashSet
 import FormalCore.Crypto.Sha256
+import FormalCore.Repo.WorkspaceMembers
 
 namespace FormalCore.Repo.ImportClosure
 open FormalCore.Crypto
@@ -487,6 +488,8 @@ private partial def traceLeanQueue (formalRoot : System.FilePath)
         if let some nativeRel := nativeSourceForLeanRel rel then
           if (← (formalRoot / nativeRel).pathExists) then
             relPaths := relPaths.push nativeRel
+          else
+            throw (IO.userError s!"leanSourceClosure: native source '{nativeRel}' declared for '{rel}' is missing under {formalRoot}")
         let content ← IO.FS.readFile full
         let embedded ← IO.ofExcept (parseEmbeddedDataPaths rel content)
         for emb in embedded do
@@ -560,42 +563,11 @@ def leanFileClosure (formalRoot : System.FilePath)
   let finalRels ← traceLeanQueue formalRoot initMods relPaths
   finalizeLeanClosure formalRoot finalRels
 
-/-- Parse `[workspace]` `members = [...]` entries from root `Cargo.toml`. -/
-def parseWorkspaceMembers (cargoToml : String) : Except String (Array String) := do
-  let mut inWorkspace := false
-  let mut inMembers := false
-  let mut members : Array String := #[]
-  for rawLine in cargoToml.splitOn "\n" do
-    let line := match rawLine.splitOn "#" with
-      | h :: _ => trimAscii h
-      | [] => ""
-    if line.isEmpty then continue
-    if line.startsWith "[" then
-      inWorkspace := line == "[workspace]"
-      inMembers := false
-      continue
-    if !inWorkspace then continue
-    if !inMembers && line.startsWith "members" && hasSubstr line "=" then
-      inMembers := true
-      let afterEq := match line.splitOn "=" with | _ :: r :: _ => r | _ => ""
-      let parts := afterEq.splitOn "\""
-      let mut idx : Nat := 1
-      while idx < parts.length do
-        let m := parts[idx]!
-        if !m.isEmpty then members := members.push m
-        idx := idx + 2
-      if hasSubstr afterEq "]" then inMembers := false
-    else if inMembers then
-      let parts := line.splitOn "\""
-      let mut idx : Nat := 1
-      while idx < parts.length do
-        let m := parts[idx]!
-        if !m.isEmpty then members := members.push m
-        idx := idx + 2
-      if hasSubstr line "]" then inMembers := false
-  if members.isEmpty then
-    throw "Cargo.toml: no [workspace] members found"
-  return members
+/-- Parse `[workspace]` `members = [...]` entries from root `Cargo.toml`
+    (the single shared implementation lives in
+    `FormalCore.Repo.WorkspaceMembers`, also used by the Rust audit). -/
+def parseWorkspaceMembers (cargoToml : String) : Except String (Array String) :=
+  FormalCore.Repo.WorkspaceMembers.parseWorkspaceMembers cargoToml
 
 private partial def collectRustFilesUnder (base : System.FilePath) (prefixRel : String)
     (acc : Array String) : IO (Array String) := do

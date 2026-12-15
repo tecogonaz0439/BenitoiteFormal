@@ -12,9 +12,11 @@ import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
 import FormalPlan.Types
 import FormalPlan.Catalog
+import FormalCore.CliArgs
 
 namespace FormalPlan.Cas
 open Lean
+open FormalCore.CliArgs
 open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Json.Stream
@@ -262,10 +264,11 @@ private def removeCasEntryDir (store : System.FilePath) (digest : String) : IO B
     return true
   return false
 
-/-- Whether a task key's JSON text mentions a digest (a 64-hex upstream
-    reference cannot occur by accident). -/
-private def keyMentionsDigest (key : TaskKey) (digest : String) : Bool :=
-  ((toJson key).compress.splitOn digest).length > 1
+/-- Whether precomputed task-key JSON text mentions a digest (a 64-hex
+    upstream reference cannot occur by accident). The text is computed
+    once per candidate entry, not once per (entry, digest) pair. -/
+private def keyTextMentionsDigest (keyText digest : String) : Bool :=
+  (keyText.splitOn digest).length > 1
 
 /--
 Discard passed CAS entries (`<store>/tasks/<digest>`) so the next `run`
@@ -279,12 +282,17 @@ or `all` must be given; a bare call refuses to discard anything.
 
 Safety: the whole operation runs under the store's `run-worker.lock`, so it
 never races a running `run`. Stage names must be known catalog stages and
-digests must be well-formed; every selected entry (and every candidate
-`result.json`) is validated before anything is removed, so a failure part
-way through selection removes nothing. Discarding an upstream stage also
-discards the entries that depend on it: by default every passed entry whose
-task key references a removed digest, transitively; when `planPath?` names
-an execution plan, the plan's `dependsOn` graph widens that closure.
+digests must be well-formed; selection is fully validated before anything
+is removed, so a failure part way through selection removes nothing.
+Stage-based selection parses every candidate `result.json` (it must, to
+find the stage's entries and their dependents), so an unparseable entry
+blocks `--stage` selection until it is discarded by digest. `--digest`
+and `--all` selections never parse results, so a broken entry can always
+be discarded that way; their dependents closure comes only from the
+optional plan widening below. Discarding an upstream stage also discards
+the entries that depend on it: by default every passed entry whose task
+key references a removed digest, transitively; when `planPath?` names an
+execution plan, the plan's `dependsOn` graph widens that closure.
 Returns the number of entries removed (dependents included).
 -/
 def invalidatePassed (store : System.FilePath) (stages digests : List String) (all : Bool)
@@ -308,14 +316,21 @@ def invalidatePassed (store : System.FilePath) (stages digests : List String) (a
       for n in names do
         if !isValidCasDigest n then
           throw (IO.userError s!"cas-invalidate: unexpected non-digest entry in tasks/: {n}")
-    -- Collect and parse every candidate entry before removing anything.
+    -- Collect and parse candidate entries before removing anything, but
+    -- only when selection is by stage: `--digest`/`--all` must be able to
+    -- discard a broken entry whose `result.json` no longer parses.
+    let needEntries := !all && !stages.isEmpty
     let mut entries : Array (String × TaskResult) := #[]
-    for n in names do
-      if isValidCasDigest n then
-        let resFile := taskDir absStore n / "result.json"
-        if (← resFile.pathExists) then
-          let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
-          entries := entries.push (n, res)
+    if needEntries then
+      for n in names do
+        if isValidCasDigest n then
+          let resFile := taskDir absStore n / "result.json"
+          if (← resFile.pathExists) then
+            let res : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resFile))
+            entries := entries.push (n, res)
+    -- Key texts for the dependents closure, computed once per entry.
+    let entryKeyTexts : Array (String × String) :=
+      entries.map (fun (n, res) => (n, (toJson res.taskKey).compress))
     let mut selected : Std.HashSet String := {}
     for d in digests do
       selected := selected.insert d
@@ -329,9 +344,10 @@ def invalidatePassed (store : System.FilePath) (stages digests : List String) (a
     let mut changed := true
     while changed do
       changed := false
-      for (n, res) in entries do
+      let selDigests := selected.toList
+      for (n, keyText) in entryKeyTexts do
         if !selected.contains n &&
-            selected.toList.any (fun rd => keyMentionsDigest res.taskKey rd) then
+            selDigests.any (fun rd => keyTextMentionsDigest keyText rd) then
           selected := selected.insert n
           changed := true
     -- Optional widening over an execution plan's dependsOn graph.
@@ -484,30 +500,10 @@ def inventoryArtifacts (artDir : System.FilePath) : IO (Array ArtifactEntry) := 
   return hashed.map fun (rel, sz, sha) => { path := rel, bytes := sz, sha256 := sha }
 
 
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
-private def cliHasFlag (args : List String) (flag : String) : Bool :=
-  args.contains flag
 
-private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
-  let rec go : List String → List String
-    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
-    | _ => []
-  go args
 
-private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
-  match cliGetOpt args flag with
-  | some p => toAbsPath (System.FilePath.mk p)
-  | none => throw (IO.userError s!"missing {flag}")
 
-private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
-  match cliGetOpt args flag with
-  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
-  | none => pure none
 
 /-- `cas-invalidate` command entry point. -/
 def cliMain (args : List String) : IO UInt32 := do

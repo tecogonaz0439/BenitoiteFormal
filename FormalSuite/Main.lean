@@ -38,8 +38,10 @@ import FormalSuite.Tests.IndependentGroupA
 import FormalSuite.Tests.IndependentGroupB
 import FormalSuite.Tests.IndependentGroupC
 import FormalSuite.Tests.TestAll
+import FormalCore.CliArgs
 
 open Lean
+open FormalCore.CliArgs
 open FormalCore.Json.Strict
 open FormalCore.Repo.Roots
 open FormalSuite.Harness
@@ -74,11 +76,6 @@ private def usageText : String :=
   " resource-trace --traces <dir> [--output <report.json>]\n" ++
   " independent --stage <name> [--output <report.json>] [--fixture <path>] [--fixture-root <dir>]\n"
 
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
 private def dispatchCli (args : List String) : IO UInt32 := do
   match args with

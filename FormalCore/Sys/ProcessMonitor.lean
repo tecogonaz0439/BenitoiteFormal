@@ -28,12 +28,12 @@ open Lean
 open FormalCore.Sys.Process
 
 /-- Split a `ps` output line on runs of spaces and tabs. -/
-private def splitPsLine (line : String) : List String :=
+def splitPsLine (line : String) : List String :=
   ((line.replace "\t" " ").splitOn " ").filter (fun s => !s.isEmpty)
 
 /-- Parse `ps -A -o pid=,ppid=,pgid=,rss=` rows; unparseable lines are
     skipped here and reported by the caller when nothing parsed at all. -/
-private def parsePsRows (stdout : String) : Array (Nat × Nat × Nat × Nat) := Id.run do
+def parsePsRows (stdout : String) : Array (Nat × Nat × Nat × Nat) := Id.run do
   let mut rows : Array (Nat × Nat × Nat × Nat) := #[]
   for line in stdout.splitOn "\n" do
     match splitPsLine line with
@@ -44,58 +44,97 @@ private def parsePsRows (stdout : String) : Array (Nat × Nat × Nat × Nat) := 
     | _ => pure ()
   return rows
 
-/-- Run `/bin/ps -A` and parse its rows, or explain why that failed. -/
-private def psRows : IO (Except String (Array (Nat × Nat × Nat × Nat))) := do
+/-- A `ps` sample source: the raw stdout of `/bin/ps -A`, or why it
+    could not be obtained. Tests inject broken/exceptional samples here
+    to exercise the fail-closed synthesis through the real watcher path;
+    production uses `realPsSampler`. -/
+abbrev PsSampler := IO (Except String String)
+
+/-- The production sampler: run `/bin/ps -A` and report its stdout. -/
+def realPsSampler : PsSampler := do
   let ps ← IO.Process.output { cmd := "/bin/ps", args := #["-A", "-o", "pid=,ppid=,pgid=,rss="] }
   if ps.exitCode != 0 then
     return .error s!"process tree RSS measurement failed: '/bin/ps -A' exited {ps.exitCode}: {ps.stderr.trimAscii.toString}"
-  let rows := parsePsRows ps.stdout
-  if !ps.stdout.trimAscii.toString.isEmpty && rows.isEmpty then
-    return .error "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
-  return .ok rows
+  return .ok ps.stdout
+
+/-- Sample with `sampler` and parse its rows, or explain why that failed.
+    Output that is non-empty yet yields no parseable row is an error, so
+    a silently broken `ps` cannot masquerade as an empty process tree. -/
+private def psRowsWith (sampler : PsSampler) :
+    IO (Except String (Array (Nat × Nat × Nat × Nat))) := do
+  match ← sampler with
+  | .error e => return .error e
+  | .ok stdout =>
+    let rows := parsePsRows stdout
+    if !stdout.trimAscii.toString.isEmpty && rows.isEmpty then
+      return .error "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
+    return .ok rows
+
+private def psRows : IO (Except String (Array (Nat × Nat × Nat × Nat))) :=
+  psRowsWith realPsSampler
 
 /--
-Parse `ps -A -o pid=,ppid=,pgid=,rss=` output and compute:
+Summarize one `ps -A -o pid=,ppid=,pgid=,rss=` sample (pure):
 1. Total RSS (in bytes) across the entire process tree rooted at `rootPid` (all processes with
    `pgid == rootPid` OR reachable from `rootPid` via `ppid` links).
 2. All PIDs in that tree so whole-tree termination never leaves grandchildren holding stdout pipes.
 3. Whether the root pid itself appeared in the sample.
 
-Returns `.error` if `ps -A` fails or yields no parseable row, so memory
-limits can never silently degrade.
+Returns `.error` when the output is non-empty but no row parses, so
+memory limits can never silently degrade.
 -/
-private def measureProcessTree (rootPid : Nat) : IO (Except String (Nat × Array Nat × Bool)) := do
-  match ← psRows with
-  | .error e => return .error e
-  | .ok rows =>
-    -- Fixed-point closure over `pgid == rootPid` and `ppid ∈ tree`
-    let mut inTree : Std.HashMap Nat Unit := ({} : Std.HashMap Nat Unit).insert rootPid ()
-    let mut rootSeen := false
-    for (p, _, pg, _) in rows do
-      if p == rootPid then rootSeen := true
-      if pg == rootPid then
+def summarizePsOutput (stdout : String) (rootPid : Nat) :
+    Except String (Nat × Array Nat × Bool) := do
+  let rows := parsePsRows stdout
+  if !stdout.trimAscii.toString.isEmpty && rows.isEmpty then
+    throw "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
+  -- Fixed-point closure over `pgid == rootPid` and `ppid ∈ tree`
+  let mut inTree : Std.HashMap Nat Unit := ({} : Std.HashMap Nat Unit).insert rootPid ()
+  let mut rootSeen := false
+  for (p, _, pg, _) in rows do
+    if p == rootPid then rootSeen := true
+    if pg == rootPid then
+      inTree := inTree.insert p ()
+  let mut changed := true
+  while changed do
+    changed := false
+    for (p, pp, _, _) in rows do
+      if inTree.contains pp && !inTree.contains p then
         inTree := inTree.insert p ()
-    let mut changed := true
-    while changed do
-      changed := false
-      for (p, pp, _, _) in rows do
-        if inTree.contains pp && !inTree.contains p then
-          inTree := inTree.insert p ()
-          changed := true
-    let mut totalKib : Nat := 0
-    let mut pids : Array Nat := #[]
-    for (p, _, _, r) in rows do
-      if inTree.contains p then
-        totalKib := totalKib + r
-        pids := pids.push p
-    return .ok (totalKib * 1024, pids, rootSeen)
+        changed := true
+  let mut totalKib : Nat := 0
+  let mut pids : Array Nat := #[]
+  for (p, _, _, r) in rows do
+    if inTree.contains p then
+      totalKib := totalKib + r
+      pids := pids.push p
+  return (totalKib * 1024, pids, rootSeen)
+
+/-- Measure the process tree from one sample obtained with `sampler`.
+    A sampler that throws is reported as a measurement error, never
+    propagated, so the watcher hook can fail closed on it. -/
+def measureProcessTreeWithSampler (sampler : PsSampler) (rootPid : Nat) :
+    IO (Except String (Nat × Array Nat × Bool)) := do
+  try
+    match ← sampler with
+    | .error e => return .error e
+    | .ok stdout => return summarizePsOutput stdout rootPid
+  catch e =>
+    return .error s!"process tree RSS measurement failed: sampler threw: {e}"
+
+private def measureProcessTree (rootPid : Nat) :
+    IO (Except String (Nat × Array Nat × Bool)) :=
+  measureProcessTreeWithSampler realPsSampler rootPid
 
 /-- Verify `/bin/ps -A` is functional in this environment before enforcing
     resource limits: it must exit 0 and produce at least one parseable row. -/
 def probeProcessMeasurement : IO (Except String Unit) := do
   match ← psRows with
   | .error e => return .error s!"process RSS monitor unavailable: {e}"
-  | .ok _ => return .ok ()
+  | .ok rows =>
+    if rows.isEmpty then
+      return .error "process RSS monitor unavailable: '/bin/ps -A' produced no parseable rows"
+    return .ok ()
 
 /-- Terminate the whole process group plus surviving descendants named by
     a fresh sample. Only ever called before the child is reaped (while it
@@ -112,14 +151,22 @@ private def killTreePreReap (pidU32 : UInt32) (rootPid : Nat) : IO Unit := do
   | .error _ => pure ()
 
 private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
-    (forceManaged : Bool) : IO CmdResult := do
+    (forceManaged : Bool) (samplerOverride : Option PsSampler := none) : IO CmdResult := do
   let needWatch := forceManaged || spec.timeoutSec.isSome || spec.memoryLimitBytes.isSome
   if !needWatch then
     return ← runSimple spec
-  match ← probeProcessMeasurement with
-  | .ok () => pure ()
-  | .error err =>
-    throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
+  -- With a test sampler override the probe is skipped: the override is
+  -- the behaviour under test, and broken samples must reach the watcher
+  -- synthesis (`memoryMeasured = false`) instead of aborting beforehand.
+  match samplerOverride with
+  | some _ => pure ()
+  | none =>
+    match ← probeProcessMeasurement with
+    | .ok () => pure ()
+    | .error err =>
+      throw (IO.userError s!"resource-limited execution aborted because process-tree RSS measurement is unavailable: {err}")
+  let sampler : PsSampler := samplerOverride.getD realPsSampler
+  let hookStartMs ← IO.monoMsNow
   let peakRef ← IO.mkRef (0 : Nat)
   let rootSeenRef ← IO.mkRef false
   let sampleAttemptedRef ← IO.mkRef false
@@ -134,17 +181,25 @@ private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
       | some ms =>
         -- Test hook: delay the first sample so a short-lived command is
         -- guaranteed to finish before any sample is taken. The sleep is
-        -- chunked so the watcher still stops promptly at exit.
+        -- chunked so the watcher still stops promptly at exit, and the
+        -- delay also ends once the run's own deadline has passed, so a
+        -- hanging command is never left unenforced for the whole delay:
+        -- returning here lets the engine's timeout check fire next tick.
         let mut remain := ms
-        while remain > 0 do
+        let mut delayAborted := false
+        while remain > 0 && !delayAborted do
           if (← isDone) then break
+          if let some limSec := spec.timeoutSec then
+            if (← IO.monoMsNow) - hookStartMs > limSec * 1000 then
+              delayAborted := true
+          if delayAborted then break
           let chunk := min remain 10
           IO.sleep (chunk.toUInt32)
           remain := remain - chunk
-        if (← isDone) then
+        if delayAborted || (← isDone) then
           return .continue 0
       | none => pure ()
-    match ← measureProcessTree rootPid with
+    match ← measureProcessTreeWithSampler sampler rootPid with
     | .error err =>
       measErrRef.set (some err)
       return .killAndStop
@@ -201,9 +256,12 @@ OOM kill. On other systems the process group's RSS is sampled and the group is
 killed on limit/timeout (see `FormalCore.Sys.Process` for the execution half).
 
 `sampleIntervalMs` is a test-only hook delaying the first sample (see
-`runMonitored`); never set outside tests. -/
+`runMonitored`); never set outside tests. `psSamplerOverride` is a
+test-only hook replacing the `ps` sample source (see `PsSampler`); never
+set outside tests. -/
 def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none)
-    (peakDir : Option System.FilePath := none) (sampleIntervalMs : Option Nat := none) :
+    (peakDir : Option System.FilePath := none) (sampleIntervalMs : Option Nat := none)
+    (psSamplerOverride : Option PsSampler := none) :
     IO CmdResult := do
   let os ← detectOS
   let t0 ← IO.monoMsNow
@@ -224,7 +282,7 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
     ]
     sdArgs := sdArgs ++ spec.args
     let res ← runMonitored { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none }
-      sampleIntervalMs true
+      sampleIntervalMs true psSamplerOverride
     let peak ← if (← evFile.pathExists) then
       let txt := (← IO.FS.readFile evFile).trimAscii.toString
       try IO.FS.removeFile evFile catch _ => pure ()
@@ -237,4 +295,4 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
       peakRssBytes := peak
       oomKilled := res.oomKilled || (!res.timedOut && res.exitCode == 137) || peakOverLimit
       memoryMeasured := peak.isSome && res.memoryMeasured }
-  runMonitored spec sampleIntervalMs false
+  runMonitored spec sampleIntervalMs false psSamplerOverride

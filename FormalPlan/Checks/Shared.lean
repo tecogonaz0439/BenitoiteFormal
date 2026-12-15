@@ -7,9 +7,11 @@ import Lean.Data.Json
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
+import FormalCore.CliArgs
 
 namespace FormalPlan.Checks
 open Lean
+open FormalCore.CliArgs
 open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Repo.Roots
@@ -43,42 +45,11 @@ def checkShared (roots : RepoRoots) : IO UInt32 := do
 
 
 
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
-private def cliHasFlag (args : List String) (flag : String) : Bool :=
-  args.contains flag
 
-private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
-  let rec go : List String → List String
-    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
-    | _ => []
-  go args
 
-private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
-  match cliGetOpt args flag with
-  | some p => toAbsPath (System.FilePath.mk p)
-  | none => throw (IO.userError s!"missing {flag}")
 
-private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
-  match cliGetOpt args flag with
-  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
-  | none => pure none
 
-private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return defaultVal
-  | some s =>
-    match s.toNat? with
-    | some n =>
-      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
-      return n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
 
 private def cliOptNatMaybeStrict (args : List String) (flag : String) : IO (Option Nat) := do
   match cliGetOpt args flag with

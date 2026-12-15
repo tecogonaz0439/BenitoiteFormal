@@ -115,13 +115,11 @@ structure ExportKeyEntry where
 Manifest written by `formalPlan prepare` into `<bundleDir>/bundle-manifest.json`.
 Binds exported bundle files to the exact processor workspace source closure (`processorSourceDigest`)
 and one freshness key per completed export stage (`exportKeys`), without using git commit IDs or
-binary hashes. `formalGeneratorDigest` is a legacy field kept only so older manifests still parse;
-it is no longer written or checked.
+binary hashes.
 -/
 structure BundleManifest where
-  schemaVersion : Nat := 4
+  schemaVersion : Nat := 5
   processorSourceDigest : String
-  formalGeneratorDigest : String := ""
   cargoFeatures : String := "formal-exchange"
   exportTestOptLevel : String := "1"
   exports : Array String := #[]
@@ -129,8 +127,7 @@ structure BundleManifest where
   files : Array ArtifactEntry := #[]
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
-/-- Semantic digest of a `BundleManifest` excluding `schemaVersion` and the
-    legacy `formalGeneratorDigest` field. -/
+/-- Semantic digest of a `BundleManifest` excluding `schemaVersion`. -/
 def BundleManifest.semanticDigest (m : BundleManifest) : String :=
   canonicalSha256 (Json.mkObj [
     ("processorSourceDigest", toJson m.processorSourceDigest),

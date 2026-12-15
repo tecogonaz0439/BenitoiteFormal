@@ -66,6 +66,8 @@ def dispatchCli (args : List String) : IO UInt32 := do
     FormalPlan.Runner.cliMain "_oom-child" rest
   | "_spike-child" :: rest =>
     FormalPlan.Runner.cliMain "_spike-child" rest
+  | "_sigpipe-parent" :: rest =>
+    FormalPlan.Runner.cliMain "_sigpipe-parent" rest
   | "check-inputs" :: "evidence" :: rest =>
     FormalPlan.Checks.cliMainCheckEvidence rest
   | "check-inputs" :: "shared" :: rest =>

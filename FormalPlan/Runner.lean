@@ -20,9 +20,11 @@ import FormalPlan.ResultEval
 import FormalPlan.CargoTestEval
 import FormalPlan.LeanBuildEval
 import FormalPlan.RustCheckAudit
+import FormalCore.CliArgs
 
 namespace FormalPlan.Runner
 open Lean
+open FormalCore.CliArgs
 open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Repo.Roots
@@ -597,47 +599,37 @@ def spikeChild (args : List String) : IO UInt32 := do
   | _ =>
     throw (IO.userError "usage: formalPlan _spike-child <mib>")
 
+/--
+Test-only SIGPIPE parent (`formalPlan _sigpipe-parent`): ignores SIGPIPE
+in this process, then spawns `/bin/sh -c 'kill -s PIPE $$; echo ...'`
+through the execution engine and prints the child's exit code. A
+non-interactive shell keeps an inherited ignored disposition, so the
+grandchild dies by its own SIGPIPE (exit 141) only when the engine
+restored the default disposition; if the ignore leaked through, the
+shell would print its marker and exit 0. (The grandchild must not be a
+Lean program: the Lean runtime ignores SIGPIPE again at startup, which
+would mask the engine's reset.)
+-/
+def sigpipeParent (args : List String) : IO UInt32 := do
+  match args with
+  | [] =>
+    let _ ← ignoreSigpipe
+    let res ← runTimed {
+      cmd := "/bin/sh"
+      args := #["-c", "kill -s PIPE $$; echo sigpipe-survived"]
+      timeoutSec := some 10 }
+    IO.println s!"grandchild exitCode={res.exitCode}"
+    return 0
+  | _ =>
+    throw (IO.userError "usage: formalPlan _sigpipe-parent")
 
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
-private def cliHasFlag (args : List String) (flag : String) : Bool :=
-  args.contains flag
 
-private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
-  let rec go : List String → List String
-    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
-    | _ => []
-  go args
 
-private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
-  match cliGetOpt args flag with
-  | some p => toAbsPath (System.FilePath.mk p)
-  | none => throw (IO.userError s!"missing {flag}")
 
-private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
-  match cliGetOpt args flag with
-  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
-  | none => pure none
 
-private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return defaultVal
-  | some s =>
-    match s.toNat? with
-    | some n =>
-      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
-      return n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
 
-private def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
-  let binDir := roots.formal / ".lake" / "build" / "bin"
-  return (binDir / "formalPlan", binDir / "formalSuite")
+
 
 /-- Command entry points owned by the runner: `attest-self`, `prepare`,
     `plan`, `run`, and the hidden test children. -/
@@ -646,6 +638,7 @@ def cliMain (cmd : String) (args : List String) : IO UInt32 := do
   | "_scope-child" => scopeChild args
   | "_oom-child" => oomChild args
   | "_spike-child" => spikeChild args
+  | "_sigpipe-parent" => sigpipeParent args
   | "attest-self" => do
     let roots ← resolveRoots
     let (planExe, _) ← cliDefaultExePaths roots

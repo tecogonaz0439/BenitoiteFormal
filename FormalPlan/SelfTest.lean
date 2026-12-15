@@ -19,10 +19,15 @@ Verifies:
 10. Repository-path redaction with prefix-related roots.
 11. Semantic task-key partition (monitor/catalog edits do not invalidate
     unrelated stage keys; result-deciding edits invalidate exactly the
-    stages that run them), local freshness rejection, and `cas-invalidate`.
+    stages that run them), `formalSuite` routing vs. catalog-root
+    agreement, export-stage freshness keys (execution-side edits
+    invalidate, monitor/catalog edits do not), duplicate tool-name
+    rejection, local freshness rejection, and `cas-invalidate`.
 12. Short-lived process measurement (kernel peak for commands that finish
     before the first sample, post-exit spike detection, grandchild sweep,
-    byte-exact streams, fail-closed spawn errors).
+    byte-exact streams, fail-closed spawn errors, broken-`ps` synthesis
+    (unparseable/rootless/empty/throwing samples), SIGPIPE disposition
+    reset, and the Linux cgroup scope path when on Linux).
 -/
 import Lean.Data.Json
 import FormalCore.Crypto.Sha256
@@ -388,7 +393,7 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   IO.FS.writeFile (l2BunB / "x.json") "{\"ok\":true}\n"
   let (xsz, xsha) ← hashFile (l2BunB / "x.json")
   let l2BMan : BundleManifest := {
-    processorSourceDigest := l2ProcDig, formalGeneratorDigest := "gen-l2", exports := #["coverage-export"],
+    processorSourceDigest := l2ProcDig, exports := #["coverage-export"],
     files := #[{ path := "x.json", bytes := xsz, sha256 := xsha }]
   }
   writePretty (l2BunB / "bundle-manifest.json") (toJson l2BMan)
@@ -1818,6 +1823,26 @@ private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
   assertThrows "drifted independent batch key rejected" "does not define batchWithoutReuseKey"
     (checkIndependentBatchKeySource fakeFormal)
 
+/-- The part of `text` following the first occurrence of `needle`, if any. -/
+private def textAfterNeedle (text needle : String) : Option String :=
+  match text.splitOn needle with
+  | _ :: rest => some (String.intercalate needle rest)
+  | [] => none
+
+/-- Whether the routing arm introduced by `needle` in `FormalSuite/Main.lean`
+    forwards to a `cliMain` of `module` (the first qualified name after the arm). -/
+private def routesToModule (mainText needle module : String) : Bool :=
+  match textAfterNeedle mainText needle with
+  | some tail => tail.trimAscii.toString.startsWith (module ++ ".")
+  | none => false
+
+/-- The value following `--flag` in a stage's argument template, if present. -/
+private def argValueAfter (args : List String) (flag : String) : Option String :=
+  let rec go : List String → Option String
+    | k :: v :: rest => if k == flag then some v else go (v :: rest)
+    | _ => none
+  go args
+
 /-- Run `act` with one extra line appended to `path`, restoring the exact
     original contents afterwards (also when `act` throws). Only ever used
     on the copied tree in `testSemanticKeyPartition`, never on the real
@@ -1830,13 +1855,26 @@ private def withMutatedFile {α : Type} (path : System.FilePath) (extra : String
   finally
     IO.FS.writeFile path orig
 
+/-- Top-level entries the semantic-key suite actually needs in its copy:
+    every module tree a closure can reach, the embedded-data and fixture
+    trees the materialized stages read, and the Lake configuration files.
+    Everything else (`.lake`, `.git`, documents, agent configuration) is
+    not copied, keeping the copy small and fast under parallel runs. -/
+private def formalTreeCopyAllowlist : List String := [
+  "Benitoite", "FormalCore", "FormalPlan", "FormalSuite",
+  "DesugarDiff", "BuiltinCheck", "CoverageDiff", "CoverageProgramDiff",
+  "SurfaceCheck", "IntervalDiff", "exchange", "scripts", "tests",
+  "Benitoite.lean", "FormalCore.lean", "FormalPlan.lean", "FormalSuite.lean",
+  "lean-toolchain", "lakefile.lean", "lake-manifest.json"
+]
+
 /-- Recursive worker for `copyFormalTree`. -/
 private partial def copyTreeGo (src dst : System.FilePath) (rel : String) : IO Unit := do
   let dir := if rel.isEmpty then src else src / rel
   let entries ← dir.readDir
   for e in entries do
     let childRel := if rel.isEmpty then e.fileName else s!"{rel}/{e.fileName}"
-    if rel.isEmpty && (e.fileName == ".lake" || e.fileName == ".git") then
+    if rel.isEmpty && !formalTreeCopyAllowlist.contains e.fileName then
       pure ()
     else
       let md ← e.path.symlinkMetadata
@@ -1848,8 +1886,9 @@ private partial def copyTreeGo (src dst : System.FilePath) (rel : String) : IO U
       else if md.type == .file then
         copyFile e.path (dst / childRel)
 
-/-- Recursively copy a source tree, skipping `.lake`/`.git` at the top
-    level and skipping symlinks (closure computation rejects them). -/
+/-- Copy only the allowlisted top-level entries of a formal tree (see
+    `formalTreeCopyAllowlist`), skipping symlinks (closure computation
+    rejects them). -/
 private def copyFormalTree (src dst : System.FilePath) : IO Unit := do
   IO.FS.createDirAll dst
   copyTreeGo src dst ""
@@ -1877,16 +1916,20 @@ private partial def collectTreeFiles (root : System.FilePath) (rel : String) :
           out := out.push childRel
   return out
 
-/-- Content snapshot of the source files a task key can depend on, used to
-    prove a self-test left the real working tree untouched. -/
-private def snapshotTreeHash (root : System.FilePath) : IO String := do
-  let rels ← collectTreeFiles root ""
+/-- Content snapshot of the given files under `root`, used to prove a
+    self-test left the real working tree untouched. -/
+private def snapshotTreeHashOfRels (root : System.FilePath) (rels : Array String) : IO String := do
   let sorted := rels.qsort (· < ·)
   let mut acc : String := ""
   for rel in sorted do
     let (sz, digest) ← hashFile (root / rel)
     acc := acc ++ s!"{rel}\t{sz}\t{digest}\n"
   return hashString acc
+
+/-- Content snapshot of the source files a task key can depend on. -/
+private def snapshotTreeHash (root : System.FilePath) : IO String := do
+  let rels ← collectTreeFiles root ""
+  snapshotTreeHashOfRels root rels
 
 /--
 Semantic task-key partition, exercised on a copy of the formal tree so the
@@ -1908,7 +1951,9 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   let _ ← IO.Process.output { cmd := "ln", args := #["-s",
     (roots.formal / ".lake" / "build" / "bin" / "formalPlan").toString,
     (copyDir / ".lake" / "build" / "bin" / "formalPlan").toString] }
-  let realHashBefore ← snapshotTreeHash roots.formal
+  -- The copy holds only the allowlisted subset; compare that subset.
+  let copyRels ← collectTreeFiles copyDir ""
+  let realHashBefore ← snapshotTreeHashOfRels roots.formal copyRels
   assertEq "copied tree snapshot matches the real tree" (← snapshotTreeHash copyDir) realHashBefore
   let copyRoots : RepoRoots := { formal := copyDir, processor := roots.processor }
   let findSpec (nm : String) : IO Catalog.StageSpec := do
@@ -1959,6 +2004,40 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     | none => ""
   if (suiteDigestOf baseSuite).isEmpty || suiteDigestOf baseSuite == suiteDigestOf baseInterval then
     throw (IO.userError "[self-test] formalSuite stages do not carry per-subcommand digests")
+  -- Catalog semantic roots vs. the `formalSuite` routing table: for every
+  -- stage that runs `formalSuite` under a per-subcommand semantic root,
+  -- the routing arm for the stage's subcommand (or, for `independent`, for
+  -- its `--stage` value) in `FormalSuite/Main.lean` must forward to that
+  -- very module. Hand-maintaining the two lists apart must not drift: a
+  -- routing change that forgets the catalog root would otherwise drop
+  -- the actually-run code out of the stage's key silently. Stages whose
+  -- bin keeps the full closure (the unported rejection stub) have no
+  -- per-subcommand root to check.
+  let mainText ← IO.FS.readFile (copyDir / "FormalSuite" / "Main.lean")
+  let mut suiteChecked : Nat := 0
+  for spec in (Catalog.fastStages ++ Catalog.fullOnlyStages ++ Catalog.localComparisonStages) do
+    for bin in spec.requiredLeanBins do
+      if bin.binaryTemplate == "$SUITE" then
+        match bin.semanticRootModules with
+        | some [m] =>
+          match spec.argsTemplate with
+          | sub :: rest =>
+            let needle :=
+              if sub == "independent" then
+                match argValueAfter rest "--stage" with
+                | some st => s!"some \"{st}\" =>"
+                | none => "\"independent\" :: rest =>"
+              else s!"\"{sub}\" :: rest =>"
+            if !routesToModule mainText needle m then
+              throw (IO.userError s!"[self-test] {spec.name}: catalog semantic root {m} is not where FormalSuite/Main routes '{needle}'")
+            suiteChecked := suiteChecked + 1
+          | [] =>
+            throw (IO.userError s!"[self-test] {spec.name}: formalSuite stage without a subcommand argument")
+        | some mods =>
+          throw (IO.userError s!"[self-test] {spec.name}: formalSuite bin carries {mods.length} semantic roots, expected exactly one")
+        | none => pure ()
+  if suiteChecked < 40 then
+    throw (IO.userError s!"[self-test] formalSuite routing check covered only {suiteChecked} stages (expected at least 40)")
   let probe := "\n-- self-test probe mutation\n"
   let changed (label : String) (a b : PlanTask) : IO Unit := do
     if a.taskDigest == b.taskDigest then
@@ -2057,6 +2136,33 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "CargoTestEval.lean") probe (do
     changed "CargoTestEval edit changes proof-rust-test key" (← mat "proof-rust-test") baseCargo
     assertEq "CargoTestEval edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check").taskDigest baseGen.taskDigest)
+  -- Export-stage freshness keys: the code that runs and judges an export
+  -- (capture, exit-code reading, Cargo-test verdict, result collection)
+  -- is in the key; the monitor, the catalog, and plan wiring are not.
+  let exportSpec ← match Catalog.exportStages.find? (·.name == "coverage-export") with
+    | some sp => pure sp
+    | none => throw (IO.userError "[self-test] coverage-export not in catalog export stages")
+  let baseExportKey ← Prepare.exportStageKey copyRoots exportSpec
+  let exportKeyNow : IO String := Prepare.exportStageKey copyRoots exportSpec
+  let exportChanged (label : String) (k : String) : IO Unit := do
+    if k == baseExportKey then
+      throw (IO.userError s!"[self-test] {label}: export key must change but did not")
+  let exportUnchanged (label : String) (k : String) : IO Unit :=
+    assertEq label k baseExportKey
+  let _ ← withMutatedFile (copyDir / "FormalPlan" / "CargoTestEval.lean") probe (do
+    exportChanged "CargoTestEval edit changes export key" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalPlan" / "ExportRun.lean") probe (do
+    exportChanged "ExportRun edit changes export key" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalCore" / "Sys" / "ProcessExec.lean") probe (do
+    exportChanged "ProcessExec edit changes export key" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalCore" / "Sys" / "process_exec.c") probe (do
+    exportChanged "process_exec.c edit changes export key" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalCore" / "Sys" / "ProcessMonitor.lean") probe (do
+    exportUnchanged "monitor edit leaves export key unchanged" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalPlan" / "Catalog.lean") probe (do
+    exportUnchanged "catalog edit leaves export key unchanged" (← exportKeyNow))
+  let _ ← withMutatedFile (copyDir / "FormalPlan" / "Dispatch.lean") probe (do
+    exportUnchanged "dispatch edit leaves export key unchanged" (← exportKeyNow))
   -- Lean build output verification edit: only the lean-build stage changes.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "LeanBuildEval.lean") probe (do
@@ -2078,6 +2184,15 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   clearCache
   let cargoSpec ← findSpec "proof-rust-test"
   changed "rustCheckAuditTarget removal changes key" (← matSpec { cargoSpec with rustCheckAuditTarget := none }) baseCargo
+  -- Two distinct Lean bins under one tool name must be rejected, not
+  -- silently deduplicated into a single key entry.
+  clearCache
+  let dupBinSpec : Catalog.StageSpec :=
+    { exSpec with requiredLeanBins := [Catalog.binFormalSuiteExchange,
+        { Catalog.binFormalSuiteExchange with
+          semanticRootModules := some ["FormalSuite.Tests.IntervalTests"] }] }
+  assertThrows "duplicate Lean tool name with different bins rejected" "duplicate Lean tool name"
+    (matSpec dupBinSpec)
   -- Local freshness on the copy: an unrebuilt Main edit is rejected through the receipt.
   let freshStore := tmpRoot / "freshness-store"
   IO.FS.createDirAll freshStore
@@ -2160,8 +2275,27 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "dependent entry removed with upstream" (← lookupPassed depStore downTask.taskDigest downTask.taskKey).isNone true
   let (_, depAfter) ← Runner.runTask invRoots depStore downTask invOpts
   assertEq "downstream re-executes after upstream invalidation" depAfter false
-  -- The real working tree must be byte-identical throughout.
-  assertEq "real tree unchanged by semantic key partition suite" (← snapshotTreeHash roots.formal) realHashBefore
+  -- A broken (unparseable) entry must not block `--digest`/`--all`
+  -- invalidation: those selections never parse results, so the broken
+  -- entry can always be discarded (stage selection still parses).
+  let brokenStore := tmpRoot / "broken-inv-store"
+  let _ ← Runner.runTask invRoots brokenStore invTask invOpts
+  let brokenDigest := String.ofList (List.replicate 64 'a')
+  let brokenDir := brokenStore / "tasks" / brokenDigest
+  IO.FS.createDirAll brokenDir
+  IO.FS.writeFile (brokenDir / "result.json") "not-json\n"
+  assertEq "cas-invalidate by digest ignores a broken sibling entry"
+    (← Cas.invalidatePassed brokenStore [] [invTask.taskDigest] false) 1
+  assertEq "digest invalidation removed the good entry despite broken sibling"
+    (← lookupPassed brokenStore invTask.taskDigest invTask.taskKey).isNone true
+  assertEq "broken sibling entry untouched by digest invalidation" (← brokenDir.pathExists) true
+  assertEq "cas-invalidate --all removes the broken entry without parsing it"
+    (← Cas.invalidatePassed brokenStore [] [] true) 1
+  assertEq "broken entry gone after --all" (← brokenDir.pathExists) false
+  -- The real working tree must be byte-identical throughout (over the
+  -- copied subset, which is every file this suite could have mutated).
+  assertEq "real tree unchanged by semantic key partition suite"
+    (← snapshotTreeHashOfRels roots.formal copyRels) realHashBefore
 
 /--
 Short-lived process measurement: commands that finish before (or between)
@@ -2169,7 +2303,11 @@ monitor samples are still measured from the kernel's peak record, a brief
 memory spike is still caught after exit (with the first sample delayed
 past the child's whole life, so the kernel record is the only witness), a
 sustained excess is killed with its whole group, a simulated monitor
-failure fails closed, and the captured streams stay byte-exact.
+failure fails closed, broken `ps` samples (unparseable, rootless, empty,
+erroring, throwing) fail closed through the same synthesis, a child
+spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE, the Linux
+cgroup scope path measures a timeout-free run (Linux only), and the
+captured streams stay byte-exact.
 -/
 private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   -- 20 parallel runs of a command that exits within a few milliseconds.
@@ -2194,13 +2332,13 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     timeoutSec := some 30, memoryLimitBytes := some (256 * 1024 * 1024)
   }
   assertEq "spike-child allocates and exits 0" spikeOk.exitCode 0
-  -- Brief spike with no sample taken (first sample delayed 60s): exceeds
+  -- Brief spike with no sample taken (first sample delayed 15s): exceeds
   -- the limit only momentarily, then exits; the kernel peak must still
   -- prove the excess after exit.
   let spikeRes ← FormalCore.Sys.ProcessMonitor.runManaged {
       cmd := appPath.toString, args := #["_spike-child", "48"],
       timeoutSec := some 30, memoryLimitBytes := some (16 * 1024 * 1024)
-    } none none (some 60000)
+    } none none (some 15000)
   assertEq "spike: memory measured" spikeRes.memoryMeasured true
   assertEq "spike: post-exit OOM detected from kernel peak" spikeRes.oomKilled true
   match spikeRes.peakRssBytes with
@@ -2218,6 +2356,60 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "simulated monitor failure: measurement error recorded" simRes.measurementError?.isSome true
   if simRes.exitCode == 0 then
     throw (IO.userError "[self-test] simulated monitor failure: exit code must be raised to 1")
+  -- `ps` parsing units: tabs and repeated spaces separate fields, a
+  -- non-numeric field makes the whole sample unparseable, and the
+  -- summary reports the root's presence faithfully.
+  assertEq "ps parse: tab and space separated rows" (parsePsRows "1\t2\t3\t4\n  5   6\t7  8 \n").size 2
+  assertEq "ps parse: non-numeric field yields no row" (parsePsRows "1 2 x 4\n").size 0
+  match summarizePsOutput "garbage\n1 2 x 4\n" 4242 with
+  | .error _ => pure ()
+  | .ok v => throw (IO.userError s!"[self-test] ps summarize: garbage output must be an error, got {v}")
+  match summarizePsOutput "10 1 10 100\n20 10 10 50\n" 10 with
+  | .ok (bytes, pids, rootSeen) =>
+    assertEq "ps summarize: root present in sample" rootSeen true
+    assertEq "ps summarize: tree RSS sums the group" bytes (150 * 1024)
+    assertEq "ps summarize: tree pids" pids.size 2
+  | .error e => throw (IO.userError s!"[self-test] ps summarize: valid sample rejected: {e}")
+  match summarizePsOutput "10 1 10 100\n" 999 with
+  | .ok (_, _, rootSeen) =>
+    assertEq "ps summarize: absent root reported absent" rootSeen false
+  | .error e => throw (IO.userError s!"[self-test] ps summarize: rootless sample rejected: {e}")
+  match summarizePsOutput "" 999 with
+  | .ok (bytes, pids, rootSeen) =>
+    assertEq "ps summarize: empty output is an empty sample" (bytes, pids.size, rootSeen) (0, 0, false)
+  | .error e => throw (IO.userError s!"[self-test] ps summarize: empty output rejected: {e}")
+  -- A silently broken monitor through the real watcher synthesis: each
+  -- injected `ps` failure mode (unparseable output, root pid missing
+  -- from a valid sample, empty output, a sampler error, a throwing
+  -- sampler) must fail closed as `memoryMeasured = false` with a
+  -- recorded measurement error — not pass on the kernel peak alone.
+  let brokenSamplers : List (String × PsSampler) := [
+    ("unparseable ps output", pure (.ok "not ps output\nx y z w\n")),
+    ("root pid missing from sample", pure (.ok "1 1 1 100\n2 1 1 100\n")),
+    ("empty ps output", pure (.ok "")),
+    ("sampler error", pure (.error "injected ps failure")),
+    ("throwing sampler", throw (IO.userError "injected ps failure"))
+  ]
+  for (label, sampler) in brokenSamplers do
+    let r ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := "/bin/sh", args := #["-c", "sleep 5"],
+      timeoutSec := some 10, memoryLimitBytes := some (256 * 1024 * 1024)
+    } none none none (some sampler)
+    assertEq s!"broken monitor ({label}): not measured" r.memoryMeasured false
+    assertEq s!"broken monitor ({label}): measurement error recorded" r.measurementError?.isSome true
+    if r.exitCode == 0 then
+      throw (IO.userError s!"[self-test] broken monitor ({label}): exit code must not be 0")
+  -- SIGPIPE disposition reset: `_sigpipe-parent` ignores SIGPIPE, then
+  -- spawns `/bin/sh -c 'kill -s PIPE $$; ...'` through the engine. The
+  -- shell must die by its own SIGPIPE (exit 141); if the engine let the
+  -- inherited ignore through it would survive with 0.
+  let sigpipeRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := appPath.toString, args := #["_sigpipe-parent"],
+    timeoutSec := some 20, memoryLimitBytes := some (256 * 1024 * 1024)
+  }
+  assertEq "sigpipe probe parent: exit code 0" sigpipeRes.exitCode 0
+  if (sigpipeRes.stdout.splitOn "grandchild exitCode=141").length < 2 then
+    throw (IO.userError s!"[self-test] sigpipe probe: grandchild must die by SIGPIPE (141), stdout was '{sigpipeRes.stdout}'")
   -- Sustained excess in a grandchild: killed, and no survivor remains in
   -- the child's own process group (counted by pgid, not by scanning the
   -- whole machine's command lines).
@@ -2256,6 +2448,23 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   }
   assertEq "stdin: exit code 0" catRes.exitCode 0
   assertEq "stdin: bytes exact (no trailing NUL)" catRes.stdout "hello\n"
+  -- Linux cgroup path: with a memory limit but no timeout, the run must
+  -- still go through the managed (scope) path and come back measured
+  -- from `memory.peak`. On non-Linux systems this is skipped by design.
+  let os ← detectOS
+  if os == "Linux" then
+    let cgRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := appPath.toString, args := #["_spike-child", "8"],
+      timeoutSec := none, memoryLimitBytes := some (256 * 1024 * 1024)
+    } (some appPath) (some tmpRoot)
+    assertEq "linux cgroup scope: exit code 0" cgRes.exitCode 0
+    assertEq "linux cgroup scope: measured without a timeout" cgRes.memoryMeasured true
+    match cgRes.peakRssBytes with
+    | some pk =>
+      if pk == 0 then throw (IO.userError "[self-test] linux cgroup scope: peak RSS is zero")
+    | none => throw (IO.userError "[self-test] linux cgroup scope: peak RSS missing")
+  else
+    IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.
   assertThrows "spawn failure fails closed" "failed to spawn"
     (FormalCore.Sys.ProcessMonitor.runManaged {

@@ -20,12 +20,15 @@ import FormalPlan.Cas
 import FormalPlan.Catalog
 import FormalPlan.Checks
 import FormalPlan.ResultEval
+import FormalPlan.ExportRun
 import FormalPlan.CargoTestEval
 import FormalPlan.LeanBuildEval
 import FormalPlan.RustCheckAudit
+import FormalCore.CliArgs
 
 namespace FormalPlan.Prepare
 open Lean
+open FormalCore.CliArgs
 open FormalCore.Crypto.Sha256
 open FormalCore.Json.Strict
 open FormalCore.Json.Stream
@@ -426,6 +429,31 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   let mut requiredClosureBuilds : Array ClosureBuildReq := #[]
   let mut sourceChecks : Array SourceClosureCheck := #[]
   let mut seenTools : Std.HashMap String Unit := {}
+  -- Tool identities by name: two distinct bins sharing one tool name must
+  -- never silently collapse into a single key entry (exact duplicates of
+  -- the same bin reference remain a harmless no-op dedup).
+  let mut seenLeanBinRefs : Std.HashMap String String := {}
+  let mut seenRustBinRefs : Std.HashMap String String := {}
+  let checkLeanBinName (seen : Std.HashMap String String) (bin : LeanBinRef) :
+      IO (Std.HashMap String String) := do
+    let tName := s!"lean:{bin.toolName}"
+    let ident := s!"{repr bin}"
+    match seen[tName]? with
+    | some prev =>
+      if prev != ident then
+        throw (IO.userError s!"stage '{spec.name}': duplicate Lean tool name '{tName}' with different bin references")
+      pure seen
+    | none => pure (seen.insert tName ident)
+  let checkRustBinName (seen : Std.HashMap String String) (rbin : RustBinRef) :
+      IO (Std.HashMap String String) := do
+    let tName := s!"rust:{rbin.toolName}"
+    let ident := s!"{repr rbin}"
+    match seen[tName]? with
+    | some prev =>
+      if prev != ident then
+        throw (IO.userError s!"stage '{spec.name}': duplicate Rust tool name '{tName}' with different bin references")
+      pure seen
+    | none => pure (seen.insert tName ident)
   -- Add a semantic tool whose root modules exist under this formal root.
   -- Synthetic roots in unit tests may not contain the real tool modules
   -- and are skipped silently; on the real root (where `FormalPlan/Main.lean`
@@ -476,6 +504,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       pure d
   else pure ""
   for bin in spec.requiredLeanBins do
+    seenLeanBinRefs ← checkLeanBinName seenLeanBinRefs bin
     let (leanDigest, leanFps) ← cachedLeanClosure bin.rootModules spec.extraFormalData
     let tName := s!"lean:{bin.toolName}"
     if !seenTools.contains tName then
@@ -488,6 +517,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       binaryTemplate := bin.binaryTemplate
     }
   if let some bin := spec.producesLeanBin then
+    seenLeanBinRefs ← checkLeanBinName seenLeanBinRefs bin
     let (leanDigest, leanFps) ← cachedLeanClosure bin.rootModules spec.extraFormalData
     let tName := s!"lean:{bin.toolName}"
     if !seenTools.contains tName then
@@ -552,6 +582,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
         coveredFiles := extraFps.map (·.relPath)
       }
   for rbin in spec.requiredRustBins do
+    seenRustBinRefs ← checkRustBinName seenRustBinRefs rbin
     let tName := s!"rust:{rbin.toolName}"
     if !seenTools.contains tName then
       seenTools := seenTools.insert tName ()
@@ -562,6 +593,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       binaryTemplate := rbin.binaryTemplate
     }
   if let some rbin := spec.producesRustBin then
+    seenRustBinRefs ← checkRustBinName seenRustBinRefs rbin
     let tName := s!"rust:{rbin.toolName}"
     if !seenTools.contains tName then
       seenTools := seenTools.insert tName ()
@@ -867,14 +899,40 @@ Freshness key of one bundle export stage: its launch configuration as
 `prepareBundle` runs it (command/args templates with placeholders kept
 symbolic, export environment, Cargo target subdir, workspace use, the
 Cargo-output verification flag, working-directory role) plus the semantic
-closures of the Lean tools the stage runs. Editing the monitor, the
-store, the plan builder, or another stage's catalog entry does not change
-an export key, so such edits never force a bundle rebuild; editing the
-export stage itself (or its tool) does. The processor workspace is bound
-separately by `BundleManifest.processorSourceDigest`.
+closures of the Lean tools the stage runs and of the export execution
+itself (`FormalPlan.ExportRun`, whose closure carries the
+process-execution half, the C capture helper, and the Cargo-test
+evaluator; plus an explicit Cargo-test-evaluator entry for stages that
+verify Cargo tests). Editing the monitor, the store, the plan builder,
+or another stage's catalog entry does not change an export key, so such
+edits never force a bundle rebuild; editing the export stage itself, its
+tool, or the code that runs and judges the export does. The processor
+workspace is bound separately by `BundleManifest.processorSourceDigest`.
 -/
 def exportStageKey (roots : RepoRoots) (spec : StageSpec) : IO String := do
   let mut tools : Array Json := #[]
+  -- The export execution and verdict code itself (`runExportStage`: the
+  -- launch, the capture via the process-execution half, the Cargo-test
+  -- judging, and the stage-specific result collection) decides every
+  -- export stage's outcome, so its semantic closure (monitor filtered
+  -- out) is part of every export key. On synthetic roots without the
+  -- module file the entry is skipped, mirroring `addSemanticTool`; on
+  -- the real root a missing file is an error, never a silent hole.
+  let isRealFormalRoot ← (roots.formal / "FormalPlan" / "Main.lean").pathExists
+  let addClosureTool (tools : Array Json) (tName : String) (rootMods : List String) :
+      IO (Array Json) := do
+    let present ← rootMods.mapM (fun m => (roots.formal / moduleToRelPath m).pathExists)
+    if present.all id then
+      let (_, fps) ← leanSourceClosure roots.formal rootMods []
+      pure (tools.push (Json.mkObj [
+        ("name", toJson tName),
+        ("sourceDigest", toJson (semanticDigestOfFingerprints fps))]))
+    else if isRealFormalRoot then
+      throw (IO.userError s!"export tool '{tName}': root module file missing under {roots.formal} ({String.intercalate ", " rootMods})")
+    else pure tools
+  tools ← addClosureTool tools "lean:export-run" ["FormalPlan.ExportRun"]
+  if spec.verifyCargoTests then
+    tools ← addClosureTool tools "lean:cargo-test-eval" ["FormalPlan.CargoTestEval"]
   for bin in spec.requiredLeanBins do
     let semDigest ← match bin.semanticRootModules with
       | some semRoots =>
@@ -919,7 +977,7 @@ def verifyBundleManifest (bundleDir : System.FilePath) (expectedProcessorSourceD
     throw (IO.userError s!"bundle-manifest.json not found in {bundleDir}; run 'formalPlan prepare' first")
   let j ← readFileStrict manifestPath
   let manifest : BundleManifest ← IO.ofExcept (fromJson? j)
-  if manifest.schemaVersion != 4 then
+  if manifest.schemaVersion != 5 then
     throw (IO.userError s!"bundle-manifest.json in {bundleDir} has schemaVersion {manifest.schemaVersion}; re-run 'formalPlan prepare'")
   if manifest.processorSourceDigest != expectedProcessorSourceDigest then
     throw (IO.userError s!"bundle '{bundleDir}' processorSourceDigest mismatch: bundle has {manifest.processorSourceDigest}, current processor workspace has {expectedProcessorSourceDigest}; re-run 'formalPlan prepare'")
@@ -1086,22 +1144,6 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
     IO.FS.writeFile marker (expectedDigest ++ "\n")
     return dst
 
-/-- Parse `standard-bodies output: target/standard-bodies/export-<N>` from `standard-capture` stdout. -/
-private def parseStandardCaptureDir (stdout : String) : Except String String := do
-  let prefixStr := "standard-bodies output: "
-  let mut found : Array String := #[]
-  for raw in stdout.splitOn "\n" do
-    let line := raw.trimAscii.toString
-    if line.startsWith prefixStr then
-      let rel := (line.drop prefixStr.length).trimAscii.toString
-      if rel.startsWith "target/standard-bodies/export-" then
-        let suffix := (rel.drop "target/standard-bodies/export-".length).toString
-        if !suffix.isEmpty && suffix.toList.all Char.isDigit then
-          found := found.push rel
-  if found.size != 1 then
-    throw s!"standard-capture: expected exactly 1 'standard-bodies output: target/standard-bodies/export-<N>' line, found {found.size}"
-  return found[0]!
-
 /-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
     binding the resulting bundle to the current processor workspace source closure and one
     freshness key per export stage. When `bundleDir` lies outside `roots.processor/target/`, requires
@@ -1167,71 +1209,14 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     IO.FS.createDirAll (absBundle / "logs")
     for spec in targets do
       let (_, toutSec) ← IO.ofExcept (resolveStageLimits limitsCfg spec.name)
-      let cmd := if spec.cmdTemplate == "$PLAN" then absPlanExe.toString else spec.cmdTemplate
-      let args := spec.argsTemplate.map fun a =>
-        a.replace "$OUT" exportRoot.toString
-          |>.replace "$BUNDLE" exportRoot.toString
-          |>.replace "$FORMAL" roots.formal.toString
-          |>.replace "$PROCESSOR" effectiveProc.toString
-      let cwd := if spec.cwdRole == "processor" then effectiveProc else roots.formal
-      let mut env : Array (String × Option String) := #[
-        ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1"),
-        ("CARGO_TARGET_DIR", some cargoBase.toString),
-        ("CARGO_INCREMENTAL", some "0"),
-        ("BENITOITE_REPO", some effectiveProc.toString),
-        ("BENITOITE_FORMAL_REPO", some roots.formal.toString)
-      ]
-      for (k, v) in spec.exportEnv do
-        let expanded := v.replace "$BUNDLE" exportRoot.toString
-          |>.replace "$FORMAL" roots.formal.toString
-          |>.replace "$PROCESSOR" effectiveProc.toString
-        env := env.push (k, some expanded)
-      IO.println s!"[prepare] running {spec.name}..."
-      let res ← runManaged {
-        cmd := cmd
-        args := args.toArray
-        cwd := some cwd
-        env := env
-        timeoutSec := some toutSec
-      }
-      IO.FS.writeFile (absBundle / "logs" / s!"{spec.name}.stdout.log") res.stdout
-      IO.FS.writeFile (absBundle / "logs" / s!"{spec.name}.stderr.log") res.stderr
-      if res.exitCode != 0 then
-        throw (IO.userError s!"export stage '{spec.name}' failed (exit {res.exitCode}); see {absBundle}/logs/{spec.name}.stderr.log")
-      if spec.verifyCargoTests then
-        match CargoTestEval.verifyCargoTestOutput spec.name res.stdout res.stderr with
-        | .ok n => IO.println s!"[prepare] {spec.name}: {n} cargo tests passed"
-        | .error e => throw (IO.userError e)
-      if spec.name == "standard-capture" then
-        let capRel ← IO.ofExcept (parseStandardCaptureDir (res.stdout ++ "\n" ++ res.stderr))
-        let capDir := effectiveProc / capRel
-        for role in ["input", "builtins", "operators"] do
-          let fname := s!"standard-bodies-{role}.json"
-          let src := capDir / fname
-          if !(← src.pathExists) then
-            throw (IO.userError s!"standard-capture: missing expected file {src}")
-          copyFile src (exportRoot / "standard-bodies" / fname)
-        IO.println s!"[prepare] standard-capture: collected 3 files from {capRel}"
-      if spec.name == "desugar-export" then
-        for grp in ["op", "failure", "character"] do
-          let srcDir := effectiveProc / "target" / s!"formal-batch2-{grp}"
-          if !(← srcDir.pathExists) then
-            throw (IO.userError s!"desugar-export: missing batch2 export directory {srcDir}")
-          let batchFiles ← walkRegularFiles srcDir
-          if batchFiles.isEmpty then
-            throw (IO.userError s!"desugar-export: empty batch2 export directory {srcDir}")
-          for rel in batchFiles do
-            copyFile (srcDir / rel) (exportRoot / "desugar" / "batch2" / grp / rel)
-        IO.println "[prepare] desugar-export: collected formal-batch2-(op,failure,character)"
-      if spec.name == "budget-source" then
-        let budgetFiles ← walkRegularFiles (exportRoot / "whole-budget" / "source")
-        if budgetFiles.isEmpty then
-          throw (IO.userError "budget-source: produced 0 files in whole-budget/source")
+      -- The run and its verdicts live in `FormalPlan.ExportRun` so the
+      -- code that decides an export's outcome is in its freshness key.
+      FormalPlan.ExportRun.runExportStage roots effectiveProc exportRoot absBundle
+        spec.name spec.cmdTemplate spec.cwdRole spec.argsTemplate spec.exportEnv
+        spec.verifyCargoTests absPlanExe cargoBase toutSec
       completedExports := completedExports.push spec.name
     if stageInProc then
-      let stagedFiles ← walkRegularFiles exportRoot
-      for rel in stagedFiles do
-        copyFile (exportRoot / rel) (absBundle / rel)
+      FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle
   finally
     if stageInProc then
       if (← tmpProc.pathExists) then
@@ -1255,7 +1240,7 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
   let artifactEntries : Array ArtifactEntry := filtered.map fun (rel, sz, sha) =>
     { path := rel, bytes := sz, sha256 := sha }
   let manifest : BundleManifest := {
-    schemaVersion := 4
+    schemaVersion := 5
     processorSourceDigest := procSourceDigest
     cargoFeatures := "formal-exchange"
     exportTestOptLevel := "1"
@@ -1266,46 +1251,12 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
   writePretty (absBundle / "bundle-manifest.json") (toJson manifest)
 
 
-private def cliGetOpt (args : List String) (flag : String) : Option String :=
-  let rec go : List String → Option String
-    | k :: v :: rest => if k == flag then some v else go (v :: rest)
-    | _ => none
-  go args
 
-private def cliHasFlag (args : List String) (flag : String) : Bool :=
-  args.contains flag
 
-private def cliGetMultiOpt (args : List String) (flag : String) : List String :=
-  let rec go : List String → List String
-    | k :: v :: rest => if k == flag then v :: go rest else go (v :: rest)
-    | _ => []
-  go args
 
-private def cliReqAbsOpt (args : List String) (flag : String) : IO System.FilePath := do
-  match cliGetOpt args flag with
-  | some p => toAbsPath (System.FilePath.mk p)
-  | none => throw (IO.userError s!"missing {flag}")
 
-private def cliOptAbsOpt (args : List String) (flag : String) : IO (Option System.FilePath) := do
-  match cliGetOpt args flag with
-  | some p => pure (some (← toAbsPath (System.FilePath.mk p)))
-  | none => pure none
 
-private def cliOptNatStrict (args : List String) (flag : String) (defaultVal : Nat) : IO Nat := do
-  match cliGetOpt args flag with
-  | none =>
-    if args.contains flag then throw (IO.userError s!"missing value for {flag}")
-    return defaultVal
-  | some s =>
-    match s.toNat? with
-    | some n =>
-      if n == 0 then throw (IO.userError s!"{flag} must be >= 1, got '{s}'")
-      return n
-    | none => throw (IO.userError s!"invalid integer for {flag}: '{s}'")
 
-private def cliDefaultExePaths (roots : RepoRoots) : IO (System.FilePath × System.FilePath) := do
-  let binDir := roots.formal / ".lake" / "build" / "bin"
-  return (binDir / "formalPlan", binDir / "formalSuite")
 
 /-- `check-build` command entry point. -/
 def cliMain (cmd : String) (args : List String) : IO UInt32 := do

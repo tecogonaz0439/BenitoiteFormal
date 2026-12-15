@@ -6,16 +6,19 @@ escaping relative paths) that would read outside the workspace members.
 
 The implementation lives here, next to no other machinery, so the
 semantic root for stages declaring a `rustCheckAuditTarget` pulls in
-only this module (plus its small private helpers): editing the Lean
-import-closure computation in `FormalCore.Repo.ImportClosure` does not
-change those stages' task keys. A few leaf helpers shared with the
-workspace-closure code are copied privately rather than imported, for
-exactly that independence.
+only this module (plus its small private helpers and the shared
+workspace-members leaf): editing the Lean import-closure computation in
+`FormalCore.Repo.ImportClosure` does not change those stages' task keys.
+The workspace-members parser is shared through the leaf module
+`FormalCore.Repo.WorkspaceMembers`, never copied, so the audit and the
+workspace closure cannot drift apart on membership.
 -/
 import Std.Data.HashSet
+import FormalCore.Repo.WorkspaceMembers
 
 namespace FormalPlan.RustCheckAudit
 open Lean
+open FormalCore.Repo.WorkspaceMembers
 
 private def trimAscii (s : String) : String := s.trimAscii.toString
 
@@ -59,43 +62,6 @@ private def parentRelDir (relPath : String) : String :=
   match (relPath.splitOn "/").reverse with
   | _ :: revParents => String.intercalate "/" revParents.reverse
   | [] => ""
-
-/-- Parse `[workspace]` `members = [...]` entries from root `Cargo.toml`. -/
-private def parseWorkspaceMembers (cargoToml : String) : Except String (Array String) := do
-  let mut inWorkspace := false
-  let mut inMembers := false
-  let mut members : Array String := #[]
-  for rawLine in cargoToml.splitOn "\n" do
-    let line := match rawLine.splitOn "#" with
-      | h :: _ => trimAscii h
-      | [] => ""
-    if line.isEmpty then continue
-    if line.startsWith "[" then
-      inWorkspace := line == "[workspace]"
-      inMembers := false
-      continue
-    if !inWorkspace then continue
-    if !inMembers && line.startsWith "members" && hasSubstr line "=" then
-      inMembers := true
-      let afterEq := match line.splitOn "=" with | _ :: r :: _ => r | _ => ""
-      let parts := afterEq.splitOn "\""
-      let mut idx : Nat := 1
-      while idx < parts.length do
-        let m := parts[idx]!
-        if !m.isEmpty then members := members.push m
-        idx := idx + 2
-      if hasSubstr afterEq "]" then inMembers := false
-    else if inMembers then
-      let parts := line.splitOn "\""
-      let mut idx : Nat := 1
-      while idx < parts.length do
-        let m := parts[idx]!
-        if !m.isEmpty then members := members.push m
-        idx := idx + 2
-      if hasSubstr line "]" then inMembers := false
-  if members.isEmpty then
-    throw "Cargo.toml: no [workspace] members found"
-  return members
 
 private def skipRustSpaces (cs : Array Char) (idx : Nat) : Nat := Id.run do
   let n := cs.size

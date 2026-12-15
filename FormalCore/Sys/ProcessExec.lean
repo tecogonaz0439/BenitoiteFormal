@@ -5,15 +5,18 @@ waiting for exit, and decoding the exit code and the kernel's peak RSS
 record (`wait4` rusage).
 
 A managed process is started directly in its own process group by the C
-helper in `process_exec.c` (`posix_spawn` with `POSIX_SPAWN_SETPGROUP`),
-so its pid and group are known at once; no wrapper process or pid file is
-involved. Exit is awaited in two steps: `waitid` with `WEXITED | WNOWAIT`
+helper in `process_exec.c` (`posix_spawn` on macOS, `fork`/`execve` on
+Linux — the toolchain's glibc 2.26 has no `addchdir_np`), so its pid and
+group are known at once; no wrapper process or pid file is involved.
+Exit is awaited in two steps: `waitid` with `WEXITED | WNOWAIT`
 observes the exit without reaping (the zombie keeps the pid and group id
 reserved), and `wait4` then reaps the child and yields the exit code and
-`ru_maxrss`. Because comparison tools decide their verdicts from the
-captured streams, the exit code, and the timeout flag, this module is
-part of every semantic task key that reaches it; the RSS-sampling
-monitor in `FormalCore/Sys/ProcessMonitor.lean` is the part kept out.
+`ru_maxrss`. Every group kill happens before that reap, while the pid
+cannot have been reused. Because comparison tools decide their verdicts
+from the captured streams, the exit code, and the timeout flag, this
+module is part of every semantic task key that reaches it; the
+RSS-sampling monitor in `FormalCore/Sys/ProcessMonitor.lean` is the
+part kept out.
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
@@ -103,6 +106,15 @@ def writeAllFd (fd : UInt32) (data : @& String) : IO UInt32 :=
 def closeFd (fd : UInt32) : IO UInt32 :=
   panic! "benitoite_close_fd extern"
 
+@[extern "benitoite_dup_fd"]
+def dupFd (fd : UInt32) : IO UInt32 :=
+  panic! "benitoite_dup_fd extern"
+
+/-- Test support: ignore `SIGPIPE` in this process (see the C helper). -/
+@[extern "benitoite_ignore_sigpipe"]
+def ignoreSigpipe : IO UInt32 :=
+  panic! "benitoite_ignore_sigpipe extern"
+
 /-- Parse a `benitoite_wait4_rusage` result into `(exitCode, kernelPeakBytes)`.
     `error:<errno>` and any malformed shape are measurement errors. -/
 def parseWait4Result (waitStr : String) (rootPid : Nat) : Except String (Nat × Nat) :=
@@ -137,14 +149,19 @@ def appendErr (existing : Option String) (next : String) : Option String :=
 
     Exit is observed with `waitid(WNOWAIT)` first; only after the watcher
     has stopped and any pre-reap sweep ran does `wait4` reap the child.
-    Capture readers are awaited with a bound derived from the time limit:
-    a descendant that keeps stdout/stderr open after the child exits is
-    swept (pre-reap), and if the pipes still do not reach EOF by the
-    deadline the group is killed and the capture is reported incomplete
-    (a measurement error with exit code raised to 1) instead of waiting
-    forever. A descendant that escaped the group and the pre-reap sweep
-    while holding a pipe can still strand its reader task; the run then
-    returns the incomplete-capture error without waiting for it. -/
+    Capture readers are awaited with a bound derived from the time limit,
+    still before reaping: a descendant that keeps stdout/stderr open
+    after the child exits is swept pre-reap, and if the pipes still do
+    not reach EOF by the deadline the group is killed (again pre-reap,
+    while the zombie keeps the group id reserved) and the capture is
+    reported incomplete (a measurement error with exit code raised to 1
+    for the managed path) instead of waiting forever. No kill is ever
+    sent after `wait4` has reaped the child. Each reader owns a duplicate
+    of its capture fd, so closing the originals on the incomplete path
+    cannot leave a stranded reader reading a reused fd number. A
+    descendant that escaped the group while holding a pipe can still
+    strand its reader task on that duplicate; the run then returns the
+    incomplete-capture error without waiting for it. -/
 def runWithWatch (spec : CmdSpec)
     (hook : Nat → Nat → IO Bool → IO WatchDecision)
     (killTree : UInt32 → Nat → IO Unit) : IO CmdResult := do
@@ -168,19 +185,33 @@ def runWithWatch (spec : CmdSpec)
   let errRef ← IO.mkRef (none : Option (Except IO.Error String))
   let outDoneRef ← IO.mkRef false
   let errDoneRef ← IO.mkRef false
+  -- Each reader reads from its own duplicate of the capture fd and closes
+  -- only that duplicate, so the truncation path below (closing the
+  -- originals while a descendant still holds a pipe) can never leave a
+  -- reader consuming a reused fd number.
+  let outDup ← dupFd stdoutFd
+  let errDup ← dupFd stderrFd
   let _outTask ← IO.asTask (prio := .dedicated) do
-    try
-      let s ← readAllFd stdoutFd
-      outRef.set (some (.ok s))
-    catch e =>
-      outRef.set (some (.error e))
+    if outDup == noFd then
+      outRef.set (some (.error (IO.userError "failed to duplicate stdout capture fd")))
+    else
+      try
+        let s ← readAllFd outDup
+        outRef.set (some (.ok s))
+      catch e =>
+        outRef.set (some (.error e))
+      let _ ← closeFd outDup
     outDoneRef.set true
   let _errTask ← IO.asTask (prio := .dedicated) do
-    try
-      let s ← readAllFd stderrFd
-      errRef.set (some (.ok s))
-    catch e =>
-      errRef.set (some (.error e))
+    if errDup == noFd then
+      errRef.set (some (.error (IO.userError "failed to duplicate stderr capture fd")))
+    else
+      try
+        let s ← readAllFd errDup
+        errRef.set (some (.ok s))
+      catch e =>
+        errRef.set (some (.error e))
+      let _ ← closeFd errDup
     errDoneRef.set true
   let readersDone : IO Bool := do
     return (← outDoneRef.get) && (← errDoneRef.get)
@@ -197,14 +228,15 @@ def runWithWatch (spec : CmdSpec)
     if stdinFd != noFd then
       let _ ← closeFd stdinFd
     if wrote == 0 then
-      -- Failure cleanup: kill the group, reap, drain or abandon the
-      -- readers, close every fd, and release the handle before throwing.
+      -- Failure cleanup: kill the group, observe the exit, drain or
+      -- abandon the readers, and only then reap — every kill happens
+      -- while the child is unreaped and its pid/group id are reserved.
       killTree pidU32 rootPid
       let _ ← waitExited pidU32
-      let _ ← wait4Rusage pidU32
       if !(← pollReaders 2000) then
-        let _ ← killPgrp pidU32
+        killTree pidU32 rootPid
         let _ ← pollReaders 1000
+      let _ ← wait4Rusage pidU32
       if stdoutFd != noFd then
         let _ ← closeFd stdoutFd
       if stderrFd != noFd then
@@ -259,10 +291,10 @@ def runWithWatch (spec : CmdSpec)
   if !(← readersDone) then
     if !(← pollReaders 250) then
       killTree pidU32 rootPid
-  let waitStr ← wait4Rusage pidU32
-  -- Bound the post-reap wait by the time limit (with a small grace so a
-  -- just-killed group can drain), then kill the group and give the
-  -- readers a final bounded chance before reporting incomplete capture.
+  -- Bound the reader wait by the time limit, still pre-reap: the child
+  -- is a zombie whose pid/group id stay reserved, so a group kill here
+  -- can never hit a reused group. Only after the readers finish (or are
+  -- abandoned as incomplete) does `wait4` reap the child.
   let reapNow ← IO.monoMsNow
   let deadlineMs := match spec.timeoutSec with
     | some lim => max (t0 + lim * 1000) (reapNow + 2000)
@@ -274,10 +306,11 @@ def runWithWatch (spec : CmdSpec)
       IO.sleep 10
       doneNow ← readersDone
     if !doneNow then
-      let _ ← killPgrp pidU32
+      killTree pidU32 rootPid
       doneNow ← pollReaders 5000
     if !doneNow then
       incomplete := true
+  let waitStr ← wait4Rusage pidU32
   if incomplete then
     engineErr := appendErr engineErr
       s!"captured output incomplete: a descendant of {rootPid} kept a pipe open"
@@ -324,15 +357,28 @@ def runWithWatch (spec : CmdSpec)
     deadline from `spec.timeoutSec` enforced by killing the process
     group. No memory limit is enforced here; memory limits belong to the
     monitor (`FormalCore/Sys/ProcessMonitor.runManaged`), and passing one
-    is an error rather than a silently ignored limit. -/
+    is an error rather than a silently ignored limit.
+
+    A capture/measurement failure (incomplete pipes, a failed read,
+    invalid UTF-8, a failed exit wait) is thrown, not folded into exit
+    code 1: comparison callers routinely expect exit code 1 from the
+    *child* for negative cases, and silently rewriting a capture failure
+    to 1 would let it be misread as the expected rejection. The managed
+    path (`runManaged`) keeps the error in the result instead, where the
+    runner's gate (`ResultEval.gateError`) rejects it before any
+    exit-code comparison. -/
 def runTimed (spec : CmdSpec) : IO CmdResult := do
   if spec.memoryLimitBytes.isSome then
     throw (IO.userError
       "runTimed does not enforce memory limits; use FormalCore.Sys.ProcessMonitor.runManaged")
-  runWithWatch spec (fun _ _ _ => pure (.continue 10))
+  let res ← runWithWatch spec (fun _ _ _ => pure (.continue 10))
     (fun pidU _rootPid => do
       let _ ← killPgrp pidU
       pure ())
+  match res.measurementError? with
+  | some e =>
+    throw (IO.userError s!"runTimed: failed to capture process output: {e}")
+  | none => pure res
 
 /-- Run a command capturing stdout, stderr, exit code, and wall time without
     a watchdog: no process group, no deadline, straight through
