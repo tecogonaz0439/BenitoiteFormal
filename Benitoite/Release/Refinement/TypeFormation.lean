@@ -356,21 +356,60 @@ theorem Ty.dataCore_typesOnly {a : Ty} {d xs} (h : a.norm.core = .data d xs) (f 
   case dependentFn t => exact False.elim (Ty.notDataCore_dependentFn h)
   all_goals cases h
 
-/-- 型置換は widen の観測の対応を再び射影して保つ。 -/
-theorem Term.HasData.typesOnly {P Γ Δ t d xs f} (h : Term.HasData P Γ t d xs)
-    (valid : P.VarianceValid) (hm : TypeFormationMap Γ Δ f) :
-    Term.HasData P Δ t d (xs.map (Ty.bind (.typesOnly f))) := by
-  match h with
-  | .widen hr hs => exact .widen (hr.typesOnly valid hm) (hs.bind_typesOnly f hm.ordinary)
-  | .var hi hd => exact .var (hm.lookup _ _ hi) (Ty.dataCore_typesOnly hd f)
-  | .value hc hd hn hl => exact .value hc hd (by simpa only [List.length_map] using hn) hl
-  | .field (ts := ts) hr hc hd hn ha hw hs hv =>
-    have hk := ((valid.2 _ _ hc).2 _ (List.mem_of_getElem? ha)).2.1
-    have he := Ty.subst_typesOnly_closed hw hk.noTapp ts (by omega) f
-    refine .field (hr.typesOnly valid hm) hc hd (by simpa only [List.length_map] using hn) ha hw ?_ ?_
-    · rw [← he]; exact Ty.hasSort_bind hs _
-    · rw [← he]
-      simpa only [Ty.bind, Ty.norm_idem] using Ty.dataCore_typesOnly hv f
+theorem Ty.dataCore_bind_typesOnly {a : Ty} {d xs} (h : a.norm.core = .data d xs) (f : Nat → Ty) :
+    (a.bind (.typesOnly f)).norm.core = .data d (xs.map (Ty.bind (.typesOnly f))) := by
+  simpa only [Ty.bind, Ty.norm_idem] using Ty.dataCore_typesOnly h f
+
+theorem TypeFormationMap.slotTypes {Γ Δ f} (hm : TypeFormationMap Γ Δ f) :
+    SlotTypeMap Γ Δ (Ty.bind (.typesOnly f)) where
+  lookup i a hi := ⟨_, hm.lookup i a hi, by rw [Ty.bind, Ty.observationType_norm]⟩
+  obs a b hab := by
+    rw [Ty.bind, Ty.bind, Ty.observationType_norm, Ty.observationType_norm,
+      Ty.observationType_rawBind_typesOnly a f, Ty.observationType_rawBind_typesOnly b f, hab]
+  sort a s hs := Ty.hasSort_bind hs _
+  rigid a hn hf := Ty.rigid_bind _ hn hf
+
+mutual
+  /-- 型置換は widen の観測の対応を再び射影して保つ。 -/
+  theorem Term.HasData.typesOnly {P Γ Δ t d xs f} (h : Term.HasData P Γ t d xs)
+      (valid : P.VarianceValid) (hm : TypeFormationMap Γ Δ f) :
+      Term.HasData P Δ t d (xs.map (Ty.bind (.typesOnly f))) := by
+    match h with
+    | .widen hr hs => exact .widen (hr.typesOnly valid hm) (hs.bind_typesOnly f hm.ordinary)
+    | .var hi hd => exact .var (hm.lookup _ _ hi) (Ty.dataCore_typesOnly hd f)
+    | .value hc hd hn hl hs =>
+      exact .value hc hd (by simpa only [List.length_map] using hn) hl
+        (hs.typesOnly valid hm (fun a ha => ((valid.2 _ _ hc).2 _ ha).2.1.noTapp))
+    | .field (ts := ts) hr hc hd hn ha hw hs hv =>
+      have hk := ((valid.2 _ _ hc).2 _ (List.mem_of_getElem? ha)).2.1
+      have he := Ty.subst_typesOnly_closed hw hk.noTapp ts (by omega) f
+      refine .field (hr.typesOnly valid hm) hc hd (by simpa only [List.length_map] using hn) ha hw ?_ ?_
+      · rw [← he]; exact Ty.hasSort_bind hs _
+      · rw [← he]; exact Ty.dataCore_bind_typesOnly hv f
+    | .app hr hf =>
+      exact .app hr (hf.map _ fun e a he => he.mapTy (fun a s hs => Ty.hasSort_bind hs _)
+        (fun a d us hu => ⟨_, Ty.dataCore_bind_typesOnly hu f⟩))
+  theorem Term.SlotsFit.typesOnly {P Γ Δ ts xs as f} (h : Term.SlotsFit P Γ ts xs as)
+      (valid : P.VarianceValid) (hm : TypeFormationMap Γ Δ f) (hna : ∀ a ∈ as, a.NoTapp) :
+      Term.SlotsFit P Δ (ts.map (Ty.bind (.typesOnly f))) xs as := by
+    match h with
+    | .nil => exact .nil
+    | .none h => exact .none (h.typesOnly valid hm (fun a ha => hna a (List.mem_cons_of_mem _ ha)))
+    | .some (a := a) hw hf h =>
+      have he := Ty.subst_typesOnly_closed hw (hna a List.mem_cons_self) ts (by omega) f
+      refine .some (by simpa only [List.length_map] using hw) ?_
+        (h.typesOnly valid hm (fun a ha => hna a (List.mem_cons_of_mem _ ha)))
+      rw [← he]
+      exact hf.typesOnly valid hm
+  theorem Term.SlotFits.typesOnly {P Γ Δ t a f} (h : Term.SlotFits P Γ t a)
+      (valid : P.VarianceValid) (hm : TypeFormationMap Γ Δ f) :
+      Term.SlotFits P Δ t (a.bind (.typesOnly f)) := by
+    match h with
+    | .data hc hd => exact .data (Ty.dataCore_bind_typesOnly hc f) (hd.typesOnly valid hm)
+    | .sorted hs hne hsh => exact hm.slotTypes.sorted hs hne hsh
+    | .var hx ho => exact hm.slotTypes.var hx ho
+    | .rigid hn hf => exact hm.slotTypes.rigidFits hn hf
+end
 
 theorem FieldRef.Declared.typesOnly {P C D Γ Δ t ref f} (h : FieldRef.Declared P C Γ t ref)
     (valid : P.VarianceValid) (hm : TypeFormationMap Γ Δ f) : FieldRef.Declared P D Δ t ref := by

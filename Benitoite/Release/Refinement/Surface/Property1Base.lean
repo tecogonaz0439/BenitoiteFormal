@@ -499,14 +499,7 @@ theorem declarationImages_of_typedImages {Γ Δ : Ctx} {Ξ : List Pred} {σ : Na
   constructor
   · intro i a hi ho t ht
     exact (h i a hi ho).observation_declared ht
-  · intro i a d ts hi hd
-    have hv := h i a hi (Ty.ordinary_of_dataCore hd)
-    have hs := Ty.hasSort_bind (Ty.hasSort_of_dataCore hd) (valEnv σ)
-    obtain ⟨t, ht, _⟩ := hv.observation hs
-    have hh : (substTyValues σ a).norm.core = .data d (bindDataArgs (valEnv σ).values ts) := by
-      simpa only [substTyValues, Ty.bind, valEnv, Ty.rawSubstV_eq_rawBind, Ty.norm_idem] using
-        Ty.dataCore_substV hd (valEnv σ).values
-    simpa only [termBind_var, valEnv, ht, Option.getD_some] using hv.data_observation hh ht
+  · exact DataImages.ofTyped σ h
 
 /-- 値の項の置換の観測は、項の置換と一致する。 -/
 theorem typedImages_observation {Γ Δ : Ctx} {Ξ : List Pred} {σ : Nat → Val} {v : Val} {t : Term} {sort : «Sort»}

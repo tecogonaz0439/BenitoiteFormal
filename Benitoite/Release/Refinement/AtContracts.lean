@@ -40,12 +40,6 @@ theorem ResultShape.Declared.errorType_eq {P : Program} {shape : ResultShape} (h
 theorem ResultShape.Declared.errorType_declared {P : Program} {shape : ResultShape} {C Γ} (h : shape.Declared P) :
     Ty.Declared P C Γ shape.errorType := by rw [h.errorType_eq]; exact ⟨⟨0, h.standard.2.1, rfl⟩, trivial⟩
 
-theorem ResultShape.Declared.error_data {P : Program} {shape : ResultShape} {Γ : Ctx} {detail : AtError}
-    (h : shape.Declared P) : Term.HasData P Γ
-      (.dataValue "Scope.ScopeError.At" [some detail.publicTree.toTerm]) "Scope.ScopeError" [] := by
-  obtain ⟨cd, hc, hd, hn, ha⟩ := h.standard.2.2.1
-  exact .value hc hd hn (by simp [ha, atErrorFields])
-
 namespace ScopePublic
 theorem lookup_mem {c : ConName} {d : DataName} {as : List PublicTy}
     (h : lookup c = some (d, as)) : (c, d, as) ∈ constructors := by

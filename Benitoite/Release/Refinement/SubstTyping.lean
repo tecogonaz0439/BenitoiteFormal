@@ -47,14 +47,7 @@ private theorem TypedImages.declaration {P B store Q C Γ Δ Ξ σ}
   constructor
   · intro i a hi ho t ht
     exact (h i a hi ho).observation_declared ht
-  · intro i a d ts hi hd
-    have hv := h i a hi (Ty.ordinary_of_dataCore hd)
-    have hs := Ty.hasSort_bind (Ty.hasSort_of_dataCore hd) (valEnv σ)
-    obtain ⟨t, ht, _⟩ := hv.observation hs
-    have hh : (substTyValues σ a).norm.core = .data d (bindDataArgs (valEnv σ).values ts) := by
-      simpa only [substTyValues, Ty.bind, valEnv, Ty.rawSubstV_eq_rawBind, Ty.norm_idem] using
-        Ty.dataCore_substV hd (valEnv σ).values
-    simpa only [termBind_var, valEnv, ht, Option.getD_some] using hv.data_observation hh ht
+  · exact DataImages.ofTyped σ h
 
 private theorem TypedImages.transport {P B store Q C Γ Δ Ξ σ Φ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ)

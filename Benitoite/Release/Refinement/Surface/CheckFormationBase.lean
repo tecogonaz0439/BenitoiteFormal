@@ -5,10 +5,11 @@ import Benitoite.Release.Refinement.Admissible
 namespace Benitoite.Release.Refinement.Surface.CheckFormation
 open CheckCompare
 
-/-- 欄の受け手の名目型を指定する有限の案内。各段は宣言の表と照合する。 -/
+/-- 欄の受け手の名目型を指定する有限の案内。各段は宣言の表と照合する。
+構成子の値の案内は、型引数と、欄ごとの案内（data の欄の項を検査する案内。ほかの欄では使わない）を持つ。 -/
 inductive DataHint where
   | var
-  | value (arguments : List Ty)
+  | value (arguments : List Ty) (slots : List DataHint)
   | field (receiver : DataHint)
   | widen (receiver : DataHint) (arguments : List Ty)
 
@@ -21,11 +22,16 @@ structure Input where
 def CtorsComplete (P : Refinement.Program) (ctors : DataName → List ConName) : Prop :=
   ∀ c cd, P.cons c = some cd → c ∈ ctors cd.data
 
-def DataHint.Support (s : List Atom) : DataHint → Prop
-  | .var => True
-  | .value ts => Ty.SupportList (· ∈ s) ts
-  | .field h => h.Support s
-  | .widen h ts => h.Support s ∧ Ty.SupportList (· ∈ s) ts
+mutual
+  def DataHint.Support (s : List Atom) : DataHint → Prop
+    | .var => True
+    | .value ts hs => Ty.SupportList (· ∈ s) ts ∧ DataHint.SupportAll s hs
+    | .field h => h.Support s
+    | .widen h ts => h.Support s ∧ Ty.SupportList (· ∈ s) ts
+  def DataHint.SupportAll (s : List Atom) : List DataHint → Prop
+    | [] => True
+    | h :: hs => h.Support s ∧ DataHint.SupportAll s hs
+end
 
 /-- 一覧の全件性と、入力に現れる型の有限支持。判定の健全性はこの欄に含めない。 -/
 structure Input.Sound (q : Input) (P : Refinement.Program) : Prop where

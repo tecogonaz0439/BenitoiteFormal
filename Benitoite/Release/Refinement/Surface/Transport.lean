@@ -107,13 +107,29 @@ theorem DataObservationLe.sameTypes {d as bs} (h : DataObservationLe P d as bs) 
 
 /-! ## 宣言済み -/
 
-theorem Term.HasData.sameTypes {Γ t d ts} (h : Term.HasData P Γ t d ts) (hs : P.SameTypes Q) :
-    Term.HasData Q Γ t d ts := by
-  induction h with
-  | var hi hc => exact .var hi hc
-  | value hc hd hn hl => exact .value (hs.cons ▸ hc) hd hn hl
-  | field _ hc hd hn ha hw hr hcore ih => exact .field ih (hs.cons ▸ hc) hd hn ha hw hr hcore
-  | widen _ ho ih => exact .widen ih (ho.sameTypes hs)
+mutual
+  theorem Term.HasData.sameTypes {Γ t d ts} (h : Term.HasData P Γ t d ts) (hs : P.SameTypes Q) :
+      Term.HasData Q Γ t d ts := by
+    match h with
+    | .var hi hc => exact .var hi hc
+    | .value hc hd hn hl hf => exact .value (hs.cons ▸ hc) hd hn hl (hf.sameTypes hs)
+    | .field h hc hd hn ha hw hr hcore => exact .field (h.sameTypes hs) (hs.cons ▸ hc) hd hn ha hw hr hcore
+    | .widen h ho => exact .widen (h.sameTypes hs) (ho.sameTypes hs)
+    | .app hr hf => exact .app hr hf
+  theorem Term.SlotsFit.sameTypes {Γ ts xs as} (h : Term.SlotsFit P Γ ts xs as) (hs : P.SameTypes Q) :
+      Term.SlotsFit Q Γ ts xs as := by
+    match h with
+    | .nil => exact .nil
+    | .none h => exact .none (h.sameTypes hs)
+    | .some hw hf h => exact .some hw (hf.sameTypes hs) (h.sameTypes hs)
+  theorem Term.SlotFits.sameTypes {Γ t a} (h : Term.SlotFits P Γ t a) (hs : P.SameTypes Q) :
+      Term.SlotFits Q Γ t a := by
+    match h with
+    | .data hc hd => exact .data hc (hd.sameTypes hs)
+    | .sorted h1 h2 h3 => exact .sorted h1 h2 h3
+    | .var h1 h2 => exact .var h1 h2
+    | .rigid h1 h2 => exact .rigid h1 h2
+end
 
 theorem FieldRef.Declared.sameTypes {C Γ t ref} (h : FieldRef.Declared P C Γ t ref) (hs : P.SameTypes Q) :
     FieldRef.Declared Q C Γ t ref := by

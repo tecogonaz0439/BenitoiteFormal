@@ -346,14 +346,31 @@ theorem windowAlias_args (P : Refinement.Program) :
       subst ht
       simp [Term.Declared]
     | succ j => simp at hi
-  · intro i a d ts hi hd
-    rw [hctx] at hi
-    cases i with
-    | zero =>
-      simp at hi
-      subst hi
-      simp [Ty.norm, Ty.core] at hd
-    | succ j => simp at hi
+  · refine ⟨?_, ?_, ?_⟩
+    · intro i a d ts hi hd
+      rw [hctx] at hi
+      cases i with
+      | zero =>
+        simp at hi
+        subst hi
+        simp [Ty.norm, Ty.core] at hd
+      | succ j => simp at hi
+    · intro i a s hi hs
+      rw [hctx] at hi
+      cases i with
+      | zero =>
+        simp at hi
+        subst hi
+        exact ⟨.integer 10, by simp [aliasValueEnv], (Option.some.inj hs).symm⟩
+      | succ j => simp at hi
+    · intro i a hi hf
+      rw [hctx] at hi
+      cases i with
+      | zero =>
+        simp at hi
+        subst hi
+        exact absurd hf (by simp [Ty.ObsFlexible, Ty.observationType])
+      | succ j => simp at hi
 
 /-- `Window(10)` の展開は空の文脈で注釈として整形式である。 -/
 theorem window_expand_annotation (P : Refinement.Program) :
@@ -385,7 +402,8 @@ theorem pathAlias_expand_annotation (P : Refinement.Program) :
   · have hctx : pathAlias.rangeContext [RangeExpr.top] = [] := rfl
     rw [hctx]
     exact ⟨fun _ _ h => by simp at h, fun _ _ _ h => by simp at h, fun _ _ h => by simp at h,
-      ⟨fun _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩⟩
+      ⟨fun _ _ h => by simp at h, ⟨fun _ _ _ _ h => by simp at h, fun _ _ _ h => by simp at h,
+        fun _ _ h => by simp at h⟩⟩⟩
 
 /-- 型引数 A、値引数 n、範囲引数 R を持つ別名。長さ n の List[A] から Scope.PathIn[R] への関数である。 -/
 def sizedPathAlias : AliasDecl where

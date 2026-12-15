@@ -171,24 +171,69 @@ private theorem data_core_bind {a : Ty} {d xs} (h : a.norm.core = .data d xs) (�
   case dependentFn t => exact False.elim (Ty.notDataCore_dependentFn h)
   all_goals cases h
 
-private theorem hasData_bind {P Γ Δ t d xs θ} (h : Term.HasData P Γ t d xs)
-    (hp : P.WellFormed) (valid : P.VarianceValid) (hm : DeclMap Γ Δ θ)
-    (hv : θ.values = fun i => some (.var i)) (hg : θ.ranges = []) :
-    Term.HasData P Δ t d (xs.map (Ty.bind θ)) := by
-  match h with
-  | .widen hr hs => exact .widen (hasData_bind hr hp valid hm hv hg) (data_obs_bind hs θ hm.ordinary)
-  | .var hi hd =>
-    obtain ⟨b, hb, he⟩ := hm.lookup _ _ hi
-    exact .var hb (by rw [he]; exact data_core_bind hd θ)
-  | .value hc hd hn hl => exact .value hc hd (by simpa only [List.length_map] using hn) hl
-  | .field (ts := ts) hr hc hd hn ha hw hs he =>
-    have hk := ((valid.2 _ _ hc).2 _ (List.mem_of_getElem? ha)).2.1
-    have hrows := ((hp.cons _ _ hc).2 _ (List.mem_of_getElem? ha)).1.2.1
-    have hx := subst_comp hw hk.noTapp hrows ts (by omega) θ hv hg
-    refine .field (hasData_bind hr hp valid hm hv hg) hc hd (by simpa only [List.length_map] using hn) ha hw ?_ ?_
-    · rw [← hx]; exact Ty.hasSort_bind hs θ
-    · rw [← hx]
-      simpa only [Ty.bind, Ty.norm_idem] using data_core_bind he θ
+private theorem DeclMap.slotTypes {Γ Δ θ} (hm : DeclMap Γ Δ θ) : SlotTypeMap Γ Δ (Ty.bind θ) where
+  lookup i a hi := by
+    obtain ⟨b, hb, he⟩ := hm.lookup i a hi
+    exact ⟨b, hb, by rw [← Ty.observationType_norm b, he]⟩
+  obs a b hab := by
+    rw [Ty.bind, Ty.bind, Ty.observationType_norm, Ty.observationType_norm, obs_bind a θ, obs_bind b θ,
+      Ty.observationType_rawBind_typesOnly a, Ty.observationType_rawBind_typesOnly b, hab]
+  sort a s hs := Ty.hasSort_bind hs θ
+  rigid a hn hf := Ty.rigid_bind θ hn hf
+
+private theorem dataCore_bind' {a : Ty} {d xs} (h : a.norm.core = .data d xs) (θ : SubstEnv) :
+    (a.bind θ).norm.core = .data d (xs.map (Ty.bind θ)) := by
+  simpa only [Ty.bind, Ty.norm_idem] using data_core_bind h θ
+
+mutual
+  private theorem hasData_bind {P Γ Δ t d xs θ} (h : Term.HasData P Γ t d xs)
+      (hp : P.WellFormed) (valid : P.VarianceValid) (hm : DeclMap Γ Δ θ)
+      (hv : θ.values = fun i => some (.var i)) (hg : θ.ranges = []) :
+      Term.HasData P Δ t d (xs.map (Ty.bind θ)) := by
+    match h with
+    | .widen hr hs => exact .widen (hasData_bind hr hp valid hm hv hg) (data_obs_bind hs θ hm.ordinary)
+    | .var hi hd =>
+      obtain ⟨b, hb, he⟩ := hm.lookup _ _ hi
+      exact .var hb (by rw [he]; exact data_core_bind hd θ)
+    | .value hc hd hn hl hs =>
+      exact .value hc hd (by simpa only [List.length_map] using hn) hl
+        (slotsFit_bind hs hp valid hm hv hg fun a ha ts hw =>
+          subst_comp hw ((valid.2 _ _ hc).2 _ ha).2.1.noTapp ((hp.cons _ _ hc).2 _ ha).1.2.1 ts (by omega) θ hv hg)
+    | .field (ts := ts) hr hc hd hn ha hw hs he =>
+      have hk := ((valid.2 _ _ hc).2 _ (List.mem_of_getElem? ha)).2.1
+      have hrows := ((hp.cons _ _ hc).2 _ (List.mem_of_getElem? ha)).1.2.1
+      have hx := subst_comp hw hk.noTapp hrows ts (by omega) θ hv hg
+      refine .field (hasData_bind hr hp valid hm hv hg) hc hd (by simpa only [List.length_map] using hn) ha hw ?_ ?_
+      · rw [← hx]; exact Ty.hasSort_bind hs θ
+      · rw [← hx]; exact dataCore_bind' he θ
+    | .app hr hf =>
+      exact .app hr (hf.map _ fun e a he => he.mapTy (fun a s hs => Ty.hasSort_bind hs θ)
+        (fun a d us hu => ⟨_, dataCore_bind' hu θ⟩))
+  private theorem slotsFit_bind {P Γ Δ ts xs as θ} (h : Term.SlotsFit P Γ ts xs as)
+      (hp : P.WellFormed) (valid : P.VarianceValid) (hm : DeclMap Γ Δ θ)
+      (hv : θ.values = fun i => some (.var i)) (hg : θ.ranges = [])
+      (hx : ∀ a ∈ as, ∀ ts : List Ty, a.WF 0 ts.length 0 →
+        (a.subst ts []).bind θ = a.subst (ts.map (Ty.bind θ)) []) :
+      Term.SlotsFit P Δ (ts.map (Ty.bind θ)) xs as := by
+    match h with
+    | .nil => exact .nil
+    | .none h =>
+      exact .none (slotsFit_bind h hp valid hm hv hg fun a ha => hx a (List.mem_cons_of_mem _ ha))
+    | .some (a := a) hw hf h =>
+      refine .some (by simpa only [List.length_map] using hw) ?_
+        (slotsFit_bind h hp valid hm hv hg fun a ha => hx a (List.mem_cons_of_mem _ ha))
+      rw [← hx a List.mem_cons_self ts hw]
+      exact slotFits_bind hf hp valid hm hv hg
+  private theorem slotFits_bind {P Γ Δ t a θ} (h : Term.SlotFits P Γ t a)
+      (hp : P.WellFormed) (valid : P.VarianceValid) (hm : DeclMap Γ Δ θ)
+      (hv : θ.values = fun i => some (.var i)) (hg : θ.ranges = []) :
+      Term.SlotFits P Δ t (a.bind θ) := by
+    match h with
+    | .data hc hd => exact .data (dataCore_bind' hc θ) (hasData_bind hd hp valid hm hv hg)
+    | .sorted hs hne hsh => exact hm.slotTypes.sorted hs hne hsh
+    | .var hx ho => exact hm.slotTypes.var hx ho
+    | .rigid hn hf => exact hm.slotTypes.rigidFits hn hf
+end
 
 private theorem field_decl_bind {P C D Γ Δ t ref θ} (h : FieldRef.Declared P C Γ t ref)
     (hp : P.WellFormed) (valid : P.VarianceValid) (hm : DeclMap Γ Δ θ)

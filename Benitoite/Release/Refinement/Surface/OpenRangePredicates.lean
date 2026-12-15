@@ -25,6 +25,7 @@ private theorem data_core_ranges {a : Ty} {d ts} (h : a.norm.core = .data d ts)
   rw [Ty.core_norm, Ty.core_rawMapRanges, hh]
   rfl
 
+mutual
 private theorem data_ranges {P Γ t d ts} (h : Term.HasData P Γ t d ts)
     (ρ : Nat → RangeIx) : Term.HasData P (Γ.rawMapRanges ρ) t d ts := by
   match h with
@@ -37,8 +38,26 @@ private theorem data_ranges {P Γ t d ts} (h : Term.HasData P Γ t d ts)
     rw [observationTypes_norm, obs_ranges_tys]
     simpa only [DataObservationLe, Ty.normTys_eq_map, mapRangesTys_eq_map, List.length_map] using
       DataObservationLe.refl P d ts
-  | .value hc hd hn hl => exact .value hc hd hn hl
+  | .value hc hd hn hl hs => exact .value hc hd hn hl (slots_fit_ranges hs ρ)
   | .field hr hc hd hn ha hw hs hv => exact .field (data_ranges hr ρ) hc hd hn ha hw hs hv
+  | .app hr hf => exact .app hr hf
+private theorem slots_fit_ranges {P Γ ts xs as} (h : Term.SlotsFit P Γ ts xs as)
+    (ρ : Nat → RangeIx) : Term.SlotsFit P (Γ.rawMapRanges ρ) ts xs as := by
+  match h with
+  | .nil => exact .nil
+  | .none h => exact .none (slots_fit_ranges h ρ)
+  | .some hw hf h => exact .some hw (slot_fits_ranges hf ρ) (slots_fit_ranges h ρ)
+private theorem slot_fits_ranges {P Γ t a} (h : Term.SlotFits P Γ t a)
+    (ρ : Nat → RangeIx) : Term.SlotFits P (Γ.rawMapRanges ρ) t a := by
+  have hm : SlotTypeMap Γ (Γ.rawMapRanges ρ) id := SlotTypeMap.ofObs fun i a hi =>
+    ⟨a.rawMapRanges ρ, by simp only [Ctx.rawMapRanges, List.getElem?_map, hi, Option.map_some],
+      obs_ranges a ρ⟩
+  match h with
+  | .data hc hd => exact .data hc (data_ranges hd ρ)
+  | .sorted hs hne hsh => exact hm.sorted hs hne hsh
+  | .var hx ho => exact hm.var hx ho
+  | .rigid hn hf => exact hm.rigidFits hn hf
+end
 
 private theorem field_ranges {P C Γ t ref} (h : FieldRef.Declared P C Γ t ref)
     (ρ : Nat → RangeIx) : FieldRef.Declared P C (Γ.rawMapRanges ρ) t ref := by

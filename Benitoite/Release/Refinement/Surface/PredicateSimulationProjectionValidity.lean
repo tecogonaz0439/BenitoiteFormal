@@ -26,6 +26,7 @@ private theorem variable_shape {P Γ term owner types index type}
     exact ⟨_, core, rfl⟩
   | .value .. => cases same
   | .field .. => cases same
+  | .app .. => cases same
   | .widen child relation =>
     obtain ⟨arguments, core, count⟩ := variable_shape child same found
     exact ⟨arguments, core, count.trans relation.length⟩
@@ -80,6 +81,7 @@ private theorem field_shape {P Γ term owner arguments receiver ref declaration 
   match observed with
   | .var .. => cases same
   | .value .. => cases same
+  | .app .. => cases same
   | .field input declarationFound ownerEqual count fieldFound closed fieldSort core =>
     cases same
     have equalDeclaration := Option.some.inj (declarationFound.symm.trans found)

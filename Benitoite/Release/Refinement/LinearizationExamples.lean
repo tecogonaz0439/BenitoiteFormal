@@ -101,7 +101,7 @@ example : FieldRef.Declared fieldProgram [] [] box integerField ∧
     (Term.field integerField box).HasSort [] .integer ∧
     linearize [.field integerField box] (.field integerField box) = some ([1],0) := by
   refine ⟨?_, ?_, by decide⟩
-  · exact ⟨[], _, .base .integer8, Term.HasData.value rfl rfl rfl rfl,
+  · exact ⟨[], _, .base .integer8, Term.HasData.value rfl rfl rfl rfl (.some trivial (.sorted rfl (by decide) rfl) .nil),
       rfl, rfl, rfl, rfl, trivial, rfl⟩
   · simp [Term.HasSort, Term.References, Term.VarsIn, varsInSlot, varsInSlots,
       Term.Shape, box, integerField]

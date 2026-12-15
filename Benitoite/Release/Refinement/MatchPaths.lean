@@ -81,6 +81,8 @@ theorem Ty.Annotation.open_boolean {P C Γ p} (b : Bool)
     ha.sorted.2.map (Δ := Γ) (other := none) hs hr
   have hd := DeclarationImages.drop (P := P) (C := C) (Γ := Γ) (a := BooleanTy)
     (t := .boolean b) (by trivial) (by intro d ts h; cases h)
+    (fun s hs => (Option.some.inj hs).symm)
+    (fun h => absurd h (by simp [Ty.ObsFlexible, BooleanTy, Ty.observationType]))
   exact ⟨hp.wf_none,hp,ha.declared.2.map (other := none) hd⟩
 
 /-- 閉じた契約が既にある入口。ソースの行の Annotation を追加で要求しない。 -/

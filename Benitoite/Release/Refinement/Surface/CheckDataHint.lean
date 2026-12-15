@@ -14,11 +14,15 @@ private inductive Shape where
   | any
   | sort (value : «Sort»)
   | data (owner : DataName) (arguments : Option (List Shape))
+  /-- 欄の項の変数の型。型引数をこの型の観測の型に縛る。 -/
+  | exact (type : Ty)
 
 mutual
   private def merge : Shape → Shape → Option Shape
     | .any, b => some b
     | a, .any => some a
+    | .exact a, _ => some (.exact a)
+    | _, .exact b => some (.exact b)
     | .sort a, .sort b => if a = b then some (.sort a) else none
     | .sort .data, b@(.data _ _) | b@(.data _ _), .sort .data => some b
     | .data d xs, .data e ys => if d = e then do
@@ -58,6 +62,7 @@ mutual
           | none => some state
           | some wants => constrainList args wants state
         else none
+    | .exact _, _ => some state
     | _, _ => none
   termination_by structural a
 
@@ -104,6 +109,7 @@ mutual
     | .data d (some wants) => match fallback.observationType.core with
       | .data e args => if d = e then .data d (fillList wants args) else .data d (fillList wants [])
       | _ => .data d (fillList wants [])
+    | .exact b => b.observationType
   termination_by structural wanted
 
   private def fillList : List Shape → List Ty → List Ty
@@ -138,6 +144,7 @@ mutual
             split
             · split <;> exact fillList_support s wants _
             · exact fillList_support s wants _
+    | exact b => exact observationType_support s b
 
   termination_by sizeOf wanted
   decreasing_by all_goals (simp_wf <;> omega)
@@ -156,6 +163,40 @@ end
 
 abbrev SupportedHint (s : List Atom) := {hint : DataHint // hint.Support s}
 
+private theorem supportAll_vals (s : List Atom) :
+    (hs : List (SupportedHint s)) → DataHint.SupportAll s (hs.map Subtype.val)
+  | [] => trivial
+  | h :: hs => ⟨h.property, supportAll_vals s hs⟩
+
+mutual
+  /-- 欄の項から読める、型引数への条件。変数は型そのもの、構成子の値は名目と（欄の項から読んだ）型引数、
+  ほかは sort である。 -/
+  private def termShape (P : Refinement.Program) (Γ : Ctx) : Term → Shape
+    | .var i => match Γ[i]? with
+      | some (some b) => .exact b
+      | _ => .any
+    | .dataValue c slots => match P.cons c with
+      | some cd => .data cd.data (some (slotShapes P Γ slots cd.args (List.replicate cd.ntys .any)))
+      | none => .any
+    | t => match termSort? Γ t with
+      | some s => .sort s
+      | none => .any
+  termination_by structural t => t
+
+  /-- 欄の項の条件を宣言の欄型に当て、型引数の条件に加える。合わない欄は加えない（検査が断る）。 -/
+  private def slotShapes (P : Refinement.Program) (Γ : Ctx) :
+      List (Option Term) → List Ty → List Shape → List Shape
+    | x :: xs, a :: as, state => slotShapes P Γ xs as (slotShape P Γ x a state)
+    | _, _, state => state
+  termination_by structural xs => xs
+
+  private def slotShape (P : Refinement.Program) (Γ : Ctx) :
+      Option Term → Ty → List Shape → List Shape
+    | some t, a, state => (constrain a (termShape P Γ t) state).getD state
+    | none, _, state => state
+  termination_by structural x => x
+end
+
 private def finish (q : Input) (P : Refinement.Program) (Γ : Ctx) (t : Term)
     (owner : DataName) (wants : Option (List Shape)) (accept : SupportedHint q.atoms → Bool)
     (hint : SupportedHint q.atoms) : Option (SupportedHint q.atoms) := do
@@ -172,28 +213,55 @@ private def finish (q : Input) (P : Refinement.Program) (Γ : Ctx) (t : Term)
       | none => none
       | some _ => if accept widened then some widened else none
 
-private def inferData (q : Input) (P : Refinement.Program) (Γ : Ctx) (t : Term)
-    (owner : DataName) (wants : Option (List Shape)) (accept : SupportedHint q.atoms → Bool) : Option (SupportedHint q.atoms) :=
-  match t with
-  | .var _ => finish q P Γ t owner wants accept ⟨.var, trivial⟩
-  | .dataValue c slots => do
-      let cd ← P.cons c
-      if cd.data ≠ owner ∨ slots.length ≠ cd.args.length then none else
-      let wants := wants.getD (List.replicate cd.ntys .any)
-      let args := fillList wants []
-      finish q P Γ t owner (some wants) accept ⟨.value args, fillList_support q.atoms wants []⟩
-  | .field ref receiver => do
-      let cd ← P.cons ref.constructor
-      let a ← cd.args[ref.position]?
-      let requirements := constrain a (.data owner wants) (List.replicate cd.ntys .any)
-      let needs := requirements.getD (List.replicate cd.ntys .any)
-      let acceptReceiver := fun (hint : SupportedHint q.atoms) =>
-        let h : SupportedHint q.atoms := ⟨.field hint.val, hint.property⟩
-        (finish q P Γ t owner wants accept h).isSome
-      let receiverHint ← inferData q P Γ receiver ref.owner (some needs) acceptReceiver
-      finish q P Γ t owner wants accept ⟨.field receiverHint.val, receiverHint.property⟩
-  | _ => none
-termination_by structural t
+mutual
+  private def inferData (q : Input) (P : Refinement.Program) (Γ : Ctx) (t : Term)
+      (owner : DataName) (wants : Option (List Shape)) (accept : SupportedHint q.atoms → Bool) :
+      Option (SupportedHint q.atoms) :=
+    match t with
+    | .var _ => finish q P Γ t owner wants accept ⟨.var, trivial⟩
+    | .dataValue c slots => do
+        let cd ← P.cons c
+        if cd.data ≠ owner ∨ slots.length ≠ cd.args.length then none else
+        let wants := wants.getD (List.replicate cd.ntys .any)
+        let wants := slotShapes P Γ slots cd.args wants
+        let args := fillList wants []
+        let hints ← inferSlots q P Γ args slots cd.args
+        finish q P Γ t owner (some wants) accept
+          ⟨.value args (hints.map Subtype.val), fillList_support q.atoms wants [], supportAll_vals _ hints⟩
+    | .field ref receiver => do
+        let cd ← P.cons ref.constructor
+        let a ← cd.args[ref.position]?
+        let requirements := constrain a (.data owner wants) (List.replicate cd.ntys .any)
+        let needs := requirements.getD (List.replicate cd.ntys .any)
+        let acceptReceiver := fun (hint : SupportedHint q.atoms) =>
+          let h : SupportedHint q.atoms := ⟨.field hint.val, hint.property⟩
+          (finish q P Γ t owner wants accept h).isSome
+        let receiverHint ← inferData q P Γ receiver ref.owner (some needs) acceptReceiver
+        finish q P Γ t owner wants accept ⟨.field receiverHint.val, receiverHint.property⟩
+    | _ => none
+  termination_by structural t
+
+  /-- 構成子の値の欄ごとの案内。data の欄は、代入した欄型の名目と型引数で項の案内を求める。 -/
+  private def inferSlots (q : Input) (P : Refinement.Program) (Γ : Ctx) (args : List Ty) :
+      List (Option Term) → List Ty → Option (List (SupportedHint q.atoms))
+    | [], _ => some []
+    | x :: xs, as => do
+        let h ← inferSlot q P Γ args x as.head?
+        let hs ← inferSlots q P Γ args xs as.tail
+        pure (h :: hs)
+  termination_by structural xs => xs
+
+  private def inferSlot (q : Input) (P : Refinement.Program) (Γ : Ctx) (args : List Ty) :
+      Option Term → Option Ty → Option (SupportedHint q.atoms)
+    | some t, some a =>
+        let ft := substTy q args [] a
+        match (ft.normWith q.atoms).core with
+        | .data d us => inferData q P Γ t d (some (us.map Shape.exact))
+            (fun h => fitWith q P Γ t ft (dataCheck q P Γ t h.val))
+        | _ => some ⟨.var, trivial⟩
+    | _, _ => some ⟨.var, trivial⟩
+  termination_by structural x => x
+end
 
 /-- 案内を独立に検査し、受け手と宣言した欄型から結果の sort を得る。 -/
 def fieldValid (q : Input) (P : Refinement.Program) (Γ : Ctx) (receiver : Term)

@@ -31,11 +31,6 @@ theorem Ctx.NormEq.lookup {Γ Δ : Ctx} (h : Γ.NormEq Δ) {i : Nat} {a : Ty}
     | none => simp [hb] at hh
     | some b => exact ⟨b,rfl,by simpa only [hb,Option.map_some,Option.some.injEq] using hh⟩
 
-theorem substTyValues_var (a : Ty) : substTyValues Val.var a = a.norm := by
-  change (a.rawBind (valEnv Val.var)).norm = a.norm
-  have he : valEnv Val.var = renEnv id := rfl
-  rw [he,Ty.rawBind_id]
-
 theorem substEffValues_var (e : Eff) : substEffValues Val.var e = e.norm := by
   change (Eff.rawBind (valEnv Val.var) e).norm = e.norm
   have he : valEnv Val.var = renEnv id := rfl
@@ -65,11 +60,8 @@ theorem Ctx.NormEq.declaration {P C Γ Δ} {B : Builtins} (h : Γ.NormEq Δ) :
     cases ht
     exact (h.valueImages (P := P) (B := B) (Ψ := StoreTy.empty)
       (Q := Qempty) (C := C) (Φ := []) i a hi ho).observation_declared rfl
-  · intro i a d ts hi hd
-    rw [bindDataArgs_id, Ty.dataCore_args_norm hd]
-    exact (h.valueImages (P := P) (B := B) (Ψ := StoreTy.empty)
-      (Q := Qempty) (C := C) (Φ := []) i a hi (Ty.ordinary_of_dataCore hd)).data_observation
-      (by simpa only [substTyValues_var,Ty.norm_idem] using hd) rfl
+  · exact DataImages.ofTyped Val.var (h.valueImages (P := P) (B := B) (Ψ := StoreTy.empty)
+      (Q := Qempty) (C := C) (Φ := []))
 
 theorem Ctx.NormEq.annotation {P C Γ Δ a} {B : Builtins} (h : Γ.NormEq Δ)
     (ha : Ty.Annotation P C Γ a) : Ty.Annotation P C Δ a := by

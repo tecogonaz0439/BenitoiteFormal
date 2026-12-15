@@ -21,7 +21,7 @@ def comparisonSignature : PrimSig :=
 
 private theorem comparison_sorted (left right : Int) :
     Ty.Annotation recordProgram [] [] (comparisonType (.integer left) (.integer right)) := by
-  have declared := constructed_declared [some (.base .boolean)] (.integer left) (.integer right) trivial trivial
+  have declared := constructed_declared [some (.base .boolean)] (.integer left) (.integer right) trivial trivial rfl rfl
   refine ⟨?_,?_,?_⟩
   all_goals simp_all [comparisonType,comparisonPredicate,boolCond,Ty.WF,Ty.Sorted,Ty.Declared,
     constructedComparison,envelopeTerm,pairField,loField,hiField,Pred.WF,Pred.VarsIn,Pred.Sorted,Pred.Declared,Term.Declared,Term.HasSort,Term.Shape,
@@ -192,6 +192,7 @@ private theorem comparison_annotation (Γ : Ctx) :
   have declared := constructed_declared
     (((Γ.extend (.base .integer)).extend (.base .integer)).extend (.base .boolean))
     (.var 2) (.var 1) ⟨_,rfl,by intro b t e h; cases h⟩ ⟨_,rfl,by intro b t e h; cases h⟩
+    ⟨_,rfl,rfl⟩ ⟨_,rfl,rfl⟩
   have selfDeclared : (constructedComparison (.var 2) (.var 1)).Declared recordProgram []
       ((Γ.extend (.base .integer)).extend (.base .integer)) (some (.base .boolean)) := by
     simpa only [constructedComparison,Pred.Declared,Ctx.declarationSelf] using declared

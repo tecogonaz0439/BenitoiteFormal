@@ -51,7 +51,8 @@ private theorem valid : P.VarianceValid := by
       · cases hc
 
 private theorem outerData : Term.HasData P [] snapshot "Outer" [] :=
-  .value rfl rfl rfl rfl
+  .value rfl rfl rfl rfl (.some trivial (.data rfl
+    (.value rfl rfl rfl rfl (.none (.some trivial (.sorted rfl (by decide) rfl) .nil)))) .nil)
 private theorem receiverData : Term.HasData P [] receiver "Inner" [] :=
   .field outerData rfl rfl rfl rfl trivial rfl rfl
 private theorem selectedDeclared : selected.Declared P [] [] := by

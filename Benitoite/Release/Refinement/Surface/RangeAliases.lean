@@ -119,7 +119,8 @@ theorem pathAlias_expandOpen_annotation (P : Refinement.Program) (valid : P.Vari
   have hv : AliasArgs P [] (pathAlias.openContext [] [.rvar 0]) [] (aliasValueEnv []) := by
     change AliasArgs P [] [] [] (aliasValueEnv [])
     exact ⟨(fun _ _ h => by simp at h), (fun _ _ _ h => by simp at h),
-      (fun _ _ h => by simp at h), ⟨(fun _ _ h => by simp at h), (fun _ _ _ _ h => by simp at h)⟩⟩
+      (fun _ _ h => by simp at h), ⟨(fun _ _ h => by simp at h), ⟨(fun _ _ _ _ h => by simp at h),
+        (fun _ _ _ h => by simp at h), (fun _ _ h => by simp at h)⟩⟩⟩
   apply AliasDecl.expandOpen_annotation (pathAlias_wellFormed P) valid ht _ hv
   · refine ⟨rfl, ?_⟩
     intro i ix k hi hk

@@ -201,3 +201,56 @@ mutual
     | x :: xs => ⟨PublicTree.toVal_adequate σ x, PublicTree.toVals_adequate σ xs⟩
 end
 end Benitoite.Release.Refinement.ScopePublic
+
+namespace Benitoite.Release.Refinement
+
+theorem Ty.subst_tvar_zero (t : Ty) : (Ty.tvar 0).subst [t] [] = t.norm := by
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt,
+    List.length_singleton, Nat.lt_irrefl, Nat.sub_zero, Nat.zero_lt_one, ↓reduceIte,
+    List.getElem?_cons_zero, Option.getD_some, shiftTypes_zero]
+
+namespace ScopePublic
+mutual
+  /-- 型付きの公開の値の観測は、公開の欄の型に合う。 -/
+  theorem PublicTree.Typed.slotFits {P : Program} {Γ : Ctx} (hp : P.HasScopePublic)
+      {t : PublicTree} {a : PublicTy} (h : t.Typed a) : Term.SlotFits P Γ t.toTerm a.ty := by
+    match h with
+    | .text _ | .integer _ | .bytes _ | .list _ _ => exact .sorted rfl (by decide) rfl
+    | .none (a := a) _ =>
+      refine .data (d := "Option") (us := Ty.normTys [a.ty]) (by simp [PublicTy.ty, Ty.norm, Ty.core]) ?_
+      exact .value hp.optionNone rfl (by simp [Ty.normTys]) rfl .nil
+    | .some (a := a) _ hx =>
+      refine .data (d := "Option") (us := Ty.normTys [a.ty]) (by simp [PublicTy.ty, Ty.norm, Ty.core]) ?_
+      refine .value hp.optionSome rfl (by simp [Ty.normTys]) rfl ?_
+      refine .some (by simp [Ty.WF, Ty.normTys]) ?_ .nil
+      have he : Ty.normTys [a.ty] = [a.ty] := by simp [Ty.normTys, PublicTy.norm_ty]
+      rw [he, Ty.subst_tvar_zero, PublicTy.norm_ty]
+      exact PublicTree.Typed.slotFits hp hx
+    | .con (d := d) hl hs =>
+      refine .data (d := d) (us := []) (by simp [PublicTy.ty, Ty.norm, Ty.core, Ty.normTys]) ?_
+      exact .value (lookup_cons hp hl) rfl rfl
+        (by simpa only [List.length_map] using PublicTree.TypedAll.slots_length hs)
+        (PublicTree.TypedAll.slotsFit hp hs)
+  theorem PublicTree.TypedAll.slotsFit {P : Program} {Γ : Ctx} (hp : P.HasScopePublic)
+      {ts : List PublicTree} {as : List PublicTy} (h : PublicTree.TypedAll ts as) :
+      Term.SlotsFit P Γ [] (PublicTree.toTermSlots ts) (as.map PublicTy.ty) := by
+    match h with
+    | .nil => exact .nil
+    | .cons hx hs =>
+      refine .some (groundTy_wf (PublicTy.ground _)) ?_ (PublicTree.TypedAll.slotsFit hp hs)
+      rw [PublicTy.subst_ty]
+      exact PublicTree.Typed.slotFits hp hx
+end
+end ScopePublic
+
+theorem ResultShape.Declared.error_data {P : Program} {shape : ResultShape} {Γ : Ctx} {detail : AtError}
+    (h : shape.Declared P) : Term.HasData P Γ
+      (.dataValue "Scope.ScopeError.At" [some detail.publicTree.toTerm]) "Scope.ScopeError" [] := by
+  obtain ⟨cd, hc, hd, hn, ha⟩ := h.standard.2.2.1
+  refine .value hc hd hn (by simp [ha, atErrorFields]) ?_
+  rw [ha]
+  refine .some (groundTy_wf (ScopePublic.PublicTy.ground (.data "Scope.AtDetail"))) ?_ .nil
+  rw [show atDetailType = (ScopePublic.PublicTy.data "Scope.AtDetail").ty from rfl, ScopePublic.PublicTy.subst_ty]
+  exact (Detail.publicTree_typed detail).slotFits h.standard.2.2.2
+
+end Benitoite.Release.Refinement

@@ -93,23 +93,67 @@ mutual
     cases e; exact sortedTys_shiftTypes ha h
 end
 
-theorem Term.HasData.shiftTypes {P Γ Δ t d ts k c} (ht : Term.HasData P Γ t d ts)
-    (h : TypeCtxMap k c Γ Δ) : Term.HasData P Δ t d (ts.map (Refinement.shiftTypes k c)) := by
-  match ht with
-  | .widen hr hs => exact .widen (hr.shiftTypes h) (hs.shiftTypes k c)
-  | .var (a := a) hi he =>
-    refine Term.HasData.var (h.lookup _ _ hi) ?_
-    rw [Ty.norm_shiftTypes, Ty.core_shiftTypes, he]
-    simp only [Refinement.shiftTypes, shiftTypesList_eq_map]
-  | .value hc hd hn hl => exact .value hc hd (by simpa using hn) hl
-  | .field (a := a) (ts := xs) (cd := cd) ht hc hd hn hi hw hs he =>
-    have hh := Ty.subst_shiftTypes hw xs [] (by omega) k c
-    simp only [List.map_nil] at hh
-    have hh' : (a.subst (xs.map (Refinement.shiftTypes k c)) []).norm.core = .data d (ts.map (Refinement.shiftTypes k c)) := by
-      rw [←hh, Ty.norm_shiftTypes, Ty.core_shiftTypes, he]
-      simp only [Refinement.shiftTypes, shiftTypesList_eq_map]
-    exact .field (ht.shiftTypes h) hc hd (by simpa using hn) hi hw
-      (by rw [←hh]; exact (Ty.hasSort_shiftTypes _ _ _ _).mpr hs) hh'
+theorem Ty.obsFlexible_shiftTypes (a : Ty) (k c : Nat) :
+    (Refinement.shiftTypes k c a).ObsFlexible ↔ a.ObsFlexible := by
+  unfold Ty.ObsFlexible
+  rw [Ty.observationType_shiftTypes]
+  cases a.observationType <;> simp [Refinement.shiftTypes]
+
+theorem Ty.dataCore_shiftTypes {a : Ty} {d ts} (he : a.norm.core = .data d ts) (k c : Nat) :
+    (Refinement.shiftTypes k c a).norm.core = .data d (ts.map (Refinement.shiftTypes k c)) := by
+  rw [Ty.norm_shiftTypes, Ty.core_shiftTypes, he]
+  simp only [Refinement.shiftTypes, shiftTypesList_eq_map]
+
+theorem TypeCtxMap.slotTypes {k c Γ Δ} (h : TypeCtxMap k c Γ Δ) :
+    SlotTypeMap Γ Δ (Refinement.shiftTypes k c) where
+  lookup i a hi := ⟨_, h.lookup i a hi, rfl⟩
+  obs a b hab := by rw [Ty.observationType_shiftTypes, Ty.observationType_shiftTypes, hab]
+  sort a s hs := (Ty.hasSort_shiftTypes _ _ _ _).mpr hs
+  rigid a hn hf := by
+    refine ⟨?_, by rwa [Ty.obsFlexible_shiftTypes]⟩
+    cases hs : (Refinement.shiftTypes k c a).sort? with
+    | none => rfl
+    | some s =>
+      have := (Ty.hasSort_shiftTypes a k c s).mp hs
+      rw [Ty.HasSort, hn] at this; cases this
+
+mutual
+  theorem Term.HasData.shiftTypes {P Γ Δ t d ts k c} (ht : Term.HasData P Γ t d ts)
+      (h : TypeCtxMap k c Γ Δ) : Term.HasData P Δ t d (ts.map (Refinement.shiftTypes k c)) := by
+    match ht with
+    | .widen hr hs => exact .widen (hr.shiftTypes h) (hs.shiftTypes k c)
+    | .var hi he => exact Term.HasData.var (h.lookup _ _ hi) (Ty.dataCore_shiftTypes he k c)
+    | .value hc hd hn hl hs =>
+      exact .value hc hd (by simpa using hn) hl (Term.SlotsFit.shiftTypes hs h)
+    | .field (a := a) (ts := xs) (cd := cd) ht hc hd hn hi hw hs he =>
+      have hh := Ty.subst_shiftTypes hw xs [] (by omega) k c
+      simp only [List.map_nil] at hh
+      have hh' : (a.subst (xs.map (Refinement.shiftTypes k c)) []).norm.core = .data d (ts.map (Refinement.shiftTypes k c)) := by
+        rw [←hh]; exact Ty.dataCore_shiftTypes he k c
+      exact .field (ht.shiftTypes h) hc hd (by simpa using hn) hi hw
+        (by rw [←hh]; exact (Ty.hasSort_shiftTypes _ _ _ _).mpr hs) hh'
+    | .app hr hf =>
+      exact .app hr (hf.map _ fun e a he => he.mapTy (fun a s hs => (Ty.hasSort_shiftTypes _ _ _ _).mpr hs)
+        (fun a d us hu => ⟨_, Ty.dataCore_shiftTypes hu k c⟩))
+  theorem Term.SlotsFit.shiftTypes {P Γ Δ ts xs as k c} (hs : Term.SlotsFit P Γ ts xs as)
+      (h : TypeCtxMap k c Γ Δ) : Term.SlotsFit P Δ (ts.map (Refinement.shiftTypes k c)) xs as := by
+    match hs with
+    | .nil => exact .nil
+    | .none hs => exact .none (hs.shiftTypes h)
+    | .some hw hf hs =>
+      have hh := Ty.subst_shiftTypes hw ts [] (by omega) k c
+      simp only [List.map_nil] at hh
+      refine .some (by simpa using hw) ?_ (hs.shiftTypes h)
+      rw [← hh]
+      exact hf.shiftTypes h
+  theorem Term.SlotFits.shiftTypes {P Γ Δ t a k c} (hs : Term.SlotFits P Γ t a)
+      (h : TypeCtxMap k c Γ Δ) : Term.SlotFits P Δ t (Refinement.shiftTypes k c a) := by
+    match hs with
+    | .data hc hd => exact .data (Ty.dataCore_shiftTypes hc k c) (hd.shiftTypes h)
+    | .sorted hs hne hsh => exact h.slotTypes.sorted hs hne hsh
+    | .var hx ho => exact h.slotTypes.var hx ho
+    | .rigid hn hf => exact h.slotTypes.rigidFits hn hf
+end
 
 theorem FieldRef.Declared.shiftTypes {P C C' Γ Δ t ref k c} (ht : FieldRef.Declared P C Γ t ref)
     (h : TypeCtxMap k c Γ Δ) : FieldRef.Declared P C' Δ t ref := by

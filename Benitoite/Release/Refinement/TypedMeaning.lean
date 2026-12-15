@@ -73,27 +73,31 @@ private theorem fieldSort_of_args {P Γ Φ} {vs : List Variance} {as bs : List T
   | _ =>
     first | exact hs | simp [Ty.rawBind, Ty.HasSort, Ty.sort?] at hs
 
-private theorem self_data_args {P a d bs}
-    (hd : Term.HasData P (Ctx.extend [] a) (.var 0) d bs) :
+private theorem self_data_args_gen {P a d bs x}
+    (hd : Term.HasData P (Ctx.extend [] a) x d bs) (hx : x = .var 0) :
     ∃ as, a.norm.core = .data d as ∧ DataObservationLe P d as bs := by
-  generalize hx : Term.var 0 = x at hd
-  induction hd with
-  | var ht hc =>
+  match hd with
+  | .value .. | .field .. | .app .. => cases hx
+  | .var ht hc =>
     cases hx
     simp only [Ctx.extend, List.getElem?_cons_zero, Option.some.injEq] at ht
     cases ht
     obtain ⟨as, hcore, rfl⟩ := (Ty.dataCore_shiftV_iff a 1 0 _ _).mp hc
     refine ⟨as,hcore,?_⟩
     simpa only [DataObservationLe, observationTypes_shiftV] using DataObservationLe.refl P _ as
-  | value | field => cases hx
-  | widen _ hrel ih =>
-    obtain ⟨as, hcore, h⟩ := ih hx
+  | .widen h hrel =>
+    obtain ⟨as, hcore, h⟩ := self_data_args_gen h hx
     refine ⟨as, hcore, ?_⟩
     unfold DataObservationLe at h hrel ⊢
     have hl := h.length.1.trans h.length.2.symm
     simp only [observationTypes_length] at hl
     rw [← hl] at hrel
     exact h.trans hrel
+
+private theorem self_data_args {P a d bs}
+    (hd : Term.HasData P (Ctx.extend [] a) (.var 0) d bs) :
+    ∃ as, a.norm.core = .data d as ∧ DataObservationLe P d as bs :=
+  self_data_args_gen hd rfl
 
 private theorem observed_sort_of_value {P B Ψ Q C Φ v a s t}
     (hv : HasTypeVQ P B Ψ Q C [] Φ v a) (hs : a.HasSort s) (ht : v.toTerm? = some t)
@@ -176,25 +180,31 @@ private theorem self_slot_observed {P B Ψ Q C Φ v a} {r : FieldRef} {slots : L
         have hp := Detail.publicTree_typed detail <;> rw [htree] at hp <;> cases hp <;>
         simp [ScopePublic.PublicTree.toTerm, Term.observe, Observation.sort]
     | succ j => simp [hi] at hf
+private theorem hasData_field_inv_gen {P Γ r1 t d us x}
+    (h : Term.HasData P Γ x d us) (hx : x = .field r1 t) :
+    ∃ ts cd a us', Term.HasData P Γ t r1.owner ts ∧ P.cons r1.constructor = some cd ∧
+      cd.data = r1.owner ∧ cd.ntys = ts.length ∧ cd.args[r1.position]? = some a ∧
+      a.WF 0 cd.ntys 0 ∧ (a.subst ts []).HasSort r1.result ∧
+      (a.subst ts []).norm.core = .data d us' ∧ DataObservationLe P d us' us := by
+  match h with
+  | .var .. | .value .. | .app .. => cases hx
+  | .field h1 hc1 hdata hn ha hwf hsort hcore =>
+    cases hx
+    exact ⟨_, _, _, _, h1, hc1, hdata, hn, ha, hwf, hsort, hcore, DataObservationLe.refl P _ _⟩
+  | .widen h hle =>
+    obtain ⟨ts, cd, a, us', h1, hc1, hdata, hn, ha, hwf, hsort, hcore, hle'⟩ := hasData_field_inv_gen h hx
+    have hlen := hle'.length
+    unfold DataObservationLe at hle
+    rw [← hlen] at hle
+    exact ⟨ts, cd, a, us', h1, hc1, hdata, hn, ha, hwf, hsort, hcore, hle'.trans hle⟩
+
 private theorem hasData_field_inv {P Γ r1 t d us}
     (h : Term.HasData P Γ (.field r1 t) d us) :
     ∃ ts cd a us', Term.HasData P Γ t r1.owner ts ∧ P.cons r1.constructor = some cd ∧
       cd.data = r1.owner ∧ cd.ntys = ts.length ∧ cd.args[r1.position]? = some a ∧
       a.WF 0 cd.ntys 0 ∧ (a.subst ts []).HasSort r1.result ∧
-      (a.subst ts []).norm.core = .data d us' ∧ DataObservationLe P d us' us := by
-  generalize hx : Term.field r1 t = x at h
-  induction h with
-  | var => cases hx
-  | value => cases hx
-  | field h1 hc1 hdata hn ha hwf hsort hcore =>
-    cases hx
-    exact ⟨_, _, _, _, h1, hc1, hdata, hn, ha, hwf, hsort, hcore, DataObservationLe.refl P _ _⟩
-  | widen _ hle ih =>
-    obtain ⟨ts, cd, a, us', h1, hc1, hdata, hn, ha, hwf, hsort, hcore, hle'⟩ := ih hx
-    have hlen := hle'.length
-    unfold DataObservationLe at hle
-    rw [← hlen] at hle
-    exact ⟨ts, cd, a, us', h1, hc1, hdata, hn, ha, hwf, hsort, hcore, hle'.trans hle⟩
+      (a.subst ts []).norm.core = .data d us' ∧ DataObservationLe P d us' us :=
+  hasData_field_inv_gen h rfl
 
 /- 値置換の成功と部分観測を同時に移す。 -/
 mutual

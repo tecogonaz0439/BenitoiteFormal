@@ -144,7 +144,8 @@ private def dataCapture : Capture :=
 
 theorem declared_field :
     FieldRef.Declared P [] [] (.dataValue "Scope.ScopeError.InvalidPattern" textSlots) field := by
-  refine ⟨[], _, .base .string, Term.HasData.value (by rfl) rfl rfl rfl, rfl, rfl, rfl, rfl, trivial, rfl⟩
+  refine ⟨[], _, .base .string, Term.HasData.value (by rfl) rfl rfl rfl ?_, rfl, rfl, rfl, rfl, trivial, rfl⟩
+  exact .some trivial (.sorted rfl (by decide) rfl) (.some trivial (.sorted rfl (by decide) rfl) .nil)
 
 theorem captured_field :
     termBind (valEnv dataCapture.env).values (.field field (.var 0)) =

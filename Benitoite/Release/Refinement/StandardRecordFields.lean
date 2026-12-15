@@ -166,10 +166,13 @@ def constructedComparison (left right : Term) : Pred :=
 
 /-- 構築する式自身の欄を観測するための名目宣言。 -/
 theorem constructed_declared (Γ : Ctx) (left right : Term)
-    (hl : left.Declared recordProgram [] Γ) (hr : right.Declared recordProgram [] Γ) :
+    (hl : left.Declared recordProgram [] Γ) (hr : right.Declared recordProgram [] Γ)
+    (ls : left.Shape Γ .integer) (rs : right.Shape Γ .integer) :
     (constructedComparison left right).Declared recordProgram [] Γ none := by
   have outer : Term.HasData recordProgram Γ (envelopeTerm left right) "Envelope" [] :=
-    .value rfl rfl rfl rfl
+    .value rfl rfl rfl rfl (.some trivial (.data rfl
+      (.value rfl rfl rfl rfl (.some (nonnegative_annotation []).wf (.sorted rfl (by decide) ls)
+        (.some (nonnegative_annotation []).wf (.sorted rfl (by decide) rs) .nil)))) .nil)
   have inner : Term.HasData recordProgram Γ (.field pairField (envelopeTerm left right)) "Checked" [] :=
     .field outer rfl rfl rfl rfl trivial rfl rfl
   have declared : (envelopeTerm left right).Declared recordProgram [] Γ :=

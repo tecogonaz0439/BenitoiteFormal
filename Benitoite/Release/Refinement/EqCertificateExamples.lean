@@ -128,7 +128,7 @@ example : ¬ throughBoolean.AdmissibleIn P [] [] .integer .integer (.integer 0) 
 private def box : Term := .dataValue "Box.Make" [some (.integer 5)]
 private def field : FieldRef := ⟨"Box","Box.Make",0,.integer⟩
 private theorem declaredField : FieldRef.Declared P [] [] box field :=
-  ⟨[],_,.base .integer8,Term.HasData.value rfl rfl rfl rfl,rfl,rfl,rfl,rfl,trivial,rfl⟩
+  ⟨[],_,.base .integer8,Term.HasData.value rfl rfl rfl rfl (.some trivial (.sorted rfl (by decide) rfl) .nil),rfl,rfl,rfl,rfl,trivial,rfl⟩
 private theorem box_admissible : box.AdmissibleIn P [] [] .data := by
   exact ⟨⟨by trivial, rfl⟩,⟨by trivial, P.cons "Box.Make" |>.getD ⟨"",0,[]⟩,rfl,rfl⟩⟩
 private theorem field_admissible : (Term.field field box).AdmissibleIn P [] [] .integer :=

@@ -28,6 +28,10 @@ private theorem open_annotation {P B Ψ a p v t}
   have hp : (p.open t).Sorted [] none := ann.sorted.2.map (Δ := []) (other := none) hs hr
   have hd := DeclarationImages.drop (P := P) (C := []) (Γ := []) (a := a)
     (typed.observation_declared ht) (fun _ _ he => typed.data_observation he ht)
+    (fun s hs => by
+      obtain ⟨u, hu, hsh⟩ := typed.observation hs
+      rw [ht] at hu; cases hu; exact hsh.2)
+    (fun hf => typed.flexible hf ht)
   exact ⟨hp.wf_none,hp,ann.declared.2.map (other := none) hd⟩
 
 theorem refine_value {P B Ψ a p v t sort}

@@ -173,13 +173,29 @@ theorem DataObservationLe.ofExtends (h : P.Extends P') {d as bs} (hl : DataObser
 
 /-! ## 宣言の照合 -/
 
-theorem Term.HasData.ofExtends (h : P.Extends P') {Γ t d ts} (hd : Term.HasData P Γ t d ts) :
-    Term.HasData P' Γ t d ts := by
-  match hd with
-  | .var hi he => exact .var hi he
-  | .value hc hd hn hl => exact .value (h.cons _ _ hc) hd hn hl
-  | .field hr hc hd hn ha hw hs hv => exact .field (hr.ofExtends h) (h.cons _ _ hc) hd hn ha hw hs hv
-  | .widen hr hl => exact .widen (hr.ofExtends h) (hl.ofExtends h)
+mutual
+  theorem Term.HasData.ofExtends (h : P.Extends P') {Γ t d ts} (hd : Term.HasData P Γ t d ts) :
+      Term.HasData P' Γ t d ts := by
+    match hd with
+    | .var hi he => exact .var hi he
+    | .value hc hd hn hl hs => exact .value (h.cons _ _ hc) hd hn hl (hs.ofExtends h)
+    | .field hr hc hd hn ha hw hs hv => exact .field (hr.ofExtends h) (h.cons _ _ hc) hd hn ha hw hs hv
+    | .widen hr hl => exact .widen (hr.ofExtends h) (hl.ofExtends h)
+    | .app hr hf => exact .app hr hf
+  theorem Term.SlotsFit.ofExtends (h : P.Extends P') {Γ ts xs as} (hs : Term.SlotsFit P Γ ts xs as) :
+      Term.SlotsFit P' Γ ts xs as := by
+    match hs with
+    | .nil => exact .nil
+    | .none hs => exact .none (hs.ofExtends h)
+    | .some hw hf hs => exact .some hw (hf.ofExtends h) (hs.ofExtends h)
+  theorem Term.SlotFits.ofExtends (h : P.Extends P') {Γ t a} (hs : Term.SlotFits P Γ t a) :
+      Term.SlotFits P' Γ t a := by
+    match hs with
+    | .data hc hd => exact .data hc (hd.ofExtends h)
+    | .sorted h1 h2 h3 => exact .sorted h1 h2 h3
+    | .var h1 h2 => exact .var h1 h2
+    | .rigid h1 h2 => exact .rigid h1 h2
+end
 
 theorem FieldRef.Declared.ofExtends (h : P.Extends P') {C Γ t ref} (hd : FieldRef.Declared P C Γ t ref) :
     FieldRef.Declared P' C Γ t ref := by

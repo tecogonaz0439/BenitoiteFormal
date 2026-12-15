@@ -173,9 +173,8 @@ private theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
   · intro i a hi ho t ht
     cases ht
     exact (h.lookup i a hi ho).observation_declared rfl
-  · intro i a d ts hi hd
-    rw [bindDataArgs_id, Ty.dataCore_args_norm hd]
-    exact (h.lookup i a hi (Ty.ordinary_of_dataCore hd)).data_observation hd rfl
+  · exact DataImages.ofTyped Val.var (fun i a hi ho => by
+      rw [substTyValues_var]; exact .V_Normal (h.lookup i a hi ho))
 
 private theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) {p} (hp : p ∈ Γ.facts) :

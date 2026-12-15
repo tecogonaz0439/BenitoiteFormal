@@ -72,13 +72,25 @@ local macro "decode_simp" : tactic => `(tactic|
     localExtend,LocalCtx.extend,liftMany,Pred.lift,Ty.subst,Ty.substAt,substTypeAt,
     Tel.argumentsEnv,valEnv,Val.toTerm?,Val.toTermSlots])
 
+private theorem shape_extend {Γ : Ctx} {a : Ty} {t : Term} {s : «Sort»}
+    (h : t.Shape (some a :: Γ) s) : t.Shape (Γ.extend a) s :=
+  Term.Shape.mapCtx (fun i b s hi hs => by
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+      subst hi
+      exact ⟨_, rfl, (Ty.hasSort_shiftV _ 1 0 s).mpr hs⟩
+    | succ i =>
+      simp only [List.getElem?_cons_succ] at hi
+      exact ⟨b.shiftV 1 0, by simp [Ctx.extend, List.getElem?_map, hi], (Ty.hasSort_shiftV _ 1 0 s).mpr hs⟩) h
+
 private theorem comparison_result_annotation (Γ : Ctx) (left right : Term)
     (ls : left.HasSort (some (.base .boolean) :: Γ) .integer)
     (rs : right.HasSort (some (.base .boolean) :: Γ) .integer)
     (ld : left.Declared recordProgram [] (Γ.extend (.base .boolean)))
     (rd : right.Declared recordProgram [] (Γ.extend (.base .boolean))) :
     Ty.Annotation recordProgram [] Γ (comparisonType left right) := by
-  have declared := constructed_declared (Γ.extend (.base .boolean)) left right ld rd
+  have declared := constructed_declared (Γ.extend (.base .boolean)) left right ld rd (shape_extend ls.2) (shape_extend rs.2)
   have lw : termWF (Γ.length+1) left := Term.varsIn_mono ls.references
     (fun _ ⟨_,h,_⟩ => by have := (List.getElem?_eq_some_iff.mp h).1; simpa using this)
   have rw : termWF (Γ.length+1) right := Term.varsIn_mono rs.references
