@@ -322,7 +322,7 @@ mutual
     | r :: rs, some a :: _, 0 => some (match a.interpret η with
         | some x => if x.sort = r.result then interpretPath η rs a
             else some (Observation.default (fieldPathLastResult (r :: rs)))
-        | none => interpretPath η rs a)
+        | none => some (Observation.default (fieldPathLastResult (r :: rs))))
     | _, none :: _, 0 => none
     | _, [], _ => none
     | rs, _ :: xs, i + 1 => interpretPathSlot η rs xs i
@@ -407,7 +407,7 @@ theorem interpretPathSlot_lookup_cons_of_sort_ne {η : ObservationEnvModel}
 theorem interpretPathSlot_lookup_cons_none {η : ObservationEnvModel}
     {r : FieldRef} {rs : List FieldRef} {xs : List (Option Term)} {i : Nat} {a : Term}
     (h : xs[i]? = some (some a)) (ha : a.interpret η = none) :
-    interpretPathSlot η (r :: rs) xs i = some (interpretPath η rs a) := by
+    interpretPathSlot η (r :: rs) xs i = some (some (Observation.default (fieldPathLastResult (r :: rs)))) := by
   induction xs generalizing i with
   | nil => simp at h
   | cons y ys ih =>
@@ -428,13 +428,14 @@ theorem Term.interpret_constructed_field_eq {η : ObservationEnvModel}
       match a.interpret η with
       | some x => if x.sort = r.result then some x
           else some (Observation.default r.result)
-      | none => none := by
+      | none => some (Observation.default r.result) := by
   have hslot := interpretPathSlot_lookup_nil (η := η) hi
   cases ha : a.interpret η with
   | none =>
-    have hslot' : interpretPathSlot η [r] xs r.position = some (interpretPath η [] a) :=
+    have hslot' : interpretPathSlot η [r] xs r.position =
+        some (some (Observation.default (fieldPathLastResult [r]))) :=
       interpretPathSlot_lookup_cons_none hi ha
-    simp [Term.interpret, interpretPath, hc, hslot', ha, interpretPath_nil]
+    simp [Term.interpret, interpretPath, hc, hslot', ha, fieldPathLastResult]
   | some x =>
     by_cases hx : x.sort = r.result
     · have hslot' : interpretPathSlot η [r] xs r.position = some (interpretPath η [] a) :=
@@ -861,6 +862,86 @@ theorem interpretPath_other {η : ObservationEnvModel} {t : Term}
     | exact False.elim (hf _ _ rfl)
     | exact False.elim (hd _ _ rfl)
     | rfl
+
+theorem projectPath_cons_isSome (r : FieldRef) (rs : List FieldRef) (o : Option Observation) :
+    (projectPath (r :: rs) o).isSome := by
+  simp only [projectPath, projectPath_some_projPathObs, Option.isSome_some]
+
+private theorem interpretPathSlot_some_isSome {η : ObservationEnvModel} {r : FieldRef}
+    {rs : List FieldRef} :
+    ∀ {xs : List (Option Term)} {i : Nat} {res : Option Observation},
+    (∀ a, some a ∈ xs → ∀ r' rs', (interpretPath η (r' :: rs') a).isSome) →
+    interpretPathSlot η (r :: rs) xs i = some res → res.isSome
+  | [], _, _, _, h => by simp [interpretPathSlot] at h
+  | none :: _, 0, _, _, h => by simp [interpretPathSlot] at h
+  | some a :: _, 0, _, hm, h => by
+      simp only [interpretPathSlot, Option.some.injEq] at h
+      subst h
+      rcases ha : a.interpret η with _ | y
+      · simp
+      · by_cases hy : y.sort = r.result
+        · simp only [hy, ↓reduceIte]
+          cases rs with
+          | nil => simp [interpretPath_nil, ha]
+          | cons r2 rs2 => exact hm a (by simp) r2 rs2
+        · simp [hy]
+  | _ :: _, _ + 1, _, hm, h => by
+      simp only [interpretPathSlot] at h
+      exact interpretPathSlot_some_isSome (fun a ha => hm a (List.mem_cons_of_mem _ ha)) h
+
+/-- 空でない射影の列を当てた項の解釈は、常に値を持つ（欄の値が無いときも既定値にそろえるため）。 -/
+theorem interpretPath_cons_isSome {η : ObservationEnvModel} (t : Term) (r : FieldRef)
+    (rs : List FieldRef) : (interpretPath η (r :: rs) t).isSome := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing t r rs with
+  | ind n ih =>
+    cases t with
+    | field r' t' =>
+      simp only [interpretPath]
+      exact ih (sizeOf t') (by simp at hn; omega) t' r' (r :: rs) rfl
+    | dataValue c xs =>
+      simp only [interpretPath]
+      split
+      · have hm : ∀ a, some a ∈ xs → ∀ r' rs', (interpretPath η (r' :: rs') a).isSome := by
+          intro a ha r' rs'
+          have hlt := List.sizeOf_lt_of_mem ha
+          exact ih (sizeOf a) (by simp at hlt hn; omega) a r' rs' rfl
+        cases h : interpretPathSlot η (r :: rs) xs r.position with
+        | none => simp
+        | some res => simpa using interpretPathSlot_some_isSome hm h
+      · simp
+    | _ => first
+      | (simp only [interpretPath]; exact projectPath_cons_isSome _ _ _)
+      | simp [interpretPath, projectPath_some_projPathObs]
+
+/-- 解釈が値を持たない項は、値の無い変数である。 -/
+theorem Term.interpret_eq_none {η : ObservationEnvModel} {t : Term} (h : t.interpret η = none) :
+    ∃ i, t = .var i ∧ η i = none := by
+  cases t with
+  | var i => exact ⟨i, rfl, h⟩
+  | field r t' =>
+    have := interpretPath_cons_isSome (η := η) t' r []
+    simp only [Term.interpret] at h
+    simp [h] at this
+  | _ => simp [Term.interpret] at h
+
+/-- 解釈が値を持たない項に空でない射影の列を当てると、最外の欄の sort の既定値になる。 -/
+theorem interpretPath_cons_of_interpret_none {η : ObservationEnvModel} {t : Term}
+    (h : t.interpret η = none) (rs : List FieldRef) (hrs : rs ≠ []) :
+    interpretPath η rs t = some (Observation.default (fieldPathLastResult rs)) := by
+  obtain ⟨i, rfl, hi⟩ := Term.interpret_eq_none h
+  simp only [interpretPath, hi]
+  exact projectPath_none_default hrs
+
+/-- 欄の項の解釈が値を持たないとき、空でない続きの射影の列では基準と同じ値を読む。 -/
+theorem interpretPathSlot_lookup_cons_none_of_ne {η : ObservationEnvModel}
+    {r : FieldRef} {rs : List FieldRef} {xs : List (Option Term)} {i : Nat} {a : Term}
+    (h : xs[i]? = some (some a)) (ha : a.interpret η = none) (hrs : rs ≠ []) :
+    interpretPathSlot η (r :: rs) xs i = some (interpretPath η rs a) := by
+  rw [interpretPathSlot_lookup_cons_none h ha, interpretPath_cons_of_interpret_none ha rs hrs]
+  cases rs with
+  | nil => exact absurd rfl hrs
+  | cons r2 rs2 => simp [fieldPathLastResult]
 
 /-- 部分的な観測が成功したとき、全域のモデルも同じ観測を返す。
 射影の列を付けた項についても同じ形で示す。 -/
@@ -1349,14 +1430,11 @@ theorem interpretPath_some_sort {η : ObservationEnvModel} {rs : List FieldRef}
               cases ha : a.interpret η with
               | none =>
                 have hslot' : interpretPathSlot η (r :: rs) xs r.position =
-                    some (interpretPath η rs a) :=
+                    some (some (Observation.default (fieldPathLastResult (r :: rs)))) :=
                   interpretPathSlot_lookup_cons_none hslot ha
-                simp only [interpretPath, hc, ↓reduceIte, hslot'] at hx
-                cases rs with
-                | nil => simp [interpretPath_nil, ha] at hx
-                | cons r2 rs2 =>
-                  have hlt := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
-                  exact ih (sizeOf a) (by simp at hlt hn; omega) (rs := r2 :: rs2) (by simp) hx rfl
+                simp only [interpretPath, hc, ↓reduceIte, hslot', Option.some.injEq] at hx
+                rw [← hx]
+                exact Observation.default_sort _
               | some y =>
                 by_cases hy : y.sort = r.result
                 · have hslot' : interpretPathSlot η (r :: rs) xs r.position =
@@ -1436,10 +1514,8 @@ theorem interpretPath_some_of_dataSeeView_some {η : ObservationEnvModel}
           exact (hys.trans hos.symm).trans hs
         cases ha : a.interpret η with
         | none =>
-          have hslot' : interpretPathSlot η (r :: rs) xs r.position =
-              some (interpretPath η rs a) :=
-            interpretPathSlot_lookup_cons_none hslot ha
-          simp [interpretPath, hc, hslot', hx]
+          obtain ⟨i, rfl, -⟩ := Term.interpret_eq_none ha
+          cases rs <;> simp [dataSeeView] at hview
         | some y =>
           have hy := haint_sort y ha
           have hslot' : interpretPathSlot η (r :: rs) xs r.position =
@@ -1544,10 +1620,8 @@ theorem resolves_eq_of_view_some {η : ObservationEnvModel} {rs : List FieldRef}
       exact ihv
     · cases ha : a.interpret η with
       | none =>
-        have hslot'' : interpretPathSlot η (r :: rs) xs r.position =
-            some (interpretPath η rs a) :=
-          interpretPathSlot_lookup_cons_none hi ha
-        simp [interpretPath, hc, hslot'', ihi]
+        obtain ⟨i, rfl, -⟩ := Term.interpret_eq_none ha
+        cases rs <;> simp [dataSeeView] at hview
       | some y =>
         have hy := haint_sort y ha
         have hslot'' : interpretPathSlot η (r :: rs) xs r.position =
@@ -1722,9 +1796,11 @@ theorem dataSeeG_constructed_field {η : ObservationEnvModel} {r : FieldRef} {c 
       simp [dataSeeView, dataViewSlot_lookup, hi, hv]
     cases ha : a.interpret η with
     | none =>
-      have hslot' : interpretPathSlot η [r] xs r.position = some (a.interpret η) := by
-        rw [interpretPathSlot_lookup_cons_none hi ha, interpretPath_nil]
-      simp [dataSeeG, dataViewG, hview, hv, Term.interpret, interpretPath, hslot', ha]
+      have hslot' : interpretPathSlot η [r] xs r.position =
+          some (some (Observation.default r.result)) := by
+        simpa [fieldPathLastResult] using interpretPathSlot_lookup_cons_none (rs := []) hi ha
+      simp [dataSeeG, dataViewG, hview, hv, Term.interpret, interpretPath, hslot', ha, hr,
+        normalizeData, Observation.atSort, Observation.default_sort]
     | some x =>
       by_cases hx : x.sort = r.result
       · have hslot' : interpretPathSlot η [r] xs r.position =
@@ -1847,19 +1923,12 @@ private theorem interpretPath_chainSlot_none_aux {η : ObservationEnvModel} (t :
                   fun w hw => hnot w (ChainResolves.data hc hslot hw)
                 cases ha : a.interpret η with
                 | none =>
-                  have hslot' : interpretPathSlot η (r0 :: (rs₁ ++ [r])) xs r0.position =
-                      some (interpretPath η (rs₁ ++ [r]) a) :=
-                    interpretPathSlot_lookup_cons_none hslot ha
-                  have hslot'' : interpretPathSlot η (r0 :: rs₁) xs r0.position =
-                      some (interpretPath η rs₁ a) :=
-                    interpretPathSlot_lookup_cons_none hslot ha
+                  have hslot' := interpretPathSlot_lookup_cons_none (r := r0) (rs := rs₁ ++ [r])
+                    hslot ha
+                  have hslot'' := interpretPathSlot_lookup_cons_none (r := r0) (rs := rs₁) hslot ha
                   simp only [List.cons_append, interpretPath, hc, ↓reduceIte, hslot', hslot'']
-                  cases rs₁ with
-                  | nil =>
-                    have hh := iha.1 r hnota
-                    simpa [interpretPath_nil] using hh
-                  | cons r2 rs₂ =>
-                    exact iha.2 (r2 :: rs₂) (by simp) r hnota
+                  rw [← List.cons_append, fieldPathLastResult_append_singleton]
+                  simp [projectPath, Observation.projectField_default]
                 | some y =>
                   by_cases hy : y.sort = r0.result
                   · have hslot' : interpretPathSlot η (r0 :: (rs₁ ++ [r])) xs r0.position =
@@ -2623,7 +2692,7 @@ theorem dataSeeG_fieldPathWrap_general {η : ObservationEnvModel}
                 cases ha : a.interpret η with
                 | none =>
                   have hslot' : interpretPathSlot η (r :: rs') xs r.position =
-                      some (interpretPath η rs' a) :=
+                      some (some (Observation.default (fieldPathLastResult (r :: rs')))) :=
                     interpretPathSlot_lookup_cons_none hslot ha
                   have hvna : dataSeeView η [] a = none := by
                     cases hvna' : dataSeeView η [] a with
@@ -2653,12 +2722,7 @@ theorem dataSeeG_fieldPathWrap_general {η : ObservationEnvModel}
                       Observation.default .data := by
                     rw [hL]
                     simp only [interpretPath, ↓reduceIte, hslot']
-                    rw [← hIHa2, hIHa, hG_a]
-                    cases rs' with
-                    | nil => simp [projPathObs, normalizeData_default]
-                    | cons r2 rs2 =>
-                      rw [projPathObs_default (by simp : (r2 :: rs2) ≠ []),
-                        normalizeData_default]
+                    exact normalizeData_default _
                   rw [hLdef, hproj, normalizeData_default]
                 | some y =>
                   by_cases hy : y.sort = r.result

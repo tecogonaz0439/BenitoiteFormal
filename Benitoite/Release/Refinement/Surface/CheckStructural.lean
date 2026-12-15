@@ -43,6 +43,15 @@ def openFact (p : Pred) (value : Bool) : Pred :=
       else p.open (.boolean value)
   | _ => p.open (.boolean value)
 
+-- 偽の枝の事実の形を固定する。整数の `<>` の偽の枝は `a = b`（`not Q` の否定は `Q`）、
+-- 文字列の `=` の偽の枝は `not (a = b)` である（篩の束縛の下の `var 1` は開いた後の `var 0`）。
+#guard predEq (openFact (.or (.and orLeft (.not (.eq (.var 1) (.integer 0))))
+    (.and (.not orLeft) (.not (.not (.eq (.var 1) (.integer 0)))))) false)
+  (.eq (.var 0) (.integer 0))
+#guard predEq (openFact (.or (.and orLeft (.compare .string .eq (.var 1) (.var 2)))
+    (.and (.not orLeft) (.not (.compare .string .eq (.var 1) (.var 2))))) false)
+  (.not (.compare .string .eq (.var 0) (.var 1)))
+
 /-- 反証の作業の項目。`spine` は平らにした前提の残り（`Pred.ofConjuncts` の右に入れ子の連言）である。 -/
 private inductive Item where
   | node (formula : NNF) (keep : Bool)

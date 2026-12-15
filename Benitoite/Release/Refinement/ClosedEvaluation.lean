@@ -514,9 +514,11 @@ theorem observeAs_field_dataValue {η : ObservationEnvModel} {s : «Sort»} {r :
     observeAs η s (.field r (.dataValue c xs)) = observeAs η s a := by
   cases ha : a.interpret η with
   | none =>
-    have h1 : (Term.field r (.dataValue c xs)).interpret η = none := by
+    have h1 : (Term.field r (.dataValue c xs)).interpret η =
+        some (Observation.default r.result) := by
       rw [Term.interpret_constructed_field_eq hc hi, ha]
-    simp [observeAs, h1, ha]
+    subst hs
+    simp [observeAs, h1, ha, Observation.default_sort]
   | some x =>
     by_cases hx : x.sort = r.result
     · have h1 : (Term.field r (.dataValue c xs)).interpret η = some x := by
@@ -679,18 +681,15 @@ theorem observeAs_fieldPathWrap_general {η : ObservationEnvModel} {rs : List Fi
                       cases hx0
                   have hGa : dataViewG η a = none := by simp [dataViewG, hvna, ha]
                   have e1 : (Term.field r (.dataValue r.constructor xs)).interpret η =
-                      none := by
-                    have hslot' : interpretPathSlot η [r] xs r.position =
-                        some (a.interpret η) := by
-                      rw [interpretPathSlot_lookup_cons_none hslot ha, interpretPath_nil]
-                    simp [Term.interpret, interpretPath, hslot', ha]
+                      some (Observation.default r.result) := by
+                    rw [Term.interpret_constructed_field_eq rfl hslot, ha]
                   have e2 : (Observation.dataValue r.constructor
                       (dataViewSlots η xs)).projectField r =
                       Observation.default r.result := by
                     simp [Observation.projectField, hentry, hGa]
                   show observeAs η r.result (.field r (.dataValue r.constructor xs)) =
                     (Observation.dataValue r.constructor (dataViewSlots η xs)).projectField r
-                  simp [observeAs, e1, e2]
+                  simp [observeAs, e1, e2, Observation.default_sort]
                 | some y =>
                   by_cases hy : y.sort = r.result
                   · have hvna : dataSeeView η [] a = none := by
@@ -897,7 +896,7 @@ theorem observeAs_fieldPathWrap_general {η : ObservationEnvModel} {rs : List Fi
                         have hslot' : interpretPathSlot η (r :: r2 :: rs2)
                             xs r.position =
                             some (interpretPath η (r2 :: rs2) a) :=
-                          interpretPathSlot_lookup_cons_none hslot ha
+                          interpretPathSlot_lookup_cons_none_of_ne hslot ha (by simp)
                         simp [interpretPath, hslot']
                       have e2 : observeAs η (fieldPathLastResult (r :: r2 :: rs2))
                           (fieldPathWrap (r :: r2 :: rs2) (.dataValue r.constructor xs)) =

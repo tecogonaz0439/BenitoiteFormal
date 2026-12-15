@@ -386,6 +386,7 @@ private def writeMethodCases (doc : V19.StandardDocument) (row : Json)
         !((queriesOf versionScan role).any fun (q : CertificateScan.Query) => path.isPrefixOf q.key.path))
     let query ← IO.ofExcept (queryUnder versionScan path .required)
     checkCertificate versioned query path label 9000 true
+  let _ ← IO.ofExcept (prepared doc (toJson withoutAttribute))
   for (name, input, reason) in methodCases do
     require s!"{name}: expected {reason}" (preparationError reason (prepared doc input))
     IO.println s!"{name}: {reason}"

@@ -62,7 +62,7 @@ private theorem integerAs_constructed_field_at {c : ConName} {r : FieldRef}
     rw [htermBind]
     have h1 := Term.interpret_constructed_field_eq (η := η) hc hslot
     cases ht : t.interpret η with
-    | none => simp [integerAs_eq_integerD, h1, ht, Observation.integerD]
+    | none => simp [integerAs_eq_integerD, h1, ht, Observation.integerD, hs, Observation.default]
     | some x =>
       cases x <;> simp [integerAs_eq_integerD, h1, ht, Observation.integerD, Observation.sort,
         Observation.default, hs]
@@ -110,7 +110,10 @@ private theorem integerAs_constructed_measure_at {m : Measure} {c : ConName} {r 
         some (((t.interpret η).bind (Observation.measure m)).getD (.integer 0)) from rfl]
     have h1 := Term.interpret_constructed_field_eq (η := η) hc hslot
     cases ht : t.interpret η with
-    | none => simp [h1, ht]
+    | none =>
+      cases m <;>
+        simp [h1, ht, Observation.integerD, Observation.sort, Observation.default,
+          Observation.measure, Measure.input, hs, mapKeys, mapKeys.go, keySetCodes]
     | some x =>
       cases m <;> cases x <;>
         simp [h1, ht, Observation.integerD, Observation.sort, Observation.default,
