@@ -319,7 +319,7 @@ private theorem tail_body : TelBodyTy program builtins StoreTy.empty (QTel (safe
  · apply Ty.LeQ.refine .refl
    · slice_formation
    · slice_formation
-   · apply (tail_arithmetic (.measure .listLength (.var 0)) (.measure .listLength (.var 1))).weaken
+   · apply (Entails.ofNil (tail_arithmetic (.measure .listLength (.var 0)) (.measure .listLength (.var 1)))).weaken
      intro p hp
      cases List.mem_singleton.mp hp
      exact List.mem_cons_self

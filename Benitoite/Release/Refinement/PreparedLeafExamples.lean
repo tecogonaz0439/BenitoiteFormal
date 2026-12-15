@@ -42,7 +42,7 @@ theorem nonempty_from_length {P B Ψ Q C Γ Φ T v t n}
       Exhaustive P (nonemptyType T) [headRestPattern] := by
   apply HasTypeVQ.nonempty_from_entails hv ht ha hp hd
   simpa only [nonemptyPredicate, Pred.open, predBind, termBind_integer,
-    termBind_measure, termBind_var, Option.getD_some] using length_positive t n eq pos
+    termBind_measure, termBind_var, Option.getD_some] using Entails.ofNil (length_positive t n eq pos)
 
 /-- 正の長さの仮定だけでは別の List の長さは正にならない。 -/
 theorem unrelated_length_rejected : ¬ Entails [] .empty []
@@ -112,12 +112,25 @@ theorem open_refinement_bind : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
 theorem open_refinement_meaning {v : Val}
     (source : ValueMeaning P (fun _ => some (.integer 7)) (.refined openList outerLength) v) :
     ValueMeaning P (fun _ => some (.integer 7)) (.refined openList nonnegativeLength) v := by
-  apply valueMeaning_sub valid open_refinement ?_ source
-  rw [OpenSubstitution.context_facts.1]
-  intro p hp
-  simp only [integerBounds, List.mem_append, List.mem_cons,
-    List.not_mem_nil, or_false] at hp
-  rcases hp with ((rfl | rfl) | rfl) | rfl <;> decide
+  apply valueMeaning_sub valid open_refinement ?_ ?_ source
+  · rw [OpenSubstitution.context_facts.1]
+    intro p hp
+    simp only [integerBounds, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false] at hp
+    rcases hp with ((rfl | rfl) | rfl) | rfl <;> decide
+  · intro i σ s hi hr
+    refine ⟨.integer 7, rfl, ?_⟩
+    match i, hi with
+    | 0, hi =>
+      simp [OpenSubstitution.Γ, Ctx.sortTable, Ty.sortSlot, Ty.sort?] at hi
+      subst hi
+      simp only [SortSlot.resolve, Option.some.injEq] at hr
+      simp [Observation.sort, ← hr]
+    | 1, hi =>
+      simp [OpenSubstitution.Γ, Ctx.sortTable] at hi
+      subst hi
+      simp [SortSlot.resolve] at hr
+    | _ + 2, hi => simp [OpenSubstitution.Γ, Ctx.sortTable] at hi
 
 def booleanContext : Ctx := [some (.base .boolean)]
 def apart : Pred := .not (.and (boolCond (.var 0) true) (boolCond (.var 0) false))

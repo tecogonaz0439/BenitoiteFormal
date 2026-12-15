@@ -77,4 +77,11 @@ theorem Entails.sound_nil {A Φ p} (h : Entails [] A [] Φ p) :
   fun η hm => h.sound LogicDefs.wellFounded_nil (LogicDefs.resultsHold_nil _) ι (SymbolModel.standard_nil ι) η
     (ObservationEnvModel.wellSorted_nil ι η) hm
 
+/-- 定義の表が空の導出の健全性を、sort の表に合う環境で述べる。 -/
+theorem Entails.sound_sorted {A S Φ p} (h : Entails [] A S Φ p) :
+    ∀ η : ObservationEnvModel, η.WellSorted ι S →
+      (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
+  fun η hw hm => h.sound LogicDefs.wellFounded_nil (LogicDefs.resultsHold_nil _) ι (SymbolModel.standard_nil ι) η
+    hw hm
+
 end Benitoite.Release.Refinement

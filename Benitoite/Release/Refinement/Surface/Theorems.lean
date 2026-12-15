@@ -333,7 +333,7 @@ theorem accessorDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd 
           | some s =>
             cases s <;> simp_all [accessorSort, FieldRelation.Valid, accessorObserved, Measure.input]
       · simpa using (hfw.sameTypes hR.types)
-      · have hent : Entails [] .empty [] (((Ctx.extend [] dt).extend (field.shiftV 1 0)).facts ++
+      · have hent : Entails [] .empty ((Ctx.extend [] dt).extend (field.shiftV 1 0)).sortTable (((Ctx.extend [] dt).extend (field.shiftV 1 0)).facts ++
             (fieldFacts 1 (some (.var 0)) [accessorLink c cd k cs] ++
               List.map Pred.lift (pathFacts (some (.var 0)) (matchedTests [accessorAlt c cd k]))))
             ((liftRef 1 (accessorPred c cd k cs)).open (.var 0)) := by

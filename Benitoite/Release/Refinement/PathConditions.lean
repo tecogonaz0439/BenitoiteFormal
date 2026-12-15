@@ -8,7 +8,7 @@ variable {P : Program}
 noncomputable section
 
 theorem Ty.LeQ.weaken_conditions {Γ Φ Ξ a b} (h : Ty.LeQ P Γ Φ a b)
-    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) : Ty.LeQ P Γ Ξ a b := by
+    (hf : ∀ p ∈ Φ, Entails [] .empty Γ.sortTable (Γ.facts ++ Ξ) p) : Ty.LeQ P Γ Ξ a b := by
   have ht := Transport.id Γ Φ
   have hh := h.rawBind (renEnv id) (Δ := Γ) (Ψ := Ξ)
     ⟨ht.values,ht.references,ht.typeImages,by

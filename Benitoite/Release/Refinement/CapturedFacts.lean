@@ -60,9 +60,9 @@ theorem CaptureOk.addEntailedFacts {P B Ψ R Γ Φ cap added}
 /-- 局所名で書かれた導出を、捕捉した値で閉じて仮定なしで再構成する。 -/
 theorem CaptureOk.close_entails {P B Ψ R Γ Φ cap p}
     (hc : CaptureOk P B Ψ R Γ Φ cap)
-    (hp : Entails [] .empty [] (Γ.facts ++ Φ) p) :
+    (hp : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) p) :
     Entails [] .empty [] [] (predBind (valEnv cap.env).values p) := by
-  apply (hp.bind (valEnv cap.env).values).cut
+  apply (hp.bindS (valEnv cap.env).values hc.transport.values.sortPreserving).cut
   intro q hq
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq
   exact hc.conditions r hr

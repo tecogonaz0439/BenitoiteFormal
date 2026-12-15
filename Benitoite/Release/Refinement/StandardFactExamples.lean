@@ -42,7 +42,8 @@ theorem length_without_positive_rejected (P : Program) :
       Ty.refinementPredicates,Pred.conjuncts,Ctx.facts,integerBounds,
       Pred.open,predBind,Pred.lift,termBind,termBind?] at hp
     rcases hp with rfl | rfl | rfl <;> decide
-  have bad := he.sound_nil (ι := SymbolModel.empty) η facts
+  have bad := he.sound_sorted (ι := SymbolModel.empty) η
+    (ObservationEnvModel.wellSorted_of_check (by simp only [η]; decide)) facts
   have no : nonemptyPredicate.interpret SymbolModel.empty η = false := by decide
   rw [no] at bad; cases bad
 
@@ -68,7 +69,7 @@ private theorem return_with_not (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ 
   refine HasTypeVQ.V_Refine (a := .base .boolean) (.V_Var rfl (by intro b t e h; cases h)) rfl rfl
     (false_annotation P booleanContext).sorted.2 (false_annotation P booleanContext).wf.2.1 ?_
     trivial (false_annotation P booleanContext).declared.2
-  simpa [notTrue,Pred.open,predBind,boolCond,termBind,termBind?] using he
+  simpa [notTrue,Pred.open,predBind,boolCond,termBind,termBind?] using Entails.ofNil he
 
 /-- Boolean の偽側の有限な葉から得た Not を、返却値の篩に使う。 -/
 theorem false_fact_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -85,7 +86,7 @@ private theorem false_constant (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ :
     (false_annotation P booleanContext).sorted.2 (false_annotation P booleanContext).wf.2.1 ?_
     trivial (false_annotation P booleanContext).declared.2
   have h : (notTrue.open (.boolean false)).evalClosed = some true := by decide
-  exact (CaptureOk.evaluated_fact h).weaken (by simp)
+  exact Entails.ofNil ((CaptureOk.evaluated_fact h).weaken (by simp))
 
 /-- 条件が未知のまま両枝を検査し、偽側の本体では Not を読む。 -/
 theorem false_if_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -98,7 +99,8 @@ theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
   intro h
   have he := (h.ret_value rfl).facts (t := .var 0) rfl notTrue (by
     simp [falseType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,notTrue])
-  have bad := he.sound_nil (ι := SymbolModel.empty) (fun _ => some (.boolean true)) (by
+  have bad := he.sound_sorted (ι := SymbolModel.empty) (fun _ => some (.boolean true))
+    (ObservationEnvModel.wellSorted_of_check (by decide)) (by
     intro p hp
     simp [booleanContext,Ctx.facts,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates] at hp)
   have no : (notTrue.open (.var 0)).interpret SymbolModel.empty (fun _ => some (.boolean true)) = false := by decide
@@ -144,7 +146,7 @@ private theorem guard_return (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : L
     (h : Entails [] .empty [] (booleanContext.facts ++ Φ) (guardPredicate.open (.boolean b))) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none (.ret (.const (.boolean b))) guardType Eff.empty [] :=
   .C_Return (.V_Refine (.V_Const trivial) rfl rfl (guard_annotation P).sorted.2
-    (guard_annotation P).wf.2.1 h trivial (guard_annotation P).declared.2)
+    (guard_annotation P).wf.2.1 (Entails.ofNil h) trivial (guard_annotation P).declared.2)
 
 /-- 真になることも偽になることもある guard を、未知の捕捉値のまま検査する。 -/
 theorem guard_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :

@@ -12,7 +12,7 @@ abbrev BooleanTy : Ty := .base .boolean
 theorem HasTypeArmsQ.weaken_conditions {P B Ψ Q C Γ Φ R obs arms a b e L Ξ}
     (h : HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L)
     (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF)
-    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) p) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty Γ.sortTable (Γ.facts ++ Ξ) p) :
     HasTypeArmsQ P B Ψ Q C Γ Ξ R obs arms a b e L := by
   have hh := h.shift_values (k := 0) (c := 0) hA hw (StoreTy.Extends.refl _)
     ⟨rfl,by intro i a hi; simpa only [shiftIndex_zero,id_eq,Ty.shiftV_zero] using hi⟩

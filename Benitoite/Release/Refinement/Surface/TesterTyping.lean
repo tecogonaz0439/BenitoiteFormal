@@ -33,7 +33,7 @@ theorem closed_not_false_true :
     Observation.compare, Term.observe, Term.interpret, Observation.sort, Comparison.fromEqLt]
   exact decide_eq_true trivial
 
-theorem entails_closed {Ξ p} (h : p.evalClosed = some true) : Entails [] .empty [] Ξ p := by
+theorem entails_closed {Ξ p} (h : p.evalClosed = some true) : Entails [] .empty S Ξ p := by
   have h' := h
   unfold Pred.evalClosed at h'
   split at h'
@@ -75,11 +75,11 @@ theorem testerDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd}
   have hcwf : Pred.WellFormed P C Γ1 (.constructorIs (.var 0) c) := by
     refine ⟨by simp [Pred.WF, Pred.VarsIn, Term.VarsIn, Γ1, Ctx.extend], hsort, ?_⟩
     refine ⟨hsort.1, cd.data, _, cd, .var (a := dt.shiftV 1 0) (by simp [Γ1, Ctx.extend, Ctx.declarationSelf]) rfl, hc, rfl⟩
-  have hent1 : Entails [] .empty [] (Γ1.facts ++ (liftMany 0 [Pred.constructorIs (.var 0) c])) ((testerPred c).open (.boolean true)) := by
+  have hent1 : Entails [] .empty Γ1.sortTable (Γ1.facts ++ (liftMany 0 [Pred.constructorIs (.var 0) c])) ((testerPred c).open (.boolean true)) := by
     rw [testerPred_open_true]
     exact .or_left (.and_intro (entails_closed closed_true_true)
       (.hyp (List.mem_append_right _ (show _ ∈ [Pred.constructorIs (.var 0) c] by simp))))
-  have hent2 : Entails [] .empty [] (Γ1.facts ++ (liftMany 0 [Pred.not (.constructorIs (.var 0) c)]))
+  have hent2 : Entails [] .empty Γ1.sortTable (Γ1.facts ++ (liftMany 0 [Pred.not (.constructorIs (.var 0) c)]))
       ((testerPred c).open (.boolean false)) := by
     rw [testerPred_open_false]
     exact .or_right (.and_intro (entails_closed closed_not_false_true)

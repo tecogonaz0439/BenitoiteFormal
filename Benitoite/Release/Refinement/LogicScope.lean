@@ -33,6 +33,40 @@ def ObservationEnvModel.WellSorted (ι : SymbolModel) (η : ObservationEnvModel)
   intro i σ s h
   simp at h
 
+/-- 表の位置の sort の既定の観測を置いた環境。 -/
+def ObservationEnvModel.defaults (ι : SymbolModel) (S : List SortSlot) : ObservationEnvModel :=
+  fun i => (S[i]?.bind (SortSlot.resolve ι)).map Observation.default
+
+theorem ObservationEnvModel.wellSorted_defaults (ι : SymbolModel) (S : List SortSlot) :
+    (ObservationEnvModel.defaults ι S).WellSorted ι S := by
+  intro i σ s hi hr
+  exact ⟨Observation.default s, by simp [ObservationEnvModel.defaults, hi, hr], Observation.default_sort s⟩
+
+/-- 先頭の位置と残りの位置に分けて、表に合うことを示す。 -/
+theorem ObservationEnvModel.wellSorted_cons {ι : SymbolModel} {η : ObservationEnvModel} {σ : SortSlot}
+    {S : List SortSlot} (h0 : ∀ s, σ.resolve ι = some s → ∃ o, η 0 = some o ∧ o.sort = s)
+    (hs : ObservationEnvModel.WellSorted ι (fun i => η (i+1)) S) : η.WellSorted ι (σ :: S) := by
+  intro i τ s hi hr
+  cases i with
+  | zero => simp only [List.getElem?_cons_zero, Option.some.injEq] at hi; subst hi; exact h0 s hr
+  | succ i => exact hs i τ s (by simpa using hi) hr
+
+/-- 有限の表で、位置ごとに確かめる形。具体の環境では `decide` で示せる。 -/
+theorem ObservationEnvModel.wellSorted_of_check {ι : SymbolModel} {η : ObservationEnvModel}
+    {S : List SortSlot}
+    (h : ∀ i, i < S.length →
+      ((S[i]?.bind (SortSlot.resolve ι)).all fun s => (η i).map Observation.sort == some s) = true) :
+    η.WellSorted ι S := by
+  intro i σ s hi hr
+  have hl : i < S.length := by
+    rcases Nat.lt_or_ge i S.length with hl | hl
+    · exact hl
+    · simp [List.getElem?_eq_none hl] at hi
+  have hc := h i hl
+  cases ho : η i with
+  | none => simp [hi, hr, ho] at hc
+  | some o => exact ⟨o, rfl, by simpa [hi, hr, ho] using hc⟩
+
 /-- sort の表の下で、項が sort `s` を持つ（`Term.Shape` を `SortSlot` の表に移したもの）。記号の適用は
 署名の結果の sort を持つ。 -/
 def Term.SortsAs (S : List SortSlot) : Term → «Sort» → Prop
@@ -141,13 +175,31 @@ theorem ResultScope.Linked.comp {A₀ A : ResultScope} {ν : ObservationEnv} (h 
   intro fs m hm
   simp [ResultScope.bind, h.2 fs m hm, termBind_comp]
 
-/-- 型の sort の位置。sort を持つ型は `fixed`、型変数は `tvar`、観測の無い型は `unobserved`。 -/
+/-- 型の sort の位置。sort を持つ型は `fixed`、観測の無い型と型変数は `unobserved`。型変数の位置に
+`tvar` を置く形は、汎用の関数の論理を入れる単位で、型の代入の補題と一緒に入れる。 -/
 def Ty.sortSlot (a : Ty) : SortSlot :=
   match a.sort? with
   | some s => .fixed s
-  | none => match a.core with
-    | .tvar i => .tvar i
-    | _ => .unobserved
+  | none => .unobserved
+
+theorem Ty.sort?_shiftV (a : Ty) (k c : Nat) : (a.shiftV k c).sort? = a.sort? := by
+  cases a <;> simp only [Ty.shiftV, Ty.sort?]
+  case refined a p => exact Ty.sort?_shiftV a k c
+
+@[simp] theorem Ty.sortSlot_shiftV (a : Ty) (k c : Nat) : (a.shiftV k c).sortSlot = a.sortSlot := by
+  simp only [Ty.sortSlot, Ty.sort?_shiftV]
+
+@[simp] theorem Ty.sortSlot_refined (a : Ty) (p : Pred) : (Ty.refined a p).sortSlot = a.sortSlot := rfl
+
+theorem Ty.sortSlot_of_sort {a : Ty} {s : «Sort»} (h : a.sort? = some s) : a.sortSlot = .fixed s := by
+  simp only [Ty.sortSlot, h]
+
+theorem Ty.sortSlot_ne_unobserved {a : Ty} (h : a.sortSlot ≠ .unobserved) :
+    ∃ s, a.sort? = some s ∧ a.sortSlot = .fixed s := by
+  unfold Ty.sortSlot at h ⊢
+  cases hs : a.sort? with
+  | none => simp [hs] at h
+  | some s => exact ⟨s, rfl, rfl⟩
 
 /-- 文脈の sort の表。値の無い位置は `unobserved`。 -/
 def Ctx.sortTable (Γ : Ctx) : List SortSlot :=
@@ -156,6 +208,185 @@ def Ctx.sortTable (Γ : Ctx) : List SortSlot :=
 theorem Ctx.sortTable_getElem? {Γ : Ctx} {i : Nat} {a : Ty} (h : Γ[i]? = some (some a)) :
     Γ.sortTable[i]? = some a.sortSlot := by
   simp [Ctx.sortTable, h]
+
+@[simp] theorem Ctx.sortTable_nil : Ctx.sortTable [] = [] := rfl
+@[simp] theorem Ctx.sortTable_cons_some (Γ : Ctx) (a : Ty) :
+    Ctx.sortTable (some a :: Γ) = a.sortSlot :: Γ.sortTable := rfl
+@[simp] theorem Ctx.sortTable_cons_none (Γ : Ctx) :
+    Ctx.sortTable (none :: Γ) = .unobserved :: Γ.sortTable := rfl
+@[simp] theorem Ctx.sortTable_append (Γ Δ : Ctx) :
+    Ctx.sortTable (Γ ++ Δ) = Γ.sortTable ++ Δ.sortTable := by
+  simp [Ctx.sortTable]
+@[simp] theorem Ctx.sortTable_length (Γ : Ctx) : Γ.sortTable.length = Γ.length := by
+  simp [Ctx.sortTable]
+
+@[simp] theorem Ctx.sortTable_shiftV (Γ : Ctx) (k c : Nat) :
+    Ctx.sortTable (Γ.map (Option.map (Ty.shiftV k c))) = Γ.sortTable := by
+  induction Γ with
+  | nil => rfl
+  | cons a Γ ih => cases a <;> simp_all [Ctx.sortTable]
+
+@[simp] theorem Ctx.sortTable_extend (Γ : Ctx) (a : Ty) :
+    (Γ.extend a).sortTable = a.sortSlot :: Γ.sortTable := by
+  simp [Ctx.extend]
+
+@[simp] theorem Ctx.sortTable_extendNone (Γ : Ctx) :
+    Γ.extendNone.sortTable = .unobserved :: Γ.sortTable := by
+  simp [Ctx.extendNone]
+
+/-- 文脈の sort の表で `unobserved` でない位置は、sort を持つ型の変数である。 -/
+theorem Ctx.sortTable_fixed {Γ : Ctx} {i : Nat} {σ : SortSlot} (h : Γ.sortTable[i]? = some σ)
+    (hσ : σ ≠ .unobserved) : ∃ a s, Γ[i]? = some (some a) ∧ a.HasSort s ∧ σ = .fixed s := by
+  simp only [Ctx.sortTable, List.getElem?_map] at h
+  cases hi : Γ[i]? with
+  | none => simp [hi] at h
+  | some o =>
+    rw [hi] at h
+    cases o with
+    | none => simp at h; exact (hσ h.symm).elim
+    | some a =>
+      simp only [Option.map_some, Option.some.injEq] at h
+      subst h
+      obtain ⟨s, hs, he⟩ := Ty.sortSlot_ne_unobserved hσ
+      exact ⟨a, s, rfl, hs, he⟩
+
+/-- sort の表の細かさの順。`S` で `unobserved` でない位置は、`S'` でも同じ位置を持つ。 -/
+def SortTable.Refines (S S' : List SortSlot) : Prop :=
+  ∀ (i : Nat) (σ : SortSlot), S[i]? = some σ → σ ≠ SortSlot.unobserved → S'[i]? = some σ
+
+theorem SortTable.Refines.refl (S : List SortSlot) : SortTable.Refines S S := fun _ _ h _ => h
+
+theorem SortTable.Refines.trans {S S' S'' : List SortSlot} (h : SortTable.Refines S S')
+    (h' : SortTable.Refines S' S'') : SortTable.Refines S S'' :=
+  fun i σ hi hσ => h' i σ (h i σ hi hσ) hσ
+
+theorem SortTable.Refines.nil (S : List SortSlot) : SortTable.Refines [] S := by
+  intro i σ h
+  simp at h
+
+theorem SortTable.Refines.cons {S S' : List SortSlot} (h : SortTable.Refines S S') (σ : SortSlot) :
+    SortTable.Refines (σ :: S) (σ :: S') := by
+  intro i τ hi hτ
+  cases i with
+  | zero => exact hi
+  | succ i => exact h i τ hi hτ
+
+theorem SortTable.Refines.cons_unobserved {S S' : List SortSlot} (h : SortTable.Refines S S')
+    (σ : SortSlot) : SortTable.Refines (.unobserved :: S) (σ :: S') := by
+  intro i τ hi hτ
+  cases i with
+  | zero => simp at hi; exact (hτ hi.symm).elim
+  | succ i => exact h i τ hi hτ
+
+theorem SortTable.Refines.append {S S' T T' : List SortSlot} (hS : SortTable.Refines S S')
+    (hl : S.length = S'.length) (hT : SortTable.Refines T T') : SortTable.Refines (S ++ T) (S' ++ T') := by
+  intro i σ hi hσ
+  by_cases hlt : i < S.length
+  · rw [List.getElem?_append_left hlt] at hi
+    rw [List.getElem?_append_left (hl ▸ hlt)]
+    exact hS i σ hi hσ
+  · have hle : S.length ≤ i := Nat.le_of_not_lt hlt
+    rw [List.getElem?_append_right hle] at hi
+    rw [List.getElem?_append_right (hl ▸ hle), ← hl]
+    exact hT _ σ hi hσ
+
+/-- 文脈の位置ごとに sort を保てば、文脈の sort の表は細かくなる。 -/
+theorem Ctx.sortTable_refines {Γ Δ : Ctx}
+    (h : ∀ (i : Nat) (a : Ty) (s : «Sort»), Γ[i]? = some (some a) → a.HasSort s →
+      ∃ b : Ty, Δ[i]? = some (some b) ∧ b.HasSort s) :
+    SortTable.Refines Γ.sortTable Δ.sortTable := by
+  intro i σ hi hσ
+  obtain ⟨a, s, ha, hs, rfl⟩ := Ctx.sortTable_fixed hi hσ
+  obtain ⟨b, hb, hbs⟩ := h i a s ha hs
+  rw [Ctx.sortTable_getElem? hb, Ty.sortSlot_of_sort hbs]
+
+theorem Term.SortsAs.mono {S S' : List SortSlot} (hS : SortTable.Refines S S') {t : Term} {s : «Sort»}
+    (h : t.SortsAs S s) : t.SortsAs S' s := by
+  cases t with
+  | var i => exact hS i (.fixed s) h (by simp)
+  | field r a | measure r a | neg a | scale r a => exact ⟨Term.SortsAs.mono hS h.1, h.2⟩
+  | add a b => exact ⟨Term.SortsAs.mono hS h.1, Term.SortsAs.mono hS h.2.1, h.2.2⟩
+  | app _ _ _ => exact h
+  | integer _ | character _ | float64 _ | float32 _ | decimal _ _ | boolean _
+  | unitValue | string _ | listValue _ | bytesValue _ | mapValue _ _ | setValue _
+  | dataValue _ _ | targetValue _ _ => exact h
+
+theorem Term.SlotIn.mono {S S' : List SortSlot} (hS : SortTable.Refines S S') {t : Term} {σ : SortSlot}
+    (h : t.SlotIn S σ) : t.SlotIn S' σ := by
+  cases σ with
+  | fixed s => exact Term.SortsAs.mono hS h
+  | tvar k =>
+    rcases h with ⟨i, rfl, hi⟩ | h
+    · exact .inl ⟨i, rfl, hS i _ hi (by simp)⟩
+    · exact .inr h
+  | unobserved => trivial
+
+/-- 行き先の表を細かくしても、置換は sort を保つ。 -/
+theorem ObservationEnv.SortPreserving.mono {ν : ObservationEnv} {S₀ S S' : List SortSlot}
+    (h : ν.SortPreserving S₀ S) (hS : SortTable.Refines S S') : ν.SortPreserving S₀ S' := by
+  intro i σ hi hσ
+  obtain ⟨u, hu, hs⟩ := h i σ hi hσ
+  exact ⟨u, hu, Term.SlotIn.mono hS hs⟩
+
+/-- 元の表を粗くしても、置換は sort を保つ。 -/
+theorem ObservationEnv.SortPreserving.anti {ν : ObservationEnv} {S₀ S₁ S : List SortSlot}
+    (h : ν.SortPreserving S₀ S) (hS : SortTable.Refines S₁ S₀) : ν.SortPreserving S₁ S :=
+  fun i σ hi hσ => h i σ (hS i σ hi hσ) hσ
+
+/-- 改名は、位置の sort を写す先で保てば sort を保つ。 -/
+theorem ObservationEnv.SortPreserving.renaming {S S' : List SortSlot} (ξ : Nat → Nat)
+    (h : ∀ i σ, S[i]? = some σ → σ ≠ .unobserved → S'[ξ i]? = some σ) :
+    ObservationEnv.SortPreserving (fun i => some (.var (ξ i))) S S' := by
+  intro i σ hi hσ
+  refine ⟨.var (ξ i), rfl, ?_⟩
+  have h' := h i σ hi hσ
+  cases σ with
+  | fixed s => exact h'
+  | tvar k => exact .inl ⟨ξ i, rfl, h'⟩
+  | unobserved => exact (hσ rfl).elim
+
+/-- 先頭に一つ足した表への、番号を一つずらす改名。 -/
+theorem ObservationEnv.SortPreserving.succ (S : List SortSlot) (σ : SortSlot) :
+    ObservationEnv.SortPreserving (fun i => some (.var (i+1))) S (σ :: S) :=
+  .renaming (· + 1) (fun _ _ hi _ => hi)
+
+/-- 先頭の変数を項で開き、残りの番号を一つ下げる置換。 -/
+theorem ObservationEnv.SortPreserving.ofCons {ν : ObservationEnv} {S : List SortSlot} {σ : SortSlot}
+    (h0 : σ ≠ .unobserved → ∃ u, ν 0 = some u ∧ u.SlotIn S σ)
+    (hs : ∀ j, ν (j+1) = some (.var j)) : ν.SortPreserving (σ :: S) S := by
+  intro i τ hi hτ
+  cases i with
+  | zero =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+    subst hi
+    exact h0 hτ
+  | succ j =>
+    refine ⟨.var j, hs j, ?_⟩
+    have hj : S[j]? = some τ := hi
+    cases τ with
+    | fixed s => exact hj
+    | tvar k => exact .inl ⟨j, rfl, hj⟩
+    | unobserved => exact (hτ rfl).elim
+
+/-- 束縛の下へ入る置換は、新しい位置の sort を保てば sort を保つ。 -/
+theorem ObservationEnv.SortPreserving.up {ν : ObservationEnv} {S S' : List SortSlot}
+    (h : ν.SortPreserving S S') (σ σ' : SortSlot) (hσ : σ ≠ .unobserved → σ' = σ) :
+    (upValues ν).SortPreserving (σ :: S) (σ' :: S') := by
+  intro i τ hi hτ
+  cases i with
+  | zero =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+    subst hi
+    refine ⟨.var 0, rfl, ?_⟩
+    have h0 : (σ' :: S')[0]? = some σ := by simp [hσ hτ]
+    cases σ with
+    | fixed s => exact h0
+    | tvar k => exact .inl ⟨0, rfl, h0⟩
+    | unobserved => exact (hτ rfl).elim
+  | succ i =>
+    obtain ⟨u, hu, hs⟩ := h i τ hi hτ
+    obtain ⟨u', hu', hs'⟩ := Term.slotIn_bind (.succ S' σ') hs hτ
+    exact ⟨u', by simp [upValues, hu, termBind, hu'], hs'⟩
 
 /-- 文脈の下で sort を持つ項は、文脈の sort の表の下でも同じ sort を持つ。 -/
 theorem Term.Shape.sortsAs {Γ : Ctx} {t : Term} {s : «Sort»} (h : t.Shape Γ s) :

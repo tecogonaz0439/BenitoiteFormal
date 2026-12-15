@@ -57,21 +57,21 @@ theorem comparison_reply (B : Builtins) (Ψ : StoreTy)
 
 /-- 真の枝は比較の型の事実を使い、入力二値の関係を読む。 -/
 theorem comparison_true {Φ : List Pred} {left right result : Term}
-    (h : Entails [] .empty [] Φ ((comparisonPredicate left right).open result))
-    (ht : Entails [] .empty [] Φ (boolCond result true)) : Entails [] .empty [] Φ (.le (termBind (fun | 0 => some result | j+1 => some (.var j)) left) (termBind (fun | 0 => some result | j+1 => some (.var j)) right)) := by
+    (h : Entails [] .empty S Φ ((comparisonPredicate left right).open result))
+    (ht : Entails [] .empty S Φ (boolCond result true)) : Entails [] .empty S Φ (.le (termBind (fun | 0 => some result | j+1 => some (.var j)) left) (termBind (fun | 0 => some result | j+1 => some (.var j)) right)) := by
   have h := Entails.and_left h
-  change Entails [] .empty [] Φ (.or (.and (boolCond result true) _) (.and (.not (boolCond result true)) _)) at h
+  change Entails [] .empty S Φ (.or (.and (boolCond result true) _) (.and (.not (boolCond result true)) _)) at h
   apply Entails.or_elim h
   · exact .and_right (.hyp List.mem_cons_self)
   · exact .false_elim (.not_elim (ht.weaken (by intro q hq; exact List.mem_cons_of_mem _ hq)) (.and_left (.hyp List.mem_cons_self)))
 
 /-- 同じconstructor式の観測を結果の精密契約から読む。 -/
 theorem comparison_whole_true {Φ : List Pred} {left right result : Term}
-    (h : Entails [] .empty [] Φ ((comparisonPredicate left right).open result))
-    (ht : Entails [] .empty [] Φ (boolCond result true)) :
-    Entails [] .empty [] Φ ((constructedComparison left right).open result) := by
+    (h : Entails [] .empty S Φ ((comparisonPredicate left right).open result))
+    (ht : Entails [] .empty S Φ (boolCond result true)) :
+    Entails [] .empty S Φ ((constructedComparison left right).open result) := by
   have h := Entails.and_right h
-  change Entails [] .empty [] Φ (.or (.not (boolCond result true)) _) at h
+  change Entails [] .empty S Φ (.or (.not (boolCond result true)) _) at h
   apply Entails.or_elim h
   · exact .false_elim (.not_elim (ht.weaken (by intro q hq; exact List.mem_cons_of_mem _ hq)) (.hyp List.mem_cons_self))
   · exact .hyp List.mem_cons_self
@@ -80,7 +80,7 @@ theorem comparison_whole_true {Φ : List Pred} {left right result : Term}
 theorem comparison_known {B Ψ Γ Φ value left right term}
     (typed : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ value (comparisonType left right))
     (observed : value.toTerm? = some term) :
-    Entails [] .empty [] (Γ.facts ++ Φ) ((comparisonPredicate left right).open term) := by
+    Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) ((comparisonPredicate left right).open term) := by
   apply Entails.and_intro
   · exact typed.facts observed _ (by simp [comparisonType,comparisonPredicate,Ty.assume,
       Ty.carrierFacts,Ty.core,Ty.refinementPredicates,Pred.conjuncts])

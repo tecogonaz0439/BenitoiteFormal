@@ -138,9 +138,9 @@ def boolCond (t : Term) (b : Bool) : Pred :=
 
 /-- 既存の条件の移しを、新しい一条件の下へ延長する。 -/
 theorem Entails.conditions_cons {Γ : Ctx} {Φ Ξ : List Pred} {p q : Pred}
-    (hf : ∀ r ∈ Φ, Entails [] .empty [] (Γ.facts ++ Ξ) r)
-    (hq : Entails [] .empty [] (Γ.facts ++ q :: Ξ) p) :
-    ∀ r ∈ p :: Φ, Entails [] .empty [] (Γ.facts ++ q :: Ξ) r := by
+    (hf : ∀ r ∈ Φ, Entails [] .empty Γ.sortTable (Γ.facts ++ Ξ) r)
+    (hq : Entails [] .empty Γ.sortTable (Γ.facts ++ q :: Ξ) p) :
+    ∀ r ∈ p :: Φ, Entails [] .empty Γ.sortTable (Γ.facts ++ q :: Ξ) r := by
   intro r hr
   rcases List.mem_cons.mp hr with rfl | hr
   · exact hq
@@ -267,7 +267,7 @@ mutual
         HasTypeVQ P B Ψ Q C Γ Φ v a.norm
     | V_Refine {Ψ Q C Γ Φ v a t p sort} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         Ty.HasSort a sort → v.toTerm? = some t → Pred.Sorted Γ (some a) p →
-        Pred.WF (Γ.length+1) p → Entails [] .empty [] (Γ.facts ++ Φ) (p.open t) →
+        Pred.WF (Γ.length+1) p → Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
         Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
         HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p)
 
@@ -577,7 +577,7 @@ theorem HasTypeVQ.refine_integer {P B store Q C Γ Φ v a t p}
     (h : HasTypeVQ P B store Q C Γ Φ v a) (hi : a.IntegerCarrier) (ht : v.toTerm? = some t)
     (hda : Ty.Declared P C Γ a) (hdp : Pred.Declared P C Γ (some a) p)
     (hs : Pred.Sorted Γ (some a) p) (hw : p.WF (Γ.length+1))
-    (he : Entails [] .empty [] (Γ.facts ++ Φ) (p.open t)) : HasTypeVQ P B store Q C Γ Φ v (.refined a p) :=
+    (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t)) : HasTypeVQ P B store Q C Γ Φ v (.refined a p) :=
   .V_Refine h hi ht hs hw he hda hdp
 
 theorem HasTypeVQ.convert {P B Ψ Q C Γ Φ v a b}

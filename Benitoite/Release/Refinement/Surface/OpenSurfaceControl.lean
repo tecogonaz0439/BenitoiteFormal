@@ -35,9 +35,9 @@ theorem le_core {D : Declarations} {P Γ Φ a b} (hR : D.Realizes P)
   | cons r rs => exact (h.sameTypes hR.types).instR (r :: rs)
 
 private theorem control_facts {Γ : Ctx} {a : Ty} {Ξ Φ : List Pred} (h : ∀ q ∈ Ξ,
-    Entails [] .empty [] ((Γ.extend a).facts ++ Φ) (q.shiftV 1 0)) (rs : List RangeExpr) :
-    ∀ q ∈ Ξ, Entails [] .empty [] (((rangeCtx rs Γ).extend (rangeTy rs a)).facts ++ Φ) (q.shiftV 1 0) := by
-  simpa only [← rangeCtx_extend, rangeCtx_facts] using h
+    Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ Φ) (q.shiftV 1 0)) (rs : List RangeExpr) :
+    ∀ q ∈ Ξ, Entails [] .empty ((rangeCtx rs Γ).extend (rangeTy rs a)).sortTable (((rangeCtx rs Γ).extend (rangeTy rs a)).facts ++ Φ) (q.shiftV 1 0) := by
+  simpa only [← rangeCtx_extend, rangeCtx_facts, Ctx.sortTable_rangeCtx] using h
 
 theorem ite_instR (m n : Comp) (rs : List RangeExpr) :
     (Comp.ite (.var 0) m n).instR rs = .ite (.var 0) (m.instR rs) (n.instR rs) := by cases rs <;> rfl
@@ -45,7 +45,7 @@ theorem ite_instR (m n : Comp) (rs : List RangeExpr) :
 theorem block_shift_core {P B op Q Δ C Γ Φ R p body a ε}
     (hA : Builtins.ValueAssumptions P B) (h : BlockCore P B op Q Δ C Γ Φ R p body a ε rs)
     {t : Ty} {Ξ : List Pred} (hf : ∀ q ∈ Φ,
-      Entails [] .empty [] ((Γ.extend t).facts ++ Ξ) (q.shiftV 1 0)) :
+      Entails [] .empty (Γ.extend t).sortTable ((Γ.extend t).facts ++ Ξ) (q.shiftV 1 0)) :
     HasTypeCQ P B StoreTy.empty Q C ((rangeCtx rs Γ).extend (rangeTy rs t)) Ξ
       ((R.map (rangeTy rs)).map (Ty.shiftV 1 0))
       (((desugarBlock op p body).rename (· + 1)).instR rs)
@@ -60,8 +60,8 @@ theorem if_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes no a b �
     (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
     (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hfy : ∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
-    (hfn : ∀ q ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hfy : ∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hfn : ∀ q ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hy : BlockCore P B op Q Δ C Γ Φy R p yes b ε σ.val)
     (hn : BlockCore P B op Q Δ C Γ Φn R p no b ε σ.val)
     (hb : Ty.Declared D.core C Γ b) :
@@ -82,8 +82,8 @@ theorem elseIf_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes no a
     (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
     (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hfy : ∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
-    (hfn : ∀ q ∈ Φn, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hfy : ∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hfn : ∀ q ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hy : BlockCore P B op Q Δ C Γ Φy R p yes b ε σ.val)
     (hn : ExprCore P B op Q Δ C Γ Φn R p no b ε σ.val)
     (hb : Ty.Declared D.core C Γ b) :
@@ -97,7 +97,7 @@ theorem ifOnly_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes a Φ
     (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
     (ho : Ordinary a)
     (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
-    (hfy : ∀ q ∈ Φy, Entails [] .empty [] ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
+    (hfy : ∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hy : BlockCore P B op Q Δ C Γ Φy R p yes (.base .unit) ε σ.val) :
     ExprCore P B op Q Δ C Γ Φ R p (.ifOnly cond yes) (.base .unit) ε σ.val := by
   have hu : rangeTy σ.val (.base .unit) = .base .unit := by cases σ.val <;> rfl

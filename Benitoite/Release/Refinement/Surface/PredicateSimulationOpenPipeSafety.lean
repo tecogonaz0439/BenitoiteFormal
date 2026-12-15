@@ -238,7 +238,7 @@ macro "open_predicate_safety_case" outer:term : tactic => do
       | apply $lemma6:ident; assumption
 ))
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1600000 in
 mutual
   /-- 型導出の全ての実行する子について、非関数の内部呼出しへのパイプを除く。 -/
   theorem HasTypeQ.predicate_pipe_safe {D B ks op Q Δ C Γ Φ R position expression a ε}

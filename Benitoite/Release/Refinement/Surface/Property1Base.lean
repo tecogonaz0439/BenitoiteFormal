@@ -471,7 +471,7 @@ theorem typedImages_bindValues {Γ : Ctx} {Φ : List Pred} {as : List Ty} {vs : 
 theorem transport_of_typedImages {Γ Δ : Ctx} {Ξ Φ : List Pred} {σ : Nat → Val}
     (h : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → Ordinary a →
       HasTypeVQ P B StoreTy.empty Q C Δ Ξ (σ i) (substTyValues σ a))
-    (hf : ∀ p ∈ Φ, Entails [] .empty [] (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := by
   have hvalues : Term.ImagesSorted Γ Δ (valEnv σ).values := by
     intro i a sort hi ha
@@ -486,7 +486,7 @@ theorem transport_of_typedImages {Γ Δ : Ctx} {Ξ Φ : List Pred} {σ : Nat →
     have ht := h i a hi (Ty.assume_ordinary hq)
     have he := ht.assume_optional (predBind (upValues (valEnv σ).values) q)
       (Ty.assume_bind a (valEnv σ) (by intro i; simp [valEnv, Ordinary, Ty.core]) q hq)
-    change Entails [] .empty [] _ (predBind (valEnv σ).values (q.openOptional (some (.var i))))
+    change Entails [] .empty _ _ (predBind (valEnv σ).values (q.openOptional (some (.var i))))
     rw [predBind_open_optional]
     exact he
   · exact hf p hp

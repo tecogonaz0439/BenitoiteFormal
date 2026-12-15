@@ -43,7 +43,7 @@ theorem shift_arm {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {L : LocalCtx} {m 
   have hm0 : FullShiftMap 1 0 Γ (Γ.extend a) := by
     simpa only [bindParams_single, List.length_cons, List.length_nil, Nat.zero_add] using FullShiftMap.outer Γ [a]
   have hm := hm0.underParams δ
-  have hf0 : ∀ q ∈ Φ, Entails [] .empty [] ((Γ.extend a).facts ++ Φ.map Pred.lift) (q.shiftV 1 0) := by
+  have hf0 : ∀ q ∈ Φ, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ Φ.map Pred.lift) (q.shiftV 1 0) := by
     simpa using facts_lift Γ Φ a []
   have hf := ShiftMap.conditions_params hm0.values hf0 δ
   have hh := h.shift_values hA storeEmpty_wf (StoreTy.Extends.refl _) hm

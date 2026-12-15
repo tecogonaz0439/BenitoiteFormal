@@ -366,11 +366,11 @@ private theorem equal_chain_checked : CertificateKernel.check equal_chain_premis
 
 
 private theorem upper_entails {Ξ : List Pred} (map filter : Bool) (original xs ys output : Term)
-    (build : Entails [] .empty [] Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.length ys)))
-    (mapped : Entails [] .empty [] Ξ (if filter then .le (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)
+    (build : Entails [] .empty S Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.length ys)))
+    (mapped : Entails [] .empty S Ξ (if filter then .le (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)
       else .eq (StandardCollectionPrecision.length ys) (StandardCollectionPrecision.length xs)))
-    (projected : Entails [] .empty [] Ξ (.eq (StandardCollectionPrecision.length xs) (StandardCollectionPrecision.size map original))) :
-    Entails [] .empty [] Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.size map original)) := by
+    (projected : Entails [] .empty S Ξ (.eq (StandardCollectionPrecision.length xs) (StandardCollectionPrecision.size map original))) :
+    Entails [] .empty S Ξ (.le (StandardCollectionPrecision.size map output) (StandardCollectionPrecision.size map original)) := by
   let ν : ObservationEnv := fun i => if i=0 then some (StandardCollectionPrecision.size map output)
     else if i=1 then some (StandardCollectionPrecision.length ys)
     else if i=2 then some (StandardCollectionPrecision.length xs) else some (StandardCollectionPrecision.size map original)
@@ -379,7 +379,7 @@ private theorem upper_entails {Ξ : List Pred} (map filter : Bool) (original xs 
   · exact Entails.checkedAt ν (.nil _ _) (.empty _ _) upper_filter_checked (.and_intro build (.and_intro mapped projected))
 
 private theorem equal_entails {Ξ : List Pred} (a b c : Term)
-    (first : Entails [] .empty [] Ξ (.eq a b)) (second : Entails [] .empty [] Ξ (.eq b c)) : Entails [] .empty [] Ξ (.eq a c) := by
+    (first : Entails [] .empty S Ξ (.eq a b)) (second : Entails [] .empty S Ξ (.eq b c)) : Entails [] .empty S Ξ (.eq a c) := by
   exact Entails.checkedAt (fun i => if i=0 then some a else if i=1 then some b else some c) (.nil _ _) (.empty _ _)
     equal_chain_checked (.and_intro first second)
 

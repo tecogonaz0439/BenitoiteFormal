@@ -50,6 +50,36 @@ theorem Entails.checked {L A S Ξ p q c} (hc : CertificateKernel.check p q c = t
     (Entails.checkedAt (S₀ := S) (A₀ := A) (fun i => some (.var i)) (.id S) (.id A) hc
       (by simpa only [predBind_id] using hp))
 
+/-- 導出の sort の表を細かくする。 -/
+theorem Entails.refine {L A S S' Ξ p} (h : Entails L A S Ξ p) (hS : SortTable.Refines S S') :
+    Entails L A S' Ξ p := by
+  induction h with
+  | hyp h => exact .hyp h
+  | truth => exact .truth
+  | false_elim _ ih => exact .false_elim ih
+  | and_intro _ _ ih₁ ih₂ => exact .and_intro ih₁ ih₂
+  | and_left _ ih => exact .and_left ih
+  | and_right _ ih => exact .and_right ih
+  | or_left _ ih => exact .or_left ih
+  | or_right _ ih => exact .or_right ih
+  | or_elim _ _ _ ih₀ ih₁ ih₂ => exact .or_elim ih₀ ih₁ ih₂
+  | not_intro _ ih => exact .not_intro ih
+  | not_elim _ _ ih₁ ih₂ => exact .not_elim ih₁ ih₂
+  | not_not_elim _ ih => exact .not_not_elim ih
+  | eq_refl => exact .eq_refl
+  | le_refl => exact .le_refl
+  | integer_eq h => exact .integer_eq h
+  | integer_le h => exact .integer_le h
+  | integer_lt h => exact .integer_lt h
+  | closed hw hs he => exact .closed hw hs he
+  | measured ha hb oa ob => exact .measured ha hb oa ob
+  | fieldAtom atom _ _ ih₁ ih₂ => exact .fieldAtom atom ih₁ ih₂
+  | checkedAt ν hs hl hc _ ih => exact .checkedAt ν (hs.mono hS) hl hc ih
+
+/-- sort の表が空の導出は、どの sort の表の導出でもある。 -/
+theorem Entails.ofNil {L A S Ξ p} (h : Entails L A [] Ξ p) : Entails L A S Ξ p :=
+  h.refine (.nil S)
+
 /-- 閉じた計算の成功から、仮定を使わず導く。 -/
 theorem Entails.ground {L A S} {p : Pred} (hw : p.WF 0) (hs : p.Sorted [] none)
     (he : p.evalClosed = some true) : Entails L A S [] p := .closed hw hs he

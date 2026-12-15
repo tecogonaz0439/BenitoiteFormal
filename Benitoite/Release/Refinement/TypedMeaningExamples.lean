@@ -22,7 +22,7 @@ theorem typed_entries {P : Program} {B Ψ a v} (valid : P.VarianceValid)
       ValueMeaning P (fun _ => none) a.norm v :=
   ⟨typed_value_meaning_closed valid typed, inhabits_of_typed valid typed,
     inhabits_of_typed_raw valid typed,
-    valueMeaning_sub (Γ := []) (Φ := []) valid (.convert (Ty.norm_idem a).symm) (by simp [Ctx.facts])
+    valueMeaning_sub (Γ := []) (Φ := []) valid (.convert (Ty.norm_idem a).symm) (by simp [Ctx.facts]) (by simp)
       (typed_value_meaning_closed valid typed)⟩
 
 theorem month_entries (P : Program) (B : Builtins) (Ψ : StoreTy) (valid : P.VarianceValid) :

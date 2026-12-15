@@ -75,6 +75,21 @@ end
 noncomputable def Ctx.rawMapRanges (Γ : Ctx) (ρ : Nat → RangeIx) : Ctx :=
   Γ.map (Option.map (Ty.rawMapRanges ρ))
 
+theorem Ty.sort?_rawMapRanges (ρ : Nat → RangeIx) (a : Ty) : (a.rawMapRanges ρ).sort? = a.sort? := by
+  cases a <;> simp only [Ty.rawMapRanges, Ty.sort?]
+  case refined a p => exact Ty.sort?_rawMapRanges ρ a
+
+@[simp] theorem Ty.sortSlot_rawMapRanges (ρ : Nat → RangeIx) (a : Ty) :
+    (a.rawMapRanges ρ).sortSlot = a.sortSlot := by
+  simp only [Ty.sortSlot, Ty.sort?_rawMapRanges]
+
+@[simp] theorem Ctx.sortTable_rawMapRanges (Γ : Ctx) (ρ : Nat → RangeIx) :
+    (Γ.rawMapRanges ρ).sortTable = Γ.sortTable := by
+  induction Γ with
+  | nil => rfl
+  | cons a Γ ih =>
+    cases a <;> simp_all [Ctx.rawMapRanges, Ctx.sortTable]
+
 theorem Ctx.rawMapRanges_extend (Γ : Ctx) (a : Ty) (ρ : Nat → RangeIx) :
     (Γ.extend a).rawMapRanges ρ = (Γ.rawMapRanges ρ).extend (a.rawMapRanges ρ) := by
   simp only [Ctx.extend, Ctx.rawMapRanges, List.map_cons, List.map_map, Option.map_some,

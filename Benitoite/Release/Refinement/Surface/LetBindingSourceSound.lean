@@ -86,7 +86,7 @@ theorem relation_declared {P C Γ cs a e p v u sort} (h : relation? cs a e = som
     (by exact ⟨a.shiftV 1 0,rfl,((Ty.hasSort_shiftV a 1 0 sort).mpr hs).ordinary⟩) hd constructors
 
 theorem relation_entails {cs a e p v u} (h : relation? cs a e = some p)
-    (hv : e.valueOf? = some v) (hu : v.toTerm? = some u) (Φ : List Pred) : Entails [] .empty [] Φ (p.open u) := by
+    (hv : e.valueOf? = some v) (hu : v.toTerm? = some u) (Φ : List Pred) : Entails [] .empty S Φ (p.open u) := by
   obtain ⟨v',u',sort,hv',hu',hs,hp⟩ := relation_spec h
   have hveq : v' = v := Option.some.inj (hv'.symm.trans hv)
   subst v'

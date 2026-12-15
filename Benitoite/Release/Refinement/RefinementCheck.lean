@@ -44,7 +44,7 @@ theorem accepted_typed {P B Ψ v a} (ha : Ty.Annotation P [] [] a)
     cases hsort : a.sort? with
     | none =>
       have he : p.closedTrue = true := by simpa only [hsort] using hh.2
-      exact .V_Sub typed (.introduce ha.sorted.2 ((Pred.closedTrue_entails he).2.2.weaken (by simp)))
+      exact .V_Sub typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
         ha.wf ha.sorted ha.declared
     | some s =>
       cases ht : v.toTerm? with

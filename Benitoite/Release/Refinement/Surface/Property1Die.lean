@@ -33,7 +33,7 @@ theorem string_shiftV (k c : Nat) : Ty.shiftV k c (.base .string) = .base .strin
 /-- 説明の計算を、失敗側の k 個の束縛の下へ移す。説明は純粋で戻り値型を使わないので、任意の効果と戻り値型で読める。 -/
 theorem message_shift {Γ Γ' Φ Φ' L m k} (hA : Builtins.ValueAssumptions P B)
     (h : HasTypeCQ P B StoreTy.empty Q C (hideConts Γ) Φ none m (.base .string) Eff.empty L)
-    (hm : ShiftMap k 0 Γ Γ') (hf : ∀ q ∈ Φ, Entails [] .empty [] (Γ'.facts ++ Φ') (q.shiftV k 0)) (R' : Option Ty) (ε' : Eff) :
+    (hm : ShiftMap k 0 Γ Γ') (hf : ∀ q ∈ Φ, Entails [] .empty Γ'.sortTable (Γ'.facts ++ Φ') (q.shiftV k 0)) (R' : Option Ty) (ε' : Eff) :
     HasTypeCQ P B StoreTy.empty Q C Γ' Φ' R' (m.rename (· + k)) (.base .string) ε' (localExtend k L) := by
   have hh := h.shift_values hA storeEmpty_wf (StoreTy.Extends.refl _) (ShiftMap.fromHidden hm) (LocalCtx.Shift.outer k L) hf
   simp only [shiftIndex_add, string_shiftV] at hh
@@ -43,7 +43,7 @@ theorem message_shift {Γ Γ' Φ Φ' L m k} (hA : Builtins.ValueAssumptions P B)
 
 /-- 外側の事実の列は、外側の文脈を引数で延ばした文脈で導ける。 -/
 theorem facts_under (Γ : Ctx) (Φ : List Pred) (as : List Ty) :
-    ∀ q ∈ Φ, Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ) (q.shiftV as.length 0) := by
+    ∀ q ∈ Φ, Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ) (q.shiftV as.length 0) := by
   intro q hq
   exact Entails.under_params (Γ := Γ) (Φ := Φ) (Entails.hyp (List.mem_append_right _ hq)) as
 

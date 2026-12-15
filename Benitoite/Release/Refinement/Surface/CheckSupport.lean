@@ -126,7 +126,7 @@ def factsEntailedAt (Γ : Ctx) (limit : Nat) (premise goals : List Pred)
   factsEntailed limit premise goals (prepareFacts Γ premise goals certificates)
 
 theorem factsEntailed_sound {limit premise goals cs} (h : factsEntailed limit premise goals cs = true) :
-    ∀ p ∈ goals, Entails [] .empty [] premise p := by
+    ∀ p ∈ goals, Entails [] .empty S premise p := by
   induction cs generalizing goals with
   | nil =>
     have he : goals = [] := by simpa only [factsEntailed, decide_eq_true_eq] using h

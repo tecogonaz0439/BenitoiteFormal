@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.EqProofTransport
 /-! # 検査済みの有限証明書から構文の導出への接続 -/
 namespace Benitoite.Release.Refinement
 
-private theorem premise_entails (Φ : List Pred) : Entails [] .empty [] Φ (Pred.ofConjuncts Φ) := by
+private theorem premise_entails (Φ : List Pred) : Entails [] .empty S Φ (Pred.ofConjuncts Φ) := by
   apply Entails.of_conjuncts
   intro p hp
   rw [Pred.conjuncts_ofConjuncts_flat] at hp
@@ -14,7 +14,7 @@ private theorem premise_entails (Φ : List Pred) : Entails [] .empty [] Φ (Pred
 private theorem substitute_atomic {Φ : List Pred} {p : Pred} {t u : Term} {eq : EqProof}
     {mode : EqualityMode} (ha : (p.open t).conjuncts = [p.open t])
     (he : eq.checkRaw Φ mode t u = true) (hr : rewritePosition p mode = true)
-    (source : Entails [] .empty [] Φ (p.open t)) : Entails [] .empty [] Φ (p.open u) := by
+    (source : Entails [] .empty S Φ (p.open t)) : Entails [] .empty S Φ (p.open u) := by
   let premise := Pred.and (Pred.ofConjuncts Φ) (p.open t)
   have hm (a b : Term) (h : Pred.eq a b ∈ Φ) : Pred.eq a b ∈ premise.conjuncts := by
     apply List.mem_append_left
@@ -35,8 +35,8 @@ private theorem substitute_atomic {Φ : List Pred} {p : Pred} {t u : Term} {eq :
 
 theorem EqProof.substitute_entails {Φ : List Pred} {p : Pred} {t u : Term} {eq : EqProof}
     {mode : EqualityMode} (he : eq.checkRaw Φ mode t u = true)
-    (hr : rewritePosition p mode = true) (source : Entails [] .empty [] Φ (p.open t)) :
-    Entails [] .empty [] Φ (p.open u) := by
+    (hr : rewritePosition p mode = true) (source : Entails [] .empty S Φ (p.open t)) :
+    Entails [] .empty S Φ (p.open u) := by
   cases mode with
   | structural =>
     have htu := EqProof.structural_sound he
@@ -63,7 +63,7 @@ private theorem flatMap_conjuncts_eq (fs : List Pred)
     simp only [List.flatMap_cons, hf, List.singleton_append, ih htail]
 
 theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
-    (h : l.checkRaw Φ = true) : Entails [] .empty [] Φ l.predicate := by
+    (h : l.checkRaw Φ = true) : Entails [] .empty S Φ l.predicate := by
   by_cases hn : ∃ s cs i p, l.lemma = .valueSlotTransfer s cs i p
   · obtain ⟨s,cs,i,p,hl⟩ := hn
     have flat (q : Pred) :
@@ -132,12 +132,12 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
         exact Entails.checked hc .truth
 
 theorem Certificate.refutation_entails {Φ : List Pred} {goal : Pred} {c : Certificate}
-    (h : CertificateKernel.check (Pred.ofConjuncts Φ) goal c = true) : Entails [] .empty [] Φ goal := by
+    (h : CertificateKernel.check (Pred.ofConjuncts Φ) goal c = true) : Entails [] .empty S Φ goal := by
   apply Entails.checked h
   exact premise_entails Φ
 
 theorem Certificate.sound {Φ : List Pred} {goal : Pred} {c : Certificate}
-    (h : c.check Φ goal = true) : Entails [] .empty [] Φ goal := by
+    (h : c.check Φ goal = true) : Entails [] .empty S Φ goal := by
   induction c generalizing Φ goal with
   | use i =>
     unfold check at h

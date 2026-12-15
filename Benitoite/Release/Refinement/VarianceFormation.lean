@@ -7,6 +7,11 @@ structure SortMap (Γ Δ : Ctx) : Prop where
   lookup : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → ∃ b, Δ[i]? = some (some b) ∧
     (∀ s, a.HasSort s → b.HasSort s) ∧ (Ordinary a → Ordinary b)
 
+theorem SortMap.sortTable {Γ Δ} (h : SortMap Γ Δ) : SortTable.Refines Γ.sortTable Δ.sortTable :=
+  Ctx.sortTable_refines fun i a s hi hs => by
+    obtain ⟨b, hb, hbs, _⟩ := h.lookup i a hi
+    exact ⟨b, hb, hbs s hs⟩
+
 theorem SortMap.values {Γ Δ} (h : SortMap Γ Δ) :
     Term.ImagesSorted Γ Δ (fun i => some (.var i)) := by
   intro i a s hi hs

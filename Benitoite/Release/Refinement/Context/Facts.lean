@@ -123,18 +123,22 @@ theorem FactsWF.extendNone {P C Γ Φ} (h : FactsWF P C Γ Φ) :
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
   exact Pred.WellFormed.shift (ShiftMap.outerValue Γ none) (h q hq)
 
-theorem Ctx.facts_entails_extend {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) (a : Ty) :
-    Entails [] .empty [] ((Γ.extend a).facts ++ Φ.map Pred.lift) p.lift := by
-  apply (h.bind (fun i => some (.var (i+1)))).weaken
+theorem Ctx.facts_entails_extend {Γ : Ctx} {Φ : List Pred} {p : Pred}
+    (h : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) p) (a : Ty) :
+    Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ Φ.map Pred.lift) p.lift := by
+  rw [Ctx.sortTable_extend]
+  apply (h.liftS a.sortSlot).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
   rcases List.mem_append.mp hr with hr | hr
   · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r, hr, rfl⟩))
   · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
 
-theorem Ctx.facts_entails_extendNone {Γ : Ctx} {Φ : List Pred} {p : Pred} (h : Entails [] .empty [] (Γ.facts ++ Φ) p) :
-    Entails [] .empty [] (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
-  apply (h.bind (fun i => some (.var (i+1)))).weaken
+theorem Ctx.facts_entails_extendNone {Γ : Ctx} {Φ : List Pred} {p : Pred}
+    (h : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails [] .empty Γ.extendNone.sortTable (Γ.extendNone.facts ++ Φ.map Pred.lift) p.lift := by
+  rw [Ctx.sortTable_extendNone]
+  apply (h.liftS .unobserved).weaken
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
   rcases List.mem_append.mp hr with hr | hr

@@ -42,7 +42,7 @@ mutual
     | .tapp => exact .tapp
     | .ctor => exact .ctor
     | .external => exact .external
-    | .scoped _ => exact .scoped
+    | .scoped _ _ => exact .scoped
     | .pathBases => exact .pathBases
     | .scopePattern => exact .scopePattern
     | .checked => exact .checked

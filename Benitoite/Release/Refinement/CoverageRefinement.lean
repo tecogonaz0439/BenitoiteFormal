@@ -27,14 +27,35 @@ theorem ValueMeaning.refined_iff {P η a p v} :
       · exact ha q (by simpa only [Ty.predicates_norm] using hq)
       · exact (p.interpret_conjuncts _).mp hp q hq
 
+/-- 意味を持つ値を位置 0 に置いた環境は、その型を位置 0 に足した文脈の sort の表に合う。 -/
+theorem ValueMeaning.selfModel_wellSorted {P η a v} {Γ : Ctx} (h : ValueMeaning P η a v)
+    (hη : η.WellSorted ι Γ.sortTable) : (selfModel η v).WellSorted ι (Ctx.sortTable (some a :: Γ)) := by
+  intro i σ s hi hr
+  cases i with
+  | zero =>
+    simp only [Ctx.sortTable_cons_some, List.getElem?_cons_zero, Option.some.injEq] at hi
+    subst hi
+    unfold Ty.sortSlot at hr
+    cases hs : a.sort? with
+    | none => simp [hs, SortSlot.resolve] at hr
+    | some s' =>
+      simp only [hs, SortSlot.resolve, Option.some.injEq] at hr
+      subst hr
+      exact h.selfSorted hs
+  | succ i =>
+    simp only [Ctx.sortTable_cons_some, List.getElem?_cons_succ] at hi
+    exact hη i σ s hi hr
+
 /-- refine の帰納段。carrier の移送は基底の帰納仮定から受ける。 -/
 theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
     {a b : Ty} {p q : Pred} {η : ObservationEnvModel} {v : Val}
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
-    (entails : Entails [] .empty [] (p :: assumptions Γ Φ a) q) : ValueMeaning P η (.refined b q) v := by
+    (sorted : η.WellSorted SymbolModel.empty Γ.sortTable)
+    (entails : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
+    ValueMeaning P η (.refined b q) v := by
   obtain ⟨ha,hp⟩ := ValueMeaning.refined_iff.mp source
-  have hq := entails.sound_nil (selfModel η v) (by
+  have hq := entails.sound_sorted (selfModel η v) (ha.selfModel_wellSorted sorted) (by
     intro r hr
     rcases List.mem_cons.mp hr with rfl | hr
     · exact hp
@@ -48,13 +69,14 @@ theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
 theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (typed : HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p))
     (sub : Ty.LeQ P Γ Φ a b) (ps : p.Sorted Γ (some a)) (qs : q.Sorted Γ (some b))
-    (entails : Entails [] .empty [] (p :: assumptions Γ Φ a) q)
+    (entails : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q)
     (annotation : Ty.Annotation P C Γ (.refined b q))
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
-    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true) :
+    (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
+    (sorted : η.WellSorted SymbolModel.empty Γ.sortTable) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.refined b q) ∧ ValueMeaning P η (.refined b q) v :=
   ⟨.V_Sub typed (.refine sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
-    valueMeaning_refine source base facts entails⟩
+    valueMeaning_refine source base facts sorted entails⟩
 
 def monthPredicate : Pred := .and (.le (.integer 1) (.var 0)) (.le (.var 0) (.integer 12))
 def monthType : Ty := .refined (.base .integer) monthPredicate
@@ -210,7 +232,7 @@ theorem HasTypeVQ.nonempty_from_entails {P B Ψ Q C Γ Φ T v t}
     (ha : Ty.Annotation P C Γ (.list T))
     (hp : nonemptyPredicate.Sorted Γ (some (.list T)))
     (hd : nonemptyPredicate.Declared P C Γ (some (.list T)))
-    (he : Entails [] .empty [] (Γ.facts ++ Φ) (nonemptyPredicate.open t)) :
+    (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (nonemptyPredicate.open t)) :
     HasTypeVQ P B Ψ Q C Γ Φ v (nonemptyType T) ∧ Exhaustive P (nonemptyType T) [headRestPattern] :=
   ⟨.V_Refine hv rfl ht hp (Pred.wf_of_sorted hp) he ha.declared hd,nonempty_exhaustive P T⟩
 

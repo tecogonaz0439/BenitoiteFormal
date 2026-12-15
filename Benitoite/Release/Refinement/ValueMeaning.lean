@@ -37,14 +37,15 @@ mutual
     | reference {a v} : ValueShapeMeaning P η (.reference a) v
     | lazy {a v} : ValueShapeMeaning P η (.lazy a) v
     | cont {b t e v} : ValueShapeMeaning P η (.cont b t e) v
-    | map {a b v} : ValueShapeMeaning P η (.map a b) v
-    | set {a v} : ValueShapeMeaning P η (.set a) v
-    | bytes {v} : ValueShapeMeaning P η .bytes v
+    | map {a b ks vs} : ValueShapeMeaning P η (.map a b) (.mapV ks vs)
+    | set {a vs} : ValueShapeMeaning P η (.set a) (.setV vs)
+    | bytes {bs} : ValueShapeMeaning P η .bytes (.bytesV bs)
     | dict {cl a v} : ValueShapeMeaning P η (.dict cl a) v
     | tapp {i as v} : ValueShapeMeaning P η (.tapp i as) v
     | ctor {c v} : ValueShapeMeaning P η (.ctor c) v
     | external {id ts v} : ValueShapeMeaning P η (.external id ts) v
-    | scoped {o k ix v} : ScopedValue ix v → ValueShapeMeaning P η (.scoped o k ix) v
+    | scoped {o k ix v} : ScopedValue ix v →
+        (∃ ob, selfObservation v = some ob ∧ ob.sort = .target k) → ValueShapeMeaning P η (.scoped o k ix) v
     | pathBases {v} : ValueShapeMeaning P η .pathBases v
     | scopePattern {k v} : ValueShapeMeaning P η (.scopePattern k) v
     | checked {o r t} : ValueShapeMeaning P η (.opaque o (.fixed r)) (.checked t)
@@ -85,31 +86,85 @@ theorem ScopedValue.forget {ix v} (P : Program) (η : ObservationEnvModel) (o : 
   cases h <;> first | exact .checked | exact .checkedRequest | exact .checkedAtOpaque
 
 theorem ValueShapeMeaning.scoped_inv {P η a v} (h : ValueShapeMeaning P η a v) :
-    ∀ o k ix, a = .scoped o k ix → ScopedValue ix v := by
+    ∀ o k ix, a = .scoped o k ix →
+      ScopedValue ix v ∧ ∃ ob, selfObservation v = some ob ∧ ob.sort = .target k := by
   match h with
-  | .scoped hs => intro o k ix he; cases he; exact hs
+  | .scoped hs hk => intro o k ix he; cases he; exact ⟨hs, hk⟩
   | .const (c := c) => intro o k ix he; cases c <;> cases he
   | .con .. | .atError .. | .list .. | .fn | .dependentFn | .tvar | .reference | .lazy | .cont |
     .map | .set | .bytes | .dict | .tapp | .ctor | .external | .pathBases | .scopePattern |
     .checked | .checkedRequest | .checkedAtOpaque => intro o k ix he; cases he
 
-theorem ValueMeaning.of_scoped {P η o k ix v} (h : ScopedValue ix v) :
-    ValueMeaning P η (.scoped o k ix) v := .mk (.scoped h) (by intro p hp; cases hp) (by intro p hp; cases hp)
+theorem ValueMeaning.of_scoped {P η o k ix v} (h : ScopedValue ix v)
+    (hk : ∃ ob, selfObservation v = some ob ∧ ob.sort = .target k) :
+    ValueMeaning P η (.scoped o k ix) v := .mk (.scoped h hk) (by intro p hp; cases hp) (by intro p hp; cases hp)
 
 theorem ValueMeaning.scoped_inv {P η o k ix v} (h : ValueMeaning P η (.scoped o k ix) v) :
-    ScopedValue ix v := by
+    ScopedValue ix v ∧ ∃ ob, selfObservation v = some ob ∧ ob.sort = .target k := by
   cases h with
   | mk hs _ _ => exact hs.scoped_inv o k ix rfl
 
 /-- 範囲を広げる部分型は、成功値の形を保つ。 -/
 theorem ValueMeaning.scoped_covers {P η o k inner outer v}
     (hc : RangeIx.Covers outer inner) (h : ValueMeaning P η (.scoped o k inner) v) :
-    ValueMeaning P η (.scoped o k outer) v := .of_scoped (h.scoped_inv.covers hc)
+    ValueMeaning P η (.scoped o k outer) v := .of_scoped (h.scoped_inv.1.covers hc) h.scoped_inv.2
 
 /-- scoped から opaque への部分型は、同じ添字の成功値の意味を持つ。 -/
 theorem ValueMeaning.scoped_forget {P η o k ix v}
     (h : ValueMeaning P η (.scoped o k ix) v) : ValueMeaning P η (.opaque o ix) v :=
-  .mk (h.scoped_inv.forget P η o) (by intro p hp; cases hp) (by intro p hp; cases hp)
+  .mk (h.scoped_inv.1.forget P η o) (by intro p hp; cases hp) (by intro p hp; cases hp)
+
+/-- 対象の値の観測は、対象の値である。 -/
+@[simp] theorem selfObservation_checked (t : Scope.Domain.Target) :
+    selfObservation (.checked t) = some (.targetValue none t) := by
+  simp [selfObservation, Val.toTerm?, Term.observe]
+@[simp] theorem selfObservation_checkedRequest (t : Scope.Domain.Target) (req : Val) :
+    selfObservation (.checkedRequest t req) = some (.targetValue none t) := by
+  simp [selfObservation, Val.toTerm?, Term.observe]
+@[simp] theorem selfObservation_checkedAt (r snapshot) (t : Scope.Domain.Target) (req) :
+    selfObservation (.checkedAt r snapshot t req) = some (.targetValue snapshot t) := by
+  simp [selfObservation, Val.toTerm?, Term.observe]
+
+/-- map の形の値の意味は、map の値である。 -/
+theorem ValueShapeMeaning.map_inv {P η a b v} (h : ValueShapeMeaning P η (.map a b) v) :
+    ∃ ks vs, v = .mapV ks vs := by
+  generalize he : Ty.map a b = t at h
+  match h with
+  | .map => exact ⟨_, _, rfl⟩
+  | .const (c := c) => cases c <;> cases he
+  | .con .. | .atError .. | .list .. | .fn | .dependentFn | .tvar | .reference | .lazy | .cont | .set |
+    .bytes | .dict | .tapp | .ctor | .external | .scoped .. | .pathBases | .scopePattern |
+    .checked | .checkedRequest | .checkedAtOpaque => cases he
+
+private theorem Ty.sort?_norm_core (a : Ty) : a.norm.core.sort? = a.sort? := by
+  rw [Ty.sort?_core]
+  cases a <;> simp only [Ty.norm, Ty.sort?]
+  case refined a p =>
+    rw [←Ty.sort?_core, Ty.core_refineNorm, Ty.sort?_core]
+    exact (Ty.sort?_core _).symm.trans (Ty.sort?_norm_core a)
+  case dependentFn t => unfold Ty.foldFn; split <;> rfl
+
+/-- 形の合う値の観測は、型の sort を持つ。 -/
+theorem ValueShapeMeaning.selfSorted {P η a v} (h : ValueShapeMeaning P η a v) {s : «Sort»}
+    (hs : a.sort? = some s) : ∃ o, selfObservation v = some o ∧ o.sort = s := by
+  match h, hs with
+  | .const (c := c), hs =>
+    cases c <;> simp_all [Const.type, Ty.sort?, selfObservation, Val.toTerm?, Term.observe, Observation.sort]
+  | .scoped _ hk, hs =>
+    simp only [Ty.sort?, Option.some.injEq] at hs; subst hs; exact hk
+  | .atError _, hs =>
+    simp_all [atErrorType, Ty.sort?, selfObservation, Val.toTerm?, Term.observe, Observation.sort]
+  | .con .., hs | .list _, hs | .map, hs | .set, hs | .bytes, hs =>
+    simp_all [Ty.sort?, selfObservation, Val.toTerm?, Term.observe, Observation.sort]
+  | .fn, hs | .dependentFn, hs | .tvar, hs | .reference, hs | .lazy, hs | .cont, hs | .dict, hs |
+    .tapp, hs | .ctor, hs | .external, hs | .pathBases, hs | .scopePattern, hs | .checked, hs |
+    .checkedRequest, hs | .checkedAtOpaque, hs => simp [Ty.sort?] at hs
+
+/-- 意味を持つ値の観測は、型の sort を持つ。 -/
+theorem ValueMeaning.selfSorted {P η a v} (h : ValueMeaning P η a v) {s : «Sort»}
+    (hs : a.sort? = some s) : ∃ o, selfObservation v = some o ∧ o.sort = s := by
+  cases h with
+  | mk hm _ _ => exact hm.selfSorted (by rw [Ty.sort?_norm_core]; exact hs)
 
 end
 end Benitoite.Release.Refinement

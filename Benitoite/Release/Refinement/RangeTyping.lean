@@ -20,6 +20,21 @@ def rangeCtx (rs : List RangeExpr) (Γ : Ctx) : Ctx :=
 def rangeLocal (rs : List RangeExpr) (L : LocalCtx) : LocalCtx :=
   match rs with | [] => L | _ => L.map (Option.map (BuilderKind.mapRangesN (rangeAt 0 rs)))
 
+@[simp] theorem Ty.sortSlot_mapRanges (ρ : Nat → RangeIx) (a : Ty) : (a.mapRanges ρ).sortSlot = a.sortSlot := by
+  simp only [Ty.mapRanges, Ty.sortSlot_norm, Ty.sortSlot_rawMapRanges]
+
+@[simp] theorem Ctx.sortTable_mapRanges (Γ : Ctx) (ρ : Nat → RangeIx) :
+    (Γ.mapRanges ρ).sortTable = Γ.sortTable := by
+  induction Γ with
+  | nil => rfl
+  | cons a Γ ih =>
+    cases a <;> simp_all [Ctx.mapRanges, Ctx.sortTable]
+
+/-- 範囲の具体化は、文脈の sort の表を変えない。 -/
+@[simp] theorem Ctx.sortTable_rangeCtx (rs : List RangeExpr) (Γ : Ctx) :
+    (rangeCtx rs Γ).sortTable = Γ.sortTable := by
+  cases rs <;> simp [rangeCtx]
+
 structure Ty.AnnotationR (P : Program) (ks : List Scope.Domain.Kind) (C : TypeCtx) (Γ : Ctx) (a : Ty) : Prop where
   wf : a.WF ks.length C.length Γ.length
   sorted : a.Sorted Γ

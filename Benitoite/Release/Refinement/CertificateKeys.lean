@@ -126,7 +126,7 @@ theorem Certificate.keys_checked_all {P C Γ Φ goal} {c : Certificate}
 theorem Certificate.checkIn_all_keys {P C Γ Φ goal} {c : Certificate}
     (h : Certificate.checkIn P C Γ Φ goal c = true) :
     c.AllKeysChecked P C Γ Φ goal :=
-  Certificate.keys_checked_all (Certificate.checkIn_sound h).1
+  Certificate.keys_checked_all (Certificate.checkIn_sound (S := []) h).1
 
 end
 end Benitoite.Release.Refinement

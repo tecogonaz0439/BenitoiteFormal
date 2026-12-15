@@ -128,8 +128,8 @@ theorem checked_construct {B Ψ Γ Φ lo hi tl th}
     (loTyped : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ lo (.base .integer))
     (hiTyped : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ hi (.base .integer))
     (loTerm : lo.toTerm? = some tl) (hiTerm : hi.toTerm? = some th)
-    (loNonnegative : Entails [] .empty [] (Γ.facts ++ Φ) (.le (.integer 0) tl))
-    (hiNonnegative : Entails [] .empty [] (Γ.facts ++ Φ) (.le (.integer 0) th)) :
+    (loNonnegative : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (.le (.integer 0) tl))
+    (hiNonnegative : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (.le (.integer 0) th)) :
     HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ (.con "Checked.Make" [] [lo,hi]) (.data "Checked" []) := by
   have refineLo : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ lo nonnegative :=
     .V_Refine loTyped rfl loTerm (nonnegative_annotation Γ).sorted.2 (nonnegative_annotation Γ).wf.2.1
@@ -213,9 +213,9 @@ theorem whole_construct {B Ψ Γ Φ lo hi tl th}
     (loTyped : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ lo (.base .integer))
     (hiTyped : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ hi (.base .integer))
     (loTerm : lo.toTerm? = some tl) (hiTerm : hi.toTerm? = some th)
-    (loNonnegative : Entails [] .empty [] (Γ.facts ++ Φ) (.le (.integer 0) tl))
-    (hiNonnegative : Entails [] .empty [] (Γ.facts ++ Φ) (.le (.integer 0) th))
-    (whole : Entails [] .empty [] (Γ.facts ++ Φ) (constructedComparison tl th)) :
+    (loNonnegative : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (.le (.integer 0) tl))
+    (hiNonnegative : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (.le (.integer 0) th))
+    (whole : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (constructedComparison tl th)) :
     HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ
       (.con "Envelope.Make" [] [.con "Checked.Make" [] [lo,hi]]) wholeType := by
   have typed := envelope_construct (checked_construct loTyped hiTyped loTerm hiTerm loNonnegative hiNonnegative)

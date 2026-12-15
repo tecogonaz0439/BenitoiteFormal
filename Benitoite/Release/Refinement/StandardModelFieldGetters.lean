@@ -215,7 +215,7 @@ private theorem field_return {P : Program} {B : Builtins} [env : StandardModel.B
           (HasTypeVQ.V_Var rfl (by intro b t e h; cases h)) rfl rfl ?_ ?_ ?_ ?_ ?_
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       exact .hyp (List.mem_append_right _ (List.mem_cons_self))
     · exact ha.declared.1
     · exact ha.declared.2

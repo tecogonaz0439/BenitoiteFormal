@@ -16,15 +16,16 @@ def PreparedLeaf.checkIn (P : Program) (C : TypeCtx) (Γ : Ctx)
     decide (∀ t ∈ l.arguments, ∃ s, t.AdmissibleIn P C Γ s)
 
 theorem PreparedLeaf.entailsIn {P : Program} {C : TypeCtx} {Γ : Ctx}
-    {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) :
-    Entails [] .empty [] (Γ.facts ++ Φ) l.predicate := by
+    {Φ : List Pred} {l : PreparedLeaf} {S : List SortSlot} (h : l.checkIn P C Γ Φ = true) :
+    Entails [] .empty S (Γ.facts ++ Φ) l.predicate := by
   simp only [PreparedLeaf.checkIn, Bool.and_eq_true] at h
   exact (Certificate.checkIn_sound h.1).2.2.2.2.2
 
 theorem PreparedLeaf.bind_entails {P : Program} {C : TypeCtx} {Γ : Ctx}
-    {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) (ν : ObservationEnv) :
-    Entails [] .empty [] ((Γ.facts ++ Φ).map (predBind ν)) (predBind ν l.predicate) :=
-  (PreparedLeaf.entailsIn h).bind ν
+    {Φ : List Pred} {l : PreparedLeaf} (h : l.checkIn P C Γ Φ = true) (ν : ObservationEnv)
+    {S : List SortSlot} (hν : ν.SortPreserving Γ.sortTable S) :
+    Entails [] .empty S ((Γ.facts ++ Φ).map (predBind ν)) (predBind ν l.predicate) :=
+  (PreparedLeaf.entailsIn h).bindS ν hν
 
 theorem checked_refinement {P : Program} {Γ : Ctx} {Φ : List Pred}
     {a b : Ty} {p q : Pred} {c : Certificate}

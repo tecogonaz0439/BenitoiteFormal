@@ -118,7 +118,7 @@ theorem seq_core {D : Declarations} {P B op Q Δ C Γ Φ R p e rest a ε rs}
 theorem seqFacts_core {D : Declarations} {P B op Q Δ C Γ Φ R p e rest a ε rs q Φ'}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B)
     (he : ExprCore P B op Q Δ C Γ Φ R .other e (.refined (.base .unit) (q.shiftV 1 0)) ε rs)
-    (_hx : ¬ e.Exits) (hf : ∀ r ∈ Φ', Entails [] .empty [] (Γ.facts ++ q :: Φ) r)
+    (_hx : ¬ e.Exits) (hf : ∀ r ∈ Φ', Entails [] .empty Γ.sortTable (Γ.facts ++ q :: Φ) r)
     (hr : BlockCore P B op Q Δ C Γ Φ' R p rest a ε rs)
     (hd : Ty.Declared D.core C Γ a) :
     BlockCore P B op Q Δ C Γ Φ R p (.seq e rest) a ε rs := by

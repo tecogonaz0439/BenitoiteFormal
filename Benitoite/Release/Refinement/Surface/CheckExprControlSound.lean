@@ -21,7 +21,7 @@ theorem not_step {h cs} (ih : SoundBelow (.node .E_Not h cs)) : ExprSoundAt (.no
 
 private theorem shifted_facts {limit : Nat} {premise goals : List Pred} {proofs : List CheckSubtyping.LogicCertificate}
     (h : factsEntailed limit premise (goals.map (Pred.shiftV 1 0)) proofs = true) :
-    ∀ pred ∈ goals, Entails [] .empty [] premise (pred.shiftV 1 0) := by
+    ∀ pred ∈ goals, Entails [] .empty S premise (pred.shiftV 1 0) := by
   intro pred hp
   exact factsEntailed_sound h _ (List.mem_map.mpr ⟨pred, hp, rfl⟩)
 

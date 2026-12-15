@@ -1156,6 +1156,17 @@ theorem const_meaning (P η) (c : Const) (hc : c.NumericRepresented) : ValueMean
 theorem closed_of_refs {t : Term} (h : t.References []) : t.Closed :=
   Term.varsIn_mono h (fun i hi => by obtain ⟨a,ha,_⟩ := hi; simp at ha)
 
+private theorem snapshotMem_kind {snapshot k r t} (h : SnapshotMem snapshot k r t) : t.kind = k := by
+  cases snapshot with
+  | none => cases r <;> first | exact h.1 | cases h
+  | some σ => exact h.2.1
+
+private theorem checkedWitness_kind {P B Ψ o k r snapshot target req}
+    (h : CheckedWitness P B Ψ o k r snapshot target req) : target.kind = k := by
+  cases h with
+  | plain _ _ ht _ => exact ht
+  | request _ _ _ _ _ hm => exact snapshotMem_kind hm
+
 /-- 閉じた型付き値の観測から、自己モデルで型域を読む。 -/
 theorem carrierFacts_meaning_closed {P B Ψ Q C v a}
     (h : HasTypeVQ P B Ψ Q C [] [] v a) (η : ObservationEnvModel) :
@@ -1183,9 +1194,12 @@ mutual
     | .V_ExternalHandle .. => exact .mk .external (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_PathBases .. => exact .mk .pathBases (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_ScopePattern .. => exact .mk .scopePattern (by intro p hp; cases hp) (by intro p hp; cases hp)
-    | .V_Checked .. => exact .of_scoped .checked
-    | .V_CheckedRequest .. => exact .of_scoped .checkedRequest
-    | .V_CheckedAt .. => exact .of_scoped .checkedAt
+    | .V_Checked _ _ hm _ =>
+      exact .of_scoped .checked ⟨_, selfObservation_checked _, by simp [Observation.sort, hm.1]⟩
+    | .V_CheckedRequest _ _ _ _ _ hm _ =>
+      exact .of_scoped .checkedRequest ⟨_, selfObservation_checkedRequest _ _, by simp [Observation.sort, hm.1]⟩
+    | .V_CheckedAt w _ =>
+      exact .of_scoped .checkedAt ⟨_, selfObservation_checkedAt _ _ _ _, by simp [Observation.sort, checkedWitness_kind w]⟩
     | .V_AtError hs =>
       rw [hs.errorType_eq]
       exact .mk (.atError ⟨rfl,hs.standard.2⟩) (by intro p hp; cases hp) (by intro p hp; cases hp)
@@ -1204,7 +1218,7 @@ mutual
     | .V_Sub hv sub .. =>
       have m := typed_meaning_aux valid hv hΓ hΦ
       subst hΓ hΦ
-      exact valueMeaning_sub valid sub (by simp [Ctx.facts]) m
+      exact valueMeaning_sub valid sub (by simp [Ctx.facts]) (by simp) m
     | .V_Normal hv => exact (ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hv hΓ hΦ)
     | .V_Refine hv _ ht _ _ he _ declared =>
       have m := typed_meaning_aux valid hv hΓ hΦ

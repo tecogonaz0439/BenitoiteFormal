@@ -51,6 +51,16 @@ theorem Entails.bindSorted {L A S S' Ξ p} (h : Entails L A S Ξ p) (σ : Observ
     simp only [predBind_comp] at ih ⊢
     exact .checkedAt (fun i => (ν i).bind (termBind? σ)) (hs.comp hσ) (hl.comp σ) hc ih
 
+/-- 結果の篩を使わない導出の、sort を保つ同時置換。 -/
+theorem Entails.bindS {L S S' Ξ p} (h : Entails L .empty S Ξ p) (σ : ObservationEnv)
+    (hσ : σ.SortPreserving S S') : Entails L .empty S' (Ξ.map (predBind σ)) (predBind σ p) :=
+  h.bindSorted σ hσ
+
+/-- 先頭に一つ変数を足した文脈への持ち上げ。 -/
+theorem Entails.liftS {L S Ξ p} (h : Entails L .empty S Ξ p) (σ : SortSlot) :
+    Entails L .empty (σ :: S) (Ξ.map Pred.lift) p.lift :=
+  h.bindS _ (.succ S σ)
+
 /-- sort の表が空の導出の同時置換。 -/
 theorem Entails.bind {L Ξ p} (h : Entails L .empty [] Ξ p) (σ : ObservationEnv) :
     Entails L .empty [] (Ξ.map (predBind σ)) (predBind σ p) :=
@@ -88,6 +98,14 @@ def Term.ImageWF (Γ Δ : Ctx) (ν : ObservationEnv) : Prop :=
 def Term.ImagesSorted (Γ Δ : Ctx) (ν : ObservationEnv) : Prop :=
   ∀ i a s, Γ[i]? = some (some a) → a.HasSort s →
     ∃ t, ν i = some t ∧ t.HasSort Δ s
+
+/-- 像が sort を保つ置換は、文脈の sort の表の間で sort を保つ。 -/
+theorem Term.ImagesSorted.sortPreserving {Γ Δ : Ctx} {ν : ObservationEnv} (h : Term.ImagesSorted Γ Δ ν) :
+    ν.SortPreserving Γ.sortTable Δ.sortTable := by
+  intro i σ hi hσ
+  obtain ⟨a, s, ha, hs, rfl⟩ := Ctx.sortTable_fixed hi hσ
+  obtain ⟨t, ht, hts⟩ := h i a s ha hs
+  exact ⟨t, ht, Term.Shape.sortsAs hts.2⟩
 
 theorem Term.imageWF_up {Γ Δ : Ctx} {ν : ObservationEnv} (h : Term.ImageWF Γ Δ ν)
     (a b : Ty) : Term.ImageWF (some a :: Γ) (some b :: Δ) (upValues ν) := by

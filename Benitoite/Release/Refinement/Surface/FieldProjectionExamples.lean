@@ -26,7 +26,7 @@ private theorem project {a : Ty} {cs : List ConName} {p q : Pred}
   unfold accessorRet
   rw [ite_eq_left observed]
   apply Ty.LeQ.refine .refl hs hq
-  apply transfer.cut
+  apply (Entails.ofNil transfer).cut
   intro r hr
   rcases List.mem_cons.mp hr with rfl | hr
   · exact .hyp List.mem_cons_self
@@ -65,7 +65,7 @@ private theorem scalar_transfer {s : «Sort»}
       exact List.mem_flatMap.mpr ⟨s,hs,List.mem_map.mpr ⟨.eqTrans,by simp [BuiltinSchema.scalarRules],rfl⟩⟩
     · apply List.mem_append_right
       exact List.mem_flatMap.mpr ⟨s,hs,List.mem_map.mpr ⟨.eqTrans,by simp [BuiltinSchema.equalityRules],rfl⟩⟩
-  have hl := PreparedLeaf.raw_entails (Φ := [.compare s .eq a b,.compare s .eq b c])
+  have hl := PreparedLeaf.raw_entails (S := []) (Φ := [.compare s .eq a b,.compare s .eq b c])
     (l := ⟨BuiltinSchema.scalarOrder s .eqTrans a b c,.scalarOrder,[a,b,c],[]⟩)
     (by
       simp only [PreparedLeaf.checkRaw, List.isEmpty_nil, Bool.true_and]

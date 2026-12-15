@@ -62,13 +62,13 @@ private theorem target_carrier_from_path :
   have he : EqProof.checkRaw [.eq (.add (.var 2) (.integer 1)) (.integer 7)]
       .integer (.integer 7) (.add (.var 2) (.integer 1)) (.symm (.hyp 0)) = true := by decide
   rcases hp with rfl | rfl
-  · have hs := EqProof.substitute_entails (p := (.le (.integer (-9223372036854775808)) (.var 0))) he (by decide)
+  · have hs := EqProof.substitute_entails (S := []) (p := (.le (.integer (-9223372036854775808)) (.var 0))) he (by decide)
         (Entails.integer_le (by decide))
     apply hs.cut
     intro q hq
     cases List.mem_singleton.mp hq
     exact target_path_from_facts
-  · have hs := EqProof.substitute_entails (p := (.le (.var 0) (.integer 9223372036854775807))) he (by decide)
+  · have hs := EqProof.substitute_entails (S := []) (p := (.le (.var 0) (.integer 9223372036854775807))) he (by decide)
         (Entails.integer_le (by decide))
     apply hs.cut
     intro q hq
@@ -105,8 +105,8 @@ theorem transport : Transport θ Γ [path] Δ Ψ := by
     have hm : p ∈ integerBounds (-9223372036854775808) 9223372036854775807 ∨ p = path := by
       simpa only [context_facts.1, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_self_right] using hp
     rcases hm with hp | rfl
-    · exact (target_carrier_from_path p hp).weaken (fun _ h => List.mem_append_left _ h)
-    · exact target_path_from_facts.weaken (fun _ h => List.mem_append_left Ψ h)
+    · exact ((target_carrier_from_path p hp).weaken (fun _ h => List.mem_append_left _ h)).ofNil
+    · exact (target_path_from_facts.weaken (fun _ h => List.mem_append_left Ψ h)).ofNil
 
 theorem source_covers : Eff.Covers Γ [path] outer inner := by
   classical

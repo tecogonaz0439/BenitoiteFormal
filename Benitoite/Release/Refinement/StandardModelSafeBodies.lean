@@ -860,49 +860,49 @@ private theorem precise_result_shift_annotation (g : PreciseGetter) :
   (ShiftMap.outer g.before [g.carrier]).annotation (precise_result_annotation g)
 
 
-private theorem integer_symmetry {Ξ : List Pred} (x y : Term) (h : Entails [] .empty [] Ξ (.eq x y)) : Entails [] .empty [] Ξ (.eq y x) := by
+private theorem integer_symmetry {Ξ : List Pred} (x y : Term) (h : Entails [] .empty S Ξ (.eq x y)) : Entails [] .empty S Ξ (.eq y x) := by
   have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.eq (.var 0) (.var 0)))
       (.eq (.var 1) (.var 0))
       (.substitute (.eq (.var 0) (.var 1)) (.var 0) (.var 1) (.hyp 0) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else some y) (.nil _ _) (.empty _ _) checked (.and_intro h .eq_refl)
 
 private theorem integer_lower {Ξ : List Pred} (x y z : Term)
-    (h : Entails [] .empty [] Ξ (.eq x y)) (r : Entails [] .empty [] Ξ (.le z y)) : Entails [] .empty [] Ξ (.le z x) := by
+    (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.le z y)) : Entails [] .empty S Ξ (.le z x) := by
   have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.le (.var 2) (.var 1)))
       (.le (.var 2) (.var 0))
       (.substitute (.le (.var 3) (.var 0)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_upper {Ξ : List Pred} (x y z : Term)
-    (h : Entails [] .empty [] Ξ (.eq x y)) (r : Entails [] .empty [] Ξ (.le y z)) : Entails [] .empty [] Ξ (.le x z) := by
+    (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.le y z)) : Entails [] .empty S Ξ (.le x z) := by
   have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.le (.var 1) (.var 2)))
       (.le (.var 0) (.var 2))
       (.substitute (.le (.var 0) (.var 3)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_strictUpper {Ξ : List Pred} (x y z : Term)
-    (h : Entails [] .empty [] Ξ (.eq x y)) (r : Entails [] .empty [] Ξ (.lt y z)) : Entails [] .empty [] Ξ (.lt x z) := by
+    (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.lt y z)) : Entails [] .empty S Ξ (.lt x z) := by
   have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.lt (.var 1) (.var 2)))
       (.lt (.var 0) (.var 2))
       (.substitute (.lt (.var 0) (.var 3)) (.var 1) (.var 0) (.symm (.hyp 0)) (.use 1) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem integer_equality {Ξ : List Pred} (x y z : Term)
-    (h : Entails [] .empty [] Ξ (.eq x y)) (r : Entails [] .empty [] Ξ (.eq y z)) : Entails [] .empty [] Ξ (.eq x z) := by
+    (h : Entails [] .empty S Ξ (.eq x y)) (r : Entails [] .empty S Ξ (.eq y z)) : Entails [] .empty S Ξ (.eq x z) := by
   have checked : CertificateKernel.check (.and (.eq (.var 0) (.var 1)) (.eq (.var 1) (.var 2)))
       (.eq (.var 0) (.var 2))
       (.substitute (.eq (.var 1) (.var 0)) (.var 1) (.var 2) (.hyp 1) (.use 0) .integer) = true := by decide
   exact Entails.checkedAt (fun i => if i=0 then some x else if i=1 then some y else some z) (.nil _ _) (.empty _ _) checked (.and_intro h r)
 
 private theorem precise_length_entails :
-    Entails [] .empty [] (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
+    Entails [] .empty (Ctx.sortTable PreciseGetter.checkedLength.armContext) (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
       (.and (.eq (.var 0) (lengthField names 2 (.var 1)))
         (.and (.eq (.var 0) (length (lengthValues names (.var 1))))
           (.and (.le (lengthField names 0 (.var 1)) (.var 0))
             (.le (.var 0) (lengthField names 1 (.var 1)))))) := by
-  have field : Entails [] .empty [] (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
+  have field : Entails [] .empty (Ctx.sortTable PreciseGetter.checkedLength.armContext) (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
       (.eq (.var 0) (lengthField names 2 (.var 1))) := .hyp (List.mem_append_right _ List.mem_cons_self)
-  have stored : Entails [] .empty [] (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
+  have stored : Entails [] .empty (Ctx.sortTable PreciseGetter.checkedLength.armContext) (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
       (.eq (lengthField names 2 (.var 1)) (length (lengthValues names (.var 1)))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -910,7 +910,7 @@ private theorem precise_length_entails :
     refine ⟨1,PreciseGetter.input .checkedLength,(.eq (lengthField names 2 (.var 0)) (length (lengthValues names (.var 0)))),rfl,?_,rfl⟩
     precise_simp
     simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ty.core]
-  have lower : Entails [] .empty [] (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
+  have lower : Entails [] .empty (Ctx.sortTable PreciseGetter.checkedLength.armContext) (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
       (.le (lengthField names 0 (.var 1)) (lengthField names 2 (.var 1))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -918,7 +918,7 @@ private theorem precise_length_entails :
     refine ⟨1,PreciseGetter.input .checkedLength,(.le (lengthField names 0 (.var 0)) (lengthField names 2 (.var 0))),rfl,?_,rfl⟩
     precise_simp
     simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ty.core]
-  have upper : Entails [] .empty [] (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
+  have upper : Entails [] .empty (Ctx.sortTable PreciseGetter.checkedLength.armContext) (PreciseGetter.checkedLength.armContext.facts ++ PreciseGetter.checkedLength.armConditions)
       (.le (lengthField names 2 (.var 1)) (lengthField names 1 (.var 1))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -930,13 +930,13 @@ private theorem precise_length_entails :
     (.and_intro (integer_lower _ _ _ field lower) (integer_upper _ _ _ field upper)))
 
 private theorem precise_values_entails :
-    Entails [] .empty [] (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
+    Entails [] .empty (Ctx.sortTable PreciseGetter.lengthValues.armContext) (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
       (.and (.eq (length (.var 0)) (lengthField names 2 (.var 1)))
         (.and (.le (lengthField names 0 (.var 1)) (length (.var 0)))
           (.le (length (.var 0)) (lengthField names 1 (.var 1))))) := by
-  have field : Entails [] .empty [] (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
+  have field : Entails [] .empty (Ctx.sortTable PreciseGetter.lengthValues.armContext) (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
       (.eq (length (.var 0)) (length (lengthValues names (.var 1)))) := .hyp (List.mem_append_right _ List.mem_cons_self)
-  have stored : Entails [] .empty [] (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
+  have stored : Entails [] .empty (Ctx.sortTable PreciseGetter.lengthValues.armContext) (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
       (.eq (lengthField names 2 (.var 1)) (length (lengthValues names (.var 1)))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -944,7 +944,7 @@ private theorem precise_values_entails :
     refine ⟨1,PreciseGetter.input .lengthValues,(.eq (lengthField names 2 (.var 0)) (length (lengthValues names (.var 0)))),rfl,?_,rfl⟩
     precise_simp
     simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ty.core]
-  have lower : Entails [] .empty [] (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
+  have lower : Entails [] .empty (Ctx.sortTable PreciseGetter.lengthValues.armContext) (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
       (.le (lengthField names 0 (.var 1)) (lengthField names 2 (.var 1))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -952,7 +952,7 @@ private theorem precise_values_entails :
     refine ⟨1,PreciseGetter.input .lengthValues,(.le (lengthField names 0 (.var 0)) (lengthField names 2 (.var 0))),rfl,?_,rfl⟩
     precise_simp
     simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ty.core]
-  have upper : Entails [] .empty [] (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
+  have upper : Entails [] .empty (Ctx.sortTable PreciseGetter.lengthValues.armContext) (PreciseGetter.lengthValues.armContext.facts ++ PreciseGetter.lengthValues.armConditions)
       (.le (lengthField names 2 (.var 1)) (lengthField names 1 (.var 1))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -964,12 +964,12 @@ private theorem precise_values_entails :
   exact .and_intro equal (.and_intro (integer_lower _ _ _ equal lower) (integer_upper _ _ _ equal upper))
 
 private theorem precise_index_entails :
-    Entails [] .empty [] (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
+    Entails [] .empty (Ctx.sortTable PreciseGetter.indexValue.armContext) (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
       (.and (.eq (.var 0) (indexValue names (.var 1)))
         (.and (.le (.integer 0) (.var 0)) (.lt (.var 0) (length (indexValues names (.var 1)))))) := by
-  have field : Entails [] .empty [] (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
+  have field : Entails [] .empty (Ctx.sortTable PreciseGetter.indexValue.armContext) (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
       (.eq (.var 0) (indexValue names (.var 1))) := .hyp (List.mem_append_right _ List.mem_cons_self)
-  have lower : Entails [] .empty [] (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
+  have lower : Entails [] .empty (Ctx.sortTable PreciseGetter.indexValue.armContext) (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
       (.le (.integer 0) (indexValue names (.var 1))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -977,7 +977,7 @@ private theorem precise_index_entails :
     refine ⟨1,PreciseGetter.input .indexValue,(.le (.integer 0) (indexValue names (.var 0))),rfl,?_,rfl⟩
     precise_simp
     simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,Ty.core]
-  have upper : Entails [] .empty [] (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
+  have upper : Entails [] .empty (Ctx.sortTable PreciseGetter.indexValue.armContext) (PreciseGetter.indexValue.armContext.facts ++ PreciseGetter.indexValue.armConditions)
       (.lt (indexValue names (.var 1)) (length (indexValues names (.var 1)))) := by
     apply Entails.hyp
     apply List.mem_append_left
@@ -998,7 +998,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .minimum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1007,7 +1007,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .maximum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1016,7 +1016,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .value) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1025,7 +1025,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthMinimum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1034,7 +1034,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthMaximum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1043,7 +1043,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .checkedLength) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       simpa [PreciseGetter.tel,checkedLength,checkedLengthValues,checkedIndexProjection,Ty.shiftV,Pred.open,openingEnv,predBind,termBind,termBind?,upValues,integerField,lengthField,lengthValues,indexValue,indexValues,getField,length] using precise_length_entails
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1052,7 +1052,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthValues) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       simpa [PreciseGetter.tel,checkedLength,checkedLengthValues,checkedIndexProjection,Ty.shiftV,Pred.open,openingEnv,predBind,termBind,termBind?,upValues,integerField,lengthField,lengthValues,indexValue,indexValues,getField,length] using precise_values_entails
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1061,7 +1061,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .indexValue) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       simpa [PreciseGetter.tel,checkedLength,checkedLengthValues,checkedIndexProjection,Ty.shiftV,Pred.open,openingEnv,predBind,termBind,termBind?,upValues,integerField,lengthField,lengthValues,indexValue,indexValues,getField,length] using precise_index_entails
     · exact ha.declared.1
     · exact ha.declared.2
@@ -1070,7 +1070,7 @@ private theorem precise_return {P : Program} {B : Builtins} [env : StandardModel
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .indexValues) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
-    · change Entails [] .empty [] _ _
+    · change Entails [] .empty _ _ _
       first | exact .hyp (List.mem_append_right _ (List.mem_cons_self)) | skip
     · exact ha.declared.1
     · exact ha.declared.2

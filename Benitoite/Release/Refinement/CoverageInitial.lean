@@ -82,7 +82,7 @@ theorem typed_nonempty_coverage {P : Program} {B : Builtins} {Ψ : StoreTy} {Q :
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v (.list T)) (ht : v.toTerm? = some t)
     (ha : Ty.Annotation P C Γ (.list T)) (hp : nonemptyPredicate.Sorted Γ (some (.list T)))
     (hd : nonemptyPredicate.Declared P C Γ (some (.list T)))
-    (he : Entails [] .empty [] (Γ.facts ++ Φ) (nonemptyPredicate.open t))
+    (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (nonemptyPredicate.open t))
     (ctors : DataName → List ConName) (view : CoverageView) (ps : List Pat)
     (hc : CtorsComplete P ctors)
     (h : coverage P ctors view (nonemptyType T) ps = .exhaustive) :

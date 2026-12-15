@@ -296,7 +296,7 @@ theorem guardArms_typed (D : Declarations) (B : Builtins) (op : OpPrim) (Q : NoF
         Term.VarsIn, Ctx.Readable, Ty.HasSort, Ty.sort?, hideConts, bindParams, Ctx.extend, Ty.shiftV]
     · simp [guardPred, boolCond, Pred.WF, Pred.VarsIn, Term.VarsIn, hideConts, bindParams, Ctx.extend]
     · simpa [guardPred, boolCond, Pred.open, predBind, termBind, termBind?] using
-        excluded_middle (Ξ := _) (boolCond (.var 0) true)
+        Entails.ofNil (excluded_middle (Ξ := _) (boolCond (.var 0) true))
     · simp [guardPred, boolCond, Pred.Declared, Term.Declared, Ctx.declarationSelf, Ctx.Readable, Ctx.extend,
         hideConts, bindParams, Ty.shiftV, Ty.core]
   · simp only [Ty.shiftV_zero, Eff.shiftV_zero, bindParams_nil, List.length_nil, Option.map_none]
@@ -308,7 +308,7 @@ theorem guardArms_typed (D : Declarations) (B : Builtins) (op : OpPrim) (Q : NoF
             (matchedTests (Alternative.toCoreList [⟨.wild, []⟩])) ++ []))))
         (guardPred.open (.boolean true)) := .hyp (List.mem_append_right _ (by simp))
     simp only [guardPred, boolCond, Pred.open, predBind, termBind, termBind?] at hfact
-    refine .or_elim hfact ?_ (.hyp (by simp [isTrue, boolCond, Pred.open, predBind, termBind, termBind?]))
+    refine .or_elim (Entails.ofNil hfact) ?_ (.hyp (by simp [isTrue, boolCond, Pred.open, predBind, termBind, termBind?]))
     exact .false_elim (.not_elim (entails_closed closed_true_true) (.hyp (by simp)))
   · refine .plain (δ := []) (links := []) (by simp [Alternative.Valid, Pattern.Valid])
       (AltsTy.single .P_Wild) (by intro l hl; cases hl) (by intro q hq; rw [hff] at hq; cases hq)

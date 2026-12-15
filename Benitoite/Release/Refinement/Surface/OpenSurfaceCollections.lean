@@ -49,7 +49,7 @@ theorem list_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p a es as ε}
 /-- E-ListRefined の元の述語の導出を保ち、具体化した各要素から篩付きリストを作る。 -/
 theorem listRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p a es as q ε}
     (ha : Ty.AnnotationR D.core ks C Γ (.refined (.list a) q))
-    (hent : Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ)
+    (hent : Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ)
       ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length)))))
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hms : Surface.CompsTy P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (R.map (rangeTy σ.val))
@@ -79,9 +79,9 @@ theorem listRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p a es as 
       bindParams (rangeCtx σ.val Γ) (as.map (rangeTy σ.val)) := rangeCtx_bindParams _ _ _
   rw [← hc] at hraw' hout
   simp only [List.length_map] at hout
-  have he : Entails [] .empty [] ((rangeCtx σ.val (bindParams Γ as)).facts ++ liftMany as.length Φ)
+  have he : Entails [] .empty (rangeCtx σ.val (bindParams Γ as)).sortTable ((rangeCtx σ.val (bindParams Γ as)).facts ++ liftMany as.length Φ)
       ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length)))) := by
-    simpa only [rangeCtx_facts] using hent
+    simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent
   unfold ExprCore
   simp only [desugarExpr, sequence, hl]
   apply sequence_instR hA hms
@@ -119,7 +119,7 @@ theorem listRefined_source_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p a
     (ha : Ty.AnnotationR D.core ks C Γ (.refined (.list a) q))
     (hvals : ValsTys D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
       (boundVars as.length) (List.replicate as.length (a.shiftV as.length 0)))
-    (hent : Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ)
+    (hent : Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ)
       ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length)))))
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hms : Surface.CompsTy P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (R.map (rangeTy σ.val))

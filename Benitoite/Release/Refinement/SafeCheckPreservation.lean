@@ -79,7 +79,7 @@ theorem accepted_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
     cases hsort : a.sort? with
     | none =>
       have he : p.closedTrue = true := by simpa only [hsort] using hh.2
-      exact .V_Sub typed (.introduce ha.sorted.2 ((Pred.closedTrue_entails he).2.2.weaken (by simp)))
+      exact .V_Sub typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
         ha.wf ha.sorted ha.declared
     | some s =>
       cases ht : v.toTerm? with
@@ -87,7 +87,7 @@ theorem accepted_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
       | some t =>
         have he : (p.open t).closedTrue = true := by simpa only [hsort,ht] using hh.2
         exact .V_Refine typed hsort ht ha.sorted.2 ha.wf.2.1
-          ((Pred.closedTrue_entails he).2.2.weaken (by simp)) ha.declared.1 ha.declared.2
+          (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))) ha.declared.1 ha.declared.2
   | _ => exact hv
 termination_by structural a
 /-- 任意の文脈で、期待型を持つ同じ値から Result.Ok を組み立てる。 -/
@@ -147,7 +147,7 @@ theorem open_transport {P B Ψ Q C Γ Φ v a}
       have ht := images i b hi (Ty.assume_ordinary hq)
       have he := ht.assume_optional (predBind (upValues (valEnv (openValue v)).values) q)
         (Ty.assume_bind b (valEnv (openValue v)) (by intro i; simp [valEnv,Ty.core]) q hq)
-      change Entails [] .empty [] _ (predBind (valEnv (openValue v)).values (q.openOptional (some (.var i))))
+      change Entails [] .empty _ _ (predBind (valEnv (openValue v)).values (q.openOptional (some (.var i))))
       rw [predBind_open_optional]
       exact he
     · obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp

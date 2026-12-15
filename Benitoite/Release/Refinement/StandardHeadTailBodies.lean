@@ -359,8 +359,8 @@ private theorem apart_checked :
 
 /-- 比較の結果が真の枝では、比較の述語が成り立つ。 -/
 private theorem less_true {Ξ : List Pred} (c i n : Term)
-    (fact : Entails [] .empty [] Ξ (predicateIff (boolCond c true) (.lt i n)))
-    (path : Entails [] .empty [] Ξ (boolCond c true)) : Entails [] .empty [] Ξ (.lt i n) := by
+    (fact : Entails [] .empty S Ξ (predicateIff (boolCond c true) (.lt i n)))
+    (path : Entails [] .empty S Ξ (boolCond c true)) : Entails [] .empty S Ξ (.lt i n) := by
   apply Entails.or_elim fact
   · exact .and_right (.hyp List.mem_cons_self)
   · apply Entails.false_elim
@@ -368,11 +368,11 @@ private theorem less_true {Ξ : List Pred} (c i n : Term)
 
 /-- 比較の結果が偽の枝では、比較の述語の否定が成り立つ。 -/
 private theorem less_false {Ξ : List Pred} (c i n : Term)
-    (fact : Entails [] .empty [] Ξ (predicateIff (boolCond c true) (.lt i n)))
-    (path : Entails [] .empty [] Ξ (boolCond c false)) : Entails [] .empty [] Ξ (.not (.lt i n)) := by
+    (fact : Entails [] .empty S Ξ (predicateIff (boolCond c true) (.lt i n)))
+    (path : Entails [] .empty S Ξ (boolCond c false)) : Entails [] .empty S Ξ (.not (.lt i n)) := by
   apply Entails.or_elim fact
   · apply Entails.false_elim
-    have h : Entails [] .empty [] (Pred.and (boolCond c true) (.lt i n) :: Ξ)
+    have h : Entails [] .empty S (Pred.and (boolCond c true) (.lt i n) :: Ξ)
         (.not (.and (boolCond c true) (boolCond c false))) :=
       Entails.checkedAt (fun _ => some c) (.nil _ _) (.empty _ _) apart_checked .truth
     exact .not_elim (.and_intro (.and_left (.hyp List.mem_cons_self))
@@ -381,9 +381,9 @@ private theorem less_false {Ξ : List Pred} (c i n : Term)
 
 /-- 添字が長さに届いた枝では、累積の長さと元の列の長さが結果の関係を満たす。 -/
 private theorem exit_entails {Ξ : List Pred} (filter : Bool) (acc i n xs : Term)
-    (inv : Entails [] .empty [] Ξ (invariant filter acc i)) (bound : Entails [] .empty [] Ξ (.le i n))
-    (size : Entails [] .empty [] Ξ (.eq n (length xs))) (outside : Entails [] .empty [] Ξ (.not (.lt i n))) :
-    Entails [] .empty [] Ξ (relation filter (length acc) (length xs)) := by
+    (inv : Entails [] .empty S Ξ (invariant filter acc i)) (bound : Entails [] .empty S Ξ (.le i n))
+    (size : Entails [] .empty S Ξ (.eq n (length xs))) (outside : Entails [] .empty S Ξ (.not (.lt i n))) :
+    Entails [] .empty S Ξ (relation filter (length acc) (length xs)) := by
   let ν : ObservationEnv := fun k =>
     if k=0 then some (length acc) else if k=1 then some i else if k=2 then some n else some (length xs)
   cases filter
@@ -392,16 +392,16 @@ private theorem exit_entails {Ξ : List Pred} (filter : Bool) (acc i n xs : Term
 
 /-- 添字を一つ進めても長さを超えない。 -/
 private theorem bound_entails {Ξ : List Pred} (i n j : Term)
-    (inside : Entails [] .empty [] Ξ (.lt i n)) (succ : Entails [] .empty [] Ξ (.eq j (.add i (.integer 1)))) :
-    Entails [] .empty [] Ξ (.le j n) := by
+    (inside : Entails [] .empty S Ξ (.lt i n)) (succ : Entails [] .empty S Ξ (.eq j (.add i (.integer 1)))) :
+    Entails [] .empty S Ξ (.le j n) := by
   let ν : ObservationEnv := fun k => if k=0 then some i else if k=1 then some n else some j
   exact Entails.checkedAt ν (.nil _ _) (.empty _ _) bound_checked (.and_intro inside succ)
 
 /-- 一要素を足した累積は、進めた添字との関係を保つ。 -/
 private theorem append_entails {Ξ : List Pred} (filter : Bool) (acc i j acc' : Term)
-    (inv : Entails [] .empty [] Ξ (invariant filter acc i)) (succ : Entails [] .empty [] Ξ (.eq j (.add i (.integer 1))))
-    (append : Entails [] .empty [] Ξ (appendPredicate acc' acc)) :
-    Entails [] .empty [] Ξ (invariant filter acc' j) := by
+    (inv : Entails [] .empty S Ξ (invariant filter acc i)) (succ : Entails [] .empty S Ξ (.eq j (.add i (.integer 1))))
+    (append : Entails [] .empty S Ξ (appendPredicate acc' acc)) :
+    Entails [] .empty S Ξ (invariant filter acc' j) := by
   let ν : ObservationEnv := fun k =>
     if k=0 then some (length acc) else if k=1 then some i else if k=2 then some j else some (length acc')
   cases filter
@@ -410,21 +410,21 @@ private theorem append_entails {Ξ : List Pred} (filter : Bool) (acc i j acc' : 
 
 /-- filter で要素を残さない枝も、進めた添字との関係を保つ。 -/
 private theorem skip_entails {Ξ : List Pred} (acc i j : Term)
-    (inv : Entails [] .empty [] Ξ (invariant true acc i)) (succ : Entails [] .empty [] Ξ (.eq j (.add i (.integer 1)))) :
-    Entails [] .empty [] Ξ (invariant true acc j) := by
+    (inv : Entails [] .empty S Ξ (invariant true acc i)) (succ : Entails [] .empty S Ξ (.eq j (.add i (.integer 1)))) :
+    Entails [] .empty S Ξ (invariant true acc j) := by
   let ν : ObservationEnv := fun k => if k=0 then some (length acc) else if k=1 then some i else some j
   exact Entails.checkedAt ν (.nil _ _) (.empty _ _) skip_checked (.and_intro inv succ)
 
 /-- 長さは負でないので、添字0は長さ以下である。 -/
-private theorem start_entails {Ξ : List Pred} (n xs : Term) (size : Entails [] .empty [] Ξ (.eq n (length xs))) :
-    Entails [] .empty [] Ξ (.le (.integer 0) n) := by
+private theorem start_entails {Ξ : List Pred} (n xs : Term) (size : Entails [] .empty S Ξ (.eq n (length xs))) :
+    Entails [] .empty S Ξ (.le (.integer 0) n) := by
   let ν : ObservationEnv := fun k => if k=0 then some n else some xs
   exact Entails.checkedAt ν (.nil _ _) (.empty _ _) start_checked size
 
 /-- 空の累積は添字0との関係を満たす。 -/
 private theorem empty_entails {Ξ : List Pred} (filter : Bool) :
-    Entails [] .empty [] Ξ (invariant filter (.listValue []) (.integer 0)) := by
-  have zero : Entails [] .empty [] Ξ (.eq (length (.listValue [])) (.integer 0)) := by
+    Entails [] .empty S Ξ (invariant filter (.listValue []) (.integer 0)) := by
+  have zero : Entails [] .empty S Ξ (.eq (length (.listValue [])) (.integer 0)) := by
     apply Entails.closed (p := .eq (length (.listValue [])) (.integer 0)) (by decide) ⟨⟨trivial,rfl,rfl⟩,trivial,rfl⟩
     rfl
   cases filter
@@ -440,7 +440,7 @@ private theorem pure_effect {P B Ψ Q C Γ Φ R m a L}
 
 theorem variable_refinement {Γ : Ctx} {Φ : List Pred} {i : Nat} {a : Ty} {p : Pred}
     (hi : Γ[i]? = some (some (.refined a p))) (ordinary : Ordinary a) :
-    Entails [] .empty [] (Γ.facts ++ Φ) (p.open (.var i)) := by
+    Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (.var i)) := by
   apply Entails.of_conjuncts
   intro q hq
   rw [Pred.open,Pred.conjuncts_bind] at hq
@@ -795,9 +795,9 @@ def nonemptyDefinition : Def :=
   ⟨params false,1,nonemptyTel.names,nonemptyTel.inputs,nonemptyTel.result,nonemptyTel.effect,nonemptyBody, []⟩
 
 private theorem positive_eq {Ξ : List Pred} (xs ys : Term)
-    (eq : Entails [] .empty [] Ξ (.eq (length ys) (length xs)))
-    (pos : Entails [] .empty [] Ξ (.lt (.integer 0) (length xs))) :
-    Entails [] .empty [] Ξ (.lt (.integer 0) (length ys)) := by
+    (eq : Entails [] .empty S Ξ (.eq (length ys) (length xs)))
+    (pos : Entails [] .empty S Ξ (.lt (.integer 0) (length xs))) :
+    Entails [] .empty S Ξ (.lt (.integer 0) (length ys)) := by
   have checked : CertificateKernel.check
       (.and (.eq (.var 0) (.var 1)) (.lt (.integer 0) (.var 1)))
       (.lt (.integer 0) (.var 0))

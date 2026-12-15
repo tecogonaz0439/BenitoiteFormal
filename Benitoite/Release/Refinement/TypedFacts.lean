@@ -208,7 +208,7 @@ theorem HasTypeVQ.toTerm_of_integerCarrier {P B store Q C Γ Φ v a}
 
 theorem Const.NumericRepresented.assume {c : Const} (hc : c.NumericRepresented)
     (Ξ : List Pred) : ∀ p ∈ c.type.assume,
-    Entails [] .empty [] Ξ (p.openOptional (Val.const c).toTerm?) := by
+    Entails [] .empty S Ξ (p.openOptional (Val.const c).toTerm?) := by
   intro p hp
   cases c <;> simp only [Const.type, Ty.assume, Ty.carrierFacts, Ty.core,
     Ty.refinementPredicates, List.append_nil, integerBounds, List.mem_cons,
@@ -246,9 +246,21 @@ theorem Const.NumericRepresented.assume {c : Const} (hc : c.NumericRepresented)
         Term.Shape, Term.References, Term.observe] at hc ⊢
       omega
 
+/-- 型付きの値の項で自己を開く置換は、値の型の表から文脈の表へ sort を保つ。 -/
+theorem HasTypeVQ.openSorted {P B store Q C Γ Φ v a} (h : HasTypeVQ P B store Q C Γ Φ v a)
+    {ν : ObservationEnv} (h0 : ∀ t, v.toTerm? = some t → ν 0 = some t)
+    (hs : ∀ j, ν (j+1) = some (.var j)) :
+    ν.SortPreserving (Ctx.sortTable (some a :: Γ)) Γ.sortTable := by
+  apply ObservationEnv.SortPreserving.ofCons (σ := a.sortSlot) (S := Γ.sortTable) _ hs
+  intro hσ
+  obtain ⟨s, hs', he⟩ := Ty.sortSlot_ne_unobserved hσ
+  obtain ⟨t, ht, hts⟩ := h.observation hs'
+  rw [he]
+  exact ⟨t, h0 t ht, Term.Shape.sortsAs hts.2⟩
+
 theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
-    ∀ p ∈ a.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
+    ∀ p ∈ a.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
   match h with
   | .V_Var hg _ =>
     intro p hp
@@ -268,14 +280,15 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     simpa only [Ty.assume_norm] using hv.assume
   | .V_Sub hv hl _ _ _ =>
     intro p hp
-    apply ((hl.assume p hp).bind (fun i => match i with
-      | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j))).cut
+    apply ((hl.assume p hp).bindS (fun i => match i with
+      | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j))
+      (hv.openSorted (fun t ht => by simp [ht]) (fun _ => rfl))).cut
     intro q hq
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
     rcases List.mem_append.mp hr with hr | hr
     · exact hv.assume r hr
     · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails [] .empty [] _ (s.lift.open _)
+      change Entails [] .empty _ _ (s.lift.open _)
       rw [Pred.open_lift]
       exact .hyp hs
   | .V_Refine hv hsort ht _ _ he hda hdp =>
@@ -290,7 +303,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
 
 theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
-    ∀ p ∈ a.assume, Entails [] .empty [] (Γ.facts ++ Φ) (p.openOptional v.toTerm?) := by
+    ∀ p ∈ a.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.openOptional v.toTerm?) := by
   match h with
   | .V_Var hg _ =>
     intro p hp
@@ -309,16 +322,16 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     simpa only [Ty.assume_norm] using hv.assume_optional
   | .V_Sub hv hl _ _ _ =>
     intro p hp
-    apply ((hl.assume p hp).bind (fun i => match i with
-      | 0 => v.toTerm? | j+1 => some (.var j))).cut
+    apply ((hl.assume p hp).bindS (fun i => match i with
+      | 0 => v.toTerm? | j+1 => some (.var j)) (hv.openSorted (fun t ht => ht) (fun _ => rfl))).cut
     intro q hq
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
     rcases List.mem_append.mp hr with hr | hr
     · exact hv.assume_optional r hr
     · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails [] .empty [] _ (s.lift.openOptional _)
+      change Entails [] .empty _ _ (s.lift.openOptional _)
       simp only [Pred.openOptional, Pred.lift, predBind_comp] 
-      change Entails [] .empty [] _ (predBind (fun i => some (.var i)) s)
+      change Entails [] .empty _ _ (predBind (fun i => some (.var i)) s)
       rw [predBind_id]
       exact .hyp hs
   | .V_Refine hv hsort ht _ _ he hda hdp =>
@@ -334,7 +347,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
 theorem HasTypeVQ.carrierFacts {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
     ∀ p ∈ a.carrierFacts,
-      Entails [] .empty [] (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
+      Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (v.toTerm?.getD (.integer 0))) := by
   intro p hp
   exact h.assume p (Ty.carrierFacts_subset_assume a p hp)
 

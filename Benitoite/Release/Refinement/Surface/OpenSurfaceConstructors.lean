@@ -161,9 +161,9 @@ theorem argVal_bind_core_instR {D B ks C Γ Φ as vs} {σv σv' : Nat → Val} {
     apply HasTypeVQ.V_Normal
     refine .V_Refine ih (Ty.hasSort_bind (rangeTy_hasSort hs σr.val) (valEnv σv')) hto
       hsorted (Pred.wf_of_sorted hsorted) ?_ (hd'.bind_values hdecl) (hpd'.bind_values hdecl)
-    have hent' : Entails [] .empty [] ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
+    have hent' : Entails [] .empty (bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).sortTable ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
         liftMany as.length Φ) (q.open t) := by
-      rwa [← rangeCtx_bindParams, rangeCtx_facts]
+      rwa [← rangeCtx_bindParams, rangeCtx_facts, Ctx.sortTable_rangeCtx]
     have hsucc : termBind? (valEnv σv').values t = some (termBind (valEnv σv').values t) := by
       obtain ⟨u2, hu2, _⟩ := Term.hasSort_bind hus _ ht.values ht.references
       simp only [hu2, termBind, Option.getD_some]
@@ -345,7 +345,7 @@ mutual
       exact .V_Sub (.V_Refine hih (rangeTy_hasSort hs σr.val)
         ((toTerm_instR _ σr.val).trans htterm) (rangeCtx_pred_sorted hp σr.val)
         (by simpa only [rangeCtx_length] using hw)
-        (by simpa only [rangeCtx_facts] using hent)
+        (by simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent)
         ha'.declared (rangeCtx_pred_declared (B := B) (hpd.sameTypes hR.types) σr.val))
         (.convert (rangeTy_refined σr.val a q)) hra'.wf hra'.sorted hra'.declared
     | .E_Sub he hle _ hb =>
@@ -631,17 +631,17 @@ mutual
             simp only [Function.comp_apply, hfa, ← fieldAt_map, Option.map_some, Option.getD_some]
         rw [termBind_dataValue, ← Val.toTermSlots_subst, substList_eq_map,
           recordFields_map_subst, hbm, hmapInstR]
-      have hent' : Entails [] .empty [] ((rangeCtx σr.val Γ).facts ++ Φ)
+      have hent' : Entails [] .empty (rangeCtx σr.val Γ).sortTable ((rangeCtx σr.val Γ).facts ++ Φ)
           (predBind (valEnv (fun i => ((vs.reverse[i]?.getD (.var (i - as.length))).instR σr.val))).values
             ((liftRef as.length (rd.refinement c)).open
               (.dataValue c (Val.toTermSlots
                 (recordFields positions.length positions (boundVars as.length) (.const .unit)))))) := by
-        have hr : Entails [] .empty [] ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
+        have hr : Entails [] .empty (bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).sortTable ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
             liftMany as.length Φ)
             ((liftRef as.length (rd.refinement c)).open
               (.dataValue c (Val.toTermSlots
                 (recordFields positions.length positions (boundVars as.length) (.const .unit))))) := by
-          rwa [← rangeCtx_bindParams, rangeCtx_facts]
+          rwa [← rangeCtx_bindParams, rangeCtx_facts, Ctx.sortTable_rangeCtx]
         exact ht.entails hr
       rw [predBind_open_of_some _ _ _ _ hsucc, hterm] at hent'
       have hpred : Pred.open
@@ -881,13 +881,13 @@ mutual
             (.listValue (Val.toTermSlots (boundVars as.length))) =
           .listValue (Val.toTermSlots (vs.map (Val.instR σr.val))) := by
         rw [termBind_listValue, ← Val.toTermSlots_subst, substList_eq_map, hbm2]
-      have hent' : Entails [] .empty [] ((rangeCtx σr.val Γ).facts ++ Φ)
+      have hent' : Entails [] .empty (rangeCtx σr.val Γ).sortTable ((rangeCtx σr.val Γ).facts ++ Φ)
           (predBind (valEnv (fun i => ((vs.reverse[i]?.getD (.var (i - as.length))).instR σr.val))).values
             ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length))))) := by
-        have hr : Entails [] .empty [] ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
+        have hr : Entails [] .empty (bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).sortTable ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
             liftMany as.length Φ)
             ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length)))) := by
-          rwa [← rangeCtx_bindParams, rangeCtx_facts]
+          rwa [← rangeCtx_bindParams, rangeCtx_facts, Ctx.sortTable_rangeCtx]
         exact ht.entails hr
       rw [predBind_open_of_some _ _ _ _ hsucc, hterm] at hent'
       have hpred : Pred.open
@@ -1119,7 +1119,7 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
     (hvals : ValsTys D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
       (recordFields positions.length positions (boundVars as.length) (.const .unit))
       (cd.args.map (Ty.subst (shiftTs as.length ts) [])))
-    (hent : Entails [] .empty [] ((bindParams Γ as).facts ++ liftMany as.length Φ)
+    (hent : Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ)
       ((liftRef as.length (rd.refinement c)).open (.dataValue c
         (Val.toTermSlots (recordFields positions.length positions (boundVars as.length) (.const .unit))))))
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
@@ -1161,10 +1161,10 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
     simp only [List.length_map] at hout
     have hcon := constructor_value_core (Q := Q) hc hn hk hw hclosed hdata hvals hR hA σ
     rw [rangeTy_shiftV] at hcon
-    have hproof : Entails [] .empty [] ((rangeCtx σ.val (bindParams Γ as)).facts ++ liftMany as.length Φ)
+    have hproof : Entails [] .empty (rangeCtx σ.val (bindParams Γ as)).sortTable ((rangeCtx σ.val (bindParams Γ as)).facts ++ liftMany as.length Φ)
         ((liftRef as.length (rd.refinement c)).open (.dataValue c
           (Val.toTermSlots (recordFields positions.length positions (boundVars as.length) (.const .unit))))) := by
-      simpa only [rangeCtx_facts] using hent
+      simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent
     have hto := toTerm_instR
       (.con c (shiftTs as.length ts)
         (recordFields positions.length positions (boundVars as.length) (.const .unit))) σ.val
@@ -1337,7 +1337,7 @@ theorem recordUpdateRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p 
     (hk : TypeArgsKinded D.core C ts (List.replicate cd.ntys .value))
     (hw : ∀ a ∈ cd.args, a.WF 0 cd.ntys 0)
     (hex : Exhaustive D.core (.data cd.data ts) [recordUpdatePattern c n positions])
-    (hent : Entails [] .empty [] ((bindParams (bindParams Γ (.data cd.data ts :: as)) δ).facts ++
+    (hent : Entails [] .empty (bindParams (bindParams Γ (.data cd.data ts :: as)) δ).sortTable ((bindParams (bindParams Γ (.data cd.data ts :: as)) δ).facts ++
       liftMany δ.length (liftMany (as.length + 1) Φ))
       ((liftRef (as.length + 1 + δ.length) q).open
         (.dataValue c (Val.toTermSlots (recordUpdateValues c n positions (boundVars as.length))))))
@@ -1383,12 +1383,12 @@ theorem recordUpdateRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p 
       Ty.shiftV_add] using
       ((hraw.under ((Ty.data cd.data ts :: as).map (rangeTy σ.val))).under (δ.map (rangeTy σ.val)))
   rw [shiftV_refined] at hrawY
-  have hproof : Entails [] .empty []
+  have hproof : Entails [] .empty (rangeCtx σ.val (bindParams (bindParams Γ (.data cd.data ts :: as)) δ)).sortTable
       ((rangeCtx σ.val (bindParams (bindParams Γ (.data cd.data ts :: as)) δ)).facts ++
         liftMany δ.length (liftMany (as.length + 1) Φ))
       ((liftRef (as.length + 1 + δ.length) q).open
         (.dataValue c (Val.toTermSlots (recordUpdateValues c n positions (boundVars as.length))))) := by
-    simpa only [rangeCtx_facts] using hent
+    simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent
   have hto := toTerm_instR
     (.con c (shiftTs (as.length + 1 + δ.length) ts)
       (recordUpdateValues c n positions (boundVars as.length))) σ.val

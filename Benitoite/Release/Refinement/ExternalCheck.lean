@@ -248,7 +248,7 @@ private theorem refine_checked {P B Ψ v a p}
   | none =>
     simp only [hsort] at hc
     obtain ⟨_,_,he⟩ := Pred.closedTrue_entails hc
-    exact .V_Sub hv (.introduce hs.2 (he.weaken (by simp))) hw hs hd
+    exact .V_Sub hv (.introduce hs.2 (Entails.ofNil (he.weaken (by simp)))) hw hs hd
   | some s =>
     simp only [hsort] at hc
     cases ht : v.toTerm? with

@@ -57,6 +57,16 @@ theorem Ty.ordinary_bind {a : Ty} (h : Ordinary a) (θ : SubstEnv)
     (ht : ∀ i, Ordinary (θ.types i)) : Ordinary (a.bind θ) :=
   (Ty.ordinary_norm _).mpr (Ty.ordinary_rawBind h θ ht)
 
+theorem Ty.sortSlot_rawBind {a : Ty} (θ : SubstEnv) (h : a.sortSlot ≠ .unobserved) :
+    (a.rawBind θ).sortSlot = a.sortSlot := by
+  obtain ⟨s, hs, he⟩ := Ty.sortSlot_ne_unobserved h
+  rw [he, Ty.sortSlot_of_sort (Ty.hasSort_rawBind hs θ)]
+
+theorem Ty.sortSlot_bind {a : Ty} (θ : SubstEnv) (h : a.sortSlot ≠ .unobserved) :
+    (a.bind θ).sortSlot = a.sortSlot := by
+  obtain ⟨s, hs, he⟩ := Ty.sortSlot_ne_unobserved h
+  rw [he, Ty.sortSlot_of_sort (Ty.hasSort_bind hs θ)]
+
 /-- 型像が新しい篩を含んでも、元の最外の事実を失わない。 -/
 theorem Ty.predicates_rawBind (a : Ty) (θ : SubstEnv) :
     ∀ p ∈ a.refinementPredicates,
@@ -103,7 +113,13 @@ structure Transport (θ : SubstEnv) (Γ : Ctx) (Φ : List Pred) (Δ : Ctx) (Ψ :
   values : Term.ImagesSorted Γ Δ θ.values
   references : Term.ImageReferences Γ Δ θ.values
   typeImages : ∀ i, Ordinary (θ.types i)
-  facts : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] (Δ.facts ++ Ψ) (predBind θ.values p)
+  facts : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ψ) (predBind θ.values p)
+
+/-- 値の像が sort を保つので、束縛の下でも置換は sort を保つ。 -/
+theorem Transport.upSorted {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a b : Ty)
+    (hb : a.sortSlot ≠ .unobserved → b.sortSlot = a.sortSlot) :
+    (upValues θ.values).SortPreserving (Ctx.sortTable (some a :: Γ)) (Ctx.sortTable (some b :: Δ)) :=
+  ht.values.sortPreserving.up _ _ hb
 
 theorem Transport.integer_values {θ Γ Φ Δ Ψ} (h : Transport θ Γ Φ Δ Ψ) :
     ∀ i a, Γ[i]? = some (some a) → a.IntegerCarrier →
@@ -117,14 +133,14 @@ theorem Transport.imageWF {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) :
 /-- 元の型の事実と Γ/Φ の像を、新しい型の事実と Δ/Ψ から導く。 -/
 theorem Transport.assumptions {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a : Ty) :
     ∀ p ∈ assumptions Γ Φ a,
-      Entails [] .empty [] (assumptions Δ Ψ (a.bind θ)) (predBind (upValues θ.values) p) := by
+      Entails [] .empty (Ctx.sortTable (some (a.bind θ) :: Δ)) (assumptions Δ Ψ (a.bind θ))
+        (predBind (upValues θ.values) p) := by
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · exact .hyp (List.mem_append_left _ (Ty.assume_bind a θ ht.typeImages p hp))
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     rw [predBind_lift]
-    exact ((ht.facts q hq).bind (fun i => some (.var (i+1)))).weaken
-      (fun _ h => List.mem_append_right _ h)
+    exact ((ht.facts q hq).liftS _).weaken (fun _ h => List.mem_append_right _ h)
 
 /-- 型像で増えた事実を含め、値の束縛の下で移送条件を保つ。 -/
 theorem Transport.extend {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a b : Ty)
@@ -177,17 +193,19 @@ theorem Transport.extend {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) (a b :
             (ht.references i u hg ((Ty.ordinary_shiftV _ _ _).mp htOrd) w hw) 1 0) _
   · intro i
     exact (Ty.ordinary_shiftV _ _ _).mpr (ht.typeImages i)
-  · have hl : ∀ {p}, Entails [] .empty [] (Δ.facts ++ Ψ) p →
-        Entails [] .empty [] ((Δ.extend b).facts ++ Ψ.map Pred.lift) p.lift := by
+  · have hl : ∀ {p}, Entails [] .empty Δ.sortTable (Δ.facts ++ Ψ) p →
+        Entails [] .empty (Δ.extend b).sortTable ((Δ.extend b).facts ++ Ψ.map Pred.lift) p.lift :=
+      by
       intro p he
-      apply (he.bind (fun i => some (.var (i+1)))).weaken
+      rw [Ctx.sortTable_extend]
+      apply (he.liftS _).weaken
       intro q hq
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
       rcases List.mem_append.mp hr with hr | hr
       · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r, hr, rfl⟩))
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
     intro p hp
-    change Entails [] .empty [] _ (predBind (upValues θ.values) p)
+    change Entails [] .empty _ _ (predBind (upValues θ.values) p)
     rcases List.mem_append.mp hp with hp | hp
     · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q, hq, rfl⟩
       · exact .hyp (List.mem_append_left _ (Ctx.mem_facts_extend.mpr
@@ -253,17 +271,19 @@ theorem Transport.extendNone {θ Γ Φ Δ Ψ} (ht : Transport θ Γ Φ Δ Ψ) :
             (ht.references i u hg ((Ty.ordinary_shiftV _ _ _).mp htOrd) w hw) 1 0) none
   · intro i
     exact (Ty.ordinary_shiftV _ _ _).mpr (ht.typeImages i)
-  · have hl : ∀ {p}, Entails [] .empty [] (Δ.facts ++ Ψ) p →
-        Entails [] .empty [] (Δ.extendNone.facts ++ Ψ.map Pred.lift) p.lift := by
+  · have hl : ∀ {p}, Entails [] .empty Δ.sortTable (Δ.facts ++ Ψ) p →
+        Entails [] .empty Δ.extendNone.sortTable (Δ.extendNone.facts ++ Ψ.map Pred.lift) p.lift :=
+      by
       intro p he
-      apply (he.bind (fun i => some (.var (i+1)))).weaken
+      rw [Ctx.sortTable_extendNone]
+      apply (he.liftS _).weaken
       intro q hq
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
       rcases List.mem_append.mp hr with hr | hr
       · exact List.mem_append_left _ (Ctx.mem_facts_extendNone.mpr ⟨r, hr, rfl⟩)
       · exact List.mem_append_right _ (List.mem_map.mpr ⟨r, hr, rfl⟩)
     intro p hp
-    change Entails [] .empty [] _ (predBind (upValues θ.values) p)
+    change Entails [] .empty _ _ (predBind (upValues θ.values) p)
     rcases List.mem_append.mp hp with hp | hp
     · obtain ⟨q, hq, rfl⟩ := Ctx.mem_facts_extendNone.mp hp
       rw [predBind_lift]
@@ -291,20 +311,21 @@ theorem Ty.LeQ.rawBind {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (θ : SubstEnv) {Δ 
   | .introduce hs he =>
     apply Ty.LeQ.introduce
     · exact Pred.sorted_bind hs θ.values (fun _ h => Ty.hasSort_rawBind h θ) (fun h => Ty.ordinary_rawBind h θ ht.typeImages) ht.values ht.references
-    · exact (he.bind (upValues θ.values)).cut (by
+    · exact (he.bindS (upValues θ.values) (ht.upSorted _ _ (Ty.sortSlot_rawBind θ))).cut (by
         intro p hp
         obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-        simpa only [assumptions, Ty.bind, Ty.assume_norm] using ht.assumptions _ q hq)
+        simpa only [assumptions, Ty.bind, Ty.assume_norm, Ctx.sortTable_cons_some, Ty.sortSlot_norm]
+          using ht.assumptions _ q hq)
   | .refine hv hp hq he =>
     apply Ty.LeQ.refine (Ty.LeQ.rawBind hv θ ht)
     · exact Pred.sorted_bind hp θ.values (fun _ h => Ty.hasSort_rawBind h θ) (fun h => Ty.ordinary_rawBind h θ ht.typeImages) ht.values ht.references
     · exact Pred.sorted_bind hq θ.values (fun _ h => Ty.hasSort_rawBind h θ) (fun h => Ty.ordinary_rawBind h θ ht.typeImages) ht.values ht.references
-    · apply (he.bind (upValues θ.values)).cut
+    · apply (he.bindS (upValues θ.values) (ht.upSorted _ _ (Ty.sortSlot_rawBind θ))).cut
       intro p hp
       rcases List.mem_cons.mp hp with rfl | hp
       · exact .hyp List.mem_cons_self
       · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-        simpa only [assumptions, Ty.bind, Ty.assume_norm] using
+        simpa only [assumptions, Ty.bind, Ty.assume_norm, Ctx.sortTable_cons_some, Ty.sortSlot_norm] using
           (ht.assumptions _ q hq).weaken (fun _ => List.mem_cons_of_mem _)
 
   | .dependentFn hs => exact .dependentFn (TelClosure.rawBind hs θ ht)

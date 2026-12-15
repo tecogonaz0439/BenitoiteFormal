@@ -570,7 +570,7 @@ theorem HasTypeCQ.builderBody_image {P B Ψ Q C Γ Φ} {R : Option Ty} {body : C
             exact .contVar rfl rfl ⟨b,r,e,hx,hn.symm⟩
           · exact .hidden (fun hh => ho ((Ty.ordinary_shiftV t 1 0).mp hh))
               (by intro b r e hh; cases t <;> simp_all [Ty.shiftV])
-  have hf : ∀ p ∈ Φ.map Pred.lift, Entails [] .empty [] (Γ.facts ++ Φ)
+  have hf : ∀ p ∈ Φ.map Pred.lift, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ)
       (predBind (valEnv builderValueSubst).values p) := by
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp

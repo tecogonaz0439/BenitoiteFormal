@@ -35,7 +35,8 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P Γ Φ b a) :
     simp only [renEnv_values,id_eq,predBind_id]
     rcases List.mem_append.mp hp with hp | hp
     · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q,hq,rfl⟩
-      · apply (h.assume p hp).weaken
+      · rw [Ctx.sortTable_extend, ← Ctx.sortTable_cons_some]
+        apply (h.assume p hp).weaken
         intro q hq
         rcases List.mem_append.mp hq with hq | hq
         · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inl hq))

@@ -21,11 +21,25 @@ private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []
  ¬ Ty.LeQ P Γ [] I R := by
  intro h
  have he := h.assume (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
- have bad := he.sound_nil (ι := SymbolModel.empty) (fun _ => some (.integer 8)) (by
+ -- 位置 0 に 8 を置き、文脈の位置には sort の既定の観測を置く（文脈の表に合う環境）。
+ let η : ObservationEnvModel := fun
+   | 0 => some (.integer 8)
+   | i+1 => ObservationEnvModel.defaults SymbolModel.empty Γ.sortTable i
+ have hw : η.WellSorted SymbolModel.empty (Ctx.sortTable (some I :: Γ)) := by
+   refine ObservationEnvModel.wellSorted_cons ?_ (ObservationEnvModel.wellSorted_defaults _ _)
+   intro s hs
+   simp only [I, Ty.sortSlot, Ty.sort?, SortSlot.resolve, Option.some.injEq] at hs
+   exact ⟨.integer 8, rfl, by rw [← hs]; rfl⟩
+ have same (p : Pred) (hp : p.VarsIn (fun i => i = 0)) :
+     p.interpret SymbolModel.empty η = p.interpret SymbolModel.empty (fun _ => some (.integer 8)) :=
+   Pred.interpret_congr (Pred.varsIn_mono hp (fun i hi => by subst hi; rfl))
+ have bad := he.sound_sorted (ι := SymbolModel.empty) η hw (by
    intro p hp
    simp [I,Ty.assume,Ty.core,Ty.carrierFacts,integerBounds,Ty.refinementPredicates,facts] at hp
-   rcases hp with rfl | rfl <;> decide)
- have no : (Pred.eq (.var 0) (.integer 7)).interpret SymbolModel.empty (fun _ => some (.integer 8)) = false := by decide
+   rcases hp with rfl | rfl <;>
+     (rw [same _ (by simp [Pred.VarsIn, Term.VarsIn])]; decide))
+ have no : (Pred.eq (.var 0) (.integer 7)).interpret SymbolModel.empty η = false := by
+   rw [same _ (by simp [Pred.VarsIn, Term.VarsIn])]; decide
  rw [no] at bad; cases bad
 
 private theorem var_core {P B Ψ source target}
@@ -430,16 +444,16 @@ private theorem length_transport : Transport OpenSubstitution.θ nContext [nPosi
      rw [OpenSubstitution.context_facts.1]
      exact List.mem_append_left _ hp
    · cases List.mem_singleton.mp hp
-     change Entails [] .empty [] (OpenSubstitution.Δ.facts ++ OpenSubstitution.Ψ)
+     change Entails [] .empty (Ctx.sortTable OpenSubstitution.Δ) (OpenSubstitution.Δ.facts ++ OpenSubstitution.Ψ)
        (.lt (.integer 0) (.add (.var 2) (.integer 1)))
      have checked : EqProof.checkRaw [.eq (.add (.var 2) (.integer 1)) (.integer 7)]
        .integer (.integer 7) (.add (.var 2) (.integer 1)) (.symm (.hyp 0)) = true := by decide
-     have pos := EqProof.substitute_entails (p := .lt (.integer 0) (.var 0)) checked (by decide)
+     have pos := EqProof.substitute_entails (S := Ctx.sortTable OpenSubstitution.Δ) (p := .lt (.integer 0) (.var 0)) checked (by decide)
        (Entails.integer_lt (by decide : (0 : Int) < 7))
      apply pos.cut
      intro q hq
      cases List.mem_singleton.mp hq
-     exact OpenSubstitution.target_path_from_facts.weaken (fun _ h => List.mem_append_left _ h)
+     exact Entails.ofNil (OpenSubstitution.target_path_from_facts.weaken (fun _ h => List.mem_append_left _ h))
 
 /-- 正数の経路条件を読む既存の長さ導出を、四種の像を持つ既存の置換で移送する。 -/
 theorem length_all_images (P : Program) : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ

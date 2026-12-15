@@ -51,7 +51,7 @@ theorem integer8_upper_sub (P : Program) (Γ : Ctx) (Φ : List Pred) :
   · simp [upper, Pred.Sorted, Term.HasSort, Term.Shape, Term.References, Term.VarsIn,
       Ctx.Readable, Ty.HasSort, Ty.sort?, Ordinary, Ty.core]
   · have allFacts : ∀ p ∈ (Ty.base .integer8).assume,
-        Entails [] .empty [] (assumptions Γ Φ (.base .integer8)) p :=
+        Entails [] .empty (Ctx.sortTable (some (.base .integer8) :: Γ)) (assumptions Γ Φ (.base .integer8)) p :=
       fun _ hp => .hyp (List.mem_append_left _ hp)
     have parts := (Ty.entails_assume_iff _ (.base .integer8)
       (by intro b t e h; cases h)).mp allFacts

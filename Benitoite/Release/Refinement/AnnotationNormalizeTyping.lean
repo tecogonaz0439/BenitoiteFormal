@@ -529,7 +529,8 @@ mutual
         (Pred.Sorted.sortMap hm.eq.sortMap hp (fun _ h => (Ty.hasSort_norm _ _).mpr h)
           (fun h => (Ty.ordinary_norm _).mpr h))
         (by simpa only [hm.eq.length] using hf)
-        (by simpa only [hm.eq.facts] using he) (hd.context (hm.eq.declaration (B := B))).norm
+        (by simpa only [hm.eq.facts] using he.refine hm.eq.sortMap.sortTable)
+        (hd.context (hm.eq.declaration (B := B))).norm
         (by simpa only [Ty.substV,Ty.bind,SubstEnv.valuesOnly,←Ty.rawSubstV_eq_rawBind,Ty.rawSubstV_id,upValues_id,predBind_id] using hpd.bind_values (hm.eq.declaration (B := B)))
       simpa only [Ty.norm,Ty.norm_idem] using hx.V_Normal
 

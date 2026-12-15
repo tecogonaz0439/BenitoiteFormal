@@ -265,9 +265,14 @@ theorem ExternalCallAdmissible.shiftTypes {P B C C' d ts} (h : ExternalCallAdmis
   · intro i a p hi; simp at hi
   · intro a ha; simp at ha
 
+theorem TypeCtxMap.sortTable {k c Γ Δ} (h : TypeCtxMap k c Γ Δ) :
+    SortTable.Refines Γ.sortTable Δ.sortTable :=
+  Ctx.sortTable_refines fun i a s hi hs =>
+    ⟨_, h.lookup i a hi, (Ty.hasSort_shiftTypes _ _ _ _).mpr hs⟩
+
 theorem TypeCtxMap.entails {k c Γ Δ Φ p} (h : TypeCtxMap k c Γ Δ)
-    (hp : Entails [] .empty [] (Γ.facts++Φ) p) : Entails [] .empty [] (Δ.facts++Φ) p :=
-  hp.weaken (fun _ hq => by
+    (hp : Entails [] .empty Γ.sortTable (Γ.facts++Φ) p) : Entails [] .empty Δ.sortTable (Δ.facts++Φ) p :=
+  (hp.refine h.sortTable).weaken (fun _ hq => by
     rcases List.mem_append.mp hq with hq|hq
     · exact List.mem_append_left _ (h.facts hq)
     · exact List.mem_append_right _ hq)
