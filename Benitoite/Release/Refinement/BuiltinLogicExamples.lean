@@ -169,4 +169,45 @@ example : (Pred.compare .float64 .eq (.float64 9221120237041090560)
     (.float64 9221120237041090560)).evalClosed = some false ∧
     (Pred.compare .float64 .eq (.float64 0) (.float64 9223372036854775808)).evalClosed = some true := by decide
 
+/-! 閉じた観測の照合（`sameClosedObservation`）の境界。処理系の `observations_match_lean_examples` の
+行 `same_closed_observation_exact_boundaries` と同じ項で真偽を固定する。 -/
+
+private def boxInt : FieldRef := ⟨"Box", "Box.Make", 0, .integer⟩
+/-- 観測が失敗する項（整数でない加算）。全域のモデルは既定値で読む。 -/
+private def failingAdd : Term := .add (.string "x") (.integer 1)
+/-- 欄の項の観測が失敗する、射影の受け手。位置 0 は読めるが位置 1 の項の観測が失敗する。 -/
+private def unreadFailing : Term := .dataValue "Box.Make" [some (.integer 1), some failingAdd]
+
+-- 射影で読まない欄の失敗: 部分の観測は成功するが、照合は受けない。
+example : (Term.field boxInt unreadFailing).observe (fun _ => none) = some (.integer 1) := rfl
+example : sameClosedObservation (.field boxInt unreadFailing) (.integer 1) = false := by decide
+-- `listLength` の引数の中の欄の失敗: 部分の観測の長さは 1 だが、照合は受けない。
+example : (Term.measure .listLength (.listValue [some failingAdd])).observe (fun _ => none) =
+    some (.integer 1) := rfl
+example : sameClosedObservation (.measure .listLength (.listValue [some failingAdd])) (.integer 1) =
+    false := by decide
+-- 入れ子の構成子の深い欄の失敗: 部分の観測は欠けた欄と同じだが、照合は受けない。
+example : sameClosedObservation (.dataValue "Box.Make" [some unreadFailing])
+    (.dataValue "Box.Make" [some (.dataValue "Box.Make" [some (.integer 1), none])]) = false := by decide
+-- 失敗の仕方が違う二つの集合と、失敗する欄と欠けた欄の組は受けない。
+example : sameClosedObservation (.setValue [some (.field ⟨"Box", "Box.Make", 0, .string⟩
+    (.dataValue "Box.Make" [some (.integer 7)]))]) (.setValue [some failingAdd]) = false := by decide
+example : sameClosedObservation (.setValue [some failingAdd]) (.setValue [none]) = false := by decide
+-- 欠けた欄どうしは受ける（構文に項の無い欄は失敗でない）。
+example : sameClosedObservation (.setValue [none]) (.setValue [none]) = true := by decide
+example : sameClosedObservation (.listValue [none, some (.integer 1)])
+    (.listValue [none, some (.integer 1)]) = true := by decide
+-- 失敗の無い閉じた項は、構文が違っても観測が同じなら受ける。
+example : sameClosedObservation (.field boxInt (.dataValue "Box.Make" [some (.integer 1), none]))
+    (.add (.integer 0) (.integer 1)) = true := by decide
+-- 深い見方（`dataSeeG`）は列の欄の観測が失敗する項を全域のモデルで読む。`Box.Make([x + 1])`
+-- （`x` は文字列）は `Box.Make([1])` と同じに見え、`Box.Make([欠けた欄])` とは違って見える
+-- （処理系の `data_see_in` の同じ行）。
+example : (candidates .dataEqClosed
+    [.dataValue "Box.Make" [some (.listValue [some failingAdd])],
+     .dataValue "Box.Make" [some (.listValue [some (.integer 1)])]]).length = 1 := by decide
+example : (candidates .dataEqClosed
+    [.dataValue "Box.Make" [some (.listValue [some failingAdd])],
+     .dataValue "Box.Make" [some (.listValue [none])]]).length = 0 := by decide
+
 end Benitoite.Release.Refinement.BuiltinLogicExamples

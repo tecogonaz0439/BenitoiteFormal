@@ -780,4 +780,397 @@ theorem Term.observe_exact_path_of_valueForm {t : Term} {η : ObservationEnvMode
     | _ =>
       exact exact_path_of_other (by intro r' t' heq; cases heq) (by intro c xs heq; cases heq) hint hw
 
+/-- 空でない射影の列で構成子の値の欄を読む関数の、引いた欄による形。 -/
+theorem interpretPathSlot_cons_eq {η : ObservationEnvModel} (r : FieldRef) (rs : List FieldRef)
+    (xs : List (Option Term)) (i : Nat) :
+    interpretPathSlot ι η (r :: rs) xs i =
+      (xs[i]?).bind (Option.map fun a => match a.interpret ι η with
+        | some x => if x.sort = r.result then interpretPath ι η rs a
+            else some (Observation.default (fieldPathLastResult (r :: rs)))
+        | none => some (Observation.default (fieldPathLastResult (r :: rs)))) := by
+  induction xs generalizing i with
+  | nil => simp [interpretPathSlot]
+  | cons x xs ih => cases x <;> cases i <;> simp [interpretPathSlot, ih] <;> rfl
+
+/-- 射影の列を既定値に当てると、最外の欄の sort の既定値になる。 -/
+theorem projectPath_default_cons (r : FieldRef) (rs : List FieldRef) :
+    projectPath rs (some (Observation.default r.result)) =
+      some (Observation.default (fieldPathLastResult (r :: rs))) := by
+  cases rs with
+  | nil => simp [projectPath, fieldPathLastResult]
+  | cons r2 rs2 =>
+    rw [projectPath_default (by simp) r.result]
+    simp [fieldPathLastResult]
+
+/-- 射影の列を当てた項の解釈は、項の解釈に射影の列を当てた値に等しい。 -/
+theorem interpretPath_eq_projectPath {η : ObservationEnvModel} (rs : List FieldRef) (t : Term) :
+    interpretPath ι η rs t = projectPath rs (t.interpret ι η) := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      have ht : sizeOf t < n := by simp at hn; omega
+      simp only [interpretPath, Term.interpret]
+      rw [ih _ ht (r :: rs) t rfl, ih _ ht [r] t rfl]
+      simp [projectPath]
+    | dataValue c xs =>
+      cases rs with
+      | nil => simp [interpretPath, projectPath, Term.interpret]
+      | cons r rs =>
+        simp only [interpretPath, Term.interpret]
+        by_cases hc : c = r.constructor
+        · simp only [hc, ↓reduceIte, projectPath, Observation.projectField, interpretSlots_lookup,
+            interpretPathSlot_cons_eq]
+          cases hslot : xs[r.position]? with
+          | none => simp [projectPath_default_cons]
+          | some slot =>
+            cases slot with
+            | none => simp [projectPath_default_cons]
+            | some a =>
+              have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? hslot)
+              have iha := ih (sizeOf a) (by simp at smaller; simp at hn; omega) rs a rfl
+              cases ha : a.interpret ι η with
+              | none => simp [ha, projectPath_default_cons]
+              | some x =>
+                by_cases hs : x.sort = r.result
+                · simp [hs, iha, ha]
+                · simp [ha, hs, projectPath_default_cons]
+        · simp [hc, projectPath, Observation.projectField, projectPath_default_cons]
+    | _ => first | rfl | simp [interpretPath, Term.interpret, projectPath]
+
+mutual
+  /-- 欄に項があるのにその観測が失敗したら、値の全体を `none` にする部分の観測。構文に項の無い欄は
+  そのまま `none` の欄として許し、記号の適用は `none` である。 -/
+  def Term.observeExact (η : ObservationEnvModel) : Term → Option Observation
+    | .var i => η i
+    | .integer n => some (.integer n) | .character c => some (.character c)
+    | .float64 b => some (.float64 b) | .float32 b => some (.float32 b)
+    | .decimal c s => some (.decimal c s) | .boolean b => some (.boolean b)
+    | .unitValue => some .unitValue | .string s => some (.string s)
+    | .listValue xs => (observeSlotsExact η xs).map .listValue
+    | .bytesValue xs => some (.bytesValue xs)
+    | .mapValue ks vs => do
+        let ks' ← observeSlotsExact η ks
+        let vs' ← observeSlotsExact η vs
+        return .mapValue ks' vs'
+    | .setValue xs => (observeSlotsExact η xs).map .setValue
+    | .dataValue c xs => (observeSlotsExact η xs).map (.dataValue c)
+    | .targetValue bs t => some (.targetValue bs t)
+    | .field r t => do
+        let .dataValue c xs ← t.observeExact η | none
+        if c != r.constructor then none else do
+          let some x ← xs[r.position]? | none
+          if x.sort = r.result then some x else none
+    | .measure m t => (t.observeExact η).bind (Observation.measure m)
+    | .add a b => do
+        let .integer x ← a.observeExact η | none
+        let .integer y ← b.observeExact η | none
+        return .integer (x+y)
+    | .neg a => do
+        let .integer x ← a.observeExact η | none
+        return .integer (-x)
+    | .scale c a => do
+        let .integer x ← a.observeExact η | none
+        return .integer (c*x)
+    | .app _ _ _ => none
+  /-- 欄の列の `Term.observeExact`。項のある欄の観測が一つでも失敗すれば `none` である。 -/
+  def observeSlotsExact (η : ObservationEnvModel) :
+      List (Option Term) → Option (List (Option Observation))
+    | [] => some []
+    | none :: xs => (observeSlotsExact η xs).map (none :: ·)
+    | some t :: xs => do
+        let o ← t.observeExact η
+        let os ← observeSlotsExact η xs
+        return some o :: os
+end
+
+mutual
+  /-- `Term.observeExact` が値を返せば、部分の観測も全域のモデルも、どの記号の意味でも同じ値を返す。 -/
+  theorem Term.observeExact_sound {t : Term} {η : ObservationEnvModel} {o : Observation}
+      (h : t.observeExact η = some o) : t.observe η = some o ∧ t.interpret ι η = some o := by
+    cases t with
+    | var i => exact ⟨h, h⟩
+    | listValue xs =>
+      simp only [Term.observeExact] at h
+      cases hs : observeSlotsExact η xs with
+      | none => simp [hs] at h
+      | some os =>
+        simp only [hs, Option.map_some, Option.some.injEq] at h
+        subst h
+        obtain ⟨h1, h2⟩ := observeSlotsExact_sound (ι := ι) hs
+        simp [Term.observe, Term.interpret, h1, h2]
+    | setValue xs =>
+      simp only [Term.observeExact] at h
+      cases hs : observeSlotsExact η xs with
+      | none => simp [hs] at h
+      | some os =>
+        simp only [hs, Option.map_some, Option.some.injEq] at h
+        subst h
+        obtain ⟨h1, h2⟩ := observeSlotsExact_sound (ι := ι) hs
+        simp [Term.observe, Term.interpret, h1, h2]
+    | dataValue c xs =>
+      simp only [Term.observeExact] at h
+      cases hs : observeSlotsExact η xs with
+      | none => simp [hs] at h
+      | some os =>
+        simp only [hs, Option.map_some, Option.some.injEq] at h
+        subst h
+        obtain ⟨h1, h2⟩ := observeSlotsExact_sound (ι := ι) hs
+        simp [Term.observe, Term.interpret, h1, h2]
+    | mapValue ks vs =>
+      simp only [Term.observeExact] at h
+      cases hk : observeSlotsExact η ks with
+      | none => simp [hk] at h
+      | some ks' =>
+        cases hv : observeSlotsExact η vs with
+        | none => simp [hk, hv] at h
+        | some vs' =>
+          simp [hk, hv] at h
+          subst h
+          obtain ⟨k1, k2⟩ := observeSlotsExact_sound (ι := ι) hk
+          obtain ⟨v1, v2⟩ := observeSlotsExact_sound (ι := ι) hv
+          simp [Term.observe, Term.interpret, k1, k2, v1, v2]
+    | field r t =>
+      simp only [Term.observeExact] at h
+      cases ht : t.observeExact η with
+      | none => simp [ht] at h
+      | some v =>
+        obtain ⟨h1, h2⟩ := Term.observeExact_sound (ι := ι) ht
+        cases v with
+        | dataValue c xs =>
+          simp only [ht] at h
+          by_cases hc : c = r.constructor
+          · simp only [hc, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+            cases hx : xs[r.position]? with
+            | none => simp [hx] at h
+            | some slot =>
+              cases slot with
+              | none => simp [hx] at h
+              | some x =>
+                by_cases hs : x.sort = r.result
+                · simp [hx, hs] at h
+                  subst h
+                  refine ⟨?_, ?_⟩
+                  · simp [Term.observe, h1, hc, hx, hs]
+                  · simp only [Term.interpret]
+                    rw [interpretPath_eq_projectPath, h2]
+                    simp [projectPath, Observation.projectField, hc, hx, hs]
+                · simp [hx, hs] at h
+          · simp [hc] at h
+        | _ => simp [ht] at h
+    | measure m t =>
+      simp only [Term.observeExact] at h
+      cases ht : t.observeExact η with
+      | none => simp [ht] at h
+      | some v =>
+        obtain ⟨h1, h2⟩ := Term.observeExact_sound (ι := ι) ht
+        simp only [ht, Option.bind_some] at h
+        exact ⟨by simp [Term.observe, h1, h], by simp [Term.interpret, h2, h]⟩
+    | add a b =>
+      simp only [Term.observeExact] at h
+      cases ha : a.observeExact η with
+      | none => simp [ha] at h
+      | some x =>
+        obtain ⟨a1, a2⟩ := Term.observeExact_sound (ι := ι) ha
+        cases hb : b.observeExact η with
+        | none => cases x <;> simp [ha, hb] at h
+        | some y =>
+          obtain ⟨b1, b2⟩ := Term.observeExact_sound (ι := ι) hb
+          cases x <;> cases y <;> simp [ha, hb] at h
+          subst h
+          exact ⟨by simp [Term.observe, a1, b1], by simp [Term.interpret, a2, b2, Observation.integerD]⟩
+    | neg a =>
+      simp only [Term.observeExact] at h
+      cases ha : a.observeExact η with
+      | none => simp [ha] at h
+      | some x =>
+        obtain ⟨a1, a2⟩ := Term.observeExact_sound (ι := ι) ha
+        cases x <;> simp [ha] at h
+        subst h
+        exact ⟨by simp [Term.observe, a1], by simp [Term.interpret, a2, Observation.integerD]⟩
+    | scale c a =>
+      simp only [Term.observeExact] at h
+      cases ha : a.observeExact η with
+      | none => simp [ha] at h
+      | some x =>
+        obtain ⟨a1, a2⟩ := Term.observeExact_sound (ι := ι) ha
+        cases x <;> simp [ha] at h
+        subst h
+        exact ⟨by simp [Term.observe, a1], by simp [Term.interpret, a2, Observation.integerD]⟩
+    | app _ _ _ => simp [Term.observeExact] at h
+    | _ =>
+      simp only [Term.observeExact, Option.some.injEq] at h
+      subst h
+      exact ⟨rfl, rfl⟩
+  termination_by structural t
+
+  /-- 欄の列で `observeSlotsExact` が値を返せば、欄ごとの部分の観測と全域のモデルが同じ列を返す。 -/
+  theorem observeSlotsExact_sound {xs : List (Option Term)} {η : ObservationEnvModel}
+      {os : List (Option Observation)} (h : observeSlotsExact η xs = some os) :
+      observeSlots η xs = os ∧ interpretSlots ι η xs = os := by
+    cases xs with
+    | nil =>
+      simp only [observeSlotsExact, Option.some.injEq] at h
+      subst h
+      exact ⟨rfl, rfl⟩
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [observeSlotsExact] at h
+        cases hs : observeSlotsExact η xs with
+        | none => simp [hs] at h
+        | some os' =>
+          simp only [hs, Option.map_some, Option.some.injEq] at h
+          subst h
+          obtain ⟨h1, h2⟩ := observeSlotsExact_sound (ι := ι) hs
+          simp [observeSlots, interpretSlots, h1, h2]
+      | some t =>
+        simp only [observeSlotsExact] at h
+        cases ht : t.observeExact η with
+        | none => simp [ht] at h
+        | some o =>
+          cases hs : observeSlotsExact η xs with
+          | none => simp [ht, hs] at h
+          | some os' =>
+            simp [ht, hs] at h
+            subst h
+            obtain ⟨t1, t2⟩ := Term.observeExact_sound (ι := ι) ht
+            obtain ⟨h1, h2⟩ := observeSlotsExact_sound (ι := ι) hs
+            simp [observeSlots, interpretSlots, t1, t2, h1, h2]
+  termination_by structural xs
+end
+
+/-- 構成子の値の欄の深い見方が値を返せば、その位置に項がある。 -/
+theorem dataViewSlot_some {η : ObservationEnvModel} {rs : List FieldRef} :
+    ∀ {xs : List (Option Term)} {i : Nat} {o : Observation},
+    dataViewSlot ι η rs xs i = some o → ∃ a, xs[i]? = some (some a) ∧ dataSeeView ι η rs a = some o
+  | [], _, _, h => by simp [dataViewSlot] at h
+  | none :: _, 0, _, h => by simp [dataViewSlot] at h
+  | some a :: _, 0, _, h => ⟨a, rfl, by simpa [dataViewSlot] using h⟩
+  | _ :: _, _ + 1, _, h => by
+      simp only [dataViewSlot] at h
+      obtain ⟨a, ha, hs⟩ := dataViewSlot_some h
+      exact ⟨a, by simpa using ha, hs⟩
+
+/-- 深い見方が値を返せば、その値は data の観測である。 -/
+theorem dataSeeView_sort {η : ObservationEnvModel} (rs : List FieldRef) (t : Term) {o : Observation}
+    (h : dataSeeView ι η rs t = some o) : o.sort = .data := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      simp only [dataSeeView] at h
+      exact ih (sizeOf t) (by simp at hn; omega) (r :: rs) t h rfl
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp only [dataSeeView, Option.some.injEq] at h
+        subst h; rfl
+      | cons r rs =>
+        simp only [dataSeeView] at h
+        split at h
+        · split at h
+          · rename_i o' hslot
+            split at h
+            · cases h
+              obtain ⟨a, ha, hs⟩ := dataViewSlot_some hslot
+              have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? ha)
+              exact ih (sizeOf a) (by simp at smaller; simp at hn; omega) rs a hs rfl
+            · cases h
+          · cases h
+        · cases h
+    | _ => cases rs <;> simp [dataSeeView] at h
+
+/-- 深い見方が値を返せば、射影の列を当てた全域のモデルも同じ値を返す。 -/
+theorem dataSeeView_interpretPath {η : ObservationEnvModel} (rs : List FieldRef) (t : Term)
+    {o : Observation} (h : dataSeeView ι η rs t = some o) : interpretPath ι η rs t = some o := by
+  generalize hn : sizeOf t = n
+  induction n using Nat.strongRecOn generalizing rs t o with
+  | ind n ih =>
+    cases t with
+    | field r t =>
+      simp only [dataSeeView] at h
+      simp only [interpretPath]
+      exact ih (sizeOf t) (by simp at hn; omega) (r :: rs) t h rfl
+    | dataValue c xs =>
+      cases rs with
+      | nil =>
+        simp only [dataSeeView, Option.some.injEq] at h
+        subst h
+        have slots : ∀ (ys : List (Option Term)), sizeOf ys < n →
+            dataViewSlots ι η ys = interpretSlots ι η ys := by
+          intro ys hys
+          induction ys with
+          | nil => rfl
+          | cons y ys ihy =>
+            have hrest : sizeOf ys < n := by simp at hys; omega
+            cases y with
+            | none => simp [dataViewSlots, interpretSlots, ihy hrest]
+            | some a =>
+              have ha : sizeOf a < n := by simp at hys; omega
+              simp only [dataViewSlots, interpretSlots, ihy hrest]
+              cases hv : dataSeeView ι η [] a with
+              | none => rfl
+              | some v =>
+                have := ih (sizeOf a) ha [] a hv rfl
+                rw [interpretPath_nil] at this
+                simp [this]
+        simp [interpretPath, slots xs (by simp at hn; omega)]
+      | cons r rs =>
+        simp only [dataSeeView] at h
+        split at h
+        · rename_i hc
+          split at h
+          · rename_i o' hslot
+            split at h
+            · rename_i hs'
+              cases h
+              obtain ⟨a, ha, hs⟩ := dataViewSlot_some hslot
+              have smaller := List.sizeOf_lt_of_mem (List.mem_of_getElem? ha)
+              have iha := ih (sizeOf a) (by simp at smaller; simp at hn; omega) rs a hs rfl
+              have hsort := dataSeeView_sort rs a hs
+              rw [interpretPath_eq_projectPath]
+              simp only [Term.interpret, projectPath, Observation.projectField, hc, ↓reduceIte,
+                interpretSlots_lookup, ha, Option.map_some, Option.bind_some]
+              cases hai : a.interpret ι η with
+              | none =>
+                rcases Term.interpret_eq_none hai with ⟨i, rfl, _⟩ | ⟨f, sig, ys, rfl⟩ <;>
+                  cases rs <;> simp [dataSeeView] at hs
+              | some x =>
+                rw [interpretPath_eq_projectPath, hai] at iha
+                by_cases hx : x.sort = r.result
+                · simp [hx, iha]
+                · simp only [hx, ↓reduceIte]
+                  cases rs with
+                  | nil =>
+                    simp [projectPath] at iha
+                    subst iha
+                    exact absurd hs' hx
+                  | cons r2 rs2 =>
+                    rw [← iha]
+                    have hxd : x.sort ≠ .data := by rw [← hs', hsort] at hx; exact hx
+                    simp only [projectPath, Observation.projectField_default,
+                      Observation.projectField_of_sort_ne hxd]
+            · cases h
+          · cases h
+        · cases h
+    | _ => cases rs <;> simp [dataSeeView] at h
+
+/-- 欄を全域のモデルで読む意味では、深い見方は全域のモデルに等しい。 -/
+theorem dataViewG_eq_interpret {η : ObservationEnvModel} (t : Term) :
+    dataViewG ι η t = t.interpret ι η := by
+  unfold dataViewG
+  cases hv : dataSeeView ι η [] t with
+  | none => rfl
+  | some o =>
+    have := dataSeeView_interpretPath [] t hv
+    rw [interpretPath_nil] at this
+    exact this.symm
+
+theorem dataSeeG_eq_normalizeData {η : ObservationEnvModel} (t : Term) :
+    dataSeeG ι η t = normalizeData (t.interpret ι η) := by
+  simp [dataSeeG, dataViewG_eq_interpret]
+
 end Benitoite.Release.Refinement

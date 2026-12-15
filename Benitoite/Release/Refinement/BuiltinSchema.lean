@@ -158,50 +158,28 @@ mutual
     cases as <;> cases bs <;> simp [observationSlotsEq, observationSlotEq_spec, observationSlotsEq_spec, Bool.and_eq_true]
 end
 
-/-- 閉じた項の部分の観測が全域のモデルの値と一致する。欄の項の観測が失敗する項（構文の欄が
-`none` の位置はそのまま `none` で一致する）を除く。 -/
-def closedObservationExact (t : Term) : Bool :=
-  t.noApp && match t.observe (fun _ => none), t.interpret SymbolModel.empty (fun _ => none) with
-  | some x, some y => observationEq x y
-  | _, _ => false
-
-/-- 閉じた両項の成功した観測を、欠けたスロットも含めて構造で照合する。欄の項の観測が失敗した
-項は、全域のモデルが欄を既定値で読むので受けない。 -/
+/-- 閉じた両項の観測を、欠けたスロットも含めて構造で照合する。観測は `Term.observeExact` で行い、
+欄に項があるのにその観測が失敗した項と、記号の適用を含む項は受けない（全域のモデルは欄の項を既定値や
+記号の意味で読むので、部分の観測と値が食い違う）。 -/
 def sameClosedObservation (a b : Term) : Bool :=
   decide (a.Closed ∧ b.Closed) &&
-    (match a.observe (fun _ => none), b.observe (fun _ => none) with
+    match a.observeExact (fun _ => none), b.observeExact (fun _ => none) with
     | some x, some y => observationEq x y
-    | _, _ => false) &&
-    closedObservationExact a && closedObservationExact b
+    | _, _ => false
 
-theorem closedObservationExact_sound {t : Term} (h : closedObservationExact t = true) :
-    ∃ o, t.observe (fun _ => none) = some o ∧ t.interpret ι (fun _ => none) = some o := by
-  unfold closedObservationExact at h
-  simp only [Bool.and_eq_true] at h
-  obtain ⟨hn, h⟩ := h
-  split at h
-  · rename_i x y hx hy
-    have he := (observationEq_spec x y).mp h
-    exact ⟨x, hx, (Term.interpret_model_irrel hn).trans (he ▸ hy)⟩
-  · cases h
-
-/-- 同じ成功した観測を持ち、その観測が全域のモデルの値と一致する閉じた二項だけを受ける。 -/
+/-- 同じ観測を持ち、その観測がどの記号の意味でも全域のモデルの値と一致する閉じた二項だけを受ける。 -/
 theorem sameClosedObservation_sound {a b : Term} (h : sameClosedObservation a b = true) :
     a.Closed ∧ b.Closed ∧ ∃ o, a.observe (fun _ => none) = some o ∧ b.observe (fun _ => none) = some o ∧
       a.interpret ι (fun _ => none) = some o ∧ b.interpret ι (fun _ => none) = some o := by
   simp only [sameClosedObservation, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨closed, h⟩, ea⟩, eb⟩ := h
-  obtain ⟨oa, hoa, hia⟩ := closedObservationExact_sound (ι := ι) ea
-  obtain ⟨ob, hob, hib⟩ := closedObservationExact_sound (ι := ι) eb
+  obtain ⟨closed, h⟩ := h
   split at h
   · rename_i x y hx hy
     have he := (observationEq_spec x y).mp h
-    rw [← he] at hy
-    rw [hx] at hoa
-    rw [hy] at hob
-    cases hoa
-    cases hob
-    exact ⟨closed.1, closed.2, oa, hx, hy, hia, hib⟩
+    subst he
+    obtain ⟨ha1, ha2⟩ := Term.observeExact_sound (ι := ι) hx
+    obtain ⟨hb1, hb2⟩ := Term.observeExact_sound (ι := ι) hy
+    exact ⟨closed.1, closed.2, x, ha1, hb1, ha2, hb2⟩
   · cases h
 
 /-- 測度の部分評価が不能でも、同じ閉じた観測の全七測度を結ぶ。 -/

@@ -15,6 +15,7 @@ import Benitoite.Release.Refinement.VarianceValidation
 import Benitoite.Release.Refinement.VarianceFormation
 import Benitoite.Release.Refinement.VarianceTransport
 import Benitoite.Release.Refinement.ObservationType
+import Benitoite.Release.Refinement.InterpretSubstitution
 import Benitoite.Release.Syntax
 import Benitoite.Release.Order.Atoms
 import Benitoite.Release.Order.Labels
