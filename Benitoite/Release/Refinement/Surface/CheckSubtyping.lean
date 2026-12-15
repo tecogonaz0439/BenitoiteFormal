@@ -28,6 +28,9 @@ structure LogicCertificate where
   formation : Option (CheckFormation.Input × Refinement.Program) := none
   /-- 診断・照会用の製品と検査の上限。受理の検査はこの記録を読まない。 -/
   constantLimits : Option (Nat × Nat) := none
+  /-- 推論が組み、組む時に核で検査した構造的な証明書（`CheckStructural.structural`）の印。
+  診断の分類（`CheckDiagnostics.certificateDecision`）だけが読み、受理の検査は読まない。 -/
+  structural : Bool := false
 
 def LogicCertificate.diagnosticLimit (c : LogicCertificate) (limit : Nat) : Nat :=
   (c.constantLimits.map Prod.snd).getD limit

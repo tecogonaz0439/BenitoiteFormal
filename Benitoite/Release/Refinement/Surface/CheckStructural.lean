@@ -242,8 +242,9 @@ def refuteWith (select : Pred → Bool) (Φ : List Pred) (goal : Pred) : Option 
   let c := Certificate.refute (.consume r)
   if c.check Φ goal then some c else none
 
-/-- 操作列の無い論理の証明書。利用者の上限を使わず、照会の鍵を持たない。 -/
-def structural (c : Certificate) : LogicCertificate := {certificate := c, actions := []}
+/-- 操作列の無い論理の証明書。利用者の上限を使わず、照会の鍵を持たない。診断の分類が読む印
+`structural` を付ける。 -/
+def structural (c : Certificate) : LogicCertificate := {certificate := c, actions := [], structural := true}
 
 /-- 版の事実。前提の版の篩の項 `left or goal` を `cases` で開き、右は `use`、
 左は `left` と前提の `boolCond (var 0) value` を反証で閉じる。 -/

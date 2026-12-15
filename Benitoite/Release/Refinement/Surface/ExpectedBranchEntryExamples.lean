@@ -476,6 +476,20 @@ private def obligationRejected (certified : Bool) (defs : List (String × Def)) 
   | .error (.typing e) => e.kind == .rejected && e.reason == "type or certificate check failed"
   | _ => false
 
+/-- 推論が求めた問い合わせの全ての位置と番号に、核の検査を通らない証明書（`.use 99`）を渡して断る。
+証明書のある行が、渡した証明書を読むことを確かめる対照。 -/
+private def brokenRejected (defs : List (String × Def)) : Bool :=
+  let q := input defs
+  let queries := probedQueries defs
+  let supply : List Nat → Nat → Option CheckSubtyping.ExchangeCertificate := fun path index =>
+    if queries.any (fun (p, k, _) => p == path && k == index) then
+      some { certificate := .use 99, actions := [] } else none
+  let broken := { q with logicCertificates := supply }
+  !queries.isEmpty &&
+  (match CheckAccept.checkProgramAccepted broken accept (source defs) with
+  | .error (.typing e) => e.kind == .rejected && e.reason == "type or certificate check failed"
+  | _ => false)
+
 /-- 証明書の有無のどちらでも義務の段で断り、推論が求めた問い合わせの中に核の検査を通る証明書を持たないものがある。 -/
 private def proofRejected (defs : List (String × Def)) : Bool :=
   obligationRejected false defs && obligationRejected true defs &&
@@ -531,6 +545,7 @@ elab "#expected_branch_result " label:str "(" e:term ")" : command => do
 -- 推論の自前の探索が証明書なしで示して受理する。
 #guard expected_branch% "(A if) 受理（証明書なし）" (accepted false [("expression", ifExprDef)])
 #guard expected_branch% "(A if) 受理（証明書あり）" (accepted true [("expression", ifExprDef)])
+#guard expected_branch% "(A if) 壊した証明書を断る" (brokenRejected [("expression", ifExprDef)])
 #guard expected_branch% "(A else if) 受理（証明書なし）" (accepted false [("expression", elseIfExprDef)])
 #guard expected_branch% "(A else if) 受理（証明書あり）" (accepted true [("expression", elseIfExprDef)])
 #guard expected_branch% "(A 対照 偽の枝) 拒否" (proofRejected [("expression", ifExprElseDef)])
@@ -680,6 +695,7 @@ private def fixedBranches (trueIndex falseIndex : Nat) (joinPath : List Nat) :
   ((fixedEntry branchDefs (fixedBranches 2 1 [0,0,1,0,3])).isOk)
 #guard expected_branch% "合流の位置だけを条件の位置へ移すと拒否"
   (fixedRejected branchDefs (fixedBranches 1 2 [0,0,1,0]))
+#print axioms brokenRejected
 
 #print axioms positiveTy
 #print axioms leafDefs

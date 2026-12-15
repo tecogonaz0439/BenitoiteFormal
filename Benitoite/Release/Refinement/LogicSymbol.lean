@@ -1,0 +1,89 @@
+import Benitoite.Release.Refinement.ScopeSyntax
+
+/-!
+# 論理の記号の表
+
+篩の論理の項 `Term.app` が参照する記号と署名の構文である（設計書 01-12「Refinement logic and its
+soundness」）。新しい演算は、記号の表（`SymbolRef`）・葉の表（`BuiltinLemma`）・事実の規則のどれかに
+一行を足す形で入れ、`Term` と `Pred` の構成子は増やさない。
+
+- `SortSlot` は署名の各位置の sort である。型変数の位置は番号で区別し、型の代入が書き換える位置を決める。
+- `ErasedTy` は篩と効果を消した型で、計算できる等しさを持ち、`Term` の中に置ける。
+- `LogicBuiltin` は組込みの論理関数の行である。今は行を持たない。
+-/
+namespace Benitoite.Release.Refinement
+
+/-- 署名の各位置の sort。`fixed` は sort の決まった型、`tvar` は型変数（番号で区別する）、
+`unobserved` は観測の無い型（関数など）。 -/
+inductive SortSlot where
+  | fixed (s : «Sort»)
+  | tvar (index : Nat)
+  | unobserved
+  deriving DecidableEq
+
+mutual
+  /-- 篩と効果を消した型。範囲の対象は種別だけを残す（`sort (.target k)`）。data の型引数の列は、
+  計算できる等しさを導くため、`List` でなく相互の帰納型 `ErasedTyList` で持つ。 -/
+  inductive ErasedTy where
+    | sort (s : «Sort»)
+    | data (d : DataName) (args : ErasedTyList)
+    | list (a : ErasedTy)
+    | map (k v : ErasedTy)
+    | set (a : ErasedTy)
+    | tvar (index : Nat)
+    | other
+  /-- `ErasedTy` の列。 -/
+  inductive ErasedTyList where
+    | nil
+    | cons (head : ErasedTy) (tail : ErasedTyList)
+end
+
+deriving instance DecidableEq for ErasedTy, ErasedTyList
+
+def ErasedTyList.ofList : List ErasedTy → ErasedTyList
+  | [] => .nil
+  | a :: as => .cons a (ofList as)
+
+def ErasedTyList.toList : ErasedTyList → List ErasedTy
+  | .nil => []
+  | .cons a as => a :: as.toList
+
+theorem ErasedTyList.toList_ofList (as : List ErasedTy) : (ofList as).toList = as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih => simp only [ofList, toList, ih]
+
+/-- 署名。引数と結果の sort の列と、結果が data のときだけ data の名前と消した型引数を添える。 -/
+structure SymbolSig where
+  arguments : List SortSlot
+  result : SortSlot
+  resultData : Option (DataName × ErasedTyList)
+  deriving DecidableEq
+
+/-- 署名の整形式。`resultData` は結果が data のときだけ持つ。 -/
+def SymbolSig.WellFormed (sig : SymbolSig) : Prop :=
+  sig.resultData.isSome = true → sig.result = .fixed .data
+
+instance (sig : SymbolSig) : Decidable sig.WellFormed := by
+  unfold SymbolSig.WellFormed; infer_instance
+
+/-- 組込みの論理関数。行は、論理に新しい演算を入れる単位が足す。 -/
+inductive LogicBuiltin where
+  deriving DecidableEq
+
+/-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/
+inductive SymbolRef where
+  | defined (name : FunName)
+  | param (index : Nat)
+  | builtin (b : LogicBuiltin)
+  deriving DecidableEq
+
+/-- 型変数の番号を書き換える（型の代入とずらしが使う）。 -/
+def SortSlot.mapTVar (f : Nat → SortSlot) : SortSlot → SortSlot
+  | .tvar i => f i
+  | s => s
+
+theorem SortSlot.mapTVar_id (s : SortSlot) : s.mapTVar .tvar = s := by
+  cases s <;> rfl
+
+end Benitoite.Release.Refinement

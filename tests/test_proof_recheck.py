@@ -396,7 +396,8 @@ def check(exe, root):
     assert len(stops) == 6
     ex, result, _, certs = recheck(name, "optional-join-stops", 0, optional_queries, answers, multiplier=1)
     assert result == {"ok": True} and ex["stage"] == "rechecked" and ex["nextRound"] is None
-    assert ex["rejectedCertificates"] == []
+    # 採った本体は need と probe の二つである。
+    assert len(ex["selectedBodies"]) == 2 and ex["rejectedCertificates"] == []
     assert read(certs / "certificates.json") == {"logicCertificates": []}
     fields = ("path", "index", "candidate", "status", "reason", "usedOperations")
     assert [{k: row[k] for k in fields} for row in ex["comparisonLimitExceeded"]] == [

@@ -61,12 +61,13 @@ private def combine : Decision → Decision → Decision
   | _, .unknown reason => .unknown reason
   | .proved, .proved => .proved
 
-/-- 問い合わせの位置を持つ証明書は、その問いで再計算する。位置を持たず操作列も空の証明書は、推論が組んで
-核で検査した構造的な証明書（`CheckStructural.structural`）であり、会計を持たないので、打ち切りにも拒否にも
-数えない。位置を持たずに操作列を持つ証明書は、ソースの問いに結べないので拒否と数える。 -/
+/-- 問い合わせの位置を持つ証明書は、その問いで再計算する。位置を持たない証明書のうち、構造的な証明書の印
+（`structural`）があり操作列も空のものは、推論が組んで核で検査した証明書（`CheckStructural.structural`）であり、
+会計を持たないので、打ち切りにも拒否にも数えない。印の無いもの（`Hints.proof` の既定値など）と操作列を持つものは、
+ソースの問いに結べないので拒否と数える。 -/
 def certificateDecision (limit : Nat) (c : LogicCertificate) : Decision :=
   match c.query with
-  | none => if c.actions.isEmpty then .proved else .rejected
+  | none => if c.structural && c.actions.isEmpty then .proved else .rejected
   | some query => c.result (c.diagnosticLimit limit) query.premises query.goal
 
 private def decisions (limit : Nat) : List LogicCertificate → Decision
