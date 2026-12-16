@@ -237,6 +237,64 @@ def measuredCandidates (a b : Term) : List Pred :=
     measures.map fun m => .eq (.measure m a) (.measure m b)
   else []
 
+/-- 記号の適用のうち、組込みの記号だけで閉じた引数からなるもの。 -/
+def builtinAppNoApp : Term → Bool
+  | .app (.builtin _) sig args =>
+      match sig.result with
+      | .fixed _ => noAppSlots args
+      | _ => false
+  | _ => false
+
+/-- 型変数の割当や記号の意味に依らず、深い見方の値が定まる項。 -/
+def cleanModel (t : Term) : Bool := t.noApp || builtinAppNoApp t
+
+theorem cleanModel_of_noApp {t : Term} (h : t.noApp = true) : cleanModel t = true := by
+  simp [cleanModel, h]
+
+theorem cleanModel_app {b : LogicBuiltin} {sig : SymbolSig} {args : List (Option Term)}
+    {s : «Sort»} (hr : sig.result = .fixed s) (h : noAppSlots args = true) :
+    cleanModel (Term.app (.builtin b) sig args) = true := by
+  simp [cleanModel, Term.noApp, builtinAppNoApp, hr, h]
+
+private theorem symArgs_model_irrel_noApp {η : ObservationEnvModel}
+    {ι ι' : SymbolModel} (ss : List SortSlot) (args : List (Option Term))
+    (h : noAppSlots args = true) :
+    symArgs ι η ss args = symArgs ι' η ss args := by
+  induction args generalizing ss with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [noAppSlots, Bool.and_eq_true] at h
+    cases x with
+    | none => simp only [symArgs, ih ss.tail h.2]
+    | some t =>
+      simp only [symArgs]
+      rw [Term.interpret_model_irrel (ι := ι) (ι' := ι') (t := t) h.1, ih ss.tail h.2]
+  termination_by structural args
+
+theorem dataSeeG_model_irrel_clean {η : ObservationEnvModel} {ι' : SymbolModel}
+    {t : Term} (h : cleanModel t = true) :
+    dataSeeG ι η t = dataSeeG ι' η t := by
+  by_cases hna : t.noApp = true
+  · exact dataSeeG_model_irrel hna
+  · have hb : builtinAppNoApp t = true := by
+      simp [cleanModel, hna] at h
+      exact h
+    cases t with
+    | app f sig args =>
+      cases f with
+      | builtin b =>
+        cases hr : sig.result with
+        | fixed s =>
+          simp only [builtinAppNoApp, hr] at hb
+          simp only [dataSeeG, dataViewG, dataSeeView, Term.interpret, SymbolModel.applyRef,
+            SortSlot.resolve, hr]
+          rw [symArgs_model_irrel_noApp (ι := ι) (ι' := ι') sig.arguments args hb]
+        | tvar i => simp [builtinAppNoApp, hr] at hb
+        | unobserved => simp [builtinAppNoApp, hr] at hb
+      | defined name => simp [builtinAppNoApp] at hb
+      | param index => simp [builtinAppNoApp] at hb
+    | _ => simp [builtinAppNoApp] at hb
+
 /-- リストの丸ごとの部分と同じスロットの値の項の組を読む。 -/
 def listSliceShapeData : Term → Term → Option (List (Option Term) × List (Option Term) × Int × Int)
   | .listValue mid, .app (.builtin .listSlice) sig
@@ -315,7 +373,7 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   | .dataEqRefl, [a] => [.dataEq a a]
   | .dataEqChain, _ => []
   | .dataEqClosed, [a, b] =>
-      (if decide (a.Closed ∧ b.Closed) && a.noApp && b.noApp &&
+      (if decide (a.Closed ∧ b.Closed) && cleanModel a && cleanModel b &&
           observationEq (dataSeeG SymbolModel.empty (fun _ => none) a)
             (dataSeeG SymbolModel.empty (fun _ => none) b) then
         [.dataEq a b] else []) ++

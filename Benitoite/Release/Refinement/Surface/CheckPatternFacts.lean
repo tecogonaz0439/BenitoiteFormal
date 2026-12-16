@@ -40,12 +40,69 @@ theorem binderPathCheck_complete {route : List FieldRef} {p : Pat} {raw : Nat}
       simp only [binderPathCheck, hj, hp, hc, decide_true, true_and, Nat.le_add_right,
         Nat.add_sub_cancel_left, ih, Bool.true_and]
 
+private def isVarPat : Option Pat → Bool
+  | some .var => true
+  | _ => false
+
+private theorem isVarPat_spec (p : Option Pat) : isVarPat p = true ↔ p = some .var := by
+  cases p with
+  | none => simp [isVarPat]
+  | some q => cases q <;> simp [isVarPat]
+
+private def listLinkCheck (kind : ListLinkKind) (before : List Pat) (rest : Option ListRest)
+    (after : List Pat) (raw : Nat) : Bool :=
+  match kind with
+  | .element (.front i) =>
+      isVarPat before[i]? && decide (raw = Pat.bindersList (before.take i))
+  | .element (.back k) =>
+      (List.range after.length).any fun j =>
+        decide (k = after.length - j) && isVarPat after[j]? &&
+          decide (raw = Pat.bindersList before + (rest.map ListRest.binders).getD 0 +
+            Pat.bindersList (after.take j))
+  | .rest b a =>
+      decide (b = before.length) && decide (a = after.length) &&
+        decide (rest = some .bind) && decide (raw = Pat.bindersList before) &&
+        decide (0 < before.length + after.length)
+
+private theorem listLinkCheck_spec (kind : ListLinkKind) (before : List Pat)
+    (rest : Option ListRest) (after : List Pat) (raw : Nat) :
+    listLinkCheck kind before rest after raw = true ↔
+      kind.Valid before rest after raw := by
+  cases kind with
+  | element idx =>
+    cases idx with
+    | front i =>
+      simp only [listLinkCheck, ListLinkKind.Valid, Bool.and_eq_true, decide_eq_true_eq]
+      constructor
+      · rintro ⟨hv, hr⟩
+        exact ⟨(isVarPat_spec _).mp hv, hr⟩
+      · rintro ⟨hv, hr⟩
+        exact ⟨(isVarPat_spec _).mpr hv, hr⟩
+    | back k =>
+      simp only [listLinkCheck, ListLinkKind.Valid, List.any_eq_true, Bool.and_eq_true,
+        decide_eq_true_eq, and_assoc]
+      constructor
+      · rintro ⟨j, hjmem, hk, hv, hraw⟩
+        exact ⟨j, hk, (isVarPat_spec _).mp hv, hraw⟩
+      · rintro ⟨j, hk, hv, hraw⟩
+        have hj : j < after.length := (List.getElem?_eq_some_iff.mp hv).1
+        exact ⟨j, List.mem_range.mpr hj, hk, (isVarPat_spec _).mpr hv, hraw⟩
+  | rest b a =>
+    simp only [listLinkCheck, ListLinkKind.Valid, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
 private def fieldLinkValid (alts : List Alt) (n : Nat) (link : FieldLink) : Bool :=
   match link.listKind, alts with
   | none, [⟨.con c ps, slots⟩] =>
       decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
         (binderPathCheck link.route (.con c ps) link.raw &&
           (decide (link.route ≠ []) && decide (FieldRelation.Valid link.sort link.constructors link.measure))))
+  | some (.element idx), [⟨.list before rest after, slots⟩] =>
+      decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
+        (listLinkCheck (.element idx) before rest after link.raw &&
+          decide (FieldRelation.Valid link.sort link.constructors none)))
+  | some (.rest b a), [⟨.list before rest after, slots⟩] =>
+      decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
+        (listLinkCheck (.rest b a) before rest after link.raw && true))
   | _, _ => false
 
 private theorem fieldLinkValid_spec (alts : List Alt) (n : Nat) (link : FieldLink) :
@@ -80,12 +137,67 @@ private theorem fieldLinkValid_spec (alts : List Alt) (n : Nat) (link : FieldLin
         exact ⟨hn, hs, binderPathCheck_complete hb, hr, hm⟩
   | some kind =>
     simp only [FieldLink.Valid, hk]
-    constructor
-    · intro h
-      unfold fieldLinkValid at h
-      simp [hk] at h
-    · intro h
-      exact False.elim h
+    cases kind with
+    | element idx =>
+      constructor
+      · intro h
+        unfold fieldLinkValid at h
+        simp only [hk] at h
+        cases alts with
+        | nil => simp at h
+        | cons alt rest =>
+          cases rest with
+          | cons _ _ => simp at h
+          | nil =>
+            cases alt with
+            | mk pat slots =>
+              cases pat with
+              | list before rest after =>
+                simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc] at h
+                refine ⟨⟨.list before rest after, slots⟩, before, rest, after, rfl, rfl,
+                  h.1, h.2.1, ?_, h.2.2.2⟩
+                exact (listLinkCheck_spec _ _ _ _ _).mp h.2.2.1
+              | _ => simp at h
+      · rintro ⟨alt, before, rest, after, ha, hp, hn, hs, hvalid, hrel⟩
+        subst alts
+        cases alt with
+        | mk pat slots =>
+          change pat = .list before rest after at hp
+          subst pat
+          have hvalid' := (listLinkCheck_spec _ _ _ _ _).mpr hvalid
+          unfold fieldLinkValid
+          simp only [hk, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨hn, hs, hvalid', hrel⟩
+    | rest b a =>
+      constructor
+      · intro h
+        unfold fieldLinkValid at h
+        simp only [hk] at h
+        cases alts with
+        | nil => simp at h
+        | cons alt restAlts =>
+          cases restAlts with
+          | cons _ _ => simp at h
+          | nil =>
+            cases alt with
+            | mk pat slots =>
+              cases pat with
+              | list before rest after =>
+                simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc] at h
+                refine ⟨⟨.list before rest after, slots⟩, before, rest, after, rfl, rfl,
+                  h.1, h.2.1, ?_, trivial⟩
+                exact (listLinkCheck_spec _ _ _ _ _).mp h.2.2.1
+              | _ => simp at h
+      · rintro ⟨alt, before, rest, after, ha, hp, hn, hs, hvalid, hrel⟩
+        subst alts
+        cases alt with
+        | mk pat slots =>
+          change pat = .list before rest after at hp
+          subst pat
+          have hvalid' := (listLinkCheck_spec _ _ _ _ _).mpr hvalid
+          unfold fieldLinkValid
+          simp only [hk, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨hn, hs, hvalid', trivial⟩
 
 /-- 欄の関係はパターンの構文・並べ替え・測度の列を全て照合する。 -/
 def linksValid (alts : List Alt) (n : Nat) (links : List FieldLink) : Bool :=

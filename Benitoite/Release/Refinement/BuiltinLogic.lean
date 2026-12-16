@@ -1052,8 +1052,8 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         obtain ⟨⟨⟨⟨haClosed, hbClosed⟩, hna⟩, hnb⟩, hobsEq⟩ := hcond
         have hsee0 : dataSeeG ι (fun _ => none) a = dataSeeG ι (fun _ => none) b := by
-          rw [dataSeeG_model_irrel (ι' := SymbolModel.empty) hna,
-            dataSeeG_model_irrel (ι' := SymbolModel.empty) hnb]
+          rw [dataSeeG_model_irrel_clean (ι' := SymbolModel.empty) hna,
+            dataSeeG_model_irrel_clean (ι' := SymbolModel.empty) hnb]
           exact (observationEq_spec _ _).mp hobsEq
         have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
           have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))

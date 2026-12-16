@@ -23,6 +23,7 @@ theorem predicateIff_eval {p q : Pred} {η : ObservationEnvModel} {b : Bool}
     (predicateIff p q).evalWith η = some true := by
   cases b <;> simp [predicateIff, Pred.evalWith, hp, hq]
 
+
 end Benitoite.Release.Refinement
 
 namespace Benitoite.Release.Refinement
@@ -106,7 +107,7 @@ theorem constructorFieldRelation_eval {cs : List ConName} {a b : Term} {o : Obse
       rw [ih]
 
 theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
-    (hna : a.noApp = true) (hnb : b.noApp = true)
+    (hna : BuiltinSchema.cleanModel a = true) (hnb : BuiltinSchema.cleanModel b = true)
     (hsee : dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
     Entails [] .empty [] [] (.dataEq a b) := by
   have he : predEq (.dataEq a b) (.dataEq a b) = true := (predEq_spec _ _).mpr rfl
@@ -114,6 +115,38 @@ theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
       (.dataEq a b) = true := by
     simp [Certificate.check, PreparedLeaf.checkRaw, BuiltinSchema.candidates, ha, hb, he, hna, hnb,
       (BuiltinSchema.observationEq_spec _ _).mpr hsee]
+  exact Certificate.sound hcheck
+
+/-- スロット列の区間の切り出しは、長さと境界が合うとき閉じた `obsEq .list` の葉で導ける。 -/
+theorem listSliceClosed_entails {root mid : List (Option Term)} {lo hi : Int}
+    (hlo : 0 ≤ lo) (hhi : 0 ≤ hi)
+    (hbound : lo + hi ≤ (root.length : Int))
+    (hmid : mid = (root.drop lo.toNat).take (root.length - lo.toNat - hi.toNat)) :
+    Entails [] .empty [] []
+      (.obsEq .list (.listValue mid)
+        (listSliceTerm (.listValue root) (.integer lo)
+          (.add (.measure .listLength (.listValue root)) (.neg (.integer hi))))) := by
+  let goal : Pred := .obsEq .list (.listValue mid)
+    (listSliceTerm (.listValue root) (.integer lo)
+      (.add (.measure .listLength (.listValue root)) (.neg (.integer hi))))
+  let b : Term := listSliceTerm (.listValue root) (.integer lo)
+    (.add (.measure .listLength (.listValue root)) (.neg (.integer hi)))
+  have hshape : BuiltinSchema.listSliceShapeData (.listValue mid) b =
+      some (root, mid, lo, hi) := by
+    unfold BuiltinSchema.listSliceShapeData
+    unfold b listSliceTerm
+    simp only [listSliceSig, Bool.and_eq_true, decide_eq_true_eq, slotsEq_spec, hlo, hhi,
+      hbound, hmid, true_and]
+    simp
+  have hmem : goal ∈ BuiltinSchema.candidates .dataEqClosed [.listValue mid, b] := by
+    unfold goal
+    simp [BuiltinSchema.candidates, hshape, b]
+  have hpred : predEq goal goal = true := (predEq_spec _ _).mpr rfl
+  have hany : (BuiltinSchema.candidates .dataEqClosed [.listValue mid, b]).any (predEq goal) = true :=
+    List.any_eq_true.mpr ⟨goal, hmem, hpred⟩
+  have hcheck : (Certificate.leaf ⟨goal, .dataEqClosed, [.listValue mid, b], []⟩).check
+      [] .empty [] [] goal = true := by
+    simp [Certificate.check, PreparedLeaf.checkRaw, hpred, hany]
   exact Certificate.sound hcheck
 
 /-- 全ての測度は同じ観測から同じ整数射影を得る。部分評価の成功を仮定しない。 -/
@@ -124,7 +157,8 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
     (ia : ∀ ι : SymbolModel, a.interpret ι (fun _ => none) = some o)
     (ib : ∀ ι : SymbolModel, b.interpret ι (fun _ => none) = some o)
     (hos : o.sort = s) (sorted : (fieldRelation s cs m a b).Sorted [] none)
-    (hsee : m = none → s = .data → a.noApp = true ∧ b.noApp = true ∧
+    (hsee : m = none → s = .data → BuiltinSchema.cleanModel a = true ∧
+      BuiltinSchema.cleanModel b = true ∧
       dataSeeG SymbolModel.empty (fun _ => none) a = dataSeeG SymbolModel.empty (fun _ => none) b) :
     Entails [] .empty [] [] (fieldRelation s cs m a b) := by
   have evaluated (p : Pred) (hs : p.Sorted [] none) (he : p.evalWith (fun _ => none) = some true) :

@@ -5,6 +5,7 @@ import Benitoite.Release.Refinement.RangePatternBindings
 import Benitoite.Release.Refinement.ClosureStateLeaves
 import Benitoite.Release.Refinement.PatternTransport
 import Benitoite.Release.Refinement.MatchFacts
+import Benitoite.Release.Refinement.ListObservation
 
 /-! # 照合の束縛と実行状態（設計書 01-12「State typing with refinements」） -/
 namespace Benitoite.Release.Refinement
@@ -94,6 +95,12 @@ private theorem capture_slot (cap : Capture) {ws : List Val} {i : Nat} {w : Val}
       simpa only [Capture.extendMany,List.foldl_cons,List.length_cons,
         show xs.length+1-1-(i+1) = xs.length-1-i by omega] using ih (cap.extend x) hw
 
+private theorem termBind?_nonvar_bind {ν : ObservationEnv} {t : Term}
+    (h : ∀ i, t ≠ .var i) : termBind? ν t = some (termBind ν t) := by
+  cases t with
+  | var i => exact (h i rfl).elim
+  | _ => rfl
+
 private theorem capture_lift_term (cap : Capture) (ws : List Val) (t : Term) :
     termBind (valEnv (cap.extendMany ws).env).values
       (termBind (fun i => some (.var (ws.length+i))) t) =
@@ -132,7 +139,229 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
     unfold FieldLink.Valid at hlinkValid
     cases hk : link.listKind with
     | some kind =>
-      simp only [hk] at hlinkValid
+      simp only [hk] at hlinkValid hread
+      obtain ⟨alt,before,rest,after,ha,hpat,hslotLt,hslotRaw,hkindv,hrel⟩ := hlinkValid
+      have envslot : (cap.extendMany ws).env (δ.length-1-link.slot) = w := by
+        rw [←hlen]
+        exact capture_slot cap hslot
+      have hfield0 := hw _ (List.mem_map.mpr ⟨link,hl,rfl⟩)
+      cases kind with
+      | element idx =>
+        cases v with
+        | list elems =>
+          have hrootT : termBind (valEnv cap.env).values t =
+              .listValue (Val.toTermSlots elems) := by
+            have h := root
+            simp only [Val.toTerm?] at h
+            exact (Option.some.inj h).symm
+          have hcapture : termBind (valEnv (cap.extendMany ws).env).values
+              (receiverTerm δ.length t) = .listValue (Val.toTermSlots elems) := by
+            have hr : receiverTerm δ.length t =
+                termBind (fun i => some (.var (ws.length+i))) t := by
+              unfold receiverTerm
+              rw [←hlen]
+            rw [hr, capture_lift_term cap ws t, hrootT]
+          have hrecSlot : termBind? (valEnv (cap.extendMany ws).env).values
+              (receiverTerm δ.length t) =
+              some (.listValue (Val.toTermSlots elems)) :=
+            termBind?_eq_some_of_termBind hcapture (by simp)
+          have hfieldU := hfield0
+          simp only [FieldLink.predicate, hk, receiverTerm] at hfieldU
+          have hrel' : FieldRelation.Valid link.sort link.constructors none := by
+            simpa using hrel
+          have hsorts0 := fieldRelation_sorted hrel' hfieldU.sorted
+          have hvar := hsorts0.1
+          obtain ⟨a,haCtx,has⟩ := hvar.2
+          obtain ⟨tw,htw,_⟩ := hb.substOk.observations _ a link.sort haCtx has
+          change ((cap.extendMany ws).env (δ.length-1-link.slot)).toTerm? = some tw at htw
+          rw [envslot] at htw
+          have hnonIdx : ∀ j, listIndexTerm (receiverTerm δ.length t) idx ≠ .var j := by
+            intro j hh
+            cases idx <;> simp [listIndexTerm] at hh
+          have hidxSlot : termBind? (valEnv (cap.extendMany ws).env).values
+              (listIndexTerm (receiverTerm δ.length t) idx) =
+              some (listIndexTerm (.listValue (Val.toTermSlots elems)) idx) := by
+            rw [termBind?_nonvar_bind hnonIdx]
+            congr 1
+            rw [listIndexTerm_bind, hcapture]
+          have hrightTerm : termBind (valEnv (cap.extendMany ws).env).values
+              (listAtTerm link.sort (receiverTerm δ.length t)
+                (listIndexTerm (receiverTerm δ.length t) idx)) =
+              listAtTerm link.sort (.listValue (Val.toTermSlots elems))
+                (listIndexTerm (.listValue (Val.toTermSlots elems)) idx) :=
+            termBind_listAtTerm_of (valEnv (cap.extendMany ws).env).values
+              link.sort _ _ _ _ hrecSlot hidxSlot
+          have hleftTerm : termBind (valEnv (cap.extendMany ws).env).values
+              (.var (δ.length - 1 - link.slot)) = tw := by
+            simp only [termBind_var, valEnv, hlen, envslot, htw, Option.getD_some]
+          have hpred : predBind (valEnv (cap.extendMany ws).env).values
+              (FieldLink.predicate δ.length t link) =
+              fieldRelation link.sort link.constructors none tw
+                (listAtTerm link.sort (.listValue (Val.toTermSlots elems))
+                  (listIndexTerm (.listValue (Val.toTermSlots elems)) idx)) := by
+            rw [show FieldLink.predicate δ.length t link =
+                fieldRelation link.sort link.constructors none (.var (δ.length - 1 - link.slot))
+                  (listAtTerm link.sort (receiverTerm δ.length t)
+                    (listIndexTerm (receiverTerm δ.length t) idx)) by
+              simp [FieldLink.predicate, hk, receiverTerm]]
+            rw [fieldRelation_bind, hleftTerm, hrightTerm]
+          have hwc := hfield0.map hb.substOk.observations hb.substOk.references
+            hb.substOk.declaration
+          rw [hpred] at hwc ⊢
+          have hsorts := fieldRelation_sorted hrel' hwc.sorted
+          obtain ⟨o, hobs, hos⟩ :=
+            MatchFacts.value_observe_shape htw hsorts.1.2 (fun _ => none)
+          have hint : ∀ ι : SymbolModel,
+              tw.interpret ι (fun _ => none) = some o := fun ι =>
+            (Term.interpret_eq_observe_of_valueForm (ι := ι) _ (Val.toTerm?_valueForm htw)).trans hobs
+          have hnt : ∀ k, o.sort ≠ .target k := by
+            intro k hsort
+            rw [hos] at hsort
+            have hh := hrel'
+            rw [hsort] at hh
+            exact hh
+          have htwNoApp : tw.noApp = true := (Val.toTerm?_valueForm htw).noApp
+          have hslotNoApp := noAppSlots_toTermSlots elems
+          cases idx with
+          | front i =>
+            simp only [ListLinkKind.readVal] at hread
+            have hslot : (Val.toTermSlots elems)[i]? = some (some tw) := by
+              simp [Val.toTermSlots_eq_map, List.getElem?_map, hread, htw]
+            have hpos : match (.front i : ListIndex) with
+                | .front ii => ii = i
+                | .back kk => kk = (Val.toTermSlots elems).length - i := by rfl
+            exact listAt_relation_entails (slots := Val.toTermSlots elems) (w := w)
+              (idx := .front i) (pos := i) htw hslot hpos hsorts.1 hobs hint hos hnt
+              htwNoApp hslotNoApp hrel' hwc.sorted
+          | back k =>
+            simp only [ListLinkKind.readVal] at hread
+            by_cases hklen : k ≤ elems.length
+            · rw [if_pos hklen] at hread
+              have hslot : (Val.toTermSlots elems)[elems.length - k]? = some (some tw) := by
+                simp [Val.toTermSlots_eq_map, List.getElem?_map, hread, htw]
+              have hpos : match (.back k : ListIndex) with
+                  | .front ii => ii = elems.length - k
+                  | .back kk => kk = (Val.toTermSlots elems).length - (elems.length - k) := by
+                simp only [Val.toTermSlots_length]
+                omega
+              exact listAt_relation_entails (slots := Val.toTermSlots elems) (w := w)
+                (idx := .back k) (pos := elems.length - k) htw hslot hpos hsorts.1 hobs hint
+                hos hnt htwNoApp hslotNoApp hrel' hwc.sorted
+            · rw [if_neg hklen] at hread
+              simp at hread
+        | _ => simp [ListLinkKind.readVal] at hread
+      | rest blen alen =>
+        cases v with
+        | list elems =>
+          simp only [ListLinkKind.readVal] at hread
+          simp only [ListLinkKind.Valid] at hkindv
+          obtain ⟨hb', ha', hrest, hraw, hposNon⟩ := hkindv
+          subst blen
+          subst alen
+          subst rest
+          by_cases hle : before.length + after.length ≤ elems.length
+          · rw [if_pos hle] at hread
+            have hwVal : w = Val.list ((elems.drop before.length).take
+                (elems.length - (before.length + after.length))) :=
+              (Option.some.inj hread).symm
+            have hrootT : termBind (valEnv cap.env).values t =
+                .listValue (Val.toTermSlots elems) := by
+              have h := root
+              simp only [Val.toTerm?] at h
+              exact (Option.some.inj h).symm
+            have hcapture : termBind (valEnv (cap.extendMany ws).env).values
+                (receiverTerm δ.length t) = .listValue (Val.toTermSlots elems) := by
+              have hr : receiverTerm δ.length t =
+                  termBind (fun i => some (.var (ws.length+i))) t := by
+                unfold receiverTerm
+                rw [←hlen]
+              rw [hr, capture_lift_term cap ws t, hrootT]
+            have hrecSlot : termBind? (valEnv (cap.extendMany ws).env).values
+                (receiverTerm δ.length t) =
+                some (.listValue (Val.toTermSlots elems)) :=
+              termBind?_eq_some_of_termBind hcapture (by simp)
+            have hfieldU := hfield0
+            simp only [FieldLink.predicate, hk, receiverTerm] at hfieldU
+            have hvarSorted : (Term.var (δ.length-1-link.slot)).HasSort
+                (Refinement.bindParams Γ δ) .list := by
+              have hs := hfieldU.sorted
+              simp only [Pred.Sorted] at hs
+              exact hs.2.1
+            obtain ⟨a,haCtx,has⟩ := hvarSorted.2
+            obtain ⟨tw,htw,_⟩ := hb.substOk.observations _ a .list haCtx has
+            change ((cap.extendMany ws).env (δ.length-1-link.slot)).toTerm? = some tw at htw
+            rw [envslot, hwVal] at htw
+            simp only [Val.toTerm?] at htw
+            have htwVal : tw = .listValue (Val.toTermSlots
+                ((elems.drop before.length).take (elems.length - (before.length + after.length)))) :=
+              (Option.some.inj htw).symm
+            let hstopTerm : Term := .add (.measure .listLength (receiverTerm δ.length t))
+              (.neg (.integer (Int.ofNat after.length)))
+            have hbeforeSlot : termBind? (valEnv (cap.extendMany ws).env).values
+                (.integer (Int.ofNat before.length)) =
+                some (.integer (Int.ofNat before.length)) := rfl
+            have hstopSlot : termBind? (valEnv (cap.extendMany ws).env).values hstopTerm =
+                some (termBind (valEnv (cap.extendMany ws).env).values hstopTerm) :=
+              termBind?_nonvar_bind (fun i hh => by simp [hstopTerm] at hh)
+            have hstopVal : termBind (valEnv (cap.extendMany ws).env).values hstopTerm =
+                .add (.measure .listLength (.listValue (Val.toTermSlots elems)))
+                  (.neg (.integer (Int.ofNat after.length))) := by
+              simp [hstopTerm, termBind_measure, termBind_add, termBind_neg, hcapture]
+            have hleft : termBind (valEnv (cap.extendMany ws).env).values
+                (.var (δ.length - 1 - link.slot)) =
+                .listValue (Val.toTermSlots
+                  ((elems.drop before.length).take (elems.length - (before.length + after.length)))) := by
+              simp only [termBind_var, valEnv, hlen, envslot, hwVal, Val.toTerm?, Option.getD_some]
+            have hright := termBind_listSliceTerm_of
+              (ν := (valEnv (cap.extendMany ws).env).values)
+              (r := receiverTerm δ.length t)
+              (a := .integer (Int.ofNat before.length)) (b := hstopTerm)
+              (r' := .listValue (Val.toTermSlots elems))
+              (a' := .integer (Int.ofNat before.length))
+              (b' := termBind (valEnv (cap.extendMany ws).env).values hstopTerm)
+              hrecSlot hbeforeSlot hstopSlot
+            have hpred : predBind (valEnv (cap.extendMany ws).env).values
+                (FieldLink.predicate δ.length t link) =
+                .obsEq .list
+                  (.listValue (Val.toTermSlots
+                    ((elems.drop before.length).take (elems.length - (before.length + after.length)))))
+                  (listSliceTerm (.listValue (Val.toTermSlots elems))
+                    (.integer (Int.ofNat before.length))
+                    (.add (.measure .listLength (.listValue (Val.toTermSlots elems)))
+                      (.neg (.integer (Int.ofNat after.length))))) := by
+              rw [show FieldLink.predicate δ.length t link = .obsEq .list
+                  (.var (δ.length - 1 - link.slot))
+                  (listSliceTerm (receiverTerm δ.length t)
+                    (.integer (Int.ofNat before.length)) hstopTerm) by
+                simp [FieldLink.predicate, hk, hstopTerm]]
+              simp only [predBind]
+              rw [hleft, hright, hstopVal]
+            have hwc := hfield0.map hb.substOk.observations hb.substOk.references
+              hb.substOk.declaration
+            rw [hpred] at hwc ⊢
+            have hlo : 0 ≤ (Int.ofNat before.length : Int) := by
+              exact Int.natCast_nonneg before.length
+            have hhi : 0 ≤ (Int.ofNat after.length : Int) := by
+              exact Int.natCast_nonneg after.length
+            have hboundInt : ((before.length : Nat) : Int) + ((after.length : Nat) : Int) ≤
+                ((elems.length : Nat) : Int) := by
+              exact_mod_cast hle
+            have hbound : (Int.ofNat before.length : Int) + Int.ofNat after.length ≤
+                ((Val.toTermSlots elems).length : Int) := by
+              rw [Val.toTermSlots_length]
+              exact hboundInt
+            have hmid : Val.toTermSlots ((elems.drop before.length).take
+                (elems.length - (before.length + after.length))) =
+                ((Val.toTermSlots elems).drop before.length).take
+                  ((Val.toTermSlots elems).length - before.length - after.length) := by
+              simp only [Val.toTermSlots_eq_map, List.length_map]
+              rw [← List.map_drop, ← List.map_take]
+              congr 1
+              rw [Nat.sub_sub]
+            exact listSliceClosed_entails hlo hhi hbound hmid
+          · rw [if_neg hle] at hread
+            simp at hread
+        | _ => simp [ListLinkKind.readVal] at hread
     | none =>
       simp only [hk] at hread hlinkValid
       have envslot : (cap.extendMany ws).env (δ.length-1-link.slot) = w := by

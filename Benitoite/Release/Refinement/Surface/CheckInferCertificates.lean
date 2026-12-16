@@ -749,6 +749,44 @@ def inferFieldLinks (q : Check.Input) (alts : List Alt) (scrutineeType : Ty) : L
               | .map => some .mapSize | .set => some .setSize | _ => none
             if decide (FieldRelation.Valid s cs m) then [⟨slot, raw, route, m, cs, none, .integer⟩] else []
         | _, _ => []
+  | [alt@⟨.list before rest after, _⟩] =>
+      match (scrutineeType.normWith q.formation.atoms).core with
+      | .list elem =>
+          if before.length + after.length = 0 then []
+          else
+            let slotFor (raw : Nat) : Option Nat :=
+              match alt.slots.zipIdx.find? (fun (i, _) => decide (i = raw)) with
+              | some (_, slot) => some slot
+              | none => none
+            let cs := match elem.core with | .data d _ => q.formation.ctors d | _ => []
+            let elemLink (raw : Nat) (idx : ListIndex) : List FieldLink :=
+              match slotFor raw, elem.sort? with
+              | some slot, some s =>
+                  if decide (FieldRelation.Valid s cs none) then
+                    [⟨slot, raw, [], none, [], some (.element idx), s⟩]
+                  else []
+              | _, _ => []
+            let beforeLinks := (List.range before.length).flatMap fun i =>
+              match (before[i]? : Option Pat) with
+              | some .var => elemLink (Pat.bindersList (before.take i)) (.front i)
+              | _ => []
+            let restLinks := match rest with
+              | some .bind =>
+                  match slotFor (Pat.bindersList before) with
+                  | some slot =>
+                      [⟨slot, Pat.bindersList before, [], none, [],
+                        some (.rest before.length after.length), .list⟩]
+                  | none => []
+              | _ => []
+            let afterLinks := (List.range after.length).flatMap fun j =>
+              match (after[j]? : Option Pat) with
+              | some .var =>
+                  let raw := Pat.bindersList before + (rest.map ListRest.binders).getD 0 +
+                    Pat.bindersList (after.take j)
+                  elemLink raw (.back (after.length - j))
+              | _ => []
+            beforeLinks ++ restLinks ++ afterLinks
+      | _ => []
   | _ => []
 
 end Benitoite.Release.Refinement.Surface.CheckInfer

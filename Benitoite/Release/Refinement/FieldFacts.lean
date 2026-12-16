@@ -71,14 +71,21 @@ def FieldLink.Valid (alts : List Alt) (n : Nat) (link : FieldLink) : Prop :=
       link.slot < n ∧ alt.slots[link.slot]? = some link.raw ∧
       BinderPath alt.pat link.raw link.route ∧ link.route ≠ [] ∧
       FieldRelation.Valid link.sort link.constructors link.measure
-  | some _ => False
+  | some kind =>
+    ∃ alt before rest after, alts = [alt] ∧ alt.pat = .list before rest after ∧
+      link.slot < n ∧ alt.slots[link.slot]? = some link.raw ∧
+      ListLinkKind.Valid kind before rest after link.raw ∧
+      (match kind with
+       | .element _ => FieldRelation.Valid link.sort link.constructors none
+       | .rest _ _ => True)
 
 theorem FieldLink.Valid.slot_lt {alts n} {link : FieldLink} (h : link.Valid alts n) : link.slot < n := by
   unfold FieldLink.Valid at h
   split at h
   · rcases h with ⟨_, _, _, hs, _, _, _, _⟩
     exact hs
-  · exact False.elim h
+  · rcases h with ⟨_, _, _, _, _, _, hs, _, _, _⟩
+    exact hs
 
 private theorem ListLinkKind.Valid.nonempty {kind : ListLinkKind} {before after : List Pat}
     {rest : Option ListRest} {raw : Nat}
@@ -120,12 +127,12 @@ def listIndexTerm (r : Term) : ListIndex → Term
     termBind ν (listIndexTerm r idx) = listIndexTerm (termBind ν r) idx := by
   cases idx <;> rfl
 
-private theorem termBind_listAtTerm_of (ν : ObservationEnv) (s : «Sort») (r i r' i' : Term)
+theorem termBind_listAtTerm_of (ν : ObservationEnv) (s : «Sort») (r i r' i' : Term)
     (hr : termBind? ν r = some r') (hi : termBind? ν i = some i') :
     termBind ν (listAtTerm s r i) = listAtTerm s r' i' := by
   simp [listAtTerm, termBind_app, bindSlots, slotBind, hr, hi]
 
-private theorem termBind_listSliceTerm_of (ν : ObservationEnv) (r a b r' a' b' : Term)
+theorem termBind_listSliceTerm_of (ν : ObservationEnv) (r a b r' a' b' : Term)
     (hr : termBind? ν r = some r') (ha : termBind? ν a = some a')
     (hb : termBind? ν b = some b') :
     termBind ν (listSliceTerm r a b) = listSliceTerm r' a' b' := by
@@ -200,6 +207,23 @@ private theorem termBind?_nonvar {ν : ObservationEnv} {t : Term}
   cases t with
   | var i => exact (h i rfl).elim
   | _ => rfl
+
+theorem termBind?_eq_some_of_termBind {σ : ObservationEnv} {r r' : Term}
+    (h : termBind σ r = r') (hne : r' ≠ .integer 0) :
+    termBind? σ r = some r' := by
+  by_cases hv : ∃ i, r = .var i
+  · rcases hv with ⟨i, rfl⟩
+    cases hi : σ i with
+    | none =>
+      simp [termBind, termBind?, hi] at h
+      exact (hne h.symm).elim
+    | some t =>
+      have ht : t = r' := by simpa [termBind, termBind?, hi] using h
+      subst ht
+      simp [termBind?, hi]
+  · have hnv : termBind? σ r = some (termBind σ r) :=
+      termBind?_nonvar (fun i hh => hv ⟨i, hh⟩)
+    rw [hnv, h]
 
 private theorem termBind?_receiver_rename (n : Nat) (ξ : Nat → Nat) (t : Term) :
     termBind? (fun i => some (.var (upRen n ξ i))) (receiverTerm n t) =
@@ -411,6 +435,31 @@ theorem LinksValid.root_sorted {P C Γ obs alts n links link}
         (by simp [pathFacts,matchedTests,patternTest?,PathTest.predicate])).sorted⟩
   | some kind =>
     simp only [hk] at hvalid
+    obtain ⟨alt,before,rest,after,ha,hp,_,_,hkind,_⟩ := hvalid
+    subst alts
+    cases alt with
+    | mk pat slots =>
+      change pat = .list before rest after at hp
+      subst pat
+      subst obs
+      have hne : 0 < before.length + after.length := ListLinkKind.Valid.nonempty hkind
+      have hpatt : patternTest? (.list before rest after) = some .nonempty := by
+        cases before with
+        | nil =>
+          cases after with
+          | nil => simp_all [nonemptyPattern]
+          | cons _ _ => simp [patternTest?, nonemptyPattern]
+        | cons _ _ =>
+          cases after <;> simp [patternTest?, nonemptyPattern]
+      have htest : PathTest.nonempty ∈
+          matchedTests [Alt.mk (.list before rest after) slots] := by
+        simp [matchedTests, hpatt]
+      have hmem : (PathTest.nonempty.predicate t) ∈
+          pathFacts (some t) (matchedTests [Alt.mk (.list before rest after) slots] ++
+            excludedTests [Alt.mk (.list before rest after) slots]) := by
+        simp only [pathFacts, List.map_append]
+        exact List.mem_append_left _ (List.mem_map.mpr ⟨_, htest, rfl⟩)
+      exact PathTest.root_sorted (hw _ hmem).sorted
 
 /-- 根の型付き観測から、部分的な値置換での事実の可換性を得る。 -/
 theorem fieldFacts_bind {P C Γ Δ n obs alts links ν}

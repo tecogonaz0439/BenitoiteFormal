@@ -981,7 +981,7 @@ theorem BinderPath.matched {pat i rs} (hp : BinderPath pat i rs) {v ws}
 
 
 
-private theorem value_observe_shape {v : Val} {t : Term} {s : «Sort»}
+theorem value_observe_shape {v : Val} {t : Term} {s : «Sort»}
     (ht : v.toTerm? = some t) (hs : t.Shape [] s) (η : ObservationEnvModel) :
     ∃ o, t.observe η = some o ∧ o.sort = s := by
   cases v
@@ -1120,6 +1120,19 @@ theorem FieldLink.matched {alts n link v ws}
       exact ⟨w, selectSlots_at hs hslot hw, by simpa [hk] using hread⟩
   | some kind =>
     simp only [hk] at hvalid
+    obtain ⟨alt,before,rest,after,ha,hpat,_,hslot,hkind,_⟩ := hvalid
+    subst alts
+    cases alt with
+    | mk pat slots =>
+      change pat = .list before rest after at hpat
+      subst pat
+      cases hr : matchVal (.list before rest after) v with
+      | none => simp [firstAlt,hr] at hm
+      | some raw =>
+        have hs : selectSlots raw slots = some ws := by
+          simpa [firstAlt,hr] using hm
+        obtain ⟨w,hw,hread⟩ := ListLinkKind.matched hkind hr
+        exact ⟨w, selectSlots_at hs hslot hw, by simpa [hk] using hread⟩
 
 private theorem integer_equality_eval {a b : Term} {z : Int}
     (ha : a.observe (fun _ => none) = some (.integer z))
@@ -1255,7 +1268,9 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
     rw [routeTerm_eq_fieldPathWrap]
     exact fieldPathWrap_noApp (Val.toTerm?_valueForm hu).noApp route
   exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1)
-    ho hright ia ib hos sorted (fun hm hs => ⟨hna, hnb, hsee hm hs⟩)
+    ho hright ia ib hos sorted
+    (fun hm hs => ⟨BuiltinSchema.cleanModel_of_noApp hna,
+      BuiltinSchema.cleanModel_of_noApp hnb, hsee hm hs⟩)
 
 
 end Benitoite.Release.Refinement.MatchFacts
