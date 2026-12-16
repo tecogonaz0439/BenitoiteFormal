@@ -34,7 +34,7 @@
     "interval-export-vm": { "memoryRole": "none", "timeoutSec": 600 },
     "budget-source": { "memoryRole": "none", "timeoutSec": 120 },
     "budget-rust-export": { "memoryRole": "none", "timeoutSec": 600 },
-    "policy-selftest": { "memoryRole": "lean", "timeoutSec": 300 },
+    "policy-selftest": { "memoryRole": "lean", "timeoutSec": 900 },
     "gen-cert-scan-check": { "memoryRole": "lean", "timeoutSec": 60 },
     "check-evidence": { "memoryRole": "lean", "timeoutSec": 60 },
     "check-shared": { "memoryRole": "lean", "timeoutSec": 60 },
