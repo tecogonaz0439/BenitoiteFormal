@@ -204,7 +204,7 @@ theorem listAt_relation_entails {slots : List (Option Term)} {tw : Term} {s : «
       normalizeData (some o)
     rw [h]
   exact fieldRelation_entails (Term.references_wf hna) (Term.references_wf hnb)
-    hobs hsem.1 (fun _ => hint _) (fun ι => hsem.2 ι) hos sorted
+    hcleanTw hcleanB hobs hsem.1 (fun _ => hint _) (fun ι => hsem.2 ι) hos sorted
     (fun _ _ => ⟨hcleanTw, hcleanB, hdataT.trans hdataB.symm⟩)
 
 end

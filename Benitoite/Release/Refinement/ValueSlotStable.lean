@@ -238,11 +238,11 @@ theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u =
               simpa only [replaceTerm] using hb'
             simp [ha'', hb'']
           · subst hs; subst hr
-            have ha' := termFree_replace (i := i) (j := j) (u := u) ha hu
-            have hb' := termFree_replace (i := i) (j := j) (u := u) hb hu
-            have ha'' : termFree j (termBind (image i u) a) = true := by
+            have ha' := directPosition_replace hij hu ha
+            have hb' := directPosition_replace hij hu hb
+            have ha'' : directPosition j (termBind (image i u) a) = true := by
               simpa only [replaceTerm] using ha'
-            have hb'' : termFree j (termBind (image i u) b) = true := by
+            have hb'' : directPosition j (termBind (image i u) b) = true := by
               simpa only [replaceTerm] using hb'
             simp [ha'', hb'']
     | floatClass w c t =>

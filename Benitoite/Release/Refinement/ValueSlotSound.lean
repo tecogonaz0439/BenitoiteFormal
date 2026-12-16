@@ -347,14 +347,29 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
           simp only [replacePred, predBind, Pred.interpret, Pred.atomValue, ↓reduceIte]
           rw [hSeeA, hSeeB]
           rfl
-        · -- list の観測の等号は、焦点を読まない層だけを残す。焦点を読まないことは
-          -- `predFree` の分岐が偽であることと食い違う。
-          exfalso
-          have hpred : predFree i (.obsEq r a b) = true := by
-            change decide (a.VarsIn (· ≠ i) ∧ b.VarsIn (· ≠ i)) = true
-            simp only [decide_eq_true_eq]
-            exact ⟨of_decide_eq_true ha, of_decide_eq_true hb⟩
-          exact (by assumption : ¬ predFree i (.obsEq r a b) = true) hpred
+        · obtain ⟨rfl, rfl⟩ : s = .list ∧ r = .list := ⟨hs, hrs⟩
+          have hObsList : ∀ t, directPosition i t = true →
+              observeAs ι η .list (termBind ν t) =
+                observeAs ι η .list (termBind ν (replaceTerm i u t)) := by
+            intro t ht
+            simp only [directPosition, Bool.or_eq_true] at ht
+            rcases ht with hf | hv
+            · rw [replaceTerm_free hf]
+            · cases t <;> simp only [Bool.false_eq_true] at hv
+              rename_i j
+              have hj : j = i := of_decide_eq_true hv
+              subst j
+              have hh := hr
+              rw [fieldRelation_bind] at hh
+              simp only [fieldRelation, Pred.interpret, Bool.and_eq_true] at hh
+              have hobs := hh.2
+              simp only [Pred.interpret, Pred.atomValue] at hobs
+              have heq := (Observation.structEq_spec _ _).mp hobs
+              simpa [replaceTerm, image] using heq
+          have hA := hObsList a ha
+          have hB := hObsList b hb
+          simp only [replaceTerm] at hA hB
+          simp [replacePred, predBind, Pred.interpret, Pred.atomValue, hA, hB]
     | and p q | or p q =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hp,hq⟩ := hp

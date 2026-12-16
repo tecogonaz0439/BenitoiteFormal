@@ -1268,6 +1268,7 @@ theorem field_relation_entails {v w : Val} {route : List FieldRef} {t tw : Term}
     rw [routeTerm_eq_fieldPathWrap]
     exact fieldPathWrap_noApp (Val.toTerm?_valueForm hu).noApp route
   exact fieldRelation_entails (Term.references_wf sl.1) (Term.references_wf sr.1)
+    (BuiltinSchema.cleanModel_of_noApp hna) (BuiltinSchema.cleanModel_of_noApp hnb)
     ho hright ia ib hos sorted
     (fun hm hs => ⟨BuiltinSchema.cleanModel_of_noApp hna,
       BuiltinSchema.cleanModel_of_noApp hnb, hsee hm hs⟩)

@@ -117,6 +117,39 @@ theorem dataEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
       (BuiltinSchema.observationEq_spec _ _).mpr hsee]
   exact Certificate.sound hcheck
 
+/-- 閉じた清い項どうしのリストの観測が等しいとき、`obsEq .list` を閉じた候補の葉で導く。 -/
+theorem listObsEq_entails_closed {a b : Term} (ha : a.Closed) (hb : b.Closed)
+    (hca : BuiltinSchema.cleanModel a = true) (hcb : BuiltinSchema.cleanModel b = true)
+    (hlist : ∃ o : Observation, o.sort = .list ∧
+      a.interpret SymbolModel.empty (fun _ => none) = some o ∧
+      b.interpret SymbolModel.empty (fun _ => none) = some o) :
+    Entails [] .empty [] [] (.obsEq .list a b) := by
+  let goal : Pred := .obsEq .list a b
+  obtain ⟨o, hos, haI, hbI⟩ := hlist
+  have hla : BuiltinSchema.listObservationClosed a = some o :=
+    BuiltinSchema.listObservationClosed_eq_some_iff.mpr ⟨haI, hos⟩
+  have hlb : BuiltinSchema.listObservationClosed b = some o :=
+    BuiltinSchema.listObservationClosed_eq_some_iff.mpr ⟨hbI, hos⟩
+  have hlistTrue : BuiltinSchema.listObsEqClosedData a b = true := by
+    unfold BuiltinSchema.listObsEqClosedData
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨⟨⟨⟨ha, hb⟩, hca⟩, hcb⟩, ?_⟩
+    simp only [hla, hlb]
+    exact (BuiltinSchema.observationEq_spec o o).mpr rfl
+  have he : predEq goal goal = true := (predEq_spec _ _).mpr rfl
+  have hmem : goal ∈ BuiltinSchema.candidates .dataEqClosed [a, b] := by
+    unfold goal
+    simp only [BuiltinSchema.candidates, List.mem_append]
+    cases hshape : BuiltinSchema.listSliceShapeData a b with
+    | some data => simp [hshape]
+    | none => simp [hshape, hlistTrue]
+  have hany : (BuiltinSchema.candidates .dataEqClosed [a, b]).any (predEq goal) = true :=
+    List.any_eq_true.mpr ⟨goal, hmem, he⟩
+  have hcheck : (Certificate.leaf ⟨goal, .dataEqClosed, [a, b], []⟩).check
+      [] .empty [] [] goal = true := by
+    simp [Certificate.check, PreparedLeaf.checkRaw, he, hany]
+  exact Certificate.sound hcheck
+
 /-- スロット列の区間の切り出しは、長さと境界が合うとき閉じた `obsEq .list` の葉で導ける。 -/
 theorem listSliceClosed_entails {root mid : List (Option Term)} {lo hi : Int}
     (hlo : 0 ≤ lo) (hhi : 0 ≤ hi)
@@ -153,6 +186,7 @@ theorem listSliceClosed_entails {root mid : List (Option Term)} {lo hi : Int}
 theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Measure}
     {a b : Term} {o : Observation}
     (ha : a.Closed) (hb : b.Closed)
+    (hca : BuiltinSchema.cleanModel a = true) (hcb : BuiltinSchema.cleanModel b = true)
     (oa : a.observe (fun _ => none) = some o) (ob : b.observe (fun _ => none) = some o)
     (ia : ∀ ι : SymbolModel, a.interpret ι (fun _ => none) = some o)
     (ib : ∀ ι : SymbolModel, b.interpret ι (fun _ => none) = some o)
@@ -192,7 +226,12 @@ theorem fieldRelation_entails {s : «Sort»} {cs : List ConName} {m : Option Mea
           (evaluated _ sorted.1 (compare_observed_eval oa ob hos (by trivial)
             (Observation.scalar_eq_refl (by simp [hos]))))
           (.and_intro (.measured ha hb ia ib) (.measured ha hb ia ib))
-    | list | bytes | map | set => exact .measured ha hb ia ib
+    | list =>
+        apply Entails.and_intro
+        · exact .measured ha hb ia ib
+        · apply listObsEq_entails_closed ha hb hca hcb
+          exact ⟨o, hos, ia SymbolModel.empty, ib SymbolModel.empty⟩
+    | bytes | map | set => exact .measured ha hb ia ib
     | data =>
         exact Entails.and_intro
           (evaluated _ sorted.1 (constructorFieldRelation_eval oa ob hos))

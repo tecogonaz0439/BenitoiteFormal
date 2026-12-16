@@ -65,9 +65,8 @@ def retainableAt (s : «Sort») (cs : List ConName) (i : Nat) (p : Pred) : Bool 
   | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && dataPosition i t
   | .obsEq r a b =>
       (decide (s = .data ∧ r = .data) && dataPosition i a && dataPosition i b) ||
-      -- list の観測の等号は、焦点がどの辺にも現れない層だけを残す。焦点に触れる
-      -- 層の位置の判定は、リストの束縛の関係を `obsEq list` に強める変更で足す。
-      (decide (s = .list ∧ r = .list) && termFree i a && termFree i b)
+      -- list の観測の等号も、焦点が直接の変数か焦点を読まない位置なら残す。
+      (decide (s = .list ∧ r = .list) && directPosition i a && directPosition i b)
   | .and p q | .or p q => retainableAt s cs i p && retainableAt s cs i q
   | .not p => retainableAt s cs i p
   | _ => false

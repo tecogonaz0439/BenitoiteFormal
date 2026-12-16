@@ -119,13 +119,15 @@ private def sizedRecord : RecordDecl where
   fields := [("n", .base .integer),
     ("xs", .refined (.list (.base .integer)) (.eq (.measure .listLength (.var 0)) (.var 1)))]
 
-/-- List の欄の依存は、record 全体の篩では欄の観測の長さの関係へ写り、取り出しの関数の結果は引数の欄の長さに等しい
-長さの篩を持つ。 -/
+/-- List の欄の依存は、record 全体の篩では欄の観測の長さの関係へ写り、取り出しの関数の結果は引数の欄との
+長さの等式と `obsEq .list` の連言を持つ。 -/
 example : sizedRecord.refinement "Sized" =
     .and (.eq (.measure .listLength (.field ⟨"Sized", "Sized", 1, .list⟩ (.var 0)))
       (.field ⟨"Sized", "Sized", 0, .integer⟩ (.var 0))) .truth := rfl
 example : accessorRet "Sized" sizedRecord.conDecl 1 =
-    .refined (.list (.base .integer)) (.eq (.measure .listLength (.var 0))
-      (.measure .listLength (.field ⟨"Sized", "Sized", 1, .list⟩ (.var 1)))) := rfl
+    .refined (.list (.base .integer))
+      (.and (.eq (.measure .listLength (.var 0))
+        (.measure .listLength (.field ⟨"Sized", "Sized", 1, .list⟩ (.var 1))))
+        (.obsEq .list (.var 0) (.field ⟨"Sized", "Sized", 1, .list⟩ (.var 1)))) := rfl
 
 end Benitoite.Release.Refinement.Surface

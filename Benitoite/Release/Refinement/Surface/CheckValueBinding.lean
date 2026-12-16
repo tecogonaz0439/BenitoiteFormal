@@ -200,7 +200,7 @@ theorem bindingRelation_sorted {Γ : Ctx} {s : «Sort»} {cs : List ConName} {x 
   | decimal | boolean | unit => exact ⟨trivial,hx,hy⟩
   | float64 => exact floated .binary64 hx hy
   | float32 => exact floated .binary32 hx hy
-  | list => exact ⟨measured .listLength hx,measured .listLength hy⟩
+  | list => exact ⟨⟨measured .listLength hx,measured .listLength hy⟩,⟨Or.inr rfl,hx,hy⟩⟩
   | bytes => exact ⟨measured .bytesLength hx,measured .bytesLength hy⟩
   | map => exact ⟨measured .mapSize hx,measured .mapSize hy⟩
   | set => exact ⟨measured .setSize hx,measured .setSize hy⟩

@@ -1069,7 +1069,32 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
         exact hsee0
       · simp at hp
     · cases hshape : listSliceShapeData a b with
-      | none => simp [hshape] at hp
+      | none =>
+        by_cases hlist : listObsEqClosedData a b = true
+        · simp [hshape, hlist, List.mem_singleton] at hp
+          subst p
+          obtain ⟨haClosed, hbClosed, hcleanA, hcleanB, o, hla, hlb⟩ :=
+            listObsEqClosedData_spec hlist
+          have hla' := (BuiltinSchema.listObservationClosed_eq_some_iff.mp hla)
+          have hlb' := (BuiltinSchema.listObservationClosed_eq_some_iff.mp hlb)
+          have bound (t : Term) (h : t.Closed) : termBind ν t = t := by
+            have hh := Term.bind_congr (σ := ν) (τ := fun i => some (.var i))
+              (Term.varsIn_mono h (fun i hi => by omega))
+            simp only [termBind, hh, termBind?_id, Option.getD_some]
+          have hA : (termBind ν a).interpret ι η = some o := by
+            rw [bound a haClosed, Term.interpret_closed haClosed η,
+              BuiltinSchema.termInterpret_model_irrel_clean (η := (fun _ => none))
+                (ι' := SymbolModel.empty) hcleanA]
+            exact hla'.1
+          have hB : (termBind ν b).interpret ι η = some o := by
+            rw [bound b hbClosed, Term.interpret_closed hbClosed η,
+              BuiltinSchema.termInterpret_model_irrel_clean (η := (fun _ => none))
+                (ι' := SymbolModel.empty) hcleanB]
+            exact hlb'.1
+          have hSort : o.sort = .list := hla'.2
+          simp [predBind, Pred.interpret, Pred.atomValue, hA, hB, observeAs, hSort,
+            Observation.structEq_refl]
+        · simp [hshape, hlist] at hp
       | some data =>
         obtain ⟨root, mid, lo, hi⟩ := data
         simp only [hshape, List.mem_singleton] at hp

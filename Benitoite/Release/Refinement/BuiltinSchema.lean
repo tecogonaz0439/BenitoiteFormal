@@ -295,6 +295,76 @@ theorem dataSeeG_model_irrel_clean {η : ObservationEnvModel} {ι' : SymbolModel
       | param index => simp [builtinAppNoApp] at hb
     | _ => simp [builtinAppNoApp] at hb
 
+theorem termInterpret_model_irrel_clean {η : ObservationEnvModel} {ι' : SymbolModel}
+    {t : Term} (h : cleanModel t = true) : t.interpret ι η = t.interpret ι' η := by
+  by_cases hna : t.noApp = true
+  · exact Term.interpret_model_irrel (ι' := ι') hna
+  · have hb : builtinAppNoApp t = true := by
+      simp [cleanModel, hna] at h
+      exact h
+    cases t with
+    | app f sig args =>
+      cases f with
+      | builtin b =>
+        cases hr : sig.result with
+        | fixed s =>
+          simp only [builtinAppNoApp, hr] at hb
+          simp only [Term.interpret, SymbolModel.applyRef, SortSlot.resolve, hr]
+          rw [symArgs_model_irrel_noApp (ι := ι) (ι' := ι') sig.arguments args hb]
+        | tvar i => simp [builtinAppNoApp, hr] at hb
+        | unobserved => simp [builtinAppNoApp, hr] at hb
+      | defined name => simp [builtinAppNoApp] at hb
+      | param index => simp [builtinAppNoApp] at hb
+    | _ => simp [builtinAppNoApp] at hb
+
+/-- 閉じた清い項の全域の解釈が、リストの観測を持つときだけ返す。 -/
+def listObservationClosed (t : Term) : Option Observation :=
+  match t.interpret SymbolModel.empty (fun _ => none) with
+  | some o => if o.sort = .list then some o else none
+  | none => none
+
+theorem listObservationClosed_eq_some_iff {t : Term} {o : Observation} :
+    listObservationClosed t = some o ↔
+      t.interpret SymbolModel.empty (fun _ => none) = some o ∧ o.sort = .list := by
+  unfold listObservationClosed
+  cases h : t.interpret SymbolModel.empty (fun _ => none) with
+  | none => simp [h]
+  | some x =>
+    by_cases hs : x.sort = .list
+    · simp only [h, if_pos hs, Option.some.injEq]
+      constructor
+      · intro hxo
+        exact ⟨hxo, hxo ▸ hs⟩
+      · exact fun hxo => hxo.1
+    · simp only [h, if_neg hs, reduceCtorEq, false_iff]
+      rintro ⟨hxo, ho⟩
+      have hx : x = o := Option.some.inj hxo
+      rw [hx] at hs
+      exact hs ho
+
+/-- 閉じた清い項どうしのリストの観測が等しく、その観測がモデルに依らない場合。 -/
+def listObsEqClosedData (a b : Term) : Bool :=
+  decide (a.Closed ∧ b.Closed) && cleanModel a && cleanModel b &&
+    match listObservationClosed a, listObservationClosed b with
+    | some x, some y => observationEq x y
+    | _, _ => false
+
+theorem listObsEqClosedData_spec {a b : Term} (h : listObsEqClosedData a b = true) :
+    a.Closed ∧ b.Closed ∧ cleanModel a = true ∧ cleanModel b = true ∧
+      ∃ o, listObservationClosed a = some o ∧ listObservationClosed b = some o := by
+  simp only [listObsEqClosedData, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨ha, hb⟩, hca⟩, hcb⟩, hobs⟩ := h
+  refine ⟨ha, hb, hca, hcb, ?_⟩
+  cases hl : listObservationClosed a with
+  | none => simp [hl] at hobs
+  | some x =>
+    cases hr : listObservationClosed b with
+    | none => simp [hl, hr] at hobs
+    | some y =>
+      simp only [hl, hr, observationEq_spec] at hobs
+      subst y
+      exact ⟨x, rfl, rfl⟩
+
 /-- リストの丸ごとの部分と同じスロットの値の項の組を読む。 -/
 def listSliceShapeData : Term → Term → Option (List (Option Term) × List (Option Term) × Int × Int)
   | .listValue mid, .app (.builtin .listSlice) sig
@@ -379,7 +449,7 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
         [.dataEq a b] else []) ++
       (match listSliceShapeData a b with
        | some _ => [.obsEq .list a b]
-       | none => [])
+       | none => if listObsEqClosedData a b then [.obsEq .list a b] else [])
   | .dataEqFieldCongr r cs, [a, b] =>
       [implies (.dataEq a b) (fieldRelation r.result cs none (.field r a) (.field r b))]
   | .dataEqConstructedField r cs, [.dataValue c xs, a] =>

@@ -435,7 +435,7 @@ def accessorSort (cd : ConDecl) (k : Nat) : «Sort» :=
 /-- 測度だけを持つ sort ではその測度を選ぶ。値の比較を持つ sort の測度は関係に含める。 -/
 def accessorMeasure (cd : ConDecl) (k : Nat) : Option Measure :=
   match accessorSort cd k with
-  | .list => some .listLength | .bytes => some .bytesLength
+  | .bytes => some .bytesLength
   | .map => some .mapSize | .set => some .setSize | _ => none
 
 /-- 欄の観測の参照。 -/

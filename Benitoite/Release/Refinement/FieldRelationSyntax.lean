@@ -39,7 +39,7 @@ def fieldRelation (s : «Sort») (cs : List ConName) (m : Option Measure) (a b :
         (.and (.eq (.measure .stringBytes a) (.measure .stringBytes b))
           (.eq (.measure .stringCharacters a) (.measure .stringCharacters b)))
     | .decimal | .boolean | .unit => .compare s .eq a b
-    | .list => .eq (.measure .listLength a) (.measure .listLength b)
+    | .list => .and (.eq (.measure .listLength a) (.measure .listLength b)) (.obsEq .list a b)
     | .bytes => .eq (.measure .bytesLength a) (.measure .bytesLength b)
     | .map => .eq (.measure .mapSize a) (.measure .mapSize b)
     | .set => .eq (.measure .setSize a) (.measure .setSize b)
@@ -71,7 +71,8 @@ theorem fieldRelation_sorted {Γ : Ctx} {s : «Sort»} {cs : List ConName} {m : 
       | character | string => exact h.1.2
       | decimal | boolean | unit => exact h.2
       | float64 | float32 => exact h.1.1.2
-      | list | bytes | map | set => exact ⟨⟨h.1.1,h.1.2.1⟩,⟨h.2.1,h.2.2.1⟩⟩
+      | list => exact ⟨h.2.2.1, h.2.2.2⟩
+      | bytes | map | set => exact ⟨⟨h.1.1,h.1.2.1⟩,⟨h.2.1,h.2.2.1⟩⟩
       | data =>
           cases cs with
           | nil => exact False.elim (valid rfl)

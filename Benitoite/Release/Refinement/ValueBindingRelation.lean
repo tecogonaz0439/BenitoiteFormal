@@ -98,7 +98,9 @@ theorem fieldRelation_refl_interpret (s : «Sort») (cs : List ConName) (u : Ter
     apply scalar_refl
     simpa only [ho] using hs
   cases s with
-  | integer | list | bytes | map | set => simp [fieldRelation, Pred.interpret, Pred.atomValue]
+  | integer | bytes | map | set => simp [fieldRelation, Pred.interpret, Pred.atomValue]
+  | list =>
+    simp [fieldRelation, Pred.interpret, Pred.atomValue, Observation.structEq_refl]
   | character => simpa [fieldRelation, Pred.interpret, Pred.atomValue] using scalar .character (by simp)
   | decimal => exact scalar .decimal (by simp)
   | boolean => exact scalar .boolean (by simp)
@@ -190,8 +192,8 @@ theorem fieldRelation_of_observeAs_eq {s : «Sort»} {cs : List ConName} {t u : 
     simp only [fieldRelation, Pred.interpret, Pred.atomValue]
     exact scalar_refl (by simp)
   | list =>
-    simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .listLength rfl,
-      decide_eq_true_eq]
+    simp [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .listLength rfl,
+      hObs (by decide), Observation.structEq_refl]
   | bytes =>
     simp only [fieldRelation, Pred.interpret, Pred.atomValue, hMeas .bytesLength rfl,
       decide_eq_true_eq]
