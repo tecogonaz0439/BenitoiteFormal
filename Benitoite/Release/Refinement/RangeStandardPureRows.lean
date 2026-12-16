@@ -46,12 +46,13 @@ private theorem namedFront_delta_rangesClosed : DeltaRangesClosed StandardSafe.n
 namespace StandardModel
 
 set_option maxHeartbeats 1600000 in
-/-- 全489行の出典の実δは、型・効果行・実引数の範囲閉性を保つ。 -/
+/-- 全503行の出典の実δは、型・効果行・実引数の範囲閉性を保つ。 -/
 theorem Primitive.provider_delta_rangesClosed (row : Primitive) :
     DeltaRangesClosed row.provider.delta := by
   cases row <;> first
     | exact StandardOperatorPrecision.table_delta_rangesClosed signatureBase
     | exact StandardEqualityPrecision.table_delta_rangesClosed signatureBase
+    | exact StandardDivModPrecision.table_delta_rangesClosed signatureBase
     | exact StandardHeadTail.builtins_delta_rangesClosed
     | exact precisionProvider_delta_rangesClosed
     | exact collectionProvider_delta_rangesClosed

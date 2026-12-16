@@ -6,10 +6,43 @@ mutual
   theorem Term.observe_rename_model (t : Term) (f : Nat → Nat) (η : ObservationEnvModel) :
       ((termBind? (fun i => some (.var (f i))) t).getD (.integer 0)).observe η =
         t.observe (fun i => η (f i)) := by
-    cases t <;> simp only [termBind?,Option.getD_some,Term.observe]
-    all_goals first | rfl | simp only [Term.observe_rename_model,observeSlots_rename_model]
-  theorem observeSlots_rename_model (xs : List (Option Term)) (f : Nat → Nat) (η : ObservationEnvModel) :
-      observeSlots η (bindSlots (fun i => some (.var (f i))) xs) = observeSlots (fun i => η (f i)) xs := by
+    cases t with
+    | app symbol sig args =>
+      simp only [termBind?, Option.getD_some, Term.observe_app]
+      cases symbol with
+      | builtin b =>
+        cases sig with
+        | mk arguments result resultData =>
+          cases result with
+          | fixed s =>
+            simp [observeApp, observeAppArgs_rename_model η arguments args f]
+          | tvar i | unobserved => rfl
+      | defined name | param index => rfl
+    | _ =>
+      simp only [termBind?, Option.getD_some, Term.observe]
+      all_goals first
+        | rfl
+        | simp only [Term.observe_rename_model, observeSlots_rename_model]
+  theorem observeAppArgs_rename_model (η : ObservationEnvModel) (ss : List SortSlot)
+      (xs : List (Option Term)) (f : Nat → Nat) :
+      observeAppArgs η ss (bindSlots (fun i => some (.var (f i))) xs) =
+        observeAppArgs (fun i => η (f i)) ss xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [bindSlots, slotBind, observeAppArgs]
+        rw [observeAppArgs_rename_model η ss.tail xs f]
+      | some t =>
+        simp only [bindSlots, slotBind, termBind?_renaming, observeAppArgs]
+        simp only [termBind]
+        rw [Term.observe_rename_model t f η]
+        simp only [observeAppArgs_rename_model η ss.tail xs f]
+  theorem observeSlots_rename_model (xs : List (Option Term)) (f : Nat → Nat)
+      (η : ObservationEnvModel) :
+      observeSlots η (bindSlots (fun i => some (.var (f i))) xs) =
+        observeSlots (fun i => η (f i)) xs := by
     cases xs with
     | nil => rfl
     | cons x xs => cases x with

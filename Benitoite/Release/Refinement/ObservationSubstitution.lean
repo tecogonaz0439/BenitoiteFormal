@@ -63,7 +63,20 @@ mutual
     | dataValue c xs =>
       have hh := Observation.OptionInfoLE.some (Observation.InfoLE.data (c := c) (observeSlots_bind_info xs ν η ξ h))
       exact ⟨hh,hh⟩
-    | app _ _ _ => exact ⟨.none _, .none _⟩
+    | app f sig args =>
+      have hrel : Observation.OptionInfoLE (observeApp η f sig args)
+          (observeApp ξ f sig (bindSlots ν args)) := by
+        cases ho : observeApp η f sig args with
+        | none => exact .none _
+        | some o =>
+          obtain ⟨o', ho', hle⟩ := observeApp_bind_info f sig args η ξ ν h o ho
+          simp only [ho']
+          exact .some hle
+      constructor
+      · simp only [Term.observe_app, termBind?, Option.bind_some]
+        exact hrel
+      · simp only [Term.observe_app, termBind_app]
+        exact hrel
     | _ => exact ⟨.some (.refl _),.some (.refl _)⟩
   theorem observeSlots_bind_info (xs : List (Option Term)) (ν : ObservationEnv) (η ξ : ObservationEnvModel)
       (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ))) :
@@ -80,6 +93,115 @@ mutual
           (observeSlots ξ (slotBind ν (some t) :: bindSlots ν xs))
         cases hs : slotBind ν (some t) <;> simp only [hs,Option.bind_none,Option.bind_some] at ht
         all_goals exact .cons ht (observeSlots_bind_info xs ν η ξ h)
+  theorem observeAppArgs_bind_info (ss : List SortSlot) (xs : List (Option Term))
+      (ν : ObservationEnv) (η ξ : ObservationEnvModel)
+      (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ))) :
+      ∀ vals, observeAppArgs η ss xs = some vals →
+        ∃ vals', observeAppArgs ξ ss (bindSlots ν xs) = some vals' ∧
+          Observation.SlotsInfoLE vals vals' := by
+    cases xs with
+    | nil =>
+      intro vals hv
+      simp only [observeAppArgs, Option.some.injEq] at hv
+      subst hv
+      exact ⟨[], by simp [observeAppArgs, bindSlots], .nil⟩
+    | cons x xs =>
+      cases x with
+      | none =>
+        intro vals hv
+        cases hcall : observeAppArgs η ss.tail xs with
+        | none => simp [observeAppArgs, hcall] at hv
+        | some rest =>
+          simp [observeAppArgs, hcall] at hv
+          have hvals : vals = none :: rest := hv.symm
+          subst hvals
+          obtain ⟨vals', hrec, hle⟩ :=
+            observeAppArgs_bind_info ss.tail xs ν η ξ h rest hcall
+          refine ⟨none :: vals', ?_, .cons (.none _) hle⟩
+          simp [observeAppArgs, bindSlots, slotBind, hrec]
+      | some t =>
+        intro vals hv
+        cases hto : t.observe η with
+        | none => simp [observeAppArgs, hto] at hv
+        | some ob =>
+          have hb := (t.bind_observe_info ν η ξ h).1
+          rw [hto] at hb
+          cases hbnd : termBind? ν t with
+          | none =>
+            rw [hbnd] at hb
+            simp only [Option.bind_none] at hb
+            cases hb
+          | some t' =>
+            simp only [hbnd, Option.bind_some] at hb
+            cases ht' : t'.observe ξ with
+            | none => rw [ht'] at hb; cases hb
+            | some ob' =>
+              rw [ht'] at hb
+              cases hb with
+              | some hle_ob =>
+                have hsorts : ob'.sort = ob.sort := hle_ob.sort.symm
+                cases hview : ss.head?.bind SortSlot.viewSort with
+                | none =>
+                  cases hcall : observeAppArgs η ss.tail xs with
+                  | none => simp [observeAppArgs, hto, hview, hcall] at hv
+                  | some rest =>
+                    simp [observeAppArgs, hto, hview, hcall] at hv
+                    have hvals : vals = some ob :: rest := hv.symm
+                    subst hvals
+                    obtain ⟨vals', hrec, hle⟩ :=
+                      observeAppArgs_bind_info ss.tail xs ν η ξ h rest hcall
+                    refine ⟨some ob' :: vals', ?_, .cons (.some hle_ob) hle⟩
+                    simp [observeAppArgs, bindSlots, slotBind, hbnd, ht', hview, hrec]
+                | some s =>
+                  by_cases hs : ob.sort = s
+                  · cases hcall : observeAppArgs η ss.tail xs with
+                    | none => simp [observeAppArgs, hto, hview, hs, hcall] at hv
+                    | some rest =>
+                      simp [observeAppArgs, hto, hview, hs, hcall] at hv
+                      have hvals : vals = some ob :: rest := hv.symm
+                      subst hvals
+                      obtain ⟨vals', hrec, hle⟩ :=
+                        observeAppArgs_bind_info ss.tail xs ν η ξ h rest hcall
+                      have hs' : ob'.sort = s := hsorts.trans hs
+                      refine ⟨some ob' :: vals', ?_, .cons (.some hle_ob) hle⟩
+                      simp [observeAppArgs, bindSlots, slotBind, hbnd, ht', hview, hs', hrec]
+                  · simp [observeAppArgs, hto, hview, hs] at hv
+  theorem observeApp_bind_info (f : SymbolRef) (sig : SymbolSig)
+      (args : List (Option Term)) (η ξ : ObservationEnvModel) (ν : ObservationEnv)
+      (h : ∀ i, Observation.OptionInfoLE (η i) ((ν i).bind (Term.observe ξ)))
+      (o : Observation) (ho : observeApp η f sig args = some o) :
+      ∃ o', observeApp ξ f sig (bindSlots ν args) = some o' ∧
+        Observation.InfoLE o o' := by
+    cases f with
+    | defined name | param index => simp [observeApp] at ho
+    | builtin b =>
+      cases sig with
+      | mk arguments result resultData =>
+        cases result with
+        | tvar i | unobserved => simp [observeApp] at ho
+        | fixed s =>
+          simp only [observeApp] at ho
+          cases hcall : observeAppArgs η arguments args with
+          | none => simp [observeApp, hcall] at ho
+          | some vals =>
+            cases heval : b.eval vals with
+            | none => simp [observeApp, hcall, heval] at ho
+            | some eo =>
+              obtain ⟨vals', hrec, hle_vals⟩ :=
+                observeAppArgs_bind_info arguments args ν η ξ h vals hcall
+              obtain ⟨eo', heval', hle_eo⟩ := LogicBuiltin.eval_infoLE hle_vals heval
+              have hη : observeApp η (.builtin b)
+                  (SymbolSig.mk arguments (.fixed s) resultData) args =
+                  some (if eo.sort = s then eo else Observation.default s) := by
+                simp [observeApp, hcall, heval]
+              have ho_eq : o = (if eo.sort = s then eo else Observation.default s) :=
+                Option.some.inj (ho.symm.trans hη)
+              have hξ : observeApp ξ (.builtin b)
+                  (SymbolSig.mk arguments (.fixed s) resultData) (bindSlots ν args) =
+                  some (if eo'.sort = s then eo' else Observation.default s) := by
+                simp [observeApp, hrec, heval']
+              refine ⟨if eo'.sort = s then eo' else Observation.default s, hξ, ?_⟩
+              simpa only [ho_eq] using Observation.alignTo_fixed_infoLE (s := s) hle_eo
 
 end
 

@@ -468,6 +468,34 @@ private theorem lookup_p460 : primitive "List.getFront" = some Primitive.p460 :=
 
 private theorem lookup_p461 : primitive "Map.replaceValues" = some Primitive.p461 := rfl
 
+private theorem lookup_p492 : primitive "%Integer8.div.refined" = some Primitive.p492 := rfl
+
+private theorem lookup_p493 : primitive "%Integer8.mod.refined" = some Primitive.p493 := rfl
+
+private theorem lookup_p494 : primitive "%Integer16.div.refined" = some Primitive.p494 := rfl
+
+private theorem lookup_p495 : primitive "%Integer16.mod.refined" = some Primitive.p495 := rfl
+
+private theorem lookup_p496 : primitive "%Integer32.div.refined" = some Primitive.p496 := rfl
+
+private theorem lookup_p497 : primitive "%Integer32.mod.refined" = some Primitive.p497 := rfl
+
+private theorem lookup_p498 : primitive "%Integer.div.refined" = some Primitive.p498 := rfl
+
+private theorem lookup_p499 : primitive "%Integer.mod.refined" = some Primitive.p499 := rfl
+
+private theorem lookup_p500 : primitive "%UnsignedInteger16.div.refined" = some Primitive.p500 := rfl
+
+private theorem lookup_p501 : primitive "%UnsignedInteger16.mod.refined" = some Primitive.p501 := rfl
+
+private theorem lookup_p502 : primitive "%UnsignedInteger32.div.refined" = some Primitive.p502 := rfl
+
+private theorem lookup_p503 : primitive "%UnsignedInteger32.mod.refined" = some Primitive.p503 := rfl
+
+private theorem lookup_p504 : primitive "%UnsignedInteger64.div.refined" = some Primitive.p504 := rfl
+
+private theorem lookup_p505 : primitive "%UnsignedInteger64.mod.refined" = some Primitive.p505 := rfl
+
 private theorem lookup_p462 : primitive "%Integer8.equal.refined" = some Primitive.p462 := rfl
 
 private theorem lookup_p463 : primitive "%Integer8.notEqual.refined" = some Primitive.p463 := rfl
@@ -1019,6 +1047,20 @@ theorem primitive_lookup (row : Primitive) : primitive row.name = some row := by
   | p489 => exact lookup_p489
   | p490 => exact lookup_p490
   | p491 => exact lookup_p491
+  | p492 => exact lookup_p492
+  | p493 => exact lookup_p493
+  | p494 => exact lookup_p494
+  | p495 => exact lookup_p495
+  | p496 => exact lookup_p496
+  | p497 => exact lookup_p497
+  | p498 => exact lookup_p498
+  | p499 => exact lookup_p499
+  | p500 => exact lookup_p500
+  | p501 => exact lookup_p501
+  | p502 => exact lookup_p502
+  | p503 => exact lookup_p503
+  | p504 => exact lookup_p504
+  | p505 => exact lookup_p505
 
 theorem signatures_iff (name : String) (s : PrimSig) : signature name = some s ↔
     ∃ row ∈ Primitive.all, name = row.name ∧ s = row.signature := by

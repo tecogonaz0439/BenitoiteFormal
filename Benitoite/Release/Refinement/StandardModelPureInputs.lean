@@ -6,7 +6,7 @@ import Benitoite.Release.Refinement.StandardModelOperatorRows
 `StandardModel.PureRow` の前提（合成表のlookupと、その署名の `BuiltinArgs`）を、基本型の定数の
 引数列で満たす。型パラメータ・行・範囲・効果を持たず、引数と結果が基本型である署名に限って
 一般の補題を置き、演算子の107行と、数値の公開モジュールの同じ形の行に当てる。基本型のOptionを返す行、
-Decimal.round、%eq/%ne は、それぞれの署名の補題で満たす。精密な別名96行は、独立のtelの注釈から結果型を具体化する。 -/
+Decimal.round、%eq/%ne は、それぞれの署名の補題で満たす。精密な別名110行は、独立のtelの注釈から結果型を具体化する。 -/
 namespace Benitoite.Release.Refinement.StandardModel
 noncomputable section
 
@@ -390,7 +390,45 @@ theorem PureRow.Satisfiable.equalityPrecision {P : Program} (row : Primitive)
         Ty.normTys,Tel.RowsIn,Ty.RowsIn,Ty.RowsInList,Eff.RowsIn,Qsig,Qempty,QTy,QTys,QEff,Eff.row]
   · simp [Builtins.RangeAdmissible,StandardEqualityPrecision.Entry.signature]
 
-/-- 従来の演算子107行と構造の等号2行、精密な別名96行は、いずれも契約の前提を満たす入力を持つ。 -/
+/-- 整数の商と余りの精密な別名にも、独立のtelの注釈の下で、同じ型の二つの定数が実引数になる。 -/
+private theorem divMod_precision_values {P B} (entry : StandardDivModPrecision.Entry) :
+    ∃ ws a e, HasTypeTelArgsQ P B StoreTy.empty Qempty [] [] [] ws
+      (instantiatedTel (Tel.instR [] entry.signature.tel) [] []) a e ∧
+      (∀ v ∈ ws, v.Ground) ∧ a.WF 0 0 0 ∧ a.Canonical ∧ Eff.WF 0 0 0 e ∧ e.Canonical := by
+  have ann := (StandardDivModPrecision.signature_instance P entry).result
+  rw [StandardDivModPrecision.instantiated] at ann
+  have typed : HasTypeVQ P B StoreTy.empty Qempty [] [] [] (.const (sample entry.base)) (.base entry.base) :=
+    sample_typed _
+  have opened := Tel.annotation_open (by intro i a h; cases i <;> cases h) ann typed
+  rw [Tel.bind_param,Tel.bind_done,StandardOperatorPrecision.base_bind] at opened
+  have twice := Tel.annotation_open (by intro i a h; cases i <;> cases h) opened typed
+  rw [Tel.bind_done] at twice
+  refine ⟨[.const (sample entry.base),.const (sample entry.base)],_,_,?_,?_,twice.wf.1,Ty.norm_idem _,
+    twice.wf.2.1,Eff.norm_idem _⟩
+  · rw [StandardDivModPrecision.instantiated]
+    exact .param ⟨ann.wf.1,ann.sorted.1,ann.declared.1⟩ typed (by
+      rw [Tel.bind_param,Tel.bind_done,StandardOperatorPrecision.base_bind]
+      exact .param ⟨opened.wf.1,opened.sorted.1,opened.declared.1⟩ typed (by rw [Tel.bind_done]; exact .done twice))
+  · intro v hv; simp at hv; subst v; trivial
+
+theorem PureRow.Satisfiable.divModPrecision {P : Program} (row : Primitive)
+    (entry : StandardDivModPrecision.Entry) (hsig : row.signature = entry.signature) :
+    PureRow.Satisfiable P row.name := by
+  obtain ⟨ws,a,e,arguments,ground,awf,acan,ewf,ecan⟩ :=
+    divMod_precision_values (P := P) (B := builtins P) entry
+  refine ⟨StoreTy.empty,entry.signature,[],[],[],ws,a,e,hsig ▸ row_lookup P row,
+    ?_,?_,StandardDivModPrecision.signature_instance P entry,arguments,ground,
+    (by intro t ht; simp at ht),(by intro e he; cases he),
+    ⟨awf,acan⟩,⟨ewf,ecan⟩⟩
+  · constructor <;>
+      simp [StandardDivModPrecision.Entry.signature,StandardDivModPrecision.Entry.result,
+        StandardDivModPrecision.Entry.predicate,StandardDivModPrecision.Entry.app,
+        StandardDivModPrecision.Entry.base,StandardDivModPrecision.logicSig,
+        RowTransport,PrimSig.tel,signatureTel,Eff.empty,Ty.WF,Ordinary,Ty.core,
+        Ty.normTys,Tel.RowsIn,Ty.RowsIn,Ty.RowsInList,Eff.RowsIn,Qsig,Qempty,QTy,QTys,QEff,Eff.row]
+  · simp [Builtins.RangeAdmissible,StandardDivModPrecision.Entry.signature]
+
+/-- 従来の演算子107行と構造の等号2行、精密な別名110行は、いずれも契約の前提を満たす入力を持つ。 -/
 theorem operator_inputs (P : Program) (row : Primitive) (operator : row.operator = true) :
     PureRow.Satisfiable P row.name := by
   cases row
@@ -490,6 +528,20 @@ theorem operator_inputs (P : Program) (row : Primitive) (operator : row.operator
   case p489 => exact PureRow.Satisfiable.equalityPrecision .p489 ⟨.string,false⟩ rfl
   case p490 => exact PureRow.Satisfiable.equalityPrecision .p490 ⟨.unit,true⟩ rfl
   case p491 => exact PureRow.Satisfiable.equalityPrecision .p491 ⟨.unit,false⟩ rfl
+  case p492 => exact PureRow.Satisfiable.divModPrecision .p492 (.integer .integer8 false) rfl
+  case p493 => exact PureRow.Satisfiable.divModPrecision .p493 (.integer .integer8 true) rfl
+  case p494 => exact PureRow.Satisfiable.divModPrecision .p494 (.integer .integer16 false) rfl
+  case p495 => exact PureRow.Satisfiable.divModPrecision .p495 (.integer .integer16 true) rfl
+  case p496 => exact PureRow.Satisfiable.divModPrecision .p496 (.integer .integer32 false) rfl
+  case p497 => exact PureRow.Satisfiable.divModPrecision .p497 (.integer .integer32 true) rfl
+  case p498 => exact PureRow.Satisfiable.divModPrecision .p498 (.integer .integer64 false) rfl
+  case p499 => exact PureRow.Satisfiable.divModPrecision .p499 (.integer .integer64 true) rfl
+  case p500 => exact PureRow.Satisfiable.divModPrecision .p500 (.integer .unsignedInteger16 false) rfl
+  case p501 => exact PureRow.Satisfiable.divModPrecision .p501 (.integer .unsignedInteger16 true) rfl
+  case p502 => exact PureRow.Satisfiable.divModPrecision .p502 (.integer .unsignedInteger32 false) rfl
+  case p503 => exact PureRow.Satisfiable.divModPrecision .p503 (.integer .unsignedInteger32 true) rfl
+  case p504 => exact PureRow.Satisfiable.divModPrecision .p504 (.integer .unsignedInteger64 false) rfl
+  case p505 => exact PureRow.Satisfiable.divModPrecision .p505 (.integer .unsignedInteger64 true) rfl
   case p001 => exact PureRow.Satisfiable.binary .p001 "left" "right" .byte .byte .boolean (by decide) rfl
   case p002 => exact PureRow.Satisfiable.binary .p002 "left" "right" .byte .byte .boolean (by decide) rfl
   case p003 => exact PureRow.Satisfiable.binary .p003 "left" "right" .byte .byte .boolean (by decide) rfl

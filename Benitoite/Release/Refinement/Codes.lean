@@ -329,8 +329,12 @@ instance : NatCode SymbolSig where
         rw [h3.1, h3.2]
 
 instance : NatCode LogicBuiltin where
-  encode b := nomatch b
-  injective a := nomatch a
+  encode
+    | .intDiv => natPair 0 0
+    | .intMod => natPair 1 0
+  injective := by
+    intro a b h
+    cases a <;> cases b <;> simp [natPair_eq_iff] at h ⊢
 
 private def symbolRefCode : SymbolRef → Nat
   | .defined f => natPair 0 (code f)

@@ -1,7 +1,8 @@
 import Benitoite.Exchange.Syntax
 import Benitoite.Exchange.StandardDigest
 
-/-! 標準の本体で使う固定証明書。照会の位置は関数の本体を起点とする。 -/
+/-! 標準の本体で使う固定証明書。照会の位置は関数の本体を起点とする。
+表の `catalogSha256` は標準の目録の digest と照合する。 -/
 namespace Benitoite.Exchange.StandardProofs
 open Lean Benitoite.Release.Refinement
 

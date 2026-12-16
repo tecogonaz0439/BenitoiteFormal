@@ -437,6 +437,13 @@ private theorem measure_mono {o p} (h : Observation.PatternOptionLE o p) (m : Me
     | none => exact .none _
     | some r => rw [h.measure m hm]; exact .some (.refl r)
 
+private theorem patternOption_integer_inv {a : Int} {y : Option Observation}
+    (h : Observation.PatternOptionLE (some (.integer a)) y) : y = some (.integer a) := by
+  cases h with
+  | some h =>
+    cases h with
+    | refl => rfl
+
 mutual
   theorem Term.patternObserve_mono (t : Term) (η ξ : ObservationEnvModel)
       (h : ObservationEnvModel.PatternLE η ξ) :
@@ -475,7 +482,48 @@ mutual
         rename_i x
         rw [Observation.PatternOptionLE.integer (n := x) (o := a.observe ξ) (by simpa only [ha0] using ha)]
         exact .some (.refl _)
-    | app _ _ _ => simp only [Term.observe]; exact .none _
+    | app f sig args =>
+      rw [Term.observe_app, Term.observe_app]
+      cases f with
+      | defined name | param index =>
+        simp [observeApp]
+        exact .none _
+      | builtin b =>
+        cases sig with
+        | mk arguments result resultData =>
+          cases result with
+          | tvar i | unobserved =>
+            simp [observeApp]
+            exact .none _
+          | fixed s =>
+            cases hcall : observeAppArgs η arguments args with
+            | none =>
+              simp [observeApp, hcall]
+              exact .none _
+            | some vals =>
+              cases heval : b.eval vals with
+              | none =>
+                simp [observeApp, hcall, heval]
+                exact .none _
+              | some eo =>
+                obtain ⟨a, k, hvals, _⟩ := LogicBuiltin.eval_success_form heval
+                subst hvals
+                have hall : ∀ v ∈ ([some (.integer a), some (.integer k)] : List (Option Observation)),
+                    ∃ n : Int, v = some (.integer n) := by
+                  intro v hv
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+                  rcases hv with rfl | rfl <;> exact ⟨_, rfl⟩
+                have hargs_eq := observeAppArgs_pattern_eq arguments args η ξ h _ hcall hall
+                have hη : observeApp η (SymbolRef.builtin b)
+                    (SymbolSig.mk arguments (.fixed s) resultData) args =
+                    some (if eo.sort = s then eo else Observation.default s) := by
+                  simp [observeApp, hcall, heval]
+                have hξ : observeApp ξ (SymbolRef.builtin b)
+                    (SymbolSig.mk arguments (.fixed s) resultData) args =
+                    some (if eo.sort = s then eo else Observation.default s) := by
+                  simp [observeApp, hargs_eq, heval]
+                rw [hη, hξ]
+                exact .some (.refl _)
     | _ => exact .some (.refl _)
   theorem patternObserveSlots_mono (xs : List (Option Term)) (η ξ : ObservationEnvModel)
       (h : ObservationEnvModel.PatternLE η ξ) :
@@ -486,6 +534,76 @@ mutual
       cases x with
       | none => exact .cons (.none _) (patternObserveSlots_mono xs η ξ h)
       | some t => exact .cons (t.patternObserve_mono η ξ h) (patternObserveSlots_mono xs η ξ h)
+  theorem observeAppArgs_pattern_eq (ss : List SortSlot) (xs : List (Option Term))
+      (η ξ : ObservationEnvModel) (h : ObservationEnvModel.PatternLE η ξ) :
+      ∀ vals, observeAppArgs η ss xs = some vals →
+        (∀ v ∈ vals, ∃ n : Int, v = some (.integer n)) →
+        observeAppArgs ξ ss xs = some vals := by
+    cases xs with
+    | nil =>
+      intro vals hv _
+      simp only [observeAppArgs, Option.some.injEq] at hv
+      subst hv
+      simp [observeAppArgs]
+    | cons x xs =>
+      cases x with
+      | none =>
+        intro vals hv hall
+        cases hcall : observeAppArgs η ss.tail xs with
+        | none => simp [observeAppArgs, hcall] at hv
+        | some rest =>
+          simp [observeAppArgs, hcall] at hv
+          have hvals : vals = none :: rest := hv.symm
+          subst hvals
+          obtain ⟨n, hn⟩ := hall none (by simp)
+          cases hn
+      | some t =>
+        intro vals hv hall
+        cases hto : t.observe η with
+        | none => simp [observeAppArgs, hto] at hv
+        | some ob =>
+          cases hview : ss.head?.bind SortSlot.viewSort with
+          | none =>
+            cases hcall : observeAppArgs η ss.tail xs with
+            | none => simp [observeAppArgs, hto, hview, hcall] at hv
+            | some rest =>
+              simp [observeAppArgs, hto, hview, hcall] at hv
+              have hvals : vals = some ob :: rest := hv.symm
+              subst hvals
+              obtain ⟨n, hn⟩ := hall (some ob) (by simp)
+              have hob : ob = .integer n := by simpa using hn
+              subst hob
+              have hmono := t.patternObserve_mono η ξ h
+              rw [hto] at hmono
+              have hξ : t.observe ξ = some (.integer n) := patternOption_integer_inv hmono
+              have hrest : ∀ v ∈ rest, ∃ m : Int, v = some (.integer m) := by
+                intro v hv'
+                exact hall v (by simp [hv'])
+              have hrec := observeAppArgs_pattern_eq ss.tail xs η ξ h rest hcall hrest
+              simp [observeAppArgs, hξ, hview, hrec, Observation.sort]
+          | some s =>
+            by_cases hs : ob.sort = s
+            · cases hcall : observeAppArgs η ss.tail xs with
+              | none => simp [observeAppArgs, hto, hview, hs, hcall] at hv
+              | some rest =>
+                simp [observeAppArgs, hto, hview, hs, hcall] at hv
+                have hvals : vals = some ob :: rest := hv.symm
+                subst hvals
+                obtain ⟨n, hn⟩ := hall (some ob) (by simp)
+                have hob : ob = .integer n := by simpa using hn
+                subst hob
+                have hs_int : s = .integer := by simpa [Observation.sort] using hs.symm
+                subst hs_int
+                have hmono := t.patternObserve_mono η ξ h
+                rw [hto] at hmono
+                have hξ : t.observe ξ = some (.integer n) := patternOption_integer_inv hmono
+                have hrest : ∀ v ∈ rest, ∃ m : Int, v = some (.integer m) := by
+                  intro v hv'
+                  exact hall v (by simp [hv'])
+                have hrec := observeAppArgs_pattern_eq ss.tail xs η ξ h rest hcall hrest
+                simp [observeAppArgs, hξ, hview, hrec, Observation.sort]
+            · simp [observeAppArgs, hto, hview, hs] at hv
+
 end
 
 

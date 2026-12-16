@@ -15,6 +15,9 @@ theorem support_operatorPrecision (entry : StandardOperatorPrecision.Entry) : Su
 theorem support_equalityPrecision (entry : StandardEqualityPrecision.Entry) : Supported entry.signature :=
   OperatorPrecisionSupport.equality atoms entry
 
+theorem support_divModPrecision (entry : StandardDivModPrecision.Entry) : Supported entry.signature :=
+  OperatorPrecisionSupport.divMod atoms entry
+
 /-- 各元署名の有限支持を、同じ行のlookupへまとめる。 -/
 theorem signature (row : StandardModel.Primitive) :
     CheckArguments.SignatureSupport atoms row.signature.params row.signature.ret row.signature.eff row.signature.tel := by
@@ -508,6 +511,20 @@ theorem signature (row : StandardModel.Primitive) :
   | p489 => exact support_equalityPrecision ⟨.string,false⟩
   | p490 => exact support_equalityPrecision ⟨.unit,true⟩
   | p491 => exact support_equalityPrecision ⟨.unit,false⟩
+  | p492 => exact support_divModPrecision (.integer .integer8 false)
+  | p493 => exact support_divModPrecision (.integer .integer8 true)
+  | p494 => exact support_divModPrecision (.integer .integer16 false)
+  | p495 => exact support_divModPrecision (.integer .integer16 true)
+  | p496 => exact support_divModPrecision (.integer .integer32 false)
+  | p497 => exact support_divModPrecision (.integer .integer32 true)
+  | p498 => exact support_divModPrecision (.integer .integer64 false)
+  | p499 => exact support_divModPrecision (.integer .integer64 true)
+  | p500 => exact support_divModPrecision (.integer .unsignedInteger16 false)
+  | p501 => exact support_divModPrecision (.integer .unsignedInteger16 true)
+  | p502 => exact support_divModPrecision (.integer .unsignedInteger32 false)
+  | p503 => exact support_divModPrecision (.integer .unsignedInteger32 true)
+  | p504 => exact support_divModPrecision (.integer .unsignedInteger64 false)
+  | p505 => exact support_divModPrecision (.integer .unsignedInteger64 true)
 
 /-- 制約の照合の関数を替えても、署名に含まれる効果原子は変わらない。 -/
 theorem signatureWith (sat : List TParam → Ty → TParam → Prop) (row : StandardModel.Primitive) :

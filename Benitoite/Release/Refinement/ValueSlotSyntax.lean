@@ -39,7 +39,13 @@ def integerPosition (s : «Sort») (i : Nat) (t : Term) : Bool :=
   | .add a b => integerPosition s i a && integerPosition s i b
   | .neg a | .scale _ a => integerPosition s i a
   | .field r u => decide (s = .data ∧ chainResult i (.field r u) = some .integer)
-  -- 記号の適用は、組込みの記号の行ができてから整数の位置の判定を足す。
+  -- 組込みの論理関数の適用は、署名がその行の形で、整数の引数の位置が
+  -- 整数の位置なら、結果も整数の値として移せる。
+  | .app (.builtin b) sig args =>
+      decide (sig = b.signature) &&
+      match args with
+      | [some a, some c] => integerPosition s i a && integerPosition s i c
+      | _ => false
   | .app _ _ _ => false
   | _ => false
 

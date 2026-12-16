@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.StandardOperatorPrecisionResponse
 /-! # 合成表の演算子の行と構造の等号
 
 演算子の母集団は、%で始まる組込みの行から %Map.replaceValues・%eq・%ne を除いた107行（算術25・
-順序48・演算子の表34）と、全構造値の %eq/%ne の2行に精密な別名96行を加えた、計205行である。各行の証拠は、既存の任意のP/Bの応答の補題を
+順序48・演算子の表34）と、全構造値の %eq/%ne の2行に精密な別名110行を加えた、計219行である。各行の証拠は、既存の任意のP/Bの応答の補題を
 合成表の同じlookupと同じBuiltinArgsへ当てて得る。%eq/%neは全型の一つの署名（Equalityの制約を持つ
 一つの型パラメータ）に統一した行であり、不適格な構造の比較は誤り `InternalComparison` を返す。 -/
 namespace Benitoite.Release.Refinement.StandardModel
@@ -85,14 +85,40 @@ theorem PureRow.equalityPrecision {P : Program} {B : Builtins} [RowLookup B] (ro
       simp only [StandardEqualityPrecision.table,StandardEqualityPrecision.dispatch_name,Option.bind_some])
     (fun _ _ _ _ _ _ _ args => StandardEqualityPrecision.response entry args)
 
-/-- 演算子の行：%で始まる組込みの行のうち、%Map.replaceValues以外の205行（従来107演算子と %eq/%ne、精密な別名96行）。 -/
+/-- 整数の商と余りの精密な別名の全応答を、同じ完成表の行へ接続する。 -/
+theorem PureRow.divModPrecision {P : Program} {B : Builtins} [RowLookup B] (row : Primitive)
+    (entry : StandardDivModPrecision.Entry)
+    (hname : row.name = entry.name) (hsig : row.signatureWith B.sat = entry.signature)
+    (hprovider : row.provider.delta = (StandardDivModPrecision.table signatureBase).delta)
+    (hrow : row.readsKeys = false := by decide) : PureRowOn P B row.name :=
+  PureRow.of_response (hrow := hrow) row hname hsig (delta := entry.delta)
+    (fun ts es rs ws => by
+      rw [hprovider]
+      simp only [StandardDivModPrecision.table,StandardDivModPrecision.dispatch_name,Option.bind_some])
+    (fun _ _ _ _ _ _ _ args => StandardDivModPrecision.response entry args)
+
+/-- 演算子の行：%で始まる組込みの行のうち、%Map.replaceValues以外の219行（従来107演算子と %eq/%ne、精密な別名110行）。 -/
 def Primitive.operator : Primitive → Bool
   | .p001 | .p002 | .p003 | .p004 | .p005 | .p006 | .p007 | .p008 | .p009 | .p010 | .p011 | .p012 | .p013 | .p014 | .p015 | .p016 | .p017 | .p018 | .p019 | .p020 | .p021 | .p022 | .p023 | .p024 | .p025 | .p026 | .p027 | .p028 | .p029 | .p030 | .p031 | .p032 | .p033 | .p034 | .p035 | .p036 | .p037 | .p038 | .p039 | .p040 | .p041 | .p042 | .p043 | .p044 | .p045 | .p046 | .p047 | .p048 | .p049 | .p050 | .p051 | .p052 | .p053 | .p054 | .p055 | .p056 | .p057 | .p058 | .p059 | .p060 | .p061 | .p062 | .p063 | .p064 | .p065 | .p066 | .p067 | .p068 | .p069 | .p070 | .p071 | .p072 | .p073 | .p074 | .p075 | .p077 | .p078 | .p079 | .p080 | .p081 | .p082 | .p083 | .p084 | .p085 | .p086 | .p087 | .p088 | .p089 | .p090 | .p091 | .p092 | .p093 | .p094 | .p095 | .p096 | .p097 | .p098 | .p099 | .p100 | .p101 | .p102 | .p103 | .p104 | .p105 | .p106 | .p107 | .p108 | .p109 | .p110 => true
   | .p393 | .p394 | .p395 | .p396 | .p397 | .p398 | .p399 | .p400 | .p401 | .p402 | .p403 | .p404 | .p405 | .p406 | .p407 | .p408 | .p409 | .p410 | .p411 | .p412 | .p413 | .p414 | .p415 | .p416 | .p417 | .p418 | .p419 | .p420 | .p421 | .p422 | .p423 | .p424 | .p425 | .p426 | .p427 | .p428 | .p429 | .p430 | .p431 | .p432 | .p433 | .p434 | .p435 | .p436 | .p437 | .p438 | .p439 | .p440 | .p441 | .p442 | .p443 | .p444 | .p445 | .p446 | .p447 | .p448 | .p449 | .p450 | .p451 | .p452 | .p453 | .p454 | .p455 | .p456 | .p457 | .p458 => true
   | .p462 | .p463 | .p464 | .p465 | .p466 | .p467 | .p468 | .p469 | .p470 | .p471 | .p472 | .p473 | .p474 | .p475 | .p476 | .p477 | .p478 | .p479 | .p480 | .p481 | .p482 | .p483 | .p484 | .p485 | .p486 | .p487 | .p488 | .p489 | .p490 | .p491 => true
+  | .p492 => true
+  | .p493 => true
+  | .p494 => true
+  | .p495 => true
+  | .p496 => true
+  | .p497 => true
+  | .p498 => true
+  | .p499 => true
+  | .p500 => true
+  | .p501 => true
+  | .p502 => true
+  | .p503 => true
+  | .p504 => true
+  | .p505 => true
   | _ => false
 
-/-- 従来の演算子107行と構造の等号2行、精密な別名96行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を
+/-- 従来の演算子107行と構造の等号2行、精密な別名110行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を
 持つ。演算子の表の最初の十六行は `first_sixteen` の接続を読む。 -/
 theorem operator_rows_of {P : Program} {B : Builtins} [RowLookup B] (row : Primitive)
     (operator : row.operator = true) : PureRowOn P B row.name := by
@@ -193,6 +219,20 @@ theorem operator_rows_of {P : Program} {B : Builtins} [RowLookup B] (row : Primi
   case p489 => exact PureRow.equalityPrecision .p489 ⟨.string,false⟩ rfl rfl rfl
   case p490 => exact PureRow.equalityPrecision .p490 ⟨.unit,true⟩ rfl rfl rfl
   case p491 => exact PureRow.equalityPrecision .p491 ⟨.unit,false⟩ rfl rfl rfl
+  case p492 => exact PureRow.divModPrecision .p492 (.integer .integer8 false) rfl rfl rfl
+  case p493 => exact PureRow.divModPrecision .p493 (.integer .integer8 true) rfl rfl rfl
+  case p494 => exact PureRow.divModPrecision .p494 (.integer .integer16 false) rfl rfl rfl
+  case p495 => exact PureRow.divModPrecision .p495 (.integer .integer16 true) rfl rfl rfl
+  case p496 => exact PureRow.divModPrecision .p496 (.integer .integer32 false) rfl rfl rfl
+  case p497 => exact PureRow.divModPrecision .p497 (.integer .integer32 true) rfl rfl rfl
+  case p498 => exact PureRow.divModPrecision .p498 (.integer .integer64 false) rfl rfl rfl
+  case p499 => exact PureRow.divModPrecision .p499 (.integer .integer64 true) rfl rfl rfl
+  case p500 => exact PureRow.divModPrecision .p500 (.integer .unsignedInteger16 false) rfl rfl rfl
+  case p501 => exact PureRow.divModPrecision .p501 (.integer .unsignedInteger16 true) rfl rfl rfl
+  case p502 => exact PureRow.divModPrecision .p502 (.integer .unsignedInteger32 false) rfl rfl rfl
+  case p503 => exact PureRow.divModPrecision .p503 (.integer .unsignedInteger32 true) rfl rfl rfl
+  case p504 => exact PureRow.divModPrecision .p504 (.integer .unsignedInteger64 false) rfl rfl rfl
+  case p505 => exact PureRow.divModPrecision .p505 (.integer .unsignedInteger64 true) rfl rfl rfl
   case p001 => exact PureRow.order .p001 .byte .gt (by unfold StandardOrderResponse.Ordered; decide) rfl rfl rfl
   case p002 => exact PureRow.order .p002 .byte .ge (by unfold StandardOrderResponse.Ordered; decide) rfl rfl rfl
   case p003 => exact PureRow.order .p003 .byte .lt (by unfold StandardOrderResponse.Ordered; decide) rfl rfl rfl

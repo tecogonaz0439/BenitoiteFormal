@@ -194,8 +194,15 @@ def SortSlot.viewSort : SortSlot → Option «Sort»
   | .fixed s => some s
   | .tvar _ | .unobserved => none
 
-/-- 組込みの論理関数の意味。行が無いので空の場合分けである。 -/
-def LogicBuiltin.eval (b : LogicBuiltin) : List (Option Observation) → Option Observation := nomatch b
+/-- 組込みの論理関数の意味。除数 0 と定義域の外では `none` を返し、呼び手の `alignTo` が
+結果の sort の既定値にする。 -/
+def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Option Observation :=
+  match b, args with
+  | .intDiv, [some (.integer a), some (.integer k)] =>
+      if k = 0 then none else some (.integer (a.tdiv k))
+  | .intMod, [some (.integer a), some (.integer k)] =>
+      if k = 0 then none else some (.integer (a.tmod k))
+  | _, _ => none
 
 /-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。 -/
 def SymbolModel.applyRef (ι : SymbolModel) : SymbolRef → List (Option Observation) → Option Observation
@@ -231,12 +238,49 @@ mutual
     | .scale c a => do
         let .integer x ← a.observe η | none
         return .integer (c*x)
-    | .app _ _ _ => none
+    | .app f sig args =>
+        match f, sig.result with
+        | .builtin b, .fixed s => do
+            let vals ← observeAppArgs η sig.arguments args
+            let o ← b.eval vals
+            pure (if o.sort = s then o else Observation.default s)
+        | _, _ => none
   def observeSlots (η : ObservationEnvModel) : List (Option Term) → List (Option Observation)
     | [] => []
     | none :: xs => none :: observeSlots η xs
     | some t :: xs => t.observe η :: observeSlots η xs
+  /-- 組込みの記号の引数を、署名の位置の見方で読む。値の無い引数は `none` のまま渡す。
+  部分の観測が得られない引数があれば、適用全体を観測不能にする。 -/
+  def observeAppArgs (η : ObservationEnvModel) (ss : List SortSlot) :
+      List (Option Term) → Option (List (Option Observation))
+    | [] => some []
+    | none :: xs => (observeAppArgs η ss.tail xs).map (none :: ·)
+    | some t :: xs =>
+        match t.observe η with
+        | none => none
+        | some o =>
+            if (match ss.head?.bind SortSlot.viewSort with
+                | some s => decide (o.sort = s)
+                | none => true) then
+              (observeAppArgs η ss.tail xs).map (some o :: ·)
+            else none
 end
+
+/-- 組込みの記号の部分の観測。結果の sort が固定のときだけ値を返す。 -/
+def observeApp (η : ObservationEnvModel) :
+    SymbolRef → SymbolSig → List (Option Term) → Option Observation
+  | f, sig, args =>
+      match f, sig.result with
+      | .builtin b, .fixed s => do
+          let vals ← observeAppArgs η sig.arguments args
+          let o ← b.eval vals
+          pure (if o.sort = s then o else Observation.default s)
+      | _, _ => none
+
+theorem Term.observe_app (η : ObservationEnvModel) (f : SymbolRef) (sig : SymbolSig)
+    (args : List (Option Term)) :
+    (Term.app f sig args).observe η = observeApp η f sig args := by
+  rfl
 
 mutual
   theorem Term.observe_congr {t : Term} {η ξ : ObservationEnvModel}
@@ -249,6 +293,7 @@ mutual
       | rw [Term.observe_congr h.1, Term.observe_congr h.2]
       | rw [observeSlots_congr h]
       | rw [observeSlots_congr h.1, observeSlots_congr h.2]
+      | exact observeApp_congr h
   private theorem observeSlots_congr {xs : List (Option Term)} {η ξ : ObservationEnvModel}
       (h : varsInSlots (fun i => η i = ξ i) xs) : observeSlots η xs = observeSlots ξ xs := by
     cases xs with
@@ -257,6 +302,31 @@ mutual
       cases x with
       | none => exact congrArg (none :: ·) (observeSlots_congr h.2)
       | some t => simp only [observeSlots]; rw [Term.observe_congr h.1, observeSlots_congr h.2]
+  private theorem observeAppArgs_congr {ss : List SortSlot} {xs : List (Option Term)}
+      {η ξ : ObservationEnvModel} (h : varsInSlots (fun i => η i = ξ i) xs) :
+      observeAppArgs η ss xs = observeAppArgs ξ ss xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [observeAppArgs,
+          observeAppArgs_congr (η := η) (ξ := ξ) (ss := ss.tail) (xs := xs) h.2]
+      | some t =>
+        simp only [observeAppArgs, Term.observe_congr (t := t) h.1,
+          observeAppArgs_congr (η := η) (ξ := ξ) (ss := ss.tail) (xs := xs) h.2]
+  private theorem observeApp_congr {f : SymbolRef} {sig : SymbolSig} {args : List (Option Term)}
+      {η ξ : ObservationEnvModel} (h : varsInSlots (fun i => η i = ξ i) args) :
+      observeApp η f sig args = observeApp ξ f sig args := by
+    cases f with
+    | builtin b =>
+      cases sig with
+      | mk arguments result resultData =>
+        cases result with
+        | fixed s =>
+          simp only [observeApp, observeAppArgs_congr (ss := arguments) h]
+        | tvar i | unobserved => rfl
+    | defined name | param index => rfl
 end
 
 theorem Term.observe_closed {t : Term} (h : t.Closed) (η : ObservationEnvModel) :

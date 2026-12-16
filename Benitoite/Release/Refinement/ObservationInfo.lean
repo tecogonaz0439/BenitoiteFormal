@@ -46,6 +46,177 @@ theorem Observation.SlotsInfoLE.get {xs ys} (h : SlotsInfoLE xs ys) (i : Nat) :
     | zero => exact h
     | succ i => exact hs.get i
 
+/-- `alignTo` は観測の情報の順序を保つ。 -/
+theorem Observation.alignTo_infoLE {s : Option «Sort»} {a b : Observation}
+    (h : Observation.InfoLE a b) :
+    Observation.OptionInfoLE (Observation.alignTo s (some a)) (Observation.alignTo s (some b)) := by
+  cases s with
+  | none => exact .some h
+  | some s =>
+    have hs : a.sort = b.sort := h.sort
+    simp only [Observation.alignTo]
+    by_cases hsa : a.sort = s
+    · have hsb : b.sort = s := hs.symm.trans hsa
+      simp only [hsa, hsb, if_true]
+      exact .some h
+    · have hsb : b.sort ≠ s := fun hh => hsa (hs.trans hh)
+      simp only [hsa, hsb, if_false]
+      exact .some (.refl _)
+
+/-- 固定の sort へそろえた結果は、元の観測の情報の順序を保つ。 -/
+theorem Observation.alignTo_fixed_infoLE {s : «Sort»} {a b : Observation}
+    (h : Observation.InfoLE a b) :
+    Observation.InfoLE (if a.sort = s then a else Observation.default s)
+      (if b.sort = s then b else Observation.default s) := by
+  have hs : a.sort = b.sort := h.sort
+  by_cases hsa : a.sort = s
+  · have hsb : b.sort = s := hs.symm.trans hsa
+    simpa only [hsa, hsb, if_true] using h
+  · have hsb : b.sort ≠ s := fun hh => hsa (hs.trans hh)
+    simpa only [hsa, hsb, if_false] using (Observation.InfoLE.refl (Observation.default s))
+
+private theorem optionInfo_integer_inv {a : Int} {y : Option Observation}
+    (h : Observation.OptionInfoLE (Option.some (Observation.integer a)) y) :
+    y = Option.some (Observation.integer a) := by
+  cases h with
+  | some h =>
+    cases h with
+    | refl => rfl
+
+/-- 組込みの論理関数は、引数のスロットの情報の順序を保つ。 -/
+theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
+    {vals vals' : List (Option Observation)} (h : Observation.SlotsInfoLE vals vals')
+    {o : Observation} (he : b.eval vals = some o) :
+    ∃ o', b.eval vals' = some o' ∧ Observation.InfoLE o o' := by
+  cases b with
+  | intDiv =>
+    cases h with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v1 v1' rest rest' h1 hs =>
+      cases hs with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v2 v2' rest2 rest2' h2 hs2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases hs2
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    have h1e := optionInfo_integer_inv h1
+                    have h2e := optionInfo_integer_inv h2
+                    subst h1e
+                    subst h2e
+                    have ho : o = .integer (a.tdiv k) := he.symm
+                    subst ho
+                    exact ⟨.integer (a.tdiv k), by simp [LogicBuiltin.eval, hk], .refl _⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+  | intMod =>
+    cases h with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v1 v1' rest rest' h1 hs =>
+      cases hs with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v2 v2' rest2 rest2' h2 hs2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases hs2
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    have h1e := optionInfo_integer_inv h1
+                    have h2e := optionInfo_integer_inv h2
+                    subst h1e
+                    subst h2e
+                    have ho : o = .integer (a.tmod k) := he.symm
+                    subst ho
+                    exact ⟨.integer (a.tmod k), by simp [LogicBuiltin.eval, hk], .refl _⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+
+/-- 組込みの論理関数が値を返すときの引数の形と結果。 -/
+theorem LogicBuiltin.eval_success_form {b : LogicBuiltin}
+    {vals : List (Option Observation)} {o : Observation}
+    (he : b.eval vals = some o) :
+    ∃ a k : Int, vals = [some (.integer a), some (.integer k)] ∧
+      (match b with
+       | .intDiv => o = .integer (a.tdiv k)
+       | .intMod => o = .integer (a.tmod k)) := by
+  cases b with
+  | intDiv =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | nil => simp [LogicBuiltin.eval] at he
+      | cons v2 rest2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    exact ⟨a, k, rfl, he.symm⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+  | intMod =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | nil => simp [LogicBuiltin.eval] at he
+      | cons v2 rest2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    exact ⟨a, k, rfl, he.symm⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
 mutual
   theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}
       (hc : o.keyCode? = some code) : p.keyCode? = some code := by
@@ -585,7 +756,101 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         have hvobs : (Term.scale c a).observe η = some (.integer (c * m)) := by simp [Term.observe, ha]
         exact ⟨⟨_, hvint, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
           (by intro c xs heq; cases heq) hvobs hvint (.refl _)⟩
-    | app _ _ _ => simp [Term.observe] at h
+    | app f sig args =>
+      have recArgs : ∀ (xs : List (Option Term)) (ss : List SortSlot),
+          sizeOf xs < n → ∀ vals, observeAppArgs η ss xs = some vals →
+            ∃ vals', symArgs ι η ss xs = vals' ∧
+              Observation.SlotsInfoLE vals vals' := by
+        intro xs
+        induction xs with
+        | nil =>
+          intro ss _ vals hv
+          simp only [observeAppArgs, Option.some.injEq] at hv
+          subst hv
+          exact ⟨[], by simp [symArgs], .nil⟩
+        | cons x xs ihx =>
+          intro ss hxs vals hv
+          have hrest : sizeOf xs < n := by simp at hxs; omega
+          cases x with
+          | none =>
+            cases hcall : observeAppArgs η ss.tail xs with
+            | none => simp [observeAppArgs, hcall] at hv
+            | some rest =>
+              simp [observeAppArgs, hcall] at hv
+              have hvals : vals = none :: rest := hv.symm
+              subst hvals
+              obtain ⟨vals', hsym, hle⟩ := ihx ss.tail hrest rest hcall
+              refine ⟨none :: vals', ?_, .cons (.none _) hle⟩
+              simp only [symArgs, hsym]
+          | some t =>
+            have htlt : sizeOf t < n := by simp at hxs; omega
+            cases hto : t.observe η with
+            | none => simp [observeAppArgs, hto] at hv
+            | some ob =>
+              cases hview : ss.head?.bind SortSlot.viewSort with
+              | none =>
+                cases hcall : observeAppArgs η ss.tail xs with
+                | none => simp [observeAppArgs, hto, hview, hcall] at hv
+                | some rest =>
+                  simp [observeAppArgs, hto, hview, hcall] at hv
+                  have hvals : vals = some ob :: rest := hv.symm
+                  subst hvals
+                  obtain ⟨ob', hti, hle_ob⟩ := (ih (sizeOf t) htlt hto rfl).1
+                  obtain ⟨vals', hsym, hle⟩ := ihx ss.tail hrest rest hcall
+                  refine ⟨some ob' :: vals', ?_, .cons (.some hle_ob) hle⟩
+                  simp [symArgs, hti, hview, hsym, Observation.alignTo]
+              | some s =>
+                by_cases hs : ob.sort = s
+                · cases hcall : observeAppArgs η ss.tail xs with
+                  | none => simp [observeAppArgs, hto, hview, hs, hcall] at hv
+                  | some rest =>
+                    simp [observeAppArgs, hto, hview, hs, hcall] at hv
+                    have hvals : vals = some ob :: rest := hv.symm
+                    subst hvals
+                    obtain ⟨ob', hti, hle_ob⟩ := (ih (sizeOf t) htlt hto rfl).1
+                    have hs' : ob'.sort = s := hle_ob.sort.symm.trans hs
+                    obtain ⟨vals', hsym, hle⟩ := ihx ss.tail hrest rest hcall
+                    refine ⟨some ob' :: vals', ?_, .cons (.some hle_ob) hle⟩
+                    simp [symArgs, hti, hview, hs', hsym, Observation.alignTo]
+                · simp [observeAppArgs, hto, hview, hs] at hv
+      have hobs : observeApp η f sig args = some o := by
+        simpa only [Term.observe_app] using h
+      cases f with
+      | defined name | param index =>
+        simp [observeApp] at hobs
+      | builtin b =>
+        cases sig with
+        | mk arguments result resultData =>
+          cases result with
+          | tvar i | unobserved => simp [observeApp] at hobs
+          | fixed s =>
+            simp only [observeApp] at hobs
+            cases hcall : observeAppArgs η arguments args with
+            | none => simp [hcall] at hobs
+            | some vals =>
+              simp only [hcall, Option.bind_some] at hobs
+              cases heval : b.eval vals with
+              | none => simp [heval] at hobs
+              | some eo =>
+                simp [heval] at hobs
+                have hobs_eq : o = (if eo.sort = s then eo else Observation.default s) := by
+                  simpa using hobs.symm
+                have hargs_size : sizeOf args < n := by simp at hn; omega
+                obtain ⟨vals', hsym, hle_vals⟩ := recArgs args arguments hargs_size vals hcall
+                obtain ⟨eo', heval', hle_eo⟩ := LogicBuiltin.eval_infoLE hle_vals heval
+                let out := if eo'.sort = s then eo' else Observation.default s
+                have hfix : Observation.InfoLE
+                    (if eo.sort = s then eo else Observation.default s) out :=
+                  Observation.alignTo_fixed_infoLE (s := s) hle_eo
+                have hvint : (Term.app (.builtin b)
+                    (SymbolSig.mk arguments (.fixed s) resultData) args).interpret ι η = some out := by
+                  simp only [Term.interpret, SymbolModel.applyRef, hsym, heval',
+                    SortSlot.resolve, Observation.alignTo, out]
+                have hle : Observation.InfoLE o out := by
+                  simpa only [hobs_eq] using hfix
+                exact ⟨⟨out, hvint, hle⟩,
+                  path_info_of_other (by intro r t' heq; cases heq)
+                    (by intro c xs heq; cases heq) h hvint hle⟩
     | _ =>
       exact ⟨⟨o, h, .refl _⟩, path_info_of_other (by intro r' t' heq; cases heq)
         (by intro c xs heq; cases heq) h h (.refl _)⟩

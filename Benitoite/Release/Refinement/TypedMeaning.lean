@@ -225,7 +225,34 @@ mutual
       obtain ⟨sx, hbx, hox⟩ := bridge_observe x ν ξ ζ h
       obtain ⟨sy, hby, hoy⟩ := bridge_observe y ν ξ ζ h
       exact ⟨_, rfl, by simp [hbx, hby, Term.observe, hox, hoy]⟩
+    | app symbol sig args =>
+      exact ⟨_, rfl, by
+        simp only [Term.observe_app]
+        cases symbol with
+        | builtin b =>
+          cases sig with
+          | mk arguments result resultData =>
+            cases result with
+            | fixed s =>
+              simp [observeApp, bridge_observe_app_args args arguments ν ξ ζ h]
+            | tvar i | unobserved => rfl
+        | defined name | param index => rfl⟩
     | _ => exact ⟨_, rfl, rfl⟩
+  private theorem bridge_observe_app_args (xs : List (Option Term)) (ss : List SortSlot)
+      (ν : ObservationEnv) (ξ ζ : ObservationEnvModel)
+      (h : ∀ i, ∃ s, ν i = some s ∧ s.observe ξ = ζ i) :
+      observeAppArgs ξ ss (bindSlots ν xs) = observeAppArgs ζ ss xs := by
+    cases xs with
+    | nil => rfl
+    | cons x xs =>
+      cases x with
+      | none =>
+        simp only [bindSlots, slotBind, observeAppArgs]
+        rw [bridge_observe_app_args xs ss.tail ν ξ ζ h]
+      | some t =>
+        obtain ⟨s, hbind, hobs⟩ := bridge_observe t ν ξ ζ h
+        simp only [bindSlots, slotBind, hbind, observeAppArgs]
+        rw [hobs, bridge_observe_app_args xs ss.tail ν ξ ζ h]
   private theorem bridge_observe_slots (xs : List (Option Term)) (ν : ObservationEnv) (ξ ζ : ObservationEnvModel)
       (h : ∀ i, ∃ s, ν i = some s ∧ s.observe ξ = ζ i) :
       observeSlots ξ (bindSlots ν xs) = observeSlots ζ xs := by

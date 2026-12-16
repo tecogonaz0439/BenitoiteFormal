@@ -8,7 +8,7 @@ import Benitoite.Release.Refinement.StandardModelIORows
 namespace Benitoite.Release.Refinement.StandardModel
 noncomputable section
 
-/-- 全489行の出典の IO 応答は、値の注釈も含めて範囲閉である。 -/
+/-- 全503行の出典の IO 応答は、値の注釈も含めて範囲閉である。 -/
 theorem Primitive.provider_ioResponse_rangesClosed (row : Primitive) {b ts es ws out obs}
     (h : row.provider.ioResponse b ts es ws out obs) : out.RangesClosed := by
   cases row <;> first

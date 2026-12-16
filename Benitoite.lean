@@ -1080,6 +1080,7 @@ import Benitoite.Release.Refinement.StandardOperatorPrecision
 import Benitoite.Release.Refinement.StandardOperatorPrecisionResponse
 import Benitoite.Release.Refinement.StandardOperatorPrecisionRanges
 import Benitoite.Release.Refinement.StandardEqualityPrecision
+import Benitoite.Release.Refinement.StandardDivModPrecision
 import Benitoite.Release.Refinement.Surface.OperatorPrecisionSupport
 import Benitoite.Release.Refinement.StandardOperatorPrecisionModel
 import Benitoite.Release.Refinement.Surface.OperatorPrecisionExamples

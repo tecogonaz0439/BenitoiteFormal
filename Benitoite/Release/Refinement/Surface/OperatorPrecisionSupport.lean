@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.Surface.CheckArguments
 import Benitoite.Release.Refinement.StandardOperatorPrecision
 import Benitoite.Release.Refinement.StandardEqualityPrecision
+import Benitoite.Release.Refinement.StandardDivModPrecision
 
 namespace Benitoite.Release.Refinement.Surface.OperatorPrecisionSupport
 
@@ -18,5 +19,13 @@ theorem equality (atoms : List Atom) (entry : StandardEqualityPrecision.Entry) :
   simp [CheckArguments.SignatureSupport,StandardEqualityPrecision.Entry.signature,
     StandardEqualityPrecision.Entry.result,PrimSig.tel,signatureTel,Ty.Support,Ty.SupportList,Tel.Support,
     Eff.Support,Eff.empty]
+
+/-- 整数の商と余りの精密な署名も効果原子を追加しない。 -/
+theorem divMod (atoms : List Atom) (entry : StandardDivModPrecision.Entry) :
+    CheckArguments.SignatureSupport atoms entry.signature.params entry.signature.ret entry.signature.eff entry.signature.tel := by
+  simp [CheckArguments.SignatureSupport,StandardDivModPrecision.Entry.signature,
+    StandardDivModPrecision.Entry.result,StandardDivModPrecision.Entry.predicate,
+    StandardDivModPrecision.Entry.app,StandardDivModPrecision.logicSig,PrimSig.tel,signatureTel,
+    Ty.Support,Ty.SupportList,Tel.Support,Eff.Support,Eff.empty]
 
 end Benitoite.Release.Refinement.Surface.OperatorPrecisionSupport

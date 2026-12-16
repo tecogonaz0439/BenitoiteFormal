@@ -1,6 +1,10 @@
 import Benitoite.Release.Refinement.ValueSlotSyntax
 
 namespace Benitoite.Release.Refinement.ValueSlot
+private theorem termBind?_image (i : Nat) (u t : Term) :
+    termBind? (image i u) t = some (replaceTerm i u t) := by
+  cases t <;> rfl
+
 
 private theorem image_free {i j u} (hu : termFree j u = true) {k v}
     (hk : k ≠ j) (hv : image i u k = some v) : v.VarsIn (· ≠ j) := by
@@ -147,6 +151,44 @@ theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u =
         split
         · rfl
         · simp [chainResult, hchain2, hrres]
+    | app f sig args =>
+        cases f with
+        | builtin b =>
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at ht
+            obtain ⟨hsig, hargs⟩ := ht
+            have hargs' : ∃ a c, args = [some a, some c] ∧
+                integerPosition s j a = true ∧ integerPosition s j c = true := by
+              cases args with
+              | nil => simp at hargs
+              | cons x xs =>
+                cases xs with
+                | nil => simp at hargs
+                | cons y ys =>
+                  cases ys with
+                  | cons _ _ => simp at hargs
+                  | nil =>
+                    cases x with
+                    | none => simp at hargs
+                    | some a =>
+                      cases y with
+                      | none => simp at hargs
+                      | some c =>
+                        simp only [Bool.and_eq_true] at hargs
+                        exact ⟨a,c,rfl,hargs.1,hargs.2⟩
+            obtain ⟨a,c,rfl,ha,hc⟩ := hargs'
+            have hrep : replaceTerm i u (.app (.builtin b) sig [some a, some c]) =
+                .app (.builtin b) sig [some (replaceTerm i u a), some (replaceTerm i u c)] := by
+              show termBind (image i u) (.app (.builtin b) sig [some a, some c]) = _
+              rw [termBind_app]
+              simp only [bindSlots, slotBind, termBind?_image i u a, termBind?_image i u c]
+            have hpa := integerPosition_replace hij hu ha
+            have hpc := integerPosition_replace hij hu hc
+            rw [hrep]
+            unfold integerPosition
+            split
+            · rfl
+            · simp [hsig, hpa, hpc]
+        | _ => simp at ht
     | _ => cases ht
   termination_by t
 

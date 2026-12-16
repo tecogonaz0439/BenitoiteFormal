@@ -189,6 +189,48 @@ private theorem refined_list_relation_response {P B Ψ source rows keys ts es rs
                 (ValuesAvoid.cons.mp (ValuesAvoid.cons.mp avoid).2).1.list_inv a⟩
 
 /-- 固定台帳の実行先だけが型付くとき、対応する実引数から応答の対応と元の禁止名不在を得る。 -/
+private theorem divMod_fixed_rows {P B Ψ source rows keys ts es rs xs ys a e}
+    [environment : StandardModel.RowEnv P B]
+    (row : StandardModel.Primitive)
+    (typed : BuiltinArgs P B Ψ row.name (row.signatureWith B.sat) ts es rs ys a e)
+    (related : Values source rows xs ys) (avoid : ValuesAvoid keys xs)
+    (resultTyped : ∀ out, row.deltaWith ((environment.keys.declarations.flatMap StandardKeyTyping.DataDecl.entries).map Prod.fst)
+      row.name ts es rs ys = some out → Outcome.Typed P B Ψ out a)
+    (hrow : row = .p492 ∨ row = .p493 ∨ row = .p494 ∨ row = .p495 ∨ row = .p496 ∨ row = .p497 ∨ row = .p498 ∨ row = .p499 ∨ row = .p500 ∨ row = .p501 ∨ row = .p502 ∨ row = .p503 ∨ row = .p504 ∨ row = .p505) :
+    let constructors := (environment.keys.declarations.flatMap StandardKeyTyping.DataDecl.entries).map Prod.fst
+    OptionalOutcomeRel source rows (row.deltaWith constructors row.name ts es rs xs)
+      (row.deltaWith constructors row.name ts es rs ys) ∧
+      OptionalOutcomeAvoid keys (row.deltaWith constructors row.name ts es rs xs) := by
+  rcases hrow with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer8 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer8 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer8 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer8 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer16 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer16 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer16 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer16 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer32 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer32 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer32 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer32 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer64 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer64 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .integer64 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .integer64 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger16 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger16 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger16 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger16 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger32 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger32 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger32 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger32 true) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger64 false) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger64 false) typed (resultTyped out response))
+  · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger64 true) typed related)
+      (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger64 true) typed (resultTyped out response))
+
 theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
     [environment : StandardModel.RowEnv P B] (core : B.CoreAssumptions P)
     (row : StandardModel.Primitive) (pure : (row.signatureWith B.sat).kind = .pure)
@@ -1548,6 +1590,21 @@ theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
   | p491 =>
     exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.unit,false⟩ typed related)
       (fun out response => equality_precision_reply_noMint ⟨.unit,false⟩ typed (resultTyped out response))
+  | p492 => exact divMod_fixed_rows .p492 typed related avoid resultTyped (Or.inl rfl)
+  | p493 => exact divMod_fixed_rows .p493 typed related avoid resultTyped (Or.inr (Or.inl rfl))
+  | p494 => exact divMod_fixed_rows .p494 typed related avoid resultTyped (Or.inr (Or.inr (Or.inl rfl)))
+  | p495 => exact divMod_fixed_rows .p495 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+  | p496 => exact divMod_fixed_rows .p496 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+  | p497 => exact divMod_fixed_rows .p497 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
+  | p498 => exact divMod_fixed_rows .p498 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))
+  | p499 => exact divMod_fixed_rows .p499 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))
+  | p500 => exact divMod_fixed_rows .p500 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))
+  | p501 => exact divMod_fixed_rows .p501 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))))
+  | p502 => exact divMod_fixed_rows .p502 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))))
+  | p503 => exact divMod_fixed_rows .p503 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))))))
+  | p504 => exact divMod_fixed_rows .p504 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))))))
+  | p505 => exact divMod_fixed_rows .p505 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (rfl))))))))))))))
+
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateSimulation

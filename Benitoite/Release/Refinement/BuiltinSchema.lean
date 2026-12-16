@@ -10,6 +10,30 @@ namespace BuiltinSchema
 
 def implies (p q : Pred) : Pred := .or (.not p) q
 
+/-- 整数の `div`・`mod` の記号の署名。 -/
+def intDivSig : SymbolSig :=
+  ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none⟩
+
+def intDivApp (a : Term) (k : Int) : Term :=
+  .app (.builtin .intDiv) intDivSig [some a, some (.integer k)]
+
+def intModApp (a : Term) (k : Int) : Term :=
+  .app (.builtin .intMod) intDivSig [some a, some (.integer k)]
+
+/-- 定数の除数 `k ≠ 0` の商と余りの関係。`a = k * intDiv(a, k) + intMod(a, k)` と、
+余りの符号と大きさの範囲の連言である。 -/
+def divModPredicate (k : Int) (a : Term) : Pred :=
+  let limit := Int.ofNat (k.natAbs - 1)
+  let q := intDivApp a k
+  let r := intModApp a k
+  .and
+    (.eq a (.add (.scale k q) r))
+    (.or
+      (.and (.le (.integer 0) a)
+        (.and (.le (.integer 0) r) (.le r (.integer limit))))
+      (.and (.lt a (.integer 0))
+        (.and (.le (.neg (.integer limit)) r) (.le r (.integer 0)))))
+
 def scalarOrder (s : «Sort») (r : ScalarRule) (a b c : Term) : Pred :=
   match r with
   | .eqSymm => implies (.compare s .eq a b) (.compare s .eq b a)
@@ -241,6 +265,8 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
           if decide (c = r.constructor) && termEq a' a then
             [fieldRelation r.result cs none (.field r (.dataValue c xs)) a] else []
       | _ => []
+  | .divMod, [a, .integer k] =>
+      if k ≠ 0 then [divModPredicate k a] else []
   | _, _ => []
 
 end BuiltinSchema

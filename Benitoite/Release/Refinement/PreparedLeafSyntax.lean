@@ -22,6 +22,8 @@ inductive BuiltinLemma where
   | dataEqRefl | dataEqChain | dataEqClosed
   | dataEqFieldCongr (ref : FieldRef) (constructors : List ConName)
   | dataEqConstructedField (ref : FieldRef) (constructors : List ConName)
+  /-- 定数の除数による整数の商と余りの関係。第二引数が 0 でない整数の定数のときだけ開く。 -/
+  | divMod
   deriving DecidableEq
 
 structure PreparedLeaf where

@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.StandardModelPureInputs
 
 /-! # 合成表の全署名の形成
 
-合成表の489行の署名は、合成プログラムの同じ宣言の上で `PrimSig.Scoped` を満たす。出典の表の族ごとに、
+合成表の503行の署名は、合成プログラムの同じ宣言の上で `PrimSig.Scoped` を満たす。出典の表の族ごとに、
 全ての構成子の署名を検査し、行の振り分けで各行をその族の署名へ対応させる。範囲付きのパス・要求の
 行とIOの行は、ModelTargets・ModelHttpの既存の形成の補題を同じ宣言で読む。 -/
 namespace Benitoite.Release.Refinement.StandardModel
@@ -610,6 +610,20 @@ theorem sig_scoped (externals : List (ExternalKey × ExternalDecl)) :
   case p489 => exact StandardEqualityPrecision.signature_scoped _ ⟨.string,false⟩
   case p490 => exact StandardEqualityPrecision.signature_scoped _ ⟨.unit,true⟩
   case p491 => exact StandardEqualityPrecision.signature_scoped _ ⟨.unit,false⟩
+  case p492 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer8 false)
+  case p493 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer8 true)
+  case p494 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer16 false)
+  case p495 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer16 true)
+  case p496 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer32 false)
+  case p497 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer32 true)
+  case p498 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer64 false)
+  case p499 => exact StandardDivModPrecision.signature_scoped _ (.integer .integer64 true)
+  case p500 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger16 false)
+  case p501 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger16 true)
+  case p502 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger32 false)
+  case p503 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger32 true)
+  case p504 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger64 false)
+  case p505 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger64 true)
   case p001 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p002 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p003 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)

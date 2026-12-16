@@ -9,7 +9,7 @@ soundness」）。新しい演算は、記号の表（`SymbolRef`）・葉の表
 
 - `SortSlot` は署名の各位置の sort である。型変数の位置は番号で区別し、型の代入が書き換える位置を決める。
 - `ErasedTy` は篩と効果を消した型で、計算できる等しさを持ち、`Term` の中に置ける。
-- `LogicBuiltin` は組込みの論理関数の行である。今は行を持たない。
+- `LogicBuiltin` は組込みの論理関数の行である。整数の `div`・`mod` の二行を持つ。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -67,9 +67,22 @@ def SymbolSig.WellFormed (sig : SymbolSig) : Prop :=
 instance (sig : SymbolSig) : Decidable sig.WellFormed := by
   unfold SymbolSig.WellFormed; infer_instance
 
-/-- 組込みの論理関数。行は、論理に新しい演算を入れる単位が足す。 -/
+/-- 組込みの論理関数。行は、論理に新しい演算を入れる変更が足す。引数は署名の位置の順に
+渡す。`intDiv`・`intMod` はともに整数二つを取り、除数が 0 のときの値は結果の既定値になる。 -/
 inductive LogicBuiltin where
+  | intDiv
+  | intMod
   deriving DecidableEq
+
+/-- 行ごとの署名。 -/
+def LogicBuiltin.signature : LogicBuiltin → SymbolSig
+  | .intDiv | .intMod =>
+      { arguments := [.fixed .integer, .fixed .integer],
+        result := .fixed .integer, resultData := none }
+
+/-- 行ごとの署名の形。 -/
+def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
+  decide (sig = b.signature)
 
 /-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/
 inductive SymbolRef where

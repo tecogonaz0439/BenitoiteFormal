@@ -82,8 +82,14 @@ instance : FromJson UInt32 := ⟨fun j => do
   if n < UInt32.size then return UInt32.ofNat n
   else throw "logic float32 bits outside 32-bit range"⟩
 
-instance : ToJson LogicBuiltin := ⟨fun b => nomatch b⟩
-instance : FromJson LogicBuiltin := ⟨fun _ => .error "no logic builtin"⟩
+instance : ToJson LogicBuiltin := ⟨fun
+  | .intDiv => Json.str "intDiv"
+  | .intMod => Json.str "intMod"⟩
+instance : FromJson LogicBuiltin := ⟨fun j => do
+  match ← j.getStr? with
+  | "intDiv" => pure .intDiv
+  | "intMod" => pure .intMod
+  | name => throw s!"unknown logic builtin {name}"⟩
 deriving instance ToJson, FromJson for SortSlot
 
 /- 消した型は相互の帰納型なので、ToJson・FromJson を導けない。導いた形と同じく、引数を持つ構成子は

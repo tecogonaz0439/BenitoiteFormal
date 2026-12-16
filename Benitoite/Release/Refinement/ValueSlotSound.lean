@@ -105,6 +105,38 @@ theorem chainResult_observeAs {i : Nat} {u t : Term} {s : «Sort»}
       chainResult_dataSeeG hu hr]
   | _ => simp [chainResult] at hchain
 
+private theorem alignTo_integer (o : Option Observation) :
+    Observation.alignTo (some .integer) o =
+      some (.integer (Observation.integerD o)) := by
+  cases o with
+  | none => rfl
+  | some x =>
+    cases x <;> simp [Observation.alignTo, Observation.integerD, Observation.default,
+      Observation.sort]
+
+private theorem integerAs_app_builtin_slots (b : LogicBuiltin) (s1 s2 : Option Term) :
+    integerAs ι η (.app (.builtin b) b.signature [s1, s2]) =
+      (match b with
+        | .intDiv =>
+            let x : Int := match s1 with | none => 0 | some t => integerAs ι η t
+            let k : Int := match s2 with | none => 0 | some t => integerAs ι η t
+            if k = 0 then 0 else x.tdiv k
+        | .intMod =>
+            let x : Int := match s1 with | none => 0 | some t => integerAs ι η t
+            let k : Int := match s2 with | none => 0 | some t => integerAs ι η t
+            if k = 0 then 0 else x.tmod k) := by
+  cases b <;> cases s1 <;> cases s2
+  all_goals
+    simp [integerAs_eq_integerD, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+      LogicBuiltin.signature, symArgs, SortSlot.viewSort, SortSlot.resolve,
+      alignTo_integer, Observation.default, Observation.integerD, Observation.sort]
+  all_goals
+    split <;> simp_all [Observation.integerD, Int.tdiv_zero, Int.tmod_zero]
+
+private theorem termBind?_image (i : Nat) (u t : Term) :
+    termBind? (image i u) t = some (replaceTerm i u t) := by
+  cases t <;> rfl
+
 theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = true)
     (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
     integerAs ι η (termBind ν t) = integerAs ι η (termBind ν (replaceTerm i u t)) := by
@@ -145,6 +177,94 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
         have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
         have hobs := chainResult_observeAs (ι := ι) hchain (by decide) hrSee
         simp only [integerAs, hobs]
+    | app f sig args =>
+        cases f with
+        | defined name | param index => cases hp
+        | builtin b =>
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+            obtain ⟨hsig, hargs⟩ := hp
+            cases args with
+            | nil => cases hargs
+            | cons x xs =>
+                cases x with
+                | none => cases hargs
+                | some a =>
+                    cases xs with
+                    | nil => cases hargs
+                    | cons y ys =>
+                        cases y with
+                        | none => cases hargs
+                        | some c =>
+                            cases ys with
+                            | cons _ _ => cases hargs
+                            | nil =>
+                                simp only [Bool.and_eq_true] at hargs
+                                obtain ⟨ha, hc⟩ := hargs
+                                have aeq := integerPosition_sound (ι := ι) ha hr
+                                have ceq := integerPosition_sound (ι := ι) hc hr
+                                have hleft_a :
+                                    (match termBind? ν a with
+                                      | none => 0
+                                      | some s => integerAs ι η s) =
+                                      integerAs ι η (termBind ν a) := by
+                                  cases h : termBind? ν a with
+                                  | none =>
+                                      simp [termBind, h, integerAs_eq_integerD, Term.interpret,
+                                        Observation.integerD]
+                                  | some s => simp [termBind, h]
+                                have hleft_c :
+                                    (match termBind? ν c with
+                                      | none => 0
+                                      | some s => integerAs ι η s) =
+                                      integerAs ι η (termBind ν c) := by
+                                  cases h : termBind? ν c with
+                                  | none =>
+                                      simp [termBind, h, integerAs_eq_integerD, Term.interpret,
+                                        Observation.integerD]
+                                  | some s => simp [termBind, h]
+                                have hright_slot_a :
+                                    (match termBind? ν (replaceTerm i u a) with
+                                      | none => 0
+                                      | some s => integerAs ι η s) =
+                                      integerAs ι η (termBind ν (replaceTerm i u a)) := by
+                                  cases h : termBind? ν (replaceTerm i u a) with
+                                  | none =>
+                                      simp [termBind, h, integerAs_eq_integerD, Term.interpret,
+                                        Observation.integerD]
+                                  | some s => simp [termBind, h]
+                                have hright_slot_c :
+                                    (match termBind? ν (replaceTerm i u c) with
+                                      | none => 0
+                                      | some s => integerAs ι η s) =
+                                      integerAs ι η (termBind ν (replaceTerm i u c)) := by
+                                  cases h : termBind? ν (replaceTerm i u c) with
+                                  | none =>
+                                      simp [termBind, h, integerAs_eq_integerD, Term.interpret,
+                                        Observation.integerD]
+                                  | some s => simp [termBind, h]
+                                have hright_a :
+                                    termBind? (image i u) a = some (replaceTerm i u a) :=
+                                      termBind?_image i u a
+                                have hright_c :
+                                    termBind? (image i u) c = some (replaceTerm i u c) :=
+                                      termBind?_image i u c
+                                have hright_bind :
+                                    bindSlots (image i u) [some a, some c] =
+                                      [some (replaceTerm i u a), some (replaceTerm i u c)] := by
+                                  simp only [bindSlots, slotBind, hright_a, hright_c]
+                                subst sig
+                                have hreplace :
+                                    replaceTerm i u (.app (.builtin b) b.signature [some a, some c]) =
+                                      .app (.builtin b) b.signature
+                                        [some (replaceTerm i u a), some (replaceTerm i u c)] := by
+                                  show termBind (image i u)
+                                      (.app (.builtin b) b.signature [some a, some c]) = _
+                                  rw [termBind_app, hright_bind]
+                                rw [termBind_app, hreplace]
+                                simp only [termBind_app, bindSlots, slotBind]
+                                cases b <;>
+                                  simp [integerAs_app_builtin_slots, hleft_a, hleft_c,
+                                    hright_slot_a, hright_slot_c, aeq, ceq]
     | _ => cases hp
   termination_by t
 
