@@ -103,21 +103,31 @@ mutual
     | .cons a as => erasedTyToJson a :: erasedTyListToJson as
 end
 
-partial def erasedTyFromJson (j : Json) : Except String ErasedTy := do
-  if let .ok name := j.getStr? then
-    if name == "other" then return .other
-    throw s!"unknown erased type {name}"
-  if let .ok b := j.getObjVal? "sort" then return .sort (← b.getObjValAs? «Sort» "s")
-  if let .ok b := j.getObjVal? "data" then
-    let arr ← (← b.getObjVal? "args").getArr?
-    let args ← arr.toList.mapM erasedTyFromJson
-    return .data (← b.getObjValAs? String "d") (.ofList args)
-  if let .ok b := j.getObjVal? "list" then return .list (← erasedTyFromJson (← b.getObjVal? "a"))
-  if let .ok b := j.getObjVal? "map" then
-    return .map (← erasedTyFromJson (← b.getObjVal? "k")) (← erasedTyFromJson (← b.getObjVal? "v"))
-  if let .ok b := j.getObjVal? "set" then return .set (← erasedTyFromJson (← b.getObjVal? "a"))
-  if let .ok b := j.getObjVal? "tvar" then return .tvar (← b.getObjValAs? Nat "index")
-  throw "unknown erased type"
+/- 消した型の読者は、入れ子の深さだけを燃料にして構造の再帰にする（入れ子の JSON の
+圧縮した長さは深さより短くならないので、その長さを初めの燃料にする）。 -/
+def erasedTyFromJsonAux : Nat → Json → Except String ErasedTy
+  | 0, _ => throw "unknown erased type"
+  | fuel + 1, j => do
+      if let .ok name := j.getStr? then
+        if name == "other" then return .other
+        throw s!"unknown erased type {name}"
+      if let .ok b := j.getObjVal? "sort" then return .sort (← b.getObjValAs? «Sort» "s")
+      if let .ok b := j.getObjVal? "data" then
+        let arr ← (← b.getObjVal? "args").getArr?
+        let args ← arr.toList.mapM (erasedTyFromJsonAux fuel)
+        return .data (← b.getObjValAs? String "d") (.ofList args)
+      if let .ok b := j.getObjVal? "list" then
+        return .list (← erasedTyFromJsonAux fuel (← b.getObjVal? "a"))
+      if let .ok b := j.getObjVal? "map" then
+        return .map (← erasedTyFromJsonAux fuel (← b.getObjVal? "k"))
+          (← erasedTyFromJsonAux fuel (← b.getObjVal? "v"))
+      if let .ok b := j.getObjVal? "set" then
+        return .set (← erasedTyFromJsonAux fuel (← b.getObjVal? "a"))
+      if let .ok b := j.getObjVal? "tvar" then return .tvar (← b.getObjValAs? Nat "index")
+      throw "unknown erased type"
+
+def erasedTyFromJson (j : Json) : Except String ErasedTy :=
+  erasedTyFromJsonAux j.compress.length j
 
 instance : ToJson ErasedTy := ⟨erasedTyToJson⟩
 instance : FromJson ErasedTy := ⟨erasedTyFromJson⟩

@@ -208,15 +208,23 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         simp only [replacePred, predBind, Pred.interpret]
         exact constructorIs_eq_of_dataSeeG_eq hSee c
     | obsEq r a b =>
-        simp only [Bool.and_eq_true] at hp
-        obtain ⟨⟨hs,ha⟩,hb⟩ := hp
-        obtain ⟨rfl, rfl⟩ : s = .data ∧ r = .data := of_decide_eq_true hs
-        have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
-        have hSeeA := dataPosition_dataSeeG (ι := ι) ha hrSee
-        have hSeeB := dataPosition_dataSeeG (ι := ι) hb hrSee
-        simp only [replacePred, predBind, Pred.interpret, Pred.atomValue, ↓reduceIte]
-        rw [hSeeA, hSeeB]
-        rfl
+        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hp
+        rcases hp with ⟨⟨⟨hs, hrs⟩, ha⟩, hb⟩ | ⟨⟨⟨hs, hrs⟩, ha⟩, hb⟩
+        · obtain ⟨rfl, rfl⟩ : s = .data ∧ r = .data := ⟨hs, hrs⟩
+          have hrSee := fieldRelation_data_dataSeeG (ι := ι) hr
+          have hSeeA := dataPosition_dataSeeG (ι := ι) ha hrSee
+          have hSeeB := dataPosition_dataSeeG (ι := ι) hb hrSee
+          simp only [replacePred, predBind, Pred.interpret, Pred.atomValue, ↓reduceIte]
+          rw [hSeeA, hSeeB]
+          rfl
+        · -- list の観測の等号は、焦点を読まない層だけを残す。焦点を読まないことは
+          -- `predFree` の分岐が偽であることと食い違う。
+          exfalso
+          have hpred : predFree i (.obsEq r a b) = true := by
+            change decide (a.VarsIn (· ≠ i) ∧ b.VarsIn (· ≠ i)) = true
+            simp only [decide_eq_true_eq]
+            exact ⟨of_decide_eq_true ha, of_decide_eq_true hb⟩
+          exact (by assumption : ¬ predFree i (.obsEq r a b) = true) hpred
     | and p q | or p q =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hp,hq⟩ := hp

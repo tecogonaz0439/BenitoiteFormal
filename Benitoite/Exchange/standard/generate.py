@@ -12,7 +12,7 @@ def index(rows, field):
     return result
 
 
-def make_catalog(capture, bodies, keys):
+def make_catalog(capture, bodies, keys, input_bodies=None):
     table = capture["table"]
     # この登録はカタログでは公開の名前を使い、正規名の準備で内部名へ写す。
     primitives = [[local, "Map.replaceValues" if name == "%Map.replaceValues" else name]
@@ -127,6 +127,14 @@ def make_catalog(capture, bodies, keys):
                 return opaque[int(head)]["name"]
         return value
 
+    # 記録の宣言は、型検査済みの入力（standard-bodies-input.json）が持つ。古い採取では
+    # standard-bodies.json が持っていたので、どちらからでも読めるようにする。
+    records = bodies.get("records")
+    if records is None:
+        if input_bodies is None:
+            raise KeyError("records")
+        records = input_bodies["records"]
+
     normalized = canonical(table)
     normalized_by_key = index(normalized["dataDecls"], "name")
     expected_data = [row["key"] for row in keys["data"]]
@@ -159,7 +167,7 @@ def make_catalog(capture, bodies, keys):
         "classes": canonical(bodies["classes"]), "implementations": implementations,
         "records": [dict(canonical(record), fields=[
             [name, canonical(ty)] for name, ty in record["fields"]])
-            for record in bodies["records"]],
+            for record in records],
         "aliases": canonical(capture["aliases"]), "constants": canonical(bodies["constants"]),
         "implSignatures": canonical(bodies["impls"]), "definitions": captured,
     }
@@ -171,9 +179,19 @@ def main():
     parser.add_argument("bodies", type=Path)
     parser.add_argument("keys", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("input_bodies", type=Path, nargs="?")
     args = parser.parse_args()
-    catalog = make_catalog(*(json.loads(path.read_bytes())
-                             for path in (args.capture, args.bodies, args.keys)))
+    input_bodies = args.input_bodies
+    if input_bodies is None:
+        sibling = args.bodies.with_name("standard-bodies-input.json")
+        if sibling.is_file():
+            input_bodies = sibling
+    catalog = make_catalog(
+        json.loads(args.capture.read_bytes()),
+        json.loads(args.bodies.read_bytes()),
+        json.loads(args.keys.read_bytes()),
+        json.loads(input_bodies.read_bytes()) if input_bodies is not None else None,
+    )
     data = json.dumps(catalog, ensure_ascii=False, sort_keys=True,
                       separators=(",", ":")).encode() + b"\n"
     args.output.write_bytes(data)

@@ -183,13 +183,29 @@ theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u =
         simp only [replacePred, predBind]
         rw [retainableAt]
         split <;> simp_all [replaceTerm]
-    | obsEq _ a b =>
-        simp only [Bool.and_eq_true] at hp
-        have ha := dataPosition_replace hij hu hp.1.2
-        have hb := dataPosition_replace hij hu hp.2
+    | obsEq r a b =>
+        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hp
         simp only [replacePred, predBind]
         rw [retainableAt]
-        split <;> simp_all [replaceTerm]
+        split
+        · simp_all [replaceTerm]
+        · rcases hp with ⟨⟨⟨hs, hr⟩, ha⟩, hb⟩ | ⟨⟨⟨hs, hr⟩, ha⟩, hb⟩
+          · subst hs; subst hr
+            have ha' := dataPosition_replace hij hu ha
+            have hb' := dataPosition_replace hij hu hb
+            have ha'' : dataPosition j (termBind (image i u) a) = true := by
+              simpa only [replaceTerm] using ha'
+            have hb'' : dataPosition j (termBind (image i u) b) = true := by
+              simpa only [replaceTerm] using hb'
+            simp [ha'', hb'']
+          · subst hs; subst hr
+            have ha' := termFree_replace (i := i) (j := j) (u := u) ha hu
+            have hb' := termFree_replace (i := i) (j := j) (u := u) hb hu
+            have ha'' : termFree j (termBind (image i u) a) = true := by
+              simpa only [replaceTerm] using ha'
+            have hb'' : termFree j (termBind (image i u) b) = true := by
+              simpa only [replaceTerm] using hb'
+            simp [ha'', hb'']
     | floatClass w c t =>
         simp only [Bool.and_eq_true] at hp
         have ht := directPosition_replace hij hu hp.2

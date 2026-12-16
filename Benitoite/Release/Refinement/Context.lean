@@ -98,8 +98,8 @@ def Term.Shape (Γ : Ctx) : Term → «Sort» → Prop
   | .measure m t, s => t.Shape Γ m.input ∧ s = m.output
   | .add a b, s => a.Shape Γ .integer ∧ b.Shape Γ .integer ∧ s = .integer
   | .neg a, s | .scale _ a, s => a.Shape Γ .integer ∧ s = .integer
-  -- 記号の適用の sort は、sort の合う環境の定めと一緒に入れる。それまでは sort を持たない。
-  | .app _ _ _, _ => False
+  -- 記号の適用は、署名の結果の sort が fixed のときその sort を持つ。
+  | .app _ sig _, s => sig.result = .fixed s
 
 def Term.HasSort (Γ : Ctx) (t : Term) (s : «Sort») : Prop := t.References Γ ∧ t.Shape Γ s
 abbrev termSorted (Γ : Ctx) (t : Term) : Prop := t.HasSort Γ .integer
@@ -129,7 +129,7 @@ def Pred.Sorted (Γ : Ctx) (self : Option Ty) : Pred → Prop
       a.HasSort Δ .data
   | .obsEq s a b =>
       let Δ := match self with | none => Γ | some a => some a :: Γ
-      s = .data ∧ a.HasSort Δ .data ∧ b.HasSort Δ .data
+      (s = .data ∨ s = .list) ∧ a.HasSort Δ s ∧ b.HasSort Δ s
   | .and p q | .or p q => Pred.Sorted Γ self p ∧ Pred.Sorted Γ self q
   | .not p => Pred.Sorted Γ self p
 

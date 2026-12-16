@@ -399,7 +399,7 @@ theorem Term.Shape.sortsAs {Γ : Ctx} {t : Term} {s : «Sort»} (h : t.Shape Γ 
   | field r a | measure r a | neg a | scale r a =>
     exact ⟨Term.Shape.sortsAs h.1, h.2⟩
   | add a b => exact ⟨Term.Shape.sortsAs h.1, Term.Shape.sortsAs h.2.1, h.2.2⟩
-  | app _ _ _ => exact h.elim
+  | app _ _ _ => exact h
   | integer _ | character _ | float64 _ | float32 _ | decimal _ _ | boolean _
   | unitValue | string _ | listValue _ | bytesValue _ | mapValue _ _ | setValue _
   | dataValue _ _ | targetValue _ _ => exact h

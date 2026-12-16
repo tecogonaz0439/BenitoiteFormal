@@ -115,7 +115,7 @@ theorem Term.shape_bind_images {Γ Δ : Ctx} {ν : ObservationEnv}
   | .field r a, _, h | .measure r a, _, h | .neg a, _, h | .scale r a, _, h => by
     obtain ⟨u, hu, hs⟩ := Term.shape_bind_images hi h.1
     exact ⟨_, rfl, by simpa only [Term.Shape, hu, Option.getD_some] using And.intro hs h.2⟩
-  | .app _ _ _, _, h => h.elim
+  | .app f sig xs, _, h => ⟨.app f sig (bindSlots ν xs), rfl, h⟩
   | .add a b, _, h => by
     obtain ⟨u, hu, hs⟩ := Term.shape_bind_images hi h.1
     obtain ⟨v, hv, ht⟩ := Term.shape_bind_images hi h.2.1
@@ -960,7 +960,7 @@ theorem Term.Shape.mapCtx {Γ Δ : Ctx}
   | .decimal _ _, _, hh | .boolean _, _, hh | .unitValue, _, hh | .string _, _, hh
   | .listValue _, _, hh | .bytesValue _, _, hh | .mapValue _ _, _, hh | .setValue _, _, hh
   | .dataValue _ _, _, hh | .targetValue _ _, _, hh => hh
-  | .app _ _ _, _, hh => hh.elim
+  | .app _ _ _, _, hh => hh
 
 /-- 項を変えずに、文脈と欄の型を `F` で写す。変数の型は観測の型が `F` の像と同じものへ移り、
 `F` は観測の型の等しさ・sort・sort を持たない固い型を保つ。 -/

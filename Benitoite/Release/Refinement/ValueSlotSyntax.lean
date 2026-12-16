@@ -39,6 +39,8 @@ def integerPosition (s : «Sort») (i : Nat) (t : Term) : Bool :=
   | .add a b => integerPosition s i a && integerPosition s i b
   | .neg a | .scale _ a => integerPosition s i a
   | .field r u => decide (s = .data ∧ chainResult i (.field r u) = some .integer)
+  -- 記号の適用は、組込みの記号の行ができてから整数の位置の判定を足す。
+  | .app _ _ _ => false
   | _ => false
 
 def directPosition (i : Nat) (t : Term) : Bool :=
@@ -54,7 +56,11 @@ def retainableAt (s : «Sort») (cs : List ConName) (i : Nat) (p : Pred) : Bool 
   | .charactersIn t _ _ => decide (s = .string) && directPosition i t
   | .floatClass w _ t => decide (s = match w with | .binary32 => .float32 | .binary64 => .float64) && directPosition i t
   | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && dataPosition i t
-  | .obsEq r a b => decide (s = .data ∧ r = .data) && dataPosition i a && dataPosition i b
+  | .obsEq r a b =>
+      (decide (s = .data ∧ r = .data) && dataPosition i a && dataPosition i b) ||
+      -- list の観測の等号は、焦点がどの辺にも現れない層だけを残す。焦点に触れる
+      -- 層の位置の判定は、リストの束縛の関係を `obsEq list` に強める変更で足す。
+      (decide (s = .list ∧ r = .list) && termFree i a && termFree i b)
   | .and p q | .or p q => retainableAt s cs i p && retainableAt s cs i q
   | .not p => retainableAt s cs i p
   | _ => false
