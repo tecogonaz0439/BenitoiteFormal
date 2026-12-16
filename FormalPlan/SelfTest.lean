@@ -2345,6 +2345,20 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "dependent entry removed with upstream" (← lookupPassed depStore downTask.taskDigest downTask.taskKey).isNone true
   let (_, depAfter) ← Runner.runTask invRoots depStore downTask invOpts
   assertEq "downstream re-executes after upstream invalidation" depAfter false
+  -- Digest selection discards dependents on its own: in a clean store
+  -- (no broken sibling) invalidating the upstream by digest removes
+  -- the upstream and its dependent, two entries. Pinned before the
+  -- broken-sibling cases below so the downstream count itself is what
+  -- a regression in the digest closure breaks.
+  let cleanStore := tmpRoot / "clean-dep-store"
+  let _ ← Runner.runTask invRoots cleanStore upTask invOpts
+  let _ ← Runner.runTask invRoots cleanStore downTask invOpts
+  let (_, cleanWarm) ← Runner.runTask invRoots cleanStore downTask invOpts
+  assertEq "clean digest setup: downstream hits CAS" cleanWarm true
+  assertEq "cas-invalidate by digest removes upstream and dependent (clean store)"
+    (← Cas.invalidatePassed cleanStore [] [upKey.digest] false) 2
+  assertEq "clean digest invalidation removed the dependent entry"
+    (← lookupPassed cleanStore downTask.taskDigest downTask.taskKey).isNone true
   -- A broken (unparseable) entry must not block `--digest`/`--all`
   -- invalidation: those selections never parse results, so the broken
   -- entry can always be discarded (stage selection still parses).
@@ -2394,13 +2408,17 @@ memory spike is still caught after exit (with the first sample delayed
 past the child's whole life, so the kernel record is the only witness), a
 sustained excess is killed with its whole group, a simulated monitor
 failure fails closed, broken `ps` samples (unparseable, rootless, empty,
-erroring, throwing) fail closed through the same synthesis, a child
-spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE, the child
+erroring, throwing) fail closed through the same synthesis, a descendant
+in its own process group is killed with its root on timeout and on OOM,
+a child spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE
+(directly and through the Linux cgroup helper, after whose timeout no
+escaped descendant or scope unit remains), the child
 environment is matched and searched by variable name (same-length
 neighbours untouched, `-KEY` removing only its key, a bare command
 found through the child's `PATH` after a same-length decoy, a relative
 PATH component resolved in the child's directory), no parent fd leaks
-into a managed child and capture duplicates are close-on-exec, a
+into a managed child (including a deliberately non-close-on-exec parent
+fd) and capture duplicates are close-on-exec, a
 blocked stdin transfer stays under its deadline, the pure cgroup
 verdict judges OOM/within-limit/unmeasured records from the kernel
 evidence alone (Linux only for the scope runs themselves), and the
@@ -2527,6 +2545,55 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     | _ => false)
   if !survivors.isEmpty then
     throw (IO.userError s!"[self-test] running OOM: surviving _oom-child processes in group {rootPidStr}: {survivors}")
+  -- Escaped process-group descendants die with their root: the root
+  -- (`_escaped-parent`) starts a child in its own process group and
+  -- stays alive, so the kill must sample the tree before killing the
+  -- root's group (killing the root's group first reparents the escaped
+  -- child to init, where no tree sample can see it). The timeout path
+  -- and the memory-limit path are exercised separately, and the
+  -- escaped child's pid is checked dead afterwards.
+  let pidAlive : Nat → IO Bool := fun pid => do
+    try
+      let r ← IO.Process.output { cmd := "/bin/kill", args := #["-0", toString pid] }
+      return r.exitCode == 0
+    catch _ =>
+      return false
+  let pidGone : Nat → IO Bool := fun pid => do
+    let mut rounds : Nat := 0
+    let mut gone := false
+    while !gone && rounds < 30 do
+      if (← pidAlive pid) then
+        IO.sleep 100
+        rounds := rounds + 1
+      else
+        gone := true
+    pure gone
+  let escTimeoutPidFile := tmpRoot / "escaped-timeout.pid"
+  let escTimeoutRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := appPath.toString, args := #["_escaped-parent", escTimeoutPidFile.toString, "sleep"],
+    timeoutSec := some 2, memoryLimitBytes := some (512 * 1024 * 1024)
+  }
+  assertEq "escaped-group timeout: timed out" escTimeoutRes.timedOut true
+  let escTimeoutPidStr := (← IO.FS.readFile escTimeoutPidFile).trimAscii.toString
+  match escTimeoutPidStr.toNat? with
+  | some escPid =>
+    if !(← pidGone escPid) then
+      throw (IO.userError s!"[self-test] escaped-group timeout: escaped child pid {escPid} survived the timeout kill")
+  | none =>
+    throw (IO.userError s!"[self-test] escaped-group timeout: invalid pid file content '{escTimeoutPidStr}'")
+  let escOomPidFile := tmpRoot / "escaped-oom.pid"
+  let escOomRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+    cmd := appPath.toString, args := #["_escaped-parent", escOomPidFile.toString, "oom"],
+    timeoutSec := some 30, memoryLimitBytes := some (512 * 1024 * 1024)
+  }
+  assertEq "escaped-group OOM: judged OOM" escOomRes.oomKilled true
+  let escOomPidStr := (← IO.FS.readFile escOomPidFile).trimAscii.toString
+  match escOomPidStr.toNat? with
+  | some escPid =>
+    if !(← pidGone escPid) then
+      throw (IO.userError s!"[self-test] escaped-group OOM: escaped child pid {escPid} survived the OOM kill")
+  | none =>
+    throw (IO.userError s!"[self-test] escaped-group OOM: invalid pid file content '{escOomPidStr}'")
   -- Captured streams are byte-exact (nothing from the monitor leaks in),
   -- including stdin delivered through the C pipe writer.
   let ioRes ← FormalCore.Sys.ProcessMonitor.runManaged {
@@ -2579,10 +2646,11 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     cmd := "probe-env-xyz", args := #[],
     env := #[("AFKE", some "/nonexistent-decoy-dir"), ("PATH", none),
       ("PATH", some envProbeDir.toString)],
-    -- No memory limit: on Linux a limited run goes through the cgroup
-    -- helper's `/bin/sh` shim, which does not keep the environment's
-    -- order; the order check below needs the direct spawn.
-    timeoutSec := some 10, memoryLimitBytes := none
+    -- With a memory limit on Linux this run goes through the cgroup
+    -- helper too: the helper starts the command directly (no shell
+    -- shim), so the environment's order and values must survive that
+    -- path unchanged, which the checks below pin.
+    timeoutSec := some 10, memoryLimitBytes := envLimit
   }
   assertEq "env decoy run: exit code 0" envRes1.exitCode 0
   assertEq "env decoy (same length as PATH) survives a PATH replacement"
@@ -2644,6 +2712,38 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
         if n > 3 then
           throw (IO.userError s!"[self-test] fd leak check: managed child sees parent fd {n} (listing '{fdRes.stdout}')")
       | none => pure ()
+  -- The parent deliberately holds descriptors *without* close-on-exec
+  -- (opened through the test-support opener, flag checked first so the
+  -- precondition is real): a managed child must not inherit that exact
+  -- fd number. On the pre-fix Linux fork path the child closed only the
+  -- fds listed before the fork, so a descriptor opened by a concurrent
+  -- spawn between listing and fork leaked through; closing in the child
+  -- removes the window. (macOS's spawn flag masks this half there.)
+  let fdProbeFile := tmpRoot / "fd-probe.txt"
+  IO.FS.writeFile fdProbeFile "x\n"
+  let mut probeFds : Array UInt32 := #[]
+  for _ in [:8] do
+    probeFds := probeFds.push (← openNoCloexec fdProbeFile.toString)
+  let mut leakFd : UInt32 := 0
+  for f in probeFds do
+    if f > leakFd then leakFd := f
+  if leakFd > 3 then
+    assertEq "probe fd has no close-on-exec flag" (← fdCloexecFlag leakFd) 0
+    let leakRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := "/bin/sh", args := #["-c", "echo /dev/fd/*"],
+      timeoutSec := some 10, memoryLimitBytes := envLimit
+    }
+    assertEq "non-cloexec parent fd check: exit code 0" leakRes.exitCode 0
+    for tok in leakRes.stdout.splitOn " " do
+      let t := tok.trimAscii.toString
+      if t.startsWith "/dev/fd/" then
+        match (t.drop "/dev/fd/".length).trimAscii.toString.toNat? with
+        | some n =>
+          if n == leakFd.toNat then
+            throw (IO.userError s!"[self-test] non-cloexec parent fd check: managed child inherited parent fd {n} (listing '{leakRes.stdout}')")
+        | none => pure ()
+  for f in probeFds do
+    if f != noFd then let _ ← closeFd f
   -- A capture-fd duplicate is close-on-exec on both platforms (checked
   -- by flag, since the macOS spawn flag would mask a missing one).
   let fdHandle ← spawnPgrp "/bin/sh" #["-c", "sleep 5"] "" #[] 0
@@ -2705,6 +2805,9 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   match cgroupVerdict cgLimit (some { peak := some 100, oomKill := some 0 }) true false with
   | (some 100, false, true, none) => pure ()
   | other => throw (IO.userError s!"[self-test] cgroup verdict: within-limit record misjudged: {repr other}")
+  match cgroupVerdict cgLimit (some { peak := some 0, oomKill := some 0 }) true false with
+  | (some 0, false, false, some _) => pure ()
+  | other => throw (IO.userError s!"[self-test] cgroup verdict: zero peak must be unmeasured, not within-limit: {repr other}")
   match cgroupVerdict cgLimit none true false with
   | (none, false, false, some _) => pure ()
   | other => throw (IO.userError s!"[self-test] cgroup verdict: missing record must be unmeasured, not OOM: {repr other}")
@@ -2770,6 +2873,46 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
       cgUn.measurementError?.isSome true
     if cgUn.exitCode == 0 then
       throw (IO.userError "[self-test] linux cgroup unmeasured: exit code must not be 0")
+    -- On the cgroup path the command is started by the C helper with
+    -- signal defaults restored, so a shell sending itself SIGPIPE dies
+    -- by it (141) here as it does on the direct path. Through the old
+    -- Lean-spawned shim it inherited the runtime's ignored SIGPIPE and
+    -- exited 0 instead.
+    let cgPipe ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := "/bin/sh", args := #["-c", "kill -s PIPE $$; echo sigpipe-survived"],
+      timeoutSec := some 20, memoryLimitBytes := some (256 * 1024 * 1024)
+    } (some appPath) (some tmpRoot)
+    assertEq "linux cgroup SIGPIPE: exit code 141" cgPipe.exitCode 141
+    assertEq "linux cgroup SIGPIPE: measured" cgPipe.memoryMeasured true
+    -- A timeout on the cgroup path leaves nothing behind: the escaped
+    -- process-group child is dead and no `benitoite-formal-*` scope
+    -- unit remains registered.
+    let cgEscPidFile := tmpRoot / "escaped-cgroup-timeout.pid"
+    let cgEscRes ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := appPath.toString, args := #["_escaped-parent", cgEscPidFile.toString, "sleep"],
+      timeoutSec := some 2, memoryLimitBytes := some (512 * 1024 * 1024)
+    } (some appPath) (some tmpRoot)
+    assertEq "linux cgroup escaped timeout: timed out" cgEscRes.timedOut true
+    let cgEscPidStr := (← IO.FS.readFile cgEscPidFile).trimAscii.toString
+    match cgEscPidStr.toNat? with
+    | some escPid =>
+      if !(← pidGone escPid) then
+        throw (IO.userError s!"[self-test] linux cgroup escaped timeout: escaped child pid {escPid} survived")
+    | none =>
+      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: invalid pid file content '{cgEscPidStr}'")
+    let mut scopeRounds : Nat := 0
+    let mut scopeResidue := true
+    while scopeResidue && scopeRounds < 25 do
+      let units ← IO.Process.output
+        { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
+            "--no-legend", "--no-pager"] }
+      if (units.stdout.splitOn "benitoite-formal-").length > 1 then
+        IO.sleep 200
+        scopeRounds := scopeRounds + 1
+      else
+        scopeResidue := false
+    if scopeResidue then
+      throw (IO.userError "[self-test] linux cgroup escaped timeout: a benitoite-formal-* scope unit remains registered after the run")
   else
     IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.

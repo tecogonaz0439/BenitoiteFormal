@@ -2,7 +2,12 @@
 Subprocess execution without resource monitoring: spawning a command in
 its own process group, capturing stdin/stdout/stderr through pipes,
 waiting for exit, and decoding the exit code and the kernel's peak RSS
-record (`wait4` rusage).
+record (`wait4` rusage). Killing a run (`killProcessTree`) samples the
+process tree *before* any kill — while the unreaped root still anchors
+its descendants' parent links — and kills every descendant process
+group first, the root's own group last, so descendants that entered a
+group of their own (a `formalSuite` child run through
+`benitoite_spawn_pgrp`, for instance) die with their root.
 
 A managed process is started directly in its own process group by the C
 helper in `process_exec.c` (`posix_spawn` on macOS, `fork`/`execve` on
@@ -121,6 +126,32 @@ def fdCloexecFlag (fd : UInt32) : IO UInt32 :=
 def ignoreSigpipe : IO UInt32 :=
   panic! "benitoite_ignore_sigpipe extern"
 
+/-- Test support: open a file without close-on-exec (see the C helper),
+    so the self-test can hold a deliberately leaky parent fd. -/
+@[extern "benitoite_open_no_cloexec"]
+def openNoCloexec (path : @& String) : IO UInt32 :=
+  panic! "benitoite_open_no_cloexec extern"
+
+/-- Spawn a command that inherits this process's standard streams,
+    resets every signal disposition to the default, closes inherited
+    fds above the standard three, and stops itself (SIGSTOP) before
+    exec; returns its pid once the stop is observed (see the C helper).
+    Linux only (the cgroup helper). -/
+@[extern "benitoite_spawn_stopped"]
+def spawnStopped (cmd : @& String) (args : @& Array String)
+    (envMods : @& Array String) : IO UInt32 :=
+  panic! "benitoite_spawn_stopped extern"
+
+/-- Resume a stopped child with SIGCONT (1 when delivered, 0 otherwise). -/
+@[extern "benitoite_resume_pid"]
+def resumePid (pid : UInt32) : IO UInt32 :=
+  panic! "benitoite_resume_pid extern"
+
+/-- SIGKILL one pid (1 when delivered or already gone, 0 otherwise). -/
+@[extern "benitoite_kill_pid"]
+def killPid (pid : UInt32) : IO UInt32 :=
+  panic! "benitoite_kill_pid extern"
+
 /-- Parse a `benitoite_wait4_rusage` result into `(exitCode, kernelPeakBytes)`.
     `error:<errno>` and any malformed shape are measurement errors. -/
 def parseWait4Result (waitStr : String) (rootPid : Nat) : Except String (Nat × Nat) :=
@@ -133,6 +164,117 @@ def parseWait4Result (waitStr : String) (rootPid : Nat) : Except String (Nat × 
     | _, _ => .error s!"unparseable wait4 result '{waitStr}' for child {rootPid}"
   | _ =>
     .error s!"unparseable wait4 result '{waitStr}' for child {rootPid}"
+
+/-- Split a `ps` output line on runs of spaces and tabs. -/
+def splitPsLine (line : String) : List String :=
+  ((line.replace "\t" " ").splitOn " ").filter (fun s => !s.isEmpty)
+
+/-- Parse `ps -A -o pid=,ppid=,pgid=,rss=` rows; unparseable lines are
+    skipped here and reported by the caller when nothing parsed at all. -/
+def parsePsRows (stdout : String) : Array (Nat × Nat × Nat × Nat) := Id.run do
+  let mut rows : Array (Nat × Nat × Nat × Nat) := #[]
+  for line in stdout.splitOn "\n" do
+    match splitPsLine line with
+    | [pStr, ppStr, pgStr, rStr] =>
+      match pStr.toNat?, ppStr.toNat?, pgStr.toNat?, rStr.toNat? with
+      | some p, some pp, some pg, some r => rows := rows.push (p, pp, pg, r)
+      | _, _, _, _ => pure ()
+    | _ => pure ()
+  return rows
+
+/--
+Summarize one `ps -A -o pid=,ppid=,pgid=,rss=` sample (pure):
+1. Total RSS (in bytes) across the entire process tree rooted at `rootPid` (all processes with
+   `pgid == rootPid` OR reachable from `rootPid` via `ppid` links).
+2. All `(pid, pgid)` pairs in that tree so whole-tree termination never
+   leaves grandchildren holding stdout pipes, and so killers can tell
+   group members (whose group the group kill already covers) from
+   descendants that escaped the group.
+3. Whether the root pid itself appeared in the sample.
+
+Returns `.error` when the output is non-empty but no row parses, so
+memory limits can never silently degrade.
+-/
+def summarizePsOutputFull (stdout : String) (rootPid : Nat) :
+    Except String (Nat × Array (Nat × Nat) × Bool) := do
+  let rows := parsePsRows stdout
+  if !stdout.trimAscii.toString.isEmpty && rows.isEmpty then
+    throw "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
+  -- Fixed-point closure over `pgid == rootPid` and `ppid ∈ tree`
+  let mut inTree : Std.HashMap Nat Unit := ({} : Std.HashMap Nat Unit).insert rootPid ()
+  let mut rootSeen := false
+  for (p, _, pg, _) in rows do
+    if p == rootPid then rootSeen := true
+    if pg == rootPid then
+      inTree := inTree.insert p ()
+  let mut changed := true
+  while changed do
+    changed := false
+    for (p, pp, _, _) in rows do
+      if inTree.contains pp && !inTree.contains p then
+        inTree := inTree.insert p ()
+        changed := true
+  let mut totalKib : Nat := 0
+  let mut pairs : Array (Nat × Nat) := #[]
+  for (p, _, pg, r) in rows do
+    if inTree.contains p then
+      totalKib := totalKib + r
+      pairs := pairs.push (p, pg)
+  return (totalKib * 1024, pairs, rootSeen)
+
+/-- `summarizePsOutputFull` without the process-group column. -/
+def summarizePsOutput (stdout : String) (rootPid : Nat) :
+    Except String (Nat × Array Nat × Bool) :=
+  (summarizePsOutputFull stdout rootPid).map fun (b, pairs, rootSeen) =>
+    (b, pairs.map Prod.fst, rootSeen)
+
+/-- Kill the whole tree under the (still unreaped) root: sample the tree
+    first, kill every descendant process group found in the sample,
+    then kill the root's own group last. Only ever called before the
+    child is reaped (while it is running or a zombie whose pid is still
+    reserved), and no process is ever signalled by bare pid: a group id
+    in the sample names the group itself, so killing the group cannot
+    hit a reused pid the way killing sampled descendants by pid could.
+    The sample is taken before any kill because the root's group kill
+    would reparent escaped descendants to init in the same instant,
+    hiding them from any later sample (an escaped descendant — a
+    `formalSuite` child in its own group, for instance — would then
+    survive the timeout or OOM kill of its root).
+
+    The root's own pid is never signalled directly either: the group
+    kill covers it. Descendant groups are the distinct pgids of tree
+    members other than the root's group, excluding this process's own
+    group and the reserved low ids. Residual window, kept as small as
+    one sample plus a handful of direct `kill` calls: a descendant
+    could spawn a new group after the sample, or a group leader could
+    exit, be reaped by its (still living) parent, and have its pgid
+    reused between the sample and that group's kill; and a descendant
+    whose ancestor chain already broke before the sample (the root had
+    exited and the descendant was reparented to init) is invisible to
+    the sample if it also left the root's group — such a survivor can
+    only be reported through the incomplete-capture path, never killed
+    by a guessed pid. A failed sample degrades to the root group kill
+    alone. -/
+def killProcessTree (pidU32 : UInt32) (rootPid : Nat) : IO Unit := do
+  try
+    let myPidU ← IO.Process.getPID
+    let myPid := myPidU.toNat
+    let ps ← IO.Process.output
+      { cmd := "/bin/ps", args := #["-A", "-o", "pid=,ppid=,pgid=,rss="] }
+    if ps.exitCode == 0 then
+      match summarizePsOutputFull ps.stdout rootPid with
+      | .ok (_, pairs, _) =>
+        let mut ownPg : Option Nat := none
+        for (p, _, pg, _) in parsePsRows ps.stdout do
+          if p == myPid then ownPg := some pg
+        let mut killed : List Nat := []
+        for (_, pg) in pairs do
+          if pg != rootPid && pg > 1 && some pg != ownPg && !killed.contains pg then
+            killed := pg :: killed
+            let _ ← killPgrp pg.toUInt32
+      | .error _ => pure ()
+  catch _ => pure ()
+  let _ ← killPgrp pidU32
 
 /-- One watcher-tick decision for `runWithWatch`: keep watching after the
     given sleep, or kill the group and stop watching. -/
@@ -302,21 +444,30 @@ def runWithWatch (spec : CmdSpec)
     engineErr := appendErr engineErr we
   -- Pre-reap sweep: the child is still a zombie, so its pid (and group id)
   -- cannot have been reused. Kill by group here, never by bare pid.
-  if (← timedOutRef.get) || (← watchKillRef.get) || engineErr.isSome then
+  let mut killFired : Bool :=
+    (← timedOutRef.get) || (← watchKillRef.get) || engineErr.isSome
+  if killFired then
     killTree pidU32 rootPid
   -- A grandchild still holding a capture pipe keeps the sweep busy too:
   -- give the readers a short grace to reach EOF, then sweep pre-reap.
   if !(← readersDone) then
     if !(← pollReaders 250) then
       killTree pidU32 rootPid
+      killFired := true
   -- Bound the reader wait by the time limit, still pre-reap: the child
   -- is a zombie whose pid/group id stay reserved, so a group kill here
   -- can never hit a reused group. Only after the readers finish (or are
-  -- abandoned as incomplete) does `wait4` reap the child.
+  -- abandoned as incomplete) does `wait4` reap the child. Once a kill
+  -- has already fired, the remaining wait is only a short grace: the
+  -- kill either drained the pipes by now or it never will (a survivor
+  -- outside every sampled group), and waiting out a long time limit
+  -- would just occupy the worker slot for minutes or hours.
   let reapNow ← IO.monoMsNow
-  let deadlineMs := match spec.timeoutSec with
+  let baseDeadlineMs := match spec.timeoutSec with
     | some lim => max (t0 + lim * 1000) (reapNow + 2000)
     | none => reapNow + 30000
+  let deadlineMs := if killFired then min baseDeadlineMs (reapNow + 5000)
+    else baseDeadlineMs
   let mut incomplete := false
   if !(← readersDone) then
     let mut doneNow ← readersDone
@@ -372,8 +523,8 @@ def runWithWatch (spec : CmdSpec)
   }
 
 /-- Run a command capturing stdout, stderr, and the exit code, with the
-    deadline from `spec.timeoutSec` enforced by killing the process
-    group. No memory limit is enforced here; memory limits belong to the
+    deadline from `spec.timeoutSec` enforced by killing the whole
+    process tree (`killProcessTree`). No memory limit is enforced here; memory limits belong to the
     monitor (`FormalCore/Sys/ProcessMonitor.runManaged`), and passing one
     is an error rather than a silently ignored limit.
 
@@ -390,9 +541,7 @@ def runTimed (spec : CmdSpec) : IO CmdResult := do
     throw (IO.userError
       "runTimed does not enforce memory limits; use FormalCore.Sys.ProcessMonitor.runManaged")
   let res ← runWithWatch spec (fun _ _ _ => pure (.continue 10))
-    (fun pidU _rootPid => do
-      let _ ← killPgrp pidU
-      pure ())
+    killProcessTree
   match res.measurementError? with
   | some e =>
     throw (IO.userError s!"runTimed: failed to capture process output: {e}")

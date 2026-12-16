@@ -50,9 +50,12 @@
  * private descriptor that the caller never closes underneath it; the
  * duplicate is close-on-exec, so no later spawn on any thread can inherit
  * it. On Linux the forked child closes every inherited fd above the
- * standard three (the parent lists `/proc/self/fd` before the fork, or
- * falls back to the `RLIMIT_NOFILE` bound) before `execve`, matching the
- * macOS `POSIX_SPAWN_CLOEXEC_DEFAULT` behaviour.
+ * standard three before `execve` — atomically with
+ * `syscall(SYS_close_range, …)` where the kernel provides it, falling
+ * back (on `ENOSYS` only) to the parent's `/proc/self/fd` listing taken
+ * before the fork, or to the `RLIMIT_NOFILE` bound — matching the macOS
+ * `POSIX_SPAWN_CLOEXEC_DEFAULT` behaviour. (`syscall` itself is a
+ * `GLIBC_2.2.5` symbol in the bundled glibc 2.26.)
  *
  * Handles are heap structs whose address is passed to Lean as a UInt64;
  * the fds inside stay owned by the caller and are closed there.
@@ -61,6 +64,13 @@
 #define _DEFAULT_SOURCE 1
 #define _DARWIN_C_SOURCE 1
 #define _POSIX_C_SOURCE 200809L
+#if defined(__linux__) && defined(_FILE_OFFSET_BITS) && (_FILE_OFFSET_BITS == 64)
+/* With 64-bit file offsets the glibc headers redirect `fcntl` to
+ * `fcntl64@GLIBC_2.28`, which the glibc 2.26 bundled with the Lean
+ * toolchain does not export, so the link would fail there instead.
+ * Fail at compile time with the reason instead. */
+#error "_FILE_OFFSET_BITS=64 is not supported: it redirects fcntl to fcntl64@GLIBC_2.28, absent from the bundled glibc 2.26"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -75,6 +85,7 @@
 #include <unistd.h>
 #if defined(__linux__)
 #include <dirent.h>
+#include <sys/syscall.h>
 #endif
 #include <lean/lean.h>
 
@@ -84,9 +95,9 @@
 
 extern char **environ;
 
-#ifndef F_DUPFD_CLOEXEC
-#define F_DUPFD_CLOEXEC F_DUPFD
-#endif
+/* `F_DUPFD_CLOEXEC` is used directly, with no fallback to plain
+ * `F_DUPFD`: both supported platforms define it, and silently dropping
+ * the close-on-exec flag would leak the duplicate into later spawns. */
 #ifndef NSIG
 #define NSIG 64
 #endif
@@ -389,8 +400,20 @@ static int spawn_with_posix_spawn(const char *exec_path, char **args, char **sh_
   posix_spawn_file_actions_t actions;
   posix_spawnattr_t attr;
   int rc = 0;
-  note_rc(&rc, posix_spawn_file_actions_init(&actions));
-  note_rc(&rc, posix_spawnattr_init(&attr));
+  /* A failed init leaves the structure uninitialized; destroying it
+   * would be undefined, so each destroy below is gated on its init
+   * having succeeded. */
+  int actions_ready = 0, attr_ready = 0;
+  {
+    int v = posix_spawn_file_actions_init(&actions);
+    if (v == 0) actions_ready = 1;
+    note_rc(&rc, v);
+  }
+  {
+    int v = posix_spawnattr_init(&attr);
+    if (v == 0) attr_ready = 1;
+    note_rc(&rc, v);
+  }
   if (rc == 0) {
     sigset_t empty, defset;
     sigemptyset(&empty);
@@ -452,11 +475,13 @@ static int spawn_with_posix_spawn(const char *exec_path, char **args, char **sh_
       if (src == 0) { pid = sh_pid; rc = 0; }
     }
   }
-  {
+  if (actions_ready) {
     int drc = posix_spawn_file_actions_destroy(&actions);
     if (rc == 0 && drc != 0) drc = 0; /* a started child is not orphaned over destroy */
     note_rc(&rc, drc);
-    drc = posix_spawnattr_destroy(&attr);
+  }
+  if (attr_ready) {
+    int drc = posix_spawnattr_destroy(&attr);
     if (rc == 0 && drc != 0) drc = 0;
     note_rc(&rc, drc);
   }
@@ -569,19 +594,47 @@ static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
     close(outpipe[1]);
     close(errpipe[0]);
     close(errpipe[1]);
-    /* Close every other inherited fd above 2 (close is
-     * async-signal-safe; the numbers were listed in the parent before
-     * the fork). The error pipe's write end stays open until exec drops
-     * it via its close-on-exec flag. No fd is opened after this point,
-     * so a closed number cannot be reused underneath the loop. */
-    if (open_fds) {
-      for (size_t i = 0; i < open_fds_n; i++) {
-        int fd = open_fds[i];
-        if (fd > 2 && fd != experr[1]) close(fd);
+    /* Close every other inherited fd above 2. The error pipe's write
+     * end stays open until exec drops it via its close-on-exec flag.
+     * No fd is opened after this point, so a closed number cannot be
+     * reused underneath the closing. Where the kernel provides
+     * `close_range` this is done in the child with two `syscall` calls
+     * split around the error pipe's write end, which closes every fd
+     * atomically at exec time — including fds another thread may have
+     * opened between the parent's listing and this fork (the listing
+     * taken before the fork cannot cover those). `syscall` is an
+     * async-signal-safe wrapper and a `GLIBC_2.2.5` symbol in the
+     * bundled glibc 2.26, so no new glibc symbol is needed; the syscall
+     * number comes from the headers (`SYS_close_range`). Only
+     * `ENOSYS` (a kernel older than the syscall) falls back to the
+     * parent-side closing loops (`close` is async-signal-safe; the
+     * numbers were listed in the parent before the fork). */
+    {
+      int use_fallback = 0;
+#if defined(SYS_close_range)
+      if (experr[1] > 3) {
+        if (syscall(SYS_close_range, 3u, (unsigned int)(experr[1] - 1), 0u) != 0 &&
+            errno == ENOSYS)
+          use_fallback = 1;
       }
-    } else {
-      for (unsigned long fd = 3; fd < fd_limit; fd++) {
-        if (fd != (unsigned long)experr[1]) close((int)fd);
+      if (!use_fallback &&
+          syscall(SYS_close_range, (unsigned int)(experr[1] + 1), ~0u, 0u) != 0 &&
+          errno == ENOSYS)
+        use_fallback = 1;
+#else
+      use_fallback = 1;
+#endif
+      if (use_fallback) {
+        if (open_fds) {
+          for (size_t i = 0; i < open_fds_n; i++) {
+            int fd = open_fds[i];
+            if (fd > 2 && fd != experr[1]) close(fd);
+          }
+        } else {
+          for (unsigned long fd = 3; fd < fd_limit; fd++) {
+            if (fd != (unsigned long)experr[1]) close((int)fd);
+          }
+        }
       }
     }
     if (!fail && cwd_s && cwd_s[0]) {
@@ -955,12 +1008,14 @@ lean_obj_res benitoite_close_fd(uint32_t fd, lean_obj_arg w_or_s) {
  * caller closing the original capture fd (on the incomplete-capture
  * path) can never let a still-running reader consume a reused fd
  * number belonging to another task. The duplicate is close-on-exec
- * (`F_DUPFD_CLOEXEC`), so a concurrent spawn can never inherit it. */
+ * (`F_DUPFD_CLOEXEC` with a floor of 3, the first non-standard slot),
+ * so a concurrent spawn can never inherit it. There is deliberately
+ * no fallback to plain `dup`: a duplicate without the flag could leak
+ * into a later spawn, so any failure is reported as an error instead. */
 lean_obj_res benitoite_dup_fd(uint32_t fd, lean_obj_arg w_or_s) {
   (void)w_or_s;
   if (fd == 0xFFFFFFFFu) return io_u32(0xFFFFFFFFu);
-  int r = fcntl((int)fd, F_DUPFD_CLOEXEC, 0);
-  if (r < 0 && errno == EINVAL) r = dup((int)fd);
+  int r = fcntl((int)fd, F_DUPFD_CLOEXEC, 3);
   return io_u32(r >= 0 ? (uint32_t)r : 0xFFFFFFFFu);
 }
 
@@ -986,3 +1041,164 @@ lean_obj_res benitoite_ignore_sigpipe(lean_obj_arg w_or_s) {
   signal(SIGPIPE, SIG_IGN);
   return io_u32(1);
 }
+
+/* benitoite_open_no_cloexec(path) : IO UInt32 — test support: open
+ * `path` read-only WITHOUT close-on-exec and return the fd (or
+ * 0xFFFFFFFF). Lets the self-test hold a deliberately leaky fd in the
+ * parent and prove a managed child does not inherit it. */
+lean_obj_res benitoite_open_no_cloexec(b_lean_obj_arg path, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  int fd = open(lean_string_cstr(path), O_RDONLY);
+  return io_u32(fd >= 0 ? (uint32_t)fd : 0xFFFFFFFFu);
+}
+
+/* benitoite_resume_pid(pid) : IO UInt32 (1 when SIGCONT was delivered,
+ * 0 otherwise). Used to resume a child started stopped by
+ * `benitoite_spawn_stopped` once it has been moved into its cgroup. */
+lean_obj_res benitoite_resume_pid(uint32_t pid, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  return io_u32(kill((pid_t)pid, SIGCONT) == 0 ? 1u : 0u);
+}
+
+/* benitoite_kill_pid(pid) : IO UInt32 (1 when SIGKILL was delivered or
+ * the process is already gone, 0 on other errors). Single-process
+ * counterpart of `benitoite_kill_pgrp`, for cgroup cleanup loops that
+ * read pids from `cgroup.procs`. */
+lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  if (kill((pid_t)pid, SIGKILL) == 0) return io_u32(1);
+  return io_u32(errno == ESRCH ? 1 : 0);
+}
+
+#if defined(__linux__)
+/*
+ * benitoite_spawn_stopped(cmd, args, env_mods) : IO UInt32
+ *
+ * Fork and stop a child that inherits this process's standard streams,
+ * resets every signal disposition to the default (so an inherited
+ * ignored `SIGPIPE` does not leak through a Lean helper process), closes
+ * every inherited fd above the standard three, and then stops itself
+ * with SIGSTOP before `execve`. The parent waits (with
+ * `waitpid(WUNTRACED)`) until the stop is observed and returns the
+ * child's pid at once; the caller moves the stopped pid into its target
+ * cgroup and resumes it with `benitoite_resume_pid`, so the command
+ * allocates nothing before it is inside the cgroup — no pid file,
+ * polling, or shell shim is involved. The child is also placed in its
+ * own process group (either side wins the `setpgid` race, as in
+ * `spawn_with_fork`). Command resolution and the `ENOEXEC` shell
+ * fallback match `benitoite_spawn_pgrp`; if the final `execve` still
+ * fails, the child exits 127 (resolution failures are reported to the
+ * caller as spawn errors before the fork instead). Between fork and
+ * exec the child calls only async-signal-safe functions (`signal`,
+ * `sigprocmask`, `kill`, `getpid`, `syscall`/`close`, `execve`,
+ * `_exit`); all allocation happens in the parent. Linux only: the
+ * cgroup helper that needs this exists only there.
+ */
+lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
+                                     b_lean_obj_arg env_mods, lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  const char *cmd_s = lean_string_cstr(cmd);
+  size_t nargs = lean_array_size(argv);
+  char **args = malloc((nargs + 2) * sizeof(char *));
+  char **envp = build_envp(env_mods);
+  char **sh_args = NULL;
+  char *exec_path = NULL;
+  char errbuf[256];
+  int rc = 0;
+  unsigned long fd_limit = 65536;
+  if (!args || !envp) { rc = ENOMEM; goto stopped_fail; }
+  args[0] = (char *)cmd_s;
+  for (size_t i = 0; i < nargs; i++) {
+    args[i + 1] = (char *)lean_string_cstr(lean_array_get_core(argv, i));
+  }
+  args[nargs + 1] = NULL;
+  rc = resolve_executable(cmd_s, envp, "", &exec_path);
+  if (rc == 0) {
+    sh_args = build_sh_args(exec_path, args, nargs);
+    if (!sh_args) rc = ENOMEM;
+  }
+  {
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY) {
+      fd_limit = rl.rlim_cur < 1048576UL ? (unsigned long)rl.rlim_cur : 1048576UL;
+    }
+  }
+  if (rc != 0) goto stopped_fail;
+  {
+    sigset_t allset, oldset;
+    sigfillset(&allset);
+    if (sigprocmask(SIG_BLOCK, &allset, &oldset) != 0) {
+      rc = errno ? errno : EIO;
+      goto stopped_fail;
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+      /* Child: async-signal-safe calls only from here to exec/_exit. */
+      for (int s = 1; s < NSIG; s++) {
+        if (s == SIGKILL || s == SIGSTOP) continue;
+        signal(s, SIG_DFL);
+      }
+#if defined(SYS_close_range)
+      if (syscall(SYS_close_range, 3u, ~0u, 0u) != 0 && errno == ENOSYS) {
+        for (unsigned long fd = 3; fd < fd_limit; fd++) close((int)fd);
+      }
+#else
+      for (unsigned long fd = 3; fd < fd_limit; fd++) close((int)fd);
+#endif
+      {
+        sigset_t empty;
+        sigemptyset(&empty);
+        sigprocmask(SIG_SETMASK, &empty, NULL);
+      }
+      (void)kill(getpid(), SIGSTOP);
+      execve(exec_path, args, envp);
+      if (errno == ENOEXEC && sh_args) execve("/bin/sh", sh_args, envp);
+      _exit(127);
+    }
+    sigprocmask(SIG_SETMASK, &oldset, NULL);
+    if (pid < 0) {
+      rc = errno ? errno : EIO;
+      goto stopped_fail;
+    }
+    /* Race the child's group setup; either side establishes the group. */
+    (void)setpgid(pid, pid);
+    {
+      int status = 0;
+      pid_t w;
+      do { w = waitpid(pid, &status, WUNTRACED); } while (w == -1 && errno == EINTR);
+      int stopped = (w == pid && WIFSTOPPED(status));
+      if (!stopped) {
+        /* The child exited (or could not be waited for) before stopping;
+         * `waitpid` above already reaped it when it exited. */
+        free(args);
+        free_envp(envp);
+        free(exec_path);
+        free(sh_args);
+        return io_error("failed to start stopped child: child did not stop");
+      }
+    }
+    free(args);
+    free_envp(envp);
+    free(exec_path);
+    free(sh_args);
+    return io_u32((uint32_t)pid);
+  }
+stopped_fail:
+  snprintf(errbuf, sizeof(errbuf), "failed to spawn stopped '%s': %s",
+           cmd_s, strerror(rc ? rc : errno));
+  free(args);
+  free_envp(envp);
+  free(exec_path);
+  free(sh_args);
+  return io_error(errbuf);
+}
+#else
+lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
+                                     b_lean_obj_arg env_mods, lean_obj_arg w_or_s) {
+  (void)cmd;
+  (void)argv;
+  (void)env_mods;
+  (void)w_or_s;
+  return io_error("benitoite_spawn_stopped is only available on Linux");
+}
+#endif

@@ -344,7 +344,7 @@ structure RunSession where
   deriving BEq, ToJson, FromJson, Inhabited
 
 structure RunManifest where
-  schemaVersion : Nat := 4
+  schemaVersion : Nat := 5
   sessionId : String := ""
   explicitSession : Bool := false
   profile : String := "full"

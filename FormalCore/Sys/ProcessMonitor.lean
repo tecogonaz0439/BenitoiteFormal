@@ -27,23 +27,6 @@ namespace FormalCore.Sys.ProcessMonitor
 open Lean
 open FormalCore.Sys.Process
 
-/-- Split a `ps` output line on runs of spaces and tabs. -/
-def splitPsLine (line : String) : List String :=
-  ((line.replace "\t" " ").splitOn " ").filter (fun s => !s.isEmpty)
-
-/-- Parse `ps -A -o pid=,ppid=,pgid=,rss=` rows; unparseable lines are
-    skipped here and reported by the caller when nothing parsed at all. -/
-def parsePsRows (stdout : String) : Array (Nat × Nat × Nat × Nat) := Id.run do
-  let mut rows : Array (Nat × Nat × Nat × Nat) := #[]
-  for line in stdout.splitOn "\n" do
-    match splitPsLine line with
-    | [pStr, ppStr, pgStr, rStr] =>
-      match pStr.toNat?, ppStr.toNat?, pgStr.toNat?, rStr.toNat? with
-      | some p, some pp, some pg, some r => rows := rows.push (p, pp, pg, r)
-      | _, _, _, _ => pure ()
-    | _ => pure ()
-  return rows
-
 /-- A `ps` sample source: the raw stdout of `/bin/ps -A`, or why it
     could not be obtained. Tests inject broken/exceptional samples here
     to exercise the fail-closed synthesis through the real watcher path;
@@ -73,52 +56,6 @@ private def psRowsWith (sampler : PsSampler) :
 private def psRows : IO (Except String (Array (Nat × Nat × Nat × Nat))) :=
   psRowsWith realPsSampler
 
-/--
-Summarize one `ps -A -o pid=,ppid=,pgid=,rss=` sample (pure):
-1. Total RSS (in bytes) across the entire process tree rooted at `rootPid` (all processes with
-   `pgid == rootPid` OR reachable from `rootPid` via `ppid` links).
-2. All `(pid, pgid)` pairs in that tree so whole-tree termination never
-   leaves grandchildren holding stdout pipes, and so killers can tell
-   group members (whose group the group kill already covers) from
-   descendants that escaped the group.
-3. Whether the root pid itself appeared in the sample.
-
-Returns `.error` when the output is non-empty but no row parses, so
-memory limits can never silently degrade.
--/
-def summarizePsOutputFull (stdout : String) (rootPid : Nat) :
-    Except String (Nat × Array (Nat × Nat) × Bool) := do
-  let rows := parsePsRows stdout
-  if !stdout.trimAscii.toString.isEmpty && rows.isEmpty then
-    throw "process tree RSS measurement failed: '/bin/ps -A' output contained no parseable rows"
-  -- Fixed-point closure over `pgid == rootPid` and `ppid ∈ tree`
-  let mut inTree : Std.HashMap Nat Unit := ({} : Std.HashMap Nat Unit).insert rootPid ()
-  let mut rootSeen := false
-  for (p, _, pg, _) in rows do
-    if p == rootPid then rootSeen := true
-    if pg == rootPid then
-      inTree := inTree.insert p ()
-  let mut changed := true
-  while changed do
-    changed := false
-    for (p, pp, _, _) in rows do
-      if inTree.contains pp && !inTree.contains p then
-        inTree := inTree.insert p ()
-        changed := true
-  let mut totalKib : Nat := 0
-  let mut pairs : Array (Nat × Nat) := #[]
-  for (p, _, pg, r) in rows do
-    if inTree.contains p then
-      totalKib := totalKib + r
-      pairs := pairs.push (p, pg)
-  return (totalKib * 1024, pairs, rootSeen)
-
-/-- `summarizePsOutputFull` without the process-group column. -/
-def summarizePsOutput (stdout : String) (rootPid : Nat) :
-    Except String (Nat × Array Nat × Bool) :=
-  (summarizePsOutputFull stdout rootPid).map fun (b, pairs, rootSeen) =>
-    (b, pairs.map Prod.fst, rootSeen)
-
 /-- Measure the process tree from one sample obtained with `sampler`,
     keeping each tree member's process group. A sampler that throws is
     reported as a measurement error, never propagated, so the watcher
@@ -140,10 +77,6 @@ def measureProcessTreeWithSampler (sampler : PsSampler) (rootPid : Nat) :
   return (← measureProcessTreeFullWithSampler sampler rootPid).map
     fun (b, pairs, rootSeen) => (b, pairs.map Prod.fst, rootSeen)
 
-private def measureProcessTree (rootPid : Nat) :
-    IO (Except String (Nat × Array (Nat × Nat) × Bool)) :=
-  measureProcessTreeFullWithSampler realPsSampler rootPid
-
 /-- Verify `/bin/ps -A` is functional in this environment before enforcing
     resource limits: it must exit 0 and produce at least one parseable row. -/
 def probeProcessMeasurement : IO (Except String Unit) := do
@@ -153,30 +86,6 @@ def probeProcessMeasurement : IO (Except String Unit) := do
     if rows.isEmpty then
       return .error "process RSS monitor unavailable: '/bin/ps -A' produced no parseable rows"
     return .ok ()
-
-/-- Terminate the whole process group plus surviving group members
-    named by a fresh sample. Only ever called before the child is reaped
-    (while it is running or a zombie whose pid is still reserved), and
-    the root pid itself is never signalled directly: the group kill
-    covers it. Individual kills are limited to pids the fresh sample
-    still shows in the root's group. That reservation covers only the
-    root: a descendant that escaped the group could exit, be reaped by
-    init, and have its pid reused between the sample and the kill, so
-    escaped descendants are no longer signalled by bare pid — the
-    pre-reap group kill covers group members, and an escaped descendant
-    still holding a capture pipe is handled by the incomplete-capture
-    path instead. Even for group members a pid sampled moments earlier
-    carries a residual reuse window; the sample is taken immediately
-    before the kills, which keeps that window to the length of one
-    `/bin/kill` spawn per pid. -/
-private def killTreePreReap (pidU32 : UInt32) (rootPid : Nat) : IO Unit := do
-  let _ ← killPgrp pidU32
-  match ← measureProcessTree rootPid with
-  | .ok (_, pairs, _) =>
-    for (p, pg) in pairs do
-      if p != rootPid && pg == rootPid then
-        let _ ← IO.Process.output { cmd := "/bin/kill", args := #["-9", toString p] }
-  | .error _ => pure ()
 
 private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
     (forceManaged : Bool) (samplerOverride : Option PsSampler := none) : IO CmdResult := do
@@ -250,7 +159,7 @@ private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
             return .killAndStop
       let sleepMs : Nat := if tick < 10 then 5 else if tick < 20 then 50 else 150
       return .continue sleepMs
-  let res ← runWithWatch spec hook (fun pidU rootPid => killTreePreReap pidU rootPid)
+  let res ← runWithWatch spec hook killProcessTree
   let sampledPeak ← peakRef.get
   let sampledMeasured ← rootSeenRef.get
   let sampleAttempted ← sampleAttemptedRef.get
@@ -313,7 +222,12 @@ def cgroupVerdict (limit : Nat) (ev : Option CgroupEvidence)
   | some e =>
     let peakOver := match e.peak with | some pk => pk > limit | none => false
     let kernelOom := match e.oomKill with | some n => n > 0 | none => false
-    let complete := e.error.isNone && e.peak.isSome && e.oomKill.isSome
+    -- `peak > 0` is required, not merely a present peak: a helper that
+    -- failed to move the command into the child cgroup would leave
+    -- `memory.peak = 0` with `oom_kill = 0`, and must read as
+    -- unmeasured rather than pass as a within-limit run. Any real
+    -- command running in the cgroup records a positive peak.
+    let complete := e.error.isNone && e.peak.any (· > 0) && e.oomKill.isSome
     (e.peak, outerOom || kernelOom || peakOver, complete && outerMeasured,
       if complete then none
       else some (e.error.getD "linux cgroup evidence incomplete: peak or oom_kill record missing"))
@@ -355,11 +269,29 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
       "--user", "--scope", "--quiet", "--collect",
       s!"--unit={unitName}",
       "-p", "OOMPolicy=continue",
+      -- Delegate=yes: per `systemd.resource-control(5)`, delegation is
+      -- what entitles the unit's own processes to create and manage
+      -- child cgroups (`helper/` and `child/`) under the scope without
+      -- systemd resetting the subtree between writes. The helper's own
+      -- `+memory` enablement stays in place and is idempotent.
+      "-p", "Delegate=yes",
       "--", helper.toString, "_scope-child", unitName, evFile.toString, toString limit, spec.cmd
     ]
     sdArgs := sdArgs ++ spec.args
     let res ← runMonitored { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none }
       sampleIntervalMs true psSamplerOverride
+    -- The helper normally exits through `systemd-run` and the unit is
+    -- collected. If the helper was killed from outside (the monitor's
+    -- tree kill on timeout/OOM), it cannot clean up after itself:
+    -- kill and stop the unit from here so no scope, child cgroup, or
+    -- escaped descendant in it survives the run. Best-effort — a unit
+    -- that is already gone simply errors and is ignored.
+    try
+      let _ ← IO.Process.output
+        { cmd := "systemctl", args := #["--user", "kill", "-s", "KILL", s!"{unitName}.scope"] }
+      let _ ← IO.Process.output
+        { cmd := "systemctl", args := #["--user", "stop", s!"{unitName}.scope"] }
+    catch _ => pure ()
     let evOpt : Option CgroupEvidence ←
       if (← evFile.pathExists) then
         try
