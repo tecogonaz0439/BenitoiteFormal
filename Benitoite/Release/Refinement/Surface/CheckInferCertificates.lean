@@ -747,7 +747,7 @@ def inferFieldLinks (q : Check.Input) (alts : List Alt) (scrutineeType : Ty) : L
             let m := match s with
               | .list => some .listLength | .bytes => some .bytesLength
               | .map => some .mapSize | .set => some .setSize | _ => none
-            if decide (FieldRelation.Valid s cs m) then [⟨slot, raw, route, m, cs⟩] else []
+            if decide (FieldRelation.Valid s cs m) then [⟨slot, raw, route, m, cs, none, .integer⟩] else []
         | _, _ => []
   | _ => []
 

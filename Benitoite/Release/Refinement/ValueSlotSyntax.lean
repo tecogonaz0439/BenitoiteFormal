@@ -42,10 +42,11 @@ def integerPosition (s : «Sort») (i : Nat) (t : Term) : Bool :=
   -- 組込みの論理関数の適用は、署名がその行の形で、整数の引数の位置が
   -- 整数の位置なら、結果も整数の値として移せる。
   | .app (.builtin b) sig args =>
-      decide (sig = b.signature) &&
-      match args with
-      | [some a, some c] => integerPosition s i a && integerPosition s i c
-      | _ => false
+      decide (b = .intDiv ∨ b = .intMod) &&
+      (decide (sig = b.signature) &&
+        match args with
+        | [some a, some c] => integerPosition s i a && integerPosition s i c
+        | _ => false)
   | .app _ _ _ => false
   | _ => false
 

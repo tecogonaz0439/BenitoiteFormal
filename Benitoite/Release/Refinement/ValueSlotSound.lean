@@ -114,7 +114,8 @@ private theorem alignTo_integer (o : Option Observation) :
     cases x <;> simp [Observation.alignTo, Observation.integerD, Observation.default,
       Observation.sort]
 
-private theorem integerAs_app_builtin_slots (b : LogicBuiltin) (s1 s2 : Option Term) :
+private theorem integerAs_app_builtin_slots (b : LogicBuiltin) (hb : b = .intDiv ∨ b = .intMod)
+    (s1 s2 : Option Term) :
     integerAs ι η (.app (.builtin b) b.signature [s1, s2]) =
       (match b with
         | .intDiv =>
@@ -124,14 +125,21 @@ private theorem integerAs_app_builtin_slots (b : LogicBuiltin) (s1 s2 : Option T
         | .intMod =>
             let x : Int := match s1 with | none => 0 | some t => integerAs ι η t
             let k : Int := match s2 with | none => 0 | some t => integerAs ι η t
-            if k = 0 then 0 else x.tmod k) := by
-  cases b <;> cases s1 <;> cases s2
-  all_goals
-    simp [integerAs_eq_integerD, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
-      LogicBuiltin.signature, symArgs, SortSlot.viewSort, SortSlot.resolve,
-      alignTo_integer, Observation.default, Observation.integerD, Observation.sort]
-  all_goals
-    split <;> simp_all [Observation.integerD, Int.tdiv_zero, Int.tmod_zero]
+            if k = 0 then 0 else x.tmod k
+        | .listAt | .listSlice => 0) := by
+  rcases hb with rfl | rfl
+  · cases s1 <;> cases s2
+    all_goals
+      simp [integerAs_eq_integerD, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+        LogicBuiltin.signature, symArgs, SortSlot.viewSort, SortSlot.resolve,
+        alignTo_integer, Observation.default, Observation.integerD, Observation.sort]
+    all_goals split <;> simp_all [Observation.integerD, Int.tdiv_zero, Int.tmod_zero]
+  · cases s1 <;> cases s2
+    all_goals
+      simp [integerAs_eq_integerD, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+        LogicBuiltin.signature, symArgs, SortSlot.viewSort, SortSlot.resolve,
+        alignTo_integer, Observation.default, Observation.integerD, Observation.sort]
+    all_goals split <;> simp_all [Observation.integerD, Int.tdiv_zero, Int.tmod_zero]
 
 private theorem termBind?_image (i : Nat) (u t : Term) :
     termBind? (image i u) t = some (replaceTerm i u t) := by
@@ -182,21 +190,21 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
         | defined name | param index => cases hp
         | builtin b =>
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
-            obtain ⟨hsig, hargs⟩ := hp
+            obtain ⟨hb, hsig, hargs⟩ := hp
             cases args with
-            | nil => cases hargs
+            | nil => simp at hargs
             | cons x xs =>
                 cases x with
-                | none => cases hargs
+                | none => simp at hargs
                 | some a =>
                     cases xs with
-                    | nil => cases hargs
+                    | nil => simp at hargs
                     | cons y ys =>
                         cases y with
-                        | none => cases hargs
+                        | none => simp at hargs
                         | some c =>
                             cases ys with
-                            | cons _ _ => cases hargs
+                            | cons _ _ => simp at hargs
                             | nil =>
                                 simp only [Bool.and_eq_true] at hargs
                                 obtain ⟨ha, hc⟩ := hargs
@@ -262,9 +270,11 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
                                   rw [termBind_app, hright_bind]
                                 rw [termBind_app, hreplace]
                                 simp only [termBind_app, bindSlots, slotBind]
-                                cases b <;>
-                                  simp [integerAs_app_builtin_slots, hleft_a, hleft_c,
-                                    hright_slot_a, hright_slot_c, aeq, ceq]
+                                rcases hb with rfl | rfl
+                                · simp [integerAs_app_builtin_slots .intDiv (Or.inl rfl),
+                                    hleft_a, hleft_c, hright_slot_a, hright_slot_c, aeq, ceq]
+                                · simp [integerAs_app_builtin_slots .intMod (Or.inr rfl),
+                                    hleft_a, hleft_c, hright_slot_a, hright_slot_c, aeq, ceq]
     | _ => cases hp
   termination_by t
 

@@ -76,7 +76,7 @@ def FieldGetter.tel (g : FieldGetter) : Tel := .param "value" g.input (.done g.r
 def FieldGetter.pattern (g : FieldGetter) : Pat :=
   .con g.owner (g.fields.zipIdx.map fun (_,i) => if i=g.position then .var else .wild)
 def FieldGetter.alts (g : FieldGetter) : List Alt := [⟨g.pattern,[0]⟩]
-def FieldGetter.links (g : FieldGetter) : List FieldLink := [⟨0,0,[g.ref],g.measure,[]⟩]
+def FieldGetter.links (g : FieldGetter) : List FieldLink := [⟨0,0,[g.ref],g.measure,[],none,.integer⟩]
 def FieldGetter.body (g : FieldGetter) : Comp := .match (.var 0) [.mk g.alts none (.ret (.var 0))]
 def FieldGetter.row (g : FieldGetter) : StandardContracts.Row :=
   ⟨g.name,g.context,0,g.tel,some g.body,.core,[]⟩

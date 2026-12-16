@@ -26,7 +26,7 @@ local macro "field_simp" : tactic => `(tactic|
    FieldGetter.position,FieldGetter.input,FieldGetter.carrier,FieldGetter.pattern,FieldGetter.result,
    FieldGetter.predicate,FieldGetter.alts,FieldGetter.measure,FieldGetter.ref,FieldGetter.links,
    FieldGetter.row,FieldGetter.name,FieldGetter.field,viewTerm,fieldFacts,FieldLink.predicate,FieldLink.sort,
-   fieldRelation,routeTerm,names,a,C,TypeCtx.valueParam,TypeCtx.kinds,TypeCtx.constraints,TParamDecl.constraints,
+   fieldRelation,routeTerm,receiverTerm,names,a,C,TypeCtx.valueParam,TypeCtx.kinds,TypeCtx.constraints,TParamDecl.constraints,
    Ty.Annotation,Ty.WF,Tel.WF,Ty.WFList,Ty.Sorted,Tel.Sorted,sortedTys,sortedEff,Ty.Declared,Tel.Declared,
    declaredTys,declaredEff,Ty.HasKind,kindsTel,kindsList,kindsEff,NamesWF,Eff.WF,Eff.Canonical,Eff.empty,
    Eff.norm,Ty.NotContCore,Ordinary,Ty.core,Eff.shiftV,Ty.shiftV,shiftVTys,Tel.shiftV,Ctx.extend,bindParams,

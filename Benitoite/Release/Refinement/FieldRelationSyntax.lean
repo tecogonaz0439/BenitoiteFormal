@@ -3,6 +3,14 @@ import Benitoite.Release.Refinement.ClosedEvaluation
 /-! # 欄の観測を結ぶ述語と移送できる原子 -/
 namespace Benitoite.Release.Refinement
 
+/-- リストの要素を取り出す記号の適用。 -/
+def listAtTerm (s : «Sort») (list index : Term) : Term :=
+  .app (.builtin .listAt) (listAtSig s) [some list, some index]
+
+/-- リストの部分を取り出す記号の適用。 -/
+def listSliceTerm (list start stop : Term) : Term :=
+  .app (.builtin .listSlice) listSliceSig [some list, some start, some stop]
+
 /-- 二つの二値の判定が一致することを、既存の論理結合で表す。 -/
 def predicateIff (p q : Pred) : Pred :=
   .or (.and p q) (.and (.not p) (.not q))

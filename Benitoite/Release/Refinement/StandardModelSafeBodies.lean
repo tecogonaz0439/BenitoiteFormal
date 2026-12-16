@@ -575,7 +575,7 @@ local macro "precise_simp" : tactic => `(tactic|
    PreciseGetter.alts,PreciseGetter.measure,PreciseGetter.ref,PreciseGetter.links,
    PreciseGetter.row,checkedIntegerProjection,checkedLengthProjection,checkedLength,
    checkedLengthValues,checkedIndexProjection,checkedIndexValues,checkedIntegerType,checkedLengthType,
-   integerField,lengthField,lengthValues,viewTerm,fieldFacts,FieldLink.predicate,FieldLink.sort,fieldRelation,routeTerm]
+   integerField,lengthField,lengthValues,viewTerm,fieldFacts,FieldLink.predicate,FieldLink.sort,fieldRelation,routeTerm,receiverTerm]
   <;> safe_simp))
 
 private theorem precise_annotation (g : PreciseGetter) :

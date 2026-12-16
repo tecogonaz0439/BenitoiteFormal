@@ -41,31 +41,51 @@ theorem binderPathCheck_complete {route : List FieldRef} {p : Pat} {raw : Nat}
         Nat.add_sub_cancel_left, ih, Bool.true_and]
 
 private def fieldLinkValid (alts : List Alt) (n : Nat) (link : FieldLink) : Bool :=
-  match alts with
-  | [⟨.con c ps, slots⟩] =>
+  match link.listKind, alts with
+  | none, [⟨.con c ps, slots⟩] =>
       decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
         (binderPathCheck link.route (.con c ps) link.raw &&
           (decide (link.route ≠ []) && decide (FieldRelation.Valid link.sort link.constructors link.measure))))
-  | _ => false
+  | _, _ => false
 
 private theorem fieldLinkValid_spec (alts : List Alt) (n : Nat) (link : FieldLink) :
     fieldLinkValid alts n link = true ↔ link.Valid alts n := by
-  constructor
-  · intro h
-    unfold fieldLinkValid at h
-    split at h
-    · rename_i c ps slots
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      exact ⟨⟨.con c ps, slots⟩, rfl, ⟨c, ps, rfl⟩, h.1, h.2.1,
-        binderPathCheck_sound h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
-    · cases h
-  · rintro ⟨alt, rfl, ⟨c, ps, hp⟩, hn, hs, hb, hr, hm⟩
-    cases alt with
-    | mk pat slots =>
-      dsimp only at hp
-      subst pat
-      simp only [fieldLinkValid, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hn, hs, binderPathCheck_complete hb, hr, hm⟩
+  cases hk : link.listKind with
+  | none =>
+    simp only [FieldLink.Valid, hk]
+    constructor
+    · intro h
+      unfold fieldLinkValid at h
+      simp only [hk] at h
+      cases alts with
+      | nil => simp at h
+      | cons alt rest =>
+        cases rest with
+        | cons _ _ => simp at h
+        | nil =>
+          cases alt with
+          | mk pat slots =>
+            cases pat with
+            | con c ps =>
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+              exact ⟨⟨.con c ps, slots⟩, rfl, ⟨c, ps, rfl⟩, h.1, h.2.1,
+                binderPathCheck_sound h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+            | _ => simp at h
+    · rintro ⟨alt, rfl, ⟨c, ps, hp⟩, hn, hs, hb, hr, hm⟩
+      cases alt with
+      | mk pat slots =>
+        change pat = .con c ps at hp
+        subst pat
+        simp only [fieldLinkValid, hk, Bool.and_eq_true, decide_eq_true_eq]
+        exact ⟨hn, hs, binderPathCheck_complete hb, hr, hm⟩
+  | some kind =>
+    simp only [FieldLink.Valid, hk]
+    constructor
+    · intro h
+      unfold fieldLinkValid at h
+      simp [hk] at h
+    · intro h
+      exact False.elim h
 
 /-- 欄の関係はパターンの構文・並べ替え・測度の列を全て照合する。 -/
 def linksValid (alts : List Alt) (n : Nat) (links : List FieldLink) : Bool :=

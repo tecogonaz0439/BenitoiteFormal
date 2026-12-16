@@ -80,6 +80,206 @@ mutual
   termination_by sizeOf ps
 end
 
+private theorem Pat.bindersList_append (ps qs : List Pat) :
+    Pat.bindersList (ps ++ qs) = Pat.bindersList ps + Pat.bindersList qs := by
+  induction ps with
+  | nil => simp [Pat.bindersList]
+  | cons p ps ih => simp [Pat.bindersList, ih, Nat.add_assoc]
+
+private theorem bindersList_take_lt {ps : List Pat} {i : Nat} (hi : ps[i]? = some .var) :
+    Pat.bindersList (ps.take i) < Pat.bindersList ps := by
+  induction ps generalizing i with
+  | nil => simp at hi
+  | cons p ps ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+      subst p
+      simp [Pat.bindersList, Pat.binders]
+      omega
+    | succ i =>
+      simp only [List.getElem?_cons_succ] at hi
+      simp only [List.take_succ_cons, Pat.bindersList]
+      have h := ih hi
+      omega
+
+private theorem matchVal_list_components {before rest after elems ws}
+    (hm : matchVal (.list before rest after) (.list elems) = some ws) :
+    ∃ left right bound,
+      before.length + after.length ≤ elems.length ∧
+      matchList before (elems.take before.length) = some left ∧
+      matchList after (elems.drop (elems.length - after.length)) = some right ∧
+      bound = (match rest with
+        | some .bind => [Val.list ((elems.drop before.length).take
+            (elems.length - (before.length + after.length)))]
+        | _ => []) ∧
+      ws = left ++ bound ++ right := by
+  simp only [matchVal] at hm
+  by_cases hlen : (if rest.isSome then before.length + after.length ≤ elems.length
+      else before.length + after.length = elems.length)
+  · rw [if_pos hlen] at hm
+    cases hl : matchList before (elems.take before.length) with
+    | none => simp [hl] at hm
+    | some left =>
+      cases hr : matchList after (elems.drop (elems.length - after.length)) with
+      | none => simp [hl, hr] at hm
+      | some right =>
+        have hle : before.length + after.length ≤ elems.length := by
+          split at hlen
+          · exact hlen
+          · omega
+        cases rest with
+        | none =>
+          have hm' : some (left ++ [] ++ right) = some ws := by
+            simpa [hl, hr] using hm
+          have hw : ws = left ++ [] ++ right := (Option.some.inj hm').symm
+          exact ⟨left, right, [], hle, rfl, rfl, rfl, hw⟩
+        | some r =>
+          cases r with
+          | skip =>
+            have hm' : some (left ++ [] ++ right) = some ws := by
+              simpa [hl, hr] using hm
+            have hw : ws = left ++ [] ++ right := (Option.some.inj hm').symm
+            exact ⟨left, right, [], hle, rfl, rfl, rfl, hw⟩
+          | bind =>
+            have hm' : some (left ++
+                [Val.list ((elems.drop before.length).take
+                  (elems.length - (before.length + after.length)))] ++ right) = some ws := by
+              simpa [hl, hr] using hm
+            have hw : ws = left ++
+                [Val.list ((elems.drop before.length).take
+                  (elems.length - (before.length + after.length)))] ++ right :=
+              (Option.some.inj hm').symm
+            exact ⟨left, right, [Val.list ((elems.drop before.length).take
+              (elems.length - (before.length + after.length)))], hle, rfl, rfl, rfl, hw⟩
+
+  · rw [if_neg hlen] at hm
+    cases hm
+
+private theorem matchList_var_at {ps vs ws i}
+    (h : matchList ps vs = some ws) (hi : ps[i]? = some .var) :
+    ∃ v, vs[i]? = some v ∧ ws[Pat.bindersList (ps.take i)]? = some v := by
+  induction ps generalizing vs ws i with
+  | nil => simp at hi
+  | cons p ps ih =>
+    cases vs with
+    | nil => simp [matchList] at h
+    | cons v vs =>
+      simp only [matchList] at h
+      cases hp : matchVal p v with
+      | none => simp [hp] at h
+      | some a =>
+        cases hs : matchList ps vs with
+        | none => simp [hp, hs] at h
+        | some b =>
+          simp only [hp, hs] at h
+          change some (a ++ b) = some ws at h
+          have hw : ws = a ++ b := (Option.some.inj h).symm
+          subst ws
+          cases i with
+          | zero =>
+            simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+            subst p
+            have ha : a = [v] := by simpa [matchVal] using hp.symm
+            refine ⟨v, rfl, ?_⟩
+            simp [Pat.bindersList, ha]
+          | succ i =>
+            have hi' : ps[i]? = some .var := by simpa using hi
+            obtain ⟨w, hvs, hwb⟩ := ih hs hi'
+            refine ⟨w, by simpa using hvs, ?_⟩
+            simp only [List.take_succ_cons, Pat.bindersList]
+            have hlenA : a.length = Pat.binders p := matchVal_binders hp
+            have hidx : Pat.binders p + Pat.bindersList (ps.take i) =
+                a.length + Pat.bindersList (ps.take i) := by rw [hlenA]
+            rw [hidx, List.getElem?_append_right (by omega)]
+            simpa using hwb
+
+private theorem ListLinkKind.matched {kind : ListLinkKind} {before after : List Pat}
+    {rest : Option ListRest} {raw : Nat} {v : Val} {ws : List Val}
+    (hvalid : kind.Valid before rest after raw)
+    (hm : matchVal (.list before rest after) v = some ws) :
+    ∃ w, ws[raw]? = some w ∧ kind.readVal v = some w := by
+  cases v with
+  | list elems =>
+    obtain ⟨left, right, bound, hle, hl, hr, hbound, hws⟩ := matchVal_list_components hm
+    have hleftLen : left.length = Pat.bindersList before := matchList_binders hl
+    have hrightLen : right.length = Pat.bindersList after := matchList_binders hr
+    have hboundLen : bound.length = (rest.map ListRest.binders).getD 0 := by
+      subst hbound
+      cases rest with
+      | none => rfl
+      | some r => cases r <;> rfl
+    cases kind with
+    | element idx =>
+      cases idx with
+      | front i =>
+        simp only [ListLinkKind.Valid] at hvalid
+        obtain ⟨hi, hraw⟩ := hvalid
+        obtain ⟨w, htake, hleftAt⟩ := matchList_var_at hl hi
+        have hiLt : i < before.length := (List.getElem?_eq_some_iff.mp hi).1
+        have htake' : elems[i]? = some w := by
+          rw [List.getElem?_take_of_lt (by simpa using hiLt)] at htake
+          exact htake
+        have hboundLt : Pat.bindersList (before.take i) < left.length := by
+          rw [hleftLen]
+          exact bindersList_take_lt hi
+        have hwsAt : ws[raw]? = some w := by
+          rw [hraw, hws, List.append_assoc]
+          rw [List.getElem?_append_left (by omega)]
+          exact hleftAt
+        have hread : (ListLinkKind.element (.front i)).readVal (.list elems) = some w := by
+          simp [ListLinkKind.readVal, htake']
+        exact ⟨w, hwsAt, hread⟩
+      | back k =>
+        simp only [ListLinkKind.Valid] at hvalid
+        obtain ⟨j, hk, ha, hraw⟩ := hvalid
+        obtain ⟨w, hslice, hrightAt⟩ := matchList_var_at hr ha
+        have hjLt : j < after.length := (List.getElem?_eq_some_iff.mp ha).1
+        have hsliceElems : elems[(elems.length - after.length) + j]? = some w := by
+          rw [List.getElem?_drop] at hslice
+          exact hslice
+        have hlenAfter : after.length ≤ elems.length := by omega
+        have hcond : k ≤ elems.length := by omega
+        have hidx : elems.length - k = (elems.length - after.length) + j := by omega
+        have hindex : raw = (left.length + bound.length) + Pat.bindersList (after.take j) := by
+          rw [hraw, hleftLen, hboundLen]
+        have hwsAt : ws[raw]? = some w := by
+          rw [hws, List.append_assoc, hindex]
+          rw [List.getElem?_append_right (by omega)]
+          have hsub1 : left.length + bound.length + Pat.bindersList (after.take j) -
+              left.length = bound.length + Pat.bindersList (after.take j) := by omega
+          rw [hsub1]
+          rw [List.getElem?_append_right (by omega)]
+          have hsub2 : bound.length + Pat.bindersList (after.take j) - bound.length =
+              Pat.bindersList (after.take j) := by omega
+          rw [hsub2, hrightAt]
+        have hread : (ListLinkKind.element (.back k)).readVal (.list elems) = some w := by
+          simp only [ListLinkKind.readVal, hcond, ↓reduceIte, hidx]
+          exact hsliceElems
+        exact ⟨w, hwsAt, hread⟩
+    | rest b a =>
+      simp only [ListLinkKind.Valid] at hvalid
+      obtain ⟨hb, ha, hrest, hraw, _⟩ := hvalid
+      subst hb
+      subst ha
+      subst hrest
+      have hboundVal : bound = [Val.list ((elems.drop before.length).take
+          (elems.length - (before.length + after.length)))] := hbound
+      have hwsAt : ws[raw]? = some (Val.list ((elems.drop before.length).take
+          (elems.length - (before.length + after.length)))) := by
+        rw [hraw, hws, List.append_assoc, ← hleftLen]
+        rw [List.getElem?_append_right (by omega)]
+        simp only [Nat.sub_self]
+        rw [hboundVal]
+        rfl
+      have hcond : before.length + after.length ≤ elems.length := hle
+      have hread : (ListLinkKind.rest before.length after.length).readVal (.list elems) =
+          some (Val.list ((elems.drop before.length).take
+            (elems.length - (before.length + after.length)))) := by
+        simp [ListLinkKind.readVal, hcond]
+      exact ⟨_, hwsAt, hread⟩
+  | _ => cases hm
+
 theorem selectSlots_total {α : Type} {xs : List α} {slots : List Nat}
     (h : ∀ i ∈ slots, i < xs.length) : ∃ ys, selectSlots xs slots = some ys := by
   induction slots with
@@ -901,15 +1101,25 @@ private theorem selectSlots_at {xs : List Val} {slots : List Nat} {ys : List Val
 /-- slotsによる並べ替え後の束縛と、実行時の欄の経路は同じ値を選ぶ。 -/
 theorem FieldLink.matched {alts n link v ws}
     (valid : FieldLink.Valid alts n link) (hm : firstAlt v alts = some ws) :
-    ∃ w, ws[link.slot]? = some w ∧ readPath v link.route = some w := by
-  obtain ⟨alt,ha,_,_,hslot,hpath,_⟩ := valid
-  subst alts
-  cases hr : matchVal alt.pat v with
-  | none => simp [firstAlt,hr] at hm
-  | some raw =>
-    have hs : selectSlots raw alt.slots = some ws := by simpa [firstAlt,hr] using hm
-    obtain ⟨w,hw,hread⟩ := BinderPath.matched hpath hr
-    exact ⟨w,selectSlots_at hs hslot hw,hread⟩
+    ∃ w, ws[link.slot]? = some w ∧
+      (match link.listKind with
+       | none => readPath v link.route = some w
+       | some kind => kind.readVal v = some w) := by
+  have hvalid := valid
+  unfold FieldLink.Valid at hvalid
+  cases hk : link.listKind with
+  | none =>
+    simp only [hk] at hvalid
+    obtain ⟨alt,ha,_,_,hslot,hpath,_⟩ := hvalid
+    subst alts
+    cases hr : matchVal alt.pat v with
+    | none => simp [firstAlt,hr] at hm
+    | some raw =>
+      have hs : selectSlots raw alt.slots = some ws := by simpa [firstAlt,hr] using hm
+      obtain ⟨w,hw,hread⟩ := BinderPath.matched hpath hr
+      exact ⟨w, selectSlots_at hs hslot hw, by simpa [hk] using hread⟩
+  | some kind =>
+    simp only [hk] at hvalid
 
 private theorem integer_equality_eval {a b : Term} {z : Int}
     (ha : a.observe (fun _ => none) = some (.integer z))

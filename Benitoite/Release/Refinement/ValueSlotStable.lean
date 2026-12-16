@@ -155,7 +155,7 @@ theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u =
         cases f with
         | builtin b =>
             simp only [Bool.and_eq_true, decide_eq_true_eq] at ht
-            obtain ⟨hsig, hargs⟩ := ht
+            obtain ⟨hb, hsig, hargs⟩ := ht
             have hargs' : ∃ a c, args = [some a, some c] ∧
                 integerPosition s j a = true ∧ integerPosition s j c = true := by
               cases args with
@@ -184,10 +184,7 @@ theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u =
             have hpa := integerPosition_replace hij hu ha
             have hpc := integerPosition_replace hij hu hc
             rw [hrep]
-            unfold integerPosition
-            split
-            · rfl
-            · simp [hsig, hpa, hpc]
+            simp [integerPosition, hb, hsig, hpa, hpc]
         | _ => simp at ht
     | _ => cases ht
   termination_by t

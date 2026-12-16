@@ -84,11 +84,15 @@ instance : FromJson UInt32 := ⟨fun j => do
 
 instance : ToJson LogicBuiltin := ⟨fun
   | .intDiv => Json.str "intDiv"
-  | .intMod => Json.str "intMod"⟩
+  | .intMod => Json.str "intMod"
+  | .listAt => Json.str "listAt"
+  | .listSlice => Json.str "listSlice"⟩
 instance : FromJson LogicBuiltin := ⟨fun j => do
   match ← j.getStr? with
   | "intDiv" => pure .intDiv
   | "intMod" => pure .intMod
+  | "listAt" => pure .listAt
+  | "listSlice" => pure .listSlice
   | name => throw s!"unknown logic builtin {name}"⟩
 deriving instance ToJson, FromJson for SortSlot
 

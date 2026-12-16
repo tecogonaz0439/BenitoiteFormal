@@ -252,7 +252,7 @@ private theorem getter_ok (g : Getter) :
       excludedTests, patternTest?, excludedTest?, irrefutableField, accessorAlt,
       accessorPattern, fieldFacts, accessorLink, FieldLink.predicate, FieldLink.sort, accessorRef, accessorMeasure,
       accessorConstructors, accessorBase, box, Ty.shiftV, Ty.sort?,
-      fieldRelation, floatFieldRelation, routeTerm, termBind, termBind?, accessorSort] at member
+      fieldRelation, floatFieldRelation, routeTerm, receiverTerm, termBind, termBind?, accessorSort] at member
     all_goals first | (rcases member with rfl | ⟨_,⟨_,rfl⟩,rfl⟩) | subst member
     all_goals refine ⟨?_, ?_, ?_⟩
     all_goals simp [Getter.declaration, Getter.position, Getter.constructor, Getter.field, box, PathTest.predicate,

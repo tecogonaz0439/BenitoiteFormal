@@ -24,6 +24,10 @@ inductive BuiltinLemma where
   | dataEqConstructedField (ref : FieldRef) (constructors : List ConName)
   /-- 定数の除数による整数の商と余りの関係。第二引数が 0 でない整数の定数のときだけ開く。 -/
   | divMod
+  /-- 部分リストの長さと、その要素と元のリストの要素の関係。 -/
+  | listSliceLength
+  | listAtSlice (sort : «Sort») (constructors : List ConName)
+  | listSliceWhole
   deriving DecidableEq
 
 structure PreparedLeaf where

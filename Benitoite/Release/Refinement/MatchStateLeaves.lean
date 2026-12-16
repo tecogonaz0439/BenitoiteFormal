@@ -128,29 +128,39 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
     intro p hp
     obtain ⟨link,hl,rfl⟩ := List.mem_map.mp hp
     obtain ⟨w,hslot,hread⟩ := MatchFacts.FieldLink.matched (valid link hl) hm
-    have envslot : (cap.extendMany ws).env (δ.length-1-link.slot) = w := by
-      rw [←hlen]
-      exact capture_slot cap hslot
-    have hfield := hw _ (List.mem_map.mpr ⟨link,hl,rfl⟩)
-    obtain ⟨_,_,_,_,_,_,_,hvalid⟩ := valid link hl
-    have hsorts := fieldRelation_sorted hvalid hfield.sorted
-    have hvar := hsorts.1
-    obtain ⟨a,ha,has⟩ := hvar.2
-    obtain ⟨tw,htw,_⟩ := hb.substOk.observations _ a link.sort ha has
-    change ((cap.extendMany ws).env (δ.length-1-link.slot)).toTerm? = some tw at htw
-    rw [envslot] at htw
-    have heq : predBind (valEnv (cap.extendMany ws).env).values (link.predicate δ.length t) =
-        fieldRelation link.sort link.constructors link.measure tw
-          (routeTerm (termBind (valEnv cap.env).values t) link.route) := by
-      simp only [FieldLink.predicate,fieldRelation_bind,routeTerm_bind]
-      rw [←hlen,capture_lift_term]
-      simp only [termBind_var,valEnv,hlen,envslot,htw,Option.getD_some]
-    have hwc := hfield.map hb.substOk.observations hb.substOk.references hb.substOk.declaration
-    rw [heq] at hwc ⊢
-    have hclosed := fieldRelation_sorted hvalid hwc.sorted
-    exact MatchFacts.field_relation_entails hread (by rw [root]; rfl) ⟨v, root⟩ htw
-      hclosed.1 hclosed.2 hwc.sorted
-
+    have hlinkValid := valid link hl
+    unfold FieldLink.Valid at hlinkValid
+    cases hk : link.listKind with
+    | some kind =>
+      simp only [hk] at hlinkValid
+    | none =>
+      simp only [hk] at hread hlinkValid
+      have envslot : (cap.extendMany ws).env (δ.length-1-link.slot) = w := by
+        rw [←hlen]
+        exact capture_slot cap hslot
+      have hfield := hw _ (List.mem_map.mpr ⟨link,hl,rfl⟩)
+      simp only [FieldLink.predicate, hk, receiverTerm] at hfield
+      obtain ⟨_,_,_,_,_,_,_,hvalid⟩ := hlinkValid
+      have hsorts := fieldRelation_sorted hvalid hfield.sorted
+      have hvar := hsorts.1
+      obtain ⟨a,ha,has⟩ := hvar.2
+      obtain ⟨tw,htw,_⟩ := hb.substOk.observations _ a link.sort ha has
+      change ((cap.extendMany ws).env (δ.length-1-link.slot)).toTerm? = some tw at htw
+      rw [envslot] at htw
+      have heq : predBind (valEnv (cap.extendMany ws).env).values
+          (fieldRelation link.sort link.constructors link.measure
+            (.var (δ.length - 1 - link.slot))
+            (routeTerm (termBind (fun i => some (.var (δ.length + i))) t) link.route)) =
+          fieldRelation link.sort link.constructors link.measure tw
+            (routeTerm (termBind (valEnv cap.env).values t) link.route) := by
+        rw [fieldRelation_bind, routeTerm_bind, ←hlen, capture_lift_term]
+        simp only [termBind_var,valEnv,hlen,envslot,htw,Option.getD_some]
+      have hwc := hfield.map hb.substOk.observations hb.substOk.references hb.substOk.declaration
+      simp only [FieldLink.predicate, hk, receiverTerm] at ⊢
+      rw [heq] at hwc ⊢
+      have hclosed := fieldRelation_sorted hvalid hwc.sorted
+      exact MatchFacts.field_relation_entails hread (by rw [root]; rfl) ⟨v, root⟩ htw
+        hclosed.1 hclosed.2 hwc.sorted
 
 
 private theorem prefix_tail {v arms n arm} (h : MatchPrefix v (arm :: arms) (n+1)) :

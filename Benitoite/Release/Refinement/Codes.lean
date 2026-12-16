@@ -332,6 +332,8 @@ instance : NatCode LogicBuiltin where
   encode
     | .intDiv => natPair 0 0
     | .intMod => natPair 1 0
+    | .listAt => natPair 2 0
+    | .listSlice => natPair 3 0
   injective := by
     intro a b h
     cases a <;> cases b <;> simp [natPair_eq_iff] at h ⊢

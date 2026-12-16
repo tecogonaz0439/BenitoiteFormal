@@ -34,6 +34,31 @@ def divModPredicate (k : Int) (a : Term) : Pred :=
       (.and (.lt a (.integer 0))
         (.and (.le (.neg (.integer limit)) r) (.le r (.integer 0)))))
 
+/-- 置換で変数の像が無いときも、引数のスロットに既定の 0 を渡すための項。 -/
+def stableInteger (t : Term) : Term := .add t (.integer 0)
+
+/-- 部分リストの長さが区間の幅に等しい。 -/
+def listSliceLengthPredicate (x a b : Term) : Pred :=
+  implies
+    (.and (.le (.integer 0) a) (.and (.le a b) (.le b (.measure .listLength x))))
+    (.eq (.measure .listLength (listSliceTerm x (stableInteger a) (stableInteger b)))
+      (.add b (.neg a)))
+
+/-- 部分リストの要素が元のリストの対応する要素と要素の sort の関係を持つ。 -/
+def listAtSlicePredicate (sort : «Sort») (cs : List ConName) (x a b i : Term) : Pred :=
+  implies
+    (.and (.le (.integer 0) a)
+      (.and (.le a b)
+        (.and (.le b (.measure .listLength x))
+          (.and (.le (.integer 0) i) (.lt i (.add b (.neg a)))))))
+    (fieldRelation sort cs none
+      (listAtTerm sort (listSliceTerm x (stableInteger a) (stableInteger b)) (stableInteger i))
+      (listAtTerm sort x (.add a i)))
+
+/-- 全体の部分リストは元のリストと観測の構造が等しい。 -/
+def listSliceWholePredicate (x : Term) : Pred :=
+  .obsEq .list (listSliceTerm x (.integer 0) (.measure .listLength x)) x
+
 def scalarOrder (s : «Sort») (r : ScalarRule) (a b c : Term) : Pred :=
   match r with
   | .eqSymm => implies (.compare s .eq a b) (.compare s .eq b a)
@@ -212,6 +237,43 @@ def measuredCandidates (a b : Term) : List Pred :=
     measures.map fun m => .eq (.measure m a) (.measure m b)
   else []
 
+/-- リストの丸ごとの部分と同じスロットの値の項の組を読む。 -/
+def listSliceShapeData : Term → Term → Option (List (Option Term) × List (Option Term) × Int × Int)
+  | .listValue mid, .app (.builtin .listSlice) sig
+      [some (.listValue root), some (.integer lo),
+       some (.add (.measure .listLength (.listValue root2)) (.neg (.integer hi)))] =>
+      if decide (sig = listSliceSig) && slotsEq root root2 &&
+          decide (0 ≤ lo) && decide (0 ≤ hi) &&
+          decide (lo + hi ≤ (root.length : Int)) &&
+          slotsEq mid ((root.drop lo.toNat).take (root.length - lo.toNat - hi.toNat)) then
+        some (root, mid, lo, hi)
+      else none
+  | _, _ => none
+
+theorem listSliceShapeData_spec {a b root mid lo hi}
+    (h : listSliceShapeData a b = some (root, mid, lo, hi)) :
+    a = .listValue mid ∧
+    b = Term.app (.builtin .listSlice) listSliceSig
+      [some (.listValue root), some (.integer lo),
+       some (.add (.measure .listLength (.listValue root)) (.neg (.integer hi)))] ∧
+    mid = (root.drop lo.toNat).take (root.length - lo.toNat - hi.toNat) ∧
+    0 ≤ lo ∧ 0 ≤ hi ∧ lo + hi ≤ (root.length : Int) := by
+  unfold listSliceShapeData at h
+  split at h
+  · split at h
+    · rename_i a' b' mid' sig' root' lo' root2' hi' hcond
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      obtain ⟨⟨⟨⟨⟨hsig, hroot⟩, hlo⟩, hhi⟩, hbound⟩, hmid⟩ := hcond
+      have hreq : root' = root2' := (slotsEq_spec _ _).mp hroot
+      subst hreq
+      refine ⟨rfl, ?_, ?_, hlo, hhi, hbound⟩
+      · simp [hsig]
+      · exact (slotsEq_spec _ _).mp hmid
+    · simp at h
+  · simp at h
+
 /-- 引数は実際の項だけを持ち、規則番号を項として符号化しない。 -/
 def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   match lemma, arguments with
@@ -253,10 +315,13 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   | .dataEqRefl, [a] => [.dataEq a a]
   | .dataEqChain, _ => []
   | .dataEqClosed, [a, b] =>
-      if decide (a.Closed ∧ b.Closed) && a.noApp && b.noApp &&
+      (if decide (a.Closed ∧ b.Closed) && a.noApp && b.noApp &&
           observationEq (dataSeeG SymbolModel.empty (fun _ => none) a)
             (dataSeeG SymbolModel.empty (fun _ => none) b) then
-        [.dataEq a b] else []
+        [.dataEq a b] else []) ++
+      (match listSliceShapeData a b with
+       | some _ => [.obsEq .list a b]
+       | none => [])
   | .dataEqFieldCongr r cs, [a, b] =>
       [implies (.dataEq a b) (fieldRelation r.result cs none (.field r a) (.field r b))]
   | .dataEqConstructedField r cs, [.dataValue c xs, a] =>
@@ -267,6 +332,11 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
       | _ => []
   | .divMod, [a, .integer k] =>
       if k ≠ 0 then [divModPredicate k a] else []
+  | .listSliceLength, [x, a, b] => [listSliceLengthPredicate x a b]
+  | .listAtSlice sort cs, [x, a, b, i] =>
+      if decide (FieldRelation.Valid sort cs none) then
+        [listAtSlicePredicate sort cs x a b i] else []
+  | .listSliceWhole, [x] => [listSliceWholePredicate x]
   | _, _ => []
 
 end BuiltinSchema

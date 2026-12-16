@@ -21,7 +21,7 @@ def accessorAlt (c : ConName) (cd : ConDecl) (k : Nat) : Alt :=
 
 /-- 取り出しの関数の照合で、束縛した欄を引数の欄の観測へ結ぶ事実。 -/
 def accessorLink (c : ConName) (cd : ConDecl) (k : Nat) (cs : List ConName := []) : FieldLink :=
-  ⟨0, 0, [accessorRef c cd k], accessorMeasure cd k, cs⟩
+  ⟨0, 0, [accessorRef c cd k], accessorMeasure cd k, cs, none, .integer⟩
 
 /-- 構成子の欄を取り出す関数を脱糖が生成するための条件。署名の宣言・形成と、欄のパターンの型と網羅性を持つ。
 観測できる欄では、照合の経路の事実と欄の関係の事実の形成も求める。 -/
@@ -339,7 +339,8 @@ theorem accessorDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd 
             ((liftRef 1 (accessorPred c cd k cs)).open (.var 0)) := by
           refine .hyp (List.mem_append_right _ (List.mem_append_left _ ?_))
           simp [fieldFacts, FieldLink.predicate, FieldLink.sort, accessorLink, accessorPred,
-            accessorRef, routeTerm, liftRef, Pred.open, fieldRelation_bind, termBind, termBind?]
+            accessorRef, routeTerm, receiverTerm, liftRef, Pred.open, fieldRelation_bind,
+            termBind, termBind?]
         have hretEq' : (accessorDecl c cd k cs).ret = .refined (accessorBase cd k) (accessorPred c cd k cs) := hretEq
         simp only [hretEq', shiftV_refined, Option.map_some,
           List.map_nil, List.append_nil]

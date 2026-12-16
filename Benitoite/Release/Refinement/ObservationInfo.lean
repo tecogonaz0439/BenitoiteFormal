@@ -83,6 +83,195 @@ private theorem optionInfo_integer_inv {a : Int} {y : Option Observation}
     cases h with
     | refl => rfl
 
+private theorem SlotsInfoLE_refl (xs : List (Option Observation)) : Observation.SlotsInfoLE xs xs := by
+  induction xs with
+  | nil => exact .nil
+  | cons x xs ih =>
+    cases x with
+    | none => exact .cons (.none _) ih
+    | some o => exact .cons (.some (.refl o)) ih
+
+private theorem optionInfo_list_inv {xs : List (Option Observation)} {y : Option Observation}
+    (h : Observation.OptionInfoLE (Option.some (Observation.listValue xs)) y) :
+    ∃ ys, y = Option.some (Observation.listValue ys) ∧ Observation.SlotsInfoLE xs ys := by
+  cases h with
+  | some h =>
+    cases h with
+    | refl => exact ⟨xs, rfl, SlotsInfoLE_refl xs⟩
+    | list h => exact ⟨_, rfl, h⟩
+
+private theorem filterTarget_infoLE {a b : Observation} (h : Observation.InfoLE a b)
+    {o : Observation} (ha : Observation.filterTarget (some a) = some o) :
+    ∃ o', Observation.filterTarget (some b) = some o' ∧ Observation.InfoLE o o' := by
+  cases h with
+  | refl => exact ⟨o, ha, .refl o⟩
+  | list hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .list hsl⟩
+  | map hk hv =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .map hk hv⟩
+  | set hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .set hsl⟩
+  | data hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .data hsl⟩
+
+private theorem SlotsInfoLE_drop {xs ys : List (Option Observation)} (h : Observation.SlotsInfoLE xs ys) (n : Nat) :
+    Observation.SlotsInfoLE (xs.drop n) (ys.drop n) := by
+  induction n generalizing xs ys with
+  | zero => simpa using h
+  | succ n ih =>
+    cases h with
+    | nil => exact .nil
+    | cons hxy htail =>
+      simpa [List.drop_succ_cons] using ih htail
+
+private theorem SlotsInfoLE_take {xs ys : List (Option Observation)} (h : Observation.SlotsInfoLE xs ys) (n : Nat) :
+    Observation.SlotsInfoLE (xs.take n) (ys.take n) := by
+  induction n generalizing xs ys with
+  | zero => exact .nil
+  | succ n ih =>
+    cases h with
+    | nil => exact .nil
+    | cons hxy htail =>
+      simp only [List.take_succ_cons]
+      exact .cons hxy (ih htail)
+
+private theorem SlotsInfoLE_lookup {xs ys : List (Option Observation)} (h : Observation.SlotsInfoLE xs ys) (i : Nat)
+    {x : Observation} (hx : xs[i]? = some (some x)) :
+    ∃ y, ys[i]? = some (some y) ∧ Observation.InfoLE x y := by
+  have hg := h.get i
+  cases hy : ys[i]? with
+  | none => simp [hx, hy] at hg
+  | some y =>
+    simp only [hx, hy] at hg
+    cases y with
+    | none => cases hg
+    | some y =>
+      cases hg with
+      | some hxy => exact ⟨y, rfl, hxy⟩
+
+private theorem eval_listAt_infoLE {vals vals' : List (Option Observation)} {o : Observation}
+    (h : Observation.SlotsInfoLE vals vals')
+    (he : LogicBuiltin.eval .listAt vals = some o) :
+    ∃ o', LogicBuiltin.eval .listAt vals' = some o' ∧ Observation.InfoLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases hs2 with
+      | nil =>
+        cases v1 with
+        | none => simp [LogicBuiltin.eval] at he
+        | some o1 =>
+          cases o1 with
+          | listValue xs =>
+            obtain ⟨ys, hv1', hxs⟩ := optionInfo_list_inv h1
+            subst v1'
+            cases v2 with
+            | none => simp [LogicBuiltin.eval] at he
+            | some o2 =>
+              cases o2 with
+              | integer i =>
+                have hv2' := optionInfo_integer_inv h2
+                subst v2'
+                simp only [LogicBuiltin.eval] at he
+                split at he
+                · rename_i hbound
+                  cases hx : xs[i.toNat]? with
+                  | none => simp [hx, Observation.filterTarget] at he
+                  | some slot =>
+                    cases slot with
+                    | none => simp [hx, Observation.filterTarget] at he
+                    | some ox =>
+                      have hfilt : Observation.filterTarget (some ox) = some o := by
+                        simpa [hx] using he
+                      obtain ⟨oy, hy, hle⟩ := SlotsInfoLE_lookup hxs i.toNat hx
+                      obtain ⟨o', hf', hle'⟩ := filterTarget_infoLE hle hfilt
+                      have hlen := hxs.length
+                      have hbound' : (0 : Int) ≤ i ∧ i < (ys.length : Int) := by
+                        constructor
+                        · exact hbound.1
+                        · have hc : (ys.length : Int) = (xs.length : Int) := by
+                            exact_mod_cast hlen.symm
+                          omega
+                      refine ⟨o', ?_, hle'⟩
+                      simp only [LogicBuiltin.eval]
+                      rw [if_pos hbound']
+                      simpa [hy] using hf'
+                · simp at he
+              | _ => simp [LogicBuiltin.eval] at he
+          | _ => simp [LogicBuiltin.eval] at he
+      | cons _ _ => simp [LogicBuiltin.eval] at he
+
+private theorem eval_listSlice_infoLE {vals vals' : List (Option Observation)} {o : Observation}
+    (h : Observation.SlotsInfoLE vals vals')
+    (he : LogicBuiltin.eval .listSlice vals = some o) :
+    ∃ o', LogicBuiltin.eval .listSlice vals' = some o' ∧ Observation.InfoLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases hs2 with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v3 v3' rest3 rest3' h3 hs3 =>
+        cases hs3 with
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | listValue xs =>
+              obtain ⟨ys, hv1', hxs⟩ := optionInfo_list_inv h1
+              subst v1'
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer a =>
+                  have hv2' := optionInfo_integer_inv h2
+                  subst v2'
+                  cases v3 with
+                  | none => simp [LogicBuiltin.eval] at he
+                  | some o3 =>
+                    cases o3 with
+                    | integer b =>
+                      have hv3' := optionInfo_integer_inv h3
+                      subst v3'
+                      simp only [LogicBuiltin.eval] at he
+                      split at he
+                      · rename_i hbound
+                        simp only [Option.some.injEq] at he
+                        subst o
+                        have hlen := hxs.length
+                        have hbound' : (0 : Int) ≤ a ∧ a ≤ b ∧ b ≤ (ys.length : Int) := by
+                          refine ⟨hbound.1, hbound.2.1, ?_⟩
+                          have hc : (ys.length : Int) = (xs.length : Int) := by
+                            exact_mod_cast hlen.symm
+                          omega
+                        have hsl : Observation.SlotsInfoLE
+                            ((xs.drop a.toNat).take (b - a).toNat)
+                            ((ys.drop a.toNat).take (b - a).toNat) :=
+                          SlotsInfoLE_take (SlotsInfoLE_drop hxs a.toNat) (b - a).toNat
+                        refine ⟨_, ?_, .list hsl⟩
+                        simp only [LogicBuiltin.eval]
+                        rw [if_pos hbound']
+                      · simp at he
+                    | _ => simp [LogicBuiltin.eval] at he
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+
 /-- 組込みの論理関数は、引数のスロットの情報の順序を保つ。 -/
 theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
     {vals vals' : List (Option Observation)} (h : Observation.SlotsInfoLE vals vals')
@@ -156,14 +345,19 @@ theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
                 | _ => simp [LogicBuiltin.eval] at he
             | _ => simp [LogicBuiltin.eval] at he
 
-/-- 組込みの論理関数が値を返すときの引数の形と結果。 -/
-theorem LogicBuiltin.eval_success_form {b : LogicBuiltin}
+  | listAt => exact eval_listAt_infoLE h he
+  | listSlice => exact eval_listSlice_infoLE h he
+
+/-- 組込みの論理関数が値を返すときの、引数の形。 -/
+theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
     {vals : List (Option Observation)} {o : Observation}
     (he : b.eval vals = some o) :
-    ∃ a k : Int, vals = [some (.integer a), some (.integer k)] ∧
-      (match b with
-       | .intDiv => o = .integer (a.tdiv k)
-       | .intMod => o = .integer (a.tmod k)) := by
+    match b with
+    | .intDiv | .intMod => ∃ a k : Int, vals = [some (.integer a), some (.integer k)]
+    | .listAt => ∃ xs : List (Option Observation), ∃ i : Int,
+        vals = [some (.listValue xs), some (.integer i)]
+    | .listSlice => ∃ xs : List (Option Observation), ∃ a b : Int,
+        vals = [some (.listValue xs), some (.integer a), some (.integer b)] := by
   cases b with
   | intDiv =>
     cases vals with
@@ -188,7 +382,7 @@ theorem LogicBuiltin.eval_success_form {b : LogicBuiltin}
                   by_cases hk : k = 0
                   · simp [LogicBuiltin.eval, hk] at he
                   · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
-                    exact ⟨a, k, rfl, he.symm⟩
+                    exact ⟨a, k, rfl⟩
                 | _ => simp [LogicBuiltin.eval] at he
             | _ => simp [LogicBuiltin.eval] at he
   | intMod =>
@@ -214,9 +408,98 @@ theorem LogicBuiltin.eval_success_form {b : LogicBuiltin}
                   by_cases hk : k = 0
                   · simp [LogicBuiltin.eval, hk] at he
                   · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
-                    exact ⟨a, k, rfl, he.symm⟩
+                    exact ⟨a, k, rfl⟩
                 | _ => simp [LogicBuiltin.eval] at he
             | _ => simp [LogicBuiltin.eval] at he
+  | listAt =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | nil => simp [LogicBuiltin.eval] at he
+      | cons v2 rest2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | listValue xs =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer i =>
+                  simp only [LogicBuiltin.eval] at he
+                  split at he
+                  · exact ⟨xs, i, rfl⟩
+                  · simp at he
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+  | listSlice =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | nil => simp [LogicBuiltin.eval] at he
+      | cons v2 rest2 =>
+        cases rest2 with
+        | nil => simp [LogicBuiltin.eval] at he
+        | cons v3 rest3 =>
+          cases rest3 with
+          | cons _ _ => simp [LogicBuiltin.eval] at he
+          | nil =>
+            cases v1 with
+            | none => simp [LogicBuiltin.eval] at he
+            | some o1 =>
+              cases o1 with
+              | listValue xs =>
+                cases v2 with
+                | none => simp [LogicBuiltin.eval] at he
+                | some o2 =>
+                  cases o2 with
+                  | integer a =>
+                    cases v3 with
+                    | none => simp [LogicBuiltin.eval] at he
+                    | some o3 =>
+                      cases o3 with
+                      | integer b =>
+                        simp only [LogicBuiltin.eval] at he
+                        split at he
+                        · exact ⟨xs, a, b, rfl⟩
+                        · simp at he
+                      | _ => simp [LogicBuiltin.eval] at he
+                  | _ => simp [LogicBuiltin.eval] at he
+              | _ => simp [LogicBuiltin.eval] at he
+
+theorem LogicBuiltin.eval_args_no_target {b : LogicBuiltin}
+    {vals : List (Option Observation)} {o : Observation}
+    (he : b.eval vals = some o) :
+    ∀ v ∈ vals, ∀ x, v = some x → ∀ k, x.sort ≠ .target k := by
+  have hs := eval_args_shape he
+  cases b with
+  | intDiv =>
+    rcases hs with ⟨a, k, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl | rfl <;> (cases hx; simp [Observation.sort])
+  | intMod =>
+    rcases hs with ⟨a, k, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl | rfl <;> (cases hx; simp [Observation.sort])
+  | listAt =>
+    rcases hs with ⟨xs, i, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl | rfl <;> (cases hx; simp [Observation.sort])
+  | listSlice =>
+    rcases hs with ⟨xs, a, b, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl | rfl | rfl <;> (cases hx; simp [Observation.sort])
+
 mutual
   theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}
       (hc : o.keyCode? = some code) : p.keyCode? = some code := by

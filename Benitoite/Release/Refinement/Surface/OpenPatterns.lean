@@ -196,6 +196,110 @@ theorem Observation.PatternSlotsLE.get {xs ys} (h : PatternSlotsLE xs ys) (i : N
     | zero => exact h
     | succ i => exact hs.get i
 
+private theorem PatternSlotsLE_refl (xs : List (Option Observation)) :
+    Observation.PatternSlotsLE xs xs := by
+  induction xs with
+  | nil => exact .nil
+  | cons x xs ih =>
+    cases x with
+    | none => exact .cons (.none _) ih
+    | some o => exact .cons (.some (.refl o)) ih
+
+private theorem PatternSlotsLE_drop {xs ys : List (Option Observation)}
+    (h : Observation.PatternSlotsLE xs ys) (n : Nat) :
+    Observation.PatternSlotsLE (xs.drop n) (ys.drop n) := by
+  induction n generalizing xs ys with
+  | zero => simpa using h
+  | succ n ih =>
+    cases h with
+    | nil => exact .nil
+    | cons hxy htail =>
+      simpa [List.drop_succ_cons] using ih htail
+
+private theorem PatternSlotsLE_take {xs ys : List (Option Observation)}
+    (h : Observation.PatternSlotsLE xs ys) (n : Nat) :
+    Observation.PatternSlotsLE (xs.take n) (ys.take n) := by
+  induction n generalizing xs ys with
+  | zero => exact .nil
+  | succ n ih =>
+    cases h with
+    | nil => exact .nil
+    | cons hxy htail =>
+      simp only [List.take_succ_cons]
+      exact .cons hxy (ih htail)
+
+private theorem PatternSlotsLE_lookup {xs ys : List (Option Observation)}
+    (h : Observation.PatternSlotsLE xs ys) (i : Nat) {x : Observation}
+    (hx : xs[i]? = some (some x)) :
+    (∃ y, ys[i]? = some (some y) ∧ Observation.PatternLE x y) ∨
+      (∃ bs t, x = .targetValue bs t ∧ ¬ t.WF) := by
+  have hg := h.get i
+  cases hy : ys[i]? with
+  | none =>
+    simp only [hx, hy] at hg
+  | some y =>
+    simp only [hx, hy] at hg
+    cases y with
+    | none =>
+      cases hg with
+      | junk hj => exact Or.inr ⟨_, _, rfl, hj⟩
+    | some y =>
+      cases hg with
+      | some hxy => exact Or.inl ⟨y, rfl, hxy⟩
+      | junk hj => exact Or.inr ⟨_, _, rfl, hj⟩
+
+private theorem patternLE_list_inv {xs : List (Option Observation)} {out : Observation}
+    (h : Observation.PatternLE (.listValue xs) out) :
+    ∃ ys, out = .listValue ys ∧ Observation.PatternSlotsLE xs ys := by
+  cases h with
+  | refl => exact ⟨xs, rfl, PatternSlotsLE_refl xs⟩
+  | list hsl => exact ⟨_, rfl, hsl⟩
+
+private theorem patternOption_list_inv {xs : List (Option Observation)}
+    {out : Option Observation}
+    (h : Observation.PatternOptionLE (some (.listValue xs)) out) :
+    ∃ ys, out = some (.listValue ys) ∧ Observation.PatternSlotsLE xs ys := by
+  cases h with
+  | some h =>
+    obtain ⟨ys, rfl, hsl⟩ := patternLE_list_inv h
+    exact ⟨ys, rfl, hsl⟩
+
+private theorem filterTarget_patternLE {a b : Observation} (h : Observation.PatternLE a b)
+    {o : Observation} (ha : Observation.filterTarget (some a) = some o) :
+    ∃ o', Observation.filterTarget (some b) = some o' ∧ Observation.PatternLE o o' := by
+  cases h with
+  | refl => exact ⟨o, ha, .refl o⟩
+  | list hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .list hsl⟩
+  | map hk hv =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .map hk hv⟩
+  | set hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .set hsl⟩
+  | data hsl =>
+    simp only [Observation.filterTarget] at ha ⊢
+    cases ha
+    exact ⟨_, rfl, .data hsl⟩
+
+private theorem pattern_scalar_inv {o : Observation} {out : Option Observation}
+    (h : Observation.PatternOptionLE (some o) out) (ht : ∀ k, o.sort ≠ .target k) :
+    ∃ p, out = some p ∧ Observation.PatternLE o p := by
+  cases h with
+  | some h => exact ⟨_, rfl, h⟩
+  | junk => exact (ht _ rfl).elim
+
+private theorem pattern_target_inv {bs t out}
+    (h : Observation.PatternOptionLE (some (.targetValue bs t)) out) (hw : t.WF) :
+    out = some (.targetValue bs t) := by
+  cases h with
+  | some h => cases h; rfl
+  | junk hj => exact (hj hw).elim
+
 mutual
   theorem Observation.PatternLE.keyCode {o p} (h : PatternLE o p) {code}
       (hc : o.keyCode? = some code) : p.keyCode? = some code := by
@@ -444,6 +548,194 @@ private theorem patternOption_integer_inv {a : Int} {y : Option Observation}
     cases h with
     | refl => rfl
 
+private theorem eval_listAt_patternLE {vals vals' : List (Option Observation)} {o : Observation}
+    (h : Observation.PatternSlotsLE vals vals')
+    (he : LogicBuiltin.eval .listAt vals = some o) :
+    ∃ o', LogicBuiltin.eval .listAt vals' = some o' ∧ Observation.PatternLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases hs2 with
+      | nil =>
+        cases v1 with
+        | none => simp [LogicBuiltin.eval] at he
+        | some o1 =>
+          cases o1 with
+          | listValue xs =>
+            obtain ⟨ys, hv1', hxs⟩ := patternOption_list_inv h1
+            subst v1'
+            cases v2 with
+            | none => simp [LogicBuiltin.eval] at he
+            | some o2 =>
+              cases o2 with
+              | integer i =>
+                obtain hv2' := patternOption_integer_inv h2
+                subst v2'
+                simp only [LogicBuiltin.eval] at he
+                split at he
+                · rename_i hbound
+                  cases hx : xs[i.toNat]? with
+                  | none => simp [hx, Observation.filterTarget] at he
+                  | some slot =>
+                    cases slot with
+                    | none => simp [hx, Observation.filterTarget] at he
+                    | some ox =>
+                      have hfilt : Observation.filterTarget (some ox) = some o := by
+                        simpa [hx] using he
+                      rcases PatternSlotsLE_lookup hxs i.toNat hx with hlook | hbad
+                      · obtain ⟨oy, hy, hle⟩ := hlook
+                        obtain ⟨o', hf', hle'⟩ := filterTarget_patternLE hle hfilt
+                        have hlen := hxs.length
+                        have hbound' : (0 : Int) ≤ i ∧ i < (ys.length : Int) := by
+                          constructor
+                          · exact hbound.1
+                          · have hc : (ys.length : Int) = (xs.length : Int) := by
+                              exact_mod_cast hlen.symm
+                            omega
+                        refine ⟨o', ?_, hle'⟩
+                        simp only [LogicBuiltin.eval]
+                        rw [if_pos hbound']
+                        simpa [hy] using hf'
+                      · obtain ⟨bs, t, hox, hnon⟩ := hbad
+                        rw [hox] at hfilt
+                        simp [Observation.filterTarget, hnon] at hfilt
+                · simp at he
+              | _ => simp [LogicBuiltin.eval] at he
+          | _ => simp [LogicBuiltin.eval] at he
+      | cons _ _ => simp [LogicBuiltin.eval] at he
+
+private theorem eval_listSlice_patternLE {vals vals' : List (Option Observation)} {o : Observation}
+    (h : Observation.PatternSlotsLE vals vals')
+    (he : LogicBuiltin.eval .listSlice vals = some o) :
+    ∃ o', LogicBuiltin.eval .listSlice vals' = some o' ∧ Observation.PatternLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases hs2 with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v3 v3' rest3 rest3' h3 hs3 =>
+        cases hs3 with
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | listValue xs =>
+              obtain ⟨ys, hv1', hxs⟩ := patternOption_list_inv h1
+              subst v1'
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer a =>
+                  obtain hv2' := patternOption_integer_inv h2
+                  subst v2'
+                  cases v3 with
+                  | none => simp [LogicBuiltin.eval] at he
+                  | some o3 =>
+                    cases o3 with
+                    | integer b =>
+                      obtain hv3' := patternOption_integer_inv h3
+                      subst v3'
+                      simp only [LogicBuiltin.eval] at he
+                      split at he
+                      · rename_i hbound
+                        simp only [Option.some.injEq] at he
+                        subst o
+                        have hlen := hxs.length
+                        have hbound' : (0 : Int) ≤ a ∧ a ≤ b ∧ b ≤ (ys.length : Int) := by
+                          refine ⟨hbound.1, hbound.2.1, ?_⟩
+                          have hc : (ys.length : Int) = (xs.length : Int) := by
+                            exact_mod_cast hlen.symm
+                          omega
+                        have hsl : Observation.PatternSlotsLE
+                            ((xs.drop a.toNat).take (b - a).toNat)
+                            ((ys.drop a.toNat).take (b - a).toNat) :=
+                          PatternSlotsLE_take (PatternSlotsLE_drop hxs a.toNat) (b - a).toNat
+                        refine ⟨_, ?_, .list hsl⟩
+                        simp only [LogicBuiltin.eval]
+                        rw [if_pos hbound']
+                      · simp at he
+                    | _ => simp [LogicBuiltin.eval] at he
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+private theorem LogicBuiltin.eval_patternLE {b : LogicBuiltin}
+    {vals vals' : List (Option Observation)} {o : Observation}
+    (h : Observation.PatternSlotsLE vals vals') (he : b.eval vals = some o) :
+    ∃ o', b.eval vals' = some o' ∧ Observation.PatternLE o o' := by
+  cases b with
+  | listAt => exact eval_listAt_patternLE h he
+  | listSlice => exact eval_listSlice_patternLE h he
+  | intDiv =>
+    cases h with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v1 v1' rest rest' h1 hs =>
+      cases hs with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v2 v2' rest2 rest2' h2 hs2 =>
+        cases hs2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    have h1e := patternOption_integer_inv h1
+                    have h2e := patternOption_integer_inv h2
+                    subst v1'; subst v2'
+                    have ho : o = .integer (a.tdiv k) := he.symm
+                    subst ho
+                    exact ⟨.integer (a.tdiv k), by simp [LogicBuiltin.eval, hk], .refl _⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+  | intMod =>
+    cases h with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v1 v1' rest rest' h1 hs =>
+      cases hs with
+      | nil => simp [LogicBuiltin.eval] at he
+      | @cons v2 v2' rest2 rest2' h2 hs2 =>
+        cases hs2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | integer a =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | integer k =>
+                  by_cases hk : k = 0
+                  · simp [LogicBuiltin.eval, hk] at he
+                  · simp only [LogicBuiltin.eval, hk, if_false, Option.some.injEq] at he
+                    have h1e := patternOption_integer_inv h1
+                    have h2e := patternOption_integer_inv h2
+                    subst v1'; subst v2'
+                    have ho : o = .integer (a.tmod k) := he.symm
+                    subst ho
+                    exact ⟨.integer (a.tmod k), by simp [LogicBuiltin.eval, hk], .refl _⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+
 mutual
   theorem Term.patternObserve_mono (t : Term) (η ξ : ObservationEnvModel)
       (h : ObservationEnvModel.PatternLE η ξ) :
@@ -506,24 +798,26 @@ mutual
                 simp [observeApp, hcall, heval]
                 exact .none _
               | some eo =>
-                obtain ⟨a, k, hvals, _⟩ := LogicBuiltin.eval_success_form heval
-                subst hvals
-                have hall : ∀ v ∈ ([some (.integer a), some (.integer k)] : List (Option Observation)),
-                    ∃ n : Int, v = some (.integer n) := by
-                  intro v hv
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-                  rcases hv with rfl | rfl <;> exact ⟨_, rfl⟩
-                have hargs_eq := observeAppArgs_pattern_eq arguments args η ξ h _ hcall hall
+                have hnon := LogicBuiltin.eval_args_no_target heval
+                obtain ⟨vals', hargs, hle⟩ :=
+                  observeAppArgs_pattern_mono arguments args η ξ h vals hcall hnon
+                obtain ⟨eo', heval', hle_eo⟩ := LogicBuiltin.eval_patternLE hle heval
                 have hη : observeApp η (SymbolRef.builtin b)
                     (SymbolSig.mk arguments (.fixed s) resultData) args =
                     some (if eo.sort = s then eo else Observation.default s) := by
                   simp [observeApp, hcall, heval]
                 have hξ : observeApp ξ (SymbolRef.builtin b)
                     (SymbolSig.mk arguments (.fixed s) resultData) args =
-                    some (if eo.sort = s then eo else Observation.default s) := by
-                  simp [observeApp, hargs_eq, heval]
+                    some (if eo'.sort = s then eo' else Observation.default s) := by
+                  simp [observeApp, hargs, heval']
                 rw [hη, hξ]
-                exact .some (.refl _)
+                refine .some ?_
+                have hsort : eo.sort = eo'.sort := hle_eo.sort
+                by_cases hs : eo.sort = s
+                · have hs' : eo'.sort = s := hsort.symm.trans hs
+                  simpa [hs, hs'] using hle_eo
+                · have hs' : eo'.sort ≠ s := fun hh => hs (hsort.trans hh)
+                  simpa [hs, hs'] using (Observation.PatternLE.refl (Observation.default s))
     | _ => exact .some (.refl _)
   theorem patternObserveSlots_mono (xs : List (Option Term)) (η ξ : ObservationEnvModel)
       (h : ObservationEnvModel.PatternLE η ξ) :
@@ -534,92 +828,80 @@ mutual
       cases x with
       | none => exact .cons (.none _) (patternObserveSlots_mono xs η ξ h)
       | some t => exact .cons (t.patternObserve_mono η ξ h) (patternObserveSlots_mono xs η ξ h)
-  theorem observeAppArgs_pattern_eq (ss : List SortSlot) (xs : List (Option Term))
+  theorem observeAppArgs_pattern_mono (ss : List SortSlot) (xs : List (Option Term))
       (η ξ : ObservationEnvModel) (h : ObservationEnvModel.PatternLE η ξ) :
       ∀ vals, observeAppArgs η ss xs = some vals →
-        (∀ v ∈ vals, ∃ n : Int, v = some (.integer n)) →
-        observeAppArgs ξ ss xs = some vals := by
+        (∀ v ∈ vals, ∀ o, v = some o → ∀ k, o.sort ≠ .target k) →
+        ∃ vals', observeAppArgs ξ ss xs = some vals' ∧ Observation.PatternSlotsLE vals vals' := by
     cases xs with
     | nil =>
-      intro vals hv _
+      intro vals hv hnon
       simp only [observeAppArgs, Option.some.injEq] at hv
       subst hv
-      simp [observeAppArgs]
+      exact ⟨[], rfl, .nil⟩
     | cons x xs =>
       cases x with
       | none =>
-        intro vals hv hall
+        intro vals hv hnon
         cases hcall : observeAppArgs η ss.tail xs with
         | none => simp [observeAppArgs, hcall] at hv
         | some rest =>
           simp [observeAppArgs, hcall] at hv
           have hvals : vals = none :: rest := hv.symm
           subst hvals
-          obtain ⟨n, hn⟩ := hall none (by simp)
-          cases hn
+          have hnon' : ∀ v ∈ rest, ∀ o, v = some o → ∀ k, o.sort ≠ .target k :=
+            fun v hv o ho k => hnon v (by simp [hv]) o ho k
+          obtain ⟨rest', hrec, hle⟩ :=
+            observeAppArgs_pattern_mono ss.tail xs η ξ h rest hcall hnon'
+          refine ⟨none :: rest', ?_, .cons (.none _) hle⟩
+          simp [observeAppArgs, hrec]
       | some t =>
-        intro vals hv hall
+        intro vals hv hnon
         cases hto : t.observe η with
         | none => simp [observeAppArgs, hto] at hv
         | some ob =>
-          cases hview : ss.head?.bind SortSlot.viewSort with
-          | none =>
-            cases hcall : observeAppArgs η ss.tail xs with
-            | none => simp [observeAppArgs, hto, hview, hcall] at hv
-            | some rest =>
-              simp [observeAppArgs, hto, hview, hcall] at hv
+          cases hcall : observeAppArgs η ss.tail xs with
+          | none => simp [observeAppArgs, hto, hcall] at hv
+          | some rest =>
+            cases hview : ss.head?.bind SortSlot.viewSort with
+            | none =>
+              simp [observeAppArgs, hto, hcall, hview] at hv
               have hvals : vals = some ob :: rest := hv.symm
               subst hvals
-              obtain ⟨n, hn⟩ := hall (some ob) (by simp)
-              have hob : ob = .integer n := by simpa using hn
-              subst hob
-              have hmono := t.patternObserve_mono η ξ h
-              rw [hto] at hmono
-              have hξ : t.observe ξ = some (.integer n) := patternOption_integer_inv hmono
-              have hrest : ∀ v ∈ rest, ∃ m : Int, v = some (.integer m) := by
-                intro v hv'
-                exact hall v (by simp [hv'])
-              have hrec := observeAppArgs_pattern_eq ss.tail xs η ξ h rest hcall hrest
-              simp [observeAppArgs, hξ, hview, hrec, Observation.sort]
-          | some s =>
-            by_cases hs : ob.sort = s
-            · cases hcall : observeAppArgs η ss.tail xs with
-              | none => simp [observeAppArgs, hto, hview, hs, hcall] at hv
-              | some rest =>
-                simp [observeAppArgs, hto, hview, hs, hcall] at hv
+              obtain ⟨p, hp, hple⟩ :=
+                pattern_scalar_inv (by
+                  have hm := t.patternObserve_mono η ξ h
+                  rw [hto] at hm
+                  exact hm)
+                  (hnon (some ob) (by simp) ob rfl)
+              have hrest : ∀ v ∈ rest, ∀ o, v = some o → ∀ k, o.sort ≠ .target k :=
+                fun v hv o ho k => hnon v (by simp [hv]) o ho k
+              obtain ⟨rest', hrec, hle⟩ :=
+                observeAppArgs_pattern_mono ss.tail xs η ξ h rest hcall hrest
+              refine ⟨some p :: rest', ?_, .cons (.some hple) hle⟩
+              simp [observeAppArgs, hp, hview, hrec]
+            | some s =>
+              by_cases hs : ob.sort = s
+              · simp [observeAppArgs, hto, hcall, hview, hs] at hv
                 have hvals : vals = some ob :: rest := hv.symm
                 subst hvals
-                obtain ⟨n, hn⟩ := hall (some ob) (by simp)
-                have hob : ob = .integer n := by simpa using hn
-                subst hob
-                have hs_int : s = .integer := by simpa [Observation.sort] using hs.symm
-                subst hs_int
-                have hmono := t.patternObserve_mono η ξ h
-                rw [hto] at hmono
-                have hξ : t.observe ξ = some (.integer n) := patternOption_integer_inv hmono
-                have hrest : ∀ v ∈ rest, ∃ m : Int, v = some (.integer m) := by
-                  intro v hv'
-                  exact hall v (by simp [hv'])
-                have hrec := observeAppArgs_pattern_eq ss.tail xs η ξ h rest hcall hrest
-                simp [observeAppArgs, hξ, hview, hrec, Observation.sort]
-            · simp [observeAppArgs, hto, hview, hs] at hv
+                obtain ⟨p, hp, hple⟩ :=
+                  pattern_scalar_inv (by
+                    have hm := t.patternObserve_mono η ξ h
+                    rw [hto] at hm
+                    exact hm)
+                    (hnon (some ob) (by simp) ob rfl)
+                have hrest : ∀ v ∈ rest, ∀ o, v = some o → ∀ k, o.sort ≠ .target k :=
+                  fun v hv o ho k => hnon v (by simp [hv]) o ho k
+                obtain ⟨rest', hrec, hle⟩ :=
+                  observeAppArgs_pattern_mono ss.tail xs η ξ h rest hcall hrest
+                have hs' : p.sort = s := hple.sort.symm.trans hs
+                refine ⟨some p :: rest', ?_, .cons (.some hple) hle⟩
+                simp [observeAppArgs, hp, hview, hs', hrec]
+              · simp [observeAppArgs, hto, hview, hs] at hv
 
 end
 
-
-private theorem pattern_scalar_inv {o : Observation} {out : Option Observation}
-    (h : Observation.PatternOptionLE (some o) out) (ht : ∀ k, o.sort ≠ .target k) :
-    ∃ p, out = some p ∧ Observation.PatternLE o p := by
-  cases h with
-  | some h => exact ⟨_, rfl, h⟩
-  | junk => exact (ht _ rfl).elim
-
-private theorem pattern_target_inv {bs t out}
-    (h : Observation.PatternOptionLE (some (.targetValue bs t)) out) (hw : t.WF) :
-    out = some (.targetValue bs t) := by
-  cases h with
-  | some h => cases h; rfl
-  | junk hj => exact (hj hw).elim
 
 /-- readyなら、広げた環境でもreadyで、二つの環境のモデルの射影はそれぞれ部分の観測より情報が多く、
 二つの部分の観測は `PatternLE` で並ぶ。スカラーの sort では等号、data では構成子の名前の等しさを与える。 -/

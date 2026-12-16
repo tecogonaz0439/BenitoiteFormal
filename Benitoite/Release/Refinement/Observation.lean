@@ -187,6 +187,11 @@ def Observation.alignTo : Option «Sort» → Option Observation → Option Obse
   | some s, some o => some (if o.sort = s then o else Observation.default s)
   | some s, none => some (Observation.default s)
 
+/-- 観測が整形式でない範囲の対象なら、適用の値を返さない。 -/
+def Observation.filterTarget : Option Observation → Option Observation
+  | some o@(.targetValue _ t) => if t.WF then some o else none
+  | o => o
+
 /-- 記号の引数の見方で値をそろえる sort。整数・`Character`・`Boolean`・`String`・`Unit`・data・list・map・set
 はその sort へそろえ、`Decimal`・浮動小数・`Bytes`・範囲の対象・型変数・観測の無い型は観測をそのまま渡す。 -/
 def SortSlot.viewSort : SortSlot → Option «Sort»
@@ -202,6 +207,14 @@ def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Op
       if k = 0 then none else some (.integer (a.tdiv k))
   | .intMod, [some (.integer a), some (.integer k)] =>
       if k = 0 then none else some (.integer (a.tmod k))
+  | .listAt, [some (.listValue xs), some (.integer i)] =>
+      if 0 ≤ i ∧ i < (xs.length : Int) then
+        Observation.filterTarget (xs[i.toNat]?).join
+      else none
+  | .listSlice, [some (.listValue xs), some (.integer a), some (.integer b)] =>
+      if 0 ≤ a ∧ a ≤ b ∧ b ≤ (xs.length : Int) then
+        some (.listValue ((xs.drop a.toNat).take (b - a).toNat))
+      else none
   | _, _ => none
 
 /-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。 -/

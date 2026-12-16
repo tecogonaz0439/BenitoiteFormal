@@ -9,7 +9,7 @@ soundness」）。新しい演算は、記号の表（`SymbolRef`）・葉の表
 
 - `SortSlot` は署名の各位置の sort である。型変数の位置は番号で区別し、型の代入が書き換える位置を決める。
 - `ErasedTy` は篩と効果を消した型で、計算できる等しさを持ち、`Term` の中に置ける。
-- `LogicBuiltin` は組込みの論理関数の行である。整数の `div`・`mod` の二行を持つ。
+- `LogicBuiltin` は組込みの論理関数の行である。整数の `div`・`mod` とリストの要素・部分の二行を持つ。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -72,17 +72,36 @@ instance (sig : SymbolSig) : Decidable sig.WellFormed := by
 inductive LogicBuiltin where
   | intDiv
   | intMod
+  | listAt
+  | listSlice
   deriving DecidableEq
 
-/-- 行ごとの署名。 -/
+/-- リストの要素を取り出す記号の署名。結果の sort は要素の型の sort を写す。 -/
+def listAtSig (s : «Sort») : SymbolSig :=
+  { arguments := [.fixed .list, .fixed .integer], result := .fixed s, resultData := none }
+
+/-- リストの部分を取り出す記号の署名。 -/
+def listSliceSig : SymbolSig :=
+  { arguments := [.fixed .list, .fixed .integer, .fixed .integer],
+    result := .fixed .list, resultData := none }
+
+/-- 行ごとの署名。`listAt` の結果の sort は出現ごとに選ぶので、ここでは整数を既定にする。 -/
 def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .intDiv | .intMod =>
       { arguments := [.fixed .integer, .fixed .integer],
         result := .fixed .integer, resultData := none }
+  | .listAt => listAtSig .integer
+  | .listSlice => listSliceSig
 
-/-- 行ごとの署名の形。 -/
+/-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であることだけを確かめる。 -/
 def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
-  decide (sig = b.signature)
+  match b with
+  | .intDiv | .intMod => decide (sig = b.signature)
+  | .listAt =>
+      decide (sig.arguments = [.fixed .list, .fixed .integer]) &&
+      (decide (sig.resultData = none) &&
+        match sig.result with | .fixed _ => true | _ => false)
+  | .listSlice => decide (sig = listSliceSig)
 
 /-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/
 inductive SymbolRef where
