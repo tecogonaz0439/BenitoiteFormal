@@ -48,10 +48,13 @@ def FieldGetter.field : FieldGetter → String
 /-- 合成表の鍵（旧核の取得の鍵）。 -/
 def FieldGetter.name (g : FieldGetter) : String := g.owner ++ "." ++ g.field
 
-/-- 列の欄は長さで観測する。 -/
-def FieldGetter.measure : FieldGetter → Option Measure
-  | .lengthValues | .indexValues => some .listLength
-  | _ => none
+/-- 欄の結果の sort。列の欄は長さの等式と観測の等号で観測する。 -/
+def FieldGetter.sort : FieldGetter → «Sort»
+  | .lengthValues | .indexValues => .list
+  | _ => .integer
+
+/-- 欄の link の測度は使わない（列の欄は `fieldRelation` の list の行を使う）。 -/
+def FieldGetter.measure : FieldGetter → Option Measure := fun _ => none
 
 /-- 記録型の型引数。 -/
 def FieldGetter.args : FieldGetter → List Ty
@@ -62,13 +65,11 @@ def FieldGetter.args : FieldGetter → List Ty
 def FieldGetter.input (g : FieldGetter) : Ty := .data g.owner g.args
 def FieldGetter.carrier (g : FieldGetter) : Ty := g.fields.getD g.position (.base .unit)
 def FieldGetter.ref (g : FieldGetter) : FieldRef :=
-  ⟨g.owner,g.owner,g.position,if g.measure.isSome then .list else .integer⟩
+  ⟨g.owner,g.owner,g.position,g.sort⟩
 
 /-- 結果と、引数（番号 1）の欄の観測との関係。 -/
 def FieldGetter.predicate (g : FieldGetter) : Pred :=
-  match g.measure with
-  | some m => .eq (.measure m (.var 0)) (.measure m (.field g.ref (.var 1)))
-  | none => .eq (.var 0) (.field g.ref (.var 1))
+  fieldRelation g.sort [] none (.var 0) (.field g.ref (.var 1))
 
 def FieldGetter.result (g : FieldGetter) : Ty := .refined g.carrier g.predicate
 def FieldGetter.tel (g : FieldGetter) : Tel := .param "value" g.input (.done g.result Eff.empty)

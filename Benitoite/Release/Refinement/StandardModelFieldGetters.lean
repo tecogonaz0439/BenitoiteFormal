@@ -24,7 +24,7 @@ variable {externals : List (ExternalKey × ExternalDecl)}
 local macro "field_simp" : tactic => `(tactic|
  (simp_all [FieldGetter.tel,FieldGetter.context,FieldGetter.owner,FieldGetter.fields,FieldGetter.args,
    FieldGetter.position,FieldGetter.input,FieldGetter.carrier,FieldGetter.pattern,FieldGetter.result,
-   FieldGetter.predicate,FieldGetter.alts,FieldGetter.measure,FieldGetter.ref,FieldGetter.links,
+   FieldGetter.predicate,FieldGetter.alts,FieldGetter.measure,FieldGetter.sort,FieldGetter.ref,FieldGetter.links,
    FieldGetter.row,FieldGetter.name,FieldGetter.field,viewTerm,fieldFacts,FieldLink.predicate,FieldLink.sort,
    fieldRelation,routeTerm,receiverTerm,names,a,C,TypeCtx.valueParam,TypeCtx.kinds,TypeCtx.constraints,TParamDecl.constraints,
    Ty.Annotation,Ty.WF,Tel.WF,Ty.WFList,Ty.Sorted,Tel.Sorted,sortedTys,sortedEff,Ty.Declared,Tel.Declared,

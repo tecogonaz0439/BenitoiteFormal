@@ -240,7 +240,7 @@ theorem fieldGetter_scoped (ρ : String → String) (g : StandardSafe.FieldGette
     StandardSafe.FieldGetter.tel, StandardSafe.FieldGetter.context, StandardSafe.FieldGetter.owner,
     StandardSafe.FieldGetter.input, StandardSafe.FieldGetter.args, StandardSafe.FieldGetter.result,
     StandardSafe.FieldGetter.carrier, StandardSafe.FieldGetter.predicate, StandardSafe.FieldGetter.measure,
-    StandardSafe.FieldGetter.ref, StandardSafe.names]) <;> scoped_simp
+    StandardSafe.FieldGetter.sort, StandardSafe.FieldGetter.ref, fieldRelation, StandardSafe.names]) <;> scoped_simp
 
 /-- 合成プログラムの全130本体は、依存列の行・範囲と本体の深さの条件を満たす。 -/
 theorem body_scoped (body : Body) : BodyScoped body.definition := by
