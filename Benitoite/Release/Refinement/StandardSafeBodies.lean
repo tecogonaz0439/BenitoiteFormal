@@ -609,7 +609,7 @@ def PreciseGetter.measure : PreciseGetter → Option Measure
  | .indexValue => none
  | .indexValues => some .listLength
 def PreciseGetter.ref (g : PreciseGetter) : FieldRef := ⟨g.owner,g.owner,g.position,if g.measure.isSome then .list else .integer⟩
-def PreciseGetter.links (g : PreciseGetter) : List FieldLink := [⟨0,0,[g.ref],g.measure,[],none,.integer⟩]
+def PreciseGetter.links (g : PreciseGetter) : List FieldLink := [⟨0,0,[g.ref],g.measure,[],none,.integer,none⟩]
 def PreciseGetter.body (g : PreciseGetter) : Comp := .match (.var 0) [.mk g.alts none (.ret (.var 0))]
 def PreciseGetter.row (g : PreciseGetter) : StandardContracts.Row := ⟨"Range." ++ (match g with
  | .minimum => "minimum"

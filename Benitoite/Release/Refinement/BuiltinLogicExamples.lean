@@ -62,7 +62,7 @@ def samples : List (List Pred × PreparedLeaf) :=
    ([], ⟨floatClass .binary32 .positiveInfinity (.var 0) (.var 1),.floatCompareClass,[.var 0,.var 1],[]⟩),
    ([], ⟨divModPredicate 2 (.var 0),.divMod,[.var 0,.integer 2],[]⟩),
    ([], ⟨listSliceLengthPredicate (.var 0) (.var 1) (.var 2),.listSliceLength,[.var 0,.var 1,.var 2],[]⟩),
-   ([], ⟨listAtSlicePredicate .integer [] (.var 0) (.var 1) (.var 2) (.var 3),.listAtSlice .integer [],[.var 0,.var 1,.var 2,.var 3],[]⟩),
+   ([], ⟨listAtSlicePredicate none .integer [] (.var 0) (.var 1) (.var 2) (.var 3),.listAtSlice .integer [] none,[.var 0,.var 1,.var 2,.var 3],[]⟩),
    ([], ⟨listSliceWholePredicate (.var 0),.listSliceWhole,[.var 0],[]⟩)]
 
 theorem registered_samples : samples.length = 16 ∧

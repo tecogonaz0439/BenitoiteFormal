@@ -50,6 +50,41 @@ def bindingReflLogicCertificate (s : «Sort») (cs : List ConName) (u : Term)
     (actions : List StepAccounting.Action) : LogicCertificate :=
   { certificate := bindingReflCertificate s cs u, actions := actions }
 
+/-- 演算子の被演算子が定数整数の式なら、その値。整数の商・余りと同じ範囲で計算する。 -/
+def constantInt? : Expr → Option Int
+  | .paren e => constantInt? e
+  | .binary op _ lhs rhs => do
+      let x ← constantInt? lhs
+      let y ← constantInt? rhs
+      let lo : Int := -170141183460469231731687303715884105728
+      let hi : Int := 170141183460469231731687303715884105727
+      let inRange (v : Int) := lo ≤ v && v ≤ hi
+      match op with
+      | .add => let v := x + y; if inRange v then some v else none
+      | .sub => let v := x - y; if inRange v then some v else none
+      | .mul =>
+          if x = 0 || y = 0 then some 0
+          else
+            let v := x * y
+            if inRange v then some v else none
+      | .intDiv =>
+          if y = 0 || y = lo || (x = lo && y = -1) then none
+          else if inRange (x.tdiv y) then some (x.tdiv y) else none
+      | .mod =>
+          if y = 0 || y = lo || (x = lo && y = -1) then none
+          else if inRange (x.tmod y) then some (x.tmod y) else none
+      | _ => none
+  | e => (e.valueOf?.bind fun v => match v with
+      | .const (.integer n) => some n.toInt
+      | .const (.integer8 n) => some n
+      | .const (.integer16 n) => some n
+      | .const (.integer32 n) => some n
+      | .const (.unsignedInteger16 n) => some n
+      | .const (.unsignedInteger32 n) => some n
+      | .const (.unsignedInteger64 n) => some n
+      | .const (.byte n) => some (Int.ofNat n)
+      | _ => none)
+
 /-- 入れ子で導入した関係を既存の正規形の比較で一層へ移す。 -/
 def bindingNormCertificate (a : Ty) (p : Pred) : LeCertificate :=
   .convert (.refined a p) (Ty.refineNorm a p)

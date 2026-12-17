@@ -760,8 +760,21 @@ mutual
             let (sg, _, hg) ← headInfo q rows C Γ path (.primName b ts [] [])
             let sl ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 0) lhs
             let sr ← inferExprFuel fuel q certs rows Δ C Γ Φ R .other (child path 1) rhs
-            let (sl, left) := bindValue .related q certs Γ Φ (child path 0) lhs sl
-            let (sr, right) := bindValue .related q certs Γ Φ (child path 1) rhs sr
+            let (sl, left0) := bindValue .related q certs Γ Φ (child path 0) lhs sl
+            let (sr, right0) := bindValue .related q certs Γ Φ (child path 1) rhs sr
+            let constOperand (pos : Nat) (o : BinOp) (e : Expr) (s : Synth) (bound : Option Term) : Synth × Option Term :=
+              match bound, o, CheckValueBinding.constantInt? e with
+              | none, .intDiv, some k =>
+                  let u := Term.integer k
+                  let t := Ty.refined s.type.core (.eq (.var 0) (termBind (fun i => some (.var (i+1))) u))
+                  (coerceExpr q certs Γ Φ (child path pos) e s t s.effect, some u)
+              | none, .mod, some k =>
+                  let u := Term.integer k
+                  let t := Ty.refined s.type.core (.eq (.var 0) (termBind (fun i => some (.var (i+1))) u))
+                  (coerceExpr q certs Γ Φ (child path pos) e s t s.effect, some u)
+              | _, _, _ => (s, bound)
+            let (sl, left) := constOperand 0 op lhs sl left0
+            let (sr, right) := constOperand 1 op rhs sr right0
             let types := [sl.type,sr.type]
             let env := bindParams Γ types; let facts := liftMany 2 Φ
             let (r, ec, gs) ← valTelInfo q certs C Γ 2 env facts (firstArgumentsPath! path) [.var 1,.var 0] (Tel.shiftV 2 0 sg)
@@ -769,7 +782,12 @@ mutual
             let (result,resultCert) := closeCallResult q certs env facts path 2 types terms r
             let ef := effectUnion q sl.effect (effectUnion q sr.effect (outerEffect 2 ec))
             let base := node result ef .E_Binary {types := [r],typeLists := [types],effects := [ec],arguments := [gs],heads := [hg],subtypes := [resultCert]} [(coerceExpr q certs Γ Φ (child path 0) lhs sl sl.type ef).guide,(coerceExpr q certs Γ Φ (child path 1) rhs sr sr.type ef).guide]
-            pure {base with exprAs := some fun target allowed => Guide.node .E_Binary {types := [r],typeLists := [types],effects := [ec],arguments := [gs],heads := [hg],subtypes := [inferLe q certs env facts (resultPath! path) 0 r (target.shiftV 2 0)]} [(coerceExpr q certs Γ Φ (child path 0) lhs sl sl.type allowed).guide,(coerceExpr q certs Γ Φ (child path 1) rhs sr sr.type allowed).guide]}
+            let exprCert (target : Ty) :=
+              if certs.closeValues then
+                LeCertificate.trans resultCert
+                  (inferLe q certs env facts (resultPath! path) 0 (result.shiftV 2 0) (target.shiftV 2 0))
+              else inferLe q certs env facts (resultPath! path) 0 r (target.shiftV 2 0)
+            pure {base with exprAs := some fun target allowed => Guide.node .E_Binary {types := [r],typeLists := [types],effects := [ec],arguments := [gs],heads := [hg],subtypes := [exprCert target]} [(coerceExpr q certs Γ Φ (child path 0) lhs sl sl.type allowed).guide,(coerceExpr q certs Γ Φ (child path 1) rhs sr sr.type allowed).guide]}
       | .neg t e =>
           if certs.bindingMode == .ordinary || !certs.operatorRelations then do
 

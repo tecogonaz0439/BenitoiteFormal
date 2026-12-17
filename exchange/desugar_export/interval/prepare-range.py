@@ -11,8 +11,8 @@ DIRECTORY = Path(__file__).resolve().parent
 
 def prepare(source):
     corpus = json.loads((source / "corpus.json").read_text())
-    if corpus["version"] != 25:
-        raise ValueError("Range input requires corpus version 25")
+    if corpus["version"] != 26:
+        raise ValueError("Range input requires corpus version 26")
     metadata = json.loads((source / "range-bindings.json").read_text())
     bindings = {i["name"]: i for i in metadata["inputs"]}
     definitions = {}

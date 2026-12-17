@@ -539,8 +539,9 @@ private def listAtSlotResult (ι : SymbolModel) (η : ObservationEnvModel) (sort
       | none => Observation.default sort
   | _, _ => Observation.default sort
 
-private theorem interpret_listAt_slots (sort : «Sort») (sx si : Option Term) :
-    (Term.app (.builtin .listAt) (listAtSig sort) [sx, si]).interpret ι η =
+private theorem interpret_listAt_slots (sort : «Sort») (data : Option (DataName × ErasedTyList))
+    (sx si : Option Term) :
+    (Term.app (.builtin .listAt) (listAtSig sort data) [sx, si]).interpret ι η =
       some (listAtSlotResult ι η sort sx si) := by
   cases sx with
   | none =>
@@ -801,9 +802,10 @@ private theorem listSliceLengthCandidates_sound_at (x a b : Term)
   simp [hcond]
   omega
 
-private theorem listAtSliceCandidates_sound_at (sort : «Sort») (cs : List ConName)
+private theorem listAtSliceCandidates_sound_at (sort : «Sort»)
+    (data : Option (DataName × ErasedTyList)) (cs : List ConName)
     (x a b i : Term) (ν : ObservationEnv) (η : ObservationEnvModel) :
-    (predBind ν (listAtSlicePredicate sort cs x a b i)).interpret ι η = true := by
+    (predBind ν (listAtSlicePredicate data sort cs x a b i)).interpret ι η = true := by
   rw [listAtSlicePredicate]
   apply implies_sound_at ν η
   intro h
@@ -825,24 +827,24 @@ private theorem listAtSliceCandidates_sound_at (sort : «Sort») (cs : List ConN
   -- unfold conclusion
   rw [fieldRelation_bind]
   let inner := termBind ν (listSliceTerm x (stableInteger a) (stableInteger b))
-  let leftTerm := Term.app (.builtin .listAt) (listAtSig sort)
+  let leftTerm := Term.app (.builtin .listAt) (listAtSig sort data)
     [some inner, some (stableInteger (termBind ν i))]
-  let rightTerm := Term.app (.builtin .listAt) (listAtSig sort)
+  let rightTerm := Term.app (.builtin .listAt) (listAtSig sort data)
     [termBind? ν x, some (.add (termBind ν a) (termBind ν i))]
   have hleft_eq : termBind ν (listAtTerm sort
-      (listSliceTerm x (stableInteger a) (stableInteger b)) (stableInteger i)) = leftTerm := by
+      (listSliceTerm x (stableInteger a) (stableInteger b)) (stableInteger i) data) = leftTerm := by
     simp [listAtTerm, leftTerm, inner, termBind_app, bindSlots, slotBind,
       termBind?_listSliceTerm, termBind?_stableInteger]
-  have hright_eq : termBind ν (listAtTerm sort x (.add a i)) = rightTerm := by
+  have hright_eq : termBind ν (listAtTerm sort x (.add a i) data) = rightTerm := by
     simp [listAtTerm, rightTerm, termBind_app, bindSlots, slotBind, termBind?_add]
   rw [hleft_eq, hright_eq]
   have hleft : leftTerm.interpret ι η =
       some (listAtSlotResult ι η sort (some inner) (some (stableInteger (termBind ν i)))) :=
-    interpret_listAt_slots (ι := ι) (η := η) sort (some inner) (some (stableInteger (termBind ν i)))
+    interpret_listAt_slots (ι := ι) (η := η) sort data (some inner) (some (stableInteger (termBind ν i)))
   have hright : rightTerm.interpret ι η =
       some (listAtSlotResult ι η sort (termBind? ν x)
         (some (.add (termBind ν a) (termBind ν i)))) :=
-    interpret_listAt_slots (ι := ι) (η := η) sort (termBind? ν x)
+    interpret_listAt_slots (ι := ι) (η := η) sort data (termBind? ν x)
       (some (.add (termBind ν a) (termBind ν i)))
   have hin : inner.interpret ι η =
       some (listSliceSlotResult ι η (termBind? ν x)
@@ -1281,7 +1283,7 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
   · split at hp
     · simp only [List.mem_singleton] at hp
       subst p
-      exact listAtSliceCandidates_sound_at _ _ _ _ _ _ ν η
+      exact listAtSliceCandidates_sound_at _ _ _ _ _ _ _ ν η
     · simp at hp
   · simp only [List.mem_singleton] at hp
     subst p

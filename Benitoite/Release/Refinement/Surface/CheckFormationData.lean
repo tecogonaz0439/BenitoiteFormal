@@ -292,6 +292,61 @@ theorem fitWith_sound {q P Γ t a r} (ha : a.Support (· ∈ q.atoms))
       · rename_i hf
         exact .rigid hs (fun h' => hf ((obsFlexible_iff a).mpr h'))
 
+def erasedTyFits (q : Input) : ErasedTy → Ty → Bool
+  | .sort s, a => decide (a.HasSort s)
+  | .data d _, a => match (a.normWith q.atoms).core with
+    | .data e _ => decide (d = e)
+    | _ => false
+  | .list _, a => decide (a.HasSort .list)
+  | .map _ _, a => decide (a.HasSort .map)
+  | .set _, a => decide (a.HasSort .set)
+  | .tvar _, _ | .other, _ => true
+
+def erasedTyListFits (q : Input) : ErasedTyList → List Ty → Bool
+  | .nil, [] => true
+  | .cons e es, a :: as => erasedTyFits q e a && erasedTyListFits q es as
+  | _, _ => false
+
+theorem erasedTyFits_sound {q e a} (ha : a.Support (· ∈ q.atoms))
+    (h : erasedTyFits q e a = true) : e.Fits a := by
+  cases e with
+  | sort s =>
+      simp only [erasedTyFits, ErasedTy.Fits] at h ⊢
+      exact of_decide_eq_true h
+  | data d args =>
+      simp only [erasedTyFits, ErasedTy.Fits] at h ⊢
+      split at h
+      · rename_i e' us he
+        have hd : _ = _ := of_decide_eq_true h
+        refine ⟨us, ?_⟩
+        rw [Ty.normWith_eq_norm q.atoms a ha] at he
+        subst hd
+        exact he
+      · cases h
+  | list _ =>
+      simp only [erasedTyFits, ErasedTy.Fits] at h ⊢
+      exact of_decide_eq_true h
+  | map _ _ =>
+      simp only [erasedTyFits, ErasedTy.Fits] at h ⊢
+      exact of_decide_eq_true h
+  | set _ =>
+      simp only [erasedTyFits, ErasedTy.Fits] at h ⊢
+      exact of_decide_eq_true h
+  | tvar _ => trivial
+  | other => trivial
+
+theorem erasedTyListFits_sound {q es ts} (ht : Ty.SupportList (· ∈ q.atoms) ts)
+    (h : erasedTyListFits q es ts = true) : es.Fits ts := by
+  match es, ts with
+  | .nil, [] => simp [ErasedTyList.Fits]
+  | .nil, _ :: _ => simp [erasedTyListFits] at h
+  | .cons _ _, [] => simp [erasedTyListFits] at h
+  | .cons e rest, a :: as =>
+      simp only [erasedTyListFits, ErasedTyList.Fits, Bool.and_eq_true] at h ⊢
+      exact ⟨erasedTyFits_sound ht.1 h.1, erasedTyListFits_sound ht.2 h.2⟩
+termination_by sizeOf es
+decreasing_by simp_wf; omega
+
 mutual
   /-- 有限の案内をそのまま証拠とせず、各変数・構成子・欄・読み替えを検査する。 -/
   def dataCheck (q : Input) (P : Refinement.Program) (Γ : Ctx) (t : Term) : DataHint → Option (DataName × List Ty)
@@ -327,6 +382,12 @@ mutual
     | .widen h ts => match dataCheck q P Γ t h with
       | some (d, as) => if observationArgs q P d as ts then some (d, ts) else none
       | none => none
+    | .app ts => match t with
+      | .app (.builtin .listAt) sig _ =>
+          match sig.resultData with
+          | some (d, ets) => if erasedTyListFits q ets ts then some (d, ts) else none
+          | none => none
+      | _ => none
   /-- 構成子の値の各欄を、欄ごとの案内で宣言の欄型（型引数を代入したもの）に照らす。 -/
   def slotsCheck (q : Input) (P : Refinement.Program) (Γ : Ctx) (ts : List Ty) :
       List (Option Term) → List Ty → List DataHint → Bool
@@ -425,6 +486,30 @@ mutual
           cases h
           exact ⟨.widen (dataCheck_sound hq hΓ hh.1 hr).1 (observationArgs_sound hle), hh.2⟩
         · cases h
+    | .app us =>
+      cases t with
+      | app f sig xs =>
+        cases f with
+        | builtin b =>
+          cases b with
+          | intDiv => simp [dataCheck] at h
+          | intMod => simp [dataCheck] at h
+          | listSlice => simp [dataCheck] at h
+          | listAt =>
+            simp only [dataCheck] at h
+            cases hdata : sig.resultData with
+            | none => simp [hdata] at h
+            | some pair =>
+              obtain ⟨owner, erased⟩ := pair
+              simp only [hdata] at h
+              split at h
+              · rename_i hfits
+                cases h
+                exact ⟨Term.HasData.app hdata (erasedTyListFits_sound hh hfits), hh⟩
+              · cases h
+        | defined _ => simp [dataCheck] at h
+        | param _ => simp [dataCheck] at h
+      | _ => simp [dataCheck] at h
   theorem slotsCheck_sound {q P Γ ts xs as hs} (hq : q.Sound P) (hΓ : CtxSupport q.atoms Γ)
       (hts : Ty.SupportList (· ∈ q.atoms) ts) (hhs : DataHint.SupportAll q.atoms hs)
       (has : ∀ a ∈ as, a.Support (· ∈ q.atoms))

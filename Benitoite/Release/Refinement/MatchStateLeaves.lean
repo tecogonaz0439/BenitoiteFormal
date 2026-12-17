@@ -167,8 +167,7 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
             termBind?_eq_some_of_termBind hcapture (by simp)
           have hfieldU := hfield0
           simp only [FieldLink.predicate, hk, receiverTerm] at hfieldU
-          have hrel' : FieldRelation.Valid link.sort link.constructors none := by
-            simpa using hrel
+          have hrel' : FieldRelation.Valid link.sort link.constructors none := hrel.1
           have hsorts0 := fieldRelation_sorted hrel' hfieldU.sorted
           have hvar := hsorts0.1
           obtain ⟨a,haCtx,has⟩ := hvar.2
@@ -186,11 +185,11 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
             rw [listIndexTerm_bind, hcapture]
           have hrightTerm : termBind (valEnv (cap.extendMany ws).env).values
               (listAtTerm link.sort (receiverTerm δ.length t)
-                (listIndexTerm (receiverTerm δ.length t) idx)) =
+                (listIndexTerm (receiverTerm δ.length t) idx) link.elementData) =
               listAtTerm link.sort (.listValue (Val.toTermSlots elems))
-                (listIndexTerm (.listValue (Val.toTermSlots elems)) idx) :=
+                (listIndexTerm (.listValue (Val.toTermSlots elems)) idx) link.elementData :=
             termBind_listAtTerm_of (valEnv (cap.extendMany ws).env).values
-              link.sort _ _ _ _ hrecSlot hidxSlot
+              link.sort _ _ _ _ hrecSlot hidxSlot link.elementData
           have hleftTerm : termBind (valEnv (cap.extendMany ws).env).values
               (.var (δ.length - 1 - link.slot)) = tw := by
             simp only [termBind_var, valEnv, hlen, envslot, htw, Option.getD_some]
@@ -198,11 +197,11 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
               (FieldLink.predicate δ.length t link) =
               fieldRelation link.sort link.constructors none tw
                 (listAtTerm link.sort (.listValue (Val.toTermSlots elems))
-                  (listIndexTerm (.listValue (Val.toTermSlots elems)) idx)) := by
+                  (listIndexTerm (.listValue (Val.toTermSlots elems)) idx) link.elementData) := by
             rw [show FieldLink.predicate δ.length t link =
                 fieldRelation link.sort link.constructors none (.var (δ.length - 1 - link.slot))
                   (listAtTerm link.sort (receiverTerm δ.length t)
-                    (listIndexTerm (receiverTerm δ.length t) idx)) by
+                    (listIndexTerm (receiverTerm δ.length t) idx) link.elementData) by
               simp [FieldLink.predicate, hk, receiverTerm]]
             rw [fieldRelation_bind, hleftTerm, hrightTerm]
           have hwc := hfield0.map hb.substOk.observations hb.substOk.references
@@ -231,7 +230,8 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
                 | .front ii => ii = i
                 | .back kk => kk = (Val.toTermSlots elems).length - i := by rfl
             exact listAt_relation_entails (slots := Val.toTermSlots elems) (w := w)
-              (idx := .front i) (pos := i) htw hslot hpos hsorts.1 hobs hint hos hnt
+              (data := link.elementData) (idx := .front i) (pos := i)
+              htw hslot hpos hsorts.1 hobs hint hos hnt
               htwNoApp hslotNoApp hrel' hwc.sorted
           | back k =>
             simp only [ListLinkKind.readVal] at hread
@@ -245,8 +245,8 @@ theorem CaptureOk.field_facts {P B Ψ R Γ Φ cap alts δ obs vs v ws links}
                 simp only [Val.toTermSlots_length]
                 omega
               exact listAt_relation_entails (slots := Val.toTermSlots elems) (w := w)
-                (idx := .back k) (pos := elems.length - k) htw hslot hpos hsorts.1 hobs hint
-                hos hnt htwNoApp hslotNoApp hrel' hwc.sorted
+                (data := link.elementData) (idx := .back k) (pos := elems.length - k)
+                htw hslot hpos hsorts.1 hobs hint hos hnt htwNoApp hslotNoApp hrel' hwc.sorted
             · rw [if_neg hklen] at hread
               simp at hread
         | _ => simp [ListLinkKind.readVal] at hread

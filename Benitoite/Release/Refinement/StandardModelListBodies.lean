@@ -812,7 +812,7 @@ private theorem option_paths {P B C Γ a p} (inp : Common P B)
   · cases List.mem_singleton.mp hq
     exact ⟨base.wf,base.sorted,base.declared⟩
 
-private def tailLinks : List FieldLink := [⟨0,0,[someField],some .listLength,[],none,.integer⟩]
+private def tailLinks : List FieldLink := [⟨0,0,[someField],some .listLength,[],none,.integer,none⟩]
 private theorem tail_links : LinksValid (optionAlts true) 1 tailLinks := by
   intro l hl
   cases List.mem_singleton.mp hl

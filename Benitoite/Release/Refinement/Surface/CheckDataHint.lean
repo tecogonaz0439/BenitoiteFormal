@@ -169,6 +169,23 @@ private theorem supportAll_vals (s : List Atom) :
   | h :: hs => ⟨h.property, supportAll_vals s hs⟩
 
 mutual
+  /-- 消した型引数を、型引数の形の条件に写す。 -/
+  private def erasedShape : ErasedTy → Shape
+    | .sort s => .sort s
+    | .data d args => .data d (some (erasedShapes args))
+    | .list _ => .sort .list
+    | .map _ _ => .sort .map
+    | .set _ => .sort .set
+    | .tvar _ | .other => .any
+  termination_by e => sizeOf e
+
+  private def erasedShapes : ErasedTyList → List Shape
+    | .nil => []
+    | .cons e es => erasedShape e :: erasedShapes es
+  termination_by es => sizeOf es
+end
+
+mutual
   /-- 欄の項から読める、型引数への条件。変数は型そのもの、構成子の値は名目と（欄の項から読んだ）型引数、
   ほかは sort である。 -/
   private def termShape (P : Refinement.Program) (Γ : Ctx) : Term → Shape
@@ -178,6 +195,10 @@ mutual
     | .dataValue c slots => match P.cons c with
       | some cd => .data cd.data (some (slotShapes P Γ slots cd.args (List.replicate cd.ntys .any)))
       | none => .any
+    | .app (.builtin .listAt) sig _ =>
+        match sig.resultData with
+        | some (d, ets) => .data d (some (erasedShapes ets))
+        | none => .any
     | t => match termSort? Γ t with
       | some s => .sort s
       | none => .any
@@ -238,6 +259,16 @@ mutual
           (finish q P Γ t owner wants accept h).isSome
         let receiverHint ← inferData q P Γ receiver ref.owner (some needs) acceptReceiver
         finish q P Γ t owner wants accept ⟨.field receiverHint.val, receiverHint.property⟩
+    | .app (.builtin .listAt) sig _ => do
+        let (d, ets) ← sig.resultData
+        if d ≠ owner then none else
+        let shapes := erasedShapes ets
+        let merged ← match wants with
+          | none => some shapes
+          | some wants => mergeList wants shapes
+        let args := fillList merged []
+        let hint : SupportedHint q.atoms := ⟨.app args, fillList_support q.atoms merged []⟩
+        finish q P Γ t owner wants accept hint
     | _ => none
   termination_by structural t
 

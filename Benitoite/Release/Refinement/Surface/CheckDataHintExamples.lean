@@ -24,6 +24,10 @@ private def variableReceiver : Term := .field outerField (.var 0)
 private def boxed : Term := .dataValue "Box.make" [some (.integer 1)]
 private def nested : Term := .dataValue "Nested.make" [some boxed]
 private def environment : Ctx := [some (.data "Nested" [.base .integer])]
+private def listAtBox : Term :=
+  .app (.builtin .listAt)
+    (listAtSig .data (some ("Box", .ofList [.sort .integer])))
+    [some (.var 0), some (.integer 0)]
 
 /-- 変数の既知の型引数と、構成子で消去された型引数の両方から、二段の欄を観測できる。 -/
 theorem nested_fields :
@@ -41,6 +45,9 @@ theorem erased_arguments :
 theorem constructor_source :
     declaredPred input program [] [] none [] (.constructorIs boxed "Box.make") = true := by
   rfl
+
+#guard constructorCheck input program [] [] listAtBox "Box.make" = true
+#guard fieldCheck input program [] [] listAtBox valueField = true
 
 private theorem input_sound : input.Sound program := by
   constructor
@@ -73,3 +80,4 @@ theorem nested_fields_declared :
   | succ i => simp only [environment, List.getElem?_cons_succ, List.getElem?_nil] at h; cases h
 
 end Benitoite.Release.Refinement.Surface.CheckDataHintExamples
+

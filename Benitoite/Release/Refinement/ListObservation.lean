@@ -24,9 +24,9 @@ private theorem eval_listAt_eq {xs : List (Option Observation)} {i : Int} {o : O
   rw [hlook]
   simp [Option.join, filterTarget_some_of_not_target hnt]
 
-private theorem symArgs_listAt (s : «Sort») (ι : SymbolModel) (η : ObservationEnvModel)
-    (sx si : Option Term) :
-    symArgs ι η (listAtSig s).arguments [sx, si] =
+private theorem symArgs_listAt (s : «Sort») (data : Option (DataName × ErasedTyList))
+    (ι : SymbolModel) (η : ObservationEnvModel) (sx si : Option Term) :
+    symArgs ι η (listAtSig s data).arguments [sx, si] =
       [Option.bind sx (fun t => Observation.alignTo (some .list) (t.interpret ι η)),
        Option.bind si (fun t => Observation.alignTo (some .integer) (t.interpret ι η))] := by
   cases sx <;> cases si <;> simp [listAtSig, symArgs, SortSlot.viewSort]
@@ -66,7 +66,7 @@ private theorem listIndexTerm_observe_interpret (slots : List (Option Term))
       simpa using hcast
 
 private theorem listAtTerm_observe_interpret {slots : List (Option Term)} {tw : Term}
-    {s : «Sort»} {idx : ListIndex} {pos : Nat} {o : Observation}
+    {s : «Sort»} (data : Option (DataName × ErasedTyList)) {idx : ListIndex} {pos : Nat} {o : Observation}
     (hslot : slots[pos]? = some (some tw))
     (hpos : match idx with
       | .front i => i = pos
@@ -74,10 +74,10 @@ private theorem listAtTerm_observe_interpret {slots : List (Option Term)} {tw : 
     (hobs : tw.observe (fun _ => none) = some o)
     (hint : ∀ ι : SymbolModel, tw.interpret ι (fun _ => none) = some o)
     (hos : o.sort = s) (hnt : ∀ k, o.sort ≠ .target k) :
-    (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx)).observe
+    (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data).observe
         (fun _ => none) = some o ∧
     (∀ ι : SymbolModel,
-      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx)).interpret
+      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data).interpret
         ι (fun _ => none) = some o) := by
   have hposLt : pos < slots.length := (List.getElem?_eq_some_iff.mp hslot).1
   have hidx := listIndexTerm_observe_interpret slots idx pos hpos hposLt
@@ -122,10 +122,10 @@ private theorem listAtTerm_observe_interpret {slots : List (Option Term)} {tw : 
         simpa using (show (pos : Int) < (slots.length : Int) from by exact_mod_cast hposLt)
     have heval := eval_listAt_eq (xs := interpretSlots ι (fun _ => none) slots)
       (i := Int.ofNat pos) (o := o) hi hlook hnt
-    have hraw : (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx)).interpret
+    have hraw : (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data).interpret
         ι (fun _ => none) =
         Observation.alignTo (some s) (LogicBuiltin.eval .listAt
-          (symArgs ι (fun _ => none) (listAtSig s).arguments
+          (symArgs ι (fun _ => none) (listAtSig s data).arguments
             [some (.listValue slots), some (listIndexTerm (.listValue slots) idx)])) := by
       simp only [listAtTerm, Term.interpret, listAtSig, SortSlot.resolve, SymbolModel.applyRef]
     rw [hraw, symArgs_listAt]
@@ -156,7 +156,7 @@ theorem noAppSlots_toTermSlots (vs : List Val) : noAppSlots (Val.toTermSlots vs)
 
 /-- リストの要素の観測が対応する位置の値と一致するとき、要素の関係を閉じた導出で結ぶ。 -/
 theorem listAt_relation_entails {slots : List (Option Term)} {tw : Term} {s : «Sort»}
-    {cs : List ConName} {idx : ListIndex} {pos : Nat} {o : Observation}
+    {cs : List ConName} (data : Option (DataName × ErasedTyList)) {idx : ListIndex} {pos : Nat} {o : Observation}
     {w : Val} (hwit : w.toTerm? = some tw)
     (hslot : slots[pos]? = some (some tw))
     (hpos : match idx with
@@ -169,15 +169,15 @@ theorem listAt_relation_entails {slots : List (Option Term)} {tw : Term} {s : «
     (htwNoApp : tw.noApp = true) (hslotNoApp : noAppSlots slots = true)
     (hvalid : FieldRelation.Valid s cs none)
     (sorted : (fieldRelation s cs none tw
-      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx))).Sorted [] none) :
+      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data)).Sorted [] none) :
     Entails [] .empty [] []
       (fieldRelation s cs none tw
-        (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx))) := by
-  have hsem := listAtTerm_observe_interpret hslot hpos hobs hint hos hnt
+        (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data)) := by
+  have hsem := listAtTerm_observe_interpret data hslot hpos hobs hint hos hnt
   have hsorts := fieldRelation_sorted hvalid sorted
   have hna : tw.References [] := htw.1
   have hnb : (listAtTerm s (.listValue slots)
-      (listIndexTerm (.listValue slots) idx)).References [] := hsorts.2.1
+      (listIndexTerm (.listValue slots) idx) data).References [] := hsorts.2.1
   have hcleanTw : BuiltinSchema.cleanModel tw = true :=
     BuiltinSchema.cleanModel_of_noApp htwNoApp
   have hIdxNoApp : (listIndexTerm (.listValue slots) idx).noApp = true := by
@@ -188,19 +188,19 @@ theorem listAt_relation_entails {slots : List (Option Term)} {tw : Term} {s : «
       [some (.listValue slots), some (listIndexTerm (.listValue slots) idx)] = true := by
     simp [noAppSlots, noAppSlot, Term.noApp, hslotNoApp, hIdxNoApp]
   have hcleanB : BuiltinSchema.cleanModel
-      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx)) = true := by
+      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data) = true := by
     unfold listAtTerm
     exact BuiltinSchema.cleanModel_app (s := s) (by simp [listAtSig]) hArgsNoApp
   have hdataT : dataSeeG SymbolModel.empty (fun _ => none) tw = normalizeData (some o) := by
     rw [dataSeeG_toTerm?_eq hwit]
     simp [hobs]
   have hdataB : dataSeeG SymbolModel.empty (fun _ => none)
-      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx)) =
+      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data) =
       normalizeData (some o) := by
     have h := hsem.2 SymbolModel.empty
     simp only [dataSeeG, dataViewG, dataSeeView, listAtTerm]
     change normalizeData (Term.interpret SymbolModel.empty (fun _ => none)
-      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx))) =
+      (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data)) =
       normalizeData (some o)
     rw [h]
   exact fieldRelation_entails (Term.references_wf hna) (Term.references_wf hnb)

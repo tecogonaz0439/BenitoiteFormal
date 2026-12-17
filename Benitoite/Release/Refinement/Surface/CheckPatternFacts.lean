@@ -99,7 +99,8 @@ private def fieldLinkValid (alts : List Alt) (n : Nat) (link : FieldLink) : Bool
   | some (.element idx), [⟨.list before rest after, slots⟩] =>
       decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
         (listLinkCheck (.element idx) before rest after link.raw &&
-          decide (FieldRelation.Valid link.sort link.constructors none)))
+          (decide (FieldRelation.Valid link.sort link.constructors none) &&
+            decide (listAtSig link.sort link.elementData).WellFormed)))
   | some (.rest b a), [⟨.list before rest after, slots⟩] =>
       decide (link.slot < n) && (decide (slots[link.slot]? = some link.raw) &&
         (listLinkCheck (.rest b a) before rest after link.raw && true))
@@ -165,9 +166,12 @@ private theorem fieldLinkValid_spec (alts : List Alt) (n : Nat) (link : FieldLin
           change pat = .list before rest after at hp
           subst pat
           have hvalid' := (listLinkCheck_spec _ _ _ _ _).mpr hvalid
+          have hrel' : FieldRelation.Valid link.sort link.constructors none ∧
+              (listAtSig link.sort link.elementData).WellFormed := hrel
+          obtain ⟨hrelv, hwf⟩ := hrel'
           unfold fieldLinkValid
           simp only [hk, Bool.and_eq_true, decide_eq_true_eq]
-          exact ⟨hn, hs, hvalid', hrel⟩
+          exact ⟨hn, hs, hvalid', hrelv, hwf⟩
     | rest b a =>
       constructor
       · intro h

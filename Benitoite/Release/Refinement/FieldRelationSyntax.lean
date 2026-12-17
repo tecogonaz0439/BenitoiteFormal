@@ -3,9 +3,10 @@ import Benitoite.Release.Refinement.ClosedEvaluation
 /-! # 欄の観測を結ぶ述語と移送できる原子 -/
 namespace Benitoite.Release.Refinement
 
-/-- リストの要素を取り出す記号の適用。 -/
-def listAtTerm (s : «Sort») (list index : Term) : Term :=
-  .app (.builtin .listAt) (listAtSig s) [some list, some index]
+/-- リストの要素を取り出す記号の適用。要素が data のときは名前と消した型引数を持つ。 -/
+def listAtTerm (s : «Sort») (list index : Term)
+    (resultData : Option (DataName × ErasedTyList) := none) : Term :=
+  .app (.builtin .listAt) (listAtSig s resultData) [some list, some index]
 
 /-- リストの部分を取り出す記号の適用。 -/
 def listSliceTerm (list start stop : Term) : Term :=

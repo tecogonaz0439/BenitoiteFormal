@@ -116,7 +116,7 @@
     }
   ],
   "namedVersions": {
-    "corpus": 25,
+    "corpus": 26,
     "table": 10,
     "coverage": 9
   },
@@ -26314,14 +26314,17 @@
     {
       "group": "golden",
       "name": "testdata/types/refine-context-undetermined.bnt",
-      "excluded": [
-        "Some(E0407)"
-      ],
-      "definitions": 0,
-      "scopes": {},
-      "coverage": null,
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
       "implementations": 0,
-      "surfaceChecks": 0
+      "surfaceChecks": 2
     },
     {
       "group": "golden",
@@ -26397,7 +26400,6 @@
       "group": "golden",
       "name": "testdata/types/refinement-div-product-rejected.bnt",
       "excluded": [
-        "Some(E0469)",
         "Some(E0469)"
       ],
       "definitions": 0,
@@ -29292,7 +29294,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1350,
+        "matched": 1352,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,

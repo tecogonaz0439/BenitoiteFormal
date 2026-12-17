@@ -484,6 +484,34 @@ def fieldRef (names : CanonicalNames) (r : FieldRef) : FieldRef :=
            constructor := lookup names.constructorNames r.constructor }
 
 mutual
+  /-- 消した型の中の data の名前を写す。 -/
+  def erasedTy (names : CanonicalNames)
+      : Benitoite.Release.Refinement.ErasedTy → Benitoite.Release.Refinement.ErasedTy
+    | .data d args =>
+        .data (if names.constructorsOnly then d else lookup names.dataNames d)
+          (erasedTyList names args)
+    | .list a => .list (erasedTy names a)
+    | .map k v => .map (erasedTy names k) (erasedTy names v)
+    | .set a => .set (erasedTy names a)
+    | e => e
+  /-- 消した型の列の中の data の名前を写す。 -/
+  def erasedTyList (names : CanonicalNames)
+      : Benitoite.Release.Refinement.ErasedTyList → Benitoite.Release.Refinement.ErasedTyList
+    | .nil => .nil
+    | .cons e es => .cons (erasedTy names e) (erasedTyList names es)
+end
+
+/-- 署名の結果の data の名前と消した型引数を写す。 -/
+def symbolSig (names : CanonicalNames) (sig : Benitoite.Release.Refinement.SymbolSig)
+    : Benitoite.Release.Refinement.SymbolSig :=
+  match sig.resultData with
+  | none => sig
+  | some (d, ets) =>
+      if names.constructorsOnly then sig else
+        let canonical := lookup names.dataNames d
+        { sig with resultData := some (canonical, names.erasedTyList ets) }
+
+mutual
   /-- 項の中の構成子と欄の参照の名前を写す。 -/
   def term (names : CanonicalNames) : Benitoite.Release.Refinement.Term → Benitoite.Release.Refinement.Term
     | .listValue xs => .listValue (slots names xs)
@@ -495,7 +523,7 @@ mutual
     | .add a b => .add (term names a) (term names b)
     | .neg a => .neg (term names a)
     | .scale c a => .scale c (term names a)
-    | .app f sig xs => .app f sig (slots names xs)
+    | .app f sig xs => .app f (names.symbolSig sig) (slots names xs)
     | t => t
   /-- 観測しない位置（`none`）を保って、各位置の項を写す。 -/
   def slots (names : CanonicalNames) : List (Option Benitoite.Release.Refinement.Term) → List (Option Benitoite.Release.Refinement.Term)
@@ -515,6 +543,7 @@ def pred (names : CanonicalNames) : Pred → Pred
   | .charactersIn t lo hi => .charactersIn (names.term t) lo hi
   | .member k v r => .member k (names.term v) r
   | .constructorIs v c => .constructorIs (names.term v) (lookup names.constructorNames c)
+  | .obsEq s a b => .obsEq s (names.term a) (names.term b)
   | .and p q => .and (pred names p) (pred names q)
   | .or p q => .or (pred names p) (pred names q)
   | .not p => .not (pred names p)
@@ -534,6 +563,7 @@ private def objectContext (outer : String) (value : Json) : String :=
   if (value.getObjVal? "typeName").isOk && (value.getObjVal? "builtin").isOk then "dataEntry"
   else if (value.getObjVal? "constructorName").isOk then "constructorEntry"
   else if (value.getObjVal? "ctors").isOk then "dataEntry"
+  else if (value.getObjVal? "d").isOk && (value.getObjVal? "args").isOk then "erasedData"
   else outer
 
 private def constructorField (context field : String) : Bool :=
@@ -558,7 +588,7 @@ private def renameString (names : CanonicalNames) (context field value : String)
   else if field == "o" && context == "withE" then names.opaqueName value
   else if field == "constructor" || field == "con" || field == "ok" || field == "err" ||
       field == "someCon" || field == "noneCon" then lookup names.constructorNames value
-  else if field == "data" then lookup names.dataNames value
+  else if field == "data" || (context == "erasedData" && field == "d") then lookup names.dataNames value
   else if field == "opEff" || field == "eff" then effectName value
   else if field == "function" || field == "exit" then primitiveName value
   else value
@@ -579,7 +609,18 @@ private partial def rewrite (names : CanonicalNames) (context : String) : Json �
           else if entries.toArray.size == 1 then field else context
         let predicate := if field == "predicate" then (fromJson? child : Except String Pred).toOption else none
         let rewritten := if field == "annotations" then child else
-          if let some p := predicate then toJson (names.pred p) else match child with
+          if field == "resultData" then
+            match child with
+            | .arr pair =>
+                .arr (pair.mapIdx fun i element =>
+                  if i == 0 then
+                    match element with
+                    | .str name =>
+                        .str (if names.constructorsOnly then name else lookup names.dataNames name)
+                    | _ => element
+                  else rewrite names "resultData" element)
+            | _ => rewrite names next child
+          else if let some p := predicate then toJson (names.pred p) else match child with
           | .str text => .str (renameString names context field text)
           | .arr values =>
               if !names.constructorsOnly &&
@@ -639,6 +680,13 @@ theorem resultConstructors_lookup_twice (s : String) :
     simp only [lookup, resultConstructors, List.lookup, e1, e2, e3, e4, Option.getD_none]
   rw [h, h]
 
+/-- 構成子の名前の欄だけを写す対応は、署名の結果の data の名前と消した型引数を変えない。 -/
+theorem resultConstructors_symbolSig (sig : Benitoite.Release.Refinement.SymbolSig) :
+    resultConstructors.symbolSig sig = sig := by
+  cases sig with
+  | mk arguments result resultData =>
+    cases resultData <;> simp [symbolSig, resultConstructors]
+
 /-- 構成子の名前の欄だけを写す対応は、欄の参照の所属の data の名前を変えない。 -/
 theorem resultConstructors_fieldRef_owner (r : FieldRef) : (resultConstructors.fieldRef r).owner = r.owner := rfl
 
@@ -662,7 +710,7 @@ mutual
     | .add a b => by simp only [term, resultConstructors_term_twice a, resultConstructors_term_twice b]
     | .neg a => by simp only [term, resultConstructors_term_twice a]
     | .scale c a => by simp only [term, resultConstructors_term_twice a]
-    | .app f sig xs => by simp only [term, resultConstructors_slots_twice xs]
+    | .app f sig xs => by simp only [term, resultConstructors_symbolSig, resultConstructors_slots_twice xs]
     | .var _ | .integer _ | .character _ | .float64 _ | .float32 _ | .decimal _ _ | .boolean _ | .unitValue
     | .string _ | .bytesValue _ | .targetValue _ _ => rfl
   /-- 位置の列の写しも、二度写すと元に戻る。 -/

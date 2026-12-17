@@ -27,6 +27,7 @@ inductive BuiltinLemma where
   /-- 部分リストの長さと、その要素と元のリストの要素の関係。 -/
   | listSliceLength
   | listAtSlice (sort : «Sort») (constructors : List ConName)
+      (resultData : Option (DataName × ErasedTyList))
   | listSliceWhole
   deriving DecidableEq
 

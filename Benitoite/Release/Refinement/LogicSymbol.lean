@@ -76,9 +76,10 @@ inductive LogicBuiltin where
   | listSlice
   deriving DecidableEq
 
-/-- リストの要素を取り出す記号の署名。結果の sort は要素の型の sort を写す。 -/
-def listAtSig (s : «Sort») : SymbolSig :=
-  { arguments := [.fixed .list, .fixed .integer], result := .fixed s, resultData := none }
+/-- リストの要素を取り出す記号の署名。結果の sort は要素の型の sort を写し、
+要素が data のときはその名前と消した型引数を `resultData` に持つ。 -/
+def listAtSig (s : «Sort») (resultData : Option (DataName × ErasedTyList) := none) : SymbolSig :=
+  { arguments := [.fixed .list, .fixed .integer], result := .fixed s, resultData := resultData }
 
 /-- リストの部分を取り出す記号の署名。 -/
 def listSliceSig : SymbolSig :=
@@ -93,14 +94,15 @@ def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .listAt => listAtSig .integer
   | .listSlice => listSliceSig
 
-/-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であることだけを確かめる。 -/
+/-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であること、
+`resultData` を持つなら結果が data で整形式であることを確かめる。 -/
 def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
   match b with
   | .intDiv | .intMod => decide (sig = b.signature)
   | .listAt =>
       decide (sig.arguments = [.fixed .list, .fixed .integer]) &&
-      (decide (sig.resultData = none) &&
-        match sig.result with | .fixed _ => true | _ => false)
+      ((match sig.result with | .fixed _ => true | _ => false) &&
+        decide sig.WellFormed)
   | .listSlice => decide (sig = listSliceSig)
 
 /-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/

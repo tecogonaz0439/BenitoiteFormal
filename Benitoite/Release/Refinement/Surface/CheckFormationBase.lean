@@ -12,6 +12,8 @@ inductive DataHint where
   | value (arguments : List Ty) (slots : List DataHint)
   | field (receiver : DataHint)
   | widen (receiver : DataHint) (arguments : List Ty)
+  /-- 結果が data の組込みの記号の適用の案内。型引数は消した型引数から埋めた候補である。 -/
+  | app (arguments : List Ty)
 
 /-- 効果の有限候補と、data ごとの構成子の全一覧。欄の観測の案内は項と宣言から計算する。 -/
 structure Input where
@@ -28,6 +30,7 @@ mutual
     | .value ts hs => Ty.SupportList (· ∈ s) ts ∧ DataHint.SupportAll s hs
     | .field h => h.Support s
     | .widen h ts => h.Support s ∧ Ty.SupportList (· ∈ s) ts
+    | .app ts => Ty.SupportList (· ∈ s) ts
   def DataHint.SupportAll (s : List Atom) : List DataHint → Prop
     | [] => True
     | h :: hs => h.Support s ∧ DataHint.SupportAll s hs

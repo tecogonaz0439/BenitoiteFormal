@@ -747,7 +747,7 @@ def inferFieldLinks (q : Check.Input) (alts : List Alt) (scrutineeType : Ty) : L
             let m := match s with
               | .list => some .listLength | .bytes => some .bytesLength
               | .map => some .mapSize | .set => some .setSize | _ => none
-            if decide (FieldRelation.Valid s cs m) then [⟨slot, raw, route, m, cs, none, .integer⟩] else []
+            if decide (FieldRelation.Valid s cs m) then [⟨slot, raw, route, m, cs, none, .integer, none⟩] else []
         | _, _ => []
   | [alt@⟨.list before rest after, _⟩] =>
       match (scrutineeType.normWith q.formation.atoms).core with
@@ -758,12 +758,19 @@ def inferFieldLinks (q : Check.Input) (alts : List Alt) (scrutineeType : Ty) : L
               match alt.slots.zipIdx.find? (fun (i, _) => decide (i = raw)) with
               | some (_, slot) => some slot
               | none => none
-            let cs := match elem.core with | .data d _ => q.formation.ctors d | _ => []
+            let elemNorm := elem.normWith q.formation.atoms
+            let elemCore := elemNorm.core
+            let cs := match elemCore with | .data d _ => q.formation.ctors d | _ => []
+            let elemData := match elemCore with
+              | .data d args =>
+                  some (d, ErasedTyList.ofList
+                    (args.map fun a => Ty.erase (a.normWith q.formation.atoms)))
+              | _ => none
             let elemLink (raw : Nat) (idx : ListIndex) : List FieldLink :=
-              match slotFor raw, elem.sort? with
+              match slotFor raw, elemNorm.sort? with
               | some slot, some s =>
                   if decide (FieldRelation.Valid s cs none) then
-                    [⟨slot, raw, [], none, [], some (.element idx), s⟩]
+                    [⟨slot, raw, [], none, cs, some (.element idx), s, elemData⟩]
                   else []
               | _, _ => []
             let beforeLinks := (List.range before.length).flatMap fun i =>
@@ -775,7 +782,7 @@ def inferFieldLinks (q : Check.Input) (alts : List Alt) (scrutineeType : Ty) : L
                   match slotFor (Pat.bindersList before) with
                   | some slot =>
                       [⟨slot, Pat.bindersList before, [], none, [],
-                        some (.rest before.length after.length), .list⟩]
+                        some (.rest before.length after.length), .list, none⟩]
                   | none => []
               | _ => []
             let afterLinks := (List.range after.length).flatMap fun j =>

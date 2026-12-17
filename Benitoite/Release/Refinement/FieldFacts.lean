@@ -30,6 +30,8 @@ structure FieldLink where
   constructors : List ConName := []
   listKind : Option ListLinkKind := none
   elementSort : «Sort» := .integer
+  /-- 要素が data のとき、`listAt` の署名に持たせる data の名前と消した型引数。 -/
+  elementData : Option (DataName × ErasedTyList) := none
 
 /-- 経路の最後に宣言した欄の sort。 -/
 def FieldLink.sort (link : FieldLink) : «Sort» :=
@@ -76,7 +78,8 @@ def FieldLink.Valid (alts : List Alt) (n : Nat) (link : FieldLink) : Prop :=
       link.slot < n ∧ alt.slots[link.slot]? = some link.raw ∧
       ListLinkKind.Valid kind before rest after link.raw ∧
       (match kind with
-       | .element _ => FieldRelation.Valid link.sort link.constructors none
+       | .element _ => FieldRelation.Valid link.sort link.constructors none ∧
+           (listAtSig link.sort link.elementData).WellFormed
        | .rest _ _ => True)
 
 theorem FieldLink.Valid.slot_lt {alts n} {link : FieldLink} (h : link.Valid alts n) : link.slot < n := by
@@ -128,8 +131,9 @@ def listIndexTerm (r : Term) : ListIndex → Term
   cases idx <;> rfl
 
 theorem termBind_listAtTerm_of (ν : ObservationEnv) (s : «Sort») (r i r' i' : Term)
-    (hr : termBind? ν r = some r') (hi : termBind? ν i = some i') :
-    termBind ν (listAtTerm s r i) = listAtTerm s r' i' := by
+    (hr : termBind? ν r = some r') (hi : termBind? ν i = some i')
+    (data : Option (DataName × ErasedTyList) := none) :
+    termBind ν (listAtTerm s r i data) = listAtTerm s r' i' data := by
   simp [listAtTerm, termBind_app, bindSlots, slotBind, hr, hi]
 
 theorem termBind_listSliceTerm_of (ν : ObservationEnv) (r a b r' a' b' : Term)
@@ -145,7 +149,7 @@ def FieldLink.predicate (n : Nat) (t : Term) (link : FieldLink) : Pred :=
       (routeTerm (receiverTerm n t) link.route)
   | some (.element idx) =>
     fieldRelation link.sort link.constructors none (.var (n-1-link.slot))
-      (listAtTerm link.sort (receiverTerm n t) (listIndexTerm (receiverTerm n t) idx))
+      (listAtTerm link.sort (receiverTerm n t) (listIndexTerm (receiverTerm n t) idx) link.elementData)
   | some (.rest before after) =>
     .obsEq .list (.var (n-1-link.slot))
       (listSliceTerm (receiverTerm n t) (.integer (Int.ofNat before))
@@ -297,7 +301,7 @@ private theorem listPredicate_rename (n : Nat) (ξ : Nat → Nat) (t : Term) (li
         (i := listIndexTerm (receiverTerm n t) idx)
         (r' := receiverTerm n (termBind (fun i => some (.var (ξ i))) t))
         (i' := termBind (fun i => some (.var (upRen n ξ i)))
-          (listIndexTerm (receiverTerm n t) idx)) hrecSlot hidxSlot]
+          (listIndexTerm (receiverTerm n t) idx)) hrecSlot hidxSlot link.elementData]
       rw [listIndexTerm_bind, hr]
     | rest before after =>
       have hstopSlot := termBind?_stop_slot (fun i => some (.var (upRen n ξ i)))
@@ -344,7 +348,7 @@ private theorem listPredicate_upTerms (n : Nat) (ν : ObservationEnv) (t u : Ter
         (r := receiverTerm n t) (i := listIndexTerm (receiverTerm n t) idx)
         (r' := receiverTerm n u)
         (i' := termBind (upTerms n ν) (listIndexTerm (receiverTerm n t) idx))
-        hrecSlot hidxSlot]
+        hrecSlot hidxSlot link.elementData]
       rw [listIndexTerm_bind, hr]
     | rest before after =>
       have hstopSlot := termBind?_stop_slot (upTerms n ν) (receiverTerm n t) after

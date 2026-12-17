@@ -45,15 +45,16 @@ def listSliceLengthPredicate (x a b : Term) : Pred :=
       (.add b (.neg a)))
 
 /-- 部分リストの要素が元のリストの対応する要素と要素の sort の関係を持つ。 -/
-def listAtSlicePredicate (sort : «Sort») (cs : List ConName) (x a b i : Term) : Pred :=
+def listAtSlicePredicate (resultData : Option (DataName × ErasedTyList))
+    (sort : «Sort») (cs : List ConName) (x a b i : Term) : Pred :=
   implies
     (.and (.le (.integer 0) a)
       (.and (.le a b)
         (.and (.le b (.measure .listLength x))
           (.and (.le (.integer 0) i) (.lt i (.add b (.neg a)))))))
     (fieldRelation sort cs none
-      (listAtTerm sort (listSliceTerm x (stableInteger a) (stableInteger b)) (stableInteger i))
-      (listAtTerm sort x (.add a i)))
+      (listAtTerm sort (listSliceTerm x (stableInteger a) (stableInteger b)) (stableInteger i) resultData)
+      (listAtTerm sort x (.add a i) resultData))
 
 /-- 全体の部分リストは元のリストと観測の構造が等しい。 -/
 def listSliceWholePredicate (x : Term) : Pred :=
@@ -461,9 +462,10 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
   | .divMod, [a, .integer k] =>
       if k ≠ 0 then [divModPredicate k a] else []
   | .listSliceLength, [x, a, b] => [listSliceLengthPredicate x a b]
-  | .listAtSlice sort cs, [x, a, b, i] =>
-      if decide (FieldRelation.Valid sort cs none) then
-        [listAtSlicePredicate sort cs x a b i] else []
+  | .listAtSlice sort cs resultData, [x, a, b, i] =>
+      if decide (FieldRelation.Valid sort cs none) &&
+          decide (listAtSig sort resultData).WellFormed then
+        [listAtSlicePredicate resultData sort cs x a b i] else []
   | .listSliceWhole, [x] => [listSliceWholePredicate x]
   | _, _ => []
 

@@ -29,6 +29,36 @@ def ErasedTy.Fits : ErasedTy → Ty → Prop
   | .set _, a => a.HasSort .set
   | .tvar _, _ | .other, _ => True
 
+/- 型から篩を外し、data の名前と型引数・列・対応・集合・型変数を残す。 -/
+mutual
+  def Ty.erase : Ty → ErasedTy
+    | .refined a _ => Ty.erase a
+    | .data d args => .data d (Ty.eraseList args)
+    | .list a => .list (Ty.erase a)
+    | .map k v => .map (Ty.erase k) (Ty.erase v)
+    | .set a => .set (Ty.erase a)
+    | .tvar i => .tvar i
+    | .bytes => .sort .bytes
+    | .scoped _ kind _ => .sort (.target kind)
+    | .base .integer | .base .integer8 | .base .integer16 | .base .integer32
+    | .base .unsignedInteger16 | .base .unsignedInteger32 | .base .unsignedInteger64
+    | .base .byte => .sort .integer
+    | .base .float => .sort .float64
+    | .base .float32 => .sort .float32
+    | .base .character => .sort .character
+    | .base .decimal => .sort .decimal
+    | .base .boolean => .sort .boolean
+    | .base .string => .sort .string
+    | .base .unit => .sort .unit
+    | _ => .other
+  termination_by a => sizeOf a
+
+  def Ty.eraseList : List Ty → ErasedTyList
+    | [] => .nil
+    | a :: as => .cons (Ty.erase a) (Ty.eraseList as)
+  termination_by as => sizeOf as
+end
+
 def ErasedTyList.Fits : ErasedTyList → List Ty → Prop
   | .nil, [] => True
   | .cons e es, a :: as => e.Fits a ∧ ErasedTyList.Fits es as
