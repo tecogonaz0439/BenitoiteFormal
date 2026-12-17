@@ -216,7 +216,8 @@ def factsWF (q : CheckFormation.Input) (P : Refinement.Program) (C : TypeCtx) (�
     (path : List Nat) : List Pred → Bool
   | [] => true
   | p :: ps =>
-      (decide (p.Sorted Γ none) && CheckFormation.declaredPred q P C Γ none (path ++ [0]) p) &&
+      ((decide (p.Sorted Γ none) && CheckFormation.predAppsFormed? Γ none p) &&
+        CheckFormation.declaredPred q P C Γ none (path ++ [0]) p) &&
         factsWF q P C Γ (path ++ [1]) ps
 
 theorem factsWF_sound {q P C Γ path Φ} (hq : q.Sound P) (hΓ : CheckFormation.CtxSupport q.atoms Γ)
@@ -225,7 +226,7 @@ theorem factsWF_sound {q P C Γ path Φ} (hq : q.Sound P) (hΓ : CheckFormation.
   | nil => intro p hp; cases hp
   | cons p ps ih =>
       simp only [factsWF, Bool.and_eq_true] at h
-      obtain ⟨⟨hs, hd⟩, hrest⟩ := h
+      obtain ⟨⟨⟨hs, _hp⟩, hd⟩, hrest⟩ := h
       have hs : p.Sorted Γ none := of_decide_eq_true hs
       intro a ha
       rcases List.mem_cons.mp ha with rfl | ha

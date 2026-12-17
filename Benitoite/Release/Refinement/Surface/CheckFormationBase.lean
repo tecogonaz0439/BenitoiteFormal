@@ -137,6 +137,83 @@ mutual
 
 end
 
+/-- 項の sort を文脈から計算する（`CheckFormationData.termSort?` と同じ規則。表層の形成の
+検査から参照するため、ここに同じ計算を置く）。 -/
+def termSortCheck? (Γ : Ctx) : Term → Option «Sort»
+  | .var i => match Γ[i]? with
+    | some (some a) => a.sort?
+    | _ => none
+  | .integer _ => some .integer
+  | .character _ => some .character
+  | .float64 _ => some .float64
+  | .float32 _ => some .float32
+  | .decimal _ _ => some .decimal
+  | .boolean _ => some .boolean
+  | .unitValue => some .unit
+  | .string _ => some .string
+  | .listValue _ => some .list
+  | .bytesValue _ => some .bytes
+  | .mapValue _ _ => some .map
+  | .setValue _ => some .set
+  | .dataValue _ _ => some .data
+  | .targetValue _ t => some (.target t.kind)
+  | .field r t => if termSortCheck? Γ t = some .data then some r.result else none
+  | .measure m t => if termSortCheck? Γ t = some m.input then some m.output else none
+  | .add a b => if termSortCheck? Γ a = some .integer ∧ termSortCheck? Γ b = some .integer then some .integer else none
+  | .neg a => if termSortCheck? Γ a = some .integer then some .integer else none
+  | .scale _ a => if termSortCheck? Γ a = some .integer then some .integer else none
+  | .app _ sig _ => match sig.result with
+    | .fixed s => some s
+    | .tvar _ | .unobserved => none
+
+mutual
+  /-- 項とその中の記号の適用が、署名の引数の sort と組込みの署名の形に合う。 -/
+  def termAppsFormed? (Γ : Ctx) : Term → Bool
+    | .var _ | .integer _ | .character _ | .float64 _ | .float32 _
+    | .decimal _ _ | .boolean _ | .unitValue | .string _ | .bytesValue _
+    | .targetValue _ _ => true
+    | .field _ a | .measure _ a | .neg a | .scale _ a => termAppsFormed? Γ a
+    | .add a b => termAppsFormed? Γ a && termAppsFormed? Γ b
+    | .listValue xs | .setValue xs | .dataValue _ xs => slotsAppsFormed? Γ xs
+    | .mapValue ks vs => slotsAppsFormed? Γ ks && slotsAppsFormed? Γ vs
+    | .app f sig args =>
+        (match f with | .builtin b => b.sigOk sig | _ => true) &&
+        argsAppsFormed? Γ sig.arguments args
+  def slotsAppsFormed? (Γ : Ctx) : List (Option Term) → Bool
+    | [] => true
+    | none :: xs => slotsAppsFormed? Γ xs
+    | some t :: xs => termAppsFormed? Γ t && slotsAppsFormed? Γ xs
+  def argsAppsFormed? (Γ : Ctx) : List SortSlot → List (Option Term) → Bool
+    | [], [] => true
+    | slot :: slots, arg :: args =>
+        (match slot, arg with
+         | .fixed s, some t => (termSortCheck? Γ t == some s) && termAppsFormed? Γ t
+         | .fixed _, none => true
+         | .tvar _, none | .unobserved, none => true
+         | .tvar _, some t | .unobserved, some t => termAppsFormed? Γ t) &&
+        argsAppsFormed? Γ slots args
+    | _, _ => false
+end
+
+/-- 述語の中の項の記号の適用を、署名の引数の sort と組込みの署名の形に照らす。 -/
+def predAppsFormed? (Γ : Ctx) (self : Option Ty) : Pred → Bool
+  | .truth | .falsity => true
+  | .eq a b | .le a b | .lt a b =>
+      let Δ := match self with | none => Γ | some a => some a :: Γ
+      termAppsFormed? Δ a && termAppsFormed? Δ b
+  | .compare _ _ a b =>
+      let Δ := match self with | none => Γ | some a => some a :: Γ
+      termAppsFormed? Δ a && termAppsFormed? Δ b
+  | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _
+  | .member _ a _ | .constructorIs a _ =>
+      let Δ := match self with | none => Γ | some a => some a :: Γ
+      termAppsFormed? Δ a
+  | .obsEq _ a b =>
+      let Δ := match self with | none => Γ | some a => some a :: Γ
+      termAppsFormed? Δ a && termAppsFormed? Δ b
+  | .and p q | .or p q => predAppsFormed? Γ self p && predAppsFormed? Γ self q
+  | .not p => predAppsFormed? Γ self p
+
 mutual
   def sortedTy (Γ : Ctx) : Ty → Bool
     | .base _ | .opaque _ _ | .tvar _ | .bytes | .ctor _ | .scoped _ _ _
@@ -146,7 +223,7 @@ mutual
     | .fn _ ps r e => sortedTys Γ ps && (sortedTy Γ r && sortedEff Γ e)
     | .cont b t e => sortedTy Γ b && (sortedTy Γ t && sortedEff Γ e)
     | .map a b => sortedTy Γ a && sortedTy Γ b
-    | .refined a p => sortedTy Γ a && decide (p.Sorted Γ (some a))
+    | .refined a p => sortedTy Γ a && decide (p.Sorted Γ (some a)) && predAppsFormed? Γ (some a) p
     | .dependentFn t => sortedTel Γ t
   def sortedTel (Γ : Ctx) : Tel → Bool
     | .done r e => sortedTy Γ r && sortedEff Γ e
@@ -169,7 +246,7 @@ mutual
     case fn ns ps r e => exact ⟨sortedTys_sound h.1, sortedTy_sound h.2.1, sortedEff_sound h.2.2⟩
     case cont b t e => exact ⟨sortedTy_sound h.1, sortedTy_sound h.2.1, sortedEff_sound h.2.2⟩
     case map a b => exact ⟨sortedTy_sound h.1, sortedTy_sound h.2⟩
-    case refined a p => exact ⟨sortedTy_sound h.1, h.2⟩
+    case refined a p => exact ⟨sortedTy_sound h.1.1, h.1.2⟩
   termination_by sizeOf a
   decreasing_by all_goals (subst_vars; simp_wf <;> omega)
 

@@ -243,9 +243,13 @@ mutual
     | .trans c d => rawTyEq s c.target d.source && c.check s P Γ Φ limit && d.check s P Γ Φ limit
     | .fnEffect _ _ _ e f => effCovers s f e
     | .list c | .lazy c | .mapValue _ c => c.check s P Γ Φ limit
-    | .introduce a p proof => decide (p.Sorted Γ (some a)) && proof.checkAt (Γ.extend a) limit (assumptions Γ Φ a) p
-    | .refine c p q proof => c.check s P Γ Φ limit && decide (p.Sorted Γ (some c.source)) &&
-        decide (q.Sorted Γ (some c.target)) && proof.checkAt (Γ.extend c.source) limit (p :: assumptions Γ Φ c.source) q
+    | .introduce a p proof =>
+        decide (p.Sorted Γ (some a)) && CheckFormation.predAppsFormed? Γ (some a) p &&
+          proof.checkAt (Γ.extend a) limit (assumptions Γ Φ a) p
+    | .refine c p q proof => c.check s P Γ Φ limit &&
+        (decide (p.Sorted Γ (some c.source)) && CheckFormation.predAppsFormed? Γ (some c.source) p) &&
+        (decide (q.Sorted Γ (some c.target)) && CheckFormation.predAppsFormed? Γ (some c.target) q) &&
+        proof.checkAt (Γ.extend c.source) limit (p :: assumptions Γ Φ c.source) q
     | .dependentFn c => c.check s P Γ Φ limit
     | .scoped _ _ i j => decide (j.Covers i)
     | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) && cs.check s P Γ Φ limit
@@ -304,10 +308,10 @@ mutual
     | forget a p => exact .forget
     | introduce a p proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .introduce h.1 (LogicCertificate.sound h.2)
+      exact .introduce h.1.1 (LogicCertificate.sound h.2)
     | refine c p q proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .refine (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2 h.1.2 (LogicCertificate.sound h.2)
+      exact .refine (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2.1 h.1.2.1 (LogicCertificate.sound h.2)
     | dependentFn c => exact .dependentFn (TelClosureCertificate.sound hs.2.2 h)
     | «scoped» o k i j => exact .scoped (of_decide_eq_true h)
     | scopedForget o k i => exact .scoped_forget

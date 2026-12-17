@@ -846,7 +846,8 @@ mutual
           | some v => match v.toTerm?, (h.ty 0).sort? with
             | some t, some _ => allChecks [rawTyEq q.formation.atoms (.refined (h.ty 0) (h.pred 0)) a,
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
-                decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)),
+                (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) &&
+                  CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
                 (h.proof 0).checkAt Γ q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
                 annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]

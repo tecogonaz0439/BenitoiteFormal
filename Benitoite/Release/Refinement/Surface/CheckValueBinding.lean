@@ -68,11 +68,6 @@ def constantInt? : Expr → Option Int
       match op with
       | .add => let v := x + y; if inRange v then some v else none
       | .sub => let v := x - y; if inRange v then some v else none
-      | .mul =>
-          if x = 0 || y = 0 then some 0
-          else
-            let v := x * y
-            if inRange v then some v else none
       | .intDiv =>
           if y = 0 || y = lo || (x = lo && y = -1) then none
           else if inRange (x.tdiv y) then some (x.tdiv y) else none

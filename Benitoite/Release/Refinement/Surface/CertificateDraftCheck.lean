@@ -18,9 +18,13 @@ mutual
     | .trans c d => rawTyEq s c.target d.source AND LeCertificateDraft s P Γ Φ limit c AND LeCertificateDraft s P Γ Φ limit d
     | .fnEffect _ _ _ e f => effCovers s f e
     | .list c | .lazy c | .mapValue _ c => LeCertificateDraft s P Γ Φ limit c
-    | .introduce a p proof => decide (p.Sorted Γ (some a)) AND proofDraft (Γ.extend a) proof limit (assumptions Γ Φ a) p
-    | .refine c p q proof => LeCertificateDraft s P Γ Φ limit c AND decide (p.Sorted Γ (some c.source)) AND
-        decide (q.Sorted Γ (some c.target)) AND proofDraft (Γ.extend c.source) proof limit (p :: assumptions Γ Φ c.source) q
+    | .introduce a p proof =>
+        decide (p.Sorted Γ (some a)) AND CheckFormation.predAppsFormed? Γ (some a) p AND
+          proofDraft (Γ.extend a) proof limit (assumptions Γ Φ a) p
+    | .refine c p q proof => LeCertificateDraft s P Γ Φ limit c AND
+        (decide (p.Sorted Γ (some c.source)) AND CheckFormation.predAppsFormed? Γ (some c.source) p) AND
+        (decide (q.Sorted Γ (some c.target)) AND CheckFormation.predAppsFormed? Γ (some c.target) q) AND
+        proofDraft (Γ.extend c.source) proof limit (p :: assumptions Γ Φ c.source) q
     | .dependentFn c => TelClosureCertificateDraft s P Γ Φ limit c
     | .scoped _ _ i j => decide (j.Covers i)
     | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) AND TypeArgsCertificateDraft s P Γ Φ limit cs
@@ -100,7 +104,7 @@ mutual
       | some t => rawTyEq q.atoms (.refined b p) a AND
           (arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
             (decide (b.HasSort sort) AND
-              (decide (p.Sorted Γ (some b)) AND
+              ((decide (p.Sorted Γ (some b)) AND CheckFormation.predAppsFormed? Γ (some b) p) AND
                 (decide (p.WF (Γ.length + 1)) AND
                   (proofDraft Γ proof limit (Γ.facts ++ Φ) (p.open t) AND
                     (CheckFormation.annotation q D.core C Γ (path ++ [1]) b AND
@@ -1104,7 +1108,8 @@ mutual
           | some v => match v.toTerm?, (h.ty 0).sort? with
             | some t, some _ => Draft.all [rawTyEq q.formation.atoms (.refined (h.ty 0) (h.pred 0)) a,
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
-                decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)),
+                (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) AND
+                  CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
                 proofDraft Γ (h.proof 0) q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
                 annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]
@@ -1294,7 +1299,7 @@ mutual
       | some t => rawTyEq q.atoms (.refined b p) a AND
           (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
             (decide (b.HasSort sort) AND
-              (decide (p.Sorted Γ (some b)) AND
+              ((decide (p.Sorted Γ (some b)) AND CheckFormation.predAppsFormed? Γ (some b) p) AND
                 (decide (p.WF (Γ.length + 1)) AND
                   (proofDraft Γ proof limit (Γ.facts ++ Φ) (p.open t) AND
                     (CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [1]) b AND
@@ -2297,7 +2302,8 @@ mutual
           | some v => match v.toTerm?, (h.ty 0).sort? with
             | some t, some _ => Draft.all [rawTyEq q.formation.atoms (.refined (h.ty 0) (h.pred 0)) a,
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
-                decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)),
+                (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) AND
+                  CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
                 proofDraft Γ (h.proof 0) q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
                 CheckOpen.annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]

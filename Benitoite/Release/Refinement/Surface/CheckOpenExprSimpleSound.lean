@@ -195,7 +195,7 @@ theorem refine_step {h cs} (ih : SoundBelow (.node .E_Refine h cs)) : ExprSoundA
         cases heq
         exact .E_Refine
           ((ih ge (by simp_wf; omega)).expr hq hΔ hΓ hR hs (hg.1.ty 0) he hg.2.1 hc.2.1)
-          hv ht hsort hc.2.2.1.1 hc.2.2.1.2 ((h.proof 0).soundAt hc.2.2.2.1)
+          hv ht hsort hc.2.2.1.1.1 hc.2.2.1.1.2 ((h.proof 0).soundAt hc.2.2.2.1)
           (annotation_sound hq hΓ (hg.1.ty 0) hc.2.2.2.2.1)
           (CheckFormation.declaredPred_sound hq.formation hΓ (by intro b hb; cases hb; exact hg.1.ty 0) hc.2.2.2.2.2)
       · cases hc

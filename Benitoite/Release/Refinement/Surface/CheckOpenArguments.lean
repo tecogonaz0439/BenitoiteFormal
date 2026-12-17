@@ -233,7 +233,7 @@ mutual
       | some t => rawTyEq q.atoms (.refined b p) a &&
           (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g &&
             (decide (b.HasSort sort) &&
-              (decide (p.Sorted Γ (some b)) &&
+              ((decide (p.Sorted Γ (some b)) && CheckFormation.predAppsFormed? Γ (some b) p) &&
                 (decide (p.WF (Γ.length + 1)) &&
                   (proof.checkAt Γ limit (Γ.facts ++ Φ) (p.open t) &&
                     (CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [1]) b &&
@@ -359,7 +359,7 @@ mutual
         have he := (rawTyEq_spec (a := .refined b p) hg.1 ha).mp h.1
         rw [← he]
         exact .refine (arg_sound hq hD hsat hΓ0 hΓ hv hg.1 hg.2 h.2.1) ht h.2.2.1
-          h.2.2.2.1 h.2.2.2.2.1 (LogicCertificate.sound h.2.2.2.2.2.1)
+          h.2.2.2.1.1 h.2.2.2.2.1 (LogicCertificate.sound h.2.2.2.2.2.1)
           (CheckOpenFormation.annotation_sound hq hΓ hg.1 h.2.2.2.2.2.2.1).declared
           (CheckFormation.declaredPred_sound hq hΓ (by intro a he; cases he; exact hg.1) h.2.2.2.2.2.2.2)
   theorem elems_sound {q : CheckFormation.Input} {D : Declarations} {builtinSource : BuiltinSource} {sat C Γ0 k Γ Φ limit path vs a gs} (hq : q.Sound D.core)

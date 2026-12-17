@@ -180,7 +180,9 @@ def termSort? (Γ : Ctx) : Term → Option «Sort»
   | .add a b => if termSort? Γ a = some .integer ∧ termSort? Γ b = some .integer then some .integer else none
   | .neg a => if termSort? Γ a = some .integer then some .integer else none
   | .scale _ a => if termSort? Γ a = some .integer then some .integer else none
-  | .app _ _ _ => none
+  | .app _ sig _ => match sig.result with
+    | .fixed s => some s
+    | .tvar _ | .unobserved => none
 
 theorem termSort?_sound {Γ : Ctx} : {t : Term} → {s : «Sort»} → termSort? Γ t = some s → t.Shape Γ s
   | .var i, s, h => by
@@ -220,7 +222,20 @@ theorem termSort?_sound {Γ : Ctx} : {t : Term} → {s : «Sort»} → termSort?
   | .listValue _, s, h | .bytesValue _, s, h | .mapValue _ _, s, h | .setValue _, s, h
   | .dataValue _ _, s, h | .targetValue _ _, s, h => by
     simp only [termSort?, Option.some.injEq] at h; subst h; rfl
-  | .app _ _ _, s, h => by simp [termSort?] at h
+  | .app _ sig _, s, h => by
+    unfold Term.Shape
+    simp only [termSort?] at h
+    cases hs : sig.result with
+    | fixed t =>
+        simp only [hs] at h
+        cases h
+        rfl
+    | tvar i =>
+        simp only [hs] at h
+        cases h
+    | unobserved =>
+        simp only [hs] at h
+        cases h
 
 /-- 観測の型が型変数か型変数の適用であるかの計算。 -/
 def obsFlexible (a : Ty) : Bool :=

@@ -16,6 +16,11 @@
           "owner": null
         },
         {
+          "name": "%Integer.equal.refined",
+          "kind": "primitive",
+          "owner": null
+        },
+        {
           "name": "Integer.absolute",
           "kind": "primitive",
           "owner": null

@@ -220,7 +220,7 @@ def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List Lo
             r"\](?=\n[ ]*\|)",
             argument_checks, check, flags=re.S)
         lean += check + "\n\nend " + target+"\n\n"
-    lean = sub(136, r" &&(?=\s)", " AND", lean)
+    lean = sub(143, r" &&(?=\s)", " AND", lean)
     lean += "end\nend Benitoite.Release.Refinement.Surface.CertificateScan\n"
     return lean
 

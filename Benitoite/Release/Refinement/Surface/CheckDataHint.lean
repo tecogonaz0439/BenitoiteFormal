@@ -195,10 +195,12 @@ mutual
     | .dataValue c slots => match P.cons c with
       | some cd => .data cd.data (some (slotShapes P Γ slots cd.args (List.replicate cd.ntys .any)))
       | none => .any
-    | .app (.builtin .listAt) sig _ =>
+    | t@(.app _ sig _) =>
         match sig.resultData with
         | some (d, ets) => .data d (some (erasedShapes ets))
-        | none => .any
+        | none => match termSort? Γ t with
+          | some s => .sort s
+          | none => .any
     | t => match termSort? Γ t with
       | some s => .sort s
       | none => .any

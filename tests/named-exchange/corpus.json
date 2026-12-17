@@ -2187,7 +2187,7 @@
                           "app": {
                             "callee": {
                               "prim": {
-                                "name": "%eq",
+                                "name": "%Integer.equal.refined",
                                 "tys": [
                                   {
                                     "base": {
