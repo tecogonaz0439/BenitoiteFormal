@@ -157,63 +157,43 @@ theorem instRangeTel_support {q : Input} {rs : List RangeExpr} {t : Tel}
   exact Tel.norm_support _ ht
 
 /-- 項の sort を文脈から計算する。`Term.Shape` の一意な sort を返す。 -/
-def termSort? (Γ : Ctx) : Term → Option «Sort»
-  | .var i => match Γ[i]? with
-    | some (some a) => a.sort?
-    | _ => none
-  | .integer _ => some .integer
-  | .character _ => some .character
-  | .float64 _ => some .float64
-  | .float32 _ => some .float32
-  | .decimal _ _ => some .decimal
-  | .boolean _ => some .boolean
-  | .unitValue => some .unit
-  | .string _ => some .string
-  | .listValue _ => some .list
-  | .bytesValue _ => some .bytes
-  | .mapValue _ _ => some .map
-  | .setValue _ => some .set
-  | .dataValue _ _ => some .data
-  | .targetValue _ t => some (.target t.kind)
-  | .field r t => if termSort? Γ t = some .data then some r.result else none
-  | .measure m t => if termSort? Γ t = some m.input then some m.output else none
-  | .add a b => if termSort? Γ a = some .integer ∧ termSort? Γ b = some .integer then some .integer else none
-  | .neg a => if termSort? Γ a = some .integer then some .integer else none
-  | .scale _ a => if termSort? Γ a = some .integer then some .integer else none
-  | .app _ sig _ => match sig.result with
-    | .fixed s => some s
-    | .tvar _ | .unobserved => none
+def termSort? (Γ : Ctx) (t : Term) : Option «Sort» := termSortCheck? Γ t
+
+/-- 表層の形成の検査が使う `termSortCheck?` と、データの案内の検査が使う `termSort?` は
+同じ計算である。 -/
+theorem termSort?_eq_termSortCheck? (Γ : Ctx) (t : Term) :
+    termSort? Γ t = termSortCheck? Γ t := rfl
 
 theorem termSort?_sound {Γ : Ctx} : {t : Term} → {s : «Sort»} → termSort? Γ t = some s → t.Shape Γ s
   | .var i, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     cases hi : Γ[i]? with
     | none => simp [hi] at h
     | some x => cases x with
       | none => simp [hi] at h
       | some a => simp only [hi] at h; exact ⟨a, hi, h⟩
   | .field r t, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     split at h
     · rename_i ht; cases h; exact ⟨termSort?_sound ht, rfl⟩
     · cases h
   | .measure m t, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     split at h
     · rename_i ht; cases h; exact ⟨termSort?_sound ht, rfl⟩
     · cases h
   | .add a b, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     split at h
     · rename_i ht; cases h; exact ⟨termSort?_sound ht.1, termSort?_sound ht.2, rfl⟩
     · cases h
   | .neg a, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     split at h
     · rename_i ht; cases h; exact ⟨termSort?_sound ht, rfl⟩
     · cases h
   | .scale _ a, s, h => by
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     split at h
     · rename_i ht; cases h; exact ⟨termSort?_sound ht, rfl⟩
     · cases h
@@ -221,10 +201,10 @@ theorem termSort?_sound {Γ : Ctx} : {t : Term} → {s : «Sort»} → termSort?
   | .decimal _ _, s, h | .boolean _, s, h | .unitValue, s, h | .string _, s, h
   | .listValue _, s, h | .bytesValue _, s, h | .mapValue _ _, s, h | .setValue _, s, h
   | .dataValue _ _, s, h | .targetValue _ _, s, h => by
-    simp only [termSort?, Option.some.injEq] at h; subst h; rfl
+    simp only [termSort?, termSortCheck?, Option.some.injEq] at h; subst h; rfl
   | .app _ sig _, s, h => by
     unfold Term.Shape
-    simp only [termSort?] at h
+    simp only [termSort?, termSortCheck?] at h
     cases hs : sig.result with
     | fixed t =>
         simp only [hs] at h
