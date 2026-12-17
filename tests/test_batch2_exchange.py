@@ -46,7 +46,7 @@ class Batch2ExchangeTests(unittest.TestCase):
     def test_required_fields_and_old_versions(self):
         for tool, files in TOOLS.items():
             for file in files:
-                for version in ([8, 9, 10] if file == 'corpus' else [2, 3]):
+                for version in ([8, 9, 10, 25] if file == 'corpus' else [2, 3]):
                     with self.subTest(tool=tool, file=file, version=version):
                         data = copy.deepcopy(self.data)
                         data[file]['version'] = version

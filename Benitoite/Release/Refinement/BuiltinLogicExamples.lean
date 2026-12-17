@@ -59,9 +59,13 @@ def samples : List (List Pred × PreparedLeaf) :=
         (.or (.lt (.measure .characterCode (.var 0)) (.integer 55296))
           (.lt (.integer 57343) (.measure .characterCode (.var 0))))),.characterCodeRange,[.var 0],[]⟩),
    ([], ⟨characterCompare .le (.var 0) (.var 1),.characterCompare,[.var 0,.var 1],[]⟩),
-   ([], ⟨floatClass .binary32 .positiveInfinity (.var 0) (.var 1),.floatCompareClass,[.var 0,.var 1],[]⟩)]
+   ([], ⟨floatClass .binary32 .positiveInfinity (.var 0) (.var 1),.floatCompareClass,[.var 0,.var 1],[]⟩),
+   ([], ⟨divModPredicate 2 (.var 0),.divMod,[.var 0,.integer 2],[]⟩),
+   ([], ⟨listSliceLengthPredicate (.var 0) (.var 1) (.var 2),.listSliceLength,[.var 0,.var 1,.var 2],[]⟩),
+   ([], ⟨listAtSlicePredicate .integer [] (.var 0) (.var 1) (.var 2) (.var 3),.listAtSlice .integer [],[.var 0,.var 1,.var 2,.var 3],[]⟩),
+   ([], ⟨listSliceWholePredicate (.var 0),.listSliceWhole,[.var 0],[]⟩)]
 
-theorem registered_samples : samples.length = 12 ∧
+theorem registered_samples : samples.length = 16 ∧
     samples.all (fun (Φ,l) => l.checkRaw [] .empty [] Φ) = true ∧
     samples.all (fun (Φ,l) => !(PreparedLeaf.checkRaw [] .empty [] Φ {l with predicate := .falsity})) = true := by decide
 
@@ -89,14 +93,14 @@ def registry : List (List PreparedLeaf) := samples.map fun (_, l) =>
   | .closed | .lengthNonnegative => [l]
   | _ => (candidates l.lemma l.arguments).map fun p => {l with predicate := p, references := []}
 
-theorem registry_101 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12] ∧
-    registry.flatten.length = 101 ∧ registry.flatten.all (PreparedLeaf.checkRaw [] .empty [] []) = true := by decide
+theorem registry_105 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12,1,1,1,1] ∧
+    registry.flatten.length = 105 ∧ registry.flatten.all (PreparedLeaf.checkRaw [] .empty [] []) = true := by decide
 
--- 101行の具体検査と、任意の置換像での意味を同じ葉について合成する。
+-- 105行の具体検査と、任意の置換像での意味を同じ葉について合成する。
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     ∀ l ∈ registry.flatten, (predBind ν l.predicate).interpret SymbolModel.empty η = true := by
   intro l hl
-  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_101.2.2) l hl) ν η (by simp)
+  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_105.2.2) l hl) ν η (by simp)
 
 -- Floatの順序の否定は、eq/neの補則の表へ紛れ込ませない。
 example : PreparedLeaf.checkRaw [] .empty [] []

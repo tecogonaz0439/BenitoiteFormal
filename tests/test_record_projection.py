@@ -86,10 +86,10 @@ def check_fixed_measure_answers(solver, root):
                          candidate=dict(bindingMode="related", closeValues=True, operatorRelations=True),
                          priority=0, dependsOn=[], productionLimit=1000, comparisonLimit=10000))
     request, response = root / "queries.json", root / "responses.json"
-    write(request, dict(version=3, basis=basis, round=1, queryRows=rows))
+    write(request, dict(version=4, basis=basis, round=1, queryRows=rows))
     subprocess.run([solver, *docs, request, response], check=True, timeout=60)
     answered = read(response)
-    assert (answered["version"], answered["round"]) == (3, 1)
+    assert (answered["version"], answered["round"]) == (4, 1)
     assert answered["basis"] == basis and answered["queriesSha256"] == artifact(root, request)["sha256"]
     assert len(answered["responses"]) == len(rows)
     for query, answer in zip(rows, answered["responses"]):

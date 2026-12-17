@@ -62,7 +62,7 @@ def bundle(root, snapshots):
         qfile, afile = root / f"queries-{n}.json", root / f"answers-{n}.json"
         write(qfile, queries)
         qref = artifact(root, qfile)
-        write(afile, dict(version=3, basis=queries["basis"], round=n, queriesSha256=qref["sha256"],
+        write(afile, dict(version=4, basis=queries["basis"], round=n, queriesSha256=qref["sha256"],
                           responses=answers))
         rounds.append(dict(round=n, queries=qref, responses=artifact(root, afile)))
     index = root / "answer-index.json"
