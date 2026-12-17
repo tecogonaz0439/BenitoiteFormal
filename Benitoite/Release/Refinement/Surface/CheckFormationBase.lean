@@ -137,8 +137,8 @@ mutual
 
 end
 
-/-- 項の sort を文脈から計算する（`CheckFormationData.termSort?` と同じ規則。表層の形成の
-検査から参照するため、ここに同じ計算を置く）。 -/
+/-- 項の sort を文脈から計算する。表層の形成の検査が参照し、データの案内の検査の
+`CheckFormationData.termSort?` はこの計算で定める。 -/
 def termSortCheck? (Γ : Ctx) : Term → Option «Sort»
   | .var i => match Γ[i]? with
     | some (some a) => a.sort?
