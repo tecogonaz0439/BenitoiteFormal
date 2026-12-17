@@ -53,6 +53,12 @@ def bindingReflLogicCertificate (s : «Sort») (cs : List ConName) (u : Term)
 /-- 演算子の被演算子が定数整数の式なら、その値。整数の商・余りと同じ範囲で計算する。 -/
 def constantInt? : Expr → Option Int
   | .paren e => constantInt? e
+  | .neg _ e => do
+      let x ← constantInt? e
+      let v := -x
+      let lo : Int := -170141183460469231731687303715884105728
+      let hi : Int := 170141183460469231731687303715884105727
+      if lo ≤ v && v ≤ hi then some v else none
   | .binary op _ lhs rhs => do
       let x ← constantInt? lhs
       let y ← constantInt? rhs
