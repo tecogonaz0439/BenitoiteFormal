@@ -37,6 +37,8 @@ structure Input where
   constantSteps : List Nat → Option (Option Nat) := fun _ => none
   constantStepDefault : Nat := proofSteps
   constantStepMultiplier : List Nat → Nat := fun _ => 1
+  /-- `.ite`・`.elseIf` の経路ごとの結合の型の案内（設計書 02-05「Connecting refinement obligations to decision」）。 -/
+  joinGuides : List Nat → Option Ty := fun _ => none
 
 def scaleProofSteps (steps multiplier : Nat) : Nat :=
   min (steps * multiplier) 18446744073709551615
@@ -51,6 +53,20 @@ def Input.forConstant (q : Input) (path : List Nat) : Input :=
 
 /-- 選択した構成元の実際の組込みの表。 -/
 def Input.B (q : Input) : Builtins := q.builtinSource.builtins
+
+mutual
+  /-- 結合の案内の型に使える型か。効果の行を持つ型（関数・継続・依存関数）は
+  `Ty.Support` の原子の判定を決められないため、案内には許さない。 -/
+  def guideTypeSupported : Ty → Bool
+    | .base _ | .bytes | .ctor _ | .pathBases | .scopePattern _ | .opaque _ _ | .scoped _ _ _ | .tvar _ => true
+    | .data _ ts | .external _ ts | .tapp _ ts => guideTysSupported ts
+    | .list t | .reference t | .lazy t | .set t | .dict _ t | .refined t _ => guideTypeSupported t
+    | .map a b => guideTypeSupported a && guideTypeSupported b
+    | .fn _ _ _ _ | .cont _ _ _ | .dependentFn _ => false
+  def guideTysSupported : List Ty → Bool
+    | [] => true
+    | t :: ts => guideTypeSupported t && guideTysSupported ts
+end
 
 /-- 材料の有限支持と既存の型クラス・組み込みの許容判定との対応。型付けや証明書の健全性は仮定しない。 -/
 structure Input.Sound (q : Input) : Prop where

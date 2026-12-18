@@ -699,8 +699,8 @@ mutual
           | _ => pure ()
         return .interpolation ps (← toExprs constants es) (← toExprs constants fs)
     | .lam names ps r e b => return .lam names (← ps.mapM Ty.toRelease) (← r.toRelease) (← Eff.toRelease e) (← b.toSurface constants)
-    | .ite c y n => return .ite (← c.toSurface constants) (← y.toSurface constants) (← n.toSurface constants)
-    | .elseIf c y n => return .elseIf (← c.toSurface constants) (← y.toSurface constants) (← n.toSurface constants)
+    | .ite c y n _ => return .ite (← c.toSurface constants) (← y.toSurface constants) (← n.toSurface constants)
+    | .elseIf c y n _ => return .elseIf (← c.toSurface constants) (← y.toSurface constants) (← n.toSurface constants)
     | .ifOnly c y => return .ifOnly (← c.toSurface constants) (← y.toSurface constants)
     | .matchE r e as => return .matchE (← r.toRelease) (← e.toSurface constants) (← toArms constants as)
     | .returnE r e => return .returnE (← r.toRelease) (← e.toSurface constants)
@@ -866,8 +866,8 @@ mutual
     | .raise .. => []
     | .handleFail _ _ b c => b.lambdaEffects constants ++ c.lambdaEffects constants
     | .handleE b cs => b.lambdaEffects constants ++ cs.flatMap (fun (.mk _ _ _ b _ _ _) => b.lambdaEffects constants)
-    | .ite c y n => c.lambdaEffects constants ++ y.lambdaEffects constants ++ n.lambdaEffects constants
-    | .elseIf c y n => c.lambdaEffects constants ++ y.lambdaEffects constants ++ n.lambdaEffects constants
+    | .ite c y n _ => c.lambdaEffects constants ++ y.lambdaEffects constants ++ n.lambdaEffects constants
+    | .elseIf c y n _ => c.lambdaEffects constants ++ y.lambdaEffects constants ++ n.lambdaEffects constants
     | .ifOnly c y => c.lambdaEffects constants ++ y.lambdaEffects constants
     | .matchE _ e as => e.lambdaEffects constants ++ as.flatMap (fun (.mk _ g b) => (g.map (Expr.lambdaEffects constants)).getD [] ++ b.lambdaEffects constants)
     | _ => []

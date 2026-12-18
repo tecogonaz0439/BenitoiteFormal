@@ -279,8 +279,8 @@ mutual
     | listSpread (elem : Ty) (concat : Expr) (before : List Expr) (spread : Expr) (after : List Expr)
     | interpolation (parts : List InterpPart) (es converters : List Expr)
     | lam (names : List String) (params : List Ty) (ret : Ty) (eff : Eff) (body : Block)
-    | ite (cond : Expr) (yes no : Block)
-    | elseIf (cond : Expr) (yes : Block) (no : Expr)
+    | ite (cond : Expr) (yes no : Block) (join : Option Ty := none)
+    | elseIf (cond : Expr) (yes : Block) (no : Expr) (join : Option Ty := none)
     | ifOnly (cond : Expr) (yes : Block)
     | matchE (ret : Ty) (scrutinee : Expr) (arms : List Arm)
     | returnE (ret : Ty) (inner : Expr)
@@ -355,8 +355,14 @@ mutual
     | .or lhs rhs => Json.mkObj [("or", Json.mkObj [("lhs", encodeExpr lhs), ("rhs", encodeExpr rhs)])]
     | .list elem elems => Json.mkObj [("list", Json.mkObj [("elem", toJson elem), ("elems", Json.arr (elems.map encodeExpr).toArray)])]
     | .lam names params ret eff body => Json.mkObj [("lam", Json.mkObj [("names", toJson names), ("params", toJson params), ("ret", toJson ret), ("eff", toJson eff), ("body", encodeBlock body)])]
-    | .ite cond yes no => Json.mkObj [("ite", Json.mkObj [("cond", encodeExpr cond), ("yes", encodeBlock yes), ("no", encodeBlock no)])]
-    | .elseIf cond yes no => Json.mkObj [("elseIf", Json.mkObj [("cond", encodeExpr cond), ("yes", encodeBlock yes), ("no", encodeExpr no)])]
+    | .ite cond yes no join =>
+        let fields := [("cond", encodeExpr cond), ("yes", encodeBlock yes), ("no", encodeBlock no)] ++
+          match join with | some ty => [("join", toJson ty)] | none => []
+        Json.mkObj [("ite", Json.mkObj fields)]
+    | .elseIf cond yes no join =>
+        let fields := [("cond", encodeExpr cond), ("yes", encodeBlock yes), ("no", encodeExpr no)] ++
+          match join with | some ty => [("join", toJson ty)] | none => []
+        Json.mkObj [("elseIf", Json.mkObj fields)]
     | .ifOnly cond yes => Json.mkObj [("ifOnly", Json.mkObj [("cond", encodeExpr cond), ("yes", encodeBlock yes)])]
     | .matchE ret scrutinee arms => Json.mkObj [("matchE", Json.mkObj [("ret", toJson ret), ("scrutinee", encodeExpr scrutinee), ("arms", Json.arr (arms.map encodeArm).toArray)])]
     | .returnE ret inner => Json.mkObj [("returnE", Json.mkObj [("ret", toJson ret), ("inner", encodeExpr inner)])]
@@ -519,9 +525,11 @@ mutual
     if let .ok o := j.getObjVal? "lam" then
       return .lam (← fromJson? (← o.getObjVal? "names")) (← fromJson? (← o.getObjVal? "params")) (← fromJson? (← o.getObjVal? "ret")) (← fromJson? (← o.getObjVal? "eff")) (← decodeBlock (← o.getObjVal? "body"))
     if let .ok o := j.getObjVal? "ite" then
-      return .ite (← decodeExpr (← o.getObjVal? "cond")) (← decodeBlock (← o.getObjVal? "yes")) (← decodeBlock (← o.getObjVal? "no"))
+      let join ← if (← o.getObj?).contains "join" then some <$> o.getObjValAs? Ty "join" else pure none
+      return .ite (← decodeExpr (← o.getObjVal? "cond")) (← decodeBlock (← o.getObjVal? "yes")) (← decodeBlock (← o.getObjVal? "no")) join
     if let .ok o := j.getObjVal? "elseIf" then
-      return .elseIf (← decodeExpr (← o.getObjVal? "cond")) (← decodeBlock (← o.getObjVal? "yes")) (← decodeExpr (← o.getObjVal? "no"))
+      let join ← if (← o.getObj?).contains "join" then some <$> o.getObjValAs? Ty "join" else pure none
+      return .elseIf (← decodeExpr (← o.getObjVal? "cond")) (← decodeBlock (← o.getObjVal? "yes")) (← decodeExpr (← o.getObjVal? "no")) join
     if let .ok o := j.getObjVal? "ifOnly" then
       return .ifOnly (← decodeExpr (← o.getObjVal? "cond")) (← decodeBlock (← o.getObjVal? "yes"))
     if let .ok o := j.getObjVal? "matchE" then

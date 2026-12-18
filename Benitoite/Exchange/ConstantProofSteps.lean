@@ -89,9 +89,9 @@ mutual
     | .listSpread _ _ before spread after =>
       exprs table (child path 0) before ++ expr table (child path 1) spread ++
         exprs table (child path 2) after
-    | .ite c y n =>
+    | .ite c y n _ =>
       expr table (child path 0) c ++ block table (child path 1) y ++ block table (child path 2) n
-    | .elseIf c y n =>
+    | .elseIf c y n _ =>
       expr table (child path 0) c ++ block table (child path 1) y ++ expr table (child path 2) n
     | .ifOnly c y | .withE _ c y =>
       expr table (child path 0) c ++ block table (child path 1) y

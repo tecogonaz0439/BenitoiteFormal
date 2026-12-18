@@ -255,6 +255,19 @@ private def joinType (q : Check.Input) (certs : Certificates) (Γ : Ctx) (Φ : L
         | _, _ => a
       .ok (joined, observed)
 
+private def joinChoice (q : Check.Input) (certs : Certificates) (C : TypeCtx) (Γ : Ctx)
+    (Φ : List Pred) (path : List Nat) (a b : Ty) : CheckInfer.Result (Ty × List LogicCertificate) :=
+  let guidePath : List Nat := match path.reverse with
+    | 26 :: rest => rest.reverse ++ [1]
+    | _ => path
+  match q.joinGuides guidePath with
+  | some guide => do
+      unless Check.guideTypeSupported guide do fail path "join guide type is not supported"
+      let guide := CheckFinite.ty q.formation.atoms guide
+      if Check.annotation q C Γ path guide then .ok (guide, [])
+      else fail path "join guide is not a valid type"
+  | none => joinType q certs Γ Φ (child path 3) a b
+
 private def valTelInfo (q : Check.Input) (certs : Certificates) (C : TypeCtx) (Γ0 : Ctx) (k : Nat)
     (Γ : Ctx) (Φ : List Pred) (path : List Nat) (vs : List Val) (t : Tel) :
     CheckInfer.Result (Ty × Eff × List ElemGuide) :=
@@ -938,7 +951,7 @@ mutual
           let (sc, fy, fn, hints) := condition q certs Γ Φ path sc0 [true,false]
           let sy ← inferBlockFuel fuel q certs rows Δ C Γ fy R p (child path 1) yes
           let sn ← inferBlockFuel fuel q certs rows Δ C Γ fn R p (child path 2) no
-          let (a, observed) ← joinType q certs Γ Φ (child path 3) sy.type sn.type
+          let (a, observed) ← joinChoice q certs C Γ Φ path sy.type sn.type
           let hints := {hints with proofLists := hints.proofLists ++ [observed]}
           let ef := effectUnion q sc.effect (effectUnion q sy.effect sn.effect)
           pure {node a ef .E_If hints
@@ -948,7 +961,7 @@ mutual
           let (sc, fy, fn, hints) := condition q certs Γ Φ path sc0 [true,false]
           let sy ← inferBlockFuel fuel q certs rows Δ C Γ fy R p (child path 1) yes
           let sn ← inferExprFuel fuel q certs rows Δ C Γ fn R p (child path 2) no
-          let (a, observed) ← joinType q certs Γ Φ (child path 3) sy.type sn.type
+          let (a, observed) ← joinChoice q certs C Γ Φ path sy.type sn.type
           let hints := {hints with proofLists := hints.proofLists ++ [observed]}
           let ef := effectUnion q sc.effect (effectUnion q sy.effect sn.effect)
           pure {node a ef .E_ElseIf hints

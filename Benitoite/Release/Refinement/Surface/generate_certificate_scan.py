@@ -251,7 +251,7 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
         contents = sub(6 if ns == "Closed" else 2, r"(?ms)^(private def inferExprCandidates|def inferExpr|private def inferBlockCandidates|def inferBlock|private def inferBlockExpectedCandidates|def inferBlockExpected) \(.*?(?=^\s*(?:/--|def |private def |end)|\Z)", "", contents)
         contents = sub(1, r"(?m)^(private def) inferBlockExpectedFuel ", r"def inferBlockExpectedFuel ", contents)
         contents = replace(7, contents, "logicProofAt certs","taggedProofWithAt certs")
-        contents = replace(2, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
+        contents = replace(3, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
                                     "CheckInfer.Result (Ty × List LeCertificate)")
         contents = replace(1, contents, "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])",
             """let forward := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
@@ -308,7 +308,7 @@ def draftWith (q : Check.Input) (certs : Certificates) (rows : List Bool)
   return {checker}.checkBlockAt q rows [] C Γ Φ (some a) .tail path body a e
     (CheckFinite.guide q.formation.atoms synth.guide)
 """, "{checker}", ns)
-        contents = replace(33, contents, "(certs : Certificates)", "(certs : Source)")
+        contents = replace(34, contents, "(certs : Certificates)", "(certs : Source)")
         contents += """
 
 def draft (q : Check.Input) (certs : Certificates) (rows : List Bool)

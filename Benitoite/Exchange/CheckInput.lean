@@ -5,6 +5,7 @@ import Benitoite.Exchange.Observe
 import Benitoite.Exchange.OpenRangeAdmission
 import Benitoite.Exchange.StandardModel
 import Benitoite.Exchange.StandardProofs
+import Benitoite.Exchange.JoinGuides
 import Benitoite.Release.Refinement.ExternalSignatureLeaves
 import Benitoite.Release.Refinement.Surface.CheckAccept
 import Benitoite.Release.Refinement.Surface.CertificateScan
@@ -756,6 +757,13 @@ private def validateEffectTables (input : Input) (b : BuiltinInput)
 partial def validateFormatHeads (b : BuiltinInput) : Json → Except String Unit
   | .arr xs => xs.toList.forM (validateFormatHeads b)
   | j@(.obj xs) => do
+      for tag in ["ite", "elseIf"] do
+        if let .ok payload := j.getObjVal? tag then
+          let obj ← payload.getObj?
+          if obj.contains "join" then
+            let ty ← payload.getObjValAs? Benitoite.Exchange.Ty "join"
+            let _ ← ty.toRelease
+            pure ()
       if let .ok head := j.getObjVal? "primName" then
         let name ← head.getObjValAs? String "name"
         if name.startsWith "%Format." && !b.prims.any (·.name == name) then
@@ -867,6 +875,8 @@ structure Parts where
   unknownBuiltins : List String
   /-- 本体の検査だけで使う定数の上限。宣言の形成と述語行の収集には渡さない。 -/
   constantSteps : List Nat → Option (Option Nat) := fun _ => none
+  /-- `.ite`・`.elseIf` の経路ごとの結合の型の案内（設計書 02-05「Connecting refinement obligations to decision」）。 -/
+  joinGuides : List Nat → Option Benitoite.Release.Refinement.Ty := fun _ => none
 
 open Benitoite.Release.Refinement.Surface in
 /-- 交換表の名前も避けて、照合を終えた本体から内部の述語行を作る。 -/
@@ -897,7 +907,7 @@ open Benitoite.Release.Refinement.Surface in
 def Parts.prepared (x : Parts) : Prepared :=
   let rows := predicateRows x
   let source := x.materials.input x.base
-  let q := { source with constantSteps := x.constantSteps }
+  let q := { source with constantSteps := x.constantSteps, joinGuides := x.joinGuides }
   let input := CheckPreparation.input q rows
   let atomsEq : input.formation.atoms = x.atoms.filterMap Atom.toRelease := by
     simpa only [input, q, source, CheckPreparation.input, Materials.input] using x.atoms_eq
@@ -1007,11 +1017,18 @@ private theorem constantSteps_sound {q : Check.Input} (h : q.Sound)
   ⟨h.formation, h.tables, h.sat, h.admits, h.ranges, h.operators⟩
 
 open Benitoite.Release.Refinement.Surface in
+private theorem inputSettings_sound {q : Check.Input} (h : q.Sound)
+    (steps : List Nat → Option (Option Nat))
+    (guides : List Nat → Option Benitoite.Release.Refinement.Ty) :
+    ({ q with constantSteps := steps, joinGuides := guides } : Check.Input).Sound :=
+  ⟨h.formation, h.tables, h.sat, h.admits, h.ranges, h.operators⟩
+
+open Benitoite.Release.Refinement.Surface in
 /-- 準備の成果の検査器の入力は健全である（`Check.Input.Sound`）。 -/
 theorem Parts.sound (x : Parts) : x.prepared.input.Sound :=
-  CheckPreparation.input_sound (constantSteps_sound (Materials.input_sound x.materials x.base
+  CheckPreparation.input_sound (inputSettings_sound (Materials.input_sound x.materials x.base
     (Materials.fieldsSupport x.support) (Materials.headTableSupport x.support x.prims)
-    x.sat x.admits x.ranges x.operators) x.constantSteps) (predicateRows x)
+    x.sat x.admits x.ranges x.operators) x.constantSteps x.joinGuides) (predicateRows x)
 
 section ExternalFormation
 open Benitoite.Release (BaseTy ConName DataName stateEff)
@@ -2694,6 +2711,37 @@ private theorem preparedAdmitsStable {standardNames checkerB S ms atoms}
     · exact ⟨fun _ _ ξ => Benitoite.Release.Refinement.StandardModel.admits_rename_with S row ξ,
         fun _ _ ν => Benitoite.Release.Refinement.StandardModel.admits_values_with S row ν⟩
 
+open Benitoite.Release.Refinement in
+/-- 交換の本体の `.ite`・`.elseIf` の結合の型の案内を、検査器の経路の番号へ写す。 -/
+private def joinGuideEntries (input : Input)
+    (qDefs qImpls qMethods : List String)
+    (bodyKey : String → String) :
+    List Nat → Option Benitoite.Release.Refinement.Ty :=
+  let release (guides : List (List Nat × Benitoite.Exchange.Ty)) :=
+    guides.map fun (p, ty) => match ty.toRelease with
+      | .ok ty => (p, ty)
+      | .error _ => (p, .base .unit)
+  let defGuideEntries := (input.definitions.filterMap fun d => match d.scope with
+    | .inScope s _ => if s.implementation.isNone then some (d.name, s.body) else none
+    | _ => none).map fun (name, body) => (bodyKey name, release (JoinGuides.block [] body))
+  let methodGuideEntries := (input.definitions.filterMap fun d => match d.scope with
+    | .inScope s _ => s.method.map fun mname => (s.implementation, mname, s.body)
+    | _ => none).map fun (impl, mname, body) =>
+      (impl, mname, release (JoinGuides.block [] body))
+  let defGuides := defGuideEntries.flatMap fun (key, guides) =>
+    match qDefs.idxOf? key with
+    | some idx => guides.map fun (p, ty) => ([0, idx, 1] ++ p, ty)
+    | none => []
+  let methodGuides := methodGuideEntries.flatMap fun (impl, mname, guides) =>
+    match impl with
+    | some iname =>
+        match qImpls.idxOf? iname, qMethods.idxOf? mname with
+        | some ii, some mi => guides.map fun (p, ty) => ([1, ii, 1, mi] ++ p, ty)
+        | _, _ => []
+    | none => []
+  let entries := defGuides ++ methodGuides
+  fun path => (entries.find? (fun entry => entry.1 == path)).map Prod.snd
+
 set_option maxHeartbeats 1200000 in
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の検査器はカタログ全件の表を使う。交換で指定した行は、参照と署名の照合に使う。
@@ -3175,7 +3223,14 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
       (BuiltinAgreement.normKeys_support (builtinsOf_support bc SC primsC)) agreed.down
     dataAgreement := BuiltinAgreement.dataDisagreements_nil dataAgreed.down
     unknownBuiltins := []
-    constantSteps := ConstantProofSteps.lookup constantSteps }
+    constantSteps := ConstantProofSteps.lookup constantSteps
+    joinGuides := joinGuideEntries input
+      (m.defs.map Prod.fst)
+      (m.impls.map Prod.fst)
+      (((m.classes.flatMap fun (_, c) => c.methods.map Prod.fst) ++
+        (m.impls.flatMap fun (_, i) => i.methods.map Prod.fst)).eraseDups)
+      (fun name => if bundledKeys.contains name then name
+        else match functionKey name with | .ok key => key | .error _ => "") }
   let data : Benitoite.Release.Refinement.StandardModel.DataTable part.prepared.input.D.core :=
     ⟨dataDecls, ctorNames.down, dataNames.down,
       funext (Benitoite.Release.Refinement.Surface.CheckTables.lookup_eq_list cons), converged.down, variance.down⟩
@@ -4702,7 +4757,7 @@ theorem checkCanonical_source {input b s operators entry}
   obtain ⟨x, same⟩ := checkCanonical_checked accepted
   obtain ⟨base, ranges, builtin, _, _⟩ := (checkCanonical_basis accepted).source
   let sourceInput := x.val.materials.input x.val.base
-  let q := { sourceInput with constantSteps := x.val.constantSteps }
+  let q := { sourceInput with constantSteps := x.val.constantSteps, joinGuides := x.val.joinGuides }
   have inputEq : entry.val.input = CheckPreparation.input q (predicateRows x.val) := by
     rw [same]; rfl
   have rowsEq : (checkCanonical_basis accepted).rows = predicateRows x.val := by

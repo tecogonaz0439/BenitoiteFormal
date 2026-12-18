@@ -306,12 +306,12 @@ private partial def formedExpr (q : Context) (constants : Cache q) :
     let eff ← FormationTypes.formedEff q.formation.atoms eff
     let body ← formedBlock q constants body
     return ⟨.lam names ps.val ret.val eff.val body.val, ps.property, ret.property, eff.property, body.property⟩
-  | .ite c yes no => do
+  | .ite c yes no _ => do
     let c ← formedExpr q constants c
     let yes ← formedBlock q constants yes
     let no ← formedBlock q constants no
     return ⟨.ite c.val yes.val no.val, c.property, yes.property, no.property⟩
-  | .elseIf c yes no => do
+  | .elseIf c yes no _ => do
     let c ← formedExpr q constants c
     let yes ← formedBlock q constants yes
     let no ← formedExpr q constants no
