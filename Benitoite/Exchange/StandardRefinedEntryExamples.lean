@@ -468,7 +468,7 @@ private def call (id : Nat) (labels : List String) (args : List Expr) : Expr :=
   .call (.funName s!"fn:{id}" [] []) (labels.map some) (List.range args.length) args
 
 -- 同じ標準表で未変換の本体を検査する。核の本文はこの入口では検査対象に入らない。
--- この独立入力の利用者本体は上限を指定せず、corpus 26 には null を書く（設計書 07-04「Exchange format versions」）。
+-- この独立入力の利用者本体は上限を指定せず、corpus 27 には null を書く（設計書 07-04「Exchange format versions」）。
 private def originalEntry (doc : V19.StandardDocument) (name : String)
     (definitions : List Definition) (primitives : List V19.BuiltinRef := [])
     (functions : List V19.FunctionRef := []) : Except String Prepared := do
@@ -812,5 +812,140 @@ private def joinProofs (reverse : Bool) : List LogicCertificateEntry :=
           row.key.path == path && row.key.index == 0 &&
           sameField row.query "goal" (listIndexGoal (.var 0) (.var 1)))).size == 6)
     IO.println s!"List.at {name}: {reprStr result}"
+
+
+/-! ## 結合の案内の欄を使う実入口の例
+
+経路の表は、交換の入力の `.ite` に書いた `join` を `CheckInput.prepare` が
+`JoinGuides.block` で集めて作る。手で経路の表を書かずに、変換が作った表を検査器が引くことを確かめる。 -/
+
+private def joinPrimitives : List V19.BuiltinRef := [
+  ⟨"%Integer.greaterOrEqual.refined", "primitive", none⟩,
+  ⟨"%Integer.lessOrEqual.refined", "primitive", none⟩,
+  ⟨"%Integer.equal.refined", "primitive", none⟩]
+
+private def intLit (n : Int) : Expr := .literal (.integer n)
+
+private def geInt (a b : Expr) : Expr := .binary "ge" integer a b
+private def leInt (a b : Expr) : Expr := .binary "le" integer a b
+private def eqInt (a b : Expr) : Expr := .binary "eq" integer a b
+private def zeroTy : Ty := .refined integer (.eq (.var 0) (.integer 0))
+
+private def joinGuideRejectedFor (p : Prepared) (reason : String) : Bool :=
+  match checkOriginal p with
+  | .error (.typing e) => e.kind == .rejected && e.reason == reason
+  | _ => false
+
+private def joinGuideRejected (p : Prepared) : Bool :=
+  match checkOriginal p with
+  | .error (.typing e) => e.kind == .rejected
+  | _ => false
+
+private def joinNeedDef : Definition :=
+  defn 0 [("k", nonnegative)] integer (.last (.local 0))
+
+private def joinArgIfDef (join : Option Ty) : Definition :=
+  defn 1 [("x", integer)] integer
+    (.last (call 0 ["k"] [.ite (geInt (.local 0) (intLit 0))
+      (.last (.local 0)) (.last (intLit 0)) join]))
+
+private def joinArgIfElseDef : Definition :=
+  defn 1 [("x", integer)] integer
+    (.last (call 0 ["k"] [.ite (geInt (.local 0) (intLit 0))
+      (.last (intLit 0)) (.last (.local 0)) (some nonnegative)]))
+
+private def joinArgBindDef : Definition :=
+  defn 1 [("x", integer)] integer
+    (.last (call 0 ["k"] [.ite (geInt (.local 0) (intLit 0))
+      (.bind false integer (.local 0) (.last (.local 0))) (.last (intLit 0))
+      (some (.refined integer (.lt (.integer 0) (.var 2))))]))
+
+private def joinNeed2Def : Definition :=
+  defn 0 [("a", integer), ("k", nonnegative)] integer (.last (.local 0))
+
+private def joinNeed2ArgDef (join : Option Ty) : Definition :=
+  defn 1 [("x", integer)] integer
+    (.last (call 0 ["a", "k"] [.local 0, .ite (geInt (.local 0) (intLit 0))
+      (.last (.local 0)) (.last (intLit 0)) join]))
+
+private def joinNeed3Def : Definition :=
+  defn 0 [("a", integer), ("k", nonnegative), ("m", zeroTy)] integer (.last (.local 0))
+
+private def joinNeed3ArgDef (second : Option Ty) : Definition :=
+  defn 1 [("x", integer)] integer
+    (.last (call 0 ["a", "k", "m"] [.local 0,
+      .ite (geInt (.local 0) (intLit 0)) (.last (.local 0)) (.last (intLit 0)) (some nonnegative),
+      .ite (geInt (.local 0) (intLit 0)) (.last (intLit 0)) (.last (intLit 0)) second]))
+
+private def joinIsNonnegDef : Definition :=
+  defn 0 [("k", nonnegative)] boolean (.last (.literal (.boolean true)))
+
+private def joinFReturns (condition : Expr) : Definition :=
+  defn 1 [("x", integer), ("y", integer), ("c", boolean)] unit
+    (.last (.ifOnly condition (.last .unit)))
+
+private def joinAndCondition : Expr :=
+  let leX := leInt (intLit 0) (.local 2)
+  let leY := leInt (intLit 0) (.local 1)
+  let callIf := call 0 ["k"] [.ite (.local 0) (.last (intLit 1)) (.last (intLit 2))
+    (some nonnegative)]
+  .and (.and leX leY) callIf
+
+private def joinOrCondition : Expr :=
+  let leX := leInt (intLit 0) (.local 2)
+  let callIf := call 0 ["k"] [.ite (.local 0) (.last (intLit 1)) (.last (intLit 2))
+    (some nonnegative)]
+  .or leX callIf
+
+#eval do
+  let doc ← V19.loadStandardDocument
+  let accepted (p : Prepared) := (checkOriginal p).isOk
+  let argIf ← IO.ofExcept (originalEntry doc "join-arg-if"
+    [joinNeedDef, joinArgIfDef (some nonnegative)] joinPrimitives)
+  require "argIfGuideAccepted" (accepted argIf &&
+    (argIf.input.joinGuides [0,1,1,0,0,0]).isSome)
+  let argNoGuide ← IO.ofExcept (originalEntry doc "join-arg-if-no-guide"
+    [joinNeedDef, joinArgIfDef none] joinPrimitives)
+  require "argIf without its guide rejected" (joinGuideRejected argNoGuide)
+  let argIfElse ← IO.ofExcept (originalEntry doc "join-arg-if-else"
+    [joinNeedDef, joinArgIfElseDef] joinPrimitives)
+  require "argIfGuideBranchRejected" (joinGuideRejected argIfElse)
+  let argBind ← IO.ofExcept (originalEntry doc "join-arg-bind" [joinNeedDef, joinArgBindDef] joinPrimitives)
+  require "argIfGuideFormationRejected"
+    (joinGuideRejectedFor argBind "join guide is not a valid type")
+  let argEffect ← IO.ofExcept (originalEntry doc "join-arg-effect"
+    [joinNeedDef, joinArgIfDef (some (.fn ["y"] [integer] integer []))] joinPrimitives)
+  require "argIfGuideEffectRejected"
+    (joinGuideRejectedFor argEffect "join guide type is not supported")
+  let afterValue ← IO.ofExcept (originalEntry doc "join-after-value"
+    [joinNeed2Def, joinNeed2ArgDef (some nonnegative)] joinPrimitives)
+  require "value argument before if" (accepted afterValue &&
+    (afterValue.input.joinGuides [0,1,1,0,0,0]).isSome)
+  let twoIfs ← IO.ofExcept (originalEntry doc "join-two-ifs"
+    [joinNeed3Def, joinNeed3ArgDef (some zeroTy)] joinPrimitives)
+  require "two ifs after a value argument" (accepted twoIfs &&
+    (twoIfs.input.joinGuides [0,1,1,0,0,0]).isSome &&
+    (twoIfs.input.joinGuides [0,1,1,0,0,1,0]).isSome)
+  let missingSecond ← IO.ofExcept (originalEntry doc "join-missing-second"
+    [joinNeed3Def, joinNeed3ArgDef none] joinPrimitives)
+  require "second if without its guide" (joinGuideRejected missingSecond)
+  let andEntry ← IO.ofExcept (originalEntry doc "join-and-right"
+    [joinIsNonnegDef, joinFReturns joinAndCondition] joinPrimitives)
+  require "refined and right nested if" (accepted andEntry)
+  let andNoGuide ← IO.ofExcept (originalEntry doc "join-and-right-no-guide"
+    [joinIsNonnegDef, joinFReturns (.and (.and (leInt (intLit 0) (.local 2))
+      (leInt (intLit 0) (.local 1)))
+      (call 0 ["k"] [.ite (.local 0) (.last (intLit 1)) (.last (intLit 2))]))]
+    joinPrimitives)
+  require "and right nested if without its guide rejected" (joinGuideRejected andNoGuide)
+  let orEntry ← IO.ofExcept (originalEntry doc "join-or-right"
+    [joinIsNonnegDef, joinFReturns joinOrCondition] joinPrimitives)
+  require "refined or right nested if" (accepted orEntry)
+  let orNoGuide ← IO.ofExcept (originalEntry doc "join-or-right-no-guide"
+    [joinIsNonnegDef, joinFReturns (.or (leInt (intLit 0) (.local 2))
+      (call 0 ["k"] [.ite (.local 0) (.last (intLit 1)) (.last (intLit 2))]))]
+    joinPrimitives)
+  require "or right nested if without its guide rejected" (joinGuideRejected orNoGuide)
+  IO.println "join guides: value arguments, two ifs, and/or right nested ifs"
 
 end Benitoite.Exchange.StandardRefinedEntryExamples

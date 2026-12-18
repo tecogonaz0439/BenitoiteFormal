@@ -630,6 +630,129 @@ private def incrementLambda (ret signature : Ty) : Def :=
 #guard expected_branch% "(G returnE) 受理（証明書あり）" (accepted true [("f", lambdaDef (.returnE nonnegTy))])
 #guard expected_branch% "(G 対照 偽の枝) 拒否" (proofRejected [("f", lambdaElseDef)])
 
+
+/-! ### 案内の型を使う形（`Exchange.JoinGuides` が作る経路の表を実入口へ渡す）
+
+経路の番号は、Exchange の変換（`JoinGuides.block` と `CheckInput.joinGuideEntries`）が
+`argIfDef` の `.ite` に付ける `[0,1,1,0,0,0]` である。処理系は候補の結合で `join` を書き、
+Lean はその案内を `joinChoice` で引いて受理する。 -/
+
+private def guideArgIfDef : Def := argIfDef
+
+private def argIfBindDef : Def :=
+  definition ["x"] [int] int (.last (call "need" [some "k"]
+    [.ite (ge (.local 0) zero)
+      (.bind .bind int (.local 0) (.last (.local 0))) (.last zero)]))
+
+private def normalizedGuidePath (path : List Nat) : List Nat :=
+  let rootLength := if path.head? == some 1 then 4 else 3
+  path.take rootLength ++ (path.drop rootLength).map (fun i => if i == 26 then 1 else i)
+
+private def guidedInput (guides : List (List Nat × Ty)) (defs : List (String × Def)) : Check.Input :=
+  let q := input defs
+  let find (path : List Nat) := (guides.find? fun entry => entry.1 == path).map Prod.snd
+  { q with joinGuides := fun path =>
+      match find path with
+      | some guide => some guide
+      | none => find (normalizedGuidePath path) }
+
+private def guidedResult (guides : List (List Nat × Ty)) (defs : List (String × Def)) :=
+  CheckAccept.checkProgramAccepted (guidedInput guides defs) accept (source defs)
+
+private def guidedRejected (guides : List (List Nat × Ty)) (defs : List (String × Def)) : Bool :=
+  match guidedResult guides defs with
+  | .error (.typing e) => e.kind == .rejected
+  | _ => false
+
+private def guidedRejectedFor (guides : List (List Nat × Ty)) (defs : List (String × Def))
+    (reason : String) : Bool :=
+  match guidedResult guides defs with
+  | .error (.typing e) => e.kind == .rejected && e.reason == reason
+  | _ => false
+
+private def argIfPath : List Nat := [0, 1, 1, 0, 0, 0]
+
+/-- 案内 `Integer{v | 0 <= v}` で `need(k: if x >= 0 then x else 0 end if)` を受理する。 -/
+def argIfGuideAccepted : Bool := (guidedResult [(argIfPath, nonnegTy)]
+  [("need", needNonnegDef), ("f", guideArgIfDef)]).toBool
+
+/-- 枝が案内の篩を満たさない入力を断る。 -/
+def argIfGuideBranchRejected : Bool := guidedRejected [(argIfPath, nonnegTy)]
+  [("need", needNonnegDef), ("f", argIfElseDef)]
+
+/-- 枝の中の束縛を参照する案内を、形成の検査で断る。 -/
+def argIfGuideFormationRejected : Bool := guidedRejectedFor
+  [(argIfPath, Ty.refined int (.lt (.integer 0) (.var 2)))]
+  [("need", needNonnegDef), ("f", argIfBindDef)] "join guide is not a valid type"
+
+/-- 効果の行を持つ型の案内を断る。 -/
+def argIfGuideEffectRejected : Bool := guidedRejectedFor
+  [(argIfPath, .fn ["y"] [int] int Eff.empty)]
+  [("need", needNonnegDef), ("f", guideArgIfDef)] "join guide type is not supported"
+
+#guard expected_branch% "argIfGuideAccepted" (argIfGuideAccepted)
+#guard expected_branch% "argIfGuideBranchRejected" (argIfGuideBranchRejected)
+#guard expected_branch% "argIfGuideFormationRejected" (argIfGuideFormationRejected)
+#guard expected_branch% "argIfGuideEffectRejected" (argIfGuideEffectRejected)
+
+
+private def zeroTy : Ty := .refined int (.eq (.var 0) (.integer 0))
+
+private def need2NonnegDef : Def :=
+  definition ["a", "k"] [int, nonnegTy] int (.last (.local 0))
+
+private def need3NonnegDef : Def :=
+  definition ["a", "k", "m"] [int, nonnegTy, zeroTy] int (.last (.local 0))
+
+private def argAfterValueDef : Def :=
+  definition ["x"] [int] int (.last (call "need2" [some "a", some "k"]
+    [.local 0, .ite (ge (.local 0) zero) (.last (.local 0)) (.last zero)]))
+
+private def twoIfsArgDef : Def :=
+  definition ["x"] [int] int (.last (call "need3" [some "a", some "k", some "m"]
+    [.local 0,
+     .ite (ge (.local 0) zero) (.last (.local 0)) (.last zero),
+     .ite (ge (.local 0) zero) (.last zero) (.last zero)]))
+
+private def isNonnegGuideDef : Def :=
+  definition ["k"] [nonnegTy] boolean (.last (.literal (.boolean true)))
+
+private def andRightGuideDef : Def :=
+  definition ["x", "y", "c"] [int, int, boolean] int
+    (.last (.ite (.and (.and (le zero (.local 2)) (le zero (.local 1)))
+      (call "isNonneg" [some "k"] [.ite (.local 0) (.last one) (.last zero)]))
+      (.last zero) (.last zero)))
+
+private def orRightGuideDef : Def :=
+  definition ["x", "y", "c"] [int, int, boolean] int
+    (.last (.ite (.or (le zero (.local 2))
+      (call "isNonneg" [some "k"] [.ite (.local 0) (.last one) (.last zero)]))
+      (.last zero) (.last zero)))
+
+/-- 値の引数の後ろの `if` に案内を引く。 -/
+def argAfterValueGuideAccepted : Bool := (guidedResult [(argIfPath, nonnegTy)]
+  [("need2", need2NonnegDef), ("f", argAfterValueDef)]).toBool
+
+/-- 値の引数の後ろの二つの `if` に、それぞれの案内を引く。 -/
+def twoIfsGuideAccepted : Bool := (guidedResult
+  [(argIfPath, nonnegTy), ([0,1,1,0,0,1,0], zeroTy)]
+  [("need3", need3NonnegDef), ("f", twoIfsArgDef)]).toBool
+
+/-- 篩付きの `and` の右辺の内側の `if` に案内を引く。 -/
+def andRightGuideAccepted : Bool := (guidedResult
+  [([0,1,1,0,0,1,0,0], nonnegTy)]
+  [("isNonneg", isNonnegGuideDef), ("f", andRightGuideDef)]).toBool
+
+/-- 篩付きの `or` の右辺の内側の `if` に案内を引く。 -/
+def orRightGuideAccepted : Bool := (guidedResult
+  [([0,1,1,0,0,1,0,0], nonnegTy)]
+  [("isNonneg", isNonnegGuideDef), ("f", orRightGuideDef)]).toBool
+
+#guard expected_branch% "argAfterValueGuideAccepted" (argAfterValueGuideAccepted)
+#guard expected_branch% "twoIfsGuideAccepted" (twoIfsGuideAccepted)
+#guard expected_branch% "andRightGuideAccepted" (andRightGuideAccepted)
+#guard expected_branch% "orRightGuideAccepted" (orRightGuideAccepted)
+
 /-! ## 拒否の行の失敗した問い合わせ -/
 
 private def failedQueries (defs : List (String × Def)) :=

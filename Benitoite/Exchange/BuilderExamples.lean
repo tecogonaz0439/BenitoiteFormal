@@ -51,8 +51,8 @@ private def identity : Benitoite.Release.Refinement.StandardStatic.Identity := �
 private def versioned (version : Nat) : Json :=
   Json.mkObj [("version", toJson version), ("standardTable", toJson identity), ("inputs", Json.arr #[])]
 
--- corpus は版 26 を受け、旧版は拒否する（設計書 07-04「Exchange format versions」）。
-#guard (V19.readCorpus identity (versioned 26)).isOk
+-- corpus は版 27 を受け、旧版は拒否する（設計書 07-04「Exchange format versions」）。
+#guard (V19.readCorpus identity (versioned 27)).isOk
 #guard !(V19.readCorpus identity (versioned 18)).isOk
 #guard !(V19.readCorpus identity (versioned 17)).isOk
 #guard V19.tableVersion == 10

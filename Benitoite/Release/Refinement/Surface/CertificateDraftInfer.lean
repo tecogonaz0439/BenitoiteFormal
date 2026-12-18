@@ -539,10 +539,7 @@ private def joinType (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pr
 
 private def joinChoice (q : Check.Input) (certs : Source) (C : TypeCtx) (Γ : Ctx)
     (Φ : List Pred) (path : List Nat) (a b : Ty) : CheckInfer.Result (Ty × List LeCertificate) :=
-  let guidePath : List Nat := match path.reverse with
-    | 26 :: rest => rest.reverse ++ [1]
-    | _ => path
-  match q.joinGuides guidePath with
+  match q.joinGuides path with
   | some guide => do
       unless Check.guideTypeSupported guide do fail path "join guide type is not supported"
       let guide := CheckFinite.ty q.formation.atoms guide
@@ -2007,10 +2004,7 @@ private def joinType (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pr
 
 private def joinChoice (q : Check.Input) (certs : Source) (C : TypeCtx) (Γ : Ctx)
     (Φ : List Pred) (path : List Nat) (a b : Ty) : CheckInfer.Result (Ty × List LeCertificate) :=
-  let guidePath : List Nat := match path.reverse with
-    | 26 :: rest => rest.reverse ++ [1]
-    | _ => path
-  match q.joinGuides guidePath with
+  match q.joinGuides path with
   | some guide => do
       unless Check.guideTypeSupported guide do fail path "join guide type is not supported"
       let guide := CheckFinite.ty q.formation.atoms guide

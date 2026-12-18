@@ -23,6 +23,13 @@ open Lean
 open Benitoite.Release.Refinement.Surface.CheckTables (Materials ClassMaterial ImplMaterial MethodMaterial lookup)
 open Benitoite.Exchange.CheckSupport
 
+/-- 本体の案内の経路が重複せず、型が解放できることを確かめる。 -/
+private def validateJoinGuides (input : Input) : Except String Unit := do
+  for d in input.definitions do
+    match d.scope with
+    | .inScope s _ => JoinGuides.validateBlock s.body
+    | _ => pure ()
+
 private def rejectV19Collisions (table : Benitoite.Release.Refinement.StandardStatic.Catalog)
     (names : CanonicalNames.V19.Names) (input : Input) : Except String Unit := do
   let check := fun kind (keys : List String) => do
@@ -2390,6 +2397,7 @@ private def canonicalSource (standardNames : Bool) (input : Input) (b : BuiltinI
   let legacy := sC.impls.filter fun i => standardImpls.any (·.key == i.bodyKeys.implementation)
   let linkedImpls ← if standardNames then standardImplClosure legacy else pure []
   let inputC ← completeStandardClasses inputC legacy linkedImpls
+  validateJoinGuides inputC
   return (inputC, bC, sC, operatorsC, resources, linkedImpls)
 
 private def isCoreBinding (f : FunEntry) : Bool :=
@@ -2463,6 +2471,7 @@ private def addBundledBodies (input : Input) (s : StdlibInput) (legacy : List St
     impls, classes, definitions := input.definitions ++ chosen.definitions
     records}
   let combined ← StandardProofs.attach combined (keys.map fun key => (key, key))
+  validateJoinGuides combined
   return (combined,
     { s with functions, accessorKeys := (s.accessorKeys ++ generated.map Prod.fst).eraseDups }, keys)
 
@@ -2722,12 +2731,12 @@ private def joinGuideEntries (input : Input)
       | .ok ty => (p, ty)
       | .error _ => (p, .base .unit)
   let defGuideEntries := (input.definitions.filterMap fun d => match d.scope with
-    | .inScope s _ => if s.implementation.isNone then some (d.name, s.body) else none
-    | _ => none).map fun (name, body) => (bodyKey name, release (JoinGuides.block [] body))
+    | .inScope s _ => if s.implementation.isNone && s.method.isNone then some (d.name, s.body) else none
+    | _ => none).map fun (name, body) => (bodyKey name, release (JoinGuides.block body))
   let methodGuideEntries := (input.definitions.filterMap fun d => match d.scope with
     | .inScope s _ => s.method.map fun mname => (s.implementation, mname, s.body)
     | _ => none).map fun (impl, mname, body) =>
-      (impl, mname, release (JoinGuides.block [] body))
+      (impl, mname, release (JoinGuides.block body))
   let defGuides := defGuideEntries.flatMap fun (key, guides) =>
     match qDefs.idxOf? key with
     | some idx => guides.map fun (p, ty) => ([0, idx, 1] ++ p, ty)
@@ -2740,7 +2749,13 @@ private def joinGuideEntries (input : Input)
         | _, _ => []
     | none => []
   let entries := defGuides ++ methodGuides
-  fun path => (entries.find? (fun entry => entry.1 == path)).map Prod.snd
+  let find (path : List Nat) := (entries.find? (fun entry => entry.1 == path)).map Prod.snd
+  fun path =>
+    match find path with
+    | some ty => some ty
+    | none =>
+      let actual := BodyWalk.normalizePath path
+      if actual == path then none else find actual
 
 set_option maxHeartbeats 1200000 in
 open Benitoite.Release.Refinement.Surface in
