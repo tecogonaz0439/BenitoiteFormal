@@ -1,0 +1,490 @@
+diff --git a/Benitoite/Release/Refinement/Surface/generate_certificate_scan.py b/Benitoite/Release/Refinement/Surface/generate_certificate_scan.py
+index 64b7360..10acaba 100644
+--- a/Benitoite/Release/Refinement/Surface/generate_certificate_scan.py
++++ b/Benitoite/Release/Refinement/Surface/generate_certificate_scan.py
+@@ -251,7 +251,7 @@ open CheckInfer CheckArguments CheckSubtyping CheckCompare
+         contents = sub(6 if ns == "Closed" else 2, r"(?ms)^(private def inferExprCandidates|def inferExpr|private def inferBlockCandidates|def inferBlock|private def inferBlockExpectedCandidates|def inferBlockExpected) \(.*?(?=^\s*(?:/--|def |private def |end)|\Z)", "", contents)
+         contents = sub(1, r"(?m)^(private def) inferBlockExpectedFuel ", r"def inferBlockExpectedFuel ", contents)
+         contents = replace(7, contents, "logicProofAt certs","taggedProofWithAt certs")
+-        contents = replace(2, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
++        contents = replace(3, contents, "CheckInfer.Result (Ty × List LogicCertificate)",
+                                     "CheckInfer.Result (Ty × List LeCertificate)")
+         contents = replace(1, contents, "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])",
+             """let forward := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
+@@ -308,7 +308,7 @@ def draftWith (q : Check.Input) (certs : Certificates) (rows : List Bool)
+   return {checker}.checkBlockAt q rows [] C Γ Φ (some a) .tail path body a e
+     (CheckFinite.guide q.formation.atoms synth.guide)
+ """, "{checker}", ns)
+-        contents = replace(33, contents, "(certs : Certificates)", "(certs : Source)")
++        contents = replace(34, contents, "(certs : Certificates)", "(certs : Source)")
+         contents += """
+ 
+ def draft (q : Check.Input) (certs : Certificates) (rows : List Bool)
+diff --git a/exchange/desugar_export/check_at.py b/exchange/desugar_export/check_at.py
+index bb897df..b125119 100644
+--- a/exchange/desugar_export/check_at.py
++++ b/exchange/desugar_export/check_at.py
+@@ -114,7 +114,7 @@ def check_directory(exports):
+         definitions = item["definitions"]
+         if item["group"] != "golden" or item["name"] != row["name"]:
+             raise ValueError("At: input identity differs")
+-        if corpus["version"] != 26 or item["excluded"] or not definitions:
++        if corpus["version"] != 27 or item["excluded"] or not definitions:
+             raise ValueError("At: wrong version or excluded/empty input")
+         if not all(set(d["scope"]) in ({"inScope"}, {"accessor"}) for d in definitions):
+             raise ValueError("At: outOfScope input")
+@@ -258,7 +258,7 @@ def prepare_entry_acceptance(exports, prepared):
+         if failure is None:
+             inputs = [exports / name / f"named-programs-{kind}.json"
+                       for kind in ("corpus", "builtins", "stdlib")]
+-            for path, version in zip(inputs, (26, 10, 10)):
++            for path, version in zip(inputs, (27, 10, 10)):
+                 document = json.loads(path.read_bytes())
+                 item, = document["inputs"]
+                 if document["version"] != version or (item["group"], item["name"]) != (group, name):
+diff --git a/exchange/desugar_export/check_named.py b/exchange/desugar_export/check_named.py
+index 1c484df..7ae0018 100644
+--- a/exchange/desugar_export/check_named.py
++++ b/exchange/desugar_export/check_named.py
+@@ -640,7 +640,7 @@ def check_width(directory, expected):
+     builtins = directory / "builtins.json"
+     stdlib = directory / "stdlib-decls.json"
+     corpus = read(corpus_path)
+-    require(corpus["version"] == 26, "width corpus version")
++    require(corpus["version"] == 27, "width corpus version")
+     for table_path in (builtins, stdlib):
+         table = read(table_path)
+         require(table["version"] == 10 and table["standardTable"] == corpus["standardTable"],
+@@ -1250,7 +1250,7 @@ def main(*, batch2_root=None):
+     summary = preparation_summary()
+     (directory / "surface-preparation-rejections.json").write_text(json.dumps(summary, indent=2) + "\n")
+     print(f"surface checks rejected at preparation: {summary['rejected']} {summary['causes']}")
+-    print("named export: manifest agrees; corpus 26, tables 10, independent coverage 8 and program coverage 9 match all six entries")
++    print("named export: manifest agrees; corpus 27, tables 10, independent coverage 8 and program coverage 9 match all six entries")
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/exchange/desugar_export/interval/README.md b/exchange/desugar_export/interval/README.md
+index 92f3a28..287e532 100644
+--- a/exchange/desugar_export/interval/README.md
++++ b/exchange/desugar_export/interval/README.md
+@@ -2,7 +2,7 @@
+ 
+ この文書のコマンドは、処理系のリポジトリ Benitoite の根で走らせる。BenitoiteFormal は隣の `../BenitoiteFormal` に置くものとする。`target/` は処理系の作業ツリーの出力先である。
+ 
+-`interval::export_interval_range` は、実ソースを型検査・脱糖し、corpus 26 と table 10 を書き出す。Range の境界・逆転優先・範囲外・入れ子・別個体・算術・偽の同定、既存の batch3 の Range、固定表の8形を別の11入力として書き出す。独立期待値は `range-expectations.json` に保存する。最小値はソースの直接負号で書き、名前付き引数は value・maximum・minimum の順とする。
++`interval::export_interval_range` は、実ソースを型検査・脱糖し、corpus 27 と table 10 を書き出す。Range の境界・逆転優先・範囲外・入れ子・別個体・算術・偽の同定、既存の batch3 の Range、固定表の8形を別の11入力として書き出す。独立期待値は `range-expectations.json` に保存する。最小値はソースの直接負号で書き、名前付き引数は value・maximum・minimum の順とする。
+ 
+ ```sh
+ BENITOITE_DESUGAR_DIFF_DIR=target/interval-range-inputs cargo test -p benitoite-cli --features formal-exchange --test desugar_export interval::export_interval_range -- --exact --nocapture
+diff --git a/exchange/desugar_export/interval/prepare-range.py b/exchange/desugar_export/interval/prepare-range.py
+index 03ecefa..f552fd7 100644
+--- a/exchange/desugar_export/interval/prepare-range.py
++++ b/exchange/desugar_export/interval/prepare-range.py
+@@ -11,8 +11,8 @@ DIRECTORY = Path(__file__).resolve().parent
+ 
+ def prepare(source):
+     corpus = json.loads((source / "corpus.json").read_text())
+-    if corpus["version"] != 26:
+-        raise ValueError("Range input requires corpus version 26")
++    if corpus["version"] != 27:
++        raise ValueError("Range input requires corpus version 27")
+     metadata = json.loads((source / "range-bindings.json").read_text())
+     bindings = {i["name"]: i for i in metadata["inputs"]}
+     definitions = {}
+diff --git a/scripts/check/fixtures/formal-surface-approval.md b/scripts/check/fixtures/formal-surface-approval.md
+index cd0faa1..0fdb265 100644
+--- a/scripts/check/fixtures/formal-surface-approval.md
++++ b/scripts/check/fixtures/formal-surface-approval.md
+@@ -27,3 +27,11 @@
+ 2026-12-14、早い `return` の `or` の条件の q の照会を、形式化の推論と同じく自前の命題の探索で先に判定するようにしたことに伴い、q は辺の数に比例する手数で示せるようになり、`testdata/types/refinement-e0474-exit-or-step-limit.bnt` は既定の上限で受理するようになった。この golden の後ろの文を `needPositive(n: y)` に替え（処理系は q を示して `y` の偽の事実を渡すが、`0 < y` を示せず E0474、203〜204）、名を `testdata/types/refinement-e0474-exit-or-facts.bnt` に替えて、診断の行の入力と証拠の名、`.diag.json` の大きさと SHA-256 を付け直した。対になる受理の golden は、`@proofSteps(150000)` を外して既定の上限で受理する形にし、名を `testdata/types/refinement-exit-or-long.bnt` に替えた。交換の目録と `routing-manifest.json` の二つの行の名も替え、`routing-manifest.json` を証拠に持つ 35 行と `exchange-manifest.json` を証拠に持つ 24 行は、判定と承認を保ったまま、証拠の大きさと SHA-256 だけを付け直した。設計者は、この拒否の行の変更と二つの改名を 2026-12-14 に承認した。
+ 
+ 2026-12-14、`if`・`else if`・`and`・`or` の枝の事実で、比較の同値の篩を極性で簡約して開き（真では比較そのもの、偽ではその否定）、推論がそれらの事実を探索をせずに作る構造的な証明書で示すようにしたことに伴い、拒否の golden 4 件の診断が変わった。`testdata/types/refinement-long-else-if-steps-exceeded.bnt` は、比較 25 個の `else if` の連鎖が既定の上限で受理するようになったので、既定の上限で止まる最小の 74 個の連鎖に替えた（E0475、位置 1046〜1047 から 2810〜2811）。対になる受理の golden `testdata/types/refinement-long-else-if-proof-steps-accepted.bnt`（`@proofSteps(200000)`）も同じ 74 個の連鎖に替えた。`testdata/types/refinement-threshold-else-if-steps-exceeded.bnt` は、閾値 4 個の形が既定の上限で受理するようになったので、止まる最小の閾値 11 個・`else if` 11 個の形に替えた（E0475、位置 419〜425 から 939〜945）。対になる受理の golden `testdata/types/refinement-threshold-else-if-proof-steps-accepted.bnt`（`@proofSteps(20000000)`）も同じ形に替えた。`testdata/types/refinement-e0474-exit-or-facts.bnt`（E0474、203〜204）と `testdata/types/refinement-e0474-exit-or-weaker.bnt`（E0474、198〜207）は、符号・位置・反例は変わらず、注記 `known facts` が開いた選言（`(false = true and x <= 0) or (not (false = true) and not (x <= 0))` など）から簡約した形（`not (x <= 0) and y <> 0 and …`、`not (x <= 0) and not (y <= 0)`）に替わった。4 行の診断の行は、判定を保ったまま、位置と `.diag.json` の大きさと SHA-256 を付け直し、承認の日付を 2026-12-14 にした。`routing-manifest.json` と交換の目録の行は変わらない（定義と照合の数は同じである）。設計者は、この 4 行の拒否の行の変更を 2026-12-14 に承認した。
++
++2026-12-18、型引数とラムダの引数の型を候補の述語から推論する形にしたことに伴い、拒否の golden 4 件の診断に推論の注記（鍵 `inference_attempt`。試した候補と示せなかった位置）が付いた。設計者は、`testdata/types/refinement-invariant-destination-function-parameter.bnt`（E0474、495〜506）、`testdata/types/refinement-o069-option-in-result.bnt`（E0474、220〜221）、`testdata/types/refinement-o069-standard-signature.bnt`（E0474、148〜149）の 3 件については、診断の符号・位置・本文・既存の注記が変わらないことを確かめて承認した。`testdata/types/refinement-e0474-exit-match-unresolved-lambda.bnt` は、推論した型で最後の判定が受理に届かないときは推論を捨てて元の診断に注記を足す形に直し、E0474（210〜212）のまま注記が付くことを確かめて承認した。4 行の診断の行は、判定と位置を保ったまま、`.diag.json` の大きさと SHA-256 と承認の日付を付け直した。`routing-manifest.json` と交換の目録の行は変わらない。
++
++2026-12-19、型引数とラムダの引数の型の推論の行を golden の入力として加えた。処理系が受理する 11 件（`testdata/types/refinement-inference-fold-sum-accepted.bnt`・`refinement-inference-fold-flip-accepted.bnt`・`refinement-inference-fold-flip-extra-accepted.bnt`・`refinement-inference-two-folds-accepted.bnt`・`refinement-inference-range-accepted.bnt`・`refinement-inference-lambda-accepted.bnt`・`refinement-inference-nested-lambda-accepted.bnt`・`refinement-inference-match-accepted.bnt`・`refinement-inference-map-lambda-accepted.bnt`・`refinement-inference-lambda-result-var-accepted.bnt`・`refinement-inference-lambda-result-relation-accepted.bnt`）は、Lean の実入口でも受理することを確かめた。処理系が拒否する 4 件（`testdata/types/refinement-inference-fold-flip-rejected.bnt`・`refinement-inference-lambda-annotated-rejected.bnt`・`refinement-inference-reference-get-rejected.bnt`・`refinement-inference-unannotated-if-rejected.bnt`）を、診断の行（`comparison` を `excluded`、`reason` を `rustDiagnostic` とする）としてこの台帳に登録し、承認はこの台帳に置く。交換の目録 `exchange/desugar_export/exchange-manifest.json` の `programs` に 15 件の行を足し、`programReports.surfaceCounts.golden.matched` は、受理する 11 件の `surfaceChecks` の合計 31 を加えて 1352 から 1383 にした。`routing-manifest.json` を証拠に持つ 35 行と `exchange-manifest.json` を証拠に持つ 24 行は、判定と承認を保ったまま、証拠の大きさと SHA-256 だけを付け直した。取りまとめと独立のレビューが、4 行の診断と、受理する 11 件を Lean の実入口でも受理することを確かめ、設計者が 15 件の追加を承認した。
++
++2026-12-18、設計者は、選言 16 項の `Unit{u | ...}` を引数に持つ関数の 1 件の義務に `@proofSteps(40000)` を付けた拒否の golden `testdata/types/refinement-e0475-cutoff-before-refutation.bnt`（E0475、342〜343）を、診断の行（`comparison` を `excluded`、`reason` を `rustDiagnostic` とする）として登録し、承認はこの台帳に置くと決めた。交換の目録 `exchange/desugar_export/exchange-manifest.json` の `programs` に 1 件の行を足した（`surfaceChecks` は 0 で、`programReports.surfaceCounts.golden.matched` は変わらない）。`routing-manifest.json` を証拠に持つ行と `exchange-manifest.json` を証拠に持つ行は、判定と承認を保ったまま、証拠の大きさと SHA-256 だけを付け直した。
++
++2026-12-19、設計者は、条件で `1` と `0` を選ぶ `if` の値を束縛して `Integer{v | 0 < v}` の引数へ渡す拒否の golden `testdata/types/refinement-e0474-join-pickone-zero-rejected.bnt`（E0474、165〜166）を、診断の行（`comparison` を `excluded`、`reason` を `rustDiagnostic` とする）として登録し、承認はこの台帳に置くと決めた。枝の一方が `0` なので結合の型は篩を残さず、推論の注記は付かない。交換の目録 `exchange/desugar_export/exchange-manifest.json` の `programs` に 1 件の行を足した（`surfaceChecks` は 0 で、`programReports.surfaceCounts.golden.matched` は変わらない）。
+diff --git a/scripts/check/formal_plan.py b/scripts/check/formal_plan.py
+index 5667106..fd8776c 100644
+--- a/scripts/check/formal_plan.py
++++ b/scripts/check/formal_plan.py
+@@ -2799,7 +2799,7 @@ def _test_merge(root):
+     comparison = root / "coverage-versions"
+     comparison.mkdir()
+     files = {"named-all-corpus.json": dict(version=8, cases=[dict(name="closed")]),
+-             "named-programs-corpus.json": dict(version=26, inputs=[dict(
++             "named-programs-corpus.json": dict(version=27, inputs=[dict(
+                  group="golden", name="open", excluded=[], definitions=[], impls=[], constants=[])]),
+              "named-programs-builtins.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
+              "named-programs-stdlib.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
+@@ -2833,7 +2833,7 @@ def _test_merge(root):
+         save(comparison / filename, document)
+     _comparison_sources("coverage-program", comparison, files.keys(), config)
+     rows = reader["routing_entries"](comparison)
+-    _require(rows[-1] == dict(pair, version=26, excluded=["Some(E0401)"], scopes={}, coverage=None),
++    _require(rows[-1] == dict(pair, version=27, excluded=["Some(E0401)"], scopes={}, coverage=None),
+              "rejected input lost its scope or empty sidecar row")
+     save(path, dict(files[path.name], inputs=list(reversed(files[path.name]["inputs"]))))
+     reject("reordered rejected sidecar", "coverage sidecar order differs",
+@@ -3055,7 +3055,7 @@ _ORIGINAL = dict(mode="program", target=None, variant="original")
+ _PROOF_FIELDS = ("needed", "proved", "used", "unused", "undetermined", "unresolved",
+                  "rejectedCertificates", "candidateKeyVariants", "aboveProductionLimit",
+                  "comparisonLimitExceeded")
+-_DOCUMENT_VERSIONS = {"corpus": 26, "table": 10, "coverage": 8, "coverage-program": 9,
++_DOCUMENT_VERSIONS = {"corpus": 27, "table": 10, "coverage": 8, "coverage-program": 9,
+                       "proofQueries": 4, "proofResponses": 4}
+ _BUDGET_GENERATOR = Path("scripts/check/generate-budget.py")
+ 
+@@ -7277,7 +7277,7 @@ def _test_generated_limit_exchange(root):
+     base = dict(package="dep", name="base", ty=None, body="unit", effectiveProofSteps=2**64 - 1)
+     outer = dict(base, package="root", name="outer", body=reference("base"), effectiveProofSteps=700)
+ 
+-    def write(limit, version=26, constants=(base, outer)):
++    def write(limit, version=27, constants=(base, outer)):
+         definitions = [dict(scope=dict(inScope=dict(surface=surface))) for surface in (limit, super_unit, method)]
+         _write(files[0], dict(version=version, standardTable={}, inputs=[dict(
+             key, definitions=definitions, constants=constants, impls=[dict(name="impl:1")],
+@@ -7361,7 +7361,7 @@ def _test_generated_limit_exchange(root):
+         reject(lambda: _exchange_inputs(files, config), "invalid constant effectiveProofSteps")
+     write(function, constants=({k: v for k, v in base.items() if k != "effectiveProofSteps"}, outer))
+     reject(lambda: _exchange_inputs(files, config, independent=True), "effectiveProofSteps is required")
+-    print("corpus 26 and query limits: functions, methods, nested constants, partial applications, "
++    print("corpus 27 and query limits: functions, methods, nested constants, partial applications, "
+           "inherited and fixed limits checked")
+ 
+ 
+@@ -7385,7 +7385,7 @@ def _test_proof_driver(root, *, baseline=None):
+                   proofExchange=dict(maxRounds=2, proofMultiplier=10),
+                   timeoutSeconds={"namedPerInput": {"value": 2}})
+     files = [root / (name + ".json") for name in ("corpus", "builtins", "stdlib")]
+-    _write(files[0], dict(version=26, inputs=[
++    _write(files[0], dict(version=27, inputs=[
+         dict(group=key["group"], name=key["input"], impls=[], constants=[], definitions=[
+             dict(scope=dict(inScope=dict(surface=dict(
+                 header=dict(proofSteps=None), implementation=None, method=None,
+@@ -7648,7 +7648,7 @@ sys.exit(1 if reason else 0)
+         _require("corpus exchange version differs" in str(error), "wrong version rejection")
+     else:
+         raise AssertionError("document version accepted as exchange version")
+-    print("exchange version: corpus 21 rejected, corpus 26 required")
++    print("exchange version: corpus 21 rejected, corpus 27 required")
+ 
+ 
+ class _test_small_memory_limits:
+@@ -9079,7 +9079,7 @@ def _test_program_scope(root):
+                                                          implementation=None, method=None,
+                                                          effectiveProofSteps=7))))
+     documents = {
+-        "corpus": dict(version=26, standardTable=identity,
++        "corpus": dict(version=27, standardTable=identity,
+                        annotations={"tailMatch": [2, 0], "resultMatch": [4, 4]},
+                        inputs=[dict(group=g, name=n, excluded=[], definitions=[definition], impls=[], constants=[])
+                                for g, n in keys]),
+diff --git a/scripts/check/test_formal_policy.py b/scripts/check/test_formal_policy.py
+index 0bd4563..900f1b2 100644
+--- a/scripts/check/test_formal_policy.py
++++ b/scripts/check/test_formal_policy.py
+@@ -205,7 +205,7 @@ else:
+             plan = dict(version=1, profile='local', base=head, head=head, artifacts=[ref(fixture)],
+                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
+                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
+-                                    exchangeVersions={'corpus': 26, 'table': 10, 'coverage': 8,
++                                    exchangeVersions={'corpus': 27, 'table': 10, 'coverage': 8,
+                                                       'coverage-program': 9, 'proofQueries': 4, 'proofResponses': 4},
+                                     proofSteps=dict(value=100000, source='fixture'),
+                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
+@@ -647,7 +647,7 @@ else:
+                         artifacts=[ref(source / 'fixture.json')],
+                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
+                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
+-                                    exchangeVersions={'corpus': 26, 'table': 10, 'coverage': 8,
++                                    exchangeVersions={'corpus': 27, 'table': 10, 'coverage': 8,
+                                                       'coverage-program': 9, 'proofQueries': 4, 'proofResponses': 4},
+                                     proofSteps=dict(value=100000, source='fixture'),
+                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
+@@ -986,7 +986,7 @@ else:
+             standard_table = dict(profile=catalog['profile'], revision=catalog['revision'],
+                                   digest=hashlib.sha256(catalog_bytes).hexdigest())
+             output = root / 'target/desugar-diff/policy'
+-            versions = {'corpus': 26, 'builtins': 10, 'stdlib': 10,
++            versions = {'corpus': 27, 'builtins': 10, 'stdlib': 10,
+                         'coverage': 8, 'coverage-program': 9}
+             # 期待する四群と件数は読者の列挙から算出しない。
+             profiles = {
+@@ -1368,6 +1368,5 @@ class FormalProofReadbackTests(unittest.TestCase):
+                     with self.assertRaisesRegex(ValueError, failure):
+                         plan._verify_proof_run(root, run, exchange, config, {}, {}, ([7], 0, {}, {}))
+ 
+-
+ if __name__ == '__main__':
+     unittest.main()
+diff --git a/tests/batch2-exchange/README.md b/tests/batch2-exchange/README.md
+index 6cbed8a..1102348 100644
+--- a/tests/batch2-exchange/README.md
++++ b/tests/batch2-exchange/README.md
+@@ -18,4 +18,4 @@ coverageは関数型内のFail、レコードのパターン、Characterの全
+ python3 -B tests/test_batch2_exchange.py
+ ```
+ 
+-操作と失敗の局所Rust出力は、同じコマンドに `--rust-dir ../Benitoite/target/formal-batch2-op` または `--rust-dir ../Benitoite/target/formal-batch2-failure`（隣の処理系の作業ツリーの出力） を付けて読む。このオプションはcorpus 26・table 10・網羅性 8 の5形式を必須とし、Cargoを起動しない。
++操作と失敗の局所Rust出力は、同じコマンドに `--rust-dir ../Benitoite/target/formal-batch2-op` または `--rust-dir ../Benitoite/target/formal-batch2-failure`（隣の処理系の作業ツリーの出力） を付けて読む。このオプションはcorpus 27・table 10・網羅性 8 の5形式を必須とし、Cargoを起動しない。
+diff --git a/tests/batch3-exchange/README.md b/tests/batch3-exchange/README.md
+index cdc9819..1a7b208 100644
+--- a/tests/batch3-exchange/README.md
++++ b/tests/batch3-exchange/README.md
+@@ -1,6 +1,6 @@
+ # 二引数クラスと操作辞書の独立入力
+ 
+-corpus 26・table 10・網羅性 8 を使う。対象は、batch2 と同じ操作辞書と型付き Fail の7定義（fn:8・101〜106）、二引数クラス・上位辞書・メソッド値と Result の4定義（fn:220〜223）である。期待コアには独立した固定値を使う。網羅性は単独3件、プログラム内2件を比較する。末尾照合の注釈は `[0,0]` である。
++corpus 27・table 10・網羅性 8 を使う。対象は、batch2 と同じ操作辞書と型付き Fail の7定義（fn:8・101〜106）、二引数クラス・上位辞書・メソッド値と Result の4定義（fn:220〜223）である。期待コアには独立した固定値を使う。網羅性は単独3件、プログラム内2件を比較する。末尾照合の注釈は `[0,0]` である。
+ 
+ 構築器の正例と番号・捕捉・効果の検査は [batch4 の独立入力](../batch4-exchange/README.md) が受け持つ。本入力の負例は、構築器なしの定義に旧 `refs` 欄を加えて拒否を確かめる。二引数クラスの負例は上位辞書の鍵またはエラー型だけを変える。
+ 
+diff --git a/tests/batch4-exchange/README.md b/tests/batch4-exchange/README.md
+index 89ecf26..dba1497 100644
+--- a/tests/batch4-exchange/README.md
++++ b/tests/batch4-exchange/README.md
+@@ -1,12 +1,12 @@
+ # 構築器の独立交換入力
+ 
+-corpus 26・table 10・網羅性 8を6つの入口へ渡す。期待コアはRustの書き出しやLeanの脱糖から生成していない。専用構築器のコアとLet・局所番号・評価順を手で列挙する。比較時にLetを除去する正規化は使わない。
++corpus 27・table 10・網羅性 8を6つの入口へ渡す。期待コアはRustの書き出しやLeanの脱糖から生成していない。専用構築器のコアとLet・局所番号・評価順を手で列挙する。比較時にLetを除去する正規化は使わない。
+ 
+ ```sh
+ python3 -B tests/test_batch4_exchange.py
+ ```
+ 
+-既定の `lake build` で6つの入口の実行ファイルを作ってから（既定のビルドは `intervalDiff` も作る）、リポジトリの根で実行する。Cargo も LLM も起動しない。`manifest.json` は古い版（corpusVersion 17・45定義）の記録であり、今の入力（corpus 26・48定義）とは一致しない。試験は `manifest.json` を読まない。
++既定の `lake build` で6つの入口の実行ファイルを作ってから（既定のビルドは `intervalDiff` も作る）、リポジトリの根で実行する。Cargo も LLM も起動しない。`manifest.json` は古い版（corpusVersion 17・45定義）の記録であり、今の入力（corpus 27・48定義）とは一致しない。試験は `manifest.json` を読まない。
+ 
+ | 入口 | ファイル | 独立入力の成功件数 |
+ |---|---|---|
+@@ -44,7 +44,7 @@ batch3 は構築器のない11定義と網羅性3/2件を読む。専用構築
+ 
+ 旧test_batch3の必須欄・未知欄・種類・通常値化・局所番号・効果・七捕捉境界・辞書と継続・定数内構築器のassertはtest_batch4へ移した。refsの必須性はkindの必須性へ、getRefの破損はkind注記の不一致へ、専用操作のStateの拒否は通常引数のAskの効果の拒否へ対応させた。refs/newRef/getRef/setRefは新版でも全て拒否する。新版の拒否理由を厳密に照合し、存在しなくなった参照先の型検査で捕捉禁止を代用しない。named-exchangeのfn:4も、穴のLet一つだけを除いた期待コアへ移した。
+ 
+-Pythonの変異検査はcorpus 26・table 10 の受理と旧版の拒否、旧refs、新構成子・必須欄・余分な欄、整数の範囲とInteger64の別名、block内の捕捉とlazy内return、期待コアのLet・順序・専用参照、Logの効果の隠蔽を確認する。範囲外の整数は未使用の定数・期待コアでも入口の終了2とする。型の誤りと比較不一致は終了1で区別する。
++Pythonの変異検査はcorpus 27・table 10 の受理と旧版の拒否、旧refs、新構成子・必須欄・余分な欄、整数の範囲とInteger64の別名、block内の捕捉とlazy内return、期待コアのLet・順序・専用参照、Logの効果の隠蔽を確認する。範囲外の整数は未使用の定数・期待コアでも入口の終了2とする。型の誤りと比較不一致は終了1で区別する。
+ 
+ ## Rustへの引き渡し
+ 
+diff --git a/tests/batch5-exchange/README.md b/tests/batch5-exchange/README.md
+index 010bf3b..745db8a 100644
+--- a/tests/batch5-exchange/README.md
++++ b/tests/batch5-exchange/README.md
+@@ -1,6 +1,6 @@
+ # 書式付き補間の独立交換入力
+ 
+-corpus 26、builtins と stdlib は table 10、網羅性は版8の入力である。`python3 -B tests/test_batch5_exchange.py` は、ビルド済みの6つの入口の実行ファイルを使う。
++corpus 27、builtins と stdlib は table 10、網羅性は版8の入力である。`python3 -B tests/test_batch5_exchange.py` は、ビルド済みの6つの入口の実行ファイルを使う。
+ 
+ 29定義の期待コアと整形の七定数は、書式付き補間の契約に従い、処理系と Lean の変換から独立に手で記した（設計書 07-04「Exchange format for formatted interpolation」）。Rustの交換器・Leanの脱糖器・書式の符号化器からは生成していない。全14型、全種類、左右と中央の寄せ、符号、基数接頭辞、ゼロ埋め、幅1/65535、精度省略/0/28を含む。空の断片、連続する補間と全式評価後の変換、書式付きと書式なしのString、従来のconverted、空補間も比較する。網羅性の独立期待は各1件である。数の丸めと表示の幅の出力は検査しない。
+ 
+diff --git a/tests/certificate_scan_inputs.py b/tests/certificate_scan_inputs.py
+index cf3bba5..05ee326 100644
+--- a/tests/certificate_scan_inputs.py
++++ b/tests/certificate_scan_inputs.py
+@@ -176,7 +176,7 @@ cases += [return_case("return-proof",certs=[certificate_entry(key,0)]),
+ 
+ def write_inputs(out):
+     standard = {"revision": 1, "profile": "default", "digest": hashlib.sha256(CATALOG.read_bytes()).hexdigest()}
+-    for k, version in [("corpus",26),("builtins",10),("stdlib",10)]:
++    for k, version in [("corpus",27),("builtins",10),("stdlib",10)]:
+         inputs = []
+         for case in cases:
+             identity = {key:case[key] for key in ["group","name"]}
+diff --git a/tests/extensible-exchange/README.md b/tests/extensible-exchange/README.md
+index dba4f53..2571a21 100644
+--- a/tests/extensible-exchange/README.md
++++ b/tests/extensible-exchange/README.md
+@@ -1,6 +1,6 @@
+ # 拡張可能な型の独立交換入力
+ 
+-corpus 26、builtins と stdlib は table 10、網羅性は版8の固定入力である。期待値は表層の入力の意味から固定している。同じ Kind の作者側と外部側、record、閉じた Wrap の中での束縛、実装メソッド、照合で使われない属性付きの型を含む。
++corpus 27、builtins と stdlib は table 10、網羅性は版8の固定入力である。期待値は表層の入力の意味から固定している。同じ Kind の作者側と外部側、record、閉じた Wrap の中での束縛、実装メソッド、照合で使われない属性付きの型を含む。
+ 
+ `corpus.json` の `Input.dataTypes` と `builtins.json` の `dataDecls` は、入力固有の宣言について `name`・`typeName`・`isRecord`・`extensible`・`package`・`builtin` を一致させる。標準の宣言は標準表から取得する。`SurfaceDef.coverageView` は本体ごと、`coverage.json` は case ごと、`coverage-program.json` は match/binding ごとの型の識別名の一覧である。型と本体の `package` は宣言側の所属である。Lean でも extensible かつ所属が異なる全型を計算し、一覧と照合する。標準表を参照する本体とプログラム内の網羅性には、標準の extensible な型も含まれる。定数も宣言側の package を必須で保持する。
+ 
+diff --git a/tests/named-exchange/README.md b/tests/named-exchange/README.md
+index f53945d..0ab6c12 100644
+--- a/tests/named-exchange/README.md
++++ b/tests/named-exchange/README.md
+@@ -10,13 +10,13 @@ python3 -I tests/test_named_exchange.py
+ 
+ ## 版と入口
+ 
+-この fixture は corpus 26・table 10・網羅性 8 を使う。利用者本体の `effectiveProofSteps` は明示の `null` とし、外から指定した上限を継承する。欠けた名前と必須欄の拒否、型パラメータの kind、範囲の文脈と実引数、証明探索の上限、必須の判定の入力を検査する。
++この fixture は corpus 27・table 10・網羅性 8 を使う。利用者本体の `effectiveProofSteps` は明示の `null` とし、外から指定した上限を継承する。欠けた名前と必須欄の拒否、型パラメータの kind、範囲の文脈と実引数、証明探索の上限、必須の判定の入力を検査する。
+ 
+ corpus・builtins・stdlib は同じ標準表の識別子を持つ。組込みの署名は builtins の参照から取得する。標準関数の値と直接呼出しは stdlib の本体鍵を使う。高階の対照には `List.map`、標準関数値の対照には `Integer64.absolute` を使う。利用者が宣言する `Pair` の交換鍵は `Fixture.Pair` である。
+ 
+ 実行ファイルは `.lake/build/bin/` に作られる。終了状態は成功が 0、不一致・型検査による拒否が 1、形式や準備の誤りが 2 である。全件の入口は、末尾 match の補正、対象外の分類、補正の個数の照合を行う。契約名、ラベルと位置には補正を加えない。
+ 
+-## corpus 26 と table 10 の欄
++## corpus 27 と table 10 の欄
+ 
+ 期待コアの `lambdaEffects` は `core.body` のラムダ（通常・依存するラムダ）を前順で辿った順の列である。個数が一致しなければ拒否する。各効果の範囲変数は、そのラムダを囲む関数と節の範囲の深さで読む。余剰の深さを入力の別欄として与えない。
+ 
+@@ -55,7 +55,7 @@ corpus・builtins・stdlib は同じ標準表の識別子を持つ。組込み
+ 
+ ## 網羅性 8
+ 
+-`coverage-program.json` は `scrutineeTy` と `ty` に corpus 26 と同じ `Ty` を使う。関数型の名前欠落は解析の誤り、長さや一意性の不正は入力の誤りとして拒否する。既存の対象外の型の変換失敗を報告する経路は保つ。
++`coverage-program.json` は `scrutineeTy` と `ty` に corpus 27 と同じ `Ty` を使う。関数型の名前欠落は解析の誤り、長さや一意性の不正は入力の誤りとして拒否する。既存の対象外の型の変換失敗を報告する経路は保つ。
+ 
+ `coverage.json` は `coverage_export` の既存の `kind` の形式を保つ。新しい関数型だけ、次の欄を使う。
+ 
+diff --git a/tests/test_batch3_exchange.py b/tests/test_batch3_exchange.py
+index 69334ba..86ac135 100644
+--- a/tests/test_batch3_exchange.py
++++ b/tests/test_batch3_exchange.py
+@@ -1,4 +1,4 @@
+-"""corpus 26・table 10 の独立入力を六入口で比較する。"""
++"""corpus 27・table 10 の独立入力を六入口で比較する。"""
+ import copy
+ import json
+ from pathlib import Path
+diff --git a/tests/test_batch4_exchange.py b/tests/test_batch4_exchange.py
+index fdcc067..951a065 100644
+--- a/tests/test_batch4_exchange.py
++++ b/tests/test_batch4_exchange.py
+@@ -1,4 +1,4 @@
+-"""corpus 26・table 10 の独立入力を六入口で比較する。"""
++"""corpus 27・table 10 の独立入力を六入口で比較する。"""
+ import copy
+ import json
+ from pathlib import Path
+diff --git a/tests/test_batch5_exchange.py b/tests/test_batch5_exchange.py
+index f52bebc..1263cb3 100644
+--- a/tests/test_batch5_exchange.py
++++ b/tests/test_batch5_exchange.py
+@@ -1,4 +1,4 @@
+-"""corpus 26・table 10 の独立交換入力を六入口で検査する。Cargo は起動しない。
++"""corpus 27・table 10 の独立交換入力を六入口で検査する。Cargo は起動しない。
+ 
+ 作成時の関門: 交換の版・必須欄・型と書式・固定署名・引数順が独立した契約である。
+ 既存入力にはformattedがなく、指定の読み落としや精度省略の0への変換を捕まえない。
+diff --git a/tests/test_named_exchange.py b/tests/test_named_exchange.py
+index 4041398..a60d33c 100644
+--- a/tests/test_named_exchange.py
++++ b/tests/test_named_exchange.py
+@@ -22,7 +22,7 @@ sys.path.pop(0)
+ ROOT = formal_root()
+ FIXTURES = Path(__file__).with_name("named-exchange")
+ BIN = ROOT / ".lake/build/bin"
+-EXCHANGE_VERSIONS = {"corpus": 26, "builtins": 10, "stdlib": 10, "coverage": 8, "coverage-program": 9}
++EXCHANGE_VERSIONS = {"corpus": 27, "builtins": 10, "stdlib": 10, "coverage": 8, "coverage-program": 9}
+ FILES = tuple(EXCHANGE_VERSIONS)
+ TOOLS = {
+     "desugarDiff": ("corpus", "builtins", "stdlib"),
+diff --git a/tests/test_named_final.py b/tests/test_named_final.py
+index 50b8456..4aae259 100644
+--- a/tests/test_named_final.py
++++ b/tests/test_named_final.py
+@@ -46,7 +46,7 @@ def source(root, *, padding=0, padded_rows=0):
+                     digest=hashlib.sha256(catalog_bytes).hexdigest())
+     programs = [("照合.bnt", [], []), ("outside.bnt", [], ["Task.all"]), ("rejected.bnt", ["Some(E0401)"], [])]
+     programs.extend((f"合成-{i:02}.bnt", ["Some(E0401)"], []) for i in range(padded_rows))
+-    docs = {role: dict(version=version, inputs=[]) for role, version in zip(ROLES, (26, 10, 10, 9))}
++    docs = {role: dict(version=version, inputs=[]) for role, version in zip(ROLES, (27, 10, 10, 9))}
+     for role in ROLES[:3]:
+         docs[role]["standardTable"] = identity
+     docs["corpus"]["annotations"] = {"tailMatch": [2, 0]}
+@@ -74,7 +74,7 @@ def source(root, *, padding=0, padded_rows=0):
+         put(root / f"named-programs-{role}.json", document)
+     put(root / "independent-program-corpus.json", dict(inputs=[]))
+     manifest = dict(named=[], p1OutsideByGroup={}, programs=fixed,
+-                    namedVersions=dict(corpus=26, table=10, coverage=9))
++                    namedVersions=dict(corpus=27, table=10, coverage=9))
+     return docs, manifest
+ 
+ 
+@@ -247,7 +247,7 @@ class NamedFinalTests(unittest.TestCase):
+             put(scoped / "outside-inputs.json", dict(version=1, inputs=[
+                 dict(group="golden", input="outside.bnt", names=["Task.all"], definitions=1)]))
+             routing = NAMED["routing_entries"](root)
+-            self.assertEqual(routing[2], dict(group="golden", name="rejected.bnt", version=26,
++            self.assertEqual(routing[2], dict(group="golden", name="rejected.bnt", version=27,
+                                               excluded=["Some(E0401)"], scopes={}, coverage=None))
+             with self.assertRaisesRegex(AssertionError, "^desugarDiff: missing staged report: report.json$"):
+                 NAMED["check_programs"](root, manifest, scope, prepared=True)
+diff --git a/tests/test_range_exchange.py b/tests/test_range_exchange.py
+index d7d68b7..c5a98c4 100644
+--- a/tests/test_range_exchange.py
++++ b/tests/test_range_exchange.py
+@@ -1,4 +1,4 @@
+-"""corpus 26 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
++"""corpus 27 と table 10 の範囲の独立入力を六入口で検査する（設計書 07-04「Tools and locations」）。Cargo は起動しない。
+ 
+ 範囲付きの原子と不透明型・組み込みの呼び出しの範囲の列・型表の範囲の変数と表のデータ・必須の判定の入力
+ （scopeAcceptance）を、Rust の書き出しや Lean の脱糖から作らずに手で書く。原子の種類別（パス・endpoint）、
+@@ -215,7 +215,7 @@ def stdlib_input(name):
+ def fixtures():
+     names = [("range-paths", PATH_CASES, WIDE), ("range-budget", BUDGET_CASES, ZERO)]
+     return {
+-        "corpus": {"version": 26, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
++        "corpus": {"version": 27, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
+                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
+         "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
+         "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,
+diff --git a/tests/test_range_rejections.py b/tests/test_range_rejections.py
+index 3b00d48..1ab883a 100644
+--- a/tests/test_range_rejections.py
++++ b/tests/test_range_rejections.py
+@@ -133,7 +133,7 @@ def fixtures():
+         tables.append(table)
+         stdlib.append(HELPERS['stdlib_input'](name))
+     standard = HELPERS['STANDARD_TABLE']
+-    return {'corpus': {'version': 26, 'standardTable': standard,
++    return {'corpus': {'version': 27, 'standardTable': standard,
+                        'annotations': {'tailMatch': [0, 0]}, 'inputs': inputs},
+             'builtins': {'version': 10, 'standardTable': standard, 'inputs': tables},
+             'stdlib': {'version': 10, 'standardTable': standard, 'inputs': stdlib}}
+@@ -209,7 +209,7 @@ def compare_contract_counterparts(exports, output):
+         directory = Path(exports)/'contract-counterparts'/name
+         corpus = json.loads((directory/'named-programs-corpus.json').read_text())
+         sidecar = json.loads((directory/'named-programs-stdlib.json').read_text())
+-        require(corpus['version'] == 26 and sidecar['version'] == 10
++        require(corpus['version'] == 27 and sidecar['version'] == 10
+                 and corpus['standardTable'] == sidecar['standardTable'], name)
+         require(len(corpus['inputs']) == 1 and len(corpus['inputs'][0]['definitions']) == 1, name)
+         actual = corpus['inputs'][0]['definitions'][0]['scope']['inScope']
+diff --git a/tests/test_range_sources.py b/tests/test_range_sources.py
+index e3a33eb..af0510c 100644
+--- a/tests/test_range_sources.py
++++ b/tests/test_range_sources.py
+@@ -271,7 +271,7 @@ def main():
+         directory=args.exports/name
+         corpus=read(directory/'named-programs-corpus.json')
+         item=corpus['inputs'][0]
+-        require(corpus['version']==26 and item['excluded']==[],name+': corpus')
++        require(corpus['version']==27 and item['excluded']==[],name+': corpus')
+         require(len(item['definitions'])==case['definitions'], name+': all definitions')
+         require(all('inScope' in d['scope'] or 'accessor' in d['scope'] for d in item['definitions']),name+': excluded body')
+         # 候補の欄にだけ範囲が残る退行を、二入口に渡す同じ入力で拒否する。
+diff --git a/tests/test_try_exchange.py b/tests/test_try_exchange.py
+index 24ece5f..26806f9 100644
+--- a/tests/test_try_exchange.py
++++ b/tests/test_try_exchange.py
+@@ -1,4 +1,4 @@
+-"""corpus 26 の処置・辞書・説明・exit を、独立の期待コアと六入口で検査する。"""
++"""corpus 27 の処置・辞書・説明・exit を、独立の期待コアと六入口で検査する。"""
+ import copy
+ import json
+ from pathlib import Path
+diff --git a/tests/try-exchange/README.md b/tests/try-exchange/README.md
+index a58a363..e7a540c 100644
+--- a/tests/try-exchange/README.md
++++ b/tests/try-exchange/README.md
+@@ -1,6 +1,6 @@
+ # try の処置の交換形式の独立入力
+ 
+-corpus 26 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。`test_try_exchange.py` は共通の CLI 呼び出しを `test_named_exchange.py` と共有する。`scripts/check-formal.sh` からも実行する。
++corpus 27 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。`test_try_exchange.py` は共通の CLI 呼び出しを `test_named_exchange.py` と共有する。`scripts/check-formal.sh` からも実行する。
+ 
+ | 定義 | 確かめる契約 |
+ |---|---|
