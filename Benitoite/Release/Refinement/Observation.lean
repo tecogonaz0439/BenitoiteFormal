@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.Context
+import Benitoite.Release.Refinement.Regex
 import Benitoite.Release.Refinement.PathResolution
 
 /-! # 有限の観測と鍵の正準な表現 -/
@@ -215,6 +216,10 @@ def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Op
       if 0 ≤ a ∧ a ≤ b ∧ b ≤ (xs.length : Int) then
         some (.listValue ((xs.drop a.toNat).take (b - a).toNat))
       else none
+  | .regexMatch, [some (.string text), some (.string pattern)] =>
+      some (.boolean (Regex.matchesPattern pattern text))
+  | .regexPattern, [some (.string pattern)] =>
+      some (.boolean (Regex.isValidPattern pattern))
   | _, _ => none
 
 /-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。 -/
@@ -405,7 +410,10 @@ mutual
   def symArgs (ι : SymbolModel) (η : ObservationEnvModel) :
       List SortSlot → List (Option Term) → List (Option Observation)
     | _, [] => []
-    | ss, none :: xs => none :: symArgs ι η ss.tail xs
+    | ss, none :: xs =>
+        (match ss.head?.bind SortSlot.viewSort with
+         | some .string => some (.string "")
+         | _ => none) :: symArgs ι η ss.tail xs
     | ss, some t :: xs =>
         Observation.alignTo (ss.head?.bind SortSlot.viewSort) (t.interpret ι η) :: symArgs ι η ss.tail xs
   /-- 構成子の値・リスト・写像・集合の項の欄を、全域のモデルで読む。 -/

@@ -272,6 +272,70 @@ private theorem eval_listSlice_infoLE {vals vals' : List (Option Observation)} {
             | _ => simp [LogicBuiltin.eval] at he
         | cons _ _ => simp [LogicBuiltin.eval] at he
 
+private theorem optionInfo_string_inv {s : String} {y : Option Observation}
+    (h : Observation.OptionInfoLE (Option.some (Observation.string s)) y) :
+    y = Option.some (Observation.string s) := by
+  cases h with
+  | some h =>
+    cases h with
+    | refl => rfl
+
+private theorem eval_regexMatch_infoLE {vals vals' : List (Option Observation)}
+    (h : Observation.SlotsInfoLE vals vals') {o : Observation}
+    (he : LogicBuiltin.eval .regexMatch vals = some o) :
+    ∃ o', LogicBuiltin.eval .regexMatch vals' = some o' ∧ Observation.InfoLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases rest2 with
+      | cons _ _ => simp [LogicBuiltin.eval] at he
+      | nil =>
+        cases hs2
+        cases v1 with
+        | none => simp [LogicBuiltin.eval] at he
+        | some o1 =>
+          cases o1 with
+          | string text =>
+            have hv1' := optionInfo_string_inv h1
+            subst hv1'
+            cases v2 with
+            | none => simp [LogicBuiltin.eval] at he
+            | some o2 =>
+              cases o2 with
+              | string pattern =>
+                have hv2' := optionInfo_string_inv h2
+                subst hv2'
+                simp only [LogicBuiltin.eval, Option.some.injEq] at he
+                subst o
+                exact ⟨_, rfl, .refl _⟩
+              | _ => simp [LogicBuiltin.eval] at he
+          | _ => simp [LogicBuiltin.eval] at he
+
+private theorem eval_regexPattern_infoLE {vals vals' : List (Option Observation)}
+    (h : Observation.SlotsInfoLE vals vals') {o : Observation}
+    (he : LogicBuiltin.eval .regexPattern vals = some o) :
+    ∃ o', LogicBuiltin.eval .regexPattern vals' = some o' ∧ Observation.InfoLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil =>
+      cases v1 with
+      | none => simp [LogicBuiltin.eval] at he
+      | some o1 =>
+        cases o1 with
+        | string pattern =>
+          have hv1' := optionInfo_string_inv h1
+          subst hv1'
+          simp only [LogicBuiltin.eval, Option.some.injEq] at he
+          subst o
+          exact ⟨_, rfl, .refl _⟩
+        | _ => simp [LogicBuiltin.eval] at he
+    | cons _ _ => simp [LogicBuiltin.eval] at he
+
 /-- 組込みの論理関数は、引数のスロットの情報の順序を保つ。 -/
 theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
     {vals vals' : List (Option Observation)} (h : Observation.SlotsInfoLE vals vals')
@@ -347,6 +411,8 @@ theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
 
   | listAt => exact eval_listAt_infoLE h he
   | listSlice => exact eval_listSlice_infoLE h he
+  | regexMatch => exact eval_regexMatch_infoLE h he
+  | regexPattern => exact eval_regexPattern_infoLE h he
 
 /-- 組込みの論理関数が値を返すときの、引数の形。 -/
 theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
@@ -357,7 +423,10 @@ theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
     | .listAt => ∃ xs : List (Option Observation), ∃ i : Int,
         vals = [some (.listValue xs), some (.integer i)]
     | .listSlice => ∃ xs : List (Option Observation), ∃ a b : Int,
-        vals = [some (.listValue xs), some (.integer a), some (.integer b)] := by
+        vals = [some (.listValue xs), some (.integer a), some (.integer b)]
+    | .regexMatch => ∃ text pattern : String,
+        vals = [some (.string text), some (.string pattern)]
+    | .regexPattern => ∃ pattern : String, vals = [some (.string pattern)] := by
   cases b with
   | intDiv =>
     cases vals with
@@ -473,6 +542,42 @@ theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
                   | _ => simp [LogicBuiltin.eval] at he
               | _ => simp [LogicBuiltin.eval] at he
 
+  | regexMatch =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | nil => simp [LogicBuiltin.eval] at he
+      | cons v2 rest2 =>
+        cases rest2 with
+        | cons _ _ => simp [LogicBuiltin.eval] at he
+        | nil =>
+          cases v1 with
+          | none => simp [LogicBuiltin.eval] at he
+          | some o1 =>
+            cases o1 with
+            | string text =>
+              cases v2 with
+              | none => simp [LogicBuiltin.eval] at he
+              | some o2 =>
+                cases o2 with
+                | string pattern => exact ⟨text, pattern, rfl⟩
+                | _ => simp [LogicBuiltin.eval] at he
+            | _ => simp [LogicBuiltin.eval] at he
+  | regexPattern =>
+    cases vals with
+    | nil => simp [LogicBuiltin.eval] at he
+    | cons v1 rest =>
+      cases rest with
+      | cons _ _ => simp [LogicBuiltin.eval] at he
+      | nil =>
+        cases v1 with
+        | none => simp [LogicBuiltin.eval] at he
+        | some o1 =>
+          cases o1 with
+          | string pattern => exact ⟨pattern, rfl⟩
+          | _ => simp [LogicBuiltin.eval] at he
+
 theorem LogicBuiltin.eval_args_no_target {b : LogicBuiltin}
     {vals : List (Option Observation)} {o : Observation}
     (he : b.eval vals = some o) :
@@ -499,6 +604,16 @@ theorem LogicBuiltin.eval_args_no_target {b : LogicBuiltin}
     intro v hv x hx j
     simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
     rcases hv with rfl | rfl | rfl <;> (cases hx; simp [Observation.sort])
+  | regexMatch =>
+    rcases hs with ⟨text, pattern, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl | rfl <;> (cases hx; simp [Observation.sort])
+  | regexPattern =>
+    rcases hs with ⟨pattern, rfl⟩
+    intro v hv x hx j
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
+    rcases hv with rfl <;> (cases hx; simp [Observation.sort])
 
 mutual
   theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}
@@ -1063,8 +1178,12 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
               have hvals : vals = none :: rest := hv.symm
               subst hvals
               obtain ⟨vals', hsym, hle⟩ := ihx ss.tail hrest rest hcall
-              refine ⟨none :: vals', ?_, .cons (.none _) hle⟩
-              simp only [symArgs, hsym]
+              refine ⟨(match ss.head?.bind SortSlot.viewSort with
+                | some .string => some (.string "")
+                | _ => none) :: vals', ?_, .cons (.none _) hle⟩
+              unfold symArgs
+              rw [hsym]
+              rfl
           | some t =>
             have htlt : sizeOf t < n := by simp at hxs; omega
             cases hto : t.observe η with

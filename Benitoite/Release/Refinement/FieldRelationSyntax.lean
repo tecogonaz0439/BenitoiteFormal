@@ -12,6 +12,189 @@ def listAtTerm (s : «Sort») (list index : Term)
 def listSliceTerm (list start stop : Term) : Term :=
   .app (.builtin .listSlice) listSliceSig [some list, some start, some stop]
 
+/-- 正規表現の原子の比較の三つの形。 -/
+inductive RegexAtomForm where
+  | eqTrue
+  | eqFalse
+  | neTrue
+  deriving DecidableEq
+
+def RegexAtomForm.comparison : RegexAtomForm → Comparison
+  | .eqTrue => .eq
+  | .eqFalse => .eq
+  | .neTrue => .ne
+
+def RegexAtomForm.constant : RegexAtomForm → Bool
+  | .eqTrue => true
+  | .eqFalse => false
+  | .neTrue => true
+
+def RegexAtomForm.all : List RegexAtomForm := [.eqTrue, .eqFalse, .neTrue]
+
+/-- 正規表現の全体一致の記号の適用。 -/
+def regexMatchTerm (text pattern : Term) : Term :=
+  .app (.builtin .regexMatch) regexMatchSig [some text, some pattern]
+
+/-- スロットのままの正規表現の全体一致の記号の適用。 -/
+def regexMatchTermSlots (text pattern : Option Term) : Term :=
+  .app (.builtin .regexMatch) regexMatchSig [text, pattern]
+
+/-- 正しいパターンかの記号の適用。 -/
+def regexPatternTerm (pattern : Term) : Term :=
+  .app (.builtin .regexPattern) regexPatternSig [some pattern]
+
+/-- スロットのままの正しいパターンかの記号の適用。 -/
+def regexPatternTermSlots (pattern : Option Term) : Term :=
+  .app (.builtin .regexPattern) regexPatternSig [pattern]
+
+/-- 比較の三つの形の正規表現の全体一致の原子。 -/
+def regexMatchAtomForm (form : RegexAtomForm) (text pattern : Term) : Pred :=
+  .compare .boolean form.comparison (regexMatchTerm text pattern) (.boolean form.constant)
+
+/-- スロットのままの比較の三つの形の正規表現の全体一致の原子。 -/
+def regexMatchAtomSlotsForm (form : RegexAtomForm) (text pattern : Option Term) : Pred :=
+  .compare .boolean form.comparison (regexMatchTermSlots text pattern) (.boolean form.constant)
+
+/-- 比較の三つの形の正しいパターンかの原子。 -/
+def regexPatternAtomForm (form : RegexAtomForm) (pattern : Term) : Pred :=
+  .compare .boolean form.comparison (regexPatternTerm pattern) (.boolean form.constant)
+
+/-- スロットのままの比較の三つの形の正しいパターンかの原子。 -/
+def regexPatternAtomSlotsForm (form : RegexAtomForm) (pattern : Option Term) : Pred :=
+  .compare .boolean form.comparison (regexPatternTermSlots pattern) (.boolean form.constant)
+
+/-- 比較の三つの形の、左右を入れ替えた正規表現の全体一致の原子。 -/
+def regexMatchAtomFormSwapped (form : RegexAtomForm) (text pattern : Term) : Pred :=
+  .compare .boolean form.comparison (.boolean form.constant) (regexMatchTerm text pattern)
+
+/-- スロットのままの、左右を入れ替えた正規表現の全体一致の原子。 -/
+def regexMatchAtomSlotsFormSwapped (form : RegexAtomForm) (text pattern : Option Term) : Pred :=
+  .compare .boolean form.comparison (.boolean form.constant) (regexMatchTermSlots text pattern)
+
+/-- 比較の三つの形の、左右を入れ替えた正しいパターンかの原子。 -/
+def regexPatternAtomFormSwapped (form : RegexAtomForm) (pattern : Term) : Pred :=
+  .compare .boolean form.comparison (.boolean form.constant) (regexPatternTerm pattern)
+
+/-- スロットのままの、左右を入れ替えた正しいパターンかの原子。 -/
+def regexPatternAtomSlotsFormSwapped (form : RegexAtomForm) (pattern : Option Term) : Pred :=
+  .compare .boolean form.comparison (.boolean form.constant) (regexPatternTermSlots pattern)
+
+/-- 正規表現の全体一致の原子。 -/
+def regexMatchAtom (text pattern : Term) : Pred :=
+  regexMatchAtomForm .eqTrue text pattern
+
+/-- スロットのままの正規表現の全体一致の原子。 -/
+def regexMatchAtomSlots (text pattern : Option Term) : Pred :=
+  regexMatchAtomSlotsForm .eqTrue text pattern
+
+/-- 正しいパターンかの原子。 -/
+def regexPatternAtom (pattern : Term) : Pred :=
+  regexPatternAtomForm .eqTrue pattern
+
+/-- スロットのままの正しいパターンかの原子。 -/
+def regexPatternAtomSlots (pattern : Option Term) : Pred :=
+  regexPatternAtomSlotsForm .eqTrue pattern
+
+@[simp] theorem regexMatchTerm_bind (ν : ObservationEnv) (text pattern : Term) :
+    termBind ν (regexMatchTerm text pattern) =
+      regexMatchTermSlots (termBind? ν text) (termBind? ν pattern) := by
+  simp [regexMatchTerm, regexMatchTermSlots, termBind_app, bindSlots, slotBind]
+
+@[simp] theorem regexPatternTerm_bind (ν : ObservationEnv) (pattern : Term) :
+    termBind ν (regexPatternTerm pattern) =
+      regexPatternTermSlots (termBind? ν pattern) := by
+  simp [regexPatternTerm, regexPatternTermSlots, termBind_app, bindSlots, slotBind]
+
+theorem regexMatchAtomForm_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (text pattern : Term) :
+    predBind ν (regexMatchAtomForm form text pattern) =
+      regexMatchAtomSlotsForm form (termBind? ν text) (termBind? ν pattern) := by
+  cases form <;> simp [regexMatchAtomForm, regexMatchAtomSlotsForm, predBind,
+    regexMatchTerm_bind]
+
+theorem regexPatternAtomForm_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (pattern : Term) :
+    predBind ν (regexPatternAtomForm form pattern) =
+      regexPatternAtomSlotsForm form (termBind? ν pattern) := by
+  cases form <;> simp [regexPatternAtomForm, regexPatternAtomSlotsForm, predBind,
+    regexPatternTerm_bind]
+
+theorem regexMatchAtomSlotsForm_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (text pattern : Option Term) :
+    predBind ν (regexMatchAtomSlotsForm form text pattern) =
+      regexMatchAtomSlotsForm form (slotBind ν text) (slotBind ν pattern) := by
+  cases form <;> cases text <;> cases pattern <;>
+    simp [regexMatchAtomSlotsForm, regexMatchTermSlots, predBind, bindSlots, slotBind]
+
+theorem regexPatternAtomSlotsForm_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (pattern : Option Term) :
+    predBind ν (regexPatternAtomSlotsForm form pattern) =
+      regexPatternAtomSlotsForm form (slotBind ν pattern) := by
+  cases form <;> cases pattern <;>
+    simp [regexPatternAtomSlotsForm, regexPatternTermSlots, predBind, bindSlots, slotBind]
+
+theorem regexMatchAtomFormSwapped_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (text pattern : Term) :
+    predBind ν (regexMatchAtomFormSwapped form text pattern) =
+      regexMatchAtomSlotsFormSwapped form (termBind? ν text) (termBind? ν pattern) := by
+  cases form <;> simp [regexMatchAtomFormSwapped, regexMatchAtomSlotsFormSwapped, predBind,
+    regexMatchTerm_bind]
+
+theorem regexPatternAtomFormSwapped_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (pattern : Term) :
+    predBind ν (regexPatternAtomFormSwapped form pattern) =
+      regexPatternAtomSlotsFormSwapped form (termBind? ν pattern) := by
+  cases form <;> simp [regexPatternAtomFormSwapped, regexPatternAtomSlotsFormSwapped, predBind,
+    regexPatternTerm_bind]
+
+theorem regexMatchAtomSlotsFormSwapped_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (text pattern : Option Term) :
+    predBind ν (regexMatchAtomSlotsFormSwapped form text pattern) =
+      regexMatchAtomSlotsFormSwapped form (slotBind ν text) (slotBind ν pattern) := by
+  cases form <;> cases text <;> cases pattern <;>
+    simp [regexMatchAtomSlotsFormSwapped, regexMatchTermSlots, predBind, bindSlots, slotBind]
+
+theorem regexPatternAtomSlotsFormSwapped_bind (ν : ObservationEnv) (form : RegexAtomForm)
+    (pattern : Option Term) :
+    predBind ν (regexPatternAtomSlotsFormSwapped form pattern) =
+      regexPatternAtomSlotsFormSwapped form (slotBind ν pattern) := by
+  cases form <;> cases pattern <;>
+    simp [regexPatternAtomSlotsFormSwapped, regexPatternTermSlots, predBind, bindSlots, slotBind]
+
+@[simp] theorem regexMatchAtom_bind (ν : ObservationEnv) (text pattern : Term) :
+    predBind ν (regexMatchAtom text pattern) =
+      regexMatchAtomSlots (termBind? ν text) (termBind? ν pattern) := by
+  simpa [regexMatchAtom, regexMatchAtomSlots] using
+    regexMatchAtomForm_bind ν .eqTrue text pattern
+
+@[simp] theorem regexPatternAtom_bind (ν : ObservationEnv) (pattern : Term) :
+    predBind ν (regexPatternAtom pattern) =
+      regexPatternAtomSlots (termBind? ν pattern) := by
+  simpa [regexPatternAtom, regexPatternAtomSlots] using
+    regexPatternAtomForm_bind ν .eqTrue pattern
+
+theorem regexMatchAtomSlots_bind (ν : ObservationEnv) (text pattern : Option Term) :
+    predBind ν (regexMatchAtomSlots text pattern) =
+      regexMatchAtomSlots (slotBind ν text) (slotBind ν pattern) := by
+  simpa [regexMatchAtomSlots] using
+    regexMatchAtomSlotsForm_bind ν .eqTrue text pattern
+
+theorem regexPatternAtomSlots_bind (ν : ObservationEnv) (pattern : Option Term) :
+    predBind ν (regexPatternAtomSlots pattern) =
+      regexPatternAtomSlots (slotBind ν pattern) := by
+  simpa [regexPatternAtomSlots] using
+    regexPatternAtomSlotsForm_bind ν .eqTrue pattern
+
+private theorem slotBind_condition (ν : ObservationEnv) (a : Term) (slot : Option Term)
+    (h : slot = some a ∨ (slot = none ∧ a = .integer 0)) :
+    slotBind ν slot = some (termBind ν a) ∨
+      (slotBind ν slot = none ∧ termBind ν a = .integer 0) := by
+  rcases h with rfl | ⟨rfl, rfl⟩
+  · cases ht : termBind? ν a with
+    | none => right; exact ⟨by simpa [slotBind] using ht, by simp [termBind, ht]⟩
+    | some v => left; simp [slotBind, ht, termBind]
+  · right; simp [slotBind, termBind, termBind?]
+
 /-- 二つの二値の判定が一致することを、既存の論理結合で表す。 -/
 def predicateIff (p q : Pred) : Pred :=
   .or (.and p q) (.and (.not p) (.not q))
@@ -117,6 +300,48 @@ inductive FieldAtom : «Sort» → List ConName → Term → Term → Pred → P
         (.floatClass w c a) (.floatClass w c b)
   | constructorIs {cs a b} (c : ConName) (hc : c ∈ cs) :
       FieldAtom .data cs a b (.constructorIs a c) (.constructorIs b c)
+  | regexMatchSubject {cs a b} (form : RegexAtomForm)
+      (textA textB patternSlot : Option Term)
+      (hA : textA = some a ∨ (textA = none ∧ a = .integer 0))
+      (hB : textB = some b ∨ (textB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexMatchAtomSlotsForm form textA patternSlot)
+        (regexMatchAtomSlotsForm form textB patternSlot)
+  | regexMatchPattern {cs a b} (form : RegexAtomForm)
+      (textSlot patternA patternB : Option Term)
+      (hA : patternA = some a ∨ (patternA = none ∧ a = .integer 0))
+      (hB : patternB = some b ∨ (patternB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexMatchAtomSlotsForm form textSlot patternA)
+        (regexMatchAtomSlotsForm form textSlot patternB)
+  | regexPatternArg {cs a b} (form : RegexAtomForm)
+      (patternA patternB : Option Term)
+      (hA : patternA = some a ∨ (patternA = none ∧ a = .integer 0))
+      (hB : patternB = some b ∨ (patternB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexPatternAtomSlotsForm form patternA)
+        (regexPatternAtomSlotsForm form patternB)
+  | regexMatchSubjectSwapped {cs a b} (form : RegexAtomForm)
+      (textA textB patternSlot : Option Term)
+      (hA : textA = some a ∨ (textA = none ∧ a = .integer 0))
+      (hB : textB = some b ∨ (textB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexMatchAtomSlotsFormSwapped form textA patternSlot)
+        (regexMatchAtomSlotsFormSwapped form textB patternSlot)
+  | regexMatchPatternSwapped {cs a b} (form : RegexAtomForm)
+      (textSlot patternA patternB : Option Term)
+      (hA : patternA = some a ∨ (patternA = none ∧ a = .integer 0))
+      (hB : patternB = some b ∨ (patternB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexMatchAtomSlotsFormSwapped form textSlot patternA)
+        (regexMatchAtomSlotsFormSwapped form textSlot patternB)
+  | regexPatternArgSwapped {cs a b} (form : RegexAtomForm)
+      (patternA patternB : Option Term)
+      (hA : patternA = some a ∨ (patternA = none ∧ a = .integer 0))
+      (hB : patternB = some b ∨ (patternB = none ∧ b = .integer 0)) :
+      FieldAtom .string cs a b
+        (regexPatternAtomSlotsFormSwapped form patternA)
+        (regexPatternAtomSlotsFormSwapped form patternB)
   | reverse {s cs a b p q} : FieldAtom s cs a b p q → FieldAtom s cs a b q p
 
 /-- 原子の組の構文上の条件は同時置換で保存される。 -/
@@ -128,6 +353,46 @@ theorem FieldAtom.bind {s cs a b p q} (h : FieldAtom s cs a b p q) (ν : Observa
   | charactersIn lo hi => exact .charactersIn lo hi
   | floatClass w c => exact .floatClass w c
   | constructorIs c hc => exact .constructorIs c hc
+  | regexMatchSubject form textA textB patternSlot hA hB =>
+      simpa only [regexMatchAtomSlotsForm_bind] using
+        (FieldAtom.regexMatchSubject (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (textA := slotBind ν textA) (textB := slotBind ν textB)
+          (patternSlot := slotBind ν patternSlot)
+          (slotBind_condition ν _ textA hA) (slotBind_condition ν _ textB hB))
+  | regexMatchPattern form textSlot patternA patternB hA hB =>
+      simpa only [regexMatchAtomSlotsForm_bind] using
+        (FieldAtom.regexMatchPattern (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (textSlot := slotBind ν textSlot)
+          (patternA := slotBind ν patternA) (patternB := slotBind ν patternB)
+          (slotBind_condition ν _ patternA hA) (slotBind_condition ν _ patternB hB))
+  | regexPatternArg form patternA patternB hA hB =>
+      simpa only [regexPatternAtomSlotsForm_bind] using
+        (FieldAtom.regexPatternArg (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (patternA := slotBind ν patternA) (patternB := slotBind ν patternB)
+          (slotBind_condition ν _ patternA hA) (slotBind_condition ν _ patternB hB))
+  | regexMatchSubjectSwapped form textA textB patternSlot hA hB =>
+      simpa only [regexMatchAtomSlotsFormSwapped_bind] using
+        (FieldAtom.regexMatchSubjectSwapped (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (textA := slotBind ν textA) (textB := slotBind ν textB)
+          (patternSlot := slotBind ν patternSlot)
+          (slotBind_condition ν _ textA hA) (slotBind_condition ν _ textB hB))
+  | regexMatchPatternSwapped form textSlot patternA patternB hA hB =>
+      simpa only [regexMatchAtomSlotsFormSwapped_bind] using
+        (FieldAtom.regexMatchPatternSwapped (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (textSlot := slotBind ν textSlot)
+          (patternA := slotBind ν patternA) (patternB := slotBind ν patternB)
+          (slotBind_condition ν _ patternA hA) (slotBind_condition ν _ patternB hB))
+  | regexPatternArgSwapped form patternA patternB hA hB =>
+      simpa only [regexPatternAtomSlotsFormSwapped_bind] using
+        (FieldAtom.regexPatternArgSwapped (form := form) (cs := _)
+          (a := termBind ν _) (b := termBind ν _)
+          (patternA := slotBind ν patternA) (patternB := slotBind ν patternB)
+          (slotBind_condition ν _ patternA hA) (slotBind_condition ν _ patternB hB))
   | reverse _ ih => exact .reverse ih
 
 end Benitoite.Release.Refinement

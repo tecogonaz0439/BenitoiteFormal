@@ -115,25 +115,49 @@ theorem fieldCandidates_sound_at {s cs args p} (hp : p ∈ fieldCandidates s cs 
   split at hp
   · rename_i a b t
     rcases List.mem_append.mp hp with hp | hp
+    · rcases List.mem_append.mp hp with hp | hp
+      · split at hp
+        · rename_i hs
+          have hs' : FieldRelation.Scalar s := by simpa [FieldRelation.Scalar] using hs
+          obtain ⟨o, _, hp⟩ := List.mem_flatMap.mp hp
+          rcases List.mem_append.mp hp with hp | hp
+          · exact fieldTransfer_sound_at (.compareLeft hs' o t) hp ν η
+          · exact fieldTransfer_sound_at (.compareRight hs' o t) hp ν η
+        · simp at hp
+      · split at hp
+        · split at hp
+          · exact fieldTransfer_sound_at (.constructorIs _ ‹_ ∈ cs›) hp ν η
+          · simp at hp
+        · simp at hp
     · split at hp
       · rename_i hs
-        have hs' : FieldRelation.Scalar s := by simpa [FieldRelation.Scalar] using hs
-        obtain ⟨o, _, hp⟩ := List.mem_flatMap.mp hp
+        obtain ⟨form, _, hp⟩ := List.mem_flatMap.mp hp
         rcases List.mem_append.mp hp with hp | hp
-        · exact fieldTransfer_sound_at (.compareLeft hs' o t) hp ν η
-        · exact fieldTransfer_sound_at (.compareRight hs' o t) hp ν η
-      · simp at hp
-    · split at hp
-      · split at hp
-        · exact fieldTransfer_sound_at (.constructorIs _ ‹_ ∈ cs›) hp ν η
-        · simp at hp
+        · exact fieldTransfer_sound_at
+            (.regexMatchSubject (form := form) (cs := cs) (a := a) (b := b)
+              (textA := some a) (textB := some b) (patternSlot := some t)
+              (Or.inl rfl) (Or.inl rfl)) hp ν η
+        · exact fieldTransfer_sound_at
+            (.regexMatchPattern (form := form) (cs := cs) (a := a) (b := b)
+              (textSlot := some t) (patternA := some a) (patternB := some b)
+              (Or.inl rfl) (Or.inl rfl)) hp ν η
       · simp at hp
   · split at hp
     · exact fieldTransfer_sound_at (.charactersIn _ _) hp ν η
     · simp at hp
-  · obtain ⟨w, _, hp⟩ := List.mem_flatMap.mp hp
-    obtain ⟨c, _, hp⟩ := List.mem_flatMap.mp hp
-    exact fieldTransfer_sound_at (.floatClass w c) hp ν η
+  · rename_i a b
+    rcases List.mem_append.mp hp with hp | hp
+    · obtain ⟨w, _, hp⟩ := List.mem_flatMap.mp hp
+      obtain ⟨c, _, hp⟩ := List.mem_flatMap.mp hp
+      exact fieldTransfer_sound_at (.floatClass w c) hp ν η
+    · split at hp
+      · rename_i hs
+        obtain ⟨form, _, hp⟩ := List.mem_flatMap.mp hp
+        exact fieldTransfer_sound_at
+          (.regexPatternArg (form := form) (cs := cs) (a := a) (b := b)
+            (patternA := some a) (patternB := some b)
+            (Or.inl rfl) (Or.inl rfl)) hp ν η
+      · simp at hp
   · simp at hp
 
 theorem measuredCandidates_sound_at {a b p} (hp : p ∈ measuredCandidates a b)
@@ -362,17 +386,17 @@ private theorem interpretSlots_take (xs : List (Option Term)) (n : Nat) :
 private theorem viewSort_list : SortSlot.viewSort (.fixed .list) = some .list := rfl
 private theorem viewSort_integer : SortSlot.viewSort (.fixed .integer) = some .integer := rfl
 private theorem resolve_fixed (s : «Sort») : (SortSlot.fixed s).resolve ι = some s := rfl
-private theorem symArgs_two (s1 s2 : SortSlot) (x y : Option Term) :
-    symArgs ι η [s1, s2] [x, y] =
-      [Option.bind x (fun t => Observation.alignTo (SortSlot.viewSort s1) (t.interpret ι η)),
-       Option.bind y (fun t => Observation.alignTo (SortSlot.viewSort s2) (t.interpret ι η))] := by
-  cases x <;> cases y <;> simp [symArgs]
-private theorem symArgs_three (s1 s2 s3 : SortSlot) (x y z : Option Term) :
-    symArgs ι η [s1, s2, s3] [x, y, z] =
-      [Option.bind x (fun t => Observation.alignTo (SortSlot.viewSort s1) (t.interpret ι η)),
-       Option.bind y (fun t => Observation.alignTo (SortSlot.viewSort s2) (t.interpret ι η)),
-       Option.bind z (fun t => Observation.alignTo (SortSlot.viewSort s3) (t.interpret ι η))] := by
-  cases x <;> cases y <;> cases z <;> simp [symArgs]
+private theorem symArgs_listAt (x i : Option Term) :
+    symArgs ι η [.fixed .list, .fixed .integer] [x, i] =
+      [Option.bind x (fun t => Observation.alignTo (some .list) (t.interpret ι η)),
+       Option.bind i (fun t => Observation.alignTo (some .integer) (t.interpret ι η))] := by
+  cases x <;> cases i <;> simp [symArgs, SortSlot.viewSort]
+private theorem symArgs_listSlice (x y z : Option Term) :
+    symArgs ι η [.fixed .list, .fixed .integer, .fixed .integer] [x, y, z] =
+      [Option.bind x (fun t => Observation.alignTo (some .list) (t.interpret ι η)),
+       Option.bind y (fun t => Observation.alignTo (some .integer) (t.interpret ι η)),
+       Option.bind z (fun t => Observation.alignTo (some .integer) (t.interpret ι η))] := by
+  cases x <;> cases y <;> cases z <;> simp [symArgs, SortSlot.viewSort]
 
 /-- リストの観測のスロット。リスト以外の観測は空の列にする。 -/
 private def listSlotsOf : Observation → List (Option Observation)
@@ -468,7 +492,7 @@ private theorem interpret_listSlice_slots (sx sa sb : Option Term) :
         have hx := alignTo_list_slots (ι := ι) (η := η) x
         have ha := alignTo_integer_as (ι := ι) (η := η) a
         have hb := alignTo_integer_as (ι := ι) (η := η) b
-        simp only [Term.interpret, listSliceSig, symArgs_three, SymbolModel.applyRef,
+        simp only [Term.interpret, listSliceSig, symArgs_listSlice, SymbolModel.applyRef,
           viewSort_list, viewSort_integer, resolve_fixed, Option.bind_some, hx, ha, hb]
         by_cases hc : 0 ≤ integerAs ι η a ∧ integerAs ι η a ≤ integerAs ι η b ∧
             integerAs ι η b ≤
@@ -556,7 +580,7 @@ private theorem interpret_listAt_slots (sort : «Sort») (data : Option (DataNam
     | some i =>
       have hx := alignTo_list_slots (ι := ι) (η := η) x
       have hi := alignTo_integer_as (ι := ι) (η := η) i
-      simp only [Term.interpret, listAtSig, symArgs_two, SymbolModel.applyRef,
+      simp only [Term.interpret, listAtSig, symArgs_listAt, SymbolModel.applyRef,
         viewSort_list, viewSort_integer, resolve_fixed, Option.bind_some, hx, hi]
       by_cases hc : 0 ≤ integerAs ι η i ∧
           integerAs ι η i < ((listSlotsOf (observeAs ι η .list x)).length : Int)
@@ -951,6 +975,464 @@ private theorem listSliceWholeCandidates_sound_at (x : Term)
   have hboth := observeAs_list_sliceWhole (ι := ι) (η := η) x ν
   simp [predBind, Pred.interpret, Pred.atomValue, hboth, Observation.structEq_refl]
 
+private theorem alignTo_string_observeAs (ι : SymbolModel) (η : ObservationEnvModel)
+    (t : Term) :
+    Observation.alignTo (some .string) (t.interpret ι η) =
+      some (observeAs ι η .string t) := by
+  unfold observeAs Observation.alignTo
+  cases t.interpret ι η <;> simp [Observation.default]
+
+private def regexStringSlotValue (ι : SymbolModel) (η : ObservationEnvModel)
+    (slot : Option Term) : Observation :=
+  match slot with
+  | none => .string ""
+  | some t => observeAs ι η .string t
+
+private theorem regexStringSlotValue_string (ι : SymbolModel) (η : ObservationEnvModel)
+    (slot : Option Term) :
+    ∃ s : String, regexStringSlotValue ι η slot = .string s := by
+  cases slot with
+  | none => exact ⟨"", rfl⟩
+  | some t =>
+    generalize h : observeAs ι η .string t = o
+    have ho := observeAs_sort (ι := ι) η .string t
+    rw [h] at ho
+    cases o <;> simp only [Observation.sort, reduceCtorEq] at ho <;> try contradiction
+    rename_i s
+    exact ⟨s, by rw [regexStringSlotValue, h]⟩
+
+private theorem symArgs_regexMatch_two (ι : SymbolModel) (η : ObservationEnvModel)
+    (x y : Option Term) :
+    symArgs ι η [.fixed .string, .fixed .string] [x, y] =
+      [some (regexStringSlotValue ι η x), some (regexStringSlotValue ι η y)] := by
+  cases x <;> cases y <;>
+    simp [symArgs, regexStringSlotValue, SortSlot.viewSort, alignTo_string_observeAs]
+
+private theorem symArgs_regexPattern_one (ι : SymbolModel) (η : ObservationEnvModel)
+    (x : Option Term) :
+    symArgs ι η [.fixed .string] [x] =
+      [some (regexStringSlotValue ι η x)] := by
+  cases x <;>
+    simp [symArgs, regexStringSlotValue, SortSlot.viewSort, alignTo_string_observeAs]
+
+private theorem regexMatchAtomSlots_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (x y : Option Term) :
+    (regexMatchAtomSlots x y).interpret ι η =
+      match regexStringSlotValue ι η x, regexStringSlotValue ι η y with
+      | .string text, .string pattern => Regex.matchesPattern pattern text
+      | _,_ => false := by
+  obtain ⟨sx, hsx⟩ := regexStringSlotValue_string ι η x
+  obtain ⟨sy, hsy⟩ := regexStringSlotValue_string ι η y
+  simp only [regexMatchAtomSlots, regexMatchAtomSlotsForm, regexMatchTermSlots,
+    RegexAtomForm.comparison, RegexAtomForm.constant, Pred.interpret, Pred.atomValue,
+    regexMatchSig, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+    symArgs_regexMatch_two, hsx, hsy, SortSlot.resolve, Observation.alignTo,
+    observeAs, Observation.compare, Comparison.fromEqLt, Observation.sort]
+  by_cases hm : Regex.matchesPattern sy sx <;> simp [hm, Pred.interpret, Pred.atomValue,
+    regexMatchAtomSlotsForm, RegexAtomForm.comparison, RegexAtomForm.constant,
+    regexMatchTermSlots, regexMatchSig, Term.interpret, SymbolModel.applyRef,
+    LogicBuiltin.eval, symArgs_regexMatch_two, hsx, hsy, SortSlot.resolve,
+    Observation.alignTo, observeAs, Observation.compare, Comparison.fromEqLt,
+    Observation.sort]
+
+private theorem regexPatternAtomSlots_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (x : Option Term) :
+    (regexPatternAtomSlots x).interpret ι η =
+      match regexStringSlotValue ι η x with
+      | .string pattern => Regex.isValidPattern pattern
+      | _ => false := by
+  obtain ⟨sx, hsx⟩ := regexStringSlotValue_string ι η x
+  simp only [regexPatternAtomSlots, regexPatternAtomSlotsForm, regexPatternTermSlots,
+    RegexAtomForm.comparison, RegexAtomForm.constant, Pred.interpret, Pred.atomValue,
+    regexPatternSig, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+    symArgs_regexPattern_one, hsx, SortSlot.resolve, Observation.alignTo,
+    observeAs, Observation.compare, Comparison.fromEqLt, Observation.sort]
+  by_cases hm : Regex.isValidPattern sx <;> simp [hm, Pred.interpret, Pred.atomValue,
+    regexPatternAtomSlotsForm, RegexAtomForm.comparison, RegexAtomForm.constant,
+    regexPatternTermSlots, regexPatternSig, Term.interpret, SymbolModel.applyRef,
+    LogicBuiltin.eval, symArgs_regexPattern_one, hsx, SortSlot.resolve,
+    Observation.alignTo, observeAs, Observation.compare, Comparison.fromEqLt,
+    Observation.sort]
+
+private theorem regexStringSlotValue_termBind (ι : SymbolModel) (η : ObservationEnvModel)
+    (ν : ObservationEnv) (t : Term) :
+    regexStringSlotValue ι η (termBind? ν t) =
+      observeAs ι η .string (termBind ν t) := by
+  cases ht : termBind? ν t with
+  | none =>
+    have hbind : termBind ν t = .integer 0 := by simp [termBind, ht]
+    simp [regexStringSlotValue, ht, hbind, observeAs, Term.interpret,
+      Observation.sort, Observation.default]
+  | some v =>
+    have hbind : termBind ν t = v := by simp [termBind, ht]
+    simp [regexStringSlotValue, ht, hbind]
+
+private theorem predBind_regexMatchAtom_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (ν : ObservationEnv) (text pattern : Term) :
+    (predBind ν (regexMatchAtom text pattern)).interpret ι η =
+      (regexMatchAtom (termBind ν text) (termBind ν pattern)).interpret ι η := by
+  rw [regexMatchAtom_bind]
+  rw [show regexMatchAtom (termBind ν text) (termBind ν pattern) =
+      regexMatchAtomSlots (some (termBind ν text)) (some (termBind ν pattern)) from rfl]
+  rw [regexMatchAtomSlots_interpret, regexMatchAtomSlots_interpret]
+  rw [regexStringSlotValue_termBind, regexStringSlotValue_termBind]
+  simp [regexStringSlotValue]
+
+private theorem predBind_regexPatternAtom_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (ν : ObservationEnv) (pattern : Term) :
+    (predBind ν (regexPatternAtom pattern)).interpret ι η =
+      (regexPatternAtom (termBind ν pattern)).interpret ι η := by
+  rw [regexPatternAtom_bind]
+  rw [show regexPatternAtom (termBind ν pattern) =
+      regexPatternAtomSlots (some (termBind ν pattern)) from rfl]
+  rw [regexPatternAtomSlots_interpret, regexPatternAtomSlots_interpret]
+  rw [regexStringSlotValue_termBind]
+  simp [regexStringSlotValue]
+
+private theorem regexMatchAtom_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (text pattern : Term) :
+    (regexMatchAtom text pattern).interpret ι η =
+      match observeAs ι η .string text, observeAs ι η .string pattern with
+      | .string textValue, .string patternValue => Regex.matchesPattern patternValue textValue
+      | _,_ => false := by
+  have h := regexMatchAtomSlots_interpret ι η (some text) (some pattern)
+  simpa [regexMatchAtom, regexMatchAtomForm, regexMatchAtomSlots,
+    regexMatchAtomSlotsForm, regexMatchTerm, regexMatchTermSlots,
+    RegexAtomForm.comparison, RegexAtomForm.constant, regexStringSlotValue] using h
+
+private theorem regexPatternAtom_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (pattern : Term) :
+    (regexPatternAtom pattern).interpret ι η =
+      match observeAs ι η .string pattern with
+      | .string patternValue => Regex.isValidPattern patternValue
+      | _ => false := by
+  have h := regexPatternAtomSlots_interpret ι η (some pattern)
+  simpa [regexPatternAtom, regexPatternAtomForm, regexPatternAtomSlots,
+    regexPatternAtomSlotsForm, regexPatternTerm, regexPatternTermSlots,
+    RegexAtomForm.comparison, RegexAtomForm.constant, regexStringSlotValue] using h
+
+private theorem predBind_implies_interpret (ι : SymbolModel) (η : ObservationEnvModel)
+    (ν : ObservationEnv) {p q p' q' : Pred}
+    (hp : (predBind ν p).interpret ι η = p'.interpret ι η)
+    (hq : (predBind ν q).interpret ι η = q'.interpret ι η) :
+    (predBind ν (implies p q)).interpret ι η = (implies p' q').interpret ι η := by
+  unfold implies
+  simp only [predBind, Pred.interpret]
+  rw [hp, hq]
+
+private theorem predBind_regexMatchAtom_interpret_bool (ι : SymbolModel)
+    (η : ObservationEnvModel) (ν : ObservationEnv) (text pattern : Term) :
+    (predBind ν (regexMatchAtom text pattern)).interpret ι η =
+      match observeAs ι η .string (termBind ν text),
+            observeAs ι η .string (termBind ν pattern) with
+      | .string textValue, .string patternValue => Regex.matchesPattern patternValue textValue
+      | _,_ => false := by
+  rw [predBind_regexMatchAtom_interpret, regexMatchAtom_interpret]
+
+private theorem predBind_regexPatternAtom_interpret_bool (ι : SymbolModel)
+    (η : ObservationEnvModel) (ν : ObservationEnv) (pattern : Term) :
+    (predBind ν (regexPatternAtom pattern)).interpret ι η =
+      match observeAs ι η .string (termBind ν pattern) with
+      | .string patternValue => Regex.isValidPattern patternValue
+      | _ => false := by
+  rw [predBind_regexPatternAtom_interpret, regexPatternAtom_interpret]
+
+private theorem predBind_regexLengthBoundPredicate (ν : ObservationEnv) (text : Term)
+    (lo : Nat) (hi : Option Nat) :
+    predBind ν (regexLengthBoundPredicate text lo hi) =
+      regexLengthBoundPredicate (termBind ν text) lo hi := by
+  unfold regexLengthBoundPredicate
+  cases hi <;> simp [predBind, termBind_measure]
+
+private theorem predBind_regexConjunction_atoms (ν : ObservationEnv) (text : Term)
+    (ps : List String) :
+    (predBind ν (regexConjunction (ps.map fun p => regexMatchAtom text (.string p)))).interpret ι η =
+      (regexConjunction (ps.map fun p => regexMatchAtom (termBind ν text) (.string p))).interpret ι η := by
+  induction ps with
+  | nil => simp [regexConjunction, predBind, Pred.interpret, Pred.atomValue]
+  | cons p ps ih =>
+    cases ps with
+    | nil =>
+      simpa [regexConjunction] using
+        predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string p)
+    | cons q qs =>
+      have hp := predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string p)
+      have hp' : (predBind ν (regexMatchAtom text (.string p))).interpret ι η =
+          (regexMatchAtom (termBind ν text) (.string p)).interpret ι η := by
+        simpa using hp
+      have hleft : regexConjunction
+          ((p :: q :: qs).map fun s => regexMatchAtom text (.string s)) =
+          .and (regexMatchAtom text (.string p))
+            (regexConjunction ((q :: qs).map fun s => regexMatchAtom text (.string s))) := rfl
+      have hright : regexConjunction
+          ((p :: q :: qs).map fun s => regexMatchAtom (termBind ν text) (.string s)) =
+          .and (regexMatchAtom (termBind ν text) (.string p))
+            (regexConjunction ((q :: qs).map fun s =>
+              regexMatchAtom (termBind ν text) (.string s))) := rfl
+      rw [hleft, hright]
+      change ((predBind ν (regexMatchAtom text (.string p))).interpret ι η &&
+          (predBind ν (regexConjunction ((q :: qs).map fun s =>
+            regexMatchAtom text (.string s)))).interpret ι η) =
+        ((regexMatchAtom (termBind ν text) (.string p)).interpret ι η &&
+          (regexConjunction ((q :: qs).map fun s =>
+            regexMatchAtom (termBind ν text) (.string s))).interpret ι η)
+      rw [hp', ih]
+
+private theorem predBind_regexDisjunction_atoms (ν : ObservationEnv) (text : Term)
+    (ps : List String) :
+    (predBind ν (regexDisjunction (ps.map fun p => regexMatchAtom text (.string p)))).interpret ι η =
+      (regexDisjunction (ps.map fun p => regexMatchAtom (termBind ν text) (.string p))).interpret ι η := by
+  induction ps with
+  | nil => simp [regexDisjunction, predBind, Pred.interpret, Pred.atomValue]
+  | cons p ps ih =>
+    cases ps with
+    | nil =>
+      simpa [regexDisjunction] using
+        predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string p)
+    | cons q qs =>
+      have hp := predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string p)
+      have hp' : (predBind ν (regexMatchAtom text (.string p))).interpret ι η =
+          (regexMatchAtom (termBind ν text) (.string p)).interpret ι η := by
+        simpa using hp
+      have hleft : regexDisjunction
+          ((p :: q :: qs).map fun s => regexMatchAtom text (.string s)) =
+          .or (regexMatchAtom text (.string p))
+            (regexDisjunction ((q :: qs).map fun s => regexMatchAtom text (.string s))) := rfl
+      have hright : regexDisjunction
+          ((p :: q :: qs).map fun s => regexMatchAtom (termBind ν text) (.string s)) =
+          .or (regexMatchAtom (termBind ν text) (.string p))
+            (regexDisjunction ((q :: qs).map fun s =>
+              regexMatchAtom (termBind ν text) (.string s))) := rfl
+      rw [hleft, hright]
+      change ((predBind ν (regexMatchAtom text (.string p))).interpret ι η ||
+          (predBind ν (regexDisjunction ((q :: qs).map fun s =>
+            regexMatchAtom text (.string s)))).interpret ι η) =
+        ((regexMatchAtom (termBind ν text) (.string p)).interpret ι η ||
+          (regexDisjunction ((q :: qs).map fun s =>
+            regexMatchAtom (termBind ν text) (.string s))).interpret ι η)
+      rw [hp', ih]
+
+private theorem predBind_charactersBytesBoundPredicate (ν : ObservationEnv) (text : Term)
+    (lo hi : Char) :
+    predBind ν (charactersBytesBoundPredicate text lo hi) =
+      charactersBytesBoundPredicate (termBind ν text) lo hi := by
+  unfold charactersBytesBoundPredicate
+  simp [predBind, termBind_measure, termBind_scale]
+
+private theorem regexConjunction_interpret_all (ι : SymbolModel) (η : ObservationEnvModel)
+    {ps : List Pred} (h : (regexConjunction ps).interpret ι η = true) :
+    ∀ p ∈ ps, p.interpret ι η = true := by
+  induction ps with
+  | nil => intro p hp; cases hp
+  | cons p ps ih =>
+    cases ps with
+    | nil =>
+      intro q hq
+      rcases List.mem_cons.mp hq with rfl | hnil
+      · simpa [regexConjunction] using h
+      · cases hnil
+    | cons r rs =>
+      simp only [regexConjunction, Pred.interpret, Bool.and_eq_true] at h
+      intro q hq
+      rcases List.mem_cons.mp hq with rfl | hmem
+      · exact h.1
+      · exact ih h.2 q hmem
+
+private theorem regexConjunction_interpret_of_all (ι : SymbolModel) (η : ObservationEnvModel)
+    (ps : List Pred) (h : ∀ p ∈ ps, p.interpret ι η = true) :
+    (regexConjunction ps).interpret ι η = true := by
+  induction ps with
+  | nil => simp [regexConjunction, Pred.interpret, Pred.atomValue]
+  | cons p ps ih =>
+    cases ps with
+    | nil => simpa [regexConjunction] using h p (by simp)
+    | cons q qs =>
+      have hp := h p (by simp)
+      have htail : ∀ r ∈ (q :: qs), r.interpret ι η = true := by
+        intro r hr; exact h r (List.mem_cons_of_mem p hr)
+      simp [regexConjunction, Pred.interpret, hp, ih htail]
+
+private theorem regexDisjunction_interpret_true_mem (ι : SymbolModel) (η : ObservationEnvModel)
+    {ps : List Pred} (h : (regexDisjunction ps).interpret ι η = true) :
+    ∃ p ∈ ps, p.interpret ι η = true := by
+  induction ps with
+  | nil => simp [regexDisjunction, Pred.interpret, Pred.atomValue] at h
+  | cons p ps ih =>
+    cases ps with
+    | nil =>
+      refine ⟨p, by simp, ?_⟩
+      simpa [regexDisjunction] using h
+    | cons q qs =>
+      simp only [regexDisjunction, Pred.interpret, Bool.or_eq_true] at h
+      rcases h with hp | htail
+      · exact ⟨p, by simp, hp⟩
+      · obtain ⟨r, hr, htrue⟩ := ih htail
+        exact ⟨r, List.mem_cons_of_mem p hr, htrue⟩
+
+private theorem regexDisjunction_interpret_of_mem (ι : SymbolModel) (η : ObservationEnvModel)
+    {ps : List Pred} {p : Pred} (hp : p ∈ ps) (h : p.interpret ι η = true) :
+    (regexDisjunction ps).interpret ι η = true := by
+  induction ps with
+  | nil => cases hp
+  | cons q qs ih =>
+    cases qs with
+    | nil =>
+      rcases List.mem_cons.mp hp with rfl | hnil
+      · simpa [regexDisjunction] using h
+      · cases hnil
+    | cons r rs =>
+      rcases List.mem_cons.mp hp with rfl | hmem
+      · simp [regexDisjunction, Pred.interpret, h]
+      · have htail := ih hmem
+        simp [regexDisjunction, Pred.interpret, htail]
+
+private theorem observeAs_string_literal (ι : SymbolModel) (η : ObservationEnvModel)
+    (s : String) : observeAs ι η .string (.string s) = .string s := by
+  simp [observeAs, Term.interpret, Observation.sort]
+
+private theorem observeAs_string_exists (ι : SymbolModel) (η : ObservationEnvModel) (t : Term) :
+    ∃ s : String, observeAs ι η .string t = .string s := by
+  have h := regexStringSlotValue_string ι η (some t)
+  simpa [regexStringSlotValue] using h
+
+private theorem parsePatterns_forward {ps : List String} {rs : List Regex}
+    (h : parsePatterns ps = some rs) :
+    ∀ p ∈ ps, ∃ r ∈ rs, Regex.parse p = some r := by
+  induction ps generalizing rs with
+  | nil => intro p hp; cases hp
+  | cons p ps ih =>
+    cases hp : Regex.parse p with
+    | none => simp [parsePatterns, hp] at h
+    | some r0 =>
+      cases ht : parsePatterns ps with
+      | none => simp [parsePatterns, hp, ht] at h
+      | some rtail =>
+        simp only [parsePatterns, hp, ht, Option.some.injEq] at h
+        subst h
+        intro q hq
+        rcases List.mem_cons.mp hq with rfl | hmem
+        · exact ⟨r0, by simp, hp⟩
+        · obtain ⟨r, hr, hqr⟩ := ih ht q hmem
+          exact ⟨r, List.mem_cons_of_mem r0 hr, hqr⟩
+
+private theorem parsePatterns_backward {ps : List String} {rs : List Regex}
+    (h : parsePatterns ps = some rs) :
+    ∀ r ∈ rs, ∃ p ∈ ps, Regex.parse p = some r := by
+  induction ps generalizing rs with
+  | nil =>
+    simp only [parsePatterns, Option.some.injEq] at h
+    subst h
+    intro r hr; cases hr
+  | cons p ps ih =>
+    cases hp : Regex.parse p with
+    | none => simp [parsePatterns, hp] at h
+    | some r0 =>
+      cases ht : parsePatterns ps with
+      | none => simp [parsePatterns, hp, ht] at h
+      | some rtail =>
+        simp only [parsePatterns, hp, ht, Option.some.injEq] at h
+        subst h
+        intro r hr
+        rcases List.mem_cons.mp hr with rfl | hmem
+        · exact ⟨p, by simp, hp⟩
+        · obtain ⟨q, hq, hqr⟩ := ih ht r hmem
+          exact ⟨q, List.mem_cons_of_mem p hq, hqr⟩
+
+private theorem matchesPattern_of_parse {pattern text : String} {r : Regex}
+    (hp : Regex.parse pattern = some r) :
+    Regex.matchesPattern pattern text = true ↔ Regex.Matches r text.toList := by
+  unfold Regex.matchesPattern
+  rw [hp, Regex.matchesString_spec]
+
+private theorem matchesPattern_false_of_parse {pattern text : String} {r : Regex}
+    (hp : Regex.parse pattern = some r) :
+    Regex.matchesPattern pattern text = false ↔ ¬ Regex.Matches r text.toList := by
+  have h := matchesPattern_of_parse (pattern := pattern) (text := text) hp
+  cases hm : Regex.matchesPattern pattern text with
+  | false =>
+    constructor
+    · intro _ hM; have := h.mpr hM; simp [hm] at this
+    · intro _; rfl
+  | true =>
+    constructor
+    · intro hfalse; simp at hfalse
+    · intro hM; exact absurd (h.mp hm) hM
+
+private theorem stringCharacters_projection (ι : SymbolModel) (η : ObservationEnvModel)
+    (t : Term) :
+    integerAs ι η (.measure .stringCharacters t) =
+      match observeAs ι η .string t with
+      | .string s => (s.toList.length : Int)
+      | _ => 0 := by
+  simp only [integerAs_eq_integerD, Term.interpret, observeAs]
+  cases h : t.interpret ι η with
+  | none => rfl
+  | some o => cases o <;> rfl
+
+private theorem stringBytes_projection (ι : SymbolModel) (η : ObservationEnvModel)
+    (t : Term) :
+    integerAs ι η (.measure .stringBytes t) =
+      match observeAs ι η .string t with
+      | .string s => (s.utf8ByteSize : Int)
+      | _ => 0 := by
+  simp only [integerAs_eq_integerD, Term.interpret, observeAs]
+  cases h : t.interpret ι η with
+  | none => rfl
+  | some o => cases o <;> rfl
+
+private theorem integerAs_scale_term (ι : SymbolModel) (η : ObservationEnvModel)
+    (c : Int) (t : Term) :
+    integerAs ι η (.scale c t) = c * integerAs ι η t := by
+  simp [integerAs_eq_integerD, Term.interpret, Observation.integerD]
+
+private theorem regexMatchAtom_mem_map {text : Term} {p : String} {ps : List String}
+    (hp : p ∈ ps) :
+    regexMatchAtom text (.string p) ∈
+      ps.map (fun s => regexMatchAtom text (.string s)) :=
+  List.mem_map.mpr ⟨p, hp, rfl⟩
+
+private theorem implies_interpret_true (ι : SymbolModel) (η : ObservationEnvModel)
+    {p q : Pred} (h : p.interpret ι η = true → q.interpret ι η = true) :
+    (implies p q).interpret ι η = true := by
+  unfold implies
+  cases hp : p.interpret ι η with
+  | false => simp [Pred.interpret, hp]
+  | true => have hq := h hp; simp [Pred.interpret, hp, hq]
+
+private theorem charactersIn_interpret_eq_true (ι : SymbolModel) (η : ObservationEnvModel)
+    (text : Term) (lo hi : Char) (s : String)
+    (hobs : observeAs ι η .string text = .string s) :
+    (Pred.interpret ι η (.charactersIn text lo hi) = true) ↔
+      ∀ c ∈ s.toList, lo.toNat ≤ c.toNat ∧ c.toNat ≤ hi.toNat := by
+  simp [Pred.interpret, Pred.atomValue, hobs, List.all_eq_true, decide_eq_true_eq]
+
+private theorem regexLengthBoundPredicate_interpret_eq (ι : SymbolModel)
+    (η : ObservationEnvModel) (text : Term) (lo : Nat) (hi : Option Nat)
+    (s : String) (hobs : observeAs ι η .string text = .string s) :
+    (regexLengthBoundPredicate text lo hi).interpret ι η = true ↔
+      lo ≤ s.toList.length ∧ (∀ n, hi = some n → s.toList.length ≤ n) := by
+  unfold regexLengthBoundPredicate
+  cases hi with
+  | none =>
+    simp [Pred.interpret, Pred.atomValue, integerAs_integer_value,
+      stringCharacters_projection, hobs]
+  | some upper =>
+    simp [Pred.interpret, Pred.atomValue, integerAs_integer_value,
+      stringCharacters_projection, hobs]
+
+private theorem charactersBytesBoundPredicate_true (ι : SymbolModel)
+    (η : ObservationEnvModel) (text : Term) (lo hi : Char) (s : String)
+    (hobs : observeAs ι η .string text = .string s)
+    (hchars : ∀ c ∈ s.toList, lo.toNat ≤ c.toNat ∧ c.toNat ≤ hi.toNat) :
+    (charactersBytesBoundPredicate text lo hi).interpret ι η = true := by
+  have hbytes := Regex.string_characters_utf8_bounds s hchars
+  unfold charactersBytesBoundPredicate
+  simp [Pred.interpret, Pred.atomValue, integerAs_scale_term, stringCharacters_projection,
+    stringBytes_projection, hobs]
+  constructor
+  · exact_mod_cast hbytes.1
+  · exact_mod_cast hbytes.2
+
 theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
     (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν p).interpret ι η = true := by
@@ -1288,6 +1770,150 @@ theorem candidates_sound_at {lemma args p} (hp : p ∈ candidates lemma args)
   · simp only [List.mem_singleton] at hp
     subst p
     exact listSliceWholeCandidates_sound_at _ ν η
+  · rename_i pos neg witness text
+    cases hppos : parsePatterns pos with
+    | none => simp [hppos] at hp
+    | some posRegex =>
+      obtain ⟨negRegex, hpneg⟩ := parsePatterns_validPatternStrings neg
+      rw [hppos, hpneg] at hp
+      change p ∈ (if Regex.checkWitness posRegex negRegex witness = true then
+        [regexUnsatPredicate text pos (validPatternStrings neg)] else []) at hp
+      by_cases hw : Regex.checkWitness posRegex negRegex witness = true
+      · have hpEq : p = regexUnsatPredicate text pos (validPatternStrings neg) := by
+          simpa [hw] using hp
+        subst p
+        have hbind : (predBind ν (regexUnsatPredicate text pos (validPatternStrings neg))).interpret ι η =
+            (regexUnsatPredicate (termBind ν text) pos (validPatternStrings neg)).interpret ι η := by
+          unfold regexUnsatPredicate implies
+          apply predBind_implies_interpret
+          · exact predBind_regexConjunction_atoms ν text (canonicalPatterns pos)
+          · exact predBind_regexDisjunction_atoms ν text (canonicalPatterns (validPatternStrings neg))
+        rw [hbind]
+        unfold regexUnsatPredicate
+        apply implies_interpret_true ι η
+        intro hP
+        obtain ⟨s, hs⟩ := observeAs_string_exists ι η (termBind ν text)
+        have hall := regexConjunction_interpret_all ι η hP
+        have hposMatches : ∀ r ∈ posRegex, Regex.Matches r s.toList := by
+          intro r hr
+          obtain ⟨pString, hpMem, hparse⟩ :=
+            parsePatterns_backward (ps := pos) (rs := posRegex) hppos r hr
+          have hpMem' : pString ∈ canonicalPatterns pos :=
+            (mem_canonicalPatterns pString pos).mpr hpMem
+          have hatom := hall (regexMatchAtom (termBind ν text) (.string pString))
+            (regexMatchAtom_mem_map (text := termBind ν text) hpMem')
+          rw [regexMatchAtom_interpret] at hatom
+          simp [hs, termBind_string, observeAs_string_literal] at hatom
+          exact (matchesPattern_of_parse hparse).mp hatom
+        apply Classical.byContradiction
+        intro hQnot
+        have hnegNone : ∀ r ∈ negRegex, ¬ Regex.Matches r s.toList := by
+          intro r hr hM
+          obtain ⟨pString, hpMem, hparse⟩ :=
+            parsePatterns_backward (ps := validPatternStrings neg) (rs := negRegex) hpneg r hr
+          have hmat : Regex.matchesPattern pString s = true :=
+            (matchesPattern_of_parse hparse).mpr hM
+          have hatom : (regexMatchAtom (termBind ν text) (.string pString)).interpret ι η = true := by
+            rw [regexMatchAtom_interpret]
+            simp [hs, termBind_string, observeAs_string_literal, hmat]
+          have hpMem' : pString ∈ canonicalPatterns (validPatternStrings neg) :=
+            (mem_canonicalPatterns pString (validPatternStrings neg)).mpr hpMem
+          have hQ := regexDisjunction_interpret_of_mem ι η
+            (p := regexMatchAtom (termBind ν text) (.string pString))
+            (regexMatchAtom_mem_map (text := termBind ν text) hpMem') hatom
+          exact hQnot hQ
+        exact (Regex.checkWitness_sound hw) ⟨s.toList, hposMatches, hnegNone⟩
+      · simp [hw] at hp
+  · rename_i pattern text
+    cases hparse : Regex.parse pattern with
+    | none => simp [hparse] at hp
+    | some r =>
+      cases hb : Regex.lengthBounds r with
+      | none => simp [hparse, hb] at hp
+      | some bounds =>
+        obtain ⟨lo, hi⟩ := bounds
+        have hpEq : p = regexLengthPredicate pattern text lo hi := by
+          simpa [hparse, hb] using hp
+        subst p
+        have hbind : (predBind ν (regexLengthPredicate pattern text lo hi)).interpret ι η =
+            (implies (regexMatchAtom (termBind ν text) (.string pattern))
+              (regexLengthBoundPredicate (termBind ν text) lo hi)).interpret ι η := by
+          unfold regexLengthPredicate
+          apply predBind_implies_interpret
+          · simpa [termBind_string] using
+              predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string pattern)
+          · rw [predBind_regexLengthBoundPredicate]
+        rw [hbind]
+        apply implies_interpret_true ι η
+        intro hatom
+        rw [regexMatchAtom_interpret] at hatom
+        obtain ⟨s, hs⟩ := observeAs_string_exists ι η (termBind ν text)
+        simp [hs, termBind_string, observeAs_string_literal] at hatom
+        have hmatches : Regex.Matches r s.toList := (matchesPattern_of_parse hparse).mp hatom
+        have hlb := Regex.lengthBounds_sound r s.toList hmatches hb
+        exact (regexLengthBoundPredicate_interpret_eq ι η (termBind ν text) lo hi s hs).mpr hlb
+  · rename_i pattern lo hi text
+    cases hparse : Regex.parse pattern with
+    | none => simp [hparse] at hp
+    | some r =>
+      by_cases hw : Regex.charsWithin r lo hi = true
+      · have hpEq : p = regexCharsPredicate pattern lo hi text := by
+          simpa [hparse, hw] using hp
+        subst p
+        have hbind : (predBind ν (regexCharsPredicate pattern lo hi text)).interpret ι η =
+            (implies (regexMatchAtom (termBind ν text) (.string pattern))
+              (.charactersIn (termBind ν text) lo hi)).interpret ι η := by
+          unfold regexCharsPredicate
+          apply predBind_implies_interpret
+          · simpa [termBind_string] using
+              predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text (.string pattern)
+          · rfl
+        rw [hbind]
+        apply implies_interpret_true ι η
+        intro hatom
+        rw [regexMatchAtom_interpret] at hatom
+        obtain ⟨s, hs⟩ := observeAs_string_exists ι η (termBind ν text)
+        simp [hs, termBind_string, observeAs_string_literal] at hatom
+        have hmatches : Regex.Matches r s.toList := (matchesPattern_of_parse hparse).mp hatom
+        have hchars := Regex.charsWithin_sound r lo hi s.toList hmatches hw
+        exact (charactersIn_interpret_eq_true ι η (termBind ν text) lo hi s hs).mpr hchars
+      · simp [hparse, hw] at hp
+  · rename_i lo hi text
+    have hpEq : p = charactersBytesPredicate text lo hi := by simpa using hp
+    subst p
+    have hbind : (predBind ν (charactersBytesPredicate text lo hi)).interpret ι η =
+        (charactersBytesPredicate (termBind ν text) lo hi).interpret ι η := by
+      unfold charactersBytesPredicate
+      apply predBind_implies_interpret
+      · rfl
+      · rw [predBind_charactersBytesBoundPredicate]
+    rw [hbind]
+    unfold charactersBytesPredicate
+    apply implies_interpret_true ι η
+    intro hci
+    obtain ⟨s, hs⟩ := observeAs_string_exists ι η (termBind ν text)
+    have hchars :=
+      (charactersIn_interpret_eq_true ι η (termBind ν text) lo hi s hs).mp hci
+    exact charactersBytesBoundPredicate_true ι η (termBind ν text) lo hi s hs hchars
+  · rename_i text pattern
+    have hpEq : p = regexPatternOfMatchPredicate text pattern := by simpa using hp
+    subst p
+    have hbind : (predBind ν (regexPatternOfMatchPredicate text pattern)).interpret ι η =
+        (implies (regexMatchAtom (termBind ν text) (termBind ν pattern))
+          (regexPatternAtom (termBind ν pattern))).interpret ι η := by
+      unfold regexPatternOfMatchPredicate
+      apply predBind_implies_interpret
+      · exact predBind_regexMatchAtom_interpret (ι := ι) (η := η) ν text pattern
+      · exact predBind_regexPatternAtom_interpret (ι := ι) (η := η) ν pattern
+    rw [hbind]
+    apply implies_interpret_true ι η
+    intro hatom
+    rw [regexMatchAtom_interpret] at hatom
+    rw [regexPatternAtom_interpret]
+    obtain ⟨s, hs⟩ := observeAs_string_exists ι η (termBind ν text)
+    obtain ⟨pString, hpObs⟩ := observeAs_string_exists ι η (termBind ν pattern)
+    simp [hs, hpObs] at hatom ⊢
+    exact Regex.isValidPattern_of_matchesPattern hatom
   · simp at hp
 
 end BuiltinSchema

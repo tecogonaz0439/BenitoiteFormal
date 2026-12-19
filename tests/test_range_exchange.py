@@ -215,7 +215,7 @@ def stdlib_input(name):
 def fixtures():
     names = [("range-paths", PATH_CASES, WIDE), ("range-budget", BUDGET_CASES, ZERO)]
     return {
-        "corpus": {"version": 27, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
+        "corpus": {"version": 28, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
         "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
         "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,

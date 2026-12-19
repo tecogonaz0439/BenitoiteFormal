@@ -86,13 +86,17 @@ instance : ToJson LogicBuiltin := ⟨fun
   | .intDiv => Json.str "intDiv"
   | .intMod => Json.str "intMod"
   | .listAt => Json.str "listAt"
-  | .listSlice => Json.str "listSlice"⟩
+  | .listSlice => Json.str "listSlice"
+  | .regexMatch => Json.str "regexMatch"
+  | .regexPattern => Json.str "regexPattern"⟩
 instance : FromJson LogicBuiltin := ⟨fun j => do
   match ← j.getStr? with
   | "intDiv" => pure .intDiv
   | "intMod" => pure .intMod
   | "listAt" => pure .listAt
   | "listSlice" => pure .listSlice
+  | "regexMatch" => pure .regexMatch
+  | "regexPattern" => pure .regexPattern
   | name => throw s!"unknown logic builtin {name}"⟩
 deriving instance ToJson, FromJson for SortSlot
 
@@ -151,6 +155,119 @@ instance : BEq Benitoite.Release.Refinement.Term := ⟨termEq⟩
 instance : BEq Pred := ⟨predEq⟩
 instance : Repr Benitoite.Release.Refinement.Term := ⟨fun t _ => Std.Format.text (toJson t).compress⟩
 instance : Repr Pred := ⟨fun p _ => Std.Format.text (toJson p).compress⟩
+
+private def regexNodes : Regex → Array Json
+  | .empty => #[toJson (0 : Nat)]
+  | .epsilon => #[toJson (1 : Nat)]
+  | .charClass ranges =>
+      match ranges with
+      | [(lo, hi)] => #[toJson (2 : Nat), toJson lo, toJson hi]
+      | _ =>
+          let pairs := ranges.foldl (fun acc (lo, hi) =>
+            acc.push (toJson lo) |>.push (toJson hi)) #[]
+          (#[toJson (3 : Nat), toJson ranges.length] ++ pairs)
+  | .concat parts =>
+      let children := parts.foldl (fun acc part => acc ++ regexNodes part) #[]
+      (children ++ #[toJson (4 : Nat), toJson parts.length])
+  | .alt parts =>
+      let children := parts.foldl (fun acc part => acc ++ regexNodes part) #[]
+      (children ++ #[toJson (5 : Nat), toJson parts.length])
+  | .repeat body lo hi =>
+      let children := regexNodes body
+      (children ++ #[toJson (9 : Nat), toJson lo,
+        toJson (match hi with | some n => n + 1 | none => 0)])
+
+private def regexToJson (r : Regex) : Json := Json.arr (regexNodes r)
+
+private def popRegexes (stack : List Regex) (count : Nat) (acc : List Regex) :
+    Except String (List Regex × List Regex) :=
+  match count, stack with
+  | 0, _ => pure (acc.reverse, stack)
+  | n + 1, r :: rs => popRegexes rs n (r :: acc)
+  | _, [] => throw "regex constructor has too few children"
+
+private def takeRegexRanges (fuel : Nat) (count : Nat) (tokens : List Json)
+    (acc : List (Nat × Nat)) : Except String (List (Nat × Nat) × List Json) :=
+  match fuel, count, tokens with
+  | _, 0, rest => pure (acc.reverse, rest)
+  | fuel + 1, n + 1, loJ :: hiJ :: rest => do
+      let lo : Nat ← fromJson? loJ
+      let hi : Nat ← fromJson? hiJ
+      takeRegexRanges fuel n rest ((lo, hi) :: acc)
+  | _, _, _ => throw "character class is truncated"
+
+private def decodeRegexNodes (fuel : Nat) (tokens : List Json) (stack : List Regex) :
+    Except String (List Regex) :=
+  match fuel, tokens with
+  | 0, _ :: _ => throw "regex node array is too long"
+  | _, [] => pure stack
+  | fuel + 1, tagJ :: rest => do
+      let tag : Nat ← fromJson? tagJ
+      match tag with
+      | 0 => decodeRegexNodes fuel rest (.empty :: stack)
+      | 1 => decodeRegexNodes fuel rest (.epsilon :: stack)
+      | 2 => do
+          match rest with
+          | loJ :: hiJ :: rest' =>
+              let lo : Nat ← fromJson? loJ
+              let hi : Nat ← fromJson? hiJ
+              decodeRegexNodes fuel rest' (.charClass [(lo, hi)] :: stack)
+          | _ => throw "character range is truncated"
+      | 3 => do
+          match rest with
+          | countJ :: rest' =>
+              let count : Nat ← fromJson? countJ
+              let (ranges, rest'') ← takeRegexRanges fuel count rest' []
+              decodeRegexNodes fuel rest'' (.charClass ranges :: stack)
+          | _ => throw "character class count is missing"
+      | 4 => do
+          match rest with
+          | countJ :: rest' =>
+              let count : Nat ← fromJson? countJ
+              let (children, stack') ← popRegexes stack count []
+              decodeRegexNodes fuel rest' (.concat children :: stack')
+          | _ => throw "concat count is missing"
+      | 5 => do
+          match rest with
+          | countJ :: rest' =>
+              let count : Nat ← fromJson? countJ
+              let (children, stack') ← popRegexes stack count []
+              decodeRegexNodes fuel rest' (.alt children :: stack')
+          | _ => throw "alt count is missing"
+      | 9 => do
+          match rest with
+          | loJ :: hiJ :: rest' =>
+              let lo : Nat ← fromJson? loJ
+              let hiCode : Nat ← fromJson? hiJ
+              match stack with
+              | body :: stack' =>
+                  let hi := if hiCode == 0 then none else some (hiCode - 1)
+                  decodeRegexNodes fuel rest' (.repeat body lo hi :: stack')
+              | [] => throw "repeat body is missing"
+          | _ => throw "repeat fields are truncated"
+      | _ => throw s!"unknown regex node tag {tag}"
+
+private def regexFromJson (j : Json) : Except String Regex := do
+  let tokens := (← j.getArr?).toList
+  let stack ← decodeRegexNodes (tokens.length + 1) tokens []
+  match stack with
+  | [tree] => pure tree
+  | _ => throw "regex node array has an unexpected number of trees"
+
+instance : ToJson Regex := ⟨regexToJson⟩
+instance : FromJson Regex := ⟨regexFromJson⟩
+
+private def regexStateToJson (st : RegexState) : Json :=
+  Json.mkObj [("pos", Json.arr (st.pos.map regexToJson).toArray),
+              ("neg", Json.arr (st.neg.map regexToJson).toArray)]
+
+private def regexStateFromJson (j : Json) : Except String RegexState := do
+  let pos ← (← (← j.getObjVal? "pos").getArr?).toList.mapM regexFromJson
+  let neg ← (← (← j.getObjVal? "neg").getArr?).toList.mapM regexFromJson
+  return ⟨pos, neg⟩
+
+instance : ToJson RegexState := ⟨regexStateToJson⟩
+instance : FromJson RegexState := ⟨regexStateFromJson⟩
 
 deriving instance ToJson, FromJson for Linear, LinearStep, BuiltinLemma, PreparedLeaf, Refutation,
   EqualityMode, EqProof, StepAccounting.Phase, StepAccounting.Operation,

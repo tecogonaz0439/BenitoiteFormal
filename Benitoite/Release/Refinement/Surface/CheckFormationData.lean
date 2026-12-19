@@ -490,6 +490,8 @@ mutual
           | intDiv => simp [dataCheck] at h
           | intMod => simp [dataCheck] at h
           | listSlice => simp [dataCheck] at h
+          | regexMatch => simp [dataCheck] at h
+          | regexPattern => simp [dataCheck] at h
           | listAt =>
             simp only [dataCheck] at h
             cases hdata : sig.resultData with

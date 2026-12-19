@@ -74,7 +74,13 @@ theorem interpretSlots_cons {ι : SymbolModel} {η : ObservationEnvModel} (x : O
 theorem symArgs_cons {ι : SymbolModel} {η : ObservationEnvModel} (ss : List SortSlot)
     (x : Option Term) (xs : List (Option Term)) :
     symArgs ι η ss (x :: xs) =
-      (x.bind fun t => Observation.alignTo (ss.head?.bind SortSlot.viewSort) (t.interpret ι η)) ::
+      (match x with
+       | none =>
+           match ss.head?.bind SortSlot.viewSort with
+           | some .string => some (.string "")
+           | _ => none
+       | some t =>
+           Observation.alignTo (ss.head?.bind SortSlot.viewSort) (t.interpret ι η)) ::
         symArgs ι η ss.tail xs := by
   cases x <;> rfl
 
@@ -163,18 +169,22 @@ mutual
         by_cases hv : ∃ i, t = .var i
         · obtain ⟨i, rfl⟩ := hv
           by_cases hu : ss.head? = some .unobserved
-          · simp only [slotBind, termBind?, Option.bind_some, Term.interpret, ObservationEnv.imageModel,
-              hu, SortSlot.viewSort]
-            cases ν i <;> rfl
+          · cases hvν : ν i with
+            | none =>
+              simp [slotBind, termBind?, hu, hvν, Term.interpret, ObservationEnv.imageModel,
+                SortSlot.viewSort, Observation.alignTo, Option.bind]
+            | some u =>
+              simp [slotBind, termBind?, hu, hvν, Term.interpret, ObservationEnv.imageModel,
+                SortSlot.viewSort, Observation.alignTo, Option.bind]
           · simp only [hu, ↓reduceIte, readVarsInArg, Term.ReadVarsIn] at h
             obtain ⟨u, hu'⟩ := Option.isSome_iff_exists.mp h.1
-            simp [slotBind, termBind?, Term.interpret, ObservationEnv.imageModel, hu']
+            simp [slotBind, termBind?, hu', Term.interpret, ObservationEnv.imageModel]
         · have hnv : ∀ i, t ≠ .var i := fun i he => hv ⟨i, he⟩
           have ht : t.ReadVarsIn (fun i => (ν i).isSome = true) := by
             split at h
             · exact readVarsInSlot_of_not_var hnv h.1
             · exact h.1
-          simp only [slotBind, termBind?_of_not_var hnv, Option.bind_some, Term.interpret_bind ht]
+          simp only [slotBind, termBind?_of_not_var hnv, Term.interpret_bind ht]
   termination_by structural xs
 end
 

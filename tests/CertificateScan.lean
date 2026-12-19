@@ -592,7 +592,7 @@ open Benitoite.Exchange in
         ("reason", toJson (if stop then "comparisonStepsExhausted" else "handwritten unproved")),
         ("usedOperations", toJson (if stop then used else 0)),
         ("certificate", .null), ("actions", .arr #[])]
-    let responses := Json.mkObj [("version", toJson (4 : Nat)), ("basis", toJson basis),
+    let responses := Json.mkObj [("version", toJson (5 : Nat)), ("basis", toJson basis),
       ("round", toJson (1 : Nat)), ("queriesSha256", toJson digest), ("responses", .arr rows)]
     let result ← IO.ofExcept (ProofRecheck.run q probeAccept program basis [⟨queries, digest, responses⟩])
     let reason ← IO.ofExcept (result.exchange.getObjVal? "reason")

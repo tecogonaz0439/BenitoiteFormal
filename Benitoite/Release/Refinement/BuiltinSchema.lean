@@ -10,6 +10,164 @@ namespace BuiltinSchema
 
 def implies (p q : Pred) : Pred := .or (.not p) q
 
+def parsePatterns : List String → Option (List Regex)
+  | [] => some []
+  | pattern :: patterns =>
+      match Regex.parse pattern, parsePatterns patterns with
+      | some r, some rs => some (r :: rs)
+      | _, _ => none
+
+/-- 負のパターンのうち解析できるものだけを残す。解析できないパターンは一致しない。 -/
+def validPatternStrings : List String → List String
+  | [] => []
+  | pattern :: patterns =>
+      match Regex.parse pattern with
+      | some _ => pattern :: validPatternStrings patterns
+      | none => validPatternStrings patterns
+
+theorem mem_validPatternStrings {p : String} {ps : List String} :
+    p ∈ validPatternStrings ps ↔ p ∈ ps ∧ (Regex.parse p).isSome := by
+  induction ps with
+  | nil => simp [validPatternStrings]
+  | cons q qs ih =>
+      unfold validPatternStrings
+      split
+      · rename_i r hr
+        change p ∈ q :: validPatternStrings qs ↔ p ∈ q :: qs ∧ (Regex.parse p).isSome = true
+        constructor
+        · intro h
+          rcases List.mem_cons.mp h with hpq | hmem
+          · subst hpq
+            exact ⟨List.mem_cons.mpr (Or.inl rfl), by simp [hr]⟩
+          · have hp := ih.mp hmem
+            exact ⟨List.mem_cons.mpr (Or.inr hp.1), hp.2⟩
+        · intro h
+          rcases h with ⟨hmem, his⟩
+          rcases List.mem_cons.mp hmem with hpq | hmem'
+          · subst hpq
+            exact List.mem_cons.mpr (Or.inl rfl)
+          · exact List.mem_cons.mpr (Or.inr (ih.mpr ⟨hmem', his⟩))
+      · rename_i hn
+        have hq : (Regex.parse q).isSome = false := by simp [hn]
+        change p ∈ validPatternStrings qs ↔ p ∈ q :: qs ∧ (Regex.parse p).isSome = true
+        constructor
+        · intro hmem
+          have hp := ih.mp hmem
+          exact ⟨List.mem_cons.mpr (Or.inr hp.1), hp.2⟩
+        · intro h
+          rcases h with ⟨hmem, his⟩
+          rcases List.mem_cons.mp hmem with hpq | hmem'
+          · subst hpq
+            simp [hq] at his
+          · exact ih.mpr ⟨hmem', his⟩
+
+theorem parsePatterns_validPatternStrings (ps : List String) :
+    ∃ rs, parsePatterns (validPatternStrings ps) = some rs := by
+  induction ps with
+  | nil => exact ⟨[], rfl⟩
+  | cons q qs ih =>
+      unfold validPatternStrings
+      split
+      · rename_i r hr
+        obtain ⟨rs, hrs⟩ := ih
+        exact ⟨r :: rs, by simp [parsePatterns, hr, hrs]⟩
+      · exact ih
+
+def regexConjunction : List Pred → Pred
+  | [] => .truth
+  | [p] => p
+  | p :: ps => .and p (regexConjunction ps)
+
+def regexDisjunction : List Pred → Pred
+  | [] => .falsity
+  | [p] => p
+  | p :: ps => .or p (regexDisjunction ps)
+
+/-- 文字列の符号（Lean の `code : String → Nat` と同じ、小さい桁から並べた位取り）。 -/
+private def patternCharCode : List Char → Nat
+  | [] => 0
+  | c :: cs => c.toNat + 1 + 1114113 * patternCharCode cs
+
+def patternCode (pattern : String) : Nat := patternCharCode pattern.toList
+
+private def insertPattern (p : String) : List String → List String
+  | [] => [p]
+  | q :: qs =>
+      if p = q then q :: qs
+      else if patternCode p < patternCode q then p :: q :: qs
+      else q :: insertPattern p qs
+
+/-- パターンを正準の順に並べ、重複を除く。 -/
+def canonicalPatterns : List String → List String
+  | [] => []
+  | p :: ps => insertPattern p (canonicalPatterns ps)
+
+theorem mem_insertPattern (p x : String) (xs : List String) :
+    x ∈ insertPattern p xs ↔ x = p ∨ x ∈ xs := by
+  induction xs with
+  | nil => simp [insertPattern]
+  | cons q qs ih =>
+      unfold insertPattern
+      split
+      · rename_i hpq
+        subst hpq
+        simp
+      · split
+        · simp
+        · simp only [List.mem_cons, ih]
+          constructor
+          · intro h
+            rcases h with h | h | h
+            · exact Or.inr (Or.inl h)
+            · exact Or.inl h
+            · exact Or.inr (Or.inr h)
+          · intro h
+            rcases h with h | h | h
+            · exact Or.inr (Or.inl h)
+            · exact Or.inl h
+            · exact Or.inr (Or.inr h)
+
+theorem mem_canonicalPatterns (p : String) (ps : List String) :
+    p ∈ canonicalPatterns ps ↔ p ∈ ps := by
+  induction ps with
+  | nil => simp [canonicalPatterns]
+  | cons q qs ih =>
+      simp only [canonicalPatterns, mem_insertPattern, List.mem_cons]
+      rw [ih]
+
+def regexUnsatPredicate (text : Term) (pos neg : List String) : Pred :=
+  let pos := canonicalPatterns pos
+  let neg := canonicalPatterns neg
+  implies
+    (regexConjunction (pos.map fun p => regexMatchAtom text (.string p)))
+    (regexDisjunction (neg.map fun p => regexMatchAtom text (.string p)))
+
+def regexLengthBoundPredicate (text : Term) (lo : Nat) (hi : Option Nat) : Pred :=
+  let count := .measure .stringCharacters text
+  match hi with
+  | none => .le (.integer (Int.ofNat lo)) count
+  | some upper => .and (.le (.integer (Int.ofNat lo)) count)
+      (.le count (.integer (Int.ofNat upper)))
+
+def regexLengthPredicate (pattern : String) (text : Term) (lo : Nat) (hi : Option Nat) : Pred :=
+  implies (regexMatchAtom text (.string pattern)) (regexLengthBoundPredicate text lo hi)
+
+def regexCharsPredicate (pattern : String) (lo hi : Char) (text : Term) : Pred :=
+  implies (regexMatchAtom text (.string pattern)) (.charactersIn text lo hi)
+
+def charactersBytesBoundPredicate (text : Term) (lo hi : Char) : Pred :=
+  .and
+    (.le (.scale (Int.ofNat lo.utf8Size) (.measure .stringCharacters text))
+      (.measure .stringBytes text))
+    (.le (.measure .stringBytes text)
+      (.scale (Int.ofNat hi.utf8Size) (.measure .stringCharacters text)))
+
+def charactersBytesPredicate (text : Term) (lo hi : Char) : Pred :=
+  implies (.charactersIn text lo hi) (charactersBytesBoundPredicate text lo hi)
+
+def regexPatternOfMatchPredicate (text pattern : Term) : Pred :=
+  implies (regexMatchAtom text pattern) (regexPatternAtom pattern)
+
 /-- 整数の `div`・`mod` の記号の署名。 -/
 def intDivSig : SymbolSig :=
   ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none⟩
@@ -153,7 +311,7 @@ def fieldTransfer (s : «Sort») (cs : List ConName) (a b : Term) (p q : Pred) :
 def fieldCandidates (s : «Sort») (cs : List ConName) (arguments : List Term) : List Pred :=
   match arguments with
   | [a,b,t] =>
-      (if s ∈ [«Sort».character, .decimal, .float64, .float32, .boolean, .string, .unit] then
+      ((if s ∈ [«Sort».character, .decimal, .float64, .float32, .boolean, .string, .unit] then
         comparisons.flatMap fun o =>
           fieldTransfer s cs a b (.compare s o a t) (.compare s o b t) ++
           fieldTransfer s cs a b (.compare s o t a) (.compare s o t b)
@@ -161,14 +319,26 @@ def fieldCandidates (s : «Sort») (cs : List ConName) (arguments : List Term) :
       (match s,t with
        | .data, .string c => if c ∈ cs then
            fieldTransfer .data cs a b (.constructorIs a c) (.constructorIs b c) else []
-       | _, _ => [])
+       | _, _ => [])) ++
+      (if s = «Sort».string then
+        RegexAtomForm.all.flatMap fun form =>
+          fieldTransfer .string cs a b
+            (regexMatchAtomForm form a t) (regexMatchAtomForm form b t) ++
+          fieldTransfer .string cs a b
+            (regexMatchAtomForm form t a) (regexMatchAtomForm form t b)
+       else [])
   | [a,b,.character lo,.character hi] =>
       if s = .string then fieldTransfer .string cs a b (.charactersIn a lo hi) (.charactersIn b lo hi)
       else []
   | [a,b] =>
-      (match s with | .float32 => [FloatWidth.binary32] | .float64 => [.binary64] | _ => []).flatMap fun w =>
+      ((match s with | .float32 => [FloatWidth.binary32] | .float64 => [.binary64] | _ => []).flatMap fun w =>
         classes.flatMap fun c =>
-          fieldTransfer (floatSort w) cs a b (.floatClass w c a) (.floatClass w c b)
+          fieldTransfer (floatSort w) cs a b (.floatClass w c a) (.floatClass w c b)) ++
+      (if s = «Sort».string then
+        RegexAtomForm.all.flatMap fun form =>
+          fieldTransfer .string cs a b
+            (regexPatternAtomForm form a) (regexPatternAtomForm form b)
+       else [])
   | _ => []
 
 mutual
@@ -467,6 +637,27 @@ def candidates (lemma : BuiltinLemma) (arguments : List Term) : List Pred :=
           decide (listAtSig sort resultData).WellFormed then
         [listAtSlicePredicate resultData sort cs x a b i] else []
   | .listSliceWhole, [x] => [listSliceWholePredicate x]
+  | .regexUnsat pos neg witness, [text] =>
+      match parsePatterns pos, parsePatterns (validPatternStrings neg) with
+      | some posRegex, some negRegex =>
+          if Regex.checkWitness posRegex negRegex witness then
+            [regexUnsatPredicate text pos (validPatternStrings neg)]
+          else []
+      | _, _ => []
+  | .regexLength pattern, [text] =>
+      match Regex.parse pattern with
+      | none => []
+      | some r =>
+          match Regex.lengthBounds r with
+          | none => []
+          | some (lo, hi) => [regexLengthPredicate pattern text lo hi]
+  | .regexChars pattern lo hi, [text] =>
+      match Regex.parse pattern with
+      | none => []
+      | some r =>
+          if Regex.charsWithin r lo hi then [regexCharsPredicate pattern lo hi text] else []
+  | .charactersBytes lo hi, [text] => [charactersBytesPredicate text lo hi]
+  | .regexPatternOfMatch, [text, pattern] => [regexPatternOfMatchPredicate text pattern]
   | _, _ => []
 
 end BuiltinSchema

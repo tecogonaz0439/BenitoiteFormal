@@ -74,6 +74,8 @@ inductive LogicBuiltin where
   | intMod
   | listAt
   | listSlice
+  | regexMatch
+  | regexPattern
   deriving DecidableEq
 
 /-- リストの要素を取り出す記号の署名。結果の sort は要素の型の sort を写し、
@@ -86,6 +88,16 @@ def listSliceSig : SymbolSig :=
   { arguments := [.fixed .list, .fixed .integer, .fixed .integer],
     result := .fixed .list, resultData := none }
 
+/-- 正規表現の全体一致の記号の署名。対象とパターンの二つの文字列を取る。 -/
+def regexMatchSig : SymbolSig :=
+  { arguments := [.fixed .string, .fixed .string],
+    result := .fixed .boolean, resultData := none }
+
+/-- 正しいパターンかを表す記号の署名。パターンの文字列を取る。 -/
+def regexPatternSig : SymbolSig :=
+  { arguments := [.fixed .string],
+    result := .fixed .boolean, resultData := none }
+
 /-- 行ごとの署名。`listAt` の結果の sort は出現ごとに選ぶので、ここでは整数を既定にする。 -/
 def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .intDiv | .intMod =>
@@ -93,6 +105,8 @@ def LogicBuiltin.signature : LogicBuiltin → SymbolSig
         result := .fixed .integer, resultData := none }
   | .listAt => listAtSig .integer
   | .listSlice => listSliceSig
+  | .regexMatch => regexMatchSig
+  | .regexPattern => regexPatternSig
 
 /-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であること、
 `resultData` を持つなら結果が data で整形式であることを確かめる。 -/
@@ -104,6 +118,8 @@ def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
       ((match sig.result with | .fixed _ => true | _ => false) &&
         decide sig.WellFormed)
   | .listSlice => decide (sig = listSliceSig)
+  | .regexMatch => decide (sig = regexMatchSig)
+  | .regexPattern => decide (sig = regexPatternSig)
 
 /-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/
 inductive SymbolRef where

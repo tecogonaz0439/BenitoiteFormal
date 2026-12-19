@@ -666,6 +666,70 @@ private theorem eval_listSlice_patternLE {vals vals' : List (Option Observation)
                 | _ => simp [LogicBuiltin.eval] at he
             | _ => simp [LogicBuiltin.eval] at he
         | cons _ _ => simp [LogicBuiltin.eval] at he
+private theorem patternOption_string_inv {s : String} {y : Option Observation}
+    (h : Observation.PatternOptionLE (Option.some (.string s)) y) :
+    y = Option.some (.string s) := by
+  cases h with
+  | some h =>
+    cases h with
+    | refl => rfl
+
+private theorem eval_regexMatch_patternLE {vals vals' : List (Option Observation)}
+    (h : Observation.PatternSlotsLE vals vals') {o : Observation}
+    (he : LogicBuiltin.eval .regexMatch vals = some o) :
+    ∃ o', LogicBuiltin.eval .regexMatch vals' = some o' ∧ Observation.PatternLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil => simp [LogicBuiltin.eval] at he
+    | @cons v2 v2' rest2 rest2' h2 hs2 =>
+      cases rest2 with
+      | cons _ _ => simp [LogicBuiltin.eval] at he
+      | nil =>
+        cases hs2
+        cases v1 with
+        | none => simp [LogicBuiltin.eval] at he
+        | some o1 =>
+          cases o1 with
+          | string text =>
+            have hv1' := patternOption_string_inv h1
+            subst hv1'
+            cases v2 with
+            | none => simp [LogicBuiltin.eval] at he
+            | some o2 =>
+              cases o2 with
+              | string pattern =>
+                have hv2' := patternOption_string_inv h2
+                subst hv2'
+                simp only [LogicBuiltin.eval, Option.some.injEq] at he
+                subst o
+                exact ⟨_, rfl, .refl _⟩
+              | _ => simp [LogicBuiltin.eval] at he
+          | _ => simp [LogicBuiltin.eval] at he
+
+private theorem eval_regexPattern_patternLE {vals vals' : List (Option Observation)}
+    (h : Observation.PatternSlotsLE vals vals') {o : Observation}
+    (he : LogicBuiltin.eval .regexPattern vals = some o) :
+    ∃ o', LogicBuiltin.eval .regexPattern vals' = some o' ∧ Observation.PatternLE o o' := by
+  cases h with
+  | nil => simp [LogicBuiltin.eval] at he
+  | @cons v1 v1' rest rest' h1 hs =>
+    cases hs with
+    | nil =>
+      cases v1 with
+      | none => simp [LogicBuiltin.eval] at he
+      | some o1 =>
+        cases o1 with
+        | string pattern =>
+          have hv1' := patternOption_string_inv h1
+          subst hv1'
+          simp only [LogicBuiltin.eval, Option.some.injEq] at he
+          subst o
+          exact ⟨_, rfl, .refl _⟩
+        | _ => simp [LogicBuiltin.eval] at he
+    | cons _ _ => simp [LogicBuiltin.eval] at he
+
 private theorem LogicBuiltin.eval_patternLE {b : LogicBuiltin}
     {vals vals' : List (Option Observation)} {o : Observation}
     (h : Observation.PatternSlotsLE vals vals') (he : b.eval vals = some o) :
@@ -673,6 +737,8 @@ private theorem LogicBuiltin.eval_patternLE {b : LogicBuiltin}
   cases b with
   | listAt => exact eval_listAt_patternLE h he
   | listSlice => exact eval_listSlice_patternLE h he
+  | regexMatch => exact eval_regexMatch_patternLE h he
+  | regexPattern => exact eval_regexPattern_patternLE h he
   | intDiv =>
     cases h with
     | nil => simp [LogicBuiltin.eval] at he

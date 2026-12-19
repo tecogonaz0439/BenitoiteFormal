@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.CertificateSyntax
 import Benitoite.Release.Refinement.ValueSlotSyntax
+import Benitoite.Release.Refinement.Regex
 
 /-! # 登録済みの論理補題を指定する有限データ -/
 namespace Benitoite.Release.Refinement
@@ -29,6 +30,16 @@ inductive BuiltinLemma where
   | listAtSlice (sort : «Sort») (constructors : List ConName)
       (resultData : Option (DataName × ErasedTyList))
   | listSliceWhole
+  /-- 正規表現の正負のパターンに同時に一致する文字列が無いことの証人。 -/
+  | regexUnsat (pos neg : List String) (witness : List RegexState)
+  /-- 一致する文字列の長さの界。 -/
+  | regexLength (pattern : String)
+  /-- 一致する文字列の文字の範囲。 -/
+  | regexChars (pattern : String) (lo hi : Char)
+  /-- 文字の範囲から UTF-8 のバイト数の界。 -/
+  | charactersBytes (lo hi : Char)
+  /-- 一致が真ならパターンは正しい。 -/
+  | regexPatternOfMatch
   deriving DecidableEq
 
 structure PreparedLeaf where

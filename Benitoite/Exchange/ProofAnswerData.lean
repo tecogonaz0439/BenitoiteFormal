@@ -174,7 +174,7 @@ private def decodeAnswer (entry : Entry) (row : Json) : Except String Answer := 
 
 def decode (basis : Basis) (round : Nat) (queryDigest : String) (report : Report)
     (document : Json) : Except String (Array Answer) := do
-  unless (← document.getObjValAs? Nat "version") == 4 &&
+  unless (← document.getObjValAs? Nat "version") == 5 &&
       (← document.getObjVal? "basis") == toJson basis &&
       (← document.getObjValAs? Nat "round") == round &&
       (← document.getObjValAs? String "queriesSha256") == queryDigest do

@@ -4120,4 +4120,33 @@ theorem Regex.matches_optional_iff (r : Regex) (s : List Char) :
     · exact ⟨1, ⟨Nat.zero_le _, by simp [Regex.RepeatCount]⟩,
         (Regex.MatchesRepeat_one_iff r s).mpr hm⟩
 
+
+/-! ## 文字列からの一致と正しいパターン -/
+
+/-- パターンを解析し、全体一致を調べる。解析できないパターンは偽である。 -/
+def Regex.matchesPattern (pattern text : String) : Bool :=
+  match Regex.parse pattern with
+  | some r => Regex.matchesString r text
+  | none => false
+
+/-- 文字列が正しいパターンである。 -/
+def Regex.isValidPattern (pattern : String) : Bool :=
+  (Regex.parse pattern).isSome
+
+theorem Regex.matchesPattern_spec (pattern text : String) :
+    Regex.matchesPattern pattern text = true ↔
+      ∃ r, Regex.parse pattern = some r ∧ Regex.Matches r text.toList := by
+  unfold Regex.matchesPattern
+  cases hp : Regex.parse pattern with
+  | none => simp [hp]
+  | some r => simp [hp, Regex.matchesString_spec]
+
+theorem Regex.isValidPattern_of_matchesPattern {pattern text : String}
+    (h : Regex.matchesPattern pattern text = true) : Regex.isValidPattern pattern = true := by
+  unfold Regex.matchesPattern at h
+  unfold Regex.isValidPattern
+  cases hp : Regex.parse pattern with
+  | none => simp [hp] at h
+  | some r => simp [hp]
+
 end Benitoite.Release.Refinement

@@ -214,4 +214,121 @@ example : (candidates .dataEqClosed
     [.dataValue "Box.Make" [some (.listValue [some failingAdd])],
      .dataValue "Box.Make" [some (.listValue [none])]]).length = 0 := by decide
 
+
+/-! 正規表現の四つの葉・証人・移送・閉じた引数の手組みの検査 -/
+
+private def regexCharA : Regex := .charClass [(97, 97)]
+private def regexWitnessA : List RegexState :=
+  [⟨[regexCharA], [regexCharA]⟩, ⟨[.epsilon], [.epsilon]⟩, ⟨[.empty], []⟩]
+private def regexWitnessShifted : List RegexState :=
+  [⟨[.charClass [(97, 98)]], [.charClass [(97, 98)]]⟩,
+   ⟨[.epsilon], [.epsilon]⟩, ⟨[.empty], []⟩]
+private def regexWitnessB : List RegexState :=
+  [⟨[.charClass [(98, 98)]], [.charClass [(98, 98)]]⟩,
+   ⟨[.epsilon], [.epsilon]⟩, ⟨[.empty], []⟩]
+
+private def regexUnsatLeaf (witness : List RegexState) : PreparedLeaf :=
+  ⟨regexUnsatPredicate (.var 0) ["a"] ["[a]"], .regexUnsat ["a"] ["[a]"] witness, [.var 0], []⟩
+
+#guard PreparedLeaf.checkRaw [] .empty [] [] (regexUnsatLeaf regexWitnessA) &&
+    !PreparedLeaf.checkRaw [] .empty [] [] {regexUnsatLeaf regexWitnessA with predicate := .truth} &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      {regexUnsatLeaf regexWitnessA with arguments := [.var 0, .var 1]} &&
+    !PreparedLeaf.checkRaw [] .empty [] [] {regexUnsatLeaf regexWitnessA with references := [0]}
+
+private def regexOf (pattern : String) : Regex := (Regex.parse pattern).getD .empty
+private def regexWitnessPositiveOnly : List RegexState :=
+  [⟨[regexOf "[0-9]+", regexOf "[a-z]+"], []⟩, ⟨[.empty], []⟩]
+private def regexWitnessNegativeOnly : List RegexState :=
+  [⟨[], [regexOf "(.|\\n)*"]⟩]
+private def regexWitnessInvalidNegative : List RegexState :=
+  [⟨[regexOf "a+"], [regexOf "[a-z]+"]⟩,
+   ⟨[regexOf "a*"], [regexOf "[a-z]*"]⟩,
+   ⟨[.empty], []⟩]
+
+-- 片側だけの組: 正の原子が二つ以上で負が無い組と、負の原子だけの組も受理する。
+-- 解析できない負のパターンは除いて候補を作る（`["[", "[a-z]+"]` は `["[a-z]+"]` として扱う）。
+#guard PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.var 0) ["[0-9]+", "[a-z]+"] [],
+        .regexUnsat ["[0-9]+", "[a-z]+"] [] regexWitnessPositiveOnly, [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.var 0) [] ["(.|\\n)*"],
+        .regexUnsat [] ["(.|\\n)*"] regexWitnessNegativeOnly, [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.var 0) ["a+"] ["[a-z]+"],
+        .regexUnsat ["a+"] ["[", "[a-z]+"] regexWitnessInvalidNegative, [.var 0], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.var 0) ["a+"] ["[a-z]+", "["],
+        .regexUnsat ["a+"] ["[a-z]+", "["] regexWitnessInvalidNegative, [.var 0], []⟩
+
+-- 壊した証人: 閉包の状態を抜く、始めの状態を抜く、区間の境をずらす、別パターンの証人。
+#guard !PreparedLeaf.checkRaw [] .empty [] []
+      (regexUnsatLeaf (regexWitnessA.take 2)) &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      (regexUnsatLeaf (regexWitnessA.drop 1)) &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      (regexUnsatLeaf regexWitnessShifted) &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      (regexUnsatLeaf regexWitnessB)
+
+-- 長さ・文字の範囲・バイト数・正しいパターンの葉。
+#guard PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexLengthPredicate "a" (.var 0) 1 (some 1), .regexLength "a", [.var 0], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨implies (regexMatchAtom (.var 0) (.string "a"))
+        (.le (.measure .stringCharacters (.var 0)) (.integer 1)),
+        .regexLength "a", [.var 0], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexLengthPredicate "a" (.var 0) 1 (some 1), .regexLength "[", [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexCharsPredicate "[a-z]" 'a' 'z' (.var 0),
+        .regexChars "[a-z]" 'a' 'z', [.var 0], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨implies (regexMatchAtom (.var 0) (.string "[a-z]")) (.charactersIn (.var 0) 'a' 'z'),
+        .regexChars "[a-z]" 'b' 'c', [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨charactersBytesPredicate (.var 0) 'a' 'z',
+        .charactersBytes 'a' 'z', [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexPatternOfMatchPredicate (.var 0) (.var 1),
+        .regexPatternOfMatch, [.var 0, .var 1], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨.truth, .regexPatternOfMatch, [.var 0, .var 1], []⟩
+
+-- 対象とパターンの移送は三つの比較の形のそれぞれを含み、値の引数を閉じても同じ形である。
+#guard !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨.truth, .fieldAtom .string [], [.var 0, .var 1, .var 2], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.var 0) ["a"] ["[a]"],
+        .fieldAtom .string [], [.var 0, .var 1], []⟩
+
+example : (candidates (.fieldAtom .string []) [.var 0, .var 1, .var 2]).length = 36 ∧
+    (candidates (.fieldAtom .string []) [.var 0, .var 1, .var 2]).all (fun p =>
+      PreparedLeaf.checkRaw [] .empty [] []
+        ⟨p, .fieldAtom .string [], [.var 0, .var 1, .var 2], []⟩ = true) ∧
+    (candidates (.fieldAtom .string []) [.var 0, .var 1]).length = 6 ∧
+    (candidates (.fieldAtom .string []) [.var 0, .var 1]).all (fun p =>
+      PreparedLeaf.checkRaw [] .empty [] []
+        ⟨p, .fieldAtom .string [], [.var 0, .var 1], []⟩ = true) := by decide
+
+#guard PreparedLeaf.checkRaw [] .empty [] []
+      (regexUnsatLeaf regexWitnessA) &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.string "abc") ["a"] ["[a]"],
+        .regexUnsat ["a"] ["[a]"] regexWitnessA, [.string "abc"], []⟩ &&
+    !PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexUnsatPredicate (.string "abc") ["a"] ["[a]"],
+        .regexUnsat ["a"] ["[a]"] regexWitnessA, [.var 0], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexLengthPredicate "a" (.string "abc") 1 (some 1), .regexLength "a", [.string "abc"], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexCharsPredicate "[a-z]" 'a' 'z' (.string "abc"),
+        .regexChars "[a-z]" 'a' 'z', [.string "abc"], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨charactersBytesPredicate (.string "abc") 'a' 'z',
+        .charactersBytes 'a' 'z', [.string "abc"], []⟩ &&
+    PreparedLeaf.checkRaw [] .empty [] []
+      ⟨regexPatternOfMatchPredicate (.string "abc") (.string "a"),
+        .regexPatternOfMatch, [.string "abc", .string "a"], []⟩
+
 end Benitoite.Release.Refinement.BuiltinLogicExamples

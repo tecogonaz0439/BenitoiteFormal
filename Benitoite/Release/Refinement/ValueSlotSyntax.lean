@@ -56,10 +56,61 @@ def directPosition (i : Nat) (t : Term) : Bool :=
 instance scalarDecidable (s : «Sort») : Decidable (FieldRelation.Scalar s) :=
   inferInstanceAs (Decidable (s = .character ∨ s = .decimal ∨ s = .float64 ∨ s = .float32 ∨ s = .boolean ∨ s = .string ∨ s = .unit))
 
+def regexMatchRetainable (s : «Sort») (i : Nat) (sig : SymbolSig)
+    (text pattern : Term) : Bool :=
+  decide (s = .string) && decide (sig = regexMatchSig) &&
+    ((directPosition i text && termFree i pattern) ||
+     (directPosition i pattern && termFree i text))
+
+def regexPatternRetainable (s : «Sort») (i : Nat) (sig : SymbolSig)
+    (pattern : Term) : Bool :=
+  decide (s = .string) && decide (sig = regexPatternSig) && directPosition i pattern
+
+def regexAtomRetainable (s : «Sort») (i : Nat) : Pred → Bool
+  | .compare .boolean .eq
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) (.boolean true) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .eq
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) (.boolean false) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .ne
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) (.boolean true) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .eq
+      (.app (.builtin .regexPattern) sig [some pattern]) (.boolean true) =>
+      regexPatternRetainable s i sig pattern
+  | .compare .boolean .eq
+      (.app (.builtin .regexPattern) sig [some pattern]) (.boolean false) =>
+      regexPatternRetainable s i sig pattern
+  | .compare .boolean .ne
+      (.app (.builtin .regexPattern) sig [some pattern]) (.boolean true) =>
+      regexPatternRetainable s i sig pattern
+  | .compare .boolean .eq (.boolean true)
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .eq (.boolean false)
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .ne (.boolean true)
+      (.app (.builtin .regexMatch) sig [some text, some pattern]) =>
+      regexMatchRetainable s i sig text pattern
+  | .compare .boolean .eq (.boolean true)
+      (.app (.builtin .regexPattern) sig [some pattern]) =>
+      regexPatternRetainable s i sig pattern
+  | .compare .boolean .eq (.boolean false)
+      (.app (.builtin .regexPattern) sig [some pattern]) =>
+      regexPatternRetainable s i sig pattern
+  | .compare .boolean .ne (.boolean true)
+      (.app (.builtin .regexPattern) sig [some pattern]) =>
+      regexPatternRetainable s i sig pattern
+  | _ => false
+
 def retainableAt (s : «Sort») (cs : List ConName) (i : Nat) (p : Pred) : Bool :=
   if predFree i p then true else match p with
   | .eq a b | .le a b | .lt a b => integerPosition s i a && integerPosition s i b
-  | .compare r _ a b => decide (r = s ∧ FieldRelation.Scalar s) && directPosition i a && directPosition i b
+  | .compare r op a b =>
+      regexAtomRetainable s i (.compare r op a b) ||
+      (decide (r = s ∧ FieldRelation.Scalar s) && directPosition i a && directPosition i b)
   | .charactersIn t _ _ => decide (s = .string) && directPosition i t
   | .floatClass w _ t => decide (s = match w with | .binary32 => .float32 | .binary64 => .float64) && directPosition i t
   | .constructorIs t c => decide (s = .data ∧ c ∈ cs) && dataPosition i t

@@ -278,7 +278,14 @@ theorem integerPosition_sound {s cs i u t ν η} (hp : integerPosition s i t = t
     | _ => cases hp
   termination_by t
 
-theorem directPosition_relation {s cs i u t ν η} (hp : directPosition i t = true)
+private theorem termBind?_condition (ν : ObservationEnv) (t : Term) :
+    termBind? ν t = some (termBind ν t) ∨
+      (termBind? ν t = none ∧ termBind ν t = .integer 0) := by
+  cases h : termBind? ν t with
+  | none => right; exact ⟨rfl, by simp [termBind, h]⟩
+  | some v => left; simp [termBind, h]
+
+private theorem directPosition_relation {s cs i u t ν η} (hp : directPosition i t = true)
     (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
     (fieldRelation s cs none (termBind ν t) (termBind ν (replaceTerm i u t))).interpret ι η = true := by
   simp only [directPosition, Bool.or_eq_true] at hp
@@ -290,6 +297,280 @@ theorem directPosition_relation {s cs i u t ν η} (hp : directPosition i t = tr
     have he : j = i := of_decide_eq_true hv
     subst j
     simpa [replaceTerm, termBind_var, image, fieldRelation_bind] using hr
+
+private theorem replacePred_regexMatchAtomForm (i : Nat) (u : Term)
+    (form : RegexAtomForm) (text pattern : Term) :
+    replacePred i u (regexMatchAtomForm form text pattern) =
+      regexMatchAtomForm form (replaceTerm i u text) (replaceTerm i u pattern) := by
+  unfold replacePred regexMatchAtomForm regexMatchTerm
+  cases form <;>
+    simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image,
+      RegexAtomForm.comparison, RegexAtomForm.constant]
+
+private theorem replacePred_regexPatternAtomForm (i : Nat) (u : Term)
+    (form : RegexAtomForm) (pattern : Term) :
+    replacePred i u (regexPatternAtomForm form pattern) =
+      regexPatternAtomForm form (replaceTerm i u pattern) := by
+  unfold replacePred regexPatternAtomForm regexPatternTerm
+  cases form <;>
+    simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image,
+      RegexAtomForm.comparison, RegexAtomForm.constant]
+
+private theorem replacePred_regexMatchAtomFormSwapped (i : Nat) (u : Term)
+    (form : RegexAtomForm) (text pattern : Term) :
+    replacePred i u (regexMatchAtomFormSwapped form text pattern) =
+      regexMatchAtomFormSwapped form (replaceTerm i u text) (replaceTerm i u pattern) := by
+  unfold replacePred regexMatchAtomFormSwapped regexMatchTerm
+  cases form <;>
+    simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image,
+      RegexAtomForm.comparison, RegexAtomForm.constant]
+
+private theorem replacePred_regexPatternAtomFormSwapped (i : Nat) (u : Term)
+    (form : RegexAtomForm) (pattern : Term) :
+    replacePred i u (regexPatternAtomFormSwapped form pattern) =
+      regexPatternAtomFormSwapped form (replaceTerm i u pattern) := by
+  unfold replacePred regexPatternAtomFormSwapped regexPatternTerm
+  cases form <;>
+    simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image,
+      RegexAtomForm.comparison, RegexAtomForm.constant]
+
+private theorem regexMatchFormSwapped_sound (form : RegexAtomForm)
+    {s cs i u sig text pattern ν η}
+    (hp : regexMatchRetainable s i sig text pattern = true)
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν (regexMatchAtomFormSwapped form text pattern)).interpret ι η =
+      (predBind ν (replacePred i u (regexMatchAtomFormSwapped form text pattern))).interpret ι η := by
+  unfold regexMatchRetainable at hp
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+  obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+  subst hs
+  subst hsig
+  rw [replacePred_regexMatchAtomFormSwapped]
+  rw [regexMatchAtomFormSwapped_bind, regexMatchAtomFormSwapped_bind]
+  rcases hcase with ⟨htext, hfree⟩ | ⟨hpat, hfree⟩
+  · have hrepFree : replaceTerm i u pattern = pattern := replaceTerm_free hfree
+    rw [hrepFree]
+    have hrel := directPosition_relation (s := .string) (cs := cs) htext hr
+    exact FieldAtom.sound (cs := cs)
+      (a := termBind ν text) (b := termBind ν (replaceTerm i u text))
+      (FieldAtom.regexMatchSubjectSwapped (form := form) (cs := cs)
+        (a := termBind ν text) (b := termBind ν (replaceTerm i u text))
+        (textA := termBind? ν text)
+        (textB := termBind? ν (replaceTerm i u text))
+        (patternSlot := termBind? ν pattern)
+        (termBind?_condition ν text) (termBind?_condition ν (replaceTerm i u text)))
+      η hrel
+  · have hrepFree : replaceTerm i u text = text := replaceTerm_free hfree
+    rw [hrepFree]
+    have hrel := directPosition_relation (s := .string) (cs := cs) hpat hr
+    exact FieldAtom.sound (cs := cs)
+      (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+      (FieldAtom.regexMatchPatternSwapped (form := form) (cs := cs)
+        (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+        (textSlot := termBind? ν text)
+        (patternA := termBind? ν pattern)
+        (patternB := termBind? ν (replaceTerm i u pattern))
+        (termBind?_condition ν pattern) (termBind?_condition ν (replaceTerm i u pattern)))
+      η hrel
+
+private theorem regexPatternFormSwapped_sound (form : RegexAtomForm)
+    {s cs i u sig pattern ν η}
+    (hp : regexPatternRetainable s i sig pattern = true)
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν (regexPatternAtomFormSwapped form pattern)).interpret ι η =
+      (predBind ν (replacePred i u (regexPatternAtomFormSwapped form pattern))).interpret ι η := by
+  unfold regexPatternRetainable at hp
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+  obtain ⟨⟨hs, hsig⟩, hpat⟩ := hp
+  subst hs
+  subst hsig
+  rw [replacePred_regexPatternAtomFormSwapped]
+  rw [regexPatternAtomFormSwapped_bind, regexPatternAtomFormSwapped_bind]
+  have hrel := directPosition_relation (s := .string) (cs := cs) hpat hr
+  exact FieldAtom.sound (cs := cs)
+    (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+    (FieldAtom.regexPatternArgSwapped (form := form) (cs := cs)
+      (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+      (patternA := termBind? ν pattern)
+      (patternB := termBind? ν (replaceTerm i u pattern))
+      (termBind?_condition ν pattern) (termBind?_condition ν (replaceTerm i u pattern)))
+    η hrel
+
+private theorem regexMatchForm_sound (form : RegexAtomForm) {s cs i u sig text pattern ν η}
+    (hp : regexMatchRetainable s i sig text pattern = true)
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν (regexMatchAtomForm form text pattern)).interpret ι η =
+      (predBind ν (replacePred i u (regexMatchAtomForm form text pattern))).interpret ι η := by
+  unfold regexMatchRetainable at hp
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+  obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+  subst hs
+  subst hsig
+  rw [replacePred_regexMatchAtomForm]
+  rw [regexMatchAtomForm_bind, regexMatchAtomForm_bind]
+  rcases hcase with ⟨htext, hfree⟩ | ⟨hpat, hfree⟩
+  · have hrepFree : replaceTerm i u pattern = pattern := replaceTerm_free hfree
+    rw [hrepFree]
+    have hrel := directPosition_relation (s := .string) (cs := cs) htext hr
+    exact FieldAtom.sound (cs := cs)
+      (a := termBind ν text) (b := termBind ν (replaceTerm i u text))
+      (FieldAtom.regexMatchSubject (form := form) (cs := cs)
+        (a := termBind ν text) (b := termBind ν (replaceTerm i u text))
+        (textA := termBind? ν text)
+        (textB := termBind? ν (replaceTerm i u text))
+        (patternSlot := termBind? ν pattern)
+        (termBind?_condition ν text) (termBind?_condition ν (replaceTerm i u text)))
+      η hrel
+  · have hrepFree : replaceTerm i u text = text := replaceTerm_free hfree
+    rw [hrepFree]
+    have hrel := directPosition_relation (s := .string) (cs := cs) hpat hr
+    exact FieldAtom.sound (cs := cs)
+      (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+      (FieldAtom.regexMatchPattern (form := form) (cs := cs)
+        (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+        (textSlot := termBind? ν text)
+        (patternA := termBind? ν pattern)
+        (patternB := termBind? ν (replaceTerm i u pattern))
+        (termBind?_condition ν pattern) (termBind?_condition ν (replaceTerm i u pattern)))
+      η hrel
+
+private theorem regexPatternForm_sound (form : RegexAtomForm) {s cs i u sig pattern ν η}
+    (hp : regexPatternRetainable s i sig pattern = true)
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν (regexPatternAtomForm form pattern)).interpret ι η =
+      (predBind ν (replacePred i u (regexPatternAtomForm form pattern))).interpret ι η := by
+  unfold regexPatternRetainable at hp
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+  obtain ⟨⟨hs, hsig⟩, hpat⟩ := hp
+  subst hs
+  subst hsig
+  rw [replacePred_regexPatternAtomForm]
+  rw [regexPatternAtomForm_bind, regexPatternAtomForm_bind]
+  have hrel := directPosition_relation (s := .string) (cs := cs) hpat hr
+  exact FieldAtom.sound (cs := cs)
+    (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+    (FieldAtom.regexPatternArg (form := form) (cs := cs)
+      (a := termBind ν pattern) (b := termBind ν (replaceTerm i u pattern))
+      (patternA := termBind? ν pattern)
+      (patternB := termBind? ν (replaceTerm i u pattern))
+      (termBind?_condition ν pattern) (termBind?_condition ν (replaceTerm i u pattern)))
+    η hrel
+
+private theorem regexAtomRetainable_sound {s cs i u p ν η}
+    (hp : regexAtomRetainable s i p = true)
+    (hr : (predBind ν (fieldRelation s cs none (.var i) u)).interpret ι η = true) :
+    (predBind ν p).interpret ι η = (predBind ν (replacePred i u p)).interpret ι η := by
+  unfold regexAtomRetainable at hp
+  split at hp
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomForm, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchForm_sound (form := .eqTrue) (text := text) (pattern := pattern) hp hr
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomForm, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchForm_sound (form := .eqFalse) (text := text) (pattern := pattern) hp hr
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomForm, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchForm_sound (form := .neTrue) (text := text) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomForm, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternForm_sound (form := .eqTrue) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomForm, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternForm_sound (form := .eqFalse) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomForm, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternForm_sound (form := .neTrue) (pattern := pattern) hp hr
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomFormSwapped, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchFormSwapped_sound (form := .eqTrue) (text := text) (pattern := pattern) hp hr
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomFormSwapped, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchFormSwapped_sound (form := .eqFalse) (text := text) (pattern := pattern) hp hr
+  · rename_i sig text pattern
+    have hsig : sig = regexMatchSig := by
+      have hp2 := hp
+      unfold regexMatchRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexMatchAtomFormSwapped, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexMatchFormSwapped_sound (form := .neTrue) (text := text) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomFormSwapped, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternFormSwapped_sound (form := .eqTrue) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomFormSwapped, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternFormSwapped_sound (form := .eqFalse) (pattern := pattern) hp hr
+  · rename_i sig pattern
+    have hsig : sig = regexPatternSig := by
+      have hp2 := hp
+      unfold regexPatternRetainable at hp2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hp2
+      exact hp2.1.2
+    subst hsig
+    simpa [regexPatternAtomFormSwapped, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant] using
+      regexPatternFormSwapped_sound (form := .neTrue) (pattern := pattern) hp hr
+  · simp at hp
 
 /-- 構文上の全true入力で、任意の置換と解釈の下で層の真偽を保つ。 -/
 theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true)
@@ -308,13 +589,16 @@ theorem retainableAt_sound {s cs i u p ν η} (hp : retainableAt s cs i p = true
         rw [hea,heb]
         rfl
     | compare r op a b =>
-        simp only [Bool.and_eq_true] at hp
-        obtain ⟨hab,hb⟩ := hp
-        obtain ⟨hs,ha⟩ := hab
-        obtain ⟨rfl,scalar⟩ := of_decide_eq_true hs
-        have ea := FieldAtom.sound (ι := ι) (.compareLeft scalar op (termBind ν b)) η (directPosition_relation ha hr)
-        have eb := FieldAtom.sound (ι := ι) (.compareRight scalar op (termBind ν (replaceTerm i u a))) η (directPosition_relation hb hr)
-        exact ea.trans eb
+        simp only [Bool.or_eq_true] at hp
+        rcases hp with hspec | hgen
+        · exact regexAtomRetainable_sound hspec hr
+        · simp only [Bool.and_eq_true] at hgen
+          obtain ⟨hab,hb⟩ := hgen
+          obtain ⟨hs,ha⟩ := hab
+          obtain ⟨rfl,scalar⟩ := of_decide_eq_true hs
+          have ea := FieldAtom.sound (ι := ι) (.compareLeft scalar op (termBind ν b)) η (directPosition_relation ha hr)
+          have eb := FieldAtom.sound (ι := ι) (.compareRight scalar op (termBind ν (replaceTerm i u a))) η (directPosition_relation hb hr)
+          exact ea.trans eb
     | charactersIn t lo hi =>
         simp only [Bool.and_eq_true] at hp
         obtain ⟨hs,ht⟩ := hp

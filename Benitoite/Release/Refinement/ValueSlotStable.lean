@@ -189,6 +189,152 @@ theorem integerPosition_replace {s i j u t} (hij : i ≠ j) (hu : termFree j u =
     | _ => cases ht
   termination_by t
 
+private theorem replacePred_compare_regexMatch (i : Nat) (u : Term)
+    (op : Comparison) (value : Bool) (sig : SymbolSig) (text pattern : Term) :
+    replacePred i u
+      (.compare .boolean op
+        (.app (.builtin .regexMatch) sig [some text, some pattern]) (.boolean value)) =
+    .compare .boolean op
+      (.app (.builtin .regexMatch) sig
+        [some (replaceTerm i u text), some (replaceTerm i u pattern)]) (.boolean value) := by
+  unfold replacePred
+  simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image]
+
+private theorem replacePred_compare_regexPattern (i : Nat) (u : Term)
+    (op : Comparison) (value : Bool) (sig : SymbolSig) (pattern : Term) :
+    replacePred i u
+      (.compare .boolean op
+        (.app (.builtin .regexPattern) sig [some pattern]) (.boolean value)) =
+    .compare .boolean op
+      (.app (.builtin .regexPattern) sig [some (replaceTerm i u pattern)]) (.boolean value) := by
+  unfold replacePred
+  simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image]
+
+private theorem replacePred_compare_regexMatchSwapped (i : Nat) (u : Term)
+    (op : Comparison) (value : Bool) (sig : SymbolSig) (text pattern : Term) :
+    replacePred i u
+      (.compare .boolean op (.boolean value)
+        (.app (.builtin .regexMatch) sig [some text, some pattern])) =
+    .compare .boolean op (.boolean value)
+      (.app (.builtin .regexMatch) sig
+        [some (replaceTerm i u text), some (replaceTerm i u pattern)]) := by
+  unfold replacePred
+  simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image]
+
+private theorem replacePred_compare_regexPatternSwapped (i : Nat) (u : Term)
+    (op : Comparison) (value : Bool) (sig : SymbolSig) (pattern : Term) :
+    replacePred i u
+      (.compare .boolean op (.boolean value)
+        (.app (.builtin .regexPattern) sig [some pattern])) =
+    .compare .boolean op (.boolean value)
+      (.app (.builtin .regexPattern) sig [some (replaceTerm i u pattern)]) := by
+  unfold replacePred
+  simp [predBind, termBind_app, bindSlots, slotBind, termBind?_image]
+
+private theorem regexAtomRetainable_replace {s i j u p}
+    (hij : i ≠ j) (hu : termFree j u = true)
+    (hp : regexAtomRetainable s j p = true) :
+    regexAtomRetainable s j (replacePred i u p) = true := by
+  unfold regexAtomRetainable at hp
+  split at hp
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatch]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatch]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatch]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPattern]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPattern]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPattern]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatchSwapped]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatchSwapped]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig text pattern
+    unfold regexMatchRetainable at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hcase⟩ := hp
+    rw [replacePred_compare_regexMatchSwapped]
+    unfold regexAtomRetainable regexMatchRetainable
+    rcases hcase with ⟨hd, hf⟩ | ⟨hd, hf⟩
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+    · simp [hs, hsig, directPosition_replace hij hu hd, termFree_replace hf hu]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPatternSwapped]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPatternSwapped]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · rename_i sig pattern
+    unfold regexPatternRetainable at hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨⟨hs, hsig⟩, hd⟩ := hp
+    rw [replacePred_compare_regexPatternSwapped]
+    unfold regexAtomRetainable regexPatternRetainable
+    simp [hs, hsig, directPosition_replace hij hu hd]
+  · simp at hp
+
 /-- 他のスロットを移しても、元の層で通った判定を失わない。 -/
 theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u = true)
     (hp : retainableAt s cs j p = true) : retainableAt s cs j (replacePred i u p) = true := by
@@ -204,12 +350,32 @@ theorem retainableAt_replace {s cs i j u p} (hij : i ≠ j) (hu : termFree j u =
         rw [retainableAt]
         split <;> simp_all [replaceTerm]
     | compare r op a b =>
-        simp only [Bool.and_eq_true] at hp
-        have ha := directPosition_replace hij hu hp.1.2
-        have hb := directPosition_replace hij hu hp.2
-        simp only [replacePred, predBind]
-        rw [retainableAt]
-        split <;> simp_all [replaceTerm]
+        simp only [Bool.or_eq_true] at hp
+        rcases hp with hspec | hgen
+        · have hspec' : regexAtomRetainable s j
+              (.compare r op (replaceTerm i u a) (replaceTerm i u b)) = true := by
+            simpa [replacePred, predBind, replaceTerm] using
+              regexAtomRetainable_replace hij hu (p := .compare r op a b) hspec
+          simp only [replacePred, predBind]
+          change retainableAt s cs j
+            (Pred.compare r op (replaceTerm i u a) (replaceTerm i u b)) = true
+          rw [retainableAt]
+          split
+          · rfl
+          · simp [hspec']
+        · simp only [Bool.and_eq_true] at hgen
+          obtain ⟨hab,hb⟩ := hgen
+          obtain ⟨hs,ha⟩ := hab
+          obtain ⟨hrs,hscalar⟩ := of_decide_eq_true hs
+          have ha' := directPosition_replace hij hu ha
+          have hb' := directPosition_replace hij hu hb
+          simp only [replacePred, predBind]
+          change retainableAt s cs j
+            (Pred.compare r op (replaceTerm i u a) (replaceTerm i u b)) = true
+          rw [retainableAt]
+          split
+          · rfl
+          · simp [hrs, hscalar, ha', hb']
     | charactersIn t lo hi =>
         simp only [Bool.and_eq_true] at hp
         have ht := directPosition_replace hij hu hp.2

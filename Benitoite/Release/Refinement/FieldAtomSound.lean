@@ -99,6 +99,107 @@ private theorem predicateIff_sound {η : ObservationEnvModel} {p q : Pred}
   cases hp : p.interpret ι η <;> cases hq : q.interpret ι η <;>
     simp_all [predicateIff, Pred.interpret]
 
+private theorem compare_bool_form_swapped_congr (form : RegexAtomForm) {t u : Term}
+    (h : t.interpret ι η = u.interpret ι η) :
+    (Pred.compare .boolean form.comparison (.boolean form.constant) t).interpret ι η =
+      (Pred.compare .boolean form.comparison (.boolean form.constant) u).interpret ι η := by
+  cases form <;> simp [RegexAtomForm.comparison, RegexAtomForm.constant,
+    Pred.interpret, Pred.atomValue, observeAs, h, Observation.compare, Comparison.fromEqLt]
+
+private theorem alignTo_interpret_observeAs (η : ObservationEnvModel) (s : «Sort») (t : Term) :
+    Observation.alignTo (some s) (t.interpret ι η) = some (observeAs ι η s t) := by
+  unfold observeAs Observation.alignTo
+  cases t.interpret ι η <;> simp [Observation.default]
+
+private theorem compare_bool_form_congr (form : RegexAtomForm) {t u : Term}
+    (h : t.interpret ι η = u.interpret ι η) :
+    (Pred.compare .boolean form.comparison t (.boolean form.constant)).interpret ι η =
+      (Pred.compare .boolean form.comparison u (.boolean form.constant)).interpret ι η := by
+  cases form <;> simp [RegexAtomForm.comparison, RegexAtomForm.constant,
+    Pred.interpret, Pred.atomValue, observeAs, h, Observation.compare, Comparison.fromEqLt]
+
+def stringSlotValue (ι : SymbolModel) (η : ObservationEnvModel) (slot : Option Term) : Observation :=
+  match slot with
+  | none => .string ""
+  | some t => observeAs ι η .string t
+
+private theorem stringSlotValue_string (ι : SymbolModel) (η : ObservationEnvModel)
+    (slot : Option Term) :
+    ∃ s : String, stringSlotValue ι η slot = .string s := by
+  cases slot with
+  | none => exact ⟨"", rfl⟩
+  | some t =>
+    generalize h : observeAs ι η .string t = o
+    have ho := observeAs_sort (ι := ι) η .string t
+    rw [h] at ho
+    cases o <;> simp only [Observation.sort, reduceCtorEq] at ho <;> try contradiction
+    rename_i s
+    exact ⟨s, by rw [stringSlotValue, h]⟩
+
+private theorem symArgs_string_two (ι : SymbolModel) (η : ObservationEnvModel)
+    (x y : Option Term) :
+    symArgs ι η [.fixed .string, .fixed .string] [x, y] =
+      [some (stringSlotValue ι η x), some (stringSlotValue ι η y)] := by
+  cases x <;> cases y <;>
+    simp [symArgs, stringSlotValue, SortSlot.viewSort, alignTo_interpret_observeAs]
+
+private theorem symArgs_string_one (ι : SymbolModel) (η : ObservationEnvModel)
+    (x : Option Term) :
+    symArgs ι η [.fixed .string] [x] =
+      [some (stringSlotValue ι η x)] := by
+  cases x <;>
+    simp [symArgs, stringSlotValue, SortSlot.viewSort, alignTo_interpret_observeAs]
+
+private theorem regexMatchTermSlots_interpret_congr (ι : SymbolModel)
+    (η : ObservationEnvModel) {x₁ x₂ y₁ y₂ : Option Term}
+    (hx : stringSlotValue ι η x₁ = stringSlotValue ι η x₂)
+    (hy : stringSlotValue ι η y₁ = stringSlotValue ι η y₂) :
+    (regexMatchTermSlots x₁ y₁).interpret ι η =
+      (regexMatchTermSlots x₂ y₂).interpret ι η := by
+  obtain ⟨sx, hsx⟩ := stringSlotValue_string ι η x₁
+  obtain ⟨sy, hsy⟩ := stringSlotValue_string ι η y₁
+  have hx2 : stringSlotValue ι η x₂ = .string sx := hx.symm.trans hsx
+  have hy2 : stringSlotValue ι η y₂ = .string sy := hy.symm.trans hsy
+  simp [regexMatchTermSlots, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+    regexMatchSig, symArgs_string_two, hsx, hsy, hx2, hy2, Observation.alignTo]
+
+private theorem regexPatternTermSlots_interpret_congr (ι : SymbolModel)
+    (η : ObservationEnvModel) {x₁ x₂ : Option Term}
+    (hx : stringSlotValue ι η x₁ = stringSlotValue ι η x₂) :
+    (regexPatternTermSlots x₁).interpret ι η =
+      (regexPatternTermSlots x₂).interpret ι η := by
+  obtain ⟨sx, hsx⟩ := stringSlotValue_string ι η x₁
+  have hx2 : stringSlotValue ι η x₂ = .string sx := hx.symm.trans hsx
+  simp [regexPatternTermSlots, Term.interpret, SymbolModel.applyRef, LogicBuiltin.eval,
+    regexPatternSig, symArgs_string_one, hsx, hx2, Observation.alignTo]
+
+private theorem string_observe_eq_of_fieldRelation (ι : SymbolModel) (η : ObservationEnvModel)
+    {cs : List ConName} {a b : Term}
+    (h : (fieldRelation .string cs none a b).interpret ι η = true) :
+    observeAs ι η .string a = observeAs ι η .string b := by
+  have ha := observeAs_sort (ι := ι) η .string a
+  have hb := observeAs_sort (ι := ι) η .string b
+  have h1 : (Pred.compare .string .eq a b).interpret ι η = true := by
+    simp only [fieldRelation, Pred.interpret, Pred.atomValue, Bool.and_eq_true] at h
+    exact h.1
+  simp only [Pred.interpret, Pred.atomValue] at h1
+  generalize hx : observeAs ι η .string a = x at h1 ha ⊢
+  generalize hy : observeAs ι η .string b = y at h1 hb ⊢
+  cases x <;> simp only [Observation.sort, reduceCtorEq] at ha <;> try contradiction
+  cases y <;> simp only [Observation.sort, reduceCtorEq] at hb <;> try contradiction
+  rename_i x y
+  have he : x = y := by simpa [Observation.compare, Comparison.fromEqLt] using h1
+  subst y
+  rfl
+
+private theorem stringSlotValue_eq_of_condition (ι : SymbolModel) (η : ObservationEnvModel)
+    {slot : Option Term} {a : Term}
+    (h : slot = some a ∨ (slot = none ∧ a = .integer 0)) :
+    stringSlotValue ι η slot = observeAs ι η .string a := by
+  rcases h with rfl | ⟨rfl, rfl⟩
+  · rfl
+  · simp [stringSlotValue, observeAs, Term.interpret, Observation.sort, Observation.default]
+
 /-- 関係を満たす二項の対応する原子は、任意の全域モデルで同じ二値を返す。 -/
 theorem FieldAtom.sound {s cs a b p q} (atom : FieldAtom s cs a b p q)
     (η : ObservationEnvModel) (h : (fieldRelation s cs none a b).interpret ι η = true) :
@@ -142,6 +243,54 @@ theorem FieldAtom.sound {s cs a b p q} (atom : FieldAtom s cs a b p q)
           rcases List.mem_cons.mp hc with rfl | hc
           · exact predicateIff_sound hctor.1
           · exact ih hc hctor.2
+  | @regexMatchSubject cs a b form textA textB patternSlot hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hx : stringSlotValue ι η textA =
+          stringSlotValue ι η textB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexMatchTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := textA) (x₂ := textB) (y₁ := patternSlot) (y₂ := patternSlot) hx rfl
+      exact compare_bool_form_congr (ι := ι) (η := η) form hterm
+  | @regexMatchPattern cs a b form textSlot patternA patternB hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hy : stringSlotValue ι η patternA =
+          stringSlotValue ι η patternB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexMatchTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := textSlot) (x₂ := textSlot) (y₁ := patternA) (y₂ := patternB) rfl hy
+      exact compare_bool_form_congr (ι := ι) (η := η) form hterm
+  | @regexPatternArg cs a b form patternA patternB hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hy : stringSlotValue ι η patternA =
+          stringSlotValue ι η patternB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexPatternTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := patternA) (x₂ := patternB) hy
+      exact compare_bool_form_congr (ι := ι) (η := η) form hterm
+  | @regexMatchSubjectSwapped cs a b form textA textB patternSlot hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hx : stringSlotValue ι η textA =
+          stringSlotValue ι η textB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexMatchTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := textA) (x₂ := textB) (y₁ := patternSlot) (y₂ := patternSlot) hx rfl
+      exact compare_bool_form_swapped_congr (ι := ι) (η := η) form hterm
+  | @regexMatchPatternSwapped cs a b form textSlot patternA patternB hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hy : stringSlotValue ι η patternA =
+          stringSlotValue ι η patternB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexMatchTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := textSlot) (x₂ := textSlot) (y₁ := patternA) (y₂ := patternB) rfl hy
+      exact compare_bool_form_swapped_congr (ι := ι) (η := η) form hterm
+  | @regexPatternArgSwapped cs a b form patternA patternB hA hB =>
+      have hab := string_observe_eq_of_fieldRelation (ι := ι) (η := η) (cs := cs) (a := a) (b := b) h
+      have hy : stringSlotValue ι η patternA =
+          stringSlotValue ι η patternB := by
+        rw [stringSlotValue_eq_of_condition ι η hA, stringSlotValue_eq_of_condition ι η hB, hab]
+      have hterm := regexPatternTermSlots_interpret_congr (ι := ι) (η := η)
+        (x₁ := patternA) (x₂ := patternB) hy
+      exact compare_bool_form_swapped_congr (ι := ι) (η := η) form hterm
   | reverse _ ih => exact (ih h).symm
 
 end Benitoite.Release.Refinement
