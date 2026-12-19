@@ -27475,6 +27475,18 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/refinement-e0474-join-pickone-zero-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/refinement-e0474-known-facts-limit.bnt",
       "excluded": [
         "Some(E0474)"
@@ -27580,6 +27592,18 @@
       "name": "testdata/types/refinement-e0474-unproved-string.bnt",
       "excluded": [
         "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0475-cutoff-before-refutation.bnt",
+      "excluded": [
+        "Some(E0475)"
       ],
       "definitions": 0,
       "scopes": {},
