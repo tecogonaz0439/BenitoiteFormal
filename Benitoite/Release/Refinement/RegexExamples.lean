@@ -6,6 +6,9 @@ open Benitoite.Release.Refinement
 
 private def pat (s : String) : Regex := (Regex.parse s).getD .empty
 
+private def repeated (s : String) (n : Nat) : String :=
+  String.join (List.replicate n s)
+
 private def nul : Char := Char.ofNat 0
 private def d7ff : Char := Char.ofNat 0xD7FF
 private def e000 : Char := Char.ofNat 0xE000
@@ -77,10 +80,35 @@ private def inclusionCheck (p q : String) (fuel : Nat) : Bool :=
 #guard (Regex.parse "a{2}{3}").isNone
 #guard (Regex.parse "[]").isNone
 #guard (Regex.parse "[^]").isNone
-#guard (Regex.parse "[a-]").isNone
-#guard (Regex.parse "[-a]").isNone
-#guard (Regex.parse "[a-z-]").isNone
-#guard (Regex.parse "[a-z0-9-]*").isNone
+#guard (Regex.parse "[a-]").isSome
+#guard (Regex.parse "[-a]").isSome
+#guard (Regex.parse "[^-a]").isSome
+#guard (Regex.parse "[-]").isSome
+#guard (Regex.parse "[a-z-]").isSome
+#guard (Regex.parse "[a-z0-9-]*").isSome
+#guard (Regex.parse "[--]").isSome
+#guard (Regex.parse "[a&b]").isSome
+#guard (Regex.parse "a&&b").isSome
+#guard (Regex.parse "[a&b~c]").isSome
+#guard (Regex.parse "[a&&b]").isNone
+#guard (Regex.parse "[a~~b]").isNone
+#guard (Regex.parse "[&&]").isNone
+#guard (Regex.parse "[~~]").isNone
+#guard (Regex.parse "[a&~~b]").isNone
+#guard (Regex.parse "[a-c-e]").isNone
+#guard (Regex.parse "[a--]").isNone
+#guard (Regex.parse "[--a]").isNone
+#guard (Regex.parse "[---]").isNone
+#guard (Regex.parse "a{1001}").isNone
+#guard (Regex.parse "a{0,1001}").isNone
+#guard (Regex.parse "a{1001,}").isNone
+#guard (Regex.parse "a{5,3}").isNone
+#guard (Regex.parse (repeated "a" 4096)).isSome
+#guard (Regex.parse (repeated "a" 4097)).isNone
+#guard (Regex.parse "((a{64}){64})").isSome
+#guard (Regex.parse "((a{64}){65})").isNone
+#guard (Regex.parse (repeated "(" 100 ++ "a" ++ repeated ")" 100)).isSome
+#guard (Regex.parse (repeated "(" 101 ++ "a" ++ repeated ")" 101)).isNone
 #guard (Regex.parse "\\/").isNone
 #guard (Regex.parse "^a").isNone
 #guard (Regex.parse "a$").isNone

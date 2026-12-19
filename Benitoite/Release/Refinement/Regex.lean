@@ -184,11 +184,14 @@ def Regex.literal (c : Char) : Regex := .charClass [(c.toNat, c.toNat)]
 /-! ## 解析器
 
 設計の正規表現の方言を読む。入力は Benitoite の文字列のエスケープを解いた後の文字の列である。
-`*`・`+`・`?` の直後に別の繰り返しを重ねる形、空の文字の集まり、空の回数は、下の
-一か所ずつの判定で断る。 -/
+直に重ねた繰り返し、空の文字の集まり、空の回数、大きさの上限と括弧の入れ子の上限を超える
+パターンは、下の一か所ずつの判定で断る。 -/
 
-/-- 直に繰り返しを重ねる形を許すか。今は許さない。 -/
-private def allowNestedQuantifiers : Bool := false
+/-- パターンの展開した大きさの上限。 -/
+private def parserSizeLimit : Nat := 4096
+
+/-- 括弧の入れ子の段数の上限。 -/
+private def parserDepthLimit : Nat := 100
 
 private def isQuantifierStart (c : Char) : Bool :=
   match c with
@@ -249,12 +252,27 @@ private def parseNumberGo : List Char → Option Nat → Option (Nat × List Cha
           let n := (acc.getD 0) * 10 + d
           if n > 1000 then none else parseNumberGo tail (some n)
 
-private def parseQuantifierOnce (atom : Regex) (rest : List Char) :
-    Option (Regex × List Char) :=
+/-- 繰り返しの回数から展開した大きさを求め、上限を超えれば断る。 -/
+private def repeatSize (bodySize factor : Nat) : Option Nat :=
+  if factor = 0 then some 0
+  else if bodySize > parserSizeLimit / factor then none
+  else some (bodySize * factor)
+
+private def parseQuantifierOnce (atom : Regex) (atomSize : Nat) (rest : List Char) :
+    Option (Regex × Nat × List Char) :=
   match rest with
-  | '*' :: tail => some (.repeat atom 0 none, tail)
-  | '+' :: tail => some (.repeat atom 1 none, tail)
-  | '?' :: tail => some (.repeat atom 0 (some 1), tail)
+  | '*' :: tail =>
+      match repeatSize atomSize 1 with
+      | none => none
+      | some size => some (.repeat atom 0 none, size, tail)
+  | '+' :: tail =>
+      match repeatSize atomSize 1 with
+      | none => none
+      | some size => some (.repeat atom 1 none, size, tail)
+  | '?' :: tail =>
+      match repeatSize atomSize 1 with
+      | none => none
+      | some size => some (.repeat atom 0 (some 1), size, tail)
   | '{' :: tail =>
       match parseNumberGo tail none with
       | none => none
@@ -262,10 +280,16 @@ private def parseQuantifierOnce (atom : Regex) (rest : List Char) :
           if m > 1000 then none
           else
             match rest1 with
-            | '}' :: rest2 => some (.repeat atom m (some m), rest2)
+            | '}' :: rest2 =>
+                match repeatSize atomSize (max m 1) with
+                | none => none
+                | some size => some (.repeat atom m (some m), size, rest2)
             | ',' :: rest2 =>
                 match rest2 with
-                | '}' :: rest3 => some (.repeat atom m none, rest3)
+                | '}' :: rest3 =>
+                    match repeatSize atomSize (max m 1) with
+                    | none => none
+                    | some size => some (.repeat atom m none, size, rest3)
                 | _ =>
                     match parseNumberGo rest2 none with
                     | none => none
@@ -273,39 +297,38 @@ private def parseQuantifierOnce (atom : Regex) (rest : List Char) :
                         match rest3 with
                         | '}' :: rest4 =>
                             if n ≤ 1000 ∧ m ≤ n then
-                              some (.repeat atom m (some n), rest4)
+                              match repeatSize atomSize (max n 1) with
+                              | none => none
+                              | some size => some (.repeat atom m (some n), size, rest4)
                             else none
                         | _ => none
             | _ => none
-  | _ => some (atom, rest)
+  | _ => some (atom, atomSize, rest)
 
-private def parseQuantifierSuffix (atom : Regex) (rest : List Char) :
-    Option (Regex × List Char) :=
-  let rec go : Nat → Regex → List Char → Option (Regex × List Char)
-    | 0, _, _ => none
-    | fuel + 1, r, cs =>
-        match cs with
-        | [] => some (r, [])
-        | c :: _ =>
-            if isQuantifierStart c then
-              match parseQuantifierOnce r cs with
-              | none => none
-              | some (r', cs') =>
-                  if allowNestedQuantifiers then go fuel r' cs'
-                  else
-                    match cs' with
-                    | c' :: _ =>
-                        if isQuantifierStart c' then none else some (r', cs')
-                    | [] => some (r', [])
-            else some (r, cs)
-  go (rest.length + 1) atom rest
+private def parseQuantifierSuffix (atom : Regex) (atomSize : Nat) (rest : List Char) :
+    Option (Regex × Nat × List Char) :=
+  match rest with
+  | c :: _ =>
+      if isQuantifierStart c then
+        match parseQuantifierOnce atom atomSize rest with
+        | none => none
+        | some (r', size', rest') =>
+            match rest' with
+            | c' :: _ =>
+                if isQuantifierStart c' then none else some (r', size', rest')
+            | [] => some (r', size', [])
+      else some (atom, atomSize, rest)
+  | [] => some (atom, atomSize, [])
 
 private def parseClassChar (rest : List Char) : Option (Nat × List Char) :=
   match rest with
   | '\\' :: tail => parseEscape tail
   | ']' :: _ => none
   | '^' :: _ => none
+  | '-' :: ']' :: tail => some ('-'.toNat, ']' :: tail)
   | '-' :: _ => none
+  | '&' :: '&' :: _ => none
+  | '~' :: '~' :: _ => none
   | '[' :: tail => some ('['.toNat, tail)
   | c :: tail => some (c.toNat, tail)
   | [] => none
@@ -321,12 +344,16 @@ private def parseClassItemsGo :
       | some (lo, rest1) =>
           match rest1 with
           | '-' :: rest2 =>
-              match parseClassChar rest2 with
-              | none => none
-              | some (hi, rest3) =>
-                  if lo ≤ hi then
-                    parseClassItemsGo fuel rest3 ((lo, hi) :: acc)
-                  else none
+              match rest2 with
+              | ']' :: _ =>
+                  parseClassItemsGo fuel rest1 ((lo, lo) :: acc)
+              | _ =>
+                  match parseClassChar rest2 with
+                  | none => none
+                  | some (hi, rest3) =>
+                      if lo ≤ hi then
+                        parseClassItemsGo fuel rest3 ((lo, hi) :: acc)
+                      else none
           | _ => parseClassItemsGo fuel rest1 ((lo, lo) :: acc)
 
 private def parseClassItems (rest : List Char) (acc : List (Nat × Nat)) :
@@ -342,19 +369,25 @@ private def parseClass (rest : List Char) : Option (Regex × List Char) :=
   | [] => none
   | ']' :: _ => none
   | _ =>
-      match parseClassItems rest1 [] with
+      let (initial, rest2) :=
+        match rest1 with
+        | '-' :: tail => ([(('-'.toNat), ('-'.toNat))], tail)
+        | _ => ([], rest1)
+      match parseClassItems rest2 initial with
       | none => none
-      | some (rs, rest2) =>
+      | some (rs, rest3) =>
           let canonical := Regex.normalizeRanges rs
           let final := if negated then Regex.complementRanges canonical else canonical
-          if final.isEmpty then some (.empty, rest2)
-          else some (.charClass final, rest2)
+          if final.isEmpty then some (.empty, rest3)
+          else some (.charClass final, rest3)
 
 private structure ParseState where
   rest : List Char
   current : List Regex
+  currentSize : Nat
   alts : List Regex
-  stack : List (List Regex × List Regex)
+  altsSize : Nat
+  stack : List (List Regex × Nat × List Regex × Nat)
 
 private def finishConcat (rev : List Regex) : Regex :=
   match rev.reverse with
@@ -369,62 +402,101 @@ private def finishAlt (altsRev : List Regex) (currentRev : List Regex) : Regex :
   | [r] => r
   | rs => .alt rs
 
+private def branchSize (currentSize : Nat) : Nat :=
+  if currentSize = 0 then 1 else currentSize
+
+private def appendAtom (st : ParseState) (atom : Regex) (atomSize : Nat) :
+    Option ParseState :=
+  if atomSize > parserSizeLimit - st.currentSize then none
+  else some ({ st with rest := st.rest, current := atom :: st.current,
+                       currentSize := st.currentSize + atomSize } : ParseState)
+
 private def parseGo : Nat → ParseState → Option Regex
   | 0, _ => none
   | fuel + 1, st =>
       match st.rest with
       | [] =>
-          if st.stack.isEmpty then some (finishAlt st.alts st.current) else none
+          if st.stack.isEmpty then
+            let size := st.altsSize + branchSize st.currentSize
+            if size > parserSizeLimit then none else some (finishAlt st.alts st.current)
+          else none
       | c :: tail =>
           match c with
           | '|' =>
-              parseGo fuel { st with rest := tail, current := [], alts := (finishConcat st.current :: st.alts) }
+              let size := st.altsSize + branchSize st.currentSize
+              if size > parserSizeLimit then none
+              else
+                parseGo fuel { rest := tail, current := [], currentSize := 0,
+                               alts := (finishConcat st.current :: st.alts),
+                               altsSize := size, stack := st.stack }
           | ')' =>
               match st.stack with
               | [] => none
-              | (outerCurrent, outerAlts) :: stack =>
-                  let group := finishAlt st.alts st.current
-                  match parseQuantifierSuffix group tail with
-                  | none => none
-                  | some (atom, rest') =>
-                      parseGo fuel { rest := rest', current := (atom :: outerCurrent), alts := outerAlts, stack := stack }
+              | (outerCurrent, outerSize, outerAlts, outerAltsSize) :: stack =>
+                  let groupSize := st.altsSize + branchSize st.currentSize
+                  if groupSize > parserSizeLimit then none
+                  else
+                    let group := finishAlt st.alts st.current
+                    match parseQuantifierSuffix group groupSize tail with
+                    | none => none
+                    | some (atom, atomSize, rest') =>
+                        if atomSize > parserSizeLimit - outerSize then none
+                        else
+                          parseGo fuel { rest := rest',
+                                         current := (atom :: outerCurrent),
+                                         currentSize := outerSize + atomSize,
+                                         alts := outerAlts, altsSize := outerAltsSize,
+                                         stack := stack }
           | '(' =>
-              parseGo fuel { rest := tail, current := [], alts := [], stack := ((st.current, st.alts) :: st.stack) }
+              if st.stack.length ≥ parserDepthLimit then none
+              else
+                parseGo fuel { rest := tail, current := [], currentSize := 0,
+                               alts := [], altsSize := 0,
+                               stack := ((st.current, st.currentSize, st.alts, st.altsSize) :: st.stack) }
           | '\\' =>
               match parseEscape tail with
               | none => none
               | some (n, rest1) =>
                   if !Regex.isScalar n then none
                   else
-                    match parseQuantifierSuffix (.charClass [(n, n)]) rest1 with
+                    match parseQuantifierSuffix (.charClass [(n, n)]) 1 rest1 with
                     | none => none
-                    | some (atom, rest2) =>
-                        parseGo fuel { st with rest := rest2, current := (atom :: st.current) }
+                    | some (atom, atomSize, rest2) =>
+                        match appendAtom { st with rest := rest2 } atom atomSize with
+                        | none => none
+                        | some st' => parseGo fuel st'
           | '[' =>
               match parseClass tail with
               | none => none
               | some (atom, rest1) =>
-                  match parseQuantifierSuffix atom rest1 with
+                  match parseQuantifierSuffix atom 1 rest1 with
                   | none => none
-                  | some (atom', rest2) =>
-                      parseGo fuel { st with rest := rest2, current := (atom' :: st.current) }
+                  | some (atom', atomSize, rest2) =>
+                      match appendAtom { st with rest := rest2 } atom' atomSize with
+                      | none => none
+                      | some st' => parseGo fuel st'
           | '.' =>
-              match parseQuantifierSuffix Regex.dotClass tail with
+              match parseQuantifierSuffix Regex.dotClass 1 tail with
               | none => none
-              | some (atom, rest1) =>
-                  parseGo fuel { st with rest := rest1, current := (atom :: st.current) }
+              | some (atom, atomSize, rest1) =>
+                  match appendAtom { st with rest := rest1 } atom atomSize with
+                  | none => none
+                  | some st' => parseGo fuel st'
           | '*' | '+' | '?' | '{' | '}' | ']' | '^' | '$' => none
           | _ =>
-              match parseQuantifierSuffix (.charClass [(c.toNat, c.toNat)]) tail with
+              match parseQuantifierSuffix (.charClass [(c.toNat, c.toNat)]) 1 tail with
               | none => none
-              | some (atom, rest1) =>
-                  parseGo fuel { st with rest := rest1, current := (atom :: st.current) }
+              | some (atom, atomSize, rest1) =>
+                  match appendAtom { st with rest := rest1 } atom atomSize with
+                  | none => none
+                  | some st' => parseGo fuel st'
 
 /-- 正規表現の文字列を読む。全域の関数であり、失敗は `none` で返す。 -/
 def Regex.parse (s : String) : Option Regex :=
   let chars := s.toList
   -- 括弧の開閉で消費する一文字ごとに一段以上進むので、文字数の二倍で足りる。
-  parseGo (2 * chars.length + 2) { rest := chars, current := [], alts := [], stack := [] }
+  parseGo (2 * chars.length + 2)
+    { rest := chars, current := [], currentSize := 0, alts := [], altsSize := 0, stack := [] }
 
 /-! ## 宣言的な意味 -/
 
