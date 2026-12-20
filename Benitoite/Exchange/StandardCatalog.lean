@@ -186,6 +186,10 @@ def StandardDocument.readInputs (doc : StandardDocument) (raw rawB rawS : Json) 
   unless keys == bs.map (fun i => (i.group, i.name)) &&
       keys == ss.map (fun i => (i.group, i.name)) do
     throw "exchange input identities or order disagree"
+  for input in corpus.inputs do
+    let constants ← input.constantCache
+    checkPatternConstants constants
+      (input.patternConstants.map fun row => (row.inner, row.value))
   return (corpus, corpus.inputs.zip (bs.zip ss))
 
 private partial def callRangeArguments : Json → Except String (List (List RangeIx))

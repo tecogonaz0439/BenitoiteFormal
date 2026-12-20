@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.StandardModelWellFormed
+import Benitoite.Release.Refinement.StandardPatternResponse
 
 /-! # 合成表のString・Bytes・List・Map・Setの行の契約の前提を満たす入力
 
@@ -881,7 +882,84 @@ theorem PureRow.Satisfiable.replaceValues {externals} (hw : (program externals).
     all_goals (subst ha; subst hk; exact ⟨trivial, fun _ => by simp [Ty.core]⟩)
 end
 
-/-- String・Bytes・List・Map・Setの全80行は、外部宣言の表が整形式な合成プログラムで、契約の前提を満たす入力を持つ。 -/
+section
+open StandardPatternResponse
+
+private theorem validPattern_a : Regex.isValidPattern "a" = true := by decide
+
+private theorem pattern_admissible (entry : StandardPatternResponse.Entry) :
+    PrimitiveAdmissible [] 0 entry.signature Qempty [] [] := by
+  cases entry <;> constructor <;>
+    dependent_simp [StandardPatternResponse.Entry.signature,
+      StandardPatternResponse.Entry.signature_isPattern,
+      StandardPatternResponse.Entry.signature_matches,
+      StandardPatternResponse.Entry.signature_inspectPattern,
+      StandardPatternResponse.isPatternSignature,StandardPatternResponse.matchesSignature,
+      StandardPatternResponse.inspectSignature,
+      StandardPatternResponse.isPatternPredicate,StandardPatternResponse.matchesPredicate,
+      predicateIff,boolCond,regexMatchAtom,regexMatchAtomForm,regexMatchTerm,regexMatchSig,
+      regexPatternAtom,regexPatternAtomForm,regexPatternTerm,regexPatternSig,
+      RegexAtomForm.comparison,RegexAtomForm.constant]
+
+private theorem pattern_ranges (externals : List (ExternalKey × ExternalDecl))
+    (name : PrimName) (entry : StandardPatternResponse.Entry) :
+    (builtins (program externals)).RangeAdmissible name entry.signature [] := by
+  cases entry <;>
+    simp [Builtins.RangeAdmissible,StandardPatternResponse.Entry.signature,
+      StandardPatternResponse.Entry.signature_isPattern,
+      StandardPatternResponse.Entry.signature_matches,
+      StandardPatternResponse.Entry.signature_inspectPattern,
+      StandardPatternResponse.isPatternSignature,StandardPatternResponse.matchesSignature,
+      StandardPatternResponse.inspectSignature]
+
+private theorem pattern_source (externals : List (ExternalKey × ExternalDecl))
+    (entry : StandardPatternResponse.Entry) :
+    (Ty.dependentFn (Tel.instR [] entry.signature.tel)).WF 0
+      (entry.signature.tparams.map TParamDecl.kind).length 0 :=
+  (StandardPatternResponse.signature_instance (program externals)
+    (arities externals).2.2.2.2.2.2.1 (arities externals).2.2.2.2.2.2.2.1 entry).source
+
+/-- 正規表現の二つの行は、空の型引数と文字列の定数 `"a"` で全欄を満たす。 -/
+theorem PureRow.Satisfiable.pattern {externals} (hw : (program externals).ExternalWF)
+    (row : Primitive) (entry : StandardPatternResponse.Entry)
+    (hsig : row.signature = entry.signature) :
+    PureRow.Satisfiable (program externals) row.name := by
+  have hvalid : Regex.isValidPattern "a" = true := validPattern_a
+  have htyped : HasTypeVQ (program externals) (builtins (program externals)) StoreTy.empty
+      Qempty [] [] [] (.const (.string "a")) (.base .string) := .V_Const trivial
+  cases entry
+  · refine PureRow.Satisfiable.of_one hw row hsig (ts := []) (by simp) ?_ ?_ ?_ rfl
+      ⟨rfl, by intro i a k ha; cases ha⟩
+      (by simpa only [StandardPatternResponse.Entry.signature_isPattern] using
+        StandardPatternResponse.isPattern_instantiated)
+      htyped (by trivial)
+    · exact pattern_admissible .isPattern
+    · exact pattern_ranges externals row.name .isPattern
+    · exact pattern_source externals .isPattern
+  · refine PureRow.Satisfiable.of_two hw row hsig (ts := []) (by simp) ?_ ?_ ?_ rfl
+      ⟨rfl, by intro i a k ha; cases ha⟩
+      (by simpa only [StandardPatternResponse.Entry.signature_matches] using
+        StandardPatternResponse.matches_instantiated)
+      htyped
+      (fun _ => by
+        simpa only [StandardPatternResponse.pattern_type_bind] using
+          (StandardPatternResponse.validPattern_typed (P := program externals)
+            (B := builtins (program externals)) (Ψ := StoreTy.empty) "a" hvalid))
+      ⟨by trivial, by trivial⟩
+    · exact pattern_admissible .matches
+    · exact pattern_ranges externals row.name .matches
+    · exact pattern_source externals .matches
+  · refine PureRow.Satisfiable.of_one hw row hsig (ts := []) (by simp) ?_ ?_ ?_ rfl
+      ⟨rfl, by intro i a k ha; cases ha⟩
+      (by simpa only [StandardPatternResponse.Entry.signature_inspectPattern] using
+        StandardPatternResponse.inspect_instantiated)
+      htyped (by trivial)
+    · exact pattern_admissible .inspectPattern
+    · exact pattern_ranges externals row.name .inspectPattern
+    · exact pattern_source externals .inspectPattern
+end
+
+/-- String・Bytes・List・Map・Setの全83行は、外部宣言の表が整形式な合成プログラムで、契約の前提を満たす入力を持つ。 -/
 theorem collection_inputs (externals : List (ExternalKey × ExternalDecl)) (hw : (program externals).ExternalWF)
     (row : Primitive) (collection : row.collection = true) :
     PureRow.Satisfiable (program externals) row.name := by
@@ -943,6 +1021,9 @@ theorem collection_inputs (externals : List (ExternalKey × ExternalDecl)) (hw :
   case p296 => exact PureRow.Satisfiable.string .p296 .byteSlice rfl
   case p297 => exact PureRow.Satisfiable.string .p297 .characterAt rfl
   case p298 => exact PureRow.Satisfiable.bytesPrecise hw .p298 .stringCharacters rfl
+  case p506 => exact PureRow.Satisfiable.pattern hw .p506 .isPattern rfl
+  case p507 => exact PureRow.Satisfiable.pattern hw .p507 .matches rfl
+  case p508 => exact PureRow.Satisfiable.pattern hw .p508 .inspectPattern rfl
   case p299 => exact PureRow.Satisfiable.string .p299 .characterSlice rfl
   case p300 => exact PureRow.Satisfiable.string .p300 .characters rfl
   case p301 => exact PureRow.Satisfiable.string .p301 .contains rfl

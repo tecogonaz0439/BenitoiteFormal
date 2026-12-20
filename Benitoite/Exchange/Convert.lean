@@ -792,6 +792,17 @@ def Input.constantCache (input : Input) : Except String (List (String × Benitoi
   let (_, state) ← (input.constants.forM (fun e => expandConstant input.constants e.name)).run {}
   return state.cache
 
+/-- 書き出された定数の式から値を計算し、処理系の値と比べる。 -/
+def checkPatternConstants
+    (constants : List (String × Benitoite.Release.Refinement.Surface.Expr))
+    (rows : List (Expr × String)) : Except String Unit := do
+  for (expression, expected) in rows do
+    let surface ← expression.toSurface constants
+    let some actual := Benitoite.Release.Refinement.Surface.PatternValues.constantString? surface
+      | throw "constant string value is not computable"
+    if actual != expected then
+      throw "pattern constant value does not match"
+
 mutual
   partial def fromVal (atoms : Eff) (dictCounts : String → Nat) : Benitoite.Release.Refinement.Val → Except String Val
     | .var i => return .var i

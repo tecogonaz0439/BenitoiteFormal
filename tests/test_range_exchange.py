@@ -190,7 +190,7 @@ def corpus_input(name, cases, limits):
     return {"group": "golden", "name": name, "excluded": [], "dataTypes": [],
             "definitions": [copy.deepcopy(d) for d, _ in cases.values()], "constants": [], "ops": [],
             "effects": [], "primOps": [], "classes": [], "impls": [],
-            "issuerEffects": [], "handlerObservations": [],
+            "issuerEffects": [], "handlerObservations": [], "patternConstants": [],
             "scopeAcceptance": {**copy.deepcopy(SCOPE), "limits": limits}, 'candidates': [], 'aliases': [], 'records': [], 'testers': [], 'externals': [], 'logicCertificates': []}
 
 
@@ -215,7 +215,7 @@ def stdlib_input(name):
 def fixtures():
     names = [("range-paths", PATH_CASES, WIDE), ("range-budget", BUDGET_CASES, ZERO)]
     return {
-        "corpus": {"version": 28, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
+        "corpus": {"version": 29, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
         "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
         "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,

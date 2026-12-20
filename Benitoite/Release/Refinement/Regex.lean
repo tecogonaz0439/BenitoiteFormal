@@ -210,138 +210,168 @@ private def hexValue (c : Char) : Option Nat :=
   else if 'A' ≤ c ∧ c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
   else none
 
-private def parseUnicodeDigits :
-    List Char → Nat → Nat → Option (Nat × List Char)
-  | [], _, _ => none
+/-- 解析を断る理由。 -/
+inductive Regex.ParseReason where
+  | malformed | outsideDialect | nestedQuantifier | repeatLimit | sizeLimit | depthLimit
+  deriving DecidableEq, Repr
+
+/-- 理由の番号。処理系の `inspectPattern` と同じ並びである。 -/
+def Regex.ParseReason.number : Regex.ParseReason → Nat
+  | .malformed => 1 | .outsideDialect => 2 | .nestedQuantifier => 3
+  | .repeatLimit => 4 | .sizeLimit => 5 | .depthLimit => 6
+
+/-- 失敗した所から後ろに残る文字の列の長さと、理由。 -/
+private structure ParseFailure where
+  remaining : Nat
+  reason : Regex.ParseReason
+
+private def failAt {α : Type} (rest : List Char) (reason : Regex.ParseReason) :
+    Except ParseFailure α :=
+  .error ⟨rest.length, reason⟩
+
+private def parseUnicodeDigits (slash : List Char) :
+    List Char → Nat → Nat → Except ParseFailure (Nat × List Char)
+  | [], _, _ => failAt slash .malformed
   | '}' :: tail, acc, count =>
-      if count = 0 then none else some (acc, tail)
+      if count = 0 then failAt slash .malformed
+      else if Regex.isScalar acc then .ok (acc, tail)
+      else failAt slash .outsideDialect
   | c :: tail, acc, count =>
       match hexValue c with
-      | none => none
+      | none => failAt (c :: tail) .malformed
       | some d =>
-          if count ≥ 6 then none
-          else parseUnicodeDigits tail (acc * 16 + d) (count + 1)
+          if count ≥ 6 then failAt (c :: tail) .malformed
+          else parseUnicodeDigits slash tail (acc * 16 + d) (count + 1)
 
-private def parseEscape (rest : List Char) : Option (Nat × List Char) :=
+private def parseEscape (slash : List Char) (rest : List Char) :
+    Except ParseFailure (Nat × List Char) :=
   match rest with
-  | 'n' :: tail => some (10, tail)
-  | 't' :: tail => some (9, tail)
-  | 'r' :: tail => some (13, tail)
-  | 'u' :: '{' :: tail =>
-      match parseUnicodeDigits tail 0 0 with
-      | none => none
-      | some (n, rest') =>
-          if Regex.isScalar n then some (n, rest') else none
+  | 'n' :: tail => .ok (10, tail)
+  | 't' :: tail => .ok (9, tail)
+  | 'r' :: tail => .ok (13, tail)
+  | 'u' :: '{' :: tail => parseUnicodeDigits slash tail 0 0
+  | 'u' :: _ => failAt rest .malformed
   | c :: tail =>
-      if isEscapable c then some (c.toNat, tail) else none
-  | [] => none
+      if isEscapable c then .ok (c.toNat, tail)
+      else failAt (c :: tail) .outsideDialect
+  | [] => failAt slash .malformed
 
 private def digitValue (c : Char) : Option Nat :=
   if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat) else none
 
-private def parseNumberGo : List Char → Option Nat → Option (Nat × List Char)
-  | [], none => none
-  | [], some n => some (n, [])
+private def parseNumberGo (start : List Char) :
+    List Char → Option Nat → Except ParseFailure (Nat × List Char)
+  | [], none => failAt start .malformed
+  | [], some n => .ok (n, [])
   | c :: tail, acc =>
       match digitValue c with
       | none =>
           match acc with
-          | none => none
-          | some n => some (n, c :: tail)
+          | none => failAt start .malformed
+          | some n => .ok (n, c :: tail)
       | some d =>
           let n := (acc.getD 0) * 10 + d
-          if n > 1000 then none else parseNumberGo tail (some n)
+          if n > 1000 then failAt start .repeatLimit
+          else parseNumberGo start tail (some n)
 
-/-- 繰り返しの回数から展開した大きさを求め、上限を超えれば断る。 -/
-private def repeatSize (bodySize factor : Nat) : Option Nat :=
-  if factor = 0 then some 0
-  else if bodySize > parserSizeLimit / factor then none
-  else some (bodySize * factor)
+/-- 数の始まりの列を渡して、回数と後ろの列を読む。数字が無ければ始まりで断り、
+上限を超えたら超えた桁でなく始まりで断る。 -/
+private def parseNumber (start : List Char) : Except ParseFailure (Nat × List Char) :=
+  parseNumberGo start start none
+
+/-- 繰り返しの回数から展開した大きさを求め、上限を超えれば断る。
+断る位置は繰り返しの記号の列 `rest` から測る。 -/
+private def repeatSize (bodySize factor : Nat) (rest : List Char) :
+    Except ParseFailure Nat :=
+  if factor = 0 then .ok 0
+  else if bodySize > parserSizeLimit / factor then failAt rest .sizeLimit
+  else .ok (bodySize * factor)
 
 private def parseQuantifierOnce (atom : Regex) (atomSize : Nat) (rest : List Char) :
-    Option (Regex × Nat × List Char) :=
+    Except ParseFailure (Regex × Nat × List Char) :=
   match rest with
   | '*' :: tail =>
-      match repeatSize atomSize 1 with
-      | none => none
-      | some size => some (.repeat atom 0 none, size, tail)
+      match repeatSize atomSize 1 rest with
+      | .error f => .error f
+      | .ok size => .ok (.repeat atom 0 none, size, tail)
   | '+' :: tail =>
-      match repeatSize atomSize 1 with
-      | none => none
-      | some size => some (.repeat atom 1 none, size, tail)
+      match repeatSize atomSize 1 rest with
+      | .error f => .error f
+      | .ok size => .ok (.repeat atom 1 none, size, tail)
   | '?' :: tail =>
-      match repeatSize atomSize 1 with
-      | none => none
-      | some size => some (.repeat atom 0 (some 1), size, tail)
+      match repeatSize atomSize 1 rest with
+      | .error f => .error f
+      | .ok size => .ok (.repeat atom 0 (some 1), size, tail)
   | '{' :: tail =>
-      match parseNumberGo tail none with
-      | none => none
-      | some (m, rest1) =>
-          if m > 1000 then none
-          else
-            match rest1 with
-            | '}' :: rest2 =>
-                match repeatSize atomSize (max m 1) with
-                | none => none
-                | some size => some (.repeat atom m (some m), size, rest2)
-            | ',' :: rest2 =>
-                match rest2 with
-                | '}' :: rest3 =>
-                    match repeatSize atomSize (max m 1) with
-                    | none => none
-                    | some size => some (.repeat atom m none, size, rest3)
-                | _ =>
-                    match parseNumberGo rest2 none with
-                    | none => none
-                    | some (n, rest3) =>
-                        match rest3 with
-                        | '}' :: rest4 =>
-                            if n ≤ 1000 ∧ m ≤ n then
-                              match repeatSize atomSize (max n 1) with
-                              | none => none
-                              | some size => some (.repeat atom m (some n), size, rest4)
-                            else none
-                        | _ => none
-            | _ => none
-  | _ => some (atom, atomSize, rest)
+      match parseNumber tail with
+      | .error f => .error f
+      | .ok (m, rest1) =>
+          match rest1 with
+          | [] => failAt rest .malformed
+          | '}' :: rest2 =>
+              match repeatSize atomSize (max m 1) rest with
+              | .error f => .error f
+              | .ok size => .ok (.repeat atom m (some m), size, rest2)
+          | ',' :: rest2 =>
+              match rest2 with
+              | '}' :: rest3 =>
+                  match repeatSize atomSize (max m 1) rest with
+                  | .error f => .error f
+                  | .ok size => .ok (.repeat atom m none, size, rest3)
+              | _ =>
+                  match parseNumber rest2 with
+                  | .error f => .error f
+                  | .ok (n, rest3) =>
+                      match rest3 with
+                      | '}' :: rest4 =>
+                          if n ≤ 1000 ∧ m ≤ n then
+                            match repeatSize atomSize (max n 1) rest with
+                            | .error f => .error f
+                            | .ok size => .ok (.repeat atom m (some n), size, rest4)
+                          else failAt rest .malformed
+                      | _ => failAt rest .malformed
+          | _ => failAt rest1 .malformed
+  | _ => .ok (atom, atomSize, rest)
 
 private def parseQuantifierSuffix (atom : Regex) (atomSize : Nat) (rest : List Char) :
-    Option (Regex × Nat × List Char) :=
+    Except ParseFailure (Regex × Nat × List Char) :=
   match rest with
   | c :: _ =>
       if isQuantifierStart c then
         match parseQuantifierOnce atom atomSize rest with
-        | none => none
-        | some (r', size', rest') =>
+        | .error f => .error f
+        | .ok (r', size', rest') =>
             match rest' with
             | c' :: _ =>
-                if isQuantifierStart c' then none else some (r', size', rest')
-            | [] => some (r', size', [])
-      else some (atom, atomSize, rest)
-  | [] => some (atom, atomSize, [])
+                if isQuantifierStart c' then failAt rest' .nestedQuantifier
+                else .ok (r', size', rest')
+            | [] => .ok (r', size', [])
+      else .ok (atom, atomSize, rest)
+  | [] => .ok (atom, atomSize, [])
 
-private def parseClassChar (rest : List Char) : Option (Nat × List Char) :=
+private def parseClassChar (rest : List Char) : Except ParseFailure (Nat × List Char) :=
   match rest with
-  | '\\' :: tail => parseEscape tail
-  | ']' :: _ => none
-  | '^' :: _ => none
-  | '-' :: ']' :: tail => some ('-'.toNat, ']' :: tail)
-  | '-' :: _ => none
-  | '&' :: '&' :: _ => none
-  | '~' :: '~' :: _ => none
-  | '[' :: tail => some ('['.toNat, tail)
-  | c :: tail => some (c.toNat, tail)
-  | [] => none
+  | '\\' :: tail => parseEscape rest tail
+  | ']' :: _ => failAt rest .malformed
+  | '^' :: _ => failAt rest .malformed
+  | '-' :: ']' :: tail => .ok ('-'.toNat, ']' :: tail)
+  | '-' :: _ => failAt rest .malformed
+  | '&' :: '&' :: _ => failAt rest .outsideDialect
+  | '~' :: '~' :: _ => failAt rest .outsideDialect
+  | '[' :: tail => .ok ('['.toNat, tail)
+  | c :: tail => .ok (c.toNat, tail)
+  | [] => failAt rest .malformed
 
 private def parseClassItemsGo :
-    Nat → List Char → List (Nat × Nat) → Option (List (Nat × Nat) × List Char)
-  | 0, _, _ => none
-  | _ + 1, [], _ => none
-  | _ + 1, ']' :: tail, acc => some (acc.reverse, tail)
+    Nat → List Char → List (Nat × Nat) → Except ParseFailure (List (Nat × Nat) × List Char)
+  -- 燃料は残りの文字数 + 1 で、この歩は毎回一文字以上を消費するので尽きない。
+  | 0, rest, _ => failAt rest .malformed
+  | _ + 1, [], _ => failAt [] .malformed
+  | _ + 1, ']' :: tail, acc => .ok (acc.reverse, tail)
   | fuel + 1, rest, acc =>
       match parseClassChar rest with
-      | none => none
-      | some (lo, rest1) =>
+      | .error f => .error f
+      | .ok (lo, rest1) =>
           match rest1 with
           | '-' :: rest2 =>
               match rest2 with
@@ -349,37 +379,37 @@ private def parseClassItemsGo :
                   parseClassItemsGo fuel rest1 ((lo, lo) :: acc)
               | _ =>
                   match parseClassChar rest2 with
-                  | none => none
-                  | some (hi, rest3) =>
+                  | .error f => .error f
+                  | .ok (hi, rest3) =>
                       if lo ≤ hi then
                         parseClassItemsGo fuel rest3 ((lo, hi) :: acc)
-                      else none
+                      else failAt rest1 .malformed
           | _ => parseClassItemsGo fuel rest1 ((lo, lo) :: acc)
 
 private def parseClassItems (rest : List Char) (acc : List (Nat × Nat)) :
-    Option (List (Nat × Nat) × List Char) :=
+    Except ParseFailure (List (Nat × Nat) × List Char) :=
   parseClassItemsGo (rest.length + 1) rest acc
 
-private def parseClass (rest : List Char) : Option (Regex × List Char) :=
+private def parseClass (rest : List Char) : Except ParseFailure (Regex × List Char) :=
   let (negated, rest1) :=
     match rest with
     | '^' :: tail => (true, tail)
     | _ => (false, rest)
   match rest1 with
-  | [] => none
-  | ']' :: _ => none
+  | [] => failAt rest1 .malformed
+  | ']' :: _ => failAt rest1 .malformed
   | _ =>
       let (initial, rest2) :=
         match rest1 with
         | '-' :: tail => ([(('-'.toNat), ('-'.toNat))], tail)
         | _ => ([], rest1)
       match parseClassItems rest2 initial with
-      | none => none
-      | some (rs, rest3) =>
+      | .error f => .error f
+      | .ok (rs, rest3) =>
           let canonical := Regex.normalizeRanges rs
           let final := if negated then Regex.complementRanges canonical else canonical
-          if final.isEmpty then some (.empty, rest3)
-          else some (.charClass final, rest3)
+          if final.isEmpty then .ok (.empty, rest3)
+          else .ok (.charClass final, rest3)
 
 private structure ParseState where
   rest : List Char
@@ -405,42 +435,44 @@ private def finishAlt (altsRev : List Regex) (currentRev : List Regex) : Regex :
 private def branchSize (currentSize : Nat) : Nat :=
   if currentSize = 0 then 1 else currentSize
 
-private def appendAtom (st : ParseState) (atom : Regex) (atomSize : Nat) :
-    Option ParseState :=
-  if atomSize > parserSizeLimit - st.currentSize then none
-  else some ({ st with rest := st.rest, current := atom :: st.current,
-                       currentSize := st.currentSize + atomSize } : ParseState)
+private def appendAtom (st : ParseState) (atom : Regex) (atomSize : Nat)
+    (partRest : List Char) : Except ParseFailure ParseState :=
+  if atomSize > parserSizeLimit - st.currentSize then failAt partRest .sizeLimit
+  else .ok { st with rest := st.rest, current := atom :: st.current, currentSize := st.currentSize + atomSize }
 
-private def parseGo : Nat → ParseState → Option Regex
-  | 0, _ => none
+private def parseGo : Nat → ParseState → Except ParseFailure Regex
+  -- 燃料は文字数の二倍 + 2 で、この歩は毎回一文字以上を消費するので尽きない。
+  | 0, st => failAt st.rest .malformed
   | fuel + 1, st =>
       match st.rest with
       | [] =>
           if st.stack.isEmpty then
             let size := st.altsSize + branchSize st.currentSize
-            if size > parserSizeLimit then none else some (finishAlt st.alts st.current)
-          else none
+            if size > parserSizeLimit then failAt [] .sizeLimit
+            else .ok (finishAlt st.alts st.current)
+          else failAt [] .malformed
       | c :: tail =>
           match c with
           | '|' =>
               let size := st.altsSize + branchSize st.currentSize
-              if size > parserSizeLimit then none
+              if size > parserSizeLimit then failAt st.rest .sizeLimit
               else
                 parseGo fuel { rest := tail, current := [], currentSize := 0,
                                alts := (finishConcat st.current :: st.alts),
                                altsSize := size, stack := st.stack }
           | ')' =>
               match st.stack with
-              | [] => none
+              | [] => failAt st.rest .malformed
               | (outerCurrent, outerSize, outerAlts, outerAltsSize) :: stack =>
                   let groupSize := st.altsSize + branchSize st.currentSize
-                  if groupSize > parserSizeLimit then none
+                  if groupSize > parserSizeLimit then failAt st.rest .sizeLimit
                   else
                     let group := finishAlt st.alts st.current
                     match parseQuantifierSuffix group groupSize tail with
-                    | none => none
-                    | some (atom, atomSize, rest') =>
-                        if atomSize > parserSizeLimit - outerSize then none
+                    | .error f => .error f
+                    | .ok (atom, atomSize, rest') =>
+                        if atomSize > parserSizeLimit - outerSize then
+                          failAt st.rest .sizeLimit
                         else
                           parseGo fuel { rest := rest',
                                          current := (atom :: outerCurrent),
@@ -448,55 +480,74 @@ private def parseGo : Nat → ParseState → Option Regex
                                          alts := outerAlts, altsSize := outerAltsSize,
                                          stack := stack }
           | '(' =>
-              if st.stack.length ≥ parserDepthLimit then none
+              if st.stack.length ≥ parserDepthLimit then failAt st.rest .depthLimit
               else
                 parseGo fuel { rest := tail, current := [], currentSize := 0,
                                alts := [], altsSize := 0,
                                stack := ((st.current, st.currentSize, st.alts, st.altsSize) :: st.stack) }
           | '\\' =>
-              match parseEscape tail with
-              | none => none
-              | some (n, rest1) =>
-                  if !Regex.isScalar n then none
-                  else
-                    match parseQuantifierSuffix (.charClass [(n, n)]) 1 rest1 with
-                    | none => none
-                    | some (atom, atomSize, rest2) =>
-                        match appendAtom { st with rest := rest2 } atom atomSize with
-                        | none => none
-                        | some st' => parseGo fuel st'
+              match parseEscape st.rest tail with
+              | .error f => .error f
+              | .ok (n, rest1) =>
+                  match parseQuantifierSuffix (.charClass [(n, n)]) 1 rest1 with
+                  | .error f => .error f
+                  | .ok (atom, atomSize, rest2) =>
+                      let st1 := { st with rest := rest2 }
+                      match appendAtom st1 atom atomSize st.rest with
+                      | .error f => .error f
+                      | .ok st' => parseGo fuel st'
           | '[' =>
               match parseClass tail with
-              | none => none
-              | some (atom, rest1) =>
+              | .error f => .error f
+              | .ok (atom, rest1) =>
                   match parseQuantifierSuffix atom 1 rest1 with
-                  | none => none
-                  | some (atom', atomSize, rest2) =>
-                      match appendAtom { st with rest := rest2 } atom' atomSize with
-                      | none => none
-                      | some st' => parseGo fuel st'
+                  | .error f => .error f
+                  | .ok (atom', atomSize, rest2) =>
+                      let st1 := { st with rest := rest2 }
+                      match appendAtom st1 atom' atomSize st.rest with
+                      | .error f => .error f
+                      | .ok st' => parseGo fuel st'
           | '.' =>
               match parseQuantifierSuffix Regex.dotClass 1 tail with
-              | none => none
-              | some (atom, atomSize, rest1) =>
-                  match appendAtom { st with rest := rest1 } atom atomSize with
-                  | none => none
-                  | some st' => parseGo fuel st'
-          | '*' | '+' | '?' | '{' | '}' | ']' | '^' | '$' => none
+              | .error f => .error f
+              | .ok (atom, atomSize, rest1) =>
+                  let st1 := { st with rest := rest1 }
+                  match appendAtom st1 atom atomSize st.rest with
+                  | .error f => .error f
+                  | .ok st' => parseGo fuel st'
+          | '*' | '+' | '?' | '{' | '}' | ']' => failAt st.rest .malformed
+          | '^' | '$' => failAt st.rest .outsideDialect
           | _ =>
               match parseQuantifierSuffix (.charClass [(c.toNat, c.toNat)]) 1 tail with
-              | none => none
-              | some (atom, atomSize, rest1) =>
-                  match appendAtom { st with rest := rest1 } atom atomSize with
-                  | none => none
-                  | some st' => parseGo fuel st'
+              | .error f => .error f
+              | .ok (atom, atomSize, rest1) =>
+                  let st1 := { st with rest := rest1 }
+                  match appendAtom st1 atom atomSize st.rest with
+                  | .error f => .error f
+                  | .ok st' => parseGo fuel st'
 
-/-- 正規表現の文字列を読む。全域の関数であり、失敗は `none` で返す。 -/
-def Regex.parse (s : String) : Option Regex :=
+/-- 位置は 0 から数えた文字の番号である。 -/
+structure Regex.ParseError where
+  position : Nat
+  reason : Regex.ParseReason
+  deriving DecidableEq, Repr
+
+def Regex.parseWithError (s : String) : Except Regex.ParseError Regex :=
   let chars := s.toList
   -- 括弧の開閉で消費する一文字ごとに一段以上進むので、文字数の二倍で足りる。
-  parseGo (2 * chars.length + 2)
-    { rest := chars, current := [], currentSize := 0, alts := [], altsSize := 0, stack := [] }
+  match parseGo (2 * chars.length + 2)
+      { rest := chars, current := [], currentSize := 0, alts := [], altsSize := 0, stack := [] } with
+  | .ok r => .ok r
+  | .error f => .error ⟨chars.length - f.remaining, f.reason⟩
+
+/-- 正規表現の文字列を読む。全域の関数であり、失敗は `none` で返す。 -/
+def Regex.parse (s : String) : Option Regex := (Regex.parseWithError s).toOption
+
+/-- 位置と理由の番号。正しいパターンは (0, 0)。 -/
+def Regex.inspect (s : String) : Nat × Nat :=
+  match Regex.parseWithError s with
+  | .ok _ => (0, 0)
+  | .error e => (e.position, e.reason.number)
 
 /-! ## 宣言的な意味 -/
 
@@ -4148,5 +4199,18 @@ theorem Regex.isValidPattern_of_matchesPattern {pattern text : String}
   cases hp : Regex.parse pattern with
   | none => simp [hp] at h
   | some r => simp [hp]
+
+
+/-- 位置と理由の番号が (0, 0) であることと、正しいパターンであることは同値である。 -/
+theorem Regex.inspect_eq_zero_iff (s : String) :
+    Regex.inspect s = (0, 0) ↔ Regex.isValidPattern s = true := by
+  unfold Regex.inspect Regex.isValidPattern Regex.parse
+  cases h : Regex.parseWithError s with
+  | ok r => simp [Except.toOption]
+  | error e =>
+      simp only [Except.toOption, Option.isSome_none, Bool.false_eq_true, iff_false]
+      intro hp
+      have hr : e.reason.number ≠ 0 := by cases e.reason <;> decide
+      exact hr (congrArg Prod.snd hp)
 
 end Benitoite.Release.Refinement

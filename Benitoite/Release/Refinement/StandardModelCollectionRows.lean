@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.StandardModelPureRows
+import Benitoite.Release.Refinement.StandardPatternResponse
 
 /-! # 合成表の文字列・バイト列・リスト・写像・集合の純粋な行
 
@@ -264,12 +265,23 @@ theorem PureRow.replaceValues {P : Program} {B : Builtins} [env : RowEnv P B] (r
     have chosen : (row.name = "%Map.replaceValues" ∨ row.name = "Map.replaceValues") = True := eq_true hname
     simpa [precisionDelta, chosen] using h)
 
+/-- 正規表現の二つの行は、型引数を持たず二つの文字列を定数として読む。 -/
+theorem PureRow.pattern {P : Program} {B : Builtins} [env : RowEnv P B] (row : Primitive)
+    (entry : StandardPatternResponse.Entry)
+    (hname : row.name = entry.name) (hsig : row.signatureWith B.sat = entry.signature)
+    (hprovider : row.provider.delta = (StandardPatternResponse.table signatureBase).delta)
+    (hrow : row.readsKeys = false := by decide) : PureRowOn P B row.name :=
+  PureRow.of_response (hrow := hrow) row hname hsig
+    (delta := StandardPatternResponse.delta)
+    (fun ts es rs ws => by rw [hprovider]; rfl)
+    (fun _ _ _ _ _ _ _ args => StandardPatternResponse.response env.mapSet entry args)
+
 /-- String・Bytes・List・Map・Setの公開モジュールの組込みの行と、内部の %Map.replaceValues。 -/
 def Primitive.collection : Primitive → Bool
-  | .p076 | .p461 | .p120 | .p121 | .p122 | .p123 | .p124 | .p125 | .p126 | .p127 | .p128 | .p129 | .p130 | .p131 | .p132 | .p133 | .p134 | .p135 | .p255 | .p256 | .p257 | .p258 | .p259 | .p260 | .p261 | .p262 | .p263 | .p264 | .p265 | .p266 | .p267 | .p268 | .p269 | .p270 | .p271 | .p272 | .p273 | .p274 | .p275 | .p276 | .p277 | .p278 | .p284 | .p285 | .p286 | .p287 | .p288 | .p289 | .p290 | .p291 | .p292 | .p293 | .p294 | .p295 | .p296 | .p297 | .p298 | .p299 | .p300 | .p301 | .p302 | .p303 | .p304 | .p305 | .p306 | .p307 | .p308 | .p309 | .p310 | .p311 | .p312 | .p313 | .p314 | .p315 | .p316 | .p317 | .p318 | .p319 | .p320 | .p321 => true
+  | .p076 | .p461 | .p120 | .p121 | .p122 | .p123 | .p124 | .p125 | .p126 | .p127 | .p128 | .p129 | .p130 | .p131 | .p132 | .p133 | .p134 | .p135 | .p255 | .p256 | .p257 | .p258 | .p259 | .p260 | .p261 | .p262 | .p263 | .p264 | .p265 | .p266 | .p267 | .p268 | .p269 | .p270 | .p271 | .p272 | .p273 | .p274 | .p275 | .p276 | .p277 | .p278 | .p284 | .p285 | .p286 | .p287 | .p288 | .p289 | .p290 | .p291 | .p292 | .p293 | .p294 | .p295 | .p296 | .p297 | .p298 | .p299 | .p300 | .p301 | .p302 | .p303 | .p304 | .p305 | .p306 | .p307 | .p308 | .p309 | .p310 | .p311 | .p312 | .p313 | .p314 | .p315 | .p316 | .p317 | .p318 | .p319 | .p320 | .p321 | .p506 | .p507 | .p508 => true
   | _ => false
 
-/-- String・Bytes・List・Map・Setの全80行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を持つ。 -/
+/-- String・Bytes・List・Map・Setの全83行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を持つ。 -/
 theorem collection_rows_of {P : Program} {B : Builtins} [RowEnv P B] (row : Primitive)
     (collection : row.collection = true) : PureRowOn P B row.name := by
   cases row
@@ -330,6 +342,9 @@ theorem collection_rows_of {P : Program} {B : Builtins} [RowEnv P B] (row : Prim
   case p296 => exact PureRow.string .p296 .byteSlice rfl rfl rfl
   case p297 => exact PureRow.string .p297 .characterAt rfl rfl rfl
   case p298 => exact PureRow.bytesPrecise .p298 .stringCharacters rfl rfl rfl
+  case p506 => exact PureRow.pattern .p506 .isPattern rfl rfl rfl
+  case p507 => exact PureRow.pattern .p507 .matches rfl rfl rfl
+  case p508 => exact PureRow.pattern .p508 .inspectPattern rfl rfl rfl
   case p299 => exact PureRow.string .p299 .characterSlice rfl rfl rfl
   case p300 => exact PureRow.string .p300 .characters rfl rfl rfl
   case p301 => exact PureRow.string .p301 .contains rfl rfl rfl

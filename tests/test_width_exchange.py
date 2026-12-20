@@ -90,7 +90,7 @@ def inputs():
              "digest": hashlib.sha256(catalog_bytes).hexdigest()}
     # 固定資料の旧版ではなく、比較の台本が指定する現行の corpus の版で書き出す。
     corpus = {"version": _DOCUMENT_VERSIONS["corpus"], "standardTable": table, "annotations": {"tailMatch": [0, 0]},
-              "inputs": [{**identity, "dataTypes": [], "excluded": [], "definitions": defs, "constants": [],
+              "inputs": [{**identity, "dataTypes": [], "excluded": [], "definitions": defs, "constants": [], "patternConstants": [],
                           "ops": [], "effects": [], "primOps": [], "issuerEffects": [], "handlerObservations": [],
                           "classes": [], "impls": [], 'candidates': [], 'aliases': [], 'records': [], 'testers': [], 'externals': [], 'logicCertificates': [], 'scopeAcceptance': {'patterns': [], 'hosts': [], 'limits': {'body': {'operations': 1000000, 'items': 1000000}, 'whole': {'operations': 10000000, 'items': 10000000}}}}]}
     builtins = {"version": fixture["exchangeVersions"]["types"], "standardTable": table,

@@ -525,6 +525,9 @@ theorem signature (row : StandardModel.Primitive) :
   | p503 => exact support_divModPrecision (.integer .unsignedInteger32 true)
   | p504 => exact support_divModPrecision (.integer .unsignedInteger64 false)
   | p505 => exact support_divModPrecision (.integer .unsignedInteger64 true)
+  | p506 => exact support_p506
+  | p507 => exact support_p507
+  | p508 => exact support_p508
 
 /-- 制約の照合の関数を替えても、署名に含まれる効果原子は変わらない。 -/
 theorem signatureWith (sat : List TParam → Ty → TParam → Prop) (row : StandardModel.Primitive) :

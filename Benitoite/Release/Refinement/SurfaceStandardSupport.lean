@@ -449,7 +449,7 @@ private theorem group5 (sat : List TParam → Ty → TParam → Prop) (row : Pri
 
 private theorem group6 (sat : List TParam → Ty → TParam → Prop) (row : Primitive) :
     match row with
-    | .p251 | .p252 | .p253 | .p254 | .p255 | .p256 | .p257 | .p258 | .p259 | .p260 | .p261 | .p262 | .p263 | .p264 | .p265 | .p266 | .p267 | .p268 | .p269 | .p270 | .p271 | .p272 | .p273 | .p274 | .p275 | .p276 | .p277 | .p278 | .p279 | .p280 | .p281 | .p282 | .p283 | .p284 | .p285 | .p286 | .p287 | .p288 | .p289 | .p290 | .p291 | .p292 | .p293 | .p294 | .p295 | .p296 | .p297 | .p298 | .p299 | .p300 => Supported sat row
+    | .p251 | .p252 | .p253 | .p254 | .p255 | .p256 | .p257 | .p258 | .p259 | .p260 | .p261 | .p262 | .p263 | .p264 | .p265 | .p266 | .p267 | .p268 | .p269 | .p270 | .p271 | .p272 | .p273 | .p274 | .p275 | .p276 | .p277 | .p278 | .p279 | .p280 | .p281 | .p282 | .p283 | .p284 | .p285 | .p286 | .p287 | .p288 | .p289 | .p290 | .p291 | .p292 | .p293 | .p294 | .p295 | .p296 | .p297 | .p298 | .p299 | .p300 | .p506 | .p507 | .p508 => Supported sat row
     | _ => True := by
     cases row
     case p251 => exact support001 sat
@@ -551,6 +551,18 @@ private theorem group6 (sat : List TParam → Ty → TParam → Prop) (row : Pri
     case p296 => exact support126 sat
     case p297 => exact support128 sat
     case p298 =>
+      repeat' constructor
+      all_goals intro a h
+      all_goals cases a <;> simp_all [Eff.empty, Eff.row, atoms]
+    case p506 =>
+      repeat' constructor
+      all_goals intro a h
+      all_goals cases a <;> simp_all [Eff.empty, Eff.row, atoms]
+    case p507 =>
+      repeat' constructor
+      all_goals intro a h
+      all_goals cases a <;> simp_all [Eff.empty, Eff.row, atoms]
+    case p508 =>
       repeat' constructor
       all_goals intro a h
       all_goals cases a <;> simp_all [Eff.empty, Eff.row, atoms]
@@ -783,6 +795,9 @@ theorem primitive (sat : List TParam → Ty → TParam → Prop) (row : Primitiv
   case p503 => exact OperatorPrecisionSupport.divMod atoms (.integer .unsignedInteger32 true)
   case p504 => exact OperatorPrecisionSupport.divMod atoms (.integer .unsignedInteger64 false)
   case p505 => exact OperatorPrecisionSupport.divMod atoms (.integer .unsignedInteger64 true)
+  case p506 => exact group6 sat .p506
+  case p507 => exact group6 sat .p507
+  case p508 => exact group6 sat .p508
   case p001 => exact group1 sat .p001
   case p002 => exact group1 sat .p002
   case p003 => exact group1 sat .p003

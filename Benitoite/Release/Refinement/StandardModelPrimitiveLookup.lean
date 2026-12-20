@@ -496,6 +496,12 @@ private theorem lookup_p504 : primitive "%UnsignedInteger64.div.refined" = some 
 
 private theorem lookup_p505 : primitive "%UnsignedInteger64.mod.refined" = some Primitive.p505 := rfl
 
+private theorem lookup_p506 : primitive "String.isPattern" = some Primitive.p506 := rfl
+
+private theorem lookup_p507 : primitive "String.matches" = some Primitive.p507 := rfl
+
+private theorem lookup_p508 : primitive "String.inspectPattern" = some Primitive.p508 := rfl
+
 private theorem lookup_p462 : primitive "%Integer8.equal.refined" = some Primitive.p462 := rfl
 
 private theorem lookup_p463 : primitive "%Integer8.notEqual.refined" = some Primitive.p463 := rfl
@@ -1061,6 +1067,9 @@ theorem primitive_lookup (row : Primitive) : primitive row.name = some row := by
   | p503 => exact lookup_p503
   | p504 => exact lookup_p504
   | p505 => exact lookup_p505
+  | p506 => exact lookup_p506
+  | p507 => exact lookup_p507
+  | p508 => exact lookup_p508
 
 theorem signatures_iff (name : String) (s : PrimSig) : signature name = some s ↔
     ∃ row ∈ Primitive.all, name = row.name ∧ s = row.signature := by

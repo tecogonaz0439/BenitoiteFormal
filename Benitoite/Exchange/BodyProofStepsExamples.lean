@@ -25,7 +25,8 @@ private def definition (id : Nat) (h : Header) (body : Block) (steps : Option Na
     (pkg : String := "root") (owner : Option String := none) (meth : Option String := none) : Definition :=
   ⟨s!"probe (fn:{id})", Json.mkObj [], .inScope {
     package := pkg
-    coverageView := ["Benitoite.IOErrorKind.IOErrorKind", "Benitoite.NetworkErrorKind.NetworkErrorKind",
+    coverageView := ["Benitoite.String.PatternErrorReason", "Benitoite.String.PatternError",
+      "Benitoite.IOErrorKind.IOErrorKind", "Benitoite.NetworkErrorKind.NetworkErrorKind",
       "Benitoite.Json.ParseError", "Benitoite.Csv.ParseError", "Benitoite.Json.Codec.ConversionError"]
     header := h, body, dictParams := [], implementation := owner, method := meth, supers := [],
     effectiveProofSteps := steps }
@@ -84,7 +85,7 @@ private def documents (doc : V19.StandardDocument) (row : Json)
     ("primitives", Json.arr #[primitive "List.getFront", primitive "%Integer.less.refined"]),
     ("effects", Json.arr #[]), ("dataDecls", toJson dataDecls)]
   let refs : V19.StdlibInput := ⟨fixture.group, fixture.name, [⟨"fn:100", fixedKey⟩], [], []⟩
-  let corpus := (document doc 28 row).setObjVal! "annotations" (Json.mkObj [("tailMatch", toJson [(0 : Nat), 0])])
+  let corpus := (document doc 29 row).setObjVal! "annotations" (Json.mkObj [("tailMatch", toJson [(0 : Nat), 0])])
   (corpus, document doc 10 builtinRow, document doc 10 (toJson refs))
 
 private def materialized (doc : V19.StandardDocument) (row : Json)

@@ -7,6 +7,7 @@ import Benitoite.Release.Refinement.Surface.PredicateSimulationOperatorProviders
 import Benitoite.Release.Refinement.Surface.PredicateSimulationDecimalProviders
 import Benitoite.Release.Refinement.Surface.PredicateSimulationBytesProviders
 import Benitoite.Release.Refinement.Surface.PredicateSimulationOperatorPrecision
+import Benitoite.Release.Refinement.StandardPatternResponse
 
 /-! # 標準台帳の純粋応答と禁止名不在 -/
 namespace Benitoite.Release.Refinement.Surface.PredicateSimulation
@@ -230,6 +231,66 @@ private theorem divMod_fixed_rows {P B Ψ source rows keys ts es rs xs ys a e}
       (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger64 false) typed (resultTyped out response))
   · exact fixed_inputs_response _ (divMod_precision_inputs_equal (.integer .unsignedInteger64 true) typed related)
       (fun out response => divMod_precision_reply_noMint (.integer .unsignedInteger64 true) typed (resultTyped out response))
+
+private theorem pattern_inputs_equal {P B Ψ source rows ts es rs xs ys a e}
+    (entry : StandardPatternResponse.Entry)
+    (typed : BuiltinArgs P B Ψ entry.name entry.signature ts es rs ys a e)
+    (related : Values source rows xs ys) : xs = ys := by
+  cases entry
+  · obtain ⟨_,_,_,_,text,lt,rfl,htext,_,_,_,_,_⟩ :=
+      StandardPatternResponse.isPattern_arguments typed
+    cases related with
+    | cons head tail =>
+      cases tail
+      rw [constant_input_equal (.base .string) htext head]
+  · obtain ⟨_,_,_,_,text,pattern,lt,rt,rfl,htext,hpattern,_,_,_,_,_,_,_,_⟩ :=
+      StandardPatternResponse.matches_arguments typed
+    cases related with
+    | cons head tail =>
+      cases tail with
+      | cons second tail =>
+        cases tail
+        rw [constant_input_equal (.base .string) htext head,
+          constant_input_equal (.base .string) hpattern second]
+  · obtain ⟨_,_,_,_,text,lt,rfl,htext,_,_,_,_,_⟩ :=
+      StandardPatternResponse.inspect_arguments typed
+    cases related with
+    | cons head tail =>
+      cases tail
+      rw [constant_input_equal (.base .string) htext head]
+
+private theorem inspectReply_avoid (keys : List PrimName) (s : String) :
+    OutcomeAvoid keys (StandardPatternResponse.inspectReply s) := by
+  unfold StandardPatternResponse.inspectReply
+  cases Regex.inspect s with
+  | mk position reason =>
+    cases h1 : StandardScalar.integerConvert .integer64 position <;>
+      cases h2 : StandardScalar.integerConvert .integer64 reason <;>
+      simp [OutcomeAvoid, ValueAvoid, NamesAvoid, PredicateGeneratedNames.valueNames, PredicateGeneratedNames.valuesNames, h1, h2]
+
+private theorem pattern_delta_noMint {keys name ts es rs values} :
+    OptionalOutcomeAvoid keys
+      ((StandardPatternResponse.table StandardModel.signatureBase).delta name ts es rs values) := by
+  change OptionalOutcomeAvoid keys (StandardPatternResponse.delta name ts es rs values)
+  unfold StandardPatternResponse.delta
+  split <;> simp [OptionalOutcomeAvoid,OutcomeAvoid]
+  all_goals exact inspectReply_avoid keys _
+
+private theorem pattern_fixed_rows {P B Ψ source rows keys ts es rs xs ys a e}
+    (entry : StandardPatternResponse.Entry)
+    (typed : BuiltinArgs P B Ψ entry.name entry.signature ts es rs ys a e)
+    (related : Values source rows xs ys) :
+    OptionalOutcomeRel source rows
+      ((StandardPatternResponse.table StandardModel.signatureBase).delta entry.name ts es rs xs)
+      ((StandardPatternResponse.table StandardModel.signatureBase).delta entry.name ts es rs ys) ∧
+    OptionalOutcomeAvoid keys
+      ((StandardPatternResponse.table StandardModel.signatureBase).delta entry.name ts es rs xs) := by
+  exact fixed_inputs_response _ (pattern_inputs_equal entry typed related)
+    (fun out response => by
+      have h := pattern_delta_noMint (keys := keys) (name := entry.name) (ts := ts) (es := es)
+        (rs := rs) (values := ys)
+      rw [response] at h
+      exact h)
 
 theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
     [environment : StandardModel.RowEnv P B] (core : B.CoreAssumptions P)
@@ -1604,6 +1665,9 @@ theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
   | p503 => exact divMod_fixed_rows .p503 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))))))
   | p504 => exact divMod_fixed_rows .p504 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))))))
   | p505 => exact divMod_fixed_rows .p505 typed related avoid resultTyped (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (rfl))))))))))))))
+  | p506 => exact pattern_fixed_rows .isPattern typed related
+  | p507 => exact pattern_fixed_rows .matches typed related
+  | p508 => exact pattern_fixed_rows .inspectPattern typed related
 
 
 end

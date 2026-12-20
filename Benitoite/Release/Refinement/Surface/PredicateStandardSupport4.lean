@@ -393,5 +393,20 @@ theorem support_p392 :
     Supported Primitive.p392.signature :=
   support_check
 
+theorem support_p506 :
+    Supported Primitive.p506.signature := by
+  simpa only [StandardModel.Primitive.signature,
+    StandardPatternResponse.Entry.signature_isPattern] using support_pattern (.isPattern)
+
+theorem support_p507 :
+    Supported Primitive.p507.signature := by
+  simpa only [StandardModel.Primitive.signature,
+    StandardPatternResponse.Entry.signature_matches] using support_pattern (.matches)
+
+theorem support_p508 :
+    Supported Primitive.p508.signature := by
+  simpa only [StandardModel.Primitive.signature,
+    StandardPatternResponse.Entry.signature_inspectPattern] using support_pattern (.inspectPattern)
+
 end
 end Benitoite.Release.Refinement.Surface.PredicateStandardSupport

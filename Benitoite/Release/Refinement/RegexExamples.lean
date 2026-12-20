@@ -139,6 +139,70 @@ private def inclusionCheck (p q : String) (fuel : Nat) : Bool :=
 #guard Regex.parse "[^\\u{0}-\\u{D7FF}\\u{E000}-\\u{10FFFF}]" == some .empty
 #guard Regex.parse "[a-a]" == some (.charClass [(97, 97)])
 
+/-! ### 失敗の位置と理由
+
+次の表は、処理系の `string_pattern/tests.rs` の試験と同じ並び・同じ値である。
+各行は (入力, 位置, 理由の番号) の順に並べる。理由の番号は `Malformed` が 1、
+`OutsideDialect` が 2、`NestedQuantifier` が 3、`RepeatLimit` が 4、`SizeLimit` が 5、
+`DepthLimit` が 6 である。 -/
+
+#guard Regex.inspect "\\" = (0, 1)
+#guard Regex.inspect "\\u" = (1, 1)
+#guard Regex.inspect "\\uX" = (1, 1)
+#guard Regex.inspect "\\u{" = (0, 1)
+#guard Regex.inspect "\\u{}" = (0, 1)
+#guard Regex.inspect "\\u{12" = (0, 1)
+#guard Regex.inspect "\\u{1g}" = (4, 1)
+#guard Regex.inspect "\\u{1234567}" = (9, 1)
+#guard Regex.inspect "\\u{D800}" = (0, 2)
+#guard Regex.inspect "\\u{110000}" = (0, 2)
+#guard Regex.inspect "\\d" = (1, 2)
+#guard Regex.inspect "a{x}" = (2, 1)
+#guard Regex.inspect "a{,3}" = (2, 1)
+#guard Regex.inspect "a{1001}" = (2, 4)
+#guard Regex.inspect "a{0,1001}" = (4, 4)
+#guard Regex.inspect "(a{64}){65}" = (7, 5)
+#guard Regex.inspect "a{1" = (1, 1)
+#guard Regex.inspect "a{1,2" = (1, 1)
+#guard Regex.inspect "a{5,3}" = (1, 1)
+#guard Regex.inspect "a{1x}" = (3, 1)
+#guard Regex.inspect "a**" = (2, 3)
+#guard Regex.inspect "😀a**" = (3, 3)
+#guard Regex.inspect "a+?" = (2, 3)
+#guard Regex.inspect "a{2}{3}" = (4, 3)
+#guard Regex.inspect "é(" = (2, 1)
+#guard Regex.inspect "[a-" = (3, 1)
+#guard Regex.inspect "[a^b]" = (2, 1)
+#guard Regex.inspect "[a-c-e]" = (4, 1)
+#guard Regex.inspect "[a&&b]" = (2, 2)
+#guard Regex.inspect "[a~~b]" = (2, 2)
+#guard Regex.inspect "[" = (1, 1)
+#guard Regex.inspect "[]" = (1, 1)
+#guard Regex.inspect "[^" = (2, 1)
+#guard Regex.inspect "[^]" = (2, 1)
+#guard Regex.inspect "[a" = (2, 1)
+#guard Regex.inspect "[z-a]" = (2, 1)
+#guard Regex.inspect (repeated "(" 101) = (100, 6)
+#guard Regex.inspect ")" = (0, 1)
+#guard Regex.inspect "((a{64}){64}|b)" = (14, 5)
+#guard Regex.inspect "(a{64}){64}(b)" = (13, 5)
+#guard Regex.inspect "(a{64}){64}|b|c" = (13, 5)
+#guard Regex.inspect (repeated "a" 4097) = (4096, 5)
+#guard Regex.inspect (repeated "a" 4096 ++ "\\n") = (4096, 5)
+#guard Regex.inspect (repeated "a" 4096 ++ "[b]") = (4096, 5)
+#guard Regex.inspect (repeated "a" 4096 ++ ".") = (4096, 5)
+#guard Regex.inspect "*" = (0, 1)
+#guard Regex.inspect "+" = (0, 1)
+#guard Regex.inspect "?" = (0, 1)
+#guard Regex.inspect "{" = (0, 1)
+#guard Regex.inspect "}" = (0, 1)
+#guard Regex.inspect "]" = (0, 1)
+#guard Regex.inspect "^a" = (0, 2)
+#guard Regex.inspect "a$" = (1, 2)
+#guard Regex.inspect "(" = (1, 1)
+#guard Regex.inspect "(a{64}){64}|b" = (13, 5)
+#guard Regex.inspect "a{2,3}" = (0, 0)
+
 /-! ### 一致と導関数 -/
 
 #guard Regex.matchesString (pat "a") "a"

@@ -45,14 +45,33 @@ private theorem namedFront_delta_rangesClosed : DeltaRangesClosed StandardSafe.n
 
 namespace StandardModel
 
+private theorem inspectReply_rangesClosed (s : String) :
+    (StandardPatternResponse.inspectReply s).RangesClosed := by
+  unfold StandardPatternResponse.inspectReply
+  cases Regex.inspect s with
+  | mk position reason =>
+    cases h1 : StandardScalar.integerConvert .integer64 position <;>
+      cases h2 : StandardScalar.integerConvert .integer64 reason <;>
+      simp [Outcome.RangesClosed, Val.RangesScoped, Val.RangesScopedList, Ty.RangesScoped, h1, h2]
+
+private theorem pattern_table_delta_rangesClosed (base : Builtins) :
+    DeltaRangesClosed (StandardPatternResponse.table base).delta := by
+  intro b ts es rs ws out _ _ _ h
+  change StandardPatternResponse.delta b ts es rs ws = some out at h
+  unfold StandardPatternResponse.delta at h
+  split at h
+  all_goals simp_all
+  all_goals cases h <;> first | trivial | exact inspectReply_rangesClosed _
+
 set_option maxHeartbeats 1600000 in
-/-- 全503行の出典の実δは、型・効果行・実引数の範囲閉性を保つ。 -/
+/-- 全506行の出典の実δは、型・効果行・実引数の範囲閉性を保つ。 -/
 theorem Primitive.provider_delta_rangesClosed (row : Primitive) :
     DeltaRangesClosed row.provider.delta := by
   cases row <;> first
     | exact StandardOperatorPrecision.table_delta_rangesClosed signatureBase
     | exact StandardEqualityPrecision.table_delta_rangesClosed signatureBase
     | exact StandardDivModPrecision.table_delta_rangesClosed signatureBase
+    | exact pattern_table_delta_rangesClosed signatureBase
     | exact StandardHeadTail.builtins_delta_rangesClosed
     | exact precisionProvider_delta_rangesClosed
     | exact collectionProvider_delta_rangesClosed

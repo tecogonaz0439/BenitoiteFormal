@@ -56,6 +56,7 @@ def header(names, params, result, ranges=(), steps=None):
 def fn(name, h, body, core, impl=None, method=None):
     return dict(name=name, annotations={}, scope=tag("inScope",
         surface=dict(package="root", coverageView=[
+                         "Benitoite.String.PatternErrorReason", "Benitoite.String.PatternError",
                          "Benitoite.IOErrorKind.IOErrorKind", "Benitoite.NetworkErrorKind.NetworkErrorKind",
                          "Benitoite.Json.ParseError", "Benitoite.Csv.ParseError", "Benitoite.Json.Codec.ConversionError"], header=h, body=body,
                      dictParams=[], implementation=impl, method=method, supers=[],
@@ -79,7 +80,7 @@ def row(name, definitions, types=(), records=(), certs=(), classes=(), impls=())
     return dict(group=GROUP, name=name, excluded=[], dataTypes=list(types), definitions=definitions,
                 constants=[], candidates=[], ops=[], effects=[], primOps=[], classes=list(classes),
                 impls=list(impls), aliases=[], records=list(records), testers=[], externals=[],
-                issuerEffects=[], logicCertificates=list(certs), handlerObservations=[],
+                issuerEffects=[], logicCertificates=list(certs), patternConstants=[], handlerObservations=[],
                 scopeAcceptance=dict(patterns=[], hosts=[], limits={
                     "body": {"operations":1000000,"items":1000000},
                     "whole":{"operations":10000000,"items":10000000}}))
@@ -176,7 +177,7 @@ cases += [return_case("return-proof",certs=[certificate_entry(key,0)]),
 
 def write_inputs(out):
     standard = {"revision": 1, "profile": "default", "digest": hashlib.sha256(CATALOG.read_bytes()).hexdigest()}
-    for k, version in [("corpus",28),("builtins",10),("stdlib",10)]:
+    for k, version in [("corpus",29),("builtins",10),("stdlib",10)]:
         inputs = []
         for case in cases:
             identity = {key:case[key] for key in ["group","name"]}

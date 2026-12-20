@@ -952,6 +952,12 @@ structure HandlerObservation where
   rustIrHandled : Bool
   deriving ToJson, FromJson
 
+/-- 型の述語に書いた定数の文字列式と、処理系が計算した値。 -/
+structure PatternConstantEntry where
+  inner : Expr
+  value : String
+  deriving ToJson, FromJson
+
 structure Input where
   dataTypes : List DataTypeInfo
   group : String
@@ -973,6 +979,7 @@ structure Input where
   testers : List TesterEntry := []
   externals : List ExternalEntry := []
   logicCertificates : List LogicCertificateEntry := []
+  patternConstants : List PatternConstantEntry := []
   issuerEffects : List String
   handlerObservations : List HandlerObservation
   deriving ToJson, FromJson

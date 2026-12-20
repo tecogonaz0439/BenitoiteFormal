@@ -1,9 +1,9 @@
 {
-  "version": 28,
+  "version": 29,
   "standardTable": {
     "revision": 1,
     "profile": "default",
-    "digest": "3d5cb36fa850629f3b0c60a545c70a794837513e4bf6d5db5247bb1a0c9eeef9"
+    "digest": "4a4b0a2e308ae2037386e0c8691e3d890320cd86b29fc3619dda18190a1a74b9"
   },
   "inputs": [
     {
@@ -73,6 +73,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -208,6 +210,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -380,6 +384,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -576,6 +582,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -766,6 +774,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -997,6 +1007,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -1190,6 +1202,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -1306,6 +1320,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -1457,6 +1473,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -1652,6 +1670,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -1860,6 +1880,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2131,6 +2153,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2292,6 +2316,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2468,6 +2494,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2645,6 +2673,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2782,6 +2812,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],
@@ -2845,6 +2877,7 @@
         }
       ],
       "constants": [],
+      "patternConstants": [],
       "ops": [
         {
           "name": "ask",
@@ -3019,6 +3052,7 @@
       "name": "implementation-dictionaries",
       "excluded": [],
       "constants": [],
+      "patternConstants": [],
       "ops": [],
       "effects": [],
       "primOps": [],
@@ -3189,6 +3223,8 @@
                   "Benitoite.IOErrorKind.IOErrorKind",
                   "Benitoite.NetworkErrorKind.NetworkErrorKind",
                   "Benitoite.Json.ParseError",
+                  "Benitoite.String.PatternErrorReason",
+                  "Benitoite.String.PatternError",
                   "Benitoite.Csv.ParseError",
                   "Benitoite.Json.Codec.ConversionError"
                 ],

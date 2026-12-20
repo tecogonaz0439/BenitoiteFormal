@@ -9,12 +9,13 @@ open Benitoite.Exchange.StandardBodyBundles
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface
 
 private def targets : String → List (String × Nat)
-  | "1" => [("fn:973", 9), ("fn:980", 2), ("fn:981", 1), ("fn:982", 1)]
-  | "3" => [("fn:160", 1), ("fn:161", 3), ("fn:162", 1), ("fn:163", 5), ("fn:1184", 1),
-      ("fn:1187", 2), ("fn:1188", 1), ("fn:202", 1), ("fn:203", 1)]
-  | "4" => [("fn:1149", 1), ("fn:1162", 1), ("fn:1165", 1), ("fn:1166", 1), ("fn:1173", 1)]
-  | "6" => [("fn:187", 1), ("fn:1128", 6), ("fn:188", 1)]
-  | "8" => [("fn:1174", 1)]
+  | "1" => [("fn:988", 9), ("fn:995", 2), ("fn:996", 1), ("fn:997", 1)]
+  | "3" => [("fn:175", 1), ("fn:176", 3), ("fn:177", 1), ("fn:178", 5), ("fn:1199", 1),
+      ("fn:1202", 2), ("fn:1203", 1), ("fn:217", 1), ("fn:218", 1)]
+  | "4" => [("fn:1164", 1), ("fn:1177", 1), ("fn:1180", 1), ("fn:1181", 1), ("fn:1188", 1)]
+  | "6" => [("fn:202", 1), ("fn:1143", 6), ("fn:203", 1)]
+  | "7" => [("fn:155", 1)]
+  | "8" => [("fn:1189", 1)]
   | _ => []
 
 private def readJson (path : String) : IO Json := do
@@ -151,13 +152,13 @@ private def checkCertificateContrasts (b : Bundle) (m : Material) : Except Strin
   let names ← i.definitions.mapM fun d => do return (d.name, (← splitName d.name).2)
   let i ← StandardProofs.attach i names true
   let p ← prepareCanonical i table {group := i.group, name := i.name, functions, impls := []} ops
-  let name := "fn:1184"
+  let name := "fn:1199"
   let some (_, position) := p.input.defs.zipIdx.find? (·.1 == name)
     | throw "missing NonEmptyList.fromList in the prepared bundle"
   let some defn := p.materials.program.defs name | throw "missing NonEmptyList.fromList body"
   let [correct] := i.logicCertificates.filter (fun e => e.path.take 2 == [0, position])
     | throw "expected the fixed proof for NonEmptyList.fromList"
-  let [other] ← StandardProofs.entries [("fn:160", position)] true
+  let [other] ← StandardProofs.entries [("fn:175", position)] true
     | throw "expected the fixed proof for List.map"
   let rest := i.logicCertificates.filter (fun e => e.path != correct.path || e.index != correct.index)
   let q := {p.input with D := p.input.D.withView (p.materials.program.functionViews name)}
@@ -188,17 +189,17 @@ def main (args : List String) : IO Unit := do
       IO.println "fixed certificates: another body's proof and a shifted position rejected"
     IO.println s!"bundle {n}: realized={total summary.realized} accepted={total summary.accepted} deferred={summary.rejected.length} agrees=true"
   | "production", [] =>
-    let earlier := ["fn:1188", "fn:1165", "fn:1166", "fn:187", "fn:1128", "fn:1174"]
+    let earlier := ["fn:1203", "fn:1180", "fn:1181", "fn:202", "fn:1143", "fn:1189"]
     let keys := ((targets n).map Prod.fst).filter (!earlier.contains ·)
     unless !keys.isEmpty do throw (IO.userError s!"bundle {n} has no close-b target")
     for (name, error) in (← IO.ofExcept (productionResults b m keys)) do
       IO.println s!"{name}: {repr error}"
   | "list-contrast", [] =>
     unless n == "3" do throw (IO.userError "list contrast requires bundle 3")
-    IO.ofExcept (checkMutatedBody b m "fn:1184" guardEmptyCase)
+    IO.ofExcept (checkMutatedBody b m "fn:1199" guardEmptyCase)
     IO.println "NonEmptyList.fromList: guarded empty-list arm rejected"
   | "refinement-contrast", [] =>
     unless n == "4" do throw (IO.userError "Refinement.check contrast requires bundle 4")
-    IO.ofExcept (checkMutatedBody b m "fn:1149" wrongRangeCheck)
+    IO.ofExcept (checkMutatedBody b m "fn:1164" wrongRangeCheck)
     IO.println "Range.checkInteger: invalid record argument to Refinement.check rejected"
   | _, _ => throw (IO.userError "invalid mode or arguments")

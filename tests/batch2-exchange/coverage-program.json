@@ -49,6 +49,8 @@
             "Benitoite.IOErrorKind.IOErrorKind",
             "Benitoite.NetworkErrorKind.NetworkErrorKind",
             "Benitoite.Json.ParseError",
+            "Benitoite.String.PatternErrorReason",
+            "Benitoite.String.PatternError",
             "Benitoite.Csv.ParseError",
             "Benitoite.Json.Codec.ConversionError"
           ],
@@ -84,6 +86,8 @@
             "Benitoite.IOErrorKind.IOErrorKind",
             "Benitoite.NetworkErrorKind.NetworkErrorKind",
             "Benitoite.Json.ParseError",
+            "Benitoite.String.PatternErrorReason",
+            "Benitoite.String.PatternError",
             "Benitoite.Csv.ParseError",
             "Benitoite.Json.Codec.ConversionError"
           ],

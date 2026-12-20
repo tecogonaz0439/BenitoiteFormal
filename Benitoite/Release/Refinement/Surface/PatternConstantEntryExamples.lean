@@ -234,10 +234,41 @@ private def notComputable : Expr :=
   | .error reason => reason == "constant string value is not computable"
   | .ok _ => false
 
+/-! ## 書き出した定数の式の値を、処理系の値と照合する -/
+
+private def uncomputableExpr : Expr :=
+  .ite (.literal (.boolean true)) (.last (lit "a")) (.last (lit "b")) none
+
+private def checkRows (rows : List (Expr × String)) : Except String Unit :=
+  match (input "check-pattern-constants" []).constantCache with
+  | .error reason => .error reason
+  | .ok constants => checkPatternConstants constants rows
+
+#guard match checkRows [
+    (lit "abc", "abc"),
+    (constRef "const:0", "[0-9]+"),
+    (concat (lit "a") (lit "bc"), "abc"),
+    (.interpolation [.text "a", .stringExpr] [lit "bc"] [], "abc")] with
+  | .ok () => true
+  | .error _ => false
+
+#guard match checkRows [(lit "abc", "abd")] with
+  | .error reason => reason == "pattern constant value does not match"
+  | .ok _ => false
+
+#guard match checkRows [(uncomputableExpr, "abc")] with
+  | .error reason => reason == "constant string value is not computable"
+  | .ok _ => false
+
+#guard match checkRows [] with
+  | .ok () => true
+  | .error _ => false
+
 /-! ## 正規の本体形成の経路（標準名の準備）を通す例 -/
 
 private def standardCoverageView : List String :=
-  ["Benitoite.IOErrorKind.IOErrorKind", "Benitoite.NetworkErrorKind.NetworkErrorKind",
+  ["Benitoite.String.PatternErrorReason", "Benitoite.String.PatternError",
+    "Benitoite.IOErrorKind.IOErrorKind", "Benitoite.NetworkErrorKind.NetworkErrorKind",
     "Benitoite.Json.ParseError", "Benitoite.Csv.ParseError", "Benitoite.Json.Codec.ConversionError"]
 
 private def withStandardCoverageView (i : Input) : Input :=
@@ -280,6 +311,30 @@ private def rejectedCanonical (doc : V19.StandardDocument) (i : Input) : Bool :=
       | .error (.typing e) => e.kind == .rejected
       | _ => false
 
+private def patternConstantRejected (doc : V19.StandardDocument) (i : Input)
+    (message : String) : Bool :=
+  match canonicalPrepared doc i with
+  | .error reason => reason == message
+  | .ok _ => false
+
+private def withoutPatternConstants : Json → Json
+  | .obj fields =>
+      Json.mkObj (fields.toArray.toList.filter fun (key, _) => key != "patternConstants")
+  | value => value
+
+private def missingPatternConstantsRejected (doc : V19.StandardDocument) (i : Input) : Bool :=
+  let row := withoutPatternConstants (toJson i)
+  let document (version : Nat) (row : Json) : Json :=
+    Json.mkObj [("version", toJson version), ("standardTable", toJson doc.catalog.identity),
+      ("inputs", Json.arr #[row])]
+  let builtinRow := Json.mkObj [("group", toJson i.group), ("name", toJson i.name),
+    ("primitives", Json.arr #[]), ("effects", Json.arr #[]), ("dataDecls", Json.arr #[])]
+  let refs : V19.StdlibInput := ⟨i.group, i.name, [], [], []⟩
+  match doc.readInputs (document V19.corpusVersion row)
+      (document 10 builtinRow) (document 10 (toJson refs)) with
+  | .error reason => reason == "missing exchange field: patternConstants"
+  | .ok _ => false
+
 private def require (label : String) (ok : Bool) : IO Unit :=
   unless ok do throw (IO.userError s!"pattern constant example failed: {label}")
 
@@ -293,6 +348,29 @@ private def require (label : String) (ok : Bool) : IO Unit :=
     (match canonicalPrepared doc (input "canonical-not-computable" (argDef 4 "p" notComputable)) with
     | .error reason => reason == "constant string value is not computable"
     | .ok _ => false)
+  let withPatternConstants (name : String) (rows : List PatternConstantEntry)
+      (defs : List Definition) : Input :=
+    { input name defs with patternConstants := rows }
+  require "pattern constants accepted"
+    (acceptedCanonical doc (withPatternConstants "pattern-constants-ok" [
+      { inner := lit "abc", value := "abc" },
+      { inner := constRef "const:0", value := "[0-9]+" },
+      { inner := concat (lit "a") (lit "bc"), value := "abc" }]
+      (argDef 4 "p" dateExpr)))
+  require "pattern constant value rejected"
+    (patternConstantRejected doc
+      (withPatternConstants "pattern-constants-value" [
+        { inner := lit "abc", value := "abd" }]
+        (argDef 4 "p" dateExpr))
+      "pattern constant value does not match")
+  require "pattern constant inner rejected"
+    (patternConstantRejected doc
+      (withPatternConstants "pattern-constants-inner" [
+        { inner := concat (lit "a") (lit "bc"), value := "[0-9]+" }]
+        (argDef 4 "p" dateExpr))
+      "pattern constant value does not match")
+  require "missing patternConstants rejected"
+    (missingPatternConstantsRejected doc (input "pattern-constants-missing" (argDef 4 "p" dateExpr)))
   IO.println "pattern constant entry examples: accepted and rejected"
 
 end Benitoite.Exchange.PatternConstantEntryExamples

@@ -205,7 +205,7 @@ else:
             plan = dict(version=1, profile='local', base=head, head=head, artifacts=[ref(fixture)],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 28, 'table': 10, 'coverage': 8,
+                                    exchangeVersions={'corpus': 29, 'table': 10, 'coverage': 8,
                                                       'coverage-program': 9, 'proofQueries': 5, 'proofResponses': 5},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
@@ -647,7 +647,7 @@ else:
                         artifacts=[ref(source / 'fixture.json')],
                         source=dict(changedPaths=[], diffSha256=hashlib.sha256(b'').hexdigest(), untracked=[]),
                         config=dict(cargoFeatures=['formal-exchange'], leanArgs=['-M', '12288'], seed=0,
-                                    exchangeVersions={'corpus': 28, 'table': 10, 'coverage': 8,
+                                    exchangeVersions={'corpus': 29, 'table': 10, 'coverage': 8,
                                                       'coverage-program': 9, 'proofQueries': 5, 'proofResponses': 5},
                                     proofSteps=dict(value=100000, source='fixture'),
                                     proofExchange=dict(maxRounds=2, proofMultiplier=10, source='fixture'),
@@ -986,7 +986,7 @@ else:
             standard_table = dict(profile=catalog['profile'], revision=catalog['revision'],
                                   digest=hashlib.sha256(catalog_bytes).hexdigest())
             output = root / 'target/desugar-diff/policy'
-            versions = {'corpus': 28, 'builtins': 10, 'stdlib': 10,
+            versions = {'corpus': 29, 'builtins': 10, 'stdlib': 10,
                         'coverage': 8, 'coverage-program': 9}
             # 期待する四群と件数は読者の列挙から算出しない。
             profiles = {
@@ -1005,7 +1005,7 @@ else:
                         'implementation': 'shared' if profile == 'm1' and name == 'result' and index < 6 else None
                     }}}} for index in range(count)]
                     inputs.append(dict(group='golden', name=name, excluded=[], definitions=definitions,
-                                       impls=[], constants=[]))
+                                       impls=[], constants=[], patternConstants=[]))
                 keys = [dict(group='golden', name=name) for name in names]
                 program = [dict(item, matches=[], bindings=[]) for item in keys]
                 coverage_count = {'k3': 0, 'k4': 1, 'm1': 7, 't3': 1, probe: 1}[profile]

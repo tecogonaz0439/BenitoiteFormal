@@ -624,6 +624,9 @@ theorem sig_scoped (externals : List (ExternalKey × ExternalDecl)) :
   case p503 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger32 true)
   case p504 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger64 false)
   case p505 => exact StandardDivModPrecision.signature_scoped _ (.integer .unsignedInteger64 true)
+  case p506 => exact StandardPatternResponse.signature_scoped _ (arities externals).2.2.2.2.2.2.1 (arities externals).2.2.2.2.2.2.2.1 .isPattern
+  case p507 => exact StandardPatternResponse.signature_scoped _ (arities externals).2.2.2.2.2.2.1 (arities externals).2.2.2.2.2.2.2.1 .matches
+  case p508 => exact StandardPatternResponse.signature_scoped _ (arities externals).2.2.2.2.2.2.1 (arities externals).2.2.2.2.2.2.2.1 .inspectPattern
   case p001 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p002 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)
   case p003 => exact scoped_binary externals "left" "right" .byte .byte .boolean (by decide)

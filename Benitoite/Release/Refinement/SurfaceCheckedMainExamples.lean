@@ -437,6 +437,7 @@ private def expectedGuide : Check.Guide := .node .B_Discard {types := [standardR
 private theorem expected_guide (path : List Nat) : (bodySynth path).guide = expectedGuide := by
   with_unfolding_all rfl
 
+set_option maxRecDepth 2000 in
 private theorem values_recheck (path : List Nat) :
     CheckArguments.valsTel bodyInput.formation bodyInput.D bodyInput.B bodyInput.satDec [] [] 0
       [] [] bodyInput.proofSteps path
@@ -448,6 +449,7 @@ private theorem values_recheck (path : List Nat) :
   simp only [resultTel,CheckArguments.valsTel]
   with_unfolding_all rfl
 
+set_option maxRecDepth 2000 in
 private theorem call_recheck (path : List Nat) :
     Check.checkExprAt bodyInput [] [] [] [] [] (some (.base .unit)) .other path call standardResult Eff.empty directGuide = true := by
   simp only [Check.checkExprAt,directGuide,call,Check.head,Check.Hints.head,List.getElem?_cons_zero,Option.getD_some]

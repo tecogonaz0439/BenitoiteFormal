@@ -273,5 +273,17 @@ theorem support_check : Supported RefinementCheck.signature := by
     RefinementCheck.result, RefinementCheck.errorType, PrimSig.tel, signatureTel,
     Ty.Support, Ty.SupportList, Tel.Support, Eff.Support, Eff.empty]
 
+theorem support_pattern (entry : StandardPatternResponse.Entry) :
+    Supported entry.signature := by
+  cases entry <;>
+    simp [Supported, CheckArguments.SignatureSupport, StandardPatternResponse.Entry.signature,
+      StandardPatternResponse.isPatternSignature, StandardPatternResponse.matchesSignature,
+      StandardPatternResponse.inspectSignature,
+      StandardPatternResponse.isPatternPredicate, StandardPatternResponse.matchesPredicate,
+      predicateIff, boolCond, regexMatchAtom, regexMatchAtomForm, regexMatchTerm, regexMatchSig,
+      regexPatternAtom, regexPatternAtomForm, regexPatternTerm, regexPatternSig,
+      RegexAtomForm.comparison, RegexAtomForm.constant, PrimSig.tel, signatureTel,
+      Ty.Support, Ty.SupportList, Tel.Support, Eff.Support, Eff.empty]
+
 end
 end Benitoite.Release.Refinement.Surface.PredicateStandardSupport

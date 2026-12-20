@@ -296,7 +296,7 @@ private partial def validateSyntaxFieldsWith (corpusDocument : Bool) : Json → 
       if xs.contains "definitions" && xs.contains "constants" then
         -- Rust の拒否の診断は除外の行だけが持つ。取り除いた行で残りの欄を厳密に照合する。
         let row ← stripRustDiagnostic j
-        exactFields ["dataTypes", "group", "name", "excluded", "definitions", "constants", "candidates", "ops", "effects", "primOps", "classes", "impls", "scopeAcceptance", "aliases", "records", "testers", "externals", "logicCertificates", "issuerEffects", "handlerObservations"] row
+        exactFields ["dataTypes", "group", "name", "excluded", "definitions", "constants", "candidates", "ops", "effects", "primOps", "classes", "impls", "scopeAcceptance", "aliases", "records", "testers", "externals", "logicCertificates", "patternConstants", "issuerEffects", "handlerObservations"] row
         let row ← mapInputSurfaces row (if corpusDocument then checkCorpusSurface else materialSurface)
         let row ← mapInputConstants row corpusDocument
         let i : Input ← fromJson? row
@@ -575,6 +575,14 @@ partial def referencedData : Json → List String
 通して読む。版と標準表の識別子を持たないので、外部から受け取る文書には使わない（外部の文書は `V19.readCorpus` が
 版と標準表を照合して読む）。Result の構成子の名前は篩付きの表層の名前へ写す（`CanonicalNames.resultJson`）。 -/
 def readCorpusMaterial (operators inputs : Json) : Except String (List OperatorEntry × List Input) := do
+  let inputs := match inputs.getArr? with
+    | .ok rows => Json.arr (rows.map fun row =>
+        match row.getObj? with
+        | .ok obj =>
+          if obj.contains "patternConstants" then row
+          else row.setObjVal! "patternConstants" (Json.arr #[])
+        | .error _ => row)
+    | .error _ => inputs
   let j := Json.mkObj [("operators", operators), ("inputs", inputs)]
   validateBody "corpus" j
   let j := CanonicalNames.resultJson j
@@ -596,7 +604,7 @@ structure CorpusDocument where
   annotations : Option Json
   inputs : List Input
 
-/-- corpus 28 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
+/-- corpus 29 を読み、本体別と定数の宣言元の上限を保持する。標準 data の参照は後の正規化でカタログと照合する
 （設計書 07-04「Exchange format versions」）。 -/
 def readCorpus (expected : StandardStatic.Identity) (j : Json) : Except String CorpusDocument := do
   let header ← readHeader expected "corpus" j
