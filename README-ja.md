@@ -1,6 +1,6 @@
 # BenitoiteFormal
 
-> この文書は、[英語版](README.md)（`README.md`）の日本語の訳である。訳の元: 英語版 `README.md`（blob `3faf9d79cdd34f3a1a23627b4ad4490f22803bff`）。英語版を正とし、食い違うときは英語版に従う。
+> この文書は、[英語版](README.md)（`README.md`）の日本語の訳である。訳の元: 英語版 `README.md`（blob `e9cfbd3d280c8e4fd34c4ca5a40947423d15dfd5`）。英語版を正とし、食い違うときは英語版に従う。
 
 処理系のリポジトリ [Benitoite](https://github.com/tecogonaz0439/Benitoite) の形式検証の段階 2（主定理を扱う段階）の Lean 4 のプロジェクトと、処理系との全比較の道具を置くリポジトリである。Benitoite と並べて開発し、同じ版の番号のタグを付ける。配布物は作らない。このリポジトリの構成は下の「構成」に、エージェント向けの作業の決まりは [AGENTS.md](AGENTS.md) にある。
 
@@ -21,6 +21,7 @@ git -C ../Benitoite checkout v0.0.15
 - 処理系との対応は、有限の入力での全比較で確かめる（[07-03「Differential testing」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#差分テスト)）。
 - 主定理は、[07-04「Assumptions of the formalization」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#形式化で仮定するもの)と[07-04「Trust conditions of the formalization with refinements」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#篩を含む形式化の信頼条件)に挙げた仮定と信頼条件の下で成り立つ。区間解析には A1（区間解析の評価関係の保証の水準）の信頼の範囲がある（[07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#区間解析の対象構文の評価関係)）。
 - 今の全比較の識別は、このリポジトリの作業ツリーの状態だけを照合し、処理系の状態を照合しない。そのため、2つのリポジトリにまたがる全比較の結果は、識別を作り直すまで受け入れに使えない（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)）。
+- 正規表現の述語については、解析（誤りの位置と理由の `Regex.inspect` を含む）と全体の一致は Lean の定義であり、型の述語の中の変数のパターンが正しいことの検査は処理系だけが行う。この検査は受理するプログラムを減らすだけで、Lean は解析できないパターンを `false` と評価するので、受理の健全性は保たれる。
 - [07-04「Non-goals」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#非目標)に挙げた事項は証明の対象外である。
 
 ## 必要なもの
