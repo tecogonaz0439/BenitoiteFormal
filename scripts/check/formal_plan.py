@@ -3085,8 +3085,9 @@ def _query_stdlib(path, key):
 
 _MAX_PROOF_STEPS = 2**64 - 1
 _CONSTANT_DIRECT = {"funName", "funDicts", "methName", "primName", "externalName", "opName", "opDicts"}
-_CONSTANT_VALUES = {"local", "literal", "negFloat", "negDecimal", "negInteger8", "negInteger16",
-                    "negInteger32", "negFloat32", "unit", "nullCon"}
+_CONSTANT_VALUES = {"local", "literal", "constantString", "negFloat", "negDecimal",
+                    "negInteger8", "negInteger16", "negInteger32", "negFloat32", "unit",
+                    "nullCon"}
 _CONSTANT_INNER = {"paren", "neg", "not", "resume", "returnE", "tryResult", "tryOption",
                    "tryResultReturn", "tryOptionReturn", "tryResultDie", "tryOptionDie"}
 

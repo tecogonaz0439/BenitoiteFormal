@@ -53,6 +53,10 @@ def inputs():
     catalog_bytes = CATALOG.read_bytes()
     catalog = json.loads(catalog_bytes)
     view = [row["name"] for row in catalog["data"] if row["extensible"]]
+    catalog_operators = {
+        (row["op"], json.dumps(row["operand"], sort_keys=True)): row["name"]
+        for row in catalog["operators"]
+    }
     defs, prims = [], []
     for row in fixture["literals"] + fixture["directNegations"]:
         expr = row.get("surface", {"literal": {"value": row["value"]}})
@@ -60,15 +64,17 @@ def inputs():
                                {"ret": {"value": {"const": {"value": row["value"]}}}}, view=view))
     for op in fixture["operators"]:
         ty = op["operand"]
+        name = catalog_operators.get(
+            (op["op"], json.dumps(ty, sort_keys=True)), op["name"])
         unary = op["op"] == "neg"
         params = [ty] if unary else [ty, ty]
         expr = ({"neg": {"operand": ty, "inner": {"local": {"index": 0}}}} if unary else
                 {"binary": {"op": op["op"], "operand": ty,
                             "lhs": {"local": {"index": 1}}, "rhs": {"local": {"index": 0}}}})
         core = json.loads(json.dumps(fixture["negCore" if unary else "binaryCore"])
-                          .replace("$primitive", op["name"]))
-        defs.append(definition(len(defs), op["name"], ty, expr, core, params, view=view))
-        prims.append(primitive(op["name"]))
+                          .replace("$primitive", name))
+        defs.append(definition(len(defs), name, ty, expr, core, params, view=view))
+        prims.append(primitive(name))
     # 補間には各幅の変換の型と純粋性が必要であり、名前の受理だけでは足りない。
     for ty in ["Integer8", "Integer16", "Integer32", "UnsignedInteger16",
                "UnsignedInteger32", "UnsignedInteger64", "Float32", "UnsignedInteger8"]:

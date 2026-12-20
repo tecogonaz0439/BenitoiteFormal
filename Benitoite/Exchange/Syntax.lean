@@ -262,6 +262,8 @@ mutual
     | negFloat32 (bits : Nat)
     | unit
     | paren (inner : Expr)
+    /-- 定数の値をそのまま義務に使った文字列式。変換は値を計算したリテラルにする。 -/
+    | constantString (inner : Expr)
     | block (body : Block)
     | record (name : String) (tys : List Ty) (positions : List Nat) (args : List Expr)
     | recordUpdate (name : String) (tys : List Ty) (n : Nat) (positions : List Nat) (base : Expr) (args : List Expr)
@@ -341,6 +343,7 @@ mutual
     | .unit  => toJson "unit"
     | .block body => Json.mkObj [("block", Json.mkObj [("body", encodeBlock body)])]
     | .paren inner => Json.mkObj [("paren", Json.mkObj [("inner", encodeExpr inner)])]
+    | .constantString inner => Json.mkObj [("constantString", Json.mkObj [("inner", encodeExpr inner)])]
     | .record name tys positions args => Json.mkObj [("record", Json.mkObj [("name", toJson name), ("tys", toJson tys), ("positions", toJson positions), ("args", Json.arr (args.map encodeExpr).toArray)])]
     | .recordUpdate name tys n positions base args => Json.mkObj [("recordUpdate", Json.mkObj [("name", toJson name), ("tys", toJson tys), ("n", toJson n), ("positions", toJson positions), ("base", encodeExpr base), ("args", Json.arr (args.map encodeExpr).toArray)])]
     | .conCall name tys args => Json.mkObj [("conCall", Json.mkObj [("name", toJson name), ("tys", toJson tys), ("args", Json.arr (args.map encodeExpr).toArray)])]
@@ -496,6 +499,8 @@ mutual
       return .block (← decodeBlock (← o.getObjVal? "body"))
     if let .ok o := j.getObjVal? "paren" then
       return .paren (← decodeExpr (← o.getObjVal? "inner"))
+    if let .ok o := j.getObjVal? "constantString" then
+      return .constantString (← decodeExpr (← o.getObjVal? "inner"))
     if let .ok o := j.getObjVal? "record" then
       return .record (← fromJson? (← o.getObjVal? "name")) (← fromJson? (← o.getObjVal? "tys")) (← fromJson? (← o.getObjVal? "positions")) (← (← (← o.getObjVal? "args").getArr?).toList.mapM decodeExpr)
     if let .ok o := j.getObjVal? "recordUpdate" then

@@ -1,5 +1,6 @@
 import Benitoite.Exchange.CheckSupport
 import Benitoite.Release.Refinement.Surface.CheckRangeShift
+import Benitoite.Release.Refinement.Surface.PatternValuesCore
 
 /-!
 # 交換の本体を支持の証拠とともに形成する
@@ -260,6 +261,11 @@ private partial def formedExpr (q : Context) (constants : Cache q) :
   | .paren e => do
     let e ← formedExpr q constants e
     return ⟨.paren e.val, e.property⟩
+  | .constantString inner => do
+    let inner ← formedExpr q constants inner
+    let some s := Benitoite.Release.Refinement.Surface.PatternValues.constantString? inner.val
+      | throw "constant string value is not computable"
+    return ⟨.literal (.string s), trivial⟩
   | .block b => do
     let b ← formedBlock q constants b
     return ⟨.block b.val, b.property⟩

@@ -2,6 +2,7 @@ import Benitoite.Exchange.Version
 import Benitoite.Release.Refinement.Surface.CheckMaterials
 import Benitoite.Release.Refinement.Surface.CheckAdmissible
 import Benitoite.Release.Refinement.Surface.Desugar
+import Benitoite.Release.Refinement.Surface.PatternValuesCore
 import Benitoite.Release.Refinement.Surface.SourceRename
 import Benitoite.Shared.Interval
 
@@ -630,6 +631,11 @@ mutual
         | .float32 bits => return .literal (.float32 (← float32Bits bits))
     | .unit => return .unit
     | .paren e => return .paren (← e.toSurface constants)
+    | .constantString inner => do
+        let some s := Benitoite.Release.Refinement.Surface.PatternValues.constantString?
+            (← inner.toSurface constants)
+          | throw "constant string value is not computable"
+        return .literal (.string s)
     | .block body => return .block (← body.toSurface constants)
     -- 交換形式は符号込みの結果を持つ。表層の negFloat は反転前の値を持つ。
     | .negFloat bits => return .negFloat (-(← floatFromBits bits))

@@ -931,6 +931,8 @@ import Benitoite.Release.Refinement.Surface.CheckFinite
 import Benitoite.Release.Refinement.Surface.CheckInferCertificates
 import Benitoite.Release.Refinement.Surface.CheckInfer
 import Benitoite.Release.Refinement.Surface.CheckInferExamples
+import Benitoite.Release.Refinement.Surface.PatternConstantEntryExamples
+import Benitoite.Release.Refinement.Surface.PatternValuesExamples
 import Benitoite.Release.Refinement.Surface.CheckInferRequests
 import Benitoite.Release.Refinement.Surface.CheckDataHint
 import Benitoite.Release.Refinement.Surface.CheckDataHintExamples

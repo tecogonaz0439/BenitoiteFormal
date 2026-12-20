@@ -19,7 +19,7 @@ private def direct : Expr → Bool
 
 private def value : Expr → Bool
   | .paren e => value e
-  | .local .. | .literal .. | .negFloat .. | .negDecimal .. | .negInteger8 ..
+  | .local .. | .literal .. | .constantString .. | .negFloat .. | .negDecimal .. | .negInteger8 ..
   | .negInteger16 .. | .negInteger32 .. | .negFloat32 .. | .unit | .nullCon .. => true
   | _ => false
 
@@ -66,6 +66,7 @@ mutual
         (match h.constantBody name with
         | some body => expr h (child path 0) body
         | none => [])
+    | .constantString _ => []
     | .paren e | .neg _ e | .not e | .resume _ e | .returnE _ e
     | .tryResult _ _ _ e | .tryOption _ _ _ e | .tryResultReturn _ _ _ e
     | .tryOptionReturn _ _ _ e => expr h (child path 0) e
