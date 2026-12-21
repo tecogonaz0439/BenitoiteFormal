@@ -1127,5 +1127,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCallsSubst
 import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 import Benitoite.Release.Refinement.Surface.ReflectCoverage
 import Benitoite.Release.Refinement.Surface.ReflectCoverageExamples
+import Benitoite.Release.Refinement.Surface.ReflectBody
+import Benitoite.Release.Refinement.Surface.ReflectBodyExamples
 
 import Benitoite.Release.Refinement.RegexExamples

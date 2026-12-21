@@ -1,6 +1,6 @@
 import Benitoite.Release.Refinement.Surface.CheckProgramSound
 import Benitoite.Release.Refinement.Surface.CheckAcceptBase
-import Benitoite.Release.Refinement.Surface.ReflectCoverage
+import Benitoite.Release.Refinement.Surface.ReflectBody
 
 /-! 型付けの検査と、全本体の必須の判定の受理と、`@reflect` の宣言の検査を行う入口。 -/
 noncomputable section
@@ -13,8 +13,8 @@ inductive EntryError where
   | cover (key : Benitoite.Interval.OperationKey) (reason : CoverFailure)
   deriving Repr
 
-/-- `@reflect` の検査（宣言の検査 `Program.reflectDeclsOkFor` と、整数のパターンを除いた網羅
-`Program.reflectCoverageOk`）に通らないときの型付けの拒否。 -/
+/-- `@reflect` の検査（宣言の検査 `Program.reflectDeclsOkFor`、整数のパターンを除いた網羅
+`Program.reflectCoverageOk`、本体から作る定義の表の検査 `Program.reflectTableOk`）に通らないときの型付けの拒否。 -/
 def reflectDeclarationsError : Check.Error :=
   { path := [], reason := "@reflect declarations rejected" }
 
@@ -24,10 +24,10 @@ def checkProgramAccepted (q : Check.Input) (A : AcceptInput) (p : Program) : Exc
   | .error error => .error (.typing error)
   | .ok () => match acceptProgram A q p with
     | .error (key, reason) => .error (.cover key reason)
-    | .ok () => if p.reflectEntryOk q then .ok () else .error (.typing reflectDeclarationsError)
+    | .ok () => if p.reflectAcceptOk q then .ok () else .error (.typing reflectDeclarationsError)
 
 private theorem checkProgramAccepted_ok_all {q A p} (h : checkProgramAccepted q A p = .ok ()) :
-    checkProgram q p = .ok () ∧ acceptProgram A q p = .ok () ∧ p.reflectEntryOk q = true := by
+    checkProgram q p = .ok () ∧ acceptProgram A q p = .ok () ∧ p.reflectAcceptOk q = true := by
   unfold checkProgramAccepted at h
   split at h
   · cases h
@@ -45,7 +45,11 @@ theorem checkProgramAccepted_ok {q A p} (h : checkProgramAccepted q A p = .ok ()
 
 /-- 入口の成功は `@reflect` の検査の成功を含む。 -/
 theorem checkProgramAccepted_reflect_entry {q A p} (h : checkProgramAccepted q A p = .ok ()) :
-    p.reflectEntryOk q = true := (checkProgramAccepted_ok_all h).2.2
+    p.reflectEntryOk q = true := Program.reflectEntryOk_of_accept (checkProgramAccepted_ok_all h).2.2
+
+/-- 入口の成功は、本体から作る定義の表の検査の成功を含む。 -/
+theorem checkProgramAccepted_reflect_table {q A p} (h : checkProgramAccepted q A p = .ok ()) :
+    p.reflectTableOk q = true := (Bool.and_eq_true_iff.mp (checkProgramAccepted_ok_all h).2.2).2
 
 /-- 入口の成功は `@reflect` の宣言の検査の成功を含む。 -/
 theorem checkProgramAccepted_reflect {q A p} (h : checkProgramAccepted q A p = .ok ()) :
@@ -57,10 +61,10 @@ theorem checkProgramAccepted_reflect_error {q A p} (h : p.reflectDeclsOkFor q = 
   rw [checkProgramAccepted_reflect hok] at h
   cases h
 
-/-- 型付けと必須の判定に通ったプログラムが `@reflect` の検査に通らなければ、入口はその拒否を返す
-（型付けや必須の判定の拒否と区別できる）。 -/
-theorem checkProgramAccepted_reflect_rejected {q A p} (hc : checkProgram q p = .ok ())
-    (ha : acceptProgram A q p = .ok ()) (hr : p.reflectEntryOk q = false) :
+/-- 型付けと必須の判定に通ったプログラムが `@reflect` の検査（`Program.reflectAcceptOk`）に通らなければ、入口は
+その拒否を返す（型付けや必須の判定の拒否と区別できる）。 -/
+theorem checkProgramAccepted_accept_rejected {q A p} (hc : checkProgram q p = .ok ())
+    (ha : acceptProgram A q p = .ok ()) (hr : p.reflectAcceptOk q = false) :
     checkProgramAccepted q A p = .error (.typing reflectDeclarationsError) := by
   unfold checkProgramAccepted
   rw [hc]
@@ -68,6 +72,18 @@ theorem checkProgramAccepted_reflect_rejected {q A p} (hc : checkProgram q p = .
   rw [ha]
   simp only [hr]
   rfl
+
+/-- 宣言の検査と網羅（`Program.reflectEntryOk`）が偽の場合の同じ拒否。 -/
+theorem checkProgramAccepted_reflect_rejected {q A p} (hc : checkProgram q p = .ok ())
+    (ha : acceptProgram A q p = .ok ()) (hr : p.reflectEntryOk q = false) :
+    checkProgramAccepted q A p = .error (.typing reflectDeclarationsError) :=
+  checkProgramAccepted_accept_rejected hc ha (by simp [Program.reflectAcceptOk, hr])
+
+/-- 本体から作る定義の表の検査が偽の場合の同じ拒否。 -/
+theorem checkProgramAccepted_table_rejected {q A p} (hc : checkProgram q p = .ok ())
+    (ha : acceptProgram A q p = .ok ()) (hr : p.reflectTableOk q = false) :
+    checkProgramAccepted q A p = .error (.typing reflectDeclarationsError) :=
+  checkProgramAccepted_accept_rejected hc ha (by simp [Program.reflectAcceptOk, hr])
 
 /-- 宣言の検査が偽の場合の同じ拒否。 -/
 theorem checkProgramAccepted_declarations_rejected {q A p} (hc : checkProgram q p = .ok ())

@@ -35,11 +35,13 @@ inductive MeasureKind where
 成分の結果の篩の下で示す。`arguments` は呼出しの引数の項で、呼ばれる側の宣言の仮引数の順に並べる（項に写せない
 引数は `none` で、その義務は示せないものとし、既定値に置き換えない）。`arguments` と `path` の変数の番号は呼出し元の
 関数の引数の文脈（最後の引数が番号 0）で読む。本体の局所の束縛は、`reflectBody` が項へ代入してから保存する。義務の
-証明書は定義の表に置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。 -/
+証明書は定義の表に置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。`typeArgs` は呼出しの型引数で、
+多相の呼ばれる側の measure を呼出しの位置で具体化するために持つ。 -/
 structure MetricObligation where
   callee : FunName
   arguments : List (Option Term)
   path : List Pred
+  typeArgs : List Ty := []
 
 /-- 利用者の関数の定義。`tparams` は型パラメータの数、`params`・`ret` は宣言の型（入れ子の篩を含む）である。
 `argumentRefinements` は引数ごとの最上位の篩、`evalGuard` は評価の guard（同じ成分の関数を呼ぶ最上位の篩の連言の項を、項ごとに除いた
