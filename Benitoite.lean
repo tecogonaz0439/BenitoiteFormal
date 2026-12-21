@@ -1122,5 +1122,7 @@ import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.TerminationEvidence
 import Benitoite.Release.Refinement.Surface.ReflectFragment
+import Benitoite.Release.Refinement.Surface.ReflectCalls
+import Benitoite.Release.Refinement.Surface.ReflectCallsSubst
 
 import Benitoite.Release.Refinement.RegexExamples

@@ -276,8 +276,9 @@ def Program.reflectNestedData (p : Program) (U : ReflectUniverse) :
       if tys.any Ty.reflectAnyRefinement then true
       else p.reflectNestedData U fuel (visited ++ fresh) (tys.flatMap Ty.reflectDataRefs)
 
-/-- 辿る名前を `visited` に足すと、`dataNames` のうち辿っていない名前が減る。 -/
-theorem reflectUnvisited_lt {U v fresh : List DataName} {x : DataName}
+/-- 辿る名前を `visited` に足すと、`U` のうち辿っていない名前が減る。名前の型と等号の実例に依らない
+（data の名前の辿りと関数の名前の辿りの両方で使う）。 -/
+theorem reflectUnvisited_lt {α : Type} [BEq α] [LawfulBEq α] {U v fresh : List α} {x : α}
     (hx : x ∈ fresh) (hU : x ∈ U) (hv : v.contains x = false) :
     (U.filter (fun d => !(v ++ fresh).contains d)).length <
       (U.filter (fun d => !v.contains d)).length := by
