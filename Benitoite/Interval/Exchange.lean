@@ -624,7 +624,7 @@ private def validateExpected (env : AbstractEnv) (definition : String)
     if !occurrences.any (·.1 == key) then throw "independent input key outside definition"
     validateWarnings (← (← (← child.getObjVal? "warnings").getArr?).toList.mapM (readWarning env.standards))
 
-private def readDefinition (profile : String) (env : AbstractEnv) (module : String) (constants : List (String × Benitoite.Release.Refinement.Surface.Expr)) (j : Json) :
+private def readDefinition (profile : String) (env : AbstractEnv) (module : String) (constants : Benitoite.Exchange.ConstantTables) (j : Json) :
     Except String Definition := do
   fieldsOptional "definition" ["name", "kind", "rangeParams", "params", "type", "body", "types",
     "sourceKeys", "expected"] ["evaluation"] j
@@ -666,7 +666,7 @@ private def readDefinition (profile : String) (env : AbstractEnv) (module : Stri
       | .error _ => pure none
       | .ok value => some <$> readEvaluationExpected env.standards value⟩
 
-private def readModule (profile : String) (env : AbstractEnv) (constants : List (String × Benitoite.Release.Refinement.Surface.Expr))
+private def readModule (profile : String) (env : AbstractEnv) (constants : Benitoite.Exchange.ConstantTables)
     (entry : Bool) (j : Json) : Except String Module := do
   fields "module" ["name", "definitions"] j
   let name ← j.getObjValAs? String "name"
@@ -708,10 +708,11 @@ private def readInput (profile : String) (j : Json) : Except String Input := do
     pure c
   unique "constant" (constants.map (·.name))
   let (_, expanded) ← (constants.forM fun c => Benitoite.Exchange.expandConstant constants c.name).run {}
+  let tables := Benitoite.Exchange.ConstantTables.ofExpansion expanded.cache expanded.values
   -- 実行開始のモジュールだけが空名を持つ。元の定義キーの先頭の . を保つ。
   -- （設計書 07-04「Standalone exchange reader for interval analysis」）。
   let modules ← (← (← j.getObjVal? "modules").getArr?).toList.zipIdx.mapM fun (raw, index) =>
-    readModule profile env expanded.cache (index == 0) raw
+    readModule profile env tables (index == 0) raw
   unique "module" (modules.map (·.name))
   unique "definition" (modules.flatMap fun m => m.definitions.map (·.input.name))
   let occurrences := modules.flatMap fun m => m.definitions.flatMap fun d =>

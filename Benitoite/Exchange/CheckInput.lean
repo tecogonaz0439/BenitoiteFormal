@@ -2914,20 +2914,20 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
   let formedBody : Benitoite.Exchange.Block → Except String {body : Benitoite.Release.Refinement.Surface.Block //
       standardNames = true → CheckSource.BlockSupport base.formation base.B body} ←
     if hc : standardNames = true then do
-      let cache ← BodyFormation.constantCache (bodyContextOf base primTel) input
+      let tables ← BodyFormation.constantTables (bodyContextOf base primTel) input
       pure fun body => do
-        let formed ← BodyFormation.formedBlock (bodyContextOf base primTel) cache body
+        let formed ← BodyFormation.formedBlock (bodyContextOf base primTel) tables body
         return ⟨formed.val, fun _ => contextFormation ▸ contextBuiltins ▸ formed.property⟩
     else do
-      let cache ← input.constantCache
-      pure fun body => do return ⟨← body.toSurface cache, fun h => (hc h).elim⟩
+      let tables ← input.constantTables
+      pure fun body => do return ⟨← body.toSurface tables, fun h => (hc h).elim⟩
   let ordinary := input.definitions.filterMap fun d => match d.scope with
     | .inScope surface _ => if surface.implementation.isNone then some (d.name, surface) else none
     | _ => none
   let defs ← ordinary.mapM fun (name,d) => do
     let key ← bodyKey name
     -- 見出しの検査は従来の変換と同じ。本体は最後に変換する（`SurfaceDef.toSurface` と同じ順）。
-    let sd ← ({ d with body := .empty } : SurfaceDef).toSurface []
+    let sd ← ({ d with body := .empty } : SurfaceDef).toSurface {}
     let x ← formedHeader atomsR d.header
     let body ← formedBody d.body
     return (⟨(key, { sd with params := x.val.1, ret := x.val.2.1, eff := x.val.2.2, body := body.val }),

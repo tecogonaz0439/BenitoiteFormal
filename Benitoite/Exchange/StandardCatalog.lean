@@ -187,8 +187,8 @@ def StandardDocument.readInputs (doc : StandardDocument) (raw rawB rawS : Json) 
       keys == ss.map (fun i => (i.group, i.name)) do
     throw "exchange input identities or order disagree"
   for input in corpus.inputs do
-    let constants ← input.constantCache
-    checkPatternConstants constants
+    let tables ← input.constantTables
+    checkPatternConstants tables
       (input.patternConstants.map fun row => (row.inner, row.value))
   return (corpus, corpus.inputs.zip (bs.zip ss))
 

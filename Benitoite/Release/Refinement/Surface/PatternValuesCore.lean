@@ -197,13 +197,17 @@ private def binaryInteger (op : BinOp) (a b : ConstantValue) : Option ConstantVa
       | _, _ => none
   | _ => none
 
-/-- 一般の単項の負号。符号付き整数だけを扱い、最小値の反転は値を返さない。 -/
-private def negateInteger (value : ConstantValue) : Option ConstantValue :=
+/-- 一般の単項の負号。符号付き整数と、Float・Float32・Decimal を扱う。
+整数の最小値の反転と、符号無しの整数・Byte の負号は値を返さない。 -/
+private def negateValue (value : ConstantValue) : Option ConstantValue :=
   match value with
   | .integer n => let r := -n; if minI64 ≤ r ∧ r ≤ maxI64 then some (.integer r) else none
   | .integer8 n => let r := -n; if -128 ≤ r ∧ r ≤ 127 then some (.integer8 r) else none
   | .integer16 n => let r := -n; if -32768 ≤ r ∧ r ≤ 32767 then some (.integer16 r) else none
   | .integer32 n => let r := -n; if -2147483648 ≤ r ∧ r ≤ 2147483647 then some (.integer32 r) else none
+  | .float64 bits => some (.float64 (bits ^^^ 0x8000000000000000))
+  | .float32 bits => some (.float32 (bits ^^^ 0x80000000))
+  | .decimal coefficient scale => some (.decimal (-coefficient) scale)
   | _ => none
 
 /-- 表層の式が表す定数の値。範囲の外の形（数値の書式、比較、論理演算、Float・
@@ -246,7 +250,7 @@ private def evalConstantM (fuel stringLimit : Nat) (e : Expr) : StateT Nat Optio
           | _ => fun _ => none
       | .neg _ inner => do
           let value ← evalConstantM fuel stringLimit inner
-          ofOption (negateInteger value)
+          ofOption (negateValue value)
       | .interpolation parts es _ => do
           let values ← (exprsList es).mapM (fun e => evalConstantM fuel stringLimit e)
           let text ← ofOption (evalInterpParts parts values)
@@ -259,6 +263,62 @@ def evalConstant (fuel stringLimit byteBudget : Nat) (e : Expr) : Option Constan
   match StateT.run (evalConstantM fuel stringLimit e) byteBudget with
   | some (value, _) => some value
   | none => none
+
+/-- 値と同じ値を返す表層の式。リテラルは正の値に、負の整数・小数・浮動小数は
+直接の負号の形にする。範囲の外の値は `none` を返す。 -/
+def valueExpr : ConstantValue → Option Expr
+  | .string s => some (.literal (.string s))
+  | .integer n =>
+      if h : 0 ≤ n ∧ n ≤ 9223372036854775807 then
+        some (.literal (.integer ⟨n.toNat, by
+          have hn : (n.toNat : Int) = n := Int.toNat_of_nonneg h.1
+          omega⟩))
+      else if h : -9223372036854775808 ≤ n ∧ n < 0 then
+        some (.negInt ⟨(-n).toNat, by
+          have hn : ((-n).toNat : Int) = -n := Int.toNat_of_nonneg (by omega)
+          omega⟩)
+      else none
+  | .integer8 n =>
+      if h : 0 ≤ n ∧ n ≤ 127 then some (.literal (.integer8 n.toNat))
+      else if h : -128 ≤ n ∧ n < 0 then some (.negInteger8 (-n).toNat)
+      else none
+  | .integer16 n =>
+      if h : 0 ≤ n ∧ n ≤ 32767 then some (.literal (.integer16 n.toNat))
+      else if h : -32768 ≤ n ∧ n < 0 then some (.negInteger16 (-n).toNat)
+      else none
+  | .integer32 n =>
+      if h : 0 ≤ n ∧ n ≤ 2147483647 then some (.literal (.integer32 n.toNat))
+      else if h : -2147483648 ≤ n ∧ n < 0 then some (.negInteger32 (-n).toNat)
+      else none
+  | .byte n =>
+      if h : 0 ≤ n ∧ n ≤ 255 then some (.literal (.byte n.toNat)) else none
+  | .unsignedInteger16 n =>
+      if h : 0 ≤ n ∧ n ≤ 65535 then some (.literal (.unsignedInteger16 n.toNat)) else none
+  | .unsignedInteger32 n =>
+      if h : 0 ≤ n ∧ n ≤ 4294967295 then some (.literal (.unsignedInteger32 n.toNat)) else none
+  | .unsignedInteger64 n =>
+      if h : 0 ≤ n ∧ n ≤ 18446744073709551615 then
+        some (.literal (.unsignedInteger64 n.toNat)) else none
+  | .boolean b => some (.literal (.boolean b))
+  | .character c => some (.literal (.character c))
+  | .decimal coefficient scale =>
+      if h : scale ≤ 28 ∧ 0 ≤ coefficient ∧ coefficient ≤ 79228162514264337593543950335 then
+        some (.literal (.decimal coefficient scale))
+      else if h : scale ≤ 28 ∧ -79228162514264337593543950335 ≤ coefficient ∧ coefficient < 0 then
+        some (.negDecimal (-coefficient) scale)
+      else none
+  | .float64 bits =>
+      if bits < (0x8000000000000000 : UInt64) then
+        let value := Float.ofBits bits
+        if value.isFinite then some (.literal (.float value)) else none
+      else
+        let value := Float.ofBits (bits ^^^ (0x8000000000000000 : UInt64))
+        if value.isFinite then some (.negFloat value) else none
+  | .float32 bits =>
+      if bits < (0x80000000 : UInt32) then
+        some (.literal (.float32 bits))
+      else
+        some (.negFloat32 (bits ^^^ (0x80000000 : UInt32)))
 
 /-- 定数の文字列式の値。値の計算の上限は処理系の定数の評価に合わせる。 -/
 def constantString? (e : Expr) : Option String :=

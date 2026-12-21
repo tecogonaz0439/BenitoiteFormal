@@ -431,7 +431,7 @@ private def entryResult (i : Input) (dataDecls : List DataEntry := []) : Except 
 private def entryDesugaring (i : Input) : Except String (List Bool) := do
   let j ← readEntry i
   let p ← j.operationProgram
-  let constants ← j.constantCache
+  let constants ← j.constantTables
   let atoms := (collectAtoms (toJson j)).eraseDups
   j.definitions.mapM fun d => do
     let .inScope surface core := d.scope | throw "expected a surface definition"
@@ -728,8 +728,8 @@ private def widthInput (body : Expr) (core : Const) : Input :=
 
 -- 交換の値域を、符号付き・符号なしの各構成子と直接負号で確かめる。
 private def widthRow (lo hi : Int) (lit : Int → Const) : Bool :=
-  let accepts := fun n => (Expr.toSurface [] (.literal (lit n))).isOk
-  let rejects := fun n => match Expr.toSurface [] (.literal (lit n)) with
+  let accepts := fun n => (Expr.toSurface {} (.literal (lit n))).isOk
+  let rejects := fun n => match Expr.toSurface {} (.literal (lit n)) with
     | .error reason => reason == s!"integer constant {n} outside [{lo}, {hi}]"
     | .ok _ => false
   accepts lo && accepts hi && rejects (hi + 1)
@@ -741,7 +741,7 @@ private def widthRow (lo hi : Int) (lit : Int → Const) : Bool :=
   widthRow 0 18446744073709551615 .unsignedInteger64
 
 #guard ([.negInteger16 32768, .negInteger16 32769, .negInteger32 2147483648,
-    .negInteger32 2147483649] : List Expr).map (fun e => (e.toSurface []).isOk) ==
+    .negInteger32 2147483649] : List Expr).map (fun e => (e.toSurface {}).isOk) ==
   [true, false, true, false]
 
 end Benitoite.Exchange.UserRefinedEntryExamples

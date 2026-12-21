@@ -23,6 +23,18 @@ def increment (entries : List (String × Nat)) (name : String) : List (String ×
     entries.map fun (n, k) => (n, if n == name then k + 1 else k)
   else entries ++ [(name, 1)]
 
+private def incrementBy (entries : List (String × Nat)) (name : String) (delta : Nat) : List (String × Nat) :=
+  if entries.any (fun p => p.1 == name) then
+    entries.map fun (n, k) => (n, if n == name then k + delta else k)
+  else if delta == 0 then entries
+  else entries ++ [(name, delta)]
+
+private def featureCounts (names : List String) : List (String × Nat) :=
+  names.foldl (fun acc name => incrementBy acc name 1) []
+
+private def mergeCounts (acc source : List (String × Nat)) : List (String × Nat) :=
+  source.foldl (fun out (name, count) => incrementBy out name count) acc
+
 /-- 辞書の local を普通の式の local と分けて数える。 -/
 partial def dictionaryFeatures (j : Json) : List String :=
   match (fromJson? j : Except String DictEv) with
@@ -275,36 +287,57 @@ partial def isRecordConstant (table : List ConstantEntry) : Benitoite.Exchange.E
   | _ => false
 
 /-- 箇所は参照を展開した表層に対応する。閉じた本体へ使用位置の文脈を渡さない。
-位置の分類は祖先の構成に基づくため、複数の分類が重なる。 -/
-partial def constantFeatures (table : List ConstantEntry) (j : Json)
-    (contexts : List String := []) (nested : Bool := false) : List String :=
+位置の分類は祖先の構成に基づくため、複数の分類が重なる。定数の参照は本体の
+分類を数として足す。共有して参照する定数でも数え方を変えずに線形の手間で数える。 -/
+private partial def constantFeatureCountsM (table : List ConstantEntry) (j : Json)
+    (contexts : List String := []) (nested : Bool := false) :
+    StateM (List (String × List (String × Nat))) (List (String × Nat)) := do
   match j with
-  | .arr xs => xs.toList.flatMap (fun x => constantFeatures table x contexts nested)
+  | .arr xs => do
+      let mut out : List (String × Nat) := []
+      for x in xs.toList do
+        out := mergeCounts out (← constantFeatureCountsM table x contexts nested)
+      pure out
   | .obj xs =>
       if let .ok o := j.getObjVal? "constName" then
         let name := ((o.getObjVal? "name").bind Json.getStr?).toOption.getD ""
         match table.find? (fun e => e.name == name) with
-        | none => [] -- constantCache と変換が欠けた定義をエラーにする。
+        | none => pure [] -- constantCache と変換が欠けた定義をエラーにする。
         | some e =>
-            ["constant reference", match e.ty with
+            let head := featureCounts (["constant reference", match e.ty with
               | .base _ => "constant: basic" | .list _ => "constant: list"
               | .data .. => if isRecordConstant table e.body then "constant: record" else "constant: data" | _ => "constant: other type"] ++
-            (if nested then ["constant: nested"] else []) ++ contexts.eraseDups ++
-            constantFeatures table (toJson e.body) [] true
-      else xs.toArray.toList.flatMap fun (tag, value) =>
-        let fields := value.getObj?.toOption.map (fun fs => fs.toArray.toList)
-        match fields with
-        | none => constantFeatures table value contexts nested
-        | some fields => fields.flatMap fun (field, child) =>
-            let extra := if tag == "lam" && field == "body" then ["constant: lambda"]
-              else if ["bind", "bindPat"].contains tag && field == "rest" then ["constant: under local binding"]
-              else if ["call", "partialCall"].contains tag && field == "args" then ["constant: call argument"]
-              else if ["conCall", "partialCon", "record", "recordUpdate"].contains tag && field == "args" then ["constant: constructor field"]
-              else if tag == "list" && field == "elems" then ["constant: list element"]
-              else if tag == "recordUpdate" && field == "base" then ["constant: record update base"]
-              else []
-            constantFeatures table child (contexts ++ extra) nested
-  | _ => []
+              (if nested then ["constant: nested"] else []) ++ contexts.eraseDups)
+            let memo ← get
+            let suffix ← match memo.find? (fun row => row.1 == name) with
+              | some row => pure row.2
+              | none => do
+                  let computed ← constantFeatureCountsM table (toJson e.body) [] true
+                  modify fun m => m ++ [(name, computed)]
+                  pure computed
+            pure (mergeCounts head suffix)
+      else do
+        let mut out : List (String × Nat) := []
+        for (tag, value) in xs.toArray.toList do
+          let fields := value.getObj?.toOption.map (fun fs => fs.toArray.toList)
+          match fields with
+          | none => out := mergeCounts out (← constantFeatureCountsM table value contexts nested)
+          | some fields =>
+            for (field, child) in fields do
+              let extra := if tag == "lam" && field == "body" then ["constant: lambda"]
+                else if ["bind", "bindPat"].contains tag && field == "rest" then ["constant: under local binding"]
+                else if ["call", "partialCall"].contains tag && field == "args" then ["constant: call argument"]
+                else if ["conCall", "partialCon", "record", "recordUpdate"].contains tag && field == "args" then ["constant: constructor field"]
+                else if tag == "list" && field == "elems" then ["constant: list element"]
+                else if tag == "recordUpdate" && field == "base" then ["constant: record update base"]
+                else []
+              out := mergeCounts out (← constantFeatureCountsM table child (contexts ++ extra) nested)
+        pure out
+  | _ => pure []
+
+private def constantFeatureCounts (table : List ConstantEntry) (j : Json)
+    (contexts : List String := []) (nested : Bool := false) : List (String × Nat) :=
+  ((constantFeatureCountsM table j contexts nested).run []).1
 
 def surfaceFeatures (accessors : List String) (d : SurfaceDef) : List String :=
   patternFeatures (toJson d.body) ++ matchFeatures (toJson d.body) ++ recordFeatures (toJson d.body) ++ accessorCallFeatures accessors (toJson d.body) ++
@@ -354,7 +387,7 @@ private def compareInputWith (encodeCore : CoreDef → Except String CoreDef)
     return ({ s with programs.excluded := s.programs.excluded + 1 }, [])
   if input.definitions.isEmpty then outsideElements := ["no user function"]
   let operationProgram ← input.operationProgram
-  let constants ← input.constantCache
+  let constants ← input.constantTables
   for e in input.constants do
     validateClauses operationProgram input.primOps (toJson e.body)
   let names := input.definitions.filterMap (fun d => match d.scope with
@@ -372,16 +405,18 @@ private def compareInputWith (encodeCore : CoreDef → Except String CoreDef)
         let (features, expected, core) ← match scope with
           | .inScope surface core => do
               validateClauses operationProgram input.primOps (toJson surface)
-              pure (surfaceFeatures names surface ++ constantFeatures input.constants (toJson surface.body),
+              pure (mergeCounts (featureCounts (surfaceFeatures names surface))
+                  (constantFeatureCounts input.constants (toJson surface.body)),
                 ← desugar atoms operators operationProgram surface constants input.constants, core)
           | .accessor name con k decl core => do
-              pure (["accessor definition"] ++ (if decl.ntys > 0 then ["accessor definition: polymorphic"] else []),
+              pure (featureCounts (["accessor definition"] ++ (if decl.ntys > 0 then ["accessor definition: polymorphic"] else [])),
                 ← desugarAccessor atoms operators operationProgram name con k decl, core)
           | .outOfScope _ => throw "unexpected outOfScope"
-        for f in features do
-          s := { s with constructions := increment s.constructions f }
-        for f in features.eraseDups do
-          s := { s with constructionUnits := increment s.constructionUnits f }
+        for (name, count) in features do
+          s := { s with constructions := incrementBy s.constructions name count }
+        for (name, count) in features do
+          if count > 0 then
+            s := { s with constructionUnits := increment s.constructionUnits name }
         let expected ← encodeCore expected
         let expectedJson := canonicalJson (toJson expected)
         let actualJson := canonicalJson (toJson core)

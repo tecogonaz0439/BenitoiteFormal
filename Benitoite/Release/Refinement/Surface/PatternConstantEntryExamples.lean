@@ -225,12 +225,12 @@ private def notComputable : Expr :=
 
 /-! ## 従来の変換の経路でも新しい節を値を計算したリテラルにする -/
 
-#guard match Expr.toSurface [] (marked (lit "[0-9]+")) with
+#guard match Expr.toSurface {} (marked (lit "[0-9]+")) with
   | .ok e =>
       Benitoite.Release.Refinement.Surface.PatternValues.constantString? e == some "[0-9]+"
   | .error _ => false
 
-#guard match Expr.toSurface [] notComputable with
+#guard match Expr.toSurface {} notComputable with
   | .error reason => reason == "constant string value is not computable"
   | .ok _ => false
 
@@ -240,7 +240,7 @@ private def uncomputableExpr : Expr :=
   .ite (.literal (.boolean true)) (.last (lit "a")) (.last (lit "b")) none
 
 private def checkRows (rows : List (Expr × String)) : Except String Unit :=
-  match (input "check-pattern-constants" []).constantCache with
+  match (input "check-pattern-constants" []).constantTables with
   | .error reason => .error reason
   | .ok constants => checkPatternConstants constants rows
 

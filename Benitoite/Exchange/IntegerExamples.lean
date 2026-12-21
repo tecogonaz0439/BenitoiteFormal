@@ -45,7 +45,7 @@ private def patternValue (n : Int) : Except String Int := do
 
 /-- 直接負号から作った最小値を、通常の脱糖で同じ定数にする。 -/
 private def expressionValue (n : Int) : Except String Int := do
-  let e ← Expr.toSurface [] (.literal (.integer n))
+  let e ← Expr.toSurface {} (.literal (.integer n))
   match e with
   | .literal (.integer n) => return n.toValue.toInt
   | .negInt n => return n.negValue.toInt

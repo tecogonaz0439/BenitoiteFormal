@@ -82,6 +82,24 @@ private def nested (n : Nat) : String :=
 #guard (constantString?
     (interp [.converted (.base .float32)] [.negFloat32 1069547520]) == some "-1.5")
 #guard (constantString?
+    (interp [.converted (.base .float)]
+      [.neg (.base .float) (.literal (.float (1.5 : Float)))]) == some "-1.5")
+#guard (constantString?
+    (interp [.converted (.base .float32)]
+      [.neg (.base .float32) (.literal (.float32 1069547520))]) == some "-1.5")
+#guard (constantString?
+    (interp [.converted (.base .decimal)]
+      [.neg (.base .decimal) (.literal (.decimal 15 1))]) == some "-1.5")
+#guard (constantString?
+    (interp [.converted (.base .float)]
+      [.neg (.base .float) (.literal (.float (0.0 : Float)))]) == some "-0.0")
+#guard (constantString?
+    (interp [.converted (.base .float32)]
+      [.neg (.base .float32) (.literal (.float32 0))]) == some "-0.0")
+#guard (constantString?
+    (interp [.converted (.base .decimal)]
+      [.neg (.base .decimal) (.literal (.decimal 0 1))]) == some "0.0")
+#guard (constantString?
     (interp [.converted (.base .integer8)]
       [.binary .add (.base .integer8) (.literal (.integer8 12)) (.negInteger8 4)]) == some "8")
 #guard (constantString?
@@ -97,6 +115,36 @@ private def nested (n : Nat) : String :=
 #guard (constantString?
     (interp [.formatted (.base .integer) { kind := .default, width := some 5 }]
       [intLit 1 (by decide)])).isNone
+
+/-! ### 値の表の式が同じ値を返すこと -/
+
+private def valueRoundTrip (v : ConstantValue) : Bool :=
+  decide (evalConstant 100 100 100 ((valueExpr v).getD .unit) = some v)
+
+#guard valueRoundTrip (.string "abc")
+#guard valueRoundTrip (.integer 7)
+#guard valueRoundTrip (.integer (-7))
+#guard valueRoundTrip (.integer8 127)
+#guard valueRoundTrip (.integer8 (-128))
+#guard valueRoundTrip (.integer16 (-32768))
+#guard valueRoundTrip (.integer32 2147483647)
+#guard valueRoundTrip (.byte 255)
+#guard valueRoundTrip (.unsignedInteger16 65535)
+#guard valueRoundTrip (.unsignedInteger32 4294967295)
+#guard valueRoundTrip (.unsignedInteger64 18446744073709551615)
+#guard valueRoundTrip (.boolean true)
+#guard valueRoundTrip (.character 'あ')
+#guard valueRoundTrip (.decimal 150 2)
+#guard valueRoundTrip (.decimal (-150) 2)
+#guard valueRoundTrip (.decimal 0 1)
+#guard valueRoundTrip (.float64 (1.5 : Float).toBits)
+#guard valueRoundTrip (.float64 ((1.5 : Float).toBits ^^^ (0x8000000000000000 : UInt64)))
+#guard valueRoundTrip (.float64 (0 : Float).toBits)
+#guard valueRoundTrip (.float64 ((0 : Float).toBits ^^^ (0x8000000000000000 : UInt64)))
+#guard valueRoundTrip (.float32 1069547520)
+#guard valueRoundTrip (.float32 (1069547520 ^^^ 0x80000000))
+#guard valueRoundTrip (.float32 0)
+#guard valueRoundTrip (.float32 0x80000000)
 
 /-! ### 値の計算の上限と、正しくないパターンの値 -/
 

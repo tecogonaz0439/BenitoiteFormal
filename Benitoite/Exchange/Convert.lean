@@ -587,10 +587,15 @@ private def unsignedLiteral (kind : Benitoite.Interval.IntKind)
   checkIntegerWidth kind n
   return .literal (literal value)
 
+/-- 定数の共有した本体の表と、参照を値のリテラルに置き換えた表。 -/
+structure ConstantTables where
+  cache : List (String × Benitoite.Release.Refinement.Surface.Expr) := []
+  values : List (String × Benitoite.Release.Refinement.Surface.Expr) := []
+
 mutual
-  partial def Expr.toSurface (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : Expr → Except String Benitoite.Release.Refinement.Surface.Expr
+  partial def Expr.toSurface (constants : ConstantTables := {}) : Expr → Except String Benitoite.Release.Refinement.Surface.Expr
     | .constName name => do
-        let some e := (constants.find? (fun p => p.1 == name)).map Prod.snd
+        let some e := (constants.cache.find? (fun p => p.1 == name)).map Prod.snd
           | throw s!"missing expanded constant: {name}"
         return e
     | .builderOp op i args kind => return .builderOp op.toSurface i (← toExprs constants args) (← kind.toSurface)
@@ -633,7 +638,7 @@ mutual
     | .paren e => return .paren (← e.toSurface constants)
     | .constantString inner => do
         let some s := Benitoite.Release.Refinement.Surface.PatternValues.constantString?
-            (← inner.toSurface constants)
+            (← inner.toSurface { cache := constants.values, values := constants.values })
           | throw "constant string value is not computable"
         return .literal (.string s)
     | .block body => return .block (← body.toSurface constants)
@@ -724,19 +729,19 @@ mutual
     | .lazyE b => return .lazyE (← b.toSurface constants)
     | .handleE b cs => return .handleE (← b.toSurface constants) (← toClauses constants cs)
     | .resume k e => return .resume k (← e.toSurface constants)
-  partial def toClauses (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : List SurfaceClause → Except String Benitoite.Release.Refinement.Surface.Clauses
+  partial def toClauses (constants : ConstantTables := {}) : List SurfaceClause → Except String Benitoite.Release.Refinement.Surface.Clauses
     | [] => return .nil
     | .mk op arity ntys b count failure nranges :: cs => do
         if failure.isSome || op == .fail then throw "Fail requires handleFail"
         return .cons op.toRelease arity ntys (← b.toSurface constants) (← toClauses constants cs) count nranges
-  partial def toExprs (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : List Expr → Except String Benitoite.Release.Refinement.Surface.Exprs
+  partial def toExprs (constants : ConstantTables := {}) : List Expr → Except String Benitoite.Release.Refinement.Surface.Exprs
     | [] => return .nil
     | e :: es => return .cons (← e.toSurface constants) (← toExprs constants es)
-  partial def toHoles (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : List HoleArg → Except String Benitoite.Release.Refinement.Surface.HoleArgs
+  partial def toHoles (constants : ConstantTables := {}) : List HoleArg → Except String Benitoite.Release.Refinement.Surface.HoleArgs
     | [] => return .nil
     | .expr label position e :: es => return .expr label position (← e.toSurface constants) (← toHoles constants es)
     | .hole label position t :: es => return .hole label position (← t.toRelease) (← toHoles constants es)
-  partial def toArms (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : List Arm → Except String Benitoite.Release.Refinement.Surface.Arms
+  partial def toArms (constants : ConstantTables := {}) : List Arm → Except String Benitoite.Release.Refinement.Surface.Arms
     | [] => return .nil
     | .mk alts g b :: as => do
         let alts ← alts.mapM fun a => do
@@ -747,7 +752,7 @@ mutual
         if first.slots != List.range first.pat.binders then throw "nonidentity first alternative"
         if alts.any (fun a => a.slots.length != first.slots.length) then throw "alternative binder counts differ"
         return .cons alts ((← g.mapM (Expr.toSurface constants)).map (Surface.SourceRename.expr (Benitoite.Release.upRen first.slots.length (· + 1)))) (Surface.SourceRename.block (Benitoite.Release.upRen first.slots.length (· + 1)) (← b.toSurface constants)) (← toArms constants as)
-  partial def Block.toSurface (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : Block → Except String Benitoite.Release.Refinement.Surface.Block
+  partial def Block.toSurface (constants : ConstantTables := {}) : Block → Except String Benitoite.Release.Refinement.Surface.Block
     | .builderBind k b => return .builderBind (← k.toSurface) (← b.toSurface constants)
     | .empty => return .empty
     | .last e => return .last (← e.toSurface constants)
@@ -770,7 +775,29 @@ partial def constantNames : Json → List String
 
 structure ConstantState where
   cache : List (String × Benitoite.Release.Refinement.Surface.Expr) := []
+  values : List (String × Option Benitoite.Release.Refinement.Surface.PatternValues.ConstantValue) := []
   active : List String := []
+
+private def valueTables
+    (cache : List (String × Benitoite.Release.Refinement.Surface.Expr))
+    (values : List (String × Option Benitoite.Release.Refinement.Surface.PatternValues.ConstantValue)) :
+    List (String × Benitoite.Release.Refinement.Surface.Expr) :=
+  cache.map fun (name, expr) =>
+    match expr with
+    | .constE ty _ =>
+        match values.find? (fun row => row.1 == name) with
+        | some (_, some value) =>
+            match Benitoite.Release.Refinement.Surface.PatternValues.valueExpr value with
+            | some inner => (name, .constE ty inner)
+            | none => (name, expr)
+        | _ => (name, expr)
+    | _ => (name, expr)
+
+def ConstantTables.ofExpansion
+    (cache : List (String × Benitoite.Release.Refinement.Surface.Expr))
+    (values : List (String × Option Benitoite.Release.Refinement.Surface.PatternValues.ConstantValue)) :
+    ConstantTables :=
+  { cache := cache, values := valueTables cache values }
 
 /-- 展開中の名前は循環、完成した値は共有する。使用位置の環境を渡さない。 -/
 partial def expandConstant (table : List ConstantEntry) (name : String) :
@@ -782,22 +809,33 @@ partial def expandConstant (table : List ConstantEntry) (name : String) :
   modify fun s => { s with active := name :: s.active }
   for dependency in (constantNames (toJson entry.body)).eraseDups do
     expandConstant table dependency
-  let body ← entry.body.toSurface (← get).cache
-  let value := Benitoite.Release.Refinement.Surface.Expr.constE (← entry.ty.toRelease) body
-  modify fun s => { s with cache := (name, value) :: s.cache, active := s.active.tail }
+  let current ← get
+  let valueTable := valueTables current.cache current.values
+  let valueBody ← entry.body.toSurface { cache := valueTable, values := valueTable }
+  let value := Benitoite.Release.Refinement.Surface.PatternValues.evalConstant
+    Benitoite.Release.Refinement.Surface.PatternValues.defaultFuel
+    Benitoite.Release.Refinement.Surface.PatternValues.maxStringBytes
+    Benitoite.Release.Refinement.Surface.PatternValues.maxStringBudget valueBody
+  let body ← entry.body.toSurface { cache := current.cache, values := valueTable }
+  let ty ← entry.ty.toRelease
+  let bodyValue := Benitoite.Release.Refinement.Surface.Expr.constE ty body
+  modify fun s => { s with cache := (name, bodyValue) :: s.cache, values := (name, value) :: s.values, active := s.active.tail }
 
-def Input.constantCache (input : Input) : Except String (List (String × Benitoite.Release.Refinement.Surface.Expr)) := do
+def Input.constantTables (input : Input) : Except String ConstantTables := do
   if (input.constants.map ConstantEntry.name).eraseDups.length != input.constants.length then
     throw "duplicate constant name"
   let (_, state) ← (input.constants.forM (fun e => expandConstant input.constants e.name)).run {}
-  return state.cache
+  return ConstantTables.ofExpansion state.cache state.values
+
+def Input.constantCache (input : Input) : Except String (List (String × Benitoite.Release.Refinement.Surface.Expr)) := do
+  return (← input.constantTables).cache
 
 /-- 書き出された定数の式から値を計算し、処理系の値と比べる。 -/
 def checkPatternConstants
-    (constants : List (String × Benitoite.Release.Refinement.Surface.Expr))
+    (constants : ConstantTables)
     (rows : List (Expr × String)) : Except String Unit := do
   for (expression, expected) in rows do
-    let surface ← expression.toSurface constants
+    let surface ← expression.toSurface { cache := constants.values, values := constants.values }
     let some actual := Benitoite.Release.Refinement.Surface.PatternValues.constantString? surface
       | throw "constant string value is not computable"
     if actual != expected then
@@ -929,7 +967,7 @@ private def SurfaceDef.validateMethodProofSteps (d : SurfaceDef) : Except String
       unless d.effectiveProofSteps == some n do
         throw "header.proofSteps differs from effectiveProofSteps"
 
-def SurfaceDef.toSurface (d : SurfaceDef) (constants : List (String × Benitoite.Release.Refinement.Surface.Expr) := []) : Except String Benitoite.Release.Refinement.Surface.Def := do
+def SurfaceDef.toSurface (d : SurfaceDef) (constants : ConstantTables := {}) : Except String Benitoite.Release.Refinement.Surface.Def := do
   d.header.validateNoFail
   checkNames d.header.names d.header.params.length
   d.validateMethodProofSteps
@@ -1178,7 +1216,7 @@ private def substEffAt (atoms : List Benitoite.Release.Refinement.Atom) (depth :
 
 /-- 実装メソッドの頭は型クラス宣言から導く。上位辞書は実装ごとの一単位で比較する。 -/
 def desugar (atoms : Eff) (entries : List OperatorEntry) (program : Benitoite.Release.Refinement.Surface.Program)
-    (d : SurfaceDef) (constants : List (String × Benitoite.Release.Refinement.Surface.Expr))
+    (d : SurfaceDef) (constants : ConstantTables)
     (table : List ConstantEntry) : Except String CoreDef := do
   let opPrim := makeOpPrim atoms entries
   let dictCounts := fun n => ((program.ops n).map (·.dictParams.length)).getD 0

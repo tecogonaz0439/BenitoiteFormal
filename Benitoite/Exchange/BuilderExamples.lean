@@ -28,7 +28,7 @@ example : Benitoite.Release.Refinement.Surface.desugarBlock (fun _ _ => none) .o
 
 private def parsedSource : Except String Bool := do
   let block ← decode "{\"builderBind\":{\"kind\":\"string\",\"rest\":{\"seq\":{\"expr\":{\"builderOp\":{\"op\":\"append\",\"index\":0,\"args\":[{\"literal\":{\"value\":{\"string\":{\"value\":\"x\"}}}}],\"kind\":\"string\"}},\"rest\":{\"last\":{\"expr\":{\"builderOp\":{\"op\":\"copy\",\"index\":0,\"args\":[],\"kind\":\"string\"}}}}}}}}"
-  let surface ← block.toSurface []
+  let surface ← block.toSurface {}
   return match surface with
     | .builderBind .string (.seq (.builderOp .append 0 (.cons (.literal (.string "x")) .nil) .string)
         (.last (.builderOp .copy 0 .nil .string))) => true

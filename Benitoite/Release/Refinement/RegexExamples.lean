@@ -233,6 +233,13 @@ private def inclusionCheck (p q : String) (fuel : Nat) : Bool :=
 #guard !Regex.matchesString (Regex.deriv 'a' (pat "(a?){2,3}")) "aaa"
 #guard !Regex.matchesString (Regex.deriv 'b' (pat "(a?){2,3}")) ""
 
+#guard Regex.deriv 'a' (pat "(ab|ac)d") = Regex.normalize (pat "(b|c)d")
+#guard Regex.deriv 'a' (pat "(a|ab)c") = Regex.normalize (pat "(|b)c")
+#guard Regex.deriv 'a' (pat "a*b") = Regex.normalize (pat "a*b")
+#guard Regex.deriv 'a' (pat "a(b|c)") = Regex.normalize (pat "b|c")
+#guard Regex.deriv 'a' (pat "a{2,3}") = Regex.normalize (pat "a{1,2}")
+#guard Regex.deriv 'a' (pat "(ab|a)b") = Regex.normalize (pat "(|b)b")
+
 #guard Regex.matchesString (pat "\\u{0}") (String.singleton nul)
 #guard Regex.matchesString (pat (String.singleton nul)) (String.singleton nul)
 #guard Regex.matchesString (pat ".") (String.singleton nul)

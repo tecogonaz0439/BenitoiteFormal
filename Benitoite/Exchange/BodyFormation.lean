@@ -179,6 +179,157 @@ private def formedLiteral (q : Context) : Benitoite.Exchange.Const → Except St
 abbrev Cache (q : Context) :=
   List (String × ExprOf q)
 
+/-- 定数の共有した本体の表と、参照を値のリテラルに置き換えた表。 -/
+structure FormedTables (q : Context) where
+  cache : Cache q := []
+  values : Cache q := []
+
+/-- `valueExpr` が返す式はリテラルと直接の負号だけなので支持する。 -/
+private theorem valueExpr_support (q : Context)
+    {v : Benitoite.Release.Refinement.Surface.PatternValues.ConstantValue}
+    {e : Benitoite.Release.Refinement.Surface.Expr}
+    (h : Benitoite.Release.Refinement.Surface.PatternValues.valueExpr v = some e) :
+    Benitoite.Release.Refinement.Surface.CheckSource.ExprSupport q.formation q.builtins e := by
+  cases v with
+  | string s =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      simp only [Option.some.injEq] at h
+      cases h
+      trivial
+  | integer n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 9223372036854775807
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        by_cases h2 : -9223372036854775808 ≤ n ∧ n < 0
+        · simp only [dif_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [dif_neg h2] at h
+          cases h
+  | integer8 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 127
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        by_cases h2 : -128 ≤ n ∧ n < 0
+        · simp only [dif_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [dif_neg h2] at h
+          cases h
+  | integer16 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 32767
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        by_cases h2 : -32768 ≤ n ∧ n < 0
+        · simp only [dif_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [dif_neg h2] at h
+          cases h
+  | integer32 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 2147483647
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        by_cases h2 : -2147483648 ≤ n ∧ n < 0
+        · simp only [dif_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [dif_neg h2] at h
+          cases h
+  | byte n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 255
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        cases h
+  | unsignedInteger16 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 65535
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        cases h
+  | unsignedInteger32 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 4294967295
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        cases h
+  | unsignedInteger64 n =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : 0 ≤ n ∧ n ≤ 18446744073709551615
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        cases h
+  | boolean b =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      simp only [Option.some.injEq] at h
+      cases h
+      trivial
+  | character c =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      simp only [Option.some.injEq] at h
+      cases h
+      trivial
+  | decimal coefficient scale =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : scale ≤ 28 ∧ 0 ≤ coefficient ∧ coefficient ≤ 79228162514264337593543950335
+      · simp only [dif_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [dif_neg h1] at h
+        by_cases h2 : scale ≤ 28 ∧ -79228162514264337593543950335 ≤ coefficient ∧ coefficient < 0
+        · simp only [dif_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [dif_neg h2] at h
+          cases h
+  | float64 bits =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : bits < (0x8000000000000000 : UInt64)
+      · simp only [if_pos h1] at h
+        by_cases h2 : (Float.ofBits bits).isFinite
+        · simp only [if_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [if_neg h2] at h
+          cases h
+      · simp only [if_neg h1] at h
+        by_cases h2 : (Float.ofBits (bits ^^^ (0x8000000000000000 : UInt64))).isFinite
+        · simp only [if_pos h2, Option.some.injEq] at h
+          cases h
+          trivial
+        · simp only [if_neg h2] at h
+          cases h
+  | float32 bits =>
+      unfold Benitoite.Release.Refinement.Surface.PatternValues.valueExpr at h
+      by_cases h1 : bits < (0x80000000 : UInt32)
+      · simp only [if_pos h1, Option.some.injEq] at h
+        cases h
+        trivial
+      · simp only [if_neg h1, Option.some.injEq] at h
+        cases h
+        trivial
+
 /-- 支持の証拠付きの表層の本体。 -/
 abbrev BlockOf (q : Context) :=
   {b : Benitoite.Release.Refinement.Surface.Block // BlockSupport q.formation q.builtins b}
@@ -227,7 +378,7 @@ private def packExprs (q : Context) :
     ⟨.cons e.val es.val, e.property, es.property⟩
 
 mutual
-private partial def formedExpr (q : Context) (constants : Cache q) :
+private partial def formedExpr (q : Context) (constants : FormedTables q) :
     Benitoite.Exchange.Expr → Except String (ExprOf q)
   | .local i => pure ⟨.local i, trivial⟩
   | .unit => pure ⟨.unit, trivial⟩
@@ -262,7 +413,7 @@ private partial def formedExpr (q : Context) (constants : Cache q) :
     let e ← formedExpr q constants e
     return ⟨.paren e.val, e.property⟩
   | .constantString inner => do
-    let inner ← formedExpr q constants inner
+    let inner ← formedExpr q { cache := constants.values, values := constants.values } inner
     let some s := Benitoite.Release.Refinement.Surface.PatternValues.constantString? inner.val
       | throw "constant string value is not computable"
     return ⟨.literal (.string s), trivial⟩
@@ -413,7 +564,7 @@ private partial def formedExpr (q : Context) (constants : Cache q) :
     let converters := packExprs q converters
     return ⟨.interpolation ps.val es.val converters.val, ps.property, es.property, converters.property⟩
   | .constName name => do
-    let some e := (constants.find? (fun row => row.1 == name)).map Prod.snd
+    let some e := (constants.cache.find? (fun row => row.1 == name)).map Prod.snd
       | throw s!"missing expanded constant: {name}"
     return e
   | .funName name tys effects rs => do
@@ -489,7 +640,7 @@ private partial def formedExpr (q : Context) (constants : Cache q) :
     return ⟨.listSpread ty.val concat.val before.val spread.val after.val,
       ty.property, concat.property, before.property, spread.property, after.property⟩
 
-private partial def formedExprs (q : Context) (constants : Cache q) :
+private partial def formedExprs (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.Expr → Except String {es : Benitoite.Release.Refinement.Surface.Exprs //
       ExprsSupport q.formation q.builtins es}
   | [] => pure ⟨.nil, trivial⟩
@@ -498,7 +649,7 @@ private partial def formedExprs (q : Context) (constants : Cache q) :
     let es ← formedExprs q constants es
     return ⟨.cons e.val es.val, e.property, es.property⟩
 
-private partial def formedMessage (q : Context) (constants : Cache q) :
+private partial def formedMessage (q : Context) (constants : FormedTables q) :
     Option Benitoite.Exchange.Expr → Except String {e : Option Benitoite.Release.Refinement.Surface.Expr //
       MessageSupport q.formation q.builtins e}
   | none => pure ⟨none, trivial⟩
@@ -506,7 +657,7 @@ private partial def formedMessage (q : Context) (constants : Cache q) :
     let e ← formedExpr q constants e
     return ⟨some e.val, e.property⟩
 
-private partial def formedHoles (q : Context) (constants : Cache q) :
+private partial def formedHoles (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.HoleArg → Except String {es : Benitoite.Release.Refinement.Surface.HoleArgs //
       HolesSupport q.formation q.builtins es}
   | [] => pure ⟨.nil, trivial⟩
@@ -520,7 +671,7 @@ private partial def formedHoles (q : Context) (constants : Cache q) :
     return ⟨.hole label position t.val es.val, t.property, es.property⟩
 
 
-private partial def formedArms (q : Context) (constants : Cache q) :
+private partial def formedArms (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.Arm → Except String {as : Benitoite.Release.Refinement.Surface.Arms //
       ArmsSupport q.formation q.builtins as}
   | [] => pure ⟨.nil, trivial⟩
@@ -543,7 +694,7 @@ private partial def formedArms (q : Context) (constants : Cache q) :
       | some e => exact e.property
     return ⟨.cons alts (guard.map Subtype.val) body.val rest.val, guardSupported, body.property, rest.property⟩
 
-private partial def formedClauses (q : Context) (constants : Cache q) :
+private partial def formedClauses (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.SurfaceClause → Except String {cs : Benitoite.Release.Refinement.Surface.Clauses //
       ClausesSupport q.formation q.builtins cs}
   | [] => pure ⟨.nil, trivial⟩
@@ -556,7 +707,7 @@ private partial def formedClauses (q : Context) (constants : Cache q) :
 
 
 /-- 本体を表層の構文へ変換し、支持の証拠を返す。 -/
-partial def formedBlock (q : Context) (constants : Cache q) :
+partial def formedBlock (q : Context) (constants : FormedTables q) :
     Benitoite.Exchange.Block → Except String (BlockOf q)
   | .empty => pure ⟨.empty, trivial⟩
   | .builderBind k b => do
@@ -600,6 +751,7 @@ end
 
 private structure ConstantState (q : Context) where
   cache : Cache q := []
+  values : Cache q := []
   active : List String := []
 
 private partial def expandConstant (q : Context) (table : List ConstantEntry) (name : String) :
@@ -611,16 +763,32 @@ private partial def expandConstant (q : Context) (table : List ConstantEntry) (n
   modify fun s => {s with active := name :: s.active}
   for dependency in (constantNames (Lean.toJson entry.body)).eraseDups do
     expandConstant q table dependency
-  let body ← formedExpr q (← get).cache entry.body
+  let current ← get
+  let body ← formedExpr q { cache := current.cache, values := current.values } entry.body
+  let valueBody ← formedExpr q { cache := current.values, values := current.values } entry.body
+  let value := Benitoite.Release.Refinement.Surface.PatternValues.evalConstant
+    Benitoite.Release.Refinement.Surface.PatternValues.defaultFuel
+    Benitoite.Release.Refinement.Surface.PatternValues.maxStringBytes
+    Benitoite.Release.Refinement.Surface.PatternValues.maxStringBudget valueBody.val
   let ty ← FormationTypes.formedTy q.formation.atoms entry.ty
   let expr : ExprOf q := ⟨.constE ty.val body.val, ty.property, body.property⟩
-  modify fun s => {s with cache := (name, expr) :: s.cache, active := s.active.tail}
+  let valueEntry : ExprOf q :=
+    match value with
+    | some v =>
+        match hv : Benitoite.Release.Refinement.Surface.PatternValues.valueExpr v with
+        | some inner => ⟨.constE ty.val inner, ty.property, valueExpr_support q hv⟩
+        | none => expr
+    | none => expr
+  modify fun s => {s with cache := (name, expr) :: s.cache, values := (name, valueEntry) :: s.values, active := s.active.tail}
 
-/-- 定数を `Input.constantCache` と同じ順で展開し、支持の証拠付きの表を返す。 -/
-def constantCache (q : Context) (input : Input) : Except String (Cache q) := do
+/-- 定数を `Input.constantCache` と同じ順で展開し、共有の本体の表と値の表を返す。 -/
+def constantTables (q : Context) (input : Input) : Except String (FormedTables q) := do
   if (input.constants.map ConstantEntry.name).eraseDups.length != input.constants.length then
     throw "duplicate constant name"
   let (_, state) ← (input.constants.forM (fun e => expandConstant q input.constants e.name)).run {}
-  return state.cache
+  return { cache := state.cache, values := state.values }
+
+def constantCache (q : Context) (input : Input) : Except String (Cache q) := do
+  return (← constantTables q input).cache
 
 end Benitoite.Exchange.BodyFormation
