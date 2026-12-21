@@ -482,6 +482,8 @@ private def missingCtors : Program := { dataEdge with dataConstructors := fun _ 
 #guard ((Ty.tapp 0 [int]).reflectDataRefs ++ Ty.reflectDataRefs (.ctor (.data "D"))).contains "D"
 
 -- 呼出しの効果引数の失敗の型の篩の中の呼出しも辺になる（`h` は組込みの呼出しの効果引数だけで `f` を参照する）。
+-- この例は呼出しの辺の集め方だけを確かめる構文の例で、型付けに通るプログラムの例ではない（標準の `List.length` は
+-- 型パラメータを一つ持ち、効果パラメータを持たないので、型引数の無い呼出しと効果引数を渡す呼出しは型付けに通らない）。
 private def failEff (useEffect : Bool) : List Eff :=
   if useEffect then [.mk (fun _ => false) [.refined int (.eq (.var 0) (callTerm "f" (.var 0)))]] else []
 private def effectEdge (useEffect : Bool) : Program where

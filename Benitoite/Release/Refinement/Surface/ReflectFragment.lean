@@ -187,8 +187,8 @@ def ReflectEnv.ofProgram (p : Program) (widening : List FunName := []) : Reflect
   tester := p.isReflectTester
   widening f := widening.contains f
 
-/-- 整数の定数の値（定数倍・定数の除数に使う）。全ての幅のリテラルと負のリテラル、括弧と符号の反転で包んだ定数、
-本体がそれらである定数の参照。値はリテラルの観測（`Val.toTerm?`）と同じ数学の整数である。断片の判定
+/-- 整数の定数の値（定数倍・定数の除数に使う）。全ての幅のリテラルと負のリテラル、括弧と整数の符号の反転で包んだ
+定数、型が整数で本体がそれらである定数の参照。符号の反転と定数の参照は、演算子の型・注釈の型が整数のときだけ畳み込む。値はリテラルの観測（`Val.toTerm?`）と同じ数学の整数である。断片の判定
 （`Expr.reflectIntegerConstant`）と、整数の項への写しの定数倍は、どちらもこの関数を読む。 -/
 def Expr.reflectIntegerConstant? : Expr → Option Int
   | .literal (.integer n) => some (Int.ofNat n.val)
@@ -197,8 +197,9 @@ def Expr.reflectIntegerConstant? : Expr → Option Int
       some (Int.ofNat n)
   | .negInt m => some (-Int.ofNat m.val)
   | .negInteger8 n | .negInteger16 n | .negInteger32 n => some (-Int.ofNat n)
-  | .paren e | .constE _ e => e.reflectIntegerConstant?
-  | .neg _ e => e.reflectIntegerConstant?.map (- ·)
+  | .paren e => e.reflectIntegerConstant?
+  | .constE t e => if t.reflectInteger then e.reflectIntegerConstant? else none
+  | .neg t e => if t.reflectInteger then e.reflectIntegerConstant?.map (- ·) else none
   | _ => none
 
 /-- 整数の定数か。 -/
