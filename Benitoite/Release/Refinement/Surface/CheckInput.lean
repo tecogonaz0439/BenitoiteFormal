@@ -2,7 +2,17 @@ import Benitoite.Release.Refinement.Surface.CheckGuide
 import Benitoite.Release.Refinement.Surface.CheckBuiltinSource
 
 /-! 検査器が読む宣言・組み込みの表と、論理の証明書。 -/
-namespace Benitoite.Release.Refinement.Surface.Check
+namespace Benitoite.Release.Refinement.Surface
+
+/-- `decreases` を書かない再帰の `@reflect` の関数について、処理系が既定の規則で選んだ measure（引数の番号と種類）。
+Lean は番号の範囲と引数の型の種類を確かめ、measure の項を自分で作る。非負と減少は停止の証明書で確かめる。 -/
+inductive DefaultMeasureChoice where
+  | integerArg (i : Nat)
+  | listArg (i : Nat)
+  | dataArg (i : Nat)
+  deriving DecidableEq, Repr
+
+namespace Check
 
 structure Input where
   D : Declarations
@@ -39,6 +49,8 @@ structure Input where
   constantStepMultiplier : List Nat → Nat := fun _ => 1
   /-- `.ite`・`.elseIf` の経路ごとの結合の型の案内（設計書 02-05「Connecting refinement obligations to decision」）。 -/
   joinGuides : List Nat → Option Ty := fun _ => none
+  /-- `@reflect` の関数ごとの既定の measure の選択（停止の証明書と同じく処理系から受け取る）。交換はまだ渡さない。 -/
+  reflectMeasures : FunName → Option DefaultMeasureChoice := fun _ => none
 
 def scaleProofSteps (steps multiplier : Nat) : Nat :=
   min (steps * multiplier) 18446744073709551615
@@ -116,4 +128,6 @@ def allChecks : List Bool → Bool
   | [] => true
   | b :: bs => b && allChecks bs
 
-end Benitoite.Release.Refinement.Surface.Check
+end Check
+
+end Benitoite.Release.Refinement.Surface

@@ -3,7 +3,7 @@ import Benitoite.Release.Refinement.Surface.ReflectFragment
 /-!
 # `@reflect` の関数の呼出しの辺と成分
 
-`@reflect` の関数の間の辺（R1）を、表層の宣言から集める。辺は本体の呼出しのほか、篩の中の記号の適用
+`@reflect` の関数の間の、呼出しと篩の依存関係を表す辺を、表層の宣言から集める。辺は本体の呼出しのほか、篩の中の記号の適用
 （`Term.app (.defined f)`）を、引数と結果の型、本体に書いた型（束縛の注釈、`match`・`return` の結果の型、
 リストの要素の型、呼出しと構成子の型引数）、構成・更新する構成子の欄の型、それらに現れる data の欄の型
 （訪問済みの列を持って推移的に辿る）、`decreases` の式から集める。表層の型は別名を展開済みなので、別名は辿らない。
@@ -13,7 +13,9 @@ import Benitoite.Release.Refinement.Surface.ReflectFragment
 実行時の読みは全ての成分）。
 
 辿りは有限の名前の列（関数は `reflectNames`、data は `ReflectUniverse.dataNames`）の上で行い、結果が燃料に
-依らないことを補題にする。どの定義も、まだ型付けにつながない。
+依らないことを補題にする。辿るべき data の名前が名前の列に無ければ辿りは失敗し（`Program.reflectCallsComplete` が偽）、
+宣言の検査が断る。辺と成分は、宣言の検査（`decreases` の式と既定の measure）と、評価の guard と停止の義務の前提の
+作り方が読む。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -80,9 +82,10 @@ instance : Append ReflectUses := ⟨ReflectUses.append⟩
 mutual
   /-- 式の中の呼出し・型・構成子。 -/
   def Expr.reflectUses : Expr → ReflectUses
-    | .funName f ts _ _ => ⟨[f], ts, []⟩
+    | .funName f ts es _ => ⟨[f], ts ++ es.flatMap Eff.fails, []⟩
     | .funDicts f ts _ _ _ ps r _ _ => ⟨[f], ts ++ ps ++ [r], []⟩
-    | .primName _ ts _ _ | .opName _ ts _ | .externalName _ ts => ⟨[], ts, []⟩
+    | .primName _ ts es _ => ⟨[], ts ++ es.flatMap Eff.fails, []⟩
+    | .opName _ ts _ | .externalName _ ts => ⟨[], ts, []⟩
     | .nullCon c ts => ⟨[], ts, [c]⟩
     | .conValue c ts _ ps => ⟨[], ts ++ ps, [c]⟩
     | .constE t e => ⟨[], [t], []⟩ ++ e.reflectUses
@@ -142,17 +145,19 @@ def Program.conFieldTys (p : Program) (c : ConName) : List Ty :=
     | some k => k.args
     | none => []
 
-/-- data の宣言を辿り、欄の型の篩の中の呼出しを集める。`reflectNestedData` と同じく訪問済みの列を持つ。
-`dataNames` に無い名前は辿らない（宣言が無ければ欄も無い。辺が欠けても受理が狭まるだけである）。 -/
+/-- data の宣言を辿り、欄の型の篩の中の呼出しを集める。`reflectNestedData` と同じく訪問済みの列を持つ。辿るべき
+名前が `dataNames` に無ければ `none`（辺を黙って落とさない。辺が欠けると成分が分かれ、自分の成分を呼ぶ `decreases`
+や、除くべき引数の篩を通してしまう）。燃料が尽きても `none` である。 -/
 def Program.reflectDataCalls (p : Program) (U : ReflectUniverse) :
-    Nat → List DataName → List DataName → List FunName
-  | 0, _, _ => []
+    Nat → List DataName → List DataName → Option (List FunName)
+  | 0, _, _ => none
   | fuel + 1, visited, frontier =>
-    let fresh := (frontier.filter (fun d => !visited.contains d && U.dataNames.contains d)).eraseDups
-    if fresh.isEmpty then []
+    let fresh := (frontier.filter (fun d => !visited.contains d)).eraseDups
+    if fresh.isEmpty then some []
+    else if fresh.any (fun d => !U.dataNames.contains d) then none
     else
       let tys := fresh.flatMap p.dataFieldTys
-      Ty.reflectCallsList tys ++ p.reflectDataCalls U fuel (visited ++ fresh) (tys.flatMap Ty.reflectDataRefs)
+      (p.reflectDataCalls U fuel (visited ++ fresh) (tys.flatMap Ty.reflectDataRefs)).map (Ty.reflectCallsList tys ++ ·)
 
 /-- `dataNames` のうち辿っていない名前の数より燃料が多ければ、燃料を一つ増やしても結果は変わらない。 -/
 theorem Program.reflectDataCalls_succ (p : Program) (U : ReflectUniverse) :
@@ -165,12 +170,18 @@ theorem Program.reflectDataCalls_succ (p : Program) (U : ReflectUniverse) :
     split
     · rfl
     · rename_i hne
-      congr 1
-      apply Program.reflectDataCalls_succ p U fuel
-      obtain ⟨x, hx, _, hxp⟩ := reflectFresh_mem hne
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hxp
-      have := reflectUnvisited_lt (U := U.dataNames) hx (by simpa using hxp.2) hxp.1
-      omega
+      split
+      · rfl
+      · rename_i hall
+        congr 1
+        apply Program.reflectDataCalls_succ p U fuel
+        obtain ⟨x, hx, _, hxp⟩ := reflectFresh_mem hne
+        have hxU : x ∈ U.dataNames := by
+          cases hc : U.dataNames.contains x with
+          | true => simpa using hc
+          | false => exact absurd (List.any_eq_true.mpr ⟨x, hx, by simpa using hc⟩) hall
+        have := reflectUnvisited_lt (U := U.dataNames) hx hxU (by simpa using hxp)
+        omega
 
 /-- 集める呼出しは、燃料が `dataNames.length + 1` を超えても変わらない。 -/
 theorem Program.reflectDataCalls_fuel (p : Program) (U : ReflectUniverse) (frontier : List DataName) :
@@ -182,18 +193,27 @@ theorem Program.reflectDataCalls_fuel (p : Program) (U : ReflectUniverse) (front
       (by have := List.length_filter_le (fun d => !([] : List DataName).contains d) U.dataNames; omega)]
     exact Program.reflectDataCalls_fuel p U frontier k
 
-/-- 一つの関数の辺（`@reflect` の関数に限る）。引数と結果の型、本体の型と呼出し、構成・更新する構成子の欄の型、
-それらに現れる data の欄の型（推移的）、`decreases` の式を辿る。表層の型は別名を展開済みなので、別名は辿らない。 -/
-def Program.reflectCalls (p : Program) (U : ReflectUniverse) (d : Def) : List FunName :=
+/-- 一つの関数の辺を集める型: 引数と結果の型、本体と `decreases` の式に書いた型、構成・更新する構成子の欄の型。 -/
+def Program.reflectTys (p : Program) (d : Def) : ReflectUses × List Ty :=
   let body := d.body.reflectUses
   let dec := match d.reflect with
     | some { decreases := some e } => e.reflectUses
     | _ => {}
   let uses := body ++ dec
   let conTys := uses.cons.flatMap p.conFieldTys
-  let tys := d.params ++ [d.ret] ++ uses.tys ++ conTys
+  (uses, d.params ++ [d.ret] ++ uses.tys ++ conTys)
+
+/-- 一つの関数の辺を集める data の辿りが、名前の列の外の data に出会わずに終わるか。 -/
+def Program.reflectCallsComplete (p : Program) (U : ReflectUniverse) (d : Def) : Bool :=
+  (p.reflectDataCalls U (U.dataNames.length + 1) [] ((p.reflectTys d).2.flatMap Ty.reflectDataRefs)).isSome
+
+/-- 一つの関数の辺（`@reflect` の関数に限る）。引数と結果の型、本体の型と呼出し、構成・更新する構成子の欄の型、
+それらに現れる data の欄の型（推移的）、`decreases` の式を辿る。表層の型は別名を展開済みなので、別名は辿らない。
+data の辿りが名前の列の外に出会えば、この関数の宣言は `Program.reflectCallsComplete` で断る。 -/
+def Program.reflectCalls (p : Program) (U : ReflectUniverse) (d : Def) : List FunName :=
+  let (uses, tys) := p.reflectTys d
   let calls := uses.funs ++ Ty.reflectCallsList tys ++
-    p.reflectDataCalls U (U.dataNames.length + 1) [] (tys.flatMap Ty.reflectDataRefs)
+    (p.reflectDataCalls U (U.dataNames.length + 1) [] (tys.flatMap Ty.reflectDataRefs)).getD []
   (calls.filter p.isReflectFun).eraseDups
 
 /-- `decreases` の式が呼ぶ関数。 -/
@@ -422,6 +442,48 @@ private def guardDecl : FunDecl :=
 #guard ((guardProgram true).reflectArgumentConjuncts {} "f" guardDecl).length = 1
 #guard (((guardProgram true).reflectArgumentConjuncts {} "f" guardDecl).flatMap Pred.reflectCalls).isEmpty
 #guard ((guardProgram false).reflectArgumentConjuncts {} "f" guardDecl).length = 2
+
+/-! ### 辺の完全性 -/
+
+/-- data `D` の欄の篩が `g` を呼び、`f` の署名に `D` があり、`g` の `decreases` が `f` を呼ぶ形。 -/
+private def dataEdgeF : Def := decl "d" (.data "D" []) int (.last (.returnE int (lit 0)))
+private def dataEdgeG : Def :=
+  decl "n" (.refined int nonNegative) int (.last (.returnE int (lit 0)))
+    (some { decreases := some (call "f" "d" (.nullCon "D.Make" [])) })
+
+private def dataEdge : Program where
+  defs := fun f => if f = "f" then some dataEdgeF else if f = "g" then some dataEdgeG else none
+  cons := fun c => if c = "D.Make" then some ⟨"D", 0, [.refined int (.eq (.var 0) (callTerm "g" (.var 0)))]⟩ else none
+  dataConstructors := fun d => if d = "D" then ["D.Make"] else []
+  reflectNames := ["f", "g"]
+
+private def withD : ReflectUniverse := { dataNames := ["D"] }
+
+-- 名前の列に `D` が無ければ辿りは失敗する（辺を黙って落とさない）。
+#guard !dataEdge.reflectCallsComplete {} dataEdgeF
+#guard dataEdge.reflectCallsComplete withD dataEdgeF
+-- `D` があれば `f` から `g` への辺が出て、`g` の `decreases` は同じ成分の `f` を呼ぶので断る。
+#guard dataEdge.reflectSameComponent withD "f" "g"
+#guard !dataEdge.reflectDecreasesOk withD "g" dataEdgeG
+
+-- 型構成子 `.ctor (.data "D")` は data の名前を持ち、型の適用の後の名前も同じである。
+#guard Ty.reflectDataRefs (.ctor (.data "D")) = ["D"]
+#guard (rawApply (.ctor (.data "D")) [int]).reflectDataRefs = ["D"]
+#guard ((Ty.tapp 0 [int]).reflectDataRefs ++ Ty.reflectDataRefs (.ctor (.data "D"))).contains "D"
+
+-- 呼出しの効果引数の失敗の型の篩の中の呼出しも辺になる（`h` は組込みの呼出しの効果引数だけで `f` を参照する）。
+private def failEff (useEffect : Bool) : List Eff :=
+  if useEffect then [.mk (fun _ => false) [.refined int (.eq (.var 0) (callTerm "f" (.var 0)))]] else []
+private def effectEdge (useEffect : Bool) : Program where
+  defs := fun f => if f = "f" then some (decl "n" int int (.last (.returnE int (lit 0))))
+    else if f = "h" then some (decl "n" int int (.last (.returnE int
+      (.call (.primName "List.length" [] (failEff useEffect) []) [some "list"] [0] (one (.local 0))))))
+    else none
+  cons := fun _ => none
+  reflectNames := ["f", "h"]
+
+#guard ((effectEdge true).reflectEdges {} "h").contains "f"
+#guard !((effectEdge false).reflectEdges {} "h").contains "f"
 
 end ReflectCallsExamples
 
