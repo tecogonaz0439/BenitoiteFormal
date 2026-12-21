@@ -273,6 +273,11 @@ end
 
 /-! ## 宣言 -/
 
+/-- `@reflect` の宣言の情報。`decreases` は `decreases e` の整数の項 `e` で、関数の引数を値変数として読む（最後の引数
+が番号 0）。書いていなければ `none` で、既定の measure（リストの長さか data の大きさ）を使う。 -/
+structure ReflectDecl where
+  decreases : Option Expr := none
+
 /-- 関数の宣言のシグネチャ。型パラメータの文脈・辞書と値の引数・結果・効果を持ち、引数と結果の型は前の引数を値
 変数として参照できる（最後の引数が番号 0）。`rangeParams` は宣言した範囲パラメータの種類の列（`[range R: path]`）、
 `proofSteps` は `@proofSteps(n)` の指定（正の整数で、トップレベルの関数だけが持つ）であり、篩の証明の検査の上限として
@@ -287,6 +292,8 @@ structure FunDecl where
   dictParams : List (ClassName × Nat) := []
   rangeParams : List Scope.Domain.Kind := []
   proofSteps : Option Nat := none
+  /-- `@reflect` の指定と、その宣言の情報。`@reflect` の無い関数は `none`。 -/
+  reflect : Option ReflectDecl := none
 
 /-- 表層の辞書の型付けが読む、実装の本体を含まないシグネチャ。 -/
 structure ImplSig where
@@ -365,6 +372,8 @@ structure Program where
   testers : FunName → Option ConName := fun _ => none
   externals : List (ExternalKey × ExternalDecl) := []
   dataInfo : DataName → Option DataVarianceDecl := fun _ => none
+  /-- `@reflect` の関数の名前の有限の列（宣言の順）。`defs` の `reflect` が `some` の関数を並べる。 -/
+  reflectNames : List FunName := []
 
 /-- 構築器の局所の文脈。専用位置の種類を値の環境と同じ番号で持つ。 -/
 abbrev BuilderCtx := List (Option BuilderKind)

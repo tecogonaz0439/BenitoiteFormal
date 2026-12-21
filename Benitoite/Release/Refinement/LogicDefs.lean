@@ -14,17 +14,46 @@ soundness」）。定義の表 `LogicDefs` は利用者の関数の節を持ち�
 -/
 namespace Benitoite.Release.Refinement
 
-/-- 定義の節。`guard` は引数の篩と経路の条件と前の腕の除外を含む。 -/
+/-- 定義の節。`guard` は引数の篩と経路の条件と前の腕の除外を含む。`result` はその経路の本体の結果の項である。
+引数は値変数として読む（最後の引数が番号 0）。 -/
 structure LogicClause where
   guard : Pred
   result : Term
 
-/-- 利用者の関数の定義。 -/
+/-- 停止の measure。引数の変数で書いた整数の項（最後の引数が番号 0）か、既定の構造の measure の引数の位置。 -/
+inductive MeasureKind where
+  /-- `decreases e`。`e` の中の呼出しは前の成分の関数だけである。 -/
+  | metric (e : Term)
+  /-- 既定: リストの引数の構造の再帰（長さ）。 -/
+  | listLength (i : Nat)
+  /-- 既定: data の引数の構造の再帰（`dataSize`）。 -/
+  | dataSize (i : Nat)
+
+/-- 停止の義務の記述。本体の同じ成分の関数の呼出しごとに一つで、`callee` の measure が呼出しの引数で 0 以上かつ
+今の関数の measure より小さいことを、`argGuard`（同じ成分の関数を呼ぶ最上位の篩を除く）・経路の条件 `path`・前の
+成分の結果の篩の下で示す。`arguments` は呼出しの引数の項（項に写せない引数は `none`）。義務の証明書は定義の表に
+置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。 -/
+structure MetricObligation where
+  callee : FunName
+  arguments : List (Option Term)
+  path : List Pred
+
+/-- 利用者の関数の定義。`tparams` は型パラメータの数、`params`・`ret` は宣言の型（入れ子の篩を含む）である。
+`argumentRefinements` は引数ごとの最上位の篩、`evalGuard` は評価の guard（同じ成分の関数を呼ぶ最上位の篩を除いた
+`argumentRefinements` の連言）、`component` は強連結成分の番号（前の成分ほど小さい）、`obligations` は停止の義務の
+記述の列である。 -/
 structure LogicDef where
   sig : SymbolSig
+  tparams : Nat
+  params : List Ty
+  ret : Ty
   argumentRefinements : List Pred
+  evalGuard : Pred
   resultRefinement : Pred
   clauses : List LogicClause
+  component : Nat
+  measure : MeasureKind
+  obligations : List MetricObligation
 
 /-- 定義の表。宣言の表と区別する。 -/
 abbrev LogicDefs := List (FunName × LogicDef)
