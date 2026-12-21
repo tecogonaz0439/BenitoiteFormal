@@ -274,7 +274,10 @@ end
 /-! ## 宣言 -/
 
 /-- `@reflect` の宣言の情報。`decreases` は `decreases e` の整数の項 `e` で、関数の引数を値変数として読む（最後の引数
-が番号 0）。書いていなければ `none` で、既定の measure（リストの長さか data の大きさ）を使う。 -/
+が番号 0）。書いていなければ `none` で、既定の measure を使う: 構造の再帰ではリストの長さか data の大きさ、構造の再帰で
+ない整数の再帰では、引数を左から試し、`argGuard` だけで非負を示せ、全ての同じ成分の呼出しで減少を示せる最初の整数の
+引数（定義の表では `MeasureKind.metric (.var i)`）。再帰しない関数の measure は `MeasureKind.metric (.integer 0)` で、
+停止の義務の列は空である。 -/
 structure ReflectDecl where
   decreases : Option Expr := none
 

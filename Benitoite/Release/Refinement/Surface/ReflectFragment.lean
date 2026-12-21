@@ -11,9 +11,14 @@ import Benitoite.Release.Refinement.RefinementNormalForm
   `unobserved` でない。型変数の位置は `Ty.reflectSlot` で `tvar i` に読み、断らない。関数の型の引数（述語の
   パラメータを含む）は sort が `unobserved` なので断る。
 - 本体（`Block.reflectOk`）: 引数と束縛の変数、リテラル、整数の加減と定数倍、定数での `div`・`mod`、比較、
-  `and`・`or`・`not`、`if`・`else if`・`match`、構成子と欄の参照、許した組込みの関数、`@reflect` の関数の呼出し。
-  `return` は末尾の位置だけで許す。`=`・`<>` はスカラーの型だけで許す。照合する値が整数の `match` は受け皿の腕を要る。
-- 引数の篩（`FunDecl.argumentRefinements`）と評価の guard（`FunDecl.evalGuard`）は、全ての引数の範囲の述語にする。
+  `and`・`or`・`not`、`if`・`else if`・`else` の無い `if`・`match`、構成子と欄の参照と record の更新、構成子の判定の
+  関数、許した組込みの関数、`@reflect` の関数の呼出しとパイプ、定数の参照（本体も断片に入ること）。名前は
+  `Program.lookupFun` と同じく通常の定義、欄の参照、構成子の判定の順に引く。`return` は末尾の位置だけで許し、
+  末尾の位置は脱糖（`desugarExpr`）と同じく `return` の子、`if`・`match` の枝、短絡の演算の右辺へ渡す。
+  `=`・`<>` はスカラーの型だけで許す。整数のパターン（入れ子を含む）を持つ `match` とパターンの束縛は、整数を
+  覆わないものとして網羅を確かめる（`Arms.reflectCovered`）。
+- 引数の篩（`FunDecl.argumentRefinements`）と全ての引数の篩の連言（`FunDecl.allArgumentGuard`）は、全ての引数の
+  範囲の述語にする。
 - 入れ子の篩（`Program.hasNestedRefinement`）は、data の宣言を訪問済みの名前の集まりを持って辿る。
 
 潜在効果の原子の判定と data の宣言の辿りは、有限の名前の列（`ReflectUniverse`）の上で行う。
@@ -133,22 +138,46 @@ def reflectPrimNames : List PrimName :=
    "UnsignedInteger32.toInteger.refined"]
 
 /-- 本体の判定が読む宣言。`reflect f` は `f` が `@reflect` の関数か、`accessor f` は `f` が欄の参照か、
-`widening f` は `f` が標準の本体を持つ幅を広げる変換（`UnsignedInteger8.toInteger`）か。 -/
+`tester f` は `f` が構成子の判定の関数か、`widening f` は `f` が標準の本体を持つ幅を広げる変換
+（`UnsignedInteger8.toInteger`）か。 -/
 structure ReflectEnv where
   reflect : FunName → Bool
   accessor : FunName → Bool
+  tester : FunName → Bool := fun _ => false
   widening : FunName → Bool := fun _ => false
+  /-- 構成子 `c` と同じ data の構成子の全て（`c` の宣言が無ければ `none`）。網羅の判定が読む。 -/
+  siblings : ConName → Option (List ConName) := fun _ => none
 
-/-- プログラムから読む。標準の本体を持つ幅を広げる変換の名前は、交換が与える名前の列で渡す。 -/
+/-- `f` が `@reflect` の関数か。`reflectNames` にあり、通常の定義があって、その定義が `reflect` を持つ。 -/
+def Program.isReflectFun (p : Program) (f : FunName) : Bool :=
+  p.reflectNames.contains f && match p.defs f with
+    | some d => d.reflect.isSome
+    | none => false
+
+/-- `f` が欄の参照か。名前の引き方は `Program.lookupFun` と同じく、通常の定義を先に引く。 -/
+def Program.isReflectAccessor (p : Program) (f : FunName) : Bool :=
+  (p.defs f).isNone && (p.accessors f).isSome
+
+/-- `f` が構成子の判定の関数か。通常の定義、欄の参照の後に引く（`Program.lookupFun` と同じ順）。 -/
+def Program.isReflectTester (p : Program) (f : FunName) : Bool :=
+  (p.defs f).isNone && (p.accessors f).isNone && (p.testers f).isSome
+
+/-- プログラムから読む。`widening` には、標準の束縛として検査済みの、本体が幅を広げる変換の精密な名前の呼出しで
+ある関数の名前だけを渡す（任意の名前の列を呼出しの検査を免除する根拠にしない）。 -/
 def ReflectEnv.ofProgram (p : Program) (widening : List FunName := []) : ReflectEnv where
-  reflect f := p.reflectNames.contains f
-  accessor f := (p.accessors f).isSome
+  reflect := p.isReflectFun
+  accessor := p.isReflectAccessor
+  tester := p.isReflectTester
   widening f := widening.contains f
+  siblings c := (p.cons c).map fun k => p.dataConstructors k.data
 
-/-- 整数のリテラル（定数倍・定数の除数に使う）。 -/
+/-- 整数のリテラル（定数倍・定数の除数に使う）。全ての幅のリテラルと負のリテラル、括弧と符号の反転で包んだ定数。 -/
 def Expr.reflectIntegerConstant : Expr → Bool
-  | .literal (.integer _) | .negInt _ => true
-  | .paren e => e.reflectIntegerConstant
+  | .literal (.integer _) | .literal (.integer8 _) | .literal (.integer16 _) | .literal (.integer32 _)
+  | .literal (.byte _) | .literal (.unsignedInteger16 _) | .literal (.unsignedInteger32 _)
+  | .literal (.unsignedInteger64 _) => true
+  | .negInt _ | .negInteger8 _ | .negInteger16 _ | .negInteger32 _ => true
+  | .paren e | .neg _ e => e.reflectIntegerConstant
   | _ => false
 
 /-- 整数の値を照合するパターンか。 -/
@@ -157,25 +186,57 @@ def Pattern.reflectInteger : Pattern → Bool
   | .range lo _ => lo.reflectInteger
   | _ => false
 
-/-- 受け皿のパターン（`_` か変数）。 -/
-def Pattern.reflectCatchAll : Pattern → Bool
-  | .wild | .var => true
-  | _ => false
+mutual
+  /-- パターンが整数を照合する位置を（入れ子を含めて）持つか。 -/
+  def Pattern.reflectHasInteger : Pattern → Bool
+    | .integer _ | .negInt _ => true
+    | .range lo _ => lo.reflectInteger
+    | .list before _ after => Pattern.reflectHasIntegerList before || Pattern.reflectHasIntegerList after
+    | .con _ _ args | .record _ _ _ args => Pattern.reflectHasIntegerList args
+    | _ => false
+  def Pattern.reflectHasIntegerList : List Pattern → Bool
+    | [] => false
+    | q :: qs => q.reflectHasInteger || Pattern.reflectHasIntegerList qs
+end
 
-/-- 分岐の列に整数のパターンがあるか。 -/
+/-- 分岐の列に整数のパターンが（入れ子の位置を含めて）あるか。 -/
 def Arms.reflectIntegerScrutinee : Arms → Bool
   | .nil => false
-  | .cons alts _ _ rest => alts.any (fun a => a.pat.reflectInteger) || rest.reflectIntegerScrutinee
+  | .cons alts _ _ rest => alts.any (fun a => a.pat.reflectHasInteger) || rest.reflectIntegerScrutinee
 
-/-- guard の無い受け皿の腕があるか。 -/
-def Arms.reflectCatchAll : Arms → Bool
-  | .nil => false
-  | .cons alts none _ rest => alts.any (fun a => a.pat.reflectCatchAll) || rest.reflectCatchAll
-  | .cons _ (some _) _ rest => rest.reflectCatchAll
+mutual
+  /-- どの値にも合うパターン（`_`・変数・`()`、構成子が一つだけの data の構成子で、引数がどれも合うもの）。 -/
+  def Pattern.reflectIrrefutable (sib : ConName → Option (List ConName)) : Pattern → Bool
+    | .wild | .var | .unit => true
+    | .con _ c args | .record c _ _ args => sib c == some [c] && Pattern.reflectIrrefutableList sib args
+    | _ => false
+  def Pattern.reflectIrrefutableList (sib : ConName → Option (List ConName)) : List Pattern → Bool
+    | [] => true
+    | q :: qs => q.reflectIrrefutable sib && Pattern.reflectIrrefutableList sib qs
+end
 
-/-- 整数の網羅を数学の整数で判定する。整数のパターンを持つ `match` は受け皿の腕を要る。 -/
-def Arms.reflectCovered (arms : Arms) : Bool :=
-  !arms.reflectIntegerScrutinee || arms.reflectCatchAll
+/-- guard が無く整数のパターンを持たない腕の選択肢のパターン。 -/
+def Arms.reflectPlainPatterns : Arms → List Pattern
+  | .nil => []
+  | .cons alts none _ rest =>
+      (alts.map (·.pat)).filter (fun q => !q.reflectHasInteger) ++ rest.reflectPlainPatterns
+  | .cons _ (some _) _ rest => rest.reflectPlainPatterns
+
+/-- 整数の網羅を数学の整数で判定する（案 A' の下からの近似）。整数のパターン（入れ子の位置を含む）を持つ腕の列は、
+整数のパターンも guard も持たない腕だけで網羅であることを、次のどちらかで確かめる: どの値にも合うパターンがある、
+またはある data の全ての構成子を、引数がどの値にも合う構成子のパターンで覆う。整数のパターンを持たない腕の列は
+整数を調べないので、担い手の値の上の網羅（型付けの網羅の検査。guard のある腕を数えない）が数学の整数の値の上の
+網羅を導き、ここでは確かめない。 -/
+def Arms.reflectCovered (sib : ConName → Option (List ConName)) (arms : Arms) : Bool :=
+  !arms.reflectIntegerScrutinee ||
+    let plains := arms.reflectPlainPatterns
+    let heads := plains.filterMap fun q => match q with
+      | .con _ c args | .record c _ _ args => if Pattern.reflectIrrefutableList sib args then some c else none
+      | _ => none
+    plains.any (Pattern.reflectIrrefutable sib) ||
+      heads.any fun c => match sib c with
+        | some cs => !cs.isEmpty && cs.all heads.contains
+        | none => false
 
 mutual
   /-- 式が断片に入るか。`tail` は関数の末尾の位置か（`return` を許す位置）。 -/
@@ -188,8 +249,13 @@ mutual
     | .nullCon _ _ => true
     | .conCall _ _ es | .record _ _ _ es => es.reflectOk R
     | .list _ es => es.reflectOk R
-    | .call (.funName f _ _ _) _ _ es => (R.reflect f || R.accessor f || R.widening f) && es.reflectOk R
+    | .call (.funName f _ _ _) _ _ es =>
+        (R.reflect f || R.accessor f || R.tester f || R.widening f) && es.reflectOk R
     | .call (.primName b _ _ _) _ _ es => reflectPrimNames.contains b && es.reflectOk R
+    | .pipe l (.funName f _ _ _) => (R.reflect f || R.accessor f || R.tester f || R.widening f) && l.reflectOk R false
+    | .pipe l (.primName b _ _ _) => reflectPrimNames.contains b && l.reflectOk R false
+    | .constE _ body => body.reflectOk R false
+    | .recordUpdate _ _ _ _ base es => base.reflectOk R false && es.reflectOk R
     | .binary op t l r =>
         (match op with
           | .add | .sub => t.reflectInteger
@@ -200,11 +266,12 @@ mutual
         l.reflectOk R false && r.reflectOk R false
     | .neg t e => t.reflectInteger && e.reflectOk R false
     | .not e => e.reflectOk R false
-    | .and l r | .or l r => l.reflectOk R false && r.reflectOk R false
+    | .and l r | .or l r => l.reflectOk R false && r.reflectOk R tail
     | .ite c yes no => c.reflectOk R false && yes.reflectOk R tail && no.reflectOk R tail
+    | .ifOnly c yes => c.reflectOk R false && yes.reflectOk R false
     | .elseIf c yes no => c.reflectOk R false && yes.reflectOk R tail && no.reflectOk R tail
-    | .matchE _ e arms => arms.reflectCovered && e.reflectOk R false && arms.reflectOk R tail
-    | .returnE _ e => tail && e.reflectOk R false
+    | .matchE _ e arms => arms.reflectCovered R.siblings && e.reflectOk R false && arms.reflectOk R tail
+    | .returnE _ e => tail && e.reflectOk R true
     | _ => false
   def Exprs.reflectOk (R : ReflectEnv) : Exprs → Bool
     | .nil => true
@@ -225,8 +292,10 @@ mutual
   def Block.reflectOk (R : ReflectEnv) (tail : Bool) : Block → Bool
     | .empty => true
     | .last e => e.reflectOk R tail
-    | .lastDiscard e | .lastBind _ _ e | .lastPat _ _ _ e => e.reflectOk R false
-    | .bind _ _ e rest | .bindPat _ _ _ e rest => e.reflectOk R false && rest.reflectOk R tail
+    | .lastDiscard e | .lastBind _ _ e => e.reflectOk R false
+    | .lastPat _ q _ e => !q.reflectHasInteger && e.reflectOk R false
+    | .bind _ _ e rest => e.reflectOk R false && rest.reflectOk R tail
+    | .bindPat _ q _ e rest => !q.reflectHasInteger && e.reflectOk R false && rest.reflectOk R tail
     | .discard e rest | .seq e rest => e.reflectOk R false && rest.reflectOk R tail
     | .builderBind _ _ => false
 end
@@ -248,8 +317,9 @@ def FunDecl.argumentRefinements (d : FunDecl) : List Pred :=
   (List.range n).zip d.params |>.map fun (i, a) =>
     Pred.ofConjuncts (a.refinementPredicates.map (predBind (argumentRefinementEnv n i)))
 
-/-- 評価の guard。引数の型の最上位の篩の全ての連言である（担い手の事実は入れない）。 -/
-def FunDecl.evalGuard (d : FunDecl) : Pred :=
+/-- 全ての引数の型の最上位の篩の連言（担い手の事実は入れない）。定義の表の評価の guard（`LogicDef.evalGuard`）は、
+ここから同じ成分の関数を呼ぶ連言の項を除いたものである（`Program.reflectArgumentGuard`）。 -/
+def FunDecl.allArgumentGuard (d : FunDecl) : Pred :=
   Pred.ofConjuncts d.argumentRefinements
 
 /-- data の構成子の欄の型。record は宣言の欄の型（欄の篩と欄どうしの依存を含む）を読む。 -/
@@ -268,7 +338,7 @@ def Program.reflectNestedData (p : Program) (U : ReflectUniverse) :
     Nat → List DataName → List DataName → Bool
   | 0, _, _ => true
   | fuel + 1, visited, frontier =>
-    let fresh := frontier.filter (fun d => !visited.contains d)
+    let fresh := (frontier.filter (fun d => !visited.contains d)).eraseDups
     if fresh.isEmpty then false
     else if fresh.any (fun d => !U.dataNames.contains d) then true
     else
@@ -291,6 +361,14 @@ theorem reflectUnvisited_lt {α : Type} [BEq α] [LawfulBEq α] {U v fresh : Lis
   rw [heq, List.length_filter_lt_length_iff_exists]
   exact ⟨x, List.mem_filter.mpr ⟨hU, by simpa using hv⟩, by simp [hx]⟩
 
+/-- 重複を除いた次に辿る名前の列が空でなければ、その中に元の列の名前で条件を満たすものがある。 -/
+theorem reflectFresh_mem {α : Type} [BEq α] [LawfulBEq α] {l : List α} {q : α → Bool}
+    (h : ¬((l.filter q).eraseDups.isEmpty = true)) :
+    ∃ x, x ∈ (l.filter q).eraseDups ∧ x ∈ l ∧ q x = true := by
+  have hne : (l.filter q).eraseDups ≠ [] := fun he => h (by rw [he]; rfl)
+  obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ hne
+  exact ⟨x, hx, List.mem_filter.mp (List.mem_eraseDups.mp hx)⟩
+
 /-- `dataNames` のうち辿っていない名前の数より燃料が多ければ、燃料を一つ増やしても結果は変わらない。 -/
 theorem Program.reflectNestedData_succ (p : Program) (U : ReflectUniverse) :
     ∀ (fuel : Nat) (visited frontier : List DataName),
@@ -308,13 +386,12 @@ theorem Program.reflectNestedData_succ (p : Program) (U : ReflectUniverse) :
         split
         · rfl
         · apply Program.reflectNestedData_succ p U fuel
-          obtain ⟨x, hxf, hxv⟩ : ∃ x, x ∈ frontier ∧ ¬x ∈ visited := by simpa using hne
-          have hx : x ∈ frontier.filter (fun d => !visited.contains d) :=
-            List.mem_filter.mpr ⟨hxf, by simpa using hxv⟩
+          obtain ⟨x, hx, _, hxp⟩ := reflectFresh_mem hne
           have hxU : x ∈ U.dataNames := by
-            simp at hall
-            exact hall x hxf hxv
-          have := reflectUnvisited_lt (U := U.dataNames) hx hxU (by simpa using hxv)
+            cases hc : U.dataNames.contains x with
+            | true => simpa using hc
+            | false => exact absurd (List.any_eq_true.mpr ⟨x, hx, by simpa using hc⟩) hall
+          have := reflectUnvisited_lt (U := U.dataNames) hx hxU (by simpa using hxp)
           omega
 
 /-- 辿りの結果は、燃料が `dataNames.length + 1` を超えても変わらない（燃料の尽きで決まらない）。 -/
@@ -428,7 +505,7 @@ private def pairDecl : FunDecl :=
     params := [.refined int nonNegative, .refined int (.lt (.var 1) (.var 0))], ret := int, eff := noEff }
 
 example : pairDecl.argumentRefinements = [.le (.integer 0) (.var 1), .lt (.var 1) (.var 0)] := rfl
-example : pairDecl.evalGuard = .and (.le (.integer 0) (.var 1)) (.lt (.var 1) (.var 0)) := rfl
+example : pairDecl.allArgumentGuard = .and (.le (.integer 0) (.var 1)) (.lt (.var 1) (.var 0)) := rfl
 
 -- 幅を狭める変換は断り、広げる変換は受ける。
 #guard !Block.reflectOk R true
@@ -469,6 +546,119 @@ private def signArms (last : Pattern) : Arms :=
     (.last (.returnE int (lit 1))))
 #guard !Block.reflectOk R true
   (.last (.returnE int (.call (.local 0) [none] [0] (one (lit 1)))))
+
+/-! ### 本体の五つの形（パイプ、定数、record の更新、構成子の判定、`else` の無い `if`） -/
+
+private def shapes : Program where
+  defs := fun f =>
+    if f = "sumTo" then some { sumToDecl with body := sumToBody }
+    else if f = "three" then some { threeDecl with body := threeBody }
+    else if f = "get" then some { threeDecl with body := threeBody }
+    else none
+  cons := fun c =>
+    if c = "Pair" then some ⟨"Pair", 0, [int, int]⟩
+    else if c = "Some" then some ⟨"Option", 0, [int]⟩
+    else if c = "None" then some ⟨"Option", 0, []⟩
+    else if c = "Circle" then some ⟨"Shape", 0, [int]⟩
+    else if c = "Square" then some ⟨"Shape", 0, [int]⟩
+    else none
+  dataConstructors := fun d =>
+    if d = "Pair" then ["Pair"] else if d = "Option" then ["Some", "None"]
+    else if d = "Shape" then ["Circle", "Square"] else []
+  accessors := fun f => if f = "Pair.left" ∨ f = "get" then some ("Pair", 0) else none
+  testers := fun f => if f = "Shape.isCircle" ∨ f = "three" then some "Circle" else none
+  reflectNames := ["sumTo"]
+
+private def RS : ReflectEnv := .ofProgram shapes
+private def ret (e : Expr) : Block := .last (.returnE int e)
+private def callOne (f : FunName) (e : Expr) : Expr := .call (.funName f [] []) [some "x"] [0] (one e)
+
+-- パイプ: `@reflect` の関数へは受け、`@reflect` でない関数へは断る。
+#guard Block.reflectOk RS true (ret (.pipe (.local 0) (.funName "sumTo" [] [])))
+#guard !Block.reflectOk RS true (ret (.pipe (.local 0) (.funName "three" [] [])))
+#guard Block.reflectOk RS true (ret (.pipe (.local 0) (.primName "List.length" [] [] [])))
+-- 定数: 本体が断片に入れば受け、`Float` の加算を本体に持てば断る。
+#guard Block.reflectOk RS true (ret (.binary .add int (.local 0) (.constE int (lit 3))))
+#guard !Block.reflectOk RS true
+  (.last (.returnE (.base .float) (.constE (.base .float)
+    (.binary .add (.base .float) (.literal (.float 1.0)) (.literal (.float 2.0))))))
+-- record の更新: 更新の値が断片に入れば受け、変数どうしの積なら断る。
+#guard Block.reflectOk RS true
+  (.last (.returnE (.data "Pair" []) (.recordUpdate "Pair" [] 2 [1] (.local 1) (one (lit 0)))))
+#guard !Block.reflectOk RS true
+  (.last (.returnE (.data "Pair" []) (.recordUpdate "Pair" [] 2 [1] (.local 1)
+    (one (.binary .mul int (.local 0) (.local 0))))))
+-- 構成子の判定の関数は受ける。同名の通常の定義があれば、その定義（`@reflect` でない）を引くので断る。
+#guard Block.reflectOk RS true (ret (callOne "Shape.isCircle" (.local 0)))
+#guard !Block.reflectOk RS true (ret (callOne "three" (.local 0)))
+-- `else` の無い `if`: 中に `return` が無ければ受け、あれば断る。
+#guard Block.reflectOk RS true (.seq (.ifOnly (.local 0) (.last .unit)) (ret (lit 1)))
+#guard !Block.reflectOk RS true (.seq (.ifOnly (.local 0) (ret (lit 0))) (ret (lit 1)))
+
+/-! ### 名前の引き方（通常の定義、欄の参照、構成子の判定の順） -/
+
+-- 欄の参照だけの名前は受け、通常の定義と欄の参照の両方にある名前は通常の定義（`@reflect` でない）なので断る。
+#guard Block.reflectOk RS true (ret (callOne "Pair.left" (.local 0)))
+#guard !Block.reflectOk RS true (ret (callOne "get" (.local 0)))
+-- `reflectNames` にあっても通常の定義が `reflect` を持たなければ `@reflect` の関数ではない。
+#guard !Program.isReflectFun { shapes with reflectNames := ["three"] } "three"
+#guard Program.isReflectFun shapes "sumTo"
+
+/-! ### 整数の定数（全ての幅、負のリテラル、括弧と符号の反転） -/
+
+private def i8 : Ty := .base .integer8
+
+#guard Block.reflectOk RS true (.last (.returnE i8 (.binary .mul i8 (.local 0) (.literal (.integer8 2)))))
+#guard Block.reflectOk RS true (.last (.returnE i8 (.binary .intDiv i8 (.local 0) (.literal (.integer8 2)))))
+#guard Block.reflectOk RS true (.last (.returnE i8 (.binary .mod i8 (.local 0) (.literal (.integer8 2)))))
+#guard Block.reflectOk RS true (.last (.returnE i8 (.binary .mul i8 (.local 0) (.negInteger8 2))))
+#guard Block.reflectOk RS true (ret (.binary .mul int (.local 0) (.neg int (.paren (lit 2)))))
+#guard !Block.reflectOk RS true (ret (.binary .mul int (.local 0) (.neg int (.paren (.local 1)))))
+
+/-! ### 末尾の位置 -/
+
+-- `return if c then return 1 else 2 end if`: `return` の子は末尾の位置である。
+#guard Block.reflectOk RS true (ret (.ite (.local 0) (ret (lit 1)) (.last (lit 2))))
+-- 短絡の演算の右辺は末尾の位置、左辺は末尾でない。
+#guard Block.reflectOk RS true
+  (.last (.returnE (.base .boolean) (.and (.local 0) (.returnE (.base .boolean) (.local 1)))))
+#guard !Block.reflectOk RS true
+  (.last (.returnE (.base .boolean) (.and (.returnE (.base .boolean) (.local 1)) (.local 0))))
+-- 条件の中の `return` は末尾でない。
+#guard !Block.reflectOk RS true (ret (.ite (.returnE (.base .boolean) (.local 0)) (.last (lit 1)) (.last (lit 2))))
+
+/-! ### 整数の網羅（案 A'） -/
+
+private def pInt (n : Nat) (h : n ≤ 9223372036854775807 := by decide) : Pattern := .integer ⟨n, h⟩
+private def vMin : Integer64Value := Integer64Magnitude.negValue ⟨9223372036854775808, by decide⟩
+private def vMax : Integer64Value := Integer64Literal.toValue ⟨9223372036854775807, by decide⟩
+private def vZero : Integer64Value := Integer64Literal.toValue ⟨0, by decide⟩
+private def vMinusOne : Integer64Value := Integer64Magnitude.negValue ⟨1, by decide⟩
+private def arm (q : Pattern) (rest : Arms) (g : Option Expr := none) : Arms := .cons [⟨q, []⟩] g (.last (lit 1)) rest
+private def covered (arms : Arms) : Bool := arms.reflectCovered RS.siblings
+
+-- 受理: `Some(5)`・`Some(_)`・`None`、`Pair(5, _)`・`Pair(_, _)`、最上位の `0`・`_`。
+#guard covered (arm (.con none "Some" [pInt 5]) (arm (.con none "Some" [.wild]) (arm (.con none "None" []) .nil)))
+#guard covered (arm (.con none "Pair" [pInt 5, .wild]) (arm (.con none "Pair" [.wild, .wild]) .nil))
+#guard covered (arm (pInt 0) (arm .wild .nil))
+-- 断る: `Some(MIN..MAX)`・`None`、最上位の `MIN..-1`・`0..MAX`、`Some(_) if c`・`Some(1)`・`None`。
+#guard !covered (arm (.con none "Some" [.range (.integer vMin) (.integer vMax)]) (arm (.con none "None" []) .nil))
+#guard !covered (arm (.range (.integer vMin) (.integer vMinusOne)) (arm (.range (.integer vZero) (.integer vMax)) .nil))
+#guard !covered
+  (arm (.con none "Some" [.wild]) (arm (.con none "Some" [pInt 1]) (arm (.con none "None" []) .nil)) (some (.local 0)))
+-- 整数のパターンの無い腕の列は型付けの網羅の検査に任せる（guard つきの `_` だけの列も型付けが断る）。
+#guard covered (arm .wild .nil (some (.local 0)))
+-- パターンの束縛も同じく扱う: `bind 0..MAX の範囲 <- n` は断り、`bind Pair(a, _) <- p` は受ける。
+#guard !Block.reflectOk RS true
+  (.bindPat .bind (.range (.integer vZero) (.integer vMax)) int (.local 0) (ret (lit 1)))
+#guard Block.reflectOk RS true
+  (.bindPat .bind (.con none "Pair" [.var, .wild]) (.data "Pair" []) (.local 0) (ret (.local 0)))
+
+/-! ### 効果の判定の健全性と、重複する data の名前の辿り -/
+
+example : EffR.reflectPure U noEff = true := rfl
+#guard !trees.hasNestedRefinement treeNames (.map (.data "Tree" []) (.data "Tree" []))
+#guard trees.hasNestedRefinement treeNames (.map (.data "Tree" []) (.data "PosTree" []))
 
 end ReflectFragmentExamples
 

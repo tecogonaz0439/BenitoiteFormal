@@ -22,7 +22,8 @@ structure LogicClause where
 
 /-- 停止の measure。引数の変数で書いた整数の項（最後の引数が番号 0）か、既定の構造の measure の引数の位置。 -/
 inductive MeasureKind where
-  /-- `decreases e`。`e` の中の呼出しは前の成分の関数だけである。 -/
+  /-- `decreases e`（`e` の中の呼出しは前の成分の関数だけである）。既定の整数の measure は引数の変数 `.var i`、
+  再帰しない関数の measure は `.integer 0`（停止の義務の列は空）で表す。 -/
   | metric (e : Term)
   /-- 既定: リストの引数の構造の再帰（長さ）。 -/
   | listLength (i : Nat)
@@ -31,15 +32,17 @@ inductive MeasureKind where
 
 /-- 停止の義務の記述。本体の同じ成分の関数の呼出しごとに一つで、`callee` の measure が呼出しの引数で 0 以上かつ
 今の関数の measure より小さいことを、`argGuard`（同じ成分の関数を呼ぶ最上位の篩を除く）・経路の条件 `path`・前の
-成分の結果の篩の下で示す。`arguments` は呼出しの引数の項（項に写せない引数は `none`）。義務の証明書は定義の表に
-置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。 -/
+成分の結果の篩の下で示す。`arguments` は呼出しの引数の項で、呼ばれる側の宣言の仮引数の順に並べる（項に写せない
+引数は `none` で、その義務は示せないものとし、既定値に置き換えない）。`arguments` と `path` の変数の番号は呼出し元の
+関数の引数の文脈（最後の引数が番号 0）で読む。本体の局所の束縛は、`reflectBody` が項へ代入してから保存する。義務の
+証明書は定義の表に置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。 -/
 structure MetricObligation where
   callee : FunName
   arguments : List (Option Term)
   path : List Pred
 
 /-- 利用者の関数の定義。`tparams` は型パラメータの数、`params`・`ret` は宣言の型（入れ子の篩を含む）である。
-`argumentRefinements` は引数ごとの最上位の篩、`evalGuard` は評価の guard（同じ成分の関数を呼ぶ最上位の篩を除いた
+`argumentRefinements` は引数ごとの最上位の篩、`evalGuard` は評価の guard（同じ成分の関数を呼ぶ最上位の篩の連言の項を、項ごとに除いた
 `argumentRefinements` の連言）、`component` は強連結成分の番号（前の成分ほど小さい）、`obligations` は停止の義務の
 記述の列である。 -/
 structure LogicDef where

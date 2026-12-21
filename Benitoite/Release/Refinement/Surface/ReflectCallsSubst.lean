@@ -1,8 +1,9 @@
 import Benitoite.Release.Refinement.Surface.ReflectCalls
 import Benitoite.Release.Refinement.TypeSubst
+import Benitoite.Release.Refinement.TypeSupport
 
 /-!
-# 型の代入の後の呼出しの包含
+# 型の代入の後の呼出しの包含と、潜在効果の判定の健全性
 
 型の引数を代入した後の型の篩に現れる呼出しは、元の型の呼出しと、代入した型・行の像の呼出しに含まれる。
 等号は成り立たない（代入する型の篩の呼出しが加わる）。`@reflect` の辺は、宣言に書いた型と、呼出しと構成子に
@@ -466,6 +467,23 @@ theorem Ty.reflectCalls_subst (ts : List Ty) (es : List Eff) (a : Ty) :
     ∀ f ∈ (a.subst ts es).reflectCalls,
       f ∈ a.reflectCalls ∨ (∃ t ∈ ts, f ∈ t.reflectCalls) ∨ ∃ e ∈ es, f ∈ EffR.reflectCalls e :=
   Ty.reflectCalls_substAt 0 ts es a
+
+/-! ## 潜在効果の判定の健全性 -/
+
+/-- 原子の全体 `U.atoms` が効果の支持を覆うとき、判定が真なら効果は空である。 -/
+theorem EffR.reflectPure_sound {U : ReflectUniverse} {e : Eff} (hs : e.Support (· ∈ U.atoms))
+    (hp : EffR.reflectPure U e = true) : e = .mk (fun _ => false) [] := by
+  cases e with
+  | mk as fs =>
+    simp only [EffR.reflectPure, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
+      List.isEmpty_iff] at hp
+    obtain ⟨hall, rfl⟩ := hp
+    have hsupp : ∀ x, as x = true → x ∈ U.atoms := hs.1
+    congr 1
+    funext x
+    cases hx : as x with
+    | false => rfl
+    | true => have := hall x (hsupp x hx); rw [hx] at this; cases this
 
 namespace Surface
 

@@ -148,7 +148,7 @@ def Program.reflectDataCalls (p : Program) (U : ReflectUniverse) :
     Nat → List DataName → List DataName → List FunName
   | 0, _, _ => []
   | fuel + 1, visited, frontier =>
-    let fresh := frontier.filter (fun d => !visited.contains d && U.dataNames.contains d)
+    let fresh := (frontier.filter (fun d => !visited.contains d && U.dataNames.contains d)).eraseDups
     if fresh.isEmpty then []
     else
       let tys := fresh.flatMap p.dataFieldTys
@@ -167,10 +167,9 @@ theorem Program.reflectDataCalls_succ (p : Program) (U : ReflectUniverse) :
     · rename_i hne
       congr 1
       apply Program.reflectDataCalls_succ p U fuel
-      obtain ⟨x, hxf, hxv, hxn⟩ : ∃ x, x ∈ frontier ∧ ¬x ∈ visited ∧ x ∈ U.dataNames := by simpa using hne
-      have hx : x ∈ frontier.filter (fun d => !visited.contains d && U.dataNames.contains d) :=
-        List.mem_filter.mpr ⟨hxf, by simp [hxv, hxn]⟩
-      have := reflectUnvisited_lt (U := U.dataNames) hx hxn (by simpa using hxv)
+      obtain ⟨x, hx, _, hxp⟩ := reflectFresh_mem hne
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hxp
+      have := reflectUnvisited_lt (U := U.dataNames) hx (by simpa using hxp.2) hxp.1
       omega
 
 /-- 集める呼出しは、燃料が `dataNames.length + 1` を超えても変わらない。 -/
@@ -195,7 +194,7 @@ def Program.reflectCalls (p : Program) (U : ReflectUniverse) (d : Def) : List Fu
   let tys := d.params ++ [d.ret] ++ uses.tys ++ conTys
   let calls := uses.funs ++ Ty.reflectCallsList tys ++
     p.reflectDataCalls U (U.dataNames.length + 1) [] (tys.flatMap Ty.reflectDataRefs)
-  (calls.filter p.reflectNames.contains).eraseDups
+  (calls.filter p.isReflectFun).eraseDups
 
 /-- `decreases` の式が呼ぶ関数。 -/
 def Def.decreasesCalls (d : Def) : List FunName :=
@@ -208,7 +207,7 @@ def reflectReach (names : List FunName) (edges : FunName → List FunName) :
     Nat → List FunName → List FunName → List FunName
   | 0, visited, _ => visited
   | fuel + 1, visited, frontier =>
-    let fresh := frontier.filter (fun f => !visited.contains f && names.contains f)
+    let fresh := (frontier.filter (fun f => !visited.contains f && names.contains f)).eraseDups
     if fresh.isEmpty then visited
     else reflectReach names edges fuel (visited ++ fresh) (fresh.flatMap edges)
 
@@ -224,10 +223,9 @@ theorem reflectReach_succ (names : List FunName) (edges : FunName → List FunNa
     · rfl
     · rename_i hne
       apply reflectReach_succ names edges fuel
-      obtain ⟨x, hxf, hxv, hxn⟩ : ∃ x, x ∈ frontier ∧ ¬x ∈ visited ∧ x ∈ names := by simpa using hne
-      have hx : x ∈ frontier.filter (fun f => !visited.contains f && names.contains f) :=
-        List.mem_filter.mpr ⟨hxf, by simp [hxv, hxn]⟩
-      have := reflectUnvisited_lt (U := names) hx hxn (by simpa using hxv)
+      obtain ⟨x, hx, _, hxp⟩ := reflectFresh_mem hne
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hxp
+      have := reflectUnvisited_lt (U := names) hx (by simpa using hxp.2) hxp.1
       omega
 
 /-- 届く関数は、燃料が `names.length + 1` を超えても変わらない。 -/
@@ -277,6 +275,21 @@ def Program.reflectComponent (p : Program) (U : ReflectUniverse) (f : FunName) :
 /-- `decreases` の式が同じ成分の関数を呼ばない。 -/
 def Program.reflectDecreasesOk (p : Program) (U : ReflectUniverse) (f : FunName) (d : Def) : Bool :=
   d.decreasesCalls.all fun g => !p.reflectSameComponent U f g
+
+/-! ## 評価の guard と停止の義務の前提 -/
+
+/-- 引数の型の最上位の篩の連言の項のうち、`f` と同じ成分の関数を呼ばないもの（全ての引数の範囲へ写した列）。
+除くのは連言の項ごとである（`0 <= v and 0 <= g(n: v)` で `g` が同じ成分なら、後の項だけを除く）。定義の表の評価の
+guard（`LogicDef.evalGuard`）と、停止の義務の前提の `argGuard` は、この同じ列の連言である。 -/
+def Program.reflectArgumentConjuncts (p : Program) (U : ReflectUniverse) (f : FunName) (d : FunDecl) : List Pred :=
+  let n := d.params.length
+  (List.range n).zip d.params |>.flatMap fun (i, a) =>
+    (a.refinementPredicates.filter fun q => q.reflectCalls.all fun g => !p.reflectSameComponent U f g).map
+      (predBind (argumentRefinementEnv n i))
+
+/-- 定義の表の評価の guard。 -/
+def Program.reflectArgumentGuard (p : Program) (U : ReflectUniverse) (f : FunName) (d : FunDecl) : Pred :=
+  Pred.ofConjuncts (p.reflectArgumentConjuncts U f d)
 
 /-! ## `unfold` してよい範囲（目的ごと） -/
 
@@ -389,6 +402,26 @@ private def q49 : Program where
 #guard !q49.reflectSameComponent {} "g" "f"
 #guard (q49.reflectComponents {}).length = 2
 #guard q49.reflectDecreasesOk {} "g" (decl "n" int int .empty (some { decreases := some (.local 0) }))
+
+/-- 評価の guard は、同じ成分の関数を呼ぶ連言の項だけを除く（`f(n: Integer{v | 0 <= v and 0 <= g(n: v)})`）。 -/
+private def guardPred : Pred := .and nonNegative (.le (.integer 0) (callTerm "g" (.var 0)))
+
+private def guardProgram (gCallsF : Bool) : Program where
+  defs := fun f =>
+    if f = "f" then some (decl "n" (.refined int guardPred) int (.last (.returnE int (lit 0))))
+    else if f = "g" then some (decl "n" int int
+      (.last (.returnE int (if gCallsF then call "f" "n" (.local 0) else lit 0))))
+    else none
+  cons := fun _ => none
+  reflectNames := ["f", "g"]
+
+private def guardDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["n"], params := [.refined int guardPred], ret := int, eff := noEff }
+
+-- `g` が `f` を呼ぶ（同じ成分）なら後の項だけを除き、呼ばないなら両方の項を残す。
+#guard ((guardProgram true).reflectArgumentConjuncts {} "f" guardDecl).length = 1
+#guard (((guardProgram true).reflectArgumentConjuncts {} "f" guardDecl).flatMap Pred.reflectCalls).isEmpty
+#guard ((guardProgram false).reflectArgumentConjuncts {} "f" guardDecl).length = 2
 
 end ReflectCallsExamples
 
