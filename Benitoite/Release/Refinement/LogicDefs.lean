@@ -36,7 +36,9 @@ inductive MeasureKind where
 引数は `none` で、その義務は示せないものとし、既定値に置き換えない）。`arguments` と `path` の変数の番号は呼出し元の
 関数の引数の文脈（最後の引数が番号 0）で読む。本体の局所の束縛は、`reflectBody` が項へ代入してから保存する。義務の
 証明書は定義の表に置かず、`TerminationEvidence` が義務の列と番号で対応させて持つ。`typeArgs` は呼出しの型引数で、
-多相の呼ばれる側の measure を呼出しの位置で具体化するために持つ。 -/
+多相の呼ばれる側の measure を呼出しの位置で具体化するために持つ。`typeArgs` は呼出しの位置の文脈の型のまま持ち
+（篩の中の値変数は、`arguments`・`path` と違い、束縛を代入する前の局所を指しうる）、measure の具体化では篩を消した型
+だけを読む（measure は整数の項で、型引数は sort の位置だけに効く）。 -/
 structure MetricObligation where
   callee : FunName
   arguments : List (Option Term)

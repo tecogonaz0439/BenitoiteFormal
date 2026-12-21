@@ -59,6 +59,29 @@ mutual
     | .cons a as => (a.inst ts).bind fun a' => (ErasedTyList.inst ts as).map (.cons a')
 end
 
+mutual
+  /-- 型に現れる型変数（`tvar i`・`tapp i _`）の番号が全て `nt` より小さいか（篩の述語は型変数を持たない）。 -/
+  def Ty.reflectTVarsLt (nt : Nat) : Ty → Bool
+    | .base _ | .bytes | .ctor _ | .pathBases | .scopePattern _ | .opaque _ _ | .scoped _ _ _ => true
+    | .data _ as | .external _ as => Ty.reflectTVarsLtList nt as
+    | .list a | .reference a | .lazy a | .set a | .dict _ a => a.reflectTVarsLt nt
+    | .fn _ ps r e => Ty.reflectTVarsLtList nt ps && (r.reflectTVarsLt nt && EffR.reflectTVarsLt nt e)
+    | .tvar i => decide (i < nt)
+    | .cont b t e => b.reflectTVarsLt nt && (t.reflectTVarsLt nt && EffR.reflectTVarsLt nt e)
+    | .map a b => a.reflectTVarsLt nt && b.reflectTVarsLt nt
+    | .tapp i as => decide (i < nt) && Ty.reflectTVarsLtList nt as
+    | .refined a _ => a.reflectTVarsLt nt
+    | .dependentFn t => Tel.reflectTVarsLt nt t
+  def Tel.reflectTVarsLt (nt : Nat) : Tel → Bool
+    | .done r e => r.reflectTVarsLt nt && EffR.reflectTVarsLt nt e
+    | .param _ a t => a.reflectTVarsLt nt && Tel.reflectTVarsLt nt t
+  def Ty.reflectTVarsLtList (nt : Nat) : List Ty → Bool
+    | [] => true
+    | a :: as => a.reflectTVarsLt nt && Ty.reflectTVarsLtList nt as
+  def EffR.reflectTVarsLt (nt : Nat) : EffR → Bool
+    | .mk _ fs => Ty.reflectTVarsLtList nt fs
+end
+
 /-- 定数の項の sort。 -/
 def Term.reflectConstSort? : Term → Option «Sort»
   | .integer _ => some .integer
@@ -106,18 +129,6 @@ def reflectMeasurePrim : PrimName → Option Measure
   | "Character.toInteger" => some .characterCode
   | _ => none
 
-/-- 呼出しの引数を、仮引数の順の列に並べる（`positions` は書いた順の引数の仮引数の位置）。位置の数と引数の数がどちらも
-`n` で、全ての仮引数の位置が埋まるときだけ並べる（重複した位置、範囲の外の位置、余りの引数があれば `none`）。 -/
-def reflectArgsInOrder {α : Type} (n : Nat) (positions : List Nat) (args : List α) : Option (List α) :=
-  if positions.length == n && args.length == n then
-    (List.range n).mapM fun j => (positions.idxOf? j).bind (args[·]?)
-  else none
-
-/-- 表層の式の列を列にする。 -/
-def Exprs.reflectList : Exprs → List Expr
-  | .nil => []
-  | .cons e es => e :: es.reflectList
-
 /-- 本体が幅を広げる変換である標準の関数の束縛の名前。処理系は `UnsignedInteger8.toInteger(x)` を標準の関数の束縛
 （`fn:n`）の呼出しとして出し、交換はそれを本体の鍵（正規名）の呼出しに写す。この名前の本体は核の本体の表
 （`StandardStatic.coreFunctions`）が持ち、その本体は `Byte.toInteger.refined` の組込みを呼ぶだけである
@@ -143,13 +154,18 @@ structure ReflectCallSig where
 - `sigOf`: `@reflect` の関数の宣言の型。
 - `conOf`: 構成子の data の名前、型パラメータの数、欄の型（宣言の順）。
 - `accessorOf`: 欄の参照の関数の欄の参照、data の名前、型パラメータの数、欄の型。
-- `widening`: 幅を広げる変換の名前（`ReflectEnv.widening`）。 -/
+- `widening`: 幅を広げる変換の名前（`ReflectEnv.widening`）。
+- `ntys`: 呼出し元の関数の型パラメータの数。式に書いた型引数と型の注釈の型変数の番号は、これより小さい。 -/
 structure ReflectTermEnv where
   locals : List (Term × Ty)
   sigOf : FunName → Option ReflectCallSig
   conOf : ConName → Option (DataName × Nat × List Ty) := fun _ => none
   accessorOf : FunName → Option (FieldRef × DataName × Nat × Ty) := fun _ => none
   widening : FunName → Bool := fun _ => false
+  ntys : Nat := 0
+
+/-- 式に書いた型（型引数・注釈）の型変数が、呼出し元の型パラメータの範囲にあるか。 -/
+def ReflectTermEnv.tysScoped (E : ReflectTermEnv) (ts : List Ty) : Bool := Ty.reflectTVarsLtList E.ntys ts
 
 /-- 引数の型（左から）の局所の列。番号 `i` は `n-1-i` 番目の引数の変数 `.var i`。 -/
 def ReflectTermEnv.paramLocals (params : List Ty) : List (Term × Ty) :=
@@ -175,7 +191,7 @@ def reflectInstSig (args : List ErasedTy) (res : ErasedTy) : SymbolSig :=
 def ReflectTermEnv.call? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (positions : List Nat)
     (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
   (E.sigOf f).bind fun sig =>
-    if ts.length == sig.ntys then
+    if ts.length == sig.ntys && E.tysScoped ts then
       let es := ts.map Ty.erase
       (reflectArgsInOrder sig.params.length positions xs).bind fun ordered =>
       (sig.params.mapM fun (a : Ty) => a.erase.inst es).bind fun want =>
@@ -190,7 +206,7 @@ def ReflectTermEnv.call? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (posi
 def ReflectTermEnv.con? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (xs : List (Term × ErasedTy)) :
     Option (Term × ErasedTy) :=
   (E.conOf c).bind fun (d, n, fields) =>
-    if ts.length == n then
+    if ts.length == n && E.tysScoped ts then
       let es := ts.map Ty.erase
       (fields.mapM fun (a : Ty) => a.erase.inst es).bind fun want =>
         if xs.map Prod.snd == want then
@@ -199,18 +215,36 @@ def ReflectTermEnv.con? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (xs : 
     else none
 
 /-- 欄の参照の関数 `f` の呼出し（引数は受け手ちょうど一つで位置 `0`）。受け手の型が data の型引数で具体化した型と
-等しく、欄の型が観測を持つこと。 -/
+等しく、具体化した欄の型の sort の位置が固定の sort であること。項の欄の参照の結果の sort（`FieldRef.result`）は、
+具体化した欄の型の sort にする。具体化した後も型変数の欄と、観測を持たない欄は写さない（整数を代わりに置かない）。 -/
 def ReflectTermEnv.accessor? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (positions : List Nat)
     (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
   match E.accessorOf f, positions, xs with
   | some (r, d, n, fty), [0], [x] =>
-    if ts.length == n then
+    if ts.length == n && E.tysScoped ts then
       let es := ts.map Ty.erase
       if x.2 == .data d (.ofList es) then
-        (fty.erase.inst es).bind fun res => if res == .other then none else some (.field r x.1, res)
+        (fty.erase.inst es).bind fun res => match res.reflectSlot with
+          | .fixed so => some (.field { r with result := so } x.1, res)
+          | _ => none
       else none
     else none
   | _, _, _ => none
+
+/-- record の更新（書いた欄は新しい値、書かない欄は元の値の欄の参照。欄は宣言の順）。`n` は欄の数、`positions` は
+書いた欄の位置、`b` は元の値（型が具体化した data の型であること）。書かない欄の参照の sort は、具体化した欄の型の
+sort で、固定の sort でなければ写さない。結果は構成子の構成（`con?`）。 -/
+def ReflectTermEnv.recordUpdate? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (n : Nat) (positions : List Nat)
+    (b : Term × ErasedTy) (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
+  (E.conOf c).bind fun (d, _, fields) =>
+    let es := ts.map Ty.erase
+    if fields.length != n || b.2 != .data d (.ofList es) then none else
+    (((List.range n).zip fields).mapM fun ((k, fty) : Nat × Ty) =>
+      match positions.idxOf? k with
+      | some j => xs[j]?
+      | none => (fty.erase.inst es).bind fun (a : ErasedTy) => match a.reflectSlot with
+        | .fixed so => some (.field ⟨d, c, k, so⟩ b.1, a)
+        | _ => none).bind (E.con? c ts)
 
 /-- 幅を広げる変換の名前の組込み（数学の整数の読みでは引数そのもの）。 -/
 def reflectWideningPrims : List PrimName :=
@@ -240,6 +274,53 @@ def reflectMeasureTerm? (b : PrimName) (ts : List Ty) (positions : List Nat) (xs
       | _, _ => none
     if want == some x.2 then some (.measure m x.1, reflectIntTy) else none
   | _, _, _ => none
+
+/-- 組込みの呼出しの項（`decreases` と本体で共有する）。`positions`・`xs` は書いた順の引数の位置と項、`srcs` は書いた順の
+引数の元の式である。型引数の型変数は呼出し元の型パラメータの範囲にあること（`tysScoped`）。
+- 幅を広げる変換（`reflectWideningPrims`）: 型引数が空で、項は引数の項そのもの。
+- 長さ・大きさの measure（`reflectMeasureTerm?`）。
+- `String.matches(text, pattern)`: 型引数が空で、二つの引数が文字列、パターンの元の式が定数の式（`reflectPrimArgsOk`。
+  写した後の項がリテラルかで決めない）。項は真偽値の `regexMatchTerm text pattern`。
+- `String.isPattern(pattern)`: 型引数が空で、引数が文字列。項は真偽値の `regexPatternTerm pattern`。
+`String.charactersIn` は述語になるので、本体の写しの `reflectCharactersIn?` が扱う（項は作らない）。 -/
+def ReflectTermEnv.primCall? (E : ReflectTermEnv) (b : PrimName) (ts : List Ty) (positions : List Nat) (srcs : List Expr)
+    (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
+  if !E.tysScoped ts then none
+  else if reflectWideningPrims.contains b then
+    if ts.isEmpty then reflectWidenTerm? positions xs else none
+  else if b == "String.matches" then
+    if ts.isEmpty && reflectPrimArgsOk b positions srcs then
+      match reflectArgsInOrder 2 positions xs with
+      | some [t, p] => if t.2 == .sort .string && p.2 == .sort .string then
+          some (regexMatchTerm t.1 p.1, .sort .boolean) else none
+      | _ => none
+    else none
+  else if b == "String.isPattern" then
+    match ts, positions, xs with
+    | [], [0], [p] => if p.2 == .sort .string then some (regexPatternTerm p.1, .sort .boolean) else none
+    | _, _, _ => none
+  else reflectMeasureTerm? b ts positions xs
+
+/-- `String.charactersIn(text, minimum, maximum)` の述語（本体の写しが使う）。型引数が空で、`text` が文字列、二つの端の
+元の式が文字のリテラル（括弧で包んだ形を含む。`reflectPrimArgsOk`）であること。述語は `Pred.charactersIn text lo hi`。 -/
+def reflectCharactersIn? (ts : List Ty) (positions : List Nat) (srcs : List Expr) (xs : List (Term × ErasedTy)) :
+    Option Pred :=
+  if !ts.isEmpty then none else
+  match reflectArgsInOrder 3 positions xs, reflectArgsInOrder 3 positions srcs with
+  | some [t, _, _], some [_, lo, hi] =>
+    match lo.reflectCharLiteral?, hi.reflectCharLiteral? with
+    | some l, some h => if t.2 == .sort .string then some (.charactersIn t.1 l h) else none
+    | _, _ => none
+  | _, _ => none
+
+/-- 名前の呼出しの項（`decreases` と本体で共有する）: `@reflect` の関数の呼出し、欄の参照、幅を広げる変換の順に試す。 -/
+def ReflectTermEnv.funCall? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (positions : List Nat)
+    (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
+  match E.call? f ts positions xs with
+  | some x => some x
+  | none => match E.accessor? f ts positions xs with
+    | some x => some x
+    | none => if E.widening f && ts.isEmpty then reflectWidenTerm? positions xs else none
 
 /-- 整数の項二つ。 -/
 private def reflectBothInt (x y : Term × ErasedTy) : Bool := x.2 == reflectIntTy && y.2 == reflectIntTy
@@ -271,7 +352,7 @@ mutual
     | .negDecimal n k => ((Expr.negDecimal n k).valueOf?.bind Val.toTerm?).bind reflectConstTerm
     | .unit => some (.unitValue, .sort .unit)
     | .paren e => e.reflectTerm? E
-    | .constE t body => (body.reflectTerm? E).bind fun x => if x.2 == t.erase then some x else none
+    | .constE t body => (body.reflectTerm? E).bind fun x => if x.2 == t.erase && E.tysScoped [t] then some x else none
     | .neg t e =>
       if !t.reflectInteger then none
       else match e.reflectIntegerConstant? with
@@ -311,24 +392,14 @@ mutual
             else none
         | none => none
     | .call (.primName b ts _ _) _ positions args => (args.reflectTerms? E).bind fun xs =>
-      if reflectWideningPrims.contains b then reflectWidenTerm? positions xs
-      else reflectMeasureTerm? b ts positions xs
-    | .call (.funName f ts _ _) _ positions args => (args.reflectTerms? E).bind fun xs =>
-      match E.call? f ts positions xs with
-      | some x => some x
-      | none => match E.accessor? f ts positions xs with
-        | some x => some x
-        | none => if E.widening f && ts.isEmpty then reflectWidenTerm? positions xs else none
-    | .pipe l (.funName f ts _ _) => (l.reflectTerm? E).bind fun x =>
-      match E.call? f ts [0] [x] with
-      | some y => some y
-      | none => match E.accessor? f ts [0] [x] with
-        | some y => some y
-        | none => if E.widening f && ts.isEmpty then reflectWidenTerm? [0] [x] else none
-    | .pipe l (.primName b ts _ _) => (l.reflectTerm? E).bind fun x =>
-      if reflectWideningPrims.contains b then reflectWidenTerm? [0] [x] else reflectMeasureTerm? b ts [0] [x]
+      E.primCall? b ts positions args.reflectList xs
+    | .call (.funName f ts _ _) _ positions args => (args.reflectTerms? E).bind fun xs => E.funCall? f ts positions xs
+    | .pipe l (.funName f ts _ _) => (l.reflectTerm? E).bind fun x => E.funCall? f ts [0] [x]
+    | .pipe l (.primName b ts _ _) => (l.reflectTerm? E).bind fun x => E.primCall? b ts [0] [l] [x]
     | .pipe l (.call (.funName f ts _ _) _ positions args) => (l.reflectTerm? E).bind fun x =>
-      (args.reflectTerms? E).bind fun xs => E.call? f ts (0 :: positions) (x :: xs)
+      (args.reflectTerms? E).bind fun xs => E.funCall? f ts (0 :: positions) (x :: xs)
+    | .pipe l (.call (.primName b ts _ _) _ positions args) => (l.reflectTerm? E).bind fun x =>
+      (args.reflectTerms? E).bind fun xs => E.primCall? b ts (0 :: positions) (l :: args.reflectList) (x :: xs)
     | .pipe l (.conCall c ts args) => (l.reflectTerm? E).bind fun x =>
       (args.reflectTerms? E).bind fun xs => E.con? c ts (x :: xs)
     | .pipe l (.conValue c ts _ _) => (l.reflectTerm? E).bind fun x => E.con? c ts [x]
@@ -338,7 +409,10 @@ mutual
       (E.conOf c).bind fun (_, _, fields) =>
         (reflectArgsInOrder fields.length positions xs).bind fun ordered => E.con? c ts ordered
     | .list a es => (es.reflectTerms? E).bind fun xs =>
-      if xs.all (·.2 == a.erase) then some (.listValue (xs.map fun x => some x.1), .list a.erase) else none
+      if xs.all (·.2 == a.erase) && E.tysScoped [a] then some (.listValue (xs.map fun x => some x.1), .list a.erase)
+      else none
+    | .recordUpdate c ts n positions base args => (base.reflectTerm? E).bind fun b =>
+      (args.reflectTerms? E).bind fun xs => E.recordUpdate? c ts n positions b xs
     | _ => none
   def Exprs.reflectTerms? (E : ReflectTermEnv) : Exprs → Option (List (Term × ErasedTy))
     | .nil => some []
@@ -380,7 +454,7 @@ def Program.reflectTermDecls (p : Program) (locals : List (Term × Ty)) : Reflec
 
 /-- 定義 `d` の引数の文脈で、式を論理の項へ写す環境。 -/
 def Program.reflectTermEnv (p : Program) (d : Def) : ReflectTermEnv :=
-  p.reflectTermDecls (ReflectTermEnv.paramLocals d.params)
+  { p.reflectTermDecls (ReflectTermEnv.paramLocals d.params) with ntys := d.tparams.length }
 
 /-- `decreases e` の式の measure の項。式を論理の項へ写し、その型が整数のときだけ受ける（リストの引数を書いた
 `decreases xs` は断り、`List.length` などの組込みに渡した形だけを受ける。既定の measure に置き換えない）。さらに、

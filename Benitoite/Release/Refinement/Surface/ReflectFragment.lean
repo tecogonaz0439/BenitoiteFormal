@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.Surface.Basic
 import Benitoite.Release.Refinement.Surface.Syntax
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.RefinementNormalForm
+import Benitoite.Release.Refinement.Surface.PatternValuesCore
 
 /-!
 # `@reflect` の宣言の断片の判定
@@ -208,6 +209,43 @@ def Expr.reflectIntegerConstant (e : Expr) : Bool := e.reflectIntegerConstant?.i
 theorem Expr.reflectIntegerConstant_eq_isSome (e : Expr) :
     e.reflectIntegerConstant = e.reflectIntegerConstant?.isSome := rfl
 
+/-- 呼出しの引数を、仮引数の順の列に並べる（`positions` は書いた順の引数の仮引数の位置）。位置の数と引数の数がどちらも
+`n` で、全ての仮引数の位置が埋まるときだけ並べる（重複した位置、範囲の外の位置、余りの引数があれば `none`）。 -/
+def reflectArgsInOrder {α : Type} (n : Nat) (positions : List Nat) (args : List α) : Option (List α) :=
+  if positions.length == n && args.length == n then
+    (List.range n).mapM fun j => (positions.idxOf? j).bind (args[·]?)
+  else none
+
+/-- 表層の式の列を列にする。 -/
+def Exprs.reflectList : Exprs → List Expr
+  | .nil => []
+  | .cons e es => e :: es.reflectList
+
+/-- 括弧を外す（篩の中の条件の写しと同じく、括弧は区別しない）。 -/
+def Expr.reflectStripParens : Expr → Expr
+  | .paren e => e.reflectStripParens
+  | e => e
+
+/-- 文字のリテラル（括弧で包んだ形を含む）の文字。 -/
+def Expr.reflectCharLiteral? (e : Expr) : Option Char :=
+  match e.reflectStripParens with
+  | .literal (.character c) => some c
+  | _ => none
+
+/-- 組込みの呼出しの引数の形の条件（`positions` と `srcs` は書いた順の引数の位置と式）。篩の中の条件と同じく、
+`String.charactersIn` は二つの端（`minimum`・`maximum`）が文字のリテラル、`String.matches` はパターンが定数の式
+（`PatternValues.constantString?`。`if` などの分岐は定数でない）であること。ほかの組込みは条件を置かない。 -/
+def reflectPrimArgsOk (b : PrimName) (positions : List Nat) (srcs : List Expr) : Bool :=
+  if b == "String.charactersIn" then
+    match reflectArgsInOrder 3 positions srcs with
+    | some [_, lo, hi] => lo.reflectCharLiteral?.isSome && hi.reflectCharLiteral?.isSome
+    | _ => false
+  else if b == "String.matches" then
+    match reflectArgsInOrder 2 positions srcs with
+    | some [_, pat] => (PatternValues.constantString? pat).isSome
+    | _ => false
+  else true
+
 /-- 整数の値を照合するパターンか。 -/
 def Pattern.reflectInteger : Pattern → Bool
   | .integer _ | .negInt _ => true
@@ -252,12 +290,15 @@ mutual
     | .list _ es => es.reflectOk R
     | .call (.funName f _ _ _) _ _ es =>
         (R.reflect f || R.accessor f || R.tester f || R.widening f) && es.reflectOk R
-    | .call (.primName b _ _ _) _ _ es => reflectPrimNames.contains b && es.reflectOk R
+    | .call (.primName b _ _ _) _ positions es =>
+        reflectPrimNames.contains b && reflectPrimArgsOk b positions es.reflectList && es.reflectOk R
     | .pipe l (.funName f _ _ _) => (R.reflect f || R.accessor f || R.tester f || R.widening f) && l.reflectOk R false
-    | .pipe l (.primName b _ _ _) => reflectPrimNames.contains b && l.reflectOk R false
+    | .pipe l (.primName b _ _ _) => reflectPrimNames.contains b && reflectPrimArgsOk b [0] [l] && l.reflectOk R false
     | .pipe l (.call (.funName f _ _ _) _ _ es) =>
         (R.reflect f || R.accessor f || R.tester f || R.widening f) && l.reflectOk R false && es.reflectOk R
-    | .pipe l (.call (.primName b _ _ _) _ _ es) => reflectPrimNames.contains b && l.reflectOk R false && es.reflectOk R
+    | .pipe l (.call (.primName b _ _ _) _ positions es) =>
+        reflectPrimNames.contains b && reflectPrimArgsOk b (0 :: positions) (l :: es.reflectList) && l.reflectOk R false &&
+          es.reflectOk R
     | .pipe l (.conCall _ _ es) => l.reflectOk R false && es.reflectOk R
     | .pipe l (.conValue _ _ _ _) => l.reflectOk R false
     | .constE _ body => body.reflectOk R false

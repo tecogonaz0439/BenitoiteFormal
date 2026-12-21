@@ -246,8 +246,9 @@ private def walkProg : Program where
 /-! ## 実入口: 写せない本体の拒否
 
 型付けと必須の判定と宣言の検査（網羅を含む）に通り、本体を定義の表へ写せない `@reflect` の関数を、入口は `@reflect`
-の拒否で断る（`CheckAccept.checkProgramAccepted_table_rejected` の具体の例）。写せない形は、変数を束縛する選択肢を
-複数持つ腕 `case Pair(x, true) | Pair(x, false) => x` である（選択肢ごとに同じ変数の項が違うので、一つの束縛に写せない）。 -/
+の拒否で断る（`CheckAccept.checkProgramAccepted_table_rejected` の具体の例）。写せない形は、型変数の型の欄を束縛する
+`unbox<A>(b: Box[A]) -> A` の `case Box(x) => x` である（論理の欄の参照の結果の sort は固定の sort しか持てない）。
+変数を束縛する選択肢を複数持つ腕 `case Pair(x, true) | Pair(x, false) => x` は、選択肢ごとに写して受ける。 -/
 
 private def pairTy : Ty := .data "Pair" []
 
@@ -287,7 +288,7 @@ private def entryProgram (body : Block) : Program where
   dataConstructors := pairCtors
   reflectNames := ["f"]
 
-/-- `return match p with case Pair(x, true) | Pair(x, false) => x end match`（写せない）。 -/
+/-- `return match p with case Pair(x, true) | Pair(x, false) => x end match`（選択肢ごとに写す）。 -/
 private def orBindBody : Block := ret int (.matchE int (.local 0)
   (.cons [⟨.con none "Pair" [.var, .boolean true], [0]⟩, ⟨.con none "Pair" [.var, .boolean false], [0]⟩] none
     (.last (.local 0)) .nil))
@@ -295,10 +296,48 @@ private def orBindBody : Block := ret int (.matchE int (.local 0)
 private def oneBindBody : Block := ret int (.matchE int (.local 0)
   (.cons [⟨.con none "Pair" [.var, .wild], [0]⟩] none (.last (.local 0)) .nil))
 
-#guard (CheckTables.checkProgram entryInput (entryProgram orBindBody)).toBool
-#guard (entryProgram orBindBody).reflectEntryOk entryInput
-#guard !(entryProgram orBindBody).reflectTableOk entryInput
-#guard match CheckAccept.checkProgramAccepted entryInput accept (entryProgram orBindBody) with
+-- 変数を束縛する二つの選択肢: 二つ目の選択肢の節は一つ目の照合の否定を持つ。
+#guard (CheckAccept.checkProgramAccepted entryInput accept (entryProgram orBindBody)).toBool
+#guard match ((entryProgram orBindBody).reflectDefs entryInput).lookup "f" with
+  | some { clauses := [
+      ⟨.and (.constructorIs (.var 0) "Pair") (.compare .boolean .eq (.field ⟨"Pair", "Pair", 1, .boolean⟩ (.var 0)) (.boolean true)),
+        .field ⟨"Pair", "Pair", 0, .integer⟩ (.var 0)⟩,
+      ⟨.and (.and (.constructorIs (.var 0) "Pair") (.compare .boolean .eq (.field ⟨"Pair", "Pair", 1, .boolean⟩ (.var 0)) (.boolean false)))
+          (.not (.and (.constructorIs (.var 0) "Pair") (.compare .boolean .eq (.field ⟨"Pair", "Pair", 1, .boolean⟩ (.var 0)) (.boolean true)))),
+        .field ⟨"Pair", "Pair", 0, .integer⟩ (.var 0)⟩], .. } => true
+  | _ => false
+
+/-- `Box<A>` の欄 `value: A`。 -/
+private def boxCons : ConName → Option ConDecl := fun c =>
+  if c = "Pair" then some ⟨"Pair", 0, [int, bool]⟩ else if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩ else none
+private def boxCtors : DataName → List ConName := fun d =>
+  if d = "Pair" then ["Pair"] else if d = "Box" then ["Box"] else []
+private def boxInfo : DataName → Option DataVarianceDecl := fun d =>
+  if d = "Box" then some ⟨1, [.covariant], [], []⟩ else if d = "Pair" then some ⟨0, [], [], []⟩ else none
+private def boxDecls : Declarations where
+  funs := fun _ => none
+  cons := boxCons
+  dataConstructors := boxCtors
+  dataInfo := boxInfo
+private def boxInput : Check.Input :=
+  { entryInput with D := boxDecls, formation := { atoms := [], ctors := boxCtors }, dataNames := ["Pair", "Box"], ctorNames := ["Pair", "Box"] }
+/-- `unbox<A>(b: Box[A]) -> A` の `return match b with case Box(x) => x end match`。 -/
+private def unbox : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["b"], params := [.data "Box" [.tvar 0]], ret := .tvar 0,
+    eff := Eff.empty, reflect := some {},
+    body := ret (.tvar 0) (.matchE (.tvar 0) (.local 0) (.cons [⟨.con none "Box" [.var], [0]⟩] none (.last (.local 0)) .nil)) }
+private def unboxProgram : Program where
+  defs := fun f => if f = "f" then some unbox else none
+  cons := boxCons
+  dataConstructors := boxCtors
+  dataInfo := boxInfo
+  reflectNames := ["f"]
+
+-- 型付けと宣言の検査に通り、表の検査で断る。
+#guard (CheckTables.checkProgram boxInput unboxProgram).toBool
+#guard unboxProgram.reflectEntryOk boxInput
+#guard !unboxProgram.reflectTableOk boxInput
+#guard match CheckAccept.checkProgramAccepted boxInput accept unboxProgram with
   | .error (.typing e) => e == CheckAccept.reflectDeclarationsError
   | _ => false
 -- 選択肢が一つの腕は入口に通り、表の行の節は欄の参照一つ。
@@ -306,5 +345,206 @@ private def oneBindBody : Block := ret int (.matchE int (.local 0)
 #guard match ((entryProgram oneBindBody).reflectDefs entryInput).lookup "f" with
   | some { clauses := [⟨.constructorIs (.var 0) "Pair", .field ⟨"Pair", "Pair", 0, .integer⟩ (.var 0)⟩], measure := .metric (.integer 0), obligations := [], .. } => true
   | _ => false
+
+/-! ## 照合する値の局所（腕の前に照合する値を積む） -/
+
+private def decl2 (a b : String) (pa pb r : Ty) (body : Block) : Def :=
+  { tparams := [], neffs := 0, names := [a, b], params := [pa, pb], ret := r, eff := noEff, reflect := some {},
+    body := body }
+private def progOf (ds : List (FunName × Def)) (cons : ConName → Option ConDecl := fun _ => none)
+    (accessors : FunName → Option (ConName × Nat) := fun _ => none) : Program where
+  defs := fun f => ds.lookup f
+  cons := cons
+  accessors := accessors
+  reflectNames := ds.map Prod.fst
+private def wildArm (body : Block) : Arms := .cons [⟨.wild, []⟩] none body .nil
+
+/-- `pick(x: Integer, y: Integer)` の `return match x with case _ => y end match`（腕の中で `y` は番号 1）。 -/
+private def pick (armBody : Expr) : Def := decl2 "x" "y" int int int (ret int (.matchE int (.local 1) (wildArm (.last armBody))))
+#guard match bodyOut (progOf [("pick", pick (.local 1))]) "pick" (matchGuide int) with
+  | some { cases := [(.truth, .var 0, _)], obligations := [] } => true
+  | _ => false
+-- 腕から外側の `x`（腕の中で番号 2）を返す形。
+#guard match bodyOut (progOf [("pick", pick (.local 2))]) "pick" (matchGuide int) with
+  | some { cases := [(.truth, .var 1, _)], obligations := [] } => true
+  | _ => false
+-- 腕の中の番号 0 は照合する値（`x`）。
+#guard match bodyOut (progOf [("pick", pick (.local 0))]) "pick" (matchGuide int) with
+  | some { cases := [(.truth, .var 1, _)], obligations := [] } => true
+  | _ => false
+
+/-- `loop(x: Integer, n: Integer)` の `return match x with case _ => loop(x: 0, n: n) end match`。 -/
+private def loopDef : Def := decl2 "x" "n" int int int (ret int (.matchE int (.local 1) (wildArm (.last
+  (.call (.funName "loop" [] []) [some "x", some "n"] [0, 1] (.cons (lit 0) (.cons (.local 1) .nil)))))))
+#guard match bodyOut (progOf [("loop", loopDef)]) "loop" (matchGuide int) with
+  | some { obligations := [{ callee := "loop", arguments := [some (.integer 0), some (.var 0)], .. }], .. } => true
+  | _ => false
+
+/-- `addY(p: PI, y: Integer)` の `return match p with case PI(a, _) => a + y end match`（腕の中で `a` は 0、`y` は 2）。 -/
+private def piCons : ConName → Option ConDecl := fun c =>
+  if c = "PI" then some ⟨"PI", 0, [int, int]⟩ else if c = "T3" then some ⟨"T3", 0, [int, int, int]⟩ else none
+private def piTy : Ty := .data "PI" []
+private def addY : Def := decl2 "p" "y" piTy int int (ret int (.matchE int (.local 1)
+  (.cons [⟨.con none "PI" [.var, .wild], [0]⟩] none (.last (.binary .add int (.local 0) (.local 2))) .nil)))
+#guard match bodyOut (progOf [("addY", addY)] piCons) "addY" (matchGuide piTy) with
+  | some { cases := [(.constructorIs (.var 1) "PI", .add (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.var 0), _)], .. } => true
+  | _ => false
+
+/-! ## 変数を束縛する複数の選択肢 -/
+
+/-- `case PI(0, x) | PI(x, 1) if x = 0 => 10 case _ => 20`（`PI(0, 1)` は一つ目の選択肢で照合し guard が偽なので 20）。 -/
+private def guardedAlts : Def := decl "p" piTy int (ret int (.matchE int (.local 0)
+  (.cons [⟨.con none "PI" [.integer ⟨0, by decide⟩, .var], [0]⟩, ⟨.con none "PI" [.var, .integer ⟨1, by decide⟩], [0]⟩]
+    (some (.binary .eq int (.local 0) (lit 0))) (.last (lit 10)) (wildArm (.last (lit 20))))))
+#guard match bodyOut (progOf [("g", guardedAlts)] piCons) "g" (matchGuide piTy) with
+  | some { cases := [
+      (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+          (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0)), .integer 10, _),
+      (.and (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 1)))
+            (.not (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))))
+          (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)), .integer 10, _),
+      (.not (.or
+        (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+          (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0)))
+        (.and (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 1)))
+            (.not (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))))
+          (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))), .integer 20, _)], .. } => true
+  | _ => false
+
+/-- 変数の出る順が選択肢で違う腕: `case T3(0, a, b) | T3(1, b, a) => a - b`（二つ目の選択肢の `slots` は `[1, 0]`）。 -/
+private def swapAlts : Def := decl "t" (.data "T3" []) int (ret int (.matchE int (.local 0)
+  (.cons [⟨.con none "T3" [.integer ⟨0, by decide⟩, .var, .var], [0, 1]⟩, ⟨.con none "T3" [.integer ⟨1, by decide⟩, .var, .var], [1, 0]⟩]
+    none (.last (.binary .sub int (.local 1) (.local 0))) .nil)))
+#guard match bodyOut (progOf [("s", swapAlts)] piCons) "s" (matchGuide (.data "T3" [])) with
+  | some { cases := [
+      (_, .add (.field ⟨"T3", "T3", 1, .integer⟩ (.var 0)) (.neg (.field ⟨"T3", "T3", 2, .integer⟩ (.var 0))), _),
+      (_, .add (.field ⟨"T3", "T3", 2, .integer⟩ (.var 0)) (.neg (.field ⟨"T3", "T3", 1, .integer⟩ (.var 0))), _)], .. } => true
+  | _ => false
+
+/-! ## 多相のリストのパターン -/
+
+private def listA : Ty := .list (.tvar 0)
+/-- `empty<A>(xs: List[A]) -> Boolean` の `return match xs with case [] => true case _ => false end match`。 -/
+private def emptyA : Def :=
+  { decl "xs" listA bool (ret bool (.matchE bool (.local 0)
+      (.cons [⟨.list [] none [], []⟩] none (.last (.literal (.boolean true))) (wildArm (.last (.literal (.boolean false))))))) with
+    tparams := [TypeCtx.valueParam] }
+#guard match bodyOut (progOf [("empty", emptyA)]) "empty" (matchGuide listA) with
+  | some { cases := [(.eq (.measure .listLength (.var 0)) (.integer 0), .boolean true, _),
+      (.not (.eq (.measure .listLength (.var 0)) (.integer 0)), .boolean false, _)], .. } => true
+  | _ => false
+/-- `count<A>(xs: List[A])` の `return match xs with case [] => 0 case [_, ..rest] => 1 + List.length<A>(rest) end match`。 -/
+private def countA : Def :=
+  { decl "xs" listA int (ret int (.matchE int (.local 0)
+      (.cons [⟨.list [] none [], []⟩] none (.last (lit 0))
+        (.cons [⟨.list [.wild] (some .bind) [], [0]⟩] none
+          (.last (.binary .add int (lit 1) (.call (.primName "List.length" [.tvar 0] [] []) [some "list"] [0] (one (.local 0)))))
+          .nil)))) with
+    tparams := [TypeCtx.valueParam] }
+#guard match bodyOut (progOf [("count", countA)]) "count" (matchGuide listA) with
+  | some { cases := [_, (_, .add (.integer 1) (.measure .listLength (.app (.builtin .listSlice) _ [some (.var 0), some (.integer 1), _])), _)], .. } => true
+  | _ => false
+-- 要素を束縛する形（要素の型が型変数）は写さない。
+private def headA : Def :=
+  { decl "xs" listA (.tvar 0) (ret (.tvar 0) (.matchE (.tvar 0) (.local 0)
+      (.cons [⟨.list [.var] (some .skip) [], [0]⟩] none (.last (.local 0)) .nil))) with tparams := [TypeCtx.valueParam] }
+#guard (bodyOut (progOf [("head", headA)]) "head" (matchGuide listA)).isNone
+
+/-! ## 文字列の三つの組込み -/
+
+private def str : Ty := .base .string
+private def chr (c : Char) : Expr := .literal (.character c)
+private def charsIn (lo hi : Expr) : Expr :=
+  .call (.primName "String.charactersIn" [] [] []) [some "text", some "minimum", some "maximum"] [0, 1, 2]
+    (.cons (.local 0) (.cons lo (one hi)))
+private def matchesOf (pat : Expr) : Expr :=
+  .call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1] (.cons (.local 0) (one pat))
+private def strFun (e : Expr) : Def := decl "t" str bool (ret bool e)
+private def strBody (e : Expr) : Option ReflectOut := bodyOut (progOf [("d", strFun e)]) "d"
+
+-- `digits(t: String)` の `return String.charactersIn(text: t, minimum: '0', maximum: '9')`。
+#guard match strBody (charsIn (chr '0') (.paren (chr '9'))) with
+  | some { cases := [(.charactersIn (.var 0) '0' '9', .boolean true, _), (.not (.charactersIn (.var 0) '0' '9'), .boolean false, _)], .. } => true
+  | _ => false
+-- `String.matches(text: t, pattern: "[0-9]+")`。
+#guard match strBody (matchesOf (.literal (.string "[0-9]+"))) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true),
+      .boolean true, _), _], .. } => true
+  | _ => false
+-- `String.isPattern(pattern: t)`。
+#guard match strBody (.call (.primName "String.isPattern" [] [] []) [some "pattern"] [0] (one (.local 0))) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexPattern) _ [some (.var 0)]) (.boolean true), .boolean true, _), _],
+      .. } => true
+  | _ => false
+-- 断片の判定: 端が局所の `charactersIn` と、パターンが局所か `if` の `matches` を断る。
+private def strOk (e : Expr) : Bool := (ret bool e).reflectOk (.ofProgram (progOf [("d", strFun e)])) true
+#guard strOk (charsIn (chr '0') (chr '9'))
+#guard !strOk (charsIn (.local 0) (chr '9'))
+#guard strOk (matchesOf (.literal (.string "[0-9]+")))
+#guard !strOk (matchesOf (.local 0))
+#guard !strOk (matchesOf (.ite (.literal (.boolean true)) (.last (.literal (.string "a"))) (.last (.literal (.string "b")))))
+
+/-! ## `decreases` と本体で共有する写し -/
+
+-- 欄の参照の sort は具体化した欄の型の sort: `Box[Boolean]` の `value`。
+private def boxV : Program := progOf [] (fun c => if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩ else none)
+  (fun f => if f = "value" then some ("Box", 0) else none)
+private def termIn (p : Program) (d : Def) (e : Expr) : Option (Term × ErasedTy) := e.reflectTerm? (p.reflectTermEnv d)
+private def valueOf (t : Ty) : Expr := .call (.funName "value" [t] []) [some "value"] [0] (one (.local 0))
+#guard match termIn boxV (decl "b" (.data "Box" [bool]) int (ret int (lit 0))) (valueOf bool) with
+  | some (.field ⟨"Box", "Box", 0, .boolean⟩ (.var 0), .sort .boolean) => true
+  | _ => false
+-- `Box[List[Integer]]` の欄を `List.length` に渡す `decreases`。
+private def boxL : Def := decl "b" (.data "Box" [.list int]) int (ret int (lit 0))
+#guard match boxV.reflectDecreasesTerm? boxL (.call (.primName "List.length" [int] [] []) [some "list"] [0] (one (valueOf (.list int)))) with
+  | some t => CheckFormation.termSortCheck? (boxL.params.reverse.map some) t == some .integer
+  | none => false
+-- 型変数のままの欄は写さない。
+#guard (termIn boxV { decl "b" (.data "Box" [.tvar 0]) int (ret int (lit 0)) with tparams := [TypeCtx.valueParam] }
+  (valueOf (.tvar 0))).isNone
+
+-- 幅を広げる組込みに型引数を渡す形を、`decreases` でも本体でも断る。
+private def wb : Def := decl "x" (.base .byte) int (ret int (lit 0))
+private def widenB (ts : List Ty) : Expr :=
+  .call (.primName "Byte.toInteger.refined" ts [] []) [some "b"] [0] (one (.local 0))
+#guard match (progOf [("wb", wb)]).reflectDecreasesTerm? wb (widenB []) with | some (.var 0) => true | _ => false
+#guard ((progOf [("wb", wb)]).reflectDecreasesTerm? wb (widenB [bool])).isNone
+#guard (bodyOut (progOf [("wb", { wb with body := ret int (widenB [bool]) })]) "wb").isNone
+
+-- 型引数の型変数は呼出し元の型パラメータの範囲にあること。
+private def lenNil (i : Nat) : Expr :=
+  .call (.primName "List.length" [.tvar i] [] []) [some "list"] [0] (one (.list (.tvar i) .nil))
+#guard ((progOf [("wb", wb)]).reflectDecreasesTerm? wb (lenNil 99)).isNone
+#guard match (progOf [("wb", wb)]).reflectDecreasesTerm? { wb with tparams := [TypeCtx.valueParam] } (lenNil 0) with
+  | some (.measure .listLength (.listValue [])) => true | _ => false
+
+-- パイプの右辺の組込みと欄の参照、record の更新を `decreases` で写す。
+private def rCons : ConName → Option ConDecl := fun c => if c = "R" then some ⟨"R", 0, [int]⟩ else none
+private def frDef : Def := decl "r" (.data "R" []) int (ret int (lit 0))
+private def rProg : Program := progOf [("fr", frDef)] rCons (fun f => if f = "v" then some ("R", 0) else none)
+private def xsDef : Def := decl "xs" (.list int) int (ret int (lit 0))
+#guard match (progOf [("xs", xsDef)]).reflectDecreasesTerm? xsDef (.pipe (.local 0) (.call (.primName "List.length" [int] [] []) [] [] .nil)) with
+  | some (.measure .listLength (.var 0)) => true | _ => false
+#guard match rProg.reflectDecreasesTerm? frDef (.pipe (.local 0) (.call (.funName "v" [] []) [] [] .nil)) with
+  | some (.field ⟨"R", "R", 0, .integer⟩ (.var 0)) => true | _ => false
+#guard match rProg.reflectDecreasesTerm? frDef
+    (.call (.funName "fr" [] []) [some "r"] [0] (one (.recordUpdate "R" [] 1 [0] (.local 0) (one (lit 2))))) with
+  | some (.app (.defined "fr") _ [some (.dataValue "R" [some (.integer 2)])]) => true | _ => false
+
+/-! ## 表の整形式: 停止の義務の中の呼出しと型引数の数 -/
+
+private def intSig : SymbolSig := { arguments := [.fixed .integer], result := .fixed .integer, resultData := none }
+private def rowWith (o : MetricObligation) : LogicDef :=
+  { sig := intSig, tparams := 0, params := [int], ret := int, argumentRefinements := [], evalGuard := .truth,
+    resultRefinement := .truth, clauses := [⟨.truth, .integer 0⟩], component := 0, measure := .metric (.var 0),
+    obligations := [o] }
+-- `bind _ = f(n: g(n: n)); return 0` の義務: 引数の中にしか残らない `g` が表に無ければ偽。
+#guard LogicDefs.reflectWellFormedOk [("f", rowWith { callee := "f", arguments := [some (.var 0)], path := [] })]
+#guard !LogicDefs.reflectWellFormedOk
+  [("f", rowWith { callee := "f", arguments := [some (.app (.defined "g") intSig [some (.var 0)])], path := [] })]
+#guard !LogicDefs.reflectWellFormedOk
+  [("f", rowWith { callee := "f", arguments := [some (.var 0)], path := [.eq (.app (.defined "g") intSig [some (.var 0)]) (.integer 0)] })]
+-- 型引数の数が呼ばれる側の型パラメータの数と違えば偽。
+#guard !LogicDefs.reflectWellFormedOk [("f", rowWith { callee := "f", arguments := [some (.var 0)], path := [], typeArgs := [int] })]
 
 end Benitoite.Release.Refinement.Surface.ReflectBodyExamples
