@@ -235,4 +235,38 @@ private def certificate : LogicCertificateEntry := ⟨[0, 0, 1, 0], 0, .use 0, [
   | .ok (.external (.mk 2) []) => true
   | _ => false
 
+/-! 正規表現の木の JSON は後置の並びであり、連接と選択の子を書いた順に読む。
+期待値は構成子で書き、符号化した値を入力に使わない。 -/
+private def regexJsonExamples : List (String × Regex) := [
+  ("[2, 97, 97, 2, 98, 98, 4, 2]", .concat [.charClass [(97, 97)], .charClass [(98, 98)]]),
+  ("[2, 97, 97, 2, 98, 98, 2, 99, 99, 5, 3]",
+    .alt [.charClass [(97, 97)], .charClass [(98, 98)], .charClass [(99, 99)]]),
+  ("[2, 97, 97, 2, 98, 98, 9, 1, 0, 4, 2]",
+    .concat [.charClass [(97, 97)], .repeat (.charClass [(98, 98)]) 1 none]),
+  ("[2, 97, 97, 3, 2, 48, 57, 97, 122, 9, 1, 4, 4, 2]",
+    .concat [.charClass [(97, 97)], .repeat (.charClass [(48, 57), (97, 122)]) 1 (some 3)])
+]
+
+#guard regexJsonExamples.all fun (text, expected) =>
+  match (Json.parse text >>= fromJson? : Except String Regex) with
+  | .ok r => decide (r = expected)
+  | .error _ => false
+
+#guard regexJsonExamples.all fun (_, expected) =>
+  match (fromJson? (toJson expected) : Except String Regex) with
+  | .ok r => decide (r = expected)
+  | .error _ => false
+
+/-! 処理系が `ab` から `ab+` への包含に出す証人を、JSON から読んで検査する。 -/
+private def inclusionWitnessJson : String :=
+  "[{\"pos\": [[2, 97, 97, 2, 98, 98, 4, 2]], \"neg\": [[2, 97, 97, 2, 98, 98, 9, 1, 0, 4, 2]]}, " ++
+  "{\"pos\": [[0]], \"neg\": []}, " ++
+  "{\"pos\": [[2, 98, 98]], \"neg\": [[2, 98, 98, 9, 1, 0]]}, " ++
+  "{\"pos\": [[1]], \"neg\": [[2, 98, 98, 9, 0, 0]]}]"
+
+#guard match (Json.parse inclusionWitnessJson >>= fromJson? : Except String (List RegexState)),
+    Regex.parse "ab", Regex.parse "ab+" with
+  | .ok witness, some pos, some neg => Regex.checkWitness [pos] [neg] witness
+  | _, _, _ => false
+
 end Benitoite.Exchange.RefinedExamples

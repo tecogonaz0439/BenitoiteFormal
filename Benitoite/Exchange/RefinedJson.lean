@@ -182,7 +182,9 @@ private def regexToJson (r : Regex) : Json := Json.arr (regexNodes r)
 private def popRegexes (stack : List Regex) (count : Nat) (acc : List Regex) :
     Except String (List Regex × List Regex) :=
   match count, stack with
-  | 0, _ => pure (acc.reverse, stack)
+  -- 子は書いた順にスタックへ積まれる。先頭から取った子を acc の先頭へ足すので、
+  -- 取り終えた acc は既に書いた順である。
+  | 0, _ => pure (acc, stack)
   | n + 1, r :: rs => popRegexes rs n (r :: acc)
   | _, [] => throw "regex constructor has too few children"
 
