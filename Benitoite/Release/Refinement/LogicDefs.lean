@@ -25,9 +25,9 @@ inductive MeasureKind where
   /-- `decreases e`（`e` の中の呼出しは前の成分の関数だけである）。既定の整数の measure は引数の変数 `.var i`、
   再帰しない関数の measure は `.integer 0`（停止の義務の列は空）で表す。 -/
   | metric (e : Term)
-  /-- 既定: リストの引数の構造の再帰（長さ）。 -/
+  /-- 既定: リストの引数の構造の再帰（長さ）。`i` は宣言の左から 0 始まりの仮引数の位置（変数の番号ではない）。 -/
   | listLength (i : Nat)
-  /-- 既定: data の引数の構造の再帰（`dataSize`）。 -/
+  /-- 既定: data の引数の構造の再帰（`dataSize`）。`i` は宣言の左から 0 始まりの仮引数の位置（変数の番号ではない）。 -/
   | dataSize (i : Nat)
 
 /-- 停止の義務の記述。本体の同じ成分の関数の呼出しごとに一つで、`callee` の measure が呼出しの引数で 0 以上かつ

@@ -49,7 +49,8 @@ structure Input where
   constantStepMultiplier : List Nat → Nat := fun _ => 1
   /-- `.ite`・`.elseIf` の経路ごとの結合の型の案内（設計書 02-05「Connecting refinement obligations to decision」）。 -/
   joinGuides : List Nat → Option Ty := fun _ => none
-  /-- `@reflect` の関数ごとの既定の measure の選択（停止の証明書と同じく処理系から受け取る）。交換はまだ渡さない。 -/
+  /-- `@reflect` の関数ごとの既定の measure の選択（停止の証明書と同じく処理系から受け取る）。宣言の検査は、選択の
+  番号の範囲と引数の型の種類を確かめてから measure を作る。選択の無い関数は `none`。 -/
   reflectMeasures : FunName → Option DefaultMeasureChoice := fun _ => none
 
 def scaleProofSteps (steps multiplier : Nat) : Nat :=

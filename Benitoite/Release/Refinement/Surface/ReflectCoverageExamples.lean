@@ -237,4 +237,52 @@ private def entryOk (p : Program) : Bool := match CheckAccept.checkProgramAccept
   defs := fun f => if f = "f" then some { matchDef (optTy int) someRangeArms with reflect := none } else none,
   reflectNames := [] } : Program)
 
+/-! ## 入口の宣言の検査の拒否 -/
+
+-- 名前の重複: 型付けと必須の判定に通り、入口は `@reflect` の拒否を返す。
+private def duplicateNames : Program := { program (matchDef pairTy pairArms) with reflectNames := ["f", "f"] }
+#guard typedProgram duplicateNames
+#guard acceptedProgram duplicateNames
+#guard reflectRejected duplicateNames
+
+-- 名前の欠落: `reflect` を持つ定義が名前の列に無い。網羅の判定は名前の列が空なら見ないので、宣言の検査が断る。
+private def missingNames : Program := { program (matchDef pairTy pairArms) with reflectNames := [] }
+#guard missingNames.reflectCoverageOk entryInput
+#guard typedProgram missingNames
+#guard acceptedProgram missingNames
+#guard reflectRejected missingNames
+
+/-! ## `@reflect` の関数の呼出しの結果の照合 -/
+
+/-- `@reflect function makePair(n: Integer) -> Pair` の `return Pair(n, true)`。 -/
+private def makePairDef : Def where
+  tparams := []
+  neffs := 0
+  names := ["n"]
+  params := [int]
+  ret := pairTy
+  eff := Eff.empty
+  reflect := some {}
+  body := .last (.returnE pairTy (.conCall "Pair" [] (.cons (.local 0) (.cons (.literal (.boolean true)) .nil))))
+
+private def callProgram : Program where
+  defs := fun f => if f = "f" then some (matchDef int pairArms callScrutinee)
+    else if f = "makePair" then some makePairDef else none
+  cons := declarations.cons
+  reflectNames := ["makePair", "f"]
+
+private def callInput : Check.Input := { entryInput with defs := ["makePair", "f"] }
+
+-- `match makePair(n: x) with case Pair(5, _) … case Pair(_, true) … case Pair(_, false) …` は型付けと実入口に通る。
+#guard (CheckTables.checkProgram callInput callProgram).toBool
+#guard (CheckAccept.checkProgramAccepted callInput accept callProgram).toBool
+#guard callProgram.reflectEntryOk callInput
+-- 同じ形で整数の腕だけが覆う `Some(MIN..MAX)` の類に替えると断る（呼出しの結果の型から網羅を読む）。
+private def callRangeProgram : Program :=
+  { callProgram with defs := fun f => if f = "f" then some (matchDef int
+      (arm (.con none "Pair" [.range (.integer vMin) (.integer vMax), .wild]) .nil) callScrutinee)
+    else if f = "makePair" then some makePairDef else none }
+#guard (CheckTables.checkProgram callInput callRangeProgram).toBool
+#guard !callRangeProgram.reflectEntryOk callInput
+
 end Benitoite.Release.Refinement.Surface.ReflectCoverageExamples

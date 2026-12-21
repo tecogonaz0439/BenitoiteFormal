@@ -156,7 +156,7 @@ def Program.reflectDataCalls (p : Program) (U : ReflectUniverse) :
     if fresh.isEmpty then some []
     else if fresh.any (fun d => !U.dataNames.contains d) then none
     else
-      let tys := fresh.flatMap p.dataFieldTys
+      let tys := fresh.flatMap (p.dataFieldTys U)
       (p.reflectDataCalls U fuel (visited ++ fresh) (tys.flatMap Ty.reflectDataRefs)).map (Ty.reflectCallsList tys ++ ·)
 
 /-- `dataNames` のうち辿っていない名前の数より燃料が多ければ、燃料を一つ増やしても結果は変わらない。 -/
@@ -449,7 +449,7 @@ private def guardDecl : FunDecl :=
 private def dataEdgeF : Def := decl "d" (.data "D" []) int (.last (.returnE int (lit 0)))
 private def dataEdgeG : Def :=
   decl "n" (.refined int nonNegative) int (.last (.returnE int (lit 0)))
-    (some { decreases := some (call "f" "d" (.nullCon "D.Make" [])) })
+    (some { decreases := some (call "f" "d" (.conCall "D.Make" [] (one (lit 0)))) })
 
 private def dataEdge : Program where
   defs := fun f => if f = "f" then some dataEdgeF else if f = "g" then some dataEdgeG else none
@@ -457,7 +457,7 @@ private def dataEdge : Program where
   dataConstructors := fun d => if d = "D" then ["D.Make"] else []
   reflectNames := ["f", "g"]
 
-private def withD : ReflectUniverse := { dataNames := ["D"] }
+private def withD : ReflectUniverse := { dataNames := ["D"], ctors := fun d => if d = "D" then ["D.Make"] else [] }
 
 -- 名前の列に `D` が無ければ辿りは失敗する（辺を黙って落とさない）。
 #guard !dataEdge.reflectCallsComplete {} dataEdgeF
@@ -465,6 +465,16 @@ private def withD : ReflectUniverse := { dataNames := ["D"] }
 -- `D` があれば `f` から `g` への辺が出て、`g` の `decreases` は同じ成分の `f` を呼ぶので断る。
 #guard dataEdge.reflectSameComponent withD "f" "g"
 #guard !dataEdge.reflectDecreasesOk withD "g" dataEdgeG
+
+-- 構成子の列は型付けの一覧（`ReflectUniverse.ctors`）から読む。プログラムの `dataConstructors` が空でも、一覧に
+-- `D.Make` があれば同じ辺が出て、`g` の `decreases` を断る。
+private def missingCtors : Program := { dataEdge with dataConstructors := fun _ => [] }
+#guard missingCtors.reflectCallsComplete withD dataEdgeF
+#guard (missingCtors.reflectEdges withD "f").contains "g"
+#guard missingCtors.reflectSameComponent withD "f" "g"
+#guard !missingCtors.reflectDecreasesOk withD "g" dataEdgeG
+-- 一覧に構成子が無ければ欄を辿れないので、辺は出ない（一覧の完全性は型付けの入力の健全性 `CtorsComplete` が与える）。
+#guard !(missingCtors.reflectEdges { dataNames := ["D"] } "f").contains "g"
 
 -- 型構成子 `.ctor (.data "D")` は data の名前を持ち、型の適用の後の名前も同じである。
 #guard Ty.reflectDataRefs (.ctor (.data "D")) = ["D"]
@@ -476,7 +486,7 @@ private def failEff (useEffect : Bool) : List Eff :=
   if useEffect then [.mk (fun _ => false) [.refined int (.eq (.var 0) (callTerm "f" (.var 0)))]] else []
 private def effectEdge (useEffect : Bool) : Program where
   defs := fun f => if f = "f" then some (decl "n" int int (.last (.returnE int (lit 0))))
-    else if f = "h" then some (decl "n" int int (.last (.returnE int
+    else if f = "h" then some (decl "xs" (.list int) int (.last (.returnE int
       (.call (.primName "List.length" [] (failEff useEffect) []) [some "list"] [0] (one (.local 0))))))
     else none
   cons := fun _ => none

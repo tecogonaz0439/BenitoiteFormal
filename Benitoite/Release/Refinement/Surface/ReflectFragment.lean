@@ -55,10 +55,12 @@ def Ty.reflectInteger (a : Ty) : Bool :=
 
 /-! ## 判定に使う有限の名前の列 -/
 
-/-- 判定が辿る有限の名前の列。`atoms` は潜在効果の原子の全体、`dataNames` は data の宣言の名前の全体である。 -/
+/-- 判定が辿る有限の名前の列。`atoms` は潜在効果の原子の全体、`dataNames` は data の宣言の名前の全体、`ctors` は
+data ごとの構成子の列（型付けが使う一覧。実入口では `Check.Input.formation.ctors`）である。 -/
 structure ReflectUniverse where
   atoms : List Atom := []
   dataNames : List DataName := []
+  ctors : DataName → List ConName := fun _ => []
 
 /-- 潜在効果が原子の全体の上で空で、失敗の型も無いか。 -/
 def EffR.reflectPure (U : ReflectUniverse) : Eff → Bool
@@ -185,15 +187,25 @@ def ReflectEnv.ofProgram (p : Program) (widening : List FunName := []) : Reflect
   tester := p.isReflectTester
   widening f := widening.contains f
 
-/-- 整数のリテラル（定数倍・定数の除数に使う）。全ての幅のリテラルと負のリテラル、括弧と符号の反転で包んだ定数、
-本体がそれらである定数の参照。 -/
-def Expr.reflectIntegerConstant : Expr → Bool
-  | .literal (.integer _) | .literal (.integer8 _) | .literal (.integer16 _) | .literal (.integer32 _)
-  | .literal (.byte _) | .literal (.unsignedInteger16 _) | .literal (.unsignedInteger32 _)
-  | .literal (.unsignedInteger64 _) => true
-  | .negInt _ | .negInteger8 _ | .negInteger16 _ | .negInteger32 _ => true
-  | .paren e | .neg _ e | .constE _ e => e.reflectIntegerConstant
-  | _ => false
+/-- 整数の定数の値（定数倍・定数の除数に使う）。全ての幅のリテラルと負のリテラル、括弧と符号の反転で包んだ定数、
+本体がそれらである定数の参照。値はリテラルの観測（`Val.toTerm?`）と同じ数学の整数である。断片の判定
+（`Expr.reflectIntegerConstant`）と、整数の項への写しの定数倍は、どちらもこの関数を読む。 -/
+def Expr.reflectIntegerConstant? : Expr → Option Int
+  | .literal (.integer n) => some (Int.ofNat n.val)
+  | .literal (.integer8 n) | .literal (.integer16 n) | .literal (.integer32 n) | .literal (.byte n)
+  | .literal (.unsignedInteger16 n) | .literal (.unsignedInteger32 n) | .literal (.unsignedInteger64 n) =>
+      some (Int.ofNat n)
+  | .negInt m => some (-Int.ofNat m.val)
+  | .negInteger8 n | .negInteger16 n | .negInteger32 n => some (-Int.ofNat n)
+  | .paren e | .constE _ e => e.reflectIntegerConstant?
+  | .neg _ e => e.reflectIntegerConstant?.map (- ·)
+  | _ => none
+
+/-- 整数の定数か。 -/
+def Expr.reflectIntegerConstant (e : Expr) : Bool := e.reflectIntegerConstant?.isSome
+
+theorem Expr.reflectIntegerConstant_eq_isSome (e : Expr) :
+    e.reflectIntegerConstant = e.reflectIntegerConstant?.isSome := rfl
 
 /-- 整数の値を照合するパターンか。 -/
 def Pattern.reflectInteger : Pattern → Bool
@@ -315,9 +327,10 @@ def FunDecl.argumentRefinements (d : FunDecl) : List Pred :=
 def FunDecl.allArgumentGuard (d : FunDecl) : Pred :=
   Pred.ofConjuncts d.argumentRefinements
 
-/-- data の構成子の欄の型。record は宣言の欄の型（欄の篩と欄どうしの依存を含む）を読む。 -/
-def Program.dataFieldTys (p : Program) (d : DataName) : List Ty :=
-  (p.dataConstructors d).flatMap fun c =>
+/-- data の構成子の欄の型。構成子の列は型付けが使う一覧 `U.ctors` から読む（プログラムの `dataConstructors` が欠けて
+いても辺を落とさない）。record は宣言の欄の型（欄の篩と欄どうしの依存を含む）を読む。 -/
+def Program.dataFieldTys (p : Program) (U : ReflectUniverse) (d : DataName) : List Ty :=
+  (U.ctors d).flatMap fun c =>
     match p.records c with
     | some r => r.fields.map Prod.snd
     | none => match p.cons c with
@@ -335,7 +348,7 @@ def Program.reflectNestedData (p : Program) (U : ReflectUniverse) :
     if fresh.isEmpty then false
     else if fresh.any (fun d => !U.dataNames.contains d) then true
     else
-      let tys := fresh.flatMap p.dataFieldTys
+      let tys := fresh.flatMap (p.dataFieldTys U)
       if tys.any Ty.reflectAnyRefinement then true
       else p.reflectNestedData U fuel (visited ++ fresh) (tys.flatMap Ty.reflectDataRefs)
 
@@ -426,7 +439,7 @@ private def trees : Program where
     if d = "Tree" then ["Tree.Node"] else if d = "PosTree" then ["PosTree.PNode"]
     else if d = "Holder" then ["Holder.Hold"] else []
 
-private def treeNames : ReflectUniverse := { dataNames := ["Tree", "PosTree", "Holder"] }
+private def treeNames : ReflectUniverse := { dataNames := ["Tree", "PosTree", "Holder"], ctors := trees.dataConstructors }
 
 #guard !trees.hasNestedRefinement treeNames (.data "Tree" [])
 #guard trees.hasNestedRefinement treeNames (.data "PosTree" [])

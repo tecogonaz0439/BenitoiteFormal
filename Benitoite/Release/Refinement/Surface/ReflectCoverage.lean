@@ -16,9 +16,18 @@ import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 `match` の位置の型は `E_Match` の案内の最初の型、束縛の型は構文の注釈である。案内だけを降りる規則（`E_Sub`・`E_Refine`・
 `B_Sub`）では構文の側を進めない。推論が失敗すれば判定は偽である（型付けに通った定義では起きない）。
 
-性質（理由）: 整数のパターンを除いた行列が担い手の値の上で網羅なら、数学の整数の値の上でも網羅である。値 v の整数の
-位置を、担い手の範囲に入る整数に替えた値 v' は、整数を調べない選択肢のどれかに合う。その選択肢は整数の位置を調べない
-（`_`・変数か、整数でない型の位置だけを調べる）ので、v にも合う。
+性質（理由）: 示すのは、`Check.exhaustive` が実際に使う初期領域（`Coverage.initialDomain`）についての網羅である。任意の
+篩が整数を替えた値で保たれることは仮定しない（例えば `Integer{v | 9223372036854775807 < v}` は数学の読みでは値を持つが、
+担い手の範囲には値が無い）。初期領域ごとに次が成り立つことで、整数を調べない選択肢だけで網羅なら、数学の整数を値に
+持つ照合の対象にもどれかの選択肢が合う。
+1. `.plain`: 型の形と構成子の所属だけを見る。整数の位置の値を替えても、型の形と構成子は変わらない。
+2. `.empty`: 篩が `.falsity` の型で、数学の読みでも値が無い。
+3. `.month`: 月の範囲は数学の読みでも同じ値の集まりである。
+4. `.nonempty`・`.length`: 整数の位置の値を替えても、リストの長さは変わらない。
+5. 整数を調べないパターン（`_`・変数か、整数でない型の位置だけを調べる）の照合の成否は、値の整数の位置だけを替えても
+   変わらない。
+6. 構成子の一覧は完全である（型付けの入力の `CtorsComplete`）。将来の構成子の扱いは型付けの view の条件に従う。
+入れ子の欄の篩が整数を替えた値で保たれることは使わない。
 -/
 
 namespace Benitoite.Release.Refinement.Surface
@@ -180,15 +189,20 @@ def reflectOpenGuide (q : Check.Input) (rows : List Bool) (C : TypeCtx) (Γ : Ct
   | .ok result => some (CheckFinite.guide q.formation.atoms result.guide)
   | .error _ => none
 
-/-- 依存列の束縛の下で、末尾の型と効果で案内を作り、本体と並べて辿る。案内が作れなければ偽。 -/
+/-- 末尾の型と効果で案内を作り、本体と並べて辿る検査器（型付けの `checkBodyTel` に渡す形）。案内が作れなければ偽。 -/
+def reflectCoverageChecker
+    (guide : Check.Input → List Bool → TypeCtx → Ctx → List Pred → List Nat → Block → Ty → Eff → Option Guide) :
+    CheckDeclarations.BlockChecker := fun q rows C Γ Φ path body a e =>
+  match guide q rows C Γ Φ path body a e with
+  | some g => body.reflectCoveredWith q g
+  | none => false
+
+/-- 依存列の束縛の下で網羅を辿る。依存列の辿りは型付けと同じ `checkBodyTel` を使う。 -/
 def reflectCoveredTel
     (guide : Check.Input → List Bool → TypeCtx → Ctx → List Pred → List Nat → Block → Ty → Eff → Option Guide)
     (q : Check.Input) (rows : List Bool) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (path : List Nat) :
-    Tel → Block → Bool
-  | .done a e, body => match guide q rows C Γ Φ path body a e with
-    | some g => body.reflectCoveredWith q g
-    | none => false
-  | .param _ a rest, body => reflectCoveredTel guide q rows C (Γ.extend a) (Φ.map Pred.lift) path rest body
+    Tel → Block → Bool :=
+  CheckDeclarations.checkBodyTel (reflectCoverageChecker guide) q rows C Γ Φ path
 
 /-- 一つの定義の網羅の判定。範囲の型付けを選ぶ条件と入力は `CheckDeclarations.checkDef` と同じである。 -/
 def Def.reflectCoverageOk (q : Check.Input) (path : List Nat) (d : Def) : Bool :=
@@ -225,7 +239,7 @@ def Program.reflectEntryOk (q : Check.Input) (p : Program) : Bool :=
 theorem reflectCoveredTel_none {guide q rows C Γ Φ path a e body}
     (h : guide q rows C Γ Φ path body a e = none) :
     reflectCoveredTel guide q rows C Γ Φ path (.done a e) body = false := by
-  simp [reflectCoveredTel, h]
+  simp [reflectCoveredTel, CheckDeclarations.checkBodyTel, reflectCoverageChecker, h]
 
 /-- 型付けの推論が失敗すれば、案内は作られない。 -/
 theorem reflectClosedGuide_none {q rows C Γ Φ path body a e err}

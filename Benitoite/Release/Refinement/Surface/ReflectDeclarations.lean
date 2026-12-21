@@ -9,7 +9,7 @@ import Benitoite.Release.Refinement.StandardStatic
 別に書く。表から除かれた宣言を黙って通常の関数として型付けないため、実入口 `checkProgramAccepted` は、この条件が
 偽なら断る。判定が辿る有限の名前の列（潜在効果の原子、data の名前、関数の名前）は実入口の `Check.Input` から作る。
 
-measure は、`decreases e` を書いた関数ではその式（整数の論理の項に写せること）、書かない再帰の関数では処理系が既定の
+measure は、`decreases e` を書いた関数ではその式（引数の文脈で sort が整数の論理の項に写せること。`Expr.reflectTerm?`）、書かない再帰の関数では処理系が既定の
 規則で選んだ引数（`DefaultMeasureChoice`。停止の証明書と同じく処理系から受け取る）である。Lean は選んだ引数の番号の
 範囲と型の種類を確かめ、measure の項を自分で作る。非負と減少は、停止の義務と停止の証明書の検査で確かめる。Lean は
 選択の順（最初に示せた候補か）までは再現しない。
@@ -17,9 +17,27 @@ measure は、`decreases e` を書いた関数ではその式（整数の論理�
 
 namespace Benitoite.Release.Refinement
 
-/-- 実入口の入力から作る有限の名前の列。原子は `formation.atoms`、data の名前は `dataNames` である。 -/
+/-- 実入口の入力から作る有限の名前の列。原子は `formation.atoms`、data の名前は `dataNames`、data ごとの構成子の列は
+型付けが使う一覧 `formation.ctors` である。 -/
 def ReflectUniverse.ofInput (q : Surface.Check.Input) : ReflectUniverse :=
-  { atoms := q.formation.atoms, dataNames := q.dataNames }
+  { atoms := q.formation.atoms, dataNames := q.dataNames, ctors := q.formation.ctors }
+
+/-- 署名の sort の位置を、呼出しの型引数で具体化する。型変数の番号が型引数の範囲の外なら `none`。 -/
+def SortSlot.reflectInst (ts : List Ty) : SortSlot → Option SortSlot
+  | .tvar i => ts[i]?.map Ty.reflectSlot
+  | s => some s
+
+/-- 定数の項の sort。 -/
+def Term.reflectConstSort? : Term → Option «Sort»
+  | .integer _ => some .integer
+  | .character _ => some .character
+  | .float64 _ => some .float64
+  | .float32 _ => some .float32
+  | .decimal _ _ => some .decimal
+  | .boolean _ => some .boolean
+  | .unitValue => some .unit
+  | .string _ => some .string
+  | _ => none
 
 namespace Surface
 
@@ -56,57 +74,112 @@ def reflectMeasurePrim : PrimName → Option Measure
   | "Character.toInteger" => some .characterCode
   | _ => none
 
-/-- 呼出しの引数を、仮引数の順の列に並べる（`positions` は書いた順の引数の仮引数の位置）。全ての位置が埋まらなければ
-`none`。 -/
-def reflectArgsInOrder (n : Nat) (positions : List Nat) (args : List Term) : Option (List Term) :=
-  (List.range n).mapM fun j => (positions.idxOf? j).bind (args[·]?)
+/-- 呼出しの引数を、仮引数の順の列に並べる（`positions` は書いた順の引数の仮引数の位置）。位置の数と引数の数がどちらも
+`n` で、全ての仮引数の位置が埋まるときだけ並べる（重複した位置、範囲の外の位置、余りの引数があれば `none`）。 -/
+def reflectArgsInOrder {α : Type} (n : Nat) (positions : List Nat) (args : List α) : Option (List α) :=
+  if positions.length == n && args.length == n then
+    (List.range n).mapM fun j => (positions.idxOf? j).bind (args[·]?)
+  else none
 
 /-- 表層の式の列を列にする。 -/
 def Exprs.reflectList : Exprs → List Expr
   | .nil => []
   | .cons e es => e :: es.reflectList
 
-/-- `decreases e` の式を整数の論理の項へ写す。局所の変数は引数（`params` は引数の型を左から並べた列。番号 `i` は
-`n-1-i` 番目の引数）、整数のリテラル、加減・符号の反転・整数の定数倍、定数の参照、長さ・大きさの measure の組込み、
-結果が整数の `@reflect` の関数の呼出し（`sigOf` が署名を返す関数。引数は観測の値）を写す。整数でない式や写せない
-形は `none`（既定の measure に置き換えない）。`fuel` は式の深さの上限である。 -/
-def Expr.reflectIntegerTerm? (params : List Ty) (sigOf : FunName → Option SymbolSig) : Nat → Expr → Option Term
-  | 0, _ => none
-  | fuel + 1, e =>
-    let go := Expr.reflectIntegerTerm? params sigOf fuel
-    let arg (e : Expr) : Option Term := (go e).orElse fun _ => e.valueOf?.bind Val.toTerm?
-    match e with
-    | .local i => match params.reverse[i]? with
-      | some a => if a.reflectInteger then some (.var i) else none
+/-- 式から論理の項への写しが読む宣言。`params` は引数の型を左から並べた列（局所の番号 `i` は `params.reverse[i]?`、
+すなわち `n-1-i` 番目の引数）、`sigOf` は `@reflect` の関数の記号の署名、`conArgs` は構成子の欄の型である。 -/
+structure ReflectTermEnv where
+  params : List Ty
+  sigOf : FunName → Option SymbolSig
+  conArgs : ConName → Option (List Ty) := fun _ => none
+
+private def reflectIntSlot : SortSlot := .fixed .integer
+
+/-- 定数の項と、その sort。 -/
+private def reflectConstTerm (t : Term) : Option (Term × SortSlot) :=
+  t.reflectConstSort?.map fun s => (t, .fixed s)
+
+mutual
+  /-- 式を論理の項へ写し、項の sort を一緒に返す（呼ぶ側が求める sort と照らす）。式の構造の再帰で、燃料を使わない。
+  - 局所の変数: 番号が引数の範囲にあり、sort はその引数の型の `reflectSlot`（観測の無い型は断る）。
+  - 定数: 整数の定数（全ての幅のリテラル、負のリテラル、括弧・符号の反転で包んだ定数、定数の参照。
+    `Expr.reflectIntegerConstant?`）と、そのほかのスカラーのリテラル。
+  - 整数の加減・符号の反転・定数倍: 演算子の型と子の sort が整数であること。
+  - 長さ・大きさの measure の組込み: 引数がちょうど一つ（位置 `0`）で、その sort が組込みの求める sort であること。
+  - `@reflect` の関数の呼出し: 引数を仮引数の順に並べ（`reflectArgsInOrder`）、各引数の sort が、型引数で具体化した
+    署名の sort と等しいこと。結果の sort は具体化した署名の結果。
+  - 構成子の構成（引数の無い構成子と、欄を書いた順の構成）: 欄の数と sort が、型引数で具体化した欄の型と合うこと。
+  それ以外の形は `none`。 -/
+  def Expr.reflectTerm? (E : ReflectTermEnv) : Expr → Option (Term × SortSlot)
+    | .local i => match E.params.reverse[i]? with
+      | some a => if a.reflectSlot == .unobserved then none else some (.var i, a.reflectSlot)
       | none => none
-    | .literal (.integer v) => (Expr.literal (.integer v)).valueOf?.bind Val.toTerm?
-    | .negInt m => (Expr.negInt m).valueOf?.bind Val.toTerm?
-    | .paren e => go e
-    | .constE _ body => go body
-    | .neg t e => if t.reflectInteger then (go e).map .neg else none
-    | .binary .add t l r => if t.reflectInteger then return .add (← go l) (← go r) else none
-    | .binary .sub t l r => if t.reflectInteger then return .add (← go l) (.neg (← go r)) else none
+    | .literal l => match (Expr.literal l).reflectIntegerConstant? with
+      | some k => some (.integer k, reflectIntSlot)
+      | none => ((Expr.literal l).valueOf?.bind Val.toTerm?).bind reflectConstTerm
+    | .negInt m => (Expr.negInt m).reflectIntegerConstant?.map fun k => (.integer k, reflectIntSlot)
+    | .negInteger8 n => (Expr.negInteger8 n).reflectIntegerConstant?.map fun k => (.integer k, reflectIntSlot)
+    | .negInteger16 n => (Expr.negInteger16 n).reflectIntegerConstant?.map fun k => (.integer k, reflectIntSlot)
+    | .negInteger32 n => (Expr.negInteger32 n).reflectIntegerConstant?.map fun k => (.integer k, reflectIntSlot)
+    | .negFloat x => ((Expr.negFloat x).valueOf?.bind Val.toTerm?).bind reflectConstTerm
+    | .negFloat32 x => ((Expr.negFloat32 x).valueOf?.bind Val.toTerm?).bind reflectConstTerm
+    | .negDecimal n k => ((Expr.negDecimal n k).valueOf?.bind Val.toTerm?).bind reflectConstTerm
+    | .unit => some (.unitValue, .fixed .unit)
+    | .paren e => e.reflectTerm? E
+    | .constE _ body => body.reflectTerm? E
+    | .neg t e =>
+      if !t.reflectInteger then none
+      else match e.reflectIntegerConstant? with
+        | some k => some (.integer (-k), reflectIntSlot)
+        | none => (e.reflectTerm? E).bind fun (a, sa) =>
+            if sa == reflectIntSlot then some (.neg a, reflectIntSlot) else none
+    | .binary .add t l r =>
+      if !t.reflectInteger then none
+      else (l.reflectTerm? E).bind fun (a, sa) => (r.reflectTerm? E).bind fun (b, sb) =>
+        if sa == reflectIntSlot && sb == reflectIntSlot then some (.add a b, reflectIntSlot) else none
+    | .binary .sub t l r =>
+      if !t.reflectInteger then none
+      else (l.reflectTerm? E).bind fun (a, sa) => (r.reflectTerm? E).bind fun (b, sb) =>
+        if sa == reflectIntSlot && sb == reflectIntSlot then some (.add a (.neg b), reflectIntSlot) else none
     | .binary .mul t l r =>
       if !t.reflectInteger then none
-      else match go l, go r with
-        | some (.integer k), some b => some (.scale k b)
-        | some a, some (.integer k) => some (.scale k a)
-        | _, _ => none
-    | .call (.primName b _ _ _) _ _ (.cons x .nil) => match reflectMeasurePrim b with
-      | some m => (arg x).map (.measure m)
+      else match l.reflectIntegerConstant?, r.reflectIntegerConstant? with
+        | some k, _ => (r.reflectTerm? E).bind fun (b, sb) =>
+            if sb == reflectIntSlot then some (.scale k b, reflectIntSlot) else none
+        | none, some k => (l.reflectTerm? E).bind fun (a, sa) =>
+            if sa == reflectIntSlot then some (.scale k a, reflectIntSlot) else none
+        | none, none => none
+    | .call (.primName b _ _ _) _ positions (.cons x .nil) => match reflectMeasurePrim b with
+      | some m =>
+        if positions == [0] then
+          (x.reflectTerm? E).bind fun (a, sa) =>
+            if sa == .fixed m.input then some (.measure m a, reflectIntSlot) else none
+        else none
       | none => none
-    | .call (.funName f _ _ _) _ positions args => match sigOf f with
-      | some sig => match sig.result with
-        | .fixed .integer => do
-          let ts ← args.reflectList.mapM arg
-          let ordered ← reflectArgsInOrder sig.arguments.length positions ts
-          return .app (.defined f) sig (ordered.map some)
-        | _ => none
+    | .call (.funName f ts _ _) _ positions args => match E.sigOf f with
+      | some sig => (args.reflectTerms? E).bind fun xs => do
+          let ordered ← reflectArgsInOrder sig.arguments.length positions xs
+          let want ← sig.arguments.mapM (SortSlot.reflectInst ts)
+          let res ← sig.result.reflectInst ts
+          if ordered.map Prod.snd == want then some (.app (.defined f) sig (ordered.map fun x => some x.1), res)
+          else none
+      | none => none
+    | .nullCon c _ => match E.conArgs c with
+      | some [] => some (.dataValue c [], .fixed .data)
+      | _ => none
+    | .conCall c ts args => match E.conArgs c with
+      | some fields => (args.reflectTerms? E).bind fun xs => do
+          let want ← fields.mapM fun a => a.reflectSlot.reflectInst ts
+          if xs.map Prod.snd == want then some (.dataValue c (xs.map fun x => some x.1), .fixed .data) else none
       | none => none
     | _ => none
+  def Exprs.reflectTerms? (E : ReflectTermEnv) : Exprs → Option (List (Term × SortSlot))
+    | .nil => some []
+    | .cons e es => (e.reflectTerm? E).bind fun x => (es.reflectTerms? E).map (x :: ·)
+end
 
-/-- `@reflect` の関数の記号の署名（引数と結果の sort の位置）。結果が data の関数は `resultData` を要するので、まだ
-作らない（`decreases` が呼べるのは結果が整数の関数である）。 -/
+/-- `decreases` の式から呼ぶ、`@reflect` の関数の記号の署名（引数と結果の sort の位置。型変数の位置は `tvar i`）。
+data の結果の情報（`resultData`）は使わない。 -/
 def Program.reflectSymbolSig (p : Program) (f : FunName) : Option SymbolSig :=
   match p.defs f with
   | some d => if p.isReflectFun f then
@@ -114,9 +187,18 @@ def Program.reflectSymbolSig (p : Program) (f : FunName) : Option SymbolSig :=
     else none
   | none => none
 
-/-- `decreases e` の式が整数の論理の項に写せるか。 -/
+/-- 定義 `d` の引数の文脈で、式を論理の項へ写す環境。 -/
+def Program.reflectTermEnv (p : Program) (d : Def) : ReflectTermEnv where
+  params := d.params
+  sigOf := p.reflectSymbolSig
+  conArgs c := (p.cons c).map fun _ => p.conFieldTys c
+
+/-- `decreases e` の式の measure の項。式を論理の項へ写し、その sort が整数のときだけ受ける（リストの引数を書いた
+`decreases xs` は断り、`List.length` などの組込みに渡した形だけを受ける。既定の measure に置き換えない）。 -/
 def Program.reflectDecreasesTerm? (p : Program) (d : Def) (e : Expr) : Option Term :=
-  e.reflectIntegerTerm? d.params p.reflectSymbolSig (e.reflectUses.funs.length + 64)
+  match e.reflectTerm? (p.reflectTermEnv d) with
+  | some (t, .fixed .integer) => some t
+  | _ => none
 
 /-- 本体が同じ成分の関数を呼ぶか（停止の義務がある関数か）。 -/
 def Program.reflectRecursive (p : Program) (U : ReflectUniverse) (f : FunName) (d : Def) : Bool :=
@@ -154,10 +236,10 @@ def reflectWideningNames : List FunName :=
   [StandardAliasBodies.API.UnsignedInteger8_toInteger.name]
 
 theorem reflectWideningNames_core :
-    (StandardStatic.coreFunctions.lookup "UnsignedInteger8.toInteger").isSome = true ∧
+    StandardStatic.coreFunctions.lookup "UnsignedInteger8.toInteger" = some (.core .b068) ∧
       StandardModel.Body.b068.original = StandardAliasBodies.API.UnsignedInteger8_toInteger.definition ∧
       StandardAliasBodies.API.UnsignedInteger8_toInteger.name = "UnsignedInteger8.toInteger" :=
-  ⟨by decide, rfl, rfl⟩
+  ⟨by rfl, rfl, rfl⟩
 
 /-- 断片の判定の環境: プログラムから読み、幅を広げる変換の名前のうちプログラムが定義しない名前を加える。 -/
 def ReflectEnv.ofProgramWithWidening (p : Program) : ReflectEnv :=
@@ -178,8 +260,8 @@ def Program.reflectDeclsOk (p : Program) (U : ReflectUniverse) (R : ReflectEnv)
       | some d => !d.reflect.isSome || p.reflectNames.contains f
       | none => true
 
-/-- 実入口の宣言の検査。幅を広げる変換の標準の包みの名前は、まだ交換から受け取らないので渡さない（その呼出しは
-断片の外として断る）。 -/
+/-- 実入口の宣言の検査。有限の名前の列と既定の measure の選択を入力から取り、幅を広げる変換の名前を標準の宣言から
+作る（`ReflectEnv.ofProgramWithWidening`）。 -/
 def Program.reflectDeclsOkFor (q : Check.Input) (p : Program) : Bool :=
   p.reflectDeclsOk (.ofInput q) (.ofProgramWithWidening p) q.reflectMeasures q.defs
 
@@ -326,6 +408,75 @@ private def lengthDecreases : Def :=
     reflect := some { decreases := some (.call (.primName "List.length" [int] [] []) [some "list"] [0] (one (.local 1))) } }
 #guard match chosen.reflectMeasure {} (pick none) "repeat" lengthDecreases with
   | some (.metric (.measure .listLength (.var 1))) => true | _ => false
+
+/-! ### 式から論理の項への写し -/
+
+-- 仮引数の順に並べる: 位置の数と引数の数が仮引数の数と等しく、全ての位置が埋まるときだけ。
+#guard (reflectArgsInOrder 1 [0, 0] [10, 20]).isNone
+#guard (reflectArgsInOrder 1 [0, 8] [10, 20]).isNone
+#guard (reflectArgsInOrder 0 [0] [10]).isNone
+#guard reflectArgsInOrder 3 [2, 0, 1] [10, 20, 30] = some [20, 30, 10]
+#guard (reflectArgsInOrder 2 [0, 0] [10, 20]).isNone
+#guard reflectArgsInOrder 0 [] ([] : List Nat) = some []
+
+private def listLengthOf (e : Expr) : Expr := .call (.primName "List.length" [int] [] []) [some "list"] [0] (one e)
+private def parens : Nat → Expr → Expr
+  | 0, e => e
+  | k + 1, e => .paren (parens k e)
+
+-- 整数の引数への `List.length`、範囲の外の局所の変数、整数を受ける関数への真偽値の引数は、項にしない。
+#guard (chosen.reflectDecreasesTerm? down1 (listLengthOf (.local 0))).isNone
+#guard (chosen.reflectDecreasesTerm? down1 (listLengthOf (.local 99))).isNone
+#guard (chosen.reflectDecreasesTerm? down1 (.local 99)).isNone
+#guard (chosen.reflectDecreasesTerm? down1 (call "down1" "n" (.literal (.boolean true)))).isNone
+-- 整数の引数の呼出しは項にする（`decreases` が同じ成分を呼ぶことは別の判定 `reflectDecreasesOk` が断る）。
+#guard match chosen.reflectDecreasesTerm? down1 (call "down1" "n" (lit 0)) with
+  | some (.app (.defined "down1") _ [some (.integer 0)]) => true | _ => false
+-- 引数の位置の重複・余りのある呼出しは項にしない。
+#guard (chosen.reflectDecreasesTerm? down1
+  (.call (.funName "down1" [] []) [some "n", some "n"] [0, 0] (.cons (lit 0) (one (lit 1))))).isNone
+#guard (chosen.reflectDecreasesTerm? down1
+  (.call (.funName "down1" [] []) [some "n", none] [0, 1] (.cons (lit 0) (one (lit 1))))).isNone
+-- 組込みの measure は引数がちょうど一つで位置が `0`。
+#guard (chosen.reflectDecreasesTerm? repeatDef
+  (.call (.primName "List.length" [int] [] []) [some "list"] [1] (one (.local 1)))).isNone
+-- 式の深さに依らない: 括弧 64 重と 200 重の局所の変数。
+#guard match chosen.reflectDecreasesTerm? down1 (parens 64 (.local 0)) with | some (.var 0) => true | _ => false
+#guard match chosen.reflectDecreasesTerm? down1 (parens 200 (.local 0)) with | some (.var 0) => true | _ => false
+-- 幅のあるリテラルと、符号の反転した定数の積。
+#guard match chosen.reflectDecreasesTerm? down1 (.literal (.integer8 2)) with
+  | some (.integer 2) => true | _ => false
+#guard match chosen.reflectDecreasesTerm? down1 (.binary .mul int (.neg int (lit 2)) (.local 0)) with
+  | some (.scale (-2) (.var 0)) => true | _ => false
+#guard match chosen.reflectDecreasesTerm? down1 (.binary .mul int (.local 0) (.negInteger8 3)) with
+  | some (.scale (-3) (.var 0)) => true | _ => false
+#guard (chosen.reflectDecreasesTerm? down1 (.binary .mul int (.local 0) (.local 0))).isNone
+-- 整数の定数の判定と値は同じ関数を読む。
+#guard (Expr.literal (.integer8 2)).reflectIntegerConstant
+#guard (Expr.neg int (lit 2)).reflectIntegerConstant? = some (-2)
+#guard (Expr.constE int (.negInt ⟨5, by decide⟩)).reflectIntegerConstant? = some (-5)
+-- リストの引数そのものは整数の項でないので断り、`List.length` に渡した形は受ける。
+#guard (chosen.reflectDecreasesTerm? repeatDef (.local 1)).isNone
+#guard match chosen.reflectDecreasesTerm? repeatDef (listLengthOf (.local 1)) with
+  | some (.measure .listLength (.var 1)) => true | _ => false
+-- 真偽値の式は整数の項でない。
+#guard (chosen.reflectDecreasesTerm? down1 (.literal (.boolean true))).isNone
+
+/-- 構成子を引数に取る `decreases f(d: D.Make(0))`（`D.Make` は整数の欄を一つ持つ）。 -/
+private def dataArgF : Def := decl "d" (.data "D" []) int (.last (.returnE int (lit 0)))
+private def dataArgG (e : Expr) : Def :=
+  decl "n" (.refined int nonNegative) int (.last (.returnE int (lit 0))) (some { decreases := some e })
+private def dataArg : Program where
+  defs := fun f => if f = "f" then some dataArgF else if f = "g" then some (dataArgG (lit 0)) else none
+  cons := fun c => if c = "D.Make" then some ⟨"D", 0, [int]⟩ else none
+  reflectNames := ["f", "g"]
+
+#guard match dataArg.reflectDecreasesTerm? (dataArgG (lit 0)) (call "f" "d" (.conCall "D.Make" [] (one (lit 0)))) with
+  | some (.app (.defined "f") _ [some (.dataValue "D.Make" [some (.integer 0)])]) => true | _ => false
+-- 欄の数か sort が合わない構成は項にしない。
+#guard (dataArg.reflectDecreasesTerm? (dataArgG (lit 0)) (call "f" "d" (.nullCon "D.Make" []))).isNone
+#guard (dataArg.reflectDecreasesTerm? (dataArgG (lit 0))
+  (call "f" "d" (.conCall "D.Make" [] (one (.literal (.boolean true)))))).isNone
 
 /-! ### 幅を広げる変換 -/
 
