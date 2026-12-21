@@ -2801,8 +2801,8 @@ def _test_merge(root):
     files = {"named-all-corpus.json": dict(version=8, cases=[dict(name="closed")]),
              "named-programs-corpus.json": dict(version=29, inputs=[dict(
                  group="golden", name="open", excluded=[], definitions=[], impls=[], constants=[], patternConstants=[])]),
-             "named-programs-builtins.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
-             "named-programs-stdlib.json": dict(version=10, inputs=[dict(group="golden", name="open")]),
+             "named-programs-builtins.json": dict(version=11, inputs=[dict(group="golden", name="open")]),
+             "named-programs-stdlib.json": dict(version=11, inputs=[dict(group="golden", name="open")]),
              "named-programs-coverage.json": dict(version=9, inputs=[dict(group="golden", name="open")])}
     for name, doc in files.items():
         save(comparison / name, doc)
@@ -3055,7 +3055,7 @@ _ORIGINAL = dict(mode="program", target=None, variant="original")
 _PROOF_FIELDS = ("needed", "proved", "used", "unused", "undetermined", "unresolved",
                  "rejectedCertificates", "candidateKeyVariants", "aboveProductionLimit",
                  "comparisonLimitExceeded")
-_DOCUMENT_VERSIONS = {"corpus": 29, "table": 10, "coverage": 8, "coverage-program": 9,
+_DOCUMENT_VERSIONS = {"corpus": 29, "table": 11, "coverage": 8, "coverage-program": 9,
                       "proofQueries": 5, "proofResponses": 5}
 _BUDGET_GENERATOR = Path("scripts/check/generate-budget.py")
 
@@ -7285,7 +7285,7 @@ def _test_generated_limit_exchange(root):
             classes=[dict(name="class:1", methods=[dict(name="meth:1")])])]))
 
     for path in files[1:]:
-        _write(path, dict(version=10, standardTable={}, inputs=[key]))
+        _write(path, dict(version=11, standardTable={}, inputs=[key]))
     write(function)
     documents, _ = _exchange_inputs(files, config)
     body_limits = _corpus_body_limits(documents[0]["inputs"][0], stdlib=documents[2]["inputs"][0])
@@ -9084,10 +9084,10 @@ def _test_program_scope(root):
                        annotations={"tailMatch": [2, 0], "resultMatch": [4, 4]},
                        inputs=[dict(group=g, name=n, excluded=[], definitions=[definition], impls=[], constants=[], patternConstants=[])
                                for g, n in keys]),
-        "builtins": dict(version=10, standardTable=identity, inputs=[
+        "builtins": dict(version=11, standardTable=identity, inputs=[
             dict(group=g, name=n, primitives=[dict(name=name, kind="primitive")] if n == "outside.bnt" else [])
             for g, n in keys]),
-        "stdlib": dict(version=10, standardTable=identity,
+        "stdlib": dict(version=11, standardTable=identity,
                        inputs=[dict(group=g, name=n, functions=[], standardRefs=[], impls=[]) for g, n in keys]),
         "coverage": dict(version=9, inputs=[dict(group=g, name=n, matches=[], bindings=[]) for g, n in keys]),
     }

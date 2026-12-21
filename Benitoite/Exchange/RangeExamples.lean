@@ -57,19 +57,19 @@ private def versionError {α : Type} (r : Except String α) (kind : String) (ver
 #guard !(V19.readCorpus identity (document 25 [("operators", Json.arr #[])])).isOk
 #guard !(V19.readCorpus identity (document 25 [("extra", Json.null)])).isOk
 
--- 組込みの表と標準宣言の表は版10だけを受け、旧版8・9を版の誤りで断る。
-#guard ["builtins", "stdlib"].all fun kind => (V19.readHeader identity kind (document 10)).isOk
+-- 組込みの表と標準宣言の表は版11だけを受け、旧版8・9・10を版の誤りで断る。
+#guard ["builtins", "stdlib"].all fun kind => (V19.readHeader identity kind (document 11)).isOk
 #guard ["builtins", "stdlib"].all fun kind =>
-  [8, 9].all fun n => versionError (V19.readHeader identity kind (document n)) kind n 10
-#guard (V19.readStdlib identity (document 10)).isOk
-#guard [8, 9].all fun n => versionError (V19.readStdlib identity (document n)) "stdlib" n 10
+  [8, 9, 10].all fun n => versionError (V19.readHeader identity kind (document n)) kind n 11
+#guard (V19.readStdlib identity (document 11)).isOk
+#guard [8, 9, 10].all fun n => versionError (V19.readStdlib identity (document n)) "stdlib" n 11
 -- 旧版の形（標準表の識別子を持たない表9）も同じく版の誤りで断る。
 #guard versionError (V19.readStdlib identity (Json.mkObj [("version", toJson (9 : Nat)),
-  ("inputs", Json.arr #[])])) "stdlib" 9 10
+  ("inputs", Json.arr #[])])) "stdlib" 9 11
 #guard versionError (V19.readHeader identity "builtins" (Json.mkObj [("version", toJson (9 : Nat)),
-  ("inputs", Json.arr #[])])) "builtins" 9 10
+  ("inputs", Json.arr #[])])) "builtins" 9 11
 #guard !(V19.readStdlib identity (Json.mkObj [("version", toJson (10 : Nat)), ("inputs", Json.arr #[])])).isOk
-#guard !(V19.readStdlib { identity with profile := "other" } (document 10)).isOk
+#guard !(V19.readStdlib { identity with profile := "other" } (document 11)).isOk
 -- 網羅性の文書だけを読む入口は、corpus と表の現行版も受け付けない（設計書 07-04「Exchange format versions」）。
 #guard ["corpus", "builtins", "stdlib"].all fun kind =>
   !(exchangeJson kind (document (if kind == "corpus" then 21 else 10))).isOk

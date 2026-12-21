@@ -580,6 +580,12 @@ theorem sig_scoped (externals : List (ExternalKey × ExternalDecl)) :
   case p456 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer16)
   case p457 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer32)
   case p458 => exact StandardOperatorPrecision.signature_scoped _ (.negate .integer64)
+  case p509 => exact StandardOperatorPrecision.signature_scoped _ (.widen .byte)
+  case p510 => exact StandardOperatorPrecision.signature_scoped _ (.widen .integer8)
+  case p511 => exact StandardOperatorPrecision.signature_scoped _ (.widen .integer16)
+  case p512 => exact StandardOperatorPrecision.signature_scoped _ (.widen .integer32)
+  case p513 => exact StandardOperatorPrecision.signature_scoped _ (.widen .unsignedInteger16)
+  case p514 => exact StandardOperatorPrecision.signature_scoped _ (.widen .unsignedInteger32)
   case p462 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer8,true⟩
   case p463 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer8,false⟩
   case p464 => exact StandardEqualityPrecision.signature_scoped _ ⟨.ordered .integer16,true⟩

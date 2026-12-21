@@ -498,6 +498,12 @@ theorem operator_inputs (P : Program) (row : Primitive) (operator : row.operator
   case p456 => exact PureRow.Satisfiable.operatorPrecision .p456 (.negate .integer16) rfl
   case p457 => exact PureRow.Satisfiable.operatorPrecision .p457 (.negate .integer32) rfl
   case p458 => exact PureRow.Satisfiable.operatorPrecision .p458 (.negate .integer64) rfl
+  case p509 => exact PureRow.Satisfiable.operatorPrecision .p509 (.widen .byte) rfl
+  case p510 => exact PureRow.Satisfiable.operatorPrecision .p510 (.widen .integer8) rfl
+  case p511 => exact PureRow.Satisfiable.operatorPrecision .p511 (.widen .integer16) rfl
+  case p512 => exact PureRow.Satisfiable.operatorPrecision .p512 (.widen .integer32) rfl
+  case p513 => exact PureRow.Satisfiable.operatorPrecision .p513 (.widen .unsignedInteger16) rfl
+  case p514 => exact PureRow.Satisfiable.operatorPrecision .p514 (.widen .unsignedInteger32) rfl
   case p462 => exact PureRow.Satisfiable.equalityPrecision .p462 ⟨.ordered .integer8,true⟩ rfl
   case p463 => exact PureRow.Satisfiable.equalityPrecision .p463 ⟨.ordered .integer8,false⟩ rfl
   case p464 => exact PureRow.Satisfiable.equalityPrecision .p464 ⟨.ordered .integer16,true⟩ rfl

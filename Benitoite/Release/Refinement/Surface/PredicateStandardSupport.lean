@@ -481,6 +481,12 @@ theorem signature (row : StandardModel.Primitive) :
   | p456 => exact support_operatorPrecision (.negate .integer16)
   | p457 => exact support_operatorPrecision (.negate .integer32)
   | p458 => exact support_operatorPrecision (.negate .integer64)
+  | p509 => exact support_operatorPrecision (.widen .byte)
+  | p510 => exact support_operatorPrecision (.widen .integer8)
+  | p511 => exact support_operatorPrecision (.widen .integer16)
+  | p512 => exact support_operatorPrecision (.widen .integer32)
+  | p513 => exact support_operatorPrecision (.widen .unsignedInteger16)
+  | p514 => exact support_operatorPrecision (.widen .unsignedInteger32)
   | p462 => exact support_equalityPrecision ⟨.ordered .integer8,true⟩
   | p463 => exact support_equalityPrecision ⟨.ordered .integer8,false⟩
   | p464 => exact support_equalityPrecision ⟨.ordered .integer16,true⟩

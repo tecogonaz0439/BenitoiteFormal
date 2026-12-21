@@ -7,7 +7,7 @@ set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 3000000 in
 theorem instantiated (entry : Entry) :
     instantiatedTel (Tel.instR [] entry.signature.tel) [] [] =
-      if entry.unary then .param "value" (.base entry.input)
+      if entry.unary then .param entry.unaryName (.base entry.input)
         (.done (entry.result (.var 1) (.var 1)) Eff.empty)
       else .param "left" (.base entry.input) (.param "right" (.base entry.input)
         (.done (entry.result (.var 2) (.var 1)) Eff.empty)) := by
@@ -17,7 +17,7 @@ theorem instantiated (entry : Entry) :
     | (rename_i k op; cases k <;> cases op)
     | (rename_i k; cases k)
   all_goals simp [Entry.signature,Entry.result,Entry.predicate,Entry.unary,Entry.output,Entry.input,
-    integerBase,Signed.kind,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
+    integerBase,Signed.kind,WidenKind.intKind,Entry.unaryName,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
     StandardOperatorArguments.signature,predicateIff,boolCond,PrimSig.tel,signatureTel,instantiatedTel,
     Tel.instR,Tel.substRAt,Tel.mapRanges,Tel.rawMapRanges,Ty.rawMapRanges,mapRangesTys,Eff.rawMapRanges,
     Tel.bind,Tel.rawBind,Ty.rawBind,rawBindTys,Eff.rawBind,Tel.norm,Ty.norm,Ty.normTys,
@@ -33,7 +33,7 @@ theorem result_bind (entry : Entry) (θ : SubstEnv) (left right : Term) :
     | (rename_i k op; cases k <;> cases op)
     | (rename_i k; cases k)
   all_goals simp [Entry.result,Entry.predicate,Entry.unary,Entry.output,Entry.input,
-    integerBase,Signed.kind,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
+    integerBase,Signed.kind,WidenKind.intKind,Entry.unaryName,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
     predicateIff,boolCond,Ty.bind,Ty.rawBind,Ty.norm,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,
     Pred.conjuncts,Pred.ofConjuncts,Ty.core,predBind,upValues,embedTy,IntKind.type,StandardOrderResponse.Kind.base]
 
@@ -62,6 +62,7 @@ theorem input_hasSort (entry : Entry) : (Ty.base entry.input).carrier.HasSort (i
   | add k => cases k <;> rfl
   | subtract k => cases k <;> rfl
   | negate k => cases k <;> rfl
+  | widen k => cases k <;> rfl
 
 /-- 依存する結果の注釈は、同じ実引数のtelを独立に検査した導出から得る。 -/
 theorem arguments {P B Ψ ts es rs ws a e} (entry : Entry)
@@ -250,7 +251,87 @@ theorem integer_response {P B Ψ ts es rs ws a e} (entry : Entry) (k : IntKind)
     rw [result]
     exact ⟨integer_refined k api nl.toInt nr.toInt target (result ▸ args.arguments.resultAnnotation) math,typed.2⟩
 
-/-- 66名の精密な行は追加の信頼条件を持たず、全型付き実引数へ応答する。 -/
+/-- 幅を広げる変換の閉じた篩の証拠。結果の整数は引数の整数と等しい。 -/
+theorem widen_fact (source target : Int) (math : target = source) :
+    Entails [] .empty [] [] ((Pred.eq (.var 0) (.integer source)).open (.integer target)) := by
+  apply Entails.closed
+  all_goals simp [Pred.open,predBind,termBind,termBind?,
+    Pred.WF,Pred.VarsIn,Pred.Sorted,Term.HasSort,Term.Shape,Term.References,Term.VarsIn,
+    Pred.evalClosed,Pred.evalWith,Pred.atomReady,Pred.atomValue,termReady,Term.observe,Term.interpret,
+    integerAs,observeAs,Observation.sort] at math ⊢
+  all_goals exact math
+
+/-- 精密な結果の型 `Integer{v | v = source}` を、同じ整数の Integer の定数に与える。 -/
+theorem widen_refined {P B Ψ} (source : Int) (target : Benitoite.Release.Integer64Value)
+    (ann : Ty.Annotation P [] [] (.refined (.base .integer) (.eq (.var 0) (.integer source))))
+    (math : target.toInt = source) :
+    HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer target))
+      (.refined (.base .integer) (.eq (.var 0) (.integer source))) := by
+  have base : HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer target)) (.base .integer) :=
+    integer_result_typed P B Ψ Qempty [] [] [] .integer64 target
+  exact .V_Refine base rfl (NumericContracts.integer_result .integer64 target).2
+    ann.sorted.2 ann.wf.2.1 (widen_fact source target.toInt math) ann.declared.1 ann.declared.2
+
+private theorem widen_integer_shape {P B Ψ v} (k : IntKind)
+    (h : HasTypeVQ P B Ψ Qempty [] [] [] v (embedTy k.type)) :
+    ∃ n : IntegerValue k, v = .const (embedConst (IntegerValue.toConst k n)) := by
+  cases k <;> obtain ⟨c,rfl,hc,ht⟩ := h.canonical_scalar rfl
+  all_goals cases c <;> cases ht
+  all_goals first | exact ⟨_,rfl⟩ | exact ⟨⟨_,hc⟩,rfl⟩
+
+/-- Byte の実引数: 定数の形、`byte_result` の実δ、観測の整数の等しさ。 -/
+private theorem widen_byte {P B Ψ left lt}
+    (hl : HasTypeVQ P B Ψ Qempty [] [] [] left (.base .byte)) (hlt : left.toTerm? = some lt) :
+    ∃ source : Int, ∃ target : Benitoite.Release.Integer64Value,
+      lt = .integer source ∧ target.toInt = source ∧
+      byteDelta "Byte.toInteger" [] [] [] [left] = some (.val (.const (.integer target))) := by
+  obtain ⟨c,rfl,hc,tag⟩ := hl.canonical_scalar rfl
+  cases c <;> cases tag
+  rename_i n
+  let source : UInt8 := UInt8.ofNatLT n (by change n < 256; change n ≤ 255 at hc; omega)
+  obtain ⟨_,term,delta⟩ := byte_result P B Ψ source
+  exact ⟨source.toNat,byteToInteger source,(Option.some.inj (term.symm.trans hlt)).symm,rfl,delta⟩
+
+/-- 五つの幅の実引数: 定数の形、`integerWiden` と `integerDelta_toInteger` の実δ、観測の整数の等しさ。 -/
+private theorem widen_integer {P B Ψ left lt} (k : IntKind) (small : k ≠ .unsignedInteger64)
+    (hasAPI : k ≠ .integer64)
+    (hl : HasTypeVQ P B Ψ Qempty [] [] [] left (embedTy k.type)) (hlt : left.toTerm? = some lt) :
+    ∃ source : Int, ∃ target : Benitoite.Release.Integer64Value,
+      lt = .integer source ∧ target.toInt = source ∧
+      integerDelta (integerModule k ++ ".toInteger") [] [] [] [left] =
+        some (.val (.const (.integer target))) := by
+  obtain ⟨v,rfl⟩ := widen_integer_shape k hl
+  obtain ⟨w,conversion,same⟩ := integerWiden k small v
+  refine ⟨v.toInt,w,(Option.some.inj ((NumericContracts.integer_result k v).2.symm.trans hlt)).symm,same,?_⟩
+  rw [integerDelta_toInteger k v hasAPI]
+  simp [integerToIntegerDelta,small,conversion]
+  rfl
+
+/-- 幅を広げる変換の別名は、旧名と同じ実δの正常値に、引数と等しい精密な結果の型を与える。 -/
+theorem widen_response {P B Ψ ts es rs ws a e} (k : WidenKind)
+    (args : BuiltinArgs P B Ψ (Entry.widen k).name (Entry.widen k).signature ts es rs ws a e) :
+    ∃ out, (Entry.widen k).delta (Entry.widen k).name ts es rs ws = some out ∧
+      Outcome.Typed P B Ψ out a ∧ AdequateResult ws out ∧ (∀ i, out ≠ .exit i) := by
+  have ann := args.arguments.resultAnnotation
+  obtain ⟨rfl,rfl,rfl,rfl,left,_,lt,_,hws,hl,_,hlt,_,_,_,_,_,ha⟩ := arguments (.widen k) args
+  subst ha
+  have single : ws = [left] := by simpa [Entry.unary] using hws
+  subst single
+  obtain ⟨source,target,hsource,math,delta⟩ : ∃ source : Int, ∃ target : Benitoite.Release.Integer64Value,
+      lt = .integer source ∧ target.toInt = source ∧
+      (Entry.widen k).delta (Entry.widen k).name [] [] [] [left] =
+        some (.val (.const (.integer target))) := by
+    cases k with
+    | byte => exact widen_byte hl hlt
+    | integer8 => exact widen_integer .integer8 (by decide) (by decide) hl hlt
+    | integer16 => exact widen_integer .integer16 (by decide) (by decide) hl hlt
+    | integer32 => exact widen_integer .integer32 (by decide) (by decide) hl hlt
+    | unsignedInteger16 => exact widen_integer .unsignedInteger16 (by decide) (by decide) hl hlt
+    | unsignedInteger32 => exact widen_integer .unsignedInteger32 (by decide) (by decide) hl hlt
+  subst hsource
+  exact ⟨_,delta,⟨widen_refined source target ann math,trivial⟩,by intro σ _ _; trivial,by intro i; simp⟩
+
+/-- 72名の精密な行は追加の信頼条件を持たず、全型付き実引数へ応答する。 -/
 theorem response {P B Ψ ts es rs ws a e} (entry : Entry)
     (args : BuiltinArgs P B Ψ entry.name entry.signature ts es rs ws a e) :
     ∃ out, entry.delta entry.name ts es rs ws = some out ∧
@@ -262,6 +343,7 @@ theorem response {P B Ψ ts es rs ws a e} (entry : Entry)
   | negate k =>
     exact integer_response (.negate k) k.kind .negate (by intro _; cases k <;> decide) rfl rfl rfl
       (fun _ _ => rfl) (fun _ _ _ _ => rfl) args
+  | widen k => exact widen_response k args
 
 theorem table_response {P base Ψ ts es rs ws a e} (entry : Entry)
     (args : BuiltinArgs P (table base) Ψ entry.name entry.signature ts es rs ws a e) :
@@ -279,7 +361,7 @@ theorem signature_scoped (P : Program) (entry : Entry) : PrimSig.Scoped P entry.
     | (rename_i k op; cases k <;> cases op)
     | (rename_i k; cases k)
   all_goals constructor <;> simp [Entry.signature,Entry.result,Entry.predicate,Entry.unary,Entry.output,Entry.input,
-    integerBase,Signed.kind,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
+    integerBase,Signed.kind,WidenKind.intKind,Entry.unaryName,Order.comparison,StandardOrderResponse.predicate,integerComparePred,
     StandardOrderResponse.Kind.base,predicateIff,boolCond,PrimSig.tel,signatureTel,NamesWF,
     Ty.SourceScoped,Eff.SourceScoped,Ty.WF,Tel.WF,Ty.WFList,RangeIx.WF,
     Ty.RowsIn,Tel.RowsIn,Ty.RowsInList,Eff.RowsIn,Ty.RangesScoped,Tel.RangesScoped,rangesScopedTypes,Eff.RangesScoped,

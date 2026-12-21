@@ -1561,6 +1561,24 @@ theorem fixed_pure_response {P B Ψ source rows keys ts es rs xs ys a e}
   | p458 =>
     exact fixed_inputs_response _ (precision_inputs_equal (.negate .integer64) typed related)
       (fun out response => precision_reply_noMint (.negate .integer64) typed (resultTyped out response))
+  | p509 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .byte) typed related)
+      (fun out response => precision_reply_noMint (.widen .byte) typed (resultTyped out response))
+  | p510 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .integer8) typed related)
+      (fun out response => precision_reply_noMint (.widen .integer8) typed (resultTyped out response))
+  | p511 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .integer16) typed related)
+      (fun out response => precision_reply_noMint (.widen .integer16) typed (resultTyped out response))
+  | p512 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .integer32) typed related)
+      (fun out response => precision_reply_noMint (.widen .integer32) typed (resultTyped out response))
+  | p513 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .unsignedInteger16) typed related)
+      (fun out response => precision_reply_noMint (.widen .unsignedInteger16) typed (resultTyped out response))
+  | p514 =>
+    exact fixed_inputs_response _ (precision_inputs_equal (.widen .unsignedInteger32) typed related)
+      (fun out response => precision_reply_noMint (.widen .unsignedInteger32) typed (resultTyped out response))
   | p462 =>
     exact fixed_inputs_response _ (equality_precision_inputs_equal ⟨.ordered .integer8,true⟩ typed related)
       (fun out response => equality_precision_reply_noMint ⟨.ordered .integer8,true⟩ typed (resultTyped out response))

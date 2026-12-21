@@ -289,7 +289,7 @@ private def canonicalPrepared (doc : V19.StandardDocument) (i : Input) :
     ("primitives", Json.arr #[]), ("effects", Json.arr #[]), ("dataDecls", Json.arr #[])]
   let refs : V19.StdlibInput := ⟨i.group, i.name, [], [], []⟩
   let (_, rows) ← doc.readInputs (document V19.corpusVersion (toJson i))
-    (document 10 builtinRow) (document 10 (toJson refs))
+    (document 11 builtinRow) (document 11 (toJson refs))
   let [(entry, builtinRow, refs)] := rows | throw "expected one entry"
   let normalized ← normalizeV19 doc.catalog entry refs
   let (entry, b, s) ← doc.materialize builtinRow refs normalized
@@ -331,7 +331,7 @@ private def missingPatternConstantsRejected (doc : V19.StandardDocument) (i : In
     ("primitives", Json.arr #[]), ("effects", Json.arr #[]), ("dataDecls", Json.arr #[])]
   let refs : V19.StdlibInput := ⟨i.group, i.name, [], [], []⟩
   match doc.readInputs (document V19.corpusVersion row)
-      (document 10 builtinRow) (document 10 (toJson refs)) with
+      (document 11 builtinRow) (document 11 (toJson refs)) with
   | .error reason => reason == "missing exchange field: patternConstants"
   | .ok _ => false
 

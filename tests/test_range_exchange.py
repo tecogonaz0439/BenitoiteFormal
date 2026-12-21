@@ -217,8 +217,8 @@ def fixtures():
     return {
         "corpus": {"version": 29, "standardTable": STANDARD_TABLE, "annotations": {"tailMatch": [0, 0]},
                    "inputs": [corpus_input(n, c, lim) for n, c, lim in names]},
-        "builtins": {"version": 10, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
-        "stdlib": {"version": 10, "standardTable": STANDARD_TABLE,
+        "builtins": {"version": 11, "standardTable": STANDARD_TABLE, "inputs": [builtin_input(n) for n, _, _ in names]},
+        "stdlib": {"version": 11, "standardTable": STANDARD_TABLE,
                    "inputs": [stdlib_input(n) for n, _, _ in names]},
         # 範囲付きの原子を潜在効果に持つ関数の型の照合（通常の網羅性）。
         "coverage": {"version": 8, "seedXor": 0, "randomCases": 0, "boundaryCases": 1, "kinds": {}, "cases": [

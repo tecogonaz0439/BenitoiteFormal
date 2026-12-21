@@ -1,4 +1,4 @@
 /-! standard/catalog.json の SHA-256。standard/generate.py が生成する。 -/
 namespace Benitoite.Exchange.V19
-def standardCatalogDigest : String := "4a4b0a2e308ae2037386e0c8691e3d890320cd86b29fc3619dda18190a1a74b9"
+def standardCatalogDigest : String := "1de4e0160741a74a4e711e3d4e977fbb40bfdebfe9c842f3067e894f7f9948a5"
 end Benitoite.Exchange.V19

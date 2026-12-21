@@ -71,6 +71,12 @@ def Entry.row : Entry → StandardModel.Primitive
   | .negate .integer16 => .p456
   | .negate .integer32 => .p457
   | .negate .integer64 => .p458
+  | .widen .byte => .p509
+  | .widen .integer8 => .p510
+  | .widen .integer16 => .p511
+  | .widen .integer32 => .p512
+  | .widen .unsignedInteger16 => .p513
+  | .widen .unsignedInteger32 => .p514
 
 theorem row_name (entry : Entry) : entry.row.name = entry.name := by
   cases entry <;> first

@@ -501,6 +501,12 @@ private theorem lookup_p506 : primitive "String.isPattern" = some Primitive.p506
 private theorem lookup_p507 : primitive "String.matches" = some Primitive.p507 := rfl
 
 private theorem lookup_p508 : primitive "String.inspectPattern" = some Primitive.p508 := rfl
+private theorem lookup_p509 : primitive "Byte.toInteger.refined" = some Primitive.p509 := rfl
+private theorem lookup_p510 : primitive "Integer8.toInteger.refined" = some Primitive.p510 := rfl
+private theorem lookup_p511 : primitive "Integer16.toInteger.refined" = some Primitive.p511 := rfl
+private theorem lookup_p512 : primitive "Integer32.toInteger.refined" = some Primitive.p512 := rfl
+private theorem lookup_p513 : primitive "UnsignedInteger16.toInteger.refined" = some Primitive.p513 := rfl
+private theorem lookup_p514 : primitive "UnsignedInteger32.toInteger.refined" = some Primitive.p514 := rfl
 
 private theorem lookup_p462 : primitive "%Integer8.equal.refined" = some Primitive.p462 := rfl
 
@@ -1070,6 +1076,12 @@ theorem primitive_lookup (row : Primitive) : primitive row.name = some row := by
   | p506 => exact lookup_p506
   | p507 => exact lookup_p507
   | p508 => exact lookup_p508
+  | p509 => exact lookup_p509
+  | p510 => exact lookup_p510
+  | p511 => exact lookup_p511
+  | p512 => exact lookup_p512
+  | p513 => exact lookup_p513
+  | p514 => exact lookup_p514
 
 theorem signatures_iff (name : String) (s : PrimSig) : signature name = some s ↔
     ∃ row ∈ Primitive.all, name = row.name ∧ s = row.signature := by

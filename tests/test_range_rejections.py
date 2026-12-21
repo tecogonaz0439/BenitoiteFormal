@@ -135,8 +135,8 @@ def fixtures():
     standard = HELPERS['STANDARD_TABLE']
     return {'corpus': {'version': 29, 'standardTable': standard,
                        'annotations': {'tailMatch': [0, 0]}, 'inputs': inputs},
-            'builtins': {'version': 10, 'standardTable': standard, 'inputs': tables},
-            'stdlib': {'version': 10, 'standardTable': standard, 'inputs': stdlib}}
+            'builtins': {'version': 11, 'standardTable': standard, 'inputs': tables},
+            'stdlib': {'version': 11, 'standardTable': standard, 'inputs': stdlib}}
 
 
 

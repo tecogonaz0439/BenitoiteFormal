@@ -79,6 +79,6 @@ def captureKeys : List String := [
 /-- この鍵の列が対応する標準カタログの版。 -/
 theorem captureKeys_catalog :
     Benitoite.Exchange.V19.standardCatalogDigest =
-      "4a4b0a2e308ae2037386e0c8691e3d890320cd86b29fc3619dda18190a1a74b9" := rfl
+      "1de4e0160741a74a4e711e3d4e977fbb40bfdebfe9c842f3067e894f7f9948a5" := rfl
 
 end Benitoite.Exchange.StandardBodyBundles

@@ -147,7 +147,7 @@ def API.target : API → String
  | .UnsignedInteger_shiftLeft => "UnsignedInteger64.shiftLeft"
  | .UnsignedInteger_shiftRight => "UnsignedInteger64.shiftRight"
  | .UnsignedInteger8_fromInteger => "Byte.fromInteger"
- | .UnsignedInteger8_toInteger => "Byte.toInteger"
+ | .UnsignedInteger8_toInteger => "Byte.toInteger.refined"
  | .UnsignedInteger8_toString => "Byte.toString"
  | .UnsignedInteger8_bitwiseAnd => "Byte.bitwiseAnd"
  | .UnsignedInteger8_bitwiseOr => "Byte.bitwiseOr"
@@ -306,7 +306,7 @@ def API.result : API → Ty
  | .UnsignedInteger_shiftLeft => (.base .unsignedInteger64)
  | .UnsignedInteger_shiftRight => (.base .unsignedInteger64)
  | .UnsignedInteger8_fromInteger => (.data "Option" [(.base .byte)])
- | .UnsignedInteger8_toInteger => (.base .integer)
+ | .UnsignedInteger8_toInteger => .refined (.base .integer) (.eq (.var 0) (.var 1))
  | .UnsignedInteger8_toString => (.base .string)
  | .UnsignedInteger8_bitwiseAnd => (.base .byte)
  | .UnsignedInteger8_bitwiseOr => (.base .byte)
@@ -361,19 +361,26 @@ local macro "alias_simp" : tactic => `(tactic|
   SubstEnv.rangesOnly,Eff.rawBind,rowFails,substAtoms_nil,instAtoms_nil,
   Qsig,QTel,QTy,QTys,QEff,Qempty,Eff.RowsIn,Tel.RowsIn,Ty.RowsIn,Ty.RowsInList,
   TypeArgsKinded,RowAnnotations,empty_range,RowTransport,NoFail,Eff.test,Eff.atoms,Eff.fails,Eff.shiftV,Ty.shiftV,shiftVTys,Tel.shiftV,
-  Ctx.extend,bindParams,localExtend,Pred.lift,liftMany])
+  Ctx.extend,bindParams,localExtend,Pred.lift,liftMany,
+  Pred.WF,Pred.VarsIn,Pred.Sorted,Pred.Declared,Term.Declared,Term.HasSort,Term.Shape,Term.References,Term.VarsIn,
+  Ty.HasSort,Ty.sort?,Ctx.Readable,Ctx.declarationSelf,Ty.NotContCore,Ty.TargetWF,
+  predBind,termBind,termBind?,upValues,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,
+  Pred.conjuncts,Pred.ofConjuncts])
 
-private theorem signature_formed {P : Program} (arity : P.DataArity "Option" 1) (api : API) (Γ : Ctx) :
+/-- 結果が引数を読まない包みの関数型。`UnsignedInteger8_toInteger` の結果 `Integer{v | v = b}` は
+引数を読むので、依存の関数型（`byte_widen_primitive`）で別に型付ける。 -/
+private theorem signature_formed {P : Program} (arity : P.DataArity "Option" 1) (api : API) (Γ : Ctx)
+ (plain : api ≠ .UnsignedInteger8_toInteger) :
  Ty.Annotation P [] Γ (.fn api.names api.inputs api.result Eff.empty) := by
  have kind := TyCon.arity_data arity
  cases api <;> constructor <;> alias_simp
 
 private theorem primitive {P B Ψ Q Γ Φ} (arity : P.DataArity "Option" 1) (api : API)
- (lookup : B.sig api.target=some api.signature) :
+ (lookup : B.sig api.target=some api.signature) (plain : api ≠ .UnsignedInteger8_toInteger) :
  HasTypeVQ P B Ψ Q [] Γ Φ (.prim api.target [] [] [])
   (.fn api.names api.inputs api.result Eff.empty) := by
  have kind := TyCon.arity_data arity
- apply (HasTypeVQ.V_Prim (rs := []) lookup ?_ ?_ ?_ ?_).convert ?_ (signature_formed arity api Γ)
+ apply (HasTypeVQ.V_Prim (rs := []) lookup ?_ ?_ ?_ ?_).convert ?_ (signature_formed arity api Γ plain)
  · cases api <;> alias_simp
  · cases api <;> alias_simp
  · cases api <;> constructor <;> alias_simp
@@ -381,8 +388,32 @@ private theorem primitive {P B Ψ Q Γ Φ} (arity : P.DataArity "Option" 1) (api
    all_goals try alias_simp
    all_goals constructor <;> alias_simp
  · have fold := Ty.foldFn_toTel ⟨api.names,api.inputs,api.result,Eff.empty,by cases api <;> simp [API.names,API.inputs,NamesWF]⟩
-   cases api <;> alias_simp
+   cases api <;> first | exact absurd rfl plain | alias_simp
    all_goals simpa [API.names,API.inputs,API.result,FnView.toTel,Ty.toTel,shiftVTys,Ty.shiftV,Eff.shiftV,Eff.empty] using fold
+
+/-- `Byte.toInteger.refined` の値は、結果が引数と等しい依存の関数型を持つ。 -/
+private theorem byte_widen_primitive {P B Ψ Q Γ Φ} (arity : P.DataArity "Option" 1)
+ (lookup : B.sig API.UnsignedInteger8_toInteger.target=some API.UnsignedInteger8_toInteger.signature) :
+ HasTypeVQ P B Ψ Q [] Γ Φ (.prim API.UnsignedInteger8_toInteger.target [] [] [])
+  (.dependentFn (.param "b" (.base .byte) (.done (.refined (.base .integer) (.eq (.var 0) (.var 1))) Eff.empty))) := by
+ have kind := TyCon.arity_data arity
+ have range : B.RangeAdmissible API.UnsignedInteger8_toInteger.target API.UnsignedInteger8_toInteger.signature [] := by
+  alias_simp
+ have names : NamesWF API.UnsignedInteger8_toInteger.signature.names API.UnsignedInteger8_toInteger.signature.params := by
+  alias_simp
+ have admissible : PrimitiveAdmissible [] Γ.length API.UnsignedInteger8_toInteger.signature Q [] [] := by
+  constructor <;> alias_simp
+ have inst : SignatureInstance P [] Γ (Tel.instR [] API.UnsignedInteger8_toInteger.signature.tel)
+   (TypeCtx.kinds API.UnsignedInteger8_toInteger.signature.tparams) [] [] := by
+  constructor <;> try simp only [empty_range]
+  all_goals try alias_simp
+  all_goals constructor <;> alias_simp
+ have normal : instantiatedTel (Tel.instR [] API.UnsignedInteger8_toInteger.signature.tel) [] [] =
+   .param "b" (.base .byte) (.done (.refined (.base .integer) (.eq (.var 0) (.var 1))) Eff.empty) := by
+  alias_simp
+ have typed := HasTypeVQ.V_Prim (Ψ := Ψ) (Q := Q) (Φ := Φ) lookup range names admissible inst
+ rw [normal] at typed
+ exact typed
 
 /-- 実署名の同じ組込みを一度呼ぶ通常本体は、Optionのarityを持つ任意のPと、同じ署名を引く任意のBで
 型付く。 -/
@@ -394,8 +425,20 @@ theorem body_typed_of {P B} (arity : P.DataArity "Option" 1) (api : API)
  · cases api <;> alias_simp
  · cases api <;> alias_simp
  · cases api <;> constructor <;> alias_simp
- · have fn := fun Γ Φ => primitive (Ψ := StoreTy.empty) (Q := QTel api.signature.tel) (Γ := Γ) (Φ := Φ) arity api lookup
+ · by_cases widen : api = .UnsignedInteger8_toInteger
+   · subst widen
+     apply TelBodyTy.param; apply TelBodyTy.done
+     apply HasTypeCQ.C_DependentApp (byte_widen_primitive arity lookup)
+     refine HasTypeTelArgsQ.param ?_ (.V_Var rfl (by intro b t e h; cases h)) ?_
+     · constructor <;> alias_simp
+     · simp [Tel.argumentsEnv,valEnv,Val.toTerm?,Tel.bind,Tel.rawBind,Ty.bind,Ty.rawBind,Eff.rawBind,
+         Ty.norm,Eff.norm,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,Pred.conjuncts,Pred.ofConjuncts,
+         predBind,termBind,termBind?,upValues,rowFails,substAtoms_nil,instAtoms_nil,Eff.empty]
+       apply HasTypeTelArgsQ.done
+       constructor <;> alias_simp
+   have fn := fun Γ Φ => primitive (Ψ := StoreTy.empty) (Q := QTel api.signature.tel) (Γ := Γ) (Φ := Φ) arity api lookup widen
    cases api
+   all_goals first | exact absurd rfl widen | skip
    all_goals apply TelBodyTy.param
    all_goals first
     | (apply TelBodyTy.done; apply HasTypeCQ.C_App (fn _ _); exact .cons (.V_Var rfl (by intro b t e h; cases h)) .nil)

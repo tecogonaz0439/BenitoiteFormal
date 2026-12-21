@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.StandardOperatorPrecisionResponse
 /-! # 合成表の演算子の行と構造の等号
 
 演算子の母集団は、%で始まる組込みの行から %Map.replaceValues・%eq・%ne を除いた107行（算術25・
-順序48・演算子の表34）と、全構造値の %eq/%ne の2行に精密な別名110行を加えた、計219行である。各行の証拠は、既存の任意のP/Bの応答の補題を
+順序48・演算子の表34）と、全構造値の %eq/%ne の2行に精密な別名110行と、幅を広げる整数の変換の精密な別名6行（名前は%で始まらない）を加えた、計225行である。各行の証拠は、既存の任意のP/Bの応答の補題を
 合成表の同じlookupと同じBuiltinArgsへ当てて得る。%eq/%neは全型の一つの署名（Equalityの制約を持つ
 一つの型パラメータ）に統一した行であり、不適格な構造の比較は誤り `InternalComparison` を返す。 -/
 namespace Benitoite.Release.Refinement.StandardModel
@@ -97,7 +97,7 @@ theorem PureRow.divModPrecision {P : Program} {B : Builtins} [RowLookup B] (row 
       simp only [StandardDivModPrecision.table,StandardDivModPrecision.dispatch_name,Option.bind_some])
     (fun _ _ _ _ _ _ _ args => StandardDivModPrecision.response entry args)
 
-/-- 演算子の行：%で始まる組込みの行のうち、%Map.replaceValues以外の219行（従来107演算子と %eq/%ne、精密な別名110行）。 -/
+/-- 演算子の行：%で始まる組込みの行のうち、%Map.replaceValues以外の219行（従来107演算子と %eq/%ne、精密な別名110行）と、幅を広げる整数の変換の精密な別名6行。 -/
 def Primitive.operator : Primitive → Bool
   | .p001 | .p002 | .p003 | .p004 | .p005 | .p006 | .p007 | .p008 | .p009 | .p010 | .p011 | .p012 | .p013 | .p014 | .p015 | .p016 | .p017 | .p018 | .p019 | .p020 | .p021 | .p022 | .p023 | .p024 | .p025 | .p026 | .p027 | .p028 | .p029 | .p030 | .p031 | .p032 | .p033 | .p034 | .p035 | .p036 | .p037 | .p038 | .p039 | .p040 | .p041 | .p042 | .p043 | .p044 | .p045 | .p046 | .p047 | .p048 | .p049 | .p050 | .p051 | .p052 | .p053 | .p054 | .p055 | .p056 | .p057 | .p058 | .p059 | .p060 | .p061 | .p062 | .p063 | .p064 | .p065 | .p066 | .p067 | .p068 | .p069 | .p070 | .p071 | .p072 | .p073 | .p074 | .p075 | .p077 | .p078 | .p079 | .p080 | .p081 | .p082 | .p083 | .p084 | .p085 | .p086 | .p087 | .p088 | .p089 | .p090 | .p091 | .p092 | .p093 | .p094 | .p095 | .p096 | .p097 | .p098 | .p099 | .p100 | .p101 | .p102 | .p103 | .p104 | .p105 | .p106 | .p107 | .p108 | .p109 | .p110 => true
   | .p393 | .p394 | .p395 | .p396 | .p397 | .p398 | .p399 | .p400 | .p401 | .p402 | .p403 | .p404 | .p405 | .p406 | .p407 | .p408 | .p409 | .p410 | .p411 | .p412 | .p413 | .p414 | .p415 | .p416 | .p417 | .p418 | .p419 | .p420 | .p421 | .p422 | .p423 | .p424 | .p425 | .p426 | .p427 | .p428 | .p429 | .p430 | .p431 | .p432 | .p433 | .p434 | .p435 | .p436 | .p437 | .p438 | .p439 | .p440 | .p441 | .p442 | .p443 | .p444 | .p445 | .p446 | .p447 | .p448 | .p449 | .p450 | .p451 | .p452 | .p453 | .p454 | .p455 | .p456 | .p457 | .p458 => true
@@ -116,9 +116,15 @@ def Primitive.operator : Primitive → Bool
   | .p503 => true
   | .p504 => true
   | .p505 => true
+  | .p509 => true
+  | .p510 => true
+  | .p511 => true
+  | .p512 => true
+  | .p513 => true
+  | .p514 => true
   | _ => false
 
-/-- 従来の演算子107行と構造の等号2行、精密な別名110行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を
+/-- 従来の演算子107行と構造の等号2行、精密な別名116行の全BuiltinArgsは、合成表の同じlookupで型付きの非exitの応答を
 持つ。演算子の表の最初の十六行は `first_sixteen` の接続を読む。 -/
 theorem operator_rows_of {P : Program} {B : Builtins} [RowLookup B] (row : Primitive)
     (operator : row.operator = true) : PureRowOn P B row.name := by
@@ -189,6 +195,12 @@ theorem operator_rows_of {P : Program} {B : Builtins} [RowLookup B] (row : Primi
   case p456 => exact PureRow.operatorPrecision .p456 (.negate .integer16) rfl rfl rfl
   case p457 => exact PureRow.operatorPrecision .p457 (.negate .integer32) rfl rfl rfl
   case p458 => exact PureRow.operatorPrecision .p458 (.negate .integer64) rfl rfl rfl
+  case p509 => exact PureRow.operatorPrecision .p509 (.widen .byte) rfl rfl rfl
+  case p510 => exact PureRow.operatorPrecision .p510 (.widen .integer8) rfl rfl rfl
+  case p511 => exact PureRow.operatorPrecision .p511 (.widen .integer16) rfl rfl rfl
+  case p512 => exact PureRow.operatorPrecision .p512 (.widen .integer32) rfl rfl rfl
+  case p513 => exact PureRow.operatorPrecision .p513 (.widen .unsignedInteger16) rfl rfl rfl
+  case p514 => exact PureRow.operatorPrecision .p514 (.widen .unsignedInteger32) rfl rfl rfl
   case p462 => exact PureRow.equalityPrecision .p462 ⟨.ordered .integer8,true⟩ rfl rfl rfl
   case p463 => exact PureRow.equalityPrecision .p463 ⟨.ordered .integer8,false⟩ rfl rfl rfl
   case p464 => exact PureRow.equalityPrecision .p464 ⟨.ordered .integer16,true⟩ rfl rfl rfl

@@ -46,7 +46,7 @@ def source(root, *, padding=0, padded_rows=0):
                     digest=hashlib.sha256(catalog_bytes).hexdigest())
     programs = [("照合.bnt", [], []), ("outside.bnt", [], ["Task.all"]), ("rejected.bnt", ["Some(E0401)"], [])]
     programs.extend((f"合成-{i:02}.bnt", ["Some(E0401)"], []) for i in range(padded_rows))
-    docs = {role: dict(version=version, inputs=[]) for role, version in zip(ROLES, (29, 10, 10, 9))}
+    docs = {role: dict(version=version, inputs=[]) for role, version in zip(ROLES, (29, 11, 11, 9))}
     for role in ROLES[:3]:
         docs[role]["standardTable"] = identity
     docs["corpus"]["annotations"] = {"tailMatch": [2, 0]}
@@ -74,7 +74,7 @@ def source(root, *, padding=0, padded_rows=0):
         put(root / f"named-programs-{role}.json", document)
     put(root / "independent-program-corpus.json", dict(inputs=[]))
     manifest = dict(named=[], p1OutsideByGroup={}, programs=fixed,
-                    namedVersions=dict(corpus=29, table=10, coverage=9))
+                    namedVersions=dict(corpus=29, table=11, coverage=9))
     return docs, manifest
 
 

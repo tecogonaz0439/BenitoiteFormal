@@ -2526,7 +2526,8 @@ open Benitoite.Release.Refinement in
 private def internalArithmetic : List (String × StandardOperatorPrecision.Entry) :=
   (StandardOperatorPrecision.entries.filter fun
     | .order .. => false
-    | .add _ | .subtract _ | .negate _ => true).map fun row => (row.name, row)
+    | .add _ | .subtract _ | .negate _ => true
+    | .widen _ => false).map fun row => (row.name, row)
 
 /-- 実入口では、標準表が既に持つ整数演算の署名から結果の関係を得る。
 交換に載せる演算子の名前と、通常の行を照合するための名前は元のまま保つ。 -/

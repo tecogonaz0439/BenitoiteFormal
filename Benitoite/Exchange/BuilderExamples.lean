@@ -56,7 +56,7 @@ private def versioned (version : Nat) : Json :=
 #guard !(V19.readCorpus identity (versioned 28)).isOk
 #guard !(V19.readCorpus identity (versioned 18)).isOk
 #guard !(V19.readCorpus identity (versioned 17)).isOk
-#guard V19.tableVersion == 10
+#guard V19.tableVersion == 11
 
 -- 新版は参照先を受け取らず、種類の欠落・余分な欄も拒否する。
 #guard !(decode "{\"builderBind\":{\"kind\":\"string\",\"refs\":{},\"rest\":\"empty\"}}").isOk

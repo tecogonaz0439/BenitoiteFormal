@@ -15,6 +15,10 @@ theorem Entry.delta_rangesClosed (entry : Entry) : DeltaRangesClosed entry.delta
   | add k => exact integerDelta_rangesClosed (name := (.add k : Entry).original) h
   | subtract k => exact integerDelta_rangesClosed (name := (.subtract k : Entry).original) h
   | negate k => exact integerDelta_rangesClosed (name := (.negate k : Entry).original) h
+  | widen k =>
+    cases k with
+    | byte => exact byteDelta_rangesClosed (name := (.widen .byte : Entry).original) h
+    | _ => exact integerDelta_rangesClosed (name := (Entry.widen _).original) h
 
 theorem table_delta_rangesClosed (base : Builtins) : DeltaRangesClosed (table base).delta := by
   intro b ts es rs ws out ht he hw h

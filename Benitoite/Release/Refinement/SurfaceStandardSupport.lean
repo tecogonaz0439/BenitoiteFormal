@@ -751,6 +751,12 @@ theorem primitive (sat : List TParam → Ty → TParam → Prop) (row : Primitiv
   case p456 => exact OperatorPrecisionSupport.signature atoms (.negate .integer16)
   case p457 => exact OperatorPrecisionSupport.signature atoms (.negate .integer32)
   case p458 => exact OperatorPrecisionSupport.signature atoms (.negate .integer64)
+  case p509 => exact OperatorPrecisionSupport.signature atoms (.widen .byte)
+  case p510 => exact OperatorPrecisionSupport.signature atoms (.widen .integer8)
+  case p511 => exact OperatorPrecisionSupport.signature atoms (.widen .integer16)
+  case p512 => exact OperatorPrecisionSupport.signature atoms (.widen .integer32)
+  case p513 => exact OperatorPrecisionSupport.signature atoms (.widen .unsignedInteger16)
+  case p514 => exact OperatorPrecisionSupport.signature atoms (.widen .unsignedInteger32)
   case p462 => exact OperatorPrecisionSupport.equality atoms ⟨.ordered .integer8,true⟩
   case p463 => exact OperatorPrecisionSupport.equality atoms ⟨.ordered .integer8,false⟩
   case p464 => exact OperatorPrecisionSupport.equality atoms ⟨.ordered .integer16,true⟩

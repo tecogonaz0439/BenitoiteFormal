@@ -489,8 +489,8 @@ private def originalEntry (doc : V19.StandardDocument) (name : String)
       ("name", toJson ref.name), ("kind", toJson ref.kind), ("owner", toJson ref.owner)])),
     ("effects", Json.arr #[]), ("dataDecls", Json.arr #[])]
   let refs : V19.StdlibInput := ⟨input.group, name, functions, [], []⟩
-  let (_, rows) ← doc.readInputs (document V19.corpusVersion (toJson input)) (document 10 builtinRow)
-    (document 10 (toJson refs))
+  let (_, rows) ← doc.readInputs (document V19.corpusVersion (toJson input)) (document 11 builtinRow)
+    (document 11 (toJson refs))
   let [(entry, builtinRow, refs)] := rows | throw "expected one entry"
   let normalized ← normalizeV19 doc.catalog entry refs
   let (entry, b, s) ← doc.materialize builtinRow refs normalized
