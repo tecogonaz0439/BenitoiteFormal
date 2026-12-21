@@ -1,7 +1,8 @@
 import Benitoite.Release.Refinement.Surface.CheckProgramSound
 import Benitoite.Release.Refinement.Surface.CheckAcceptBase
+import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 
-/-! 型付けの検査と、全本体の必須の判定の受理を行う入口。 -/
+/-! 型付けの検査と、全本体の必須の判定の受理と、`@reflect` の宣言の検査を行う入口。 -/
 noncomputable section
 
 namespace Benitoite.Release.Refinement.Surface.CheckAccept
@@ -12,23 +13,44 @@ inductive EntryError where
   | cover (key : Benitoite.Interval.OperationKey) (reason : CoverFailure)
   deriving Repr
 
-/-- 型付けに成功した同じプログラムの全本体で、必須の判定の範囲を受理する。 -/
+/-- `@reflect` の宣言の検査（`Program.reflectDeclsOkFor`）に通らないときの型付けの拒否。 -/
+def reflectDeclarationsError : Check.Error :=
+  { path := [], reason := "@reflect declarations rejected" }
+
+/-- 型付けに成功した同じプログラムの全本体で、必須の判定の範囲を受理し、`@reflect` の宣言を検査する。 -/
 def checkProgramAccepted (q : Check.Input) (A : AcceptInput) (p : Program) : Except EntryError Unit :=
   match checkProgram q p with
   | .error error => .error (.typing error)
   | .ok () => match acceptProgram A q p with
     | .error (key, reason) => .error (.cover key reason)
-    | .ok () => .ok ()
+    | .ok () => if p.reflectDeclsOkFor q then .ok () else .error (.typing reflectDeclarationsError)
 
-theorem checkProgramAccepted_ok {q A p} (h : checkProgramAccepted q A p = .ok ()) :
-    checkProgram q p = .ok () ∧ acceptProgram A q p = .ok () := by
+private theorem checkProgramAccepted_ok_all {q A p} (h : checkProgramAccepted q A p = .ok ()) :
+    checkProgram q p = .ok () ∧ acceptProgram A q p = .ok () ∧ p.reflectDeclsOkFor q = true := by
   unfold checkProgramAccepted at h
   split at h
   · cases h
   · next hc =>
     split at h
     · cases h
-    · next ha => exact ⟨hc, ha⟩
+    · next ha =>
+      split at h
+      · next hr => exact ⟨hc, ha, hr⟩
+      · cases h
+
+theorem checkProgramAccepted_ok {q A p} (h : checkProgramAccepted q A p = .ok ()) :
+    checkProgram q p = .ok () ∧ acceptProgram A q p = .ok () :=
+  ⟨(checkProgramAccepted_ok_all h).1, (checkProgramAccepted_ok_all h).2.1⟩
+
+/-- 入口の成功は `@reflect` の宣言の検査の成功を含む。 -/
+theorem checkProgramAccepted_reflect {q A p} (h : checkProgramAccepted q A p = .ok ()) :
+    p.reflectDeclsOkFor q = true := (checkProgramAccepted_ok_all h).2.2
+
+/-- `@reflect` の宣言の検査に通らないプログラムを、入口は断る。 -/
+theorem checkProgramAccepted_reflect_error {q A p} (h : p.reflectDeclsOkFor q = false) :
+    checkProgramAccepted q A p ≠ .ok () := fun hok => by
+  rw [checkProgramAccepted_reflect hok] at h
+  cases h
 
 /-- 受理の入口も、型付けの unknown を本体の実際の打ち切りまで追跡できる。 -/
 theorem checkProgramAccepted_unknown {q A p error}
@@ -45,7 +67,11 @@ theorem checkProgramAccepted_unknown {q A p error}
     simp only [hc] at h
     split at h
     · cases h
-    · cases h
+    · split at h
+      · cases h
+      · simp only [Except.error.injEq, EntryError.typing.injEq] at h
+        subst h
+        simp [reflectDeclarationsError] at hu
 
 /-- 全プログラムでの型付けと必須の判定の受理を、同じ入口の成功から得る。 -/
 theorem checkProgramAccepted_sound {q : Check.Input} {A : AcceptInput} {p : Program}
@@ -68,5 +94,11 @@ theorem checkProgramAccepted_empty {q : Check.Input} {A : AcceptInput} {p : Prog
     (h : checkProgramAccepted q A p = .ok ()) : (CheckPreparation.prepare q p).program.WellTyped (CheckPreparation.prepare q p).input.B (CheckPreparation.prepare q p).input.opPrim ∧ Accepted A q p := by
   obtain ⟨hc, haccept⟩ := checkProgramAccepted_ok h
   exact ⟨checkProgram_empty hq hn hd hi him hD hc, acceptProgram_sound ha haccept⟩
+
+/-- レビューの負の例 `spin`（`@reflect function spin(n: Integer) -> Integer` の `return spin(n: n)`）を、入口はどの入力の
+下でも断る。表から除くだけでなく、入口が `.error` を返す。 -/
+example (q : Check.Input) (A : AcceptInput) :
+    checkProgramAccepted q A ReflectDeclarationsExamples.spinProgram ≠ .ok () :=
+  checkProgramAccepted_reflect_error (ReflectDeclarationsExamples.spin_declarations_fail _ _ _)
 
 end Benitoite.Release.Refinement.Surface.CheckAccept

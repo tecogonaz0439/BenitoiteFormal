@@ -523,6 +523,8 @@ theorem acceptance_succeeds : CheckAccept.acceptProgram acceptInput (input posit
 /-- 実入口の成功を、型付けの検査と必須の判定の実行結果から導く。 -/
 theorem entry_succeeds : CheckAccept.checkProgramAccepted (input positiveExternals) acceptInput (source positiveExternals) = .ok () := by
   simp only [CheckAccept.checkProgramAccepted,checker_succeeds,acceptance_succeeds]
+  -- `@reflect` の宣言が無いので、宣言の検査は通る。
+  with_unfolding_all rfl
 
 /-- 完成した標準表の下で実入口の成功・受理・全主定理・main の開始を同時に満たす。 -/
 theorem main_guarantees :
