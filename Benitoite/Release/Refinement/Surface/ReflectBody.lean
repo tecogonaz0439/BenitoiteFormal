@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 # `@reflect` の関数の本体から定義の表へ
 
 `@reflect` の関数の本体を、節（guard と結果の項）の列と停止の義務の列へ写し、定義の表 `Program.reflectDefs` を作る。
-式は「guard と項と型の組」の列（`ReflectCase`）へ写す。一つの項になる式は guard が真の一つの組、真偽値の式 `P` は
+式は「guard と項と型の組」の列（`ReflectSlotCase`）へ写す。一つの項になる式は guard が真の一つの組、真偽値の式 `P` は
 `(P, true)` と `(¬P, false)` の二つの組、子が複数ある式は子の組の列の直積（guard は連言）である。`if`・`match`・束縛の
 列は、枝ごとの組の列を経路の条件で包んで連ねる。束縛は、束縛する式の項を局所の列に積んでから続きを写す（項へ代入して
 から保存する）。節の順と停止の義務の順は、左から右の辿りで決める。停止の義務は、外の呼出しを先に、その引数の中の
@@ -18,13 +18,26 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 namespace Benitoite.Release.Refinement.Surface
 open Check CheckAdmissible
 
-/-- 式の写しの一つの場合: guard、項、項の篩を消した型。 -/
+/-- 写しの中の一つの場合: guard、値の項（型が観測を持たない値は `none`。`ReflectValue`）、項の篩を消した型。 -/
+abbrev ReflectSlotCase := Pred × Option Term × ErasedTy
+
+/-- 写しの中の結果: 場合の列と停止の義務の列。観測の無い式の場合と義務も全て集める。 -/
+structure ReflectSlotOut where
+  cases : List ReflectSlotCase
+  obligations : List MetricObligation := []
+
+/-- 本体の写しの一つの場合: guard、項、項の篩を消した型。 -/
 abbrev ReflectCase := Pred × Term × ErasedTy
 
-/-- 式の写しの結果: 場合の列と停止の義務の列。 -/
+/-- 本体の写しの結果: 場合の列と停止の義務の列。 -/
 structure ReflectOut where
   cases : List ReflectCase
   obligations : List MetricObligation := []
+
+/-- 本体の写しの結果。全ての場合の値が項を持つこと（結果の型が観測を持たない `@reflect` の関数は宣言で断る）。 -/
+def ReflectSlotOut.observed? (o : ReflectSlotOut) : Option ReflectOut :=
+  (o.cases.mapM fun ((g, t, a) : ReflectSlotCase) => t.map fun t => ((g, t, a) : ReflectCase)).map fun cs =>
+    { cases := cs, obligations := o.obligations }
 
 /-- 真を省き、偽を吸収する連言。 -/
 def reflectAnd : Pred → Pred → Pred
@@ -52,7 +65,7 @@ def reflectPathWith (path : List Pred) : Pred → List Pred
   | g => path ++ [g]
 
 /-- 場合の guard を条件で包む。 -/
-def ReflectCase.guarded (p : Pred) (c : ReflectCase) : ReflectCase := (reflectAnd p c.1, c.2)
+def ReflectSlotCase.guarded (p : Pred) (c : ReflectSlotCase) : ReflectSlotCase := (reflectAnd p c.1, c.2)
 
 /-- 真偽値の項の述語（真偽値の等号 `.compare .boolean .eq`。`Pred.eq` は整数の等号）。 -/
 def reflectBoolAtom : Term → Pred
@@ -61,48 +74,52 @@ def reflectBoolAtom : Term → Pred
   | t => .compare .boolean .eq t (.boolean true)
 
 /-- 真偽値の場合の列が真になる条件（真の場合の guard の選言）。真偽値でない場合があれば `none`。 -/
-def reflectCasesPred? (cs : List ReflectCase) : Option Pred :=
-  if cs.all (·.2.2 == .sort .boolean) then
-    some (reflectOrList (cs.filterMap fun (g, t, _) =>
+def reflectCasesPred? (cs : List ReflectSlotCase) : Option Pred :=
+  (cs.mapM fun (c : ReflectSlotCase) =>
+    if c.2.2 == ErasedTy.sort .boolean then c.2.1.map fun t => (c.1, t) else (none : Option (Pred × Term))).map
+    fun (bs : List (Pred × Term)) =>
+    reflectOrList (bs.filterMap fun (g, t) =>
       match reflectBoolAtom t with
       | .falsity => none
-      | a => some (reflectAnd g a)))
-  else none
+      | a => some (reflectAnd g a))
 
 /-- guard が偽の場合を除く。 -/
-def reflectLive (cs : List ReflectCase) : List ReflectCase :=
+def reflectLive (cs : List ReflectSlotCase) : List ReflectSlotCase :=
   cs.filter fun c => match c.1 with | .falsity => false | _ => true
 
 /-- 述語 `P` の二つの場合（guard が偽になる場合は除く）。 -/
-def reflectPredCases (g P : Pred) : List ReflectCase :=
-  reflectLive [(reflectAnd g P, .boolean true, .sort .boolean), (reflectAnd g (reflectNot P), .boolean false, .sort .boolean)]
+def reflectPredCases (g P : Pred) : List ReflectSlotCase :=
+  reflectLive [(reflectAnd g P, some (.boolean true), .sort .boolean),
+    (reflectAnd g (reflectNot P), some (.boolean false), .sort .boolean)]
 
 /-- 真偽値の項は述語の二つの場合に分け、ほかの項は一つの場合にする。 -/
-def reflectTermCases (g : Pred) (x : Term × ErasedTy) : List ReflectCase :=
-  if x.2 == .sort .boolean then reflectPredCases g (reflectBoolAtom x.1) else [(g, x.1, x.2)]
+def reflectTermCases (g : Pred) (x : ReflectValue) : List ReflectSlotCase :=
+  match x with
+  | (some t, a) => if a == .sort .boolean then reflectPredCases g (reflectBoolAtom t) else [(g, some t, a)]
+  | (none, a) => [(g, none, a)]
 
 /-- 子の場合の列の直積。guard は連言。 -/
-def reflectProduct : List (List ReflectCase) → List (Pred × List (Term × ErasedTy))
+def reflectProduct : List (List ReflectSlotCase) → List (Pred × List ReflectValue)
   | [] => [(.truth, [])]
   | cs :: rest => cs.flatMap fun (g, t, a) => (reflectProduct rest).map fun (g', xs) => (reflectAnd g g', (t, a) :: xs)
 
 /-- 直積の各組から、節点の項を作る（一つでも作れなければ `none`）。 -/
-def reflectCombineProd (prod : List (Pred × List (Term × ErasedTy)))
-    (build : List (Term × ErasedTy) → Option (Term × ErasedTy)) : Option (List ReflectCase) :=
+def reflectCombineProd (prod : List (Pred × List ReflectValue))
+    (build : List ReflectValue → Option ReflectValue) : Option (List ReflectSlotCase) :=
   (prod.mapM fun (g, xs) => (build xs).map (reflectTermCases g)).map List.flatten
 
 /-- 子の場合の直積の各組から、節点の項を作る（一つでも作れなければ `none`）。 -/
-def reflectCombine (children : List (List ReflectCase)) (build : List (Term × ErasedTy) → Option (Term × ErasedTy)) :
-    Option (List ReflectCase) :=
+def reflectCombine (children : List (List ReflectSlotCase)) (build : List ReflectValue → Option ReflectValue) :
+    Option (List ReflectSlotCase) :=
   reflectCombineProd (reflectProduct children) build
 
 /-- 子の場合の直積の各組から、節点の述語を作る。 -/
-def reflectCombinePred (children : List (List ReflectCase)) (build : List (Term × ErasedTy) → Option Pred) :
-    Option (List ReflectCase) :=
+def reflectCombinePred (children : List (List ReflectSlotCase)) (build : List ReflectValue → Option Pred) :
+    Option (List ReflectSlotCase) :=
   ((reflectProduct children).mapM fun (g, xs) => (build xs).map (reflectPredCases g)).map List.flatten
 
 /-- 子の結果を並べる（場合の列と、左から右の義務）。 -/
-def reflectOuts (os : List ReflectOut) : List (List ReflectCase) × List MetricObligation :=
+def reflectOuts (os : List ReflectSlotOut) : List (List ReflectSlotCase) × List MetricObligation :=
   (os.map (·.cases), os.flatMap (·.obligations))
 
 /-- 比較の演算子。 -/
@@ -154,34 +171,46 @@ def ReflectBodyEnv.conFields? (B : ReflectBodyEnv) (c : ConName) (a : Ty) : Opti
       else none
   | _ => none
 
-/-- 構成子の欄の参照の項。欄の型が観測を持たなければ `none`。 -/
-def reflectFieldTerm? (d : DataName) (c : ConName) (k : Nat) (fty : Ty) (s : Term) : Option Term :=
-  fty.sort?.map fun so => .field ⟨d, c, k, so⟩ s
+/-- 構成子の欄の値（`reflectFieldValue?` を具体化した欄の型で読む）。欄の型が観測を持たなければ `none` の値、型変数の
+ままなら写さない。照合する値が項を持たなければ写さない。 -/
+def reflectFieldTerm? (d : DataName) (c : ConName) (k : Nat) (fty : Ty) (s : Option Term) : Option (Option Term) :=
+  s.bind fun s => reflectFieldValue? d c k fty.erase s
+
+/-- 要素の値（要素の型の sort の位置で分ける）。固定の sort は `listAt` の項、観測が無ければ `none` の値、型変数の
+ままなら写さない。 -/
+def reflectElemValue? (e : Ty) (s : Term) (k : Term) (rd : Option (DataName × ErasedTyList)) : Option (Option Term) :=
+  match e.erase.reflectSlot with
+  | .fixed so => some (some (listAtTerm so s k rd))
+  | .unobserved => some none
+  | .tvar _ => none
 
 mutual
-  /-- パターンの照合の条件と、束縛（左から。項と型）。照合する値の項 `s` とその型 `a`。 -/
-  def Pattern.reflectMatch? (B : ReflectBodyEnv) (s : Term) (a : Ty) : Pattern → Option (Pred × List (Term × Ty))
-    | .wild | .unit => some (.truth, [])
+  /-- パターンの照合の条件と、束縛（左から。値の項と型）。照合する値の項 `s`（観測の無い値は `none`）とその型 `a`。
+  観測の無い値に置けるパターンは `_` と変数だけである（ほかのパターンは値の項を読む）。 -/
+  def Pattern.reflectMatch? (B : ReflectBodyEnv) (s : Option Term) (a : Ty) :
+      Pattern → Option (Pred × List (Option Term × Ty))
+    | .wild => some (.truth, [])
     | .var => some (.truth, [(s, a)])
-    | .integer n => some (.eq s (.integer (Int.ofNat n.val)), [])
-    | .negInt m => some (.eq s (.integer (-Int.ofNat m.val)), [])
-    | .boolean b => some (.compare .boolean .eq s (.boolean b), [])
-    | .character c => some (.compare .character .eq s (.character c), [])
-    | .string t => some (.compare .string .eq s (.string t), [])
-    | .range lo hi => match lo.reflectInt?, hi.reflectInt?, lo, hi with
+    | .unit => s.map fun _ => (.truth, [])
+    | .integer n => s.map fun s => (.eq s (.integer (Int.ofNat n.val)), [])
+    | .negInt m => s.map fun s => (.eq s (.integer (-Int.ofNat m.val)), [])
+    | .boolean b => s.map fun s => (.compare .boolean .eq s (.boolean b), [])
+    | .character c => s.map fun s => (.compare .character .eq s (.character c), [])
+    | .string t => s.map fun s => (.compare .string .eq s (.string t), [])
+    | .range lo hi => s.bind fun s => match lo.reflectInt?, hi.reflectInt?, lo, hi with
       | some l, some h, _, _ => some (.and (.le (.integer l) s) (.le s (.integer h)), [])
       | _, _, .character l, .character h =>
           some (.and (.compare .character .le (.character l) s) (.compare .character .le s (.character h)), [])
       | _, _, _, _ => none
-    | .con _ c args => (B.conFields? c a).bind fun (d, fs) =>
-        (Pattern.reflectMatchFields? B s d c 0 fs args).map fun (p, bs) => (reflectAnd (.constructorIs s c) p, bs)
-    | .record c n positions args => (B.conFields? c a).bind fun (d, fs) =>
+    | .con _ c args => s.bind fun st => (B.conFields? c a).bind fun (d, fs) =>
+        (Pattern.reflectMatchFields? B st d c 0 fs args).map fun (p, bs) => (reflectAnd (.constructorIs st c) p, bs)
+    | .record c n positions args => s.bind fun st => (B.conFields? c a).bind fun (d, fs) =>
         if fs.length == n && positions.length == args.length then
-          (Pattern.reflectMatchRecord? B s d c fs positions args).map fun (p, bs) =>
+          (Pattern.reflectMatchRecord? B st d c fs positions args).map fun (p, bs) =>
             -- 束縛の順は宣言の順。
-            (reflectAnd (.constructorIs s c) p, ((bs.mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)))
+            (reflectAnd (.constructorIs st c) p, ((bs.mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)))
         else none
-    | .list before rest after => match a.stripTopRefinements with
+    | .list before rest after => s.bind fun s => match a.stripTopRefinements with
       | .list e =>
         let n := before.length
         let m := after.length
@@ -190,57 +219,57 @@ mutual
           | none => .eq len (.integer (n + m))
           | some _ => .le (.integer (n + m)) len
         -- 残りの束縛は `listSlice s n (len - m)`（前の要素の後、後の要素の前に並ぶ）。
-        let restBind : List (Term × Ty) := match rest with
-          | some .bind => [(listSliceTerm s (.integer n) (.add len (.integer (-(m : Int)))), .list e)]
+        let restBind : List (Option Term × Ty) := match rest with
+          | some .bind => [(some (listSliceTerm s (.integer n) (.add len (.integer (-(m : Int))))), .list e)]
           | _ => []
         -- 要素の項の署名の data の情報: 要素の型が data なら、その名前と消した型引数（`Term.HasData.app` が読む）。
         -- 型変数の要素は持たない。
         let rd : Option (DataName × ErasedTyList) := match e.erase with
           | .data d es => some (d, es)
           | _ => none
-        -- 要素の sort は、要素の項を作る位置（要素のパターンが `_` でない位置）でだけ求める。
-        (Pattern.reflectMatchElems? B e (fun k => e.sort?.map fun so => listAtTerm so s (.integer k) rd) 0 before).bind
+        -- 要素の値は、要素の項を作る位置（要素のパターンが `_` でない位置）でだけ求める。
+        (Pattern.reflectMatchElems? B e (fun k => reflectElemValue? e s (.integer k) rd) 0 before).bind
           fun (p1, b1) =>
         (Pattern.reflectMatchElems? B e
-            (fun j => e.sort?.map fun so => listAtTerm so s (.add len (.integer ((j : Int) - m))) rd) 0 after).map
+            (fun j => reflectElemValue? e s (.add len (.integer ((j : Int) - m))) rd) 0 after).map
           fun (p2, b2) => (reflectAnd lenCond (reflectAnd p1 p2), b1 ++ restBind ++ b2)
       | _ => none
   /-- 構成子の欄の列のパターン（宣言の順）。 -/
   def Pattern.reflectMatchFields? (B : ReflectBodyEnv) (s : Term) (d : DataName) (c : ConName) :
-      Nat → List Ty → List Pattern → Option (Pred × List (Term × Ty))
+      Nat → List Ty → List Pattern → Option (Pred × List (Option Term × Ty))
     | _, [], [] => some (.truth, [])
     | k, fty :: ftys, q :: qs =>
       ((match q with
         | .wild => some (.truth, [])
-        | q => (reflectFieldTerm? d c k fty s).bind fun t => q.reflectMatch? B t fty :
-          Option (Pred × List (Term × Ty)))).bind fun (p1, b1) =>
+        | q => (reflectFieldTerm? d c k fty (some s)).bind fun t => q.reflectMatch? B t fty :
+          Option (Pred × List (Option Term × Ty)))).bind fun (p1, b1) =>
       (Pattern.reflectMatchFields? B s d c (k + 1) ftys qs).map fun (p2, b2) => (reflectAnd p1 p2, b1 ++ b2)
     | _, _, _ => none
   /-- record のパターンの書いた欄（位置と束縛の組を返す）。 -/
   def Pattern.reflectMatchRecord? (B : ReflectBodyEnv) (s : Term) (d : DataName) (c : ConName) (fs : List Ty) :
-      List Nat → List Pattern → Option (Pred × List (Nat × List (Term × Ty)))
+      List Nat → List Pattern → Option (Pred × List (Nat × List (Option Term × Ty)))
     | [], [] => some (.truth, [])
     | k :: ks, q :: qs => (fs[k]?).bind fun fty =>
       ((match q with
         | .wild => some (.truth, [])
-        | q => (reflectFieldTerm? d c k fty s).bind fun t => q.reflectMatch? B t fty :
-          Option (Pred × List (Term × Ty)))).bind fun (p1, b1) =>
+        | q => (reflectFieldTerm? d c k fty (some s)).bind fun t => q.reflectMatch? B t fty :
+          Option (Pred × List (Option Term × Ty)))).bind fun (p1, b1) =>
       (Pattern.reflectMatchRecord? B s d c fs ks qs).map fun (p2, b2) => (reflectAnd p1 p2, (k, b1) :: b2)
     | _, _ => none
   /-- リストの要素のパターン（`atK k` が `k` 番目の要素の項。要素の sort が無ければ `none`）。`_` は要素の項を作らない。 -/
-  def Pattern.reflectMatchElems? (B : ReflectBodyEnv) (e : Ty) (atK : Nat → Option Term) :
-      Nat → List Pattern → Option (Pred × List (Term × Ty))
+  def Pattern.reflectMatchElems? (B : ReflectBodyEnv) (e : Ty) (atK : Nat → Option (Option Term)) :
+      Nat → List Pattern → Option (Pred × List (Option Term × Ty))
     | _, [] => some (.truth, [])
     | k, q :: qs => ((match q with
         | .wild => some (.truth, [])
-        | q => (atK k).bind fun t => q.reflectMatch? B t e : Option (Pred × List (Term × Ty)))).bind fun (p1, b1) =>
+        | q => (atK k).bind fun t => q.reflectMatch? B t e : Option (Pred × List (Option Term × Ty)))).bind fun (p1, b1) =>
       (Pattern.reflectMatchElems? B e atK (k + 1) qs).map fun (p2, b2) => (reflectAnd p1 p2, b1 ++ b2)
 end
 
 /-- 腕の選択肢の照合。選択肢が一つなら、その条件と束縛。複数なら、どれも変数を束縛しないときだけ条件の選言。 -/
-def reflectAlternatives? (B : ReflectBodyEnv) (s : Term) (a : Ty) : List Alternative → Option (Pred × List (Term × Ty))
+def reflectAlternatives? (B : ReflectBodyEnv) (s : Option Term) (a : Ty) : List Alternative → Option (Pred × List (Option Term × Ty))
   | [alt] => alt.pat.reflectMatch? B s a
-  | alts => (alts.mapM fun (alt : Alternative) => alt.pat.reflectMatch? B s a).bind fun (rs : List (Pred × List (Term × Ty))) =>
+  | alts => (alts.mapM fun (alt : Alternative) => alt.pat.reflectMatch? B s a).bind fun (rs : List (Pred × List (Option Term × Ty))) =>
       if rs.all (·.2.isEmpty) then some (reflectOrList (rs.map (·.1)), []) else none
 
 /-- 選択肢を選ぶ条件。`i` 番目の選択肢の照合の条件を `Mᵢ` として、`Sᵢ = Mᵢ ∧ ¬M₁ ∧ … ∧ ¬Mᵢ₋₁`（`notPrev` は前の
@@ -251,13 +280,13 @@ def reflectSelectConds {β : Type} : Pred → List (Pred × β) → List (Pred �
 
 /-- 変数を束縛する選択肢を複数持つ腕の、選択肢ごとの選ぶ条件 `Sᵢ` と束縛。束縛は実行の `firstAlt` と同じく
 `selectSlots` で腕の変数の順に並べる（並べられなければ `none`）。 -/
-def reflectAltSelections? (B : ReflectBodyEnv) (s : Term) (a : Ty) (alts : List Alternative) :
-    Option (List (Pred × List (Term × Ty))) :=
-  (alts.mapM fun (alt : Alternative) => (alt.pat.reflectMatch? B s a).bind fun ((m, bs) : Pred × List (Term × Ty)) =>
+def reflectAltSelections? (B : ReflectBodyEnv) (s : Option Term) (a : Ty) (alts : List Alternative) :
+    Option (List (Pred × List (Option Term × Ty))) :=
+  (alts.mapM fun (alt : Alternative) => (alt.pat.reflectMatch? B s a).bind fun ((m, bs) : Pred × List (Option Term × Ty)) =>
     (selectSlots bs alt.slots).map fun bs' => (m, bs')).map (reflectSelectConds .truth)
 
 /-- 局所の束縛を左から積む（最後の変数が番号 0）。 -/
-def ReflectTermEnv.pushAll (E : ReflectTermEnv) (bs : List (Term × Ty)) : ReflectTermEnv :=
+def ReflectTermEnv.pushAll (E : ReflectTermEnv) (bs : List (Option Term × Ty)) : ReflectTermEnv :=
   bs.foldl (fun E (t, a) => E.push t a) E
 
 /-- 子を持たない定数の式（リテラル・負のリテラル・`()`）。 -/
@@ -267,22 +296,22 @@ def Expr.reflectLeaf : Expr → Bool
   | _ => false
 
 /-- 一つの項の式（値の引数）を一つの結果にする。 -/
-def reflectTermOut? (E : ReflectTermEnv) (e : Expr) : Option ReflectOut :=
-  (e.reflectTerm? E).map fun x => { cases := reflectTermCases .truth x }
+def reflectTermOut? (E : ReflectTermEnv) (e : Expr) : Option ReflectSlotOut :=
+  (e.reflectValue? E).map fun x => { cases := reflectTermCases .truth x }
 
 /-- 呼出しの写し（呼ぶ値は `@reflect` の関数・欄の参照・構成子の判定・幅を広げる変換・組込み）。`positions`・`srcs`・`os`
 は書いた順の引数の位置・元の式・写し。同じ成分の `@reflect` の関数の呼出しは、引数の場合の組ごとに停止の義務を作り、
 引数の中の義務より前に並べる（節と義務は同じ直積から作る）。組込みの項は `decreases` と同じ `primCall?`、
 `String.charactersIn` は述語 `reflectCharactersIn?` である。 -/
 def reflectCallOut? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (f : Expr)
-    (positions : List Nat) (srcs : List Expr) (os : List ReflectOut) : Option ReflectOut :=
+    (positions : List Nat) (srcs : List Expr) (os : List ReflectSlotOut) : Option ReflectSlotOut :=
   let (cs, obs) := reflectOuts os
   match f with
   | .funName fn ts _ _ =>
     match B.testerOf fn, E.sigOf fn with
     | some c, none =>
       (reflectCombinePred cs fun
-        | [x] => if positions == [0] then some (.constructorIs x.1 c) else none
+        | [(some t, _)] => if positions == [0] then some (.constructorIs t c) else none
         | _ => none).map fun cs => { cases := cs, obligations := obs }
     | _, some sig =>
       let prod := reflectProduct cs
@@ -291,7 +320,7 @@ def reflectCallOut? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred)
         if B.same fn then
           prod.mapM fun (g, xs) =>
             (reflectArgsInOrder sig.params.length positions xs).map fun ordered =>
-              { callee := fn, arguments := ordered.map (some ·.1), path := reflectPathWith path g, typeArgs := ts }
+              { callee := fn, arguments := ordered.map Prod.fst, path := reflectPathWith path g, typeArgs := ts }
         else some []
       here.map fun hs => { cases := out, obligations := hs ++ obs }
     | none, none =>
@@ -356,10 +385,11 @@ mutual
   /-- 式を場合の列と停止の義務の列へ写す。`path` は経路の条件、`g` は式を型付けした案内である（`match` の照合する
   値の型だけを案内から読む）。 -/
   def Expr.reflectCases? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (e : Expr) (g : Guide) :
-      Option ReflectOut :=
+      Option ReflectSlotOut :=
     match e with
     | .local i => (E.locals[i]?).bind fun (t, a) =>
-        if a.erase == .other then none else some { cases := reflectTermCases .truth (t, a.erase) }
+        let x : ReflectValue := (t, a.erase)
+        if x.Fits then some { cases := reflectTermCases .truth x } else none
     | .paren x => (g.reflectChildren [.E_Paren] 1).bind fun cs => x.reflectCases? B E path (reflectChild cs 0)
     | .returnE _ x => (g.reflectChildren [.E_ReturnTail, .E_ReturnOther] 1).bind fun cs =>
         x.reflectCases? B E path (reflectChild cs 0)
@@ -370,10 +400,10 @@ mutual
     | .neg t x => (g.reflectChildren [.E_Neg] 1).bind fun cs =>
         if !t.reflectInteger then none
         else match x.reflectIntegerConstant? with
-          | some k => some { cases := [(.truth, .integer (-k), .sort .integer)] }
+          | some k => some { cases := [(.truth, some (.integer (-k)), .sort .integer)] }
           | none => (x.reflectCases? B E path (reflectChild cs 0)).bind fun o =>
               (reflectCombine [o.cases] fun
-                | [y] => if y.2 == .sort .integer then some (.neg y.1, .sort .integer) else none
+                | [(some b, sb)] => if sb == .sort .integer then some (some (.neg b), .sort .integer) else none
                 | _ => none).map fun cs => { cases := cs, obligations := o.obligations }
     | .binary op t l r => (g.reflectChildren [.E_Binary] 2).bind fun gs =>
         let gl := reflectChild gs 0
@@ -381,25 +411,25 @@ mutual
         match op, reflectComparison? op with
         | _, some _ => (l.reflectCases? B E path gl).bind fun ol => (r.reflectCases? B E path gr).bind fun or =>
             (reflectCombinePred [ol.cases, or.cases] fun
-              | [x, y] => if x.2 == t.erase && y.2 == t.erase then reflectCompare op t.erase x.1 y.1 else none
+              | [(some a, sa), (some b, sb)] => if sa == t.erase && sb == t.erase then reflectCompare op t.erase a b else none
               | _ => none).map fun cs => { cases := cs, obligations := ol.obligations ++ or.obligations }
         | .add, _ | .sub, _ =>
             if !t.reflectInteger then none
             else (l.reflectCases? B E path gl).bind fun ol => (r.reflectCases? B E path gr).bind fun or =>
               (reflectCombine [ol.cases, or.cases] fun
-                | [x, y] => if x.2 == .sort .integer && y.2 == .sort .integer then
-                    some (if op == .add then .add x.1 y.1 else .add x.1 (.neg y.1), .sort .integer) else none
+                | [(some a, sa), (some b, sb)] => if sa == .sort .integer && sb == .sort .integer then
+                    some (some (if op == .add then .add a b else .add a (.neg b)), .sort .integer) else none
                 | _ => none).map fun cs => { cases := cs, obligations := ol.obligations ++ or.obligations }
         | .mul, _ =>
             if !t.reflectInteger then none
             else match l.reflectIntegerConstant?, r.reflectIntegerConstant? with
               | some k, _ => (r.reflectCases? B E path gr).bind fun or =>
                   (reflectCombine [or.cases] fun
-                    | [y] => if y.2 == .sort .integer then some (.scale k y.1, .sort .integer) else none
+                    | [(some b, sb)] => if sb == .sort .integer then some (some (.scale k b), .sort .integer) else none
                     | _ => none).map fun cs => { cases := cs, obligations := or.obligations }
               | none, some k => (l.reflectCases? B E path gl).bind fun ol =>
                   (reflectCombine [ol.cases] fun
-                    | [x] => if x.2 == .sort .integer then some (.scale k x.1, .sort .integer) else none
+                    | [(some a, sa)] => if sa == .sort .integer then some (some (.scale k a), .sort .integer) else none
                     | _ => none).map fun cs => { cases := cs, obligations := ol.obligations }
               | none, none => none
         | .intDiv, _ | .mod, _ =>
@@ -408,8 +438,8 @@ mutual
               | some k => if k == 0 then none else (l.reflectCases? B E path gl).bind fun ol =>
                   let b : LogicBuiltin := if op == .intDiv then .intDiv else .intMod
                   (reflectCombine [ol.cases] fun
-                    | [x] => if x.2 == .sort .integer then
-                        some (.app (.builtin b) b.signature [some x.1, some (.integer k)], .sort .integer) else none
+                    | [(some a, sa)] => if sa == .sort .integer then
+                        some (some (.app (.builtin b) b.signature [some a, some (.integer k)]), .sort .integer) else none
                     | _ => none).map fun cs => { cases := cs, obligations := ol.obligations }
               | none => none
         | _, _ => none
@@ -434,30 +464,30 @@ mutual
         (reflectCasesPred? oc.cases).bind fun p =>
         (yes.reflectCases? B E (reflectPathWith path p) (reflectChild gs 1)).bind fun oy =>
         (no.reflectCases? B E (reflectPathWith path (reflectNot p)) (reflectChild gs 2)).map fun on =>
-          { cases := reflectLive (oy.cases.map (ReflectCase.guarded p) ++ on.cases.map (ReflectCase.guarded (reflectNot p))),
+          { cases := reflectLive (oy.cases.map (ReflectSlotCase.guarded p) ++ on.cases.map (ReflectSlotCase.guarded (reflectNot p))),
             obligations := oc.obligations ++ oy.obligations ++ on.obligations }
     | .elseIf c yes no => (g.reflectChildren [.E_ElseIf] 3).bind fun gs =>
         (c.reflectCases? B E path (reflectChild gs 0)).bind fun oc =>
         (reflectCasesPred? oc.cases).bind fun p =>
         (yes.reflectCases? B E (reflectPathWith path p) (reflectChild gs 1)).bind fun oy =>
         (no.reflectCases? B E (reflectPathWith path (reflectNot p)) (reflectChild gs 2)).map fun on =>
-          { cases := reflectLive (oy.cases.map (ReflectCase.guarded p) ++ on.cases.map (ReflectCase.guarded (reflectNot p))),
+          { cases := reflectLive (oy.cases.map (ReflectSlotCase.guarded p) ++ on.cases.map (ReflectSlotCase.guarded (reflectNot p))),
             obligations := oc.obligations ++ oy.obligations ++ on.obligations }
     | .ifOnly c yes => (g.reflectChildren [.E_IfOnly, .E_IfOnlyFacts] 2).bind fun gs =>
         (c.reflectCases? B E path (reflectChild gs 0)).bind fun oc =>
         (reflectCasesPred? oc.cases).bind fun p =>
         (yes.reflectCases? B E (reflectPathWith path p) (reflectChild gs 1)).map fun oy =>
-          { cases := reflectLive (oy.cases.map (ReflectCase.guarded p)) ++ reflectLive [(reflectNot p, .unitValue, .sort .unit)],
+          { cases := reflectLive (oy.cases.map (ReflectSlotCase.guarded p)) ++ reflectLive [(reflectNot p, some .unitValue, .sort .unit)],
             obligations := oc.obligations ++ oy.obligations }
     | .matchE _ s arms => match g.reflectPeel with
       | .node .E_Match h [gs, ga] => (s.reflectCases? B E path gs).bind fun os =>
         -- 照合する値の場合ごとに、腕の列を写す（腕の変数の型は照合する値の型 `h.ty 0` から読む）。型付け
         -- （`Γ.extend se.type`）と同じく、腕の前に照合する値の項と型を局所の列に積み、パターンの変数はその上に積む。
-        (os.cases.mapM fun ((gsc, ts, _) : ReflectCase) =>
+        (os.cases.mapM fun ((gsc, ts, _) : ReflectSlotCase) =>
           (arms.reflectCases? B (E.push ts (h.ty 0)) (reflectPathWith path gsc) ts (h.ty 0) .truth ga).map
-            fun (oa : ReflectOut) =>
-            ((reflectLive (oa.cases.map (ReflectCase.guarded gsc)), oa.obligations) :
-              List ReflectCase × List MetricObligation)).map fun (rs : List (List ReflectCase × List MetricObligation)) =>
+            fun (oa : ReflectSlotOut) =>
+            ((reflectLive (oa.cases.map (ReflectSlotCase.guarded gsc)), oa.obligations) :
+              List ReflectSlotCase × List MetricObligation)).map fun (rs : List (List ReflectSlotCase × List MetricObligation)) =>
           { cases := rs.flatMap Prod.fst, obligations := os.obligations ++ rs.flatMap Prod.snd }
       | _ => none
     | .nullCon c ts => (E.con? c ts []).map fun x => { cases := reflectTermCases .truth x }
@@ -484,7 +514,8 @@ mutual
         (es.reflectCasesList? B E path false [] (reflectChild gs 0)).bind fun os =>
         let (cs, obs) := reflectOuts os
         (reflectCombine cs fun xs =>
-          if xs.all (·.2 == a.erase) && E.tysScoped [a] then some (.listValue (xs.map fun x => some x.1), .list a.erase)
+          if xs.all (·.2 == a.erase) && xs.all ReflectValue.Fits && E.tysScoped [a] then
+            some (some (.listValue (xs.map Prod.fst)), .list a.erase)
           else none).map
           fun cs => { cases := cs, obligations := obs }
     | .call f _ positions args =>
@@ -516,26 +547,26 @@ mutual
   `plans` は書いた順の引数ごとの扱い（`reflectArgPlans`。足りない位置は写す）で、置く引数（`fixed`）も案内の位置を
   読み進める。 -/
   def Exprs.reflectCasesList? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (skipValues : Bool)
-      (plans : List ReflectArgPlan) (es : Exprs) (g : Guide) : Option (List ReflectOut) :=
+      (plans : List ReflectArgPlan) (es : Exprs) (g : Guide) : Option (List ReflectSlotOut) :=
     match es with
     | .nil => (g.reflectChildren [.Types_nil, .Each_nil] 0).map fun _ => []
     | .cons e rest =>
       let here : ReflectArgPlan := ReflectArgPlan.headOf plans
       if skipValues && e.argValueOf?.isSome then
         ((match here with
-          | .fixed t a => some { cases := reflectTermCases .truth (t, a) }
-          | .translate => reflectTermOut? E e : Option ReflectOut)).bind fun o =>
+          | .fixed t a => some { cases := reflectTermCases .truth (some t, a) }
+          | .translate => reflectTermOut? E e : Option ReflectSlotOut)).bind fun o =>
           (rest.reflectCasesList? B E path skipValues plans.tail g).map (o :: ·)
       else (g.reflectChildren [.Types_cons, .Each_cons] 2).bind fun gs =>
         ((match here with
-          | .fixed t a => some { cases := reflectTermCases .truth (t, a) }
-          | .translate => e.reflectCases? B E path (reflectChild gs 0) : Option ReflectOut)).bind fun o =>
+          | .fixed t a => some { cases := reflectTermCases .truth (some t, a) }
+          | .translate => e.reflectCases? B E path (reflectChild gs 0) : Option ReflectSlotOut)).bind fun o =>
           (rest.reflectCasesList? B E path skipValues plans.tail (reflectChild gs 1)).map (o :: ·)
   termination_by structural es
 
   /-- `match` の腕の列。`s`・`a` は照合する値の項と型、`excl` は前の腕の除外（前の腕の条件の否定の連言）。 -/
-  def Arms.reflectCases? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (s : Term) (a : Ty)
-      (excl : Pred) (arms : Arms) (g : Guide) : Option ReflectOut :=
+  def Arms.reflectCases? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (s : Option Term) (a : Ty)
+      (excl : Pred) (arms : Arms) (g : Guide) : Option ReflectSlotOut :=
     match arms with
     | .nil => (g.reflectChildren [.Arms_nil] 0).map fun _ => { cases := [] }
     | .cons alts none body rest => (g.reflectChildren [.Arms_plain] 2).bind fun gs =>
@@ -544,18 +575,18 @@ mutual
         let here := reflectAnd excl c
         (body.reflectCases? B (E.pushAll bs) (reflectPathWith path here) (reflectChild gs 0)).bind fun ob =>
         (rest.reflectCases? B E path s a (reflectAnd excl (reflectNot c)) (reflectChild gs 1)).map fun orest =>
-          { cases := reflectLive (ob.cases.map (ReflectCase.guarded here)) ++ orest.cases,
+          { cases := reflectLive (ob.cases.map (ReflectSlotCase.guarded here)) ++ orest.cases,
             obligations := ob.obligations ++ orest.obligations }
       | none =>
         -- 変数を束縛する選択肢が複数: 選択肢 `i` の本体を、選ぶ条件 `Sᵢ` とその束縛で写す。
-        (reflectAltSelections? B s a alts).bind fun (sel : List (Pred × List (Term × Ty))) =>
-        (sel.mapM fun ((si, bs) : Pred × List (Term × Ty)) =>
+        (reflectAltSelections? B s a alts).bind fun (sel : List (Pred × List (Option Term × Ty))) =>
+        (sel.mapM fun ((si, bs) : Pred × List (Option Term × Ty)) =>
           let here := reflectAnd excl si
-          (body.reflectCases? B (E.pushAll bs) (reflectPathWith path here) (reflectChild gs 0)).map fun (ob : ReflectOut) =>
-            ((reflectLive (ob.cases.map (ReflectCase.guarded here)), ob.obligations) :
-              List ReflectCase × List MetricObligation)).bind fun (rs : List (List ReflectCase × List MetricObligation)) =>
+          (body.reflectCases? B (E.pushAll bs) (reflectPathWith path here) (reflectChild gs 0)).map fun (ob : ReflectSlotOut) =>
+            ((reflectLive (ob.cases.map (ReflectSlotCase.guarded here)), ob.obligations) :
+              List ReflectSlotCase × List MetricObligation)).bind fun (rs : List (List ReflectSlotCase × List MetricObligation)) =>
         (rest.reflectCases? B E path s a (reflectAnd excl (reflectNot (reflectOrList (sel.map Prod.fst))))
-            (reflectChild gs 1)).map fun (orest : ReflectOut) =>
+            (reflectChild gs 1)).map fun (orest : ReflectSlotOut) =>
           { cases := rs.flatMap Prod.fst ++ orest.cases, obligations := rs.flatMap Prod.snd ++ orest.obligations }
     | .cons alts (some ge) body rest => (g.reflectChildren [.Arms_guarded] 3).bind fun gs =>
       match reflectAlternatives? B s a alts with
@@ -567,46 +598,46 @@ mutual
         (body.reflectCases? B E' (reflectPathWith path here) (reflectChild gs 1)).bind fun ob =>
         (rest.reflectCases? B E path s a (reflectAnd excl (reflectNot (reflectAnd c pg))) (reflectChild gs 2)).map
           fun orest =>
-          { cases := reflectLive (ob.cases.map (ReflectCase.guarded here)) ++ orest.cases,
+          { cases := reflectLive (ob.cases.map (ReflectSlotCase.guarded here)) ++ orest.cases,
             obligations := og.obligations ++ ob.obligations ++ orest.obligations }
       | none =>
         -- 変数を束縛する選択肢が複数: 実行は最初に照合した選択肢の束縛で guard を評価し、偽なら同じ腕の次の選択肢で
         -- なく次の腕へ進む。guard の経路は `excl ∧ Sᵢ`、本体は `excl ∧ Sᵢ ∧ Gᵢ`、次の腕の除外は `¬⋁ᵢ (Sᵢ ∧ Gᵢ)`。
-        (reflectAltSelections? B s a alts).bind fun (sel : List (Pred × List (Term × Ty))) =>
-        (sel.mapM fun ((si, bs) : Pred × List (Term × Ty)) =>
+        (reflectAltSelections? B s a alts).bind fun (sel : List (Pred × List (Option Term × Ty))) =>
+        (sel.mapM fun ((si, bs) : Pred × List (Option Term × Ty)) =>
           let E' := E.pushAll bs
           (ge.reflectCases? B E' (reflectPathWith path (reflectAnd excl si)) (reflectChild gs 0)).bind fun og =>
           (reflectCasesPred? og.cases).bind fun pg =>
           let sg := reflectAnd si pg
           let here := reflectAnd excl sg
-          (body.reflectCases? B E' (reflectPathWith path here) (reflectChild gs 1)).map fun (ob : ReflectOut) =>
-            ((sg, reflectLive (ob.cases.map (ReflectCase.guarded here)), og.obligations ++ ob.obligations) :
-              Pred × List ReflectCase × List MetricObligation)).bind
-          fun (rs : List (Pred × List ReflectCase × List MetricObligation)) =>
+          (body.reflectCases? B E' (reflectPathWith path here) (reflectChild gs 1)).map fun (ob : ReflectSlotOut) =>
+            ((sg, reflectLive (ob.cases.map (ReflectSlotCase.guarded here)), og.obligations ++ ob.obligations) :
+              Pred × List ReflectSlotCase × List MetricObligation)).bind
+          fun (rs : List (Pred × List ReflectSlotCase × List MetricObligation)) =>
         (rest.reflectCases? B E path s a (reflectAnd excl (reflectNot (reflectOrList (rs.map Prod.fst))))
-            (reflectChild gs 2)).map fun (orest : ReflectOut) =>
-          { cases := rs.flatMap (fun (r : Pred × List ReflectCase × List MetricObligation) => r.2.1) ++ orest.cases,
-            obligations := rs.flatMap (fun (r : Pred × List ReflectCase × List MetricObligation) => r.2.2) ++ orest.obligations }
+            (reflectChild gs 2)).map fun (orest : ReflectSlotOut) =>
+          { cases := rs.flatMap (fun (r : Pred × List ReflectSlotCase × List MetricObligation) => r.2.1) ++ orest.cases,
+            obligations := rs.flatMap (fun (r : Pred × List ReflectSlotCase × List MetricObligation) => r.2.2) ++ orest.obligations }
   termination_by structural arms
 
   /-- ブロック。束縛は、束縛する式の場合ごとに、その項を局所の列に積んで続きを写す。 -/
   def Block.reflectCases? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (body : Block) (g : Guide) :
-      Option ReflectOut :=
+      Option ReflectSlotOut :=
     match body with
-    | .empty => (g.reflectChildren [.B_Empty] 0).map fun _ => { cases := [(.truth, .unitValue, .sort .unit)] }
+    | .empty => (g.reflectChildren [.B_Empty] 0).map fun _ => { cases := [(.truth, some .unitValue, .sort .unit)] }
     | .last e => (g.reflectChildren [.B_Last] 1).bind fun gs => e.reflectCases? B E path (reflectChild gs 0)
     | .lastBind _ _ e => (g.reflectChildren [.B_LastBind] 1).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).map fun o =>
-        { cases := o.cases.map fun (g, _, _) => (g, .unitValue, .sort .unit), obligations := o.obligations }
+        { cases := o.cases.map fun (g, _, _) => (g, some .unitValue, .sort .unit), obligations := o.obligations }
     | .lastDiscard e => (g.reflectChildren [.B_LastDiscard] 1).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).map fun o =>
-        { cases := o.cases.map fun (g, _, _) => (g, .unitValue, .sort .unit), obligations := o.obligations }
+        { cases := o.cases.map fun (g, _, _) => (g, some .unitValue, .sort .unit), obligations := o.obligations }
     | .bind _ t e rest => (g.reflectChildren [.B_Bind] 2).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).bind fun oe =>
-      (oe.cases.mapM fun ((gc, te, _) : ReflectCase) =>
-        (rest.reflectCases? B (E.push te t) (reflectPathWith path gc) (reflectChild gs 1)).map fun (o : ReflectOut) =>
-          ((reflectLive (o.cases.map (ReflectCase.guarded gc)), o.obligations) :
-            List ReflectCase × List MetricObligation)).map fun (rs : List (List ReflectCase × List MetricObligation)) =>
+      (oe.cases.mapM fun ((gc, te, _) : ReflectSlotCase) =>
+        (rest.reflectCases? B (E.push te t) (reflectPathWith path gc) (reflectChild gs 1)).map fun (o : ReflectSlotOut) =>
+          ((reflectLive (o.cases.map (ReflectSlotCase.guarded gc)), o.obligations) :
+            List ReflectSlotCase × List MetricObligation)).map fun (rs : List (List ReflectSlotCase × List MetricObligation)) =>
         { cases := rs.flatMap Prod.fst, obligations := oe.obligations ++ rs.flatMap Prod.snd }
     | .discard e rest => (g.reflectChildren [.B_Discard] 2).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).bind fun oe =>
@@ -618,16 +649,16 @@ mutual
         { cases := o.cases, obligations := oe.obligations ++ o.obligations }
     | .lastPat _ pat t e => (g.reflectChildren [.B_LastPat] 1).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).bind fun oe =>
-      (oe.cases.mapM fun ((gc, te, _) : ReflectCase) => (pat.reflectMatch? B te t).map fun ((c, _) : Pred × List (Term × Ty)) =>
-        (reflectAnd gc c, Term.unitValue, ErasedTy.sort .unit)).map fun cs =>
+      (oe.cases.mapM fun ((gc, te, _) : ReflectSlotCase) => (pat.reflectMatch? B te t).map fun ((c, _) : Pred × List (Option Term × Ty)) =>
+        (reflectAnd gc c, some Term.unitValue, ErasedTy.sort .unit)).map fun cs =>
         { cases := cs, obligations := oe.obligations }
     | .bindPat _ pat t e rest => (g.reflectChildren [.B_BindPat] 2).bind fun gs =>
       (e.reflectCases? B E path (reflectChild gs 0)).bind fun oe =>
-      (oe.cases.mapM fun ((gc, te, _) : ReflectCase) => (pat.reflectMatch? B te t).bind fun ((c, bs) : Pred × List (Term × Ty)) =>
+      (oe.cases.mapM fun ((gc, te, _) : ReflectSlotCase) => (pat.reflectMatch? B te t).bind fun ((c, bs) : Pred × List (Option Term × Ty)) =>
         let here := reflectAnd gc c
-        (rest.reflectCases? B (E.pushAll bs) (reflectPathWith path here) (reflectChild gs 1)).map fun (o : ReflectOut) =>
-          ((reflectLive (o.cases.map (ReflectCase.guarded here)), o.obligations) :
-            List ReflectCase × List MetricObligation)).map fun (rs : List (List ReflectCase × List MetricObligation)) =>
+        (rest.reflectCases? B (E.pushAll bs) (reflectPathWith path here) (reflectChild gs 1)).map fun (o : ReflectSlotOut) =>
+          ((reflectLive (o.cases.map (ReflectSlotCase.guarded here)), o.obligations) :
+            List ReflectSlotCase × List MetricObligation)).map fun (rs : List (List ReflectSlotCase × List MetricObligation)) =>
         { cases := rs.flatMap Prod.fst, obligations := oe.obligations ++ rs.flatMap Prod.snd }
     | .builderBind _ _ => none
   termination_by structural body
@@ -672,10 +703,11 @@ def Program.reflectBodyEnv (formation : CheckFormation.Input) (p : Program) (U :
   fieldTys := p.conFieldTys
   formation := formation
 
-/-- 本体の写し（節の場合の列と停止の義務の列）。`g` は本体を型付けした案内である。 -/
+/-- 本体の写し（節の場合の列と停止の義務の列）。`g` は本体を型付けした案内である。観測の無い式の中の分岐と停止の義務も
+集め、節の結果は項を持つこと（`ReflectSlotOut.observed?`）。 -/
 def Program.reflectBodyOut? (formation : CheckFormation.Input) (p : Program) (U : ReflectUniverse) (f : FunName)
     (d : Def) (g : Guide) : Option ReflectOut :=
-  d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g
+  (d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g).bind ReflectSlotOut.observed?
 
 /-- `reflectBody`: 宣言から節の列へ。節の順は左から右の辿りで、前の腕の除外を guard に含める。 -/
 def Program.reflectBody (formation : CheckFormation.Input) (p : Program) (U : ReflectUniverse) (f : FunName)

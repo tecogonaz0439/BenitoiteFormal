@@ -563,6 +563,61 @@ private def userConv : Expr := .funName "different" [] []
 #guard (Expr.binary .add str (.literal (.string "x")) (interpInt userConv)).reflectPatternConstant?.isNone
 #guard (Expr.binary .add str (.literal (.string "x")) (interpInt stdConv)).reflectPatternConstant? == some "x4"
 
+/-! ## 観測の無い型の値
+
+data `Holder` の構成子 `Hold(g: (function(x: Integer) -> Integer), n: Integer)` の欄 `g` は観測を持たない。観測の無い値は
+`none` の値として局所の番号を持ち、構成子の欄・record の更新で書かない欄に `none` を置く（位置と長さを保つ）。 -/
+
+private def fnTy : Ty := .fn ["x"] [int] int noEff
+private def holderTy : Ty := .data "Holder" []
+private def holdCons : ConName → Option ConDecl := fun c => if c = "Hold" then some ⟨"Holder", 0, [fnTy, int]⟩ else none
+private def holdProg (ds : List (FunName × Def)) : Program :=
+  { progOf ds holdCons with dataConstructors := fun d => if d = "Holder" then ["Hold"] else [] }
+private def holdArm (body : Block) : Arms := .cons [⟨.con none "Hold" [.var, .var], [0, 1]⟩] none body .nil
+/-- `copy(h: Holder) -> Holder` の `return match h with case Hold(g, n) => Hold(g, n) end match`（腕の中で `n` は番号 0、
+`g` は番号 1）。 -/
+private def copyDef : Def := decl "h" holderTy holderTy (ret holderTy (.matchE holderTy (.local 0)
+  (holdArm (.last (.conCall "Hold" [] (.cons (.local 1) (one (.local 0))))))))
+#guard match bodyOut (holdProg [("copy", copyDef)]) "copy" (matchGuide holderTy) with
+  | some { cases := [(.constructorIs (.var 0) "Hold", .dataValue "Hold" [none, some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))],
+      _)], obligations := [] } => true
+  | _ => false
+/-- `reset(h: Holder) -> Holder` の `return { h with n = 0 }`。書かない欄 `g` は `none` の値で、位置を保つ。 -/
+private def resetH : Def := decl "h" holderTy holderTy (ret holderTy (.recordUpdate "Hold" [] 2 [1] (.local 0) (one (lit 0))))
+#guard match bodyOut (holdProg [("reset", resetH)]) "reset" with
+  | some { cases := [(.truth, .dataValue "Hold" [none, some (.integer 0)], _)], obligations := [] } => true
+  | _ => false
+#guard match bodyOut (holdProg [("reset", resetH)]) "reset" with
+  | some { cases := [(_, .dataValue "Hold" [some (.integer 0)], _)], .. } => false
+  | _ => true
+-- 書いた値の位置の検査は、観測の無い値を含む全体の列で行う（位置の数と値の数が違えば断る）。
+#guard (bodyOut (holdProg [("reset", { resetH with body := ret holderTy (.recordUpdate "Hold" [] 2 [1] (.local 0)
+  (.cons (lit 0) (one (lit 1)))) })]) "reset").isNone
+-- 観測の無い欄に `none` の値を渡す更新 `{ h with g = k }`（`k` は腕で束縛した観測の無い値）。
+private def swapG : Def := decl "h" holderTy holderTy (ret holderTy (.matchE holderTy (.local 0)
+  (holdArm (.last (.recordUpdate "Hold" [] 2 [0] (.local 2) (one (.local 1)))))))
+#guard match bodyOut (holdProg [("swap", swapG)]) "swap" (matchGuide holderTy) with
+  | some { cases := [(_, .dataValue "Hold" [none, some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))], _)], .. } => true
+  | _ => false
+/-- `cnt(h: Holder, n: Integer) -> Integer` の
+`return match h with case Hold(g, m) => bind k = if cnt(h: h, n: n - 1) <= 0 then g else g; m end match`。束縛する式 `k` は
+観測を持たないが、その中の分岐と停止の義務を集める（`n` は番号 0、`h` は番号 1 の引数）。 -/
+private def cntCall : Expr :=
+  .call (.funName "cnt" [] []) [some "h", some "n"] [0, 1] (.cons (.local 4) (one (.binary .sub int (.local 3) (lit 1))))
+private def cntDef : Def :=
+  { tparams := [], neffs := 0, names := ["h", "n"], params := [holderTy, int], ret := int, eff := noEff, reflect := some {},
+    body := ret int (.matchE int (.local 1) (holdArm
+      (.bind .bind fnTy (.ite (.binary .le int cntCall (lit 0)) (.last (.local 1)) (.last (.local 1))) (.last (.local 1))))) }
+#guard match bodyOut (holdProg [("cnt", cntDef)]) "cnt" (matchGuide holderTy) with
+  | some { cases := [(_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _), (_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _)], obligations := [{ callee := "cnt", arguments := [some (.var 1), some (.add (.var 0) (.neg (.integer 1)))], path := [.constructorIs (.var 1) "Hold"], typeArgs := [] }] } => true
+  | _ => false
+-- 結果の型が観測を持たない `@reflect` は宣言の署名の条件で断る（`getG(h: Holder) -> (function(x: Integer) -> Integer)`）。
+private def getG : Def := decl "h" holderTy fnTy (ret fnTy (.matchE fnTy (.local 0) (holdArm (.last (.local 1)))))
+#guard !getG.toFunDecl.reflectSignatureOk univ
+#guard copyDef.toFunDecl.reflectSignatureOk univ
+-- 観測の無い値は結果の項にならない（本体の写しでも断る）。
+#guard (bodyOut (holdProg [("getG", getG)]) "getG" (matchGuide holderTy)).isNone
+
 /-! ## `decreases` と本体で共有する写し -/
 
 -- 欄の参照の sort は具体化した欄の型の sort: `Box[Boolean]` の `value`。
