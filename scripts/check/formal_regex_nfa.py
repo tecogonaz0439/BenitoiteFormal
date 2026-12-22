@@ -6,8 +6,10 @@
 
 1. 処理系の作業ツリー（BENITOITE_REPO）で、試験 nfa_dump_for_formal_comparison を書き出しの環境変数を
    付けて走らせる。
-2. 形式化の台本 tests/RegexNfaDump.lean で、同じ構文木と文字列を模型から書き出す。
-3. tests/compare_regex_nfa.py で二つを比べ、件数を出力先の report.json に書く。
+2. 形式化の台本 tests/RegexNfaDump.lean で、同じ構文木と文字列を模型から書き出す。全比較が共有の Lake の
+   ロックのラッパー（BENITOITE_FORMAL_LAKE_WRAPPER）を使うときは、段の起動と同じくその下で lake を起動する。
+3. tests/compare_regex_nfa.py で二つを比べ、生成の条件の予定（組ごとの種類・解析の成否・文字列の列、固定の
+   境の入力の見出し）と件数を照らし、件数を出力先の report.json に書く。
 
 どれかの終了状態が 0 でなければ失敗にする。書き出しは実行ごとに新しい一時のディレクトリに置き、
 比べた後に消す。前の書き出しを使い回さない。期待する一致の結果は持たない。
@@ -29,7 +31,7 @@ import tempfile
 if sys.flags.isolated and __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from repo_roots import resolve_roots
+from repo_roots import lake_launch, resolve_roots
 
 TEST = "string_pattern::nfa_tests::nfa_dump_for_formal_comparison"
 
@@ -63,13 +65,15 @@ def main(argv=None):
             print(f"regex-nfa: the processor dump failed (exit {code}, dump {'present' if rust.is_file() else 'missing'})")
             return 1
         env = {name: value for name, value in os.environ.items() if not name.startswith("BENITOITE_NFA_DUMP")}
-        code = run(["lake", "env", "lean", "-M", "12288", "--run", "tests/RegexNfaDump.lean", str(rust), str(lean)],
-                   roots.formal, env)
+        argv, cwd = lake_launch(["lake", "env", "lean", "-M", "12288", "--run", "tests/RegexNfaDump.lean",
+                                 str(rust), str(lean)], roots.formal, env, roots.formal)
+        code = run(argv, cwd, env)
         if code != 0:
             print(f"regex-nfa: the model dump failed (exit {code})")
             return 1
-        counts = comparer["expected_counts"](sizes["pattern"], sizes["tree"])
-        report = comparer["compare"](comparer["read_lines"](rust), comparer["read_lines"](lean), counts)
+        cases = comparer["expected_cases"](sizes["pattern"], sizes["tree"])
+        report = comparer["compare"](comparer["read_lines"](rust), comparer["read_lines"](lean),
+                                     comparer["counts_of"](cases), cases=cases)
     report["sizes"] = sizes
     with open(args.output / "report.json", "x", encoding="utf-8") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
