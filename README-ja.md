@@ -346,6 +346,16 @@ The standalone interval exchange uses version 3 of `interval-corpus` and `interv
 
 全比較は Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。既定ビルド・独立入力だけの検査・全件を使わない局所比較の成功は、それぞれの範囲の証拠である。全比較の結果を保存・引用するときは、一時的な `target/` のログだけに依存せず、入力一覧・ハッシュ・各入口の件数・除外理由・実行状態を永続の記録へ残す。具体的な割り当てと引用条件は[07-03「Implementation conventions and static checks」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#実装の規約と静的な検査)に従う。
 
+### 実行時の正規表現の自動機の比較
+
+段 `regex-nfa` は、処理系が `String.matches` の実行時の全体一致に使う Thompson NFA と、Lean の模型 `Benitoite/Release/Refinement/RegexNfa.lean` を比べる。`scripts/check/formal_regex_nfa.py` が次の三つを順に走らせ、どれかの終了状態が 0 でなければ失敗にする。
+
+1. 処理系の作業ツリーの `benitoite-core` の試験 `nfa_dump_for_formal_comparison`。`BENITOITE_NFA_DUMP` で出力のファイルを指す。
+2. `tests/RegexNfaDump.lean`（`lake env lean -M 12288 --run`）。その出力から構文木と文字列を読み、模型から同じ行を書き出して、導関数による一致の結果を足す。
+3. `tests/compare_regex_nfa.py`。二つの出力を比べる。
+
+`tests/compare_regex_nfa.py` は、行を比べる前に、両方の出力が空でないこと、組の番号が 0 から続くこと、組ごとに要る行（`text` と、解析に成功したパターンか直接作った木なら `nfa`・`inst`・`probes`・`cls`・`st`・`final`、パターンなら `pfinal`）がそろうこと、模型の各 `final` の直後に同じ値の `deriv` がちょうど一つあること、パターンの組と直接作った木の組と解析の失敗の数が試験の生成の条件から求めた数と同じことを確かめる。段は既定の大きさ（パターンは葉と演算の数が 4 以下、直接作る木は 3 以下）を使い、それより大きい組は段に入れない。二つの出力は実行ごとに新しい一時のディレクトリに書き、比べた後に消す。残すのは脱糖の出力先の `regex-nfa/report.json` だけで、組、パターンと木の組、解析の成功と失敗、文字列の実行、状態・命令・文字の集まり・導関数の行、形の誤り、違いの件数を持つ。期待する結果のファイルは持たない。この段は処理系の Rust のソースから作る書き出しを読み、その変更を再利用の鍵が検出しないので、再利用しない（「前回の結果の再利用」）。`tests/test_compare_regex_nfa.py` は、欠落・重複・順の入れ替えを含む小さい手書きの出力を比べる台本に与え、全て失敗になることを確かめる。ビルドを要せず、`scripts/check.sh` の `python` の単位から走る。
+
 ### 複数機での実行
 
 複数機の全比較の計画（版 2、`distributed: true`）は部分・依存・道具・設定・期待を持ち、部分を走らせる機械は実行のときに選ぶ。各機には、走らせる部分か段の資料だけを詰めた束を送る。資料は段ごとに決まるので、同じ段の部分は束を作り直さずに機械の間で移せる。
