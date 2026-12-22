@@ -5,8 +5,10 @@ import Benitoite.Interval.Exchange
 # 署名の型引数の列を交換しないことの例
 
 外から受ける版付きの交換文書の読み手（corpus の `V19.readCorpus`、網羅性と資料の `validateBody`、組込みの表の
-`Builtins.lean` の `V19.readBuiltinRows`、区間の交換の `Interval/Exchange.lean` の `decodeCorpus`）は、記号の署名の
-欄 `typeArgs` を、空の列 `"typeArgs": []` も含めて断る（`rejectUnexchangedTypeArgs`）。各読み手について、通る文書を
+`Builtins.lean` の `V19.readBuiltinRows`、区間の交換の `Interval/Exchange.lean` の `decodeCorpus`、証明書の応答の
+`ProofAnswerData.lean` の `decode`）は、記号の署名の欄 `typeArgs` を、空の列 `"typeArgs": []` も含めて断る
+（`rejectUnexchangedTypeArgs`）。証明書の応答の読み手は照会と組で読むので、その例は証明書の再検査の試験
+（`tests/test_proof_recheck.py`）に置き、ここではほかの読み手を確かめる。各読み手について、通る文書を
 基準にし、篩の述語の中の記号の適用の署名にだけ欄を足した文書を読ませる。欄の無い署名は今までどおり読む。
 汎用の JSON の読み書き（`RefinedJson.lean`）は、空でない型引数の列を持つ署名を今までどおり読み書きする。
 -/
@@ -304,5 +306,45 @@ private def withRefs (j : Json) : Json :=
 #guard typeArgLists.all fun ta =>
   rejectsTypeArgs (asUnit (V19.readCorpus identity (addTypeArgs (toJson (SymbolRef.defined "f")) ta (corpusDoc fPred)))) &&
   rejectsTypeArgs (validateBody "corpus" (addTypeArgs (toJson (SymbolRef.defined "f")) ta (materialDoc fPred)))
+
+/-! ## 独立の網羅性（版 8）
+
+独立の網羅性の文書の型（`ty`）は篩の述語を持たない形なので、記号の署名を入れる正規の位置が無い。通る文書を読めることと、
+使われない子を含めて文書の全体で欄を断ることを、別々に確かめる。 -/
+
+private def coverageSample : String := r#"{
+  "version": 8, "seedXor": 0, "randomCases": 0, "boundaryCases": 1, "kinds": {},
+  "cases": [{
+    "name": "integer", "decls": [], "ty": {"kind": "integer", "args": []},
+    "arms": [{"guarded": false, "alts": [{"kind": "wild"}]}],
+    "pattern": {"kind": "wild"},
+    "expected": {"exhaustive": true, "uncovered": null, "unreachable": []},
+    "irrefutable": true, "irrefutableWitness": null, "coverageView": [], "package": "author"
+  }]
+}"#
+
+private def coverageDoc : Json :=
+  ((Json.parse coverageSample).toOption.getD Json.null).setObjVal! "version" (toJson Refined.coverageVersion)
+private def readCoverage (j : Json) : Except String Unit := asUnit (exchangeJson "coverage" j)
+/-- 腕の選択肢（`cases[0].arms[0].alts[0]`）に欄 `k` を足す。 -/
+private def withAltField (k : String) (v : Json) (j : Json) : Json :=
+  (replaceAt ["cases", "0", "arms", "0", "alts", "0"] (Json.mkObj [("kind", .str "wild"), (k, v)]) j).getD Json.null
+private def oldCoverage (j : Json) : Json := j.setObjVal! "version" (toJson (Refined.coverageVersion - 1))
+
+-- 欄の無い通る文書を読む。
+#guard !hasTypeArgs coverageDoc && (readCoverage coverageDoc).isOk
+-- 使われない子（`kinds` の表と、腕の選択肢）に欄を置くと、文書の全体を断る。
+#guard typeArgLists.all fun ta =>
+  rejectsTypeArgs (readCoverage (coverageDoc.setObjVal! "kinds" (Json.mkObj [("typeArgs", ta)]))) &&
+  rejectsTypeArgs (readCoverage (withAltField "typeArgs" ta coverageDoc))
+-- 旧版では、欄があっても版の誤りを先に返す（欄の無い同じ文書と同じ誤り）。
+#guard typeArgLists.all fun ta =>
+  let j := oldCoverage (withAltField "typeArgs" ta coverageDoc)
+  let e := errorOf (readCoverage j)
+  hasTypeArgs j && e != "" && !rejectsTypeArgs (.error e) && e == errorOf (readCoverage (oldCoverage coverageDoc))
+-- 欄 `refs` を `kinds` に、欄 `typeArgs` を走査で先に来る `cases` の中に置くと、`refs` の拒否を先に返す。
+#guard typeArgLists.all fun ta =>
+  let j := withAltField "typeArgs" ta (coverageDoc.setObjVal! "kinds" (Json.mkObj [("refs", Json.arr #[])]))
+  hasTypeArgs j && errorOf (readCoverage j) == "unsupported exchange field: refs"
 
 end Benitoite.Exchange.TypeArgsExchangeExamples
