@@ -421,7 +421,7 @@ def BuiltinInput.validateMaterial (i : BuiltinInput) : Except String Unit := do
 
 /-- 交換文書の外で組み立てた組込みの表の行（標準本体の採取資料と例）を、表の本文と同じ欄・範囲・整数の検査と
 行の検査に通して読む。版と標準表の識別子を持たないので、外部から受け取る文書には使わない（外部の表は `readBuiltins`
-が table 10 として読む）。Result の構成子の名前は篩付きの表層の名前へ写す（`CanonicalNames.resultJson`）。 -/
+が現在の版の表として読む）。Result の構成子の名前は篩付きの表層の名前へ写す（`CanonicalNames.resultJson`）。 -/
 def readBuiltinMaterial (inputs : Json) : Except String (List BuiltinInput) := do
   let j := Json.mkObj [("inputs", inputs)]
   validateBody "builtins" j
@@ -494,7 +494,7 @@ private def readBuiltinRows (identity : Benitoite.Release.Refinement.StandardSta
   unless keys.eraseDups == keys do throw "duplicate builtins input identity"
   return rows
 
-/-- table 10 の版・識別子、必須欄、鍵と所有者を照合する。 -/
+/-- 組込みの表の版・識別子、必須欄、鍵と所有者を照合する。 -/
 def readBuiltins (catalog : Catalog) (j : Json) : Except String (List BuiltinInput) :=
   let prims := catalog.primitives.map fun (key, row) =>
     let kind := if row.issuerEff.isSome then "issuer"
@@ -538,7 +538,7 @@ private def materializeBuiltins (j : Json) : Except String BuiltinCorpus := do
 
 end V19
 
-/-- table 10 を読み、標準表から入力ごとの組込みの表を作る。旧版の表 8・9 は版で拒否する（`V19.readHeader`）。 -/
+/-- 現在の版の組込みの表を読み、標準表から入力ごとの組込みの表を作る。旧版の表は版で拒否する（`V19.readHeader`）。 -/
 def readBuiltins (j : Json) : Except String BuiltinCorpus :=
   V19.materializeBuiltins j
 
