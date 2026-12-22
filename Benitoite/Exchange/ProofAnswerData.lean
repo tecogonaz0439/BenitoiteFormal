@@ -1,4 +1,5 @@
 import Benitoite.Exchange.ProofQueries
+import Benitoite.Exchange.Version
 
 namespace Benitoite.Exchange.ProofAnswerData
 open Lean hiding Term
@@ -179,6 +180,8 @@ def decode (basis : Basis) (round : Nat) (queryDigest : String) (report : Report
       (← document.getObjValAs? Nat "round") == round &&
       (← document.getObjValAs? String "queriesSha256") == queryDigest do
     throw "response version, basis, round or query SHA-256 does not match"
+  -- 記号の署名の型引数の列は交換しない。行の採否に回さず、文書の全体を断る。
+  rejectUnexchangedTypeArgs document
   let rows ← document.getObjValAs? (Array Json) "responses"
   let keyed ← rows.mapM fun row => return ((← answerKey row), row)
   unless !report.rows.isEmpty && rows.size == report.rows.size do

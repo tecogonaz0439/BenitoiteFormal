@@ -70,11 +70,12 @@ partial def rejectFields (keys : List String) : Json → Except String Unit
       rejectFields keys v
   | _ => pure ()
 
-/-- 記号の署名の型引数の列（欄 `typeArgs`）を交換しないことを確かめる。型引数の列を持つ署名は Lean の中（定義の表と
-項）だけで使い、外から受ける版付きの交換文書では、空の列 `"typeArgs": []` を書いた署名も断る。欄の無い署名は今までどおり
+/-- 記号の署名の型引数の列（欄 `typeArgs`）を交換しないことを確かめる。空でない型引数の列を持つ署名は Lean の中（定義の
+表と項）だけで使い、外から受ける版付きの交換文書では、空の列 `"typeArgs": []` を書いた署名も断る。欄の無い署名は今までどおり
 読む（型引数の列は空になる）。汎用の JSON の読み書き（`RefinedJson.lean`）は欄を読み書きするので、復号の前の生の JSON を
-調べる。呼ぶ所は外から受ける四つの読み手（`validateBody`、`V19.readCorpus`、`Builtins.lean` の `V19.readBuiltinRows`、
-`Interval/Exchange.lean` の `decodeCorpus`）である。交換の版が型引数を受け取るようにするときは、この検査とその四つを見直す。 -/
+調べる。呼ぶ所は外から受ける五つの読み手（`validateBody`、`V19.readCorpus`、`Builtins.lean` の `V19.readBuiltinRows`、
+`Interval/Exchange.lean` の `decodeCorpus`、`ProofAnswerData.lean` の証明書の応答の `decode`）である。交換の版が型引数を
+受け取るようにするときは、この検査とその五つを見直す。 -/
 def rejectUnexchangedTypeArgs (j : Json) : Except String Unit :=
   rejectFields ["typeArgs"] j
 

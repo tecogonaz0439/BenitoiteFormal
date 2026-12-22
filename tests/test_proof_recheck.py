@@ -517,6 +517,102 @@ def check(exe, root):
     assert result["error"]["reason"] == "type or certificate check failed"
 
 
+TYPE_ARGS_ERROR = "unsupported exchange field: typeArgs"
+
+
+def int_div(type_args=None, receiver=None):
+    """整数の除算の適用。type_args を与えると署名に欄 typeArgs を足す。"""
+    sig = dict(arguments=[{"fixed": {"s": "integer"}}] * 2, result={"fixed": {"s": "integer"}}, resultData=None)
+    if type_args is not None:
+        sig["typeArgs"] = type_args
+    return tag("app", symbol={"builtin": {"b": "intDiv"}}, sig=sig,
+               arguments=[var(0) if receiver is None else receiver, integer(2)])
+
+
+def check_type_args_rejection(exe, root):
+    """証明書の応答（版 5）も署名の欄 typeArgs を断り、行の採否に回さず文書の全体を断る。"""
+    root.mkdir()
+    fixtures(root)
+    _, initial, out, _ = invoke(exe, root, "sparse", "type-args-initial", 0)
+    assert not initial["ok"]
+    queries = read(out / "queries.json")
+    rows = queries["queryRows"]
+    assert len(rows) == 6
+
+    def substitute(left, right, eq="refl", predicate=None):
+        # 述語が束縛の変数 0 を使わないので、左右の項は結論に現れない（設計書 07-04「Properties proved」）。
+        return tag("substitute", predicate=predicate or rel("le", integer(0), var(1)),
+                   left=left, right=right, eq=eq, proof=scalar_proof(), mode="structural")
+
+    def leaf(argument):
+        return dict(predicate=rel("le", integer(0), argument), lemma="closed", arguments=[argument], references=[])
+
+    def run(case, certificates, expected_exit, header=None, extra=None):
+        answers = [proved(q, c) for q, c in zip(rows, certificates)]
+        if extra is not None:
+            answers[0].update(extra)
+        index = bundle(root / (case + "-exchange"), [(queries, answers)])
+        if header is not None:
+            # 照合の欄を替えた応答の文書を書き直し、索引の長さとハッシュを合わせる。
+            [run_] = read(index)["runs"]
+            ref = run_["rounds"][0]["responses"]
+            file = index.parent / ref["path"]
+            write(file, dict(read(file), **header))
+            run_["rounds"][0]["responses"] = artifact(index.parent, file)
+            write(index, dict(version=1, runs=[run_]))
+        return invoke(exe, root, "sparse", case, expected_exit, mode="recheck", answer_index=index)
+
+    def rejected(case, certificates, header=None, extra=None, reason=TYPE_ARGS_ERROR):
+        ex, result, _, certs = run(case, certificates, 1, header, extra)
+        assert not result["ok"] and ex["stage"] == "failed" and ex["reason"] == reason, ex
+        assert ex["nextRound"] is None and ex["rejectedCertificates"] == []
+        assert not (certs / "certificates.json").exists() or \
+            "typeArgs" not in (certs / "certificates.json").read_text(encoding="utf-8")
+
+    def kept(case, certificates, accepted, header=None, extra=None):
+        ex, result, _, certs = run(case, certificates, 0 if accepted else 1, header, extra)
+        assert ex["reason"] != TYPE_ARGS_ERROR, ex
+        if accepted:
+            assert result == {"ok": True} and ex["stage"] == "rechecked"
+            assert "typeArgs" not in (certs / "certificates.json").read_text(encoding="utf-8")
+        return ex
+
+    nonempty = [{"fixed": {"s": "integer"}}]
+    # 対照: 欄の無い同じ証明書は、結論と関係しない位置の適用を持っても再検査を通る。
+    plain = substitute(int_div(), int_div())
+    kept("type-args-plain", [plain] * 6, True)
+    # 1: substitute の左か右の適用の署名に空の列を書くと、文書の全体を断る（行の不採用ではない）。
+    rejected("type-args-empty-left", [substitute(int_div([]), int_div())] * 6)
+    rejected("type-args-empty-right", [substitute(int_div(), int_div([]))] * 6)
+    # 2: 空でない列。拒否が無ければ、型引数の列を持つ適用が採った証明書に残る形である。
+    rejected("type-args-nonempty", [substitute(int_div(nonempty), int_div(nonempty))] * 6)
+    # 3: substitute 以外の位置（EqProof.trans の中間の項、Certificate.leaf と Refutation.builtin の葉）。
+    trans = lambda middle: tag("trans", middle=middle, left="refl", right="refl")
+    rejected("type-args-trans", [substitute(int_div(), int_div(), trans(int_div(nonempty)))] * 6)
+    kept("type-args-trans-plain", [substitute(int_div(), int_div(), trans(int_div()))] * 6, True)
+    builtin = lambda argument: tag("refute", proof=tag("builtin", leaf=leaf(argument),
+                                                       next=scalar_proof()["refute"]["proof"]))
+    for name, make in [("leaf", lambda a: tag("leaf", value=leaf(a))), ("builtin", builtin)]:
+        rejected("type-args-" + name, [make(int_div([]))] * 6)
+        rejected("type-args-" + name + "-nonempty", [make(int_div(nonempty))] * 6)
+        kept("type-args-" + name + "-plain", [make(int_div())] * 6, False)
+    # 入れ子: 適用の引数の中の適用の署名だけに欄を書く。
+    rejected("type-args-nested", [substitute(int_div(receiver=int_div(nonempty)), int_div())] * 6)
+    # 4: 六行のうち一行（採らない候補の行）にだけ欄を混ぜても、文書の全体を断る。
+    mixed = [plain] * 6
+    mixed[3] = substitute(int_div(nonempty), int_div(nonempty))
+    rejected("type-args-one-row", mixed)
+    # 行の外の、読まない欄の中の欄も断る。照合の欄の誤りは、欄の拒否より先に返す。
+    rejected("type-args-unread", [plain] * 6, extra=dict(note={"typeArgs": []}))
+    kept("type-args-unread-plain", [plain] * 6, True, extra=dict(note={}))
+    rejected("type-args-header", [plain] * 6, header=dict(note={"typeArgs": []}))
+    kept("type-args-header-plain", [plain] * 6, True, header=dict(note={}))
+    rejected("type-args-round", mixed, header=dict(round=2),
+             reason="response version, basis, round or query SHA-256 does not match")
+    print("type arguments: whole proof response rejected in substitute, trans, leaf, builtin, "
+          "nested, one of six rows and unread fields; header mismatch reported first", flush=True)
+
+
 def check_batch_stop_boundaries(exe, root):
     """一括入口が発行した照会で、別候補の停止に許される使用数を確かめる。"""
     root.mkdir()
@@ -618,5 +714,6 @@ if __name__ == "__main__":
     exe = Path(sys.argv[1]).resolve()
     with TemporaryDirectory(prefix="proof-recheck-") as tmp:
         check(exe, Path(tmp))
+        check_type_args_rejection(exe, Path(tmp) / "type-args")
         check_batch_stop_boundaries(exe.with_name("surfaceCheckAll"), Path(tmp) / "batch-stop-boundaries")
         check_batch_candidates(Path(tmp) / "batch-candidates")
