@@ -166,14 +166,15 @@ def Observation.default : «Sort» → Observation
   | .target .host => .targetValue none (.host (.name []))
   | .target .endpoint => .targetValue none (.endpoint ⟨.name [], ⟨0, by decide⟩⟩)
 
-/-- 記号の意味。記号の適用の関数と、型変数の番号から sort への割当の組である。
-組込みの論理関数の意味は `LogicBuiltin.eval` で固定し、ここには入れない。 -/
+/-- 記号の意味。記号の適用の関数と、型変数の番号から sort への割当の組である。適用の関数は、記号、型引数の sort の列
+（割当の下で読んだもの）、引数の観測の列を受ける。型引数の sort を受けるので、型引数だけが違う多相の記号の適用に
+別の値を与えられる。組込みの論理関数の意味は `LogicBuiltin.eval` で固定し、ここには入れない。 -/
 structure SymbolModel where
-  apply : SymbolRef → List (Option Observation) → Option Observation
+  apply : SymbolRef → List (Option «Sort») → List (Option Observation) → Option Observation
   tvarSort : Nat → Option «Sort»
 
 /-- 適用が値を持たず、型変数の割当も無い記号の意味。 -/
-def SymbolModel.empty : SymbolModel := ⟨fun _ _ => none, fun _ => none⟩
+def SymbolModel.empty : SymbolModel := ⟨fun _ _ _ => none, fun _ => none⟩
 
 /-- 署名の sort の位置を、割当の下で sort に読む。`unobserved` と割当の無い `tvar` は `none`。 -/
 def SortSlot.resolve (ι : SymbolModel) : SortSlot → Option «Sort»
@@ -222,10 +223,11 @@ def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Op
       some (.boolean (Regex.isValidPattern pattern))
   | _, _ => none
 
-/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。 -/
+/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。型引数の sort の列は、
+まだ項の意味に渡さず、空の列を渡す。 -/
 def SymbolModel.applyRef (ι : SymbolModel) : SymbolRef → List (Option Observation) → Option Observation
   | .builtin b, vs => b.eval vs
-  | f, vs => ι.apply f vs
+  | f, vs => ι.apply f [] vs
 
 mutual
   def Term.observe (η : ObservationEnvModel) : Term → Option Observation
