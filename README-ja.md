@@ -285,9 +285,13 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 ```sh
 ./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4 --fresh
-./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final --fresh
+# run が "[run] recorded session <id> (<n> tasks)" と書いたセッション
+session=<id>
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --session "$session" --final --fresh
 ./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final --fresh
 ```
+
+`--session` を付けないと、`finalize` は保管所にあるその計画の最新のセッションを選ぶ。最終の実行の後に同じ計画を走らせると、それは別の実行になる。その `run` が書いたセッションを指定すると、その実行の記録と確定の記録が食い違わない。
 
 `finalize --fresh` と `verify --fresh` は、その実行のセッションで実行せずに引き継いだ課題がある実行を断る。これらが通った後に、`run-manifest.json` で、`bundle-solver-build`、`standard-bundle-retry-real-1`、`standard-bundle-retry-real-3`、`standard-bundle-retry-real-4`、`named-final` の `status` が `passed`、`cached` が `false` であることを確かめる（Markdown の要約では `Source` が `exec`）。一つ目は処理系の束の solver（`answer_standard_bundle_queries`）を建て、次の三つはその solver で標準の束の照会に答え、比較の上限 40,960 で止まった優先 0 の照会を 250,000 で探し直し、証明書を Lean で再検査する。最後は表層の全ての部分を比較する。保管所から引き継いだ結果は、同じ課題の鍵で前に通ったことを示すだけであり、最終の状態の solver が走ったことを示さない。
 

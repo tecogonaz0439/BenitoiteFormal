@@ -2134,6 +2134,15 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     ((baseCargo.sourceChecks.filter (·.kind == "rust-check-audit")).map (·.toolName)).toList
     ["rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/answer_proof_queries.rs",
      "rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/answer_standard_bundle_queries.rs"]
+  -- proof-rust-test runs the tests of both responder examples.
+  let hasExample (args : List String) (nm : String) : Bool :=
+    (args.zip (args.drop 1)).any fun (a, b) => a == "--example" && b == nm
+  let proofRustArgs := (← findSpec "proof-rust-test").argsTemplate
+  for nm in ["answer_proof_queries", "answer_standard_bundle_queries"] do
+    if !hasExample proofRustArgs nm then
+      throw (IO.userError s!"[self-test] proof-rust-test does not run the tests of the example {nm}")
+  assertEq "an example name without --example before it is not an example selection"
+    (hasExample ["test", "answer_proof_queries", "--example"] "answer_proof_queries") false
   assertEq "formal-check-test keeps the single historical audit check name"
     ((baseFcTest.sourceChecks.filter (·.kind == "rust-check-audit")).map (·.toolName)).toList
     ["rust-check-audit:formal-check-test"]

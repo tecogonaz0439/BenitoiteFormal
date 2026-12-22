@@ -285,9 +285,13 @@ The final full comparison therefore runs:
 
 ```sh
 ./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4 --fresh
-./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final --fresh
+# the session printed by run as "[run] recorded session <id> (<n> tasks)"
+session=<id>
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --session "$session" --final --fresh
 ./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final --fresh
 ```
+
+Without `--session`, `finalize` takes the latest session of the plan in the store, which is another run when the same plan ran again after the final run. Naming the session printed by that `run` keeps its logs and the finalized record together.
 
 `finalize --fresh` and `verify --fresh` reject a run in which a task was reused instead of executed in that run's session. After they pass, confirm in `run-manifest.json` that `bundle-solver-build`, `standard-bundle-retry-real-1`, `standard-bundle-retry-real-3`, `standard-bundle-retry-real-4`, and `named-final` have `status` `passed` and `cached` `false` (in the Markdown summary, `Source` is `exec`). The first builds the language implementation's bundle solver (`answer_standard_bundle_queries`); the next three answer the standard bundle queries with that solver, search the priority-0 queries that stopped at the comparison limit 40,960 again at 250,000, and recheck the certificates in Lean; the last compares all surface parts. A result reused from the store shows only that the solver passed with the same task key earlier, not that the solver of the final state ran.
 

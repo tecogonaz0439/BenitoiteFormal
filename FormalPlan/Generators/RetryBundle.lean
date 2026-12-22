@@ -198,15 +198,15 @@ def runRetryBundleWith (expectedStops : Nat) (solver queryFile outputFile : Syst
       if st != "proved" then throw (IO.userError s!"retried query {k} status={st}")
       let usedOps ← IO.ofExcept (reqNat rrow "usedOperations" "retried")
       let acts ← IO.ofExcept (reqArr rrow "actions" "retried")
-      if !(40960 < usedOps && usedOps <= searchLimit) then
-        throw (IO.userError s!"retried usedOperations {usedOps} out of (40960, {searchLimit}] for {k}")
+      if !(initialLimit < usedOps && usedOps <= searchLimit) then
+        throw (IO.userError s!"retried usedOperations {usedOps} out of ({initialLimit}, {searchLimit}] for {k}")
       if usedOps != acts.size then
         throw (IO.userError s!"retried usedOperations {usedOps} != actions.size {acts.size} for {k}")
       let cert ← IO.ofExcept (reqField rrow "certificate" "retried")
       if cert.isNull then
         throw (IO.userError s!"retried certificate is null for {k}")
       let checked ← IO.ofExcept (checkActions acts)
-      if checked.isEmpty || checked.size > 40960 then
+      if checked.isEmpty || checked.size > initialLimit then
         throw (IO.userError s!"check trace length {checked.size} out of bounds for {k}")
       let bc := Json.mkObj [
         ("certificate", cert),
@@ -456,17 +456,21 @@ def retrySolverSelfTest : IO (Array Json) := do
     let initialStopF ← file "initial-stop.json" (rowsDoc initialStop)
     let initialOtherStopF ← file "initial-other-stop.json" (rowsDoc initialOtherStop)
     let retryF ← file "retry.json" (rowsDoc #[retryRow])
+    let retryStoppedF ← file "retry-stopped.json" (rowsDoc #[retryRow.setObjVal! "status" (toJson "stopped")])
     let reversedF ← file "reversed.json" (rowsDoc initialNoStop.reverse)
     let checkedF ← file "checked.json" (rowsDoc #[(resp 0 0 "proved").setObjVal! "boundedCheck" Json.null, resp 1 1 "unproved"])
     let noRowsF ← file "no-rows.json" "{\"responses\":[]}"
     let emptyMark := base / "empty-called"
-    let script (name initial : String) (exitCode : Nat := 0) : IO System.FilePath := do
+    let otherLimitMark := base / "other-limit-solver-called"
+    let script (name initial : String) (exitCode : Nat := 0) (retry : String := retryF)
+        (mark : Option System.FilePath := none) : IO System.FilePath := do
       let path := base / name
       IO.FS.writeFile path ("#!/bin/sh\n" ++
+        (match mark with | some m => s!": > '{m}'\n" | none => "") ++
         "[ \"$#\" -eq 1 ] || exit 64\n" ++
         "case \"$(cat \"$1\")\" in\n" ++
         s!"  *'\"queryRows\":[]'*) : > '{emptyMark}'; echo '\{\"rows\":[]}' ;;\n" ++
-        s!"  *'\"comparisonLimit\":250000'*) cat '{retryF}' ;;\n" ++
+        s!"  *'\"comparisonLimit\":250000'*) cat '{retry}' ;;\n" ++
         s!"  *) cat '{initial}' ;;\n" ++
         "esac\n" ++ s!"exit {exitCode}\n")
       IO.setAccessRights path { user := { read := true, write := true, execution := true } }
@@ -501,10 +505,14 @@ def retrySolverSelfTest : IO (Array Json) := do
       ("initial-response-with-bounded-check", ← script "solver-checked" checkedF, qfile, 0,
         "unexpected boundedCheck in the initial response"),
       ("stop-count-differs", ← script "solver-stop-2" initialStopF, qfile, 0, "expected 0 stops, got 1"),
-      ("initial-limit-differs-on-a-row-that-does-not-stop", ← script "solver-other-limit" initialNoStopF,
+      ("initial-limit-differs-on-a-row-that-does-not-stop",
+        ← script "solver-other-limit" initialNoStopF (mark := some otherLimitMark),
         otherLimitQfile, 0, "unexpected initial comparisonLimit 40959"),
       ("priority-zero-stopped-for-another-reason", ← script "solver-other-stop" initialOtherStopF, qfile, 1,
-        "unexpected stop reason coefficientRepresentation")
+        "unexpected stop reason coefficientRepresentation"),
+      -- The separate search answers with a correct row except for its status.
+      ("retried-query-stopped", ← script "solver-retry-stopped" initialStopF (retry := retryStoppedF), qfile, 1,
+        "status=stopped")
     ]
     for (cname, solver, cqfile, stops, needle) in negatives do
       let out := base / s!"out-{cname}.json"
@@ -521,6 +529,9 @@ def retrySolverSelfTest : IO (Array Json) := do
           throw (IO.userError s!"{cname}: a rejected retry wrote its output")
       cases := cases.push (Json.mkObj [("name", toJson cname), ("kind", toJson "reject"),
         ("outputLen", toJson (0 : Nat)), ("reason", toJson needle)])
+    -- The initial limits are checked before the solver is called.
+    if (← otherLimitMark.pathExists) then
+      throw (IO.userError "the solver was called before the initial limit was rejected")
     -- The real retry ends with exit 1 when an IO operation throws: here its
     -- output directory would be under a regular file.
     let realOut := qfile / "real-out"
