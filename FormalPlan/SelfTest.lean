@@ -3163,6 +3163,21 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   | .error e =>
     if !(e.startsWith "stage process sees the parent's RUSTFLAGS") then
       throw (IO.userError s!"[self-test] stage-env negative failed for another reason: {e}")
+  -- The memory-limited path a stage takes starts the command from the
+  -- composed environment too: on Linux through `systemd-run` and the
+  -- cgroup helper (`_scope-child --clear-env`), elsewhere through the
+  -- sampling monitor.
+  let limited ← runManaged {
+    cmd := "/usr/bin/env",
+    env := FormalPlan.ResultEval.stageEnv "/p" "/f" s!"{workRoot}/y/tmp" "/t" s!"{workRoot}/y/home"
+      [("PATH", parentPath), ("HOME", parentHome)],
+    clearEnv := true, timeoutSec := some 60, memoryLimitBytes := some (512 * 1024 * 1024)
+  } (some (← IO.appPath)) (some (tmpRoot / "stage-env-peak"))
+  if limited.exitCode != 0 then
+    throw (IO.userError s!"[self-test] memory-limited stage-env probe failed (exit {limited.exitCode}): {limited.measurementError?}\n{limited.stderr}")
+  match checkStageEnvOutput limited.stdout workRoot allowed [("CARGO_HOME", s!"{parentHome}/.cargo")] with
+  | .ok () => pure ()
+  | .error e => throw (IO.userError s!"[self-test] memory-limited stage environment: {e}\n{limited.stdout}")
   -- The command is searched in the PATH of the composed environment.
   let probeDir := tmpRoot / "stage-env-path"
   IO.FS.createDirAll probeDir
