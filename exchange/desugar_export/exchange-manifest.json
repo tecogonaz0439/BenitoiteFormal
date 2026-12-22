@@ -116,7 +116,7 @@
     }
   ],
   "namedVersions": {
-    "corpus": 27,
+    "corpus": 29,
     "table": 10,
     "coverage": 9
   },
@@ -29479,6 +29479,90 @@
       "name": "testdata/types/refinement-inference-unannotated-if-rejected.bnt",
       "excluded": [
         "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-constructed-constant.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-invalid-literal.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-outside-dialect.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-stacked-repeat.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-type-predicate-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-unknown-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0514-partial-fixed-argument.bnt",
+      "excluded": [
+        "Some(E0514)"
       ],
       "definitions": 0,
       "scopes": {},
