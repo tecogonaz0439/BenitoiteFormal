@@ -56,8 +56,9 @@ inductive Nfa.Shape where
   | rep (body : Nfa.Shape) (lo : Nat) (hi : Option Nat)
   deriving Repr
 
-/-- 内側の繰り返し `r{innerLo,innerHi}` を外側の `{lo,hi}` で包んだ形を、同じ言語の `r{l,h}` へ畳む。
-外側は `{0}`・`{1}` でないこと（呼び出し側が先に処理する）。畳めないときは `none`。 -/
+/-- 内側の繰り返し `r{innerLo,innerHi}` を外側の `{lo,hi}` で包んだ形を、内側と外側の回数の範囲が
+空でなく、有限の上限が正であるとき、同じ言語の一つの繰り返し `r{l,h}` へ畳む。呼び出し側は
+`{0}`・`{1}` と空の範囲を先に処理する。畳めないときは `none`。 -/
 def Nfa.combine (lo : Nat) (hi : Option Nat) (innerLo : Nat) (innerHi : Option Nat) :
     Option (Nat × Option Nat) :=
   match innerLo, innerHi with

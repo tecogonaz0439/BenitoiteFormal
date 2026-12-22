@@ -9,8 +9,15 @@ private def pat (s : String) : Regex := (Regex.parse s).getD .empty
 /-- NFA の一致。 -/
 private def nfa (p t : String) : Bool := (Nfa.compile (pat p)).matches t
 
-/-- NFA の一致と導関数の一致が同じか。 -/
-private def agree (p t : String) : Bool := nfa p t == Regex.matchesString (pat p) t
+/-- NFA の一致と導関数の一致が同じか。解析に失敗したパターンは `false` にし、失敗を一致に見せない。 -/
+private def agree (p t : String) : Bool :=
+  match Regex.parse p with
+  | none => false
+  | some r => (Nfa.compile r).matches t == Regex.matchesString r t
+
+/-- パターンの全てが解析に成功するか。`pat` は失敗を `.empty` にするので、`nfa` の拒否と
+命令の数だけを見る例は、これで解析の成功を別に確かめる。 -/
+private def allParse (ps : List String) : Bool := ps.all (fun p => (Regex.parse p).isSome)
 
 private def repeated (s : String) (n : Nat) : String :=
   String.join (List.replicate n s)
@@ -23,6 +30,9 @@ private def nul : String := String.singleton (Char.ofNat 0)
 /-! ### 命令の組み立て
 
 処理系と同じ順の命令の配列。番号 0 は受理の命令である。 -/
+
+#guard allParse ["a*", "ab", "a|b|c", "a{2,}", "a{1,3}", "(a*)*", "((a+)+)+",
+  "(((a){1,}){1,}){1,}", "((x{0,2}){0,3})*", "a{0}", "[^\\u{0}-\\u{10ffff}]"]
 
 -- `a*`: 分岐を先に置き、本体の後で一つ目の行き先を書き換える。
 #guard (Nfa.compile (pat "a*")).insts.toList ==
@@ -56,6 +66,17 @@ private def nul : String := String.singleton (Char.ofNat 0)
 /-! ### 受理と拒否
 
 `nfa` の期待の値と、導関数の一致 `Regex.matchesString` との一致の両方を確かめる。 -/
+
+#guard allParse ["", "a", "a{2,4}", "a{3}", "a{0,0}", "a{0}", "(a{3}){0}", "a{3,}", "(ab){2,}",
+  "a|", "|a", "(|)", "(a*)*", "(|)*", "(|)+", "(a?|b?)*", "(a|)+", "(a*)+", "(a+)*", "(a?)+",
+  "(a{2,3}){2}", "(a?){2,4}", "(|a){0,5}", "((x{0,2}){0,3})*", "(a+){2,3}", "(a{0,2})+",
+  "(a{0,2}){1,2}", "((a){1}){1}", "(((a)*){1,}){0,1}", "[a-c]", "[^a]", ".", "[\\u{d7ff}]",
+  "[\\u{e000}]", "[\\u{d7ff}-\\u{e000}]", "[^\\u{0}-\\u{d7ff}\\u{e000}-\\u{10ffff}]*",
+  "[0-9a-f]{64}"]
+
+-- 解析に失敗するパターン。`a**` は量指定子を重ねるので断る。
+#guard (Regex.parse "a**").isNone
+#guard agree "a**" "" = false
 
 -- 空のパターンと空の文字列
 #guard nfa "" "" = true
@@ -182,5 +203,57 @@ private def publicTexts : List String :=
 #guard (Nfa.compile (.repeat (.alt []) 0 none)).matches "" = true
 #guard (Nfa.compile (.charClass [(97, 97), (300, 200), (0x100, 0x120)])).matches
   (String.singleton (Char.ofNat 0x110)) = true
+
+/-! ### 状態の列の順と重複、畳み込みの境、文字の集まりの境
+
+主な定理は状態の列への所属だけを示し、順と重複を示さない。処理系と同じ順と、同じ状態を二度
+入れないことを、例で確かめる。 -/
+
+#guard allParse ["a|b|c", "a*", "a|a", "(|)*", "(a{0})*", "(a{2}){2,3}", "[\\u{7f}-\\u{80}]"]
+
+-- 分岐を訪れる順: 一つ目の行き先を先に辿る。
+#guard (Nfa.compile (pat "a|b|c")).startStates == [1, 2, 3]
+-- `a*` の本体と受理の順。`a` を読んだ後も同じ順で、印は文字ごとに新しくする。
+#guard (Nfa.compile (pat "a*")).startStates == [2, 0]
+#guard (let n := Nfa.compile (pat "a*"); n.step n.startStates 'a' == [2, 0])
+-- 二つの起点から同じ出口に着いても、状態は一度だけ入る。
+#guard (let n := Nfa.compile (pat "a|a"); n.step n.startStates 'a' == [0])
+-- 空遷移の閉路から抜ける。
+#guard (Nfa.compile (pat "(|)*")).startStates == [0]
+
+-- 内側の上限 0 は畳み込みの前に空列になる（`(a{0})*` は `a*` ではない）。
+#guard nfa "(a{0})*" "" = true
+#guard nfa "(a{0})*" "a" = false
+#guard agree "(a{0})*" "" && agree "(a{0})*" "a"
+
+-- 畳めない繰り返しを畳まない。
+#guard nfa "(a{2}){2,3}" (repeated "a" 4) = true
+#guard nfa "(a{2}){2,3}" (repeated "a" 6) = true
+#guard nfa "(a{2}){2,3}" (repeated "a" 5) = false
+#guard [3, 4, 5, 6, 7].all (fun n => agree "(a{2}){2,3}" (repeated "a" n))
+
+-- ASCII の印と区間の二分探索の境。
+#guard nfa "[\\u{7f}-\\u{80}]" (String.singleton (Char.ofNat 0x7F)) = true
+#guard nfa "[\\u{7f}-\\u{80}]" (String.singleton (Char.ofNat 0x80)) = true
+#guard nfa "[\\u{7f}-\\u{80}]" (String.singleton (Char.ofNat 0x7E)) = false
+#guard nfa "[\\u{7f}-\\u{80}]" (String.singleton (Char.ofNat 0x81)) = false
+#guard [0x7E, 0x7F, 0x80, 0x81].all (fun n =>
+  agree "[\\u{7f}-\\u{80}]" (String.singleton (Char.ofNat n)))
+
+-- 空の範囲 `{1,0}` は、上限 0 より先に何も受理しない形になる。
+#guard (Nfa.compile (.repeat litA 1 (some 0))).matches "" = false
+#guard (Nfa.compile (.repeat litA 1 (some 0))).matches "a" = false
+#guard ["", "a"].all (treeAgree (.repeat litA 1 (some 0)))
+
+-- 同じ下端を持つ逆さの区間。
+#guard (Nfa.compile (.charClass [(98, 98), (98, 96)])).matches "b" = true
+#guard (Nfa.compile (.charClass [(98, 98), (98, 96)])).matches "a" = false
+#guard ["a", "b", "c", ""].all (treeAgree (.charClass [(98, 98), (98, 96)]))
+
+-- サロゲートだけの区間は、どの `Char` も受理しない。`Char.ofNat` はサロゲートの番号を
+-- `'\0'` にするので、0 から 0x10FFFF までの全ての番号を当てれば全ての `Char` を当てる。
+#guard (let m := Nfa.compile (.charClass [(0xD800, 0xDFFF)])
+  (List.range 0x110000).all (fun n => !m.matches (String.singleton (Char.ofNat n))))
+#guard ["", "a", nul, d7ff, e000, maxChar].all (treeAgree (.charClass [(0xD800, 0xDFFF)]))
 
 end Benitoite.Release.Refinement.RegexNfaExamples
