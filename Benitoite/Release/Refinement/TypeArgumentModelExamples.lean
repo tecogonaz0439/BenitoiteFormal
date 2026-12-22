@@ -15,7 +15,8 @@ private def slotCode : Option «Sort» → Int
   | some .decimal => 3
   | some _ => 9
 
-/-- 型引数の列の符号。空の列は 100 で、先頭の位置から順に 10 倍して足すので、長さ・順・`none` の位置を区別する。 -/
+/-- 型引数の列の符号。列の長さと各位置の `slotCode` を区別する。
+`none` の位置も残す。先頭の位置を一の位とする。 -/
 private def argsCode : List (Option «Sort») → Int
   | [] => 100
   | t :: ts => slotCode t + 10 * argsCode ts
@@ -39,6 +40,11 @@ private def dataApply : SymbolRef → List (Option «Sort») → List (Option Ob
 private def ιI : SymbolModel := ⟨intApply, fun i => if i = 0 then some .integer else none⟩
 /-- 型変数に割当の無いモデル。 -/
 private def ι0 : SymbolModel := ⟨intApply, fun _ => none⟩
+/-- 型変数 0 に Boolean を割り当てたモデル。 -/
+private def ιB : SymbolModel := ⟨intApply, fun i => if i = 0 then some .boolean else none⟩
+/-- 型変数 0 に Integer、型変数 1 に Boolean を割り当てたモデル。 -/
+private def ιIB : SymbolModel :=
+  ⟨intApply, fun i => if i = 0 then some .integer else if i = 1 then some .boolean else none⟩
 /-- data を返すモデル（型変数 0 に Integer を割り当てる）。 -/
 private def ιD : SymbolModel := ⟨dataApply, fun i => if i = 0 then some .integer else none⟩
 
@@ -96,10 +102,36 @@ theorem decimal_not_unobserved : val ιI d [.fixed .decimal] = some 301003 := by
 theorem param_symbol :
     val ιI p [.fixed .integer] = some 351001 ∧ val ιI p [.fixed .boolean] = some 351002 := by decide
 
-/-- 型引数の列が空なら、記号の意味に空の列を渡す（列を渡す前と同じ値）。 -/
+/-- 型引数の列が空なら、`apply` に空の列を直接渡した場合と同じ値になる。 -/
 theorem empty_unchanged :
     val ιI d [] = intOf (ιI.apply d [] [some (.integer 3)]) ∧
       val ιI p [] = intOf (ιI.apply p [] [some (.integer 3)]) := by decide
+
+/-! ## 二つの型変数に違う sort を割り当てたモデル -/
+
+/-- 型変数の番号ごとに割当を読む。順を入れ替えた列と、同じ型変数を重ねた列も位置を保つ。 -/
+theorem resolved_two_tvars :
+    (sigOf [.tvar 0, .tvar 1]).resolvedTypeArgs ιIB = [some .integer, some .boolean] ∧
+      (sigOf [.tvar 1, .tvar 0]).resolvedTypeArgs ιIB = [some .boolean, some .integer] ∧
+      (sigOf [.tvar 1, .tvar 1]).resolvedTypeArgs ιIB = [some .boolean, some .boolean] := by decide
+
+/-- 二つの型変数の適用の値。 -/
+theorem two_tvars_value :
+    val ιIB d [.tvar 0, .tvar 1] = some 310021 ∧ val ιIB d [.tvar 1, .tvar 0] = some 310012 ∧
+      val ιIB d [.tvar 1, .tvar 1] = some 310022 := by decide
+
+/-- 同じ `.tvar 0` の署名の項を、型変数 0 に Integer を割り当てたモデルと Boolean を割り当てたモデルで読むと値が違う
+（型引数は項を作るときでなく、読むときのモデルで解決する）。 -/
+theorem same_term_two_models :
+    intOf ((appOf d [.tvar 0]).interpret ιI η) = some 301001 ∧
+      intOf ((appOf d [.tvar 0]).interpret ιB η) = some 301002 := by decide
+
+/-- 型引数・値の引数・結果の位置が別々の署名（型引数 `[.tvar 1, .unobserved]`、値の引数 `[.fixed .integer]`、結果
+`.tvar 0`）。記号の意味が受けるのは型引数の列だけで、値の引数や結果の sort は入らない。 -/
+private def splitSig : SymbolSig := ⟨[.fixed .integer], .tvar 0, none, [.tvar 1, .unobserved]⟩
+theorem split_positions :
+    splitSig.resolvedTypeArgs ιIB = [some .boolean, none] ∧
+      intOf ((Term.app d splitSig [some (.var 0)]).interpret ιIB η) = some 310002 := by decide
 
 /-! ## 射影の列を当てた適用 -/
 

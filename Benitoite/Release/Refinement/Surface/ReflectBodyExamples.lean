@@ -595,6 +595,22 @@ private def float64Of (bits : UInt64) : Expr := .literal (.float (Float.ofBits b
 #guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00000001))).reflectPatternConstant? == some "1.0e-45"
 #guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00800000))).reflectPatternConstant? ==
   some "1.1754944e-38"
+-- 表示の境界の値: Decimal の末尾の零と負号（`-0.0100` は符号反転前の係数 100 と位取り 4）と、係数 0 の位取りを保つ
+-- `0.00`。Float の `1e-5`（`0x3EE4F8B588E368F1`）と `1e21`（`0x444B1AE4D6E2EF50`）の直前・直後のビット列: `1e-5` より
+-- 小さい値と `1e21` 以上の値は指数の形、その間は十進の形で、ちょうど `1e21` は指数の形になる。Float32 の負の零
+-- （符号反転前のビット列 0）。
+#guard (interpOf .decimal "Decimal.toString" (.literal (.decimal 1 2))).reflectPatternConstant? == some "0.01"
+#guard (interpOf .decimal "Decimal.toString" (.negDecimal 100 4)).reflectPatternConstant? == some "-0.0100"
+#guard (interpOf .decimal "Decimal.toString" (.literal (.decimal 0 2))).reflectPatternConstant? == some "0.00"
+#guard (interpOf .float "Float.toString" (float64Of 0x3EE4F8B588E368F0)).reflectPatternConstant? ==
+  some "9.999999999999999e-6"
+#guard (interpOf .float "Float.toString" (float64Of 0x3EE4F8B588E368F2)).reflectPatternConstant? ==
+  some "0.000010000000000000003"
+#guard (interpOf .float "Float.toString" (float64Of 0x444B1AE4D6E2EF4F)).reflectPatternConstant? ==
+  some "999999999999999900000.0"
+#guard (interpOf .float "Float.toString" (float64Of 0x444B1AE4D6E2EF51)).reflectPatternConstant? ==
+  some "1.0000000000000001e+21"
+#guard (interpOf .float32 "Float32.toString" (.negFloat32 0x00000000)).reflectPatternConstant? == some "-0.0"
 -- 段の型と値の種類の境界。変換する段の型は篩の層を全て外して読む: 二重の篩を付けた Integer の段は Integer の値を受け、
 -- Integer8 の値を断る。変換関数の無い文字列の段（`stringExpr`）と、書式付きの String の段は、文字列の値だけを受ける
 -- （Boolean の値は断る）。書式付きの段の型が篩を付けた String なら、今の定数の評価は断る。
@@ -618,6 +634,15 @@ private def mixedParts : List InterpPart := [.text "x", .stringExpr, .converted 
   (.cons fmtConv (one stdConv))).reflectPatternConstant?.isNone
 #guard (Expr.interpolation mixedParts (.cons (lit 4) (.cons (strLit "s") (one (strLit "f"))))
   (.cons stdConv (one fmtConv))).reflectPatternConstant?.isNone
+-- 列の長さの境界: 値が一つ足りない・一つ余る形と、変換関数が一つ足りない・一つ余る形は断る。
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (one (lit 4)))
+  (.cons stdConv (one fmtConv))).reflectPatternConstant?.isNone
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (.cons (lit 4) (.cons (strLit "f") (one (strLit "g")))))
+  (.cons stdConv (one fmtConv))).reflectPatternConstant?.isNone
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (.cons (lit 4) (one (strLit "f"))))
+  (one stdConv)).reflectPatternConstant?.isNone
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (.cons (lit 4) (one (strLit "f"))))
+  (.cons stdConv (.cons fmtConv (one fmtConv)))).reflectPatternConstant?.isNone
 
 /-! ## 観測の無い型の値
 

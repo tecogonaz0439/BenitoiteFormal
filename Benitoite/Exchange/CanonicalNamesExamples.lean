@@ -113,6 +113,17 @@ private def sigJsonWithTypeArgs (typeArgs : String) : String :=
     Except String SymbolSig) with
   | .ok sig => sig == withTypeArgs [.tvar 0]
   | .error _ => false
+-- 列の要素が `null` のもの（交換の `SortSlot` は観測の無い位置を文字列 `"unobserved"` で書き、`null` で書かない）と、
+-- 知っているタグの中身が不正なもの（負の番号、知らない sort の名前）も、読み取りが失敗する。
+#guard (Lean.toJson SortSlot.unobserved).compress == "\"unobserved\""
+#guard !readsSig (sigJsonWithTypeArgs "[null]")
+#guard !readsSig (sigJsonWithTypeArgs "[{\"tvar\":{\"index\":-1}}]")
+#guard !readsSig (sigJsonWithTypeArgs "[{\"fixed\":{\"s\":\"unknownSort\"}}]")
+-- 観測の無い位置・型変数・固定の Decimal を混ぜた列は、文字列に書き出して読み直すと同じ署名になる。
+#guard match (Lean.Json.parse (Lean.toJson (withTypeArgs [.unobserved, .tvar 0, .fixed .decimal])).compress >>=
+    Lean.fromJson? : Except String SymbolSig) with
+  | .ok sig => sig == withTypeArgs [.unobserved, .tvar 0, .fixed .decimal]
+  | .error _ => false
 
 /-! ## 署名の符号の大小
 
@@ -137,6 +148,15 @@ private def dataSigA : SymbolSig :=
 private def dataSigB : SymbolSig :=
   { arguments := [.fixed .integer], result := .fixed .data, resultData := some ("B", .nil) }
 
+/-- 二番目の成分を 0 に固定した組の符号は、一番目の成分について狭義の単調である。 -/
+theorem natPair_zero_strictMono {a b : Nat} (h : a < b) :
+    Benitoite.Release.Order.natPair a 0 < Benitoite.Release.Order.natPair b 0 := by
+  show (a + 0) * (a + 0 + 1) / 2 + a < (b + 0) * (b + 0 + 1) / 2 + b
+  simp only [Nat.add_zero]
+  have h1 : a * (a + 1) ≤ b * (b + 1) := Nat.mul_le_mul (Nat.le_of_lt h) (Nat.succ_le_succ (Nat.le_of_lt h))
+  have h2 : a * (a + 1) / 2 ≤ b * (b + 1) / 2 := Nat.div_le_div_right h1
+  omega
+
 -- 結果の data を持つ二つの署名: 三つの欄の符号では A が大きい。新しい符号でも A が大きい。
 #guard threeFieldCode dataSigA > threeFieldCode dataSigB
 #guard code dataSigA > code dataSigB
@@ -151,7 +171,7 @@ private def dataSigB : SymbolSig :=
 #guard sameOrder dataSigA dataSigA
 #guard compare (threeFieldCode regexPatternSig) (threeFieldCode dataSigB) != .eq
 
-/-- 二つの署名の記号の適用を含む篩型。 -/
+/-- 署名以外の部分を同じにした、比較器の検査用の篩型。項の型付けはここでは検査しない。 -/
 private def appRefined (sig : SymbolSig) : Benitoite.Release.Refinement.Ty :=
   .refined (.base .integer) (.eq (.app (.defined "f") sig []) (.integer 0))
 

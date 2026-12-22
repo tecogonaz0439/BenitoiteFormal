@@ -498,6 +498,12 @@ private def isPatternDef : Def := rdecl "t" str bool (ret bool
       ⟨.not (.compare .boolean .eq (.app (.builtin .regexPattern) _ [some (.var 0)]) (.boolean true)), .boolean false⟩] => true
   | _ => false)
 #guard reflect_entry% "isPattern accepted" (accepted (one1 isPatternDef))
+-- 二つの節の適用の署名は、標準の `regexPatternSig` である。
+#guard reflect_entry% "isPattern signature" (match clausesOf (one1 isPatternDef) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexPattern) s1 _) _, _⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexPattern) s2 _) _), _⟩] =>
+      s1 == regexPatternSig && s2 == regexPatternSig
+  | _ => false)
 /-- `m(t: String)` の `return String.matches(text: t, pattern: pat)`。 -/
 private def matchesWith (pat : String) : Def := rdecl "t" str bool (ret bool
   (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
@@ -510,6 +516,12 @@ private def matchesWith (pat : String) : Def := rdecl "t" str bool (ret bool
         .boolean false⟩] => true
   | _ => false)
 #guard reflect_entry% "matches a accepted" (accepted (one1 (matchesWith "a")))
+-- 二つの節の適用の署名は、標準の `regexMatchSig` である。
+#guard reflect_entry% "matches a signature" (match clausesOf (one1 (matchesWith "a")) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexMatch) s1 _) _, _⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexMatch) s2 _) _), _⟩] =>
+      s1 == regexMatchSig && s2 == regexMatchSig
+  | _ => false)
 #guard reflect_entry% "matches digits typed" (typed (one1 (matchesWith "[0-9]+")))
 #guard reflect_entry% "matches digits entryOk" (entryOk (one1 (matchesWith "[0-9]+")))
 #guard reflect_entry% "matches digits clauses" (match clausesOf (one1 (matchesWith "[0-9]+")) "f" with
