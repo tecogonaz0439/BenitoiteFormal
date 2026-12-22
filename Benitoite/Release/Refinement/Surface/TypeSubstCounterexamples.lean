@@ -1,5 +1,7 @@
 import Benitoite.Release.Refinement.Surface.ReflectSigSubst
 import Benitoite.Release.Refinement.Surface.CheckFormationData
+import Benitoite.Release.Refinement.TermTypeSubst
+import Benitoite.Release.Refinement.LogicSound
 
 /-! # 項の型の代入で保てない性質と保てる性質の例
 
@@ -139,10 +141,11 @@ example : ∀ ι : SymbolModel, (tDiff sigT sigI).interpret ι (fun _ => none) =
 #guard !eqObs ((tDiff (sigT.substTypeAt 0 [eStr]) (sigI.substTypeAt 0 [eStr])).interpret ιStr (fun _ => none))
   (some (.integer 0))
 
-/-! ## 生成した項では、型変数の位置に値の無い値も別の sort の項も置かれない
+/-! ## 生成した呼出しの、型変数の位置の実引数
 
-`ReflectTermEnv.call?` は各実引数の篩を消した型が仮引数の型の具体化に等しいことと、`ReflectValue.Fits`（型変数の位置
-には項を持たない値を置かない）を確かめる。 -/
+呼出し元の引数の文脈で、型変数の位置に同じ型変数の局所の項を置く呼出しを生成し、Boolean の定数や Integer の局所を
+置く呼出しを生成しないことを確かめる。`ReflectTermEnv.call?` は各実引数の篩を消した型が仮引数の型の具体化に等しい
+ことと、`ReflectValue.Fits`（型変数の位置には項を持たない値を置かない）を確かめる。 -/
 
 private def int : Ty := .base .integer
 private def noEff : Eff := .mk (fun _ => false) []
@@ -259,5 +262,160 @@ example : ¬ ErasedTyList.Fits (one eInt) [bool] := by
 #guard LogicBuiltin.listAt.sigOk ((listAtSig .data (some ("Box", one (.tvar 0)))).substTypeAt 0 [eInt])
 #guard ((listAtSig .data (some ("Box", one (.tvar 0)))).substTypeAt 0 [eInt]).resultData == some ("Box", one eInt)
 #guard !erasedTyListFits q0 (one eInt) [bool]
+
+/-! ## `measured` の導出の結論まで失われる例
+
+二つの適用の差 `tDiff sigT sigI`（代入の前はどのモデルでも 0）を `listAt` の添字に置き、`["", "x"]` から取り出した
+文字列の UTF-8 のバイト数を比べる。代入の前は、閉じた二項がどのモデルでも空の文字列なので `Entails.measured` で
+等式を導ける。項と述語の全体に型変数 0 ↦ String を代入すると（`Pred.substTypeAt`）、`ιStr` で差が 1 になり、
+取り出す文字列が `"x"` になって等式が偽になる。`Entails.sound_nil` により、代入の後の述語にはどの規則でも導出が無い。 -/
+
+private def listXY : Term := .listValue [some (.string ""), some (.string "x")]
+/-- `listAt(["", "x"], d)`。 -/
+private def atD (d : Term) : Term := .app (.builtin .listAt) (listAtSig .string) [some listXY, some d]
+private def mA : Term := atD (tDiff sigT sigI)
+private def mB : Term := .string ""
+private def measuredGoal : Pred := .eq (.measure .stringBytes mA) (.measure .stringBytes mB)
+
+private theorem tDiff_zero (ι : SymbolModel) : (tDiff sigT sigI).interpret ι (fun _ => none) = some (.integer 0) := by
+  simp [tDiff, sigT, sigI, sigOf, Term.interpret, symArgs, SortSlot.viewSort, SymbolModel.applyRef, f,
+    SymbolSig.resolvedTypeArgs]
+  generalize Observation.alignTo _ _ = o
+  show Observation.integerD o + -Observation.integerD o = 0
+  omega
+
+private theorem mA_closed : mA.Closed := by
+  simp [mA, atD, listXY, tDiff, Term.Closed, termWF, Term.VarsIn, varsInSlots, varsInSlot]
+private theorem mB_closed : mB.Closed := by
+  simp [mB, Term.Closed, termWF, Term.VarsIn]
+
+private theorem mA_interpret (ι : SymbolModel) : mA.interpret ι (fun _ => none) = some (.string "") := by
+  simp only [mA, atD, Term.interpret, symArgs, tDiff_zero]
+  rfl
+
+-- 1・2: 二項は閉じていて、代入の前は `measured` の導出がある。
+example : Entails [] .empty [] [] measuredGoal :=
+  .measured mA_closed mB_closed mA_interpret (fun _ => rfl)
+-- 形成の検査は、代入の前後とも二項で通る。
+#guard termAppsFormed? [] mA && termAppsFormed? [] mB
+#guard termAppsFormed? [] (mA.substTypeAt 0 [eStr]) && termAppsFormed? [] (mB.substTypeAt 0 [eStr])
+-- 代入は内側の `f` の署名だけを替え、`listAt` の署名は変えない。
+#guard (listAtSig .string).substTypeAt 0 [eStr] == listAtSig .string
+-- 3: 代入の後の述語は `ιStr` で偽（取り出す文字列は `"x"`、バイト数は 1 と 0）。代入の前の述語は `ιStr` でも真。
+#guard measuredGoal.interpret ιStr (fun _ => none)
+#guard !((Pred.substTypeAt 0 [eStr] measuredGoal).interpret ιStr (fun _ => none))
+#guard eqObs ((mA.substTypeAt 0 [eStr]).interpret ιStr (fun _ => none)) (some (.string "x"))
+#guard eqObs ((Term.measure .stringBytes (mA.substTypeAt 0 [eStr])).interpret ιStr (fun _ => none)) (some (.integer 1))
+-- 4: 代入の後の述語には、どの規則でも導出が無い（健全性 `Entails.sound_nil`）。
+example : ¬ Entails [] .empty [] [] (Pred.substTypeAt 0 [eStr] measuredGoal) := by
+  intro h
+  have hv := Entails.sound_nil (ι := ιStr) h (fun _ => none) (by simp)
+  revert hv
+  decide
+
+/-! ## 生成した呼出しと、文脈の sort の表に合う環境
+
+呼ぶ側 `cA<A>(a: A, n: Integer)` の局所の文脈は、番号の順に `[Integer, A]` である。今の文脈の sort の表
+（`Ctx.sortTable`、`Ty.sortSlot` で読む）は型変数の位置を `unobserved` にするので、番号 1 に Boolean の観測を置いた
+環境も、型変数 0 を Integer に読む割当の下で表に合う。この環境で、生成した呼出し `g<A>(a)` に型変数 0 ↦ Integer を
+代入すると、引数の観測が Boolean から Integer の既定値に替わり、`ιBool` で適用の値が 1 から 0 になる。型変数を残す
+表（`Ty.reflectSlot` で読む）では、同じ環境は割当の下で表に合わない。 -/
+
+private def ΓcA : Ctx := [some int, some (.tvar 0)]
+private def ηBool : ObservationEnvModel := fun i => if i = 0 then some (.integer 0) else if i = 1 then some (.boolean true) else none
+/-- 生成した呼出しの項。 -/
+private def genTerm (e : Expr) : Option Term := (e.reflectValue? (P.reflectTermEnv cA)).bind (·.1)
+
+#guard ΓcA.sortTable == [.fixed .integer, .unobserved]
+#guard [int, Ty.tvar 0].map Ty.reflectSlot == [.fixed .integer, .tvar 0]
+-- 代入の前の割当（型変数 0 は Integer）でも、代入の後の割当でも、今の表に合う。
+example : ηBool.WellSorted (ιBool.substTypeAt 0 [eInt]) ΓcA.sortTable :=
+  ObservationEnvModel.wellSorted_of_check (by decide)
+example : ηBool.WellSorted ιBool ΓcA.sortTable :=
+  ObservationEnvModel.wellSorted_of_check (by decide)
+-- 型変数を残す表には、代入の前の割当の下で合わない（番号 1 は Integer の観測を要する）。
+example : ¬ ηBool.WellSorted (ιBool.substTypeAt 0 [eInt]) [.fixed .integer, .tvar 0] := by
+  intro h
+  obtain ⟨o, ho, hs⟩ := h 1 (.tvar 0) .integer rfl rfl
+  simp only [ηBool] at ho
+  cases ho
+  cases hs
+-- 生成した `g<A>(a)` を、代入の前は代入から作った割当で、代入の後は元の割当で読む。
+#guard ((genTerm (callE "g" [.tvar 0] [.local 1])).map fun t =>
+  eqObs (t.interpret (ιBool.substTypeAt 0 [eInt]) ηBool) (some (.integer 1))) == some true
+#guard ((genTerm (callE "g" [.tvar 0] [.local 1])).map fun t =>
+  eqObs ((t.substTypeAt 0 [eInt]).interpret ιBool ηBool) (some (.integer 0))) == some true
+
+/-! ## 不変の型引数の data と `.widen` を含む `HasData`
+
+`P` は data の分散を宣言しないので、`Box` の型引数は不変である（`Program.varianceFor` は不変の列）。署名の
+`resultData` が `Box<tvar 0>` の適用は、型引数 `[Boolean]` で `HasData` を持つ。型変数 0 ↦ Integer を署名に代入すると、
+`.app` の照合は型引数の sort を Integer に限り、`.widen` は不変の型引数の観測の型の正規形を保つので、`.widen` を
+通す証拠を含めて `[Boolean]` の `HasData` は無い。 -/
+
+/-- 宣言を持たない核のプログラム（data の分散の宣言も無い）。 -/
+private def PC : Refinement.Program :=
+  { defs := fun _ => none, cons := fun _ => none, ops := fun _ => none, effects := fun _ => none,
+    classes := fun _ => none, impls := fun _ => none }
+
+private def tBox : Term := .app f boxSig []
+private def tBoxInt : Term := .app f (boxSig.substTypeAt 0 [eInt]) []
+
+-- 代入の前は、`.app` で型引数 `[Boolean]` の `HasData` を持つ。
+example (Γ : Ctx) : Term.HasData PC Γ tBox "Box" [bool] := .app rfl ⟨trivial, trivial⟩
+
+/-- 代入の後の適用の `HasData` の型引数は、どの証拠でも Integer の sort を持つ一つの型である。 -/
+private theorem tBoxInt_args {Γ : Ctx} {t : Term} {d : DataName} {ts : List Ty} (h : Term.HasData PC Γ t d ts) :
+    t = tBoxInt → ∃ a, ts = [a] ∧ a.sort? = some .integer := by
+  refine Term.HasData.rec
+    (motive_1 := fun t _ ts _ => t = tBoxInt → ∃ a, ts = [a] ∧ a.sort? = some .integer)
+    (motive_2 := fun _ _ _ _ => True) (motive_3 := fun _ _ _ => True)
+    (fun _ _ heq => by cases heq)
+    (fun _ _ _ _ _ _ heq => by cases heq)
+    (fun _ _ _ _ _ _ _ _ _ heq => by cases heq)
+    (@fun _ _ _ bs _ hle ih heq => ?widen)
+    (fun hr hf heq => ?app)
+    trivial (fun _ _ => trivial) (fun _ _ _ _ _ => trivial)
+    (fun _ _ _ => trivial) (fun _ _ _ => trivial) (fun _ _ => trivial) (fun _ _ => trivial) h
+  case widen =>
+    obtain ⟨a, rfl, ha⟩ := ih heq
+    change TypeArgsLe PC [] [] [.invariant] (observationTypes [a]) (observationTypes bs) at hle
+    cases bs with
+    | nil => simp only [observationTypes] at hle; cases hle
+    | cons b bs =>
+      simp only [observationTypes] at hle
+      cases hle with
+      | invariant_cons hn ht =>
+        cases bs with
+        | cons b' bs => simp only [observationTypes] at ht; cases ht
+        | nil =>
+          refine ⟨b, rfl, ?_⟩
+          have h1 := congrArg Ty.sortSlot hn
+          rw [Ty.sortSlot_norm, Ty.sortSlot_norm] at h1
+          unfold Ty.sortSlot at h1
+          rw [Ty.sort?_observationType, Ty.sort?_observationType, ha] at h1
+          cases hb : b.sort? with
+          | none => simp [hb] at h1
+          | some s => simp only [hb, SortSlot.fixed.injEq] at h1; rw [h1]
+  case app =>
+    cases heq
+    rw [show (boxSig.substTypeAt 0 [eInt]).resultData = some ("Box", one eInt) from rfl] at hr
+    cases hr
+    rename_i ts
+    cases ts with
+    | nil => exact absurd hf (by simp [one, ErasedTyList.Fits])
+    | cons a ts =>
+      cases ts with
+      | nil => exact ⟨a, rfl, hf.1⟩
+      | cons _ _ => exact absurd hf (by simp [one, ErasedTyList.Fits])
+
+-- 代入の後は、`.widen` を通す証拠を含めて、型引数 `[Boolean]` の `HasData` が無い。
+example (Γ : Ctx) : ¬ Term.HasData PC Γ tBoxInt "Box" [bool] := by
+  intro h
+  obtain ⟨a, ha, hs⟩ := tBoxInt_args h rfl
+  cases ha
+  simp [bool, Ty.sort?] at hs
+-- 型引数 `[Integer]` を選び直せば `HasData` はある（元の型引数との対応は無い）。
+example (Γ : Ctx) : Term.HasData PC Γ tBoxInt "Box" [int] := .app rfl ⟨rfl, trivial⟩
 
 end Benitoite.Release.Refinement.Surface.TypeSubstCounterexamples

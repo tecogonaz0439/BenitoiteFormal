@@ -1124,6 +1124,7 @@ import Benitoite.Release.Refinement.SymbolSigSubst
 import Benitoite.Release.Refinement.SymbolSigSubstModel
 import Benitoite.Release.Refinement.TermTypeSubst
 import Benitoite.Release.Refinement.TermTypeSubstExamples
+import Benitoite.Release.Refinement.TermTypeSubstModel
 import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.TerminationEvidence

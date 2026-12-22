@@ -1,9 +1,11 @@
 import Benitoite.Release.Refinement.TermTypeSubst
+import Benitoite.Release.Refinement.TermStructuralEq
 
 /-! # 論理の項と述語の型のずらしと代入の例
 
-項と述語の記号の適用の署名を、出現の順（外側の適用を先、引数のスロットを左から）に取り出して比べる。項の等しさは
-計算できないので、署名の列と、スロットの形（値の無い位置か項か）と値の変数の番号の列を別々に照らす。
+項と述語の記号の適用の署名を、出現の順（外側の適用を先、引数のスロットを左から）に取り出して比べる。項と述語の標準の
+`DecidableEq` は非計算的なので、ここでは署名の出現順と項の形（値の無い位置か項か、値の変数の番号）を別々に比較し、
+入れ子の適用、欄と測度、述語では、期待する項の全体を構成的な構造比較（`termEq`・`predEq`）でも照らす。
 期待する署名は構造を書き、`SymbolSig.substTypeAt` で作らない。 -/
 namespace Benitoite.Release.Refinement.TermTypeSubstExamples
 
@@ -102,6 +104,18 @@ private def tNest : Term :=
    mk [.fixed .integer] (.fixed .integer) none [.fixed .integer]]
 #guard shapeT (tNest.substTypeAt 0 [eInt, eBool]) == "g(f(v3;);v0;)"
 
+/-- `tId` に `[Integer]` を代入した後の項（期待の値として構造を書く）。 -/
+private def tIdInt : Term := .app f (mk [.fixed .integer] (.fixed .integer) none [.fixed .integer]) [some (.var 3)]
+
+-- 構造比較: 外側と内側の署名、記号、実引数の項の全体。
+#guard termEq (tNest.substTypeAt 0 [eInt, eBool])
+  (.app g (mk [.fixed .integer, .fixed .boolean] (.fixed .boolean) none [.fixed .boolean, .fixed .integer])
+    [some tIdInt, some (.var 0)])
+-- 内側の署名を代入しない項とは等しくない。
+#guard !termEq (tNest.substTypeAt 0 [eInt, eBool])
+  (.app g (mk [.fixed .integer, .fixed .boolean] (.fixed .boolean) none [.fixed .boolean, .fixed .integer])
+    [some tId, some (.var 0)])
+
 -- `listAt` の結果が `Box<tvar 0>`: 型引数の空の列を保ち、data の型引数を更新する。組込みの署名の照合は前後とも通る。
 private def tAt : Term :=
   .app (.builtin .listAt) (listAtSig .data (some ("Box", one (.tvar 0)))) [some (.var 1), some (.integer 0)]
@@ -119,6 +133,20 @@ private def tSlots : Term :=
 #guard sigsT (tSlots.substTypeAt 0 [eInt]) == List.replicate 3 (mk [.fixed .integer] (.fixed .integer) none [.fixed .integer])
 #guard shapeT (tSlots.substTypeAt 0 [eInt]) == shapeT tSlots &&
   shapeT tSlots == "add(measure(list[_;f(v3;);]),field0(P[map[f(v3;);|_;set[f(v3;);];];_;]))"
+-- 構造比較: 測度の種類、欄の参照（持ち主・構成子・位置・結果の sort）、値の無いスロットを含む項の全体。
+#guard termEq (tSlots.substTypeAt 0 [eInt])
+  (.add (.measure .listLength (.listValue [none, some tIdInt]))
+    (.field ⟨"P", "P", 0, .integer⟩
+      (.dataValue "P" [some (.mapValue [some tIdInt] [none, some (.setValue [some tIdInt])]), none])))
+-- 測度の種類か欄の結果の sort が違う項とは等しくない。
+#guard !termEq (tSlots.substTypeAt 0 [eInt])
+  (.add (.measure .stringBytes (.listValue [none, some tIdInt]))
+    (.field ⟨"P", "P", 0, .integer⟩
+      (.dataValue "P" [some (.mapValue [some tIdInt] [none, some (.setValue [some tIdInt])]), none])))
+#guard !termEq (tSlots.substTypeAt 0 [eInt])
+  (.add (.measure .listLength (.listValue [none, some tIdInt]))
+    (.field ⟨"P", "P", 0, .boolean⟩
+      (.dataValue "P" [some (.mapValue [some tIdInt] [none, some (.setValue [some tIdInt])]), none])))
 
 /-! ## 述語 -/
 
@@ -128,6 +156,14 @@ private def pAll : Pred :=
 -- 連言・否定・比較・選言・観測の等しさの中の適用を全て更新する。値の変数の番号は変わらない。
 #guard sigsP (pAll.substTypeAt 0 [eInt]) == List.replicate 3 (mk [.fixed .integer] (.fixed .integer) none [.fixed .integer])
 #guard shapeP (pAll.substTypeAt 0 [eInt]) == shapeP pAll && shapeP pAll == ["f(v3;)", "0", "v2", "f(v3;)", "f(v3;)", "v1"]
+-- 構造比較: 論理結合子と比較の種類を含む述語の全体。
+#guard predEq (pAll.substTypeAt 0 [eInt])
+  (.and (.not (.compare .integer .lt tIdInt (.integer 0))) (.or (.eq (.var 2) tIdInt) (.obsEq .data tIdInt (.var 1))))
+-- 結合子か比較の種類が違う述語とは等しくない。
+#guard !predEq (pAll.substTypeAt 0 [eInt])
+  (.or (.not (.compare .integer .lt tIdInt (.integer 0))) (.or (.eq (.var 2) tIdInt) (.obsEq .data tIdInt (.var 1))))
+#guard !predEq (pAll.substTypeAt 0 [eInt])
+  (.and (.not (.compare .integer .le tIdInt (.integer 0))) (.or (.eq (.var 2) tIdInt) (.obsEq .data tIdInt (.var 1))))
 
 /-! ## 切れ目 `c > 0` -/
 
