@@ -41,6 +41,12 @@ def Pattern.reflectBindingCovered (q : Check.Input) (t : Ty) (pat : Pattern) : B
 def Arms.reflectMatchCovered (q : Check.Input) (t : Ty) (arms : Arms) : Bool :=
   !arms.reflectIntegerScrutinee || Check.exhaustive q q.D.view t (arms.reflectPlainPatterns.map Pattern.toCore)
 
+/-- 評価する引数（`Exprs.evaluated`。値の引数を除く書いた順の列）ごとの、パターンの位置の定数の式か
+（`reflectPatternSkips` を値でない引数に絞ったもの）。 -/
+def reflectEvaluatedSkips (f : Expr) (positions : List Nat) (args : Exprs) : List Bool :=
+  ((args.reflectList.zip (reflectPatternSkips f positions args.reflectList)).filter
+    fun (e, _) => e.argValueOf?.isNone).map Prod.snd
+
 mutual
   /-- 式と、その式を型付けした案内を並べて辿る。規則と子の案内の対応は `Check.checkExprAt` と同じである。 -/
   def Expr.reflectCoveredWith (q : Check.Input) (e : Expr) (g : Guide) : Bool :=
@@ -72,8 +78,11 @@ mutual
         | .recordUpdate _ _ _ _ base args, [gb, ga] =>
           Expr.reflectCoveredWith q base gb && Exprs.reflectCoveredWith q args ga
         | _, _ => false
+      -- `String.matches` のパターンの位置の定数の式（`reflectPatternSkips`）は、子の網羅の判定を省き、案内の列の位置は
+      -- 進める（定数の式は照合を持たない。値の引数は案内を持たないので、評価する引数の列 `Exprs.evaluated` に合わせる）。
       | .E_CallDirect | .E_CallExternal => match e, children with
-        | .call _ _ _ args, [ga] => Exprs.reflectCoveredWith q args.evaluated ga
+        | .call f _ positions args, [ga] =>
+          Exprs.reflectCoveredSkip q args.evaluated (reflectEvaluatedSkips f positions args) ga
         | _, _ => false
       | .E_Call => match e, children with
         | .call f _ _ args, [gf, ga] => Expr.reflectCoveredWith q f gf && Exprs.reflectCoveredWith q args ga
@@ -91,8 +100,9 @@ mutual
         | .pipe lhs _, [gl] => Expr.reflectCoveredWith q lhs gl
         | _, _ => false
       | .E_PipeCallDirect => match e, children with
-        | .pipe lhs (.call _ _ _ args), [gl, ga] =>
-          Expr.reflectCoveredWith q lhs gl && Exprs.reflectCoveredWith q args ga
+        | .pipe lhs (.call f _ positions args), [gl, ga] =>
+          Expr.reflectCoveredWith q lhs gl &&
+            Exprs.reflectCoveredSkip q args (reflectPatternSkips f positions args.reflectList) ga
         | _, _ => false
       | .E_PipeCall => match e, children with
         | .pipe lhs (.call f _ _ args), [gl, gf, ga] =>
@@ -148,6 +158,18 @@ mutual
     | .cons e es, .node .Types_cons _ [ge, gs] => Expr.reflectCoveredWith q e ge && Exprs.reflectCoveredWith q es gs
     | .nil, .node .Each_nil _ [] => true
     | .cons e es, .node .Each_cons _ [ge, gs] => Expr.reflectCoveredWith q e ge && Exprs.reflectCoveredWith q es gs
+    | _, _ => false
+  termination_by structural g
+
+  /-- 式の列の判定で、`skips` が真の位置（書いた順に並べた列の要素ごと）の子の判定を省く。案内の列の位置は進める。 -/
+  def Exprs.reflectCoveredSkip (q : Check.Input) (es : Exprs) (skips : List Bool) (g : Guide) : Bool :=
+    match es, g with
+    | .nil, .node .Types_nil _ [] => true
+    | .cons e es, .node .Types_cons _ [ge, gs] =>
+      (skips.head? == some true || Expr.reflectCoveredWith q e ge) && Exprs.reflectCoveredSkip q es skips.tail gs
+    | .nil, .node .Each_nil _ [] => true
+    | .cons e es, .node .Each_cons _ [ge, gs] =>
+      (skips.head? == some true || Expr.reflectCoveredWith q e ge) && Exprs.reflectCoveredSkip q es skips.tail gs
     | _, _ => false
   termination_by structural g
 

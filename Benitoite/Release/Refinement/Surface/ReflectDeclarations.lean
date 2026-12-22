@@ -287,7 +287,7 @@ def reflectMeasureTerm? (b : PrimName) (ts : List Ty) (positions : List Nat) (xs
 - 長さ・大きさの measure（`reflectMeasureTerm?`）。
 - `String.matches(text, pattern)`: 型引数が空で、二つの引数が文字列、パターンの元の式が定数の式（`reflectPrimArgsOk`。
   写した後の項がリテラルかで決めない）。項は真偽値の `regexMatchTerm text pattern`。
-- `String.isPattern(pattern)`: 型引数が空で、引数が文字列。項は真偽値の `regexPatternTerm pattern`。
+- `String.isPattern(text)`: 型引数が空で、引数が文字列。項は真偽値の `regexPatternTerm text`。
 `String.charactersIn` は述語になるので、本体の写しの `reflectCharactersIn?` が扱う（項は作らない）。 -/
 def ReflectTermEnv.primCall? (E : ReflectTermEnv) (b : PrimName) (ts : List Ty) (positions : List Nat) (srcs : List Expr)
     (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
@@ -330,6 +330,33 @@ def ReflectTermEnv.funCall? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (p
 
 /-- 整数の項二つ。 -/
 private def reflectBothInt (x y : Term × ErasedTy) : Bool := x.2 == reflectIntTy && y.2 == reflectIntTy
+
+/-- 書いた順の引数の一つの扱い。`translate` は元の式を写し（分岐と停止の義務を集める）、`fixed` は写す代わりに確かめた
+定数の項とその型を置く。 -/
+inductive ReflectArgPlan where
+  | translate
+  | fixed (term : Term) (ty : ErasedTy)
+
+/-- 書いた順の引数ごとの扱い（`decreases` と本体の写しで共有する）。`String.matches` のパターン（仮引数の位置 `1`）が
+定数の式（`Expr.reflectPatternConstant?`）なら、その文字列のリテラルの項を置く（交換と処理系が定数のパターンの値を
+計算して文字列の項にするのと同じ）。パターンでない引数とほかの呼出しの引数は写す（その義務を落とさない）。 -/
+def reflectArgPlans (f : Expr) (positions : List Nat) (srcs : List Expr) : List ReflectArgPlan :=
+  match f with
+  | .primName b _ _ _ =>
+    if b == "String.matches" then
+      (positions.zip srcs).map fun (k, e) =>
+        if k == 1 then
+          match e.reflectPatternConstant? with
+          | some str => .fixed (.string str) (.sort .string)
+          | none => .translate
+        else .translate
+    else srcs.map fun _ => .translate
+  | _ => srcs.map fun _ => .translate
+
+/-- 扱いの列の先頭（列が尽きれば写す）。 -/
+def ReflectArgPlan.headOf : List ReflectArgPlan → ReflectArgPlan
+  | p :: _ => p
+  | [] => .translate
 
 mutual
   /-- 式を論理の項へ写し、項の篩を消した型を一緒に返す。式の構造の再帰で、燃料を使わない。
@@ -397,15 +424,17 @@ mutual
               some (.app (.builtin .intMod) LogicBuiltin.intMod.signature [some x.1, some (.integer k)], reflectIntTy)
             else none
         | none => none
-    | .call (.primName b ts _ _) _ positions args => (args.reflectTerms? E).bind fun xs =>
+    | .call (.primName b ts es rs) _ positions args =>
+      (args.reflectTermsPlanned? E (reflectArgPlans (.primName b ts es rs) positions args.reflectList)).bind fun xs =>
       E.primCall? b ts positions args.reflectList xs
     | .call (.funName f ts _ _) _ positions args => (args.reflectTerms? E).bind fun xs => E.funCall? f ts positions xs
     | .pipe l (.funName f ts _ _) => (l.reflectTerm? E).bind fun x => E.funCall? f ts [0] [x]
     | .pipe l (.primName b ts _ _) => (l.reflectTerm? E).bind fun x => E.primCall? b ts [0] [l] [x]
     | .pipe l (.call (.funName f ts _ _) _ positions args) => (l.reflectTerm? E).bind fun x =>
       (args.reflectTerms? E).bind fun xs => E.funCall? f ts (0 :: positions) (x :: xs)
-    | .pipe l (.call (.primName b ts _ _) _ positions args) => (l.reflectTerm? E).bind fun x =>
-      (args.reflectTerms? E).bind fun xs => E.primCall? b ts (0 :: positions) (l :: args.reflectList) (x :: xs)
+    | .pipe l (.call (.primName b ts es rs) _ positions args) => (l.reflectTerm? E).bind fun x =>
+      (args.reflectTermsPlanned? E (reflectArgPlans (.primName b ts es rs) positions args.reflectList)).bind fun xs =>
+      E.primCall? b ts (0 :: positions) (l :: args.reflectList) (x :: xs)
     | .pipe l (.conCall c ts args) => (l.reflectTerm? E).bind fun x =>
       (args.reflectTerms? E).bind fun xs => E.con? c ts (x :: xs)
     | .pipe l (.conValue c ts _ _) => (l.reflectTerm? E).bind fun x => E.con? c ts [x]
@@ -423,6 +452,14 @@ mutual
   def Exprs.reflectTerms? (E : ReflectTermEnv) : Exprs → Option (List (Term × ErasedTy))
     | .nil => some []
     | .cons e es => (e.reflectTerm? E).bind fun x => (es.reflectTerms? E).map (x :: ·)
+  /-- 書いた順の引数の扱い（`reflectArgPlans`）に従う引数の列の写し。`fixed` の位置は元の式を写さず、置く項を使う。 -/
+  def Exprs.reflectTermsPlanned? (E : ReflectTermEnv) (plans : List ReflectArgPlan) : Exprs → Option (List (Term × ErasedTy))
+    | .nil => some []
+    | .cons e es =>
+      (match ReflectArgPlan.headOf plans with
+        | .fixed t a => some (t, a)
+        | .translate => e.reflectTerm? E : Option (Term × ErasedTy)).bind fun x =>
+      (es.reflectTermsPlanned? E plans.tail).map (x :: ·)
 end
 
 /-- `decreases` の式から呼ぶ、`@reflect` の関数の記号の署名（宣言の署名。引数と結果の sort の位置で、型変数の位置は

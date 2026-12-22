@@ -232,9 +232,71 @@ def Expr.reflectCharLiteral? (e : Expr) : Option Char :=
   | .literal (.character c) => some c
   | _ => none
 
+/-- 補間の変換する段（`InterpPart.converted`）の型の標準の変換関数の名前。処理系の補間の表（段の型ごとの組込み）と
+同じである。ほかの型は `none`。 -/
+def reflectInterpConverterName : Ty → Option PrimName
+  | .base .integer => some "Integer.toString"
+  | .base .float => some "Float.toString"
+  | .base .character => some "Character.toString"
+  | .base .boolean => some "%Boolean.toString"
+  | .base .byte => some "Byte.toString"
+  | .base .decimal => some "Decimal.toString"
+  | .base .integer8 => some "Integer8.toString"
+  | .base .integer16 => some "Integer16.toString"
+  | .base .integer32 => some "Integer32.toString"
+  | .base .unsignedInteger16 => some "UnsignedInteger16.toString"
+  | .base .unsignedInteger32 => some "UnsignedInteger32.toString"
+  | .base .unsignedInteger64 => some "UnsignedInteger64.toString"
+  | .base .float32 => some "Float32.toString"
+  | _ => none
+
+/-- 補間の変換関数の列が、段の型の標準の変換関数であるか。変換する段（`converted t`）は型引数の無い組込み
+`reflectInterpConverterName t`、書式つきの段は定数の評価が値を持つ文字列の段（`formatted String _`）だけを受け、
+組込み `%Format.String` であること。変換関数と段の数が合わなければ偽。 -/
+def reflectInterpConvertersOk : List InterpPart → List Expr → Bool
+  | [], [] => true
+  | .text _ :: ps, fs | .stringExpr :: ps, fs => reflectInterpConvertersOk ps fs
+  | .converted t :: ps, .primName n [] [] _ :: fs =>
+      reflectInterpConverterName t.stripTopRefinements == some n && reflectInterpConvertersOk ps fs
+  | .formatted t _ :: ps, .primName n [] [] _ :: fs =>
+      (match t.stripTopRefinements with | .base .string => true | _ => false) && n == "%Format.String" &&
+        reflectInterpConvertersOk ps fs
+  | _, _ => false
+
+/-- 定数の式の中の補間の変換関数が全て標準のものか（`PatternValues.constantString?` が辿る形: 括弧・定数の参照の本体・
+連結・符号・補間を辿る。燃料が尽きれば偽）。定数の評価は補間の各段を標準の表示の文字列にし、変換関数を読まないので
+（処理系の定数の評価も同じ）、型付けが受ける標準でない変換関数の補間をパターンの定数にしない。 -/
+def Expr.reflectStandardConverters : Nat → Expr → Bool
+  | 0, _ => false
+  | fuel + 1, e => match e with
+    | .paren inner => Expr.reflectStandardConverters fuel inner
+    | .constE _ body => Expr.reflectStandardConverters fuel body
+    | .binary _ _ l r => Expr.reflectStandardConverters fuel l && Expr.reflectStandardConverters fuel r
+    | .neg _ inner => Expr.reflectStandardConverters fuel inner
+    | .interpolation parts es fs =>
+        (PatternValues.exprsList es).all (Expr.reflectStandardConverters fuel) &&
+          reflectInterpConvertersOk parts (PatternValues.exprsList fs)
+    | _ => true
+
+/-- `String.matches` のパターンの位置の定数の文字列。断片の判定・網羅の判定・本体と `decreases` の写しが同じこの判定を
+使う。定数の式（`PatternValues.constantString?`。`if` などの分岐は定数でない）で、補間の変換関数が標準のもの
+（`Expr.reflectStandardConverters`）であること。 -/
+def Expr.reflectPatternConstant? (e : Expr) : Option String :=
+  if e.reflectStandardConverters PatternValues.defaultFuel then PatternValues.constantString? e else none
+
+/-- 書いた順の引数ごとに、`String.matches` のパターンの位置（仮引数の位置 `1`）の定数の式か（`reflectPatternConstant?`）。
+ほかの呼ぶ値と位置は偽。 -/
+def reflectPatternSkips (f : Expr) (positions : List Nat) (srcs : List Expr) : List Bool :=
+  match f with
+  | .primName b _ _ _ =>
+    if b == "String.matches" then
+      (positions.zip srcs).map fun (k, e) => k == 1 && e.reflectPatternConstant?.isSome
+    else srcs.map fun _ => false
+  | _ => srcs.map fun _ => false
+
 /-- 組込みの呼出しの引数の形の条件（`positions` と `srcs` は書いた順の引数の位置と式）。篩の中の条件と同じく、
 `String.charactersIn` は二つの端（`minimum`・`maximum`）が文字のリテラル、`String.matches` はパターンが定数の式
-（`PatternValues.constantString?`。`if` などの分岐は定数でない）であること。ほかの組込みは条件を置かない。 -/
+（`Expr.reflectPatternConstant?`）であること。ほかの組込みは条件を置かない。 -/
 def reflectPrimArgsOk (b : PrimName) (positions : List Nat) (srcs : List Expr) : Bool :=
   if b == "String.charactersIn" then
     match reflectArgsInOrder 3 positions srcs with
@@ -242,7 +304,7 @@ def reflectPrimArgsOk (b : PrimName) (positions : List Nat) (srcs : List Expr) :
     | _ => false
   else if b == "String.matches" then
     match reflectArgsInOrder 2 positions srcs with
-    | some [_, pat] => (PatternValues.constantString? pat).isSome
+    | some [_, pat] => pat.reflectPatternConstant?.isSome
     | _ => false
   else true
 

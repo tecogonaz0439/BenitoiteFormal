@@ -524,6 +524,44 @@ private def digitsPlus : Expr :=
   (.cons digitsPlus (one (.literal (.string "a")))))
 #guard (strBody (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
   (.cons digitsPlus (one (.literal (.string "a")))))).isNone
+-- パターンが文字列の補間 `"a#{"b"}"`（変換関数の無い文字列の段）の定数の式: 断片の判定が受け、写しは `"ab"`。
+private def interpPat : Expr := .interpolation [.text "a", .stringExpr] (one (.literal (.string "b"))) .nil
+#guard PatternValues.constantString? interpPat == some "ab"
+#guard interpPat.reflectPatternConstant? == some "ab"
+#guard strOk (matchesOf interpPat)
+#guard match strBody (matchesOf interpPat) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "ab")]) (.boolean true),
+      .boolean true, _), (.not (.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "ab")])
+      (.boolean true)), .boolean false, _)], obligations := [] } => true
+  | _ => false
+#guard strOk (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one interpPat)))
+#guard match strBody (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one interpPat))) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "ab")]) (.boolean true),
+      .boolean true, _), _], obligations := [] } => true
+  | _ => false
+-- 変換する段の補間 `"#{4}"`: 標準の変換関数 `Integer.toString` なら定数 `"4"`。型付けは変換関数の署名だけを確かめ、
+-- 定数の評価は変換関数を読まないので、標準でない変換関数（整数を受けて文字列を返す利用者の関数 `different`、型の違う
+-- 標準の変換関数）の補間はパターンの定数にせず、断片の判定も写しも断る。
+private def interpInt (conv : Expr) : Expr := .interpolation [.converted int] (one (lit 4)) (one conv)
+private def stdConv : Expr := .primName "Integer.toString" [] [] []
+private def userConv : Expr := .funName "different" [] []
+#guard (interpInt stdConv).reflectPatternConstant? == some "4"
+#guard strOk (matchesOf (interpInt stdConv))
+#guard match strBody (matchesOf (interpInt stdConv)) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "4")]) (.boolean true),
+      .boolean true, _), _], obligations := [] } => true
+  | _ => false
+#guard PatternValues.constantString? (interpInt userConv) == some "4"
+#guard (interpInt userConv).reflectPatternConstant?.isNone
+#guard (interpInt (.primName "Float.toString" [] [] [])).reflectPatternConstant?.isNone
+#guard !strOk (matchesOf (interpInt userConv))
+#guard (strBody (matchesOf (interpInt userConv))).isNone
+#guard !strOk (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one (interpInt userConv))))
+#guard (strBody (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1]
+  (one (interpInt userConv))))).isNone
+-- 連結の中の補間も同じ判定を辿る。
+#guard (Expr.binary .add str (.literal (.string "x")) (interpInt userConv)).reflectPatternConstant?.isNone
+#guard (Expr.binary .add str (.literal (.string "x")) (interpInt stdConv)).reflectPatternConstant? == some "x4"
 
 /-! ## `decreases` と本体で共有する写し -/
 
@@ -583,6 +621,36 @@ private def frUpdate (positions : List Nat) (args : Exprs) : Expr :=
 -- 更新の先が構成子の二つある data の構成子なら断る（構成子の作り直しにしない）。
 private def rTwo : Program := { rProg with dataConstructors := fun d => if d = "R" then ["R", "R2"] else [] }
 #guard (rTwo.reflectDecreasesTerm? frDef (frUpdate [0] (one (lit 2)))).isNone
+
+/-! ## `decreases` の定数のパターン
+
+`@reflect` の関数 `score(b: Boolean) -> Integer` に `String.matches` の結果を渡す `decreases`。パターンの位置の定数の式は
+本体の写しと同じ扱い（`reflectArgPlans`）で文字列の項になり、リテラルと連結が同じ measure の項になる。 -/
+
+private def scoreDef : Def := decl "b" bool int (ret int (lit 0))
+private def scoredDef : Def := decl "t" str int (ret int (lit 0))
+private def scoreProg : Program := progOf [("score", scoreDef), ("scored", scoredDef)]
+private def scoreOf (m : Expr) : Expr := .call (.funName "score" [] []) [some "b"] [0] (one m)
+private def pipeMatches (pat : Expr) : Expr :=
+  .pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one pat))
+private def scoreIs (pat : String) : Option Term → Bool
+  | some (.app (.defined "score") _ [some (.app (.builtin .regexMatch) _ [some (.var 0), some (.string p)])]) => p == pat
+  | _ => false
+#guard scoreIs "[0-9]+" (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf (.literal (.string "[0-9]+")))))
+#guard scoreIs "[0-9]+" (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf digitsPlus)))
+#guard scoreIs "[0-9]+" (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (pipeMatches (.literal (.string "[0-9]+")))))
+#guard scoreIs "[0-9]+" (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (pipeMatches digitsPlus)))
+#guard scoreIs "ab" (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf interpPat)))
+-- パターンが局所なら断る（直接の呼出しとパイプ）。
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf (.local 0)))).isNone
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (pipeMatches (.local 0)))).isNone
+-- 標準でない変換関数の補間のパターンは断る。
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf (interpInt userConv)))).isNone
+-- `text` の位置の文字列の連結は断る（直接の呼出しとパイプの左辺）。
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"]
+  [0, 1] (.cons digitsPlus (one (.literal (.string "a"))))))).isNone
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (.pipe digitsPlus
+  (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one (.literal (.string "a"))))))).isNone
 
 /-! ## 表の整形式: 停止の義務の中の呼出しと型引数の数 -/
 

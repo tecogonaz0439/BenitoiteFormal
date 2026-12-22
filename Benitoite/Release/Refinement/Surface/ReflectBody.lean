@@ -352,20 +352,6 @@ def reflectCallGuide? (f : Expr) (positions : List Nat) (args : Exprs) (g : Guid
     if b == "String.charactersIn" then some [args.reflectPredicateArgsGuide gt positions] else none
   | _, _ => direct ()
 
-/-- 引数の位置ごとに、写す代わりに置く項（書いた順。`none` は写す）。`String.matches` のパターン（仮引数の位置 `1`）が
-定数の式（`PatternValues.constantString?`）なら、その文字列のリテラルの項を置く（交換と処理系が定数のパターンの値を計算して
-文字列の項にするのと同じ）。パターンでない引数は写す（その義務を落とさない）。 -/
-def reflectFixedArgs (E : ReflectTermEnv) (f : Expr) (positions : List Nat) (srcs : List Expr) :
-    List (Option (Term × ErasedTy)) :=
-  match f with
-  | .primName b _ _ _ =>
-    if b == "String.matches" then
-      (positions.zip srcs).map fun (k, e) =>
-        if k == 1 then (PatternValues.constantString? e).bind fun str => (Expr.literal (.string str)).reflectTerm? E
-        else none
-    else []
-  | _ => []
-
 mutual
   /-- 式を場合の列と停止の義務の列へ写す。`path` は経路の条件、`g` は式を型付けした案内である（`match` の照合する
   値の型だけを案内から読む）。 -/
@@ -505,14 +491,14 @@ mutual
         -- 値の引数は案内を持たない（`E_CallDirect` の案内は `Exprs.evaluated` に並ぶ。`E_CallDirectValues` は全て値）。
         -- 内部の述語に替わった `String.charactersIn` の案内は `reflectCallGuide?` が読み替える。
         (reflectCallGuide? f positions args g).bind fun gs =>
-          (args.reflectCasesList? B E path true (reflectFixedArgs E f positions args.reflectList) (reflectChild gs 0)).bind
+          (args.reflectCasesList? B E path true (reflectArgPlans f positions args.reflectList) (reflectChild gs 0)).bind
             fun os => reflectCallOut? B E path f positions args.reflectList os
     | .pipe l rhs => match rhs with
       | .funName _ _ _ _ | .primName _ _ _ _ => (g.reflectChildren [.E_PipeApplyDirect] 1).bind fun gs =>
           (l.reflectCases? B E path (reflectChild gs 0)).bind fun ol => reflectCallOut? B E path rhs [0] [l] [ol]
       | .call f _ positions args => (g.reflectChildren [.E_PipeCallDirect] 2).bind fun gs =>
           (l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
-          (args.reflectCasesList? B E path false (reflectFixedArgs E f positions args.reflectList) (reflectChild gs 1)).bind
+          (args.reflectCasesList? B E path false (reflectArgPlans f positions args.reflectList) (reflectChild gs 1)).bind
             fun os => reflectCallOut? B E path f (0 :: positions) (l :: args.reflectList) (ol :: os)
       | .conCall c ts args => (g.reflectChildren [.E_PipeConCall] 2).bind fun gs =>
           (l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
@@ -527,24 +513,24 @@ mutual
   termination_by structural e
 
   /-- 式の列（呼出しの引数・構成子の欄・リストの要素）。`skipValues` なら、値の引数（`argValueOf?`）は案内を持たない。
-  `fixed` は書いた順の引数ごとに写す代わりに置く項（`reflectFixedArgs`。足りない位置は写す）で、置く引数も案内の位置を
+  `plans` は書いた順の引数ごとの扱い（`reflectArgPlans`。足りない位置は写す）で、置く引数（`fixed`）も案内の位置を
   読み進める。 -/
   def Exprs.reflectCasesList? (B : ReflectBodyEnv) (E : ReflectTermEnv) (path : List Pred) (skipValues : Bool)
-      (fixed : List (Option (Term × ErasedTy))) (es : Exprs) (g : Guide) : Option (List ReflectOut) :=
+      (plans : List ReflectArgPlan) (es : Exprs) (g : Guide) : Option (List ReflectOut) :=
     match es with
     | .nil => (g.reflectChildren [.Types_nil, .Each_nil] 0).map fun _ => []
     | .cons e rest =>
-      let here : Option (Term × ErasedTy) := fixed.head?.join
+      let here : ReflectArgPlan := ReflectArgPlan.headOf plans
       if skipValues && e.argValueOf?.isSome then
         ((match here with
-          | some x => some { cases := reflectTermCases .truth x }
-          | none => reflectTermOut? E e : Option ReflectOut)).bind fun o =>
-          (rest.reflectCasesList? B E path skipValues fixed.tail g).map (o :: ·)
+          | .fixed t a => some { cases := reflectTermCases .truth (t, a) }
+          | .translate => reflectTermOut? E e : Option ReflectOut)).bind fun o =>
+          (rest.reflectCasesList? B E path skipValues plans.tail g).map (o :: ·)
       else (g.reflectChildren [.Types_cons, .Each_cons] 2).bind fun gs =>
         ((match here with
-          | some x => some { cases := reflectTermCases .truth x }
-          | none => e.reflectCases? B E path (reflectChild gs 0) : Option ReflectOut)).bind fun o =>
-          (rest.reflectCasesList? B E path skipValues fixed.tail (reflectChild gs 1)).map (o :: ·)
+          | .fixed t a => some { cases := reflectTermCases .truth (t, a) }
+          | .translate => e.reflectCases? B E path (reflectChild gs 0) : Option ReflectOut)).bind fun o =>
+          (rest.reflectCasesList? B E path skipValues plans.tail (reflectChild gs 1)).map (o :: ·)
   termination_by structural es
 
   /-- `match` の腕の列。`s`・`a` は照合する値の項と型、`excl` は前の腕の除外（前の腕の条件の否定の連言）。 -/

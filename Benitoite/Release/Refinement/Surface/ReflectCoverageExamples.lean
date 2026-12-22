@@ -285,4 +285,41 @@ private def callRangeProgram : Program :=
 #guard (CheckTables.checkProgram callInput callRangeProgram).toBool
 #guard !callRangeProgram.reflectEntryOk callInput
 
+/-! ## `String.matches` のパターンの位置の定数の式
+
+網羅の判定は、パターンの位置（仮引数の位置 `1`）の定数の式（`Expr.reflectPatternConstant?`）の子の判定を省き、案内の列の
+位置は進める。ここでは省いた子の案内を `.unknown` にし（辿れば偽になる）、省いたことを確かめる。 -/
+
+private def strTy : Ty := .base .string
+private def oneE (e : Expr) : Exprs := .cons e .nil
+private def matchesWith (pat : Expr) : Expr :=
+  .call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1] (.cons (.local 0) (oneE pat))
+private def pipeWith (pat : Expr) : Expr :=
+  .pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (oneE pat))
+/-- 評価する引数が一つの直接の呼出しの案内（`.local 0` は値の引数で案内を持たない）。 -/
+private def callGuide (g : Guide) : Guide := .node .E_CallDirect {} [.node .Types_cons {} [g, .node .Types_nil {} []]]
+private def pipeGuide (g : Guide) : Guide :=
+  .node .E_PipeCallDirect {} [.node .E_Local {} [], .node .Types_cons {} [g, .node .Types_nil {} []]]
+private def interpPat : Expr := .interpolation [.text "a", .stringExpr] (oneE (.literal (.string "b"))) .nil
+private def interpInt (conv : Expr) : Expr :=
+  .interpolation [.converted int] (oneE (.literal (.integer ⟨4, by decide⟩))) (oneE conv)
+private def concatPat : Expr := .binary .add strTy (.literal (.string "[0-9]")) (.literal (.string "+"))
+
+#guard Expr.reflectCoveredWith input (matchesWith interpPat) (callGuide .unknown)
+#guard Expr.reflectCoveredWith input (pipeWith interpPat) (pipeGuide .unknown)
+#guard Expr.reflectCoveredWith input (matchesWith concatPat) (callGuide .unknown)
+#guard Expr.reflectCoveredWith input (pipeWith concatPat) (pipeGuide .unknown)
+#guard Expr.reflectCoveredWith input (matchesWith (interpInt (.primName "Integer.toString" [] [] []))) (callGuide .unknown)
+-- 標準でない変換関数の補間は定数のパターンでないので子の判定を省かない（`.unknown` の案内で偽）。
+#guard !Expr.reflectCoveredWith input (matchesWith (interpInt (.funName "different" [] []))) (callGuide .unknown)
+#guard !Expr.reflectCoveredWith input (pipeWith (interpInt (.funName "different" [] []))) (pipeGuide .unknown)
+-- `text` の位置（仮引数の位置 `0`）の連結は省かない。
+#guard !Expr.reflectCoveredWith input
+  (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
+    (.cons concatPat (oneE (.literal (.string "a"))))) (callGuide .unknown)
+-- ほかの組込みの位置 `1` の連結も省かない。
+#guard !Expr.reflectCoveredWith input
+  (.call (.primName "String.startsWith" [] [] []) [some "text", some "prefix"] [0, 1] (.cons (.local 0) (oneE concatPat)))
+  (callGuide .unknown)
+
 end Benitoite.Release.Refinement.Surface.ReflectCoverageExamples
