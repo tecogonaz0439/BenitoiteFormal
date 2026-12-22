@@ -181,10 +181,15 @@ static void free_envp_upto(char **envp, size_t n) {
 }
 
 /* Build the child environment: a copy of `environ` with each modification
- * applied. A modification is "KEY=value" (set) or "-KEY" (unset). */
-static char **build_envp(b_lean_obj_arg mods) {
+ * applied, or, when `clear_env` is non-zero, an empty environment with the
+ * modifications applied (so only the "KEY=value" entries reach the child
+ * and nothing of this process's environment is copied). A modification is
+ * "KEY=value" (set) or "-KEY" (unset). */
+static char **build_envp(b_lean_obj_arg mods, uint32_t clear_env) {
   size_t nenv = 0;
-  while (environ && environ[nenv]) nenv++;
+  if (!clear_env) {
+    while (environ && environ[nenv]) nenv++;
+  }
   size_t cap = nenv + lean_array_size(mods) + 1;
   char **envp = malloc(cap * sizeof(char *));
   if (!envp) return NULL;
@@ -711,19 +716,21 @@ static int spawn_with_fork(const char *exec_path, char **args, char **sh_args,
  * benitoite_spawn_pgrp(cmd, argv, cwd, env_mods, has_stdin) : IO UInt64
  * Spawns `cmd` (searched in the child's PATH when it contains no slash)
  * with `argv` (without argv[0]), in `cwd` (empty means inherit), with the
- * environment modifications, and with stdin from a pipe (when has_stdin
- * != 0) or /dev/null, and stdout and stderr to pipes. Returns the child
- * handle, or an IO error.
+ * environment modifications applied to a copy of this process's
+ * environment (or to an empty one when clear_env != 0), and with stdin
+ * from a pipe (when has_stdin != 0) or /dev/null, and stdout and stderr to
+ * pipes. Returns the child handle, or an IO error.
  */
 lean_obj_res benitoite_spawn_pgrp(b_lean_obj_arg cmd, b_lean_obj_arg argv,
                                   b_lean_obj_arg cwd, b_lean_obj_arg env_mods,
-                                  uint32_t has_stdin, lean_obj_arg w_or_s) {
+                                  uint32_t clear_env, uint32_t has_stdin,
+                                  lean_obj_arg w_or_s) {
   (void)w_or_s;
   const char *cmd_s = lean_string_cstr(cmd);
   const char *cwd_s = lean_string_cstr(cwd);
   size_t nargs = lean_array_size(argv);
   char **args = malloc((nargs + 2) * sizeof(char *));
-  char **envp = build_envp(env_mods);
+  char **envp = build_envp(env_mods, clear_env);
   int inpipe[2] = {-1, -1}, outpipe[2] = {-1, -1}, errpipe[2] = {-1, -1};
   benitoite_child_t *child = NULL;
   char *exec_path = NULL;
@@ -1072,7 +1079,7 @@ lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
 
 #if defined(__linux__)
 /*
- * benitoite_spawn_stopped(cmd, args, env_mods) : IO UInt32
+ * benitoite_spawn_stopped(cmd, args, env_mods, clear_env) : IO UInt32
  *
  * Fork and stop a child that inherits this process's standard streams,
  * resets every signal disposition to the default (so an inherited
@@ -1095,12 +1102,13 @@ lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
  * cgroup helper that needs this exists only there.
  */
 lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
-                                     b_lean_obj_arg env_mods, lean_obj_arg w_or_s) {
+                                     b_lean_obj_arg env_mods, uint32_t clear_env,
+                                     lean_obj_arg w_or_s) {
   (void)w_or_s;
   const char *cmd_s = lean_string_cstr(cmd);
   size_t nargs = lean_array_size(argv);
   char **args = malloc((nargs + 2) * sizeof(char *));
-  char **envp = build_envp(env_mods);
+  char **envp = build_envp(env_mods, clear_env);
   char **sh_args = NULL;
   char *exec_path = NULL;
   char errbuf[256];
@@ -1194,10 +1202,12 @@ stopped_fail:
 }
 #else
 lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
-                                     b_lean_obj_arg env_mods, lean_obj_arg w_or_s) {
+                                     b_lean_obj_arg env_mods, uint32_t clear_env,
+                                     lean_obj_arg w_or_s) {
   (void)cmd;
   (void)argv;
   (void)env_mods;
+  (void)clear_env;
   (void)w_or_s;
   return io_error("benitoite_spawn_stopped is only available on Linux");
 }

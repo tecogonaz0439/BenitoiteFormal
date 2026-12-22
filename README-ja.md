@@ -277,6 +277,8 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 `run` は、保管所に鍵が一致する合格した結果がある課題を引き継ぎ、無い課題を実行する。`--fresh` を付けると、その実行では全課題を実行する。資源の上限（段ごとのメモリと時間）は `FormalPlan/limits.json` から読み、課題の鍵には入れない。`finalize --final` は計画の完全性・成果物のハッシュ・P1 違反のゼロを確かめ、`run-manifest.json` を書く。`verify` は確定した実行を読み直して同じ検査を繰り返す。
 
+段のプロセスは、空の環境から始まる。渡すのは、固定の `BENITOITE_REPO`・`BENITOITE_FORMAL_REPO`・`CARGO_TARGET_DIR`・`CARGO_INCREMENTAL=0`、段の作業のディレクトリの下に作る段の専用の一時のディレクトリ（`TMPDIR`・`TMP`・`TEMP`・`BENITOITE_FORMAL_TMP`）と空の `HOME`（どちらも段の後に消す）、固定の `LANG=C.UTF-8`・`TZ=UTC`、`formalPlan run` の環境のうち `PATH`・`CARGO_HOME`・`RUSTUP_HOME`・`ELAN_HOME`・`SDKROOT`・`DEVELOPER_DIR` だけである（`CARGO_HOME`・`RUSTUP_HOME`・`ELAN_HOME` が無ければ、その環境の `HOME` の下の `.cargo`・`.rustup`・`.elan` にする）。`RUSTFLAGS`・`CARGO_ENCODED_RUSTFLAGS`・`RUST_TEST_THREADS`・ほかの `BENITOITE_*` などは段に届かない。名前と固定の値は `FormalPlan.ResultEval` に置くので全ての課題の鍵に入り、環境から取る値は機械ごとの値なので鍵に入れない。Linux では、`systemd-run` は利用者のセッションの要る環境を保ち、cgroup の補助のプロセスが段の環境から命令を起こす。
+
 最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。保管所の引き継ぎや、別の機械の合格した結果を、その状態での実行の証拠にしない。
 
 よって、最終の全比較は次で走らせる。

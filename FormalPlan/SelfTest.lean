@@ -2855,7 +2855,7 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     if f != noFd then let _ ← closeFd f
   -- A capture-fd duplicate is close-on-exec on both platforms (checked
   -- by flag, since the macOS spawn flag would mask a missing one).
-  let fdHandle ← spawnPgrp "/bin/sh" #["-c", "sleep 5"] "" #[] 0
+  let fdHandle ← spawnPgrp "/bin/sh" #["-c", "sleep 5"] "" #[] 0 0
   let outFd ← childFd fdHandle 1
   let dup ← dupFd outFd
   assertEq "dupFd duplicate is close-on-exec" (← fdCloexecFlag dup) 1
@@ -3031,6 +3031,144 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
       timeoutSec := some 5, memoryLimitBytes := some (64 * 1024 * 1024)
     })
 
+/-- The variables the `stage-env` suite places in the environment of the
+    process that runs a stage; a stage process must see none of them. -/
+private def stageEnvProbes : List (String × String) :=
+  [("RUSTFLAGS", "-Dwarnings"), ("BENITOITE_STAGE_ENV_PROBE", "1")]
+
+/-- Check the `env` output of a stage process: no probe variable, no name
+    outside `allowed`, `HOME` and the three temporary-directory variables
+    (and `BENITOITE_FORMAL_TMP`) at the stage's own `home` and `tmp` under
+    one directory below `workRoot`, and the `expected` inherited values. -/
+private def checkStageEnvOutput (out : String) (workRoot : String) (allowed : List String)
+    (expected : List (String × String)) : Except String Unit := do
+  let rows : List (String × String) := (out.splitOn "\n").filterMap fun line =>
+    match line.splitOn "=" with
+    | k :: rest@(_ :: _) => some (k, String.intercalate "=" rest)
+    | _ => none
+  let look (k : String) : Option String := (rows.find? (·.1 == k)).map (·.2)
+  for (k, _) in stageEnvProbes do
+    if let some v := look k then
+      throw s!"stage process sees the parent's {k}={v}"
+  for (k, v) in rows do
+    if !allowed.contains k then
+      throw s!"stage process sees {k}={v}, which is not an allowlisted or fixed variable"
+  let home ← match look "HOME" with
+    | some h => pure h
+    | none => throw "stage process has no HOME"
+  if !(home.startsWith (workRoot ++ "/")) || !(home.endsWith "/home") then
+    throw s!"stage HOME {home} is not the stage's own directory under {workRoot}"
+  let stageDir := (home.take (home.length - "/home".length)).toString
+  for k in ["TMPDIR", "TMP", "TEMP", "BENITOITE_FORMAL_TMP"] do
+    if look k != some (stageDir ++ "/tmp") then
+      throw s!"stage {k} is {look k}, expected {stageDir}/tmp"
+  for (k, v) in expected do
+    if look k != some v then
+      throw s!"stage {k} is {look k}, expected {v}"
+
+/-- A stage process starts from an empty environment: only the fixed
+    variables, its own temporary directory and empty home, and the
+    allowlisted parent variables reach it. The suite re-runs itself in a
+    child whose environment carries `RUSTFLAGS`, a further `BENITOITE_*`
+    variable, and a home without toolchain variables, so the checks see a
+    parent environment that holds what a stage must not see. -/
+private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
+  -- The environment as composed (pure): probes dropped, toolchain homes
+  -- resolved from the parent's HOME, fixed values in place.
+  let composed := FormalPlan.ResultEval.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    [("PATH", "/bin"), ("HOME", "/h"), ("RUSTFLAGS", "-Dwarnings"),
+     ("BENITOITE_STAGE_ENV_PROBE", "1"), ("RUSTUP_HOME", "/r"), ("SDKROOT", "")]
+  assertEq "stage environment as composed" (composed.map fun (k, v) => (k, v.getD "?")).toList
+    [("BENITOITE_REPO", "/p"), ("BENITOITE_FORMAL_REPO", "/f"), ("BENITOITE_FORMAL_TMP", "/w/tmp"),
+     ("CARGO_TARGET_DIR", "/t"), ("CARGO_INCREMENTAL", "0"),
+     ("TMPDIR", "/w/tmp"), ("TMP", "/w/tmp"), ("TEMP", "/w/tmp"), ("HOME", "/w/home"),
+     ("LANG", "C.UTF-8"), ("TZ", "UTC"),
+     ("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan")]
+  -- The cgroup helper's empty-environment arguments round-trip.
+  match splitClearEnvHelperArgs ((clearEnvHelperArgs #[("A", some "1"), ("B", none), ("C", some "x=y")]).toList ++ ["cmd", "arg"]) with
+  | .ok (some kvs, rest) =>
+    assertEq "clear-env helper arguments round-trip" (kvs.toList, rest) (["A=1", "C=x=y"], ["cmd", "arg"])
+  | _ => throw (IO.userError "[self-test] clear-env helper arguments did not round-trip")
+  match splitClearEnvHelperArgs ["cmd", "arg"] with
+  | .ok (none, rest) => assertEq "helper arguments without --clear-env are the command" rest ["cmd", "arg"]
+  | _ => throw (IO.userError "[self-test] helper arguments without --clear-env were not taken as the command")
+  match splitClearEnvHelperArgs ["--clear-env", "2", "A=1"] with
+  | .error _ => pure ()
+  | .ok _ => throw (IO.userError "[self-test] a short --clear-env list was accepted")
+  let probesSet ← stageEnvProbes.allM fun (k, v) => do pure ((← IO.getEnv k) == some v)
+  if !probesSet then
+    let parentHome := tmpRoot / "stage-env-parent-home"
+    IO.FS.createDirAll parentHome
+    let res ← runTimed {
+      cmd := (← IO.appPath).toString, args := #["self-test", "--only", "stage-env"],
+      env := (stageEnvProbes.map fun (k, v) => (k, some v)).toArray ++ #[
+        ("HOME", some parentHome.toString), ("CARGO_HOME", none), ("RUSTUP_HOME", none),
+        ("ELAN_HOME", none), ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)],
+      timeoutSec := some 300 }
+    if res.exitCode != 0 then
+      throw (IO.userError s!"[self-test] stage-env child run failed (exit {res.exitCode}):\n{res.stdout}\n{res.stderr}")
+    return
+  -- Inside the child: the probes are in this process's environment.
+  let parentHome := (← IO.getEnv "HOME").getD ""
+  let parentPath := (← IO.getEnv "PATH").getD ""
+  if parentHome.isEmpty || parentPath.isEmpty then
+    throw (IO.userError "[self-test] stage-env child has no HOME or PATH")
+  let fDir := tmpRoot / "stage-env-formal"
+  let pDir := tmpRoot / "stage-env-proc"
+  writeTestLimits fDir
+  IO.FS.createDirAll pDir
+  let roots : RepoRoots := { formal := fDir, processor := pDir }
+  let store := tmpRoot / "stage-env-store"
+  let key : TaskKey := ({ stage := "stage-env-probe", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+  let task : PlanTask := {
+    id := "stage-env-probe-0000", stage := "stage-env-probe", taskKey := key, taskDigest := key.digest,
+    cmd := "/usr/bin/env", args := #[], cwdRole := "sandbox"
+  }
+  let opts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan", suiteExe := tmpRoot / "dummy-suite",
+    machineName := some "machine-a", cargoTargetDir := some (tmpRoot / "stage-env-cargo")
+  }
+  let (res, _) ← Runner.runTask roots store task opts
+  assertEq "stage-env probe task passes" res.status "passed"
+  let out ← IO.FS.readFile (taskArtifactsDir store task.taskDigest / "stdout.log")
+  let absStore ← toAbsPath store
+  let workRoot := (absStore / "work").toString
+  let allowed := ((FormalPlan.ResultEval.stageEnv "" "" "" "" "" []).map (·.1)).toList ++
+    FormalPlan.ResultEval.inheritedEnvNames
+  let expected : List (String × String) := [
+    ("PATH", parentPath), ("CARGO_HOME", s!"{parentHome}/.cargo"),
+    ("RUSTUP_HOME", s!"{parentHome}/.rustup"), ("ELAN_HOME", s!"{parentHome}/.elan"),
+    ("LANG", "C.UTF-8"), ("TZ", "UTC"), ("CARGO_INCREMENTAL", "0")]
+  match checkStageEnvOutput out workRoot allowed expected with
+  | .ok () => pure ()
+  | .error e => throw (IO.userError s!"[self-test] stage environment: {e}\n{out}")
+  -- Negative: the same variables applied to a copy of this process's
+  -- environment (no empty start) let the parent's RUSTFLAGS through.
+  let leaky ← runTimed {
+    cmd := "/usr/bin/env",
+    env := FormalPlan.ResultEval.stageEnv "/p" "/f" s!"{workRoot}/x/tmp" "/t" s!"{workRoot}/x/home"
+      [("PATH", parentPath), ("HOME", parentHome)],
+    timeoutSec := some 30 }
+  match checkStageEnvOutput leaky.stdout workRoot allowed [] with
+  | .ok () => throw (IO.userError "[self-test] stage-env check accepted an environment copied from the parent")
+  | .error e =>
+    if !(e.startsWith "stage process sees the parent's RUSTFLAGS") then
+      throw (IO.userError s!"[self-test] stage-env negative failed for another reason: {e}")
+  -- The command is searched in the PATH of the composed environment.
+  let probeDir := tmpRoot / "stage-env-path"
+  IO.FS.createDirAll probeDir
+  IO.FS.writeFile (probeDir / "stage-env-probe-cmd") "#!/bin/sh\necho probe-found\n"
+  let _ ← IO.Process.output { cmd := "chmod", args := #["755", (probeDir / "stage-env-probe-cmd").toString] }
+  let found ← runTimed {
+    cmd := "stage-env-probe-cmd", env := #[("PATH", some s!"{probeDir}:/bin:/usr/bin")],
+    clearEnv := true, timeoutSec := some 30 }
+  assertEq "command found through the composed PATH" found.stdout.trimAscii.toString "probe-found"
+  assertThrows "command absent from the composed PATH fails to spawn" "failed to spawn"
+    (runTimed { cmd := "stage-env-probe-cmd", env := #[("PATH", some "/bin:/usr/bin")],
+                clearEnv := true, timeoutSec := some 30 })
+  assertThrows "runSimple refuses an empty-environment request" "cannot start a command from an empty environment"
+    (runSimple { cmd := "/usr/bin/true", clearEnv := true })
+
 /-- The self-test suites by stable slug, for `self-test --only <slug>`. -/
 private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [
   ("sha256", fun _ => testSha256),
@@ -3052,7 +3190,8 @@ private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [
   ("upstream-memory", testUpstreamDirStagingAndMemoryGuard),
   ("full-plan-rounds", testFullPlanRounds),
   ("semantic-key-partition", testSemanticKeyPartition),
-  ("short-lived-processes", testShortLivedProcesses)
+  ("short-lived-processes", testShortLivedProcesses),
+  ("stage-env", testStageEnv)
 ]
 
 def runAll (only : Option String := none) : IO UInt32 := do

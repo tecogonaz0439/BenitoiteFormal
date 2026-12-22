@@ -34,6 +34,11 @@ structure CmdSpec where
   args : Array String := #[]
   cwd : Option System.FilePath := none
   env : Array (String × Option String) := #[]
+  /-- Start the child from an empty environment that holds only the
+      `some` entries of `env`, instead of a copy of this process's
+      environment with `env` applied. The command is then searched in the
+      `PATH` of that environment. -/
+  clearEnv : Bool := false
   stdinData : Option String := none
   timeoutSec : Option Nat := none
   memoryLimitBytes : Option Nat := none
@@ -72,7 +77,7 @@ def noFd : UInt32 := 0xFFFFFFFF
 
 @[extern "benitoite_spawn_pgrp"]
 def spawnPgrp (cmd : @& String) (args : @& Array String) (cwd : @& String)
-    (envMods : @& Array String) (hasStdin : UInt32) : IO UInt64 :=
+    (envMods : @& Array String) (clearEnv : UInt32) (hasStdin : UInt32) : IO UInt64 :=
   panic! "benitoite_spawn_pgrp extern"
 
 @[extern "benitoite_child_pid"]
@@ -139,7 +144,7 @@ def openNoCloexec (path : @& String) : IO UInt32 :=
     Linux only (the cgroup helper). -/
 @[extern "benitoite_spawn_stopped"]
 def spawnStopped (cmd : @& String) (args : @& Array String)
-    (envMods : @& Array String) : IO UInt32 :=
+    (envMods : @& Array String) (clearEnv : UInt32) : IO UInt32 :=
   panic! "benitoite_spawn_stopped extern"
 
 /-- Resume a stopped child with SIGCONT (1 when delivered, 0 otherwise). -/
@@ -151,6 +156,29 @@ def resumePid (pid : UInt32) : IO UInt32 :=
 @[extern "benitoite_kill_pid"]
 def killPid (pid : UInt32) : IO UInt32 :=
   panic! "benitoite_kill_pid extern"
+
+/-- The arguments that carry an empty-environment request through the
+    Linux cgroup helper (`formalPlan _scope-child`): `--clear-env <n>`
+    followed by the `n` entries `KEY=value` of the `some` values of `env`.
+    `systemd-run` itself keeps this process's environment (it needs the
+    user session's variables); the helper starts the command from these
+    entries alone. -/
+def clearEnvHelperArgs (env : Array (String × Option String)) : Array String :=
+  let kvs := env.filterMap fun (k, v) => v.map fun val => s!"{k}={val}"
+  #["--clear-env", toString kvs.size] ++ kvs
+
+/-- Split the helper arguments written by `clearEnvHelperArgs` from the
+    command that follows them: `(some entries, command and arguments)`, or
+    `(none, args)` when the arguments do not start with `--clear-env`. -/
+def splitClearEnvHelperArgs : List String → Except String (Option (Array String) × List String)
+  | "--clear-env" :: nStr :: more =>
+    match nStr.toNat? with
+    | some n =>
+      if more.length < n then
+        .error s!"--clear-env {n}: only {more.length} arguments follow"
+      else .ok (some (more.take n).toArray, more.drop n)
+    | none => .error s!"--clear-env: invalid entry count '{nStr}'"
+  | args => .ok (none, args)
 
 /-- Parse a `benitoite_wait4_rusage` result into `(exitCode, kernelPeakBytes)`.
     `error:<errno>` and any malformed shape are measurement errors. -/
@@ -320,7 +348,8 @@ def runWithWatch (spec : CmdSpec)
     | none => s!"-{k}"
   let cwdStr := (spec.cwd.map (·.toString)).getD ""
   let hasStdin : UInt32 := if spec.stdinData.isSome then 1 else 0
-  let handle ← spawnPgrp spec.cmd spec.args cwdStr envMods hasStdin
+  let handle ← spawnPgrp spec.cmd spec.args cwdStr envMods
+    (if spec.clearEnv then 1 else 0) hasStdin
   let pidU32 ← childPid handle
   let rootPid := pidU32.toNat
   let stdinFd ← childFd handle 0
@@ -551,6 +580,9 @@ def runTimed (spec : CmdSpec) : IO CmdResult := do
     a watchdog: no process group, no deadline, straight through
     `IO.Process.output`. -/
 def runSimple (spec : CmdSpec) : IO CmdResult := do
+  if spec.clearEnv then
+    throw (IO.userError
+      "runSimple cannot start a command from an empty environment; use runTimed or FormalCore.Sys.ProcessMonitor.runManaged")
   let t0 ← IO.monoMsNow
   let out ← IO.Process.output {
     cmd := spec.cmd

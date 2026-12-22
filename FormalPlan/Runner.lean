@@ -307,14 +307,26 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       | none => cargoBase / "formal-exchange"
     let storeTmp := absStore / "tmp"
     IO.FS.createDirAll storeTmp
+    -- The stage starts from an empty environment: the fixed variables, its
+    -- own temporary directory and empty home under the work directory
+    -- (removed with it), and the allowlisted variables read here.
+    let stageTmp := workDir / "tmp"
+    let stageHome := workDir / "home"
+    IO.FS.createDirAll stageTmp
+    IO.FS.createDirAll stageHome
+    let mut parentEnv : List (String × String) := []
+    for k in ResultEval.parentEnvReads do
+      if let some v ← IO.getEnv k then
+        parentEnv := parentEnv ++ [(k, v)]
     let env : Array (String × Option String) :=
-      ResultEval.fixedEnv effectiveProcRoot.toString roots.formal.toString
-        storeTmp.toString targetDir.toString
+      ResultEval.stageEnv effectiveProcRoot.toString roots.formal.toString
+        stageTmp.toString targetDir.toString stageHome.toString parentEnv
     let proc ← runManaged {
       cmd := cmd
       args := args
       cwd := some cwd
       env := env
+      clearEnv := true
       timeoutSec := some task.timeoutSec
       memoryLimitBytes := task.memoryLimitBytes
       -- The cgroup helper (`_scope-child`) is part of the running
@@ -572,7 +584,7 @@ an exit code.
 -/
 def scopeChild (args : List String) : IO UInt32 := do
   match args with
-  | _unit :: peakFile :: limitStr :: cmd :: rest =>
+  | _unit :: peakFile :: limitStr :: cmd0 :: rest0 =>
     let evPath : System.FilePath := System.FilePath.mk peakFile
     let writeEvidence : String → IO Unit := fun txt => do
       try IO.FS.writeFile evPath txt catch _ => pure ()
@@ -611,7 +623,13 @@ def scopeChild (args : List String) : IO UInt32 := do
       try IO.FS.writeFile (sub / "memory.swap.max") "0\n" catch _ => pure ()
       -- Start the command stopped (before exec, signal defaults
       -- restored); the pid is the fork return value, no file involved.
-      let pidU ← spawnStopped cmd rest.toArray #[]
+      -- An empty-environment request (`--clear-env`) precedes the command.
+      let (clearMods?, cmd, rest) ← match splitClearEnvHelperArgs (cmd0 :: rest0) with
+        | .ok (mods?, c :: r) => pure (mods?, c, r)
+        | .ok (_, []) => throw (IO.userError "_scope-child: no command after --clear-env")
+        | .error e => throw (IO.userError s!"_scope-child: {e}")
+      let pidU ← spawnStopped cmd rest.toArray (clearMods?.getD #[])
+        (if clearMods?.isSome then 1 else 0)
       spawnedPid := some pidU
       -- The child is stopped and has allocated nothing; moving it now
       -- charges everything it allocates from here on to `child/`.
@@ -780,7 +798,7 @@ def escapedParent (args : List String) : IO UInt32 := do
       match mode with
       | "oom" => (appPath.toString, #["_oom-child", "768", "20"], 20)
       | _ => ("/bin/sleep", #["30"], 30)
-    let handle ← spawnPgrp childCmd childArgs "" #[] 0
+    let handle ← spawnPgrp childCmd childArgs "" #[] 0 0
     let childPidU ← childPid handle
     IO.FS.writeFile (System.FilePath.mk pidFile) (toString childPidU)
     for _ in [:secs] do

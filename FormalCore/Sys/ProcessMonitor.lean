@@ -275,11 +275,22 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
       -- systemd resetting the subtree between writes. The helper's own
       -- `+memory` enablement stays in place and is idempotent.
       "-p", "Delegate=yes",
-      "--", helper.toString, "_scope-child", unitName, evFile.toString, toString limit, spec.cmd
+      "--", helper.toString, "_scope-child", unitName, evFile.toString, toString limit
     ]
-    sdArgs := sdArgs ++ spec.args
-    let res ← runMonitored { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none }
-      sampleIntervalMs true psSamplerOverride
+    -- An empty-environment request is carried to the helper, which starts
+    -- the command from those entries alone; `systemd-run` itself keeps
+    -- this process's environment, since it needs the user session's
+    -- variables (`XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`).
+    if spec.clearEnv then
+      sdArgs := sdArgs ++ clearEnvHelperArgs spec.env
+    sdArgs := sdArgs.push spec.cmd ++ spec.args
+    let sdSpec : CmdSpec :=
+      if spec.clearEnv then
+        { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none,
+                    clearEnv := false, env := #[] }
+      else
+        { spec with cmd := "systemd-run", args := sdArgs, memoryLimitBytes := none }
+    let res ← runMonitored sdSpec sampleIntervalMs true psSamplerOverride
     -- The helper normally exits through `systemd-run` and the unit is
     -- collected. If the helper was killed from outside (the monitor's
     -- tree kill on timeout/OOM), it cannot clean up after itself:
