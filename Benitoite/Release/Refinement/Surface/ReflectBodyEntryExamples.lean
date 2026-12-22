@@ -39,7 +39,7 @@ private theorem matches_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "String.matches" = some StandardModel.Primitive.p507.signature := rfl
 /-- 準備が内部の述語の呼出しの候補を引く表（`PredicateCalls.apiOfName`）に、正規表現の二つの組込みは無い。`cbv` は
 表の文字列のリテラルとの照合に外れるごとに文字列の等しさを否定するので、全ての行に外れる名前の評価は重い。計算の
-結果をこの補題で与える（表に行を足すと `rfl` が通らなくなる）。 -/
+結果をこの補題で与える（この二つの名前に対応する行を表に足すと `rfl` が通らなくなる）。 -/
 private theorem isPattern_api : PredicateCalls.apiOfName "String.isPattern" = none := rfl
 private theorem matches_api : PredicateCalls.apiOfName "String.matches" = none := rfl
 attribute [local cbv_opaque] StandardModel.builtins

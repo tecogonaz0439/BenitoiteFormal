@@ -400,6 +400,7 @@ import Benitoite.Release.Refinement.ObservationContractsExamples
 import Benitoite.Release.Refinement.PreparedLeaf
 import Benitoite.Release.Refinement.PreparedLeafExamples
 import Benitoite.Release.Refinement.FieldObservationExamples
+import Benitoite.Release.Refinement.TypeArgumentModelExamples
 import Benitoite.Release.Refinement.PreparedSortExamples
 import Benitoite.Release.Refinement.NormalResultLeaves
 import Benitoite.Release.Refinement.AccountingWork

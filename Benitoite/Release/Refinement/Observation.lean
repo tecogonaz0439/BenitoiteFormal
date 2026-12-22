@@ -182,6 +182,27 @@ def SortSlot.resolve (ι : SymbolModel) : SortSlot → Option «Sort»
   | .tvar i => ι.tvarSort i
   | .unobserved => none
 
+/-- 署名の型引数の列を、割当の下で sort に読む。位置ごとに `SortSlot.resolve` で読み、読めない位置も `none` として残す
+（列の長さと順は `typeArgs` と同じ）。 -/
+def SymbolSig.resolvedTypeArgs (sig : SymbolSig) (ι : SymbolModel) : List (Option «Sort») :=
+  sig.typeArgs.map (SortSlot.resolve ι)
+
+theorem SortSlot.resolve_fixed (ι : SymbolModel) (s : «Sort») : (SortSlot.fixed s).resolve ι = some s := rfl
+theorem SortSlot.resolve_tvar (ι : SymbolModel) (i : Nat) : (SortSlot.tvar i).resolve ι = ι.tvarSort i := rfl
+theorem SortSlot.resolve_unobserved (ι : SymbolModel) : SortSlot.unobserved.resolve ι = none := rfl
+
+theorem SymbolSig.resolvedTypeArgs_of_nil {sig : SymbolSig} (ι : SymbolModel) (h : sig.typeArgs = []) :
+    sig.resolvedTypeArgs ι = [] := by
+  simp [SymbolSig.resolvedTypeArgs, h]
+
+theorem SymbolSig.length_resolvedTypeArgs (sig : SymbolSig) (ι : SymbolModel) :
+    (sig.resolvedTypeArgs ι).length = sig.typeArgs.length := by
+  simp [SymbolSig.resolvedTypeArgs]
+
+theorem SymbolSig.resolvedTypeArgs_getElem? (sig : SymbolSig) (ι : SymbolModel) (i : Nat) :
+    (sig.resolvedTypeArgs ι)[i]? = sig.typeArgs[i]?.map (SortSlot.resolve ι) := by
+  simp [SymbolSig.resolvedTypeArgs]
+
 /-- 値を sort へそろえる。観測が無いか sort が違えば既定値にする（`Observation.projectField` と同じ扱い）。
 sort が `none` なら値をそのまま返す。 -/
 def Observation.alignTo : Option «Sort» → Option Observation → Option Observation
@@ -223,11 +244,13 @@ def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Op
       some (.boolean (Regex.isValidPattern pattern))
   | _, _ => none
 
-/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval`、ほかは記号の意味の `apply` で読む。型引数の sort の列は、
-まだ項の意味に渡さず、空の列を渡す。 -/
-def SymbolModel.applyRef (ι : SymbolModel) : SymbolRef → List (Option Observation) → Option Observation
-  | .builtin b, vs => b.eval vs
-  | f, vs => ι.apply f [] vs
+/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。ほかは記号の意味の `apply` に、
+署名の型引数を割当の下で読んだ列（`SymbolSig.resolvedTypeArgs`）と引数の観測の列を渡す。`Term.interpret` と
+`interpretPath` の記号の適用は、どちらもこの関数を通す。 -/
+def SymbolModel.applyRef (ι : SymbolModel) :
+    SymbolRef → SymbolSig → List (Option Observation) → Option Observation
+  | .builtin b, _, vs => b.eval vs
+  | f, sig, vs => ι.apply f (sig.resolvedTypeArgs ι) vs
 
 mutual
   def Term.observe (η : ObservationEnvModel) : Term → Option Observation
@@ -407,7 +430,7 @@ mutual
     | .neg a => some (.integer (-Observation.integerD (a.interpret ι η)))
     | .scale c a => some (.integer (c*Observation.integerD (a.interpret ι η)))
     | .app f sig args =>
-        Observation.alignTo (sig.result.resolve ι) (ι.applyRef f (symArgs ι η sig.arguments args))
+        Observation.alignTo (sig.result.resolve ι) (ι.applyRef f sig (symArgs ι η sig.arguments args))
   /-- 記号の引数のスロットを、署名の各位置の見方で読む。値の無いスロットは `none` のまま渡す。 -/
   def symArgs (ι : SymbolModel) (η : ObservationEnvModel) :
       List SortSlot → List (Option Term) → List (Option Observation)
@@ -462,7 +485,7 @@ mutual
     | rs, .setValue xs => projectPath rs (some (.setValue (interpretSlots ι η xs)))
     | rs, .targetValue bs t => projectPath rs (some (.targetValue bs t))
     | rs, .app f sig args => projectPath rs
-        (Observation.alignTo (sig.result.resolve ι) (ι.applyRef f (symArgs ι η sig.arguments args)))
+        (Observation.alignTo (sig.result.resolve ι) (ι.applyRef f sig (symArgs ι η sig.arguments args)))
   def interpretPathSlot (ι : SymbolModel) (η : ObservationEnvModel) :
       List FieldRef → List (Option Term) → Nat → Option (Option Observation)
     | [], some a :: _, 0 => some (a.interpret ι η)
