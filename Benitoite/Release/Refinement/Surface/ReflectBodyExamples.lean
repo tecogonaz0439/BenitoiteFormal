@@ -596,12 +596,15 @@ private def float64Of (bits : UInt64) : Expr := .literal (.float (Float.ofBits b
 #guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00800000))).reflectPatternConstant? ==
   some "1.1754944e-38"
 -- 表示の境界の値: Decimal の末尾の零と負号（`-0.0100` は符号反転前の係数 100 と位取り 4）と、係数 0 の位取りを保つ
--- `0.00`。Float の `1e-5`（`0x3EE4F8B588E368F1`）と `1e21`（`0x444B1AE4D6E2EF50`）の直前・直後のビット列: `1e-5` より
--- 小さい値と `1e21` 以上の値は指数の形、その間は十進の形で、ちょうど `1e21` は指数の形になる。Float32 の負の零
--- （符号反転前のビット列 0）。
+-- `0.00`。Float の `1e-5`（`0x3EE4F8B588E368F1`）と `1e21`（`0x444B1AE4D6E2EF50`）の直前・直後のビット列: 零でない
+-- 有限値は、最短の十進表記の指数が -5 未満または 21 以上なら指数の形、それ以外なら小数の形になる（ちょうど `1e21` は
+-- 指数が 21 なので指数の形）。Float32 の負の零（符号反転前のビット列 0）。
 #guard (interpOf .decimal "Decimal.toString" (.literal (.decimal 1 2))).reflectPatternConstant? == some "0.01"
 #guard (interpOf .decimal "Decimal.toString" (.negDecimal 100 4)).reflectPatternConstant? == some "-0.0100"
 #guard (interpOf .decimal "Decimal.toString" (.literal (.decimal 0 2))).reflectPatternConstant? == some "0.00"
+-- Decimal の負の零 `-0.00m`（符号反転前の係数 0 と位取り 2）は、負号を付けず `0.00` と表示する（係数は整数なので零の
+-- 符号は残らない。Float・Float32 の負の零とは違う）。
+#guard (interpOf .decimal "Decimal.toString" (.negDecimal 0 2)).reflectPatternConstant? == some "0.00"
 #guard (interpOf .float "Float.toString" (float64Of 0x3EE4F8B588E368F0)).reflectPatternConstant? ==
   some "9.999999999999999e-6"
 #guard (interpOf .float "Float.toString" (float64Of 0x3EE4F8B588E368F2)).reflectPatternConstant? ==

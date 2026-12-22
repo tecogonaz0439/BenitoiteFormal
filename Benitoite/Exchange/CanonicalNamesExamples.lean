@@ -124,6 +124,22 @@ private def sigJsonWithTypeArgs (typeArgs : String) : String :=
     Lean.fromJson? : Except String SymbolSig) with
   | .ok sig => sig == withTypeArgs [.unobserved, .tvar 0, .fixed .decimal]
   | .error _ => false
+-- 汎用の JSON の読み書きは、空の列、`[.fixed .integer]`、`[.unobserved]` でも、文字列に書き出して読み直すと同じ署名に
+-- なる。`[.unobserved]` は欄を持ち、空の列と同じ JSON にならず、読み直しても空の列にならない。
+private def roundTrips (ts : List SortSlot) : Bool :=
+  match (Lean.Json.parse (Lean.toJson (withTypeArgs ts)).compress >>= Lean.fromJson? : Except String SymbolSig) with
+  | .ok sig => sig == withTypeArgs ts
+  | .error _ => false
+#guard roundTrips []
+#guard roundTrips [.fixed .integer]
+#guard roundTrips [.unobserved]
+#guard roundTrips [.unobserved, .tvar 0, .fixed .decimal]
+#guard (Lean.toJson (withTypeArgs [])).compress == regexPatternSigJson
+#guard (Lean.toJson (withTypeArgs [.unobserved])).compress != regexPatternSigJson
+#guard match (Lean.Json.parse (Lean.toJson (withTypeArgs [.unobserved])).compress >>= Lean.fromJson? :
+    Except String SymbolSig) with
+  | .ok sig => sig.typeArgs != []
+  | .error _ => false
 
 /-! ## 署名の符号の大小
 

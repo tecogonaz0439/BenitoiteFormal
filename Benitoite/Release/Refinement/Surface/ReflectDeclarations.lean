@@ -33,6 +33,11 @@ def ErasedTy.reflectSlot : ErasedTy → SortSlot
   | .tvar i => .tvar i
   | .other => .unobserved
 
+/-- 結果の型が data なら、その data の名前と消した型引数（署名の `resultData`）。ほかの型は `none`。 -/
+def ErasedTy.reflectResultData : ErasedTy → Option (DataName × ErasedTyList)
+  | .data d as => some (d, as)
+  | _ => none
+
 /-- 型の sort の位置は、篩を消した型の sort の位置と等しい。 -/
 theorem ErasedTy.reflectSlot_erase : (a : Ty) → a.erase.reflectSlot = a.reflectSlot
   | .refined a _ => by
@@ -207,9 +212,12 @@ private def reflectIntTy : ErasedTy := .sort .integer
 private def reflectConstTerm (t : Term) : Option (Term × ErasedTy) :=
   t.reflectConstSort?.map fun s => (t, .sort s)
 
-/-- 篩を消した型から記号の署名を作る（`resultData` は使わない）。 -/
-def reflectInstSig (args : List ErasedTy) (res : ErasedTy) : SymbolSig :=
-  { arguments := args.map ErasedTy.reflectSlot, result := res.reflectSlot, resultData := none }
+/-- 篩を消した型から記号の署名を作る。`typeArgs` は呼出しに書いた型引数の列（`ts`）の篩を消した型を位置ごとに
+`reflectSlot` で読んだ列で、値の引数や結果の型からは作らない（型引数だけが違う適用を区別する）。`resultData` は
+具体化した結果の型から作る（`ErasedTy.reflectResultData`。型引数の列の写しではない）。 -/
+def reflectInstSig (ts : List ErasedTy) (args : List ErasedTy) (res : ErasedTy) : SymbolSig :=
+  { arguments := args.map ErasedTy.reflectSlot, result := res.reflectSlot, resultData := res.reflectResultData,
+    typeArgs := ts.map ErasedTy.reflectSlot }
 
 /-- `@reflect` の関数 `f` の呼出し。型引数の数が宣言の型パラメータの数と等しく、引数を仮引数の順に並べられ
 （`reflectArgsInOrder`）、各引数の型が、仮引数の型の篩を消して型引数で具体化した型と等しいこと。項の署名と結果の型は
@@ -223,7 +231,7 @@ def ReflectTermEnv.call? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (posi
       (sig.params.mapM fun (a : Ty) => a.erase.inst es).bind fun want =>
       (sig.ret.erase.inst es).bind fun res =>
         if ordered.map Prod.snd == want && ordered.all ReflectValue.Fits then
-          some (some (.app (.defined f) (reflectInstSig want res) (ordered.map Prod.fst)), res)
+          some (some (.app (.defined f) (reflectInstSig es want res) (ordered.map Prod.fst)), res)
         else none
     else none
 
@@ -499,13 +507,19 @@ end
 def Expr.reflectTerm? (E : ReflectTermEnv) (e : Expr) : Option (Term × ErasedTy) :=
   (e.reflectValue? E).bind ReflectValue.observed?
 
+/-- 宣言の型パラメータの数 `n` に対応する型引数の列 `[.tvar 0, …, .tvar (n-1)]`。`ErasedTy.inst` が `.tvar i` を
+呼出しの `i` 番目の型引数で読むのと同じ順である。 -/
+def reflectDeclTypeArgs (n : Nat) : List SortSlot := (List.range n).map SortSlot.tvar
+
 /-- `decreases` の式から呼ぶ、`@reflect` の関数の記号の署名（宣言の署名。引数と結果の sort の位置で、型変数の位置は
 `tvar i`）。定義の表の記号の署名はこれで、呼出しの項の署名はこれを一つの型の代入で具体化したものである。
-data の結果の情報（`resultData`）は使わない。 -/
+`typeArgs` は宣言の型パラメータの番号の列（`reflectDeclTypeArgs`）、`resultData` は結果の型が data のときの data の
+名前と消した型引数（型変数を含みうる）である。 -/
 def Program.reflectSymbolSig (p : Program) (f : FunName) : Option SymbolSig :=
   match p.defs f with
   | some d => if p.isReflectFun f then
-      some { arguments := d.params.map Ty.reflectSlot, result := d.ret.reflectSlot, resultData := none }
+      some { arguments := d.params.map Ty.reflectSlot, result := d.ret.reflectSlot,
+             resultData := d.ret.erase.reflectResultData, typeArgs := reflectDeclTypeArgs d.tparams.length }
     else none
   | none => none
 
@@ -852,7 +866,7 @@ private def gTerm (e : Expr) : Option Term := poly.reflectDecreasesTerm? polyG e
 -- 項の署名は呼出しの型引数で具体化した署名で、項の sort は整数（引数 `n` は番号 2）。
 #guard match gTerm (callT [int] (.local 2)) with
   | some t@(.app (.defined "idT") { arguments := [.fixed .integer], result := .fixed .integer, resultData := none,
-                                      typeArgs := [] }
+                                      typeArgs := [.fixed .integer] }
       [some (.var 2)]) => CheckFormation.termSortCheck? (polyG.params.reverse.map some) t == some .integer
   | _ => false
 -- 型引数の余り・不足は項にしない。

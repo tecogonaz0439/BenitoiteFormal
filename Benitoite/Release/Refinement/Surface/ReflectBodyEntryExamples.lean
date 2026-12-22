@@ -531,6 +531,12 @@ private def matchesWith (pat : String) : Def := rdecl "t" str bool (ret bool
         .boolean false⟩] => true
   | _ => false)
 #guard reflect_entry% "matches digits accepted" (accepted (one1 (matchesWith "[0-9]+")))
+-- `"[0-9]+"` の二つの節の適用の署名も、標準の `regexMatchSig` である。
+#guard reflect_entry% "matches digits signature" (match clausesOf (one1 (matchesWith "[0-9]+")) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexMatch) s1 _) _, _⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexMatch) s2 _) _), _⟩] =>
+      s1 == regexMatchSig && s2 == regexMatchSig
+  | _ => false)
 
 /-! ## 要素が data のリストの末尾の要素
 
@@ -566,6 +572,38 @@ private def unbox : Def :=
   match CheckAccept.checkProgramAccepted (input (one1 unbox)) accept (source (one1 unbox)) with
   | .error (.typing e) => e == CheckAccept.reflectDeclarationsError
   | _ => false)
+
+/-! ## 多相の関数の署名
+
+`idT<A>(x: A) -> A` の `return x`、`mkBox<A>(x: A) -> Box[A]` の `return Box<A>(x)`、`useId(n: Integer)` の
+`return idT<Integer>(n)`、`useBox(n: Integer) -> Box[Integer]` の `return mkBox<Integer>(n)`。定義の表の宣言の署名は
+型パラメータの番号の列と、結果の data の型変数を持ち、節の中の適用の署名は具体化した型引数と結果の data を持つ。 -/
+
+private def polyIdT : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := .tvar 0,
+    eff := Eff.empty, reflect := some {}, body := ret (.tvar 0) (.local 0) }
+private def polyMkBox : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := .data "Box" [.tvar 0],
+    eff := Eff.empty, reflect := some {}, body := ret (.data "Box" [.tvar 0]) (.conCall "Box" [.tvar 0] (one (.local 0))) }
+private def polyUseId : Def := rdecl "n" int int (ret int (.call (.funName "idT" [int] []) [some "x"] [0] (one (.local 0))))
+private def polyUseBox : Def := rdecl "n" int (.data "Box" [int])
+  (ret (.data "Box" [int]) (.call (.funName "mkBox" [int] []) [some "x"] [0] (one (.local 0))))
+private def polyDefs : List (String × Def) :=
+  [("idT", polyIdT), ("mkBox", polyMkBox), ("useId", polyUseId), ("useBox", polyUseBox)]
+
+#guard reflect_entry% "poly accepted" (accepted polyDefs)
+#guard reflect_entry% "poly declaration signatures" (match rowOf polyDefs "idT", rowOf polyDefs "mkBox" with
+  | some r1, some r2 =>
+    r1.sig == { arguments := [.tvar 0], result := .tvar 0, resultData := none, typeArgs := [.tvar 0] } &&
+    r2.sig == { arguments := [.tvar 0], result := .fixed .data, resultData := some ("Box", .cons (.tvar 0) .nil),
+                typeArgs := [.tvar 0] }
+  | _, _ => false)
+#guard reflect_entry% "poly clause signatures" (match clausesOf polyDefs "useId", clausesOf polyDefs "useBox" with
+  | some [⟨.truth, .app (.defined "idT") s1 [some (.var 0)]⟩], some [⟨.truth, .app (.defined "mkBox") s2 [some (.var 0)]⟩] =>
+    s1 == { arguments := [.fixed .integer], result := .fixed .integer, resultData := none, typeArgs := [.fixed .integer] } &&
+    s2 == { arguments := [.fixed .integer], result := .fixed .data, resultData := some ("Box", .cons (.sort .integer) .nil),
+            typeArgs := [.fixed .integer] }
+  | _, _ => false)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples

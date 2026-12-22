@@ -404,6 +404,11 @@ private def acceptedEntry (i : Input) : Except String (Except CheckAccept.EntryE
 
 #guard [environment true, environment false, ordinary true, ordinary false, validRange].all fun i =>
   match acceptedEntry i with | .ok (.ok ()) => true | _ => false
+-- 交換から準備したプログラムは `@reflect` の関数の名前を持たず（`reflectNames` は空）、`@reflect` の定義の表も空である。
+#guard [environment true, environment false, ordinary true, ordinary false, validRange, wrongRange].all fun i =>
+  match preparedEntry i with
+  | .ok p => p.materials.program.reflectNames.isEmpty && (p.materials.program.reflectDefs p.input).isEmpty
+  | .error _ => false
 
 #guard match acceptedEntry wrongRange with
   | .ok (.error (.typing e)) => e.kind == .rejected
