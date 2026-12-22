@@ -4,7 +4,9 @@ import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 
 宣言の署名（`Program.reflectSymbolSig`）と、具体化した適用の署名（`ReflectTermEnv.call?` が `reflectInstSig` で作る）の
 `typeArgs`・`arguments`・`result`・`resultData` を直に照らす。`typeArgs` は宣言では型パラメータの番号の列、適用では
-呼出しに書いた型引数の列であり、値の引数や結果の sort からは作らない。`resultData` は結果の型から作る。生成した適用の
+呼出しに書いた型引数を位置ごとに `SortSlot` に写した列であり、値の引数や結果の sort からは作らない（値の引数と結果の
+sort が同じでも、型引数の `SortSlot` の列が違う適用は区別できる。`Box<Integer>` と `Box<Boolean>` はともに
+`.fixed .data` で区別しない）。`resultData` は結果の型から作る。生成した適用の
 署名は、型引数の列だけで値を変える小さなモデルで、割当の下の解決（`SymbolSig.resolvedTypeArgs`）と項の意味
 （`Term.interpret`）まで通す。 -/
 namespace Benitoite.Release.Refinement.Surface.ReflectSignatureExamples
@@ -42,7 +44,7 @@ private def mkBox : Def := fdef 1 true ["x"] [.tvar 0] (boxTy (.tvar 0))
 private def make : Def := fdef 2 true ["a", "b"] [.tvar 0, .tvar 1] (p2Ty (.tvar 1) (.tvar 0))
 /-- `wrapList<A>(x: A) -> Box<List<A>>`。 -/
 private def wrapList : Def := fdef 1 true ["x"] [.tvar 0] (boxTy (.list (.tvar 0)))
-/-- 呼ぶ側 `cI(n: Integer, flag: Boolean, xs: List<Integer>, bs: List<Boolean>, h: (Integer) -> Integer,
+/-- 呼ぶ側 `cI(n: Integer, flag: Boolean, xs: List<Integer>, bs: List<Boolean>, h: () -> Integer,
 bx: Box<Integer>)`。局所の番号は `bx` が 0、`h` が 1、`bs` が 2、`xs` が 3、`flag` が 4、`n` が 5。 -/
 private def cI : Def := fdef 0 false ["n", "flag", "xs", "bs", "h", "bx"] [int, bool, .list int, .list bool, fnTy, boxTy int] int
 /-- 呼ぶ側 `cAB<A, B>(a: A, b: B, n: Integer)`。局所の番号は `n` が 0、`b` が 1、`a` が 2。 -/

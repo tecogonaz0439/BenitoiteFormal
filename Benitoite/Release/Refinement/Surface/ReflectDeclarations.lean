@@ -213,8 +213,9 @@ private def reflectConstTerm (t : Term) : Option (Term × ErasedTy) :=
   t.reflectConstSort?.map fun s => (t, .sort s)
 
 /-- 篩を消した型から記号の署名を作る。`typeArgs` は呼出しに書いた型引数の列（`ts`）の篩を消した型を位置ごとに
-`reflectSlot` で読んだ列で、値の引数や結果の型からは作らない（型引数だけが違う適用を区別する）。`resultData` は
-具体化した結果の型から作る（`ErasedTy.reflectResultData`。型引数の列の写しではない）。 -/
+`reflectSlot` で読んだ列（型引数の sort の列）で、値の引数や結果の型からは作らない（値の引数と結果の sort が同じでも、
+型引数の `SortSlot` の列が違う適用は区別できる）。`resultData` は具体化した結果の型から作る
+（`ErasedTy.reflectResultData`。型引数の列の写しではない）。 -/
 def reflectInstSig (ts : List ErasedTy) (args : List ErasedTy) (res : ErasedTy) : SymbolSig :=
   { arguments := args.map ErasedTy.reflectSlot, result := res.reflectSlot, resultData := res.reflectResultData,
     typeArgs := ts.map ErasedTy.reflectSlot }
