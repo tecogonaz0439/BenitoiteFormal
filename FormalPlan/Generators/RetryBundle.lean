@@ -36,7 +36,14 @@ private def bundleExpectedCounts (bundle : Nat) : Option Nat :=
   | 4 => some 0
   | _ => none
 
+/-- The comparison limit every row of a bundle query is first answered with. -/
+private def initialLimit : Nat := 40960
+
 private def searchLimit : Nat := 250000
+
+/-- The reason of a response that stopped at its comparison limit; only
+    such rows are searched again. -/
+private def stepsExhausted : String := "comparisonStepsExhausted"
 
 /-- Extract only `checkCertificate` phase actions and renumber created/destroyed tickets locally. -/
 def checkActions (actions : Array Json) : Except String (Array Json) := do
@@ -119,13 +126,20 @@ structure RetryRun where
 
 /-- Answer the bundle query with `solver`, search the stopped priority-0 rows
     again at `searchLimit`, and attach the certificate check traces as
-    `boundedCheck`. `expectedStops` is the number of such rows the bundle
-    must have; the solver is called a second time even when it is zero. -/
+    `boundedCheck`. Every row of the query must carry the initial limit, and
+    every stopped priority-0 row must have stopped at that limit
+    (`comparisonStepsExhausted`); a priority-0 row stopped for another
+    reason fails the run. `expectedStops` is the number of rows searched
+    again; the solver is called a second time even when it is zero. -/
 def runRetryBundleWith (expectedStops : Nat) (solver queryFile outputFile : System.FilePath) :
     IO RetryRun := do
   let query ← readFileStrict queryFile
   let queryRows ← IO.ofExcept (reqArr query "queryRows" "query")
   let (qOrder, qByKey) ← IO.ofExcept (indexRetryRows queryRows)
+  for i in [:queryRows.size] do
+    let lim ← IO.ofExcept (reqNat queryRows[i]! "comparisonLimit" "queryRow")
+    if lim != initialLimit then
+      throw (IO.userError s!"unexpected initial comparisonLimit {lim} for {qOrder[i]!} (expected {initialLimit})")
   let solve (qPath : System.FilePath) : IO (Array Json) := do
     let r ← runSimple { cmd := solver.toString, args := #[qPath.toString] }
     if r.exitCode != 0 then throw (IO.userError s!"solver failed (exit {r.exitCode}): {r.stderr}")
@@ -151,9 +165,9 @@ def runRetryBundleWith (expectedStops : Nat) (solver queryFile outputFile : Syst
     if prio == 0 then priorityZero := priorityZero + 1
     let status ← IO.ofExcept (reqStr orow "status" "responseRow")
     if prio == 0 && status == "stopped" then
-      let origLim ← IO.ofExcept (reqNat qr "comparisonLimit" "queryRow")
-      if origLim != 40960 then
-        throw (IO.userError s!"unexpected original comparisonLimit: {origLim}")
+      let reason ← IO.ofExcept (reqStr orow "reason" "stopped responseRow")
+      if reason != stepsExhausted then
+        throw (IO.userError s!"unexpected stop reason {reason} for {k} (expected {stepsExhausted})")
       selected := selected.push (i, k, withLimit qr searchLimit)
   if selected.size != expectedStops then
     throw (IO.userError s!"expected {expectedStops} stops, got {selected.size}")
@@ -173,7 +187,7 @@ def runRetryBundleWith (expectedStops : Nat) (solver queryFile outputFile : Syst
     for j in [:selected.size] do
       let (origIdx, k, srow) := selected[j]!
       -- The retried query differs from the original only in its limit.
-      if canonical (withLimit srow 40960) != canonical (queryRows[origIdx]!) then
+      if canonical (withLimit srow initialLimit) != canonical (queryRows[origIdx]!) then
         throw (IO.userError s!"retried query differs from the original beyond comparisonLimit for {k}")
       let rrow := rByKey[k]!
       let sCand ← IO.ofExcept (reqField srow "candidate" "selected")
@@ -298,10 +312,9 @@ private def runLeanStep (lake : String) (args : Array String) (produced : System
 
 /-- The real retry of bundle `bundle`: collect the queries, answer and search
     again with the processor's bundle solver, recheck the fixed certificates
-    in Lean, and compare the stopped rows with the archive. Any failed step
-    ends the run with exit 1 before the later steps; no earlier output is
-    read. -/
-def runRetryBundleReal (bundle : Nat) (solver : System.FilePath) (lake : String)
+    in Lean, and compare the stopped rows with the archive. A failed step
+    ends the run before the later steps; no earlier output is read. -/
+private def runRetryBundleRealSteps (bundle : Nat) (solver : System.FilePath) (lake : String)
     (sandbox out : System.FilePath) : IO UInt32 := do
   let fail (msg : String) : IO UInt32 := do
     IO.eprintln s!"retry-bundle: bundle {bundle}: {msg}"
@@ -358,7 +371,7 @@ def runRetryBundleReal (bundle : Nat) (solver : System.FilePath) (lake : String)
     ("bundle", toJson bundle),
     ("queryRows", toJson run.queryRows),
     ("priorityZero", toJson run.priorityZero),
-    ("comparisonLimit", toJson (40960 : Nat)),
+    ("comparisonLimit", toJson initialLimit),
     ("searchLimit", toJson searchLimit),
     ("stops", Json.arr run.stops),
     ("stopKeys", toJson actual),
@@ -374,6 +387,17 @@ def runRetryBundleReal (bundle : Nat) (solver : System.FilePath) (lake : String)
   ])
   IO.println s!"retry-bundle: bundle {bundle}: {run.queryRows} queries, {run.stops.size} stops searched again, {fixed} fixed certificates rechecked"
   return 0
+
+/-- `runRetryBundleRealSteps` with every failure ending in exit 1: a thrown
+    IO error (Lake that cannot be started, an output that cannot be written)
+    ends the same way as a failed step. -/
+def runRetryBundleReal (bundle : Nat) (solver : System.FilePath) (lake : String)
+    (sandbox out : System.FilePath) : IO UInt32 := do
+  try
+    runRetryBundleRealSteps bundle solver lake sandbox out
+  catch e =>
+    IO.eprintln s!"retry-bundle: bundle {bundle}: {e}"
+    return 1
 
 -- ----------------------------------------------------------------------------
 -- Self-test
@@ -402,6 +426,11 @@ def retrySolverSelfTest : IO (Array Json) := do
     let query := Json.mkObj [("deferred", toJson ["fn:0"]), ("queryRows", Json.arr #[qrow 0 0, qrow 1 1])]
     let qfile := base / "queries.json"
     IO.FS.writeFile qfile (query.compress ++ "\n")
+    -- The row that does not stop carries another initial limit.
+    let otherLimitQuery := query.setObjVal! "queryRows"
+      (Json.arr #[qrow 0 0, (qrow 1 1).setObjVal! "comparisonLimit" (toJson (40959 : Nat))])
+    let otherLimitQfile := base / "queries-other-limit.json"
+    IO.FS.writeFile otherLimitQfile (otherLimitQuery.compress ++ "\n")
     let resp (index prio : Nat) (status : String) (extra : List (String × Json) := []) :=
       Json.mkObj ([("path", toJson [0, 0, 1]), ("index", toJson index), ("priority", toJson prio),
         ("candidate", cand), ("status", toJson status), ("reason", Json.null),
@@ -414,7 +443,9 @@ def retrySolverSelfTest : IO (Array Json) := do
     let destroy := Json.mkObj [("destroy", Json.mkObj [("ticket", Json.arr #[toJson (0 : Nat), toJson "node"])])]
     let acts := (Array.replicate 40958 search) ++ #[check, create, destroy]
     let initialNoStop := #[resp 0 0 "proved", resp 1 1 "unproved"]
-    let initialStop := #[resp 0 0 "stopped", resp 1 1 "unproved"]
+    let stoppedFor (reason : String) := (resp 0 0 "stopped").setObjVal! "reason" (toJson reason)
+    let initialStop := #[stoppedFor "comparisonStepsExhausted", resp 1 1 "unproved"]
+    let initialOtherStop := #[stoppedFor "coefficientRepresentation", resp 1 1 "unproved"]
     let retryRow := (resp 0 0 "proved").setObjVal! "usedOperations" (toJson acts.size)
       |>.setObjVal! "certificate" (toJson "certificate")
       |>.setObjVal! "actions" (Json.arr acts)
@@ -423,6 +454,7 @@ def retrySolverSelfTest : IO (Array Json) := do
       return (base / name).toString
     let initialNoStopF ← file "initial-no-stop.json" (rowsDoc initialNoStop)
     let initialStopF ← file "initial-stop.json" (rowsDoc initialStop)
+    let initialOtherStopF ← file "initial-other-stop.json" (rowsDoc initialOtherStop)
     let retryF ← file "retry.json" (rowsDoc #[retryRow])
     let reversedF ← file "reversed.json" (rowsDoc initialNoStop.reverse)
     let checkedF ← file "checked.json" (rowsDoc #[(resp 0 0 "proved").setObjVal! "boundedCheck" Json.null, resp 1 1 "unproved"])
@@ -458,19 +490,26 @@ def retrySolverSelfTest : IO (Array Json) := do
       throw (IO.userError "retry with one stop attached an unexpected boundedCheck")
     cases := cases.push (Json.mkObj [("name", toJson "stand-in-solver-one-retry"), ("kind", toJson "accept"),
       ("outputLen", toJson r.rows.size), ("reason", Json.null)])
-    let negatives : List (String × System.FilePath × Nat × String) := [
-      ("solver-exits-non-zero", ← script "solver-exit" initialNoStopF 3, 0, "solver failed (exit 3)"),
-      ("solver-output-without-rows", ← script "solver-no-rows" noRowsF, 0, "rows"),
-      ("solver-keys-in-another-order", ← script "solver-reversed" reversedF, 0,
+    -- The last two runs would pass without the initial-limit and stop-reason
+    -- checks: their solvers answer every call, and each expects the stops
+    -- the run would then search again.
+    let negatives : List (String × System.FilePath × System.FilePath × Nat × String) := [
+      ("solver-exits-non-zero", ← script "solver-exit" initialNoStopF 3, qfile, 0, "solver failed (exit 3)"),
+      ("solver-output-without-rows", ← script "solver-no-rows" noRowsF, qfile, 0, "rows"),
+      ("solver-keys-in-another-order", ← script "solver-reversed" reversedF, qfile, 0,
         "differ from the requested keys or order"),
-      ("initial-response-with-bounded-check", ← script "solver-checked" checkedF, 0,
+      ("initial-response-with-bounded-check", ← script "solver-checked" checkedF, qfile, 0,
         "unexpected boundedCheck in the initial response"),
-      ("stop-count-differs", ← script "solver-stop-2" initialStopF, 0, "expected 0 stops, got 1")
+      ("stop-count-differs", ← script "solver-stop-2" initialStopF, qfile, 0, "expected 0 stops, got 1"),
+      ("initial-limit-differs-on-a-row-that-does-not-stop", ← script "solver-other-limit" initialNoStopF,
+        otherLimitQfile, 0, "unexpected initial comparisonLimit 40959"),
+      ("priority-zero-stopped-for-another-reason", ← script "solver-other-stop" initialOtherStopF, qfile, 1,
+        "unexpected stop reason coefficientRepresentation")
     ]
-    for (cname, solver, stops, needle) in negatives do
+    for (cname, solver, cqfile, stops, needle) in negatives do
       let out := base / s!"out-{cname}.json"
       let rejected ← try
-          let _ ← runRetryBundleWith stops solver qfile out
+          let _ ← runRetryBundleWith stops solver cqfile out
           pure none
         catch e => pure (some (toString e))
       match rejected with
@@ -482,6 +521,14 @@ def retrySolverSelfTest : IO (Array Json) := do
           throw (IO.userError s!"{cname}: a rejected retry wrote its output")
       cases := cases.push (Json.mkObj [("name", toJson cname), ("kind", toJson "reject"),
         ("outputLen", toJson (0 : Nat)), ("reason", toJson needle)])
+    -- The real retry ends with exit 1 when an IO operation throws: here its
+    -- output directory would be under a regular file.
+    let realOut := qfile / "real-out"
+    let code ← runRetryBundleReal 1 solverOk "lake" base realOut
+    unless code == 1 do
+      throw (IO.userError s!"real retry with an output under a file exited {code}, expected 1")
+    cases := cases.push (Json.mkObj [("name", toJson "real-retry-output-cannot-be-created"), ("kind", toJson "reject"),
+      ("outputLen", toJson (0 : Nat)), ("reason", toJson "exit 1")])
     return cases
   finally
     if (← base.pathExists) then IO.FS.removeDirAll base

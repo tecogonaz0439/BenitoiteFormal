@@ -279,6 +279,16 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 最終の関係状態では、全課題をその状態で実行する。`run --fresh`、`finalize --final --fresh`、`verify --final --fresh` を使う。保管所の引き継ぎや、別の機械の合格した結果を、その状態での実行の証拠にしない。
 
+よって、最終の全比較は次で走らせる。
+
+```sh
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4 --fresh
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final --fresh
+./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final --fresh
+```
+
+`finalize --fresh` と `verify --fresh` は、その実行のセッションで実行せずに引き継いだ課題がある実行を断る。これらが通った後に、`run-manifest.json` で、`bundle-solver-build`、`standard-bundle-retry-real-1`、`standard-bundle-retry-real-3`、`standard-bundle-retry-real-4`、`named-final` の `status` が `passed`、`cached` が `false` であることを確かめる（Markdown の要約では `Source` が `exec`）。一つ目は処理系の束の solver（`answer_standard_bundle_queries`）を建て、次の三つはその solver で標準の束の照会に答え、比較の上限 40,960 で止まった優先 0 の照会を 250,000 で探し直し、証明書を Lean で再検査する。最後は表層の全ての部分を比較する。保管所から引き継いだ結果は、同じ課題の鍵で前に通ったことを示すだけであり、最終の状態の solver が走ったことを示さない。
+
 全比較の識別の制約は「何を証明し、何を証明しないか」に書く。`prepare` の `desugar-export` は、処理系の追跡ファイルだけを写した一時的な木で走るため、実際の木を使う段と異なり未追跡ファイルは見えない。
 
 確定した二つの実行を比べるには次を使う。

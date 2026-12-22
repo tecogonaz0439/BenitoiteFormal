@@ -279,6 +279,16 @@ The plan JSON is created by `formalPlan plan`; it is not written by hand and thi
 
 In the final relevant state, every task must execute in that state: use `run --fresh`, `finalize --final --fresh`, and `verify --final --fresh`. Do not rely on store reuse, or on another machine's passed results, as evidence of execution in the final relevant state.
 
+The final full comparison therefore runs:
+
+```sh
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4 --fresh
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final --fresh
+./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final --fresh
+```
+
+`finalize --fresh` and `verify --fresh` reject a run in which a task was reused instead of executed in that run's session. After they pass, confirm in `run-manifest.json` that `bundle-solver-build`, `standard-bundle-retry-real-1`, `standard-bundle-retry-real-3`, `standard-bundle-retry-real-4`, and `named-final` have `status` `passed` and `cached` `false` (in the Markdown summary, `Source` is `exec`). The first builds the language implementation's bundle solver (`answer_standard_bundle_queries`); the next three answer the standard bundle queries with that solver, search the priority-0 queries that stopped at the comparison limit 40,960 again at 250,000, and recheck the certificates in Lean; the last compares all surface parts. A result reused from the store shows only that the solver passed with the same task key earlier, not that the solver of the final state ran.
+
 The constraint on full-comparison identification is described in "What is proved and what is not proved". The `desugar-export` step of `prepare` runs on a temporary tree that contains only the tracked files of the language implementation. Untracked files of the language implementation are not visible from this step, but are visible from stages that use the actual language implementation tree.
 
 Compare two finalized runs with:
