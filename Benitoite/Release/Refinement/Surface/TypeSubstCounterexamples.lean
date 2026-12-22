@@ -348,7 +348,7 @@ example : ¬ ηBool.WellSorted (ιBool.substTypeAt 0 [eInt]) [.fixed .integer, .
 
 /-! ## 不変の型引数の data と `.widen` を含む `HasData`
 
-`P` は data の分散を宣言しないので、`Box` の型引数は不変である（`Program.varianceFor` は不変の列）。署名の
+`PC` は data の分散を宣言しないので、`Box` の型引数は不変である（`Program.varianceFor` は不変の列）。署名の
 `resultData` が `Box<tvar 0>` の適用は、型引数 `[Boolean]` で `HasData` を持つ。型変数 0 ↦ Integer を署名に代入すると、
 `.app` の照合は型引数の sort を Integer に限り、`.widen` は不変の型引数の観測の型の正規形を保つので、`.widen` を
 通す証拠を含めて `[Boolean]` の `HasData` は無い。 -/

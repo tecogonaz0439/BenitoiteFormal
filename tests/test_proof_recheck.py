@@ -540,7 +540,7 @@ def check_type_args_rejection(exe, root):
     assert len(rows) == 6
 
     def substitute(left, right, eq="refl", predicate=None):
-        # 述語が束縛の変数 0 を使わないので、左右の項は結論に現れない（設計書 07-04「Properties proved」）。
+        # 述語は束縛の変数 0 を使わないため、左右の項は結論に現れない。
         return tag("substitute", predicate=predicate or rel("le", integer(0), var(1)),
                    left=left, right=right, eq=eq, proof=scalar_proof(), mode="structural")
 
@@ -569,12 +569,15 @@ def check_type_args_rejection(exe, root):
         assert not (certs / "certificates.json").exists() or \
             "typeArgs" not in (certs / "certificates.json").read_text(encoding="utf-8")
 
-    def kept(case, certificates, accepted, header=None, extra=None):
+    def kept(case, certificates, accepted, header=None, extra=None, rows_rejected=False):
         ex, result, _, certs = run(case, certificates, 0 if accepted else 1, header, extra)
         assert ex["reason"] != TYPE_ARGS_ERROR, ex
         if accepted:
             assert result == {"ok": True} and ex["stage"] == "rechecked"
             assert "typeArgs" not in (certs / "certificates.json").read_text(encoding="utf-8")
+        if rows_rejected:
+            # 欄の無い対照は、前と同じく行ごとの不採用で落ちる（文書の全体の誤りではない）。
+            assert ex["rejectedCertificates"] != [], ex
         return ex
 
     nonempty = [{"fixed": {"s": "integer"}}]
@@ -595,7 +598,7 @@ def check_type_args_rejection(exe, root):
     for name, make in [("leaf", lambda a: tag("leaf", value=leaf(a))), ("builtin", builtin)]:
         rejected("type-args-" + name, [make(int_div([]))] * 6)
         rejected("type-args-" + name + "-nonempty", [make(int_div(nonempty))] * 6)
-        kept("type-args-" + name + "-plain", [make(int_div())] * 6, False)
+        kept("type-args-" + name + "-plain", [make(int_div())] * 6, False, rows_rejected=True)
     # 入れ子: 適用の引数の中の適用の署名だけに欄を書く。
     rejected("type-args-nested", [substitute(int_div(receiver=int_div(nonempty)), int_div())] * 6)
     # 4: 六行のうち一行（採らない候補の行）にだけ欄を混ぜても、文書の全体を断る。
@@ -607,10 +610,19 @@ def check_type_args_rejection(exe, root):
     kept("type-args-unread-plain", [plain] * 6, True, extra=dict(note={}))
     rejected("type-args-header", [plain] * 6, header=dict(note={"typeArgs": []}))
     kept("type-args-header-plain", [plain] * 6, True, header=dict(note={}))
-    rejected("type-args-round", mixed, header=dict(round=2),
-             reason="response version, basis, round or query SHA-256 does not match")
+    header_error = "response version, basis, round or query SHA-256 does not match"
+    rejected("type-args-round", mixed, header=dict(round=2), reason=header_error)
+    rejected("type-args-version", mixed, header=dict(version=4), reason=header_error)
+    rejected("type-args-basis", mixed, header=dict(basis=dict(queries["basis"], builtinsSha256="0" * 64)),
+             reason=header_error)
+    rejected("type-args-digest", mixed, header=dict(queriesSha256="0" * 64), reason=header_error)
+    # 頭部が正しく応答の列が読めない文書でも、欄の拒否を応答の列の復号より先に返す。
+    rejected("type-args-bad-responses", [plain] * 6, header=dict(responses="bad", note={"typeArgs": []}))
+    bad = kept("type-args-bad-responses-plain", [plain] * 6, False, header=dict(responses="bad"))
+    assert bad["stage"] == "failed" and bad["rejectedCertificates"] == [], bad
     print("type arguments: whole proof response rejected in substitute, trans, leaf, builtin, "
-          "nested, one of six rows and unread fields; header mismatch reported first", flush=True)
+          "nested, one of six rows and unread fields; header mismatch reported first and the field before "
+          "the response rows", flush=True)
 
 
 def check_batch_stop_boundaries(exe, root):

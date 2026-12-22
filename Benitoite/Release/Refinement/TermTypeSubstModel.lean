@@ -626,6 +626,91 @@ theorem Pred.evalClosed_substTypeAt_tvars {c : Nat} {ts : List ErasedTy}
     have h := SigMapAgrees.substTypeAt_of SymbolModel.empty (c := c) (viewSort_none_of_tvars hts)
     rwa [SymbolModel.empty_substTypeAt_tvars hts] at h) p
 
+/-! ## 空のモデルで読めない位置だけを置く代入と閉じた評価
+
+型変数だけを置く代入の結果は、観測の無い型（`.other`）を置く代入にも広がる。代入先の sort の位置が空のモデルで sort に
+読めない（型変数か `unobserved`）なら、代入は固定の sort の位置を新しく作らず、見方も変えない。 -/
+
+private theorem SortSlot.substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) (i : Nat) :
+    ((SortSlot.tvar i).substTypeAt c ts).resolve SymbolModel.empty = none := by
+  show (ErasedTy.typeEnvAt c ts i).reflectSlot.resolve SymbolModel.empty = none
+  unfold ErasedTy.typeEnvAt
+  split
+  · rfl
+  · split
+    · rename_i hlt
+      rw [ErasedTy.reflectSlot_shiftTypes, List.getElem?_eq_getElem hlt, Option.getD_some]
+      have hj := hts _ (List.getElem_mem hlt)
+      revert hj
+      generalize (ts[i - c]'hlt).reflectSlot = r
+      intro hj
+      cases r with
+      | fixed _ => simp [SortSlot.resolve] at hj
+      | tvar _ => rfl
+      | unobserved => rfl
+    · rfl
+
+private theorem SortSlot.substTypeAt_unresolved_fixed {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) (r : SortSlot) (s : «Sort») :
+    r.substTypeAt c ts = .fixed s ↔ r = .fixed s := by
+  cases r with
+  | fixed _ => exact Iff.rfl
+  | unobserved => exact Iff.rfl
+  | tvar i =>
+    have h := SortSlot.substTypeAt_unresolved hts (c := c) i
+    constructor
+    · intro he
+      rw [he] at h
+      simp [SortSlot.resolve] at h
+    · intro he
+      cases he
+
+private theorem viewSort_none_of_unresolved {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) :
+    ∀ e ∈ ts, e.reflectSlot.viewSort = none := fun e he => by
+  have h := hts e he
+  revert h
+  generalize e.reflectSlot = r
+  intro h
+  cases r with
+  | fixed _ => simp [SortSlot.resolve] at h
+  | tvar _ => rfl
+  | unobserved => rfl
+
+/-- 空のモデルで読めない位置だけを置く代入は、部分の観測と形を変えない。 -/
+theorem SigMapObserves.substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) :
+    SigMapObserves (SymbolSig.substTypeAt c ts) where
+  view := (SigMapAgrees.substTypeAt_of SymbolModel.empty (viewSort_none_of_unresolved hts)).view
+  result sig s := SortSlot.substTypeAt_unresolved_fixed hts sig.result s
+
+private theorem SymbolModel.empty_substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) :
+    SymbolModel.empty.substTypeAt c ts = SymbolModel.empty := by
+  unfold SymbolModel.substTypeAt
+  congr 1
+  funext i
+  exact SortSlot.substTypeAt_unresolved hts (c := c) i
+
+theorem Term.observe_substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none)
+    (η : ObservationEnvModel) (t : Term) : (t.substTypeAt c ts).observe η = t.observe η :=
+  Term.observe_mapSigs (SigMapObserves.substTypeAt_unresolved hts) η t
+
+theorem Pred.evalClosed_substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) (p : Pred) :
+    (p.substTypeAt c ts).evalClosed = p.evalClosed :=
+  Pred.evalClosed_mapSigs (SigMapObserves.substTypeAt_unresolved hts) (by
+    have h := SigMapAgrees.substTypeAt_of SymbolModel.empty (c := c) (viewSort_none_of_unresolved hts)
+    rwa [SymbolModel.empty_substTypeAt_unresolved hts] at h) p
+
+/-- 閉じた評価の成功（`Entails.closed` の前提の形）は、空のモデルで読めない位置だけを置く代入の後も成り立つ。 -/
+theorem Pred.evalClosed_true_substTypeAt_unresolved {c : Nat} {ts : List ErasedTy}
+    (hts : ∀ e ∈ ts, e.reflectSlot.resolve SymbolModel.empty = none) {p : Pred} (h : p.evalClosed = some true) :
+    (p.substTypeAt c ts).evalClosed = some true := by
+  rw [Pred.evalClosed_substTypeAt_unresolved hts, h]
+
 /-! ## 型変数の位置に合う項の sort -/
 
 /-- 型変数 `k` の位置に合う項（同じ型変数の位置の変数か、結果が型変数 `k` の記号の適用。`Term.SlotIn`）は、
