@@ -57,6 +57,7 @@ elab "reflect_entry% " label:str "(" e:term ")" : term => do
 private def int : Ty := .base .integer
 private def bool : Ty := .base .boolean
 private def unit : Ty := .base .unit
+private def str : Ty := .base .string
 private def ints : Ty := .list int
 private def lit (n : Nat) (h : n ≤ 9223372036854775807 := by decide) : Expr := .literal (.integer ⟨n, h⟩)
 private def one (e : Expr) : Exprs := .cons e .nil
@@ -73,25 +74,27 @@ private def standardDecl (name : String) : Option FunDecl := do
 
 /-! ## 利用者の data
 
-`Pair(Integer, Boolean)`、`PI(Integer, Integer)`、`Box<A>(A)`、record `R(v: Integer)`、`Sh` の構成子 `Sh.A`・`Sh.B`
-（判定の関数 `Sh.isA`）。 -/
+`Pair(Integer, Boolean)`、`PI(Integer, Integer)`、`Box<A>(A)`、record `R(v: Integer)`・`R2(v: Integer, flag: Boolean)`・
+`RS(name: String)`（欄の参照の関数 `v`・`name`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
 
 private def userCons : ConName → Option ConDecl := fun c =>
   if c = "Pair" then some ⟨"Pair", 0, [int, bool]⟩
   else if c = "PI" then some ⟨"PI", 0, [int, int]⟩
   else if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩
   else if c = "R" then some ⟨"R", 0, [int]⟩
+  else if c = "R2" then some ⟨"R2", 0, [int, bool]⟩
+  else if c = "RS" then some ⟨"RS", 0, [str]⟩
   else if c = "Sh.A" then some ⟨"Sh", 0, []⟩
   else if c = "Sh.B" then some ⟨"Sh", 0, []⟩
   else none
 private def userCtors : DataName → List ConName := fun d =>
   if d = "Pair" then ["Pair"] else if d = "PI" then ["PI"] else if d = "Box" then ["Box"] else if d = "R" then ["R"]
-  else if d = "Sh" then ["Sh.A", "Sh.B"] else []
+  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "Sh" then ["Sh.A", "Sh.B"] else []
 private def userInfo : DataName → Option DataVarianceDecl := fun d =>
   if d = "Box" then some ⟨1, [.covariant], [], []⟩
-  else if d = "Pair" || d = "PI" || d = "R" || d = "Sh" then some ⟨0, [], [], []⟩ else none
-private def userData : List DataName := ["Pair", "PI", "Box", "R", "Sh"]
-private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "Sh.A", "Sh.B"]
+  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "Sh" then some ⟨0, [], [], []⟩ else none
+private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "Sh"]
+private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "Sh.A", "Sh.B"]
 
 private def lookup (defs : List (String × Def)) (f : FunName) : Option Def := (defs.find? (·.1 == f)).map (·.2)
 
@@ -99,9 +102,10 @@ private def source (defs : List (String × Def)) : Program :=
   { ({} : Materials).program with
     defs := lookup defs
     cons := fun c => (userCons c).or ((StandardModel.program []).cons c)
-    conFields := fun c => if c = "R" then some ["v"] else none
+    conFields := fun c => if c = "R" then some ["v"] else if c = "R2" then some ["v", "flag"]
+      else if c = "RS" then some ["name"] else none
     records := fun c => if c = "R" then some ⟨"R", 0, [("v", int)]⟩ else none
-    accessors := fun f => if f = "v" then some ("R", 0) else none
+    accessors := fun f => if f = "v" then some ("R", 0) else if f = "name" then some ("RS", 0) else none
     testers := fun f => if f = "Sh.isA" then some "Sh.A" else none
     dataConstructors := fun name => match userCtors name with
       | [] => (StandardModel.constructors.filter (fun e => e.2.data == name)).map Prod.fst
@@ -113,12 +117,15 @@ private def testerDecl : FunDecl :=
   { tparams := [], neffs := 0, names := ["value"], params := [.data "Sh" []], ret := bool, eff := Eff.empty }
 private def accessorDecl : FunDecl :=
   { tparams := [], neffs := 0, names := ["value"], params := [.data "R" []], ret := int, eff := Eff.empty }
+private def nameDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "RS" []], ret := str, eff := Eff.empty }
 
 private def input (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) :
     Check.Input where
   D := { (source defs).declarations with
     funs := fun name => ((source defs).declarations.funs name).or
-      (if name = "Sh.isA" then some testerDecl else if name = "v" then some accessorDecl else standardDecl name) }
+      (if name = "Sh.isA" then some testerDecl else if name = "v" then some accessorDecl
+        else if name = "name" then some nameDecl else standardDecl name) }
   builtinSource := .standard (StandardModel.program [])
   satDec := fun _ _ parameter => !parameter.equality && !parameter.key
   admitsDec := fun name _ ts => (name == "%Integer.lessOrEqual.refined" && ts.isEmpty) ||
@@ -197,9 +204,14 @@ private def withLocal (d : Def) : List (String × Def) := [("fLocal", bLocal), (
 #guard reflect_entry% "bElseIf" (accepted (one1 bElseIf) && (rowOf (one1 bElseIf) "f").isSome)
 #guard reflect_entry% "bOr" (accepted (one1 bOr) && (rowOf (one1 bOr) "f").isSome)
 #guard reflect_entry% "bNot" (accepted (one1 bNot) && (rowOf (one1 bNot) "f").isSome)
-#guard reflect_entry% "bPipe" (accepted (withLocal bPipe) && (rowOf (withLocal bPipe) "f").isSome)
+#guard reflect_entry% "bPipe" (accepted (withLocal bPipe) && match clausesOf (withLocal bPipe) "f" with
+  | some [⟨.truth, .app (.defined "fLocal") _ [some (.var 0)]⟩] => true
+  | _ => false)
 #guard reflect_entry% "bList" (accepted (one1 bList) && (rowOf (one1 bList) "f").isSome)
-#guard reflect_entry% "bCallCond" (accepted (withLocal bCallCond) && (rowOf (withLocal bCallCond) "f").isSome)
+#guard reflect_entry% "bCallCond" (accepted (withLocal bCallCond) && match clausesOf (withLocal bCallCond) "f" with
+  | some [⟨.le (.app (.defined "fLocal") _ [some (.var 0)]) (.integer 0), .integer 0⟩,
+      ⟨.not (.le (.app (.defined "fLocal") _ [some (.var 0)]) (.integer 0)), .integer 1⟩] => true
+  | _ => false)
 
 -- 節の中身: `if`、束縛、`and`、リストの `match`、`List.length`。
 #guard reflect_entry% "bIf" (accepted (one1 bIf) && match clausesOf (one1 bIf) "f" with
@@ -208,6 +220,11 @@ private def withLocal (d : Def) : List (String × Def) := [("fLocal", bLocal), (
 #guard reflect_entry% "bBind" (accepted (one1 bBind) && match clausesOf (one1 bBind) "f" with
   | some [⟨.truth, .var 0⟩] => true
   | _ => false)
+/-- `bind z = n + 1; return z`（束縛した項を読む）。 -/
+private def bBind2 : Def := rdecl "n" int int (.bind .bind int (.binary .add int (.local 0) (lit 1)) (ret int (.local 0)))
+#guard reflect_entry% "bBind2" (accepted (one1 bBind2) && match clausesOf (one1 bBind2) "f" with
+  | some [⟨.truth, .add (.var 0) (.integer 1)⟩] => true
+  | _ => false)
 #guard reflect_entry% "bAnd" (accepted (one1 bAnd) && match clausesOf (one1 bAnd) "f" with
   | some [⟨.and (.le (.integer 0) (.var 0)) (.lt (.var 0) (.integer 9)), .boolean true⟩,
       ⟨.not (.and (.le (.integer 0) (.var 0)) (.lt (.var 0) (.integer 9))), .boolean false⟩] => true
@@ -215,7 +232,7 @@ private def withLocal (d : Def) : List (String × Def) := [("fLocal", bLocal), (
 #guard reflect_entry% "bMatchList" (accepted (one1 bMatchList) && match clausesOf (one1 bMatchList) "f" with
   | some [⟨.eq (.measure .listLength (.var 0)) (.integer 0), .integer 0⟩,
       ⟨.and (.not (.eq (.measure .listLength (.var 0)) (.integer 0))) (.le (.integer 1) (.measure .listLength (.var 0))),
-        .app (.builtin .listAt) _ [some (.var 0), some (.integer 0)]⟩] => true
+        .app (.builtin .listAt) sig [some (.var 0), some (.integer 0)]⟩] => sig == listAtSig .integer
   | _ => false)
 #guard reflect_entry% "bLen" (accepted (one1 bLen) && match clausesOf (one1 bLen) "f" with
   | some [⟨.truth, .measure .listLength (.var 0)⟩] => true
@@ -244,12 +261,45 @@ private def loopChoice : FunName → Option DefaultMeasureChoice := fun _ => som
   match rowOf (one1 loopDef) "f" loopChoice with
   | some { obligations := [{ callee := "f", arguments := [some (.integer 0), some (.var 0)], .. }], .. } => true
   | _ => false)
+-- 行の measure・義務の経路と型引数・節（節と義務は同じ引数の呼出し）。停止の証明書の検査はまだつながないので、実入口は
+-- 受理する。
+#guard reflect_entry% "loop accepted" (accepted (one1 loopDef) loopChoice)
+#guard reflect_entry% "loop row" (match rowOf (one1 loopDef) "f" loopChoice with
+  | some r => match r.measure, r.obligations, r.clauses with
+    | .metric (.var 0), [{ callee := "f", arguments := [some (.integer 0), some (.var 0)], path := [], typeArgs := [] }],
+        [⟨.truth, .app (.defined "f") _ [some (.integer 0), some (.var 0)]⟩] => true
+    | _, _, _ => false
+  | none => false)
 
 /-- `addY(p: PI, y: Integer)` の `return match p with case PI(a, _) => a + y end match`（腕の中で `a` が 0、`y` が 2）。 -/
 private def addY : Def := rdecl2 "p" "y" (.data "PI" []) int int (ret int (.matchE int (.local 1)
   (.cons [⟨.con none "PI" [.var, .wild], [0]⟩] none (.last (.binary .add int (.local 0) (.local 2))) .nil)))
 #guard reflect_entry% "addY" (accepted (one1 addY) && match clausesOf (one1 addY) "f" with
   | some [⟨.constructorIs (.var 1) "PI", .add (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.var 0)⟩] => true
+  | _ => false)
+
+/-- guard から外側の変数を読む腕: `match x with case _ if y < 0 => y case _ => x end match`。 -/
+private def guardOuter : Def := rdecl2 "x" "y" int int int (ret int (.matchE int (.local 1)
+  (.cons [⟨.wild, []⟩] (some (.binary .lt int (.local 1) (lit 0))) (.last (.local 1))
+    (.cons [⟨.wild, []⟩] none (.last (.local 2)) .nil))))
+#guard reflect_entry% "guardOuter" (accepted (one1 guardOuter) && match clausesOf (one1 guardOuter) "f" with
+  | some [⟨.lt (.var 0) (.integer 0), .var 0⟩, ⟨.not (.lt (.var 0) (.integer 0)), .var 1⟩] => true
+  | _ => false)
+/-- 入れ子の `match`: `match x with case _ => match y with case _ => <b> end match end match`（内の腕で `x` が 3、`y` が 2）。 -/
+private def nested (b : Expr) : Def := rdecl2 "x" "y" int int int (ret int (.matchE int (.local 1)
+  (.cons [⟨.wild, []⟩] none (.last (.matchE int (.local 1) (.cons [⟨.wild, []⟩] none (.last b) .nil))) .nil)))
+#guard reflect_entry% "nested x" (accepted (one1 (nested (.local 3))) && match clausesOf (one1 (nested (.local 3))) "f" with
+  | some [⟨.truth, .var 1⟩] => true
+  | _ => false)
+#guard reflect_entry% "nested y" (match clausesOf (one1 (nested (.local 2))) "f" with
+  | some [⟨.truth, .var 0⟩] => true
+  | _ => false)
+/-- 腕の中の束縛: `match x with case _ => bind z = y + 1; z + x end match`。 -/
+private def bindArm : Def := rdecl2 "x" "y" int int int (ret int (.matchE int (.local 1)
+  (.cons [⟨.wild, []⟩] none
+    (.bind .bind int (.binary .add int (.local 1) (lit 1)) (.last (.binary .add int (.local 0) (.local 3)))) .nil)))
+#guard reflect_entry% "bindArm" (accepted (one1 bindArm) && match clausesOf (one1 bindArm) "f" with
+  | some [⟨.truth, .add (.add (.var 0) (.integer 1)) (.var 1)⟩] => true
   | _ => false)
 
 /-! ## 変数を束縛する複数の選択肢 -/
@@ -301,6 +351,102 @@ private def isADef : Def := rdecl "s" (.data "Sh" []) bool
 private def ifOnlyDef : Def := rdecl "n" int unit (.last (.ifOnly (.binary .le int (.local 0) (lit 0)) (.last .unit)))
 #guard reflect_entry% "ifOnly" (accepted (one1 ifOnlyDef) && match clausesOf (one1 ifOnlyDef) "f" with
   | some [⟨.le (.var 0) (.integer 0), .unitValue⟩, ⟨.not (.le (.var 0) (.integer 0)), .unitValue⟩] => true
+  | _ => false)
+
+/-- `reset2(r: R2) -> R2` の、欄が二つの record の `v` だけを 0 に替えた更新（書かない欄 `flag` は元の値の欄の参照）。 -/
+private def resetR2 : Def := rdecl "r" (.data "R2" []) (.data "R2" [])
+  (ret (.data "R2" []) (.recordUpdate "R2" [] 2 [0] (.local 0) (one (lit 0))))
+#guard reflect_entry% "resetR2" (accepted (one1 resetR2) && match clausesOf (one1 resetR2) "f" with
+  | some [⟨.truth, .dataValue "R2" [some (.integer 0), some (.field ⟨"R2", "R2", 1, .boolean⟩ (.var 0))]⟩] => true
+  | _ => false)
+
+/-! ## 整数の等号と guard 付きの選択肢 -/
+
+/-- `return x = 0`。 -/
+private def eqRet : Def := rdecl "x" int bool (ret bool (.binary .eq int (.local 0) (lit 0)))
+#guard reflect_entry% "eqRet" (accepted (one1 eqRet) && match clausesOf (one1 eqRet) "f" with
+  | some [⟨.eq (.var 0) (.integer 0), .boolean true⟩, ⟨.not (.eq (.var 0) (.integer 0)), .boolean false⟩] => true
+  | _ => false)
+/-- `case PI(0, x) if x = 0 => 10 case _ => 20`。 -/
+private def guardOne : Def := rdecl "p" (.data "PI" []) int (ret int (.matchE int (.local 0)
+  (.cons [⟨.con none "PI" [.integer ⟨0, by decide⟩, .var], [0]⟩]
+    (some (.binary .eq int (.local 0) (lit 0))) (.last (lit 10))
+    (.cons [⟨.wild, []⟩] none (.last (lit 20)) .nil))))
+#guard reflect_entry% "guardOne" (accepted (one1 guardOne) && match clausesOf (one1 guardOne) "f" with
+  | some [⟨.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+          (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0)), .integer 10⟩,
+      ⟨.not (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+          (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0))), .integer 20⟩] => true
+  | _ => false)
+/-- `case PI(0, x) | PI(x, 1) if x = 0 => 10 case _ => 20`。二つ目の選択肢の条件は一つ目が照合しないことを含むので、
+`PI(0, 1)` は一つ目の選択肢で照合し、guard（`1 = 0`）が偽で次の腕の 20 になる。 -/
+private def guardedAlts : Def := rdecl "p" (.data "PI" []) int (ret int (.matchE int (.local 0)
+  (.cons [⟨.con none "PI" [.integer ⟨0, by decide⟩, .var], [0]⟩, ⟨.con none "PI" [.var, .integer ⟨1, by decide⟩], [0]⟩]
+    (some (.binary .eq int (.local 0) (lit 0))) (.last (lit 10))
+    (.cons [⟨.wild, []⟩] none (.last (lit 20)) .nil))))
+#guard reflect_entry% "guardedAlts" (accepted (one1 guardedAlts) && match clausesOf (one1 guardedAlts) "f" with
+  | some [⟨.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+          (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0)), .integer 10⟩,
+      ⟨.and (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 1)))
+            (.not (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))))
+          (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)), .integer 10⟩,
+      ⟨.not (.or
+          (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))
+            (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 0)))
+          (.and (.and (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 0)) (.integer 1)))
+              (.not (.and (.constructorIs (.var 0) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))))
+            (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 0)) (.integer 0)))), .integer 20⟩] => true
+  | _ => false)
+
+/-- guard 付きの選択肢の停止の義務。`f(p: PI, y: Integer)` の
+`case PI(0, x) | PI(x, 1) if f(p: PI(0, 0), y: x) <= 0 => f(p: PI(1, 1), y: x) case _ => f(p: PI(2, 2), y: y)`
+（一つ目の腕の中で `x` が 0、照合する値が 1、`y` が 2。二つ目の腕の中で `y` が 1）。義務は選択肢ごとに guard の呼出し（経路 Sᵢ）と本体の呼出し（経路
+Sᵢ ∧ Gᵢ）、最後に次の腕の呼出し（経路 ¬⋁(Sᵢ ∧ Gᵢ)。前の腕の束縛を読まない）。 -/
+private def piOf (a b : Nat) (ha : a ≤ 9223372036854775807 := by decide) (hb : b ≤ 9223372036854775807 := by decide) : Expr :=
+  .conCall "PI" [] (.cons (lit a ha) (one (lit b hb)))
+private def fCall (p y : Expr) : Expr := .call (.funName "f" [] []) [some "p", some "y"] [0, 1] (.cons p (one y))
+private def guardAltObl : Def := rdecl2 "p" "y" (.data "PI" []) int int (ret int (.matchE int (.local 1)
+  (.cons [⟨.con none "PI" [.integer ⟨0, by decide⟩, .var], [0]⟩, ⟨.con none "PI" [.var, .integer ⟨1, by decide⟩], [0]⟩]
+    (some (.binary .le int (fCall (piOf 0 0) (.local 0)) (lit 0))) (.last (fCall (piOf 1 1) (.local 0)))
+    (.cons [⟨.wild, []⟩] none (.last (fCall (piOf 2 2) (.local 1))) .nil))))
+#guard reflect_entry% "guardAltObl" (typed (one1 guardAltObl) loopChoice && entryOk (one1 guardAltObl) loopChoice &&
+  match rowOf (one1 guardAltObl) "f" loopChoice with
+  | some { obligations := [
+      { callee := "f", arguments := [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1))], path := [(.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0)))], .. },
+      { callee := "f", arguments := [some (.dataValue "PI" [some (.integer 1), some (.integer 1)]), some (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1))], path := [.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1))]) (.integer 0))], .. },
+      { callee := "f", arguments := [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1))], path := [(.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1)) (.integer 1))) (.not (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0)))))], .. },
+      { callee := "f", arguments := [some (.dataValue "PI" [some (.integer 1), some (.integer 1)]), some (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1))], path := [.and (.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1)) (.integer 1))) (.not (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1))]) (.integer 0))], .. },
+      { callee := "f", arguments := [some (.dataValue "PI" [some (.integer 2), some (.integer 2)]), some (.var 0)],
+        path := [.not (.or (.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1))]) (.integer 0))) (.and (.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1)) (.integer 1))) (.not (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1))]) (.integer 0))))], .. }], .. } => true
+  | _ => false)
+
+/-! ## 文字の範囲の組込み `String.charactersIn` -/
+
+private def charsInOf (target : Expr) : Expr :=
+  .call (.primName "String.charactersIn" [] [] []) [some "text", some "minimum", some "maximum"] [0, 1, 2]
+    (.cons target (.cons (.literal (.character '0')) (one (.literal (.character '9')))))
+/-- `digits(t: String)` の `return String.charactersIn(text: t, minimum: '0', maximum: '9')`（準備で対象の値を直接渡す内部の
+述語の呼出しになる）。 -/
+private def digits : Def := rdecl "t" str bool (ret bool (charsInOf (.local 0)))
+#guard reflect_entry% "digits" (accepted (one1 digits) && match clausesOf (one1 digits) "f" with
+  | some [⟨.charactersIn (.var 0) '0' '9', .boolean true⟩, ⟨.not (.charactersIn (.var 0) '0' '9'), .boolean false⟩] => true
+  | _ => false)
+/-- record の文字列の欄を対象にする `String.charactersIn(text: name(value: r), …)`（準備で欄を対象にする内部の述語の
+呼出しになる）。 -/
+private def digitsField : Def := rdecl "r" (.data "RS" []) bool (ret bool
+  (charsInOf (.call (.funName "name" [] []) [some "value"] [0] (one (.local 0)))))
+#guard reflect_entry% "digitsField" (accepted (one1 digitsField) && match clausesOf (one1 digitsField) "f" with
+  | some [⟨.charactersIn (.field ⟨"RS", "RS", 0, .string⟩ (.var 0)) '0' '9', .boolean true⟩,
+      ⟨.not (.charactersIn (.field ⟨"RS", "RS", 0, .string⟩ (.var 0)) '0' '9'), .boolean false⟩] => true
+  | _ => false)
+/-- 対象が `@reflect` の関数の呼出しで、内部の述語に替わらない形（`ident(t: String) -> String` の `return t`）。 -/
+private def identS : Def := rdecl "t" str str (ret str (.local 0))
+private def digitsCall : Def := rdecl "t" str bool (ret bool
+  (charsInOf (.call (.funName "ident" [] []) [some "t"] [0] (one (.local 0)))))
+#guard reflect_entry% "digitsCall" (accepted [("ident", identS), ("f", digitsCall)] &&
+  match clausesOf [("ident", identS), ("f", digitsCall)] "f" with
+  | some [⟨.charactersIn (.app (.defined "ident") _ [some (.var 0)]) '0' '9', .boolean true⟩,
+      ⟨.not (.charactersIn (.app (.defined "ident") _ [some (.var 0)]) '0' '9'), .boolean false⟩] => true
   | _ => false)
 
 /-! ## 実入口の拒否: 型変数の型の欄の束縛

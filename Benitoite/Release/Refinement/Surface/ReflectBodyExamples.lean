@@ -438,7 +438,7 @@ private def countA : Def :=
   { decl "xs" listA int (ret int (.matchE int (.local 0)
       (.cons [⟨.list [] none [], []⟩] none (.last (lit 0))
         (.cons [⟨.list [.wild] (some .bind) [], [0]⟩] none
-          (.last (.binary .add int (lit 1) (.call (.primName "List.length" [.tvar 0] [] []) [some "list"] [0] (one (.local 0)))))
+          (.last (.binary .add int (lit 1) (.call (.primName "List.length" [.tvar 0] [] []) [some "xs"] [0] (one (.local 0)))))
           .nil)))) with
     tparams := [TypeCtx.valueParam] }
 #guard match bodyOut (progOf [("count", countA)]) "count" (matchGuide listA) with
@@ -491,8 +491,8 @@ private def strBody (e : Expr) : Option ReflectOut := bodyOut (progOf [("d", str
   | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true),
       .boolean true, _), _], .. } => true
   | _ => false
--- `String.isPattern(pattern: t)`。
-#guard match strBody (.call (.primName "String.isPattern" [] [] []) [some "pattern"] [0] (one (.local 0))) with
+-- `String.isPattern(text: t)`。
+#guard match strBody (.call (.primName "String.isPattern" [] [] []) [some "text"] [0] (one (.local 0))) with
   | some { cases := [(.compare .boolean .eq (.app (.builtin .regexPattern) _ [some (.var 0)]) (.boolean true), .boolean true, _), _],
       .. } => true
   | _ => false
@@ -537,7 +537,7 @@ private def valueOf (t : Ty) : Expr := .call (.funName "value" [t] []) [some "va
   | _ => false
 -- `Box[List[Integer]]` の欄を `List.length` に渡す `decreases`。
 private def boxL : Def := decl "b" (.data "Box" [.list int]) int (ret int (lit 0))
-#guard match boxV.reflectDecreasesTerm? boxL (.call (.primName "List.length" [int] [] []) [some "list"] [0] (one (valueOf (.list int)))) with
+#guard match boxV.reflectDecreasesTerm? boxL (.call (.primName "List.length" [int] [] []) [some "xs"] [0] (one (valueOf (.list int)))) with
   | some t => CheckFormation.termSortCheck? (boxL.params.reverse.map some) t == some .integer
   | none => false
 -- 型変数のままの欄は写さない。
@@ -554,7 +554,7 @@ private def widenB (ts : List Ty) : Expr :=
 
 -- 型引数の型変数は呼出し元の型パラメータの範囲にあること。
 private def lenNil (i : Nat) : Expr :=
-  .call (.primName "List.length" [.tvar i] [] []) [some "list"] [0] (one (.list (.tvar i) .nil))
+  .call (.primName "List.length" [.tvar i] [] []) [some "xs"] [0] (one (.list (.tvar i) .nil))
 #guard ((progOf [("wb", wb)]).reflectDecreasesTerm? wb (lenNil 99)).isNone
 #guard match (progOf [("wb", wb)]).reflectDecreasesTerm? { wb with tparams := [TypeCtx.valueParam] } (lenNil 0) with
   | some (.measure .listLength (.listValue [])) => true | _ => false
