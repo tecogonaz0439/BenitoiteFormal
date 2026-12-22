@@ -465,6 +465,7 @@ private def readBuiltinRows (identity : Benitoite.Release.Refinement.StandardSta
     (standardData : List String) (j : Json) : Except String (List BuiltinInput) := do
   let _ ← readHeader identity "builtins" j
   exactFields ["version", "standardTable", "inputs"] j
+  rejectUnexchangedTypeArgs j
   let rows ← (← j.getObjValAs? (List Json) "inputs").mapM fun row => do
     exactFields ["group", "name", "primitives", "effects", "dataDecls"] row
     let primitives ← (← row.getObjValAs? (List Json) "primitives").mapM (readBuiltinRef prims)

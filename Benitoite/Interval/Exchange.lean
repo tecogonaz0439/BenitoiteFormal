@@ -764,6 +764,8 @@ def decodeCorpus (j : Json) : Except String Corpus := do
   let surfaceVersion ← j.getObjValAs? Nat "surfaceVersion"
   if surfaceVersion != embeddedSurfaceVersion then
     throw "unsupported Surface version; regenerate with the current exchange version"
+  -- 記号の署名の型引数の列は交換しない（`Benitoite.Exchange.rejectUnexchangedTypeArgs`）。
+  Benitoite.Exchange.rejectUnexchangedTypeArgs j
   -- 定義の rangeParams の配列長を宣言の深さとして使う。欄の有無と要素の種類は readDefinition で照合する。
   -- 定義の外は深さ 0 から検査し、固定範囲の整形式と正規形も確認する。
   Benitoite.Exchange.validateRanges 0 j

@@ -166,9 +166,10 @@ def Observation.default : «Sort» → Observation
   | .target .host => .targetValue none (.host (.name []))
   | .target .endpoint => .targetValue none (.endpoint ⟨.name [], ⟨0, by decide⟩⟩)
 
-/-- 記号の意味。記号の適用の関数と、型変数の番号から sort への割当の組である。適用の関数は、記号、型引数の sort の列
-（割当の下で読んだもの）、引数の観測の列を受ける。型引数の sort を受けるので、型引数だけが違う多相の記号の適用に
-別の値を与えられる。組込みの論理関数の意味は `LogicBuiltin.eval` で固定し、ここには入れない。 -/
+/-- 記号の意味。記号の適用の関数と、型変数の番号から sort への割当の組である。適用の関数は、記号、割当の下で解決した
+型引数の sort の列、引数の観測の列を受ける。この列が異なる適用には、値の引数の観測が同じでも異なる値を与えられる
+（署名の `typeArgs` の列が構文として違っても、割当の下で解決した列が同じなら同じ列を受ける）。組込みの論理関数の意味は
+`LogicBuiltin.eval` で固定し、ここには入れない。 -/
 structure SymbolModel where
   apply : SymbolRef → List (Option «Sort») → List (Option Observation) → Option Observation
   tvarSort : Nat → Option «Sort»

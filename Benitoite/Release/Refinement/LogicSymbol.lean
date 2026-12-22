@@ -54,7 +54,8 @@ theorem ErasedTyList.toList_ofList (as : List ErasedTy) : (ofList as).toList = a
   | cons a as ih => simp only [ofList, toList, ih]
 
 /-- 署名。引数と結果の sort の列と、結果が data のときだけ data の名前と消した型引数を添える。`typeArgs` は
-多相の記号の適用の型引数の sort の列で、型引数だけが違う適用を区別する。既定は空である。 -/
+多相の記号の適用の型引数を位置ごとに `SortSlot` に写した列である。値の引数と結果の sort が同じでも、この列が異なる
+適用を署名で区別できる。既定は空である。 -/
 structure SymbolSig where
   arguments : List SortSlot
   result : SortSlot
@@ -111,14 +112,15 @@ def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .regexPattern => regexPatternSig
 
 /-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であること、
-`resultData` を持つなら結果が data で整形式であることを確かめる。 -/
+`resultData` を持つなら結果が data で整形式であること、型引数の列（`typeArgs`）が空であることを確かめる。
+ほかの行は署名の全体の等しさで確かめるので、型引数の列が空であることも求める。 -/
 def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
   match b with
   | .intDiv | .intMod => decide (sig = b.signature)
   | .listAt =>
       decide (sig.arguments = [.fixed .list, .fixed .integer]) &&
       ((match sig.result with | .fixed _ => true | _ => false) &&
-        decide sig.WellFormed)
+        decide sig.WellFormed && sig.typeArgs.isEmpty)
   | .listSlice => decide (sig = listSliceSig)
   | .regexMatch => decide (sig = regexMatchSig)
   | .regexPattern => decide (sig = regexPatternSig)

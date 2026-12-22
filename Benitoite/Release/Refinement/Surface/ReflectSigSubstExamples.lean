@@ -56,7 +56,7 @@ private def P : Program where
 private def callE (f : FunName) (ts : List Ty) (args : List Expr) : Expr :=
   .call (.funName f ts []) (args.map fun _ => none) (List.range args.length) (exprs args)
 
-/-- 呼ぶ側 `caller` の引数の文脈で写した呼出しの項の署名（十三回目と同じく生成した項から取り出す）。 -/
+/-- 呼ぶ側 `caller` の引数の文脈で生成した呼出しの項から、記号の署名を取り出す。 -/
 private def sigAt (caller : Def) (e : Expr) : Option SymbolSig :=
   match (e.reflectValue? (P.reflectTermEnv caller)).bind (·.1) with
   | some (.app (.defined _) sig _) => some sig

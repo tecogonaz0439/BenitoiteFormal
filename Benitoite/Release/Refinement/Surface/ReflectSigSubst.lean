@@ -16,6 +16,10 @@ import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 適用の署名（`reflectInstSig`）と等しいこと（`Program.reflectSymbolSig_substTypeAt`）である。宣言の全ての型パラメータを
 具体化する `ErasedTy.inst` と、`c = 0` の一般の代入の関係は、`ErasedTy.substTypeAt_of_inst`（`inst` が成功するとき）と
 `ErasedTy.inst_eq_substTypeAt`（型変数の番号が型引数の数より小さいとき）で示す。
+
+署名の整形式（`SymbolSig.WellFormed`）と型引数の列の長さは、ずらしと代入で保たれる（代入とずらしは、空の型引数の列から
+空でない列を作らない）。空の列の代入は型を変えず、番号 `c` から先を `ts.length` だけずらしてから同じ切れ目で `ts` を
+代入すると元に戻る（`ErasedTy`・`ErasedTyList`、`SortSlot`、`SymbolSig` の順に示す）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -312,6 +316,177 @@ theorem SymbolSig.resolvedTypeArgs_substTypeAt (ι : SymbolModel) (c : Nat) (ts 
   apply List.map_congr_left
   intro s _
   exact SortSlot.resolve_substTypeAt ι c ts s
+
+/-! ## 署名の整形式の保存と、型引数の列の長さ -/
+
+/-- 署名の整形式は、型変数のずらしで保たれる。 -/
+theorem SymbolSig.WellFormed.shiftTypes {sig : SymbolSig} (h : sig.WellFormed) (k c : Nat) :
+    (sig.shiftTypes k c).WellFormed := by
+  obtain ⟨a, r, rd, ta⟩ := sig
+  unfold SymbolSig.WellFormed at h ⊢
+  intro hs
+  cases rd with
+  | none => simp [SymbolSig.shiftTypes] at hs
+  | some p =>
+    have hr : r = .fixed .data := h rfl
+    subst hr
+    rfl
+
+/-- 署名の整形式は、型の代入で保たれる。`resultData` を新しく作るのは、結果が型変数で代入先が data のときだけで、
+そのとき結果の位置は `.fixed .data` になる。 -/
+theorem SymbolSig.WellFormed.substTypeAt {sig : SymbolSig} (h : sig.WellFormed) (c : Nat) (ts : List ErasedTy) :
+    (sig.substTypeAt c ts).WellFormed := by
+  obtain ⟨a, r, rd, ta⟩ := sig
+  unfold SymbolSig.WellFormed at h ⊢
+  intro hs
+  cases rd with
+  | some p =>
+    have hr : r = .fixed .data := h rfl
+    subst hr
+    rfl
+  | none =>
+    cases r with
+    | fixed s => simp [SymbolSig.substTypeAt, SymbolSig.substResultDataAt] at hs
+    | unobserved => simp [SymbolSig.substTypeAt, SymbolSig.substResultDataAt] at hs
+    | tvar i =>
+      simp only [SymbolSig.substTypeAt, SymbolSig.substResultDataAt] at hs ⊢
+      show (ErasedTy.typeEnvAt c ts i).reflectSlot = .fixed .data
+      generalize ErasedTy.typeEnvAt c ts i = e at hs ⊢
+      cases e <;> simp_all [ErasedTy.reflectResultData, ErasedTy.reflectSlot]
+
+/-- 型の代入は型引数の列の長さを変えない（空の列から空でない列を作らない）。 -/
+theorem SymbolSig.substTypeAt_typeArgs_length (c : Nat) (ts : List ErasedTy) (sig : SymbolSig) :
+    (sig.substTypeAt c ts).typeArgs.length = sig.typeArgs.length := by
+  simp [SymbolSig.substTypeAt]
+
+/-- 型変数のずらしは型引数の列の長さを変えない。 -/
+theorem SymbolSig.shiftTypes_typeArgs_length (k c : Nat) (sig : SymbolSig) :
+    (sig.shiftTypes k c).typeArgs.length = sig.typeArgs.length := by
+  simp [SymbolSig.shiftTypes]
+
+/-- 型引数の列が空の署名は、型の代入の後も空の列を持つ。 -/
+theorem SymbolSig.substTypeAt_typeArgs_eq_nil {sig : SymbolSig} (h : sig.typeArgs = []) (c : Nat)
+    (ts : List ErasedTy) : (sig.substTypeAt c ts).typeArgs = [] := by
+  simp [SymbolSig.substTypeAt, h]
+
+/-- 型引数の列が空の署名は、型変数のずらしの後も空の列を持つ。 -/
+theorem SymbolSig.shiftTypes_typeArgs_eq_nil {sig : SymbolSig} (h : sig.typeArgs = []) (k c : Nat) :
+    (sig.shiftTypes k c).typeArgs = [] := by
+  simp [SymbolSig.shiftTypes, h]
+
+/-! ## 空の代入と、ずらしの取消し -/
+
+/-- 空の列の代入が型変数に置く型は、その型変数である。 -/
+theorem ErasedTy.typeEnvAt_nil (c i : Nat) : ErasedTy.typeEnvAt c [] i = .tvar i := by
+  unfold ErasedTy.typeEnvAt
+  by_cases h : i < c <;> simp [h]
+
+/-- 番号 `c` から先を `ts.length` だけずらした型変数に、同じ切れ目から `ts` を代入すると、元の型変数に戻る。 -/
+theorem ErasedTy.typeEnvAt_shift (c : Nat) (ts : List ErasedTy) (i : Nat) :
+    ErasedTy.typeEnvAt c ts (if i < c then i else i + ts.length) = .tvar i := by
+  unfold ErasedTy.typeEnvAt
+  by_cases h : i < c
+  · simp [h]
+  · have h1 : ¬ i + ts.length < c := by omega
+    have h2 : ¬ i + ts.length - c < ts.length := by omega
+    simp [h, h1, h2]
+
+mutual
+  /-- 空の列の代入は、篩を消した型を変えない。 -/
+  theorem ErasedTy.substTypeAt_nil (c : Nat) : (e : ErasedTy) → e.substTypeAt c [] = e
+    | .sort _ => rfl
+    | .data d as => by rw [ErasedTy.substTypeAt, ErasedTyList.substTypeAt_nil c as]
+    | .list a => by rw [ErasedTy.substTypeAt, ErasedTy.substTypeAt_nil c a]
+    | .map a b => by rw [ErasedTy.substTypeAt, ErasedTy.substTypeAt_nil c a, ErasedTy.substTypeAt_nil c b]
+    | .set a => by rw [ErasedTy.substTypeAt, ErasedTy.substTypeAt_nil c a]
+    | .tvar i => by rw [ErasedTy.substTypeAt, ErasedTy.typeEnvAt_nil]
+    | .other => rfl
+  /-- `ErasedTy.substTypeAt_nil` の列の版。 -/
+  theorem ErasedTyList.substTypeAt_nil (c : Nat) :
+      (as : ErasedTyList) → ErasedTyList.substTypeAt c [] as = as
+    | .nil => rfl
+    | .cons a as => by
+        rw [ErasedTyList.substTypeAt, ErasedTy.substTypeAt_nil c a, ErasedTyList.substTypeAt_nil c as]
+end
+
+mutual
+  /-- 番号 `c` から先を `ts.length` だけずらしてから、同じ切れ目から `ts` を代入すると、元の型に戻る。 -/
+  theorem ErasedTy.substTypeAt_shiftTypes (c : Nat) (ts : List ErasedTy) :
+      (e : ErasedTy) → (e.shiftTypes ts.length c).substTypeAt c ts = e
+    | .sort _ => rfl
+    | .data d as => by
+        rw [ErasedTy.shiftTypes, ErasedTy.substTypeAt, ErasedTyList.substTypeAt_shiftTypes c ts as]
+    | .list a => by rw [ErasedTy.shiftTypes, ErasedTy.substTypeAt, ErasedTy.substTypeAt_shiftTypes c ts a]
+    | .map a b => by
+        rw [ErasedTy.shiftTypes, ErasedTy.substTypeAt, ErasedTy.substTypeAt_shiftTypes c ts a,
+          ErasedTy.substTypeAt_shiftTypes c ts b]
+    | .set a => by rw [ErasedTy.shiftTypes, ErasedTy.substTypeAt, ErasedTy.substTypeAt_shiftTypes c ts a]
+    | .tvar i => by rw [ErasedTy.shiftTypes, ErasedTy.substTypeAt, ErasedTy.typeEnvAt_shift]
+    | .other => rfl
+  /-- `ErasedTy.substTypeAt_shiftTypes` の列の版。 -/
+  theorem ErasedTyList.substTypeAt_shiftTypes (c : Nat) (ts : List ErasedTy) :
+      (as : ErasedTyList) → ErasedTyList.substTypeAt c ts (ErasedTyList.shiftTypes ts.length c as) = as
+    | .nil => rfl
+    | .cons a as => by
+        rw [ErasedTyList.shiftTypes, ErasedTyList.substTypeAt, ErasedTy.substTypeAt_shiftTypes c ts a,
+          ErasedTyList.substTypeAt_shiftTypes c ts as]
+end
+
+/-- 空の列の代入は、sort の位置を変えない。 -/
+theorem SortSlot.substTypeAt_nil (c : Nat) (s : SortSlot) : s.substTypeAt c [] = s := by
+  cases s with
+  | tvar i => show (ErasedTy.typeEnvAt c [] i).reflectSlot = .tvar i; rw [ErasedTy.typeEnvAt_nil]; rfl
+  | fixed _ => rfl
+  | unobserved => rfl
+
+/-- sort の位置のずらしの取消し。 -/
+theorem SortSlot.substTypeAt_shiftTypes (c : Nat) (ts : List ErasedTy) (s : SortSlot) :
+    (s.shiftTypes ts.length c).substTypeAt c ts = s := by
+  cases s with
+  | tvar i =>
+    show (ErasedTy.typeEnvAt c ts (if i < c then i else i + ts.length)).reflectSlot = .tvar i
+    rw [ErasedTy.typeEnvAt_shift]; rfl
+  | fixed _ => rfl
+  | unobserved => rfl
+
+/-- 空の列の代入は、署名を変えない。 -/
+theorem SymbolSig.substTypeAt_nil (c : Nat) (sig : SymbolSig) : sig.substTypeAt c [] = sig := by
+  obtain ⟨a, r, rd, ta⟩ := sig
+  simp only [SymbolSig.substTypeAt, SymbolSig.mk.injEq]
+  refine ⟨?_, SortSlot.substTypeAt_nil c r, ?_, ?_⟩
+  · show List.map (fun s => SortSlot.substTypeAt c [] s) a = a
+    simp [SortSlot.substTypeAt_nil]
+  · cases rd with
+    | some p => obtain ⟨d, as⟩ := p; simp [SymbolSig.substResultDataAt, ErasedTyList.substTypeAt_nil]
+    | none =>
+      cases r with
+      | tvar i =>
+        show (ErasedTy.typeEnvAt c [] i).reflectResultData = none
+        rw [ErasedTy.typeEnvAt_nil]; rfl
+      | fixed _ => rfl
+      | unobserved => rfl
+  · show List.map (fun s => SortSlot.substTypeAt c [] s) ta = ta
+    simp [SortSlot.substTypeAt_nil]
+
+/-- 番号 `c` から先を `ts.length` だけずらした署名に、同じ切れ目から `ts` を代入すると、元の署名に戻る。 -/
+theorem SymbolSig.substTypeAt_shiftTypes (c : Nat) (ts : List ErasedTy) (sig : SymbolSig) :
+    (sig.shiftTypes ts.length c).substTypeAt c ts = sig := by
+  obtain ⟨a, r, rd, ta⟩ := sig
+  simp only [SymbolSig.substTypeAt, SymbolSig.shiftTypes, SymbolSig.mk.injEq]
+  refine ⟨?_, SortSlot.substTypeAt_shiftTypes c ts r, ?_, ?_⟩
+  · simp [List.map_map, Function.comp_def, SortSlot.substTypeAt_shiftTypes]
+  · cases rd with
+    | some p =>
+      obtain ⟨d, as⟩ := p
+      simp [SymbolSig.substResultDataAt, ErasedTyList.substTypeAt_shiftTypes]
+    | none =>
+      cases r with
+      | tvar i =>
+        show (ErasedTy.typeEnvAt c ts (if i < c then i else i + ts.length)).reflectResultData = none
+        rw [ErasedTy.typeEnvAt_shift]; rfl
+      | fixed _ => rfl
+      | unobserved => rfl
+  · simp [List.map_map, Function.comp_def, SortSlot.substTypeAt_shiftTypes]
 
 namespace Surface
 
