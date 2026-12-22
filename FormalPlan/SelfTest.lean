@@ -1033,7 +1033,7 @@ private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
   let fcSpec : Catalog.StageSpec := {
     name := "formal-check-test", category := "rust-check",
     usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
-    rustCheckAuditTarget := some ("crates/benitoite-cli", "crates/benitoite-cli/tests/cli_process.rs"),
+    rustCheckAuditTargets := [("crates/benitoite-cli", "crates/benitoite-cli/tests/cli_process.rs")],
     cmdTemplate := "cargo", argsTemplate := ["test"], cwdRole := "processor"
   }
   -- Negative: fake `formal_check.rs` with multi-step `.join("../..").join("docs")` MUST block planning
@@ -1054,6 +1054,43 @@ private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
     "fn f() { let _ = std::env::var(\"OUTSIDE_FILE\"); }\n"
   assertThrows "dynamic env::var in formal_check.rs rejected during plan" "unallowlisted runtime env::var"
     (Prepare.materializeStage rootsBadEnv none fcSpec {})
+  -- Two audit roots: each root gets its own source check, and an unallowlisted
+  -- `env::var` in the second root is rejected both while planning and when the
+  -- plan's checks are re-run before/after execution.
+  let twoRootSpec : Catalog.StageSpec := {
+    name := "proof-rust-test", category := "rust-check",
+    usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
+    rustCheckAuditTargets := [
+      ("crates/benitoite-cli", "crates/benitoite-cli/examples/first.rs"),
+      ("crates/benitoite-cli", "crates/benitoite-cli/examples/second.rs")],
+    cmdTemplate := "cargo", argsTemplate := ["test"], cwdRole := "processor"
+  }
+  let rootsTwo ← mkFakeWs "two-roots" "mod formal_check;\n" "fn ok() {}\n"
+  let exDir := rootsTwo.processor / "crates" / "benitoite-cli" / "examples"
+  IO.FS.createDirAll exDir
+  IO.FS.writeFile (exDir / "first.rs") "fn main() {}\n"
+  IO.FS.writeFile (exDir / "second.rs") "fn main() {}\n"
+  let twoTask ← Prepare.materializeStage rootsTwo none twoRootSpec {}
+  let twoAudits := twoTask.sourceChecks.filter (·.kind == "rust-check-audit")
+  assertEq "two audit roots give two rust-check-audit source checks"
+    (twoAudits.map (·.toolName)).toList
+    ["rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/first.rs",
+     "rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/second.rs"]
+  assertEq "two audit roots: each check carries its own [memberDir, rootFile]"
+    (twoAudits.map (·.roots.toList)).toList
+    [["crates/benitoite-cli", "crates/benitoite-cli/examples/first.rs"],
+     ["crates/benitoite-cli", "crates/benitoite-cli/examples/second.rs"]]
+  Runner.verifySourceChecks rootsTwo twoTask.sourceChecks "[self-test pre-run]"
+  IO.FS.writeFile (exDir / "second.rs") "fn main() { let _ = std::env::var(\"OUTSIDE_FILE\"); }\n"
+  assertThrows "env::var in the second audit root rejected during plan" "unallowlisted runtime env::var"
+    (Prepare.materializeStage rootsTwo none twoRootSpec {})
+  -- Only the audit checks: the workspace-digest check would fail first on any edit.
+  assertThrows "env::var in the second audit root rejected by the pre/post-run re-check" "unallowlisted runtime env::var"
+    (Runner.verifySourceChecks rootsTwo twoAudits "[self-test pre-run]")
+  IO.FS.writeFile (exDir / "second.rs") "fn main() {}\n"
+  IO.FS.writeFile (exDir / "first.rs") "fn main() { let _ = std::env::var(\"OUTSIDE_FILE\"); }\n"
+  assertThrows "env::var in the first audit root still rejected during plan" "unallowlisted runtime env::var"
+    (Prepare.materializeStage rootsTwo none twoRootSpec {})
   -- Negative: missing test root file MUST fail loudly
   assertThrows "missing Rust test root file rejected" "missing"
     (FormalPlan.RustCheckAudit.auditRustCheckRuntimeReads rootsBadEnv.processor "crates/benitoite-cli" "crates/benitoite-cli/tests/nonexistent_test.rs")
@@ -2081,6 +2118,25 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     throw (IO.userError "[self-test] gen-cert-scan-check: unexpectedly carries lean:cargo-test-eval")
   if !(baseCargo.taskKey.tools.any (·.name == "lean:rust-check-audit")) then
     throw (IO.userError "[self-test] proof-rust-test: missing lean:rust-check-audit")
+  -- Audit-root key representation: none -> null, one root -> [memberDir, rootFile]
+  -- (the historical form), several roots -> [[memberDir, rootFile], ...].
+  let baseFcTest ← mat "formal-check-test"
+  let auditCfgOf (t : PlanTask) : String :=
+    (t.taskKey.config.getObjValD "rustCheckAuditTarget").compress
+  assertEq "no audit root keeps a null rustCheckAuditTarget" (auditCfgOf baseGen) "null"
+  assertEq "one audit root keeps the [memberDir, rootFile] form" (auditCfgOf baseFcTest)
+    (Json.arr #[toJson "crates/benitoite-cli", toJson "crates/benitoite-cli/tests/cli_process.rs"]).compress
+  assertEq "two audit roots use the list-of-pairs form" (auditCfgOf baseCargo)
+    (Json.arr #[
+      Json.arr #[toJson "crates/benitoite-cli", toJson "crates/benitoite-cli/examples/answer_proof_queries.rs"],
+      Json.arr #[toJson "crates/benitoite-cli", toJson "crates/benitoite-cli/examples/answer_standard_bundle_queries.rs"]]).compress
+  assertEq "proof-rust-test audits both responder example roots"
+    ((baseCargo.sourceChecks.filter (·.kind == "rust-check-audit")).map (·.toolName)).toList
+    ["rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/answer_proof_queries.rs",
+     "rust-check-audit:proof-rust-test:crates/benitoite-cli/examples/answer_standard_bundle_queries.rs"]
+  assertEq "formal-check-test keeps the single historical audit check name"
+    ((baseFcTest.sourceChecks.filter (·.kind == "rust-check-audit")).map (·.toolName)).toList
+    ["rust-check-audit:formal-check-test"]
   if !(baseLeanBuild.taskKey.tools.any (·.name == "lean:lean-build-eval")) then
     throw (IO.userError "[self-test] lean-build: missing lean:lean-build-eval")
   -- Per-subcommand formalSuite roots: exchange and interval stages carry
@@ -2303,7 +2359,10 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   changed "verifyLeanBuild flip changes key" (← matSpec { exSpec with verifyLeanBuild := !exSpec.verifyLeanBuild }) baseSuite
   clearCache
   let cargoSpec ← findSpec "proof-rust-test"
-  changed "rustCheckAuditTarget removal changes key" (← matSpec { cargoSpec with rustCheckAuditTarget := none }) baseCargo
+  changed "rustCheckAuditTargets removal changes key" (← matSpec { cargoSpec with rustCheckAuditTargets := [] }) baseCargo
+  clearCache
+  changed "removing the second audit root changes key"
+    (← matSpec { cargoSpec with rustCheckAuditTargets := cargoSpec.rustCheckAuditTargets.take 1 }) baseCargo
   -- Two distinct Lean bins under one tool name must be rejected, not
   -- silently deduplicated into a single key entry.
   clearCache

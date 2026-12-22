@@ -479,7 +479,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   if spec.verifyLeanBuild then
     let (tools3, seen3) ← addSemanticTool "lean:lean-build-eval" ["FormalPlan.LeanBuildEval"] tools seenTools
     tools := tools3; seenTools := seen3
-  if spec.rustCheckAuditTarget.isSome then
+  if !spec.rustCheckAuditTargets.isEmpty then
     let (tools4, seen4) ← addSemanticTool "lean:rust-check-audit" ["FormalPlan.RustCheckAudit"] tools seenTools
     tools := tools4; seenTools := seen4
   -- Semantic digest for a declared Lean executable: full closure only for
@@ -618,11 +618,13 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       kind := "rust-workspace"
       expectedDigest := rustDigest
     }
-  -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution)
-  if let some (memberDir, rootFile) := spec.rustCheckAuditTarget then
+  -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution).
+  -- One source check per declared root; a single root keeps the historical check name.
+  let auditMany := spec.rustCheckAuditTargets.length > 1
+  for (memberDir, rootFile) in spec.rustCheckAuditTargets do
     let _ ← RustCheckAudit.auditRustCheckRuntimeReads roots.processor memberDir rootFile
     sourceChecks := sourceChecks.push {
-      toolName := s!"rust-check-audit:{spec.name}"
+      toolName := if auditMany then s!"rust-check-audit:{spec.name}:{rootFile}" else s!"rust-check-audit:{spec.name}"
       kind := "rust-check-audit"
       roots := #[memberDir, rootFile]
       expectedDigest := "clean"
@@ -696,7 +698,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   -- verifyLeanBuild / cmdTemplate / cwdRole -> config; argsTemplate ->
   -- config `args` with passProofArgs expanded ($PER_CASE_TIMEOUT stays
   -- symbolic: per-case timeouts are limits, outside keys by design);
-  -- rustCheckAuditTarget -> config; usesProofConfig -> proofConfig in
+  -- rustCheckAuditTargets -> config `rustCheckAuditTarget`; usesProofConfig -> proofConfig in
   -- config. Deliberately outside the key: category (its effects are the
   -- isolation flag above and the sharding path in buildPlan), memoryClass
   -- and the numeric limits (resource limits live in limits.json),
@@ -710,9 +712,12 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
        "--proof-multiplier", toString proofCfg.proofMultiplier,
        "--max-rounds", toString proofCfg.maxRounds]
     else [])).toArray
-  let rustAuditCfg : Json := match spec.rustCheckAuditTarget with
-    | none => Json.null
-    | some (m, r) => Json.arr #[toJson m, toJson r]
+  -- No root keeps `null` and one root keeps the historical `[memberDir, rootFile]`
+  -- form; two or more roots are `[[memberDir, rootFile], ...]`.
+  let rustAuditCfg : Json := match spec.rustCheckAuditTargets with
+    | [] => Json.null
+    | [(m, r)] => Json.arr #[toJson m, toJson r]
+    | targets => Json.arr (targets.map (fun (m, r) => Json.arr #[toJson m, toJson r])).toArray
   let launchCfg : List (String × Json) := [
     ("cmdTemplate", toJson spec.cmdTemplate),
     ("args", toJson keyArgs),

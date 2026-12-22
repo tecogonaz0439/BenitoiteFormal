@@ -76,9 +76,10 @@ structure StageSpec where
   producesRustBin : Option RustBinRef := none
   /-- Whether this stage directly invokes Cargo against the processor workspace (no local bin receipt). -/
   usesRustWorkspace : Bool := false
-  /-- For `rust-check` test stages: `(memberDir, rootFile)` whose `mod`/`#[path]` closure is audited
-      for out-of-workspace runtime file reads during planning and pre/post-run. -/
-  rustCheckAuditTarget : Option (String × String) := none
+  /-- For `rust-check` test stages: the `(memberDir, rootFile)` roots whose `mod`/`#[path]` closures
+      are audited for out-of-workspace runtime file reads during planning and pre/post-run
+      (one source check per root). -/
+  rustCheckAuditTargets : List (String × String) := []
   /-- Upstream stage artifact to stage into `$SANDBOX` before running:
       `(upstreamStageName, artifactRelPath, sandboxRelPath)`. -/
   upstreamArtifactSpec : Option (String × String × String) := none
@@ -537,14 +538,16 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cwdRole := "processor" },
   { name := "proof-rust-test", category := "rust-check",
     usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
-    rustCheckAuditTarget := some ("crates/benitoite-cli", "crates/benitoite-cli/examples/answer_proof_queries.rs"),
+    rustCheckAuditTargets := [
+      ("crates/benitoite-cli", "crates/benitoite-cli/examples/answer_proof_queries.rs"),
+      ("crates/benitoite-cli", "crates/benitoite-cli/examples/answer_standard_bundle_queries.rs")],
     cmdTemplate := "cargo",
     argsTemplate := ["test", "-p", "benitoite-cli", "--features", "formal-exchange", "--example", "answer_proof_queries",
       "--example", "answer_standard_bundle_queries"],
     cwdRole := "processor" },
   { name := "formal-check-test", category := "rust-check",
     usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange", verifyCargoTests := true,
-    rustCheckAuditTarget := some ("crates/benitoite-cli", "crates/benitoite-cli/tests/cli_process.rs"),
+    rustCheckAuditTargets := [("crates/benitoite-cli", "crates/benitoite-cli/tests/cli_process.rs")],
     cmdTemplate := "cargo",
     argsTemplate := ["test", "-p", "benitoite-cli", "--features", "formal-exchange", "--test", "cli_process", "formal_check::"],
     cwdRole := "processor" },
