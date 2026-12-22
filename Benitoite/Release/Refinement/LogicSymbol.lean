@@ -53,11 +53,13 @@ theorem ErasedTyList.toList_ofList (as : List ErasedTy) : (ofList as).toList = a
   | nil => rfl
   | cons a as ih => simp only [ofList, toList, ih]
 
-/-- 署名。引数と結果の sort の列と、結果が data のときだけ data の名前と消した型引数を添える。 -/
+/-- 署名。引数と結果の sort の列と、結果が data のときだけ data の名前と消した型引数を添える。`typeArgs` は
+多相の記号の適用の型引数の sort の列で、型引数だけが違う適用を区別する。既定は空である。 -/
 structure SymbolSig where
   arguments : List SortSlot
   result : SortSlot
   resultData : Option (DataName × ErasedTyList)
+  typeArgs : List SortSlot := []
   deriving DecidableEq
 
 /-- 署名の整形式。`resultData` は結果が data のときだけ持つ。 -/

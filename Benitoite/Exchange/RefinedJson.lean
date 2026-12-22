@@ -148,7 +148,29 @@ instance : FromJson ErasedTy := ⟨erasedTyFromJson⟩
 instance : ToJson ErasedTyList := ⟨fun as => Json.arr (erasedTyListToJson as).toArray⟩
 instance : FromJson ErasedTyList := ⟨fun j => do
   return .ofList ((← (← j.getArr?).toList.mapM erasedTyFromJson))⟩
-deriving instance ToJson, FromJson for SymbolSig, SymbolRef
+/-- 交換の署名の、型引数の列を除く三つの欄。 -/
+structure SymbolSigFields where
+  arguments : List SortSlot
+  result : SortSlot
+  resultData : Option (Benitoite.Release.DataName × ErasedTyList)
+  deriving ToJson, FromJson
+
+/-- 署名の JSON。型引数の列（`typeArgs`）が空なら欄を出さず、三つの欄だけの形にする。空でないときだけ欄を足す。 -/
+def symbolSigToJson (sig : SymbolSig) : Json :=
+  let fields := toJson ({ arguments := sig.arguments, result := sig.result, resultData := sig.resultData } : SymbolSigFields)
+  if sig.typeArgs.isEmpty then fields else fields.setObjVal! "typeArgs" (toJson sig.typeArgs)
+
+/-- 署名を JSON から読む。欄 `typeArgs` が無ければ型引数の列は空である。 -/
+def symbolSigFromJson (j : Json) : Except String SymbolSig := do
+  let fields : SymbolSigFields ← fromJson? j
+  let typeArgs : List SortSlot ← match j.getObjVal? "typeArgs" with
+    | .ok v => fromJson? v
+    | .error _ => pure []
+  return { arguments := fields.arguments, result := fields.result, resultData := fields.resultData, typeArgs := typeArgs }
+
+instance : ToJson SymbolSig := ⟨symbolSigToJson⟩
+instance : FromJson SymbolSig := ⟨symbolSigFromJson⟩
+deriving instance ToJson, FromJson for SymbolRef
 deriving instance ToJson, FromJson for Benitoite.Release.Refinement.Term, Pred
 
 instance : BEq Benitoite.Release.Refinement.Term := ⟨termEq⟩

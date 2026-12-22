@@ -70,4 +70,28 @@ def standardTailRet : Benitoite.Exchange.Ty :=
 -- 写す前の内部名の署名は標準の署名と一致しない（上の一致が写しによることの対照）。
 #guard !(tailRow tailParams internalTailRet == tailRow tailParams standardTailRet)
 
+/-! ## 署名の型引数の列の交換
+
+型引数の列（`SymbolSig.typeArgs`）が空の署名は、欄 `typeArgs` を持たない今の交換の形のまま書き出し、その形を読むと
+型引数の列は空になる。比べる文字列は、標準のカタログ（`standard/catalog.json`）が書く `regexPatternSig` の署名である。 -/
+
+private def regexPatternSigJson : String :=
+  "{\"arguments\":[{\"fixed\":{\"s\":\"string\"}}],\"result\":{\"fixed\":{\"s\":\"boolean\"}},\"resultData\":null}"
+private def withTypeArgs (ts : List SortSlot) : SymbolSig := { regexPatternSig with typeArgs := ts }
+
+#guard regexPatternSig.typeArgs = []
+#guard (Lean.toJson regexPatternSig).compress == regexPatternSigJson
+#guard match (Lean.Json.parse regexPatternSigJson >>= Lean.fromJson? : Except String SymbolSig) with
+  | .ok sig => sig == regexPatternSig
+  | .error _ => false
+-- 型引数の列が空でなければ欄を足し、読み直すと同じ署名になる。
+#guard (Lean.toJson (withTypeArgs [.fixed .integer])).compress != regexPatternSigJson
+#guard match (Lean.fromJson? (Lean.toJson (withTypeArgs [.fixed .integer, .tvar 0])) : Except String SymbolSig) with
+  | .ok sig => sig == withTypeArgs [.fixed .integer, .tvar 0]
+  | .error _ => false
+-- 型引数だけが違う二つの署名は、等しくなく、符号も違う。
+#guard withTypeArgs [.fixed .integer] != withTypeArgs [.fixed .boolean]
+#guard code (withTypeArgs [.fixed .integer]) != code (withTypeArgs [.fixed .boolean])
+#guard code (withTypeArgs []) != code (withTypeArgs [.fixed .integer])
+
 end Benitoite.Exchange.CanonicalNamesExamples

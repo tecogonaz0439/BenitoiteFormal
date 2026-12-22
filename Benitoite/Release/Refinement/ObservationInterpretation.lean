@@ -12,7 +12,7 @@ mutual
       cases symbol with
       | builtin b =>
         cases sig with
-        | mk arguments result resultData =>
+        | mk arguments result resultData typeArgs =>
           cases result with
           | fixed s =>
             simp [observeApp, observeAppArgs_rename_model η arguments args f]

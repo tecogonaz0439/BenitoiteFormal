@@ -170,7 +170,7 @@ def regexPatternOfMatchPredicate (text pattern : Term) : Pred :=
 
 /-- 整数の `div`・`mod` の記号の署名。 -/
 def intDivSig : SymbolSig :=
-  ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none⟩
+  ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none, []⟩
 
 def intDivApp (a : Term) (k : Int) : Term :=
   .app (.builtin .intDiv) intDivSig [some a, some (.integer k)]

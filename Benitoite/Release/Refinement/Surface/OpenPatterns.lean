@@ -848,7 +848,7 @@ mutual
         exact .none _
       | builtin b =>
         cases sig with
-        | mk arguments result resultData =>
+        | mk arguments result resultData typeArgs =>
           cases result with
           | tvar i | unobserved =>
             simp [observeApp]
@@ -869,11 +869,11 @@ mutual
                   observeAppArgs_pattern_mono arguments args η ξ h vals hcall hnon
                 obtain ⟨eo', heval', hle_eo⟩ := LogicBuiltin.eval_patternLE hle heval
                 have hη : observeApp η (SymbolRef.builtin b)
-                    (SymbolSig.mk arguments (.fixed s) resultData) args =
+                    (SymbolSig.mk arguments (.fixed s) resultData typeArgs) args =
                     some (if eo.sort = s then eo else Observation.default s) := by
                   simp [observeApp, hcall, heval]
                 have hξ : observeApp ξ (SymbolRef.builtin b)
-                    (SymbolSig.mk arguments (.fixed s) resultData) args =
+                    (SymbolSig.mk arguments (.fixed s) resultData typeArgs) args =
                     some (if eo'.sort = s then eo' else Observation.default s) := by
                   simp [observeApp, hargs, heval']
                 rw [hη, hξ]

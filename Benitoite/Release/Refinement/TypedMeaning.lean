@@ -231,7 +231,7 @@ mutual
         cases symbol with
         | builtin b =>
           cases sig with
-          | mk arguments result resultData =>
+          | mk arguments result resultData typeArgs =>
             cases result with
             | fixed s =>
               simp [observeApp, bridge_observe_app_args args arguments ν ξ ζ h]

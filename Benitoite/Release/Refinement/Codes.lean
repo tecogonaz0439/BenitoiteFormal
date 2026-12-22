@@ -304,18 +304,19 @@ end
 
 instance : NatCode ErasedTyList := ⟨erasedListCode, fun a b h => erasedListCode_inj a b h⟩
 
+/-- 署名の符号。型引数の sort の列（`typeArgs`）も含め、型引数だけが違う署名を区別する。 -/
 private def symbolSigCode (sig : SymbolSig) : Nat :=
   natPair (code sig.arguments) (natPair (code sig.result)
-    (code (sig.resultData.map fun (d, as) => natPair (code d) (code as))))
+    (natPair (code (sig.resultData.map fun (d, as) => natPair (code d) (code as))) (code sig.typeArgs)))
 instance : NatCode SymbolSig where
   encode := symbolSigCode
   injective := by
     intro a b h
-    rcases a with ⟨aa, ar, ad⟩
-    rcases b with ⟨ba, br, bd⟩
+    rcases a with ⟨aa, ar, ad, ats⟩
+    rcases b with ⟨ba, br, bd, bts⟩
     simp only [symbolSigCode, natPair_eq_iff, code_eq_iff] at h
-    obtain ⟨h1, h2, h3⟩ := h
-    subst h1; subst h2
+    obtain ⟨h1, h2, h3, h4⟩ := h
+    subst h1; subst h2; subst h4
     cases ad with
     | none => cases bd with
       | none => rfl

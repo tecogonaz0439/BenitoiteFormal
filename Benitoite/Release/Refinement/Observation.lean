@@ -339,7 +339,7 @@ mutual
     cases f with
     | builtin b =>
       cases sig with
-      | mk arguments result resultData =>
+      | mk arguments result resultData typeArgs =>
         cases result with
         | fixed s =>
           simp only [observeApp, observeAppArgs_congr (ss := arguments) h]

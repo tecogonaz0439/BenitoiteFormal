@@ -1222,7 +1222,7 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
         simp [observeApp] at hobs
       | builtin b =>
         cases sig with
-        | mk arguments result resultData =>
+        | mk arguments result resultData typeArgs =>
           cases result with
           | tvar i | unobserved => simp [observeApp] at hobs
           | fixed s =>
@@ -1245,7 +1245,7 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
                     (if eo.sort = s then eo else Observation.default s) out :=
                   Observation.alignTo_fixed_infoLE (s := s) hle_eo
                 have hvint : (Term.app (.builtin b)
-                    (SymbolSig.mk arguments (.fixed s) resultData) args).interpret ι η = some out := by
+                    (SymbolSig.mk arguments (.fixed s) resultData typeArgs) args).interpret ι η = some out := by
                   simp only [Term.interpret, SymbolModel.applyRef, hsym, heval',
                     SortSlot.resolve, Observation.alignTo, out]
                 have hle : Observation.InfoLE o out := by

@@ -684,7 +684,7 @@ theorem resultConstructors_lookup_twice (s : String) :
 theorem resultConstructors_symbolSig (sig : Benitoite.Release.Refinement.SymbolSig) :
     resultConstructors.symbolSig sig = sig := by
   cases sig with
-  | mk arguments result resultData =>
+  | mk arguments result resultData typeArgs =>
     cases resultData <;> simp [symbolSig, resultConstructors]
 
 /-- 構成子の名前の欄だけを写す対応は、欄の参照の所属の data の名前を変えない。 -/

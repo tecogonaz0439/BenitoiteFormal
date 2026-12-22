@@ -850,7 +850,8 @@ private def gTerm (e : Expr) : Option Term := poly.reflectDecreasesTerm? polyG e
 
 -- 項の署名は呼出しの型引数で具体化した署名で、項の sort は整数（引数 `n` は番号 2）。
 #guard match gTerm (callT [int] (.local 2)) with
-  | some t@(.app (.defined "idT") { arguments := [.fixed .integer], result := .fixed .integer, resultData := none }
+  | some t@(.app (.defined "idT") { arguments := [.fixed .integer], result := .fixed .integer, resultData := none,
+                                      typeArgs := [] }
       [some (.var 2)]) => CheckFormation.termSortCheck? (polyG.params.reverse.map some) t == some .integer
   | _ => false
 -- 型引数の余り・不足は項にしない。

@@ -11,7 +11,7 @@ open Benitoite.Interval StandardScalar
 
 /-- 整数の商と余りの記号の署名。 -/
 def logicSig : SymbolSig :=
-  ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none⟩
+  ⟨[.fixed .integer, .fixed .integer], .fixed .integer, none, []⟩
 
 /-- 七つの整数の型と、商か余りの別。 -/
 inductive Entry where

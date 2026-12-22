@@ -176,7 +176,7 @@ mutual
     | defined name | param index => simp [observeApp] at ho
     | builtin b =>
       cases sig with
-      | mk arguments result resultData =>
+      | mk arguments result resultData typeArgs =>
         cases result with
         | tvar i | unobserved => simp [observeApp] at ho
         | fixed s =>
@@ -191,13 +191,13 @@ mutual
                 observeAppArgs_bind_info arguments args ν η ξ h vals hcall
               obtain ⟨eo', heval', hle_eo⟩ := LogicBuiltin.eval_infoLE hle_vals heval
               have hη : observeApp η (.builtin b)
-                  (SymbolSig.mk arguments (.fixed s) resultData) args =
+                  (SymbolSig.mk arguments (.fixed s) resultData typeArgs) args =
                   some (if eo.sort = s then eo else Observation.default s) := by
                 simp [observeApp, hcall, heval]
               have ho_eq : o = (if eo.sort = s then eo else Observation.default s) :=
                 Option.some.inj (ho.symm.trans hη)
               have hξ : observeApp ξ (.builtin b)
-                  (SymbolSig.mk arguments (.fixed s) resultData) (bindSlots ν args) =
+                  (SymbolSig.mk arguments (.fixed s) resultData typeArgs) (bindSlots ν args) =
                   some (if eo'.sort = s then eo' else Observation.default s) := by
                 simp [observeApp, hrec, heval']
               refine ⟨if eo'.sort = s then eo' else Observation.default s, hξ, ?_⟩
