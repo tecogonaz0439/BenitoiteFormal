@@ -406,12 +406,21 @@ def fullBuildStages : List StageSpec := [
     cwdRole := "processor" }
 ]
 
+/-- The real proof exchange fixtures. Both `policy-selftest` (the version
+    checks of `formalPlan self-test`) and `proof-independent` (the real
+    fixture tests of `formalSuite proof-tests`) read them at run time, so
+    both stages carry them as key inputs. -/
+def proofFixtureInputs : List String := [
+  "scripts/check/fixtures/proof-queries-v5.json",
+  "scripts/check/fixtures/proof-responses-v5.json",
+  "scripts/check/fixtures/proof-queries-index-v1.json"
+]
+
 /-- Fast work-level formal checks (run without full Rust exports). -/
 def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "policy-selftest", category := "fast-formal",
     requiredLeanBins := [binFormalPlanSelfTest],
-    formalInputs := ["scripts/check/fixtures/proof-queries-v5.json", "scripts/check/fixtures/proof-responses-v5.json",
-      "scripts/check/fixtures/proof-queries-index-v1.json"],
+    formalInputs := proofFixtureInputs,
     cmdTemplate := "$PLAN",
     argsTemplate := ["self-test"],
     cwdRole := "formal" },
@@ -455,7 +464,7 @@ def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "proof-independent", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
     requiredLeanBins := [binFormalSuiteProof],
-    formalInputs := ["tests/named-exchange"],
+    formalInputs := ["tests/named-exchange"] ++ proofFixtureInputs,
     usesProofConfig := true,
     cmdTemplate := "$SUITE",
     argsTemplate := ["proof-tests", "--output", "$OUT/proof-tests.json"],

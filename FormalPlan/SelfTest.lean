@@ -2179,6 +2179,21 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     unchanged "catalog edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen
     clearCache
     unchanged "catalog edit leaves exchange-tests key unchanged" (← mat "exchange-tests") baseSuite)
+  -- Proof fixture edits: `proof-independent` reads the three real proof
+  -- fixtures at run time (as does `policy-selftest`), so an edit of any one
+  -- of them changes both keys, while an unrelated document leaves the
+  -- `proof-independent` key unchanged.
+  clearCache
+  let baseProofIndependent ← mat "proof-independent"
+  for rel in Catalog.proofFixtureInputs do
+    clearCache
+    let _ ← withMutatedFile (copyDir / rel) probe (do
+      changed s!"{rel} edit changes proof-independent key" (← mat "proof-independent") baseProofIndependent
+      clearCache
+      changed s!"{rel} edit changes policy-selftest key" (← mat "policy-selftest") basePolicy)
+  clearCache
+  let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
+    unchanged "unrelated document edit leaves proof-independent key unchanged" (← mat "proof-independent") baseProofIndependent)
   -- Finalize edit: a $PLAN handler stage's key unchanged.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Finalize.lean") probe (do

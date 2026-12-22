@@ -863,17 +863,41 @@ def selfTestStage : IO (Array String) := do
     let lakeFail ← script "lake-fail" "exit 4"
     let lakeNoDump ← script "lake-nodump" "exit 0"
     let lakeOk ← script "lake-ok" s!"for a; do last=$a; done; cp '{modelDump}' \"$last\""
+    -- A stand-in that writes a whole dump and then exits non-zero: the stage must not use the dump.
+    -- The side file shows that the dump was really written before the failure.
+    let cargoWrote := base / "cargo-wrote"
+    let lakeWrote := base / "lake-wrote"
+    let cargoFailDump ← script "cargo-fail-with-dump"
+      s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\" || exit 99\ntouch '{cargoWrote}'\nexit 3"
+    let lakeFailDump ← script "lake-fail-with-dump"
+      s!"for a; do last=$a; done\ncp '{modelDump}' \"$last\" || exit 99\ntouch '{lakeWrote}'\nexit 4"
+    -- The marker shows whether the stage started Lake at all.
+    let marker := base / "lake-ran"
+    let lakeMarked ← script "lake-marked"
+      s!"touch '{marker}'\nfor a; do last=$a; done; cp '{modelDump}' \"$last\""
     let mut n : Nat := 0
-    for (name, cargo, lake, wantReport) in [("cargo fails", cargoFail, lakeOk, false),
-        ("cargo passes without a dump", cargoNoDump, lakeOk, false),
-        ("lean fails", cargoOk, lakeFail, false), ("lean passes without a dump", cargoOk, lakeNoDump, false),
-        ("the outputs differ", cargoOk, lakeOk, true)] do
+    for (name, cargo, lake, wantReport, wantLake, wrote) in [
+        ("cargo fails", cargoFail, lakeMarked, false, some false, none),
+        ("cargo fails after writing a dump", cargoFailDump, lakeMarked, false, some false, some cargoWrote),
+        ("cargo passes without a dump", cargoNoDump, lakeMarked, false, some false, none),
+        ("lean fails", cargoOk, lakeFail, false, none, none),
+        ("lean fails after writing a dump", cargoOk, lakeFailDump, false, none, some lakeWrote),
+        ("lean passes without a dump", cargoOk, lakeNoDump, false, none, none),
+        ("the outputs differ", cargoOk, lakeMarked, true, some true, none)] do
       n := n + 1
+      if (← marker.pathExists) then IO.FS.removeFile marker
       let out := base / s!"out-{n}"
       let code ← runStageWith { cargo, lake := (lake, #[]) } base base out defaultPatternSize defaultTreeSize
       let hasReport ← (out / "report.json").pathExists
-      if code == 0 || hasReport != wantReport then
+      if code != 1 || hasReport != wantReport then
         failures := failures.push s!"stage {name}: exit {code}, report.json {hasReport}"
+      if let some want := wantLake then
+        let ran ← marker.pathExists
+        if ran != want then
+          failures := failures.push s!"stage {name}: lake {if ran then "ran" else "did not run"}"
+      if let some side := wrote then
+        unless (← side.pathExists) do
+          failures := failures.push s!"stage {name}: the stand-in did not write its dump"
       if wantReport && hasReport then
         let rep ← IO.ofExcept (Json.parse (← IO.FS.readFile (out / "report.json")))
         let cnt ← IO.ofExcept (Json.parse (← IO.FS.readFile (out / "counts.json")))
