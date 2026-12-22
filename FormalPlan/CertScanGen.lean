@@ -1168,7 +1168,7 @@ def runGenCertScan (roots : RepoRoots) (checkOnly : Bool)
 
 /-- `gen-cert-scan` command entry point. -/
 def cliMain (args : List String) : IO UInt32 := do
-  let roots ← resolveRoots
+  let roots ← resolveFormalOnlyRoots
   let surfOv ← cliOptAbsOpt args "--surface-dir"
   runGenCertScan roots (cliHasFlag args "--check") surfOv
 

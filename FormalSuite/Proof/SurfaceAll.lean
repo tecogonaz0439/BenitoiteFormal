@@ -14,6 +14,7 @@ Features:
 -/
 import Lean.Data.Json
 import Std.Data.HashMap
+import Std.Data.HashSet
 import Benitoite.Exchange.StandardCatalog
 import Benitoite.Exchange.CheckInput
 import Benitoite.Exchange.ProofQueries
@@ -22,6 +23,7 @@ import Benitoite.Exchange.ProofRecheck
 import FormalCore.Crypto.Sha256
 import FormalCore.Json.Strict
 import FormalCore.Json.Stream
+import FormalCore.Repo.Roots
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
 import FormalSuite.Harness
@@ -122,12 +124,50 @@ def checkQueryLimits (queryRows : Array Json) (multiplier : Nat) : Except String
     if cmpLim != saturated && !fixedStd then
       throw s!"comparisonLimit {cmpLim} != min({prodLim}*{multiplier}, u64::MAX)={saturated}"
 
+/-- Read a proof index envelope (`queries-{n}/index.json` or `certificates-{n}/index.json`):
+    the top-level fields are exactly `version` and `runs`, the version is the integer
+    `Roots.proofIndexVersion`, `runs` is an array, each run has exactly `basis` and `rounds`
+    (`rounds` an array), and no two runs share the canonical `basis.entry`.
+    Returns `(canonical entry, basis, rounds)` per run in document order. -/
+def parseProofIndexDoc (doc : Json) (ctx : String := "proof index") :
+    Except String (Array (String × Json × Array Json)) := do
+  exactFields doc ["version", "runs"] ctx
+  match doc.getObjValD "version" with
+  | .num n =>
+    if n.exponent != 0 || n.mantissa != Int.ofNat FormalCore.Repo.Roots.proofIndexVersion then
+      throw s!"{ctx}: version differs (expected {FormalCore.Repo.Roots.proofIndexVersion})"
+  | _ => throw s!"{ctx}: version differs (expected {FormalCore.Repo.Roots.proofIndexVersion})"
+  let runs ← match doc.getObjValD "runs" with
+    | .arr xs => pure xs
+    | _ => throw s!"{ctx}: 'runs' is not an array"
+  let mut seen : Std.HashSet String := {}
+  let mut out : Array (String × Json × Array Json) := #[]
+  for r in runs do
+    exactFields r ["basis", "rounds"] s!"{ctx} run"
+    let basis ← reqField r "basis" s!"{ctx} run"
+    let entry ← match basis.getObjVal? "entry" with
+      | .ok e => pure e
+      | .error _ => throw s!"{ctx}: run basis missing 'entry'"
+    let rounds ← match r.getObjValD "rounds" with
+      | .arr xs => pure xs
+      | _ => throw s!"{ctx}: run 'rounds' is not an array"
+    let tag := canonical entry
+    if seen.contains tag then throw s!"{ctx}: duplicate proof index entry {tag}"
+    seen := seen.insert tag
+    out := out.push (tag, basis, rounds)
+  return out
+
 /-- Validate a `responses.json` document against its `queries.json` document and SHA-256. -/
 def validateResponseDoc (queryDoc responseDoc : Json) (expectedQueriesSha : String)
     (expectedRound : Nat) (verifyStops : Bool := true) : Except String (Array (String × String × Option Nat)) := do
   exactFields responseDoc ["version", "basis", "round", "queriesSha256", "responses"] "responseDoc"
+  -- Both documents must carry the plan's exchange versions (`Roots.exchangeDocumentVersions`).
+  let wantQ ← FormalCore.Repo.Roots.exchangeVersionForRole "proofQueries"
+  let wantR ← FormalCore.Repo.Roots.exchangeVersionForRole "proofResponses"
+  let qVer ← reqNat queryDoc "version" "queryDoc"
+  if qVer != wantQ then throw s!"unsupported proof query version: {qVer} (expected {wantQ})"
   let ver ← reqNat responseDoc "version" "responseDoc"
-  if ver != 1 then throw s!"unsupported proof response version: {ver}"
+  if ver != wantR then throw s!"unsupported proof response version: {ver} (expected {wantR})"
   let rRound ← reqNat responseDoc "round" "responseDoc"
   if rRound != expectedRound then throw s!"response round {rRound} != expected {expectedRound}"
   let qSha ← reqStr responseDoc "queriesSha256" "responseDoc"
@@ -281,7 +321,7 @@ def runSingleProofExchange (env : SuiteEnv) (row : Input × V19.BuiltinInput × 
     ])
     let ansIndex := workDir / s!"answers-{r}.json"
     writePretty ansIndex (Json.mkObj [
-      ("version", toJson (1 : Nat)),
+      ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
       ("runs", Json.arr #[Json.mkObj [("basis", toJson basis), ("rounds", Json.arr answerRounds)]])
     ])
     let decodedRounds ← ProofAnswerData.read basis ansIndex

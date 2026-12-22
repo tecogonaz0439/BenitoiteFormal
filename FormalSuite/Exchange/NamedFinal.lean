@@ -339,8 +339,8 @@ private def checkWidth (binDir desugarDir workDir : System.FilePath) (manifest :
   let cDoc ← readFileStrict cP
   let bDoc ← readFileStrict bP
   let sDoc ← readFileStrict sP
-  if (cDoc.getObjValAs? Nat "version").toOption != some 27 then
-    throw (IO.userError "width-smoke: corpus version != 27")
+  if (cDoc.getObjValAs? Nat "version").toOption != some Benitoite.Exchange.Refined.corpusVersion then
+    throw (IO.userError s!"width-smoke: corpus version != {Benitoite.Exchange.Refined.corpusVersion}")
   let cTbl ← IO.ofExcept (reqField cDoc "standardTable" "width corpus")
   for (lbl, doc) in [("builtins", bDoc), ("stdlib", sDoc)] do
     if (doc.getObjValAs? Nat "version").toOption != some 10 ||
@@ -1200,6 +1200,11 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
   let cVer ← IO.ofExcept (reqNat nv "corpus" "namedVersions")
   let tVer ← IO.ofExcept (reqNat nv "table" "namedVersions")
   let covVer ← IO.ofExcept (reqNat nv "coverage" "namedVersions")
+  -- The manifest records the versions it was made from; they must be the current exchange versions.
+  if cVer != Benitoite.Exchange.Refined.corpusVersion then
+    throw (IO.userError s!"named-final: manifest namedVersions.corpus {cVer} != exchange corpus version {Benitoite.Exchange.Refined.corpusVersion}")
+  if tVer != Benitoite.Exchange.Refined.tableVersion then
+    throw (IO.userError s!"named-final: manifest namedVersions.table {tVer} != exchange table version {Benitoite.Exchange.Refined.tableVersion}")
 
   let loadSidecar (p : System.FilePath) (expV : Nat) (lbl : String) (checkTbl : Bool) :
       IO (StreamHeader × Array (String × String) × Std.HashMap String (ByteArray × Json)) := do

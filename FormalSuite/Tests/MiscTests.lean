@@ -358,14 +358,16 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
     let issFile := tmpDisk / "issued-0.json"
     let certFile := tmpDisk / "certificates-1.json"
     let recFile := tmpDisk / "recheck-1.json"
+    let pqV ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "proofQueries")
+    let prV ← IO.ofExcept (FormalCore.Repo.Roots.exchangeVersionForRole "proofResponses")
     let qDiskDoc := Json.mkObj [
-      ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)),
+      ("version", toJson pqV), ("basis", basis), ("round", toJson (1 : Nat)),
       ("queryRows", Json.arr #[q0])
     ]
     writePretty qFile qDiskDoc
     let (_, qDiskSha) ← hashFile qFile
     let rDiskDoc := Json.mkObj [
-      ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)),
+      ("version", toJson prV), ("basis", basis), ("round", toJson (1 : Nat)),
       ("queriesSha256", Json.str qDiskSha),
       ("responses", Json.arr #[Json.mkObj [
         ("path", Json.arr #[toJson (0 : Nat), toJson (0 : Nat), toJson (1 : Nat), toJson (0 : Nat)]),
@@ -440,6 +442,16 @@ private def testSurfaceExchangeVerificationSuite (env : SuiteEnv) : IO Nat := do
       let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runObj goodRecheck {} "golden" "probe.bnt" false badInCycle
     catch e => errAss := toString e
     assertTrue s!"verifyProofRunFromDisk rejects mismatched in-cycle assessment (got '{errAss}')" ((errAss.splitOn "assessment").length > 1)
+    -- 6c'. Negative: a stored response at version 1 (with its SHA-256 recorded) is rejected by version
+    writePretty rFile (rDiskDoc.setObjVal! "version" (toJson (1 : Nat)))
+    let (_, rV1Sha) ← hashFile rFile
+    let runV1 := { runObj with rounds := runObj.rounds.map fun rd => { rd with responsesSha256 := rV1Sha } }
+    let mut errVer := ""
+    try
+      let _ ← FormalSuite.Proof.SurfaceExchange.verifyProofRunFromDisk runV1 goodRecheck {} "golden" "probe.bnt" false inCycleAss
+    catch e => errVer := toString e
+    assertTrue s!"verifyProofRunFromDisk rejects a stored version-1 response (got '{errVer}')" ((errVer.splitOn "unsupported proof response version: 1").length > 1)
+    writePretty rFile rDiskDoc
     -- 6d. Negative: tampering certificate snapshot on disk caught by SHA check
     IO.FS.writeFile certFile ((← IO.FS.readFile certFile) ++ " ")
     let mut errCertSha := ""

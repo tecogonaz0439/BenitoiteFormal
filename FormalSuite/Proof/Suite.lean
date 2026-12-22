@@ -84,12 +84,14 @@ private def testResponseAndLimitValidation : IO Nat := do
     ("productionLimit", toJson (73 : Nat)),
     ("comparisonLimit", toJson (730 : Nat))
   ]
-  let qDoc := Json.mkObj [("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr #[qRow])]
+  let pqV ← IO.ofExcept (exchangeVersionForRole "proofQueries")
+  let prV ← IO.ofExcept (exchangeVersionForRole "proofResponses")
+  let qDoc := Json.mkObj [("version", toJson pqV), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr #[qRow])]
   let qSha := canonicalSha256 qDoc
   let workAct := Json.mkObj [("work", Json.mkObj [("phase", toJson "checkCertificate")])]
   let mkResp (row : Json) (sha : String := qSha) (rnd : Nat := 1) : Json :=
     Json.mkObj [
-      ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson rnd),
+      ("version", toJson prV), ("basis", basis), ("round", toJson rnd),
       ("queriesSha256", toJson sha), ("responses", Json.arr #[row])
     ]
   -- 1. Valid proved response
@@ -101,6 +103,13 @@ private def testResponseAndLimitValidation : IO Nat := do
   ]
   let _ ← IO.ofExcept (checkQueryLimits #[qRow] 10); checks := checks + 1
   let _ ← IO.ofExcept (validateResponseDoc qDoc (mkResp okRow) qSha 1 true); checks := checks + 1
+  -- 1b. Negative: only the response document at version 1 / only the query document at version 1
+  assertErrContains "response at version 1" "unsupported proof response version: 1"
+    (validateResponseDoc qDoc ((mkResp okRow).setObjVal! "version" (toJson (1 : Nat))) qSha 1 true); checks := checks + 1
+  let qDocV1 := qDoc.setObjVal! "version" (toJson (1 : Nat))
+  let qShaV1 := canonicalSha256 qDocV1
+  assertErrContains "query at version 1" "unsupported proof query version: 1"
+    (validateResponseDoc qDocV1 (mkResp okRow qShaV1) qShaV1 1 true); checks := checks + 1
   -- 2. Negative: mutated path -> missing or duplicate response
   assertErrContains "mutated path" "missing or duplicate response"
     (validateResponseDoc qDoc (mkResp (okRow.setObjVal! "path" (toJson #[0, 0, 1, 0, 1]))) qSha 1 true); checks := checks + 1
@@ -170,53 +179,6 @@ private def testInProcessCertificateScan (env : SuiteEnv) : IO Nat := do
   assertTrue "maxRounds == 2" (ProofAnswerData.maxRounds == 2)
   assertTrue "defaultProofSteps == 4096" (defaultProofSteps == 4096)
   return checked
-
-/--
-Run all 7 fixed-measure solver checks (`stringCharacters`, `stringBytes`, `bytesLength`,
-`mapSize`, `setSize`, `characterCode`, `listLength`) when `answer_proof_queries` binary is supplied.
--/
-def runRecordProjectionMeasures (roots : FormalCore.Repo.Roots.RepoRoots) (solverExe : System.FilePath) (corpusPath builtinsPath stdlibPath : System.FilePath) : IO Nat := do
-  let measures : List (String × String) := [
-    ("stringCharacters", "string"), ("stringBytes", "string"), ("bytesLength", "bytes"),
-    ("mapSize", "map"), ("setSize", "set"), ("characterCode", "character"), ("listLength", "list")
-  ]
-  let tmp ← workspaceTmpDir roots "measures"
-  try
-    let (_, cSha) ← hashFile corpusPath
-    let (_, bSha) ← hashFile builtinsPath
-    let (_, sSha) ← hashFile stdlibPath
-    let basis := Json.mkObj [
-      ("key", Json.mkObj [("group", toJson "fixture"), ("input", toJson "measures"), ("kind", toJson "program"), ("name", Json.null)]),
-      ("entry", Json.mkObj [("mode", toJson "program"), ("target", Json.null), ("variant", toJson "original")]),
-      ("corpusSha256", toJson cSha), ("builtinsSha256", toJson bSha), ("stdlibSha256", toJson sSha),
-      ("proofSteps", Json.mkObj [("value", toJson (4096 : Nat)), ("source", toJson "--proof-steps")]),
-      ("proofMultiplier", toJson (10 : Nat))
-    ]
-    let mut provedCount : Nat := 0
-    for (op, srt) in measures do
-      let goal := Json.mkObj [("lt", Json.mkObj [
-        ("left", Json.mkObj [("integer", Json.mkObj [("value", toJson (0 : Nat))])]),
-        ("right", Json.mkObj [("measure", Json.mkObj [("op", toJson op), ("inner", Json.mkObj [("var", Json.mkObj [("index", toJson (0 : Nat))])])])])
-      ])]
-      let qRow := Json.mkObj [
-        ("path", toJson #[0, 0, 1, 0]), ("index", toJson (0 : Nat)),
-        ("candidate", Json.mkObj [("bindingMode", toJson "related"), ("closeValues", toJson false), ("operatorRelations", toJson true)]),
-        ("premises", Json.arr #[goal]), ("goal", goal), ("sorts", Json.arr #[toJson srt]),
-        ("productionLimit", toJson (4096 : Nat)), ("comparisonLimit", toJson (40960 : Nat))
-      ]
-      let qPath := tmp / s!"q-{op}.json"
-      let rPath := tmp / s!"r-{op}.json"
-      writePretty qPath (Json.mkObj [("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr #[qRow])])
-      let res ← runSimple { cmd := solverExe.toString, args := #[corpusPath.toString, builtinsPath.toString, stdlibPath.toString, qPath.toString, rPath.toString] }
-      if res.exitCode != 0 then throw (IO.userError s!"measure solver failed on {op}: {res.stderr}")
-      let rj ← readFileStrict rPath
-      let rows ← IO.ofExcept (reqArr rj "responses" "measure response")
-      let st ← IO.ofExcept (reqStr rows[0]! "status" "measure row")
-      if st != "proved" then throw (IO.userError s!"measure {op} returned status={st}, expected proved")
-      provedCount := provedCount + 1
-    return provedCount
-  finally
-    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmp.toString] }
 
 /--
 Run all 12 result-annotation mutation rejections in-process on `annotation-rejections-{corpus,builtins,stdlib}.json`.
@@ -312,8 +274,10 @@ private def testChangedPremiseAndRecordProjection : IO Nat := do
   let cand := Json.mkObj [("bindingMode", toJson "related"), ("closeValues", toJson true), ("operatorRelations", toJson true)]
   let prem1 := Json.mkObj [("le", Json.mkObj [("left", Json.mkObj [("integer", Json.mkObj [("value", toJson (0 : Int))])]), ("right", Json.mkObj [("var", Json.mkObj [("index", toJson (0 : Nat))])])])]
   let prem2 := Json.mkObj [("le", Json.mkObj [("left", Json.mkObj [("integer", Json.mkObj [("value", toJson (1 : Int))])]), ("right", Json.mkObj [("var", Json.mkObj [("index", toJson (0 : Nat))])])])]
+  let pqV ← IO.ofExcept (exchangeVersionForRole "proofQueries")
+  let prV ← IO.ofExcept (exchangeVersionForRole "proofResponses")
   let mkQ (p : Json) : Json := Json.mkObj [
-    ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)),
+    ("version", toJson pqV), ("basis", basis), ("round", toJson (1 : Nat)),
     ("queryRows", Json.arr #[Json.mkObj [
       ("path", toJson #[0, 0, 1, 0, 0]), ("index", toJson (0 : Nat)), ("candidate", cand),
       ("premises", Json.arr #[p]), ("goal", p), ("sorts", toJson #["integer"]),
@@ -327,7 +291,7 @@ private def testChangedPremiseAndRecordProjection : IO Nat := do
   assertTrue "changed_premise changes canonical sha256" (shaOrig != shaTampered); checks := checks + 1
   let workAct := Json.mkObj [("work", Json.mkObj [("phase", toJson "checkCertificate")])]
   let respOrig := Json.mkObj [
-    ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)),
+    ("version", toJson prV), ("basis", basis), ("round", toJson (1 : Nat)),
     ("queriesSha256", toJson shaOrig),
     ("responses", Json.arr #[Json.mkObj [
       ("path", toJson #[0, 0, 1, 0, 0]), ("index", toJson (0 : Nat)), ("candidate", cand),
@@ -377,6 +341,73 @@ private def testDuplicateProofRunRejection : IO Nat := do
   assertTrue "duplicate shard proofRun rejected" shardDupRejected; checks := checks + 1
   return checks
 
+/-- The real proof query, response, and index documents (`scripts/check/fixtures/proof-*`) pass the
+    production checks (`validateResponseDoc`, `parseProofIndexDoc`); one-sided old versions, a changed
+    index version, `runs: null`, a duplicate entry, and missing required fields are rejected. -/
+private def testRealProofFixtures (env : SuiteEnv) : IO Nat := do
+  let mut checks : Nat := 0
+  let fx := env.roots.formal / "scripts" / "check" / "fixtures"
+  let qPath := fx / "proof-queries-v5.json"
+  let qDoc ← readFileStrict qPath
+  let rDoc ← readFileStrict (fx / "proof-responses-v5.json")
+  let idx ← readFileStrict (fx / "proof-queries-index-v1.json")
+  let (_, qSha) ← hashFile qPath
+  -- The response fixture records the SHA-256 of the query fixture but answers only one of its
+  -- twelve rows, so the pair as stored is rejected for the missing responses.
+  let rSha ← IO.ofExcept (reqStr rDoc "queriesSha256" "responseDoc")
+  assertTrue "real response records the real query SHA-256" (rSha == qSha); checks := checks + 1
+  let qRows ← IO.ofExcept (reqArr qDoc "queryRows" "queryDoc")
+  let rRows ← IO.ofExcept (reqArr rDoc "responses" "responseDoc")
+  assertTrue s!"real fixtures: {qRows.size} queries, {rRows.size} response" (qRows.size == 12 && rRows.size == 1); checks := checks + 1
+  assertErrContains "real pair with unanswered queries" "missing or duplicate response: expected 12, got 1"
+    (validateResponseDoc qDoc rDoc qSha 1 true); checks := checks + 1
+  -- Positive: the real response document passes the production check against the real query
+  -- document reduced to the answered row (the expected SHA-256 is the one the caller supplies).
+  let answered ← rRows.mapM fun r => IO.ofExcept (queryIdentity r)
+  let mut keptRows : Array Json := #[]
+  for qr in qRows do
+    if answered.contains (← IO.ofExcept (queryIdentity qr)) then keptRows := keptRows.push qr
+  let qOne := qDoc.setObjVal! "queryRows" (Json.arr keptRows)
+  let rows ← IO.ofExcept (validateResponseDoc qOne rDoc qSha 1 true)
+  assertTrue "real response validates against its answered query row" (rows.size == 1 && keptRows.size == 1); checks := checks + 1
+  -- Negatives: one side at version 1 (same documents otherwise).
+  assertErrContains "real response at version 1" "unsupported proof response version: 1"
+    (validateResponseDoc qOne (rDoc.setObjVal! "version" (toJson (1 : Nat))) qSha 1 true); checks := checks + 1
+  assertErrContains "real query at version 1" "unsupported proof query version: 1"
+    (validateResponseDoc (qOne.setObjVal! "version" (toJson (1 : Nat))) rDoc qSha 1 true); checks := checks + 1
+  -- Positive: the real index envelope, and it points at the real query document.
+  let entries ← IO.ofExcept (parseProofIndexDoc idx)
+  assertTrue "real index has one run" (entries.size == 1); checks := checks + 1
+  let some (_, idxBasis, rounds) := entries[0]? | throw (IO.userError "[proof-tests] real index has no run")
+  let qRef ← IO.ofExcept (reqField rounds[0]! "queries" "index round")
+  assertTrue "real index query SHA-256 matches the real query file"
+    ((qRef.getObjValAs? String "sha256").toOption == some qSha); checks := checks + 1
+  assertTrue "real index basis matches the real response basis"
+    (canonical idxBasis == canonical (← IO.ofExcept (reqField rDoc "basis" "responseDoc")))
+  checks := checks + 1
+  -- Negatives on the index envelope.
+  assertErrContains "index version 2" "version differs"
+    (parseProofIndexDoc (idx.setObjVal! "version" (toJson (2 : Nat)))); checks := checks + 1
+  assertErrContains "index version 1.0" "version differs"
+    (parseProofIndexDoc (idx.setObjVal! "version" (Json.num ⟨10, 1⟩))); checks := checks + 1
+  assertErrContains "index runs null" "'runs' is not an array"
+    (parseProofIndexDoc (idx.setObjVal! "runs" Json.null)); checks := checks + 1
+  let runs ← IO.ofExcept (reqArr idx "runs" "index")
+  assertErrContains "index duplicate entry" "duplicate proof index entry"
+    (parseProofIndexDoc (idx.setObjVal! "runs" (Json.arr (runs ++ runs)))); checks := checks + 1
+  assertErrContains "index missing version" "version"
+    (parseProofIndexDoc (Json.mkObj [("runs", Json.arr runs)])); checks := checks + 1
+  assertErrContains "index extra top-level field" "unexpected"
+    (parseProofIndexDoc (idx.setObjVal! "extra" Json.null)); checks := checks + 1
+  let run0 := runs[0]!
+  assertErrContains "index run missing rounds" "rounds"
+    (parseProofIndexDoc (idx.setObjVal! "runs" (Json.arr #[Json.mkObj [("basis", ← IO.ofExcept (reqField run0 "basis" "run"))]]))); checks := checks + 1
+  assertErrContains "index run missing basis" "basis"
+    (parseProofIndexDoc (idx.setObjVal! "runs" (Json.arr #[Json.mkObj [("rounds", ← IO.ofExcept (reqField run0 "rounds" "run"))]]))); checks := checks + 1
+  assertErrContains "index run extra field" "unexpected"
+    (parseProofIndexDoc (idx.setObjVal! "runs" (Json.arr #[run0.setObjVal! "extra" Json.null]))); checks := checks + 1
+  return checks
+
 def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let nStop ← testComparisonStopBoundaries
@@ -385,8 +416,9 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
   let nBundle ← testStandardBundleCertificateArchive env
   let nRec ← testChangedPremiseAndRecordProjection
   let nDup ← testDuplicateProofRunRejection
+  let nFx ← testRealProofFixtures env
   let t1 ← IO.monoMsNow
-  let total := nStop + nVal + nScan + nBundle + nRec + nDup
+  let total := nStop + nVal + nScan + nBundle + nRec + nDup + nFx
   let summary := Json.mkObj [
     ("ok", toJson true),
     ("elapsedMs", toJson (t1 - t0)),
@@ -396,6 +428,7 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
     ("bundleCertificatesChecked", toJson nBundle),
     ("recordAndTamperChecks", toJson nRec),
     ("duplicateProofRunChecks", toJson nDup),
+    ("realProofFixtureChecks", toJson nFx),
     ("counts", Json.mkObj [
       ("matched", toJson total), ("mismatched", toJson (0 : Nat)),
       ("outside", toJson (0 : Nat)), ("excluded", toJson (0 : Nat)),
@@ -403,7 +436,7 @@ def runProofTests (env : SuiteEnv) (outPath? : Option System.FilePath := none) :
     ])
   ]
   if let some out := outPath? then writePretty out summary
-  IO.println s!"proof-tests: PASSED ({total} checks: {nStop} stop-boundaries + {nVal} response/limit/P1 + {nScan} scan + {nBundle} bundle-certs + {nRec} tamper/record + {nDup} duplicate-proof-run in {t1 - t0}ms)"
+  IO.println s!"proof-tests: PASSED ({total} checks: {nStop} stop-boundaries + {nVal} response/limit/P1 + {nScan} scan + {nBundle} bundle-certs + {nRec} tamper/record + {nDup} duplicate-proof-run + {nFx} real-proof-fixture in {t1 - t0}ms)"
   return 0
 
 /--

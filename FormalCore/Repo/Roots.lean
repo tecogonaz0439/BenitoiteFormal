@@ -132,6 +132,14 @@ def resolveRoots : IO RepoRoots := do
   let processor ← resolveProcessorRoot formal
   return { formal, processor }
 
+/-- Resolve only the formal root, for commands that read no processor file (the certificate scan
+    generator and its local test). `processor` is the unvalidated candidate location and is used
+    only to redact paths in diagnostics. -/
+def resolveFormalOnlyRoots : IO RepoRoots := do
+  let formal ← resolveFormalRoot
+  let processor ← try processorLocation formal catch _ => pure (System.FilePath.mk "")
+  return { formal, processor }
+
 /-- Validate a canonical POSIX relative path (no leading '/', no '..', no '.', no '\\', no empty segments). -/
 def checkRelative (rel : String) : Except String System.FilePath := do
   if rel.isEmpty then throw "empty relative path"
@@ -187,5 +195,10 @@ def exchangeVersionForRole (role : String) : Except String Nat :=
   match exchangeDocumentVersions.lookup key with
   | some v => .ok v
   | none => .error s!"unknown exchange document role '{role}'"
+
+/-- Version of the proof index envelope (`queries-{n}/index.json`, `certificates-{n}/index.json`).
+    The envelope is written by the formal side and is not one of the processor's exchange documents,
+    so it is not listed in `exchangeDocumentVersions`. -/
+def proofIndexVersion : Nat := 1
 
 end FormalCore.Repo.Roots

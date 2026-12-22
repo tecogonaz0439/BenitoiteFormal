@@ -1328,7 +1328,7 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
     let old := doc.setObjVal! "version" (toJson (1 : Nat))
     assertEq s!"{file} at version 1 is rejected" ((old.getObjValAs? Nat "version").toOption == some want) false
   let idxDoc ← FormalCore.Json.Strict.readFileStrict (fxDir / "proof-queries-index-v1.json")
-  assertEq "proof query index envelope is version 1" ((idxDoc.getObjValAs? Nat "version").toOption) (some 1)
+  assertEq "proof query index envelope is at the index version" ((idxDoc.getObjValAs? Nat "version").toOption) (some FormalCore.Repo.Roots.proofIndexVersion)
   assertEq "proof query index has runs" ((idxDoc.getObjVal? "runs").toOption.isSome) true
   -- Verify OS SHA-256 fast path (>= 1 MiB) matches pure-Lean SHA-256 bit-for-bit
   let bigFile := tmpRoot / "sha-big-1m.bin"

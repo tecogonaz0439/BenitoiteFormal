@@ -556,12 +556,17 @@ def checkReport (code : Nat) (report : Json) : Except String Unit := do
 
 def nfaTest : String := "string_pattern::nfa_tests::nfa_dump_for_formal_comparison"
 
-private def readLines (p : System.FilePath) : IO (Array String) := do
-  let s ← IO.FS.readFile p
-  let ls := s.splitOn "\n"
-  -- `str.splitlines` drops the empty element after a final newline.
+/-- Split a dump into lines. Both writers end lines with LF only; a carriage return anywhere is
+    refused (instead of being kept at the end of a line or removed), so a converted file is never
+    compared. The empty element after a final newline is dropped. -/
+def splitDumpText (text : String) (side : String) : Except String (Array String) := do
+  if text.contains '\r' then throw s!"{side} dump contains a carriage return (CRLF line endings are refused)"
+  let ls := text.splitOn "\n"
   let ls := if ls.getLast? == some "" then ls.dropLast else ls
   return ls.toArray
+
+private def readLines (p : System.FilePath) (side : String) : IO (Array String) := do
+  IO.ofExcept (splitDumpText (← IO.FS.readFile p) side)
 
 private def resolveLake : IO (String × Array String) := do
   let cmd := (← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake"
@@ -579,11 +584,23 @@ private def runEcho (cmd : String) (args : Array String) (cwd : System.FilePath)
   IO.eprint r.stderr
   return r.exitCode
 
+/-- The commands the stage starts: `cargo`, and `lake` with its leading arguments. -/
+structure StageTools where
+  cargo : String := "cargo"
+  lake : String × Array String := ("lake", #[])
+
+/-- `mismatched` of `counts.json`: the differences and structure errors of the comparison, and one
+    more only when the stage's check of the report fails without any of them (so a failure that
+    the comparison already counted is not counted twice). -/
+def mismatchedCount (differences structureErrors : Nat) (gateOk : Bool) : Nat :=
+  differences + structureErrors + (if gateOk || differences + structureErrors > 0 then 0 else 1)
+
 /--
 `formalSuite regex-nfa --processor <dir> --formal-root <dir> --output <new dir>
  [--pattern-size N] [--tree-size N]`.
 -/
-def runStage (processor formal output : System.FilePath) (patternSize treeSize : Nat) : IO UInt32 := do
+def runStageWith (tools : StageTools) (processor formal output : System.FilePath) (patternSize treeSize : Nat) :
+    IO UInt32 := do
   -- The output destination is new, so that a previous report.json is never read by mistake.
   if ← output.pathExists then
     if (← output.readDir).size > 0 then
@@ -598,7 +615,7 @@ def runStage (processor formal output : System.FilePath) (patternSize treeSize :
     ("BENITOITE_NFA_DUMP", some rust.toString),
     ("BENITOITE_NFA_DUMP_PATTERN_SIZE", some (toString patternSize)),
     ("BENITOITE_NFA_DUMP_TREE_SIZE", some (toString treeSize))]
-  let code ← runEcho "cargo" #["test", "-p", "benitoite-core", "--lib", nfaTest, "--", "--exact", "--nocapture"]
+  let code ← runEcho tools.cargo #["test", "-p", "benitoite-core", "--lib", nfaTest, "--", "--exact", "--nocapture"]
     processor env
   let present ← rust.pathExists
   if code != 0 || !present then
@@ -607,15 +624,16 @@ def runStage (processor formal output : System.FilePath) (patternSize treeSize :
     return 1
   let unsetEnv : Array (String × Option String) := #[
     ("BENITOITE_NFA_DUMP", none), ("BENITOITE_NFA_DUMP_PATTERN_SIZE", none), ("BENITOITE_NFA_DUMP_TREE_SIZE", none)]
-  let (lakeCmd, lakeExtra) ← resolveLake
+  let (lakeCmd, lakeExtra) := tools.lake
   let code ← runEcho lakeCmd (lakeExtra ++ #["env", "lean", "-M", "12288", "--run", "tests/RegexNfaDump.lean",
     rust.toString, lean.toString]) formal unsetEnv
-  if code != 0 then
-    IO.println s!"regex-nfa: the model dump failed (exit {code})"
+  let present ← lean.pathExists
+  if code != 0 || !present then
+    IO.println s!"regex-nfa: the model dump failed (exit {code}, dump {if present then "present" else "missing"})"
     IO.FS.removeDirAll tmp
     return 1
   let cases := expectedCases patternSize treeSize
-  let report := compare (← readLines rust) (← readLines lean) (some cases)
+  let report := compare (← readLines rust "processor") (← readLines lean "model") (some cases)
   IO.FS.removeDirAll tmp
   for m in report.messages do IO.println m
   let j := report.toJsonObj patternSize treeSize
@@ -629,8 +647,11 @@ def runStage (processor formal output : System.FilePath) (patternSize treeSize :
   if let .error e := gate then IO.println s!"regex-nfa: {e}"
   IO.FS.writeFile (output / "counts.json")
     ((Json.mkObj [("matched", toJson report.cases),
-                  ("mismatched", toJson (report.differences + report.structureErrors + (if gateOk then 0 else 1)))]).pretty ++ "\n")
+                  ("mismatched", toJson (mismatchedCount report.differences report.structureErrors gateOk))]).pretty ++ "\n")
   return if ok && gateOk then 0 else 1
+
+def runStage (processor formal output : System.FilePath) (patternSize treeSize : Nat) : IO UInt32 := do
+  runStageWith { lake := ← resolveLake } processor formal output patternSize treeSize
 
 
 /-! ## Self-test (small handwritten outputs; needs no build of the processor or the model) -/
@@ -667,6 +688,218 @@ def withoutCase (lines : Array String) (number : Nat) : Array String := Id.run d
     if l.startsWith "case " then skip := (l.splitOn " ")[1]! == toString number
     if !skip then out := out.push l
   return out
+
+/-- Comparison and plan tests on hand-written outputs (both sides changed alike, lines missing,
+    numbering, the plan's counts and headers). Returns the failures. -/
+def selfTestComparisons : Array String := Id.run do
+  let mut failures : Array String := #[]
+  let p := selfTestProcessor
+  let msgs (r : Report) : String := "\n".intercalate r.messages.toList
+  let has (r : Report) (needle : String) : Bool := (msgs r |>.splitOn needle).length > 1
+  -- Fails as a structure error (and, with `noDiff`, without any difference).
+  let structFail (name : String) (rust lean : Array String) (needle : String) (cases : Option (Array Planned))
+      (noDiff : Bool) (failures : Array String) : Array String :=
+    let r := compare rust lean cases
+    if passed r || r.structureErrors == 0 || !has r needle || (noDiff && r.differences != 0) then
+      failures.push s!"{name}: expected a structure failure with {repr needle}, got {summary r}: {msgs r}"
+    else failures
+  let diffFail (name : String) (rust lean : Array String) (needle : String) (failures : Array String) : Array String :=
+    let r := compare rust lean none
+    if passed r || r.differences == 0 || r.structureErrors != 0 || !has r needle then
+      failures.push s!"{name}: expected a difference with {repr needle} and no structure error, got {summary r}: {msgs r}"
+    else failures
+  let passes (name : String) (rust lean : Array String) (cases : Option (Array Planned)) (failures : Array String) :
+      Array String :=
+    let r := compare rust lean cases
+    if passed r then failures else failures.push s!"{name}: expected to pass, got {summary r}: {msgs r}"
+  let plan := selfTestPlan
+  -- A duplicated case on both sides breaks the numbering.
+  let dup := (p.extract 0 12) ++ p
+  failures := structFail "duplicate case" dup (modelOf dup) "case 1: bad header" none false failures
+  -- Lines other than `st` missing on both sides.
+  for (old, new, needle) in [("final 0\npfinal 0\ncase 1", "pfinal 0\ncase 1", "final"),
+                             ("text 97\npfinal 0", "", "text"),
+                             ("nfa start 0 size 1\ninst 0 M\n", "", "nfa"),
+                             ("cls 1 010\n", "", "cls"),
+                             ("pfinal 1\n", "", "pfinal")] do
+    let r := replaceFirst p old new
+    failures := structFail s!"missing line {repr old}" r (modelOf r) needle none false failures
+  -- One side empty; a line before the first case.
+  failures := structFail "processor empty" #[] (modelOf p) "empty output" none false failures
+  failures := structFail "model empty" p #[] "empty output" none false failures
+  failures := structFail "before the first case" #["text 97"] #["text 97"] "before the first case" none false failures
+  -- The order of an instruction's targets; the order of a state list (no structure error).
+  failures := diffFail "instruction targets" p (modelOf (replaceFirst p "inst 2 S 1 0" "inst 2 S 0 1"))
+    "first difference at inst #2" failures
+  failures := diffFail "state order" p (modelOf (replaceFirst p "st 1 1,0 1" "st 1 0,1 1"))
+    "states after 1 chars of text \"ab\"" failures
+  failures := diffFail "final of the last text" p
+    (replaceFirst (modelOf p) "final 0\nderiv 0\npfinal 0\ncase 1" "final 1\nderiv 1\npfinal 0\ncase 1")
+    "final of text \"ab\"" failures
+  -- deriv: another line between final and deriv; the missing deriv at the end of a tree case; a bad value.
+  failures := structFail "line between final and deriv" p
+    (replaceFirst (modelOf p) "final 1\nderiv 1\npfinal 1" "final 1\npfinal 1\nderiv 1")
+    "final is not followed by deriv" none false failures
+  failures := structFail "deriv missing at the end of a tree case" p
+    (replaceFirst (modelOf p) "final 0\nderiv 0\ncase 2" "final 0\ncase 2") "final is not followed by deriv" none false failures
+  failures := structFail "bad deriv value" p (replaceFirst (modelOf p) "deriv 1" "deriv x") "bad deriv value" none false failures
+  -- The same run removed from both sides: the outputs agree, the plan finds it.
+  let removed := replaceFirst p "text 97,98\nst 0 1,0 1\nst 1 1,0 1\nst 2 - 0\nfinal 0\npfinal 0\n" ""
+  failures := passes "run removed from both, without the plan" removed (modelOf removed) none failures
+  failures := structFail "run removed from both" removed (modelOf removed) "case 0: 1 texts where the generation has 2"
+    (some plan) true failures
+  let rRemoved := compare removed (modelOf removed) (some plan)
+  unless rRemoved.countMismatches.contains (Json.mkObj [("name", Json.str "runs"), ("expected", toJson (4 : Nat)),
+      ("observed", toJson (3 : Nat))]) do
+    failures := failures.push s!"run removed from both: countMismatches {rRemoved.countMismatches}"
+  -- The same run duplicated on both sides; one string replaced by another without changing the count.
+  let run := "text -\nst 0 1,0 1\nfinal 1\npfinal 1\n"
+  let twice := replaceFirst p run (run ++ run)
+  failures := structFail "run duplicated in both" twice (modelOf twice) "case 0: 3 texts where the generation has 2"
+    (some plan) true failures
+  let swapped := replaceFirst p "text 97,98\nst 0 1,0 1\nst 1 1,0 1\nst 2 - 0\nfinal 0\npfinal 0\n" run
+  failures := structFail "run replaced in both" swapped (modelOf swapped) "text #1 is" (some plan) true failures
+  let rSwapped := compare swapped (modelOf swapped) (some plan)
+  if rSwapped.countMismatches.any (fun m => (m.getObjValAs? String "name").toOption == some "runs") then
+    failures := failures.push s!"run replaced in both: the run count should not differ: {rSwapped.countMismatches}"
+  -- A run removed from both sides of a parse failure.
+  let planFail := plan.set! 2 { (plan[2]!) with texts := #["text 97", "text 98"] }
+  let full := p ++ #["text 98", "pfinal 0"]
+  failures := passes "parse failure with two texts" full (modelOf full) (some planFail) failures
+  failures := structFail "run removed from a parse failure" p (modelOf p) "case 2: 1 texts where the generation has 2"
+    (some planFail) true failures
+  -- A fixed tree, a fixed pattern, a parse result and a kind replaced on both sides.
+  let tree := replaceFirst p "case 1 tree ( alt )" "case 1 tree ( cat ( alt ) )"
+  failures := structFail "fixed tree replaced" tree (modelOf tree) "case 1: header" (some plan) true failures
+  let pat := replaceFirst p "case 0 pattern 40,97,41,42" "case 0 pattern 40,98,41,42"
+  failures := structFail "fixed pattern replaced" pat (modelOf pat) "case 0: header" (some plan) true failures
+  let kind := replaceFirst p "case 2 pattern 40\nparse fail\ntext 97\npfinal 0"
+    "case 2 tree ( alt )\nnfa start 0 size 1\ninst 0 M\nprobes 0,1\ntext 97\nst 0 - 0\nfinal 0"
+  failures := structFail "kind and parse result swapped" kind (modelOf kind) "case 2:" (some plan) true failures
+  -- Cases without a header (enumerated trees) do not constrain the header.
+  let planNoHeader := plan.set! 1 { (plan[1]!) with header := none }
+  failures := passes "enumerated case without a header" tree (modelOf tree) (some planNoHeader) failures
+  -- The processor's case count against the plan.
+  let short := withoutCase p 2
+  failures := structFail "plan case count" short (modelOf short) "processor has 2 cases where the generation has 3"
+    (some plan) false failures
+  -- Numbers out of range on both sides; a direct tree's class ends may be any number.
+  for (old, new, needle) in [("st 1 1,0 1", "st 1 1,999 1", "state outside the 3 instructions"),
+                             ("st 0 - 0", "st 0 1 0", "state outside the 1 instructions"),
+                             ("text 97\npfinal 0", "text 1114112\npfinal 0", "not a Unicode scalar value"),
+                             ("case 2 pattern 40", "case 2 pattern 57343", "not a Unicode scalar value"),
+                             ("probes 0,1", "probes 0,55296", "not a Unicode scalar value")] do
+    let r := replaceFirst p old new
+    failures := structFail s!"out of range {repr new}" r (modelOf r) needle none false failures
+  let cls := replaceFirst p "case 1 tree ( alt )" "case 1 tree ( cls 55296 57343 1114112 2097152 )"
+  failures := passes "direct tree class ends" cls (modelOf cls) none failures
+  -- CRLF line endings are refused.
+  if (splitDumpText "case 0 pattern 97\r\nparse fail\r\n" "processor").toOption.isSome then
+    failures := failures.push "a CRLF dump was accepted"
+  unless (splitDumpText "a\nb\n" "processor").toOption == some #["a", "b"] do
+    failures := failures.push "an LF dump was not split into its lines"
+  return failures
+
+/-- The generation fixed by independent numbers (not computed from `expectedCases`). -/
+def selfTestGeneration : Array String := Id.run do
+  let mut failures : Array String := #[]
+  let check (name : String) (ok : Bool) (failures : Array String) : Array String :=
+    if ok then failures else failures.push s!"generation: {name}"
+  failures := check "enumerated pattern trees 3984" (enumerated patternLeaves patternUnary 4 == 3984) failures
+  failures := check "enumerated direct trees 1359" (enumerated treeLeaves treeUnary 3 == 1359) failures
+  failures := check "enumerated at sizes 5 and 4"
+    (enumerated patternLeaves patternUnary 5 + enumerated treeLeaves treeUnary 4 == 41286 + 18684) failures
+  let cases := expectedCases defaultPatternSize defaultTreeSize
+  let counts := countsOf cases
+  failures := check s!"default cases 5415 ({cases.size})" (cases.size == 5415) failures
+  failures := check s!"default counts {repr counts}"
+    (counts == { pattern := 3984 + 53, tree := 1359 + 19, parseFail := 3, runs := 297734, derivLines := 297569 }) failures
+  -- 55 strings per case; the four long repetitions have 5, 7, 9 and 8 instead; [0-9a-f]{64} 3 more;
+  -- the sparse classes 97 more. deriv lines leave out the 3 parse failures (55 each).
+  failures := check "runs formula" (5415 * 55 - 4 * 55 + (5 + 7 + 9 + 8) + 3 + 97 == 297734) failures
+  let larger := expectedCounts 5 4
+  failures := check s!"larger sizes 60042 ({larger.pattern + larger.tree})" (larger.pattern + larger.tree == 60042) failures
+  let headed := (List.range cases.size).filter fun n => (cases[n]!).header.isSome
+  failures := check "fixed headers at 3984..4036 and 5396..5414"
+    (headed == List.range' 3984 53 ++ List.range' 5396 19) failures
+  failures := check "header 4029" ((cases[4029]!).header == some "case 4029 pattern 97,42,42") failures
+  failures := check "parse results 4028..4032"
+    ([4028, 4029, 4030, 4031, 4032].map (fun n => (cases[n]!).parsed) == [true, false, false, false, true]) failures
+  failures := check "header 4035"
+    ((cases[4035]!).header == some "case 4035 pattern 40,97,123,50,44,51,125,41,123,51,48,48,125") failures
+  failures := check "texts of 4035" ((cases[4035]!).texts.size == 9) failures
+  failures := check "header 5408"
+    ((cases[5408]!).header == some "case 5408 tree ( rep 0 inf ( cat ( rep 0 inf ( cls 97 97 ) ) ) )") failures
+  failures := check "header 5409"
+    ((cases[5409]!).header == some "case 5409 tree ( rep 1 inf ( alt ( rep 0 inf ( cls 97 97 ) ) ) )") failures
+  failures := check "header 5412" ((((cases[5412]!).header.getD "").splitOn " 65520 65534 65536 65552 ").length > 1) failures
+  failures := check "texts of the sparse classes"
+    ((List.range' 5410 5).map (fun n => (cases[n]!).texts.size) == [67, 75, 80, 75, 75]) failures
+  return failures
+
+/-- The stage run with stand-in `cargo` and `lake` executables (shell scripts). Returns the failures. -/
+def selfTestStage : IO (Array String) := do
+  let mut failures : Array String := #[]
+  let base ← match ← IO.getEnv "BENITOITE_FORMAL_TMP" with
+    | some d => if d.isEmpty then IO.FS.createTempDir else do
+        let dir := System.FilePath.mk d / s!"regex-nfa-stage-{← IO.monoNanosNow}"
+        IO.FS.createDirAll dir
+        pure dir
+    | none => IO.FS.createTempDir
+  try
+    let procDump := base / "processor.dump"
+    let modelDump := base / "model.dump"
+    IO.FS.writeFile procDump ("\n".intercalate selfTestProcessor.toList ++ "\n")
+    let differing := replaceFirst (modelOf selfTestProcessor) "final 0\nderiv 0" "final 1\nderiv 1"
+    IO.FS.writeFile modelDump ("\n".intercalate differing.toList ++ "\n")
+    let script (name body : String) : IO String := do
+      let path := base / name
+      IO.FS.writeFile path ("#!/bin/sh\n" ++ body ++ "\n")
+      IO.setAccessRights path { user := { read := true, write := true, execution := true } }
+      return path.toString
+    let cargoFail ← script "cargo-fail" "exit 3"
+    let cargoNoDump ← script "cargo-nodump" "exit 0"
+    let cargoOk ← script "cargo-ok" s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\""
+    let lakeFail ← script "lake-fail" "exit 4"
+    let lakeNoDump ← script "lake-nodump" "exit 0"
+    let lakeOk ← script "lake-ok" s!"for a; do last=$a; done; cp '{modelDump}' \"$last\""
+    let mut n : Nat := 0
+    for (name, cargo, lake, wantReport) in [("cargo fails", cargoFail, lakeOk, false),
+        ("cargo passes without a dump", cargoNoDump, lakeOk, false),
+        ("lean fails", cargoOk, lakeFail, false), ("lean passes without a dump", cargoOk, lakeNoDump, false),
+        ("the outputs differ", cargoOk, lakeOk, true)] do
+      n := n + 1
+      let out := base / s!"out-{n}"
+      let code ← runStageWith { cargo, lake := (lake, #[]) } base base out defaultPatternSize defaultTreeSize
+      let hasReport ← (out / "report.json").pathExists
+      if code == 0 || hasReport != wantReport then
+        failures := failures.push s!"stage {name}: exit {code}, report.json {hasReport}"
+      if wantReport && hasReport then
+        let rep ← IO.ofExcept (Json.parse (← IO.FS.readFile (out / "report.json")))
+        let cnt ← IO.ofExcept (Json.parse (← IO.FS.readFile (out / "counts.json")))
+        let d := (rep.getObjValAs? Nat "differences").toOption.getD 0
+        let st := (rep.getObjValAs? Nat "structureErrors").toOption.getD 0
+        let mm := (cnt.getObjValAs? Nat "mismatched").toOption.getD 0
+        if d == 0 || mm != d + st then
+          failures := failures.push s!"stage {name}: differences {d}, structure errors {st}, mismatched {mm}"
+    -- An output destination that already holds a report is refused before anything runs.
+    let old := base / "out-existing"
+    IO.FS.createDirAll old
+    IO.FS.writeFile (old / "report.json") "{}\n"
+    let refused ← try
+        let _ ← runStageWith { cargo := cargoOk, lake := (lakeOk, #[]) } base base old defaultPatternSize defaultTreeSize
+        pure false
+      catch e => pure (((toString e).splitOn "already exists").length > 1)
+    unless refused do failures := failures.push "stage: an output destination with a report was not refused"
+    if (← IO.FS.readFile (old / "report.json")) != "{}\n" then
+      failures := failures.push "stage: the existing report was overwritten"
+  finally
+    try IO.FS.removeDirAll base catch _ => pure ()
+  -- mismatched is not counted twice.
+  unless mismatchedCount 1 0 false == 1 && mismatchedCount 0 0 false == 1 && mismatchedCount 0 0 true == 0 &&
+      mismatchedCount 2 3 false == 5 do
+    failures := failures.push "mismatchedCount"
+  return failures
 
 def runSelfTest : IO UInt32 := do
   let mut failures : Array String := #[]
@@ -757,6 +990,7 @@ def runSelfTest : IO UInt32 := do
     match checkReport 0 j with
     | .ok () => failures := failures.push s!"broken report accepted: {name}"
     | .error e => unless (e.splitOn "regex NFA").length > 1 do failures := failures.push s!"{name}: {e}"
+  failures := failures ++ selfTestComparisons ++ selfTestGeneration ++ (← selfTestStage)
   for f in failures do IO.eprintln s!"FAIL regex-nfa self-test: {f}"
   IO.println s!"regex-nfa self-test: {if failures.isEmpty then "OK" else s!"{failures.size} failures"}"
   return if failures.isEmpty then 0 else 1
@@ -770,7 +1004,7 @@ def cliMain (args : List String) : IO UInt32 := do
       | _ => throw (IO.userError "regex-nfa --compare requires <processor dump> <model dump>")
     let ps := ((cliGetOpt args "--pattern-size").bind String.toNat?).getD defaultPatternSize
     let ts := ((cliGetOpt args "--tree-size").bind String.toNat?).getD defaultTreeSize
-    let report := compare (← readLines rustPath) (← readLines modelPath) (some (expectedCases ps ts))
+    let report := compare (← readLines rustPath "processor") (← readLines modelPath "model") (some (expectedCases ps ts))
     for m in report.messages do IO.println m
     if let some out := cliGetOpt args "--report" then
       IO.FS.writeFile out ((report.toJsonObj ps ts).pretty ++ "\n")

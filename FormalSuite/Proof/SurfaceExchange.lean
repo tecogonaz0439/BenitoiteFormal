@@ -986,7 +986,7 @@ private def writeAnswerIndex (indexPath : System.FilePath) (runs : Array AnswerR
         ("rounds", Json.arr roundObjs)
       ])
   writePretty indexPath (Json.mkObj [
-    ("version", toJson (1 : Nat)),
+    ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
     ("runs", Json.arr runObjs)
   ])
 
@@ -1020,18 +1020,9 @@ private def checkBasis (basis : Json) (group name : String)
 
 private def parseIndexEntries (indexPath : System.FilePath) : IO (Array (String × Json × Array Json)) := do
   let doc ← readFileStrict indexPath
-  let runs ← match doc.getObjVal? "runs" with
-    | .ok (.arr xs) => pure xs
-    | _ => throw (IO.userError s!"{indexPath}: missing 'runs'")
-  let mut out : Array (String × Json × Array Json) := #[]
-  for r in runs do
-    let basis ← IO.ofExcept (r.getObjVal? "basis")
-    let entry ← IO.ofExcept (basis.getObjVal? "entry")
-    let rounds ← match r.getObjVal? "rounds" with
-      | .ok (.arr xs) => pure xs
-      | _ => throw (IO.userError s!"{indexPath}: run missing 'rounds'")
-    out := out.push (canonical entry, basis, rounds)
-  return out
+  match SurfaceAll.parseProofIndexDoc doc s!"{indexPath}" with
+  | .ok out => return out
+  | .error e => throw (IO.userError e)
 
 structure ProofCycleResult where
   exitCode : Nat

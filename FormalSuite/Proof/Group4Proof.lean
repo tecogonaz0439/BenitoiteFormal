@@ -464,7 +464,7 @@ private def writeAnswerBundle (baseDir : System.FilePath) (queriesDoc : Json) (a
   writePretty rPath respDoc
   let rRef ← makeArtifactRef baseDir rPath
   let idxDoc := Json.mkObj [
-    ("version", toJson (1 : Nat)),
+    ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
     ("runs", Json.arr #[Json.mkObj [
       ("basis", basis),
       ("rounds", Json.arr #[Json.mkObj [
@@ -606,7 +606,7 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
   let basis ← IO.ofExcept (reqField queries "basis" "record queries")
   let rnd ← IO.ofExcept (reqNat queries "round" "record queries")
   writePretty rustIdxP (Json.mkObj [
-    ("version", toJson (1 : Nat)),
+    ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
     ("runs", Json.arr #[Json.mkObj [
       ("basis", basis),
       ("rounds", Json.arr #[Json.mkObj [("round", toJson rnd), ("queries", qRef), ("responses", rRef)]])
@@ -915,7 +915,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
       throw (IO.userError s!"certificate-scan [{name}]: basis proofSteps/proofMultiplier mismatch")
     let idxDoc ← readFileStrict (qDir / "index.json")
     let expIdx := Json.mkObj [
-      ("version", toJson (1 : Nat)),
+      ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
       ("runs", Json.arr #[Json.mkObj [
         ("basis", basis),
         ("rounds", Json.arr #[Json.mkObj [
@@ -1273,7 +1273,7 @@ private def writeMultiRoundAnswerBundle (baseDir : System.FilePath)
   let basis0 ← IO.ofExcept (reqField snapshots[0]!.1 "basis" "snapshot0")
   let idxPath := baseDir / "answer-index.json"
   writePretty idxPath (Json.mkObj [
-    ("version", toJson (1 : Nat)),
+    ("version", toJson FormalCore.Repo.Roots.proofIndexVersion),
     ("runs", Json.arr #[Json.mkObj [("basis", basis0), ("rounds", Json.arr rounds)]])
   ])
   return idxPath
@@ -2113,7 +2113,7 @@ def cliMainRecordProjection (args : List String) : IO UInt32 := do
 
 /-- `certificate-scan` command entry point. -/
 def cliMainCertificateScan (args : List String) : IO UInt32 := do
-  let roots ← resolveRoots
+  let roots ← resolveFormalOnlyRoots
   let fRoot ← cliReqPathOpt args "--formal-root"
   let pExe := (cliGetOpt args "--plan").map System.FilePath.mk |>.getD (roots.formal / ".lake" / "build" / "bin" / "formalPlan")
   let o ← cliReqPathOpt args "--output"
