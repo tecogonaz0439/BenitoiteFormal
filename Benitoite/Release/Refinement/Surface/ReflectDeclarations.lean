@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCalls
 import Benitoite.Release.Refinement.Surface.CheckInput
 import Benitoite.Release.Refinement.Surface.CheckFormationBase
 import Benitoite.Release.Refinement.StandardStatic
+import Benitoite.Release.Refinement.SymbolSigSubst
 
 /-!
 # `@reflect` の宣言の検査
@@ -22,21 +23,6 @@ namespace Benitoite.Release.Refinement
 型付けが使う一覧 `formation.ctors` である。 -/
 def ReflectUniverse.ofInput (q : Surface.Check.Input) : ReflectUniverse :=
   { atoms := q.formation.atoms, dataNames := q.dataNames, ctors := q.formation.ctors }
-
-/-- 篩を消した型の sort の位置（`Ty.reflectSlot` を消した型で読んだもの。`ErasedTy.reflectSlot_erase`）。 -/
-def ErasedTy.reflectSlot : ErasedTy → SortSlot
-  | .sort s => .fixed s
-  | .data _ _ => .fixed .data
-  | .list _ => .fixed .list
-  | .map _ _ => .fixed .map
-  | .set _ => .fixed .set
-  | .tvar i => .tvar i
-  | .other => .unobserved
-
-/-- 結果の型が data なら、その data の名前と消した型引数（署名の `resultData`）。ほかの型は `none`。 -/
-def ErasedTy.reflectResultData : ErasedTy → Option (DataName × ErasedTyList)
-  | .data d as => some (d, as)
-  | _ => none
 
 /-- 型の sort の位置は、篩を消した型の sort の位置と等しい。 -/
 theorem ErasedTy.reflectSlot_erase : (a : Ty) → a.erase.reflectSlot = a.reflectSlot
