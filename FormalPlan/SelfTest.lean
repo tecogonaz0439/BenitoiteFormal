@@ -52,6 +52,10 @@ import FormalPlan.Finalize
 import FormalPlan.Checks
 import FormalPlan.InputMutation
 import FormalPlan.Generators
+import FormalPlan.ExportRun
+import FormalPlan.StageEnv
+import FormalPlan.LakeArgs
+import FormalPlan.ToolPrecheck
 
 namespace FormalPlan.SelfTest
 open Lean
@@ -3084,12 +3088,12 @@ private def checkStageEnvOutput (out : String) (workRoot : String) (allowed : Li
 private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   -- The environment as composed (pure): probes dropped, toolchain homes
   -- resolved from the parent's HOME, fixed values in place.
-  let composed := FormalPlan.ResultEval.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+  let composed := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
     [("PATH", "/bin"), ("HOME", "/h"), ("RUSTFLAGS", "-Dwarnings"),
      ("BENITOITE_STAGE_ENV_PROBE", "1"), ("RUSTUP_HOME", "/r"), ("SDKROOT", "")]
   assertEq "stage environment as composed" (composed.map fun (k, v) => (k, v.getD "?")).toList
     [("BENITOITE_REPO", "/p"), ("BENITOITE_FORMAL_REPO", "/f"), ("BENITOITE_FORMAL_TMP", "/w/tmp"),
-     ("CARGO_TARGET_DIR", "/t"), ("CARGO_INCREMENTAL", "0"),
+     ("CARGO_TARGET_DIR", "/t"), ("CARGO_INCREMENTAL", "0"), ("CARGO_NET_OFFLINE", "true"),
      ("TMPDIR", "/w/tmp"), ("TMP", "/w/tmp"), ("TEMP", "/w/tmp"), ("HOME", "/w/home"),
      ("LANG", "C.UTF-8"), ("TZ", "UTC"),
      ("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan")]
@@ -3142,20 +3146,41 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   let out ← IO.FS.readFile (taskArtifactsDir store task.taskDigest / "stdout.log")
   let absStore ← toAbsPath store
   let workRoot := (absStore / "work").toString
-  let allowed := ((FormalPlan.ResultEval.stageEnv "" "" "" "" "" []).map (·.1)).toList ++
-    FormalPlan.ResultEval.inheritedEnvNames
+  let allowed := ((FormalPlan.StageEnv.stageEnv "" "" "" "" "" []).map (·.1)).toList ++
+    FormalPlan.StageEnv.inheritedEnvNames
   let expected : List (String × String) := [
     ("PATH", parentPath), ("CARGO_HOME", s!"{parentHome}/.cargo"),
     ("RUSTUP_HOME", s!"{parentHome}/.rustup"), ("ELAN_HOME", s!"{parentHome}/.elan"),
-    ("LANG", "C.UTF-8"), ("TZ", "UTC"), ("CARGO_INCREMENTAL", "0")]
+    ("LANG", "C.UTF-8"), ("TZ", "UTC"), ("CARGO_INCREMENTAL", "0"), ("CARGO_NET_OFFLINE", "true")]
   match checkStageEnvOutput out workRoot allowed expected with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"[self-test] stage environment: {e}\n{out}")
+  -- A bundle export process starts from the same empty environment, with
+  -- its own temporary directory and empty home under the given root
+  -- (removed afterwards), the fixed Cargo test profile, and the stage's
+  -- own export variables.
+  let exportBundle := tmpRoot / "stage-env-export-bundle"
+  let exportOut := tmpRoot / "stage-env-export-out"
+  let exportEnvRoot := tmpRoot / "stage-env-export-env"
+  IO.FS.createDirAll (exportBundle / "logs")
+  IO.FS.createDirAll exportOut
+  ExportRun.runExportStage roots pDir exportOut exportBundle "env-probe" "/usr/bin/env" "formal" []
+    [("BENITOITE_STAGE_ENV_EXPORT", "$BUNDLE/x")] false (tmpRoot / "dummy-plan")
+    (tmpRoot / "stage-env-cargo") 60 exportEnvRoot
+  let exportOutText ← IO.FS.readFile (exportBundle / "logs" / "env-probe.stdout.log")
+  match checkStageEnvOutput exportOutText exportEnvRoot.toString
+      (allowed ++ ["CARGO_PROFILE_TEST_OPT_LEVEL", "BENITOITE_STAGE_ENV_EXPORT"])
+      (expected ++ [("CARGO_PROFILE_TEST_OPT_LEVEL", "1"),
+        ("BENITOITE_STAGE_ENV_EXPORT", s!"{exportOut}/x")]) with
+  | .ok () => pure ()
+  | .error e => throw (IO.userError s!"[self-test] export environment: {e}\n{exportOutText}")
+  let leftover ← exportEnvRoot.readDir
+  assertEq "export stage removes its temporary directory and home" leftover.size 0
   -- Negative: the same variables applied to a copy of this process's
   -- environment (no empty start) let the parent's RUSTFLAGS through.
   let leaky ← runTimed {
     cmd := "/usr/bin/env",
-    env := FormalPlan.ResultEval.stageEnv "/p" "/f" s!"{workRoot}/x/tmp" "/t" s!"{workRoot}/x/home"
+    env := FormalPlan.StageEnv.stageEnv "/p" "/f" s!"{workRoot}/x/tmp" "/t" s!"{workRoot}/x/home"
       [("PATH", parentPath), ("HOME", parentHome)],
     timeoutSec := some 30 }
   match checkStageEnvOutput leaky.stdout workRoot allowed [] with
@@ -3169,7 +3194,7 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   -- sampling monitor.
   let limited ← runManaged {
     cmd := "/usr/bin/env",
-    env := FormalPlan.ResultEval.stageEnv "/p" "/f" s!"{workRoot}/y/tmp" "/t" s!"{workRoot}/y/home"
+    env := FormalPlan.StageEnv.stageEnv "/p" "/f" s!"{workRoot}/y/tmp" "/t" s!"{workRoot}/y/home"
       [("PATH", parentPath), ("HOME", parentHome)],
     clearEnv := true, timeoutSec := some 60, memoryLimitBytes := some (512 * 1024 * 1024)
   } (some (← IO.appPath)) (some (tmpRoot / "stage-env-peak"))
@@ -3193,6 +3218,112 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   assertThrows "runSimple refuses an empty-environment request" "cannot start a command from an empty environment"
     (runSimple { cmd := "/usr/bin/true", clearEnv := true })
 
+/-- The checks before a run: a complete set of toolchain homes passes; a
+    missing toolchain, component, dependency cache, or home is refused
+    before any command starts and leaves the homes and `HOME` untouched;
+    Cargo configuration in `CARGO_HOME` or above the Cargo trees is
+    refused; and a non-empty `BENITOITE_LAKE_ARGS` is refused by the runner
+    and by the bundle retry (checked in a child whose environment sets it). -/
+private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
+  if let some v ← IO.getEnv "BENITOITE_LAKE_ARGS" then
+    -- Inside the child: the parent's Lake arguments are set.
+    if v.isEmpty then
+      throw (IO.userError "[self-test] tool-precheck child has an empty BENITOITE_LAKE_ARGS")
+    assertThrows "runner refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
+      Runner.resolveLakeInvocation
+    match ← Generators.runLeanStep "lake" #[] (tmpRoot / "never-produced") "lean step" with
+    | some e =>
+      if (e.splitOn "BENITOITE_LAKE_ARGS is set").length < 2 then
+        throw (IO.userError s!"[self-test] bundle retry refused for another reason: {e}")
+    | none => throw (IO.userError "[self-test] bundle retry accepted BENITOITE_LAKE_ARGS")
+    return
+  assertEq "unset Lake arguments are accepted" (LakeArgs.lakeArgsError none) none
+  assertEq "empty Lake arguments are accepted" (LakeArgs.lakeArgsError (some "")) none
+  assertEq "Lake arguments are refused" (LakeArgs.lakeArgsError (some "-R")).isSome true
+  let res ← runTimed {
+    cmd := (← IO.appPath).toString, args := #["self-test", "--only", "tool-precheck"],
+    env := #[("BENITOITE_LAKE_ARGS", some "-R"), ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)],
+    timeoutSec := some 300 }
+  if res.exitCode != 0 then
+    throw (IO.userError s!"[self-test] tool-precheck child run failed (exit {res.exitCode}):\n{res.stdout}\n{res.stderr}")
+  -- A synthetic processor tree, formal tree, and toolchain homes.
+  let host ← ToolPrecheck.rustHostTriple
+  let base := tmpRoot / "tool-precheck"
+  let proc := base / "outer" / "trees" / "proc"
+  let formal := base / "formal"
+  IO.FS.createDirAll (proc / ".cargo")
+  IO.FS.createDirAll formal
+  IO.FS.writeFile (proc / "rust-toolchain.toml")
+    "[toolchain]\nchannel = \"1.0.0\"\ncomponents = [\"clippy\", \"rustfmt\"]\n"
+  IO.FS.writeFile (proc / "Cargo.lock")
+    "[[package]]\nname = \"dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://example.invalid/index\"\n"
+  -- Configuration inside the tree is part of the workspace closure, not refused.
+  IO.FS.writeFile (proc / ".cargo" / "config.toml") "[build]\nwarnings = \"deny\"\n"
+  IO.FS.writeFile (formal / "lean-toolchain") "leanprover/lean4:v0.0.0\n"
+  IO.FS.writeFile (formal / "lake-manifest.json") "{\"packagesDir\": \".lake/packages\", \"packages\": []}\n"
+  let fakeHome := base / "home"
+  IO.FS.createDirAll fakeHome
+  let mkHomes (name : String) (complete : Bool) : IO (List (String × String)) := do
+    let c := base / name / "cargo"
+    let r := base / name / "rustup"
+    let e := base / name / "elan"
+    for d in [c, r, e] do IO.FS.createDirAll d
+    if complete then
+      IO.FS.createDirAll (c / "registry" / "index")
+      IO.FS.createDirAll (c / "registry" / "cache")
+      let rb := r / "toolchains" / s!"1.0.0-{host}" / "bin"
+      IO.FS.createDirAll rb
+      for b in ["cargo", "rustc", "cargo-clippy", "clippy-driver", "rustfmt", "cargo-fmt"] do
+        IO.FS.writeFile (rb / b) ""
+      let eb := e / "toolchains" / "leanprover--lean4---v0.0.0" / "bin"
+      IO.FS.createDirAll eb
+      for b in ["lean", "lake"] do IO.FS.writeFile (eb / b) ""
+    pure [("HOME", fakeHome.toString), ("CARGO_HOME", c.toString),
+      ("RUSTUP_HOME", r.toString), ("ELAN_HOME", e.toString)]
+  let request (parent : List (String × String)) (scratch : String) : ToolPrecheck.Request := {
+    processorRoot := proc, formalRoot := formal, cargoTreeRoots := [proc],
+    scratch := base / scratch, parent := parent }
+  let treeHash (d : System.FilePath) : IO (Array (String × Nat × String)) := hashTree d
+  -- Complete homes pass and nothing is written to HOME.
+  let full ← mkHomes "full" true
+  ToolPrecheck.run (request full "s1")
+  assertEq "complete homes leave HOME empty" (← fakeHome.readDir).size 0
+  -- A missing component binary is refused.
+  IO.FS.removeFile (base / "full" / "rustup" / "toolchains" / s!"1.0.0-{host}" / "bin" / "clippy-driver")
+  assertThrows "missing component is refused" "lacks clippy-driver"
+    (ToolPrecheck.run (request full "s2"))
+  -- Empty homes: refused before any command, nothing written to the homes or HOME.
+  let empty ← mkHomes "empty" false
+  for needle in [s!"Rust toolchain 1.0.0-{host} named by the processor's toolchain file is not installed",
+      "registry/index is missing", "Lean toolchain leanprover/lean4:v0.0.0 named by lean-toolchain is not installed"] do
+    assertThrows s!"empty homes refused: {needle}" needle (ToolPrecheck.run (request empty "s3"))
+  for sub in ["cargo", "rustup", "elan"] do
+    assertEq s!"empty {sub} home stays empty" (← treeHash (base / "empty" / sub)).size 0
+  assertEq "empty homes leave HOME empty" (← fakeHome.readDir).size 0
+  -- Unset homes resolve under the fake HOME, which has none of them.
+  for k in ["CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME"] do
+    assertThrows s!"unset {k} under an empty HOME is refused" s!"{k} {fakeHome}"
+      (ToolPrecheck.run (request [("HOME", fakeHome.toString)] "s4"))
+  assertEq "unset homes leave HOME empty" (← fakeHome.readDir).size 0
+  -- Cargo configuration in CARGO_HOME (both names) and above the tree.
+  let cfg ← mkHomes "cfg" true
+  for name in ["config.toml", "config"] do
+    IO.FS.writeFile (base / "cfg" / "cargo" / name) "[build]\nrustflags = [\"-Dwarnings\"]\n"
+    assertThrows s!"CARGO_HOME {name} is refused" s!"Cargo configuration {base / "cfg" / "cargo" / name} in CARGO_HOME"
+      (ToolPrecheck.run (request cfg "s5"))
+    IO.FS.removeFile (base / "cfg" / "cargo" / name)
+  ToolPrecheck.run (request cfg "s6")
+  IO.FS.createDirAll (base / "outer" / ".cargo")
+  IO.FS.writeFile (base / "outer" / ".cargo" / "config.toml") "[build]\nrustflags = [\"-Dwarnings\"]\n"
+  assertThrows "Cargo configuration above the tree is refused" "/outer/.cargo/config.toml above"
+    (ToolPrecheck.run (request cfg "s7"))
+  IO.FS.removeFile (base / "outer" / ".cargo" / "config.toml")
+  -- A Lake package that is not in the packages directory is refused.
+  IO.FS.writeFile (formal / "lake-manifest.json")
+    "{\"packagesDir\": \".lake/packages\", \"packages\": [{\"name\": \"dep\"}]}\n"
+  assertThrows "missing Lake package is refused" "Lake package 'dep'"
+    (ToolPrecheck.run (request cfg "s8"))
+
 /-- The self-test suites by stable slug, for `self-test --only <slug>`. -/
 private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [
   ("sha256", fun _ => testSha256),
@@ -3215,7 +3346,8 @@ private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [
   ("full-plan-rounds", testFullPlanRounds),
   ("semantic-key-partition", testSemanticKeyPartition),
   ("short-lived-processes", testShortLivedProcesses),
-  ("stage-env", testStageEnv)
+  ("stage-env", testStageEnv),
+  ("tool-precheck", testToolPrecheck)
 ]
 
 def runAll (only : Option String := none) : IO UInt32 := do

@@ -1,7 +1,7 @@
 /-
 Result-determining evaluation rules for a stage run: reading the counts a
-stage reports, the pass/fail verdict, template expansion, and the fixed
-environment handed to every stage process.
+stage reports, the pass/fail verdict, template expansion, and (through
+`FormalPlan.StageEnv`) the environment handed to every stage process.
 
 This module is deliberately small and imports neither the process monitor
 (`FormalCore.Sys.Process`), the store (`FormalPlan.Cas`), the plan builder
@@ -14,6 +14,7 @@ the catalog wiring does not.
 import Lean.Data.Json
 import FormalCore.Json.Strict
 import FormalPlan.CountTypes
+import FormalPlan.StageEnv
 
 namespace FormalPlan.ResultEval
 open Lean
@@ -39,64 +40,10 @@ def expandTemplate (s sandboxDir outDir formalRoot processorRoot planExe suiteEx
     |>.replace "$CLI" cli
     |>.replace "$LAKE" lakeCmd
 
-/-- The fixed environment of every stage process: the two repository roots,
-    the store-local temporary directory, the Cargo target directory for the
-    stage, and disabled Cargo incrementality. Values are paths supplied by
-    the caller; the names and the fixed `CARGO_INCREMENTAL=0` are the
-    convention decided here. -/
-def fixedEnv (processorRoot formalRoot tmpDir cargoTargetDir : String) :
-    Array (String × Option String) := #[
-  ("BENITOITE_REPO", some processorRoot),
-  ("BENITOITE_FORMAL_REPO", some formalRoot),
-  ("BENITOITE_FORMAL_TMP", some tmpDir),
-  ("CARGO_TARGET_DIR", some cargoTargetDir),
-  ("CARGO_INCREMENTAL", some "0")
-]
-
-/-- Variables a stage process receives from the parent's environment when
-    the parent has them (by name only; the values are the machine's own and
-    stay out of every key). `CARGO_HOME`, `RUSTUP_HOME`, and `ELAN_HOME`
-    fall back to the parent's `HOME` (`stageEnv`); nothing else of the
-    parent's environment reaches a stage (no `RUSTFLAGS`,
-    `CARGO_ENCODED_RUSTFLAGS`, `RUST_TEST_THREADS`, or further `BENITOITE_*`). -/
-def inheritedEnvNames : List String :=
-  ["PATH", "CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME", "SDKROOT", "DEVELOPER_DIR"]
-
-/-- The parent variables `stageEnv` reads: the inherited names and `HOME`
-    (only to locate the toolchain homes). -/
-def parentEnvReads : List String := inheritedEnvNames ++ ["HOME"]
-
-/-- The whole environment of a stage process, which starts from an empty
-    environment: `fixedEnv` (with the stage's own temporary directory as
-    `BENITOITE_FORMAL_TMP`), the same directory as `TMPDIR`, `TMP`, and
-    `TEMP`, the stage's empty directory as `HOME`, the fixed `LANG=C.UTF-8`
-    and `TZ=UTC`, and the `inheritedEnvNames` the parent has (`parent`
-    lists the parent's values for `parentEnvReads`). A missing
-    `CARGO_HOME`, `RUSTUP_HOME`, or `ELAN_HOME` is resolved to `.cargo`,
-    `.rustup`, or `.elan` under the parent's `HOME`, where the toolchain
-    installers put them. Empty values count as missing. -/
-def stageEnv (processorRoot formalRoot tmpDir cargoTargetDir homeDir : String)
-    (parent : List (String × String)) : Array (String × Option String) := Id.run do
-  let look (k : String) : Option String :=
-    match parent.find? (·.1 == k) with
-    | some (_, v) => if v.isEmpty then none else some v
-    | none => none
-  let mut env := fixedEnv processorRoot formalRoot tmpDir cargoTargetDir ++ #[
-    ("TMPDIR", some tmpDir), ("TMP", some tmpDir), ("TEMP", some tmpDir),
-    ("HOME", some homeDir),
-    ("LANG", some "C.UTF-8"),
-    ("TZ", some "UTC")
-  ]
-  let toolHomes : List (String × String) :=
-    [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup"), ("ELAN_HOME", ".elan")]
-  for k in inheritedEnvNames do
-    let v? := match look k, toolHomes.find? (·.1 == k), look "HOME" with
-      | some v, _, _ => some v
-      | none, some (_, sub), some home => some s!"{home}/{sub}"
-      | none, _, _ => none
-    if let some v := v? then
-      env := env.push (k, some v)
-  return env
+-- The environment of a stage process (its fixed variables, its own
+-- temporary directory and empty home, and the allowlisted parent
+-- variables) is composed by `FormalPlan.StageEnv`, which this module
+-- imports so that its rules are in every stage's task key.
 
 /-- Extract `TaskCounts` from a stage output JSON document: either a bare
     counts object, a `counts` field, or the suite/report shapes with

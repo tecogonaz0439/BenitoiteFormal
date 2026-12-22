@@ -21,6 +21,7 @@ import FormalPlan.Catalog
 import FormalPlan.Checks
 import FormalPlan.ResultEval
 import FormalPlan.ExportRun
+import FormalPlan.ToolPrecheck
 import FormalPlan.CargoTestEval
 import FormalPlan.LeanBuildEval
 import FormalPlan.RustCheckAudit
@@ -1199,8 +1200,24 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     if !stageInProc then absBundle
     else if needsCargo then tmpProc / "target" / "formal-export"
     else absBundle / ".prepare-stage"
+  -- Each export process gets its own temporary directory and empty home
+  -- under `envRoot`, outside `exportRoot` and removed before the bundle
+  -- is hashed, so nothing written there enters the bundle.
+  let envRoot : System.FilePath ←
+    if stageInProc then pure (absBundle / ".prepare-env")
+    else
+      let nonce ← IO.monoNanosNow
+      pure ((absBundle.parent.getD absBundle) / s!".{absBundle.fileName.getD "bundle"}-prepare-env-{nonce}")
   let mut completedExports : Array String := #[]
   try
+    -- Refuse before the first export when a toolchain or dependency would
+    -- be fetched, or Cargo configuration outside the keys exists.
+    let cargoTree := if stageInProc && needsCargo then tmpProc else roots.processor
+    ToolPrecheck.run {
+      processorRoot := roots.processor, formalRoot := roots.formal,
+      cargoTreeRoots := [roots.processor, cargoTree],
+      checkRust := needsCargo, checkLean := false,
+      scratch := envRoot / "precheck", parent := ← StageEnv.readParentEnv }
     if stageInProc && needsCargo then
       IO.println s!"[prepare] staging isolated processor workspace in {tmpProc} ({procFps.size} closure files)..."
       stageIsolatedProcessorWorktree roots.processor tmpProc procSourceDigest procFps
@@ -1219,11 +1236,13 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
       -- code that decides an export's outcome is in its freshness key.
       FormalPlan.ExportRun.runExportStage roots effectiveProc exportRoot absBundle
         spec.name spec.cmdTemplate spec.cwdRole spec.argsTemplate spec.exportEnv
-        spec.verifyCargoTests absPlanExe cargoBase toutSec
+        spec.verifyCargoTests absPlanExe cargoBase toutSec envRoot
       completedExports := completedExports.push spec.name
     if stageInProc then
       FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle
   finally
+    if (← envRoot.pathExists) then
+      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", envRoot.toString] }
     if stageInProc then
       if (← tmpProc.pathExists) then
         let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpProc.toString] }

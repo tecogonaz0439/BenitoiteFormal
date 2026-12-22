@@ -17,6 +17,9 @@ import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Prepare
 import FormalPlan.ResultEval
+import FormalPlan.StageEnv
+import FormalPlan.LakeArgs
+import FormalPlan.ToolPrecheck
 import FormalPlan.CargoTestEval
 import FormalPlan.LeanBuildEval
 import FormalPlan.RustCheckAudit
@@ -68,14 +71,15 @@ private def expandTemplate (s : String) (roots : RepoRoots) (sandboxDir outDir :
 
 -- Counts reading and the pass verdict live in `FormalPlan.ResultEval`.
 
-/-- Resolve optional `BENITOITE_LAKE_CMD` and `BENITOITE_LAKE_ARGS` (for locked builds without hardcoding private paths). -/
-private def resolveLakeInvocation : IO (String × Array String) := do
+/-- Resolve the optional `BENITOITE_LAKE_CMD` (where the `lake` executable
+    is, without hardcoding private paths). A non-empty `BENITOITE_LAKE_ARGS`
+    is refused (`FormalPlan.LakeArgs`), so the leading arguments are always
+    empty. -/
+def resolveLakeInvocation : IO (String × Array String) := do
+  LakeArgs.refuseParentLakeArgs
   let cmd := (← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake"
   let cmd := if cmd.isEmpty then "lake" else cmd
-  let extra : Array String := match ← IO.getEnv "BENITOITE_LAKE_ARGS" with
-    | some s => ((s.splitOn " ").filter (fun tok => !tok.isEmpty)).toArray
-    | none => #[]
-  return (cmd, extra)
+  return (cmd, #[])
 
 /--
 Recompute every live source closure declared in `task.sourceChecks` and reject on mismatch.
@@ -314,12 +318,9 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     let stageHome := workDir / "home"
     IO.FS.createDirAll stageTmp
     IO.FS.createDirAll stageHome
-    let mut parentEnv : List (String × String) := []
-    for k in ResultEval.parentEnvReads do
-      if let some v ← IO.getEnv k then
-        parentEnv := parentEnv ++ [(k, v)]
+    let parentEnv ← StageEnv.readParentEnv
     let env : Array (String × Option String) :=
-      ResultEval.stageEnv effectiveProcRoot.toString roots.formal.toString
+      StageEnv.stageEnv effectiveProcRoot.toString roots.formal.toString
         stageTmp.toString targetDir.toString stageHome.toString parentEnv
     let proc ← runManaged {
       cmd := cmd
@@ -440,6 +441,18 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
   withDirLock (store / "run-worker.lock") lockMeta do
     let selected := if onlyIds.isEmpty then plan.tasks
       else plan.tasks.filter (fun t => onlyIds.contains t.id || onlyIds.contains t.stage)
+    -- Refuse before the first stage when a toolchain or dependency would be
+    -- fetched, or Cargo configuration outside the keys exists. Cargo runs in
+    -- the processor tree and in its isolated copies under the store.
+    let usesCargo := selected.any fun t =>
+      t.cmd == "cargo" || t.isolateProcessorWorktree || t.cwdRole == "processor"
+    let nonce ← IO.monoNanosNow
+    ToolPrecheck.run {
+      processorRoot := roots.processor, formalRoot := roots.formal,
+      cargoTreeRoots := [roots.processor, store / "isolated-proc"],
+      checkRust := usesCargo && (← (roots.processor / "Cargo.toml").pathExists),
+      checkLean := ← (roots.formal / "lean-toolchain").pathExists,
+      scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv }
     -- Compute and verify the isolated processor worktree ONCE per `runLocal` invocation
     let preWorktree? ←
       if opts.precomputedProcWorktree.isNone && selected.any (·.isolateProcessorWorktree) then do

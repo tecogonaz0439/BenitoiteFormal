@@ -16,6 +16,7 @@ import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Sys.ProcessExec
 import FormalCore.CliArgs
+import FormalPlan.LakeArgs
 
 namespace FormalPlan.Generators
 open Lean
@@ -296,13 +297,13 @@ def stopKeys (deferred : Array String) (stops : Array Json) : Except String (Arr
   return keys.qsort (· < ·)
 
 /-- Run one `lake env lean --run` step of `tests/StandardBundleCertificates.lean`;
-    the step must exit 0 and write `produced`. -/
-private def runLeanStep (lake : String) (args : Array String) (produced : System.FilePath)
+    the step must exit 0 and write `produced`. A non-empty
+    `BENITOITE_LAKE_ARGS` is refused, as in the runner (`FormalPlan.LakeArgs`). -/
+def runLeanStep (lake : String) (args : Array String) (produced : System.FilePath)
     (label : String) : IO (Option String) := do
-  let extra : Array String := match ← IO.getEnv "BENITOITE_LAKE_ARGS" with
-    | some s => ((s.splitOn " ").filter (fun tok => !tok.isEmpty)).toArray
-    | none => #[]
-  let r ← runSimple { cmd := lake, args := extra ++ #["env", "lean", "-M", "12288", "--run"] ++ args }
+  if let some e := LakeArgs.lakeArgsError (← IO.getEnv "BENITOITE_LAKE_ARGS") then
+    return some s!"{label} refused: {e}"
+  let r ← runSimple { cmd := lake, args := #["env", "lean", "-M", "12288", "--run"] ++ args }
   IO.print r.stdout
   if r.exitCode != 0 then
     return some s!"{label} failed (exit {r.exitCode}): {r.stderr}"

@@ -13,12 +13,20 @@ each export stage's freshness key. Editing the monitor, the catalog's
 other stages, or plan/store wiring therefore does not invalidate a
 bundle, while editing what an export run actually does — capture,
 exit-code reading, Cargo-test judging, or result collection — does.
+
+An export process starts from an empty environment like a stage of
+`formalPlan run`: the rules of `FormalPlan.StageEnv` (imported here, so
+they are in every export key), its own temporary directory and empty home
+outside the export output, `CARGO_PROFILE_TEST_OPT_LEVEL=1`, and the
+stage's own `exportEnv`. A parent variable that an export test reads (for
+example a different input directory) therefore never reaches it.
 -/
 import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
 import FormalPlan.CargoTestEval
+import FormalPlan.StageEnv
 
 namespace FormalPlan.ExportRun
 open Lean
@@ -51,12 +59,16 @@ private def parseStandardCaptureDir (stdout : String) : Except String String := 
     stage-specific results (`standard-capture` bodies, desugar batch2
     exports, the budget-source emptiness check). The stage's catalog
     fields travel as plain values so this module's closure stays free of
-    the catalog itself (see the module header). -/
+    the catalog itself (see the module header). The process gets its own
+    `tmp` and empty `home` in a new directory under `envRoot` (outside
+    `exportRoot`, so nothing written there enters the bundle), removed
+    afterwards also when the stage fails. -/
 def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : System.FilePath)
     (stageName cmdTemplate cwdRole : String)
     (argsTemplate : List String) (exportEnv : List (String × String))
     (verifyCargoTests : Bool)
-    (planExe cargoBase : System.FilePath) (timeoutSec : Nat) : IO Unit := do
+    (planExe cargoBase : System.FilePath) (timeoutSec : Nat)
+    (envRoot : System.FilePath) : IO Unit := do
   let cmd := if cmdTemplate == "$PLAN" then planExe.toString else cmdTemplate
   let args := argsTemplate.map fun a =>
     a.replace "$OUT" exportRoot.toString
@@ -64,26 +76,34 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
       |>.replace "$FORMAL" roots.formal.toString
       |>.replace "$PROCESSOR" effectiveProc.toString
   let cwd := if cwdRole == "processor" then effectiveProc else roots.formal
-  let mut env : Array (String × Option String) := #[
-    ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1"),
-    ("CARGO_TARGET_DIR", some cargoBase.toString),
-    ("CARGO_INCREMENTAL", some "0"),
-    ("BENITOITE_REPO", some effectiveProc.toString),
-    ("BENITOITE_FORMAL_REPO", some roots.formal.toString)
-  ]
+  let nonce ← IO.monoNanosNow
+  let stageDir := envRoot / s!"{stageName}-{nonce}"
+  let stageTmp := stageDir / "tmp"
+  let stageHome := stageDir / "home"
+  IO.FS.createDirAll stageTmp
+  IO.FS.createDirAll stageHome
+  let parent ← StageEnv.readParentEnv
+  let mut env : Array (String × Option String) :=
+    StageEnv.stageEnv effectiveProc.toString roots.formal.toString
+      stageTmp.toString cargoBase.toString stageHome.toString parent
+  env := env.push ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1")
   for (k, v) in exportEnv do
     let expanded := v.replace "$BUNDLE" exportRoot.toString
       |>.replace "$FORMAL" roots.formal.toString
       |>.replace "$PROCESSOR" effectiveProc.toString
     env := env.push (k, some expanded)
   IO.println s!"[prepare] running {stageName}..."
-  let res ← runManaged {
-    cmd := cmd
-    args := args.toArray
-    cwd := some cwd
-    env := env
-    timeoutSec := some timeoutSec
-  }
+  let res ← try
+      runManaged {
+        cmd := cmd
+        args := args.toArray
+        cwd := some cwd
+        env := env
+        clearEnv := true
+        timeoutSec := some timeoutSec
+      }
+    finally
+      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", stageDir.toString] }
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stdout.log") res.stdout
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stderr.log") res.stderr
   if res.exitCode != 0 then
