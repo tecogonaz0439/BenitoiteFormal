@@ -362,19 +362,25 @@ private def testRealProofFixtures (env : SuiteEnv) : IO Nat := do
   assertErrContains "real pair with unanswered queries" "missing or duplicate response: expected 12, got 1"
     (validateResponseDoc qDoc rDoc qSha 1 true); checks := checks + 1
   -- Positive: the real response document passes the production check against the real query
-  -- document reduced to the answered row (the expected SHA-256 is the one the caller supplies).
+  -- document reduced to the answered row. The reduced query is another document, so its SHA-256 is
+  -- that of its own bytes, and the response is pointed at it as an exchange of this pair would be.
   let answered ← rRows.mapM fun r => IO.ofExcept (queryIdentity r)
   let mut keptRows : Array Json := #[]
   for qr in qRows do
     if answered.contains (← IO.ofExcept (queryIdentity qr)) then keptRows := keptRows.push qr
   let qOne := qDoc.setObjVal! "queryRows" (Json.arr keptRows)
-  let rows ← IO.ofExcept (validateResponseDoc qOne rDoc qSha 1 true)
+  let qOneSha := hashString (qOne.pretty ++ "\n")
+  let rOne := rDoc.setObjVal! "queriesSha256" (Json.str qOneSha)
+  let rows ← IO.ofExcept (validateResponseDoc qOne rOne qOneSha 1 true)
   assertTrue "real response validates against its answered query row" (rows.size == 1 && keptRows.size == 1); checks := checks + 1
+  -- Negative: the stored response still names the full query document, not the reduced one.
+  assertErrContains "real response against the reduced query" "queriesSha256 mismatch"
+    (validateResponseDoc qOne rDoc qOneSha 1 true); checks := checks + 1
   -- Negatives: one side at version 1 (same documents otherwise).
   assertErrContains "real response at version 1" "unsupported proof response version: 1"
-    (validateResponseDoc qOne (rDoc.setObjVal! "version" (toJson (1 : Nat))) qSha 1 true); checks := checks + 1
+    (validateResponseDoc qOne (rOne.setObjVal! "version" (toJson (1 : Nat))) qOneSha 1 true); checks := checks + 1
   assertErrContains "real query at version 1" "unsupported proof query version: 1"
-    (validateResponseDoc (qOne.setObjVal! "version" (toJson (1 : Nat))) rDoc qSha 1 true); checks := checks + 1
+    (validateResponseDoc (qOne.setObjVal! "version" (toJson (1 : Nat))) rOne qOneSha 1 true); checks := checks + 1
   -- Positive: the real index envelope, and it points at the real query document.
   let entries ← IO.ofExcept (parseProofIndexDoc idx)
   assertTrue "real index has one run" (entries.size == 1); checks := checks + 1

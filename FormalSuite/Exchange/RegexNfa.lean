@@ -595,20 +595,9 @@ structure StageTools where
 def mismatchedCount (differences structureErrors : Nat) (gateOk : Bool) : Nat :=
   differences + structureErrors + (if gateOk || differences + structureErrors > 0 then 0 else 1)
 
-/--
-`formalSuite regex-nfa --processor <dir> --formal-root <dir> --output <new dir>
- [--pattern-size N] [--tree-size N]`.
--/
-def runStageWith (tools : StageTools) (processor formal output : System.FilePath) (patternSize treeSize : Nat) :
-    IO UInt32 := do
-  -- The output destination is new, so that a previous report.json is never read by mistake.
-  if ← output.pathExists then
-    if (← output.readDir).size > 0 then
-      throw (IO.userError s!"regex-nfa: output destination already exists: {output}")
-  IO.FS.createDirAll output
-  let tmp := output / "dump-tmp"
-  if ← tmp.pathExists then IO.FS.removeDirAll tmp
-  IO.FS.createDirAll tmp
+/-- The stage run after the dump directory `tmp` is made; `runStageWith` removes it afterwards. -/
+private def runStageIn (tools : StageTools) (processor formal output : System.FilePath) (patternSize treeSize : Nat)
+    (tmp : System.FilePath) : IO UInt32 := do
   let rust := tmp / "processor.dump"
   let lean := tmp / "model.dump"
   let env : Array (String × Option String) := #[
@@ -649,6 +638,27 @@ def runStageWith (tools : StageTools) (processor formal output : System.FilePath
     ((Json.mkObj [("matched", toJson report.cases),
                   ("mismatched", toJson (mismatchedCount report.differences report.structureErrors gateOk))]).pretty ++ "\n")
   return if ok && gateOk then 0 else 1
+
+/--
+`formalSuite regex-nfa --processor <dir> --formal-root <dir> --output <new dir>
+ [--pattern-size N] [--tree-size N]`.
+-/
+def runStageWith (tools : StageTools) (processor formal output : System.FilePath) (patternSize treeSize : Nat) :
+    IO UInt32 := do
+  -- The output destination is new, so that a previous report.json is never read by mistake.
+  if ← output.pathExists then
+    if (← output.readDir).size > 0 then
+      throw (IO.userError s!"regex-nfa: output destination already exists: {output}")
+  IO.FS.createDirAll output
+  let tmp := output / "dump-tmp"
+  if ← tmp.pathExists then IO.FS.removeDirAll tmp
+  IO.FS.createDirAll tmp
+  -- The dumps are removed also when reading or comparing them throws.
+  try
+    runStageIn tools processor formal output patternSize treeSize tmp
+  finally
+    if (← tmp.pathExists) then IO.FS.removeDirAll tmp
+
 
 def runStage (processor formal output : System.FilePath) (patternSize treeSize : Nat) : IO UInt32 := do
   runStageWith { lake := ← resolveLake } processor formal output patternSize treeSize
@@ -718,12 +728,14 @@ def selfTestComparisons : Array String := Id.run do
   failures := structFail "duplicate case" dup (modelOf dup) "case 1: bad header" none false failures
   -- Lines other than `st` missing on both sides.
   for (old, new, needle) in [("final 0\npfinal 0\ncase 1", "pfinal 0\ncase 1", "final"),
-                             ("text 97\npfinal 0", "", "text"),
                              ("nfa start 0 size 1\ninst 0 M\n", "", "nfa"),
                              ("cls 1 010\n", "", "cls"),
                              ("pfinal 1\n", "", "pfinal")] do
     let r := replaceFirst p old new
     failures := structFail s!"missing line {repr old}" r (modelOf r) needle none false failures
+  -- The last case loses its only run on both sides (whole lines, so no empty line is left behind).
+  let noText := p.extract 0 (p.size - 2)
+  failures := structFail "parse failure without text" noText (modelOf noText) "case 2: no text" none false failures
   -- One side empty; a line before the first case.
   failures := structFail "processor empty" #[] (modelOf p) "empty output" none false failures
   failures := structFail "model empty" p #[] "empty output" none false failures
@@ -776,6 +788,13 @@ def selfTestComparisons : Array String := Id.run do
   let kind := replaceFirst p "case 2 pattern 40\nparse fail\ntext 97\npfinal 0"
     "case 2 tree ( alt )\nnfa start 0 size 1\ninst 0 M\nprobes 0,1\ntext 97\nst 0 - 0\nfinal 0"
   failures := structFail "kind and parse result swapped" kind (modelOf kind) "case 2:" (some plan) true failures
+  -- The plan alone changes the kind, or the parse result, of one case.
+  let wrongKind := plan.set! 2 { (plan[2]!) with kind := "tree" }
+  failures := structFail "planned kind changed" p (modelOf p) "pattern parsed=false where the generation has tree parsed=false"
+    (some wrongKind) true failures
+  let wrongParse := plan.set! 2 { (plan[2]!) with parsed := true }
+  failures := structFail "planned parse result changed" p (modelOf p)
+    "pattern parsed=false where the generation has pattern parsed=true" (some wrongParse) true failures
   -- Cases without a header (enumerated trees) do not constrain the header.
   let planNoHeader := plan.set! 1 { (plan[1]!) with header := none }
   failures := passes "enumerated case without a header" tree (modelOf tree) (some planNoHeader) failures
@@ -917,6 +936,19 @@ def selfTestStage : IO (Array String) := do
     unless refused do failures := failures.push "stage: an output destination with a report was not refused"
     if (← IO.FS.readFile (old / "report.json")) != "{}\n" then
       failures := failures.push "stage: the existing report was overwritten"
+    -- A dump that is refused while it is read (CRLF line endings) leaves no dump directory behind.
+    let crlfDump := base / "processor-crlf.dump"
+    IO.FS.writeFile crlfDump ("\r\n".intercalate selfTestProcessor.toList ++ "\r\n")
+    let cargoCrlf ← script "cargo-crlf" s!"cp '{crlfDump}' \"$BENITOITE_NFA_DUMP\""
+    let outCrlf := base / "out-crlf"
+    let crlfRefused ← try
+        let _ ← runStageWith { cargo := cargoCrlf, lake := (lakeOk, #[]) } base base outCrlf
+          defaultPatternSize defaultTreeSize
+        pure false
+      catch e => pure (((toString e).splitOn "carriage return").length > 1)
+    unless crlfRefused do failures := failures.push "stage: a CRLF dump was not refused while it was read"
+    if (← (outCrlf / "dump-tmp").pathExists) then
+      failures := failures.push "stage: the dump directory was left after a read failure"
   finally
     try IO.FS.removeDirAll base catch _ => pure ()
   -- mismatched is not counted twice.
