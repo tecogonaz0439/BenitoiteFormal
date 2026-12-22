@@ -376,7 +376,7 @@ private def buildRejectionFixtures (formalRoot : System.FilePath) : IO (Json × 
       ("dataTypes", Json.arr #[]), ("definitions", Json.arr (spec.defs view).toArray),
       ("constants", Json.arr #[]), ("ops", Json.arr #[]), ("effects", Json.arr #[]),
       ("primOps", Json.arr #[]), ("classes", Json.arr #[]), ("impls", Json.arr #[]),
-      ("issuerEffects", Json.arr #[]), ("handlerObservations", Json.arr #[]),
+      ("issuerEffects", Json.arr #[]), ("handlerObservations", Json.arr #[]), ("patternConstants", Json.arr #[]),
       ("scopeAcceptance", mkScope lim), ("candidates", Json.arr #[]), ("aliases", Json.arr #[]),
       ("records", Json.arr #[]), ("testers", Json.arr #[]), ("externals", Json.arr #[]),
       ("logicCertificates", Json.arr #[])
@@ -390,7 +390,7 @@ private def buildRejectionFixtures (formalRoot : System.FilePath) : IO (Json × 
       ("functions", Json.arr #[]), ("impls", Json.arr #[]), ("standardRefs", Json.arr #[])
     ])
   let corpus := Json.mkObj [
-    ("version", toJson (21 : Nat)), ("standardTable", stdTbl),
+    ("version", toJson (29 : Nat)), ("standardTable", stdTbl),
     ("annotations", Json.mkObj [("tailMatch", toJson #[0, 0])]), ("inputs", Json.arr cInps)
   ]
   let builtins := Json.mkObj [("version", toJson (10 : Nat)), ("standardTable", stdTbl), ("inputs", Json.arr bInps)]
@@ -459,7 +459,7 @@ private def compareContractCounterparts (sourcesDir exportsDir outDir : System.F
     let dir := exportsDir / "contract-counterparts" / nm
     let corpus ← readFileStrict (dir / "named-programs-corpus.json")
     let sidecar ← readFileStrict (dir / "named-programs-stdlib.json")
-    if (corpus.getObjValAs? Nat "version").toOption != some 21 ||
+    if (corpus.getObjValAs? Nat "version").toOption != some 29 ||
        (sidecar.getObjValAs? Nat "version").toOption != some 10 ||
        canonical ((corpus.getObjVal? "standardTable").toOption.getD Json.null) !=
        canonical ((sidecar.getObjVal? "standardTable").toOption.getD Json.null) then
@@ -888,7 +888,7 @@ def runRangeSources (roots : RepoRoots) (formalRoot exportsDir sourcesDir report
     let item0 := cInps[0]!
     let expDefCnt ← IO.ofExcept (reqNat c "definitions" nm)
     let defs ← IO.ofExcept (reqArr item0 "definitions" nm)
-    if (rawCorpus.getObjValAs? Nat "version").toOption != some 21 ||
+    if (rawCorpus.getObjValAs? Nat "version").toOption != some 29 ||
        (item0.getObjVal? "excluded").toOption != some (Json.arr #[]) ||
        defs.size != expDefCnt then
       throw (IO.userError s!"range-sources/{nm}: corpus version/excluded/definitions mismatch")

@@ -89,7 +89,7 @@ def checkDesugar (env : SuiteEnv) (corpus builtins stdlib : Json) : Except Strin
       excluded := excluded + 1
       continue
     let opProg ← input.operationProgram
-    let constCache ← input.constantCache
+    let constTables ← input.constantTables
     for e in input.constants do
       validateClauses opProg input.primOps (toJson e.body)
     for d in input.definitions do
@@ -99,7 +99,7 @@ def checkDesugar (env : SuiteEnv) (corpus builtins stdlib : Json) : Except Strin
         outside := outside + 1
       | .inScope surface core =>
         validateClauses opProg input.primOps (toJson surface)
-        let exp ← desugar atoms env.standardDoc.operators opProg surface constCache input.constants
+        let exp ← desugar atoms env.standardDoc.operators opProg surface constTables input.constants
         let expEnc : CoreDef ← encodeV19CoreJson (toJson exp) >>= fromJson?
         if canonicalJson (toJson expEnc) == canonicalJson (toJson core) then
           matched := matched + 1

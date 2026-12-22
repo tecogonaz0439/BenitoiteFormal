@@ -277,7 +277,7 @@ def runResultAnnotations (env : SuiteEnv) (exportDir : System.FilePath) : IO UIn
   IO.println s!"result-annotations: PASSED ({inputs.size} originals accepted, {checked} mutations rejected)"
   return 0
 
-/-- Verify `Benitoite/Exchange/standard/bundle-certificates.json` archive integrity (`catalogSha256`, 23 reviewed keys, RLE bounds). -/
+/-- Verify `Benitoite/Exchange/standard/bundle-certificates.json` archive integrity (`catalogSha256`, 24 reviewed keys, RLE bounds). -/
 private def testStandardBundleCertificateArchive (env : SuiteEnv) : IO Nat := do
   let mut checks : Nat := 0
   let stdDir := env.roots.formal / "Benitoite" / "Exchange" / "standard"
@@ -287,7 +287,7 @@ private def testStandardBundleCertificateArchive (env : SuiteEnv) : IO Nat := do
   assertTrue "bundle-certificates catalogSha256 matches catalog.json" (archSha == catSha); checks := checks + 1
   let actions ← IO.ofExcept (reqArr arch "actions" "bundle-certificates")
   let bodies ← IO.ofExcept (reqArr arch "bodies" "bundle-certificates")
-  assertTrue "bundle-certificates has 23 reviewed bodies" (bodies.size == 23); checks := checks + 1
+  assertTrue "bundle-certificates has 24 reviewed bodies" (bodies.size == 24); checks := checks + 1
   let mut totalEntries : Nat := 0
   for b in bodies do
     let entries ← IO.ofExcept (reqArr b "entries" "bundle-cert body")
@@ -301,7 +301,7 @@ private def testStandardBundleCertificateArchive (env : SuiteEnv) : IO Nat := do
         assertTrue "RLE action code in bounds" (code < actions.size && runLen > 0)
       totalEntries := totalEntries + 1
   checks := checks + 1
-  assertTrue "bundle-certificates has 99 reviewed certificate entries" (totalEntries == 99); checks := checks + 1
+  assertTrue "bundle-certificates has 46 reviewed certificate entries" (totalEntries == 46); checks := checks + 1
   return checks
 
 /-- Test changed-premise tamper detection and record-projection wrong-proof rejection. -/

@@ -162,6 +162,9 @@ def binFormalSuiteProof : LeanBinRef :=
 def binFormalSuiteMisc : LeanBinRef :=
   { binFormalSuite with semanticRootModules := some ["FormalSuite.Tests.MiscTests"] }
 
+def binFormalSuiteRegexNfa : LeanBinRef :=
+  { binFormalSuite with semanticRootModules := some ["FormalSuite.Exchange.RegexNfa"] }
+
 def binFormalSuiteHarness : LeanBinRef :=
   { binFormalSuite with semanticRootModules := some ["FormalSuite.Harness"] }
 
@@ -407,6 +410,8 @@ def fullBuildStages : List StageSpec := [
 def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "policy-selftest", category := "fast-formal",
     requiredLeanBins := [binFormalPlanSelfTest],
+    formalInputs := ["scripts/check/fixtures/proof-queries-v5.json", "scripts/check/fixtures/proof-responses-v5.json",
+      "scripts/check/fixtures/proof-queries-index-v1.json"],
     cmdTemplate := "$PLAN",
     argsTemplate := ["self-test"],
     cwdRole := "formal" },
@@ -632,6 +637,19 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
     cmdTemplate := "$SUITE",
     argsTemplate := ["resource-trace", "--traces", "$SANDBOX/desugar/resource-trace", "--output", "$OUT/report.json"],
     cwdRole := "sandbox" },
+  -- The processor's Thompson automaton against the Lean model (`tests/RegexNfaDump.lean`). The key carries
+  -- the Rust workspace digest and the import closure of the dump script, so the stage is reused only when
+  -- neither the processor's Rust sources nor the model changed.
+  { name := "regex-nfa", category := "full-compare", memoryClass := .standard,
+    dependsOn := ["lean-build", "build-formalSuite"],
+    requiredLeanBins := [binFormalSuiteRegexNfa],
+    requiresLeanBuild := true,
+    leanAuditFile := some "tests/RegexNfaDump.lean",
+    formalInputs := ["tests/RegexNfaDump.lean"],
+    usesRustWorkspace := true, cargoTargetSubdir := some "formal-exchange",
+    cmdTemplate := "$SUITE",
+    argsTemplate := ["regex-nfa", "--processor", "$PROCESSOR", "--formal-root", "$FORMAL", "--output", "$OUT"],
+    cwdRole := "processor" },
   { name := "result-annotations", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
     requiredLeanBins := [binFormalSuiteGroup3Standalone, binSurfaceCheck],
@@ -1247,7 +1265,7 @@ def localComparisonStages : List StageSpec := [
 ]
 
 /--
-Independent mandatory list of all 84 full-profile non-export stages (80 gates + `surface-all` +
+Independent mandatory list of all 85 full-profile non-export stages (81 gates + `surface-all` +
 `budget-whole-inner` + per-case `coverage`/`coverage-views`; the 3 local program shard stages
 `desugar`/`builtins`/`coverage-program` live in `localComparisonStages` and the 12 export stages
 live in `exportStages`). Used by `stagesForProfile "full"` and `Finalize.verifyPlanCompleteness`.
@@ -1266,6 +1284,8 @@ def mandatoryFullStages : List String := [
   "standard-check-5", "standard-check-6", "standard-check-7", "standard-check-8",
   "standard-list-contrast-3", "standard-refinement-contrast-4",
   "standard-bundle-retry", "standard-preparation", "resource-preparation", "resource-compare",
+  -- Regex NFA against the Lean model (1)
+  "regex-nfa",
   -- Independent exchange, proof, and axiom checks (16)
   "width-independent", "named-independent", "extensible-independent", "try-independent",
   "batch2-independent", "batch3-independent", "batch4-independent", "range-independent",

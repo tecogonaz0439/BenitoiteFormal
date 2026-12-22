@@ -10,6 +10,7 @@ import FormalSuite.Harness
 import FormalSuite.Tests.ExchangeCore
 import FormalSuite.Tests.IntervalTests
 import FormalSuite.Tests.MiscTests
+import FormalSuite.Exchange.RegexNfa
 import FormalSuite.Proof.Suite
 import FormalCore.CliArgs
 
@@ -28,8 +29,9 @@ def cliMainTestAll (args : List String) : IO UInt32 := do
   let c3 ← FormalSuite.Proof.Suite.runProofTests env none
   let c4 ← FormalSuite.Tests.MiscTests.runMiscTests env none
   let c5 ← runCliSmoke env.roots
+  let c6 ← FormalSuite.Exchange.RegexNfa.runSelfTest
   let t1 ← IO.monoMsNow
-  let ok := c1 == 0 && c2 == 0 && c3 == 0 && c4 == 0 && c5 == 0
+  let ok := c1 == 0 && c2 == 0 && c3 == 0 && c4 == 0 && c5 == 0 && c6 == 0
   if let some out := cliGetOpt args "--output" then
     writePretty out (Json.mkObj [
       ("ok", toJson ok),

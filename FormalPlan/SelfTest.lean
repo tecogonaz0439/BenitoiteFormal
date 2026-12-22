@@ -1313,6 +1313,23 @@ private def testLimitsAndNonReusablePolicy (tmpRoot : System.FilePath) : IO Unit
   assertThrows "unknown exchange role rejected" "unknown exchange document role"
     (IO.ofExcept (exchangeVersionForRole "nonexistent-role"))
   let _ ← IO.ofExcept (exchangeVersionForRole "corpus")
+  -- The plan's exchange versions: corpus 29 (corpus 21 is rejected), proof queries and responses 5.
+  assertEq "corpus exchange version is 29" (← IO.ofExcept (exchangeVersionForRole "corpus")) 29
+  assertEq "proof query exchange version is 5" (← IO.ofExcept (exchangeVersionForRole "proofQueries")) 5
+  assertEq "proof response exchange version is 5" (← IO.ofExcept (exchangeVersionForRole "proofResponses")) 5
+  -- The real proof query, response, and index documents that Lean wrote pass the version check that
+  -- the proof exchange applies (queries and responses at the plan's version, the index envelope at 1);
+  -- the same documents at version 1 are rejected.
+  let fxDir := (← resolveRoots).formal / "scripts" / "check" / "fixtures"
+  for (role, file) in [("proofQueries", "proof-queries-v5.json"), ("proofResponses", "proof-responses-v5.json")] do
+    let want ← IO.ofExcept (exchangeVersionForRole role)
+    let doc ← FormalCore.Json.Strict.readFileStrict (fxDir / file)
+    assertEq s!"{file} passes the {role} version" ((doc.getObjValAs? Nat "version").toOption == some want) true
+    let old := doc.setObjVal! "version" (toJson (1 : Nat))
+    assertEq s!"{file} at version 1 is rejected" ((old.getObjValAs? Nat "version").toOption == some want) false
+  let idxDoc ← FormalCore.Json.Strict.readFileStrict (fxDir / "proof-queries-index-v1.json")
+  assertEq "proof query index envelope is version 1" ((idxDoc.getObjValAs? Nat "version").toOption) (some 1)
+  assertEq "proof query index has runs" ((idxDoc.getObjVal? "runs").toOption.isSome) true
   -- Verify OS SHA-256 fast path (>= 1 MiB) matches pure-Lean SHA-256 bit-for-bit
   let bigFile := tmpRoot / "sha-big-1m.bin"
   let chunk := String.ofList (List.replicate 1024 'A')

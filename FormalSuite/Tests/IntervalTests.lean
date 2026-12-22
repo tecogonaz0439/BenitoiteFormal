@@ -216,15 +216,15 @@ private def wrapCorpus (profile : String) (defs : Array Json) (fuel : Nat := 64)
 /-- 1. Reader gate & duplicate-key tests. -/
 private def testIntervalReaderGates : IO Nat := do
   let mut checks : Nat := 0
-  let dupRaw := "{\"kind\":\"interval-corpus\",\"version\":3,\"version\":3,\"surfaceVersion\":18,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
+  let dupRaw := "{\"kind\":\"interval-corpus\",\"version\":3,\"version\":3,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
   assertErr "duplicate key rejected by readCorpus" (readCorpus dupRaw); checks := checks + 1
   for v in [1, 2] do
-    let oldV := s!"\{\"kind\":\"interval-corpus\",\"version\":{v},\"surfaceVersion\":18,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
+    let oldV := s!"\{\"kind\":\"interval-corpus\",\"version\":{v},\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
     assertErr s!"interval-corpus v{v} rejected" (readCorpus oldV); checks := checks + 1
-  for sv in [14, 15, 16, 17] do
+  for sv in [14, 15, 16, 17, 18] do
     let oldSv := s!"\{\"kind\":\"interval-corpus\",\"version\":3,\"surfaceVersion\":{sv},\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
     assertErr s!"embedded surfaceVersion {sv} rejected" (readCorpus oldSv); checks := checks + 1
-  let badProfile := "{\"kind\":\"interval-corpus\",\"version\":3,\"surfaceVersion\":18,\"traversalVersion\":1,\"profile\":\"bogus\",\"inputs\":[]}"
+  let badProfile := "{\"kind\":\"interval-corpus\",\"version\":3,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"bogus\",\"inputs\":[]}"
   assertErr "invalid profile rejected" (readCorpus badProfile); checks := checks + 1
   assertErr "duplicate key in observations" (validateSourceObservations "{\"version\":3,\"version\":3,\"inputs\":[]}"); checks := checks + 1
   assertErr "duplicate key in exclusions" (validateSourceExclusions "{\"version\":3,\"version\":3,\"inputs\":[]}"); checks := checks + 1

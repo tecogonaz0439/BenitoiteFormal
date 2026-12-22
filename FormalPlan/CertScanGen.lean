@@ -315,6 +315,199 @@ private def rewriteCheckBranches (src : String) : Except String String := do
   if c3 != 4 then throw s!"rewriteCheckBranches (expr+block): expected 4, found {c3}"
   return String.intercalate "\n" out3.toList
 
+/-- Split at the first occurrence of `tok`. -/
+private def splitFirst (s tok : String) : Option (String × String) :=
+  match s.splitOn tok with
+  | [] | [_] => none
+  | h :: t => some (h, String.intercalate tok t)
+
+/-- Split at the last occurrence of `tok`. -/
+private def splitLast (s tok : String) : Option (String × String) :=
+  let parts := s.splitOn tok
+  if parts.length < 2 then none
+  else some (String.intercalate tok parts.dropLast, parts.getLast!)
+
+private def leadingWs (s : String) : String :=
+  String.ofList (s.toList.takeWhile (fun c => c == ' ' || c == '\t'))
+
+/--
+An `if` without `else` that passes its fact: the yes branch uses its facts, and q uses the facts
+of the false branch (1 match).
+-/
+private def rewriteIfFact (src : String) : Except String String := do
+  let ls := (src.splitOn "\n").toArray
+  let factLine := "factsEntailedAt Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,"
+  let mut out : Array String := #[]
+  let mut i : Nat := 0
+  let mut c : Nat := 0
+  while i < ls.size do
+    if i + 3 < ls.size then
+      if let some (pfx, rest0) := splitFirst ls[i]! "CertificateScan.factsEntailed " then
+        let a := "CertificateScan.factsEntailed " ++ rest0
+        let b := lstripLine ls[i + 1]!
+        let d := lstripLine ls[i + 3]!
+        if a.endsWith "(h.proofsAt 0)," && b.startsWith "CertificateScan.factsEntailed " &&
+           b.endsWith "(h.proofsAt 1)," && lstripLine ls[i + 2]! == factLine && d.startsWith "checkBlockAt " then
+          if let some (body, rest) := splitLast d " gy]" then
+            out := out.push s!"{pfx}Draft.after ({(a.dropEnd 1).toString})"
+            out := out.push s!"              ({body} gy),"
+            out := out.push s!"            Draft.after ({(b.dropEnd 1).toString})"
+            out := out.push ("              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2)), " ++
+              "annotation q C Γ path b]" ++ rest)
+            c := c + 1
+            i := i + 4
+            continue
+    out := out.push ls[i]!
+    i := i + 1
+  if c != 1 then throw s!"rewriteIfFact: expected 1, found {c}"
+  return String.intercalate "\n" out.toList
+
+/--
+The statements after an `if` that passes its fact use q only when its query and the branch facts
+hold, so their queries depend on the pending queries of that statement (1 match).
+-/
+private def rewriteAfterIfFact (src : String) : Except String String := do
+  let ls := (src.splitOn "\n").toArray
+  let exprEnd := "(child path 0) e (.refined (.base .unit) ((h.pred 0).shiftV 1 0)) ε ge,"
+  let declTok := "decide (¬ e.Exits), "
+  let mut out : Array String := #[]
+  let mut i : Nat := 0
+  let mut c : Nat := 0
+  while i < ls.size do
+    if i + 1 < ls.size then
+      if let some (pfx, rest0) := splitFirst ls[i]! "checkExprAt " then
+        let m1 := "checkExprAt " ++ rest0
+        let ind := leadingWs ls[i + 1]!
+        let t := (ls[i + 1]!.drop ind.length).toString
+        if m1.endsWith exprEnd && !ind.isEmpty && t.startsWith (declTok ++ "checkBlockAt q rows ") then
+          if let some (body, tail) := splitLast (t.drop declTok.length).toString " gr," then
+            out := out.push s!"{pfx}Draft.after ({(m1.dropEnd 1).toString})"
+            out := out.push s!"{ind}  ({body} gr),"
+            out := out.push s!"{ind}decide (¬ e.Exits),{tail}"
+            c := c + 1
+            i := i + 2
+            continue
+    out := out.push ls[i]!
+    i := i + 1
+  if c != 1 then throw s!"rewriteAfterIfFact: expected 1, found {c}"
+  return String.intercalate "\n" out.toList
+
+/--
+The branches of an `if` read the facts of the condition's refined versions, and the right operand of
+a refined version or of an ordinary `and`/`or` reads the left facts. When a version or a fact falls
+back to its query, the dependent queries wait for that pending query.
+-/
+private def rewriteConditionVersions (src0 : String) : Except String String := do
+  -- 1. `Draft.afterJoins (checkExprAt ... cond t ε gc)` becomes `Draft.afterCondition` (2 matches)
+  let src ← replaceExact 2 src0
+    "Draft.afterJoins (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all ["
+    "Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all ["
+  -- 2. `Draft.all [rawTyEq ... a,\n checkExprAt ... cond t ε gc, decide (Ordinary t),\n ...]` before `| _, _ => false` (2 matches)
+  let condLine := "checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),"
+  let ls := (src.splitOn "\n").toArray
+  let mut out : Array String := #[]
+  let mut i : Nat := 0
+  let mut c2 : Nat := 0
+  while i < ls.size do
+    if i + 2 < ls.size then
+      if let some (pfx, rest0) := splitFirst ls[i]! "Draft.all [rawTyEq q.formation.atoms " then
+        let m1 := "rawTyEq q.formation.atoms " ++ rest0
+        let ind := leadingWs ls[i + 1]!
+        if m1.endsWith " a," && m1.length > "rawTyEq q.formation.atoms  a,".length && !ind.isEmpty &&
+           (ls[i + 1]!.drop ind.length).toString == condLine then
+          -- the first later line ending with `]` whose next non-blank line is `<ws>| _, _ => false`
+          let mut j := i + 2
+          let mut hit? : Option Nat := none
+          while j < ls.size do
+            if ls[j]!.endsWith "]" then
+              let mut k := j + 1
+              let mut wsSeen := false
+              while k < ls.size && ls[k]!.trimAscii.toString.isEmpty do
+                wsSeen := true
+                k := k + 1
+              if k < ls.size then
+                let lk := ls[k]!
+                let lead := leadingWs lk
+                if (wsSeen || !lead.isEmpty) && (lk.drop lead.length).toString.startsWith "| _, _ => false" then
+                  hit? := some j
+                  break
+            j := j + 1
+          if let some endIdx := hit? then
+            out := out.push s!"{pfx}Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc)"
+            out := out.push s!"{ind}(Draft.all [{(m1.dropEnd 1).toString}, decide (Ordinary t),"
+            for k in [i + 2 : endIdx] do out := out.push ls[k]!
+            out := out.push ((ls[endIdx]!.dropEnd 1).toString ++ "])")
+            c2 := c2 + 1
+            i := endIdx + 1
+            continue
+    out := out.push ls[i]!
+    i := i + 1
+  if c2 != 2 then throw s!"rewriteConditionVersions (versions): expected 2, found {c2}"
+  -- 3. A refined version: the right operand reads the left facts (2 matches)
+  let lhsLine := "Draft.all [checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),"
+  let factsTail := "(facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),"
+  let rhsLine := "checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr,"
+  let child2 := "checkExprAt q rows Δ C Γ Φ R p (child path 2) "
+  let declLine := "CheckFormation.declaredTy q.formation q.D.core C Γ path a]"
+  let ls3 := out
+  let mut out3 : Array String := #[]
+  i := 0
+  let mut c3 : Nat := 0
+  while i < ls3.size do
+    if i + 6 < ls3.size then
+      if let some (pfx, rest0) := splitFirst ls3[i]! "Draft.all [checkExprAt " then
+        let l1 := ls3[i + 1]!
+        let ind := leadingWs l1
+        let t1 := (l1.drop ind.length).toString
+        let t2 := lstripLine ls3[i + 2]!
+        let ws3 := leadingWs ls3[i + 3]!
+        let t3 := (ls3[i + 3]!.drop ws3.length).toString
+        let t5 := lstripLine ls3[i + 5]!
+        let t6 := lstripLine ls3[i + 6]!
+        if "Draft.all [checkExprAt " ++ rest0 == lhsLine && !ind.isEmpty &&
+           t1.startsWith "CertificateScan.subtype " && t1.endsWith "," &&
+           t2.startsWith "CertificateScan.factsEntailed " && t2.length > "CertificateScan.factsEntailed ".length &&
+           !ws3.isEmpty && t3 == factsTail && lstripLine ls3[i + 4]! == rhsLine &&
+           t5.startsWith child2 && t5.endsWith "," && t5.length > child2.length + 1 && t6.startsWith declLine then
+          let rest := (t6.drop declLine.length).toString
+          out3 := out3.push s!"{pfx}Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl)"
+          out3 := out3.push s!"{ind}(Draft.all [decide (Ordinary t), {(t1.dropEnd 1).toString},"
+          out3 := out3.push s!"{ind}Draft.after ({t2}"
+          out3 := out3.push s!"{ws3}{(t3.dropEnd 1).toString})"
+          out3 := out3.push s!"{ind}  ({(rhsLine.dropEnd 1).toString}),"
+          out3 := out3.push s!"{ind}{t5}"
+          out3 := out3.push (s!"{ind}{(declLine.dropEnd 1).toString}])" ++ rest)
+          c3 := c3 + 1
+          i := i + 7
+          continue
+    out3 := out3.push ls3[i]!
+    i := i + 1
+  if c3 != 2 then throw s!"rewriteConditionVersions (refined version): expected 2, found {c3}"
+  -- 4. An ordinary `and`/`or`: the right operand reads the left facts (2 matches)
+  let boolRhs := "checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]"
+  let ls4 := out3
+  let mut out4 : Array String := #[]
+  i := 0
+  let mut c4 : Nat := 0
+  while i < ls4.size do
+    if i + 2 < ls4.size then
+      if let some (pfx, rest0) := splitFirst ls4[i]! "CertificateScan.factsEntailed " then
+        let ws1 := leadingWs ls4[i + 1]!
+        let t1 := (ls4[i + 1]!.drop ws1.length).toString
+        let t2 := lstripLine ls4[i + 2]!
+        if !rest0.isEmpty && !ws1.isEmpty && t1 == factsTail && t2.startsWith boolRhs then
+          let rest := (t2.drop boolRhs.length).toString
+          out4 := out4.push s!"{pfx}Draft.after (CertificateScan.factsEntailed {rest0}"
+          out4 := out4.push s!"{ws1}{(t1.dropEnd 1).toString})"
+          out4 := out4.push (s!"              ({(boolRhs.dropEnd 1).toString})]" ++ rest)
+          c4 := c4 + 1
+          i := i + 3
+          continue
+    out4 := out4.push ls4[i]!
+    i := i + 1
+  if c4 != 2 then throw s!"rewriteConditionVersions (and/or): expected 2, found {c4}"
+  return String.intercalate "\n" out4.toList
+
 /-- Apply the 3 `Draft.afterJoins` rewrites + 29 argument-check rewrites on `Check*`. -/
 private def rewriteAfterJoinsAndArgs (src : String) : Except String String := do
   -- 1. `Draft.all [joins q Γ Φ (h.subtypes.drop 1),\n  checkExprAt... ε gc, decide (Ordinary t),\n  CertificateScan.subtype...,\n  Draft.after ...\n  CheckFormation.declaredTy...]` (2 matches)
@@ -357,6 +550,7 @@ private def rewriteAfterJoinsAndArgs (src : String) : Except String String := do
     out1 := out1.push ls0[i]!
     i := i + 1
   if c1 != 2 then throw s!"rewriteAfterJoins (1): expected 2, found {c1}"
+  out1 := ((← rewriteConditionVersions (String.intercalate "\n" out1.toList)).splitOn "\n").toArray
 
   -- 2. `Draft.all [joins q Γ Φ h.subtypes,\n  checkBlockAt...\n  ...]` (1 match)
   let mut out2 : Array String := #[]
@@ -623,6 +817,37 @@ private def rewriteSubOk (src : String) : Except String String := Id.run do
     return .error s!"rewriteSubOk: expected 1, found {count}"
   return .ok (String.intercalate "\n" out.toList)
 
+/-- Rewrite `let orSubOk := LeCertificate.checkAs <args> ||\n <spaces>Option.isSome (certs.logic (child path 3) 0)`. -/
+private def rewriteOrSubOk (src : String) : Except String String := Id.run do
+  let arr := (src.splitOn "\n").toArray
+  let tok := "let orSubOk := LeCertificate.checkAs "
+  let nextTok := "Option.isSome (certs.logic (child path 3) 0)"
+  let mut out : Array String := #[]
+  let mut i : Nat := 0
+  let mut count : Nat := 0
+  while i < arr.size do
+    let l0 := arr[i]!
+    if (l0.splitOn tok).length > 1 && l0.endsWith " ||" && i + 1 < arr.size then
+      let l1 := arr[i + 1]!
+      let sp := String.ofList (l1.toList.takeWhile (· == ' '))
+      let t1 := (l1.drop sp.length).toString
+      if !sp.isEmpty && t1.startsWith nextTok then
+        let pfx := (l0.splitOn tok).head!
+        let mid := String.intercalate tok (l0.splitOn tok).tail!
+        let g1 := (mid.dropEnd 3).toString -- strip " ||"
+        out := out.push s!"{pfx}let orSubDraft := subtypeDraftAs {g1}"
+        out := out.push ("            let orSubOk := if certs.speculate then orSubDraft.canInspect else " ++
+          "orSubDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome" ++
+          (t1.drop nextTok.length).toString)
+        count := count + 1
+        i := i + 2
+        continue
+    out := out.push l0
+    i := i + 1
+  if count != 1 then
+    return .error s!"rewriteOrSubOk: expected 1, found {count}"
+  return .ok (String.intercalate "\n" out.toList)
+
 private def generateDraftCheck (readSrc : String → IO String) : IO String := do
   let mut lean :=
     "import Benitoite.Release.Refinement.Surface.CertificateScanBase\n" ++
@@ -684,9 +909,9 @@ private def generateDraftCheck (readSrc : String → IO String) : IO String := d
     let gs2 ← IO.ofExcept (extractBetween argsSrc "def valsTys (" "theorem valsTys_sound")
     let gs3 ← IO.ofExcept (extractBetween argsSrc "def valsTel (" "theorem valsTel_sound")
     let mut gs := gs1 ++ "\n\n" ++ gs2 ++ "\n\n" ++ gs3
-    gs ← IO.ofExcept (proofDraftSub 1 gs)
-    gs ← IO.ofExcept (replaceExact 3 gs "LeCertificate.checkAs" "subtypeDraftAs")
-    lean := lean ++ (← IO.ofExcept (draftChecks gs 4 0)) ++ s!"\n\nend {target}\n\n"
+    gs ← IO.ofExcept (proofDraftSub 2 gs)
+    gs ← IO.ofExcept (replaceExact 4 gs "LeCertificate.checkAs" "subtypeDraftAs")
+    lean := lean ++ (← IO.ofExcept (draftChecks gs 5 0)) ++ s!"\n\nend {target}\n\n"
     -- 2. Interpolation
     lean := lean ++ s!"namespace {target}Interpolation\nopen Check CheckArguments\n\n"
     let intsSrc ← readSrc interpBase
@@ -731,14 +956,16 @@ private def generateDraftCheck (readSrc : String → IO String) : IO String := d
       ("checkJoinPartsAt", s!"{target}Interpolation.checkJoinPartsAt"),
       ("checkInterpAt", s!"{target}Interpolation.checkInterpAt")
     ] (forbidDotBefore := true) (requireAfter := some " "))
-    check ← IO.ofExcept (replaceExact 8 check "factsEntailedAt (Γ.extend t)" "CertificateScan.factsEntailed (Γ.extend t)")
+    check ← IO.ofExcept (replaceExact 11 check "factsEntailedAt (Γ.extend t)" "CertificateScan.factsEntailed (Γ.extend t)")
+    check ← IO.ofExcept (rewriteIfFact check)
     if !pfx.isEmpty then
-      check ← IO.ofExcept (replaceWords 87 check [
+      check ← IO.ofExcept (replaceWords 88 check [
         ("annotation", "CheckOpen.annotation"), ("head", "CheckOpen.head")
       ] (forbidDotBefore := true) (requireAfter := some " q "))
-    check ← IO.ofExcept (replaceWords 37 check [("subtype", "CertificateScan.subtype")] (forbidDotBefore := true) (requireAfter := some " q "))
+    check ← IO.ofExcept (replaceWords 39 check [("subtype", "CertificateScan.subtype")] (forbidDotBefore := true) (requireAfter := some " q "))
     check ← IO.ofExcept (proofDraftSub 4 check)
     check ← IO.ofExcept (rewriteCheckBranches check)
+    check ← IO.ofExcept (rewriteAfterIfFact check)
     check ← IO.ofExcept (replaceExact 2 check
       "allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc"
       ("allChecks [joins q Γ Φ (h.subtypes.drop 1),\n" ++
@@ -747,11 +974,11 @@ private def generateDraftCheck (readSrc : String → IO String) : IO String := d
       "allChecks [checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb"
       ("allChecks [joins q Γ Φ h.subtypes,\n" ++
        "            checkBlockAt q rows Δ C Γ Φ R .other (child path 0) body a eb gb"))
-    check ← IO.ofExcept (draftChecks check 9 (if pfx.isEmpty then 71 else 72))
+    check ← IO.ofExcept (draftChecks check 9 (if pfx.isEmpty then 74 else 75))
     check ← IO.ofExcept (replaceExact 9 check "(q : Input)" "(q : Check.Input)")
     check ← IO.ofExcept (rewriteAfterJoinsAndArgs check)
     lean := lean ++ check ++ s!"\n\nend {target}\n\n"
-  lean ← IO.ofExcept (replaceAndOps 115 lean)
+  lean ← IO.ofExcept (replaceAndOps 143 lean)
   lean := lean ++ "end\nend Benitoite.Release.Refinement.Surface.CertificateScan\n"
   return lean
 
@@ -766,16 +993,16 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
   let s1 ← IO.ofExcept (extractBetween certSrc "mutual\n  private def tyNodes" "private def BinaryQueries")
   lean := lean ++ (← IO.ofExcept (replaceExact 2 s1 "logicProofAt certs" "taggedProofWithAt certs")) ++ "\n\n"
   let s2 ← IO.ofExcept (extractBetween certSrc "mutual\n  private def valueDictionary" "/-- 位置ごとの期待型")
-  lean := lean ++ (← IO.ofExcept (replaceExact 1 s2 "logicProofAt certs" "taggedProofWithAt certs")) ++ "\n\n"
+  lean := lean ++ (← IO.ofExcept (replaceExact 2 s2 "logicProofAt certs" "taggedProofWithAt certs")) ++ "\n\n"
   lean := lean ++ (← IO.ofExcept (extractBetween certSrc "def inferValsTys (" "def argumentValuePath"))
   lean ← IO.ofExcept (stripDanglingDocsExact 1 lean (onlyAtEof := true))
-  lean ← IO.ofExcept (replaceExact 9 lean "(certs : Certificates)" "(certs : Source)")
+  lean ← IO.ofExcept (replaceExact 10 lean "(certs : Certificates)" "(certs : Source)")
   lean := lean ++ "\n\nend Inference\n\n"
   for (name, ns) in [("CheckInfer", "Closed"), ("CheckOpenInfer", "Opened")] do
     let src ← readSrc name
     let stopMarker := if ns == "Closed" then "/-- 従来の候補が独立検査を通る" else "theorem inferBlockExpected_legacy"
     let mut contents ← IO.ofExcept (extractBetween src "open Check " stopMarker)
-    contents ← IO.ofExcept (dropTheorems 10 contents)
+    contents ← IO.ofExcept (dropTheorems 14 contents)
     -- Replace first line `open Check ...`
     match contents.splitOn "\n" with
     | _ :: rest => contents := "open Check CheckArguments CheckSubtyping CheckCompare\n" ++ String.intercalate "\n" rest
@@ -805,8 +1032,8 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
         linesFuel := linesFuel.push ln
     if foundFuel != 1 then throw (IO.userError s!"inferBlockExpectedFuel in {name}: expected 1, found {foundFuel}")
     contents := String.intercalate "\n" linesFuel.toList
-    contents ← IO.ofExcept (replaceExact 5 contents "logicProofAt certs" "taggedProofWithAt certs")
-    contents ← IO.ofExcept (replaceExact 2 contents
+    contents ← IO.ofExcept (replaceExact 7 contents "logicProofAt certs" "taggedProofWithAt certs")
+    contents ← IO.ofExcept (replaceExact 3 contents
       "CheckInfer.Result (Ty × List LogicCertificate)"
       "CheckInfer.Result (Ty × List LeCertificate)")
     contents ← IO.ofExcept (replaceExact 1 contents
@@ -834,16 +1061,33 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
     contents ← IO.ofExcept (replaceExact 1 contents
       "| .rejected | .unknown (some .stepsExhausted) => if (certs.logic path index).isSome then facts ++ [(goal, c)] else facts"
       "| .rejected | .unknown (some .stepsExhausted) => if externalState c == .supplied || (certs.speculate && externalState c == .absent) then facts ++ [(goal, c)] else facts")
-    contents ← IO.ofExcept (replaceExact 1 contents "let sub := inferLe q certs Γ rf' (child path 3)"
-      "let sub := inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
+    contents ← IO.ofExcept (replaceExact 1 contents "| none => inferLe q certs Γ rf' (child path 3)"
+      "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
     contents ← IO.ofExcept (rewriteSubOk contents)
-    contents ← IO.ofExcept (replaceExact 1 contents "map fun pred => pred.open (.boolean true)"
-      "map fun (pred : Pred) => pred.open (.boolean true)")
-    contents ← IO.ofExcept (replaceExact 1 contents "let falseProof := taggedProofWithAt certs"
-      "let falseProof := taggedProofWithAt {certs with obligation := .andFalse}")
+    contents ← IO.ofExcept (replaceExact 1 contents
+      "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal"
+      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal")
     contents ← IO.ofExcept (replaceExact 1 contents
       "| .rejected | .unknown (some .stepsExhausted) => (certs.logic (child path 2) 0).isSome"
       "| .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)")
+    -- The refined `or` version in a condition records its queries with the same marks as the `and` version.
+    contents ← IO.ofExcept (replaceExact 1 contents "| none => inferLe q certs Γ rn (child path 3)"
+      "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3)")
+    contents ← IO.ofExcept (rewriteOrSubOk contents)
+    contents ← IO.ofExcept (replaceExact 1 contents
+      "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal"
+      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal")
+    contents ← IO.ofExcept (replaceExact 1 contents
+      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n" ++
+       "              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)")
+      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n" ++
+       "              | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)"))
+    -- The query of q in an `if` without `else` falls back to passing no fact; the scan records it speculatively.
+    contents ← IO.ofExcept (replaceExact 1 contents
+      ("let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n" ++
+       "              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)")
+      ("let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n" ++
+       "              | .rejected | .unknown (some .stepsExhausted) => externalState proof == .supplied || (certs.speculate && externalState proof == .absent)"))
     contents ← IO.ofExcept (replaceExact 1 contents "fun target allowed => .node rule\n"
       "fun target _allowed => .node rule\n" (firstOnly := true))
     contents ← IO.ofExcept (stripDanglingDocsExact 4 contents (onlyAtEof := false))
@@ -854,7 +1098,7 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
       "  let synth ← inferBlockExpectedFuel (4 * blockNodes body + 4) q certs rows [] C Γ Φ (some a) .tail path body a e\n" ++
       s!"  return {ns}.checkBlockAt q rows [] C Γ Φ (some a) .tail path body a e\n" ++
       "    (CheckFinite.guide q.formation.atoms synth.guide)\n"
-    contents ← IO.ofExcept (replaceExact 31 contents "(certs : Certificates)" "(certs : Source)")
+    contents ← IO.ofExcept (replaceExact 34 contents "(certs : Certificates)" "(certs : Source)")
     contents := contents ++
       "\n\ndef draft (q : Check.Input) (certs : Certificates) (rows : List Bool)\n" ++
       "    (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (path : List Nat)\n" ++

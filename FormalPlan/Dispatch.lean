@@ -47,7 +47,7 @@ private def usageText : String :=
   " input-mutation-test --bundle <dir> --work <dir> [--store <dir>] [--cargo-target <dir>] [--staged <dir>] [--only <stage>]...\n" ++
   " check-axioms [--local-audit] (--file <log> | --run-audit <leanFile> [--log-out <file>]) [--output <json>]\n" ++
   " gen-budget <outputDir> [--probe N]\n" ++
-  " gen-catalog <capture> <bodies> <keys> <output>\n" ++
+  " gen-catalog <capture> <bodies> <keys> <output> [<input bodies>]\n" ++
   " gen-cert-scan [--check]\n" ++
   " pack-certs <catalog> <capture> <output> <table1> [table2...]\n" ++
   " retry-bundle (--self-test [--output <json>] | <bundle> <solver> <query> <output>)\n" ++

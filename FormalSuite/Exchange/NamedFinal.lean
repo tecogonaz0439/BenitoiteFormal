@@ -339,8 +339,8 @@ private def checkWidth (binDir desugarDir workDir : System.FilePath) (manifest :
   let cDoc ← readFileStrict cP
   let bDoc ← readFileStrict bP
   let sDoc ← readFileStrict sP
-  if (cDoc.getObjValAs? Nat "version").toOption != some 21 then
-    throw (IO.userError "width-smoke: corpus version != 21")
+  if (cDoc.getObjValAs? Nat "version").toOption != some 27 then
+    throw (IO.userError "width-smoke: corpus version != 27")
   let cTbl ← IO.ofExcept (reqField cDoc "standardTable" "width corpus")
   for (lbl, doc) in [("builtins", bDoc), ("stdlib", sDoc)] do
     if (doc.getObjValAs? Nat "version").toOption != some 10 ||

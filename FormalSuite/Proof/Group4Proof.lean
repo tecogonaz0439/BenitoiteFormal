@@ -1,6 +1,6 @@
 /-
 Proof stages:
-- Complete Lean corpus (all 18 corpus-21/table-10 fixtures)
+- Complete Lean corpus (all 18 corpus-29/table-10 fixtures)
 - `record-projection`
   (query collection + Rust-answer recheck + handwritten conjunction-proof recheck & strict +
    missing-field check + fixed measure answers across all 7 measure ops)
@@ -63,6 +63,8 @@ private def jHeader (names : List String) (params : List Json) (result : Json)
   ]
 
 private def defaultCovView : Array String := #[
+  "Benitoite.String.PatternErrorReason",
+  "Benitoite.String.PatternError",
   "Benitoite.IOErrorKind.IOErrorKind",
   "Benitoite.NetworkErrorKind.NetworkErrorKind",
   "Benitoite.Json.ParseError",
@@ -127,6 +129,7 @@ private def jRow (nm : String) (defs : List Json) (types : List Json := [])
     ("externals", Json.arr #[]),
     ("issuerEffects", Json.arr #[]),
     ("logicCertificates", Json.arr certs.toArray),
+    ("patternConstants", Json.arr #[]),
     ("handlerObservations", Json.arr #[]),
     ("scopeAcceptance", Json.mkObj [
       ("patterns", Json.arr #[]),
@@ -280,8 +283,10 @@ private def allScanCases : Array Json := Id.run do
     joinCase "join-pending" posTy nonnegTy (jRef intTy (jRel "le" (jInt (-1)) (jVar 0)))
   ]
 
-/-- The 4 additional inputs appended by `fixtures`
-    (`sparse`, `sparse-two`, `mixed`, `optional-branch`). -/
+/-- The 5 additional inputs appended by `fixtures`
+    (`sparse`, `sparse-two`, `mixed`, `optional-branch`, `optional-join`). The expected type of
+    `optional-join` has no refinement, so the input is accepted even when the join query (obligation
+    `join`) is not shown. -/
 private def extraRecheckCases : Array Json := Id.run do
   let reference : Json := jTag "reference" [("elem", intTy)]
   let sparseH := jHeader ["x", "opaque"] [posTy, reference] nonnegTy
@@ -315,7 +320,8 @@ private def extraRecheckCases : Array Json := Id.run do
   let optSurf := jLast (jTag "ite" [("cond", jLocal 0), ("yes", jLast unitExpr), ("no", jLast unitExpr)])
   let optCore := jTag "ite" [("cond", jVar 0), ("yes", jRet unitVal), ("no", jRet unitVal)]
   let optRow := jRow "optional-branch" [jFn "probe (fn:0)" optH optSurf optCore]
-  return #[sparseRow, sparseTwoRow, mixedRow, optRow]
+  let optJoinRow := joinCase "optional-join" posTy nonnegTy intTy
+  return #[sparseRow, sparseTwoRow, mixedRow, optRow, optJoinRow]
 
 def writeScanCorpusWith (formalRoot outDir : System.FilePath) (cases : Array Json) : IO Unit := do
   IO.FS.createDirAll outDir
@@ -449,7 +455,7 @@ private def writeAnswerBundle (baseDir : System.FilePath) (queriesDoc : Json) (a
   let basis ← IO.ofExcept (reqField queriesDoc "basis" "queriesDoc")
   let rnd ← IO.ofExcept (reqNat queriesDoc "round" "queriesDoc")
   let respDoc := Json.mkObj [
-    ("version", toJson (1 : Nat)),
+    ("version", toJson (5 : Nat)),
     ("basis", basis),
     ("round", toJson rnd),
     ("queriesSha256", Json.str qSha),
@@ -519,7 +525,7 @@ private def checkFixedMeasureAnswers (formalRoot solverExe root : System.FilePat
     ])
   let reqP := root / "queries.json"
   let respP := root / "responses.json"
-  writePretty reqP (Json.mkObj [("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr rows)])
+  writePretty reqP (Json.mkObj [("version", toJson (5 : Nat)), ("basis", basis), ("round", toJson (1 : Nat)), ("queryRows", Json.arr rows)])
   let res ← runTimed {
     cmd := solverExe.toString
     args := #[(root / "corpus.json").toString, (root / "builtins.json").toString, (root / "stdlib.json").toString, reqP.toString, respP.toString]
@@ -528,7 +534,7 @@ private def checkFixedMeasureAnswers (formalRoot solverExe root : System.FilePat
   if res.exitCode != 0 || !(← respP.pathExists) then
     throw (IO.userError s!"record-projection measure solver failed (exit={res.exitCode}): {res.stderr}")
   let answered ← readFileStrict respP
-  if (answered.getObjValAs? Nat "version").toOption != some 1 || (answered.getObjValAs? Nat "round").toOption != some 1 then
+  if (answered.getObjValAs? Nat "version").toOption != some 5 || (answered.getObjValAs? Nat "round").toOption != some 1 then
     throw (IO.userError "record-projection measure response version/round mismatch")
   if canonical ((answered.getObjVal? "basis").toOption.getD Json.null) != canonical basis then
     throw (IO.userError "record-projection measure response basis mismatch")
@@ -681,20 +687,36 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
     throw (IO.userError "record-projection: missing-field initial check mismatch")
   let mfQueries ← readFileStrict (mfQDir / "queries.json")
   let mfRows ← IO.ofExcept (reqArr mfQueries "queryRows" "missing-field queries")
-  let mfPath : Json := toJson #[0, 0, 1, 0, 0, 20]
+  -- A record construction whose fields are all values is returned by the desugaring directly as a
+  -- value and is not bound to a slot (07-04 "Scope of the formalization with refinements",
+  -- `Expr.valueOf?`). The proof that substitutes the value term into the return type predicate is put
+  -- at index 1 of the same clause so its key does not collide with the record's own refinement proof
+  -- (index 0, `substitutedIndex`). The context of the missing-field query therefore has only the two
+  -- arguments and no assumption about the returned record.
+  let mfPath : Json := keyPath
+  let mfIndex : Nat := 1
   let mut expMfShapes : Array Json := #[]
   for (mode, cnt) in candidates do
     expMfShapes := expMfShapes.push (Json.arr #[keyPath, toJson (0 : Nat), Json.str mode, toJson cnt, toJson #["integer", "integer", "integer", "integer"], expGoal])
-    expMfShapes := expMfShapes.push (Json.arr #[mfPath, toJson (0 : Nat), Json.str mode, toJson (7 : Nat), toJson #["data", "integer", "integer"], mfGoal])
+    expMfShapes := expMfShapes.push (Json.arr #[mfPath, toJson mfIndex, Json.str mode, toJson (6 : Nat), toJson #["integer", "integer"], mfGoal])
   let gotMfShapes ← IO.ofExcept (mfRows.mapM queryShapeJson)
   if canonical (.arr gotMfShapes) != canonical (.arr expMfShapes) then
     throw (IO.userError "record-projection: missing-field query shapes differ")
-  let expPrem0 := recordGoal (jVar 0)
+  let boundsAndPositive (slot : Nat) : Array Json := #[
+    jRel "le" (jInt (-9223372036854775808)) (jVar slot),
+    jRel "le" (jVar slot) (jInt 9223372036854775807),
+    jRel "lt" (jInt 0) (jVar slot)
+  ]
+  let expPrems : Json := Json.arr (boundsAndPositive 0 ++ boundsAndPositive 1)
   for i in [:candidates.size] do
     let prems ← IO.ofExcept (reqArr mfRows[2 * i + 1]! "premises" "mf query")
-    if prems.isEmpty || canonical prems[0]! != canonical expPrem0 then
-      throw (IO.userError s!"record-projection: missing-field premise[0] differs at {i}")
-  let wrongProof := jTag "use" [("index", toJson (0 : Nat))]
+    if canonical (.arr prems) != canonical expPrems then
+      throw (IO.userError s!"record-projection: missing-field premises differ at {i}")
+  -- The leading refutation is the same as in the positive case. The next certificate reuses the
+  -- assumption 0 < x about the actual argument value (premise 2) for the missing field: with the
+  -- field present the projection reduces to the field term and closes, and with the field missing
+  -- it is rejected.
+  let wrongProof := jTag "use" [("index", toJson (2 : Nat))]
   let mut mfAnswers : Array Json := #[]
   for i in [:candidates.size] do
     let (mode, _) := candidates[i]!
@@ -716,13 +738,13 @@ def runRecordProjection (roots : RepoRoots) (formalRoot solverExe outDir : Syste
       (r.getObjVal? "reason").toOption.getD Json.null
     ]
   let expRej := candidates.map fun (mode, _) =>
-    Json.arr #[mfPath, toJson (0 : Nat), Json.str mode, Json.str "rejectedCertificate", Json.str "malformed certificate or actions"]
+    Json.arr #[mfPath, toJson mfIndex, Json.str mode, Json.str "rejectedCertificate", Json.str "malformed certificate or actions"]
   if canonical (.arr gotRej) != canonical (.arr expRej) then
     throw (IO.userError "record-projection: missing-field rejectedCertificates list differs")
   let mfStrictCorpus ← IO.ofExcept (updateRecordInputInCorpus mfCorpus fun r =>
     pure (r.setObjVal! "logicCertificates" (Json.arr #[
       Json.mkObj [("path", keyPath), ("index", toJson (0 : Nat)), ("certificate", conjunctionProof true), ("actions", Json.arr #[recordWorkAction])],
-      Json.mkObj [("path", mfPath), ("index", toJson (0 : Nat)), ("certificate", wrongProof), ("actions", Json.arr #[recordWorkAction])]
+      Json.mkObj [("path", mfPath), ("index", toJson mfIndex), ("certificate", wrongProof), ("actions", Json.arr #[recordWorkAction])]
     ])))
   writePretty (mfDir / "corpus.json") mfStrictCorpus
   let (_, mfStrictRes, _, _) ← invokeSurfaceCheck scExe mfDir "record" "missing-field-strict" 1 "strict"
@@ -870,8 +892,8 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
     let qDoc ← readFileStrict qFile
     if !hasExactKeys qDoc ["version", "basis", "round", "queryRows"] then
       throw (IO.userError s!"certificate-scan [{name}]: queries.json keys differ")
-    if (qDoc.getObjValAs? Nat "version").toOption != some 1 || (qDoc.getObjValAs? Nat "round").toOption != some 1 then
-      throw (IO.userError s!"certificate-scan [{name}]: queries.json version/round != (1, 1)")
+    if (qDoc.getObjValAs? Nat "version").toOption != some 5 || (qDoc.getObjValAs? Nat "round").toOption != some 1 then
+      throw (IO.userError s!"certificate-scan [{name}]: queries.json version/round != (5, 1)")
     let basis ← IO.ofExcept (reqField qDoc "basis" name)
     let exBasis ← IO.ofExcept (reqField exchange "basis" name)
     if canonical basis != canonical exBasis then
@@ -1243,7 +1265,7 @@ private def writeMultiRoundAnswerBundle (baseDir : System.FilePath)
     let qRef ← makeArtifactRef baseDir qPath
     let qSha ← IO.ofExcept (reqStr qRef "sha256" "qRef")
     writePretty aPath (Json.mkObj [
-      ("version", toJson (1 : Nat)), ("basis", basis), ("round", toJson n),
+      ("version", toJson (5 : Nat)), ("basis", basis), ("round", toJson n),
       ("queriesSha256", Json.str qSha), ("responses", Json.arr answers)
     ])
     let aRef ← makeArtifactRef baseDir aPath
@@ -1637,11 +1659,14 @@ private def checkBatchCandidates (roots : RepoRoots) (formalRoot solverExe root 
     ("tamperedVariantRejected", Json.bool caughtTamper)
   ]
 
+-- The one do-block of every case exceeds the default elaboration depth.
+set_option maxRecDepth 2048 in
 /--
 Proof-recheck verification:
 1. `check`: handwritten proof, bad path/index/premises/sorts/comparisonLimit/dependsOn,
    extra-response, bad-ticket, missing-work, budget-reservation, required-stop boundaries (6),
-   selected-stop, unaccepted-stops, optional-branch stops & bad proof, above-production,
+   selected-stop, unaccepted-stops, optional-branch without queries, optional-join stops & bad proof,
+   above-production,
    sparse/restored-slot, sparse-two/restored-split, mixed/mixed-recheck, join-pending 2 rounds,
    record distinct contexts, projection declarations (`changed-sort`, `projection-A/B`),
    no-progress, bad-hash, strict replays (4).
@@ -1796,42 +1821,76 @@ def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.Fi
      evExh.size != 6 || !evTrials.all (fun t => (t.getObjValAs? Bool "tried").toOption == some true) then
     throw (IO.userError "proof-recheck [unaccepted-stops]: mismatch")
 
-  -- 7. optional-branch
+  -- 7. optional-branch: branch facts are proved by the structural certificate that keeps only the
+  -- condition's own fact and `v = value`, so they produce no query (01-12 "Observation relations of
+  -- value bindings and value-term substitution"). A disjunctive condition refinement is still accepted.
   let (exOpt0, resOpt0?, optQDir, _) ← invokeRecheckTool scExe mainDir "optional-branch" "optional-initial" 0 "queries" none 1 none recRef
   if resOpt0?.map canonical != some (canonical okTrue) then
     throw (IO.userError "proof-recheck [optional-initial]: expected ok=true")
-  let optQ ← readFileStrict (optQDir / "queries.json")
-  let optRows ← IO.ofExcept (reqArr optQ "queryRows" "optional-initial")
-  let optObs ← IO.ofExcept (reqArr exOpt0 "observations" "optional-initial")
-  let reqObs := optObs.filter fun o => (o.getObjValAs? String "status").toOption == some "required"
-  if optRows.size != 12 || reqObs.size != 12 || !reqObs.all (fun o => (o.getObjValAs? String "obligation").toOption == some "branchFact") then
-    throw (IO.userError "proof-recheck [optional-initial]: 12 branchFact rows expected")
-  let optStops ← optRows.mapM fun q => IO.ofExcept (mkStoppedRow q "comparisonStepsExhausted" (some 1))
-  let (exOpt1, resOpt1?, _, optCerts) ← recheckCase "optional-branch" "optional-stops" 0 optQ optStops #[] 1
-  let optExh ← IO.ofExcept (reqArr exOpt1 "comparisonLimitExceeded" "optional-stops")
+  let optInitQ := optQDir / "queries.json"
+  if ← optInitQ.pathExists then
+    let rows0 ← IO.ofExcept (reqArr (← readFileStrict optInitQ) "queryRows" "optional-initial")
+    if !rows0.isEmpty then
+      throw (IO.userError "proof-recheck [optional-initial]: branch facts must not produce query rows")
+  let optObs0 := match exOpt0.getObjVal? "observations" with
+    | .ok (.arr xs) => xs
+    | _ => #[]
+  if optObs0.any (fun o => (o.getObjValAs? String "obligation").toOption == some "branchFact") then
+    throw (IO.userError "proof-recheck [optional-initial]: unexpected branchFact observations")
+  IO.println "optional branch: branch facts proved structurally without queries"
+
+  -- optional-join: stops at the comparison limit of non-required queries are kept and an invalid
+  -- certificate is rejected, on the queries of obligation `join` (07-04 "Properties proved"). The
+  -- queries of the branch after the join (obligation `required`) get unproved answers.
+  let joinPath : Json := toJson #[0, 1, 1, 0, 0, 0, 3]
+  let (exOptJ, resOptJ?, optJQDir, _) ← invokeRecheckTool scExe mainDir "optional-join" "optional-join-initial" 0 "queries" none 1 none recRef
+  if resOptJ?.map canonical != some (canonical okTrue) then
+    throw (IO.userError "proof-recheck [optional-join-initial]: expected ok=true")
+  let optQ ← readFileStrict (optJQDir / "queries.json")
+  let optRows ← IO.ofExcept (reqArr optQ "queryRows" "optional-join-initial")
+  let optObs ← IO.ofExcept (reqArr exOptJ "observations" "optional-join-initial")
+  let reqObl := (optObs.filter fun o => (o.getObjValAs? String "status").toOption == some "required").map
+    fun o => (o.getObjValAs? String "obligation").toOption.getD ""
+  let expObl : Array String := (Array.replicate 6 #["join", "required"]).flatten
+  if optRows.size != 12 || canonical ((optRows[0]!.getObjVal? "path").toOption.getD Json.null) != canonical joinPath ||
+     reqObl != expObl then
+    throw (IO.userError s!"proof-recheck [optional-join-initial]: expected 12 rows starting at the join path and join/required obligations, got {optRows.size} rows and {reqObl.toList}")
+  let isJoin (q : Json) : Bool := canonical ((q.getObjVal? "path").toOption.getD Json.null) == canonical joinPath
+  let optAnswers ← optRows.mapM fun q => do
+    if isJoin q then
+      IO.ofExcept (mkStoppedRow q "comparisonStepsExhausted" (some (← IO.ofExcept (reqNat q "comparisonLimit" "optional-join"))))
+    else
+      IO.ofExcept (mkUnprovedRow q)
+  let optStops := optAnswers.filter fun a => (a.getObjValAs? String "status").toOption == some "stopped"
+  if optStops.size != 6 then
+    throw (IO.userError s!"proof-recheck [optional-join-initial]: expected 6 join stops, got {optStops.size}")
+  let (exOpt1, resOpt1?, _, optCerts) ← recheckCase "optional-join" "optional-join-stops" 0 optQ optAnswers #[] 1
+  let optExh ← IO.ofExcept (reqArr exOpt1 "comparisonLimitExceeded" "optional-join-stops")
   let projStop (r : Json) : Json := Json.mkObj [
     ("path", (r.getObjVal? "path").toOption.getD Json.null), ("index", (r.getObjVal? "index").toOption.getD Json.null),
     ("candidate", (r.getObjVal? "candidate").toOption.getD Json.null), ("status", (r.getObjVal? "status").toOption.getD Json.null),
     ("reason", (r.getObjVal? "reason").toOption.getD Json.null), ("usedOperations", (r.getObjVal? "usedOperations").toOption.getD Json.null)
   ]
+  -- The selected bodies are the two of `need` and `probe`.
   if resOpt1?.map canonical != some (canonical okTrue) ||
      (exOpt1.getObjValAs? String "stage").toOption != some "rechecked" ||
      (exOpt1.getObjVal? "nextRound").toOption != some Json.null ||
-     (← IO.ofExcept (reqArr exOpt1 "selectedBodies" "optional-stops")).size != 1 ||
+     (← IO.ofExcept (reqArr exOpt1 "selectedBodies" "optional-join-stops")).size != 2 ||
      (exOpt1.getObjVal? "rejectedCertificates").toOption != some (Json.arr #[]) ||
      canonical (← readFileStrict (optCerts / "certificates.json")) != canonical (Json.mkObj [("logicCertificates", Json.arr #[])]) ||
      canonical (.arr (optExh.map projStop)) != canonical (.arr (optStops.map projStop)) then
-    throw (IO.userError "proof-recheck [optional-stops]: mismatch")
-  let optBad := optStops.set! 0 (← IO.ofExcept (mkProvedRow optRows[0]! (jTag "use" [("index", toJson (999 : Nat))]) #[]))
-  let (exOpt2, resOpt2?, _, _) ← recheckCase "optional-branch" "optional-bad-proof" 1 optQ optBad #[] 1
-  let optRejs ← IO.ofExcept (reqArr exOpt2 "rejectedCertificates" "optional-bad-proof")
+    throw (IO.userError "proof-recheck [optional-join-stops]: mismatch")
+  let optBad := optAnswers.set! 0 (← IO.ofExcept (mkProvedRow optRows[0]! (jTag "use" [("index", toJson (999 : Nat))]) #[]))
+  let (exOpt2, resOpt2?, _, _) ← recheckCase "optional-join" "optional-join-bad-proof" 1 optQ optBad #[] 1
+  let optRejs ← IO.ofExcept (reqArr exOpt2 "rejectedCertificates" "optional-join-bad-proof")
   if resOpt2?.map canonical != some (canonical okTrue) ||
      (exOpt2.getObjValAs? String "stage").toOption != some "failed" ||
      (exOpt2.getObjValAs? String "reason").toOption != some "rejectedCertificates" ||
      optRejs.size != 1 ||
      canonical ((optRejs[0]!.getObjVal? "query").toOption.getD Json.null) != canonical optRows[0]! ||
      (optRejs[0]!.getObjValAs? String "reason").toOption != some "malformed certificate or actions" then
-    throw (IO.userError "proof-recheck [optional-bad-proof]: mismatch")
+    throw (IO.userError "proof-recheck [optional-join-bad-proof]: mismatch")
+  IO.println "optional join: 6 stops retained, invalid optional proof rejected"
 
   -- 8. above-production
   let (openProd, _) ← queryCase "return-open" (some "return-open-production-initial") 10

@@ -85,7 +85,7 @@ private def constantDirectTags : List String :=
   ["funName", "funDicts", "methName", "primName", "externalName", "opName", "opDicts"]
 
 private def constantValueTags : List String :=
-  ["local", "literal", "negFloat", "negDecimal", "negInteger8", "negInteger16",
+  ["local", "literal", "constantString", "negFloat", "negDecimal", "negInteger8", "negInteger16",
    "negInteger32", "negFloat32", "unit", "nullCon"]
 
 private def constantInnerTags : List String :=

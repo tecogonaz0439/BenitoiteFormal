@@ -116,6 +116,7 @@
     "surface-all": { "memoryRole": "suite", "timeoutSec": 1800 },
     "entry-acceptance": { "memoryRole": "suite", "timeoutSec": 600 },
     "resource-compare": { "memoryRole": "lean", "timeoutSec": 300 },
+    "regex-nfa": { "memoryRole": "none", "timeoutSec": 600 },
     "result-annotations": { "memoryRole": "lean", "timeoutSec": 300 },
     "list-value-length": { "memoryRole": "lean", "timeoutSec": 300 }
   }

@@ -196,10 +196,10 @@ private def verifyFixtureSuite (env : SuiteEnv) (name : String) (dir : System.Fi
 private def testOldVersionRejections (env : SuiteEnv) (dir : System.FilePath) : IO Nat := do
   let b ← loadFixtureBundle dir
   let mut rejected : Nat := 0
-  for v in [1, 10, 17, 18, 19, 20] do
+  for v in [1, 10, 17, 18, 19, 20, 21, 25, 28] do
     let badCorpus := b.corpus.setObjVal! "version" (toJson v)
-    assertErrSpecific s!"corpus v{v} rejected by desugar" ["version", "21"] (checkDesugar env badCorpus b.builtins b.stdlib)
-    assertErrSpecific s!"corpus v{v} rejected by surfaceAll" ["version", "21"] (checkSurfaceAllInProcess env badCorpus b.builtins b.stdlib)
+    assertErrSpecific s!"corpus v{v} rejected by desugar" ["version", "29"] (checkDesugar env badCorpus b.builtins b.stdlib)
+    assertErrSpecific s!"corpus v{v} rejected by surfaceAll" ["version", "29"] (checkSurfaceAllInProcess env badCorpus b.builtins b.stdlib)
     rejected := rejected + 2
   for v in [1, 8, 9] do
     let badB := b.builtins.setObjVal! "version" (toJson v)

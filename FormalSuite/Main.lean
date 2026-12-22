@@ -21,6 +21,7 @@ import FormalSuite.Exchange.Group3Programs
 import FormalSuite.Exchange.Group4Range
 import FormalSuite.Exchange.RangeSources
 import FormalSuite.Exchange.NamedFinal
+import FormalSuite.Exchange.RegexNfa
 import FormalSuite.Proof.SurfaceAll
 import FormalSuite.Proof.SurfaceExchange
 import FormalSuite.Proof.SurfacePart
@@ -74,6 +75,7 @@ private def usageText : String :=
   " named-input --stem <stem> --desugar <dir> --solver <exe> --work <dir> --output <dir>\n" ++
   " list-value-length --cli <benitoite>\n" ++
   " resource-trace --traces <dir> [--output <report.json>]\n" ++
+  " regex-nfa --processor <dir> --formal-root <dir> --output <dir> [--pattern-size N] [--tree-size N] | --self-test\n" ++
   " independent --stage <name> [--output <report.json>] [--fixture <path>] [--fixture-root <dir>]\n"
 
 
@@ -150,6 +152,8 @@ private def dispatchCli (args : List String) : IO UInt32 := do
     FormalSuite.Proof.Group4Proof.cliMainProofRecheck rest
   | "resource-trace" :: rest =>
     FormalSuite.Tests.MiscTests.cliMainResourceTrace rest
+  | "regex-nfa" :: rest =>
+    FormalSuite.Exchange.RegexNfa.cliMain rest
   | "independent" :: rest =>
     match cliGetOpt rest "--stage" with
     | none => throw (IO.userError "missing --stage")

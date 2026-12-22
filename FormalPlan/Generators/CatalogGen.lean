@@ -94,9 +94,21 @@ private partial def canonCatalogValue (names : Std.HashMap String String)
     | _ => return .str s
   | other => return other
 
-def runGenCatalog (capturePath bodiesPath keysPath outputPath : System.FilePath) : IO UInt32 := do
+def runGenCatalog (capturePath bodiesPath keysPath outputPath : System.FilePath)
+    (inputBodiesPath? : Option System.FilePath := none) : IO UInt32 := do
   let capture ← readFileStrict capturePath
   let bodies ← readFileStrict bodiesPath
+  -- The record declarations are held by the type-checked input (`standard-bodies-input.json`).
+  -- Older captures held them in `standard-bodies.json`, so read them from either. Without an
+  -- explicit input, the sibling `standard-bodies-input.json` of the bodies file is used if present.
+  let inputBodiesPath? ← match inputBodiesPath? with
+    | some p => pure (some p)
+    | none =>
+      let sibling := (bodiesPath.parent.getD ".") / "standard-bodies-input.json"
+      if ← sibling.pathExists then pure (some sibling) else pure none
+  let inputBodies? ← match inputBodiesPath? with
+    | some p => pure (some (← readFileStrict p))
+    | none => pure none
   let keys ← readFileStrict keysPath
   let table ← IO.ofExcept (reqField capture "table" "capture")
   let rawPrims ← IO.ofExcept (reqArr keys "primitives" "keys")
@@ -292,7 +304,10 @@ def runGenCatalog (capturePath bodiesPath keysPath outputPath : System.FilePath)
     let kb := (b.getObjValAs? String "kind").toOption.getD ""
     if ka != kb then ka < kb
     else (a.getObjValAs? String "source").toOption.getD "" < (b.getObjValAs? String "source").toOption.getD ""
-  let rawRecs ← IO.ofExcept (reqArr bodies "records" "bodies")
+  let rawRecs ← match bodies.getObjVal? "records", inputBodies? with
+    | .ok _, _ => IO.ofExcept (reqArr bodies "records" "bodies")
+    | .error _, some ib => IO.ofExcept (reqArr ib "records" "input bodies")
+    | .error _, none => throw (IO.userError "bodies: missing field 'records' and no standard-bodies-input.json")
   let mut recsOut : Array Json := #[]
   for r in rawRecs do
     let cr ← IO.ofExcept (canon r "")
@@ -355,6 +370,8 @@ def cliMainGenCatalog (args : List String) : IO UInt32 := do
   match args with
   | [cap, bod, keys, out] =>
     runGenCatalog (← toAbsPath cap) (← toAbsPath bod) (← toAbsPath keys) (← toAbsPath out)
-  | _ => throw (IO.userError "gen-catalog requires <capture> <bodies> <keys> <output>")
+  | [cap, bod, keys, out, inputBodies] =>
+    runGenCatalog (← toAbsPath cap) (← toAbsPath bod) (← toAbsPath keys) (← toAbsPath out) (some (← toAbsPath inputBodies))
+  | _ => throw (IO.userError "gen-catalog requires <capture> <bodies> <keys> <output> [<input bodies>]")
 
 end FormalPlan.Generators

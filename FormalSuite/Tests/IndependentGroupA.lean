@@ -71,6 +71,16 @@ private def buildWidthInputs (fixtureRoot : System.FilePath) (fixturePath : Syst
   let binCore ← IO.ofExcept (reqField fixture "binaryCore" "width fixture")
   let interpCore ← IO.ofExcept (reqField fixture "interpolationCore" "width fixture")
   let typesVer ← IO.ofExcept (getAt fixture ["exchangeVersions", "types"] >>= (·.getNat?))
+  -- Operator primitives take the catalog name of the same operator and operand type when the catalog
+  -- has one, and the fixture name otherwise.
+  let catalog ← readFileStrict (fixtureRoot / "Benitoite" / "Exchange" / "standard" / "catalog.json")
+  let catalogOps ← IO.ofExcept (reqArr catalog "operators" "catalog")
+  let mut catalogOperators : Array (String × Json × String) := #[]
+  for row in catalogOps do
+    catalogOperators := catalogOperators.push (
+      ← IO.ofExcept (reqStr row "op" "catalog operator"),
+      ← IO.ofExcept (reqField row "operand" "catalog operator"),
+      ← IO.ofExcept (reqStr row "name" "catalog operator"))
   let mut defs : Array Json := #[]
   let mut prims : Array Json := #[]
   for row in lits ++ negs do
@@ -83,9 +93,12 @@ private def buildWidthInputs (fixtureRoot : System.FilePath) (fixturePath : Syst
     let core := Json.mkObj [("ret", Json.mkObj [("value", Json.mkObj [("const", Json.mkObj [("value", val)])])])]
     defs := defs.push (widthDef defs.size nm (widthBase ty) expr core view)
   for op in ops do
-    let opName ← IO.ofExcept (reqStr op "name" "width op")
+    let fixtureName ← IO.ofExcept (reqStr op "name" "width op")
     let opKind ← IO.ofExcept (reqStr op "op" "width op")
     let ty ← IO.ofExcept (reqField op "operand" "width op")
+    let opName := match catalogOperators.find? (fun (k, t, _) => k == opKind && canonical t == canonical ty) with
+      | some (_, _, nm) => nm
+      | none => fixtureName
     let unary := opKind == "neg"
     let params := if unary then [ty] else [ty, ty]
     let expr := if unary then
@@ -126,7 +139,7 @@ private def buildWidthInputs (fixtureRoot : System.FilePath) (fixturePath : Syst
     ("inputs", Json.arr #[Json.mkObj [
       ("group", toJson "golden"), ("name", toJson "width-exchange"),
       ("dataTypes", Json.arr #[]), ("excluded", Json.arr #[]),
-      ("definitions", Json.arr defs), ("constants", Json.arr #[]),
+      ("definitions", Json.arr defs), ("constants", Json.arr #[]), ("patternConstants", Json.arr #[]),
       ("ops", Json.arr #[]), ("effects", Json.arr #[]), ("primOps", Json.arr #[]),
       ("issuerEffects", Json.arr #[]), ("handlerObservations", Json.arr #[]),
       ("classes", Json.arr #[]), ("impls", Json.arr #[]),
@@ -523,7 +536,7 @@ def runBatch2Independent (roots : RepoRoots) (outPath? : Option System.FilePath 
     methods := methods.push (← runMethod roots tmp "test_required_fields_and_old_versions" fun rec => do
       for (tool, files) in sixTools do
         for f in files do
-          let vers : List Nat := if f == "corpus" then [8, 9, 10] else [2, 3]
+          let vers : List Nat := if f == "corpus" then [8, 9, 10, 25] else [2, 3]
           for v in vers do
             let tr ← runEntryTool rec tool (baseData.setVersion f v) "independent-batch2"
             assertEqIO s!"batch2 old ver {tool}/{f}/v{v}" tr.exitCode 2

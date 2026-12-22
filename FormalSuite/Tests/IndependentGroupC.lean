@@ -607,7 +607,7 @@ private def buildRangeFixtures (fixtureRoot : System.FilePath) :
       ("group", toJson "golden"), ("name", toJson nm), ("excluded", Json.arr #[]), ("dataTypes", Json.arr #[]),
       ("definitions", Json.arr (ds.toArray.map fun x => x.2.1)),
       ("constants", Json.arr #[]), ("ops", Json.arr #[]), ("effects", Json.arr #[]), ("primOps", Json.arr #[]),
-      ("classes", Json.arr #[]), ("impls", Json.arr #[]), ("issuerEffects", Json.arr #[]), ("handlerObservations", Json.arr #[]),
+      ("classes", Json.arr #[]), ("impls", Json.arr #[]), ("issuerEffects", Json.arr #[]), ("handlerObservations", Json.arr #[]), ("patternConstants", Json.arr #[]),
       ("scopeAcceptance", mkScope lim),
       ("candidates", Json.arr #[]), ("aliases", Json.arr #[]), ("records", Json.arr #[]),
       ("testers", Json.arr #[]), ("externals", Json.arr #[]), ("logicCertificates", Json.arr #[])
@@ -629,7 +629,7 @@ private def buildRangeFixtures (fixtureRoot : System.FilePath) :
   let mkStdlibInp (nm : String) : Json :=
     Json.mkObj [("group", toJson "golden"), ("name", toJson nm), ("functions", Json.arr #[]), ("impls", Json.arr #[]), ("standardRefs", Json.arr #[])]
   let corpus := Json.mkObj [
-    ("version", toJson (21 : Nat)), ("standardTable", table),
+    ("version", toJson (29 : Nat)), ("standardTable", table),
     ("annotations", Json.mkObj [("tailMatch", Json.arr #[toJson (0 : Nat), toJson (0 : Nat)])]),
     ("inputs", Json.arr #[mkCorpusInp "range-paths" pathDefs wide, mkCorpusInp "range-budget" budgetDefs zero])
   ]
@@ -806,7 +806,7 @@ private def buildDomainIntervalCorpus : Json := Id.run do
   let fuelStr := toString (4 * totalTypes + 32)
   let inputsWithFuel := inputs.map fun i => i.setObjVal! "fuel" (toJson fuelStr)
   Json.mkObj [
-    ("kind", toJson "interval-corpus"), ("version", toJson (3 : Nat)), ("surfaceVersion", toJson (18 : Nat)),
+    ("kind", toJson "interval-corpus"), ("version", toJson (3 : Nat)), ("surfaceVersion", toJson (20 : Nat)),
     ("traversalVersion", toJson (1 : Nat)), ("profile", toJson "domain"), ("inputs", Json.arr inputsWithFuel)
   ]
 
@@ -975,7 +975,7 @@ def runRangeIndependent (roots : RepoRoots) (outPath? : Option System.FilePath :
     -- IntervalSurfaceVersionTests (2 methods)
     let domainCorpus := buildDomainIntervalCorpus
     methods := methods.push (← runMethod roots tmp "test_current_surface_keeps_independent_analysis_and_evaluation" fun rec => do
-      assertEqIO "domain surfaceVersion" (← IO.ofExcept (reqNat domainCorpus "surfaceVersion" "domain")) 18
+      assertEqIO "domain surfaceVersion" (← IO.ofExcept (reqNat domainCorpus "surfaceVersion" "domain")) 20
       for mode in ["analyze", "eval"] do
         let tr ← runIntervalTool rec mode domainCorpus
         assertCond s!"interval domain {mode} exit 0|1" (tr.exitCode == 0 || tr.exitCode == 1)
@@ -984,7 +984,7 @@ def runRangeIndependent (roots : RepoRoots) (outPath? : Option System.FilePath :
         let matched ← IO.ofExcept (reqBool rep "matched" "rep")
         assertCond s!"interval domain {mode} matched=true" matched)
     methods := methods.push (← runMethod roots tmp "test_surface_version_boundaries" fun rec => do
-      for sv in [14, 15, 16, 17] do
+      for sv in [14, 15, 16, 17, 18] do
         let bad := domainCorpus.setObjVal! "surfaceVersion" (toJson sv)
         let tr ← runIntervalTool rec "analyze" bad
         assertEqIO s!"interval sv {sv}" tr.exitCode 2

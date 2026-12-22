@@ -879,7 +879,7 @@ private def exerciseSourceIdentity (casesRef : IO.Ref (Array String)) (outDir so
     let refused ← invokeInProcess casesRef outDir ("source-missing-" ++ fld) "analyze" changed 2 (some fld)
     if (refused.getObjValAs? Bool "accepted").toOption != some false then
       throw (IO.userError s!"source-missing-{fld} unexpectedly accepted")
-  let _ ← invokeInProcess casesRef outDir "source-old-surface" "analyze" (point.setObjVal! "surfaceVersion" (toJson (17 : Nat))) 2 (some "unsupported Surface version")
+  let _ ← invokeInProcess casesRef outDir "source-old-surface" "analyze" (point.setObjVal! "surfaceVersion" (toJson (18 : Nat))) 2 (some "unsupported Surface version")
   let rInps ← IO.ofExcept (reqArr r "inputs" "source-reader report")
   if rInps.size != records.size then throw (IO.userError "exerciseSourceIdentity: report input count mismatch")
   let mut arithmetic : Std.HashSet (String × String) := {}

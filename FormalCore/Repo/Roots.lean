@@ -174,12 +174,12 @@ def redactPaths (roots : RepoRoots) (text : String) : String :=
 
 /-- Single source of truth for exchange document format versions. -/
 def exchangeDocumentVersions : List (String × Nat) := [
-  ("corpus", 21),
+  ("corpus", 29),
   ("table", 10),
   ("coverage", 8),
   ("coverage-program", 9),
-  ("proofQueries", 1),
-  ("proofResponses", 1)
+  ("proofQueries", 5),
+  ("proofResponses", 5)
 ]
 
 def exchangeVersionForRole (role : String) : Except String Nat :=

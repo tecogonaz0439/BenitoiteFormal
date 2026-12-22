@@ -31,9 +31,9 @@ open FormalCore.Sys.Process
 
 private def bundleExpectedCounts (bundle : Nat) : Option Nat :=
   match bundle with
-  | 1 => some 12
-  | 3 => some 1
-  | 4 => some 11
+  | 1 => some 4
+  | 3 => some 0
+  | 4 => some 0
   | _ => none
 
 private def searchLimit : Nat := 250000

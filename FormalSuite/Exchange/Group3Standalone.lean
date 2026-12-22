@@ -577,8 +577,8 @@ def runAtStage (desugarDiffBin surfaceCheckBin : System.FilePath)
     let bPath := folder / "named-programs-builtins.json"
     let sPath := folder / "named-programs-stdlib.json"
     let corpus ← readFileStrict cPath
-    if (corpus.getObjValAs? Nat "version").toOption != some 21 then
-      throw (IO.userError s!"At/{name}: corpus version != 21")
+    if (corpus.getObjValAs? Nat "version").toOption != some 27 then
+      throw (IO.userError s!"At/{name}: corpus version != 27")
     let inputs ← match corpus.getObjVal? "inputs" with
       | .ok (.arr xs) => pure xs
       | _ => throw (IO.userError s!"At/{name}: missing inputs")

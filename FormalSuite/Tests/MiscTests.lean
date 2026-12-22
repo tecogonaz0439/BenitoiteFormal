@@ -756,7 +756,7 @@ private def testBudgetAndExpectationsSuite (env : SuiteEnv) : IO Nat := do
   let mkTriple (defs : Array Json) (consts : Array Json := #[]) (withImpls : Bool := true) : Json × Json × Json :=
     let baseFields : List (String × Json) := [
       ("group", Json.str "golden"), ("name", Json.str "p.bnt"),
-      ("constants", Json.arr consts), ("definitions", Json.arr defs)
+      ("constants", Json.arr consts), ("patternConstants", Json.arr #[]), ("definitions", Json.arr defs)
     ] ++ (if withImpls then [("impls", Json.arr #[])] else [])
     let inp := Json.mkObj baseFields
     let sideInp := Json.mkObj [("group", Json.str "golden"), ("name", Json.str "p.bnt")]
