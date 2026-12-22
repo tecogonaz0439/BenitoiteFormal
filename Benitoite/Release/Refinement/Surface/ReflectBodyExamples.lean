@@ -707,6 +707,60 @@ private def scoreIs (pat : String) : Option Term → Bool
 #guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (.pipe digitsPlus
   (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one (.literal (.string "a"))))))).isNone
 
+/-! ## パターンを先に書いた `String.matches` と同じ成分の呼出し
+
+`m(n: Integer) -> Boolean` の `return String.matches(pattern: "[0-9]" + "+", text: produce(n: n))`（書いた順はパターン、
+本文。`positions = [1, 0]`）。`produce(n: Integer) -> String` の `return if n <= 0 then "" else if m(n: n - 1) then "a"
+else "b" end if end if` は `m` と同じ成分である。記号の引数は署名の順（本文、パターン）に並び、パターンは定数の文字列の項に
+なり、`produce(n: n)` の停止の義務が一つ残る。案内は、二つの引数の子（パターン・本文の順）と本文の呼出しの子を持つ。 -/
+
+private def produceCall : Expr := .call (.funName "produce" [] []) [some "n"] [0] (one (.local 0))
+private def mDef : Def := decl "n" int bool (ret bool (.call (.primName "String.matches" [] [] []) [some "pattern", some "text"]
+  [1, 0] (.cons digitsPlus (one produceCall))))
+private def produceDef : Def := decl "n" int str (ret str (.ite (.binary .le int (.local 0) (lit 0)) (.last (.literal (.string "")))
+  (.last (.ite (.call (.funName "m" [] []) [some "n"] [0] (one (.binary .sub int (.local 0) (lit 1))))
+    (.last (.literal (.string "a"))) (.last (.literal (.string "b")))))))
+private def mProg : Program := progOf [("m", mDef), ("produce", produceDef)]
+/-- 本文の呼出し `produce(n: n)` の案内（引数は局所で値なので、全ての引数が値の呼出しの規則で子を持たない）。 -/
+private def produceGuide : Guide := .node .E_CallDirectValues {} []
+/-- `return String.matches(pattern: …, text: produce(n: n))` の案内。値でない引数の子が書いた順（パターン、本文）に並ぶ。 -/
+private def mGuide : Guide := .node .B_Last {} [.node .E_ReturnTail {} [.node .E_CallDirect {}
+  [.node .Types_cons {} [.unknown, .node .Types_cons {} [produceGuide, .node .Types_nil {} []]]]]]
+#guard (bodyOut mProg "m" mGuide).isSome
+#guard match ((bodyOut mProg "m" mGuide).map (·.cases) : Option (List ReflectCase)) with
+  | some [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.app (.defined "produce") _ [some (.var 0)]),
+      some (.string "[0-9]+")]) (.boolean true), .boolean true, _),
+      (.not (.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.app (.defined "produce") _ [some (.var 0)]),
+      some (.string "[0-9]+")]) (.boolean true)), .boolean false, _)] => true
+  | _ => false
+#guard match ((bodyOut mProg "m" mGuide).map (·.obligations) : Option (List MetricObligation)) with
+  | some [{ callee := "produce", arguments := [some (.var 0)], path := [], typeArgs := [] }] => true
+  | _ => false
+-- 案内の子の数が違えば断る（本文の子を欠く）。
+#guard (bodyOut mProg "m" (.node .B_Last {} [.node .E_ReturnTail {} [.node .E_CallDirect {}
+  [.node .Types_cons {} [.unknown, .node .Types_nil {} []]]]])).isNone
+
+/-! ## 相互再帰の別の関数を呼ぶ義務
+
+`ping(n: Integer) -> Integer` の `return if n <= 0 then 0 else pong(n: n - 1) end if` と、`pong(n: Integer) -> Integer` の
+`return if n <= 0 then 1 else ping(n: n - 1) end if`。`ping` の義務の呼ばれる側は `pong` で、節の記号の署名は整数の引数一つと
+整数の結果である。 -/
+
+private def pingPong (other : FunName) (base : Expr) : Def :=
+  decl "n" int int (ret int (.ite (.binary .le int (.local 0) (lit 0)) (.last base)
+    (.last (.call (.funName other [] []) [some "n"] [0] (one (.binary .sub int (.local 0) (lit 1)))))))
+private def ppProg : Program := progOf [("ping", pingPong "pong" (lit 0)), ("pong", pingPong "ping" (lit 1))]
+private def intToIntSig : SymbolSig := { arguments := [.fixed .integer], result := .fixed .integer, resultData := none }
+#guard match bodyOut ppProg "ping" with
+  | some { cases := [(.le (.var 0) (.integer 0), .integer 0, _),
+      (.not (.le (.var 0) (.integer 0)), .app (.defined "pong") sig [some (.add (.var 0) (.neg (.integer 1)))], _)],
+           obligations := [{ callee := "pong", arguments := [some (.add (.var 0) (.neg (.integer 1)))],
+                             path := [.not (.le (.var 0) (.integer 0))], typeArgs := [] }] } => sig == intToIntSig
+  | _ => false
+#guard match bodyOut ppProg "pong" with
+  | some { obligations := [{ callee := "ping", .. }], .. } => true
+  | _ => false
+
 /-! ## 表の整形式: 停止の義務の中の呼出しと型引数の数 -/
 
 private def intSig : SymbolSig := { arguments := [.fixed .integer], result := .fixed .integer, resultData := none }

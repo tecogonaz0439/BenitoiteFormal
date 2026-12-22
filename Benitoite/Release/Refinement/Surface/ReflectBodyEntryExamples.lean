@@ -75,7 +75,7 @@ private def standardDecl (name : String) : Option FunDecl := do
 /-! ## 利用者の data
 
 `Pair(Integer, Boolean)`、`PI(Integer, Integer)`、`Box<A>(A)`、record `R(v: Integer)`・`R2(v: Integer, flag: Boolean)`・
-`RS(name: String)`（欄の参照の関数 `v`・`name`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
+`RS(name: String)`・`RW(inner: RS)`（欄の参照の関数 `v`・`name`・`inner`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
 
 private def userCons : ConName → Option ConDecl := fun c =>
   if c = "Pair" then some ⟨"Pair", 0, [int, bool]⟩
@@ -84,17 +84,20 @@ private def userCons : ConName → Option ConDecl := fun c =>
   else if c = "R" then some ⟨"R", 0, [int]⟩
   else if c = "R2" then some ⟨"R2", 0, [int, bool]⟩
   else if c = "RS" then some ⟨"RS", 0, [str]⟩
+  else if c = "RW" then some ⟨"RW", 0, [.data "RS" []]⟩
   else if c = "Sh.A" then some ⟨"Sh", 0, []⟩
   else if c = "Sh.B" then some ⟨"Sh", 0, []⟩
   else none
 private def userCtors : DataName → List ConName := fun d =>
   if d = "Pair" then ["Pair"] else if d = "PI" then ["PI"] else if d = "Box" then ["Box"] else if d = "R" then ["R"]
-  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "Sh" then ["Sh.A", "Sh.B"] else []
+  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "RW" then ["RW"] else if d = "Sh" then ["Sh.A", "Sh.B"]
+  else []
 private def userInfo : DataName → Option DataVarianceDecl := fun d =>
   if d = "Box" then some ⟨1, [.covariant], [], []⟩
-  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "Sh" then some ⟨0, [], [], []⟩ else none
-private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "Sh"]
-private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "Sh.A", "Sh.B"]
+  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "RW" || d = "Sh" then some ⟨0, [], [], []⟩
+  else none
+private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh"]
+private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh.A", "Sh.B"]
 
 private def lookup (defs : List (String × Def)) (f : FunName) : Option Def := (defs.find? (·.1 == f)).map (·.2)
 
@@ -103,9 +106,13 @@ private def source (defs : List (String × Def)) : Program :=
     defs := lookup defs
     cons := fun c => (userCons c).or ((StandardModel.program []).cons c)
     conFields := fun c => if c = "R" then some ["v"] else if c = "R2" then some ["v", "flag"]
-      else if c = "RS" then some ["name"] else none
-    records := fun c => if c = "R" then some ⟨"R", 0, [("v", int)]⟩ else none
-    accessors := fun f => if f = "v" then some ("R", 0) else if f = "name" then some ("RS", 0) else none
+      else if c = "RS" then some ["name"] else if c = "RW" then some ["inner"] else none
+    records := fun c => if c = "R" then some ⟨"R", 0, [("v", int)]⟩
+      else if c = "R2" then some ⟨"R2", 0, [("v", int), ("flag", bool)]⟩
+      else if c = "RS" then some ⟨"RS", 0, [("name", str)]⟩
+      else if c = "RW" then some ⟨"RW", 0, [("inner", .data "RS" [])]⟩ else none
+    accessors := fun f => if f = "v" then some ("R", 0) else if f = "name" then some ("RS", 0)
+      else if f = "inner" then some ("RW", 0) else none
     testers := fun f => if f = "Sh.isA" then some "Sh.A" else none
     dataConstructors := fun name => match userCtors name with
       | [] => (StandardModel.constructors.filter (fun e => e.2.data == name)).map Prod.fst
@@ -119,13 +126,15 @@ private def accessorDecl : FunDecl :=
   { tparams := [], neffs := 0, names := ["value"], params := [.data "R" []], ret := int, eff := Eff.empty }
 private def nameDecl : FunDecl :=
   { tparams := [], neffs := 0, names := ["value"], params := [.data "RS" []], ret := str, eff := Eff.empty }
+private def innerDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "RW" []], ret := .data "RS" [], eff := Eff.empty }
 
 private def input (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) :
     Check.Input where
   D := { (source defs).declarations with
     funs := fun name => ((source defs).declarations.funs name).or
       (if name = "Sh.isA" then some testerDecl else if name = "v" then some accessorDecl
-        else if name = "name" then some nameDecl else standardDecl name) }
+        else if name = "name" then some nameDecl else if name = "inner" then some innerDecl else standardDecl name) }
   builtinSource := .standard (StandardModel.program [])
   satDec := fun _ _ parameter => !parameter.equality && !parameter.key
   admitsDec := fun name _ ts => (name == "%Integer.lessOrEqual.refined" && ts.isEmpty) ||
@@ -447,6 +456,51 @@ private def digitsCall : Def := rdecl "t" str bool (ret bool
   match clausesOf [("ident", identS), ("f", digitsCall)] "f" with
   | some [⟨.charactersIn (.app (.defined "ident") _ [some (.var 0)]) '0' '9', .boolean true⟩,
       ⟨.not (.charactersIn (.app (.defined "ident") _ [some (.var 0)]) '0' '9'), .boolean false⟩] => true
+  | _ => false)
+
+/-- 二段の欄と括弧を対象にし、引数を書いた順が本文でない形
+`String.charactersIn(minimum: '0', text: ((name(value: inner(value: r)))), maximum: '9')`（位置 `[1, 0, 2]`）。 -/
+private def digitsNested : Def := rdecl "r" (.data "RW" []) bool (ret bool
+  (.call (.primName "String.charactersIn" [] [] []) [some "minimum", some "text", some "maximum"] [1, 0, 2]
+    (.cons (.literal (.character '0')) (.cons (.paren (.paren (.call (.funName "name" [] []) [some "value"] [0]
+      (one (.call (.funName "inner" [] []) [some "value"] [0] (one (.local 0))))))) (one (.literal (.character '9')))))))
+#guard reflect_entry% "digitsNested" (accepted (one1 digitsNested) && match clausesOf (one1 digitsNested) "f" with
+  | some [⟨.charactersIn (.field ⟨"RS", "RS", 0, .string⟩ (.field ⟨"RW", "RW", 0, .data⟩ (.var 0))) '0' '9', .boolean true⟩,
+      ⟨.not (.charactersIn (.field ⟨"RS", "RS", 0, .string⟩ (.field ⟨"RW", "RW", 0, .data⟩ (.var 0))) '0' '9'),
+        .boolean false⟩] => true
+  | _ => false)
+-- 準備の後の案内は、内部の述語の呼出しの `E_PredicateProject` である。
+-- 篩と包摂の層は写しと同じく外して読む（`Guide.reflectPeel`）。
+private def predicateProjectGuide : Option Guide → Bool
+  | some g => match g.reflectPeel with
+    | .node .B_Last _ [r] => match r.reflectPeel with
+      | .node .E_ReturnTail _ [c] => match c.reflectPeel with
+        | .node .E_PredicateProject _ [_] => true
+        | _ => false
+      | _ => false
+    | _ => false
+  | none => false
+#guard reflect_entry% "digitsNested guide"
+  (predicateProjectGuide ((source (one1 digitsNested)).reflectGuideFor? (input (one1 digitsNested)) "f"))
+
+/-! ## 要素が data のリストの末尾の要素
+
+`lastBox(xs: List[Box[Integer]]) -> Integer` の `return match xs with case [.._, Box(x)] => x case _ => 0 end match`。
+一つ目の腕の要素の位置は `List.length(xs) - 1` で、要素の記号の署名は `Box[Integer]` の data の情報を持つ。二つ目の腕の
+guard は一つ目の条件の否定である。 -/
+
+private def boxInts : Ty := .list (.data "Box" [int])
+private def lastBox : Def := rdecl "xs" boxInts int (ret int (.matchE int (.local 0)
+  (.cons [⟨.list [] (some .skip) [.con none "Box" [.var]], [0]⟩] none (.last (.local 0))
+    (.cons [⟨.wild, []⟩] none (.last (lit 0)) .nil))))
+private def lastAt : Term → Bool
+  | .app (.builtin .listAt) sig [some (.var 0), some (.add (.measure .listLength (.var 0)) (.integer (-1)))] =>
+    sig == listAtSig .data (some ("Box", .cons (.sort .integer) .nil))
+  | _ => false
+#guard reflect_entry% "lastBox" (accepted (one1 lastBox) && match clausesOf (one1 lastBox) "f" with
+  | some [⟨.and (.le (.integer 1) (.measure .listLength (.var 0))) (.constructorIs a "Box"), .field ⟨"Box", "Box", 0, .integer⟩ b⟩,
+      ⟨.not (.and (.le (.integer 1) (.measure .listLength (.var 0))) (.constructorIs c "Box")), .integer 0⟩] =>
+    lastAt a && lastAt b && lastAt c
   | _ => false)
 
 /-! ## 実入口の拒否: 型変数の型の欄の束縛
