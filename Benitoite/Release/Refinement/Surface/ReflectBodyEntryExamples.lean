@@ -37,9 +37,14 @@ private theorem isPattern_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "String.isPattern" = some StandardModel.Primitive.p506.signature := rfl
 private theorem matches_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "String.matches" = some StandardModel.Primitive.p507.signature := rfl
+/-- 準備が内部の述語の呼出しの候補を引く表（`PredicateCalls.apiOfName`）に、正規表現の二つの組込みは無い。`cbv` は
+表の文字列のリテラルとの照合に外れるごとに文字列の等しさを否定するので、全ての行に外れる名前の評価は重い。計算の
+結果をこの補題で与える（表に行を足すと `rfl` が通らなくなる）。 -/
+private theorem isPattern_api : PredicateCalls.apiOfName "String.isPattern" = none := rfl
+private theorem matches_api : PredicateCalls.apiOfName "String.matches" = none := rfl
 attribute [local cbv_opaque] StandardModel.builtins
 attribute [local cbv_eval] le_lookup lt_lookup add_lookup eq_lookup characters_lookup isPattern_lookup matches_lookup
-  StandardModel.length_signature
+  StandardModel.length_signature isPattern_api matches_api
 
 /-- noncomputable な実入口を cbv で評価して #guard へ渡す（`AndConditionEntryExamples` と同じ形）。 -/
 elab "reflect_entry% " label:str "(" e:term ")" : term => do
@@ -429,7 +434,7 @@ private def guardAltObl : Def := rdecl2 "p" "y" (.data "PI" []) int int (ret int
         path := [.not (.or (.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1))]) (.integer 0))) (.and (.and (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 1, .integer⟩ (.var 1)) (.integer 1))) (.not (.and (.constructorIs (.var 1) "PI") (.eq (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1)) (.integer 0))))) (.le (.app (.defined "f") _ [some (.dataValue "PI" [some (.integer 0), some (.integer 0)]), some (.field ⟨"PI", "PI", 0, .integer⟩ (.var 1))]) (.integer 0))))], .. }], .. } => true
   | _ => false)
 
-/-! ## 文字の範囲の組込み `String.charactersIn` -/
+/-! ## 文字列の三つの組込み `String.charactersIn`・`String.isPattern`・`String.matches` -/
 
 private def charsInOf (target : Expr) : Expr :=
   .call (.primName "String.charactersIn" [] [] []) [some "text", some "minimum", some "maximum"] [0, 1, 2]
@@ -482,6 +487,38 @@ private def predicateProjectGuide : Option Guide → Bool
   | none => false
 #guard reflect_entry% "digitsNested guide"
   (predicateProjectGuide ((source (one1 digitsNested)).reflectGuideFor? (input (one1 digitsNested)) "f"))
+
+/-- `isPat(t: String)` の `return String.isPattern(text: t)`。 -/
+private def isPatternDef : Def := rdecl "t" str bool (ret bool
+  (.call (.primName "String.isPattern" [] [] []) [some "text"] [0] (one (.local 0))))
+#guard reflect_entry% "isPattern typed" (typed (one1 isPatternDef))
+#guard reflect_entry% "isPattern entryOk" (entryOk (one1 isPatternDef))
+#guard reflect_entry% "isPattern clauses" (match clausesOf (one1 isPatternDef) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexPattern) _ [some (.var 0)]) (.boolean true), .boolean true⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexPattern) _ [some (.var 0)]) (.boolean true)), .boolean false⟩] => true
+  | _ => false)
+#guard reflect_entry% "isPattern accepted" (accepted (one1 isPatternDef))
+/-- `m(t: String)` の `return String.matches(text: t, pattern: pat)`。 -/
+private def matchesWith (pat : String) : Def := rdecl "t" str bool (ret bool
+  (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
+    (.cons (.local 0) (one (.literal (.string pat))))))
+#guard reflect_entry% "matches a typed" (typed (one1 (matchesWith "a")))
+#guard reflect_entry% "matches a entryOk" (entryOk (one1 (matchesWith "a")))
+#guard reflect_entry% "matches a clauses" (match clausesOf (one1 (matchesWith "a")) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "a")]) (.boolean true), .boolean true⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "a")]) (.boolean true)),
+        .boolean false⟩] => true
+  | _ => false)
+#guard reflect_entry% "matches a accepted" (accepted (one1 (matchesWith "a")))
+#guard reflect_entry% "matches digits typed" (typed (one1 (matchesWith "[0-9]+")))
+#guard reflect_entry% "matches digits entryOk" (entryOk (one1 (matchesWith "[0-9]+")))
+#guard reflect_entry% "matches digits clauses" (match clausesOf (one1 (matchesWith "[0-9]+")) "f" with
+  | some [⟨.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true),
+        .boolean true⟩,
+      ⟨.not (.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true)),
+        .boolean false⟩] => true
+  | _ => false)
+#guard reflect_entry% "matches digits accepted" (accepted (one1 (matchesWith "[0-9]+")))
 
 /-! ## 要素が data のリストの末尾の要素
 
