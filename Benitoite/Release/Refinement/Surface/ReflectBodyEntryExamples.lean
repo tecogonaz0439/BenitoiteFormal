@@ -30,8 +30,16 @@ private theorem add_lookup (P : Refinement.Program) :
 private theorem eq_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "%Integer.equal.refined" =
       some StandardModel.Primitive.p468.signature := rfl
+private theorem characters_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.charactersIn" =
+      some (PredicateResponse.API.signature .characters) := rfl
+private theorem isPattern_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.isPattern" = some StandardModel.Primitive.p506.signature := rfl
+private theorem matches_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.matches" = some StandardModel.Primitive.p507.signature := rfl
 attribute [local cbv_opaque] StandardModel.builtins
-attribute [local cbv_eval] le_lookup lt_lookup add_lookup eq_lookup StandardModel.length_signature
+attribute [local cbv_eval] le_lookup lt_lookup add_lookup eq_lookup characters_lookup isPattern_lookup matches_lookup
+  StandardModel.length_signature
 
 /-- noncomputable な実入口を cbv で評価して #guard へ渡す（`AndConditionEntryExamples` と同じ形）。 -/
 elab "reflect_entry% " label:str "(" e:term ")" : term => do
@@ -115,12 +123,14 @@ private def input (defs : List (String × Def)) (choice : FunName → Option Def
   satDec := fun _ _ parameter => !parameter.equality && !parameter.key
   admitsDec := fun name _ ts => (name == "%Integer.lessOrEqual.refined" && ts.isEmpty) ||
     (name == "%Integer.less.refined" && ts.isEmpty) || (name == "%Integer.add.refined" && ts.isEmpty) ||
-    (name == "%Integer.equal.refined" && ts.isEmpty) || (name == "List.length" && ts.length == 1)
+    (name == "%Integer.equal.refined" && ts.length == 1) || (name == "List.length" && ts.length == 1) ||
+    (name == "String.charactersIn" && ts.isEmpty) || (name == "String.isPattern" && ts.isEmpty) ||
+    (name == "String.matches" && ts.isEmpty)
   opPrim := fun op ty => match op, ty with
     | .binary .le, .base .integer => some ("%Integer.lessOrEqual.refined", [])
     | .binary .lt, .base .integer => some ("%Integer.less.refined", [])
     | .binary .add, .base .integer => some ("%Integer.add.refined", [])
-    | .binary .eq, .base .integer => some ("%Integer.equal.refined", [])
+    | .binary .eq, .base .integer => some ("%Integer.equal.refined", [int])
     | _, _ => none
   formation := { atoms := StandardSupport.atoms, ctors := (source defs).dataConstructors }
   proofSteps := 1000

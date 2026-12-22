@@ -155,6 +155,7 @@ structure ReflectCallSig where
 - `conOf`: 構成子の data の名前、型パラメータの数、欄の型（宣言の順）。
 - `accessorOf`: 欄の参照の関数の欄の参照、data の名前、型パラメータの数、欄の型。
 - `widening`: 幅を広げる変換の名前（`ReflectEnv.widening`）。
+- `ctorsOf`: data の構成子の名前の列（`Program.dataConstructors`）。record の更新の先が構成子一つの data であることを読む。
 - `ntys`: 呼出し元の関数の型パラメータの数。式に書いた型引数と型の注釈の型変数の番号は、これより小さい。 -/
 structure ReflectTermEnv where
   locals : List (Term × Ty)
@@ -162,6 +163,7 @@ structure ReflectTermEnv where
   conOf : ConName → Option (DataName × Nat × List Ty) := fun _ => none
   accessorOf : FunName → Option (FieldRef × DataName × Nat × Ty) := fun _ => none
   widening : FunName → Bool := fun _ => false
+  ctorsOf : DataName → List ConName := fun _ => []
   ntys : Nat := 0
 
 /-- 式に書いた型（型引数・注釈）の型変数が、呼出し元の型パラメータの範囲にあるか。 -/
@@ -232,13 +234,17 @@ def ReflectTermEnv.accessor? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (
   | _, _, _ => none
 
 /-- record の更新（書いた欄は新しい値、書かない欄は元の値の欄の参照。欄は宣言の順）。`n` は欄の数、`positions` は
-書いた欄の位置、`b` は元の値（型が具体化した data の型であること）。書かない欄の参照の sort は、具体化した欄の型の
-sort で、固定の sort でなければ写さない。結果は構成子の構成（`con?`）。 -/
+書いた欄の位置、`b` は元の値（型が具体化した data の型であること）。更新の先は構成子が一つの data（record）の構成子で、
+位置の数と値の数が等しく、位置に重複が無く、全ての位置が欄の数より小さいこと（範囲の外の位置・重複した位置・余りの値を
+黙って捨てない）。書かない欄の参照の sort は、具体化した欄の型の sort で、固定の sort でなければ写さない。結果は構成子の
+構成（`con?`）。 -/
 def ReflectTermEnv.recordUpdate? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (n : Nat) (positions : List Nat)
     (b : Term × ErasedTy) (xs : List (Term × ErasedTy)) : Option (Term × ErasedTy) :=
+  if !(positions.length == xs.length && positions.eraseDups.length == positions.length && positions.all (· < n)) then none
+  else
   (E.conOf c).bind fun (d, _, fields) =>
     let es := ts.map Ty.erase
-    if fields.length != n || b.2 != .data d (.ofList es) then none else
+    if fields.length != n || b.2 != .data d (.ofList es) || E.ctorsOf d != [c] then none else
     (((List.range n).zip fields).mapM fun ((k, fty) : Nat × Ty) =>
       match positions.idxOf? k with
       | some j => xs[j]?
@@ -451,6 +457,7 @@ def Program.reflectTermDecls (p : Program) (locals : List (Term × Ty)) : Reflec
   conOf c := (p.cons c).map fun cd => (cd.data, cd.ntys, p.conFieldTys c)
   accessorOf := p.reflectAccessorOf
   widening f := reflectWideningNames.contains f && (p.defs f).isNone
+  ctorsOf := p.dataConstructors
 
 /-- 定義 `d` の引数の文脈で、式を論理の項へ写す環境。 -/
 def Program.reflectTermEnv (p : Program) (d : Def) : ReflectTermEnv :=

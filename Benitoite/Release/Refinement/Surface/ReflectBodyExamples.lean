@@ -450,6 +450,26 @@ private def headA : Def :=
       (.cons [⟨.list [.var] (some .skip) [], [0]⟩] none (.last (.local 0)) .nil))) with tparams := [TypeCtx.valueParam] }
 #guard (bodyOut (progOf [("head", headA)]) "head" (matchGuide listA)).isNone
 
+/-! ## 要素が data のリストのパターン -/
+
+private def boxConsL : ConName → Option ConDecl := fun c => if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩ else none
+private def boxList : Ty := .list (.data "Box" [int])
+/-- `hb(xs: List[Box[Integer]])` の `return match xs with case [Box(x), .._] => x case _ => 0 end match`。 -/
+private def hbDef : Def := decl "xs" boxList int (ret int (.matchE int (.local 0)
+  (.cons [⟨.list [.con none "Box" [.var]] (some .skip) [], [0]⟩] none (.last (.local 0)) (wildArm (.last (lit 0))))))
+/-- 受け手の項: 要素の項の署名に data の名前と消した型引数を持つ。 -/
+private def boxAt0 : Term := listAtTerm .data (.var 0) (.integer 0) (some ("Box", .ofList [.sort .integer]))
+#guard match bodyOut (progOf [("hb", hbDef)] boxConsL) "hb" (matchGuide boxList) with
+  | some { cases := [(.and (.le (.integer 1) (.measure .listLength (.var 0)))
+        (.constructorIs (.app (.builtin .listAt) sig [some (.var 0), some (.integer 0)]) "Box"),
+      .field ⟨"Box", "Box", 0, .integer⟩ (.app (.builtin .listAt) sig' [some (.var 0), some (.integer 0)]), _),
+      (_, .integer 0, _)], obligations := [] } =>
+    sig == listAtSig .data (some ("Box", .ofList [.sort .integer])) && sig' == sig
+  | _ => false
+/-- 受け手の項は、署名の data の情報で `Term.HasData` を満たす。 -/
+example (P : Refinement.Program) (Γ : Ctx) : Term.HasData P Γ boxAt0 "Box" [int] :=
+  .app rfl ⟨by first | exact rfl | decide | simp [ErasedTy.Fits, Ty.HasSort, Ty.sort?, int], trivial⟩
+
 /-! ## 文字列の三つの組込み -/
 
 private def str : Ty := .base .string
@@ -483,6 +503,27 @@ private def strOk (e : Expr) : Bool := (ret bool e).reflectOk (.ofProgram (progO
 #guard strOk (matchesOf (.literal (.string "[0-9]+")))
 #guard !strOk (matchesOf (.local 0))
 #guard !strOk (matchesOf (.ite (.literal (.boolean true)) (.last (.literal (.string "a"))) (.last (.literal (.string "b")))))
+-- パターンが定数の式（文字列の連結）の `String.matches(text: t, pattern: "[0-9]" + "+")`: 断片の判定はパターンの位置で
+-- 子の判定をせず定数であることだけを求め、写しは定数の値 `"[0-9]+"` を文字列の項にする。
+private def digitsPlus : Expr :=
+  .binary .add str (.literal (.string "[0-9]")) (.literal (.string "+"))
+#guard strOk (matchesOf digitsPlus)
+#guard match strBody (matchesOf digitsPlus) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true),
+      .boolean true, _), (.not (.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")])
+      (.boolean true)), .boolean false, _)], obligations := [] } => true
+  | _ => false
+-- パイプの形 `t |> String.matches(pattern: "[0-9]" + "+")` も同じ。
+#guard strOk (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one digitsPlus)))
+#guard match strBody (.pipe (.local 0) (.call (.primName "String.matches" [] [] []) [some "pattern"] [1] (one digitsPlus))) with
+  | some { cases := [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string "[0-9]+")]) (.boolean true),
+      .boolean true, _), _], .. } => true
+  | _ => false
+-- パターンでない引数（`text`）の位置の文字列の連結は、今までどおり断る。
+#guard !strOk (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
+  (.cons digitsPlus (one (.literal (.string "a")))))
+#guard (strBody (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
+  (.cons digitsPlus (one (.literal (.string "a")))))).isNone
 
 /-! ## `decreases` と本体で共有する写し -/
 
@@ -521,7 +562,10 @@ private def lenNil (i : Nat) : Expr :=
 -- パイプの右辺の組込みと欄の参照、record の更新を `decreases` で写す。
 private def rCons : ConName → Option ConDecl := fun c => if c = "R" then some ⟨"R", 0, [int]⟩ else none
 private def frDef : Def := decl "r" (.data "R" []) int (ret int (lit 0))
-private def rProg : Program := progOf [("fr", frDef)] rCons (fun f => if f = "v" then some ("R", 0) else none)
+-- record の更新は、更新の先が構成子一つの data であることを宣言の構成子の列（`dataConstructors`）で確かめる。
+private def rProg : Program :=
+  { progOf [("fr", frDef)] rCons (fun f => if f = "v" then some ("R", 0) else none) with
+    dataConstructors := fun d => if d = "R" then ["R"] else [] }
 private def xsDef : Def := decl "xs" (.list int) int (ret int (lit 0))
 #guard match (progOf [("xs", xsDef)]).reflectDecreasesTerm? xsDef (.pipe (.local 0) (.call (.primName "List.length" [int] [] []) [] [] .nil)) with
   | some (.measure .listLength (.var 0)) => true | _ => false
@@ -530,6 +574,15 @@ private def xsDef : Def := decl "xs" (.list int) int (ret int (lit 0))
 #guard match rProg.reflectDecreasesTerm? frDef
     (.call (.funName "fr" [] []) [some "r"] [0] (one (.recordUpdate "R" [] 1 [0] (.local 0) (one (lit 2))))) with
   | some (.app (.defined "fr") _ [some (.dataValue "R" [some (.integer 2)])]) => true | _ => false
+-- record の更新の位置と値の列: 範囲の外の位置、重複した位置、位置に対応しない余りの値を断る。
+private def frUpdate (positions : List Nat) (args : Exprs) : Expr :=
+  .call (.funName "fr" [] []) [some "r"] [0] (one (.recordUpdate "R" [] 1 positions (.local 0) args))
+#guard (rProg.reflectDecreasesTerm? frDef (frUpdate [1] (one (lit 2)))).isNone
+#guard (rProg.reflectDecreasesTerm? frDef (frUpdate [0, 0] (.cons (lit 2) (one (lit 7))))).isNone
+#guard (rProg.reflectDecreasesTerm? frDef (frUpdate [0] (.cons (lit 2) (one (lit 7))))).isNone
+-- 更新の先が構成子の二つある data の構成子なら断る（構成子の作り直しにしない）。
+private def rTwo : Program := { rProg with dataConstructors := fun d => if d = "R" then ["R", "R2"] else [] }
+#guard (rTwo.reflectDecreasesTerm? frDef (frUpdate [0] (one (lit 2)))).isNone
 
 /-! ## 表の整形式: 停止の義務の中の呼出しと型引数の数 -/
 

@@ -291,14 +291,15 @@ mutual
     | .call (.funName f _ _ _) _ _ es =>
         (R.reflect f || R.accessor f || R.tester f || R.widening f) && es.reflectOk R
     | .call (.primName b _ _ _) _ positions es =>
-        reflectPrimNames.contains b && reflectPrimArgsOk b positions es.reflectList && es.reflectOk R
+        reflectPrimNames.contains b && reflectPrimArgsOk b positions es.reflectList &&
+          (if b == "String.matches" then es.reflectOkExcept R 1 positions else es.reflectOk R)
     | .pipe l (.funName f _ _ _) => (R.reflect f || R.accessor f || R.tester f || R.widening f) && l.reflectOk R false
     | .pipe l (.primName b _ _ _) => reflectPrimNames.contains b && reflectPrimArgsOk b [0] [l] && l.reflectOk R false
     | .pipe l (.call (.funName f _ _ _) _ _ es) =>
         (R.reflect f || R.accessor f || R.tester f || R.widening f) && l.reflectOk R false && es.reflectOk R
     | .pipe l (.call (.primName b _ _ _) _ positions es) =>
         reflectPrimNames.contains b && reflectPrimArgsOk b (0 :: positions) (l :: es.reflectList) && l.reflectOk R false &&
-          es.reflectOk R
+          (if b == "String.matches" then es.reflectOkExcept R 1 positions else es.reflectOk R)
     | .pipe l (.conCall _ _ es) => l.reflectOk R false && es.reflectOk R
     | .pipe l (.conValue _ _ _ _) => l.reflectOk R false
     | .constE _ body => body.reflectOk R false
@@ -323,6 +324,12 @@ mutual
   def Exprs.reflectOk (R : ReflectEnv) : Exprs → Bool
     | .nil => true
     | .cons e es => e.reflectOk R false && es.reflectOk R
+  /-- 式の列の判定で、仮引数の位置 `skip` の引数の判定を省く（`positions` は書いた順の引数の位置）。`String.matches` の
+  パターンの位置は、定数の式であること（`reflectPrimArgsOk`）だけを求め、写しはその定数の文字列を項にする。 -/
+  def Exprs.reflectOkExcept (R : ReflectEnv) (skip : Nat) : Exprs → List Nat → Bool
+    | .nil, _ => true
+    | .cons e es, k :: ks => (k == skip || e.reflectOk R false) && Exprs.reflectOkExcept R skip es ks
+    | .cons e es, [] => e.reflectOk R false && Exprs.reflectOkExcept R skip es []
   /-- 穴を持つ呼出しは関数の値になるので、本体の判定は呼ばない。構造の再帰の組のために置く。 -/
   def HoleArgs.reflectOk (R : ReflectEnv) : HoleArgs → Bool
     | .nil => true

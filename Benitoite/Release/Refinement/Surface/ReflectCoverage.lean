@@ -78,6 +78,11 @@ mutual
       | .E_Call => match e, children with
         | .call f _ _ args, [gf, ga] => Expr.reflectCoveredWith q f gf && Exprs.reflectCoveredWith q args ga
         | _, _ => false
+      -- 型付けの準備が作る、欄を対象にする内部の述語の呼出し（`PredicateProjectionCalls.encodedCall`）。網羅は準備の後の
+      -- 本体を辿るので、子は保持した元の欄の式の案内である（`CheckInfer` の `E_PredicateProject` と同じ対応）。
+      | .E_PredicateProject => match e, children with
+        | .partialCall _ [] (.expr none 0 _ (.expr none 1 source .nil)) _ _, [gs] => Expr.reflectCoveredWith q source gs
+        | _, _ => false
       | .E_PipeConCall => match e, children with
         | .pipe lhs (.conCall _ _ args), [gl, ga] =>
           Expr.reflectCoveredWith q lhs gl && Exprs.reflectCoveredWith q args ga
