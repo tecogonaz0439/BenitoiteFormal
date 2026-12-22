@@ -595,6 +595,29 @@ private def float64Of (bits : UInt64) : Expr := .literal (.float (Float.ofBits b
 #guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00000001))).reflectPatternConstant? == some "1.0e-45"
 #guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00800000))).reflectPatternConstant? ==
   some "1.1754944e-38"
+-- 段の型と値の種類の境界。変換する段の型は篩の層を全て外して読む: 二重の篩を付けた Integer の段は Integer の値を受け、
+-- Integer8 の値を断る。変換関数の無い文字列の段（`stringExpr`）と、書式付きの String の段は、文字列の値だけを受ける
+-- （Boolean の値は断る）。書式付きの段の型が篩を付けた String なら、今の定数の評価は断る。
+private def twiceInt : Ty := .refined (.refined int nonNegative) nonNegative
+private def fmtConv : Expr := .primName "%Format.String" [] [] []
+private def strLit (s : String) : Expr := .literal (.string s)
+#guard (Expr.interpolation [.converted twiceInt] (one (lit 4)) (one stdConv)).reflectPatternConstant? == some "4"
+#guard (Expr.interpolation [.converted twiceInt] (one (.negInteger8 128)) (one stdConv)).reflectPatternConstant?.isNone
+#guard (Expr.interpolation [.stringExpr] (one (.literal (.boolean true))) .nil).reflectPatternConstant?.isNone
+#guard (Expr.interpolation [.stringExpr] (one (strLit "s")) .nil).reflectPatternConstant? == some "s"
+#guard (Expr.interpolation [.formatted str {}] (one (.literal (.boolean true))) (one fmtConv)).reflectPatternConstant?.isNone
+#guard (Expr.interpolation [.formatted str {}] (one (strLit "f")) (one fmtConv)).reflectPatternConstant? == some "f"
+#guard (Expr.interpolation [.formatted (.refined str (.eq (.var 0) (.var 0))) {}] (one (strLit "f"))
+  (one fmtConv)).reflectPatternConstant?.isNone
+-- 四種の段を混ぜた補間 `"x#{"s"}#{4}#{"f":}y"`: 値の列は値を持つ三つの段で進み、変換関数の列は変換する段と書式付きの
+-- 段の二つで進む。変換関数の順を入れ替えた形と、値の順を入れ替えた形は断る。
+private def mixedParts : List InterpPart := [.text "x", .stringExpr, .converted int, .formatted str {}, .text "y"]
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (.cons (lit 4) (one (strLit "f"))))
+  (.cons stdConv (one fmtConv))).reflectPatternConstant? == some "xs4fy"
+#guard (Expr.interpolation mixedParts (.cons (strLit "s") (.cons (lit 4) (one (strLit "f"))))
+  (.cons fmtConv (one stdConv))).reflectPatternConstant?.isNone
+#guard (Expr.interpolation mixedParts (.cons (lit 4) (.cons (strLit "s") (one (strLit "f"))))
+  (.cons stdConv (one fmtConv))).reflectPatternConstant?.isNone
 
 /-! ## 観測の無い型の値
 

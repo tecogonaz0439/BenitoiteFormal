@@ -94,6 +94,25 @@ private def withTypeArgs (ts : List SortSlot) : SymbolSig := { regexPatternSig w
 #guard withTypeArgs [.fixed .integer] != withTypeArgs [.fixed .boolean]
 #guard code (withTypeArgs [.fixed .integer]) != code (withTypeArgs [.fixed .boolean])
 #guard code (withTypeArgs []) != code (withTypeArgs [.fixed .integer])
+-- 欄 `typeArgs` の値が列でないもの（`null`・数）と、知らない sort の位置のタグを含む列は、読み取りが失敗する。
+-- 空の列と、知っているタグの列は読む。
+private def readsSig (s : String) : Bool :=
+  match (Lean.Json.parse s >>= Lean.fromJson? : Except String SymbolSig) with
+  | .ok _ => true
+  | .error _ => false
+private def sigJsonWithTypeArgs (typeArgs : String) : String :=
+  "{\"arguments\":[{\"fixed\":{\"s\":\"string\"}}],\"result\":{\"fixed\":{\"s\":\"boolean\"}},\"resultData\":null," ++
+    "\"typeArgs\":" ++ typeArgs ++ "}"
+#guard !readsSig (sigJsonWithTypeArgs "null")
+#guard !readsSig (sigJsonWithTypeArgs "0")
+#guard !readsSig (sigJsonWithTypeArgs "[{\"unknownSlot\":{}}]")
+#guard !readsSig (sigJsonWithTypeArgs "[{\"fixed\":{\"s\":\"string\"}},{\"unknownSlot\":{}}]")
+#guard readsSig (sigJsonWithTypeArgs "[]")
+#guard readsSig (sigJsonWithTypeArgs "[{\"tvar\":{\"index\":0}}]")
+#guard match (Lean.Json.parse (sigJsonWithTypeArgs "[{\"tvar\":{\"index\":0}}]") >>= Lean.fromJson? :
+    Except String SymbolSig) with
+  | .ok sig => sig == withTypeArgs [.tvar 0]
+  | .error _ => false
 
 /-! ## 署名の符号の大小
 
