@@ -103,7 +103,7 @@ def checkPlanTaskGuards (exp act : PlanTask) : Except String Unit := do
 
 /--
 Re-derive the canonical `full` plan from the current repositories and bundle, and verify that:
-1. Every stage in the independent `Catalog.mandatoryFullStages` list (all 85 full-profile non-export
+1. Every stage in the independent `Catalog.mandatoryFullStages` list (all 89 full-profile non-export
    stages; the 12 export stages are verified via `bundle-manifest.json`) is present in `plan`.
 2. Every task in `plan` matches the re-derived plan 1-to-1 across all execution, gate, resource-limit,
    isolation, and guard fields (`checkPlanTaskGuards`).

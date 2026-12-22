@@ -21,11 +21,12 @@ open FormalCore.Json.Strict
 open FormalPlan.Types
 
 /-- Expand `$SANDBOX`, `$OUT`, `$FORMAL`, `$PROCESSOR`, `$PLAN`, `$SUITE`,
-    `$SOLVER`, `$CLI`, and `$LAKE` in a command template. The replacements
-    are applied in this fixed order. -/
+    `$BUNDLE_SOLVER`, `$SOLVER`, `$CLI`, and `$LAKE` in a command template.
+    The replacements are applied in this fixed order. -/
 def expandTemplate (s sandboxDir outDir formalRoot processorRoot planExe suiteExe
     cargoBase lakeCmd : String) : String :=
   let solver := cargoBase ++ "/formal-exchange/debug/examples/answer_proof_queries"
+  let bundleSolver := cargoBase ++ "/formal-exchange/debug/examples/answer_standard_bundle_queries"
   let cli := cargoBase ++ "/formal-cli/debug/benitoite"
   s.replace "$SANDBOX" sandboxDir
     |>.replace "$OUT" outDir
@@ -33,6 +34,7 @@ def expandTemplate (s sandboxDir outDir formalRoot processorRoot planExe suiteEx
     |>.replace "$PROCESSOR" processorRoot
     |>.replace "$PLAN" planExe
     |>.replace "$SUITE" suiteExe
+    |>.replace "$BUNDLE_SOLVER" bundleSolver
     |>.replace "$SOLVER" solver
     |>.replace "$CLI" cli
     |>.replace "$LAKE" lakeCmd

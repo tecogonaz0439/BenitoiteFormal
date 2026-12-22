@@ -2194,6 +2194,24 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   clearCache
   let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
     unchanged "unrelated document edit leaves proof-independent key unchanged" (← mat "proof-independent") baseProofIndependent)
+  -- The real bundle retry reads the standard bundle test and the fixed
+  -- certificate archive at run time, and runs the retry handler, so an edit
+  -- of any of them changes its key; an unrelated document does not. The
+  -- bundle inputs are left out because these checks run without a bundle.
+  let retryRealSpec := { (← findSpec "standard-bundle-retry-real-1") with bundleInputs := [] }
+  clearCache
+  let baseRetryReal ← matSpec retryRealSpec
+  for rel in ["tests/StandardBundleCertificates.lean",
+      "Benitoite/Exchange/standard/bundle-certificates.json",
+      "FormalPlan/Generators/RetryBundle.lean"] do
+    clearCache
+    let _ ← withMutatedFile (copyDir / rel) probe (do
+      changed s!"{rel} edit changes standard-bundle-retry-real-1 key"
+        (← matSpec retryRealSpec) baseRetryReal)
+  clearCache
+  let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
+    unchanged "unrelated document edit leaves standard-bundle-retry-real-1 key unchanged"
+      (← matSpec retryRealSpec) baseRetryReal)
   -- Finalize edit: a $PLAN handler stage's key unchanged.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Finalize.lean") probe (do

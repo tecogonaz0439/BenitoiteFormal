@@ -290,7 +290,7 @@ def resolveStageLimits (cfg : LimitsConfig) (stageName : String) : Except String
 def buildStageNames : List String := [
   "lean-build", "build-formalSuite", "build-coverageDiff", "build-desugarDiff",
   "build-builtinCheck", "build-coverageProgramDiff", "build-surfaceCheck",
-  "build-surfaceCheckAll", "build-intervalDiff", "proof-rust-build", "build-cli"
+  "build-surfaceCheckAll", "build-intervalDiff", "proof-rust-build", "bundle-solver-build", "build-cli"
 ]
 
 /--
@@ -685,7 +685,8 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
   let isolateProc :=
     spec.category == "rust-check" ||
     spec.cwdRole == "processor" ||
-    spec.requiredRustBins.any (fun r => r.toolName == "benitoite-cli" || r.toolName == "answer_proof_queries")
+    spec.requiredRustBins.any (fun r => r.toolName == "benitoite-cli" || r.toolName == "answer_proof_queries" ||
+      r.toolName == "answer_standard_bundle_queries")
   -- StageSpec -> key mapping (audited): `name` -> stage; requiredLeanBins /
   -- producesLeanBin / leanAuditFile / extraLeanModules -> tools closures;
   -- requiredRustBins / producesRustBin / usesRustWorkspace -> rust tools;

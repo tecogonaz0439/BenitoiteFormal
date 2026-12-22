@@ -50,7 +50,7 @@ private def usageText : String :=
   " gen-catalog <capture> <bodies> <keys> <output> [<input bodies>]\n" ++
   " gen-cert-scan [--check]\n" ++
   " pack-certs <catalog> <capture> <output> <table1> [table2...]\n" ++
-  " retry-bundle (--self-test [--output <json>] | <bundle> <solver> <query> <output>)\n" ++
+  " retry-bundle (--self-test [--output <json>] | --real <bundle> --solver <bin> --lake <lake> --sandbox <dir> --output <dir> | <bundle> <solver> <query> <output>)\n" ++
   " self-test [--only <suite>]\n"
 
 def dispatchCli (args : List String) : IO UInt32 := do

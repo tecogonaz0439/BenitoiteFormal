@@ -237,6 +237,12 @@ def binIntervalDiff : LeanBinRef :=
 def binAnswerer : RustBinRef :=
   { toolName := "answer_proof_queries", binaryTemplate := "$SOLVER" }
 
+/-- The processor's solver for the standard bundle queries (one query file in,
+    the `rows` document on standard output), sharing the proof search of
+    `answer_proof_queries`. -/
+def binBundleSolver : RustBinRef :=
+  { toolName := "answer_standard_bundle_queries", binaryTemplate := "$BUNDLE_SOLVER" }
+
 def binCli : RustBinRef :=
   { toolName := "benitoite-cli", binaryTemplate := "$CLI" }
 
@@ -398,6 +404,11 @@ def fullBuildStages : List StageSpec := [
     producesRustBin := some binAnswerer, cargoTargetSubdir := some "formal-exchange",
     cmdTemplate := "cargo",
     argsTemplate := ["build", "-p", "benitoite-cli", "--features", "formal-exchange", "--example", "answer_proof_queries"],
+    cwdRole := "processor" },
+  { name := "bundle-solver-build", category := "build",
+    producesRustBin := some binBundleSolver, cargoTargetSubdir := some "formal-exchange",
+    cmdTemplate := "cargo",
+    argsTemplate := ["build", "-p", "benitoite-cli", "--features", "formal-exchange", "--example", "answer_standard_bundle_queries"],
     cwdRole := "processor" },
   { name := "build-cli", category := "build",
     producesRustBin := some binCli, cargoTargetSubdir := some "formal-cli",
@@ -949,6 +960,29 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
         "$SANDBOX/standard-bodies/standard-bodies-builtins.json",
         "$SANDBOX/standard-bodies/standard-bodies-operators.json"
       ]
+      cwdRole := "formal" }) ++
+  -- The real retry of the stopped bundle queries with the processor's bundle
+  -- solver (3 stages): queries, the separate search, the Lean recheck, and
+  -- the stopped rows against the separately searched archive entries.
+  ([1, 3, 4].map fun n =>
+    { name := s!"standard-bundle-retry-real-{n}"
+      category := "full-compare"
+      memoryClass := .standard
+      dependsOn := ["lean-build", "bundle-solver-build"]
+      requiresLeanBuild := true
+      requiredLeanBins := [binFormalPlanRetryBundle]
+      requiredRustBins := [binBundleSolver]
+      leanAuditFile := some "tests/StandardBundleCertificates.lean"
+      formalInputs := ["tests/StandardBundleCertificates.lean",
+        "Benitoite/Exchange/standard/bundle-certificates.json"]
+      bundleInputs := [
+        "standard-bodies/standard-bodies-input.json",
+        "standard-bodies/standard-bodies-builtins.json",
+        "standard-bodies/standard-bodies-operators.json"
+      ]
+      cmdTemplate := "$PLAN"
+      argsTemplate := ["retry-bundle", "--real", toString n, "--solver", "$BUNDLE_SOLVER",
+        "--lake", "$LAKE", "--sandbox", "$SANDBOX", "--output", "$OUT"]
       cwdRole := "formal" }) ++ [
   -- Range, budget, and proof stages
   { name := "range-known-differences", category := "full-compare", memoryClass := .standard,
@@ -1274,25 +1308,26 @@ def localComparisonStages : List StageSpec := [
 ]
 
 /--
-Independent mandatory list of all 85 full-profile non-export stages (81 gates + `surface-all` +
+Independent mandatory list of all 89 full-profile non-export stages (85 gates + `surface-all` +
 `budget-whole-inner` + per-case `coverage`/`coverage-views`; the 3 local program shard stages
 `desugar`/`builtins`/`coverage-program` live in `localComparisonStages` and the 12 export stages
 live in `exportStages`). Used by `stagesForProfile "full"` and `Finalize.verifyPlanCompleteness`.
 -/
 def mandatoryFullStages : List String := [
-  -- Build stages (10)
+  -- Build stages (11)
   "lean-build", "build-desugarDiff", "build-builtinCheck", "build-coverageDiff",
   "build-coverageProgramDiff", "build-surfaceCheck", "build-surfaceCheckAll",
-  "build-intervalDiff", "proof-rust-build", "build-cli",
+  "build-intervalDiff", "proof-rust-build", "bundle-solver-build", "build-cli",
   -- Rust static checks & unit tests (3)
   "proof-rust-clippy", "proof-rust-test", "formal-check-test",
   -- Coverage comparisons (4)
   "coverage-total", "coverage-view-total", "coverage", "coverage-views",
-  -- Standard bundle & resource preparation/comparison (14)
+  -- Standard bundle & resource preparation/comparison (17)
   "standard-check-1", "standard-check-2", "standard-check-3", "standard-check-4",
   "standard-check-5", "standard-check-6", "standard-check-7", "standard-check-8",
   "standard-list-contrast-3", "standard-refinement-contrast-4",
-  "standard-bundle-retry", "standard-preparation", "resource-preparation", "resource-compare",
+  "standard-bundle-retry", "standard-bundle-retry-real-1", "standard-bundle-retry-real-3",
+  "standard-bundle-retry-real-4", "standard-preparation", "resource-preparation", "resource-compare",
   -- Regex NFA against the Lean model (1)
   "regex-nfa",
   -- Independent exchange, proof, and axiom checks (16)
