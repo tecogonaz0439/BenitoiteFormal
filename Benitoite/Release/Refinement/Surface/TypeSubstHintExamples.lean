@@ -64,20 +64,20 @@ private def hintIsApp (h : Option DataHint) (ts : List Ty) : Bool :=
   | some (.app us) => rawTyEq [] (.data "" us) (.data "" ts)
   | _ => false
 
--- 1・2: 不変の型引数と型変数の欄を持つ `Box`、型引数の列が空で `resultData` が `Box<tvar 0>` の `listAt`。
+-- 不変の型引数と型変数の欄を持つ `Box`、型引数の列が空で `resultData` が `Box<tvar 0>` の `listAt`。
 #guard decide (Refinement.Program.varianceFor PB "Box" 1 = [.invariant])
 #guard (listAtSig .data (some ("Box", one (.tvar 0)))).typeArgs == []
 #guard termEq (recv.substTypeAt 0 [eInt]) recvInt
--- 3: 案内の生成は、型変数の位置に Boolean を選んで `.app [Boolean]` を作る。
+-- 案内の生成は、型変数の位置に Boolean を選んで `.app [Boolean]` を作る。
 #guard hintIsApp ((CheckDataHint.inferFieldHint qB PB [] recv valueBool).map (·.val)) [bool]
 -- Integer の欄の参照なら `.app [Integer]` を作る（同じ受け手の型引数の位置を、欄の要求ごとに選ぶ）。
 #guard hintIsApp ((CheckDataHint.inferFieldHint qB PB [] recv valueInt).map (·.val)) [int]
--- 4・5: 欄の参照の検査、項の記号の適用の形成、項と述語の宣言の照合は通る。
+-- 欄の参照の検査、項の記号の適用の形成、項と述語の宣言の照合は通る。
 #guard fieldCheck qB PB [] [] recv valueBool
 #guard termAppsFormed? [] projB
 #guard declaredTerm qB PB [] [] [] projB
 #guard declaredPred qB PB [] [] none [] predB
--- 6: 型変数 0 ↦ Integer を代入すると、案内は作られず、欄の参照・項・述語の検査は通らない。
+-- 型変数 0 ↦ Integer を代入すると、案内は作られず、欄の参照・項・述語の検査は通らない。
 #guard (CheckDataHint.inferFieldHint qB PB [] recvInt valueBool).isNone
 #guard !fieldCheck qB PB [] [] recvInt valueBool
 #guard !declaredTerm qB PB [] [] [] (projB.substTypeAt 0 [eInt])
@@ -138,7 +138,7 @@ private theorem recvInt_args {Γ : Ctx} {t : Term} {d : DataName} {ts : List Ty}
       | nil => exact ⟨a, rfl, hf.1⟩
       | cons _ _ => exact absurd hf (by simp [one, ErasedTyList.Fits])
 
--- 7: 代入の後は、`.widen` を通す証拠を含めて、Boolean の欄の参照の宣言の照合が無い。
+-- 代入の後は、`.widen` を通す証拠を含めて、Boolean の欄の参照の宣言の照合が無い。
 example (C : TypeCtx) (Γ : Ctx) : ¬ FieldRef.Declared PB C Γ recvInt valueBool := by
   rintro ⟨ts, cd, a, hd, hc, -, -, ha, -, hs⟩
   obtain ⟨b, rfl, hb⟩ := recvInt_args hd rfl
@@ -167,7 +167,7 @@ open Lean in
 private def noTypeArgs (p : Pred) : Bool :=
   (Benitoite.Exchange.rejectUnexchangedTypeArgs (toJson p)).toBool
 
--- 8: 書いた JSON は欄 `typeArgs` を持たず（外から受ける読み手の検査に通り）、読み直すと同じ述語で、同じ検査の結果になる。
+-- 書いた JSON は欄 `typeArgs` を持たず（外から受ける読み手の検査に通り）、読み直すと同じ述語で、同じ検査の結果になる。
 #guard noTypeArgs predB && noTypeArgs (predB.substTypeAt 0 [eInt])
 #guard (roundTrip predB).any (predEq predB)
 #guard (roundTrip predB).any fun q => declaredPred qB PB [] [] none [] q

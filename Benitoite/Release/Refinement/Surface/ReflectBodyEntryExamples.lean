@@ -605,5 +605,132 @@ private def polyDefs : List (String × Def) :=
             typeArgs := [.fixed .integer] }
   | _, _ => false)
 
+
+/-! ## 多相の関数の具体化と、宣言の篩の型変数の位置の照合
+
+`wrap<A>(x: A) -> Box[A]` の `return Box<A>(idT<A>(x))` を、`idT`・`wrap` と、`wrap<Integer>` を呼ぶ `useWrapI(n: Integer)`、
+`wrap<Box[Integer]>` を呼ぶ `useWrapB(b: Box[Integer])` と並べる。型付け、宣言の検査と網羅、本体の案内、定義の表の行、表の
+検査、実入口を順に確かめる。`wrap` の節の結果は `Box(idT<A>(x))` で、欄の項は結果が型変数 0 の `idT` の適用である。この項は
+行の引数の表（`[A]`）で型変数の位置の条件を満たし、結果の位置（data）に合う。 -/
+
+private def wrapId : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := .data "Box" [.tvar 0],
+    eff := Eff.empty, reflect := some {},
+    body := ret (.data "Box" [.tvar 0])
+      (.conCall "Box" [.tvar 0] (one (.call (.funName "idT" [.tvar 0] []) [some "x"] [0] (one (.local 0))))) }
+private def boxInt : Ty := .data "Box" [int]
+private def useWrapI : Def :=
+  rdecl "n" int boxInt (ret boxInt (.call (.funName "wrap" [int] []) [some "x"] [0] (one (.local 0))))
+private def useWrapB : Def := rdecl "b" boxInt (.data "Box" [boxInt])
+  (ret (.data "Box" [boxInt]) (.call (.funName "wrap" [boxInt] []) [some "x"] [0] (one (.local 0))))
+private def wrapDefs : List (String × Def) :=
+  [("idT", polyIdT), ("wrap", wrapId), ("useWrapI", useWrapI), ("useWrapB", useWrapB)]
+private def idSigE : SymbolSig := { arguments := [.tvar 0], result := .tvar 0, resultData := none, typeArgs := [.tvar 0] }
+
+#guard reflect_entry% "wrap typed and declarations" (typed wrapDefs && entryOk wrapDefs)
+#guard reflect_entry% "wrap guide" (((source wrapDefs).reflectGuideFor? (input wrapDefs) "wrap").isSome)
+#guard reflect_entry% "wrap rows" ((((source wrapDefs).reflectDefs (input wrapDefs)).map Prod.fst) ==
+  ["idT", "wrap", "useWrapI", "useWrapB"])
+#guard reflect_entry% "wrap table and accepted" ((source wrapDefs).reflectTableOk (input wrapDefs) && accepted wrapDefs)
+#guard reflect_entry% "wrap clause" (match clausesOf wrapDefs "wrap" with
+  | some [⟨.truth, .dataValue "Box" [some (.app (.defined "idT") s [some (.var 0)])]⟩] => s == idSigE
+  | _ => false)
+-- 節の結果の型変数の位置の条件と、結果の位置への適合（`ReflectValue.Safe` の二つの条件）。
+#guard reflect_entry% "wrap clause safe" (match rowOf wrapDefs "wrap" with
+  | some r => r.argTable == [.tvar 0] && r.clauses.all fun c => c.result.tvarArgsSafe? r.argTable &&
+      c.result.slotIn? r.argTable r.ret.reflectSlot && c.guard.tvarArgsSafe? r.argTable
+  | none => false)
+-- 具体化: `wrap<Integer>` と `wrap<Box[Integer]>` の節の適用の署名。
+#guard reflect_entry% "wrap instances" (match clausesOf wrapDefs "useWrapI", clausesOf wrapDefs "useWrapB" with
+  | some [⟨.truth, .app (.defined "wrap") s1 [some (.var 0)]⟩], some [⟨.truth, .app (.defined "wrap") s2 [some (.var 0)]⟩] =>
+    s1 == { arguments := [.fixed .integer], result := .fixed .data, resultData := some ("Box", .cons (.sort .integer) .nil),
+            typeArgs := [.fixed .integer] } &&
+    s2 == { arguments := [.fixed .data], result := .fixed .data,
+            resultData := some ("Box", .cons (.data "Box" (.cons (.sort .integer) .nil)) .nil), typeArgs := [.fixed .data] }
+  | _, _ => false)
+#guard reflect_entry% "wrap rows safe" (((source wrapDefs).reflectDefs (input wrapDefs)).all fun (_, r) => r.declTVarArgsSafe?)
+
+/-- `wrap` の節の欄の項（`idT<A>(x)`）。 -/
+private def wrapField : Term := .app (.defined "idT") idSigE [some (.var 0)]
+/-- 欄の項は、宣言の型引数 `[A]` での欄の照合（`Term.SlotFits` の型変数の欄型）に、どの構成子でも合わない。 -/
+theorem wrapField_not_slotFits (P : Refinement.Program) (Γ : Ctx) : ¬ Term.SlotFits P Γ wrapField (.tvar 0) := by
+  intro h
+  cases h <;> simp_all [wrapField, idSigE, Ty.norm, Ty.core, Ty.HasSort, Ty.sort?, Ty.ObsFlexible, Ty.observationType]
+
+/-! ## 宣言の篩の照合の実入口
+
+照合を足す前の構文の整形式（`LogicDefs.reflectWellFormedOk` から `LogicDef.declTVarArgsSafe?` を除いた写し）を
+`wellFormedBefore` に置き、照合の前と後の結果を並べる。
+
+- `keep<A>(x: A, n: Integer{v | size<A>(x) <= v}) -> Integer{v | size<A>(x) <= v}`（`return n`）: 型付け、宣言の検査、表の
+  検査、実入口に通る（照合の前後で同じ）。
+- `keepT<A>(x: A) -> A{v | size<A>(v) = size<A>(x)}`（`return x`）: 宣言の検査と表の検査（照合を含む）に通るが、型付けが
+  通らない。照合を足す前から同じ結果である（型付けは照合を読まない）。
+- `keepArg<A>(x: A, n: Integer{v | size<A>(true) <= v}) -> Integer`（`return 0`）: 型付けと宣言の検査と照合の前の整形式に
+  通り、照合で表の検査が断る。実入口は `@reflect` の検査の拒否を返す。 -/
+
+private def wellFormedBefore (L : LogicDefs) : Bool :=
+  let comp (g : FunName) : Option Nat := (L.lookup g).map (·.component)
+  let earlierOrSame (c : Nat) (g : FunName) : Bool := match comp g with | some c' => c' ≤ c | none => false
+  (L.map Prod.fst).eraseDups.length == L.length &&
+  L.all fun (_, r) =>
+    r.obligations.all (fun o => match L.lookup o.callee with
+      | some r' => r'.component == r.component && o.arguments.length == r'.params.length &&
+          o.typeArgs.length == r'.tparams &&
+          o.arguments.all (fun a => match a with
+            | some t => t.reflectCalls.all (earlierOrSame r.component)
+            | none => true) &&
+          o.path.all (fun p => p.reflectCalls.all (earlierOrSame r.component))
+      | none => false) &&
+    r.clauses.all (fun c => (c.guard.reflectCalls ++ c.result.reflectCalls).all (earlierOrSame r.component)) &&
+    r.evalGuard.reflectCalls.all (earlierOrSame r.component) &&
+    (match r.measure with
+      | .metric t => t.reflectCalls.all fun g => match comp g with | some c' => c' < r.component | none => false
+      | _ => true)
+/-- 照合を足す前の表の検査。 -/
+private def tableBefore (defs : List (String × Def)) : Bool :=
+  let L := (source defs).reflectDefs (input defs)
+  (source defs).reflectNames.all (fun f => (L.lookup f).isSome) && wellFormedBefore L
+
+private def sizeSigE : SymbolSig :=
+  { arguments := [.tvar 0], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }
+private def sizeE (t : Term) : Term := .app (.defined "size") sizeSigE [some t]
+private def sizeD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := int,
+    eff := Eff.empty, reflect := some {}, body := ret int (lit 0) }
+private def keepRet : Ty := .refined int (.le (sizeE (.var 2)) (.var 0))
+private def keepD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x", "n"],
+    params := [.tvar 0, .refined int (.le (sizeE (.var 1)) (.var 0))], ret := keepRet,
+    eff := Eff.empty, reflect := some {}, body := ret keepRet (.local 0) }
+private def keepTRet : Ty := .refined (.tvar 0) (.eq (sizeE (.var 0)) (sizeE (.var 1)))
+private def keepTD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := keepTRet,
+    eff := Eff.empty, reflect := some {}, body := ret keepTRet (.local 0) }
+private def keepArgD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x", "n"],
+    params := [.tvar 0, .refined int (.le (sizeE (.boolean true)) (.var 0))], ret := int,
+    eff := Eff.empty, reflect := some {}, body := ret int (lit 0) }
+private def keepDefs : List (String × Def) := [("size", sizeD), ("keep", keepD)]
+private def keepTDefs : List (String × Def) := [("size", sizeD), ("keepT", keepTD)]
+private def keepArgDefs : List (String × Def) := [("size", sizeD), ("keepArg", keepArgD)]
+
+#guard reflect_entry% "keep accepted" (typed keepDefs && entryOk keepDefs && tableBefore keepDefs &&
+  (source keepDefs).reflectTableOk (input keepDefs) && accepted keepDefs)
+#guard reflect_entry% "keep row" (match rowOf keepDefs "keep" with
+  | some r => r.argTable == [.fixed .integer, .tvar 0] && r.declTVarArgsSafe? &&
+      !r.resultRefinement.tvarArgsSafe? r.argTable
+  | none => false)
+#guard reflect_entry% "keepT typing" (!typed keepTDefs && entryOk keepTDefs && tableBefore keepTDefs &&
+  (source keepTDefs).reflectTableOk (input keepTDefs))
+#guard reflect_entry% "keepArg rejected" (typed keepArgDefs && entryOk keepArgDefs && tableBefore keepArgDefs &&
+  !(source keepArgDefs).reflectTableOk (input keepArgDefs) &&
+  match rowOf keepArgDefs "keepArg" with
+  | some r => !r.declTVarArgsSafe?
+  | none => false)
+#guard reflect_entry% "keepArg entry error" (match CheckAccept.checkProgramAccepted (input keepArgDefs) accept (source keepArgDefs) with
+  | .error (.typing e) => e == CheckAccept.reflectDeclarationsError
+  | _ => false)
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples

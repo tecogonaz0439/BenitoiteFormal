@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.Surface.ReflectCoverage
+import Benitoite.Release.Refinement.Surface.ReflectTypeArgsCheck
 
 /-!
 # `@reflect` の関数の本体から定義の表へ
@@ -753,12 +754,15 @@ def Program.reflectDefs (q : Check.Input) (p : Program) : LogicDefs :=
 - 名前に重複が無い。
 - 停止の義務の呼ばれる側は表にあり、同じ成分で、引数の数が呼ばれる側の仮引数の数と等しく、型引数の数が呼ばれる側の
   型パラメータの数と等しい。義務の引数と経路の条件が呼ぶ関数は表にあり、成分が前か同じである。
-- 節の guard と結果、評価の guard、measure の項が呼ぶ関数は表にあり、成分が前か同じである（measure は前だけ）。 -/
+- 節の guard と結果、評価の guard、measure の項が呼ぶ関数は表にあり、成分が前か同じである（measure は前だけ）。
+- 宣言の篩（引数の篩・評価の guard・結果の篩）の型変数の位置の実引数が、その型変数の値である
+  （`LogicDef.declTVarArgsSafe?`。引数の篩と評価の guard は行の引数の表で、結果の篩は結果の表で読む）。 -/
 def LogicDefs.reflectWellFormedOk (L : LogicDefs) : Bool :=
   let comp (g : FunName) : Option Nat := (L.lookup g).map (·.component)
   let earlierOrSame (c : Nat) (g : FunName) : Bool := match comp g with | some c' => c' ≤ c | none => false
   (L.map Prod.fst).eraseDups.length == L.length &&
   L.all fun (_, r) =>
+    r.declTVarArgsSafe? &&
     r.obligations.all (fun o => match L.lookup o.callee with
       | some r' => r'.component == r.component && o.arguments.length == r'.params.length &&
           o.typeArgs.length == r'.tparams &&

@@ -193,7 +193,9 @@ theorem ResultScope.Linked.substTypeAt {A₀ A : ResultScope} {ν : ObservationE
 /-! ## 型変数の位置の構文の条件 -/
 
 /-- 署名の引数の位置の列と実引数の列で、型変数の位置 `.tvar k` の実引数が項を持ち、表 `S` の下で `.tvar k` に合う
-（`Term.SlotIn`。同じ型変数の位置の変数か、結果が同じ型変数の記号の適用）。ほかの位置には条件を置かない。 -/
+（`Term.SlotIn`。同じ型変数の位置の変数か、結果が同じ型変数の記号の適用）。ほかの位置には条件を置かない。署名と実引数の
+列の対応する範囲を調べ、個数の一致は形成の検査（`argsAppsFormed?`）に委ねる（実引数の無い `[]` は条件を満たし、型変数の
+位置に値の無い `[none]` は満たさない）。 -/
 def Term.TVarArgsIn (S : List SortSlot) : List SortSlot → List (Option Term) → Prop
   | .tvar k :: σs, x :: xs => (∃ t, x = some t ∧ t.SlotIn S (.tvar k)) ∧ Term.TVarArgsIn S σs xs
   | _ :: σs, _ :: xs => Term.TVarArgsIn S σs xs
@@ -367,7 +369,7 @@ theorem symArgs_substTypeAt_of_tvarArgsIn {S : List SortSlot} {c : Nat} {ts : Li
         simp only [List.map_cons, Term.mapSigsSlots, symArgs, List.head?_cons, Option.bind_some, List.tail_cons, ih, h0]
         rfl
 
-/-! ## 型変数の位置の条件の下での代入の解釈の保存（案 (i)）
+/-! ## 型変数の位置の条件の下での代入の解釈の保存
 
 項と述語が型変数の位置の条件（`Term.TypeArgsSafe`・`Pred.TypeArgsSafe`）を満たし、環境が代入の前の表に、代入から
 作った割当で合うなら、代入した項と述語を `ι` で読むことは、元の項と述語を代入から作った割当で読むことと同じである。
