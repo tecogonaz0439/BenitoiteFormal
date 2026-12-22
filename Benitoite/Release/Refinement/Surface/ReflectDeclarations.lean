@@ -149,8 +149,9 @@ structure ReflectCallSig where
   ret : Ty
 
 /-- 式から論理の項への写しが読む宣言。
-- `locals`: 局所の番号 `i` の項と型。項は、型が観測を持たない（`reflectSlot` が `.unobserved`）局所では `none` で、観測の
-  無い局所も番号を持つ。引数だけの文脈では、`i` 番目は `n-1-i` 番目の引数の変数 `.var i` とその型
+- `locals`: 局所の番号 `i` の項と型。項を持たない（`none`）局所は、型が観測を持たない（`reflectSlot` が `.unobserved`）
+  局所に限る。観測を持たない型の局所でも、多相の記号の適用などを束縛したものは項を保持する。観測の無い局所も
+  番号を持つ。引数だけの文脈では、`i` 番目は `n-1-i` 番目の引数の変数 `.var i` とその型
   （`ReflectTermEnv.paramLocals`）。本体の束縛は、束縛する式の項を先頭に積む（項へ代入してから保存する）。
 - `sigOf`: `@reflect` の関数の宣言の型。
 - `conOf`: 構成子の data の名前、型パラメータの数、欄の型（宣言の順）。
@@ -187,7 +188,7 @@ abbrev ReflectValue := Option Term × ErasedTy
 型でも、多相の記号の適用など、項を保持する場合がある）。型変数の位置（`.tvar`）には項を持たない値を置かない。 -/
 def ReflectValue.Fits (x : ReflectValue) : Bool := x.1.isSome || x.2.reflectSlot == .unobserved
 
-/-- 観測のある値（項を持つ値）。 -/
+/-- 項を持つ値から項と型を取り出す（項を持たない値は `none`）。 -/
 def ReflectValue.observed? : ReflectValue → Option (Term × ErasedTy)
   | (some t, a) => some (t, a)
   | (none, _) => none
@@ -394,9 +395,9 @@ private def reflectIntOf? : ReflectValue → Option Term
   | (none, _) => none
 
 mutual
-  /-- 式を論理の値（`ReflectValue`。項と、項の篩を消した型）へ写す。式の構造の再帰で、燃料を使わない。型が観測を
-  持たない式の値は項を持たない（`none`）。
-  - 局所の変数: `locals` の値（観測の無い局所は `none` の値）。
+  /-- 式を論理の値（`ReflectValue`。項の有無と、項の篩を消した型）へ写す。式の構造の再帰で、燃料を使わない。項を
+  持たない値は観測の無い型に限る。観測の無い型でも、多相の記号の適用などは項を保持する。
+  - 局所の変数: `locals` に保存した値。
   - 定数: 整数の定数（`Expr.reflectIntegerConstant?`）と、そのほかのスカラーのリテラル。定数の参照は本体を写し、
     型が注釈の型の篩を消した型と等しいこと。
   - 整数の加減・符号の反転・定数倍・定数の除数の `div`・`mod`: 演算子の型が整数で、子が整数の項であること。

@@ -1,5 +1,6 @@
 import Benitoite.Exchange.CanonicalNames
 import Benitoite.Release.Refinement.StandardHeadTailContracts
+import Benitoite.Release.Refinement.Finite
 
 /-! # 篩の述語の名前の写しの例
 
@@ -93,5 +94,61 @@ private def withTypeArgs (ts : List SortSlot) : SymbolSig := { regexPatternSig w
 #guard withTypeArgs [.fixed .integer] != withTypeArgs [.fixed .boolean]
 #guard code (withTypeArgs [.fixed .integer]) != code (withTypeArgs [.fixed .boolean])
 #guard code (withTypeArgs []) != code (withTypeArgs [.fixed .integer])
+
+/-! ## 署名の符号の大小
+
+署名の符号の大小は、篩型の比較（`tyCompareWith` の篩型の場合が読む述語の木の `.nat` の葉）と、効果の Fail の列の
+並べ替え（`Eff.normWith`）が読む。型引数の列が空の署名どうしの符号の大小は、三つの欄（引数・結果・結果の data）
+だけから作る符号の大小と同じである。`threeFieldCode` は、型引数の欄を足す前の署名の符号の定義を写したもの、
+`nestedCode` は、結果の data の符号の内側で型引数の列を組にする形（対照）である。 -/
+
+private def threeFieldCode (sig : SymbolSig) : Nat :=
+  Benitoite.Release.Order.natPair (code sig.arguments) (Benitoite.Release.Order.natPair (code sig.result)
+    (code (sig.resultData.map fun (d, as) => Benitoite.Release.Order.natPair (code d) (code as))))
+private def nestedCode (sig : SymbolSig) : Nat :=
+  Benitoite.Release.Order.natPair (code sig.arguments) (Benitoite.Release.Order.natPair (code sig.result)
+    (Benitoite.Release.Order.natPair (code (sig.resultData.map fun (d, as) =>
+      Benitoite.Release.Order.natPair (code d) (code as))) (code sig.typeArgs)))
+/-- 符号の大小が三つの欄だけの符号の大小と同じ。 -/
+private def sameOrder (a b : SymbolSig) : Bool :=
+  compare (code a) (code b) == compare (threeFieldCode a) (threeFieldCode b)
+
+private def dataSigA : SymbolSig :=
+  { arguments := [.fixed .list], result := .fixed .data, resultData := some ("A", .nil) }
+private def dataSigB : SymbolSig :=
+  { arguments := [.fixed .integer], result := .fixed .data, resultData := some ("B", .nil) }
+
+-- 結果の data を持つ二つの署名: 三つの欄の符号では A が大きい。新しい符号でも A が大きい。
+#guard threeFieldCode dataSigA > threeFieldCode dataSigB
+#guard code dataSigA > code dataSigB
+#guard sameOrder dataSigA dataSigB && sameOrder dataSigB dataSigA
+-- 結果の data の内側で型引数を組にする形では、大小が入れ替わる（上の例が大小の保存を照らすことの対照）。
+#guard nestedCode dataSigA < nestedCode dataSigB
+-- 結果の data を持たない署名どうし、持つものと持たないものの組でも、大小は同じ。
+#guard sameOrder regexPatternSig regexMatchSig && sameOrder regexMatchSig regexPatternSig
+#guard sameOrder regexPatternSig listSliceSig && sameOrder listSliceSig regexMatchSig
+#guard sameOrder dataSigA regexPatternSig && sameOrder regexPatternSig dataSigA
+#guard sameOrder dataSigB listSliceSig && sameOrder listSliceSig dataSigB
+#guard sameOrder dataSigA dataSigA
+#guard compare (threeFieldCode regexPatternSig) (threeFieldCode dataSigB) != .eq
+
+/-- 二つの署名の記号の適用を含む篩型。 -/
+private def appRefined (sig : SymbolSig) : Benitoite.Release.Refinement.Ty :=
+  .refined (.base .integer) (.eq (.app (.defined "f") sig []) (.integer 0))
+
+-- 篩型の比較は、三つの欄の符号の大小（A が大きい）に従う。
+#guard Benitoite.Release.Refinement.tyCompareWith [] (appRefined dataSigA) (appRefined dataSigB) == .gt
+#guard Benitoite.Release.Refinement.tyCompareWith [] (appRefined dataSigB) (appRefined dataSigA) == .lt
+-- Fail の列を並べ替えた順は、入力の順によらず B、A の順（三つの欄の符号の大小による順）。
+private def failOrder (fs : List Benitoite.Release.Refinement.Ty) : Bool :=
+  match Benitoite.Release.Refinement.Eff.normWith [] (.mk (fun _ => false) fs) with
+  | .mk _ [x, y] =>
+      Benitoite.Release.Refinement.tyCompareWith [] x
+          (Benitoite.Release.Refinement.Ty.normWith [] (appRefined dataSigB)) == .eq &&
+        Benitoite.Release.Refinement.tyCompareWith [] y
+          (Benitoite.Release.Refinement.Ty.normWith [] (appRefined dataSigA)) == .eq
+  | _ => false
+#guard failOrder [appRefined dataSigA, appRefined dataSigB]
+#guard failOrder [appRefined dataSigB, appRefined dataSigA]
 
 end Benitoite.Exchange.CanonicalNamesExamples

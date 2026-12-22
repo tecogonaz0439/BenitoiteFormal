@@ -304,10 +304,15 @@ end
 
 instance : NatCode ErasedTyList := ⟨erasedListCode, fun a b h => erasedListCode_inj a b h⟩
 
-/-- 署名の符号。型引数の sort の列（`typeArgs`）も含め、型引数だけが違う署名を区別する。 -/
+/-- 署名の符号。型引数の sort の列（`typeArgs`）も含め、型引数だけが違う署名を区別する。引数・結果・結果の data の
+三つの欄の符号 `old` を先に作り、その外側で型引数の列と組にする。型引数の列が空なら符号は `natPair old 0` で、
+`old` について狭義に増えるので、型引数の無い署名どうしの大小は三つの欄の符号の大小と同じである（符号の大小は、
+篩型の比較と効果の Fail の列の並べ替えが読む）。 -/
 private def symbolSigCode (sig : SymbolSig) : Nat :=
-  natPair (code sig.arguments) (natPair (code sig.result)
-    (natPair (code (sig.resultData.map fun (d, as) => natPair (code d) (code as))) (code sig.typeArgs)))
+  let old :=
+    natPair (code sig.arguments) (natPair (code sig.result)
+      (code (sig.resultData.map fun (d, as) => natPair (code d) (code as))))
+  natPair old (code sig.typeArgs)
 instance : NatCode SymbolSig where
   encode := symbolSigCode
   injective := by
@@ -315,7 +320,7 @@ instance : NatCode SymbolSig where
     rcases a with ⟨aa, ar, ad, ats⟩
     rcases b with ⟨ba, br, bd, bts⟩
     simp only [symbolSigCode, natPair_eq_iff, code_eq_iff] at h
-    obtain ⟨h1, h2, h3, h4⟩ := h
+    obtain ⟨⟨h1, h2, h3⟩, h4⟩ := h
     subst h1; subst h2; subst h4
     cases ad with
     | none => cases bd with
