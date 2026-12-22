@@ -25905,6 +25905,51 @@
     },
     {
       "group": "golden",
+      "name": "testdata/warnings/interval-early-return-condition.bnt",
+      "excluded": [],
+      "definitions": 8,
+      "scopes": {
+        "inScope": 8
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 8
+    },
+    {
+      "group": "golden",
+      "name": "testdata/warnings/interval-early-return-not.bnt",
+      "excluded": [],
+      "definitions": 7,
+      "scopes": {
+        "inScope": 7
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 7
+    },
+    {
+      "group": "golden",
+      "name": "testdata/warnings/interval-early-return-widths.bnt",
+      "excluded": [],
+      "definitions": 13,
+      "scopes": {
+        "inScope": 13
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 13
+    },
+    {
+      "group": "golden",
       "name": "testdata/warnings/local-width-intervals.bnt",
       "definitions": 9,
       "scopes": {
@@ -29532,7 +29577,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1383,
+        "matched": 1411,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,
