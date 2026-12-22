@@ -116,7 +116,7 @@ private def dataEntry (p : Pred) : DataEntry := {
   name := "root.Holder", ntys := 0,
   ctors := [{ constructorName := some "Holder", fields := none, name := "root.Holder", args := [refinedTy p] }] }
 
-/-- 標準のカタログの識別子（table 10 の読み手が照合する）。 -/
+/-- 組込みの表の読み手が照合する標準のカタログの識別子。 -/
 private def standardIdentity : Except String Benitoite.Release.Refinement.StandardStatic.Identity := do
   let data ← Json.parse V19.standardCatalogText
   return ⟨← data.getObjValAs? Nat "revision", ← data.getObjValAs? String "profile", V19.standardCatalogDigest⟩
@@ -224,9 +224,19 @@ private def readers : List (String × (Json → Except String Unit) × (Pred →
   !hasTypeArgs (doc (flatPred t)) && (read (doc (flatPred t))).isOk
 #guard readers.all fun (_, read, doc) => applications.all fun (_, t) =>
   !hasTypeArgs (doc (nestedPred t)) && (read (doc (nestedPred t))).isOk
--- 表層の型の脱糖まで含む材料の読み（`readCorpusMaterial`）も、述語の適用を保って読む。
+-- 資料の読み手（`readCorpusMaterial`）でも、定義を一つ持つ入力を読める。
 #guard match readCorpusMaterial (.arr #[]) (.arr #[corpusRow (flatPred (.app (.defined "f") intSig [some (.var 0)]))]) with
   | .ok (_, [i]) => i.definitions.length == 1
+  | _ => false
+-- 資料の読み手は、表層と核の頭部の引数の型に、`defined "f"` の適用とその署名を持つ篩の述語を残す。
+private def fPred : Pred := flatPred (.app (.defined "f") intSig [some (.var 0)])
+#guard match readCorpusMaterial (.arr #[]) (.arr #[corpusRow fPred]) with
+  | .ok (_, [i]) => match i.definitions with
+    | [d] => match d.scope with
+      | .inScope s c => toJson s.header.params == toJson [refinedTy fPred] &&
+          toJson c.header.params == toJson [refinedTy fPred]
+      | _ => false
+    | _ => false
   | _ => false
 
 /-! ## 欄を足した署名は、空の列も含めて断る -/
@@ -263,5 +273,36 @@ private def withTypeArgs (ta : List SortSlot) : Benitoite.Exchange.Ty :=
   | .error _ => false
 -- 空の列の署名は欄を持たない形に書き出す。
 #guard !hasTypeArgs (toJson (withTypeArgs []))
+
+/-! ## 誤りの優先順位 -/
+
+private def errorOf (r : Except String Unit) : String :=
+  match r with
+  | .error e => e
+  | .ok _ => ""
+
+-- 旧版の corpus（版 28）に欄があっても、版の誤りを先に返す（欄の無い同じ文書と同じ誤り）。
+private def oldCorpus (j : Json) : Json := j.setObjVal! "version" (toJson (28 : Nat))
+#guard applications.all fun (f, t) =>
+  let j := addTypeArgs (toJson f) (Json.arr #[]) (corpusDoc (flatPred t))
+  let e := errorOf (asUnit (V19.readCorpus identity (oldCorpus j)))
+  hasTypeArgs j && e != "" && !rejectsTypeArgs (.error e) &&
+    e == errorOf (asUnit (V19.readCorpus identity (oldCorpus (corpusDoc (flatPred t)))))
+
+-- 欄 `refs` と欄 `typeArgs` が別々の子にあると、`refs` の拒否を先に返す。`typeArgs` は表層の頭部（`header`）に、
+-- `refs` は文書の走査でその後に来る表層の `supers` に置く。
+private def definitionPath : List String := ["inputs", "0", "definitions", "0", "scope", "inScope", "surface"]
+private def withRefs (j : Json) : Json :=
+  ((replaceAt (definitionPath ++ ["supers"]) (Json.arr #[Json.mkObj [("refs", Json.arr #[])]]) j).getD Json.null)
+#guard typeArgLists.all fun ta =>
+  let jc := withRefs (addTypeArgs (toJson (SymbolRef.defined "f")) ta (corpusDoc fPred))
+  let jm := withRefs (addTypeArgs (toJson (SymbolRef.defined "f")) ta (materialDoc fPred))
+  hasTypeArgs jc && hasTypeArgs jm &&
+    errorOf (asUnit (V19.readCorpus identity jc)) == "unsupported exchange field: refs" &&
+    errorOf (validateBody "corpus" jm) == "unsupported exchange field: refs"
+-- `refs` を置かなければ、同じ文書は `typeArgs` の拒否になる（上の例の対照）。
+#guard typeArgLists.all fun ta =>
+  rejectsTypeArgs (asUnit (V19.readCorpus identity (addTypeArgs (toJson (SymbolRef.defined "f")) ta (corpusDoc fPred)))) &&
+  rejectsTypeArgs (validateBody "corpus" (addTypeArgs (toJson (SymbolRef.defined "f")) ta (materialDoc fPred)))
 
 end Benitoite.Exchange.TypeArgsExchangeExamples
