@@ -1,0 +1,34 @@
+[
+  {
+    "input": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
+    "firstCode": "E0469",
+    "codes": ["E0469", "E0414"],
+    "approvalDate": "2026-11-25",
+    "reviewer": "取りまとめと独立のレビュー",
+    "reason": "整数の線形式に div を含められない。篩の宣言と実行入口の不足を検査する。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",
+    "firstCode": "E0469",
+    "codes": ["E0469", "E0414"],
+    "approvalDate": "2026-11-25",
+    "reviewer": "取りまとめと独立のレビュー",
+    "reason": "許された分類述語の表に Option.isSome はない。最初の未対応の呼出しと実行入口の不足を検査する。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s8-range-parameter-accepted.bnt",
+    "firstCode": "E0332",
+    "codes": ["E0332", "E0304", "E0332", "E0332"],
+    "approvalDate": "2026-11-25",
+    "reviewer": "取りまとめと独立のレビュー",
+    "reason": "Scope 1 箇所と File 2 箇所が未 import であり、解決できない型適用内の R を型名としても報告する。名前解決のエラーで型検査へ進まない。uses File.Read[R] の R は効果の範囲の引数なので E0304 の対象にならない。"
+  },
+  {
+    "input": "testdata/syntax/refinement-syntax-s9-range-uses-accepted.bnt",
+    "firstCode": "E0332",
+    "codes": ["E0332", "E0304", "E0332", "E0304", "E0332", "E0332"],
+    "approvalDate": "2026-11-25",
+    "reviewer": "取りまとめと独立のレビュー",
+    "reason": "Scope と File が各 2 箇所で未 import であり、未解決の各型適用内の R も報告する。診断の順はソース順である。uses File.Read[R] の R は効果の範囲の引数なので E0304 の対象にならない。"
+  }
+]

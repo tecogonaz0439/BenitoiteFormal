@@ -4,7 +4,7 @@ Japanese translation: [README-ja.md](README-ja.md)
 
 BenitoiteFormal is the Lean 4 formalization for stage 2 (the stage that handles the main theorems) of the formal verification of the [Benitoite](https://github.com/tecogonaz0439/Benitoite) language implementation, together with the tools for the full comparison with the implementation. It is developed alongside Benitoite and tagged with the same version numbers. No packages are provided. The structure of this repository is described in "Structure" below, and the working rules for agents are in [AGENTS.md](AGENTS.md).
 
-The rules of the design document [Core calculus and desugaring](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/01-spec/01-12-core-calculus.md) are defined in Lean, and for the core with refinements `Benitoite.Release.Refinement` and the surface with refinements `Benitoite.Release.Refinement.Surface`, the project proves Properties 1–3, target soundness, the exhaustiveness decision, and the soundness of the checker and acceptance. The authoritative judgments and main theorems are placed in these two namespaces. The modules of the old `Benitoite.Release` and the old `Benitoite.Surface` are limited to the domain of the embedding into the core with refinements, the shared definitions and their dependencies, and the syntax of interval inputs ([07-04 "Correspondence with 01-12"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#correspondence-with-01-12)). The targets, approach, assumptions, and correspondence with 01-12 are specified in 07-04. The English version of the design documents in the language implementation's repository is authoritative. For the formalized rules, the Lean definitions here are authoritative, and the rules of 01-12 are a copy of them. When changing a formalized rule, change the Lean definitions and the copy of 01-12 in the same change, and confirm that `lake build` passes without `sorry`. The outputs of the language implementation's decisions and type checking are compared with these (stage E).
+The rules of the design document [Core calculus and desugaring](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/01-spec/01-12-core-calculus.md) are defined in Lean, and for the core with refinements `Benitoite.Release.Refinement` and the surface with refinements `Benitoite.Release.Refinement.Surface`, the project proves Properties 1–3, target soundness, the exhaustiveness decision, and the soundness of the checker and acceptance. The authoritative judgments and main theorems are placed in these two namespaces. The modules of the old `Benitoite.Release` and the old `Benitoite.Surface` are limited to the domain of the embedding into the core with refinements, the shared definitions and their dependencies, and the syntax of interval inputs ([07-04 "Correspondence with 01-12"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#correspondence-with-01-12)). The targets, approach, assumptions, and correspondence with 01-12 are specified in 07-04. The English version of the design documents in the language implementation's repository is authoritative. For the formalized rules, the Lean definitions here are authoritative, and the rules of 01-12 are a copy of them. When changing a formalized rule, change the Lean definitions and the copy of 01-12 in the same change, and confirm that `formalPlan check-build` passes (it runs `lake build` and rejects `sorry`). The outputs of the language implementation's decisions and type checking are compared with these (stage E).
 
 The two repositories are placed side by side under the same parent directory. After cloning this repository, run the following at the root of this repository to prepare the language implementation at the same version tag.
 
@@ -27,40 +27,49 @@ The language implementation's working tree is specified by the environment varia
 
 ## Requirements
 
-The following are required for local checks that do not need the language implementation's working tree (the `lean` unit, the default `lake build`, and the axiom audit).
+The following are required for local checks that do not need the language implementation's working tree (the default `lake build` and the axiom audit).
 
 - Lean 4.34.1 (fixed by `lean-toolchain`). The toolchain is installed by elan.
 - `sha256sum` (GNU coreutils format output). The default `lake build` uses it to check the fingerprint of the standard catalog ([Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)).
-- `git`, Bash 3.2 or later, and Python 3.9 or later. Python must be 3.9 or later because it uses `Path.is_relative_to`.
-- A 12 GiB memory limit per Lean process (the `moreLeanArgs` of `lakefile.toml`). The same limit is applied to `lake env lean` when checking a single file. Lean builds are not run in parallel. Run on a machine with at least 12 GiB of free memory.
+- `git`.
+- A 12 GiB memory limit per Lean process (the `moreLeanArgs` of `lakefile.lean`). The same limit is applied to `lake env lean` when checking a single file. Lean builds are not run in parallel. Run on a machine with at least 12 GiB of free memory. The Lake configuration is written in Lean (`lakefile.lean`) because the process-execution C helper (`FormalCore/Sys/process_exec.c`) is linked as an `extern_lib`.
+- A C compiler (`cc`, the compiler Lake's `buildO` uses by default), needed to build that helper. On Linux the executables link against the Lean toolchain's bundled glibc 2.26, so the helper calls only functions that glibc 2.26's `libc.so.6` already provides at the symbol versions it exports (`stat`, for instance, resolves to `__xstat@GLIBC_2.2.5`; `pipe2` and `waitid` arrived well before 2.26), using `fork`/`execve` for spawning instead of `posix_spawn_file_actions_addchdir_np`, which arrived in glibc 2.29; on macOS any supported SDK works, and the standardized `addchdir` is referenced only when building against a macOS 26 SDK (older SDKs use the `_np` form).
 
-The `python`, `headings`, and `shared` units require the language implementation's working tree (the same version tag). Specify it with `BENITOITE_REPO`.
+The evidence and shared-input checks and the full comparison require the language implementation's working tree (the same version tag). Specify it with `BENITOITE_REPO`.
 
 The following are required only for the full comparison.
 
 - The Rust toolchain (`cargo`, `rustc`) and the feature `formal-exchange`.
-- On Linux, `systemd-run --user --scope` (it must reach the user's systemd and its DBus even over ssh). On macOS, the full comparison itself watches with `ps` (no separate tool is needed).
-- `awk`. It is used to check the list of proof axioms.
-- About 1 hour when split across multiple machines ([07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)).
+- On Linux, `systemd-run --user --scope` (it must reach the user's systemd and its DBus even over ssh). On macOS, the full comparison itself launches each stage in its own process group and watches it (no separate tool is needed).
 
 ## Checks
 
+Run the local checks directly. Build the executables first (`lake build` builds them into `.lake/build/bin/`).
+
 ```sh
-scripts/check.sh --only lean
+lake build
+./.lake/build/bin/formalPlan check-build
+./.lake/build/bin/formalPlan check-inputs evidence
+./.lake/build/bin/formalPlan check-inputs shared
+./.lake/build/bin/formalPlan self-test
+./.lake/build/bin/formalSuite test-all
 ```
 
-`lake build` shows places where proofs are omitted (`sorry`) as warnings. The `lean` unit of `scripts/check.sh` performs this default build and the rejection of `sorry`, and then runs the two certificate-scan tests that need no language implementation's working tree: `tests/test_certificate_scan.py`, which runs the `surfaceCheck` executable built by the default build, and `tests/CertificateScan.lean`, which checks handwritten query and response documents. They catch a change of the proof-query or proof-response format whose fixed expectations are otherwise read only by the full comparison. The full comparison including the connection to Rust is performed in "Full comparison" below.
-
-`scripts/check.sh` has the following units. They can be selected with `--only lean,python,headings,shared`. When omitted, all are run.
-
-| Unit | Content | Language implementation's working tree |
+| Check | Content | Language implementation's working tree |
 |---|---|---|
-| `lean` | The default `lake build`, rejection of `sorry`, `tests/test_certificate_scan.py`, and `tests/CertificateScan.lean` | Not needed |
-| `python` | Self-tests of the full-comparison tools (`test_formal_policy.py`), Python syntax checking, and checking the fingerprint of the evidence for surface expectations | Needed |
-| `headings` | Checking references from this repository's Lean, Python, and documents to headings in the language implementation's design documents (reads the English design documents of the language implementation) | Needed |
-| `shared` | Byte-for-byte agreement of shared copies | Needed |
+| `formalPlan check-build` | `lake build` rejecting places where proofs are omitted (`sorry`), including warnings replayed from a cached build log. It applies the same gate (`verifyLeanBuildOutput`) as the `lean-build` stage but builds different targets: the default targets except the running `formalPlan` executable, for which the `FormalPlan` library is built instead. Run `lake build` first when the `formalPlan` binary itself must be relinked | Not needed |
+| `formalPlan check-inputs evidence` | Semantic fact checks of the evidence and approval decisions for surface expectations (statuses, diagnostic codes and locations, modes, and the other facts each row depends on; wording and help text are not compared) | Needed |
+| `formalPlan check-inputs shared` | Byte-for-byte agreement of shared copies | Needed |
+| `formalPlan input-mutation-test --bundle <dir> --work <dir> [--store <dir>] [--cargo-target <dir>] [--staged <dir>] [--only <stage>]...` | Tamper tests of nine mutations across eight stages (`certificate-scan`, `proof-recheck`, `range-sources`, `surface-all`, `named-final` (two mutations), `interval-collect`, `interval`, `interval-manifest`): each stage runs on the unmodified staged copy as a control, then on the mutated copy, which must fail for the registered reason; the staged real inputs are hashed before the control and verified unchanged after the mutated run. `--staged` (the upstream stage reports) is required for the `named-final` mutations | Needed, with a prepared bundle |
+| `formalPlan self-test` | Self-tests of the full-comparison tools (content-addressed store, task keys and their invalidation, build and process limits including the OOM guard, the axiom audit, and the semantic evidence check (`check-inputs evidence`)). `--only <suite>` runs a single named suite | Needed for some suites |
+| `formalSuite test-all` | Exchange, interval, proof, and miscellaneous tests on independent inputs, plus a CLI smoke test | Needed for some suites |
+| `formalSuite certificate-scan --formal-root . --plan ./.lake/build/bin/formalPlan --output <dir>` and `lake env lean -M 12288 tests/CertificateScan.lean` | The two certificate-scan tests that need no language implementation's working tree: the first runs `gen-cert-scan --check` and the `surfaceCheck` executable built by the default build on the scan fixtures, and the second checks handwritten query and response documents. They catch a change of the proof-query or proof-response format whose fixed expectations are otherwise read only by the full comparison (the `certificate-scan` and `certificate-scan-axioms` stages). Run them after `lake build` in work that changes the proof-query or proof-response format | Not needed |
 
-`python`, `headings`, and `shared` require the language implementation's working tree. For work that does not change Lean (documents, Python, and shell only), run `--only python,headings,shared`. The `lean` unit is run for work that changes Lean, on a machine with enough memory. The output destinations and saved artifacts of the full comparison are described in "Execution and output" under "Full comparison" below.
+`input-mutation-test` also needs the language implementation's CLI and proof solver (`answer_proof_queries`) built beforehand under the Cargo target given with `--cargo-target` (or `CARGO_TARGET_DIR`, or `--store`); `formalPlan prepare` builds them. For the two `named-final` mutations, `--staged <dir>` must contain the upstream stage reports with this layout: `desugar/p1-scope` (from `program-desugar`), `desugar/surface-check/shards` (from `surface-all`), and the scalar reports `desugar/report.json`, `desugar/builtin-report.json`, `desugar/named-programs-coverage-report.json`, `coverage-source/report.json`, `coverage-source/future-report.json`, the four `desugar/batch3/{k3,k4,m1,t3}-exchange-results.json` files, and the ten `desugar/<stem>-surfaceCheck-report.json` files of the named-input stages.
+
+Headings referenced from this repository's Lean sources and documents are not checked automatically: the language implementation repository's own heading check scans only its own tree, so references from this repository are not compared anywhere. Update such references when a heading changes.
+
+For work that does not change Lean (documents only), run the two `check-inputs` commands. Run `lake build` and then `formalPlan check-build` for work that changes Lean, on a machine with enough memory; `check-build` does not relink the running `formalPlan` binary, so the preceding `lake build` is what rebuilds it. The output destinations and saved artifacts of the full comparison are described in "Plan and execution" and "Running on multiple machines" under "Full comparison" below.
 
 `surfaceCheck --write-queries` also uses `sha256sum` on `PATH` for the index of queries (the unit in which Lean asks for proof candidates). The query index and comparison reports record the SHA-256 of the actual bytes of the three input documents and the query document.
 
@@ -211,36 +220,28 @@ lake env lean -M 12288 /tmp/side-axioms.lean
 
 ### Tests on independent inputs
 
-First run the default `lake build`. The tests call the executables in `.lake/build/bin/`. Run the following at the root of the repository.
+First run the default `lake build`. The tests are implemented in `formalSuite` and call the executables in `.lake/build/bin/`. Run the following at the root of the repository.
 
 ```sh
-python3 -B tests/test_batch2_exchange.py
-python3 -B tests/test_batch3_exchange.py
-python3 -B tests/test_batch4_exchange.py
-python3 -B tests/test_batch5_exchange.py
-python3 -I tests/test_named_exchange.py
-python3 -I tests/test_extensible_exchange.py
-python3 -I tests/test_try_exchange.py
-python3 -B tests/test_width_exchange.py
-python3 -B tests/test_range_exchange.py
-python3 -B tests/test_interval_exchange.py
+./.lake/build/bin/formalSuite test-all
 ```
 
-The list consists of tests that confirm the exchange of independent inputs. Tests that scan certificates, re-check proofs, or read the language implementation's real source or full-comparison output (`test_certificate_scan.py`, `test_proof_recheck.py`, `test_range_sources.py`, `test_range_rejections.py`, etc.) are not included here and are run in the full-comparison stage. `test_certificate_scan.py` is also run from the `lean` unit of `scripts/check.sh`, and `test_named_final.py` is run from the `python` unit of `scripts/check.sh`. In the list, `test_width_exchange.py` writes inputs and outputs under `target/` of the language implementation's working tree when arguments are omitted. `batch2`–`batch5` are the names of independent input directories, and `b3`, `g2`, and `g3` are the names of groups of the language implementation's exports.
+`test-all` runs the exchange tests, the interval tests, the proof tests, the miscellaneous tests, and a CLI smoke test. It does not include the eight independent exchange stages; run those one at a time with `formalSuite independent --stage <name>` (`width-independent`, `named-independent`, `extensible-independent`, `try-independent`, `batch2-independent`, `batch3-independent`, `batch4-independent`, and `range-independent`), and the interval tests with `formalSuite interval-tests`.
+
+Tests that scan certificates, re-check proofs, or read the language implementation's real source or full-comparison output are not included here; they run as stages of the full comparison. In the independent-input fixtures under `tests/`, `width-independent` writes inputs and outputs under `target/` of the language implementation's working tree when run through the full comparison. `batch2`–`batch5` are the names of independent input directories, and `b3`, `g2`, and `g3` are the names of groups of the language implementation's exports.
 
 ## Full comparison
 
-The full comparison runs the six Lean entry points and `intervalDiff` against the language implementation's exports and compares the results of desugaring, the built-in table, exhaustiveness, surface checking, interval analysis, and the real VM ([07-03 "Differential testing"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#differential-testing)). The six entry points are `desugarDiff`, `builtinCheck`, `coverageDiff`, `coverageProgramDiff`, `surfaceCheck`, and `surfaceCheckAll`. It performs the default `lake build`, the builds of the six entry points and `intervalDiff`, the exports of the language implementation, and the comparison of each independent exchange and real source in order. The required time depends on the inputs and build state, so record it in the execution record. Output is placed under `target/` of the language implementation's working tree and is not placed inside this repository.
+The full comparison runs the six Lean entry points and `intervalDiff` against the language implementation's exports and compares the results of desugaring, the built-in table, exhaustiveness, surface checking, interval analysis, and the real VM ([07-03 "Differential testing"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#differential-testing)). The six entry points are `desugarDiff`, `builtinCheck`, `coverageDiff`, `coverageProgramDiff`, `surfaceCheck`, and `surfaceCheckAll`. It performs the default `lake build`, the builds of the six entry points and `intervalDiff`, the exports of the language implementation, and the comparison of each independent exchange and real source in order. The required time depends on the inputs and build state, so record it in the execution record. Output is placed in the bundle, store, and run directories given to `formalPlan` and is not placed inside this repository. Cargo build artifacts of the language implementation are placed in the Cargo target directory given with `--cargo-target`, else in `CARGO_TARGET_DIR`, else in `$store/cargo-target` (the store given to `run` or `prepare`); a target inside the language implementation's working tree is refused.
 
 ### Terms and variables
 
 | Term | Content |
 |---|---|
-| Part | One of the `units` of the plan (`part`). It holds the range of inputs for a stage and the expectations. |
-| Stage | The `stage` of a part. The unit of building, exporting, and comparison. |
-| Bundle | A directory (`bundle`) that collects the materials a part reads. `prepare` and `pack-worker` create it. |
-| Store | The output destination where `collect` merges the results from each machine. |
-| Lock | The `run-worker.lock` that `run-worker` creates in the output destination. |
+| Task | One unit of the plan. It is identified by a content key computed from its inputs, tool closures, and configuration; its display id names the stage and shard (for example `surface-all-0000`). |
+| Stage | The kind of a task (build, export, or one comparison). The unit of building, exporting, and comparison. |
+| Bundle | A directory that collects the materials produced by `prepare` from the language implementation's exports. |
+| Store | The content-addressed store that holds passed task results and run sessions. Rerunning with the same store reuses passed tasks whose keys match. |
 | Responder | `answer_proof_queries`, which answers proof queries. |
 | Query | The unit in which Lean asks for a proof candidate. |
 | Relevant state | The state of the inputs, code, and tools relevant to a check's result. The final relevant state is the state at the completion of a change and at a release candidate ([07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)). |
@@ -253,76 +254,42 @@ The following variables are used by the commands in this section.
 
 | Variable | Content |
 |---|---|
-| `$draft` | Path to the JSON plan of the full comparison. |
-| `$prep` | Output destination of `prepare`. |
-| `$pack` | Output destination of `pack-worker`. |
-| `$host` | Name of the machine that runs the part (used in `machines/<name>/`). |
-| `$repo` | Root of this repository's working tree on the machine that runs the part (absolute path). The language implementation's working tree is the adjacent `../Benitoite` or `BENITOITE_REPO`. |
-| `$results` | Output destination of `run-worker` (per machine). |
-| `$results_a` and `$results_b` | Output destinations of `run-worker` on the two machines. |
+| `$bundle` | Output destination of `prepare` (the exported materials). |
+| `$store` | Content-addressed store directory. |
+| `$plan` | Path of the plan JSON written by `formalPlan plan`. |
+| `$run` | Output destination of `finalize` (holds `run-manifest.json`). |
+| `$previous_run` | A previous finalized run directory, for `compare-runs`. |
 | `$cargo_target` | Cargo output destination of the language implementation. |
-| `$store` | Store of `collect`. |
-| `$failed` | Destination to which the directories of failed parts are moved. |
-| `$merged` | Output destination of `merge`. |
-| `$reuse` | Output destination of `reuse-plan`. |
-| `$previous_prep`, `$previous_results`, and `$previous_diff` | Output destination of the previous `prepare`, store of the previous results, and the whole uncommitted diff when the previous plan was made (the output of `git diff --binary HEAD`). |
-| `$previous_merged` | Output destination of the previous `merge`. |
-| `$merged_full` | Results composed separately without reuse. |
-| `$compare_json` and `$proof_compare_json` | Output destinations of the reports of `compare-results` and `formal_proof_compare.py`. |
-| `$parts` | List of IDs of the parts passed to `run-worker`. |
+| `$compare_json` | Output destination of the `compare-runs` report. |
 
-### Plan
+### Plan and execution
 
-The full comparison requires a plan in JSON. This repository does not include a plan. There is no generator that creates the plan JSON itself. Prepare the plan as JSON with the fields below. The format follows [07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results), and the plan validation of `scripts/check/formal_plan.py` checks the following fields.
-
-| Field | Content |
-|---|---|
-| `version` | 1 or 2. Version 1 is a single-machine plan and does not have `distributed`. Version 2 is a multi-machine plan and must have `distributed: true`. |
-| `profile` | `full` or `local`. An execution without arguments uses only `full`. |
-| `base` and `head` | 40-digit Git IDs. `head` matches the `HEAD` of this repository's working tree. |
-| `source` | `changedPaths`, `diffSha256`, and `untracked`. `diffSha256` is the SHA-256 of `git diff --binary HEAD`. |
-| `tools` | Tools with `name`, `version`, and `sha256`. It must include a tool named `lean-toolchain` and a tool named `lean`, and on multiple machines it also includes `rustc`. |
-| `config` | `cargoFeatures`, `leanArgs`, `exchangeVersions`, `seed`, `proofSteps`, `timeoutSeconds`, `proofExchange`, and `memoryLimits`. In `full`, it also has `exportTestOptLevel` and `productionProofMultiplier`. |
-| `artifacts` | `path`, `bytes`, and `sha256` of the materials placed in the bundle. |
-| `units` | Parts. Each has `id`, `stage`, `first`, `last`, `keys`, `rowKeys`, `expected`, and `dependsOn`. |
-
-The `stage`, `keys`, and `rowKeys` of `units` must match the check stages and input shapes defined by `scripts/check/formal_plan.py`.
-
-If `prepare` is run with an empty `artifacts` array, it creates the bundle from the language implementation's exports and fills in `artifacts` (only for a `full` plan). For a `full` plan, place the reviewed `expected-diff.json` in the same directory as the plan file (the fields are checked by `_preparation_diff` of `scripts/check/formal_plan.py`). Take `head` and `source` from this repository's working tree when the plan is made: `head` must match `HEAD` at that time, `source.changedPaths` must match the list of `git diff --name-only HEAD`, and `source.diffSha256` must match the SHA-256 of `git diff --binary HEAD`.
-
-`scripts/check-formal.sh` without arguments reads the plan in `BENITOITE_FORMAL_PLAN` (the default is `scripts/check/formal-execution-plan.json`). If there is no plan, it ends with `full execution plan is missing`. To run with a specified plan, pass the environment variable as follows.
+The plan JSON is created by `formalPlan plan`; it is not written by hand and this repository includes no plan. `prepare` runs the language implementation's exports into the bundle, and `plan` computes every task key from the bundle, the store, and the closures of the tools and inputs each stage reads.
 
 ```sh
-BENITOITE_FORMAL_PLAN=/path/to/execution-plan.json scripts/check-formal.sh
+./.lake/build/bin/formalPlan attest-self --store "$store"
+./.lake/build/bin/formalPlan prepare --output "$bundle" --store "$store" --cargo-target "$cargo_target" --allow-processor-target-staging
+./.lake/build/bin/formalPlan plan --profile full --bundle "$bundle" --store "$store" --output "$plan"
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final
+./.lake/build/bin/formalPlan verify --plan "$plan" --run "$run" --store "$store" --final
 ```
 
-Only a single-machine version 1 `full` plan runs without arguments. This invocation runs all parts of the plan in order, composes and `verify`s them, and copies the manifest to the three output destinations. For a `local` plan or a multi-machine plan (version 2, `distributed: true`), use the procedure from `prepare` onward.
+`run` executes the tasks whose keys are not already passed in the store, or passes them from the store when their keys match; `--fresh` forces execution. Resource limits (memory and time per stage) are read from `FormalPlan/limits.json` and are not part of the task keys. `finalize --final` verifies plan completeness, artifact hashes, and zero P1 violations, and writes `run-manifest.json`; `verify` re-reads a finalized run and repeats the checks.
 
-### Execution and output
+In the final relevant state, every task must execute in that state: use `run --fresh`, `finalize --final --fresh`, and `verify --final --fresh`. Do not rely on store reuse, or on another machine's passed results, as evidence of execution in the final relevant state.
 
-`prepare` validates the plan and outputs `execution-plan.json` and the bundle. When recreating the language implementation's exports, also start from `prepare`. After preparing the plan, run `prepare` as follows.
+The constraint on full-comparison identification is described in "What is proved and what is not proved". The `desugar-export` step of `prepare` runs on a temporary tree that contains only the tracked files of the language implementation. Untracked files of the language implementation are not visible from this step, but are visible from stages that use the actual language implementation tree.
+
+Compare two finalized runs with:
 
 ```sh
-bash scripts/check-formal.sh prepare --plan "$draft" --output "$prep"
+./.lake/build/bin/formalPlan compare-runs --left "$previous_run" --right "$run" --output "$compare_json"
 ```
-
-The comparison outputs are divided into three destinations. `run-ID` uses the shell process number by default and can be changed with each environment variable.
-
-| Output | Default destination | Environment variable |
-|---|---|---|
-| Desugaring, built-in table, program exhaustiveness, surface checking, and feature-specific exchange | `target/desugar-diff/run-ID/` | `BENITOITE_DESUGAR_DIFF_DIR` |
-| Ordinary exhaustiveness and view independent inputs | `target/coverage-diff/run-ID/` | `BENITOITE_COVERAGE_DIFF_DIR` |
-| Interval exports, independent comparison, Rust/Lean analysis, evaluation relation/VM, and overall manifest | `target/interval-diff/run-ID/` | `BENITOITE_INTERVAL_DIFF_DIR` |
-
-The three output destinations must be new locations in the language implementation's working tree each time, or empty directories. The interval output destination is placed under `target/interval-diff/`. A location that is the same place or a parent or child of another by real path, a path containing `..`, or reuse of old output is rejected. This condition is also required after resolving symbolic links.
-
-The base for relative input paths passed to `check-formal.sh` (`--plan`, `--input`, `--source`, `--previous-results`, etc.) is the root of BenitoiteFormal. The base for relative `--output` paths that specify comparison output destinations (including the re-read destination of `verify`) and the environment variables in the table above is the root of the language implementation's working tree, and locations outside the language implementation's tree cannot be specified. When using the output of `prepare` as input to the next command, pass absolute paths to `--plan` and `--input` so that the base is not mistaken. `compare-results --output`, which writes only the comparison report, uses the root of BenitoiteFormal as its base, like the inputs (it can also write outside the language implementation's tree).
-
-The constraint on full-comparison identification is described in "What is proved and what is not proved". The fingerprint of reuse (`reuse-plan`) is also made only from the formalization tree and does not detect changes to the language implementation. The `desugar-export` of `prepare` runs on a temporary tree that contains only the tracked files of the language implementation. Untracked files of the language implementation are not visible from this stage, but are visible from stages that use the actual language implementation tree.
 
 ### Interval comparison
 
-In interval analysis, the real CLI is also built from the same relevant state, and the evaluation relation and the VM's values, failures, and reachability are compared on closed target inputs. The four interval exports are run sequentially for identity, manifest, range, and vm. `tests/test_interval_exchange.py` compares the independent expectations of the five profiles (base, flow, width, range, domain) with analyze/eval, reads each of the following 10 families from `--rust-dir`, and checks ordinary analysis. Table paths are relative to the interval output destination.
+In interval analysis, the real CLI is also built from the same relevant state, and the evaluation relation and the VM's values, failures, and reachability are compared on closed target inputs. The four interval exports are run sequentially for identity, manifest, range, and vm. The `interval` stage (`formalSuite interval`) compares the independent expectations of the five profiles (base, flow, width, range, domain) with analyze/eval, reads each of the following 10 families from its `--rust-dir` arguments, and checks ordinary analysis. Table paths are relative to the interval output destination.
 
 | Set of real sources | Directory |
 |---|---|
@@ -342,9 +309,9 @@ The comparison output is placed in `comparison/`. The two modes of the five prof
 
 Before comparison, `interval-collect` reads the exports one by one and checks the headers between exports and the input names, groups, and order of the two original corpora. It does not copy the bodies, and saves the relative index, the input order, and the pre-comparison input hashes (`input-manifest.json`) to the interval output destination.
 
-At the end of the full comparison, `scripts/check/formal_interval.py` checks all inputs and all reports of the three output destinations and their counts. `manifest-comparison.json` has the correspondence between independent inputs and all definitions of the 10 families, and `manifest.json` has the hashes of all files after execution and the comparison counts. The manifest itself is excluded from the hash list. It is finalized after the final check of the six entry points succeeds, and is read back to reject additions, omissions, alterations, and count differences. The public use of `Log.formatRecord` is also checked by the direct call to `log-standard` in `batch3/g2/corpus.json` of the desugaring output destination and by the success of the six entry points and the input hashes in `batch3/g2-exchange-results.json`.
+At the end of the full comparison, the `interval-manifest` stage checks all inputs and all reports and their counts. `manifest-comparison.json` has the correspondence between independent inputs and all definitions of the 10 families, and `manifest.json` has the hashes of all files after execution and the comparison counts. The manifest itself is excluded from the hash list. It is finalized after the final check of the six entry points succeeds, and is read back to reject additions, omissions, alterations, and count differences. The public use of `Log.formatRecord` is also checked by the direct call to `log-standard` in `batch3/g2/corpus.json` of the desugaring output destination and by the success of the six entry points and the input hashes in `batch3/g2-exchange-results.json`.
 
-The full comparison is assigned to the breakpoints that close the connection between Rust and Lean and to the final relevant state. The success of the default build, checks with only independent inputs, and local comparisons that do not use all cases are evidence for their respective scopes. When saving or citing full-comparison results, do not depend only on temporary `target/` logs; leave the input list, hashes, counts of each entry point, exclusion reasons, and execution state in a permanent record. The concrete assignment and citation conditions follow [07-03 "Implementation conventions and static checks"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#implementation-conventions-and-static-checks).
+The full comparison is assigned to the breakpoints that close the connection between Rust and Lean and to the final relevant state. The success of the default build, checks with only independent inputs, and local comparisons that do not use all cases are evidence for their respective scopes. When saving or citing full-comparison results, do not depend only on temporary logs; leave the input list, hashes, counts of each entry point, exclusion reasons, and execution state in a permanent record. The concrete assignment and citation conditions follow [07-03 "Implementation conventions and static checks"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#implementation-conventions-and-static-checks).
 
 ### Comparison of the run-time regular expression automaton
 
@@ -358,87 +325,49 @@ Before comparing lines, `tests/compare_regex_nfa.py` checks that both outputs ar
 
 ### Running on multiple machines
 
-A multi-machine full-comparison plan (version 2, `distributed: true`) has parts, dependencies, tools, settings, and expectations, and the machine that runs a part is chosen at execution time. Each machine is sent a bundle containing only the materials for the parts or stages it runs. Because the materials are determined per stage, parts of the same stage can be moved between machines without rebuilding the bundle.
+Remote dispatch is not implemented in the current tools: `formalPlan dispatch` and `formalPlan pack` refuse to run. Run the plan locally on each machine with `formalPlan run`, import the resulting store entries on the coordinating machine, run the plan there once more, and finalize there:
 
 ```sh
-bash scripts/check-formal.sh pack-worker --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --stage surface-all --stage refinement-axioms --output "$pack"
-# Pass the machine name (usually the host name) and the concurrency. If a required build is missing, run it first,
-# and if it is in machines/<machine-name>/ of the output destination, use it after comparing the SHA-256 of the current executables with the record.
-ssh "$host" "BENITOITE_FORMAL_JOBS=3 bash '$repo/scripts/check-formal-worker.sh' '$repo' '$host' '$pack' \
-  '$results' '$cargo_target' surface-all-0000 surface-all-0001 refinement-axioms-0000"
+./.lake/build/bin/formalPlan import --source <worker-store> --store "$store"
+./.lake/build/bin/formalPlan run --plan "$plan" --store "$store" --jobs 4
+./.lake/build/bin/formalPlan finalize --plan "$plan" --store "$store" --output "$run" --final
 ```
 
-The `$repo`, `$pack`, `$results`, and `$cargo_target` passed to the worker must be absolute paths.
+`import` verifies each passed task's key and artifact hashes before copying it, and skips build stages. The coordinating machine's `run` then executes the build stages fresh in its own session — `finalize --final` requires every non-reusable (build) task to have run fresh in the finalizing session — while reusing the imported passed tasks whose keys match. A `--fresh` run or finalization rejects tasks that were imported or reused instead of executed in that run, so imported results cannot serve as evidence for the final relevant state; for that state, run with `--fresh` on the coordinating machine (see "Reusing previous results"). The responder and the Lean comparison executables are launched with memory limits ([07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)). On Linux machines, `systemd-run --user --scope` must be available (it must reach the user's systemd and its DBus even over ssh); if it is not available, the measurement is reported as incomplete and the task fails.
 
-The responder and the Lean comparison executables are launched with memory limits ([07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results)). On Linux machines, `systemd-run --user --scope` must be available (it must reach the user's systemd and its DBus even over ssh); if it is not available, that part does not run and is refused.
+The comparison CLI is built in `formal-cli/` under the Cargo output destination given with `--cargo-target` (else `CARGO_TARGET_DIR`, else `$store/cargo-target`); a destination inside the language implementation's working tree is refused. `proof-rust-*` and `formal-check-test` use `formal-exchange/`. Range and interval comparisons use the CLI in `formal-cli/` and check it against the SHA-256 of the build record.
 
-`environment.peakRssBytes` of a Linux part JSON is the maximum of `memory.peak` of the cgroup v2 of the scope created for each launch. For a script stage, it is the value of the whole scope including the script and its descendants, not the RSS of a single process. A part with no readable value has `null`, and if a limit was set, it is left in `memoryLimitBytes`. The macOS watchdog and recording by `wait4` are unchanged.
-
-The comparison CLI is built in `formal-cli/` under the Cargo output destination of the language implementation's working tree (the explicit `CARGO_TARGET_DIR`, or `target/` of the language implementation's working tree if unspecified). `proof-rust-*` and `formal-check-test` use `formal-exchange/`. Range and interval comparisons use the CLI in `formal-cli/` and check it against the SHA-256 of the build record. The Cargo used for exports and the output destinations of tools that read `target/` of the language implementation's working tree directly are unchanged.
-
-When two working trees on the same host are used at the same time, pass different machine names such as `host-a-2`. This is because the build output destination differs for each working tree. `run-worker` exclusively creates a lock `run-worker.lock` (containing the PID, host name, and machine name) in the output destination and removes it when finished. If the lock exists, `run-worker` for the same output destination and `collect` that uses it as a source or store refuse. If the lock remains after an abnormal termination, the operator checks `ps -p <PID>` on the host written in the lock, confirms that it is not running, and then removes the lock. To remove unstarted parts from a running machine, place `stop` in the output destination. It waits for running parts to finish and records the parts that were not started as `notStarted` in `worker-<machine-name>-exits.json`, then exits with status 1. The removed parts are run on another machine.
-
-When re-running a failed part on another machine, move the directory of the failed part outside the output destination and then run the same ID. The output destination of each machine is merged into one store by `collect`. `collect` refuses parts with the same name but different contents and merges them into one if the contents are the same. All checks are performed before copying, so when it refuses, the store is unchanged and the same store can be retried after fixing the arguments. Pass the moved failed attempt to `--attempt`, and pass the cause and fix to `--cause` and `--fix` in the same order (for a build attempt, `machine-name/part-ID=directory`). `collect` records the chain of attempts in `collect.json` of the store, and `merge` reads it.
-
-```sh
-bash scripts/check-formal.sh collect --plan "$prep/execution-plan.json" --output "$store" \
-  --source "$results_a" --source "$results_b" \
-  --attempt "surface-all-0021=$failed/surface-all-0021" --cause 'signal 9 (memory)' --fix 'moved to host-b'
-bash scripts/check-formal.sh merge --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --results "$store" --output "$merged"
-bash scripts/check-formal.sh verify --plan "$prep/execution-plan.json" --output "$merged"
-```
-
-For a stage that reads all surface parts, such as `named-final`, run it with the collected store as the output destination on the machine that has the build of that store. The checks for composition and the fact that OS and CPU are not compared follow [07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results).
+For a stage that reads all surface parts, such as `named-final`, the run stages its upstream artifacts from the store into the task sandbox, so run it on a machine whose store holds those upstream results. The checks for composition and the fact that OS and CPU are not compared follow [07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results).
 
 ### Reusing previous results
 
-In a multi-machine full comparison, specifying the previous plan and part results copies the raw evidence of previously successful parts for surface inputs and stages whose keys match, without running the Lean comparison. The targets to copy, the keys, the conditions for not copying, and the fact that nothing is copied in the final relevant state follow [07-03 "Recording and citing results"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-03-compiler-testing.md#recording-and-citing-results).
+Reuse is by task key: rerunning `formalPlan run` with the same store passes tasks whose keys still match without executing them, and executes the rest. `--fresh` forces every task to execute in that run. In the final relevant state, every task must execute in that state: use `run --fresh`, `finalize --final --fresh`, and `verify --final --fresh`, and do not rely on reuse (or on results imported from another machine) as evidence of execution in that state. For non-final runs, record which tasks were store hits in the run manifest.
 
-All parts of the previous run are collected in the same form as the store of `collect`: in one store at `<previous results>/<part-ID>/part.json`, and builds at `<previous results>/machines/<machine-name>/<part-ID>/part.json`. If a `part.json` of the previous plan is not in this form, `reuse-plan` refuses. The previous composition output (the output destination of `merge`) is also in this form and can be passed as is. A previous plan with worker assignments (version 1 `workers`) is refused. If the uncommitted diff of the previous plan includes `formal_plan.py`, pass the whole uncommitted diff of the previous run to `--previous-source-diff`. Otherwise, all surface inputs are run.
+A task key contains the stage's declared inputs, its launch configuration (the normalized per-stage settings in `TaskKey.config`, with proof-search arguments already expanded), and the semantic closures of the code that decides the stage's result: the result-evaluation module (`FormalPlan.ResultEval`: counts reading, the pass verdict including the conditions under which output verifications run, template expansion, and the fixed stage environment) for every run stage; the Cargo-test and Lean-build output verifiers only for stages that run those verifications; the Rust runtime-read audit only for stages that declare it (implemented in `FormalPlan.RustCheckAudit`, independent of the Lean import-closure computation); and, for each declared Lean or Rust executable, the closure of the module that implements the invoked command (for `formalSuite`, its subcommand's module, so the `formalSuite` stages do not share one closure). A stage that runs a `formalPlan` subcommand therefore carries only that subcommand's module (for example `FormalPlan.Checks.Axioms` for `check-axioms`), not the whole `formalPlan` closure. The one exception is `policy-selftest`, which exercises the whole tool and carries the full `FormalPlan.Main` closure. The stage catalog (`FormalPlan/Catalog.lean`) as a whole, the runner and plan-building wiring, the store, and the process monitor (`FormalCore/Sys/ProcessMonitor.lean`: RSS sampling, memory-limit enforcement, the `memoryMeasured`/`oomKilled` verdict, and the Linux cgroup path) are not in any key (except through `policy-selftest`): editing them, or editing another stage's catalog entry, does not invalidate a stage's passed result, because each stage's own settings already travel in its config. The execution half the monitor builds on (`FormalCore/Sys/ProcessExec.lean` and `process_exec.c`: spawning, pipe capture, exit-code decoding, and deadline enforcement) is in the key of every stage whose tools reach it, because comparisons decide their verdicts from what it captures. The bundle is bound the same way: `bundle-manifest.json` records one freshness key per export stage (its launch configuration, its tools' semantic closures, and the semantic closure of the export execution and judging code, `FormalPlan.ExportRun` — subprocess capture and exit-code reading, the Cargo-test output verdict, and result collection — with the monitor filtered out) alongside the processor source digest, and `plan` checks only the recorded keys, so monitoring, store, catalog, or other-stage edits do not force a `prepare` rebuild, while an edit to the code that runs or judges an export does. Machine-local freshness is a separate concern with a separate root: before execution, the full closure of each required executable is checked against the machine-local build receipt (`attest-self` and `requiredTools`), so a stale binary is rejected even though the monitor's code is not part of any key. Defects in that unkeyed infrastructure are caught by `formalPlan self-test` and by the final `--fresh` execution; if a defect is found after results were passed, discard the affected entries with `cas-invalidate` (below) instead of trusting them.
 
-```sh
-bash scripts/check-formal.sh prepare --plan "$draft" --output "$prep"
-bash scripts/check-formal.sh reuse-plan --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --previous-plan "$previous_prep/execution-plan.json" --previous-results "$previous_results" \
-  --previous-source-diff "$previous_diff" --output "$reuse"
-# Put the inputs to copy and the previous materials of the stages into the bundle. Because the machine that runs a part is chosen at execution time,
-# parts run on a different machine previously can also be copied.
-bash scripts/check-formal.sh pack-worker --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --stage surface-all --output "$pack" --reuse "$reuse" --previous-results "$previous_results"
-ssh "$host" "bash '$repo/scripts/check-formal-worker.sh' '$repo' '$host' '$pack' '$results' '$cargo_target' $parts"
-bash scripts/check-formal.sh collect --plan "$prep/execution-plan.json" --output "$store" --source "$results"
-bash scripts/check-formal.sh merge --plan "$prep/execution-plan.json" --input "$prep/bundle" \
-  --results "$store" --output "$merged" --reuse "$reuse"
-bash scripts/check-formal.sh verify --plan "$prep/execution-plan.json" --output "$merged"
-```
-
-The default is to pass `--previous-results`. Only when running on a machine that has the store of all previous parts may you omit `--previous-results`, make the bundle smaller, and pass the absolute path of the store to `BENITOITE_FORMAL_REUSE_SOURCES` so that it is read directly (`run-worker --reuse "$pack/reuse" --reuse-sources "$previous_results"`). Inputs that could not be copied leave the reason in `reuseFallbacks` of the surface part report, and stage groups that could not be copied leave the reason in `worker-<machine-name>-reuse-fallbacks.json` of the output. Whether to copy is decided by comparing the SHA-256 of the current executables of the copying machine with the record, and is not compared with the OS or CPU of the previous machine.
-
-In a change that uses reuse for the first time, run the same plan without `--reuse` on an idle machine, compose it separately, and compare the two. Exit 0 is the acceptance condition.
+`TaskKey.schemaVersion` (currently 3) is raised explicitly whenever the meaning of a key changes incompatibly — what its inputs, tools, or config contain — so that entries stored under the old meaning can never be read back as new results. Raise it in the same change that alters the key's composition; raising it invalidates every stored entry by construction, which is the intended one-time cost of a semantic change. Version 3 (from 2) reflects the execution/monitor split, per-subcommand `formalSuite` roots, and the expanded-argument launch configuration.
 
 ```sh
-bash scripts/check-formal.sh compare-results --left "$merged" --right "$merged_full" --strict-raw \
-  --output "$compare_json"
+# Discard passed store entries by stage or digest so the next run re-executes them (--all discards every entry; a bare call refuses to discard anything):
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <stage-name>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --digest <task-digest>...
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --all
+./.lake/build/bin/formalPlan cas-invalidate --store "$store" --stage <stage-name>... --plan <plan.json>
 ```
 
-In the final relevant state, do not use `--reuse`, and add `--final` to composition and re-reading. `--final` refuses the specification of a reuse list and results containing copied parts or inputs.
+Invalidation runs under the store's run lock (`run-worker.lock`) and validates the selection before removing anything: stage names must be known catalog stages and digests must be well-formed — otherwise (or on an unknown stage name) nothing is removed. Selection by `--stage` parses every candidate entry to find the stage's entries and their dependents, so an unparseable entry blocks it. Selection by `--digest` parses candidates only to compute the dependents closure: an unparseable entry is left out of that closure (it cannot be reused as a pass) without blocking the selection, and can itself be discarded by digest; `--all` never parses results. Discarding an entry by stage or by digest also discards the passed entries that depend on it (entries whose keys reference a discarded digest, transitively); pass `--plan <plan.json>` to widen that closure over the plan's `dependsOn` graph.
+
+Each stage runs in its own process group (via `FormalCore/Sys/process_exec.c`: `posix_spawn` with `POSIX_SPAWN_SETPGROUP` on macOS; on Linux, where the Lean toolchain's bundled glibc 2.26 predates `posix_spawn_file_actions_addchdir_np`, a `fork`/`execve` path with the same semantics — new group, signal mask cleared and every signal disposition restored to the default, the child's `PATH` searched in the parent before the fork, and every inherited fd above the standard three closed in the child before exec). The exit is first observed with `waitid` (`WEXITED | WNOWAIT`) so the watcher can stop and sweep the group while the pid is still reserved, before `wait4` reaps the child; no group kill is sent after the reap. While it runs, the whole process tree's RSS is sampled (`FormalCore/Sys/ProcessMonitor.lean`) and the group is killed on timeout or limit excess; `peakRssBytes` is the larger of the sampled process-tree peak and the kernel's `ru_maxrss` record for the child itself (bytes on macOS, KiB converted on Linux; on the Linux cgroup path the command alone runs under `MemoryMax` in a child cgroup under a `systemd-run --user --scope`, and the helper outside that cgroup reads `memory.peak` and `memory.events` after the run, so a kernel OOM kill of the command leaves the record intact: the run is then measured and judged OOM from the kernel's `oom_kill` count (or a peak over the limit), while a run whose record cannot be read is unmeasured and is never judged OOM from its exit code alone). `ru_maxrss` is one process's own maximum, not the tree's simultaneous sum, so a spike in a descendant between samples is caught only when a sample sees it; a memory-limited stage whose recorded peak exceeds its limit is judged OOM after exit as well. Stages without a memory limit are measured the same way. `memoryMeasured` means the kernel returned a peak, no measurement error occurred, and the watcher demonstrably worked (it saw the root pid in a live sample, or no sample completed before the child was reaped); `run` and `finalize --final`/`verify --final` require the process group, that measurement, and — for memory-limited stages — a recorded peak.
+
+`compare-runs` compares two finalized runs by task digest, status, counts, and totals. It does not compare per-row proof-exchange state (see the next section).
 
 ### Comparing proofs with the previous full comparison
 
-After changing the responder or Lean re-checking, the full comparison compares the proof exchange of surface parts with the previous full comparison by the keys of inputs, entry points, and queries. Because `compare-results` compares rows, counts, and raw materials by part ID, differences are numerous when the plan version or part division differs, and it does not compare the per-row state of query responses or the use of certificates by entry point. The comparison is performed by the following script, and exit 0 is the acceptance condition.
-
-```sh
-python3 -B scripts/check/formal_proof_compare.py --left "$previous_merged" --right "$merged" \
-  --output "$proof_compare_json"
-```
-
-Pass the output destinations of `merge` (`results.json` and the parts' `part.json`) on both sides. Compositions of version 1 plans with worker assignments are also read. The pass conditions are as follows. Rows of queries proved before do not become other than proved. For each entry point present on both sides, `used` plus `undetermined` equals `unused` (the difference between the `used` and `undetermined` divisions is treated as a known difference). The current side has zero rejected certificates. There is no preparation failure caused only by a cutoff without a certificate. Rows of cutoffs in an exchange that ended in acceptance are limited to those of a candidate different from the accepted candidate (the cutoff paragraph of [07-04 "Properties proved"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#properties-proved)) or those of an arbitrary obligation. Rows that matched before and rows accepted by Lean are still the same, and there is no row of a P1 violation. Exit 1 means that a condition was broken, and 2 means that the store cannot be read. The report also records the counts of `aboveProductionLimit` and `comparisonLimitExceeded` and their change by entry point, the number of response operations and the total number of steps used, and the accepted cutoff rows and the state of the exchange before the entry point. The self-test is `--self-test`, and it runs from the full-comparison self-test (`scripts/check/test_formal_policy.py`).
+A per-row comparison of proof exchanges between two full-comparison runs (which proved queries were lost, how proof usage moved between entries, and whether comparison stops are on the accepted candidate) is not provided by the current tools: the script that performed it read the previous merged-run format, which `finalize` no longer produces, and no equivalent command exists yet. Until one exists, this comparison must not be cited as performed. `compare-runs` above is the available between-runs comparison.
 
 ## Status
 
-The six ordinary entry points read corpus 26; builtins and stdlib read table 10; coverage reads version 8; and coverage-program reads version 9. Corpus 25 is the version of the desugaring input format, and table 10 is the version of the builtins and stdlib table format. Corpus, builtins, and stdlib have the same `standardTable` identifiers as the embedded standard catalog. The independent-input tests pass handwritten independent inputs to each entry point and to `intervalDiff` of interval analysis. The default build, the independent-input tests, and the axiom confirmation are evidence for the Lean stage and are distinguished from the evidence of the full comparison with Rust by `scripts/check-formal.sh`.
+The six ordinary entry points read corpus 26; builtins and stdlib read table 10; coverage reads version 8; and coverage-program reads version 9. Corpus 25 is the version of the desugaring input format, and table 10 is the version of the builtins and stdlib table format. Corpus, builtins, and stdlib have the same `standardTable` identifiers as the embedded standard catalog. The independent-input tests pass handwritten independent inputs to each entry point and to `intervalDiff` of interval analysis. The default build, the independent-input tests, and the axiom confirmation are evidence for the Lean stage and are distinguished from the evidence of the full comparison with Rust by whether they were produced by a finalized full-comparison run (`formalPlan finalize --final`).
 
 The rules for the fields of corpus 26 and table 10 follow [07-04 "Exchange format versions"](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/design/07-quality/07-04-formal-semantics.md#exchange-format-versions) and [named independent inputs](tests/named-exchange/README.md#corpus-26-と-table-10-の欄) (in Japanese). The details of the rejection of older versions, `rangeParams`, `nranges`, and `lambdaEffects` are there.
 
@@ -458,7 +387,9 @@ The judgments, checks, and theorems of the old `Core` and old `Surface`, and the
 | `Benitoite/Interval/` | The evaluation relation, analysis, and budget of interval analysis, and the connection to the surface with refinements | 01-12 "Domain of closed integer intervals" through 01-12 "Standalone exchange reader for interval analysis" |
 | `Benitoite/Scope/` | The domain and covering of operation target ranges, and the adopted definitions of local analysis | 01-12 "Domain and covering of operation target ranges" through 01-12 "Connection theorems for local Scope analysis" |
 | `Benitoite/Checked/` / `Benitoite/Library/ResultLaws.lean` / `Benitoite/Shared/` | Independent small models of checked values, small proofs of the laws of Result, and shared definitions of intervals and approximations | 01-12 "Standalone small models of checked values" and 01-12 "Result laws and concrete examples of two-argument dictionaries" |
-| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | The 7 executables (`lean_exe` of `lakefile.toml`). The six entry points and `intervalDiff` | |
+| `DesugarDiff/` / `BuiltinCheck/` / `CoverageDiff/` / `CoverageProgramDiff/` / `SurfaceCheck/` / `IntervalDiff/` | The 7 executables (`lean_exe` of `lakefile.lean`). The six entry points and `intervalDiff` | |
+| `FormalCore/` / `FormalPlan/` / `FormalSuite/` | The full-comparison tools (`formalPlan` and `formalSuite`) and their shared core (strict JSON, hashing, process management, and the content-addressed store) | 07-03 "Differential testing" |
+| `scripts/check/fixtures/` | Approved surface expectations and their evidence fixtures | 07-03 "Recording and citing results" |
 
 Definition names correspond to the names of the rules of 01-12 (rule `E-Return` is constructor `Step.E_Return`, rule `C-Sub` is `HasTypeCQ.C_Sub`, and rule `K-Let` is `ContTy.K_Let`).
 
@@ -466,7 +397,7 @@ Definition names correspond to the names of the rules of 01-12 (rule `E-Return` 
 
 Review requests and responses for definitions and statements are kept with the records of the corresponding changes and are not published.
 
-In review, confirm that the definitions agree with the reason for the change and the intent of the rules of 01-12, that the copy of the English version of 01-12 agrees with the definitions, that the statements of the theorems agree with the properties of 01-12, and that the assumptions are limited to those listed in 07-04. The body of a proof is not reviewed if it passes `lake build` (07-04 "Review and handling of discovered errors").
+In review, confirm that the definitions agree with the reason for the change and the intent of the rules of 01-12, that the copy of the English version of 01-12 agrees with the definitions, that the statements of the theorems agree with the properties of 01-12, and that the assumptions are limited to those listed in 07-04. The body of a proof is not reviewed if it passes `formalPlan check-build` (07-04 "Review and handling of discovered errors").
 
 ## License
 

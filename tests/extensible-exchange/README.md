@@ -9,7 +9,7 @@ corpus 28、builtins と stdlib は table 10、網羅性は版8の固定入力�
 Lean の実行ファイルをビルドしてから、リポジトリの根で次を実行する。
 
 ```sh
-python3 -I tests/test_extensible_exchange.py
+.lake/build/bin/formalSuite independent --stage extensible-independent
 ```
 
-この検査は `scripts/check-formal.sh` からも実行する。共通の6つの入口の呼び出しは `test_named_exchange.py` から読む。正常入力、作者側の全列挙、外部の包括分岐の不足、束縛とメソッド、入れ子とリストの反例、未知・重複・閉じた型を含む view、必須欄の欠落、型表との食い違い、旧版の拒否を検査する。
+この検査は全比較の `extensible-independent` の段からも実行する。共通の6つの入口の呼び出しは共有の実行基盤（`FormalSuite.Tests.IndependentCommon`）から読む。正常入力、作者側の全列挙、外部の包括分岐の不足、束縛とメソッド、入れ子とリストの反例、未知・重複・閉じた型を含む view、必須欄の欠落、型表との食い違い、旧版の拒否を検査する。
