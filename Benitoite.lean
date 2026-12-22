@@ -1122,3 +1122,5 @@ import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.LogicScope
 
 import Benitoite.Release.Refinement.RegexExamples
+import Benitoite.Release.Refinement.RegexNfa
+import Benitoite.Release.Refinement.RegexNfaExamples

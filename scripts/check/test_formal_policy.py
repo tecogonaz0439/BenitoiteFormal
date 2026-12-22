@@ -897,6 +897,189 @@ else:
         result = execute([sys.executable, '-B', 'tests/test_named_final.py'], ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_regex_nfa_comparison(self):
+        # 処理系の NFA と模型の書き出しを比べる台本が、欠落・重複・順の入れ替え・所属の違い・空の出力・
+        # deriv の欠落と重複を失敗にすること。処理系と Lean のビルドを要しない。
+        result = execute([sys.executable, '-B', 'tests/test_compare_regex_nfa.py'], ROOT)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('OK', result.stderr)
+
+    def test_regex_nfa_stage_script(self):
+        # 段 regex-nfa の台本を、Cargo と Lake を小さい代役に置き換えて実際に起動する。処理系の書き出しの
+        # 失敗・書き出しの無い成功・Lean の失敗・比べた結果の違いで段が失敗し、正常なら成功すること、既に
+        # ある出力先を断ること、共有の Lake のロックのラッパーがあれば内側の lake をその下で起動することを
+        # 確かめる。ビルドを要しない。
+        with tempfile.TemporaryDirectory(prefix='benitoite-regex-nfa-stage-') as temporary:
+            root = Path(temporary).resolve()
+            processor, _ = fixture_roots(root / 'repos')
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            stubs = {
+                'cargo': r"""
+import os, runpy, sys
+from pathlib import Path
+mode = os.environ.get('POLICY_CARGO', 'ok')
+if mode == 'fail':
+    sys.exit(101)
+if mode == 'nodump':
+    sys.exit(0)
+comparer = runpy.run_path(os.environ['POLICY_COMPARER'])
+cases = comparer['expected_cases'](int(os.environ['BENITOITE_NFA_DUMP_PATTERN_SIZE']),
+                                   int(os.environ['BENITOITE_NFA_DUMP_TREE_SIZE']))
+lines = []
+for number, (kind, header, parsed, texts) in enumerate(cases):
+    lines.append(header or f'case {number} {kind} ' + ('97' if kind == 'pattern' else 'eps'))
+    if kind == 'pattern':
+        lines.append('parse ok eps' if parsed else 'parse fail')
+    if parsed:
+        lines += ['nfa start 0 size 1', 'inst 0 M', 'probes 0']
+    for text in texts:
+        lines.append(text)
+        if parsed:
+            lines += ['st 0 0 1', 'final 1'] if text == 'text -' else ['st 0 0 1', 'st 1 - 0', 'final 0']
+        if kind == 'pattern':
+            lines.append('pfinal 0')
+Path(os.environ['BENITOITE_NFA_DUMP']).write_text('\n'.join(lines) + '\n')
+""",
+                'lake': r"""
+import os, sys
+from pathlib import Path
+with open(os.environ['POLICY_LOG'], 'a') as log:
+    log.write('lake ' + ' '.join(sys.argv[1:]) + '\n')
+mode = os.environ.get('POLICY_LAKE', 'ok')
+if mode == 'fail':
+    sys.exit(1)
+source, target = sys.argv[-2:]
+out = []
+for line in Path(source).read_text().splitlines():
+    if mode == 'differ' and line == 'final 0':
+        line = 'final 1'
+    out.append(line)
+    if line.startswith('final '):
+        out.append('deriv ' + line[6:])
+Path(target).write_text('\n'.join(out) + '\n')
+""",
+                'wrapper': r"""
+import os, sys
+with open(os.environ['POLICY_LOG'], 'a') as log:
+    log.write('wrapper ' + ' '.join(sys.argv[1:]) + '\n')
+os.execvp('lake', ['lake', *sys.argv[2:]])
+""",
+            }
+            for name, body in stubs.items():
+                path = bin_dir / name
+                path.write_text(f'#!{sys.executable}\n' + body, encoding='utf-8')
+                path.chmod(0o755)
+            log = root / 'calls.log'
+            base = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], BENITOITE_REPO=str(processor),
+                        POLICY_COMPARER=str(ROOT / 'tests/compare_regex_nfa.py'), POLICY_LOG=str(log))
+            for name in ('BENITOITE_FORMAL_LAKE_WRAPPER', 'BENITOITE_NFA_DUMP', 'POLICY_CARGO', 'POLICY_LAKE'):
+                base.pop(name, None)
+
+            def stage(name, *extra, **env):
+                output = root / name
+                result = execute([sys.executable, '-B', 'scripts/check/formal_regex_nfa.py', '--output', str(output),
+                                  '--pattern-size', '1', '--tree-size', '1', *extra], ROOT, dict(base, **env))
+                return result, output
+
+            result, output = stage('ok')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads((output / 'report.json').read_text(encoding='utf-8'))
+            self.assertEqual((report['cases'], report['differences'], report['structureErrors'], report['sizes']),
+                             (6 + 53 + 9 + 19, 0, 0, dict(pattern=1, tree=1)))
+            self.assertEqual(report['plannedCases'], report['cases'])
+            self.assertIn('lake env lean -M 12288 --run tests/RegexNfaDump.lean', log.read_text())
+            # 既定の大きさでないので、段の判定は断る。
+            import formal_plan
+
+            with self.assertRaisesRegex(ValueError, 'default sizes'):
+                formal_plan._check_regex_nfa_report(0, report)
+            # 既にある出力先は断り、中を書かない。
+            result = execute([sys.executable, '-B', 'scripts/check/formal_regex_nfa.py', '--output', str(output)],
+                             ROOT, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('FileExistsError', result.stderr)
+            self.assertEqual(sorted(path.name for path in output.iterdir()), ['report.json'])
+            for name, env, needle in (('cargo-fail', dict(POLICY_CARGO='fail'), 'exit 101, dump missing'),
+                                      ('cargo-nodump', dict(POLICY_CARGO='nodump'), 'exit 0, dump missing'),
+                                      ('lean-fail', dict(POLICY_LAKE='fail'), 'the model dump failed (exit 1)'),
+                                      ('differ', dict(POLICY_LAKE='differ'), 'the processor and the model differ')):
+                with self.subTest(name=name):
+                    result, output = stage(name, **env)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(needle, result.stdout)
+            self.assertGreater(json.loads((output / 'report.json').read_text(encoding='utf-8'))['differences'], 0)
+            # 共有の Lake のロックのラッパーがあれば、内側の lake をその下で起動する。Cargo は包まない。
+            log.write_text('')
+            result, output = stage('wrapped', BENITOITE_FORMAL_LAKE_WRAPPER=str(bin_dir / 'wrapper'))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            calls = log.read_text().splitlines()
+            self.assertEqual([call.split(' ')[:5] for call in calls],
+                             [['wrapper', 'codex-r50', 'env', 'lean', '-M'], ['lake', 'env', 'lean', '-M', '12288']])
+            self.assertIn('codex-r50', result.stdout)
+            self.assertNotIn('codex-r50 test', result.stdout)
+
+    def test_regex_nfa_gate(self):
+        # 段の判定が、正常な報告を通し、壊した報告を全て断ること。
+        import copy
+
+        import formal_plan
+
+        comparer = runpy.run_path(str(ROOT / 'tests/compare_regex_nfa.py'))
+        counts = comparer['expected_counts'](4, 3)
+        cases = counts['pattern'] + counts['tree']
+        good = dict(version=1, kind='regex-nfa-comparison', cases=cases, patternCases=counts['pattern'],
+                    treeCases=counts['tree'], parseOk=counts['pattern'] - counts['parseFail'],
+                    parseFail=counts['parseFail'], runs=counts['runs'], stateLines=741000, instLines=22874,
+                    clsLines=10743, derivLines=counts['derivLines'], structureErrors=0, differences=0,
+                    expectedCounts=counts, countMismatches=[], plannedCases=cases, sizes=dict(pattern=4, tree=3))
+        formal_plan._check_regex_nfa_report(0, good)
+        with tempfile.TemporaryDirectory(prefix='benitoite-regex-nfa-gate-') as temporary:
+            directory = Path(temporary)
+            (directory / 'command-0000.log').write_text('summary\n')
+            (directory / 'data/desugar/regex-nfa').mkdir(parents=True)
+            (directory / 'data/desugar/regex-nfa/report.json').write_text(json.dumps(good))
+            child = dict(exit=dict(code=0), artifact=dict(path='command-0000.log'))
+            formal_plan._check_gate('regex-nfa', directory, child)
+            with self.assertRaisesRegex(ValueError, 'regex NFA'):
+                formal_plan._check_gate('regex-nfa', directory, dict(child, exit=dict(code=1)))
+
+        def broken(**changes):
+            report = copy.deepcopy(good)
+            for name, value in changes.items():
+                if value is None:
+                    report.pop(name)
+                else:
+                    report[name] = value
+            return report
+
+        # 終了 0 で、自分の期待の件数に反する一組だけの報告（件数の項目も欠ける）。
+        tiny = dict(version=1, kind='regex-nfa-comparison', cases=1, patternCases=1, treeCases=0, parseOk=1,
+                    parseFail=0, runs=1, derivLines=1, structureErrors=0, differences=0, countMismatches=[],
+                    expectedCounts=dict(pattern=4037, tree=1378, parseFail=3))
+        reports = dict(
+            one_case=tiny,
+            one_case_complete=dict(tiny, stateLines=1, instLines=1, clsLines=0, plannedCases=1,
+                                 sizes=dict(pattern=4, tree=3)),
+            no_state_lines=broken(stateLines=None), no_inst_lines=broken(instLines=None),
+            no_cls_lines=broken(clsLines=None), no_sizes=broken(sizes=None), no_plan=broken(plannedCases=None),
+            sizes=broken(sizes=dict(pattern=5, tree=4)), negative=broken(clsLines=-1), boolean=broken(differences=False),
+            text=broken(runs=str(counts['runs'])),
+            expected=broken(expectedCounts=dict(counts, runs=counts['runs'] - 1)),
+            expected_short=broken(expectedCounts=dict(pattern=4037, tree=1378, parseFail=3)),
+            runs=broken(runs=counts['runs'] - 1), derivs=broken(derivLines=counts['derivLines'] + 1),
+            pattern=broken(patternCases=counts['pattern'] - 1, cases=cases - 1, plannedCases=cases - 1,
+                           parseOk=counts['pattern'] - 4),
+            planned=broken(plannedCases=cases + 1), mismatches=broken(countMismatches=[dict(name='runs')]),
+            differences=broken(differences=1), structure=broken(structureErrors=1),
+            parse=broken(parseOk=counts['pattern']), kind=broken(kind='other'), version=broken(version=2),
+        )
+        for name, report in reports.items():
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'regex NFA'):
+                formal_plan._check_regex_nfa_report(0, report)
+        with self.assertRaisesRegex(ValueError, 'regex NFA'):
+            formal_plan._check_regex_nfa_report(1, good)
+
     def test_formal_proof_compare_self_test(self):
         # 二つの全比較の合成の証明の交換を突き合わせる台本の、合格と不合格の場面を確かめる。
         result = execute([sys.executable, '-B', 'scripts/check/formal_proof_compare.py', '--self-test'], ROOT)

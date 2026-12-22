@@ -20,7 +20,7 @@ if sys.flags.isolated and __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from formal_interval import SOURCE_DIRS, digest
-from repo_roots import (FORMAL, PROCESSOR, REPOSITORIES, RepositoryRoots, formal_root,
+from repo_roots import (FORMAL, PROCESSOR, REPOSITORIES, RepositoryRoots, formal_root, lake_launch,
                         processor_root, resolve_roots)
 
 
@@ -95,6 +95,9 @@ def _stage_commands():
     yield command("resource-compare", ("python3", "-B", "tests/test_resource_trace.py",
                    "--traces", "$D/resource-trace", "--report", "$D/resource-trace/report.json",
                    "--", "lake", "env", "lean", "-M", "12288", "--run", "tests/resource_trace.lean"))
+    # 処理系の実行時の正規表現の NFA と、Lean の模型の書き出しを、その場で比べる（設計書 07-04
+    # 「Scope of the formalization with refinements」）。台本が処理系の書き出し・模型の書き出し・比較を続けて走らせる。
+    yield python("regex-nfa", "scripts/check/formal_regex_nfa.py", "--output", "$D/regex-nfa")
     yield command("build-intervalDiff", ("lake", "build", "intervalDiff"))
     yield lean("standard-preparation", "--run", "tests/StandardPreparation.lean")
     yield lean("resource-preparation", "--run", "tests/ResourceQueryPreparation.lean")
@@ -199,7 +202,7 @@ _TIMEOUTS = {
             "width-independent", "named-independent", "extensible-independent", "try-independent",
             "batch2-independent", "batch3-independent", "batch4-independent", "range-independent",
             "coverage-total", "coverage-view-total", "program-desugar", "program-builtins",
-            "program-coverage", "p1-scope",
+            "program-coverage", "p1-scope", "regex-nfa",
         )},
         **{f"standard-check-{i}": 120 for i in range(1, 9)},
         "standard-list-contrast-3": 120,
@@ -1352,7 +1355,11 @@ def _lean_tool_hashes(previous, previous_units, machine, validated_build):
 
 
 def _reusable_stage(stage):
-    """段ごとの再利用の対象。Rust の道具・Cargo・束全体・区間・範囲の段とビルドは毎回走らせる。"""
+    """段ごとの再利用の対象。Rust の道具・Cargo・束全体・区間・範囲の段とビルドは毎回走らせる。
+
+    台本の中で Cargo を起動する段（regex-nfa）も、処理系のソースから作る書き出しを読むので毎回走らせる。
+    再利用の鍵の指紋は Rust のソースを除くためである（_reuse_ignored）。
+    """
     if stage == "budget-whole-inner":
         return True
     gates = _gate_commands()
@@ -1361,7 +1368,8 @@ def _reusable_stage(stage):
     if stage.startswith(("batch-profile-", "range-", "interval")) or "" in _gate_inputs(stage):
         return False
     spec = gates[stage]
-    return spec.argv[0] != "cargo" and not (_command_tools(stage, spec) & {"benitoite", "answer_proof_queries"})
+    return spec.argv[0] != "cargo" and not (_command_tools(stage, spec)
+                                            & {"benitoite", "answer_proof_queries", "cargo"})
 
 
 def _stage_inputs_refs(plan, stage):
@@ -2226,7 +2234,7 @@ def _test_stage_catalog():
         build-coverageProgramDiff build-surfaceCheck build-surfaceCheckAll standard-capture
         standard-check-1 standard-check-2 standard-check-3 standard-check-4 standard-check-5 standard-check-6
         standard-check-7 standard-check-8 standard-list-contrast-3 standard-refinement-contrast-4
-        standard-bundle-retry resource-trace-export resource-http-export resource-compare build-intervalDiff
+        standard-bundle-retry resource-trace-export resource-http-export resource-compare regex-nfa build-intervalDiff
         standard-preparation resource-preparation width-independent named-independent
         certificate-scan proof-recheck record-projection certificate-scan-axioms record-projection-axioms
         refinement-axioms check-axioms extensible-independent try-independent batch2-independent
@@ -2267,7 +2275,7 @@ def _test_stage_catalog():
         interval-export-manifest interval-export-range interval-export-vm budget-rust-export
         width-independent named-independent extensible-independent try-independent batch2-independent
         batch3-independent batch4-independent range-independent coverage-total coverage-view-total
-        program-desugar program-builtins program-coverage p1-scope
+        program-desugar program-builtins program-coverage p1-scope regex-nfa
     """.split(), 600)
     expected_limits.update({stage: 120 for stage in expected if re.fullmatch(
         r"standard-(?:check-[1-8]|list-contrast-3|refinement-contrast-4)", stage)})
@@ -2318,6 +2326,12 @@ def _test_stage_catalog():
     }
     for stage, argv in routes.items():
         _require(commands[stage].argv == argv, f"{stage}: legacy argument order differs")
+    # 処理系の NFA と模型の比較は、台本の中で Cargo と Lake を起動する。Rust のソースから作る書き出しを
+    # 読むので、再利用しない。
+    _require(commands["regex-nfa"].argv == ("python3", "-B", "scripts/check/formal_regex_nfa.py", "--output",
+                                            "$D/regex-nfa")
+             and _command_tools("regex-nfa", commands["regex-nfa"]) == {"python3", "cargo", "lake"}
+             and not _reusable_stage("regex-nfa"), "regex NFA comparison route or reuse differs")
     _require(_needs_reports("interval") == {"interval-collect"}
              and {"interval-collect", "interval"} <= _needs_reports("interval-manifest"),
              "interval collection, comparison and manifest order differs")
@@ -2401,6 +2415,25 @@ def _test_stage_scripts():
     with patch.dict(globals(), {"_DYNAMIC_LEAN_STAGES": _DYNAMIC_LEAN_STAGES - {"refinement-plain"}}):
         _require("refinement-plain" in _undeclared_script_tools(), "a dynamic Lean stage was not detected")
     print("stage scripts: every referenced Lean executable and the solver are declared; removals detected")
+
+
+def _test_lake_wrapper():
+    """共有の Lake のロックのラッパーの下に置く起動の引数（lake_launch）。段の起動と段の台本の中の起動が共に使う。"""
+    formal = formal_root()
+    cwd = formal / "tests"
+    wrapped = {"BENITOITE_FORMAL_LAKE_WRAPPER": "/wrapper"}
+    tool = formal / ".lake/build/bin/surfaceCheck"
+    _require(lake_launch(("lake", "build"), cwd, {}, formal) == (("lake", "build"), cwd)
+             and lake_launch(["lake", "env", "lean", "-M", "12288"], cwd, wrapped, formal)
+             == (["/wrapper", "codex-r50", "env", "lean", "-M", "12288"], cwd)
+             and lake_launch([str(tool), "--in"], cwd, wrapped, formal)
+             == (["/wrapper", "codex-r50", "env", str(tool.resolve()), "--in"], formal)
+             and lake_launch(["cargo", "test"], cwd, wrapped, formal) == (["cargo", "test"], cwd)
+             and lake_launch(["python3", "-B"], cwd, wrapped, formal) == (["python3", "-B"], cwd),
+             "shared Lake lock launch differs")
+    # 段 regex-nfa の台本の中の lake が実際にラッパーの下で起動することは、test_formal_policy.py の
+    # test_regex_nfa_stage_script が代役の lake とラッパーで確かめる。
+    print("lake wrapper: lake and the Lean tools are wrapped; other tools are not")
 
 
 def _test_cargo_build_isolation(root):
@@ -3379,17 +3412,7 @@ def _execute(directory, key, argv, timeout, children, *, phase=None, round_=None
     repos = resolve_roots(environ=env) if repos is None else repos
     env = _child_environment(repos, environ=env)
     log = directory / f"command-{len(children):04d}.log"
-    launcher = argv
-    wrapper = env.get("BENITOITE_FORMAL_LAKE_WRAPPER")
-    if wrapper:
-        name = Path(argv[0]).name
-        if argv[0] == "lake":
-            launcher = [wrapper, "codex-r50", *argv[1:]]
-        elif name in {"desugarDiff", "builtinCheck", "coverageDiff", "coverageProgramDiff",
-                      "surfaceCheck", "surfaceCheckAll", "intervalDiff"}:
-            executable = Path(argv[0]).resolve()
-            launcher = [wrapper, "codex-r50", "env", str(executable), *argv[1:]]
-            cwd = repos.formal
+    launcher, cwd = lake_launch(argv, cwd, env, repos.formal)
     # 上限の種類は起動の名前から決める。台本の段は _run_gate が memory="script" を渡す。
     kind = memory or _memory_kind(argv)
     limit = None if kind is None else _MEMORY_LIMITS[kind]["value"]
@@ -6537,13 +6560,14 @@ _DYNAMIC_LEAN_STAGES = frozenset({
     "named-final", "range-sources", "range-budget", "batch5", "interval-collect", "interval", "interval-manifest",
     "named-accessor-range", "refinement-plain", *_NAMED_STAGES})
 # 台本が実行ファイルを名前で直接起動する段（check_at.py・test_certificate_scan.py・test_entry_acceptance.py・
-# test_proof_recheck.py）。
+# test_proof_recheck.py・formal_regex_nfa.py）。
 _SCRIPT_TOOLS = {
     "at-entry": {"desugarDiff", "surfaceCheck"},
     "at-runtime": {"desugarDiff", "surfaceCheck"},
     "certificate-scan": {"surfaceCheck"},
     "entry-acceptance": {"desugarDiff", "surfaceCheck"},
     "proof-recheck": {"surfaceCheckAll", "answer_proof_queries"},
+    "regex-nfa": {"cargo", "lake"},
 }
 
 
@@ -6688,6 +6712,38 @@ def _needs_reports(stage):
     return set()
 
 
+# 段 regex-nfa の既定の大きさ（列挙の上限。パターンは葉と演算の数が 4 以下、直接作る木は 3 以下）。
+_REGEX_NFA_SIZES = {"pattern": 4, "tree": 3}
+_REGEX_NFA_COUNTS = ("cases", "patternCases", "treeCases", "parseOk", "parseFail", "runs", "stateLines",
+                     "instLines", "clsLines", "derivLines", "structureErrors", "differences", "plannedCases")
+
+
+def _check_regex_nfa_report(code, report):
+    """段 regex-nfa の report.json を、比べる台本の生成の条件と照らす。期待する一致の結果は持たない。
+
+    比べた組が無い、形の誤りか違いがある、件数の項目が欠けるか非負の整数でない、大きさが既定でない、
+    報告の期待の件数と予定の組の数と実際の件数が生成の条件（既定の大きさ）から求めた数と違うときは失敗にする。
+    """
+    import runpy
+
+    comparer = runpy.run_path(str(formal_root() / "tests/compare_regex_nfa.py"))
+    expected = comparer["expected_counts"](_REGEX_NFA_SIZES["pattern"], _REGEX_NFA_SIZES["tree"])
+    _require(isinstance(report, dict) and code == 0 and report.get("kind") == "regex-nfa-comparison"
+             and report.get("version") == 1, "regex NFA comparison failed")
+    _require(all(type(report.get(name)) is int and report[name] >= 0 for name in _REGEX_NFA_COUNTS),
+             "regex NFA comparison counts are missing or not non-negative integers")
+    observed = dict(pattern=report["patternCases"], tree=report["treeCases"], parseFail=report["parseFail"],
+                    runs=report["runs"], derivLines=report["derivLines"])
+    _require(report.get("sizes") == _REGEX_NFA_SIZES and report.get("expectedCounts") == expected
+             and observed == expected and report.get("countMismatches") == []
+             and report["plannedCases"] == report["cases"] == expected["pattern"] + expected["tree"],
+             "regex NFA comparison does not match the generation of the default sizes")
+    _require(report["cases"] > 0 and report["structureErrors"] == 0 and report["differences"] == 0
+             and report["patternCases"] + report["treeCases"] == report["cases"]
+             and report["parseOk"] + report["parseFail"] == report["patternCases"]
+             and report["runs"] > 0 and report["derivLines"] > 0, "regex NFA comparison failed or is incomplete")
+
+
 def _check_gate(stage, directory, child):
     data = directory / "data"
     log = (directory / child["artifact"]["path"]).read_text(encoding="utf-8")
@@ -6714,6 +6770,8 @@ def _check_gate(stage, directory, child):
         _require(report["version"] == "resource-trace-v1" and report["readerExit"] == 2
                  and sum(row["code"] == 0 for row in report["cases"]) == 3
                  and sum(row["code"] in (1, 2) for row in report["cases"]) > 0, "resource comparisons missing")
+    elif stage == "regex-nfa":
+        _check_regex_nfa_report(code, _read(data / "desugar/regex-nfa/report.json"))
     elif stage in _COVERAGE_STAGES or stage == "program-coverage":
         rel = _REPORTS[stage][0]
         report = _read(data / rel)
@@ -9372,6 +9430,7 @@ def _main():
                 root = Path(temporary).resolve()
                 _test_stage_catalog()
                 _test_stage_scripts()
+                _test_lake_wrapper()
                 _test_cargo_build_isolation(root / "cargo")
                 _test_distributed_plan()
                 _test_merge(root / "merge")

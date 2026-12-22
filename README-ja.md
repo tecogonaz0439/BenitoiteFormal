@@ -22,6 +22,7 @@ git -C ../Benitoite checkout v0.0.15
 - 主定理は、[07-04「Assumptions of the formalization」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#形式化で仮定するもの)と[07-04「Trust conditions of the formalization with refinements」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#篩を含む形式化の信頼条件)に挙げた仮定と信頼条件の下で成り立つ。区間解析には A1（区間解析の評価関係の保証の水準）の信頼の範囲がある（[07-04「Evaluation relation for the interval analysis target fragment」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#区間解析の対象構文の評価関係)）。
 - 今の全比較の識別は、このリポジトリの作業ツリーの状態だけを照合し、処理系の状態を照合しない。そのため、2つのリポジトリにまたがる全比較の結果は、識別を作り直すまで受け入れに使えない（[07-03「Recording and citing results」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#結果の保存と引用)）。
 - 正規表現の述語については、解析（誤りの位置と理由の `Regex.inspect` を含む）と全体の一致は Lean の定義であり、型の述語の中の変数のパターンが正しいことの検査は処理系だけが行う。この検査は受理するプログラムを減らすだけで、Lean は解析できないパターンを `false` と評価するので、受理の健全性は保たれる。
+- Lean で定義した Thompson NFA の模型（`Benitoite/Release/Refinement/RegexNfa.lean`）は、全ての正規表現の構文木と全ての文字列について、導関数による一致と同じ結果を返し（`Nfa.matches_compile`）、この結果は正規表現の宣言的な意味と同値である（`Nfa.matchesList_compile_iff`）。Rust の実装とこの模型の対応は、証明の対象ではない。処理系の試験 `nfa_dump_for_formal_comparison` が書き出す行と、`tests/RegexNfaDump.lean` が模型から書き出す行を比べて、有限の入力で確かめる（[07-04「Scope of the formalization with refinements」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#篩を含む形式化の範囲)）。
 - [07-04「Non-goals」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-04-formal-semantics.md#非目標)に挙げた事項は証明の対象外である。
 
 ## 必要なもの
@@ -344,6 +345,16 @@ The standalone interval exchange uses version 3 of `interval-corpus` and `interv
 全比較の最後に `scripts/check/formal_interval.py` が3つの出力先の全入力・全報告と件数を照合する。`manifest-comparison.json` は独立入力と10系統の全定義の対応、`manifest.json` は実行後の全ファイルのハッシュと比較件数を持つ。manifest 自身はハッシュの一覧から除く。6つの入口の最終照合が成功してから確定し、読み戻して追加・欠落・改変・件数の相違を拒否する。`Log.formatRecord` の公開利用も、脱糖の出力先の `batch3/g2/corpus.json` の `log-standard` に直接の call があることと、`batch3/g2-exchange-results.json` の6つの入口の成功・入力ハッシュで照合する。
 
 全比較は Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。既定ビルド・独立入力だけの検査・全件を使わない局所比較の成功は、それぞれの範囲の証拠である。全比較の結果を保存・引用するときは、一時的な `target/` のログだけに依存せず、入力一覧・ハッシュ・各入口の件数・除外理由・実行状態を永続の記録へ残す。具体的な割り当てと引用条件は[07-03「Implementation conventions and static checks」](https://github.com/tecogonaz0439/Benitoite/blob/v0.0.15/docs/ja/design/07-quality/07-03-compiler-testing.md#実装の規約と静的な検査)に従う。
+
+### 実行時の正規表現の自動機の比較
+
+段 `regex-nfa` は、処理系が `String.matches` の実行時の全体一致に使う Thompson NFA と、Lean の模型 `Benitoite/Release/Refinement/RegexNfa.lean` を比べる。`scripts/check/formal_regex_nfa.py` が次の三つを順に走らせ、どれかの終了状態が 0 でなければ失敗にする。
+
+1. 処理系の作業ツリーの `benitoite-core` の試験 `nfa_dump_for_formal_comparison`。`BENITOITE_NFA_DUMP` で出力のファイルを指す。
+2. `tests/RegexNfaDump.lean`（`lake env lean -M 12288 --run`）。その出力から構文木と文字列を読み、模型から同じ行を書き出して、導関数による一致の結果を足す。
+3. `tests/compare_regex_nfa.py`。二つの出力を比べる。
+
+`tests/compare_regex_nfa.py` は、行を比べる前に、両方の出力が空でないことと、組の番号が 0 から続くことを確かめる。試験の生成の条件から、組ごとに予定した種類・解析の成否・文字列の列を作り、処理系の出力の各組をその予定と照らす。固定の境の入力は、組の見出し（パターンか木）も照らす。列挙した組は見出しを照らさない（比べる台本は列挙を作り直さない）。さらに、パターンの組・直接作った木の組・解析の失敗・文字列の実行・導関数の行の数が予定と同じこと、文字列ごとに要る行（解析に成功したパターンか直接作った木なら、文字列の終わりか状態の列が空になるまでの `st` と `final`、パターンなら `pfinal`）がそろうこと、解析に成功したパターンか直接作った木に `nfa`・`inst`・`probes` と文字の集まりの命令ごとに一行の `cls` があること、状態の番号が命令の数より小さく、文字列・パターン・`probes` の番号が Unicode のスカラー値であること（直接作った木の区間の端は、サロゲートや範囲の外の番号を意図して含んでよい）、模型の各 `final` の直後に同じ値の `deriv` がちょうど一つあることを確かめる。列挙の上限は、葉と演算の数の和で、パターンは 4、直接作る木は 3 とする。これとは別に境界の入力を加える。列挙の上限を引き上げた拡大照合は、この段に含めない。段の打切りは、Cargo でビルドする段と同じ 600 秒である（`timeoutSeconds` の `stageOverrides`）。全比較が共有の Lake のロックのラッパーの下で `lake` を走らせるときは、台本の中の `lake` も同じラッパーの下で走らせる。二つの出力は実行ごとに新しい一時のディレクトリに書き、比べた後に消す。残すのは脱糖の出力先の `regex-nfa/report.json` だけで、組、パターンと木の組、解析の成功と失敗、文字列の実行、状態・命令・文字の集まり・導関数の行、形の誤り、違いの件数と、予定した組の数、生成の条件から求めた件数、大きさを持つ。全比較は、大きさが既定で、報告の期待の件数と予定した組の数と件数が既定の大きさの生成の条件から求めた数と同じときだけ、この段を通す。期待する結果のファイルは持たない。この段は処理系の Rust のソースから作る書き出しを読み、その変更を再利用の鍵が検出しないので、再利用しない（「前回の結果の再利用」）。`tests/test_compare_regex_nfa.py` は、行・文字列・組の欠落・重複・順の入れ替え・置き換えを含む小さい手書きの出力を比べる台本に与え、全て失敗になることを確かめる。`scripts/check/test_formal_policy.py` は、Cargo と Lake を小さい代役に置き換えて `scripts/check/formal_regex_nfa.py` を起動し、書き出し・模型・比較のどれかが失敗すると段が失敗することを確かめ、段の報告の判定に正常な報告と壊した報告を与える。どちらもビルドを要せず、`scripts/check.sh` の `python` の単位から走る。
 
 ### 複数機での実行
 

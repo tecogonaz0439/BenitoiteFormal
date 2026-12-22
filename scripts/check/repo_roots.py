@@ -56,3 +56,26 @@ class RepositoryRoots:
 def resolve_roots(*, environ=None):
     formal = formal_root()
     return RepositoryRoots(formal, processor_root(formal, environ=environ))
+
+
+# 全比較が共有の Lake のロックを使うときのラッパー（環境変数 BENITOITE_FORMAL_LAKE_WRAPPER）。lake と、
+# Lean で作った比較の実行ファイルの起動を、その下に置く。
+LAKE_WRAPPER = "BENITOITE_FORMAL_LAKE_WRAPPER"
+_WRAPPED_LEAN_TOOLS = frozenset({"desugarDiff", "builtinCheck", "coverageDiff", "coverageProgramDiff",
+                                 "surfaceCheck", "surfaceCheckAll", "intervalDiff"})
+
+
+def lake_launch(argv, cwd, env, formal):
+    """ラッパーがあれば、lake と Lean の比較の実行ファイルの起動の引数をその下に置く。
+
+    返すのは起動の引数と作業ディレクトリである。ラッパーが無いか、ほかの道具なら、そのまま返す。全比較の
+    段の起動（formal_plan._execute）と、段の台本の中の起動（formal_regex_nfa.py）が共に使う。
+    """
+    wrapper = env.get(LAKE_WRAPPER)
+    if not wrapper:
+        return argv, cwd
+    if argv[0] == "lake":
+        return [wrapper, "codex-r50", *argv[1:]], cwd
+    if Path(argv[0]).name in _WRAPPED_LEAN_TOOLS:
+        return [wrapper, "codex-r50", "env", str(Path(argv[0]).resolve()), *argv[1:]], formal
+    return argv, cwd
