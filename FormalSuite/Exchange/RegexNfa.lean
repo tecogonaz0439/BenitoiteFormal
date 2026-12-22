@@ -402,6 +402,8 @@ structure Report where
   plannedCases : Option Nat := none
   messages : Array String := #[]
   shown : Nat := 0
+  /-- Cases that agree line for line with the plan and the derivatives (`matched` of `counts.json`). -/
+  matchedCases : Nat := 0
 
 def Report.fail (r : Report) (isStructure : Bool) (message : String) : Report :=
   let r := if isStructure then { r with structureErrors := r.structureErrors + 1 }
@@ -438,11 +440,14 @@ def compare (rustLines leanLines : Array String) (cases : Option (Array Planned)
     match checked with
     | .error e => report := report.fail true s!"STRUCTURE {e}"
     | .ok (kind, parsed, texts, stats, kept, derivs, derivBad) =>
+      let mut planOk := true
       if let some cs := cases then
         if h : number < cs.size then
           match checkPlanned r number kind parsed texts cs[number] with
           | .ok () => pure ()
-          | .error e => report := report.fail true s!"STRUCTURE {e}"
+          | .error e =>
+            report := report.fail true s!"STRUCTURE {e}"
+            planOk := false
       report := { report with
         cases := report.cases + 1
         patternCases := report.patternCases + (if kind == "pattern" then 1 else 0)
@@ -464,7 +469,9 @@ def compare (rustLines leanLines : Array String) (cases : Option (Array Planned)
         if a != b then
           first := some (a, b)
           break
-      if first.isNone && derivBad.isNone then continue
+      if first.isNone && derivBad.isNone then
+        if planOk then report := { report with matchedCases := report.matchedCases + 1 }
+        continue
       let mut lines : Array String := #[s!"DIFF {number} {describeSource r[0]!}"]
       if let some (a, b) := first then
         let mut whereS := item (if a.isSome then a else b)
@@ -635,7 +642,7 @@ private def runStageIn (tools : StageTools) (processor formal output : System.Fi
   let gateOk := match gate with | .ok () => true | .error _ => false
   if let .error e := gate then IO.println s!"regex-nfa: {e}"
   IO.FS.writeFile (output / "counts.json")
-    ((Json.mkObj [("matched", toJson report.cases),
+    ((Json.mkObj [("matched", toJson report.matchedCases),
                   ("mismatched", toJson (mismatchedCount report.differences report.structureErrors gateOk))]).pretty ++ "\n")
   return if ok && gateOk then 0 else 1
 
@@ -740,6 +747,13 @@ def selfTestComparisons : Array String := Id.run do
   failures := structFail "processor empty" #[] (modelOf p) "empty output" none false failures
   failures := structFail "model empty" p #[] "empty output" none false failures
   failures := structFail "before the first case" #["text 97"] #["text 97"] "before the first case" none false failures
+  -- `matched` counts the agreeing cases only: one differing case of the three leaves two.
+  let oneDiff := compare p (modelOf (replaceFirst p "inst 2 S 1 0" "inst 2 S 0 1")) none
+  unless oneDiff.cases == 3 && oneDiff.differences == 1 && oneDiff.matchedCases == 2 do
+    failures := failures.push s!"matched cases with one difference: {oneDiff.matchedCases} of {oneDiff.cases}"
+  let allAgree := compare p (modelOf p) (some plan)
+  unless allAgree.cases == 3 && allAgree.matchedCases == 3 && passed allAgree do
+    failures := failures.push s!"matched cases with no difference: {allAgree.matchedCases} of {allAgree.cases}"
   -- The order of an instruction's targets; the order of a state list (no structure error).
   failures := diffFail "instruction targets" p (modelOf (replaceFirst p "inst 2 S 1 0" "inst 2 S 0 1"))
     "first difference at inst #2" failures
@@ -879,8 +893,10 @@ def selfTestStage : IO (Array String) := do
     let cargoFail ← script "cargo-fail" "exit 3"
     let cargoNoDump ← script "cargo-nodump" "exit 0"
     let cargoOk ← script "cargo-ok" s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\""
-    let lakeFail ← script "lake-fail" "exit 4"
-    let lakeNoDump ← script "lake-nodump" "exit 0"
+    -- The marker shows whether the stage started Lake at all.
+    let marker := base / "lake-ran"
+    let lakeFail ← script "lake-fail" s!"touch '{marker}'\nexit 4"
+    let lakeNoDump ← script "lake-nodump" s!"touch '{marker}'\nexit 0"
     let lakeOk ← script "lake-ok" s!"for a; do last=$a; done; cp '{modelDump}' \"$last\""
     -- A stand-in that writes a whole dump and then exits non-zero: the stage must not use the dump.
     -- The side file shows that the dump was really written before the failure.
@@ -889,9 +905,7 @@ def selfTestStage : IO (Array String) := do
     let cargoFailDump ← script "cargo-fail-with-dump"
       s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\" || exit 99\ntouch '{cargoWrote}'\nexit 3"
     let lakeFailDump ← script "lake-fail-with-dump"
-      s!"for a; do last=$a; done\ncp '{modelDump}' \"$last\" || exit 99\ntouch '{lakeWrote}'\nexit 4"
-    -- The marker shows whether the stage started Lake at all.
-    let marker := base / "lake-ran"
+      s!"touch '{marker}'\nfor a; do last=$a; done\ncp '{modelDump}' \"$last\" || exit 99\ntouch '{lakeWrote}'\nexit 4"
     let lakeMarked ← script "lake-marked"
       s!"touch '{marker}'\nfor a; do last=$a; done; cp '{modelDump}' \"$last\""
     let mut n : Nat := 0
@@ -899,17 +913,18 @@ def selfTestStage : IO (Array String) := do
         ("cargo fails", cargoFail, lakeMarked, false, some false, none),
         ("cargo fails after writing a dump", cargoFailDump, lakeMarked, false, some false, some cargoWrote),
         ("cargo passes without a dump", cargoNoDump, lakeMarked, false, some false, none),
-        ("lean fails", cargoOk, lakeFail, false, none, none),
-        ("lean fails after writing a dump", cargoOk, lakeFailDump, false, none, some lakeWrote),
-        ("lean passes without a dump", cargoOk, lakeNoDump, false, none, none),
+        ("lean fails", cargoOk, lakeFail, false, some true, none),
+        ("lean fails after writing a dump", cargoOk, lakeFailDump, false, some true, some lakeWrote),
+        ("lean passes without a dump", cargoOk, lakeNoDump, false, some true, none),
         ("the outputs differ", cargoOk, lakeMarked, true, some true, none)] do
       n := n + 1
       if (← marker.pathExists) then IO.FS.removeFile marker
       let out := base / s!"out-{n}"
       let code ← runStageWith { cargo, lake := (lake, #[]) } base base out defaultPatternSize defaultTreeSize
       let hasReport ← (out / "report.json").pathExists
-      if code != 1 || hasReport != wantReport then
-        failures := failures.push s!"stage {name}: exit {code}, report.json {hasReport}"
+      let hasCounts ← (out / "counts.json").pathExists
+      if code != 1 || hasReport != wantReport || hasCounts != wantReport then
+        failures := failures.push s!"stage {name}: exit {code}, report.json {hasReport}, counts.json {hasCounts}"
       if let some want := wantLake then
         let ran ← marker.pathExists
         if ran != want then
