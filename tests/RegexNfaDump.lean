@@ -27,7 +27,8 @@ lake env lean -M 12288 --run tests/RegexNfaDump.lean <処理系の書き出し> 
 
 番号の列は `,` で区切り、空は `-` と書く。木は空白で区切った字句の列で、`emp`・`eps`・
 `( cls <下端> <上端> … )`・`( cat <木> … )`・`( alt <木> … )`・`( rep <下限> <上限か inf> <木> )` である。
-期待する結果は持たない。比べるのは呼び出し側である。
+直接作った木は、読んだ木を `printTree` で印字し直して元の字句の列と比べ、違えば失敗にする。
+期待する結果は持たない。比べるのは `tests/compare_regex_nfa.py` である。
 -/
 
 open Benitoite.Release.Refinement
@@ -157,7 +158,13 @@ def caseLines (header : String) (texts : List String) : Except String (List Stri
               s!"pfinal {bit (Regex.matchesPattern p t)}"])
   | "case" :: _ :: "tree" :: tokens =>
       match readTree tokens with
-      | some (r, []) => pure ([header] ++ compiledLines r none texts)
+      | some (r, []) =>
+          -- 読んだ木を印字し直し、元の字句の列と同じときだけ模型に渡す。ヘッダーはそのまま写すので、
+          -- 読み違い（例えば一部品の連結を部品に変える）をヘッダーの一致では見つけられないためである。
+          if printTree r != " ".intercalate tokens then
+            throw s!"tree round-trip mismatch: {header}"
+          else
+            pure ([header] ++ compiledLines r none texts)
       | _ => throw s!"bad tree: {header}"
   | _ => throw s!"bad case: {header}"
 

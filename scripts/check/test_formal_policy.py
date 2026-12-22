@@ -897,6 +897,13 @@ else:
         result = execute([sys.executable, '-B', 'tests/test_named_final.py'], ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_regex_nfa_comparison(self):
+        # 処理系の NFA と模型の書き出しを比べる台本が、欠落・重複・順の入れ替え・所属の違い・空の出力・
+        # deriv の欠落と重複を失敗にすること。処理系と Lean のビルドを要しない。
+        result = execute([sys.executable, '-B', 'tests/test_compare_regex_nfa.py'], ROOT)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('OK', result.stderr)
+
     def test_formal_proof_compare_self_test(self):
         # 二つの全比較の合成の証明の交換を突き合わせる台本の、合格と不合格の場面を確かめる。
         result = execute([sys.executable, '-B', 'scripts/check/formal_proof_compare.py', '--self-test'], ROOT)
