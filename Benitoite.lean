@@ -1136,5 +1136,6 @@ import Benitoite.Release.Refinement.Surface.ReflectSignatureExamples
 import Benitoite.Release.Refinement.Surface.ReflectSigSubst
 import Benitoite.Release.Refinement.Surface.ReflectSigSubstExamples
 import Benitoite.Release.Refinement.Surface.ListAtSignatureExamples
+import Benitoite.Release.Refinement.Surface.TypeSubstCounterexamples
 
 import Benitoite.Release.Refinement.RegexExamples
