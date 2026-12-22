@@ -313,6 +313,9 @@ private def concatPat : Expr := .binary .add strTy (.literal (.string "[0-9]")) 
 -- 標準でない変換関数の補間は定数のパターンでないので子の判定を省かない（`.unknown` の案内で偽）。
 #guard !Expr.reflectCoveredWith input (matchesWith (interpInt (.funName "different" [] []))) (callGuide .unknown)
 #guard !Expr.reflectCoveredWith input (pipeWith (interpInt (.funName "different" [] []))) (pipeGuide .unknown)
+-- 段の型（`Integer`）と段の値の型（Boolean）が食い違う補間も定数のパターンでない。
+#guard !Expr.reflectCoveredWith input (matchesWith (.interpolation [.converted int] (oneE (.literal (.boolean true)))
+  (oneE (.primName "Integer.toString" [] [] [])))) (callGuide .unknown)
 -- `text` の位置（仮引数の位置 `0`）の連結は省かない。
 #guard !Expr.reflectCoveredWith input
   (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]

@@ -458,7 +458,7 @@ private def digitsCall : Def := rdecl "t" str bool (ret bool
       ⟨.not (.charactersIn (.app (.defined "ident") _ [some (.var 0)]) '0' '9'), .boolean false⟩] => true
   | _ => false)
 
-/-- 二段の欄と括弧を対象にし、引数を書いた順が本文でない形
+/-- 二段の欄と括弧を対象にし、`text` より先に `minimum` を書く形
 `String.charactersIn(minimum: '0', text: ((name(value: inner(value: r)))), maximum: '9')`（位置 `[1, 0, 2]`）。 -/
 private def digitsNested : Def := rdecl "r" (.data "RW" []) bool (ret bool
   (.call (.primName "String.charactersIn" [] [] []) [some "minimum", some "text", some "maximum"] [1, 0, 2]

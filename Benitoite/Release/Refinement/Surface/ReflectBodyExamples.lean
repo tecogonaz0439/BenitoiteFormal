@@ -562,6 +562,39 @@ private def userConv : Expr := .funName "different" [] []
 -- 連結の中の補間も同じ判定を辿る。
 #guard (Expr.binary .add str (.literal (.string "x")) (interpInt userConv)).reflectPatternConstant?.isNone
 #guard (Expr.binary .add str (.literal (.string "x")) (interpInt stdConv)).reflectPatternConstant? == some "x4"
+-- 段の型と段の値の型が食い違う補間（`.converted Integer` の段に Boolean のリテラル、変換関数は標準の `Integer.toString`）:
+-- 定数の評価は値の種類で表示を決めて `"true"` を作るが、パターンの定数にせず、断片の判定も写しも断る。段の型と値の型が
+-- 合う `.converted Boolean` の段は受ける。
+private def interpBoolAsInt : Expr := .interpolation [.converted int] (one (.literal (.boolean true))) (one stdConv)
+#guard PatternValues.constantString? interpBoolAsInt == some "true"
+#guard interpBoolAsInt.reflectPatternConstant?.isNone
+#guard !strOk (matchesOf interpBoolAsInt)
+#guard (strBody (matchesOf interpBoolAsInt)).isNone
+#guard (Expr.interpolation [.converted bool] (one (.literal (.boolean true)))
+  (one (.primName "%Boolean.toString" [] [] []))).reflectPatternConstant? == some "true"
+-- 変換する段の値の表示（処理系の文字列への変換の規則と同じ）: 幅の端の整数、Boolean、制御文字・バックスラッシュ・
+-- 非 ASCII の文字（引用符もエスケープも加えない）、末尾の零を残す Decimal、Float の負の零と通常の十進表記・指数表記の
+-- 境目、Float32 の最小の正の非正規化数と最小の正の正規化数。浮動小数はビット列で与える。
+private def interpOf (t : BaseTy) (conv : PrimName) (e : Expr) : Expr :=
+  .interpolation [.converted (.base t)] (one e) (one (.primName conv [] [] []))
+private def float64Of (bits : UInt64) : Expr := .literal (.float (Float.ofBits bits))
+#guard (interpOf .integer8 "Integer8.toString" (.negInteger8 128)).reflectPatternConstant? == some "-128"
+#guard (interpOf .unsignedInteger64 "UnsignedInteger64.toString"
+  (.literal (.unsignedInteger64 18446744073709551615))).reflectPatternConstant? == some "18446744073709551615"
+#guard (interpOf .boolean "%Boolean.toString" (.literal (.boolean false))).reflectPatternConstant? == some "false"
+#guard (interpOf .character "Character.toString" (chr '\n')).reflectPatternConstant? == some "\n"
+#guard (interpOf .character "Character.toString" (chr '\\')).reflectPatternConstant? == some "\\"
+#guard (interpOf .character "Character.toString" (chr 'é')).reflectPatternConstant? == some "é"
+#guard (interpOf .decimal "Decimal.toString" (.literal (.decimal 100 2))).reflectPatternConstant? == some "1.00"
+#guard (interpOf .float "Float.toString" (.negFloat 0.0)).reflectPatternConstant? == some "-0.0"
+#guard (interpOf .float "Float.toString" (float64Of 0x3EE4F8B588E368F1)).reflectPatternConstant? == some "0.00001"
+#guard (interpOf .float "Float.toString" (float64Of 0x3EB0C6F7A0B5ED8D)).reflectPatternConstant? == some "1.0e-6"
+#guard (interpOf .float "Float.toString" (float64Of 0x4415AF1D78B58C40)).reflectPatternConstant? ==
+  some "100000000000000000000.0"
+#guard (interpOf .float "Float.toString" (float64Of 0x444B1AE4D6E2EF50)).reflectPatternConstant? == some "1.0e+21"
+#guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00000001))).reflectPatternConstant? == some "1.0e-45"
+#guard (interpOf .float32 "Float32.toString" (.literal (.float32 0x00800000))).reflectPatternConstant? ==
+  some "1.1754944e-38"
 
 /-! ## 観測の無い型の値
 
@@ -611,12 +644,71 @@ private def cntDef : Def :=
 #guard match bodyOut (holdProg [("cnt", cntDef)]) "cnt" (matchGuide holderTy) with
   | some { cases := [(_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _), (_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _)], obligations := [{ callee := "cnt", arguments := [some (.var 1), some (.add (.var 0) (.neg (.integer 1)))], path := [.constructorIs (.var 1) "Hold"], typeArgs := [] }] } => true
   | _ => false
+/-- `br(h: Holder, n: Integer) -> Integer` の
+`return match h with case Hold(g, m) => bind k = if n <= 0 then g else bind z = br(h: h, n: n - 1); g end if; m end match`。
+観測の無い値を作る `if` の片方の枝の中の再帰の呼出しの義務は、経路に枝の条件（`¬(n <= 0)`）を持つ。腕の中の番号は、
+照合する値を腕の前に積むので、`m` が 0、`g` が 1、照合する値が 2、`n` が 3、`h` が 4（枝の束縛 `z` の後は一つずつ増える）。 -/
+private def brCall : Expr :=
+  .call (.funName "br" [] []) [some "h", some "n"] [0, 1] (.cons (.local 4) (one (.binary .sub int (.local 3) (lit 1))))
+private def brDef : Def :=
+  { tparams := [], neffs := 0, names := ["h", "n"], params := [holderTy, int], ret := int, eff := noEff, reflect := some {},
+    body := ret int (.matchE int (.local 1) (holdArm
+      (.bind .bind fnTy (.ite (.binary .le int (.local 3) (lit 0)) (.last (.local 1))
+          (.bind .bind int brCall (.last (.local 2))))
+        (.last (.local 1))))) }
+#guard match bodyOut (holdProg [("br", brDef)]) "br" (matchGuide holderTy) with
+  | some { cases := [(_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _), (_, .field ⟨"Holder", "Hold", 1, .integer⟩ (.var 1), _)],
+           obligations := [{ callee := "br", arguments := [some (.var 1), some (.add (.var 0) (.neg (.integer 1)))],
+                             path := [.constructorIs (.var 1) "Hold", .not (.le (.var 0) (.integer 0))], typeArgs := [] }] } => true
+  | _ => false
+/-- `setN(h: Holder, n: Integer) -> Holder` の `return match h with case Hold(g, m) => { h with n = n, g = g } end match`
+（書いた順は観測のある欄 `n`、観測の無い欄 `g`。`positions = [1, 0]`）。結果は宣言の順の `[none, some n]`。 -/
+private def setNDef : Def :=
+  { tparams := [], neffs := 0, names := ["h", "n"], params := [holderTy, int], ret := holderTy, eff := noEff,
+    reflect := some {},
+    body := ret holderTy (.matchE holderTy (.local 1) (holdArm
+      (.last (.recordUpdate "Hold" [] 2 [1, 0] (.local 4) (.cons (.local 3) (one (.local 1))))))) }
+#guard match bodyOut (holdProg [("setN", setNDef)]) "setN" (matchGuide holderTy) with
+  | some { cases := [(.constructorIs (.var 1) "Hold", .dataValue "Hold" [none, some (.var 0)], _)], obligations := [] } => true
+  | _ => false
+/-- `pair(h: Holder) -> List[(function(x: Integer) -> Integer)]` の
+`return match h with case Hold(g, m) => [g, g] end match`。関数の型の要素は `none` で、長さは二のまま。 -/
+private def pairDef : Def := decl "h" holderTy (.list fnTy) (ret (.list fnTy) (.matchE (.list fnTy) (.local 0)
+  (holdArm (.last (.list fnTy (.cons (.local 1) (one (.local 1))))))))
+#guard match bodyOut (holdProg [("pair", pairDef)]) "pair" (matchGuide holderTy) with
+  | some { cases := [(_, .listValue [none, none], _)], obligations := [] } => true
+  | _ => false
+/-- `two(xs: List[(function(x: Integer) -> Integer)], n: Integer) -> Integer` の
+`return match xs with case [a, b] => n case _ => 0 end match`。腕の中で `b` が 0、`a` が 1、照合する値が 2、`n` が 3、`xs` が 4。
+観測の無い要素の束縛の後も、外側の局所 `n` は引数の番号 0 の項になる。 -/
+private def twoDef : Def :=
+  { tparams := [], neffs := 0, names := ["xs", "n"], params := [.list fnTy, int], ret := int, eff := noEff, reflect := some {},
+    body := ret int (.matchE int (.local 1)
+      (.cons [⟨.list [.var, .var] none [], [0, 1]⟩] none (.last (.local 3)) (wildArm (.last (lit 0))))) }
+#guard match bodyOut (progOf [("two", twoDef)]) "two" (matchGuide (.list fnTy)) with
+  | some { cases := [(.eq (.measure .listLength (.var 1)) (.integer 2), .var 0, _), (_, .integer 0, _)], obligations := [] } => true
+  | _ => false
 -- 結果の型が観測を持たない `@reflect` は宣言の署名の条件で断る（`getG(h: Holder) -> (function(x: Integer) -> Integer)`）。
 private def getG : Def := decl "h" holderTy fnTy (ret fnTy (.matchE fnTy (.local 0) (holdArm (.last (.local 1)))))
 #guard !getG.toFunDecl.reflectSignatureOk univ
 #guard copyDef.toFunDecl.reflectSignatureOk univ
--- 観測の無い値は結果の項にならない（本体の写しでも断る）。
+-- 本体の写しも、結果の型が観測を持たない関数を入口で断る。
 #guard (bodyOut (holdProg [("getG", getG)]) "getG" (matchGuide holderTy)).isNone
+/-- `id[A](x: A) -> A` の `return x`。 -/
+private def idA : Def := { decl "x" (.tvar 0) (.tvar 0) (ret (.tvar 0) (.local 0)) with tparams := [TypeCtx.valueParam] }
+/-- `useId(h: Holder) -> (function(x: Integer) -> Integer)` の
+`return match h with case Hold(g, n) => id[(function(x: Integer) -> Integer)](x: g) end match`。多相の `@reflect` の関数を
+関数の型に具体化した呼出しは、観測を持たない型でも記号の適用の項を保持する（引数の `g` は `none`）。 -/
+private def useId : Def := decl "h" holderTy fnTy (ret fnTy (.matchE fnTy (.local 0)
+  (holdArm (.last (.call (.funName "id" [fnTy] []) [some "x"] [0] (one (.local 1)))))))
+private def useIdProg : Program := holdProg [("useId", useId), ("id", idA)]
+-- 本体の場合の写しは項を持つ（項の有無だけでは断れない）が、`reflectBodyOut?` は結果の型で断る。
+#guard match (useId.body.reflectCases? (useIdProg.reflectBodyEnv formation univ "useId") (useIdProg.reflectTermEnv useId) []
+    (matchGuide holderTy)).bind ReflectSlotOut.observed? with
+  | some { cases := [(_, .app (.defined "id") _ [none], _)], .. } => true
+  | _ => false
+#guard (bodyOut useIdProg "useId" (matchGuide holderTy)).isNone
+#guard !useId.toFunDecl.reflectSignatureOk univ
 
 /-! ## `decreases` と本体で共有する写し -/
 
@@ -701,6 +793,8 @@ private def scoreIs (pat : String) : Option Term → Bool
 #guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (pipeMatches (.local 0)))).isNone
 -- 標準でない変換関数の補間のパターンは断る。
 #guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf (interpInt userConv)))).isNone
+-- 段の型と段の値の型が食い違う補間のパターンも断る。
+#guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (matchesOf interpBoolAsInt))).isNone
 -- `text` の位置の文字列の連結は断る（直接の呼出しとパイプの左辺）。
 #guard (scoreProg.reflectDecreasesTerm? scoredDef (scoreOf (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"]
   [0, 1] (.cons digitsPlus (one (.literal (.string "a"))))))).isNone
@@ -723,9 +817,13 @@ private def produceDef : Def := decl "n" int str (ret str (.ite (.binary .le int
 private def mProg : Program := progOf [("m", mDef), ("produce", produceDef)]
 /-- 本文の呼出し `produce(n: n)` の案内（引数は局所で値なので、全ての引数が値の呼出しの規則で子を持たない）。 -/
 private def produceGuide : Guide := .node .E_CallDirectValues {} []
+/-- パターン `"[0-9]" + "+"` の案内（二つのリテラルの連結）。 -/
+private def patternGuide : Guide := .node .E_Binary {} [.node .E_Literal {} [], .node .E_Literal {} []]
+/-- 値でない引数の子を `first`・`second` の順に並べた `return String.matches(…)` の案内。 -/
+private def mGuideWith (first second : Guide) : Guide := .node .B_Last {} [.node .E_ReturnTail {} [.node .E_CallDirect {}
+  [.node .Types_cons {} [first, .node .Types_cons {} [second, .node .Types_nil {} []]]]]]
 /-- `return String.matches(pattern: …, text: produce(n: n))` の案内。値でない引数の子が書いた順（パターン、本文）に並ぶ。 -/
-private def mGuide : Guide := .node .B_Last {} [.node .E_ReturnTail {} [.node .E_CallDirect {}
-  [.node .Types_cons {} [.unknown, .node .Types_cons {} [produceGuide, .node .Types_nil {} []]]]]]
+private def mGuide : Guide := mGuideWith patternGuide produceGuide
 #guard (bodyOut mProg "m" mGuide).isSome
 #guard match ((bodyOut mProg "m" mGuide).map (·.cases) : Option (List ReflectCase)) with
   | some [(.compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.app (.defined "produce") _ [some (.var 0)]),
@@ -738,7 +836,9 @@ private def mGuide : Guide := .node .B_Last {} [.node .E_ReturnTail {} [.node .E
   | _ => false
 -- 案内の子の数が違えば断る（本文の子を欠く）。
 #guard (bodyOut mProg "m" (.node .B_Last {} [.node .E_ReturnTail {} [.node .E_CallDirect {}
-  [.node .Types_cons {} [.unknown, .node .Types_nil {} []]]]])).isNone
+  [.node .Types_cons {} [patternGuide, .node .Types_nil {} []]]]])).isNone
+-- 二つの子を逆にした案内（本文の子が先）でも断る。
+#guard (bodyOut mProg "m" (mGuideWith produceGuide patternGuide)).isNone
 
 /-! ## 相互再帰の別の関数を呼ぶ義務
 

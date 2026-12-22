@@ -179,12 +179,12 @@ def ReflectTermEnv.paramLocals (params : List Ty) : List (Option Term × Ty) :=
 def ReflectTermEnv.push (E : ReflectTermEnv) (t : Option Term) (a : Ty) : ReflectTermEnv :=
   { E with locals := (t, a) :: E.locals }
 
-/-- 写した値: 項（型が観測を持たない値は `none`）と、項の篩を消した型。項が `none` なのは型の `reflectSlot` が
-`.unobserved` のときだけである（`ReflectValue.Fits`）。 -/
+/-- 写した値: 項（項を持たない値は `none`）と、項の篩を消した型。項を持たない値は、型の `reflectSlot` が
+`.unobserved` の値に限る（`ReflectValue.Fits`）。観測を持たない型でも、多相の記号の適用など、項を保持する場合がある。 -/
 abbrev ReflectValue := Option Term × ErasedTy
 
-/-- 値の項と型の組み合わせが写しの約束に合うか: 項が無いのは観測の無い型だけ。型変数の位置（`.tvar`）には値の無い
-スロットを置かない。 -/
+/-- 値の項と型の組み合わせが写しの約束に合うか: 項を持たない値は観測を持たない型に限る（逆は求めない。観測を持たない
+型でも、多相の記号の適用など、項を保持する場合がある）。型変数の位置（`.tvar`）には項を持たない値を置かない。 -/
 def ReflectValue.Fits (x : ReflectValue) : Bool := x.1.isSome || x.2.reflectSlot == .unobserved
 
 /-- 観測のある値（項を持つ値）。 -/

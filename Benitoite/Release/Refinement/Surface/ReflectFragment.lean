@@ -263,9 +263,35 @@ def reflectInterpConvertersOk : List InterpPart → List Expr → Bool
         reflectInterpConvertersOk ps fs
   | _, _ => false
 
+/-- 変換する段の型（篩の層を外した基本型）と、その段の値を定数として評価した値の種類が合うか。 -/
+def reflectConstantKindOk (t : Ty) (v : PatternValues.ConstantValue) : Bool :=
+  match t.stripTopRefinements, v with
+  | .base .integer, .integer _ | .base .float, .float64 _ | .base .character, .character _
+  | .base .boolean, .boolean _ | .base .byte, .byte _ | .base .decimal, .decimal _ _
+  | .base .integer8, .integer8 _ | .base .integer16, .integer16 _ | .base .integer32, .integer32 _
+  | .base .unsignedInteger16, .unsignedInteger16 _ | .base .unsignedInteger32, .unsignedInteger32 _
+  | .base .unsignedInteger64, .unsignedInteger64 _ | .base .float32, .float32 _ => true
+  | _, _ => false
+
+/-- 補間の値を持つ段（`stringExpr`・`converted`・`formatted`）と値の式の列で、変換する段（`converted t`）の値を定数として
+評価した値の種類が `t` に合うか（`reflectConstantKindOk`）。定数の評価は段の値の種類で表示を決め、段の型を読まないので、
+段の型と値の型が食い違う構文を定数にしない。`decreases` の写しは写した後の項を検査し、元の式の型付けを経ないためである。
+段と値の数が合わなければ偽。 -/
+def reflectInterpValuesOk : List InterpPart → List Expr → Bool
+  | [], [] => true
+  | .text _ :: ps, es => reflectInterpValuesOk ps es
+  | .converted t :: ps, e :: es =>
+      (match PatternValues.evalConstant PatternValues.defaultFuel PatternValues.maxStringBytes
+          PatternValues.maxStringBudget e with
+        | some v => reflectConstantKindOk t v
+        | none => false) && reflectInterpValuesOk ps es
+  | .stringExpr :: ps, _ :: es | .formatted _ _ :: ps, _ :: es => reflectInterpValuesOk ps es
+  | _, _ => false
+
 /-- 定数の式の中の補間の変換関数が全て標準のものか（`PatternValues.constantString?` が辿る形: 括弧・定数の参照の本体・
 連結・符号・補間を辿る。燃料が尽きれば偽）。定数の評価は補間の各段を標準の表示の文字列にし、変換関数を読まないので
-（処理系の定数の評価も同じ）、型付けが受ける標準でない変換関数の補間をパターンの定数にしない。 -/
+（処理系の定数の評価も同じ）、型付けが受ける標準でない変換関数の補間をパターンの定数にしない。変換する段の値の種類が
+段の型に合うこと（`reflectInterpValuesOk`）も求める。 -/
 def Expr.reflectStandardConverters : Nat → Expr → Bool
   | 0, _ => false
   | fuel + 1, e => match e with
@@ -275,7 +301,8 @@ def Expr.reflectStandardConverters : Nat → Expr → Bool
     | .neg _ inner => Expr.reflectStandardConverters fuel inner
     | .interpolation parts es fs =>
         (PatternValues.exprsList es).all (Expr.reflectStandardConverters fuel) &&
-          reflectInterpConvertersOk parts (PatternValues.exprsList fs)
+          reflectInterpConvertersOk parts (PatternValues.exprsList fs) &&
+          reflectInterpValuesOk parts (PatternValues.exprsList es)
     | _ => true
 
 /-- `String.matches` のパターンの位置の定数の文字列。断片の判定・網羅の判定・本体と `decreases` の写しが同じこの判定を

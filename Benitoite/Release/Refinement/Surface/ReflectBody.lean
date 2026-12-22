@@ -18,7 +18,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 namespace Benitoite.Release.Refinement.Surface
 open Check CheckAdmissible
 
-/-- 写しの中の一つの場合: guard、値の項（型が観測を持たない値は `none`。`ReflectValue`）、項の篩を消した型。 -/
+/-- 写しの中の一つの場合: guard、値の項（項を持たない値は `none`。`ReflectValue`）、項の篩を消した型。 -/
 abbrev ReflectSlotCase := Pred × Option Term × ErasedTy
 
 /-- 写しの中の結果: 場合の列と停止の義務の列。観測の無い式の場合と義務も全て集める。 -/
@@ -34,7 +34,8 @@ structure ReflectOut where
   cases : List ReflectCase
   obligations : List MetricObligation := []
 
-/-- 本体の写しの結果。全ての場合の値が項を持つこと（結果の型が観測を持たない `@reflect` の関数は宣言で断る）。 -/
+/-- 本体の写しの結果。全ての場合の値が項を持つこと（結果の型が観測を持たない `@reflect` の関数は、宣言の署名の条件と
+`Program.reflectBodyOut?` の入口で断る）。 -/
 def ReflectSlotOut.observed? (o : ReflectSlotOut) : Option ReflectOut :=
   (o.cases.mapM fun ((g, t, a) : ReflectSlotCase) => t.map fun t => ((g, t, a) : ReflectCase)).map fun cs =>
     { cases := cs, obligations := o.obligations }
@@ -704,9 +705,12 @@ def Program.reflectBodyEnv (formation : CheckFormation.Input) (p : Program) (U :
   formation := formation
 
 /-- 本体の写し（節の場合の列と停止の義務の列）。`g` は本体を型付けした案内である。観測の無い式の中の分岐と停止の義務も
-集め、節の結果は項を持つこと（`ReflectSlotOut.observed?`）。 -/
+集め、節の結果は項を持つこと（`ReflectSlotOut.observed?`）。結果の型が観測を持たない関数は、宣言の署名の条件
+（`FunDecl.reflectSignatureOk`）と同じく、本体の項によらずここでも断る（観測を持たない型でも、多相の記号の適用などは
+項を保持するので、項の有無だけでは断れない）。 -/
 def Program.reflectBodyOut? (formation : CheckFormation.Input) (p : Program) (U : ReflectUniverse) (f : FunName)
     (d : Def) (g : Guide) : Option ReflectOut :=
+  if d.ret.reflectSlot == .unobserved then none else
   (d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g).bind ReflectSlotOut.observed?
 
 /-- `reflectBody`: 宣言から節の列へ。節の順は左から右の辿りで、前の腕の除外を guard に含める。 -/
