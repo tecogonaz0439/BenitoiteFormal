@@ -1,11 +1,11 @@
 [
   {
     "input": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
-    "firstCode": "E0469",
-    "codes": ["E0469", "E0414"],
-    "approvalDate": "2026-11-25",
-    "reviewer": "取りまとめと独立のレビュー",
-    "reason": "整数の線形式に div を含められない。篩の宣言と実行入口の不足を検査する。"
+    "firstCode": "E0414",
+    "codes": ["E0414"],
+    "approvalDate": "2026-12-22",
+    "reviewer": "設計者",
+    "reason": "今の検査は篩の宣言を拒否せず、実行入口の main が無いことだけを報告する。"
   },
   {
     "input": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",

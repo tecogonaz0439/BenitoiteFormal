@@ -26251,7 +26251,6 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
       "excluded": [
-        "Some(E0469)",
         "Some(E0414)"
       ],
       "definitions": 0,

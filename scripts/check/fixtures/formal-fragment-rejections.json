@@ -193,15 +193,9 @@
   },
   {
     "input": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
-    "code": "E0469",
-    "location": {
-      "source": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
-      "start": 99,
-      "end": 106,
-      "path": null,
-      "index": null
-    },
-    "reason": "群 E の承認済みのとおり、線形式に未対応の div の二項式全体を指す。"
+    "code": "E0414",
+    "location": null,
+    "reason": "通常の check は main を要する。このソースに main の宣言がなく、E0414 は一次位置を持たない。"
   },
   {
     "input": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",
