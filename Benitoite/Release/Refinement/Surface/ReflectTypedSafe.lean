@@ -20,6 +20,13 @@ import Benitoite.Release.Refinement.Surface.CheckMaterials
   言明が成り立てば、層を持つ案内についても成り立つ（`Expr.ReflectTypedAt.of_peeled`・`Block.ReflectTypedAt.of_peeled`）。
 - 基本の場合: 括弧、式のブロック、ブロックの最後の式、末尾の `return`、局所の参照（見える局所の対応と `E_Local` の検査
   から）。子の言明は、子の写しの成功を取り出したその場で、実際の子の案内・文脈・環境に当てる。
+- 宣言の対応: 相互再帰の言明は、宣言の対応（`ReflectDeclsAgree`）に、パターンの束縛の宣言の対応、構成子の判定の関数と
+  欄の参照の関数の出所を足した `ReflectInputsAgree` を前提に取る。プログラムから作る写しの環境についての出所は
+  `ReflectInputsAgree.of_program`。
+- 腕の照合する型: 腕の言明は、写しの照合する型 `sr` と、型付けの照合する型 `sr.shiftV 1 0` を同じ型から作る。
+- パイプ: 右辺の呼出しの引数の列の言明（`Expr.ReflectPipeChildren`）を、式の帰納法の結論に組で持つ。
+- 支持: 検査の支持は、案内の有限化と、既存の健全性の定理が前提とする定義の支持（`CheckDeclarations.DefSupport`）から
+  得る。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -339,7 +346,8 @@ def ReflectTypedResult (S : List SortSlot) (a : Ty) (o : ReflectSlotOut) : Prop 
 /-- 写しの環境の宣言と、型付けの入力の宣言の対応: 写しが読む `@reflect` の関数の型（`sigOf`）と構成子の data と型
 パラメータの数（`conOf`）は、型付けの入力の宣言の表（`q.D.funs`・`q.D.cons`）にある同じ名前の宣言のものであり、本体の
 写しが読む構成子の宣言（`B.cons`）は型付けの入力と同じである。実入口では、入力を材料から作る（`Materials.input` は
-`D` をプログラムの宣言 `Program.declarations` に信頼する宣言を補って作る）ことから得る見込みである。型付けの検査
+`D` をプログラムの宣言 `Program.declarations` に信頼する宣言を補って作る）ことから導く（下の
+`ReflectDeclsAgree.of_declarations`・`CheckTables.Materials.input_decls`・`Program.reflectFunInput_decls`）。型付けの検査
 （`CheckTables.checkProgram`）だけからは得られない（検査は入力の `D` とプログラムの表の一致を確かめない）。 -/
 structure ReflectDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) : Prop where
   sigs : ∀ f sig, E.sigOf f = some sig → ∃ d : FunDecl, q.D.funs f = some d ∧
@@ -347,20 +355,76 @@ structure ReflectDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectT
   cons : ∀ c dn n tys, E.conOf c = some (dn, n, tys) → ∃ cd : ConDecl, q.D.cons c = some cd ∧ cd.data = dn ∧ cd.ntys = n
   bodyCons : B.cons = q.D.cons
 
+/-- パターンの束縛に要る、本体の写しの宣言と型付けの入力の対応: 構成子の宣言（`B.cons`）と欄の型を具体化する有限化の
+入力（`B.formation`）は型付けの入力と同じであり、写しが読む欄の型（`B.fieldTys`。record は record の宣言の欄）は、
+型付けが読む構成子の宣言の欄（`cd.args`）と、篩を消した型の列として等しい。欄の対応は外側の sort の位置の一致ではなく
+消した型の列の一致なので、入れ子のリストと data のパターンをさらに分解できる。
+
+`fields` は、プログラムの record の宣言の表（`Program.records`）と構成子の表（`Program.cons`）が同じ欄の型を持つことに
+当たる。今の実入口（`CheckAccept.checkProgramAccepted`）は二つの表の一致を確かめないので、この欄はプログラムの検査の
+成功からは導けない。 -/
+structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop where
+  cons : B.cons = q.D.cons
+  formation : B.formation = q.formation
+  fields : ∀ c cd, q.D.cons c = some cd → (B.fieldTys c).map Ty.erase = cd.args.map Ty.erase
+
+/-- 本体の写しの環境と型付けの入力の対応の全体: 宣言の対応（`ReflectDeclsAgree`）、パターンの宣言の対応、構成子の判定の
+関数と欄の参照の関数の出所。判定の関数は、断片の判定が判定の関数とする名前（`Renv.tester`）で写しが構成子を引けば、
+型付けの宣言はその構成子の判定の関数の宣言である。欄の参照は、写しが欄の参照とする名前の型付けの宣言が、同じ構成子の
+欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。 -/
+structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) (Renv : ReflectEnv) : Prop where
+  decls : ReflectDeclsAgree q B E
+  patterns : ReflectPatternDeclsAgree q B
+  testers : ∀ f c, Renv.tester f = true → B.testerOf f = some c → E.sigOf f = none ∧
+    ∃ cd : ConDecl, q.D.cons c = some cd ∧ q.D.funs f = some (testerDecl c cd)
+  accessors : ∀ f r dn n a, E.accessorOf f = some (r, dn, n, a) → E.sigOf f = none ∧ B.testerOf f = none ∧
+    ∃ c cd k cs, q.D.cons c = some cd ∧ q.D.funs f = some (accessorDecl c cd k cs) ∧ cd.args[k]? = some a ∧
+      r = accessorRef c cd k ∧ dn = cd.data ∧ n = cd.ntys
+
+/-- 定数の式の入力（証明の上限だけを替える）でも、対応は保たれる。 -/
+theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
+    (h : ReflectInputsAgree q B E Renv) (path : List Nat) : ReflectInputsAgree (q.forConstant path) B E Renv :=
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.formation, h.patterns.fields⟩,
+    h.testers, h.accessors⟩
+
+/-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
+theorem ReflectInputsAgree.push {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
+    (h : ReflectInputsAgree q B E Renv) (t : Option Term) (a : Ty) : ReflectInputsAgree q B (E.push t a) Renv :=
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors⟩
+
+theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Term × Ty)) :
+    (E.pushAll bs).sigOf = E.sigOf ∧ (E.pushAll bs).conOf = E.conOf ∧ (E.pushAll bs).accessorOf = E.accessorOf := by
+  induction bs generalizing E with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | cons b bs ih =>
+    obtain ⟨t, a⟩ := b
+    exact ih (E.push t a)
+
+theorem ReflectInputsAgree.pushAll {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
+    (h : ReflectInputsAgree q B E Renv) (bs : List (Option Term × Ty)) : ReflectInputsAgree q B (E.pushAll bs) Renv := by
+  obtain ⟨h1, h2, h3⟩ := ReflectTermEnv.pushAll_decls E bs
+  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_⟩
+  · rw [h1]; exact h.decls.sigs
+  · rw [h2]; exact h.decls.cons
+  · rw [h1]; exact h.testers
+  · rw [h1, h3]; exact h.accessors
+
 /-- 検査の支持: 文脈・関数の結果の型・検査の型・案内が、型付けの入力の原子の有限の集まりの上にある（検査の比較
-`rawTyEq` と部分型の証明書の検査を型の等しさと部分型として読むための条件）。 -/
+`rawTyEq` と部分型の証明書の検査を型の等しさと部分型として読むための条件）。`input` は形成の入力の健全性で、パターンの
+束縛の型の支持（`CheckPatterns.surfacePatTy_support`・`altsTy_support`）に要る。 -/
 structure CheckSupportForReflection (q : Check.Input) (Γ : Ctx) (R : Option Ty) (a : Ty) (g : Guide) : Prop where
   ctx : CheckFormation.CtxSupport q.formation.atoms Γ
   ret : ∀ r, R = some r → r.Support (· ∈ q.formation.atoms)
   ty : a.Support (· ∈ q.formation.atoms)
   guide : g.Support q.formation.atoms
+  input : q.formation.Sound q.D.core
 
 /-- 式の言明の、一つの入力・文脈・型・案内についての形。断片の条件の末尾は、検査の位置が `.tail` であることと合わせる
 （`E_ReturnTail` は `.tail` の位置でだけ通り、`E_ReturnOther` を写しの対象から除く）。 -/
 def Expr.ReflectTypedAt (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (e : Expr) (q : Check.Input)
     (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position)
     (path' : List Nat) (a : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (g : Guide) : Prop :=
-  ∀ o, ReflectDeclsAgree q B E → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+  ∀ o, ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
     e.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R a g → Check.ExprSupport q e →
     (∀ x ∈ path, Pred.TypeArgsSafe S x) → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
     e.reflectCases? B E path g = some o → ReflectTypedResult S a o
@@ -374,7 +438,7 @@ def Expr.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEn
 def Block.ReflectTypedAt (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (b : Block) (q : Check.Input)
     (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position)
     (path' : List Nat) (a : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (g : Guide) : Prop :=
-  ∀ o, ReflectDeclsAgree q B E → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+  ∀ o, ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
     b.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R a g → Check.BlockSupport q b →
     (∀ x ∈ path, Pred.TypeArgsSafe S x) → Check.checkBlockAt q rows Δ C Γ Φ R p path' b a ε g = true →
     b.reflectCases? B E path g = some o → ReflectTypedResult S a o
@@ -383,24 +447,100 @@ def Block.ReflectTypedAt (S : List SortSlot) (B : ReflectBodyEnv) (Renv : Reflec
 def Block.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (b : Block) : Prop :=
   ∀ q rows Δ C Γ Φ R p path' a ε E path g, Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g
 
-/-- 本体の写しの相互再帰の、腕の列の言明: 型付けは照合する値の型 `sa`・結果の型 `b` で腕の列を検査し、写しは照合する
-値の項 `st` と型 `sr` で腕の列を写す。照合する値は安全で、`sr` の位置は `sa` の位置へ一方向の対応を持つ（`matchE` では、
-型付けは `(h.ty 0).shiftV 1 0`、写しは `h.ty 0` を使う）。腕を除く条件 `excl` の項も安全とする。 -/
+/-- 本体の写しの相互再帰の、腕の列の言明: 写しは照合する値の項 `st` と型 `sr` で腕の列を写し、型付けは同じ型を値の
+名前空間で一つずらした型 `sr.shiftV 1 0` と結果の型 `b` で腕の列を検査する（`matchE` では、写しは案内の型 `h.ty 0` を
+使い、型付けは照合する値を文脈に積んだ後の `(h.ty 0).shiftV 1 0` を使う。腕の再帰はこの型を変えない）。照合する型を
+写しと型付けで別に量化しないのは、外側の sort の位置が一致しても、パターンで取り出す要素・欄の型は対応しないからである
+（例えば `List[Integer]` と `List[Boolean]`）。照合する値は安全で、照合する型は有限の原子の上にある（パターンの束縛の型の
+支持に要る）。腕を除く条件 `excl` の項も安全とする。 -/
 def Arms.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (arms : Arms) : Prop :=
   ∀ (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty)
-    (p : Position) (path' : List Nat) (sa b : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (st : Option Term)
+    (p : Position) (path' : List Nat) (b : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (st : Option Term)
     (sr : Ty) (excl : Pred) (g : Guide) (o : ReflectSlotOut),
-    ReflectDeclsAgree q B E → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+    ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
     arms.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R b g →
+    sr.Support (· ∈ q.formation.atoms) →
     CheckSource.ArmsSupport q.formation q.B arms → (∀ x ∈ path, Pred.TypeArgsSafe S x) → Pred.TypeArgsSafe S excl →
-    ReflectValue.Safe S (st, sr.erase) → SlotCompatible sr.reflectSlot sa.reflectSlot →
-    Check.checkArmsAt q rows Δ C Γ Φ R p path' arms sa b ε g = true →
+    ReflectValue.Safe S (st, sr.erase) →
+    Check.checkArmsAt q rows Δ C Γ Φ R p path' arms (sr.shiftV 1 0) b ε g = true →
     arms.reflectCases? B E path st sr excl g = some o → ReflectTypedResult S b o
 
 /-- 本体の写しの相互再帰の、式の列の言明: 列の各式が式の言明を持つ（各式の言明は、その式の断片の条件と検査の成功を
 前提に持つので、`String.matches` のパターンの位置のように通常の断片の判定を省いた式にも条件を課さない）。 -/
 def Exprs.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (es : Exprs) : Prop :=
   ∀ e ∈ es.reflectList, e.ReflectTyped S B Renv
+
+/-- パイプの右辺の子の言明: 右辺が呼出し・構成子の呼出しなら、その引数の列の言明。パイプの検査（`E_PipeCallDirect`・
+`E_PipeConCall`）と写しは右辺を一つの呼出しの式として扱わず、左辺と右辺の引数の列を直に検査し写すので、右辺の式の言明
+からは引数の列の言明を取り出せない。相互再帰の組み上げでは、式の帰納法の結論を `Expr.ReflectTypedWithPipe`（式の言明と
+この言明の組）にする。呼出し・構成子の呼出しの場合は、引数の列の帰納法の仮定がそのままこの言明になる。 -/
+def Expr.ReflectPipeChildren (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) : Expr → Prop
+  | .call _ _ _ es => es.ReflectTyped S B Renv
+  | .conCall _ _ es => es.ReflectTyped S B Renv
+  | _ => True
+
+/-- 式の帰納法の結論: 式の言明と、パイプの右辺の子の言明。 -/
+def Expr.ReflectTypedWithPipe (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (e : Expr) : Prop :=
+  e.ReflectTyped S B Renv ∧ e.ReflectPipeChildren S B Renv
+
+theorem Expr.ReflectTypedWithPipe.call {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {es : Exprs}
+    (h : (Expr.call f labels positions es).ReflectTyped S B Renv) (hs : es.ReflectTyped S B Renv) :
+    (Expr.call f labels positions es).ReflectTypedWithPipe S B Renv := ⟨h, hs⟩
+
+theorem Expr.ReflectTypedWithPipe.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {es : Exprs} (h : (Expr.conCall c ts es).ReflectTyped S B Renv) (hs : es.ReflectTyped S B Renv) :
+    (Expr.conCall c ts es).ReflectTypedWithPipe S B Renv := ⟨h, hs⟩
+
+/-- 呼出し・構成子の呼出しでない式では、式の言明だけで帰納法の結論になる。 -/
+theorem Expr.ReflectTypedWithPipe.of_typed {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (h : e.ReflectTyped S B Renv) (hc : ∀ f labels positions es, e ≠ .call f labels positions es)
+    (hk : ∀ c ts es, e ≠ .conCall c ts es) : e.ReflectTypedWithPipe S B Renv := by
+  refine ⟨h, ?_⟩
+  cases e
+  all_goals first
+    | trivial
+    | (exact absurd rfl (hc _ _ _ _))
+    | (exact absurd rfl (hk _ _ _))
+
+/-- パターンの束縛の型の位置の対応の言明: 写しが照合する型 `reflected` で束縛の列 `bs` を作り、型付けが同じ型を値の
+名前空間で `k` だけずらした型（`matchE` の腕では `k = 1`、`bindPat`・`lastPat` では `k = 0`）で束縛の型の列 `δ` を作れば、
+二つは位置ごとに同じ sort の位置を持つ。同じ欄の位置を二度書いた record のパターンでは、型付け（`Pattern.toCore` は
+位置ごとに最初のパターンを採る）と写し（書いた全てのパターンの束縛を作る）で束縛の数が違うので、この言明は成り立た
+ない。 -/
+def Pattern.ReflectBindSlots (q : Check.Input) (B : ReflectBodyEnv) (pat : Pattern) : Prop :=
+  ∀ (k : Nat) (reflected : Ty) (st : Option Term) (δ : List Ty) (pr : Pred) (bs : List (Option Term × Ty)),
+    ReflectPatternDeclsAgree q B → q.formation.Sound q.D.core → reflected.Support (· ∈ q.formation.atoms) →
+    CheckPatterns.surfacePatTy q.formation q.D pat (reflected.shiftV k 0) = some δ →
+    pat.reflectMatch? B st reflected = some (pr, bs) →
+    δ.map Ty.reflectSlot = bs.map fun x => x.2.reflectSlot
+
+theorem Pattern.reflectBindSlots_wild (q : Check.Input) (B : ReflectBodyEnv) : Pattern.ReflectBindSlots q B .wild := by
+  intro k reflected st δ pr bs _ _ _ hδ hr
+  rw [CheckPatterns.surfacePatTy_wild] at hδ
+  cases hδ
+  simp only [Pattern.reflectMatch?, Option.some.injEq, Prod.mk.injEq] at hr
+  obtain ⟨_, rfl⟩ := hr
+  rfl
+
+theorem Pattern.reflectBindSlots_var (q : Check.Input) (B : ReflectBodyEnv) : Pattern.ReflectBindSlots q B .var := by
+  intro k reflected st δ pr bs _ _ _ hδ hr
+  rw [CheckPatterns.surfacePatTy_var] at hδ
+  cases hδ
+  simp only [Pattern.reflectMatch?, Option.some.injEq, Prod.mk.injEq] at hr
+  obtain ⟨_, rfl⟩ := hr
+  simp [Ty.reflectSlot_normWith, Ty.reflectSlot_shiftV]
+
+/-- パターンの言明から、束縛を積んだ後の見える局所の対応を得る。 -/
+theorem ReflectVisibleLocalsAgree.pushAll_of_bindSlots {q : Check.Input} {B : ReflectBodyEnv} {pat : Pattern}
+    {Γ : Ctx} {E : ReflectTermEnv} (h : ReflectVisibleLocalsAgree Γ E.locals) (hp : Pattern.ReflectBindSlots q B pat)
+    {k : Nat} {reflected : Ty} {st : Option Term} {δ : List Ty} {pr : Pred} {bs : List (Option Term × Ty)}
+    (hD : ReflectPatternDeclsAgree q B) (hq : q.formation.Sound q.D.core)
+    (hs : reflected.Support (· ∈ q.formation.atoms))
+    (hδ : CheckPatterns.surfacePatTy q.formation q.D pat (reflected.shiftV k 0) = some δ)
+    (hr : pat.reflectMatch? B st reflected = some (pr, bs)) :
+    ReflectVisibleLocalsAgree (bindParams Γ δ) (E.pushAll bs).locals :=
+  h.pushAll (hp k reflected st δ pr bs hD hq hs hδ hr)
 
 /-! ### 案内の層 -/
 
@@ -439,11 +579,11 @@ theorem Expr.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {
     rcases hr with rfl | rfl | rfl
     · obtain ⟨hc', hs⟩ := Check.checkExprAt_refine_slot hsup.ty hgs.1 hc
       have ih := Expr.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) ε o hD hV hE hok
-        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2⟩ hes hpath hc' ho'
+        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken (SlotCompatible.of_eq hs)⟩
     · obtain ⟨hc', hs⟩ := Check.checkExprAt_sub_compatible hsup.ty hgs.1 hc
       have ih := Expr.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
-        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2⟩ hes hpath hc' ho'
+        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken hs⟩
     · rw [Check.checkExprAt.eq_def] at hc
       simp at hc
@@ -484,7 +624,7 @@ theorem Block.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} 
       simp at hc
     · obtain ⟨hc', hs⟩ := Check.checkBlockAt_sub_compatible hsup.ty hgs.1 hc
       have ih := Block.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
-        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2⟩ hes hpath hc' ho'
+        ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken hs⟩
 termination_by sizeOf g
 decreasing_by
@@ -553,7 +693,7 @@ theorem Expr.ReflectTyped.paren {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
       simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path ge o hD hV hE (by simpa only [Expr.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
 
 /-- 式のブロック: 子のブロックの言明を、`E_Block` の節点の子の案内と同じ文脈・位置・型で当てる。 -/
 theorem Expr.ReflectTyped.block {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
@@ -577,7 +717,7 @@ theorem Expr.ReflectTyped.block {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
       simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path gb o hD hV hE (by simpa only [Expr.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
 
 /-- ブロックの最後の式: 子の式の言明を、`B_Last` の節点の子の案内と同じ文脈・位置・型で当てる。 -/
 theorem Block.ReflectTyped.last {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
@@ -601,7 +741,7 @@ theorem Block.ReflectTyped.last {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
       simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path ge o hD hV hE (by simpa only [Block.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
 
 /-- 末尾の `return`: 断片の条件は末尾の位置でだけ `return` を許すので、検査の位置は `.tail` であり、案内は
 `E_ReturnTail`（`E_ReturnOther` は `.other` の位置を求めるので通らない）。子は関数の結果の型 `r` で末尾の位置で検査
@@ -637,7 +777,7 @@ theorem Expr.ReflectTyped.returnE {S : List SortSlot} {B : ReflectBodyEnv} {Renv
           have hra := (CheckCompare.rawTyEq_spec (hsup.ret r rfl) hsup.ty).mp hc.1
           subst hra
           exact ih q rows Δ C Γ Φ (some r) .tail (child path' 0) r ε E path ge o hD hV hE (by simpa using hokx)
-            ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2⟩ hes.2 hpath hc.2 hx
+            ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes.2 hpath hc.2 hx
       · rw [Check.checkExprAt.eq_def] at hc
         simp only [Bool.and_eq_true] at hc
         obtain ⟨_, hc⟩ := hc
@@ -697,8 +837,8 @@ theorem Expr.ReflectTyped.constE {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
       subst hta'
       have hs := guideSupport_single hsup.guide
       exact ih (q.forConstant path') rows [] C (Γ.map fun _ => none) [] R .other (child path' 0) t Eff.empty E path gb o'
-        ⟨hD.sigs, hD.cons, hD.bodyCons⟩ hV.hide hE (by simpa [Expr.reflectOk] using hok)
-        ⟨CheckFormation.ctxSupport_hide _ Γ, hsup.ret, hsup.ty, hs.2⟩ hes.2 hpath hcb ho'
+        (hD.forConstant path') hV.hide hE (by simpa [Expr.reflectOk] using hok)
+        ⟨CheckFormation.ctxSupport_hide _ Γ, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes.2 hpath hcb ho'
 
 theorem Check.Guide.reflectPeel_sizeOf (g : Guide) : sizeOf g.reflectPeel ≤ sizeOf g := by
   rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr, hg, he⟩
@@ -821,15 +961,15 @@ theorem Block.ReflectTyped.bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
         exact ⟨h0.1, h0.2.1, h0.2.2.1⟩
       have hte : ReflectTypedResult S t oe :=
         ihe q rows Δ C Γ Φ R .other (child path' 0) t ε E path ge oe hD hV hE (by simpa using hok'.1)
-          ⟨hsup.ctx, hsup.ret, hes.1, hs.2.1⟩ hes.2.1 hpath hce hoe
+          ⟨hsup.ctx, hsup.ret, hes.1, hs.2.1, hsup.input⟩ hes.2.1 hpath hce hoe
       have hrest : ∀ c ∈ oe.cases, ∀ o', rest.reflectCases? B (E.push c.2.1 t) (reflectPathWith path c.1) gr = some o' →
           ReflectTypedResult S (a.shiftV 1 0) o' := by
         intro c hc' o' ho'
         exact ihr q rows (localExtend 1 Δ) C (Γ.extend t) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) p (child path' 1)
           (a.shiftV 1 0) (ε.shiftV 1 0) (E.push c.2.1 t) (reflectPathWith path c.1) gr o'
-          ⟨hD.sigs, hD.cons, hD.bodyCons⟩ (hV.push c.2.1 t) (hE.push_cases_compatible hte.1 hte.2 c hc') hok'.2
+          (hD.push c.2.1 t) (hV.push c.2.1 t) (hE.push_cases_compatible hte.1 hte.2 c hc') hok'.2
           ⟨CheckFormation.CtxSupport.extend hsup.ctx hes.1, CheckSupportForReflection.ret_shift hsup.ret 1 0,
-            (Ty.support_shiftV_iff _ _ _ _).mpr hsup.ty, hs.2.2⟩ hes.2.2
+            (Ty.support_shiftV_iff _ _ _ _).mpr hsup.ty, hs.2.2, hsup.input⟩ hes.2.2
           (reflectPathWith_safe hpath (hte.1.1 c hc').1) hcr ho'
       have hmem : ∀ x ∈ rs, ∃ c ∈ oe.cases, ∃ o', rest.reflectCases? B (E.push c.2.1 t) (reflectPathWith path c.1) gr = some o' ∧
           x = (reflectLive (o'.cases.map (ReflectSlotCase.guarded c.1)), o'.obligations) := by
@@ -906,14 +1046,14 @@ theorem Expr.ReflectTyped.ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
         exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1⟩
       have htc : ReflectTypedResult S (hh.ty 0) oc :=
         ihc q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gc oc hD hV hE (by simpa using hok'.1)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1⟩ hes.1 hpath hcc hoc
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1, hsup.input⟩ hes.1 hpath hcc hoc
       have hpcs : Pred.TypeArgsSafe S pc := reflectCasesPred?_safe htc.1.1 hpc
       have hty : ReflectTypedResult S a oy :=
         ihy q rows Δ C Γ (hh.factsAt 0) R p (child path' 1) a ε E (reflectPathWith path pc) gy oy hD hV hE hok'.2.1
-          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2.1⟩ hes.2.1 (reflectPathWith_safe hpath hpcs) hcy hoy
+          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2.1, hsup.input⟩ hes.2.1 (reflectPathWith_safe hpath hpcs) hcy hoy
       have htn : ReflectTypedResult S a on :=
         ihn q rows Δ C Γ (hh.factsAt 1) R p (child path' 2) a ε E (reflectPathWith path (reflectNot pc)) gn on hD hV hE
-          hok'.2.2 ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2.2⟩ hes.2.2
+          hok'.2.2 ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2.2, hsup.input⟩ hes.2.2
           (reflectPathWith_safe hpath (reflectNot_typeArgsSafe hpcs)) hcn hon
       refine ⟨⟨?_, ?_⟩, ?_⟩
       · intro c' hc'
@@ -1086,10 +1226,10 @@ theorem Block.ReflectTyped.discard {S : List SortSlot} {B : ReflectBodyEnv} {Ren
         exact ⟨h0.1, h0.2.1, h0.2.2.1⟩
       have hte : ReflectTypedResult S (hh.ty 0) oe :=
         ihe q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path ge oe hD hV hE (by simpa using hok'.1)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1⟩ hes.1 hpath hc.2.1 hoe
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1, hsup.input⟩ hes.1 hpath hc.2.1 hoe
       have htr : ReflectTypedResult S a or :=
         ihr q rows Δ C Γ Φ R p (child path' 1) a ε E path gr or hD hV hE hok'.2
-          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2⟩ hes.2 hpath hc.2.2.1 hor
+          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2, hsup.input⟩ hes.2 hpath hc.2.2.1 hor
       refine ⟨⟨htr.1.1, ?_⟩, htr.2⟩
       intro ob hob
       rcases List.mem_append.mp hob with hob | hob
@@ -1126,9 +1266,509 @@ theorem Expr.ReflectTyped.not {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
       subst hta
       have htx : ReflectTypedResult S (hh.ty 0) ox :=
         ih q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gx ox hD hV hE (by simpa [Expr.reflectOk] using hok)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2⟩ hes hpath hc.2.2.1 hox
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2.2.1 hox
       exact ⟨⟨reflectPredCases_safe True.intro (reflectNot_typeArgsSafe (reflectCasesPred?_safe htx.1.1 hpx)),
         htx.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
+
+/-! ### 真偽値の文字、短絡の演算、値を捨てる最後の文 -/
+
+/-- 真偽値の文字の検査の位置: 文字を型 `a` で検査に通せば、真偽値の位置から `a` の位置へ一方向の対応がある（`E_Literal`
+の節点は文字の型と検査の型の等しさを確かめ、包摂の層は一方向に、篩の導入の層は位置を変えずに移す）。短絡の演算の三つの
+子の形で、結果の型 `a` で検査する `false`・`true` の文字から結果の位置を得るのに使う。 -/
+theorem Check.checkExprAt_boolLit_slot {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {b : Bool} (g : Guide) (a : Ty)
+    (ε : Eff) (ha : a.Support (· ∈ q.formation.atoms)) (hg : g.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.literal (.boolean b)) a ε g = true) :
+    SlotCompatible (ErasedTy.sort .boolean).reflectSlot a.reflectSlot := by
+  rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr, hgeq, he⟩
+  · cases g with
+    | unknown => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+    | failure _ => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+    | node r hh cs =>
+      rw [Check.checkExprAt.eq_def] at hc
+      simp only [Bool.and_eq_true] at hc
+      obtain ⟨_, hc⟩ := hc
+      cases r
+      all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+      case E_Literal =>
+        match cs with
+        | [] =>
+          simp only [Bool.and_eq_true, Check.resultEq] at hc
+          have hta := (CheckCompare.rawTyEq_spec (show (Ty.base .boolean).Support (· ∈ q.formation.atoms) from trivial)
+            ha).mp hc.2.1
+          subst hta
+          exact SlotCompatible.of_eq (by simp [Ty.reflectSlot, Ty.sortSlot, Ty.sort?, ErasedTy.reflectSlot])
+        | _ :: _ => simp at hc
+      all_goals
+        match cs with
+        | [g'] =>
+          exfalso
+          simp only [Check.Guide.reflectPeel] at he
+          have h1 := Check.Guide.reflectPeel_sizeOf g'
+          rw [he] at h1
+          simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+          omega
+        | [] => simp at hc
+        | _ :: _ :: _ => simp at hc
+  · have hgs : h.Support q.formation.atoms ∧ g'.Support q.formation.atoms := by
+      rw [hgeq] at hg
+      exact guideSupport_single hg
+    rw [hgeq] at hc
+    rcases hr with rfl | rfl | rfl
+    · obtain ⟨hc', hs⟩ := Check.checkExprAt_refine_slot ha hgs.1 hc
+      have ih := Check.checkExprAt_boolLit_slot g' (h.ty 0) ε (hgs.1.ty 0) hgs.2 hc'
+      rw [← hs]
+      exact ih
+    · obtain ⟨hc', hs⟩ := Check.checkExprAt_sub_compatible ha hgs.1 hc
+      have ih := Check.checkExprAt_boolLit_slot g' (h.ty 0) (h.eff 0) (hgs.1.ty 0) hgs.2 hc'
+      exact ih.trans hs
+    · rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+termination_by sizeOf g
+decreasing_by
+  all_goals simp_wf
+  all_goals subst hgeq
+  all_goals (try simp)
+  all_goals (try omega)
+
+theorem Expr.reflectReadsPeeled_and (B : ReflectBodyEnv) (l r : Expr) : Expr.ReflectReadsPeeled B (.and l r) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+theorem Expr.reflectReadsPeeled_or (B : ReflectBodyEnv) (l r : Expr) : Expr.ReflectReadsPeeled B (.or l r) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+private theorem orElse_children {g : Guide} {rule : Rule} {gs : List Guide}
+    (h : ((g.reflectChildren [rule] 2).orElse fun _ => g.reflectChildren [rule] 3) = some gs) :
+    g.reflectChildren [rule] 2 = some gs ∨ g.reflectChildren [rule] 3 = some gs := by
+  cases h2 : g.reflectChildren [rule] 2 with
+  | some gs2 => left; rw [h2] at h; exact h
+  | none => right; rw [h2] at h; exact h
+
+/-- 短絡の演算の結果の安全と位置: 二つの子の写しの結果が安全で、その述語から作った真偽値の場合が結果なら、結果は安全で、
+真偽値の位置から検査の型の位置へ一方向の対応があれば、検査の型への位置の対応を持つ。 -/
+private theorem shortCircuit_result {S : List SortSlot} {a : Ty} {ol or' : ReflectSlotOut} {P : Pred}
+    (hl : ReflectSlotOut.Safe S ol) (hr : ReflectSlotOut.Safe S or') (hP : Pred.TypeArgsSafe S P)
+    (hslot : SlotCompatible (ErasedTy.sort .boolean).reflectSlot a.reflectSlot) :
+    ReflectTypedResult S a { cases := reflectPredCases .truth P, obligations := ol.obligations ++ or'.obligations } := by
+  refine ⟨⟨reflectPredCases_safe True.intro hP, ?_⟩, ?_⟩
+  · intro ob hob
+    rcases List.mem_append.mp hob with hob | hob
+    · exact hl.2 ob hob
+    · exact hr.2 ob hob
+  · intro c hc
+    rw [reflectPredCases_type c hc, ErasedTy.reflectSlot_erase]
+    exact hslot
+
+/-- 短絡の `and`: 左辺を案内の型 `h.ty 0` で当て、右辺を左辺の述語を足した経路と、型付けが右辺を検査する事実・位置で
+当てる。二つの子の案内では検査の型は真偽値であり、三つの子の案内（条件の位置の篩付き）では右辺を検査の型 `a` で当て、
+結果の位置は、検査の型 `a` で検査する `false` の文字から得る（`Check.checkExprAt_boolLit_slot`）。 -/
+theorem Expr.ReflectTyped.and {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l r : Expr}
+    (ihl : l.ReflectTyped S B Renv) (ihr : r.ReflectTyped S B Renv) : (Expr.and l r).ReflectTyped S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_and B l r) ?_ g a ε
+  intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
+  have hok' : l.reflectOk Renv false = true ∧ r.reflectOk Renv (decide (p = .tail)) = true := by
+    simpa only [Expr.reflectOk, Bool.and_eq_true] using hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pl, hpl, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨or', hor, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pr, hpr, rfl⟩ := Option.map_eq_some_iff.mp ho
+  have hgs2 := orElse_children hgs
+  have hnode : g = .unknown ∨ ∃ hh, g = .node .E_And hh gs ∧ (gs.length = 2 ∨ gs.length = 3) := by
+    rcases hgs2 with hgs2 | hgs2
+    · rcases Check.Guide.reflectChildren_eq_some hgs2 with hu | ⟨r', hh, hr, hn, hl⟩
+      · exact Or.inl (hp ▸ hu)
+      · simp only [List.mem_singleton] at hr
+        subst hr
+        exact Or.inr ⟨hh, hp ▸ hn, Or.inl hl⟩
+    · rcases Check.Guide.reflectChildren_eq_some hgs2 with hu | ⟨r', hh, hr, hn, hl⟩
+      · exact Or.inl (hp ▸ hu)
+      · simp only [List.mem_singleton] at hr
+        subst hr
+        exact Or.inr ⟨hh, hp ▸ hn, Or.inr hl⟩
+  rcases hnode with rfl | ⟨hh, rfl, hl⟩
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · have hsg := hsup.guide
+    simp only [Check.Guide.Support] at hsg
+    rcases hl with hl | hl
+    · match gs, hl with
+      | [gl, gr], _ =>
+        simp only [Check.GuidesSupport] at hsg
+        rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+        subst hta
+        have htl : ReflectTypedResult S (hh.ty 0) ol :=
+          ihl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hok'.1)
+            ⟨hsup.ctx, hsup.ret, hsg.1.ty 0, hsg.2.1, hsup.input⟩ hes.1 hpath hc.2.2.1 hol
+        have hpls : Pred.TypeArgsSafe S pl := reflectCasesPred?_safe htl.1.1 hpl
+        have htr : ReflectTypedResult S (.base .boolean) or' :=
+          ihr q rows Δ C Γ (hh.factsAt 0) R p (child path' 1) (.base .boolean) ε E (reflectPathWith path pl) gr or'
+            hD hV hE hok'.2 ⟨hsup.ctx, hsup.ret, trivial, hsg.2.2.1, hsup.input⟩ hes.2 (reflectPathWith_safe hpath hpls)
+            hc.2.2.2.2.2.2.1 hor
+        have hprs : Pred.TypeArgsSafe S pr := reflectCasesPred?_safe htr.1.1 hpr
+        exact shortCircuit_result htl.1 htr.1 ⟨hpls, hprs⟩ (SlotCompatible.of_eq (by simp [Ty.reflectSlot, Ty.sortSlot, Ty.sort?, ErasedTy.reflectSlot]))
+    · match gs, hl with
+      | [gl, gr, gf], _ =>
+        simp only [Check.GuidesSupport] at hsg
+        rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        have htl : ReflectTypedResult S (hh.ty 0) ol :=
+          ihl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hok'.1)
+            ⟨hsup.ctx, hsup.ret, hsg.1.ty 0, hsg.2.1, hsup.input⟩ hes.1 hpath hc.2.1 hol
+        have hpls : Pred.TypeArgsSafe S pl := reflectCasesPred?_safe htl.1.1 hpl
+        have htr : ReflectTypedResult S a or' :=
+          ihr q rows Δ C Γ (hh.factsAt 0) R p (child path' 1) a ε E (reflectPathWith path pl) gr or'
+            hD hV hE hok'.2 ⟨hsup.ctx, hsup.ret, hsup.ty, hsg.2.2.1, hsup.input⟩ hes.2 (reflectPathWith_safe hpath hpls)
+            hc.2.2.2.2.2.1 hor
+        have hprs : Pred.TypeArgsSafe S pr := reflectCasesPred?_safe htr.1.1 hpr
+        exact shortCircuit_result htl.1 htr.1 ⟨hpls, hprs⟩
+          (Check.checkExprAt_boolLit_slot gf a ε hsup.ty hsg.2.2.2.1 hc.2.2.2.2.2.2.1)
+
+/-- 短絡の `or`: `and` と同じ形で、右辺は左辺の述語の否定を足した経路で当て、三つの子の案内の結果の位置は `true` の
+文字から得る。 -/
+theorem Expr.ReflectTyped.or {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l r : Expr}
+    (ihl : l.ReflectTyped S B Renv) (ihr : r.ReflectTyped S B Renv) : (Expr.or l r).ReflectTyped S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_or B l r) ?_ g a ε
+  intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
+  have hok' : l.reflectOk Renv false = true ∧ r.reflectOk Renv (decide (p = .tail)) = true := by
+    simpa only [Expr.reflectOk, Bool.and_eq_true] using hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pl, hpl, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨or', hor, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pr, hpr, rfl⟩ := Option.map_eq_some_iff.mp ho
+  have hgs2 := orElse_children hgs
+  have hnode : g = .unknown ∨ ∃ hh, g = .node .E_Or hh gs ∧ (gs.length = 2 ∨ gs.length = 3) := by
+    rcases hgs2 with hgs2 | hgs2
+    · rcases Check.Guide.reflectChildren_eq_some hgs2 with hu | ⟨r', hh, hr, hn, hl⟩
+      · exact Or.inl (hp ▸ hu)
+      · simp only [List.mem_singleton] at hr
+        subst hr
+        exact Or.inr ⟨hh, hp ▸ hn, Or.inl hl⟩
+    · rcases Check.Guide.reflectChildren_eq_some hgs2 with hu | ⟨r', hh, hr, hn, hl⟩
+      · exact Or.inl (hp ▸ hu)
+      · simp only [List.mem_singleton] at hr
+        subst hr
+        exact Or.inr ⟨hh, hp ▸ hn, Or.inr hl⟩
+  rcases hnode with rfl | ⟨hh, rfl, hl⟩
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · have hsg := hsup.guide
+    simp only [Check.Guide.Support] at hsg
+    rcases hl with hl | hl
+    · match gs, hl with
+      | [gl, gr], _ =>
+        simp only [Check.GuidesSupport] at hsg
+        rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+        subst hta
+        have htl : ReflectTypedResult S (hh.ty 0) ol :=
+          ihl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hok'.1)
+            ⟨hsup.ctx, hsup.ret, hsg.1.ty 0, hsg.2.1, hsup.input⟩ hes.1 hpath hc.2.2.1 hol
+        have hpls : Pred.TypeArgsSafe S pl := reflectCasesPred?_safe htl.1.1 hpl
+        have htr : ReflectTypedResult S (.base .boolean) or' :=
+          ihr q rows Δ C Γ (hh.factsAt 0) R p (child path' 1) (.base .boolean) ε E (reflectPathWith path (reflectNot pl))
+            gr or' hD hV hE hok'.2 ⟨hsup.ctx, hsup.ret, trivial, hsg.2.2.1, hsup.input⟩ hes.2
+            (reflectPathWith_safe hpath (reflectNot_typeArgsSafe hpls)) hc.2.2.2.2.2.2.1 hor
+        have hprs : Pred.TypeArgsSafe S pr := reflectCasesPred?_safe htr.1.1 hpr
+        exact shortCircuit_result htl.1 htr.1 ⟨hpls, hprs⟩ (SlotCompatible.of_eq (by simp [Ty.reflectSlot, Ty.sortSlot, Ty.sort?, ErasedTy.reflectSlot]))
+    · match gs, hl with
+      | [gl, gr, gt], _ =>
+        simp only [Check.GuidesSupport] at hsg
+        rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        have htl : ReflectTypedResult S (hh.ty 0) ol :=
+          ihl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hok'.1)
+            ⟨hsup.ctx, hsup.ret, hsg.1.ty 0, hsg.2.1, hsup.input⟩ hes.1 hpath hc.2.1 hol
+        have hpls : Pred.TypeArgsSafe S pl := reflectCasesPred?_safe htl.1.1 hpl
+        have htr : ReflectTypedResult S a or' :=
+          ihr q rows Δ C Γ (hh.factsAt 0) R p (child path' 1) a ε E (reflectPathWith path (reflectNot pl)) gr or'
+            hD hV hE hok'.2 ⟨hsup.ctx, hsup.ret, hsup.ty, hsg.2.2.1, hsup.input⟩ hes.2
+            (reflectPathWith_safe hpath (reflectNot_typeArgsSafe hpls)) hc.2.2.2.2.2.1 hor
+        have hprs : Pred.TypeArgsSafe S pr := reflectCasesPred?_safe htr.1.1 hpr
+        exact shortCircuit_result htl.1 htr.1 ⟨hpls, hprs⟩
+          (Check.checkExprAt_boolLit_slot gt a ε hsup.ty hsg.2.2.2.1 hc.2.2.2.2.2.2.1)
+
+theorem Block.reflectReadsPeeled_lastBind (B : ReflectBodyEnv) (k : BindKind) (t : Ty) (e : Expr) :
+    Block.ReflectReadsPeeled B (.lastBind k t e) := by
+  intro E path g
+  simp only [Block.reflectCases?, Check.Guide.reflectChildren_peel]
+
+theorem Block.reflectReadsPeeled_lastDiscard (B : ReflectBodyEnv) (e : Expr) :
+    Block.ReflectReadsPeeled B (.lastDiscard e) := by
+  intro E path g
+  simp only [Block.reflectCases?, Check.Guide.reflectChildren_peel]
+
+/-- 束縛で終わるブロック: 束縛する式を注釈の型 `t` で当てる。結果は unit の値の場合で、guard は束縛する式の場合の guard、
+検査（`B_LastBind`）は検査の型が unit であることを確かめる。 -/
+theorem Block.ReflectTyped.lastBind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {t : Ty} {e : Expr} (ih : e.ReflectTyped S B Renv) : (Block.lastBind k t e).ReflectTyped S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_lastBind B k t e) ?_ g a ε
+  intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
+  have hslot := Block.reflectCases?_lastBind_atSlot ho
+  unfold Block.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨oe, hoe, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkBlockAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr
+    subst hr
+    match gs, hl with
+    | [ge], _ =>
+      rw [Check.checkBlockAt.eq_def] at hc
+      simp only [Bool.and_eq_true] at hc
+      have hs := guideSupport_single hsup.guide
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      subst hta
+      have hte : ReflectTypedResult S t oe :=
+        ih q rows Δ C Γ Φ R .other (child path' 0) t ε E path ge oe hD hV hE (by simpa [Block.reflectOk] using hok)
+          ⟨hsup.ctx, hsup.ret, hes.1, hs.2, hsup.input⟩ hes.2 hpath hc.2.2 hoe
+      refine ⟨⟨?_, hte.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
+      intro c hc'
+      obtain ⟨⟨g0, t0, a0⟩, hc0, rfl⟩ := List.mem_map.mp hc'
+      exact ⟨(hte.1.1 _ hc0).1, True.intro, rfl⟩
+
+/-- 値を捨てて終わるブロック: 捨てる式を案内の型 `h.ty 0` で当てる。結果は unit の値の場合である。 -/
+theorem Block.ReflectTyped.lastDiscard {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTyped S B Renv) : (Block.lastDiscard e).ReflectTyped S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_lastDiscard B e) ?_ g a ε
+  intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
+  have hslot := Block.reflectCases?_lastDiscard_atSlot ho
+  unfold Block.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨oe, hoe, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkBlockAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr
+    subst hr
+    match gs, hl with
+    | [ge], _ =>
+      rw [Check.checkBlockAt.eq_def] at hc
+      simp only [Bool.and_eq_true] at hc
+      have hs := guideSupport_single hsup.guide
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      subst hta
+      have hte : ReflectTypedResult S (hh.ty 0) oe :=
+        ih q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path ge oe hD hV hE (by simpa [Block.reflectOk] using hok)
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2.2 hoe
+      refine ⟨⟨?_, hte.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
+      intro c hc'
+      obtain ⟨⟨g0, t0, a0⟩, hc0, rfl⟩ := List.mem_map.mp hc'
+      exact ⟨(hte.1.1 _ hc0).1, True.intro, rfl⟩
+
+/-! ## 判定の関数と欄の参照の出所 -/
+
+/-- 材料から作る入力（`Materials.input`）の関数の宣言は、材料のプログラムの関数の検索（`Program.lookupFun`。通常の
+定義、欄の参照、構成子の判定の順）が見つけた宣言である（信頼する宣言は空欄だけを補う）。 -/
+theorem CheckTables.Materials.input_lookup (m : CheckTables.Materials) (base : Check.Input) :
+    ∀ g x, m.program.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → (m.input base).D.funs g = some x := by
+  intro g x h
+  show ((m.program.declarations.funs g).or _) = _
+  have h1 : m.program.declarations.funs g = some x := h
+  rw [h1]
+  rfl
+
+/-- 型付けの入力の宣言の表が、プログラムの構成子の表と関数の検索の結果を持ち、record の宣言の欄が構成子の宣言の欄と
+篩を消した型として等しければ、本体の写しの環境（`p.reflectBodyEnv q.formation`・`p.reflectTermEnv d`）と断片の判定の
+環境（`ReflectEnv.ofProgramWithWidening p`）は、入力と対応する。判定の関数と欄の参照の出所は、写しの環境が関数の検索と
+同じ優先順（通常の定義、欄の参照、構成子の判定）で引くことから得る。欄の型の仮定 `hfields` は、プログラムの検査の成功
+からは導けない（`ReflectPatternDeclsAgree` の説明）。 -/
+theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : ReflectUniverse} {f : FunName} {d : Def}
+    (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hfields : ∀ c cd, p.cons c = some cd → (p.conFieldTys c).map Ty.erase = cd.args.map Ty.erase) :
+    ReflectInputsAgree q (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
+      (ReflectEnv.ofProgramWithWidening p) := by
+  have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
+    intro g d' hd
+    exact hlook g _ (by unfold Program.lookupFun; rw [hd])
+  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_⟩
+  · intro c cd hc
+    rw [hcons] at hc
+    exact hfields c cd hc
+  · intro g c ht hb
+    have ht' : p.isReflectTester g = true := ht
+    have hb' : (match p.defs g with
+        | some _ => none
+        | none => match p.accessors g with
+          | some _ => none
+          | none => p.testers g) = some c := hb
+    cases hd : p.defs g with
+    | some _ => rw [hd] at hb'; cases hb'
+    | none =>
+      cases ha : p.accessors g with
+      | some _ => rw [hd, ha] at hb'; cases hb'
+      | none =>
+        rw [hd, ha] at hb'
+        simp only at hb'
+        unfold Program.isReflectTester Program.reflectFunKind Program.lookupFun at ht'
+        rw [hd, ha, hb'] at ht'
+        cases hc : p.cons c with
+        | none => simp [hc] at ht'
+        | some cd =>
+          refine ⟨?_, cd, by rw [hcons]; exact hc, hlook g _ ?_⟩
+          · show p.reflectCallSig g = none
+            unfold Program.reflectCallSig
+            rw [hd]
+          · unfold Program.lookupFun
+            simp [hd, ha, hb', hc]
+  · intro g r dn n a hacc
+    have h' : p.reflectAccessorOf g = some (r, dn, n, a) := hacc
+    unfold Program.reflectAccessorOf at h'
+    cases hd : p.defs g with
+    | some _ => rw [hd] at h'; cases h'
+    | none =>
+      cases ha : p.accessors g with
+      | none => rw [hd, ha] at h'; cases h'
+      | some ck =>
+        obtain ⟨c, k⟩ := ck
+        rw [hd, ha] at h'
+        simp only at h'
+        obtain ⟨cd, hc, h'⟩ := Option.bind_eq_some_iff.mp h'
+        obtain ⟨a', ha', he⟩ := Option.map_eq_some_iff.mp h'
+        simp only [Prod.mk.injEq] at he
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := he
+        refine ⟨?_, ?_, c, cd, k, accessorConstructors p.dataConstructors cd k, by rw [hcons]; exact hc,
+          hlook g _ ?_, ha', rfl, rfl, rfl⟩
+        · show p.reflectCallSig g = none
+          unfold Program.reflectCallSig
+          rw [hd]
+        · simp only [Program.reflectBodyEnv, hd, ha]
+        · unfold Program.lookupFun
+          simp [hd, ha, hc]
+
+/-! ## 支持の出所
+
+検査の支持（`CheckSupportForReflection`）の文脈・結果の型・検査の型は、既存の健全性の定理が前提とする定義の支持
+（`CheckDeclarations.DefSupport` の `signature`）から依存列の末尾まで進めて得る。注釈の支持（`Check.BlockSupport`）は
+同じ `DefSupport` の `body` である（型付けの検査の成功からは得ない。末尾の `return` の注釈は検査に使われない）。
+案内の支持は、案内の有限化（`CheckFinite.guide`）から得る。 -/
+
+theorem reflectClosedGuide_support {q : Check.Input} {rows : List Bool} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {path : List Nat} {body : Block} {a : Ty} {ε : Eff} {g : Guide}
+    (h : reflectClosedGuide q rows C Γ Φ path body a ε = some g) : g.Support q.formation.atoms := by
+  unfold reflectClosedGuide at h
+  split at h
+  · cases h
+    exact CheckFinite.guide_support _ _
+  · cases h
+
+theorem reflectOpenGuide_support {q : Check.Input} {rows : List Bool} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {path : List Nat} {body : Block} {a : Ty} {ε : Eff} {g : Guide}
+    (h : reflectOpenGuide q rows C Γ Φ path body a ε = some g) : g.Support q.formation.atoms := by
+  unfold reflectOpenGuide at h
+  split at h
+  · cases h
+    exact CheckFinite.guide_support _ _
+  · cases h
+
+theorem reflectGuideTel_support
+    {guide : Check.Input → List Bool → TypeCtx → Ctx → List Pred → List Nat → Block → Ty → Eff → Option Guide}
+    {q : Check.Input} {rows : List Bool} {C : TypeCtx} {path : List Nat} {body : Block}
+    (hg : ∀ Γ Φ a ε g, guide q rows C Γ Φ path body a ε = some g → g.Support q.formation.atoms)
+    (t : Tel) (Γ : Ctx) (Φ : List Pred) {g : Guide}
+    (h : reflectGuideTel guide q rows C Γ Φ path t body = some g) : g.Support q.formation.atoms := by
+  rw [reflectGuideTel_end] at h
+  exact hg _ _ _ _ _ h
+
+/-- 定義の本体の案内は、閉じた経路と開いた経路のどちらでも、入力の原子の有限の集まりの上にある（開いた経路の入力は
+範囲の種類だけを替え、原子は同じ）。 -/
+theorem Def.reflectGuide?_support {q : Check.Input} {path : List Nat} {d : Def} {g : Guide}
+    (h : d.reflectGuide? q path = some g) : g.Support q.formation.atoms := by
+  unfold Def.reflectGuide? at h
+  split at h
+  · have h1 := reflectGuideTel_support (fun _ _ _ _ _ hg => reflectClosedGuide_support hg) _ _ _ h
+    exact h1
+  · have h1 := reflectGuideTel_support (fun _ _ _ _ _ hg => reflectOpenGuide_support hg) _ _ _ h
+    exact h1
+
+/-- 実入口の案内は、準備の後の入力の原子の有限の集まりの上にある。 -/
+theorem Program.reflectGuideFor?_support {q : Check.Input} {p : Program} {f : FunName} {g : Guide}
+    (h : p.reflectGuideFor? q f = some g) : g.Support (CheckPreparation.prepare q p).input.formation.atoms := by
+  obtain ⟨_, _, _, _, hg⟩ := Program.reflectGuideFor?_eq h
+  have h1 := Def.reflectGuide?_support hg
+  exact h1
+
+/-- 依存列の末尾の文脈と結果の型の支持: 始めの文脈と依存列が有限の原子の上にあれば、末尾まで進めた文脈と結果の型も
+同じ原子の上にある。 -/
+theorem telBodyEnd_support {s : List Atom} : (t : Tel) → (Γ : Ctx) → (Φ : List Pred) →
+    CheckFormation.CtxSupport s Γ → t.Support (· ∈ s) →
+    CheckFormation.CtxSupport s (telBodyEnd Γ Φ t).1 ∧ (telBodyEnd Γ Φ t).2.2.1.Support (· ∈ s)
+  | .done _ _, _, _, hΓ, ht => ⟨hΓ, ht.1⟩
+  | .param _ a rest, Γ, Φ, hΓ, ht =>
+    telBodyEnd_support rest (Γ.extend a) (Φ.map Pred.lift) (CheckFormation.CtxSupport.extend hΓ ht.1) ht.2
+
+/-- 腕の guard の検査の文脈（継続の型の局所を隠す `hideConts`）でも、見える位置の対応は保たれる。 -/
+theorem ReflectVisibleLocalsAgree.hideConts {Γ : Ctx} {L : List (Option Term × Ty)} (h : ReflectVisibleLocalsAgree Γ L) :
+    ReflectVisibleLocalsAgree (Refinement.hideConts Γ) L := by
+  refine ⟨by simp only [Refinement.hideConts, List.length_map]; exact h.1, fun i a ha => ?_⟩
+  simp only [Refinement.hideConts, List.getElem?_map] at ha
+  cases hg : Γ[i]? with
+  | none => simp [hg] at ha
+  | some o =>
+    rw [hg] at ha
+    cases o with
+    | none => simp at ha
+    | some b =>
+      simp only [Option.map_some, Option.some.injEq] at ha
+      split at ha
+      · cases ha
+      · cases ha
+        exact h.2 i _ hg
+
+/-- 定義の支持と形成の入力の健全性と案内の支持から、本体の検査の位置（依存列の末尾の文脈、関数の結果の型、検査の型も
+同じ）での検査の支持を得る。 -/
+theorem CheckSupportForReflection.of_defSupport {q : Check.Input} {d : Def} {g : Guide}
+    (hd : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core) (hg : g.Support q.formation.atoms) :
+    CheckSupportForReflection q (telBodyEnd [] [] d.toFunDecl.tel).1 (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1)
+      (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 g := by
+  obtain ⟨hc, ht⟩ := telBodyEnd_support d.toFunDecl.tel [] [] (Check.CtxSupport.empty _) hd.signature
+  exact ⟨hc, fun r hr => by cases hr; exact ht, ht, hg, hq⟩
+
+/-- 準備が恒等なとき、閉じた経路で検査する定義について、プログラムの検査の成功と、型付けの入力での定義の支持と形成の
+入力の健全性から、`reflectGuideFor?` の案内で本体の再検査が通り、その案内と再検査の入力・位置で検査の支持の四つの欄
+（文脈・結果の型・検査の型・案内）と入力の健全性が揃い、本体の注釈の支持も得られる。 -/
+theorem Program.reflectGuideFor?_support_of_identity {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧
+      d.ReflectRechecked { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } ([0] ++ [i]) g ∧
+      CheckSupportForReflection
+        (CheckDeclarations.definitionInput { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+        (telBodyEnd [] [] d.toFunDecl.tel).1 (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1)
+        (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 g ∧
+      Check.BlockSupport
+        (CheckDeclarations.definitionInput { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+        d.body := by
+  obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_rechecked_of_identity hid hc hi hd hk hb
+  have hgs : g.Support q.formation.atoms := by
+    have h1 := Program.reflectGuideFor?_support hg
+    rw [hid] at h1
+    exact h1
+  exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, hs.body⟩ hq hgs, hs.body⟩
 
 end Surface
 
