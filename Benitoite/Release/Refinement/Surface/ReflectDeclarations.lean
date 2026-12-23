@@ -532,15 +532,15 @@ def Program.reflectValueFieldTys (p : Program) (c : ConName) : List Ty :=
   | some cd => cd.args
   | none => []
 
-/-- 式を論理の項へ写す環境の宣言の部分（局所の列は空）。幅を広げる変換は、プログラムが同じ名前の定義を持たない幅を
-広げる変換の名前である（呼出しの写し `ReflectTermEnv.funCall?` は、`@reflect` の関数の呼出しと欄の参照の後に試す。断片の
-判定 `ReflectEnv.ofProgramWithWidening` は、さらに欄の参照と判定の関数の名前を除く）。 -/
+/-- 式を論理の項へ写す環境の宣言の部分（局所の列は空）。幅を広げる変換は、断片の判定
+（`ReflectEnv.ofProgramWithWidening`）と同じく、プログラムの関数の検索（通常の定義、欄の参照、構成子の判定。
+`Program.reflectFunKind`）が何も見つけない幅を広げる変換の名前である。 -/
 def Program.reflectTermDecls (p : Program) (locals : List (Option Term × Ty)) : ReflectTermEnv where
   locals := locals
   sigOf := p.reflectCallSig
   conOf c := (p.cons c).map fun cd => (cd.data, cd.ntys, cd.args)
   accessorOf := p.reflectAccessorOf
-  widening f := reflectWideningNames.contains f && (p.defs f).isNone
+  widening f := reflectWideningNames.contains f && (p.reflectFunKind f).isNone
   ctorsOf := p.dataConstructors
 
 /-- 定義 `d` の引数の文脈で、式を論理の項へ写す環境。 -/

@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.Surface.ReflectGuideAgree
 import Benitoite.Release.Refinement.Surface.CheckMaterials
+import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
 
 /-!
 # 本体の写しと型付けの、一方向の位置の対応と相互再帰の言明
@@ -368,9 +369,12 @@ structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop
   fields : ∀ c cd, q.D.cons c = some cd → B.fieldTys c = cd.args
 
 /-- 本体の写しの環境と型付けの入力の対応の全体: 宣言の対応（`ReflectDeclsAgree`）、パターンの宣言の対応、構成子の判定の
-関数と欄の参照の関数の出所。判定の関数は、写しが判定の関数として写す分岐の条件（`B.testerOf f = some c`）から、型付けの
-宣言がその構成子の判定の関数の宣言であることを得る。欄の参照は、写しが欄の参照とする名前の型付けの宣言が、同じ構成子の
-欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。 -/
+関数と欄の参照の関数の出所、幅を広げる変換と組込みの結果の sort。判定の関数は、写しが判定の関数として写す分岐の条件
+（`B.testerOf f = some c`）から、型付けの宣言がその構成子の判定の関数の宣言であることを得る。欄の参照は、写しが欄の
+参照とする名前の型付けの宣言が、同じ構成子の欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。
+幅を広げる変換は、写しがそう扱う名前が `@reflect` の関数・欄の参照・判定の関数のどれでもなく、その名前の型付けの宣言
+（標準の宣言の補完を含む）の結果の型が整数の sort を持つことである。組込みは、写しが扱う名前の型付けの署名の結果の
+sort が写しの結果の sort と同じであることである（`ReflectPrimInputsAgree`）。 -/
 structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) (Renv : ReflectEnv) : Prop where
   decls : ReflectDeclsAgree q B E
   patterns : ReflectPatternDeclsAgree q B
@@ -379,34 +383,40 @@ structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : Reflect
   accessors : ∀ f r dn n a, E.accessorOf f = some (r, dn, n, a) → E.sigOf f = none ∧ B.testerOf f = none ∧
     ∃ c cd k cs, q.D.cons c = some cd ∧ q.D.funs f = some (accessorDecl c cd k cs) ∧ cd.args[k]? = some a ∧
       r = accessorRef c cd k ∧ dn = cd.data ∧ n = cd.ntys
+  widenings : ∀ f, E.widening f = true →
+    E.sigOf f = none ∧ E.accessorOf f = none ∧ B.testerOf f = none ∧
+      ∀ d : FunDecl, q.D.funs f = some d → d.ret.reflectSlot = .fixed .integer
+  prims : ReflectPrimInputsAgree q
 
 /-- 定数の式の入力（証明の上限だけを替える）でも、対応は保たれる。 -/
 theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (path : List Nat) : ReflectInputsAgree (q.forConstant path) B E Renv :=
   ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.formation, h.patterns.fields⟩,
-    h.testers, h.accessors⟩
+    h.testers, h.accessors, h.widenings, h.prims.forConstant path⟩
 
 /-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
 theorem ReflectInputsAgree.push {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (t : Option Term) (a : Ty) : ReflectInputsAgree q B (E.push t a) Renv :=
-  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors⟩
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors, h.widenings, h.prims⟩
 
 theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Term × Ty)) :
-    (E.pushAll bs).sigOf = E.sigOf ∧ (E.pushAll bs).conOf = E.conOf ∧ (E.pushAll bs).accessorOf = E.accessorOf := by
+    (E.pushAll bs).sigOf = E.sigOf ∧ (E.pushAll bs).conOf = E.conOf ∧ (E.pushAll bs).accessorOf = E.accessorOf ∧
+      (E.pushAll bs).widening = E.widening := by
   induction bs generalizing E with
-  | nil => exact ⟨rfl, rfl, rfl⟩
+  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons b bs ih =>
     obtain ⟨t, a⟩ := b
     exact ih (E.push t a)
 
 theorem ReflectInputsAgree.pushAll {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (bs : List (Option Term × Ty)) : ReflectInputsAgree q B (E.pushAll bs) Renv := by
-  obtain ⟨h1, h2, h3⟩ := ReflectTermEnv.pushAll_decls E bs
-  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_⟩
+  obtain ⟨h1, h2, h3, h4⟩ := ReflectTermEnv.pushAll_decls E bs
+  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_, ?_, h.prims⟩
   · rw [h1]; exact h.decls.sigs
   · rw [h2]; exact h.decls.cons
   · rw [h1]; exact h.testers
   · rw [h1, h3]; exact h.accessors
+  · rw [h1, h3, h4]; exact h.widenings
 
 /-- 検査の支持: 文脈・関数の結果の型・検査の型・案内が、型付けの入力の原子の有限の集まりの上にある（検査の比較
 `rawTyEq` と部分型の証明書の検査を型の等しさと部分型として読むための条件）。`input` は形成の入力の健全性で、パターンの
@@ -1587,20 +1597,57 @@ theorem CheckTables.Materials.input_lookup (m : CheckTables.Materials) (base : C
   rw [h1]
   rfl
 
+/-- プログラムの関数の検索（`Program.reflectFunKind`）が何も見つけない名前は、写しの環境で `@reflect` の関数・欄の参照・
+判定の関数のどれでもない。 -/
+theorem Program.reflectFunKind_none {p : Program} {g : FunName} (h : p.reflectFunKind g = none) :
+    p.reflectCallSig g = none ∧ p.reflectAccessorOf g = none ∧
+      ∀ formation U f, (p.reflectBodyEnv formation U f).testerOf g = none := by
+  unfold Program.reflectFunKind Program.lookupFun at h
+  cases hd : p.defs g with
+  | some _ => rw [hd] at h; cases h
+  | none =>
+    have hsig : p.reflectCallSig g = none := by unfold Program.reflectCallSig; rw [hd]
+    cases ha : p.accessors g with
+    | some ck =>
+      obtain ⟨c, k⟩ := ck
+      rw [hd, ha] at h
+      have hc : p.cons c = none := Option.map_eq_none_iff.mp h
+      refine ⟨hsig, ?_, ?_⟩
+      · unfold Program.reflectAccessorOf
+        simp [hd, ha, hc]
+      · intro formation U f
+        simp [Program.reflectBodyEnv, hd, ha]
+    | none =>
+      refine ⟨hsig, ?_, ?_⟩
+      · unfold Program.reflectAccessorOf
+        simp [hd, ha]
+      · intro formation U f
+        rw [hd, ha] at h
+        cases ht : p.testers g with
+        | none => simp [Program.reflectBodyEnv, hd, ha, ht]
+        | some c =>
+          rw [ht] at h
+          have hc : p.cons c = none := Option.map_eq_none_iff.mp h
+          simp [Program.reflectBodyEnv, hd, ha, ht, hc]
+
 /-- 型付けの入力の宣言の表が、プログラムの構成子の表と関数の検索の結果を持てば、本体の写しの環境
 （`p.reflectBodyEnv q.formation`・`p.reflectTermEnv d`）と断片の判定の環境（`ReflectEnv.ofProgramWithWidening p`）は、
 入力と対応する。写しの環境の欄の型は構成子の宣言の欄（`Program.reflectValueFieldTys`）なので、パターンの宣言の対応の
 欄の型は構成子の表の一致から得る。判定の関数と欄の参照の出所は、写しの環境が関数の検索と同じ優先順（通常の定義、
-欄の参照、構成子の判定）で引くことから得る。 -/
+欄の参照、構成子の判定）で引くことから得る。幅を広げる変換の名前の型付けの宣言（標準の宣言の補完）の結果の sort
+（`hwiden`）と、写しが扱う組込みの署名の結果の sort（`hprim`）は前提に取る。 -/
 theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : ReflectUniverse} {f : FunName} {d : Def}
     (hcons : q.D.cons = p.cons)
-    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x) :
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) :
     ReflectInputsAgree q (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
       (ReflectEnv.ofProgramWithWidening p) := by
   have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
     intro g d' hd
     exact hlook g _ (by unfold Program.lookupFun; rw [hd])
-  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_⟩
+  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim⟩
   · intro c cd hc
     rw [hcons] at hc
     show p.reflectValueFieldTys c = cd.args
@@ -1651,6 +1698,12 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
         · simp only [Program.reflectBodyEnv, hd, ha]
         · unfold Program.lookupFun
           simp [hd, ha, hc]
+  · intro g hw
+    have hw' : (reflectWideningNames.contains g && (p.reflectFunKind g).isNone) = true := hw
+    obtain ⟨hmem, hnone⟩ := Bool.and_eq_true_iff.mp hw'
+    have hk : p.reflectFunKind g = none := Option.isNone_iff_eq_none.mp hnone
+    obtain ⟨hsig, hacc, htest⟩ := Program.reflectFunKind_none hk
+    exact ⟨hsig, hacc, htest q.formation U f, hwiden g (List.contains_iff_mem.mp hmem) hk⟩
 
 /-! ## 支持の出所
 

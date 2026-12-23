@@ -135,4 +135,21 @@ theorem ReflectPrimInputsAgree.of_prepare {q : Check.Input} {p : Program}
     ReflectPrimInputsAgree (CheckPreparation.prepare q p).input :=
   ReflectPrimTableAgree.of_standardBased (standardBased_prepare h)
 
+/-- 定数の式の入力（証明の上限だけを替える）でも、組込みの署名と写しの結果の sort は合う。 -/
+theorem ReflectPrimInputsAgree.forConstant {q : Check.Input} (h : ReflectPrimInputsAgree q) (path : List Nat) :
+    ReflectPrimInputsAgree (q.forConstant path) := h
+
+/-- 型付けと同じ準備（`CheckPreparation.prepare`）が重ねる内部行は接頭辞 `%Predicate.` の名前だけなので、準備の前の
+入力で組込みの署名と写しの結果の sort が合えば、準備の後の入力でも合う。 -/
+theorem ReflectPrimInputsAgree.prepare {q : Check.Input} {p : Program} (h : ReflectPrimInputsAgree q) :
+    ReflectPrimInputsAgree (CheckPreparation.prepare q p).input := by
+  unfold CheckPreparation.prepare
+  split
+  · dsimp only
+    split
+    · exact h
+    · exact ReflectPrimTableAgree.overlay h (List.all_eq_true.mpr fun _ m =>
+        PredicateRowCollection.collectAvoid_prefix m)
+  · exact h
+
 end Benitoite.Release.Refinement.Surface

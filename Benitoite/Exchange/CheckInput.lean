@@ -1,6 +1,7 @@
 import Benitoite.Exchange.BodyFormation
 import Benitoite.Exchange.ConstantProofSteps
 import Benitoite.Exchange.CompletionAgreement
+import Benitoite.Exchange.ReflectPrimCatalog
 import Benitoite.Exchange.Observe
 import Benitoite.Exchange.OpenRangeAdmission
 import Benitoite.Exchange.StandardModel
@@ -3984,6 +3985,47 @@ private theorem checkCanonical_checked {input b s operators entry}
     · contradiction
     · cases h
       exact prepareCanonical_checked hp
+
+open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、本体の写しが扱う組込み（`reflectPrimResultSlots`）の署名の結果の sort は、写しの結果の
+sort と同じである。準備の前の検査器の表は静的な完成表と型付けの七射影が一致し、その表は写しの扱う名前（全て合成の
+名前）で標準の署名を引く。準備が重ねる内部行は接頭辞 `%Predicate.` の名前だけである。 -/
+theorem prepareCanonical_reflectPrim {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectPrimInputsAgree p.input := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  have hbase : ReflectPrimTableAgree x.val.base.B := by
+    intro name slot sig hn hs
+    rw [(x.static rfl).sig] at hs
+    exact CompletionAgreement.staticBuiltins_reflectPrim x.assumed x.data name slot sig hn hs
+  show ReflectPrimTableAgree x.val.prepared.input.B
+  rw [parts_prepared_builtins, ← parts_base_builtins]
+  refine ReflectPrimTableAgree.overlay hbase (List.all_eq_true.mpr fun pair member => ?_)
+  simp only [predicateRows] at member
+  exact PredicateRowCollection.collectAvoid_prefix member
+
+open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、幅を広げる変換の名前の型付けの宣言は、結果の型が整数の sort を持つ。宣言の表は結合した
+核のプログラムと対応し（`Declarations.Realizes`）、その核のプログラムは標準の本体を含む（`StandardModel.Includes`）ので、
+宣言の結果の型は標準の本体（`reflectWideningNames_core`）の結果の型である。 -/
+theorem prepareCanonical_widenings {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) :
+    ∀ f ∈ Benitoite.Release.Refinement.Surface.reflectWideningNames,
+      ∀ d : Benitoite.Release.Refinement.Surface.FunDecl, p.input.D.funs f = some d →
+        d.ret.reflectSlot = .fixed .integer := by
+  have hr := prepareCanonical_realizes h
+  dsimp only at hr
+  obtain ⟨-, realizes, includes⟩ := hr
+  intro f hf d hd
+  simp only [Benitoite.Release.Refinement.Surface.reflectWideningNames, List.mem_cons, List.not_mem_nil,
+    or_false] at hf
+  subst hf
+  obtain ⟨d', hd', -, -, -, -, hret, -⟩ := realizes.funs _ d hd
+  have hstd := includes.extends_.defs _ _ (StandardModel.body_lookup p.materials.program.externals .b068)
+  have hkey : StandardModel.Body.b068.key = StandardAliasBodies.API.UnsignedInteger8_toInteger.name := rfl
+  rw [hkey, hd'] at hstd
+  cases hstd
+  rw [← hret]
+  rfl
 
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備が成功すれば、準備した検査器の表は、どの核プログラムについても値の改名・置換の四条件

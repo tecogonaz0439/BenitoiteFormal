@@ -42,4 +42,37 @@ theorem catalogBuiltins_reflectPrim_resolved (S : Benitoite.Release.SummaryTable
     ReflectPrimTableAgree (Check.BuiltinSource.resolved (.checkedCustom (catalogBuiltins S raw) ranges) rows).builtins :=
   ReflectPrimTableAgree.overlay (catalogBuiltins_reflectPrim S raw) prefixed
 
+/-- 写しの扱う名前は、全て合成の名前である。 -/
+theorem reflectPrim_composed {b : String} {slot : SortSlot} (hb : reflectPrimResultSlot b = some slot) :
+    b ∈ StandardModel.nameLists.composed := by
+  have hm := ScopeSignatures.lookup_mem hb
+  simp only [reflectPrimResultSlots, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
+  rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ <;> decide
+
+/-- 静的な完成表（内部行の無いもの）は、合成の名前で、仮定側の欄によらず data の表の合成の署名を引く。 -/
+theorem staticBuiltins_sig_composed (A : StaticAssumed) {P : Benitoite.Release.Refinement.Program}
+    (T : StandardModel.DataTable P) {name : String}
+    (h : name ∈ StandardModel.nameLists.composed) :
+    (staticBuiltins A [] T).sig name = T.base.sig name := by
+  change (if name ∈ StandardModel.nameLists.composed then T.base.sig name
+    else if name ∈ StandardModel.nameLists.assumed then A.sig name else none) = _
+  rw [ite_eq_left h]
+
+/-- 静的な完成表（内部行の無いもの）は、写しの扱う全ての名前で、写しの結果の sort と同じ sort の結果の型を持つ。
+正規名の準備の検査器の表は、この表と型付けの七射影が一致する。 -/
+theorem staticBuiltins_reflectPrim (A : StaticAssumed) {P : Benitoite.Release.Refinement.Program}
+    (T : StandardModel.DataTable P) :
+    ReflectPrimTableAgree (staticBuiltins A [] T) := by
+  intro b slot s hb hs
+  have composed := reflectPrim_composed hb
+  let S := Benitoite.Release.dataSummaries (T.declarations.map StandardKeyTyping.DataDecl.summaryInput)
+  have fields := catalogBuiltins_fields S T.base T rfl
+  have same : (staticBuiltins A [] T).sig b = (catalogBuiltins S T.base).sig b := by
+    rw [staticBuiltins_sig_composed A T composed, congrFun fields.sig b,
+      staticBuiltins_sig_composed _ T composed]
+  rw [same] at hs
+  exact catalogBuiltins_reflectPrim S T.base b slot s hb hs
+
 end Benitoite.Exchange.CompletionAgreement

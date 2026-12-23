@@ -477,7 +477,7 @@ private def defsOf (d : Def) : List (String × Def) := [("fLocal", bLocal), ("fL
 
 型付けの関数の検索（`Program.lookupFun`）と断片の判定（`Program.reflectFunKind`）は、判定の関数の表が指す構成子の宣言が
 無い名前を判定の関数としない。本体の写しの `testerOf` も同じ名前に構成子を返さないので、写しは判定の関数として写さない。
-幅を広げる変換と同名のとき（W5）、型付けは補完の標準の宣言（`UnsignedInteger8 → Integer`）を引き、断片の判定と写しは
+幅を広げる変換と同名のとき、型付けは補完の標準の宣言（`UnsignedInteger8 → Integer`）を引き、断片の判定と写しは
 どちらも幅を広げる変換として読む（行の節は一つで、結果は仮引数の変数）。 -/
 
 private def withTesters (defs : List (String × Def)) (tst : FunName → Option ConName) : Program :=
@@ -503,24 +503,32 @@ private def isVar0 (r : Option LogicDef) : Bool :=
   | some [c] => match c.result with | .var 0 => true | _ => false
   | _ => false
 
-#guard reflect_entry% "W5 tester kind" ((p5.reflectFunKind wName).isNone)
-#guard reflect_entry% "W5 testerOf" (((p5.reflectBodyEnv (inputT p5 (one1 w5)).formation
+#guard reflect_entry% "undeclared tester kind" ((p5.reflectFunKind wName).isNone)
+#guard reflect_entry% "undeclared testerOf" (((p5.reflectBodyEnv (inputT p5 (one1 w5)).formation
   (.ofInput (inputT p5 (one1 w5))) "f").testerOf wName).isNone)
-#guard reflect_entry% "W5 widening" ((ReflectEnv.ofProgramWithWidening p5).widening wName)
-#guard reflect_entry% "W5 typed" (typedT p5 (one1 w5))
-#guard reflect_entry% "W5 ok" (w5.body.reflectOk (ReflectEnv.ofProgramWithWidening p5) true)
-#guard reflect_entry% "W5 one clause, result var" (isVar0 (rowT p5 (one1 w5)))
-#guard reflect_entry% "W5 ret int" ((rowT p5 (one1 w5)).map (·.sig.result) == some (.fixed .integer))
-#guard reflect_entry% "W5 accepted" (acceptedT p5 (one1 w5))
+#guard reflect_entry% "undeclared widening" ((ReflectEnv.ofProgramWithWidening p5).widening wName)
+#guard reflect_entry% "undeclared typed" (typedT p5 (one1 w5))
+#guard reflect_entry% "undeclared ok" (w5.body.reflectOk (ReflectEnv.ofProgramWithWidening p5) true)
+#guard reflect_entry% "undeclared one clause, result var" (isVar0 (rowT p5 (one1 w5)))
+#guard reflect_entry% "undeclared ret int" ((rowT p5 (one1 w5)).map (·.sig.result) == some (.fixed .integer))
+#guard reflect_entry% "undeclared accepted" (acceptedT p5 (one1 w5))
 
 /-- 判定の関数の表が構成子の宣言のある構成子（`Sh.A`）を指す同名の名前は、判定の関数として写し、幅を広げる変換に
 しない（四つの分類は排他）。 -/
 private def tstWA : FunName → Option ConName := fun f => if f = wName then some "Sh.A" else none
 private def p4 : Program := withTesters (one1 w5) tstWA
-#guard reflect_entry% "W4 tester kind" (p4.isReflectTester wName)
-#guard reflect_entry% "W4 testerOf" ((p4.reflectBodyEnv (inputT p4 (one1 w5)).formation
+#guard reflect_entry% "declared tester kind" (p4.isReflectTester wName)
+#guard reflect_entry% "declared testerOf" ((p4.reflectBodyEnv (inputT p4 (one1 w5)).formation
   (.ofInput (inputT p4 (one1 w5))) "f").testerOf wName == some "Sh.A")
-#guard reflect_entry% "W4 not widening" ((ReflectEnv.ofProgramWithWidening p4).widening wName == false)
+#guard reflect_entry% "declared not widening" ((ReflectEnv.ofProgramWithWidening p4).widening wName == false)
+
+/-- 欄の参照の表が構成子の宣言のある構成子（`R` の位置 0）を指す同名の名前は、欄の参照として扱い、断片の判定と式を
+論理の項へ写す環境のどちらでも幅を広げる変換にしない（四つの分類は排他）。 -/
+private def pA : Program :=
+  { source (one1 w5) with accessors := fun f => if f = wName then some ("R", 0) else (source (one1 w5)).accessors f }
+#guard reflect_entry% "accessor kind" (pA.isReflectAccessor wName)
+#guard reflect_entry% "accessor not widening" ((ReflectEnv.ofProgramWithWidening pA).widening wName == false)
+#guard reflect_entry% "accessor term not widening" ((pA.reflectTermDecls []).widening wName == false)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
