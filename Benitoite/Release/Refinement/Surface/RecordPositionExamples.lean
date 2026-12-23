@@ -3,6 +3,7 @@ import Benitoite.Release.Refinement.Surface.CheckAccept
 import Benitoite.Release.Refinement.PublicNames
 import Benitoite.Release.Refinement.SurfaceStandardSupport
 import Benitoite.Exchange.Convert
+import Benitoite.Release.Refinement.Surface.ReflectRecordPattern
 
 /-! # record のパターンの位置の例
 
@@ -331,6 +332,62 @@ example : ¬ RecordUpdatePositionsOk 3 [3] 1 := by decide
 -- 前の書き方は空のパターンを断らなかった。
 #guard (([] : List Nat).length != 0 || ([] : List Nat).eraseDups != [] || ([] : List Nat).any (fun i => i >= 1)) == false
 #guard !recordPatPositionsOkB 1 [] 0
+
+
+/-! ## 型付けと写しの束縛の対応
+
+`R2(v: Integer, flag: Boolean)` の record のパターンを、型付け（`CheckPatterns.surfacePatTy`）と写し
+（`Pattern.reflectMatch?`）の両方で照らし、二つの束縛の列の sort の位置が位置ごとに一致することを確かめる
+（`Pattern.reflectBindSlots_record` の具体の場合）。書いた順と宣言の順が違う形、一部の欄だけの形、入れ子の形。 -/
+
+private def tyPat (p : Pattern) (a : Ty) : Option (List SortSlot) :=
+  (CheckPatterns.surfacePatTy (input okDefs).formation (input okDefs).D p a).map (·.map Ty.reflectSlot)
+private def reflPat (p : Pattern) (a : Ty) : Option (List SortSlot) :=
+  (p.reflectMatch? (benv okDefs) (some (.var 0)) a).map (·.2.map (·.2.reflectSlot))
+
+/-- `case R2(flag: f, v: x)`。 -/
+private def r2SwapPat : Pattern := .record "R2" 2 [1, 0] [.var, .var]
+/-- `case R2(flag: f)`。 -/
+private def r2FlagPat : Pattern := .record "R2" 2 [1] [.var]
+/-- `case Some(R2(v: x))`。 -/
+private def someR2Pat : Pattern := .con none "Option.Some" [.record "R2" 2 [0] [.var]]
+private def optR2Ty : Ty := .data "Option" [r2Ty]
+
+private def slotInt : SortSlot := .fixed .integer
+private def slotBool : SortSlot := .fixed .boolean
+
+#guard reflect_entry% "r2 swap typing slots" (tyPat r2SwapPat r2Ty == some [slotInt, slotBool])
+#guard reflect_entry% "r2 swap reflect slots" (reflPat r2SwapPat r2Ty == some [slotInt, slotBool])
+#guard reflect_entry% "r2 flag typing slots" (tyPat r2FlagPat r2Ty == some [slotBool])
+#guard reflect_entry% "r2 flag reflect slots" (reflPat r2FlagPat r2Ty == some [slotBool])
+#guard reflect_entry% "some r2 typing slots" (tyPat someR2Pat optR2Ty == some [slotInt])
+#guard reflect_entry% "some r2 reflect slots" (reflPat someR2Pat optR2Ty == some [slotInt])
+-- 型付けと写しの列が等しい（同じ式で比べる）。
+#guard reflect_entry% "r2 swap agree" (tyPat r2SwapPat r2Ty == reflPat r2SwapPat r2Ty)
+#guard reflect_entry% "r2 flag agree" (tyPat r2FlagPat r2Ty == reflPat r2FlagPat r2Ty)
+#guard reflect_entry% "some r2 agree" (tyPat someR2Pat optR2Ty == reflPat someR2Pat optR2Ty)
+
+-- 欄の対応の補題の具体の場合: 書いた欄には子の核のパターン、書かなかった欄には `_`。
+example : (recordFields 2 [1] ([Pattern.var].map Pattern.toCore) .wild)[1]? = some .var :=
+  RecordPatPositionsOk.toCore_written (positions := [1]) (ps := [Pattern.var]) (by decide) (k := 0) (by decide)
+example : (recordFields 2 [1] ([Pattern.var].map Pattern.toCore) .wild)[0]? = some .wild :=
+  RecordPatPositionsOk.toCore_unwritten (positions := [1]) (ps := [Pattern.var]) (by decide) (by decide)
+example : (recordFields 2 [1, 0] ([Pattern.var, .wild].map Pattern.toCore) .wild)[0]? = some .wild :=
+  RecordPatPositionsOk.toCore_written (positions := [1, 0]) (ps := [Pattern.var, .wild]) (by decide) (k := 1) (by decide)
+-- 整列の補題の具体の場合: 位置 `[1, 0]` の組を整列して連結した列は、宣言の順に引いて連結した列。
+#guard ((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)) ==
+  ["x", "f"]
+#guard ((List.range 2).flatMap fun i =>
+  (((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun x y => x.1 ≤ y.1).find?
+    fun y => y.1 == i).map (·.2)).getD []) == ["x", "f"]
+example : ((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)) =
+    (List.range' 0 2).flatMap fun i =>
+      (((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun x y => x.1 ≤ y.1).find?
+        fun y => y.1 == i).map (·.2)).getD [] :=
+  flatMap_sorted_eq_range' 2 0 (mergeSort_key_strict (by decide)) fun x hx => by
+    have hx' := (List.mergeSort_perm _ _).mem_iff.mp hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx'
+    rcases hx' with rfl | rfl <;> decide
 
 end
 end Benitoite.Release.Refinement.Surface.RecordPositionExamples

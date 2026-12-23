@@ -80,8 +80,8 @@ private def standardDecl (name : String) : Option FunDecl := do
 
 /-! ## 利用者の data
 
-record の宣言を持たない構成子 `RU(a: Integer, b: Unit)`・`RV(a: Unit)`・`RI(a: Integer)`（構築は `E_Record`、更新は
-`E_RecordUpdate` を通る）と、record の宣言を持つ `RQ(a: Integer, b: Unit)`・`R2(v: Integer, flag: Boolean)`
+record の宣言を持たない構成子 `RU(a: Integer, b: Unit)`・`RV(a: Unit)`・`RI(a: Integer)`・`RW(inner: RU)`（構築は
+`E_Record`、更新は `E_RecordUpdate` を通る）と、record の宣言を持つ `RQ(a: Integer, b: Unit)`・`R2(v: Integer, flag: Boolean)`
 （構築は `E_RecordRefined`、更新は `E_RecordUpdateRefined` を通る。全体の篩は truth）。 -/
 
 private def userCons : ConName → Option ConDecl := fun c =>
@@ -90,8 +90,9 @@ private def userCons : ConName → Option ConDecl := fun c =>
   else if c = "RI" then some ⟨"RI", 0, [int]⟩
   else if c = "RQ" then some ⟨"RQ", 0, [int, unit]⟩
   else if c = "R2" then some ⟨"R2", 0, [int, bool]⟩
+  else if c = "RW" then some ⟨"RW", 0, [.data "RU" []]⟩
   else none
-private def userNames : List String := ["RU", "RV", "RI", "RQ", "R2"]
+private def userNames : List String := ["RU", "RV", "RI", "RQ", "R2", "RW"]
 private def userCtors : DataName → List ConName := fun d => if d ∈ userNames then [d] else []
 private def userInfo : DataName → Option DataVarianceDecl := fun d =>
   if d ∈ userNames then some ⟨0, [], [], []⟩ else none
@@ -103,7 +104,7 @@ private def source (defs : List (String × Def)) : Program :=
     defs := lookup defs
     cons := fun c => (userCons c).or ((StandardModel.program []).cons c)
     conFields := fun c => if c = "RU" || c = "RQ" then some ["a", "b"] else if c = "RV" || c = "RI" then some ["a"]
-      else if c = "R2" then some ["v", "flag"] else none
+      else if c = "R2" then some ["v", "flag"] else if c = "RW" then some ["inner"] else none
     records := fun c => if c = "RQ" then some ⟨"RQ", 0, [("a", int), ("b", unit)]⟩
       else if c = "R2" then some ⟨"R2", 0, [("v", int), ("flag", bool)]⟩ else none
     dataConstructors := fun name => match userCtors name with
@@ -168,6 +169,14 @@ private def manyDefs := fdecl int (ty "RI") (.record "RI" [] [0] (two (lit 1) st
 private def updEmptyDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [] (.local 0) .nil)
 private def updDupDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [0, 0] (.local 0) (two (lit 1) strE))
 private def updOutDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [2] (.local 0) (one strE))
+-- 更新の位置と値の数だけが違う形: 位置 `[0]` に値 0 個と値 2 個。
+private def updFewDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [0] (.local 0) .nil)
+private def updManyDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [0] (.local 0) (two (lit 1) strE))
+-- 更新に記した欄の数だけが宣言と違う形: 共有の判定は真で、規則の `n = cd.args.length` が偽になる。
+private def updArityDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 3 [0] (.local 0) (one (lit 1)))
+-- 更新する値の中の誤った構築: `r with inner: <位置 [0, 0]・値 [1, "str"] の RU>`。
+private def updInnerBadDefs := fdecl (ty "RW") (ty "RW")
+  (.recordUpdate "RW" [] 1 [0] (.local 0) (one (.record "RU" [] [0, 0] (two (lit 1) strE))))
 -- record の宣言を持つ構成子（`E_RecordRefined`・`E_RecordUpdateRefined`）の誤り。
 private def missQDefs := fdecl int (ty "RQ") (.record "RQ" [] [0, 0] (two (lit 1) strE))
 private def updDupQDefs := fdecl (ty "RQ") (ty "RQ") (.recordUpdate "RQ" [] 2 [0, 0] (.local 0) (two (lit 1) strE))
@@ -187,6 +196,8 @@ example : ¬ RecordBuildPositionsOk 1 [0] 2 := fun h => absurd h.1 (by decide)
 example : ¬ RecordUpdatePositionsOk 2 [] 0 := by decide
 example : ¬ RecordUpdatePositionsOk 2 [0, 0] 2 := by decide
 example : ¬ RecordUpdatePositionsOk 2 [2] 1 := by decide
+example : ¬ RecordUpdatePositionsOk 2 [0] 0 := by decide
+example : ¬ RecordUpdatePositionsOk 2 [0] 2 := by decide
 -- 検査器が呼ぶ共有の判定。
 #guard !recordBuildPositionsOkB 2 [0, 0] 2
 #guard !recordBuildPositionsOkB 1 [99] 1
@@ -195,9 +206,17 @@ example : ¬ RecordUpdatePositionsOk 2 [2] 1 := by decide
 #guard !recordUpdatePositionsOkB 2 [] 0
 #guard !recordUpdatePositionsOkB 2 [0, 0] 2
 #guard !recordUpdatePositionsOkB 2 [2] 1
--- 前の規則が見た長さ: 構築の `ValsTys` の値の列（`recordFields`）は位置の数ではなく欄の数だけ並び、宣言の欄の数と合う。
+#guard !recordUpdatePositionsOkB 2 [0] 0
+#guard !recordUpdatePositionsOkB 2 [0] 2
+-- 欄の数だけが違う更新では、共有の判定は真である（断るのは規則の `n = cd.args.length` と検査器の同じ判定）。
+#guard recordUpdatePositionsOkB 3 [0] 1
+-- 前の規則では、`recordFields` の結果の長さは位置の数に等しい。
+-- 次の二例では位置の数が宣言の欄の数と合うため、`ValsTys` の長さの条件だけでは誤りを断れない。
 #guard (recordFields 2 [0, 0] (boundVars 2) (.const .unit)).length == 2
 #guard (recordFields 1 [99] (boundVars 1) (.const .unit)).length == 1
+-- 長さは値の数ではなく位置の数に従う: 値が一つでも、位置が二つなら二つ並ぶ。
+#guard (recordFields 1 [0] (boundVars 1) (.const .unit)).length == 1
+#guard (recordFields 2 [0, 1] (boundVars 1) (.const .unit)).length == 2
 
 #guard reflect_entry% "miss typed" (!typed missDefs)
 #guard reflect_entry% "miss accepted" (!accepted missDefs)
@@ -213,6 +232,14 @@ example : ¬ RecordUpdatePositionsOk 2 [2] 1 := by decide
 #guard reflect_entry% "update dup accepted" (!accepted updDupDefs)
 #guard reflect_entry% "update out typed" (!typed updOutDefs)
 #guard reflect_entry% "update out accepted" (!accepted updOutDefs)
+#guard reflect_entry% "update few typed" (!typed updFewDefs)
+#guard reflect_entry% "update few accepted" (!accepted updFewDefs)
+#guard reflect_entry% "update many typed" (!typed updManyDefs)
+#guard reflect_entry% "update many accepted" (!accepted updManyDefs)
+#guard reflect_entry% "update arity typed" (!typed updArityDefs)
+#guard reflect_entry% "update arity accepted" (!accepted updArityDefs)
+#guard reflect_entry% "update inner bad typed" (!typed updInnerBadDefs)
+#guard reflect_entry% "update inner bad accepted" (!accepted updInnerBadDefs)
 #guard reflect_entry% "refined miss typed" (!typed missQDefs)
 #guard reflect_entry% "refined miss accepted" (!accepted missQDefs)
 #guard reflect_entry% "refined update dup typed" (!typed updDupQDefs)
@@ -232,6 +259,9 @@ private def updDefs := fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [0] (.
 private def upd2Defs := fdecl (ty "R2") (ty "R2") (.recordUpdate "R2" [] 2 [1] (.local 0) (one (boolE false)))
 private def okQDefs := fdecl int (ty "RQ") (.record "RQ" [] [1, 0] (two .unit (lit 1)))
 private def okOpenDefs := fdecl int (ty "RU") (.record "RU" [] [1, 0] (two .unit (lit 1))) (opened := true)
+-- 更新する値の中の正しい構築: `r with inner: RU(a: 1, b: ())`。
+private def updInnerDefs := fdecl (ty "RW") (ty "RW")
+  (.recordUpdate "RW" [] 1 [0] (.local 0) (one (.record "RU" [] [0, 1] (two (lit 1) .unit))))
 private def updOpenDefs :=
   fdecl (ty "RU") (ty "RU") (.recordUpdate "RU" [] 2 [0] (.local 0) (one (lit 5))) (opened := true)
 
@@ -262,6 +292,8 @@ example {positions : List Nat} {count : Nat} (h : RecordBuildPositionsOk 3 posit
 #guard reflect_entry% "refined ok accepted" (accepted okQDefs)
 #guard reflect_entry% "open ok accepted" (accepted okOpenDefs)
 #guard reflect_entry% "open update accepted" (accepted updOpenDefs)
+#guard reflect_entry% "update inner typed" (typed updInnerDefs)
+#guard reflect_entry% "update inner accepted" (accepted updInnerDefs)
 
 end
 end Benitoite.Release.Refinement.Surface.RecordBuildPositionExamples

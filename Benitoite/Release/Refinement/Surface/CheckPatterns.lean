@@ -311,6 +311,45 @@ theorem patTys_sound {q P ps as δ} (hq : q.Sound P) (ha : Ty.SupportList (· �
 theorem patTys_support {q P ps as δ} (hq : q.Sound P) (ha : Ty.SupportList (· ∈ q.atoms) as)
     (h : patTys q P ps as = some δ) : Ty.SupportList (· ∈ q.atoms) δ := (patTys_checked hq ha h).2
 
+private theorem patTys_of_patsRaw {q : CheckFormation.Input} {P : Refinement.Program} :
+    {ps : List Pat} → {as : List Ty} → {raw : List Ty} → patsRaw q P ps as = some raw →
+      patTys q P ps as = some (raw.map (Ty.normWith q.atoms))
+  | [], [], raw, h => by simp only [patsRaw, Option.some.injEq] at h; subst raw; rfl
+  | [], _ :: _, _, h => by simp [patsRaw] at h
+  | _ :: _, [], _, h => by simp [patsRaw] at h
+  | p :: ps, a :: as, raw, h => by
+      simp only [patsRaw] at h
+      obtain ⟨δp, hp, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨δs, hs, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [pure, Option.some.injEq] at h
+      subst raw
+      have hp' : patTy q P p a = some (δp.map (Ty.normWith q.atoms)) := by simp [patTy, hp]
+      simp only [patTys, hp', patTys_of_patsRaw hs, List.map_append]
+      rfl
+
+/-- 構成子のパターンの束縛型: 照合する型の核が同じ data で、子のパターンの列を、型引数で具体化した宣言の欄の型の列で
+検査して束縛型を連結したもの（`patTys`）。 -/
+theorem patTy_con_some {q : CheckFormation.Input} {P : Refinement.Program} {c : ConName} {ps : List Pat}
+    {a : Ty} {δ : List Ty} (h : patTy q P (.con c ps) a = some δ) :
+    ∃ d ts cd, a.core = .data d ts ∧ P.cons c = some cd ∧ cd.data = d ∧ ts.length = cd.ntys ∧
+      patTys q P ps (cd.args.map (CheckFormation.substTy q ts [])) = some δ := by
+  simp only [patTy, Option.map_eq_some_iff] at h
+  obtain ⟨raw, hraw, rfl⟩ := h
+  simp only [patRaw] at hraw
+  split at hraw
+  · next d ts hc =>
+      obtain ⟨cd, hcd, hb⟩ := Option.bind_eq_some_iff.mp hraw
+      split at hb
+      · next hcond =>
+          split at hb
+          · exact ⟨d, ts, cd, hc, hcd, hcond.1, hcond.2, patTys_of_patsRaw hb⟩
+          · cases hb
+      · cases hb
+  · cases hraw
+
+/-- `_` のパターンは束縛を作らない。 -/
+theorem patTy_wild (q : CheckFormation.Input) (P : Refinement.Program) (a : Ty) : patTy q P .wild a = some [] := rfl
+
 private def checkAlt (q : CheckFormation.Input) (P : Refinement.Program) (a : Ty) (δ : List Ty) (alt : Alt) : Bool :=
   match patTy q P alt.pat a with
   | none => false
