@@ -49,18 +49,13 @@ private def gitIsDirty (repo : System.FilePath) : IO Bool := do
   let r ← runSimple { cmd := "git", args := #["-C", repo.toString, "status", "--porcelain"] }
   return !r.stdout.trimAscii.toString.isEmpty
 
-private def toolVersionLine (cmd : String) (args : Array String) : IO String := do
-  try
-    let r ← runSimple { cmd := cmd, args := args }
-    if r.exitCode == 0 then
-      match r.stdout.splitOn "\n" with
-      | first :: _ => return first.trimAscii.toString
-      | [] => return ""
-    return ""
-  catch _ => return ""
-
-/-- Capture repository/machine provenance for audit logs (explicitly excluded from `TaskKey`). -/
-def captureProvenance (roots : RepoRoots) (machineName : Option String := none) : IO Provenance := do
+/-- Capture repository/machine provenance for audit logs (explicitly excluded from `TaskKey`).
+    Starts no toolchain: the Lean and rustc versions are the ones a run took
+    from the toolchains it checked (`ToolPrecheck.toolVersions`), and stay
+    empty when none were taken (a plan, or a run that did not check that
+    toolchain). -/
+def captureProvenance (roots : RepoRoots) (machineName : Option String := none)
+    (versions : ToolPrecheck.ToolVersions := {}) : IO Provenance := do
   let host ← detectHost
   let os ← detectOS
   let arch ← detectArch
@@ -68,8 +63,6 @@ def captureProvenance (roots : RepoRoots) (machineName : Option String := none) 
   let pHead ← gitRevParse roots.processor
   let fDirty ← gitIsDirty roots.formal
   let pDirty ← gitIsDirty roots.processor
-  let leanVer ← toolVersionLine "lean" #["--version"]
-  let rustcVer ← toolVersionLine "rustc" #["--version"]
   let ts ← IO.monoMsNow
   return {
     formalCommit := fHead
@@ -79,8 +72,8 @@ def captureProvenance (roots : RepoRoots) (machineName : Option String := none) 
     machine := machineName.getD host
     os := os
     arch := arch
-    leanVersion := leanVer
-    rustcVersion := rustcVer
+    leanVersion := versions.lean
+    rustcVersion := versions.rustc
     timestampMs := ts
   }
 
@@ -1030,6 +1023,7 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
   let absBundle? ← match bundleDir with
     | some p => pure (some (← toAbsPath p))
     | none => pure none
+  -- A plan starts no toolchain; its provenance has no tool versions.
   let prov ← captureProvenance roots
   let limitsCfg ← loadLimitsConfig roots.formal
   let (lbDigest, lbFps) ← leanSourceClosure roots.formal leanBuildStage.extraLeanModules leanBuildStage.extraFormalData
@@ -1135,21 +1129,35 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
   let lockPath := isoRoot / s!"{slotName}.lock"
   let expectedFiles := ((procFps.map (·.relPath)).push ".closure-digest").qsort (· < ·)
   withDirLock lockPath (Json.mkObj [("digest", toJson expectedDigest)]) do
+    -- The slot itself must be a directory of the checked holder: a symbolic
+    -- link (also a broken one) would let Cargo run below another parent,
+    -- whose `.cargo` configuration the tool check did not see.
+    let slotIsLink ← try pure ((← dst.symlinkMetadata).type == .symlink) catch _ => pure false
+    if slotIsLink then
+      throw (IO.userError s!"isolated processor tree slot {dst} is a symbolic link; refusing to reuse or replace it (remove it)")
+    let checkedParent (d : System.FilePath) : IO System.FilePath := do
+      let realHolder ← IO.FS.realPath isoRoot
+      let realDst ← IO.FS.realPath d
+      if realDst.parent != some realHolder then
+        throw (IO.userError s!"isolated processor tree {d} resolves to {realDst}, outside the checked holder {realHolder}")
+      return d
     if (← marker.pathExists) then
       let recorded := (← IO.FS.readFile marker).trimAscii.toString
       if recorded == expectedDigest then
-        try
-          let onDisk ← walkRegularFiles dst
-          if onDisk == expectedFiles then
-            let (curDig, _) ← rustWorkspaceClosure dst
-            if curDig == expectedDigest then
-              return dst
-        catch _ => pure ()
+        let reusable ← try
+            let onDisk ← walkRegularFiles dst
+            if onDisk == expectedFiles then
+              let (curDig, _) ← rustWorkspaceClosure dst
+              pure (curDig == expectedDigest)
+            else pure false
+          catch _ => pure false
+        if reusable then
+          return (← checkedParent dst)
     if (← dst.pathExists) then
       let _ ← IO.Process.output { cmd := "rm", args := #["-rf", dst.toString] }
     stageIsolatedProcessorWorktree procRoot dst expectedDigest procFps
     IO.FS.writeFile marker (expectedDigest ++ "\n")
-    return dst
+    checkedParent dst
 
 /-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
     binding the resulting bundle to the current processor workspace source closure and one

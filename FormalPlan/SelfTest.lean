@@ -1194,6 +1194,28 @@ private def testRustCheckAudit (tmpRoot : System.FilePath) : IO Unit := do
     (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "../escape"))
   assertThrows "isolated worktree rejects slash in slot" "invalid isolated worktree slot name"
     (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor (tmpRoot / "iso-store") dDerive2 fpsDerive2 (some "bad/slot"))
+  -- A slot that is a symbolic link to a correct copy below another parent
+  -- (whose `.cargo` configuration the tool check never saw) is refused, not
+  -- reused, for the shared slot and a test slot; so is a broken link.
+  let linkStore := tmpRoot / "iso-link-store"
+  let linkOther := tmpRoot / "iso-link-other"
+  IO.FS.createDirAll (linkOther / ".cargo")
+  IO.FS.writeFile (linkOther / ".cargo" / "config.toml") "[build]\nrustflags = [\"-Dwarnings\"]\n"
+  for slot? in [none, some "proof-rust-test"] do
+    let good ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor linkStore dDerive2 fpsDerive2 slot?
+    let movedCopy := linkOther / (good.fileName.getD "slot")
+    IO.FS.rename good movedCopy
+    let _ ← IO.Process.output { cmd := "ln", args := #["-s", movedCopy.toString, good.toString] }
+    assertThrows s!"isolated slot {slot?} linking to a copy elsewhere is refused" "is a symbolic link"
+      (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor linkStore dDerive2 fpsDerive2 slot?)
+    assertEq s!"isolated slot {slot?}: the linked copy is left alone" (← (movedCopy / ".closure-digest").pathExists) true
+    IO.FS.removeFile good
+    let _ ← IO.Process.output { cmd := "ln", args := #["-s", (linkOther / "no-such").toString, good.toString] }
+    assertThrows s!"isolated slot {slot?} as a broken link is refused" "is a symbolic link"
+      (Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor linkStore dDerive2 fpsDerive2 slot?)
+    IO.FS.removeFile good
+    let again ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor linkStore dDerive2 fpsDerive2 slot?
+    assertEq s!"isolated slot {slot?} is a fresh copy in the holder after the link is removed" again good
   -- End-to-end Runner.runTask on a verifyCargoTests stage uses its dedicated slot without touching the shared worktree
   let rtStore := tmpRoot / "iso-runtask-store"
   let sharedIso ← Prepare.ensureIsolatedProcessorWorktree rootsModOrder.processor rtStore dDerive2 fpsDerive2 none
@@ -3322,6 +3344,11 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.writeFile (formal / "lake-manifest.json") "{\"packagesDir\": \".lake/packages\", \"packages\": []}\n"
   let fakeHome := base / "home"
   IO.FS.createDirAll fakeHome
+  -- The toolchains' executables are executable stand-ins, like the real
+  -- ones (the check refuses a file that cannot be started).
+  let writeExe (p : System.FilePath) (body : String := "#!/bin/sh\nexit 0\n") : IO Unit := do
+    IO.FS.writeFile p body
+    let _ ← IO.Process.output { cmd := "chmod", args := #["755", p.toString] }
   let mkHomes (name : String) (complete : Bool) : IO (List (String × String)) := do
     let c := base / name / "cargo"
     let r := base / name / "rustup"
@@ -3333,10 +3360,10 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
       let rb := r / "toolchains" / s!"1.0.0-{host}" / "bin"
       IO.FS.createDirAll rb
       for b in ["cargo", "rustc", "cargo-clippy", "clippy-driver", "rustfmt", "cargo-fmt"] do
-        IO.FS.writeFile (rb / b) ""
+        writeExe (rb / b)
       let eb := e / "toolchains" / "leanprover--lean4---v0.0.0" / "bin"
       IO.FS.createDirAll eb
-      for b in ["lean", "lake"] do IO.FS.writeFile (eb / b) ""
+      for b in ["lean", "lake"] do writeExe (eb / b)
     pure [("HOME", fakeHome.toString), ("CARGO_HOME", c.toString),
       ("RUSTUP_HOME", r.toString), ("ELAN_HOME", e.toString)]
   let request (parent : List (String × String)) (scratch : String) : ToolPrecheck.Request := {
@@ -3413,7 +3440,7 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     IO.FS.removeFile file
     assertThrows s!"only {file.fileName.getD ""} missing is refused" needle
       (ToolPrecheck.run (request one "s10"))
-    IO.FS.writeFile file ""
+    writeExe file
     let _ ← ToolPrecheck.run (request one "s10")
   for sub in ["index", "cache"] do
     let d := base / "one" / "cargo" / "registry" / sub
@@ -3523,6 +3550,110 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     (ToolPrecheck.run (request one "s18"))
   IO.FS.writeFile (formal / "lake-manifest.json") manifestText
   let _ ← ToolPrecheck.run (request one "s18")
+  -- A checked executable must be a regular, executable file whose real
+  -- directory is the checked bin: a command that looks the name up on
+  -- PATH would pass over one that is not and start a later entry.
+  let chmod (mode : String) (p : System.FilePath) : IO Unit := do
+    let _ ← IO.Process.output { cmd := "chmod", args := #[mode, p.toString] }
+  for (file, name) in [(oneRust / "rustc", "rustc"), (oneRust / "cargo-clippy", "cargo-clippy"),
+      (oneLean / "lean", "lean")] do
+    chmod "644" file
+    assertThrows s!"non-executable {name} is refused" s!"has {name}, but {file} is not executable"
+      (ToolPrecheck.run (request one "s19"))
+    chmod "755" file
+    let _ ← ToolPrecheck.run (request one "s19")
+  let outside := base / "outside-bin"
+  IO.FS.createDirAll outside
+  writeExe (outside / "lake")
+  IO.FS.removeFile (oneLean / "lake")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (outside / "lake").toString, (oneLean / "lake").toString] }
+  assertThrows "lake linking out of the checked bin is refused" s!"has lake, but {oneLean / "lake"} resolves to"
+    (ToolPrecheck.run (request one "s19"))
+  IO.FS.removeFile (oneLean / "lake")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lean").toString, (oneLean / "lake").toString] }
+  let _ ← ToolPrecheck.run (request one "s19")
+  IO.FS.removeFile (oneLean / "lake")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "no-such").toString, (oneLean / "lake").toString] }
+  assertThrows "a broken link for lake is refused" "is a broken symbolic link"
+    (ToolPrecheck.run (request one "s19"))
+  IO.FS.removeFile (oneLean / "lake")
+  IO.FS.createDirAll (oneLean / "lake")
+  assertThrows "a directory for lake is refused" s!"has lake, but {oneLean / "lake"} is not a regular file"
+    (ToolPrecheck.run (request one "s19"))
+  IO.FS.removeDirAll (oneLean / "lake")
+  writeExe (oneLean / "lake")
+  let _ ← ToolPrecheck.run (request one "s19")
+  -- The executables a selected stage starts are checked whatever the
+  -- toolchain file's components say.
+  assertEq "cargo clippy needs cargo-clippy and clippy-driver"
+    (ToolPrecheck.cargoSubcommandBins #["clippy", "--offline"]) ["cargo-clippy", "clippy-driver"]
+  assertEq "cargo test needs no further executable" (ToolPrecheck.cargoSubcommandBins #["test"]) []
+  IO.FS.writeFile (proc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.0.0\"\ncomponents = [\"rustfmt\"]\n"
+  IO.FS.removeFile (oneRust / "cargo-clippy")
+  let _ ← ToolPrecheck.run (request one "s20")
+  assertThrows "cargo-clippy needed by a stage is refused when missing" "lacks cargo-clippy"
+    (ToolPrecheck.run { request one "s20" with requiredRustBins := ["cargo-clippy", "clippy-driver"] })
+  writeExe (oneRust / "cargo-clippy")
+  let _ ← ToolPrecheck.run { request one "s20" with requiredRustBins := ["cargo-clippy", "clippy-driver"] }
+  IO.FS.writeFile (proc / "rust-toolchain.toml") tcText
+  -- Toolchain names that are not one directory name are refused, and so
+  -- are toolchain directories that cannot be one PATH entry or resolve
+  -- outside the home.
+  for ch in ["..", ".", "", "a/b", "1.0:0"] do
+    IO.FS.writeFile (proc / "rust-toolchain.toml") s!"[toolchain]\nchannel = \"{ch}\"\n"
+    assertThrows s!"Rust channel '{ch}' is refused" "is not a toolchain directory name"
+      (ToolPrecheck.run (request one "s21"))
+  IO.FS.removeFile (proc / "rust-toolchain.toml")
+  IO.FS.writeFile (proc / "rust-toolchain") "..\n"
+  assertThrows "legacy Rust toolchain file naming '..' is refused" "is not a toolchain directory name"
+    (ToolPrecheck.run (request one "s21"))
+  IO.FS.removeFile (proc / "rust-toolchain")
+  IO.FS.writeFile (proc / "rust-toolchain.toml") tcText
+  let leanTc ← IO.FS.readFile (formal / "lean-toolchain")
+  for tc in ["..", ".", ""] do
+    IO.FS.writeFile (formal / "lean-toolchain") s!"{tc}\n"
+    assertThrows s!"Lean toolchain '{tc}' is refused" "does not give a toolchain directory name"
+      (ToolPrecheck.run (request one "s21"))
+  IO.FS.writeFile (formal / "lean-toolchain") leanTc
+  let _ ← ToolPrecheck.run (request one "s21")
+  let colon ← mkHomes "colon:homes" true
+  for needle in [s!"Rust toolchain 1.0.0-{host}: toolchain directory", s!"Lean toolchain leanprover/lean4:v0.0.0: toolchain directory"] do
+    assertThrows s!"toolchain home with ':' is refused: {needle}" s!"{needle} {base / "colon:homes"}"
+      (ToolPrecheck.run (request colon "s22"))
+  let moved ← mkHomes "moved" true
+  let movedTc := base / "moved" / "rustup" / "toolchains" / s!"1.0.0-{host}"
+  IO.FS.rename movedTc (base / "moved-elsewhere")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (base / "moved-elsewhere").toString, movedTc.toString] }
+  assertThrows "toolchain directory linking out of the home is refused" "resolves to"
+    (ToolPrecheck.run (request moved "s22"))
+  -- The versions recorded in the audit provenance come from the checked
+  -- executables only, by their absolute paths; a toolchain the run did not
+  -- check is not started, and one whose version cannot be read refuses.
+  let verLog := base / "versions.log"
+  writeExe (oneRust / "rustc") s!"#!/bin/sh\necho \"rustc $0 $*\" >> '{verLog}'\necho 'rustc 1.0.0 (probe)'\n"
+  writeExe (oneLean / "lean") s!"#!/bin/sh\necho \"lean $0 $*\" >> '{verLog}'\necho 'Lean (version 0.0.0, probe)'\n"
+  let vreq := { request one "s23" with parent := one ++ [("PATH", "/bin:/usr/bin")] }
+  let vtools : StageEnv.Tools := { rustBin := some oneRust.toString, leanBin := some oneLean.toString }
+  let vs ← ToolPrecheck.toolVersions vreq vtools
+  assertEq "versions of the checked toolchains" vs { lean := "Lean (version 0.0.0, probe)", rustc := "rustc 1.0.0 (probe)" }
+  assertEq "versions started the checked executables only"
+    ((← IO.FS.readFile verLog).splitOn "\n" |>.filter (!·.isEmpty))
+    [s!"lean {oneLean / "lean"} --version", s!"rustc {oneRust / "rustc"} --version"]
+  assertEq "version scratch is removed" (← (base / "s23").pathExists) false
+  IO.FS.removeFile verLog
+  let vsLean ← ToolPrecheck.toolVersions vreq { leanBin := some oneLean.toString }
+  assertEq "an unchecked toolchain's version is left empty" vsLean { lean := "Lean (version 0.0.0, probe)", rustc := "" }
+  assertEq "an unchecked toolchain is not started"
+    ((← IO.FS.readFile verLog).splitOn "\n" |>.filter (!·.isEmpty)) [s!"lean {oneLean / "lean"} --version"]
+  assertEq "no toolchain checked, nothing started" (← ToolPrecheck.toolVersions vreq {}) {}
+  writeExe (oneRust / "rustc") "#!/bin/sh\nexit 3\n"
+  assertThrows "a checked rustc without a version refuses the run" "--version' exited 3"
+    (ToolPrecheck.toolVersions vreq vtools)
+  writeExe (oneRust / "rustc") "#!/bin/sh\nexit 0\n"
+  assertThrows "a checked rustc printing no version refuses the run" "printed no version"
+    (ToolPrecheck.toolVersions vreq vtools)
+  writeExe (oneRust / "rustc")
+  writeExe (oneLean / "lean")
 
 /-- The self-test suites by stable slug, for `self-test --only <slug>`. -/
 private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [

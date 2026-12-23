@@ -53,6 +53,9 @@ structure RunOptions where
       starts their executables (`StageEnv.stageCommand`,
       `StageEnv.lakeCommand`, `StageEnv.stagePath`). -/
   tools : StageEnv.Tools := {}
+  /-- The version lines `runLocal` took once from the checked toolchains,
+      recorded in each result's audit provenance (empty: not checked). -/
+  toolVersions : ToolPrecheck.ToolVersions := {}
   deriving Inhabited
 
 private def resolveCargoBase (roots : RepoRoots) (absStore : System.FilePath) (opts : RunOptions) : IO System.FilePath := do
@@ -248,7 +251,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       pure roots.processor
   let effectiveRoots : RepoRoots := { roots with processor := effectiveProcRoot }
 
-  let prov ← Prepare.captureProvenance roots (some machine)
+  let prov ← Prepare.captureProvenance roots (some machine) normOpts.toolVersions
   let nonce ← IO.monoNanosNow
   let workDir := absStore / "work" / s!"{task.id}-{nonce}"
   let sandboxDir := workDir / "sandbox"
@@ -465,15 +468,25 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
     -- `isolated-proc`. The stages start the checked toolchains.
     let usesCargo := selected.any fun t =>
       t.cmd == "cargo" || t.isolateProcessorWorktree || t.cwdRole == "processor"
+    -- The selected stages' cargo subcommands may start more executables of
+    -- the Rust toolchain by name (`cargo clippy`); those are checked too.
+    let requiredRustBins := (selected.toList.flatMap fun t =>
+      if t.cmd == "cargo" then ToolPrecheck.cargoSubcommandBins t.args else []).eraseDups
     let nonce ← IO.monoNanosNow
-    let tools ← ToolPrecheck.run {
+    let precheck : ToolPrecheck.Request := {
       processorRoot := roots.processor, formalRoot := roots.formal,
       cargoTreeRoots := [roots.processor],
       cargoTreeParents := [store / "isolated-proc"],
       checkRust := usesCargo && (← (roots.processor / "Cargo.toml").pathExists),
       checkLean := ← (roots.formal / "lean-toolchain").pathExists,
       scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv,
-      lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD" }
+      lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD", requiredRustBins := requiredRustBins }
+    let tools ← ToolPrecheck.run precheck
+    -- The audit provenance records the versions of the checked toolchains,
+    -- taken once here from the checked executables; nothing else is started
+    -- for it.
+    let toolVersions ← ToolPrecheck.toolVersions
+      { precheck with scratch := store / "tmp" / s!"tool-versions-{nonce}" } tools
     -- Compute and verify the isolated processor worktree ONCE per `runLocal` invocation
     let preWorktree? ←
       if opts.precomputedProcWorktree.isNone && selected.any (·.isolateProcessorWorktree) then do
@@ -482,7 +495,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
         pure (some (procDig, isoPath))
       else
         pure opts.precomputedProcWorktree
-    let runOpts : RunOptions := { opts with precomputedProcWorktree := preWorktree?, tools := tools }
+    let runOpts : RunOptions := { opts with precomputedProcWorktree := preWorktree?, tools := tools, toolVersions := toolVersions }
     let mut completed : Array (String × RunTaskRef) := #[]
     let mut pending := selected
     let stopFile := store / "stop"

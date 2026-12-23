@@ -1,6 +1,8 @@
 /-
-Checks made before any stage or bundle export starts, so that a run never
-fetches from the network and never reads build settings outside its keys.
+Checks made before any stage or bundle export starts. They refuse a run
+whose toolchains, components, or Cargo dependencies are not already in
+place, or which would read build settings outside its keys; they do not
+block the network.
 
 A stage starts from an empty environment (`FormalPlan.StageEnv`) and is
 given the parent's toolchain homes (`CARGO_HOME`, `RUSTUP_HOME`,
@@ -13,11 +15,19 @@ own downloads, so the toolchains are checked here, before the first stage
 (and, for `prepare` and `attest-self` without a store receipt, before the
 first `lake`), and a run refuses with a message naming what is missing
 instead of installing it. The check returns the `bin` directories of the
-toolchains it checked, and the stages start those executables
-(`FormalPlan.StageEnv.Tools`), so the toolchain that was checked is the one
-that runs, and no rustup or elan proxy is started. A toolchain home must be
-an absolute path, so that the check and every process read the same
-directory.
+toolchains it checked, and the stages start those executables by their
+absolute paths with those directories leading `PATH`
+(`FormalPlan.StageEnv.Tools`). Each executable checked must be a regular,
+executable file in the checked `bin` (a symbolic link only to another file
+of that `bin`), so that a command a stage starts by name (`rustc` from
+`cargo`, `lean` from `lake`) finds the checked one before any proxy later
+on `PATH`; the executables a selected stage's cargo subcommand needs
+(`cargo clippy`) are checked as well. A toolchain name must be one
+directory name, the toolchain directory must lie in its home, and a
+toolchain home must be an absolute path whose `bin` directories can be
+entries of `PATH`, so that the check and every process read the same
+directories. The tool versions recorded in a run's audit provenance are
+taken once from the checked executables (`toolVersions`).
 
 Cargo also reads configuration that no key covers: `config` and
 `config.toml` in `CARGO_HOME`, and `.cargo/config` and `.cargo/config.toml`
@@ -74,6 +84,11 @@ structure Request where
   /-- The parent's `BENITOITE_LAKE_CMD`, if set: it must name the checked
       Lean toolchain's own `lake`. -/
   lakeCmd? : Option String := none
+  /-- Executables of the Rust toolchain that the selected stages start
+      besides `cargo`, `rustc`, and the components' (for example
+      `cargo-clippy` and `clippy-driver` for `cargo clippy`), checked
+      whatever the toolchain file's `components` say. -/
+  requiredRustBins : List String := []
 
 /-- The directories strictly above `root`, nearest first. -/
 partial def ancestorsOf (root : System.FilePath) : List System.FilePath :=
@@ -215,8 +230,53 @@ def componentBinaries (component : String) : List String :=
   | "rustfmt" => ["rustfmt", "cargo-fmt"]
   | _ => []
 
-/-- Problems found without starting any command, in a fixed order, and the
-    `bin` directories of the toolchains checked. -/
+/-- Whether `s` can be the name of a toolchain directory: not empty, not
+    `.` or `..`, and free of `/`, `:`, and line breaks. A toolchain file
+    naming anything else is refused, so the directory the check reads is
+    the one its name says (`..` would name the toolchain home's own `bin`,
+    where the rustup and elan proxies are). -/
+def validToolDirName (s : String) : Bool :=
+  !s.isEmpty && s != "." && s != ".." &&
+  !s.contains '/' && !s.contains ':' && !s.contains '\n' && !s.contains '\r'
+
+/-- Why the checked toolchain directory `binDir` (`<home>/toolchains/<name>/bin`)
+    cannot be used, or `none`: its path cannot be one entry of `PATH`
+    (it contains `:`), or its real path is not `<real home>/toolchains/<name>/bin`. -/
+def toolchainBinProblem (home : System.FilePath) (name : String)
+    (binDir : System.FilePath) : IO (Option String) := do
+  if binDir.toString.contains ':' then
+    return some s!"toolchain directory {binDir} contains ':' and cannot be one entry of PATH"
+  let expected := (← IO.FS.realPath home) / "toolchains" / name / "bin"
+  let real ← IO.FS.realPath binDir
+  if real != expected then
+    return some s!"toolchain directory {binDir} resolves to {real}, outside {expected}"
+  return none
+
+/-- Why `binDir / name` cannot be started as the checked executable, or
+    `none` when it is present and usable: it must resolve (symbolic links
+    followed) to a regular, executable file whose real directory is the
+    real `binDir`. A file that is missing, not executable, or a link out
+    of `binDir` would let a command that looks the name up on `PATH` pass
+    over it to a later entry (a rustup or elan proxy). The only command
+    started is `/bin/sh`'s `test -x`; no toolchain command starts. -/
+def toolExecutableProblem (binDir : System.FilePath) (name : String) : IO (Option String) := do
+  let p := binDir / name
+  let present ← try let _ ← p.symlinkMetadata; pure true catch _ => pure false
+  if !present then return some "missing"
+  if !(← p.pathExists) then return some s!"{p} is a broken symbolic link"
+  let real ← IO.FS.realPath p
+  let realBin ← IO.FS.realPath binDir
+  if real.parent != some realBin then
+    return some s!"{p} resolves to {real}, outside the checked toolchain's bin {realBin}"
+  if (← real.metadata).type != .file then
+    return some s!"{p} is not a regular file"
+  let r ← IO.Process.output { cmd := "/bin/sh", args := #["-c", "test -x \"$1\"", "sh", real.toString] }
+  if r.exitCode != 0 then
+    return some s!"{p} is not executable"
+  return none
+
+/-- Problems found without starting any toolchain command, in a fixed
+    order, and the `bin` directories of the toolchains checked. -/
 def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
   let mut problems : Array String := #[]
   let mut tools : StageEnv.Tools := {}
@@ -255,13 +315,23 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
         | some (channel, components) =>
           let host ← rustHostTriple
           let binDir := System.FilePath.mk (StageEnv.rustToolchainBin rustupHome.toString channel host)
-          if !(← binDir.isDir) then
+          if !validToolDirName channel then
+            problems := problems.push s!"Rust toolchain channel '{channel}' of the processor's toolchain file is not a toolchain directory name (empty, '.', '..', or containing '/', ':', or a line break)"
+          else if !(← binDir.isDir) then
             problems := problems.push s!"Rust toolchain {channel}-{host} named by the processor's toolchain file is not installed in {rustupHome}"
+          else if let some e ← toolchainBinProblem rustupHome s!"{channel}-{host}" binDir then
+            problems := problems.push s!"Rust toolchain {channel}-{host}: {e}"
           else
             let before := problems.size
-            for bin in ["cargo", "rustc"] ++ components.flatMap componentBinaries do
-              if !(← (binDir / bin).pathExists) then
-                problems := problems.push s!"Rust toolchain {channel}-{host} lacks {bin} (component of the processor's toolchain file)"
+            let bins := (["cargo", "rustc"] ++ components.flatMap componentBinaries ++
+              req.requiredRustBins).eraseDups
+            for bin in bins do
+              match ← toolExecutableProblem binDir bin with
+              | none => pure ()
+              | some "missing" =>
+                problems := problems.push s!"Rust toolchain {channel}-{host} lacks {bin} (component of the processor's toolchain file, or needed by a selected stage)"
+              | some e =>
+                problems := problems.push s!"Rust toolchain {channel}-{host} has {bin}, but {e}"
             for c in components do
               if componentBinaries c |>.isEmpty then
                 problems := problems.push s!"Rust component '{c}' of the processor's toolchain file is not one this check knows (clippy, rustfmt)"
@@ -288,10 +358,21 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
       if let some elanHome := homeOf "ELAN_HOME" then
         if ← elanHome.isDir then
           let binDir := System.FilePath.mk (StageEnv.leanToolchainBin elanHome.toString tc)
+          let tcDir := StageEnv.elanToolchainDir tc
           let before := problems.size
-          for bin in ["lean", "lake"] do
-            if !(← (binDir / bin).pathExists) then
-              problems := problems.push s!"Lean toolchain {tc} named by lean-toolchain is not installed in {elanHome} (missing {binDir / bin})"
+          if !validToolDirName tcDir then
+            problems := problems.push s!"Lean toolchain '{tc}' of lean-toolchain does not give a toolchain directory name ('{tcDir}' is empty, '.', '..', or contains '/', ':', or a line break)"
+          else if (← binDir.isDir) then
+            if let some e ← toolchainBinProblem elanHome tcDir binDir then
+              problems := problems.push s!"Lean toolchain {tc}: {e}"
+          if problems.size == before then
+            for bin in ["lean", "lake"] do
+              match ← toolExecutableProblem binDir bin with
+              | none => pure ()
+              | some "missing" =>
+                problems := problems.push s!"Lean toolchain {tc} named by lean-toolchain is not installed in {elanHome} (missing {binDir / bin})"
+              | some e =>
+                problems := problems.push s!"Lean toolchain {tc} has {bin}, but {e}"
           if problems.size == before then
             -- `BENITOITE_LAKE_CMD` may name where `lake` is, but it must be
             -- the checked toolchain's own `lake`: a different one (an elan
@@ -358,6 +439,58 @@ def run (req : Request) : IO StageEnv.Tools := do
     finally
       let _ ← IO.Process.output { cmd := "rm", args := #["-rf", req.scratch.toString] }
   return tools
+
+/-- The version lines of the checked toolchains, recorded in the audit
+    provenance of a run's results (never in a key). An empty value means
+    the run did not check that toolchain, so no version was taken. -/
+structure ToolVersions where
+  lean : String := ""
+  rustc : String := ""
+  deriving Inhabited, Repr, BEq
+
+/-- The executables of the Rust toolchain a cargo subcommand of a stage
+    starts besides `cargo` and `rustc`. -/
+def cargoSubcommandBins (args : Array String) : List String :=
+  match args[0]? with
+  | some "clippy" => ["cargo-clippy", "clippy-driver"]
+  | some "fmt" => ["cargo-fmt", "rustfmt"]
+  | _ => []
+
+/-- Take the version lines of the toolchains `tools` names, once per run,
+    by starting the checked executables (`rustc --version`,
+    `lean --version`) by their absolute paths, like a stage (empty
+    environment, temporary home, the checked toolchains leading `PATH`).
+    A toolchain the run did not check is not started and its version is
+    left empty. A checked toolchain whose version cannot be read refuses
+    the run, so an audit record never holds a silently empty version for a
+    toolchain that ran. -/
+def toolVersions (req : Request) (tools : StageEnv.Tools) : IO ToolVersions := do
+  let home := req.scratch / "home"
+  let tmp := req.scratch / "tmp"
+  IO.FS.createDirAll home
+  IO.FS.createDirAll tmp
+  try
+    let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
+      tmp.toString (req.scratch / "target").toString home.toString req.parent tools
+    let versionOf (bin : Option String) (name : String) : IO String := do
+      match bin with
+      | none => pure ""
+      | some b =>
+        let exe := System.FilePath.mk b / name
+        let res ← runTimed {
+          cmd := exe.toString, args := #["--version"], cwd := some tmp,
+          env := env, clearEnv := true, timeoutSec := some 60 }
+        if res.exitCode != 0 then
+          throw (IO.userError s!"tool check refused the run before any stage started: '{exe} --version' exited {res.exitCode}:\n{res.stderr}")
+        let line := ((res.stdout.splitOn "\n").headD "").trimAscii.toString
+        if line.isEmpty then
+          throw (IO.userError s!"tool check refused the run before any stage started: '{exe} --version' printed no version")
+        pure line
+    let lean ← versionOf tools.leanBin "lean"
+    let rustc ← versionOf tools.rustBin "rustc"
+    return { lean, rustc }
+  finally
+    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", req.scratch.toString] }
 
 /-- The check before a command starts `lake` itself (`prepare` and
     `attest-self` without a store receipt): the Lean toolchain only, with
