@@ -905,9 +905,18 @@ lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
 /* benitoite_kill_pgrp(pid) : IO UInt32 (1 when the group was signalled or
  * already gone, 0 on other errors). Callers must only use it while the
  * child is unreaped (running or a zombie reserving the pid), never after
- * `benitoite_wait4_rusage` has reaped it. */
+ * `benitoite_wait4_rusage` has reaped it. The ids 0 and 1 (and anything
+ * that is not a positive pid) are refused with 0 and nothing is
+ * signalled: `kill(0, …)` would hit the caller's own group and
+ * `kill(-1, …)` every process the user may signal. */
+lean_obj_res benitoite_getpgrp(lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  return io_u32((uint32_t)getpgrp());
+}
+
 lean_obj_res benitoite_kill_pgrp(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
+  if ((pid_t)pid <= 1) return io_u32(0);
   if (kill(-(pid_t)pid, SIGKILL) == 0) return io_u32(1);
   return io_u32(errno == ESRCH ? 1 : 0);
 }
@@ -1077,6 +1086,20 @@ lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
   return io_u32(errno == ESRCH ? 1 : 0);
 }
 
+/* A command named by a path (it contains '/') is not searched on PATH, so
+ * `resolve_executable` returns it as given. `benitoite_spawn_stopped`
+ * cannot report an `execve` failure to the parent (the child execs after
+ * it is resumed), so it checks such a path before the fork, as the PATH
+ * search checks its candidates: it must name an existing regular file
+ * this process may execute. Returns 0 or the errno to report. */
+static int __attribute__((unused)) check_named_executable(const char *path) {
+  struct stat st;
+  if (stat(path, &st) != 0) return errno ? errno : ENOENT;
+  if (!S_ISREG(st.st_mode)) return EACCES;
+  if (access(path, X_OK) != 0) return errno ? errno : EACCES;
+  return 0;
+}
+
 #if defined(__linux__)
 /*
  * benitoite_spawn_stopped(cmd, args, env_mods, clear_env) : IO UInt32
@@ -1091,14 +1114,17 @@ lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
  * cgroup and resumes it with `benitoite_resume_pid`, so the command
  * allocates nothing before it is inside the cgroup — no pid file,
  * polling, or shell shim is involved. The child is also placed in its
- * own process group (either side wins the `setpgid` race, as in
- * `spawn_with_fork`). Command resolution and the `ENOEXEC` shell
- * fallback match `benitoite_spawn_pgrp`; if the final `execve` still
- * fails, the child exits 127 (resolution failures are reported to the
- * caller as spawn errors before the fork instead). Between fork and
- * exec the child calls only async-signal-safe functions (`signal`,
- * `sigprocmask`, `kill`, `getpid`, `syscall`/`close`, `execve`,
- * `_exit`); all allocation happens in the parent. Linux only: the
+ * own process group: it calls `setpgid(0, 0)` before unblocking signals
+ * and the parent calls `setpgid(pid, pid)` after the fork, so the group
+ * exists whichever runs first. Command resolution and the `ENOEXEC`
+ * shell fallback match `benitoite_spawn_pgrp`; a command named by a path
+ * must also name an existing regular file this process may execute
+ * (`check_named_executable`). Resolution failures are reported to the
+ * caller as spawn errors before the fork; if the final `execve` still
+ * fails, the child exits 127. Between fork and exec the child calls
+ * only async-signal-safe functions (`signal`, `setpgid`, `sigprocmask`,
+ * `kill`, `getpid`, `syscall`/`close`, `execve`, `_exit`); all
+ * allocation happens in the parent. Linux only: the
  * cgroup helper that needs this exists only there.
  */
 lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
@@ -1121,6 +1147,7 @@ lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
   }
   args[nargs + 1] = NULL;
   rc = resolve_executable(cmd_s, envp, "", &exec_path);
+  if (rc == 0 && strchr(cmd_s, '/') != NULL) rc = check_named_executable(exec_path);
   if (rc == 0) {
     sh_args = build_sh_args(exec_path, args, nargs);
     if (!sh_args) rc = ENOMEM;
@@ -1153,6 +1180,7 @@ lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
 #else
       for (unsigned long fd = 3; fd < fd_limit; fd++) close((int)fd);
 #endif
+      (void)setpgid(0, 0);
       {
         sigset_t empty;
         sigemptyset(&empty);
@@ -1168,7 +1196,8 @@ lean_obj_res benitoite_spawn_stopped(b_lean_obj_arg cmd, b_lean_obj_arg argv,
       rc = errno ? errno : EIO;
       goto stopped_fail;
     }
-    /* Race the child's group setup; either side establishes the group. */
+    /* The child also calls setpgid(0, 0); whichever runs first sets up
+     * the group. */
     (void)setpgid(pid, pid);
     {
       int status = 0;

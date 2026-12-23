@@ -649,10 +649,10 @@ def scopeChild (args : List String) : IO UInt32 := do
     let evPath : System.FilePath := System.FilePath.mk peakFile
     let writeEvidence : String → IO Unit := fun txt => do
       try IO.FS.writeFile evPath txt catch _ => pure ()
-    let mut spawnedPid : Option UInt32 := none
-    let mut scopeCgOpt : Option System.FilePath := none
-    let mut helperCgOpt : Option System.FilePath := none
-    let mut childCgOpt : Option System.FilePath := none
+    -- What the error path must undo is kept in references: an assignment
+    -- to a `let mut` variable inside `try` is not seen by its `catch`.
+    let spawnedPid ← IO.mkRef (none : Option UInt32)
+    let cgroupDirs ← IO.mkRef (none : Option (System.FilePath × System.FilePath × System.FilePath))
     try
       let limit ← match limitStr.toNat? with
         | some n => pure n
@@ -668,9 +668,7 @@ def scopeChild (args : List String) : IO UInt32 := do
       let scopeCg : System.FilePath := System.FilePath.mk ("/sys/fs/cgroup" ++ rel)
       let helperCg : System.FilePath := scopeCg / "helper"
       let sub : System.FilePath := scopeCg / "child"
-      scopeCgOpt := some scopeCg
-      helperCgOpt := some helperCg
-      childCgOpt := some sub
+      cgroupDirs.set (some (scopeCg, helperCg, sub))
       -- cgroup v2 forbids enabling a controller for the children of a
       -- cgroup that holds processes ("no internal processes"), so the
       -- helper first moves itself into a leaf `helper/` cgroup, then
@@ -691,7 +689,7 @@ def scopeChild (args : List String) : IO UInt32 := do
         | .error e => throw (IO.userError s!"_scope-child: {e}")
       let pidU ← spawnStopped cmd rest.toArray (clearMods?.getD #[])
         (if clearMods?.isSome then 1 else 0)
-      spawnedPid := some pidU
+      spawnedPid.set (some pidU)
       -- The child is stopped and has allocated nothing; moving it now
       -- charges everything it allocates from here on to `child/`.
       IO.FS.writeFile (sub / "cgroup.procs") (toString pidU ++ "\n")
@@ -701,6 +699,9 @@ def scopeChild (args : List String) : IO UInt32 := do
       let code ← match parseWait4Result waitStr pidU.toNat with
         | .ok (c, _) => pure c
         | .error e => throw (IO.userError s!"_scope-child: {e}")
+      -- The child is reaped: its pid may be reused from here on, so the
+      -- error path below must not signal it.
+      spawnedPid.set none
       -- Stop every descendant still in the child cgroup before reading
       -- the kernel record, so the record covers the whole run.
       killAllInCgroup sub
@@ -720,16 +721,14 @@ def scopeChild (args : List String) : IO UInt32 := do
       cleanupScopeDirs scopeCg helperCg sub
       return code.toUInt32
     catch e =>
-      if let some pidU := spawnedPid then
+      if let some pidU ← spawnedPid.get then
         let _ ← killPid pidU
         try
           let _ ← wait4Rusage pidU
         catch _ => pure ()
-      if let some sub := childCgOpt then
+      if let some (scopeCg, helperCg, sub) ← cgroupDirs.get then
         killAllInCgroup sub
-      match scopeCgOpt, helperCgOpt, childCgOpt with
-      | some scopeCg, some helperCg, some sub => cleanupScopeDirs scopeCg helperCg sub
-      | _, _, _ => pure ()
+        cleanupScopeDirs scopeCg helperCg sub
       writeEvidence s!"error={(toString e).replace "\n" " "}\n"
       return 1
   | _ =>

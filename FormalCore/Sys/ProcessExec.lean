@@ -100,9 +100,18 @@ def waitExited (pid : UInt32) : IO UInt32 :=
 def wait4Rusage (pid : UInt32) : IO String :=
   panic! "benitoite_wait4_rusage extern"
 
+/-- SIGKILL the process group `pid` (1 when signalled or already gone,
+    0 otherwise). The ids 0 and 1 are refused (0 is returned without
+    signalling): `kill(0, …)` would hit this process's own group and
+    `kill(-1, …)` every process this user may signal. -/
 @[extern "benitoite_kill_pgrp"]
 def killPgrp (pid : UInt32) : IO UInt32 :=
   panic! "benitoite_kill_pgrp extern"
+
+/-- The process group id of this process (`getpgrp`). -/
+@[extern "benitoite_getpgrp"]
+def getPgrp : IO UInt32 :=
+  panic! "benitoite_getpgrp extern"
 
 @[extern "benitoite_read_all"]
 def readAllFd (fd : UInt32) : IO String :=
@@ -290,19 +299,17 @@ def summarizePsOutput (stdout : String) (rootPid : Nat) :
     alone. -/
 def killProcessTree (pidU32 : UInt32) (rootPid : Nat) : IO Unit := do
   try
-    let myPidU ← IO.Process.getPID
-    let myPid := myPidU.toNat
+    -- This process's own group, read directly rather than from the sample,
+    -- so it is excluded even when the sample does not show this process.
+    let ownPg := (← getPgrp).toNat
     let ps ← IO.Process.output
       { cmd := "/bin/ps", args := #["-A", "-o", "pid=,ppid=,pgid=,rss="] }
     if ps.exitCode == 0 then
       match summarizePsOutputFull ps.stdout rootPid with
       | .ok (_, pairs, _) =>
-        let mut ownPg : Option Nat := none
-        for (p, _, pg, _) in parsePsRows ps.stdout do
-          if p == myPid then ownPg := some pg
         let mut killed : List Nat := []
         for (_, pg) in pairs do
-          if pg != rootPid && pg > 1 && some pg != ownPg && !killed.contains pg then
+          if pg != rootPid && pg > 1 && pg != ownPg && !killed.contains pg then
             killed := pg :: killed
             let _ ← killPgrp pg.toUInt32
       | .error _ => pure ()

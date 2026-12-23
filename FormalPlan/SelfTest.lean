@@ -3777,6 +3777,11 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   let thrownErr ← try let _ ← withCleanup (pure 7) (throw (IO.userError "cleanup threw")); pure ""
     catch e => pure (toString e)
   assertEq "a cleanup that throws fails the call" thrownErr "cleanup failed: cleanup threw"
+  -- The process tree kill excludes this process's own group, read with
+  -- `getpgrp` rather than from a sample that might not show this process.
+  let ownPgrp ← getPgrp
+  let psPg ← IO.Process.output { cmd := "/bin/ps", args := #["-o", "pgid=", "-p", toString (← IO.Process.getPID)] }
+  assertEq "getpgrp is this process's group" (psPg.stdout.trimAscii.toString.toNat?) (some ownPgrp.toNat)
   -- The executables a selected stage starts are checked whatever the
   -- toolchain file's components say.
   assertEq "cargo clippy needs cargo-clippy and clippy-driver"
