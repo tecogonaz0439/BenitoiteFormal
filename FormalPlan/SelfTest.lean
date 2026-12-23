@@ -3735,7 +3735,31 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   finally
     IO.FS.removeFile oneLean
     IO.FS.rename (oneLean.withFileName "bin-aside") oneLean
+  -- A bin that is a broken symbolic link is not missing either.
+  IO.FS.rename oneLean (oneLean.withFileName "bin-aside")
+  try
+    let _ ← IO.Process.output { cmd := "ln", args := #["-s", (base / "no-such-bin").toString, oneLean.toString] }
+    let msg ← try let _ ← ToolPrecheck.run (request one "s19"); pure "" catch e => pure (toString e)
+    if (msg.splitOn s!"Lean toolchain leanprover/lean4:v0.0.0: {oneLean} is a broken symbolic link").length < 2 || notInstalled msg then
+      throw (IO.userError s!"[self-test] a Lean bin that is a broken link was not refused as such: {msg}")
+  finally
+    IO.FS.removeFile oneLean
+    IO.FS.rename (oneLean.withFileName "bin-aside") oneLean
   let _ ← ToolPrecheck.run (request one "s19")
+  -- A BENITOITE_LAKE_CMD whose attributes cannot be read (a path through
+  -- a regular file, a loop of links) cannot be checked; only a path with
+  -- nothing there is not the checked lake.
+  assertThrows "BENITOITE_LAKE_CMD below a regular file cannot be checked"
+    s!"BENITOITE_LAKE_CMD {notDir / "lake"} cannot be checked (reading its attributes"
+    (ToolPrecheck.run { request one "s19" with lakeCmd? := some (notDir / "lake").toString })
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (base / "lake-cmd-loop-b").toString, (base / "lake-cmd-loop-a").toString] }
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (base / "lake-cmd-loop-a").toString, (base / "lake-cmd-loop-b").toString] }
+  assertThrows "a BENITOITE_LAKE_CMD in a loop of links cannot be checked"
+    s!"BENITOITE_LAKE_CMD {base / "lake-cmd-loop-a"} cannot be checked (reading what it names"
+    (ToolPrecheck.run { request one "s19" with lakeCmd? := some (base / "lake-cmd-loop-a").toString })
+  assertThrows "a missing absolute BENITOITE_LAKE_CMD is not the checked lake"
+    s!"BENITOITE_LAKE_CMD {base / "no-such-lake"} is not the checked Lean toolchain's lake"
+    (ToolPrecheck.run { request one "s19" with lakeCmd? := some (base / "no-such-lake").toString })
   IO.FS.removeFile (oneLean / "lake")
   let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake-loop").toString, (oneLean / "lake").toString] }
   let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake").toString, (oneLean / "lake-loop").toString] }
@@ -3777,6 +3801,23 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   let thrownErr ← try let _ ← withCleanup (pure 7) (throw (IO.userError "cleanup threw")); pure ""
     catch e => pure (toString e)
   assertEq "a cleanup that throws fails the call" thrownErr "cleanup failed: cleanup threw"
+  -- The directories of a stage or task are created inside their removal:
+  -- one that cannot be created (here a regular file is in its place)
+  -- leaves nothing behind, and the body does not run.
+  let fresh := base / "fresh-dirs"
+  assertEq "fresh directories exist for the body"
+    (← withFreshDirs fresh #[fresh / "sandbox", fresh / "out"] do
+      pure ((← (fresh / "sandbox").isDir) && (← (fresh / "out").isDir))) true
+  assertEq "fresh directories are removed after the body" (← entryExists fresh) false
+  IO.FS.createDirAll fresh
+  IO.FS.writeFile (fresh / "out") "a regular file\n"
+  let ranBody ← IO.mkRef false
+  let freshErr ← try withFreshDirs fresh #[fresh / "sandbox", fresh / "out"] (ranBody.set true); pure ""
+    catch e => pure (toString e)
+  if freshErr.isEmpty || (freshErr.splitOn "cleanup").length > 1 then
+    throw (IO.userError s!"[self-test] a directory that cannot be created was reported as: {freshErr}")
+  assertEq "the body does not run when its directories cannot be created" (← ranBody.get) false
+  assertEq "a directory that cannot be created leaves nothing behind" (← entryExists fresh) false
   -- The process tree kill excludes this process's own group, read with
   -- `getpgrp` rather than from a sample that might not show this process.
   let ownPgrp ← getPgrp

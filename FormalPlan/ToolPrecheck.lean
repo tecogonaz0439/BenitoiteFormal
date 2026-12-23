@@ -264,14 +264,18 @@ def toolchainBinProblem (home : System.FilePath) (name : String)
 
 /-- Why a toolchain's `bin` directory `d` cannot be used, or `none` when it
     is a directory (symbolic links followed). `"missing"` means only that
-    nothing is there (the toolchain is not installed); a `d` that is not a
-    directory, or whose attributes cannot be read (no permission on a
-    parent, a loop of links, a path through a file), is a problem of its
-    own, named with the error. -/
+    no entry is there (the toolchain is not installed); a broken symbolic
+    link, a `d` that is not a directory, or one whose attributes cannot be
+    read (no permission on a parent, a loop of links, a path through a
+    file), is a problem of its own, named with the error. -/
 def binDirProblem (d : System.FilePath) : IO (Option String) := do
-  match ← d.metadata.toBaseIO with
+  match ← d.symlinkMetadata.toBaseIO with
   | .error (.noFileOrDirectory ..) => return some "missing"
   | .error e => return some s!"{d} cannot be checked (reading its attributes: {e})"
+  | .ok _ => pure ()
+  match ← d.metadata.toBaseIO with
+  | .error (.noFileOrDirectory ..) => return some s!"{d} is a broken symbolic link"
+  | .error e => return some s!"{d} cannot be checked (reading what it names: {e})"
   | .ok m =>
     if m.type == .dir then return none
     return some s!"{d} is not a directory"
@@ -441,11 +445,29 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
                 let p := System.FilePath.mk c
                 -- The real paths are read as results, so a failure is a
                 -- problem of the list rather than an exception that stops it.
-                let same : Except String Bool ← if p.isAbsolute && (← p.pathExists) then
-                    match ← (IO.FS.realPath p).toBaseIO, ← (IO.FS.realPath (binDir / "lake")).toBaseIO with
-                    | .ok a, .ok b => pure (.ok (a == b))
-                    | .error e, _ => pure (.error s!"BENITOITE_LAKE_CMD {c} cannot be checked (resolving its real path: {e})")
-                    | _, .error e => pure (.error s!"BENITOITE_LAKE_CMD {c} cannot be checked (resolving the real path of {binDir / "lake"}: {e})")
+                -- Only a path with nothing there (or a link to nothing) is
+                -- "not the same"; one whose attributes cannot be read for
+                -- another reason (a loop of links, a path through a file,
+                -- no permission) cannot be checked. The attributes are read
+                -- first because a failed `realPath` does not tell these
+                -- apart (it reports every failure as a missing file).
+                let cannot (what : String) (e : IO.Error) : Except String Bool :=
+                  .error s!"BENITOITE_LAKE_CMD {c} cannot be checked ({what}: {e})"
+                let same : Except String Bool ← if p.isAbsolute then
+                    match ← p.symlinkMetadata.toBaseIO with
+                    | .error (.noFileOrDirectory ..) => pure (.ok false)
+                    | .error e => pure (cannot "reading its attributes" e)
+                    | .ok _ =>
+                      match ← p.metadata.toBaseIO with
+                      | .error (.noFileOrDirectory ..) => pure (.ok false)
+                      | .error e => pure (cannot "reading what it names" e)
+                      | .ok _ =>
+                        match ← (IO.FS.realPath p).toBaseIO with
+                        | .error e => pure (cannot "resolving its real path" e)
+                        | .ok a =>
+                          match ← (IO.FS.realPath (binDir / "lake")).toBaseIO with
+                          | .ok b => pure (.ok (a == b))
+                          | .error e => pure (cannot s!"resolving the real path of {binDir / "lake"}" e)
                   else pure (.ok false)
                 match same with
                 | .ok true => tools := { tools with leanBin := some binDir.toString }

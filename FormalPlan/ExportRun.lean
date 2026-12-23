@@ -84,30 +84,30 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
   let stageDir := envRoot / s!"{stageName}-{nonce}"
   let stageTmp := stageDir / "tmp"
   let stageHome := stageDir / "home"
-  IO.FS.createDirAll stageTmp
-  IO.FS.createDirAll stageHome
-  let parent ← StageEnv.readParentEnv
-  let mut env : Array (String × Option String) :=
-    StageEnv.stageEnv effectiveProc.toString roots.formal.toString
-      stageTmp.toString cargoBase.toString stageHome.toString parent tools
-  env := env.push ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1")
-  for (k, v) in exportEnv do
-    let expanded := v.replace "$BUNDLE" exportRoot.toString
-      |>.replace "$FORMAL" roots.formal.toString
-      |>.replace "$PROCESSOR" effectiveProc.toString
-    env := env.push (k, some expanded)
-  IO.println s!"[prepare] running {stageName}..."
   -- A stage directory that cannot be removed fails the export (after the
-  -- stage's own failure to start, if any, which is kept).
-  let res ← withRemovedAfter stageDir do
-      runManaged {
-        cmd := cmd
-        args := args.toArray
-        cwd := some cwd
-        env := env
-        clearEnv := true
-        timeoutSec := some timeoutSec
-      }
+  -- stage's own failure, if any, which is kept). It is created, and the
+  -- environment read, inside the removal, so a failure there leaves
+  -- nothing behind.
+  let res ← withFreshDirs stageDir #[stageTmp, stageHome] do
+    let parent ← StageEnv.readParentEnv
+    let mut env : Array (String × Option String) :=
+      StageEnv.stageEnv effectiveProc.toString roots.formal.toString
+        stageTmp.toString cargoBase.toString stageHome.toString parent tools
+    env := env.push ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1")
+    for (k, v) in exportEnv do
+      let expanded := v.replace "$BUNDLE" exportRoot.toString
+        |>.replace "$FORMAL" roots.formal.toString
+        |>.replace "$PROCESSOR" effectiveProc.toString
+      env := env.push (k, some expanded)
+    IO.println s!"[prepare] running {stageName}..."
+    runManaged {
+      cmd := cmd
+      args := args.toArray
+      cwd := some cwd
+      env := env
+      clearEnv := true
+      timeoutSec := some timeoutSec
+    }
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stdout.log") res.stdout
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stderr.log") res.stderr
   if res.exitCode != 0 then

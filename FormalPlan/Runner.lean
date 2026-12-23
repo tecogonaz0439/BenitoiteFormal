@@ -267,11 +267,10 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
   let workDir := absStore / "work" / s!"{task.id}-{nonce}"
   let sandboxDir := workDir / "sandbox"
   let outDir := workDir / "out"
-  IO.FS.createDirAll sandboxDir
-  IO.FS.createDirAll outDir
   -- A work directory that cannot be removed fails the run (after the
-  -- task's own failure, if any, which is kept).
-  withRemovedAfter workDir do
+  -- task's own failure, if any, which is kept). It is created inside the
+  -- removal, so a failure to create a part of it leaves nothing behind.
+  withFreshDirs workDir #[sandboxDir, outDir] do
     -- 1. Stage declared inputs as independent copies & re-hash against taskKey.inputs
     prepareIsolatedInputs sandboxDir task.isolatedInputs
     verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey

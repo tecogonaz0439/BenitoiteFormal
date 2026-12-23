@@ -126,6 +126,14 @@ def withCleanup (body : IO α) (cleanup : IO (Option String)) : IO α := do
 def withRemovedAfter (dir : System.FilePath) (body : IO α) : IO α :=
   withCleanup body (removeTreeProblem dir)
 
+/-- Create `dirs` (below `root`), then run `body`, removing `root` afterwards
+    as `withRemovedAfter`. The directories are created inside the removal,
+    so a failure to create one does not leave the part already created. -/
+def withFreshDirs (root : System.FilePath) (dirs : Array System.FilePath) (body : IO α) : IO α :=
+  withRemovedAfter root do
+    for d in dirs do IO.FS.createDirAll d
+    body
+
 /-- Deterministically gzip `src` into `dst` (mtime=0 via `gzip -n`). -/
 def gzipFile (src dst : System.FilePath) : IO Unit := do
   if let some p := dst.parent then IO.FS.createDirAll p
