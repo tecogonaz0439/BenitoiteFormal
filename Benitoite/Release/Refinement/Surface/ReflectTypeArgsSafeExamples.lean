@@ -263,4 +263,15 @@ example : ObservationEnv.SortPreserving nuBad [.tvar 0] [.tvar 0] := nu_preservi
 example : ¬ ∀ i u, nuBad i = some u → u.TypeArgsSafe [.tvar 0] := fun h => not_safe rfl (h 0 bad rfl)
 #guard (termBind? nuBad (size (.var 0))).map (Term.tvarArgsSafe? [.tvar 0]) == some false
 
+/-! ## リストの要素の値
+
+固定の sort の要素は `listAt` の項、型変数のままの要素は値を作らない（`reflectElemValue?_tvar`）。 -/
+
+#guard (match reflectElemValue? (.base .integer) (.var 0) (.integer 0) none with
+  | some (some (.app (.builtin .listAt) sig [some (.var 0), some (.integer 0)])) => sig == listAtSig .integer none
+  | _ => false)
+#guard (match reflectElemValue? (.tvar 0) (.var 0) (.integer 0) none with
+  | none => true
+  | some _ => false)
+
 end Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafeExamples

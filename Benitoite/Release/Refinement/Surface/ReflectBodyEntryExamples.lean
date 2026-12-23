@@ -751,15 +751,18 @@ private def guideShape : Nat → Guide → GuideShape
   | k + 1, .node r h cs => .node r h.types h.predicates (cs.map (guideShape k))
 private def guideShapeOf (defs : List (String × Def)) (f : FunName) : Option GuideShape :=
   ((source defs).reflectGuideFor? (input defs) f).map (guideShape 4)
-/-- 準備した後の定義の署名の形成と注釈の検査。 -/
+/-- 準備した後の定義の署名の形成と注釈の検査。実際の検査（`CheckTables.checkPreparedProgram`）と同じく、関数ごとの view と
+証明の上限を置いた入力を `CheckDeclarations.definitionInput` に渡し、注釈の位置は定義の番号 `i` の `[0, i, 0]` である。 -/
 private def signatureOk (defs : List (String × Def)) (f : FunName) : Bool :=
   let ready := CheckPreparation.prepare (input defs) (source defs)
-  match ready.program.defs f with
-  | some d =>
-    let q := CheckDeclarations.definitionInput ready.input d
+  match ready.input.defs.idxOf? f, ready.program.defs f with
+  | some i, some d =>
+    let views := ready.program.functionViews f
+    let q0 : Check.Input := { ready.input with D := ready.input.D.withView views, proofSteps := ready.input.functionSteps f }
+    let q := CheckDeclarations.definitionInput q0 d
     CheckFormation.kindTy q.formation q.D.core (TypeCtx.kinds d.tparams) (.dependentFn d.toFunDecl.tel) .value &&
-      Check.annotation q d.tparams [] [0] (.dependentFn d.toFunDecl.tel)
-  | none => false
+      Check.annotation q d.tparams [] [0, i, 0] (.dependentFn d.toFunDecl.tel)
+  | _, _ => false
 
 #guard reflect_entry% "keepT signature" (signatureOk keepTDefs "keepT")
 #guard reflect_entry% "keepT refine guide" (match guideShapeOf keepTDefs "keepT" with
@@ -769,6 +772,9 @@ private def signatureOk (defs : List (String × Def)) (f : FunName) : Bool :=
 #guard reflect_entry% "keepT body rejected" (match CheckTables.checkProgram (input keepTDefs) (source keepTDefs) with
   | .error e => e.path == [0, 1, 1]
   | .ok _ => false)
+#guard reflect_entry% "keepT entry rejected" (match CheckAccept.checkProgramAccepted (input keepTDefs) accept (source keepTDefs) with
+  | .error (.typing e) => e.path == [0, 1, 1]
+  | _ => false)
 
 private def keepRTy : Ty := .refined (.tvar 0) (.le (.integer 0) (sizeE (.var 0)))
 private def keepRD : Def :=
@@ -787,9 +793,10 @@ private def keepRDefs : List (String × Def) := [("size", sizeD), ("keepR", keep
 検査（`reflectTableOk`）、実入口（`accepted`）の順である。
 
 - `nested<A>(x: A) -> Integer{v | v = size<A>(idT<A>(x))}` の `return size<A>(idT<A>(x))` と、
-  `swapped<A, B>(x: A, y: B) -> Integer{v | v = choose<B, A>(y, x)}` の `return choose<B, A>(y, x)` は、型付けだけが
-  通らない（結果の篩の証明に要る `@reflect` の関数の展開は、今の型付けが読む論理の表に無い）。宣言の検査、行の生成、
-  照合の前と後の表の検査は通る。結果を篩の無い `Integer` にした同じ本体は、全ての段に通る。
+  `swapped<A, B>(x: A, y: B) -> Integer{v | v = choose<B, A>(y, x)}` の `return choose<B, A>(y, x)` は、今の型付けに
+  通らない。宣言の検査、行の生成、照合の前と後の表の検査は通る。結果を篩の無い `Integer` にした同じ本体は、全ての段に
+  通る。原因は、`@reflect` の関数の呼出しの結果とその記号の論理の適用を結ぶ等式（呼出しの結果の自己の等式。関数の定義の
+  展開とは別の事実）を今の型付けが使わないことと見込むが、各例で落ちる規則と証明書の検査までは切り分けていない。
 - 結果の篩の内側の実引数を Boolean にした `nested`、実引数を入れ替えた `swapped` は、照合を足す前の表の検査に通り、
   照合で断られる。
 - `hasBox<A>(xs: List[Box[A]]) -> Integer` の `match` は、実際の型付けの案内で全ての段に通り、節の判定は `resultData` が
@@ -820,7 +827,8 @@ private def nestedRet (t : Term) : Ty := .refined int (.eq (.var 0) (sizeE (idTE
 #guard reflect_entry% "nested negative" (stages (nestedDefsWith (nestedRet (.boolean true))) "nested" ==
   [false, true, true, true, false, false])
 #guard reflect_entry% "nested plain" (stages (nestedDefsWith int) "nested" == [true, true, true, true, true, true])
--- 対照: 単相の `mono(x: Integer) -> Integer{v | v = sizeI(x)}` の `return sizeI(x)` も、型付けだけが通らない。
+-- 対照: 単相の `mono(x: Integer) -> Integer{v | v = sizeI(x)}` の `return sizeI(x)` も、今の型付けに通らない（落ちる規則は
+-- 切り分けていない）。
 private def sizeSigI : SymbolSig :=
   { arguments := [.fixed .integer], result := .fixed .integer, resultData := none, typeArgs := [] }
 private def monoRet : Ty := .refined int (.eq (.var 0) (.app (.defined "sizeI") sizeSigI [some (.var 1)]))
@@ -874,6 +882,11 @@ private def hasBoxDefs : List (String × Def) := [("hasBox", hasBoxD)]
   | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Match [t] _ _]]) =>
     (match t.core with | .list (.data "Box" [.tvar 0]) => true | _ => false) &&
       t.reflectSlot == (Ty.list boxT).reflectSlot
+  | _ => false)
+-- 足した篩の中身: 長さの等しさと観測の等しさ（番号 0 が照合する値、1 が元の引数 `xs`）。
+#guard reflect_entry% "hasBox scrutinee refinement" (match guideShapeOf hasBoxDefs "hasBox" with
+  | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Match [.refined (.list (.data "Box" [.tvar 0])) p] _ _]]) =>
+    predEq p (.and (.eq (.measure .listLength (.var 0)) (.measure .listLength (.var 1))) (.obsEq .list (.var 0) (.var 1)))
   | _ => false)
 
 /-! ## 評価の guard と同じ成分の呼出し（自己再帰の引数の篩）
