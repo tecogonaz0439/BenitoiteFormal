@@ -728,7 +728,9 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
     let s ← IO.ofExcept v.getStr?
     match dataNames[s]? with | some t => pure t | none => throw (IO.userError s!"extensible-package: unknown view key {s}")
   let expStdNames ← extStd.mapM fun d => IO.ofExcept (reqStr d "name" "extStd")
-  if viewMapped != expStdNames then
+  -- The view is a set on both sides (the processor keeps it ordered by binding number, the checker reads it as a
+  -- predicate on data names), so compare it as a set of distinct names.
+  if viewMapped.qsort (· < ·) != expStdNames.qsort (· < ·) then
     throw (IO.userError "extensible-package: dependency body coverageView mismatch")
   let some ioKey := view.find? (fun v => dataNames[(v.getStr?.toOption.getD "")]? == some ioCanonical)
     | throw (IO.userError "extensible-package: ioKey missing in view")
