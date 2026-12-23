@@ -327,11 +327,13 @@ private theorem patTys_of_patsRaw {q : CheckFormation.Input} {P : Refinement.Pro
       simp only [patTys, hp', patTys_of_patsRaw hs, List.map_append]
       rfl
 
-/-- 構成子のパターンの束縛型: 照合する型の核が同じ data で、子のパターンの列を、型引数で具体化した宣言の欄の型の列で
-検査して束縛型を連結したもの（`patTys`）。 -/
-theorem patTy_con_some {q : CheckFormation.Input} {P : Refinement.Program} {c : ConName} {ps : List Pat}
+/-- 構成子のパターンの束縛型: 照合する型の核が同じ data で、宣言の欄の型が型パラメータの数の下で整形式であり
+（`CheckFormation.wfTys`）、子のパターンの列を、型引数で具体化した宣言の欄の型の列で検査して束縛型を連結したもの
+（`patTys`）。 -/
+theorem patTy_con_some_wf {q : CheckFormation.Input} {P : Refinement.Program} {c : ConName} {ps : List Pat}
     {a : Ty} {δ : List Ty} (h : patTy q P (.con c ps) a = some δ) :
     ∃ d ts cd, a.core = .data d ts ∧ P.cons c = some cd ∧ cd.data = d ∧ ts.length = cd.ntys ∧
+      CheckFormation.wfTys q 0 cd.ntys 0 cd.args = true ∧
       patTys q P ps (cd.args.map (CheckFormation.substTy q ts [])) = some δ := by
   simp only [patTy, Option.map_eq_some_iff] at h
   obtain ⟨raw, hraw, rfl⟩ := h
@@ -342,13 +344,68 @@ theorem patTy_con_some {q : CheckFormation.Input} {P : Refinement.Program} {c : 
       split at hb
       · next hcond =>
           split at hb
-          · exact ⟨d, ts, cd, hc, hcd, hcond.1, hcond.2, patTys_of_patsRaw hb⟩
+          · next hw => exact ⟨d, ts, cd, hc, hcd, hcond.1, hcond.2, hw, patTys_of_patsRaw hb⟩
           · cases hb
       · cases hb
   · cases hraw
 
+/-- 構成子のパターンの束縛型（`patTy_con_some_wf` から整形式性を除いた形）。 -/
+theorem patTy_con_some {q : CheckFormation.Input} {P : Refinement.Program} {c : ConName} {ps : List Pat}
+    {a : Ty} {δ : List Ty} (h : patTy q P (.con c ps) a = some δ) :
+    ∃ d ts cd, a.core = .data d ts ∧ P.cons c = some cd ∧ cd.data = d ∧ ts.length = cd.ntys ∧
+      patTys q P ps (cd.args.map (CheckFormation.substTy q ts [])) = some δ := by
+  obtain ⟨d, ts, cd, hc, hcd, hd, hn, _, hp⟩ := patTy_con_some_wf h
+  exact ⟨d, ts, cd, hc, hcd, hd, hn, hp⟩
+
 /-- `_` のパターンは束縛を作らない。 -/
 theorem patTy_wild (q : CheckFormation.Input) (P : Refinement.Program) (a : Ty) : patTy q P .wild a = some [] := rfl
+
+/-- 定数のパターンは束縛を作らない。 -/
+theorem patTy_const_some {q : CheckFormation.Input} {P : Refinement.Program} {c : Benitoite.Release.Const} {a : Ty}
+    {δ : List Ty} (h : patTy q P (.const c) a = some δ) : δ = [] := by
+  simp only [patTy, Option.map_eq_some_iff] at h
+  obtain ⟨raw, hraw, rfl⟩ := h
+  simp only [patRaw] at hraw
+  split at hraw
+  · split at hraw
+    · cases hraw; rfl
+    · cases hraw
+  · cases hraw
+
+/-- 範囲のパターンは束縛を作らない。 -/
+theorem patTy_range_some {q : CheckFormation.Input} {P : Refinement.Program} {lo hi : Benitoite.Release.Const}
+    {a : Ty} {δ : List Ty} (h : patTy q P (.range lo hi) a = some δ) : δ = [] := by
+  simp only [patTy, Option.map_eq_some_iff] at h
+  obtain ⟨raw, hraw, rfl⟩ := h
+  simp only [patRaw] at hraw
+  split at hraw
+  · split at hraw
+    · cases hraw; rfl
+    · cases hraw
+  · cases hraw
+
+/-- リストのパターンの束縛型: 照合する型の核がリストで、前の要素と後の要素のパターンの列を要素の型で検査した束縛型の
+間に、残りの束縛型（正規化した型）を挟んだもの。 -/
+theorem patTy_list_some {q : CheckFormation.Input} {P : Refinement.Program} {before : List Pat}
+    {rest : Option ListRest} {after : List Pat} {a : Ty} {δ : List Ty}
+    (h : patTy q P (.list before rest after) a = some δ) :
+    ∃ t δb δa, a.core = .list t ∧
+      patTys q P before (List.replicate before.length t) = some δb ∧
+      patTys q P after (List.replicate after.length t) = some δa ∧
+      δ = δb ++ (restTys rest t).map (Ty.normWith q.atoms) ++ δa := by
+  simp only [patTy, Option.map_eq_some_iff] at h
+  obtain ⟨raw, hraw, rfl⟩ := h
+  simp only [patRaw] at hraw
+  split at hraw
+  · next t hc =>
+      split at hraw
+      · obtain ⟨δb, hb, hraw⟩ := Option.bind_eq_some_iff.mp hraw
+        obtain ⟨δa, ha, hraw⟩ := Option.bind_eq_some_iff.mp hraw
+        simp only [pure, Option.some.injEq] at hraw
+        subst hraw
+        exact ⟨t, _, _, hc, patTys_of_patsRaw hb, patTys_of_patsRaw ha, by simp only [List.map_append]⟩
+      · cases hraw
+  · cases hraw
 
 private def checkAlt (q : CheckFormation.Input) (P : Refinement.Program) (a : Ty) (δ : List Ty) (alt : Alt) : Bool :=
   match patTy q P alt.pat a with

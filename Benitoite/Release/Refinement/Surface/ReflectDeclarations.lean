@@ -525,11 +525,18 @@ def Program.reflectAccessorOf (p : Program) (f : FunName) : Option (FieldRef × 
         (cd.args[k]?).map fun a => (accessorRef c cd k, cd.data, cd.ntys, a)
     | none => none
 
+/-- 本体の写しが値の型として読む構成子の欄の型: 構成子の宣言の欄（`ConDecl.args`、宣言の順）。型付けの構成子と record
+のパターン・構築・更新が読む欄と同じである。record の宣言の欄の篩の中の呼出しは、別に `Program.conFieldTys` で辿る。 -/
+def Program.reflectValueFieldTys (p : Program) (c : ConName) : List Ty :=
+  match p.cons c with
+  | some cd => cd.args
+  | none => []
+
 /-- 式を論理の項へ写す環境の宣言の部分（局所の列は空）。幅を広げる変換は `ReflectEnv.ofProgramWithWidening` と同じ。 -/
 def Program.reflectTermDecls (p : Program) (locals : List (Option Term × Ty)) : ReflectTermEnv where
   locals := locals
   sigOf := p.reflectCallSig
-  conOf c := (p.cons c).map fun cd => (cd.data, cd.ntys, p.conFieldTys c)
+  conOf c := (p.cons c).map fun cd => (cd.data, cd.ntys, cd.args)
   accessorOf := p.reflectAccessorOf
   widening f := reflectWideningNames.contains f && (p.defs f).isNone
   ctorsOf := p.dataConstructors

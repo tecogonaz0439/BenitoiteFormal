@@ -137,7 +137,8 @@ mutual
     | .discard e rest | .seq e rest => e.reflectUses ++ rest.reflectUses
 end
 
-/-- 構成子の欄の型。record は宣言の欄の型を読む。 -/
+/-- 構成子の欄の型。record は宣言の欄の型を読む（宣言の欄の篩の中の呼出しを辺に集めるため）。本体の写しが値の型として
+読む欄の型は、構成子の宣言の欄（`Program.reflectValueFieldTys`）である。 -/
 def Program.conFieldTys (p : Program) (c : ConName) : List Ty :=
   match p.records c with
   | some r => r.fields.map Prod.snd

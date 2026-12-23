@@ -42,7 +42,7 @@ theorem fieldAt_eq_none_of_not_mem {α : Type} {i : Nat} :
   | j :: js, v :: vs, h => by
       have hj : i ≠ j := fun e => h (e ▸ List.mem_cons_self ..)
       have hjs : i ∉ js := fun hm => h (List.mem_cons_of_mem _ hm)
-      simp only [fieldAt, hj, if_false]
+      simp only [fieldAt, hj, ite_false]
       exact fieldAt_eq_none_of_not_mem hjs
 
 /-- 宣言の順への並べ替え（一部の欄の指定）: 位置が重複せず、値と同じ数で、どの位置も欄の数より小さければ、書いた位置の

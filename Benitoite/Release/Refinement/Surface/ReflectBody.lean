@@ -155,7 +155,8 @@ def Check.Guide.reflectPeel : Guide → Guide
   | g => g
 
 /-- 本体の写しが読む宣言。`same` は停止の義務を作る呼出しの相手（同じ成分の `@reflect` の関数）、`testerOf` は
-構成子の判定の関数の構成子、`cons`・`fieldTys` は構成子の宣言と欄の型（record は宣言の欄）、`formation` は欄の型を
+構成子の判定の関数の構成子、`cons`・`fieldTys` は構成子の宣言と欄の型（実入口では構成子の宣言の欄。
+`Program.reflectValueFieldTys`）、`formation` は欄の型を
 型引数で具体化する型付けの入力である。 -/
 structure ReflectBodyEnv where
   same : FunName → Bool
@@ -720,7 +721,7 @@ def Program.reflectBodyEnv (formation : CheckFormation.Input) (p : Program) (U :
       | some _ => none
       | none => p.testers g
   cons := p.cons
-  fieldTys := p.conFieldTys
+  fieldTys := p.reflectValueFieldTys
   formation := formation
 
 /-- 本体の写し（節の場合の列と停止の義務の列）。`g` は本体を型付けした案内である。観測の無い式の中の分岐と停止の義務も

@@ -356,17 +356,16 @@ structure ReflectDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectT
   bodyCons : B.cons = q.D.cons
 
 /-- パターンの束縛に要る、本体の写しの宣言と型付けの入力の対応: 構成子の宣言（`B.cons`）と欄の型を具体化する有限化の
-入力（`B.formation`）は型付けの入力と同じであり、写しが読む欄の型（`B.fieldTys`。record は record の宣言の欄）は、
-型付けが読む構成子の宣言の欄（`cd.args`）と、篩を消した型の列として等しい。欄の対応は外側の sort の位置の一致ではなく
-消した型の列の一致なので、入れ子のリストと data のパターンをさらに分解できる。
+入力（`B.formation`）は型付けの入力と同じであり、写しが読む欄の型（`B.fieldTys`）は、型付けが読む同じ構成子の宣言の
+欄（`cd.args`）そのものである。具体化の前の二つの型の列が等しいので、具体化した後の欄の型も、照合する型の型引数の
+対応から結べる（篩を消した型の一致だけでは、型引数の具体化で初めてリストや data になる欄を結べない）。
 
-`fields` は、プログラムの record の宣言の表（`Program.records`）と構成子の表（`Program.cons`）が同じ欄の型を持つことに
-当たる。今の実入口（`CheckAccept.checkProgramAccepted`）は二つの表の一致を確かめないので、この欄はプログラムの検査の
-成功からは導けない。 -/
+実入口の写しの環境（`Program.reflectBodyEnv`）は欄の型を構成子の宣言から読む（`Program.reflectValueFieldTys`）ので、
+`fields` は入力の構成子の表がプログラムの構成子の表であることから導く（`ReflectInputsAgree.of_program`）。 -/
 structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop where
   cons : B.cons = q.D.cons
   formation : B.formation = q.formation
-  fields : ∀ c cd, q.D.cons c = some cd → (B.fieldTys c).map Ty.erase = cd.args.map Ty.erase
+  fields : ∀ c cd, q.D.cons c = some cd → B.fieldTys c = cd.args
 
 /-- 本体の写しの環境と型付けの入力の対応の全体: 宣言の対応（`ReflectDeclsAgree`）、パターンの宣言の対応、構成子の判定の
 関数と欄の参照の関数の出所。判定の関数は、断片の判定が判定の関数とする名前（`Renv.tester`）で写しが構成子を引けば、
@@ -1119,7 +1118,7 @@ theorem ReflectDeclsAgree.of_declarations {q : Check.Input} {p : Program} {forma
         exact ⟨d'.toFunDecl, hfuns g d' hd, rfl, rfl, rfl⟩
       · cases hs
   · intro c dn n tys hc
-    change ((p.cons c).map fun cd => (cd.data, cd.ntys, p.conFieldTys c)) = some (dn, n, tys) at hc
+    change ((p.cons c).map fun cd => (cd.data, cd.ntys, cd.args)) = some (dn, n, tys) at hc
     obtain ⟨cd, hcd, he⟩ := Option.map_eq_some_iff.mp hc
     simp only [Prod.mk.injEq] at he
     exact ⟨cd, by rw [hcons]; exact hcd, he.1, he.2.1⟩
@@ -1588,15 +1587,14 @@ theorem CheckTables.Materials.input_lookup (m : CheckTables.Materials) (base : C
   rw [h1]
   rfl
 
-/-- 型付けの入力の宣言の表が、プログラムの構成子の表と関数の検索の結果を持ち、record の宣言の欄が構成子の宣言の欄と
-篩を消した型として等しければ、本体の写しの環境（`p.reflectBodyEnv q.formation`・`p.reflectTermEnv d`）と断片の判定の
-環境（`ReflectEnv.ofProgramWithWidening p`）は、入力と対応する。判定の関数と欄の参照の出所は、写しの環境が関数の検索と
-同じ優先順（通常の定義、欄の参照、構成子の判定）で引くことから得る。欄の型の仮定 `hfields` は、プログラムの検査の成功
-からは導けない（`ReflectPatternDeclsAgree` の説明）。 -/
+/-- 型付けの入力の宣言の表が、プログラムの構成子の表と関数の検索の結果を持てば、本体の写しの環境
+（`p.reflectBodyEnv q.formation`・`p.reflectTermEnv d`）と断片の判定の環境（`ReflectEnv.ofProgramWithWidening p`）は、
+入力と対応する。写しの環境の欄の型は構成子の宣言の欄（`Program.reflectValueFieldTys`）なので、パターンの宣言の対応の
+欄の型は構成子の表の一致から得る。判定の関数と欄の参照の出所は、写しの環境が関数の検索と同じ優先順（通常の定義、
+欄の参照、構成子の判定）で引くことから得る。 -/
 theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : ReflectUniverse} {f : FunName} {d : Def}
     (hcons : q.D.cons = p.cons)
-    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
-    (hfields : ∀ c cd, p.cons c = some cd → (p.conFieldTys c).map Ty.erase = cd.args.map Ty.erase) :
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x) :
     ReflectInputsAgree q (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
       (ReflectEnv.ofProgramWithWidening p) := by
   have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
@@ -1605,7 +1603,8 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
   refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_⟩
   · intro c cd hc
     rw [hcons] at hc
-    exact hfields c cd hc
+    show p.reflectValueFieldTys c = cd.args
+    simp only [Program.reflectValueFieldTys, hc]
   · intro g c ht hb
     have ht' : p.isReflectTester g = true := ht
     have hb' : (match p.defs g with

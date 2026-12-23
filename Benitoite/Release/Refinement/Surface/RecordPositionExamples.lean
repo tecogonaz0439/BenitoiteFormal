@@ -374,6 +374,16 @@ example : (recordFields 2 [1] ([Pattern.var].map Pattern.toCore) .wild)[0]? = so
   RecordPatPositionsOk.toCore_unwritten (positions := [1]) (ps := [Pattern.var]) (by decide) (by decide)
 example : (recordFields 2 [1, 0] ([Pattern.var, .wild].map Pattern.toCore) .wild)[0]? = some .wild :=
   RecordPatPositionsOk.toCore_written (positions := [1, 0]) (ps := [Pattern.var, .wild]) (by decide) (k := 1) (by decide)
+-- 同じ三つの位置の値を `#guard` で確かめる（`Pat` の等しさを判定せず、照合で `.var`・`.wild` を見る）。
+#guard (match (recordFields 2 [1] ([Pattern.var].map Pattern.toCore) .wild)[1]? with
+  | some Pat.var => true
+  | _ => false)
+#guard (match (recordFields 2 [1] ([Pattern.var].map Pattern.toCore) .wild)[0]? with
+  | some Pat.wild => true
+  | _ => false)
+#guard (match (recordFields 2 [1, 0] ([Pattern.var, .wild].map Pattern.toCore) .wild)[0]? with
+  | some Pat.wild => true
+  | _ => false)
 -- 整列の補題の具体の場合: 位置 `[1, 0]` の組を整列して連結した列は、宣言の順に引いて連結した列。
 #guard ((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)) ==
   ["x", "f"]
@@ -388,6 +398,68 @@ example : ((([(1, ["f"]), (0, ["x"])] : List (Nat × List String)).mergeSort fun
     have hx' := (List.mergeSort_perm _ _).mem_iff.mp hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx'
     rcases hx' with rfl | rfl <;> decide
+
+/-! ## 型引数を持つ構成子の中の record と、子の言明からの record の段
+
+`case Some(R2(flag: f, v: x))` を `Option[R2]` に当てる。`Option.Some` の欄は型変数で、照合する型の型引数 `R2` で
+具体化して初めて record の型になる。型付けと写しの束縛の列は、どちらも宣言の順（`Integer`・`Boolean`）に並ぶ。
+
+record の段の一般の補題（`Pattern.reflectBindSlots_record_of_children`）は、子の言明だけを仮定に取る。子が変数の
+パターンなら `Pattern.reflectBindSlots_var` で閉じる。 -/
+
+/-- `case Some(R2(flag: f, v: x))`。 -/
+private def someR2SwapPat : Pattern := .con none "Option.Some" [.record "R2" 2 [1, 0] [.var, .var]]
+
+#guard reflect_entry% "some r2 swap typing slots" (tyPat someR2SwapPat optR2Ty == some [slotInt, slotBool])
+#guard reflect_entry% "some r2 swap reflect slots" (reflPat someR2SwapPat optR2Ty == some [slotInt, slotBool])
+#guard reflect_entry% "some r2 swap agree" (tyPat someR2SwapPat optR2Ty == reflPat someR2SwapPat optR2Ty)
+-- 写しの束縛の型そのものも宣言の順（具体化した欄の型）。
+#guard reflect_entry% "some r2 swap reflect tys"
+  (match (someR2SwapPat.reflectMatch? (benv okDefs) (some (.var 0)) optR2Ty).map (fun r => r.2.map (·.2)) with
+    | some [Ty.base .integer, Ty.base .boolean] => true
+    | _ => false)
+-- 写しの環境の欄の型は構成子の宣言の欄（`Program.reflectValueFieldTys`）。
+#guard reflect_entry% "benv field tys R2"
+  (match (benv okDefs).fieldTys "R2" with
+    | [Ty.base .integer, Ty.base .boolean] => true
+    | _ => false)
+
+/-- `case R2(flag: f, v: x)` の束縛の対応を、子の変数の言明から得る。 -/
+example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) (.record "R2" 2 [1, 0] [.var, .var]) :=
+  Pattern.reflectBindSlots_record_of_children _ _ "R2" 2 [1, 0] [.var, .var] fun p hp => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, or_self] at hp
+    subst hp
+    exact Pattern.reflectBindSlots_var _ _
+
+/-- `case R2(flag: f)` の束縛の対応を、子の変数の言明から得る。 -/
+example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) (.record "R2" 2 [1] [.var]) :=
+  Pattern.reflectBindSlots_record_of_children _ _ "R2" 2 [1] [.var] fun p hp => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    subst hp
+    exact Pattern.reflectBindSlots_var _ _
+
+/-! ## 全てのパターンの対応と、型引数で欄の型が決まる例
+
+全てのパターンについての対応（`Pattern.reflectBindSlots_all`）は、上の例のパターンにもそのまま当てられる。`Box<A>(A)` の
+欄は型変数で、`Box[List[Integer]]` に当てると欄の型がリストになり、中のリストのパターンの要素と残りを束縛できる。 -/
+
+example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) someR2SwapPat :=
+  Pattern.reflectBindSlots_all _ _ _
+
+/-- `case Box([x, ..rest])`。 -/
+private def boxListPat : Pattern := .con none "Box" [.list [.var] (some .bind) []]
+private def boxListTy : Ty := .data "Box" [.list int]
+
+#guard reflect_entry% "box list typing len" ((tyPat boxListPat boxListTy).map List.length == some 2)
+#guard reflect_entry% "box list typing head" ((tyPat boxListPat boxListTy).bind List.head? == some slotInt)
+#guard reflect_entry% "box list agree" (tyPat boxListPat boxListTy == reflPat boxListPat boxListTy)
+#guard reflect_entry% "box list reflect tys"
+  (match (boxListPat.reflectMatch? (benv okDefs) (some (.var 0)) boxListTy).map (fun r => r.2.map (·.2)) with
+    | some [Ty.base .integer, Ty.list (Ty.base .integer)] => true
+    | _ => false)
+
+example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) boxListPat :=
+  Pattern.reflectBindSlots_all _ _ _
 
 end
 end Benitoite.Release.Refinement.Surface.RecordPositionExamples
