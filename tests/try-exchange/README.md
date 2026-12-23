@@ -1,6 +1,6 @@
 # try の処置の交換形式の独立入力
 
-corpus 28 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。`test_try_exchange.py` は共通の CLI 呼び出しを `test_named_exchange.py` と共有する。`scripts/check-formal.sh` からも実行する。
+corpus 29 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡す。ファイル名の `20` は現在の版を表さない。旧 `corpus.json` の独立した期待コアを基に、標準参照をカタログの鍵に合わせる。共通の CLI 呼び出しは共有の実行基盤と共有する。全比較の `try-independent` の段からも実行する。
 
 | 定義 | 確かめる契約 |
 |---|---|
@@ -17,5 +17,5 @@ corpus 28 の `corpus20.json` と table 10、網羅性 8 を6つの入口へ渡�
 Rust の lib の検査は cfg(test) の共通 parser の入口から型検査・脱糖した Result/Option の Die を、独立した規則試験用の `corpus.json` の表層と期待コアに照合する。標準のクラス・メソッド・exit の識別名は、解決済みの標準束縛番号と組み込みの表に照合する。本番 parser からの一貫した比較は、Die の本番受理後に行う。
 
 ```sh
-python3 -I tests/test_try_exchange.py
+.lake/build/bin/formalSuite independent --stage try-independent
 ```

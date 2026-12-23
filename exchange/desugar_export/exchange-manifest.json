@@ -116,11 +116,11 @@
     }
   ],
   "namedVersions": {
-    "corpus": 27,
+    "corpus": 29,
     "table": 10,
     "coverage": 9
   },
-  "namedCoverageCases": 10,
+  "namedCoverageCases": 14,
   "namedExcluded": [],
   "namedOutside": [],
   "generalNamedCallRouting": "all-programs",
@@ -26251,7 +26251,6 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
       "excluded": [
-        "Some(E0469)",
         "Some(E0414)"
       ],
       "definitions": 0,
@@ -29485,18 +29484,106 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-constructed-constant.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-invalid-literal.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-outside-dialect.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-stacked-repeat.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-type-predicate-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-unknown-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0514-partial-fixed-argument.bnt",
+      "excluded": [
+        "Some(E0514)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     }
   ],
   "routingManifest": "routing-manifest.json",
   "coverageExports": {
     "named-": {
       "version": 8,
-      "boundaryCases": 10,
+      "boundaryCases": 14,
       "randomCases": 0,
       "seedXor": 0,
       "boundaryNames": [
         "function-contract",
         "nested-function-contract",
+        "source/PatternErrorReason/author",
+        "source/PatternErrorReason/consumer",
+        "source/PatternError/author",
+        "source/PatternError/consumer",
         "source/Kind/author",
         "source/Kind/consumer",
         "source/Detail/author",

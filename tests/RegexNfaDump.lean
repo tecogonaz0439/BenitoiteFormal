@@ -28,7 +28,7 @@ lake env lean -M 12288 --run tests/RegexNfaDump.lean <処理系の書き出し> 
 番号の列は `,` で区切り、空は `-` と書く。木は空白で区切った字句の列で、`emp`・`eps`・
 `( cls <下端> <上端> … )`・`( cat <木> … )`・`( alt <木> … )`・`( rep <下限> <上限か inf> <木> )` である。
 直接作った木は、読んだ木を `printTree` で印字し直して元の字句の列と比べ、違えば失敗にする。
-期待する結果は持たない。比べるのは `tests/compare_regex_nfa.py` である。
+期待する結果は持たない。比べるのは `formalSuite regex-nfa`（`FormalSuite/Exchange/RegexNfa.lean`）である。
 -/
 
 open Benitoite.Release.Refinement
