@@ -14,7 +14,7 @@
 |---|---|
 | 形式化した規則の Lean の定義と定理、全比較の道具（`scripts/check-formal.sh` など）と、その自己検査、処理系がコンパイル時に取り込む形式化のファイル（「共有の写し」） | 言語仕様、設計書（形式化の対象・進め方・仮定・01-12 との対応を定める 07-04、検査の割り当てと結果の引用の条件を定める 07-03 を含む）、交換の形式を書き出す Rust の実装、診断、CLI |
 
-全比較の道具の振る舞いの規定（結果の引用、再利用の鍵など）は 07-03 を正とし、このリポジトリの実装と `README.md` はそれに従う。食い違いを見つけたら、どちらを直すかを 07-03 の規定から決める。
+全比較の道具の振る舞いの規定（結果の引用、再利用の鍵など）は 07-03 の「Recording and citing results」を正とし、このリポジトリの実装と `README.md` はそれに従う。食い違いを見つけたら、どちらを直すかを 07-03 の規定から決める。
 
 形式化した規則は、ここの Lean の定義を正とし、処理系の設計書の英語版 01-12「Core calculus and desugaring」の規則はその写しである。設計書は処理系のリポジトリの `docs/design/` の英語版が正であり、`docs/ja/design/` に日本語訳がある。このリポジトリの文書から設計書へは、タグを固定した GitHub の URL（`https://github.com/tecogonaz0439/Benitoite/blob/v<版>/docs/...`）でリンクする。
 
@@ -48,7 +48,7 @@
 
 `scripts/check.sh` の単位と中身、処理系の作業ツリーを要する単位は `README.md` の「Checks」に書く。Lean を変えない作業（文書・Python・シェルだけ）では `--only python,headings,shared` を走らせる。`lean` の単位は、Lean を変えた作業で、メモリに余裕のある機械で走らせる。`lean` の単位は既定の build の後に、処理系の作業ツリーを要しない証明書の走査の試験（`tests/test_certificate_scan.py`・`tests/CertificateScan.lean`）も走らせる。証明の照会と応答の形式を変える作業では、この単位を走らせる。
 
-Lean と処理系の全比較（`scripts/check-formal.sh`）は、Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。割り当てと結果の引用の条件は処理系の設計書 07-03 に従う。出力は処理系の作業ツリーの `target/` の下に置く。このリポジトリの中には置かない。
+Lean と処理系の全比較（`scripts/check-formal.sh`）は、Rust と Lean の接続を閉じる区切りと最終の関係状態に割り当てる。割り当てと結果の引用の条件は処理系の設計書 07-03 の「Responsibilities and exceptions across the four levels」の、形式化の規則を変える行に従う。出力は処理系の作業ツリーの `target/` の下に置く。このリポジトリの中には置かない。
 
 今の全比較の識別（計画・部分・合成・verify・再利用の照合）は、このリポジトリの作業ツリーの状態だけを照合し、処理系の状態を照合しない。この制約は `README.md` の「What is proved and what is not proved」に書いた。識別を作り直すまで、二つのリポジトリにまたがる全比較の結果を受け入れに使わない。
 
