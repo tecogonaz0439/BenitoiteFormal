@@ -712,5 +712,154 @@ private def isCharsVar0 : Pred → Bool
 #guard reflect_entry% "charactersIn row" ((rowOf charsDefs "f").isSome)
 #guard reflect_entry% "charactersIn pred" (boolRowWith isCharsVar0 (rowOf charsDefs "f"))
 
+
+/-! ## 残りの式とブロックの形、多相の `@reflect` の関数、構成子と record の値の写し
+
+符号の反転（定数の畳み込みと変数）、二項演算（比較・足し算・引き算）、`else if` の連鎖、`else` の無い条件分岐を値を捨てる
+文に置いた形、多相の `@reflect` の関数の呼出しとパイプ、パイプの右辺の構成子（`x |> R`）、欄を書く順を替えた record の構成、
+record の更新、リストの構成を、型付けに通る入力で照らす。どれも型付けに通り、写しの行の節の結果は形が作る項である。
+符号の反転と引き算の演算子の組込みは、この節の入力（`inputN`）だけに足す。 -/
+
+section Remaining
+
+private theorem negate_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.negate.refined" = some StandardModel.Primitive.p458.signature := rfl
+private theorem subtract_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.subtract.refined" = some StandardModel.Primitive.p448.signature := rfl
+attribute [local cbv_eval] negate_lookup subtract_lookup
+
+/-- 符号の反転と引き算の演算子の組込みを足した入力。 -/
+private def inputN (defs : List (String × Def)) : Check.Input :=
+  { input defs with
+    opPrim := fun op ty => match op, ty with
+      | .neg, .base .integer => some ("%Integer.negate.refined", [])
+      | .binary .sub, .base .integer => some ("%Integer.subtract.refined", [])
+      | op, ty => (input defs).opPrim op ty
+    admitsDec := fun name r ts => (input defs).admitsDec name r ts ||
+      ((name == "%Integer.negate.refined" || name == "%Integer.subtract.refined") && ts.isEmpty) }
+private def typedN (defs : List (String × Def)) : Bool :=
+  (CheckTables.checkProgram (inputN defs) (source defs)).toBool
+private def rowN (defs : List (String × Def)) : Option LogicDef :=
+  ((source defs).reflectDefs (inputN defs)).lookup "f"
+
+/-- `return -x`。 -/
+private def negVarDefs : List (String × Def) := one1 (rdecl "x" int int (ret int (.neg int (.local 0))))
+#guard reflect_entry% "neg var typed" (typedN negVarDefs)
+#guard reflect_entry% "neg var result"
+  (match resultOf (rowN negVarDefs) with | some (.neg (.var 0)) => true | _ => false)
+/-- `return -(3)`（定数は畳み込む）。 -/
+private def negConstDefs : List (String × Def) := one1 (rdecl "x" int int (ret int (.neg int (lit 3))))
+#guard reflect_entry% "neg const typed" (typedN negConstDefs)
+#guard reflect_entry% "neg const result"
+  (match resultOf (rowN negConstDefs) with | some (.integer k) => k == -3 | _ => false)
+/-- `return x - 1`。 -/
+private def subDefs : List (String × Def) := one1 (rdecl "x" int int (ret int (.binary .sub int (.local 0) (lit 1))))
+#guard reflect_entry% "sub typed" (typedN subDefs)
+#guard reflect_entry% "sub result"
+  (match resultOf (rowN subDefs) with | some (.add (.var 0) (.neg (.integer k))) => k == 1 | _ => false)
+/-- `return x + 1`。 -/
+private def addDefs : List (String × Def) := one1 (rdecl "x" int int (ret int (.binary .add int (.local 0) (lit 1))))
+#guard reflect_entry% "add typed" (typed addDefs)
+#guard reflect_entry% "add result"
+  (match resultOf (rowOf addDefs "f") with | some (.add (.var 0) (.integer k)) => k == 1 | _ => false)
+/-- `return x <= 1`（比較は二つの節の guard）。 -/
+private def leDefs : List (String × Def) := one1 (rdecl "x" int bool (ret bool (.binary .le int (.local 0) (lit 1))))
+private def isLeVar0One : Pred → Bool
+  | .le (.var 0) (.integer 1) => true
+  | _ => false
+#guard reflect_entry% "le typed" (typed leDefs)
+#guard reflect_entry% "le guard" (boolRowWith isLeVar0One (rowOf leDefs "f"))
+
+private def le0 (k : Nat) (h : k ≤ 9223372036854775807 := by decide) : Expr := .binary .le int (.local 0) (lit k h)
+/-- `return if x <= 0 { 0 } else if x <= 1 { 1 } else { 2 }`。 -/
+private def elseIfDefs : List (String × Def) :=
+  one1 (rdecl "x" int int (ret int (.elseIf (le0 0) (.last (lit 0)) (.ite (le0 1) (.last (lit 1)) (.last (lit 2))))))
+#guard reflect_entry% "elseIf typed" (typed elseIfDefs)
+#guard reflect_entry% "elseIf results"
+  (match (rowOf elseIfDefs "f").map (fun r => r.clauses.map (·.result)) with
+   | some [Term.integer a, Term.integer b, Term.integer c] => a == 0 && b == 1 && c == 2
+   | _ => false)
+
+/-- `if x <= 0 { () }; return x`（`else` の無い条件分岐を、値を捨てる文に置く）。 -/
+private def seqDefs : List (String × Def) :=
+  one1 (rdecl "x" int int (.seq (.ifOnly (le0 0) (.last .unit)) (ret int (.local 0))))
+#guard reflect_entry% "seq ifOnly typed" (typed seqDefs)
+#guard reflect_entry% "seq ifOnly result"
+  (match resultOf (rowOf seqDefs "f") with | some (.var 0) => true | _ => false)
+
+/-- 多相の `@reflect` の関数 `idPoly<A>(y: A) -> A`。 -/
+private def idPolyD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["y"], params := [.tvar 0], ret := .tvar 0,
+    eff := Eff.empty, reflect := some {}, body := ret (.tvar 0) (.local 0) }
+/-- `idPoly[Boolean](y: x)`。 -/
+private def polyCallDefs : List (String × Def) :=
+  [("idPoly", idPolyD), ("f", rdecl "x" bool bool (ret bool
+    (.call (.funName "idPoly" [bool] []) [some "y"] [0] (one (.local 0)))))]
+/-- `idPoly` の一つの引数の適用が真であるという原子。 -/
+private def isPolyAtom : Pred → Bool
+  | .compare .boolean .eq (.app (.defined n) _ [some _]) (.boolean true) => n == "idPoly"
+  | _ => false
+/-- 行の結果が真偽値で、`true` を返す節の guard の一つが条件を満たす部分を持つか（真偽値の引数 `x` は二つの場合に分ける
+ので、節は二つより多い）。 -/
+private def trueClauseWith (t : Pred → Bool) (r : Option LogicDef) : Bool :=
+  match r with
+  | some d => d.sig.result == .fixed .boolean && d.clauses.any fun c =>
+      (match c.result with | .boolean true => true | _ => false) && predHas t c.guard
+  | none => false
+#guard reflect_entry% "poly call typed" (typed polyCallDefs)
+#guard reflect_entry% "poly call guard" (trueClauseWith isPolyAtom (rowOf polyCallDefs "f"))
+/-- `x |> idPoly[Boolean]`。 -/
+private def polyPipeDefs : List (String × Def) :=
+  [("idPoly", idPolyD), ("f", rdecl "x" bool bool (ret bool (.pipe (.local 0) (.funName "idPoly" [bool] []))))]
+#guard reflect_entry% "poly pipe typed" (typed polyPipeDefs)
+#guard reflect_entry% "poly pipe guard" (trueClauseWith isPolyAtom (rowOf polyPipeDefs "f"))
+/-- `xs |> idPoly[List[Integer]] |> List.length`。 -/
+private def polyLenDefs : List (String × Def) :=
+  [("idPoly", idPolyD), ("f", rdecl "xs" ints int (ret int
+    (.pipe (.pipe (.local 0) (.funName "idPoly" [ints] [])) (.primName "List.length" [int] [] []))))]
+#guard reflect_entry% "poly length typed" (typed polyLenDefs)
+#guard reflect_entry% "poly length result"
+  (match resultOf (rowOf polyLenDefs "f") with
+   | some (.measure .listLength (.app (.defined n) _ [some (.var 0)])) => n == "idPoly"
+   | _ => false)
+
+/-- `x |> R`（パイプの右辺の構成子）。 -/
+private def pipeConDefs : List (String × Def) :=
+  one1 (rdecl "x" int rTy (ret rTy (.pipe (.local 0) (.conValue "R" [] ["v"] [int]))))
+#guard reflect_entry% "pipe con typed" (typed pipeConDefs)
+#guard reflect_entry% "pipe con result"
+  (match resultOf (rowOf pipeConDefs "f") with | some (.dataValue c [some (.var 0)]) => c == "R" | _ => false)
+/-- `R2(flag: true, v: x)`（書く順は宣言の逆、位置は `[1, 0]`）。 -/
+private def recSwapDefs : List (String × Def) :=
+  one1 (rdecl "x" int r2Ty (ret r2Ty (.record "R2" [] [1, 0] (.cons (.literal (.boolean true)) (one (.local 0))))))
+#guard reflect_entry% "record swapped typed" (typed recSwapDefs)
+#guard reflect_entry% "record swapped result"
+  (match resultOf (rowOf recSwapDefs "f") with
+   | some (.dataValue c [some (.var 0), some (.boolean true)]) => c == "R2"
+   | _ => false)
+/-- `r` の `flag` を `true` に替えた record の更新（書かない欄 `v` は元の値の欄の参照）。 -/
+private def updDefs : List (String × Def) :=
+  one1 (rdecl "r" r2Ty r2Ty (ret r2Ty (.recordUpdate "R2" [] 2 [1] (.local 0) (one (.literal (.boolean true))))))
+#guard reflect_entry% "update typed" (typed updDefs)
+#guard reflect_entry% "update result"
+  (match resultOf (rowOf updDefs "f") with
+   | some (.dataValue c [some (.field fr (.var 0)), some (.boolean true)]) =>
+     c == "R2" && fr.owner == "R2" && fr.position == 0 && fr.result == .integer
+   | _ => false)
+/-- `[x, 1]`。 -/
+private def listDefs : List (String × Def) :=
+  one1 (rdecl "x" int ints (ret ints (.list int (.cons (.local 0) (one (lit 1))))))
+#guard reflect_entry% "list typed" (typed listDefs)
+#guard reflect_entry% "list result"
+  (match resultOf (rowOf listDefs "f") with | some (.listValue [some (.var 0), some (.integer k)]) => k == 1 | _ => false)
+
+/-- `String.matches` の真の節の guard は、正規表現の全体一致の項の原子を持つ。 -/
+private def isRegexAtom : Pred → Bool
+  | .compare .boolean .eq (.app (.builtin .regexMatch) _ [some (.var 0), some (.string _)]) (.boolean true) => true
+  | _ => false
+#guard reflect_entry% "matches regex guard" (boolRowWith isRegexAtom (rowOf matchesDefs "f"))
+
+end Remaining
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples

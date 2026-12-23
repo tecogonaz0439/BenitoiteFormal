@@ -1157,6 +1157,7 @@ import Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
 import Benitoite.Release.Refinement.Surface.ReflectArms
 import Benitoite.Release.Refinement.Surface.ReflectCall
 import Benitoite.Release.Refinement.Surface.ReflectTypedRest
+import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Exchange.ReflectInputs
 import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
 import Benitoite.Exchange.ReflectPrimCatalog
