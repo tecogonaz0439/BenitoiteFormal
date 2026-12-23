@@ -3176,6 +3176,25 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   | .error e => throw (IO.userError s!"[self-test] export environment: {e}\n{exportOutText}")
   let leftover ← exportEnvRoot.readDir
   assertEq "export stage removes its temporary directory and home" leftover.size 0
+  -- The private directories exist while the process runs: HOME is an
+  -- empty, writable directory, and so is the temporary directory (checked
+  -- by the process itself, for a stage and for an export).
+  let dirProbe := "for d in \"$HOME\" \"$BENITOITE_FORMAL_TMP\"; do test -d \"$d\" || { echo \"not a directory: $d\"; exit 3; }; " ++
+    "test -z \"$(ls -A \"$d\")\" || { echo \"not empty: $d\"; exit 4; }; " ++
+    "echo ok > \"$d/write-probe\" && rm \"$d/write-probe\" || { echo \"not writable: $d\"; exit 5; }; done; echo dirs-ok"
+  let dkey : TaskKey := ({ stage := "stage-env-dirs", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+  let dtask : PlanTask := {
+    id := "stage-env-dirs-0000", stage := "stage-env-dirs", taskKey := dkey, taskDigest := dkey.digest,
+    cmd := "/bin/sh", args := #["-c", dirProbe], cwdRole := "sandbox" }
+  let (dres, _) ← Runner.runTask roots store dtask { opts with fresh := true }
+  assertEq "stage private-directory probe passes (exit 3: not a directory, 4: not empty, 5: not writable)"
+    (dres.status, dres.exitCode) ("passed", 0)
+  assertEq "stage private directories exist, are empty, and are writable"
+    (← IO.FS.readFile (taskArtifactsDir store dtask.taskDigest / "stdout.log")).trimAscii.toString "dirs-ok"
+  ExportRun.runExportStage roots pDir exportOut exportBundle "dirs-probe" "/bin/sh" "formal" ["-c", dirProbe]
+    [] false (tmpRoot / "dummy-plan") (tmpRoot / "stage-env-cargo") 60 exportEnvRoot
+  assertEq "export private directories exist, are empty, and are writable"
+    (← IO.FS.readFile (exportBundle / "logs" / "dirs-probe.stdout.log")).trimAscii.toString "dirs-ok"
   -- A stage's `cargo` and `$LAKE`, and an export's `cargo`, are the checked
   -- toolchains' own executables (probes here); without a checked toolchain
   -- they are refused instead of being looked up on `PATH`.
@@ -3254,10 +3273,11 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     refused; and a non-empty `BENITOITE_LAKE_ARGS` is refused by the runner
     and by the bundle retry (checked in a child whose environment sets it). -/
 private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
-  if let some v ← IO.getEnv "BENITOITE_LAKE_ARGS" then
-    -- Inside the child: the parent's Lake arguments are set.
-    if v.isEmpty then
-      throw (IO.userError "[self-test] tool-precheck child has an empty BENITOITE_LAKE_ARGS")
+  if (← IO.getEnv "FORMALPLAN_SELFTEST_LAKE_ARGS_CHILD") == some "1" then
+    -- Inside the child, marked by its own variable: the parent's Lake
+    -- arguments are set.
+    if (← IO.getEnv "BENITOITE_LAKE_ARGS") != some "-R" then
+      throw (IO.userError "[self-test] tool-precheck child does not have BENITOITE_LAKE_ARGS=-R")
     assertThrows "runner refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
       Runner.resolveLakeInvocation
     -- The self-check refuses it with or without a store receipt, before
@@ -3280,7 +3300,8 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "Lake arguments are refused" (LakeArgs.lakeArgsError (some "-R")).isSome true
   let res ← runTimed {
     cmd := (← IO.appPath).toString, args := #["self-test", "--only", "tool-precheck"],
-    env := #[("BENITOITE_LAKE_ARGS", some "-R"), ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)],
+    env := #[("FORMALPLAN_SELFTEST_LAKE_ARGS_CHILD", some "1"), ("BENITOITE_LAKE_ARGS", some "-R"),
+      ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)],
     timeoutSec := some 300 }
   if res.exitCode != 0 then
     throw (IO.userError s!"[self-test] tool-precheck child run failed (exit {res.exitCode}):\n{res.stdout}\n{res.stderr}")
@@ -3480,6 +3501,28 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.removeFile (mproc / "rust-toolchain.toml")
   assertThrows "processor without a toolchain file is refused" "names no Rust toolchain"
     (ToolPrecheck.run metaReq)
+  -- A toolchain file the check cannot read exactly is refused: both file
+  -- names at once, and a component entry that is not a double-quoted string.
+  IO.FS.writeFile (proc / "rust-toolchain") "1.0.0\n"
+  assertThrows "both toolchain files are refused" "both"
+    (ToolPrecheck.run (request one "s17"))
+  IO.FS.removeFile (proc / "rust-toolchain")
+  let tcText ← IO.FS.readFile (proc / "rust-toolchain.toml")
+  IO.FS.writeFile (proc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.0.0\"\ncomponents = ['clippy', 'rustfmt']\n"
+  assertThrows "single-quoted components are refused" "unsupported components entry"
+    (ToolPrecheck.run (request one "s17"))
+  IO.FS.writeFile (proc / "rust-toolchain.toml") tcText
+  let _ ← ToolPrecheck.run (request one "s17")
+  -- A Lake manifest that is missing or has no package array is refused.
+  let manifestText ← IO.FS.readFile (formal / "lake-manifest.json")
+  IO.FS.writeFile (formal / "lake-manifest.json") "{\"packagesDir\": \".lake/packages\"}\n"
+  assertThrows "manifest without packages is refused" "has no 'packages' array"
+    (ToolPrecheck.run (request one "s18"))
+  IO.FS.removeFile (formal / "lake-manifest.json")
+  assertThrows "missing manifest is refused" "lake-manifest.json is missing"
+    (ToolPrecheck.run (request one "s18"))
+  IO.FS.writeFile (formal / "lake-manifest.json") manifestText
+  let _ ← ToolPrecheck.run (request one "s18")
 
 /-- The self-test suites by stable slug, for `self-test --only <slug>`. -/
 private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [

@@ -136,8 +136,11 @@ private def tomlString (line key : String) : Option String :=
     else none
   else none
 
-/-- The strings of a `key = ["a", "b"]` line of a TOML file, if any. -/
-private def tomlStringList (line key : String) : Option (List String) :=
+/-- The strings of a `key = ["a", "b"]` line of a TOML file: `none` when
+    the line is not that key, an error when the value is not a one-line
+    array of double-quoted strings (an entry the check cannot read is
+    refused, not dropped, so a missing component is never overlooked). -/
+private def tomlStringList (line key : String) : Option (Except String (List String)) :=
   let t := line.trimAscii.toString
   if t.startsWith key then
     let rest := (t.drop key.length).trimAscii.toString
@@ -145,12 +148,13 @@ private def tomlStringList (line key : String) : Option (List String) :=
       let v := (rest.drop 1).trimAscii.toString
       if v.startsWith "[" && v.endsWith "]" then
         let inner := ((v.drop 1).take (v.length - 2)).toString
-        some ((inner.splitOn ",").filterMap fun s =>
-          let s := s.trimAscii.toString
+        if inner.trimAscii.isEmpty then some (.ok [])
+        else some ((inner.splitOn ",").mapM fun raw =>
+          let s := raw.trimAscii.toString
           if s.length ≥ 2 && s.startsWith "\"" && s.endsWith "\"" then
-            some ((s.drop 1).take (s.length - 2)).toString
-          else none)
-      else none
+            .ok ((s.drop 1).take (s.length - 2)).toString
+          else .error s!"unsupported {key} entry '{s}' (only double-quoted strings are read)")
+      else some (.error s!"unsupported {key} value '{v}' (only a one-line array is read)")
     else none
   else none
 
@@ -162,6 +166,8 @@ def rustToolchainSpec (processorRoot : System.FilePath) :
     IO (Option (String × List String)) := do
   let tomlPath := processorRoot / "rust-toolchain.toml"
   let plainPath := processorRoot / "rust-toolchain"
+  if (← tomlPath.pathExists) && (← plainPath.pathExists) then
+    throw (IO.userError s!"tool check: both {tomlPath} and {plainPath} exist; keep one, so the toolchain the check reads is the one rustup would choose")
   let path? ← if ← tomlPath.pathExists then pure (some tomlPath)
     else if ← plainPath.pathExists then pure (some plainPath) else pure none
   let some path := path? | return none
@@ -180,7 +186,9 @@ def rustToolchainSpec (processorRoot : System.FilePath) :
     if let some c := tomlString l "channel" then
       channel := some c
     else if let some cs := tomlStringList l "components" then
-      components := cs
+      match cs with
+      | .ok cs => components := cs
+      | .error e => throw (IO.userError s!"tool check: {e} in {path}")
     else if (tomlString l "profile").isSome then
       pure ()
     else
@@ -302,17 +310,22 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
                 else
                   problems := problems.push s!"BENITOITE_LAKE_CMD {c} is not the checked Lean toolchain's lake {binDir / "lake"} (unset it, or name that executable by its absolute path)"
             | none => tools := { tools with leanBin := some binDir.toString }
+    -- The formal tree has no external Lake package. Such a package is
+    -- refused rather than checked: a package directory may hold another
+    -- revision than the manifest names, and Lake would then update it.
     let manifestPath := req.formalRoot / "lake-manifest.json"
-    if ← manifestPath.pathExists then
+    if !(← manifestPath.pathExists) then
+      problems := problems.push s!"{manifestPath} is missing (Lake would resolve the packages itself)"
+    else
       match Json.parse (← IO.FS.readFile manifestPath) with
       | .error e => problems := problems.push s!"cannot read {manifestPath}: {e}"
       | .ok j =>
-        let pkgDir := (j.getObjValAs? String "packagesDir").toOption.getD ".lake/packages"
-        let pkgs := (j.getObjValAs? (Array Json) "packages").toOption.getD #[]
-        for p in pkgs do
-          let name := (p.getObjValAs? String "name").toOption.getD ""
-          if name.isEmpty || !(← (req.formalRoot / pkgDir / name).isDir) then
-            problems := problems.push s!"Lake package '{name}' of lake-manifest.json is not in {pkgDir} (Lake would fetch it)"
+        match j.getObjValAs? (Array Json) "packages" with
+        | .error _ => problems := problems.push s!"{manifestPath} has no 'packages' array"
+        | .ok pkgs =>
+          for p in pkgs do
+            let name := (p.getObjValAs? String "name").toOption.getD ""
+            problems := problems.push s!"Lake package '{name}' of lake-manifest.json: the offline check does not verify external Lake packages (Lake could fetch or update it)"
   return (problems, tools)
 
 /-- Refuse, before any stage or export starts, when a toolchain home, a
