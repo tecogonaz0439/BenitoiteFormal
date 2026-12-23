@@ -899,7 +899,6 @@ theorem Tel.reflectResult_sort_functionRangeTel {s : «Sort»} (q : CheckFormati
   · exact h
   · exact Tel.reflectResult_sort_normWith _ _ (Tel.reflectResult_sort_rawBind _ _ h)
 
-
 /-- 直接の頭の探索（`CheckArguments.head`）が関数の名前に返す依存列は、関数の宣言の依存列を範囲と型引数で具体化した
 依存列である。 -/
 theorem CheckArguments.head_funName_tel {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
@@ -1132,7 +1131,6 @@ theorem reflectCallOut?_typed {S : List SortSlot} {q : Check.Input} {B : Reflect
         exact (Ty.reflectSlot_fixed_iff _).mp ((hD.prim_ret hslot hsg).trans he)
   | _ => simp [reflectCallOut?] at h
 
-
 /-! ## 値だけの呼出しとパイプの規則 -/
 
 /-- 値だけの直接の呼出しの規則（`E_CallDirectValues`）の検査の成功の形: 子の案内は無く、頭の探索、全ての引数の値、
@@ -1303,7 +1301,6 @@ theorem Expr.reflectReadsPeeled_pipe (B : ReflectBodyEnv) (l rhs : Expr) : Expr.
   intro E path g
   cases rhs <;> simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
-
 /-! ## 呼出しの式の言明（結果が固定の sort の分岐） -/
 
 /-- 全ての引数が値なら、評価する引数の列は空である。 -/
@@ -1420,7 +1417,6 @@ theorem Expr.reflectTypedAt_call_fixed {S : List SortSlot} {B : ReflectBodyEnv} 
     rw [Check.checkExprAt_call_predicate (.inr rfl)] at hc
     cases hc
 
-
 /-- 呼出しの写しの結果から、式の言明の結論を得る共通の段（結果が固定の sort の分岐）。 -/
 theorem reflectCallOut?_typedResult_fixed {S : List SortSlot} {q : Check.Input} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : Expr} {positions : List Nat} {srcs : List Expr}
@@ -1524,5 +1520,38 @@ theorem Expr.reflectTypedAt_pipeCall_fixed {S : List SortSlot} {B : ReflectBodyE
       · exact htl.1
       · exact hosS o' ho'
     · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
+
+/-! ## 本体の再検査の入力 -/
+
+/-- 本体の再検査の入力（`CheckDeclarations.definitionInput (p.reflectFunInput q f) d`）の組込みの表は、型付けと同じ準備の
+後の入力の表なので、組込みの署名と写しの結果の sort の対応は保たれる。 -/
+theorem ReflectPrimInputsAgree.reflectFunInput {q : Check.Input} {p : Program} {f : FunName} {d : Def}
+    (h : ReflectPrimInputsAgree q) :
+    ReflectPrimInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d) :=
+  ReflectPrimInputsAgree.prepare h
+
+/-- 本体の再検査の入力の形成の入力は、型付けと同じ準備の後の入力の形成の入力である。 -/
+theorem Program.reflectFunInput_formation (q : Check.Input) (p : Program) (f : FunName) (d : Def) :
+    (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation = q.formation := by
+  rcases CheckPreparation.prepare_shape q p with he | ⟨rows, _, _, _, he⟩
+  · simp only [CheckDeclarations.definitionInput, Program.reflectFunInput, he]
+  · simp only [CheckDeclarations.definitionInput, Program.reflectFunInput, he, CheckPreparation.input]
+
+/-- 実入口の写しの環境と、本体の再検査の入力の対応: `ReflectInputsAgree.of_program` の前提を型付けの入力 `q` について
+満たせば、本体の再検査の入力（関数 `f` の検査の入力と定義 `d` の証明の上限）について対応が成り立つ。 -/
+theorem ReflectInputsAgree.of_program_reflectFunInput {q : Check.Input} {p : Program} {U : ReflectUniverse}
+    {f : FunName} {d : Def}
+    (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) :
+    ReflectInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
+      (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d) (ReflectEnv.ofProgramWithWidening p) := by
+  obtain ⟨hfuns, hcons'⟩ := Program.reflectFunInput_decls q p f d
+  have h := ReflectInputsAgree.of_program (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
+    (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
+    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim)
+  rwa [Program.reflectFunInput_formation] at h
 
 end Benitoite.Release.Refinement.Surface
