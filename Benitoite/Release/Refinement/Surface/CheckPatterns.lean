@@ -10,7 +10,8 @@ mutual
   def patternValid : Pattern → Bool
     | .range (.integer lo) (.integer hi) => decide (lo.toInt ≤ hi.toInt)
     | .range (.character lo) (.character hi) => decide (lo.toNat ≤ hi.toNat)
-    | .con _ _ ps | .record _ _ _ ps => patternsValid ps
+    | .con _ _ ps => patternsValid ps
+    | .record _ n positions ps => recordPatPositionsOkB n positions ps.length && patternsValid ps
     | .list before rest after => patternsValid before && (patternsValid after &&
         (rest.isSome || after.isEmpty))
     | _ => true
@@ -31,7 +32,8 @@ mutual
     | .unit => by simp [patternValid, Pattern.Valid]
     | .range lo hi => by cases lo <;> cases hi <;> simp [patternValid, Pattern.Valid]
     | .con _ _ ps => by simp [patternValid, Pattern.Valid, patternsValid_spec ps]
-    | .record _ _ _ ps => by simp [patternValid, Pattern.Valid, patternsValid_spec ps]
+    | .record _ _ _ ps => by
+        simp [patternValid, Pattern.Valid, patternsValid_spec ps, recordPatPositionsOkB_iff]
     | .list before rest after => by
         cases rest <;> simp [patternValid, Pattern.Valid, patternsValid_spec before, patternsValid_spec after]
   theorem patternsValid_spec : (ps : List Pattern) → (patternsValid ps = true ↔ Pattern.ValidList ps)

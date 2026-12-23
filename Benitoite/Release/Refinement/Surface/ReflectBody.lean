@@ -207,7 +207,9 @@ mutual
     | .con _ c args => s.bind fun st => (B.conFields? c a).bind fun (d, fs) =>
         (Pattern.reflectMatchFields? B st d c 0 fs args).map fun (p, bs) => (reflectAnd (.constructorIs st c) p, bs)
     | .record c n positions args => s.bind fun st => (B.conFields? c a).bind fun (d, fs) =>
-        if fs.length == n && positions.length == args.length then
+        -- 位置の条件は `Pattern.Valid` と同じ判定（数の一致・空でない・重複しない・範囲の中）。型付けを経ずに呼ばれても、
+        -- 同じ欄を二度書いたパターンの束縛を積まない。
+        if fs.length == n && recordPatPositionsOkB n positions args.length then
           (Pattern.reflectMatchRecord? B st d c fs positions args).map fun (p, bs) =>
             -- 束縛の順は宣言の順。
             (reflectAnd (.constructorIs st c) p, ((bs.mergeSort fun x y => x.1 ≤ y.1).flatMap (·.2)))
@@ -267,6 +269,22 @@ mutual
         | q => (atK k).bind fun t => q.reflectMatch? B t e : Option (Pred × List (Option Term × Ty)))).bind fun (p1, b1) =>
       (Pattern.reflectMatchElems? B e atK (k + 1) qs).map fun (p2, b2) => (reflectAnd p1 p2, b1 ++ b2)
 end
+
+/-- record のパターンの写しが成り立てば、位置は `Pattern.Valid` と同じ条件を満たす（数の一致・空でない・重複しない・
+範囲の中）。 -/
+theorem Pattern.reflectMatch?_record_positions {B : ReflectBodyEnv} {s : Option Term} {a : Ty} {c : ConName}
+    {n : Nat} {positions : List Nat} {args : List Pattern} {r : Pred × List (Option Term × Ty)}
+    (h : Pattern.reflectMatch? B s a (.record c n positions args) = some r) :
+    RecordPatPositionsOk n positions args.length := by
+  rw [Pattern.reflectMatch?] at h
+  obtain ⟨st, _, hb⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨⟨d, fs⟩, _, hb⟩ := Option.bind_eq_some_iff.mp hb
+  try dsimp only at hb
+  split at hb
+  · next hc =>
+      simp only [Bool.and_eq_true] at hc
+      exact recordPatPositionsOkB_iff.mp hc.2
+  · cases hb
 
 /-- 腕の選択肢の照合。選択肢が一つなら、その条件と束縛。複数なら、どれも変数を束縛しないときだけ条件の選言。 -/
 def reflectAlternatives? (B : ReflectBodyEnv) (s : Option Term) (a : Ty) : List Alternative → Option (Pred × List (Option Term × Ty))

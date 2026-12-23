@@ -434,8 +434,9 @@ partial def Pattern.toSurface : Pattern → Except String Benitoite.Release.Refi
   | .wild => return .wild | .var => return .var
   | .con n ps => return .con none n (← ps.mapM Pattern.toSurface)
   | .record n count positions ps => do
-      if positions.length != ps.length || positions.eraseDups != positions ||
-          positions.any (fun i => i >= count) then throw "invalid record pattern positions"
+      -- 位置の数と子の数の一致、空でない、重複しない、範囲の中（`RecordPatPositionsOk`）。
+      if !Benitoite.Release.Refinement.Surface.recordPatPositionsOkB count positions ps.length then
+        throw "invalid record pattern positions"
       return .record n count positions (← ps.mapM Pattern.toSurface)
   | .range lo hi => do
       match lo, hi with
@@ -659,12 +660,14 @@ mutual
         if n < 0 then throw "negative negDecimal coefficient"
         return .negDecimal n scale
     | .record n ts positions es => do
-        if positions.length != es.length || positions.mergeSort (· ≤ ·) != List.range es.length then
+        -- 前の書き方と同じ判定（`recordBuild_reader_eq`）。
+        if !Benitoite.Release.Refinement.Surface.recordBuildPositionsOkB es.length positions es.length then
           throw "invalid record construction positions"
         return .record n (← ts.mapM Ty.toRelease) positions (← toExprs constants es)
     | .recordUpdate n ts count positions base es => do
-        if positions.isEmpty || positions.length != es.length || positions.eraseDups != positions ||
-            positions.any (fun i => i >= count) then throw "invalid record update positions"
+        -- 前の書き方と同じ判定（`recordUpdate_reader_eq`）。
+        if !Benitoite.Release.Refinement.Surface.recordUpdatePositionsOkB count positions es.length then
+          throw "invalid record update positions"
         return .recordUpdate n (← ts.mapM Ty.toRelease) count positions (← base.toSurface constants) (← toExprs constants es)
     | .conCall n ts es => return .conCall n (← ts.mapM Ty.toRelease) (← toExprs constants es)
     | .call f labels positions es => return .call (← f.toSurface constants) labels positions (← toExprs constants es)

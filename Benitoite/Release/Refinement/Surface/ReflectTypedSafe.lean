@@ -505,9 +505,8 @@ theorem Expr.ReflectTypedWithPipe.of_typed {S : List SortSlot} {B : ReflectBodyE
 
 /-- パターンの束縛の型の位置の対応の言明: 写しが照合する型 `reflected` で束縛の列 `bs` を作り、型付けが同じ型を値の
 名前空間で `k` だけずらした型（`matchE` の腕では `k = 1`、`bindPat`・`lastPat` では `k = 0`）で束縛の型の列 `δ` を作れば、
-二つは位置ごとに同じ sort の位置を持つ。同じ欄の位置を二度書いた record のパターンでは、型付け（`Pattern.toCore` は
-位置ごとに最初のパターンを採る）と写し（書いた全てのパターンの束縛を作る）で束縛の数が違うので、この言明は成り立た
-ない。 -/
+二つは位置ごとに同じ sort の位置を持つ。同じ欄の位置を二度書いた record のパターンは、`Pattern.Valid` が断り
+（`Pattern.Valid.record_nodup`）、写しも作らない（`Pattern.reflectMatch?` の位置の判定）。 -/
 def Pattern.ReflectBindSlots (q : Check.Input) (B : ReflectBodyEnv) (pat : Pattern) : Prop :=
   ∀ (k : Nat) (reflected : Ty) (st : Option Term) (δ : List Ty) (pr : Pred) (bs : List (Option Term × Ty)),
     ReflectPatternDeclsAgree q B → q.formation.Sound q.D.core → reflected.Support (· ∈ q.formation.atoms) →

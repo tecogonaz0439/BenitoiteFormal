@@ -1,0 +1,321 @@
+import Benitoite.Release.Refinement.Surface.ReflectBody
+import Benitoite.Release.Refinement.Surface.CheckAccept
+import Benitoite.Release.Refinement.PublicNames
+import Benitoite.Release.Refinement.SurfaceStandardSupport
+import Benitoite.Exchange.Convert
+
+/-! # record のパターンの位置の例
+
+record のパターンの位置（書いた順の欄の位置）の条件 `RecordPatPositionsOk`（位置の数と子の数の一致、空でない、
+重複しない、欄の数より小さい）を、一般の検査（`Pattern.Valid`・`CheckPatterns.patternValid`）、交換の読み手
+（`Pattern.toSurface`）、実入口 `CheckAccept.checkProgramAccepted`、`@reflect` の写し（`Pattern.reflectMatch?`）で照らす。
+入力の作りは `ReflectBodyEntryExamples` と同じである。
+-/
+namespace Benitoite.Release.Refinement.Surface.RecordPositionExamples
+open CheckTables InternalContracts Check
+noncomputable section
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+set_option cbv.maxSteps 8000000
+
+private theorem le_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.lessOrEqual.refined" =
+      some StandardModel.Primitive.p406.signature := rfl
+private theorem lt_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.less.refined" =
+      some StandardModel.Primitive.p405.signature := rfl
+private theorem add_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.add.refined" =
+      some StandardModel.Primitive.p447.signature := rfl
+private theorem eq_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.equal.refined" =
+      some StandardModel.Primitive.p468.signature := rfl
+private theorem characters_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.charactersIn" =
+      some (PredicateResponse.API.signature .characters) := rfl
+private theorem isPattern_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.isPattern" = some StandardModel.Primitive.p506.signature := rfl
+private theorem matches_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "String.matches" = some StandardModel.Primitive.p507.signature := rfl
+/-- 準備が内部の述語の呼出しの候補を引く表（`PredicateCalls.apiOfName`）に、正規表現の二つの組込みは無い。`cbv` は
+表の文字列のリテラルとの照合に外れるごとに文字列の等しさを否定するので、全ての行に外れる名前の評価は重い。計算の
+結果をこの補題で与える（この二つの名前に対応する行を表に足すと `rfl` が通らなくなる）。 -/
+private theorem isPattern_api : PredicateCalls.apiOfName "String.isPattern" = none := rfl
+private theorem matches_api : PredicateCalls.apiOfName "String.matches" = none := rfl
+attribute [local cbv_opaque] StandardModel.builtins
+attribute [local cbv_eval] le_lookup lt_lookup add_lookup eq_lookup characters_lookup isPattern_lookup matches_lookup
+  StandardModel.length_signature isPattern_api matches_api
+
+/-- noncomputable な実入口を cbv で評価して #guard へ渡す（`AndConditionEntryExamples` と同じ形）。 -/
+elab "reflect_entry% " label:str "(" e:term ")" : term => do
+  let e ← Lean.Elab.Term.elabTermEnsuringType e (Lean.mkConst ``Bool)
+  Lean.Elab.Term.synthesizeSyntheticMVarsNoPostponing
+  let e ← Lean.instantiateMVars e
+  match ← Lean.Meta.Tactic.Cbv.cbvEntry e with
+  | .rfl .. =>
+    Lean.logInfo m!"{label.getString}: {e}"
+    return e
+  | .step value .. =>
+    Lean.logInfo m!"{label.getString}: {value}"
+    return value
+
+private def int : Ty := .base .integer
+private def bool : Ty := .base .boolean
+private def unit : Ty := .base .unit
+private def str : Ty := .base .string
+private def ints : Ty := .list int
+private def lit (n : Nat) (h : n ≤ 9223372036854775807 := by decide) : Expr := .literal (.integer ⟨n, h⟩)
+private def one (e : Expr) : Exprs := .cons e .nil
+
+private def standardKey (name : String) : String :=
+  match PublicNames.safeEntries.find? (fun e => e.publicName == name) with
+  | some { composed := some key, .. } => key
+  | _ => FunctionNames.publicTarget name
+
+private def standardDecl (name : String) : Option FunDecl := do
+  let d ← (StandardModel.program []).defs (standardKey name)
+  pure { tparams := d.tparams, neffs := d.neffs, names := d.names, params := d.params, ret := d.ret, eff := d.eff,
+         rangeParams := d.rkinds }
+
+/-! ## 利用者の data
+
+`Pair(Integer, Boolean)`、`PI(Integer, Integer)`、`Box<A>(A)`、record `R(v: Integer)`・`R2(v: Integer, flag: Boolean)`・
+`RS(name: String)`・`RW(inner: RS)`（欄の参照の関数 `v`・`name`・`inner`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
+
+private def userCons : ConName → Option ConDecl := fun c =>
+  if c = "Pair" then some ⟨"Pair", 0, [int, bool]⟩
+  else if c = "PI" then some ⟨"PI", 0, [int, int]⟩
+  else if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩
+  else if c = "R" then some ⟨"R", 0, [int]⟩
+  else if c = "R2" then some ⟨"R2", 0, [int, bool]⟩
+  else if c = "RS" then some ⟨"RS", 0, [str]⟩
+  else if c = "RW" then some ⟨"RW", 0, [.data "RS" []]⟩
+  else if c = "Sh.A" then some ⟨"Sh", 0, []⟩
+  else if c = "Sh.B" then some ⟨"Sh", 0, []⟩
+  else none
+private def userCtors : DataName → List ConName := fun d =>
+  if d = "Pair" then ["Pair"] else if d = "PI" then ["PI"] else if d = "Box" then ["Box"] else if d = "R" then ["R"]
+  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "RW" then ["RW"] else if d = "Sh" then ["Sh.A", "Sh.B"]
+  else []
+private def userInfo : DataName → Option DataVarianceDecl := fun d =>
+  if d = "Box" then some ⟨1, [.covariant], [], []⟩
+  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "RW" || d = "Sh" then some ⟨0, [], [], []⟩
+  else none
+private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh"]
+private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh.A", "Sh.B"]
+
+private def lookup (defs : List (String × Def)) (f : FunName) : Option Def := (defs.find? (·.1 == f)).map (·.2)
+
+private def source (defs : List (String × Def)) : Program :=
+  { ({} : Materials).program with
+    defs := lookup defs
+    cons := fun c => (userCons c).or ((StandardModel.program []).cons c)
+    conFields := fun c => if c = "R" then some ["v"] else if c = "R2" then some ["v", "flag"]
+      else if c = "RS" then some ["name"] else if c = "RW" then some ["inner"] else none
+    records := fun c => if c = "R" then some ⟨"R", 0, [("v", int)]⟩
+      else if c = "R2" then some ⟨"R2", 0, [("v", int), ("flag", bool)]⟩
+      else if c = "RS" then some ⟨"RS", 0, [("name", str)]⟩
+      else if c = "RW" then some ⟨"RW", 0, [("inner", .data "RS" [])]⟩ else none
+    accessors := fun f => if f = "v" then some ("R", 0) else if f = "name" then some ("RS", 0)
+      else if f = "inner" then some ("RW", 0) else none
+    testers := fun f => if f = "Sh.isA" then some "Sh.A" else none
+    dataConstructors := fun name => match userCtors name with
+      | [] => (StandardModel.constructors.filter (fun e => e.2.data == name)).map Prod.fst
+      | cs => cs
+    dataInfo := fun d => (userInfo d).or ((StandardModel.program []).dataInfo d)
+    reflectNames := (defs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+
+private def testerDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "Sh" []], ret := bool, eff := Eff.empty }
+private def accessorDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "R" []], ret := int, eff := Eff.empty }
+private def nameDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "RS" []], ret := str, eff := Eff.empty }
+private def innerDecl : FunDecl :=
+  { tparams := [], neffs := 0, names := ["value"], params := [.data "RW" []], ret := .data "RS" [], eff := Eff.empty }
+
+private def input (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) :
+    Check.Input where
+  D := { (source defs).declarations with
+    funs := fun name => ((source defs).declarations.funs name).or
+      (if name = "Sh.isA" then some testerDecl else if name = "v" then some accessorDecl
+        else if name = "name" then some nameDecl else if name = "inner" then some innerDecl else standardDecl name) }
+  builtinSource := .standard (StandardModel.program [])
+  satDec := fun _ _ parameter => !parameter.equality && !parameter.key
+  admitsDec := fun name _ ts => (name == "%Integer.lessOrEqual.refined" && ts.isEmpty) ||
+    (name == "%Integer.less.refined" && ts.isEmpty) || (name == "%Integer.add.refined" && ts.isEmpty) ||
+    (name == "%Integer.equal.refined" && ts.length == 1) || (name == "List.length" && ts.length == 1) ||
+    (name == "String.charactersIn" && ts.isEmpty) || (name == "String.isPattern" && ts.isEmpty) ||
+    (name == "String.matches" && ts.isEmpty)
+  opPrim := fun op ty => match op, ty with
+    | .binary .le, .base .integer => some ("%Integer.lessOrEqual.refined", [])
+    | .binary .lt, .base .integer => some ("%Integer.less.refined", [])
+    | .binary .add, .base .integer => some ("%Integer.add.refined", [])
+    | .binary .eq, .base .integer => some ("%Integer.equal.refined", [int])
+    | _, _ => none
+  formation := { atoms := StandardSupport.atoms, ctors := (source defs).dataConstructors }
+  proofSteps := 1000
+  defs := defs.map Prod.fst
+  dataNames := userData
+  ctorNames := userCtorNames
+  reflectMeasures := choice
+
+private def accept : CheckAccept.AcceptInput :=
+  { ok := "Result.Ok", rules := fun _ => none,
+    limits := ⟨⟨100, 100⟩, ⟨100, 100⟩⟩, methodKey := fun i m => i ++ "." ++ m }
+
+private def rdecl (name : String) (param ret : Ty) (body : Block) : Def :=
+  { tparams := [], neffs := 0, names := [name], params := [param], ret := ret, eff := Eff.empty, reflect := some {},
+    body := body }
+private def rdecl2 (a b : String) (pa pb r : Ty) (body : Block) : Def :=
+  { tparams := [], neffs := 0, names := [a, b], params := [pa, pb], ret := r, eff := Eff.empty, reflect := some {},
+    body := body }
+private def ret (a : Ty) (e : Expr) : Block := .last (.returnE a e)
+
+private def typed (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) : Bool :=
+  (CheckTables.checkProgram (input defs choice) (source defs)).toBool
+private def entryOk (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) : Bool :=
+  (source defs).reflectEntryOk (input defs choice)
+private def accepted (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) : Bool :=
+  (CheckAccept.checkProgramAccepted (input defs choice) accept (source defs)).toBool
+
+/-- `@reflect` の無い関数（一般の検査だけを通す）。 -/
+private def pdecl (param r : Ty) (body : Block) : Def :=
+  { tparams := [], neffs := 0, names := ["x"], params := [param], ret := r, eff := Eff.empty, body := body }
+private def one1 (d : Def) : List (String × Def) := [("f", d)]
+private def rTy : Ty := .data "R" []
+private def r2Ty : Ty := .data "R2" []
+private def rwTy : Ty := .data "RW" []
+/-- `let pat = x; rest`（`x` は `.local 0`）。 -/
+private def bindBody (pat : Pattern) (ty : Ty) (rest : Block) : Block := .bindPat .bind pat ty (.local 0) rest
+/-- 交換の読み手が断るか（誤りの文は前と同じ）。 -/
+private def exchangeRefuses (p : Benitoite.Exchange.Pattern) : Bool :=
+  match Benitoite.Exchange.Pattern.toSurface p with
+  | .error e => e == "invalid record pattern positions"
+  | .ok _ => false
+private def exchangeAccepts (p : Benitoite.Exchange.Pattern) : Bool :=
+  match Benitoite.Exchange.Pattern.toSurface p with
+  | .error _ => false
+  | .ok _ => true
+
+/-! ## 断る形
+
+同じ位置の重複、空、範囲の外、位置の数と子の数の食い違い、入れ子の record の中の重複。どれも `patternValid` が偽、
+交換の読み手が断り、`let` のパターンに置いた関数を型付けと実入口が断る（`R` に二つの欄を書いた `countPat` は、
+欄の数が宣言と合わないので、実入口の拒否だけを確かめる）。 -/
+
+private def dupPat : Pattern := .record "R" 1 [0, 0] [.var, .var]
+private def emptyPat : Pattern := .record "R" 1 [] []
+private def outPat : Pattern := .record "R" 1 [1] [.var]
+private def countPat : Pattern := .record "R" 2 [0] [.var, .var]
+/-- 欄の数が宣言（`R2` の二つの欄）と合う形の数の食い違い。 -/
+private def count2Pat : Pattern := .record "R2" 2 [0] [.var, .var]
+private def nestedDupPat : Pattern := .record "RW" 1 [0] [.record "RS" 1 [0, 0] [.var, .var]]
+
+#guard !CheckPatterns.patternValid dupPat
+#guard !CheckPatterns.patternValid emptyPat
+#guard !CheckPatterns.patternValid outPat
+#guard !CheckPatterns.patternValid countPat
+#guard !CheckPatterns.patternValid count2Pat
+#guard !CheckPatterns.patternValid nestedDupPat
+-- 入れ子の中だけが誤り（外の record の位置は正しい）。
+#guard recordPatPositionsOkB 1 [0] 1
+#guard !decide (Pattern.Valid nestedDupPat)
+
+#guard exchangeRefuses (.record "R" 1 [0, 0] [.var, .var])
+#guard exchangeRefuses (.record "R" 1 [] [])
+#guard exchangeRefuses (.record "R" 1 [1] [.var])
+#guard exchangeRefuses (.record "R" 2 [0] [.var, .var])
+#guard exchangeRefuses (.record "R2" 2 [0] [.var, .var])
+#guard exchangeRefuses (.record "RW" 1 [0] [.record "RS" 1 [0, 0] [.var, .var]])
+
+private def dupDefs := one1 (pdecl rTy rTy (bindBody dupPat rTy (.last (.local 1))))
+private def emptyDefs := one1 (pdecl rTy rTy (bindBody emptyPat rTy (.last (.local 0))))
+private def outDefs := one1 (pdecl rTy rTy (bindBody outPat rTy (.last (.local 0))))
+private def countDefs := one1 (pdecl rTy rTy (bindBody countPat rTy (.last (.local 1))))
+private def count2Defs := one1 (pdecl r2Ty r2Ty (bindBody count2Pat r2Ty (.last (.local 1))))
+private def nestedDupDefs := one1 (pdecl rwTy rwTy (bindBody nestedDupPat rwTy (.last (.local 1))))
+/-- `@reflect` の関数の重複（前の確かめの `let R{v: a, v: b} = x; x` の形）。 -/
+private def reflectDupDefs := one1 (rdecl "x" rTy rTy (bindBody dupPat rTy (.last (.local 1))))
+
+#guard reflect_entry% "dup typed" (!typed dupDefs)
+#guard reflect_entry% "dup accepted" (!accepted dupDefs)
+#guard reflect_entry% "empty typed" (!typed emptyDefs)
+#guard reflect_entry% "empty accepted" (!accepted emptyDefs)
+#guard reflect_entry% "out typed" (!typed outDefs)
+#guard reflect_entry% "out accepted" (!accepted outDefs)
+#guard reflect_entry% "count accepted" (!accepted countDefs)
+#guard reflect_entry% "count2 typed" (!typed count2Defs)
+#guard reflect_entry% "count2 accepted" (!accepted count2Defs)
+#guard reflect_entry% "nested dup typed" (!typed nestedDupDefs)
+#guard reflect_entry% "nested dup accepted" (!accepted nestedDupDefs)
+#guard reflect_entry% "reflect dup accepted" (!accepted reflectDupDefs)
+
+/-! ## 写しの守り
+
+型付けを経ずに写しを呼んでも、同じ欄を二度書いたパターンと空のパターンの束縛を作らない。 -/
+
+private def okPat : Pattern := .record "R" 1 [0] [.var]
+private def okDefs := one1 (rdecl "x" rTy rTy (bindBody okPat rTy (.last (.local 1))))
+private def benv (defs : List (String × Def)) : ReflectBodyEnv :=
+  (source defs).reflectBodyEnv (input defs).formation (.ofInput (input defs)) "f"
+
+#guard reflect_entry% "dup reflectMatch none"
+  ((dupPat.reflectMatch? (benv reflectDupDefs) (some (.var 0)) rTy).isNone)
+#guard reflect_entry% "empty reflectMatch none"
+  ((emptyPat.reflectMatch? (benv reflectDupDefs) (some (.var 0)) rTy).isNone)
+#guard reflect_entry% "ok reflectMatch len"
+  ((okPat.reflectMatch? (benv okDefs) (some (.var 0)) rTy).map (·.2.length) == some 1)
+
+/-! ## 通る形
+
+一つの欄、書いた順と宣言の順が違う二つの欄、入れ子の正しい record。`patternValid` が真で、核のパターン・束縛の数・
+型付け・実入口の結果は前と同じ。 -/
+
+private def r2Pat : Pattern := .record "R2" 2 [1, 0] [.var, .wild]
+private def nestedOkPat : Pattern := .record "RW" 1 [0] [.record "RS" 1 [0] [.var]]
+
+#guard CheckPatterns.patternValid okPat
+#guard CheckPatterns.patternValid r2Pat
+#guard CheckPatterns.patternValid nestedOkPat
+#guard (match okPat.toCore with | .con "R" [.var] => true | _ => false)
+#guard (match r2Pat.toCore with | .con "R2" [.wild, .var] => true | _ => false)
+#guard (match nestedOkPat.toCore with | .con "RW" [.con "RS" [.var]] => true | _ => false)
+#guard okPat.binders == 1 && r2Pat.binders == 1 && nestedOkPat.binders == 1
+
+#guard exchangeAccepts (.record "R" 1 [0] [.var])
+#guard exchangeAccepts (.record "R2" 2 [1, 0] [.var, .wild])
+#guard exchangeAccepts (.record "RW" 1 [0] [.record "RS" 1 [0] [.var]])
+
+private def okIntDefs := one1 (pdecl rTy int (bindBody okPat rTy (.last (.local 0))))
+private def r2Defs := one1 (pdecl r2Ty bool (bindBody r2Pat r2Ty (.last (.local 0))))
+private def nestedOkDefs := one1 (pdecl rwTy str (bindBody nestedOkPat rwTy (.last (.local 0))))
+
+#guard reflect_entry% "ok typed" (typed okIntDefs)
+#guard reflect_entry% "ok accepted" (accepted okIntDefs)
+#guard reflect_entry% "r2 typed" (typed r2Defs)
+#guard reflect_entry% "r2 accepted" (accepted r2Defs)
+#guard reflect_entry% "nested ok typed" (typed nestedOkDefs)
+#guard reflect_entry% "nested ok accepted" (accepted nestedOkDefs)
+#guard reflect_entry% "reflect ok accepted" (accepted okDefs)
+
+/-! ## 判定と述語
+
+全域の判定と述語の同値、交換の読み手の前の書き方との関係。 -/
+
+example : RecordPatPositionsOk 2 [1, 0] 2 := by decide
+example : ¬ RecordPatPositionsOk 1 [] 0 := by decide
+example : RecordBuildPositionsOk 2 [1, 0] 2 := ⟨rfl, List.Perm.swap 0 1 []⟩
+example : ¬ RecordBuildPositionsOk 2 [0, 0] 2 := fun h =>
+  absurd (h.2.nodup_iff.mpr List.nodup_range) (by decide)
+#guard recordBuildPositionsOkB 2 [1, 0] 2
+#guard !recordBuildPositionsOkB 2 [0, 0] 2
+#guard !recordBuildPositionsOkB 2 [0, 1] 3
+example : RecordUpdatePositionsOk 3 [2] 1 := by decide
+example : ¬ RecordUpdatePositionsOk 3 [3] 1 := by decide
+-- 前の書き方は空のパターンを断らなかった。
+#guard (([] : List Nat).length != 0 || ([] : List Nat).eraseDups != [] || ([] : List Nat).any (fun i => i >= 1)) == false
+#guard !recordPatPositionsOkB 1 [] 0
+
+end
+end Benitoite.Release.Refinement.Surface.RecordPositionExamples

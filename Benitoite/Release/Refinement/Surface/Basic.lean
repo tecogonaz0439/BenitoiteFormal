@@ -109,12 +109,155 @@ mutual
     | p :: ps => p.toCore :: Pattern.toCoreList ps
 end
 
-/-! 01-05 の範囲の大小とリストの形。両端の種類は核の `PatTy` が検査する。 -/
+/-! ## record の位置
+
+record のパターン・構築・更新の位置の列（書いた順の、宣言の欄の位置）の条件。型付けの規則、二つの検査器、交換の
+読み手が同じ判定を使う。`n` は宣言の欄の数、`count` は書いた子（パターンか値）の数である。 -/
+
+/-- 同じ値を二度持たない列は、`eraseDups` で変わらない（逆も成り立つ）。 -/
+theorem nodup_eraseDups_nat : (l : List Nat) → l.eraseDups.Nodup
+  | [] => by simp
+  | a :: as => by
+      rw [List.eraseDups_cons]
+      refine List.nodup_cons.mpr ⟨?_, nodup_eraseDups_nat _⟩
+      simp [List.mem_eraseDups, List.mem_filter]
+termination_by l => l.length
+decreasing_by
+  all_goals
+    have := List.length_filter_le (fun b => !b == a) as
+    simp only [List.length_cons]
+    omega
+
+theorem eraseDups_eq_self_of_nodup : {l : List Nat} → l.Nodup → l.eraseDups = l
+  | [], _ => rfl
+  | a :: as, h => by
+      obtain ⟨ha, hn⟩ := List.nodup_cons.mp h
+      have hf : as.filter (fun b => !b == a) = as := List.filter_eq_self.mpr fun b hb => by
+        have hne : b ≠ a := fun e => ha (e ▸ hb)
+        simp [hne]
+      rw [List.eraseDups_cons, hf, eraseDups_eq_self_of_nodup hn]
+
+/-- 交換の読み手の重複の検査（`positions.eraseDups != positions`）は `Nodup` の否定と同じ。 -/
+theorem eraseDups_eq_self_iff_nodup {l : List Nat} : l.eraseDups = l ↔ l.Nodup :=
+  ⟨fun h => h ▸ nodup_eraseDups_nat l, eraseDups_eq_self_of_nodup⟩
+
+/-- 交換の読み手の構築の検査（`positions.mergeSort (· ≤ ·) != List.range n`）は、`List.range n` の並べ替えでない
+ことと同じ。 -/
+theorem mergeSort_eq_range_iff_perm {l : List Nat} {n : Nat} :
+    l.mergeSort (· ≤ ·) = List.range n ↔ l.Perm (List.range n) := by
+  constructor
+  · intro h
+    have hp := List.mergeSort_perm l (fun a b => decide (a ≤ b))
+    rw [h] at hp
+    exact hp.symm
+  · intro hp
+    apply List.Perm.eq_of_pairwise (le := fun a b => decide (a ≤ b) = true)
+    · intro a b _ _ hab hba
+      simp only [decide_eq_true_eq] at hab hba
+      omega
+    · exact List.pairwise_mergeSort (fun a b c hab hbc => by simp only [decide_eq_true_eq] at *; omega)
+        (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) l
+    · simpa only [decide_eq_true_eq] using (List.pairwise_le_range (n := n))
+    · exact (List.mergeSort_perm l _).trans hp
+
+/-- record のパターンの位置: 子の数と同じ数、空でない、重複しない、どの位置も欄の数より小さい（処理系の E0225・
+E0428〜E0430 と同じ範囲）。 -/
+def RecordPatPositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
+  positions.length = count ∧ positions ≠ [] ∧ positions.Nodup ∧ ∀ i ∈ positions, i < n
+
+/-- record の構築の位置: 値の数と同じ数で、欄の位置 `List.range n` の並べ替え（全ての欄をちょうど一度書く）。`n` は
+型付けの規則では宣言の欄の数（`cd.args.length`）、交換の読み手では書いた値の数（`es.length`）を渡す。二つは、規則の
+`ValsTys` が値の数と欄の数を等しくするので一致する。 -/
+def RecordBuildPositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
+  positions.length = count ∧ positions.Perm (List.range n)
+
+/-- record の更新の位置: 空でない、重複しない、どの位置も欄の数より小さい、値の数と同じ数（処理系の E0224・
+E0429・E0430 と同じ範囲）。 -/
+def RecordUpdatePositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
+  positions ≠ [] ∧ positions.Nodup ∧ (∀ i ∈ positions, i < n) ∧ positions.length = count
+
+/-- `RecordPatPositionsOk` の全域の判定。 -/
+def recordPatPositionsOkB (n : Nat) (positions : List Nat) (count : Nat) : Bool :=
+  positions.length == count && !positions.isEmpty && positions.eraseDups == positions &&
+    !positions.any (fun i => i >= n)
+
+/-- `RecordBuildPositionsOk` の全域の判定。 -/
+def recordBuildPositionsOkB (n : Nat) (positions : List Nat) (count : Nat) : Bool :=
+  positions.length == count && positions.mergeSort (· ≤ ·) == List.range n
+
+/-- `RecordUpdatePositionsOk` の全域の判定。 -/
+def recordUpdatePositionsOkB (n : Nat) (positions : List Nat) (count : Nat) : Bool :=
+  !positions.isEmpty && positions.length == count && positions.eraseDups == positions &&
+    !positions.any (fun i => i >= n)
+
+private theorem not_any_ge_iff {l : List Nat} {n : Nat} :
+    l.any (fun i => i >= n) = false ↔ ∀ i ∈ l, i < n := by
+  simp only [List.any_eq_false, ge_iff_le, decide_eq_true_eq, Nat.not_le]
+
+theorem recordPatPositionsOkB_iff {n : Nat} {positions : List Nat} {count : Nat} :
+    recordPatPositionsOkB n positions count = true ↔ RecordPatPositionsOk n positions count := by
+  simp only [recordPatPositionsOkB, RecordPatPositionsOk, Bool.and_eq_true, beq_iff_eq,
+    eraseDups_eq_self_iff_nodup, not_any_ge_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff, and_assoc]
+
+theorem recordBuildPositionsOkB_iff {n : Nat} {positions : List Nat} {count : Nat} :
+    recordBuildPositionsOkB n positions count = true ↔ RecordBuildPositionsOk n positions count := by
+  simp only [recordBuildPositionsOkB, RecordBuildPositionsOk, Bool.and_eq_true, beq_iff_eq,
+    mergeSort_eq_range_iff_perm]
+
+theorem recordUpdatePositionsOkB_iff {n : Nat} {positions : List Nat} {count : Nat} :
+    recordUpdatePositionsOkB n positions count = true ↔ RecordUpdatePositionsOk n positions count := by
+  simp only [recordUpdatePositionsOkB, RecordUpdatePositionsOk, Bool.and_eq_true, beq_iff_eq,
+    eraseDups_eq_self_iff_nodup, not_any_ge_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff]
+  constructor
+  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩; exact ⟨h1, h3, h4, h2⟩
+  · rintro ⟨h1, h3, h4, h2⟩; exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+
+instance (n : Nat) (positions : List Nat) (count : Nat) : Decidable (RecordPatPositionsOk n positions count) :=
+  decidable_of_iff _ recordPatPositionsOkB_iff
+
+instance (n : Nat) (positions : List Nat) (count : Nat) : Decidable (RecordBuildPositionsOk n positions count) :=
+  decidable_of_iff _ recordBuildPositionsOkB_iff
+
+instance (n : Nat) (positions : List Nat) (count : Nat) : Decidable (RecordUpdatePositionsOk n positions count) :=
+  decidable_of_iff _ recordUpdatePositionsOkB_iff
+
+/-- 交換の読み手のパターンの検査の前の書き方（空を断らない）は、`recordPatPositionsOkB` から空でないことを除いたもの。 -/
+theorem recordPat_reader_old_eq {n : Nat} {positions : List Nat} {count : Nat} :
+    (positions.length != count || positions.eraseDups != positions || positions.any (fun i => i >= n)) =
+      !(positions.length == count && positions.eraseDups == positions && !positions.any (fun i => i >= n)) := by
+  simp only [bne]
+  generalize (positions.length == count) = a
+  generalize (positions.eraseDups == positions) = b
+  generalize (positions.any (fun i => i >= n)) = c
+  cases a <;> cases b <;> cases c <;> rfl
+
+/-- 交換の読み手の構築の検査の書き方は、`recordBuildPositionsOkB` の否定（`n` と `count` に値の数を渡す）。 -/
+theorem recordBuild_reader_eq {positions : List Nat} {count : Nat} :
+    (positions.length != count || positions.mergeSort (· ≤ ·) != List.range count) =
+      !recordBuildPositionsOkB count positions count := by
+  simp only [recordBuildPositionsOkB, bne]
+  generalize (positions.length == count) = a
+  generalize (positions.mergeSort (· ≤ ·) == List.range count) = b
+  cases a <;> cases b <;> rfl
+
+/-- 交換の読み手の更新の検査の書き方は、`recordUpdatePositionsOkB` の否定。 -/
+theorem recordUpdate_reader_eq {n : Nat} {positions : List Nat} {count : Nat} :
+    (positions.isEmpty || positions.length != count || positions.eraseDups != positions ||
+        positions.any (fun i => i >= n)) = !recordUpdatePositionsOkB n positions count := by
+  simp only [recordUpdatePositionsOkB, bne]
+  generalize (positions.isEmpty) = a
+  generalize (positions.length == count) = b
+  generalize (positions.eraseDups == positions) = c
+  generalize (positions.any (fun i => i >= n)) = d
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
+
+/-! 01-05 の範囲の大小とリストの形と record の位置。両端の種類は核の `PatTy` が検査する。 -/
 mutual
   def Pattern.Valid : Pattern → Prop
     | .range (.integer lo) (.integer hi) => lo.toInt ≤ hi.toInt
     | .range (.character lo) (.character hi) => lo.toNat ≤ hi.toNat
-    | .con _ _ ps | .record _ _ _ ps => Pattern.ValidList ps
+    | .con _ _ ps => Pattern.ValidList ps
+    | .record _ n positions ps => RecordPatPositionsOk n positions ps.length ∧ Pattern.ValidList ps
     | .list before rest after =>
         Pattern.ValidList before ∧ Pattern.ValidList after ∧ (rest = none → after = [])
     | _ => True
@@ -123,6 +266,33 @@ mutual
     | [] => True
     | p :: ps => p.Valid ∧ Pattern.ValidList ps
 end
+
+/-- 妥当な record のパターンの位置の条件。`@reflect` の写しの束縛の数と順を型付けの束縛と対応させるときに使う。 -/
+theorem Pattern.Valid.record_positions {c : ConName} {n : Nat} {positions : List Nat} {ps : List Pattern}
+    (h : (Pattern.record c n positions ps).Valid) : RecordPatPositionsOk n positions ps.length := by
+  simp only [Pattern.Valid] at h
+  exact h.1
+
+/-- 妥当な record のパターンの位置の数は、子の数と同じ。 -/
+theorem Pattern.Valid.record_length {c : ConName} {n : Nat} {positions : List Nat} {ps : List Pattern}
+    (h : (Pattern.record c n positions ps).Valid) : positions.length = ps.length :=
+  h.record_positions.1
+
+/-- 妥当な record のパターンは、同じ欄の位置を二度書かない。 -/
+theorem Pattern.Valid.record_nodup {c : ConName} {n : Nat} {positions : List Nat} {ps : List Pattern}
+    (h : (Pattern.record c n positions ps).Valid) : positions.Nodup :=
+  h.record_positions.2.2.1
+
+/-- 妥当な record のパターンの位置は、どれも欄の数より小さい。 -/
+theorem Pattern.Valid.record_lt {c : ConName} {n : Nat} {positions : List Nat} {ps : List Pattern}
+    (h : (Pattern.record c n positions ps).Valid) : ∀ i ∈ positions, i < n :=
+  h.record_positions.2.2.2
+
+/-- 妥当な record のパターンの子は妥当。 -/
+theorem Pattern.Valid.record_args {c : ConName} {n : Nat} {positions : List Nat} {ps : List Pattern}
+    (h : (Pattern.record c n positions ps).Valid) : Pattern.ValidList ps := by
+  simp only [Pattern.Valid] at h
+  exact h.2
 
 def Alternative.toCore (alt : Alternative) : Alt := ⟨alt.pat.toCore, alt.slots⟩
 

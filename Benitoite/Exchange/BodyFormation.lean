@@ -606,14 +606,16 @@ private partial def formedExpr (q : Context) (constants : FormedTables q) :
     return ⟨.opDicts name tys.val dicts.val names params.val ret.val eff.val rs, tys.property, dicts.property,
       params.property, ret.property, eff.property⟩
   | .record name tys positions es => do
-    if positions.length != es.length || positions.mergeSort (· ≤ ·) != List.range es.length then
+    -- 前の書き方と同じ判定（`recordBuild_reader_eq`）。
+    if !Benitoite.Release.Refinement.Surface.recordBuildPositionsOkB es.length positions es.length then
       throw "invalid record construction positions"
     let tys ← FormationTypes.formedTys q.formation.atoms tys
     let es ← formedExprs q constants es
     return ⟨.record name tys.val positions es.val, tys.property, es.property⟩
   | .recordUpdate name tys count positions base es => do
-    if positions.isEmpty || positions.length != es.length || positions.eraseDups != positions ||
-        positions.any (fun i => i >= count) then throw "invalid record update positions"
+    -- 前の書き方と同じ判定（`recordUpdate_reader_eq`）。
+    if !Benitoite.Release.Refinement.Surface.recordUpdatePositionsOkB count positions es.length then
+      throw "invalid record update positions"
     let tys ← FormationTypes.formedTys q.formation.atoms tys
     let base ← formedExpr q constants base
     let es ← formedExprs q constants es
