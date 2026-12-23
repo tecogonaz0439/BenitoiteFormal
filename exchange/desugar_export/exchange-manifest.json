@@ -29574,12 +29574,16 @@
   "coverageExports": {
     "named-": {
       "version": 8,
-      "boundaryCases": 10,
+      "boundaryCases": 14,
       "randomCases": 0,
       "seedXor": 0,
       "boundaryNames": [
         "function-contract",
         "nested-function-contract",
+        "source/PatternErrorReason/author",
+        "source/PatternErrorReason/consumer",
+        "source/PatternError/author",
+        "source/PatternError/consumer",
         "source/Kind/author",
         "source/Kind/consumer",
         "source/Detail/author",
