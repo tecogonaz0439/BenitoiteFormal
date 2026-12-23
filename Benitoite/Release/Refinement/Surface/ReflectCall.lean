@@ -20,7 +20,10 @@ import Benitoite.Release.Refinement.Surface.ReflectArms
 `@reflect` の関数と欄の参照の分岐では、場合の値の型の位置は、宣言の結果の型の位置を型引数の位置で具体化した位置
 （`SortSlot.instTypes`）であり、型付けの結果の型の位置も同じになる（`Tel.reflectResult_slot_instTel`・
 `CheckArguments.valsTel_result_slot`）。この一致は、結果の型の最上位が型の構成子の適用（`tapp`）でないことを要する。
-`@reflect` の宣言の検査と、data の構成子の欄の変性の検査が、それを保証する（下の「最上位が `tapp` でないことの出所」）。 -/
+`@reflect` の宣言の検査と、data の構成子の欄の変性の検査が、それを保証する（下の「最上位が `tapp` でないことの出所」）。
+
+パイプの右辺が構成子の形と、構成子の呼出し・record の構成と更新・リストの構成の式の値の型の位置は data か list に
+固定で、検査の型の位置と構造等号で一致する（下の各節）。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 
@@ -2062,6 +2065,575 @@ theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {R
       · exact hosS o' ho'
     · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
     · exact Check.pipeCallDirect_slotAt hsup.ty hgS.1 hc
+
+/-! ## 右辺が構成子のパイプ
+
+構成子の構成の値（`ReflectTermEnv.con?`）の型は data で、型付けの二つの規則（`E_PipeConCall`・`E_PipeConValue`）の
+検査の型は構造等号で data の型（`.data cd.data ts`）に等しい。型の具体化によらず、位置は `.fixed .data` で一致する。 -/
+
+/-- 構成子の構成の値の型の位置は data である。 -/
+theorem ReflectTermEnv.con?_type {E : ReflectTermEnv} {c : ConName} {ts : List Ty} {xs : List ReflectValue}
+    {v : ReflectValue} (h : E.con? c ts xs = some v) : v.2.reflectSlot = .fixed .data := by
+  unfold ReflectTermEnv.con? at h
+  cases hc : E.conOf c with
+  | none => simp [hc] at h
+  | some dnf =>
+    obtain ⟨d, n, fields⟩ := dnf
+    simp only [hc, Option.bind_some] at h
+    split at h
+    · obtain ⟨want, _, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · cases h; rfl
+      · cases h
+    · cases h
+
+/-- 右辺が構成子の呼出しのパイプの規則（`E_PipeConCall`）の検査の成功の形: 検査の型の位置は data で、左辺は型
+`h.ty 0`、右辺の欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem Check.checkExprAt_pipeConCall {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l : Expr} {c : ConName}
+    {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c ts args)) a ε
+      (.node .E_PipeConCall h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gl ga, gs = [gl, ga] ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' c' ts' args' gl ga heq
+    simp only [Expr.pipe.injEq, Expr.conCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, gl, ga, rfl, hc.2.2.2.2.2.1, hc.2.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+/-- 右辺が構成子の値のパイプの規則（`E_PipeConValue`）の検査の成功の形: 検査の型の位置は data で、左辺は型 `h.ty 0`
+で検査する。 -/
+theorem Check.checkExprAt_pipeConValue {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l : Expr} {c : ConName}
+    {ts : List Ty} {names : List String} {ps : List Ty} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c ts names ps)) a ε
+      (.node .E_PipeConValue h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gl, gs = [gl] ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' c' ts' names' ps' gl heq
+    simp only [Expr.pipe.injEq, Expr.conValue.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, gl, rfl, hc.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+/-- 右辺が構成子の呼出しのパイプの式の、層を外した案内についての言明。左辺の式の言明と、右辺の欄の列の言明を前提と
+する。 -/
+theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+    {c : ConName} {ts : List Ty} {args : Exprs}
+    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l (.conCall c ts args)) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  obtain ⟨hokl, hokArgs⟩ := Expr.reflectOk_pipe_conCall hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+  generalize hro : reflectOuts (ol :: os) = ro at ho
+  obtain ⟨cs0, obs⟩ := ro
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨hslot, gl, ga, rfl, hcl, hta⟩ := Check.checkExprAt_pipeConCall hc
+    have hgS : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
+      have hs := hsup.guide
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+      exact ⟨hs.1, hs.2.1, hs.2.2.1⟩
+    have hesR : CheckSource.ExprSupport q.formation q.B (.conCall c ts args) := hes.2
+    have htl : ReflectTypedResult S (hh.ty 0) ol :=
+      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
+        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2.1, hsup.input⟩ hes.1 hpath hcl hol
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+      (child path' 1) [] (reflectChild [gl, ga] 1) os hargs hD hV hE hpath (fun _ _ h => by cases h)
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hesR.2
+      (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
+    have hall : ∀ o' ∈ ol :: os, ReflectSlotOut.Safe S o' := by
+      intro o' ho'
+      rcases List.mem_cons.mp ho' with rfl | ho'
+      · exact htl.1
+      · exact hosS o' ho'
+    obtain ⟨houtC, houtO⟩ := reflectOuts_safe hall
+    rw [hro] at houtC houtO
+    refine ⟨⟨reflectCombine_safe houtC (fun xs v hxs hv => ReflectTermEnv.con?_safe hxs hv) hcs, houtO⟩, ?_⟩
+    intro c' hc' _
+    rw [ErasedTy.reflectSlot_erase, hslot]
+    exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
+      (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-- 右辺が構成子の値のパイプの式の、層を外した案内についての言明。左辺の式の言明を前提とする。 -/
+theorem Expr.reflectTypedAt_pipeConValue {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+    {c : ConName} {ts : List Ty} {names : List String} {ps : List Ty}
+    (hl : l.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l (.conValue c ts names ps)) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokl : l.reflectOk Renv false = true := by
+    simp only [Expr.reflectOk] at hok
+    exact hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨hslot, gl, rfl, hcl⟩ := Check.checkExprAt_pipeConValue hc
+    have hgS := guideSupport_one hsup.guide
+    have htl : ReflectTypedResult S (hh.ty 0) ol :=
+      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
+        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2, hsup.input⟩ hes.1 hpath hcl hol
+    refine ⟨⟨reflectCombine_safe (fun cs hcs' => by
+        simp only [List.mem_singleton] at hcs'
+        subst hcs'
+        exact htl.1.1) (fun xs v hxs hv => ReflectTermEnv.con?_safe hxs hv) hcs, htl.1.2⟩, ?_⟩
+    intro c' hc' _
+    rw [ErasedTy.reflectSlot_erase, hslot]
+    exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
+      (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-- パイプの式の言明（全ての環境と案内）: 左辺の式の言明と、右辺の子の言明（右辺が呼出し・構成子の呼出しならその
+引数の列の言明）から。右辺の四つの形（名前、呼出し、構成子の呼出し、構成子の値）のほかは写しが断る。 -/
+theorem Expr.ReflectTyped.pipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTyped S B Renv) (hr : rhs.ReflectPipeChildren S B Renv) :
+    Expr.ReflectTyped S B Renv (.pipe l rhs) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_pipe B l rhs) (fun a ε g hp => ?_) g a ε
+  cases rhs with
+  | funName fn ts effs rs => exact Expr.reflectTypedAt_pipeName hl (.inl ⟨fn, ts, effs, rs, rfl⟩) hp
+  | primName b ts effs rs => exact Expr.reflectTypedAt_pipeName hl (.inr ⟨b, ts, effs, rs, rfl⟩) hp
+  | call f labels positions args => exact Expr.reflectTypedAt_pipeCall hl hr hp
+  | conCall c ts args => exact Expr.reflectTypedAt_pipeConCall hl hr hp
+  | conValue c ts names ps => exact Expr.reflectTypedAt_pipeConValue hl hp
+  | _ =>
+    intro o _ _ _ _ _ _ _ _ ho
+    simp [Expr.reflectCases?] at ho
+
+/-! ## 構成子の呼出し -/
+
+/-- 構成子の呼出しの規則（`E_ConCall`）の検査の成功の形: 検査の型の位置は data で、欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem Check.checkExprAt_conCall {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.conCall c ts args) a ε (.node .E_ConCall h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i c' ts' args' ga heq
+    simp only [Expr.conCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+theorem Expr.reflectReadsPeeled_conCall (B : ReflectBodyEnv) (c : ConName) (ts : List Ty) (args : Exprs) :
+    Expr.ReflectReadsPeeled B (.conCall c ts args) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+/-- 構成子の呼出しの式の言明（全ての環境と案内）: 欄の列の言明から。 -/
+theorem Expr.ReflectTyped.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.conCall c ts args) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_conCall B c ts args) (fun a ε g hp => ?_) g a ε
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokArgs : args.reflectOk Renv = true := by
+    simp only [Expr.reflectOk] at hok
+    exact hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+  generalize hro : reflectOuts os = ro at ho
+  obtain ⟨cs0, obs⟩ := ro
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨hslot, ga, rfl, hta⟩ := Check.checkExprAt_conCall hc
+    have hgS := guideSupport_one hsup.guide
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+      (child path' 0) [] (reflectChild [ga] 0) os hargs hD hV hE hpath (fun _ _ h => by cases h)
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
+      (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
+    obtain ⟨houtC, houtO⟩ := reflectOuts_safe hosS
+    rw [hro] at houtC houtO
+    refine ⟨⟨reflectCombine_safe houtC (fun xs v hxs hv => ReflectTermEnv.con?_safe hxs hv) hcs, houtO⟩, ?_⟩
+    intro c' hc' _
+    rw [ErasedTy.reflectSlot_erase, hslot]
+    exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
+      (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-! ## record の構成 -/
+
+/-- record の構成の規則（`E_Record`・`E_RecordRefined`）の検査の成功の形: 検査の型の位置は data で、欄の列は型の列
+`h.tys 0` で検査する。 -/
+theorem Check.checkExprAt_record {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide}
+    (hr : r = .E_Record ∨ r = .E_RecordRefined)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.record c ts positions args) a ε (.node r h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true := by
+  rcases hr with rfl | rfl
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' positions' args' ga heq
+      simp only [Expr.record.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i cd hcd
+        simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+        refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+        rw [tyEqWith_reflectSlot _ _ _ hc.1]
+        rfl
+      · cases hc
+    · cases hc
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' positions' args' ga heq
+      simp only [Expr.record.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i rd cd hrd hcd
+        simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+        refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+        rw [tyEqWith_reflectSlot _ _ _ hc.1]
+        rfl
+      · cases hc
+    · cases hc
+
+theorem Expr.reflectReadsPeeled_record (B : ReflectBodyEnv) (c : ConName) (ts : List Ty) (positions : List Nat)
+    (args : Exprs) : Expr.ReflectReadsPeeled B (.record c ts positions args) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+/-- record の構成の式の言明（全ての環境と案内）: 欄の列の言明から。 -/
+theorem Expr.ReflectTyped.record {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.record c ts positions args) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_record B c ts positions args)
+    (fun a ε g hp => ?_) g a ε
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokArgs : args.reflectOk Renv = true := by
+    simp only [Expr.reflectOk] at hok
+    exact hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+  generalize hro : reflectOuts os = ro at ho
+  obtain ⟨cs0, obs⟩ := ro
+  obtain ⟨⟨d, n, fields⟩, _, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    have hr2 : r = .E_Record ∨ r = .E_RecordRefined := by simpa using hr'
+    obtain ⟨hslot, ga, rfl, hta⟩ := Check.checkExprAt_record hr2 hc
+    have hgS := guideSupport_one hsup.guide
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+      (child path' 0) [] (reflectChild [ga] 0) os hargs hD hV hE hpath (fun _ _ h => by cases h)
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
+      (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
+    obtain ⟨houtC, houtO⟩ := reflectOuts_safe hosS
+    rw [hro] at houtC houtO
+    refine ⟨⟨reflectCombine_safe houtC (fun xs v hxs hv => by
+        obtain ⟨ys, hys, hv⟩ := Option.bind_eq_some_iff.mp hv
+        exact ReflectTermEnv.con?_safe (fun y hy => hxs y (reflectArgsInOrder_mem hys y hy)) hv) hcs, houtO⟩, ?_⟩
+    intro c' hc' _
+    rw [ErasedTy.reflectSlot_erase, hslot]
+    exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
+      (fun xs v hv => by
+        obtain ⟨ys, _, hv⟩ := Option.bind_eq_some_iff.mp hv
+        exact ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-! ## record の更新 -/
+
+/-- record の更新の値の型の位置は data である（値は構成子の構成 `ReflectTermEnv.con?` が作る）。 -/
+theorem ReflectTermEnv.recordUpdate?_type {E : ReflectTermEnv} {c : ConName} {ts : List Ty} {n : Nat}
+    {positions : List Nat} {b : ReflectValue} {xs : List ReflectValue} {v : ReflectValue}
+    (h : E.recordUpdate? c ts n positions b xs = some v) : v.2.reflectSlot = .fixed .data := by
+  unfold ReflectTermEnv.recordUpdate? at h
+  split at h
+  · cases h
+  · obtain ⟨bt, bty⟩ := b
+    cases bt with
+    | none => simp at h
+    | some base =>
+      simp only at h
+      cases hc : E.conOf c with
+      | none => simp [hc] at h
+      | some dnf =>
+        obtain ⟨d, m, fields⟩ := dnf
+        simp only [hc, Option.bind_some] at h
+        split at h
+        · cases h
+        · obtain ⟨ys, _, hcon⟩ := Option.bind_eq_some_iff.mp h
+          exact ReflectTermEnv.con?_type hcon
+
+/-- record の更新の規則（`E_RecordUpdate`・`E_RecordUpdateRefined`）の検査の成功の形: 検査の型の位置は data で、元の値は
+data の型で、書いた欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem Check.checkExprAt_recordUpdate {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs} {a : Ty} {ε : Eff} {r : Rule}
+    {h : Hints} {gs : List Guide}
+    (hr : r = .E_RecordUpdate ∨ r = .E_RecordUpdateRefined)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c ts n positions base args) a ε
+      (.node r h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gb ga d, gs = [gb, ga] ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (child path 0) base (.data d ts) ε gb = true ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true := by
+  rcases hr with rfl | rfl
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' n' positions' base' args' gb ga heq
+      simp only [Expr.recordUpdate.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i cd hcd
+        split at hc
+        · simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+          refine ⟨?_, gb, ga, _, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
+          rw [tyEqWith_reflectSlot _ _ _ hc.1]
+          rfl
+        · cases hc
+      · cases hc
+    · cases hc
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' n' positions' base' args' gb ga heq
+      simp only [Expr.recordUpdate.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i rd cd hrd hcd
+        split at hc
+        · simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+          refine ⟨?_, gb, ga, _, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
+          rw [tyEqWith_reflectSlot _ _ _ hc.1]
+          rfl
+        · cases hc
+      · cases hc
+    · cases hc
+
+theorem Expr.reflectReadsPeeled_recordUpdate (B : ReflectBodyEnv) (c : ConName) (ts : List Ty) (n : Nat)
+    (positions : List Nat) (base : Expr) (args : Exprs) :
+    Expr.ReflectReadsPeeled B (.recordUpdate c ts n positions base args) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+/-- record の更新の式の言明（全ての環境と案内）: 元の値の式の言明と、書いた欄の列の言明から。 -/
+theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs}
+    (hb : base.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.recordUpdate c ts n positions base args) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_recordUpdate B c ts n positions base args)
+    (fun a ε g hp => ?_) g a ε
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hok' : base.reflectOk Renv false = true ∧ args.reflectOk Renv = true := by
+    simp only [Expr.reflectOk, Bool.and_eq_true] at hok
+    exact hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ob, hob, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+  generalize hro : reflectOuts os = ro at ho
+  obtain ⟨cs0, obs⟩ := ro
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    have hr2 : r = .E_RecordUpdate ∨ r = .E_RecordUpdateRefined := by simpa using hr'
+    obtain ⟨hslot, gb, ga, d, rfl, hcb, hta⟩ := Check.checkExprAt_recordUpdate hr2 hc
+    have hgS : hh.Support q.formation.atoms ∧ gb.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
+      have hs := hsup.guide
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+      exact ⟨hs.1, hs.2.1, hs.2.2.1⟩
+    have hsS : (Ty.data d ts).Support (· ∈ q.formation.atoms) := hes.1
+    have htb : ReflectTypedResult S (.data d ts) ob :=
+      hb q rows Δ C Γ Φ R .other (child path' 0) (.data d ts) ε E path gb ob hD hV hE (by simpa using hok'.1)
+        ⟨hsup.ctx, hsup.ret, hsS, hgS.2.1, hsup.input⟩ hes.2.1 hpath hcb (by simpa [reflectChild] using hob)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+      (child path' 1) [] (reflectChild [gb, ga] 1) os hargs hD hV hE hpath (fun _ _ h => by cases h)
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hes.2.2
+      (fun i e hi _ => Exprs.reflectOk_get args hok'.2 i e hi) (by simpa [reflectChild] using hta) hos
+    obtain ⟨houtC, houtO⟩ := reflectOuts_safe hosS
+    rw [hro] at houtC houtO
+    have hchild : ∀ cs' ∈ ob.cases :: cs0, ∀ c' ∈ cs', ReflectSlotCase.Safe S c' := by
+      intro cs' hcs'
+      rcases List.mem_cons.mp hcs' with rfl | hcs'
+      · exact htb.1.1
+      · exact houtC cs' hcs'
+    refine ⟨⟨reflectCombine_safe hchild (fun xs v hxs hv => by
+        match xs, hxs, hv with
+        | b :: ys, hxs, hv =>
+          exact ReflectTermEnv.recordUpdate?_safe (hxs b (List.mem_cons_self ..))
+            (fun y hy => hxs y (List.mem_cons_of_mem _ hy)) hv) hcs, ?_⟩, ?_⟩
+    · intro ob' hob'
+      rcases List.mem_append.mp hob' with hob' | hob'
+      · exact htb.1.2 ob' hob'
+      · exact houtO ob' hob'
+    · intro c' hc' _
+      rw [ErasedTy.reflectSlot_erase, hslot]
+      exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
+        (fun xs v hv => by
+          match xs, hv with
+          | b :: ys, hv => exact ReflectTermEnv.recordUpdate?_type hv) hcs c' hc'
+
+/-! ## リストの構成 -/
+
+/-- リストの構成の規則（`E_List`・`E_ListRefined`）の検査の成功の形: 検査の型の位置は list で、要素の列は型の列 `h.tys 0`
+で検査する。 -/
+theorem Check.checkExprAt_list {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {t : Ty} {es : Exprs} {a : Ty}
+    {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide}
+    (hr : r = .E_List ∨ r = .E_ListRefined)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε (.node r h gs) = true) :
+    a.reflectSlot = .fixed .list ∧ ∃ ges, gs = [ges] ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (child path 0) es (h.tys 0) ε ges = true := by
+  rcases hr with rfl | rfl
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i t' es' ges heq
+      simp only [Expr.list.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+      refine ⟨?_, ges, rfl, hc.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i t' es' ges heq
+      simp only [Expr.list.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+      refine ⟨?_, ges, rfl, hc.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+
+theorem Expr.reflectReadsPeeled_list (B : ReflectBodyEnv) (t : Ty) (es : Exprs) :
+    Expr.ReflectReadsPeeled B (.list t es) := by
+  intro E path g
+  simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
+
+/-- リストの構成の式の言明（全ての環境と案内）: 要素の列の言明から。 -/
+theorem Expr.ReflectTyped.list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {es : Exprs}
+    (hes' : es.ReflectTyped S B Renv) : Expr.ReflectTyped S B Renv (.list t es) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_list B t es) (fun a ε g hp => ?_) g a ε
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokEs : es.reflectOk Renv = true := by
+    simp only [Expr.reflectOk] at hok
+    exact hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+  generalize hro : reflectOuts os = ro at ho
+  obtain ⟨cs0, obs⟩ := ro
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    have hr2 : r = .E_List ∨ r = .E_ListRefined := by simpa using hr'
+    obtain ⟨hslot, ges, rfl, hta⟩ := Check.checkExprAt_list hr2 hc
+    have hgS := guideSupport_one hsup.guide
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) es (hh.tys 0)
+      (child path' 0) [] (reflectChild [ges] 0) os hes' hD hV hE hpath (fun _ _ h => by cases h)
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
+      (fun i e hi _ => Exprs.reflectOk_get es hokEs i e hi) (by simpa [reflectChild] using hta) hos
+    obtain ⟨houtC, houtO⟩ := reflectOuts_safe hosS
+    rw [hro] at houtC houtO
+    refine ⟨⟨reflectCombine_safe houtC (fun xs v hxs hv => by
+        split at hv
+        · cases hv
+          exact ⟨ReflectValue.typeArgsSafeSlots_of_safe xs hxs, rfl⟩
+        · cases hv) hcs, houtO⟩, ?_⟩
+    intro c' hc' _
+    rw [ErasedTy.reflectSlot_erase, hslot]
+    exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .list)
+      (fun xs v hv => by
+        split at hv
+        · cases hv; rfl
+        · cases hv) hcs c' hc'
 
 /-! ## 最上位が `tapp` でないことの出所 -/
 

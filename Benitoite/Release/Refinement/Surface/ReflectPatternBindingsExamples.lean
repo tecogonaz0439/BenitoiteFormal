@@ -591,5 +591,126 @@ private def matchesArgs : List Expr := [.local 0, .literal (.string "a")]
 #guard reflect_entry% "matches args swapped ok" (reflectPrimArgsOk "String.matches" [1, 0] matchesArgs.reverse)
 #guard reflect_entry% "matches args duplicate rejected" (!reflectPrimArgsOk "String.matches" [1, 1] matchesArgs)
 
+/-! ## 呼出しとパイプの全ての形の写し
+
+呼出しの写しの分岐の全て（判定の関数・欄の参照・`@reflect` の関数・組込み）と、パイプの右辺の形を、型付けに通る入力で
+照らす。どれも型付けに通り、写しの行の節の結果（真偽値の結果は二つの節の guard）は呼出しの分岐が作る項である。欄の参照は、
+単相の record `R` と型引数を持つ record `Box<A>(val: A)` の両方で照らす。 -/
+
+/-- 述語の中に条件を満たす部分があるか（連言・選言・否定を辿る）。 -/
+private def predHas (t : Pred → Bool) : Pred → Bool
+  | .and a b => t (.and a b) || predHas t a || predHas t b
+  | .or a b => t (.or a b) || predHas t a || predHas t b
+  | .not a => t (.not a) || predHas t a
+  | P => t P
+/-- 行が真と偽の二つの節を持ち、真の節の guard が条件を満たす部分を持つか。 -/
+private def boolRowWith (t : Pred → Bool) (r : Option LogicDef) : Bool :=
+  match r.map (·.clauses) with
+  | some [c1, c2] =>
+    (match c1.result, c2.result with
+     | .boolean true, .boolean false => true
+     | _, _ => false) && predHas t c1.guard
+  | _ => false
+private def isConIsA : Pred → Bool
+  | .constructorIs (.var 0) c => c == "Sh.A"
+  | _ => false
+private def shTy : Ty := .data "Sh" []
+
+/-- 判定の関数の呼出し `Sh.isA(value: x)`。 -/
+private def testerCallDefs : List (String × Def) :=
+  one1 (rdecl "x" shTy bool (ret bool (.call (.funName "Sh.isA" [] []) [some "value"] [0] (one (.local 0)))))
+#guard reflect_entry% "tester call typed" (typed testerCallDefs)
+#guard reflect_entry% "tester call row" ((rowOf testerCallDefs "f").isSome)
+#guard reflect_entry% "tester call constructorIs" (boolRowWith isConIsA (rowOf testerCallDefs "f"))
+
+/-- 判定の関数のパイプ `x |> Sh.isA`。 -/
+private def testerPipeDefs : List (String × Def) :=
+  one1 (rdecl "x" shTy bool (ret bool (.pipe (.local 0) (.funName "Sh.isA" [] []))))
+#guard reflect_entry% "tester pipe typed" (typed testerPipeDefs)
+#guard reflect_entry% "tester pipe row" ((rowOf testerPipeDefs "f").isSome)
+#guard reflect_entry% "tester pipe constructorIs" (boolRowWith isConIsA (rowOf testerPipeDefs "f"))
+
+/-- 結果が、所有者 `owner` の位置 0 の整数の欄の、変数 0 の項か。 -/
+private def isIntFieldOf (owner : String) (r : Option LogicDef) : Bool :=
+  match resultOf r with
+  | some (.field fr (.var 0)) => fr.owner == owner && fr.position == 0 && fr.result == .integer
+  | _ => false
+
+/-- 単相の record の欄の参照の呼出し `v(value: x)` とパイプ `x |> v`。 -/
+private def accCallDefs : List (String × Def) :=
+  one1 (rdecl "x" rTy int (ret int (.call (.funName "v" [] []) [some "value"] [0] (one (.local 0)))))
+private def accPipeDefs : List (String × Def) :=
+  one1 (rdecl "x" rTy int (ret int (.pipe (.local 0) (.funName "v" [] []))))
+#guard reflect_entry% "accessor call typed" (typed accCallDefs)
+#guard reflect_entry% "accessor call field" (isIntFieldOf "R" (rowOf accCallDefs "f"))
+#guard reflect_entry% "accessor pipe typed" (typed accPipeDefs)
+#guard reflect_entry% "accessor pipe field" (isIntFieldOf "R" (rowOf accPipeDefs "f"))
+
+/-- 型引数を持つ record `Box<A>(val: A)` と欄の参照の関数 `val`（欄の参照の宣言は `Program.lookupFun` が作る）。 -/
+private def withBox (defs : List (String × Def)) : Program :=
+  let p := source defs
+  { p with
+    conFields := fun c => if c = "Box" then some ["val"] else p.conFields c
+    records := fun c => if c = "Box" then some ⟨"Box", 1, [("val", .tvar 0)]⟩ else p.records c
+    accessors := fun f => if f = "val" then some ("Box", 0) else p.accessors f }
+private def boxInt : Ty := .data "Box" [int]
+private def boxCallDefs : List (String × Def) :=
+  one1 (rdecl "x" boxInt int (ret int (.call (.funName "val" [int] []) [some "value"] [0] (one (.local 0)))))
+private def boxPipeDefs : List (String × Def) :=
+  one1 (rdecl "x" boxInt int (ret int (.pipe (.local 0) (.funName "val" [int] []))))
+#guard reflect_entry% "box accessor kind" ((withBox boxCallDefs).isReflectAccessor "val")
+#guard reflect_entry% "box call typed" (typedT (withBox boxCallDefs) boxCallDefs)
+#guard reflect_entry% "box call field" (isIntFieldOf "Box" (rowT (withBox boxCallDefs) boxCallDefs))
+#guard reflect_entry% "box call ret int"
+  ((rowT (withBox boxCallDefs) boxCallDefs).map (·.sig.result) == some (.fixed .integer))
+#guard reflect_entry% "box pipe typed" (typedT (withBox boxPipeDefs) boxPipeDefs)
+#guard reflect_entry% "box pipe field" (isIntFieldOf "Box" (rowT (withBox boxPipeDefs) boxPipeDefs))
+
+/-- 入れ子の呼出し `h(a: g(y: x), b: 1)`。 -/
+private def nestedDefs : List (String × Def) :=
+  [("g", idDef), ("h", addDef), ("f", rdecl "x" int int (ret int
+    (.call (.funName "h" [] []) [some "a", some "b"] [0, 1] (.cons (callG (.local 0)) (one (lit 1))))))]
+private def isNestedCall (r : Option LogicDef) : Bool :=
+  match resultOf r with
+  | some (.app (.defined n) _ [some (.app (.defined m) _ [some (.var 0)]), some (.integer 1)]) => n == "h" && m == "g"
+  | _ => false
+#guard reflect_entry% "nested call typed" (typed nestedDefs)
+#guard reflect_entry% "nested call row" ((rowOf nestedDefs "f").isSome)
+#guard reflect_entry% "nested call result" (isNestedCall (rowOf nestedDefs "f"))
+
+/-- 結果がリストの長さの measure の、変数 0 の項か。 -/
+private def isLengthOfVar0 (r : Option LogicDef) : Bool :=
+  match resultOf r with
+  | some (.measure .listLength (.var 0)) => true
+  | _ => false
+#guard reflect_entry% "call prim measure" (isLengthOfVar0 (rowOf lenDefs "f"))
+
+/-- 組込みのパイプ `xs |> List.length`。 -/
+private def lenPipeDefs : List (String × Def) :=
+  one1 (rdecl "xs" ints int (ret int (.pipe (.local 0) (.primName "List.length" [int] [] []))))
+#guard reflect_entry% "pipe prim typed" (typed lenPipeDefs)
+#guard reflect_entry% "pipe prim row" ((rowOf lenPipeDefs "f").isSome)
+#guard reflect_entry% "pipe prim measure" (isLengthOfVar0 (rowOf lenPipeDefs "f"))
+
+/-- 本体の `String.matches(text: x, pattern: "a")`（定数のパターンの位置は引数の計画が置く）。 -/
+private def matchesDefs : List (String × Def) :=
+  one1 (rdecl "x" str bool (ret bool (.call (.primName "String.matches" [] [] []) [some "text", some "pattern"] [0, 1]
+    (.cons (.local 0) (one (.literal (.string "a")))))))
+#guard reflect_entry% "matches typed" (typed matchesDefs)
+#guard reflect_entry% "matches row" ((rowOf matchesDefs "f").isSome)
+#guard reflect_entry% "matches two clauses" (boolRowWith (fun _ => true) (rowOf matchesDefs "f"))
+
+/-- 本体の `String.charactersIn(text: x, minimum: 'a', maximum: 'z')`（写しは述語 `charactersIn` にする）。 -/
+private def charsDefs : List (String × Def) :=
+  one1 (rdecl "x" str bool (ret bool (.call (.primName "String.charactersIn" [] [] [])
+    [some "text", some "minimum", some "maximum"] [0, 1, 2]
+    (.cons (.local 0) (.cons (.literal (.character 'a')) (one (.literal (.character 'z'))))))))
+private def isCharsVar0 : Pred → Bool
+  | .charactersIn (.var 0) lo hi => lo == 'a' && hi == 'z'
+  | _ => false
+#guard reflect_entry% "charactersIn typed" (typed charsDefs)
+#guard reflect_entry% "charactersIn row" ((rowOf charsDefs "f").isSome)
+#guard reflect_entry% "charactersIn pred" (boolRowWith isCharsVar0 (rowOf charsDefs "f"))
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
