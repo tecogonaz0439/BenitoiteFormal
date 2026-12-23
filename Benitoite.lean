@@ -1152,6 +1152,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCasesSafe
 import Benitoite.Release.Refinement.Surface.ReflectGuideAgree
 import Benitoite.Release.Refinement.Surface.ReflectTypedSafe
 import Benitoite.Release.Refinement.Surface.ReflectRecordPattern
+import Benitoite.Release.Refinement.Surface.ReflectPatternBindings
+import Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
 import Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafeExamples
 
 import Benitoite.Release.Refinement.RegexExamples
