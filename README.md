@@ -464,8 +464,6 @@ Definition names correspond to the names of the rules of 01-12 (rule `E-Return` 
 
 ## Review
 
-Review requests and responses for definitions and statements are kept with the records of the corresponding changes and are not published.
-
 In review, confirm that the definitions agree with the reason for the change and the intent of the rules of 01-12, that the copy of the English version of 01-12 agrees with the definitions, that the statements of the theorems agree with the properties of 01-12, and that the assumptions are limited to those listed in 07-04. The body of a proof is not reviewed if it passes `lake build` (07-04 "Review and handling of discovered errors").
 
 ## License
