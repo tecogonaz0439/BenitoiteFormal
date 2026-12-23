@@ -530,5 +530,66 @@ private def pA : Program :=
 #guard reflect_entry% "accessor not widening" ((ReflectEnv.ofProgramWithWidening pA).widening wName == false)
 #guard reflect_entry% "accessor term not widening" ((pA.reflectTermDecls []).widening wName == false)
 
+/-! ## 呼出しとパイプの写し
+
+呼出しの写しの分岐（`@reflect` の関数・幅を広げる変換・組込み）と、パイプの右辺の二つの形（関数の名前、呼出し）を、
+型付けに通る入力で照らす。どれも型付けに通り、写しの行が一つの節を持ち、節の結果は呼出しの分岐が作る項である。
+`String.matches` の定数のパターンの位置は、断片の条件が判定を省き、引数の計画が確かめた文字列の項を置く。 -/
+
+private def idDef : Def := rdecl "y" int int (ret int (.local 0))
+private def addDef : Def := rdecl2 "a" "b" int int int (ret int (.local 1))
+private def callG (e : Expr) : Expr := .call (.funName "g" [] []) [some "y"] [0] (one e)
+private def resultOf (r : Option LogicDef) : Option Term :=
+  match r.map (·.clauses) with
+  | some [c] => some c.result
+  | _ => none
+private def isCallOf (g : FunName) (r : Option LogicDef) : Bool :=
+  match resultOf r with
+  | some (.app (.defined n) _ _) => n == g
+  | _ => false
+
+/-- `@reflect` の関数の呼出し `g(y: x)`。 -/
+private def callDefs : List (String × Def) := [("g", idDef), ("f", rdecl "x" int int (ret int (callG (.local 0))))]
+#guard reflect_entry% "call reflect typed" (typed callDefs)
+#guard reflect_entry% "call reflect row" ((rowOf callDefs "f").isSome)
+#guard reflect_entry% "call reflect result" (isCallOf "g" (rowOf callDefs "f"))
+#guard reflect_entry% "call reflect ret int" ((rowOf callDefs "f").map (·.sig.result) == some (.fixed .integer))
+
+-- 幅を広げる変換の呼出し `UnsignedInteger8.toInteger(b: x)`（標準の宣言の補完で型付けする）。
+#guard reflect_entry% "call widening typed" (typed (one1 w5))
+#guard reflect_entry% "call widening result var" (isVar0 (rowOf (one1 w5) "f"))
+
+/-- 組込みの呼出し `List.length(xs: x)`。 -/
+private def lenDefs : List (String × Def) :=
+  one1 (rdecl "xs" ints int (ret int (.call (.primName "List.length" [int] [] []) [some "xs"] [0] (one (.local 0)))))
+#guard reflect_entry% "call prim typed" (typed lenDefs)
+#guard reflect_entry% "call prim row" ((rowOf lenDefs "f").isSome)
+#guard reflect_entry% "call prim ret int" ((rowOf lenDefs "f").map (·.sig.result) == some (.fixed .integer))
+
+/-- パイプの右辺が関数の名前 `x |> g`。 -/
+private def pipeNameDefs : List (String × Def) :=
+  [("g", idDef), ("f", rdecl "x" int int (ret int (.pipe (.local 0) (.funName "g" [] []))))]
+#guard reflect_entry% "pipe name typed" (typed pipeNameDefs)
+#guard reflect_entry% "pipe name row" ((rowOf pipeNameDefs "f").isSome)
+#guard reflect_entry% "pipe name result" (isCallOf "g" (rowOf pipeNameDefs "f"))
+
+/-- パイプの右辺が呼出し `x |> h(b: 1)`（左辺は位置 `0`）。 -/
+private def pipeCallDefs : List (String × Def) :=
+  [("h", addDef), ("f", rdecl "x" int int (ret int
+    (.pipe (.local 0) (.call (.funName "h" [] []) [some "b"] [1] (one (lit 1))))))]
+#guard reflect_entry% "pipe call typed" (typed pipeCallDefs)
+#guard reflect_entry% "pipe call row" ((rowOf pipeCallDefs "f").isSome)
+#guard reflect_entry% "pipe call result" (isCallOf "h" (rowOf pipeCallDefs "f"))
+
+/-- `String.matches` の定数のパターンの位置（位置 `1`）は、引数の計画が文字列の項を置く。 -/
+private def matchesArgs : List Expr := [.local 0, .literal (.string "a")]
+#guard reflect_entry% "matches plan fixed"
+  (match reflectArgPlans (.primName "String.matches" [] [] []) [0, 1] matchesArgs with
+   | [.translate, .fixed (.string _) _] => true
+   | _ => false)
+#guard reflect_entry% "matches args ok" (reflectPrimArgsOk "String.matches" [0, 1] matchesArgs)
+#guard reflect_entry% "matches args swapped ok" (reflectPrimArgsOk "String.matches" [1, 0] matchesArgs.reverse)
+#guard reflect_entry% "matches args duplicate rejected" (!reflectPrimArgsOk "String.matches" [1, 1] matchesArgs)
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
