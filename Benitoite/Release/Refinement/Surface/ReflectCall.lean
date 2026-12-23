@@ -15,7 +15,12 @@ import Benitoite.Release.Refinement.Surface.ReflectArms
 
 ここでは、分岐ごとに、引数の写しの結果が安全なら呼出しの写しの結果が安全であることと、全ての場合の値の型の sort の
 位置を示す。値の位置と型付けの結果の型の対応は、写しの環境と型付けの入力の対応（`ReflectInputsAgree`）の判定の関数・
-欄の参照・幅を広げる変換・組込みの欄から得る（下の「型付けの宣言の結果の位置」）。 -/
+欄の参照・幅を広げる変換・組込みの欄から得る（下の「型付けの宣言の結果の位置」）。
+
+`@reflect` の関数と欄の参照の分岐では、場合の値の型の位置は、宣言の結果の型の位置を型引数の位置で具体化した位置
+（`SortSlot.instTypes`）であり、型付けの結果の型の位置も同じになる（`Tel.reflectResult_slot_instTel`・
+`CheckArguments.valsTel_result_slot`）。この一致は、結果の型の最上位が型の構成子の適用（`tapp`）でないことを要する。
+`@reflect` の宣言の検査と、data の構成子の欄の変性の検査が、それを保証する（下の「最上位が `tapp` でないことの出所」）。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 
@@ -1131,6 +1136,315 @@ theorem reflectCallOut?_typed {S : List SortSlot} {q : Check.Input} {B : Reflect
         exact (Ty.reflectSlot_fixed_iff _).mp ((hD.prim_ret hslot hsg).trans he)
   | _ => simp [reflectCallOut?] at h
 
+/-! ## 型の具体化と sort の位置
+
+`@reflect` の関数と欄の参照の分岐の場合の値の型（宣言の型の篩を消して型引数で具体化した型）の sort の位置を、型付けの
+頭の探索の依存列の具体化の位置と結ぶ。どちらも、宣言の型の位置の型変数 `tvar i` を型引数 `ts[i]` の位置に替えた位置
+（`SortSlot.instTypes`）であり、宣言の型の最上位が `tapp` でないことを要する（`Ty.NoTopApp`）。 -/
+
+/-- 型引数の列で、位置の型変数を具体化する（`typeEnvAt 0` と同じく、範囲の外の番号は列の長さだけ下げる）。 -/
+def _root_.Benitoite.Release.Refinement.SortSlot.instTypes (ts : List Ty) (s : SortSlot) : SortSlot :=
+  s.mapTVar fun i => match ts[i]? with
+    | some t => t.reflectSlot
+    | none => .tvar (i - ts.length)
+
+/-- 写しの具体化（`ErasedTy.inst`）の位置は、宣言の型の位置の具体化である。 -/
+theorem ErasedTy.reflectSlot_of_inst {ts : List Ty} {a : Ty} {c : ErasedTy}
+    (h : a.erase.inst (ts.map Ty.erase) = some c) : c.reflectSlot = a.reflectSlot.instTypes ts := by
+  rw [← ErasedTy.reflectSlot_erase a]
+  generalize a.erase = x at h ⊢
+  cases x with
+  | tvar i =>
+    simp only [ErasedTy.inst, List.getElem?_map] at h
+    cases ht : ts[i]? with
+    | none => rw [ht] at h; cases h
+    | some t =>
+      rw [ht] at h
+      cases h
+      show t.erase.reflectSlot = _
+      simp only [SortSlot.instTypes, ErasedTy.reflectSlot, SortSlot.mapTVar, ht]
+      exact ErasedTy.reflectSlot_erase t
+  | sort s => simp only [ErasedTy.inst, Option.some.injEq] at h; subst h; rfl
+  | data d args =>
+    simp only [ErasedTy.inst] at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl
+  | list a =>
+    simp only [ErasedTy.inst] at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl
+  | map k v =>
+    simp only [ErasedTy.inst] at h
+    obtain ⟨_, _, h'⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h'; rfl
+  | set a =>
+    simp only [ErasedTy.inst] at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl
+  | other => simp only [ErasedTy.inst, Option.some.injEq] at h; subst h; rfl
+
+/-- 型の同時置換は、最上位が `tapp` でない型の位置の型変数を、像の型の位置に替える。 -/
+theorem Ty.reflectSlot_rawBind (θ : SubstEnv) :
+    (a : Ty) → a.NoTopApp → (a.rawBind θ).reflectSlot = a.reflectSlot.mapTVar fun i => (θ.types i).reflectSlot
+  | .refined a _, h => by
+      show (a.rawBind θ).reflectSlot = a.reflectSlot.mapTVar _
+      exact Ty.reflectSlot_rawBind θ a (fun i as hs => h i as (by simpa only [Ty.core] using hs))
+  | .tvar _, _ => rfl
+  | .tapp i as, h => absurd rfl (h i as)
+  | .base b, _ => by cases b <;> rfl
+  | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .reference _, _ | .lazy _, _ | .cont .., _ | .map .., _
+  | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _ | .external .., _ | .scoped .., _
+  | .pathBases, _ | .scopePattern _, _ => rfl
+
+/-- 型変数を替えない同時置換（値の代入・範囲の具体化）は、型の位置を変えない。 -/
+theorem Ty.reflectSlot_rawBind_tvar {θ : SubstEnv} (hθ : ∀ i, θ.types i = .tvar i) :
+    (a : Ty) → (a.rawBind θ).reflectSlot = a.reflectSlot
+  | .refined a _ => Ty.reflectSlot_rawBind_tvar hθ a
+  | .tvar i => by show (θ.types i).reflectSlot = _; rw [hθ]
+  | .tapp i as => by show (rawApply (θ.types i) _).reflectSlot = _; rw [hθ]; rfl
+  | .base b => by cases b <;> rfl
+  | .opaque .. | .data .. | .list _ | .fn .. | .reference _ | .lazy _ | .cont .. | .map .. | .set _ | .bytes
+  | .dict .. | .ctor _ | .dependentFn _ | .external .. | .scoped .. | .pathBases | .scopePattern _ => rfl
+
+theorem Ty.noTopApp_rawBind_tvar {θ : SubstEnv} (hθ : ∀ i, θ.types i = .tvar i) :
+    (a : Ty) → a.NoTopApp → (a.rawBind θ).NoTopApp
+  | .refined a _, h => fun i as hs =>
+      Ty.noTopApp_rawBind_tvar hθ a (fun i as h' => h i as (by simpa only [Ty.core] using h')) i as
+        (by simpa only [Ty.rawBind, Ty.core] using hs)
+  | .tvar j, _ => by intro i as hs; simp only [Ty.rawBind, hθ] at hs; simp [Ty.core] at hs
+  | .tapp i as, h => absurd rfl (h i as)
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.rawBind, Ty.core] at hs
+
+theorem Ty.noTopApp_normWith (s : List Atom) : (a : Ty) → a.NoTopApp → (a.normWith s).NoTopApp
+  | .refined a p, h => by
+      intro i as hs
+      have hs' : (a.normWith s).core = .tapp i as := by
+        rw [← hs]
+        show _ = (Ty.refineNorm (a.normWith s) p).core
+        rw [Ty.core_refineNorm]
+      exact Ty.noTopApp_normWith s a (fun i as h' => h i as (by simpa only [Ty.core] using h')) i as hs'
+  | .dependentFn t, _ => by
+      intro i as hs
+      change (Ty.foldFnWith s (Tel.normWith s t)).core = _ at hs
+      unfold Ty.foldFnWith at hs
+      split at hs <;> simp [Ty.core] at hs
+  | .tapp i as, h => absurd rfl (h i as)
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .tvar _, _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.normWith, Ty.core] at hs
+
+theorem Ty.noTopApp_shiftV (k c : Nat) : (a : Ty) → a.NoTopApp → (a.shiftV k c).NoTopApp
+  | .refined a _, h => fun i as hs =>
+      Ty.noTopApp_shiftV k c a (fun i as h' => h i as (by simpa only [Ty.core] using h')) i as
+        (by simpa only [Ty.shiftV, Ty.core] using hs)
+  | .tapp i as, h => absurd rfl (h i as)
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .tvar _, _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.shiftV, Ty.core] at hs
+
+theorem Tel.reflectResult_slot_rawBind_tvar : (t : Tel) → (θ : SubstEnv) → (∀ i, θ.types i = .tvar i) →
+    (Tel.rawBind θ t).reflectResult.reflectSlot = t.reflectResult.reflectSlot ∧
+      (t.reflectResult.NoTopApp → (Tel.rawBind θ t).reflectResult.NoTopApp)
+  | .done r e, θ, hθ => by
+      simp only [Tel.rawBind, Tel.reflectResult]
+      exact ⟨Ty.reflectSlot_rawBind_tvar hθ r, Ty.noTopApp_rawBind_tvar hθ r⟩
+  | .param n a t, θ, hθ => by
+      simp only [Tel.rawBind, Tel.reflectResult]
+      exact Tel.reflectResult_slot_rawBind_tvar t θ.up (fun i => by simp [SubstEnv.up_types, hθ, Ty.shiftV])
+
+theorem Tel.reflectResult_slot_normWith (s : List Atom) : (t : Tel) →
+    (Tel.normWith s t).reflectResult.reflectSlot = t.reflectResult.reflectSlot ∧
+      (t.reflectResult.NoTopApp → (Tel.normWith s t).reflectResult.NoTopApp)
+  | .done r e => by
+      simp only [Tel.normWith, Tel.reflectResult]
+      exact ⟨Ty.reflectSlot_normWith s r, Ty.noTopApp_normWith s r⟩
+  | .param n a t => by
+      simp only [Tel.normWith, Tel.reflectResult]
+      exact Tel.reflectResult_slot_normWith s t
+
+theorem Tel.reflectResult_slot_rawBind : (t : Tel) → (θ : SubstEnv) → t.reflectResult.NoTopApp →
+    (Tel.rawBind θ t).reflectResult.reflectSlot =
+      t.reflectResult.reflectSlot.mapTVar fun i => (θ.types i).reflectSlot
+  | .done r e, θ, h => by
+      simp only [Tel.rawBind, Tel.reflectResult] at h ⊢
+      exact Ty.reflectSlot_rawBind θ r h
+  | .param n a t, θ, h => by
+      simp only [Tel.rawBind, Tel.reflectResult] at h ⊢
+      rw [Tel.reflectResult_slot_rawBind t θ.up h]
+      congr 1
+      funext i
+      simp only [SubstEnv.up_types, Ty.reflectSlot_shiftV]
+
+theorem Tel.reflectResult_slot_shiftV : (t : Tel) → (k c : Nat) →
+    (Tel.shiftV k c t).reflectResult.reflectSlot = t.reflectResult.reflectSlot
+  | .done r e, k, c => by
+      simp only [Tel.shiftV, Tel.reflectResult]; exact Ty.reflectSlot_shiftV r k c
+  | .param n a t, k, c => by
+      simp only [Tel.shiftV, Tel.reflectResult]; exact Tel.reflectResult_slot_shiftV t k (c + 1)
+
+/-- 型引数の具体化（`CheckFormation.instTel`）は、依存列の結果の型（最上位が `tapp` でない）の位置を具体化する。 -/
+theorem Tel.reflectResult_slot_instTel (q : CheckFormation.Input) (t : Tel) (ts : List Ty) (es : List Eff)
+    (h : t.reflectResult.NoTopApp) :
+    (CheckFormation.instTel q t ts es).reflectResult.reflectSlot = t.reflectResult.reflectSlot.instTypes ts := by
+  unfold CheckFormation.instTel
+  rw [(Tel.reflectResult_slot_normWith _ _).1, Tel.reflectResult_slot_rawBind _ _ h]
+  unfold SortSlot.instTypes
+  congr 1
+  funext i
+  by_cases hi : i < ts.length
+  · simp [typeEnvAt, hi]
+  · simp [typeEnvAt, hi, Ty.reflectSlot]
+
+/-- 範囲の具体化（`CheckArguments.functionRangeTel`）は、依存列の結果の型の位置と、最上位が `tapp` でないことを保つ。 -/
+theorem Tel.reflectResult_slot_functionRangeTel (q : CheckFormation.Input) (rs : List RangeExpr) (t : Tel) :
+    (CheckArguments.functionRangeTel q rs t).reflectResult.reflectSlot = t.reflectResult.reflectSlot ∧
+      (t.reflectResult.NoTopApp → (CheckArguments.functionRangeTel q rs t).reflectResult.NoTopApp) := by
+  unfold CheckArguments.functionRangeTel
+  split
+  · exact ⟨rfl, id⟩
+  · unfold CheckFormation.instRangeTel
+    obtain ⟨h1, h2⟩ := Tel.reflectResult_slot_normWith q.atoms (Tel.rawBind (SubstEnv.rangesOnly rs) t)
+    obtain ⟨h3, h4⟩ := Tel.reflectResult_slot_rawBind_tvar t (SubstEnv.rangesOnly rs) (fun _ => rfl)
+    exact ⟨h1.trans h3, fun h => h2 (h4 h)⟩
+
+/-- 構造等号（`tyEqWith`）で等しい型は、同じ sort の位置を持つ（範囲の対象の種類は番号の符号の単射で一致する）。 -/
+theorem tyEqWith_reflectSlot (atoms : List Atom) :
+    (a b : Ty) → tyEqWith atoms a b = true → b.reflectSlot = a.reflectSlot
+  | .refined a p, b, h => by
+      cases b
+      case refined b q =>
+        simp only [tyEqWith, Bool.and_eq_true] at h
+        exact tyEqWith_reflectSlot atoms a b h.1
+      all_goals nomatch h
+  | .base u, b, h => by
+      cases b
+      case base v =>
+        simp only [tyEqWith, decide_eq_true_eq] at h
+        have huv : u = v := BaseTy.rank_injective (Nat.compare_eq_eq.mp h)
+        subst huv; rfl
+      all_goals nomatch h
+  | .tvar i, b, h => by
+      cases b
+      case tvar j =>
+        simp only [tyEqWith, decide_eq_true_eq] at h
+        rw [Nat.compare_eq_eq.mp h]
+      all_goals nomatch h
+  | .scoped o k ix, b, h => by
+      cases b
+      case «scoped» p l jx =>
+        simp only [tyEqWith, Bool.and_eq_true, decide_eq_true_eq] at h
+        have hkl : k = l := code_injective (Nat.compare_eq_eq.mp h.2.1)
+        subst hkl; rfl
+      all_goals first | rfl | nomatch h
+  | .opaque .., b, h | .data .., b, h | .list _, b, h | .fn .., b, h | .reference _, b, h | .lazy _, b, h
+  | .cont .., b, h | .map .., b, h | .set _, b, h | .bytes, b, h | .dict .., b, h | .tapp .., b, h | .ctor _, b, h
+  | .dependentFn _, b, h | .external .., b, h | .pathBases, b, h | .scopePattern _, b, h => by
+      cases b
+      all_goals first | rfl | nomatch h
+
+/-- 実引数で依存列を順に具体化する検査が通れば、照らす結果の型 `r` の位置は、依存列の結果の型の位置である。 -/
+theorem CheckArguments.valsTel_result_slot {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {C : TypeCtx} {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} :
+    (path : List Nat) → (vs : List Val) → (t : Tel) → (r : Ty) → (e : Eff) → (gs : List ElemGuide) →
+    CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path vs t r e gs = true →
+    r.reflectSlot = t.reflectResult.reflectSlot
+  | path, [], .done a f, r, e, [], h => by
+      simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+      exact tyEqWith_reflectSlot q.atoms a r h.1
+  | path, v :: vs, .param n a rest, r, e, .mk b g c :: gs, h => by
+      simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+      have hs : (CheckFormation.bindValueTel q v rest).reflectResult.reflectSlot = rest.reflectResult.reflectSlot :=
+        (Tel.reflectResult_slot_normWith q.atoms (Tel.rawBind (Tel.argumentsEnv v) rest)).1.trans
+          (Tel.reflectResult_slot_rawBind_tvar rest (Tel.argumentsEnv v) (fun _ => rfl)).1
+      show r.reflectSlot = rest.reflectResult.reflectSlot
+      rw [← hs]
+      exact CheckArguments.valsTel_result_slot (path ++ [2]) vs _ r e gs h.2.2.2
+  | _, [], .param .., _, _, _, h => by simp [CheckArguments.valsTel] at h
+  | _, [], .done .., _, _, _ :: _, h => by simp [CheckArguments.valsTel] at h
+  | _, _ :: _, .done .., _, _, _, h => by simp [CheckArguments.valsTel] at h
+  | _, _ :: _, .param .., _, _, [], h => by simp [CheckArguments.valsTel] at h
+
+/-- 頭の探索が関数の名前に返す依存列の結果の型の位置は、宣言の結果の型（最上位が `tapp` でない）の位置を型引数で
+具体化した位置である。 -/
+theorem Check.head_funName_slot {q : Check.Input} {rows : List Bool} {C : TypeCtx} {Γ : Ctx} {path : List Nat}
+    {fn : FunName} {ts : List Ty} {effs : List Eff} {rs : List RangeIx} {h : Hints} {i : Nat} {t : Tel}
+    {ds : List DictEv} {fd : FunDecl}
+    (hh : Check.head q rows C Γ path (.funName fn ts effs rs) h i = some (t, ds)) (hfd : q.D.funs fn = some fd)
+    (hn : fd.ret.NoTopApp) :
+    t.reflectResult.reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+  unfold Check.head at hh
+  obtain ⟨rs', fd', hfd', rfl⟩ := CheckArguments.head_funName_tel hh
+  rw [hfd] at hfd'
+  cases hfd'
+  have hr : fd.tel.reflectResult = fd.ret := by rw [FunDecl.tel, Tel.reflectResult_signatureTel]
+  obtain ⟨h1, h2⟩ := Tel.reflectResult_slot_functionRangeTel q.formation rs' fd.tel
+  rw [Tel.reflectResult_slot_instTel _ _ _ _ (h2 (by rw [hr]; exact hn)), h1, hr]
+
+/-- 欄の参照の関数の宣言の結果の型の位置は欄の型の位置であり、欄の型の最上位が `tapp` でなければ結果の型もそうである。 -/
+theorem accessorRet_slot {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {a : Ty}
+    (ha : cd.args[k]? = some a) :
+    (accessorRet c cd k cs).reflectSlot = a.reflectSlot ∧ (a.NoTopApp → (accessorRet c cd k cs).NoTopApp) := by
+  have hb : accessorBase cd k = a.shiftV 1 0 := by simp [accessorBase, ha]
+  unfold accessorRet
+  split
+  · refine ⟨?_, fun h i as hs => ?_⟩
+    · show (accessorBase cd k).reflectSlot = _
+      rw [hb, Ty.reflectSlot_shiftV]
+    · exact Ty.noTopApp_shiftV 1 0 a h i as (by rw [← hb]; simpa only [Ty.core] using hs)
+  · exact ⟨by rw [hb, Ty.reflectSlot_shiftV], fun h => by rw [hb]; exact Ty.noTopApp_shiftV 1 0 a h⟩
+
+/-- 呼ぶ値が関数の名前で、その型付けの宣言の結果の型の最上位が `tapp` でないとき、宣言の結果の型の位置を型引数で
+具体化した位置が、検査の型の位置へ一方向に対応すること（直接の呼出しとパイプの規則の検査から得る）。 -/
+def CalleeSlotAt (q : Check.Input) (f : Expr) (a : Ty) : Prop :=
+  ∀ fn ts effs rs (fd : FunDecl), f = .funName fn ts effs rs → q.D.funs fn = some fd → fd.ret.NoTopApp →
+    SlotCompatible (fd.ret.reflectSlot.instTypes ts) a.reflectSlot
+
+/-- 呼出しの写しの結果から、式の言明の結論を得る共通の段（全ての分岐）。固定の sort の分岐は `hslot`、`@reflect` の
+関数と欄の参照の分岐は `hfun` で、検査の型の位置へ結ぶ。 -/
+theorem reflectCallOut?_typedResult {S : List SortSlot} {q : Check.Input} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : Expr} {positions : List Nat} {srcs : List Expr}
+    {os : List ReflectSlotOut} {o : ReflectSlotOut} {a : Ty} (hD : ReflectInputsAgree q B E Renv)
+    (hpath : ∀ p ∈ path, Pred.TypeArgsSafe S p) (hosS : ∀ o ∈ os, ReflectSlotOut.Safe S o)
+    (hslot : ∀ s, CalleeRetSort q f s → (∀ k, s ≠ .target k) → SlotCompatible (.fixed s) a.reflectSlot)
+    (hfun : CalleeSlotAt q f a)
+    (hout : reflectCallOut? B E path f positions srcs os = some o) : ReflectTypedResult S a o := by
+  obtain ⟨hsafe, hty⟩ := reflectCallOut?_typed (q := q) hD hpath hosS hout
+  refine ⟨hsafe, fun c hc => ?_⟩
+  rw [ErasedTy.reflectSlot_erase]
+  rcases hty c hc with ⟨s, hs, hs2, hf⟩ | ⟨fn, ts, effs, rs, sig, rfl, hsig, hinst⟩ |
+      ⟨fn, ts, effs, rs, r, dn, n, fty, rfl, hacc, hinst⟩
+  · rw [hs]
+    exact hslot s hf (by rcases hs2 with rfl | rfl <;> intro k hk <;> cases hk)
+  · obtain ⟨fd, hfd, _, _, hret⟩ := hD.decls.sigs fn sig hsig
+    rw [ErasedTy.reflectSlot_of_inst hinst, ← hret]
+    exact hfun fn ts effs rs fd rfl hfd (by rw [hret]; exact hD.noTopApp.1 fn sig hsig)
+  · obtain ⟨_, _, c', cd, k, cs, _, hfd, hk, _, _, _⟩ := hD.accessors fn r dn n fty hacc
+    obtain ⟨hs1, hs2⟩ := accessorRet_slot (c := c') (cs := cs) hk
+    rw [ErasedTy.reflectSlot_of_inst hinst, ← hs1]
+    exact hfun fn ts effs rs _ rfl hfd (hs2 (hD.noTopApp.2 fn r dn n fty hacc))
+
+/-- 直接の呼出しの規則で、呼ぶ値が関数の名前なら、宣言の結果の型の具体化した位置が検査の型の位置へ一方向に対応する。 -/
+theorem Check.callDirect_slotAt {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
+    {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr} {labels : List (Option String)}
+    {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (ha : a.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε (.node .E_CallDirect h gs) =
+      true) :
+    CalleeSlotAt q f a := by
+  intro fn ts effs rs fd hf hfd hn
+  subst hf
+  obtain ⟨ga, t, ds, vs, rfl, hhd, _, hv, hsub⟩ := Check.checkExprAt_callDirect hc
+  have hr : (h.ty 0).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+    rw [CheckArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+      Check.head_funName_slot hhd hfd hn]
+  have ha' : (a.shiftV (h.tys 0).length 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 0) ha' hh hsub).reflectSlot_compatible
+  rw [Ty.reflectSlot_shiftV, hr] at hle
+  exact hle
+
+
 /-! ## 値だけの呼出しとパイプの規則 -/
 
 /-- 値だけの直接の呼出しの規則（`E_CallDirectValues`）の検査の成功の形: 子の案内は無く、頭の探索、全ての引数の値、
@@ -1175,6 +1489,24 @@ theorem Check.callDirectValues_fixed_slot {q : Check.Input} {rows : List Bool} {
   rw [(Ty.reflectSlot_fixed_iff (h.ty 0)).mpr hr] at hle
   exact hle
 
+/-- 値だけの直接の呼出しの規則の、関数の名前の版。 -/
+theorem Check.callDirectValues_slotAt {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide}
+    (ha : a.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+      (.node .E_CallDirectValues h gs) = true) :
+    CalleeSlotAt q f a := by
+  intro fn ts effs rs fd hf hfd hn
+  subst hf
+  obtain ⟨_, t, ds, vs, ws, hhd, _, hv, hsub⟩ := Check.checkExprAt_callDirectValues hc
+  have hr : (h.ty 0).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+    rw [CheckArguments.valsTel_result_slot _ _ _ _ _ _ hv, Check.head_funName_slot hhd hfd hn]
+  have hle := (Check.subtype_sound (hh.ty 0) ha hh hsub).reflectSlot_compatible
+  rw [hr] at hle
+  exact hle
+
 /-- 右辺が名前のパイプの規則（`E_PipeApplyDirect`）の検査の成功の形。左辺は型 `h.ty 0` で検査し、依存列の具体化の
 結果の型 `h.ty 1` から検査の型へ部分型を求める。 -/
 theorem Check.checkExprAt_pipeApplyDirect {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
@@ -1215,6 +1547,24 @@ theorem Check.pipeApplyDirect_fixed_slot {q : Check.Input} {rows : List Bool} {�
   have ha' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
   have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
   rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 1)).mpr hr] at hle
+  exact hle
+
+/-- 右辺が名前のパイプの規則の、関数の名前の版。 -/
+theorem Check.pipeApplyDirect_slotAt {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l rhs : Expr} {a : Ty} {ε : Eff}
+    {h : Hints} {gs : List Guide}
+    (ha : a.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l rhs) a ε (.node .E_PipeApplyDirect h gs) = true) :
+    CalleeSlotAt q rhs a := by
+  intro fn ts effs rs fd hf hfd hn
+  subst hf
+  obtain ⟨gl, t, ds, vs, rfl, hhd, _, hv, hsub⟩ := Check.checkExprAt_pipeApplyDirect hc
+  have hr : (h.ty 1).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+    rw [CheckArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+      Check.head_funName_slot hhd hfd hn]
+  have ha' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
+  rw [Ty.reflectSlot_shiftV, hr] at hle
   exact hle
 
 /-- 右辺が呼出しのパイプの規則（`E_PipeCallDirect`）の検査の成功の形。左辺は型 `h.ty 0`、右辺の引数の列は型の列
@@ -1264,6 +1614,27 @@ theorem Check.pipeCallDirect_fixed_slot {q : Check.Input} {rows : List Bool} {Δ
     (Ty.support_shiftV_iff _ _ _ _).mpr ha
   have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
   rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 1)).mpr hr] at hle
+  exact hle
+
+/-- 右辺が呼出しのパイプの規則の、関数の名前の版。 -/
+theorem Check.pipeCallDirect_slotAt {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide}
+    (ha : a.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+      (.node .E_PipeCallDirect h gs) = true) :
+    CalleeSlotAt q f a := by
+  intro fn ts effs rs fd hf hfd hn
+  subst hf
+  obtain ⟨gl, ga, t, ds, vs, rfl, hhd, _, _, hv, hsub⟩ := Check.checkExprAt_pipeCallDirect hc
+  have hr : (h.ty 1).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+    rw [CheckArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+      Check.head_funName_slot hhd hfd hn]
+  have ha' : (a.shiftV ((h.tys 0).length + 1) 0).Support (· ∈ q.formation.atoms) :=
+    (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
+  rw [Ty.reflectSlot_shiftV, hr] at hle
   exact hle
 
 /-- 内部の述語の二つの規則（`E_PredicateCall`・`E_PredicateProject`）は、穴を持つ呼出しの式だけを受け、公開の呼出しの
@@ -1436,6 +1807,93 @@ theorem reflectCallOut?_typedResult_fixed {S : List SortSlot} {q : Check.Input} 
   · rw [(hplain fn ts effs rs rfl).1] at hsig; cases hsig
   · rw [(hplain fn ts effs rs rfl).2] at hacc; cases hacc
 
+/-- 呼出しの式の、層を外した案内についての言明（全ての分岐）。引数の列の言明を前提とする。 -/
+theorem Expr.reflectTypedAt_call {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.call f labels positions args) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  have hargsS : CheckSource.ExprsSupport q.formation q.B args := hes.2
+  have hokArgs := Expr.reflectOk_call_args hok
+  -- 写しの結果と、その場合の値の型
+  have hfinish : (∀ o' ∈ os, ReflectSlotOut.Safe S o') →
+      (∀ s, CalleeRetSort q f s → (∀ k, s ≠ .target k) → SlotCompatible (.fixed s) a.reflectSlot) →
+      CalleeSlotAt q f a → ReflectTypedResult S a o :=
+    fun hosS hslot hfun => reflectCallOut?_typedResult hD hpath hosS hslot hfun hout
+  rcases reflectCallGuide?_cases hgs with hd | ⟨_, hv, rfl⟩ | ⟨ts, effs, rs, hh, rfl, hpc, rfl⟩ |
+      ⟨ts, effs, rs, hh, gt, rfl, hpc, rfl⟩
+  · rcases Check.Guide.reflectChildren_eq_some hd with hu | ⟨r, hh, hr, hn, hl⟩
+    · rw [hp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · obtain ⟨ga, t, ds, vs, rfl, hhd, hta, hv, hsub⟩ := Check.checkExprAt_callDirect hc
+        have hgS := guideSupport_one hsup.guide
+        have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped_call (skipValues := true) hargs hD hV hE hpath
+          hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hargsS hokArgs
+          (by simpa using hta) hos
+        exact hfinish hosS (fun s hf hx => Check.callDirect_fixed_slot hsup.ty hgS.1 hf hx hc)
+          (Check.callDirect_slotAt hsup.ty hgS.1 hc)
+      · have hfx : (∃ fn ts effs rs, f = .funName fn ts effs rs) ∨ (∃ b ts effs rs, f = .primName b ts effs rs) := by
+          cases f <;> first | exact .inl ⟨_, _, _, _, rfl⟩ | exact .inr ⟨_, _, _, _, rfl⟩ |
+            (simp [reflectCallOut?] at hout)
+        rw [Check.checkExprAt_call_external (.inl rfl) hfx] at hc
+        cases hc
+  · obtain ⟨gv, hgv⟩ := Option.isSome_iff_exists.mp hv
+    rcases Check.Guide.reflectChildren_eq_some hgv with hu | ⟨r, hh, hr, hn, hl⟩
+    · rw [hp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · obtain ⟨_, t, ds, vs, ws, hhd, hvals, hvt, hsub⟩ := Check.checkExprAt_callDirectValues hc
+        obtain ⟨_, _, hvs⟩ := callValues_eq_some hvals
+        have hev := Exprs.evaluated_of_values args hvs
+        have hgS := guideSupport_hints hsup.guide
+        have hemp : ({} : Hints).Support q.formation.atoms :=
+          ⟨Ty.SupportList.iff.mpr (by simp), by simp, by simp, by simp, by simp, by simp, by simp⟩
+        have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped_call (skipValues := true) (as := [])
+          (path' := child path' 0) (rows := rows) (Δ := Δ) (C := C) (Φ := Φ) (ε := ε) hargs hD hV hE hpath
+          hsup.ctx hsup.ret hsup.input (by simp)
+          (by simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, Check.Guide.Support,
+            Check.GuidesSupport]; exact ⟨hemp, trivial⟩) hargsS hokArgs
+          (by simp [hev, reflectChild, Check.checkTypesAt]) hos
+        exact hfinish hosS (fun s hf hx => Check.callDirectValues_fixed_slot hsup.ty hgS hf hx hc)
+          (Check.callDirectValues_slotAt hsup.ty hgS hc)
+      · have hfx : (∃ fn ts effs rs, f = .funName fn ts effs rs) ∨ (∃ b ts effs rs, f = .primName b ts effs rs) := by
+          cases f <;> first | exact .inl ⟨_, _, _, _, rfl⟩ | exact .inr ⟨_, _, _, _, rfl⟩ |
+            (simp [reflectCallOut?] at hout)
+        rw [Check.checkExprAt_call_external (.inr rfl) hfx] at hc
+        cases hc
+  · rw [hp] at hpc
+    subst hpc
+    rw [Check.checkExprAt_call_predicate (.inl rfl)] at hc
+    cases hc
+  · rw [hp] at hpc
+    subst hpc
+    rw [Check.checkExprAt_call_predicate (.inr rfl)] at hc
+    cases hc
+
+/-- 呼出しの式の言明（全ての環境と案内）。 -/
+theorem Expr.ReflectTyped.call {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.call f labels positions args) := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  exact Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_call B f labels positions args)
+    (fun a ε g hp => Expr.reflectTypedAt_call hargs hp) g a ε
+
 /-- 右辺が名前のパイプの式の、層を外した案内についての言明（結果が固定の sort の分岐）。左辺の式の言明を前提とする。 -/
 theorem Expr.reflectTypedAt_pipeName_fixed {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
     (hl : l.ReflectTyped S B Renv)
@@ -1475,6 +1933,46 @@ theorem Expr.reflectTypedAt_pipeName_fixed {S : List SortSlot} {B : ReflectBodyE
       subst ho'
       exact htl.1
     · exact fun s hf hx => Check.pipeApplyDirect_fixed_slot hsup.ty hgS.1 hf hx hc
+
+/-- 右辺が名前のパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
+theorem Expr.reflectTypedAt_pipeName {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTyped S B Renv)
+    (hr : (∃ fn ts effs rs, rhs = .funName fn ts effs rs) ∨ (∃ b ts effs rs, rhs = .primName b ts effs rs))
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l rhs) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokl := Expr.reflectOk_pipe_name hr hok
+  have hgs' : ∃ gs, g.reflectChildren [.E_PipeApplyDirect] 1 = some gs ∧ ∃ ol,
+      l.reflectCases? B E path (reflectChild gs 0) = some ol ∧ reflectCallOut? B E path rhs [0] [l] [ol] = some o := by
+    rcases hr with ⟨fn, ts, effs, rs, rfl⟩ | ⟨b, ts, effs, rs, rfl⟩ <;>
+    · unfold Expr.reflectCases? at ho
+      obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+      obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
+      exact ⟨gs, hgs, ol, hol, hout⟩
+  obtain ⟨gs, hgs, ol, hol, hout⟩ := hgs'
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨gl, t, ds, vs, rfl, hhd, hcl, hv, hsub⟩ := Check.checkExprAt_pipeApplyDirect hc
+    have hgS := guideSupport_one hsup.guide
+    have htl : ReflectTypedResult S (hh.ty 0) ol :=
+      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
+        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2, hsup.input⟩ hes.1 hpath hcl hol
+    refine reflectCallOut?_typedResult hD hpath ?_ ?_ ?_ hout
+    · intro o' ho'
+      simp only [List.mem_singleton] at ho'
+      subst ho'
+      exact htl.1
+    · exact fun s hf hx => Check.pipeApplyDirect_fixed_slot hsup.ty hgS.1 hf hx hc
+    · exact Check.pipeApplyDirect_slotAt hsup.ty hgS.1 hc
 
 /-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（結果が固定の sort の分岐）。左辺の式の言明と、右辺の引数の
 列の言明を前提とする。 -/
@@ -1521,6 +2019,86 @@ theorem Expr.reflectTypedAt_pipeCall_fixed {S : List SortSlot} {B : ReflectBodyE
       · exact hosS o' ho'
     · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
 
+/-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
+theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l (.call f labels positions args)) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  obtain ⟨hokl, hokArgs⟩ := Expr.reflectOk_pipe_call_args hok
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨gl, ga, t, ds, vs, rfl, hhd, hcl, hta, hv, hsub⟩ := Check.checkExprAt_pipeCallDirect hc
+    have hgS : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
+      have hs := hsup.guide
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+      exact ⟨hs.1, hs.2.1, hs.2.2.1⟩
+    have hesR : CheckSource.ExprSupport q.formation q.B (.call f labels positions args) := hes.2
+    have htl : ReflectTypedResult S (hh.ty 0) ol :=
+      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
+        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2.1, hsup.input⟩ hes.1 hpath hcl hol
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped_call (skipValues := false) hargs hD hV hE hpath
+      hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hesR.2 hokArgs
+      (by simpa using hta) hos
+    refine reflectCallOut?_typedResult hD hpath ?_ ?_ ?_ hout
+    · intro o' ho'
+      simp only [List.mem_cons] at ho'
+      rcases ho' with rfl | ho'
+      · exact htl.1
+      · exact hosS o' ho'
+    · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
+    · exact Check.pipeCallDirect_slotAt hsup.ty hgS.1 hc
+
+/-! ## 最上位が `tapp` でないことの出所 -/
+
+/-- `@reflect` の宣言の検査（`Program.reflectDeclsOk`）が通れば、`@reflect` の関数の結果の型の最上位は `tapp` でない
+（署名の条件が結果の位置 `unobserved` を断る）。 -/
+theorem Program.reflectDeclsOk_ret_noTopApp {p : Program} {U : ReflectUniverse} {R : ReflectEnv}
+    {choice : FunName → Option DefaultMeasureChoice} {defNames : List FunName}
+    (h : p.reflectDeclsOk U R choice defNames = true) :
+    ∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp := by
+  intro g d' hd hr
+  have hall := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2
+  have hmem : g ∈ p.reflectNames := by
+    unfold Program.isReflectFun at hr
+    exact List.contains_iff_mem.mp (Bool.and_eq_true_iff.mp hr).1
+  have ha := List.all_eq_true.mp hall g hmem
+  unfold Program.reflectAdmitted at ha
+  rw [hd] at ha
+  simp only [Bool.and_eq_true] at ha
+  have hok : d'.reflectOk U R = true := ha.1.1.1.2
+  have hsig := (Bool.and_eq_true_iff.mp hok).1
+  unfold FunDecl.reflectSignatureOk at hsig
+  simp only [Bool.and_eq_true] at hsig
+  have hne : d'.toFunDecl.ret.reflectSlot ≠ .unobserved := by simpa only [bne_iff_ne, ne_eq] using hsig.2
+  exact Ty.noTopApp_of_reflectSlot _ hne
+
+/-- 実入口の `@reflect` の検査（`Program.reflectEntryOk`）が通れば、`@reflect` の関数の結果の型の最上位は `tapp` でない。 -/
+theorem Program.reflectEntryOk_ret_noTopApp {q : Check.Input} {p : Program} (h : p.reflectEntryOk q = true) :
+    ∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp :=
+  Program.reflectDeclsOk_ret_noTopApp (Bool.and_eq_true_iff.mp h).1
+
+/-- 型付けの入力の宣言の表が変性の妥当性を持ち、構成子の表がプログラムの構成子の表なら、プログラムの構成子の宣言の欄の
+型の最上位は `tapp` でない。 -/
+theorem Program.cons_noTopApp_of_variance {q : Check.Input} {p : Program} (hcons : q.D.cons = p.cons)
+    (hv : q.D.core.VarianceValid) : ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp := by
+  intro c cd hc
+  exact varianceValid_cons_noTopApp hv (show q.D.cons c = some cd by rw [hcons]; exact hc)
+
 /-! ## 本体の再検査の入力 -/
 
 /-- 本体の再検査の入力（`CheckDeclarations.definitionInput (p.reflectFunInput q f) d`）の組込みの表は、型付けと同じ準備の
@@ -1545,13 +2123,15 @@ theorem ReflectInputsAgree.of_program_reflectFunInput {q : Check.Input} {p : Pro
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q) :
+    (hprim : ReflectPrimInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
       (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d) (ReflectEnv.ofProgramWithWidening p) := by
   obtain ⟨hfuns, hcons'⟩ := Program.reflectFunInput_decls q p f d
   have h := ReflectInputsAgree.of_program (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
     (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
-    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim)
+    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim) hkinds
   rwa [Program.reflectFunInput_formation] at h
 
 end Benitoite.Release.Refinement.Surface

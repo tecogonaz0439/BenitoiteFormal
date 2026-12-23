@@ -3974,6 +3974,12 @@ private theorem prepareCanonical_checked {input b s operators p}
     cases h
     exact ⟨x, rfl⟩
 
+/-- 正規名の準備が成功すると、入力が読む全構成子の欄は形成・kind・変性を満たす（`prepare_variance` と同じ）。 -/
+theorem prepareCanonical_variance {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : p.input.D.core.VarianceValid := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  exact x.data.valid
+
 private theorem checkCanonical_checked {input b s operators entry}
     (h : checkCanonical input b s operators = .ok entry) :
     ∃ x : CheckedParts true, entry.val = x.val.prepared := by

@@ -368,13 +368,83 @@ structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop
   formation : B.formation = q.formation
   fields : ∀ c cd, q.D.cons c = some cd → B.fieldTys c = cd.args
 
+/-! ## 最上位が型構成子の適用でない型
+
+写しは最上位の篩を外した型が型変数の型構成子への適用（`tapp i as`）なら `.other`（位置 `unobserved`）に読むが、型付けの
+型引数の具体化（`Ty.rawBind` の `rawApply`）は、型引数の型構成子で data・リストなどの固定の sort を持つ型を作る。二つの
+位置を結ぶには、`@reflect` の関数の結果の型と欄の参照の欄の型の最上位が `tapp` でないことを要する。data の宣言の欄の
+型は、型付けの全体の検査（`CheckTables.checkPreparedProgram`）の変性の検査（`CheckVariance.constructor`）が、値の kind
+だけの文脈（`List.replicate cd.ntys .value`）で kind を検査する（`CheckFormation.kindTy`）ので、`tapp` を持たない。
+`@reflect` の関数の結果の型は、署名の条件（`FunDecl.reflectSignatureOk`）が位置 `unobserved` を断るので、`tapp` でない。 -/
+
+/-- 最上位の篩を外した型が、型変数の型構成子への適用（`tapp`）でない。 -/
+def _root_.Benitoite.Release.Refinement.Ty.NoTopApp (a : Ty) : Prop := ∀ i as, a.core ≠ .tapp i as
+
+/-- 値の kind だけの文脈で値の kind を持つ型は、最上位が `tapp` でない。 -/
+theorem Ty.noTopApp_of_hasKind {P : Refinement.Program} {n : Nat} :
+    (a : Ty) → a.HasKind P (List.replicate n .value) .value → a.NoTopApp
+  | .refined a _, h => by
+      simp only [Ty.HasKind] at h
+      intro i as hs
+      exact Ty.noTopApp_of_hasKind a h.1 i as (by simpa only [Ty.core] using hs)
+  | .tapp i as, h => by
+      simp only [Ty.HasKind] at h
+      have h1 := h.1
+      rw [List.getElem?_replicate] at h1
+      split at h1 <;> cases h1
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .tvar _, _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.core] at hs
+
+/-- 変性の検査の kind の判定（値の kind だけの文脈）に通る型は、最上位が `tapp` でない。 -/
+theorem Ty.noTopApp_of_kindTy {q : CheckFormation.Input} {P : Refinement.Program} {n : Nat} :
+    (a : Ty) → CheckFormation.kindTy q P (List.replicate n .value) a .value = true → a.NoTopApp
+  | .refined a _, h => by
+      simp only [CheckFormation.kindTy, Bool.and_eq_true] at h
+      intro i as hs
+      exact Ty.noTopApp_of_kindTy a h.1 i as (by simpa only [Ty.core] using hs)
+  | .tapp i as, h => by
+      simp only [CheckFormation.kindTy, Bool.and_eq_true, decide_eq_true_eq] at h
+      have h1 := h.1
+      rw [List.getElem?_replicate] at h1
+      split at h1 <;> cases h1
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .tvar _, _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.core] at hs
+
+/-- 変性の検査の構成子の判定に通る構成子の宣言の欄の型は、最上位が `tapp` でない（型付けの全体の検査は、型構成子を
+型引数に取る data の宣言の欄 `F[Integer]` をここで断る）。 -/
+theorem CheckVariance.constructor_noTopApp {q : CheckFormation.Input} {P : Refinement.Program} {path : List Nat}
+    {cd : ConDecl} (h : CheckVariance.constructor q P path cd = true) : ∀ a ∈ cd.args, a.NoTopApp := by
+  intro a ha
+  have hh := Bool.and_eq_true_iff.mp h
+  have hc := Bool.and_eq_true_iff.mp (List.all_eq_true.mp hh.2 a ha)
+  exact Ty.noTopApp_of_kindTy a (Bool.and_eq_true_iff.mp hc.2).1
+
+/-- 変性の妥当性を持つプログラムの構成子の宣言の欄の型は、最上位が `tapp` でない。 -/
+theorem varianceValid_cons_noTopApp {P : Refinement.Program} (hv : P.VarianceValid) {c : ConName} {cd : ConDecl}
+    (hc : P.cons c = some cd) : ∀ a ∈ cd.args, a.NoTopApp :=
+  fun a ha => Ty.noTopApp_of_hasKind a ((hv.2 c cd hc).2 a ha).2.1
+
+/-- sort の位置が `unobserved` でない型は、最上位が `tapp` でない（`@reflect` の関数の結果の型）。 -/
+theorem Ty.noTopApp_of_reflectSlot : (a : Ty) → a.reflectSlot ≠ .unobserved → a.NoTopApp
+  | .refined a _, h => fun i as hs => Ty.noTopApp_of_reflectSlot a h i as (by simpa only [Ty.core] using hs)
+  | .tapp _ _, h => (h rfl).elim
+  | .base _, _ | .opaque .., _ | .data .., _ | .list _, _ | .fn .., _ | .tvar _, _ | .reference _, _ | .lazy _, _
+  | .cont .., _ | .map .., _ | .set _, _ | .bytes, _ | .dict .., _ | .ctor _, _ | .dependentFn _, _
+  | .external .., _ | .scoped .., _ | .pathBases, _ | .scopePattern _, _ => by
+      intro i as hs; simp [Ty.core] at hs
+
 /-- 本体の写しの環境と型付けの入力の対応の全体: 宣言の対応（`ReflectDeclsAgree`）、パターンの宣言の対応、構成子の判定の
 関数と欄の参照の関数の出所、幅を広げる変換と組込みの結果の sort。判定の関数は、写しが判定の関数として写す分岐の条件
 （`B.testerOf f = some c`）から、型付けの宣言がその構成子の判定の関数の宣言であることを得る。欄の参照は、写しが欄の
 参照とする名前の型付けの宣言が、同じ構成子の欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。
 幅を広げる変換は、写しがそう扱う名前が `@reflect` の関数・欄の参照・判定の関数のどれでもなく、その名前の型付けの宣言
 （標準の宣言の補完を含む）の結果の型が整数の sort を持つことである。組込みは、写しが扱う名前の型付けの署名の結果の
-sort が写しの結果の sort と同じであることである（`ReflectPrimInputsAgree`）。 -/
+sort が写しの結果の sort と同じであることである（`ReflectPrimInputsAgree`）。写しが読む `@reflect` の関数の結果の型と
+欄の参照の欄の型は、最上位が `tapp` でない（`noTopApp`。署名の条件と変性の検査から得る）。 -/
 structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) (Renv : ReflectEnv) : Prop where
   decls : ReflectDeclsAgree q B E
   patterns : ReflectPatternDeclsAgree q B
@@ -387,17 +457,20 @@ structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : Reflect
     E.sigOf f = none ∧ E.accessorOf f = none ∧ B.testerOf f = none ∧
       ∀ d : FunDecl, q.D.funs f = some d → d.ret.reflectSlot = .fixed .integer
   prims : ReflectPrimInputsAgree q
+  noTopApp : (∀ f sig, E.sigOf f = some sig → sig.ret.NoTopApp) ∧
+    ∀ f r dn n a, E.accessorOf f = some (r, dn, n, a) → a.NoTopApp
 
 /-- 定数の式の入力（証明の上限だけを替える）でも、対応は保たれる。 -/
 theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (path : List Nat) : ReflectInputsAgree (q.forConstant path) B E Renv :=
   ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.formation, h.patterns.fields⟩,
-    h.testers, h.accessors, h.widenings, h.prims.forConstant path⟩
+    h.testers, h.accessors, h.widenings, h.prims.forConstant path, h.noTopApp⟩
 
 /-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
 theorem ReflectInputsAgree.push {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (t : Option Term) (a : Ty) : ReflectInputsAgree q B (E.push t a) Renv :=
-  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors, h.widenings, h.prims⟩
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors, h.widenings, h.prims,
+    h.noTopApp⟩
 
 theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Term × Ty)) :
     (E.pushAll bs).sigOf = E.sigOf ∧ (E.pushAll bs).conOf = E.conOf ∧ (E.pushAll bs).accessorOf = E.accessorOf ∧
@@ -411,12 +484,13 @@ theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Ter
 theorem ReflectInputsAgree.pushAll {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (bs : List (Option Term × Ty)) : ReflectInputsAgree q B (E.pushAll bs) Renv := by
   obtain ⟨h1, h2, h3, h4⟩ := ReflectTermEnv.pushAll_decls E bs
-  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_, ?_, h.prims⟩
+  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_, ?_, h.prims, ?_⟩
   · rw [h1]; exact h.decls.sigs
   · rw [h2]; exact h.decls.cons
   · rw [h1]; exact h.testers
   · rw [h1, h3]; exact h.accessors
   · rw [h1, h3, h4]; exact h.widenings
+  · rw [h1, h3]; exact h.noTopApp
 
 /-- 検査の支持: 文脈・関数の結果の型・検査の型・案内が、型付けの入力の原子の有限の集まりの上にある（検査の比較
 `rawTyEq` と部分型の証明書の検査を型の等しさと部分型として読むための条件）。`input` は形成の入力の健全性で、パターンの
@@ -1635,19 +1709,22 @@ theorem Program.reflectFunKind_none {p : Program} {g : FunName} (h : p.reflectFu
 入力と対応する。写しの環境の欄の型は構成子の宣言の欄（`Program.reflectValueFieldTys`）なので、パターンの宣言の対応の
 欄の型は構成子の表の一致から得る。判定の関数と欄の参照の出所は、写しの環境が関数の検索と同じ優先順（通常の定義、
 欄の参照、構成子の判定）で引くことから得る。幅を広げる変換の名前の型付けの宣言（標準の宣言の補完）の結果の sort
-（`hwiden`）と、写しが扱う組込みの署名の結果の sort（`hprim`）は前提に取る。 -/
+（`hwiden`）と、写しが扱う組込みの署名の結果の sort（`hprim`）と、`@reflect` の関数の結果の型と構成子の宣言の欄の型の
+最上位が `tapp` でないこと（`hkinds`。署名の条件と変性の検査から得る）は前提に取る。 -/
 theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : ReflectUniverse} {f : FunName} {d : Def}
     (hcons : q.D.cons = p.cons)
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q) :
+    (hprim : ReflectPrimInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree q (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
       (ReflectEnv.ofProgramWithWidening p) := by
   have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
     intro g d' hd
     exact hlook g _ (by unfold Program.lookupFun; rw [hd])
-  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim⟩
+  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim, ?_, ?_⟩
   · intro c cd hc
     rw [hcons] at hc
     show p.reflectValueFieldTys c = cd.args
@@ -1704,6 +1781,35 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
     have hk : p.reflectFunKind g = none := Option.isNone_iff_eq_none.mp hnone
     obtain ⟨hsig, hacc, htest⟩ := Program.reflectFunKind_none hk
     exact ⟨hsig, hacc, htest q.formation U f, hwiden g (List.contains_iff_mem.mp hmem) hk⟩
+  · intro g sig hs
+    have h' : p.reflectCallSig g = some sig := hs
+    unfold Program.reflectCallSig at h'
+    cases hd : p.defs g with
+    | none => rw [hd] at h'; cases h'
+    | some d' =>
+      rw [hd] at h'
+      by_cases hr : p.isReflectFun g = true
+      · simp only [hr, ite_true, Option.some.injEq] at h'
+        subst h'
+        exact hkinds.1 g d' hd hr
+      · simp [hr] at h'
+  · intro g r dn n a hacc
+    have h' : p.reflectAccessorOf g = some (r, dn, n, a) := hacc
+    unfold Program.reflectAccessorOf at h'
+    cases hd : p.defs g with
+    | some _ => rw [hd] at h'; cases h'
+    | none =>
+      cases ha : p.accessors g with
+      | none => rw [hd, ha] at h'; cases h'
+      | some ck =>
+        obtain ⟨c, k⟩ := ck
+        rw [hd, ha] at h'
+        simp only at h'
+        obtain ⟨cd, hc, h'⟩ := Option.bind_eq_some_iff.mp h'
+        obtain ⟨a', ha', he⟩ := Option.map_eq_some_iff.mp h'
+        simp only [Prod.mk.injEq] at he
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := he
+        exact hkinds.2 c cd hc _ (List.mem_iff_getElem?.mpr ⟨k, ha'⟩)
 
 /-! ## 支持の出所
 
