@@ -368,13 +368,13 @@ structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop
   fields : ∀ c cd, q.D.cons c = some cd → B.fieldTys c = cd.args
 
 /-- 本体の写しの環境と型付けの入力の対応の全体: 宣言の対応（`ReflectDeclsAgree`）、パターンの宣言の対応、構成子の判定の
-関数と欄の参照の関数の出所。判定の関数は、断片の判定が判定の関数とする名前（`Renv.tester`）で写しが構成子を引けば、
-型付けの宣言はその構成子の判定の関数の宣言である。欄の参照は、写しが欄の参照とする名前の型付けの宣言が、同じ構成子の
+関数と欄の参照の関数の出所。判定の関数は、写しが判定の関数として写す分岐の条件（`B.testerOf f = some c`）から、型付けの
+宣言がその構成子の判定の関数の宣言であることを得る。欄の参照は、写しが欄の参照とする名前の型付けの宣言が、同じ構成子の
 欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。 -/
 structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) (Renv : ReflectEnv) : Prop where
   decls : ReflectDeclsAgree q B E
   patterns : ReflectPatternDeclsAgree q B
-  testers : ∀ f c, Renv.tester f = true → B.testerOf f = some c → E.sigOf f = none ∧
+  testers : ∀ f c, B.testerOf f = some c → E.sigOf f = none ∧
     ∃ cd : ConDecl, q.D.cons c = some cd ∧ q.D.funs f = some (testerDecl c cd)
   accessors : ∀ f r dn n a, E.accessorOf f = some (r, dn, n, a) → E.sigOf f = none ∧ B.testerOf f = none ∧
     ∃ c cd k cs, q.D.cons c = some cd ∧ q.D.funs f = some (accessorDecl c cd k cs) ∧ cd.args[k]? = some a ∧
@@ -1605,13 +1605,12 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
     rw [hcons] at hc
     show p.reflectValueFieldTys c = cd.args
     simp only [Program.reflectValueFieldTys, hc]
-  · intro g c ht hb
-    have ht' : p.isReflectTester g = true := ht
+  · intro g c hb
     have hb' : (match p.defs g with
         | some _ => none
         | none => match p.accessors g with
           | some _ => none
-          | none => p.testers g) = some c := hb
+          | none => (p.testers g).bind fun c => (p.cons c).map fun _ => c) = some c := hb
     cases hd : p.defs g with
     | some _ => rw [hd] at hb'; cases hb'
     | none =>
@@ -1620,17 +1619,14 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
       | none =>
         rw [hd, ha] at hb'
         simp only at hb'
-        unfold Program.isReflectTester Program.reflectFunKind Program.lookupFun at ht'
-        rw [hd, ha, hb'] at ht'
-        cases hc : p.cons c with
-        | none => simp [hc] at ht'
-        | some cd =>
-          refine ⟨?_, cd, by rw [hcons]; exact hc, hlook g _ ?_⟩
-          · show p.reflectCallSig g = none
-            unfold Program.reflectCallSig
-            rw [hd]
-          · unfold Program.lookupFun
-            simp [hd, ha, hb', hc]
+        obtain ⟨c', ht, hb'⟩ := Option.bind_eq_some_iff.mp hb'
+        obtain ⟨cd, hc, rfl⟩ := Option.map_eq_some_iff.mp hb'
+        refine ⟨?_, cd, by rw [hcons]; exact hc, hlook g _ ?_⟩
+        · show p.reflectCallSig g = none
+          unfold Program.reflectCallSig
+          rw [hd]
+        · unfold Program.lookupFun
+          simp [hd, ha, ht, hc]
   · intro g r dn n a hacc
     have h' : p.reflectAccessorOf g = some (r, dn, n, a) := hacc
     unfold Program.reflectAccessorOf at h'

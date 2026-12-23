@@ -224,7 +224,7 @@ private def reflPat (defs : List (String × Def)) (rv : Ty) (p : Pattern) (a : T
 /-! ## 二つの宣言の表が食い違う内部の入力
 
 `R` の構成子の宣言の欄は `[Integer]`、record の宣言の欄は `v: Boolean` とする。この例は、二つの宣言の不一致を言語として
-認めるものではない（処理系と交換の読み手は二つの表を同じ宣言から作る）。内部の表が独立でも、写しが型付けと同じ値の型
+認めるものではない（通常の宣言では、二つの表は同じ record の宣言に由来する）。内部の表が独立でも、写しが型付けと同じ値の型
 （構成子の宣言の欄）を読むことを確かめる。 -/
 
 /-- `let R(v: x) = x; x`（`@reflect`、返す型は `Integer`）。 -/
@@ -258,7 +258,7 @@ private def isIntegerFieldOfVar0 : Option (List LogicClause) → Bool
 #guard reflect_entry% "mismatch bindPat field" (isIntegerFieldOfVar0 (clausesOf fRecDefs "f" bool))
 -- 宣言が一致する入力でも同じ項。
 #guard reflect_entry% "agree bindPat field" (isIntegerFieldOfVar0 (clausesOf fRecDefs "f"))
--- 返す型を `Boolean` にした同じ本体は、型付けが断る（写しの欄の型に合わせた形）。
+-- 返す型を `Boolean`（record の宣言の欄の型）にした同じ本体は、型付けが断る。
 #guard reflect_entry% "mismatch bool result rejected"
   (!typed (one1 (rdecl "x" rTy bool (.bindPat .bind okPat rTy (.local 0) (.last (.local 0))))) (rv := bool))
 
@@ -472,6 +472,55 @@ private def defsOf (d : Def) : List (String × Def) := [("fLocal", bLocal), ("fL
 #guard reflect_entry% "c1 typed" (typed (defsOf c1))
 #guard reflect_entry% "c1 row" ((rowOf (defsOf c1) "f").isSome)
 #guard reflect_entry% "c1 accepted" (accepted (defsOf c1))
+
+/-! ## 判定の関数の表が構成子の宣言の無い構成子を指す名前
+
+型付けの関数の検索（`Program.lookupFun`）と断片の判定（`Program.reflectFunKind`）は、判定の関数の表が指す構成子の宣言が
+無い名前を判定の関数としない。本体の写しの `testerOf` も同じ名前に構成子を返さないので、写しは判定の関数として写さない。
+幅を広げる変換と同名のとき（W5）、型付けは補完の標準の宣言（`UnsignedInteger8 → Integer`）を引き、断片の判定と写しは
+どちらも幅を広げる変換として読む（行の節は一つで、結果は仮引数の変数）。 -/
+
+private def withTesters (defs : List (String × Def)) (tst : FunName → Option ConName) : Program :=
+  { source defs with testers := tst }
+private def inputT (p : Program) (defs : List (String × Def)) : Check.Input :=
+  { input defs with
+    D := { p.declarations with funs := fun name => (p.declarations.funs name).or (standardDecl name) }
+    formation := { atoms := StandardSupport.atoms, ctors := p.dataConstructors } }
+private def typedT (p : Program) (defs : List (String × Def)) : Bool :=
+  (CheckTables.checkProgram (inputT p defs) p).toBool
+private def acceptedT (p : Program) (defs : List (String × Def)) : Bool :=
+  (CheckAccept.checkProgramAccepted (inputT p defs) accept p).toBool
+private def rowT (p : Program) (defs : List (String × Def)) : Option LogicDef :=
+  (p.reflectDefs (inputT p defs)).lookup "f"
+private def wName : FunName := "UnsignedInteger8.toInteger"
+private def u8 : Ty := .base .byte
+private def tstWZ : FunName → Option ConName := fun f => if f = wName then some "Zz" else none
+private def callW (e : Expr) : Expr := .call (.funName wName [] []) [some "b"] [0] (one e)
+private def w5 : Def := rdecl "x" u8 int (ret int (callW (.local 0)))
+private def p5 : Program := withTesters (one1 w5) tstWZ
+private def isVar0 (r : Option LogicDef) : Bool :=
+  match r.map (·.clauses) with
+  | some [c] => match c.result with | .var 0 => true | _ => false
+  | _ => false
+
+#guard reflect_entry% "W5 tester kind" ((p5.reflectFunKind wName).isNone)
+#guard reflect_entry% "W5 testerOf" (((p5.reflectBodyEnv (inputT p5 (one1 w5)).formation
+  (.ofInput (inputT p5 (one1 w5))) "f").testerOf wName).isNone)
+#guard reflect_entry% "W5 widening" ((ReflectEnv.ofProgramWithWidening p5).widening wName)
+#guard reflect_entry% "W5 typed" (typedT p5 (one1 w5))
+#guard reflect_entry% "W5 ok" (w5.body.reflectOk (ReflectEnv.ofProgramWithWidening p5) true)
+#guard reflect_entry% "W5 one clause, result var" (isVar0 (rowT p5 (one1 w5)))
+#guard reflect_entry% "W5 ret int" ((rowT p5 (one1 w5)).map (·.sig.result) == some (.fixed .integer))
+#guard reflect_entry% "W5 accepted" (acceptedT p5 (one1 w5))
+
+/-- 判定の関数の表が構成子の宣言のある構成子（`Sh.A`）を指す同名の名前は、判定の関数として写し、幅を広げる変換に
+しない（四つの分類は排他）。 -/
+private def tstWA : FunName → Option ConName := fun f => if f = wName then some "Sh.A" else none
+private def p4 : Program := withTesters (one1 w5) tstWA
+#guard reflect_entry% "W4 tester kind" (p4.isReflectTester wName)
+#guard reflect_entry% "W4 testerOf" ((p4.reflectBodyEnv (inputT p4 (one1 w5)).formation
+  (.ofInput (inputT p4 (one1 w5))) "f").testerOf wName == some "Sh.A")
+#guard reflect_entry% "W4 not widening" ((ReflectEnv.ofProgramWithWidening p4).widening wName == false)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples

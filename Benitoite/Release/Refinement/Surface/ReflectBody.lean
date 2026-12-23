@@ -711,7 +711,9 @@ def Program.reflectGuideFor? (q : Check.Input) (p : Program) (f : FunName) : Opt
     let q' : Check.Input := { ready.input with D := ready.input.D.withView (ready.program.functionViews f), proofSteps := ready.input.functionSteps f }
     d.reflectGuide? q' ([0] ++ [i])
 
-/-- 本体の写しが読む宣言（関数 `f` の成分）。 -/
+/-- 本体の写しが読む宣言（関数 `f` の成分）。判定の関数の構成子（`testerOf`）は、型付けの関数の検索
+（`Program.lookupFun`）と断片の判定（`Program.reflectFunKind`）と同じく、通常の定義と欄の参照の無い名前で、判定の
+関数の表が指す構成子の宣言があるときだけ返す。 -/
 def Program.reflectBodyEnv (formation : CheckFormation.Input) (p : Program) (U : ReflectUniverse) (f : FunName) :
     ReflectBodyEnv where
   same g := p.isReflectFun g && p.reflectSameComponent U f g
@@ -719,7 +721,7 @@ def Program.reflectBodyEnv (formation : CheckFormation.Input) (p : Program) (U :
     | some _ => none
     | none => match p.accessors g with
       | some _ => none
-      | none => p.testers g
+      | none => (p.testers g).bind fun c => (p.cons c).map fun _ => c
   cons := p.cons
   fieldTys := p.reflectValueFieldTys
   formation := formation
