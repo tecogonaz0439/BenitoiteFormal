@@ -707,10 +707,11 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
     ((d.getObjValAs? String "typeName").toOption.getD "", (d.getObjValAs? Bool "isRecord").toOption.getD false)
   let expMeta : Array (String × Bool) := #[
     ("IOErrorKind", false), ("NetworkErrorKind", false), ("ParseError", true),
+    ("PatternErrorReason", false), ("PatternError", true),
     ("ParseError", true), ("ConversionError", true)
   ]
   if gotMeta != expMeta then
-    throw (IO.userError "extensible-package: five extensible standard failure types differ")
+    throw (IO.userError "extensible-package: seven extensible standard failure types differ")
   let some ioInfo := extStd.find? (fun d => (d.getObjValAs? String "typeName").toOption == some "IOErrorKind")
     | throw (IO.userError "extensible-package: IOErrorKind not found")
   if (ioInfo.getObjValAs? String "package").toOption != some "stdlib" then
