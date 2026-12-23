@@ -14,6 +14,12 @@ import Benitoite.Release.Refinement.Surface.ReflectBody
   条件を満たす。像の条件は `SortPreserving` から出ないので、前提に置く（表の外や `unobserved` の位置の像も含む）。
 - 生成する値と環境の基本の補題: 局所を積む `push`・`pushAll`、`@reflect` の関数の呼出し `call?`、構成子の構成 `con?` は、
   実引数と局所の組が `ReflectValue.Safe` なら `Safe` な値と環境を作る。
+- 欄の値の生成（`reflectFieldValue?`）、欄の参照（`accessor?`）、record の更新（`recordUpdate?`）も、受け手と書いた欄の
+  値が `Safe` なら `Safe` な値を作る。引数の扱いの列（`reflectArgPlans`）の定数は全ての表について `Safe` で、列の残り
+  （`tail`）と先頭（`headOf`）でも保たれる。
+- 組込みの呼出し（幅を広げる変換、長さ・大きさの measure、正規表現の二つの記号）と名前の呼出し（`funCall?`）の値、
+  式の値の生成（`Expr.reflectValue?`・`Exprs.reflectValues?`・`Exprs.reflectValuesPlanned?`）の値は、環境の局所の組と
+  引数の扱いの列の定数が `Safe` なら `Safe` である（`reflectValue?_safe_all`。式の構造の帰納）。
 - 宣言の篩の照合（`LogicDef.declTVarArgsSafe?`）の命題の版、表の構文の整形式に通る行が照合を満たすこと、照合を満たす行の
   具体化した篩の意味の保存。
 -/
@@ -449,6 +455,595 @@ theorem ReflectTermEnv.con?_safe {S : List SortSlot} {E : ReflectTermEnv} {c : C
           exact ⟨ReflectValue.typeArgsSafeSlots_of_safe xs hxs, rfl⟩
         · cases h
     · cases h
+
+/-! ## 欄の参照・record の更新・引数の扱いの列 -/
+
+/-- 欄の値の生成（`reflectFieldValue?`）は、受け手が条件を満たす data の項なら `Safe` な値を作る。位置が固定の sort なら
+欄の参照の項、観測が無ければ項を持たない値で、型変数のままの欄は作らない。 -/
+theorem reflectFieldValue?_safe {S : List SortSlot} {d : DataName} {c : ConName} {k : Nat} {a : ErasedTy} {s : Term}
+    {v : Option Term} (hs : s.TypeArgsSafe S) (hd : s.SortsAs S .data)
+    (h : reflectFieldValue? d c k a s = some v) : ReflectValue.Safe S (v, a) := by
+  unfold reflectFieldValue? at h
+  revert h
+  cases ha : a.reflectSlot with
+  | fixed so =>
+    intro h
+    cases h
+    show s.TypeArgsSafe S ∧ (Term.field ⟨d, c, k, so⟩ s).SlotIn S a.reflectSlot
+    rw [ha]
+    exact ⟨hs, hd, rfl⟩
+  | unobserved => intro h; cases h; exact ha
+  | tvar _ => intro h; cases h
+
+/-- 型が具体化した data の型の値の項は、data の sort を持つ。 -/
+theorem ReflectValue.Safe.sortsAs_data {S : List SortSlot} {b : Term} {d : DataName} {es : ErasedTyList}
+    (h : ReflectValue.Safe S (some b, .data d es)) : b.SortsAs S .data := h.2
+
+/-- 欄の参照の関数の呼出しの値は、受け手の値が `Safe` なら `Safe` である。 -/
+theorem ReflectTermEnv.accessor?_safe {S : List SortSlot} {E : ReflectTermEnv} {f : FunName} {ts : List Ty}
+    {positions : List Nat} {xs : List ReflectValue} {v : ReflectValue}
+    (hxs : ∀ x ∈ xs, ReflectValue.Safe S x) (h : E.accessor? f ts positions xs = some v) : ReflectValue.Safe S v := by
+  unfold ReflectTermEnv.accessor? at h
+  cases hA : E.accessorOf f with
+  | none => simp [hA] at h
+  | some A =>
+    obtain ⟨r, d, n, fty⟩ := A
+    rw [hA] at h
+    rcases positions with _ | ⟨_ | p, _ | ⟨p', ps⟩⟩ <;> try (simp at h; done)
+    rcases xs with _ | ⟨⟨_ | b, bty⟩, _ | ⟨y, ys⟩⟩ <;> try (simp at h; done)
+    have hb : ReflectValue.Safe S (some b, bty) := hxs _ (by simp)
+    simp only at h
+    split at h
+    · split at h
+      · next hbty =>
+        obtain ⟨res, _, hv⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hv
+        have hbty' : bty = .data d (.ofList (ts.map Ty.erase)) := by simpa using hbty
+        subst hbty'
+        exact reflectFieldValue?_safe hb.1 hb.sortsAs_data hw
+      · cases h
+    · cases h
+
+/-- `mapM` の結果の要素は、元の列のある要素の像である。 -/
+theorem reflectMapM_mem {α β : Type} {g : α → Option β} :
+    {xs : List α} → {ys : List β} → xs.mapM g = some ys → ∀ y ∈ ys, ∃ x ∈ xs, g x = some y
+  | [], ys, h => by simp at h; subst h; simp
+  | x :: xs, ys, h => by
+    simp only [List.mapM_cons] at h
+    cases hx : g x with
+    | none => simp [hx] at h
+    | some b =>
+      cases hxs : xs.mapM g with
+      | none => simp [hx, hxs] at h
+      | some bs =>
+        simp [hx, hxs] at h
+        subst h
+        intro y hy
+        rcases List.mem_cons.mp hy with rfl | hy
+        · exact ⟨x, by simp, hx⟩
+        · obtain ⟨x', hx', e⟩ := reflectMapM_mem hxs y hy
+          exact ⟨x', List.mem_cons_of_mem _ hx', e⟩
+
+/-- record の更新の値は、元の値と書いた欄の値が `Safe` なら `Safe` である。書いた欄は元の列の値、書かない欄は元の値の
+欄の参照（`reflectFieldValue?`）で、構成は `con?` である。 -/
+theorem ReflectTermEnv.recordUpdate?_safe {S : List SortSlot} {E : ReflectTermEnv} {c : ConName} {ts : List Ty}
+    {n : Nat} {positions : List Nat} {b : ReflectValue} {xs : List ReflectValue} {v : ReflectValue}
+    (hb : ReflectValue.Safe S b) (hxs : ∀ x ∈ xs, ReflectValue.Safe S x)
+    (h : E.recordUpdate? c ts n positions b xs = some v) : ReflectValue.Safe S v := by
+  unfold ReflectTermEnv.recordUpdate? at h
+  split at h
+  · cases h
+  · obtain ⟨bt, bty⟩ := b
+    cases bt with
+    | none => simp at h
+    | some base =>
+      simp only at h
+      cases hc : E.conOf c with
+      | none => simp [hc] at h
+      | some dnf =>
+        obtain ⟨d, m, fields⟩ := dnf
+        simp only [hc, Option.bind_some] at h
+        split at h
+        · cases h
+        · next hne =>
+          have hbty : bty = .data d (.ofList (ts.map Ty.erase)) := by
+            refine Classical.byContradiction fun hx => hne ?_
+            simp [hx]
+          subst hbty
+          obtain ⟨ys, hys, hcon⟩ := Option.bind_eq_some_iff.mp h
+          refine ReflectTermEnv.con?_safe (xs := ys) ?_ hcon
+          intro y hy
+          obtain ⟨⟨k, fty⟩, _, hk⟩ := reflectMapM_mem hys y hy
+          simp only at hk
+          split at hk
+          · next j _ => exact hxs y (List.mem_iff_getElem?.mpr ⟨j, hk⟩)
+          · obtain ⟨a, _, hv⟩ := Option.bind_eq_some_iff.mp hk
+            obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hv
+            exact reflectFieldValue?_safe hb.1 hb.sortsAs_data hw
+
+/-- `Safe` は値の型の sort の位置だけで決まる。 -/
+theorem ReflectValue.Safe.of_reflectSlot_eq {S : List SortSlot} {t : Option Term} {a b : ErasedTy}
+    (h : ReflectValue.Safe S (t, a)) (he : a.reflectSlot = b.reflectSlot) : ReflectValue.Safe S (t, b) := by
+  cases t with
+  | none =>
+    show b.reflectSlot = .unobserved
+    rw [← he]; exact h
+  | some t =>
+    refine ⟨h.1, ?_⟩
+    show t.SlotIn S b.reflectSlot
+    rw [← he]; exact h.2
+
+/-- 引数の扱いの列の定数（`ReflectArgPlan.fixed`）が全て `Safe` である。 -/
+def ReflectArgPlan.Safe (S : List SortSlot) (plans : List ReflectArgPlan) : Prop :=
+  ∀ t a, ReflectArgPlan.fixed t a ∈ plans → ReflectValue.Safe S (some t, a)
+
+/-- `reflectArgPlans` が作る扱いの列の定数は、定数のパターンの文字列の項で、全ての表について `Safe` である。 -/
+theorem reflectArgPlans_safe (S : List SortSlot) (f : Expr) (positions : List Nat) (srcs : List Expr) :
+    ReflectArgPlan.Safe S (reflectArgPlans f positions srcs) := by
+  intro t a hm
+  unfold reflectArgPlans at hm
+  split at hm
+  · split at hm
+    · simp only [List.mem_map] at hm
+      obtain ⟨⟨k, e⟩, _, he⟩ := hm
+      simp only at he
+      split at he
+      · split at he
+        · cases he; exact ⟨trivial, rfl⟩
+        · cases he
+      · cases he
+    · simp at hm
+  · simp at hm
+
+theorem ReflectArgPlan.Safe.tail {S : List SortSlot} {plans : List ReflectArgPlan} (h : ReflectArgPlan.Safe S plans) :
+    ReflectArgPlan.Safe S plans.tail :=
+  fun t a hm => h t a (List.mem_of_mem_tail hm)
+
+theorem ReflectArgPlan.Safe.headOf {S : List SortSlot} {plans : List ReflectArgPlan} (h : ReflectArgPlan.Safe S plans)
+    {t : Term} {a : ErasedTy} (he : ReflectArgPlan.headOf plans = .fixed t a) : ReflectValue.Safe S (some t, a) := by
+  cases plans with
+  | nil => cases he
+  | cons p ps =>
+    simp only [ReflectArgPlan.headOf] at he
+    subst he
+    exact h t a (by simp)
+
+
+/-! ## 組込みの呼出し -/
+
+/-- 固定の sort だけの位置の列には、型変数の位置の条件が無い。 -/
+theorem Term.tvarArgsIn_fixed {S : List SortSlot} : (ss : List «Sort») → (xs : List (Option Term)) →
+    Term.TVarArgsIn S (ss.map SortSlot.fixed) xs
+  | [], _ => trivial
+  | _ :: _, [] => trivial
+  | _ :: ss, _ :: xs => Term.tvarArgsIn_fixed ss xs
+
+/-- 観測のある値の取り出しは `Safe` を保つ。 -/
+theorem ReflectValue.Safe.observed {S : List SortSlot} {x : ReflectValue} {y : Term × ErasedTy}
+    (hx : ReflectValue.Safe S x) (h : ReflectValue.observed? x = some y) : ReflectValue.Safe S (some y.1, y.2) := by
+  obtain ⟨t, a⟩ := x
+  cases t with
+  | none => cases h
+  | some t => cases h; exact hx
+
+/-- `Safe` な値の列から観測のある値を全て取り出した列の組は、`Safe` である。 -/
+theorem ReflectValue.Safe.observedAll {S : List SortSlot} {xs : List ReflectValue} {ys : List (Term × ErasedTy)}
+    (hxs : ∀ x ∈ xs, ReflectValue.Safe S x) (h : xs.mapM ReflectValue.observed? = some ys) :
+    ∀ y ∈ ys, ReflectValue.Safe S (some y.1, y.2) := by
+  intro y hy
+  obtain ⟨x, hx, e⟩ := reflectMapM_mem h y hy
+  exact (hxs x hx).observed e
+
+/-- 幅を広げる変換の項は、引数の項そのもので整数の型を持つ。 -/
+theorem reflectWidenTerm?_safe {S : List SortSlot} {positions : List Nat} {ys : List (Term × ErasedTy)}
+    {t : Term} {a : ErasedTy} (hys : ∀ y ∈ ys, ReflectValue.Safe S (some y.1, y.2))
+    (h : reflectWidenTerm? positions ys = some (t, a)) : ReflectValue.Safe S (some t, a) := by
+  unfold reflectWidenTerm? at h
+  split at h
+  · next x =>
+    split at h
+    · next hx =>
+      cases h
+      have he := beq_iff_eq.mp hx
+      have := hys x (by simp)
+      rw [he] at this
+      exact this
+    · cases h
+  · cases h
+
+/-- 長さ・大きさの measure の項は、引数の項が measure の入力の sort を持ち、整数の型を持つ。 -/
+theorem reflectMeasureTerm?_safe {S : List SortSlot} {b : PrimName} {ts : List Ty} {positions : List Nat}
+    {ys : List (Term × ErasedTy)} {t : Term} {a : ErasedTy} (hys : ∀ y ∈ ys, ReflectValue.Safe S (some y.1, y.2))
+    (h : reflectMeasureTerm? b ts positions ys = some (t, a)) : ReflectValue.Safe S (some t, a) := by
+  unfold reflectMeasureTerm? at h
+  split at h
+  · next m x _ =>
+    have hx := hys x (by simp)
+    simp only at h
+    split at h <;> split at h <;> (first | (cases h; done) | skip)
+    all_goals
+      rename_i hw
+      first
+        | (simp at hw; done)
+        | (cases h
+           refine ⟨hx.1, ?_, rfl⟩
+           have hw' := beq_iff_eq.mp hw
+           simp only [Option.some.injEq] at hw'
+           have hs := hx.2
+           rw [← hw'] at hs
+           exact hs)
+  · cases h
+
+/-- 正規表現の全体一致の項は、二つの文字列の項の適用で、真偽値の型を持つ。 -/
+theorem regexMatchTerm_safe {S : List SortSlot} {t p : Term} (ht : t.TypeArgsSafe S) (hp : p.TypeArgsSafe S) :
+    ReflectValue.Safe S (some (regexMatchTerm t p), .sort .boolean) :=
+  ⟨⟨Term.tvarArgsIn_fixed [.string, .string] _, ht, hp, trivial⟩, rfl⟩
+
+/-- 正しいパターンかの項は、文字列の項の適用で、真偽値の型を持つ。 -/
+theorem regexPatternTerm_safe {S : List SortSlot} {p : Term} (hp : p.TypeArgsSafe S) :
+    ReflectValue.Safe S (some (regexPatternTerm p), .sort .boolean) :=
+  ⟨⟨Term.tvarArgsIn_fixed [.string] _, hp, trivial⟩, rfl⟩
+
+/-- 組込みの呼出しの観測のある項は、実引数の組が `Safe` なら `Safe` である。 -/
+theorem ReflectTermEnv.primCallObserved?_safe {S : List SortSlot} {E : ReflectTermEnv} {b : PrimName} {ts : List Ty}
+    {positions : List Nat} {srcs : List Expr} {ys : List (Term × ErasedTy)} {t : Term} {a : ErasedTy}
+    (hys : ∀ y ∈ ys, ReflectValue.Safe S (some y.1, y.2))
+    (h : E.primCallObserved? b ts positions srcs ys = some (t, a)) : ReflectValue.Safe S (some t, a) := by
+  unfold ReflectTermEnv.primCallObserved? at h
+  split at h
+  · cases h
+  split at h
+  · split at h
+    · exact reflectWidenTerm?_safe hys h
+    · cases h
+  split at h
+  · split at h
+    · split at h
+      · next tp pp ho =>
+        split at h
+        · next hc =>
+          cases h
+          have htp := hys tp (reflectArgsInOrder_mem ho tp (by simp))
+          have hpp := hys pp (reflectArgsInOrder_mem ho pp (by simp))
+          exact regexMatchTerm_safe htp.1 hpp.1
+        · cases h
+      · cases h
+    · cases h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+        have hp := hys
+        simp only [List.mem_singleton, forall_eq] at hp
+        exact regexPatternTerm_safe hp.1
+      · cases h
+    · cases h
+  · exact reflectMeasureTerm?_safe hys h
+
+/-- 組込みの呼出しの値は、実引数の値が全て `Safe` なら `Safe` である。 -/
+theorem ReflectTermEnv.primCall?_safe {S : List SortSlot} {E : ReflectTermEnv} {b : PrimName} {ts : List Ty}
+    {positions : List Nat} {srcs : List Expr} {xs : List ReflectValue} {v : ReflectValue}
+    (hxs : ∀ x ∈ xs, ReflectValue.Safe S x) (h : E.primCall? b ts positions srcs xs = some v) :
+    ReflectValue.Safe S v := by
+  unfold ReflectTermEnv.primCall? at h
+  obtain ⟨ys, hys, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨⟨t, a⟩, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ReflectTermEnv.primCallObserved?_safe (ReflectValue.Safe.observedAll hxs hys) ht
+
+/-- 名前の呼出しの値（`@reflect` の関数の呼出し、欄の参照、幅を広げる変換）は、実引数の値が全て `Safe` なら `Safe` で
+ある。 -/
+theorem ReflectTermEnv.funCall?_safe {S : List SortSlot} {E : ReflectTermEnv} {f : FunName} {ts : List Ty}
+    {positions : List Nat} {xs : List ReflectValue} {v : ReflectValue}
+    (hxs : ∀ x ∈ xs, ReflectValue.Safe S x) (h : E.funCall? f ts positions xs = some v) : ReflectValue.Safe S v := by
+  unfold ReflectTermEnv.funCall? at h
+  split at h
+  · next x hc => cases h; exact ReflectTermEnv.call?_safe hxs hc
+  · split at h
+    · next x _ ha => cases h; exact ReflectTermEnv.accessor?_safe hxs ha
+    · split at h
+      · obtain ⟨ys, hys, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨t, a⟩, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact reflectWidenTerm?_safe (ReflectValue.Safe.observedAll hxs hys) ht
+      · cases h
+
+/-! ## 式の値の生成 -/
+
+/-- 定数の項の sort（`Term.reflectConstSort?`）を持つ項は、条件を満たし、その sort を持つ。 -/
+theorem Term.reflectConstSort?_safe {S : List SortSlot} {t : Term} {s : «Sort»} (h : t.reflectConstSort? = some s) :
+    t.TypeArgsSafe S ∧ t.SortsAs S s := by
+  cases t <;> simp [Term.reflectConstSort?] at h <;> subst h <;> exact ⟨trivial, rfl⟩
+
+/-- 定数の項とその型を作る関数（写しの定数の項）の値は `Safe` である。関数は定義で
+`t.reflectConstSort?.map fun s => (t, .sort s)` に等しいものに限る。 -/
+theorem reflectConst_safe {S : List SortSlot} {g : Term → Option (Term × ErasedTy)}
+    (hg : ∀ t, g t = t.reflectConstSort?.map fun s => (t, ErasedTy.sort s)) {t u : Term} {a : ErasedTy}
+    (h : g t = some (u, a)) : ReflectValue.Safe S (some u, a) := by
+  rw [hg] at h
+  obtain ⟨s, hs, he⟩ := Option.map_eq_some_iff.mp h
+  cases he
+  exact Term.reflectConstSort?_safe hs
+
+/-- 整数の値の項を取り出す関数の値は、条件を満たす整数の項である。関数は定義で、型が整数の項を持つ値の項を返し、ほかは
+`none` を返すものに限る。 -/
+theorem reflectIntOf_safe {S : List SortSlot} {g : ReflectValue → Option Term}
+    (hg : ∀ t ty, g (some t, ty) = if ty == ErasedTy.sort .integer then some t else none)
+    (hn : ∀ ty, g (none, ty) = none) {x : ReflectValue} {a : Term}
+    (hx : ReflectValue.Safe S x) (h : g x = some a) : a.TypeArgsSafe S ∧ a.SortsAs S .integer := by
+  obtain ⟨t, ty⟩ := x
+  cases t with
+  | none => rw [hn] at h; cases h
+  | some t =>
+    rw [hg] at h
+    split at h
+    · next hty =>
+      cases h
+      have he := beq_iff_eq.mp hty
+      subst he
+      exact hx
+    · cases h
+
+theorem ReflectValue.safe_singleton {S : List SortSlot} {x : ReflectValue} (hx : ReflectValue.Safe S x) :
+    ∀ y ∈ [x], ReflectValue.Safe S y := by
+  intro y hy
+  simp only [List.mem_singleton] at hy
+  subst hy
+  exact hx
+
+theorem ReflectValue.safe_cons {S : List SortSlot} {x : ReflectValue} {xs : List ReflectValue}
+    (hx : ReflectValue.Safe S x) (hxs : ∀ y ∈ xs, ReflectValue.Safe S y) : ∀ y ∈ x :: xs, ReflectValue.Safe S y := by
+  intro y hy
+  rcases List.mem_cons.mp hy with rfl | hy
+  · exact hx
+  · exact hxs y hy
+
+/-- 式の値の生成（`Expr.reflectValue?`・`Exprs.reflectValues?`・`Exprs.reflectValuesPlanned?`）は、環境の局所の組が
+`Safe` なら `Safe` な値を作る。引数の扱いの列は、定数が `Safe` な列（`ReflectArgPlan.Safe`）に限る。 -/
+theorem reflectValue?_safe_all {S : List SortSlot} {E : ReflectTermEnv} (hE : E.Safe S) :
+    (∀ e : Expr, ∀ v, e.reflectValue? E = some v → ReflectValue.Safe S v) ∧
+    (∀ es : Exprs, ∀ vs, es.reflectValues? E = some vs → ∀ v ∈ vs, ReflectValue.Safe S v) ∧
+    (∀ (plans : List ReflectArgPlan) (es : Exprs), ReflectArgPlan.Safe S plans → ∀ vs,
+      es.reflectValuesPlanned? E plans = some vs → ∀ v ∈ vs, ReflectValue.Safe S v) := by
+  apply Expr.reflectValue?.mutual_induct
+  case case1 =>
+    intro i v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨⟨t, a⟩, hl, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only at h
+    split at h
+    · cases h; exact hE _ (List.mem_iff_getElem?.mpr ⟨i, hl⟩)
+    · cases h
+  case case2 =>
+    intro l k hk v h
+    simp only [Expr.reflectValue?, hk] at h
+    cases h; exact ⟨trivial, rfl⟩
+  case case3 =>
+    intro l hk v h
+    simp only [Expr.reflectValue?, hk] at h
+    obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨t, _, hc⟩ := Option.bind_eq_some_iff.mp hc
+    exact reflectConst_safe (fun _ => rfl) hc
+  -- 整数の定数の符号の反転
+  case case4 | case5 | case6 | case7 =>
+    intro n v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨k, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact ⟨trivial, rfl⟩
+  case case8 | case9 =>
+    intro x v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨t, _, hc⟩ := Option.bind_eq_some_iff.mp hc
+    exact reflectConst_safe (fun _ => rfl) hc
+  case case10 =>
+    intro n k v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨t, _, hc⟩ := Option.bind_eq_some_iff.mp hc
+    exact reflectConst_safe (fun _ => rfl) hc
+  case case11 =>
+    intro v h
+    simp only [Expr.reflectValue?] at h
+    cases h; exact ⟨trivial, rfl⟩
+  case case12 =>
+    intro e ih v h
+    simp only [Expr.reflectValue?] at h
+    exact ih v h
+  case case13 =>
+    intro t body ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    rw [Option.ite_none_right_eq_some] at h
+    obtain ⟨_, h⟩ := h
+    cases h; exact ih _ hx
+  -- 整数の演算: 型が整数でなければ値は無い
+  case case14 | case17 | case19 | case21 | case25 | case29 =>
+    intros
+    simp_all [Expr.reflectValue?]
+  case case15 =>
+    intro t e hc k hk v h
+    simp only [Expr.reflectValue?, hc, hk] at h
+    cases h; exact ⟨trivial, rfl⟩
+  case case16 =>
+    intro t e hc hk ih v h
+    simp only [Expr.reflectValue?, hc, hk] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hi := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ih x hx) ha
+    exact ⟨hi.1, hi.2, rfl⟩
+  case case18 =>
+    intro t l r hc ihl ihr v h
+    simp only [Expr.reflectValue?, hc] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hi := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihl x hx) ha
+    have hj := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihr y hy) hb
+    exact ⟨⟨hi.1, hj.1⟩, hi.2, hj.2, rfl⟩
+  case case20 =>
+    intro t l r hc ihl ihr v h
+    simp only [Expr.reflectValue?, hc] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hi := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihl x hx) ha
+    have hj := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihr y hy) hb
+    exact ⟨⟨hi.1, hj.1⟩, hi.2, ⟨hj.2, rfl⟩, rfl⟩
+  case case22 =>
+    intro t l r hc k hk ihr v h
+    simp only [Expr.reflectValue?, hc, hk] at h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hj := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihr y hy) hb
+    exact ⟨hj.1, hj.2, rfl⟩
+  case case23 =>
+    intro t l r hc k hk hl ihl v h
+    simp only [Expr.reflectValue?, hc, hk, hl] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hi := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihl x hx) ha
+    exact ⟨hi.1, hi.2, rfl⟩
+  case case24 =>
+    intro t l r hc hr hl v h
+    simp [Expr.reflectValue?, hc, hr, hl] at h
+  case case26 | case30 =>
+    intro t l r hc k hk hk0 v h
+    simp [Expr.reflectValue?, hc, hk, hk0] at h
+  case case27 | case31 =>
+    intro t l r hc k hk hk0 ihl v h
+    simp only [Expr.reflectValue?, hc, hk, hk0] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+    have hi := reflectIntOf_safe (fun _ _ => rfl) (fun _ => rfl) (ihl x hx) ha
+    exact ⟨⟨Term.tvarArgsIn_fixed [.integer, .integer] _, hi.1, trivial, trivial⟩, rfl⟩
+  case case28 | case32 =>
+    intro t l r hc hr v h
+    simp [Expr.reflectValue?, hc, hr] at h
+  -- 呼出し
+  case case33 =>
+    intro b ts es rs labels positions args ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.primCall?_safe (ih (reflectArgPlans_safe S _ _ _) xs hxs) h
+  case case34 =>
+    intro f ts effs ranges labels positions args ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.funCall?_safe (ih xs hxs) h
+  case case35 =>
+    intro l f ts effs ranges ihl v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.funCall?_safe (ReflectValue.safe_singleton (ihl x hx)) h
+  case case36 =>
+    intro l b ts effs ranges ihl v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.primCall?_safe (ReflectValue.safe_singleton (ihl x hx)) h
+  case case37 =>
+    intro l f ts effs ranges labels positions args ihl ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.funCall?_safe (ReflectValue.safe_cons (ihl x hx) (ih xs hxs)) h
+  case case38 =>
+    intro l b ts es rs labels positions args ihl ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.primCall?_safe
+      (ReflectValue.safe_cons (ihl x hx) (ih (reflectArgPlans_safe S _ _ _) xs hxs)) h
+  case case39 =>
+    intro l c ts args ihl ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.con?_safe (ReflectValue.safe_cons (ihl x hx) (ih xs hxs)) h
+  case case40 =>
+    intro l c ts names params ihl v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.con?_safe (ReflectValue.safe_singleton (ihl x hx)) h
+  case case41 =>
+    intro c ts v h
+    simp only [Expr.reflectValue?] at h
+    exact ReflectTermEnv.con?_safe (xs := []) (by simp) h
+  case case42 =>
+    intro c ts args ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.con?_safe (ih xs hxs) h
+  case case43 =>
+    intro c ts positions args ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨d, n, fields⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ordered, ho, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.con?_safe (fun y hy => ih xs hxs y (reflectArgsInOrder_mem ho y hy)) h
+  case case44 =>
+    intro a es ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h; exact ⟨ReflectValue.typeArgsSafeSlots_of_safe xs (ih xs hxs), rfl⟩
+    · cases h
+  case case45 =>
+    intro c ts n positions base args ihb ih v h
+    simp only [Expr.reflectValue?] at h
+    obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, h⟩ := Option.bind_eq_some_iff.mp h
+    exact ReflectTermEnv.recordUpdate?_safe (ihb b hb) (ih xs hxs) h
+  case case46 =>
+    intro t
+    intros
+    rename_i h
+    rw [Expr.reflectValue?.eq_def] at h
+    split at h <;> first | (exfalso; solve_by_elim) | simp at h
+  case case47 =>
+    intro vs h
+    simp only [Exprs.reflectValues?, Option.some.injEq] at h
+    subst h; simp
+  case case48 =>
+    intro e es ih ihs vs h
+    simp only [Exprs.reflectValues?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact ReflectValue.safe_cons (ih x hx) (ihs xs hxs)
+  case case49 =>
+    intro plans _ vs h
+    simp only [Exprs.reflectValuesPlanned?, Option.some.injEq] at h
+    subst h; simp
+  case case50 =>
+    intro plans e es ih ihs hp vs h
+    simp only [Exprs.reflectValuesPlanned?] at h
+    obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨xs, hxs, rfl⟩ := Option.map_eq_some_iff.mp h
+    refine ReflectValue.safe_cons ?_ (ihs hp.tail xs hxs)
+    cases hh : ReflectArgPlan.headOf plans with
+    | fixed t a => rw [hh] at hx; cases hx; exact hp.headOf hh
+    | translate => rw [hh] at hx; exact ih x hx
+
+theorem Expr.reflectValue?_safe {S : List SortSlot} {E : ReflectTermEnv} (hE : E.Safe S) {e : Expr} {v : ReflectValue}
+    (h : e.reflectValue? E = some v) : ReflectValue.Safe S v :=
+  (reflectValue?_safe_all hE).1 e v h
+
+theorem Exprs.reflectValues?_safe {S : List SortSlot} {E : ReflectTermEnv} (hE : E.Safe S) {es : Exprs}
+    {vs : List ReflectValue} (h : es.reflectValues? E = some vs) : ∀ v ∈ vs, ReflectValue.Safe S v :=
+  (reflectValue?_safe_all hE).2.1 es vs h
+
+theorem Exprs.reflectValuesPlanned?_safe {S : List SortSlot} {E : ReflectTermEnv} (hE : E.Safe S)
+    {plans : List ReflectArgPlan} (hp : ReflectArgPlan.Safe S plans) {es : Exprs} {vs : List ReflectValue}
+    (h : es.reflectValuesPlanned? E plans = some vs) : ∀ v ∈ vs, ReflectValue.Safe S v :=
+  (reflectValue?_safe_all hE).2.2 plans es hp vs h
+
+/-- 観測のある項への写し（`Expr.reflectTerm?`）の項と型は `Safe` である。 -/
+theorem Expr.reflectTerm?_safe {S : List SortSlot} {E : ReflectTermEnv} (hE : E.Safe S) {e : Expr} {t : Term}
+    {a : ErasedTy} (h : e.reflectTerm? E = some (t, a)) : ReflectValue.Safe S (some t, a) := by
+  unfold Expr.reflectTerm? at h
+  obtain ⟨x, hx, h⟩ := Option.bind_eq_some_iff.mp h
+  exact (Expr.reflectValue?_safe hE hx).observed h
+
 
 end Surface
 

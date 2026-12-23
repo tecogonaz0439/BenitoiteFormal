@@ -732,5 +732,197 @@ private def keepArgDefs : List (String × Def) := [("size", sizeD), ("keepArg", 
   | .error (.typing e) => e == CheckAccept.reflectDeclarationsError
   | _ => false)
 
+/-! ## 型変数の値を篩の型の結果へ入れる例の型付け
+
+`keepT<A>(x: A) -> A{v | size<A>(v) = size<A>(x)}` の `return x` では、署名の形成（`kindTy`）と注釈の検査
+（`annotation`）は通る。本体の案内は `B_Last`・`E_ReturnTail` の下に、局所の `x`（型 `A`）を篩の型へ入れる `E_Refine` を
+置き、その基の型は `A`（`.tvar 0`）である。`E_Refine` の検査は基の型の固定の sort（`Ty.sort?`）を求め、`.tvar 0` では
+`none` なので通らない。対照の `keepR<A>(x: A{v | 0 <= size<A>(v)}) -> A{v | 0 <= size<A>(v)}` の `return x` は、引数が
+既に同じ篩を持ち、案内に `E_Refine` が無く、型付け、宣言の検査、表の検査（照合の前と後）、実入口に通る。 -/
+
+/-- 案内の木の形（規則と、型と述語の欄）。 -/
+private inductive GuideShape where
+  | other
+  | node (rule : Check.Rule) (tys : List Ty) (preds : List Pred) (children : List GuideShape)
+private def guideShape : Nat → Guide → GuideShape
+  | 0, _ => .other
+  | _, .unknown => .other
+  | _, .failure _ => .other
+  | k + 1, .node r h cs => .node r h.types h.predicates (cs.map (guideShape k))
+private def guideShapeOf (defs : List (String × Def)) (f : FunName) : Option GuideShape :=
+  ((source defs).reflectGuideFor? (input defs) f).map (guideShape 4)
+/-- 準備した後の定義の署名の形成と注釈の検査。 -/
+private def signatureOk (defs : List (String × Def)) (f : FunName) : Bool :=
+  let ready := CheckPreparation.prepare (input defs) (source defs)
+  match ready.program.defs f with
+  | some d =>
+    let q := CheckDeclarations.definitionInput ready.input d
+    CheckFormation.kindTy q.formation q.D.core (TypeCtx.kinds d.tparams) (.dependentFn d.toFunDecl.tel) .value &&
+      Check.annotation q d.tparams [] [0] (.dependentFn d.toFunDecl.tel)
+  | none => false
+
+#guard reflect_entry% "keepT signature" (signatureOk keepTDefs "keepT")
+#guard reflect_entry% "keepT refine guide" (match guideShapeOf keepTDefs "keepT" with
+  | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Refine [.tvar 0] [p] [.node .E_Local _ _ _]]]) =>
+    (Ty.tvar 0).sort?.isNone && predEq p (.eq (sizeE (.var 0)) (sizeE (.var 1)))
+  | _ => false)
+#guard reflect_entry% "keepT body rejected" (match CheckTables.checkProgram (input keepTDefs) (source keepTDefs) with
+  | .error e => e.path == [0, 1, 1]
+  | .ok _ => false)
+
+private def keepRTy : Ty := .refined (.tvar 0) (.le (.integer 0) (sizeE (.var 0)))
+private def keepRD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [keepRTy], ret := keepRTy,
+    eff := Eff.empty, reflect := some {}, body := ret keepRTy (.local 0) }
+private def keepRDefs : List (String × Def) := [("size", sizeD), ("keepR", keepRD)]
+#guard reflect_entry% "keepR accepted" (typed keepRDefs && signatureOk keepRDefs "keepR" && entryOk keepRDefs &&
+  tableBefore keepRDefs && (source keepRDefs).reflectTableOk (input keepRDefs) && accepted keepRDefs)
+#guard reflect_entry% "keepR guide" (match guideShapeOf keepRDefs "keepR" with
+  | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Local _ _ _]]) => true
+  | _ => false)
+
+/-! ## 多相の宣言の段ごとの結果
+
+段は、型付け（`typed`）、宣言の検査と網羅（`entryOk`）、表の行の生成、照合を足す前の表の検査（`tableBefore`）、表の
+検査（`reflectTableOk`）、実入口（`accepted`）の順である。
+
+- `nested<A>(x: A) -> Integer{v | v = size<A>(idT<A>(x))}` の `return size<A>(idT<A>(x))` と、
+  `swapped<A, B>(x: A, y: B) -> Integer{v | v = choose<B, A>(y, x)}` の `return choose<B, A>(y, x)` は、型付けだけが
+  通らない（結果の篩の証明に要る `@reflect` の関数の展開は、今の型付けが読む論理の表に無い）。宣言の検査、行の生成、
+  照合の前と後の表の検査は通る。結果を篩の無い `Integer` にした同じ本体は、全ての段に通る。
+- 結果の篩の内側の実引数を Boolean にした `nested`、実引数を入れ替えた `swapped` は、照合を足す前の表の検査に通り、
+  照合で断られる。
+- `hasBox<A>(xs: List[Box[A]]) -> Integer` の `match` は、実際の型付けの案内で全ての段に通り、節の判定は `resultData` が
+  `Box<tvar 0>` の `listAt` の構成子の判定である。 -/
+
+private def predsEq (ps qs : List Pred) : Bool :=
+  ps.length == qs.length && (ps.zip qs).all fun (p, q) => predEq p q
+private def clausesEq (cs : List LogicClause) (ds : List LogicClause) : Bool :=
+  cs.length == ds.length && (cs.zip ds).all fun (c, d) => predEq c.guard d.guard && termEq c.result d.result
+private def stages (defs : List (String × Def)) (f : FunName) : List Bool :=
+  [typed defs, entryOk defs, (rowOf defs f).isSome, tableBefore defs, (source defs).reflectTableOk (input defs), accepted defs]
+
+private def idTE (t : Term) : Term := .app (.defined "idT") idSigE [some t]
+private def nestedBody : Expr := .call (.funName "size" [.tvar 0] []) [some "x"] [0]
+  (one (.call (.funName "idT" [.tvar 0] []) [some "x"] [0] (one (.local 0))))
+private def nestedWith (r : Ty) : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := r,
+    eff := Eff.empty, reflect := some {}, body := ret r nestedBody }
+private def nestedDefsWith (r : Ty) : List (String × Def) := [("idT", polyIdT), ("size", sizeD), ("nested", nestedWith r)]
+private def nestedRet (t : Term) : Ty := .refined int (.eq (.var 0) (sizeE (idTE t)))
+
+#guard reflect_entry% "nested stages" (stages (nestedDefsWith (nestedRet (.var 1))) "nested" ==
+  [false, true, true, true, true, false])
+#guard reflect_entry% "nested row" (match rowOf (nestedDefsWith (nestedRet (.var 1))) "nested" with
+  | some r => r.argTable == [.tvar 0] && predEq r.resultRefinement (.eq (.var 0) (sizeE (idTE (.var 1)))) &&
+      clausesEq r.clauses [⟨.truth, sizeE (idTE (.var 0))⟩] && r.declTVarArgsSafe?
+  | none => false)
+#guard reflect_entry% "nested negative" (stages (nestedDefsWith (nestedRet (.boolean true))) "nested" ==
+  [false, true, true, true, false, false])
+#guard reflect_entry% "nested plain" (stages (nestedDefsWith int) "nested" == [true, true, true, true, true, true])
+-- 対照: 単相の `mono(x: Integer) -> Integer{v | v = sizeI(x)}` の `return sizeI(x)` も、型付けだけが通らない。
+private def sizeSigI : SymbolSig :=
+  { arguments := [.fixed .integer], result := .fixed .integer, resultData := none, typeArgs := [] }
+private def monoRet : Ty := .refined int (.eq (.var 0) (.app (.defined "sizeI") sizeSigI [some (.var 1)]))
+private def monoDefs : List (String × Def) :=
+  [("sizeI", rdecl "x" int int (ret int (lit 0))),
+   ("mono", rdecl "x" int monoRet (ret monoRet (.call (.funName "sizeI" [] []) [some "x"] [0] (one (.local 0)))))]
+#guard reflect_entry% "mono stages" (stages monoDefs "mono" == [false, true, true, true, true, false])
+
+private def chooseD : Def :=
+  { tparams := [TypeCtx.valueParam, TypeCtx.valueParam], neffs := 0, names := ["x", "y"], params := [.tvar 0, .tvar 1],
+    ret := int, eff := Eff.empty, reflect := some {}, body := ret int (lit 0) }
+private def chooseSigBA : SymbolSig :=
+  { arguments := [.tvar 1, .tvar 0], result := .fixed .integer, resultData := none, typeArgs := [.tvar 1, .tvar 0] }
+private def chooseBA (a b : Term) : Term := .app (.defined "choose") chooseSigBA [some a, some b]
+private def swappedBody : Expr := .call (.funName "choose" [.tvar 1, .tvar 0] []) [some "x", some "y"] [0, 1]
+  (.cons (.local 0) (one (.local 1)))
+private def swappedWith (r : Ty) : Def :=
+  { tparams := [TypeCtx.valueParam, TypeCtx.valueParam], neffs := 0, names := ["x", "y"], params := [.tvar 0, .tvar 1],
+    ret := r, eff := Eff.empty, reflect := some {}, body := ret r swappedBody }
+private def swappedDefsWith (r : Ty) : List (String × Def) := [("choose", chooseD), ("swapped", swappedWith r)]
+private def swappedRet (a b : Term) : Ty := .refined int (.eq (.var 0) (chooseBA a b))
+
+-- 引数の表は `[B, A]`（`y` が 0、`x` が 1）。結果の篩では結果自身が 0 なので `y` が 1、`x` が 2 である。
+#guard reflect_entry% "swapped stages" (stages (swappedDefsWith (swappedRet (.var 1) (.var 2))) "swapped" ==
+  [false, true, true, true, true, false])
+#guard reflect_entry% "swapped row" (match rowOf (swappedDefsWith (swappedRet (.var 1) (.var 2))) "swapped" with
+  | some r => r.argTable == [.tvar 1, .tvar 0] && predEq r.resultRefinement (.eq (.var 0) (chooseBA (.var 1) (.var 2))) &&
+      clausesEq r.clauses [⟨.truth, chooseBA (.var 0) (.var 1)⟩] && r.declTVarArgsSafe?
+  | none => false)
+#guard reflect_entry% "swapped negative" (stages (swappedDefsWith (swappedRet (.var 2) (.var 1))) "swapped" ==
+  [false, true, true, true, false, false])
+#guard reflect_entry% "swapped plain" (stages (swappedDefsWith int) "swapped" == [true, true, true, true, true, true])
+
+private def boxT : Ty := .data "Box" [.tvar 0]
+/-- `hasBox<A>(xs: List[Box[A]]) -> Integer` の `return match xs with case [Box(_), .._] => 1 case _ => 0 end match`。 -/
+private def hasBoxD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["xs"], params := [.list boxT], ret := int, eff := Eff.empty,
+    reflect := some {},
+    body := .last (.returnE int (.matchE int (.local 0)
+      (.cons [⟨.list [.con none "Box" [.wild]] (some .skip) [], []⟩] none (.last (lit 1))
+        (.cons [⟨.wild, []⟩] none (.last (lit 0)) .nil)))) }
+private def hasBoxDefs : List (String × Def) := [("hasBox", hasBoxD)]
+#guard reflect_entry% "hasBox stages" (stages hasBoxDefs "hasBox" == [true, true, true, true, true, true])
+#guard reflect_entry% "hasBox clause" (match clausesOf hasBoxDefs "hasBox" with
+  | some [⟨.and (.le (.integer 1) (.measure .listLength (.var 0)))
+        (.constructorIs (.app (.builtin .listAt) sig [some (.var 0), some (.integer 0)]) "Box"), .integer 1⟩, ⟨_, .integer 0⟩] =>
+    sig == listAtSig .data (some ("Box", .cons (.tvar 0) .nil))
+  | _ => false)
+-- 照合する値の案内の型は、元の引数の型に関係の篩を足した型で、sort の位置は元の型と同じである。
+#guard reflect_entry% "hasBox scrutinee" (match guideShapeOf hasBoxDefs "hasBox" with
+  | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Match [t] _ _]]) =>
+    (match t.core with | .list (.data "Box" [.tvar 0]) => true | _ => false) &&
+      t.reflectSlot == (Ty.list boxT).reflectSlot
+  | _ => false)
+
+/-! ## 評価の guard と同じ成分の呼出し（自己再帰の引数の篩）
+
+`g<A>(x: A, n: Integer{v | 0 <= v and 0 <= g<A>(x, v)}) -> Integer`（`return 0`）。`g` は自身と同じ成分で、引数の篩は
+二つの連言の項のまま残り、評価の guard は前の項 `0 <= v` だけである。後の項の `g` の実引数 `x` を Boolean にした負例では、
+評価の guard の照合は真のまま、行の照合と表の検査が断る（照合を足す前の表の検査には通る）。 -/
+
+private def gSig : SymbolSig :=
+  { arguments := [.tvar 0, .fixed .integer], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }
+private def gApp (a b : Term) : Term := .app (.defined "g") gSig [some a, some b]
+private def gWith (t : Term) : List (String × Def) :=
+  [("g", { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x", "n"],
+           params := [.tvar 0, .refined int (.and (.le (.integer 0) (.var 0)) (.le (.integer 0) (gApp t (.var 0))))],
+           ret := int, eff := Eff.empty, reflect := some {}, body := ret int (lit 0) })]
+
+#guard reflect_entry% "evalGuard same component" ((source (gWith (.var 1))).reflectSameComponent
+  (.ofInput (input (gWith (.var 1)))) "g" "g")
+#guard reflect_entry% "evalGuard stages" (stages (gWith (.var 1)) "g" == [true, true, true, true, true, true])
+#guard reflect_entry% "evalGuard row" (match rowOf (gWith (.var 1)) "g" with
+  | some r => r.argTable == [.fixed .integer, .tvar 0] &&
+      predsEq r.argumentRefinements [.truth, .and (.le (.integer 0) (.var 0)) (.le (.integer 0) (gApp (.var 1) (.var 0)))] &&
+      predEq r.evalGuard (.le (.integer 0) (.var 0)) && r.declTVarArgsSafe?
+  | none => false)
+#guard reflect_entry% "evalGuard negative" (stages (gWith (.boolean true)) "g" == [true, true, true, true, false, false] &&
+  match rowOf (gWith (.boolean true)) "g" with
+  | some r => r.evalGuard.tvarArgsSafe? r.argTable && !r.declTVarArgsSafe?
+  | none => false)
+
+/-! ## 途中の引数の篩のずらし
+
+`mid<A, B>(x: A, n: Integer{v | size<A>(x) <= v}, y: B) -> Integer`（`return 0`）。引数の表は `[B, Integer, A]` で、全ての
+引数の範囲へ写した中央の篩は `size<A>(.var 2) <= .var 1` である。`size<B>(x)` にした負例は照合で断られる。 -/
+
+private def sizeSigB : SymbolSig :=
+  { arguments := [.tvar 1], result := .fixed .integer, resultData := none, typeArgs := [.tvar 1] }
+private def midD (t : Term) : Def :=
+  { tparams := [TypeCtx.valueParam, TypeCtx.valueParam], neffs := 0, names := ["x", "n", "y"],
+    params := [.tvar 0, .refined int (.le t (.var 0)), .tvar 1], ret := int,
+    eff := Eff.empty, reflect := some {}, body := ret int (lit 0) }
+private def midWith (t : Term) : List (String × Def) := [("size", sizeD), ("mid", midD t)]
+
+#guard reflect_entry% "mid row" (stages (midWith (sizeE (.var 1))) "mid" == [true, true, true, true, true, true] &&
+  match rowOf (midWith (sizeE (.var 1))) "mid" with
+  | some r => r.argTable == [.tvar 1, .fixed .integer, .tvar 0] &&
+      predsEq r.argumentRefinements [.truth, .le (sizeE (.var 2)) (.var 1), .truth] && r.declTVarArgsSafe?
+  | none => false)
+#guard reflect_entry% "mid negative" (stages (midWith (.app (.defined "size") sizeSigB [some (.var 1)])) "mid" ==
+  [true, true, true, true, false, false])
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples

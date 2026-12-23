@@ -147,7 +147,8 @@ def LogicDef.instResultRefinement (c : Nat) (ts : List ErasedTy) (r : LogicDef) 
 /-- 具体化した行の measure。 -/
 def LogicDef.instMeasure (c : Nat) (ts : List ErasedTy) (r : LogicDef) : MeasureKind := r.measure.substTypeAt c ts
 
-/-- 具体化した行の停止の義務の項。 -/
+/-- 具体化した行の停止の義務の項（義務の項の具体化）。各義務の型引数 `typeArgs` は具体化せず、呼出しの位置の文脈の型の
+まま残す（`MetricObligation.substTermsAt`）。 -/
 def LogicDef.instObligations (c : Nat) (ts : List ErasedTy) (r : LogicDef) : List MetricObligation :=
   r.obligations.map (MetricObligation.substTermsAt c ts)
 

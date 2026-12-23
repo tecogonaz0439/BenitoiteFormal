@@ -226,4 +226,41 @@ example : (Term.substTypeAt 0 [intE] (size (idT (.var 0)))).TypeArgsSafe
 #guard (Term.substTypeAt 0 [.tvar 1] (size (idT (.var 0)))).tvarArgsSafe?
   ([SortSlot.tvar 0].map (SortSlot.substTypeAt 0 [.tvar 1])) == true
 
+/-! ## 値の置換の例
+
+`size<T>(x)` の `x`（番号 0）を `idT<T>(y)`（`y` も番号 0）に置き換える置換は sort を保ち、像は条件を満たすので、
+`Term.typeArgsSafe_bind` を当てられる。`x` を `idT<T>(true)` に置き換える置換も、像の外側は結果が型変数 0 の適用で
+型変数 0 の位置に合う（sort を保つ）が、像の内側の Boolean が型変数の位置にあるので、像の条件は成り立たず、置換した項も
+条件を満たさない。像の条件は sort を保つことから出ない。 -/
+
+private def nuGood : ObservationEnv := fun i => if i = 0 then some (idT (.var 0)) else none
+private def nuBad : ObservationEnv := fun i => if i = 0 then some bad else none
+
+private theorem nu_preserving {u : Term} (hu : u.slotIn? [.tvar 0] (.tvar 0) = true) :
+    ObservationEnv.SortPreserving (fun i => if i = 0 then some u else none) [.tvar 0] [.tvar 0] := by
+  intro i σ h _
+  cases i with
+  | zero =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+    subst h
+    exact ⟨u, rfl, (Term.slotIn?_iff _ _ _).mp hu⟩
+  | succ i => simp at h
+
+private theorem nuGood_img : ∀ i u, nuGood i = some u → u.TypeArgsSafe [.tvar 0] := by
+  intro i u h
+  cases i with
+  | zero =>
+    simp [nuGood] at h
+    subst h
+    exact safe rfl
+  | succ i => simp [nuGood] at h
+
+example : ∀ u, termBind? nuGood (size (.var 0)) = some u → u.TypeArgsSafe [.tvar 0] :=
+  Term.typeArgsSafe_bind (nu_preserving rfl) nuGood_img (size (.var 0)) (safe rfl)
+#guard (termBind? nuGood (size (.var 0))).map (Term.tvarArgsSafe? [.tvar 0]) == some true
+-- 負: sort は保つ（`nu_preserving`）が、像の条件が成り立たず、置換した項も条件を満たさない。
+example : ObservationEnv.SortPreserving nuBad [.tvar 0] [.tvar 0] := nu_preserving rfl
+example : ¬ ∀ i u, nuBad i = some u → u.TypeArgsSafe [.tvar 0] := fun h => not_safe rfl (h 0 bad rfl)
+#guard (termBind? nuBad (size (.var 0))).map (Term.tvarArgsSafe? [.tvar 0]) == some false
+
 end Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafeExamples
