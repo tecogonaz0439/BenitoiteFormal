@@ -449,4 +449,46 @@ theorem Arms.bindSlots_of_altsTy {q : Check.Input} {B : ReflectBodyEnv} {sr : Ty
   ⟨fun _ _ hr => reflectAlternatives?_bindSlots hD hq hs alts hδ hr,
     fun _ hr => reflectAltSelections?_bindSlots hD hq hs hδ hr⟩
 
+
+/-! ## 判定の関数の分岐の排他性
+
+本体の写しが呼出しを判定の関数として写すのは、`testerOf` が構成子を返し、`@reflect` の関数の宣言の型が無いときである。
+`testerOf` は通常の定義と欄の参照の無い名前だけで判定の関数の表を引くので、その名前は断片の判定の環境で `@reflect` の
+関数でも欄の参照でもない。断片の判定の環境で判定の関数であることは、判定の関数の表が指す構成子の宣言があることと
+同じで、`testerOf` からは導けない。 -/
+
+theorem Program.reflectBodyEnv_testerOf {formation : CheckFormation.Input} {p : Program} {U : ReflectUniverse}
+    {f g : FunName} {c : ConName} (h : (p.reflectBodyEnv formation U f).testerOf g = some c) :
+    p.defs g = none ∧ p.accessors g = none ∧ p.testers g = some c := by
+  simp only [Program.reflectBodyEnv] at h
+  cases hd : p.defs g with
+  | some _ => simp [hd] at h
+  | none =>
+    cases ha : p.accessors g with
+    | some _ => simp [hd, ha] at h
+    | none =>
+      simp only [hd, ha] at h
+      exact ⟨rfl, rfl, h⟩
+
+theorem Program.reflectFunKind_of_testerOf {formation : CheckFormation.Input} {p : Program} {U : ReflectUniverse}
+    {f g : FunName} {c : ConName} (h : (p.reflectBodyEnv formation U f).testerOf g = some c) :
+    p.reflectFunKind g = (p.cons c).map fun _ => .tester := by
+  obtain ⟨hd, ha, ht⟩ := Program.reflectBodyEnv_testerOf h
+  simp only [Program.reflectFunKind, Program.lookupFun, hd, ha, ht]
+
+/-- `testerOf` が構成子 `c` を返す名前は、断片の判定の環境で `@reflect` の関数でも欄の参照でもなく、判定の関数である
+ことは `c` の構成子の宣言があることと同じである（幅を広げる変換の名前の列 `w` によらない）。 -/
+theorem ReflectEnv.ofProgram_of_testerOf {formation : CheckFormation.Input} {p : Program} {U : ReflectUniverse}
+    {f g : FunName} {c : ConName} (w : List FunName) (h : (p.reflectBodyEnv formation U f).testerOf g = some c) :
+    (ReflectEnv.ofProgram p w).reflect g = false ∧ (ReflectEnv.ofProgram p w).accessor g = false ∧
+      ((ReflectEnv.ofProgram p w).tester g = true ↔ (p.cons c).isSome = true) := by
+  have hk := Program.reflectFunKind_of_testerOf h
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [ReflectEnv.ofProgram, Program.isReflectFun, hk]
+    cases p.cons c <;> simp
+  · simp only [ReflectEnv.ofProgram, Program.isReflectAccessor, hk]
+    cases p.cons c <;> simp
+  · simp only [ReflectEnv.ofProgram, Program.isReflectTester, hk]
+    cases p.cons c <;> simp
+
 end Benitoite.Release.Refinement.Surface
