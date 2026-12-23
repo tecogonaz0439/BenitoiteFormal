@@ -6,18 +6,22 @@ Verifies:
    the failure-directory check (`checkBatch2Failure`, including the two `NoFail` negative
    mutations) and `batch2Character` definition counts.
 2. Staged `batch3/{k3, k4, m1, t3}-exchange-results.json` (when staged reports are enabled).
-3. Routing (`checkRepoRelativeRouting`) across all 1,960 `named-programs` inputs against
+3. Routing (`checkRepoRelativeRouting`) across all `named-programs` inputs against
    `routing-manifest.json`, `discoverGolden` on `processor/crates/benitoite-cli/testdata`,
    and `random-0..999.bnt`.
-4. `checkCoverageExports` on `named-`, `named-all-`, and `future-` corpora.
-5. `checkWidth` on `desugar/width-smoke` (3 inputs, 30 definitions, all six tools).
+4. `checkCoverageExports` on `named-`, `named-all-`, and `future-` corpora (each manifest entry
+   at the current coverage version, with distinct boundary names as many as its boundary cases).
+5. `checkWidth` on `desugar/width-smoke` (the manifest's inputs and definition counts, the
+   current exchange versions, all six tools).
 6. The full program inventory check against `exchange-manifest.json`, P1 outside
    classification, staged `p1-scope` (including `scoped-hashes.json`), staged program reports
    (`program-desugar`, `program-builtins`, `program-coverage`, `surface-all` counts via
    `checkProgramSurfaceCounts` & standard body checks), `checkSpecialRejections`
    (3 mutations), and `checkProgramRejections` (6 hole/pipe mutations).
-7. Independent `named-corpus.json` `coverageDiff` (10 cases), `checkExtensiblePackage`
-   (5 `coverageView` omission mutations), `checkNamedRejections` (6 named call mutations),
+7. Independent `named-corpus.json` `coverageDiff` (as many cases as the manifest's `named-`
+   coverage export, which `namedCoverageCases` must equal), `checkExtensiblePackage` (the
+   catalog's extensible standard types by qualified name, and 5 `coverageView` omission
+   mutations), `checkNamedRejections` (6 named call mutations),
    and staged `allCoverageReport` / `futureCoverageReport`.
 8. Full `formal-surface-expectations.json` validation against every `named-programs`
    excluded and P1-outside input plus canonical `expectedDiffSha256`.
@@ -291,6 +295,162 @@ private def checkRepoRelativeRouting (name : String) (excl : Array Json) : Excep
       if dirStr != expected then
         throw s!"{name}: NoMainFile dir '{dirStr}' != repository-relative '{expected}'"
 
+/-! ## Manifest and catalog consistency (pure, checked by the `#guard`s below) -/
+
+/-- Whether the names are pairwise distinct. -/
+def distinctNames (names : Array String) : Bool :=
+  (names.foldl (init := ({} : Std.HashSet String)) (·.insert ·)).size == names.size
+
+/-- One `coverageExports` entry of the manifest on its own: its version is the
+    current version of the independent coverage document, and its boundary
+    names are distinct and as many as its `boundaryCases`. Returns
+    `(boundaryCases, randomCases, boundaryNames)`. -/
+def coverageExportEntry (stem : String) (entry : Json) : Except String (Nat × Nat × Array String) := do
+  let ctx := s!"coverageExports.{stem}"
+  let ver ← reqNat entry "version" ctx
+  let covVer ← exchangeVersionForRole "coverage"
+  if ver != covVer then
+    throw s!"{ctx}: version {ver} != exchange coverage version {covVer}"
+  let bCases ← reqNat entry "boundaryCases" ctx
+  let rCases ← reqNat entry "randomCases" ctx
+  let bNames ← (← reqArr entry "boundaryNames" ctx).mapM (·.getStr?)
+  if !distinctNames bNames then
+    throw s!"{ctx}: duplicate boundary name"
+  if bNames.size != bCases then
+    throw s!"{ctx}: {bNames.size} boundary names != boundaryCases {bCases}"
+  return (bCases, rCases, bNames)
+
+/-- The manifest's `namedCoverageCases` is the case count of its `named-`
+    coverage export (boundary and random cases); the two must agree. -/
+def namedCoverageCaseCount (manifest : Json) : Except String Nat := do
+  let n ← reqNat manifest "namedCoverageCases" "manifest"
+  let entry ← reqField (← reqField manifest "coverageExports" "manifest") "named-" "manifest.coverageExports"
+  let (b, r, _) ← coverageExportEntry "named-" entry
+  if n != b + r then
+    throw s!"manifest namedCoverageCases {n} != coverageExports.named- boundaryCases + randomCases {b + r}"
+  return n
+
+/-- The versions the manifest's named corpus was made from
+    (`namedVersions`) are the current ones: corpus, table, and the
+    coverage document with program bindings (`coverage-program`).
+    Returns the coverage version. -/
+def namedVersionsCurrent (nv : Json) : Except String Nat := do
+  let cVer ← reqNat nv "corpus" "namedVersions"
+  let tVer ← reqNat nv "table" "namedVersions"
+  let covVer ← reqNat nv "coverage" "namedVersions"
+  if cVer != Benitoite.Exchange.Refined.corpusVersion then
+    throw s!"named-final: manifest namedVersions.corpus {cVer} != exchange corpus version {Benitoite.Exchange.Refined.corpusVersion}"
+  if tVer != Benitoite.Exchange.Refined.tableVersion then
+    throw s!"named-final: manifest namedVersions.table {tVer} != exchange table version {Benitoite.Exchange.Refined.tableVersion}"
+  let cpVer ← exchangeVersionForRole "coverage-program"
+  if covVer != cpVer then
+    throw s!"named-final: manifest namedVersions.coverage {covVer} != exchange coverage-program version {cpVer}"
+  return covVer
+
+/-- The documents of `width-smoke` are at the current versions: the corpus,
+    the two tables, and the coverage document with program bindings (it is
+    read by `coverageProgramDiff`). -/
+def widthVersionsCurrent (cDoc bDoc sDoc covDoc : Json) : Except String Unit := do
+  let ver (doc : Json) := (doc.getObjValAs? Nat "version").toOption
+  if ver cDoc != some Benitoite.Exchange.Refined.corpusVersion then
+    throw s!"width-smoke: corpus version != {Benitoite.Exchange.Refined.corpusVersion}"
+  for (lbl, doc) in [("builtins", bDoc), ("stdlib", sDoc)] do
+    if ver doc != some Benitoite.Exchange.Refined.tableVersion then
+      throw s!"width-smoke/{lbl}: version != {Benitoite.Exchange.Refined.tableVersion}"
+  let cpVer ← exchangeVersionForRole "coverage-program"
+  if ver covDoc != some cpVer then
+    throw s!"width-smoke/coverage: version != {cpVer}"
+
+/-- The extensible standard data types a dependency's `match` must cover
+    with `case _ ->`, by qualified catalog name and whether each is a record. -/
+def expectedExtensibleStd : Array (String × Bool) := #[
+  ("Benitoite.IOErrorKind.IOErrorKind", false), ("Benitoite.NetworkErrorKind.NetworkErrorKind", false),
+  ("Benitoite.Json.ParseError", true), ("Benitoite.String.PatternErrorReason", false),
+  ("Benitoite.String.PatternError", true), ("Benitoite.Csv.ParseError", true),
+  ("Benitoite.Json.Codec.ConversionError", true)
+]
+
+/-- The extensible data types of the standard catalog (`data` entries with
+    `extensible: true`): every one in the package `stdlib`, their qualified
+    names distinct, and as a set exactly `expectedExtensibleStd` (qualified
+    name and record kind; the catalog's order does not matter). Returns
+    their qualified names in catalog order. -/
+def extensibleStdNames (catData : Array Json) : Except String (Array String) := do
+  let extStd := catData.filter fun d => (d.getObjValAs? Bool "extensible").toOption == some true
+  let mut got : Array (String × Bool) := #[]
+  for d in extStd do
+    let nm ← reqStr d "name" "catalog extensible data"
+    if (d.getObjValAs? String "package").toOption != some "stdlib" then
+      throw s!"extensible-package: {nm} package != stdlib"
+    got := got.push (nm, (d.getObjValAs? Bool "isRecord").toOption.getD false)
+  let names := got.map (·.1)
+  if !distinctNames names then
+    throw "extensible-package: duplicate extensible standard data name in catalog"
+  let lt (a b : String × Bool) : Bool := a.1 < b.1 || (a.1 == b.1 && !a.2 && b.2)
+  if got.qsort lt != expectedExtensibleStd.qsort lt then
+    throw "extensible-package: seven extensible standard failure types differ"
+  return names
+
+/-- A coverage view (a set of data names on both sides: the processor keeps
+    it ordered by binding number, the checker reads it as a predicate on
+    data names) holds exactly the distinct `expected` names, in any order
+    and without repeats. -/
+def coverageViewIs (what : String) (got expected : Array String) : Except String Unit := do
+  if !distinctNames expected then
+    throw s!"extensible-package: {what}: duplicate expected name"
+  if got.qsort (· < ·) != expected.qsort (· < ·) then
+    throw s!"extensible-package: {what} coverageView mismatch"
+
+private def isOk (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
+
+private def coverageEntryJson (ver bCases rCases : Nat) (names : List String) : Json :=
+  Json.mkObj [("version", toJson ver), ("boundaryCases", toJson bCases),
+    ("randomCases", toJson rCases), ("seedXor", toJson (0 : Nat)),
+    ("boundaryNames", toJson names)]
+
+-- The current shapes are accepted.
+#guard isOk (coverageExportEntry "named-" (coverageEntryJson 8 2 0 ["a", "b"]))
+#guard isOk (namedCoverageCaseCount (Json.mkObj [("namedCoverageCases", toJson (2 : Nat)),
+  ("coverageExports", Json.mkObj [("named-", coverageEntryJson 8 2 0 ["a", "b"])])]))
+#guard isOk (namedVersionsCurrent (Json.mkObj [("corpus", toJson (29 : Nat)), ("table", toJson (10 : Nat)), ("coverage", toJson (9 : Nat))]))
+#guard isOk (widthVersionsCurrent (Json.mkObj [("version", toJson (29 : Nat))]) (Json.mkObj [("version", toJson (10 : Nat))])
+  (Json.mkObj [("version", toJson (10 : Nat))]) (Json.mkObj [("version", toJson (9 : Nat))]))
+-- A coverage export at another version, with a repeated or a missing boundary name.
+#guard !isOk (coverageExportEntry "named-" (coverageEntryJson 9 2 0 ["a", "b"]))
+#guard !isOk (coverageExportEntry "named-" (coverageEntryJson 8 2 0 ["a", "a"]))
+#guard !isOk (coverageExportEntry "named-" (coverageEntryJson 8 3 0 ["a", "b"]))
+-- `namedCoverageCases` that differs from the `named-` export's cases.
+#guard !isOk (namedCoverageCaseCount (Json.mkObj [("namedCoverageCases", toJson (3 : Nat)),
+  ("coverageExports", Json.mkObj [("named-", coverageEntryJson 8 2 0 ["a", "b"])])]))
+-- Versions that are not the current ones.
+#guard !isOk (namedVersionsCurrent (Json.mkObj [("corpus", toJson (29 : Nat)), ("table", toJson (10 : Nat)), ("coverage", toJson (8 : Nat))]))
+#guard !isOk (namedVersionsCurrent (Json.mkObj [("corpus", toJson (29 : Nat)), ("table", toJson (9 : Nat)), ("coverage", toJson (9 : Nat))]))
+#guard !isOk (widthVersionsCurrent (Json.mkObj [("version", toJson (29 : Nat))]) (Json.mkObj [("version", toJson (9 : Nat))])
+  (Json.mkObj [("version", toJson (10 : Nat))]) (Json.mkObj [("version", toJson (9 : Nat))]))
+#guard !isOk (widthVersionsCurrent (Json.mkObj [("version", toJson (29 : Nat))]) (Json.mkObj [("version", toJson (10 : Nat))])
+  (Json.mkObj [("version", toJson (10 : Nat))]) (Json.mkObj [("version", toJson (8 : Nat))]))
+
+private def catalogEntry (name : String) (isRecord : Bool) (package : String := "stdlib") : Json :=
+  Json.mkObj [("name", toJson name), ("isRecord", toJson isRecord),
+    ("package", toJson package), ("extensible", toJson true)]
+
+private def currentCatalog : Array Json :=
+  (expectedExtensibleStd.map fun (n, r) => catalogEntry n r).push
+    (Json.mkObj [("name", toJson "Benitoite.Option.Option"), ("extensible", toJson false)])
+
+-- The seven types in another order, and a view in another order, are accepted.
+#guard isOk (extensibleStdNames currentCatalog.reverse)
+#guard isOk (coverageViewIs "view" (expectedExtensibleStd.map (·.1)).reverse (expectedExtensibleStd.map (·.1)))
+-- A type outside `stdlib`, a repeated name, a record kind changed, a type
+-- missing; a view with a repeat or a missing name.
+#guard !isOk (extensibleStdNames (currentCatalog.set! 2 (catalogEntry "Benitoite.Json.ParseError" true "package:Dep")))
+#guard !isOk (extensibleStdNames (currentCatalog.set! 5 (catalogEntry "Benitoite.Json.ParseError" true)))
+#guard !isOk (extensibleStdNames (currentCatalog.set! 4 (catalogEntry "Benitoite.String.PatternError" false)))
+#guard !isOk (extensibleStdNames (currentCatalog.eraseIdx! 3))
+#guard !isOk (coverageViewIs "view" ((expectedExtensibleStd.map (·.1)).set! 0 "Benitoite.Json.ParseError") (expectedExtensibleStd.map (·.1)))
+#guard !isOk (coverageViewIs "view" ((expectedExtensibleStd.map (·.1)).pop) (expectedExtensibleStd.map (·.1)))
+#guard !isOk (coverageViewIs "view" #["a", "a"] #["a", "a"])
+
 /-! ## 3. Independent coverage exports verification (`checkCoverageExports`) -/
 
 private def checkCoverageExports (coverageDir : System.FilePath) (manifest : Json) : IO Json := do
@@ -315,10 +475,9 @@ private def checkCoverageExports (coverageDir : System.FilePath) (manifest : Jso
       if canonical gotV != canonical expV then
         throw (IO.userError s!"{stem}coverage export: header {k} mismatch ({canonical gotV} != {canonical expV})")
     let prefixStr := (entry.getObjValAs? String "randomPrefix").toOption.getD "random/"
-    let randCases ← IO.ofExcept (reqNat entry "randomCases" s!"coverageExports.{stem}")
-    let bNames ← IO.ofExcept (reqArr entry "boundaryNames" s!"coverageExports.{stem}")
+    let (_, randCases, bNames) ← IO.ofExcept ((coverageExportEntry stem entry).mapError IO.userError)
     let mut expectedSet : Std.HashSet String := {}
-    for bn in bNames do expectedSet := expectedSet.insert (← IO.ofExcept bn.getStr?)
+    for bn in bNames do expectedSet := expectedSet.insert bn
     for seed in [:randCases] do expectedSet := expectedSet.insert s!"{prefixStr}{seed}"
     let actualSet ← seenRef.get
     if actualSet.size != expectedSet.size || actualSet.toArray.any (fun k => !expectedSet.contains k) then
@@ -339,13 +498,11 @@ private def checkWidth (binDir desugarDir workDir : System.FilePath) (manifest :
   let cDoc ← readFileStrict cP
   let bDoc ← readFileStrict bP
   let sDoc ← readFileStrict sP
-  if (cDoc.getObjValAs? Nat "version").toOption != some Benitoite.Exchange.Refined.corpusVersion then
-    throw (IO.userError s!"width-smoke: corpus version != {Benitoite.Exchange.Refined.corpusVersion}")
+  IO.ofExcept ((widthVersionsCurrent cDoc bDoc sDoc (← readFileStrict covP)).mapError IO.userError)
   let cTbl ← IO.ofExcept (reqField cDoc "standardTable" "width corpus")
   for (lbl, doc) in [("builtins", bDoc), ("stdlib", sDoc)] do
-    if (doc.getObjValAs? Nat "version").toOption != some 10 ||
-       canonical ((doc.getObjVal? "standardTable").toOption.getD Json.null) != canonical cTbl then
-      throw (IO.userError s!"width-smoke/{lbl}: version or standardTable mismatch")
+    if canonical ((doc.getObjVal? "standardTable").toOption.getD Json.null) != canonical cTbl then
+      throw (IO.userError s!"width-smoke/{lbl}: standardTable mismatch")
   let cInps ← IO.ofExcept (reqArr cDoc "inputs" "width corpus")
   let gotPairs := cInps.map fun i =>
     Json.arr #[Json.str ((i.getObjValAs? String "name").toOption.getD ""),
@@ -702,21 +859,11 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
       dataNames := dataNames.insert k0 k1
   let catalog ← readFileStrict (formalRoot / "Benitoite" / "Exchange" / "standard" / "catalog.json")
   let catData ← IO.ofExcept (reqArr catalog "data" "catalog")
-  let extStd := catData.filter fun d => (d.getObjValAs? Bool "extensible").toOption == some true
-  let gotMeta := extStd.map fun d =>
-    ((d.getObjValAs? String "typeName").toOption.getD "", (d.getObjValAs? Bool "isRecord").toOption.getD false)
-  let expMeta : Array (String × Bool) := #[
-    ("IOErrorKind", false), ("NetworkErrorKind", false), ("ParseError", true),
-    ("PatternErrorReason", false), ("PatternError", true),
-    ("ParseError", true), ("ConversionError", true)
-  ]
-  if gotMeta != expMeta then
-    throw (IO.userError "extensible-package: seven extensible standard failure types differ")
-  let some ioInfo := extStd.find? (fun d => (d.getObjValAs? String "typeName").toOption == some "IOErrorKind")
-    | throw (IO.userError "extensible-package: IOErrorKind not found")
-  if (ioInfo.getObjValAs? String "package").toOption != some "stdlib" then
-    throw (IO.userError "extensible-package: IOErrorKind package != stdlib")
-  let ioCanonical ← IO.ofExcept (reqStr ioInfo "name" "IOErrorKind")
+  -- The catalog's extensible standard types, by qualified name (two are
+  -- named `ParseError`), all in `stdlib` and distinct.
+  let expStdNames ← IO.ofExcept ((extensibleStdNames catData).mapError IO.userError)
+  let extStdCount := expStdNames.size
+  let ioCanonical := "Benitoite.IOErrorKind.IOErrorKind"
   let defs ← IO.ofExcept (reqArr item "definitions" stem)
   let some inspIdx := defs.findIdx? (fun d => hasSubstr ((d.getObjValAs? String "name").toOption.getD "") "inspect (")
     | throw (IO.userError "extensible-package: inspect definition not found")
@@ -727,11 +874,7 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
   let viewMapped ← view.mapM fun v => do
     let s ← IO.ofExcept v.getStr?
     match dataNames[s]? with | some t => pure t | none => throw (IO.userError s!"extensible-package: unknown view key {s}")
-  let expStdNames ← extStd.mapM fun d => IO.ofExcept (reqStr d "name" "extStd")
-  -- The view is a set on both sides (the processor keeps it ordered by binding number, the checker reads it as a
-  -- predicate on data names), so compare it as a set of distinct names.
-  if viewMapped.qsort (· < ·) != expStdNames.qsort (· < ·) then
-    throw (IO.userError "extensible-package: dependency body coverageView mismatch")
+  IO.ofExcept ((coverageViewIs "dependency body" viewMapped expStdNames).mapError IO.userError)
   let some ioKey := view.find? (fun v => dataNames[(v.getStr?.toOption.getD "")]? == some ioCanonical)
     | throw (IO.userError "extensible-package: ioKey missing in view")
   let consts ← IO.ofExcept (reqArr item "constants" stem)
@@ -764,6 +907,9 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
   let ms := (ci0.getObjVal? "matches" >>= (·.getArr?)).toOption.getD #[]
   let m0 := ms[0]!
   let mView := (m0.getObjVal? "coverageView" >>= (·.getArr?)).toOption.getD #[]
+  -- The coverage document's view of the same match is the same set.
+  let mViewNames ← IO.ofExcept ((mView.mapM fun (v : Json) => v.getStr?).mapError IO.userError)
+  IO.ofExcept ((coverageViewIs "coverage document match" mViewNames expStdNames).mapError IO.userError)
   let m0' := m0.setObjVal! "coverageView" (Json.arr (mView.filter (· != Json.str ioCanonical)))
   let brokenCovP := workDir / "broken-coverage.json"
   writePretty brokenCovP (covDoc.setObjVal! "inputs" (Json.arr #[ci0.setObjVal! "matches" (Json.arr (ms.set! 0 m0'))]))
@@ -773,7 +919,7 @@ private def checkExtensiblePackage (binDir formalRoot desugarDir workDir : Syste
   if !hasSubstr cpLog "coverage view/package mismatch" then
     throw (IO.userError "extensible-package/coverageProgramDiff: missing 'coverage view/package mismatch'")
   rejTools := rejTools.push "coverageProgramDiff"
-  return Json.mkObj [("rejectedTools", toJson rejTools), ("extensibleCount", toJson extStd.size), ("passed", Json.bool true)]
+  return Json.mkObj [("rejectedTools", toJson rejTools), ("extensibleCount", toJson extStdCount), ("passed", Json.bool true)]
 
 /-! ## 7. Main `named-final` entrypoint -/
 
@@ -1202,12 +1348,8 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
   let nv ← IO.ofExcept (reqField manifest "namedVersions" "manifest")
   let cVer ← IO.ofExcept (reqNat nv "corpus" "namedVersions")
   let tVer ← IO.ofExcept (reqNat nv "table" "namedVersions")
-  let covVer ← IO.ofExcept (reqNat nv "coverage" "namedVersions")
   -- The manifest records the versions it was made from; they must be the current exchange versions.
-  if cVer != Benitoite.Exchange.Refined.corpusVersion then
-    throw (IO.userError s!"named-final: manifest namedVersions.corpus {cVer} != exchange corpus version {Benitoite.Exchange.Refined.corpusVersion}")
-  if tVer != Benitoite.Exchange.Refined.tableVersion then
-    throw (IO.userError s!"named-final: manifest namedVersions.table {tVer} != exchange table version {Benitoite.Exchange.Refined.tableVersion}")
+  let covVer ← IO.ofExcept ((namedVersionsCurrent nv).mapError IO.userError)
 
   let loadSidecar (p : System.FilePath) (expV : Nat) (lbl : String) (checkTbl : Bool) :
       IO (StreamHeader × Array (String × String) × Std.HashMap String (ByteArray × Json)) := do
@@ -1497,7 +1639,8 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
   -- 8. `named-corpus.json` independent coverageDiff
   let namedCovP := coverageDir / "named-corpus.json"
   let namedCovDoc ← readFileStrict namedCovP
-  let expNamedCovCases ← IO.ofExcept (reqNat manifest "namedCoverageCases" "manifest")
+  -- `namedCoverageCases` must agree with the `named-` coverage export's cases.
+  let expNamedCovCases ← IO.ofExcept ((namedCoverageCaseCount manifest).mapError IO.userError)
   let expNamedCovVer ← IO.ofExcept ((← IO.ofExcept (reqField manifest "coverageExports" "manifest")).getObjVal? "named-" >>= (·.getObjValAs? Nat "version"))
   if (namedCovDoc.getObjValAs? Nat "version").toOption != some expNamedCovVer ||
      (← IO.ofExcept (reqArr namedCovDoc "cases" "named-corpus")).size != expNamedCovCases then
