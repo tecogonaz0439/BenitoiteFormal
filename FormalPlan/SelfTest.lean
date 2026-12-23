@@ -3365,6 +3365,34 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     timeoutSec := some 300 }
   if res.exitCode != 0 then
     throw (IO.userError s!"[self-test] tool-precheck child run failed (exit {res.exitCode}):\n{res.stdout}\n{res.stderr}")
+  -- `run` chooses the toolchains to check from the selected tasks, not
+  -- from the toolchain files: a `$LAKE` task in a formal tree without
+  -- `lean-toolchain`, and a task in a processor tree without
+  -- `Cargo.toml`, are refused before the first stage starts.
+  let rlBase := tmpRoot / "tool-precheck-run"
+  let rlFormal := rlBase / "formal"
+  let rlProc := rlBase / "proc"
+  writeTestLimits rlFormal
+  IO.FS.createDirAll rlProc
+  let rlRoots : RepoRoots := { formal := rlFormal, processor := rlProc }
+  let rlMarker := rlBase / "stage-ran"
+  let rlTask (stage cmd cwdRole : String) (args : Array String) : PlanTask :=
+    let key : TaskKey := ({ stage := stage, inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+    { id := s!"{stage}-0000", stage := stage, taskKey := key, taskDigest := key.digest,
+      cmd := cmd, args := args, cwdRole := cwdRole }
+  let rlOpts : Runner.RunOptions := {
+    planExe := tmpRoot / "dummy-plan", suiteExe := tmpRoot / "dummy-suite",
+    machineName := some "machine-a", skipSelfAttest := true, fresh := true }
+  let rlPlan (t : PlanTask) (store : String) : ExecutionPlan :=
+    { profile := "fast", storeDir := (rlBase / store).toString, tasks := #[t] }
+  assertThrows "a $LAKE task without lean-toolchain is refused before the first stage"
+    s!"the formal tree names no Lean toolchain ({rlFormal / "lean-toolchain"} is missing)"
+    (Runner.runLocal rlRoots (rlPlan (rlTask "lake-probe" "$LAKE" "sandbox" #["--version"]) "s-lean") rlOpts)
+  assertThrows "a processor task without Cargo.toml is refused before the first stage"
+    s!"the processor tree {rlProc} has no Cargo.toml"
+    (Runner.runLocal rlRoots (rlPlan (rlTask "proc-probe" "/bin/sh" "processor"
+      #["-c", s!"echo ran > '{rlMarker}'"]) "s-cargo") rlOpts)
+  assertEq "the refused processor task did not start" (← rlMarker.pathExists) false
   -- A synthetic processor tree, formal tree, and toolchain homes.
   let host ← ToolPrecheck.rustHostTriple
   let base := tmpRoot / "tool-precheck"
@@ -3374,6 +3402,10 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.createDirAll formal
   IO.FS.writeFile (proc / "rust-toolchain.toml")
     "[toolchain]\nchannel = \"1.0.0\"\ncomponents = [\"clippy\", \"rustfmt\"]\n"
+  -- The check refuses a Cargo run in a tree without `Cargo.toml`, so the
+  -- synthetic processor tree has one (the check then runs the stand-in
+  -- `cargo metadata`, which exits 0).
+  IO.FS.writeFile (proc / "Cargo.toml") "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
   IO.FS.writeFile (proc / "Cargo.lock")
     "[[package]]\nname = \"dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://example.invalid/index\"\n"
   -- Configuration inside the tree is part of the workspace closure, not refused.
@@ -3577,6 +3609,15 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.removeFile (mproc / "rust-toolchain.toml")
   assertThrows "processor without a toolchain file is refused" "names no Rust toolchain"
     (ToolPrecheck.run metaReq)
+  -- The tree without `Cargo.toml` is refused when Rust is checked.
+  IO.FS.writeFile (mproc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.0.0\"\n"
+  IO.FS.writeFile probeExit "0\n"
+  let _ ← ToolPrecheck.run metaReq
+  IO.FS.removeFile (mproc / "Cargo.toml")
+  assertThrows "processor without Cargo.toml is refused" s!"the processor tree {mproc} has no Cargo.toml"
+    (ToolPrecheck.run metaReq)
+  -- The stand-in `cargo` again for the checks below.
+  writeExe (oneRust / "cargo")
   -- A toolchain file the check cannot read exactly is refused: both file
   -- names at once, and a component entry that is not a double-quoted string.
   IO.FS.writeFile (proc / "rust-toolchain") "1.0.0\n"

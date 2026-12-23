@@ -87,6 +87,25 @@ def resolveLakeInvocation (tools : StageEnv.Tools := {}) : IO (Option String × 
   LakeArgs.refuseParentLakeArgs
   return ((StageEnv.lakeCommand tools).toOption, #[])
 
+/-- Whether a task starts the checked Lean toolchain's `lake`: `$LAKE` is
+    its command, in one of its arguments, or in a required tool's path. -/
+def taskUsesLake (task : PlanTask) : Bool :=
+  task.cmd == "$LAKE" || task.args.any (fun a => (a.splitOn "$LAKE").length > 1) ||
+    task.requiredTools.any (fun r => (r.binaryTemplate.splitOn "$LAKE").length > 1)
+
+/-- Whether a task may start the Lean toolchain: it starts `$LAKE`, or it
+    builds a Lean executable or `.olean` closure (a `lean:` tool or a
+    closure build). -/
+def taskUsesLean (task : PlanTask) : Bool :=
+  taskUsesLake task || task.producesClosureBuild.isSome ||
+    task.producesTool.any (·.toolName.startsWith "lean:")
+
+/-- Whether a task starts Cargo: a `cargo` command, a stage in an isolated
+    copy of the processor tree, or a stage whose working directory is the
+    processor tree (`regex-nfa` starts `cargo test` there). -/
+def taskUsesCargo (task : PlanTask) : Bool :=
+  task.cmd == "cargo" || task.isolateProcessorWorktree || task.cwdRole == "processor"
+
 /--
 Recompute every live source closure declared in `task.sourceChecks` and reject on mismatch.
 Called BOTH before and after running build stages, live-workspace Rust checks, and `lake env lean`
@@ -192,8 +211,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
   let machine := normOpts.machineName.getD host
   let cargoBase ← resolveCargoBase roots absStore normOpts
   let (lakeCmd?, lakePrefixArgs) ← resolveLakeInvocation normOpts.tools
-  let usesLake := task.cmd == "$LAKE" || task.args.any (fun a => (a.splitOn "$LAKE").length > 1) ||
-    task.requiredTools.any (fun r => (r.binaryTemplate.splitOn "$LAKE").length > 1)
+  let usesLake := taskUsesLake task
   let lakeCmd ← match lakeCmd? with
     | some l => pure l
     | none =>
@@ -456,8 +474,12 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
     -- fetched, or Cargo configuration outside the keys exists. Cargo runs in
     -- the processor tree and in its isolated copies under the store's
     -- `isolated-proc`. The stages start the checked toolchains.
-    let usesCargo := selected.any fun t =>
-      t.cmd == "cargo" || t.isolateProcessorWorktree || t.cwdRole == "processor"
+    -- Which toolchains are checked follows from the selected tasks alone,
+    -- never from whether a toolchain file is present, so a missing
+    -- `lean-toolchain` or `Cargo.toml` is refused by the check instead of
+    -- skipping it.
+    let usesCargo := selected.any taskUsesCargo
+    let usesLean := selected.any taskUsesLean
     -- The selected stages' cargo subcommands may start more executables of
     -- the Rust toolchain by name (`cargo clippy`); those are checked too.
     let requiredRustBins := (selected.toList.flatMap fun t =>
@@ -467,8 +489,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
       processorRoot := roots.processor, formalRoot := roots.formal,
       cargoTreeRoots := [roots.processor],
       cargoTreeParents := [store / "isolated-proc"],
-      checkRust := usesCargo && (← (roots.processor / "Cargo.toml").pathExists),
-      checkLean := ← (roots.formal / "lean-toolchain").pathExists,
+      checkRust := usesCargo, checkLean := usesLean,
       scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv,
       lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD", requiredRustBins := requiredRustBins }
     let tools ← ToolPrecheck.run precheck

@@ -298,6 +298,11 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
   let homeOf (k : String) : Option System.FilePath :=
     (homeOf k).filter (·.isAbsolute)
   if req.checkRust then
+    -- A selected stage starts Cargo in the processor tree or a copy of it,
+    -- so the tree must be a Cargo workspace; without `Cargo.toml` the
+    -- dependency check below would have nothing to resolve.
+    if !(← (req.processorRoot / "Cargo.toml").pathExists) then
+      problems := problems.push s!"the processor tree {req.processorRoot} has no Cargo.toml, and a selected stage starts Cargo in it"
     if let some cargoHome := homeOf "CARGO_HOME" then
       for p in ← cargoHomeConfigs cargoHome do
         problems := problems.push s!"Cargo configuration {p} in CARGO_HOME would change the stages outside their keys; remove or move it"
@@ -422,7 +427,7 @@ def run (req : Request) : IO StageEnv.Tools := do
   let (problems, tools) ← staticProblems req
   if !problems.isEmpty then
     throw (IO.userError s!"tool check refused the run before any stage started:\n  - {String.intercalate "\n  - " problems.toList}")
-  if req.checkRust && req.runCargoMetadata && (← (req.processorRoot / "Cargo.toml").pathExists) then
+  if req.checkRust && req.runCargoMetadata then
     let cargo ← IO.ofExcept ((StageEnv.stageCommand tools "cargo").mapError IO.userError)
     let home := req.scratch / "home"
     let tmp := req.scratch / "tmp"
