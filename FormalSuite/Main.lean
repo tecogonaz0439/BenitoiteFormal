@@ -75,7 +75,7 @@ private def usageText : String :=
   " named-input --stem <stem> --desugar <dir> --solver <exe> --work <dir> --output <dir>\n" ++
   " list-value-length --cli <benitoite>\n" ++
   " resource-trace --traces <dir> [--output <report.json>]\n" ++
-  " regex-nfa --processor <dir> --formal-root <dir> --output <dir> [--pattern-size N] [--tree-size N] | --self-test\n" ++
+  " regex-nfa --processor <dir> --formal-root <dir> [--lake <lake>] --output <dir> [--pattern-size N] [--tree-size N] | --self-test\n" ++
   " independent --stage <name> [--output <report.json>] [--fixture <path>] [--fixture-root <dir>]\n"
 
 

@@ -1212,10 +1212,15 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
   try
     -- Refuse before the first export when a toolchain or dependency would
     -- be fetched, or Cargo configuration outside the keys exists.
-    let cargoTree := if stageInProc && needsCargo then tmpProc else roots.processor
-    ToolPrecheck.run {
+    -- Cargo runs in the processor tree, or in `.prepare-worktree`, whose
+    -- holder is the bundle directory. The exports start the checked Rust
+    -- toolchain. No export starts `lake` (they are Cargo tests and the
+    -- built `formalPlan`), so the Lean toolchain is not checked here; the
+    -- self-check before `prepareBundle` checks it when it starts `lake`.
+    let tools ← ToolPrecheck.run {
       processorRoot := roots.processor, formalRoot := roots.formal,
-      cargoTreeRoots := [roots.processor, cargoTree],
+      cargoTreeRoots := [roots.processor],
+      cargoTreeParents := if stageInProc && needsCargo then [absBundle] else [],
       checkRust := needsCargo, checkLean := false,
       scratch := envRoot / "precheck", parent := ← StageEnv.readParentEnv }
     if stageInProc && needsCargo then
@@ -1236,7 +1241,7 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
       -- code that decides an export's outcome is in its freshness key.
       FormalPlan.ExportRun.runExportStage roots effectiveProc exportRoot absBundle
         spec.name spec.cmdTemplate spec.cwdRole spec.argsTemplate spec.exportEnv
-        spec.verifyCargoTests absPlanExe cargoBase toutSec envRoot
+        spec.verifyCargoTests absPlanExe cargoBase toutSec envRoot tools
       completedExports := completedExports.push spec.name
     if stageInProc then
       FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle

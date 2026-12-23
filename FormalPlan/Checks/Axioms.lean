@@ -143,12 +143,13 @@ def auditAxiomLog (text : String) (localAudit : Bool := false) : AxiomAuditResul
     Always sets `BENITOITE_TYPE_AUDIT_AXIOMS_ONLY=1` and unsets `BENITOITE_MEASURE_FIXTURE`
     so `tests/refinement_type_audit.lean` never writes outside the workspace.
     When `logOutPath?` is provided, writes the raw combined stdout/stderr log for downstream
-    stages (`check-axioms`). -/
+    stages (`check-axioms`). `lake` is the `lake` executable to start (a stage passes the
+    run's checked Lean toolchain's own with `--lake $LAKE`). -/
 def runAndAuditAxioms (roots : RepoRoots) (auditFile : String) (localAudit : Bool := false)
     (outPath? : Option System.FilePath := none)
-    (logOutPath? : Option System.FilePath := none) : IO UInt32 := do
+    (logOutPath? : Option System.FilePath := none) (lake : String := "lake") : IO UInt32 := do
   let res ← runSimple {
-    cmd := "lake"
+    cmd := lake
     args := #["env", "lean", "-M", "12288", auditFile]
     cwd := some roots.formal
     env := #[
@@ -196,7 +197,8 @@ def cliMainCheckAxioms (args : List String) : IO UInt32 := do
   else if let some leanFile := cliGetOpt args "--run-audit" then
     let roots ← resolveRoots
     let logOut ← cliOptAbsOpt args "--log-out"
-    runAndAuditAxioms roots leanFile localAudit outPath logOut
+    let lake := (cliGetOpt args "--lake").getD "lake"
+    runAndAuditAxioms roots leanFile localAudit outPath logOut lake
   else
     throw (IO.userError "check-axioms requires --file <log> or --run-audit <leanFile>")
 

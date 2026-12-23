@@ -9,21 +9,39 @@ from those homes on first use: a missing toolchain named by the
 processor's `rust-toolchain.toml` or the formal tree's `lean-toolchain`, a
 missing toolchain component, or a missing dependency source. Cargo's
 offline mode (`--offline` and `CARGO_NET_OFFLINE=true`) stops only Cargo's
-own downloads, so the toolchains are checked here, before the first stage,
-and a run refuses with a message naming what is missing instead of
-installing it.
+own downloads, so the toolchains are checked here, before the first stage
+(and, for `prepare` and `attest-self` without a store receipt, before the
+first `lake`), and a run refuses with a message naming what is missing
+instead of installing it. The check returns the `bin` directories of the
+toolchains it checked, and the stages start those executables
+(`FormalPlan.StageEnv.Tools`), so the toolchain that was checked is the one
+that runs, and no rustup or elan proxy is started. A toolchain home must be
+an absolute path, so that the check and every process read the same
+directory.
 
 Cargo also reads configuration that no key covers: `config` and
 `config.toml` in `CARGO_HOME`, and `.cargo/config` and `.cargo/config.toml`
 in every directory above the working directory. The configuration inside
 the processor tree is part of the Rust workspace closure; any outside the
-tree is refused here.
+tree is refused here. Two kinds of directories are checked: a tree root
+(the processor tree), whose own `.cargo` is in the closure, so only the
+directories above it are checked; and a directory that holds copies of the
+tree (the store's `isolated-proc`, the bundle directory that holds
+`.prepare-worktree`), whose own `.cargo` is in no closure, so it is checked
+together with the directories above it. The directories above are those of
+the real path (symbolic links resolved; for a directory that does not exist
+yet, those of its nearest existing parent).
 
-Nothing here decides a stage's result, so this module is in no key.
+These checks only admit or refuse an invocation; they are not semantic
+roots of ordinary stage or export keys. The rules that choose which
+executables a stage starts are in `FormalPlan.StageEnv`, which is in those
+keys. The policy self-test covers this module through the full tool
+closure.
 -/
 import Lean.Data.Json
 import FormalCore.Sys.ProcessExec
 import FormalPlan.StageEnv
+import FormalPlan.LakeArgs
 
 namespace FormalPlan.ToolPrecheck
 open Lean
@@ -33,10 +51,15 @@ open FormalCore.Sys.Process
 structure Request where
   processorRoot : System.FilePath
   formalRoot : System.FilePath
-  /-- Roots of the trees in which Cargo runs (the processor tree and the
-      directory holding isolated copies of it); the directories above each
-      must hold no Cargo configuration. -/
+  /-- Roots of the trees in which Cargo runs whose own `.cargo` is part of
+      the Rust workspace closure (the processor tree); the directories
+      above each must hold no Cargo configuration. -/
   cargoTreeRoots : List System.FilePath := []
+  /-- Directories that hold copies of the processor tree in which Cargo
+      runs (the store's `isolated-proc`, the bundle directory holding
+      `.prepare-worktree`); each, and the directories above it, must hold
+      no Cargo configuration. -/
+  cargoTreeParents : List System.FilePath := []
   /-- Check the Rust toolchain, `CARGO_HOME`, and the Cargo dependencies. -/
   checkRust : Bool := true
   /-- Check the Lean toolchain and the Lake packages. -/
@@ -48,6 +71,9 @@ structure Request where
   scratch : System.FilePath
   /-- The parent's values of `StageEnv.parentEnvReads`. -/
   parent : List (String × String)
+  /-- The parent's `BENITOITE_LAKE_CMD`, if set: it must name the checked
+      Lean toolchain's own `lake`. -/
+  lakeCmd? : Option String := none
 
 /-- The directories strictly above `root`, nearest first. -/
 partial def ancestorsOf (root : System.FilePath) : List System.FilePath :=
@@ -55,16 +81,38 @@ partial def ancestorsOf (root : System.FilePath) : List System.FilePath :=
   | some p => if p == root then [] else p :: ancestorsOf p
   | none => []
 
-/-- Cargo configuration files in the directories above `treeRoot`. -/
-def outerCargoConfigs (treeRoot : System.FilePath) : IO (Array System.FilePath) := do
-  let root ← if ← treeRoot.pathExists then IO.FS.realPath treeRoot else pure treeRoot
+/-- The real path of `p` (symbolic links resolved); for a path that does
+    not exist yet, the real path of its nearest existing parent with the
+    remaining names appended. -/
+partial def realPathOfExisting (p : System.FilePath) : IO System.FilePath := do
+  if ← p.pathExists then
+    IO.FS.realPath p
+  else
+    match p.parent, p.fileName with
+    | some par, some name =>
+      if par == p then pure p else return (← realPathOfExisting par) / name
+    | _, _ => pure p
+
+/-- Cargo configuration files in `dirs`. -/
+private def cargoConfigsIn (dirs : List System.FilePath) : IO (Array System.FilePath) := do
   let mut found : Array System.FilePath := #[]
-  for d in ancestorsOf root do
+  for d in dirs do
     for name in ["config", "config.toml"] do
       let p := d / ".cargo" / name
       if ← p.pathExists then
         found := found.push p
   return found
+
+/-- Cargo configuration files in the directories above the tree root
+    `treeRoot` (its own `.cargo` is in the workspace closure). -/
+def outerCargoConfigs (treeRoot : System.FilePath) : IO (Array System.FilePath) := do
+  cargoConfigsIn (ancestorsOf (← realPathOfExisting treeRoot))
+
+/-- Cargo configuration files in `container` (a directory holding copies of
+    the tree) and in the directories above it. -/
+def containerCargoConfigs (container : System.FilePath) : IO (Array System.FilePath) := do
+  let real ← realPathOfExisting container
+  cargoConfigsIn (real :: ancestorsOf real)
 
 /-- Cargo configuration files in `cargoHome`. -/
 def cargoHomeConfigs (cargoHome : System.FilePath) : IO (Array System.FilePath) := do
@@ -159,14 +207,11 @@ def componentBinaries (component : String) : List String :=
   | "rustfmt" => ["rustfmt", "cargo-fmt"]
   | _ => []
 
-/-- The directory name elan gives a toolchain (`leanprover/lean4:v4.34.1`
-    becomes `leanprover--lean4---v4.34.1`). -/
-def elanToolchainDir (toolchain : String) : String :=
-  (toolchain.replace "/" "--").replace ":" "---"
-
-/-- Problems found without starting any command, in a fixed order. -/
-def staticProblems (req : Request) : IO (Array String) := do
+/-- Problems found without starting any command, in a fixed order, and the
+    `bin` directories of the toolchains checked. -/
+def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
   let mut problems : Array String := #[]
+  let mut tools : StageEnv.Tools := {}
   let homes := StageEnv.toolHomes req.parent
   let homeOf (k : String) : Option System.FilePath :=
     (homes.find? (·.1 == k)).map (System.FilePath.mk ·.2)
@@ -177,8 +222,13 @@ def staticProblems (req : Request) : IO (Array String) := do
     match homeOf k with
     | none => problems := problems.push s!"{k} is unset and the parent has no HOME to resolve it"
     | some d =>
-      if !(← d.isDir) then
+      if !d.isAbsolute then
+        problems := problems.push s!"{k} {d} is not an absolute path (a relative home would be read against each process's own working directory)"
+      else if !(← d.isDir) then
         problems := problems.push s!"{k} {d} is not an existing directory (prepare the toolchains before the run)"
+  -- A relative home is refused above; nothing below reads one.
+  let homeOf (k : String) : Option System.FilePath :=
+    (homeOf k).filter (·.isAbsolute)
   if req.checkRust then
     if let some cargoHome := homeOf "CARGO_HOME" then
       for p in ← cargoHomeConfigs cargoHome do
@@ -186,20 +236,29 @@ def staticProblems (req : Request) : IO (Array String) := do
     for treeRoot in req.cargoTreeRoots do
       for p in ← outerCargoConfigs treeRoot do
         problems := problems.push s!"Cargo configuration {p} above {treeRoot} would change the stages outside their keys; remove or move it"
+    for container in req.cargoTreeParents do
+      for p in ← containerCargoConfigs container do
+        problems := problems.push s!"Cargo configuration {p} in or above {container} would change the stages outside their keys; remove or move it"
     if let some rustupHome := homeOf "RUSTUP_HOME" then
       if ← rustupHome.isDir then
-        if let some (channel, components) ← rustToolchainSpec req.processorRoot then
+        match ← rustToolchainSpec req.processorRoot with
+        | none =>
+          problems := problems.push s!"the processor names no Rust toolchain (rust-toolchain.toml), so the run cannot choose the checked toolchain"
+        | some (channel, components) =>
           let host ← rustHostTriple
-          let tcDir := rustupHome / "toolchains" / s!"{channel}-{host}"
-          if !(← tcDir.isDir) then
+          let binDir := System.FilePath.mk (StageEnv.rustToolchainBin rustupHome.toString channel host)
+          if !(← binDir.isDir) then
             problems := problems.push s!"Rust toolchain {channel}-{host} named by the processor's toolchain file is not installed in {rustupHome}"
           else
+            let before := problems.size
             for bin in ["cargo", "rustc"] ++ components.flatMap componentBinaries do
-              if !(← (tcDir / "bin" / bin).pathExists) then
+              if !(← (binDir / bin).pathExists) then
                 problems := problems.push s!"Rust toolchain {channel}-{host} lacks {bin} (component of the processor's toolchain file)"
             for c in components do
               if componentBinaries c |>.isEmpty then
                 problems := problems.push s!"Rust component '{c}' of the processor's toolchain file is not one this check knows (clippy, rustfmt)"
+            if problems.size == before then
+              tools := { tools with rustBin := some binDir.toString }
     if let some cargoHome := homeOf "CARGO_HOME" then
       if ← cargoHome.isDir then
         let lockPath := req.processorRoot / "Cargo.lock"
@@ -214,14 +273,35 @@ def staticProblems (req : Request) : IO (Array String) := do
               problems := problems.push s!"Cargo.lock uses git packages but {cargoHome / "git" / "db"} is missing (fetch the dependencies before the run)"
   if req.checkLean then
     let tcPath := req.formalRoot / "lean-toolchain"
-    if ← tcPath.pathExists then
+    if !(← tcPath.pathExists) then
+      problems := problems.push s!"the formal tree names no Lean toolchain ({tcPath} is missing), so the run cannot choose the checked toolchain"
+    else
       let tc := (← IO.FS.readFile tcPath).trimAscii.toString
       if let some elanHome := homeOf "ELAN_HOME" then
         if ← elanHome.isDir then
-          let dir := elanHome / "toolchains" / elanToolchainDir tc
+          let binDir := System.FilePath.mk (StageEnv.leanToolchainBin elanHome.toString tc)
+          let before := problems.size
           for bin in ["lean", "lake"] do
-            if !(← (dir / "bin" / bin).pathExists) then
-              problems := problems.push s!"Lean toolchain {tc} named by lean-toolchain is not installed in {elanHome} (missing {dir / "bin" / bin})"
+            if !(← (binDir / bin).pathExists) then
+              problems := problems.push s!"Lean toolchain {tc} named by lean-toolchain is not installed in {elanHome} (missing {binDir / bin})"
+          if problems.size == before then
+            -- `BENITOITE_LAKE_CMD` may name where `lake` is, but it must be
+            -- the checked toolchain's own `lake`: a different one (an elan
+            -- proxy, another toolchain) would run unchecked.
+            match req.lakeCmd? with
+            | some c =>
+              if c.isEmpty then
+                tools := { tools with leanBin := some binDir.toString }
+              else
+                let p := System.FilePath.mk c
+                let same ← if p.isAbsolute && (← p.pathExists) then
+                    pure ((← IO.FS.realPath p) == (← IO.FS.realPath (binDir / "lake")))
+                  else pure false
+                if same then
+                  tools := { tools with leanBin := some binDir.toString }
+                else
+                  problems := problems.push s!"BENITOITE_LAKE_CMD {c} is not the checked Lean toolchain's lake {binDir / "lake"} (unset it, or name that executable by its absolute path)"
+            | none => tools := { tools with leanBin := some binDir.toString }
     let manifestPath := req.formalRoot / "lake-manifest.json"
     if ← manifestPath.pathExists then
       match Json.parse (← IO.FS.readFile manifestPath) with
@@ -233,33 +313,51 @@ def staticProblems (req : Request) : IO (Array String) := do
           let name := (p.getObjValAs? String "name").toOption.getD ""
           if name.isEmpty || !(← (req.formalRoot / pkgDir / name).isDir) then
             problems := problems.push s!"Lake package '{name}' of lake-manifest.json is not in {pkgDir} (Lake would fetch it)"
-  return problems
+  return (problems, tools)
 
 /-- Refuse, before any stage or export starts, when a toolchain home, a
     toolchain, a component, or a dependency a stage would fetch is missing,
-    or when Cargo configuration outside the keys exists. The Cargo
-    dependencies are resolved last with `cargo metadata --offline --locked`
-    in the processor tree, started like a stage (empty environment,
-    temporary home); `--locked` keeps the check from rewriting the
-    processor's `Cargo.lock`. -/
-def run (req : Request) : IO Unit := do
-  let problems ← staticProblems req
+    or when Cargo configuration outside the keys exists; otherwise return
+    the `bin` directories of the checked toolchains, which the stages
+    start. The Cargo dependencies are resolved last with the checked
+    toolchain's `cargo metadata --offline --locked` in the processor tree,
+    started like a stage (empty environment, temporary home, the checked
+    toolchain leading `PATH`); `--locked` keeps the check from rewriting
+    the processor's `Cargo.lock`. -/
+def run (req : Request) : IO StageEnv.Tools := do
+  let (problems, tools) ← staticProblems req
   if !problems.isEmpty then
     throw (IO.userError s!"tool check refused the run before any stage started:\n  - {String.intercalate "\n  - " problems.toList}")
   if req.checkRust && req.runCargoMetadata && (← (req.processorRoot / "Cargo.toml").pathExists) then
+    let cargo ← IO.ofExcept ((StageEnv.stageCommand tools "cargo").mapError IO.userError)
     let home := req.scratch / "home"
     let tmp := req.scratch / "tmp"
     IO.FS.createDirAll home
     IO.FS.createDirAll tmp
     try
       let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
-        tmp.toString (req.scratch / "target").toString home.toString req.parent
+        tmp.toString (req.scratch / "target").toString home.toString req.parent tools
       let res ← runTimed {
-        cmd := "cargo", args := #["metadata", "--offline", "--locked", "--format-version", "1"],
+        cmd := cargo, args := #["metadata", "--offline", "--locked", "--format-version", "1"],
         cwd := some req.processorRoot, env := env, clearEnv := true, timeoutSec := some 300 }
       if res.exitCode != 0 then
         throw (IO.userError s!"tool check refused the run before any stage started: the Cargo dependencies do not resolve offline ('cargo metadata --offline --locked' exited {res.exitCode}):\n{res.stderr}")
     finally
       let _ ← IO.Process.output { cmd := "rm", args := #["-rf", req.scratch.toString] }
+  return tools
+
+/-- The check before a command starts `lake` itself (`prepare` and
+    `attest-self` without a store receipt): the Lean toolchain only, with
+    the parent's `BENITOITE_LAKE_ARGS` refused and `BENITOITE_LAKE_CMD`
+    checked. Returns the checked toolchain's own `lake`. -/
+def checkedLake (processorRoot formalRoot : System.FilePath) : IO String := do
+  LakeArgs.refuseParentLakeArgs
+  let tools ← run {
+    processorRoot := processorRoot, formalRoot := formalRoot,
+    checkRust := false, checkLean := true, runCargoMetadata := false,
+    scratch := formalRoot / ".lake" / "tmp" / "tool-precheck-unused",
+    parent := ← StageEnv.readParentEnv,
+    lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD" }
+  IO.ofExcept ((StageEnv.lakeCommand tools).mapError IO.userError)
 
 end FormalPlan.ToolPrecheck

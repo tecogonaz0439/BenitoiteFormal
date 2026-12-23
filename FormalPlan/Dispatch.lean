@@ -45,7 +45,7 @@ private def usageText : String :=
   " check-inputs <evidence|shared>\n" ++
   " check-build\n" ++
   " input-mutation-test --bundle <dir> --work <dir> [--store <dir>] [--cargo-target <dir>] [--staged <dir>] [--only <stage>]...\n" ++
-  " check-axioms [--local-audit] (--file <log> | --run-audit <leanFile> [--log-out <file>]) [--output <json>]\n" ++
+  " check-axioms [--local-audit] (--file <log> | --run-audit <leanFile> [--lake <lake>] [--log-out <file>]) [--output <json>]\n" ++
   " gen-budget <outputDir> [--probe N]\n" ++
   " gen-catalog <capture> <bodies> <keys> <output> [<input bodies>]\n" ++
   " gen-cert-scan [--check]\n" ++

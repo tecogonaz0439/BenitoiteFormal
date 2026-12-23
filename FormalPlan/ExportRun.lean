@@ -18,7 +18,8 @@ An export process starts from an empty environment like a stage of
 `formalPlan run`: the rules of `FormalPlan.StageEnv` (imported here, so
 they are in every export key), its own temporary directory and empty home
 outside the export output, `CARGO_PROFILE_TEST_OPT_LEVEL=1`, and the
-stage's own `exportEnv`. A parent variable that an export test reads (for
+stage's own `exportEnv`; `cargo` is the checked Rust toolchain's own and
+that toolchain leads `PATH`. A parent variable that an export test reads (for
 example a different input directory) therefore never reaches it.
 -/
 import FormalCore.Repo.Roots
@@ -68,8 +69,11 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
     (argsTemplate : List String) (exportEnv : List (String × String))
     (verifyCargoTests : Bool)
     (planExe cargoBase : System.FilePath) (timeoutSec : Nat)
-    (envRoot : System.FilePath) : IO Unit := do
+    (envRoot : System.FilePath) (tools : StageEnv.Tools := {}) : IO Unit := do
   let cmd := if cmdTemplate == "$PLAN" then planExe.toString else cmdTemplate
+  -- `cargo` is the checked Rust toolchain's own (no rustup proxy).
+  let cmd ← IO.ofExcept ((StageEnv.stageCommand tools cmd).mapError
+    fun e => IO.userError s!"export stage '{stageName}': {e}")
   let args := argsTemplate.map fun a =>
     a.replace "$OUT" exportRoot.toString
       |>.replace "$BUNDLE" exportRoot.toString
@@ -85,7 +89,7 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
   let parent ← StageEnv.readParentEnv
   let mut env : Array (String × Option String) :=
     StageEnv.stageEnv effectiveProc.toString roots.formal.toString
-      stageTmp.toString cargoBase.toString stageHome.toString parent
+      stageTmp.toString cargoBase.toString stageHome.toString parent tools
   env := env.push ("CARGO_PROFILE_TEST_OPT_LEVEL", some "1")
   for (k, v) in exportEnv do
     let expanded := v.replace "$BUNDLE" exportRoot.toString

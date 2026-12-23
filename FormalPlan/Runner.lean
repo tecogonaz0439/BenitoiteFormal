@@ -49,6 +49,10 @@ structure RunOptions where
   skipSelfAttest : Bool := false
   /-- Cached verified isolated processor worktree `(closureDigest, path)` reused within a single `runLocal` invocation. -/
   precomputedProcWorktree : Option (String × System.FilePath) := none
+  /-- The toolchains `runLocal` checked before the first stage; a stage
+      starts their executables (`StageEnv.stageCommand`,
+      `StageEnv.lakeCommand`, `StageEnv.stagePath`). -/
+  tools : StageEnv.Tools := {}
   deriving Inhabited
 
 private def resolveCargoBase (roots : RepoRoots) (absStore : System.FilePath) (opts : RunOptions) : IO System.FilePath := do
@@ -71,15 +75,14 @@ private def expandTemplate (s : String) (roots : RepoRoots) (sandboxDir outDir :
 
 -- Counts reading and the pass verdict live in `FormalPlan.ResultEval`.
 
-/-- Resolve the optional `BENITOITE_LAKE_CMD` (where the `lake` executable
-    is, without hardcoding private paths). A non-empty `BENITOITE_LAKE_ARGS`
-    is refused (`FormalPlan.LakeArgs`), so the leading arguments are always
-    empty. -/
-def resolveLakeInvocation : IO (String × Array String) := do
+/-- The `lake` a stage's `$LAKE` names: the checked Lean toolchain's own
+    (`StageEnv.lakeCommand`; `BENITOITE_LAKE_CMD`, when set, was checked to
+    name it), or `none` when the run checked no Lean toolchain (a `$LAKE`
+    task is then refused). A non-empty `BENITOITE_LAKE_ARGS` is refused
+    (`FormalPlan.LakeArgs`), so the leading arguments are always empty. -/
+def resolveLakeInvocation (tools : StageEnv.Tools := {}) : IO (Option String × Array String) := do
   LakeArgs.refuseParentLakeArgs
-  let cmd := (← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake"
-  let cmd := if cmd.isEmpty then "lake" else cmd
-  return (cmd, #[])
+  return ((StageEnv.lakeCommand tools).toOption, #[])
 
 /--
 Recompute every live source closure declared in `task.sourceChecks` and reject on mismatch.
@@ -118,6 +121,7 @@ Common self-verification entry point for `prepare`, `plan`, `run`, `finalize`, a
 -/
 def verifyFormalPlanSelf (roots : RepoRoots) (store? : Option System.FilePath)
     (planExe : System.FilePath) (machineName? : Option String := none) : IO Unit := do
+  LakeArgs.refuseParentLakeArgs
   let expectedExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
   if !(← expectedExe.pathExists) then
     throw (IO.userError s!"formalPlan self-check failed: expected binary missing at {expectedExe}")
@@ -137,10 +141,12 @@ def verifyFormalPlanSelf (roots : RepoRoots) (store? : Option System.FilePath)
     let machine := machineName?.getD host
     verifyLocalBuild absStore machine "lean:formalPlan" liveMainDigest absPlanExe
   | none =>
-    let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+    -- The Lean toolchain is checked before `lake` starts, and the checked
+    -- toolchain's own `lake` runs (no elan proxy that could install one).
+    let lakeCmd ← ToolPrecheck.checkedLake roots.processor roots.formal
     let res ← runSimple {
       cmd := lakeCmd
-      args := lakePrefixArgs ++ #["build", "--no-build", "formalPlan"]
+      args := #["build", "--no-build", "formalPlan"]
       cwd := some roots.formal
     }
     if res.exitCode != 0 then
@@ -158,6 +164,7 @@ source closure on this machine without overwriting the running binary:
 -/
 def attestFormalPlanSelf (roots : RepoRoots) (store : System.FilePath) (planExe : System.FilePath)
     (machineName? : Option String := none) : IO LocalBuildReceipt := do
+  LakeArgs.refuseParentLakeArgs
   let absStore ← toAbsPath store
   let absPlanExe ← toAbsPath planExe
   let expectedExe := roots.formal / ".lake" / "build" / "bin" / "formalPlan"
@@ -166,10 +173,10 @@ def attestFormalPlanSelf (roots : RepoRoots) (store : System.FilePath) (planExe 
   if appReal != expReal then
     throw (IO.userError s!"attest-self rejected: running binary {appReal} differs from {expReal}")
   let (digBefore, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
-  let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+  let lakeCmd ← ToolPrecheck.checkedLake roots.processor roots.formal
   let res ← runSimple {
     cmd := lakeCmd
-    args := lakePrefixArgs ++ #["build", "--no-build", "formalPlan"]
+    args := #["build", "--no-build", "formalPlan"]
     cwd := some roots.formal
   }
   if res.exitCode != 0 then
@@ -191,7 +198,15 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
   let host ← detectHost
   let machine := normOpts.machineName.getD host
   let cargoBase ← resolveCargoBase roots absStore normOpts
-  let (lakeCmd, lakePrefixArgs) ← resolveLakeInvocation
+  let (lakeCmd?, lakePrefixArgs) ← resolveLakeInvocation normOpts.tools
+  let usesLake := task.cmd == "$LAKE" || task.args.any (fun a => (a.splitOn "$LAKE").length > 1) ||
+    task.requiredTools.any (fun r => (r.binaryTemplate.splitOn "$LAKE").length > 1)
+  let lakeCmd ← match lakeCmd? with
+    | some l => pure l
+    | none =>
+      if usesLake then
+        throw (IO.userError s!"task '{task.id}': a $LAKE command needs the checked Lean toolchain, and this run checked none")
+      else pure ""
   -- Non-build stages may reuse passing CAS entries unless `--fresh`
   if !normOpts.fresh && !task.neverReuse && task.producesTool.isNone && task.producesClosureBuild.isNone then
     if let some cached ← lookupPassed absStore task.taskDigest task.taskKey then
@@ -299,7 +314,9 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       verifyClosureBuild absStore machine creq.buildToolName creq.expectedBuildDigest creq.requiredFiles
     -- 3. Expand command & arguments
     let isLake := task.cmd == "$LAKE"
-    let cmd := expandTemplate task.cmd effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts
+    let cmd ← IO.ofExcept ((StageEnv.stageCommand normOpts.tools
+      (expandTemplate task.cmd effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)).mapError
+      fun e => IO.userError s!"task '{task.id}': {e}")
     let expandedArgs := task.args.map (expandTemplate · effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
     let args := if isLake then lakePrefixArgs ++ expandedArgs else expandedArgs
     let cwd : System.FilePath := match task.cwdRole with
@@ -321,7 +338,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     let parentEnv ← StageEnv.readParentEnv
     let env : Array (String × Option String) :=
       StageEnv.stageEnv effectiveProcRoot.toString roots.formal.toString
-        stageTmp.toString targetDir.toString stageHome.toString parentEnv
+        stageTmp.toString targetDir.toString stageHome.toString parentEnv normOpts.tools
     let proc ← runManaged {
       cmd := cmd
       args := args
@@ -431,6 +448,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
   let host ← detectHost
   let machine := opts.machineName.getD host
   -- Require running binary identity + machine-local self-attestation before running any plan!
+  LakeArgs.refuseParentLakeArgs
   if !opts.skipSelfAttest then
     verifyFormalPlanSelf roots (some store) opts.planExe opts.machineName
   let lockMeta := Json.mkObj [
@@ -443,16 +461,19 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
       else plan.tasks.filter (fun t => onlyIds.contains t.id || onlyIds.contains t.stage)
     -- Refuse before the first stage when a toolchain or dependency would be
     -- fetched, or Cargo configuration outside the keys exists. Cargo runs in
-    -- the processor tree and in its isolated copies under the store.
+    -- the processor tree and in its isolated copies under the store's
+    -- `isolated-proc`. The stages start the checked toolchains.
     let usesCargo := selected.any fun t =>
       t.cmd == "cargo" || t.isolateProcessorWorktree || t.cwdRole == "processor"
     let nonce ← IO.monoNanosNow
-    ToolPrecheck.run {
+    let tools ← ToolPrecheck.run {
       processorRoot := roots.processor, formalRoot := roots.formal,
-      cargoTreeRoots := [roots.processor, store / "isolated-proc"],
+      cargoTreeRoots := [roots.processor],
+      cargoTreeParents := [store / "isolated-proc"],
       checkRust := usesCargo && (← (roots.processor / "Cargo.toml").pathExists),
       checkLean := ← (roots.formal / "lean-toolchain").pathExists,
-      scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv }
+      scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv,
+      lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD" }
     -- Compute and verify the isolated processor worktree ONCE per `runLocal` invocation
     let preWorktree? ←
       if opts.precomputedProcWorktree.isNone && selected.any (·.isolateProcessorWorktree) then do
@@ -461,7 +482,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
         pure (some (procDig, isoPath))
       else
         pure opts.precomputedProcWorktree
-    let runOpts : RunOptions := { opts with precomputedProcWorktree := preWorktree? }
+    let runOpts : RunOptions := { opts with precomputedProcWorktree := preWorktree?, tools := tools }
     let mut completed : Array (String × RunTaskRef) := #[]
     let mut pending := selected
     let stopFile := store / "stop"

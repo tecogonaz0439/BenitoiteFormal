@@ -3176,6 +3176,35 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   | .error e => throw (IO.userError s!"[self-test] export environment: {e}\n{exportOutText}")
   let leftover ← exportEnvRoot.readDir
   assertEq "export stage removes its temporary directory and home" leftover.size 0
+  -- A stage's `cargo` and `$LAKE`, and an export's `cargo`, are the checked
+  -- toolchains' own executables (probes here); without a checked toolchain
+  -- they are refused instead of being looked up on `PATH`.
+  let binR := tmpRoot / "stage-env-rust-bin"
+  let binL := tmpRoot / "stage-env-lean-bin"
+  for (d, name) in [(binR, "cargo"), (binL, "lake")] do
+    IO.FS.createDirAll d
+    IO.FS.writeFile (d / name) s!"#!/bin/sh\necho probe-{name} \"$0\" \"$*\"\n"
+    let _ ← IO.Process.output { cmd := "chmod", args := #["755", (d / name).toString] }
+  let tools : StageEnv.Tools := { rustBin := some binR.toString, leanBin := some binL.toString }
+  for (stage, cmd, name, bin) in [("stage-env-cargo", "cargo", "cargo", binR), ("stage-env-lake", "$LAKE", "lake", binL)] do
+    let k : TaskKey := ({ stage := stage, inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+    let t : PlanTask := {
+      id := s!"{stage}-0000", stage := stage, taskKey := k, taskDigest := k.digest,
+      cmd := cmd, args := #["probe-arg"], cwdRole := "sandbox" }
+    let (r, _) ← Runner.runTask roots store t { opts with fresh := true, tools := tools }
+    assertEq s!"{stage} task passes" r.status "passed"
+    let o ← IO.FS.readFile (taskArtifactsDir store t.taskDigest / "stdout.log")
+    assertEq s!"{stage} starts the checked {name}" o.trimAscii.toString s!"probe-{name} {bin / name} probe-arg"
+    assertThrows s!"{stage} without a checked toolchain is refused" "needs the checked"
+      (Runner.runTask roots store { t with id := s!"{stage}-0001" } { opts with fresh := true })
+  ExportRun.runExportStage roots pDir exportOut exportBundle "cargo-probe" "cargo" "formal" ["probe-arg"]
+    [] false (tmpRoot / "dummy-plan") (tmpRoot / "stage-env-cargo") 60 exportEnvRoot tools
+  assertEq "export cargo is the checked toolchain's"
+    (← IO.FS.readFile (exportBundle / "logs" / "cargo-probe.stdout.log")).trimAscii.toString
+    s!"probe-cargo {binR / "cargo"} probe-arg"
+  assertThrows "export cargo without a checked toolchain is refused" "needs the checked Rust toolchain"
+    (ExportRun.runExportStage roots pDir exportOut exportBundle "cargo-probe" "cargo" "formal" ["probe-arg"]
+      [] false (tmpRoot / "dummy-plan") (tmpRoot / "stage-env-cargo") 60 exportEnvRoot)
   -- Negative: the same variables applied to a copy of this process's
   -- environment (no empty start) let the parent's RUSTFLAGS through.
   let leaky ← runTimed {
@@ -3231,6 +3260,15 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
       throw (IO.userError "[self-test] tool-precheck child has an empty BENITOITE_LAKE_ARGS")
     assertThrows "runner refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
       Runner.resolveLakeInvocation
+    -- The self-check refuses it with or without a store receipt, before
+    -- any `lake` starts.
+    let roots0 : RepoRoots := { formal := tmpRoot / "no-formal", processor := tmpRoot / "no-proc" }
+    assertThrows "self-check with a store refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
+      (Runner.verifyFormalPlanSelf roots0 (some (tmpRoot / "no-store")) (tmpRoot / "no-plan"))
+    assertThrows "self-check without a store refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
+      (Runner.verifyFormalPlanSelf roots0 none (tmpRoot / "no-plan"))
+    assertThrows "Lean check before lake refuses BENITOITE_LAKE_ARGS" "BENITOITE_LAKE_ARGS is set"
+      (ToolPrecheck.checkedLake roots0.processor roots0.formal)
     match ← Generators.runLeanStep "lake" #[] (tmpRoot / "never-produced") "lean step" with
     | some e =>
       if (e.splitOn "BENITOITE_LAKE_ARGS is set").length < 2 then
@@ -3286,7 +3324,7 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   let treeHash (d : System.FilePath) : IO (Array (String × Nat × String)) := hashTree d
   -- Complete homes pass and nothing is written to HOME.
   let full ← mkHomes "full" true
-  ToolPrecheck.run (request full "s1")
+  let _ ← ToolPrecheck.run (request full "s1")
   assertEq "complete homes leave HOME empty" (← fakeHome.readDir).size 0
   -- A missing component binary is refused.
   IO.FS.removeFile (base / "full" / "rustup" / "toolchains" / s!"1.0.0-{host}" / "bin" / "clippy-driver")
@@ -3312,7 +3350,7 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     assertThrows s!"CARGO_HOME {name} is refused" s!"Cargo configuration {base / "cfg" / "cargo" / name} in CARGO_HOME"
       (ToolPrecheck.run (request cfg "s5"))
     IO.FS.removeFile (base / "cfg" / "cargo" / name)
-  ToolPrecheck.run (request cfg "s6")
+  let _ ← ToolPrecheck.run (request cfg "s6")
   IO.FS.createDirAll (base / "outer" / ".cargo")
   IO.FS.writeFile (base / "outer" / ".cargo" / "config.toml") "[build]\nrustflags = [\"-Dwarnings\"]\n"
   assertThrows "Cargo configuration above the tree is refused" "/outer/.cargo/config.toml above"
@@ -3323,6 +3361,125 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     "{\"packagesDir\": \".lake/packages\", \"packages\": [{\"name\": \"dep\"}]}\n"
   assertThrows "missing Lake package is refused" "Lake package 'dep'"
     (ToolPrecheck.run (request cfg "s8"))
+  IO.FS.writeFile (formal / "lake-manifest.json") "{\"packagesDir\": \".lake/packages\", \"packages\": []}\n"
+  -- The check returns the bin directories of the checked toolchains, which
+  -- the stages start.
+  let one ← mkHomes "one" true
+  let oneRust := base / "one" / "rustup" / "toolchains" / s!"1.0.0-{host}" / "bin"
+  let oneLean := base / "one" / "elan" / "toolchains" / "leanprover--lean4---v0.0.0" / "bin"
+  let checked ← ToolPrecheck.run (request one "s9")
+  assertEq "checked toolchains are returned" checked
+    { rustBin := some oneRust.toString, leanBin := some oneLean.toString : StageEnv.Tools }
+  assertEq "stage cargo is the checked toolchain's" (StageEnv.stageCommand checked "cargo").toOption
+    (some (oneRust / "cargo").toString)
+  assertEq "stage lake is the checked toolchain's" (StageEnv.lakeCommand checked).toOption
+    (some (oneLean / "lake").toString)
+  assertEq "a cargo command without a checked toolchain is refused"
+    (StageEnv.stageCommand {} "cargo").toOption none
+  assertEq "other commands are unchanged" (StageEnv.stageCommand checked "/usr/bin/env").toOption
+    (some "/usr/bin/env")
+  assertEq "checked toolchains lead PATH" (StageEnv.stagePath checked (some "/bin"))
+    (some s!"{oneRust}:{oneLean}:/bin")
+  -- Each refusal on its own: from the complete homes, remove one thing,
+  -- check the refusal names it, restore it, and check the homes pass.
+  let oneCases : List (System.FilePath × String) := [
+    (oneRust / "rustc", "lacks rustc"),
+    (oneRust / "cargo-fmt", "lacks cargo-fmt"),
+    (oneRust / "cargo-clippy", "lacks cargo-clippy"),
+    (oneLean / "lean", s!"missing {oneLean / "lean"}"),
+    (oneLean / "lake", s!"missing {oneLean / "lake"}")]
+  for (file, needle) in oneCases do
+    IO.FS.removeFile file
+    assertThrows s!"only {file.fileName.getD ""} missing is refused" needle
+      (ToolPrecheck.run (request one "s10"))
+    IO.FS.writeFile file ""
+    let _ ← ToolPrecheck.run (request one "s10")
+  for sub in ["index", "cache"] do
+    let d := base / "one" / "cargo" / "registry" / sub
+    IO.FS.removeDirAll d
+    assertThrows s!"only registry/{sub} missing is refused" s!"registry/{sub} is missing"
+      (ToolPrecheck.run (request one "s11"))
+    IO.FS.createDirAll d
+    let _ ← ToolPrecheck.run (request one "s11")
+  -- A relative toolchain home is refused (a relative path would be read
+  -- against each process's own working directory).
+  for k in ["CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME"] do
+    let rel := one.map fun (k', v) => if k' == k then (k', "rel/home") else (k', v)
+    assertThrows s!"relative {k} is refused" s!"{k} rel/home is not an absolute path"
+      (ToolPrecheck.run (request rel "s12"))
+  assertThrows "relative HOME for unset homes is refused" "CARGO_HOME rel/.cargo is not an absolute path"
+    (ToolPrecheck.run (request [("HOME", "rel")] "s12"))
+  -- BENITOITE_LAKE_CMD must name the checked toolchain's own lake.
+  let _ ← ToolPrecheck.run { request one "s13" with lakeCmd? := some (oneLean / "lake").toString }
+  let otherLake := base / "other-lake"
+  IO.FS.writeFile otherLake ""
+  for c in [otherLake.toString, "lake"] do
+    assertThrows s!"BENITOITE_LAKE_CMD {c} is refused" s!"BENITOITE_LAKE_CMD {c} is not the checked Lean toolchain's lake"
+      (ToolPrecheck.run { request one "s13" with lakeCmd? := some c })
+  -- A directory holding copies of the tree (the store's isolated-proc) is
+  -- checked itself and above, by its real path: configuration in it is
+  -- refused, and so is configuration above the real path of a holder that
+  -- does not exist yet below a symbolic link.
+  let holder := base / "holder" / "isolated-proc"
+  IO.FS.createDirAll (holder / ".cargo")
+  for name in ["config.toml", "config"] do
+    IO.FS.writeFile (holder / ".cargo" / name) "[build]\nrustflags = [\"-Dwarnings\"]\n"
+    assertThrows s!"Cargo configuration {name} in the copies' holder is refused"
+      s!"/isolated-proc/.cargo/{name} in or above"
+      (ToolPrecheck.run { request one "s14" with cargoTreeParents := [holder] })
+    IO.FS.removeFile (holder / ".cargo" / name)
+  let _ ← ToolPrecheck.run { request one "s14" with cargoTreeParents := [holder] }
+  IO.FS.createDirAll (base / "real-parent" / "sub")
+  IO.FS.createDirAll (base / "real-parent" / ".cargo")
+  IO.FS.writeFile (base / "real-parent" / ".cargo" / "config.toml") "[build]\nrustflags = [\"-Dwarnings\"]\n"
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (base / "real-parent" / "sub").toString, (base / "linked").toString] }
+  assertThrows "Cargo configuration above the real path of a new holder is refused"
+    "/real-parent/.cargo/config.toml in or above"
+    (ToolPrecheck.run { request one "s15" with cargoTreeParents := [base / "linked" / "not-yet" / "isolated-proc"] })
+  assertThrows "Cargo configuration above the real path of a new tree root is refused"
+    "/real-parent/.cargo/config.toml above"
+    (ToolPrecheck.run { request one "s15" with cargoTreeRoots := [base / "linked" / "not-yet-tree"] })
+  IO.FS.removeFile (base / "real-parent" / ".cargo" / "config.toml")
+  -- `cargo metadata`: a processor tree with a `Cargo.toml` makes the check
+  -- start the checked toolchain's own `cargo` (a probe that records its
+  -- arguments and environment) like a stage, and refuse when it fails.
+  let mproc := base / "outer" / "trees" / "meta-proc"
+  IO.FS.createDirAll mproc
+  IO.FS.writeFile (mproc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.0.0\"\n"
+  IO.FS.writeFile (mproc / "Cargo.toml") "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+  IO.FS.writeFile (mproc / "Cargo.lock") "version = 3\n"
+  let probeLog := base / "meta-probe.log"
+  let probeExit := base / "meta-probe.exit"
+  IO.FS.writeFile (oneRust / "cargo")
+    s!"#!/bin/sh\n\{ echo \"ARGS=$*\"; echo \"CWD=$(pwd)\"; /usr/bin/env; } > '{probeLog}'\nexit $(cat '{probeExit}')\n"
+  let _ ← IO.Process.output { cmd := "chmod", args := #["755", (oneRust / "cargo").toString] }
+  let metaReq : ToolPrecheck.Request := {
+    processorRoot := mproc, formalRoot := formal, cargoTreeRoots := [mproc],
+    checkLean := false, scratch := base / "s16",
+    parent := one ++ [("PATH", "/bin:/usr/bin"), ("RUSTFLAGS", "-Dwarnings")] }
+  IO.FS.writeFile probeExit "0\n"
+  let _ ← ToolPrecheck.run metaReq
+  assertEq "cargo metadata ran the checked cargo" (← probeLog.pathExists) true
+  let probe ← IO.FS.readFile probeLog
+  let probeRows := (probe.splitOn "\n").filter (!·.isEmpty)
+  for row in ["ARGS=metadata --offline --locked --format-version 1", s!"CWD={← IO.FS.realPath mproc}",
+      "CARGO_NET_OFFLINE=true", s!"PATH={oneRust}:/bin:/usr/bin",
+      s!"HOME={base / "s16" / "home"}", s!"TMPDIR={base / "s16" / "tmp"}"] do
+    if !probeRows.contains row then
+      throw (IO.userError s!"[self-test] cargo metadata probe lacks '{row}':\n{probe}")
+  if probeRows.any (·.startsWith "RUSTFLAGS=") then
+    throw (IO.userError s!"[self-test] cargo metadata probe sees the parent's RUSTFLAGS:\n{probe}")
+  assertEq "cargo metadata scratch is removed" (← (base / "s16").pathExists) false
+  IO.FS.removeFile probeLog
+  IO.FS.writeFile probeExit "101\n"
+  assertThrows "failing cargo metadata is refused" "do not resolve offline ('cargo metadata --offline --locked' exited 101)"
+    (ToolPrecheck.run metaReq)
+  assertEq "failing cargo metadata ran the checked cargo" (← probeLog.pathExists) true
+  assertEq "failing cargo metadata scratch is removed" (← (base / "s16").pathExists) false
+  -- Without a toolchain file the run cannot choose a checked toolchain.
+  IO.FS.removeFile (mproc / "rust-toolchain.toml")
+  assertThrows "processor without a toolchain file is refused" "names no Rust toolchain"
+    (ToolPrecheck.run metaReq)
 
 /-- The self-test suites by stable slug, for `self-test --only <slug>`. -/
 private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [

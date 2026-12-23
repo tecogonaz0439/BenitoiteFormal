@@ -6,8 +6,10 @@ Lean model `Benitoite/Release/Refinement/RegexNfa.lean`.
    with `BENITOITE_NFA_DUMP` naming the output file.
 2. Run `tests/RegexNfaDump.lean` (`lake env lean -M 12288 --run`) from the formal root. It reads the
    syntax trees and strings of that output and writes the same lines from the model, adding the
-   result of derivative-based matching (`deriv`). `lake` is `BENITOITE_LAKE_CMD` with
-   `BENITOITE_LAKE_ARGS`, the same as the runner's.
+   result of derivative-based matching (`deriv`). `lake` is the `--lake` argument (the stage
+   passes the run's checked Lean toolchain's own `lake` as `--lake $LAKE`), else
+   `BENITOITE_LAKE_CMD`, else `lake` on `PATH`. A non-empty `BENITOITE_LAKE_ARGS` is refused,
+   as in the runner (`FormalPlan.LakeArgs`).
 3. Compare the two outputs (`compare`), checking each case against the plan built from the
    generation conditions of the test (kind, parse result, list of strings, and the headers of the
    fixed boundary inputs) and the counts.
@@ -20,6 +22,7 @@ conditions of the default sizes (`checkReport`).
 import Lean.Data.Json
 import FormalCore.CliArgs
 import FormalCore.Sys.ProcessExec
+import FormalPlan.LakeArgs
 
 namespace FormalSuite.Exchange.RegexNfa
 open Lean
@@ -575,13 +578,13 @@ def splitDumpText (text : String) (side : String) : Except String (Array String)
 private def readLines (p : System.FilePath) (side : String) : IO (Array String) := do
   IO.ofExcept (splitDumpText (← IO.FS.readFile p) side)
 
-private def resolveLake : IO (String × Array String) := do
-  let cmd := (← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake"
+private def resolveLake (lake? : Option String) : IO (String × Array String) := do
+  FormalPlan.LakeArgs.refuseParentLakeArgs
+  let cmd ← match lake? with
+    | some l => pure l
+    | none => pure ((← IO.getEnv "BENITOITE_LAKE_CMD").getD "lake")
   let cmd := if cmd.isEmpty then "lake" else cmd
-  let extra : Array String := match ← IO.getEnv "BENITOITE_LAKE_ARGS" with
-    | some s => ((s.splitOn " ").filter (fun tok => !tok.isEmpty)).toArray
-    | none => #[]
-  return (cmd, extra)
+  return (cmd, #[])
 
 private def runEcho (cmd : String) (args : Array String) (cwd : System.FilePath)
     (env : Array (String × Option String)) : IO Nat := do
@@ -667,8 +670,9 @@ def runStageWith (tools : StageTools) (processor formal output : System.FilePath
     if (← tmp.pathExists) then IO.FS.removeDirAll tmp
 
 
-def runStage (processor formal output : System.FilePath) (patternSize treeSize : Nat) : IO UInt32 := do
-  runStageWith { lake := ← resolveLake } processor formal output patternSize treeSize
+def runStage (processor formal output : System.FilePath) (patternSize treeSize : Nat)
+    (lake? : Option String := none) : IO UInt32 := do
+  runStageWith { lake := ← resolveLake lake? } processor formal output patternSize treeSize
 
 
 /-! ## Self-test (small handwritten outputs; needs no build of the processor or the model) -/
@@ -1087,5 +1091,6 @@ def cliMain (args : List String) : IO UInt32 := do
   let ps := ((cliGetOpt args "--pattern-size").bind String.toNat?).getD defaultPatternSize
   let ts := ((cliGetOpt args "--tree-size").bind String.toNat?).getD defaultTreeSize
   runStage (System.FilePath.mk processor) (System.FilePath.mk formal) (System.FilePath.mk output) ps ts
+    (cliGetOpt args "--lake")
 
 end FormalSuite.Exchange.RegexNfa
