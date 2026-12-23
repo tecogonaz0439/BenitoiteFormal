@@ -8,9 +8,9 @@ import Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafe
 
 - 安全の定義は、場合の guard（`ReflectSlotCase.GuardSafe`）、場合の値（`ReflectSlotCase.ValueSafe`）、停止の義務
   （`MetricObligation.ArgsSafe`）、パターンの束縛の列（`ReflectBindsSafe`）を分ける。写しの結果の条件
-  `ReflectSlotOut.Safe` は、場合と義務の条件の連言である。義務の条件は実引数の項と経路の条件の項だけを見る。実引数と
-  呼ばれる側の仮引数の位置の対応は、義務の実引数（値の型を捨てた列）ではなく、直積の組の値の列の出所
-  （`reflectProduct_origin`）から得る。
+  `ReflectSlotOut.Safe` は、場合と義務の条件の連言である。義務の条件は実引数の項と経路の条件の項だけを見る。義務の
+  実引数（値の型を捨てた列）の出所は、直積の組の値の列の出所（`reflectProduct_origin`）に記録する。実引数と具体化した
+  仮引数の対応には、さらに `reflectArgsInOrder` の並べ替えと、同じ組についての `call?` の成功を使う。
 - guard と場合分け（`reflectAnd`・`reflectNot`・`reflectOrList`・`reflectLive`・`reflectPredCases`・`reflectTermCases`・
   `reflectCasesPred?`）、直積と結合（`reflectProduct`・`reflectCombineProd`・`reflectCombine`・`reflectCombinePred`・
   `reflectOuts`）は、子の場合が安全なら安全な場合を作る。
@@ -168,8 +168,10 @@ theorem reflectCasesPred?_safe {S : List SortSlot} {cs : List ReflectSlotCase} {
 
 /-! ## 直積と結合 -/
 
-/-- 直積の組の値の列の出所: 値の列は子の場合の列と同じ長さで、各位置の値はその位置の子のある場合の値である。停止の義務の
-実引数（値の型を捨てた列）と仮引数の位置の対応は、この関係から得る。 -/
+/-- 直積の組の値の列の出所: 値の列は子の場合の列と同じ長さで、各位置の値はその位置の子のある場合の値である。この関係は
+書いた順の各位置の値の出所だけを記録する。停止の義務の実引数（値の型を捨てた列）と具体化した仮引数の対応には、さらに
+`reflectArgsInOrder` の並べ替えと、同じ組についての `call?` の成功（並べた値の型が具体化した仮引数の型に等しい）を使う。
+選んだ各場合の guard と直積の guard の関係は記録しない。 -/
 def ReflectProductOrigin : List (List ReflectSlotCase) → List ReflectValue → Prop
   | [], [] => True
   | cs :: css, v :: vs => (∃ g, (g, v.1, v.2) ∈ cs) ∧ ReflectProductOrigin css vs
@@ -589,7 +591,10 @@ theorem ReflectArgPlan.Safe.nil {S : List SortSlot} : ReflectArgPlan.Safe S [] :
 作るなら、安全な結果の列を作る。値を飛ばす経路の `.translate` は値の生成（`reflectTermOut?`）、通常の経路の `.translate` は
 各式の写しの仮定、両方の経路の `.fixed` は計画の先頭の安全（`ReflectArgPlan.Safe.headOf`）を使い、残りの列には計画の残り
 （`ReflectArgPlan.Safe.tail`）を渡す。案内を読み進めるかどうかは値を飛ばす条件だけで決まり、計画の `.fixed` には依らない。
-各式の写しの仮定は、本体の写しの相互再帰の証明で満たす。 -/
+各式の写しの仮定は任意の案内についての安全であり、型付けに対応する案内だけについて安全を示す本体の写しの相互再帰では
+満たせない（照合する値の型を型変数とする不正な案内では、整数の局所が型変数の値として扱われる）。この定理は一般の条件付きの
+定理として残す。本体の相互再帰では、実際に使う式と案内の組だけに条件を求める `Exprs.reflectCasesList?_safe_used` を
+使う。 -/
 theorem Exprs.reflectCasesList?_safe_of {S : List SortSlot} {B : ReflectBodyEnv} {E : ReflectTermEnv}
     (hE : E.Safe S) {path : List Pred} {skipValues : Bool} :
     (es : Exprs) → (plans : List ReflectArgPlan) → ReflectArgPlan.Safe S plans → (g : Guide) →
@@ -679,8 +684,9 @@ theorem Pattern.reflectMatch?_safe_of_slot {S : List SortSlot} (B : ReflectBodyE
 /-! ## 型付けの準備の後の定義
 
 案内（`Program.reflectGuideFor?`）は準備（`CheckPreparation.prepare`）の後の定義から作り、本体の写し（`reflectDefRow?`）は
-元の定義を読む。準備は、内部行が無ければ入力とプログラムをそのまま返し、内部行があれば定義の本体だけを書き換える
-（`resolveProgram`。型パラメータ、引数の名前と型、結果の型、効果はそのまま）。本体の書き換えの前後の対応（内部の述語の
+元の定義を読む。準備は、組込みの表が無効か、集めた内部行が空なら、入力とプログラムをそのまま返す。有効で内部行があれば、
+入力の組込みの表を替え、定義と実装のメソッドの本体を解決する（`resolveProgram`。通常の定義の型パラメータ、引数の名前と型、
+結果の型、効果はそのまま）。本体の書き換えの前後の対応（内部の述語の
 呼出しへの置き換え）は、ここでは扱わない。 -/
 
 theorem CheckPreparation.prepare_of_isEmpty {q : Check.Input} {p : Program}
