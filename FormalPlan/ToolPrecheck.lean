@@ -506,4 +506,30 @@ def checkedLake (processorRoot formalRoot : System.FilePath) : IO String := do
     lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD" }
   IO.ofExcept ((StageEnv.lakeCommand tools).mapError IO.userError)
 
+/-- `lake build --no-build formalPlan` in the formal tree, for the
+    self-check of `prepare` and `attest-self` without a store receipt:
+    `checkedLake` first, then the checked toolchain's own `lake` started
+    like a stage (empty environment, a temporary home and directory under
+    the formal tree's `.lake/tmp`, removed afterwards, the checked Lean
+    toolchain leading `PATH`), so the parent's Lean and Lake variables do
+    not reach it. -/
+def checkedSelfBuild (processorRoot formalRoot : System.FilePath) : IO CmdResult := do
+  let lakeCmd ← checkedLake processorRoot formalRoot
+  let nonce ← IO.monoNanosNow
+  let scratch := formalRoot / ".lake" / "tmp" / s!"self-check-{nonce}"
+  let home := scratch / "home"
+  let tmp := scratch / "tmp"
+  IO.FS.createDirAll home
+  IO.FS.createDirAll tmp
+  try
+    let leanBin := (System.FilePath.mk lakeCmd).parent.map (·.toString)
+    let env := StageEnv.stageEnv processorRoot.toString formalRoot.toString
+      tmp.toString (scratch / "target").toString home.toString (← StageEnv.readParentEnv)
+      { leanBin := leanBin }
+    runTimed {
+      cmd := lakeCmd, args := #["build", "--no-build", "formalPlan"],
+      cwd := some formalRoot, env := env, clearEnv := true, timeoutSec := some 600 }
+  finally
+    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", scratch.toString] }
+
 end FormalPlan.ToolPrecheck

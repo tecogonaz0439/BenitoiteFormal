@@ -3134,9 +3134,18 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   if !probesSet then
     let parentHome := tmpRoot / "stage-env-parent-home"
     IO.FS.createDirAll parentHome
+    -- The child's PATH starts with stand-ins for the toolchain commands
+    -- (as rustup and elan proxies would be), so a stage that looks one up
+    -- by name is seen to find the checked toolchain's instead.
+    let parentBin := tmpRoot / "stage-env-parent-bin"
+    IO.FS.createDirAll parentBin
+    for name in ["cargo", "rustc", "cargo-clippy", "clippy-driver", "lean", "lake"] do
+      IO.FS.writeFile (parentBin / name) s!"#!/bin/sh\necho parent-{name}\n"
+      let _ ← IO.Process.output { cmd := "chmod", args := #["755", (parentBin / name).toString] }
     let res ← runTimed {
       cmd := (← IO.appPath).toString, args := #["self-test", "--only", "stage-env"],
       env := (stageEnvProbes.map fun (k, v) => (k, some v)).toArray ++ #[
+        ("PATH", some s!"{parentBin}:{(← IO.getEnv "PATH").getD "/bin:/usr/bin"}"),
         ("HOME", some parentHome.toString), ("CARGO_HOME", none), ("RUSTUP_HOME", none),
         ("ELAN_HOME", none), ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)],
       timeoutSec := some 300 }
@@ -3202,14 +3211,15 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   -- empty, writable directory, and so is the temporary directory (checked
   -- by the process itself, for a stage and for an export).
   let dirProbe := "for d in \"$HOME\" \"$BENITOITE_FORMAL_TMP\"; do test -d \"$d\" || { echo \"not a directory: $d\"; exit 3; }; " ++
-    "test -z \"$(ls -A \"$d\")\" || { echo \"not empty: $d\"; exit 4; }; " ++
+    "entries=$(ls -A \"$d\") || { echo \"cannot list: $d\"; exit 6; }; " ++
+    "test -z \"$entries\" || { echo \"not empty: $d\"; exit 4; }; " ++
     "echo ok > \"$d/write-probe\" && rm \"$d/write-probe\" || { echo \"not writable: $d\"; exit 5; }; done; echo dirs-ok"
   let dkey : TaskKey := ({ stage := "stage-env-dirs", inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
   let dtask : PlanTask := {
     id := "stage-env-dirs-0000", stage := "stage-env-dirs", taskKey := dkey, taskDigest := dkey.digest,
     cmd := "/bin/sh", args := #["-c", dirProbe], cwdRole := "sandbox" }
   let (dres, _) ← Runner.runTask roots store dtask { opts with fresh := true }
-  assertEq "stage private-directory probe passes (exit 3: not a directory, 4: not empty, 5: not writable)"
+  assertEq "stage private-directory probe passes (exit 3: not a directory, 4: not empty, 5: not writable, 6: cannot list)"
     (dres.status, dres.exitCode) ("passed", 0)
   assertEq "stage private directories exist, are empty, and are writable"
     (← IO.FS.readFile (taskArtifactsDir store dtask.taskDigest / "stdout.log")).trimAscii.toString "dirs-ok"
@@ -3246,6 +3256,34 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   assertThrows "export cargo without a checked toolchain is refused" "needs the checked Rust toolchain"
     (ExportRun.runExportStage roots pDir exportOut exportBundle "cargo-probe" "cargo" "formal" ["probe-arg"]
       [] false (tmpRoot / "dummy-plan") (tmpRoot / "stage-env-cargo") 60 exportEnvRoot)
+  -- Inside a stage, the commands the checked cargo and lake start by name
+  -- (rustc, cargo-clippy, lean) are the checked toolchains' too, not the
+  -- stand-ins that lead this process's PATH.
+  if !(parentPath.splitOn ":" |>.any (·.endsWith "stage-env-parent-bin")) then
+    throw (IO.userError s!"[self-test] stage-env child PATH lacks the parent stand-ins: {parentPath}")
+  let innerR := tmpRoot / "stage-env-inner-rust-bin"
+  let innerL := tmpRoot / "stage-env-inner-lean-bin"
+  let innerScripts : List (System.FilePath × String × String) := [
+    (innerR, "cargo", "#!/bin/sh\nrustc --version; cargo-clippy --version\n"),
+    (innerR, "rustc", "#!/bin/sh\necho checked-rustc\n"),
+    (innerR, "cargo-clippy", "#!/bin/sh\necho checked-cargo-clippy\n"),
+    (innerL, "lake", "#!/bin/sh\nlean --version\n"),
+    (innerL, "lean", "#!/bin/sh\necho checked-lean\n")]
+  for (d, name, body) in innerScripts do
+    IO.FS.createDirAll d
+    IO.FS.writeFile (d / name) body
+    let _ ← IO.Process.output { cmd := "chmod", args := #["755", (d / name).toString] }
+  let innerTools : StageEnv.Tools := { rustBin := some innerR.toString, leanBin := some innerL.toString }
+  for (stage, cmd, want) in [("stage-env-inner-cargo", "cargo", "checked-rustc\nchecked-cargo-clippy"),
+      ("stage-env-inner-lake", "$LAKE", "checked-lean")] do
+    let k : TaskKey := ({ stage := stage, inputs := #[], tools := #[], config := Json.null } : TaskKey).normalize
+    let t : PlanTask := {
+      id := s!"{stage}-0000", stage := stage, taskKey := k, taskDigest := k.digest,
+      cmd := cmd, args := #[], cwdRole := "sandbox" }
+    let (r, _) ← Runner.runTask roots store t { opts with fresh := true, tools := innerTools }
+    assertEq s!"{stage} task passes" r.status "passed"
+    assertEq s!"{stage}: commands started by name are the checked toolchains'"
+      (← IO.FS.readFile (taskArtifactsDir store t.taskDigest / "stdout.log")).trimAscii.toString want
   -- Negative: the same variables applied to a copy of this process's
   -- environment (no empty start) let the parent's RUSTFLAGS through.
   let leaky ← runTimed {
@@ -3409,6 +3447,12 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
     "{\"packagesDir\": \".lake/packages\", \"packages\": [{\"name\": \"dep\"}]}\n"
   assertThrows "missing Lake package is refused" "Lake package 'dep'"
     (ToolPrecheck.run (request cfg "s8"))
+  -- An external package is refused even when its directory is there: the
+  -- check does not verify what the directory holds.
+  IO.FS.createDirAll (formal / ".lake" / "packages" / "dep")
+  assertThrows "installed external Lake package is refused" "does not verify external Lake packages"
+    (ToolPrecheck.run (request cfg "s8"))
+  IO.FS.removeDirAll (formal / ".lake")
   IO.FS.writeFile (formal / "lake-manifest.json") "{\"packagesDir\": \".lake/packages\", \"packages\": []}\n"
   -- The check returns the bin directories of the checked toolchains, which
   -- the stages start.
@@ -3431,7 +3475,9 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   -- Each refusal on its own: from the complete homes, remove one thing,
   -- check the refusal names it, restore it, and check the homes pass.
   let oneCases : List (System.FilePath × String) := [
+    (oneRust / "cargo", "lacks cargo"),
     (oneRust / "rustc", "lacks rustc"),
+    (oneRust / "rustfmt", "lacks rustfmt"),
     (oneRust / "cargo-fmt", "lacks cargo-fmt"),
     (oneRust / "cargo-clippy", "lacks cargo-clippy"),
     (oneLean / "lean", s!"missing {oneLean / "lean"}"),
@@ -3461,6 +3507,9 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   let _ ← ToolPrecheck.run { request one "s13" with lakeCmd? := some (oneLean / "lake").toString }
   let otherLake := base / "other-lake"
   IO.FS.writeFile otherLake ""
+  -- Another name (a symbolic link) for the checked lake is the same file.
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake").toString, (base / "lake-alias").toString] }
+  let _ ← ToolPrecheck.run { request one "s13" with lakeCmd? := some (base / "lake-alias").toString }
   for c in [otherLake.toString, "lake"] do
     assertThrows s!"BENITOITE_LAKE_CMD {c} is refused" s!"BENITOITE_LAKE_CMD {c} is not the checked Lean toolchain's lake"
       (ToolPrecheck.run { request one "s13" with lakeCmd? := some c })

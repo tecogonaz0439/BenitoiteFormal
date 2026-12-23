@@ -1159,6 +1159,18 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
     IO.FS.writeFile marker (expectedDigest ++ "\n")
     checkedParent dst
 
+/-- Whether anything (also a broken symbolic link) is at `p`. -/
+private def entryExists (p : System.FilePath) : IO Bool := do
+  try let _ ← p.symlinkMetadata; pure true catch _ => pure false
+
+/-- Remove a temporary directory of `prepare`, and refuse when it remains
+    (a leftover inside the bundle directory would enter the bundle). -/
+private def removeScratchDir (p : System.FilePath) : IO Unit := do
+  if ← entryExists p then
+    let r ← IO.Process.output { cmd := "rm", args := #["-rf", p.toString] }
+    if r.exitCode != 0 || (← entryExists p) then
+      throw (IO.userError s!"prepare: temporary directory {p} could not be removed (rm exited {r.exitCode}): {r.stderr}")
+
 /-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
     binding the resulting bundle to the current processor workspace source closure and one
     freshness key per export stage. When `bundleDir` lies outside `roots.processor/target/`, requires
@@ -1254,13 +1266,11 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     if stageInProc then
       FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle
   finally
-    if (← envRoot.pathExists) then
-      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", envRoot.toString] }
+    removeScratchDir envRoot
     if stageInProc then
-      if (← tmpProc.pathExists) then
-        let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpProc.toString] }
-      if !needsCargo && (← exportRoot.pathExists) then
-        let _ ← IO.Process.output { cmd := "rm", args := #["-rf", exportRoot.toString] }
+      removeScratchDir tmpProc
+      if !needsCargo then
+        removeScratchDir exportRoot
   -- post-export consistency check: ensure neither repo mutated during export!
   let (procSourceAfter, _) ← rustWorkspaceClosure roots.processor
   if procSourceAfter != procSourceDigest then
@@ -1270,6 +1280,11 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
       pure ({ stage := spec.name, key := (← exportStageKey roots spec) } : ExportKeyEntry))
   if exportKeysAfter != exportKeysBefore then
     throw (IO.userError "prepare aborted: an export stage freshness key changed during export")
+  -- No temporary directory of `prepare` may remain in the bundle
+  -- directory when it is hashed.
+  for leftover in [envRoot, tmpProc, absBundle / ".prepare-stage"] do
+    if ← entryExists leftover then
+      throw (IO.userError s!"prepare aborted: temporary directory {leftover} remains before the bundle is hashed")
   -- Write bundle manifest binding all non-log exported files to the
   -- processor source closure and the per-export-stage freshness keys.
   let entries ← hashTree absBundle

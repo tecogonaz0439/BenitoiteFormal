@@ -145,13 +145,8 @@ def verifyFormalPlanSelf (roots : RepoRoots) (store? : Option System.FilePath)
     verifyLocalBuild absStore machine "lean:formalPlan" liveMainDigest absPlanExe
   | none =>
     -- The Lean toolchain is checked before `lake` starts, and the checked
-    -- toolchain's own `lake` runs (no elan proxy that could install one).
-    let lakeCmd ← ToolPrecheck.checkedLake roots.processor roots.formal
-    let res ← runSimple {
-      cmd := lakeCmd
-      args := #["build", "--no-build", "formalPlan"]
-      cwd := some roots.formal
-    }
+    -- toolchain's own `lake` runs like a stage (`ToolPrecheck.checkedSelfBuild`).
+    let res ← ToolPrecheck.checkedSelfBuild roots.processor roots.formal
     if res.exitCode != 0 then
       throw (IO.userError s!"formalPlan self-check failed: 'lake build --no-build formalPlan' exited {res.exitCode} (binary is stale; rebuild formalPlan first or pass --store with valid attest-self receipt):\n{res.stdout}\n{res.stderr}")
     let (digAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
@@ -176,12 +171,7 @@ def attestFormalPlanSelf (roots : RepoRoots) (store : System.FilePath) (planExe 
   if appReal != expReal then
     throw (IO.userError s!"attest-self rejected: running binary {appReal} differs from {expReal}")
   let (digBefore, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
-  let lakeCmd ← ToolPrecheck.checkedLake roots.processor roots.formal
-  let res ← runSimple {
-    cmd := lakeCmd
-    args := #["build", "--no-build", "formalPlan"]
-    cwd := some roots.formal
-  }
+  let res ← ToolPrecheck.checkedSelfBuild roots.processor roots.formal
   if res.exitCode != 0 then
     throw (IO.userError s!"attest-self failed: 'lake build --no-build formalPlan' exited {res.exitCode} (formalPlan binary is stale; rebuild with lake build formalPlan first):\n{res.stdout}\n{res.stderr}")
   let (digAfter, _) ← leanSourceClosure roots.formal ["FormalPlan.Main"]
