@@ -83,6 +83,49 @@ def withDirLock (lockDir : System.FilePath) (ownerMeta : Json) (action : IO α) 
       IO.FS.removeDir lockDir
     catch _ => pure ()
 
+/-- Whether anything (also a broken symbolic link) is at `p`. Only a
+    missing entry (`ENOENT`) is `false`; any other failure to read its
+    attributes (permissions, a loop of links, a path component that is
+    not a directory) is an error, never taken for absence. -/
+def entryExists (p : System.FilePath) : IO Bool := do
+  match ← p.symlinkMetadata.toBaseIO with
+  | .ok _ => pure true
+  | .error (.noFileOrDirectory ..) => pure false
+  | .error e => throw (IO.userError s!"cannot read the attributes of {p}: {e}")
+
+/-- Remove `p` and everything under it with `rm -rf`. Returns the problem
+    when `rm` fails or something is still at `p` afterwards (or that
+    cannot be told), and `none` once nothing is there. Never throws. -/
+def removeTreeProblem (p : System.FilePath) : IO (Option String) := do
+  try
+    let r ← IO.Process.output { cmd := "rm", args := #["-rf", p.toString] }
+    if r.exitCode != 0 then
+      return some s!"removing {p} failed (rm exited {r.exitCode}): {r.stderr.trimAscii}"
+    match ← p.symlinkMetadata.toBaseIO with
+    | .error (.noFileOrDirectory ..) => return none
+    | .error e => return some s!"removing {p}: whether it is gone cannot be read: {e}"
+    | .ok _ => return some s!"removing {p} left it in place"
+  catch e =>
+    return some s!"removing {p} failed: {e}"
+
+/-- Run `body`, then `cleanup` whether `body` succeeded or failed. A
+    cleanup that reports a problem (or throws) fails the call: after a
+    successful `body` with the cleanup's problem; after a failed `body`
+    with `body`'s error followed by the cleanup's problem, so the first
+    failure is kept and the second is not lost. -/
+def withCleanup (body : IO α) (cleanup : IO (Option String)) : IO α := do
+  let r ← body.toBaseIO
+  let c ← try cleanup catch e => pure (some (toString e))
+  match r, c with
+  | .ok a, none => pure a
+  | .ok _, some m => throw (IO.userError s!"cleanup failed: {m}")
+  | .error e, none => throw e
+  | .error e, some m => throw (IO.userError s!"{e}\n(cleanup also failed: {m})")
+
+/-- Run `body`, then remove `dir` (`removeTreeProblem`), as `withCleanup`. -/
+def withRemovedAfter (dir : System.FilePath) (body : IO α) : IO α :=
+  withCleanup body (removeTreeProblem dir)
+
 /-- Deterministically gzip `src` into `dst` (mtime=0 via `gzip -n`). -/
 def gzipFile (src dst : System.FilePath) : IO Unit := do
   if let some p := dst.parent then IO.FS.createDirAll p

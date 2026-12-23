@@ -97,7 +97,9 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
       |>.replace "$PROCESSOR" effectiveProc.toString
     env := env.push (k, some expanded)
   IO.println s!"[prepare] running {stageName}..."
-  let res ← try
+  -- A stage directory that cannot be removed fails the export (after the
+  -- stage's own failure to start, if any, which is kept).
+  let res ← withRemovedAfter stageDir do
       runManaged {
         cmd := cmd
         args := args.toArray
@@ -106,8 +108,6 @@ def runExportStage (roots : RepoRoots) (effectiveProc exportRoot absBundle : Sys
         clearEnv := true
         timeoutSec := some timeoutSec
       }
-    finally
-      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", stageDir.toString] }
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stdout.log") res.stdout
   IO.FS.writeFile (absBundle / "logs" / s!"{stageName}.stderr.log") res.stderr
   if res.exitCode != 0 then

@@ -1132,7 +1132,12 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
     -- The slot itself must be a directory of the checked holder: a symbolic
     -- link (also a broken one) would let Cargo run below another parent,
     -- whose `.cargo` configuration the tool check did not see.
-    let slotIsLink ← try pure ((← dst.symlinkMetadata).type == .symlink) catch _ => pure false
+    -- Only a missing slot is not a link; attributes that cannot be read
+    -- are an error, never taken for a missing slot.
+    let slotIsLink ← match ← dst.symlinkMetadata.toBaseIO with
+      | .ok m => pure (m.type == .symlink)
+      | .error (.noFileOrDirectory ..) => pure false
+      | .error e => throw (IO.userError s!"isolated processor tree slot {dst}: its attributes cannot be read: {e}")
     if slotIsLink then
       throw (IO.userError s!"isolated processor tree slot {dst} is a symbolic link; refusing to reuse or replace it (remove it)")
     let checkedParent (d : System.FilePath) : IO System.FilePath := do
@@ -1153,15 +1158,11 @@ def ensureIsolatedProcessorWorktree (procRoot storeDir : System.FilePath)
           catch _ => pure false
         if reusable then
           return (← checkedParent dst)
-    if (← dst.pathExists) then
-      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", dst.toString] }
+    if let some e ← removeTreeProblem dst then
+      throw (IO.userError s!"isolated processor tree slot {dst} could not be replaced: {e}")
     stageIsolatedProcessorWorktree procRoot dst expectedDigest procFps
     IO.FS.writeFile marker (expectedDigest ++ "\n")
     checkedParent dst
-
-/-- Whether anything (also a broken symbolic link) is at `p`. -/
-private def entryExists (p : System.FilePath) : IO Bool := do
-  try let _ ← p.symlinkMetadata; pure true catch _ => pure false
 
 /-- Remove a temporary directory of `prepare`, and refuse when it remains
     (a leftover inside the bundle directory would enter the bundle). -/
@@ -1238,8 +1239,16 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     else
       let nonce ← IO.monoNanosNow
       pure ((absBundle.parent.getD absBundle) / s!".{absBundle.fileName.getD "bundle"}-prepare-env-{nonce}")
-  let mut completedExports : Array String := #[]
-  try
+  -- The temporary directories are removed whether the exports succeed or
+  -- fail; a failure to remove them fails `prepare`, after the exports' own
+  -- failure (if any), which is kept.
+  let completedExports : Array String ← withCleanup (cleanup := do
+      try
+        removeScratchDirs (envRoot ::
+          (if stageInProc then tmpProc :: (if !needsCargo then [exportRoot] else []) else []))
+        pure none
+      catch e => pure (some (toString e))) do
+    let mut completedExports : Array String := #[]
     -- Refuse before the first export when a toolchain or dependency would
     -- be fetched, or Cargo configuration outside the keys exists.
     -- Cargo runs in the processor tree, or in `.prepare-worktree`, whose
@@ -1275,9 +1284,7 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
       completedExports := completedExports.push spec.name
     if stageInProc then
       FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle
-  finally
-    removeScratchDirs (envRoot ::
-      (if stageInProc then tmpProc :: (if !needsCargo then [exportRoot] else []) else []))
+    pure completedExports
   -- post-export consistency check: ensure neither repo mutated during export!
   let (procSourceAfter, _) ← rustWorkspaceClosure roots.processor
   if procSourceAfter != procSourceDigest then

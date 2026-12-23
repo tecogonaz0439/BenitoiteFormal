@@ -100,10 +100,13 @@ def taskUsesLean (task : PlanTask) : Bool :=
   taskUsesLake task || task.producesClosureBuild.isSome ||
     task.producesTool.any (·.toolName.startsWith "lean:")
 
-/-- Whether a task starts Cargo: a `cargo` command, a stage in an isolated
-    copy of the processor tree, or a stage whose working directory is the
-    processor tree (`regex-nfa` starts `cargo test` there). -/
-def taskUsesCargo (task : PlanTask) : Bool :=
+/-- Whether a task needs the Rust toolchain checked before the run: it
+    starts `cargo` itself, or it runs in the processor tree or in an
+    isolated copy of it. The second part is broader than starting Cargo:
+    a stage there may start Cargo from inside (`regex-nfa` starts
+    `cargo test`), and the check cannot see which do, so every such stage
+    counts. -/
+def taskNeedsRustPrecheck (task : PlanTask) : Bool :=
   task.cmd == "cargo" || task.isolateProcessorWorktree || task.cwdRole == "processor"
 
 /--
@@ -266,7 +269,9 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
   let outDir := workDir / "out"
   IO.FS.createDirAll sandboxDir
   IO.FS.createDirAll outDir
-  try
+  -- A work directory that cannot be removed fails the run (after the
+  -- task's own failure, if any, which is kept).
+  withRemovedAfter workDir do
     -- 1. Stage declared inputs as independent copies & re-hash against taskKey.inputs
     prepareIsolatedInputs sandboxDir task.isolatedInputs
     verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
@@ -448,8 +453,6 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     else
       let _ ← storeAttempt absStore res outDir (finalReason.getD "failed") ""
     return (res, false)
-  finally
-    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", workDir.toString] }
 
 /-- Execute all tasks in `plan` locally respecting DAG dependencies, `--jobs`, and graceful `<store>/stop`. -/
 def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
@@ -478,7 +481,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
     -- never from whether a toolchain file is present, so a missing
     -- `lean-toolchain` or `Cargo.toml` is refused by the check instead of
     -- skipping it.
-    let usesCargo := selected.any taskUsesCargo
+    let needsRust := selected.any taskNeedsRustPrecheck
     let usesLean := selected.any taskUsesLean
     -- The selected stages' cargo subcommands may start more executables of
     -- the Rust toolchain by name (`cargo clippy`); those are checked too.
@@ -489,7 +492,7 @@ def runLocal (roots : RepoRoots) (plan : ExecutionPlan) (opts : RunOptions)
       processorRoot := roots.processor, formalRoot := roots.formal,
       cargoTreeRoots := [roots.processor],
       cargoTreeParents := [store / "isolated-proc"],
-      checkRust := usesCargo, checkLean := usesLean,
+      checkRust := needsRust, checkLean := usesLean,
       scratch := store / "tmp" / s!"tool-precheck-{nonce}", parent := ← StageEnv.readParentEnv,
       lakeCmd? := ← IO.getEnv "BENITOITE_LAKE_CMD", requiredRustBins := requiredRustBins }
     let tools ← ToolPrecheck.run precheck

@@ -34,10 +34,10 @@ structure CmdSpec where
   args : Array String := #[]
   cwd : Option System.FilePath := none
   env : Array (String × Option String) := #[]
-  /-- Start the child from an empty environment that holds only the
-      `some` entries of `env`, instead of a copy of this process's
-      environment with `env` applied. The command is then searched in the
-      `PATH` of that environment. -/
+  /-- Start the child from an empty environment with the entries of `env`
+      applied in order (`some` sets the variable, `none` removes it),
+      instead of a copy of this process's environment with `env` applied.
+      The command is then searched in the `PATH` of that environment. -/
   clearEnv : Bool := false
   stdinData : Option String := none
   timeoutSec : Option Nat := none
@@ -159,12 +159,17 @@ def killPid (pid : UInt32) : IO UInt32 :=
 
 /-- The arguments that carry an empty-environment request through the
     Linux cgroup helper (`formalPlan _scope-child`): `--clear-env <n>`
-    followed by the `n` entries `KEY=value` of the `some` values of `env`.
-    `systemd-run` itself keeps this process's environment (it needs the
-    user session's variables); the helper starts the command from these
-    entries alone. -/
+    followed by the `n` entries of `env` in order, `KEY=value` for a
+    `some` value and `-KEY` for `none` — the same entries the other paths
+    hand to the spawn helper, which applies them in order to the empty
+    environment (`-KEY` removes an earlier `KEY`). `systemd-run` itself
+    keeps this process's environment (it needs the user session's
+    variables); the helper starts the command from these entries alone. -/
 def clearEnvHelperArgs (env : Array (String × Option String)) : Array String :=
-  let kvs := env.filterMap fun (k, v) => v.map fun val => s!"{k}={val}"
+  let kvs := env.map fun (k, v) =>
+    match v with
+    | some val => s!"{k}={val}"
+    | none => s!"-{k}"
   #["--clear-env", toString kvs.size] ++ kvs
 
 /-- Split the helper arguments written by `clearEnvHelperArgs` from the

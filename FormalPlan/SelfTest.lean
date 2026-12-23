@@ -3122,8 +3122,21 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   -- The cgroup helper's empty-environment arguments round-trip.
   match splitClearEnvHelperArgs ((clearEnvHelperArgs #[("A", some "1"), ("B", none), ("C", some "x=y")]).toList ++ ["cmd", "arg"]) with
   | .ok (some kvs, rest) =>
-    assertEq "clear-env helper arguments round-trip" (kvs.toList, rest) (["A=1", "C=x=y"], ["cmd", "arg"])
+    assertEq "clear-env helper arguments round-trip" (kvs.toList, rest) (["A=1", "-B", "C=x=y"], ["cmd", "arg"])
   | _ => throw (IO.userError "[self-test] clear-env helper arguments did not round-trip")
+  -- A variable set and then removed: the helper carries both entries in
+  -- order, the same entries the spawn helper gets on the other paths, and
+  -- a child started from the empty environment does not see it.
+  let setThenUnset : Array (String × Option String) := #[("A", some "1"), ("B", some "1"), ("B", none)]
+  match splitClearEnvHelperArgs (clearEnvHelperArgs setThenUnset).toList with
+  | .ok (some kvs, []) =>
+    assertEq "clear-env helper arguments keep a removal after a setting" kvs.toList ["A=1", "B=1", "-B"]
+  | _ => throw (IO.userError "[self-test] clear-env helper arguments with a removal did not round-trip")
+  let unsetRun ← runTimed { cmd := "/usr/bin/env", env := setThenUnset, clearEnv := true, timeoutSec := some 30 }
+  let unsetRows := (unsetRun.stdout.splitOn "\n").filter (!·.isEmpty)
+  assertEq "a child started from the empty environment sees the set variable" (unsetRows.contains "A=1") true
+  if unsetRows.any (·.startsWith "B=") then
+    throw (IO.userError s!"[self-test] a variable removed after being set reached the child:\n{unsetRun.stdout}")
   match splitClearEnvHelperArgs ["cmd", "arg"] with
   | .ok (none, rest) => assertEq "helper arguments without --clear-env are the command" rest ["cmd", "arg"]
   | _ => throw (IO.userError "[self-test] helper arguments without --clear-env were not taken as the command")
@@ -3613,6 +3626,17 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.writeFile (mproc / "rust-toolchain.toml") "[toolchain]\nchannel = \"1.0.0\"\n"
   IO.FS.writeFile probeExit "0\n"
   let _ ← ToolPrecheck.run metaReq
+  -- A scratch directory below a regular file can be neither made nor
+  -- removed: the check fails with its own error first and the removal's
+  -- failure added, so neither is lost.
+  let blocker := base / "scratch-blocker"
+  IO.FS.writeFile blocker "a regular file\n"
+  let blockedMsg ← try let _ ← ToolPrecheck.run { metaReq with scratch := blocker / "s16b" }; pure ""
+    catch e => pure (toString e)
+  if blockedMsg.isEmpty || blockedMsg.startsWith "cleanup failed" ||
+      (blockedMsg.splitOn s!"(cleanup also failed: removing {blocker / "s16b"}").length < 2 then
+    throw (IO.userError s!"[self-test] a scratch directory that cannot be removed was not reported after the check's own error: {blockedMsg}")
+  IO.FS.removeFile blocker
   IO.FS.removeFile (mproc / "Cargo.toml")
   assertThrows "processor without Cargo.toml is refused" s!"the processor tree {mproc} has no Cargo.toml"
     (ToolPrecheck.run metaReq)
@@ -3674,16 +3698,43 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   writeExe (oneLean / "lake")
   let _ ← ToolPrecheck.run (request one "s19")
   -- An entry whose attributes cannot be read is not reported as missing:
-  -- a bin that cannot be searched, and a loop of links.
-  chmod "000" oneLean
+  -- a path through a regular file (`ENOTDIR`), and a loop of links. Both
+  -- fail the same way whatever the privileges of the self-test (a mode
+  -- that takes permissions away would not stop a privileged one).
+  let notDir := base / "not-a-dir"
+  IO.FS.writeFile notDir "a regular file\n"
+  match ← ToolPrecheck.toolExecutableProblem notDir "lean" with
+  | some e =>
+    if !(e.startsWith s!"{notDir / "lean"} cannot be checked (reading its attributes") then
+      throw (IO.userError s!"[self-test] an entry below a regular file was reported as: {e}")
+  | none => throw (IO.userError "[self-test] an entry below a regular file was taken as usable")
+  let notInstalled (msg : String) : Bool := (msg.splitOn "is not installed").length > 1
+  -- The toolchain directory above each bin replaced by a regular file.
+  for (tcDir, label, needle) in [
+      (base / "one" / "elan" / "toolchains" / "leanprover--lean4---v0.0.0", "Lean",
+        s!"Lean toolchain leanprover/lean4:v0.0.0: {oneLean} cannot be checked (reading its attributes"),
+      (base / "one" / "rustup" / "toolchains" / s!"1.0.0-{host}", "Rust",
+        s!"Rust toolchain 1.0.0-{host}: {oneRust} cannot be checked (reading its attributes")] do
+    let aside := tcDir.withFileName s!"{tcDir.fileName.getD "tc"}-aside"
+    IO.FS.rename tcDir aside
+    try
+      IO.FS.writeFile tcDir "a regular file\n"
+      let msg ← try let _ ← ToolPrecheck.run (request one "s19"); pure "" catch e => pure (toString e)
+      if (msg.splitOn needle).length < 2 || notInstalled msg then
+        throw (IO.userError s!"[self-test] a {label} bin below a regular file was not refused as unreadable: {msg}")
+    finally
+      IO.FS.removeFile tcDir
+      IO.FS.rename aside tcDir
+  -- A bin that is a regular file is not a directory, and not missing.
+  IO.FS.rename oneLean (oneLean.withFileName "bin-aside")
   try
-    assertThrows "an unsearchable bin is not missing" s!"has lean, but {oneLean / "lean"} cannot be checked (reading its attributes"
-      (ToolPrecheck.run (request one "s19"))
+    IO.FS.writeFile oneLean "a regular file\n"
     let msg ← try let _ ← ToolPrecheck.run (request one "s19"); pure "" catch e => pure (toString e)
-    if (msg.splitOn "is not installed").length > 1 then
-      throw (IO.userError s!"[self-test] an unsearchable bin was reported as not installed: {msg}")
+    if (msg.splitOn s!"{oneLean} is not a directory").length < 2 || notInstalled msg then
+      throw (IO.userError s!"[self-test] a Lean bin that is a regular file was not refused as such: {msg}")
   finally
-    chmod "755" oneLean
+    IO.FS.removeFile oneLean
+    IO.FS.rename (oneLean.withFileName "bin-aside") oneLean
   let _ ← ToolPrecheck.run (request one "s19")
   IO.FS.removeFile (oneLean / "lake")
   let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake-loop").toString, (oneLean / "lake").toString] }
@@ -3694,6 +3745,38 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.removeFile (oneLean / "lake-loop")
   writeExe (oneLean / "lake")
   let _ ← ToolPrecheck.run (request one "s19")
+  -- Removal and cleanup failures are errors, never ignored: a missing
+  -- entry is the only absence, a removal that cannot be confirmed is a
+  -- problem, and a failed cleanup fails the call while keeping the body's
+  -- own error first.
+  let gone := base / "cleanup-gone"
+  assertEq "a missing entry does not exist" (← entryExists gone) false
+  IO.FS.createDirAll (gone / "sub")
+  IO.FS.writeFile (gone / "sub" / "f") "x\n"
+  assertEq "a directory exists" (← entryExists gone) true
+  assertEq "a removed tree has no problem" (← removeTreeProblem gone) none
+  assertEq "a removed tree is gone" (← entryExists gone) false
+  assertEq "removing a missing entry has no problem" (← removeTreeProblem gone) none
+  assertThrows "an entry below a regular file is not taken for missing" s!"cannot read the attributes of {notDir / "x"}"
+    (entryExists (notDir / "x"))
+  match ← removeTreeProblem (notDir / "x") with
+  | some e =>
+    if !(e.startsWith s!"removing {notDir / "x"}: whether it is gone cannot be read") then
+      throw (IO.userError s!"[self-test] an unconfirmed removal was reported as: {e}")
+  | none => throw (IO.userError "[self-test] a removal below a regular file was taken as done")
+  assertEq "a body and cleanup that succeed give the body's value"
+    (← withCleanup (pure 7) (pure none)) 7
+  assertThrows "a failed cleanup fails a successful body" "cleanup failed: left over"
+    (withCleanup (pure 7) (pure (some "left over")))
+  let bodyErr ← try let _ ← withCleanup (throw (IO.userError "body failed") : IO Nat) (pure none); pure ""
+    catch e => pure (toString e)
+  assertEq "a failed body with a clean cleanup keeps the body's error" bodyErr "body failed"
+  let bothErr ← try let _ ← withCleanup (throw (IO.userError "body failed") : IO Nat) (pure (some "left over")); pure ""
+    catch e => pure (toString e)
+  assertEq "a failed body and cleanup give both, the body's first" bothErr "body failed\n(cleanup also failed: left over)"
+  let thrownErr ← try let _ ← withCleanup (pure 7) (throw (IO.userError "cleanup threw")); pure ""
+    catch e => pure (toString e)
+  assertEq "a cleanup that throws fails the call" thrownErr "cleanup failed: cleanup threw"
   -- The executables a selected stage starts are checked whatever the
   -- toolchain file's components say.
   assertEq "cargo clippy needs cargo-clippy and clippy-driver"

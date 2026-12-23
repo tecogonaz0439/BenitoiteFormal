@@ -49,6 +49,7 @@ keys. The policy self-test covers this module through the full tool
 closure.
 -/
 import Lean.Data.Json
+import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalPlan.StageEnv
 import FormalPlan.LakeArgs
@@ -56,6 +57,7 @@ import FormalPlan.LakeArgs
 namespace FormalPlan.ToolPrecheck
 open Lean
 open FormalCore.Sys.Process
+open FormalCore.Sys.Fs (withRemovedAfter)
 
 /-- What to check before a run or a bundle export. -/
 structure Request where
@@ -260,6 +262,20 @@ def toolchainBinProblem (home : System.FilePath) (name : String)
     return some s!"toolchain directory {binDir} resolves to {real}, outside {expected}"
   return none
 
+/-- Why a toolchain's `bin` directory `d` cannot be used, or `none` when it
+    is a directory (symbolic links followed). `"missing"` means only that
+    nothing is there (the toolchain is not installed); a `d` that is not a
+    directory, or whose attributes cannot be read (no permission on a
+    parent, a loop of links, a path through a file), is a problem of its
+    own, named with the error. -/
+def binDirProblem (d : System.FilePath) : IO (Option String) := do
+  match ← d.metadata.toBaseIO with
+  | .error (.noFileOrDirectory ..) => return some "missing"
+  | .error e => return some s!"{d} cannot be checked (reading its attributes: {e})"
+  | .ok m =>
+    if m.type == .dir then return none
+    return some s!"{d} is not a directory"
+
 /-- Why `binDir / name` cannot be started as the checked executable, or
     `none` when it is present and usable: it must resolve (symbolic links
     followed) to a regular, executable file whose real directory is the
@@ -324,11 +340,12 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
   let homeOf (k : String) : Option System.FilePath :=
     (homeOf k).filter (·.isAbsolute)
   if req.checkRust then
-    -- A selected stage starts Cargo in the processor tree or a copy of it,
-    -- so the tree must be a Cargo workspace; without `Cargo.toml` the
-    -- dependency check below would have nothing to resolve.
+    -- The Rust toolchain is checked when a selected stage starts Cargo or
+    -- runs in the processor tree or a copy of it (where it may start
+    -- Cargo), so the tree must be a Cargo workspace; without `Cargo.toml`
+    -- the dependency check below would have nothing to resolve.
     if !(← (req.processorRoot / "Cargo.toml").pathExists) then
-      problems := problems.push s!"the processor tree {req.processorRoot} has no Cargo.toml, and a selected stage starts Cargo in it"
+      problems := problems.push s!"the processor tree {req.processorRoot} has no Cargo.toml, and a selected stage starts Cargo or runs in that tree or a copy of it"
     if let some cargoHome := homeOf "CARGO_HOME" then
       for p in ← cargoHomeConfigs cargoHome do
         problems := problems.push s!"Cargo configuration {p} in CARGO_HOME would change the stages outside their keys; remove or move it"
@@ -348,8 +365,11 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
           let binDir := System.FilePath.mk (StageEnv.rustToolchainBin rustupHome.toString channel host)
           if !validToolDirName channel then
             problems := problems.push s!"Rust toolchain channel '{channel}' of the processor's toolchain file is not a toolchain directory name (empty, '.', '..', or containing '/', ':', or a line break)"
-          else if !(← binDir.isDir) then
-            problems := problems.push s!"Rust toolchain {channel}-{host} named by the processor's toolchain file is not installed in {rustupHome}"
+          else if let some e ← binDirProblem binDir then
+            if e == "missing" then
+              problems := problems.push s!"Rust toolchain {channel}-{host} named by the processor's toolchain file is not installed in {rustupHome}"
+            else
+              problems := problems.push s!"Rust toolchain {channel}-{host}: {e}"
           else if let some e ← toolchainBinProblem rustupHome s!"{channel}-{host}" binDir then
             problems := problems.push s!"Rust toolchain {channel}-{host}: {e}"
           else
@@ -393,9 +413,14 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
           let before := problems.size
           if !validToolDirName tcDir then
             problems := problems.push s!"Lean toolchain '{tc}' of lean-toolchain does not give a toolchain directory name ('{tcDir}' is empty, '.', '..', or contains '/', ':', or a line break)"
-          else if (← binDir.isDir) then
-            if let some e ← toolchainBinProblem elanHome tcDir binDir then
-              problems := problems.push s!"Lean toolchain {tc}: {e}"
+          else
+            match ← binDirProblem binDir with
+            -- A missing bin is reported below, as the missing `lean`.
+            | some "missing" => pure ()
+            | some e => problems := problems.push s!"Lean toolchain {tc}: {e}"
+            | none =>
+              if let some e ← toolchainBinProblem elanHome tcDir binDir then
+                problems := problems.push s!"Lean toolchain {tc}: {e}"
           if problems.size == before then
             for bin in ["lean", "lake"] do
               match ← toolExecutableProblem binDir bin with
@@ -414,13 +439,19 @@ def staticProblems (req : Request) : IO (Array String × StageEnv.Tools) := do
                 tools := { tools with leanBin := some binDir.toString }
               else
                 let p := System.FilePath.mk c
-                let same ← if p.isAbsolute && (← p.pathExists) then
-                    pure ((← IO.FS.realPath p) == (← IO.FS.realPath (binDir / "lake")))
-                  else pure false
-                if same then
-                  tools := { tools with leanBin := some binDir.toString }
-                else
+                -- The real paths are read as results, so a failure is a
+                -- problem of the list rather than an exception that stops it.
+                let same : Except String Bool ← if p.isAbsolute && (← p.pathExists) then
+                    match ← (IO.FS.realPath p).toBaseIO, ← (IO.FS.realPath (binDir / "lake")).toBaseIO with
+                    | .ok a, .ok b => pure (.ok (a == b))
+                    | .error e, _ => pure (.error s!"BENITOITE_LAKE_CMD {c} cannot be checked (resolving its real path: {e})")
+                    | _, .error e => pure (.error s!"BENITOITE_LAKE_CMD {c} cannot be checked (resolving the real path of {binDir / "lake"}: {e})")
+                  else pure (.ok false)
+                match same with
+                | .ok true => tools := { tools with leanBin := some binDir.toString }
+                | .ok false =>
                   problems := problems.push s!"BENITOITE_LAKE_CMD {c} is not the checked Lean toolchain's lake {binDir / "lake"} (unset it, or name that executable by its absolute path)"
+                | .error e => problems := problems.push e
             | none => tools := { tools with leanBin := some binDir.toString }
     -- The formal tree has no external Lake package. Such a package is
     -- refused rather than checked: a package directory may hold another
@@ -457,7 +488,9 @@ def run (req : Request) : IO StageEnv.Tools := do
     let cargo ← IO.ofExcept ((StageEnv.stageCommand tools "cargo").mapError IO.userError)
     let home := req.scratch / "home"
     let tmp := req.scratch / "tmp"
-    try
+    -- A scratch directory that cannot be removed fails the check (after
+    -- the check's own failure, if any, which is kept).
+    withRemovedAfter req.scratch do
       IO.FS.createDirAll home
       IO.FS.createDirAll tmp
       let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
@@ -467,8 +500,6 @@ def run (req : Request) : IO StageEnv.Tools := do
         cwd := some req.processorRoot, env := env, clearEnv := true, timeoutSec := some 300 }
       if res.exitCode != 0 then
         throw (IO.userError s!"tool check refused the run before any stage started: the Cargo dependencies do not resolve offline ('cargo metadata --offline --locked' exited {res.exitCode}):\n{res.stderr}")
-    finally
-      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", req.scratch.toString] }
   return tools
 
 /-- The version lines of the checked toolchains, recorded in the audit
@@ -498,7 +529,7 @@ def cargoSubcommandBins (args : Array String) : List String :=
 def toolVersions (req : Request) (tools : StageEnv.Tools) : IO ToolVersions := do
   let home := req.scratch / "home"
   let tmp := req.scratch / "tmp"
-  try
+  withRemovedAfter req.scratch do
     IO.FS.createDirAll home
     IO.FS.createDirAll tmp
     let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
@@ -520,8 +551,6 @@ def toolVersions (req : Request) (tools : StageEnv.Tools) : IO ToolVersions := d
     let lean ← versionOf tools.leanBin "lean"
     let rustc ← versionOf tools.rustBin "rustc"
     return { lean, rustc }
-  finally
-    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", req.scratch.toString] }
 
 /-- The check before a command starts `lake` itself (`prepare` and
     `attest-self` without a store receipt): the Lean toolchain only, with
@@ -550,7 +579,7 @@ def checkedSelfBuild (processorRoot formalRoot : System.FilePath) : IO CmdResult
   let scratch := formalRoot / ".lake" / "tmp" / s!"self-check-{nonce}"
   let home := scratch / "home"
   let tmp := scratch / "tmp"
-  try
+  withRemovedAfter scratch do
     IO.FS.createDirAll home
     IO.FS.createDirAll tmp
     let leanBin := (System.FilePath.mk lakeCmd).parent.map (·.toString)
@@ -560,7 +589,5 @@ def checkedSelfBuild (processorRoot formalRoot : System.FilePath) : IO CmdResult
     runTimed {
       cmd := lakeCmd, args := #["build", "--no-build", "formalPlan"],
       cwd := some formalRoot, env := env, clearEnv := true, timeoutSec := some 600 }
-  finally
-    let _ ← IO.Process.output { cmd := "rm", args := #["-rf", scratch.toString] }
 
 end FormalPlan.ToolPrecheck
