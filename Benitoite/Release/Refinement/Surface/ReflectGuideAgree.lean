@@ -20,11 +20,45 @@ import Benitoite.Release.Refinement.Surface.ReflectCasesSafe
 - 引数の列: 通常の経路の `.translate` で実際に使う式と案内の組だけに条件を求める形（`Exprs.ReflectTranslatedBy`）で、
   式の列の写しの安全を示し、型の列の検査（`Types_cons`・`Each_cons`）に通った列では、その組が式の検査に通る組であることを
   示す。呼出しの停止の義務の実引数と経路の条件の安全も示す。
-- 結果の位置: 写しの結果の全ての場合の値の型が、与えた sort の位置を持つこと（`ReflectSlotOut.AtSlot`）。`.local i` の
-  場合だけを示す。
+- 結果の位置: 写しの結果の全ての場合の値の型が、与えた sort の位置を持つこと（`ReflectSlotOut.AtSlot`）。`.local i`
+  （局所の対応と `E_Local` の検査から）、写し自身が型を定める式（`constE`・`neg`・列・二項・`not`・`and`・`or`・空の
+  ブロックと値を捨てる最後の文）、子の結果を並べる式（`ite`・`bind`・腕の列・`match`。子の結果の位置は仮定に置く）を
+  示す。包摂の層（`E_Sub`）では、固定の sort の位置が保たれる。呼出しと構成子の結果の位置（型の置換の像）は扱わない。
+  結果の位置と結果の安全から、`bind`・`match` で積む環境の安全を得る。
 -/
 
 namespace Benitoite.Release.Refinement
+
+/-- sort を持つ型の sort の位置は、その sort である（篩は外す。型変数は sort を持たない）。 -/
+theorem Ty.reflectSlot_of_sort {s : «Sort»} : (a : Ty) → a.sort? = some s → a.reflectSlot = .fixed s
+  | .tvar _, h => by cases h
+  | .refined a _, h => Ty.reflectSlot_of_sort a h
+  | .base _, h | .opaque _ _, h | .data _ _, h | .list _, h | .fn _ _ _ _, h | .reference _, h | .lazy _, h
+  | .cont _ _ _, h | .map _ _, h | .set _, h | .bytes, h | .dict _ _, h | .tapp _ _, h | .ctor _, h
+  | .dependentFn _, h | .external _ _, h | .scoped _ _ _, h | .pathBases, h | .scopePattern _, h => by
+      show Ty.sortSlot _ = _
+      simp only [Ty.sortSlot, h]
+
+/-- sort の位置が固定の sort なら、型はその sort を持つ。 -/
+theorem Ty.sort_of_reflectSlot {s : «Sort»} : (a : Ty) → a.reflectSlot = .fixed s → a.sort? = some s
+  | .tvar _, h => by cases h
+  | .refined a _, h => Ty.sort_of_reflectSlot a h
+  | .base _, h | .opaque _ _, h | .data _ _, h | .list _, h | .fn _ _ _ _, h | .reference _, h | .lazy _, h
+  | .cont _ _ _, h | .map _ _, h | .set _, h | .bytes, h | .dict _ _, h | .tapp _ _, h | .ctor _, h
+  | .dependentFn _, h | .external _ _, h | .scoped _ _ _, h | .pathBases, h | .scopePattern _, h => by
+      have h' : Ty.sortSlot _ = _ := h
+      unfold Ty.sortSlot at h'
+      split at h'
+      · rename_i s' hs
+        cases h'
+        exact hs
+      · cases h'
+
+/-- 部分型の上の型の sort の位置が固定の sort なら、下の型も同じ位置を持つ（包摂の層で、検査の型が替わっても固定の sort の
+位置は変わらない）。型変数と sort を持たない位置は扱わない。 -/
+theorem Ty.LeQ.reflectSlot_fixed {P : Program} {Γ : Ctx} {Φ : List Pred} {a b : Ty} {s : «Sort»}
+    (h : Ty.LeQ P Γ Φ a b) (hb : b.reflectSlot = .fixed s) : a.reflectSlot = .fixed s :=
+  Ty.reflectSlot_of_sort a (h.sort_source (Ty.sort_of_reflectSlot b hb))
 
 /-- 型の sort の位置は、値の名前空間のずらしで変わらない。 -/
 theorem Ty.reflectSlot_shiftV : (a : Ty) → (k c : Nat) → (a.shiftV k c).reflectSlot = a.reflectSlot
@@ -649,6 +683,37 @@ theorem Exprs.reflectTranslatedBy_of_checkTypesAt {q : Check.Input} {rows : List
       subst hgs'
       exact ⟨fun _ => ⟨_, _, he⟩, Exprs.reflectTranslatedBy_of_checkTypesAt es as' _ gs' plans.tail hr⟩
 
+/-- 呼出しの経路（値を飛ばす経路）の版: 型の列の検査が値でない引数の列（`Exprs.evaluated`）に通れば、写しが通常の経路の
+`.translate` で使う式と案内の組は、ある型と位置でその式の検査に通る組である（値の引数は案内を持たず、写しも案内の子を
+読まない）。 -/
+theorem Exprs.reflectTranslatedBy_of_checkTypesAt_evaluated {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {ε : Eff} :
+    (es : Exprs) → (as : List Ty) → (path : List Nat) → (g : Guide) → (plans : List ReflectArgPlan) →
+    Check.checkTypesAt q rows Δ C Γ Φ R path es.evaluated as ε g = true →
+    Exprs.ReflectTranslatedBy
+      (fun e ge => ∃ path a, Check.checkExprAt q rows Δ C Γ Φ R .other path e a ε ge = true) true es plans g
+  | .nil, _, _, _, _, _ => True.intro
+  | .cons e es, as, path, g, plans, h => by
+      unfold Exprs.ReflectTranslatedBy
+      rw [Exprs.evaluated_cons] at h
+      cases hv : e.argValueOf? with
+      | some v =>
+          rw [hv] at h
+          simp only [Option.isSome_some, Bool.and_self, ↓reduceIte]
+          exact Exprs.reflectTranslatedBy_of_checkTypesAt_evaluated es as path g plans.tail h
+      | none =>
+          rw [hv] at h
+          simp only [Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨a, as', hh, ge, gs', rfl, rfl, he, hr⟩ := Check.checkTypesAt_cons h
+          intro gs hgs
+          have hgs' : gs = [ge, gs'] := by
+            have hc : Check.Guide.reflectChildren (.node .Types_cons hh [ge, gs']) [.Types_cons, .Each_cons] 2 =
+                some [ge, gs'] := rfl
+            rw [hc] at hgs
+            exact (Option.some.inj hgs).symm
+          subst hgs'
+          exact ⟨fun _ => ⟨_, _, he⟩, Exprs.reflectTranslatedBy_of_checkTypesAt_evaluated es as' _ gs' plans.tail hr⟩
+
 /-- 同じ型の列の検査（`Check.checkEachAt`）の版。 -/
 theorem Exprs.reflectTranslatedBy_of_checkEachAt {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
     {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {a : Ty} {ε : Eff} :
@@ -687,6 +752,53 @@ theorem Exprs.ReflectTranslatedBy.mono {P Q : Expr → Guide → Prop} {skipValu
         obtain ⟨h1, h2⟩ := h gs hgs
         exact ⟨fun ht => hPQ e (by simp [Exprs.reflectList]) _ (h1 ht),
           Exprs.ReflectTranslatedBy.mono rest hr plans.tail _ h2⟩
+
+/-- 型付けの形の引数の列の定理: 型の列の検査に通った引数の列について、各式の型付けの帰納法の仮定（検査に通る式と案内の
+組の写しが安全）から、列の写しの安全を得る。値を飛ばす経路（呼出し）では、検査は値でない引数の列に掛かる。本体の写しの
+相互再帰は、この形で式の列を扱う。 -/
+theorem Exprs.reflectCasesList?_safe_typed {S : List SortSlot} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {ε : Eff} {path : List Pred} {skipValues : Bool} {es : Exprs} {as : List Ty} {path' : List Nat}
+    {plans : List ReflectArgPlan} {g : Guide} {os : List ReflectSlotOut}
+    (hE : E.Safe S) (hp : ReflectArgPlan.Safe S plans)
+    (hc : Check.checkTypesAt q rows Δ C Γ Φ R path' (if skipValues then es.evaluated else es) as ε g = true)
+    (ih : ∀ e ∈ es.reflectList, ∀ p a ge, Check.checkExprAt q rows Δ C Γ Φ R .other p e a ε ge = true →
+      ∀ o, e.reflectCases? B E path ge = some o → ReflectSlotOut.Safe S o)
+    (h : es.reflectCasesList? B E path skipValues plans g = some os) :
+    ∀ o ∈ os, ReflectSlotOut.Safe S o := by
+  have ht : Exprs.ReflectTranslatedBy
+      (fun e ge => ∃ path a, Check.checkExprAt q rows Δ C Γ Φ R .other path e a ε ge = true) skipValues es plans g := by
+    cases skipValues
+    · exact Exprs.reflectTranslatedBy_of_checkTypesAt es as path' g plans hc
+    · exact Exprs.reflectTranslatedBy_of_checkTypesAt_evaluated es as path' g plans hc
+  have ht' := Exprs.ReflectTranslatedBy.mono es
+    (fun e he ge hge => by obtain ⟨p, a, hca⟩ := hge; exact ih e he p a ge hca) plans g ht
+  exact Exprs.reflectCasesList?_safe_used hE es plans hp g ht' os h
+
+/-- 本体の写しの相互再帰の、式の場合の言明の下書き: 型付けの検査に通る式と案内の組について、環境が安全で局所が対応し、
+経路の条件が安全なら、写しの結果は安全である。`Δ`・`Φ`・`R`・位置は束縛の下で変わるため、全て量化する。この言明は
+定義だけであり、ここでは示していない（相互再帰の各場合は、結果の位置の対応と型の置換の像の安全を要する）。 -/
+def Expr.ReflectTypedSafe (S : List SortSlot) (B : ReflectBodyEnv) (q : Check.Input) (rows : List Bool)
+    (C : TypeCtx) (e : Expr) : Prop :=
+  ∀ (Δ : BuilderCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position) (path' : List Nat) (a : Ty) (ε : Eff)
+    (E : ReflectTermEnv) (path : List Pred) (g : Guide) (o : ReflectSlotOut),
+    E.Safe S → ReflectLocalsAgree Γ E.locals → (∀ x ∈ path, Pred.TypeArgsSafe S x) →
+    Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true → e.reflectCases? B E path g = some o →
+    ReflectSlotOut.Safe S o
+
+/-- 下書きの言明を列の各式について持てば、型の列の検査に通った列の写しは安全である（相互再帰の列の場合）。 -/
+theorem Exprs.reflectCasesList?_safe_of_typedSafe {S : List SortSlot} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {ε : Eff} {path : List Pred} {skipValues : Bool} {es : Exprs} {as : List Ty} {path' : List Nat}
+    {plans : List ReflectArgPlan} {g : Guide} {os : List ReflectSlotOut}
+    (hE : E.Safe S) (hA : ReflectLocalsAgree Γ E.locals) (hpath : ∀ x ∈ path, Pred.TypeArgsSafe S x)
+    (hp : ReflectArgPlan.Safe S plans)
+    (hc : Check.checkTypesAt q rows Δ C Γ Φ R path' (if skipValues then es.evaluated else es) as ε g = true)
+    (ih : ∀ e ∈ es.reflectList, Expr.ReflectTypedSafe S B q rows C e)
+    (h : es.reflectCasesList? B E path skipValues plans g = some os) :
+    ∀ o ∈ os, ReflectSlotOut.Safe S o :=
+  Exprs.reflectCasesList?_safe_typed hE hp hc
+    (fun e he p' a ge hge o ho => ih e he Δ Γ Φ R .other p' a ε E path ge o hE hA hpath hge ho) h
 
 /-! ### 呼出しの停止の義務の実引数 -/
 
@@ -777,6 +889,20 @@ theorem Check.checkExprAt_peelStep {q : Check.Input} {rows : List Bool} {Δ : Bu
   · simp only [Bool.and_eq_true, Check.allChecks] at hc
     exact ⟨_, _, hc.2.1⟩
   · simp at hc
+
+/-- 包摂の層（`E_Sub`）の検査の成功: 子は案内の型 `h.ty 0` で検査され、検査の型 `a` の sort の位置が固定の sort なら、
+子の型も同じ位置を持つ（型と案内の有限の支持の下で、`subtype` の成功は部分型である）。 -/
+theorem Check.checkExprAt_sub_fixedSlot {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff}
+    {h : Hints} {g' : Guide} {s : «Sort»} (ha : a.Support (· ∈ q.formation.atoms))
+    (hh : h.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path e a ε (.node .E_Sub h [g']) = true)
+    (hs : a.reflectSlot = .fixed s) :
+    Check.checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) (h.eff 0) g' = true ∧ (h.ty 0).reflectSlot = .fixed s := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  refine ⟨hc.2.1, ?_⟩
+  exact (Check.subtype_sound (hh.ty 0) ha hh hc.2.2.1).reflectSlot_fixed hs
 
 /-- 写しが外す層（`reflectPeel`）を外した案内でも、式の検査は同じ文脈・事実・位置で、ある型と効果で通る。`matchE` の
 `E_Match` の節点（写しが照合する値の型 `h.ty 0` を読む節点）は、外側の層と同じ文脈 `Γ` で検査される。 -/
@@ -891,6 +1017,397 @@ theorem Expr.reflectCases?_local_atSlot_checked {q : Check.Input} {rows : List B
     subst hta
     exact Expr.reflectCases?_local_atSlot hA (by rw [ht]; rfl) h
   · simp at hc
+
+/-! ### 写し自身が型を定める式の結果の位置 -/
+
+theorem reflectPredCases_type {g P : Pred} : ∀ c ∈ reflectPredCases g P, c.2.2 = .sort .boolean := by
+  intro c hc
+  unfold reflectPredCases at hc
+  have hc := reflectLive_mem hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl <;> rfl
+
+/-- 直積の組から節点の項を作る写しの場合の値の型は、作った値の型である。 -/
+theorem reflectCombineProd_atSlot {prod : List (Pred × List ReflectValue)}
+    {build : List ReflectValue → Option ReflectValue} {cs : List ReflectSlotCase} {σ : SortSlot}
+    (hb : ∀ xs v, build xs = some v → v.2.reflectSlot = σ)
+    (h : reflectCombineProd prod build = some cs) : ∀ c ∈ cs, c.2.2.reflectSlot = σ := by
+  unfold reflectCombineProd at h
+  obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  obtain ⟨l, hl, hc⟩ := List.mem_flatten.mp hc
+  obtain ⟨⟨g, xs⟩, _, hl⟩ := reflectMapM_mem hls l hl
+  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp hl
+  rw [reflectTermCases_type c hc]
+  exact hb xs v hv
+
+theorem reflectCombine_atSlot {children : List (List ReflectSlotCase)}
+    {build : List ReflectValue → Option ReflectValue} {cs : List ReflectSlotCase} {σ : SortSlot}
+    (hb : ∀ xs v, build xs = some v → v.2.reflectSlot = σ)
+    (h : reflectCombine children build = some cs) : ∀ c ∈ cs, c.2.2.reflectSlot = σ :=
+  reflectCombineProd_atSlot hb h
+
+/-- 述語を作る写しの場合の値の型は、真偽値である。 -/
+theorem reflectCombinePred_type {children : List (List ReflectSlotCase)}
+    {build : List ReflectValue → Option Pred} {cs : List ReflectSlotCase}
+    (h : reflectCombinePred children build = some cs) : ∀ c ∈ cs, c.2.2 = .sort .boolean := by
+  unfold reflectCombinePred at h
+  obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  obtain ⟨l, hl, hc⟩ := List.mem_flatten.mp hc
+  obtain ⟨⟨g, xs⟩, _, hl⟩ := reflectMapM_mem hls l hl
+  obtain ⟨P, _, rfl⟩ := Option.map_eq_some_iff.mp hl
+  exact reflectPredCases_type c hc
+
+/-- `constE` の写しの結果の位置: 写しは全ての場合の値の型が注釈の型であることを確かめる。 -/
+theorem Expr.reflectCases?_constE_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {t : Ty} {body : Expr} {g : Guide} {o : ReflectSlotOut}
+    (h : (Expr.constE t body).reflectCases? B E path g = some o) : o.AtSlot t.erase.reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨o', _, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i hc
+    cases h
+    simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hc
+    intro c hc'
+    rw [hc.1 c hc']
+  · cases h
+
+/-- `neg` の写しの結果の位置: 整数。 -/
+theorem Expr.reflectCases?_neg_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {t : Ty} {x : Expr} {g : Guide} {o : ReflectSlotOut}
+    (h : (Expr.neg t x).reflectCases? B E path g = some o) : o.AtSlot (ErasedTy.sort .integer).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+      intro c hc
+      simp only [List.mem_singleton] at hc
+      subst hc; rfl
+    · obtain ⟨o', _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+      refine reflectCombine_atSlot ?_ hcs
+      intro xs v hv
+      split at hv
+      · split at hv
+        · cases hv; rfl
+        · cases hv
+      · cases hv
+
+/-- 列の式（`.list a es`）の写しの結果の位置: 要素の型の列。 -/
+theorem Expr.reflectCases?_list_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {a : Ty} {es : Exprs} {g : Guide} {o : ReflectSlotOut}
+    (h : (Expr.list a es).reflectCases? B E path g = some o) : o.AtSlot (ErasedTy.list a.erase).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+  refine reflectCombine_atSlot ?_ hcs
+  intro xs v hv
+  split at hv
+  · cases hv; rfl
+  · cases hv
+
+/-! ### 子の結果をそのまま返す式 -/
+
+theorem Expr.reflectCases?_paren {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {x : Expr}
+    {g : Guide} {o : ReflectSlotOut} (h : (Expr.paren x).reflectCases? B E path g = some o) :
+    ∃ gs, g.reflectChildren [.E_Paren] 1 = some gs ∧ x.reflectCases? B E path (reflectChild gs 0) = some o := by
+  unfold Expr.reflectCases? at h
+  exact Option.bind_eq_some_iff.mp h
+
+theorem Expr.reflectCases?_returnE {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {t : Ty}
+    {x : Expr} {g : Guide} {o : ReflectSlotOut} (h : (Expr.returnE t x).reflectCases? B E path g = some o) :
+    ∃ gs, g.reflectChildren [.E_ReturnTail, .E_ReturnOther] 1 = some gs ∧
+      x.reflectCases? B E path (reflectChild gs 0) = some o := by
+  unfold Expr.reflectCases? at h
+  exact Option.bind_eq_some_iff.mp h
+
+theorem Expr.reflectCases?_block {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {b : Block}
+    {g : Guide} {o : ReflectSlotOut} (h : (Expr.block b).reflectCases? B E path g = some o) :
+    ∃ gs, g.reflectChildren [.E_Block] 1 = some gs ∧ b.reflectCases? B E path (reflectChild gs 0) = some o := by
+  unfold Expr.reflectCases? at h
+  exact Option.bind_eq_some_iff.mp h
+
+/-! ### 論理の式と条件の式の結果の位置 -/
+
+private theorem atSlot_predCases {o : ReflectSlotOut} {P : Pred} (ho : o.cases = reflectPredCases .truth P) :
+    o.AtSlot (ErasedTy.sort .boolean).reflectSlot := by
+  intro c hc
+  rw [ho] at hc
+  rw [reflectPredCases_type c hc]
+
+/-- `not`・`and`・`or` の写しの結果の位置: 真偽値。 -/
+theorem Expr.reflectCases?_not_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {x : Expr}
+    {g : Guide} {o : ReflectSlotOut} (h : (Expr.not x).reflectCases? B E path g = some o) :
+    o.AtSlot (ErasedTy.sort .boolean).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact atSlot_predCases rfl
+
+theorem Expr.reflectCases?_and_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {l r : Expr}
+    {g : Guide} {o : ReflectSlotOut} (h : (Expr.and l r).reflectCases? B E path g = some o) :
+    o.AtSlot (ErasedTy.sort .boolean).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨pl, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨pr, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact atSlot_predCases (P := .and pl pr) rfl
+
+theorem Expr.reflectCases?_or_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {l r : Expr}
+    {g : Guide} {o : ReflectSlotOut} (h : (Expr.or l r).reflectCases? B E path g = some o) :
+    o.AtSlot (ErasedTy.sort .boolean).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨pl, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨pr, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact atSlot_predCases (P := .or pl pr) rfl
+
+/-- 条件の式の二つの枝の結果を guard を付けて並べた結果は、二つの枝が同じ位置を持てば、その位置を持つ。 -/
+theorem ReflectSlotOut.atSlot_guardedBranches {oy on : ReflectSlotOut} {p : Pred} {σ : SortSlot}
+    (hy : oy.AtSlot σ) (hn : on.AtSlot σ) :
+    ∀ c ∈ reflectLive (oy.cases.map (ReflectSlotCase.guarded p) ++ on.cases.map (ReflectSlotCase.guarded (reflectNot p))),
+      c.2.2.reflectSlot = σ := by
+  intro c hc
+  have hc := reflectLive_mem hc
+  rcases List.mem_append.mp hc with hc | hc
+  · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+    exact hy c' hc'
+  · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+    exact hn c' hc'
+
+/-- `ite` の写しの結果の位置: 二つの枝の写しの結果が同じ位置を持てば、その位置を持つ（枝の結果の位置は、各枝の型付けから
+得る。ここでは仮定に置く）。 -/
+theorem Expr.reflectCases?_ite_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {c : Expr} {yes no : Block} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
+    (h : (Expr.ite c yes no).reflectCases? B E path g = some o)
+    (hb : ∀ path' g' o', (yes.reflectCases? B E path' g' = some o' ∨ no.reflectCases? B E path' g' = some o') →
+      o'.AtSlot σ) :
+    o.AtSlot σ := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨oy, hy, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨on, hn, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ReflectSlotOut.atSlot_guardedBranches (hb _ _ _ (Or.inl hy)) (hb _ _ _ (Or.inr hn))
+
+/-- 二項の式の写しの結果の位置: 比較は真偽値、算術は整数。 -/
+theorem Expr.reflectCases?_binary_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {op : BinOp}
+    {t : Ty} {l r : Expr} {g : Guide} {o : ReflectSlotOut}
+    (h : (Expr.binary op t l r).reflectCases? B E path g = some o) :
+    o.AtSlot (ErasedTy.sort (if (reflectComparison? op).isSome then .boolean else .integer)).reflectSlot := by
+  unfold Expr.reflectCases? at h
+  obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i heq
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [heq]
+    intro c hc
+    rw [reflectCombinePred_type hcs c hc]
+    rfl
+  all_goals (try (dsimp only at h; cases h; done))
+  all_goals simp only [reflectComparison?, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  all_goals
+    split at h
+    · cases h
+  all_goals
+    first
+    | (obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+       refine reflectCombine_atSlot ?_ hcs
+       intro xs v hv
+       split at hv
+       · split at hv
+         · cases hv; rfl
+         · cases hv
+       · cases hv)
+    | skip
+  all_goals
+    split at h
+    all_goals first
+      | (cases h; done)
+      | (obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h; (try dsimp only at h); obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h; refine reflectCombine_atSlot ?_ hcs; intro xs v hv; split at hv <;> (try split at hv) <;> first | (cases hv; done) | (cases hv; rfl))
+      | (split at h <;> first
+          | (cases h; done)
+          | (obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h; (try dsimp only at h); obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h; refine reflectCombine_atSlot ?_ hcs; intro xs v hv; split at hv <;> (try split at hv) <;> first | (cases hv; done) | (cases hv; rfl)))
+
+/-! ### ブロックの結果の位置 -/
+
+theorem Block.reflectCases?_empty_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {g : Guide} {o : ReflectSlotOut} (h : Block.empty.reflectCases? B E path g = some o) :
+    o.AtSlot (ErasedTy.sort .unit).reflectSlot := by
+  unfold Block.reflectCases? at h
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  simp only [List.mem_singleton] at hc
+  subst hc; rfl
+
+theorem Block.reflectCases?_lastBind_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {k : BindKind} {t : Ty} {e : Expr} {g : Guide} {o : ReflectSlotOut}
+    (h : (Block.lastBind k t e).reflectCases? B E path g = some o) : o.AtSlot (ErasedTy.sort .unit).reflectSlot := by
+  unfold Block.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hc
+  rfl
+
+theorem Block.reflectCases?_lastDiscard_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {e : Expr} {g : Guide} {o : ReflectSlotOut}
+    (h : (Block.lastDiscard e).reflectCases? B E path g = some o) : o.AtSlot (ErasedTy.sort .unit).reflectSlot := by
+  unfold Block.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hc
+  rfl
+
+theorem Block.reflectCases?_last {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {e : Expr}
+    {g : Guide} {o : ReflectSlotOut} (h : (Block.last e).reflectCases? B E path g = some o) :
+    ∃ gs, g.reflectChildren [.B_Last] 1 = some gs ∧ e.reflectCases? B E path (reflectChild gs 0) = some o := by
+  unfold Block.reflectCases? at h
+  exact Option.bind_eq_some_iff.mp h
+
+/-- `bind` の結果の位置: 束縛する式の各場合について、その項を積んだ続きの写しの結果が同じ位置を持てば、その位置を持つ
+（続きの結果の位置は、続きの型付けから得る。ここでは仮定に置く）。続きの環境は、束縛する式の値の型でなく注釈の型 `t` を
+積む。 -/
+theorem Block.reflectCases?_bind_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {k : BindKind} {t : Ty} {e : Expr} {rest : Block} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
+    (h : (Block.bind k t e rest).reflectCases? B E path g = some o)
+    (hr : ∀ te path' g' o', rest.reflectCases? B (E.push te t) path' g' = some o' → o'.AtSlot σ) :
+    o.AtSlot σ := by
+  unfold Block.reflectCases? at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp h
+  intro c hc
+  obtain ⟨l, hl, hc⟩ := List.mem_flatMap.mp hc
+  obtain ⟨⟨gc, te, _⟩, _, hl'⟩ := reflectMapM_mem hrs l hl
+  obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp hl'
+  have hc := reflectLive_mem hc
+  obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+  exact hr te _ _ o' ho' c' hc'
+
+/-! ### 腕の列の結果の位置 -/
+
+/-- 腕の本体の列。 -/
+def Arms.reflectBodies : Arms → List Block
+  | .nil => []
+  | .cons _ _ body rest => body :: rest.reflectBodies
+
+/-- 腕の列の結果の位置: 各腕の本体の写しの結果が同じ位置を持てば、腕の列の写しの結果はその位置を持つ（本体の結果の
+位置は、本体の型付けから得る。ここでは仮定に置く）。選択肢の束縛と guard は位置に関わらない。 -/
+theorem Arms.reflectCases?_atSlot {B : ReflectBodyEnv} {σ : SortSlot} :
+    (arms : Arms) → (E : ReflectTermEnv) → (path : List Pred) → (s : Option Term) → (a : Ty) → (excl : Pred) →
+    (g : Guide) → (o : ReflectSlotOut) →
+    (∀ b ∈ arms.reflectBodies, ∀ E' path' g' o', b.reflectCases? B E' path' g' = some o' → o'.AtSlot σ) →
+    arms.reflectCases? B E path s a excl g = some o → o.AtSlot σ
+  | .nil, _, _, _, _, _, _, _, _, h => by
+      unfold Arms.reflectCases? at h
+      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      intro c hc; cases hc
+  | .cons alts none body rest, E, path, s, a, excl, g, o, hb, h => by
+      have hbody : ∀ E' path' g' o', body.reflectCases? B E' path' g' = some o' → o'.AtSlot σ :=
+        hb body (by simp [Arms.reflectBodies])
+      have hrest : ∀ b ∈ rest.reflectBodies, ∀ E' path' g' o', b.reflectCases? B E' path' g' = some o' → o'.AtSlot σ :=
+        fun b hb' => hb b (by simp [Arms.reflectBodies, hb'])
+      unfold Arms.reflectCases? at h
+      obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · obtain ⟨ob, hob, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        intro c hc
+        rcases List.mem_append.mp hc with hc | hc
+        · have hc := reflectLive_mem hc
+          obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+          exact hbody _ _ _ ob hob c' hc'
+        · exact Arms.reflectCases?_atSlot rest E path s a _ _ orest hrest horest c hc
+      · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨rs, hrs, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        intro c hc
+        rcases List.mem_append.mp hc with hc | hc
+        · obtain ⟨r, hr, hc⟩ := List.mem_flatMap.mp hc
+          obtain ⟨_, _, hr'⟩ := reflectMapM_mem hrs r hr
+          obtain ⟨ob, hob, rfl⟩ := Option.map_eq_some_iff.mp hr'
+          have hc := reflectLive_mem hc
+          obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+          exact hbody _ _ _ ob hob c' hc'
+        · exact Arms.reflectCases?_atSlot rest E path s a _ _ orest hrest horest c hc
+  | .cons alts (some ge) body rest, E, path, s, a, excl, g, o, hb, h => by
+      have hbody : ∀ E' path' g' o', body.reflectCases? B E' path' g' = some o' → o'.AtSlot σ :=
+        hb body (by simp [Arms.reflectBodies])
+      have hrest : ∀ b ∈ rest.reflectBodies, ∀ E' path' g' o', b.reflectCases? B E' path' g' = some o' → o'.AtSlot σ :=
+        fun b hb' => hb b (by simp [Arms.reflectBodies, hb'])
+      unfold Arms.reflectCases? at h
+      obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨ob, hob, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        intro c hc
+        rcases List.mem_append.mp hc with hc | hc
+        · have hc := reflectLive_mem hc
+          obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+          exact hbody _ _ _ ob hob c' hc'
+        · exact Arms.reflectCases?_atSlot rest E path s a _ _ orest hrest horest c hc
+      · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨rs, hrs, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        intro c hc
+        rcases List.mem_append.mp hc with hc | hc
+        · obtain ⟨r, hr, hc⟩ := List.mem_flatMap.mp hc
+          obtain ⟨_, _, hr'⟩ := reflectMapM_mem hrs r hr
+          obtain ⟨_, _, hr'⟩ := Option.bind_eq_some_iff.mp hr'
+          obtain ⟨_, _, hr'⟩ := Option.bind_eq_some_iff.mp hr'
+          obtain ⟨ob, hob, rfl⟩ := Option.map_eq_some_iff.mp hr'
+          have hc := reflectLive_mem hc
+          obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+          exact hbody _ _ _ ob hob c' hc'
+        · exact Arms.reflectCases?_atSlot rest E path s a _ _ orest hrest horest c hc
+
+/-- `match` の結果の位置: 照合する値の各場合について、その項を積んだ腕の列の写しの結果が同じ位置を持てば、その位置を持つ
+（腕の列の結果の位置は、`Arms.reflectCases?_atSlot` と各腕の本体の型付けから得る。ここでは仮定に置く）。 -/
+theorem Expr.reflectCases?_matchE_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {b : Ty}
+    {s : Expr} {arms : Arms} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
+    (h : (Expr.matchE b s arms).reflectCases? B E path g = some o)
+    (ha : ∀ E' path' st a ga o', arms.reflectCases? B E' path' st a .truth ga = some o' → o'.AtSlot σ) :
+    o.AtSlot σ := by
+  unfold Expr.reflectCases? at h
+  split at h
+  · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp h
+    intro c hc
+    obtain ⟨l, hl, hc⟩ := List.mem_flatMap.mp hc
+    obtain ⟨_, _, hl'⟩ := reflectMapM_mem hrs l hl
+    obtain ⟨oa, hoa, rfl⟩ := Option.map_eq_some_iff.mp hl'
+    have hc := reflectLive_mem hc
+    obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+    exact ha _ _ _ _ _ oa hoa c' hc'
+  · cases h
+
+/-! ### 結果の位置から、積んだ環境の安全へ -/
+
+/-- 束縛する式の写しの結果が安全で、注釈の型 `t` の sort の位置を持てば、各場合の項を `t` で積んだ環境は安全である
+（`bind` の続き、`match` の腕の前に積む環境）。 -/
+theorem ReflectTermEnv.Safe.push_cases {S : List SortSlot} {E : ReflectTermEnv} {o : ReflectSlotOut} {t : Ty}
+    (hE : E.Safe S) (ho : ReflectSlotOut.Safe S o) (hat : o.AtSlot t.erase.reflectSlot) :
+    ∀ c ∈ o.cases, (E.push c.2.1 t).Safe S :=
+  fun c hc => hE.push_of_slot (ho.1 c hc).2 (hat c hc)
 
 end Surface
 
