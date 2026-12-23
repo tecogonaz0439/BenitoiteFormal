@@ -22,7 +22,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCasesSafe
   示す。呼出しの停止の義務の実引数と経路の条件の安全も示す。
 - 結果の位置: 写しの結果の全ての場合の値の型が、与えた sort の位置を持つこと（`ReflectSlotOut.AtSlot`）。`.local i`
   （局所の対応と `E_Local` の検査から）、写し自身が型を定める式（`constE`・`neg`・列・二項・`not`・`and`・`or`・空の
-  ブロックと値を捨てる最後の文）、子の結果を並べる式（`ite`・`bind`・腕の列・`match`。子の結果の位置は仮定に置く）を
+  ブロックと値を捨てる最後の文）、子の結果を並べる式（`ite`・`bind`・腕の列・`match`。子の結果の位置は、任意の案内・
+  環境についての仮定に置く一般の条件であり、本体の相互再帰ではそのまま満たせない）を
   示す。包摂の層（`E_Sub`）では、固定の sort の位置が保たれる。呼出しと構成子の結果の位置（型の置換の像）は扱わない。
   結果の位置と結果の安全から、`bind`・`match` で積む環境の安全を得る。
 -/
@@ -777,7 +778,9 @@ theorem Exprs.reflectCasesList?_safe_typed {S : List SortSlot} {B : ReflectBodyE
 
 /-- 本体の写しの相互再帰の、式の場合の言明の下書き: 型付けの検査に通る式と案内の組について、環境が安全で局所が対応し、
 経路の条件が安全なら、写しの結果は安全である。`Δ`・`Φ`・`R`・位置は束縛の下で変わるため、全て量化する。この言明は
-定義だけであり、ここでは示していない（相互再帰の各場合は、結果の位置の対応と型の置換の像の安全を要する）。 -/
+定義だけであり、ここでは示していない。断片の条件（`reflectOk`）、宣言の対応、検査の支持、定数の式の入力と文脈の変更を
+持たないので、この形のままでは示せない（非末尾の `return` を型変数の注釈で束縛する形などが除けない）。相互再帰には、
+これらを加えた `Expr.ReflectTyped`（`ReflectTypedSafe`）を使う。 -/
 def Expr.ReflectTypedSafe (S : List SortSlot) (B : ReflectBodyEnv) (q : Check.Input) (rows : List Bool)
     (C : TypeCtx) (e : Expr) : Prop :=
   ∀ (Δ : BuilderCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position) (path' : List Nat) (a : Ty) (ε : Eff)
@@ -1185,8 +1188,9 @@ theorem ReflectSlotOut.atSlot_guardedBranches {oy on : ReflectSlotOut} {p : Pred
   · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
     exact hn c' hc'
 
-/-- `ite` の写しの結果の位置: 二つの枝の写しの結果が同じ位置を持てば、その位置を持つ（枝の結果の位置は、各枝の型付けから
-得る。ここでは仮定に置く）。 -/
+/-- `ite` の写しの結果の位置: 二つの枝の写しの結果が同じ位置を持てば、その位置を持つ。枝の仮定は、任意の経路と案内に
+ついての一般の条件であり、本体の相互再帰で実際の枝の案内だけについて得た位置からは、そのまま満たせない（相互再帰では、
+枝の写しの成功を取り出した所で、その枝の型付けの言明を当てる。`ReflectTypedSafe` の `Expr.ReflectTyped.ite`）。 -/
 theorem Expr.reflectCases?_ite_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
     {c : Expr} {yes no : Block} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
     (h : (Expr.ite c yes no).reflectCases? B E path g = some o)
@@ -1281,9 +1285,10 @@ theorem Block.reflectCases?_last {B : ReflectBodyEnv} {E : ReflectTermEnv} {path
   unfold Block.reflectCases? at h
   exact Option.bind_eq_some_iff.mp h
 
-/-- `bind` の結果の位置: 束縛する式の各場合について、その項を積んだ続きの写しの結果が同じ位置を持てば、その位置を持つ
-（続きの結果の位置は、続きの型付けから得る。ここでは仮定に置く）。続きの環境は、束縛する式の値の型でなく注釈の型 `t` を
-積む。 -/
+/-- `bind` の結果の位置: 束縛する式の各場合について、その項を積んだ続きの写しの結果が同じ位置を持てば、その位置を持つ。
+続きの仮定は、任意の項・経路・案内についての一般の条件であり、実際の続きの案内と積んだ環境だけについて得た位置からは、
+そのまま満たせない（相互再帰では `Block.ReflectTyped.bind` の形で、実際の場合ごとに続きの言明を当てる）。続きの環境は、
+束縛する式の値の型でなく注釈の型 `t` を積む。 -/
 theorem Block.reflectCases?_bind_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
     {k : BindKind} {t : Ty} {e : Expr} {rest : Block} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
     (h : (Block.bind k t e rest).reflectCases? B E path g = some o)
@@ -1308,8 +1313,10 @@ def Arms.reflectBodies : Arms → List Block
   | .nil => []
   | .cons _ _ body rest => body :: rest.reflectBodies
 
-/-- 腕の列の結果の位置: 各腕の本体の写しの結果が同じ位置を持てば、腕の列の写しの結果はその位置を持つ（本体の結果の
-位置は、本体の型付けから得る。ここでは仮定に置く）。選択肢の束縛と guard は位置に関わらない。 -/
+/-- 腕の列の結果の位置: 各腕の本体の写しの結果が同じ位置を持てば、腕の列の写しの結果はその位置を持つ。本体の仮定は、
+任意の環境・経路・案内についての一般の条件であり、実際に選んだパターンの束縛を積んだ環境と腕の案内だけについて得た位置
+からは、そのまま満たせない（別の環境では、同じ本体の局所の参照が別の型の値を返す）。選択肢の束縛と guard は位置に
+関わらない。 -/
 theorem Arms.reflectCases?_atSlot {B : ReflectBodyEnv} {σ : SortSlot} :
     (arms : Arms) → (E : ReflectTermEnv) → (path : List Pred) → (s : Option Term) → (a : Ty) → (excl : Pred) →
     (g : Guide) → (o : ReflectSlotOut) →
@@ -1380,8 +1387,9 @@ theorem Arms.reflectCases?_atSlot {B : ReflectBodyEnv} {σ : SortSlot} :
           exact hbody _ _ _ ob hob c' hc'
         · exact Arms.reflectCases?_atSlot rest E path s a _ _ orest hrest horest c hc
 
-/-- `match` の結果の位置: 照合する値の各場合について、その項を積んだ腕の列の写しの結果が同じ位置を持てば、その位置を持つ
-（腕の列の結果の位置は、`Arms.reflectCases?_atSlot` と各腕の本体の型付けから得る。ここでは仮定に置く）。 -/
+/-- `match` の結果の位置: 照合する値の各場合について、その項を積んだ腕の列の写しの結果が同じ位置を持てば、その位置を持つ。
+腕の列の仮定は、任意の環境・照合する値・案内についての一般の条件であり、実際の照合する値の場合と腕の案内だけについて得た
+位置からは、そのまま満たせない。 -/
 theorem Expr.reflectCases?_matchE_atSlot {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {b : Ty}
     {s : Expr} {arms : Arms} {g : Guide} {o : ReflectSlotOut} {σ : SortSlot}
     (h : (Expr.matchE b s arms).reflectCases? B E path g = some o)
