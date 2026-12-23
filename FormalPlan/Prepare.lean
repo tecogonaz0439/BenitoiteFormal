@@ -1171,6 +1171,16 @@ private def removeScratchDir (p : System.FilePath) : IO Unit := do
     if r.exitCode != 0 || (← entryExists p) then
       throw (IO.userError s!"prepare: temporary directory {p} could not be removed (rm exited {r.exitCode}): {r.stderr}")
 
+/-- Remove every temporary directory in `dirs`, trying each even when an
+    earlier one could not be removed, and refuse naming every failure. -/
+private def removeScratchDirs (dirs : List System.FilePath) : IO Unit := do
+  let mut errors : Array String := #[]
+  for d in dirs do
+    try removeScratchDir d
+    catch e => errors := errors.push (toString e)
+  unless errors.isEmpty do
+    throw (IO.userError (String.intercalate "\n" errors.toList))
+
 /-- Execute Rust export stages to populate a FRESH `bundleDir` with `CARGO_PROFILE_TEST_OPT_LEVEL=1`,
     binding the resulting bundle to the current processor workspace source closure and one
     freshness key per export stage. When `bundleDir` lies outside `roots.processor/target/`, requires
@@ -1266,11 +1276,8 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
     if stageInProc then
       FormalPlan.ExportRun.copyStagedFiles exportRoot absBundle
   finally
-    removeScratchDir envRoot
-    if stageInProc then
-      removeScratchDir tmpProc
-      if !needsCargo then
-        removeScratchDir exportRoot
+    removeScratchDirs (envRoot ::
+      (if stageInProc then tmpProc :: (if !needsCargo then [exportRoot] else []) else []))
   -- post-export consistency check: ensure neither repo mutated during export!
   let (procSourceAfter, _) ← rustWorkspaceClosure roots.processor
   if procSourceAfter != procSourceDigest then

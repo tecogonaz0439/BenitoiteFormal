@@ -246,8 +246,16 @@ def toolchainBinProblem (home : System.FilePath) (name : String)
     (binDir : System.FilePath) : IO (Option String) := do
   if binDir.toString.contains ':' then
     return some s!"toolchain directory {binDir} contains ':' and cannot be one entry of PATH"
-  let expected := (← IO.FS.realPath home) / "toolchains" / name / "bin"
-  let real ← IO.FS.realPath binDir
+  let realOf (q : System.FilePath) : IO (Except String System.FilePath) := do
+    match ← ((IO.FS.realPath q).toBaseIO) with
+    | .ok r => pure (.ok r)
+    | .error e => pure (.error s!"the real path of {q} cannot be read ({e})")
+  let expected ← match ← realOf home with
+    | .ok r => pure (r / "toolchains" / name / "bin")
+    | .error e => return some e
+  let real ← match ← realOf binDir with
+    | .ok r => pure r
+    | .error e => return some e
   if real != expected then
     return some s!"toolchain directory {binDir} resolves to {real}, outside {expected}"
   return none
@@ -258,18 +266,36 @@ def toolchainBinProblem (home : System.FilePath) (name : String)
     real `binDir`. A file that is missing, not executable, or a link out
     of `binDir` would let a command that looks the name up on `PATH` pass
     over it to a later entry (a rustup or elan proxy). The only command
-    started is `/bin/sh`'s `test -x`; no toolchain command starts. -/
+    started is `/bin/sh`'s `test -x`; no toolchain command starts.
+    `"missing"` means only that no entry is there; an entry whose
+    attributes or real path cannot be read (no permission, a loop of
+    links, a path through a file) is a problem of its own, named with the
+    error, and does not stop the other checks. -/
 def toolExecutableProblem (binDir : System.FilePath) (name : String) : IO (Option String) := do
   let p := binDir / name
-  let present ← try let _ ← p.symlinkMetadata; pure true catch _ => pure false
-  if !present then return some "missing"
-  if !(← p.pathExists) then return some s!"{p} is a broken symbolic link"
-  let real ← IO.FS.realPath p
-  let realBin ← IO.FS.realPath binDir
+  let cannot (what : String) (e : IO.Error) : Option String :=
+    some s!"{p} cannot be checked ({what}: {e})"
+  match ← (p.symlinkMetadata.toBaseIO) with
+  | .error (.noFileOrDirectory ..) => return some "missing"
+  | .error e => return cannot "reading its attributes" e
+  | .ok _ => pure ()
+  match ← (p.metadata.toBaseIO) with
+  | .error (.noFileOrDirectory ..) => return some s!"{p} is a broken symbolic link"
+  | .error e => return cannot "reading what it names" e
+  | .ok _ => pure ()
+  let real ← match ← ((IO.FS.realPath p).toBaseIO) with
+    | .ok r => pure r
+    | .error e => return cannot "resolving its real path" e
+  let realBin ← match ← ((IO.FS.realPath binDir).toBaseIO) with
+    | .ok r => pure r
+    | .error e => return cannot s!"resolving the real path of {binDir}" e
   if real.parent != some realBin then
     return some s!"{p} resolves to {real}, outside the checked toolchain's bin {realBin}"
-  if (← real.metadata).type != .file then
-    return some s!"{p} is not a regular file"
+  match ← (real.metadata.toBaseIO) with
+  | .error e => return cannot "reading its attributes" e
+  | .ok m =>
+    if m.type != .file then
+      return some s!"{p} is not a regular file"
   let r ← IO.Process.output { cmd := "/bin/sh", args := #["-c", "test -x \"$1\"", "sh", real.toString] }
   if r.exitCode != 0 then
     return some s!"{p} is not executable"
@@ -431,9 +457,9 @@ def run (req : Request) : IO StageEnv.Tools := do
     let cargo ← IO.ofExcept ((StageEnv.stageCommand tools "cargo").mapError IO.userError)
     let home := req.scratch / "home"
     let tmp := req.scratch / "tmp"
-    IO.FS.createDirAll home
-    IO.FS.createDirAll tmp
     try
+      IO.FS.createDirAll home
+      IO.FS.createDirAll tmp
       let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
         tmp.toString (req.scratch / "target").toString home.toString req.parent tools
       let res ← runTimed {
@@ -472,9 +498,9 @@ def cargoSubcommandBins (args : Array String) : List String :=
 def toolVersions (req : Request) (tools : StageEnv.Tools) : IO ToolVersions := do
   let home := req.scratch / "home"
   let tmp := req.scratch / "tmp"
-  IO.FS.createDirAll home
-  IO.FS.createDirAll tmp
   try
+    IO.FS.createDirAll home
+    IO.FS.createDirAll tmp
     let env := StageEnv.stageEnv req.processorRoot.toString req.formalRoot.toString
       tmp.toString (req.scratch / "target").toString home.toString req.parent tools
     let versionOf (bin : Option String) (name : String) : IO String := do
@@ -524,9 +550,9 @@ def checkedSelfBuild (processorRoot formalRoot : System.FilePath) : IO CmdResult
   let scratch := formalRoot / ".lake" / "tmp" / s!"self-check-{nonce}"
   let home := scratch / "home"
   let tmp := scratch / "tmp"
-  IO.FS.createDirAll home
-  IO.FS.createDirAll tmp
   try
+    IO.FS.createDirAll home
+    IO.FS.createDirAll tmp
     let leanBin := (System.FilePath.mk lakeCmd).parent.map (·.toString)
     let env := StageEnv.stageEnv processorRoot.toString formalRoot.toString
       tmp.toString (scratch / "target").toString home.toString (← StageEnv.readParentEnv)

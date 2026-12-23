@@ -614,7 +614,7 @@ private def runStageIn (tools : StageTools) (processor formal output : System.Fi
     ("BENITOITE_NFA_DUMP", some rust.toString),
     ("BENITOITE_NFA_DUMP_PATTERN_SIZE", some (toString patternSize)),
     ("BENITOITE_NFA_DUMP_TREE_SIZE", some (toString treeSize))]
-  let code ← runEcho tools.cargo #["test", "-p", "benitoite-core", "--lib", nfaTest, "--", "--exact", "--nocapture"]
+  let code ← runEcho tools.cargo #["test", "--offline", "-p", "benitoite-core", "--lib", nfaTest, "--", "--exact", "--nocapture"]
     processor env
   let present ← rust.pathExists
   if code != 0 || !present then

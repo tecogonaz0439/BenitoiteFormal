@@ -3673,6 +3673,27 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.removeDirAll (oneLean / "lake")
   writeExe (oneLean / "lake")
   let _ ← ToolPrecheck.run (request one "s19")
+  -- An entry whose attributes cannot be read is not reported as missing:
+  -- a bin that cannot be searched, and a loop of links.
+  chmod "000" oneLean
+  try
+    assertThrows "an unsearchable bin is not missing" s!"has lean, but {oneLean / "lean"} cannot be checked (reading its attributes"
+      (ToolPrecheck.run (request one "s19"))
+    let msg ← try let _ ← ToolPrecheck.run (request one "s19"); pure "" catch e => pure (toString e)
+    if (msg.splitOn "is not installed").length > 1 then
+      throw (IO.userError s!"[self-test] an unsearchable bin was reported as not installed: {msg}")
+  finally
+    chmod "755" oneLean
+  let _ ← ToolPrecheck.run (request one "s19")
+  IO.FS.removeFile (oneLean / "lake")
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake-loop").toString, (oneLean / "lake").toString] }
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (oneLean / "lake").toString, (oneLean / "lake-loop").toString] }
+  assertThrows "a loop of links for lake is not a broken link" s!"has lake, but {oneLean / "lake"} cannot be checked (reading what it names"
+    (ToolPrecheck.run (request one "s19"))
+  IO.FS.removeFile (oneLean / "lake")
+  IO.FS.removeFile (oneLean / "lake-loop")
+  writeExe (oneLean / "lake")
+  let _ ← ToolPrecheck.run (request one "s19")
   -- The executables a selected stage starts are checked whatever the
   -- toolchain file's components say.
   assertEq "cargo clippy needs cargo-clippy and clippy-driver"
