@@ -1186,7 +1186,7 @@ private def removeScratchDirs (dirs : List System.FilePath) : IO Unit := do
     binding the resulting bundle to the current processor workspace source closure and one
     freshness key per export stage. When `bundleDir` lies outside `roots.processor/target/`, requires
     `allowProcessorTargetStaging := true` and stages an isolated processor worktree inside
-    `bundleDir/.prepare-worktree` (removed in `finally`) so `roots.processor/target/` is never
+    `bundleDir/.prepare-worktree` (removed by `withCleanup` afterwards) so `roots.processor/target/` is never
     modified. Handles all 12 export stages including `standard-capture`, `desugar-export`
     (`formal-batch2-{op,failure,character}`), and `budget-source`. -/
 def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
@@ -1242,12 +1242,11 @@ def prepareBundle (roots : RepoRoots) (bundleDir : System.FilePath)
   -- The temporary directories are removed whether the exports succeed or
   -- fail; a failure to remove them fails `prepare`, after the exports' own
   -- failure (if any), which is kept.
+  -- (`withCleanup` takes a removal that throws as a failed cleanup.)
   let completedExports : Array String ← withCleanup (cleanup := do
-      try
-        removeScratchDirs (envRoot ::
-          (if stageInProc then tmpProc :: (if !needsCargo then [exportRoot] else []) else []))
-        pure none
-      catch e => pure (some (toString e))) do
+      removeScratchDirs (envRoot ::
+        (if stageInProc then tmpProc :: (if !needsCargo then [exportRoot] else []) else []))
+      pure none) do
     let mut completedExports : Array String := #[]
     -- Refuse before the first export when a toolchain or dependency would
     -- be fetched, or Cargo configuration outside the keys exists.

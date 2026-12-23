@@ -902,6 +902,12 @@ lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
   return io_str(buf);
 }
 
+/* benitoite_getpgrp() : IO UInt32, the caller's own process group. */
+lean_obj_res benitoite_getpgrp(lean_obj_arg w_or_s) {
+  (void)w_or_s;
+  return io_u32((uint32_t)getpgrp());
+}
+
 /* benitoite_kill_pgrp(pid) : IO UInt32 (1 when the group was signalled or
  * already gone, 0 on other errors). Callers must only use it while the
  * child is unreaped (running or a zombie reserving the pid), never after
@@ -909,11 +915,6 @@ lean_obj_res benitoite_wait4_rusage(uint32_t pid, lean_obj_arg w_or_s) {
  * that is not a positive pid) are refused with 0 and nothing is
  * signalled: `kill(0, …)` would hit the caller's own group and
  * `kill(-1, …)` every process the user may signal. */
-lean_obj_res benitoite_getpgrp(lean_obj_arg w_or_s) {
-  (void)w_or_s;
-  return io_u32((uint32_t)getpgrp());
-}
-
 lean_obj_res benitoite_kill_pgrp(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
   if ((pid_t)pid <= 1) return io_u32(0);
@@ -1070,18 +1071,23 @@ lean_obj_res benitoite_open_no_cloexec(b_lean_obj_arg path, lean_obj_arg w_or_s)
 
 /* benitoite_resume_pid(pid) : IO UInt32 (1 when SIGCONT was delivered,
  * 0 otherwise). Used to resume a child started stopped by
- * `benitoite_spawn_stopped` once it has been moved into its cgroup. */
+ * `benitoite_spawn_stopped` once it has been moved into its cgroup. The
+ * ids 0 and 1 (and anything that is not a positive pid) are refused with
+ * 0, as in `benitoite_kill_pgrp`. */
 lean_obj_res benitoite_resume_pid(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
+  if ((pid_t)pid <= 1) return io_u32(0);
   return io_u32(kill((pid_t)pid, SIGCONT) == 0 ? 1u : 0u);
 }
 
 /* benitoite_kill_pid(pid) : IO UInt32 (1 when SIGKILL was delivered or
  * the process is already gone, 0 on other errors). Single-process
  * counterpart of `benitoite_kill_pgrp`, for cgroup cleanup loops that
- * read pids from `cgroup.procs`. */
+ * read pids from `cgroup.procs`. The ids 0 and 1 (and anything that is not
+ * a positive pid) are refused with 0, as in `benitoite_kill_pgrp`. */
 lean_obj_res benitoite_kill_pid(uint32_t pid, lean_obj_arg w_or_s) {
   (void)w_or_s;
+  if ((pid_t)pid <= 1) return io_u32(0);
   if (kill((pid_t)pid, SIGKILL) == 0) return io_u32(1);
   return io_u32(errno == ESRCH ? 1 : 0);
 }

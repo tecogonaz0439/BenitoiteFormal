@@ -402,6 +402,8 @@ def coverageViewIs (what : String) (got expected : Array String) : Except String
     throw s!"extensible-package: {what} coverageView mismatch"
 
 private def isOk (r : Except String α) : Bool := match r with | .ok _ => true | .error _ => false
+private def errorIs (r : Except String α) (m : String) : Bool :=
+  match r with | .ok _ => false | .error e => e == m
 
 private def coverageEntryJson (ver bCases rCases : Nat) (names : List String) : Json :=
   Json.mkObj [("version", toJson ver), ("boundaryCases", toJson bCases),
@@ -445,6 +447,9 @@ private def currentCatalog : Array Json :=
 -- missing; a view with a repeat or a missing name.
 #guard !isOk (extensibleStdNames (currentCatalog.set! 2 (catalogEntry "Benitoite.Json.ParseError" true "package:Dep")))
 #guard !isOk (extensibleStdNames (currentCatalog.set! 5 (catalogEntry "Benitoite.Json.ParseError" true)))
+-- The repeated name is refused by its own check, before the set comparison.
+#guard errorIs (extensibleStdNames (currentCatalog.set! 5 (catalogEntry "Benitoite.Json.ParseError" true)))
+  "extensible-package: duplicate extensible standard data name in catalog"
 #guard !isOk (extensibleStdNames (currentCatalog.set! 4 (catalogEntry "Benitoite.String.PatternError" false)))
 #guard !isOk (extensibleStdNames (currentCatalog.eraseIdx! 3))
 #guard !isOk (coverageViewIs "view" ((expectedExtensibleStd.map (·.1)).set! 0 "Benitoite.Json.ParseError") (expectedExtensibleStd.map (·.1)))

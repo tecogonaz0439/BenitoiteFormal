@@ -156,12 +156,16 @@ def spawnStopped (cmd : @& String) (args : @& Array String)
     (envMods : @& Array String) (clearEnv : UInt32) : IO UInt32 :=
   panic! "benitoite_spawn_stopped extern"
 
-/-- Resume a stopped child with SIGCONT (1 when delivered, 0 otherwise). -/
+/-- Resume a stopped child with SIGCONT (1 when delivered, 0 otherwise).
+    The ids 0 and 1 are refused (0 is returned without signalling), as in
+    `killPgrp`. -/
 @[extern "benitoite_resume_pid"]
 def resumePid (pid : UInt32) : IO UInt32 :=
   panic! "benitoite_resume_pid extern"
 
-/-- SIGKILL one pid (1 when delivered or already gone, 0 otherwise). -/
+/-- SIGKILL one pid (1 when delivered or already gone, 0 otherwise). The
+    ids 0 and 1 are refused (0 is returned without signalling), as in
+    `killPgrp`. -/
 @[extern "benitoite_kill_pid"]
 def killPid (pid : UInt32) : IO UInt32 :=
   panic! "benitoite_kill_pid extern"

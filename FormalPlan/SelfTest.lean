@@ -3823,6 +3823,11 @@ private def testToolPrecheck (tmpRoot : System.FilePath) : IO Unit := do
   let ownPgrp ← getPgrp
   let psPg ← IO.Process.output { cmd := "/bin/ps", args := #["-o", "pgid=", "-p", toString (← IO.Process.getPID)] }
   assertEq "getpgrp is this process's group" (psPg.stdout.trimAscii.toString.toNat?) (some ownPgrp.toNat)
+  -- The id 0 is refused without signalling. Of the guarded calls only
+  -- this one is safe to try unguarded (SIGCONT to this process's own
+  -- group): `kill(0, SIGKILL)` would end the self-test and `kill(-1, …)`
+  -- reach every process of the user.
+  assertEq "resuming the id 0 is refused" (← resumePid 0) 0
   -- The executables a selected stage starts are checked whatever the
   -- toolchain file's components say.
   assertEq "cargo clippy needs cargo-clippy and clippy-driver"
