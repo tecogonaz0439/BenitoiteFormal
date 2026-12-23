@@ -586,7 +586,7 @@ mutual
         have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
         refine letChain_scoped _ 0 _ hms (show Comp.SourceScoped _ _ _ _ (.ret (.con _ _ _)) from
           ⟨by rw [hl]; simpa using scopedTypes_shiftTs _ hs.1, by simpa using boundVars_scoped _ Γ.length⟩)
-    | .E_Record (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ hargs _ =>
+    | .E_Record (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ hargs _ _ =>
       cases hfv : args.fieldValues? with
       | some vs =>
         simp only [desugarExpr, hfv]
@@ -601,7 +601,7 @@ mutual
     | .E_RecordUpdate (args := args) (positions := positions) _ _ _ hpos _ hbase hargs _ _ _ _ _ =>
       have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2.2
       have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-      have hl2 : positions.length = (desugarExprs op args).length := hpos.trans (HasTypesQ.length hargs).symm
+      have hl2 : positions.length = (desugarExprs op args).length := hpos.length_eq.trans (HasTypesQ.length hargs).symm
         |>.trans (desugarExprs_length op _).symm
       simp only [desugarExpr]
       refine ⟨HasTypeQ.scoped_ranges (nr := nr) hbase hs.2.1, ?_⟩
@@ -610,7 +610,7 @@ mutual
       refine ⟨show _ < _ by omega, trivial, ⟨?_, ?_⟩, trivial⟩
       · exact scopedTypes_shiftTs' (by omega) hs.1
       · exact recordUpdateValues_scoped'_ranges (nv := Γ.length + 1) (hl2.trans hl.symm) (by omega)
-    | .E_RecordRefined (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ _ hargs _ _ =>
+    | .E_RecordRefined (c := c) (cd := cd) (ts := ts) (positions := positions) (args := args) _ _ _ _ _ _ hargs _ _ _ =>
       cases hfv : args.fieldValues? with
       | some vs =>
         simp only [desugarExpr, hfv]
@@ -625,7 +625,7 @@ mutual
     | .E_RecordUpdateRefined (args := args) (positions := positions) _ _ _ _ hpos _ hbase hargs _ _ _ _ _ _ =>
       have hms := HasTypesQ.scoped_ranges (nr := nr) hargs hs.2.2
       have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-      have hl2 : positions.length = (desugarExprs op args).length := hpos.trans (HasTypesQ.length hargs).symm
+      have hl2 : positions.length = (desugarExprs op args).length := hpos.length_eq.trans (HasTypesQ.length hargs).symm
         |>.trans (desugarExprs_length op _).symm
       simp only [desugarExpr]
       refine ⟨HasTypeQ.scoped_ranges (nr := nr) hbase hs.2.1, ?_⟩

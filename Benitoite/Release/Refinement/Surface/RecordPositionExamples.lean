@@ -253,7 +253,8 @@ private def reflectDupDefs := one1 (rdecl "x" rTy rTy (bindBody dupPat rTy (.las
 
 /-! ## 写しの守り
 
-型付けを経ずに写しを呼んでも、同じ欄を二度書いたパターンと空のパターンの束縛を作らない。 -/
+型付けを経ずに写しを呼んでも、同じ欄を二度書いたパターン、空のパターン、範囲の外の位置、位置と子の数の食い違い、
+入れ子の中の重複の束縛を作らない。正しいパターンの束縛は宣言の順に並ぶ。 -/
 
 private def okPat : Pattern := .record "R" 1 [0] [.var]
 private def okDefs := one1 (rdecl "x" rTy rTy (bindBody okPat rTy (.last (.local 1))))
@@ -266,6 +267,20 @@ private def benv (defs : List (String × Def)) : ReflectBodyEnv :=
   ((emptyPat.reflectMatch? (benv reflectDupDefs) (some (.var 0)) rTy).isNone)
 #guard reflect_entry% "ok reflectMatch len"
   ((okPat.reflectMatch? (benv okDefs) (some (.var 0)) rTy).map (·.2.length) == some 1)
+
+/-- 書いた順と宣言の順が違う二つの欄の束縛は、宣言の順（`R2` の `Integer`・`Boolean`）に並ぶ。 -/
+private def r2BothPat : Pattern := .record "R2" 2 [1, 0] [.var, .var]
+#guard reflect_entry% "r2 both reflectMatch tys"
+  (match (r2BothPat.reflectMatch? (benv okDefs) (some (.var 0)) r2Ty).map (fun r => r.2.map (·.2)) with
+    | some [Ty.base .integer, Ty.base .boolean] => true
+    | _ => false)
+-- 守りの条件を一つずつ: 範囲の外、欄の数は宣言と合い位置と子の数だけが違う形、外は正しく内側だけが重複した形。
+#guard reflect_entry% "out reflectMatch none"
+  (((Pattern.record "R2" 2 [2] [.var]).reflectMatch? (benv okDefs) (some (.var 0)) r2Ty).isNone)
+#guard reflect_entry% "count2 reflectMatch none"
+  ((count2Pat.reflectMatch? (benv okDefs) (some (.var 0)) r2Ty).isNone)
+#guard reflect_entry% "nested dup reflectMatch none"
+  ((nestedDupPat.reflectMatch? (benv okDefs) (some (.var 0)) rwTy).isNone)
 
 /-! ## 通る形
 

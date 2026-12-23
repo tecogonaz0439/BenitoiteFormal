@@ -875,7 +875,7 @@ mutual
         exact substTyValues_fieldType (hw a ha) ts hσge
       rw [hfields] at hvs'
       exact .V_Con (hR.cons ▸ hc) hn (hk.sameTypes hR.types) hw hvs' (ha.sameTypes hR.types)
-    | .E_Record (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals =>
+    | .E_Record (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals _ =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
       obtain ⟨vs, hvs, rfl⟩ := hv
       have hcore := HasTypesQ.coreValues hargs hR hA hvs
@@ -917,7 +917,7 @@ mutual
       rw [hfields] at hvs'
       exact .V_Con (hR.cons ▸ hc) hn (hk.sameTypes hR.types) hw hvs' (ha.sameTypes hR.types)
     | .E_RecordRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (as := as) (args := args)
-        (positions := positions) _ hc hn hk hw ha hargs hvals hent =>
+        (positions := positions) _ hc hn hk hw ha hargs hvals hent _ =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
       obtain ⟨vs, hvs, rfl⟩ := hv
       have hcore := HasTypesQ.coreValues hargs hR hA hvs

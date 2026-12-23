@@ -199,7 +199,7 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
       (fun {ks op Q Δ C Γ Φ R p e a ε} he ih_he => by
         intro nr ne hs
         simp only [desugarExpr]; exact ih_he (nr := nr) (by simpa [Expr.Scoped] using hs))
-      (fun {ks op Q Δ C Γ Φ R p c cd ts positions args as ε} _ _ _ _ _ _ hargs _ ih_hargs => by
+      (fun {ks op Q Δ C Γ Φ R p c cd ts positions args as ε} _ _ _ _ _ _ hargs _ _ ih_hargs => by
         intro nr ne hs
         cases hfv : args.fieldValues? with
         | some vs =>
@@ -216,7 +216,7 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         intro nr ne hs
         have hms := ih_hargs (nr := nr) hs.2.2
         have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-        have hl2 : positions.length = (desugarExprs op args).length := hpos.trans (HasTypesQ.length hargs).symm
+        have hl2 : positions.length = (desugarExprs op args).length := hpos.length_eq.trans (HasTypesQ.length hargs).symm
           |>.trans (desugarExprs_length op _).symm
         simp only [desugarExpr]
         refine ⟨ih_hbase (nr := nr) hs.2.1, ?_⟩
@@ -225,7 +225,7 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         refine ⟨show _ < _ by omega, trivial, ⟨?_, ?_⟩, trivial⟩
         · exact scopedTypes_shiftTs' (by omega) hs.1
         · exact recordUpdateValues_scoped'_ranges (nv := Γ.length + 1) (hl2.trans hl.symm) (by omega))
-      (fun {ks op Q Δ C Γ Φ R p c cd rd ts positions args as ε} _ _ _ _ _ _ _ hargs _ _ ih_hargs => by
+      (fun {ks op Q Δ C Γ Φ R p c cd rd ts positions args as ε} _ _ _ _ _ _ _ hargs _ _ _ ih_hargs => by
         intro nr ne hs
         cases hfv : args.fieldValues? with
         | some vs =>
@@ -242,7 +242,7 @@ theorem HasTypeQ.scoped {nr : Nat} {D op Q Δ C Γ Φ R p e a ε ne}
         intro nr ne hs
         have hms := ih_hargs (nr := nr) hs.2.2
         have hl : args.length = (desugarExprs op args).length := (desugarExprs_length op _).symm
-        have hl2 : positions.length = (desugarExprs op args).length := hpos.trans (HasTypesQ.length hargs).symm
+        have hl2 : positions.length = (desugarExprs op args).length := hpos.length_eq.trans (HasTypesQ.length hargs).symm
           |>.trans (desugarExprs_length op _).symm
         simp only [desugarExpr]
         refine ⟨ih_hbase (nr := nr) hs.2.1, ?_⟩

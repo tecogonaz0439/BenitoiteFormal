@@ -27,11 +27,12 @@ theorem record_step {h cs} (ih : SoundBelow (.node .E_Record h cs)) : ExprSoundA
       subst a
       have hv := valsTys_sound hq hΓ (CtxSupport.bind hΓ (hg.1.tys 0))
         (recordFields_support (fallback := .const .unit) (boundVars_support _ _) trivial)
-        (substituted_types_support (q := q) hf (types_support_shift hs.1 _)) hg.1 hc.2.2.2.2.2.2
+        (substituted_types_support (q := q) hf (types_support_shift hs.1 _)) hg.1 hc.2.2.2.2.2.2.1
       rw [substituted_types_eq (q := q) hf (types_support_shift hs.1 _)] at hv
       exact .E_Record hcd hc.2.1 (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.1)
         (checked_fields_wf hf hc.2.2.2.1) (hq.patterns c cd hcd) (annotation_sound hq hΓ hs.1 hc.2.2.2.2.1)
         ((ih ga (by simp_wf; omega)).types hq hΔ hΓ hR hs.2 (hg.1.tys 0) he hg.2.1 hc.2.2.2.2.2.1) hv
+        (recordBuildPositionsOkB_iff.mp hc.2.2.2.2.2.2.2)
     · cases hc
   · cases hc
 
@@ -55,7 +56,7 @@ theorem recordRefined_step {h cs} (ih : SoundBelow (.node .E_RecordRefined h cs)
       exact .E_RecordRefined hrd hcd hc.2.1 (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.1)
         (checked_fields_wf hf hc.2.2.2.1) (hq.patterns c cd hcd) (annotation_sound hq hΓ hs.1 hc.2.2.2.2.1)
         ((ih ga (by simp_wf; omega)).types hq hΔ hΓ hR hs.2 (hg.1.tys 0) he hg.2.1 hc.2.2.2.2.2.1)
-        hv ((h.proof 0).soundAt hc.2.2.2.2.2.2.2)
+        hv ((h.proof 0).soundAt hc.2.2.2.2.2.2.2.1) (recordBuildPositionsOkB_iff.mp hc.2.2.2.2.2.2.2.2)
     · cases hc
   · cases hc
 
@@ -120,14 +121,15 @@ theorem recordUpdate_step {h cs} (ih : SoundBelow (.node .E_RecordUpdate h cs)) 
           (record_update_values_support (boundVars_support _ _) c n positions)
           (substituted_types_support (q := q) hf (types_support_shift hs.1 _)) hg.1 hc.2.2.2.2.2.1
         rw [substituted_types_eq (q := q) hf (types_support_shift hs.1 _)] at hv
-        exact .E_RecordUpdate hq.patterns hcd hc.2.1.1 hc.2.1.2.1 hc.2.1.2.2
+        exact .E_RecordUpdate hq.patterns hcd hc.2.1.1 hc.2.1.2
+          (recordUpdatePositionsOkB_iff.mp hc.2.2.2.2.2.2.2.2.2)
           (annotation_sound hq hΓ hs.1 hc.2.2.1)
           ((ih gb (by simp_wf; omega)).expr hq hΔ hΓ hR hs.2.1 hs.1 he hg.2.1 hc.2.2.2.1)
           ((ih ga (by simp_wf; omega)).types hq hΔ hΓ hR hs.2.2 (hg.1.tys 0) he hg.2.2.1 hc.2.2.2.2.1)
           (altsTy_sound hq.formation (type_shift_support (a := .data cd.data ts) hs.1 _ _) hδ) hv
           (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.2.2.2.2.1)
           (checked_fields_wf hf hc.2.2.2.2.2.2.2.1)
-          (exhaustiveWithView_sound hq.formation.ctors hc.2.2.2.2.2.2.2.2)
+          (exhaustiveWithView_sound hq.formation.ctors hc.2.2.2.2.2.2.2.2.1)
       · cases hc
     · cases hc
   · cases hc
@@ -153,7 +155,8 @@ theorem recordUpdateRefined_step {h cs} (ih : SoundBelow (.node .E_RecordUpdateR
           (record_update_values_support (boundVars_support _ _) c n positions)
           (substituted_types_support (q := q) hf (types_support_shift hs.1 _)) hg.1 hc.2.2.2.2.2.1
         rw [substituted_types_eq (q := q) hf (types_support_shift hs.1 _)] at hv
-        exact .E_RecordUpdateRefined hq.patterns hrd hcd hc.2.1.1 hc.2.1.2.1 hc.2.1.2.2
+        exact .E_RecordUpdateRefined hq.patterns hrd hcd hc.2.1.1 hc.2.1.2
+          (recordUpdatePositionsOkB_iff.mp hc.2.2.2.2.2.2.2.2.2.2)
           (annotation_sound hq hΓ hs.1 hc.2.2.1)
           ((ih gb (by simp_wf; omega)).expr hq hΔ hΓ hR hs.2.1 hs.1 he hg.2.1 hc.2.2.2.1)
           ((ih ga (by simp_wf; omega)).types hq hΔ hΓ hR hs.2.2 (hg.1.tys 0) he hg.2.2.1 hc.2.2.2.2.1)
@@ -161,7 +164,7 @@ theorem recordUpdateRefined_step {h cs} (ih : SoundBelow (.node .E_RecordUpdateR
           (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.2.2.2.2.1)
           (checked_fields_wf hf hc.2.2.2.2.2.2.2.1)
           (exhaustiveWithView_sound hq.formation.ctors hc.2.2.2.2.2.2.2.2.1)
-          ((h.proof 0).soundAt hc.2.2.2.2.2.2.2.2.2)
+          ((h.proof 0).soundAt hc.2.2.2.2.2.2.2.2.2.1)
       · cases hc
     · cases hc
   · cases hc

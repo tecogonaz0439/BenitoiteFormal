@@ -423,7 +423,7 @@ mutual
       exact .V_Con (hR.cons ▸ hc) (by simpa only [List.length_map] using hn)
         (range_types_kinded (hk.sameTypes hR.types) σr.val) hw hvs'' ha'
     | .E_Record (c := c) (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions)
-        hc hn hk hw hclosed ha hargs hvals =>
+        hc hn hk hw hclosed ha hargs hvals _ =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
       obtain ⟨vs, hvs, rfl⟩ := hv
       have hcore := HasTypesQ.coreValues_core hargs hR hA hvs σr
@@ -495,7 +495,7 @@ mutual
       exact .V_Con (hR.cons ▸ hc) (by simpa only [List.length_map] using hn)
         (range_types_kinded (hk.sameTypes hR.types) σr.val) hw hvs'' ha'
     | .E_RecordRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (as := as) (args := args)
-        (positions := positions) hrec hc hn hk hw hclosed ha hargs hvals hent =>
+        (positions := positions) hrec hc hn hk hw hclosed ha hargs hvals hent _ =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
       obtain ⟨vs, hvs, rfl⟩ := hv
       have hcore := HasTypesQ.coreValues_core hargs hR hA hvs σr
@@ -1051,6 +1051,7 @@ theorem record_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd ts posit
     (hvals : ValsTys D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
       (recordFields positions.length positions (boundVars as.length) (.const .unit))
       (cd.args.map (Ty.subst (shiftTs as.length ts) [])))
+    (hpos : RecordBuildPositionsOk cd.args.length positions as.length)
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hms : Surface.CompsTy P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (R.map (rangeTy σ.val))
       (rangeLocal σ.val Δ) ((desugarExprs op args).map (Comp.instR σ.val))
@@ -1062,7 +1063,7 @@ theorem record_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd ts posit
         some (.con c ts (recordFields positions.length positions vs (.const .unit))) := by
       simp [Expr.valueOf?, hfv]
     have hv := HasTypeQ.coreValue_core (p := p)
-      (.E_Record hc hn hk hw hclosed ha hargs hvals) hR hA
+      (.E_Record hc hn hk hw hclosed ha hargs hvals hpos) hR hA
       (Expr.fieldValueOf_of_valueOf hvv) σ
     simp only [ExprCore, desugar_valueOf hvv, comp_ret_instR]
     exact .C_Eff (.C_Return hv) (Eff.covers_empty _ _ _)
@@ -1122,6 +1123,7 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
     (hent : Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ)
       ((liftRef as.length (rd.refinement c)).open (.dataValue c
         (Val.toTermSlots (recordFields positions.length positions (boundVars as.length) (.const .unit))))))
+    (hpos : RecordBuildPositionsOk cd.args.length positions as.length)
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hms : Surface.CompsTy P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (R.map (rangeTy σ.val))
       (rangeLocal σ.val Δ) ((desugarExprs op args).map (Comp.instR σ.val))
@@ -1134,7 +1136,7 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
         some (.con c ts (recordFields positions.length positions vs (.const .unit))) := by
       simp [Expr.valueOf?, hfv]
     have hv := HasTypeQ.coreValue_core (p := p)
-      (.E_RecordRefined hrec hc hn hk hw hclosed ha hargs hvals hent) hR hA
+      (.E_RecordRefined hrec hc hn hk hw hclosed ha hargs hvals hent hpos) hR hA
       (Expr.fieldValueOf_of_valueOf hvv) σ
     simp only [ExprCore, desugar_valueOf hvv, comp_ret_instR]
     exact .C_Eff (.C_Return hv) (Eff.covers_empty _ _ _)

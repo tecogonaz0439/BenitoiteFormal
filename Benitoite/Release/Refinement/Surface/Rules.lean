@@ -486,7 +486,8 @@ mutual
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.block body) a ε
     | E_Paren {Δ C Γ Φ R p e a ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R p e a ε → HasTypeQ D B opPrim Q Δ C Γ Φ R p (.paren e) a ε
-    /-- 01-05「Records (first release)」: 評価は書いた順、型は各宣言の位置。 -/
+    /-- 01-05「Records (first release)」: 評価は書いた順、型は各宣言の位置。位置の列は全ての欄をちょうど一度書き、値と
+    同じ数である（`RecordBuildPositionsOk`）。 -/
     | E_Record {Δ C Γ Φ R p c cd ts positions args as ε} :
         D.cons c = some cd → ts.length = cd.ntys →
         TypeArgsKinded D.core C ts (List.replicate cd.ntys .value) → (∀ t ∈ cd.args, t.WF 0 cd.ntys 0) →
@@ -495,10 +496,12 @@ mutual
         ValsTys D B C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
           (recordFields positions.length positions (boundVars as.length) (.const .unit))
           (cd.args.map (Ty.subst (shiftTs as.length ts) [])) →
+        RecordBuildPositionsOk cd.args.length positions as.length →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.record c ts positions args) (.data cd.data ts) ε
-    /-- 01-05「Records (first release)」: 型引数を base と共通にし、位置の重複と範囲外を排除する。 -/
+    /-- 01-05「Records (first release)」: 型引数を base と共通にし、位置の列が空でなく、重複せず、範囲の中にあり、値と
+    同じ数であることを求める（`RecordUpdatePositionsOk`）。 -/
     | E_RecordUpdate {Δ C Γ Φ R p c cd ts n positions base args as δ ε} :
-        D.cons c = some cd → ts.length = cd.ntys → n = cd.args.length → positions.length = as.length →
+        D.cons c = some cd → ts.length = cd.ntys → n = cd.args.length → RecordUpdatePositionsOk n positions as.length →
         Ty.Annotation D.core C Γ (.data cd.data ts) →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other base (.data cd.data ts) ε →
         HasTypesQ D B opPrim Q Δ C Γ Φ R args as ε →
@@ -525,11 +528,12 @@ mutual
         Entails [] .empty (bindParams Γ as).sortTable ((bindParams Γ as).facts ++ liftMany as.length Φ)
           ((liftRef as.length (rd.refinement c)).open
             (.dataValue c (Val.toTermSlots (recordFields positions.length positions (boundVars as.length) (.const .unit))))) →
+        RecordBuildPositionsOk cd.args.length positions as.length →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.record c ts positions args) (.refined (.data cd.data ts) (rd.refinement c)) ε
     /-- 同じ欄の依存を持つ record の更新。書き換えた後の構成子の項について全体の篩が導けることを求める。 -/
     | E_RecordUpdateRefined {Δ C Γ Φ R p c cd rd ts n positions base args as δ ε} :
         D.records c = some rd → D.cons c = some cd → ts.length = cd.ntys → n = cd.args.length →
-        positions.length = as.length →
+        RecordUpdatePositionsOk n positions as.length →
         Ty.Annotation D.core C Γ (.refined (.data cd.data ts) (rd.refinement c)) →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other base (.data cd.data ts) ε →
         HasTypesQ D B opPrim Q Δ C Γ Φ R args as ε →

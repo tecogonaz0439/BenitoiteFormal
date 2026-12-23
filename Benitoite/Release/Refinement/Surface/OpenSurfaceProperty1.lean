@@ -74,13 +74,13 @@ mutual
     | .E_Unit => exact return_const_core (c := .unit) trivial rfl σ.val
     | .E_Block hb => simpa only [ExprCore, BlockCore, desugarExpr] using hb.desugar hR hA σ
     | .E_Paren he => simpa only [ExprCore, desugarExpr] using he.desugar hR hA σ
-    | .E_Record hc hn hk hw hcl ha hargs hv =>
-      exact record_core hc hn hk hw hcl ha hargs hv hR hA σ (hargs.desugar hR hA σ)
+    | .E_Record hc hn hk hw hcl ha hargs hv hpos =>
+      exact record_core hc hn hk hw hcl ha hargs hv hpos hR hA σ (hargs.desugar hR hA σ)
     | .E_RecordUpdate hp hc hn _ _ ha he hargs hal hv hk hw hex =>
       exact recordUpdate_core hp hc hn ha hal hv hk hw hex hR hA σ
         (he.desugar hR hA σ) (hargs.desugar hR hA σ)
-    | .E_RecordRefined hrec hc hn hk hw hcl ha hargs hv hent =>
-      exact recordRefined_core hrec hc hn hk hw hcl ha hargs hv hent hR hA σ (hargs.desugar hR hA σ)
+    | .E_RecordRefined hrec hc hn hk hw hcl ha hargs hv hent hpos =>
+      exact recordRefined_core hrec hc hn hk hw hcl ha hargs hv hent hpos hR hA σ (hargs.desugar hR hA σ)
     | .E_RecordUpdateRefined hp _ hc hn _ _ ha he hargs hal hv hk hw hex hent =>
       exact recordUpdateRefined_core hp hc hn ha hal hv hk hw hex hent hR hA σ
         (he.desugar hR hA σ) (hargs.desugar hR hA σ)

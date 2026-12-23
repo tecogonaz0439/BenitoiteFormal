@@ -174,14 +174,14 @@ mutual
       exact .C_Let (HasTypeQ.desugar he hR hA)
         (.C_Use (.V_Var (by simp [Ctx.extend, Ty.shiftV]) (by intro b t e; simp [Ty.core]))
           hres (HasBlockQ.desugar hb hR hA) htest) (hd.sameTypes hR.types)
-    | .E_Record (c := c) (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals =>
+    | .E_Record (c := c) (cd := cd) (ts := ts) (as := as) (args := args) (positions := positions) hc hn hk hw ha hargs hvals hpos =>
       cases hfv : args.fieldValues? with
       | some vs =>
         have hvv : (Expr.record c ts positions args).valueOf? =
             some (.con c ts (recordFields positions.length positions vs (.const .unit))) := by
           simp [Expr.valueOf?, hfv]
         rw [desugar_valueOf hvv]
-        exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p) (.E_Record hc hn hk hw ha hargs hvals) hR hA
+        exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p) (.E_Record hc hn hk hw ha hargs hvals hpos) hR hA
           (Expr.fieldValueOf_of_valueOf hvv))) (Eff.covers_empty _ _ _)
       | none =>
         have hms := HasTypesQ.desugar hargs hR hA
@@ -869,7 +869,7 @@ mutual
         (.C_Return (.V_Sub hcon (hle.sameTypes hR.types) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
       simpa [Ty.shiftV_add, Eff.shiftV_add, List.length_map] using hres
     | .E_RecordRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (as := as) (args := args) (positions := positions)
-        hrec hc hn hk hw ha hargs hvals hent =>
+        hrec hc hn hk hw ha hargs hvals hent hpos =>
       cases hfv : args.fieldValues? with
       | some vs =>
         have hvv : (Expr.record c ts positions args).valueOf? =
@@ -877,7 +877,7 @@ mutual
           simp [Expr.valueOf?, hfv]
         rw [desugar_valueOf hvv]
         exact .C_Eff (.C_Return (HasTypeQ.coreValue (p := p)
-          (.E_RecordRefined hrec hc hn hk hw ha hargs hvals hent) hR hA
+          (.E_RecordRefined hrec hc hn hk hw ha hargs hvals hent hpos) hR hA
           (Expr.fieldValueOf_of_valueOf hvv))) (Eff.covers_empty _ _ _)
       | none =>
         have hms := HasTypesQ.desugar hargs hR hA

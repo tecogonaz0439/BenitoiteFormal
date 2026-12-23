@@ -224,7 +224,8 @@ mutual
               checkTypesAt q rows Δ C Γ Φ R (child path 0) args as ε ga,
               valsTys q C Γ as.length (bindParams Γ as) (liftMany as.length Φ) path
                 (recordFields positions.length positions (boundVars as.length) (.const .unit))
-                (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0]
+                (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0,
+              recordBuildPositionsOkB cd.args.length positions as.length]
           | none => false
         | _, _ => false
       | .E_RecordRefined => match e, children with
@@ -238,7 +239,8 @@ mutual
               checkTypesAt q rows Δ C Γ Φ R (child path 0) args as ε ga,
               valsTys q C Γ as.length Γ' Φ' path fields (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0,
               (h.proof 0).checkAt Γ' q.proofSteps (Γ'.facts ++ Φ')
-                ((liftRef as.length (rd.refinement c)).open (.dataValue c (Val.toTermSlots fields)))]
+                ((liftRef as.length (rd.refinement c)).open (.dataValue c (Val.toTermSlots fields))),
+              recordBuildPositionsOkB cd.args.length positions as.length]
           | _, _ => false
         | _, _ => false
       | .E_RecordUpdate => match e, children with
@@ -252,13 +254,14 @@ mutual
               let Γ' := bindParams (bindParams Γ (source :: as)) δ
               let Φ' := liftMany δ.length (liftMany (as.length + 1) Φ)
               allChecks [rawTyEq q.formation.atoms source a,
-                decide (ts.length = cd.ntys ∧ n = cd.args.length ∧ positions.length = as.length), annotation q C Γ path source,
+                decide (ts.length = cd.ntys ∧ n = cd.args.length), annotation q C Γ path source,
                 checkExprAt q rows Δ C Γ Φ R .other (child path 0) base source ε gb,
                 checkTypesAt q rows Δ C Γ Φ R (child path 1) args as ε ga,
                 valsTys q C Γ' 0 Γ' Φ' path (recordUpdateValues c n positions (boundVars as.length))
                   (cd.args.map (CheckFormation.substTy q.formation (shiftTs (as.length + 1 + δ.length) ts) [])) h 0,
                 CheckFormation.argsKinded q.formation q.D.core C ts (List.replicate cd.ntys .value),
-                cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions]]
+                cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions],
+                recordUpdatePositionsOkB n positions as.length]
             | none => false
           | none => false
         | _, _ => false
@@ -274,7 +277,7 @@ mutual
               let Φ' := liftMany δ.length (liftMany (as.length + 1) Φ)
               let values := recordUpdateValues c n positions (boundVars as.length)
               allChecks [rawTyEq q.formation.atoms (.refined source (rd.refinement c)) a,
-                decide (ts.length = cd.ntys ∧ n = cd.args.length ∧ positions.length = as.length),
+                decide (ts.length = cd.ntys ∧ n = cd.args.length),
                 annotation q C Γ path (.refined source (rd.refinement c)),
                 checkExprAt q rows Δ C Γ Φ R .other (child path 0) base source ε gb,
                 checkTypesAt q rows Δ C Γ Φ R (child path 1) args as ε ga,
@@ -283,7 +286,8 @@ mutual
                 CheckFormation.argsKinded q.formation q.D.core C ts (List.replicate cd.ntys .value),
                 cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions],
                 (h.proof 0).checkAt Γ' q.proofSteps (Γ'.facts ++ Φ')
-                  ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open (.dataValue c (Val.toTermSlots values)))]
+                  ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open (.dataValue c (Val.toTermSlots values))),
+                recordUpdatePositionsOkB n positions as.length]
             | none => false
           | _, _ => false
         | _, _ => false

@@ -111,8 +111,9 @@ end
 
 /-! ## record の位置
 
-record のパターン・構築・更新の位置の列（書いた順の、宣言の欄の位置）の条件。型付けの規則、二つの検査器、交換の
-読み手が同じ判定を使う。`n` は宣言の欄の数、`count` は書いた子（パターンか値）の数である。 -/
+record のパターン・構築・更新の位置の列（書いた順の、宣言の欄の位置）の条件。型付けの規則が述語を、二つの検査器と
+交換の読み手と `@reflect` の写しが全域の判定を使い、同値の補題で両者を結ぶ。`n` は宣言の欄の数、`count` は書いた子
+（パターンか値）の数である。 -/
 
 /-- 同じ値を二度持たない列は、`eraseDups` で変わらない（逆も成り立つ）。 -/
 theorem nodup_eraseDups_nat : (l : List Nat) → l.eraseDups.Nodup
@@ -165,16 +166,32 @@ E0428〜E0430 と同じ範囲）。 -/
 def RecordPatPositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
   positions.length = count ∧ positions ≠ [] ∧ positions.Nodup ∧ ∀ i ∈ positions, i < n
 
-/-- record の構築の位置: 値の数と同じ数で、欄の位置 `List.range n` の並べ替え（全ての欄をちょうど一度書く）。`n` は
-型付けの規則では宣言の欄の数（`cd.args.length`）、交換の読み手では書いた値の数（`es.length`）を渡す。二つは、規則の
-`ValsTys` が値の数と欄の数を等しくするので一致する。 -/
+/-- record の構築の位置: 値の数と同じ数で、欄の位置 `List.range n` の並べ替え（全ての欄をちょうど一度書く）。交換の
+読み手は宣言を参照しないので、書いた値の数（`es.length`）を `n` に渡す。型付けの規則では宣言の欄の数（`cd.args.length`）
+を渡す。この条件が成り立てば、位置の数は書いた値の数に等しく、また `List.range n` の並べ替えなので宣言の欄の数にも
+等しい（`RecordBuildPositionsOk.count_eq`）。 -/
 def RecordBuildPositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
   positions.length = count ∧ positions.Perm (List.range n)
+
+/-- 構築の位置の条件の下では、書いた値の数は `n`（規則では宣言の欄の数）に等しい。 -/
+theorem RecordBuildPositionsOk.count_eq
+    {n count : Nat} {positions : List Nat}
+    (h : RecordBuildPositionsOk n positions count) :
+    count = n := by
+  calc
+    count = positions.length := h.1.symm
+    _ = (List.range n).length := h.2.length_eq
+    _ = n := List.length_range
 
 /-- record の更新の位置: 空でない、重複しない、どの位置も欄の数より小さい、値の数と同じ数（処理系の E0224・
 E0429・E0430 と同じ範囲）。 -/
 def RecordUpdatePositionsOk (n : Nat) (positions : List Nat) (count : Nat) : Prop :=
   positions ≠ [] ∧ positions.Nodup ∧ (∀ i ∈ positions, i < n) ∧ positions.length = count
+
+/-- 更新の位置の条件の下では、位置の数は書いた値の数に等しい。 -/
+theorem RecordUpdatePositionsOk.length_eq {n count : Nat} {positions : List Nat}
+    (h : RecordUpdatePositionsOk n positions count) : positions.length = count :=
+  h.2.2.2
 
 /-- `RecordPatPositionsOk` の全域の判定。 -/
 def recordPatPositionsOkB (n : Nat) (positions : List Nat) (count : Nat) : Bool :=
@@ -221,15 +238,18 @@ instance (n : Nat) (positions : List Nat) (count : Nat) : Decidable (RecordBuild
 instance (n : Nat) (positions : List Nat) (count : Nat) : Decidable (RecordUpdatePositionsOk n positions count) :=
   decidable_of_iff _ recordUpdatePositionsOkB_iff
 
-/-- 交換の読み手のパターンの検査の前の書き方（空を断らない）は、`recordPatPositionsOkB` から空でないことを除いたもの。 -/
+/-- 交換の読み手のパターンの検査の前の書き方（括弧の中。空を断らない）に空の判定を加えたものは、`recordPatPositionsOkB`
+の否定と同じ。前の書き方との違いは空の位置の列を断ることだけである。 -/
 theorem recordPat_reader_old_eq {n : Nat} {positions : List Nat} {count : Nat} :
-    (positions.length != count || positions.eraseDups != positions || positions.any (fun i => i >= n)) =
-      !(positions.length == count && positions.eraseDups == positions && !positions.any (fun i => i >= n)) := by
-  simp only [bne]
-  generalize (positions.length == count) = a
-  generalize (positions.eraseDups == positions) = b
-  generalize (positions.any (fun i => i >= n)) = c
-  cases a <;> cases b <;> cases c <;> rfl
+    (positions.isEmpty ||
+        (positions.length != count || positions.eraseDups != positions || positions.any (fun i => i >= n))) =
+      !recordPatPositionsOkB n positions count := by
+  simp only [recordPatPositionsOkB, bne]
+  generalize (positions.isEmpty) = a
+  generalize (positions.length == count) = b
+  generalize (positions.eraseDups == positions) = c
+  generalize (positions.any (fun i => i >= n)) = d
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
 
 /-- 交換の読み手の構築の検査の書き方は、`recordBuildPositionsOkB` の否定（`n` と `count` に値の数を渡す）。 -/
 theorem recordBuild_reader_eq {positions : List Nat} {count : Nat} :
