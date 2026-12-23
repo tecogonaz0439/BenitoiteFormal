@@ -120,7 +120,7 @@
     "table": 10,
     "coverage": 9
   },
-  "namedCoverageCases": 10,
+  "namedCoverageCases": 14,
   "namedExcluded": [],
   "namedOutside": [],
   "generalNamedCallRouting": "all-programs",
