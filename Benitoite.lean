@@ -1136,6 +1136,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCallsSubst
 import Benitoite.Release.Refinement.Surface.ReflectDeclarations
 import Benitoite.Release.Refinement.Surface.ReflectCoverage
 import Benitoite.Release.Refinement.Surface.ReflectCoverageExamples
+import Benitoite.Release.Refinement.Surface.ReflectEraseRanges
 import Benitoite.Release.Refinement.Surface.ReflectBody
 import Benitoite.Release.Refinement.Surface.ReflectBodyExamples
 import Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples
@@ -1160,9 +1161,13 @@ import Benitoite.Release.Refinement.Surface.ReflectArms
 import Benitoite.Release.Refinement.Surface.ReflectCall
 import Benitoite.Release.Refinement.Surface.ReflectTypedRest
 import Benitoite.Release.Refinement.Surface.ReflectTypedOperators
+import Benitoite.Release.Refinement.Surface.ReflectChecker
+import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Release.Refinement.Surface.ReflectBodyOpen
+import Benitoite.Release.Refinement.Surface.ReflectEraseRangesRows
+import Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
 import Benitoite.Exchange.ReflectInputs
 import Benitoite.Exchange.ReflectBodyCanonical
 import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures

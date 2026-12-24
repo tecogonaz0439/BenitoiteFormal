@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.Surface.ReflectCoverage
 import Benitoite.Release.Refinement.Surface.ReflectTypeArgsCheck
+import Benitoite.Release.Refinement.Surface.ReflectEraseRanges
 
 /-!
 # `@reflect` の関数の本体から定義の表へ
@@ -740,7 +741,9 @@ def Program.reflectBody (formation : CheckFormation.Input) (p : Program) (U : Re
     (d : Def) (g : Guide) : Option (List LogicClause) :=
   (p.reflectBodyOut? formation U f d g).map fun o => o.cases.map fun (g, t, _) => ⟨g, t⟩
 
-/-- 一つの関数の定義の表の行。表に入れる条件（`reflectAdmitted`）に通り、本体を写せ、measure があるときだけ。 -/
+/-- 一つの関数の定義の表の行。表に入れる条件（`reflectAdmitted`）に通り、本体を写せ、measure があるときだけ。
+行の引数・結果の型と停止の義務の型引数は、範囲の変数を消した型（`Ty.eraseRanges`）にする。写しは呼出しの範囲の
+実引数を捨てるので、表の中に束縛の無い範囲の変数を残さないためである。範囲の変数の無い型では恒等である。 -/
 def Program.reflectDefRow? (formation : CheckFormation.Input) (guideOf : FunName → Option Guide) (p : Program)
     (U : ReflectUniverse) (R : ReflectEnv) (choice : FunName → Option DefaultMeasureChoice) (f : FunName) :
     Option LogicDef :=
@@ -750,12 +753,12 @@ def Program.reflectDefRow? (formation : CheckFormation.Input) (guideOf : FunName
   (p.reflectMeasure U choice f d).bind fun m =>
   (guideOf f).bind fun g =>
   (p.reflectBodyOut? formation U f d g).map fun o =>
-    { sig := sig, tparams := d.tparams.length, params := d.params, ret := d.ret,
+    { sig := sig, tparams := d.tparams.length, params := d.params.map Ty.eraseRanges, ret := d.ret.eraseRanges,
       argumentRefinements := d.toFunDecl.argumentRefinements,
       evalGuard := p.reflectArgumentGuard U f d.toFunDecl,
       resultRefinement := Pred.ofConjuncts d.ret.refinementPredicates,
       clauses := o.cases.map fun (g, t, _) => ⟨g, t⟩,
-      component := p.reflectComponent U f, measure := m, obligations := o.obligations }
+      component := p.reflectComponent U f, measure := m, obligations := o.obligations.map MetricObligation.eraseRanges }
 
 /-- 定義の表。`reflectNames` の関数のうち、同じ成分の全ての関数の行が作れる関数だけを入れる（成分の全ての関数で
 表に入れる条件、すなわち `reflectCallsComplete` を求める）。相互再帰では、成分の全ての関数の measure を先に決め、

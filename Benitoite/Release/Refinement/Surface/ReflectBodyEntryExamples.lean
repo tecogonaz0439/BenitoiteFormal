@@ -229,10 +229,10 @@ private def i8 : Ty := .base .integer8
 private def bAdd8 : Def := rdecl2 "a" "b" i8 i8 i8 (ret i8 (.binary .add i8 (.local 1) (.local 0)))
 private def bNeg8 : Def := rdecl "n" i8 i8 (ret i8 (.neg i8 (.local 0)))
 #guard reflect_entry% "bAdd8" (typed (one1 bAdd8) && entryOk (one1 bAdd8) && match clausesOf (one1 bAdd8) "f" with
-  | some [⟨_, .add (.var 1) (.var 0)⟩] => true
+  | some [⟨.truth, .add (.var 1) (.var 0)⟩] => true
   | _ => false)
 #guard reflect_entry% "bNeg8" (typed (one1 bNeg8) && entryOk (one1 bNeg8) && match clausesOf (one1 bNeg8) "f" with
-  | some [⟨_, .neg (.var 0)⟩] => true
+  | some [⟨.truth, .neg (.var 0)⟩] => true
   | _ => false)
 #guard reflect_entry% "bCall" (accepted (withLocal bCall) && (rowOf (withLocal bCall) "f").isSome)
 #guard reflect_entry% "bElseIf" (accepted (one1 bElseIf) && (rowOf (one1 bElseIf) "f").isSome)

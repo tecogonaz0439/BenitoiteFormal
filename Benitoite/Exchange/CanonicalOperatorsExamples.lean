@@ -97,6 +97,46 @@ private def target (e : CanonicalOperators.Entry) : Bool :=
   require "Integer8 add to Integer8.toString rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
   IO.println "Integer8 add to Integer8.toString: rejected"
 
+/-- 入口が、被演算子の型を形成に写せない項目の誤りで断る。 -/
+private def rejectedByFormation : Except String Prepared → Bool
+  | .error message => message.startsWith "operator entry has an operand type outside the formation"
+  | .ok _ => false
+
+-- 被演算子の型を形成に写せない項目（知らない基本型の名前）は、形成の誤りで断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"NoSuchType"}},"name":"%Integer.add"}"#)
+  require "unformed operand rejected" (rejectedByFormation (emptyEntry doc (bad :: doc.operators)))
+  IO.println "unformed operand: rejected"
+
+-- 型の別名 `UnsignedInteger8`（形成で `Byte` に写る整数の型）の加算を `Integer.toString` に当てた項目は断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept
+    (entry r#"{"op":"add","operand":{"base":{"name":"UnsignedInteger8"}},"name":"Integer.toString"}"#)
+  require "UnsignedInteger8 add to Integer.toString rejected"
+    (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "UnsignedInteger8 add to Integer.toString: rejected"
+
+-- `String` の比較（スカラーの比較なので照らす）を `Integer.toString` に当てた項目は断る。`String` の加算は照らさない
+-- （下の例）。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"lt","operand":{"base":{"name":"String"}},"name":"Integer.toString"}"#)
+  require "String lt to Integer.toString rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "String lt to Integer.toString: rejected"
+
+-- 被演算子の型を持たない加算の項目を `Integer.toString` に当てた項目は断り、被演算子の型を持たない `div` の項目は
+-- 照らさない。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let add ← IO.ofExcept (entry r#"{"op":"add","operand":null,"name":"Integer.toString"}"#)
+  let div ← IO.ofExcept (entry r#"{"op":"div","operand":null,"name":"Integer.toString"}"#)
+  require "add without operand to Integer.toString rejected"
+    (rejectedByOperators (emptyEntry doc (doc.operators ++ [add])))
+  require "div without operand not checked" (emptyEntry doc (doc.operators ++ [div]) matches .ok _)
+  IO.println "add without operand: rejected; div without operand: not checked"
+
 -- 写しの扱わない演算子（`div`）の項目と、写しが結果の sort を決めない被演算子の型（`String`）の項目は照らさない。
 #eval do
   let doc ← V19.loadStandardDocument
