@@ -121,26 +121,45 @@ private theorem bind_ok_body {r s : Check.Result Unit} (h : (r >>= fun _ => s) =
   | error e => cases h
   | ok u => cases u; exact ⟨rfl, h⟩
 
-/-- 閉じた経路の定義の検査が成功すれば、定義の引数の名前と型の数は等しい（`checkDefWith` が、辞書の内部名と辞書の型を
-前に置いた名前と型の列について `NamesWF` を確かめる）。 -/
-theorem Def.names_length_of_checkDef {q : Check.Input} {path : List Nat} {d : Def}
-    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
-    (h : CheckDeclarations.checkDef q path d = .ok ()) : d.names.length = d.params.length := by
-  have hw0 := CheckDeclarations.checkDef_ok hk hb h
-  unfold CheckDeclarations.checkDefWith at hw0
-  have hw := require_ok_body hw0
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
-  have hn : d.toFunDecl.coreNames.length = d.toFunDecl.coreParams.length := hw.2.1.1
+/-- 辞書の内部名と辞書の型を前に置いた名前と型の列の数が等しければ、定義の引数の名前と型の数は等しい。 -/
+private theorem Def.names_length_of_core {d : Def}
+    (hn : d.toFunDecl.coreNames.length = d.toFunDecl.coreParams.length) : d.names.length = d.params.length := by
   simp only [FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, internalNames, List.length_append,
     List.length_map, List.length_range] at hn
   omega
 
-/-- プログラムの検査が成功すれば、準備の後の一覧にある閉じた経路の定義の引数の名前と型の数は等しい。 -/
+/-- 定義の検査が成功すれば、定義の引数の名前と型の数は等しい。閉じた経路の `checkDefWith` と開いた経路の
+`CheckOpenDeclarations.checkDef` は、どちらも辞書の内部名と辞書の型を前に置いた名前と型の列について `NamesWF` を
+確かめる。 -/
+theorem Def.names_length_of_checkDef {q : Check.Input} {path : List Nat} {d : Def}
+    (h : CheckDeclarations.checkDef q path d = .ok ()) : d.names.length = d.params.length := by
+  by_cases hkb : d.rangeParams = [] ∧ RangeClauseSource.block d.body = false
+  · have hw0 := CheckDeclarations.checkDef_ok hkb.1 hkb.2 h
+    unfold CheckDeclarations.checkDefWith at hw0
+    have hw := require_ok_body hw0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+    exact Def.names_length_of_core hw.2.1.1
+  · have ho : CheckOpenDeclarations.checkDef q path d = .ok () := by
+      unfold CheckDeclarations.checkDef at h
+      generalize Check.require path "proof step limit must be positive" _ = steps at h
+      cases steps with
+      | error err => simp only [Except.bind] at h; cases h
+      | ok value => simpa only [Except.bind, hkb, ↓reduceIte] using h
+    unfold CheckOpenDeclarations.checkDef at ho
+    dsimp only at ho
+    generalize hguard : Check.require path "function declaration is invalid" _ = guard at ho
+    cases guard with
+    | error err => simp only [Except.bind] at ho; cases ho
+    | ok value =>
+      have hw := require_ok_body hguard
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+      exact Def.names_length_of_core hw.2.1.1
+
+/-- プログラムの検査が成功すれば、準備の後の一覧にある定義の引数の名前と型の数は等しい。 -/
 theorem Program.def_names_length_of_checkProgram {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     (h : CheckTables.checkProgram q p = .ok ())
     (hi : (CheckPreparation.prepare q p).input.defs.idxOf? f = some i)
-    (hd : (CheckPreparation.prepare q p).program.defs f = some d)
-    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false) :
+    (hd : (CheckPreparation.prepare q p).program.defs f = some d) :
     d.names.length = d.params.length := by
   have hp : CheckTables.checkPreparedProgram (CheckPreparation.prepare q p).input
       (CheckPreparation.prepare q p).program = .ok () := h
@@ -149,15 +168,14 @@ theorem Program.def_names_length_of_checkProgram {q : Check.Input} {p : Program}
   obtain ⟨_, hp⟩ := bind_ok_body hp
   obtain ⟨hdefs, _⟩ := bind_ok_body hp
   have hc := CheckTables.checkNamed_at _ 0 hdefs f i d hi hd
-  exact Def.names_length_of_checkDef hk hb hc
+  exact Def.names_length_of_checkDef hc
 
-/-- 準備が恒等なとき、プログラムの検査が成功すれば、一覧にある閉じた経路の定義の引数の名前と型の数は等しい。 -/
+/-- 準備が恒等なとき、プログラムの検査が成功すれば、一覧にある定義の引数の名前と型の数は等しい。 -/
 theorem Program.def_names_length_of_identity {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
-    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
-    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false) :
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d) :
     d.names.length = d.params.length :=
-  Program.def_names_length_of_checkProgram hc (by rw [hid]; exact hi) (by rw [hid]; exact hd) hk hb
+  Program.def_names_length_of_checkProgram hc (by rw [hid]; exact hi) (by rw [hid]; exact hd)
 
 /-- 準備が恒等なとき、関数 `f` の検査に使う入力（`Program.reflectFunInput`）は、型付けの入力に関数の view と証明の上限を
 入れた入力であり、本体の再検査の入力と写しの環境の対応は、その入力についての対応である。 -/
@@ -194,7 +212,7 @@ theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {
       ∃ o, d.body.reflectCases? (p.reflectBodyEnv q.formation U f) (p.reflectTermEnv d) [] g = some o ∧
         ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out := by
   obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
-  have hlen := Program.def_names_length_of_identity hid hc hi hd hk hb
+  have hlen := Program.def_names_length_of_identity hid hc hi hd
   have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
     (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
@@ -305,7 +323,7 @@ theorem Program.reflectBodyOut?_safe_of_entry {q : Check.Input} {p : Program} {f
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
       out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
   obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
-  have hlen := Program.def_names_length_of_identity hid hc hi hd hk hb
+  have hlen := Program.def_names_length_of_identity hid hc hi hd
   have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
     (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
