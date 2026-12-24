@@ -187,10 +187,11 @@ def Ty.typeArgSorts (ts : List Ty) : List (Option «Sort») := ts.map Ty.sort?
 /-- 記号の意味 `ι` で、関数 `f` の行の結果の篩が、閉じた型引数の列 `ts` と引数の観測の列 `os` の適用で成り立つ:
 引数が代入した引数の型の数学の意味（前の引数を環境に置く）と引数の篩を満たすなら、適用の値は、引数の環境（最後の
 引数が番号 1、自己が番号 0）で代入した結果の型の数学の意味を満たす。結果の型が観測を持つなら、適用は観測を持ち、
-その sort は結果の型の sort である。型変数の割当は `ts` の sort の列である。 -/
+その sort は結果の型の sort である。型変数の割当は `ts` の sort の列である。型引数は継続の型でない（呼出しの型引数の
+適格さ `SignatureInstance.ordinary` が与え、型の代入の補題 `Ty.LeQ.subst`・`Ty.subst_wf` が求める）。 -/
 def LogicDefs.ResultHoldsAt (cons : ConName → Option ConDecl) (L : LogicDefs) (ι : SymbolModel) (f : FunName)
     (ts : List Ty) (os : List (Option Observation)) : Prop :=
-  ∀ d, L.lookup f = some d → ts.length = d.tparams → (∀ t ∈ ts, t.WF 0 0 0) →
+  ∀ d, L.lookup f = some d → ts.length = d.tparams → (∀ t ∈ ts, t.WF 0 0 0) → (∀ t ∈ ts, t.Ordinary) →
     MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os →
     (∀ p ∈ d.argumentRefinements,
       p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) →
@@ -201,22 +202,22 @@ def LogicDefs.ResultHoldsAt (cons : ConName → Option ConDecl) (L : LogicDefs) 
 適用の解釈 `Term.interpret` は `Observation.alignTo` を通すので、値を既定値へ潰さない）。 -/
 theorem LogicDefs.ResultHoldsAt.alignTo {cons L ι f ts os d} (h : LogicDefs.ResultHoldsAt cons L ι f ts os)
     (hd : L.lookup f = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
-    (ha : MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
+    (ho : ∀ t ∈ ts, t.Ordinary) (ha : MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
     (hr : ∀ p ∈ d.argumentRefinements,
       p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) :
     Observation.alignTo (d.ret.subst ts []).sort? (ι.apply (.defined f) (Ty.typeArgSorts ts) os) =
       ι.apply (.defined f) (Ty.typeArgSorts ts) os :=
-  (h d hd hl hw ha hr).alignTo_sort
+  (h d hd hl hw ho ha hr).alignTo_sort
 
 /-- 結果の型が sort を持つなら、適用は観測を持ち、その sort は結果の型の sort である。 -/
 theorem LogicDefs.ResultHoldsAt.observed {cons L ι f ts os d s} (h : LogicDefs.ResultHoldsAt cons L ι f ts os)
     (hd : L.lookup f = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
-    (ha : MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
+    (ho : ∀ t ∈ ts, t.Ordinary) (ha : MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
     (hr : ∀ p ∈ d.argumentRefinements,
       p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true)
     (hs : d.ret.sort? = some s) :
     ∃ r, ι.apply (.defined f) (Ty.typeArgSorts ts) os = some r ∧ r.sort = s :=
-  (h d hd hl hw ha hr).observed (Ty.sort?_subst_of hs ts)
+  (h d hd hl hw ho ha hr).observed (Ty.sort?_subst_of hs ts)
 
 /-- 記号の意味 `ι` と環境 `η` での範囲 `A` の成り立ち。`A.allowed` の関数は全ての閉じた具体化と引数で結果の篩を
 満たし、`A.recursion = some (fs, m)` なら、`fs` の関数は、measure の値が 0 以上で `m` の `η` での値より小さい全ての
@@ -469,7 +470,7 @@ theorem top_none_arg_fails : ¬ table.ResultHoldsTopAt absModel "abs" [] [none] 
 /-- (i) 直した形は、sort の違う引数と観測の無い引数には何も求めない（同じ意味で成り立つ）。 -/
 theorem string_arg_holds (cons : ConName → Option ConDecl) :
     table.ResultHoldsAt cons absModel "abs" [] [some (.string "abc")] := by
-  intro d hd _ _ ha _
+  intro d hd _ _ _ ha _
   rw [lookup_abs, Option.some.injEq] at hd
   subst hd
   rw [absParams] at ha
@@ -478,7 +479,7 @@ theorem string_arg_holds (cons : ConName → Option ConDecl) :
   simp [Observation.sort] at hs
 
 theorem none_arg_holds (cons : ConName → Option ConDecl) : table.ResultHoldsAt cons absModel "abs" [] [none] := by
-  intro d hd _ _ ha _
+  intro d hd _ _ _ ha _
   rw [lookup_abs, Option.some.injEq] at hd
   subst hd
   rw [absParams] at ha
@@ -500,7 +501,7 @@ private theorem absRet_meaning {cons ι η} {n : Int} (h : 0 ≤ n) (ts : List T
 /-- (i) 直した形は、整数でだけ値を返す意味で、全ての引数の列について成り立つ。 -/
 theorem abs_holds (cons : ConName → Option ConDecl) (os : List (Option Observation)) :
     table.ResultHoldsAt cons absModel "abs" [] os := by
-  intro d hd _ _ ha _
+  intro d hd _ _ _ ha _
   rw [lookup_abs, Option.some.injEq] at hd
   subst hd
   rw [absParams] at ha
@@ -526,7 +527,7 @@ theorem top_string_result_holds : table.ResultHoldsTopAt stringModel "abs" [] [s
 theorem string_result_fails (cons : ConName → Option ConDecl) :
     ¬ table.ResultHoldsAt cons stringModel "abs" [] [some (.integer 5)] := by
   intro h
-  have hm := h absRow lookup_abs rfl (by simp) (by rw [absParams]; exact absArgs _ _ 5) (truth_refinements _ _)
+  have hm := h absRow lookup_abs rfl (by simp) (by simp) (by rw [absParams]; exact absArgs _ _ 5) (truth_refinements _ _)
   obtain ⟨ob, ho, hs⟩ := hm.observed (s := .integer) (Ty.sort?_subst_of rfl [])
   cases ho
   simp [Observation.sort] at hs
@@ -535,7 +536,7 @@ theorem string_result_fails (cons : ConName → Option ConDecl) :
 theorem abs_alignTo (cons : ConName → Option ConDecl) (n : Int) :
     Observation.alignTo (absRow.ret.subst [] []).sort? (absModel.apply (.defined "abs") [] [some (.integer n)]) =
       absModel.apply (.defined "abs") [] [some (.integer n)] :=
-  (abs_holds cons [some (.integer n)]).alignTo lookup_abs rfl (by simp)
+  (abs_holds cons [some (.integer n)]).alignTo lookup_abs rfl (by simp) (by simp)
     (by rw [absParams]; exact absArgs _ _ n) (truth_refinements _ _)
 
 /-- (iii) 最上位の篩だけの形は、観測の無い型に具体化した多相の結果にも観測を求める（適用が値を持たない意味では
@@ -548,7 +549,7 @@ theorem top_unobserved_result_fails : ¬ table.ResultHoldsTopAt SymbolModel.empt
 /-- (iii) 直した形は、観測の無い型 `Lazy[Integer]` に具体化した結果に観測を求めない（同じ意味で成り立つ）。 -/
 theorem unobserved_result_holds (cons : ConName → Option ConDecl) :
     table.ResultHoldsAt cons SymbolModel.empty "id" [.lazy (.base .integer)] [none] := by
-  intro d hd _ _ _ _
+  intro d hd _ _ _ _ _
   rw [lookup_id, Option.some.injEq] at hd
   subst hd
   show MathMeaning _ _ _ ((Ty.tvar 0).subst [.lazy (.base .integer)] []) _
