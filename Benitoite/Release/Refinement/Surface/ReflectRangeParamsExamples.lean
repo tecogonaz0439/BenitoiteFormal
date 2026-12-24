@@ -1724,5 +1724,102 @@ example {U : ReflectUniverse} :
       (proj_support _ (Or.inr rfl)) proj_formation proj_entryOk proj_mem_ok2 proj_complete rfl (fun _ _ h => h)
       proj_widen proj_prim proj_ops⟩
 
+
+/-! ### 右辺が呼出しのパイプ
+
+小さな入力に、`secondPath` と、右辺が範囲の実引数を持つ呼出しのパイプの `pipeSecond`
+（`return a |> secondPath[R1, R2](b: b)`、開いた経路）を足し、準備で本体が変わってもよい統合の定理を、自由な前提の変数
+なしで当てる。本体に名前だけの組込みの呼出しは無い。 -/
+
+private def pipeDefs : List (String × Def) := smallDefs ++ [("secondPath", secondPathD), ("pipeSecond", pipeSecondD)]
+private def pipeSource : Program :=
+  { smallSource with
+    defs := lookup pipeDefs
+    reflectNames := (pipeDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def pipeInput : Check.Input :=
+  { smallInput with
+    D := pipeSource.declarations
+    defs := pipeDefs.map Prod.fst }
+
+#guard reflect_entry% "pipe typed" ((CheckTables.checkProgram pipeInput pipeSource).toBool)
+#guard reflect_entry% "pipe entry" (pipeSource.reflectEntryOk pipeInput)
+#guard reflect_entry% "pipe table ok" (pipeSource.reflectTableOk pipeInput)
+#guard reflect_entry% "pipe body out" (
+  ((pipeSource.reflectGuideFor? pipeInput "pipeSecond").bind
+    (pipeSource.reflectBodyOut? pipeInput.formation (.ofInput pipeInput) "pipeSecond" pipeSecondD)).isSome)
+
+private theorem pipe_checked : CheckTables.checkProgram pipeInput pipeSource = .ok () := by
+  cbv
+
+private theorem pipe_entryOk : pipeSource.reflectEntryOk pipeInput = true := by
+  cbv
+
+private theorem pipe_complete : CheckVariance.CtorsComplete pipeInput.D.core pipeInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [pipeInput, smallInput]
+  · simp [pipeInput, pipeSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem pipe_formation : pipeInput.formation.Sound pipeInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [pipeInput, pipeSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [pipeInput, smallInput, smallSource]
+    · simp [pipeInput, pipeSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [pipeInput, pipeSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [pipeInput, pipeSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem pipe_widen : ∀ g, g ∈ reflectWideningNames → pipeSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, pipeInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : pipeInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem pipe_prim : ReflectPrimInputsAgree pipeInput :=
+  ReflectPrimTableAgree.of_standardBased (src := pipeInput.builtinSource) rfl
+
+private theorem pipe_ops : ReflectOpInputsAgree pipeInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem pipe_support : CheckDeclarations.DefSupport pipeInput pipeSecondD := by
+  constructor
+  · simp [pipeSecondD, rdecl2, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, pathR, pathR1,
+      pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+      CheckArguments.HeadInputsSupport, CheckArguments.RangeSupport, closedRanges, pipeSecondD, rdecl2, ret,
+      pipeSecondE, one, Ty.Support, Ty.SupportList, pathR, pathR1, pathIn]
+
+private theorem pipe_mem : "pipeSecond" ∈ pipeSource.reflectNames := by
+  simp [pipeSource, pipeDefs, smallDefs, keepPathD, boxKeepD, fixedD, secondPathD, pipeSecondD, rdecl, rdecl2]
+
+-- 本体の写しの安全と型付け: 右辺が呼出しのパイプの `pipeSecond`（開いた経路）。
+example {U : ReflectUniverse} :
+    ∃ g, pipeSource.reflectGuideFor? pipeInput "pipeSecond" = some g ∧ ∀ out,
+      pipeSource.reflectBodyOut? pipeInput.formation U "pipeSecond" pipeSecondD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable pipeSecondD.params) pipeSecondD.ret.reflectSlot :=
+  Program.reflectBodyOut?_safe_of_entry_resolved_any (i := 4) pipe_checked rfl rfl pipe_support
+    pipe_formation pipe_entryOk pipe_mem pipe_complete rfl (fun _ _ h => h) pipe_widen pipe_prim pipe_ops
+
+example {U : ReflectUniverse} :
+    ∃ g, pipeSource.reflectGuideFor? pipeInput "pipeSecond" = some g ∧ ∀ out,
+      pipeSource.reflectBodyOut? pipeInput.formation U "pipeSecond" pipeSecondD g = some out →
+      ∃ o, pipeSecondD.body.reflectCases? (pipeSource.reflectBodyEnv pipeInput.formation U "pipeSecond")
+          (pipeSource.reflectTermEnv pipeSecondD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable pipeSecondD.params) pipeSecondD.ret o ∧ o.observed? = some out :=
+  Program.reflectBodyOut?_typed_of_entry_resolved_any (i := 4) pipe_checked rfl rfl pipe_support
+    pipe_formation pipe_entryOk pipe_mem pipe_complete rfl (fun _ _ h => h) pipe_widen pipe_prim pipe_ops
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
