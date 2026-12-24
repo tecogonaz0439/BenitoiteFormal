@@ -958,6 +958,13 @@ private def smallInput : Check.Input where
 
 #guard reflect_entry% "small typed" ((CheckTables.checkProgram smallInput smallSource).toBool)
 #guard reflect_entry% "small entry" (smallSource.reflectEntryOk smallInput)
+-- 写しの定義の表の検査が通り、`boxKeep` と `fixedPath` の本体の写しの結果がある（下の統合の定理の結論の `∀ out` は空でない）。
+#guard reflect_entry% "small table ok" (smallSource.reflectTableOk smallInput)
+#guard reflect_entry% "small body out" (
+  ((smallSource.reflectGuideFor? smallInput "boxKeep").bind
+    (smallSource.reflectBodyOut? smallInput.formation (.ofInput smallInput) "boxKeep" boxKeepD)).isSome &&
+  ((smallSource.reflectGuideFor? smallInput "fixedPath").bind
+    (smallSource.reflectBodyOut? smallInput.formation (.ofInput smallInput) "fixedPath" fixedD)).isSome)
 -- 構成子の欄の範囲の変数が結果の型と違う形（`Box(keepPath[R2](p: b))` を `Box[Scope.PathIn[R1]]` として返す）は、型付けが
 -- 断る。
 private def boxBadD : Def :=
@@ -1127,6 +1134,121 @@ private def prepReady : CheckPreparation.Prepared := CheckPreparation.prepare pr
   ((prepSource.reflectGuideFor? prepInput "boxKeep").isSome && (prepSource.reflectGuideFor? prepInput "digits").isSome)
 #guard reflect_entry% "prep rows"
   ((prepSource.reflectDefs prepInput).map Prod.fst == ["keepPath", "boxKeep", "fixedPath", "digits"])
+
+/-! #### 準備の後も定義が同じ関数への統合の定理の適用
+
+準備は恒等でない（上の `prep one candidate`）が、本体に内部の述語の候補の無い `boxKeep`（開いた経路）と `fixedPath`
+（閉じた経路）の定義は準備の後も同じなので（`CheckPreparation.prepare_defs_of_noCandidate`）、準備が恒等なことを前提に
+置かない統合の定理（`Program.reflectBodyOut?_safe_of_entry_prepared_any` など）が、自由な前提の変数なしで当たる。 -/
+
+private theorem prep_checked : CheckTables.checkProgram prepInput prepSource = .ok () := by
+  cbv
+
+private theorem prep_entryOk : prepSource.reflectEntryOk prepInput = true := by
+  cbv
+
+private theorem prep_complete : CheckVariance.CtorsComplete prepInput.D.core prepInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [prepInput, smallInput]
+  · simp [prepInput, prepSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem prep_formation : prepInput.formation.Sound prepInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [prepInput, prepSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [prepInput, smallInput, smallSource]
+    · simp [prepInput, prepSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [prepInput, prepSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [prepInput, prepSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem prep_widen : ∀ g, g ∈ reflectWideningNames → prepSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, prepInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : prepInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem prep_prim : ReflectPrimInputsAgree prepInput :=
+  ReflectPrimTableAgree.of_standardBased (src := prepInput.builtinSource) rfl
+
+private theorem prep_ops : ReflectOpInputsAgree prepInput := by
+  intro op t slot b ts _ h
+  cases h
+
+-- 定義の支持は形成の入力と組込みの表だけを読み、`prepInput` の二つは `smallInput` と同じである。
+private theorem prep_support_box : CheckDeclarations.DefSupport prepInput boxKeepD :=
+  ⟨small_support_box.signature, small_support_box.body⟩
+private theorem prep_support_fixed : CheckDeclarations.DefSupport prepInput fixedD :=
+  ⟨small_support_fixed.signature, small_support_fixed.body⟩
+
+private theorem prep_mem_box : "boxKeep" ∈ prepSource.reflectNames := by
+  simp [prepSource, prepDefs, smallDefs, keepPathD, boxKeepD, fixedD, digitsD, rdecl, rdecl2]
+private theorem prep_mem_fixed : "fixedPath" ∈ prepSource.reflectNames := by
+  simp [prepSource, prepDefs, smallDefs, keepPathD, boxKeepD, fixedD, digitsD, rdecl, rdecl2]
+
+-- 本体に名前だけの組込みの呼出しが無いので、内部の述語の候補は無く、準備の後も定義は同じである。
+private theorem prep_kept_box :
+    (CheckPreparation.prepare prepInput prepSource).program.defs "boxKeep" = some boxKeepD :=
+  CheckPreparation.prepare_defs_of_noCandidate rfl (by
+    intro e he name labels positions args he'
+    subst he'
+    simp [boxKeepD, rdecl2, ret, boxKeepE, keepAt, one, Identity.preorderBlock, Identity.surfacePreorder,
+      Identity.preorderExprs] at he)
+private theorem prep_kept_fixed :
+    (CheckPreparation.prepare prepInput prepSource).program.defs "fixedPath" = some fixedD :=
+  CheckPreparation.prepare_defs_of_noCandidate rfl (by
+    intro e he name labels positions args he'
+    subst he'
+    simp [fixedD, rdecl, ret, Identity.preorderBlock, Identity.surfacePreorder] at he)
+
+-- 本体の写しの安全: 準備が恒等でない入力の、開いた経路の `boxKeep` と閉じた経路の `fixedPath`。
+example {U : ReflectUniverse} :
+    (∃ g, prepSource.reflectGuideFor? prepInput "boxKeep" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "boxKeep" boxKeepD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable boxKeepD.params) boxKeepD.ret.reflectSlot) ∧
+    (∃ g, prepSource.reflectGuideFor? prepInput "fixedPath" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "fixedPath" fixedD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable fixedD.params) fixedD.ret.reflectSlot) :=
+  ⟨Program.reflectBodyOut?_safe_of_entry_prepared_any (i := 1) prep_checked rfl rfl prep_kept_box prep_support_box
+      prep_formation prep_entryOk prep_mem_box prep_complete rfl (fun _ _ h => h) prep_widen prep_prim prep_ops,
+    Program.reflectBodyOut?_safe_of_entry_prepared_any (i := 2) prep_checked rfl rfl prep_kept_fixed
+      prep_support_fixed prep_formation prep_entryOk prep_mem_fixed prep_complete rfl (fun _ _ h => h) prep_widen
+      prep_prim prep_ops⟩
+
+-- 本体の写しの型付け: 同じ二つ。
+example {U : ReflectUniverse} :
+    (∃ g, prepSource.reflectGuideFor? prepInput "boxKeep" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "boxKeep" boxKeepD g = some out →
+      ∃ o, boxKeepD.body.reflectCases? (prepSource.reflectBodyEnv prepInput.formation U "boxKeep")
+          (prepSource.reflectTermEnv boxKeepD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable boxKeepD.params) boxKeepD.ret o ∧ o.observed? = some out) ∧
+    (∃ g, prepSource.reflectGuideFor? prepInput "fixedPath" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "fixedPath" fixedD g = some out →
+      ∃ o, fixedD.body.reflectCases? (prepSource.reflectBodyEnv prepInput.formation U "fixedPath")
+          (prepSource.reflectTermEnv fixedD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable fixedD.params) fixedD.ret o ∧ o.observed? = some out) :=
+  ⟨Program.reflectBodyOut?_typed_of_entry_prepared_any (i := 1) prep_checked rfl rfl prep_kept_box prep_support_box
+      prep_formation prep_entryOk prep_mem_box prep_complete rfl (fun _ _ h => h) prep_widen prep_prim prep_ops,
+    Program.reflectBodyOut?_typed_of_entry_prepared_any (i := 2) prep_checked rfl rfl prep_kept_fixed
+      prep_support_fixed prep_formation prep_entryOk prep_mem_fixed prep_complete rfl (fun _ _ h => h) prep_widen
+      prep_prim prep_ops⟩
+
+-- 写しの結果があり、上の結論の `∀ out` は空でない。
+#guard reflect_entry% "prep body out" (
+  ((prepSource.reflectGuideFor? prepInput "boxKeep").bind
+    (prepSource.reflectBodyOut? prepInput.formation (.ofInput prepInput) "boxKeep" boxKeepD)).isSome &&
+  ((prepSource.reflectGuideFor? prepInput "fixedPath").bind
+    (prepSource.reflectBodyOut? prepInput.formation (.ofInput prepInput) "fixedPath" fixedD)).isSome)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
