@@ -9,7 +9,14 @@ def buildProcessExecLib (pkg : Package) : FetchM (Job FilePath) := do
   let srcJob ← inputTextFile (pkg.dir / "FormalCore" / "Sys" / "process_exec.c")
   let oFile := pkg.buildDir / "native" / "process_exec.o"
   let leanInstall ← getLeanInstall
-  let oJob ← buildO oFile srcJob #["-I", leanInstall.includeDir.toString, "-Wno-deprecated-declarations"]
+  -- The include path is machine-dependent, so it stays out of the trace; the
+  -- toolchain's trace stands for the headers it points to. The flags are in the
+  -- trace, so an object built without them is rebuilt. The Lean toolchain links
+  -- the executables as position-independent executables, and some compilers
+  -- (Fedora's GCC, for example) do not emit position-independent code by default.
+  let weakArgs := #["-I", leanInstall.includeDir.toString]
+  let traceArgs := #["-fPIC", "-Wno-deprecated-declarations"]
+  let oJob ← buildO oFile srcJob weakArgs traceArgs (extraDepTrace := getLeanTrace)
   buildStaticLib (pkg.buildDir / "native" / nameToStaticLib "processExec") #[oJob]
 
 extern_lib processExec (pkg : NPackage __name__) := buildProcessExecLib pkg

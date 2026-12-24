@@ -33,7 +33,7 @@ git -C ../Benitoite checkout v0.0.15
 - `sha256sum`（GNU coreutils 形式の出力）。既定の `lake build` は、標準カタログの指紋の照合に使う（[Benitoite/Exchange/StandardSource.lean](Benitoite/Exchange/StandardSource.lean)）。
 - `git`。
 - Lean のプロセスごとの 12 GiB のメモリ上限（`lakefile.lean` の `moreLeanArgs`）。ファイルを一つ検査する `lake env lean` にも同じ上限を付ける。Lean のビルドは並行して走らせない。空きメモリが 12 GiB 以上ある機械で走らせる。Lake の設定は Lean で書く（`lakefile.lean`）。プロセス実行の C の補助（`FormalCore/Sys/process_exec.c`）を `extern_lib` として組み込むためである。
-- C コンパイラ（`cc`。Lake の `buildO` が既定で使うもの）。上の補助をビルドするために要る。Linux では実行ファイルは Lean の toolchain が同梱する glibc 2.26 に対してリンクされるため、補助が呼ぶ関数は、glibc 2.26 の `libc.so.6` がすでに出している記号の版で提供されるものだけである（たとえば `stat` は `__xstat@GLIBC_2.2.5` に解決され、`pipe2` と `waitid` は 2.26 よりずっと前に出た）。起動には glibc 2.29 で入った `posix_spawn_file_actions_addchdir_np` の代わりに `fork`/`execve` を使う。macOS では対応する SDK でよく、標準化された `addchdir` は macOS 26 の SDK でビルドするときにだけ参照し（古い SDK では `_np` の形を使う）。
+- C コンパイラ（`cc`。Lake の `buildO` が既定で使うもの）。上の補助をビルドするために要る。補助は位置に依らないコード（`-fPIC`）としてコンパイルする。Lean の toolchain は実行ファイルを位置に依らない実行ファイルとしてリンクし、Linux のコンパイラには既定でそのコードを出さないもの（たとえば Fedora の GCC）があるためである。Linux では実行ファイルは Lean の toolchain が同梱する glibc 2.26 に対してリンクされるため、補助が呼ぶ関数は、glibc 2.26 の `libc.so.6` がすでに出している記号の版で提供されるものだけである（たとえば `stat` は `__xstat@GLIBC_2.2.5` に解決され、`pipe2` と `waitid` は 2.26 よりずっと前に出た）。起動には glibc 2.29 で入った `posix_spawn_file_actions_addchdir_np` の代わりに `fork`/`execve` を使う。macOS では対応する SDK でよく、標準化された `addchdir` は macOS 26 の SDK でビルドするときにだけ参照し（古い SDK では `_np` の形を使う）。
 
 証拠と共有入力の検査、および全比較には、処理系の作業ツリー（同じ版のタグ）が要る。`BENITOITE_REPO` で指定する。
 
