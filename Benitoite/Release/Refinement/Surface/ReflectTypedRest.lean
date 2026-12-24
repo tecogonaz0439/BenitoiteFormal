@@ -82,29 +82,50 @@ theorem Program.reflectKinds_of_checkProgram {q q' : Check.Input} {p : Program}
 
 /-! ## 写しが `none` を返す形 -/
 
+/-- 写しが全ての環境・経路・案内で `none` を返す式（断片の外の形）の言明（検査器の組 `K` の版）。 -/
+theorem Expr.ReflectTypedFor.of_none {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {e : Expr} (h : ∀ E path g, e.reflectCases? B E path g = none) : e.ReflectTypedFor K S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g o _ _ _ _ _ _ _ _ ho
+  rw [h] at ho
+  cases ho
+
 /-- 写しが全ての環境・経路・案内で `none` を返す式（断片の外の形）の言明。 -/
 theorem Expr.ReflectTyped.of_none {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
-    (h : ∀ E path g, e.reflectCases? B E path g = none) : e.ReflectTyped S B Renv := by
+    (h : ∀ E path g, e.reflectCases? B E path g = none) : e.ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.of_none (K := Check.reflectChecker) h
+
+/-- 写しが全ての環境・経路・案内で `none` を返すブロック（`Block.builderBind`）の言明（検査器の組 `K` の版）。 -/
+theorem Block.ReflectTypedFor.of_none {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {b : Block} (h : ∀ E path g, b.reflectCases? B E path g = none) :
+    b.ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g o _ _ _ _ _ _ _ _ ho
   rw [h] at ho
   cases ho
 
 /-- 写しが全ての環境・経路・案内で `none` を返すブロック（`Block.builderBind`）の言明。 -/
 theorem Block.ReflectTyped.of_none {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
-    (h : ∀ E path g, b.reflectCases? B E path g = none) : b.ReflectTyped S B Renv := by
-  intro q rows Δ C Γ Φ R p path' a ε E path g o _ _ _ _ _ _ _ _ ho
-  rw [h] at ho
-  cases ho
+    (h : ∀ E path g, b.reflectCases? B E path g = none) : b.ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.of_none (K := Check.reflectChecker) h
+
+theorem Expr.ReflectTypedWithPipeFor.of_none {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {e : Expr} (h : ∀ E path g, e.reflectCases? B E path g = none)
+    (hc : ∀ f labels positions es, e ≠ .call f labels positions es) (hk : ∀ c ts es, e ≠ .conCall c ts es) :
+    e.ReflectTypedWithPipeFor K S B Renv :=
+  Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.of_none h) hc hk
 
 theorem Expr.ReflectTypedWithPipe.of_none {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
     (h : ∀ E path g, e.reflectCases? B E path g = none)
     (hc : ∀ f labels positions es, e ≠ .call f labels positions es) (hk : ∀ c ts es, e ≠ .conCall c ts es) :
     e.ReflectTypedWithPipe S B Renv :=
-  Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.of_none h) hc hk
+  Expr.ReflectTypedWithPipeFor.of_none (K := Check.reflectChecker) h hc hk
+
+theorem Block.ReflectTypedFor.builderBind {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {k : BuilderKind} {rest : Block} : (Block.builderBind k rest).ReflectTypedFor K S B Renv :=
+  Block.ReflectTypedFor.of_none fun _ _ _ => rfl
 
 theorem Block.ReflectTyped.builderBind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
     {k : BuilderKind} {rest : Block} : (Block.builderBind k rest).ReflectTyped S B Renv :=
-  Block.ReflectTyped.of_none fun _ _ _ => rfl
+  Block.ReflectTypedFor.builderBind (K := Check.reflectChecker)
 
 /-! ## 定数の葉 -/
 

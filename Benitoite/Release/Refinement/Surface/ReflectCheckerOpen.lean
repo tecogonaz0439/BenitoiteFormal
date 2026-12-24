@@ -956,6 +956,350 @@ theorem CheckOpen.reflectChecker_armsSpec : CheckOpen.reflectChecker.ArmsSpec wh
     simp only [Bool.and_eq_true, Check.allChecks] at hc
     exact ⟨hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2.1⟩
 
+/-! ## data の構築の組とパイプの組
+
+開いた経路の data の構築とパイプの規則の検査の成功の形は、閉じた経路と同じ並びの検査を持つ。右辺が名前・呼出しのパイプの
+規則の結果の型の位置は、呼出しの組と同じく、範囲の写しが型の位置を保つことから得る。 -/
+
+/-- 開いた経路の右辺が名前のパイプの規則（`E_PipeApplyDirect`）の検査の成功の形。左辺は型 `h.ty 0` で検査し、依存列の具体化の
+結果の型 `h.ty 1` から検査の型へ部分型を求める。 -/
+theorem CheckOpen.checkExprAt_pipeApplyDirect {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l rhs : Expr} {a : Ty} {ε : Eff}
+    {h : Hints} {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l rhs) a ε (.node .E_PipeApplyDirect h gs) = true) :
+    ∃ gl t ds vs, gs = [gl] ∧ CheckOpen.head q rows C Γ path rhs h 0 = some (t, ds) ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      CheckOpen.valsTel q C Γ 1 (bindParams Γ [h.ty 0]) (liftMany 1 Φ) path vs (Tel.shiftV 1 0 t) (h.ty 1) (h.eff 0) h 0 =
+        true ∧
+      Check.subtype q (bindParams Γ [h.ty 0]) (liftMany 1 Φ) h 0 (h.ty 1) (a.shiftV 1 0) = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' rhs' gl heq
+    simp only [Expr.pipe.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hh
+      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      exact ⟨gl, t, ds, _, rfl, hh, hc.2.1, hc.2.2.1, hc.2.2.2.1⟩
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の右辺が呼出しのパイプの規則（`E_PipeCallDirect`）の検査の成功の形。左辺は型 `h.ty 0`、右辺の引数の列は型の列
+`h.tys 0` で検査し、依存列の具体化の結果の型 `h.ty 1` から検査の型へ部分型を求める。 -/
+theorem CheckOpen.checkExprAt_pipeCallDirect {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+      (.node .E_PipeCallDirect h gs) = true) :
+    ∃ gl ga t ds vs, gs = [gl, ga] ∧ CheckOpen.head q rows C Γ path f h 0 = some (t, ds) ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true ∧
+      CheckOpen.valsTel q C Γ ((h.tys 0).length + 1) (bindParams Γ (h.ty 0 :: h.tys 0)) (liftMany ((h.tys 0).length + 1) Φ)
+        path vs (Tel.shiftV ((h.tys 0).length + 1) 0 t) (h.ty 1) (h.eff 0) h 0 = true ∧
+      Check.subtype q (bindParams Γ (h.ty 0 :: h.tys 0)) (liftMany ((h.tys 0).length + 1) Φ) h 0 (h.ty 1)
+        (a.shiftV ((h.tys 0).length + 1) 0) = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' f' labels' positions' args' gl ga heq
+    simp only [Expr.pipe.injEq, Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hh
+      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      exact ⟨gl, ga, t, ds, _, rfl, hh, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1⟩
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の右辺が構成子の呼出しのパイプの規則（`E_PipeConCall`）の検査の成功の形: 検査の型の位置は data で、左辺は型
+`h.ty 0`、右辺の欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem CheckOpen.checkExprAt_pipeConCall {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l : Expr} {c : ConName}
+    {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c ts args)) a ε
+      (.node .E_PipeConCall h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gl ga, gs = [gl, ga] ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' c' ts' args' gl ga heq
+    simp only [Expr.pipe.injEq, Expr.conCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, gl, ga, rfl, hc.2.2.2.2.2.1, hc.2.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の右辺が構成子の値のパイプの規則（`E_PipeConValue`）の検査の成功の形: 検査の型の位置は data で、左辺は型 `h.ty 0`
+で検査する。 -/
+theorem CheckOpen.checkExprAt_pipeConValue {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l : Expr} {c : ConName}
+    {ts : List Ty} {names : List String} {ps : List Ty} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c ts names ps)) a ε
+      (.node .E_PipeConValue h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gl, gs = [gl] ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' c' ts' names' ps' gl heq
+    simp only [Expr.pipe.injEq, Expr.conValue.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, gl, rfl, hc.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の構成子の呼出しの規則（`E_ConCall`）の検査の成功の形: 検査の型の位置は data で、欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem CheckOpen.checkExprAt_conCall {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.conCall c ts args) a ε (.node .E_ConCall h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i c' ts' args' ga heq
+    simp only [Expr.conCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i cd hcd
+      simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+      refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · cases hc
+
+/-- 開いた経路のrecord の構成の規則（`E_Record`・`E_RecordRefined`）の検査の成功の形: 検査の型の位置は data で、欄の列は型の列
+`h.tys 0` で検査する。 -/
+theorem CheckOpen.checkExprAt_record {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide}
+    (hr : r = .E_Record ∨ r = .E_RecordRefined)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.record c ts positions args) a ε (.node r h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true := by
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' positions' args' ga heq
+      simp only [Expr.record.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i cd hcd
+        simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+        refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+        rw [tyEqWith_reflectSlot _ _ _ hc.1]
+        rfl
+      · cases hc
+    · cases hc
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' positions' args' ga heq
+      simp only [Expr.record.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i rd cd hrd hcd
+        simp only [Check.allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
+        refine ⟨?_, ga, rfl, hc.2.2.2.2.2.1⟩
+        rw [tyEqWith_reflectSlot _ _ _ hc.1]
+        rfl
+      · cases hc
+    · cases hc
+
+/-- 開いた経路のrecord の更新の規則（`E_RecordUpdate`・`E_RecordUpdateRefined`）の検査の成功の形: 検査の型の位置は data で、元の値は
+data の型で、書いた欄の列は型の列 `h.tys 0` で検査する。 -/
+theorem CheckOpen.checkExprAt_recordUpdate {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName}
+    {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs} {a : Ty} {ε : Eff} {r : Rule}
+    {h : Hints} {gs : List Guide}
+    (hr : r = .E_RecordUpdate ∨ r = .E_RecordUpdateRefined)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c ts n positions base args) a ε
+      (.node r h gs) = true) :
+    a.reflectSlot = .fixed .data ∧ ∃ gb ga d, gs = [gb, ga] ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) base (.data d ts) ε gb = true ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true := by
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' n' positions' base' args' gb ga heq
+      simp only [Expr.recordUpdate.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i cd hcd
+        split at hc
+        · simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+          refine ⟨?_, gb, ga, _, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
+          rw [tyEqWith_reflectSlot _ _ _ hc.1]
+          rfl
+        · cases hc
+      · cases hc
+    · cases hc
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i c' ts' n' positions' base' args' gb ga heq
+      simp only [Expr.recordUpdate.injEq] at heq
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := heq
+      split at hc
+      · rename_i rd cd hrd hcd
+        split at hc
+        · simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+          refine ⟨?_, gb, ga, _, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
+          rw [tyEqWith_reflectSlot _ _ _ hc.1]
+          rfl
+        · cases hc
+      · cases hc
+    · cases hc
+
+/-- 開いた経路のリストの構成の規則（`E_List`・`E_ListRefined`）の検査の成功の形: 検査の型の位置は list で、要素の列は型の列 `h.tys 0`
+で検査する。 -/
+theorem CheckOpen.checkExprAt_list {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {t : Ty} {es : Exprs} {a : Ty}
+    {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide}
+    (hr : r = .E_List ∨ r = .E_ListRefined)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε (.node r h gs) = true) :
+    a.reflectSlot = .fixed .list ∧ ∃ ges, gs = [ges] ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 0) es (h.tys 0) ε ges = true := by
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i t' es' ges heq
+      simp only [Expr.list.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+      refine ⟨?_, ges, rfl, hc.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    split at hc
+    · rename_i t' es' ges heq
+      simp only [Expr.list.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+      refine ⟨?_, ges, rfl, hc.2.2.1⟩
+      rw [tyEqWith_reflectSlot _ _ _ hc.1]
+      rfl
+    · cases hc
+
+theorem CheckOpen.reflectChecker_pipeApply : CheckOpen.reflectChecker.PipeApplySpec := by
+  intro q rows Δ C Γ Φ R p path l rhs a ε h gs ha hh hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l rhs) a ε (.node .E_PipeApplyDirect h gs) = true at hc
+  obtain ⟨gl, t, ds, vs, rfl, hhd, hcl, hv, hsub⟩ := CheckOpen.checkExprAt_pipeApplyDirect hc
+  have ha' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
+  refine ⟨gl, rfl, hcl, fun s hf hx => ?_, fun fn ts effs rs fd hf hfd hn => ?_⟩
+  · have hr : (h.ty 1).sort? = some s :=
+      CheckOpenArguments.valsTel_result_sort hx _ _ _ _ _ _ hv
+        (Tel.reflectResult_sort_shiftV _ _ _ (CheckOpen.head_result_sort hhd hf))
+    rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 1)).mpr hr] at hle
+    exact hle
+  · subst hf
+    have hr : (h.ty 1).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+      rw [CheckOpenArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+        CheckOpen.head_funName_slot hhd hfd hn]
+    rw [Ty.reflectSlot_shiftV, hr] at hle
+    exact hle
+
+theorem CheckOpen.reflectChecker_pipeCall : CheckOpen.reflectChecker.PipeCallSpec := by
+  intro q rows Δ C Γ Φ R p path l f labels positions args a ε h gs ha hh hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+    (.node .E_PipeCallDirect h gs) = true at hc
+  obtain ⟨gl, ga, t, ds, vs, rfl, hhd, hcl, hta, hv, hsub⟩ := CheckOpen.checkExprAt_pipeCallDirect hc
+  have ha' : (a.shiftV ((h.tys 0).length + 1) 0).Support (· ∈ q.formation.atoms) :=
+    (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 1) ha' hh hsub).reflectSlot_compatible
+  refine ⟨gl, ga, rfl, hcl, hta, fun s hf hx => ?_, fun fn ts effs rs fd hf hfd hn => ?_⟩
+  · have hr : (h.ty 1).sort? = some s :=
+      CheckOpenArguments.valsTel_result_sort hx _ _ _ _ _ _ hv
+        (Tel.reflectResult_sort_shiftV _ _ _ (CheckOpen.head_result_sort hhd hf))
+    rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 1)).mpr hr] at hle
+    exact hle
+  · subst hf
+    have hr : (h.ty 1).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+      rw [CheckOpenArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+        CheckOpen.head_funName_slot hhd hfd hn]
+    rw [Ty.reflectSlot_shiftV, hr] at hle
+    exact hle
+
+theorem CheckOpen.reflectChecker_pipeConCall : CheckOpen.reflectChecker.PipeConCallSpec := by
+  intro q rows Δ C Γ Φ R p path l c ts args a ε h gs hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c ts args)) a ε
+    (.node .E_PipeConCall h gs) = true at hc
+  exact CheckOpen.checkExprAt_pipeConCall hc
+
+theorem CheckOpen.reflectChecker_pipeConValue : CheckOpen.reflectChecker.PipeConValueSpec := by
+  intro q rows Δ C Γ Φ R p path l c ts names ps a ε h gs hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c ts names ps)) a ε
+    (.node .E_PipeConValue h gs) = true at hc
+  exact CheckOpen.checkExprAt_pipeConValue hc
+
+/-- 開いた経路の検査器は、パイプの組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_pipeSpec : CheckOpen.reflectChecker.PipeSpec where
+  pipeApply_inv := CheckOpen.reflectChecker_pipeApply
+  pipeCall_inv := CheckOpen.reflectChecker_pipeCall
+  pipeConCall_inv := CheckOpen.reflectChecker_pipeConCall
+  pipeConValue_inv := CheckOpen.reflectChecker_pipeConValue
+
+theorem CheckOpen.reflectChecker_conCall : CheckOpen.reflectChecker.ConCallSpec := by
+  intro q rows Δ C Γ Φ R p path c ts args a ε h gs hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.conCall c ts args) a ε (.node .E_ConCall h gs) = true at hc
+  exact CheckOpen.checkExprAt_conCall hc
+
+theorem CheckOpen.reflectChecker_record : CheckOpen.reflectChecker.RecordSpec := by
+  intro q rows Δ C Γ Φ R p path c ts positions args a ε r h gs hr hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.record c ts positions args) a ε (.node r h gs) = true at hc
+  exact CheckOpen.checkExprAt_record hr hc
+
+theorem CheckOpen.reflectChecker_recordUpdate : CheckOpen.reflectChecker.RecordUpdateSpec := by
+  intro q rows Δ C Γ Φ R p path c ts n positions base args a ε r h gs hr hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c ts n positions base args) a ε
+    (.node r h gs) = true at hc
+  exact CheckOpen.checkExprAt_recordUpdate hr hc
+
+theorem CheckOpen.reflectChecker_list : CheckOpen.reflectChecker.ListSpec := by
+  intro q rows Δ C Γ Φ R p path t es a ε r h gs hr hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε (.node r h gs) = true at hc
+  exact CheckOpen.checkExprAt_list hr hc
+
+/-- 開いた経路の検査器は、data の構築の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_dataSpec : CheckOpen.reflectChecker.DataSpec where
+  conCall_inv := CheckOpen.reflectChecker_conCall
+  record_inv := CheckOpen.reflectChecker_record
+  recordUpdate_inv := CheckOpen.reflectChecker_recordUpdate
+  list_inv := CheckOpen.reflectChecker_list
+
 /-- 開いた経路の検査器は、規則ごとの分解の事実を満たす。 -/
 theorem CheckOpen.reflectChecker_spec : CheckOpen.reflectChecker.Spec where
   core := CheckOpen.reflectChecker_coreSpec
@@ -969,6 +1313,8 @@ theorem CheckOpen.reflectChecker_spec : CheckOpen.reflectChecker.Spec where
   branch := CheckOpen.reflectChecker_branchSpec
   pat := CheckOpen.reflectChecker_patSpec
   arms := CheckOpen.reflectChecker_armsSpec
+  data := CheckOpen.reflectChecker_dataSpec
+  pipe := CheckOpen.reflectChecker_pipeSpec
 
 /-! ## 開いた経路の検査器の組についての言明
 
@@ -1104,5 +1450,39 @@ theorem CheckOpen.reflectTyped_armsGuarded {S : List SortSlot} {B : ReflectBodyE
     (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
     (Arms.cons alts (some ge) body rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
   Arms.ReflectTypedFor.cons_guarded CheckOpen.reflectChecker_armsSpec ihg ihb ihr
+
+theorem CheckOpen.reflectTyped_conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {args : Exprs} (hargs : args.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.conCall c ts args).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.conCall CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
+    CheckOpen.reflectChecker_conCall hargs
+
+theorem CheckOpen.reflectTyped_record {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs}
+    (hargs : args.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.record c ts positions args).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.record CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
+    CheckOpen.reflectChecker_record hargs
+
+theorem CheckOpen.reflectTyped_recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {c : ConName} {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs}
+    (hb : base.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (hargs : args.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.recordUpdate c ts n positions base args).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.recordUpdate CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
+    CheckOpen.reflectChecker_recordUpdate hb hargs
+
+theorem CheckOpen.reflectTyped_list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty}
+    {es : Exprs} (hes : es.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.list t es).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.list CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
+    CheckOpen.reflectChecker_list hes
+
+theorem CheckOpen.reflectTyped_pipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (hr : rhs.ReflectPipeChildrenFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.pipe l rhs).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.pipe CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
+    CheckOpen.reflectChecker_pipeSpec hl hr
 
 end Benitoite.Release.Refinement.Surface

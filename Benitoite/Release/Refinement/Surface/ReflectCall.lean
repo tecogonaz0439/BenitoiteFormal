@@ -2098,46 +2098,6 @@ theorem Expr.reflectTypedAt_pipeName_fixed {S : List SortSlot} {B : ReflectBodyE
       exact htl.1
     · exact fun s hf hx => Check.pipeApplyDirect_fixed_slot hsup.ty hgS.1 hf hx hc
 
-/-- 右辺が名前のパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
-theorem Expr.reflectTypedAt_pipeName {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
-    (hl : l.ReflectTyped S B Renv)
-    (hr : (∃ fn ts effs rs, rhs = .funName fn ts effs rs) ∨ (∃ b ts effs rs, rhs = .primName b ts effs rs))
-    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
-    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
-    (hp : g.reflectPeel = g) :
-    Expr.ReflectTypedAt S B Renv (.pipe l rhs) q rows Δ C Γ Φ R p path' a ε E path g := by
-  intro o hD hV hE hok hsup hes hpath hc ho
-  have hokl := Expr.reflectOk_pipe_name hr hok
-  have hgs' : ∃ gs, g.reflectChildren [.E_PipeApplyDirect] 1 = some gs ∧ ∃ ol,
-      l.reflectCases? B E path (reflectChild gs 0) = some ol ∧ reflectCallOut? B E path rhs [0] [l] [ol] = some o := by
-    rcases hr with ⟨fn, ts, effs, rs, rfl⟩ | ⟨b, ts, effs, rs, rfl⟩ <;>
-    · unfold Expr.reflectCases? at ho
-      obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
-      obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
-      exact ⟨gs, hgs, ol, hol, hout⟩
-  obtain ⟨gs, hgs, ol, hol, hout⟩ := hgs'
-  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
-  · rw [hp] at hu
-    subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
-  · rw [hp] at hn
-    subst hn
-    simp only [List.mem_singleton] at hr'
-    subst hr'
-    obtain ⟨gl, t, ds, vs, rfl, hhd, hcl, hv, hsub⟩ := Check.checkExprAt_pipeApplyDirect hc
-    have hgS := guideSupport_one hsup.guide
-    have htl : ReflectTypedResult S (hh.ty 0) ol :=
-      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
-        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2, hsup.input⟩ hes.1 hpath hcl hol
-    refine reflectCallOut?_typedResult hD hpath ?_ ?_ ?_ hout
-    · intro o' ho'
-      simp only [List.mem_singleton] at ho'
-      subst ho'
-      exact htl.1
-    · exact fun s hf hx => Check.pipeApplyDirect_fixed_slot hsup.ty hgS.1 hf hx hc
-    · exact Check.pipeApplyDirect_slotAt hsup.ty hgS.1 hc
-
 /-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（結果が固定の sort の分岐）。左辺の式の言明と、右辺の引数の
 列の言明を前提とする。 -/
 theorem Expr.reflectTypedAt_pipeCall_fixed {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l f : Expr}
@@ -2183,14 +2143,112 @@ theorem Expr.reflectTypedAt_pipeCall_fixed {S : List SortSlot} {B : ReflectBodyE
       · exact hosS o' ho'
     · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
 
-/-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
-theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l f : Expr}
-    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
-    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
+/-! ## パイプの組（右辺が名前と呼出しの規則）
+
+パイプの式の言明が使う、右辺が名前のパイプの規則（`E_PipeApplyDirect`）と右辺が呼出しのパイプの規則
+（`E_PipeCallDirect`）の分解の事実を、検査器の組についての命題に切り出す。呼出しの組（`CallSpec`）と同じく、頭の探索と
+依存列の具体化の中身は欄に出さず、呼ぶ値の宣言の結果の型の位置と検査の型の位置の対応（`CalleeRetSort`・
+`CalleeSlotAt`）で述べる。右辺が構成子のパイプの規則の事実は、右辺が構成子のパイプの節に置く。 -/
+
+/-- 右辺が名前のパイプの規則（`E_PipeApplyDirect`）: 子は一つで、左辺は案内の型 `h.ty 0` で検査され、呼ぶ値の宣言の結果の
+型の位置は検査の型の位置へ一方向に対応する。 -/
+def ReflectChecker.PipeApplySpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {l rhs : Expr} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide},
+    a.Support (· ∈ q.formation.atoms) → h.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.pipe l rhs) a ε (.node .E_PipeApplyDirect h gs) = true →
+    ∃ gl, gs = [gl] ∧ K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      (∀ s, CalleeRetSort q rhs s → (∀ k, s ≠ .target k) → SlotCompatible (.fixed s) a.reflectSlot) ∧
+      CalleeSlotAt q rhs a
+
+/-- 右辺が呼出しのパイプの規則（`E_PipeCallDirect`）: 子は二つで、左辺は案内の型 `h.ty 0`、右辺の引数の列は案内の型の列
+`h.tys 0` で検査され、呼ぶ値の宣言の結果の型の位置は検査の型の位置へ一方向に対応する。 -/
+def ReflectChecker.PipeCallSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {l f : Expr} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide},
+    a.Support (· ∈ q.formation.atoms) → h.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+      (.node .E_PipeCallDirect h gs) = true →
+    ∃ gl ga, gs = [gl, ga] ∧ K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true ∧
+      (∀ s, CalleeRetSort q f s → (∀ k, s ≠ .target k) → SlotCompatible (.fixed s) a.reflectSlot) ∧
+      CalleeSlotAt q f a
+
+theorem Check.reflectChecker_pipeApply : Check.reflectChecker.PipeApplySpec := by
+  intro q rows Δ C Γ Φ R p path l rhs a ε h gs ha hh hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l rhs) a ε (.node .E_PipeApplyDirect h gs) = true at hc
+  obtain ⟨gl, t, ds, vs, rfl, _, hcl, _, _⟩ := Check.checkExprAt_pipeApplyDirect hc
+  exact ⟨gl, rfl, hcl, fun s hf hx => Check.pipeApplyDirect_fixed_slot ha hh hf hx hc,
+    Check.pipeApplyDirect_slotAt ha hh hc⟩
+
+theorem Check.reflectChecker_pipeCall : Check.reflectChecker.PipeCallSpec := by
+  intro q rows Δ C Γ Φ R p path l f labels positions args a ε h gs ha hh hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+    (.node .E_PipeCallDirect h gs) = true at hc
+  obtain ⟨gl, ga, t, ds, vs, rfl, _, hcl, hta, _, _⟩ := Check.checkExprAt_pipeCallDirect hc
+  exact ⟨gl, ga, rfl, hcl, hta, fun s hf hx => Check.pipeCallDirect_fixed_slot ha hh hf hx hc,
+    Check.pipeCallDirect_slotAt ha hh hc⟩
+
+/-- 右辺が名前のパイプの式の、層を外した案内についての言明（全ての分岐。検査器の組 `K` の版）。 -/
+theorem Expr.reflectTypedAtFor_pipeName {K : ReflectChecker} (hK : K.CoreSpec) (hP : K.PipeApplySpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTypedFor K S B Renv)
+    (hr : (∃ fn ts effs rs, rhs = .funName fn ts effs rs) ∨ (∃ b ts effs rs, rhs = .primName b ts effs rs))
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
     (hp : g.reflectPeel = g) :
-    Expr.ReflectTypedAt S B Renv (.pipe l (.call f labels positions args)) q rows Δ C Γ Φ R p path' a ε E path g := by
+    Expr.ReflectTypedAtFor K S B Renv (.pipe l rhs) q rows Δ C Γ Φ R p path' a ε E path g := by
+  intro o hD hV hE hok hsup hes hpath hc ho
+  have hokl := Expr.reflectOk_pipe_name hr hok
+  have hgs' : ∃ gs, g.reflectChildren [.E_PipeApplyDirect] 1 = some gs ∧ ∃ ol,
+      l.reflectCases? B E path (reflectChild gs 0) = some ol ∧ reflectCallOut? B E path rhs [0] [l] [ol] = some o := by
+    rcases hr with ⟨fn, ts, effs, rs, rfl⟩ | ⟨b, ts, effs, rs, rfl⟩ <;>
+    · unfold Expr.reflectCases? at ho
+      obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+      obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
+      exact ⟨gs, hgs, ol, hol, hout⟩
+  obtain ⟨gs, hgs, ol, hol, hout⟩ := hgs'
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
+  · rw [hp] at hu
+    subst hu
+    rw [hK.unknown.1] at hc
+    cases hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨gl, rfl, hcl, hslot, hfun⟩ := hP hsup.ty (guideSupport_hints hsup.guide) hc
+    have hgS := guideSupport_one hsup.guide
+    have htl : ReflectTypedResult S (hh.ty 0) ol :=
+      hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
+        ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2, hsup.input⟩ hes.1 hpath hcl hol
+    refine reflectCallOut?_typedResult hD hpath ?_ hslot hfun hout
+    intro o' ho'
+    simp only [List.mem_singleton] at ho'
+    subst ho'
+    exact htl.1
+
+/-- 右辺が名前のパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
+theorem Expr.reflectTypedAt_pipeName {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTyped S B Renv)
+    (hr : (∃ fn ts effs rs, rhs = .funName fn ts effs rs) ∨ (∃ b ts effs rs, rhs = .primName b ts effs rs))
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l rhs) q rows Δ C Γ Φ R p path' a ε E path g :=
+  Expr.reflectTypedAtFor_pipeName Check.reflectChecker_coreSpec Check.reflectChecker_pipeApply hl hr hp
+
+/-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（全ての分岐。検査器の組 `K` の版）。 -/
+theorem Expr.reflectTypedAtFor_pipeCall {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec)
+    (hP : K.PipeCallSpec) {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (hl : l.ReflectTypedFor K S B Renv) (hargs : args.ReflectTypedFor K S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAtFor K S B Renv (.pipe l (.call f labels positions args)) q rows Δ C Γ Φ R p path' a ε E path
+      g := by
   intro o hD hV hE hok hsup hes hpath hc ho
   obtain ⟨hokl, hokArgs⟩ := Expr.reflectOk_pipe_call_args hok
   unfold Expr.reflectCases? at ho
@@ -2200,13 +2258,13 @@ theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {R
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr'
     subst hr'
-    obtain ⟨gl, ga, t, ds, vs, rfl, hhd, hcl, hta, hv, hsub⟩ := Check.checkExprAt_pipeCallDirect hc
+    obtain ⟨gl, ga, rfl, hcl, hta, hslot, hfun⟩ := hP hsup.ty (guideSupport_hints hsup.guide) hc
     have hgS : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
       have hs := hsup.guide
       simp only [Check.Guide.Support, Check.GuidesSupport] at hs
@@ -2215,17 +2273,26 @@ theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {R
     have htl : ReflectTypedResult S (hh.ty 0) ol :=
       hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
         ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2.1, hsup.input⟩ hes.1 hpath hcl hol
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped_call (skipValues := false) hargs hD hV hE hpath
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor_call hT (skipValues := false) hargs hD hV hE hpath
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hesR.2 hokArgs
       (by simpa using hta) hos
-    refine reflectCallOut?_typedResult hD hpath ?_ ?_ ?_ hout
-    · intro o' ho'
-      simp only [List.mem_cons] at ho'
-      rcases ho' with rfl | ho'
-      · exact htl.1
-      · exact hosS o' ho'
-    · exact fun s hf hx => Check.pipeCallDirect_fixed_slot hsup.ty hgS.1 hf hx hc
-    · exact Check.pipeCallDirect_slotAt hsup.ty hgS.1 hc
+    refine reflectCallOut?_typedResult hD hpath ?_ hslot hfun hout
+    intro o' ho'
+    simp only [List.mem_cons] at ho'
+    rcases ho' with rfl | ho'
+    · exact htl.1
+    · exact hosS o' ho'
+
+/-- 右辺が呼出しのパイプの式の、層を外した案内についての言明（全ての分岐）。 -/
+theorem Expr.reflectTypedAt_pipeCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l (.call f labels positions args)) q rows Δ C Γ Φ R p path' a ε E path g :=
+  Expr.reflectTypedAtFor_pipeCall Check.reflectChecker_coreSpec Check.reflectChecker_typesCons
+    Check.reflectChecker_pipeCall hl hargs hp
 
 /-! ## 右辺が構成子のパイプ
 
@@ -2299,15 +2366,64 @@ theorem Check.checkExprAt_pipeConValue {q : Check.Input} {rows : List Bool} {Δ 
     · cases hc
   · cases hc
 
-/-- 右辺が構成子の呼出しのパイプの式の、層を外した案内についての言明。左辺の式の言明と、右辺の欄の列の言明を前提と
-する。 -/
-theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+/-- 右辺が構成子の呼出しのパイプの規則（`E_PipeConCall`）: 検査の型の位置は data で、子は二つで、左辺は案内の型 `h.ty 0`、
+右辺の欄の列は案内の型の列 `h.tys 0` で検査される。 -/
+def ReflectChecker.PipeConCallSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {l : Expr} {c : ConName} {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff}
+    {h : Hints} {gs : List Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c ts args)) a ε (.node .E_PipeConCall h gs) = true →
+    a.reflectSlot = .fixed .data ∧ ∃ gl ga, gs = [gl, ga] ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true
+
+/-- 右辺が構成子の値のパイプの規則（`E_PipeConValue`）: 検査の型の位置は data で、子は一つで、左辺は案内の型 `h.ty 0` で
+検査される。 -/
+def ReflectChecker.PipeConValueSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {l : Expr} {c : ConName} {ts : List Ty} {names : List String} {ps : List Ty}
+    {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c ts names ps)) a ε
+      (.node .E_PipeConValue h gs) = true →
+    a.reflectSlot = .fixed .data ∧ ∃ gl, gs = [gl] ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l (h.ty 0) ε gl = true
+
+/-- パイプの組: 右辺が名前・呼出し・構成子の呼出し・構成子の値のパイプの規則の分解の事実。 -/
+structure ReflectChecker.PipeSpec (K : ReflectChecker) : Prop where
+  pipeApply_inv : K.PipeApplySpec
+  pipeCall_inv : K.PipeCallSpec
+  pipeConCall_inv : K.PipeConCallSpec
+  pipeConValue_inv : K.PipeConValueSpec
+
+theorem Check.reflectChecker_pipeConCall : Check.reflectChecker.PipeConCallSpec := by
+  intro q rows Δ C Γ Φ R p path l c ts args a ε h gs hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c ts args)) a ε
+    (.node .E_PipeConCall h gs) = true at hc
+  exact Check.checkExprAt_pipeConCall hc
+
+theorem Check.reflectChecker_pipeConValue : Check.reflectChecker.PipeConValueSpec := by
+  intro q rows Δ C Γ Φ R p path l c ts names ps a ε h gs hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c ts names ps)) a ε
+    (.node .E_PipeConValue h gs) = true at hc
+  exact Check.checkExprAt_pipeConValue hc
+
+/-- 閉じた経路の検査器は、パイプの組の事実を満たす。 -/
+theorem Check.reflectChecker_pipeSpec : Check.reflectChecker.PipeSpec where
+  pipeApply_inv := Check.reflectChecker_pipeApply
+  pipeCall_inv := Check.reflectChecker_pipeCall
+  pipeConCall_inv := Check.reflectChecker_pipeConCall
+  pipeConValue_inv := Check.reflectChecker_pipeConValue
+
+/-- 右辺が構成子の呼出しのパイプの式の、層を外した案内についての言明（検査器の組 `K` の版）。左辺の式の言明と、右辺の
+欄の列の言明を前提とする。 -/
+theorem Expr.reflectTypedAtFor_pipeConCall {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec)
+    (hP : K.PipeConCallSpec) {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
     {c : ConName} {ts : List Ty} {args : Exprs}
-    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
+    (hl : l.ReflectTypedFor K S B Renv) (hargs : args.ReflectTypedFor K S B Renv)
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
     (hp : g.reflectPeel = g) :
-    Expr.ReflectTypedAt S B Renv (.pipe l (.conCall c ts args)) q rows Δ C Γ Φ R p path' a ε E path g := by
+    Expr.ReflectTypedAtFor K S B Renv (.pipe l (.conCall c ts args)) q rows Δ C Γ Φ R p path' a ε E path g := by
   intro o hD hV hE hok hsup hes hpath hc ho
   obtain ⟨hokl, hokArgs⟩ := Expr.reflectOk_pipe_conCall hok
   unfold Expr.reflectCases? at ho
@@ -2320,13 +2436,13 @@ theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv}
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr'
     subst hr'
-    obtain ⟨hslot, gl, ga, rfl, hcl, hta⟩ := Check.checkExprAt_pipeConCall hc
+    obtain ⟨hslot, gl, ga, rfl, hcl, hta⟩ := hP hc
     have hgS : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
       have hs := hsup.guide
       simp only [Check.Guide.Support, Check.GuidesSupport] at hs
@@ -2335,7 +2451,7 @@ theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv}
     have htl : ReflectTypedResult S (hh.ty 0) ol :=
       hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
         ⟨hsup.ctx, hsup.ret, hgS.1.ty 0, hgS.2.1, hsup.input⟩ hes.1 hpath hcl hol
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor hT (skipValues := false) args (hh.tys 0)
       (child path' 1) [] (reflectChild [gl, ga] 1) os hargs hD hV hE hpath (fun _ _ h => by cases h)
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hesR.2
       (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
@@ -2352,14 +2468,27 @@ theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv}
     exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
       (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
 
-/-- 右辺が構成子の値のパイプの式の、層を外した案内についての言明。左辺の式の言明を前提とする。 -/
-theorem Expr.reflectTypedAt_pipeConValue {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
-    {c : ConName} {ts : List Ty} {names : List String} {ps : List Ty}
-    (hl : l.ReflectTyped S B Renv)
+/-- 右辺が構成子の呼出しのパイプの式の、層を外した案内についての言明。左辺の式の言明と、右辺の欄の列の言明を前提と
+する。 -/
+theorem Expr.reflectTypedAt_pipeConCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+    {c : ConName} {ts : List Ty} {args : Exprs}
+    (hl : l.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv)
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
     (hp : g.reflectPeel = g) :
-    Expr.ReflectTypedAt S B Renv (.pipe l (.conValue c ts names ps)) q rows Δ C Γ Φ R p path' a ε E path g := by
+    Expr.ReflectTypedAt S B Renv (.pipe l (.conCall c ts args)) q rows Δ C Γ Φ R p path' a ε E path g :=
+  Expr.reflectTypedAtFor_pipeConCall Check.reflectChecker_coreSpec Check.reflectChecker_typesCons
+    Check.reflectChecker_pipeConCall hl hargs hp
+
+/-- 右辺が構成子の値のパイプの式の、層を外した案内についての言明（検査器の組 `K` の版）。左辺の式の言明を前提とする。 -/
+theorem Expr.reflectTypedAtFor_pipeConValue {K : ReflectChecker} (hK : K.CoreSpec) (hP : K.PipeConValueSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+    {c : ConName} {ts : List Ty} {names : List String} {ps : List Ty}
+    (hl : l.ReflectTypedFor K S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAtFor K S B Renv (.pipe l (.conValue c ts names ps)) q rows Δ C Γ Φ R p path' a ε E path g := by
   intro o hD hV hE hok hsup hes hpath hc ho
   have hokl : l.reflectOk Renv false = true := by
     simp only [Expr.reflectOk] at hok
@@ -2371,13 +2500,13 @@ theorem Expr.reflectTypedAt_pipeConValue {S : List SortSlot} {B : ReflectBodyEnv
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr'
     subst hr'
-    obtain ⟨hslot, gl, rfl, hcl⟩ := Check.checkExprAt_pipeConValue hc
+    obtain ⟨hslot, gl, rfl, hcl⟩ := hP hc
     have hgS := guideSupport_one hsup.guide
     have htl : ReflectTypedResult S (hh.ty 0) ol :=
       hl q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gl ol hD hV hE (by simpa using hokl)
@@ -2391,22 +2520,43 @@ theorem Expr.reflectTypedAt_pipeConValue {S : List SortSlot} {B : ReflectBodyEnv
     exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
       (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
 
+/-- 右辺が構成子の値のパイプの式の、層を外した案内についての言明。左辺の式の言明を前提とする。 -/
+theorem Expr.reflectTypedAt_pipeConValue {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l : Expr}
+    {c : ConName} {ts : List Ty} {names : List String} {ps : List Ty}
+    (hl : l.ReflectTyped S B Renv)
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide}
+    (hp : g.reflectPeel = g) :
+    Expr.ReflectTypedAt S B Renv (.pipe l (.conValue c ts names ps)) q rows Δ C Γ Φ R p path' a ε E path g :=
+  Expr.reflectTypedAtFor_pipeConValue Check.reflectChecker_coreSpec Check.reflectChecker_pipeConValue hl hp
+
+/-- パイプの式の言明（全ての環境と案内。検査器の組 `K` の版）: 左辺の式の言明と、右辺の子の言明（右辺が呼出し・構成子
+の呼出しならその引数の列の言明）から。右辺の四つの形（名前、呼出し、構成子の呼出し、構成子の値）のほかは写しが断る。 -/
+theorem Expr.ReflectTypedFor.pipe {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec) (hP : K.PipeSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
+    (hl : l.ReflectTypedFor K S B Renv) (hr : rhs.ReflectPipeChildrenFor K S B Renv) :
+    (Expr.pipe l rhs).ReflectTypedFor K S B Renv := by
+  intro q rows Δ C Γ Φ R p path' a ε E path g
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_pipe B l rhs) (fun a ε g hp => ?_) g a ε
+  cases rhs with
+  | funName fn ts effs rs =>
+    exact Expr.reflectTypedAtFor_pipeName hK hP.pipeApply_inv hl (.inl ⟨fn, ts, effs, rs, rfl⟩) hp
+  | primName b ts effs rs =>
+    exact Expr.reflectTypedAtFor_pipeName hK hP.pipeApply_inv hl (.inr ⟨b, ts, effs, rs, rfl⟩) hp
+  | call f labels positions args => exact Expr.reflectTypedAtFor_pipeCall hK hT hP.pipeCall_inv hl hr hp
+  | conCall c ts args => exact Expr.reflectTypedAtFor_pipeConCall hK hT hP.pipeConCall_inv hl hr hp
+  | conValue c ts names ps => exact Expr.reflectTypedAtFor_pipeConValue hK hP.pipeConValue_inv hl hp
+  | _ =>
+    intro o _ _ _ _ _ _ _ _ ho
+    simp [Expr.reflectCases?] at ho
+
 /-- パイプの式の言明（全ての環境と案内）: 左辺の式の言明と、右辺の子の言明（右辺が呼出し・構成子の呼出しならその
 引数の列の言明）から。右辺の四つの形（名前、呼出し、構成子の呼出し、構成子の値）のほかは写しが断る。 -/
 theorem Expr.ReflectTyped.pipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l rhs : Expr}
     (hl : l.ReflectTyped S B Renv) (hr : rhs.ReflectPipeChildren S B Renv) :
-    Expr.ReflectTyped S B Renv (.pipe l rhs) := by
-  intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_pipe B l rhs) (fun a ε g hp => ?_) g a ε
-  cases rhs with
-  | funName fn ts effs rs => exact Expr.reflectTypedAt_pipeName hl (.inl ⟨fn, ts, effs, rs, rfl⟩) hp
-  | primName b ts effs rs => exact Expr.reflectTypedAt_pipeName hl (.inr ⟨b, ts, effs, rs, rfl⟩) hp
-  | call f labels positions args => exact Expr.reflectTypedAt_pipeCall hl hr hp
-  | conCall c ts args => exact Expr.reflectTypedAt_pipeConCall hl hr hp
-  | conValue c ts names ps => exact Expr.reflectTypedAt_pipeConValue hl hp
-  | _ =>
-    intro o _ _ _ _ _ _ _ _ ho
-    simp [Expr.reflectCases?] at ho
+    Expr.ReflectTyped S B Renv (.pipe l rhs) :=
+  Expr.ReflectTypedFor.pipe Check.reflectChecker_coreSpec Check.reflectChecker_typesCons Check.reflectChecker_pipeSpec
+    hl hr
 
 /-! ## 構成子の呼出し -/
 
@@ -2438,12 +2588,27 @@ theorem Expr.reflectReadsPeeled_conCall (B : ReflectBodyEnv) (c : ConName) (ts :
   intro E path g
   simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
-/-- 構成子の呼出しの式の言明（全ての環境と案内）: 欄の列の言明から。 -/
-theorem Expr.ReflectTyped.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
-    {ts : List Ty} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
-    Expr.ReflectTyped S B Renv (.conCall c ts args) := by
+/-- 構成子の呼出しの規則（`E_ConCall`）: 検査の型の位置は data で、子は一つで、欄の列は案内の型の列 `h.tys 0` で検査される。 -/
+def ReflectChecker.ConCallSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {ts : List Ty} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.conCall c ts args) a ε (.node .E_ConCall h gs) = true →
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true
+
+theorem Check.reflectChecker_conCall : Check.reflectChecker.ConCallSpec := by
+  intro q rows Δ C Γ Φ R p path c ts args a ε h gs hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.conCall c ts args) a ε (.node .E_ConCall h gs) = true at hc
+  exact Check.checkExprAt_conCall hc
+
+/-- 構成子の呼出しの式の言明（全ての環境と案内。検査器の組 `K` の版）: 欄の列の言明から。 -/
+theorem Expr.ReflectTypedFor.conCall {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec) (hX : K.ConCallSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {args : Exprs} (hargs : args.ReflectTypedFor K S B Renv) :
+    (Expr.conCall c ts args).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_conCall B c ts args) (fun a ε g hp => ?_) g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_conCall B c ts args) (fun a ε g hp => ?_) g a ε
   intro o hD hV hE hok hsup hes hpath hc ho
   have hokArgs : args.reflectOk Renv = true := by
     simp only [Expr.reflectOk] at hok
@@ -2457,15 +2622,15 @@ theorem Expr.ReflectTyped.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr'
     subst hr'
-    obtain ⟨hslot, ga, rfl, hta⟩ := Check.checkExprAt_conCall hc
+    obtain ⟨hslot, ga, rfl, hta⟩ := hX hc
     have hgS := guideSupport_one hsup.guide
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor hT (skipValues := false) args (hh.tys 0)
       (child path' 0) [] (reflectChild [ga] 0) os hargs hD hV hE hpath (fun _ _ h => by cases h)
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
       (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
@@ -2476,6 +2641,13 @@ theorem Expr.ReflectTyped.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv
     rw [ErasedTy.reflectSlot_erase, hslot]
     exact reflectCombine_type (T := fun v => v.reflectSlot = .fixed .data)
       (fun xs v hv => ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-- 構成子の呼出しの式の言明（全ての環境と案内）: 欄の列の言明から。 -/
+theorem Expr.ReflectTyped.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.conCall c ts args) :=
+  Expr.ReflectTypedFor.conCall Check.reflectChecker_coreSpec Check.reflectChecker_typesCons Check.reflectChecker_conCall
+    hargs
 
 /-! ## record の構成 -/
 
@@ -2525,12 +2697,29 @@ theorem Expr.reflectReadsPeeled_record (B : ReflectBodyEnv) (c : ConName) (ts : 
   intro E path g
   simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
-/-- record の構成の式の言明（全ての環境と案内）: 欄の列の言明から。 -/
-theorem Expr.ReflectTyped.record {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
-    {ts : List Ty} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
-    Expr.ReflectTyped S B Renv (.record c ts positions args) := by
+/-- record の構成の規則（`E_Record`・`E_RecordRefined`）: 検査の型の位置は data で、子は一つで、欄の列は案内の型の列
+`h.tys 0` で検査される。 -/
+def ReflectChecker.RecordSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {ts : List Ty} {positions : List Nat} {args : Exprs} {a : Ty}
+    {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide},
+    (r = .E_Record ∨ r = .E_RecordRefined) →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.record c ts positions args) a ε (.node r h gs) = true →
+    a.reflectSlot = .fixed .data ∧ ∃ ga, gs = [ga] ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 0) args (h.tys 0) ε ga = true
+
+theorem Check.reflectChecker_record : Check.reflectChecker.RecordSpec := by
+  intro q rows Δ C Γ Φ R p path c ts positions args a ε r h gs hr hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.record c ts positions args) a ε (.node r h gs) = true at hc
+  exact Check.checkExprAt_record hr hc
+
+/-- record の構成の式の言明（全ての環境と案内。検査器の組 `K` の版）: 欄の列の言明から。 -/
+theorem Expr.ReflectTypedFor.record {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec) (hX : K.RecordSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTypedFor K S B Renv) :
+    (Expr.record c ts positions args).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_record B c ts positions args)
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_record B c ts positions args)
     (fun a ε g hp => ?_) g a ε
   intro o hD hV hE hok hsup hes hpath hc ho
   have hokArgs : args.reflectOk Renv = true := by
@@ -2546,14 +2735,14 @@ theorem Expr.ReflectTyped.record {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     have hr2 : r = .E_Record ∨ r = .E_RecordRefined := by simpa using hr'
-    obtain ⟨hslot, ga, rfl, hta⟩ := Check.checkExprAt_record hr2 hc
+    obtain ⟨hslot, ga, rfl, hta⟩ := hX hr2 hc
     have hgS := guideSupport_one hsup.guide
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor hT (skipValues := false) args (hh.tys 0)
       (child path' 0) [] (reflectChild [ga] 0) os hargs hD hV hE hpath (fun _ _ h => by cases h)
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
       (fun i e hi _ => Exprs.reflectOk_get args hokArgs i e hi) (by simpa [reflectChild] using hta) hos
@@ -2568,6 +2757,13 @@ theorem Expr.ReflectTyped.record {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
       (fun xs v hv => by
         obtain ⟨ys, _, hv⟩ := Option.bind_eq_some_iff.mp hv
         exact ReflectTermEnv.con?_type hv) hcs c' hc'
+
+/-- record の構成の式の言明（全ての環境と案内）: 欄の列の言明から。 -/
+theorem Expr.ReflectTyped.record {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {positions : List Nat} {args : Exprs} (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.record c ts positions args) :=
+  Expr.ReflectTypedFor.record Check.reflectChecker_coreSpec Check.reflectChecker_typesCons Check.reflectChecker_record
+    hargs
 
 /-! ## record の更新 -/
 
@@ -2647,13 +2843,32 @@ theorem Expr.reflectReadsPeeled_recordUpdate (B : ReflectBodyEnv) (c : ConName) 
   intro E path g
   simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
-/-- record の更新の式の言明（全ての環境と案内）: 元の値の式の言明と、書いた欄の列の言明から。 -/
-theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+/-- record の更新の規則（`E_RecordUpdate`・`E_RecordUpdateRefined`）: 検査の型の位置は data で、子は二つで、元の値は data の
+型で、書いた欄の列は案内の型の列 `h.tys 0` で検査される。 -/
+def ReflectChecker.RecordUpdateSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr}
+    {args : Exprs} {a : Ty} {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide},
+    (r = .E_RecordUpdate ∨ r = .E_RecordUpdateRefined) →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c ts n positions base args) a ε (.node r h gs) = true →
+    a.reflectSlot = .fixed .data ∧ ∃ gb ga d, gs = [gb, ga] ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) base (.data d ts) ε gb = true ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 1) args (h.tys 0) ε ga = true
+
+theorem Check.reflectChecker_recordUpdate : Check.reflectChecker.RecordUpdateSpec := by
+  intro q rows Δ C Γ Φ R p path c ts n positions base args a ε r h gs hr hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c ts n positions base args) a ε
+    (.node r h gs) = true at hc
+  exact Check.checkExprAt_recordUpdate hr hc
+
+/-- record の更新の式の言明（全ての環境と案内。検査器の組 `K` の版）: 元の値の式の言明と、書いた欄の列の言明から。 -/
+theorem Expr.ReflectTypedFor.recordUpdate {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec)
+    (hX : K.RecordUpdateSpec) {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
     {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs}
-    (hb : base.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv) :
-    Expr.ReflectTyped S B Renv (.recordUpdate c ts n positions base args) := by
+    (hb : base.ReflectTypedFor K S B Renv) (hargs : args.ReflectTypedFor K S B Renv) :
+    (Expr.recordUpdate c ts n positions base args).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_recordUpdate B c ts n positions base args)
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_recordUpdate B c ts n positions base args)
     (fun a ε g hp => ?_) g a ε
   intro o hD hV hE hok hsup hes hpath hc ho
   have hok' : base.reflectOk Renv false = true ∧ args.reflectOk Renv = true := by
@@ -2669,12 +2884,12 @@ theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     have hr2 : r = .E_RecordUpdate ∨ r = .E_RecordUpdateRefined := by simpa using hr'
-    obtain ⟨hslot, gb, ga, d, rfl, hcb, hta⟩ := Check.checkExprAt_recordUpdate hr2 hc
+    obtain ⟨hslot, gb, ga, d, rfl, hcb, hta⟩ := hX hr2 hc
     have hgS : hh.Support q.formation.atoms ∧ gb.Support q.formation.atoms ∧ ga.Support q.formation.atoms := by
       have hs := hsup.guide
       simp only [Check.Guide.Support, Check.GuidesSupport] at hs
@@ -2683,7 +2898,7 @@ theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} 
     have htb : ReflectTypedResult S (.data d ts) ob :=
       hb q rows Δ C Γ Φ R .other (child path' 0) (.data d ts) ε E path gb ob hD hV hE (by simpa using hok'.1)
         ⟨hsup.ctx, hsup.ret, hsS, hgS.2.1, hsup.input⟩ hes.2.1 hpath hcb (by simpa [reflectChild] using hob)
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) args (hh.tys 0)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor hT (skipValues := false) args (hh.tys 0)
       (child path' 1) [] (reflectChild [gb, ga] 1) os hargs hD hV hE hpath (fun _ _ h => by cases h)
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2.2 hes.2.2
       (fun i e hi _ => Exprs.reflectOk_get args hok'.2 i e hi) (by simpa [reflectChild] using hta) hos
@@ -2709,6 +2924,14 @@ theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} 
         (fun xs v hv => by
           match xs, hv with
           | b :: ys, hv => exact ReflectTermEnv.recordUpdate?_type hv) hcs c' hc'
+
+/-- record の更新の式の言明（全ての環境と案内）: 元の値の式の言明と、書いた欄の列の言明から。 -/
+theorem Expr.ReflectTyped.recordUpdate {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} {n : Nat} {positions : List Nat} {base : Expr} {args : Exprs}
+    (hb : base.ReflectTyped S B Renv) (hargs : args.ReflectTyped S B Renv) :
+    Expr.ReflectTyped S B Renv (.recordUpdate c ts n positions base args) :=
+  Expr.ReflectTypedFor.recordUpdate Check.reflectChecker_coreSpec Check.reflectChecker_typesCons
+    Check.reflectChecker_recordUpdate hb hargs
 
 /-! ## リストの構成 -/
 
@@ -2752,11 +2975,28 @@ theorem Expr.reflectReadsPeeled_list (B : ReflectBodyEnv) (t : Ty) (es : Exprs) 
   intro E path g
   simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
-/-- リストの構成の式の言明（全ての環境と案内）: 要素の列の言明から。 -/
-theorem Expr.ReflectTyped.list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {es : Exprs}
-    (hes' : es.ReflectTyped S B Renv) : Expr.ReflectTyped S B Renv (.list t es) := by
+/-- リストの構成の規則（`E_List`・`E_ListRefined`）: 検査の型の位置は list で、子は一つで、要素の列は案内の型の列 `h.tys 0`
+で検査される。 -/
+def ReflectChecker.ListSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {t : Ty} {es : Exprs} {a : Ty} {ε : Eff} {r : Rule} {h : Hints}
+    {gs : List Guide},
+    (r = .E_List ∨ r = .E_ListRefined) →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε (.node r h gs) = true →
+    a.reflectSlot = .fixed .list ∧ ∃ ges, gs = [ges] ∧
+      K.checkTypesAt q rows Δ C Γ Φ R (child path 0) es (h.tys 0) ε ges = true
+
+theorem Check.reflectChecker_list : Check.reflectChecker.ListSpec := by
+  intro q rows Δ C Γ Φ R p path t es a ε r h gs hr hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε (.node r h gs) = true at hc
+  exact Check.checkExprAt_list hr hc
+
+/-- リストの構成の式の言明（全ての環境と案内。検査器の組 `K` の版）: 要素の列の言明から。 -/
+theorem Expr.ReflectTypedFor.list {K : ReflectChecker} (hK : K.CoreSpec) (hT : K.TypesConsSpec) (hX : K.ListSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {es : Exprs}
+    (hes' : es.ReflectTypedFor K S B Renv) : (Expr.list t es).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_list B t es) (fun a ε g hp => ?_) g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_list B t es) (fun a ε g hp => ?_) g a ε
   intro o hD hV hE hok hsup hes hpath hc ho
   have hokEs : es.reflectOk Renv = true := by
     simp only [Expr.reflectOk] at hok
@@ -2770,14 +3010,14 @@ theorem Expr.ReflectTyped.list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hlen⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     have hr2 : r = .E_List ∨ r = .E_ListRefined := by simpa using hr'
-    obtain ⟨hslot, ges, rfl, hta⟩ := Check.checkExprAt_list hr2 hc
+    obtain ⟨hslot, ges, rfl, hta⟩ := hX hr2 hc
     have hgS := guideSupport_one hsup.guide
-    have hosS := Exprs.reflectCasesList?_safe_of_reflectTyped (skipValues := false) es (hh.tys 0)
+    have hosS := Exprs.reflectCasesList?_safe_of_reflectTypedFor hT (skipValues := false) es (hh.tys 0)
       (child path' 0) [] (reflectChild [ges] 0) os hes' hD hV hE hpath (fun _ _ h => by cases h)
       hsup.ctx hsup.ret hsup.input (Ty.SupportList.iff.mp (hgS.1.tys 0)) hgS.2 hes.2
       (fun i e hi _ => Exprs.reflectOk_get es hokEs i e hi) (by simpa [reflectChild] using hta) hos
@@ -2795,6 +3035,32 @@ theorem Expr.ReflectTyped.list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : 
         split at hv
         · cases hv; rfl
         · cases hv) hcs c' hc'
+
+/-- リストの構成の式の言明（全ての環境と案内）: 要素の列の言明から。 -/
+theorem Expr.ReflectTyped.list {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {es : Exprs}
+    (hes' : es.ReflectTyped S B Renv) : Expr.ReflectTyped S B Renv (.list t es) :=
+  Expr.ReflectTypedFor.list Check.reflectChecker_coreSpec Check.reflectChecker_typesCons Check.reflectChecker_list hes'
+
+/-! ## data の構築の組
+
+data の構築の式の言明が使う、構成子の呼出し・record の構成・record の更新・リストの構成の規則の分解の事実の束。各規則の
+事実は、検査の型の位置（`.fixed .data`・`.fixed .list`）と子の案内の検査（`checkExprAt`・`checkTypesAt`）の水準で述べ、
+欄の値の検査（`valsTys`）と構成子の欄の型（`head`）は出さない。 -/
+
+/-- data の構築の組。 -/
+structure ReflectChecker.DataSpec (K : ReflectChecker) : Prop where
+  conCall_inv : K.ConCallSpec
+  record_inv : K.RecordSpec
+  recordUpdate_inv : K.RecordUpdateSpec
+  list_inv : K.ListSpec
+
+/-- 閉じた経路の検査器は、data の構築の組の事実を満たす。 -/
+theorem Check.reflectChecker_dataSpec : Check.reflectChecker.DataSpec where
+  conCall_inv := Check.reflectChecker_conCall
+  record_inv := Check.reflectChecker_record
+  recordUpdate_inv := Check.reflectChecker_recordUpdate
+  list_inv := Check.reflectChecker_list
+
 
 /-! ## 最上位が `tapp` でないことの出所 -/
 

@@ -10,7 +10,9 @@ import Benitoite.Release.Refinement.Surface.ReflectTypedOperators
 局所の参照と真偽値の文字）と短絡の演算の組（`ReflectChecker.ShortSpec`）は `ReflectTypedSafe.lean`、定数の葉と引数の無い
 構成子の組（`ReflectChecker.LiteralSpec`）と分岐と値を捨てる文の組（`ReflectChecker.BranchSpec`。`else if` の連鎖、
 `else` の無い条件分岐、値を捨てる文）は `ReflectTypedRest.lean`、パターンの束縛の組（`ReflectChecker.PatSpec`）は
-`ReflectPatternBindings.lean`、腕の組（`ReflectChecker.ArmsSpec`。腕の列と `match` の式）は `ReflectArms.lean` に置き、閉じた経路の検査器（`Check.reflectChecker`）についてそこで示した。ここでは組を束ねる（`ReflectChecker.Spec`）。
+`ReflectPatternBindings.lean`、腕の組（`ReflectChecker.ArmsSpec`。腕の列と `match` の式）は `ReflectArms.lean`、
+data の構築の組（`ReflectChecker.DataSpec`。構成子の呼出し、record の構成と更新、リストの構成）とパイプの組
+（`ReflectChecker.PipeSpec`。右辺が名前・呼出し・構成子の呼出し・構成子の値のパイプ）は `ReflectCall.lean` に置き、閉じた経路の検査器（`Check.reflectChecker`）についてそこで示した。ここでは組を束ねる（`ReflectChecker.Spec`）。
 開いた経路の検査器は `ReflectCheckerOpen.lean`。 -/
 
 namespace Benitoite.Release.Refinement.Surface
@@ -29,6 +31,8 @@ structure ReflectChecker.Spec (K : ReflectChecker) : Prop where
   branch : K.BranchSpec
   pat : K.PatSpec
   arms : K.ArmsSpec
+  data : K.DataSpec
+  pipe : K.PipeSpec
 
 /-- 閉じた経路の検査器は、規則ごとの分解の事実を満たす。 -/
 theorem Check.reflectChecker_spec : Check.reflectChecker.Spec where
@@ -43,5 +47,7 @@ theorem Check.reflectChecker_spec : Check.reflectChecker.Spec where
   branch := Check.reflectChecker_branchSpec
   pat := Check.reflectChecker_patSpec
   arms := Check.reflectChecker_armsSpec
+  data := Check.reflectChecker_dataSpec
+  pipe := Check.reflectChecker_pipeSpec
 
 end Benitoite.Release.Refinement.Surface

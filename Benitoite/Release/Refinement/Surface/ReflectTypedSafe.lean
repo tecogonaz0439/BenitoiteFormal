@@ -25,7 +25,7 @@ import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
   欄の参照の関数の出所を足した `ReflectInputsAgree` を前提に取る。プログラムから作る写しの環境についての出所は
   `ReflectInputsAgree.of_program`。
 - 腕の照合する型: 腕の言明は、写しの照合する型 `sr` と、型付けの照合する型 `sr.shiftV 1 0` を同じ型から作る。
-- パイプ: 右辺の呼出しの引数の列の言明（`Expr.ReflectPipeChildren`）を、式の帰納法の結論に組で持つ。
+- パイプ: 右辺の呼出しの引数の列の言明（`Expr.ReflectPipeChildrenFor`）を、式の帰納法の結論に組で持つ。
 - 支持: 検査の支持は、案内の有限化と、既存の健全性の定理が前提とする定義の支持（`CheckDeclarations.DefSupport`）から
   得る。
 -/
@@ -1016,38 +1016,65 @@ theorem Arms.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv
 theorem Exprs.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {es : Exprs} :
     es.ReflectTyped S B Renv ↔ es.ReflectTypedFor Check.reflectChecker S B Renv := Iff.rfl
 
-/-- パイプの右辺の子の言明: 右辺が呼出し・構成子の呼出しなら、その引数の列の言明。パイプの検査（`E_PipeCallDirect`・
-`E_PipeConCall`）と写しは右辺を一つの呼出しの式として扱わず、左辺と右辺の引数の列を直に検査し写すので、右辺の式の言明
-からは引数の列の言明を取り出せない。相互再帰の組み上げでは、式の帰納法の結論を `Expr.ReflectTypedWithPipe`（式の言明と
-この言明の組）にする。呼出し・構成子の呼出しの場合は、引数の列の帰納法の仮定がそのままこの言明になる。 -/
-def Expr.ReflectPipeChildren (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) : Expr → Prop
-  | .call _ _ _ es => es.ReflectTyped S B Renv
-  | .conCall _ _ es => es.ReflectTyped S B Renv
+/-- パイプの右辺の子の言明（検査器の組 `K` の版）: 右辺が呼出し・構成子の呼出しなら、その引数の列の言明。パイプの検査
+（`E_PipeCallDirect`・`E_PipeConCall`）と写しは右辺を一つの呼出しの式として扱わず、左辺と右辺の引数の列を直に検査し
+写すので、右辺の式の言明からは引数の列の言明を取り出せない。相互再帰の組み上げでは、式の帰納法の結論を
+`Expr.ReflectTypedWithPipeFor`（式の言明とこの言明の組）にする。呼出し・構成子の呼出しの場合は、引数の列の帰納法の仮定が
+そのままこの言明になる。 -/
+def Expr.ReflectPipeChildrenFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) :
+    Expr → Prop
+  | .call _ _ _ es => es.ReflectTypedFor K S B Renv
+  | .conCall _ _ es => es.ReflectTypedFor K S B Renv
   | _ => True
+
+/-- パイプの右辺の子の言明（閉じた経路の検査器の組）。 -/
+def Expr.ReflectPipeChildren (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) : Expr → Prop :=
+  Expr.ReflectPipeChildrenFor Check.reflectChecker S B Renv
+
+/-- 式の帰納法の結論（検査器の組 `K` の版）: 式の言明と、パイプの右辺の子の言明。 -/
+def Expr.ReflectTypedWithPipeFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv)
+    (e : Expr) : Prop :=
+  e.ReflectTypedFor K S B Renv ∧ e.ReflectPipeChildrenFor K S B Renv
 
 /-- 式の帰納法の結論: 式の言明と、パイプの右辺の子の言明。 -/
 def Expr.ReflectTypedWithPipe (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (e : Expr) : Prop :=
   e.ReflectTyped S B Renv ∧ e.ReflectPipeChildren S B Renv
 
+theorem Expr.ReflectTypedWithPipeFor.call {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {f : Expr} {labels : List (Option String)} {positions : List Nat} {es : Exprs}
+    (h : (Expr.call f labels positions es).ReflectTypedFor K S B Renv) (hs : es.ReflectTypedFor K S B Renv) :
+    (Expr.call f labels positions es).ReflectTypedWithPipeFor K S B Renv := ⟨h, hs⟩
+
 theorem Expr.ReflectTypedWithPipe.call {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {f : Expr}
     {labels : List (Option String)} {positions : List Nat} {es : Exprs}
     (h : (Expr.call f labels positions es).ReflectTyped S B Renv) (hs : es.ReflectTyped S B Renv) :
-    (Expr.call f labels positions es).ReflectTypedWithPipe S B Renv := ⟨h, hs⟩
+    (Expr.call f labels positions es).ReflectTypedWithPipe S B Renv := Expr.ReflectTypedWithPipeFor.call (K := Check.reflectChecker) h hs
+
+theorem Expr.ReflectTypedWithPipeFor.conCall {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {c : ConName} {ts : List Ty} {es : Exprs} (h : (Expr.conCall c ts es).ReflectTypedFor K S B Renv)
+    (hs : es.ReflectTypedFor K S B Renv) : (Expr.conCall c ts es).ReflectTypedWithPipeFor K S B Renv := ⟨h, hs⟩
 
 theorem Expr.ReflectTypedWithPipe.conCall {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
     {ts : List Ty} {es : Exprs} (h : (Expr.conCall c ts es).ReflectTyped S B Renv) (hs : es.ReflectTyped S B Renv) :
-    (Expr.conCall c ts es).ReflectTypedWithPipe S B Renv := ⟨h, hs⟩
+    (Expr.conCall c ts es).ReflectTypedWithPipe S B Renv := Expr.ReflectTypedWithPipeFor.conCall (K := Check.reflectChecker) h hs
 
-/-- 呼出し・構成子の呼出しでない式では、式の言明だけで帰納法の結論になる。 -/
-theorem Expr.ReflectTypedWithPipe.of_typed {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
-    (h : e.ReflectTyped S B Renv) (hc : ∀ f labels positions es, e ≠ .call f labels positions es)
-    (hk : ∀ c ts es, e ≠ .conCall c ts es) : e.ReflectTypedWithPipe S B Renv := by
+/-- 呼出し・構成子の呼出しでない式では、式の言明だけで帰納法の結論になる（検査器の組 `K` の版）。 -/
+theorem Expr.ReflectTypedWithPipeFor.of_typed {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {e : Expr} (h : e.ReflectTypedFor K S B Renv)
+    (hc : ∀ f labels positions es, e ≠ .call f labels positions es)
+    (hk : ∀ c ts es, e ≠ .conCall c ts es) : e.ReflectTypedWithPipeFor K S B Renv := by
   refine ⟨h, ?_⟩
   cases e
   all_goals first
     | trivial
     | (exact absurd rfl (hc _ _ _ _))
     | (exact absurd rfl (hk _ _ _))
+
+/-- 呼出し・構成子の呼出しでない式では、式の言明だけで帰納法の結論になる。 -/
+theorem Expr.ReflectTypedWithPipe.of_typed {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (h : e.ReflectTyped S B Renv) (hc : ∀ f labels positions es, e ≠ .call f labels positions es)
+    (hk : ∀ c ts es, e ≠ .conCall c ts es) : e.ReflectTypedWithPipe S B Renv :=
+  Expr.ReflectTypedWithPipeFor.of_typed (K := Check.reflectChecker) h hc hk
 
 /-- パターンの束縛の型の位置の対応の言明: 写しが照合する型 `reflected` で束縛の列 `bs` を作り、型付けが同じ型を値の
 名前空間で `k` だけずらした型（`matchE` の腕では `k = 1`、`bindPat`・`lastPat` では `k = 0`）で束縛の型の列 `δ` を作れば、
