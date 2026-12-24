@@ -410,31 +410,12 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     let artifacts ← inventoryArtifacts outDir
     let passed := ResultEval.isPassedFacts facts gateErr counts
     let reason : Option String := ResultEval.failureReason facts gateErr counts task.timeoutSec
-    -- 4. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
-    let mut finalPassed := passed
-    let mut finalReason := reason
-    if passed then
-      if let some prod := task.producesTool then
-        let resolvedBin := System.FilePath.mk
-          (expandTemplate prod.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
-        try
-          let _ ← recordLocalBuild absStore machine prod.toolName prod.sourceDigest resolvedBin
-        catch e =>
-          finalPassed := false
-          finalReason := some s!"failed to record local build receipt: {e}"
-      if finalPassed then
-        if let some cprod := task.producesClosureBuild then
-          try
-            let _ ← recordClosureBuild absStore machine cprod.buildToolName cprod.sourceDigest cprod.coveredFiles
-          catch e =>
-            finalPassed := false
-            finalReason := some s!"failed to record local closure build receipt: {e}"
     let res0 : TaskResult := {
       taskDigest := task.taskDigest
       taskKey := task.taskKey
       stage := task.stage
       itemKey := task.itemKey
-      status := if finalPassed then "passed" else "failed"
+      status := if passed then "passed" else "failed"
       exitCode := proc.exitCode
       elapsedMs := proc.elapsedMs
       peakRssBytes := proc.peakRssBytes
@@ -444,20 +425,46 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       counts := counts
       artifacts := artifacts
       provenance := prov
-      failureReason := finalReason
+      failureReason := reason
       attemptP1Violations := counts.p1Violations
     }
-    -- 5. A `--fresh` execution whose key already has a passing entry must reproduce that entry's
-    -- verdict and counts (`Cas.reproducedFieldDiffs`): the store keeps the entry, and finalization
-    -- reads the counts from it, so a differing re-execution would otherwise pass unnoticed. It
-    -- fails as an attempt instead, and the stored entry is left as it was.
-    let conflict? ← if finalPassed && normOpts.fresh then storedResultConflict? absStore res0 else pure none
-    let res : TaskResult := match conflict? with
-      | some e => { res0 with status := "failed", failureReason := some e }
-      | none => res0
+    let failWith (r : TaskResult) (e : String) : TaskResult :=
+      { r with status := "failed", failureReason := some e }
+    -- 4. A `--fresh` execution whose key already has a passing entry must reproduce that entry
+    -- (`Cas.resultConflict?`: the verdict and counts, and the verdict fields of the stage's own
+    -- report). It is compared before anything is recorded, so a differing execution fails as an
+    -- attempt and leaves the stored entry and the build receipts as they were. A broken stored
+    -- entry fails the execution the same way.
+    let mut res := res0
+    if passed && normOpts.fresh then
+      try
+        if let some e ← storedResultConflict? absStore res0 outDir then
+          res := failWith res0 e
+      catch e =>
+        res := failWith res0 s!"cannot compare with the stored entry: {e}"
+    -- 5. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
     if res.status == "passed" then
-      storePassed absStore res outDir (requireSame := normOpts.fresh)
-    else
+      if let some prod := task.producesTool then
+        let resolvedBin := System.FilePath.mk
+          (expandTemplate prod.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
+        try
+          let _ ← recordLocalBuild absStore machine prod.toolName prod.sourceDigest resolvedBin
+        catch e =>
+          res := failWith res s!"failed to record local build receipt: {e}"
+    if res.status == "passed" then
+      if let some cprod := task.producesClosureBuild then
+        try
+          let _ ← recordClosureBuild absStore machine cprod.buildToolName cprod.sourceDigest cprod.coveredFiles
+        catch e =>
+          res := failWith res s!"failed to record local closure build receipt: {e}"
+    -- 6. Publish the pass (a `--fresh` pass replaces the entry it reproduced). A store failure,
+    -- such as a broken entry under the key, fails the task as an attempt instead of the run.
+    if res.status == "passed" then
+      try
+        storePassed absStore res outDir (requireSame := normOpts.fresh)
+      catch e =>
+        res := failWith res s!"failed to store the passing result: {e}"
+    if res.status != "passed" then
       let _ ← storeAttempt absStore res outDir (res.failureReason.getD "failed") ""
     return (res, false)
 

@@ -1816,10 +1816,11 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
 
   -- Part B: Memory measurement guard when RSS measurement itself fails
   -- (simulated through the monitor's test hook; a real monitor error takes
-  -- the same path and must fail closed, never silently pass).
+  -- the same path and must fail closed, never silently pass). The command
+  -- outlives the watcher's first check, which stops it at once.
   let rFail ← FormalCore.Sys.ProcessMonitor.runManaged {
-    cmd := "/bin/echo"
-    args := #["hi"]
+    cmd := "/bin/sh"
+    args := #["-c", "sleep 5"]
     timeoutSec := some 10
     memoryLimitBytes := some (256 * 1024 * 1024)
     simulateMeasurementFailure := true
@@ -1829,7 +1830,9 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   assertEq "measurement failure yields non-zero exit" (rFail.exitCode != 0) true
 
 /-- Suite: a `run --fresh` execution must reproduce the passing entry already stored under its
-    task key (verdict and counts), and a run without `--fresh` reuses that entry as before. -/
+    task key (verdict and counts, and the verdict fields of a stage's own report) and then replaces
+    it; a differing one fails and leaves it; a broken entry is never passed over; a run without
+    `--fresh` reuses that entry as before; and the store's readers and writers hold its lock. -/
 private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   let root := tmpRoot / "fresh-store-check"
   let fRoot := root / "formal"
@@ -1875,13 +1878,38 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   let (r2, c2) ← Runner.runTask roots store task (opts false)
   assertEq "reuse without --fresh is a store hit" c2 true
   assertEq "reuse without --fresh returns the stored counts" r2.counts.matched 3
-  -- `--fresh` with the same result passes and keeps the stored entry.
+  -- What is left at the entry and in the store's scratch area after a publish: the entry holds
+  -- only its result and artifacts, and no staged or replaced generation stays behind.
+  let entryNames : IO (List String) := do
+    let es ← (Cas.taskDir store task.taskDigest).readDir
+    return (es.map (·.fileName)).qsort (· < ·) |>.toList
+  let leftoverTmp : IO (List String) := do
+    let tmp := store / "tmp"
+    if !(← tmp.pathExists) then return []
+    let es ← tmp.readDir
+    return (es.toList.map (·.fileName)).filter fun n => n.startsWith "stage-" || n.startsWith "replaced-"
+  let storedCanon : IO String := do
+    return canonical (← readFileStrict (Cas.taskResultFile store task.taskDigest))
+  let artInventory : IO String := do
+    return (toJson (← inventoryArtifacts (Cas.taskArtifactsDir store task.taskDigest))).compress
+  assertEq "first publish leaves only result and artifacts" (← entryNames) ["artifacts", "result.json"]
+  assertEq "first publish leaves no staged directory" (← leftoverTmp) []
+  -- `--fresh` with the same result passes and replaces the entry with this execution's result
+  -- and artifacts.
   IO.FS.writeFile ctrl "3"
   let (r3, c3) ← Runner.runTask roots store task (opts true)
   assertEq "fresh run with the same result passes" r3.status "passed"
   assertEq "fresh run executed" c3 false
-  assertEq "fresh run with the same result keeps the stored entry" (← resultText) stored1
+  assertEq "fresh run with the same result replaces the entry with the latest execution"
+    (← storedCanon) (canonical (toJson r3))
+  assertEq "fresh replacement changes the entry" ((← resultText) != stored1) true
+  assertEq "fresh replacement keeps the artifacts of the latest execution"
+    (← artInventory) (toJson r3.artifacts).compress
+  assertEq "fresh replacement leaves only result and artifacts" (← entryNames) ["artifacts", "result.json"]
+  assertEq "fresh replacement leaves no staged or replaced generation" (← leftoverTmp) []
   assertEq "fresh run with the same result records no attempt" (← loadAllAttempts store).size 0
+  let stored3 ← resultText
+  let arts3 ← artInventory
   -- `--fresh` with a different result under the same key fails, records the attempt, and leaves
   -- the stored entry as it was.
   IO.FS.writeFile ctrl "5"
@@ -1897,21 +1925,167 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "fresh conflict records one attempt" atts.size 1
   assertEq "fresh conflict attempt cause"
     (((atts[0]?.map (·.cause)).getD "").splitOn "differs from the stored passing entry").length 2
-  assertEq "fresh conflict leaves the stored entry" (← resultText) stored1
+  assertEq "fresh conflict leaves the stored result" (← resultText) stored3
+  assertEq "fresh conflict leaves the stored artifacts" (← artInventory) arts3
+  assertEq "fresh conflict leaves no staged directory" (← leftoverTmp) []
   let (r5, c5) ← Runner.runTask roots store task (opts false)
   assertEq "stored entry still reused after a fresh conflict" (c5, r5.counts.matched) (true, 3)
   -- The store function itself: with `requireSame` a differing result throws and stores nothing;
-  -- without it (non-fresh executions of build stages, imports) the entry is kept as before.
+  -- without it (non-fresh executions of build stages, imports) the entry is kept; with it and the
+  -- same result the entry is replaced.
   let some stored ← lookupPassed store task.taskDigest task.taskKey
     | throw (IO.userError "[self-test] fresh-store-check: stored entry missing")
   let empty := root / "empty-art"
   IO.FS.createDirAll empty
   assertThrows "storePassed requireSame rejects differing counts" "differs from the stored passing entry"
     (storePassed store { stored with counts := { matched := 7 } } empty (requireSame := true))
+  assertEq "storePassed requireSame conflict leaves the entry" (← resultText) stored3
   storePassed store { stored with counts := { matched := 7 } } empty
-  assertEq "storePassed without requireSame keeps the entry" (← resultText) stored1
-  storePassed store { stored with elapsedMs := stored.elapsedMs + 1000 } empty (requireSame := true)
-  assertEq "storePassed requireSame with the same result keeps the entry" (← resultText) stored1
+  assertEq "storePassed without requireSame keeps the entry" (← resultText) stored3
+  let artDir5 := root / "art5"
+  IO.FS.createDirAll artDir5
+  IO.FS.writeFile (artDir5 / "counts.json") "{\"matched\":3,\"mismatched\":0}\n"
+  let arts5 ← inventoryArtifacts artDir5
+  let later : TaskResult := { stored with elapsedMs := stored.elapsedMs + 1000, artifacts := arts5 }
+  storePassed store later artDir5 (requireSame := true)
+  assertEq "storePassed requireSame with the same result replaces the entry"
+    (← storedCanon) (canonical (toJson later))
+  assertEq "storePassed replacement carries the new artifacts" (← artInventory) (toJson arts5).compress
+  assertEq "storePassed replacement leaves only result and artifacts" (← entryNames) ["artifacts", "result.json"]
+  assertEq "storePassed replacement leaves no staged or replaced generation" (← leftoverTmp) []
+  -- Renaming a directory onto a non-empty one fails, instead of moving it inside.
+  let rnA := root / "rename-a"
+  let rnB := root / "rename-b"
+  IO.FS.createDirAll rnA
+  IO.FS.createDirAll rnB
+  IO.FS.writeFile (rnA / "a.txt") "a"
+  IO.FS.writeFile (rnB / "b.txt") "b"
+  match ← (IO.FS.rename rnB rnA).toBaseIO with
+  | .ok () => throw (IO.userError "[self-test] fresh-store-check: rename onto a non-empty directory succeeded")
+  | .error _ => pure ()
+  assertEq "rename onto a non-empty directory does not nest" (← (rnA / "rename-b").pathExists) false
+  -- A failed second rename puts the previous generation back and removes the staged one.
+  let rbFinal := root / "rollback-final"
+  IO.FS.createDirAll rbFinal
+  IO.FS.writeFile (rbFinal / "result.json") "previous\n"
+  let rbBackup := root / "rollback-backup"
+  assertThrows "replaceEntryDir reports a failed placement" "the previous entry was restored"
+    (replaceEntryDir rbFinal (root / "rollback-missing-staged") rbBackup)
+  assertEq "replaceEntryDir restores the previous generation" (← IO.FS.readFile (rbFinal / "result.json")) "previous\n"
+  assertEq "replaceEntryDir leaves no backup after restoring" (← rbBackup.pathExists) false
+  -- A broken entry under the key is never passed over: a `result.json` that is not a pass, and
+  -- an entry directory without one, fail the execution as an attempt, and the entry is left.
+  let brokenTask (case : String) : PlanTask :=
+    let k : TaskKey := ({ stage := "fresh-check", config := Json.mkObj [("case", Json.str case)] } : TaskKey).normalize
+    { task with id := s!"fresh-check-{case}", taskKey := k, taskDigest := k.digest }
+  let bt1 := brokenTask "failed-result"
+  let bt1Dir := Cas.taskDir store bt1.taskDigest
+  IO.FS.createDirAll bt1Dir
+  let failedRes : TaskResult := { stored with taskKey := bt1.taskKey, taskDigest := bt1.taskDigest, status := "failed", artifacts := #[] }
+  writePretty (bt1Dir / "result.json") (toJson failedRes)
+  let bt1Text ← IO.FS.readFile (bt1Dir / "result.json")
+  IO.FS.writeFile ctrl "3"
+  let (rb1, _) ← Runner.runTask roots store bt1 (opts false)
+  assertEq "a non-passing stored result fails the execution" rb1.status "failed"
+  assertEq "a non-passing stored result is reported as broken"
+    ((rb1.failureReason.getD "").splitOn "is broken").length 2
+  assertEq "a non-passing stored result is left" (← IO.FS.readFile (bt1Dir / "result.json")) bt1Text
+  let bt2 := brokenTask "empty-dir"
+  IO.FS.createDirAll (Cas.taskDir store bt2.taskDigest)
+  let (rb2, _) ← Runner.runTask roots store bt2 (opts true)
+  assertEq "an entry directory without result.json fails a fresh execution" rb2.status "failed"
+  assertEq "an entry directory without result.json is reported as broken"
+    ((rb2.failureReason.getD "").splitOn "is broken").length 2
+  assertEq "an entry directory without result.json is left" (← (Cas.taskDir store bt2.taskDigest).readDir).size 0
+  assertThrows "storePassed refuses a broken entry without requireSame" "is broken"
+    (storePassed store { stored with taskKey := bt2.taskKey, taskDigest := bt2.taskDigest } empty)
+  -- Tampered stored artifacts fail a fresh execution the same way.
+  let bt3 := brokenTask "tampered"
+  let (rb3a, _) ← Runner.runTask roots store bt3 (opts false)
+  assertEq "tamper case first run passes" rb3a.status "passed"
+  IO.FS.writeFile (Cas.taskArtifactsDir store bt3.taskDigest / "counts.json") "{\"matched\":9}\n"
+  let (rb3, _) ← Runner.runTask roots store bt3 (opts true)
+  assertEq "tampered stored artifacts fail a fresh execution" rb3.status "failed"
+  assertEq "tampered stored artifacts are reported"
+    ((rb3.failureReason.getD "").splitOn "artifact integrity error").length 2
+  assertEq "broken-entry cases leave no staged directory" (← leftoverTmp) []
+  -- `surface-all` keeps its verdict and counts in `surface-report.json`: those fields must be
+  -- reproduced, while its time fields and file references may differ.
+  let surfCtrl := root / "surface-ctrl.json"
+  let surfKey : TaskKey := ({ stage := "surface-all", config := Json.mkObj [("case", Json.str "report")] } : TaskKey).normalize
+  let surfTask : PlanTask := {
+    task with
+    id := "surface-all-0000", stage := "surface-all", taskKey := surfKey, taskDigest := surfKey.digest
+    args := #["-c", "cp \"$2\" \"$1/surface-report.json\"", "--", "$OUT", surfCtrl.toString] }
+  let surfDoc (rowCount : Nat) (cmp : String) (nanos : Nat) : String :=
+    (Json.mkObj [
+      ("version", toJson (1 : Nat)), ("passed", Json.bool true), ("gateError", Json.str ""),
+      ("inputCount", toJson (1 : Nat)), ("rowCount", toJson rowCount),
+      ("inputs", Json.arr #[Json.mkObj [("key", Json.str "a"), ("elapsedNanos", toJson nanos)]]),
+      ("counts", Json.mkObj [("matched", toJson (1 : Nat))]),
+      ("comparisonCounts", Json.mkObj [("matched", toJson (1 : Nat))]),
+      ("productionCounts", Json.mkObj [("initial", Json.mkObj [("acceptedAtBoth", toJson (1 : Nat))])]),
+      ("proofRuns", Json.arr #[Json.mkObj [("checkNanos", toJson nanos)]]),
+      ("rows", Json.arr #[Json.mkObj [("key", Json.str "a"), ("comparison", Json.str cmp),
+        ("witnesses", Json.arr #[Json.mkObj [("bytes", toJson nanos)]])]])]).pretty ++ "\n"
+  let surfReport : IO String := IO.FS.readFile (Cas.taskArtifactsDir store surfKey.digest / "surface-report.json")
+  IO.FS.writeFile surfCtrl (surfDoc 1 "matched" 10)
+  let (sr1, _) ← Runner.runTask roots store surfTask (opts false)
+  assertEq "surface report case first run passes" sr1.status "passed"
+  assertEq "surface-all counts are empty" (toJson sr1.counts).compress (toJson ({} : TaskCounts)).compress
+  IO.FS.writeFile surfCtrl (surfDoc 1 "matched" 20)
+  let (sr2, _) ← Runner.runTask roots store surfTask (opts true)
+  assertEq "surface report differing only in time fields passes" sr2.status "passed"
+  assertEq "surface report replaced by the latest execution" (← surfReport) (surfDoc 1 "matched" 20)
+  IO.FS.writeFile surfCtrl (surfDoc 2 "matched" 20)
+  let (sr3, _) ← Runner.runTask roots store surfTask (opts true)
+  assertEq "surface report with another row count fails" sr3.status "failed"
+  assertEq "surface report conflict names the field"
+    ((sr3.failureReason.getD "").splitOn "surface-report.json rowCount 1 -> 2").length 2
+  IO.FS.writeFile surfCtrl (surfDoc 1 "mismatched" 20)
+  let (sr4, _) ← Runner.runTask roots store surfTask (opts true)
+  assertEq "surface report with another row comparison fails" sr4.status "failed"
+  assertEq "surface report row conflict is reported"
+    ((sr4.failureReason.getD "").splitOn "surface-report.json rows differ").length 2
+  assertEq "surface report conflicts leave the entry" (← surfReport) (surfDoc 1 "matched" 20)
+  -- Through `runLocal`: the conflicting task is recorded as failed in the session, its dependent
+  -- is not reached, and `finalize --fresh` and `finalize --final` refuse the run.
+  let downKey : TaskKey := ({ stage := "fresh-check-down", config := Json.null } : TaskKey).normalize
+  let downTask : PlanTask := {
+    id := "fresh-check-down-0000", stage := "fresh-check-down", taskKey := downKey, taskDigest := downKey.digest
+    cmd := "/bin/sh", args := #["-c", "true"], cwdRole := "sandbox", timeoutSec := 30
+    memoryLimitBytes := some (256 * 1024 * 1024), dependsOn := #[task.id] }
+  let localPlan : ExecutionPlan := { profile := "fast", storeDir := store.toString, tasks := #[task, downTask] }
+  IO.FS.writeFile ctrl "5"
+  let refs ← Runner.runLocal roots localPlan { opts true with skipSelfAttest := true }
+  assertEq "runLocal records the conflicting task as failed"
+    ((refs.find? (·.id == task.id)).map (·.status)) (some "failed")
+  assertEq "runLocal does not reach the dependent of the conflicting task"
+    ((refs.find? (·.id == downTask.id)).map (·.status)) (some "notReached")
+  match ← loadRunSession store localPlan.semanticDigest with
+  | some sess =>
+    assertEq "the session records the conflicting task as failed"
+      ((sess.tasks.find? (·.id == task.id)).map (·.status)) (some "failed")
+  | none => throw (IO.userError "[self-test] fresh-store-check: runLocal recorded no session")
+  assertEq "runLocal conflict leaves the stored result" (← storedCanon) (canonical (toJson later))
+  assertThrows "finalize --fresh refuses the run with the conflicting task" "not executed fresh in this run's session"
+    (finalizeRun localPlan store (root / "final-fresh-out") (isFresh := true))
+  let fullPlan : ExecutionPlan := { profile := "full", storeDir := store.toString, tasks := #[task] }
+  let _ ← Runner.runLocal roots fullPlan { opts true with skipSelfAttest := true }
+  assertThrows "finalize --final refuses a task its session records as failed" "records it as failed"
+    (finalizeRun fullPlan store (root / "final-out") (isFinal := true))
+  -- Every reader and writer of the store's entries holds its `run-worker.lock`.
+  let lockDir := store / "run-worker.lock"
+  IO.FS.createDir lockDir
+  assertThrows "finalize refuses a held store lock" "lock already held"
+    (finalizeRun localPlan store (root / "locked-final-out"))
+  assertThrows "verify refuses a held store lock" "lock already held"
+    (verifyRun (root / "no-plan.json") (root / "no-run") store)
+  assertThrows "import refuses a held store lock" "lock already held"
+    (Queue.importStore (root / "no-source-store") store)
+  assertThrows "run refuses a held store lock" "lock already held"
+    (Runner.runLocal roots localPlan { opts true with skipSelfAttest := true })
+  IO.FS.removeDir lockDir
   -- Which fields are compared: the per-run fields are not, the verdict, counts, and the
   -- conditions `finalize --final` reads are.
   let otherProv : Provenance := {
@@ -2033,6 +2207,23 @@ private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
     s!"def batchWithoutReuseKey : (String × String) :=\n  (\"{kg}\", \"testdata/other.bnt\")\n"
   assertThrows "drifted independent batch key rejected" "does not read the shared independent batch key"
     (checkIndependentBatchKeyClosure fakeFormal)
+  -- The check takes the executable from the stage's definition, and refuses a shared module that
+  -- the semantic digest leaves out (changing it would not change the stage's key).
+  let surfaceSpec ← match Catalog.fullOnlyStages.find? (·.name == "surface-all") with
+    | some sp => pure sp
+    | none => throw (IO.userError "[self-test] surface-all not in the catalog")
+  assertEq "the surface-all executable comes from the stage definition"
+    ((surfaceAllSuiteBin Catalog.fullOnlyStages).toOption == some Catalog.binFormalSuiteSurfaceAll) true
+  assertThrows "a surface-all stage without its formalSuite executable is refused" "expected one"
+    (IO.ofExcept (surfaceAllSuiteBin [{ surfaceSpec with requiredLeanBins := [] }]))
+  assertThrows "a surface-all stage with two formalSuite executables is refused" "expected one"
+    (IO.ofExcept (surfaceAllSuiteBin [{ surfaceSpec with
+      requiredLeanBins := [Catalog.binFormalSuiteSurfaceAll, Catalog.binFormalSuite] }]))
+  let realFormal := (← resolveRoots).formal
+  let sharedRel := moduleToRelPath independentBatchKeyModule
+  assertThrows "a semantically excluded shared key module is refused" "is excluded from the semantic digests"
+    (checkIndependentBatchKeyClosure realFormal (excluded := fun r => r == sharedRel))
+  assertEq "the shared key module is not semantically excluded" (semanticExcludedRelPath sharedRel) false
 
 /-- The part of `text` following the first occurrence of `needle`, if any. -/
 private def textAfterNeedle (text needle : String) : Option String :=
@@ -2430,6 +2621,15 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
     unchanged "unrelated document edit leaves standard-bundle-retry-real-1 key unchanged"
       (← matSpec retryRealSpec) baseRetryReal)
+  -- The shared independent batch key: an edit of its module changes the surface-all key (the
+  -- module is in the stage's semantic closure and not excluded from it). The bundle inputs are
+  -- left out because these checks run without a bundle.
+  let surfaceAllSpec := { (← findSpec "surface-all") with bundleInputs := [] }
+  clearCache
+  let baseSurfaceAll ← matSpec surfaceAllSpec
+  clearCache
+  let _ ← withMutatedFile (copyDir / "FormalCore" / "Surface" / "IndependentBatch.lean") probe (do
+    changed "independent batch key edit changes surface-all key" (← matSpec surfaceAllSpec) baseSurfaceAll)
   -- Finalize edit: a $PLAN handler stage's key unchanged.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Finalize.lean") probe (do
@@ -2738,8 +2938,9 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
       throw (IO.userError s!"[self-test] spike: kernel peak {pk} below the spiked allocation")
   | none => throw (IO.userError "[self-test] spike: peak RSS missing")
   -- A failed monitor fails closed even though the kernel recorded a peak.
+  -- The command outlives the watcher's first check, which stops it at once.
   let simRes ← FormalCore.Sys.ProcessMonitor.runManaged {
-    cmd := "/bin/echo", args := #["hi"], timeoutSec := some 10,
+    cmd := "/bin/sh", args := #["-c", "sleep 5"], timeoutSec := some 10,
     memoryLimitBytes := some (256 * 1024 * 1024),
     simulateMeasurementFailure := true
   }

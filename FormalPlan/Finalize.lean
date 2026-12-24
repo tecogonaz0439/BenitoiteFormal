@@ -142,18 +142,36 @@ def verifyPlanCompleteness (roots : RepoRoots) (plan : ExecutionPlan) (store : S
 /-- The module that defines `independentBatchKey`, which `surface-all` and this check share. -/
 def independentBatchKeyModule : String := "FormalCore.Surface.IndependentBatch"
 
+/-- The `formalSuite` executable (`$SUITE`) of the `surface-all` stage among `stages`, as the
+    stage's definition names it: the one required Lean executable whose tool is `formalSuite`. The
+    plan derives the stage's task key from this reference. -/
+def surfaceAllSuiteBin (stages : List StageSpec) : Except String LeanBinRef := do
+  let some spec := stages.find? (·.name == "surface-all")
+    | throw "--final plan check failed: no surface-all stage in the catalog"
+  if spec.cmdTemplate != Catalog.binFormalSuite.binaryTemplate then
+    throw s!"--final plan check failed: the surface-all stage runs {spec.cmdTemplate}, not {Catalog.binFormalSuite.binaryTemplate}"
+  match spec.requiredLeanBins.filter (·.toolName == Catalog.binFormalSuite.toolName) with
+  | [bin] => pure bin
+  | bins => throw s!"--final plan check failed: the surface-all stage names {bins.length} {Catalog.binFormalSuite.toolName} executables, expected one"
+
 /-- Reject a formal tree in which the `surface-all` stage's executable does not read the shared
     `independentBatchKey`: the module that defines it must be in the source closure of the stage's
-    semantic root, the closure its task key carries. `formalPlan` does not import `FormalSuite`;
+    semantic root (taken from the stage's definition, `surfaceAllSuiteBin`), the closure its task
+    key carries, and must not be excluded from the semantic digest. `formalPlan` does not import
+    `FormalSuite`;
     with the shared module in both closures, the input the stage treats as the independent batch
     input is the one this tool checks, and changing it changes the stage's task key. -/
-def checkIndependentBatchKeyClosure (formalRoot : System.FilePath) : IO Unit := do
-  let bin := Catalog.binFormalSuiteSurfaceAll
+def checkIndependentBatchKeyClosure (formalRoot : System.FilePath)
+    (stages : List StageSpec := Catalog.fullOnlyStages)
+    (excluded : String → Bool := semanticExcludedRelPath) : IO Unit := do
+  let bin ← IO.ofExcept (surfaceAllSuiteBin stages)
   let rootMods := bin.semanticRootModules.getD bin.rootModules
   let (_, fps) ← leanSourceClosure formalRoot rootMods
   let rel := moduleToRelPath independentBatchKeyModule
   if !(fps.any (·.relPath == rel)) then
     throw (IO.userError s!"--final plan check failed: the surface-all executable ({rootMods}) does not read the shared independent batch key ({rel} is not in its source closure)")
+  if excluded rel then
+    throw (IO.userError s!"--final plan check failed: the shared independent batch key ({rel}) is excluded from the semantic digests, so changing it would not change the surface-all task key")
 
 /-- The strict (`original`) proof entry; every other entry belongs to the batch cycle. -/
 private def originalProofEntry : Json :=
@@ -251,92 +269,103 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
     (sessionId? : Option String := none)
     (bundleOverride? : Option System.FilePath := none) : IO RunManifest := do
   let absStore ← toAbsPath store
-  let absOut ← toAbsPath outDir
-  if isFinal then
-    if plan.profile != "full" then
-      throw (IO.userError s!"finalize --final rejected non-full profile '{plan.profile}'")
-    if plan.tasks.isEmpty then
-      throw (IO.userError "finalize --final rejected empty execution plan")
-    if let some roots := roots? then
-      verifyPlanCompleteness roots plan absStore bundleOverride?
-      checkIndependentBatchKeyClosure roots.formal
-  ensureFreshDir absOut
-  -- Use `plan.semanticDigest` (excludes Provenance, schemaVersion, limits, and physical paths)
-  let planDigest := plan.semanticDigest
-  let (effectiveRefs?, resolvedSessionId) ← match runRefs? with
-    | some rs => pure (some rs, sessionId?.getD "inline-session")
-    | none =>
-      match ← loadRunSession absStore planDigest sessionId? with
-      | some sess => pure (some sess.tasks, sess.sessionId)
-      | none => pure (none, "")
-  if (isFinal || isFresh) && effectiveRefs?.isNone then
-    throw (IO.userError s!"finalize rejected: no per-run session found for planDigest {planDigest}; run 'formalPlan run' first")
-  let mut refs : Array RunTaskRef := Array.mkEmpty plan.tasks.size
-  let mut totals : TaskCounts := {}
-  let refLookup : Std.HashMap String RunTaskRef :=
-    match effectiveRefs? with
-    | some rs => rs.foldl (fun acc r => acc.insert r.id r) {}
-    | none => {}
-  for t in plan.tasks do
-    let expectedDigest := t.taskKey.digest
-    if t.taskDigest != expectedDigest then
-      throw (IO.userError s!"finalize rejected forged taskDigest for '{t.id}': {t.taskDigest} != {expectedDigest}")
-    match ← lookupPassed absStore expectedDigest t.taskKey with
-    | none =>
-      throw (IO.userError s!"finalize failed: missing passing CAS entry for task '{t.id}' (digest {expectedDigest})")
-    | some res =>
-      if res.counts.mismatched > 0 || res.counts.p1Violations > 0 then
-        throw (IO.userError s!"finalize rejected failing counts in task '{t.id}'")
-      if isFinal && (!res.processGroup || !res.memoryMeasured) then
-        throw (IO.userError s!"finalize --final rejected task '{t.id}': process-group isolation or RSS measurement was inactive during execution (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
-      if isFinal && t.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
-        throw (IO.userError s!"finalize --final rejected task '{t.id}': peak RSS is missing for a memory-limited stage")
-      let (wasCached, inThisSession) := match refLookup[t.id]? with
-        | some r => (r.cached, r.status == "passed" && r.taskDigest == expectedDigest)
-        | none => (true, false)
-      -- In `--final`, EVERY non-reusable task (build stages) MUST have run fresh in THIS session
-      let nonReusable := t.neverReuse || Prepare.isNonReusableStageName t.stage
-      if isFinal && nonReusable && (!inThisSession || wasCached) then
-        throw (IO.userError s!"finalize --final rejected non-reusable task '{t.id}' ({t.stage}): must run fresh in this session, not reused from prior run or import")
-      if isFresh && (!inThisSession || wasCached) then
-        throw (IO.userError s!"finalize --fresh rejected task '{t.id}': not executed fresh in this run's session")
-      totals := TaskCounts.add totals res.counts
-      refs := refs.push {
-        id := t.id
-        stage := t.stage
-        taskDigest := expectedDigest
-        cached := wasCached
-        originMachine := res.provenance.machine
-        status := "passed"
-        elapsedMs := res.elapsedMs
-        peakRssBytes := res.peakRssBytes
-        counts := res.counts
-      }
-  let attempts ← loadAllAttempts absStore
-  let attP1 := attempts.foldl (fun acc a => acc + a.p1Violations) 0
-  if isFinal && (totals.mismatched > 0 || totals.p1Violations > 0 || totals.notReached > 0) then
-    throw (IO.userError "finalize --final rejected non-zero mismatches, P1 violations, or unreached tasks")
-  if plan.profile == "full" then
-    verifyFullPlanSurfaceInvariants plan absStore
-  let manifest : RunManifest := {
-    schemaVersion := 5
-    sessionId := resolvedSessionId
-    explicitSession := sessionId?.isSome
-    profile := plan.profile
-    isFinal := isFinal
-    isFresh := isFresh
-    planDigest := planDigest
-    provenance := plan.provenance
-    tasks := refs
-    totals := totals
-    attemptP1Violations := attP1
-    attempts := attempts
-    expectedDiffSha256 := plan.expectedDiffSha256
-  }
-  writePretty (absOut / "execution-plan.json") (toJson plan)
-  writePretty (absOut / "run-manifest.json") (toJson manifest)
-  IO.FS.writeFile (absOut / "results.md") (renderMarkdown manifest)
-  return manifest
+  -- The store's entries are read under its `run-worker.lock`, which every writer holds, so a
+  -- `--fresh` replacement of an entry never happens part way through these reads.
+  withDirLock (absStore / "run-worker.lock") (Json.mkObj [("tool", toJson "finalize")]) do
+    let absOut ← toAbsPath outDir
+    if isFinal then
+      if plan.profile != "full" then
+        throw (IO.userError s!"finalize --final rejected non-full profile '{plan.profile}'")
+      if plan.tasks.isEmpty then
+        throw (IO.userError "finalize --final rejected empty execution plan")
+      if let some roots := roots? then
+        verifyPlanCompleteness roots plan absStore bundleOverride?
+        checkIndependentBatchKeyClosure roots.formal
+    ensureFreshDir absOut
+    -- Use `plan.semanticDigest` (excludes Provenance, schemaVersion, limits, and physical paths)
+    let planDigest := plan.semanticDigest
+    let (effectiveRefs?, resolvedSessionId) ← match runRefs? with
+      | some rs => pure (some rs, sessionId?.getD "inline-session")
+      | none =>
+        match ← loadRunSession absStore planDigest sessionId? with
+        | some sess => pure (some sess.tasks, sess.sessionId)
+        | none => pure (none, "")
+    if (isFinal || isFresh) && effectiveRefs?.isNone then
+      throw (IO.userError s!"finalize rejected: no per-run session found for planDigest {planDigest}; run 'formalPlan run' first")
+    let mut refs : Array RunTaskRef := Array.mkEmpty plan.tasks.size
+    let mut totals : TaskCounts := {}
+    let refLookup : Std.HashMap String RunTaskRef :=
+      match effectiveRefs? with
+      | some rs => rs.foldl (fun acc r => acc.insert r.id r) {}
+      | none => {}
+    for t in plan.tasks do
+      let expectedDigest := t.taskKey.digest
+      if t.taskDigest != expectedDigest then
+        throw (IO.userError s!"finalize rejected forged taskDigest for '{t.id}': {t.taskDigest} != {expectedDigest}")
+      match ← lookupPassed absStore expectedDigest t.taskKey with
+      | none =>
+        throw (IO.userError s!"finalize failed: missing passing CAS entry for task '{t.id}' (digest {expectedDigest})")
+      | some res =>
+        if res.counts.mismatched > 0 || res.counts.p1Violations > 0 then
+          throw (IO.userError s!"finalize rejected failing counts in task '{t.id}'")
+        if isFinal && (!res.processGroup || !res.memoryMeasured) then
+          throw (IO.userError s!"finalize --final rejected task '{t.id}': process-group isolation or RSS measurement was inactive during execution (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
+        if isFinal && t.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
+          throw (IO.userError s!"finalize --final rejected task '{t.id}': peak RSS is missing for a memory-limited stage")
+        let (wasCached, inThisSession) := match refLookup[t.id]? with
+          | some r => (r.cached, r.status == "passed" && r.taskDigest == expectedDigest)
+          | none => (true, false)
+        -- `--final` refuses a task its session records as not passed with the planned digest (a
+        -- `--fresh` execution that failed, for example, leaves the earlier passing entry in the
+        -- store): the manifest would record it as passed, and `verify` compares the manifest with
+        -- the session.
+        if isFinal then
+          if let some r := refLookup[t.id]? then
+            if r.status != "passed" || r.taskDigest != expectedDigest then
+              throw (IO.userError s!"finalize --final rejected task '{t.id}': session '{resolvedSessionId}' records it as {r.status} with digest {r.taskDigest}, not passed with {expectedDigest}")
+        -- In `--final`, EVERY non-reusable task (build stages) MUST have run fresh in THIS session
+        let nonReusable := t.neverReuse || Prepare.isNonReusableStageName t.stage
+        if isFinal && nonReusable && (!inThisSession || wasCached) then
+          throw (IO.userError s!"finalize --final rejected non-reusable task '{t.id}' ({t.stage}): must run fresh in this session, not reused from prior run or import")
+        if isFresh && (!inThisSession || wasCached) then
+          throw (IO.userError s!"finalize --fresh rejected task '{t.id}': not executed fresh in this run's session")
+        totals := TaskCounts.add totals res.counts
+        refs := refs.push {
+          id := t.id
+          stage := t.stage
+          taskDigest := expectedDigest
+          cached := wasCached
+          originMachine := res.provenance.machine
+          status := "passed"
+          elapsedMs := res.elapsedMs
+          peakRssBytes := res.peakRssBytes
+          counts := res.counts
+        }
+    let attempts ← loadAllAttempts absStore
+    let attP1 := attempts.foldl (fun acc a => acc + a.p1Violations) 0
+    if isFinal && (totals.mismatched > 0 || totals.p1Violations > 0 || totals.notReached > 0) then
+      throw (IO.userError "finalize --final rejected non-zero mismatches, P1 violations, or unreached tasks")
+    if plan.profile == "full" then
+      verifyFullPlanSurfaceInvariants plan absStore
+    let manifest : RunManifest := {
+      schemaVersion := 5
+      sessionId := resolvedSessionId
+      explicitSession := sessionId?.isSome
+      profile := plan.profile
+      isFinal := isFinal
+      isFresh := isFresh
+      planDigest := planDigest
+      provenance := plan.provenance
+      tasks := refs
+      totals := totals
+      attemptP1Violations := attP1
+      attempts := attempts
+      expectedDiffSha256 := plan.expectedDiffSha256
+    }
+    writePretty (absOut / "execution-plan.json") (toJson plan)
+    writePretty (absOut / "run-manifest.json") (toJson manifest)
+    IO.FS.writeFile (absOut / "results.md") (renderMarkdown manifest)
+    return manifest
 
 /--
 Independent constant-memory streaming verification of a finalized run directory against `store`.
@@ -352,98 +381,100 @@ def verifyRun (planPath : System.FilePath) (runDir : System.FilePath) (store : S
   let absPlan ← toAbsPath planPath
   let absRun ← toAbsPath runDir
   let absStore ← toAbsPath store
-  let plan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict absPlan))
-  let savedPlan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict (absRun / "execution-plan.json")))
-  if plan.semanticDigest != savedPlan.semanticDigest then
-    throw (IO.userError "verify failed: execution-plan.json semantic digest differs from supplied --plan")
-  let manifest : RunManifest ← IO.ofExcept (fromJson? (← readFileStrict (absRun / "run-manifest.json")))
-  if manifest.planDigest != plan.semanticDigest then
-    throw (IO.userError "verify failed: run-manifest semantic planDigest mismatch")
-  if let some roots := roots? then
-    if let some expProc := plan.processorSourceDigest then
-      let (curProc, _) ← rustWorkspaceClosure roots.processor
-      if curProc != expProc then
-        throw (IO.userError s!"verify failed: processorSourceDigest mismatch (plan={expProc}, current={curProc})")
-      if let some expBm := plan.bundleManifestDigest then
-        let effectiveBundle : System.FilePath ← match bundleOverride? with
-          | some p => toAbsPath p
-          | none =>
-            if plan.bundleDir.isEmpty then
-              throw (IO.userError "verify failed: plan carries bundleManifestDigest but bundleDir is empty (pass --bundle <dir>)")
-            toAbsPath (System.FilePath.mk plan.bundleDir)
-        let (_, curBm) ← Prepare.verifyBundleManifest effectiveBundle expProc none
-        if curBm != expBm then
-          throw (IO.userError s!"verify failed: bundleManifestDigest mismatch (plan={expBm}, current={curBm})")
-  if requireFinal then
-    if !manifest.isFinal then
-      throw (IO.userError "verify --final failed: run-manifest is not marked isFinal=true")
-    if plan.profile != "full" || manifest.profile != "full" then
-      throw (IO.userError s!"verify --final failed: expected profile='full', got plan='{plan.profile}' manifest='{manifest.profile}'")
+  -- As in `finalizeRun`, under the store's `run-worker.lock`.
+  withDirLock (absStore / "run-worker.lock") (Json.mkObj [("tool", toJson "verify")]) do
+    let plan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict absPlan))
+    let savedPlan : ExecutionPlan ← IO.ofExcept (fromJson? (← readFileStrict (absRun / "execution-plan.json")))
+    if plan.semanticDigest != savedPlan.semanticDigest then
+      throw (IO.userError "verify failed: execution-plan.json semantic digest differs from supplied --plan")
+    let manifest : RunManifest ← IO.ofExcept (fromJson? (← readFileStrict (absRun / "run-manifest.json")))
+    if manifest.planDigest != plan.semanticDigest then
+      throw (IO.userError "verify failed: run-manifest semantic planDigest mismatch")
     if let some roots := roots? then
-      verifyPlanCompleteness roots plan absStore bundleOverride?
-      checkIndependentBatchKeyClosure roots.formal
-  if requireFresh && (manifest.tasks.any (·.cached)) then
-    throw (IO.userError "verify --fresh failed: run-manifest contains cached tasks")
-  -- Cross-check manifest against the recorded session file in `store` (never trust `manifest.cached` alone)
-  let sessionLookup? : Option (Std.HashMap String RunTaskRef) ←
-    if manifest.sessionId.isEmpty || manifest.sessionId == "inline-session" then
-      if requireFinal || requireFresh then
-        throw (IO.userError s!"verify failed: missing concrete sessionId in run-manifest.json ('{manifest.sessionId}')")
-      else
-        pure none
-    else
-      match ← loadRunSession absStore plan.semanticDigest (some manifest.sessionId) with
-      | some sess =>
-        pure (some (sess.tasks.foldl (fun acc r => acc.insert r.id r) {}))
-      | none =>
+      if let some expProc := plan.processorSourceDigest then
+        let (curProc, _) ← rustWorkspaceClosure roots.processor
+        if curProc != expProc then
+          throw (IO.userError s!"verify failed: processorSourceDigest mismatch (plan={expProc}, current={curProc})")
+        if let some expBm := plan.bundleManifestDigest then
+          let effectiveBundle : System.FilePath ← match bundleOverride? with
+            | some p => toAbsPath p
+            | none =>
+              if plan.bundleDir.isEmpty then
+                throw (IO.userError "verify failed: plan carries bundleManifestDigest but bundleDir is empty (pass --bundle <dir>)")
+              toAbsPath (System.FilePath.mk plan.bundleDir)
+          let (_, curBm) ← Prepare.verifyBundleManifest effectiveBundle expProc none
+          if curBm != expBm then
+            throw (IO.userError s!"verify failed: bundleManifestDigest mismatch (plan={expBm}, current={curBm})")
+    if requireFinal then
+      if !manifest.isFinal then
+        throw (IO.userError "verify --final failed: run-manifest is not marked isFinal=true")
+      if plan.profile != "full" || manifest.profile != "full" then
+        throw (IO.userError s!"verify --final failed: expected profile='full', got plan='{plan.profile}' manifest='{manifest.profile}'")
+      if let some roots := roots? then
+        verifyPlanCompleteness roots plan absStore bundleOverride?
+        checkIndependentBatchKeyClosure roots.formal
+    if requireFresh && (manifest.tasks.any (·.cached)) then
+      throw (IO.userError "verify --fresh failed: run-manifest contains cached tasks")
+    -- Cross-check manifest against the recorded session file in `store` (never trust `manifest.cached` alone)
+    let sessionLookup? : Option (Std.HashMap String RunTaskRef) ←
+      if manifest.sessionId.isEmpty || manifest.sessionId == "inline-session" then
         if requireFinal || requireFresh then
-          throw (IO.userError s!"verify failed: recorded session '{manifest.sessionId}' not found in store for planDigest {plan.semanticDigest}")
+          throw (IO.userError s!"verify failed: missing concrete sessionId in run-manifest.json ('{manifest.sessionId}')")
         else
           pure none
-  if manifest.tasks.size != plan.tasks.size then
-    throw (IO.userError s!"verify failed: task count mismatch ({manifest.tasks.size} vs {plan.tasks.size})")
-  let mut recomputed : TaskCounts := {}
-  for idx in [:plan.tasks.size] do
-    let pt := plan.tasks[idx]!
-    let mt := manifest.tasks[idx]!
-    if pt.id != mt.id || pt.stage != mt.stage then
-      throw (IO.userError s!"verify failed: task ordering mismatch at {idx}: {mt.id} vs {pt.id}")
-    let nonReusable := pt.neverReuse || Prepare.isNonReusableStageName pt.stage
-    if requireFinal && nonReusable && mt.cached then
-      throw (IO.userError s!"verify --final failed: non-reusable task '{pt.id}' ({pt.stage}) was cached instead of executed fresh")
-    let expectedDigest := pt.taskKey.digest
-    if pt.taskDigest != expectedDigest || mt.taskDigest != expectedDigest then
-      throw (IO.userError s!"verify failed: TaskKey digest mismatch for {pt.id}")
-    if let some sessMap := sessionLookup? then
-      match sessMap[pt.id]? with
-      | some sr =>
-        if sr.status != mt.status || sr.cached != mt.cached || sr.taskDigest != expectedDigest then
-          throw (IO.userError s!"verify failed: run-manifest task '{pt.id}' disagrees with session '{manifest.sessionId}' (manifest status={mt.status}/cached={mt.cached}, session status={sr.status}/cached={sr.cached})")
-        if (requireFinal && nonReusable) && (sr.cached || sr.status != "passed") then
-          throw (IO.userError s!"verify --final failed: non-reusable task '{pt.id}' was not executed fresh in session '{manifest.sessionId}'")
-        if requireFresh && (sr.cached || sr.status != "passed") then
-          throw (IO.userError s!"verify --fresh failed: task '{pt.id}' was cached or not passed in session '{manifest.sessionId}'")
+      else
+        match ← loadRunSession absStore plan.semanticDigest (some manifest.sessionId) with
+        | some sess =>
+          pure (some (sess.tasks.foldl (fun acc r => acc.insert r.id r) {}))
+        | none =>
+          if requireFinal || requireFresh then
+            throw (IO.userError s!"verify failed: recorded session '{manifest.sessionId}' not found in store for planDigest {plan.semanticDigest}")
+          else
+            pure none
+    if manifest.tasks.size != plan.tasks.size then
+      throw (IO.userError s!"verify failed: task count mismatch ({manifest.tasks.size} vs {plan.tasks.size})")
+    let mut recomputed : TaskCounts := {}
+    for idx in [:plan.tasks.size] do
+      let pt := plan.tasks[idx]!
+      let mt := manifest.tasks[idx]!
+      if pt.id != mt.id || pt.stage != mt.stage then
+        throw (IO.userError s!"verify failed: task ordering mismatch at {idx}: {mt.id} vs {pt.id}")
+      let nonReusable := pt.neverReuse || Prepare.isNonReusableStageName pt.stage
+      if requireFinal && nonReusable && mt.cached then
+        throw (IO.userError s!"verify --final failed: non-reusable task '{pt.id}' ({pt.stage}) was cached instead of executed fresh")
+      let expectedDigest := pt.taskKey.digest
+      if pt.taskDigest != expectedDigest || mt.taskDigest != expectedDigest then
+        throw (IO.userError s!"verify failed: TaskKey digest mismatch for {pt.id}")
+      if let some sessMap := sessionLookup? then
+        match sessMap[pt.id]? with
+        | some sr =>
+          if sr.status != mt.status || sr.cached != mt.cached || sr.taskDigest != expectedDigest then
+            throw (IO.userError s!"verify failed: run-manifest task '{pt.id}' disagrees with session '{manifest.sessionId}' (manifest status={mt.status}/cached={mt.cached}, session status={sr.status}/cached={sr.cached})")
+          if (requireFinal && nonReusable) && (sr.cached || sr.status != "passed") then
+            throw (IO.userError s!"verify --final failed: non-reusable task '{pt.id}' was not executed fresh in session '{manifest.sessionId}'")
+          if requireFresh && (sr.cached || sr.status != "passed") then
+            throw (IO.userError s!"verify --fresh failed: task '{pt.id}' was cached or not passed in session '{manifest.sessionId}'")
+        | none =>
+          if (requireFinal && nonReusable) || requireFresh then
+            throw (IO.userError s!"verify failed: task '{pt.id}' is absent from session '{manifest.sessionId}'")
+      match ← lookupPassed absStore expectedDigest pt.taskKey with
       | none =>
-        if (requireFinal && nonReusable) || requireFresh then
-          throw (IO.userError s!"verify failed: task '{pt.id}' is absent from session '{manifest.sessionId}'")
-    match ← lookupPassed absStore expectedDigest pt.taskKey with
-    | none =>
-      throw (IO.userError s!"verify failed: CAS entry missing or failed for {pt.id} ({expectedDigest})")
-    | some res =>
-      if requireFinal && (!res.processGroup || !res.memoryMeasured) then
-        throw (IO.userError s!"verify --final failed: task '{pt.id}' ran without verified process-group isolation or RSS measurement (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
-      if requireFinal && pt.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
-        throw (IO.userError s!"verify --final failed: task '{pt.id}' has no peak RSS although it is memory-limited")
-      if res.counts != mt.counts then
-        throw (IO.userError s!"verify failed: counts mismatch for {pt.id}")
-      recomputed := TaskCounts.add recomputed res.counts
-  if recomputed != manifest.totals then
-    throw (IO.userError "verify failed: aggregate totals mismatch")
-  if requireFinal && (recomputed.mismatched > 0 || recomputed.p1Violations > 0 || recomputed.notReached > 0) then
-    throw (IO.userError "verify --final failed: non-zero errors in totals")
-  if plan.profile == "full" then
-    verifyFullPlanSurfaceInvariants plan absStore
-  return manifest
+        throw (IO.userError s!"verify failed: CAS entry missing or failed for {pt.id} ({expectedDigest})")
+      | some res =>
+        if requireFinal && (!res.processGroup || !res.memoryMeasured) then
+          throw (IO.userError s!"verify --final failed: task '{pt.id}' ran without verified process-group isolation or RSS measurement (processGroup={res.processGroup}, memoryMeasured={res.memoryMeasured})")
+        if requireFinal && pt.memoryLimitBytes.isSome && res.peakRssBytes.isNone then
+          throw (IO.userError s!"verify --final failed: task '{pt.id}' has no peak RSS although it is memory-limited")
+        if res.counts != mt.counts then
+          throw (IO.userError s!"verify failed: counts mismatch for {pt.id}")
+        recomputed := TaskCounts.add recomputed res.counts
+    if recomputed != manifest.totals then
+      throw (IO.userError "verify failed: aggregate totals mismatch")
+    if requireFinal && (recomputed.mismatched > 0 || recomputed.p1Violations > 0 || recomputed.notReached > 0) then
+      throw (IO.userError "verify --final failed: non-zero errors in totals")
+    if plan.profile == "full" then
+      verifyFullPlanSurfaceInvariants plan absStore
+    return manifest
 
 structure RunCompareSummary where
   schemaVersion : Nat := 3

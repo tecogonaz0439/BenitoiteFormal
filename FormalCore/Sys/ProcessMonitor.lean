@@ -160,6 +160,10 @@ private def runMonitored (spec : CmdSpec) (sampleIntervalMs : Option Nat)
       let sleepMs : Nat := if tick < 10 then 5 else if tick < 20 then 50 else 150
       return .continue sleepMs
   let res ← runWithWatch spec hook killProcessTree
+  -- The simulated failure must not depend on whether the watcher reached its first check before
+  -- a short command exited (then the hook never ran): it is recorded after the run as well.
+  if spec.simulateMeasurementFailure && (← measErrRef.get).isNone then
+    measErrRef.set (some "simulated process-tree RSS measurement failure (self-test hook)")
   let sampledPeak ← peakRef.get
   let sampledMeasured ← rootSeenRef.get
   let sampleAttempted ← sampleAttemptedRef.get

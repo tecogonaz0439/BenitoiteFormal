@@ -232,9 +232,10 @@ from the store). Empty when they agree.
 
 Not compared, because they differ from run to run of the same key: the elapsed time, the peak
 RSS, the memory limit (from `limits.json`, outside the key), the audit provenance (commits,
-machine, OS, architecture, toolchain versions, time), and the artifacts (stage reports carry
-elapsed-time fields and store paths, and the logs carry timings and progress lines). The task
-key and digest are compared by `lookupPassed`.
+machine, OS, architecture, toolchain versions, time), and the artifacts as bytes (stage reports
+carry elapsed-time fields and store paths, and the logs carry timings and progress lines). The
+task key and digest are compared by `lookupPassed`; the verdict fields of a stage's own report
+are compared by `reportVerdictDiffs`.
 -/
 def reproducedFieldDiffs (stored new : TaskResult) : Array String := Id.run do
   let mut d : Array String := #[]
@@ -258,58 +259,173 @@ def reproducedFieldDiffs (stored new : TaskResult) : Array String := Id.run do
     d := d.push s!"memoryMeasured {stored.memoryMeasured} -> {new.memoryMeasured}"
   return d
 
+/-- The report fields of `surface-all` that a re-execution must reproduce. The stage keeps its
+    verdict and counts in `surface-report.json`, not in a counts file, so its `counts` are empty.
+    These fields hold no time, path, or file reference: the verdict (`passed`, `gateError`), the
+    numbers of inputs and rows, the batch, comparison, and production counts, and each row's key
+    and comparison. Left out are the per-input outcomes, the proof runs, and the rest of each row,
+    which carry elapsed-time fields and the sizes and hashes of the files they reference. -/
+def surfaceReportVerdictFields : List String :=
+  ["passed", "gateError", "inputCount", "rowCount", "counts", "comparisonCounts", "productionCounts"]
+
+/-- The reproduced part of a stage's own report under `artDir` (`surfaceReportVerdictFields` and
+    the rows' key and comparison, for `surface-all`), as field name and value; `none` for a stage
+    whose verdict is all in the result. A missing or unreadable report is one field that says so,
+    so it differs from a readable report. -/
+def reportVerdict? (stage : String) (artDir : System.FilePath) : IO (Option (Array (String × Json))) := do
+  if stage != "surface-all" then return none
+  let p := artDir / "surface-report.json"
+  if !(← p.pathExists) then return some #[("surface-report.json", Json.str "missing")]
+  match ← (readFileStrict p).toBaseIO with
+  | .error e => return some #[("surface-report.json", Json.str s!"unreadable: {e}")]
+  | .ok doc =>
+    let pick (j : Json) (k : String) : Json := (j.getObjVal? k).toOption.getD Json.null
+    let rows : Json := match doc.getObjVal? "rows" with
+      | .ok (.arr xs) => Json.arr (xs.map fun r =>
+          Json.mkObj [("key", pick r "key"), ("comparison", pick r "comparison")])
+      | _ => Json.null
+    return some ((surfaceReportVerdictFields.toArray.map fun k => (k, pick doc k)).push ("rows", rows))
+
+/-- The differences between the reproduced report fields (`reportVerdict?`) of the stored
+    artifacts and of a new execution's artifacts. Empty when they agree or the stage has none. -/
+def reportVerdictDiffs (stage : String) (storedArtDir newArtDir : System.FilePath) : IO (Array String) := do
+  match ← reportVerdict? stage storedArtDir, ← reportVerdict? stage newArtDir with
+  | some a, some b =>
+    let mut d : Array String := #[]
+    for (k, va) in a do
+      let vb := (b.find? (·.1 == k)).map (·.2) |>.getD Json.null
+      if canonical va != canonical vb then
+        if k == "rows" then
+          let n (v : Json) : Nat := match v with | .arr xs => xs.size | _ => 0
+          d := d.push s!"surface-report.json rows differ ({n va} -> {n vb} rows)"
+        else
+          d := d.push s!"surface-report.json {k} {canonical va} -> {canonical vb}"
+    return d
+  | _, _ => return #[]
+
 /--
-Compare a new passing result with the passing entry already stored under its task key, if any.
-Returns the error text when the entry exists and the result differs from it in a reproduced field
-(`reproducedFieldDiffs`); `none` when there is no passing entry or they agree. A corrupted entry
-throws, as in `lookupPassed`.
+The passing entry stored under `res`'s task digest and key. `none` when nothing is at the entry
+directory. An entry directory that exists but holds no verified passing result of that key
+(a `result.json` that is missing, unreadable, or not `passed`, a different key, or tampered
+artifacts) is a broken entry and throws: it is never taken for absence, so a store write never
+passes over it.
 -/
-def storedResultConflict? (store : System.FilePath) (res : TaskResult) : IO (Option String) := do
+def existingPassedEntry? (store : System.FilePath) (res : TaskResult) : IO (Option TaskResult) := do
+  let finalDir := taskDir store res.taskDigest
+  if !(← entryExists finalDir) then return none
   match ← lookupPassed store res.taskDigest res.taskKey with
-  | none => return none
-  | some stored =>
-    let diffs := reproducedFieldDiffs stored res
-    if diffs.isEmpty then return none
-    return some s!"fresh result of task {res.taskDigest} ({res.stage}) differs from the stored passing entry with the same task key: {String.intercalate "; " diffs.toList}"
+  | some stored => return some stored
+  | none =>
+    throw (IO.userError s!"CAS entry {res.taskDigest} is broken: {finalDir} exists but holds no passing result.json; discard it with 'formalPlan cas-invalidate --store {store} --digest {res.taskDigest}'")
+
+/-- The differences of a new result (artifacts under `newArtDir`) from the stored passing entry
+    `stored` of the same key: `reproducedFieldDiffs` and `reportVerdictDiffs`, as one error text,
+    or `none` when they agree. -/
+def resultConflict? (store : System.FilePath) (stored res : TaskResult) (newArtDir : System.FilePath) :
+    IO (Option String) := do
+  let diffs := reproducedFieldDiffs stored res ++
+    (← reportVerdictDiffs res.stage (taskArtifactsDir store res.taskDigest) newArtDir)
+  if diffs.isEmpty then return none
+  return some s!"fresh result of task {res.taskDigest} ({res.stage}) differs from the stored passing entry with the same task key: {String.intercalate "; " diffs.toList}"
 
 /--
-Atomically publish a passing `TaskResult` and its artifacts directory into CAS.
+Compare a new passing result (artifacts under `newArtDir`) with the passing entry already stored
+under its task key, if any. Returns the error text when the entry exists and the result differs
+from it (`resultConflict?`); `none` when there is no entry or they agree. A broken entry throws
+(`existingPassedEntry?`).
+-/
+def storedResultConflict? (store : System.FilePath) (res : TaskResult) (newArtDir : System.FilePath) :
+    IO (Option String) := do
+  match ← existingPassedEntry? store res with
+  | none => return none
+  | some stored => resultConflict? store stored res newArtDir
 
-An entry already stored under the task key is kept, not replaced: its integrity is verified,
-and, when `requireSame` is set (a `run --fresh` execution), the new result must also agree with
-it in the reproduced fields (`reproducedFieldDiffs`), or this throws. The stored artifacts and
-provenance stay those of the run that first stored the key.
+/-- Throw `e` after removing `dir`; a failed removal is added to the error. -/
+private def throwAfterRemoving {α : Type} (dir : System.FilePath) (e : IO.Error) : IO α := do
+  match ← removeTreeProblem dir with
+  | none => throw e
+  | some m => throw (IO.userError s!"{e}\n(cleanup also failed: {m})")
+
+/-- Build a complete entry for `res` (its `result.json` and a copy of `stagingArtDir` as
+    `artifacts/`) in a new directory under `<store>/tmp`, and return it. A failure part way
+    removes the directory before the error is passed on. -/
+private def stageEntry (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath) :
+    IO System.FilePath := do
+  let nonce ← IO.monoNanosNow
+  let tmpDir := store / "tmp" / s!"stage-{res.taskDigest}-{nonce}"
+  try
+    IO.FS.createDirAll (tmpDir / "artifacts")
+    if (← stagingArtDir.pathExists) then
+      mirrorTree stagingArtDir (tmpDir / "artifacts")
+    writePretty (tmpDir / "result.json") (toJson res)
+    return tmpDir
+  catch e =>
+    throwAfterRemoving tmpDir e
+
+/--
+Replace the entry directory `finalDir` by the complete entry `stagedDir`, by two renames on the
+same file system: `finalDir` to `backupDir`, then `stagedDir` to `finalDir`. When the second
+fails, `backupDir` is renamed back to `finalDir` and `stagedDir` is removed; after success
+`backupDir` is removed. At every point `finalDir` is the previous generation, the new one, or
+absent, never a mixture of the two, and the previous generation is never removed before the new
+one is in place. (`rename` does not move a directory onto a non-empty one, nor into it.)
+-/
+def replaceEntryDir (finalDir stagedDir backupDir : System.FilePath) : IO Unit := do
+  try
+    IO.FS.rename finalDir backupDir
+  catch e =>
+    throwAfterRemoving stagedDir (IO.userError s!"failed to move the stored entry {finalDir} aside to {backupDir}: {e}")
+  try
+    IO.FS.rename stagedDir finalDir
+  catch e =>
+    try
+      IO.FS.rename backupDir finalDir
+    catch e2 =>
+      throw (IO.userError s!"failed to put the new entry at {finalDir}: {e}; restoring the previous entry from {backupDir} also failed: {e2} (the new entry is left at {stagedDir})")
+    throwAfterRemoving stagedDir (IO.userError s!"failed to put the new entry at {finalDir}: {e} (the previous entry was restored)")
+  if let some m ← removeTreeProblem backupDir then
+    throw (IO.userError s!"replaced the entry at {finalDir}, but removing the previous generation failed: {m}")
+
+/--
+Publish a passing `TaskResult` and its artifacts directory into CAS. The caller holds the
+store's `run-worker.lock` (`run`, `import`).
+
+Without an entry under the task key, the complete entry is built under `<store>/tmp` and renamed
+into place. An entry already stored under the key must be a verified passing entry; a broken
+one throws (`existingPassedEntry?`). Without `requireSame` it is kept. With `requireSame` (a
+`run --fresh` execution) the new result must agree with it (`resultConflict?`), or this throws
+and leaves it as it was; when it agrees, the entry is replaced by the new result and artifacts
+(`replaceEntryDir`), so `finalize` and `verify` read those of the latest execution.
 -/
 def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath)
     (requireSame : Bool := false) : IO Unit := do
   let finalDir := taskDir store res.taskDigest
-  let checkExisting : IO Unit := do
+  let checkStored (stored : TaskResult) : IO Unit := do
     if requireSame then
-      if let some e ← storedResultConflict? store res then
+      if let some e ← resultConflict? store stored res stagingArtDir then
         throw (IO.userError e)
-    else
-      let _ ← lookupPassed store res.taskDigest res.taskKey
-  if (← (finalDir / "result.json").pathExists) then
-    checkExisting
-    return
-  let nonce ← IO.monoNanosNow
-  let tmpDir := store / "tmp" / s!"stage-{res.taskDigest}-{nonce}"
-  IO.FS.createDirAll tmpDir
-  let artDst := tmpDir / "artifacts"
-  IO.FS.createDirAll artDst
-  if (← stagingArtDir.pathExists) then
-    mirrorTree stagingArtDir artDst
-  writePretty (tmpDir / "result.json") (toJson res)
-  IO.FS.createDirAll (store / "tasks")
-  -- Atomic directory rename into CAS
-  let mv ← IO.Process.output { cmd := "mv", args := #[tmpDir.toString, finalDir.toString] }
-  if mv.exitCode != 0 then
-    -- Another worker may have published the exact same taskDigest concurrently
-    if (← (finalDir / "result.json").pathExists) then
-      let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpDir.toString] }
-      checkExisting
-    else
-      throw (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {mv.stderr}")
+  match ← existingPassedEntry? store res with
+  | some stored =>
+    checkStored stored
+    if !requireSame then return
+    let tmpDir ← stageEntry store res stagingArtDir
+    let backupDir := store / "tmp" / s!"replaced-{res.taskDigest}-{← IO.monoNanosNow}"
+    replaceEntryDir finalDir tmpDir backupDir
+  | none =>
+    IO.FS.createDirAll (store / "tasks")
+    let tmpDir ← stageEntry store res stagingArtDir
+    try
+      IO.FS.rename tmpDir finalDir
+    catch e =>
+      -- Another writer may have published the same task digest at the same time: its entry is
+      -- verified (and, with `requireSame`, compared) and kept; this one is discarded.
+      if !(← entryExists finalDir) then
+        throwAfterRemoving tmpDir (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {e}")
+      if let some m ← removeTreeProblem tmpDir then
+        throw (IO.userError s!"CAS entry {res.taskDigest} was published concurrently, and removing the staged copy failed: {m}")
+      match ← existingPassedEntry? store res with
+      | some stored => checkStored stored
+      | none => throw (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {e}")
 
 /-- A CAS entry directory name is the task digest: exactly 64 lowercase hex digits. -/
 def isValidCasDigest (d : String) : Bool :=
