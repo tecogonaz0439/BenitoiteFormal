@@ -1,6 +1,7 @@
 import Benitoite.Exchange.ReflectInputs
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Release.Refinement.Surface.ReflectResolved
+import Benitoite.Release.Refinement.Surface.ReflectDefsSafe
 
 /-! # 正規名の準備の入力での、一つの `@reflect` の関数の本体の写しの安全
 
@@ -10,7 +11,10 @@ import Benitoite.Release.Refinement.Surface.ReflectResolved
 `_safe_any`）。範囲の引数と節が無いことを仮定に置く定理は、その系である。本体の再検査の入力と写しの環境の対応は
 `prepareCanonical_reflectInputs` から、定義の支持は `prepareCanonical_support` から得る。準備が恒等なことの代わりに、
 準備の後も定義が同じことを前提に置く形は、名前に `_prepared` を含む定理である。準備が恒等なことも、準備の後も定義が同じ
-ことも前提に置かない形（準備で本体が変わる関数も覆う）は、名前に `_resolved` を含む定理であり、ほかの形はその系である。 -/
+ことも前提に置かない形（準備で本体が変わる関数も覆う）は、名前に `_resolved` を含む定理であり、ほかの形はその系である。
+
+定義の表の全ての行の型変数の位置の条件（`LogicDef.RowTypeArgsSafe`）は、正規名の準備と実入口の成功だけから得る
+（`prepareCanonical_reflectDefs_safe`・`checkCanonical_reflectDefs_safe`）。 -/
 
 namespace Benitoite.Exchange.CheckInput
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface
@@ -150,5 +154,37 @@ theorem prepareCanonical_reflectBodyOut?_safe_prepared_any {input : Input} {b : 
       ∀ out, pr.materials.program.reflectBodyOut? pr.input.formation U f d g = some out →
         out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot :=
   (fun _ => prepareCanonical_reflectBodyOut?_safe_resolved_any h hentry hf hc hi hd hq) hp
+
+
+/-- 正規名の入口の定義の表の行（閉じた経路と開いた経路の両方。準備で本体が変わってもよい）: 正規名の準備と、準備した
+入力での実入口 `CheckAccept.checkProgramAccepted` が成功すれば、実入口の定義の表の全ての行は
+`LogicDef.RowTypeArgsSafe` を満たす。定義の支持、形成の入力の健全性、写しの環境と型付けの入力の対応は、正規名の準備から
+得る。 -/
+theorem prepareCanonical_reflectDefs_safe {input : Input} {b : BuiltinInput} {s : StdlibInput}
+    {operators : List OperatorEntry} {pr : Prepared}
+    (h : prepareCanonical input b s operators = .ok pr)
+    (hacc : CheckAccept.checkProgramAccepted pr.input pr.accept pr.materials.program = .ok ()) :
+    ∀ f r, (f, r) ∈ pr.materials.program.reflectDefs pr.input → r.RowTypeArgsSafe := by
+  have hc := (CheckAccept.checkProgramAccepted_ok hacc).1
+  have hentry := CheckAccept.checkProgramAccepted_reflect_entry hacc
+  have hq := (prepareCanonical_entry h).2.formation
+  intro f r hm
+  refine ⟨Program.declTypeArgsSafe_of_tableOk (CheckAccept.checkProgramAccepted_reflect_table hacc) f r hm, ?_⟩
+  refine Program.reflectDefs_body_safe_of_bodies ?_ f r hm
+  intro f d g hf hd hg out hout
+  obtain ⟨i, hi⟩ := Program.idxOf?_of_reflectGuideFor? hg
+  obtain ⟨g', hg', hsafe⟩ := prepareCanonical_reflectBodyOut?_safe_resolved_any (U := .ofInput pr.input) h hentry hf hc
+    hi hd hq
+  rw [hg] at hg'
+  cases hg'
+  exact hsafe out hout
+
+/-- 正規名の入口の検査（`checkCanonical`）の成功の系: 実入口の定義の表の全ての行は `LogicDef.RowTypeArgsSafe` を
+満たす。 -/
+theorem checkCanonical_reflectDefs_safe {input : Input} {b : BuiltinInput} {s : StdlibInput}
+    {operators : List OperatorEntry} {entry}
+    (h : checkCanonical input b s operators = .ok entry) :
+    ∀ f r, (f, r) ∈ entry.val.materials.program.reflectDefs entry.val.input → r.RowTypeArgsSafe :=
+  prepareCanonical_reflectDefs_safe (checkCanonical_prepared h) entry.property.1
 
 end Benitoite.Exchange.CheckInput

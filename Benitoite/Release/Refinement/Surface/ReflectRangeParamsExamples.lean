@@ -6,6 +6,7 @@ import Benitoite.Release.Refinement.Surface.ReflectEraseRangesRows
 import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Release.Refinement.Surface.ReflectResolved
+import Benitoite.Release.Refinement.Surface.ReflectDefsSafe
 
 /-! # 範囲の引数を持つ `@reflect` の関数の例
 
@@ -1875,6 +1876,70 @@ example : ∀ f r, (f, r) ∈ projSource.reflectDefs projInput → ∃ (d : Def)
 
 -- 上の結論は空でない（表に行がある）。
 #guard reflect_entry% "proj rows" ((projSource.reflectDefs projInput).map Prod.fst == ["labelOk", "labelOk2"])
+
+
+/-! ### 定義の表の行の型変数の位置の条件
+
+実入口の定義の表の全ての行が型変数の位置の条件（`LogicDef.RowTypeArgsSafe`・`LogicDef.BodyTypeArgsSafe`）を満たすことを
+述べる定理（`CheckAccept.checkProgramAccepted_reflectDefs_safe`・`Program.reflectDefs_body_safe_of_entry`）を、自由な前提の
+変数なしで、準備で `digits` の本体が変わる入力、record の欄を対象にする判定の呼出しの入力、範囲の引数を持ち `if` の条件に
+判定の呼出しを置く関数の入力に当てる。表層の実入口の成功は `cbv` で証明の項として得る。 -/
+
+private theorem prep_accepted : CheckAccept.checkProgramAccepted prepInput accept prepSource = .ok () := by
+  cbv
+
+private theorem proj_accepted : CheckAccept.checkProgramAccepted projInput accept projSource = .ok () := by
+  cbv
+
+private theorem nest_accepted : CheckAccept.checkProgramAccepted nestInput accept nestSource = .ok () := by
+  cbv
+
+private theorem nest_support_all : ∀ f d, f ∈ nestSource.reflectNames → nestSource.defs f = some d →
+    CheckDeclarations.DefSupport nestInput d := by
+  intro f d hf hd
+  have hf' : f = "keepPath" ∨ f = "boxKeep" ∨ f = "fixedPath" ∨ f = "pathAndDigits" := by
+    simpa [nestSource, nestDefs, smallDefs, keepPathD, boxKeepD, fixedD, pathAndDigitsD, rdecl, rdecl2] using hf
+  rcases hf' with rfl | rfl | rfl | rfl
+  all_goals simp [nestSource, nestDefs, smallDefs, lookup] at hd; subst hd
+  · exact ⟨prep_support_keep.signature, prep_support_keep.body⟩
+  · exact ⟨small_support_box.signature, small_support_box.body⟩
+  · exact ⟨small_support_fixed.signature, small_support_fixed.body⟩
+  · exact nest_support
+
+-- 表層の実入口の成功から、行全体の条件: 準備で `digits` の本体が変わる入力の四つの行。
+example : ∀ f r, (f, r) ∈ prepSource.reflectDefs prepInput → r.RowTypeArgsSafe :=
+  CheckAccept.checkProgramAccepted_reflectDefs_safe prep_accepted prep_support_all prep_formation prep_complete rfl
+    (fun _ _ h => h) prep_widen prep_prim prep_ops
+
+-- 同じく、record の欄を対象にする判定の呼出しの入力の二つの行。
+example : ∀ f r, (f, r) ∈ projSource.reflectDefs projInput → r.RowTypeArgsSafe :=
+  CheckAccept.checkProgramAccepted_reflectDefs_safe proj_accepted proj_support_all proj_formation proj_complete rfl
+    (fun _ _ h => h) proj_widen proj_prim proj_ops
+
+-- 同じく、範囲の引数を持ち `if` の条件に判定の呼出しを置く関数の入力の四つの行。
+example : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput → r.RowTypeArgsSafe :=
+  CheckAccept.checkProgramAccepted_reflectDefs_safe nest_accepted nest_support_all nest_formation nest_complete rfl
+    (fun _ _ h => h) nest_widen nest_prim nest_ops
+
+-- 型付けと `@reflect` の実入口の検査の成功から、本体から作る部分の条件（三つの入力）。
+example : ∀ f r, (f, r) ∈ prepSource.reflectDefs prepInput → r.BodyTypeArgsSafe :=
+  Program.reflectDefs_body_safe_of_entry prep_checked prep_support_all prep_formation prep_entryOk prep_complete rfl
+    (fun _ _ h => h) prep_widen prep_prim prep_ops
+example : ∀ f r, (f, r) ∈ projSource.reflectDefs projInput → r.BodyTypeArgsSafe :=
+  Program.reflectDefs_body_safe_of_entry proj_checked proj_support_all proj_formation proj_entryOk proj_complete rfl
+    (fun _ _ h => h) proj_widen proj_prim proj_ops
+example : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput → r.BodyTypeArgsSafe :=
+  Program.reflectDefs_body_safe_of_entry nest_checked nest_support_all nest_formation nest_entryOk nest_complete rfl
+    (fun _ _ h => h) nest_widen nest_prim nest_ops
+
+-- 上の結論は空でない（表に行があり、行に節がある）。
+#guard reflect_entry% "prep rows"
+  ((prepSource.reflectDefs prepInput).map Prod.fst == ["keepPath", "boxKeep", "fixedPath", "digits"])
+#guard reflect_entry% "nest rows"
+  ((nestSource.reflectDefs nestInput).map Prod.fst == ["keepPath", "boxKeep", "fixedPath", "pathAndDigits"])
+#guard reflect_entry% "rows have clauses"
+  (((prepSource.reflectDefs prepInput) ++ (projSource.reflectDefs projInput) ++ (nestSource.reflectDefs nestInput)).all
+    fun (_, r) => !r.clauses.isEmpty)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
