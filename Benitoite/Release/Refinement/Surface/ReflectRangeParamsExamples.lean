@@ -1562,5 +1562,167 @@ example {U : ReflectUniverse} :
   Program.reflectBodyOut?_typed_of_entry_resolved_any (i := 3) nest_checked rfl rfl nest_support
     nest_formation nest_entryOk nest_mem nest_complete rfl (fun _ _ h => h) nest_widen nest_prim nest_ops
 
+/-! ### record の欄を対象にする判定の呼出し
+
+record `Label(name: String, rank: Integer)`（欄の参照の関数 `Label.name`・`Label.rank`）を持つ入力で、
+`labelOk(l: Label) -> Boolean` の `return String.charactersIn(text: (Label.name(l)), minimum: 'a', maximum: 'z')` と、
+対象を二重の括弧で包んだ `labelOk2` を作る。準備で本体は欄の経路を持つ内部の述語の部分適用（穴は二つ）になり、案内は
+`E_PredicateProject` である。宣言の表はプログラムの宣言（`Program.declarations`）で、欄の参照の関数の宣言は
+`Surface.accessorDecl` である。欄を `Label.rank(l)`（整数の欄）に替えた関数は型付けが断る。 -/
+
+private def labelTy : Ty := .data "Label" []
+private def fieldOf (f : FunName) (e : Expr) : Expr := .call (.funName f [] [] []) [none] [0] (one e)
+private def labelOkD : Def := rdecl "l" labelTy bool (ret bool (charIn (.paren (fieldOf "Label.name" (.local 0))) 'a' 'z'))
+private def labelOk2D : Def :=
+  rdecl "l" labelTy bool (ret bool (charIn (.paren (.paren (fieldOf "Label.name" (.local 0)))) 'a' 'z'))
+private def labelRankD : Def := rdecl "l" labelTy bool (ret bool (charIn (fieldOf "Label.rank" (.local 0)) 'a' 'z'))
+
+private def projSourceOf (defs : List (String × Def)) : Program :=
+  { ({} : Materials).program with
+    defs := lookup defs
+    cons := fun c => if c = "Label" then some ⟨"Label", 0, [str, int]⟩ else none
+    conFields := fun c => if c = "Label" then some ["name", "rank"] else none
+    records := fun c => if c = "Label" then some ⟨"Label", 0, [("name", str), ("rank", int)]⟩ else none
+    accessors := fun f => if f = "Label.name" then some ("Label", 0) else if f = "Label.rank" then some ("Label", 1)
+      else none
+    dataConstructors := fun d => if d = "Label" then ["Label"] else []
+    dataInfo := fun d => if d = "Label" then some ⟨0, [], [], []⟩ else none
+    reflectNames := (defs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+
+private def projInputOf (defs : List (String × Def)) : Check.Input where
+  D := (projSourceOf defs).declarations
+  builtinSource := .standard (StandardModel.program [])
+  satDec := fun _ _ parameter => !parameter.equality && !parameter.key
+  admitsDec := fun name _ ts => name == "String.charactersIn" && ts.isEmpty
+  opPrim := fun _ _ => none
+  formation := { atoms := StandardSupport.atoms, ctors := (projSourceOf defs).dataConstructors }
+  proofSteps := 1000
+  defs := defs.map Prod.fst
+  dataNames := ["Label"]
+  ctorNames := ["Label"]
+
+private def projDefs : List (String × Def) := [("labelOk", labelOkD), ("labelOk2", labelOk2D)]
+private def projSource : Program := projSourceOf projDefs
+private def projInput : Check.Input := projInputOf projDefs
+private def projReady : CheckPreparation.Prepared := CheckPreparation.prepare projInput projSource
+
+#guard reflect_entry% "proj typed" ((CheckTables.checkProgram projInput projSource).toBool)
+#guard reflect_entry% "proj entry" (projSource.reflectEntryOk projInput)
+-- 準備の後の本体は、穴を二つ持つ内部の述語の部分適用（一つ目の穴は欄の経路の根、二つ目は欄の参照の呼出し）である。
+private def twoHoles : Option Def → Bool
+  | some d => match d.body with
+    | .last (.returnE _ (.partialCall (.primName n [] [] []) _
+        (.expr _ 0 _ (.expr _ 1 (.call (.funName "Label.name" _ _ _) _ _ _) .nil)) _ _)) => n.startsWith "%Predicate."
+    | _ => false
+  | none => false
+#guard reflect_entry% "labelOk body resolved" (twoHoles (projReady.program.defs "labelOk"))
+#guard reflect_entry% "labelOk2 body resolved" (twoHoles (projReady.program.defs "labelOk2"))
+-- 案内は、内部の述語の呼出しの `E_PredicateProject` である（篩と包摂の層は外して読む）。
+private def predicateProjectGuide : Option Guide → Bool
+  | some g => match g.reflectPeel with
+    | .node .B_Last _ [r] => match r.reflectPeel with
+      | .node .E_ReturnTail _ [c] => match c.reflectPeel with
+        | .node .E_PredicateProject _ [_] => true
+        | _ => false
+      | _ => false
+    | _ => false
+  | none => false
+#guard reflect_entry% "labelOk guide" (predicateProjectGuide (projSource.reflectGuideFor? projInput "labelOk"))
+#guard reflect_entry% "labelOk2 guide" (predicateProjectGuide (projSource.reflectGuideFor? projInput "labelOk2"))
+#guard reflect_entry% "proj body out" (
+  ((projSource.reflectGuideFor? projInput "labelOk").bind
+    (projSource.reflectBodyOut? projInput.formation (.ofInput projInput) "labelOk" labelOkD)).isSome &&
+  ((projSource.reflectGuideFor? projInput "labelOk2").bind
+    (projSource.reflectBodyOut? projInput.formation (.ofInput projInput) "labelOk2" labelOk2D)).isSome)
+-- 整数の欄を対象にする関数は、型付けが断る。
+#guard reflect_entry% "labelRank rejected"
+  (!(CheckTables.checkProgram (projInputOf [("labelOk", labelRankD)]) (projSourceOf [("labelOk", labelRankD)])).toBool)
+
+private theorem proj_checked : CheckTables.checkProgram projInput projSource = .ok () := by
+  cbv
+
+private theorem proj_entryOk : projSource.reflectEntryOk projInput = true := by
+  cbv
+
+private theorem proj_complete : CheckVariance.CtorsComplete projInput.D.core projInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Label"
+  · subst hc; simp [projInput, projInputOf]
+  · simp [projInput, projInputOf, projSourceOf, Program.declarations, Program.declarationsFor,
+      Declarations.core, hc] at h
+
+private theorem proj_formation : projInput.formation.Sound projInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Label"
+    · subst hc
+      simp [projInput, projInputOf, projSourceOf, Program.declarations, Program.declarationsFor,
+        Declarations.core] at h
+      subst h; simp [projInput, projInputOf, projSourceOf]
+    · simp [projInput, projInputOf, projSourceOf, Program.declarations, Program.declarationsFor,
+        Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Label"
+    · subst hc
+      simp [projInput, projInputOf, projSourceOf, Program.declarations, Program.declarationsFor,
+        Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support, str, int]
+    · simp [projInput, projInputOf, projSourceOf, Program.declarations, Program.declarationsFor,
+        Declarations.core, hc] at h
+
+private theorem proj_widen : ∀ g, g ∈ reflectWideningNames → projSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, projInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : projInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem proj_prim : ReflectPrimInputsAgree projInput :=
+  ReflectPrimTableAgree.of_standardBased (src := projInput.builtinSource) rfl
+
+private theorem proj_ops : ReflectOpInputsAgree projInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem proj_support (d : Def) (hd : d = labelOkD ∨ d = labelOk2D) :
+    CheckDeclarations.DefSupport projInput d := by
+  rcases hd with rfl | rfl
+  all_goals constructor
+  all_goals first
+    | simp [labelOkD, labelOk2D, rdecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+        internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, labelTy, bool]; done
+    | simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+        CheckArguments.HeadInputsSupport, CheckArguments.RangeSupport, closedRanges, labelOkD, labelOk2D, rdecl, ret,
+        charIn, fieldOf, one, Ty.Support, Ty.SupportList, bool]
+      intro s hs
+      have hl : projInput.B.sig "String.charactersIn" = some (PredicateResponse.API.signature .characters) :=
+        characters_lookup (StandardModel.program [])
+      rw [hl, Option.some.injEq] at hs
+      subst hs
+      exact characters_tel_support _
+
+private theorem proj_mem_ok : "labelOk" ∈ projSource.reflectNames := by
+  simp [projSource, projSourceOf, projDefs, labelOkD, labelOk2D, rdecl]
+private theorem proj_mem_ok2 : "labelOk2" ∈ projSource.reflectNames := by
+  simp [projSource, projSourceOf, projDefs, labelOkD, labelOk2D, rdecl]
+
+-- 本体の写しの安全: 欄を対象にする判定の呼出しの `labelOk` と、二重の括弧の `labelOk2`。
+example {U : ReflectUniverse} :
+    (∃ g, projSource.reflectGuideFor? projInput "labelOk" = some g ∧ ∀ out,
+      projSource.reflectBodyOut? projInput.formation U "labelOk" labelOkD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable labelOkD.params) labelOkD.ret.reflectSlot) ∧
+    (∃ g, projSource.reflectGuideFor? projInput "labelOk2" = some g ∧ ∀ out,
+      projSource.reflectBodyOut? projInput.formation U "labelOk2" labelOk2D g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable labelOk2D.params) labelOk2D.ret.reflectSlot) :=
+  ⟨Program.reflectBodyOut?_safe_of_entry_resolved_any (i := 0) proj_checked rfl rfl
+      (proj_support _ (Or.inl rfl)) proj_formation proj_entryOk proj_mem_ok proj_complete rfl (fun _ _ h => h)
+      proj_widen proj_prim proj_ops,
+    Program.reflectBodyOut?_safe_of_entry_resolved_any (i := 1) proj_checked rfl rfl
+      (proj_support _ (Or.inr rfl)) proj_formation proj_entryOk proj_mem_ok2 proj_complete rfl (fun _ _ h => h)
+      proj_widen proj_prim proj_ops⟩
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
