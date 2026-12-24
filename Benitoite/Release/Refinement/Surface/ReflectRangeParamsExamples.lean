@@ -1638,6 +1638,11 @@ private def predicateProjectGuide : Option Guide → Bool
 -- 整数の欄を対象にする関数は、型付けが断る。
 #guard reflect_entry% "labelRank rejected"
   (!(CheckTables.checkProgram (projInputOf [("labelOk", labelRankD)]) (projSourceOf [("labelOk", labelRankD)])).toBool)
+-- 断る理由は、欄の参照の呼出しを対象に置いた位置の型の不一致である。
+#guard reflect_entry% "labelRank rejected reason"
+  (match CheckTables.checkProgram (projInputOf [("labelOk", labelRankD)]) (projSourceOf [("labelOk", labelRankD)]) with
+    | .error e => e.kind == .rejected && e.path == [0, 0, 1] && e.reason == "type or certificate check failed"
+    | .ok () => false)
 
 private theorem proj_checked : CheckTables.checkProgram projInput projSource = .ok () := by
   cbv
@@ -1940,6 +1945,27 @@ example : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput → r.BodyTypeArg
 #guard reflect_entry% "rows have clauses"
   (((prepSource.reflectDefs prepInput) ++ (projSource.reflectDefs projInput) ++ (nestSource.reflectDefs nestInput)).all
     fun (_, r) => !r.clauses.isEmpty)
+
+/-! ### パイプの右辺の範囲の実引数の無い関数の名前
+
+パイプの右辺に、範囲の引数を持つ関数 `keepPath` の名前を範囲の実引数なしで置く `pipeKeep`（`b |> keepPath`）は、型付けが
+`pipeKeep` の本体の位置で断る（範囲の引数を持つ関数の呼出しは範囲の実引数を求める）。 -/
+
+private def pipeKeepNoRangeD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1 (ret pathR1 (.pipe (.local 0) (.funName "keepPath" [] [] [])))
+    with rangeParams := [.path, .path] }
+private def pipeNoRangeDefs : List (String × Def) := smallDefs ++ [("pipeKeep", pipeKeepNoRangeD)]
+private def pipeNoRangeSource : Program :=
+  { smallSource with
+    defs := lookup pipeNoRangeDefs
+    reflectNames := (pipeNoRangeDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def pipeNoRangeInput : Check.Input :=
+  { smallInput with D := pipeNoRangeSource.declarations, defs := pipeNoRangeDefs.map Prod.fst }
+
+#guard reflect_entry% "pipeKeep no range rejected"
+  (match CheckTables.checkProgram pipeNoRangeInput pipeNoRangeSource with
+    | .error e => e.kind == .rejected && e.reason == "call signature is invalid" && e.path == [0, 3, 1, 0, 0]
+    | .ok () => false)
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
