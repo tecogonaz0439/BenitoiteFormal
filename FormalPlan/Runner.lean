@@ -429,7 +429,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
           catch e =>
             finalPassed := false
             finalReason := some s!"failed to record local closure build receipt: {e}"
-    let res : TaskResult := {
+    let res0 : TaskResult := {
       taskDigest := task.taskDigest
       taskKey := task.taskKey
       stage := task.stage
@@ -447,10 +447,18 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       failureReason := finalReason
       attemptP1Violations := counts.p1Violations
     }
-    if finalPassed then
-      storePassed absStore res outDir
+    -- 5. A `--fresh` execution whose key already has a passing entry must reproduce that entry's
+    -- verdict and counts (`Cas.reproducedFieldDiffs`): the store keeps the entry, and finalization
+    -- reads the counts from it, so a differing re-execution would otherwise pass unnoticed. It
+    -- fails as an attempt instead, and the stored entry is left as it was.
+    let conflict? ← if finalPassed && normOpts.fresh then storedResultConflict? absStore res0 else pure none
+    let res : TaskResult := match conflict? with
+      | some e => { res0 with status := "failed", failureReason := some e }
+      | none => res0
+    if res.status == "passed" then
+      storePassed absStore res outDir (requireSame := normOpts.fresh)
     else
-      let _ ← storeAttempt absStore res outDir (finalReason.getD "failed") ""
+      let _ ← storeAttempt absStore res outDir (res.failureReason.getD "failed") ""
     return (res, false)
 
 /-- Execute all tasks in `plan` locally respecting DAG dependencies, `--jobs`, and graceful `<store>/stop`. -/

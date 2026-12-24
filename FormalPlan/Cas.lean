@@ -223,12 +223,74 @@ def lookupPassed (store : System.FilePath) (taskDigest : String) (expectedKey : 
   | .ok () => return some res
   | .error e => throw (IO.userError s!"CAS artifact integrity error for {taskDigest}: {e}")
 
-/-- Atomically publish a passing `TaskResult` and its artifacts directory into CAS. -/
-def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath) : IO Unit := do
+/--
+The differences between a stored passing result and a new passing result of the same task key,
+in the fields that a re-execution must reproduce: the stage and item, the verdict (status, exit
+code, failure reason), the counts (including P1 violations of the attempt), and whether the
+process group and the memory measurement were active (the conditions `finalize --final` reads
+from the store). Empty when they agree.
+
+Not compared, because they differ from run to run of the same key: the elapsed time, the peak
+RSS, the memory limit (from `limits.json`, outside the key), the audit provenance (commits,
+machine, OS, architecture, toolchain versions, time), and the artifacts (stage reports carry
+elapsed-time fields and store paths, and the logs carry timings and progress lines). The task
+key and digest are compared by `lookupPassed`.
+-/
+def reproducedFieldDiffs (stored new : TaskResult) : Array String := Id.run do
+  let mut d : Array String := #[]
+  if stored.stage != new.stage then
+    d := d.push s!"stage {stored.stage} -> {new.stage}"
+  if stored.itemKey != new.itemKey then
+    d := d.push s!"itemKey {stored.itemKey.compress} -> {new.itemKey.compress}"
+  if stored.status != new.status then
+    d := d.push s!"status {stored.status} -> {new.status}"
+  if stored.exitCode != new.exitCode then
+    d := d.push s!"exitCode {stored.exitCode} -> {new.exitCode}"
+  if stored.failureReason != new.failureReason then
+    d := d.push s!"failureReason {(toJson stored.failureReason).compress} -> {(toJson new.failureReason).compress}"
+  if stored.counts != new.counts then
+    d := d.push s!"counts {(toJson stored.counts).compress} -> {(toJson new.counts).compress}"
+  if stored.attemptP1Violations != new.attemptP1Violations then
+    d := d.push s!"attemptP1Violations {stored.attemptP1Violations} -> {new.attemptP1Violations}"
+  if stored.processGroup != new.processGroup then
+    d := d.push s!"processGroup {stored.processGroup} -> {new.processGroup}"
+  if stored.memoryMeasured != new.memoryMeasured then
+    d := d.push s!"memoryMeasured {stored.memoryMeasured} -> {new.memoryMeasured}"
+  return d
+
+/--
+Compare a new passing result with the passing entry already stored under its task key, if any.
+Returns the error text when the entry exists and the result differs from it in a reproduced field
+(`reproducedFieldDiffs`); `none` when there is no passing entry or they agree. A corrupted entry
+throws, as in `lookupPassed`.
+-/
+def storedResultConflict? (store : System.FilePath) (res : TaskResult) : IO (Option String) := do
+  match ← lookupPassed store res.taskDigest res.taskKey with
+  | none => return none
+  | some stored =>
+    let diffs := reproducedFieldDiffs stored res
+    if diffs.isEmpty then return none
+    return some s!"fresh result of task {res.taskDigest} ({res.stage}) differs from the stored passing entry with the same task key: {String.intercalate "; " diffs.toList}"
+
+/--
+Atomically publish a passing `TaskResult` and its artifacts directory into CAS.
+
+An entry already stored under the task key is kept, not replaced: its integrity is verified,
+and, when `requireSame` is set (a `run --fresh` execution), the new result must also agree with
+it in the reproduced fields (`reproducedFieldDiffs`), or this throws. The stored artifacts and
+provenance stay those of the run that first stored the key.
+-/
+def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : System.FilePath)
+    (requireSame : Bool := false) : IO Unit := do
   let finalDir := taskDir store res.taskDigest
+  let checkExisting : IO Unit := do
+    if requireSame then
+      if let some e ← storedResultConflict? store res then
+        throw (IO.userError e)
+    else
+      let _ ← lookupPassed store res.taskDigest res.taskKey
   if (← (finalDir / "result.json").pathExists) then
-    -- Already stored identically; verify integrity and return
-    let _ ← lookupPassed store res.taskDigest res.taskKey
+    checkExisting
     return
   let nonce ← IO.monoNanosNow
   let tmpDir := store / "tmp" / s!"stage-{res.taskDigest}-{nonce}"
@@ -245,7 +307,7 @@ def storePassed (store : System.FilePath) (res : TaskResult) (stagingArtDir : Sy
     -- Another worker may have published the exact same taskDigest concurrently
     if (← (finalDir / "result.json").pathExists) then
       let _ ← IO.Process.output { cmd := "rm", args := #["-rf", tmpDir.toString] }
-      let _ ← lookupPassed store res.taskDigest res.taskKey
+      checkExisting
     else
       throw (IO.userError s!"failed to commit CAS entry {res.taskDigest}: {mv.stderr}")
 

@@ -11,6 +11,7 @@ import FormalCore.Json.Strict
 import FormalCore.Repo.Roots
 import FormalCore.Repo.ImportClosure
 import FormalCore.Sys.Fs
+import FormalCore.Surface.IndependentBatch
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
@@ -26,6 +27,7 @@ open FormalCore.Json.Strict
 open FormalCore.Repo.Roots
 open FormalCore.Repo.ImportClosure
 open FormalCore.Sys.Fs
+open FormalCore.Surface.IndependentBatch
 open FormalPlan.Types
 open FormalPlan.Cas
 open FormalPlan.Catalog
@@ -137,23 +139,21 @@ def verifyPlanCompleteness (roots : RepoRoots) (plan : ExecutionPlan) (store : S
     let act := plan.tasks[idx]!
     IO.ofExcept (checkPlanTaskGuards exp act)
 
-/-- The input that `surface-all` checks with the production entry and with an independent batch
-    proof cycle (no reuse of the strict entry's round-0 certificates).
-    It must equal `FormalSuite.Proof.SurfaceAll.batchWithoutReuseKey`; `formalPlan` does not import
-    `FormalSuite`, so `finalize --final` compares this value with that definition's source text. -/
-def independentBatchKey : String × String := ("golden", "testdata/warnings/width-arithmetic.bnt")
+/-- The module that defines `independentBatchKey`, which `surface-all` and this check share. -/
+def independentBatchKeyModule : String := "FormalCore.Surface.IndependentBatch"
 
-/-- Reject a formal tree whose `batchWithoutReuseKey` differs from `independentBatchKey`. -/
-def checkIndependentBatchKeySource (formalRoot : System.FilePath) : IO Unit := do
-  let path := formalRoot / "FormalSuite" / "Proof" / "SurfaceAll.lean"
-  let lines := (← IO.FS.readFile path).splitOn "\n"
-  let expected := s!"(\"{independentBatchKey.1}\", \"{independentBatchKey.2}\")"
-  let mut found := false
-  for i in [:lines.length] do
-    if lines[i]!.trimAscii.toString == "def batchWithoutReuseKey : (String × String) :=" then
-      found := (lines[i+1]?.map (·.trimAscii.toString)) == some expected
-  if !found then
-    throw (IO.userError s!"--final plan check failed: {path} does not define batchWithoutReuseKey as {expected}")
+/-- Reject a formal tree in which the `surface-all` stage's executable does not read the shared
+    `independentBatchKey`: the module that defines it must be in the source closure of the stage's
+    semantic root, the closure its task key carries. `formalPlan` does not import `FormalSuite`;
+    with the shared module in both closures, the input the stage treats as the independent batch
+    input is the one this tool checks, and changing it changes the stage's task key. -/
+def checkIndependentBatchKeyClosure (formalRoot : System.FilePath) : IO Unit := do
+  let bin := Catalog.binFormalSuiteSurfaceAll
+  let rootMods := bin.semanticRootModules.getD bin.rootModules
+  let (_, fps) ← leanSourceClosure formalRoot rootMods
+  let rel := moduleToRelPath independentBatchKeyModule
+  if !(fps.any (·.relPath == rel)) then
+    throw (IO.userError s!"--final plan check failed: the surface-all executable ({rootMods}) does not read the shared independent batch key ({rel} is not in its source closure)")
 
 /-- The strict (`original`) proof entry; every other entry belongs to the batch cycle. -/
 private def originalProofEntry : Json :=
@@ -259,7 +259,7 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
       throw (IO.userError "finalize --final rejected empty execution plan")
     if let some roots := roots? then
       verifyPlanCompleteness roots plan absStore bundleOverride?
-      checkIndependentBatchKeySource roots.formal
+      checkIndependentBatchKeyClosure roots.formal
   ensureFreshDir absOut
   -- Use `plan.semanticDigest` (excludes Provenance, schemaVersion, limits, and physical paths)
   let planDigest := plan.semanticDigest
@@ -381,7 +381,7 @@ def verifyRun (planPath : System.FilePath) (runDir : System.FilePath) (store : S
       throw (IO.userError s!"verify --final failed: expected profile='full', got plan='{plan.profile}' manifest='{manifest.profile}'")
     if let some roots := roots? then
       verifyPlanCompleteness roots plan absStore bundleOverride?
-      checkIndependentBatchKeySource roots.formal
+      checkIndependentBatchKeyClosure roots.formal
   if requireFresh && (manifest.tasks.any (·.cached)) then
     throw (IO.userError "verify --fresh failed: run-manifest contains cached tasks")
   -- Cross-check manifest against the recorded session file in `store` (never trust `manifest.cached` alone)

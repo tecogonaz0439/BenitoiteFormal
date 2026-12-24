@@ -10,7 +10,9 @@ Verifies:
    pre-run input tamper detection, machine-local build attestation & stale binary rejection,
    bundle-to-processor source closure binding, missing declared input rejection,
    `--final` rejecting `fast` plans & session-based `--fresh` tracking,
-   disabled `dispatch`, and forged `importStore` rejection.
+   disabled `dispatch`, forged `importStore` rejection, and a `--fresh`
+   execution's agreement (verdict and counts) with the passing entry stored
+   under its task key.
 6. Axiom audit negative cases.
 7. `checkActions` ticket lifecycle (1 positive + 4 negative cases).
 8. `surface-all` sharding: single-row isolation + top-level header mutation invalidation
@@ -42,6 +44,7 @@ import FormalCore.Repo.ImportClosure
 import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
+import FormalCore.Surface.IndependentBatch
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
@@ -67,6 +70,7 @@ open FormalCore.Repo.ImportClosure
 open FormalCore.Sys.Fs
 open FormalCore.Sys.Process
 open FormalCore.Sys.ProcessMonitor
+open FormalCore.Surface.IndependentBatch
 open FormalPlan.Types
 open FormalPlan.Cas
 open FormalPlan.Finalize
@@ -1824,6 +1828,115 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   assertEq "measurement failure records measurementError" rFail.measurementError?.isSome true
   assertEq "measurement failure yields non-zero exit" (rFail.exitCode != 0) true
 
+/-- Suite: a `run --fresh` execution must reproduce the passing entry already stored under its
+    task key (verdict and counts), and a run without `--fresh` reuses that entry as before. -/
+private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
+  let root := tmpRoot / "fresh-store-check"
+  let fRoot := root / "formal"
+  let pRoot := root / "processor"
+  let store := root / "store"
+  IO.FS.createDirAll fRoot
+  IO.FS.createDirAll pRoot
+  IO.FS.createDirAll store
+  writeTestLimits fRoot
+  let roots : RepoRoots := { formal := fRoot, processor := pRoot }
+  -- The command writes the count read from a control file outside the task key, so the same key
+  -- can produce different results.
+  let ctrl := root / "matched.txt"
+  let key : TaskKey := ({ stage := "fresh-check", config := Json.mkObj [("case", Json.str "counts")] } : TaskKey).normalize
+  let task : PlanTask := {
+    id := "fresh-check-0000"
+    stage := "fresh-check"
+    taskKey := key
+    taskDigest := key.digest
+    cmd := "/bin/sh"
+    args := #["-c", "printf '{\"matched\":%s,\"mismatched\":0}\\n' \"$(cat \"$2\")\" > \"$1/counts.json\"", "--", "$OUT", ctrl.toString]
+    cwdRole := "sandbox"
+    timeoutSec := 30
+    memoryLimitBytes := some (256 * 1024 * 1024)
+  }
+  let opts (fresh : Bool) : Runner.RunOptions := {
+    fresh := fresh
+    jobs := 1
+    machineName := some "local"
+    planExe := fRoot / "plan"
+    suiteExe := fRoot / "suite"
+  }
+  let resultText : IO String := IO.FS.readFile (Cas.taskResultFile store task.taskDigest)
+  -- First run on an empty store: executed and stored.
+  IO.FS.writeFile ctrl "3"
+  let (r1, c1) ← Runner.runTask roots store task (opts false)
+  assertEq "first run passes" r1.status "passed"
+  assertEq "first run executed" c1 false
+  assertEq "first run counts" r1.counts.matched 3
+  let stored1 ← resultText
+  -- Without `--fresh`, the stored entry is reused as before, whatever the command would now write.
+  IO.FS.writeFile ctrl "5"
+  let (r2, c2) ← Runner.runTask roots store task (opts false)
+  assertEq "reuse without --fresh is a store hit" c2 true
+  assertEq "reuse without --fresh returns the stored counts" r2.counts.matched 3
+  -- `--fresh` with the same result passes and keeps the stored entry.
+  IO.FS.writeFile ctrl "3"
+  let (r3, c3) ← Runner.runTask roots store task (opts true)
+  assertEq "fresh run with the same result passes" r3.status "passed"
+  assertEq "fresh run executed" c3 false
+  assertEq "fresh run with the same result keeps the stored entry" (← resultText) stored1
+  assertEq "fresh run with the same result records no attempt" (← loadAllAttempts store).size 0
+  -- `--fresh` with a different result under the same key fails, records the attempt, and leaves
+  -- the stored entry as it was.
+  IO.FS.writeFile ctrl "5"
+  let (r4, c4) ← Runner.runTask roots store task (opts true)
+  assertEq "fresh run with a different result fails" r4.status "failed"
+  assertEq "fresh run with a different result executed" c4 false
+  assertEq "fresh run with a different result reports the stored conflict"
+    ((r4.failureReason.getD "").splitOn "differs from the stored passing entry with the same task key").length 2
+  assertEq "fresh conflict names the counts"
+    ((r4.failureReason.getD "").splitOn "counts {").length 2
+  assertEq "fresh conflict keeps the new counts in the attempt" r4.counts.matched 5
+  let atts ← loadAllAttempts store
+  assertEq "fresh conflict records one attempt" atts.size 1
+  assertEq "fresh conflict attempt cause"
+    (((atts[0]?.map (·.cause)).getD "").splitOn "differs from the stored passing entry").length 2
+  assertEq "fresh conflict leaves the stored entry" (← resultText) stored1
+  let (r5, c5) ← Runner.runTask roots store task (opts false)
+  assertEq "stored entry still reused after a fresh conflict" (c5, r5.counts.matched) (true, 3)
+  -- The store function itself: with `requireSame` a differing result throws and stores nothing;
+  -- without it (non-fresh executions of build stages, imports) the entry is kept as before.
+  let some stored ← lookupPassed store task.taskDigest task.taskKey
+    | throw (IO.userError "[self-test] fresh-store-check: stored entry missing")
+  let empty := root / "empty-art"
+  IO.FS.createDirAll empty
+  assertThrows "storePassed requireSame rejects differing counts" "differs from the stored passing entry"
+    (storePassed store { stored with counts := { matched := 7 } } empty (requireSame := true))
+  storePassed store { stored with counts := { matched := 7 } } empty
+  assertEq "storePassed without requireSame keeps the entry" (← resultText) stored1
+  storePassed store { stored with elapsedMs := stored.elapsedMs + 1000 } empty (requireSame := true)
+  assertEq "storePassed requireSame with the same result keeps the entry" (← resultText) stored1
+  -- Which fields are compared: the per-run fields are not, the verdict, counts, and the
+  -- conditions `finalize --final` reads are.
+  let otherProv : Provenance := {
+    machine := "other", os := "other", arch := "other", formalCommit := "x"
+    processorCommit := "y", leanVersion := "z", rustcVersion := "w", timestampMs := 1 }
+  let otherArts : Array ArtifactEntry := #[{ path := "stdout.log", bytes := 1, sha256 := "00" }]
+  let perRun : TaskResult := { stored with
+    elapsedMs := stored.elapsedMs + 1, peakRssBytes := some 1, memoryLimitBytes := none
+    artifacts := otherArts, provenance := otherProv }
+  assertEq "per-run fields are not compared" (reproducedFieldDiffs stored perRun).size 0
+  let changed : List (String × TaskResult) := [
+    ("stage", { stored with stage := "other" }),
+    ("itemKey", { stored with itemKey := Json.str "other" }),
+    ("status", { stored with status := "failed" }),
+    ("exitCode", { stored with exitCode := 1 }),
+    ("failureReason", { stored with failureReason := some "x" }),
+    ("counts", { stored with counts := { stored.counts with excluded := 1 } }),
+    ("attemptP1Violations", { stored with attemptP1Violations := 1 }),
+    ("processGroup", { stored with processGroup := !stored.processGroup }),
+    ("memoryMeasured", { stored with memoryMeasured := !stored.memoryMeasured })
+  ]
+  for (field, r) in changed do
+    let diffs := reproducedFieldDiffs stored r
+    assertEq s!"{field} is compared" (diffs.size, diffs.all (·.startsWith field)) (1, true)
+
 /-- Suite: the full-plan external-round invariant (the designated independent batch input). -/
 private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
   -- Full plans require the designated independent batch input to have been checked:
@@ -1895,17 +2008,31 @@ private def testFullPlanRounds (tmpRoot : System.FilePath) : IO Unit := do
     (verifyFullPlanSurfaceInvariants plan store)
   mkReport "d0" other
   assertEq "non-full plans skip the round invariant" (← (verifyFullPlanSurfaceInvariants { plan with profile := "local" } store *> pure true)) true
-  -- The constant must match the definition in FormalSuite's source text.
+  -- `surface-all` and `finalize --final` read one shared constant; `--final` requires the module
+  -- that defines it in the source closure of the stage's executable (the closure its key carries).
+  checkIndependentBatchKeyClosure (← resolveRoots).formal
   let fakeFormal := tmpRoot / "independent-key-formal"
+  for f in ["lean-toolchain", "lakefile.lean", "lake-manifest.json"] do
+    IO.FS.createDirAll fakeFormal
+    IO.FS.writeFile (fakeFormal / f) "\n"
   let srcDir := fakeFormal / "FormalSuite" / "Proof"
   IO.FS.createDirAll srcDir
+  IO.FS.createDirAll (fakeFormal / "FormalCore" / "Surface")
+  IO.FS.writeFile (fakeFormal / "FormalCore" / "Surface" / "IndependentBatch.lean")
+    s!"namespace FormalCore.Surface.IndependentBatch\ndef independentBatchKey : String × String := (\"{kg}\", \"{ki}\")\nend FormalCore.Surface.IndependentBatch\n"
+  IO.FS.writeFile (srcDir / "SurfacePart.lean") "import FormalSuite.Proof.SurfaceAll\n"
   IO.FS.writeFile (srcDir / "SurfaceAll.lean")
-    s!"def batchWithoutReuseKey : (String × String) :=\n  (\"{kg}\", \"{ki}\")\n"
-  checkIndependentBatchKeySource fakeFormal
+    "import FormalCore.Surface.IndependentBatch\ndef batchWithoutReuseKey : (String × String) :=\n  FormalCore.Surface.IndependentBatch.independentBatchKey\n"
+  checkIndependentBatchKeyClosure fakeFormal
+  -- The layout of the definition does not matter (one line, no type annotation).
+  IO.FS.writeFile (srcDir / "SurfaceAll.lean")
+    "import FormalCore.Surface.IndependentBatch\ndef batchWithoutReuseKey := FormalCore.Surface.IndependentBatch.independentBatchKey\n"
+  checkIndependentBatchKeyClosure fakeFormal
+  -- A stage executable holding its own copy of the key, without the shared module, is rejected.
   IO.FS.writeFile (srcDir / "SurfaceAll.lean")
     s!"def batchWithoutReuseKey : (String × String) :=\n  (\"{kg}\", \"testdata/other.bnt\")\n"
-  assertThrows "drifted independent batch key rejected" "does not define batchWithoutReuseKey"
-    (checkIndependentBatchKeySource fakeFormal)
+  assertThrows "drifted independent batch key rejected" "does not read the shared independent batch key"
+    (checkIndependentBatchKeyClosure fakeFormal)
 
 /-- The part of `text` following the first occurrence of `needle`, if any. -/
 private def textAfterNeedle (text needle : String) : Option String :=
@@ -4024,6 +4151,7 @@ private def selfTestSuites : List (String × (System.FilePath → IO Unit)) := [
   ("stream-json", testStreamingJson),
   ("import-closures", testImportAndWorkspaceClosures),
   ("cas-final", testCasReceiptsTamperAndFinal),
+  ("cas-fresh", testFreshStoreCheck),
   ("isolation-cli", testIsolationAndCliPlanInvalidation),
   ("rust-check-audit", testRustCheckAudit),
   ("limits", testLimitsAndNonReusablePolicy),

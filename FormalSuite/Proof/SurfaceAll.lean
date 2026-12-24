@@ -26,6 +26,7 @@ import FormalCore.Json.Stream
 import FormalCore.Repo.Roots
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
+import FormalCore.Surface.IndependentBatch
 import FormalSuite.Harness
 
 namespace FormalSuite.Proof.SurfaceAll
@@ -51,8 +52,11 @@ def optionalObligations : List String := [
   "branchFact", "andSubtype", "andFalse", "join"
 ]
 
+/-- The input checked with a batch proof cycle that reuses no round-0 certificate of the strict
+    entry. Its value is the shared `FormalCore.Surface.IndependentBatch.independentBatchKey`, which
+    `finalize --final` also reads, so the two cannot differ. -/
 def batchWithoutReuseKey : (String × String) :=
-  ("golden", "testdata/warnings/width-arithmetic.bnt")
+  FormalCore.Surface.IndependentBatch.independentBatchKey
 
 structure ProductionBuckets where
   acceptedAtBoth : Nat := 0
