@@ -81,7 +81,7 @@ private def standardDecl (name : String) : Option FunDecl := do
 /-! ## 利用者の data
 
 `Pair(Integer, Boolean)`、`PI(Integer, Integer)`、`Box<A>(A)`、record `R(v: Integer)`・`R2(v: Integer, flag: Boolean)`・
-`RS(name: String)`・`RW(inner: RS)`（欄の参照の関数 `v`・`name`・`inner`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
+`RS(name: String)`・`RW(inner: RS)`・`R3(pair: R2, last: Boolean)`（欄の参照の関数 `v`・`name`・`inner`）、`Sh` の構成子 `Sh.A`・`Sh.B`（判定の関数 `Sh.isA`）。 -/
 
 private def userCons : ConName → Option ConDecl := fun c =>
   if c = "Pair" then some ⟨"Pair", 0, [int, bool]⟩
@@ -91,19 +91,21 @@ private def userCons : ConName → Option ConDecl := fun c =>
   else if c = "R2" then some ⟨"R2", 0, [int, bool]⟩
   else if c = "RS" then some ⟨"RS", 0, [str]⟩
   else if c = "RW" then some ⟨"RW", 0, [.data "RS" []]⟩
+  else if c = "R3" then some ⟨"R3", 0, [.data "R2" [], bool]⟩
   else if c = "Sh.A" then some ⟨"Sh", 0, []⟩
   else if c = "Sh.B" then some ⟨"Sh", 0, []⟩
   else none
 private def userCtors : DataName → List ConName := fun d =>
   if d = "Pair" then ["Pair"] else if d = "PI" then ["PI"] else if d = "Box" then ["Box"] else if d = "R" then ["R"]
-  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "RW" then ["RW"] else if d = "Sh" then ["Sh.A", "Sh.B"]
+  else if d = "R2" then ["R2"] else if d = "RS" then ["RS"] else if d = "RW" then ["RW"] else if d = "R3" then ["R3"]
+  else if d = "Sh" then ["Sh.A", "Sh.B"]
   else []
 private def userInfo : DataName → Option DataVarianceDecl := fun d =>
   if d = "Box" then some ⟨1, [.covariant], [], []⟩
-  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "RW" || d = "Sh" then some ⟨0, [], [], []⟩
+  else if d = "Pair" || d = "PI" || d = "R" || d = "R2" || d = "RS" || d = "RW" || d = "R3" || d = "Sh" then some ⟨0, [], [], []⟩
   else none
-private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh"]
-private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "Sh.A", "Sh.B"]
+private def userData : List DataName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "R3", "Sh"]
+private def userCtorNames : List ConName := ["Pair", "PI", "Box", "R", "R2", "RS", "RW", "R3", "Sh.A", "Sh.B"]
 
 private def lookup (defs : List (String × Def)) (f : FunName) : Option Def := (defs.find? (·.1 == f)).map (·.2)
 
@@ -112,11 +114,13 @@ private def source (defs : List (String × Def)) : Program :=
     defs := lookup defs
     cons := fun c => (userCons c).or ((StandardModel.program []).cons c)
     conFields := fun c => if c = "R" then some ["v"] else if c = "R2" then some ["v", "flag"]
-      else if c = "RS" then some ["name"] else if c = "RW" then some ["inner"] else none
+      else if c = "RS" then some ["name"] else if c = "RW" then some ["inner"]
+      else if c = "R3" then some ["pair", "last"] else none
     records := fun c => if c = "R" then some ⟨"R", 0, [("v", int)]⟩
       else if c = "R2" then some ⟨"R2", 0, [("v", int), ("flag", bool)]⟩
       else if c = "RS" then some ⟨"RS", 0, [("name", str)]⟩
-      else if c = "RW" then some ⟨"RW", 0, [("inner", .data "RS" [])]⟩ else none
+      else if c = "RW" then some ⟨"RW", 0, [("inner", .data "RS" [])]⟩
+      else if c = "R3" then some ⟨"R3", 0, [("pair", .data "R2" []), ("last", bool)]⟩ else none
     accessors := fun f => if f = "v" then some ("R", 0) else if f = "name" then some ("RS", 0)
       else if f = "inner" then some ("RW", 0) else none
     testers := fun f => if f = "Sh.isA" then some "Sh.A" else none
@@ -459,6 +463,26 @@ private def boxListTy : Ty := .data "Box" [.list int]
     | _ => false)
 
 example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) boxListPat :=
+  Pattern.reflectBindSlots_all _ _ _
+
+/-! ## 一つの欄の子が複数の束縛を作る形
+
+`case R3(last: z, pair: R2(flag: f, v: x))` を `R3` に当てる。束縛の列は宣言の順の欄ごとに並び、欄 `pair` の子が作る
+二つの束縛（子の中でも宣言の順の `Integer`・`Boolean`）が、欄 `last` の束縛（`Boolean`）の前に、子の中の順のまま並ぶ。 -/
+
+private def r3Ty : Ty := .data "R3" []
+/-- `case R3(last: z, pair: R2(flag: f, v: x))`。 -/
+private def r3NestPat : Pattern := .record "R3" 2 [1, 0] [.var, .record "R2" 2 [1, 0] [.var, .var]]
+
+#guard reflect_entry% "r3 nest typing slots" (tyPat r3NestPat r3Ty == some [slotInt, slotBool, slotBool])
+#guard reflect_entry% "r3 nest reflect slots" (reflPat r3NestPat r3Ty == some [slotInt, slotBool, slotBool])
+#guard reflect_entry% "r3 nest agree" (tyPat r3NestPat r3Ty == reflPat r3NestPat r3Ty)
+#guard reflect_entry% "r3 nest reflect tys"
+  (match (r3NestPat.reflectMatch? (benv okDefs) (some (.var 0)) r3Ty).map (fun r => r.2.map (·.2)) with
+    | some [Ty.base .integer, Ty.base .boolean, Ty.base .boolean] => true
+    | _ => false)
+
+example : Pattern.ReflectBindSlots (input okDefs) (benv okDefs) r3NestPat :=
   Pattern.reflectBindSlots_all _ _ _
 
 end
