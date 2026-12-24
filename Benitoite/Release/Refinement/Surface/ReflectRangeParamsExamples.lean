@@ -874,6 +874,23 @@ private def mixDefs : List (String × Def) := dataDefs ++ [("fixedPath", fixedD)
 #guard reflect_entry% "mix typed" (typed mixDefs)
 #guard reflect_entry% "mix entry" (entryOk mixDefs)
 
+/-! ### 実入口の `@reflect` の検査と、入口の受け入れ
+
+上の構成子へのパイプ・再帰とリスト・二つの経路を混ぜたプログラムは、実入口の `@reflect` の検査
+（`Program.reflectAcceptOk`。宣言の検査と網羅と表の検査）と、入口の受け入れ（`CheckAccept.checkProgramAccepted`）に通る。 -/
+
+private noncomputable def acceptOk (defs : List (String × Def)) (choice : FunName → Option DefaultMeasureChoice := fun _ => none) :
+    Bool :=
+  (source defs).reflectAcceptOk (input defs choice)
+#guard reflect_entry% "pipe con reflect accept" (acceptOk pipeConDefs)
+#guard reflect_entry% "lastOrDefault reflect accept" (acceptOk lastDefs lastChoice)
+#guard reflect_entry% "mix reflect accept" (acceptOk mixDefs)
+#guard reflect_entry% "pipe con accepted" (accepted pipeConDefs)
+#guard reflect_entry% "lastOrDefault accepted" (accepted lastDefs lastChoice)
+-- 既定の上限では評価が終わらないので、ファイルの始めの節と同じ上限で評価する。
+set_option maxHeartbeats 4000000 in
+#guard reflect_entry% "mix accepted" (accepted mixDefs)
+
 example : ¬(boxKeepD.rangeParams = [] ∧ RangeClauseSource.block boxKeepD.body = false) :=
   fun h => List.cons_ne_nil _ _ h.1
 
