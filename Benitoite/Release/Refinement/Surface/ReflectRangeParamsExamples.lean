@@ -5,6 +5,7 @@ import Benitoite.Release.Refinement.SurfaceStandardSupport
 import Benitoite.Release.Refinement.Surface.ReflectEraseRangesRows
 import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
+import Benitoite.Release.Refinement.Surface.ReflectResolved
 
 /-! # 範囲の引数を持つ `@reflect` の関数の例
 
@@ -1388,6 +1389,178 @@ example {U : ReflectUniverse} :
     Program.reflectBodyOut?_typed_of_entry_prepared_any (i := 4) flow_checked rfl rfl flow_kept_pipe
       flow_support_pipe flow_formation flow_entryOk flow_mem_pipe flow_complete rfl (fun _ _ h => h) flow_widen
       flow_prim flow_ops⟩
+
+
+/-! #### 準備で本体が変わる関数への統合の定理の適用
+
+候補のある `digits` の本体は、準備で内部の述語の部分適用になる（上の `prep digits body resolved`）。準備の後も定義が同じ
+ことを前提に置かない統合の定理（`Program.reflectBodyOut?_safe_of_entry_resolved_any` など）が、自由な前提の変数なしで
+当たる。定義の支持は元の定義について述べ、`String.charactersIn` の署名は組込みの表から引く。 -/
+
+private theorem prep_mem_digits : "digits" ∈ prepSource.reflectNames := by
+  simp [prepSource, prepDefs, smallDefs, keepPathD, boxKeepD, fixedD, digitsD, rdecl, rdecl2]
+
+/-- `String.charactersIn` の署名の依存列は、どの原子の集まりについても支持を持つ（引数と結果は基本の型で、効果は空）。 -/
+private theorem characters_tel_support (atoms : List Atom) :
+    Tel.Support (fun x => x ∈ atoms) (PredicateResponse.API.signature .characters).tel := by
+  simp [PredicateResponse.API.signature, PredicateResponse.API.names, PredicateResponse.API.inputs, PrimSig.tel,
+    signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty]
+
+private theorem prep_support_digits : CheckDeclarations.DefSupport prepInput digitsD := by
+  constructor
+  · simp [digitsD, rdecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, str, bool]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+      CheckArguments.HeadInputsSupport, closedRanges, digitsD, rdecl, ret, one, Ty.Support,
+      Ty.SupportList, str, bool]
+    intro s hs
+    have hl : prepInput.B.sig "String.charactersIn" = some (PredicateResponse.API.signature .characters) :=
+      characters_lookup (StandardModel.program [])
+    rw [hl, Option.some.injEq] at hs
+    subst hs
+    exact characters_tel_support _
+
+-- 本体の写しの安全と型付け: 準備で本体が内部の述語の部分適用になる閉じた経路の `digits`。
+example {U : ReflectUniverse} :
+    ∃ g, prepSource.reflectGuideFor? prepInput "digits" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "digits" digitsD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable digitsD.params) digitsD.ret.reflectSlot :=
+  Program.reflectBodyOut?_safe_of_entry_resolved_any (i := 3) prep_checked rfl rfl prep_support_digits
+    prep_formation prep_entryOk prep_mem_digits prep_complete rfl (fun _ _ h => h) prep_widen prep_prim prep_ops
+
+example {U : ReflectUniverse} :
+    ∃ g, prepSource.reflectGuideFor? prepInput "digits" = some g ∧ ∀ out,
+      prepSource.reflectBodyOut? prepInput.formation U "digits" digitsD g = some out →
+      ∃ o, digitsD.body.reflectCases? (prepSource.reflectBodyEnv prepInput.formation U "digits")
+          (prepSource.reflectTermEnv digitsD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable digitsD.params) digitsD.ret o ∧ o.observed? = some out :=
+  Program.reflectBodyOut?_typed_of_entry_resolved_any (i := 3) prep_checked rfl rfl prep_support_digits
+    prep_formation prep_entryOk prep_mem_digits prep_complete rfl (fun _ _ h => h) prep_widen prep_prim prep_ops
+
+-- 写しの結果があり、上の結論の `∀ out` は空でない。
+#guard reflect_entry% "prep digits body out" (
+  ((prepSource.reflectGuideFor? prepInput "digits").bind
+    (prepSource.reflectBodyOut? prepInput.formation (.ofInput prepInput) "digits" digitsD)).isSome)
+
+/-! ### 範囲の引数を持ち、`if` の条件に判定の呼出しを置く関数
+
+`pathAndDigits[range R: path](p: Scope.PathIn[R], t: String) -> Box[Scope.PathIn[R]]` の
+`if String.charactersIn(text: t, minimum: '0', maximum: '9') then return Box(keepPath[R](p: p)) else return Box(p) end if`
+（`t` が 0、`p` が 1）。開いた経路で型付けし、準備で `if` の条件が内部の述語の部分適用になる。 -/
+
+private def charIn (e : Expr) (lo hi : Char) : Expr :=
+  .call (.primName "String.charactersIn" [] [] []) [some "text", some "minimum", some "maximum"] [0, 1, 2]
+    (.cons e (.cons (.literal (.character lo)) (one (.literal (.character hi)))))
+private def pathAndDigitsD : Def :=
+  { rdecl2 "p" "t" pathR str (boxOf pathR) (.last (.ite (charIn (.local 0) '0' '9')
+      (ret (boxOf pathR) (.conCall "Box" [pathR] (one (keepAt (.rvar 0) (.local 1)))))
+      (ret (boxOf pathR) (.conCall "Box" [pathR] (one (.local 1)))))) with rangeParams := [.path] }
+private def nestDefs : List (String × Def) := smallDefs ++ [("pathAndDigits", pathAndDigitsD)]
+private def nestSource : Program :=
+  { smallSource with
+    defs := lookup nestDefs
+    reflectNames := (nestDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def nestInput : Check.Input :=
+  { smallInput with
+    D := nestSource.declarations
+    admitsDec := fun name _ ts => name == "String.charactersIn" && ts.isEmpty
+    defs := nestDefs.map Prod.fst }
+private def nestReady : CheckPreparation.Prepared := CheckPreparation.prepare nestInput nestSource
+
+#guard reflect_entry% "nest typed" ((CheckTables.checkProgram nestInput nestSource).toBool)
+#guard reflect_entry% "nest entry" (nestSource.reflectEntryOk nestInput)
+#guard reflect_entry% "nest open" (!(pathAndDigitsD.rangeParams == []))
+-- `if` の条件は内部の述語の部分適用（穴は一つ）になり、二つの枝は変わらない。
+#guard reflect_entry% "nest body resolved" (match nestReady.program.defs "pathAndDigits" with
+  | some d => match d.body with
+    | .last (.ite (.partialCall (.primName n _ _ _) _ (.expr _ _ _ .nil) _ _)
+        (.last (.returnE _ (.conCall "Box" _ (.cons (.call (.funName "keepPath" _ _ _) _ _ _) .nil))))
+        (.last (.returnE _ (.conCall "Box" _ (.cons (.local 1) .nil))))) => n.startsWith "%Predicate."
+    | _ => false
+  | none => false)
+#guard reflect_entry% "nest body out" (
+  ((nestSource.reflectGuideFor? nestInput "pathAndDigits").bind
+    (nestSource.reflectBodyOut? nestInput.formation (.ofInput nestInput) "pathAndDigits" pathAndDigitsD)).isSome)
+
+private theorem nest_checked : CheckTables.checkProgram nestInput nestSource = .ok () := by
+  cbv
+
+private theorem nest_entryOk : nestSource.reflectEntryOk nestInput = true := by
+  cbv
+
+private theorem nest_complete : CheckVariance.CtorsComplete nestInput.D.core nestInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [nestInput, smallInput]
+  · simp [nestInput, nestSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem nest_formation : nestInput.formation.Sound nestInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [nestInput, nestSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [nestInput, smallInput, smallSource]
+    · simp [nestInput, nestSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [nestInput, nestSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [nestInput, nestSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem nest_widen : ∀ g, g ∈ reflectWideningNames → nestSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, nestInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : nestInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem nest_prim : ReflectPrimInputsAgree nestInput :=
+  ReflectPrimTableAgree.of_standardBased (src := nestInput.builtinSource) rfl
+
+private theorem nest_ops : ReflectOpInputsAgree nestInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem nest_support : CheckDeclarations.DefSupport nestInput pathAndDigitsD := by
+  constructor
+  · simp [pathAndDigitsD, rdecl2, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, boxOf, pathR,
+      pathIn, str]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+      CheckArguments.HeadInputsSupport, CheckArguments.RangeSupport, closedRanges, pathAndDigitsD, rdecl2, ret,
+      charIn, keepAt, one, Ty.Support, Ty.SupportList, pathR, pathIn, boxOf, str]
+    intro s hs
+    have hl : nestInput.B.sig "String.charactersIn" = some (PredicateResponse.API.signature .characters) :=
+      characters_lookup (StandardModel.program [])
+    rw [hl, Option.some.injEq] at hs
+    subst hs
+    exact characters_tel_support _
+
+private theorem nest_mem : "pathAndDigits" ∈ nestSource.reflectNames := by
+  simp [nestSource, nestDefs, smallDefs, keepPathD, boxKeepD, fixedD, pathAndDigitsD, rdecl, rdecl2]
+
+-- 本体の写しの安全と型付け: 開いた経路で、準備で `if` の条件が変わる `pathAndDigits`。
+example {U : ReflectUniverse} :
+    ∃ g, nestSource.reflectGuideFor? nestInput "pathAndDigits" = some g ∧ ∀ out,
+      nestSource.reflectBodyOut? nestInput.formation U "pathAndDigits" pathAndDigitsD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable pathAndDigitsD.params) pathAndDigitsD.ret.reflectSlot :=
+  Program.reflectBodyOut?_safe_of_entry_resolved_any (i := 3) nest_checked rfl rfl nest_support
+    nest_formation nest_entryOk nest_mem nest_complete rfl (fun _ _ h => h) nest_widen nest_prim nest_ops
+
+example {U : ReflectUniverse} :
+    ∃ g, nestSource.reflectGuideFor? nestInput "pathAndDigits" = some g ∧ ∀ out,
+      nestSource.reflectBodyOut? nestInput.formation U "pathAndDigits" pathAndDigitsD g = some out →
+      ∃ o, pathAndDigitsD.body.reflectCases? (nestSource.reflectBodyEnv nestInput.formation U "pathAndDigits")
+          (nestSource.reflectTermEnv pathAndDigitsD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable pathAndDigitsD.params) pathAndDigitsD.ret o ∧
+          o.observed? = some out :=
+  Program.reflectBodyOut?_typed_of_entry_resolved_any (i := 3) nest_checked rfl rfl nest_support
+    nest_formation nest_entryOk nest_mem nest_complete rfl (fun _ _ h => h) nest_widen nest_prim nest_ops
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
