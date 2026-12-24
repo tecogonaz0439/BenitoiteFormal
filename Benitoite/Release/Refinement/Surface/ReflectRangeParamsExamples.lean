@@ -1250,5 +1250,144 @@ example {U : ReflectUniverse} :
   ((prepSource.reflectGuideFor? prepInput "fixedPath").bind
     (prepSource.reflectBodyOut? prepInput.formation (.ofInput prepInput) "fixedPath" fixedD)).isSome)
 
+
+/-! ### `match` とパイプを含む開いた経路の関数
+
+小さな入力に、`match` で data の欄を取り出す `unwrapPath`（開いた経路）と、パイプで `keepPath[R2]` を呼ぶ `pipeKeep`
+（開いた経路）を足し、準備が恒等なことを前提に置かない統合の定理を、自由な前提の変数なしで当てる。本体に名前だけの
+組込みの呼出しは無い。 -/
+
+private def flowDefs : List (String × Def) := smallDefs ++ [("unwrapPath", unwrapPathD), ("pipeKeep", pipeKeepD)]
+private def flowSource : Program :=
+  { smallSource with
+    defs := lookup flowDefs
+    reflectNames := (flowDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def flowInput : Check.Input :=
+  { smallInput with
+    D := flowSource.declarations
+    defs := flowDefs.map Prod.fst }
+
+#guard reflect_entry% "flow typed" ((CheckTables.checkProgram flowInput flowSource).toBool)
+#guard reflect_entry% "flow entry" (flowSource.reflectEntryOk flowInput)
+#guard reflect_entry% "flow table ok" (flowSource.reflectTableOk flowInput)
+#guard reflect_entry% "flow body out" (
+  ((flowSource.reflectGuideFor? flowInput "unwrapPath").bind
+    (flowSource.reflectBodyOut? flowInput.formation (.ofInput flowInput) "unwrapPath" unwrapPathD)).isSome &&
+  ((flowSource.reflectGuideFor? flowInput "pipeKeep").bind
+    (flowSource.reflectBodyOut? flowInput.formation (.ofInput flowInput) "pipeKeep" pipeKeepD)).isSome)
+
+private theorem flow_checked : CheckTables.checkProgram flowInput flowSource = .ok () := by
+  cbv
+
+private theorem flow_entryOk : flowSource.reflectEntryOk flowInput = true := by
+  cbv
+
+private theorem flow_complete : CheckVariance.CtorsComplete flowInput.D.core flowInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [flowInput, smallInput]
+  · simp [flowInput, flowSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem flow_formation : flowInput.formation.Sound flowInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [flowInput, flowSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [flowInput, smallInput, smallSource]
+    · simp [flowInput, flowSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [flowInput, flowSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [flowInput, flowSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem flow_widen : ∀ g, g ∈ reflectWideningNames → flowSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, flowInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : flowInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem flow_prim : ReflectPrimInputsAgree flowInput :=
+  ReflectPrimTableAgree.of_standardBased (src := flowInput.builtinSource) rfl
+
+private theorem flow_ops : ReflectOpInputsAgree flowInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem flow_support_unwrap : CheckDeclarations.DefSupport flowInput unwrapPathD := by
+  constructor
+  · simp [unwrapPathD, rdecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, boxOf, pathR,
+      pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ArmsSupport,
+      CheckSource.MessageSupport, unwrapPathD, rdecl, ret, Ty.Support, pathR, pathIn]
+
+private theorem flow_support_pipe : CheckDeclarations.DefSupport flowInput pipeKeepD := by
+  constructor
+  · simp [pipeKeepD, rdecl2, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, pathR, pathR1,
+      pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckArguments.HeadInputsSupport,
+      CheckArguments.RangeSupport, closedRanges, pipeKeepD, rdecl2, ret, pipeKeepE, Ty.Support, Ty.SupportList, pathR,
+      pathR1, pathIn]
+
+private theorem flow_mem_unwrap : "unwrapPath" ∈ flowSource.reflectNames := by
+  simp [flowSource, flowDefs, smallDefs, keepPathD, boxKeepD, fixedD, unwrapPathD, pipeKeepD, rdecl, rdecl2]
+private theorem flow_mem_pipe : "pipeKeep" ∈ flowSource.reflectNames := by
+  simp [flowSource, flowDefs, smallDefs, keepPathD, boxKeepD, fixedD, unwrapPathD, pipeKeepD, rdecl, rdecl2]
+
+private theorem flow_kept_unwrap :
+    (CheckPreparation.prepare flowInput flowSource).program.defs "unwrapPath" = some unwrapPathD :=
+  CheckPreparation.prepare_defs_of_noCandidate rfl (by
+    intro e he name labels positions args he'
+    subst he'
+    simp [unwrapPathD, rdecl, ret, Identity.preorderBlock, Identity.surfacePreorder, Identity.preorderArms] at he)
+private theorem flow_kept_pipe :
+    (CheckPreparation.prepare flowInput flowSource).program.defs "pipeKeep" = some pipeKeepD :=
+  CheckPreparation.prepare_defs_of_noCandidate rfl (by
+    intro e he name labels positions args he'
+    subst he'
+    simp [pipeKeepD, rdecl2, ret, pipeKeepE, Identity.preorderBlock, Identity.surfacePreorder] at he)
+
+-- 本体の写しの安全: `match` の `unwrapPath` とパイプの `pipeKeep`（どちらも開いた経路）。
+example {U : ReflectUniverse} :
+    (∃ g, flowSource.reflectGuideFor? flowInput "unwrapPath" = some g ∧ ∀ out,
+      flowSource.reflectBodyOut? flowInput.formation U "unwrapPath" unwrapPathD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable unwrapPathD.params) unwrapPathD.ret.reflectSlot) ∧
+    (∃ g, flowSource.reflectGuideFor? flowInput "pipeKeep" = some g ∧ ∀ out,
+      flowSource.reflectBodyOut? flowInput.formation U "pipeKeep" pipeKeepD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable pipeKeepD.params) pipeKeepD.ret.reflectSlot) :=
+  ⟨Program.reflectBodyOut?_safe_of_entry_prepared_any (i := 3) flow_checked rfl rfl flow_kept_unwrap
+      flow_support_unwrap flow_formation flow_entryOk flow_mem_unwrap flow_complete rfl (fun _ _ h => h) flow_widen
+      flow_prim flow_ops,
+    Program.reflectBodyOut?_safe_of_entry_prepared_any (i := 4) flow_checked rfl rfl flow_kept_pipe
+      flow_support_pipe flow_formation flow_entryOk flow_mem_pipe flow_complete rfl (fun _ _ h => h) flow_widen
+      flow_prim flow_ops⟩
+
+-- 本体の写しの型付け: 同じ二つ。
+example {U : ReflectUniverse} :
+    (∃ g, flowSource.reflectGuideFor? flowInput "unwrapPath" = some g ∧ ∀ out,
+      flowSource.reflectBodyOut? flowInput.formation U "unwrapPath" unwrapPathD g = some out →
+      ∃ o, unwrapPathD.body.reflectCases? (flowSource.reflectBodyEnv flowInput.formation U "unwrapPath")
+          (flowSource.reflectTermEnv unwrapPathD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable unwrapPathD.params) unwrapPathD.ret o ∧ o.observed? = some out) ∧
+    (∃ g, flowSource.reflectGuideFor? flowInput "pipeKeep" = some g ∧ ∀ out,
+      flowSource.reflectBodyOut? flowInput.formation U "pipeKeep" pipeKeepD g = some out →
+      ∃ o, pipeKeepD.body.reflectCases? (flowSource.reflectBodyEnv flowInput.formation U "pipeKeep")
+          (flowSource.reflectTermEnv pipeKeepD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable pipeKeepD.params) pipeKeepD.ret o ∧ o.observed? = some out) :=
+  ⟨Program.reflectBodyOut?_typed_of_entry_prepared_any (i := 3) flow_checked rfl rfl flow_kept_unwrap
+      flow_support_unwrap flow_formation flow_entryOk flow_mem_unwrap flow_complete rfl (fun _ _ h => h) flow_widen
+      flow_prim flow_ops,
+    Program.reflectBodyOut?_typed_of_entry_prepared_any (i := 4) flow_checked rfl rfl flow_kept_pipe
+      flow_support_pipe flow_formation flow_entryOk flow_mem_pipe flow_complete rfl (fun _ _ h => h) flow_widen
+      flow_prim flow_ops⟩
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
