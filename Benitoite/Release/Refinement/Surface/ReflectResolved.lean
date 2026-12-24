@@ -17,7 +17,10 @@ import Benitoite.Release.Refinement.Surface.PredicateProjectionCalls
 `CallSpecResolved` の内部の述語の二つの規則の欄は `String.charactersIn` の呼出しについて述べ、結果の型の位置と、値でない
 引数の写しの安全性を与える事実を持つ。ほかの欄は、解決の関数の出力が元の呼出しか穴を持つ呼出しであること
 （`PredicateCalls.ResolverShape`）と、`K` が穴を持つ呼出しを直接の呼出しの規則で断ること
-（`ReflectChecker.PartialCallSpec`）から移る（`ReflectChecker.resolved_specResolved`）。 -/
+（`ReflectChecker.PartialCallSpec`）から移る（`ReflectChecker.resolved_specResolved`）。型付けの準備の解決の関数
+`PredicateProjectionCalls.resolveCall` については、内部の述語の二つの欄を、解決した `String.charactersIn` の引数の形と、
+検査器の組の内部の述語の規則の分解（`ReflectChecker.PredicateRuleSpec`）から示し、閉じた経路と開いた経路の検査器の組に
+ついて束を得る（`Check.reflectChecker_resolved_specResolved`・`CheckOpen.reflectChecker_resolved_specResolved`）。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 open Check
@@ -1104,5 +1107,395 @@ theorem ReflectChecker.resolved_specResolved {K : ReflectChecker}
   arms := ReflectChecker.resolved_armsSpec hK.arms
   data := ReflectChecker.resolved_dataSpec hK.data
   pipe := ReflectChecker.resolved_pipeSpec hr hP hK.pipe
+
+/-! ## 型付けの準備の解決の関数についての、内部の述語の二つの規則の欄 -/
+
+section ResolvedPredicate
+
+variable {r : PrimName → List (Option String) → List Nat → Exprs → Expr}
+
+theorem PredicateCalls.resolveExprWith_primCall (r : PrimName → List (Option String) → List Nat → Exprs → Expr)
+    (name : PrimName) (ts : List Ty) (effs : List Eff) (rs : List RangeIx) (labels : List (Option String))
+    (positions : List Nat) (args : Exprs) :
+    PredicateCalls.resolveExprWith r (.call (.primName name ts effs rs) labels positions args) =
+      if ts = [] ∧ effs = [] ∧ rs = [] then r name labels positions (PredicateCalls.resolveExprsWith r args)
+      else .call (.primName name ts effs rs) labels positions (PredicateCalls.resolveExprsWith r args) := by
+  cases ts <;> cases effs <;> cases rs <;> first | rfl | simp [PredicateCalls.resolveExprWith]
+
+theorem PredicateCalls.stripParens_valueOf (e : Expr) :
+    (PredicateCalls.stripParens e).valueOf? = e.valueOf? := by
+  cases e
+  case paren x =>
+    simp only [PredicateCalls.stripParens, Expr.valueOf?]
+    exact PredicateCalls.stripParens_valueOf x
+  all_goals rfl
+termination_by structural e
+
+theorem PredicateCalls.argValueOf_of_stripParens_literal {e : Expr} {l : Literal}
+    (h : PredicateCalls.stripParens e = .literal l) : e.argValueOf?.isSome = true := by
+  cases e
+  case paren x =>
+    simp only [PredicateCalls.stripParens] at h
+    simp only [Expr.argValueOf?]
+    exact PredicateCalls.argValueOf_of_stripParens_literal h
+  case literal l' => simp [Expr.argValueOf?, Expr.valueOf?]
+  all_goals simp [PredicateCalls.stripParens] at h
+termination_by structural e
+
+theorem PredicateCalls.resolve_stripParens (hr : PredicateCalls.ResolverShape r) (e : Expr) :
+    PredicateCalls.stripParens (PredicateCalls.resolveExprWith r e) =
+      PredicateCalls.resolveExprWith r (PredicateCalls.stripParens e) := by
+  cases e
+  case paren x =>
+    simp only [PredicateCalls.resolveExprWith, PredicateCalls.stripParens]
+    exact PredicateCalls.resolve_stripParens hr x
+  case call f labels positions args =>
+    have hs : PredicateCalls.stripParens (.call f labels positions args) = .call f labels positions args := rfl
+    rw [hs]
+    rcases PredicateCalls.resolveExprWith_call_cases hr f labels positions args with h | ⟨f', names, hs, ret, eff, h⟩ <;>
+      rw [h] <;> rfl
+  all_goals first | rfl | (rename_i msg; cases msg <;> rfl)
+termination_by structural e
+
+theorem PredicateCalls.resolveExprsWith_reflectList (r : PrimName → List (Option String) → List Nat → Exprs → Expr) :
+    (es : Exprs) → (PredicateCalls.resolveExprsWith r es).reflectList = es.reflectList.map (PredicateCalls.resolveExprWith r)
+  | .nil => rfl
+  | .cons e rest => by
+      simp only [PredicateCalls.resolveExprsWith, Exprs.reflectList, List.map_cons]
+      rw [PredicateCalls.resolveExprsWith_reflectList r rest]
+
+theorem PredicateCalls.expressions_eq_reflectList : (es : Exprs) → PredicateCalls.expressions es = es.reflectList
+  | .nil => rfl
+  | .cons e rest => by
+      simp only [PredicateCalls.expressions, Exprs.reflectList]
+      rw [PredicateCalls.expressions_eq_reflectList rest]
+
+theorem Exprs.length_eq_reflectList : (es : Exprs) → es.length = es.reflectList.length
+  | .nil => rfl
+  | .cons e rest => by
+      simp only [Exprs.length, Exprs.reflectList, List.length_cons]
+      rw [Exprs.length_eq_reflectList rest]
+
+/-- 型付けの準備の解決の関数が `String.charactersIn` の呼出しを穴を持つ呼出しに替えるとき: 位置の列は三つの仮引数の
+並べ替えで、宣言の順に並べて括弧を外した引数の列は、対象と文字のリテラル二つである。結果の型は真偽値の篩で、穴は、
+対象を値とする一つの穴か、対象を欄の経路の元にする二つの穴である。 -/
+theorem PredicateProjectionCalls.resolveCall_charactersIn {rows : PredicateProjectionCalls.Rows} {p : Program}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {f : Expr} {names : List String}
+    {hs : HoleArgs} {ret : Ty} {eff : Eff}
+    (h : PredicateProjectionCalls.resolveCall rows p "String.charactersIn" labels positions args =
+      .partialCall f names hs ret eff) :
+    ∃ lo hi target, positions.Perm (List.range 3) ∧ args.reflectList.length = 3 ∧
+      (recordFields 3 positions args.reflectList .unit).map PredicateCalls.stripParens =
+        [target, .literal (.character lo), .literal (.character hi)] ∧
+      ret.reflectSlot = .fixed .boolean ∧
+      (hs = .expr none 0 (PredicateCalls.stripParens target) .nil ∨
+        ∃ root, hs = .expr none 0 root (.expr none 1 target .nil)) := by
+  unfold PredicateProjectionCalls.resolveCall at h
+  rw [show PredicateCalls.apiOfName "String.charactersIn" = some .characters from rfl] at h
+  dsimp only at h
+  split at h
+  · rename_i hok
+    obtain ⟨⟨_, _, _, hperm, _⟩, hargs⟩ := hok
+    have hperm' : positions.Perm (List.range 3) := by simpa [PredicateResponse.API.inputs] using hperm
+    have hlen : args.reflectList.length = 3 := by
+      rw [← Exprs.length_eq_reflectList]; simpa [PredicateResponse.API.inputs] using hargs
+    rw [PredicateCalls.expressions_eq_reflectList] at h
+    split at h
+    · cases h
+    · rename_i entry target hid
+      have hspec := PredicateCalls.identify_spec hid
+      simp only [PredicateResponse.API.inputs, List.length_cons, List.length_nil] at hspec
+      generalize hL : (recordFields 3 positions args.reflectList Expr.unit).map PredicateCalls.stripParens = L at hspec
+      cases hspec with
+      | characters lo hi target =>
+        refine ⟨lo, hi, target, hperm', hlen, rfl, ?_⟩
+        cases hres : PredicateProjectionCalls.resolve rows p (.characters lo hi) target with
+        | some e' =>
+          rw [hres] at h
+          simp only [Option.orElse, Option.getD_some] at h
+          obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := PredicateProjectionCalls.resolve_spec hres
+          unfold PredicateProjectionCalls.encodedCall at h
+          cases h
+          exact ⟨rfl, .inr ⟨_, rfl⟩⟩
+        | none =>
+          rw [hres] at h
+          simp only [Option.orElse] at h
+          cases hk : PredicateProjectionCalls.scalarName rows (.characters lo hi) with
+          | none => rw [hk] at h; cases h
+          | some key =>
+            rw [hk] at h
+            simp only [Option.bind_some] at h
+            cases hrc : PredicateCalls.resolvedCall key (.characters lo hi) target with
+            | none => rw [hrc] at h; cases h
+            | some e' =>
+              rw [hrc] at h
+              simp only [Option.getD_some] at h
+              subst h
+              unfold PredicateCalls.resolvedCall at hrc
+              obtain ⟨v, _, hrc⟩ := Option.bind_eq_some_iff.mp hrc
+              obtain ⟨t, _, hrc⟩ := Option.bind_eq_some_iff.mp hrc
+              cases hrc
+              exact ⟨rfl, .inl rfl⟩
+  · cases h
+
+/-- 解決した `String.charactersIn` の呼出しの、値でない引数は仮引数の位置 `0` にあり、解決して括弧を外すと対象である。 -/
+theorem PredicateProjectionCalls.resolvedCharactersIn_args {rows : PredicateProjectionCalls.Rows} {p : Program}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {f : Expr} {names : List String}
+    {hs : HoleArgs} {ret : Ty} {eff : Eff}
+    (h : PredicateProjectionCalls.resolveCall rows p "String.charactersIn" labels positions
+      (PredicateCalls.resolveExprsWith (PredicateProjectionCalls.resolveCall rows p) args) =
+      .partialCall f names hs ret eff) :
+    ∃ target, ret.reflectSlot = .fixed .boolean ∧
+      (hs = .expr none 0 (PredicateCalls.stripParens target) .nil ∨
+        ∃ root, hs = .expr none 0 root (.expr none 1 target .nil)) ∧
+      ∀ (i : Nat) (e : Expr), args.reflectList[i]? = some e → e.argValueOf?.isSome = false →
+        positions[i]? = some 0 ∧
+        PredicateCalls.stripParens (PredicateCalls.resolveExprWith (PredicateProjectionCalls.resolveCall rows p) e) =
+          target := by
+  have hr := PredicateProjectionCalls.resolveCall_shape rows p
+  obtain ⟨lo, hi, target, hperm, hlen, hmap, hret, hhs⟩ := PredicateProjectionCalls.resolveCall_charactersIn h
+  refine ⟨target, hret, hhs, ?_⟩
+  intro i e he hv
+  rw [PredicateCalls.resolveExprsWith_reflectList] at hlen hmap
+  have hlen' : args.reflectList.length = 3 := by simpa using hlen
+  have hplen : positions.length = 3 := by rw [hperm.length_eq, List.length_range]
+  have hi : i < 3 := by
+    have := (List.getElem?_eq_some_iff.mp he).1
+    omega
+  have hip : i < positions.length := by omega
+  have hsel := recordFields_getElem (n := 3) (vs := args.reflectList.map (PredicateCalls.resolveExprWith
+    (PredicateProjectionCalls.resolveCall rows p))) Expr.unit hperm (by simp [hlen', hplen]) hip
+  have hei : (args.reflectList.map (PredicateCalls.resolveExprWith (PredicateProjectionCalls.resolveCall rows p)))[i]'
+      (by simp; omega) = PredicateCalls.resolveExprWith (PredicateProjectionCalls.resolveCall rows p) e := by
+    simp only [List.getElem_map]
+    rw [(List.getElem?_eq_some_iff.mp he).2]
+  rw [hei] at hsel
+  have hsel2 := congrArg (Option.map PredicateCalls.stripParens) hsel
+  rw [← List.getElem?_map, hmap] at hsel2
+  simp only [Option.map_some] at hsel2
+  have hk : positions[i] < 3 := List.mem_range.mp (hperm.mem_iff.mp (List.getElem_mem hip))
+  have hpi : positions[i]? = some positions[i] := List.getElem?_eq_getElem hip
+  have hval : (PredicateCalls.resolveExprWith (PredicateProjectionCalls.resolveCall rows p) e).argValueOf?.isSome =
+      false := by rw [PredicateCalls.resolveExprWith_argValueOf hr]; exact hv
+  rcases (by omega : positions[i] = 0 ∨ positions[i] = 1 ∨ positions[i] = 2) with h0 | h1 | h2
+  · rw [h0] at hsel2
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hsel2
+    exact ⟨by rw [hpi, h0], hsel2.symm⟩
+  · rw [h1] at hsel2
+    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hsel2
+    have := PredicateCalls.argValueOf_of_stripParens_literal hsel2.symm
+    rw [hval] at this; cases this
+  · rw [h2] at hsel2
+    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hsel2
+    have := PredicateCalls.argValueOf_of_stripParens_literal hsel2.symm
+    rw [hval] at this; cases this
+
+/-- 内部の述語の二つの規則の分解の事実（検査器の組 `K` の側）: 穴を持つ呼出しを受けるときの穴の形、結果の型の位置、
+欄の経路の子の検査と、呼出しの式を断ること。 -/
+structure ReflectChecker.PredicateRuleSpec (K : ReflectChecker) : Prop where
+  call_inv : ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {R : Option Ty} {p : Position} {path : List Nat} {f : Expr} {names : List String} {hs : HoleArgs} {ret : Ty}
+    {eff : Eff} {a : Ty} {ε : Eff} {h : Hints} {gs : List Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε (.node .E_PredicateCall h gs) = true →
+    ∃ target, hs = .expr none 0 target .nil ∧ target.valueOf?.isSome = true ∧ a.reflectSlot = ret.reflectSlot
+  project_inv : ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {R : Option Ty} {p : Position} {path : List Nat} {f : Expr} {names : List String} {hs : HoleArgs} {ret : Ty}
+    {eff : Eff} {a : Ty} {ε : Eff} {h : Hints} {gt : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε
+      (.node .E_PredicateProject h [gt]) = true →
+    ∃ root source, hs = .expr none 0 root (.expr none 1 source .nil) ∧ a.reflectSlot = ret.reflectSlot ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) source (h.ty 1) Eff.empty gt = true
+  call_other : ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {R : Option Ty} {p : Position} {path : List Nat} {f : Expr} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {a : Ty} {ε : Eff} {r : Rule} {h : Hints} {gs : List Guide},
+    (r = .E_PredicateCall ∨ r = .E_PredicateProject) →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε (.node r h gs) = false
+
+theorem ReflectChecker.resolved_predicateCall {K : ReflectChecker} (hK : K.PredicateRuleSpec)
+    (rows : PredicateProjectionCalls.Rows) (prog : Program) :
+    (K.resolved (PredicateProjectionCalls.resolveCall rows prog)).PredicateCallSpec := by
+  intro q rws Δ C Γ Φ R pos path ts effs rs labels positions args a ε h gs _ _ hc
+  have hr := PredicateProjectionCalls.resolveCall_shape rows prog
+  change K.checkExprAt q rws Δ C Γ Φ R pos path (PredicateCalls.resolveExprWith
+    (PredicateProjectionCalls.resolveCall rows prog) (.call (.primName "String.charactersIn" ts effs rs) labels positions
+      args)) a ε (.node .E_PredicateCall h gs) = true at hc
+  rw [PredicateCalls.resolveExprWith_primCall] at hc
+  split at hc
+  · rename_i hemp
+    obtain ⟨rfl, rfl, rfl⟩ := hemp
+    rcases hr "String.charactersIn" labels positions (PredicateCalls.resolveExprsWith
+        (PredicateProjectionCalls.resolveCall rows prog) args) with he | ⟨f, names, hs, ret, eff, he⟩
+    · rw [he, hK.call_other (.inl rfl)] at hc
+      cases hc
+    · rw [he] at hc
+      obtain ⟨target', hhs, hval, hslot⟩ := hK.call_inv hc
+      obtain ⟨target, hret, hhs2, hargs⟩ := PredicateProjectionCalls.resolvedCharactersIn_args he
+      refine ⟨fun _ => by rw [hslot, hret], ?_⟩
+      have ht : target' = PredicateCalls.stripParens target := by
+        rcases hhs2 with h1 | ⟨root, h2⟩
+        · rw [hhs] at h1; cases h1; rfl
+        · rw [hhs] at h2; cases h2
+      intro e hmem hv
+      obtain ⟨i, he'⟩ := List.mem_iff_getElem?.mp hmem
+      obtain ⟨_, hst⟩ := hargs i e he' hv
+      rw [← (PredicateCalls.resolveExprWith_values hr e).1, ← PredicateCalls.stripParens_valueOf, hst,
+        ← PredicateCalls.stripParens_valueOf, ← ht]
+      exact hval
+  · rw [hK.call_other (.inl rfl)] at hc
+    cases hc
+
+theorem ReflectChecker.resolved_predicateProject {K : ReflectChecker} (hK : K.PredicateRuleSpec)
+    (rows : PredicateProjectionCalls.Rows) (prog : Program) :
+    (K.resolved (PredicateProjectionCalls.resolveCall rows prog)).PredicateProjectSpec := by
+  intro q rws Δ C Γ Φ R pos path ts effs rs labels positions args a ε h gt _ _ hc
+  have hr := PredicateProjectionCalls.resolveCall_shape rows prog
+  change K.checkExprAt q rws Δ C Γ Φ R pos path (PredicateCalls.resolveExprWith
+    (PredicateProjectionCalls.resolveCall rows prog) (.call (.primName "String.charactersIn" ts effs rs) labels positions
+      args)) a ε (.node .E_PredicateProject h [gt]) = true at hc
+  rw [PredicateCalls.resolveExprWith_primCall] at hc
+  split at hc
+  · rename_i hemp
+    obtain ⟨rfl, rfl, rfl⟩ := hemp
+    rcases hr "String.charactersIn" labels positions (PredicateCalls.resolveExprsWith
+        (PredicateProjectionCalls.resolveCall rows prog) args) with he | ⟨f, names, hs, ret, eff, he⟩
+    · rw [he, hK.call_other (.inr rfl)] at hc
+      cases hc
+    · rw [he] at hc
+      obtain ⟨root, source, hhs, hslot, hsrc⟩ := hK.project_inv hc
+      obtain ⟨target, hret, hhs2, hargs⟩ := PredicateProjectionCalls.resolvedCharactersIn_args he
+      refine ⟨fun _ => by rw [hslot, hret], ?_⟩
+      have ht : source = target := by
+        rcases hhs2 with h1 | ⟨root', h2⟩
+        · rw [hhs] at h1; cases h1
+        · rw [hhs] at h2; cases h2; rfl
+      intro i e he' hv
+      obtain ⟨hpos, hst⟩ := hargs i e he' hv
+      refine ⟨hpos, ?_⟩
+      show K.checkExprAt q rws Δ C Γ Φ R .other (child path 0)
+        (PredicateCalls.resolveExprWith (PredicateProjectionCalls.resolveCall rows prog) (PredicateCalls.stripParens e))
+        (h.ty 1) Eff.empty gt = true
+      rw [← PredicateCalls.resolve_stripParens hr, hst, ← ht]
+      exact hsrc
+  · rw [hK.call_other (.inr rfl)] at hc
+    cases hc
+
+section RuleInv
+variable {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {R : Option Ty} {p : Position} {path : List Nat} {f : Expr} {names : List String} {hs : HoleArgs} {ret : Ty}
+    {eff : Eff} {a : Ty} {ε : Eff} {h : Hints}
+
+theorem Check.checkExprAt_predicateCall_partial {gs : List Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε
+      (.node .E_PredicateCall h gs) = true) :
+    ∃ target, hs = .expr none 0 target .nil ∧ target.valueOf?.isSome = true ∧ a.reflectSlot = ret.reflectSlot := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ _ b tys effs' ranges target ret' eff' heq
+    simp only [Expr.partialCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i v t hv _
+      simp only [allChecks, resultEq, CheckCompare.rawTyEq, Bool.and_eq_true, and_true] at hc
+      exact ⟨target, rfl, by simp [hv], tyEqWith_reflectSlot _ _ _ hc.1.1⟩
+    · cases hc
+  · cases hc
+
+theorem Check.checkExprAt_predicateProject_partial {gt : Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε
+      (.node .E_PredicateProject h [gt]) = true) :
+    ∃ root source, hs = .expr none 0 root (.expr none 1 source .nil) ∧ a.reflectSlot = ret.reflectSlot ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (child path 0) source (h.ty 1) Eff.empty gt = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ _ b tys effs' ranges root source ret' eff' gs heq hgs
+    simp only [Expr.partialCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    simp only [List.cons.injEq, and_true] at hgs
+    subst hgs
+    split at hc
+    · rename_i v t hv _
+      simp only [allChecks, resultEq, CheckCompare.rawTyEq, Bool.and_eq_true, and_true] at hc
+      exact ⟨root, source, rfl, tyEqWith_reflectSlot _ _ _ hc.1.1, hc.2.1⟩
+    · cases hc
+  · cases hc
+theorem CheckOpen.checkExprAt_predicateCall_partial {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε
+      (.node .E_PredicateCall h gs) = true) :
+    ∃ target, hs = .expr none 0 target .nil ∧ target.valueOf?.isSome = true ∧ a.reflectSlot = ret.reflectSlot := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ _ b tys effs' ranges target ret' eff' heq
+    simp only [Expr.partialCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i v t hv _
+      simp only [allChecks, resultEq, CheckCompare.rawTyEq, Bool.and_eq_true, and_true] at hc
+      exact ⟨target, rfl, by simp [hv], tyEqWith_reflectSlot _ _ _ hc.1.1⟩
+    · cases hc
+  · cases hc
+
+theorem CheckOpen.checkExprAt_predicateProject_partial {gt : Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.partialCall f names hs ret eff) a ε
+      (.node .E_PredicateProject h [gt]) = true) :
+    ∃ root source, hs = .expr none 0 root (.expr none 1 source .nil) ∧ a.reflectSlot = ret.reflectSlot ∧
+      CheckOpen.checkExprAt q rows Δ C Γ Φ R .other (child path 0) source (h.ty 1) Eff.empty gt = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ _ b tys effs' ranges root source ret' eff' gs heq hgs
+    simp only [Expr.partialCall.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    simp only [List.cons.injEq, and_true] at hgs
+    subst hgs
+    split at hc
+    · rename_i v t hv _
+      simp only [allChecks, resultEq, CheckCompare.rawTyEq, Bool.and_eq_true, and_true] at hc
+      exact ⟨root, source, rfl, tyEqWith_reflectSlot _ _ _ hc.1.1, hc.2.1⟩
+    · cases hc
+  · cases hc
+
+theorem Check.reflectChecker_predicateRuleSpec : Check.reflectChecker.PredicateRuleSpec where
+  call_inv := fun {q rows Δ C Γ Φ R p path f names hs ret eff a ε h gs} hc =>
+    Check.checkExprAt_predicateCall_partial (q := q) (rows := rows) (Δ := Δ) (C := C) (Γ := Γ) (Φ := Φ) (R := R) (p := p)
+      (path := path) (f := f) (names := names) (hs := hs) (ret := ret) (eff := eff) (a := a) (ε := ε) (h := h) (gs := gs) hc
+  project_inv := fun {q rows Δ C Γ Φ R p path f names hs ret eff a ε h gt} hc =>
+    Check.checkExprAt_predicateProject_partial (q := q) (rows := rows) (Δ := Δ) (C := C) (Γ := Γ) (Φ := Φ) (R := R) (p := p)
+      (path := path) (f := f) (names := names) (hs := hs) (ret := ret) (eff := eff) (a := a) (ε := ε) (h := h) (gt := gt) hc
+  call_other := fun hr => Check.reflectChecker_callOther.1 hr
+
+theorem CheckOpen.reflectChecker_predicateRuleSpec : CheckOpen.reflectChecker.PredicateRuleSpec where
+  call_inv := fun {q rows Δ C Γ Φ R p path f names hs ret eff a ε h gs} hc =>
+    CheckOpen.checkExprAt_predicateCall_partial (q := q) (rows := rows) (Δ := Δ) (C := C) (Γ := Γ) (Φ := Φ) (R := R) (p := p)
+      (path := path) (f := f) (names := names) (hs := hs) (ret := ret) (eff := eff) (a := a) (ε := ε) (h := h) (gs := gs) hc
+  project_inv := fun {q rows Δ C Γ Φ R p path f names hs ret eff a ε h gt} hc =>
+    CheckOpen.checkExprAt_predicateProject_partial (q := q) (rows := rows) (Δ := Δ) (C := C) (Γ := Γ) (Φ := Φ) (R := R) (p := p)
+      (path := path) (f := f) (names := names) (hs := hs) (ret := ret) (eff := eff) (a := a) (ε := ε) (h := h) (gt := gt) hc
+  call_other := fun hr => CheckOpen.reflectChecker_callOther.1 hr
+end RuleInv
+
+end ResolvedPredicate
+
+/-- 閉じた経路の検査器の組を、型付けの準備の解決の関数で解決してから検査する組は、束 `SpecResolved` を満たす。 -/
+theorem Check.reflectChecker_resolved_specResolved (rows : PredicateProjectionCalls.Rows) (prog : Program) :
+    (Check.reflectChecker.resolved (PredicateProjectionCalls.resolveCall rows prog)).SpecResolved :=
+  ReflectChecker.resolved_specResolved (PredicateProjectionCalls.resolveCall_shape rows prog)
+    Check.reflectChecker_partialCallSpec Check.reflectChecker_callExternal Check.reflectChecker_spec
+    (ReflectChecker.resolved_predicateCall Check.reflectChecker_predicateRuleSpec rows prog)
+    (ReflectChecker.resolved_predicateProject Check.reflectChecker_predicateRuleSpec rows prog)
+
+/-- 開いた経路の検査器の組を、型付けの準備の解決の関数で解決してから検査する組は、束 `SpecResolved` を満たす。 -/
+theorem CheckOpen.reflectChecker_resolved_specResolved (rows : PredicateProjectionCalls.Rows) (prog : Program) :
+    (CheckOpen.reflectChecker.resolved (PredicateProjectionCalls.resolveCall rows prog)).SpecResolved :=
+  ReflectChecker.resolved_specResolved (PredicateProjectionCalls.resolveCall_shape rows prog)
+    CheckOpen.reflectChecker_partialCallSpec CheckOpen.reflectChecker_callExternal CheckOpen.reflectChecker_spec
+    (ReflectChecker.resolved_predicateCall CheckOpen.reflectChecker_predicateRuleSpec rows prog)
+    (ReflectChecker.resolved_predicateProject CheckOpen.reflectChecker_predicateRuleSpec rows prog)
 
 end Benitoite.Release.Refinement.Surface
