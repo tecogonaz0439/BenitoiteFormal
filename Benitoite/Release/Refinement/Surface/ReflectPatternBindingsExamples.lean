@@ -861,5 +861,77 @@ private def isRegexAtom : Pred → Bool
 
 end Remaining
 
+/-! ## 左辺が定数の定数倍、引数の無い構成子、負のリテラル、`else` の無い条件分岐の結果、整数でないスカラーの比較
+
+左辺が定数の定数倍（`3 * x`）、引数の無い構成子（`.nullCon`）、負のリテラル（`.negInt`）、`else` の無い条件分岐を直に返す
+形（真の枝の節と、条件の否定の下の `()` の節の二つ）、文字列の等号（`reflectCompare` の `.compare` の枝）を、型付けに通る
+入力で照らす。掛け算と文字列の等号の演算子の組込みは、この節の入力（`inputM`）だけに足す。 -/
+
+section RemainingMore
+
+private theorem multiply_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer.multiply" = some StandardModel.Primitive.p043.signature := rfl
+private theorem stringEqual_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%String.equal.refined" = some StandardModel.Primitive.p488.signature := rfl
+attribute [local cbv_eval] multiply_lookup stringEqual_lookup
+
+/-- 掛け算と文字列の等号の演算子の組込みを足した入力。 -/
+private def inputM (defs : List (String × Def)) : Check.Input :=
+  { input defs with
+    opPrim := fun op ty => match op, ty with
+      | .binary .mul, .base .integer => some ("%Integer.multiply", [])
+      | .binary .eq, .base .string => some ("%String.equal.refined", [str])
+      | op, ty => (input defs).opPrim op ty
+    admitsDec := fun name r ts => (input defs).admitsDec name r ts ||
+      (name == "%Integer.multiply" && ts.isEmpty) || (name == "%String.equal.refined" && ts.length == 1) }
+private def typedM (defs : List (String × Def)) : Bool :=
+  (CheckTables.checkProgram (inputM defs) (source defs)).toBool
+private def rowM (defs : List (String × Def)) : Option LogicDef :=
+  ((source defs).reflectDefs (inputM defs)).lookup "f"
+
+/-- `return 3 * x`（左辺が定数の定数倍）。 -/
+private def mulLeftDefs : List (String × Def) :=
+  one1 (rdecl "x" int int (ret int (.binary .mul int (lit 3) (.local 0))))
+#guard reflect_entry% "mul left typed" (typedM mulLeftDefs)
+#guard reflect_entry% "mul left result"
+  (match resultOf (rowM mulLeftDefs) with | some (.scale k (.var 0)) => k == 3 | _ => false)
+
+/-- `return Sh.A`（引数の無い構成子）。 -/
+private def nullConDefs : List (String × Def) := one1 (rdecl "x" int shTy (ret shTy (.nullCon "Sh.A" [])))
+#guard reflect_entry% "nullCon typed" (typed nullConDefs)
+#guard reflect_entry% "nullCon result"
+  (match resultOf (rowOf nullConDefs "f") with | some (.dataValue c []) => c == "Sh.A" | _ => false)
+
+/-- `return -3`（負のリテラル）。 -/
+private def negLitDefs : List (String × Def) := one1 (rdecl "x" int int (ret int (.negInt ⟨3, by decide⟩)))
+#guard reflect_entry% "negative literal typed" (typed negLitDefs)
+#guard reflect_entry% "negative literal result"
+  (match resultOf (rowOf negLitDefs "f") with | some (.integer k) => k == -3 | _ => false)
+
+/-- `return if x <= 0 { () }`（`else` の無い条件分岐を直に返す）。 -/
+private def ifOnlyRetDefs : List (String × Def) :=
+  one1 (rdecl "x" int unit (ret unit (.ifOnly (le0 0) (.last .unit))))
+private def isLeVar0Zero : Pred → Bool
+  | .le (.var 0) (.integer 0) => true
+  | _ => false
+#guard reflect_entry% "ifOnly return typed" (typed ifOnlyRetDefs)
+#guard reflect_entry% "ifOnly return clauses"
+  (match (rowOf ifOnlyRetDefs "f").map (·.clauses) with
+   | some [c1, c2] =>
+     (match c1.result, c2.result with | .unitValue, .unitValue => true | _, _ => false) &&
+       predHas isLeVar0Zero c1.guard && (match c2.guard with | .not P => isLeVar0Zero P | _ => false)
+   | _ => false)
+
+/-- `return x == "a"`（`x : String`。整数でないスカラーの比較）。 -/
+private def strEqDefs : List (String × Def) :=
+  one1 (rdecl "x" str bool (ret bool (.binary .eq str (.local 0) (.literal (.string "a")))))
+private def isStrEqA : Pred → Bool
+  | .compare .string .eq (.var 0) (.string s) => s == "a"
+  | _ => false
+#guard reflect_entry% "string eq typed" (typedM strEqDefs)
+#guard reflect_entry% "string eq guard" (boolRowWith isStrEqA (rowM strEqDefs))
+
+end RemainingMore
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
