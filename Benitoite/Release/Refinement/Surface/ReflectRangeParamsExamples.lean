@@ -1967,5 +1967,168 @@ private def pipeNoRangeInput : Check.Input :=
     | .error e => e.kind == .rejected && e.reason == "call signature is invalid" && e.path == [0, 3, 1, 0, 0]
     | .ok () => false)
 
+/-! ### 行の具体化の保存
+
+行の具体化の条件と意味の保存（`LogicDef.instRow_typeArgsSafe`・`LogicDef.instRow_interpret`）を、範囲の引数を持ち `if` の
+条件に判定の呼出しを置く関数の入力の全ての行と、具体の型の引数（整数）に当てる。続けて、多相で再帰する関数
+`loopKeep[T](x: T, b: Boolean, n: Integer) -> T` の
+`if b then return x else return loopKeep[T](x: x, b: b, n: n) end if`（`n` が 0、`b` が 1、`x` が 2。処理系の選択は `n`）
+の入力を作り、停止の義務と measure の欄が空でない行に当てる。 -/
+
+private theorem nest_rows_safe : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput → r.RowTypeArgsSafe :=
+  CheckAccept.checkProgramAccepted_reflectDefs_safe nest_accepted nest_support_all nest_formation nest_complete rfl
+    (fun _ _ h => h) nest_widen nest_prim nest_ops
+
+-- 具体化した節の結果の項は、具体化した結果の位置にある。
+example : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput →
+    ∀ cl ∈ r.instClauses 0 [.sort .integer],
+      cl.result.SlotIn (r.instArgTable 0 [.sort .integer]) (r.ret.reflectSlot.substTypeAt 0 [.sort .integer]) :=
+  fun f r hm cl hcl => ((LogicDef.instRow_typeArgsSafe (nest_rows_safe f r hm) 0 [.sort .integer]).2.1 cl hcl).2.2
+
+-- 具体化した節の guard は、具体化した引数の表に合う環境で、代入から作った割当の下の元の guard と同じ意味を持つ。
+example {ι : SymbolModel} {η : ObservationEnvModel} : ∀ f r, (f, r) ∈ nestSource.reflectDefs nestInput →
+    η.WellSorted ι (r.instArgTable 0 [.sort .integer]) →
+    ∀ cl ∈ r.clauses, (cl.substTypeAt 0 [.sort .integer]).guard.interpret ι η =
+      cl.guard.interpret (ι.substTypeAt 0 [.sort .integer]) η :=
+  fun f r hm hη cl hcl => (((LogicDef.instRow_interpret (nest_rows_safe f r hm)).1 hη).2.1 cl hcl).1
+
+private def loopKeepD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x", "b", "n"], params := [.tvar 0, bool, int],
+    ret := .tvar 0, eff := Eff.empty, reflect := some {},
+    body := .last (.ite (.local 1)
+      (ret (.tvar 0) (.local 2))
+      (ret (.tvar 0) (.call (.funName "loopKeep" [.tvar 0] [] []) [some "x", some "b", some "n"] [0, 1, 2]
+        (.cons (.local 2) (.cons (.local 1) (one (.local 0))))))) }
+private def recDefs : List (String × Def) := [("loopKeep", loopKeepD)]
+private def recSource : Program :=
+  { smallSource with
+    defs := lookup recDefs
+    reflectNames := (recDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def recInput : Check.Input :=
+  { smallInput with
+    D := recSource.declarations
+    defs := recDefs.map Prod.fst
+    reflectMeasures := fun _ => some (.integerArg 2) }
+private def recRow : Option LogicDef := (recSource.reflectDefs recInput).lookup "loopKeep"
+private def intTs : List ErasedTy := [.sort .integer]
+
+#guard reflect_entry% "rec typed" ((CheckTables.checkProgram recInput recSource).toBool)
+#guard reflect_entry% "rec entry" (recSource.reflectEntryOk recInput)
+#guard reflect_entry% "rec accepted" ((CheckAccept.checkProgramAccepted recInput accept recSource).toBool)
+#guard reflect_entry% "rec rows" ((recSource.reflectDefs recInput).map Prod.fst == ["loopKeep"])
+-- 行は三つの節（結果は `x` の変数と、再帰の呼出しの記号の適用二つ）と、経路の条件を二つずつ持つ `loopKeep` への二つの
+-- 停止の義務を持ち、measure は `n` の変数である。
+#guard reflect_entry% "rec row shape" (match recRow with
+  | some r => r.clauses.length == 3 && r.obligations.length == 2 &&
+      r.clauses.map (fun cl => match cl.result with | .var i => i | .app _ _ _ => 100 | _ => 200) == [2, 100, 100] &&
+      r.obligations.all (fun ob => ob.callee == "loopKeep" && ob.arguments.length == 3) &&
+      r.obligations.map (fun ob => ob.path.length) == [2, 2] &&
+      (match r.measure with | .metric (.var 0) => true | _ => false)
+  | none => false)
+-- 具体化した引数の表と結果の位置は、型変数の位置が整数になる。
+#guard reflect_entry% "rec inst tables" (match recRow with
+  | some r => decide (r.argTable = [.fixed .integer, .fixed .boolean, .tvar 0]) &&
+      decide (r.instArgTable 0 intTs = [.fixed .integer, .fixed .boolean, .fixed .integer]) &&
+      decide (r.ret.reflectSlot.substTypeAt 0 intTs = .fixed .integer)
+  | none => false)
+-- 具体化した節・停止の義務・measure は、具体化した表の下で計算できる判定に通る（結論の各欄が空でない）。
+#guard reflect_entry% "rec inst checks" (match recRow with
+  | some r =>
+      (r.instClauses 0 intTs).all (fun cl => cl.guard.tvarArgsSafe? (r.instArgTable 0 intTs) &&
+        cl.result.tvarArgsSafe? (r.instArgTable 0 intTs) &&
+        cl.result.slotIn? (r.instArgTable 0 intTs) (r.ret.reflectSlot.substTypeAt 0 intTs)) &&
+      (r.instObligations 0 intTs).all (fun ob => Term.tvarArgsSafeSlots? (r.instArgTable 0 intTs) ob.arguments &&
+        ob.path.all (Pred.tvarArgsSafe? (r.instArgTable 0 intTs)) && !ob.path.isEmpty &&
+        ob.arguments.all Option.isSome) &&
+      (match r.instMeasure 0 intTs with
+        | .metric t => t.tvarArgsSafe? (r.instArgTable 0 intTs) && t.sortsAs? (r.instArgTable 0 intTs) .integer
+        | _ => false)
+  | none => false)
+
+private theorem rec_accepted : CheckAccept.checkProgramAccepted recInput accept recSource = .ok () := by
+  cbv
+
+private theorem rec_complete : CheckVariance.CtorsComplete recInput.D.core recInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [recInput, smallInput]
+  · simp [recInput, recSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem rec_formation : recInput.formation.Sound recInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [recInput, recSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [recInput, smallInput, smallSource]
+    · simp [recInput, recSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [recInput, recSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [recInput, recSource, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem rec_widen : ∀ g, g ∈ reflectWideningNames → recSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, recInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : recInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem rec_prim : ReflectPrimInputsAgree recInput :=
+  ReflectPrimTableAgree.of_standardBased (src := recInput.builtinSource) rfl
+
+private theorem rec_ops : ReflectOpInputsAgree recInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem rec_support : CheckDeclarations.DefSupport recInput loopKeepD := by
+  constructor
+  · simp [loopKeepD, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, bool, int]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+      CheckArguments.HeadInputsSupport, CheckArguments.RangeSupport, closedRanges, loopKeepD, ret, one, Ty.Support,
+      Ty.SupportList, bool, int]
+
+private theorem rec_support_all : ∀ f d, f ∈ recSource.reflectNames → recSource.defs f = some d →
+    CheckDeclarations.DefSupport recInput d := by
+  intro f d hf hd
+  have hf' : f = "loopKeep" := by simpa [recSource, recDefs, loopKeepD] using hf
+  subst hf'
+  simp [recSource, recDefs, lookup] at hd
+  subst hd
+  exact rec_support
+
+private theorem rec_rows_safe : ∀ f r, (f, r) ∈ recSource.reflectDefs recInput → r.RowTypeArgsSafe :=
+  CheckAccept.checkProgramAccepted_reflectDefs_safe rec_accepted rec_support_all rec_formation rec_complete rfl
+    (fun _ _ h => h) rec_widen rec_prim rec_ops
+
+-- 表層の実入口の成功から、具体化した停止の義務と measure の条件（measure の項は整数の sort を持つ）。
+example : ∀ f r, (f, r) ∈ recSource.reflectDefs recInput →
+    (∀ ob ∈ r.instObligations 0 intTs, MetricObligation.ArgsSafe (r.instArgTable 0 intTs) ob) ∧
+      ∀ t, r.instMeasure 0 intTs = .metric t →
+        t.TypeArgsSafe (r.instArgTable 0 intTs) ∧ t.SortsAs (r.instArgTable 0 intTs) .integer :=
+  fun f r hm => (LogicDef.instRow_typeArgsSafe (rec_rows_safe f r hm) 0 intTs).2.2
+
+-- 同じく、具体化した節の結果の項は具体化した結果の位置にある。
+example : ∀ f r, (f, r) ∈ recSource.reflectDefs recInput → ∀ cl ∈ r.instClauses 0 intTs,
+    cl.result.SlotIn (r.instArgTable 0 intTs) (r.ret.reflectSlot.substTypeAt 0 intTs) :=
+  fun f r hm cl hcl => ((LogicDef.instRow_typeArgsSafe (rec_rows_safe f r hm) 0 intTs).2.1 cl hcl).2.2
+
+-- 具体化した停止の義務の経路の条件と measure は、具体化した引数の表に合う環境で、代入から作った割当の下の元の述語と項と
+-- 同じ意味を持つ。
+example {ι : SymbolModel} {η : ObservationEnvModel} : ∀ f r, (f, r) ∈ recSource.reflectDefs recInput →
+    η.WellSorted ι (r.instArgTable 0 intTs) →
+    (∀ ob ∈ r.obligations, ∀ p ∈ ob.path,
+      (p.substTypeAt 0 intTs).interpret ι η = p.interpret (ι.substTypeAt 0 intTs) η) ∧
+    ∀ t, r.measure = .metric t → (t.substTypeAt 0 intTs).interpret ι η = t.interpret (ι.substTypeAt 0 intTs) η :=
+  fun f r hm hη =>
+    have hb := ((LogicDef.instRow_interpret (rec_rows_safe f r hm)).1 hη).2
+    ⟨fun ob hob => (hb.2.1 ob hob).2, fun t ht => (hb.2.2 t ht).2⟩
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

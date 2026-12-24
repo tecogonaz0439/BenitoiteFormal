@@ -17,26 +17,151 @@ namespace Benitoite.Release.Refinement
 
 /-- 行の本体から作る部分の型変数の位置の条件。節の guard と結果の項は行の引数の表について条件を満たし、結果の項は行の
 結果の型の位置にある。停止の義務は条件 `MetricObligation.ArgsSafe` を満たす。measure が整数の項なら、その項も条件を
-満たす。 -/
+満たし、整数の sort を持つ。 -/
 def LogicDef.BodyTypeArgsSafe (r : LogicDef) : Prop :=
   (∀ cl ∈ r.clauses, cl.guard.TypeArgsSafe r.argTable ∧ cl.result.TypeArgsSafe r.argTable ∧
       cl.result.SlotIn r.argTable r.ret.reflectSlot) ∧
     (∀ ob ∈ r.obligations, Surface.MetricObligation.ArgsSafe r.argTable ob) ∧
-    ∀ t, r.measure = .metric t → t.TypeArgsSafe r.argTable
+    ∀ t, r.measure = .metric t → t.TypeArgsSafe r.argTable ∧ t.SortsAs r.argTable .integer
 
 /-- 行全体の型変数の位置の条件: 宣言の篩の条件と本体から作る部分の条件。 -/
 def LogicDef.RowTypeArgsSafe (r : LogicDef) : Prop := r.DeclTypeArgsSafe ∧ r.BodyTypeArgsSafe
+
+/-! ## 行の具体化の保存
+
+型変数の番号 `c` から先に篩を消した型の列 `ts` を代入した行（`LogicDef.instClauses`・`instObligations`・`instMeasure`）
+について、宣言の篩の具体化（`LogicDef.instDecl_interpret`・`instDecl_typeArgsSafe`）と同じ形で、意味と条件の保存を述べる。
+停止の義務の型引数（`MetricObligation.typeArgs`）は具体化しないので、ここでは扱わない。 -/
+
+/-- 条件を満たす項のスロットの列の項は、条件を満たす。 -/
+theorem Term.TypeArgsSafeSlots.of_mem {S : List SortSlot} :
+    {xs : List (Option Term)} → Term.TypeArgsSafeSlots S xs → ∀ {t : Term}, some t ∈ xs → t.TypeArgsSafe S
+  | [], _, _, h => by cases h
+  | none :: xs, hs, _, h => by
+      rcases List.mem_cons.mp h with h | h
+      · cases h
+      · exact Term.TypeArgsSafeSlots.of_mem (xs := xs) hs h
+  | some _ :: xs, hs, _, h => by
+      rcases List.mem_cons.mp h with h | h
+      · cases h
+        exact hs.1
+      · exact Term.TypeArgsSafeSlots.of_mem (xs := xs) hs.2 h
+
+/-- 項のスロットの列の代入（各スロットの項を `Term.substTypeAt` で写す）で、条件は保たれる（位置を代入した表の下で）。 -/
+theorem Term.typeArgsSafeSlots_map_substTypeAt (c : Nat) (ts : List ErasedTy) {S : List SortSlot}
+    {xs : List (Option Term)} (h : Term.TypeArgsSafeSlots S xs) :
+    Term.TypeArgsSafeSlots (S.map (SortSlot.substTypeAt c ts)) (xs.map (Option.map (Term.substTypeAt c ts))) := by
+  have h' := Term.typeArgsSafeSlots_substTypeAt c ts xs h
+  rw [Term.mapSigsSlots_eq_map] at h'
+  exact h'
+
+/-- 条件を満たす行の具体化した節・停止の義務の項・measure は、具体化した引数の表に合う環境で、代入から作った割当の下の
+元の項と述語と同じ意味を持つ。 -/
+theorem LogicDef.instBody_interpret {r : LogicDef} (h : r.BodyTypeArgsSafe) {c : Nat} {ts : List ErasedTy}
+    {ι : SymbolModel} {η : ObservationEnvModel} (hη : η.WellSorted ι (r.instArgTable c ts)) :
+    (∀ cl ∈ r.clauses, (cl.substTypeAt c ts).guard.interpret ι η = cl.guard.interpret (ι.substTypeAt c ts) η ∧
+        (cl.substTypeAt c ts).result.interpret ι η = cl.result.interpret (ι.substTypeAt c ts) η) ∧
+      (∀ ob ∈ r.obligations,
+        (∀ t, some t ∈ ob.arguments → (t.substTypeAt c ts).interpret ι η = t.interpret (ι.substTypeAt c ts) η) ∧
+          ∀ p ∈ ob.path, (p.substTypeAt c ts).interpret ι η = p.interpret (ι.substTypeAt c ts) η) ∧
+      ∀ t, r.measure = .metric t → r.instMeasure c ts = .metric (t.substTypeAt c ts) ∧
+        (t.substTypeAt c ts).interpret ι η = t.interpret (ι.substTypeAt c ts) η := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro cl hcl
+    obtain ⟨h1, h2, _⟩ := h.1 cl hcl
+    exact ⟨Pred.interpret_substTypeAt_of_safe hη h1, Term.interpret_substTypeAt_of_safe hη h2⟩
+  · intro ob hob
+    obtain ⟨ha, hp⟩ := h.2.1 ob hob
+    exact ⟨fun t ht => Term.interpret_substTypeAt_of_safe hη (Term.TypeArgsSafeSlots.of_mem ha ht),
+      fun p hp' => Pred.interpret_substTypeAt_of_safe hη (hp p hp')⟩
+  · intro t ht
+    refine ⟨?_, Term.interpret_substTypeAt_of_safe hη (h.2.2 t ht).1⟩
+    simp only [LogicDef.instMeasure, ht, MeasureKind.substTypeAt]
+
+/-- 条件を満たす行の具体化した節・停止の義務の項・measure は、具体化した引数の表と具体化した結果の位置の下で条件を
+満たす（具体化を重ねられる）。measure の項は整数の sort を持つままである。 -/
+theorem LogicDef.instBody_typeArgsSafe {r : LogicDef} (h : r.BodyTypeArgsSafe) (c : Nat) (ts : List ErasedTy) :
+    (∀ cl ∈ r.instClauses c ts, cl.guard.TypeArgsSafe (r.instArgTable c ts) ∧
+        cl.result.TypeArgsSafe (r.instArgTable c ts) ∧
+        cl.result.SlotIn (r.instArgTable c ts) (r.ret.reflectSlot.substTypeAt c ts)) ∧
+      (∀ ob ∈ r.instObligations c ts, Surface.MetricObligation.ArgsSafe (r.instArgTable c ts) ob) ∧
+      ∀ t, r.instMeasure c ts = .metric t →
+        t.TypeArgsSafe (r.instArgTable c ts) ∧ t.SortsAs (r.instArgTable c ts) .integer := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro cl hcl
+    simp only [LogicDef.instClauses, List.mem_map] at hcl
+    obtain ⟨cl0, hc0, rfl⟩ := hcl
+    obtain ⟨h1, h2, h3⟩ := h.1 cl0 hc0
+    exact ⟨Pred.typeArgsSafe_substTypeAt c ts _ h1, Term.typeArgsSafe_substTypeAt c ts _ h2,
+      Term.slotIn_substTypeAt c ts h3⟩
+  · intro ob hob
+    simp only [LogicDef.instObligations, List.mem_map] at hob
+    obtain ⟨ob0, hob0, rfl⟩ := hob
+    obtain ⟨ha, hp⟩ := h.2.1 ob0 hob0
+    refine ⟨Term.typeArgsSafeSlots_map_substTypeAt c ts ha, ?_⟩
+    intro p hp'
+    simp only [MetricObligation.substTermsAt, List.mem_map] at hp'
+    obtain ⟨p0, hp0, rfl⟩ := hp'
+    exact Pred.typeArgsSafe_substTypeAt c ts p0 (hp p0 hp0)
+  · intro t ht
+    simp only [LogicDef.instMeasure] at ht
+    cases hm : r.measure with
+    | metric e =>
+      rw [hm] at ht
+      simp only [MeasureKind.substTypeAt, MeasureKind.metric.injEq] at ht
+      subst ht
+      obtain ⟨h1, h2⟩ := h.2.2 e hm
+      exact ⟨Term.typeArgsSafe_substTypeAt c ts e h1, Term.sortsAs_substTypeAt c ts h2⟩
+    | listLength i =>
+      rw [hm] at ht
+      simp only [MeasureKind.substTypeAt, reduceCtorEq] at ht
+    | dataSize i =>
+      rw [hm] at ht
+      simp only [MeasureKind.substTypeAt, reduceCtorEq] at ht
+
+/-- 行全体の具体化の意味の保存: 宣言の篩（`LogicDef.instDecl_interpret`）と本体から作る部分（`LogicDef.instBody_interpret`）。 -/
+theorem LogicDef.instRow_interpret {r : LogicDef} (h : r.RowTypeArgsSafe) {c : Nat} {ts : List ErasedTy}
+    {ι : SymbolModel} {η : ObservationEnvModel} :
+    ((hη : η.WellSorted ι (r.instArgTable c ts)) →
+      ((∀ p ∈ r.argumentRefinements, (p.substTypeAt c ts).interpret ι η = p.interpret (ι.substTypeAt c ts) η) ∧
+        (r.instEvalGuard c ts).interpret ι η = r.evalGuard.interpret (ι.substTypeAt c ts) η) ∧
+      (∀ cl ∈ r.clauses, (cl.substTypeAt c ts).guard.interpret ι η = cl.guard.interpret (ι.substTypeAt c ts) η ∧
+          (cl.substTypeAt c ts).result.interpret ι η = cl.result.interpret (ι.substTypeAt c ts) η) ∧
+        (∀ ob ∈ r.obligations,
+          (∀ t, some t ∈ ob.arguments → (t.substTypeAt c ts).interpret ι η = t.interpret (ι.substTypeAt c ts) η) ∧
+            ∀ p ∈ ob.path, (p.substTypeAt c ts).interpret ι η = p.interpret (ι.substTypeAt c ts) η) ∧
+        ∀ t, r.measure = .metric t → r.instMeasure c ts = .metric (t.substTypeAt c ts) ∧
+          (t.substTypeAt c ts).interpret ι η = t.interpret (ι.substTypeAt c ts) η) ∧
+    ((hη : η.WellSorted ι (r.instResultTable c ts)) →
+      (r.instResultRefinement c ts).interpret ι η = r.resultRefinement.interpret (ι.substTypeAt c ts) η) :=
+  ⟨fun hη => ⟨(LogicDef.instDecl_interpret h.1).1 hη, LogicDef.instBody_interpret h.2 hη⟩,
+    (LogicDef.instDecl_interpret h.1).2⟩
+
+/-- 行全体の具体化の条件の保存: 宣言の篩（`LogicDef.instDecl_typeArgsSafe`）と本体から作る部分
+（`LogicDef.instBody_typeArgsSafe`）。 -/
+theorem LogicDef.instRow_typeArgsSafe {r : LogicDef} (h : r.RowTypeArgsSafe) (c : Nat) (ts : List ErasedTy) :
+    ((∀ p ∈ r.instArgumentRefinements c ts, p.TypeArgsSafe (r.instArgTable c ts)) ∧
+        (r.instEvalGuard c ts).TypeArgsSafe (r.instArgTable c ts) ∧
+        (r.instResultRefinement c ts).TypeArgsSafe (r.instResultTable c ts)) ∧
+      (∀ cl ∈ r.instClauses c ts, cl.guard.TypeArgsSafe (r.instArgTable c ts) ∧
+          cl.result.TypeArgsSafe (r.instArgTable c ts) ∧
+          cl.result.SlotIn (r.instArgTable c ts) (r.ret.reflectSlot.substTypeAt c ts)) ∧
+        (∀ ob ∈ r.instObligations c ts, Surface.MetricObligation.ArgsSafe (r.instArgTable c ts) ob) ∧
+        ∀ t, r.instMeasure c ts = .metric t →
+          t.TypeArgsSafe (r.instArgTable c ts) ∧ t.SortsAs (r.instArgTable c ts) .integer :=
+  ⟨LogicDef.instDecl_typeArgsSafe h.1 c ts, LogicDef.instBody_typeArgsSafe h.2 c ts⟩
 
 end Benitoite.Release.Refinement
 
 namespace Benitoite.Release.Refinement.Surface
 
-/-- 整数の項の measure は、宣言の型の引数の表について型変数の位置の条件を満たす。`decreases` の項は写しの項で、既定の
-measure は引数の変数、再帰しない関数の measure は整数の定数である。 -/
+/-- 整数の項の measure は、宣言の型の引数の表について型変数の位置の条件を満たし、整数の sort を持つ。`decreases` の項は
+写しの項で、型が整数のものだけを受ける。既定の measure は型が整数の引数の変数、再帰しない関数の measure は整数の定数で
+ある。 -/
 theorem Program.reflectMeasure_metric_safe {p : Program} {U : ReflectUniverse}
     {choice : FunName → Option DefaultMeasureChoice} {f : FunName} {d : Def} {t : Term}
     (h : p.reflectMeasure U choice f d = some (.metric t)) :
-    t.TypeArgsSafe (ReflectTermEnv.paramTable d.params) := by
+    t.TypeArgsSafe (ReflectTermEnv.paramTable d.params) ∧ t.SortsAs (ReflectTermEnv.paramTable d.params) .integer := by
   unfold Program.reflectMeasure at h
   split at h
   · obtain ⟨t', ht', heq⟩ := Option.map_eq_some_iff.mp h
@@ -47,21 +172,40 @@ theorem Program.reflectMeasure_metric_safe {p : Program} {U : ReflectUniverse}
       dsimp only at ht'
       split at ht'
       · cases ht'
-        exact (Expr.reflectTerm?_safe (Program.reflectTermEnv_safe p d) heq0).1
+        have hs := Expr.reflectTerm?_safe (Program.reflectTermEnv_safe p d) heq0
+        exact ⟨hs.1, hs.2⟩
       · cases ht'
     · cases ht'
   · split at h
     · split at h
       · rename_i c _
         split at h
-        · cases c <;> simp only [DefaultMeasureChoice.toMeasure, Option.some.injEq, MeasureKind.metric.injEq,
-            reduceCtorEq] at h
-          subst h
-          trivial
+        · rename_i hfit
+          cases c with
+          | listArg i => simp only [DefaultMeasureChoice.toMeasure, Option.some.injEq, reduceCtorEq] at h
+          | dataArg i => simp only [DefaultMeasureChoice.toMeasure, Option.some.injEq, reduceCtorEq] at h
+          | integerArg i =>
+            simp only [DefaultMeasureChoice.toMeasure, Option.some.injEq, MeasureKind.metric.injEq] at h
+            subst h
+            refine ⟨trivial, ?_⟩
+            simp only [DefaultMeasureChoice.fits] at hfit
+            split at hfit
+            · rename_i a ha
+              have hlt : i < d.params.length := (List.getElem?_eq_some_iff.mp ha).1
+              show (d.params.reverse.map Ty.reflectSlot)[d.params.length - 1 - i]? = some (.fixed .integer)
+              rw [List.getElem?_map, List.getElem?_reverse (by omega)]
+              have hi : d.params.length - 1 - (d.params.length - 1 - i) = i := by omega
+              rw [hi, ha]
+              simp only [Ty.reflectInteger] at hfit
+              split at hfit
+              · rename_i hs
+                simp [hs]
+              · cases hfit
+            · cases hfit
         · cases h
       · cases h
     · cases h
-      trivial
+      exact ⟨trivial, rfl⟩
 
 /-- 行の本体から作る部分の条件（行ごと）: 行の元の定義の本体の写しの結果が、宣言の型の引数の表と結果の位置について
 安全なら、行は `LogicDef.BodyTypeArgsSafe` を満たす。 -/
