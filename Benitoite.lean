@@ -1160,6 +1160,7 @@ import Benitoite.Release.Refinement.Surface.ReflectTypedRest
 import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Exchange.ReflectInputs
+import Benitoite.Exchange.ReflectBodyCanonical
 import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
 import Benitoite.Exchange.ReflectPrimCatalog
 import Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafeExamples
