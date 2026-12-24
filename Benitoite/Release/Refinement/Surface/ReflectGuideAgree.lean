@@ -248,6 +248,41 @@ theorem Def.reflectGuide?_of_checkDef {q : Check.Input} {path : List Nat} {d : D
   simp only [hk, hb, and_self, ↓reduceIte]
   exact checkBodyTel_bodyChecker_guide ht
 
+/-- 開いた経路の再検査: 定義 `d` の本体を、開いた経路の入力（`CheckOpenDeclarations.definitionInput`）・依存列の末尾の
+文脈と結果の型・効果で、案内 `g` によって開いた経路の検査器で再検査した結果が真である
+（`CheckOpenDeclarations.checkDef` の本体の検査と同じ入力・位置）。 -/
+def Def.ReflectRecheckedOpen (q : Check.Input) (path : List Nat) (d : Def) (g : Guide) : Prop :=
+  CheckOpen.checkBlockAt (CheckOpenDeclarations.definitionInput q d) (telQ d.neffs d.toFunDecl.tel) [] d.tparams
+    (telBodyEnd [] [] d.toFunDecl.tel).1 (telBodyEnd [] [] d.toFunDecl.tel).2.1
+    (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1) .tail (path ++ [1]) d.body
+    (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 (telBodyEnd [] [] d.toFunDecl.tel).2.2.2 g = true
+
+/-- 範囲の引数を持つか本体が範囲の節を持つ定義の検査（`CheckDeclarations.checkDef`）の成功は、開いた経路の検査
+（`CheckOpenDeclarations.checkDef`）の成功である。 -/
+theorem CheckDeclarations.checkDef_open {q : Check.Input} {path : List Nat} {d : Def}
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false))
+    (h : CheckDeclarations.checkDef q path d = .ok ()) : CheckOpenDeclarations.checkDef q path d = .ok () := by
+  unfold CheckDeclarations.checkDef at h
+  generalize Check.require path "proof step limit must be positive" _ = steps at h
+  cases steps with
+  | error err => simp only [Except.bind] at h; cases h
+  | ok value => simpa only [Except.bind, hopen, ↓reduceIte] using h
+
+/-- 開いた経路の定義の検査が成功すれば、`Def.reflectGuide?` は案内を作り、その案内で本体の開いた経路の再検査が通る。
+案内を作る入力（`CheckOpenDeclarations.definitionInput`）・依存列の束縛・位置（`path ++ [1]`）・有限化は、検査と同じで
+ある。 -/
+theorem Def.reflectGuide?_of_checkOpenDef {q : Check.Input} {path : List Nat} {d : Def}
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false))
+    (h : CheckOpenDeclarations.checkDef q path d = .ok ()) :
+    ∃ g, d.reflectGuide? q path = some g ∧ d.ReflectRecheckedOpen q path g := by
+  have hb := CheckOpenDeclarations.checkDef_bodyResult telBodyEnd (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) h
+  obtain ⟨g, hg, hr⟩ := CheckOpenDeclarations.bodyResult_guide hb
+  refine ⟨g, ?_, hr⟩
+  unfold Def.reflectGuide?
+  simp only [hopen, ↓reduceIte]
+  rw [reflectGuideTel_end]
+  exact hg
+
 /-! ### プログラムの検査から -/
 
 private theorem bind_ok' {r s : Check.Result Unit} (h : (r >>= fun _ => s) = .ok ()) :
@@ -320,6 +355,31 @@ theorem Program.reflectGuideFor?_of_checkProgram {q : Check.Input} {p : Program}
   have hc := CheckTables.checkNamed_at _ 0 hdefs f i d hi hd
   rw [Nat.zero_add] at hc
   obtain ⟨g, hg, hr⟩ := Def.reflectGuide?_of_checkDef hk hb hc
+  refine ⟨g, ?_, hr⟩
+  have he : p.reflectGuideFor? q f = d.reflectGuide? (p.reflectFunInput q f) ([0] ++ [i]) := by
+    unfold Program.reflectGuideFor? Program.reflectFunInput
+    simp only [hi, hd, Option.bind_some]
+  rw [he]; exact hg
+
+/-- 開いた経路の版: プログラムの検査が成功すれば、準備の後の一覧にある、範囲の引数を持つか本体が範囲の節を持つ定義 `f`
+について、`reflectGuideFor?` は案内を作り、その案内で、型付けと同じ入力と位置（`[0, i, 1]`）の本体の開いた経路の
+再検査が通る。 -/
+theorem Program.reflectGuideFor?_of_checkProgram_open {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d : Def}
+    (h : CheckTables.checkProgram q p = .ok ())
+    (hi : (CheckPreparation.prepare q p).input.defs.idxOf? f = some i)
+    (hd : (CheckPreparation.prepare q p).program.defs f = some d)
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false)) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ d.ReflectRecheckedOpen (p.reflectFunInput q f) ([0] ++ [i]) g := by
+  have hp : CheckTables.checkPreparedProgram (CheckPreparation.prepare q p).input
+      (CheckPreparation.prepare q p).program = .ok () := h
+  unfold CheckTables.checkPreparedProgram at hp
+  obtain ⟨_, hp⟩ := bind_ok' hp
+  obtain ⟨_, hp⟩ := bind_ok' hp
+  obtain ⟨hdefs, _⟩ := bind_ok' hp
+  have hc := CheckTables.checkNamed_at _ 0 hdefs f i d hi hd
+  rw [Nat.zero_add] at hc
+  obtain ⟨g, hg, hr⟩ := Def.reflectGuide?_of_checkOpenDef hopen (CheckDeclarations.checkDef_open hopen hc)
   refine ⟨g, ?_, hr⟩
   have he : p.reflectGuideFor? q f = d.reflectGuide? (p.reflectFunInput q f) ([0] ++ [i]) := by
     unfold Program.reflectGuideFor? Program.reflectFunInput

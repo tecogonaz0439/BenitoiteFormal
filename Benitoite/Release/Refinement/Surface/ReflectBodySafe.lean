@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.Surface.ReflectTypedAll
+import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 
 /-! # 一つの `@reflect` の関数の本体の写しの安全と結果の sort
 
@@ -15,7 +16,12 @@ import Benitoite.Release.Refinement.Surface.ReflectTypedAll
   対応は `ReflectInputsAgree.of_program_reflectFunInput` と準備が恒等なこと（`ReflectInputsAgree.of_reflectFunInput_identity`）
   から得る（`Program.reflectBodyOut?_typed_of_entry`）。
 - 写しの結果（`ReflectOut`）の全ての場合の guard と項は安全で、項は結果の型の位置にあり、停止の義務も安全である
-  （`ReflectOut.SafeAt`、`Program.reflectBodyOut?_safe_of_identity`・`_safe_of_entry`）。 -/
+  （`ReflectOut.SafeAt`、`Program.reflectBodyOut?_safe_of_identity`・`_safe_of_entry`）。
+- 範囲の引数を持つか本体が範囲の節を持つ定義（開いた経路で検査する定義）も覆う形は、名前の末尾が `_any` の定理である
+  （`Program.reflectBodyOut?_typed_of_identity_any` など）。閉じた経路と開いた経路に分け、開いた経路では、案内と再検査と
+  検査の支持を `Program.reflectGuideFor?_support_of_identity_open` から、本体の言明を開いた経路の組み上げ
+  （`CheckOpen.block_reflectTyped`）から、再検査の入力と写しの環境の対応を閉じた経路の入力の対応
+  （`ReflectInputsAgree.definitionInput_open`）から得る。範囲の引数と節が無いことを仮定に置く定理は、その系である。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 open Check
@@ -40,6 +46,58 @@ theorem Def.tel_of_noDicts {d : Def} (h : d.dictParams = []) :
     d.toFunDecl.tel = signatureTel d.names d.params d.ret d.eff := by
   simp [FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, h, internalNames]
 
+/-- 一つの `@reflect` の関数の本体の写しの安全と結果の sort（閉じた経路と開いた経路の両方）: 準備が恒等で、プログラムの
+検査が通り、定義 `d`（辞書の引数が無く、名前と引数の数が等しい）の本体が写しの断片にあり、閉じた経路の本体の再検査の入力と
+写しの環境が対応すれば、`reflectGuideFor?` の案内で、本体の写しの場合は引数の表について安全で、結果の型の位置にある。
+範囲の引数を持つか本体が範囲の節を持つ定義は開いた経路で検査し、その再検査の入力と写しの環境の対応は、閉じた経路の入力の
+対応から得る（`ReflectInputsAgree.definitionInput_open`）。 -/
+theorem Program.reflectBodyOut?_typed_of_identity_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
+    {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core)
+    (hdict : d.dictParams = []) (hlen : d.names.length = d.params.length)
+    (hagree : ReflectInputsAgree
+      (CheckDeclarations.definitionInput
+        { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+      (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) Renv)
+    (hok : d.body.reflectOk Renv true = true) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
+      ∃ o, d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out := by
+  have htel := Def.tel_of_noDicts hdict
+  have hV : ReflectVisibleLocalsAgree (telBodyEnd [] [] d.toFunDecl.tel).1 (p.reflectTermEnv d).locals := by
+    exact (ReflectLocalsAgree.params p d hdict hlen).visible
+  have hret : (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 = d.ret := by
+    rw [htel]
+    exact telBodyEnd_signatureTel_ret _ _ _ _ _ _
+  by_cases hclosed : d.rangeParams = [] ∧ RangeClauseSource.block d.body = false
+  · obtain ⟨g, hg, hr, hsup, hbs⟩ :=
+      Program.reflectGuideFor?_support_of_identity hid hc hi hd hclosed.1 hclosed.2 hs hq
+    refine ⟨g, hg, fun out hout => ?_⟩
+    unfold Program.reflectBodyOut? at hout
+    split at hout
+    · cases hout
+    · obtain ⟨o, ho, hobs⟩ := Option.bind_eq_some_iff.mp hout
+      refine ⟨o, ho, ?_, hobs⟩
+      have h1 := Block.reflectTyped d.body _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
+        (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hbs (fun x hx => by cases hx) hr ho
+      rw [hret] at h1
+      exact h1
+  · obtain ⟨g, hg, hr, hsup, hbs⟩ :=
+      Program.reflectGuideFor?_support_of_identity_open hid hc hi hd hclosed hs hq
+    refine ⟨g, hg, fun out hout => ?_⟩
+    unfold Program.reflectBodyOut? at hout
+    split at hout
+    · cases hout
+    · obtain ⟨o, ho, hobs⟩ := Option.bind_eq_some_iff.mp hout
+      refine ⟨o, ho, ?_, hobs⟩
+      have h1 := CheckOpen.block_reflectTyped d.body _ _ _ _ _ _ _ _ _ _ _ _ _ _ o
+        (ReflectInputsAgree.definitionInput_open hagree) hV
+        (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hbs (fun x hx => by cases hx) hr ho
+      rw [hret] at h1
+      exact h1
+
 /-- 一つの `@reflect` の関数の本体の写しの安全と結果の sort: 準備が恒等で、プログラムの検査が通り、閉じた経路で検査する
 定義 `d`（辞書の引数が無く、名前と引数の数が等しく、範囲の引数と節を持たない）の本体が写しの断片にあり、本体の再検査の
 入力と写しの環境が対応すれば、`reflectGuideFor?` の案内で、本体の写しの場合は引数の表について安全で、結果の型の位置に
@@ -58,24 +116,8 @@ theorem Program.reflectBodyOut?_typed_of_identity {q : Check.Input} {p : Program
     (hok : d.body.reflectOk Renv true = true) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
       ∃ o, d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g = some o ∧
-        ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out := by
-  obtain ⟨g, hg, hr, hsup, hbs⟩ := Program.reflectGuideFor?_support_of_identity hid hc hi hd hk hb hs hq
-  refine ⟨g, hg, fun out hout => ?_⟩
-  unfold Program.reflectBodyOut? at hout
-  split at hout
-  · cases hout
-  · obtain ⟨o, ho, hobs⟩ := Option.bind_eq_some_iff.mp hout
-    refine ⟨o, ho, ?_, hobs⟩
-    have htel := Def.tel_of_noDicts hdict
-    have hV : ReflectVisibleLocalsAgree (telBodyEnd [] [] d.toFunDecl.tel).1 (p.reflectTermEnv d).locals := by
-      exact (ReflectLocalsAgree.params p d hdict hlen).visible
-    have hret : (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 = d.ret := by
-      rw [htel]
-      exact telBodyEnd_signatureTel_ret _ _ _ _ _ _
-    have h1 := Block.reflectTyped d.body _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
-      (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hbs (fun x hx => by cases hx) hr ho
-    rw [hret] at h1
-    exact h1
+        ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out :=
+  (fun _ _ => Program.reflectBodyOut?_typed_of_identity_any hid hc hi hd hs hq hdict hlen hagree hok) hk hb
 
 
 /-! ## 仮定の出所 -/
@@ -155,6 +197,20 @@ theorem Def.names_length_of_checkDef {q : Check.Input} {path : List Nat} {d : De
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
       exact Def.names_length_of_core hw.2.1.1
 
+/-- 開いた経路の定義の検査（`CheckOpenDeclarations.checkDef`）が成功すれば、定義の引数の名前と型の数は等しい（検査は
+辞書の内部名と辞書の型を前に置いた名前と型の列について `NamesWF` を確かめる）。 -/
+theorem Def.names_length_of_checkOpenDef {q : Check.Input} {path : List Nat} {d : Def}
+    (h : CheckOpenDeclarations.checkDef q path d = .ok ()) : d.names.length = d.params.length := by
+  unfold CheckOpenDeclarations.checkDef at h
+  dsimp only at h
+  generalize hguard : Check.require path "function declaration is invalid" _ = guard at h
+  cases guard with
+  | error err => simp only [Except.bind] at h; cases h
+  | ok value =>
+    have hw := require_ok_body hguard
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+    exact Def.names_length_of_core hw.2.1.1
+
 /-- プログラムの検査が成功すれば、準備の後の一覧にある定義の引数の名前と型の数は等しい。 -/
 theorem Program.def_names_length_of_checkProgram {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     (h : CheckTables.checkProgram q p = .ok ())
@@ -195,12 +251,12 @@ theorem ReflectInputsAgree.of_reflectFunInput_identity {q : Check.Input} {p : Pr
 /-- 本体の写しの言明の表層の入口の系: 準備が恒等で、プログラムの検査と `@reflect` の実入口の検査が通り、型付けの入力の宣言の表が
 プログラムの構成子の表と関数の検索を持ち（`hcons`・`hlook`）、構成子の一覧が完全で、幅を広げる変換の宣言と写しが扱う
 組込みの署名の結果の sort と、写しが扱う演算子の組込みの署名の結果の sort が写しと合えば（`hwiden`・`hprim`・`hops`）、
-`reflectNames` の閉じた経路の関数の本体の写しの場合は、引数の表について安全で、結果の型の位置にある。 -/
-theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
+`reflectNames` の関数（閉じた経路と開いた経路の両方）の本体の写しの場合は、引数の表について安全で、結果の型の位置に
+ある。 -/
+theorem Program.reflectBodyOut?_typed_of_entry_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     {U : ReflectUniverse}
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
     (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
-    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
     (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core)
     (hentry : p.reflectEntryOk q = true) (hf : f ∈ p.reflectNames)
     (hcomplete : CheckVariance.CtorsComplete q.D.core q.ctorNames) (hcons : q.D.cons = p.cons)
@@ -216,7 +272,27 @@ theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {
   have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
     (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
-  exact Program.reflectBodyOut?_typed_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
+  exact Program.reflectBodyOut?_typed_of_identity_any hid hc hi hd hs hq hdict hlen hagree hok
+
+/-- 本体の写しの言明の表層の入口の系（閉じた経路の関数）: `Program.reflectBodyOut?_typed_of_entry_any` の、範囲の引数と
+節を持たない定義の場合。 -/
+theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
+    {U : ReflectUniverse}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core)
+    (hentry : p.reflectEntryOk q = true) (hf : f ∈ p.reflectNames)
+    (hcomplete : CheckVariance.CtorsComplete q.D.core q.ctorNames) (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
+      ∃ o, d.body.reflectCases? (p.reflectBodyEnv q.formation U f) (p.reflectTermEnv d) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out :=
+  (fun _ _ => Program.reflectBodyOut?_typed_of_entry_any hid hc hi hd hs hq hentry hf hcomplete hcons hlook hwiden
+    hprim hops) hk hb
 
 /-! ## 写しの結果の系 -/
 
@@ -281,6 +357,31 @@ theorem ReflectTypedResult.observed_safeAt {S : List SortSlot} {a : Ty} {o : Ref
   · rw [hobl] at hob
     exact h.1.2 ob hob
 
+/-- 本体の写しの言明の、写しの結果の系（準備が恒等な形、閉じた経路と開いた経路の両方）:
+`Program.reflectBodyOut?_typed_of_identity_any` の仮定の下で、本体の写しの結果は結果の型の位置について `ReflectOut.SafeAt`
+を満たす。 -/
+theorem Program.reflectBodyOut?_safe_of_identity_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d : Def} {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core)
+    (hdict : d.dictParams = []) (hlen : d.names.length = d.params.length)
+    (hagree : ReflectInputsAgree
+      (CheckDeclarations.definitionInput
+        { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+      (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) Renv)
+    (hok : d.body.reflectOk Renv true = true) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
+  obtain ⟨g, hg, h⟩ := Program.reflectBodyOut?_typed_of_identity_any hid hc hi hd hs hq hdict hlen hagree hok
+  refine ⟨g, hg, fun out hout => ?_⟩
+  obtain ⟨o, _, ht, hobs⟩ := h out hout
+  have ha : d.ret.reflectSlot ≠ .unobserved := by
+    intro hu
+    unfold Program.reflectBodyOut? at hout
+    simp [hu] at hout
+  exact ht.observed_safeAt ha hobs
+
 /-- 本体の写しの言明の、写しの結果の系（準備が恒等な形）: `Program.reflectBodyOut?_typed_of_identity` の仮定の下で、本体の写しの結果は
 結果の型の位置について `ReflectOut.SafeAt` を満たす。 -/
 theorem Program.reflectBodyOut?_safe_of_identity {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
@@ -296,15 +397,31 @@ theorem Program.reflectBodyOut?_safe_of_identity {q : Check.Input} {p : Program}
       (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) Renv)
     (hok : d.body.reflectOk Renv true = true) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot :=
+  (fun _ _ => Program.reflectBodyOut?_safe_of_identity_any hid hc hi hd hs hq hdict hlen hagree hok) hk hb
+
+/-- 本体の写しの言明の、写しの結果の系（表層の入口、閉じた経路と開いた経路の両方）:
+`Program.reflectBodyOut?_typed_of_entry_any` の仮定の下で、本体の写しの結果は結果の型の位置について `ReflectOut.SafeAt` を
+満たす。 -/
+theorem Program.reflectBodyOut?_safe_of_entry_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
+    {U : ReflectUniverse}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core)
+    (hentry : p.reflectEntryOk q = true) (hf : f ∈ p.reflectNames)
+    (hcomplete : CheckVariance.CtorsComplete q.D.core q.ctorNames) (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
       out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
-  obtain ⟨g, hg, h⟩ := Program.reflectBodyOut?_typed_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
-  refine ⟨g, hg, fun out hout => ?_⟩
-  obtain ⟨o, _, ht, hobs⟩ := h out hout
-  have ha : d.ret.reflectSlot ≠ .unobserved := by
-    intro hu
-    unfold Program.reflectBodyOut? at hout
-    simp [hu] at hout
-  exact ht.observed_safeAt ha hobs
+  obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
+  have hlen := Program.def_names_length_of_identity hid hc hi hd
+  have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
+    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
+      (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
+  exact Program.reflectBodyOut?_safe_of_identity_any hid hc hi hd hs hq hdict hlen hagree hok
 
 /-- 本体の写しの言明の、写しの結果の系（表層の入口）: `Program.reflectBodyOut?_typed_of_entry` の仮定の下で、本体の写しの結果は結果の
 型の位置について `ReflectOut.SafeAt` を満たす。 -/
@@ -321,12 +438,8 @@ theorem Program.reflectBodyOut?_safe_of_entry {q : Check.Input} {p : Program} {f
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
     (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
-      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
-  obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
-  have hlen := Program.def_names_length_of_identity hid hc hi hd
-  have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
-    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
-      (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
-  exact Program.reflectBodyOut?_safe_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot :=
+  (fun _ _ => Program.reflectBodyOut?_safe_of_entry_any hid hc hi hd hs hq hentry hf hcomplete hcons hlook hwiden
+    hprim hops) hk hb
 
 end Benitoite.Release.Refinement.Surface

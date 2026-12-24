@@ -77,6 +77,42 @@ def checkDef (q : Check.Input) (path : List Nat) (d : Def) : Check.Result Unit :
             CheckOpen.annotation input d.tparams [] (path ++ [0]) (.dependentFn d.toFunDecl.tel))))))
     (fun _ => bodyTelResult input (telQ d.neffs d.toFunDecl.tel) d.tparams [] [] (path ++ [1]) d.toFunDecl.tel d.body)
 
+/-- 依存列の検査の成功は、引数を宣言順に束縛した後の末尾の文脈・事実・結果の型・効果での本体の検査の成功である。
+`tail` は束縛の末尾を返す関数で、二つの等式は `bodyTelResult` の束縛（文脈を引数の型で拡げ、事実を一つ持ち上げる）を
+表す。 -/
+private theorem bodyTelResult_tail {q rows C path}
+    (tail : Ctx → List Pred → Tel → Ctx × List Pred × Ty × Eff)
+    (hdone : ∀ Γ Φ a e, tail Γ Φ (.done a e) = (Γ, Φ, a, e))
+    (hparam : ∀ Γ Φ x a rest, tail Γ Φ (.param x a rest) = tail (Γ.extend a) (Φ.map Pred.lift) rest) :
+    (t : Tel) → (Γ : Ctx) → (Φ : List Pred) → (body : Block) →
+    bodyTelResult q rows C Γ Φ path t body = .ok () →
+    bodyResult q rows C (tail Γ Φ t).1 (tail Γ Φ t).2.1 path body (tail Γ Φ t).2.2.1 (tail Γ Φ t).2.2.2 = .ok ()
+  | .done a e, Γ, Φ, body, h => by
+    rw [hdone]
+    simpa only [bodyTelResult] using h
+  | .param x a rest, Γ, Φ, body, h => by
+    rw [hparam]
+    exact bodyTelResult_tail tail hdone hparam rest (Γ.extend a) (Φ.map Pred.lift) body
+      (by simpa only [bodyTelResult] using h)
+
+/-- 開いた定義の検査が成功すれば、依存列の引数を宣言順に束縛した末尾の文脈・事実・結果の型・効果で、本体の検査
+（`bodyResult`）が成功する。`tail` は束縛の末尾を返す関数で、二つの等式は検査の束縛と同じ束縛を表す。判定は変えない。 -/
+theorem checkDef_bodyResult {q path d}
+    (tail : Ctx → List Pred → Tel → Ctx × List Pred × Ty × Eff)
+    (hdone : ∀ Γ Φ a e, tail Γ Φ (.done a e) = (Γ, Φ, a, e))
+    (hparam : ∀ Γ Φ x a rest, tail Γ Φ (.param x a rest) = tail (Γ.extend a) (Φ.map Pred.lift) rest)
+    (h : checkDef q path d = .ok ()) :
+    bodyResult (definitionInput q d) (telQ d.neffs d.toFunDecl.tel) d.tparams (tail [] [] d.toFunDecl.tel).1
+      (tail [] [] d.toFunDecl.tel).2.1 (path ++ [1]) d.body (tail [] [] d.toFunDecl.tel).2.2.1
+      (tail [] [] d.toFunDecl.tel).2.2.2 = .ok () := by
+  unfold checkDef at h
+  dsimp only at h
+  generalize hguard : Check.require path "function declaration is invalid" _ = guard at h
+  cases guard with
+  | error err => simp only [Except.bind] at h; cases h
+  | ok value =>
+    exact bodyTelResult_tail tail hdone hparam _ _ _ _ (by simpa only [Except.bind] using h)
+
 /-- 成功した開いた定義は、一度の表層の本体の導出を持つ。 -/
 theorem checkDef_sound {q path d} (hq : q.Sound) (hd : CheckDeclarations.DefSupport q d)
     (hc : CheckVariance.CtorsComplete q.D.core q.ctorNames)

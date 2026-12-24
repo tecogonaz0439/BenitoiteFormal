@@ -850,6 +850,16 @@ theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E
       h.patterns.fields⟩,
     h.testers, h.accessors, h.widenings, h.prims.forConstant path, h.ops.forConstant path, h.noTopApp⟩
 
+/-- 閉じた経路の本体の再検査の入力（`CheckDeclarations.definitionInput`）で対応が成り立てば、開いた経路の入力
+（`CheckOpenDeclarations.definitionInput`）でも成り立つ。開いた経路の入力は形成の入力の範囲の kind の列だけを替え、対応は
+宣言の表・形成の入力の原子の一覧と data の構成子の一覧・組込みの表・演算子の表だけを読む。 -/
+theorem ReflectInputsAgree.definitionInput_open {q : Check.Input} {d : Def} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {Renv : ReflectEnv} (h : ReflectInputsAgree (CheckDeclarations.definitionInput q d) B E Renv) :
+    ReflectInputsAgree (CheckOpenDeclarations.definitionInput q d) B E Renv :=
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.atoms, h.patterns.ctors,
+      h.patterns.fields⟩,
+    h.testers, h.accessors, h.widenings, h.prims, h.ops, h.noTopApp⟩
+
 /-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
 theorem ReflectInputsAgree.push {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (t : Option Term) (a : Ty) : ReflectInputsAgree q B (E.push t a) Renv :=
@@ -2554,6 +2564,59 @@ theorem Program.reflectGuideFor?_support_of_identity {q : Check.Input} {p : Prog
     rw [hid] at h1
     exact h1
   exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, hs.body⟩ hq hgs, hs.body⟩
+
+/-- 開いた経路の版: 準備が恒等で、プログラムの検査が成功すれば、範囲の引数を持つか本体が範囲の節を持つ定義 `f` について、
+`reflectGuideFor?` は案内を作り、その案内で元の定義の本体の開いた経路の再検査が、関数の view と証明の上限を入れた入力と
+位置 `[0, i, 1]` で通る。 -/
+theorem Program.reflectGuideFor?_rechecked_of_identity_open {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d : Def}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false)) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧
+      d.ReflectRecheckedOpen { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f }
+        ([0] ++ [i]) g := by
+  have hi' : (CheckPreparation.prepare q p).input.defs.idxOf? f = some i := by rw [hid]; exact hi
+  have hd' : (CheckPreparation.prepare q p).program.defs f = some d := by rw [hid]; exact hd
+  obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_of_checkProgram_open hc hi' hd' hopen
+  have hq : p.reflectFunInput q f = { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } := by
+    simp only [Program.reflectFunInput, hid]
+  rw [hq] at hr
+  exact ⟨g, hg, hr⟩
+
+/-- 開いた経路の版: 準備が恒等なとき、範囲の引数を持つか本体が範囲の節を持つ定義について、プログラムの検査の成功と、
+型付けの入力での定義の支持と形成の入力の健全性から、`reflectGuideFor?` の案内で本体の開いた経路の再検査が通り、開いた
+経路の入力（`CheckOpenDeclarations.definitionInput`）で検査の支持と本体の注釈の支持が得られる。開いた経路の入力は形成の
+入力の範囲の kind の列だけを替えるので、原子の一覧と形成の入力の健全性はそのまま使え、本体の注釈の支持は
+`CheckSource.blockSupport_rangeKinds` で移す。 -/
+theorem Program.reflectGuideFor?_support_of_identity_open {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d : Def}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false))
+    (hs : CheckDeclarations.DefSupport q d) (hq : q.formation.Sound q.D.core) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧
+      d.ReflectRecheckedOpen { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f }
+        ([0] ++ [i]) g ∧
+      CheckSupportForReflection
+        (CheckOpenDeclarations.definitionInput
+          { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+        (telBodyEnd [] [] d.toFunDecl.tel).1 (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1)
+        (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 g ∧
+      Check.BlockSupport
+        (CheckOpenDeclarations.definitionInput
+          { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d)
+        d.body := by
+  obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_rechecked_of_identity_open hid hc hi hd hopen
+  have hgs : g.Support q.formation.atoms := by
+    have h1 := Program.reflectGuideFor?_support hg
+    rw [hid] at h1
+    exact h1
+  have hbody : Check.BlockSupport
+      (CheckOpenDeclarations.definitionInput
+        { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d) d.body :=
+    CheckSource.blockSupport_rangeKinds.mpr hs.body
+  exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, hbody⟩ ⟨hq.ctors, hq.fields⟩ hgs, hbody⟩
 
 end Surface
 

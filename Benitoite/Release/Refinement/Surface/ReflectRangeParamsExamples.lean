@@ -4,6 +4,7 @@ import Benitoite.Release.Refinement.PublicNames
 import Benitoite.Release.Refinement.SurfaceStandardSupport
 import Benitoite.Release.Refinement.Surface.ReflectEraseRangesRows
 import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
+import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 
 /-! # 範囲の引数を持つ `@reflect` の関数の例
 
@@ -786,5 +787,125 @@ example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKi
 example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} :
     (dataBlock k).ReflectTyped S B Renv :=
   Block.reflectTypedFor Check.reflectChecker_spec (dataBlock k)
+
+
+/-! ### 構成子へのパイプ
+
+右辺が構成子のパイプ（`E_PipeConValue`・`E_PipeConCall`）を、範囲の引数を持つ関数の本体で使う。型付け、実入口の検査、
+定義の表の行と写しの節を照らし、開いた経路の言明と組み上げを当てる。 -/
+
+/-- `pipeBox[range R1: path, range R2: path](a, b) -> Box[Scope.PathIn[R2]]`（`return b |> Box`）。 -/
+private def pipeBoxE : Expr := .pipe (.local 0) (.conValue "Box" [pathR1] ["value"] [pathR1])
+private def pipeBoxD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (boxOf pathR1) (ret (boxOf pathR1) pipeBoxE) with rangeParams := [.path, .path] }
+/-- `pipePair[range R: path](p: Scope.PathIn[R], n: Integer) -> Pair`（`return n |> Pair(true)`。左辺が最初の欄）。 -/
+private def pipePairE : Expr := .pipe (.local 0) (.conCall "Pair" [] (one (.literal (.boolean true))))
+private def pipePairD : Def :=
+  { rdecl2 "p" "n" pathR int (.data "Pair" []) (ret (.data "Pair" []) pipePairE) with rangeParams := [.path] }
+private def pipeConDefs : List (String × Def) := [("pipeBox", pipeBoxD), ("pipePair", pipePairD)]
+#guard reflect_entry% "pipe con typed" (typed pipeConDefs)
+#guard reflect_entry% "pipe con entry" (entryOk pipeConDefs)
+#guard reflect_entry% "pipeBox row" (rowOk pipeConDefs "pipeBox")
+#guard reflect_entry% "pipePair row" (rowOk pipeConDefs "pipePair")
+#guard reflect_entry% "pipeBox row tys"
+  (match rowTys pipeConDefs "pipeBox" with
+    | some ([_, _], r) => tyIs r (boxOf (pathIn .top))
+    | _ => false)
+-- 構成子へのパイプの写しは、左辺を最初の欄にした構成子の値である。
+#guard reflect_entry% "pipeBox clause"
+  (match clausesOf pipeConDefs "pipeBox" with
+    | some [⟨.truth, .dataValue c [some (.var 0)]⟩] => c == "Box"
+    | _ => false)
+#guard reflect_entry% "pipePair clause"
+  (match clausesOf pipeConDefs "pipePair" with
+    | some [⟨.truth, .dataValue c [some (.var 0), some (.boolean true)]⟩] => c == "Pair"
+    | _ => false)
+-- 構成子の欄の範囲の変数が結果の型と違う形（`b |> Box` を `Box[Scope.PathIn[R1]]` として返す）は、型付けが断る。
+private def pipeBoxBadD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (boxOf pathR) (ret (boxOf pathR) (.pipe (.local 0) (.conValue "Box" [pathR] ["value"]
+      [pathR]))) with rangeParams := [.path, .path] }
+#guard reflect_entry% "pipe con range mismatch rejected" (!(typed [("pipeBoxBad", pipeBoxBadD)]))
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    pipeBoxE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_pipe (CheckOpen.reflectTyped_local 0) trivial
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    pipePairE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_pipe (CheckOpen.reflectTyped_local 0)
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_leaf rfl) Exprs.ReflectTypedFor.nil)
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    pipeBoxD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      pipePairD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  ⟨CheckOpen.block_reflectTyped _, CheckOpen.block_reflectTyped _⟩
+
+/-! ### 再帰とリスト
+
+`lastOrDefault[range R: path](xs: List[Scope.PathIn[R]], d: Scope.PathIn[R]) -> Scope.PathIn[R]` の
+`return match xs with case [] => d case [x, ..rest] => lastOrDefault[R](xs: rest, d: x) end match`（空の腕の中で照合する値が
+0、`d` が 1。二つ目の腕の中で `rest` が 0、`x` が 1。処理系の選択は `xs` のリストの長さ）。 -/
+private def lastOrDefaultD : Def :=
+  { rdecl2 "xs" "d" (.list pathR) pathR pathR (ret pathR (.matchE pathR (.local 1)
+      (.cons [⟨.list [] none [], []⟩] none (.last (.local 1))
+        (.cons [⟨.list [.var] (some .bind) [], [0, 1]⟩] none
+          (.last (.call (.funName "lastOrDefault" [] [] [.rvar 0]) [some "xs", some "d"] [0, 1]
+            (.cons (.local 0) (one (.local 1))))) .nil)))) with rangeParams := [.path] }
+private def lastChoice : FunName → Option DefaultMeasureChoice := fun _ => some (.listArg 0)
+private def lastDefs : List (String × Def) := [("lastOrDefault", lastOrDefaultD)]
+#guard reflect_entry% "lastOrDefault typed" (typed lastDefs lastChoice)
+#guard reflect_entry% "lastOrDefault entry" (entryOk lastDefs lastChoice)
+#guard reflect_entry% "lastOrDefault row"
+  (match rowOfC lastDefs "lastOrDefault" lastChoice with
+    | some r => rowWF0 r && r.obligations.length == 1
+    | none => false)
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    lastOrDefaultD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.block_reflectTyped _
+
+/-! ### 範囲の引数と節の前提を持たない統合の定理を当てる
+
+一つのプログラムの、範囲の引数を持つ関数 `boxKeep`（開いた経路）と、範囲の型を使わない関数 `fixedPath`（閉じた経路）に、
+同じ統合の定理（`Program.reflectBodyOut?_safe_of_entry_any`）を当てる。範囲の引数と節が無いことを前提に置く定理
+（`Program.reflectBodyOut?_safe_of_entry`）は、`boxKeep` には当てられず（前提が偽）、`fixedPath` には当てられる。 -/
+
+private def mixDefs : List (String × Def) := dataDefs ++ [("fixedPath", fixedD)]
+#guard reflect_entry% "mix typed" (typed mixDefs)
+#guard reflect_entry% "mix entry" (entryOk mixDefs)
+
+example : ¬(boxKeepD.rangeParams = [] ∧ RangeClauseSource.block boxKeepD.body = false) :=
+  fun h => List.cons_ne_nil _ _ h.1
+
+example {U : ReflectUniverse} {i j : Nat}
+    (hid : CheckPreparation.prepare (input mixDefs) (source mixDefs) = ⟨input mixDefs, source mixDefs⟩)
+    (hc : CheckTables.checkProgram (input mixDefs) (source mixDefs) = .ok ())
+    (hi : (input mixDefs).defs.idxOf? "boxKeep" = some i) (hj : (input mixDefs).defs.idxOf? "fixedPath" = some j)
+    (hdb : (source mixDefs).defs "boxKeep" = some boxKeepD) (hdf : (source mixDefs).defs "fixedPath" = some fixedD)
+    (hsb : CheckDeclarations.DefSupport (input mixDefs) boxKeepD)
+    (hsf : CheckDeclarations.DefSupport (input mixDefs) fixedD)
+    (hq : (input mixDefs).formation.Sound (input mixDefs).D.core)
+    (hentry : (source mixDefs).reflectEntryOk (input mixDefs) = true)
+    (hfb : "boxKeep" ∈ (source mixDefs).reflectNames) (hff : "fixedPath" ∈ (source mixDefs).reflectNames)
+    (hcomplete : CheckVariance.CtorsComplete (input mixDefs).D.core (input mixDefs).ctorNames)
+    (hcons : (input mixDefs).D.cons = (source mixDefs).cons)
+    (hlook : ∀ g x, (source mixDefs).lookupFun Def.toFunDecl (@Surface.accessorDecl) Surface.testerDecl g = some x →
+      (input mixDefs).D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → (source mixDefs).reflectFunKind g = none →
+      ∀ d' : FunDecl, (input mixDefs).D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree (input mixDefs)) (hops : ReflectOpInputsAgree (input mixDefs)) :
+    (∃ g, (source mixDefs).reflectGuideFor? (input mixDefs) "boxKeep" = some g ∧ ∀ out,
+      (source mixDefs).reflectBodyOut? (input mixDefs).formation U "boxKeep" boxKeepD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable boxKeepD.params) boxKeepD.ret.reflectSlot) ∧
+    (∃ g, (source mixDefs).reflectGuideFor? (input mixDefs) "fixedPath" = some g ∧ ∀ out,
+      (source mixDefs).reflectBodyOut? (input mixDefs).formation U "fixedPath" fixedD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable fixedD.params) fixedD.ret.reflectSlot) ∧
+    (∃ g, (source mixDefs).reflectGuideFor? (input mixDefs) "fixedPath" = some g ∧ ∀ out,
+      (source mixDefs).reflectBodyOut? (input mixDefs).formation U "fixedPath" fixedD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable fixedD.params) fixedD.ret.reflectSlot) :=
+  ⟨Program.reflectBodyOut?_safe_of_entry_any hid hc hi hdb hsb hq hentry hfb hcomplete hcons hlook hwiden hprim hops,
+    Program.reflectBodyOut?_safe_of_entry_any hid hc hj hdf hsf hq hentry hff hcomplete hcons hlook hwiden hprim hops,
+    Program.reflectBodyOut?_safe_of_entry hid hc hj hdf rfl rfl hsf hq hentry hff hcomplete hcons hlook hwiden hprim
+      hops⟩
 
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

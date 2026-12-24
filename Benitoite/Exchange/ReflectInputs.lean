@@ -12,7 +12,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCall
 - 写しが扱う組込みの署名の結果の sort: `prepareCanonical_reflectPrim`。
 - 写しが扱う演算子の組込みの結果の sort: `prepareCanonical_reflectOp`。
 - `@reflect` の関数の結果の型と構成子の欄の型の最上位が `tapp` でないこと: 実入口の検査と、準備の変性の妥当性
-  （`prepareCanonical_variance`）。 -/
+  （`prepareCanonical_variance`）。
+- 開いた経路の本体の再検査の入力（`CheckOpenDeclarations.definitionInput`）との対応: `prepareCanonical_reflectInputs_open`。 -/
 
 namespace Benitoite.Exchange.CheckInput
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface
@@ -45,5 +46,17 @@ theorem prepareCanonical_reflectInputs {input : Input} {b : BuiltinInput} {s : S
     exact hr.1.1 g x hx
   · intro g hg _ d' hd'
     exact prepareCanonical_widenings h g hg d' hd'
+
+/-- 開いた経路の版: 準備が成功し、材料のプログラムが `@reflect` の実入口の検査を通れば、開いた経路の本体の再検査の入力
+（`CheckOpenDeclarations.definitionInput`）についても、写しの環境は型付けの入力と対応する
+（`ReflectInputsAgree.of_program_reflectFunInput_open` に当たる）。 -/
+theorem prepareCanonical_reflectInputs_open {input : Input} {b : BuiltinInput} {s : StdlibInput}
+    {operators : List OperatorEntry} {p : Prepared} {U : ReflectUniverse} {f d}
+    (h : prepareCanonical input b s operators = .ok p)
+    (hentry : p.materials.program.reflectEntryOk p.input = true) :
+    ReflectInputsAgree (CheckOpenDeclarations.definitionInput (p.materials.program.reflectFunInput p.input f) d)
+      (Program.reflectBodyEnv p.input.formation p.materials.program U f) (p.materials.program.reflectTermEnv d)
+      (ReflectEnv.ofProgramWithWidening p.materials.program) :=
+  ReflectInputsAgree.definitionInput_open (prepareCanonical_reflectInputs h hentry)
 
 end Benitoite.Exchange.CheckInput
