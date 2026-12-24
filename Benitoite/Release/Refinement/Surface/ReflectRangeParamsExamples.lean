@@ -2184,8 +2184,6 @@ private def threeInput : Check.Input :=
     reflectMeasures := fun _ => some (.integerArg 3) }
 private def threeRow : Option LogicDef := (threeSource.reflectDefs threeInput).lookup "loopThree"
 
-private def firstTrue (ob : MetricObligation) : Bool :=
-  match ob.arguments with | some (.boolean true) :: _ => true | _ => false
 #guard reflect_entry% "three typed" ((CheckTables.checkProgram threeInput threeSource).toBool)
 #guard reflect_entry% "three entry" (threeSource.reflectEntryOk threeInput)
 #guard reflect_entry% "three rows" ((threeSource.reflectDefs threeInput).map Prod.fst == ["loopThree"])

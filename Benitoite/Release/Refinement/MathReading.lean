@@ -121,11 +121,25 @@ theorem ResultScope.shiftV_recursion (xs fs : List FunName) (m : Term) (k c : Na
 
 /-! ## 読みと範囲を添字に持つ部分型の一部 -/
 
-/-- 読み `r`、定義の表 `L`、結果の篩の範囲 `A` を添字に持つ部分型の判断の一部。 -/
+/-- 読み `r`、定義の表 `L`、結果の篩の範囲 `A` を添字に持つ部分型の判断の一部。今の `Ty.LeQ` の導出を受ける
+`ofLeQ` は実行時の読みに限る（`Ty.LeQ` の篩の規則は担い手の事実を仮定するので、数学の読みへ持ち込まない）。
+数学の読みでも使う構造の規則は、読み・表・範囲を添字にして直接持つ。 -/
 inductive Ty.LeQR (r : Reading) (P : Program) (L : LogicDefs) :
     ResultScope → Ctx → List Pred → Ty → Ty → Prop where
-  | ofLeQ {A Γ Φ a b} : Ty.LeQ P Γ Φ a b → Ty.LeQR r P L A Γ Φ a b
+  | ofLeQ {A Γ Φ a b} : r = .runtime → Ty.LeQ P Γ Φ a b → Ty.LeQR r P L A Γ Φ a b
+  | refl {A Γ Φ a} : Ty.LeQR r P L A Γ Φ a a
+  | convert {A Γ Φ a b} : a.norm = b.norm → Ty.LeQR r P L A Γ Φ a b
+  | forget {A Γ Φ a p} : Ty.LeQR r P L A Γ Φ (.refined a p) a
   | trans {A Γ Φ a b c} : Ty.LeQR r P L A Γ Φ a b → Ty.LeQR r P L A Γ Φ b c → Ty.LeQR r P L A Γ Φ a c
+  | fn_effect {A Γ Φ ns ps rt ε ε'} : Eff.Covers Γ Φ ε' ε →
+      Ty.LeQR r P L A Γ Φ (.fn ns ps rt ε) (.fn ns ps rt ε')
+  | list {A Γ Φ a b} : Ty.LeQR r P L A Γ Φ a b → Ty.LeQR r P L A Γ Φ (.list a) (.list b)
+  | lazy {A Γ Φ a b} : Ty.LeQR r P L A Γ Φ a b → Ty.LeQR r P L A Γ Φ (.lazy a) (.lazy b)
+  | map_value {A Γ Φ k k' a b} : k = k' → Ty.LeQR r P L A Γ Φ a b →
+      Ty.LeQR r P L A Γ Φ (.map k a) (.map k' b)
+  | scoped {A Γ Φ o k inner outer} : RangeIx.Covers outer inner →
+      Ty.LeQR r P L A Γ Φ (.scoped o k inner) (.scoped o k outer)
+  | scoped_forget {A Γ Φ o k ix} : Ty.LeQR r P L A Γ Φ (.scoped o k ix) (.opaque o ix)
   | introduce {A Γ Φ a p} : p.Sorted Γ (some a) →
       Entails L (A.shiftV 1 0) (Ctx.sortTable (some a :: Γ)) (assumptionsWith r Γ Φ a) p →
       Ty.LeQR r P L A Γ Φ a (.refined a p)
@@ -139,8 +153,17 @@ inductive Ty.LeQR (r : Reading) (P : Program) (L : LogicDefs) :
 theorem Ty.LeQR.toRuntime {P L A Γ Φ a b} (h : Ty.LeQR .math P L A Γ Φ a b) :
     Ty.LeQR .runtime P L A Γ Φ a b := by
   induction h with
-  | ofLeQ h => exact .ofLeQ h
+  | ofLeQ hr _ => cases hr
+  | refl => exact .refl
+  | convert he => exact .convert he
+  | forget => exact .forget
   | trans _ _ ih₁ ih₂ => exact .trans ih₁ ih₂
+  | fn_effect hc => exact .fn_effect hc
+  | list _ ih => exact .list ih
+  | lazy _ ih => exact .lazy ih
+  | map_value hk _ ih => exact .map_value hk ih
+  | «scoped» hc => exact .scoped hc
+  | scoped_forget => exact .scoped_forget
   | introduce hs he =>
     exact .introduce hs (by rw [assumptionsWith_runtime]; exact Entails.of_mathAssumptions he)
   | refine _ hp hq he ih =>
@@ -156,8 +179,17 @@ theorem Ty.LeQR.toRuntime {P L A Γ Φ a b} (h : Ty.LeQR .math P L A Γ Φ a b) 
 theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) (hA : A = .empty) :
     Ty.LeQ P Γ Φ a b := by
   induction h with
-  | ofLeQ h => exact h
+  | ofLeQ _ h => exact h
+  | refl => exact .refl
+  | convert he => exact .convert he
+  | forget => exact .forget
   | trans _ _ ih₁ ih₂ => exact .trans (ih₁ hA) (ih₂ hA)
+  | fn_effect hc => exact .fn_effect hc
+  | list _ ih => exact .list (ih hA)
+  | lazy _ ih => exact .lazy (ih hA)
+  | map_value hk _ ih => exact .map_value hk (ih hA)
+  | «scoped» hc => exact .scoped hc
+  | scoped_forget => exact .scoped_forget
   | introduce hs he =>
     subst hA
     rw [assumptionsWith_runtime] at he
@@ -170,9 +202,9 @@ theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) (h
     subst hA
     exact .dependentFn (.tail .refl (.param .refl (.done (ih rfl) (Eff.Covers.refl _ _ _))))
 
-/-- 今の部分型の導出は、どの読み・表・範囲の導出でもある。 -/
-theorem Ty.LeQ.toLeQR {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (r : Reading) (L : LogicDefs) (A : ResultScope) :
-    Ty.LeQR r P L A Γ Φ a b := .ofLeQ h
+/-- 今の部分型の導出は、どの表・範囲の実行時の読みの導出でもある。 -/
+theorem Ty.LeQ.toLeQR {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (L : LogicDefs) (A : ResultScope) :
+    Ty.LeQR .runtime P L A Γ Φ a b := .ofLeQ rfl h
 
 /-! ## 篩を論理の値で読む意味（関係の形） -/
 
@@ -182,11 +214,12 @@ def ObservationEnvModel.withSelf (η : ObservationEnvModel) (o : Option Observat
   | i + 1 => η i
 
 mutual
-  /-- 型 `a` の数学の意味: 核の型の形と、篩の各述語の解釈。担い手の事実は含めない。 -/
+  /-- 型 `a` の数学の意味: 正規形の核の型の形と、篩の各述語の解釈（`ValueMeaning` と同じく `a.norm` で読む）。
+  担い手の事実は含めない。 -/
   inductive MathMeaning (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) :
       Ty → Option Observation → Prop where
-    | mk {a o} : MathShape cons ι η a.core o →
-        (∀ p ∈ a.refinementPredicates, p.interpret ι (η.withSelf o) = true) → MathMeaning cons ι η a o
+    | mk {a o} : MathShape cons ι η a.norm.core o →
+        (∀ p ∈ a.norm.refinementPredicates, p.interpret ι (η.withSelf o) = true) → MathMeaning cons ι η a o
   /-- 核の型の形。観測を持たない型は条件を置かず、data・リスト以外の観測を持つ型は sort だけを読む。 -/
   inductive MathShape (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) :
       Ty → Option Observation → Prop where
@@ -208,27 +241,109 @@ mutual
         MathMeaningEach cons ι η a (o :: os)
 end
 
+/-- 正規形の型の意味は、もとの型の意味である。 -/
+theorem MathMeaning.norm_iff {cons ι η} (a : Ty) (o : Option Observation) :
+    MathMeaning cons ι η a.norm o ↔ MathMeaning cons ι η a o := by
+  constructor <;> intro h <;> cases h with
+  | mk hs hp =>
+    exact .mk (by simpa only [Ty.norm_idem] using hs) (by simpa only [Ty.norm_idem] using hp)
+
+/-- 正規形が等しい型は、同じ意味を持つ。 -/
+theorem MathMeaning.of_norm_eq {cons ι η a b o} (he : a.norm = b.norm) (h : MathMeaning cons ι η a o) :
+    MathMeaning cons ι η b o := by
+  cases h with
+  | mk hs hp => exact .mk (he ▸ hs) (he ▸ hp)
+
+private theorem Ty.sort?_norm_core_math (a : Ty) : a.norm.core.sort? = a.sort? := by
+  rw [Ty.sort?_core]
+  cases a <;> simp only [Ty.norm, Ty.sort?]
+  case refined a p =>
+    rw [←Ty.sort?_core, Ty.core_refineNorm, Ty.sort?_core]
+    exact (Ty.sort?_core _).symm.trans (Ty.sort?_norm_core_math a)
+  case dependentFn t => unfold Ty.foldFn; split <;> rfl
+
+/-- 形の合う観測は、型の sort を持つ。 -/
+theorem MathShape.observed {cons ι η t o s} (h : MathShape cons ι η t o) (hs : t.sort? = some s) :
+    ∃ ob, o = some ob ∧ ob.sort = s := by
+  cases h with
+  | unobserved h0 => rw [h0] at hs; cases hs
+  | sorted h0 _ _ hob => rw [h0] at hs; cases hs; exact ⟨_, rfl, hob⟩
+  | data => simp only [Ty.sort?, Option.some.injEq] at hs; subst hs; exact ⟨_, rfl, rfl⟩
+  | list _ => simp only [Ty.sort?, Option.some.injEq] at hs; subst hs; exact ⟨_, rfl, rfl⟩
+
+/-- 意味を持つ観測は、型の sort を持つ。 -/
+theorem MathMeaning.observed {cons ι η a o s} (h : MathMeaning cons ι η a o) (hs : a.sort? = some s) :
+    ∃ ob, o = some ob ∧ ob.sort = s := by
+  cases h with
+  | mk hm _ => exact hm.observed (by rw [Ty.sort?_norm_core_math]; exact hs)
+
+/-- 観測を持たない篩の無い型は、どの観測でも意味を満たす。 -/
+theorem MathMeaning.of_unobserved {cons ι η a o} (hs : a.sort? = none) (hp : a.refinementPredicates = []) :
+    MathMeaning cons ι η a o :=
+  .mk (.unobserved (by rw [Ty.sort?_norm_core_math]; exact hs)) (by simp [Ty.predicates_norm, hp])
+
+/-- data・リストでない同じ sort を持つ二つの型で、篩の無い側へ意味を移す。 -/
+theorem MathMeaning.sorted_transfer {cons ι η a b o s} (ha : a.sort? = some s) (hb : b.sort? = some s)
+    (hd : s ≠ .data) (hl : s ≠ .list) (hp : b.refinementPredicates = []) (h : MathMeaning cons ι η a o) :
+    MathMeaning cons ι η b o := by
+  obtain ⟨ob, rfl, hob⟩ := h.observed ha
+  exact .mk (.sorted (by rw [Ty.sort?_norm_core_math]; exact hb) hd hl hob) (by simp [Ty.predicates_norm, hp])
+
+/-- 要素ごとの意味を、型の間の写しで移す。 -/
+theorem MathMeaningEach.map {cons ι η a b}
+    (f : ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o) :
+    ∀ xs, MathMeaningEach cons ι η a xs → MathMeaningEach cons ι η b xs
+  | [], _ => .nil
+  | o :: os, h => by
+    cases h with
+    | cons h hs => exact .cons (f o h) (MathMeaningEach.map f os hs)
+
+/-- リストの型の意味は、要素の型の写しで移る。 -/
+theorem MathMeaning.list_of {cons ι η a b o}
+    (f : ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o)
+    (h : MathMeaning cons ι η (.list a) o) : MathMeaning cons ι η (.list b) o := by
+  cases h with
+  | mk hs _ =>
+    simp only [Ty.norm, Ty.core] at hs
+    generalize he : Ty.list a.norm = t at hs
+    cases hs with
+    | unobserved h0 => subst he; simp [Ty.sort?] at h0
+    | sorted h0 _ hl _ => subst he; simp only [Ty.sort?, Option.some.injEq] at h0; exact absurd h0.symm hl
+    | data => cases he
+    | list hx =>
+      cases he
+      refine .mk ?_ (by simp [Ty.predicates_norm, Ty.refinementPredicates])
+      simp only [Ty.norm, Ty.core]
+      exact .list (MathMeaningEach.map (fun o h =>
+        (MathMeaning.norm_iff b o).mpr (f o ((MathMeaning.norm_iff a o).mp h))) _ hx)
+
 /-- 篩の型の意味は、基の型の意味と篩の連言の項の解釈である。 -/
 theorem MathMeaning.refined_iff {cons ι η a p o} :
     MathMeaning cons ι η (.refined a p) o ↔
       MathMeaning cons ι η a o ∧ ∀ q ∈ p.conjuncts, q.interpret ι (η.withSelf o) = true := by
+  have hc : (Ty.refined a p).norm.core = a.norm.core := by simp only [Ty.norm, Ty.core_refineNorm]
+  have hr : (Ty.refined a p).norm.refinementPredicates = a.norm.refinementPredicates ++ p.conjuncts := by
+    simp only [Ty.predicates_norm, Ty.refinementPredicates]
   constructor
   · intro h
     cases h with
     | mk hs hp =>
-      refine ⟨.mk (by simpa using hs) (fun q hq => hp q ?_), fun q hq => hp q ?_⟩
-      · simp [Ty.refinementPredicates, hq]
-      · simp [Ty.refinementPredicates, hq]
+      rw [hc] at hs
+      rw [hr] at hp
+      exact ⟨.mk hs (fun q hq => hp q (List.mem_append_left _ hq)), fun q hq => hp q (List.mem_append_right _ hq)⟩
   · rintro ⟨h, hq⟩
     cases h with
     | mk hs hp =>
-      refine .mk (by simpa using hs) (fun q h => ?_)
-      simp only [Ty.refinementPredicates, List.mem_append] at h
-      exact h.elim (hp q) (hq q)
+      refine .mk (by rw [hc]; exact hs) (fun q h => ?_)
+      rw [hr] at h
+      rcases List.mem_append.mp h with h | h
+      · exact hp q h
+      · exact hq q h
 
 /-- 整数の型の意味は担い手の幅を含まない（64 ビットの範囲の外の整数も意味を満たす）。 -/
 theorem MathMeaning.integer (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (n : Int) :
     MathMeaning cons ι η (.base .integer) (some (.integer n)) :=
-  .mk (.sorted (s := .integer) rfl (by decide) (by decide) rfl) (by simp [Ty.refinementPredicates])
+  .mk (.sorted (s := .integer) (by simp [Ty.norm, Ty.sort?]) (by decide) (by decide) rfl)
+    (by simp [Ty.norm, Ty.refinementPredicates])
 
 end Benitoite.Release.Refinement
