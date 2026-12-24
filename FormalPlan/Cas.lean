@@ -263,8 +263,8 @@ def reproducedFieldDiffs (stored new : TaskResult) : Array String := Id.run do
     verdict and counts in `surface-report.json`, not in a counts file, so its `counts` are empty.
     These fields hold no time, path, or file reference: the verdict (`passed`, `gateError`), the
     numbers of inputs and rows, the batch, comparison, and production counts, and each row's key
-    and comparison. Left out are the per-input outcomes, the proof runs, and the rest of each row,
-    which carry elapsed-time fields and the sizes and hashes of the files they reference. -/
+    and comparison. Left out are the per-input outcomes and the proof runs, which hold references
+    to files (path, size, and hash) whose contents carry time fields, and the rest of each row. -/
 def surfaceReportVerdictFields : List String :=
   ["passed", "gateError", "inputCount", "rowCount", "counts", "comparisonCounts", "productionCounts"]
 
@@ -287,10 +287,16 @@ def reportVerdict? (stage : String) (artDir : System.FilePath) : IO (Option (Arr
     return some ((surfaceReportVerdictFields.toArray.map fun k => (k, pick doc k)).push ("rows", rows))
 
 /-- The differences between the reproduced report fields (`reportVerdict?`) of the stored
-    artifacts and of a new execution's artifacts. Empty when they agree or the stage has none. -/
+    artifacts and of a new execution's artifacts. Empty when they agree or the stage has none.
+    A report that is missing or unreadable on both sides is a difference too: there is no verdict
+    to reproduce, so the two are never taken to agree. -/
 def reportVerdictDiffs (stage : String) (storedArtDir newArtDir : System.FilePath) : IO (Array String) := do
   match ← reportVerdict? stage storedArtDir, ← reportVerdict? stage newArtDir with
   | some a, some b =>
+    let noReport (v : Array (String × Json)) : Option Json :=
+      (v.find? (·.1 == "surface-report.json")).map (·.2)
+    if let (some na, some nb) := (noReport a, noReport b) then
+      return #[s!"surface-report.json has no verdict on either side: {canonical na} -> {canonical nb}"]
     let mut d : Array String := #[]
     for (k, va) in a do
       let vb := (b.find? (·.1 == k)).map (·.2) |>.getD Json.null
@@ -435,7 +441,9 @@ private def removeCasEntryDir (store : System.FilePath) (digest : String) : IO B
   if !isValidCasDigest digest then
     throw (IO.userError s!"cas-invalidate: invalid task digest '{digest}' (expected 64 lowercase hex digits)")
   let dir := taskDir store digest
-  if (← dir.pathExists) then
+  -- `entryExists`, not `pathExists`: a broken symbolic link at the entry is a broken entry
+  -- (`existingPassedEntry?`), and it must be removable by digest as well.
+  if (← entryExists dir) then
     let r ← IO.Process.output { cmd := "rm", args := #["-rf", dir.toString] }
     if r.exitCode != 0 then
       throw (IO.userError s!"cas-invalidate: failed to remove CAS entry {digest}: {r.stderr}")
@@ -559,7 +567,7 @@ def invalidatePassed (store : System.FilePath) (stages digests : List String) (a
             changed := true
     let mut removed : Nat := 0
     for d in selected.toList.toArray.qsort (· < ·) do
-      if isValidCasDigest d && (← (taskDir absStore d).pathExists) then
+      if isValidCasDigest d && (← entryExists (taskDir absStore d)) then
         if (← removeCasEntryDir absStore d) then
           removed := removed + 1
     return removed

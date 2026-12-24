@@ -257,7 +257,8 @@ def verifyFullPlanSurfaceInvariants (plan : ExecutionPlan) (absStore : System.Fi
 
 /--
 Finalize a plan against its CAS store without copying gigabytes of duplicate artifacts.
-Every planned task must exist as a verified passing entry in CAS.
+Every planned task must exist as a verified passing entry in CAS, and its session (the latest
+one of the plan, or the one `sessionId?` names) must not record it as not passed.
 `isFinal`: enforces `profile == "full"`, full plan re-derivation against current repos+bundle (when `roots?` is provided),
 zero mismatches, zero P1 violations, zero `notReached`, and complete task coverage.
 `isFresh`: additionally requires that no task was served from an earlier cache entry.
@@ -315,20 +316,28 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
         let (wasCached, inThisSession) := match refLookup[t.id]? with
           | some r => (r.cached, r.status == "passed" && r.taskDigest == expectedDigest)
           | none => (true, false)
-        -- `--final` refuses a task its session records as not passed with the planned digest (a
-        -- `--fresh` execution that failed, for example, leaves the earlier passing entry in the
-        -- store): the manifest would record it as passed, and `verify` compares the manifest with
-        -- the session.
-        if isFinal then
-          if let some r := refLookup[t.id]? then
+        -- A task its session records as not passed with the planned digest is refused, with or
+        -- without `--final` (a `--fresh` execution that failed, for example, leaves the earlier
+        -- passing entry in the store): the manifest would record it as passed, and `verify`
+        -- compares the manifest with the session. The earlier passing results are finalized by
+        -- naming their session with `--session`. `--final` refuses it before its other session
+        -- conditions; otherwise it is refused after the `--fresh` condition, which a task recorded
+        -- as not passed never meets either.
+        let sessionRejection? : Option String := match refLookup[t.id]? with
+          | some r =>
             if r.status != "passed" || r.taskDigest != expectedDigest then
-              throw (IO.userError s!"finalize --final rejected task '{t.id}': session '{resolvedSessionId}' records it as {r.status} with digest {r.taskDigest}, not passed with {expectedDigest}")
+              some s!"finalize rejected task '{t.id}': session '{resolvedSessionId}' records it as {r.status} with digest {r.taskDigest}, not passed with {expectedDigest}"
+            else none
+          | none => none
+        if isFinal then
+          if let some msg := sessionRejection? then throw (IO.userError msg)
         -- In `--final`, EVERY non-reusable task (build stages) MUST have run fresh in THIS session
         let nonReusable := t.neverReuse || Prepare.isNonReusableStageName t.stage
         if isFinal && nonReusable && (!inThisSession || wasCached) then
           throw (IO.userError s!"finalize --final rejected non-reusable task '{t.id}' ({t.stage}): must run fresh in this session, not reused from prior run or import")
         if isFresh && (!inThisSession || wasCached) then
           throw (IO.userError s!"finalize --fresh rejected task '{t.id}': not executed fresh in this run's session")
+        if let some msg := sessionRejection? then throw (IO.userError msg)
         totals := TaskCounts.add totals res.counts
         refs := refs.push {
           id := t.id

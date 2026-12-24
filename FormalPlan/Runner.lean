@@ -917,14 +917,19 @@ def cliMain (cmd : String) (args : List String) : IO UInt32 := do
     let (planExe, _) ← cliDefaultExePaths roots
     let profile := (cliGetOpt args "--profile").getD "full"
     let store ← cliReqAbsOpt args "--store"
-    verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
-    let out ← cliReqAbsOpt args "--output"
-    let bundle ← cliOptAbsOpt args "--bundle"
-    let expDiff ← cliOptAbsOpt args "--expected-diff"
-    let (plan, hits) ← FormalPlan.Prepare.buildPlan roots profile bundle store {} expDiff
-    writePretty out (toJson plan)
-    IO.println s!"plan written to {out}: {plan.tasks.size} tasks ({hits} predicted CAS hits, {plan.tasks.size - hits} to execute)"
-    return 0
+    -- `buildPlan` reads the store's passed entries to count the predicted hits, so `plan` holds
+    -- the store's `run-worker.lock`, as the other readers and the writers of the entries do: a
+    -- `--fresh` replacement never happens part way through a read. The lock is taken here and
+    -- not in `buildPlan`, which `finalize --final` and `verify --final` call while they hold it.
+    withDirLock (store / "run-worker.lock") (Json.mkObj [("tool", toJson "plan")]) do
+      verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
+      let out ← cliReqAbsOpt args "--output"
+      let bundle ← cliOptAbsOpt args "--bundle"
+      let expDiff ← cliOptAbsOpt args "--expected-diff"
+      let (plan, hits) ← FormalPlan.Prepare.buildPlan roots profile bundle store {} expDiff
+      writePretty out (toJson plan)
+      IO.println s!"plan written to {out}: {plan.tasks.size} tasks ({hits} predicted CAS hits, {plan.tasks.size - hits} to execute)"
+      return 0
   | "run" => do
     let roots ← resolveRoots
     let (planExe, suiteExe) ← cliDefaultExePaths roots

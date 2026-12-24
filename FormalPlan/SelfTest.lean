@@ -2009,6 +2009,17 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "tampered stored artifacts are reported"
     ((rb3.failureReason.getD "").splitOn "artifact integrity error").length 2
   assertEq "broken-entry cases leave no staged directory" (← leftoverTmp) []
+  -- A broken symbolic link at an entry is a broken entry too, and `cas-invalidate --digest`
+  -- discards it.
+  let bt4 := brokenTask "dangling-link"
+  let bt4Dir := Cas.taskDir store bt4.taskDigest
+  let _ ← IO.Process.output { cmd := "ln", args := #["-s", (root / "no-such-entry").toString, bt4Dir.toString] }
+  assertEq "broken symbolic link setup: the link is there" (← entryExists bt4Dir) true
+  assertThrows "storePassed refuses a broken symbolic link entry" "is broken"
+    (storePassed store { stored with taskKey := bt4.taskKey, taskDigest := bt4.taskDigest } empty)
+  assertEq "cas-invalidate by digest removes a broken symbolic link entry"
+    (← Cas.invalidatePassed store [] [bt4.taskDigest] false) 1
+  assertEq "a broken symbolic link entry is gone after cas-invalidate" (← entryExists bt4Dir) false
   -- `surface-all` keeps its verdict and counts in `surface-report.json`: those fields must be
   -- reproduced, while its time fields and file references may differ.
   let surfCtrl := root / "surface-ctrl.json"
@@ -2048,6 +2059,20 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "surface report row conflict is reported"
     ((sr4.failureReason.getD "").splitOn "surface-report.json rows differ").length 2
   assertEq "surface report conflicts leave the entry" (← surfReport) (surfDoc 1 "matched" 20)
+  -- A report missing, or unreadable, on both sides is a difference: there is no verdict to
+  -- reproduce.
+  let noRepA := root / "no-report-a"
+  let noRepB := root / "no-report-b"
+  IO.FS.createDirAll noRepA
+  IO.FS.createDirAll noRepB
+  let noRepDiffs ← reportVerdictDiffs "surface-all" noRepA noRepB
+  assertEq "surface reports missing on both sides differ" noRepDiffs.size 1
+  assertEq "surface reports missing on both sides name the report"
+    ((noRepDiffs.getD 0 "").splitOn "surface-report.json has no verdict on either side").length 2
+  IO.FS.createDirAll (noRepA / "surface-report.json")
+  IO.FS.createDirAll (noRepB / "surface-report.json")
+  assertEq "surface reports unreadable on both sides differ"
+    (← reportVerdictDiffs "surface-all" noRepA noRepB).size 1
   -- Through `runLocal`: the conflicting task is recorded as failed in the session, its dependent
   -- is not reached, and `finalize --fresh` and `finalize --final` refuse the run.
   let downKey : TaskKey := ({ stage := "fresh-check-down", config := Json.null } : TaskKey).normalize
@@ -2074,6 +2099,9 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   let _ ← Runner.runLocal roots fullPlan { opts true with skipSelfAttest := true }
   assertThrows "finalize --final refuses a task its session records as failed" "records it as failed"
     (finalizeRun fullPlan store (root / "final-out") (isFinal := true))
+  assertThrows "finalize without --final refuses a task its session records as failed"
+    s!"finalize rejected task '{task.id}': session"
+    (finalizeRun localPlan store (root / "final-plain-out"))
   -- Every reader and writer of the store's entries holds its `run-worker.lock`.
   let lockDir := store / "run-worker.lock"
   IO.FS.createDir lockDir
@@ -2085,6 +2113,9 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
     (Queue.importStore (root / "no-source-store") store)
   assertThrows "run refuses a held store lock" "lock already held"
     (Runner.runLocal roots localPlan { opts true with skipSelfAttest := true })
+  assertThrows "plan refuses a held store lock" "lock already held"
+    (Runner.cliMain "plan" ["--store", store.toString, "--output", (root / "locked-plan.json").toString])
+  assertEq "plan refused under a held lock writes no plan" (← (root / "locked-plan.json").pathExists) false
   IO.FS.removeDir lockDir
   -- Which fields are compared: the per-run fields are not, the verdict, counts, and the
   -- conditions `finalize --final` reads are.
