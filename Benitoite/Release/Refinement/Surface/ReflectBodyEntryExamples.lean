@@ -27,6 +27,12 @@ private theorem lt_lookup (P : Refinement.Program) :
 private theorem add_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "%Integer.add.refined" =
       some StandardModel.Primitive.p447.signature := rfl
+private theorem add8_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer8.add" =
+      some StandardModel.Primitive.p066.signature := rfl
+private theorem neg8_lookup (P : Refinement.Program) :
+    (StandardModel.builtins P).sig "%Integer8.negate" =
+      some StandardModel.Primitive.p074.signature := rfl
 private theorem eq_lookup (P : Refinement.Program) :
     (StandardModel.builtins P).sig "%Integer.equal.refined" =
       some StandardModel.Primitive.p468.signature := rfl
@@ -43,7 +49,7 @@ private theorem matches_lookup (P : Refinement.Program) :
 private theorem isPattern_api : PredicateCalls.apiOfName "String.isPattern" = none := rfl
 private theorem matches_api : PredicateCalls.apiOfName "String.matches" = none := rfl
 attribute [local cbv_opaque] StandardModel.builtins
-attribute [local cbv_eval] le_lookup lt_lookup add_lookup eq_lookup characters_lookup isPattern_lookup matches_lookup
+attribute [local cbv_eval] le_lookup lt_lookup add_lookup add8_lookup neg8_lookup eq_lookup characters_lookup isPattern_lookup matches_lookup
   StandardModel.length_signature isPattern_api matches_api
 
 /-- noncomputable な実入口を cbv で評価して #guard へ渡す（`AndConditionEntryExamples` と同じ形）。 -/
@@ -146,12 +152,15 @@ private def input (defs : List (String × Def)) (choice : FunName → Option Def
     (name == "%Integer.less.refined" && ts.isEmpty) || (name == "%Integer.add.refined" && ts.isEmpty) ||
     (name == "%Integer.equal.refined" && ts.length == 1) || (name == "List.length" && ts.length == 1) ||
     (name == "String.charactersIn" && ts.isEmpty) || (name == "String.isPattern" && ts.isEmpty) ||
-    (name == "String.matches" && ts.isEmpty)
+    (name == "String.matches" && ts.isEmpty) || (name == "%Integer8.add" && ts.isEmpty) ||
+    (name == "%Integer8.negate" && ts.isEmpty)
   opPrim := fun op ty => match op, ty with
     | .binary .le, .base .integer => some ("%Integer.lessOrEqual.refined", [])
     | .binary .lt, .base .integer => some ("%Integer.less.refined", [])
     | .binary .add, .base .integer => some ("%Integer.add.refined", [])
     | .binary .eq, .base .integer => some ("%Integer.equal.refined", [int])
+    | .binary .add, .base .integer8 => some ("%Integer8.add", [])
+    | .neg, .base .integer8 => some ("%Integer8.negate", [])
     | _, _ => none
   formation := { atoms := StandardSupport.atoms, ctors := (source defs).dataConstructors }
   proofSteps := 1000
@@ -214,6 +223,17 @@ private def withLocal (d : Def) : List (String × Def) := [("fLocal", bLocal), (
 #guard reflect_entry% "bLocal" (accepted (one1 bLocal) && (rowOf (one1 bLocal) "f").isSome)
 #guard reflect_entry% "bCmp" (accepted (one1 bCmp) && (rowOf (one1 bCmp) "f").isSome)
 #guard reflect_entry% "bAdd" (accepted (one1 bAdd) && (rowOf (one1 bAdd) "f").isSome)
+
+/-- 固定幅の整数の加算と符号の反転は型付けに通り、整数の項に写る（`Integer8` の値の sort は整数）。 -/
+private def i8 : Ty := .base .integer8
+private def bAdd8 : Def := rdecl2 "a" "b" i8 i8 i8 (ret i8 (.binary .add i8 (.local 1) (.local 0)))
+private def bNeg8 : Def := rdecl "n" i8 i8 (ret i8 (.neg i8 (.local 0)))
+#guard reflect_entry% "bAdd8" (typed (one1 bAdd8) && entryOk (one1 bAdd8) && match clausesOf (one1 bAdd8) "f" with
+  | some [⟨_, .add (.var 1) (.var 0)⟩] => true
+  | _ => false)
+#guard reflect_entry% "bNeg8" (typed (one1 bNeg8) && entryOk (one1 bNeg8) && match clausesOf (one1 bNeg8) "f" with
+  | some [⟨_, .neg (.var 0)⟩] => true
+  | _ => false)
 #guard reflect_entry% "bCall" (accepted (withLocal bCall) && (rowOf (withLocal bCall) "f").isSome)
 #guard reflect_entry% "bElseIf" (accepted (one1 bElseIf) && (rowOf (one1 bElseIf) "f").isSome)
 #guard reflect_entry% "bOr" (accepted (one1 bOr) && (rowOf (one1 bOr) "f").isSome)

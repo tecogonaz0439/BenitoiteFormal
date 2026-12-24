@@ -7,7 +7,8 @@ import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 同じで、形成の入力の範囲の kind の列だけを定義の範囲の引数に替える。
 
 - 宣言の表と形成の入力: `Program.reflectFunInput_open_decls`・`Program.reflectFunInput_open_formation`。
-- 写しが扱う組込みの署名の結果の sort: `ReflectPrimInputsAgree.reflectFunInput_open`。
+- 写しが扱う組込みの署名の結果の sort: `ReflectPrimInputsAgree.reflectFunInput_open`。演算子の組込みの結果の sort:
+  `ReflectOpInputsAgree.reflectFunInput_open`。
 - 本体の写しの環境との対応: 写しの環境の形成の入力を、範囲の kind の列を定義の範囲の引数に替えた入力にすれば成り立つ
   （`ReflectInputsAgree.of_program_reflectFunInput_open`）。逆に、対応が成り立てば、写しの環境の形成の入力の範囲の kind
   の列は定義の範囲の引数である（`ReflectInputsAgree.open_rangeKinds`）。実入口の定義の表（`Program.reflectDefs`）は、
@@ -42,6 +43,13 @@ theorem ReflectPrimInputsAgree.reflectFunInput_open {q : Check.Input} {p : Progr
     ReflectPrimInputsAgree (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) :=
   ReflectPrimInputsAgree.reflectFunInput (p := p) (f := f) (d := d) h
 
+/-- 開いた経路の本体の再検査の入力の演算子の表と組込みの表は、閉じた経路の入力の表なので、演算子の組込みの結果の sort の
+対応は保たれる。 -/
+theorem ReflectOpInputsAgree.reflectFunInput_open {q : Check.Input} {p : Program} {f : FunName} {d : Def}
+    (h : ReflectOpInputsAgree q) :
+    ReflectOpInputsAgree (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) :=
+  ReflectOpInputsAgree.reflectFunInput (p := p) (f := f) (d := d) h
+
 /-- 開いた経路の本体の再検査の入力と写しの環境の対応: `ReflectInputsAgree.of_program` の前提を型付けの入力 `q` について
 満たせば、写しの環境の形成の入力を、範囲の kind の列を定義の範囲の引数に替えた入力にした環境について、対応が成り立つ。 -/
 theorem ReflectInputsAgree.of_program_reflectFunInput_open {q : Check.Input} {p : Program} {U : ReflectUniverse}
@@ -50,7 +58,7 @@ theorem ReflectInputsAgree.of_program_reflectFunInput_open {q : Check.Input} {p 
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
     (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
       ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d)
@@ -59,7 +67,8 @@ theorem ReflectInputsAgree.of_program_reflectFunInput_open {q : Check.Input} {p 
   obtain ⟨hfuns, hcons'⟩ := Program.reflectFunInput_open_decls q p f d
   have h := ReflectInputsAgree.of_program (q := CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d)
     (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
-    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput_open hprim) hkinds
+    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput_open hprim)
+    (ReflectOpInputsAgree.reflectFunInput_open hops) hkinds
   rwa [Program.reflectFunInput_open_formation] at h
 
 /-- 開いた経路の入力と写しの環境が対応すれば、写しの環境の形成の入力の範囲の kind の列は、定義の範囲の引数である。 -/

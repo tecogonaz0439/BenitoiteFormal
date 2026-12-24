@@ -1,4 +1,5 @@
 import Benitoite.Exchange.BodyFormation
+import Benitoite.Exchange.CanonicalOperators
 import Benitoite.Exchange.ConstantProofSteps
 import Benitoite.Exchange.CompletionAgreement
 import Benitoite.Exchange.ReflectPrimCatalog
@@ -2379,6 +2380,8 @@ private structure CheckedParts (standardNames : Bool) where
       Benitoite.Release.Refinement.StandardModel.AdmitsSatWith (Benitoite.Release.dataSummaries
         (data.declarations.map Benitoite.Release.Refinement.StandardKeyTyping.DataDecl.summaryInput)) s
   resourceQueries : standardNames = true → CompletionAgreement.ResourceQueryShapes val.prepared.input.B.sig
+  /-- 正規名の入口では、演算子の表と述語の上書きの前の組込みの表は、本体の写しの演算子の対応を満たす。 -/
+  ops : standardNames = true → ReflectOpTableAgree val.base.opPrim val.table
 
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備で本体を形成する文脈。検査器の表の原子の一覧と署名を読む。 -/
@@ -2532,7 +2535,7 @@ private def internalArithmetic : List (String × StandardOperatorPrecision.Entry
 
 /-- 実入口では、標準表が既に持つ整数演算の署名から結果の関係を得る。
 交換に載せる演算子の名前と、通常の行を照合するための名前は元のまま保つ。 -/
-private def checkedOperators (entries : List OperatorEntry) : List OperatorEntry :=
+def checkedOperators (entries : List OperatorEntry) : List OperatorEntry :=
   entries.map fun entry =>
     match internalArithmetic.find? (fun (_, precise) => precise.original == entry.name) with
     | some (name, _) => { entry with name }
@@ -2884,7 +2887,8 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
   let base : Benitoite.Release.Refinement.Surface.Check.Input := {
     D := { funs := fun _ => none, cons := fun _ => none }
     builtinSource := .checkedCustom table rangeAdmission
-    opPrim := makeOpPrim atoms checkOperators
+    -- 正規名の入口は、被演算子の型を全域の形成で写した項目から演算子の表を作る（照らしは末尾で行う）。
+    opPrim := CanonicalOperators.table standardNames atomsR atoms checkOperators
     formation := { atoms := atomsR, ctors := fun _ => [] }
     satDec := satDecOf S
     admitsDec := checker.admission
@@ -3233,7 +3237,9 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
     records := recordChecks.all id
     implNames := implNamesOk m q.methods q.supers, outside, atoms, accept, atoms_eq := rfl, support
     prims := primSupport, sat := checker.satSound, admits := checker.admits
-    ranges := checker.ranges, operators := makeOpPrim_support atoms checkOperators atomsR, builtinNames
+    ranges := checker.ranges
+    operators := CanonicalOperators.table_support standardNames atomsR atoms checkOperators atomsR
+    builtinNames
     canonicalNames, canonicalSig, canonicalRawSig, canonical_eq := rfl, canonicalCons, canonicalAtoms, closure,
     standardData
     agreement := BuiltinAgreement.standardCheck_sound
@@ -3377,9 +3383,12 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
   have effectKinds (h : standardNames = true) : ∀ rows,
       part.base.B.effKind = (CompletionAgreement.staticBuiltins assumed rows data).effKind := by
     simpa only [parts_base_builtins] using checker.effectKinds h data
+  -- 正規名の入口は、写した全ての演算子の項目を述語の上書きの前の組込みの表に照らす。
+  let opsChecked ← CanonicalOperators.check standardNames atomsR checkOperators table
   return ⟨part, data, sat, standard, supers, unshadowed, declarationFormationPrepared, declarationFormation.down,
     bodies, linking.down, values, assumed, checker.catalog, static, effectKinds, domain,
-    bodyScopes.down, primScopes.down, assumedRows.down, queries.down⟩
+    bodyScopes.down, primScopes.down, assumedRows.down, queries.down,
+    CanonicalOperators.table_agree opsChecked.down⟩
 
 /-- 全表を支持の証拠とともに形成し、変性と外部宣言の整形式性を検査する。標準表との照合には参照の閉包を使う。 -/
 def prepareParts (input : Input) (b : BuiltinInput) (s : StdlibInput)
@@ -4006,6 +4015,19 @@ theorem prepareCanonical_reflectPrim {input b s operators p}
   show ReflectPrimTableAgree x.val.prepared.input.B
   rw [parts_prepared_builtins, ← parts_base_builtins]
   refine ReflectPrimTableAgree.overlay hbase (List.all_eq_true.mpr fun pair member => ?_)
+  simp only [predicateRows] at member
+  exact PredicateRowCollection.collectAvoid_prefix member
+
+open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、演算子の表が本体の写しの扱う演算子に選ぶ組込みの署名の結果の sort は、写しの結果の sort と
+同じである。準備は被演算子の型を形成した演算子の項目を、述語の上書きの前の組込みの表に照らした。準備が重ねる内部行は
+接頭辞 `%Predicate.` の名前だけで、演算子の表は変えない。 -/
+theorem prepareCanonical_reflectOp {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectOpInputsAgree p.input := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  show ReflectOpTableAgree x.val.base.opPrim x.val.prepared.input.B
+  rw [parts_prepared_builtins]
+  refine ReflectOpTableAgree.overlay (x.ops rfl) (List.all_eq_true.mpr fun pair member => ?_)
   simp only [predicateRows] at member
   exact PredicateRowCollection.collectAvoid_prefix member
 

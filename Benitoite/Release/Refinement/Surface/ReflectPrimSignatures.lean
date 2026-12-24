@@ -152,4 +152,88 @@ theorem ReflectPrimInputsAgree.prepare {q : Check.Input} {p : Program} (h : Refl
         PredicateRowCollection.collectAvoid_prefix m)
   · exact h
 
+/-! ## 演算子の組込み
+
+型付けは、符号の反転と二項演算（`E_Neg`・`E_Binary`）の結果の型を、演算子の表（`q.opPrim`）が選んだ組込みの署名
+（`q.B.sig`）から読む。写しは、整数の符号の反転・加減・乗算・除算・剰余を整数の項に、比較を述語（真偽の値）にする。
+次の対応（`ReflectOpInputsAgree`）は、二つが合うことである。写しの扱う演算子が選ぶ組込みの名前は、名前解決の内部行の
+接頭辞 `%Predicate.` で始まらない（型付けと同じ準備が重ねる内部行の下でも対応を保つため）。 -/
+
+/-- 本体の写しが扱う演算子と被演算子の型について、写しが作る結果の sort の位置。符号の反転・加減・乗算・除算・剰余は
+被演算子の型の sort が整数のときに整数、比較の 6 種は被演算子の型の sort が等号と順序を書けるスカラーのときに真偽値。
+ほか（`/` を含む）は `none`。 -/
+def reflectOpResultSlot : Operator → Ty → Option SortSlot
+  | .neg, t => if t.reflectInteger then some (.fixed .integer) else none
+  | .binary .add, t | .binary .sub, t | .binary .mul, t | .binary .intDiv, t | .binary .mod, t =>
+      if t.reflectInteger then some (.fixed .integer) else none
+  | .binary .eq, t | .binary .ne, t | .binary .lt, t | .binary .le, t | .binary .gt, t | .binary .ge, t =>
+      if t.reflectScalar then some (.fixed .boolean) else none
+  | .binary .div, _ => none
+
+/-- 演算子の表と組込みの表が、写しの扱う演算子と被演算子の型の全てで、写しの結果の sort と同じ sort の結果の型を持つ
+組込みを選び、その組込みの名前は接頭辞 `%Predicate.` で始まらない。 -/
+def ReflectOpTableAgree (opPrim : OpPrim) (B : Builtins) : Prop :=
+  ∀ op t slot b ts, reflectOpResultSlot op t = some slot → opPrim op t = some (b, ts) →
+    b.startsWith "%Predicate." = false ∧ ∀ sg, B.sig b = some sg → sg.ret.reflectSlot = slot
+
+/-- 型付けの入力の演算子の表と組込みの表と、本体の写しの演算子の結果の sort の対応。 -/
+def ReflectOpInputsAgree (q : Check.Input) : Prop := ReflectOpTableAgree q.opPrim q.B
+
+/-- 接頭辞 `%Predicate.` の名前だけの内部行を重ねても、演算子の表が選ぶ組込みの署名は元の表のままである。 -/
+theorem ReflectOpTableAgree.overlay {opPrim : OpPrim} {base : Builtins} {rows : PredicateProjection.Table.Rows}
+    (hb : ReflectOpTableAgree opPrim base) (prefixed : rows.all (fun row => row.1.startsWith "%Predicate.") = true) :
+    ReflectOpTableAgree opPrim (Check.predicateOverlay base rows) := by
+  intro op t slot b ts hslot hop
+  obtain ⟨hu, hs⟩ := hb op t slot b ts hslot hop
+  refine ⟨hu, fun sg hsg => ?_⟩
+  have hn : rows.lookup b = none := by
+    cases found : rows.lookup b with
+    | none => rfl
+    | some row =>
+      have member := ScopeSignatures.lookup_mem found
+      have hp := List.all_eq_true.mp prefixed (b, row) member
+      simp only at hp
+      rw [hu] at hp
+      cases hp
+  have hs' : base.sig b = some sg := by
+    change (match rows.lookup b with
+      | some row => some row.signature | none => base.sig b) = some sg at hsg
+    rw [hn] at hsg
+    exact hsg
+  exact hs sg hs'
+
+/-- 定数の式の入力（証明の上限だけを替える）でも、演算子の対応は保たれる。 -/
+theorem ReflectOpInputsAgree.forConstant {q : Check.Input} (h : ReflectOpInputsAgree q) (path : List Nat) :
+    ReflectOpInputsAgree (q.forConstant path) := h
+
+/-- 型付けと同じ準備（`CheckPreparation.prepare`）は演算子の表を変えず、重ねる内部行は接頭辞 `%Predicate.` の名前だけ
+なので、準備の前の入力で演算子の対応が成り立てば、準備の後の入力でも成り立つ。 -/
+theorem ReflectOpInputsAgree.prepare {q : Check.Input} {p : Program} (h : ReflectOpInputsAgree q) :
+    ReflectOpInputsAgree (CheckPreparation.prepare q p).input := by
+  unfold CheckPreparation.prepare
+  split
+  · dsimp only
+    split
+    · exact h
+    · exact ReflectOpTableAgree.overlay h (List.all_eq_true.mpr fun _ m =>
+        PredicateRowCollection.collectAvoid_prefix m)
+  · exact h
+
+/-- 写しの扱う演算子の結果の sort の位置は、整数か真偽値の固定の sort である。 -/
+theorem reflectOpResultSlot_fixed {op : Operator} {t : Ty} {slot : SortSlot} (h : reflectOpResultSlot op t = some slot) :
+    slot = .fixed .integer ∨ slot = .fixed .boolean := by
+  cases op with
+  | neg =>
+    simp only [reflectOpResultSlot] at h
+    split at h
+    · cases h; exact .inl rfl
+    · cases h
+  | binary o =>
+    cases o <;> simp only [reflectOpResultSlot] at h <;>
+      first
+        | (split at h
+           · cases h; first | exact .inl rfl | exact .inr rfl
+           · cases h)
+        | cases h
+
 end Benitoite.Release.Refinement.Surface

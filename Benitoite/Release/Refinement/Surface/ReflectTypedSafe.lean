@@ -443,7 +443,9 @@ theorem Ty.noTopApp_of_reflectSlot : (a : Ty) → a.reflectSlot ≠ .unobserved 
 参照とする名前の型付けの宣言が、同じ構成子の欄の参照の関数の宣言であり、写しが読む欄の型はその構成子の宣言の欄である。
 幅を広げる変換は、写しがそう扱う名前が `@reflect` の関数・欄の参照・判定の関数のどれでもなく、その名前の型付けの宣言
 （標準の宣言の補完を含む）の結果の型が整数の sort を持つことである。組込みは、写しが扱う名前の型付けの署名の結果の
-sort が写しの結果の sort と同じであることである（`ReflectPrimInputsAgree`）。写しが読む `@reflect` の関数の結果の型と
+sort が写しの結果の sort と同じであることである（`ReflectPrimInputsAgree`）。演算子は、写しが扱う演算子と被演算子の型に
+型付けの演算子の表が選ぶ組込みの署名の結果の sort が、写しの結果の sort と同じであることである（`ReflectOpInputsAgree`）。
+写しが読む `@reflect` の関数の結果の型と
 欄の参照の欄の型は、最上位が `tapp` でない（`noTopApp`。署名の条件と変性の検査から得る）。 -/
 structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectTermEnv) (Renv : ReflectEnv) : Prop where
   decls : ReflectDeclsAgree q B E
@@ -457,6 +459,7 @@ structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : Reflect
     E.sigOf f = none ∧ E.accessorOf f = none ∧ B.testerOf f = none ∧
       ∀ d : FunDecl, q.D.funs f = some d → d.ret.reflectSlot = .fixed .integer
   prims : ReflectPrimInputsAgree q
+  ops : ReflectOpInputsAgree q
   noTopApp : (∀ f sig, E.sigOf f = some sig → sig.ret.NoTopApp) ∧
     ∀ f r dn n a, E.accessorOf f = some (r, dn, n, a) → a.NoTopApp
 
@@ -464,13 +467,13 @@ structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : Reflect
 theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (path : List Nat) : ReflectInputsAgree (q.forConstant path) B E Renv :=
   ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.formation, h.patterns.fields⟩,
-    h.testers, h.accessors, h.widenings, h.prims.forConstant path, h.noTopApp⟩
+    h.testers, h.accessors, h.widenings, h.prims.forConstant path, h.ops.forConstant path, h.noTopApp⟩
 
 /-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
 theorem ReflectInputsAgree.push {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (t : Option Term) (a : Ty) : ReflectInputsAgree q B (E.push t a) Renv :=
   ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, h.patterns, h.testers, h.accessors, h.widenings, h.prims,
-    h.noTopApp⟩
+    h.ops, h.noTopApp⟩
 
 theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Term × Ty)) :
     (E.pushAll bs).sigOf = E.sigOf ∧ (E.pushAll bs).conOf = E.conOf ∧ (E.pushAll bs).accessorOf = E.accessorOf ∧
@@ -484,7 +487,7 @@ theorem ReflectTermEnv.pushAll_decls (E : ReflectTermEnv) (bs : List (Option Ter
 theorem ReflectInputsAgree.pushAll {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (bs : List (Option Term × Ty)) : ReflectInputsAgree q B (E.pushAll bs) Renv := by
   obtain ⟨h1, h2, h3, h4⟩ := ReflectTermEnv.pushAll_decls E bs
-  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_, ?_, h.prims, ?_⟩
+  refine ⟨⟨?_, ?_, h.decls.bodyCons⟩, h.patterns, ?_, ?_, ?_, h.prims, h.ops, ?_⟩
   · rw [h1]; exact h.decls.sigs
   · rw [h2]; exact h.decls.cons
   · rw [h1]; exact h.testers
@@ -1709,14 +1712,15 @@ theorem Program.reflectFunKind_none {p : Program} {g : FunName} (h : p.reflectFu
 入力と対応する。写しの環境の欄の型は構成子の宣言の欄（`Program.reflectValueFieldTys`）なので、パターンの宣言の対応の
 欄の型は構成子の表の一致から得る。判定の関数と欄の参照の出所は、写しの環境が関数の検索と同じ優先順（通常の定義、
 欄の参照、構成子の判定）で引くことから得る。幅を広げる変換の名前の型付けの宣言（標準の宣言の補完）の結果の sort
-（`hwiden`）と、写しが扱う組込みの署名の結果の sort（`hprim`）と、`@reflect` の関数の結果の型と構成子の宣言の欄の型の
-最上位が `tapp` でないこと（`hkinds`。署名の条件と変性の検査から得る）は前提に取る。 -/
+（`hwiden`）と、写しが扱う組込みの署名の結果の sort（`hprim`）と、写しが扱う演算子の組込みの結果の sort（`hops`）と、
+`@reflect` の関数の結果の型と構成子の宣言の欄の型の最上位が `tapp` でないこと（`hkinds`。署名の条件と変性の検査から
+得る）は前提に取る。 -/
 theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : ReflectUniverse} {f : FunName} {d : Def}
     (hcons : q.D.cons = p.cons)
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
     (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
       ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree q (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
@@ -1724,7 +1728,7 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
   have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
     intro g d' hd
     exact hlook g _ (by unfold Program.lookupFun; rw [hd])
-  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim, ?_, ?_⟩
+  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim, hops, ?_, ?_⟩
   · intro c cd hc
     rw [hcons] at hc
     show p.reflectValueFieldTys c = cd.args

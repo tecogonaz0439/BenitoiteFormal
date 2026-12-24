@@ -9,7 +9,7 @@ import Benitoite.Release.Refinement.Surface.ReflectTypedAll
   安全であり、型付けの依存列の末尾の文脈と sort の位置が対応する（`ReflectLocalsAgree.params`）。依存列の末尾の結果の型は
   宣言の結果の型である。
 - 本体の再検査と検査の支持は `Program.reflectGuideFor?_support_of_identity` から、本体の言明は組み上げのブロックの言明
-  （`Block.reflectTyped`）から得る。符号の反転と二項演算の言明は、組み上げと同じく仮定に置く。
+  （`Block.reflectTyped`）から得る。
 - 辞書の引数が無いことと本体の断片の判定は `@reflect` の実入口の検査（`Program.reflectEntryOk_def_ok`）から、引数の名前と
   型の数が等しいことはプログラムの検査（`Program.def_names_length_of_identity`）から、本体の再検査の入力と写しの環境の
   対応は `ReflectInputsAgree.of_program_reflectFunInput` と準備が恒等なこと（`ReflectInputsAgree.of_reflectFunInput_identity`）
@@ -46,13 +46,6 @@ theorem Def.tel_of_noDicts {d : Def} (h : d.dictParams = []) :
 ある。 -/
 theorem Program.reflectBodyOut?_typed_of_identity {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr),
-      x.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      (Expr.neg t x).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr),
-      l.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      r.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      (Expr.binary op t l r).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv)
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
     (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
     (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
@@ -79,7 +72,7 @@ theorem Program.reflectBodyOut?_typed_of_identity {q : Check.Input} {p : Program
     have hret : (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 = d.ret := by
       rw [htel]
       exact telBodyEnd_signatureTel_ret _ _ _ _ _ _
-    have h1 := Block.reflectTyped hneg hbin d.body _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
+    have h1 := Block.reflectTyped d.body _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
       (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hbs (fun x hx => by cases hx) hr ho
     rw [hret] at h1
     exact h1
@@ -181,24 +174,12 @@ theorem ReflectInputsAgree.of_reflectFunInput_identity {q : Check.Input} {p : Pr
 
 /-! ## 実入口の検査からの系 -/
 
-/-- 段の言明の表層の入口の系: 準備が恒等で、プログラムの検査と `@reflect` の実入口の検査が通り、型付けの入力の宣言の表が
+/-- 本体の写しの言明の表層の入口の系: 準備が恒等で、プログラムの検査と `@reflect` の実入口の検査が通り、型付けの入力の宣言の表が
 プログラムの構成子の表と関数の検索を持ち（`hcons`・`hlook`）、構成子の一覧が完全で、幅を広げる変換の宣言と写しが扱う
-組込みの署名の結果の sort が写しと合えば（`hwiden`・`hprim`）、`reflectNames` の閉じた経路の関数の本体の写しの場合は、
-引数の表について安全で、結果の型の位置にある。符号の反転と二項演算の言明は仮定に置く。 -/
+組込みの署名の結果の sort と、写しが扱う演算子の組込みの署名の結果の sort が写しと合えば（`hwiden`・`hprim`・`hops`）、
+`reflectNames` の閉じた経路の関数の本体の写しの場合は、引数の表について安全で、結果の型の位置にある。 -/
 theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     {U : ReflectUniverse}
-    (hneg : ∀ (t : Ty) (x : Expr),
-      x.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      (Expr.neg t x).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p))
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr),
-      l.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      r.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      (Expr.binary op t l r).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p))
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
     (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
     (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
@@ -208,16 +189,16 @@ theorem Program.reflectBodyOut?_typed_of_entry {q : Check.Input} {p : Program} {
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q) :
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
       ∃ o, d.body.reflectCases? (p.reflectBodyEnv q.formation U f) (p.reflectTermEnv d) [] g = some o ∧
         ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out := by
   obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
   have hlen := Program.def_names_length_of_identity hid hc hi hd hk hb
   have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
-    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim
+    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
-  exact Program.reflectBodyOut?_typed_of_identity hneg hbin hid hc hi hd hk hb hs hq hdict hlen hagree hok
+  exact Program.reflectBodyOut?_typed_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
 
 /-! ## 写しの結果の系 -/
 
@@ -282,17 +263,10 @@ theorem ReflectTypedResult.observed_safeAt {S : List SortSlot} {a : Ty} {o : Ref
   · rw [hobl] at hob
     exact h.1.2 ob hob
 
-/-- 段の言明の写しの結果の系（準備が恒等な形）: `Program.reflectBodyOut?_typed_of_identity` の仮定の下で、本体の写しの結果は
+/-- 本体の写しの言明の、写しの結果の系（準備が恒等な形）: `Program.reflectBodyOut?_typed_of_identity` の仮定の下で、本体の写しの結果は
 結果の型の位置について `ReflectOut.SafeAt` を満たす。 -/
 theorem Program.reflectBodyOut?_safe_of_identity {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr),
-      x.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      (Expr.neg t x).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr),
-      l.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      r.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv →
-      (Expr.binary op t l r).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv formation U f) Renv)
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
     (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
     (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
@@ -305,7 +279,7 @@ theorem Program.reflectBodyOut?_safe_of_identity {q : Check.Input} {p : Program}
     (hok : d.body.reflectOk Renv true = true) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
       out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
-  obtain ⟨g, hg, h⟩ := Program.reflectBodyOut?_typed_of_identity hneg hbin hid hc hi hd hk hb hs hq hdict hlen hagree hok
+  obtain ⟨g, hg, h⟩ := Program.reflectBodyOut?_typed_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
   refine ⟨g, hg, fun out hout => ?_⟩
   obtain ⟨o, _, ht, hobs⟩ := h out hout
   have ha : d.ret.reflectSlot ≠ .unobserved := by
@@ -314,22 +288,10 @@ theorem Program.reflectBodyOut?_safe_of_identity {q : Check.Input} {p : Program}
     simp [hu] at hout
   exact ht.observed_safeAt ha hobs
 
-/-- 段の言明の写しの結果の系（表層の入口）: `Program.reflectBodyOut?_typed_of_entry` の仮定の下で、本体の写しの結果は結果の
+/-- 本体の写しの言明の、写しの結果の系（表層の入口）: `Program.reflectBodyOut?_typed_of_entry` の仮定の下で、本体の写しの結果は結果の
 型の位置について `ReflectOut.SafeAt` を満たす。 -/
 theorem Program.reflectBodyOut?_safe_of_entry {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
     {U : ReflectUniverse}
-    (hneg : ∀ (t : Ty) (x : Expr),
-      x.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      (Expr.neg t x).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p))
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr),
-      l.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      r.ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p) →
-      (Expr.binary op t l r).ReflectTyped (ReflectTermEnv.paramTable d.params) (p.reflectBodyEnv q.formation U f)
-        (ReflectEnv.ofProgramWithWidening p))
     (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
     (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
     (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
@@ -339,14 +301,14 @@ theorem Program.reflectBodyOut?_safe_of_entry {q : Check.Input} {p : Program} {f
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q) :
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
     ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? q.formation U f d g = some out →
       out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
   obtain ⟨_, hdict, hok⟩ := Program.reflectEntryOk_def_ok hentry hf hd
   have hlen := Program.def_names_length_of_identity hid hc hi hd hk hb
   have hagree := ReflectInputsAgree.of_reflectFunInput_identity (f := f) (d := d) hid
-    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim
+    (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry))
-  exact Program.reflectBodyOut?_safe_of_identity hneg hbin hid hc hi hd hk hb hs hq hdict hlen hagree hok
+  exact Program.reflectBodyOut?_safe_of_identity hid hc hi hd hk hb hs hq hdict hlen hagree hok
 
 end Benitoite.Release.Refinement.Surface

@@ -64,7 +64,9 @@ import Benitoite.Exchange.IntegerExamples
 import Benitoite.Exchange.Builtins
 import Benitoite.Exchange.CheckSupport
 import Benitoite.Exchange.BuiltinAgreement
+import Benitoite.Exchange.CanonicalOperators
 import Benitoite.Exchange.CheckInput
+import Benitoite.Exchange.CanonicalOperatorsExamples
 import Benitoite.Exchange.CheckInputSimulation
 import Benitoite.Exchange.ProofRecheckSound
 import Benitoite.Exchange.CompletedResponseExamples
@@ -1157,6 +1159,7 @@ import Benitoite.Release.Refinement.Surface.ReflectPatternBindingsExamples
 import Benitoite.Release.Refinement.Surface.ReflectArms
 import Benitoite.Release.Refinement.Surface.ReflectCall
 import Benitoite.Release.Refinement.Surface.ReflectTypedRest
+import Benitoite.Release.Refinement.Surface.ReflectTypedOperators
 import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Release.Refinement.Surface.ReflectBodyOpen

@@ -2680,6 +2680,13 @@ theorem ReflectPrimInputsAgree.reflectFunInput {q : Check.Input} {p : Program} {
     ReflectPrimInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d) :=
   ReflectPrimInputsAgree.prepare h
 
+/-- 本体の再検査の入力の演算子の表と組込みの表は、型付けと同じ準備の後の入力の表なので、演算子の組込みの結果の sort の
+対応は保たれる。 -/
+theorem ReflectOpInputsAgree.reflectFunInput {q : Check.Input} {p : Program} {f : FunName} {d : Def}
+    (h : ReflectOpInputsAgree q) :
+    ReflectOpInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d) :=
+  ReflectOpInputsAgree.prepare h
+
 /-- 本体の再検査の入力の形成の入力は、型付けと同じ準備の後の入力の形成の入力である。 -/
 theorem Program.reflectFunInput_formation (q : Check.Input) (p : Program) (f : FunName) (d : Def) :
     (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation = q.formation := by
@@ -2695,7 +2702,7 @@ theorem ReflectInputsAgree.of_program_reflectFunInput {q : Check.Input} {p : Pro
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
     (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
       ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
@@ -2703,7 +2710,8 @@ theorem ReflectInputsAgree.of_program_reflectFunInput {q : Check.Input} {p : Pro
   obtain ⟨hfuns, hcons'⟩ := Program.reflectFunInput_decls q p f d
   have h := ReflectInputsAgree.of_program (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
     (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
-    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim) hkinds
+    (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim)
+    (ReflectOpInputsAgree.reflectFunInput hops) hkinds
   rwa [Program.reflectFunInput_formation] at h
 
 end Benitoite.Release.Refinement.Surface

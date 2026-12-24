@@ -1,0 +1,109 @@
+import Benitoite.Exchange.CheckInput
+import Benitoite.Exchange.StandardCatalog
+
+/-! # 正規名の入口の演算子の表の照らしの例
+
+正規名の入口（`prepareCanonical`）は、演算子の一覧の各項目の被演算子の型を形成で写し、本体の写しが結果の sort を決める
+項目を、述語の上書きの前の組込みの表に照らす（`CanonicalOperators.check`）。標準の目録の演算子の一覧は照らしに通り、
+照らす対象の全ての項目で組込みの表は署名を持つ（署名の無い名前で照らしを素通りする項目は無い）。写しの結果の sort と
+合わない組込みに当てた項目と、接頭辞 `%Predicate.` の名前に当てた項目は、入口が誤りで断る。 -/
+namespace Benitoite.Exchange.CanonicalOperatorsExamples
+open Lean
+open CheckInput
+
+private def require (name : String) (condition : Bool) : IO Unit := do
+  unless condition do throw (IO.userError name)
+
+/-- 定義を持たない入力を、与えた演算子の一覧で正規名の入口へ渡す。 -/
+private def emptyEntry (doc : V19.StandardDocument) (operators : List OperatorEntry) : Except String Prepared := do
+  let name := "operator-table"
+  let input : Input := {
+    group := "operator-table", name, definitions := [], dataTypes := [], excluded := [],
+    constants := [], ops := [], effects := [], primOps := [], classes := [], impls := [],
+    scopeAcceptance := toJson ({
+      patterns := [], hosts := [],
+      limits := ⟨⟨1000,1000⟩,⟨1000,1000⟩⟩} : ScopeAcceptanceEntry),
+    issuerEffects := [], handlerObservations := [] }
+  let document (version : Nat) (row : Json) : Json :=
+    Json.mkObj [("version", toJson version), ("standardTable", toJson doc.catalog.identity),
+      ("inputs", Json.arr #[row])]
+  let builtinRow := Json.mkObj [("group", toJson input.group), ("name", toJson name),
+    ("primitives", Json.arr #[]), ("effects", Json.arr #[]), ("dataDecls", Json.arr #[])]
+  let refs : V19.StdlibInput := ⟨input.group, name, [], [], []⟩
+  let (_, rows) ← doc.readInputs (document V19.corpusVersion (toJson input)) (document 11 builtinRow)
+    (document 11 (toJson refs))
+  let [(entry, builtinRow, refs)] := rows | throw "expected one entry"
+  let normalized ← normalizeV19 doc.catalog entry refs
+  let (entry, b, s) ← doc.materialize builtinRow refs normalized
+  prepareCanonical entry b s operators
+
+/-- JSON の字面から演算子の項目を読む。 -/
+private def entry (text : String) : Except String OperatorEntry := do
+  fromJson? (← Json.parse text)
+
+/-- 入口が演算子の照らしの誤りで断る。 -/
+private def rejectedByOperators : Except String Prepared → Bool
+  | .error message => message.startsWith "operator entry disagrees with the result sort of the body reflection"
+  | .ok _ => false
+
+/-- 照らす対象の項目: 項目の演算子が本体の写しの扱う演算子で、写しが結果の sort を決める被演算子の型を持つ。 -/
+private def target (e : CanonicalOperators.Entry) : Bool :=
+  CanonicalOperators.operators.any fun op =>
+    e.op == operatorName op && (CanonicalOperators.candidate e op).isSome
+
+-- 標準の目録の演算子の一覧は照らしに通る。全ての項目の被演算子の型は形成に写り、照らす対象の 123 項目の全てで
+-- 組込みの表は署名を持つ。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let p ← IO.ofExcept (emptyEntry doc doc.operators)
+  let atoms := p.input.formation.atoms
+  let formed := (checkedOperators doc.operators).map (CanonicalOperators.form? atoms)
+  require "every operand type is formed" (formed.all Option.isSome)
+  let targets : List CanonicalOperators.Entry := (formed.filterMap id).filter target
+  require s!"target count {targets.length}" (targets.length == 123)
+  let unsigned := targets.filter fun (e : CanonicalOperators.Entry) => (p.input.B.sig e.name).isNone
+  require s!"targets without a signature: {unsigned.map fun (e : CanonicalOperators.Entry) => e.name}"
+    unsigned.isEmpty
+  require "every target agrees" (targets.all (CanonicalOperators.entryOk p.input.B))
+  IO.println s!"standard operators: {doc.operators.length} entries, {targets.length} targets, all signed"
+
+-- 符号の反転を、結果が文字列の組込み `Integer.toString` に当てた項目は断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"neg","operand":{"base":{"name":"Integer"}},"name":"Integer.toString"}"#)
+  require "neg to Integer.toString rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  require "neg to Integer.toString rejected (last)" (rejectedByOperators (emptyEntry doc (doc.operators ++ [bad])))
+  IO.println "neg to Integer.toString: rejected"
+
+-- 加算を、接頭辞 `%Predicate.` の名前に当てた項目は断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"Integer"}},"name":"%Predicate.0"}"#)
+  require "add to %Predicate.0 rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "add to %Predicate.0: rejected"
+
+-- 被演算子の型を持たない（全ての型に当たる）等号の項目を `Integer.toString` に当てた項目は断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"eq","operand":null,"name":"Integer.toString"}"#)
+  require "eq without operand to Integer.toString rejected"
+    (rejectedByOperators (emptyEntry doc (doc.operators ++ [bad])))
+  IO.println "eq without operand to Integer.toString: rejected"
+
+-- 固定幅の整数 `Integer8` の加算を `Integer8.toString` に当てた項目は断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"Integer8"}},"name":"Integer8.toString"}"#)
+  require "Integer8 add to Integer8.toString rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "Integer8 add to Integer8.toString: rejected"
+
+-- 写しの扱わない演算子（`div`）の項目と、写しが結果の sort を決めない被演算子の型（`String`）の項目は照らさない。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let div ← IO.ofExcept (entry r#"{"op":"div","operand":{"base":{"name":"Integer"}},"name":"Integer.toString"}"#)
+  let str ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"String"}},"name":"Integer.toString"}"#)
+  require "div entry not checked" (emptyEntry doc (doc.operators ++ [div]) matches .ok _)
+  require "String add entry not checked" (emptyEntry doc (doc.operators ++ [str]) matches .ok _)
+  IO.println "entries outside the reflection: not checked"
+
+end Benitoite.Exchange.CanonicalOperatorsExamples

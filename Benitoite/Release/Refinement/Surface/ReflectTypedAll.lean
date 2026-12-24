@@ -1,14 +1,10 @@
-import Benitoite.Release.Refinement.Surface.ReflectTypedRest
+import Benitoite.Release.Refinement.Surface.ReflectTypedOperators
 
 /-! # 本体の写しの言明の相互再帰の組み上げ
 
 式・式の列・腕の列・ブロックの言明（`Expr.ReflectTypedWithPipe`・`Exprs.ReflectTyped`・`Arms.ReflectTyped`・
 `Block.ReflectTyped`）を、全ての構成子について相互の構造再帰で組み上げる。各構成子には、前の文書で示した形ごとの言明を
-当てる。
-
-符号の反転（`.neg`）と二項演算（`.binary`）の言明は仮定（`hneg`・`hbin`）に置く。検査（`E_Neg`・`E_Binary`）は結果の
-型を演算子の組込み（`q.opPrim`）の署名（`q.B.sig`）から読むが、`ReflectInputsAgree` はその署名の結果の sort を整数・
-真偽値に限らないので、二つの言明は今の前提からは示せない。 -/
+当てる。符号の反転（`.neg`）と二項演算（`.binary`）の言明は `Surface/ReflectTypedOperators.lean` にある。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 open Check
@@ -18,16 +14,9 @@ open Check
 section Assemble
 
 variable {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-  (hneg : ∀ (t : Ty) (x : Expr), x.ReflectTyped S B Renv → (Expr.neg t x).ReflectTyped S B Renv)
-  (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr), l.ReflectTyped S B Renv → r.ReflectTyped S B Renv →
-    (Expr.binary op t l r).ReflectTyped S B Renv)
-
-include hneg hbin
-set_option linter.unusedSectionVars false
 
 mutual
-  /-- 式の帰納法の結論（式の言明とパイプの右辺の子の言明）を、全ての式について示す。符号の反転と二項演算の言明は
-  仮定（`hneg`・`hbin`）から得る。 -/
+  /-- 式の帰納法の結論（式の言明とパイプの右辺の子の言明）を、全ての式について示す。 -/
   theorem Expr.reflectTypedWithPipe_of : (e : Expr) → e.ReflectTypedWithPipe S B Renv
     | .local i => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.local i)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
@@ -96,9 +85,9 @@ mutual
     | .partialCon .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
     | .binary op t l r => Expr.ReflectTypedWithPipe.of_typed
-        (hbin op t l r (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of r).1)
+        (Expr.ReflectTyped.binary (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of r).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .neg t x => Expr.ReflectTypedWithPipe.of_typed (hneg t x (Expr.reflectTypedWithPipe_of x).1)
+    | .neg t x => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.neg (Expr.reflectTypedWithPipe_of x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
     | .not x => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.not (Expr.reflectTypedWithPipe_of x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
@@ -185,32 +174,24 @@ end
 
 end Assemble
 
-/-- 組み上げのブロックの言明: 符号の反転と二項演算の言明を仮定すれば、全てのブロックの言明が成り立つ。 -/
+/-- 組み上げのブロックの言明: 全てのブロックの言明が成り立つ。 -/
 theorem Block.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr), x.ReflectTyped S B Renv → (Expr.neg t x).ReflectTyped S B Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr), l.ReflectTyped S B Renv → r.ReflectTyped S B Renv →
-      (Expr.binary op t l r).ReflectTyped S B Renv) (b : Block) : b.ReflectTyped S B Renv :=
-  Block.reflectTyped_of hneg hbin b
+    (b : Block) : b.ReflectTyped S B Renv :=
+  Block.reflectTyped_of b
 
 /-- 組み上げの式の言明（式の帰納法の結論）。 -/
 theorem Expr.reflectTypedWithPipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr), x.ReflectTyped S B Renv → (Expr.neg t x).ReflectTyped S B Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr), l.ReflectTyped S B Renv → r.ReflectTyped S B Renv →
-      (Expr.binary op t l r).ReflectTyped S B Renv) (e : Expr) : e.ReflectTypedWithPipe S B Renv :=
-  Expr.reflectTypedWithPipe_of hneg hbin e
+    (e : Expr) : e.ReflectTypedWithPipe S B Renv :=
+  Expr.reflectTypedWithPipe_of e
 
 /-- 組み上げの式の列の言明。 -/
 theorem Exprs.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr), x.ReflectTyped S B Renv → (Expr.neg t x).ReflectTyped S B Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr), l.ReflectTyped S B Renv → r.ReflectTyped S B Renv →
-      (Expr.binary op t l r).ReflectTyped S B Renv) (es : Exprs) : es.ReflectTyped S B Renv :=
-  Exprs.reflectTyped_of hneg hbin es
+    (es : Exprs) : es.ReflectTyped S B Renv :=
+  Exprs.reflectTyped_of es
 
 /-- 組み上げの腕の列の言明。 -/
 theorem Arms.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    (hneg : ∀ (t : Ty) (x : Expr), x.ReflectTyped S B Renv → (Expr.neg t x).ReflectTyped S B Renv)
-    (hbin : ∀ (op : BinOp) (t : Ty) (l r : Expr), l.ReflectTyped S B Renv → r.ReflectTyped S B Renv →
-      (Expr.binary op t l r).ReflectTyped S B Renv) (arms : Arms) : arms.ReflectTyped S B Renv :=
-  Arms.reflectTyped_of hneg hbin arms
+    (arms : Arms) : arms.ReflectTyped S B Renv :=
+  Arms.reflectTyped_of arms
 
 end Benitoite.Release.Refinement.Surface
