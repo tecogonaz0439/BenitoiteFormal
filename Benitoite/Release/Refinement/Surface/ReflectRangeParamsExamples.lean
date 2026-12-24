@@ -1821,5 +1821,60 @@ example {U : ReflectUniverse} :
   Program.reflectBodyOut?_typed_of_entry_resolved_any (i := 4) pipe_checked rfl rfl pipe_support
     pipe_formation pipe_entryOk pipe_mem pipe_complete rfl (fun _ _ h => h) pipe_widen pipe_prim pipe_ops
 
+
+/-! ### 定義の表の行の写しの結果
+
+実入口の定義の表（`Program.reflectDefs`）の各行が、本体の写しの安全な結果から作られることを述べる定理
+（`Program.reflectDefs_out_safe_of_entry`）を、自由な前提の変数なしで、準備で `digits` の本体が変わる入力と、record の欄を
+対象にする判定の呼出しの入力に当てる。`reflectNames` の全ての関数の定義の支持を与える。 -/
+
+private theorem prep_support_keep : CheckDeclarations.DefSupport prepInput keepPathD := by
+  constructor
+  · simp [keepPathD, rdecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, pathR, pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, keepPathD, rdecl, ret, Ty.Support,
+      pathR, pathIn]
+
+private theorem prep_support_all : ∀ f d, f ∈ prepSource.reflectNames → prepSource.defs f = some d →
+    CheckDeclarations.DefSupport prepInput d := by
+  intro f d hf hd
+  have hf' : f = "keepPath" ∨ f = "boxKeep" ∨ f = "fixedPath" ∨ f = "digits" := by
+    simpa [prepSource, prepDefs, smallDefs, keepPathD, boxKeepD, fixedD, digitsD, rdecl, rdecl2] using hf
+  rcases hf' with rfl | rfl | rfl | rfl
+  all_goals simp [prepSource, prepDefs, smallDefs, lookup] at hd; subst hd
+  · exact prep_support_keep
+  · exact prep_support_box
+  · exact prep_support_fixed
+  · exact prep_support_digits
+
+private theorem proj_support_all : ∀ f d, f ∈ projSource.reflectNames → projSource.defs f = some d →
+    CheckDeclarations.DefSupport projInput d := by
+  intro f d hf hd
+  have hf' : f = "labelOk" ∨ f = "labelOk2" := by
+    simpa [projSource, projSourceOf, projDefs, labelOkD, labelOk2D, rdecl] using hf
+  rcases hf' with rfl | rfl
+  all_goals simp [projSource, projSourceOf, projDefs, lookup] at hd; subst hd
+  · exact proj_support _ (Or.inl rfl)
+  · exact proj_support _ (Or.inr rfl)
+
+-- 定義の表の行の写しの結果: 準備で `digits` の本体が変わる入力の四つの行。
+example : ∀ f r, (f, r) ∈ prepSource.reflectDefs prepInput → ∃ (d : Def) (out : ReflectOut),
+    prepSource.defs f = some d ∧ r.clauses = out.cases.map (fun (g, t, _) => ⟨g, t⟩) ∧
+      r.obligations = out.obligations.map MetricObligation.eraseRanges ∧
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot :=
+  Program.reflectDefs_out_safe_of_entry prep_checked prep_support_all prep_formation prep_entryOk prep_complete rfl
+    (fun _ _ h => h) prep_widen prep_prim prep_ops
+
+-- 同じく、record の欄を対象にする判定の呼出しの入力の二つの行。
+example : ∀ f r, (f, r) ∈ projSource.reflectDefs projInput → ∃ (d : Def) (out : ReflectOut),
+    projSource.defs f = some d ∧ r.clauses = out.cases.map (fun (g, t, _) => ⟨g, t⟩) ∧
+      r.obligations = out.obligations.map MetricObligation.eraseRanges ∧
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot :=
+  Program.reflectDefs_out_safe_of_entry proj_checked proj_support_all proj_formation proj_entryOk proj_complete rfl
+    (fun _ _ h => h) proj_widen proj_prim proj_ops
+
+-- 上の結論は空でない（表に行がある）。
+#guard reflect_entry% "proj rows" ((projSource.reflectDefs projInput).map Prod.fst == ["labelOk", "labelOk2"])
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

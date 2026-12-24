@@ -1666,4 +1666,66 @@ theorem Program.reflectBodyOut?_safe_of_entry_resolved_any {q : Check.Input} {p 
     (ReflectInputsAgree.of_program_reflectFunInput (U := U) hcons hlook hwiden hprim hops
       (Program.reflectKinds_of_checkProgram hc hcomplete hcons hentry)) hok
 
+/-! ## 定義の表の行 -/
+
+/-- 定義の表の行の写しの結果（閉じた経路と開いた経路の両方。準備で本体が変わってもよい）: プログラムの検査と `@reflect` の
+実入口の検査が通り、`reflectNames` の関数の定義の支持があり、`Program.reflectBodyOut?_safe_of_entry_resolved_any` の残りの
+前提を満たせば、実入口の定義の表（`Program.reflectDefs`）の各行は、元のプログラムの定義 `d` の本体の写しの結果 `out` から
+作られ（行の節は `out` の場合の guard と項、行の停止の義務は `out` の停止の義務の範囲を消したもの）、`out` は引数の表に
+ついて安全で、結果の型の位置にある。 -/
+theorem Program.reflectDefs_out_safe_of_entry {q : Check.Input} {p : Program}
+    (hc : CheckTables.checkProgram q p = .ok ())
+    (hs : ∀ f d, f ∈ p.reflectNames → p.defs f = some d → CheckDeclarations.DefSupport q d)
+    (hq : q.formation.Sound q.D.core)
+    (hentry : p.reflectEntryOk q = true)
+    (hcomplete : CheckVariance.CtorsComplete q.D.core q.ctorNames) (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q) :
+    ∀ f r, (f, r) ∈ p.reflectDefs q → ∃ (d : Def) (out : ReflectOut), p.defs f = some d ∧
+      r.clauses = out.cases.map (fun (g, t, _) => ⟨g, t⟩) ∧
+      r.obligations = out.obligations.map MetricObligation.eraseRanges ∧
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
+  intro f r hm
+  unfold Program.reflectDefs Program.reflectDefsWith at hm
+  obtain ⟨⟨f', row⟩, hmem, hrow⟩ := List.mem_filterMap.mp hm
+  obtain ⟨f0, hf, hpair⟩ := List.mem_map.mp hmem
+  simp only [Prod.mk.injEq] at hpair
+  obtain ⟨hx, hrowdef⟩ := hpair
+  subst hx
+  subst hrowdef
+  cases hr : p.reflectDefRow? q.formation (p.reflectGuideFor? q) (.ofInput q) (.ofProgramWithWidening p)
+      q.reflectMeasures f0 with
+  | none => rw [hr] at hrow; cases hrow
+  | some r' =>
+    rw [hr] at hrow
+    simp only [Option.bind_some] at hrow
+    split at hrow
+    · simp only [Option.some.injEq, Prod.mk.injEq] at hrow
+      obtain ⟨hx, hrr⟩ := hrow
+      subst hx
+      subst hrr
+      unfold Program.reflectDefRow? at hr
+      split at hr
+      · cases hr
+      · obtain ⟨d, hd, hr⟩ := Option.bind_eq_some_iff.mp hr
+        obtain ⟨sig, _, hr⟩ := Option.bind_eq_some_iff.mp hr
+        obtain ⟨m, _, hr⟩ := Option.bind_eq_some_iff.mp hr
+        obtain ⟨g, hg, hr⟩ := Option.bind_eq_some_iff.mp hr
+        obtain ⟨out, hout, hr⟩ := Option.map_eq_some_iff.mp hr
+        have hi : ∃ i, q.defs.idxOf? f0 = some i := by
+          unfold Program.reflectGuideFor? at hg
+          cases hix : (CheckPreparation.prepare q p).input.defs.idxOf? f0 with
+          | none => simp [hix] at hg
+          | some i => exact ⟨i, by rw [← (CheckPreparation.prepare_input_parts q p).2.2]; exact hix⟩
+        obtain ⟨i, hi⟩ := hi
+        obtain ⟨g', hg', hsafe⟩ := Program.reflectBodyOut?_safe_of_entry_resolved_any (U := .ofInput q) hc hi hd
+          (hs _ _ hf hd) hq hentry hf hcomplete hcons hlook hwiden hprim hops
+        rw [hg] at hg'
+        cases hg'
+        subst hr
+        exact ⟨d, out, hd, rfl, rfl, hsafe out hout⟩
+    · cases hrow
+
 end Benitoite.Release.Refinement.Surface
