@@ -16,8 +16,9 @@ Lean model `Benitoite/Release/Refinement/RegexNfa.lean`.
 
 The two outputs are written to a new temporary directory under the output destination and removed
 after the comparison. Only `report.json` (and `counts.json`) is kept. No expected match result is kept.
-The stage fails unless the sizes are the defaults and the counts equal those of the generation
-conditions of the default sizes (`checkReport`).
+The stage fails unless the sizes are the defaults, the counts that the generation fixes equal those
+of the generation conditions of the default sizes, and the state, instruction, and class line counts,
+which the generation does not fix, satisfy the relations of any compared output (`checkReport`).
 -/
 import Lean.Data.Json
 import FormalCore.CliArgs
@@ -522,17 +523,32 @@ def reportCountNames : List String :=
   ["cases", "patternCases", "treeCases", "parseOk", "parseFail", "runs", "stateLines", "instLines",
    "clsLines", "derivLines", "structureErrors", "differences", "plannedCases"]
 
-/-- A JSON number that is a non-negative integer (booleans and strings are not). -/
+/-- A JSON number that is a non-negative integer. Booleans, strings, and numbers with a decimal
+    fraction are not: `Lean.Json` keeps `4.0` as mantissa 40 and exponent 1, so it is refused
+    rather than read as 4. -/
+private def natValue (j : Json) : Option Nat :=
+  match j with
+  | .num n => if n.exponent == 0 && n.mantissa ≥ 0 then some n.mantissa.toNat else none
+  | _ => none
+
 private def natField (j : Json) (name : String) : Option Nat :=
-  match j.getObjVal? name with
-  | .ok (.num n) => if n.exponent == 0 && n.mantissa ≥ 0 then some n.mantissa.toNat else none
+  (j.getObjVal? name).toOption.bind natValue
+
+/-- An object whose keys are exactly `names`, each a non-negative integer; the values in that order. -/
+private def natObject (j : Json) (names : List String) : Option (List Nat) :=
+  match j with
+  | .obj kvs =>
+    if kvs.foldl (init := 0) (fun n _ _ => n + 1) != names.length then none
+    else names.mapM fun n => (kvs.get? n).bind natValue
   | _ => none
 
 /--
 Check a `report.json` against the generation conditions of the default sizes. It holds no expected
 match result. It fails when no case was compared, a structure error or a difference was found, a
-count is missing or not a non-negative integer, the sizes are not the defaults, or the expected
-counts, the planned cases and the counts differ from those of the generation conditions.
+count, the version, or a value of `sizes` or `expectedCounts` is missing or not a non-negative
+integer, the sizes are not the defaults, the expected counts, the planned cases and the counts
+differ from those of the generation conditions, or the line counts that the generation does not fix
+break the relations that every output of the comparison satisfies.
 -/
 def checkReport (code : Nat) (report : Json) : Except String Unit := do
   let expected := expectedCounts defaultPatternSize defaultTreeSize
@@ -547,12 +563,12 @@ def checkReport (code : Nat) (report : Json) : Except String Unit := do
   let v (n : String) : Nat := (vals.lookup n).getD 0
   let observed : Counts := { pattern := v "patternCases", tree := v "treeCases", parseFail := v "parseFail",
                              runs := v "runs", derivLines := v "derivLines" }
-  let sizesOk := match report.getObjVal? "sizes" with
-    | .ok s => s == Json.mkObj [("pattern", toJson defaultPatternSize), ("tree", toJson defaultTreeSize)]
-    | .error _ => false
-  let expOk := match report.getObjVal? "expectedCounts" with
-    | .ok e => e == expected.toJsonObj
-    | .error _ => false
+  let sizes := (report.getObjVal? "sizes").toOption.bind (natObject · ["pattern", "tree"])
+  let exp := (report.getObjVal? "expectedCounts").toOption.bind (natObject · (expected.fields.map (·.1)))
+  if sizes.isNone || exp.isNone then
+    throw "regex NFA comparison sizes or expected counts are missing or not non-negative integers"
+  let sizesOk := sizes == some [defaultPatternSize, defaultTreeSize]
+  let expOk := exp == some (expected.fields.map (·.2))
   let mismatchesOk := (report.getObjVal? "countMismatches").toOption == some (Json.arr #[])
   unless sizesOk && expOk && observed == expected && mismatchesOk &&
       v "plannedCases" == v "cases" && v "cases" == expected.pattern + expected.tree do
@@ -561,6 +577,16 @@ def checkReport (code : Nat) (report : Json) : Except String Unit := do
       v "patternCases" + v "treeCases" == v "cases" && v "parseOk" + v "parseFail" == v "patternCases" &&
       v "runs" > 0 && v "derivLines" > 0 do
     throw "regex NFA comparison failed or is incomplete"
+  -- The state, instruction, and class line counts are not computed from the generation; they are
+  -- held to relations that `checkCase` and the model's `Nfa.compile` make true of any output that
+  -- passes the comparison. Every run of a parsed case has at least `st 0`, and each `deriv` follows
+  -- the `final` of such a run, so there are at least as many state lines as derivative lines. Every
+  -- parsed case has an `nfa` line with `start < size`, so at least one instruction. A `cls` line is
+  -- written for each class instruction only, and the fixed boundary inputs at the default sizes
+  -- (checked by their headers) include character classes, so there is at least one.
+  unless v "stateLines" ≥ v "derivLines" && v "instLines" ≥ v "parseOk" + v "treeCases" &&
+      0 < v "clsLines" && v "clsLines" ≤ v "instLines" do
+    throw "regex NFA comparison line counts break the relations of the output"
 
 /-! ## The stage -/
 
@@ -908,6 +934,10 @@ def selfTestStage : IO (Array String) := do
     let lakeWrote := base / "lake-wrote"
     let cargoFailDump ← script "cargo-fail-with-dump"
       s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\" || exit 99\ntouch '{cargoWrote}'\nexit 3"
+    -- Exit 101 is what Cargo returns when a test fails, here after a whole, valid dump was written.
+    let cargoWrote101 := base / "cargo-wrote-101"
+    let cargoFailDump101 ← script "cargo-fail-101-with-dump"
+      s!"cp '{procDump}' \"$BENITOITE_NFA_DUMP\" || exit 99\ntouch '{cargoWrote101}'\nexit 101"
     let lakeFailDump ← script "lake-fail-with-dump"
       s!"touch '{marker}'\nfor a; do last=$a; done\ncp '{modelDump}' \"$last\" || exit 99\ntouch '{lakeWrote}'\nexit 4"
     let lakeMarked ← script "lake-marked"
@@ -916,6 +946,7 @@ def selfTestStage : IO (Array String) := do
     for (name, cargo, lake, wantReport, wantLake, wrote) in [
         ("cargo fails", cargoFail, lakeMarked, false, some false, none),
         ("cargo fails after writing a dump", cargoFailDump, lakeMarked, false, some false, some cargoWrote),
+        ("cargo exits 101 after writing a dump", cargoFailDump101, lakeMarked, false, some false, some cargoWrote101),
         ("cargo passes without a dump", cargoNoDump, lakeMarked, false, some false, none),
         ("lean fails", cargoOk, lakeFail, false, some true, none),
         ("lean fails after writing a dump", cargoOk, lakeFailDump, false, some true, some lakeWrote),
@@ -1042,6 +1073,12 @@ def runSelfTest : IO UInt32 := do
     ("differences", toJson (0 : Nat)), ("expectedCounts", counts.toJsonObj), ("countMismatches", Json.arr #[]),
     ("plannedCases", toJson cases), ("sizes", Json.mkObj [("pattern", toJson (4 : Nat)), ("tree", toJson (3 : Nat))])]
   if let .error e := checkReport 0 good then failures := failures.push s!"valid report rejected: {e}"
+  -- The same report read back from its text (as `report.json` is written) still passes.
+  match Json.parse good.pretty with
+  | .ok j => if let .error e := checkReport 0 j then failures := failures.push s!"valid report text rejected: {e}"
+  | .error e => failures := failures.push s!"valid report text does not parse: {e}"
+  let fromText (s : String) : Json := (Json.parse s).toOption.getD (Json.str s!"unparsed {s}")
+  let withNats (j : Json) (kvs : List (String × Nat)) : Json := kvs.foldl (fun j (k, n) => j.setObjVal! k (toJson n)) j
   if (checkReport 1 good).toOption.isSome then failures := failures.push "nonzero exit accepted"
   let erase (j : Json) (k : String) : Json := match j with
     | .obj kvs => .obj (kvs.erase k)
@@ -1060,7 +1097,24 @@ def runSelfTest : IO UInt32 := do
     ("differences", good.setObjVal! "differences" (toJson (1 : Nat))),
     ("structure", good.setObjVal! "structureErrors" (toJson (1 : Nat))),
     ("parse", good.setObjVal! "parseOk" (toJson counts.pattern)),
-    ("kind", good.setObjVal! "kind" (Json.str "other")), ("version", good.setObjVal! "version" (toJson (2 : Nat)))]
+    ("kind", good.setObjVal! "kind" (Json.str "other")), ("version", good.setObjVal! "version" (toJson (2 : Nat))),
+    -- Line counts that break the relations of any compared output.
+    ("zero lines", withNats good [("stateLines", 0), ("instLines", 0), ("clsLines", 0)]),
+    ("no class line", good.setObjVal! "clsLines" (toJson (0 : Nat))),
+    ("class lines above instructions", good.setObjVal! "clsLines" (toJson (22874 + 1 : Nat))),
+    ("state lines below derivatives", good.setObjVal! "stateLines" (toJson (counts.derivLines - 1))),
+    ("instructions below parsed cases", withNats good [("instLines", cases - counts.parseFail - 1), ("clsLines", 1)]),
+    -- Values of another JSON type, read from text as a report file would be.
+    ("version true", good.setObjVal! "version" (Json.bool true)), ("version 1.0", good.setObjVal! "version" (fromText "1.0")),
+    ("count with a fraction", good.setObjVal! "cases" (fromText s!"{cases}.0")),
+    ("line count with a fraction", good.setObjVal! "clsLines" (fromText "10743.0")),
+    ("sizes 4.0", good.setObjVal! "sizes" (fromText "{\"pattern\": 4.0, \"tree\": 3}")),
+    ("sizes true", good.setObjVal! "sizes" (fromText "{\"pattern\": 4, \"tree\": true}")),
+    ("sizes text", good.setObjVal! "sizes" (fromText "{\"pattern\": \"4\", \"tree\": 3}")),
+    ("sizes extra key", good.setObjVal! "sizes" (fromText "{\"pattern\": 4, \"tree\": 3, \"other\": 0}")),
+    ("expected with a fraction", good.setObjVal! "expectedCounts" ((counts.toJsonObj).setObjVal! "runs" (fromText s!"{counts.runs}.0"))),
+    ("expected text", good.setObjVal! "expectedCounts" ((counts.toJsonObj).setObjVal! "tree" (Json.str (toString counts.tree)))),
+    ("expected false", good.setObjVal! "expectedCounts" ((counts.toJsonObj).setObjVal! "parseFail" (Json.bool false)))]
   for (name, j) in broken do
     match checkReport 0 j with
     | .ok () => failures := failures.push s!"broken report accepted: {name}"
