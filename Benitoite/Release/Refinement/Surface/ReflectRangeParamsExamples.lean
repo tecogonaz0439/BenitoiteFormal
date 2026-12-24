@@ -2130,5 +2130,32 @@ example {ι : SymbolModel} {η : ObservationEnvModel} : ∀ f r, (f, r) ∈ recS
     have hb := ((LogicDef.instRow_interpret (rec_rows_safe f r hm)).1 hη).2
     ⟨fun ob hob => (hb.2.1 ob hob).2, fun t ht => (hb.2.2 t ht).2⟩
 
+/-! ### 範囲の無い効果で包む呼出しの、型付けと表層の実入口の判定
+
+呼ぶ側が範囲の無い効果 `File.Read`（Top）を持ち、範囲の変数 1 で `read[R2]` を呼ぶ形（処理系は `E0519` で断る）を、範囲の
+像 `File.Read[rvar 1]` を原子の一覧に足した入力で、型付けと表層の実入口に通す。開いた経路の頭の検査（範囲の像の検査を
+含む）は通り、効果の被覆の検査が `File.Read` が `File.Read[R2]` を覆わないことで断る。範囲の変数を付けた `File.Read[R2]` の
+形は、表層の実入口も受け入れる。 -/
+
+private def topReadEff : Eff := readEffAt (.fixed .top)
+private def acceptedAt (atoms : List Atom) (defs : List (String × Def)) : Bool :=
+  (CheckAccept.checkProgramAccepted (inputAt atoms defs) accept (source defs)).toBool
+
+#guard reflect_entry% "read R2 by Top rejected" (!(typedAt readAtoms (readDefs topReadEff)))
+#guard reflect_entry% "read R2 by Top not accepted" (!(acceptedAt readAtoms (readDefs topReadEff)))
+#guard reflect_entry% "read R2 by R2 accepted" (acceptedAt readAtoms (readDefs (readEffAt (.rvar 1))))
+#guard reflect_entry% "read R2 by Top head"
+  ((CheckOpen.head (readOpenIn topReadEff) [] [] [] [] (.funName "read" [] [] [.rvar 1]) {} 0).isSome)
+#guard reflect_entry% "read Top covers"
+  (decide (Atom.name "File.Read" (.fixed .top) ∈ readAtoms) &&
+    !(Check.covers (readOpenIn topReadEff) topReadEff (readEffAt (.rvar 1))))
+-- 断る位置（`readCall` の本体）と理由は、`File.Read[R1]` で包む形（効果の被覆の検査で断る）と同じである。
+#guard reflect_entry% "read R2 by Top error as by R1"
+  (match CheckTables.checkProgram (inputAt readAtoms (readDefs topReadEff)) (source (readDefs topReadEff)),
+      CheckTables.checkProgram (inputAt readAtoms (readDefs (readEffAt (.rvar 0))))
+        (source (readDefs (readEffAt (.rvar 0)))) with
+    | .error e, .error e' => e.kind == .rejected && e.path == [0, 1, 1] && e.path == e'.path && e.reason == e'.reason
+    | _, _ => false)
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
