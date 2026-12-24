@@ -668,7 +668,6 @@ private def readOpenIn (eff : Eff) : Check.Input :=
 -- 原子を足さない例の入力では、① も断る（範囲の像 `File.Read[rvar 1]` が原子の一覧に無い）。
 #guard reflect_entry% "read R2 by R2 without atom" (!(typed (readDefs (readEffAt (.rvar 1)))))
 
-end
 /-! ### 開いた経路の検査器の組についての言明を当てる
 
 範囲の変数を入れ替えて渡す呼出しの本体に、開いた経路の検査器の組について示した言明（`CheckOpen.reflectTyped_call` など）を
@@ -887,13 +886,14 @@ private noncomputable def acceptOk (defs : List (String × Def)) (choice : FunNa
 #guard reflect_entry% "mix reflect accept" (acceptOk mixDefs)
 #guard reflect_entry% "pipe con accepted" (accepted pipeConDefs)
 #guard reflect_entry% "lastOrDefault accepted" (accepted lastDefs lastChoice)
--- 既定の上限では評価が終わらないので、ファイルの始めの節と同じ上限で評価する。
-set_option maxHeartbeats 4000000 in
 #guard reflect_entry% "mix accepted" (accepted mixDefs)
 
 example : ¬(boxKeepD.rangeParams = [] ∧ RangeClauseSource.block boxKeepD.body = false) :=
   fun h => List.cons_ne_nil _ _ h.1
 
+/-- 統合の定理の前提を変数で受けた形（定理の型と `mixDefs` の定義の型が合うことだけを確かめる）。`input mixDefs` では前提
+`hcomplete` が成り立たない: `source` の構成子の表 `cons` は標準の構成子（`Result.Ok` など）を含むが、`ctorNames` は利用者の
+構成子の一覧 `userCtorNames` だけである。前提を全て証明の項で満たす例は、下の節の小さな入力で書く。 -/
 example {U : ReflectUniverse} {i j : Nat}
     (hid : CheckPreparation.prepare (input mixDefs) (source mixDefs) = ⟨input mixDefs, source mixDefs⟩)
     (hc : CheckTables.checkProgram (input mixDefs) (source mixDefs) = .ok ())
@@ -925,4 +925,161 @@ example {U : ReflectUniverse} {i j : Nat}
     Program.reflectBodyOut?_safe_of_entry hid hc hj hdf rfl rfl hsf hq hentry hff hcomplete hcons hlook hwiden hprim
       hops⟩
 
+/-! ### 前提を全て証明の項で満たして統合の定理を当てる
+
+標準の構成子を構成子の表に混ぜない小さな入力（利用者の data は `Box` だけで、`cons`・`dataConstructors`・`dataInfo`・
+`ctorNames` が一致する。演算子の表は空）を作り、統合の定理（`Program.reflectBodyOut?_safe_of_entry_any`・
+`Program.reflectBodyOut?_typed_of_entry_any`）を、自由な前提の変数なしで、開いた経路の関数 `boxKeep` と閉じた経路の関数
+`fixedPath` に当てる。本体に `.primName` の呼出しが無いので、内部の述語の行の候補は無く、準備は恒等である。型付けと実入口の
+検査の成功は `cbv` で証明の項として得る。 -/
+
+private def smallDefs : List (String × Def) :=
+  [("keepPath", keepPathD), ("boxKeep", boxKeepD), ("fixedPath", fixedD)]
+
+private def smallSource : Program :=
+  { ({} : Materials).program with
+    defs := lookup smallDefs
+    cons := fun c => if c = "Box" then some ⟨"Box", 1, [.tvar 0]⟩ else none
+    dataConstructors := fun d => if d = "Box" then ["Box"] else []
+    dataInfo := fun d => if d = "Box" then some ⟨1, [.covariant], [], []⟩ else none
+    reflectNames := (smallDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+
+private def smallInput : Check.Input where
+  D := smallSource.declarations
+  builtinSource := .standard (StandardModel.program [])
+  satDec := fun _ _ parameter => !parameter.equality && !parameter.key
+  admitsDec := fun _ _ _ => false
+  opPrim := fun _ _ => none
+  formation := { atoms := StandardSupport.atoms, ctors := smallSource.dataConstructors }
+  proofSteps := 1000
+  defs := smallDefs.map Prod.fst
+  dataNames := ["Box"]
+  ctorNames := ["Box"]
+
+#guard reflect_entry% "small typed" ((CheckTables.checkProgram smallInput smallSource).toBool)
+#guard reflect_entry% "small entry" (smallSource.reflectEntryOk smallInput)
+-- 構成子の欄の範囲の変数が結果の型と違う形（`Box(keepPath[R2](p: b))` を `Box[Scope.PathIn[R1]]` として返す）は、型付けが
+-- 断る。
+private def boxBadD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (boxOf pathR)
+      (ret (boxOf pathR) (.conCall "Box" [pathR] (one (keepAt (.rvar 1) (.local 0))))) with rangeParams := [.path, .path] }
+#guard reflect_entry% "box range mismatch rejected" (!(typed [("keepPath", keepPathD), ("boxBad", boxBadD)]))
+
+private theorem small_entries :
+    PredicateRowCollection.entries smallSource (CheckPreparation.sources smallInput smallSource) = [] := by
+  cbv
+
+private theorem small_prepare : CheckPreparation.prepare smallInput smallSource = ⟨smallInput, smallSource⟩ := by
+  unfold CheckPreparation.prepare PredicateRowCollection.collectAvoid
+  rw [small_entries]
+  rfl
+
+private theorem small_checked : CheckTables.checkProgram smallInput smallSource = .ok () := by
+  unfold CheckTables.checkProgram
+  rw [small_prepare]
+  cbv
+
+private theorem small_entryOk : smallSource.reflectEntryOk smallInput = true := by
+  cbv
+
+private theorem small_complete : CheckVariance.CtorsComplete smallInput.D.core smallInput.ctorNames := by
+  intro c cd h
+  by_cases hc : c = "Box"
+  · subst hc; simp [smallInput]
+  · simp [smallInput, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem small_formation : smallInput.formation.Sound smallInput.D.core := by
+  refine ⟨?_, ?_⟩
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [smallInput, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [smallInput, smallSource]
+    · simp [smallInput, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+  · intro c cd h
+    by_cases hc : c = "Box"
+    · subst hc
+      simp [smallInput, smallSource, Program.declarations, Program.declarationsFor, Declarations.core] at h
+      subst h; simp [Ty.SupportList, Ty.Support]
+    · simp [smallInput, smallSource, Program.declarations, Program.declarationsFor, Declarations.core, hc] at h
+
+private theorem small_widen : ∀ g, g ∈ reflectWideningNames → smallSource.reflectFunKind g = none →
+    ∀ d' : FunDecl, smallInput.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer := by
+  intro g hg _ d' hd
+  have hname : g = "UnsignedInteger8.toInteger" := by
+    simpa [reflectWideningNames, reflectWideningNames_core.2.2] using hg
+  subst hname
+  have hnone : smallInput.D.funs "UnsignedInteger8.toInteger" = none := by cbv
+  rw [hnone] at hd
+  cases hd
+
+private theorem small_prim : ReflectPrimInputsAgree smallInput :=
+  ReflectPrimTableAgree.of_standardBased (src := smallInput.builtinSource) rfl
+
+private theorem small_ops : ReflectOpInputsAgree smallInput := by
+  intro op t slot b ts _ h
+  cases h
+
+private theorem small_support_box : CheckDeclarations.DefSupport smallInput boxKeepD := by
+  constructor
+  · simp [boxKeepD, rdecl2, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, boxOf, pathR, pathR1,
+      pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, CheckSource.ExprsSupport,
+      CheckArguments.HeadInputsSupport, CheckArguments.RangeSupport, closedRanges, boxKeepD, rdecl2, ret,
+      boxKeepE, keepAt, one, Ty.Support, Ty.SupportList, pathR, pathR1, pathIn, boxOf]
+
+private theorem small_support_fixed : CheckDeclarations.DefSupport smallInput fixedD := by
+  constructor
+  · simp [fixedD, rdecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys,
+      internalNames, signatureTel, Tel.Support, Ty.Support, Ty.SupportList, Eff.Support, Eff.empty, fixedPath, pathIn]
+  · simp [Check.BlockSupport, CheckSource.BlockSupport, CheckSource.ExprSupport, fixedD, rdecl, ret, Ty.Support,
+      fixedPath, pathIn]
+
+private theorem small_mem_box : "boxKeep" ∈ smallSource.reflectNames := by
+  simp [smallSource, smallDefs, keepPathD, boxKeepD, fixedD, rdecl, rdecl2]
+private theorem small_mem_fixed : "fixedPath" ∈ smallSource.reflectNames := by
+  simp [smallSource, smallDefs, keepPathD, boxKeepD, fixedD, rdecl, rdecl2]
+
+-- 本体の写しの安全: 開いた経路の `boxKeep` と閉じた経路の `fixedPath`。
+example {U : ReflectUniverse} :
+    (∃ g, smallSource.reflectGuideFor? smallInput "boxKeep" = some g ∧ ∀ out,
+      smallSource.reflectBodyOut? smallInput.formation U "boxKeep" boxKeepD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable boxKeepD.params) boxKeepD.ret.reflectSlot) ∧
+    (∃ g, smallSource.reflectGuideFor? smallInput "fixedPath" = some g ∧ ∀ out,
+      smallSource.reflectBodyOut? smallInput.formation U "fixedPath" fixedD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable fixedD.params) fixedD.ret.reflectSlot) :=
+  ⟨Program.reflectBodyOut?_safe_of_entry_any (i := 1) small_prepare small_checked rfl rfl small_support_box
+      small_formation small_entryOk small_mem_box small_complete rfl (fun _ _ h => h) small_widen small_prim small_ops,
+    Program.reflectBodyOut?_safe_of_entry_any (i := 2) small_prepare small_checked rfl rfl small_support_fixed
+      small_formation small_entryOk small_mem_fixed small_complete rfl (fun _ _ h => h) small_widen small_prim
+      small_ops⟩
+
+-- 本体の写しの型付け: 開いた経路の `boxKeep` と閉じた経路の `fixedPath`。
+example {U : ReflectUniverse} :
+    (∃ g, smallSource.reflectGuideFor? smallInput "boxKeep" = some g ∧ ∀ out,
+      smallSource.reflectBodyOut? smallInput.formation U "boxKeep" boxKeepD g = some out →
+      ∃ o, boxKeepD.body.reflectCases? (smallSource.reflectBodyEnv smallInput.formation U "boxKeep")
+          (smallSource.reflectTermEnv boxKeepD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable boxKeepD.params) boxKeepD.ret o ∧ o.observed? = some out) ∧
+    (∃ g, smallSource.reflectGuideFor? smallInput "fixedPath" = some g ∧ ∀ out,
+      smallSource.reflectBodyOut? smallInput.formation U "fixedPath" fixedD g = some out →
+      ∃ o, fixedD.body.reflectCases? (smallSource.reflectBodyEnv smallInput.formation U "fixedPath")
+          (smallSource.reflectTermEnv fixedD) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable fixedD.params) fixedD.ret o ∧ o.observed? = some out) :=
+  ⟨Program.reflectBodyOut?_typed_of_entry_any (i := 1) small_prepare small_checked rfl rfl small_support_box
+      small_formation small_entryOk small_mem_box small_complete rfl (fun _ _ h => h) small_widen small_prim small_ops,
+    Program.reflectBodyOut?_typed_of_entry_any (i := 2) small_prepare small_checked rfl rfl small_support_fixed
+      small_formation small_entryOk small_mem_fixed small_complete rfl (fun _ _ h => h) small_widen small_prim
+      small_ops⟩
+
+-- 閉じた経路の `fixedPath` には、範囲の引数と節が無いことを前提に置く前からの定理も、同じ証明の項で当たる。
+example {U : ReflectUniverse} :
+    ∃ g, smallSource.reflectGuideFor? smallInput "fixedPath" = some g ∧ ∀ out,
+      smallSource.reflectBodyOut? smallInput.formation U "fixedPath" fixedD g = some out →
+        out.SafeAt (ReflectTermEnv.paramTable fixedD.params) fixedD.ret.reflectSlot :=
+  Program.reflectBodyOut?_safe_of_entry (i := 2) small_prepare small_checked rfl rfl rfl rfl small_support_fixed
+    small_formation small_entryOk small_mem_fixed small_complete rfl (fun _ _ h => h) small_widen small_prim small_ops
+
+end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

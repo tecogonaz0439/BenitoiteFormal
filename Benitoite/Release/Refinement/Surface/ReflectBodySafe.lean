@@ -170,33 +170,6 @@ private theorem Def.names_length_of_core {d : Def}
     List.length_map, List.length_range] at hn
   omega
 
-/-- 定義の検査が成功すれば、定義の引数の名前と型の数は等しい。閉じた経路の `checkDefWith` と開いた経路の
-`CheckOpenDeclarations.checkDef` は、どちらも辞書の内部名と辞書の型を前に置いた名前と型の列について `NamesWF` を
-確かめる。 -/
-theorem Def.names_length_of_checkDef {q : Check.Input} {path : List Nat} {d : Def}
-    (h : CheckDeclarations.checkDef q path d = .ok ()) : d.names.length = d.params.length := by
-  by_cases hkb : d.rangeParams = [] ∧ RangeClauseSource.block d.body = false
-  · have hw0 := CheckDeclarations.checkDef_ok hkb.1 hkb.2 h
-    unfold CheckDeclarations.checkDefWith at hw0
-    have hw := require_ok_body hw0
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
-    exact Def.names_length_of_core hw.2.1.1
-  · have ho : CheckOpenDeclarations.checkDef q path d = .ok () := by
-      unfold CheckDeclarations.checkDef at h
-      generalize Check.require path "proof step limit must be positive" _ = steps at h
-      cases steps with
-      | error err => simp only [Except.bind] at h; cases h
-      | ok value => simpa only [Except.bind, hkb, ↓reduceIte] using h
-    unfold CheckOpenDeclarations.checkDef at ho
-    dsimp only at ho
-    generalize hguard : Check.require path "function declaration is invalid" _ = guard at ho
-    cases guard with
-    | error err => simp only [Except.bind] at ho; cases ho
-    | ok value =>
-      have hw := require_ok_body hguard
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
-      exact Def.names_length_of_core hw.2.1.1
-
 /-- 開いた経路の定義の検査（`CheckOpenDeclarations.checkDef`）が成功すれば、定義の引数の名前と型の数は等しい（検査は
 辞書の内部名と辞書の型を前に置いた名前と型の列について `NamesWF` を確かめる）。 -/
 theorem Def.names_length_of_checkOpenDef {q : Check.Input} {path : List Nat} {d : Def}
@@ -210,6 +183,19 @@ theorem Def.names_length_of_checkOpenDef {q : Check.Input} {path : List Nat} {d 
     have hw := require_ok_body hguard
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
     exact Def.names_length_of_core hw.2.1.1
+
+/-- 定義の検査が成功すれば、定義の引数の名前と型の数は等しい。閉じた経路の `checkDefWith` と開いた経路の
+`CheckOpenDeclarations.checkDef` は、どちらも辞書の内部名と辞書の型を前に置いた名前と型の列について `NamesWF` を
+確かめる。 -/
+theorem Def.names_length_of_checkDef {q : Check.Input} {path : List Nat} {d : Def}
+    (h : CheckDeclarations.checkDef q path d = .ok ()) : d.names.length = d.params.length := by
+  by_cases hkb : d.rangeParams = [] ∧ RangeClauseSource.block d.body = false
+  · have hw0 := CheckDeclarations.checkDef_ok hkb.1 hkb.2 h
+    unfold CheckDeclarations.checkDefWith at hw0
+    have hw := require_ok_body hw0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+    exact Def.names_length_of_core hw.2.1.1
+  · exact Def.names_length_of_checkOpenDef (CheckDeclarations.checkDef_open hkb h)
 
 /-- プログラムの検査が成功すれば、準備の後の一覧にある定義の引数の名前と型の数は等しい。 -/
 theorem Program.def_names_length_of_checkProgram {q : Check.Input} {p : Program} {f : FunName} {i : Nat} {d : Def}
