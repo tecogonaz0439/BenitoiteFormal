@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 import Benitoite.Release.Refinement.Surface.PredicateProjectionCalls
+import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 
 /-! # 判定の呼出しを解決した本体を検査する検査器の組
 
@@ -20,7 +21,9 @@ import Benitoite.Release.Refinement.Surface.PredicateProjectionCalls
 （`ReflectChecker.PartialCallSpec`）から移る（`ReflectChecker.resolved_specResolved`）。型付けの準備の解決の関数
 `PredicateProjectionCalls.resolveCall` については、内部の述語の二つの欄を、解決した `String.charactersIn` の引数の形と、
 検査器の組の内部の述語の規則の分解（`ReflectChecker.PredicateRuleSpec`）から示し、閉じた経路と開いた経路の検査器の組に
-ついて束を得る（`Check.reflectChecker_resolved_specResolved`・`CheckOpen.reflectChecker_resolved_specResolved`）。 -/
+ついて束を得る（`Check.reflectChecker_resolved_specResolved`・`CheckOpen.reflectChecker_resolved_specResolved`）。
+最後に、準備で本体が変わる関数を含む統合の定理（`Program.reflectBodyOut?_typed_of_resolved_any`・
+`Program.reflectBodyOut?_safe_of_resolved_any`）を置く。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 open Check
@@ -1497,5 +1500,99 @@ theorem CheckOpen.reflectChecker_resolved_specResolved (rows : PredicateProjecti
     CheckOpen.reflectChecker_partialCallSpec CheckOpen.reflectChecker_callExternal CheckOpen.reflectChecker_spec
     (ReflectChecker.resolved_predicateCall CheckOpen.reflectChecker_predicateRuleSpec rows prog)
     (ReflectChecker.resolved_predicateProject CheckOpen.reflectChecker_predicateRuleSpec rows prog)
+
+/-! ## 本体に判定の呼出しがある関数への統合の定理 -/
+
+/-- 一つの `@reflect` の関数の本体の写しの安全と結果の sort（閉じた経路と開いた経路の両方。準備は恒等でなくてよく、
+準備で本体が変わってもよい）: プログラムの検査が通り、元のプログラムの `f` の定義が `d`、準備の後のプログラムの `f` の
+定義が `d'` で、両方の定義の支持があり、`d`（辞書の引数が無く、名前と引数の数が等しい）の本体が写しの断片にあり、関数
+`f` の検査に使う入力（`Program.reflectFunInput`）での本体の再検査の入力と写しの環境が対応すれば、`reflectGuideFor?` の
+案内で、元の本体の写しの場合は引数の表について安全で、結果の型の位置にある。準備が判定の呼出しを解決したときは、案内は
+解決した本体の再検査の案内で、写しは元の本体を読む。その対応は、解決してから検査する検査器の組の言明
+（`Block.reflectTypedResolvedFor`）で取る。 -/
+theorem Program.reflectBodyOut?_typed_of_resolved_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d d' : Def} {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
+    (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hd' : (CheckPreparation.prepare q p).program.defs f = some d')
+    (hs : CheckDeclarations.DefSupport q d) (hs' : CheckDeclarations.DefSupport q d')
+    (hq : q.formation.Sound q.D.core)
+    (hdict : d.dictParams = []) (hlen : d.names.length = d.params.length)
+    (hagree : ReflectInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
+      (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) Renv)
+    (hok : d.body.reflectOk Renv true = true) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
+      ∃ o, d.body.reflectCases? (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) [] g = some o ∧
+        ReflectTypedResult (ReflectTermEnv.paramTable d.params) d.ret o ∧ o.observed? = some out := by
+  rcases CheckPreparation.prepare_cases q p with he | ⟨rows, he⟩
+  · have hd2 : (CheckPreparation.prepare q p).program.defs f = some d := by rw [he]; exact hd
+    exact Program.reflectBodyOut?_typed_of_prepared_any hc hi hd2 hs hq hdict hlen hagree hok
+  · have hdd : d' = { d with body := PredicateProjectionCalls.resolveBlock rows p d.body } := by
+      rw [he] at hd'
+      simp only [CheckPreparation.resolveProgram, hd, Option.map_some, Option.some.injEq] at hd'
+      exact hd'.symm
+    subst hdd
+    have htel := Def.tel_of_noDicts hdict
+    have hV : ReflectVisibleLocalsAgree (telBodyEnd [] [] d.toFunDecl.tel).1 (p.reflectTermEnv d).locals := by
+      exact (ReflectLocalsAgree.params p d hdict hlen).visible
+    have hret : (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 = d.ret := by
+      rw [htel]
+      exact telBodyEnd_signatureTel_ret _ _ _ _ _ _
+    have hbs0 := (hs.prepare (p := p)).body
+    by_cases hclosed : d.rangeParams = [] ∧
+        RangeClauseSource.block (PredicateProjectionCalls.resolveBlock rows p d.body) = false
+    · obtain ⟨g, hg, hr, hsup, _⟩ :=
+        Program.reflectGuideFor?_support_of_prepared hc hi hd' hclosed.1 hclosed.2 hs' hq
+      refine ⟨g, hg, fun out hout => ?_⟩
+      unfold Program.reflectBodyOut? at hout
+      split at hout
+      · cases hout
+      · obtain ⟨o, ho, hobs⟩ := Option.bind_eq_some_iff.mp hout
+        refine ⟨o, ho, ?_, hobs⟩
+        have h1 := Block.reflectTypedResolvedFor (Check.reflectChecker_resolved_specResolved rows p) d.body
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
+          (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hbs0 (fun x hx => by cases hx) hr ho
+        rw [hret] at h1
+        exact h1
+    · obtain ⟨g, hg, hr, hsup, _⟩ :=
+        Program.reflectGuideFor?_support_of_prepared_open hc hi hd' hclosed hs' hq
+      refine ⟨g, hg, fun out hout => ?_⟩
+      unfold Program.reflectBodyOut? at hout
+      split at hout
+      · cases hout
+      · obtain ⟨o, ho, hobs⟩ := Option.bind_eq_some_iff.mp hout
+        refine ⟨o, ho, ?_, hobs⟩
+        have h1 := Block.reflectTypedResolvedFor (CheckOpen.reflectChecker_resolved_specResolved rows p) d.body
+          _ _ _ _ _ _ _ _ _ _ _ _ _ _ o (ReflectInputsAgree.definitionInput_open hagree) hV
+          (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup (CheckSource.blockSupport_rangeKinds.mpr hbs0)
+          (fun x hx => by cases hx) hr ho
+        rw [hret] at h1
+        exact h1
+
+/-- 本体の写しの言明の、写しの結果の系（準備で本体が変わってもよい形、閉じた経路と開いた経路の両方）:
+`Program.reflectBodyOut?_typed_of_resolved_any` の仮定の下で、本体の写しの結果は結果の型の位置について
+`ReflectOut.SafeAt` を満たす。 -/
+theorem Program.reflectBodyOut?_safe_of_resolved_any {q : Check.Input} {p : Program} {f : FunName} {i : Nat}
+    {d d' : Def} {formation : CheckFormation.Input} {U : ReflectUniverse} {Renv : ReflectEnv}
+    (hc : CheckTables.checkProgram q p = .ok ())
+    (hi : q.defs.idxOf? f = some i) (hd : p.defs f = some d)
+    (hd' : (CheckPreparation.prepare q p).program.defs f = some d')
+    (hs : CheckDeclarations.DefSupport q d) (hs' : CheckDeclarations.DefSupport q d')
+    (hq : q.formation.Sound q.D.core)
+    (hdict : d.dictParams = []) (hlen : d.names.length = d.params.length)
+    (hagree : ReflectInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d)
+      (p.reflectBodyEnv formation U f) (p.reflectTermEnv d) Renv)
+    (hok : d.body.reflectOk Renv true = true) :
+    ∃ g, p.reflectGuideFor? q f = some g ∧ ∀ out, p.reflectBodyOut? formation U f d g = some out →
+      out.SafeAt (ReflectTermEnv.paramTable d.params) d.ret.reflectSlot := by
+  obtain ⟨g, hg, h⟩ :=
+    Program.reflectBodyOut?_typed_of_resolved_any hc hi hd hd' hs hs' hq hdict hlen hagree hok
+  refine ⟨g, hg, fun out hout => ?_⟩
+  obtain ⟨o, _, ht, hobs⟩ := h out hout
+  have ha : d.ret.reflectSlot ≠ .unobserved := by
+    intro hu
+    unfold Program.reflectBodyOut? at hout
+    simp [hu] at hout
+  exact ht.observed_safeAt ha hobs
 
 end Benitoite.Release.Refinement.Surface
