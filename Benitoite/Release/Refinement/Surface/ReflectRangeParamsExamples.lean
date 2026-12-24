@@ -1081,5 +1081,52 @@ example {U : ReflectUniverse} :
   Program.reflectBodyOut?_safe_of_entry (i := 2) small_prepare small_checked rfl rfl rfl rfl small_support_fixed
     small_formation small_entryOk small_mem_fixed small_complete rfl (fun _ _ h => h) small_widen small_prim small_ops
 
+
+/-! ### 準備が恒等でない入力
+
+上の小さな入力に、`String.charactersIn` を呼ぶ `@reflect` の関数 `digits` を足すと、本体に内部の述語の行の候補が一つでき、
+準備（`CheckPreparation.prepare`）は恒等でない。準備の後の入力とプログラムには候補が無く、もう一度準備しても行は増えない。
+候補の無い本体は準備で変わらず、候補のある本体は内部の述語の部分適用になる。 -/
+
+/-- `digits(t: String) -> Boolean`（`return String.charactersIn(text: t, minimum: '0', maximum: '9')`）。 -/
+private def digitsD : Def := rdecl "t" str bool (ret bool
+  (.call (.primName "String.charactersIn" [] [] []) [some "text", some "minimum", some "maximum"] [0, 1, 2]
+    (.cons (.local 0) (.cons (.literal (.character '0')) (one (.literal (.character '9')))))))
+private def prepDefs : List (String × Def) := smallDefs ++ [("digits", digitsD)]
+private def prepSource : Program :=
+  { smallSource with
+    defs := lookup prepDefs
+    reflectNames := (prepDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def prepInput : Check.Input :=
+  { smallInput with
+    D := prepSource.declarations
+    admitsDec := fun name _ ts => name == "String.charactersIn" && ts.isEmpty
+    defs := prepDefs.map Prod.fst }
+private def prepReady : CheckPreparation.Prepared := CheckPreparation.prepare prepInput prepSource
+
+#guard reflect_entry% "prep typed" ((CheckTables.checkProgram prepInput prepSource).toBool)
+#guard reflect_entry% "prep entry" (prepSource.reflectEntryOk prepInput)
+#guard reflect_entry% "prep one candidate"
+  ((PredicateRowCollection.entries prepSource (CheckPreparation.sources prepInput prepSource)).length == 1)
+-- 準備の後の入力とプログラムには、内部の述語の行の候補が無い。
+#guard reflect_entry% "prep again no candidate"
+  ((PredicateRowCollection.entries prepReady.program (CheckPreparation.sources prepReady.input prepReady.program)).isEmpty)
+-- 候補の無い本体は準備で変わらない（構成子の呼出しの中の `keepPath` の呼出しのまま）。
+#guard reflect_entry% "prep boxKeep body kept" (match prepReady.program.defs "boxKeep" with
+  | some d => match d.body with
+    | .last (.returnE _ (.conCall "Box" _ (.cons (.call (.funName "keepPath" _ _ _) _ _ _) .nil))) => true
+    | _ => false
+  | none => false)
+-- 候補のある本体は、内部の述語の部分適用になる。
+#guard reflect_entry% "prep digits body resolved" (match prepReady.program.defs "digits" with
+  | some d => match d.body with
+    | .last (.returnE _ (.partialCall (.primName n _ _ _) _ _ _ _)) => n.startsWith "%Predicate."
+    | _ => false
+  | none => false)
+#guard reflect_entry% "prep guides"
+  ((prepSource.reflectGuideFor? prepInput "boxKeep").isSome && (prepSource.reflectGuideFor? prepInput "digits").isSome)
+#guard reflect_entry% "prep rows"
+  ((prepSource.reflectDefs prepInput).map Prod.fst == ["keepPath", "boxKeep", "fixedPath", "digits"])
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
