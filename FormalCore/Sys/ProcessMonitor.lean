@@ -241,10 +241,13 @@ def parseSystemdVersion (firstLine : String) : Option Nat :=
   | _ => none
 
 /-- The `systemd-run` options that stop it from expanding `$` in the
-    command line it is given. From systemd 254 on, `systemd-run --scope`
-    expands `${VAR}`, `$VAR`, and `$$` in its command arguments itself, from
-    its own environment, unless `--expand-environment=no` is given; older
-    versions neither expand nor know the option, so it is not passed. -/
+    command line it is given. systemd 254 added `--expand-environment`; from
+    then on `systemd-run --scope` may expand `${VAR}`, `$VAR`, and `$$` in its
+    command arguments itself, from its own environment. Whether `--scope`
+    expands by default depends on the version (257 does not, 262 does), so
+    the option is passed from 254 on and the command line arrives unchanged
+    either way. Older versions neither expand nor know the option, so it is
+    not passed. -/
 def systemdRunNoExpandArgs (version : Nat) : Array String :=
   if version ≥ 254 then #["--expand-environment=no"] else #[]
 

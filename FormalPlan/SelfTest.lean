@@ -3085,7 +3085,9 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     -- `$` in the command's arguments and in the entries of an
     -- empty-environment request reaches the command unchanged through
     -- `systemd-run` and the helper (`$$`, `${HOME}`, and `$X` are not
-    -- expanded on the way).
+    -- expanded on the way). The case tells the option apart only where
+    -- `systemd-run --scope` expands by default (for example 262; 257 does
+    -- not expand with or without the option).
     let cgDollar ← FormalCore.Sys.ProcessMonitor.runManaged {
       cmd := "/bin/sh",
       args := #["-c", "printf '%s|%s|%s|%s|%s' \"$1\" \"$2\" \"$3\" \"$CE\" \"${X-unset}\"", "sh",
