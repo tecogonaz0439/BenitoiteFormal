@@ -2556,7 +2556,9 @@ erroring, throwing) fail closed through the same synthesis, a descendant
 in its own process group is killed with its root on timeout and on OOM,
 a child spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE
 (directly and through the Linux cgroup helper, after whose timeout no
-escaped descendant or scope unit remains), the child
+escaped descendant or scope unit remains, and through which `$` in the
+arguments and the empty-environment entries reaches the command
+unchanged; the systemd version is read from `systemd-run --version`), the child
 environment is matched and searched by variable name (same-length
 neighbours untouched, `-KEY` removing only its key, a bare command
 found through the child's `PATH` after a same-length decoy, a relative
@@ -2964,6 +2966,19 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   match cgroupVerdict cgLimit (some { peak := some (cgLimit + 1), oomKill := some 0 }) true false with
   | (some _, true, true, none) => pure ()
   | other => throw (IO.userError s!"[self-test] cgroup verdict: peak over limit must be OOM: {repr other}")
+  -- The systemd version is read from the first line of
+  -- `systemd-run --version`; from 254 on `systemd-run` is told not to
+  -- expand `$` in the command line, and older versions (which neither
+  -- expand nor know the option) are not. A line of another shape is not
+  -- a version.
+  assertEq "systemd version: Fedora" (parseSystemdVersion "systemd 262 (262.2-1.fc45)") (some 262)
+  assertEq "systemd version: Debian" (parseSystemdVersion "systemd 257 (257.13-1~deb13u1)") (some 257)
+  assertEq "systemd version: bare" (parseSystemdVersion "systemd 253") (some 253)
+  for bad in ["", "systemd", "systemd v262", "udev 262 (262.2)", "262 (262.2-1.fc45)", "systemd-run 262"] do
+    assertEq s!"systemd version: '{bad}' is not read" (parseSystemdVersion bad) none
+  assertEq "no-expand option from 254" (systemdRunNoExpandArgs 254) #["--expand-environment=no"]
+  assertEq "no-expand option for 262" (systemdRunNoExpandArgs 262) #["--expand-environment=no"]
+  assertEq "no no-expand option before 254" (systemdRunNoExpandArgs 253) #[]
   -- Linux cgroup path: with a memory limit but no timeout, the run must
   -- still go through the managed (scope) path and come back measured
   -- from `memory.peak`. On non-Linux systems this is skipped by design.
@@ -3028,6 +3043,27 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     } (some appPath) (some tmpRoot)
     assertEq "linux cgroup SIGPIPE: exit code 141" cgPipe.exitCode 141
     assertEq "linux cgroup SIGPIPE: measured" cgPipe.memoryMeasured true
+    -- `$` in the command's arguments and in the entries of an
+    -- empty-environment request reaches the command unchanged through
+    -- `systemd-run` and the helper (`$$`, `${HOME}`, and `$X` are not
+    -- expanded on the way).
+    let cgDollar ← FormalCore.Sys.ProcessMonitor.runManaged {
+      cmd := "/bin/sh",
+      args := #["-c", "printf '%s|%s|%s|%s|%s' \"$1\" \"$2\" \"$3\" \"$CE\" \"${X-unset}\"", "sh",
+        "a$$b", "${HOME}", "$X"],
+      env := #[("CE", some "v$$w${HOME}$X"), ("PATH", some "/usr/bin:/bin")],
+      clearEnv := true,
+      timeoutSec := some 20, memoryLimitBytes := some (256 * 1024 * 1024)
+    } (some appPath) (some tmpRoot)
+    assertEq "linux cgroup dollar: exit code 0" cgDollar.exitCode 0
+    assertEq "linux cgroup dollar: arguments and entries arrive unchanged" cgDollar.stdout
+      "a$$b|${HOME}|$X|v$$w${HOME}$X|unset"
+    assertEq "linux cgroup dollar: measured" cgDollar.memoryMeasured true
+    -- The version was read once for this process and kept.
+    let sdv ← IO.Process.output { cmd := "systemd-run", args := #["--version"] }
+    assertEq "linux cgroup: the systemd version is kept for the process"
+      ((← systemdRunVersionCache.get).map (·.toOption))
+      (some (parseSystemdVersion ((sdv.stdout.splitOn "\n").headD "")))
     -- A timeout on the cgroup path leaves nothing behind: the escaped
     -- process-group child is dead and no `benitoite-formal-*` scope
     -- unit remains registered.

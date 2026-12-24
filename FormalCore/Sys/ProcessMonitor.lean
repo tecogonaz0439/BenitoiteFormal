@@ -232,6 +232,51 @@ def cgroupVerdict (limit : Nat) (ev : Option CgroupEvidence)
       if complete then none
       else some (e.error.getD "linux cgroup evidence incomplete: peak or oom_kill record missing"))
 
+/-- The systemd version from the first line of `systemd-run --version`
+    (`systemd <N> (<package version>)`), or `none` when the line does not
+    have that shape. -/
+def parseSystemdVersion (firstLine : String) : Option Nat :=
+  match (firstLine.trimAscii.toString.splitOn " ").filter (!·.isEmpty) with
+  | "systemd" :: n :: _ => n.toNat?
+  | _ => none
+
+/-- The `systemd-run` options that stop it from expanding `$` in the
+    command line it is given. From systemd 254 on, `systemd-run --scope`
+    expands `${VAR}`, `$VAR`, and `$$` in its command arguments itself, from
+    its own environment, unless `--expand-environment=no` is given; older
+    versions neither expand nor know the option, so it is not passed. -/
+def systemdRunNoExpandArgs (version : Nat) : Array String :=
+  if version ≥ 254 then #["--expand-environment=no"] else #[]
+
+private unsafe def systemdRunVersionCacheImpl : IO.Ref (Option (Except String Nat)) :=
+  unsafeBaseIO (IO.mkRef none)
+
+/-- The `systemd-run` version read once per process (or why it could not
+    be read), so a run of many stages starts `systemd-run --version` once.
+    A process-wide reference made when the module is loaded (a nullary
+    constant is evaluated once); a module initializer is not used, since
+    the import-closure scan treats initializers as compile-time code. -/
+@[implemented_by systemdRunVersionCacheImpl]
+opaque systemdRunVersionCache : IO.Ref (Option (Except String Nat))
+
+/-- The version of `systemd-run`, from the first line of its `--version`
+    output, read once per process. A version that cannot be read is an
+    error, never guessed. -/
+def systemdRunVersion : IO (Except String Nat) := do
+  if let some v ← systemdRunVersionCache.get then return v
+  let v : Except String Nat ← try
+      let out ← IO.Process.output { cmd := "systemd-run", args := #["--version"] }
+      let first := ((out.stdout.splitOn "\n").headD "").trimAscii.toString
+      if out.exitCode != 0 then
+        pure (.error s!"'systemd-run --version' exited {out.exitCode}: {out.stderr.trimAscii}")
+      else
+        match parseSystemdVersion first with
+        | some n => pure (.ok n)
+        | none => pure (.error s!"cannot read the systemd version from 'systemd-run --version': '{first}'")
+    catch e => pure (.error s!"'systemd-run --version' could not be run: {e}")
+  systemdRunVersionCache.set (some v)
+  return v
+
 /-- Run a command with optional timeout and memory cap.
 On Linux with `memoryLimitBytes` and `scopeHelperExe`, enforces hard cgroup v2 `MemoryMax`
 via `systemd-run --user --scope`: the helper (`Runner.scopeChild`) places
@@ -257,6 +302,16 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
   if os == "Linux" && spec.memoryLimitBytes.isSome && scopeHelperExe.isSome then
     let limit := spec.memoryLimitBytes.get!
     let helper := scopeHelperExe.get!
+    -- `systemd-run` must hand the command line over unchanged: a version
+    -- that cannot be read refuses the run instead of guessing whether
+    -- `$` would be expanded.
+    let mut noExpand : Array String := #[]
+    match ← systemdRunVersion with
+    | .ok v => noExpand := systemdRunNoExpandArgs v
+    | .error e =>
+      let msg := s!"linux cgroup path refused: {e}"
+      return { exitCode := 1, stdout := "", stderr := msg, elapsedMs := (← IO.monoMsNow) - t0,
+               measurementError? := some msg }
     let unitName := s!"benitoite-formal-{t0}-{← IO.monoNanosNow}"
     let evRoot := peakDir.getD (System.FilePath.mk "/tmp")
     IO.FS.createDirAll evRoot
@@ -266,7 +321,7 @@ def runManaged (spec : CmdSpec) (scopeHelperExe : Option System.FilePath := none
     -- systemd from stopping the helper's scope when the kernel kills
     -- the command), so the kernel record survives an OOM kill.
     let mut sdArgs : Array String := #[
-      "--user", "--scope", "--quiet", "--collect",
+      "--user", "--scope", "--quiet", "--collect"] ++ noExpand ++ #[
       s!"--unit={unitName}",
       "-p", "OOMPolicy=continue",
       -- Delegate=yes: per `systemd.resource-control(5)`, delegation is
