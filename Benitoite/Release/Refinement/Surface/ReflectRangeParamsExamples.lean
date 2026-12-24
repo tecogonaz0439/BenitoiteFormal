@@ -2157,5 +2157,55 @@ private def acceptedAt (atoms : List Atom) (defs : List (String × Def)) : Bool 
     | .error e, .error e' => e.kind == .rejected && e.path == [0, 1, 1] && e.path == e'.path && e.reason == e'.reason
     | _, _ => false)
 
+/-! ### 真偽値の実引数の数と、節と停止の義務の数
+
+真偽値の型の実引数を `k` 個渡す再帰の呼出しでは、写しが実引数ごとに真と偽の二通りに分けて直積を取るので、その呼出しの
+節と停止の義務は `2^k` 個になり、経路の条件が矛盾する組（`¬P ∧ P`）にも節と義務が残る。真偽値の引数を三つ持つ
+`loopThree(a: Boolean, b: Boolean, c: Boolean, n: Integer) -> Integer` の
+`if a then return n else return loopThree(a: a, b: b, c: c, n: n) end if`（`n` が 0、`c` が 1、`b` が 2、`a` が 3。処理系の
+選択は `n`）の行で数える。 -/
+
+private def loopThreeD : Def :=
+  { tparams := [], neffs := 0, names := ["a", "b", "c", "n"], params := [bool, bool, bool, int],
+    ret := int, eff := Eff.empty, reflect := some {},
+    body := .last (.ite (.local 3)
+      (ret int (.local 0))
+      (ret int (.call (.funName "loopThree" [] [] []) [some "a", some "b", some "c", some "n"] [0, 1, 2, 3]
+        (.cons (.local 3) (.cons (.local 2) (.cons (.local 1) (one (.local 0)))))))) }
+private def threeDefs : List (String × Def) := [("loopThree", loopThreeD)]
+private def threeSource : Program :=
+  { smallSource with
+    defs := lookup threeDefs
+    reflectNames := (threeDefs.filter fun (_, d) => d.reflect.isSome).map Prod.fst }
+private def threeInput : Check.Input :=
+  { smallInput with
+    D := threeSource.declarations
+    defs := threeDefs.map Prod.fst
+    reflectMeasures := fun _ => some (.integerArg 3) }
+private def threeRow : Option LogicDef := (threeSource.reflectDefs threeInput).lookup "loopThree"
+
+private def firstTrue (ob : MetricObligation) : Bool :=
+  match ob.arguments with | some (.boolean true) :: _ => true | _ => false
+#guard reflect_entry% "three typed" ((CheckTables.checkProgram threeInput threeSource).toBool)
+#guard reflect_entry% "three entry" (threeSource.reflectEntryOk threeInput)
+#guard reflect_entry% "three rows" ((threeSource.reflectDefs threeInput).map Prod.fst == ["loopThree"])
+-- 行は九つの節（`then` の腕の一つと、再帰の呼出しの直積の八つ）と、八つの停止の義務を持つ。義務の実引数は三つの真偽値の
+-- 定数と `n` の変数で、経路の条件は二つずつである。`a` の実引数が真の定数の四つの義務は、`else` の腕の経路の条件
+-- `¬(a == true)` と矛盾する組である（真偽値の実引数が一つの `loopKeep` の行は、節が三つ・義務が二つで、矛盾する義務は一つ）。
+private def firstArgTrue (ob : MetricObligation) : Bool :=
+  match ob.arguments with | some (.boolean true) :: _ => true | _ => false
+#guard reflect_entry% "three row shape" (match threeRow with
+  | some r => r.clauses.length == 9 && r.obligations.length == 8 &&
+      r.clauses.countP (fun cl => match cl.result with | .app _ _ _ => true | _ => false) == 8 &&
+      r.obligations.all (fun (ob : MetricObligation) => ob.callee == "loopThree" && ob.path.length == 2 &&
+        match ob.arguments with
+        | [some (.boolean _), some (.boolean _), some (.boolean _), some (.var 0)] => true | _ => false) &&
+      r.obligations.countP firstArgTrue == 4
+  | none => false)
+#guard reflect_entry% "rec contradictory" (match recRow with
+  | some r => r.obligations.countP (fun (ob : MetricObligation) =>
+      match ob.arguments with | [_, some (.boolean true), _] => true | _ => false) == 1
+  | none => false)
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
