@@ -2558,7 +2558,10 @@ a child spawned from a SIGPIPE-ignoring parent still dies by SIGPIPE
 (directly and through the Linux cgroup helper, after whose timeout no
 escaped descendant or scope unit remains, and through which `$` in the
 arguments and the empty-environment entries reaches the command
-unchanged; the systemd version is read from `systemd-run --version`), the child
+unchanged; the systemd version is read from `systemd-run --version`, with
+its line shapes pinned at the edges, and a version that cannot be read
+refuses the run without starting it, unmeasured, which the verdict
+reports as a measurement failure on every platform), the child
 environment is matched and searched by variable name (same-length
 neighbours untouched, `-KEY` removing only its key, a bare command
 found through the child's `PATH` after a same-length decoy, a relative
@@ -2976,6 +2979,42 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "systemd version: bare" (parseSystemdVersion "systemd 253") (some 253)
   for bad in ["", "systemd", "systemd v262", "udev 262 (262.2)", "262 (262.2-1.fc45)", "systemd-run 262"] do
     assertEq s!"systemd version: '{bad}' is not read" (parseSystemdVersion bad) none
+  -- The edges of the line shape, pinned as the parser reads them today:
+  -- surrounding ASCII whitespace (a trailing newline included) and runs
+  -- of spaces between the words are accepted; a tab between the words,
+  -- a capitalised name, and a version token that is not a bare number
+  -- (a release candidate such as `254~rc1`) are not read, so the run is
+  -- refused rather than guessed.
+  assertEq "systemd version: first release with the option" (parseSystemdVersion "systemd 254") (some 254)
+  assertEq "systemd version: surrounding and repeated spaces"
+    (parseSystemdVersion "  systemd   257 (257.13-1~deb13u1)\n") (some 257)
+  assertEq "systemd version: surrounding tabs" (parseSystemdVersion "\tsystemd 262\t") (some 262)
+  assertEq "systemd version: trailing space" (parseSystemdVersion "systemd 254 ") (some 254)
+  for bad in ["systemd 254~rc1 (254~rc1-1)", "systemd\t262", "Systemd 262", "SYSTEMD 262"] do
+    assertEq s!"systemd version: edge '{bad}' is not read" (parseSystemdVersion bad) none
+  -- A refused cgroup run (the version could not be read) is reported by
+  -- the verdict as a measurement failure, not hidden behind its unset
+  -- process-group flag nor taken for an ordinary non-zero exit. The
+  -- result here has the shape `runManaged` returns when it refuses; on
+  -- Linux the real refusal is checked against the same shape below.
+  let refusedMsg := "linux cgroup path refused: cannot read the systemd version from 'systemd-run --version': 'x'"
+  let refusedShape : CmdResult := {
+    exitCode := 1, stdout := "", stderr := refusedMsg, elapsedMs := 0,
+    measurementError? := some refusedMsg }
+  let refusedFacts : ResultEval.RunFacts := {
+    exitCode := refusedShape.exitCode, timedOut := refusedShape.timedOut,
+    oomKilled := refusedShape.oomKilled, measurementError? := refusedShape.measurementError?,
+    processGroup := refusedShape.processGroup, memoryMeasured := refusedShape.memoryMeasured,
+    peakRssBytes := refusedShape.peakRssBytes, hasMemoryLimit := true }
+  let refusedGate := ResultEval.gateError refusedFacts
+  assertEq "refused cgroup run: gate error is the measurement failure" refusedGate
+    (some s!"process-tree RSS measurement failed: {refusedMsg}")
+  assertEq "refused cgroup run: failure reason is the measurement failure"
+    (ResultEval.failureReason refusedFacts refusedGate {} 20)
+    (some s!"process-tree RSS measurement failed: {refusedMsg}")
+  assertEq "refused cgroup run: not passed" (ResultEval.isPassedFacts refusedFacts refusedGate {}) false
+  assertEq "refused cgroup run: no output verification"
+    (ResultEval.shouldVerifyOutputs refusedFacts refusedGate) false
   assertEq "no-expand option from 254" (systemdRunNoExpandArgs 254) #["--expand-environment=no"]
   assertEq "no-expand option for 262" (systemdRunNoExpandArgs 262) #["--expand-environment=no"]
   assertEq "no no-expand option before 254" (systemdRunNoExpandArgs 253) #[]
@@ -3064,6 +3103,46 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     assertEq "linux cgroup: the systemd version is kept for the process"
       ((← systemdRunVersionCache.get).map (·.toOption))
       (some (parseSystemdVersion ((sdv.stdout.splitOn "\n").headD "")))
+    -- A version that cannot be read refuses the cgroup run: with the
+    -- kept version replaced by an error, the command is never started
+    -- (its marker file is not made), the result is exit 1, unmeasured,
+    -- with the refusal as its measurement error, and has the shape the
+    -- verdict check above used. The kept version is restored afterwards
+    -- whatever happens.
+    let savedVersion ← systemdRunVersionCache.get
+    let refusedMarker := tmpRoot / "refused-cgroup-run.marker"
+    let cgRefused ← try
+        systemdRunVersionCache.set (some (.error "cannot read the systemd version from 'systemd-run --version': 'x'"))
+        FormalCore.Sys.ProcessMonitor.runManaged {
+          cmd := "/bin/sh", args := #["-c", s!"echo started > '{refusedMarker}'"],
+          timeoutSec := some 20, memoryLimitBytes := some (256 * 1024 * 1024)
+        } (some appPath) (some tmpRoot)
+      finally
+        systemdRunVersionCache.set savedVersion
+    assertEq "linux cgroup refused: kept version restored"
+      ((← systemdRunVersionCache.get).map (·.toOption)) (savedVersion.map (·.toOption))
+    assertEq "linux cgroup refused: command not started" (← refusedMarker.pathExists) false
+    assertEq "linux cgroup refused: exit code 1" cgRefused.exitCode 1
+    assertEq "linux cgroup refused: no output" cgRefused.stdout ""
+    assertEq "linux cgroup refused: not measured" cgRefused.memoryMeasured false
+    assertEq "linux cgroup refused: no peak" cgRefused.peakRssBytes.isNone true
+    assertEq "linux cgroup refused: not OOM" cgRefused.oomKilled false
+    assertEq "linux cgroup refused: not timed out" cgRefused.timedOut false
+    assertEq "linux cgroup refused: measurement error is the refusal"
+      cgRefused.measurementError? (some refusedMsg)
+    assertEq "linux cgroup refused: same shape as the verdict check (process group)"
+      cgRefused.processGroup refusedShape.processGroup
+    assertEq "linux cgroup refused: same shape as the verdict check (stderr)"
+      cgRefused.stderr refusedShape.stderr
+    let cgRefusedFacts : ResultEval.RunFacts := {
+      exitCode := cgRefused.exitCode, timedOut := cgRefused.timedOut,
+      oomKilled := cgRefused.oomKilled, measurementError? := cgRefused.measurementError?,
+      processGroup := cgRefused.processGroup, memoryMeasured := cgRefused.memoryMeasured,
+      peakRssBytes := cgRefused.peakRssBytes, hasMemoryLimit := true }
+    let cgRefusedGate := ResultEval.gateError cgRefusedFacts
+    assertEq "linux cgroup refused: failure reason is the measurement failure"
+      (ResultEval.failureReason cgRefusedFacts cgRefusedGate {} 20)
+      (some s!"process-tree RSS measurement failed: {refusedMsg}")
     -- A timeout on the cgroup path leaves nothing behind: the escaped
     -- process-group child is dead and no `benitoite-formal-*` scope
     -- unit remains registered.
