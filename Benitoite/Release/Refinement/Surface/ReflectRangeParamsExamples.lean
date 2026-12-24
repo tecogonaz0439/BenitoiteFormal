@@ -523,6 +523,150 @@ private def argBadD : Def :=
     with rangeParams := [.path, .path] }
 #guard reflect_entry% "argument range mismatch rejected" (!(typed [("keepPath", keepPathD), ("argBad", argBadD)]))
 
+/-! ## data の構築とパイプ
+
+範囲の引数を持つ関数の本体で、構成子の呼出し・record の構成と更新・リストの構成・パイプを使う。型付け、実入口の検査、
+定義の表の行と写しの節を照らす。構成子の呼出しとリストの要素とパイプの右辺は、範囲の変数 1 で `keepPath` を呼ぶ（範囲の
+実引数は写しで捨てる）。 -/
+
+private def keepAt (ix : RangeIx) (e : Expr) : Expr := .call (.funName "keepPath" [] [] [ix]) [some "p"] [0] (one e)
+/-- `boxKeep[range R1: path, range R2: path](a: Scope.PathIn[R1], b: Scope.PathIn[R2]) -> Box[Scope.PathIn[R2]]`
+（`return Box(keepPath[R2](p: b))`）。 -/
+private def boxKeepE : Expr := .conCall "Box" [pathR1] (one (keepAt (.rvar 1) (.local 0)))
+private def boxKeepD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (boxOf pathR1) (ret (boxOf pathR1) boxKeepE) with rangeParams := [.path, .path] }
+/-- `mkR[range R: path](p: Scope.PathIn[R], n: Integer) -> R`（`return R(v: n)`）。 -/
+private def mkRE : Expr := .record "R" [] [0] (one (.local 0))
+private def mkRD : Def := { rdecl2 "p" "n" pathR int rTy (ret rTy mkRE) with rangeParams := [.path] }
+/-- `setR[range R: path](p: Scope.PathIn[R], r: R) -> R`（`return R(..r, v: 1)`）。 -/
+private def setRE : Expr := .recordUpdate "R" [] 1 [0] (.local 0) (one (lit 1))
+private def setRD : Def := { rdecl2 "p" "r" pathR rTy rTy (ret rTy setRE) with rangeParams := [.path] }
+/-- `listKeep[range R1: path, range R2: path](a, b) -> List[Scope.PathIn[R2]]`（`return [b, keepPath[R2](p: b)]`）。 -/
+private def listKeepE : Expr := .list pathR1 (.cons (.local 0) (one (keepAt (.rvar 1) (.local 0))))
+private def listKeepD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (.list pathR1) (ret (.list pathR1) listKeepE) with rangeParams := [.path, .path] }
+/-- `pipeKeep[range R1: path, range R2: path](a, b) -> Scope.PathIn[R2]`（`return b |> keepPath[R2]`）。 -/
+private def pipeKeepE : Expr := .pipe (.local 0) (.funName "keepPath" [] [] [.rvar 1])
+private def pipeKeepD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1 (ret pathR1 pipeKeepE) with rangeParams := [.path, .path] }
+/-- `pipeSecond[range R1: path, range R2: path](a, b) -> Scope.PathIn[R2]`（`return a |> secondPath[R1, R2](b: b)`）。 -/
+private def pipeSecondE : Expr :=
+  .pipe (.local 1) (.call (.funName "secondPath" [] [] [.rvar 0, .rvar 1]) [some "b"] [1] (one (.local 0)))
+private def pipeSecondD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1 (ret pathR1 pipeSecondE) with rangeParams := [.path, .path] }
+private def dataDefs : List (String × Def) :=
+  [("keepPath", keepPathD), ("secondPath", secondPathD), ("boxKeep", boxKeepD), ("mkR", mkRD), ("setR", setRD),
+   ("listKeep", listKeepD), ("pipeKeep", pipeKeepD), ("pipeSecond", pipeSecondD)]
+#guard reflect_entry% "data typed" (typed dataDefs)
+#guard reflect_entry% "data entry" (entryOk dataDefs)
+#guard reflect_entry% "boxKeep row" (rowOk dataDefs "boxKeep")
+#guard reflect_entry% "mkR row" (rowOk dataDefs "mkR")
+#guard reflect_entry% "setR row" (rowOk dataDefs "setR")
+#guard reflect_entry% "listKeep row" (rowOk dataDefs "listKeep")
+#guard reflect_entry% "pipeKeep row" (rowOk dataDefs "pipeKeep")
+#guard reflect_entry% "pipeSecond row" (rowOk dataDefs "pipeSecond")
+#guard reflect_entry% "boxKeep row tys"
+  (match rowTys dataDefs "boxKeep" with
+    | some ([a, b], r) => tyIs a (pathIn .top) && tyIs b (pathIn .top) && tyIs r (boxOf (pathIn .top))
+    | _ => false)
+#guard reflect_entry% "listKeep row tys"
+  (match rowTys dataDefs "listKeep" with
+    | some ([_, _], r) => tyIs r (.list (pathIn .top))
+    | _ => false)
+/-- 定義の表の行が節一つで、真の条件で関数 `f` を引数の変数の列で呼ぶとき、その変数の番号の列。 -/
+private def callVars (defs : List (String × Def)) (g f : FunName) : Option (List Nat) :=
+  match clausesOf defs g with
+  | some [⟨.truth, .app (.defined f') _ args⟩] =>
+      if f' = f then args.mapM fun a => match a with | some (.var i) => some i | _ => none else none
+  | _ => none
+/-- 本体が `keepPath[R2](p: b)` の関数（パイプの写しと比べる）。 -/
+private def directKeepD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1 (ret pathR1 (keepAt (.rvar 1) (.local 0))) with rangeParams := [.path, .path] }
+/-- 本体が `secondPath[R1, R2](a: a, b: b)` の関数（パイプの写しと比べる）。 -/
+private def directSecondD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1 (ret pathR1 (.call (.funName "secondPath" [] [] [.rvar 0, .rvar 1])
+      [some "a", some "b"] [0, 1] (.cons (.local 1) (one (.local 0))))) with rangeParams := [.path, .path] }
+private def directDefs : List (String × Def) := dataDefs ++ [("directKeep", directKeepD), ("directSecond", directSecondD)]
+-- 右辺が名前のパイプの写しは、範囲の実引数を捨てた呼出し `keepPath(b)` であり、直に呼ぶ形の写しと同じ変数を渡す。
+#guard reflect_entry% "pipeKeep clause"
+  (match callVars directDefs "pipeKeep" "keepPath", callVars directDefs "directKeep" "keepPath" with
+    | some [i], some [j] => i == j
+    | _, _ => false)
+-- 右辺が呼出しのパイプの写しは、左辺を最初の引数にした呼出し `secondPath(a, b)` である。
+#guard reflect_entry% "pipeSecond clause"
+  (match callVars directDefs "pipeSecond" "secondPath", callVars directDefs "directSecond" "secondPath" with
+    | some [i, j], some [k, l] => i == k && j == l && i != j
+    | _, _ => false)
+
+/-! ### 断る data の構築とパイプ
+
+範囲の種類が違う範囲の実引数を、構成子の呼出しの欄の中の呼出しとパイプの右辺に渡す形と、範囲の変数の違う型の要素を
+リストに入れる形は、型付けで断る。 -/
+
+/-- `Box(keepPath[H](p: a))`（`H` は種類 `host` の範囲の変数）。 -/
+private def boxKindBadD : Def :=
+  { rdecl "a" pathR (boxOf pathR) (ret (boxOf pathR) (.conCall "Box" [pathR] (one (keepAt (.rvar 1) (.local 0)))))
+    with rangeParams := [.path, .host] }
+#guard reflect_entry% "box kind mismatch rejected" (!(typed [("keepPath", keepPathD), ("boxKindBad", boxKindBadD)]))
+/-- `a |> keepPath[H]`（`H` は種類 `host` の範囲の変数）。 -/
+private def pipeKindBadD : Def :=
+  { rdecl "a" pathR pathR (ret pathR (.pipe (.local 0) (.funName "keepPath" [] [] [.rvar 1])))
+    with rangeParams := [.path, .host] }
+#guard reflect_entry% "pipe kind mismatch rejected"
+  (!(typed [("keepPath", keepPathD), ("pipeKindBad", pipeKindBadD)]))
+/-- `[a, b]` を `List[Scope.PathIn[R2]]` として返す（`a` の型は `Scope.PathIn[R1]`）。 -/
+private def listBadD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 (.list pathR1) (ret (.list pathR1) (.list pathR1 (.cons (.local 1) (one (.local 0)))))
+    with rangeParams := [.path, .path] }
+#guard reflect_entry% "list range mismatch rejected" (!(typed [("listBad", listBadD)]))
+
+/-! ## 効果の不足は効果の被覆の検査が断る
+
+範囲の引数を持ち効果 `File.Read[R]` を持つ関数 `read` を、範囲の変数 1 で呼ぶ。入力の原子の一覧に `File.Read[rvar 1]` を
+明示して足すと、呼ぶ側の効果が `File.Read[R2]` なら通り、`File.Read[R1]` なら断る。後の場合も、開いた経路の頭の検査
+（範囲の像の検査 `CheckOpenArguments.openRangeImageTel` を含む）は通り、効果の被覆の検査（`covers`）が呼ばれる関数の効果
+`File.Read[R2]` を覆わないので断る。 -/
+
+private def readEffAt (ix : RangeIx) : Eff := .mk (fun a => decide (a = .name "File.Read" ix)) []
+/-- `read[range R: path](path: Scope.PathIn[R]) -> Unit uses File.Read[R]`（`return ()`）。 -/
+private def readD : Def :=
+  { tparams := [], neffs := 0, names := ["path"], params := [pathR], ret := unit, eff := readEffAt (.rvar 0),
+    rangeParams := [.path], body := ret unit .unit }
+private def readCallE : Expr := .call (.funName "read" [] [] [.rvar 1]) [some "path"] [0] (one (.local 0))
+/-- `readCall[range R1: path, range R2: path](a: Scope.PathIn[R1], b: Scope.PathIn[R2]) -> Unit uses eff`
+（`read[R2](path: b)` を返す）。 -/
+private def readCallD (eff : Eff) : Def :=
+  { tparams := [], neffs := 0, names := ["a", "b"], params := [pathR, pathR1], ret := unit, eff := eff,
+    rangeParams := [.path, .path], body := ret unit readCallE }
+private def readAtoms : List Atom := StandardSupport.atoms ++ [.name "File.Read" (.rvar 1)]
+private def inputAt (atoms : List Atom) (defs : List (String × Def)) : Check.Input :=
+  { input defs with formation := { (input defs).formation with atoms := atoms } }
+private def typedAt (atoms : List Atom) (defs : List (String × Def)) : Bool :=
+  (CheckTables.checkProgram (inputAt atoms defs) (source defs)).toBool
+private def readDefs (eff : Eff) : List (String × Def) := [("read", readD), ("readCall", readCallD eff)]
+/-- 呼ぶ側の開いた経路の入力（範囲の kind の列は呼ぶ側の範囲の引数）。 -/
+private def readOpenIn (eff : Eff) : Check.Input :=
+  CheckOpenDeclarations.definitionInput (inputAt readAtoms (readDefs eff)) (readCallD eff)
+-- 例の原子の一覧は `File.Read[rvar 0]` を持ち、`File.Read[rvar 1]` を持たない。
+#guard reflect_entry% "read atoms"
+  (decide (Atom.name "File.Read" (.rvar 0) ∈ StandardSupport.atoms) &&
+    !(decide (Atom.name "File.Read" (.rvar 1) ∈ StandardSupport.atoms)))
+-- ① 呼ぶ側が `File.Read[R2]` で `read[R2]` を呼ぶと通る。
+#guard reflect_entry% "read R2 by R2 typed" (typedAt readAtoms (readDefs (readEffAt (.rvar 1))))
+-- ② 呼ぶ側が `File.Read[R1]` で `read[R2]` を呼ぶと断る。
+#guard reflect_entry% "read R2 by R1 rejected" (!(typedAt readAtoms (readDefs (readEffAt (.rvar 0)))))
+-- ② でも開いた経路の頭の検査は通る（範囲の像の検査を含む）。
+#guard reflect_entry% "read R2 by R1 head"
+  ((CheckOpen.head (readOpenIn (readEffAt (.rvar 0))) [] [] [] [] (.funName "read" [] [] [.rvar 1]) {} 0).isSome)
+#guard reflect_entry% "read R2 range image"
+  (CheckOpenArguments.openRangeImageTel readAtoms [.rvar 1] readD.toFunDecl.tel)
+-- 効果の被覆の検査は、`File.Read[R1]` が `File.Read[R2]` を覆わないことで断る。
+#guard reflect_entry% "read covers"
+  (!(Check.covers (readOpenIn (readEffAt (.rvar 0))) (readEffAt (.rvar 0)) (readEffAt (.rvar 1))) &&
+    Check.covers (readOpenIn (readEffAt (.rvar 1))) (readEffAt (.rvar 1)) (readEffAt (.rvar 1)))
+-- 原子を足さない例の入力では、① も断る（範囲の像 `File.Read[rvar 1]` が原子の一覧に無い）。
+#guard reflect_entry% "read R2 by R2 without atom" (!(typed (readDefs (readEffAt (.rvar 1)))))
+
 end
 /-! ### 開いた経路の検査器の組についての言明を当てる
 
@@ -578,5 +722,69 @@ example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKi
       (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 1) Exprs.ReflectTypedFor.nil)))
     (CheckOpen.reflectTyped_bindPat (CheckOpen.reflectTyped_local 0)
       (CheckOpen.reflectTyped_last (CheckOpen.reflectTyped_local 0)))
+
+/-! ### data の構築とパイプと組み上げの言明を当てる
+
+data の構築とパイプの式に開いた経路の言明（`CheckOpen.reflectTyped_conCall` など）を当て、相互再帰の組み上げ
+（`CheckOpen.block_reflectTyped`。`Block.reflectTypedFor CheckOpen.reflectChecker_spec`）を、上の関数の本体と、それらを
+束縛で並べたブロックに当てる。 -/
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    boxKeepE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_conCall (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_call
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) Exprs.ReflectTypedFor.nil)) Exprs.ReflectTypedFor.nil)
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    mkRE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_record (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) Exprs.ReflectTypedFor.nil)
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    setRE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_recordUpdate (CheckOpen.reflectTyped_local 0)
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_leaf rfl) Exprs.ReflectTypedFor.nil)
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    listKeepE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_list (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0)
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_call
+      (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) Exprs.ReflectTypedFor.nil)) Exprs.ReflectTypedFor.nil))
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    pipeKeepE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_pipe (CheckOpen.reflectTyped_local 0) trivial
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    pipeSecondE.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_pipe (CheckOpen.reflectTyped_local 1)
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) Exprs.ReflectTypedFor.nil)
+
+-- 組み上げ: 上の関数の本体。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    boxKeepD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      mkRD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      setRD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      listKeepD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      pipeKeepD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv ∧
+      pipeSecondD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  ⟨CheckOpen.block_reflectTyped _, CheckOpen.block_reflectTyped _, CheckOpen.block_reflectTyped _,
+    CheckOpen.block_reflectTyped _, CheckOpen.block_reflectTyped _, CheckOpen.block_reflectTyped _⟩
+
+/-- 束縛で並べたブロック: `let x = Box(keepPath[R2](p: b)); let r = R(v: 1); let s = R(..r, v: 1);
+let l = [b, keepPath[R2](p: b)]; b |> keepPath[R2]`。 -/
+private def dataBlock (k : BindKind) : Block :=
+  .bind k (boxOf pathR1) boxKeepE
+    (.bind k rTy (.record "R" [] [0] (one (lit 1)))
+      (.bind k rTy (.recordUpdate "R" [] 1 [0] (.local 0) (one (lit 1)))
+        (.bind k (.list pathR1) (.list pathR1 (.cons (.local 3) (one (keepAt (.rvar 1) (.local 3)))))
+          (.last (.pipe (.local 4) (.funName "keepPath" [] [] [.rvar 1]))))))
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} :
+    (dataBlock k).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.reflectTypedFor CheckOpen.reflectChecker_spec (dataBlock k)
+
+-- 閉じた経路の組み上げは、閉じた経路の検査器の組への特殊化と同じ。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} :
+    (dataBlock k).ReflectTyped S B Renv :=
+  Block.reflectTypedFor Check.reflectChecker_spec (dataBlock k)
 
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

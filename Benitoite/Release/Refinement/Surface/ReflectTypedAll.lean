@@ -1,10 +1,12 @@
-import Benitoite.Release.Refinement.Surface.ReflectTypedOperators
+import Benitoite.Release.Refinement.Surface.ReflectChecker
 
 /-! # 本体の写しの言明の相互再帰の組み上げ
 
-式・式の列・腕の列・ブロックの言明（`Expr.ReflectTypedWithPipe`・`Exprs.ReflectTyped`・`Arms.ReflectTyped`・
-`Block.ReflectTyped`）を、全ての構成子について相互の構造再帰で組み上げる。各構成子には、前の文書で示した形ごとの言明を
-当てる。符号の反転（`.neg`）と二項演算（`.binary`）の言明は `Surface/ReflectTypedOperators.lean` にある。 -/
+式・式の列・腕の列・ブロックの言明（`Expr.ReflectTypedWithPipeFor`・`Exprs.ReflectTypedFor`・`Arms.ReflectTypedFor`・
+`Block.ReflectTypedFor`）を、規則ごとの分解の事実の束 `K.Spec` を満たす検査器の組 `K` について、全ての構成子について相互の
+構造再帰で組み上げる。各構成子には、前の文書で示した形ごとの言明を当てる。符号の反転（`.neg`）と二項演算（`.binary`）の
+言明は `Surface/ReflectTypedOperators.lean` にある。閉じた経路の言明（`Block.reflectTyped` など）は、閉じた経路の検査器の組
+（`Check.reflectChecker_spec`）への特殊化である。開いた経路の検査器の組への特殊化は `Surface/ReflectCheckerOpen.lean`。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 open Check
@@ -13,185 +15,228 @@ open Check
 
 section Assemble
 
-variable {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+variable {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
 
 mutual
   /-- 式の帰納法の結論（式の言明とパイプの右辺の子の言明）を、全ての式について示す。 -/
-  theorem Expr.reflectTypedWithPipe_of : (e : Expr) → e.ReflectTypedWithPipe S B Renv
-    | .local i => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.local i)
+  theorem Expr.reflectTypedWithPipeFor_of (hK : K.Spec) : (e : Expr) → e.ReflectTypedWithPipeFor K S B Renv
+    | .local i => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.local hK.core hK.leaf i)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .builderOp .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .builderOp .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .constE _ body => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.constE (Expr.reflectTypedWithPipe_of body).1)
+    | .constE _ body => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.constE hK.core hK.control (Expr.reflectTypedWithPipeFor_of hK body).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .funName .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .funName .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .funDicts .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .funDicts .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .methName .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .methName .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .primName .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .primName .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .opName .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .opName .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .opDicts .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .opDicts .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .raise .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .raise .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .handleFail .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .handleFail .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .nullCon _ _ => Expr.ReflectTypedWithPipe.of_typed Expr.ReflectTyped.nullCon
+    | .nullCon _ _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.nullCon hK.core hK.literal.nullCon_inv)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .conValue .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .conValue .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .literal _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .literal _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negInt _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negInt _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negFloat _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negFloat _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negDecimal _ _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negDecimal _ _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negInteger8 _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negInteger8 _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negInteger16 _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negInteger16 _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negInteger32 _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negInteger32 _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .negFloat32 _ => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .negFloat32 _ => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .unit => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.leaf rfl)
+    | .unit => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.leaf hK.core hK.literal.leaf_inv rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .paren x => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.paren (Expr.reflectTypedWithPipe_of x).1)
+    | .paren x => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.paren hK.core (Expr.reflectTypedWithPipeFor_of hK x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .block b => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.block (Block.reflectTyped_of b))
+    | .block b => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.block hK.core (Block.reflectTypedFor_of hK b))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .conCall _ _ args => Expr.ReflectTypedWithPipe.conCall
-        (Expr.ReflectTyped.conCall (Exprs.reflectTyped_of args)) (Exprs.reflectTyped_of args)
-    | .record _ _ _ args => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.record (Exprs.reflectTyped_of args))
+    | .conCall _ _ args => Expr.ReflectTypedWithPipeFor.conCall
+        (Expr.ReflectTypedFor.conCall hK.core hK.call.types_cons hK.data.conCall_inv (Exprs.reflectTypedFor_of hK args)) (Exprs.reflectTypedFor_of hK args)
+    | .record _ _ _ args => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.record hK.core hK.call.types_cons hK.data.record_inv (Exprs.reflectTypedFor_of hK args))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .recordUpdate _ _ _ _ base args => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.recordUpdate (Expr.reflectTypedWithPipe_of base).1 (Exprs.reflectTyped_of args))
+    | .recordUpdate _ _ _ _ base args => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.recordUpdate hK.core hK.call.types_cons hK.data.recordUpdate_inv (Expr.reflectTypedWithPipeFor_of hK base).1 (Exprs.reflectTypedFor_of hK args))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .call _ _ _ args => Expr.ReflectTypedWithPipe.call
-        (Expr.ReflectTyped.call (Exprs.reflectTyped_of args)) (Exprs.reflectTyped_of args)
-    | .pipe l rhs => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.pipe (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of rhs).2)
+    | .call _ _ _ args => Expr.ReflectTypedWithPipeFor.call
+        (Expr.ReflectTypedFor.call hK.core hK.call (Exprs.reflectTypedFor_of hK args)) (Exprs.reflectTypedFor_of hK args)
+    | .pipe l rhs => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.pipe hK.core hK.call.types_cons hK.pipe (Expr.reflectTypedWithPipeFor_of hK l).1 (Expr.reflectTypedWithPipeFor_of hK rhs).2)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .partialCall .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .partialCall .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .partialCon .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .partialCon .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .binary op t l r => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.binary (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of r).1)
+    | .binary op t l r => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.binary hK.core hK.ops (Expr.reflectTypedWithPipeFor_of hK l).1 (Expr.reflectTypedWithPipeFor_of hK r).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .neg t x => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.neg (Expr.reflectTypedWithPipe_of x).1)
+    | .neg t x => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.neg hK.core hK.ops (Expr.reflectTypedWithPipeFor_of hK x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .not x => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.not (Expr.reflectTypedWithPipe_of x).1)
+    | .not x => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.not hK.core hK.control (Expr.reflectTypedWithPipeFor_of hK x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .and l r => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.and (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of r).1)
+    | .and l r => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.and hK.core hK.leaf hK.short (Expr.reflectTypedWithPipeFor_of hK l).1 (Expr.reflectTypedWithPipeFor_of hK r).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .or l r => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.or (Expr.reflectTypedWithPipe_of l).1 (Expr.reflectTypedWithPipe_of r).1)
+    | .or l r => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.or hK.core hK.leaf hK.short (Expr.reflectTypedWithPipeFor_of hK l).1 (Expr.reflectTypedWithPipeFor_of hK r).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .list _ es => Expr.ReflectTypedWithPipe.of_typed (Expr.ReflectTyped.list (Exprs.reflectTyped_of es))
+    | .list _ es => Expr.ReflectTypedWithPipeFor.of_typed (Expr.ReflectTypedFor.list hK.core hK.call.types_cons hK.data.list_inv (Exprs.reflectTypedFor_of hK es))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .listSpread .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .listSpread .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .interpolation .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .interpolation .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .lam .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .lam .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .ite c yes no => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.ite (Expr.reflectTypedWithPipe_of c).1 (Block.reflectTyped_of yes)
-          (Block.reflectTyped_of no))
+    | .ite c yes no => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.ite hK.core hK.control (Expr.reflectTypedWithPipeFor_of hK c).1 (Block.reflectTypedFor_of hK yes)
+          (Block.reflectTypedFor_of hK no))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .elseIf c yes no => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.elseIf (Expr.reflectTypedWithPipe_of c).1 (Block.reflectTyped_of yes)
-          (Expr.reflectTypedWithPipe_of no).1)
+    | .elseIf c yes no => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.elseIf hK.core hK.branch (Expr.reflectTypedWithPipeFor_of hK c).1 (Block.reflectTypedFor_of hK yes)
+          (Expr.reflectTypedWithPipeFor_of hK no).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .ifOnly c yes => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.ifOnly (Expr.reflectTypedWithPipe_of c).1 (Block.reflectTyped_of yes))
+    | .ifOnly c yes => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.ifOnly hK.core hK.branch (Expr.reflectTypedWithPipeFor_of hK c).1 (Block.reflectTypedFor_of hK yes))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .matchE _ s arms => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.matchE (Expr.reflectTypedWithPipe_of s).1 (Arms.reflectTyped_of arms))
+    | .matchE _ s arms => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.matchE hK.core hK.arms (Expr.reflectTypedWithPipeFor_of hK s).1 (Arms.reflectTypedFor_of hK arms))
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .returnE _ x => Expr.ReflectTypedWithPipe.of_typed
-        (Expr.ReflectTyped.returnE (Expr.reflectTypedWithPipe_of x).1)
+    | .returnE _ x => Expr.ReflectTypedWithPipeFor.of_typed
+        (Expr.ReflectTypedFor.returnE hK.core hK.control (Expr.reflectTypedWithPipeFor_of hK x).1)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .tryResult .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .tryResult .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .tryOption .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .tryOption .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .tryResultDie .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .tryResultDie .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .tryOptionDie .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .tryOptionDie .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .withE .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .withE .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .lazyE .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .lazyE .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .handleE .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .handleE .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .resume .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .resume .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
-    | .externalName .. => Expr.ReflectTypedWithPipe.of_none (fun _ _ _ => rfl)
+    | .externalName .. => Expr.ReflectTypedWithPipeFor.of_none (fun _ _ _ => rfl)
         (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)
   termination_by structural e => e
 
   /-- 式の列の言明を、全ての式の列について示す。 -/
-  theorem Exprs.reflectTyped_of : (es : Exprs) → es.ReflectTyped S B Renv
-    | .nil => Exprs.ReflectTyped.nil
-    | .cons e rest => Exprs.ReflectTyped.cons (Expr.reflectTypedWithPipe_of e).1 (Exprs.reflectTyped_of rest)
+  theorem Exprs.reflectTypedFor_of (hK : K.Spec) : (es : Exprs) → es.ReflectTypedFor K S B Renv
+    | .nil => Exprs.ReflectTypedFor.nil
+    | .cons e rest => Exprs.ReflectTypedFor.cons (Expr.reflectTypedWithPipeFor_of hK e).1 (Exprs.reflectTypedFor_of hK rest)
   termination_by structural es => es
 
   /-- 腕の列の言明を、全ての腕の列について示す。 -/
-  theorem Arms.reflectTyped_of : (arms : Arms) → arms.ReflectTyped S B Renv
-    | .nil => Arms.ReflectTyped.nil
-    | .cons _ none body rest => Arms.ReflectTyped.cons_plain (Block.reflectTyped_of body) (Arms.reflectTyped_of rest)
-    | .cons _ (some ge) body rest => Arms.ReflectTyped.cons_guarded (Expr.reflectTypedWithPipe_of ge).1
-        (Block.reflectTyped_of body) (Arms.reflectTyped_of rest)
+  theorem Arms.reflectTypedFor_of (hK : K.Spec) : (arms : Arms) → arms.ReflectTypedFor K S B Renv
+    | .nil => Arms.ReflectTypedFor.nil
+    | .cons _ none body rest => Arms.ReflectTypedFor.cons_plain hK.arms (Block.reflectTypedFor_of hK body) (Arms.reflectTypedFor_of hK rest)
+    | .cons _ (some ge) body rest => Arms.ReflectTypedFor.cons_guarded hK.arms (Expr.reflectTypedWithPipeFor_of hK ge).1
+        (Block.reflectTypedFor_of hK body) (Arms.reflectTypedFor_of hK rest)
   termination_by structural arms => arms
 
   /-- ブロックの言明を、全てのブロックについて示す。 -/
-  theorem Block.reflectTyped_of : (b : Block) → b.ReflectTyped S B Renv
-    | .builderBind _ _ => Block.ReflectTyped.builderBind
-    | .empty => Block.ReflectTyped.empty
-    | .last e => Block.ReflectTyped.last (Expr.reflectTypedWithPipe_of e).1
-    | .lastBind _ _ e => Block.ReflectTyped.lastBind (Expr.reflectTypedWithPipe_of e).1
-    | .lastDiscard e => Block.ReflectTyped.lastDiscard (Expr.reflectTypedWithPipe_of e).1
-    | .bind _ _ e rest => Block.ReflectTyped.bind (Expr.reflectTypedWithPipe_of e).1 (Block.reflectTyped_of rest)
-    | .discard e rest => Block.ReflectTyped.discard (Expr.reflectTypedWithPipe_of e).1 (Block.reflectTyped_of rest)
-    | .seq e rest => Block.ReflectTyped.seq (Expr.reflectTypedWithPipe_of e).1 (Block.reflectTyped_of rest)
-    | .lastPat _ _ _ e => Block.ReflectTyped.lastPat (Expr.reflectTypedWithPipe_of e).1
-    | .bindPat _ _ _ e rest => Block.ReflectTyped.bindPat (Expr.reflectTypedWithPipe_of e).1
-        (Block.reflectTyped_of rest)
+  theorem Block.reflectTypedFor_of (hK : K.Spec) : (b : Block) → b.ReflectTypedFor K S B Renv
+    | .builderBind _ _ => Block.ReflectTypedFor.builderBind
+    | .empty => Block.ReflectTypedFor.empty hK.core hK.block
+    | .last e => Block.ReflectTypedFor.last hK.core (Expr.reflectTypedWithPipeFor_of hK e).1
+    | .lastBind _ _ e => Block.ReflectTypedFor.lastBind hK.core hK.block (Expr.reflectTypedWithPipeFor_of hK e).1
+    | .lastDiscard e => Block.ReflectTypedFor.lastDiscard hK.core hK.block (Expr.reflectTypedWithPipeFor_of hK e).1
+    | .bind _ _ e rest => Block.ReflectTypedFor.bind hK.core hK.block (Expr.reflectTypedWithPipeFor_of hK e).1 (Block.reflectTypedFor_of hK rest)
+    | .discard e rest => Block.ReflectTypedFor.discard hK.core hK.block (Expr.reflectTypedWithPipeFor_of hK e).1 (Block.reflectTypedFor_of hK rest)
+    | .seq e rest => Block.ReflectTypedFor.seq hK.core hK.branch (Expr.reflectTypedWithPipeFor_of hK e).1 (Block.reflectTypedFor_of hK rest)
+    | .lastPat _ _ _ e => Block.ReflectTypedFor.lastPat hK.core hK.pat (Expr.reflectTypedWithPipeFor_of hK e).1
+    | .bindPat _ _ _ e rest => Block.ReflectTypedFor.bindPat hK.core hK.pat (Expr.reflectTypedWithPipeFor_of hK e).1
+        (Block.reflectTypedFor_of hK rest)
   termination_by structural b => b
 end
 
 end Assemble
 
+/-- 組み上げのブロックの言明（検査器の組 `K` の版）: 規則ごとの分解の事実の束 `K.Spec` を満たす検査器の組について、全ての
+ブロックの言明が成り立つ。 -/
+theorem Block.reflectTypedFor {K : ReflectChecker} (hK : K.Spec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} (b : Block) : b.ReflectTypedFor K S B Renv :=
+  Block.reflectTypedFor_of hK b
+
+/-- 組み上げの式の言明（式の帰納法の結論。検査器の組 `K` の版）。 -/
+theorem Expr.reflectTypedWithPipeFor {K : ReflectChecker} (hK : K.Spec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} (e : Expr) : e.ReflectTypedWithPipeFor K S B Renv :=
+  Expr.reflectTypedWithPipeFor_of hK e
+
+/-- 組み上げの式の列の言明（検査器の組 `K` の版）。 -/
+theorem Exprs.reflectTypedFor {K : ReflectChecker} (hK : K.Spec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} (es : Exprs) : es.ReflectTypedFor K S B Renv :=
+  Exprs.reflectTypedFor_of hK es
+
+/-- 組み上げの腕の列の言明（検査器の組 `K` の版）。 -/
+theorem Arms.reflectTypedFor {K : ReflectChecker} (hK : K.Spec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} (arms : Arms) : arms.ReflectTypedFor K S B Renv :=
+  Arms.reflectTypedFor_of hK arms
+
+/-! ## 閉じた経路の検査器の組への特殊化 -/
+
+/-- 式の帰納法の結論を、全ての式について示す（閉じた経路）。 -/
+theorem Expr.reflectTypedWithPipe_of {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (e : Expr) :
+    e.ReflectTypedWithPipe S B Renv :=
+  Expr.reflectTypedWithPipeFor_of Check.reflectChecker_spec e
+
+/-- 式の列の言明を、全ての式の列について示す（閉じた経路）。 -/
+theorem Exprs.reflectTyped_of {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (es : Exprs) :
+    es.ReflectTyped S B Renv :=
+  Exprs.reflectTypedFor_of Check.reflectChecker_spec es
+
+/-- 腕の列の言明を、全ての腕の列について示す（閉じた経路）。 -/
+theorem Arms.reflectTyped_of {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (arms : Arms) :
+    arms.ReflectTyped S B Renv :=
+  Arms.reflectTypedFor_of Check.reflectChecker_spec arms
+
+/-- ブロックの言明を、全てのブロックについて示す（閉じた経路）。 -/
+theorem Block.reflectTyped_of {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (b : Block) :
+    b.ReflectTyped S B Renv :=
+  Block.reflectTypedFor_of Check.reflectChecker_spec b
+
 /-- 組み上げのブロックの言明: 全てのブロックの言明が成り立つ。 -/
 theorem Block.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
     (b : Block) : b.ReflectTyped S B Renv :=
-  Block.reflectTyped_of b
+  Block.reflectTypedFor Check.reflectChecker_spec b
 
 /-- 組み上げの式の言明（式の帰納法の結論）。 -/
 theorem Expr.reflectTypedWithPipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
     (e : Expr) : e.ReflectTypedWithPipe S B Renv :=
-  Expr.reflectTypedWithPipe_of e
+  Expr.reflectTypedWithPipeFor Check.reflectChecker_spec e
 
 /-- 組み上げの式の列の言明。 -/
 theorem Exprs.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
     (es : Exprs) : es.ReflectTyped S B Renv :=
-  Exprs.reflectTyped_of es
+  Exprs.reflectTypedFor Check.reflectChecker_spec es
 
 /-- 組み上げの腕の列の言明。 -/
 theorem Arms.reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
     (arms : Arms) : arms.ReflectTyped S B Renv :=
-  Arms.reflectTyped_of arms
+  Arms.reflectTypedFor Check.reflectChecker_spec arms
 
 end Benitoite.Release.Refinement.Surface

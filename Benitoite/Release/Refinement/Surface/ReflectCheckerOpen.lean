@@ -1,4 +1,4 @@
-import Benitoite.Release.Refinement.Surface.ReflectChecker
+import Benitoite.Release.Refinement.Surface.ReflectTypedAll
 import Benitoite.Release.Refinement.Surface.CheckOpen
 
 /-! # 開いた経路の検査器の、規則ごとの分解の事実
@@ -1484,5 +1484,30 @@ theorem CheckOpen.reflectTyped_pipe {S : List SortSlot} {B : ReflectBodyEnv} {Re
     (Expr.pipe l rhs).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
   Expr.ReflectTypedFor.pipe CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_typesCons
     CheckOpen.reflectChecker_pipeSpec hl hr
+
+/-! ## 開いた経路の組み上げ
+
+相互再帰の組み上げ（`Block.reflectTypedFor` など）を、開いた経路の検査器の組に当てた形。範囲の引数を持つ関数と本体に
+範囲の節を持つ関数の本体の、全てのブロック・式・式の列・腕の列について、言明が成り立つ。 -/
+
+/-- 開いた経路の組み上げのブロックの言明。 -/
+theorem CheckOpen.block_reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (b : Block) :
+    b.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.reflectTypedFor CheckOpen.reflectChecker_spec b
+
+/-- 開いた経路の組み上げの式の言明（式の帰納法の結論）。 -/
+theorem CheckOpen.expr_reflectTypedWithPipe {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    (e : Expr) : e.ReflectTypedWithPipeFor CheckOpen.reflectChecker S B Renv :=
+  Expr.reflectTypedWithPipeFor CheckOpen.reflectChecker_spec e
+
+/-- 開いた経路の組み上げの式の列の言明。 -/
+theorem CheckOpen.exprs_reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (es : Exprs) :
+    es.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Exprs.reflectTypedFor CheckOpen.reflectChecker_spec es
+
+/-- 開いた経路の組み上げの腕の列の言明。 -/
+theorem CheckOpen.arms_reflectTyped {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (arms : Arms) :
+    arms.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Arms.reflectTypedFor CheckOpen.reflectChecker_spec arms
 
 end Benitoite.Release.Refinement.Surface
