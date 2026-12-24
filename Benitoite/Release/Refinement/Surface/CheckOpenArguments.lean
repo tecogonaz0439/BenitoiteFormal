@@ -40,7 +40,7 @@ mutual
                   (dicts q D builtinSource sat C Γ (path ++ [1]) ds (d.dictTys.map (CheckFormation.substTy q ts [])) gs &&
                     CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [2]) expected)))))) &&
           (OpenRangeFormationCheck.ty q.atoms d.rparams.length d.target &&
-            (rangeArguments q.rangeKinds xs d.rparams && rangeSupport q.atoms xs))
+            (rangeArguments q.rangeKinds xs d.rparams && openRangeImageTy q.atoms xs d.target))
     | .super d cl, a, .super owner t g => match D.classes owner with
       | none => false
       | some cd => rawTyEq q.atoms (.dict cl t) a &&
@@ -502,7 +502,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
   | .funName f ts es xs, .plain => do
       let fd ← D.funs f
       let t := openRangeTel q xs fd.tel
-      acceptHead ((rangeSupport q.atoms xs &&
+      acceptHead ((openRangeImageTel q.atoms xs fd.tel &&
         (rangeArguments q.rangeKinds xs fd.rangeParams &&
           (OpenRangeFormationCheck.tel q.atoms fd.rangeParams.length fd.tel &&
             CheckFormation.wfTel q fd.rangeParams.length fd.tparams.length 0 fd.tel))) && (decide (fd.dictParams = []) && (decide (NamesWF fd.coreNames fd.coreParams) &&
@@ -513,7 +513,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
   | .funDicts f ts es ds _names _ps _ _ xs, .plain => do
       let fd ← D.funs f
       let t := openRangeTel q xs fd.tel
-      acceptHead ((rangeSupport q.atoms xs &&
+      acceptHead ((openRangeImageTel q.atoms xs fd.tel &&
         (rangeArguments q.rangeKinds xs fd.rangeParams &&
           (OpenRangeFormationCheck.tel q.atoms fd.rangeParams.length fd.tel &&
             CheckFormation.wfTel q fd.rangeParams.length fd.tparams.length 0 fd.tel))) && (decide (fd.dictParams ≠ []) && (decide (NamesWF fd.coreNames fd.coreParams) &&
@@ -524,7 +524,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
   | .primName b ts es xs, .plain => do
       let signature ← builtinSource.builtins.sig b
       let t := openRangeTel q xs signature.tel
-      acceptHead ((rangeSupport q.atoms xs &&
+      acceptHead ((openRangeImageTel q.atoms xs signature.tel &&
         (rangeArguments q.rangeKinds xs signature.rkinds &&
           (CheckOpenFormation.primScopedCheck q D.core signature &&
             ranges builtinSource admitsR b signature xs))) &&
@@ -536,7 +536,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
   | .opName o ts xs, .plain => do
       let od ← D.ops o
       let t := openRangeTel q xs od.tel
-      acceptHead ((rangeSupport q.atoms xs && rangeArguments q.rangeKinds xs od.rkinds) && ((OpenRangeFormationCheck.tel q.atoms od.rkinds.length od.tel &&
+      acceptHead ((openRangeImageTel q.atoms xs od.tel && rangeArguments q.rangeKinds xs od.rkinds) && ((OpenRangeFormationCheck.tel q.atoms od.rkinds.length od.tel &&
         CheckFormation.wfTel q od.rkinds.length od.tparams.length 0 od.tel) && (decide (od.dictParams = []) && (decide (NamesWF od.names od.params) &&
         (satAll q builtinSource sat C ts od.tparams &&
           CheckOpenFormation.signatureInstance q q.rangeKinds D.core C Γ path t (List.replicate od.tparams.length .value) ts [])))))
@@ -544,7 +544,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
   | .opDicts o ts ds _names _ps _ _ xs, .plain => do
       let od ← D.ops o
       let t := openRangeTel q xs od.tel
-      acceptHead ((rangeSupport q.atoms xs && rangeArguments q.rangeKinds xs od.rkinds) && ((OpenRangeFormationCheck.tel q.atoms od.rkinds.length od.tel &&
+      acceptHead ((openRangeImageTel q.atoms xs od.tel && rangeArguments q.rangeKinds xs od.rkinds) && ((OpenRangeFormationCheck.tel q.atoms od.rkinds.length od.tel &&
         CheckFormation.wfTel q od.rkinds.length od.tparams.length 0 od.tel) && (decide (od.dictParams ≠ []) && (decide (NamesWF od.names od.params) &&
         (satAll q builtinSource sat C ts od.tparams &&
           CheckOpenFormation.signatureInstance q q.rangeKinds D.core C Γ path t (List.replicate od.tparams.length .value) ts [])))))
@@ -553,7 +553,7 @@ def head (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinS
       let cd ← D.classes owner
       let ms ← cd.methods m
       let t := openRangeTel q xs ms.tel
-      acceptHead ((rangeSupport q.atoms xs && rangeArguments q.rangeKinds xs ms.rkinds) && ((OpenRangeFormationCheck.tel q.atoms ms.rkinds.length ms.tel &&
+      acceptHead ((openRangeImageTel q.atoms xs ms.tel && rangeArguments q.rangeKinds xs ms.rkinds) && ((OpenRangeFormationCheck.tel q.atoms ms.rkinds.length ms.tel &&
         CheckFormation.wfTel q ms.rkinds.length (ms.tparams.length + 1) 0 ms.tel) && (dict q D builtinSource sat C Γ (path ++ [0]) d (.dict owner target) dg &&
         (decide (NamesWF ms.names ms.params) &&
           (satAll q builtinSource sat C ts (TypeCtx.constraints ms.tparams) &&

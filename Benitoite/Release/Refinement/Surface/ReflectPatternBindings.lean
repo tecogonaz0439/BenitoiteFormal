@@ -252,6 +252,33 @@ theorem Check.checkBlockAt_bindPat {q : Check.Input} {rows : List Bool} {Δ : Bu
     simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
     exact ⟨δ, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
 
+/-- パターンの束縛の組: パターンで終わるブロック（`B_LastPat`）とパターンの束縛（`B_BindPat`）の検査の成功の形。 -/
+def ReflectChecker.PatSpec (K : ReflectChecker) : Prop :=
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {n : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {a : Ty} {ε : Eff} {h : Hints}
+    {ge : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.lastPat n pat t e) a ε (.node .B_LastPat h [ge]) = true →
+    (∃ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ) ∧
+      CheckCompare.rawTyEq q.formation.atoms (.base .unit) a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e t ε ge = true) ∧
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {n : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {rest : Block} {a : Ty}
+    {ε : Eff} {h : Hints} {ge gr : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.bindPat n pat t e rest) a ε (.node .B_BindPat h [ge, gr]) = true →
+    ∃ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e t ε ge = true ∧
+      K.checkBlockAt q rows (localExtend δ.length Δ) C (bindParams Γ δ) (liftMany δ.length Φ)
+        (R.map (Ty.shiftV δ.length 0)) p (child path 1) rest (a.shiftV δ.length 0) (ε.shiftV δ.length 0) gr = true)
+
+theorem Check.reflectChecker_patSpec : Check.reflectChecker.PatSpec := by
+  refine ⟨fun {q rows Δ C Γ Φ R p path n pat t e a ε h ge} hc => ?_,
+    fun {q rows Δ C Γ Φ R p path n pat t e rest a ε h ge gr} hc => ?_⟩
+  · change Check.checkBlockAt q rows Δ C Γ Φ R p path (.lastPat n pat t e) a ε (.node .B_LastPat h [ge]) = true at hc
+    exact Check.checkBlockAt_lastPat hc
+  · change Check.checkBlockAt q rows Δ C Γ Φ R p path (.bindPat n pat t e rest) a ε
+      (.node .B_BindPat h [ge, gr]) = true at hc
+    exact Check.checkBlockAt_bindPat hc
+
 theorem Block.reflectReadsPeeled_lastPat (B : ReflectBodyEnv) (k : BindKind) (pat : Pattern) (t : Ty) (e : Expr) :
     Block.ReflectReadsPeeled B (.lastPat k pat t e) := by
   intro E path g
@@ -265,11 +292,12 @@ theorem Block.reflectReadsPeeled_bindPat (B : ReflectBodyEnv) (k : BindKind) (pa
 /-- パターンで終わるブロック: 照合する式の言明を注釈の型 `t` で当てる。結果は unit の値の場合で、guard は照合する式の
 場合の guard と照合の条件の連言である。照合の条件の安全は、照合する値の安全と `t` への一方向の位置の対応から得る
 （束縛は続きに渡さないので、束縛の対応は使わない）。停止の義務は照合する式の義務のままである。 -/
-theorem Block.ReflectTyped.lastPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
-    {pat : Pattern} {t : Ty} {e : Expr} (ih : e.ReflectTyped S B Renv) :
-    (Block.lastPat k pat t e).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.lastPat {K : ReflectChecker} (hK : K.CoreSpec) (hP : K.PatSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} (ih : e.ReflectTypedFor K S B Renv) :
+    (Block.lastPat k pat t e).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_lastPat B k pat t e) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_lastPat B k pat t e) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   unfold Block.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -278,15 +306,15 @@ theorem Block.ReflectTyped.lastPat {S : List SortSlot} {B : ReflectBodyEnv} {Ren
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge], _ =>
-      obtain ⟨_, hta, hce⟩ := Check.checkBlockAt_lastPat hc
+      obtain ⟨_, hta, hce⟩ := hP.1 hc
       have hs := guideSupport_one hsup.guide
       have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hta
       subst hta
@@ -306,15 +334,21 @@ theorem Block.ReflectTyped.lastPat {S : List SortSlot} {B : ReflectBodyEnv} {Ren
         simp only [Ty.erase]
         exact SlotCompatible.refl _
 
+theorem Block.ReflectTyped.lastPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} (ih : e.ReflectTyped S B Renv) :
+    (Block.lastPat k pat t e).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.lastPat Check.reflectChecker_coreSpec Check.reflectChecker_patSpec ih
+
 /-- パターンの束縛: 束縛する式の言明を `B_BindPat` の節点の子の案内と注釈の型 `t` で当て、その結果の各場合の項を `t` で
 照合する。照合が成功した場合の束縛の列を積んだ環境と、検査の続きの文脈 `bindParams Γ δ` で、続きの言明を当てる。続きに
 渡す三つの条件は別々に示す: 見える局所の対応はパターンの束縛の対応（`k = 0`）から、環境の安全は照合の安全から、宣言の
 対応は局所を積んでも変わらないことから。続きの経路は、束縛する式の場合の guard と照合の条件を足した経路である。 -/
-theorem Block.ReflectTyped.bindPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
-    {pat : Pattern} {t : Ty} {e : Expr} {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
-    (Block.bindPat k pat t e rest).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.bindPat {K : ReflectChecker} (hK : K.CoreSpec) (hP : K.PatSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} {rest : Block} (ihe : e.ReflectTypedFor K S B Renv) (ihr : rest.ReflectTypedFor K S B Renv) :
+    (Block.bindPat k pat t e rest).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_bindPat B k pat t e rest) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_bindPat B k pat t e rest) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : e.reflectOk Renv false = true ∧ rest.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Block.reflectOk, Bool.and_eq_true] using hok
@@ -325,15 +359,15 @@ theorem Block.ReflectTyped.bindPat {S : List SortSlot} {B : ReflectBodyEnv} {Ren
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge, gr], _ =>
-      obtain ⟨δ, hδ, hce, hcr⟩ := Check.checkBlockAt_bindPat hc
+      obtain ⟨δ, hδ, hce, hcr⟩ := hP.2 hc
       have hs : hh.Support q.formation.atoms ∧ ge.Support q.formation.atoms ∧ gr.Support q.formation.atoms := by
         have h0 := hsup.guide
         simp only [Check.Guide.Support, Check.GuidesSupport] at h0
@@ -393,6 +427,10 @@ theorem Block.ReflectTyped.bindPat {S : List SortSlot} {B : ReflectBodyEnv} {Ren
         rw [ErasedTy.reflectSlot_erase]
         exact h1
 
+theorem Block.ReflectTyped.bindPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
+    (Block.bindPat k pat t e rest).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.bindPat Check.reflectChecker_coreSpec Check.reflectChecker_patSpec ihe ihr
 
 /-! ## 腕の検査の成功と選択肢の束縛
 

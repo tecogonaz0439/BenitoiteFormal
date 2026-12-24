@@ -61,6 +61,89 @@ theorem Check.checkExprAt_matchE_ty {q : Check.Input} {rows : List Bool} {Δ : B
   simp only [Bool.and_eq_true, Check.allChecks] at hc
   exact hc.2.2.2.1
 
+/-! ## 腕の組
+
+腕の列の言明と `match` の式の言明が使う、腕の列の検査と `match` の式の検査（`E_Match`）の分解の事実を、検査器の組に
+ついての命題に切り出す（`ReflectChecker.ArmsSpec`）。 -/
+
+/-- 腕の列の検査の成功は、層を持たない案内（`Arms_nil`・`Arms_plain`・`Arms_guarded` の節点）でだけ起きる。 -/
+def ReflectChecker.ArmsPeelSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {arms : Arms} {a b : Ty} {ε : Eff} {g : Guide},
+    K.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε g = true → g.reflectPeel = g
+
+/-- 案内が無い（`.unknown`）とき、腕の列の検査は通らない。 -/
+def ReflectChecker.ArmsUnknownSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {arms : Arms} {a b : Ty} {ε : Eff},
+    K.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε .unknown = false
+
+/-- guard の無い腕の検査（`Arms_plain`）の成功の形。 -/
+def ReflectChecker.ArmsPlainSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {alts : List Alternative} {body : Block} {rest : Arms} {a b : Ty} {ε : Eff}
+    {h : Hints} {gb gr : Guide},
+    K.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts none body rest) a b ε (.node .Arms_plain h [gb, gr]) = true →
+    ∃ δ, CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) a = some δ ∧
+      (∃ Φ', K.checkBlockAt q rows (localExtend δ.length Δ) C (bindParams Γ δ) Φ' (R.map (Ty.shiftV δ.length 0)) p
+        (child path 0) body (b.shiftV δ.length 0) (ε.shiftV δ.length 0) gb = true) ∧
+      ∃ Φ'', K.checkArmsAt q rows Δ C Γ Φ'' R p (child path 1) rest a b ε gr = true
+
+/-- guard のある腕の検査（`Arms_guarded`）の成功の形。 -/
+def ReflectChecker.ArmsGuardedSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {alts : List Alternative} {guard : Expr} {body : Block} {rest : Arms}
+    {a b : Ty} {ε : Eff} {h : Hints} {gg gb gr : Guide},
+    K.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts (some guard) body rest) a b ε
+      (.node .Arms_guarded h [gg, gb, gr]) = true →
+    ∃ δ, CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) a = some δ ∧
+      (∃ Φ', K.checkExprAt q rows (localExtend δ.length Δ) C (hideConts (bindParams Γ δ)) Φ' none .other
+        (child path 0) guard (.refined (.base .boolean) (h.pred 0)) Eff.empty gg = true) ∧
+      (∃ Φ', K.checkBlockAt q rows (localExtend δ.length Δ) C (bindParams Γ δ) Φ' (R.map (Ty.shiftV δ.length 0)) p
+        (child path 1) body (b.shiftV δ.length 0) (ε.shiftV δ.length 0) gb = true) ∧
+      K.checkArmsAt q rows Δ C Γ Φ R p (child path 2) rest a b ε gr = true
+
+/-- `match` の式の検査（`E_Match`）の成功の形: 注釈の型は検査の型と `rawTyEq` で等しく、照合する式は案内の型で、腕の列は
+照合する値を積んだ文脈で検査される。 -/
+def ReflectChecker.MatchSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Ty} {s : Expr} {arms : Arms} {a : Ty} {ε : Eff} {h : Hints}
+    {gs ga : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true →
+    CheckCompare.rawTyEq q.formation.atoms b a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) s (h.ty 0) ε gs = true ∧
+      K.checkArmsAt q rows (localExtend 1 Δ) C (Γ.extend (h.ty 0)) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) p
+        (child path 1) arms ((h.ty 0).shiftV 1 0) (b.shiftV 1 0) (ε.shiftV 1 0) ga = true
+
+/-- 腕の組。 -/
+structure ReflectChecker.ArmsSpec (K : ReflectChecker) : Prop where
+  peel : K.ArmsPeelSpec
+  unknown : K.ArmsUnknownSpec
+  plain_inv : K.ArmsPlainSpec
+  guarded_inv : K.ArmsGuardedSpec
+  matchE_inv : K.MatchSpec
+
+theorem Check.reflectChecker_armsSpec : Check.reflectChecker.ArmsSpec where
+  peel := by
+    intro q rows Δ C Γ Φ R p path arms a b ε g hc
+    exact Check.checkArmsAt_reflectPeel (show Check.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε g = true from hc)
+  unknown := by
+    intro q rows Δ C Γ Φ R p path arms a b ε
+    show Check.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε .unknown = false
+    rw [Check.checkArmsAt.eq_def]; simp
+  plain_inv := by
+    intro q rows Δ C Γ Φ R p path alts body rest a b ε h gb gr hc
+    exact Check.checkArmsAt_plain (show Check.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts none body rest) a b ε
+      (.node .Arms_plain h [gb, gr]) = true from hc)
+  guarded_inv := by
+    intro q rows Δ C Γ Φ R p path alts guard body rest a b ε h gg gb gr hc
+    exact Check.checkArmsAt_guarded (show Check.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts (some guard) body rest)
+      a b ε (.node .Arms_guarded h [gg, gb, gr]) = true from hc)
+  matchE_inv := by
+    intro q rows Δ C Γ Φ R p path b s arms a ε h gs ga hc
+    change Check.checkExprAt q rows Δ C Γ Φ R p path (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true at hc
+    exact ⟨Check.checkExprAt_matchE_ty hc, Check.checkExprAt_matchE hc⟩
+
 theorem Expr.reflectReadsPeeled_matchE (B : ReflectBodyEnv) (b : Ty) (s : Expr) (arms : Arms) :
     Expr.ReflectReadsPeeled B (.matchE b s arms) := by
   intro E path g
@@ -139,31 +222,36 @@ private theorem armsSelResult {S : List SortSlot} {b : Ty} {α : Type} {rs : Lis
 /-! ## 腕の列 -/
 
 /-- 空の腕の列: 写しの結果は場合も義務も無い。 -/
-theorem Arms.ReflectTyped.nil {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
-    Arms.nil.ReflectTyped S B Renv := by
+theorem Arms.ReflectTypedFor.nil {K : ReflectChecker} {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} : Arms.nil.ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' b ε E path st sr excl g o _ _ _ _ _ _ _ _ _ _ _ ho
   unfold Arms.reflectCases? at ho
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp ho
   refine ⟨⟨?_, ?_⟩, ?_⟩ <;> intro x hx <;> cases hx
 
+theorem Arms.ReflectTyped.nil {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    Arms.nil.ReflectTyped S B Renv :=
+  Arms.ReflectTypedFor.nil (K := Check.reflectChecker)
+
 /-- guard の無い腕: 選択肢が一つか束縛の無い選択肢の列なら、その条件 `c` と束縛で本体を経路 `excl ∧ c` で写し、残りの腕を
 除外の条件 `excl ∧ ¬c` で写す。束縛する選択肢が複数なら、選択肢ごとの選ぶ条件 `Sᵢ` と束縛で本体を経路 `excl ∧ Sᵢ` で
 写し、残りの腕を除外の条件 `excl ∧ ¬⋁ᵢ Sᵢ` で写す。本体は束縛を積んだ文脈 `bindParams Γ δ` で検査される。 -/
-theorem Arms.ReflectTyped.cons_plain {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    {alts : List Alternative} {body : Block} {rest : Arms} (ihb : body.ReflectTyped S B Renv)
-    (ihr : rest.ReflectTyped S B Renv) : (Arms.cons alts none body rest).ReflectTyped S B Renv := by
+theorem Arms.ReflectTypedFor.cons_plain {K : ReflectChecker} (hA : K.ArmsSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {body : Block} {rest : Arms} (ihb : body.ReflectTypedFor K S B Renv)
+    (ihr : rest.ReflectTypedFor K S B Renv) : (Arms.cons alts none body rest).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' b ε E path st sr excl g o hD hV hE hok hsup hsr hes hpath hexcl hst hc ho
   have hok' : body.reflectOk Renv (decide (p = .tail)) = true ∧ rest.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Arms.reflectOk, Bool.and_eq_true] using hok
-  have hpeel := Check.checkArmsAt_reflectPeel hc
+  have hpeel := hA.peel hc
   unfold Arms.reflectCases? at ho
   replace ho := Option.bind_eq_some_iff.mp ho
   obtain ⟨gs, hgs, ho⟩ := ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hpeel] at hu
     subst hu
-    rw [Check.checkArmsAt.eq_def] at hc
-    simp at hc
+    rw [hA.unknown] at hc
+    cases hc
   · rw [hpeel] at hn
     subst hn
     simp only [List.mem_singleton] at hr
@@ -171,7 +259,7 @@ theorem Arms.ReflectTyped.cons_plain {S : List SortSlot} {B : ReflectBodyEnv} {R
     obtain ⟨gb, gr, rfl⟩ : ∃ gb gr, gs = [gb, gr] := by
       match gs, hl with
       | [gb, gr], _ => exact ⟨gb, gr, rfl⟩
-    obtain ⟨δ, hδ, ⟨Φ', hcb⟩, ⟨Φ'', hcr⟩⟩ := Check.checkArmsAt_plain hc
+    obtain ⟨δ, hδ, ⟨Φ', hcb⟩, ⟨Φ'', hcr⟩⟩ := hA.plain_inv hc
     have hs := guideSupport_two hsup.guide
     have hδs : Ty.SupportList (· ∈ q.formation.atoms) δ :=
       CheckPatterns.altsTy_support hsup.input ((Ty.support_shiftV_iff _ _ _ _).mpr hsr) hδ
@@ -231,28 +319,34 @@ theorem Arms.ReflectTyped.cons_plain {S : List SortSlot} {B : ReflectBodyEnv} {R
         obtain ⟨c1, hc1, rfl⟩ := List.mem_map.mp (reflectLive_mem hc)
         exact hb.2 c1 hc1
 
+theorem Arms.ReflectTyped.cons_plain {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {body : Block} {rest : Arms} (ihb : body.ReflectTyped S B Renv)
+    (ihr : rest.ReflectTyped S B Renv) : (Arms.cons alts none body rest).ReflectTyped S B Renv :=
+  Arms.ReflectTypedFor.cons_plain Check.reflectChecker_armsSpec ihb ihr
+
 /-- guard のある腕: 選択肢の条件 `Sᵢ`（選択肢が一つなら照合の条件 `c`）と束縛で、guard を経路 `excl ∧ Sᵢ` で写し、その
 真の条件 `Gᵢ` を足した経路 `excl ∧ Sᵢ ∧ Gᵢ` で本体を写す。残りの腕は除外の条件 `excl ∧ ¬⋁ᵢ (Sᵢ ∧ Gᵢ)`（選択肢が一つなら
 `excl ∧ ¬(c ∧ G)`）で写す。最初に照合した選択肢の guard が偽なら、同じ腕の別の選択肢でなく残りの腕へ進む（除外の条件は
 選択肢ごとの `Sᵢ ∧ Gᵢ` の和の否定であり、`Sᵢ` の和の否定ではない）。guard は束縛を積んだ文脈の継続を隠した文脈で、真偽値の
 篩型で検査される。 -/
-theorem Arms.ReflectTyped.cons_guarded {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
-    {alts : List Alternative} {ge : Expr} {body : Block} {rest : Arms} (ihg : ge.ReflectTyped S B Renv)
-    (ihb : body.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
-    (Arms.cons alts (some ge) body rest).ReflectTyped S B Renv := by
+theorem Arms.ReflectTypedFor.cons_guarded {K : ReflectChecker} (hA : K.ArmsSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {ge : Expr} {body : Block} {rest : Arms} (ihg : ge.ReflectTypedFor K S B Renv)
+    (ihb : body.ReflectTypedFor K S B Renv) (ihr : rest.ReflectTypedFor K S B Renv) :
+    (Arms.cons alts (some ge) body rest).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' b ε E path st sr excl g o hD hV hE hok hsup hsr hes hpath hexcl hst hc ho
   have hok' : ge.reflectOk Renv false = true ∧ body.reflectOk Renv (decide (p = .tail)) = true ∧
       rest.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Arms.reflectOk, Bool.and_eq_true, and_assoc] using hok
-  have hpeel := Check.checkArmsAt_reflectPeel hc
+  have hpeel := hA.peel hc
   unfold Arms.reflectCases? at ho
   replace ho := Option.bind_eq_some_iff.mp ho
   obtain ⟨gs, hgs, ho⟩ := ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hpeel] at hu
     subst hu
-    rw [Check.checkArmsAt.eq_def] at hc
-    simp at hc
+    rw [hA.unknown] at hc
+    cases hc
   · rw [hpeel] at hn
     subst hn
     simp only [List.mem_singleton] at hr
@@ -260,7 +354,7 @@ theorem Arms.ReflectTyped.cons_guarded {S : List SortSlot} {B : ReflectBodyEnv} 
     obtain ⟨gg, gb, gr, rfl⟩ : ∃ gg gb gr, gs = [gg, gb, gr] := by
       match gs, hl with
       | [gg, gb, gr], _ => exact ⟨gg, gb, gr, rfl⟩
-    obtain ⟨δ, hδ, ⟨Φg, hcg⟩, ⟨Φ', hcb⟩, hcr⟩ := Check.checkArmsAt_guarded hc
+    obtain ⟨δ, hδ, ⟨Φg, hcg⟩, ⟨Φ', hcb⟩, hcr⟩ := hA.guarded_inv hc
     have hs := guideSupport_three hsup.guide
     have hδs : Ty.SupportList (· ∈ q.formation.atoms) δ :=
       CheckPatterns.altsTy_support hsup.input ((Ty.support_shiftV_iff _ _ _ _).mpr hsr) hδ
@@ -355,17 +449,24 @@ theorem Arms.ReflectTyped.cons_guarded {S : List SortSlot} {B : ReflectBodyEnv} 
       exact armsSelResult (fun r => r.2.1) (fun r => r.2.2)
         (fun x hx => ⟨(hmem x hx).2.1, (hmem x hx).2.2.1, (hmem x hx).2.2.2⟩) (hrest _ hex or' hor)
 
+theorem Arms.ReflectTyped.cons_guarded {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {ge : Expr} {body : Block} {rest : Arms} (ihg : ge.ReflectTyped S B Renv)
+    (ihb : body.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
+    (Arms.cons alts (some ge) body rest).ReflectTyped S B Renv :=
+  Arms.ReflectTypedFor.cons_guarded Check.reflectChecker_armsSpec ihg ihb ihr
+
 /-! ## `match` の式 -/
 
 /-- `match` の式: 照合する式の言明を `E_Match` の節点の子の案内と案内の型 `h.ty 0` で当て、その結果の各場合について、
 照合する値の項と `h.ty 0` を積んだ環境と、照合する値を積んだ文脈 `Γ.extend (h.ty 0)` で、腕の列の言明を照合する型
 `h.ty 0`（型付けの側は `(h.ty 0).shiftV 1 0`）、除外の条件 `.truth`、場合の guard を足した経路で当てる。照合する値は、
 照合する式の結果の安全と `h.ty 0` への一方向の位置の対応から安全である。注釈の型は検査の型に等しい。 -/
-theorem Expr.ReflectTyped.matchE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Ty} {s : Expr}
-    {arms : Arms} (ihs : s.ReflectTyped S B Renv) (iha : arms.ReflectTyped S B Renv) :
-    (Expr.matchE b s arms).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.matchE {K : ReflectChecker} (hK : K.CoreSpec) (hA : K.ArmsSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Ty} {s : Expr}
+    {arms : Arms} (ihs : s.ReflectTypedFor K S B Renv) (iha : arms.ReflectTypedFor K S B Renv) :
+    (Expr.matchE b s arms).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_matchE B b s arms) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_matchE B b s arms) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : s.reflectOk Renv false = true ∧ arms.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Expr.reflectOk, Bool.and_eq_true] using hok
@@ -373,8 +474,7 @@ theorem Expr.ReflectTyped.matchE {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
   rw [hp] at ho
   split at ho
   · next h gs ga =>
-    have hba := Check.checkExprAt_matchE_ty hc
-    obtain ⟨hcs, hca⟩ := Check.checkExprAt_matchE hc
+    obtain ⟨hba, hcs, hca⟩ := hA.matchE_inv hc
     have hs := guideSupport_two hsup.guide
     have hts : (h.ty 0).Support (· ∈ q.formation.atoms) := hs.1.ty 0
     have hba' := (CheckCompare.rawTyEq_spec hes.1 hsup.ty).mp hba
@@ -420,5 +520,10 @@ theorem Expr.ReflectTyped.matchE {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
       obtain ⟨c1, hc1, rfl⟩ := List.mem_map.mp (reflectLive_mem hcx)
       exact atExpected_unshift (n := 1) (harm c0 hc0 oa hoa).2 c1 hc1
   · cases ho
+
+theorem Expr.ReflectTyped.matchE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Ty} {s : Expr}
+    {arms : Arms} (ihs : s.ReflectTyped S B Renv) (iha : arms.ReflectTyped S B Renv) :
+    (Expr.matchE b s arms).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.matchE Check.reflectChecker_coreSpec Check.reflectChecker_armsSpec ihs iha
 
 end Benitoite.Release.Refinement.Surface

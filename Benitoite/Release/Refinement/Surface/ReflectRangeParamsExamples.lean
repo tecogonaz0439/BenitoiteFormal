@@ -3,6 +3,7 @@ import Benitoite.Release.Refinement.Surface.CheckAccept
 import Benitoite.Release.Refinement.PublicNames
 import Benitoite.Release.Refinement.SurfaceStandardSupport
 import Benitoite.Release.Refinement.Surface.ReflectEraseRangesRows
+import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 
 /-! # 範囲の引数を持つ `@reflect` の関数の例
 
@@ -427,5 +428,155 @@ example : CheckFormation.substTy (benvOf keepDefs "keepPath").formation =
     CheckFormation.substTy (openIn keepDefs "keepPath" keepPathD).formation :=
   CheckFormation.substTy_of_atoms_eq rfl
 
+
+/-! ## 呼ぶ側の範囲の変数を入れ替えて渡す呼出し
+
+開いた経路の頭の検査は、呼ばれる関数の依存列の型と効果に現れる原子だけについて、範囲の実引数の写像の像が原子の
+一覧に入ることを求める（`CheckOpenArguments.openRangeImageTel`）。範囲の変数 0 でないものを呼ばれる関数の範囲の変数 0
+に渡す呼出しも、呼ばれる関数の依存列が効果の原子を持たなければ通る。 -/
+
+private def pathR2 : Ty := pathIn (.rvar 2)
+private def swapCall (r1 r2 : RangeIx) : Expr :=
+  .call (.funName "secondPath" [] [] [r1, r2]) [some "a", some "b"] [0, 1] (.cons (.local 0) (one (.local 1)))
+/-- `swapPath[range R1: path, range R2: path](a: Scope.PathIn[R1], b: Scope.PathIn[R2]) -> Scope.PathIn[R1]`
+（`secondPath[R2, R1](a: b, b: a)` を返す）。 -/
+private def swapD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR (ret pathR (swapCall (.rvar 1) (.rvar 0))) with rangeParams := [.path, .path] }
+private def swapDefs : List (String × Def) := [("secondPath", secondPathD), ("swapPath", swapD)]
+#guard reflect_entry% "swap typed" (typed swapDefs)
+#guard reflect_entry% "swap entry" (entryOk swapDefs)
+#guard reflect_entry% "swap row" (rowOk swapDefs "swapPath")
+#guard reflect_entry% "swap clause"
+  (match clausesOf swapDefs "swapPath" with
+    | some [⟨.truth, .app (.defined "secondPath") _ [some (.var 0), some (.var 1)]⟩] => true
+    | _ => false)
+
+/-- `useSecond[range R1: path, range R2: path](a: Scope.PathIn[R1], b: Scope.PathIn[R2]) -> Scope.PathIn[R2]`
+（`keepPath[R2](p: b)` を返す）。 -/
+private def useSecondD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1
+      (ret pathR1 (.call (.funName "keepPath" [] [] [.rvar 1]) [some "p"] [0] (one (.local 0))))
+    with rangeParams := [.path, .path] }
+private def useSecondDefs : List (String × Def) := [("keepPath", keepPathD), ("useSecond", useSecondD)]
+#guard reflect_entry% "useSecond typed" (typed useSecondDefs)
+#guard reflect_entry% "useSecond entry" (entryOk useSecondDefs)
+#guard reflect_entry% "useSecond row" (rowOk useSecondDefs "useSecond")
+
+/-- 範囲の変数を一つずらす: `shift3[range R1: path, range R2: path, range R3: path](a: Scope.PathIn[R1],
+b: Scope.PathIn[R2], c: Scope.PathIn[R3]) -> Scope.PathIn[R3]`（`secondPath[R2, R3](a: b, b: c)` を返す）。 -/
+private def shift3D : Def :=
+  { tparams := [], neffs := 0, names := ["a", "b", "c"], params := [pathR, pathR1, pathR2], ret := pathR2,
+    eff := Eff.empty, reflect := some {}, rangeParams := [.path, .path, .path],
+    body := ret pathR2 (.call (.funName "secondPath" [] [] [.rvar 1, .rvar 2]) [some "a", some "b"] [0, 1]
+      (.cons (.local 1) (one (.local 0)))) }
+private def shift3Defs : List (String × Def) := [("secondPath", secondPathD), ("shift3", shift3D)]
+#guard reflect_entry% "shift3 typed" (typed shift3Defs)
+#guard reflect_entry% "shift3 entry" (entryOk shift3Defs)
+#guard reflect_entry% "shift3 row" (rowOk shift3Defs "shift3")
+
+/-- 開いた経路の関数が Top でない閉じた範囲を渡す: `openSecret[range R: path](a: Scope.PathIn[R],
+s: Scope.PathIn[secrets]) -> Scope.PathIn[secrets]`（`keepPath[secrets](p: s)` を返す）。 -/
+private def openSecretD : Def :=
+  { rdecl2 "a" "s" pathR secretPath secretPath
+      (ret secretPath (.call (.funName "keepPath" [] [] [secretsIx]) [some "p"] [0] (one (.local 0))))
+    with rangeParams := [.path] }
+private def openSecretDefs : List (String × Def) := [("keepPath", keepPathD), ("openSecret", openSecretD)]
+#guard reflect_entry% "openSecret typed" (typed openSecretDefs)
+#guard reflect_entry% "openSecret entry" (entryOk openSecretDefs)
+#guard reflect_entry% "openSecret row" (rowOk openSecretDefs "openSecret")
+
+/-- 閉じた経路の関数が `keepPath[secrets]` を呼ぶ: `useSecret(p: Scope.PathIn[secrets]) -> Scope.PathIn[secrets]`。
+行の型は宣言の型と同じである。 -/
+private def useSecretD : Def :=
+  rdecl "p" secretPath secretPath
+    (ret secretPath (.call (.funName "keepPath" [] [] [secretsIx]) [some "p"] [0] (one (.local 0))))
+private def useSecretDefs : List (String × Def) := [("keepPath", keepPathD), ("useSecret", useSecretD)]
+#guard reflect_entry% "useSecret typed" (typed useSecretDefs)
+#guard reflect_entry% "useSecret entry" (entryOk useSecretDefs)
+#guard reflect_entry% "useSecret row tys same"
+  (match rowTys useSecretDefs "useSecret" with
+    | some ([a], r) => tyIs a secretPath && tyIs r secretPath
+    | _ => false)
+
+/-! ### 断る呼出し
+
+範囲の実引数の数が宣言と違う呼出しと、範囲の種類が宣言と違う呼出しは、型付けで断る。 -/
+
+/-- `keepPath` に範囲の実引数を二つ渡す。 -/
+private def countBadD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR
+      (ret pathR (.call (.funName "keepPath" [] [] [.rvar 0, .rvar 1]) [some "p"] [0] (one (.local 1))))
+    with rangeParams := [.path, .path] }
+#guard reflect_entry% "count mismatch rejected" (!(typed [("keepPath", keepPathD), ("countBad", countBadD)]))
+/-- `keepPath`（範囲の種類 `path`）に、種類 `host` の範囲の変数を渡す。範囲の実引数の照合だけでも断る。 -/
+private def kindBadD : Def :=
+  { rdecl "a" pathR pathR (ret pathR (.call (.funName "keepPath" [] [] [.rvar 1]) [some "p"] [0] (one (.local 0))))
+    with rangeParams := [.path, .host] }
+#guard reflect_entry% "kind mismatch rejected" (!(typed [("keepPath", keepPathD), ("kindBad", kindBadD)]))
+#guard reflect_entry% "kind mismatch range arguments"
+  (!(CheckOpenArguments.rangeArguments [.path, .host] [.rvar 1] [.path]) &&
+    CheckOpenArguments.rangeArguments [.path, .host] [.rvar 0] [.path])
+/-- 実引数の型が範囲の実引数と合わない: `keepPath[R2](p: a)`（`a` の型は `Scope.PathIn[R1]`）。 -/
+private def argBadD : Def :=
+  { rdecl2 "a" "b" pathR pathR1 pathR1
+      (ret pathR1 (.call (.funName "keepPath" [] [] [.rvar 1]) [some "p"] [0] (one (.local 1))))
+    with rangeParams := [.path, .path] }
+#guard reflect_entry% "argument range mismatch rejected" (!(typed [("keepPath", keepPathD), ("argBad", argBadD)]))
+
 end
+/-! ### 開いた経路の検査器の組についての言明を当てる
+
+範囲の変数を入れ替えて渡す呼出しの本体に、開いた経路の検査器の組について示した言明（`CheckOpen.reflectTyped_call` など）を
+当てる。 -/
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    (swapCall (.rvar 1) (.rvar 0)).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_call
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) (Exprs.ReflectTypedFor.cons
+      (CheckOpen.reflectTyped_local 1) Exprs.ReflectTypedFor.nil))
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    swapD.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_last (CheckOpen.reflectTyped_returnE (CheckOpen.reflectTyped_call
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0) (Exprs.ReflectTypedFor.cons
+      (CheckOpen.reflectTyped_local 1) Exprs.ReflectTypedFor.nil))))
+
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    shift3D.body.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_last (CheckOpen.reflectTyped_returnE (CheckOpen.reflectTyped_call
+    (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 1) (Exprs.ReflectTypedFor.cons
+      (CheckOpen.reflectTyped_local 0) Exprs.ReflectTypedFor.nil))))
+
+-- 短絡の演算と定数の葉: `a && true || false`（`a` は局所の 0）。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    (Expr.or (.and (.local 0) (.literal (.boolean true))) (.literal (.boolean false))).ReflectTypedFor
+      CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_or (CheckOpen.reflectTyped_and (CheckOpen.reflectTyped_local 0)
+    (CheckOpen.reflectTyped_leaf rfl)) (CheckOpen.reflectTyped_leaf rfl)
+
+-- 閉じた経路の名前の言明は、検査器の組の版を閉じた経路の検査器の組に当てた形と同じ。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    (swapCall (.rvar 1) (.rvar 0)).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.call Check.reflectChecker_coreSpec Check.reflectChecker_callSpec
+    (Exprs.ReflectTypedFor.cons (Expr.ReflectTyped.local 0) (Exprs.ReflectTypedFor.cons (Expr.ReflectTyped.local 1)
+      Exprs.ReflectTypedFor.nil))
+
+-- `match` の式と腕の列: `match a { alts -> a }`（`a` は局所の 0）。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Ty} {alts : List Alternative} :
+    (Expr.matchE b (.local 0) (.cons alts none (.last (.local 0)) .nil)).ReflectTypedFor
+      CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_matchE (CheckOpen.reflectTyped_local 0)
+    (CheckOpen.reflectTyped_armsPlain (CheckOpen.reflectTyped_last (CheckOpen.reflectTyped_local 0))
+      CheckOpen.reflectTyped_armsNil)
+
+-- 束縛とパターンの束縛: `let x = swap 呼出し; let pat = x; x`。
+example {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} {pat : Pattern} :
+    (Block.bind k pathR (swapCall (.rvar 1) (.rvar 0))
+      (.bindPat k pat pathR (.local 0) (.last (.local 0)))).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  CheckOpen.reflectTyped_bind
+    (CheckOpen.reflectTyped_call (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 0)
+      (Exprs.ReflectTypedFor.cons (CheckOpen.reflectTyped_local 1) Exprs.ReflectTypedFor.nil)))
+    (CheckOpen.reflectTyped_bindPat (CheckOpen.reflectTyped_local 0)
+      (CheckOpen.reflectTyped_last (CheckOpen.reflectTyped_local 0)))
+
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples

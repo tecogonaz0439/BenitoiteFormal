@@ -125,6 +125,65 @@ theorem valsTel_result_sort {q : CheckFormation.Input} {D : Declarations} {built
   | _, _ :: _, .done .., _, _, _, h, _ => by simp [CheckOpenArguments.valsTel] at h
   | _, _ :: _, .param .., _, _, [], h, _ => by simp [CheckOpenArguments.valsTel] at h
 
+theorem mapTelRanges_reflectResult_slot (atoms : List Atom) (ρ : Nat → RangeIx) : (t : Tel) →
+    (mapTelRanges atoms ρ t).reflectResult.reflectSlot = t.reflectResult.reflectSlot ∧
+      (t.reflectResult.NoTopApp → (mapTelRanges atoms ρ t).reflectResult.NoTopApp)
+  | .done r _ => by
+      show (mapTypeRanges atoms ρ r).reflectSlot = r.reflectSlot ∧ (r.NoTopApp → (mapTypeRanges atoms ρ r).NoTopApp)
+      exact ⟨mapTypeRanges_reflectSlot atoms ρ r, mapTypeRanges_noTopApp atoms ρ r⟩
+  | .param _ _ t => mapTelRanges_reflectResult_slot atoms ρ t
+
+/-- 範囲の実引数の写しは、依存列の結果の型の位置と、最上位が型構成子の変数の適用でないことを保つ。 -/
+theorem openRangeTel_reflectResult_slot (q : CheckFormation.Input) (xs : List RangeIx) (t : Tel) :
+    (openRangeTel q xs t).reflectResult.reflectSlot = t.reflectResult.reflectSlot ∧
+      (t.reflectResult.NoTopApp → (openRangeTel q xs t).reflectResult.NoTopApp) := by
+  unfold openRangeTel
+  split
+  · exact ⟨rfl, id⟩
+  · obtain ⟨h1, h2⟩ := Tel.reflectResult_slot_normWith q.atoms (mapTelRanges q.atoms (aliasRangeEnv xs) t)
+    obtain ⟨h3, h4⟩ := mapTelRanges_reflectResult_slot q.atoms (aliasRangeEnv xs) t
+    exact ⟨h1.trans h3, fun h => h2 (h4 h)⟩
+
+/-- 開いた経路の頭の探索が関数の名前に返す依存列は、関数の宣言の依存列を範囲の実引数で写し、型引数で具体化したもの。 -/
+theorem head_funName_tel {q : CheckFormation.Input} {D : Declarations} {builtinSource : BuiltinSource}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {f : FunName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv}
+    (h : CheckOpenArguments.head q D builtinSource sat admits admitsR caller C Γ path (.funName f ts es xs) g =
+      some (t, ds)) :
+    ∃ fd, D.funs f = some fd ∧ t = CheckFormation.instTel q (openRangeTel q xs fd.tel) ts es := by
+  cases g <;> simp only [CheckOpenArguments.head, reduceCtorEq] at h
+  cases hf : D.funs f with
+  | none => simp [hf] at h
+  | some fd =>
+    simp only [hf, Option.bind_eq_bind, Option.bind_some] at h
+    have h2 : (if (_ : Bool) = true then some ((_ : Tel), ([] : List DictEv)) else none) = some (t, ds) := h
+    split at h2
+    · cases h2; exact ⟨fd, rfl, rfl⟩
+    · cases h2
+
+/-- 開いた経路の依存列の具体化の検査が通れば、照らす結果の型の位置は、依存列の結果の型の位置である。 -/
+theorem valsTel_result_slot {q : CheckFormation.Input} {D : Declarations} {builtinSource : BuiltinSource}
+    {sat : SatDec} {C : TypeCtx} {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} :
+    (path : List Nat) → (vs : List Val) → (t : Tel) → (r : Ty) → (e : Eff) → (gs : List ElemGuide) →
+    CheckOpenArguments.valsTel q D builtinSource sat C Γ0 k Γ Φ limit path vs t r e gs = true →
+    r.reflectSlot = t.reflectResult.reflectSlot
+  | path, [], .done a f, r, e, [], h => by
+      simp only [CheckOpenArguments.valsTel, Bool.and_eq_true] at h
+      exact tyEqWith_reflectSlot q.atoms a r h.1
+  | path, v :: vs, .param n a rest, r, e, .mk b g c :: gs, h => by
+      simp only [CheckOpenArguments.valsTel, Bool.and_eq_true] at h
+      have hs : (CheckFormation.bindValueTel q v rest).reflectResult.reflectSlot = rest.reflectResult.reflectSlot :=
+        (Tel.reflectResult_slot_normWith q.atoms (Tel.rawBind (Tel.argumentsEnv v) rest)).1.trans
+          (Tel.reflectResult_slot_rawBind_tvar rest (Tel.argumentsEnv v) (fun _ => rfl)).1
+      show r.reflectSlot = rest.reflectResult.reflectSlot
+      rw [← hs]
+      exact CheckOpenArguments.valsTel_result_slot (path ++ [2]) vs _ r e gs h.2.2.2
+  | _, [], .param .., _, _, _, h => by simp [CheckOpenArguments.valsTel] at h
+  | _, [], .done .., _, _, _ :: _, h => by simp [CheckOpenArguments.valsTel] at h
+  | _, _ :: _, .done .., _, _, _, h => by simp [CheckOpenArguments.valsTel] at h
+  | _, _ :: _, .param .., _, _, [], h => by simp [CheckOpenArguments.valsTel] at h
+
 end CheckOpenArguments
 
 /-! ## 規則ごとの検査の成功の形 -/
@@ -433,12 +492,483 @@ theorem CheckOpen.reflectChecker_blockSpec : CheckOpen.reflectChecker.BlockSpec 
   lastBind_inv := CheckOpen.reflectChecker_lastBind
   lastDiscard_inv := CheckOpen.reflectChecker_lastDiscard
 
+/-! ## 呼出しの組 -/
+
+/-- 開いた経路の直接の呼出しの規則（`E_CallDirect`）の検査の成功の形。 -/
+theorem CheckOpen.checkExprAt_callDirect {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+      (.node .E_CallDirect h gs) = true) :
+    ∃ ga t ds vs, gs = [ga] ∧ CheckOpen.head q rows C Γ path f h 0 = some (t, ds) ∧
+      CheckOpen.checkTypesAt q rows Δ C Γ Φ R (child path 0) args.evaluated (h.tys 0) ε ga = true ∧
+      CheckOpen.valsTel q C Γ (h.tys 0).length (bindParams Γ (h.tys 0)) (liftMany (h.tys 0).length Φ) path vs
+        (Tel.shiftV (h.tys 0).length 0 t) (h.ty 0) (h.eff 0) h 0 = true ∧
+      Check.subtype q (bindParams Γ (h.tys 0)) (liftMany (h.tys 0).length Φ) h 0 (h.ty 0)
+        (a.shiftV (h.tys 0).length 0) = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' ga heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hh
+      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      exact ⟨ga, t, ds, _, rfl, hh, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1⟩
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の値だけの直接の呼出しの規則（`E_CallDirectValues`）の検査の成功の形。 -/
+theorem CheckOpen.checkExprAt_callDirectValues {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Hints}
+    {gs : List Guide}
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+      (.node .E_CallDirectValues h gs) = true) :
+    gs = [] ∧ ∃ t ds vs ws, CheckOpen.head q rows C Γ path f h 0 = some (t, ds) ∧ callValues? f args = some vs ∧
+      CheckOpen.valsTel q C Γ 0 Γ Φ path ws t (h.ty 0) (h.eff 0) h 0 = true ∧
+      Check.subtype q Γ Φ h 0 (h.ty 0) a = true := by
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds vs hh hv
+      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      exact ⟨rfl, t, ds, vs, _, hh, hv, hc.2.2.1, hc.2.2.2.1⟩
+    · cases hc
+  · cases hc
+
+/-- 開いた経路の頭の探索が返す依存列の結果の型は、呼ぶ値の宣言の結果の型の固定の sort を持つ。 -/
+theorem CheckOpen.head_result_sort {q : Check.Input} {rows : List Bool} {C : TypeCtx} {Γ : Ctx} {path : List Nat}
+    {f : Expr} {h : Hints} {i : Nat} {t : Tel} {ds : List DictEv} {s : «Sort»}
+    (hh : CheckOpen.head q rows C Γ path f h i = some (t, ds)) (hf : CalleeRetSort q f s) :
+    t.reflectResult.sort? = some s := by
+  unfold CheckOpen.head at hh
+  cases f with
+  | funName fn ts es xs =>
+    obtain ⟨fd, hfd, rfl⟩ := CheckOpenArguments.head_funName_tel hh
+    refine Tel.reflectResult_sort_instTel _ _ _ _ (CheckOpenArguments.openRangeTel_reflectResult_sort _ _ _ ?_)
+    rw [FunDecl.tel, Tel.reflectResult_signatureTel]
+    exact hf fd hfd
+  | primName b ts es xs =>
+    obtain ⟨sg, hsg, rfl⟩ := CheckOpenArguments.head_primName_tel hh
+    refine Tel.reflectResult_sort_instTel _ _ _ _ (CheckOpenArguments.openRangeTel_reflectResult_sort _ _ _ ?_)
+    rw [PrimSig.tel, Tel.reflectResult_signatureTel]
+    exact hf sg hsg
+  | _ => exact hf.elim
+
+/-- 開いた経路の頭の探索が関数の名前に返す依存列の結果の型の位置は、宣言の結果の型の位置を型引数で具体化した位置。 -/
+theorem CheckOpen.head_funName_slot {q : Check.Input} {rows : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {fn : FunName} {ts : List Ty} {effs : List Eff} {rs : List RangeIx} {h : Hints} {i : Nat}
+    {t : Tel} {ds : List DictEv} {fd : FunDecl}
+    (hh : CheckOpen.head q rows C Γ path (.funName fn ts effs rs) h i = some (t, ds)) (hfd : q.D.funs fn = some fd)
+    (hn : fd.ret.NoTopApp) :
+    t.reflectResult.reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+  unfold CheckOpen.head at hh
+  obtain ⟨fd', hfd', rfl⟩ := CheckOpenArguments.head_funName_tel hh
+  rw [hfd] at hfd'
+  cases hfd'
+  have hr : fd.tel.reflectResult = fd.ret := by rw [FunDecl.tel, Tel.reflectResult_signatureTel]
+  obtain ⟨h1, h2⟩ := CheckOpenArguments.openRangeTel_reflectResult_slot q.formation rs fd.tel
+  rw [Tel.reflectResult_slot_instTel _ _ _ _ (h2 (by rw [hr]; exact hn)), h1, hr]
+
+theorem CheckOpen.reflectChecker_typesNil : CheckOpen.reflectChecker.TypesNilSpec := by
+  intro q rows Δ C Γ Φ R path ε h
+  show CheckOpen.checkTypesAt q rows Δ C Γ Φ R path .nil [] ε (.node .Types_nil h []) = true
+  simp [CheckOpen.checkTypesAt]
+
+theorem CheckOpen.reflectChecker_typesCons : CheckOpen.reflectChecker.TypesConsSpec := by
+  intro q rows Δ C Γ Φ R path e es as ε g hc
+  change CheckOpen.checkTypesAt q rows Δ C Γ Φ R path (.cons e es) as ε g = true at hc
+  rw [CheckOpen.checkTypesAt.eq_def] at hc
+  split at hc
+  all_goals first
+    | (rename_i heq; obtain ⟨rfl, rfl⟩ := heq; simp only [Bool.and_eq_true] at hc
+       exact ⟨_, _, _, _, _, rfl, rfl, hc.1, hc.2⟩)
+    | simp_all
+
+theorem CheckOpen.reflectChecker_callDirect : CheckOpen.reflectChecker.CallDirectSpec := by
+  intro q rows Δ C Γ Φ R p path f labels positions args a ε h gs ha hh hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+    (.node .E_CallDirect h gs) = true at hc
+  obtain ⟨ga, t, ds, vs, rfl, hhd, hta, hv, hsub⟩ := CheckOpen.checkExprAt_callDirect hc
+  have ha' : (a.shiftV (h.tys 0).length 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hle := (Check.subtype_sound (hh.ty 0) ha' hh hsub).reflectSlot_compatible
+  refine ⟨ga, rfl, hta, fun s hf hx => ?_, fun fn ts effs rs fd hf hfd hn => ?_⟩
+  · have hr : (h.ty 0).sort? = some s :=
+      CheckOpenArguments.valsTel_result_sort hx _ _ _ _ _ _ hv
+        (Tel.reflectResult_sort_shiftV _ _ _ (CheckOpen.head_result_sort hhd hf))
+    rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 0)).mpr hr] at hle
+    exact hle
+  · subst hf
+    have hr : (h.ty 0).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+      rw [CheckOpenArguments.valsTel_result_slot _ _ _ _ _ _ hv, Tel.reflectResult_slot_shiftV,
+        CheckOpen.head_funName_slot hhd hfd hn]
+    rw [Ty.reflectSlot_shiftV, hr] at hle
+    exact hle
+
+theorem CheckOpen.reflectChecker_callValues : CheckOpen.reflectChecker.CallValuesSpec := by
+  intro q rows Δ C Γ Φ R p path f labels positions args a ε h gs ha hh hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+    (.node .E_CallDirectValues h gs) = true at hc
+  obtain ⟨hg, t, ds, vs, ws, hhd, hvals, hv, hsub⟩ := CheckOpen.checkExprAt_callDirectValues hc
+  have hle := (Check.subtype_sound (hh.ty 0) ha hh hsub).reflectSlot_compatible
+  refine ⟨hg, ⟨vs, hvals⟩, fun s hf hx => ?_, fun fn ts effs rs fd hf hfd hn => ?_⟩
+  · have hr : (h.ty 0).sort? = some s :=
+      CheckOpenArguments.valsTel_result_sort hx _ _ _ _ _ _ hv (CheckOpen.head_result_sort hhd hf)
+    rw [(Ty.reflectSlot_fixed_iff (h.ty 0)).mpr hr] at hle
+    exact hle
+  · subst hf
+    have hr : (h.ty 0).reflectSlot = fd.ret.reflectSlot.instTypes ts := by
+      rw [CheckOpenArguments.valsTel_result_slot _ _ _ _ _ _ hv, CheckOpen.head_funName_slot hhd hfd hn]
+    rw [hr] at hle
+    exact hle
+
+theorem CheckOpen.reflectChecker_callOther : CheckOpen.reflectChecker.CallOtherSpec := by
+  refine ⟨fun hr => ?_, fun hr hf => ?_⟩
+  · rcases hr with rfl | rfl <;> (show CheckOpen.checkExprAt _ _ _ _ _ _ _ _ _ _ _ _ _ = false) <;>
+      rw [CheckOpen.checkExprAt.eq_def] <;> simp
+  · rcases hf with ⟨fn, ts, effs, rs, rfl⟩ | ⟨b, ts, effs, rs, rfl⟩ <;>
+      rcases hr with rfl | rfl <;> (show CheckOpen.checkExprAt _ _ _ _ _ _ _ _ _ _ _ _ _ = false) <;>
+      rw [CheckOpen.checkExprAt.eq_def] <;> simp
+
+/-- 開いた経路の検査器は、呼出しの組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_callSpec : CheckOpen.reflectChecker.CallSpec where
+  types_nil := CheckOpen.reflectChecker_typesNil
+  types_cons := CheckOpen.reflectChecker_typesCons
+  callDirect_inv := CheckOpen.reflectChecker_callDirect
+  callValues_inv := CheckOpen.reflectChecker_callValues
+  call_other := CheckOpen.reflectChecker_callOther
+
+/-! ## 葉の組 -/
+
+theorem CheckOpen.reflectChecker_local : CheckOpen.reflectChecker.LocalSpec := by
+  intro q rows Δ C Γ Φ R p path i a ε g hctx hty hp hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.local i) a ε g = true at hc
+  cases g with
+  | unknown => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    case E_Local =>
+      match cs with
+      | [] =>
+        simp only at hc
+        split at hc
+        · rename_i t ht
+          simp only [Bool.and_eq_true, Check.resultEq] at hc
+          exact ⟨t, ht, (CheckCompare.rawTyEq_spec (hctx i t ht) hty).mp hc.2.1⟩
+        · simp at hc
+      | _ :: _ => simp at hc
+    all_goals
+      match cs with
+      | [g'] =>
+        exfalso
+        simp only [Check.Guide.reflectPeel] at hp
+        have h1 := Check.Guide.reflectPeel_sizeOf g'
+        rw [hp] at h1
+        simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+        omega
+      | [] => simp at hc
+      | _ :: _ :: _ => simp at hc
+
+theorem CheckOpen.reflectChecker_boolLit : CheckOpen.reflectChecker.BoolLitSpec := by
+  intro q rows Δ C Γ Φ R p path b a ε g ha he hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.literal (.boolean b)) a ε g = true at hc
+  cases g with
+  | unknown => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    case E_Literal =>
+      match cs with
+      | [] =>
+        simp only [Bool.and_eq_true, Check.resultEq] at hc
+        have hta := (CheckCompare.rawTyEq_spec (show (Ty.base .boolean).Support (· ∈ q.formation.atoms) from trivial)
+          ha).mp hc.2.1
+        exact hta.symm
+      | _ :: _ => simp at hc
+    all_goals
+      match cs with
+      | [g'] =>
+        exfalso
+        simp only [Check.Guide.reflectPeel] at he
+        have h1 := Check.Guide.reflectPeel_sizeOf g'
+        rw [he] at h1
+        simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+        omega
+      | [] => simp at hc
+      | _ :: _ :: _ => simp at hc
+
+/-- 開いた経路の検査器は、葉の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_leafSpec : CheckOpen.reflectChecker.LeafSpec where
+  local_inv := CheckOpen.reflectChecker_local
+  boolLit_inv := CheckOpen.reflectChecker_boolLit
+
+/-! ## 定数の葉と引数の無い構成子の組 -/
+
+theorem CheckOpen.checkExprAt_literal_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l : Literal} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.literal l) a ε g = true) :
+    a.reflectSlot = (l.toConst.type : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negInt_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negInt n) a ε g = true) :
+    a.reflectSlot = (.base .integer : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negFloat_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negFloat n) a ε g = true) :
+    a.reflectSlot = (.base .float : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negDecimal_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n m : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negDecimal n m) a ε g = true) :
+    a.reflectSlot = (.base .decimal : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negInteger8_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negInteger8 n) a ε g = true) :
+    a.reflectSlot = (.base .integer8 : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negInteger16_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negInteger16 n) a ε g = true) :
+    a.reflectSlot = (.base .integer16 : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negInteger32_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negInteger32 n) a ε g = true) :
+    a.reflectSlot = (.base .integer32 : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_negFloat32_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {n : _} {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.negFloat32 n) a ε g = true) :
+    a.reflectSlot = (.base .float32 : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.checkExprAt_unit_peeled {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat}  {a : Ty} {ε : Eff}
+    {g : Guide} (hp : g.reflectPeel = g)
+    (hc : CheckOpen.checkExprAt q rows Δ C Γ Φ R p path .unit a ε g = true) :
+    a.reflectSlot = (.base .unit : Ty).reflectSlot := by
+  leaf_slot_tac_with CheckOpen.checkExprAt.eq_def hp hc
+
+theorem CheckOpen.reflectChecker_constLeaf : CheckOpen.reflectChecker.ConstLeafSpec := by
+  intro q rows Δ C Γ Φ R p path e a ε g hleaf hp hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path e a ε g = true at hc
+  cases e
+  all_goals first | (simp [Expr.reflectLeaf] at hleaf; done) | skip
+  · exact CheckOpen.checkExprAt_literal_peeled hp hc
+  · exact CheckOpen.checkExprAt_negInt_peeled hp hc
+  · exact CheckOpen.checkExprAt_negFloat_peeled hp hc
+  · exact CheckOpen.checkExprAt_negDecimal_peeled hp hc
+  · exact CheckOpen.checkExprAt_negInteger8_peeled hp hc
+  · exact CheckOpen.checkExprAt_negInteger16_peeled hp hc
+  · exact CheckOpen.checkExprAt_negInteger32_peeled hp hc
+  · exact CheckOpen.checkExprAt_negFloat32_peeled hp hc
+  · exact CheckOpen.checkExprAt_unit_peeled hp hc
+
+theorem CheckOpen.reflectChecker_nullCon : CheckOpen.reflectChecker.NullConSpec := by
+  intro q rows Δ C Γ Φ R p path c ts a ε g hp hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.nullCon c ts) a ε g = true at hc
+  cases g with
+  | unknown => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [CheckOpen.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    case E_NullCon =>
+      match cs with
+      | [] =>
+        simp only at hc
+        split at hc
+        · simp only [Check.allChecks, Bool.and_eq_true, Check.resultEq] at hc
+          rw [tyEqWith_reflectSlot _ _ _ hc.1.1]
+          rfl
+        · cases hc
+      | _ :: _ => simp at hc
+    all_goals
+      match cs with
+      | [g'] =>
+        exfalso
+        simp only [Check.Guide.reflectPeel] at hp
+        have h1 := Check.Guide.reflectPeel_sizeOf g'
+        rw [hp] at h1
+        simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+        omega
+      | [] => simp at hc
+      | _ :: _ :: _ => simp at hc
+
+/-- 開いた経路の検査器は、定数の葉と引数の無い構成子の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_literalSpec : CheckOpen.reflectChecker.LiteralSpec where
+  leaf_inv := CheckOpen.reflectChecker_constLeaf
+  nullCon_inv := CheckOpen.reflectChecker_nullCon
+
+/-! ## 短絡の演算の組 -/
+
+theorem CheckOpen.reflectChecker_shortSpec : CheckOpen.reflectChecker.ShortSpec := by
+  refine ⟨fun ha hc => ?_, fun hc => ?_, fun ha hc => ?_, fun hc => ?_⟩
+  all_goals
+    simp only [CheckOpen.reflectChecker] at hc
+    rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+  · exact ⟨((CheckCompare.rawTyEq_spec (by trivial) ha).mp hc.2.1).symm, hc.2.2.1, hc.2.2.2.2.2.2.1⟩
+  · exact ⟨hc.2.1, hc.2.2.2.2.2.1, hc.2.2.2.2.2.2.1⟩
+  · exact ⟨((CheckCompare.rawTyEq_spec (by trivial) ha).mp hc.2.1).symm, hc.2.2.1, hc.2.2.2.2.2.2.1⟩
+  · exact ⟨hc.2.1, hc.2.2.2.2.2.1, hc.2.2.2.2.2.2.1⟩
+
+/-! ## 分岐と値を捨てる文の組 -/
+
+theorem CheckOpen.reflectChecker_elseIf : CheckOpen.reflectChecker.ElseIfSpec := by
+  intro q rows Δ C Γ Φ R p path c yes no a ε hh gc gy gn hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.elseIf c yes no) a ε (.node .E_ElseIf hh [gc, gy, gn]) = true
+    at hc
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.2.2.2.2.1, hc.2.2.2.2.2.2.2.1⟩
+
+theorem CheckOpen.reflectChecker_ifOnly : CheckOpen.reflectChecker.IfOnlySpec := by
+  intro q rows Δ C Γ Φ R p path c yes a ε r hh gc gy hr hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.ifOnly c yes) a ε (.node r hh [gc, gy]) = true at hc
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+    exact ⟨.base .unit, hc.2.2.1, hc.2.2.2.2.2.2.1, trivial, rfl, tyEqWith_reflectSlot _ _ _ hc.2.1⟩
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+    exact ⟨_, hc.2.2.1, hc.2.2.2.2.2.2.2.2.2.1, trivial, rfl, tyEqWith_reflectSlot _ _ _ hc.2.1⟩
+
+theorem CheckOpen.reflectChecker_seq : CheckOpen.reflectChecker.SeqSpec := by
+  intro q rows Δ C Γ Φ R p path e rest a ε r hh ge gr hr hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.seq e rest) a ε (.node r hh [ge, gr]) = true at hc
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkBlockAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+    exact ⟨_, _, hc.2.1, trivial, hc.2.2.2.1⟩
+  · rw [CheckOpen.checkBlockAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+    exact ⟨_, _, hc.2.1, trivial, hc.2.2.2.1⟩
+
+/-- 開いた経路の検査器は、分岐と値を捨てる文の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_branchSpec : CheckOpen.reflectChecker.BranchSpec where
+  elseIf_inv := CheckOpen.reflectChecker_elseIf
+  ifOnly_inv := CheckOpen.reflectChecker_ifOnly
+  seq_inv := CheckOpen.reflectChecker_seq
+
+/-! ## パターンの束縛の組 -/
+
+theorem CheckOpen.reflectChecker_patSpec : CheckOpen.reflectChecker.PatSpec := by
+  refine ⟨fun {q rows Δ C Γ Φ R p path n pat t e a ε h ge} hc => ?_,
+    fun {q rows Δ C Γ Φ R p path n pat t e rest a ε h ge gr} hc => ?_⟩
+  · change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.lastPat n pat t e) a ε (.node .B_LastPat h [ge]) = true
+      at hc
+    rw [CheckOpen.checkBlockAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases hδ : CheckPatterns.surfacePatTy q.formation q.D pat t with
+    | none => simp [hδ] at hc
+    | some δ =>
+      simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+      exact ⟨⟨δ, rfl⟩, hc.1, hc.2.2.2.2⟩
+  · change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.bindPat n pat t e rest) a ε
+      (.node .B_BindPat h [ge, gr]) = true at hc
+    rw [CheckOpen.checkBlockAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases hδ : CheckPatterns.surfacePatTy q.formation q.D pat t with
+    | none => simp [hδ] at hc
+    | some δ =>
+      simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+      exact ⟨δ, rfl, hc.2.2.2.1, hc.2.2.2.2.1⟩
+
+/-! ## 腕の組 -/
+
+theorem CheckOpen.reflectChecker_armsSpec : CheckOpen.reflectChecker.ArmsSpec where
+  peel := by
+    intro q rows Δ C Γ Φ R p path arms a b ε g hc
+    change CheckOpen.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε g = true at hc
+    rw [CheckOpen.checkArmsAt.eq_def] at hc
+    split at hc <;> first | rfl | (simp only [Check.Guide.reflectPeel]) | simp at hc
+  unknown := by
+    intro q rows Δ C Γ Φ R p path arms a b ε
+    show CheckOpen.checkArmsAt q rows Δ C Γ Φ R p path arms a b ε .unknown = false
+    rw [CheckOpen.checkArmsAt.eq_def]; simp
+  plain_inv := by
+    intro q rows Δ C Γ Φ R p path alts body rest a b ε h gb gr hc
+    change CheckOpen.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts none body rest) a b ε
+      (.node .Arms_plain h [gb, gr]) = true at hc
+    rw [CheckOpen.checkArmsAt.eq_def] at hc
+    cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) a with
+    | none => simp [hδ] at hc
+    | some δ =>
+      simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+      exact ⟨δ, rfl, ⟨_, hc.2.2.2.2.1⟩, ⟨_, hc.2.2.2.2.2⟩⟩
+  guarded_inv := by
+    intro q rows Δ C Γ Φ R p path alts guard body rest a b ε h gg gb gr hc
+    change CheckOpen.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts (some guard) body rest) a b ε
+      (.node .Arms_guarded h [gg, gb, gr]) = true at hc
+    rw [CheckOpen.checkArmsAt.eq_def] at hc
+    cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) a with
+    | none => simp [hδ] at hc
+    | some δ =>
+      simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+      exact ⟨δ, rfl, ⟨_, hc.2.2.2.2.2.1⟩, ⟨_, hc.2.2.2.2.2.2.1⟩, hc.2.2.2.2.2.2.2⟩
+  matchE_inv := by
+    intro q rows Δ C Γ Φ R p path b s arms a ε h gs ga hc
+    change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true
+      at hc
+    rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true, Check.allChecks] at hc
+    exact ⟨hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2.1⟩
+
 /-- 開いた経路の検査器は、規則ごとの分解の事実を満たす。 -/
 theorem CheckOpen.reflectChecker_spec : CheckOpen.reflectChecker.Spec where
   core := CheckOpen.reflectChecker_coreSpec
   control := CheckOpen.reflectChecker_controlSpec
   block := CheckOpen.reflectChecker_blockSpec
   ops := CheckOpen.reflectChecker_opSpec
+  call := CheckOpen.reflectChecker_callSpec
+  leaf := CheckOpen.reflectChecker_leafSpec
+  literal := CheckOpen.reflectChecker_literalSpec
+  short := CheckOpen.reflectChecker_shortSpec
+  branch := CheckOpen.reflectChecker_branchSpec
+  pat := CheckOpen.reflectChecker_patSpec
+  arms := CheckOpen.reflectChecker_armsSpec
 
 /-! ## 開いた経路の検査器の組についての言明
 
@@ -487,5 +1017,92 @@ theorem CheckOpen.reflectTyped_bind {S : List SortSlot} {B : ReflectBodyEnv} {Re
     (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
     (Block.bind k t e rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
   Block.ReflectTypedFor.bind CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_blockSpec ihe ihr
+
+theorem CheckOpen.reflectTyped_call {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (hargs : args.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.call f labels positions args).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.call CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_callSpec hargs
+
+theorem CheckOpen.reflectTyped_local {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} (i : Nat) :
+    (Expr.local i).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.local CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_leafSpec i
+
+theorem CheckOpen.reflectTyped_leaf {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (he : e.reflectLeaf = true) : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.leaf CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_constLeaf he
+
+theorem CheckOpen.reflectTyped_nullCon {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : ConName}
+    {ts : List Ty} : (Expr.nullCon c ts).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.nullCon CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_nullCon
+
+theorem CheckOpen.reflectTyped_and {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l r : Expr}
+    (ihl : l.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : r.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.and l r).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.and CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_leafSpec
+    CheckOpen.reflectChecker_shortSpec ihl ihr
+
+theorem CheckOpen.reflectTyped_or {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {l r : Expr}
+    (ihl : l.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : r.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.or l r).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.or CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_leafSpec
+    CheckOpen.reflectChecker_shortSpec ihl ihr
+
+theorem CheckOpen.reflectTyped_elseIf {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr}
+    {yes : Block} {no : Expr} (ihc : c.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihy : yes.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihn : no.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.elseIf c yes no).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.elseIf CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_branchSpec ihc ihy ihn
+
+theorem CheckOpen.reflectTyped_ifOnly {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr}
+    {yes : Block} (ihc : c.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihy : yes.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.ifOnly c yes).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.ifOnly CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_branchSpec ihc ihy
+
+theorem CheckOpen.reflectTyped_seq {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    {rest : Block} (ihe : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Block.seq e rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.ReflectTypedFor.seq CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_branchSpec ihe ihr
+
+theorem CheckOpen.reflectTyped_lastPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} (ih : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Block.lastPat k pat t e).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.ReflectTypedFor.lastPat CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_patSpec ih
+
+theorem CheckOpen.reflectTyped_bindPat {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {pat : Pattern} {t : Ty} {e : Expr} {rest : Block} (ihe : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Block.bindPat k pat t e rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.ReflectTypedFor.bindPat CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_patSpec ihe ihr
+
+theorem CheckOpen.reflectTyped_matchE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Ty} {s : Expr}
+    {arms : Arms} (ihs : s.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (iha : arms.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.matchE b s arms).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.matchE CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_armsSpec ihs iha
+
+theorem CheckOpen.reflectTyped_armsNil {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    Arms.nil.ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Arms.ReflectTypedFor.nil
+
+theorem CheckOpen.reflectTyped_armsPlain {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {body : Block} {rest : Arms}
+    (ihb : body.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Arms.cons alts none body rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Arms.ReflectTypedFor.cons_plain CheckOpen.reflectChecker_armsSpec ihb ihr
+
+theorem CheckOpen.reflectTyped_armsGuarded {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv}
+    {alts : List Alternative} {ge : Expr} {body : Block} {rest : Arms}
+    (ihg : ge.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihb : body.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Arms.cons alts (some ge) body rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Arms.ReflectTypedFor.cons_guarded CheckOpen.reflectChecker_armsSpec ihg ihb ihr
 
 end Benitoite.Release.Refinement.Surface
