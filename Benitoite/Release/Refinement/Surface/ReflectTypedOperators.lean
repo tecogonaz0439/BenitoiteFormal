@@ -92,6 +92,61 @@ theorem Check.operator_fixed_slot {q : Check.Input} {rows : List Bool} {C : Type
   rw [Ty.reflectSlot_shiftV, (Ty.reflectSlot_fixed_iff (h.ty 0)).mpr hr] at hle
   exact hle
 
+/-! ## 演算子の組
+
+本体の写しの言明が使う、符号の反転と二項演算の分解の事実を、検査器の組についての命題として置く。頭の探索と依存列の
+具体化を露出させず、演算子の表の組込み、被演算子の型、子の検査と、組込みの署名の結果の固定の sort から検査の型の位置への
+一方向の対応を返す。 -/
+
+namespace ReflectChecker
+
+/-- 符号の反転（`E_Neg`）: 演算子の表の組込みと被演算子の型、子の検査、組込みの署名の結果の（範囲の対象でない）固定の
+sort から検査の型の位置への一方向の対応。 -/
+def NegSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {t : Ty} {x : Expr} {a : Ty} {ε : Eff} {hh : Hints} {gx : Guide},
+    a.Support (· ∈ q.formation.atoms) → hh.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.neg t x) a ε (.node .E_Neg hh [gx]) = true →
+    ∃ b ts lt, q.opPrim .neg t = some (b, ts) ∧ hh.operatorTypes [t] = [lt] ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) x lt ε gx = true ∧
+      ∀ s : «Sort», (∀ k, s ≠ .target k) → (∀ psig : PrimSig, q.B.sig b = some psig → psig.ret.sort? = some s) →
+        SlotCompatible (.fixed s) a.reflectSlot
+
+/-- 二項演算（`E_Binary`）。 -/
+def BinarySpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {op : BinOp} {t : Ty} {l r : Expr} {a : Ty} {ε : Eff} {hh : Hints}
+    {gl gr : Guide},
+    a.Support (· ∈ q.formation.atoms) → hh.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path (.binary op t l r) a ε (.node .E_Binary hh [gl, gr]) = true →
+    ∃ b ts lt ut, q.opPrim (.binary op) t = some (b, ts) ∧ hh.operatorTypes [t, t] = [lt, ut] ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) l lt ε gl = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 1) r ut ε gr = true ∧
+      ∀ s : «Sort», (∀ k, s ≠ .target k) → (∀ psig : PrimSig, q.B.sig b = some psig → psig.ret.sort? = some s) →
+        SlotCompatible (.fixed s) a.reflectSlot
+
+/-- 演算子の組: 符号の反転と二項演算の分解の事実。 -/
+structure OpSpec (K : ReflectChecker) : Prop where
+  neg_inv : K.NegSpec
+  binary_inv : K.BinarySpec
+
+end ReflectChecker
+
+theorem Check.reflectChecker_neg : Check.reflectChecker.NegSpec := by
+  intro q rows Δ C Γ Φ R p path t x a ε hh gx ha hhs hc
+  obtain ⟨b, ts, sg, ds, lt, hop, hhd, hl, hx, hv, hsub⟩ := Check.checkExprAt_neg (p := p) hc
+  exact ⟨b, ts, lt, hop, hl, hx, fun s hs hsig => Check.operator_fixed_slot ha hhs hs hsig hhd hv hsub⟩
+
+theorem Check.reflectChecker_binary : Check.reflectChecker.BinarySpec := by
+  intro q rows Δ C Γ Φ R p path op t l r a ε hh gl gr ha hhs hc
+  obtain ⟨b, ts, sg, ds, lt, ut, hop, hhd, hlu, hl, hr, hv, hsub⟩ := Check.checkExprAt_binary (p := p) hc
+  exact ⟨b, ts, lt, ut, hop, hlu, hl, hr, fun s hs hsig => Check.operator_fixed_slot ha hhs hs hsig hhd hv hsub⟩
+
+/-- 閉じた経路の検査器は、演算子の組の事実を満たす。 -/
+theorem Check.reflectChecker_opSpec : Check.reflectChecker.OpSpec where
+  neg_inv := Check.reflectChecker_neg
+  binary_inv := Check.reflectChecker_binary
+
 /-- 二項演算が断片の判定を通れば、演算子と被演算子の型は写しの扱う組で、写しの結果の sort は比較なら真偽値、算術なら整数。 -/
 theorem reflectOpResultSlot_binary_of_reflectOk {R : ReflectEnv} {tail : Bool} {op : BinOp} {t : Ty} {l r : Expr}
     (h : (Expr.binary op t l r).reflectOk R tail = true) :
@@ -306,10 +361,11 @@ theorem Expr.reflectReadsPeeled_binary (B : ReflectBodyEnv) (op : BinOp) (t : Ty
 
 /-- 符号の反転: 子の言明を、`E_Neg` の節点の案内が与える被演算子の型で当てる。結果の場合は整数の値であり、検査の型の
 位置は、演算子の表が選んだ組込みの署名の結果の整数の sort（`ReflectInputsAgree` の欄 `ops`）から得る。 -/
-theorem Expr.ReflectTyped.neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
-    (ih : x.ReflectTyped S B Renv) : (Expr.neg t x).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.neg {K : ReflectChecker} (hK : K.CoreSpec) (hO : K.OpSpec) {S : List SortSlot}
+    {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
+    (ih : x.ReflectTypedFor K S B Renv) : (Expr.neg t x).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_neg B t x) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_neg B t x) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Expr.reflectCases?_neg_atSlot ho
   have hok' : t.reflectInteger = true ∧ x.reflectOk Renv false = true := by
@@ -320,8 +376,8 @@ theorem Expr.ReflectTyped.neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨rr, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
@@ -332,11 +388,11 @@ theorem Expr.ReflectTyped.neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
         have h0 := hsup.guide
         simp only [Check.Guide.Support, Check.GuidesSupport] at h0
         exact ⟨h0.1, h0.2.1⟩
-      obtain ⟨b, ts, sg, ds, lt, hop, hhd, hlt, hcx, hv, hsub⟩ := Check.checkExprAt_neg hc
+      obtain ⟨b, ts, lt, hop, hlt, hcx, hres'⟩ := hO.neg_inv hsup.ty hs.1 hc
       have hopslot : reflectOpResultSlot .neg t = some (.fixed .integer) := by
         simp [reflectOpResultSlot, hok'.1]
-      have hres := Check.operator_fixed_slot (s := .integer) hsup.ty hs.1 (fun _ h => by cases h)
-        (fun psig hps => (Ty.reflectSlot_fixed_iff _).mp ((hD.ops .neg t _ b ts hopslot hop).2 psig hps)) hhd hv hsub
+      have hres := hres' .integer (fun _ h => by cases h)
+        (fun psig hps => (Ty.reflectSlot_fixed_iff _).mp ((hD.ops .neg t _ b ts hopslot hop).2 psig hps))
       have hlts : lt.Support (· ∈ q.formation.atoms) := by
         have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t] from ⟨hes.1, trivial⟩)
         rw [hlt] at h1
@@ -348,14 +404,19 @@ theorem Expr.ReflectTyped.neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
       rw [hslot c hc', ErasedTy.reflectSlot_erase]
       exact hres
 
+theorem Expr.ReflectTyped.neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
+    (ih : x.ReflectTyped S B Renv) : (Expr.neg t x).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.neg Check.reflectChecker_coreSpec Check.reflectChecker_opSpec ih
+
 /-- 二項演算: 二つの子の言明を、`E_Binary` の節点の案内が与える被演算子の型で当てる。結果の場合は比較なら真偽値、算術
 なら整数の値であり、検査の型の位置は、演算子の表が選んだ組込みの署名の結果の sort（`ReflectInputsAgree` の欄 `ops`）
 から得る。 -/
-theorem Expr.ReflectTyped.binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {op : BinOp} {t : Ty}
-    {l r : Expr} (ihl : l.ReflectTyped S B Renv) (ihr : r.ReflectTyped S B Renv) :
-    (Expr.binary op t l r).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.binary {K : ReflectChecker} (hK : K.CoreSpec) (hO : K.OpSpec) {S : List SortSlot}
+    {B : ReflectBodyEnv} {Renv : ReflectEnv} {op : BinOp} {t : Ty}
+    {l r : Expr} (ihl : l.ReflectTypedFor K S B Renv) (ihr : r.ReflectTypedFor K S B Renv) :
+    (Expr.binary op t l r).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_binary B op t l r) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_binary B op t l r) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Expr.reflectCases?_binary_atSlot ho
   have hopslot := reflectOpResultSlot_binary_of_reflectOk hok
@@ -368,8 +429,8 @@ theorem Expr.ReflectTyped.binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨rr, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
@@ -380,9 +441,9 @@ theorem Expr.ReflectTyped.binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
         have h0 := hsup.guide
         simp only [Check.Guide.Support, Check.GuidesSupport] at h0
         exact ⟨h0.1, h0.2.1, h0.2.2.1⟩
-      obtain ⟨b, ts, sg, ds, lt, ut, hop, hhd, hlu, hcl, hcr, hv, hsub⟩ := Check.checkExprAt_binary hc
-      have hres := Check.operator_fixed_slot hsup.ty hs.1 (fun _ h => by split at h <;> cases h)
-        (fun psig hps => (Ty.reflectSlot_fixed_iff _).mp ((hD.ops _ t _ b ts hopslot hop).2 psig hps)) hhd hv hsub
+      obtain ⟨b, ts, lt, ut, hop, hlu, hcl, hcr, hres'⟩ := hO.binary_inv hsup.ty hs.1 hc
+      have hres := hres' _ (fun _ h => by split at h <;> cases h)
+        (fun psig hps => (Ty.reflectSlot_fixed_iff _).mp ((hD.ops _ t _ b ts hopslot hop).2 psig hps))
       have hlus : lt.Support (· ∈ q.formation.atoms) ∧ ut.Support (· ∈ q.formation.atoms) := by
         have h1 := hs.1.operatorTypes
           (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨hes.1, hes.1, trivial⟩)
@@ -397,5 +458,10 @@ theorem Expr.ReflectTyped.binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
       intro c hc'
       rw [hslot c hc', ErasedTy.reflectSlot_erase]
       exact hres
+
+theorem Expr.ReflectTyped.binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {op : BinOp} {t : Ty}
+    {l r : Expr} (ihl : l.ReflectTyped S B Renv) (ihr : r.ReflectTyped S B Renv) :
+    (Expr.binary op t l r).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.binary Check.reflectChecker_coreSpec Check.reflectChecker_opSpec ihl ihr
 
 end Benitoite.Release.Refinement.Surface

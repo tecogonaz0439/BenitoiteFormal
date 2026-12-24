@@ -9,11 +9,11 @@ import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 - 宣言の表と形成の入力: `Program.reflectFunInput_open_decls`・`Program.reflectFunInput_open_formation`。
 - 写しが扱う組込みの署名の結果の sort: `ReflectPrimInputsAgree.reflectFunInput_open`。演算子の組込みの結果の sort:
   `ReflectOpInputsAgree.reflectFunInput_open`。
-- 本体の写しの環境との対応: 写しの環境の形成の入力を、範囲の kind の列を定義の範囲の引数に替えた入力にすれば成り立つ
-  （`ReflectInputsAgree.of_program_reflectFunInput_open`）。逆に、対応が成り立てば、写しの環境の形成の入力の範囲の kind
-  の列は定義の範囲の引数である（`ReflectInputsAgree.open_rangeKinds`）。実入口の定義の表（`Program.reflectDefs`）は、
-  全ての関数の写しの環境に型付けの入力の形成の入力を使うので、その範囲の kind の列が定義の範囲の引数と異なれば、
-  対応は成り立たない（`ReflectInputsAgree.not_open_of_rangeKinds_ne`）。 -/
+- 本体の写しの環境との対応: 実入口の写しの環境（型付けの入力の形成の入力で作る `Program.reflectBodyEnv q.formation`）
+  について成り立つ（`ReflectInputsAgree.of_program_reflectFunInput_open`）。パターンの宣言の対応は形成の入力の原子の一覧と
+  data の構成子の一覧の一致だけを求め、開いた経路の入力は範囲の kind の列だけを替えるので、写しの環境の形成の入力の範囲の
+  kind の列が定義の範囲の引数と異なっても（実入口の型付けの入力では空の列）、対応は成り立つ
+  （`ReflectInputsAgree.of_program_reflectFunInput_open_rangeKinds`）。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 
@@ -51,7 +51,7 @@ theorem ReflectOpInputsAgree.reflectFunInput_open {q : Check.Input} {p : Program
   ReflectOpInputsAgree.reflectFunInput (p := p) (f := f) (d := d) h
 
 /-- 開いた経路の本体の再検査の入力と写しの環境の対応: `ReflectInputsAgree.of_program` の前提を型付けの入力 `q` について
-満たせば、写しの環境の形成の入力を、範囲の kind の列を定義の範囲の引数に替えた入力にした環境について、対応が成り立つ。 -/
+満たせば、実入口の写しの環境（型付けの入力の形成の入力で作る環境）について、対応が成り立つ。 -/
 theorem ReflectInputsAgree.of_program_reflectFunInput_open {q : Check.Input} {p : Program} {U : ReflectUniverse}
     {f : FunName} {d : Def}
     (hcons : q.D.cons = p.cons)
@@ -62,28 +62,41 @@ theorem ReflectInputsAgree.of_program_reflectFunInput_open {q : Check.Input} {p 
     (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
       ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp) :
     ReflectInputsAgree (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d)
-      (Program.reflectBodyEnv { q.formation with rangeKinds := d.rangeParams } p U f) (p.reflectTermEnv d)
+      (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d)
       (ReflectEnv.ofProgramWithWidening p) := by
   obtain ⟨hfuns, hcons'⟩ := Program.reflectFunInput_open_decls q p f d
   have h := ReflectInputsAgree.of_program (q := CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d)
     (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
     (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput_open hprim)
     (ReflectOpInputsAgree.reflectFunInput_open hops) hkinds
-  rwa [Program.reflectFunInput_open_formation] at h
+  have hf := Program.reflectFunInput_open_formation q p f d
+  have hatoms : (Program.reflectBodyEnv q.formation p U f).formation.atoms =
+      (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d).formation.atoms := by
+    rw [hf]; rfl
+  have hctors : (Program.reflectBodyEnv q.formation p U f).formation.ctors =
+      (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d).formation.ctors := by
+    rw [hf]; rfl
+  exact ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, hatoms, hctors, h.patterns.fields⟩,
+    h.testers, h.accessors, h.widenings, h.prims, h.ops, h.noTopApp⟩
 
-/-- 開いた経路の入力と写しの環境が対応すれば、写しの環境の形成の入力の範囲の kind の列は、定義の範囲の引数である。 -/
-theorem ReflectInputsAgree.open_rangeKinds {q : Check.Input} {d : Def} {B : ReflectBodyEnv} {E : ReflectTermEnv}
-    {Renv : ReflectEnv} (h : ReflectInputsAgree (CheckOpenDeclarations.definitionInput q d) B E Renv) :
-    B.formation.rangeKinds = d.rangeParams := by
-  rw [h.patterns.formation]
-  rfl
-
-/-- 写しの環境の形成の入力が、型付けの入力の形成の入力で、その範囲の kind の列が定義の範囲の引数と異なれば（範囲の引数を
-持つ関数を、範囲の kind の列が空の入力の実入口で写すとき）、開いた経路の入力と写しの環境は対応しない。 -/
-theorem ReflectInputsAgree.not_open_of_rangeKinds_ne {q q' : Check.Input} {p : Program} {U : ReflectUniverse}
-    {f : FunName} {d : Def} {E : ReflectTermEnv} {Renv : ReflectEnv}
+/-- 写しの環境の形成の入力の範囲の kind の列が定義の範囲の引数と異なっても（範囲の引数を持つ関数を、範囲の kind の列が
+空の入力の実入口で写すとき）、開いた経路の入力と写しの環境は対応する。 -/
+theorem ReflectInputsAgree.of_program_reflectFunInput_open_rangeKinds {q : Check.Input} {p : Program}
+    {U : ReflectUniverse} {f : FunName} {d : Def}
+    (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
     (hne : q.formation.rangeKinds ≠ d.rangeParams) :
-    ¬ ReflectInputsAgree (CheckOpenDeclarations.definitionInput q' d) (Program.reflectBodyEnv q.formation p U f) E Renv :=
-  fun h => hne (ReflectInputsAgree.open_rangeKinds h)
+    (Program.reflectBodyEnv q.formation p U f).formation.rangeKinds ≠
+        (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d).formation.rangeKinds ∧
+      ReflectInputsAgree (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d)
+        (Program.reflectBodyEnv q.formation p U f) (p.reflectTermEnv d) (ReflectEnv.ofProgramWithWidening p) := by
+  refine ⟨?_, ReflectInputsAgree.of_program_reflectFunInput_open hcons hlook hwiden hprim hops hkinds⟩
+  rw [Program.reflectFunInput_open_formation]
+  exact hne
 
 end Benitoite.Release.Refinement.Surface

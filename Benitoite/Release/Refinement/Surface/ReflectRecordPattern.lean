@@ -385,7 +385,7 @@ theorem Pattern.reflect_con_field {q : Check.Input} {B : ReflectBodyEnv} {c : Co
   have hcdc : q.D.cons c = some cd := hcd
   obtain ⟨_, hts⟩ := reflect_parent_args hcore hstrip
   subst hts
-  rw [hD.fields c cd hcdc, hD.formation] at hF
+  rw [hD.fields c cd hcdc, hD.substTy] at hF
   rw [List.getElem?_map] at hT hF
   cases hA : cd.args[i]? with
   | none => rw [hA] at hT; cases hT

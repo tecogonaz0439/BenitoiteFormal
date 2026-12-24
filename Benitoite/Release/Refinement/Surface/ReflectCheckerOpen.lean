@@ -326,17 +326,166 @@ theorem CheckOpen.reflectChecker_last : CheckOpen.reflectChecker.LastSpec := by
   simp only [Bool.and_eq_true] at hc
   exact hc.2
 
-/-- 開いた経路の検査器は、規則ごとの分解の事実を満たす。 -/
-theorem CheckOpen.reflectChecker_spec : CheckOpen.reflectChecker.Spec where
+/-- 開いた経路の検査器は、核の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_coreSpec : CheckOpen.reflectChecker.CoreSpec where
   expr_sub := CheckOpen.reflectChecker_sub
   expr_refine := CheckOpen.reflectChecker_refine
   block_sub := CheckOpen.reflectChecker_blockSub
-  neg_inv := CheckOpen.reflectChecker_neg
-  binary_inv := CheckOpen.reflectChecker_binary
   unknown := CheckOpen.reflectChecker_unknown
   layer_mismatch := CheckOpen.reflectChecker_layerMismatch
   paren_inv := CheckOpen.reflectChecker_paren
   blockE_inv := CheckOpen.reflectChecker_blockE
   last_inv := CheckOpen.reflectChecker_last
+
+/-- 開いた経路の検査器は、演算子の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_opSpec : CheckOpen.reflectChecker.OpSpec where
+  neg_inv := CheckOpen.reflectChecker_neg
+  binary_inv := CheckOpen.reflectChecker_binary
+
+theorem CheckOpen.reflectChecker_return : CheckOpen.reflectChecker.ReturnSpec := by
+  intro q rows Δ C Γ Φ R path t x a ε rule hh ge hr hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R .tail path (.returnE t x) a ε (.node rule hh [ge]) = true at hc
+  rcases hr with rfl | rfl
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases R with
+    | none => simp at hc
+    | some r =>
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨r, rfl, hc.1, hc.2⟩
+  · rw [CheckOpen.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases R with
+    | none => simp at hc
+    | some r => simp at hc
+
+theorem CheckOpen.reflectChecker_const : CheckOpen.reflectChecker.ConstSpec := by
+  intro q rows Δ C Γ Φ R p path t body a ε hh gb hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.constE t body) a ε (.node .E_Const hh [gb]) = true at hc
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.resultEq] at hc
+  obtain ⟨_, ⟨hta, _⟩, hcb⟩ := hc
+  exact ⟨hta, hcb⟩
+
+theorem CheckOpen.reflectChecker_not : CheckOpen.reflectChecker.NotSpec := by
+  intro q rows Δ C Γ Φ R p path x a ε hh ge hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.not x) a ε (.node .E_Not hh [ge]) = true at hc
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem CheckOpen.reflectChecker_ite : CheckOpen.reflectChecker.IteSpec := by
+  intro q rows Δ C Γ Φ R p path c yes no a ε hh gc gy gn hc
+  change CheckOpen.checkExprAt q rows Δ C Γ Φ R p path (.ite c yes no) a ε (.node .E_If hh [gc, gy, gn]) = true at hc
+  rw [CheckOpen.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.2.2.2.2.1, hc.2.2.2.2.2.2.2.1⟩
+
+/-- 開いた経路の検査器は、制御の組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_controlSpec : CheckOpen.reflectChecker.ControlSpec where
+  return_inv := CheckOpen.reflectChecker_return
+  const_inv := CheckOpen.reflectChecker_const
+  not_inv := CheckOpen.reflectChecker_not
+  ite_inv := CheckOpen.reflectChecker_ite
+
+theorem CheckOpen.reflectChecker_empty : CheckOpen.reflectChecker.EmptySpec := by
+  intro q rows Δ C Γ Φ R p path a ε hh hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path .empty a ε (.node .B_Empty hh []) = true at hc
+  rw [CheckOpen.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.resultEq] at hc
+  exact hc.2.1
+
+theorem CheckOpen.reflectChecker_bind : CheckOpen.reflectChecker.BindSpec := by
+  intro q rows Δ C Γ Φ R p path n t e rest a ε hh ge gr hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.bind n t e rest) a ε (.node .B_Bind hh [ge, gr]) = true at hc
+  rw [CheckOpen.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem CheckOpen.reflectChecker_discard : CheckOpen.reflectChecker.DiscardSpec := by
+  intro q rows Δ C Γ Φ R p path e rest a ε hh ge gr hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.discard e rest) a ε (.node .B_Discard hh [ge, gr]) = true at hc
+  rw [CheckOpen.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem CheckOpen.reflectChecker_lastBind : CheckOpen.reflectChecker.LastBindSpec := by
+  intro q rows Δ C Γ Φ R p path n t e a ε hh ge hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.lastBind n t e) a ε (.node .B_LastBind hh [ge]) = true at hc
+  rw [CheckOpen.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact ⟨hc.2.1, hc.2.2⟩
+
+theorem CheckOpen.reflectChecker_lastDiscard : CheckOpen.reflectChecker.LastDiscardSpec := by
+  intro q rows Δ C Γ Φ R p path e a ε hh ge hc
+  change CheckOpen.checkBlockAt q rows Δ C Γ Φ R p path (.lastDiscard e) a ε (.node .B_LastDiscard hh [ge]) = true at hc
+  rw [CheckOpen.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact ⟨hc.2.1, hc.2.2⟩
+
+/-- 開いた経路の検査器は、ブロックの組の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_blockSpec : CheckOpen.reflectChecker.BlockSpec where
+  empty_inv := CheckOpen.reflectChecker_empty
+  bind_inv := CheckOpen.reflectChecker_bind
+  discard_inv := CheckOpen.reflectChecker_discard
+  lastBind_inv := CheckOpen.reflectChecker_lastBind
+  lastDiscard_inv := CheckOpen.reflectChecker_lastDiscard
+
+/-- 開いた経路の検査器は、規則ごとの分解の事実を満たす。 -/
+theorem CheckOpen.reflectChecker_spec : CheckOpen.reflectChecker.Spec where
+  core := CheckOpen.reflectChecker_coreSpec
+  control := CheckOpen.reflectChecker_controlSpec
+  block := CheckOpen.reflectChecker_blockSpec
+  ops := CheckOpen.reflectChecker_opSpec
+
+/-! ## 開いた経路の検査器の組についての言明
+
+検査器の組について示した言明（`Expr.ReflectTypedFor.paren` など）を、開いた経路の検査器の組に当てた形。 -/
+
+theorem CheckOpen.reflectTyped_paren {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
+    (ih : x.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.paren x).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.paren CheckOpen.reflectChecker_coreSpec ih
+
+theorem CheckOpen.reflectTyped_block {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
+    (ih : b.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.block b).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.block CheckOpen.reflectChecker_coreSpec ih
+
+theorem CheckOpen.reflectTyped_last {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Block.last e).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.ReflectTypedFor.last CheckOpen.reflectChecker_coreSpec ih
+
+theorem CheckOpen.reflectTyped_neg {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
+    (ih : x.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.neg t x).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.neg CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_opSpec ih
+
+theorem CheckOpen.reflectTyped_binary {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {op : BinOp}
+    {t : Ty} {l r : Expr} (ihl : l.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : r.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.binary op t l r).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.binary CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_opSpec ihl ihr
+
+theorem CheckOpen.reflectTyped_returnE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty}
+    {x : Expr} (ih : x.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.returnE t x).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.returnE CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_controlSpec ih
+
+theorem CheckOpen.reflectTyped_ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr}
+    {yes no : Block} (ihc : c.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihy : yes.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihn : no.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Expr.ite c yes no).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Expr.ReflectTypedFor.ite CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_controlSpec ihc ihy ihn
+
+theorem CheckOpen.reflectTyped_bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {t : Ty} {e : Expr} {rest : Block} (ihe : e.ReflectTypedFor CheckOpen.reflectChecker S B Renv)
+    (ihr : rest.ReflectTypedFor CheckOpen.reflectChecker S B Renv) :
+    (Block.bind k t e rest).ReflectTypedFor CheckOpen.reflectChecker S B Renv :=
+  Block.ReflectTypedFor.bind CheckOpen.reflectChecker_coreSpec CheckOpen.reflectChecker_blockSpec ihe ihr
 
 end Benitoite.Release.Refinement.Surface

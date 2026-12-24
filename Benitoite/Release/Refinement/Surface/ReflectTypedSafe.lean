@@ -210,6 +210,371 @@ theorem Check.checkBlockAt_sub_compatible {q : Check.Input} {rows : List Bool} {
   simp only [Check.allChecks, Bool.and_eq_true] at hc
   exact ⟨hc.1, (Check.subtype_sound (hh.ty 0) ha hh hc.2.1).reflectSlot_compatible⟩
 
+/-! ## 本体の写しの言明が読む検査器の組と、核の分解の事実
+
+本体の写しの言明（`Expr.ReflectTypedAtFor` など）は、検査器の成功から、規則ごとに子の検査の成功と型の位置の対応を
+取り出して使う。範囲の引数を持つ関数や本体に範囲の節を持つ関数は、開いた経路の検査器（`CheckOpen.checkExprAt` など）で
+型付けされる。二つの検査器で同じ言明を示せるよう、言明が使う事実を、検査器の組 `ReflectChecker` についての規則ごとの
+命題に切り出す。命題は機能ごとの小さな組に束ね、各証明は自分が使う組だけを受け取る。ここでは核の組（`CoreSpec`。案内の
+無い場合、包摂の層（`E_Sub`・`B_Sub`）と篩の導入の層（`E_Refine`）と層の規則の取り違え、括弧（`E_Paren`）、式のブロック
+（`E_Block`）、ブロックの最後の式（`B_Last`））を置き、閉じた経路の検査器（`Check.reflectChecker`）について示す。演算子の
+組は `ReflectTypedOperators.lean`、開いた経路の検査器は `ReflectCheckerOpen.lean`。 -/
+
+/-- 本体の写しの言明が読む検査器の組（式・ブロック・腕・式の列）。 -/
+structure ReflectChecker where
+  checkExprAt : Check.Input → List Bool → BuilderCtx → TypeCtx → Ctx → List Pred → Option Ty → Position →
+    List Nat → Expr → Ty → Eff → Guide → Bool
+  checkBlockAt : Check.Input → List Bool → BuilderCtx → TypeCtx → Ctx → List Pred → Option Ty → Position →
+    List Nat → Block → Ty → Eff → Guide → Bool
+  checkArmsAt : Check.Input → List Bool → BuilderCtx → TypeCtx → Ctx → List Pred → Option Ty → Position →
+    List Nat → Arms → Ty → Ty → Eff → Guide → Bool
+  checkTypesAt : Check.Input → List Bool → BuilderCtx → TypeCtx → Ctx → List Pred → Option Ty →
+    List Nat → Exprs → List Ty → Eff → Guide → Bool
+
+/-- 閉じた経路の検査器の組。 -/
+def Check.reflectChecker : ReflectChecker where
+  checkExprAt := Check.checkExprAt
+  checkBlockAt := Check.checkBlockAt
+  checkArmsAt := Check.checkArmsAt
+  checkTypesAt := Check.checkTypesAt
+
+namespace ReflectChecker
+
+/-- 包摂の層（`E_Sub`）: 子は案内の型と効果で検査され、子の型の位置は検査の型の位置へ一方向に対応する。 -/
+def SubSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    a.Support (· ∈ q.formation.atoms) → h.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path e a ε (.node .E_Sub h [g']) = true →
+    K.checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) (h.eff 0) g' = true ∧
+      SlotCompatible (h.ty 0).reflectSlot a.reflectSlot
+
+/-- 篩の導入の層（`E_Refine`）: 子は基の型で検査され、基の型の位置は検査の型の位置に等しい。 -/
+def RefineSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    a.Support (· ∈ q.formation.atoms) → h.Support q.formation.atoms →
+    K.checkExprAt q rows Δ C Γ Φ R p path e a ε (.node .E_Refine h [g']) = true →
+    K.checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε g' = true ∧ (h.ty 0).reflectSlot = a.reflectSlot
+
+/-- ブロックの包摂の層（`B_Sub`）。 -/
+def BlockSubSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Block} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    a.Support (· ∈ q.formation.atoms) → h.Support q.formation.atoms →
+    K.checkBlockAt q rows Δ C Γ Φ R p path b a ε (.node .B_Sub h [g']) = true →
+    K.checkBlockAt q rows Δ C Γ Φ R p path b (h.ty 0) (h.eff 0) g' = true ∧
+      SlotCompatible (h.ty 0).reflectSlot a.reflectSlot
+
+/-- 案内が無い（`.unknown`）とき、式とブロックの検査は通らない。 -/
+def UnknownSpec (K : ReflectChecker) : Prop :=
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff},
+    K.checkExprAt q rows Δ C Γ Φ R p path e a ε .unknown = false) ∧
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Block} {a : Ty} {ε : Eff},
+    K.checkBlockAt q rows Δ C Γ Φ R p path b a ε .unknown = false)
+
+/-- 層の規則の取り違え: 式の検査は `B_Sub` の層で、ブロックの検査は `E_Sub`・`E_Refine` の層で通らない。 -/
+def LayerMismatchSpec (K : ReflectChecker) : Prop :=
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path e a ε (.node .B_Sub h [g']) = false) ∧
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Block} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path b a ε (.node .E_Sub h [g']) = false) ∧
+  (∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Block} {a : Ty} {ε : Eff} {h : Hints} {g' : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path b a ε (.node .E_Refine h [g']) = false)
+
+/-- 括弧（`E_Paren`）: 子は同じ位置・型・効果で検査される。 -/
+def ParenSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {x : Expr} {a : Ty} {ε : Eff} {h : Hints} {ge : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.paren x) a ε (.node .E_Paren h [ge]) = true →
+    K.checkExprAt q rows Δ C Γ Φ R p (child path 0) x a ε ge = true
+
+/-- 式のブロック（`E_Block`）: 子のブロックは同じ位置・型・効果で検査される。 -/
+def BlockExprSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : Block} {a : Ty} {ε : Eff} {h : Hints} {gb : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.block b) a ε (.node .E_Block h [gb]) = true →
+    K.checkBlockAt q rows Δ C Γ Φ R p (child path 0) b a ε gb = true
+
+/-- ブロックの最後の式（`B_Last`）: 子の式は同じ位置・型・効果で検査される。 -/
+def LastSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff} {h : Hints} {ge : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.last e) a ε (.node .B_Last h [ge]) = true →
+    K.checkExprAt q rows Δ C Γ Φ R p (child path 0) e a ε ge = true
+
+/-- 核の組: 案内の層と、括弧・式のブロック・ブロックの最後の式の分解の事実。 -/
+structure CoreSpec (K : ReflectChecker) : Prop where
+  expr_sub : K.SubSpec
+  expr_refine : K.RefineSpec
+  block_sub : K.BlockSubSpec
+  unknown : K.UnknownSpec
+  layer_mismatch : K.LayerMismatchSpec
+  paren_inv : K.ParenSpec
+  blockE_inv : K.BlockExprSpec
+  last_inv : K.LastSpec
+
+end ReflectChecker
+
+theorem Check.reflectChecker_sub : Check.reflectChecker.SubSpec :=
+  fun ha hh hc => Check.checkExprAt_sub_compatible ha hh hc
+
+theorem Check.reflectChecker_refine : Check.reflectChecker.RefineSpec :=
+  fun ha hh hc => Check.checkExprAt_refine_slot ha hh hc
+
+theorem Check.reflectChecker_blockSub : Check.reflectChecker.BlockSubSpec :=
+  fun ha hh hc => Check.checkBlockAt_sub_compatible ha hh hc
+
+theorem Check.reflectChecker_unknown : Check.reflectChecker.UnknownSpec := by
+  refine ⟨fun {q rows Δ C Γ Φ R p path e a ε} => ?_, fun {q rows Δ C Γ Φ R p path b a ε} => ?_⟩
+  · show Check.checkExprAt q rows Δ C Γ Φ R p path e a ε .unknown = false
+    rw [Check.checkExprAt.eq_def]; simp
+  · show Check.checkBlockAt q rows Δ C Γ Φ R p path b a ε .unknown = false
+    rw [Check.checkBlockAt.eq_def]; simp
+
+theorem Check.reflectChecker_layerMismatch : Check.reflectChecker.LayerMismatchSpec := by
+  refine ⟨fun {q rows Δ C Γ Φ R p path e a ε h g'} => ?_, fun {q rows Δ C Γ Φ R p path b a ε h g'} => ?_,
+    fun {q rows Δ C Γ Φ R p path b a ε h g'} => ?_⟩
+  · show Check.checkExprAt q rows Δ C Γ Φ R p path e a ε (.node .B_Sub h [g']) = false
+    rw [Check.checkExprAt.eq_def]; simp
+  · show Check.checkBlockAt q rows Δ C Γ Φ R p path b a ε (.node .E_Sub h [g']) = false
+    rw [Check.checkBlockAt.eq_def]; simp
+  · show Check.checkBlockAt q rows Δ C Γ Φ R p path b a ε (.node .E_Refine h [g']) = false
+    rw [Check.checkBlockAt.eq_def]; simp
+
+theorem Check.reflectChecker_paren : Check.reflectChecker.ParenSpec := by
+  intro q rows Δ C Γ Φ R p path x a ε h ge hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.paren x) a ε (.node .E_Paren h [ge]) = true at hc
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact hc.2
+
+theorem Check.reflectChecker_blockE : Check.reflectChecker.BlockExprSpec := by
+  intro q rows Δ C Γ Φ R p path b a ε h gb hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.block b) a ε (.node .E_Block h [gb]) = true at hc
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact hc.2
+
+theorem Check.reflectChecker_last : Check.reflectChecker.LastSpec := by
+  intro q rows Δ C Γ Φ R p path e a ε h ge hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path (.last e) a ε (.node .B_Last h [ge]) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact hc.2
+
+/-- 閉じた経路の検査器は、核の組の事実を満たす。 -/
+theorem Check.reflectChecker_coreSpec : Check.reflectChecker.CoreSpec where
+  expr_sub := Check.reflectChecker_sub
+  expr_refine := Check.reflectChecker_refine
+  block_sub := Check.reflectChecker_blockSub
+  unknown := Check.reflectChecker_unknown
+  layer_mismatch := Check.reflectChecker_layerMismatch
+  paren_inv := Check.reflectChecker_paren
+  blockE_inv := Check.reflectChecker_blockE
+  last_inv := Check.reflectChecker_last
+
+/-! ### 制御の組とブロックの組
+
+制御の組（`ControlSpec`）は末尾の `return`（`E_ReturnTail`。`.tail` の位置で `E_ReturnOther` は通らない）、定数の式
+（`E_Const`）、否定（`E_Not`）、条件分岐（`E_If`）の分解の事実、ブロックの組（`BlockSpec`）は空のブロック（`B_Empty`）、
+束縛（`B_Bind`）、値を捨てる文（`B_Discard`）、束縛と値を捨てる最後の文（`B_LastBind`・`B_LastDiscard`）の分解の事実で
+ある。どれも子の検査の成功と、検査の型との比較（`rawTyEq`）の成功を返す。 -/
+
+namespace ReflectChecker
+
+/-- 末尾の `return`: `.tail` の位置で `E_ReturnTail`・`E_ReturnOther` の節点の検査が通れば、関数の結果の型 `r` があり、
+`r` は検査の型と比べて等しく、子は `r` で末尾の位置で検査される。 -/
+def ReturnSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {path : List Nat} {t : Ty} {x : Expr} {a : Ty} {ε : Eff} {rule : Rule} {hh : Hints} {ge : Guide},
+    (rule = .E_ReturnTail ∨ rule = .E_ReturnOther) →
+    K.checkExprAt q rows Δ C Γ Φ R .tail path (.returnE t x) a ε (.node rule hh [ge]) = true →
+    ∃ r, R = some r ∧ CheckCompare.rawTyEq q.formation.atoms r a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ (some r) .tail (child path 0) x r ε ge = true
+
+/-- 定数の式（`E_Const`）: 注釈の型は検査の型と比べて等しく、本体は局所を全て隠した文脈と証明の上限を替えた入力で
+注釈の型で検査される。 -/
+def ConstSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {t : Ty} {body : Expr} {a : Ty} {ε : Eff} {hh : Hints} {gb : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.constE t body) a ε (.node .E_Const hh [gb]) = true →
+    CheckCompare.rawTyEq q.formation.atoms t a = true ∧
+      K.checkExprAt (q.forConstant path) rows [] C (Γ.map fun _ => none) [] R .other (child path 0) body t Eff.empty gb
+        = true
+
+/-- 否定（`E_Not`）: 検査の型は真偽値と比べて等しく、子は案内の型で検査される。 -/
+def NotSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {x : Expr} {a : Ty} {ε : Eff} {hh : Hints} {ge : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.not x) a ε (.node .E_Not hh [ge]) = true →
+    CheckCompare.rawTyEq q.formation.atoms (.base .boolean) a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) x (hh.ty 0) ε ge = true
+
+/-- 条件分岐（`E_If`）: 条件は案内の型で、二つの枝は案内の事実（`h.factsAt 0`・`h.factsAt 1`）を足した文脈で、検査の
+型と効果で検査される。 -/
+def IteSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : Expr} {yes no : Block} {a : Ty} {ε : Eff} {hh : Hints} {gc gy gn : Guide},
+    K.checkExprAt q rows Δ C Γ Φ R p path (.ite c yes no) a ε (.node .E_If hh [gc, gy, gn]) = true →
+    K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) c (hh.ty 0) ε gc = true ∧
+      K.checkBlockAt q rows Δ C Γ (hh.factsAt 0) R p (child path 1) yes a ε gy = true ∧
+      K.checkBlockAt q rows Δ C Γ (hh.factsAt 1) R p (child path 2) no a ε gn = true
+
+/-- 制御の組。 -/
+structure ControlSpec (K : ReflectChecker) : Prop where
+  return_inv : K.ReturnSpec
+  const_inv : K.ConstSpec
+  not_inv : K.NotSpec
+  ite_inv : K.IteSpec
+
+/-- 空のブロック（`B_Empty`）: 検査の型は unit と比べて等しい。 -/
+def EmptySpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {a : Ty} {ε : Eff} {hh : Hints},
+    K.checkBlockAt q rows Δ C Γ Φ R p path .empty a ε (.node .B_Empty hh []) = true →
+    CheckCompare.rawTyEq q.formation.atoms (.base .unit) a = true
+
+/-- 束縛（`B_Bind`）: 束縛する式は注釈の型で、続きは注釈の型を積んだ文脈で検査される。 -/
+def BindSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {n : BindKind} {t : Ty} {e : Expr} {rest : Block} {a : Ty} {ε : Eff}
+    {hh : Hints} {ge gr : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.bind n t e rest) a ε (.node .B_Bind hh [ge, gr]) = true →
+    K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e t ε ge = true ∧
+      K.checkBlockAt q rows (localExtend 1 Δ) C (Γ.extend t) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) p
+        (child path 1) rest (a.shiftV 1 0) (ε.shiftV 1 0) gr = true
+
+/-- 値を捨てる文（`B_Discard`）: 捨てる式は案内の型で、続きは同じ文脈・型・効果で検査される。 -/
+def DiscardSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {rest : Block} {a : Ty} {ε : Eff} {hh : Hints} {ge gr : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.discard e rest) a ε (.node .B_Discard hh [ge, gr]) = true →
+    K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (hh.ty 0) ε ge = true ∧
+      K.checkBlockAt q rows Δ C Γ Φ R p (child path 1) rest a ε gr = true
+
+/-- 束縛で終わるブロック（`B_LastBind`）: 検査の型は unit と比べて等しく、束縛する式は注釈の型で検査される。 -/
+def LastBindSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {n : BindKind} {t : Ty} {e : Expr} {a : Ty} {ε : Eff} {hh : Hints} {ge : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.lastBind n t e) a ε (.node .B_LastBind hh [ge]) = true →
+    CheckCompare.rawTyEq q.formation.atoms (.base .unit) a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e t ε ge = true
+
+/-- 値を捨てて終わるブロック（`B_LastDiscard`）: 検査の型は unit と比べて等しく、捨てる式は案内の型で検査される。 -/
+def LastDiscardSpec (K : ReflectChecker) : Prop :=
+  ∀ {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {e : Expr} {a : Ty} {ε : Eff} {hh : Hints} {ge : Guide},
+    K.checkBlockAt q rows Δ C Γ Φ R p path (.lastDiscard e) a ε (.node .B_LastDiscard hh [ge]) = true →
+    CheckCompare.rawTyEq q.formation.atoms (.base .unit) a = true ∧
+      K.checkExprAt q rows Δ C Γ Φ R .other (child path 0) e (hh.ty 0) ε ge = true
+
+/-- ブロックの組。 -/
+structure BlockSpec (K : ReflectChecker) : Prop where
+  empty_inv : K.EmptySpec
+  bind_inv : K.BindSpec
+  discard_inv : K.DiscardSpec
+  lastBind_inv : K.LastBindSpec
+  lastDiscard_inv : K.LastDiscardSpec
+
+end ReflectChecker
+
+theorem Check.reflectChecker_return : Check.reflectChecker.ReturnSpec := by
+  intro q rows Δ C Γ Φ R path t x a ε rule hh ge hr hc
+  change Check.checkExprAt q rows Δ C Γ Φ R .tail path (.returnE t x) a ε (.node rule hh [ge]) = true at hc
+  rcases hr with rfl | rfl
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases R with
+    | none => simp at hc
+    | some r =>
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨r, rfl, hc.1, hc.2⟩
+  · rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases R with
+    | none => simp at hc
+    | some r => simp at hc
+
+theorem Check.reflectChecker_const : Check.reflectChecker.ConstSpec := by
+  intro q rows Δ C Γ Φ R p path t body a ε hh gb hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.constE t body) a ε (.node .E_Const hh [gb]) = true at hc
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.resultEq] at hc
+  obtain ⟨_, ⟨hta, _⟩, hcb⟩ := hc
+  exact ⟨hta, hcb⟩
+
+theorem Check.reflectChecker_not : Check.reflectChecker.NotSpec := by
+  intro q rows Δ C Γ Φ R p path x a ε hh ge hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.not x) a ε (.node .E_Not hh [ge]) = true at hc
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem Check.reflectChecker_ite : Check.reflectChecker.IteSpec := by
+  intro q rows Δ C Γ Φ R p path c yes no a ε hh gc gy gn hc
+  change Check.checkExprAt q rows Δ C Γ Φ R p path (.ite c yes no) a ε (.node .E_If hh [gc, gy, gn]) = true at hc
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.2.2.2.2.1, hc.2.2.2.2.2.2.2.1⟩
+
+/-- 閉じた経路の検査器は、制御の組の事実を満たす。 -/
+theorem Check.reflectChecker_controlSpec : Check.reflectChecker.ControlSpec where
+  return_inv := Check.reflectChecker_return
+  const_inv := Check.reflectChecker_const
+  not_inv := Check.reflectChecker_not
+  ite_inv := Check.reflectChecker_ite
+
+theorem Check.reflectChecker_empty : Check.reflectChecker.EmptySpec := by
+  intro q rows Δ C Γ Φ R p path a ε hh hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path .empty a ε (.node .B_Empty hh []) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.resultEq] at hc
+  exact hc.2.1
+
+theorem Check.reflectChecker_bind : Check.reflectChecker.BindSpec := by
+  intro q rows Δ C Γ Φ R p path n t e rest a ε hh ge gr hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path (.bind n t e rest) a ε (.node .B_Bind hh [ge, gr]) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem Check.reflectChecker_discard : Check.reflectChecker.DiscardSpec := by
+  intro q rows Δ C Γ Φ R p path e rest a ε hh ge gr hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path (.discard e rest) a ε (.node .B_Discard hh [ge, gr]) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact ⟨hc.2.1, hc.2.2.1⟩
+
+theorem Check.reflectChecker_lastBind : Check.reflectChecker.LastBindSpec := by
+  intro q rows Δ C Γ Φ R p path n t e a ε hh ge hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path (.lastBind n t e) a ε (.node .B_LastBind hh [ge]) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact ⟨hc.2.1, hc.2.2⟩
+
+theorem Check.reflectChecker_lastDiscard : Check.reflectChecker.LastDiscardSpec := by
+  intro q rows Δ C Γ Φ R p path e a ε hh ge hc
+  change Check.checkBlockAt q rows Δ C Γ Φ R p path (.lastDiscard e) a ε (.node .B_LastDiscard hh [ge]) = true at hc
+  rw [Check.checkBlockAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  exact ⟨hc.2.1, hc.2.2⟩
+
+/-- 閉じた経路の検査器は、ブロックの組の事実を満たす。 -/
+theorem Check.reflectChecker_blockSpec : Check.reflectChecker.BlockSpec where
+  empty_inv := Check.reflectChecker_empty
+  bind_inv := Check.reflectChecker_bind
+  discard_inv := Check.reflectChecker_discard
+  lastBind_inv := Check.reflectChecker_lastBind
+  lastDiscard_inv := Check.reflectChecker_lastDiscard
+
 /-! ## 案内の層を外すこと -/
 
 theorem Check.Guide.reflectPeel_idem (g : Guide) : g.reflectPeel.reflectPeel = g.reflectPeel := by
@@ -356,8 +721,11 @@ structure ReflectDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectT
   cons : ∀ c dn n tys, E.conOf c = some (dn, n, tys) → ∃ cd : ConDecl, q.D.cons c = some cd ∧ cd.data = dn ∧ cd.ntys = n
   bodyCons : B.cons = q.D.cons
 
-/-- パターンの束縛に要る、本体の写しの宣言と型付けの入力の対応: 構成子の宣言（`B.cons`）と欄の型を具体化する有限化の
-入力（`B.formation`）は型付けの入力と同じであり、写しが読む欄の型（`B.fieldTys`）は、型付けが読む同じ構成子の宣言の
+/-- パターンの束縛に要る、本体の写しの宣言と型付けの入力の対応: 構成子の宣言（`B.cons`）は型付けの入力と同じであり、
+欄の型を具体化する有限化の入力（`B.formation`）は、型付けの入力の形成の入力と原子の一覧（`atoms`）と data の構成子の
+一覧（`ctors`）が同じである。写しが `B.formation` を読むのは欄の型の具体化（`ReflectBodyEnv.conFields?` の
+`CheckFormation.substTy`）だけで、具体化は原子の一覧だけを読む（`CheckFormation.substTy_of_atoms_eq`）。範囲の kind の
+列（`rangeKinds`）は読まないので、開いた経路の入力（範囲の kind の列を定義の範囲の引数に替える）とも対応する。写しが読む欄の型（`B.fieldTys`）は、型付けが読む同じ構成子の宣言の
 欄（`cd.args`）そのものである。具体化の前の二つの型の列が等しいので、具体化した後の欄の型も、照合する型の型引数の
 対応から結べる（篩を消した型の一致だけでは、型引数の具体化で初めてリストや data になる欄を結べない）。
 
@@ -365,8 +733,20 @@ structure ReflectDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : ReflectT
 `fields` は入力の構成子の表がプログラムの構成子の表であることから導く（`ReflectInputsAgree.of_program`）。 -/
 structure ReflectPatternDeclsAgree (q : Check.Input) (B : ReflectBodyEnv) : Prop where
   cons : B.cons = q.D.cons
-  formation : B.formation = q.formation
+  atoms : B.formation.atoms = q.formation.atoms
+  ctors : B.formation.ctors = q.formation.ctors
   fields : ∀ c cd, q.D.cons c = some cd → B.fieldTys c = cd.args
+
+/-- 欄の型の具体化（`CheckFormation.substTy`）は、形成の入力の原子の一覧だけを読む。 -/
+theorem CheckFormation.substTy_of_atoms_eq {q₁ q₂ : CheckFormation.Input} (h : q₁.atoms = q₂.atoms) :
+    CheckFormation.substTy q₁ = CheckFormation.substTy q₂ := by
+  funext ts es a
+  simp only [CheckFormation.substTy, h]
+
+/-- パターンの宣言の対応の下で、写しの欄の型の具体化は型付けの入力の形成の入力による具体化である。 -/
+theorem ReflectPatternDeclsAgree.substTy {q : Check.Input} {B : ReflectBodyEnv} (h : ReflectPatternDeclsAgree q B) :
+    CheckFormation.substTy B.formation = CheckFormation.substTy q.formation :=
+  CheckFormation.substTy_of_atoms_eq h.atoms
 
 /-! ## 最上位が型構成子の適用でない型
 
@@ -466,7 +846,8 @@ structure ReflectInputsAgree (q : Check.Input) (B : ReflectBodyEnv) (E : Reflect
 /-- 定数の式の入力（証明の上限だけを替える）でも、対応は保たれる。 -/
 theorem ReflectInputsAgree.forConstant {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv} {Renv : ReflectEnv}
     (h : ReflectInputsAgree q B E Renv) (path : List Nat) : ReflectInputsAgree (q.forConstant path) B E Renv :=
-  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.formation, h.patterns.fields⟩,
+  ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, h.patterns.atoms, h.patterns.ctors,
+      h.patterns.fields⟩,
     h.testers, h.accessors, h.widenings, h.prims.forConstant path, h.ops.forConstant path, h.noTopApp⟩
 
 /-- 局所を積んでも、対応は保たれる（宣言の部分は局所の列によらない）。 -/
@@ -556,6 +937,85 @@ def Arms.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEn
 def Exprs.ReflectTyped (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (es : Exprs) : Prop :=
   ∀ e ∈ es.reflectList, e.ReflectTyped S B Renv
 
+/-! ### 検査器の組についての言明
+
+上の言明（`Expr.ReflectTypedAt` など）は、閉じた経路の検査器（`Check.checkExprAt` など）の成功を前提に持つ。同じ形で、
+検査器の組 `K` の成功を前提に持つ言明を置く。閉じた経路の言明は `K := Check.reflectChecker` の言明と定義から等しい
+（`Expr.reflectTypedAt_iff_for` など）。開いた経路の検査器の組（`CheckOpen.reflectChecker`）に当てると、範囲の引数を
+持つ関数の本体の言明になる。 -/
+
+/-- 式の言明の、検査器の組 `K` についての形。 -/
+def Expr.ReflectTypedAtFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (e : Expr)
+    (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty)
+    (p : Position) (path' : List Nat) (a : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (g : Guide) : Prop :=
+  ∀ o, ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+    e.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R a g → Check.ExprSupport q e →
+    (∀ x ∈ path, Pred.TypeArgsSafe S x) → K.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
+    e.reflectCases? B E path g = some o → ReflectTypedResult S a o
+
+/-- 式の言明の、検査器の組 `K` についての全ての入力・文脈・位置・型・環境・経路・案内の形。 -/
+def Expr.ReflectTypedFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv) (e : Expr) :
+    Prop :=
+  ∀ q rows Δ C Γ Φ R p path' a ε E path g, Expr.ReflectTypedAtFor K S B Renv e q rows Δ C Γ Φ R p path' a ε E path g
+
+/-- ブロックの言明の、検査器の組 `K` についての形。 -/
+def Block.ReflectTypedAtFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv)
+    (b : Block) (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred)
+    (R : Option Ty) (p : Position) (path' : List Nat) (a : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred)
+    (g : Guide) : Prop :=
+  ∀ o, ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+    b.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R a g → Check.BlockSupport q b →
+    (∀ x ∈ path, Pred.TypeArgsSafe S x) → K.checkBlockAt q rows Δ C Γ Φ R p path' b a ε g = true →
+    b.reflectCases? B E path g = some o → ReflectTypedResult S a o
+
+/-- ブロックの言明の、検査器の組 `K` についての全ての入力などの形。 -/
+def Block.ReflectTypedFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv)
+    (b : Block) : Prop :=
+  ∀ q rows Δ C Γ Φ R p path' a ε E path g, Block.ReflectTypedAtFor K S B Renv b q rows Δ C Γ Φ R p path' a ε E path g
+
+/-- 腕の列の言明の、検査器の組 `K` についての形（前提と結論は `Arms.ReflectTyped` と同じ）。 -/
+def Arms.ReflectTypedFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv)
+    (arms : Arms) : Prop :=
+  ∀ (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (R : Option Ty)
+    (p : Position) (path' : List Nat) (b : Ty) (ε : Eff) (E : ReflectTermEnv) (path : List Pred) (st : Option Term)
+    (sr : Ty) (excl : Pred) (g : Guide) (o : ReflectSlotOut),
+    ReflectInputsAgree q B E Renv → ReflectVisibleLocalsAgree Γ E.locals → E.Safe S →
+    arms.reflectOk Renv (decide (p = .tail)) = true → CheckSupportForReflection q Γ R b g →
+    sr.Support (· ∈ q.formation.atoms) →
+    CheckSource.ArmsSupport q.formation q.B arms → (∀ x ∈ path, Pred.TypeArgsSafe S x) → Pred.TypeArgsSafe S excl →
+    ReflectValue.Safe S (st, sr.erase) →
+    K.checkArmsAt q rows Δ C Γ Φ R p path' arms (sr.shiftV 1 0) b ε g = true →
+    arms.reflectCases? B E path st sr excl g = some o → ReflectTypedResult S b o
+
+/-- 式の列の言明の、検査器の組 `K` についての形。 -/
+def Exprs.ReflectTypedFor (K : ReflectChecker) (S : List SortSlot) (B : ReflectBodyEnv) (Renv : ReflectEnv)
+    (es : Exprs) : Prop :=
+  ∀ e ∈ es.reflectList, e.ReflectTypedFor K S B Renv
+
+theorem Expr.reflectTypedAt_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide} :
+    Expr.ReflectTypedAt S B Renv e q rows Δ C Γ Φ R p path' a ε E path g ↔
+      Expr.ReflectTypedAtFor Check.reflectChecker S B Renv e q rows Δ C Γ Φ R p path' a ε E path g := Iff.rfl
+
+theorem Expr.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr} :
+    e.ReflectTyped S B Renv ↔ e.ReflectTypedFor Check.reflectChecker S B Renv := Iff.rfl
+
+theorem Block.reflectTypedAt_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {E : ReflectTermEnv} {path : List Pred} {g : Guide} :
+    Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g ↔
+      Block.ReflectTypedAtFor Check.reflectChecker S B Renv b q rows Δ C Γ Φ R p path' a ε E path g := Iff.rfl
+
+theorem Block.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block} :
+    b.ReflectTyped S B Renv ↔ b.ReflectTypedFor Check.reflectChecker S B Renv := Iff.rfl
+
+theorem Arms.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {arms : Arms} :
+    arms.ReflectTyped S B Renv ↔ arms.ReflectTypedFor Check.reflectChecker S B Renv := Iff.rfl
+
+theorem Exprs.reflectTyped_iff_for {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {es : Exprs} :
+    es.ReflectTyped S B Renv ↔ es.ReflectTypedFor Check.reflectChecker S B Renv := Iff.rfl
+
 /-- パイプの右辺の子の言明: 右辺が呼出し・構成子の呼出しなら、その引数の列の言明。パイプの検査（`E_PipeCallDirect`・
 `E_PipeConCall`）と写しは右辺を一つの呼出しの式として扱わず、左辺と右辺の引数の列を直に検査し写すので、右辺の式の言明
 からは引数の列の言明を取り出せない。相互再帰の組み上げでは、式の帰納法の結論を `Expr.ReflectTypedWithPipe`（式の言明と
@@ -644,12 +1104,13 @@ private theorem guideSupport_single {s : List Atom} {r : Rule} {h : Hints} {g' :
 /-- 式の言明は、層を外した案内（`g.reflectPeel = g`）について成り立てば、全ての案内について成り立つ。`E_Sub` の層は
 子の型の位置を検査の型の位置へ一方向に移し（`Check.checkExprAt_sub_compatible`）、`E_Refine` の層は位置を変えない。
 `B_Sub` の層では式の検査は通らない。 -/
-theorem Expr.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+theorem Expr.ReflectTypedAtFor.of_peeled {K : ReflectChecker} (hK : K.CoreSpec) {S : List SortSlot}
+    {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
     (hread : Expr.ReflectReadsPeeled B e) {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat} {E : ReflectTermEnv}
     {path : List Pred}
-    (hnode : ∀ a ε g, g.reflectPeel = g → Expr.ReflectTypedAt S B Renv e q rows Δ C Γ Φ R p path' a ε E path g)
-    (g : Guide) (a : Ty) (ε : Eff) : Expr.ReflectTypedAt S B Renv e q rows Δ C Γ Φ R p path' a ε E path g := by
+    (hnode : ∀ a ε g, g.reflectPeel = g → Expr.ReflectTypedAtFor K S B Renv e q rows Δ C Γ Φ R p path' a ε E path g)
+    (g : Guide) (a : Ty) (ε : Eff) : Expr.ReflectTypedAtFor K S B Renv e q rows Δ C Γ Φ R p path' a ε E path g := by
   rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr, hg, he⟩
   · exact hnode a ε g he
   · intro o hD hV hE hok hsup hes hpath hc ho
@@ -662,16 +1123,16 @@ theorem Expr.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {
       exact guideSupport_single hs
     rw [hg] at hc
     rcases hr with rfl | rfl | rfl
-    · obtain ⟨hc', hs⟩ := Check.checkExprAt_refine_slot hsup.ty hgs.1 hc
-      have ih := Expr.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) ε o hD hV hE hok
+    · obtain ⟨hc', hs⟩ := hK.expr_refine hsup.ty hgs.1 hc
+      have ih := Expr.ReflectTypedAtFor.of_peeled hK hread hnode g' (h.ty 0) ε o hD hV hE hok
         ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken (SlotCompatible.of_eq hs)⟩
-    · obtain ⟨hc', hs⟩ := Check.checkExprAt_sub_compatible hsup.ty hgs.1 hc
-      have ih := Expr.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
+    · obtain ⟨hc', hs⟩ := hK.expr_sub hsup.ty hgs.1 hc
+      have ih := Expr.ReflectTypedAtFor.of_peeled hK hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
         ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken hs⟩
-    · rw [Check.checkExprAt.eq_def] at hc
-      simp at hc
+    · rw [hK.layer_mismatch.1] at hc
+      cases hc
 termination_by sizeOf g
 decreasing_by
   all_goals simp_wf
@@ -679,14 +1140,23 @@ decreasing_by
   all_goals (try simp)
   all_goals (try omega)
 
+theorem Expr.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (hread : Expr.ReflectReadsPeeled B e) {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat} {E : ReflectTermEnv}
+    {path : List Pred}
+    (hnode : ∀ a ε g, g.reflectPeel = g → Expr.ReflectTypedAt S B Renv e q rows Δ C Γ Φ R p path' a ε E path g)
+    (g : Guide) (a : Ty) (ε : Eff) : Expr.ReflectTypedAt S B Renv e q rows Δ C Γ Φ R p path' a ε E path g :=
+  Expr.ReflectTypedAtFor.of_peeled Check.reflectChecker_coreSpec hread hnode g a ε
+
 /-- ブロックの言明の、案内の層の版（`B_Sub` の層は子のブロックの型の位置を一方向に移す。`E_Sub`・`E_Refine` の層では
 ブロックの検査は通らない）。 -/
-theorem Block.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
+theorem Block.ReflectTypedAtFor.of_peeled {K : ReflectChecker} (hK : K.CoreSpec) {S : List SortSlot}
+    {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
     (hread : Block.ReflectReadsPeeled B b) {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat} {E : ReflectTermEnv}
     {path : List Pred}
-    (hnode : ∀ a ε g, g.reflectPeel = g → Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g)
-    (g : Guide) (a : Ty) (ε : Eff) : Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g := by
+    (hnode : ∀ a ε g, g.reflectPeel = g → Block.ReflectTypedAtFor K S B Renv b q rows Δ C Γ Φ R p path' a ε E path g)
+    (g : Guide) (a : Ty) (ε : Eff) : Block.ReflectTypedAtFor K S B Renv b q rows Δ C Γ Φ R p path' a ε E path g := by
   rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr, hg, he⟩
   · exact hnode a ε g he
   · intro o hD hV hE hok hsup hes hpath hc ho
@@ -699,16 +1169,12 @@ theorem Block.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} 
       exact guideSupport_single hs
     rw [hg] at hc
     rcases hr with rfl | rfl | rfl
-    · rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
-      obtain ⟨_, hc⟩ := hc
-      simp at hc
-    · rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
-      obtain ⟨_, hc⟩ := hc
-      simp at hc
-    · obtain ⟨hc', hs⟩ := Check.checkBlockAt_sub_compatible hsup.ty hgs.1 hc
-      have ih := Block.ReflectTypedAt.of_peeled hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
+    · rw [hK.layer_mismatch.2.2] at hc
+      cases hc
+    · rw [hK.layer_mismatch.2.1] at hc
+      cases hc
+    · obtain ⟨hc', hs⟩ := hK.block_sub hsup.ty hgs.1 hc
+      have ih := Block.ReflectTypedAtFor.of_peeled hK hread hnode g' (h.ty 0) (h.eff 0) o hD hV hE hok
         ⟨hsup.ctx, hsup.ret, hgs.1.ty 0, hgs.2, hsup.input⟩ hes hpath hc' ho'
       exact ⟨ih.1, ih.2.weaken hs⟩
 termination_by sizeOf g
@@ -717,6 +1183,14 @@ decreasing_by
   all_goals subst hg
   all_goals (try simp)
   all_goals (try omega)
+
+theorem Block.ReflectTypedAt.of_peeled {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
+    (hread : Block.ReflectReadsPeeled B b) {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat} {E : ReflectTermEnv}
+    {path : List Pred}
+    (hnode : ∀ a ε g, g.reflectPeel = g → Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g)
+    (g : Guide) (a : Ty) (ε : Eff) : Block.ReflectTypedAt S B Renv b q rows Δ C Γ Φ R p path' a ε E path g :=
+  Block.ReflectTypedAtFor.of_peeled Check.reflectChecker_coreSpec hread hnode g a ε
 
 /-- 層を外した案内の子の取り出しの形: 層を外した案内が無い（`.unknown`）か、`rules` のどれかの規則の節点で子の列が
 `gs`（長さ `n`）である。 -/
@@ -757,84 +1231,94 @@ theorem Block.reflectReadsPeeled_last (B : ReflectBodyEnv) (e : Expr) : Block.Re
   simp only [Block.reflectCases?, Check.Guide.reflectChildren_peel]
 
 /-- 括弧: 子の言明を、写しが読む子の案内（`E_Paren` の節点の子）と同じ文脈・位置・型で当てる。 -/
-theorem Expr.ReflectTyped.paren {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
-    (ih : x.ReflectTyped S B Renv) : (Expr.paren x).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.paren {K : ReflectChecker} (hK : K.CoreSpec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {x : Expr}
+    (ih : x.ReflectTypedFor K S B Renv) : (Expr.paren x).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_paren B x) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_paren B x) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   obtain ⟨gs, hgs, hx⟩ := Expr.reflectCases?_paren ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge], _ =>
-      rw [Check.checkExprAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path ge o hD hV hE (by simpa only [Expr.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath (hK.paren_inv hc) hx
+
+theorem Expr.ReflectTyped.paren {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
+    (ih : x.ReflectTyped S B Renv) : (Expr.paren x).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.paren Check.reflectChecker_coreSpec ih
 
 /-- 式のブロック: 子のブロックの言明を、`E_Block` の節点の子の案内と同じ文脈・位置・型で当てる。 -/
-theorem Expr.ReflectTyped.block {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
-    (ih : b.ReflectTyped S B Renv) : (Expr.block b).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.block {K : ReflectChecker} (hK : K.CoreSpec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {b : Block}
+    (ih : b.ReflectTypedFor K S B Renv) : (Expr.block b).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_block B b) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_block B b) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   obtain ⟨gs, hgs, hx⟩ := Expr.reflectCases?_block ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [gb], _ =>
-      rw [Check.checkExprAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path gb o hD hV hE (by simpa only [Expr.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath (hK.blockE_inv hc) hx
+
+theorem Expr.ReflectTyped.block {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {b : Block}
+    (ih : b.ReflectTyped S B Renv) : (Expr.block b).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.block Check.reflectChecker_coreSpec ih
 
 /-- ブロックの最後の式: 子の式の言明を、`B_Last` の節点の子の案内と同じ文脈・位置・型で当てる。 -/
-theorem Block.ReflectTyped.last {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
-    (ih : e.ReflectTyped S B Renv) : (Block.last e).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.last {K : ReflectChecker} (hK : K.CoreSpec) {S : List SortSlot} {B : ReflectBodyEnv}
+    {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTypedFor K S B Renv) : (Block.last e).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_last B e) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_last B e) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   obtain ⟨gs, hgs, hx⟩ := Block.reflectCases?_last ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge], _ =>
-      rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
       have hs := guideSupport_single hsup.guide
       exact ih q rows Δ C Γ Φ R p (child path' 0) a ε E path ge o hD hV hE (by simpa only [Block.reflectOk] using hok)
-        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath hc.2 hx
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes hpath (hK.last_inv hc) hx
+
+theorem Block.ReflectTyped.last {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTyped S B Renv) : (Block.last e).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.last Check.reflectChecker_coreSpec ih
 
 /-- 末尾の `return`: 断片の条件は末尾の位置でだけ `return` を許すので、検査の位置は `.tail` であり、案内は
 `E_ReturnTail`（`E_ReturnOther` は `.other` の位置を求めるので通らない）。子は関数の結果の型 `r` で末尾の位置で検査
 され、検査の型 `a` は `r` と等しい（支持の下で `rawTyEq` は型の等しさ）。 -/
-theorem Expr.ReflectTyped.returnE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
-    (ih : x.ReflectTyped S B Renv) : (Expr.returnE t x).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.returnE {K : ReflectChecker} (hK : K.CoreSpec) (hC : K.ControlSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
+    (ih : x.ReflectTypedFor K S B Renv) : (Expr.returnE t x).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_returnE B t x) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_returnE B t x) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : p = .tail ∧ x.reflectOk Renv true = true := by
     simpa only [Expr.reflectOk, Bool.and_eq_true, decide_eq_true_eq] using hok
@@ -843,32 +1327,23 @@ theorem Expr.ReflectTyped.returnE {S : List SortSlot} {B : ReflectBodyEnv} {Renv
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     match gs, hl with
     | [ge], _ =>
       have hs := guideSupport_single hsup.guide
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · rw [Check.checkExprAt.eq_def] at hc
-        simp only [Bool.and_eq_true] at hc
-        obtain ⟨_, hc⟩ := hc
-        cases R with
-        | none => simp at hc
-        | some r =>
-          simp only [Bool.and_eq_true] at hc
-          have hra := (CheckCompare.rawTyEq_spec (hsup.ret r rfl) hsup.ty).mp hc.1
-          subst hra
-          exact ih q rows Δ C Γ Φ (some r) .tail (child path' 0) r ε E path ge o hD hV hE (by simpa using hokx)
-            ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes.2 hpath hc.2 hx
-      · rw [Check.checkExprAt.eq_def] at hc
-        simp only [Bool.and_eq_true] at hc
-        obtain ⟨_, hc⟩ := hc
-        cases R with
-        | none => simp at hc
-        | some r => simp at hc
+      obtain ⟨r', rfl, hra, hcx⟩ := hC.return_inv hr hc
+      have hra := (CheckCompare.rawTyEq_spec (hsup.ret r' rfl) hsup.ty).mp hra
+      subst hra
+      exact ih q rows Δ C Γ Φ (some r') .tail (child path' 0) r' ε E path ge o hD hV hE (by simpa using hokx)
+        ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes.2 hpath hcx hx
+
+theorem Expr.ReflectTyped.returnE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {x : Expr}
+    (ih : x.ReflectTyped S B Renv) : (Expr.returnE t x).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.returnE Check.reflectChecker_coreSpec Check.reflectChecker_controlSpec ih
 
 theorem Expr.reflectReadsPeeled_constE (B : ReflectBodyEnv) (t : Ty) (body : Expr) :
     Expr.ReflectReadsPeeled B (.constE t body) := by
@@ -891,10 +1366,11 @@ theorem CheckFormation.ctxSupport_hide (s : List Atom) (Γ : Ctx) :
 /-- 定数の式: 検査は局所を全て隠した文脈と証明の上限を替えた入力（`q.forConstant`）で本体を注釈の型 `t` で検査し、
 写しは同じ環境で本体を写す。見える局所の対応は隠しても保たれ（`ReflectVisibleLocalsAgree.hide`）、宣言の対応と支持は
 入力の宣言・有限化が同じなので保たれる。検査の型 `a` は `t` と等しい（支持の下で `rawTyEq` は型の等しさ）。 -/
-theorem Expr.ReflectTyped.constE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {body : Expr}
-    (ih : body.ReflectTyped S B Renv) : (Expr.constE t body).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.constE {K : ReflectChecker} (hK : K.CoreSpec) (hC : K.ControlSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {body : Expr}
+    (ih : body.ReflectTypedFor K S B Renv) : (Expr.constE t body).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_constE B t body) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_constE B t body) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -907,23 +1383,25 @@ theorem Expr.ReflectTyped.constE {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [gb], _ =>
-      rw [Check.checkExprAt.eq_def] at hc
-      simp only [Bool.and_eq_true, Check.resultEq] at hc
-      obtain ⟨_, ⟨hta, _⟩, hcb⟩ := hc
+      obtain ⟨hta, hcb⟩ := hC.const_inv hc
       have hta' := (CheckCompare.rawTyEq_spec hes.1 hsup.ty).mp hta
       subst hta'
       have hs := guideSupport_single hsup.guide
       exact ih (q.forConstant path') rows [] C (Γ.map fun _ => none) [] R .other (child path' 0) t Eff.empty E path gb o'
         (hD.forConstant path') hV.hide hE (by simpa [Expr.reflectOk] using hok)
         ⟨CheckFormation.ctxSupport_hide _ Γ, hsup.ret, hsup.ty, hs.2, hsup.input⟩ hes.2 hpath hcb ho'
+
+theorem Expr.ReflectTyped.constE {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {t : Ty} {body : Expr}
+    (ih : body.ReflectTyped S B Renv) : (Expr.constE t body).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.constE Check.reflectChecker_coreSpec Check.reflectChecker_controlSpec ih
 
 theorem Check.Guide.reflectPeel_sizeOf (g : Guide) : sizeOf g.reflectPeel ≤ sizeOf g := by
   rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr, hg, he⟩
@@ -1016,11 +1494,12 @@ theorem CheckSupportForReflection.ret_shift {s : List Atom} {R : Option Ty}
 /-- 束縛: 束縛する式の言明を `B_Bind` の節点の子の案内と注釈の型 `t` で当て、その結果の各場合の項を `t` で積んだ環境
 （一方向の位置の対応で安全。`scoped` の値を `opaque` の注釈で束縛する場合を含む）と、検査の続きの文脈 `Γ.extend t` で、
 続きの言明を当てる。続きの経路は、束縛する式の場合の guard を足した経路である。 -/
-theorem Block.ReflectTyped.bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} {t : Ty}
-    {e : Expr} {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
-    (Block.bind k t e rest).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.bind {K : ReflectChecker} (hK : K.CoreSpec) (hB : K.BlockSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} {t : Ty}
+    {e : Expr} {rest : Block} (ihe : e.ReflectTypedFor K S B Renv) (ihr : rest.ReflectTypedFor K S B Renv) :
+    (Block.bind k t e rest).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_bind B k t e rest) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_bind B k t e rest) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : e.reflectOk Renv false = true ∧ rest.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Block.reflectOk, Bool.and_eq_true] using hok
@@ -1031,15 +1510,15 @@ theorem Block.ReflectTyped.bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge, gr], _ =>
-      obtain ⟨hce, hcr⟩ := Check.checkBlockAt_bind hc
+      obtain ⟨hce, hcr⟩ := hB.bind_inv hc
       have hs : hh.Support q.formation.atoms ∧ ge.Support q.formation.atoms ∧ gr.Support q.formation.atoms := by
         have h0 := hsup.guide
         simp only [Check.Guide.Support, Check.GuidesSupport] at h0
@@ -1085,6 +1564,11 @@ theorem Block.ReflectTyped.bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv :
         rw [ErasedTy.reflectSlot_erase]
         exact h1
 
+theorem Block.ReflectTyped.bind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind} {t : Ty}
+    {e : Expr} {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
+    (Block.bind k t e rest).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.bind Check.reflectChecker_coreSpec Check.reflectChecker_blockSpec ihe ihr
+
 theorem Expr.reflectReadsPeeled_ite (B : ReflectBodyEnv) (c : Expr) (yes no : Block) :
     Expr.ReflectReadsPeeled B (.ite c yes no) := by
   intro E path g
@@ -1093,11 +1577,12 @@ theorem Expr.reflectReadsPeeled_ite (B : ReflectBodyEnv) (c : Expr) (yes no : Bl
 /-- 条件分岐: 条件の言明を `E_If` の節点の子の案内と案内の型 `h.ty 0` で当て、その結果の述語 `p` を足した経路で、二つの
 枝の言明を、型付けが枝を検査する事実（`h.factsAt 0`・`h.factsAt 1`）・位置・型で当てる。結果の場合は、二つの枝の場合に
 guard を付けたものであり、二つの枝の結果の位置の対応から、検査の型への対応を持つ。 -/
-theorem Expr.ReflectTyped.ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr} {yes no : Block}
-    (ihc : c.ReflectTyped S B Renv) (ihy : yes.ReflectTyped S B Renv) (ihn : no.ReflectTyped S B Renv) :
-    (Expr.ite c yes no).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.ite {K : ReflectChecker} (hK : K.CoreSpec) (hC : K.ControlSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr} {yes no : Block}
+    (ihc : c.ReflectTypedFor K S B Renv) (ihy : yes.ReflectTypedFor K S B Renv) (ihn : no.ReflectTypedFor K S B Renv) :
+    (Expr.ite c yes no).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_ite B c yes no) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_ite B c yes no) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : c.reflectOk Renv false = true ∧ yes.reflectOk Renv (decide (p = .tail)) = true ∧
       no.reflectOk Renv (decide (p = .tail)) = true := by
@@ -1111,19 +1596,15 @@ theorem Expr.ReflectTyped.ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [gc, gy, gn], _ =>
-      rw [Check.checkExprAt.eq_def] at hc
-      simp only [Bool.and_eq_true, Check.allChecks] at hc
-      have hcc := hc.2.1
-      have hcy := hc.2.2.2.2.2.2.1
-      have hcn := hc.2.2.2.2.2.2.2.1
+      obtain ⟨hcc, hcy, hcn⟩ := hC.ite_inv hc
       have hs : hh.Support q.formation.atoms ∧ gc.Support q.formation.atoms ∧ gy.Support q.formation.atoms ∧
           gn.Support q.formation.atoms := by
         have h0 := hsup.guide
@@ -1161,6 +1642,11 @@ theorem Expr.ReflectTyped.ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
           exact hty.2 c1 hc1
         · obtain ⟨c1, hc1, rfl⟩ := List.mem_map.mp hc''
           exact htn.2 c1 hc1
+
+theorem Expr.ReflectTyped.ite {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {c : Expr} {yes no : Block}
+    (ihc : c.ReflectTyped S B Renv) (ihy : yes.ReflectTyped S B Renv) (ihn : no.ReflectTyped S B Renv) :
+    (Expr.ite c yes no).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.ite Check.reflectChecker_coreSpec Check.reflectChecker_controlSpec ihc ihy ihn
 
 /-! ## 準備が恒等な場合の案内と再検査 -/
 
@@ -1249,10 +1735,11 @@ theorem Expr.reflectReadsPeeled_not (B : ReflectBodyEnv) (x : Expr) : Expr.Refle
   simp only [Expr.reflectCases?, Check.Guide.reflectChildren_peel]
 
 /-- 空のブロック: 写しの結果は unit の値の一つの場合であり、検査（`B_Empty`）は検査の型が unit であることを確かめる。 -/
-theorem Block.ReflectTyped.empty {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
-    Block.empty.ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.empty {K : ReflectChecker} (hK : K.CoreSpec) (hB : K.BlockSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    Block.empty.ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_empty B) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_empty B) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Block.reflectCases?_empty_atSlot ho
   unfold Block.reflectCases? at ho
@@ -1260,17 +1747,15 @@ theorem Block.ReflectTyped.empty {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [], _ =>
-      rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true, Check.resultEq] at hc
-      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp (hB.empty_inv hc)
       subst hta
       refine ⟨⟨?_, fun _ hb => by cases hb⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
       intro c hc'
@@ -1278,13 +1763,19 @@ theorem Block.ReflectTyped.empty {S : List SortSlot} {B : ReflectBodyEnv} {Renv 
       subst hc'
       exact ⟨True.intro, True.intro, rfl⟩
 
+theorem Block.ReflectTyped.empty {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} :
+    Block.empty.ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.empty (S := S) (B := B) (Renv := Renv) Check.reflectChecker_coreSpec
+    Check.reflectChecker_blockSpec
+
 /-- 値を捨てる文: 捨てる式の言明を `B_Discard` の節点の案内の型 `h.ty 0` で当て、続きの言明を同じ文脈・経路・型で当てる。
 結果の場合は続きの場合であり、義務は二つを並べたものである。 -/
-theorem Block.ReflectTyped.discard {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
-    {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
-    (Block.discard e rest).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.discard {K : ReflectChecker} (hK : K.CoreSpec) (hB : K.BlockSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    {rest : Block} (ihe : e.ReflectTypedFor K S B Renv) (ihr : rest.ReflectTypedFor K S B Renv) :
+    (Block.discard e rest).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_discard B e rest) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_discard B e rest) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hok' : e.reflectOk Renv false = true ∧ rest.reflectOk Renv (decide (p = .tail)) = true := by
     simpa only [Block.reflectOk, Bool.and_eq_true] using hok
@@ -1295,38 +1786,43 @@ theorem Block.ReflectTyped.discard {S : List SortSlot} {B : ReflectBodyEnv} {Ren
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge, gr], _ =>
-      rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      have hc := hB.discard_inv hc
       have hs : hh.Support q.formation.atoms ∧ ge.Support q.formation.atoms ∧ gr.Support q.formation.atoms := by
         have h0 := hsup.guide
         simp only [Check.Guide.Support, Check.GuidesSupport] at h0
         exact ⟨h0.1, h0.2.1, h0.2.2.1⟩
       have hte : ReflectTypedResult S (hh.ty 0) oe :=
         ihe q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path ge oe hD hV hE (by simpa using hok'.1)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1, hsup.input⟩ hes.1 hpath hc.2.1 hoe
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2.1, hsup.input⟩ hes.1 hpath hc.1 hoe
       have htr : ReflectTypedResult S a or :=
         ihr q rows Δ C Γ Φ R p (child path' 1) a ε E path gr or hD hV hE hok'.2
-          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2, hsup.input⟩ hes.2 hpath hc.2.2.1 hor
+          ⟨hsup.ctx, hsup.ret, hsup.ty, hs.2.2, hsup.input⟩ hes.2 hpath hc.2 hor
       refine ⟨⟨htr.1.1, ?_⟩, htr.2⟩
       intro ob hob
       rcases List.mem_append.mp hob with hob | hob
       · exact hte.1.2 ob hob
       · exact htr.1.2 ob hob
 
+theorem Block.ReflectTyped.discard {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    {rest : Block} (ihe : e.ReflectTyped S B Renv) (ihr : rest.ReflectTyped S B Renv) :
+    (Block.discard e rest).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.discard Check.reflectChecker_coreSpec Check.reflectChecker_blockSpec ihe ihr
+
 /-- 否定: 子の言明を `E_Not` の節点の案内の型 `h.ty 0` で当てる。結果は子の述語の否定の真偽値の場合であり、検査は
 検査の型が真偽値であることを確かめる。 -/
-theorem Expr.ReflectTyped.not {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
-    (ih : x.ReflectTyped S B Renv) : (Expr.not x).ReflectTyped S B Renv := by
+theorem Expr.ReflectTypedFor.not {K : ReflectChecker} (hK : K.CoreSpec) (hC : K.ControlSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
+    (ih : x.ReflectTypedFor K S B Renv) : (Expr.not x).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Expr.ReflectTypedAt.of_peeled (Expr.reflectReadsPeeled_not B x) ?_ g a ε
+  refine Expr.ReflectTypedAtFor.of_peeled hK (Expr.reflectReadsPeeled_not B x) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Expr.reflectCases?_not_atSlot ho
   unfold Expr.reflectCases? at ho
@@ -1336,24 +1832,27 @@ theorem Expr.ReflectTyped.not {S : List SortSlot} {B : ReflectBodyEnv} {Renv : R
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.1] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [gx], _ =>
-      rw [Check.checkExprAt.eq_def] at hc
-      simp only [Bool.and_eq_true, Check.allChecks] at hc
+      have hc := hC.not_inv hc
       have hs := guideSupport_single hsup.guide
-      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.1
       subst hta
       have htx : ReflectTypedResult S (hh.ty 0) ox :=
         ih q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path gx ox hD hV hE (by simpa [Expr.reflectOk] using hok)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2.2.1 hox
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2 hox
       exact ⟨⟨reflectPredCases_safe True.intro (reflectNot_typeArgsSafe (reflectCasesPred?_safe htx.1.1 hpx)),
         htx.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
+
+theorem Expr.ReflectTyped.not {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {x : Expr}
+    (ih : x.ReflectTyped S B Renv) : (Expr.not x).ReflectTyped S B Renv :=
+  Expr.ReflectTypedFor.not Check.reflectChecker_coreSpec Check.reflectChecker_controlSpec ih
 
 /-! ### 真偽値の文字、短絡の演算、値を捨てる最後の文 -/
 
@@ -1595,10 +2094,11 @@ theorem Block.reflectReadsPeeled_lastDiscard (B : ReflectBodyEnv) (e : Expr) :
 
 /-- 束縛で終わるブロック: 束縛する式を注釈の型 `t` で当てる。結果は unit の値の場合で、guard は束縛する式の場合の guard、
 検査（`B_LastBind`）は検査の型が unit であることを確かめる。 -/
-theorem Block.ReflectTyped.lastBind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
-    {t : Ty} {e : Expr} (ih : e.ReflectTyped S B Renv) : (Block.lastBind k t e).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.lastBind {K : ReflectChecker} (hK : K.CoreSpec) (hB : K.BlockSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {t : Ty} {e : Expr} (ih : e.ReflectTypedFor K S B Renv) : (Block.lastBind k t e).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_lastBind B k t e) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_lastBind B k t e) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Block.reflectCases?_lastBind_atSlot ho
   unfold Block.reflectCases? at ho
@@ -1607,32 +2107,36 @@ theorem Block.ReflectTyped.lastBind {S : List SortSlot} {B : ReflectBodyEnv} {Re
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge], _ =>
-      rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
+      have hc := hB.lastBind_inv hc
       have hs := guideSupport_single hsup.guide
-      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.1
       subst hta
       have hte : ReflectTypedResult S t oe :=
         ih q rows Δ C Γ Φ R .other (child path' 0) t ε E path ge oe hD hV hE (by simpa [Block.reflectOk] using hok)
-          ⟨hsup.ctx, hsup.ret, hes.1, hs.2, hsup.input⟩ hes.2 hpath hc.2.2 hoe
+          ⟨hsup.ctx, hsup.ret, hes.1, hs.2, hsup.input⟩ hes.2 hpath hc.2 hoe
       refine ⟨⟨?_, hte.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
       intro c hc'
       obtain ⟨⟨g0, t0, a0⟩, hc0, rfl⟩ := List.mem_map.mp hc'
       exact ⟨(hte.1.1 _ hc0).1, True.intro, rfl⟩
 
+theorem Block.ReflectTyped.lastBind {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {k : BindKind}
+    {t : Ty} {e : Expr} (ih : e.ReflectTyped S B Renv) : (Block.lastBind k t e).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.lastBind Check.reflectChecker_coreSpec Check.reflectChecker_blockSpec ih
+
 /-- 値を捨てて終わるブロック: 捨てる式を案内の型 `h.ty 0` で当てる。結果は unit の値の場合である。 -/
-theorem Block.ReflectTyped.lastDiscard {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
-    (ih : e.ReflectTyped S B Renv) : (Block.lastDiscard e).ReflectTyped S B Renv := by
+theorem Block.ReflectTypedFor.lastDiscard {K : ReflectChecker} (hK : K.CoreSpec) (hB : K.BlockSpec)
+    {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTypedFor K S B Renv) : (Block.lastDiscard e).ReflectTypedFor K S B Renv := by
   intro q rows Δ C Γ Φ R p path' a ε E path g
-  refine Block.ReflectTypedAt.of_peeled (Block.reflectReadsPeeled_lastDiscard B e) ?_ g a ε
+  refine Block.ReflectTypedAtFor.of_peeled hK (Block.reflectReadsPeeled_lastDiscard B e) ?_ g a ε
   intro a ε g hp o hD hV hE hok hsup hes hpath hc ho
   have hslot := Block.reflectCases?_lastDiscard_atSlot ho
   unfold Block.reflectCases? at ho
@@ -1641,26 +2145,29 @@ theorem Block.ReflectTyped.lastDiscard {S : List SortSlot} {B : ReflectBodyEnv} 
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr, hn, hl⟩
   · rw [hp] at hu
     subst hu
-    rw [Check.checkBlockAt.eq_def] at hc
-    simp at hc
+    rw [hK.unknown.2] at hc
+    cases hc
   · rw [hp] at hn
     subst hn
     simp only [List.mem_singleton] at hr
     subst hr
     match gs, hl with
     | [ge], _ =>
-      rw [Check.checkBlockAt.eq_def] at hc
-      simp only [Bool.and_eq_true] at hc
+      have hc := hB.lastDiscard_inv hc
       have hs := guideSupport_single hsup.guide
-      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.2.1
+      have hta := (CheckCompare.rawTyEq_spec (by trivial) hsup.ty).mp hc.1
       subst hta
       have hte : ReflectTypedResult S (hh.ty 0) oe :=
         ih q rows Δ C Γ Φ R .other (child path' 0) (hh.ty 0) ε E path ge oe hD hV hE (by simpa [Block.reflectOk] using hok)
-          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2.2 hoe
+          ⟨hsup.ctx, hsup.ret, hs.1.ty 0, hs.2, hsup.input⟩ hes hpath hc.2 hoe
       refine ⟨⟨?_, hte.1.2⟩, by simpa only [Ty.erase] using hslot.atExpected⟩
       intro c hc'
       obtain ⟨⟨g0, t0, a0⟩, hc0, rfl⟩ := List.mem_map.mp hc'
       exact ⟨(hte.1.1 _ hc0).1, True.intro, rfl⟩
+
+theorem Block.ReflectTyped.lastDiscard {S : List SortSlot} {B : ReflectBodyEnv} {Renv : ReflectEnv} {e : Expr}
+    (ih : e.ReflectTyped S B Renv) : (Block.lastDiscard e).ReflectTyped S B Renv :=
+  Block.ReflectTypedFor.lastDiscard Check.reflectChecker_coreSpec Check.reflectChecker_blockSpec ih
 
 /-! ## 判定の関数と欄の参照の出所 -/
 
@@ -1728,7 +2235,7 @@ theorem ReflectInputsAgree.of_program {q : Check.Input} {p : Program} {U : Refle
   have hfuns : ∀ g d', p.defs g = some d' → q.D.funs g = some d'.toFunDecl := by
     intro g d' hd
     exact hlook g _ (by unfold Program.lookupFun; rw [hd])
-  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, ?_⟩, ?_, ?_, ?_, hprim, hops, ?_, ?_⟩
+  refine ⟨ReflectDeclsAgree.of_declarations hcons hfuns, ⟨hcons.symm, rfl, rfl, ?_⟩, ?_, ?_, ?_, hprim, hops, ?_, ?_⟩
   · intro c cd hc
     rw [hcons] at hc
     show p.reflectValueFieldTys c = cd.args

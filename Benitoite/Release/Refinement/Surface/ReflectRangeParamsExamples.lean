@@ -308,5 +308,124 @@ private def fixedDefs : List (String × Def) := [("fixedPath", fixedD)]
     | some ([a], r) => tyIs a fixedPath && tyIs r fixedPath
     | _ => false)
 
+/-! ## Top でない閉じた範囲 -/
+
+private def secretsIx : RangeIx := .fixed .secrets
+private def secretPath : Ty := pathIn secretsIx
+/-- 閉じた経路の関数で、Top でない閉じた範囲の型 `Scope.PathIn[secrets]` を引数と結果に使う形（`return p`）。行の型は
+宣言の型と同じで、閉じた範囲は Top に替わらない。 -/
+private def secretD : Def := rdecl "p" secretPath secretPath (ret secretPath (.local 0))
+private def secretDefs : List (String × Def) := [("secretPath", secretD)]
+#guard reflect_entry% "secret typed" (typed secretDefs)
+#guard reflect_entry% "secret entry" (entryOk secretDefs)
+#guard reflect_entry% "secret row" (rowOk secretDefs "secretPath")
+#guard reflect_entry% "secret row tys same"
+  (match rowTys secretDefs "secretPath" with
+    | some ([a], r) => tyIs a secretPath && tyIs r secretPath && !(tyIs a (pathIn .top))
+    | _ => false)
+
+/-! ## 閉じた経路の関数が、範囲の引数を持つ関数を閉じた範囲で呼ぶ -/
+
+/-- `useFixed(p: Scope.PathIn[Top]) -> Scope.PathIn[Top]`（`keepPath[Top](p: p)` を返す）。 -/
+private def useFixedD : Def :=
+  rdecl "p" fixedPath fixedPath
+    (ret fixedPath (.call (.funName "keepPath" [] [] [RangeIx.top]) [some "p"] [0] (one (.local 0))))
+private def useFixedDefs : List (String × Def) := [("keepPath", keepPathD), ("useFixed", useFixedD)]
+#guard reflect_entry% "useFixed typed" (typed useFixedDefs)
+#guard reflect_entry% "useFixed entry" (entryOk useFixedDefs)
+#guard reflect_entry% "useFixed row" (rowOk useFixedDefs "useFixed")
+#guard reflect_entry% "useFixed clause"
+  (match clausesOf useFixedDefs "useFixed" with
+    | some [⟨.truth, .app (.defined "keepPath") _ [some (.var 0)]⟩] => true
+    | _ => false)
+#guard reflect_entry% "useFixed row tys same"
+  (match rowTys useFixedDefs "useFixed" with
+    | some ([a], r) => tyIs a fixedPath && tyIs r fixedPath
+    | _ => false)
+
+/-! ## 入れ子の data -/
+
+/-- `wrap2[range R: path](p: Scope.PathIn[R]) -> Box[Box[Scope.PathIn[R]]]`（`return Box(Box(p))`）。 -/
+private def wrap2D : Def :=
+  { rdecl "p" pathR (boxOf (boxOf pathR))
+      (ret (boxOf (boxOf pathR)) (.conCall "Box" [boxOf pathR] (one (.conCall "Box" [pathR] (one (.local 0))))))
+    with rangeParams := [.path] }
+private def wrap2Defs : List (String × Def) := [("wrap2", wrap2D)]
+#guard reflect_entry% "wrap2 typed" (typed wrap2Defs)
+#guard reflect_entry% "wrap2 entry" (entryOk wrap2Defs)
+#guard reflect_entry% "wrap2 row" (rowOk wrap2Defs "wrap2")
+#guard reflect_entry% "wrap2 row tys"
+  (match rowTys wrap2Defs "wrap2" with
+    | some ([a], r) => tyIs a (pathIn .top) && tyIs r (boxOf (boxOf (pathIn .top)))
+    | _ => false)
+
+/-! ## 型と効果の消し方
+
+閉じた範囲（Top でないものも）は残り、範囲の変数は Top に替わる。効果の原子のうち範囲の変数を添字に持つ名前の原子は
+落ち、失敗の型の列は、範囲の変数を持つ型が一つでもあれば空になる。 -/
+
+#guard reflect_entry% "erase fixed" (tyIs (Ty.eraseRanges (pathIn secretsIx)) (pathIn secretsIx))
+#guard reflect_entry% "erase rvar" (tyIs (Ty.eraseRanges (pathIn (.rvar 3))) (pathIn .top))
+#guard reflect_entry% "erase nested"
+  (tyIs (Ty.eraseRanges (.list (boxOf pathR1))) (.list (boxOf (pathIn .top))))
+private def allAtoms : Atom → Bool := fun _ => true
+#guard (match Eff.eraseRanges (.mk allAtoms [int, pathIn secretsIx]) with
+  | .mk a fs => fs.length == 2 && a (.name "E" secretsIx) && a (.rho 0) && !(a (.name "E" (.rvar 0))))
+#guard (match Eff.eraseRanges (.mk allAtoms [int, pathR]) with
+  | .mk _ fs => fs.isEmpty)
+-- 関数の型の効果も消す: `(Scope.PathIn[R]) -> Unit uses {E[R]}` の型の引数は Top に替わり、原子 `E[R]` は落ちる。
+#guard reflect_entry% "erase fn" (match Ty.eraseRanges (.fn ["x"] [pathR] unit (.mk allAtoms [])) with
+  | .fn _ [a] r (.mk e _) => tyIs a (pathIn .top) && tyIs r unit && !(e (.name "E" (.rvar 0))) && e (.name "E" .top)
+  | _ => false)
+
+/-! ## 再帰する関数の停止の義務の型引数
+
+`rloop[range R: path, T](x: T, n: Integer, p: Scope.PathIn[R]) -> Scope.PathIn[R]` の
+`return match x with case _ => rloop[R, Scope.PathIn[R]](x: p, n: n, p: p) end match`（腕の中で照合する値が 0、`p` が 1、
+`n` が 2、`x` が 3。処理系の選択は `n`）。再帰の呼出しの型引数は範囲の型 `Scope.PathIn[R]` で、行の停止の義務の型引数は
+範囲の変数を Top に替えた型であり、範囲の変数の無い文脈で整形式である。 -/
+private def rloopD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x", "n", "p"], params := [.tvar 0, int, pathR],
+    ret := pathR, eff := Eff.empty, reflect := some {}, rangeParams := [.path],
+    body := ret pathR (.matchE pathR (.local 2) (.cons [⟨.wild, []⟩] none
+      (.last (.call (.funName "f" [pathR] [] [.rvar 0]) [some "x", some "n", some "p"] [0, 1, 2]
+        (.cons (.local 1) (.cons (.local 2) (one (.local 1)))))) .nil)) }
+private def loopChoice : FunName → Option DefaultMeasureChoice := fun _ => some (.integerArg 1)
+private def rloopDefs : List (String × Def) := [("f", rloopD)]
+private def rowOfC (defs : List (String × Def)) (f : FunName) (choice : FunName → Option DefaultMeasureChoice) :
+    Option LogicDef :=
+  ((source defs).reflectDefs (input defs choice)).lookup f
+#guard reflect_entry% "rloop typed" (typed rloopDefs loopChoice)
+#guard reflect_entry% "rloop entry" (entryOk rloopDefs loopChoice)
+#guard reflect_entry% "rloop obligation typeArgs"
+  (match rowOfC rloopDefs "f" loopChoice with
+    | some r => match r.obligations with
+      | [o] => o.callee == "f" && tysAre o.typeArgs [pathIn .top] && o.typeArgs.all (wfIn 0 0)
+      | _ => false
+    | none => false)
+-- 呼出しの型引数は範囲の変数を持ち、範囲の変数の無い文脈で整形式でない。
+#guard reflect_entry% "rloop call typeArg not wf0" (!(wfIn 0 0 pathR))
+
+/-! ## 開いた経路の入力と写しの環境の対応
+
+開いた経路の入力（`CheckOpenDeclarations.definitionInput`）は形成の入力の範囲の kind の列を定義の範囲の引数に替えるので、
+実入口の写しの環境（型付けの入力の形成の入力で作る）と範囲の kind の列は異なる。パターンの宣言の対応は原子の一覧と
+data の構成子の一覧の一致だけを求めるので、対応は成り立つ（`ReflectInputsAgree.of_program_reflectFunInput_open`）。 -/
+
+private def openIn (defs : List (String × Def)) (f : FunName) (d : Def) : Check.Input :=
+  CheckOpenDeclarations.definitionInput ((source defs).reflectFunInput (input defs) f) d
+private def benvOf (defs : List (String × Def)) (f : FunName) : ReflectBodyEnv :=
+  (source defs).reflectBodyEnv (input defs).formation (.ofInput (input defs)) f
+#guard reflect_entry% "open rangeKinds differ"
+  (decide ((benvOf keepDefs "keepPath").formation.rangeKinds = []) &&
+    decide ((openIn keepDefs "keepPath" keepPathD).formation.rangeKinds = [.path]))
+#guard reflect_entry% "open atoms agree"
+  (decide ((benvOf keepDefs "keepPath").formation.atoms = (openIn keepDefs "keepPath" keepPathD).formation.atoms))
+#guard reflect_entry% "open ctors agree on Box"
+  (decide ((benvOf keepDefs "keepPath").formation.ctors "Box" = (openIn keepDefs "keepPath" keepPathD).formation.ctors "Box"))
+example : CheckFormation.substTy (benvOf keepDefs "keepPath").formation =
+    CheckFormation.substTy (openIn keepDefs "keepPath" keepPathD).formation :=
+  CheckFormation.substTy_of_atoms_eq rfl
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
