@@ -242,6 +242,7 @@ import Benitoite.Release.Refinement.MathReadingTVarsBelow
 import Benitoite.Release.Refinement.MathReadingReadVarsCheck
 import Benitoite.Release.Refinement.MathReadingRowReadPreds
 import Benitoite.Release.Refinement.MathReadingTappMeaning
+import Benitoite.Release.Refinement.MathReadingMeasureModels
 import Benitoite.Release.Refinement.ClosedKeys
 import Benitoite.Release.Refinement.ExternalCheck
 import Benitoite.Release.Refinement.Certificate
