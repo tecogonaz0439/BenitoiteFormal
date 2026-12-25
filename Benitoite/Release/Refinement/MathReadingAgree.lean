@@ -760,18 +760,6 @@ theorem ScopeHoldsAt.nested_outer {cons L ι η A g d ts os} (hA : ScopeHoldsAt 
 
 /-! ## data の型引数の部分型と依存の関数の仮引数の列（数学の読みの判断） -/
 
-/-- data の型引数の部分型: 宣言の分散の表の位置ごとに、共変なら同じ向き、反変なら逆の向きの `Ty.LeQR`、不変なら
-正規形の一致を求める（`TypeArgsLe` の `Ty.LeQR` の版）。 -/
-inductive TypeArgsLeR (r : Reading) (P : Program) (L : LogicDefs) (A : ResultScope) (Γ : Ctx) (Φ : List Pred) :
-    List Variance → List Ty → List Ty → Prop where
-  | nil : TypeArgsLeR r P L A Γ Φ [] [] []
-  | covariant_cons {vs a b as bs} : Ty.LeQR r P L A Γ Φ a b → TypeArgsLeR r P L A Γ Φ vs as bs →
-      TypeArgsLeR r P L A Γ Φ (.covariant :: vs) (a :: as) (b :: bs)
-  | contravariant_cons {vs a b as bs} : Ty.LeQR r P L A Γ Φ b a → TypeArgsLeR r P L A Γ Φ vs as bs →
-      TypeArgsLeR r P L A Γ Φ (.contravariant :: vs) (a :: as) (b :: bs)
-  | invariant_cons {vs a b as bs} : a.norm = b.norm → TypeArgsLeR r P L A Γ Φ vs as bs →
-      TypeArgsLeR r P L A Γ Φ (.invariant :: vs) (a :: as) (b :: bs)
-
 /-- 依存の関数の仮引数の列の部分型（`TelLe` の `Ty.LeQR` の版）。仮引数の下では範囲を一つずらし、文脈に仮引数の
 型を足す。 -/
 inductive TelLeR (r : Reading) (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pred → Tel → Tel → Prop where
@@ -784,22 +772,6 @@ inductive TelLeR (r : Reading) (P : Program) (L : LogicDefs) : ResultScope → C
 inductive TelClosureR (r : Reading) (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pred → Tel → Tel → Prop where
   | refl {A Γ Φ t} : TelClosureR r P L A Γ Φ t t
   | tail {A Γ Φ t u v} : TelClosureR r P L A Γ Φ t u → TelLeR r P L A Γ Φ u v → TelClosureR r P L A Γ Φ t v
-
-theorem TypeArgsLeR.length {r P L A Γ Φ vs as bs} (h : TypeArgsLeR r P L A Γ Φ vs as bs) :
-    as.length = vs.length ∧ bs.length = vs.length := by
-  induction h with
-  | nil => exact ⟨rfl, rfl⟩
-  | covariant_cons _ _ ih | contravariant_cons _ _ ih | invariant_cons _ _ ih =>
-    exact ⟨by simp [ih.1], by simp [ih.2]⟩
-
-/-- 実行時の読みへ移す。 -/
-theorem TypeArgsLeR.toRuntime {P L A Γ Φ vs as bs} (h : TypeArgsLeR .math P L A Γ Φ vs as bs) :
-    TypeArgsLeR .runtime P L A Γ Φ vs as bs := by
-  induction h with
-  | nil => exact .nil
-  | covariant_cons ha _ ih => exact .covariant_cons ha.toRuntime ih
-  | contravariant_cons ha _ ih => exact .contravariant_cons ha.toRuntime ih
-  | invariant_cons he _ ih => exact .invariant_cons he ih
 
 namespace VarianceExample
 

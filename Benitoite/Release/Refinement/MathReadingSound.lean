@@ -62,45 +62,119 @@ theorem MathMeaning.wellSorted_self {cons ι η a o} (h : MathMeaning cons ι η
 
 /-! ## 数学の読みの部分型の健全性 -/
 
-/-- 閉じた文脈と空の範囲の数学の読みの導出は、数学の意味を保つ。篩の規則の導出は `Entails.sound` で読み、
-その前提（表の整礎、範囲の結果の篩、標準のモデルとの一致）を補題の前提に置く。 -/
-theorem Ty.LeQR.math_sound {P L A Γ Φ a b} (hL : L.WellFounded)
-    (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
-    {cons : ConName → Option ConDecl} {η : ObservationEnvModel}
-    (h : Ty.LeQR .math P L A Γ Φ a b) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
-    ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o := by
-  induction h with
-  | ofLeQ hr _ => cases hr
-  | refl => exact fun _ h => h
-  | convert he => exact fun _ h => h.of_norm_eq he
-  | forget => exact fun _ h => (MathMeaning.refined_iff.mp h).1
-  | trans _ _ ih₁ ih₂ => exact fun o h => ih₂ hA hΓ hΦ o (ih₁ hA hΓ hΦ o h)
-  | fn_effect _ => exact fun _ _ => .of_unobserved rfl rfl
-  | list _ ih => exact fun _ h => MathMeaning.list_of (ih hA hΓ hΦ) h
-  | lazy _ _ => exact fun _ _ => .of_unobserved rfl rfl
-  | map_value _ _ _ =>
-    exact fun _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
-  | «scoped» _ =>
-    exact fun _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
-  | scoped_forget => exact fun _ _ => .of_unobserved rfl rfl
-  | introduce _ he =>
-    subst hA hΓ hΦ
-    intro o h
-    refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    exact Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-      (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) h.closedAssumptions
-  | refine _ _ _ he ih =>
-    subst hA hΓ hΦ
-    intro o h
-    obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
-    refine MathMeaning.refined_iff.mpr ⟨ih rfl rfl rfl o ha, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    refine Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-      (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) ?_
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact (Pred.interpret_conjuncts _ _).mpr hp
-    · exact ha.closedAssumptions x hx
-  | param _ _ => exact fun _ _ => .of_unobserved rfl rfl
+/-- 分散の表 `vs` に沿った型引数の位置ごとの意味の移し: 共変の位置は同じ向き、反変の位置は逆の向きに意味が移り、
+不変の位置は正規形が等しい。 -/
+def ArgsTransport (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel)
+    (vs : List Variance) (as bs : List Ty) : Prop :=
+  as.length = vs.length ∧ bs.length = vs.length ∧
+    ∀ (i : Nat) (v : Variance) (a b : Ty), vs[i]? = some v → as[i]? = some a → bs[i]? = some b →
+      (v = Variance.covariant → ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o) ∧
+      (v = Variance.contravariant → ∀ o, MathMeaning cons ι η b o → MathMeaning cons ι η a o) ∧
+      (v = Variance.invariant → a.norm = b.norm)
+
+/-- data の型の意味が、宣言の分散の表に沿った型引数の移しで移ること。構成子の表がプログラムの表で、宣言の分散の検査
+（`Program.VarianceValid`）を通るとき、構成子の欄の型の極性（`Ty.VarianceOK`）に沿って示す見込みの性質である（ここでは
+前提に置き、`Ty.LeQR` の data の規則の健全性に使う）。 -/
+def DataTransport (cons : ConName → Option ConDecl) (ι : SymbolModel) (P : Program) : Prop :=
+  ∀ η d as bs, ArgsTransport cons ι η (P.varianceFor d as.length) as bs →
+    ∀ o, MathMeaning cons ι η (.data d as) o → MathMeaning cons ι η (.data d bs) o
+
+/-- data の型の意味は構成子の表の行を要るので、空の構成子の表では data の型の意味が無く、移しは自明に成り立つ。 -/
+theorem DataTransport.noCons (ι : SymbolModel) (P : Program) : DataTransport (fun _ => none) ι P := by
+  intro η d as bs _ o h
+  cases h with
+  | mk hs _ =>
+    simp only [Ty.norm, Ty.core] at hs
+    generalize he : Ty.data d (Ty.normTys as) = t at hs
+    cases hs with
+    | unobserved h0 => subst he; simp [Ty.sort?] at h0
+    | sorted h0 hd _ _ => subst he; simp only [Ty.sort?, Option.some.injEq] at h0; exact absurd h0.symm hd
+    | data hc => cases hc
+    | list => cases he
+
+/-- 分散の表の先頭の位置を足す。 -/
+theorem ArgsTransport.cons {cons ι η v vs a b as bs}
+    (hh : (v = Variance.covariant → ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o) ∧
+      (v = Variance.contravariant → ∀ o, MathMeaning cons ι η b o → MathMeaning cons ι η a o) ∧
+      (v = Variance.invariant → a.norm = b.norm))
+    (ht : ArgsTransport cons ι η vs as bs) : ArgsTransport cons ι η (v :: vs) (a :: as) (b :: bs) := by
+  obtain ⟨h1, h2, h3⟩ := ht
+  refine ⟨by simp [h1], by simp [h2], fun i v' a' b' hv ha hb => ?_⟩
+  cases i with
+  | zero =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hv ha hb
+    subst hv ha hb
+    exact hh
+  | succ i =>
+    simp only [List.getElem?_cons_succ] at hv ha hb
+    exact h3 i v' a' b' hv ha hb
+
+theorem ArgsTransport.nil {cons ι η} : ArgsTransport cons ι η [] [] [] :=
+  ⟨rfl, rfl, fun _ _ _ _ hv => by simp at hv⟩
+
+mutual
+  /-- 閉じた文脈と空の範囲の数学の読みの導出は、数学の意味を保つ。篩の規則の導出は `Entails.sound` で読み、
+  その前提（表の整礎、範囲の結果の篩、標準のモデルとの一致）を補題の前提に置く。data の規則は、型引数の移しから
+  data の型の意味を移す性質（`DataTransport`）を前提に置く。 -/
+  theorem Ty.LeQR.math_sound {P L A Γ Φ a b} (hL : L.WellFounded)
+      (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
+      {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (hD : DataTransport cons ι P)
+      (h : Ty.LeQR .math P L A Γ Φ a b) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
+      ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o :=
+    match h with
+    | .ofLeQ hr _ => nomatch hr
+    | .refl => fun _ h => h
+    | .convert he => fun _ h => h.of_norm_eq he
+    | .forget => fun _ h => (MathMeaning.refined_iff.mp h).1
+    | .trans h₁ h₂ => fun o h =>
+      h₂.math_sound hL hR hι hD hA hΓ hΦ o (h₁.math_sound hL hR hι hD hA hΓ hΦ o h)
+    | .fn_effect _ => fun _ _ => .of_unobserved rfl rfl
+    | .list h => fun _ g => MathMeaning.list_of (h.math_sound hL hR hι hD hA hΓ hΦ) g
+    | .lazy _ => fun _ _ => .of_unobserved rfl rfl
+    | .map_value _ _ =>
+      fun _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
+    | .scoped _ =>
+      fun _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
+    | .scoped_forget => fun _ _ => .of_unobserved rfl rfl
+    | .introduce _ he => by
+      subst hA hΓ hΦ
+      intro o h
+      refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
+      exact Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
+        (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) h.closedAssumptions
+    | .refine hab _ _ he => by
+      have ih := hab.math_sound (η := η) hL hR hι hD hA hΓ hΦ
+      subst hA hΓ hΦ
+      intro o h
+      obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
+      refine MathMeaning.refined_iff.mpr ⟨ih o ha,
+        (Pred.interpret_conjuncts _ _).mp ?_⟩
+      refine Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
+        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) ?_
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact (Pred.interpret_conjuncts _ _).mpr hp
+      · exact ha.closedAssumptions x hx
+    | .param _ => fun _ _ => .of_unobserved rfl rfl
+    | .data ht => fun o h => hD η _ _ _ (ht.math_sound hL hR hι hD hA hΓ hΦ) o h
+  /-- 型引数の版: 導出は、位置ごとの意味の移しを与える。 -/
+  theorem TypeArgsLeR.math_sound {P L A Γ Φ vs as bs} (hL : L.WellFounded)
+      (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
+      {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (hD : DataTransport cons ι P)
+      (h : TypeArgsLeR .math P L A Γ Φ vs as bs) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
+      ArgsTransport cons ι η vs as bs :=
+    match h with
+    | .nil => ArgsTransport.nil
+    | .covariant_cons ha t => ArgsTransport.cons
+        ⟨fun _ => ha.math_sound hL hR hι hD hA hΓ hΦ, (fun hv => nomatch hv), (fun hv => nomatch hv)⟩
+        (t.math_sound hL hR hι hD hA hΓ hΦ)
+    | .contravariant_cons ha t => ArgsTransport.cons
+        ⟨(fun hv => nomatch hv), fun _ => ha.math_sound hL hR hι hD hA hΓ hΦ, (fun hv => nomatch hv)⟩
+        (t.math_sound hL hR hι hD hA hΓ hΦ)
+    | .invariant_cons he t => ArgsTransport.cons
+        ⟨(fun hv => nomatch hv), (fun hv => nomatch hv), fun _ => he⟩
+        (t.math_sound hL hR hι hD hA hΓ hΦ)
+end
 
 /-! ## 64 ビットの上限の篩 -/
 
@@ -126,7 +200,7 @@ theorem Ty.LeQR.math_not_integer_int64Upper {P L} (hL : L.WellFounded)
     (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L) :
     ¬ Ty.LeQR .math P L .empty [] [] (.base .integer) int64UpperTy := fun h =>
   MathMeaning.not_int64Upper_two_pow_seventy (fun _ => none) ι (fun _ => none)
-    (h.math_sound hL hR hι rfl rfl rfl _ (MathMeaning.integer_two_pow_seventy _ _ _))
+    (h.math_sound hL hR hι (DataTransport.noCons ι P) rfl rfl rfl _ (MathMeaning.integer_two_pow_seventy _ _ _))
 
 /-- 今の部分型（実行時の読みの仮定）は、`Integer` の担い手の幅から `Integer ≤ {self ≤ 2^63 − 1}` を導く。
 `ofLeQ` が読みを問わなかった形では、この導出がそのまま数学の読みの導出にもなった。 -/
@@ -331,51 +405,75 @@ theorem MathMeaning.openAssumptions {cons ι η a o} {Γ : Ctx} {Φ : List Pred}
   · rw [Pred.interpret_lift_withSelf]
     exact hF q' (List.mem_append.mpr hq')
 
-/-- 開いた文脈と範囲の数学の読みの導出は、数学の意味を保つ。外の環境 `η` は文脈の sort の表に合い、文脈の事実（数学の
-読みの仮定）と前提の述語を満たし、範囲 `A` が `η` で成り立つとする。篩の規則の導出は、自己を置いた環境と一つずらした
-範囲（`ScopeHoldsAt.shift`）で `Entails.sound_scopeAt` を当てる。依存の関数の型の仮引数の下の導出は、結論の型が観測を
-持たず篩も無いので、帰納の仮定を使わない。 -/
-theorem Ty.LeQR.math_sound_open {P L A Γ Φ a b} (hL : L.WellFounded) {ι : SymbolModel} (hι : ι.Standard L)
-    {cons : ConName → Option ConDecl} (h : Ty.LeQR .math P L A Γ Φ a b) :
-    ∀ η : ObservationEnvModel, η.WellSorted ι Γ.sortTable →
-      (∀ q ∈ Γ.factsWith .math ++ Φ, q.interpret ι η = true) → ScopeHoldsAt cons L ι η A →
-      ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o := by
-  induction h with
-  | ofLeQ hr _ => cases hr
-  | refl => exact fun _ _ _ _ _ h => h
-  | convert he => exact fun _ _ _ _ _ h => h.of_norm_eq he
-  | forget => exact fun _ _ _ _ _ h => (MathMeaning.refined_iff.mp h).1
-  | trans _ _ ih₁ ih₂ => exact fun η hS hF hA o h => ih₂ η hS hF hA o (ih₁ η hS hF hA o h)
-  | fn_effect _ => exact fun _ _ _ _ _ _ => .of_unobserved rfl rfl
-  | list _ ih => exact fun η hS hF hA _ h => MathMeaning.list_of (ih η hS hF hA) h
-  | lazy _ _ => exact fun _ _ _ _ _ _ => .of_unobserved rfl rfl
-  | map_value _ _ _ =>
-    exact fun _ _ _ _ _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
-  | «scoped» _ =>
-    exact fun _ _ _ _ _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
-  | scoped_forget => exact fun _ _ _ _ _ _ => .of_unobserved rfl rfl
-  | introduce _ he =>
-    intro η hS hF hA o h
-    refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    exact he.sound_scopeAt hL ι hι (η.withSelf o) (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_withSelf hS)
-      (hA.shift o) (h.openAssumptions hF)
-  | refine _ _ _ he ih =>
-    intro η hS hF hA o h
-    obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
-    refine MathMeaning.refined_iff.mpr ⟨ih η hS hF hA o ha, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    refine he.sound_scopeAt hL ι hι (η.withSelf o)
-      (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (hA.shift o) ?_
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact (Pred.interpret_conjuncts _ _).mpr hp
-    · exact ha.openAssumptions hF x hx
-  | param _ _ => exact fun _ _ _ _ _ _ => .of_unobserved rfl rfl
+mutual
+  /-- 開いた文脈と範囲の数学の読みの導出は、数学の意味を保つ。外の環境 `η` は文脈の sort の表に合い、文脈の事実（数学の
+  読みの仮定）と前提の述語を満たし、範囲 `A` が `η` で成り立つとする。篩の規則の導出は、自己を置いた環境と一つずらした
+  範囲（`ScopeHoldsAt.shift`）で `Entails.sound_scopeAt` を当てる。依存の関数の型の仮引数の下の導出は、結論の型が観測を
+  持たず篩も無いので、帰納の仮定を使わない。data の規則は `DataTransport` を前提に置く。 -/
+  theorem Ty.LeQR.math_sound_open {P L A Γ Φ a b} (hL : L.WellFounded) {ι : SymbolModel} (hι : ι.Standard L)
+      {cons : ConName → Option ConDecl} (hD : DataTransport cons ι P) (h : Ty.LeQR .math P L A Γ Φ a b) :
+      ∀ η : ObservationEnvModel, η.WellSorted ι Γ.sortTable →
+        (∀ q ∈ Γ.factsWith .math ++ Φ, q.interpret ι η = true) → ScopeHoldsAt cons L ι η A →
+        ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o :=
+    match h with
+    | .ofLeQ hr _ => nomatch hr
+    | .refl => fun _ _ _ _ _ h => h
+    | .convert he => fun _ _ _ _ _ h => h.of_norm_eq he
+    | .forget => fun _ _ _ _ _ h => (MathMeaning.refined_iff.mp h).1
+    | .trans h₁ h₂ => fun η hS hF hA o h =>
+      h₂.math_sound_open hL hι hD η hS hF hA o (h₁.math_sound_open hL hι hD η hS hF hA o h)
+    | .fn_effect _ => fun _ _ _ _ _ _ => .of_unobserved rfl rfl
+    | .list h => fun η hS hF hA _ g => MathMeaning.list_of (h.math_sound_open hL hι hD η hS hF hA) g
+    | .lazy _ => fun _ _ _ _ _ _ => .of_unobserved rfl rfl
+    | .map_value _ _ =>
+      fun _ _ _ _ _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
+    | .scoped _ =>
+      fun _ _ _ _ _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
+    | .scoped_forget => fun _ _ _ _ _ _ => .of_unobserved rfl rfl
+    | .introduce _ he => by
+      intro η hS hF hA o h
+      refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
+      exact he.sound_scopeAt hL ι hι (η.withSelf o) (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_withSelf hS)
+        (hA.shift o) (h.openAssumptions hF)
+    | .refine hab _ _ he => by
+      intro η hS hF hA o h
+      obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
+      refine MathMeaning.refined_iff.mpr ⟨hab.math_sound_open hL hι hD η hS hF hA o ha,
+        (Pred.interpret_conjuncts _ _).mp ?_⟩
+      refine he.sound_scopeAt hL ι hι (η.withSelf o)
+        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (hA.shift o) ?_
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact (Pred.interpret_conjuncts _ _).mpr hp
+      · exact ha.openAssumptions hF x hx
+    | .param _ => fun _ _ _ _ _ _ => .of_unobserved rfl rfl
+    | .data ht => fun η hS hF hA o h => hD η _ _ _ (ht.math_sound_open hL hι hD η hS hF hA) o h
+  /-- 型引数の版。 -/
+  theorem TypeArgsLeR.math_sound_open {P L A Γ Φ vs as bs} (hL : L.WellFounded) {ι : SymbolModel}
+      (hι : ι.Standard L) {cons : ConName → Option ConDecl} (hD : DataTransport cons ι P)
+      (h : TypeArgsLeR .math P L A Γ Φ vs as bs) :
+      ∀ η : ObservationEnvModel, η.WellSorted ι Γ.sortTable →
+        (∀ q ∈ Γ.factsWith .math ++ Φ, q.interpret ι η = true) → ScopeHoldsAt cons L ι η A →
+        ArgsTransport cons ι η vs as bs :=
+    match h with
+    | .nil => fun _ _ _ _ => ArgsTransport.nil
+    | .covariant_cons ha t => fun η hS hF hA => ArgsTransport.cons
+        ⟨fun _ => ha.math_sound_open hL hι hD η hS hF hA, (fun hv => nomatch hv), (fun hv => nomatch hv)⟩
+        (t.math_sound_open hL hι hD η hS hF hA)
+    | .contravariant_cons ha t => fun η hS hF hA => ArgsTransport.cons
+        ⟨(fun hv => nomatch hv), fun _ => ha.math_sound_open hL hι hD η hS hF hA, (fun hv => nomatch hv)⟩
+        (t.math_sound_open hL hι hD η hS hF hA)
+    | .invariant_cons he t => fun η hS hF hA => ArgsTransport.cons
+        ⟨(fun hv => nomatch hv), (fun hv => nomatch hv), fun _ => he⟩
+        (t.math_sound_open hL hι hD η hS hF hA)
+end
 
 /-- 閉じた文脈と空の範囲の形は、開いた形の特別の場合である。 -/
 theorem Ty.LeQR.math_sound_closed {P L a b} (hL : L.WellFounded) {ι : SymbolModel} (hι : ι.Standard L)
-    {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (h : Ty.LeQR .math P L .empty [] [] a b) :
+    {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (hD : DataTransport cons ι P)
+    (h : Ty.LeQR .math P L .empty [] [] a b) :
     ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o :=
-  h.math_sound_open hL hι η (by simp) (by simp) (ScopeHoldsAt.empty cons L ι η)
+  h.math_sound_open hL hι hD η (by simp) (by simp) (ScopeHoldsAt.empty cons L ι η)
 
 /-! ## `Decimal` の数学の意味 -/
 

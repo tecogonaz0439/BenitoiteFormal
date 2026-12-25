@@ -106,8 +106,8 @@ theorem ObservationEnvModel.MathCtx.var_le {P L A Γ Φ a b} {cons : ConName →
     {η : ObservationEnvModel} {i : Nat} (hL : L.WellFounded) (hι : ι.Standard L)
     (h : ObservationEnvModel.MathCtx cons ι η Γ)
     (hΦ : ∀ q ∈ Φ, q.interpret ι η = true) (hA : ScopeHoldsAt cons L ι η A) (hi : Γ[i]? = some (some a))
-    (hle : Ty.LeQR .math P L A Γ Φ a b) : MathMeaning cons ι η b (η i) := by
-  refine hle.math_sound_open hL hι η (ObservationEnvModel.MathCtx.wellSorted h) ?_ hA (η i) (h i a hi)
+    (hD : DataTransport cons ι P) (hle : Ty.LeQR .math P L A Γ Φ a b) : MathMeaning cons ι η b (η i) := by
+  refine hle.math_sound_open hL hι hD η (ObservationEnvModel.MathCtx.wellSorted h) ?_ hA (η i) (h i a hi)
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
   · exact ObservationEnvModel.MathCtx.facts h q hq
