@@ -225,6 +225,56 @@ private def restTs : Term := listSliceTerm (.var 0) (.integer 1) (.add lenTs (.i
 -- 照合する値の型を案内から読めなければ（案内が無ければ）写さない。
 #guard ((table trees noGuide treeChoice).lookup "size").isNone
 
+/-! ## 多分木の相互再帰: `size`・`sizeAll`
+
+`Rose` の構成子 `Node(value: Integer, children: List[Rose])` の `size` と `sizeAll` は互いを呼ぶので一つの成分になる。
+data の構造の再帰を含む成分では、リストの関数 `sizeAll` の既定の measure も `dataSize` にする（両方に `.dataArg 0`）。
+義務 `dataSize(cs) < dataSize(t)`・`dataSize(first) < dataSize(ts)`・`dataSize(rest) < dataSize(ts)` の値の例は
+`MathReadingSound.lean` の `RoseSizeExample` にある。 -/
+
+private def roseTy : Ty := .data "Rose" []
+private def roseFormation : CheckFormation.Input := { atoms := [], ctors := fun d => if d = "Rose" then ["Node"] else [] }
+private def roseUniv : ReflectUniverse := { dataNames := ["Rose"], ctors := roseFormation.ctors }
+private def roseTable (p : Program) (guides : FunName → Option Guide) (choice : FunName → Option DefaultMeasureChoice) :
+    LogicDefs :=
+  p.reflectDefsWith roseFormation guides roseUniv (.ofProgramWithWidening p) choice
+
+/-- `size(t: Rose)` の `return match t with case Node(value, cs) => 1 + sizeAll(ts: cs) end match`（`cs` が番号 0）。 -/
+private def roseSize : Def := decl "t" roseTy int (ret int (.matchE int (.local 0)
+  (arm1 (.con none "Node" [.var, .var]) (.last (.binary .add int (lit 1) (call "sizeAll" "ts" (.local 0)))) .nil)))
+/-- `sizeAll(ts: List[Rose])` の `return match ts with case [] => 0 case [first, ..rest] => size(t: first) +
+sizeAll(ts: rest) end match`。 -/
+private def roseSizeAll : Def := decl "ts" (.list roseTy) int (ret int (.matchE int (.local 0)
+  (arm1 (.list [] none []) (.last (lit 0))
+    (arm1 (.list [.var] (some .bind) [])
+      (.last (.binary .add int (call "size" "t" (.local 1)) (call "sizeAll" "ts" (.local 0)))) .nil))))
+
+private def roses : Program where
+  defs := fun f => if f = "size" then some roseSize else if f = "sizeAll" then some roseSizeAll else none
+  cons := fun c => if c = "Node" then some ⟨"Rose", 0, [int, .list roseTy]⟩ else none
+  dataConstructors := fun d => if d = "Rose" then ["Node"] else []
+  reflectNames := ["size", "sizeAll"]
+
+private def roseGuides : FunName → Option Guide := fun f =>
+  if f = "size" then some (matchGuide roseTy) else if f = "sizeAll" then some (matchGuide (.list roseTy)) else none
+private def roseChoice : FunName → Option DefaultMeasureChoice := fun f =>
+  if f = "size" || f = "sizeAll" then some (.dataArg 0) else none
+
+-- 二つは同じ成分で、measure はどちらも `dataSize` の引数 0。`size` の義務は欄 `children` の `sizeAll` の呼出し、
+-- `sizeAll` の義務は `size(first)` と `sizeAll(rest)` の二つ。
+#guard match (roseTable roses roseGuides roseChoice).lookup "size", (roseTable roses roseGuides roseChoice).lookup "sizeAll" with
+  | some { component := c1, measure := .dataSize 0, obligations := [{ callee := "sizeAll", arguments := [some (.field ⟨"Rose", "Node", 1, .list⟩ (.var 0))], .. }], .. },
+    some { component := c2, measure := .dataSize 0, obligations := [{ callee := "size", .. }, { callee := "sizeAll", arguments := [some (.app (.builtin .listSlice) _ [some (.var 0), some (.integer 1), _])], .. }], .. } => c1 == c2
+  | _, _ => false
+#guard (roseTable roses roseGuides roseChoice).length == 2
+#guard LogicDefs.reflectWellFormedOk (roseTable roses roseGuides roseChoice)
+-- 整数の引数に `.dataArg` は選べない（`ReflectDeclarations.lean` の `down` と同じ）。リストの引数の `.listArg` も
+-- 前と同じく選べる。
+#guard match (roseTable roses roseGuides (fun f => if f = "size" then some (.dataArg 0) else if f = "sizeAll" then
+    some (.listArg 0) else none)).lookup "sizeAll" with
+  | some { measure := .listLength 0, .. } => true
+  | _ => false
+
 /-! ## 多相の呼出しの義務の型引数 -/
 
 /-- `walk<A>(x: A, n: Integer)` の `return if n <= 0 then 0 else walk<A>(x: x, n: n - 1) end if`。 -/

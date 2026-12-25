@@ -27,7 +27,8 @@ inductive MeasureKind where
   | metric (e : Term)
   /-- 既定: リストの引数の構造の再帰（長さ）。`i` は宣言の左から 0 始まりの仮引数の位置（変数の番号ではない）。 -/
   | listLength (i : Nat)
-  /-- 既定: data の引数の構造の再帰（`dataSize`）。`i` は宣言の左から 0 始まりの仮引数の位置（変数の番号ではない）。 -/
+  /-- 既定: data か list の引数の構造の再帰（`dataSize`）。`i` は宣言の左から 0 始まりの仮引数の位置（変数の番号では
+  ない）。 -/
   | dataSize (i : Nat)
 
 /-- 停止の義務の記述。本体の同じ成分の関数の呼出しごとに一つで、`callee` の measure が呼出しの引数で 0 以上かつ

@@ -87,7 +87,9 @@ def Term.reflectConstSort? : Term → Option «Sort»
 
 namespace Surface
 
-/-- 選んだ引数の番号が範囲にあり、型の種類（`Ty.reflectSlot`）が選択の種類と合うか。 -/
+/-- 選んだ引数の番号が範囲にあり、型の種類（`Ty.reflectSlot`）が選択の種類と合うか。data の構造の measure
+（`dataArg`）は data の引数とリストの引数に選べる（data の構造の再帰を含む成分では、リストの関数の measure も
+`dataSize` にして、data の関数の measure と比べる）。 -/
 def DefaultMeasureChoice.fits (d : FunDecl) : DefaultMeasureChoice → Bool
   | .integerArg i => match d.params[i]? with
     | some a => a.reflectInteger
@@ -99,7 +101,7 @@ def DefaultMeasureChoice.fits (d : FunDecl) : DefaultMeasureChoice → Bool
     | none => false
   | .dataArg i => match d.params[i]? with
     | some a => match a.reflectSlot with
-      | .fixed .data => true
+      | .fixed .data | .fixed .list => true
       | _ => false
     | none => false
 
@@ -734,6 +736,9 @@ private def pick (c : Option DefaultMeasureChoice) : FunName → Option DefaultM
 #guard (chosen.reflectMeasure {} (pick (some (.integerArg 2))) "down" down).isNone
 #guard (chosen.reflectMeasure {} (pick (some (.listArg 1))) "repeat" repeatDef).isNone
 #guard (chosen.reflectMeasure {} (pick (some (.dataArg 0))) "down" down).isNone
+-- data の構造の measure はリストの引数にも選べる（`repeat` の引数 0 はリスト）。
+#guard match chosen.reflectMeasure {} (pick (some (.dataArg 0))) "repeat" repeatDef with
+  | some (.dataSize 0) => true | _ => false
 -- 構文では非負と読めない篩の引数も、処理系の選択があれば宣言の検査に通る（非負は停止の義務で確かめる）。
 #guard chosen.reflectAdmitted {} (.ofProgram chosen) (pick (some (.integerArg 0))) "down1"
 #guard !chosen.reflectAdmitted {} (.ofProgram chosen) (pick none) "down1"
