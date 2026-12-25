@@ -245,7 +245,7 @@ theorem SymbolModel.applyRef_ofFuel (hA : g.Agrees ι) (hf : ι.FitsFuel τs) {f
     rw [ho, Option.join_some, ← SymbolSig.resolvedTypeArgs_ofFuel (g := g) hf sig]
     exact (hA _ _ _ _ ho).symm
   | param n => simp [SymbolModel.applyRef, SymbolModel.ofFuel, hf.param]
-  | builtin b => rfl
+  | builtin b => simp only [SymbolModel.applyRef_builtin]
 
 mutual
   /-- 燃料の尽きない項の値は、表と一致する記号の意味で読む値と同じである。 -/

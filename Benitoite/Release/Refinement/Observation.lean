@@ -223,10 +223,29 @@ def SortSlot.viewSort : SortSlot → Option «Sort»
   | .fixed s => some s
   | .tvar _ | .unobserved => none
 
+mutual
+  /-- data の値の大きさ（data と list の値の構造の再帰の measure）。構成子の名前が空でない値は 1 と値を持つ欄の大きさの和、
+  名前の空な値（data の既定値 `dataValue "" []` を含む）は 0、リストの値は節の数（長さ）と値を持つ要素の大きさの和で、ほかの
+  観測（写像と集合を含む）は 0 である。どの sort の既定値も 0 になる（`Observation.dataSize_default`）。組込みの論理関数
+  `LogicBuiltin.dataSize` の全域のモデルの値（`SymbolModel.applyRef`）でもある。 -/
+  def Observation.dataSize : Observation → Nat
+    | .dataValue c xs => if c == "" then 0 else 1 + Observation.dataSizeSlots xs
+    | .listValue xs => xs.length + Observation.dataSizeSlots xs
+    | _ => 0
+  /-- 欄の列の大きさの和（値の無い欄は 0）。 -/
+  def Observation.dataSizeSlots : List (Option Observation) → Nat
+    | [] => 0
+    | none :: xs => Observation.dataSizeSlots xs
+    | some o :: xs => o.dataSize + Observation.dataSizeSlots xs
+end
+
 /-- 組込みの論理関数の意味。除数 0 と定義域の外では `none` を返し、呼び手の `alignTo` が
-結果の sort の既定値にする。 -/
+結果の sort の既定値にする。値の大きさ `dataSize` は部分の観測では値を持たない（`none`）。`Observation.dataSize` は
+情報の順序 `Observation.InfoLE` に単調でない（値の無い欄が値を得ると大きさが増える）ので、部分の観測に入れると
+`Term.observe_sound` が成り立たない。全域のモデルの値は `LogicBuiltin.evalDataSize` で読む。 -/
 def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Option Observation :=
   match b, args with
+  | .dataSize, _ => none
   | .intDiv, [some (.integer a), some (.integer k)] =>
       if k = 0 then none else some (.integer (a.tdiv k))
   | .intMod, [some (.integer a), some (.integer k)] =>
@@ -245,13 +264,51 @@ def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Op
       some (.boolean (Regex.isValidPattern pattern))
   | _, _ => none
 
-/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。ほかは記号の意味の `apply` に、
+/-- 全域のモデルでの値の大きさ `dataSize` の値。引数が data かリストの値なら `Observation.dataSize` を整数で返し、
+ほかの引数では値を持たない（呼び手の `alignTo` が整数の既定値 0 にする。`LogicDef.measureAt` の `dataSize` の行も、
+data かリストの値でない引数では値を持たない）。 -/
+def LogicBuiltin.evalDataSize : List (Option Observation) → Option Observation
+  | [some (.dataValue c xs)] => some (.integer ((Observation.dataValue c xs).dataSize : Int))
+  | [some (.listValue xs)] => some (.integer ((Observation.listValue xs).dataSize : Int))
+  | _ => none
+
+/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。値の大きさ `dataSize` だけは
+`LogicBuiltin.evalDataSize` で読む。ほかは記号の意味の `apply` に、
 署名の型引数を割当の下で読んだ列（`SymbolSig.resolvedTypeArgs`）と引数の観測の列を渡す。`Term.interpret` と
 `interpretPath` の記号の適用は、どちらもこの関数を通す。 -/
 def SymbolModel.applyRef (ι : SymbolModel) :
     SymbolRef → SymbolSig → List (Option Observation) → Option Observation
+  | .builtin .dataSize, _, vs => LogicBuiltin.evalDataSize vs
   | .builtin b, _, vs => b.eval vs
   | f, sig, vs => ι.apply f (sig.resolvedTypeArgs ι) vs
+
+/-- 部分の観測の値を持つ組込みの適用は、全域のモデルでも同じ値を持つ（`dataSize` は部分の観測の値を持たない）。 -/
+theorem SymbolModel.applyRef_builtin_of_eval {ι : SymbolModel} {b : LogicBuiltin} {sig : SymbolSig}
+    {vs : List (Option Observation)} {o : Observation} (h : b.eval vs = some o) :
+    ι.applyRef (.builtin b) sig vs = some o := by
+  cases b
+  case dataSize => exact absurd h (by simp [LogicBuiltin.eval])
+  all_goals exact h
+
+/-- `dataSize` のほかの組込みの適用は、部分の観測の関数 `LogicBuiltin.eval` で読む。 -/
+theorem SymbolModel.applyRef_builtin_of_ne {ι : SymbolModel} {b : LogicBuiltin} (hb : b ≠ .dataSize) (sig : SymbolSig)
+    (vs : List (Option Observation)) : ι.applyRef (.builtin b) sig vs = b.eval vs := by
+  cases b
+  case dataSize => exact absurd rfl hb
+  all_goals rfl
+
+theorem LogicBuiltin.eval_dataSize (vs : List (Option Observation)) : LogicBuiltin.eval .dataSize vs = none := rfl
+
+/-- 全域のモデルでの組込みの論理関数の値（`SymbolModel.applyRef` の組込みの枝を、組込みを一つの変数で述べる形）。 -/
+def LogicBuiltin.evalModel (b : LogicBuiltin) (vs : List (Option Observation)) : Option Observation :=
+  match b with
+  | .dataSize => LogicBuiltin.evalDataSize vs
+  | b => b.eval vs
+
+/-- 組込みの適用は、記号の意味と署名に依らず `LogicBuiltin.evalModel` で読む。 -/
+theorem SymbolModel.applyRef_builtin (ι : SymbolModel) (b : LogicBuiltin) (sig : SymbolSig)
+    (vs : List (Option Observation)) : ι.applyRef (.builtin b) sig vs = b.evalModel vs := by
+  cases b <;> rfl
 
 mutual
   def Term.observe (η : ObservationEnvModel) : Term → Option Observation

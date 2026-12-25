@@ -382,7 +382,7 @@ theorem SymbolModel.applyRef_substTypeAt (ι : SymbolModel) (c : Nat) (ts : List
     (sig : SymbolSig) (vs : List (Option Observation)) :
     ι.applyRef g (sig.substTypeAt c ts) vs = (ι.substTypeAt c ts).applyRef g sig vs := by
   cases g with
-  | builtin b => rfl
+  | builtin b => simp only [SymbolModel.applyRef_builtin]
   | defined f => simp only [SymbolModel.applyRef, SymbolSig.resolvedTypeArgs_substTypeAt, SymbolModel.substTypeAt]
   | param i => simp only [SymbolModel.applyRef, SymbolSig.resolvedTypeArgs_substTypeAt, SymbolModel.substTypeAt]
 

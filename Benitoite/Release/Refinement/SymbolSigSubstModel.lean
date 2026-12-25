@@ -68,7 +68,7 @@ theorem SymbolModel.applyRef_shiftTypes (ι : SymbolModel) (k c : Nat) (g : Symb
     (vs : List (Option Observation)) :
     ι.applyRef g (sig.shiftTypes k c) vs = (ι.shiftTypes k c).applyRef g sig vs := by
   cases g with
-  | builtin b => rfl
+  | builtin b => simp only [SymbolModel.applyRef_builtin]
   | defined f => exact congrArg (fun l => ι.apply (.defined f) l vs) (SymbolSig.resolvedTypeArgs_shiftTypes ι k c sig)
   | param i => exact congrArg (fun l => ι.apply (.param i) l vs) (SymbolSig.resolvedTypeArgs_shiftTypes ι k c sig)
 

@@ -88,7 +88,8 @@ instance : ToJson LogicBuiltin := ⟨fun
   | .listAt => Json.str "listAt"
   | .listSlice => Json.str "listSlice"
   | .regexMatch => Json.str "regexMatch"
-  | .regexPattern => Json.str "regexPattern"⟩
+  | .regexPattern => Json.str "regexPattern"
+  | .dataSize => Json.str "dataSize"⟩
 instance : FromJson LogicBuiltin := ⟨fun j => do
   match ← j.getStr? with
   | "intDiv" => pure .intDiv
@@ -97,6 +98,7 @@ instance : FromJson LogicBuiltin := ⟨fun j => do
   | "listSlice" => pure .listSlice
   | "regexMatch" => pure .regexMatch
   | "regexPattern" => pure .regexPattern
+  | "dataSize" => pure .dataSize
   | name => throw s!"unknown logic builtin {name}"⟩
 deriving instance ToJson, FromJson for SortSlot
 

@@ -457,7 +457,7 @@ theorem dataSeeG_model_irrel_clean {η : ObservationEnvModel} {ι' : SymbolModel
         cases hr : sig.result with
         | fixed s =>
           simp only [builtinAppNoApp, hr] at hb
-          simp only [dataSeeG, dataViewG, dataSeeView, Term.interpret, SymbolModel.applyRef,
+          simp only [dataSeeG, dataViewG, dataSeeView, Term.interpret, SymbolModel.applyRef_builtin,
             SortSlot.resolve, hr]
           rw [symArgs_model_irrel_noApp (ι := ι) (ι' := ι') sig.arguments args hb]
         | tvar i => simp [builtinAppNoApp, hr] at hb
@@ -480,7 +480,7 @@ theorem termInterpret_model_irrel_clean {η : ObservationEnvModel} {ι' : Symbol
         cases hr : sig.result with
         | fixed s =>
           simp only [builtinAppNoApp, hr] at hb
-          simp only [Term.interpret, SymbolModel.applyRef, SortSlot.resolve, hr]
+          simp only [Term.interpret, SymbolModel.applyRef_builtin, SortSlot.resolve, hr]
           rw [symArgs_model_irrel_noApp (ι := ι) (ι' := ι') sig.arguments args hb]
         | tvar i => simp [builtinAppNoApp, hr] at hb
         | unobserved => simp [builtinAppNoApp, hr] at hb

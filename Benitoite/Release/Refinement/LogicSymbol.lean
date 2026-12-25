@@ -9,7 +9,8 @@ soundness」）。新しい演算は、記号の表（`SymbolRef`）・葉の表
 
 - `SortSlot` は署名の各位置の sort である。型変数の位置は番号で区別し、型の代入が書き換える位置を決める。
 - `ErasedTy` は篩と効果を消した型で、計算できる等しさを持ち、`Term` の中に置ける。
-- `LogicBuiltin` は組込みの論理関数の行である。整数の `div`・`mod` とリストの要素・部分の二行を持つ。
+- `LogicBuiltin` は組込みの論理関数の行である。整数の `div`・`mod`、リストの要素・部分、正規表現の二行と、data と
+  リストの値の大きさ `dataSize` を持つ。`dataSize` は停止の義務が使う記号で、利用者は書けない。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -79,6 +80,9 @@ inductive LogicBuiltin where
   | listSlice
   | regexMatch
   | regexPattern
+  /-- data とリストの値の大きさ（`Observation.dataSize`）。停止の義務の measure を項で読むための記号で、利用者の篩と
+  本体には現れない。部分の観測（`LogicBuiltin.eval`）では値を持たず、全域のモデル（`SymbolModel.applyRef`）だけで読む。 -/
+  | dataSize
   deriving DecidableEq
 
 /-- リストの要素を取り出す記号の署名。結果の sort は要素の型の sort を写し、
@@ -101,7 +105,12 @@ def regexPatternSig : SymbolSig :=
   { arguments := [.fixed .string],
     result := .fixed .boolean, resultData := none }
 
-/-- 行ごとの署名。`listAt` の結果の sort は出現ごとに選ぶので、ここでは整数を既定にする。 -/
+/-- 値の大きさの記号の署名。引数は data かリストの値（`s` は `.data` か `.list`）で、結果は整数である。 -/
+def dataSizeSig (s : «Sort») : SymbolSig :=
+  { arguments := [.fixed s], result := .fixed .integer, resultData := none }
+
+/-- 行ごとの署名。`listAt` の結果の sort は出現ごとに選ぶので、ここでは整数を既定にする。`dataSize` の引数は data の
+値を既定にする。 -/
 def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .intDiv | .intMod =>
       { arguments := [.fixed .integer, .fixed .integer],
@@ -110,10 +119,12 @@ def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .listSlice => listSliceSig
   | .regexMatch => regexMatchSig
   | .regexPattern => regexPatternSig
+  | .dataSize => dataSizeSig .data
 
 /-- 行ごとの署名の形。`listAt` は引数の形と結果が固定の sort であること、
 `resultData` を持つなら結果が data で整形式であること、型引数の列（`typeArgs`）が空であることを確かめる。
-ほかの行は署名の全体の等しさで確かめるので、型引数の列が空であることも求める。 -/
+ほかの行は署名の全体の等しさで確かめるので、型引数の列が空であることも求める。`dataSize` は引数が data の署名と
+リストの署名の二つを受ける。 -/
 def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
   match b with
   | .intDiv | .intMod => decide (sig = b.signature)
@@ -124,6 +135,7 @@ def LogicBuiltin.sigOk (b : LogicBuiltin) (sig : SymbolSig) : Bool :=
   | .listSlice => decide (sig = listSliceSig)
   | .regexMatch => decide (sig = regexMatchSig)
   | .regexPattern => decide (sig = regexPatternSig)
+  | .dataSize => decide (sig = dataSizeSig .data) || decide (sig = dataSizeSig .list)
 
 /-- 記号。`defined` は利用者の関数、`param` は述語のパラメータ、`builtin` は組込みの論理関数である。 -/
 inductive SymbolRef where

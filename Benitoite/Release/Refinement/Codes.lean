@@ -342,6 +342,7 @@ instance : NatCode LogicBuiltin where
     | .listSlice => natPair 3 0
     | .regexMatch => natPair 4 0
     | .regexPattern => natPair 5 0
+    | .dataSize => natPair 6 0
   injective := by
     intro a b h
     cases a <;> cases b <;> simp [natPair_eq_iff] at h ⊢

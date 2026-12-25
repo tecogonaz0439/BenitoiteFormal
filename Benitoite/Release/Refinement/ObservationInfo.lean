@@ -413,6 +413,7 @@ theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
   | listSlice => exact eval_listSlice_infoLE h he
   | regexMatch => exact eval_regexMatch_infoLE h he
   | regexPattern => exact eval_regexPattern_infoLE h he
+  | dataSize => simp [LogicBuiltin.eval] at he
 
 /-- 組込みの論理関数が値を返すときの、引数の形。 -/
 theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
@@ -426,8 +427,10 @@ theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
         vals = [some (.listValue xs), some (.integer a), some (.integer b)]
     | .regexMatch => ∃ text pattern : String,
         vals = [some (.string text), some (.string pattern)]
-    | .regexPattern => ∃ pattern : String, vals = [some (.string pattern)] := by
+    | .regexPattern => ∃ pattern : String, vals = [some (.string pattern)]
+    | .dataSize => False := by
   cases b with
+  | dataSize => simp [LogicBuiltin.eval] at he
   | intDiv =>
     cases vals with
     | nil => simp [LogicBuiltin.eval] at he
@@ -614,6 +617,7 @@ theorem LogicBuiltin.eval_args_no_target {b : LogicBuiltin}
     intro v hv x hx j
     simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
     rcases hv with rfl <;> (cases hx; simp [Observation.sort])
+  | dataSize => exact hs.elim
 
 mutual
   theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}
@@ -1246,7 +1250,7 @@ theorem Term.observe_sound_path {t : Term} {η : ObservationEnvModel} {o : Obser
                   Observation.alignTo_fixed_infoLE (s := s) hle_eo
                 have hvint : (Term.app (.builtin b)
                     (SymbolSig.mk arguments (.fixed s) resultData typeArgs) args).interpret ι η = some out := by
-                  simp only [Term.interpret, SymbolModel.applyRef, hsym, heval',
+                  simp only [Term.interpret, SymbolModel.applyRef_builtin_of_eval heval', hsym,
                     SortSlot.resolve, Observation.alignTo, out]
                 have hle : Observation.InfoLE o out := by
                   simpa only [hobs_eq] using hfix

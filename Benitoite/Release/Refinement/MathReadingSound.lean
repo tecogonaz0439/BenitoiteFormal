@@ -223,21 +223,6 @@ def ObservationEnvModel.ofArgs (os : List (Option Observation)) : ObservationEnv
 def SymbolModel.withTypeArgs (ι : SymbolModel) (τs : List (Option «Sort»)) : SymbolModel :=
   { ι with tvarSort := fun i => (τs[i]?).join }
 
-mutual
-  /-- data の値の大きさ（data と list の値の構造の再帰の measure）。構成子の名前が空でない値は 1 と値を持つ欄の大きさの和、
-  名前の空な値（data の既定値 `dataValue "" []` を含む）は 0、リストの値は節の数（長さ）と値を持つ要素の大きさの和で、ほかの
-  観測（写像と集合を含む）は 0 である。どの sort の既定値も 0 になる（`Observation.dataSize_default`）。 -/
-  def Observation.dataSize : Observation → Nat
-    | .dataValue c xs => if c == "" then 0 else 1 + Observation.dataSizeSlots xs
-    | .listValue xs => xs.length + Observation.dataSizeSlots xs
-    | _ => 0
-  /-- 欄の列の大きさの和（値の無い欄は 0）。 -/
-  def Observation.dataSizeSlots : List (Option Observation) → Nat
-    | [] => 0
-    | none :: xs => Observation.dataSizeSlots xs
-    | some o :: xs => o.dataSize + Observation.dataSizeSlots xs
-end
-
 /-- 欄の値の大きさは、欄の列の大きさの和を超えない。 -/
 theorem Observation.dataSize_le_slots : (xs : List (Option Observation)) → ∀ (j : Nat) (o : Observation),
     xs[j]? = some (some o) →

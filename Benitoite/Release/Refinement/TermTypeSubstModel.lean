@@ -45,7 +45,7 @@ theorem SigMapAgrees.of_resolvedTypeArgs {F : SymbolSig → SymbolSig} {ι ι' :
   view := view
   applyRef g sig vs := by
     cases g with
-    | builtin b => rfl
+    | builtin b => simp only [SymbolModel.applyRef_builtin]
     | defined f => simp only [SymbolModel.applyRef, typeArgs sig, apply]
     | param i => simp only [SymbolModel.applyRef, typeArgs sig, apply]
 
@@ -705,7 +705,7 @@ theorem SigMapAgreesExceptView.substTypeAt (ι : SymbolModel) (c : Nat) (ts : Li
   result sig := SortSlot.resolve_substTypeAt ι c ts sig.result
   applyRef g sig vs := by
     cases g with
-    | builtin b => rfl
+    | builtin b => simp only [SymbolModel.applyRef_builtin]
     | defined f =>
       simp only [SymbolModel.applyRef, SymbolSig.resolvedTypeArgs_substTypeAt ι c ts sig]
       rfl
