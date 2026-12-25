@@ -21,6 +21,9 @@ import Benitoite.Release.Refinement.TermTypeSubstModel
   数学の意味が割当に依らないことを、`MathMeaning` の相互の帰納法で示す（`MathMeaning.tvarIrrel`）。
 - 入れ子の呼出しの結果を、内の割当（型引数の sort の列）から外の記号の意味の読みへ移す（`ScopeHoldsAt.nested_general`）。
   閉じた型引数で具体化してから読む形（多相の本体の照会を閉じた型引数で具体化した照会として読む）で使う。
+- 署名に型引数を当ててから型を代入する形（`Ty.substWithSigs`）と、篩の述語が署名の型変数を持たない型の具体の族
+  （`Ty.AllPredsNoTVar`。構成子の表の条件 `ConsFieldsNoTVar` のもとで `SigsClosedFamily` になる。
+  `Ty.allPredsNoTVar_family`）。
 
 どれも型付けの規則・論理の導出・主な定理にはつないでいない。
 -/
@@ -409,5 +412,148 @@ theorem ScopeHoldsAt.shiftMany {cons L ι η A} (os : List (Option Observation))
     simp only [ResultScope.shiftV, hA, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
     obtain ⟨rfl, rfl⟩ := hm
     exact h.2 _ m hA g hg d hd ts os' k n hk (by rw [← Term.interpret_shift_bindArgs ι η os m]; exact hn) h0 hlt
+
+/-! ## 署名に型引数を当ててから型を代入する形 -/
+
+/-- 型引数 `ts` で具体化した型。述語の署名に型引数（消した型）を当ててから（`Ty.substSigs`）、型を代入する
+（`Ty.subst`）。`Ty.subst` は述語の署名を代入しないので、`Ty.subst` の後に当てると、代入で入った型の中の篩の
+署名まで番号 0 から読み替えてしまう。前に当てれば、`a` の中の型変数の位置だけが読み替わる。 -/
+noncomputable def Ty.substWithSigs (ts : List Ty) (a : Ty) : Ty := (a.substSigs 0 (ts.map Ty.erase)).subst ts []
+
+theorem Ty.substWithSigs_refined (ts : List Ty) (a : Ty) (p : Pred) :
+    (Ty.refined a p).substWithSigs ts =
+      (Ty.refined (a.substSigs 0 (ts.map Ty.erase)) (p.substTypeAt 0 (ts.map Ty.erase))).subst ts [] := by
+  simp only [Ty.substWithSigs, Ty.substSigs_refined]
+
+/-- 入れ子の呼出しの宣言の仮引数と結果を、署名に型引数を当てて具体化した型。 -/
+theorem Ty.substWithSigs_params (ts : List Ty) (ps : List Ty) :
+    ps.map (Ty.substWithSigs ts) = (ps.map (Ty.substSigs 0 (ts.map Ty.erase))).map (·.subst ts []) := by
+  simp [Ty.substWithSigs, List.map_map, Function.comp_def]
+
+namespace TVarExample
+
+/-- 署名に型引数 `Integer` を当てた署名。結果と型引数の位置は整数の sort になる。 -/
+def closedSig : SymbolSig := polySig.substTypeAt 0 [Ty.erase (.base .integer)]
+
+theorem closedSig_noTVar : closedSig.NoTVar :=
+  SymbolSig.noTVar_substTypeAt (by intro e he j; simp only [List.mem_singleton] at he; subst he; simp [Ty.erase, ErasedTy.reflectSlot])
+    ⟨fun i h => by cases h; simp, fun s hs i h => by simp [polySig] at hs; subst hs; cases h; simp⟩
+
+theorem retTy_substSigs :
+    retTy.substSigs 0 [Ty.erase (.base .integer)] =
+      .refined (.base .integer) (.eq (.var 0) (.app (.defined "g") closedSig [])) := by
+  simp [retTy, closedSig, Ty.substSigs, Ty.mapPreds, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs,
+    Term.mapSigsSlots]
+
+/-- `TVarExample.retTy` を `Integer` で具体化した型は、署名の型変数を持たない。 -/
+theorem retTy_substWithSigs :
+    retTy.substWithSigs [.base .integer] =
+      .refined (.base .integer) (.eq (.var 0) (.app (.defined "g") closedSig [])) := by
+  rw [Ty.substWithSigs, List.map_singleton, retTy_substSigs]
+  simp [Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, upValues_id, predBind_id,
+    Ty.norm, Ty.refineNorm, Ty.packRefinements, Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts]
+
+end TVarExample
+
+/-! ## 篩の述語が署名の型変数を持たない型の族 -/
+
+mutual
+  /-- 型の中の全ての篩の述語が、署名の結果と型引数の位置に型変数を持たない（型の構造に沿う形）。 -/
+  def Ty.PredsNoTVar : Ty → Prop
+    | .data _ ts | .tapp _ ts | .external _ ts => Ty.PredsNoTVarList ts
+    | .list t | .reference t | .lazy t | .set t | .dict _ t => t.PredsNoTVar
+    | .refined t p => t.PredsNoTVar ∧ p.AllSigs SymbolSig.NoTVar
+    | .fn _ ps r e => Ty.PredsNoTVarList ps ∧ r.PredsNoTVar ∧ Eff.PredsNoTVar e
+    | .cont a b e => a.PredsNoTVar ∧ b.PredsNoTVar ∧ Eff.PredsNoTVar e
+    | .map a b => a.PredsNoTVar ∧ b.PredsNoTVar
+    | .dependentFn t => Tel.PredsNoTVar t
+    | _ => True
+  def Ty.PredsNoTVarList : List Ty → Prop
+    | [] => True
+    | t :: ts => t.PredsNoTVar ∧ Ty.PredsNoTVarList ts
+  def Eff.PredsNoTVar : Eff → Prop
+    | .mk _ fs => Ty.PredsNoTVarList fs
+  def Tel.PredsNoTVar : Tel → Prop
+    | .done r e => r.PredsNoTVar ∧ Eff.PredsNoTVar e
+    | .param _ a t => a.PredsNoTVar ∧ Tel.PredsNoTVar t
+end
+
+/-- 型の正規形の中の全ての篩の述語が、署名の結果と型引数の位置に型変数を持たない。 -/
+def Ty.AllPredsNoTVar (a : Ty) : Prop := a.norm.PredsNoTVar
+
+theorem Pred.allSigs_conjuncts {P : SymbolSig → Prop} (p : Pred) (h : p.AllSigs P) :
+    ∀ q ∈ p.conjuncts, q.AllSigs P := by
+  induction p
+  case truth => simp [Pred.conjuncts]
+  case and p q ihp ihq =>
+    intro r hr
+    simp only [Pred.conjuncts, List.mem_append] at hr
+    rcases hr with hr | hr
+    · exact ihp h.1 r hr
+    · exact ihq h.2 r hr
+  all_goals (intro r hr; simp only [Pred.conjuncts, List.mem_singleton] at hr; subst hr; exact h)
+
+theorem Ty.PredsNoTVar.preds : (a : Ty) → a.PredsNoTVar → ∀ p ∈ a.refinementPredicates, p.AllSigs SymbolSig.NoTVar
+  | .refined b q, h, p, hp => by
+    simp only [Ty.refinementPredicates, List.mem_append] at hp
+    simp only [Ty.PredsNoTVar] at h
+    rcases hp with hp | hp
+    · exact Ty.PredsNoTVar.preds b h.1 p hp
+    · exact Pred.allSigs_conjuncts q h.2 p hp
+  | .base _, _, _, hp | .opaque .., _, _, hp | .data .., _, _, hp | .list _, _, _, hp | .fn .., _, _, hp
+  | .tvar _, _, _, hp | .reference _, _, _, hp | .lazy _, _, _, hp | .cont .., _, _, hp | .map .., _, _, hp
+  | .set _, _, _, hp | .bytes, _, _, hp | .dict .., _, _, hp | .tapp .., _, _, hp | .ctor _, _, _, hp
+  | .dependentFn _, _, _, hp | .external .., _, _, hp | .scoped .., _, _, hp | .pathBases, _, _, hp
+  | .scopePattern _, _, _, hp => by simp [Ty.refinementPredicates] at hp
+
+theorem Ty.PredsNoTVar.core : (a : Ty) → a.PredsNoTVar → a.core.PredsNoTVar
+  | .refined b _, h => by simp only [Ty.core]; exact Ty.PredsNoTVar.core b (by simp only [Ty.PredsNoTVar] at h; exact h.1)
+  | .base _, h | .opaque .., h | .data .., h | .list _, h | .fn .., h
+  | .tvar _, h | .reference _, h | .lazy _, h | .cont .., h | .map .., h
+  | .set _, h | .bytes, h | .dict .., h | .tapp .., h | .ctor _, h
+  | .dependentFn _, h | .external .., h | .scoped .., h | .pathBases, h
+  | .scopePattern _, h => h
+
+/-- data の構成子の欄に、族の型を型引数に代入した型が族に入るという、構成子の表の条件。 -/
+def ConsFieldsNoTVar (cons : ConName → Option ConDecl) : Prop :=
+  ∀ d ts c cd, Ty.AllPredsNoTVar (.data d ts) → cons c = some cd → cd.data = d →
+    ∀ f ∈ cd.args, Ty.AllPredsNoTVar (f.subst ts [])
+
+/-- 篩の述語が署名の型変数を持たない型は、構成子の表の条件のもとで、`SigsClosedFamily` の族になる。 -/
+theorem Ty.allPredsNoTVar_family {cons : ConName → Option ConDecl} (hcons : ConsFieldsNoTVar cons) :
+    SigsClosedFamily cons Ty.AllPredsNoTVar where
+  preds a h p hp := Ty.PredsNoTVar.preds a.norm h p hp
+  core a h := by
+    unfold Ty.AllPredsNoTVar at h ⊢
+    rw [Ty.core_norm, Ty.norm_idem, ← Ty.core_norm]
+    exact Ty.PredsNoTVar.core _ h
+  list a h := by
+    unfold Ty.AllPredsNoTVar at h ⊢
+    simpa only [Ty.norm, Ty.PredsNoTVar] using h
+  data := hcons
+
+/-- 構成子を持たない表は条件を満たす。 -/
+theorem ConsFieldsNoTVar.noCons : ConsFieldsNoTVar (fun _ => none) := by
+  intro d ts c cd _ hc; cases hc
+
+namespace TVarExample
+
+/-- 署名に型変数を残す `retTy` は族に入らない。 -/
+theorem retTy_not_allPredsNoTVar : ¬ Ty.AllPredsNoTVar retTy := by
+  intro h
+  have h3 := Ty.PredsNoTVar.preds _ h (.eq (.var 0) (.app (.defined "g") polySig [])) (by
+    rw [Ty.predicates_norm]; simp [retTy, Ty.refinementPredicates, Pred.conjuncts])
+  simp only [Pred.AllSigs, Term.AllSigs, SymbolSig.NoTVar] at h3
+  exact h3.2.1.1 0 rfl
+
+/-- `Integer` で署名ごと具体化した型は族に入る。 -/
+theorem retTy_substWithSigs_allPredsNoTVar : Ty.AllPredsNoTVar (retTy.substWithSigs [.base .integer]) := by
+  rw [retTy_substWithSigs]
+  unfold Ty.AllPredsNoTVar
+  simp only [Ty.norm, Ty.refineNorm, Ty.core, Ty.refinementPredicates, Pred.conjuncts, List.nil_append,
+    Ty.packRefinements, Pred.ofConjuncts, Ty.PredsNoTVar, Pred.AllSigs, Term.AllSigs, Term.AllSigsSlots]
+  exact ⟨trivial, trivial, closedSig_noTVar, trivial⟩
+
+end TVarExample
 
 end Benitoite.Release.Refinement

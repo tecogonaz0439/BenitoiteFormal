@@ -13,7 +13,8 @@ import Benitoite.Release.Refinement.AtContracts
 後半は、値の意味から数学の意味（`MathMeaning`）への写しを、スカラー・リスト・data の一段の場合で示し、終わりに深さに
 よらない写し（`ValueMeaningWith.toMath`。四つの帰納型の相互の構造の再帰）を示す。`At` の誤りの
 詳細の値の観測は、標準の誤りの型の宣言（`ResultShape.StandardError`）の構成子の表で、`Scope.ScopeError` の数学の意味を
-満たす。どれも型付けの規則と主な定理にはつないでいない。
+満たす。型付けた値が保持する全ての範囲の対象は整形式である（`HasTypeVQ.targets_wf`。型付けの導出の相互の
+帰納法）ので、写しの前提 `Val.TargetsWF` は型付けから得られる。それ以外は型付けの規則と主な定理にはつないでいない。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -558,5 +559,78 @@ theorem listAt_checked_example :
   have h := listAt_selfObservation (elems := [.checked (.path ["data"])]) (i := 0)
     (by simp only [Val.TargetsWFList, Val.TargetsWF]; exact ⟨by decide, trivial⟩) (by simp)
   simpa using h
+
+/-! ## 型付けた値の全ての対象の整形式 -/
+
+private theorem checkedWitness_targetWF {P B Ψ o k r snapshot target req}
+    (h : CheckedWitness P B Ψ o k r snapshot target req) : target.WF := by
+  cases h with
+  | plain _ _ _ _ hw => exact hw
+  | request _ _ _ _ ht _ => exact Val.reqTarget_wf ht
+
+mutual
+  /-- 型付けた値が保持する全ての範囲の対象（入れ子のリスト・構成子・写像・集合の要素の中のものを含む）は整形式で
+  ある。検査済みの値の対象の整形式は型付けの規則の前提であり（`V_Checked`・`CheckedWitness.plain`）、要求の対象は
+  URL の解析から得る（`Val.reqTarget_wf`）。 -/
+  theorem HasTypeVQ.targets_wf {P B Ψ Q C Γ Φ v T} (h : HasTypeVQ P B Ψ Q C Γ Φ v T) : v.TargetsWF := by
+    match h with
+    | .V_Checked _ _ _ _ hw => simpa only [Val.TargetsWF] using hw
+    | .V_CheckedRequest _ _ _ _ ht _ _ => simpa only [Val.TargetsWF] using Val.reqTarget_wf ht
+    | .V_CheckedAt hw _ => simpa only [Val.TargetsWF] using checkedWitness_targetWF hw
+    | .V_Con _ _ _ _ hs _ => simpa only [Val.TargetsWF] using hs.targets_wf
+    | .V_List hs _ _ _ => simpa only [Val.TargetsWF] using hs.targets_wf
+    | .V_Map hk hv _ _ _ _ => simpa only [Val.TargetsWF] using And.intro hk.targets_wf hv.targets_wf
+    | .V_Set hs _ _ => simpa only [Val.TargetsWF] using hs.targets_wf
+    | .V_Normal h => exact h.targets_wf
+    | .V_Sub h .. => exact h.targets_wf
+    | .V_Refine h .. => exact h.targets_wf
+    | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
+        .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
+        .V_PathBases .. | .V_ScopePattern .. |
+        .V_AtError .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
+        .V_LocLazy .. | .V_Bytes .. | .V_Super .. => simp only [Val.TargetsWF]
+  termination_by structural h
+  /-- 値の列の版（構成子の欄）。 -/
+  theorem HasTypeVsQ.targets_wf {P B Ψ Q C Γ Φ vs as} (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
+      Val.TargetsWFList vs := by
+    match h with
+    | .nil => simp only [Val.TargetsWFList]
+    | .cons h hs => exact ⟨h.targets_wf, hs.targets_wf⟩
+  termination_by structural h
+  /-- 同じ型の値の列の版（リスト・写像・集合の要素）。 -/
+  theorem HasTypeEachQ.targets_wf {P B Ψ Q C Γ Φ vs a} (h : HasTypeEachQ P B Ψ Q C Γ Φ vs a) :
+      Val.TargetsWFList vs := by
+    match h with
+    | .nil => simp only [Val.TargetsWFList]
+    | .cons h hs => exact ⟨h.targets_wf, hs.targets_wf⟩
+  termination_by structural h
+end
+
+/-- 入れ子のリストの中の検査済みの値の対象は、型付けから整形式である。 -/
+theorem HasTypeVQ.nested_list_target_wf {P B Ψ Q C Γ Φ T t}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ (.list [.list [.checked t]]) T) : t.WF := by
+  simpa only [Val.TargetsWF, Val.TargetsWFList, and_true] using h.targets_wf
+
+/-- 構成子の欄の検査済みの要求の値の対象も同じ。 -/
+theorem HasTypeVQ.con_field_target_wf {P B Ψ Q C Γ Φ T c ts t req w}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ (.con c ts [w, .checkedRequest t req]) T) : t.WF := by
+  have hw := h.targets_wf
+  simp only [Val.TargetsWF, Val.TargetsWFList, and_true] at hw
+  exact hw.2
+
+/-- 写像の鍵と値、集合の要素の中の検査済みの値の対象も同じ。 -/
+theorem HasTypeVQ.map_set_target_wf {P B Ψ Q C Γ Φ T U t u w}
+    (hm : HasTypeVQ P B Ψ Q C Γ Φ (.mapV [.checked t] [w]) T)
+    (hs : HasTypeVQ P B Ψ Q C Γ Φ (.setV [.list [.checked u]]) U) : t.WF ∧ u.WF := by
+  have h1 := hm.targets_wf
+  have h2 := hs.targets_wf
+  simp only [Val.TargetsWF, Val.TargetsWFList, and_true] at h1 h2
+  exact ⟨h1.1, h2⟩
+
+/-- 型付けた値の数学の意味への写し（`ValueMeaning.toMath`）は、対象の整形式の前提を型付けから得る。 -/
+theorem ValueMeaning.toMath_of_typed {P η a v P' B Ψ Q C Γ Φ T} (h : ValueMeaning P η a v)
+    (ht : HasTypeVQ P' B Ψ Q C Γ Φ v T) :
+    MathMeaning P.cons SymbolModel.empty η a (selfObservation v) :=
+  h.toMath ht.targets_wf
 
 end Benitoite.Release.Refinement
