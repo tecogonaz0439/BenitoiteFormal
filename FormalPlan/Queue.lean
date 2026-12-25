@@ -33,10 +33,8 @@ def packDelta (_plan : ExecutionPlan) (_store : System.FilePath) (_packDir : Sys
     (_onlyStages : List String := []) : IO Nat := do
   throw (IO.userError "pack is disabled: remote worker path remapping and source-closure attestation are not yet implemented; run 'formalPlan plan' and 'formalPlan run' locally on each machine")
 
-/-- Import verified CAS entries and failed attempts from a remote/external worker store into `dstStore`.
-    Skips all `neverReuse` build stages using the canonical policy in `Prepare.isNonReusableStageName`. -/
-def importStore (srcStore dstStore : System.FilePath) : IO (Nat × Nat) := do
-  IO.FS.createDirAll dstStore
+/-- The body of `importStore`, run with the destination store's lock held. -/
+private def importStoreLocked (srcStore dstStore : System.FilePath) : IO (Nat × Nat) := do
   let mut importedTasks : Nat := 0
   let mut importedAttempts : Nat := 0
   let srcTasks := srcStore / "tasks"
@@ -75,6 +73,16 @@ def importStore (srcStore dstStore : System.FilePath) : IO (Nat × Nat) := do
           mirrorTree a.path dst
           importedAttempts := importedAttempts + 1
   return (importedTasks, importedAttempts)
+
+/-- Import verified CAS entries and failed attempts from a remote/external worker store into `dstStore`.
+    Skips all `neverReuse` build stages using the canonical policy in `Prepare.isNonReusableStageName`.
+    Runs under `dstStore`'s `run-worker.lock`, like every other writer of the store's entries, so it
+    never overlaps a `run`, `cas-invalidate`, `finalize`, or `verify` of that store. -/
+def importStore (srcStore dstStore : System.FilePath) : IO (Nat × Nat) := do
+  IO.FS.createDirAll dstStore
+  let absDst ← toAbsPath dstStore
+  withDirLock (absDst / "run-worker.lock") (Json.mkObj [("tool", toJson "import")])
+    (importStoreLocked srcStore absDst)
 
 /--
 Remote SSH dispatch is explicitly disabled until remote worker input-path remapping,

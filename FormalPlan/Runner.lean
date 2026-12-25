@@ -410,31 +410,12 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
     let artifacts ← inventoryArtifacts outDir
     let passed := ResultEval.isPassedFacts facts gateErr counts
     let reason : Option String := ResultEval.failureReason facts gateErr counts task.timeoutSec
-    -- 4. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
-    let mut finalPassed := passed
-    let mut finalReason := reason
-    if passed then
-      if let some prod := task.producesTool then
-        let resolvedBin := System.FilePath.mk
-          (expandTemplate prod.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
-        try
-          let _ ← recordLocalBuild absStore machine prod.toolName prod.sourceDigest resolvedBin
-        catch e =>
-          finalPassed := false
-          finalReason := some s!"failed to record local build receipt: {e}"
-      if finalPassed then
-        if let some cprod := task.producesClosureBuild then
-          try
-            let _ ← recordClosureBuild absStore machine cprod.buildToolName cprod.sourceDigest cprod.coveredFiles
-          catch e =>
-            finalPassed := false
-            finalReason := some s!"failed to record local closure build receipt: {e}"
-    let res : TaskResult := {
+    let res0 : TaskResult := {
       taskDigest := task.taskDigest
       taskKey := task.taskKey
       stage := task.stage
       itemKey := task.itemKey
-      status := if finalPassed then "passed" else "failed"
+      status := if passed then "passed" else "failed"
       exitCode := proc.exitCode
       elapsedMs := proc.elapsedMs
       peakRssBytes := proc.peakRssBytes
@@ -444,13 +425,47 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
       counts := counts
       artifacts := artifacts
       provenance := prov
-      failureReason := finalReason
+      failureReason := reason
       attemptP1Violations := counts.p1Violations
     }
-    if finalPassed then
-      storePassed absStore res outDir
-    else
-      let _ ← storeAttempt absStore res outDir (finalReason.getD "failed") ""
+    let failWith (r : TaskResult) (e : String) : TaskResult :=
+      { r with status := "failed", failureReason := some e }
+    -- 4. A `--fresh` execution whose key already has a passing entry must reproduce that entry
+    -- (`Cas.resultConflict?`: the verdict and counts, and the verdict fields of the stage's own
+    -- report). It is compared before anything is recorded, so a differing execution fails as an
+    -- attempt and leaves the stored entry and the build receipts as they were. A broken stored
+    -- entry fails the execution the same way.
+    let mut res := res0
+    if passed && normOpts.fresh then
+      try
+        if let some e ← storedResultConflict? absStore res0 outDir then
+          res := failWith res0 e
+      catch e =>
+        res := failWith res0 s!"cannot compare with the stored entry: {e}"
+    -- 5. If a build stage succeeded (including post-run live source closure check), record its machine-local build receipt
+    if res.status == "passed" then
+      if let some prod := task.producesTool then
+        let resolvedBin := System.FilePath.mk
+          (expandTemplate prod.binaryTemplate effectiveRoots sandboxDir outDir cargoBase lakeCmd normOpts)
+        try
+          let _ ← recordLocalBuild absStore machine prod.toolName prod.sourceDigest resolvedBin
+        catch e =>
+          res := failWith res s!"failed to record local build receipt: {e}"
+    if res.status == "passed" then
+      if let some cprod := task.producesClosureBuild then
+        try
+          let _ ← recordClosureBuild absStore machine cprod.buildToolName cprod.sourceDigest cprod.coveredFiles
+        catch e =>
+          res := failWith res s!"failed to record local closure build receipt: {e}"
+    -- 6. Publish the pass (a `--fresh` pass replaces the entry it reproduced). A store failure,
+    -- such as a broken entry under the key, fails the task as an attempt instead of the run.
+    if res.status == "passed" then
+      try
+        storePassed absStore res outDir (requireSame := normOpts.fresh)
+      catch e =>
+        res := failWith res s!"failed to store the passing result: {e}"
+    if res.status != "passed" then
+      let _ ← storeAttempt absStore res outDir (res.failureReason.getD "failed") ""
     return (res, false)
 
 /-- Execute all tasks in `plan` locally respecting DAG dependencies, `--jobs`, and graceful `<store>/stop`. -/
@@ -902,14 +917,19 @@ def cliMain (cmd : String) (args : List String) : IO UInt32 := do
     let (planExe, _) ← cliDefaultExePaths roots
     let profile := (cliGetOpt args "--profile").getD "full"
     let store ← cliReqAbsOpt args "--store"
-    verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
-    let out ← cliReqAbsOpt args "--output"
-    let bundle ← cliOptAbsOpt args "--bundle"
-    let expDiff ← cliOptAbsOpt args "--expected-diff"
-    let (plan, hits) ← FormalPlan.Prepare.buildPlan roots profile bundle store {} expDiff
-    writePretty out (toJson plan)
-    IO.println s!"plan written to {out}: {plan.tasks.size} tasks ({hits} predicted CAS hits, {plan.tasks.size - hits} to execute)"
-    return 0
+    -- `buildPlan` reads the store's passed entries to count the predicted hits, so `plan` holds
+    -- the store's `run-worker.lock`, as the other readers and the writers of the entries do: a
+    -- `--fresh` replacement never happens part way through a read. The lock is taken here and
+    -- not in `buildPlan`, which `finalize --final` and `verify --final` call while they hold it.
+    withDirLock (store / "run-worker.lock") (Json.mkObj [("tool", toJson "plan")]) do
+      verifyFormalPlanSelf roots (some store) planExe (cliGetOpt args "--machine")
+      let out ← cliReqAbsOpt args "--output"
+      let bundle ← cliOptAbsOpt args "--bundle"
+      let expDiff ← cliOptAbsOpt args "--expected-diff"
+      let (plan, hits) ← FormalPlan.Prepare.buildPlan roots profile bundle store {} expDiff
+      writePretty out (toJson plan)
+      IO.println s!"plan written to {out}: {plan.tasks.size} tasks ({hits} predicted CAS hits, {plan.tasks.size - hits} to execute)"
+      return 0
   | "run" => do
     let roots ← resolveRoots
     let (planExe, suiteExe) ← cliDefaultExePaths roots
