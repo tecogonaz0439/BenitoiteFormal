@@ -430,7 +430,9 @@ def ListRest.toRelease : ListRest → Benitoite.Release.ListRest
 def fromListRest : Benitoite.Release.ListRest → ListRest
   | .skip => .skip | .bind => .bind
 
-partial def Pattern.toSurface : Pattern → Except String Benitoite.Release.Refinement.Surface.Pattern
+/-- 交換のパターンを表層のパターンへ写す。部分パターンの列は `List.mapM` で写し、パターンの大きさ（`sizeOf`）を
+測度とする整礎再帰で定義する。本体の形成（`BodyFormation.formedBlock`）の照合の腕・パターンの束縛がこれを呼ぶ。 -/
+def Pattern.toSurface : Pattern → Except String Benitoite.Release.Refinement.Surface.Pattern
   | .wild => return .wild | .var => return .var
   | .con n ps => return .con none n (← ps.mapM Pattern.toSurface)
   | .record n count positions ps => do
@@ -460,6 +462,7 @@ partial def Pattern.toSurface : Pattern → Except String Benitoite.Release.Refi
       | .byte _ | .integer8 _ | .integer16 _ | .integer32 _
         | .unsignedInteger16 _ | .unsignedInteger32 _ | .unsignedInteger64 _ | .float32 _ =>
           throw "width-specific numeric constant pattern is not supported"
+termination_by p => sizeOf p
 
 partial def fromPattern : Benitoite.Release.Pat → Except String Pattern
   | .wild => return .wild | .var => return .var

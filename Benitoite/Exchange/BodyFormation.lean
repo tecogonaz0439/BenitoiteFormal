@@ -7,8 +7,10 @@ import Benitoite.Release.Refinement.Surface.PatternValuesCore
 
 交換の本体・定数・辞書を表層の構文へ変換し、同時に型の情報を付けたソースの有限支持
 （`CheckSource.BlockSupport`）の証拠を組み立てる。本体・式・引数の列などの形成は、交換の構文の大きさ（`sizeOf`）を
-測度とする整礎再帰で定義し、全ての入力で止まる。従来の変換 `Block.toSurface` は `partial def` のままであり、
-結果の一致は未証明である。
+測度とする整礎再帰で定義する。照合の腕とパターンの束縛が呼ぶパターンの変換 `Pattern.toSurface` もパターンの
+大きさの整礎再帰で定義し、形成が呼ぶほかの関数も全て `partial def` でないので、形成は全ての入力で止まる。
+定数の表を作る `constantTables` の定数の展開（`expandConstant`）は `partial def` のままであり、形成はその結果の表を
+受け取る。従来の変換 `Block.toSurface` は `partial def` のままであり、結果の一致は未証明である。
 型と効果は `FormationTypes` の形成器で作り、有限の原子の一覧にない原子を持つ入力は断る。範囲の列で
 具体化した関数と組み込みの呼出しは、具体化後の原子も一覧にあることを確かめる（設計書 07-04「Scope of the formalization with refinements」）。
 正規名の準備（`CheckInput.prepareCanonical`）が、定義と実装のメソッドの本体にこの形成を使う。

@@ -2,9 +2,13 @@ import Benitoite.Exchange.BodyFormation
 
 /-! # 本体の形成と従来の変換が異なる入力
 
-`BodyFormation.formedBlock` は全域の定義であり、全ての入力で止まる。従来の変換 `Block.toSurface` は `partial def`
-なので、二つの結果の一致は証明していない。二つは同じ構成子へ写すが、本体の形成は型と効果の原子が形成の原子の
-一覧にあることを確かめ、一覧にない原子を持つ入力を断る。従来の変換はこれを確かめない。その入力を具体の値で示す。 -/
+`BodyFormation.formedBlock` は全域の定義であり、呼ぶパターンの変換 `Pattern.toSurface` も全域なので、全ての入力で
+止まる。従来の変換 `Block.toSurface` は `partial def` なので、二つの結果の一致は証明していない。二つは同じ構成子へ
+写すが、本体の形成は型と効果の原子が形成の原子の一覧にあることを確かめ、一覧にない原子を持つ入力を断る。従来の
+変換はこれを確かめない。その入力を具体の値で示す。
+
+形成は全域なので、具体の本体の形成の結果をカーネルの評価で定理として示せる。ガードのある腕とない腕を持つ照合の
+本体を例にする。 -/
 namespace Benitoite.Exchange.BodyFormationExamples
 open BodyFormation
 
@@ -42,5 +46,15 @@ private def converted (b : Block) : Bool := (b.toSurface {}).toBool
 #guard match formedBlock (context []) {} ioLambda with
   | .error e => e == "effect atom is not in the formation atom list"
   | .ok _ => false
+
+/-- `match true { x if x => (); _ => () }`。一つ目の腕はパターンの束縛をガードに使い、二つ目の腕はガードを持たない。 -/
+private def guarded : Block :=
+  .last (.matchE (.base "Unit") (.literal (.boolean true))
+    [.mk [{pat := .var, slots := [0]}] (some (.local 0)) (.last .unit),
+     .mk [{pat := .wild, slots := []}] none (.last .unit)])
+
+/-- ガードのある腕とない腕を持つ照合の本体は、原子の空の一覧の下で形成に成功する。 -/
+theorem guarded_formed : formed [] guarded = true := by
+  decide +kernel
 
 end Benitoite.Exchange.BodyFormationExamples
