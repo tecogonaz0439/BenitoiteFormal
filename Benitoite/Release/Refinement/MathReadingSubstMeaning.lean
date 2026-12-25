@@ -483,4 +483,234 @@ theorem nested_retList {L : LogicDefs} {ι : SymbolModel} {η : ObservationEnvMo
 
 end TVarExample
 
+/-! ## 前提の要る例
+
+`MathMeaning.substWithSigs_iff` と入れ子の呼出しの新しい形の前提のうち、位置の条件、当てて代入した型が族に入る条件、
+構成子の表の条件 `ConsFieldsNoTVar` は、どれも外すと結論が偽になる。 -/
+
+namespace AlignedExample
+
+/-- 結果の型が `Integer{v | v = g[T](x)}`（`x` は値の無い位置）で引数の無い多相の関数 `g` の行。 -/
+def noneRow : LogicDef :=
+  { sig := { arguments := [], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }, tparams := 1,
+    params := [], ret := .refined (.base .integer) nonePred, argumentRefinements := [], evalGuard := .truth,
+    resultRefinement := nonePred, clauses := [], component := 0, measure := .metric (.integer 0), obligations := [] }
+
+def noneTable : LogicDefs := [("g", noneRow)]
+
+theorem noneRow_ret_subst (ts : List Ty) : noneRow.ret.subst ts [] = .refined (.base .integer) nonePred := by
+  rw [Ty.subst, Ty.substAt_nil_of_wf (nr := 0) (nv := 0) ts _ (by
+    simp [noneRow, nonePred, argSig, Ty.WF, Pred.WF, Pred.VarsIn, Term.VarsIn, varsInSlots, varsInSlot, Ty.NotContCore])]
+  rfl
+
+/-- 内の割当では、値の無い位置の引数は値を持たないので、`g` の適用はいつも 0 で、篩が成り立つ。 -/
+theorem nonePred_inner (τs : List (Option «Sort»)) :
+    nonePred.interpret (emptyStringModel.withTypeArgs τs)
+      ((ObservationEnvModel.ofArgs []).withSelf (some (.integer 0))) = true := by
+  simp [nonePred, argSig, emptyStringModel, SymbolModel.withTypeArgs, Pred.interpret, Term.interpret, symArgs,
+    SortSlot.viewSort, ObservationEnvModel.withSelf, Pred.atomValue, integerAs, observeAs, SortSlot.resolve, Observation.alignTo, Observation.sort, SymbolModel.applyRef]
+
+theorem noneTable_lookup : noneTable.lookup "g" = some noneRow := rfl
+
+/-- 範囲 `g` は、記号の意味 `emptyStringModel` で成り立つ（`g` の値はいつも 0 で、内の割当の篩の読みも 0）。 -/
+theorem noneTable_scope (η : ObservationEnvModel) :
+    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel η ⟨["g"], none⟩ := by
+  refine ⟨fun f hf ts os d hd _ _ _ ha _ => ?_, fun fs m h => by cases h⟩
+  simp only [List.mem_singleton] at hf
+  subst hf
+  rw [noneTable_lookup] at hd
+  cases hd
+  have hos : os = [] := by
+    have h1 := ha.1
+    simp only [noneRow, List.map_nil, List.length_nil] at h1
+    exact List.eq_nil_of_length_eq_zero h1.symm
+  subst hos
+  rw [noneRow_ret_subst]
+  change MathMeaning _ _ _ _ (some (.integer 0))
+  refine .mk ?_ ?_
+  · simp only [Ty.core_norm, Ty.core]
+    exact .sorted rfl (by decide) (by decide) rfl
+  · intro p hp
+    simp [Ty.predicates_norm, Ty.refinementPredicates, nonePred, Pred.conjuncts] at hp
+    subst hp
+    exact nonePred_inner _
+
+theorem noneRow_ret_substWithSigs :
+    noneRow.ret.substWithSigs [.base .string] =
+      .refined (.base .integer) (nonePred.substTypeAt 0 [Ty.erase (.base .string)]) := by
+  rw [Ty.substWithSigs, List.map_singleton]
+  simp only [noneRow, Ty.substSigs_refined]
+  rw [Ty.subst, Ty.substAt_nil_of_wf (nr := 0) (nv := 0) _ _ (by
+    simp [nonePred, argSig, Ty.WF, Pred.WF, Pred.VarsIn, Term.VarsIn, varsInSlots, varsInSlot, Ty.NotContCore,
+      Pred.substTypeAt, Pred.mapSigs, Term.mapSigs, Term.mapSigsSlots, Ty.substSigs, Ty.mapPreds])]
+  simp [Ty.substSigs, Ty.mapPreds, Ty.norm, Ty.refineNorm, Ty.packRefinements, Ty.refinementPredicates,
+    Pred.conjuncts, Pred.ofConjuncts, nonePred, Pred.substTypeAt, Pred.mapSigs]
+
+/-- 外の記号の意味 `emptyStringModel` では、`g` を型引数 `String` で呼んだ値 0 は、署名ごと具体化した結果の型
+`Integer{v | v = g[String](x)}` の意味を持たない（値の無い位置を空の文字列で読むので、右辺は 1 になる）。 -/
+theorem not_nested_outer :
+    ¬ MathMeaning (fun _ => none) emptyStringModel (ObservationEnvModel.ofArgs []) (noneRow.ret.substWithSigs [.base .string])
+      (emptyStringModel.apply (.defined "g") (Ty.typeArgSorts [.base .string]) []) := by
+  rw [noneRow_ret_substWithSigs]
+  intro h
+  cases h with
+  | mk _ hp =>
+    have hv := hp (nonePred.substTypeAt 0 [Ty.erase (.base .string)])
+      (by simp [Ty.predicates_norm, Ty.refinementPredicates, nonePred, Pred.substTypeAt, Pred.mapSigs, Pred.conjuncts])
+    have he : Ty.erase (.base .string) = ErasedTy.sort .string := by simp [Ty.erase]
+    have h0 : emptyStringModel.apply (.defined "g") (Ty.typeArgSorts [.base .string]) [] = some (.integer 0) := rfl
+    rw [he, h0] at hv
+    revert hv
+    decide
+
+/-- 当てて代入した結果の型は族に入る（当てた署名の結果と型引数の位置は固定の sort）。 -/
+theorem noneRow_family : (noneRow.ret.substWithSigs [.base .string]).AllPredsNoTVar := by
+  rw [noneRow_ret_substWithSigs]
+  unfold Ty.AllPredsNoTVar
+  have he : Ty.erase (.base .string) = ErasedTy.sort .string := by simp [Ty.erase]
+  rw [he]
+  simp only [Ty.norm, Ty.refineNorm, Ty.packRefinements, Ty.refinementPredicates, Ty.core, Pred.conjuncts,
+    List.nil_append, nonePred, Pred.substTypeAt, Pred.mapSigs, Pred.ofConjuncts, Term.mapSigs, Term.mapSigsSlots,
+    Ty.PredsNoTVar, Pred.AllSigs, Term.AllSigs, Term.AllSigsSlots]
+  refine ⟨trivial, trivial, ⟨fun i h => ?_, fun i h => ?_⟩, trivial⟩
+  · simp [argSig, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar] at h
+  · simp [argSig, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar, ErasedTy.typeEnvAt,
+      ErasedTy.reflectSlot, ErasedTy.shiftTypes] at h
+
+/-- 位置の条件（`ScopeHoldsAt.nested_substWithSigs` の `hq`、`ScopeHoldsAt.nested_substWithSigs_gen` の
+`SubstWithSigsAligned` の位置の条件）が無ければ、入れ子の呼出しの結論が偽になる。範囲は成り立ち、当てて代入した結果の
+型は族に入るが、`g` を型引数 `String` で呼んだ値は、署名ごと具体化した結果の型の意味を持たない。 -/
+theorem nested_fails_without_aligned :
+    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel (ObservationEnvModel.ofArgs []) ⟨["g"], none⟩ ∧
+      (noneRow.ret.substWithSigs [.base .string]).AllPredsNoTVar ∧
+      ¬ MathMeaning (fun _ => none) emptyStringModel (ObservationEnvModel.ofArgs [])
+        (noneRow.ret.substWithSigs [.base .string])
+        (emptyStringModel.apply (.defined "g") (Ty.typeArgSorts [.base .string]) []) :=
+  ⟨noneTable_scope _, noneRow_family, not_nested_outer⟩
+
+end AlignedExample
+
+namespace TVarExample
+
+/-- 欄 `retTy` を持つ構成子 `Wrap` の値 `Wrap(5)`。 -/
+def wrapFive : Option Observation := some (.dataValue "Wrap" [some (.integer 5)])
+
+theorem dataW_subst : (Ty.data "W" []).subst [.base .integer] [] = .data "W" [] := by
+  rw [Ty.subst, Ty.substAt_nil_of_wf (nr := 0) (nv := 0) _ _ (by simp [Ty.WF, Ty.WFList])]
+  simp [Ty.norm]
+
+theorem dataW_substWithSigs : (Ty.data "W" []).substWithSigs [.base .integer] = .data "W" [] := by
+  rw [Ty.substWithSigs]
+  simp only [Ty.substSigs, Ty.mapPreds, Ty.mapPredsTys]
+  exact dataW_subst
+
+theorem retTy_subst_nil : retTy.subst [] [] = retTy := by
+  rw [Ty.subst, Ty.substAt_nil_of_wf (nr := 0) (nv := 0) _ _ (by
+    simp [retTy, polySig, Ty.WF, Pred.WF, Pred.VarsIn, Term.VarsIn, varsInSlots, Ty.NotContCore])]
+  simp [retTy, Ty.norm, Ty.refineNorm, Ty.packRefinements, Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts]
+
+theorem retCons_wrap : retCons "Wrap" = some ⟨"W", 0, [retTy]⟩ := rfl
+
+/-- 欄の篩の読みを分ける: 型引数の sort の列の割当（整数）では `Wrap(5)` の欄 5 は `retTy` の篩を満たし、真偽値の割当では
+満たさない。 -/
+theorem retTy_meaning_integer (cons : ConName → Option ConDecl) (η : ObservationEnvModel) :
+    MathMeaning cons ((model .boolean).withTypeArgs (Ty.typeArgSorts [.base .integer])) η retTy
+      (some (.integer 5)) := by
+  refine .mk ?_ ?_
+  · simp only [retTy, Ty.core_norm, Ty.core]
+    exact .sorted rfl (by decide) (by decide) rfl
+  · intro p hp
+    simp [retTy, Ty.predicates_norm, Ty.refinementPredicates, Pred.conjuncts] at hp
+    subst hp
+    simp [polySig, model, SymbolModel.withTypeArgs, Ty.typeArgSorts, Pred.interpret, Pred.atomValue, integerAs,
+      observeAs, Term.interpret, SortSlot.resolve, Observation.alignTo, Observation.sort, SymbolModel.applyRef,
+      ObservationEnvModel.withSelf, Ty.sort?]
+
+theorem not_retTy_meaning_boolean (cons : ConName → Option ConDecl) (η : ObservationEnvModel) :
+    ¬ MathMeaning cons (model .boolean) η retTy (some (.integer 5)) := by
+  intro h
+  cases h with
+  | mk _ hp =>
+    have hv := hp (.eq (.var 0) (.app (.defined "g") polySig []))
+      (by simp [retTy, Ty.predicates_norm, Ty.refinementPredicates, Pred.conjuncts])
+    simp [polySig, model, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, SortSlot.resolve,
+      Observation.alignTo, Observation.sort, SymbolModel.applyRef, ObservationEnvModel.withSelf,
+      Observation.default] at hv
+
+/-- 構成子の表の条件 `ConsFieldsNoTVar` が無ければ、`MathMeaning.substWithSigs_iff` の同値が崩れる。欄の篩に署名の
+型変数を残す表 `retCons` で、`data W` を型引数 `Integer` で具体化した型の値 `Wrap(5)` は、型引数の sort の列の割当では
+意味を持ち、真偽値の割当を持つ外の記号の意味では持たない。ほかの前提（`ConsFieldsReadable`、当てて代入した型が族に
+入ること、読む位置の条件）は満たす。 -/
+theorem substWithSigs_iff_fails_without_consFields (η : ObservationEnvModel) :
+    ConsFieldsReadable retCons ∧ ((Ty.data "W" []).substWithSigs [.base .integer]).AllPredsNoTVar ∧
+      (Ty.data "W" []).ReadPredsAt (SubstWithSigsAligned retCons (model .boolean) η [.base .integer]) ∧
+      ¬ (MathMeaning retCons ((model .boolean).withTypeArgs (Ty.typeArgSorts [.base .integer])) η
+            ((Ty.data "W" []).subst [.base .integer] []) wrapFive ↔
+          MathMeaning retCons (model .boolean) η ((Ty.data "W" []).substWithSigs [.base .integer]) wrapFive) := by
+  refine ⟨?_, ?_, trivial, fun hiff => ?_⟩
+  · intro c cd hc f hf
+    simp only [retCons] at hc
+    split at hc
+    · cases hc
+      simp only [List.mem_singleton] at hf
+      subst hf
+      exact ⟨trivial, fun _ _ => trivial⟩
+    · cases hc
+  · rw [dataW_substWithSigs]
+    unfold Ty.AllPredsNoTVar
+    simp [Ty.norm, Ty.PredsNoTVar, Ty.PredsNoTVarList]
+  · rw [dataW_subst, dataW_substWithSigs] at hiff
+    have hl : MathMeaning retCons ((model .boolean).withTypeArgs (Ty.typeArgSorts [.base .integer])) η
+        (.data "W" []) wrapFive := by
+      refine .mk ?_ (by simp [Ty.predicates_norm, Ty.refinementPredicates])
+      simp only [Ty.core, Ty.norm, Ty.normTys, wrapFive]
+      refine .data retCons_wrap rfl rfl (by
+        intro a ha
+        simp only [List.mem_singleton] at ha
+        subst ha
+        simp [retTy, polySig, Ty.WF, Pred.WF, Pred.VarsIn, Term.VarsIn, varsInSlots, Ty.NotContCore]) ?_
+      simp only [List.map_cons, List.map_nil, retTy_subst_nil]
+      exact .cons (retTy_meaning_integer _ η) .nil
+    have hr := hiff.mp hl
+    cases hr with
+    | mk hs _ =>
+      simp only [Ty.core, Ty.norm, Ty.normTys, wrapFive] at hs
+      cases hs with
+      | unobserved h0 => simp [Ty.sort?] at h0
+      | sorted h0 hd _ _ => simp [Ty.sort?] at h0; exact hd h0.symm
+      | data hc _ _ _ hf =>
+        rw [retCons_wrap] at hc
+        cases hc
+        simp only [List.map_cons, List.map_nil, retTy_subst_nil] at hf
+        cases hf with
+        | cons h _ => exact not_retTy_meaning_boolean _ η h
+
+theorem tvar_subst_retTy : (Ty.tvar 0).subst [retTy] [] = retTy := by
+  have h := retTy_subst_nil
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, typeEnvAt, Nat.not_lt_zero, ↓reduceIte,
+    Nat.sub_zero, List.length_singleton, Nat.lt_one_iff, shiftTypes_zero] at h ⊢
+  simp only [List.getElem?_cons_zero, Option.getD_some]
+  rw [← h, Ty.norm_idem]
+
+theorem tvar_substWithSigs_retTy : (Ty.tvar 0).substWithSigs [retTy] = retTy := by
+  rw [Ty.substWithSigs]
+  exact tvar_subst_retTy
+
+/-- 当てて代入した型が族 `Ty.AllPredsNoTVar` に入る前提が無ければ、`MathMeaning.substWithSigs_iff` の同値が崩れる。
+型変数 `T` を、篩に署名の型変数を持つ型 `retTy` で具体化すると、型引数の sort の列の割当（整数）では値 5 が意味を持ち、
+真偽値の割当を持つ外の記号の意味では持たない。構成子の表の条件と読む位置の条件は満たす。 -/
+theorem substWithSigs_iff_fails_without_family (η : ObservationEnvModel) :
+    ¬ ((Ty.tvar 0).substWithSigs [retTy]).AllPredsNoTVar ∧
+      (Ty.tvar 0).ReadPredsAt (SubstWithSigsAligned (fun _ => none) (model .boolean) η [retTy]) ∧
+      ¬ (MathMeaning (fun _ => none) ((model .boolean).withTypeArgs (Ty.typeArgSorts [retTy])) η
+            ((Ty.tvar 0).subst [retTy] []) (some (.integer 5)) ↔
+          MathMeaning (fun _ => none) (model .boolean) η ((Ty.tvar 0).substWithSigs [retTy]) (some (.integer 5))) := by
+  refine ⟨by rw [tvar_substWithSigs_retTy]; exact retTy_not_allPredsNoTVar, trivial, fun hiff => ?_⟩
+  rw [tvar_subst_retTy, tvar_substWithSigs_retTy] at hiff
+  have hs : Ty.typeArgSorts [retTy] = Ty.typeArgSorts [.base .integer] := rfl
+  rw [hs] at hiff
+  exact not_retTy_meaning_boolean _ η (hiff.mp (retTy_meaning_integer _ η))
+
+end TVarExample
+
 end Benitoite.Release.Refinement
