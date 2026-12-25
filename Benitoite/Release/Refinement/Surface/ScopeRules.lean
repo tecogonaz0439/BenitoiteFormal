@@ -34,14 +34,16 @@ def okPayload (ok : ConName) : Refinement.Val → Option Refinement.Val
   | _ => none
 
 /-- 由来と成功値の対応。成功値は対象を保持する値で、対象の種類が由来の種類に合い、対象が由来の添字の範囲に
-属する。未知の由来の添字は Top なので、所属は種類だけの条件になる。 -/
+属し、対象は整形式である。未知の由来の添字は Top なので、所属は種類だけの条件になる。整形式は、検査済みの値の
+型付けの規則（`V_Checked`）の前提であり、範囲への所属からは出ない（パスの型紙の `**` は語を確かめない）。本番の
+検査は、対象を解析して整形式を確かめた後にだけ成功値を返す（`ScopeSound.productionRules_sound`）。 -/
 def CheckedModels (o : Origin) (v : Refinement.Val) : Prop :=
   match v.target? with
-  | some t => t.kind = o.kind ∧ o.bound.index.Mem t
+  | some t => t.kind = o.kind ∧ o.bound.index.Mem t ∧ t.WF
   | none => False
 
 theorem checkedModels_iff {o : Origin} {v : Refinement.Val} :
-    CheckedModels o v ↔ ∃ t, v.target? = some t ∧ t.kind = o.kind ∧ o.bound.index.Mem t := by
+    CheckedModels o v ↔ ∃ t, v.target? = some t ∧ t.kind = o.kind ∧ o.bound.index.Mem t ∧ t.WF := by
   unfold CheckedModels
   cases v.target? with
   | none => simp
@@ -99,12 +101,12 @@ def CheckSpec.BoundSound (M : FactModels Refinement.Val) (C : CheckSpec) : Prop 
   ∀ aargs vs r, ArgsModel M aargs vs → C.bound aargs = .known r → C.pattern vs = some r
 
 /-- 検査の δ の契約。δ が `Ok` の値を返すなら、具体化はちょうど一つの範囲 r であり、成功値は検査した対象を
-保持する値で、対象は種類を持ち、動的なパターンと r の両方に属する。 -/
+保持する値で、対象は種類を持ち、動的なパターンと r の両方に属し、整形式である。 -/
 def CheckSpec.Contract (ok : ConName) (C : CheckSpec)
     (run : List Range → List Refinement.Val → Option Refinement.Val) : Prop :=
   ∀ rs vs v w, run rs vs = some v → okPayload ok v = some w →
     ∃ r q t, rs = [r] ∧ C.pattern vs = some q ∧ C.target vs = some t ∧ w.target? = some t ∧
-      t.kind = C.kind ∧ q.Mem t ∧ r.Mem t
+      t.kind = C.kind ∧ q.Mem t ∧ r.Mem t ∧ t.WF
 
 /-- 検査の規則。具体化の範囲は型検査器が得た範囲の添字（未知は Top）、抽象の結果は同じ由来の Result の事実。 -/
 def checkRule (C : CheckSpec) (run : List Range → List Refinement.Val → Option Refinement.Val) :
@@ -122,8 +124,8 @@ theorem checkRule_sound {ok : ConName} {pattern : String → Option Range} {C : 
   simp only [checkRule, Option.some.injEq] at htr
   subst htr
   intro w hw
-  obtain ⟨r, q, t, -, hq, -, ht, hk, hqm, -⟩ := hc rs vs v w hrun hw
-  refine checkedModels_iff.mpr ⟨t, ht, hk, ?_⟩
+  obtain ⟨r, q, t, -, hq, -, ht, hk, hqm, -, hwf⟩ := hc rs vs v w hrun hw
+  refine checkedModels_iff.mpr ⟨t, ht, hk, ?_, hwf⟩
   cases hbd : C.bound aargs with
   | known r' =>
     have hp := hb aargs vs r' hargs hbd

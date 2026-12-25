@@ -48,17 +48,26 @@ theorem argIndex_readLocal (st : ScopeState) (i : Nat) : argIndex (st.readLocal 
       | none => rfl
       | some f => cases f <;> simp [argIndex]
 
+/-- 必須の判定が Top でない添字を付けた位置の値は、その添字の範囲に属する整形式の対象を保持する値である。 -/
+theorem requiredIndex_checked_wf {ok : ConName} {pattern : String → Option Range} {st : ScopeState} {env : Locals}
+    (hm : st.Models (models ok pattern) env) {i : Nat} {v : Refinement.Val} (found : env[i]? = some (some v))
+    (hne : st.requiredIndex i ≠ .top) :
+    ∃ (o : Origin) (t : Target), v.target? = some t ∧ t.kind = o.kind ∧ st.requiredIndex i = o.bound.index ∧
+      (st.requiredIndex i).Mem t ∧ t.WF := by
+  obtain ⟨o, id, hidx, hmod⟩ := st.requiredIndex_fact hm found hne
+  change factModel ok pattern (.checked o id) id v at hmod
+  obtain ⟨-, hc⟩ := hmod
+  obtain ⟨t, ht, hk, hmt, hwf⟩ := checkedModels_iff.mp hc
+  exact ⟨o, t, ht, hk, hidx, hidx ▸ hmt, hwf⟩
+
 /-- 必須の判定が Top でない添字を付けた位置の値は、その添字の範囲に属する対象を保持する値である。 -/
 theorem requiredIndex_checked {ok : ConName} {pattern : String → Option Range} {st : ScopeState} {env : Locals}
     (hm : st.Models (models ok pattern) env) {i : Nat} {v : Refinement.Val} (found : env[i]? = some (some v))
     (hne : st.requiredIndex i ≠ .top) :
     ∃ (o : Origin) (t : Target), v.target? = some t ∧ t.kind = o.kind ∧ st.requiredIndex i = o.bound.index ∧
       (st.requiredIndex i).Mem t := by
-  obtain ⟨o, id, hidx, hmod⟩ := st.requiredIndex_fact hm found hne
-  change factModel ok pattern (.checked o id) id v at hmod
-  obtain ⟨-, hc⟩ := hmod
-  obtain ⟨t, ht, hk, hmt⟩ := checkedModels_iff.mp hc
-  exact ⟨o, t, ht, hk, hidx, hidx ▸ hmt⟩
+  obtain ⟨o, t, ht, hk, hidx, hmt, -⟩ := requiredIndex_checked_wf hm found hne
+  exact ⟨o, t, ht, hk, hidx, hmt⟩
 
 /-! ## 一段の具体の評価 -/
 

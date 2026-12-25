@@ -104,6 +104,15 @@ private theorem makePath_ok {p : Scope.Domain.PathPattern} {t : Scope.Domain.Wor
     · cases h
   · cases h
 
+/-- パスの作成の成功は、対象の語の整形式を確かめた後に限る。 -/
+private theorem makePath_ok_wf {p : Scope.Domain.PathPattern} {t : Scope.Domain.Word} {c : Checked.Scope.CheckedPath}
+    (h : Checked.Scope.makePath p t = .ok c) : (Scope.Domain.Target.path t).WF := by
+  unfold Checked.Scope.makePath at h
+  split at h <;> try cases h
+  split at h
+  · assumption
+  · cases h
+
 /-- パスの検査の δ が `Ok` の成功値を返すのは、パターンと絶対形のパスが解析でき、パスがパターンと具体化した範囲の
 両方に属するときだけであり、成功値はそのパスを持つ検査済みの対象の値である。 -/
 theorem pathRun_ok {ok : ConName} (hne : ok ≠ "Result.Error") {r : Range} {vs : List Refinement.Val}
@@ -111,7 +120,7 @@ theorem pathRun_ok {ok : ConName} (hne : ok ≠ "Result.Error") {r : Range} {vs 
     ∃ pattern target p t, vs = [.const (.string pattern), .const (.string target)] ∧
       ScopeDelta.parsePattern pattern = some p ∧
       parseAtInput .path (.const (.string target)) = some (.absolute (.path t)) ∧
-      p.Matches t ∧ r.Mem (.path t) ∧ w = .checked (.path t) := by
+      p.Matches t ∧ r.Mem (.path t) ∧ (Scope.Domain.Target.path t).WF ∧ w = .checked (.path t) := by
   unfold ScopeDelta.run at h
   split at h
   · next pattern target =>
@@ -130,7 +139,7 @@ theorem pathRun_ok {ok : ConName} (hne : ok ≠ "Result.Error") {r : Range} {vs 
           · simp only [ScopeDelta.ok, Outcome.val.injEq] at h
             next hm =>
             subst h
-            exact ⟨pattern, target, p, t, rfl, hp, ht, makePath_ok hc, hm.2, okPayload_ok hw⟩
+            exact ⟨pattern, target, p, t, rfl, hp, ht, makePath_ok hc, hm.2, makePath_ok_wf hc, okPayload_ok hw⟩
           · simp only [ScopeDelta.error, Outcome.val.injEq] at h; subst h
             rw [okPayload_error hne] at hw; cases hw
       · simp only [ScopeDelta.error, Outcome.val.injEq] at h; subst h
@@ -153,9 +162,9 @@ theorem modelTargets_contract {ok : ConName} (hne : ok ≠ "Result.Error") (know
   match rs, hd with
   | [r], hd =>
     simp only [List.map_cons, List.map_nil, Option.some.injEq] at hd
-    obtain ⟨pattern, target, p, t, rfl, hp, ht, hm, hr, rfl⟩ := pathRun_ok hne hd hw
+    obtain ⟨pattern, target, p, t, rfl, hp, ht, hm, hr, hwf, rfl⟩ := pathRun_ok hne hd hw
     exact ⟨r, .path p, .path t, rfl, by simp [pathCheck, pathPattern, hp],
-      by simp [pathCheck, pathTarget, ht], rfl, rfl, hm, hr⟩
+      by simp [pathCheck, pathTarget, ht], rfl, rfl, hm, hr, hwf⟩
   | [], hd => simp at hd
   | _ :: _ :: _, hd => simp at hd
 
@@ -228,7 +237,8 @@ theorem modelHttp_contract {ok : ConName} (hne : ok ≠ "Result.Error") (bound :
       | some u =>
         have hl := Scope.Domain.Port.ofInt?_val el
         have hu := Scope.Domain.Port.ofInt?_val eu
-        refine ⟨r, .endpoint ⟨p, ⟨l, u⟩⟩, .endpoint endpoint, rfl, ?_, ?_, rfl, rfl, ?_, hr⟩
+        refine ⟨r, .endpoint ⟨p, ⟨l, u⟩⟩, .endpoint endpoint, rfl, ?_, ?_, rfl, rfl, ?_, hr,
+          Refinement.Val.reqTarget_wf ht⟩
         · simp [requestCheck, hp, el, eu]
         · simp [requestCheck, reqEndpoint, ht]
         · refine ⟨hm, ?_, ?_⟩

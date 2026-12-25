@@ -401,7 +401,7 @@ private def decreasesCycle : Program where
 /-- `g(n: Integer{v | h(x: v)})` と `h(x) = g(n: x) >= 0` は同じ成分、`f` の結果の篩が `k` を呼び、`k` が `f` を呼ぶ形も同じ成分。 -/
 private def boolSig : SymbolSig := { arguments := [.fixed .integer], result := .fixed .boolean, resultData := none }
 
-private def q49 : Program where
+private def mutualCallsProgram : Program where
   defs := fun f =>
     if f = "g" then some (decl "n" (.refined int (.eq (.app (.defined "h") boolSig [some (.var 0)]) (.boolean true))) int
       (.last (.returnE int (.ite (.binary .le int (.local 0) (lit 0)) (.last (lit 0))
@@ -418,11 +418,11 @@ private def q49 : Program where
   cons := fun _ => none
   reflectNames := ["g", "h", "f", "k"]
 
-#guard q49.reflectSameComponent {} "g" "h"
-#guard q49.reflectSameComponent {} "f" "k"
-#guard !q49.reflectSameComponent {} "g" "f"
-#guard (q49.reflectComponents {}).length = 2
-#guard q49.reflectDecreasesOk {} "g" (decl "n" int int .empty (some { decreases := some (.local 0) }))
+#guard mutualCallsProgram.reflectSameComponent {} "g" "h"
+#guard mutualCallsProgram.reflectSameComponent {} "f" "k"
+#guard !mutualCallsProgram.reflectSameComponent {} "g" "f"
+#guard (mutualCallsProgram.reflectComponents {}).length = 2
+#guard mutualCallsProgram.reflectDecreasesOk {} "g" (decl "n" int int .empty (some { decreases := some (.local 0) }))
 
 /-- 評価の guard は、同じ成分の関数を呼ぶ連言の項だけを除く（`f(n: Integer{v | 0 <= v and 0 <= g(n: v)})`）。 -/
 private def guardPred : Pred := .and nonNegative (.le (.integer 0) (callTerm "g" (.var 0)))

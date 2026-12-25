@@ -540,7 +540,7 @@ theorem listAt_selfObservation {elems : List Val} (hw : Val.TargetsWFList elems)
   rw [hobs]
   have hc : (0 : Int) ≤ (i : Int) ∧ (i : Int) < ((elems.map selfObservation).length : Int) := by
     simp only [List.length_map]; omega
-  simp only [LogicBuiltin.eval, if_pos hc]
+  simp only [LogicBuiltin.eval, ite_eq_left hc]
   simpa [List.getElem?_eq_getElem hi] using (hw.get hi).filterTarget_self
 
 /-- 葉の健全性の小さな例: 型 `a` の値のリストの要素は、保持する範囲の対象が整形式なら、`listAt` の値も型 `a` の

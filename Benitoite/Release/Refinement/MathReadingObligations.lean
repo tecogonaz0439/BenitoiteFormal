@@ -234,7 +234,8 @@ theorem sort_mismatch : mathObligations [] optV 5 (.base .string) (.base .intege
 end ObligationExample
 
 /-- 分散の表が不変だけの位置からなる data では、型引数の移しから data の型の意味が移る（正規形が等しくなる）。共変・
-反変の位置を持つ data の移し（`DataTransport` の一般の形）は、構成子の欄の型の極性に沿う帰納が要り、ここでは示さない。 -/
+反変の位置を持つ data の移し（`DataTransport` の一般の形）は、宣言の分散の検査 `Program.VarianceValid` から、構成子の
+欄の型の極性に沿う帰納で示す（下の `DataTransport.of_valid`）。 -/
 theorem MathMeaning.data_of_allInvariant {cons ι η d as bs o} {vs : List Variance}
     (hinv : ∀ v ∈ vs, v = Variance.invariant) (ht : ArgsTransport cons ι η vs as bs)
     (h : MathMeaning cons ι η (.data d as) o) : MathMeaning cons ι η (.data d bs) o := by
@@ -540,7 +541,7 @@ mutual
       have hl : (rawBindTys θ as).length = as.length := by simp [rawBindTys_eq_map]
       have hl' : (rawBindTys τ as).length = as.length := by simp [rawBindTys_eq_map]
       cases p
-      · refine fun o ho hx => H η d _ _ ⟨by rw [hl]; simpa using hr.1, by rw [hl']; simpa using hr.1, ?_⟩ o ho hx
+      · refine fun o ho hx => H η d _ _ ⟨by rw [hl]; simp, by rw [hl']; simp, ?_⟩ o ho hx
         intro i v x y hv hx hy
         rw [hl] at hv
         simp only [rawBindTys_eq_map, List.getElem?_map, Option.map_eq_some_iff] at hx hy
@@ -548,7 +549,7 @@ mutual
         obtain ⟨y0, hy0, rfl⟩ := hy
         rw [hx0] at hy0; cases hy0
         simpa using hr.2 i v x0 hv hx0
-      · refine fun o ho hy => H η d _ _ ⟨by rw [hl']; simpa using hr.1, by rw [hl]; simpa using hr.1, ?_⟩ o ho hy
+      · refine fun o ho hy => H η d _ _ ⟨by rw [hl']; simp, by rw [hl]; simp, ?_⟩ o ho hy
         intro i v x y hv hx hy
         rw [hl'] at hv
         simp only [rawBindTys_eq_map, List.getElem?_map, Option.map_eq_some_iff] at hx hy
@@ -647,7 +648,7 @@ theorem DataTransport.of_valid {cons ι P} (hc : cons = P.cons) (hV : P.Variance
   · exact hh.2.2 rfl
 
 
-namespace DataOpt55
+namespace OptionDataExample
 
 def someCon : ConDecl := ⟨"Option", 1, [.tvar 0]⟩
 def noneCon : ConDecl := ⟨"Option", 1, []⟩
@@ -682,10 +683,8 @@ theorem optP_valid : optP.VarianceValid := by
       · intro info hi; simp [optP, VarianceExample.optionProgram, someCon] at hi; cases hi; rfl
       · intro a ha; cases List.mem_singleton.mp ha
         refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
-        all_goals simp [Ty.WF, Ty.WFList, Ty.Sorted, sortedTys, sortedEff, Ty.Declared, declaredTys, declaredEff,
-          Ty.HasKind, kindsList, kindsEff, Ty.VarianceOK, varianceTysOK, Eff.VarianceOK,
-          Program.varianceFor, optP, VarianceExample.optionProgram, someCon, TypeCtx.valueParam, NamesWF,
-          Eff.WF, Eff.Canonical, Eff.empty, Eff.norm, Ty.normTys, Polarity.flip, Variance.accepts]
+        all_goals simp [Ty.WF, Ty.Sorted, Ty.Declared, Ty.HasKind, Ty.VarianceOK,
+          Program.varianceFor, optP, VarianceExample.optionProgram, someCon, TypeCtx.valueParam, Variance.accepts]
     · split at hc
       · cases hc
         constructor
@@ -710,7 +709,7 @@ theorem option_sound {L : LogicDefs} (hL : L.WellFounded) (hR : L.ResultsHold Re
         (.hyp List.mem_cons_self))
   exact h.math_sound hL hR hι (DataTransport.of_valid rfl optP_valid) rfl rfl rfl
 
-end DataOpt55
+end OptionDataExample
 
 /-! ## `DataTransport` を前提に置かない数学の読みの健全性 -/
 

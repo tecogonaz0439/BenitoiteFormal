@@ -209,17 +209,42 @@ theorem scope_check_connection {ok : ConName} {pattern : String → Option Range
       some (.result ⟨k, C.kind, C.bound (xs.map (absArg T st))⟩) := by
     simp [absApply, hrule, checkRule]
   have hfact := apply_sound hT hargs heval habs 0
-  obtain ⟨t, ht, hk, hm⟩ := checkedModels_iff.mp (hfact w hw)
+  obtain ⟨t, ht, hk, hm, -⟩ := checkedModels_iff.mp (hfact w hw)
   obtain ⟨S, hS, hcov⟩ := hacc.covers hxs hrule st hmem 0 _ rfl
   exact ⟨st, xs, vs, hmem, hxs, ⟨rs', evalScope_run hrule heval⟩, t, ht, hk, hm, S, hS, hcov,
     Range.Covers.sound hcov t hm⟩
 
 /-! ## 射影・拡大が指す値の接続 -/
 
+/-- `scope_local_connection` の、保持する対象が整形式であることも述べる形。整形式は規則の表のモデル
+（`CheckedModels`）から出る。 -/
+theorem scope_local_connection_wf {ok : ConName} {pattern : String → Option Range} {T : ScopeTable Refinement.Val}
+    {L : Limits} {key : Key} {scope : Interval.BindingScope} {body : Block}
+    (hT : TableSound (models ok pattern) T) {k : Key} {b : PrimName} {ts : List Ty} {es : List Eff}
+    {rs : List Range} {labels positions} {args : Exprs}
+    (hacc : OccurrenceAccepted ok T L key scope body k
+      (.call (.primName b ts es (fixedRanges rs)) labels positions args))
+    {env env' : Locals} (hreach : ReachBlock T key env body k env') {i : Nat}
+    (hxs : contractOrder positions (lowerArgs (argsKey k (.primName b ts es (fixedRanges rs))) args) = some [.loc i])
+    {rule : ScopeRule Refinement.Val} (hrule : T.ruleAt k = some rule) (hidx : ∀ a, rule.index [a] = [argIndex a])
+    {v : Refinement.Val} (found : env'[i]? = some (some v)) :
+    ∃ st S, (k, st) ∈ (analyzeBody ok T L key scope body).2 ∧ rs[0]? = some S ∧
+      S.Covers (st.requiredIndex i) ∧ (st.requiredIndex i = .top → S = .top) ∧
+      (st.requiredIndex i ≠ .top → ∃ t, v.target? = some t ∧ (st.requiredIndex i).Mem t ∧ S.Mem t ∧ t.WF) := by
+  obtain ⟨st, hmem, hst⟩ := analyzeBody_sound (L := L) (scope := scope) hT hreach
+  obtain ⟨S, hS, hcov⟩ := hacc.covers hxs hrule st hmem 0 (st.requiredIndex i)
+    (by simp [hidx, absArg, argIndex_readLocal])
+  refine ⟨st, S, hmem, hS, hcov, fun htop => ?_, fun hne => ?_⟩
+  · rw [htop] at hcov
+    exact (Range.covers_top_iff S).mp hcov
+  · obtain ⟨_, t, ht, -, -, hm, hwf⟩ := requiredIndex_checked_wf hst found hne
+    exact ⟨t, ht, hm, Range.Covers.sound hcov t hm, hwf⟩
+
 /-- 接続定理（射影・拡大が指す値）。受理した出現 k の、局所の位置 i を引数にする規則付きの直接の呼び出し（規則の
 `index` は引数の必須の判定の添字。射影と明示拡大の `projectRule` はこれを満たす。`projectRule_index`）へ評価が局所 env' で到達するなら、記録の状態 st が
 あり、型検査器が受理した範囲の列は位置 0 の範囲 S を持ち、S は st の位置 i の必須の判定の添字 R を覆う。R が Top なら
-S は Top であり、R が Top でなければ、位置 i の値は R と S の両方に属する対象を保持する。 -/
+S は Top であり、R が Top でなければ、位置 i の値は R と S の両方に属する対象を保持する（対象が整形式であることも
+含めた形は `scope_local_connection_wf`）。 -/
 theorem scope_local_connection {ok : ConName} {pattern : String → Option Range} {T : ScopeTable Refinement.Val}
     {L : Limits} {key : Key} {scope : Interval.BindingScope} {body : Block}
     (hT : TableSound (models ok pattern) T) {k : Key} {b : PrimName} {ts : List Ty} {es : List Eff}
@@ -233,14 +258,10 @@ theorem scope_local_connection {ok : ConName} {pattern : String → Option Range
     ∃ st S, (k, st) ∈ (analyzeBody ok T L key scope body).2 ∧ rs[0]? = some S ∧
       S.Covers (st.requiredIndex i) ∧ (st.requiredIndex i = .top → S = .top) ∧
       (st.requiredIndex i ≠ .top → ∃ t, v.target? = some t ∧ (st.requiredIndex i).Mem t ∧ S.Mem t) := by
-  obtain ⟨st, hmem, hst⟩ := analyzeBody_sound (L := L) (scope := scope) hT hreach
-  obtain ⟨S, hS, hcov⟩ := hacc.covers hxs hrule st hmem 0 (st.requiredIndex i)
-    (by simp [hidx, absArg, argIndex_readLocal])
-  refine ⟨st, S, hmem, hS, hcov, fun htop => ?_, fun hne => ?_⟩
-  · rw [htop] at hcov
-    exact (Range.covers_top_iff S).mp hcov
-  · obtain ⟨_, t, ht, -, -, hm⟩ := requiredIndex_checked hst found hne
-    exact ⟨t, ht, hm, Range.Covers.sound hcov t hm⟩
+  obtain ⟨st, S, hmem, hS, hcov, htop, hval⟩ := scope_local_connection_wf hT hacc hreach hxs hrule hidx found
+  exact ⟨st, S, hmem, hS, hcov, htop, fun hne => by
+    obtain ⟨t, ht, hm, hS', -⟩ := hval hne
+    exact ⟨t, ht, hm, hS'⟩⟩
 
 /-- 射影と明示拡大の規則の `index` は、引数の必須の判定の添字である。 -/
 theorem projectRule_index (run : List Range → List Refinement.Val → Option Refinement.Val) (a : AbsArg) :
@@ -251,12 +272,12 @@ theorem projectRule_index (run : List Range → List Refinement.Val → Option R
 theorem target_hasTypeV {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred} {v : Refinement.Val} {t : Target} {S : Range} {name : OpaqueName} {kd : Scope.Domain.Kind}
     (ht : v.target? = some t) (hk : B.valKind name = some kd) (htk : t.kind = kd) (hm : S.Mem t)
-    (hSwf : S.WF ∧ S.Canonical)
-    (hc : (v = .checked t ∧ B.valContent name = none ∧ t.WF) ∨
+    (hSwf : S.WF ∧ S.Canonical) (htw : t.WF)
+    (hc : (v = .checked t ∧ B.valContent name = none) ∨
       ∃ req A, v = .checkedRequest t req ∧ kd = .endpoint ∧ B.valContent name = some A ∧
         HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧ req.reqTarget = some t) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
-  rcases hc with ⟨rfl, hn, htw⟩ | ⟨req, A, rfl, rfl, hA, hreq, hg, hr⟩
+  rcases hc with ⟨rfl, hn⟩ | ⟨req, A, rfl, rfl, hA, hreq, hg, hr⟩
   · exact .V_Checked hk hn ⟨htk, hm⟩ hSwf htw
   · exact .V_CheckedRequest hk hA hreq hg hr ⟨htk, hm⟩ hSwf
 
@@ -283,19 +304,19 @@ theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T 
     {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred}
     {name : OpaqueName} {kd : Scope.Domain.Kind} (hk : B.valKind name = some kd) (hfit : S.kind? = some kd)
-    (hc : ∀ t, v.target? = some t → (v = .checked t ∧ B.valContent name = none ∧ t.WF) ∨
+    (hc : ∀ t, v.target? = some t → (v = .checked t ∧ B.valContent name = none) ∨
       ∃ req A, v = .checkedRequest t req ∧ kd = .endpoint ∧ B.valContent name = some A ∧
         HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧ req.reqTarget = some t) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
-  obtain ⟨st, S', -, hS', -, htop, hval⟩ := scope_local_connection hT hacc hreach hxs hrule hidx found
+  obtain ⟨st, S', -, hS', -, htop, hval⟩ := scope_local_connection_wf hT hacc hreach hxs hrule hidx found
   rw [hS] at hS'
   cases hS'
   have hne : st.requiredIndex i ≠ .top := fun h => hSne (htop h)
-  obtain ⟨t, ht, -, hmS⟩ := hval hne
+  obtain ⟨t, ht, -, hmS, hwf⟩ := hval hne
   have hkind : S.kind? = some t.kind := Range.kind_of_mem hmS hSne
   rw [hfit] at hkind
   cases hkind
-  exact target_hasTypeV ht hk rfl hmS hSwf (hc t ht)
+  exact target_hasTypeV ht hk rfl hmS hSwf hwf (hc t ht)
 
 /-- `scope_local_typed` の系。値の形と保持する内容の前提を、引数の値の型付け（名前 name の範囲付きの型を保持する型）から
 得る。保持する対象と範囲の文脈を持つ値（`checkedAt`）は除く（その型付けは文脈の証人を要る）。前提 `hSwf` の由来は
@@ -327,7 +348,7 @@ theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option R
     obtain ⟨o, k', range', ix', hk', hc, hm', ho, hcov'⟩ := hv.inv_checked rfl
     have he := Ty.Holds.unique_name ho hA
     subst he
-    exact Or.inl ⟨rfl, hc, hv.target_wf rfl⟩
+    exact Or.inl ⟨rfl, hc⟩
   | checkedRequest t' req =>
     simp only [Refinement.Val.target?, Option.some.injEq] at ht
     subst ht
@@ -370,7 +391,7 @@ theorem scope_local_typed_of_typed_extend {ok : ConName} {pattern : String → O
     obtain ⟨o, k', range', ix', hk', hc, hm', ho, hcov'⟩ := hv.inv_checked rfl
     have he' := Ty.Holds.unique_name ho hA'
     subst he'
-    exact Or.inl ⟨rfl, hc, hv.target_wf rfl⟩
+    exact Or.inl ⟨rfl, hc⟩
   | checkedRequest t' req =>
     simp only [Refinement.Val.target?, Option.some.injEq] at ht
     subst ht

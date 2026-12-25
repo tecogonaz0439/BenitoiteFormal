@@ -100,7 +100,7 @@ private theorem table_sound : TableSound (models "Ok" (fun _ => none)) table := 
     obtain ⟨rfl, rfl⟩ := run_ok hrun
     simp only [okValue, okPayload, ↓reduceIte, Option.some.injEq] at hw
     subst hw
-    exact ⟨dataRange, dataRange, dataTarget, rfl, rfl, rfl, rfl, rfl, ⟨["x"], rfl⟩, ⟨["x"], rfl⟩⟩
+    exact ⟨dataRange, dataRange, dataTarget, rfl, rfl, rfl, rfl, rfl, ⟨["x"], rfl⟩, ⟨["x"], rfl⟩, by decide⟩
   · split at h
     · cases h; exact projectRule_sound _ _
     · cases h
@@ -149,7 +149,7 @@ theorem project_typed (P : Refinement.Program) (Ψ : StoreTy) :
       (.scoped "Scope.PathIn" .path (.fixed (.absolute dataRange))) :=
   scope_local_typed table_sound (OccurrenceAccepted.of_body accepted (reachAt_occurrences project_reach))
     ⟨_, project_reach⟩ rfl rfl (projectRule_index _) rfl rfl (by intro h; cases h) (by decide) rfl rfl
-    (fun t ht => by cases ht; exact Or.inl ⟨rfl, rfl, by decide⟩)
+    (fun t ht => by cases ht; exact Or.inl ⟨rfl, rfl⟩)
 
 /-- 同じ射影の引数の値の型付け（Top の範囲付きの型）から、接続定理が狭い型 `Scope.PathIn[/data/**]` を与える。 -/
 theorem project_typed_of_typed (P : Refinement.Program) (Ψ : StoreTy) :
