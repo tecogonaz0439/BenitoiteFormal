@@ -820,6 +820,78 @@ theorem ScopeHoldsAt.nested_substWithSigs {cons L ι η A g d ts os} {G : Ty →
   have hap : (ι.withTypeArgs []).apply = ι.apply := rfl
   exact MathMeaning.tvarIrrel hG hap hGr h2
 
+/-- 引数の位置ごとの、外の記号の意味から内の割当（型引数の sort の列）への移し。仮引数 `p` を代入した型が篩の型
+`refined b q` で、当てた型がその述語に型引数を当てた型になり、`b` と当てた型が族に入り、`q` の各連言の位置の条件が
+内の割当でそろうなら、外の `ι` で読む当てた型の意味から、内の割当で読む代入した型の意味が従う
+（`MathMeaning.refined_substSigs_iff` の逆の向き）。 -/
+theorem MathMeaning.inner_of_substWithSigs {cons} {G : Ty → Prop} (hG : SigsClosedFamily cons G) {ι : SymbolModel}
+    {η : ObservationEnvModel} {ts : List Ty} {p b : Ty} {q : Pred} {o : Option Observation}
+    (hp : p.subst ts [] = .refined b q) (hp' : p.substWithSigs ts = .refined b (q.substTypeAt 0 (ts.map Ty.erase)))
+    (hb : G b) (hGp : G (p.substWithSigs ts))
+    (hq : ∀ r ∈ q.conjuncts, r.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts)) (η.withSelf o))
+    (h : MathMeaning cons ι η (p.substWithSigs ts) o) :
+    MathMeaning cons (ι.withTypeArgs (Ty.typeArgSorts ts)) η (p.subst ts []) o := by
+  have hap : ι.apply = (ι.withTypeArgs []).apply := rfl
+  have h1 := MathMeaning.tvarIrrel hG hap hGp h
+  rw [hp'] at h1
+  rw [← SymbolModel.withTypeArgs_nil_substTypeAt] at hq
+  have h2 := (MathMeaning.refined_substSigs_iff hG hb hq).mpr h1
+  rw [SymbolModel.withTypeArgs_nil_substTypeAt] at h2
+  rw [hp]
+  exact h2
+
+/-- 引数の最上位の篩の、外の記号の意味から内の割当への移し。当てた述語が型変数の署名を持たず、位置の条件が内の割当で
+そろうなら、外の `ι` で読む当てた述語の値は、内の割当で読む元の述語の値である。 -/
+theorem Pred.inner_of_substTypeAt {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {p : Pred}
+    (hc : (p.substTypeAt 0 (ts.map Ty.erase)).AllSigs SymbolSig.NoTVar)
+    (ha : p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts)) η)
+    (h : (p.substTypeAt 0 (ts.map Ty.erase)).interpret ι η = true) :
+    p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) η = true := by
+  rw [← SymbolModel.withTypeArgs_nil_substTypeAt] at ha ⊢
+  rw [← Pred.interpret_substTypeAt_aligned _ η p ha]
+  have hap : ι.apply = (ι.withTypeArgs []).apply := rfl
+  rw [← Pred.interpret_tvarIrrel hap hc η]
+  exact h
+
+/-- `ScopeHoldsAt.nested_substWithSigs` の引数の前提を、外の `ι` で読む当てた仮引数の型（`d.params.map
+(Ty.substWithSigs ts)`）と当てた最上位の篩から受ける形。仮引数の型は位置ごとに結果の型と同じ限り（代入した型が篩の型で、
+当てた型がその述語に型引数を当てた型）に置き、位置の条件は内の割当で与える。 -/
+theorem ScopeHoldsAt.nested_substWithSigs_outer {cons L ι η A g d ts os} {G : Ty → Prop}
+    (hG : SigsClosedFamily cons G)
+    (hA : ScopeHoldsAt cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary) {b : Ty} {q : Pred}
+    (hret : d.ret.subst ts [] = .refined b q)
+    (hret' : d.ret.substWithSigs ts = .refined b (q.substTypeAt 0 (ts.map Ty.erase)))
+    (hb : G b) (hGr : G (d.ret.substWithSigs ts))
+    (hq : ∀ p ∈ q.conjuncts, p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts))
+      ((ObservationEnvModel.ofArgs os).withSelf (ι.apply (.defined g) (Ty.typeArgSorts ts) os)))
+    (hps : ∀ (i : Nat) (p : Ty), d.params[i]? = some p → ∃ (bp : Ty) (qp : Pred), p.subst ts [] = .refined bp qp ∧
+      p.substWithSigs ts = .refined bp (qp.substTypeAt 0 (ts.map Ty.erase)) ∧ G bp ∧ G (p.substWithSigs ts) ∧
+      ∀ o, os[i]? = some o → ∀ r ∈ qp.conjuncts, r.TVarArgsAligned 0 (ts.map Ty.erase)
+        (ι.withTypeArgs (Ty.typeArgSorts ts)) ((ObservationEnvModel.ofArgs (os.take i)).withSelf o))
+    (ha : MathArgs cons ι (d.params.map (Ty.substWithSigs ts)) os)
+    (hrc : ∀ p ∈ d.argumentRefinements, (p.substTypeAt 0 (ts.map Ty.erase)).AllSigs SymbolSig.NoTVar)
+    (hra : ∀ p ∈ d.argumentRefinements, p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts))
+      (ObservationEnvModel.ofArgs os))
+    (hr : ∀ p ∈ d.argumentRefinements,
+      (p.substTypeAt 0 (ts.map Ty.erase)).interpret ι (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) := by
+  refine ScopeHoldsAt.nested_substWithSigs hG hA hg hd hl hw ho hret hret' hb hGr hq ?_
+    (fun p hp => Pred.inner_of_substTypeAt (hrc p hp) (hra p hp) (hr p hp))
+  refine ⟨by simpa using ha.1, fun i a o hai hoi => ?_⟩
+  rw [List.getElem?_map] at hai
+  cases hpi : d.params[i]? with
+  | none => rw [hpi] at hai; cases hai
+  | some p =>
+    rw [hpi] at hai
+    simp only [Option.map_some, Option.some.injEq] at hai
+    subst hai
+    obtain ⟨bp, qp, h1, h2, h3, h4, h5⟩ := hps i p hpi
+    have hm := ha.2 i (p.substWithSigs ts) o (by rw [List.getElem?_map, hpi]; rfl) hoi
+    exact MathMeaning.inner_of_substWithSigs hG h1 h2 h3 h4 (h5 o hoi) hm
+
 namespace TVarExample
 
 /-- `retTy` の篩の述語に型引数 `Integer` を当てたもの。 -/
@@ -875,6 +947,49 @@ theorem none_string_differs :
     (nonePred.substTypeAt 0 [.sort .string]).interpret emptyStringModel (env (.integer 0)) = true ∧
       nonePred.interpret (emptyStringModel.substTypeAt 0 [.sort .string]) (env (.integer 0)) = false := by
   decide
+
+/-- 自己を除いた環境（番号 0 の値の変数が `integer 0`）。自己 `integer 1` を足すと `env (.integer 0)` になる。 -/
+def outerEnv : ObservationEnvModel := fun i => env (.integer 0) (i + 1)
+
+theorem outerEnv_withSelf : outerEnv.withSelf (some (.integer 1)) = env (.integer 0) := by
+  funext i
+  cases i <;> rfl
+
+/-- 外の記号の意味で読む当てた述語の篩の型の意味は、自己 1 で成り立つ。 -/
+theorem meaning_substPred :
+    MathMeaning (fun _ => none) emptyStringModel outerEnv
+      (.refined (.base .integer) (nonePred.substTypeAt 0 [.sort .string])) (some (.integer 1)) := by
+  refine .mk ?_ ?_
+  · simp only [Ty.core_norm, Ty.core]
+    exact .sorted rfl (by decide) (by decide) rfl
+  · intro p hp
+    simp only [Ty.predicates_norm, Ty.refinementPredicates, List.mem_append] at hp
+    rcases hp with hp | hp
+    · simp at hp
+    · simp [nonePred, Pred.substTypeAt, Pred.conjuncts_mapSigs, Pred.conjuncts] at hp
+      subst hp
+      rw [outerEnv_withSelf]
+      exact none_string_differs.1
+
+/-- 代入から作った割当で読む元の篩の型の意味は、自己 1 で成り立たない。 -/
+theorem not_meaning_substModel :
+    ¬ MathMeaning (fun _ => none) (emptyStringModel.substTypeAt 0 [.sort .string]) outerEnv
+      (.refined (.base .integer) nonePred) (some (.integer 1)) := by
+  intro h
+  cases h with
+  | mk _ hp =>
+    have hv := hp nonePred (by simp [Ty.predicates_norm, Ty.refinementPredicates, nonePred, Pred.conjuncts])
+    rw [outerEnv_withSelf, none_string_differs.2] at hv
+    cases hv
+
+/-- 位置の条件（`MathMeaning.refined_substSigs_iff` の `hq`）が無ければ、両向きの形そのものが偽になる。核の型 `Integer`
+は族の条件を満たすので、反例は位置の条件だけで分かれる。 -/
+theorem iff_fails_without_aligned :
+    ¬ (MathMeaning (fun _ => none) (emptyStringModel.substTypeAt 0 [.sort .string]) outerEnv
+        (.refined (.base .integer) nonePred) (some (.integer 1)) ↔
+      MathMeaning (fun _ => none) emptyStringModel outerEnv
+        (.refined (.base .integer) (nonePred.substTypeAt 0 [.sort .string])) (some (.integer 1))) :=
+  fun h => not_meaning_substModel (h.mpr meaning_substPred)
 
 end AlignedExample
 
