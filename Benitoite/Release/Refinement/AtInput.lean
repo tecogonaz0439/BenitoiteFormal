@@ -50,6 +50,13 @@ theorem Val.reqTarget_kind {v : Val} {t : Target} (h : v.reqTarget = some t) : t
   · exact parseUrlTarget_kind h
   · cases h
 
+/-- 要求の対象は URL の解析から得るので整形式である。 -/
+theorem Val.reqTarget_wf {v : Val} {t : Target} (h : v.reqTarget = some t) : t.WF := by
+  unfold Val.reqTarget at h
+  split at h
+  · exact parseUrlTarget_wf h
+  · cases h
+
 def Val.target? : Val → Option Target
   | .checked t | .checkedRequest t _ | .checkedAt _ _ t _ => some t
   | _ => none

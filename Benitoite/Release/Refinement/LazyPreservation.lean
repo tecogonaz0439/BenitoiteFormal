@@ -238,7 +238,7 @@ private theorem value_closed_wf {P B Ψ Q C Γ Φ v a}
     exact ⟨value_closed_wf hh hw hC hΓ,by simpa [hΓ] using hp,hi.ordinary⟩
   | .V_AtError hs => rw [hs.errorType_eq]; trivial
   | .V_PathBases .. | .V_ScopePattern .. | .V_Bytes .. => trivial
-  | .V_Checked _ _ _ hr => exact hr
+  | .V_Checked _ _ _ hr _ => exact hr
   | .V_CheckedRequest _ _ _ _ _ _ hr => exact hr
   | .V_CheckedAt _ hr => exact hr
 termination_by structural h

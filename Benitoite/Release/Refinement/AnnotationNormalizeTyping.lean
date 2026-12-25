@@ -469,7 +469,7 @@ mutual
           (by simpa only [Ty.norm,Ty.normTys_eq_map] using hm.annotation (B := B) ha)
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hf hc hk => exact .V_ScopePattern hf hc hk
-    | .V_Checked hk hc hr hrwf => exact .V_Checked hk hc hr hrwf
+    | .V_Checked hk hc hr hrwf htw => exact .V_Checked hk hc hr hrwf htw
     | .V_CheckedRequest hk hc ht hg hr hm hrwf => exact .V_CheckedRequest hk hc ht hg hr hm hrwf
     | .V_CheckedAt ht hrwf => exact .V_CheckedAt ht hrwf
     | .V_AtError hs => simpa only [Val.mapRangesN,hs.errorType_eq,atErrorType,Ty.norm,Ty.normTys] using HasTypeVQ.V_AtError hs
@@ -809,7 +809,7 @@ private theorem value_exact {P B Ψ Q C Γ Φ v a}
   | .V_ExternalHandle handle td hd hc hr hlen ha, hn => exact hn.convert (Ty.norm_idem _) ha
   | .V_PathBases hs, hn => exact .V_PathBases hs
   | .V_ScopePattern hf hc hk, hn => exact .V_ScopePattern hf hc hk
-  | .V_Checked hk hc hr hrwf, hn => exact .V_Checked hk hc hr hrwf
+  | .V_Checked hk hc hr hrwf htw, hn => exact .V_Checked hk hc hr hrwf htw
   | .V_CheckedRequest hk hc ht hg hr hm hrwf, hn => exact .V_CheckedRequest hk hc ht hg hr hm hrwf
   | .V_CheckedAt ht hrwf, hn => exact .V_CheckedAt ht hrwf
   | .V_AtError hs, hn => exact .V_AtError hs

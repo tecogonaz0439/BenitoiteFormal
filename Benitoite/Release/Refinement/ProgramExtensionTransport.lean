@@ -939,7 +939,7 @@ mutual
       exact .V_ExternalHandle hd td ((h.externalType _).trans h0) h1 h2 h3 (h4.ofExtends h)
     | .V_PathBases h0 => exact .V_PathBases h0
     | .V_ScopePattern h0 h1 h2 => exact .V_ScopePattern h0 h1 h2
-    | .V_Checked h0 h1 h2 hrwf => exact .V_Checked h0 h1 h2 hrwf
+    | .V_Checked h0 h1 h2 hrwf htw => exact .V_Checked h0 h1 h2 hrwf htw
     | .V_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .V_CheckedRequest h0 h1 (h2.ofExtends h hf hwf) h3 h4 h5 hrwf
     | .V_CheckedAt h0 hrwf => exact .V_CheckedAt (h0.ofExtends h hf hwf) hrwf
     | .V_AtError h0 => exact .V_AtError (h0.ofExtends h)
@@ -1033,7 +1033,7 @@ mutual
       (typed : CheckedWitness P B Ψ o k range snapshot target request) :
       CheckedWitness P' B Ψ o k range snapshot target request := by
     match typed with
-    | .plain h0 h1 h2 h3 => exact .plain h0 h1 h2 h3
+    | .plain h0 h1 h2 h3 h4 => exact .plain h0 h1 h2 h3 h4
     | .request h0 h1 h2 h3 h4 h5 => exact .request h0 h1 (h2.ofExtends h hf hwf) h3 h4 h5
   theorem AtCallAdmissible.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ kind name shape bases pattern input index}

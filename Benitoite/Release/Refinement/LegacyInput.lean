@@ -144,7 +144,7 @@ def LegacyHeldTypeInput (B0 : Benitoite.Release.Builtins) (B : Builtins)
   match v with
   | .checked target => ∃ o range, a = .opaque o (.fixed range) ∧
       B0.valKind o = some target.kind ∧ B.valKind o = some target.kind ∧ B.valContent o = none ∧
-      Scope.Domain.Range.MemK target.kind range target
+      Scope.Domain.Range.MemK target.kind range target ∧ target.WF
   | .checkedRequest target _ => ∃ o range T0, a = .opaque o (.fixed range) ∧
       B0.valKind o = some .endpoint ∧ B.valKind o = some .endpoint ∧
       B0.valContent o = some T0 ∧ B.valContent o = some (embedTy T0) ∧

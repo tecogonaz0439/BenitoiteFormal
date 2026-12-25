@@ -232,6 +232,15 @@ private theorem static_safe {P B Ψ} (hp : HasFile P) (pattern target : String) 
       ∀ σ, (staticError pattern target p t).Adequate σ :=
   error_safe hp _ _ _ _ _ _
 
+/-- パスの作成の成功は、対象の語の整形式を確かめた後に限る。 -/
+private theorem makePath_ok_wf {p : PathPattern} {t : Word} {c}
+    (h : Checked.Scope.makePath p t = .ok c) : (Target.path t).WF := by
+  unfold Checked.Scope.makePath at h
+  split at h <;> try cases h
+  split at h
+  · assumption
+  · cases h
+
 /-- 全入力・全範囲で、純粋チェックは型付きの同じ Result を返す。 -/
 theorem run_safe {P B Ψ} (hp : HasFile P)
     (hk : B.valKind "Scope.PathIn" = some .path) (hc : B.valContent "Scope.PathIn" = none)
@@ -255,7 +264,7 @@ theorem run_safe {P B Ψ} (hp : HasFile P)
       · rename_i t _
         split
         · exact err _ _ _ hr (error_safe hp _ _ _ _ _ _)
-        · rename_i checked _
+        · rename_i checked hmk
           cases r with
           | absolute bound =>
             dsimp only
@@ -267,7 +276,7 @@ theorem run_safe {P B Ψ} (hp : HasFile P)
                 ⟨trivial,trivial,⟨⟨0,(hp scopeError (by simp [file])).1,rfl⟩,trivial⟩⟩
                 trivial ⟨TyCon.arity_data (hp scopeError (by simp [file])).1,trivial⟩
                 rfl rfl (by intro b c d he; cases he) (by intro b c d he; cases he)
-                (HasTypeVQ.checked_opaque hk hc hm hr) trivial (by intro σ _ _; trivial)
+                (HasTypeVQ.checked_opaque hk hc hm hr (makePath_ok_wf hmk)) trivial (by intro σ _ _; trivial)
               exact ⟨h.1,h.2.1,by intro v hv; cases hv; exact h.2.2.1,h.2.2.2⟩
             · exact err _ _ _ hr (static_safe hp _ _ _ _)
           | based b q => exact err _ _ _ hr (static_safe hp _ _ _ _)

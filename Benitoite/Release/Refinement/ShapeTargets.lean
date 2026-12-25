@@ -319,7 +319,7 @@ private theorem arguments (Ψ : StoreTy) : BuiltinArgs program builtins Ψ "File
     · simp
   · rw [instantiated]
     refine .param ⟨(show range.WF ∧ range.Canonical by decide),trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl ⟨rfl,⟨["a"],rfl⟩⟩ (by decide)) ?_
+      (HasTypeVQ.checked_opaque rfl rfl ⟨rfl,⟨["a"],rfl⟩⟩ (by decide) (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : result.bind (Tel.argumentsEnv (.checked target)) = result := by
       simp [result,Ty.bind,Ty.rawBind,rawBindTys,Tel.argumentsEnv,Ty.norm,Ty.normTys,RangeIx.inst]

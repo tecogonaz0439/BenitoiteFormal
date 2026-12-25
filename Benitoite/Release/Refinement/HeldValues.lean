@@ -73,7 +73,7 @@ theorem HasTypeVQ.inv_checked_wf {P B Ψ Q C Γ Φ v T target}
       Scope.Domain.Range.MemK k range target ∧ (range.WF ∧ range.Canonical) ∧ T.Holds o k ix ∧
       ix.Covers (.fixed (.absolute range)) := by
   match h with
-  | .V_Checked hk hc hm hrwf => cases hv; exact ⟨_,_,_,_,hk,hc,hm,hrwf,Or.inl rfl,.refl _⟩
+  | .V_Checked hk hc hm hrwf _ => cases hv; exact ⟨_,_,_,_,hk,hc,hm,hrwf,Or.inl rfl,.refl _⟩
   | .V_Normal h =>
     obtain ⟨o,k,r,ix,hk,hc,hm,hw,ht,hi⟩ := h.inv_checked_wf hv
     exact ⟨o,k,r,ix,hk,hc,hm,hw,(Ty.holds_norm ..).mpr ht,hi⟩
@@ -89,6 +89,23 @@ theorem HasTypeVQ.inv_checked_wf {P B Ψ Q C Γ Φ v T target}
       .V_PathBases .. | .V_ScopePattern .. | .V_CheckedRequest .. | .V_CheckedAt .. |
       .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
       .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
+
+/-- 型付きの保持値の対象は整形式である（V-Checked の前提、要求の対象の解析、保持対象の証人）。 -/
+theorem HasTypeVQ.target_wf {P B Ψ Q C Γ Φ v T t}
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v.target? = some t) : t.WF := by
+  match h with
+  | .V_Checked _ _ _ _ hw => simp only [Val.target?, Option.some.injEq] at hv; subst hv; exact hw
+  | .V_CheckedRequest _ _ _ _ ht _ _ =>
+    simp only [Val.target?, Option.some.injEq] at hv; subst hv; exact Val.reqTarget_wf ht
+  | .V_CheckedAt hw _ => simp only [Val.target?, Option.some.injEq] at hv; subst hv; exact hw.target_wf
+  | .V_Normal h => exact h.target_wf hv
+  | .V_Sub h .. => exact h.target_wf hv
+  | .V_Refine h .. => exact h.target_wf hv
+  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
+      .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. |
+      .V_PathBases .. | .V_ScopePattern .. |
+      .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. |
+      .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => simp [Val.target?] at hv
 
 theorem HasTypeVQ.inv_checked {P B Ψ Q C Γ Φ v T target}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checked target) :
@@ -171,9 +188,9 @@ theorem HasTypeVQ.checked_without_request {P B Ψ Q C Γ Φ T target o k ix}
 theorem HasTypeVQ.checked_widen {P B Ψ Q C Γ Φ o k r t outer}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
     (hm : Scope.Domain.Range.MemK k r t) (hw : outer.Covers (.absolute r))
-    (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) :
+    (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) (htw : t.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.scoped o k (.fixed outer)) :=
-  .V_Sub (.V_Checked hk hc hm hr) (.scoped hw) hwo trivial trivial
+  .V_Sub (.V_Checked hk hc hm hr htw) (.scoped hw) hwo trivial trivial
 
 theorem HasTypeVQ.checkedRequest_widen {P B Ψ Q C Γ Φ o r t req A outer}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some A)
@@ -228,7 +245,7 @@ V-Sub の行き先の型の整形式から得る。 -/
 theorem HasTypeVQ.held_index_wf {P B Ψ Q C Γ Φ v T o k ix}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v.HeldTarget) (ht : T.Holds o k ix) : ix.WF 0 := by
   match h with
-  | .V_Checked _ _ _ hr => rw [ht.of_scoped]; exact hr
+  | .V_Checked _ _ _ hr _ => rw [ht.of_scoped]; exact hr
   | .V_CheckedRequest _ _ _ _ _ _ hr => rw [ht.of_scoped]; exact hr
   | .V_CheckedAt _ hr => rw [ht.of_scoped]; exact hr
   | .V_Normal h => exact h.held_index_wf hv ((Ty.holds_norm ..).mp ht)
@@ -278,6 +295,6 @@ theorem HasTypeVQ.checkedAt_without_request {P B Ψ Q C Γ Φ T r snapshot targe
   have he := Ty.Holds.unique_name ht' ht
   subst o'
   cases hw with
-  | plain _ hc' _ _ => exact hc hc'
+  | plain _ hc' _ _ _ => exact hc hc'
 
 end Benitoite.Release.Refinement

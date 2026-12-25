@@ -66,7 +66,7 @@ def heldPath : Val := .checked (.path ["data"])
 theorem held_path_typed {P : Program} :
     HasTypeVQ P (builtins P) StoreTy.empty Qempty [] [] [] heldPath
       (.opaque "Scope.PathIn" (.fixed (.absolute .top))) :=
-  HasTypeVQ.checked_opaque rfl rfl (by decide) ⟨trivial,trivial⟩
+  HasTypeVQ.checked_opaque rfl rfl (by decide) ⟨trivial,trivial⟩ (by decide)
 
 private theorem top_label (l : EffName) :
     mapRangeAtoms (rangeAt 0 []) (fun a => decide (a = .name l .top)) = (fun a => decide (a = .name l .top)) := by

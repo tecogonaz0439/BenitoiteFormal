@@ -1201,7 +1201,7 @@ private theorem snapshotMem_kind {snapshot k r t} (h : SnapshotMem snapshot k r 
 private theorem checkedWitness_kind {P B Ψ o k r snapshot target req}
     (h : CheckedWitness P B Ψ o k r snapshot target req) : target.kind = k := by
   cases h with
-  | plain _ _ ht _ => exact ht
+  | plain _ _ ht _ _ => exact ht
   | request _ _ _ _ _ hm => exact snapshotMem_kind hm
 
 /-- 閉じた型付き値の観測から、自己モデルで型域を読む。 -/
@@ -1231,7 +1231,7 @@ mutual
     | .V_ExternalHandle .. => exact .mk .external (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_PathBases .. => exact .mk .pathBases (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_ScopePattern .. => exact .mk .scopePattern (by intro p hp; cases hp) (by intro p hp; cases hp)
-    | .V_Checked _ _ hm _ =>
+    | .V_Checked _ _ hm _ _ =>
       exact .of_scoped .checked ⟨_, selfObservation_checked _, by simp [Observation.sort, hm.1]⟩
     | .V_CheckedRequest _ _ _ _ _ hm _ =>
       exact .of_scoped .checkedRequest ⟨_, selfObservation_checkedRequest _ _, by simp [Observation.sort, hm.1]⟩

@@ -37,9 +37,9 @@ theorem checked_case {K P0 B0 B κ Ψ Q C Γ target o range}
   intro Φ
   have hr : range.WF ∧ range.Canonical := by
     simpa [embedTy, embedIx, Ty.WF, RangeIx.WF] using (legacy_value_annotation reg).wf
-  obtain ⟨o',range',eq,_,kind,content,member⟩ := reg.2.2.1
+  obtain ⟨o',range',eq,_,kind,content,member,htw⟩ := reg.2.2.1
   cases eq
-  exact embed_checked_opaque kind content member hr
+  exact embed_checked_opaque kind content member hr htw
 
 theorem checkedRequest_case {K P0 B0 B κ Ψ Q C Γ target req o range T}
     (reg : LegacyNodeRegular K P0 B0 B

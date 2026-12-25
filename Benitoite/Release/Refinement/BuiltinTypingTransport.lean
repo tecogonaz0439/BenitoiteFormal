@@ -64,7 +64,7 @@ mutual
     | .V_ExternalHandle h td h0 h1 h2 h3 h4 => exact .V_ExternalHandle h td h0 h1 h2 h3 h4
     | .V_PathBases h0 => exact .V_PathBases h0
     | .V_ScopePattern h0 h1 h2 => exact .V_ScopePattern h0 h1 h2
-    | .V_Checked h0 h1 h2 hrwf => exact .V_Checked (fields.kinds ▸ h0) (fields.content ▸ h1) h2 hrwf
+    | .V_Checked h0 h1 h2 hrwf htw => exact .V_Checked (fields.kinds ▸ h0) (fields.content ▸ h1) h2 hrwf htw
     | .V_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .V_CheckedRequest (fields.kinds ▸ h0) (fields.content ▸ h1) (h2.of_fields fields) h3 h4 h5 hrwf
     | .V_CheckedAt h0 hrwf => exact .V_CheckedAt (h0.of_fields fields) hrwf
     | .V_AtError h0 => exact .V_AtError h0
@@ -148,7 +148,7 @@ mutual
       (fields : Builtins.TypingFieldsEq B B') (typed : CheckedWitness P B Ψ o k range snapshot target request) :
       CheckedWitness P B' Ψ o k range snapshot target request := by
     match typed with
-    | .plain h0 h1 h2 h3 => exact .plain (fields.kinds ▸ h0) (fields.content ▸ h1) h2 h3
+    | .plain h0 h1 h2 h3 h4 => exact .plain (fields.kinds ▸ h0) (fields.content ▸ h1) h2 h3 h4
     | .request h0 h1 h2 h3 h4 h5 => exact .request (fields.kinds ▸ h0) (fields.content ▸ h1) (h2.of_fields fields) h3 h4 h5
   theorem AtCallAdmissible.of_fields {P B B' Ψ Q C Γ Φ kind name shape bases pattern input index}
       (fields : Builtins.TypingFieldsEq B B') (typed : AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index) :

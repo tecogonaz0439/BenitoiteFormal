@@ -191,8 +191,8 @@ open VarianceExample
 /-- 分散の表は `Option` の例のプログラムの表。 -/
 def optV : DataName → Nat → List Variance := optionProgram.varianceFor
 
-/-- N1: `List[Integer{v | 0 < v}]` から `List[Integer{v | 0 <= v}]` は、要素の型の義務一つ。 -/
-theorem n1 : mathObligations [] optV 5 (.list posInt) (.list nonNegInt) =
+/-- `List[Integer{v | 0 < v}]` から `List[Integer{v | 0 <= v}]` は、要素の型の義務一つ。 -/
+theorem list_pos_nonNeg : mathObligations [] optV 5 (.list posInt) (.list nonNegInt) =
     some [(posInt, .le (.integer 0) (.var 0))] := rfl
 
 /-- 共変の data: `Option[Integer{v | 0 < v}]` から `Option[Integer{v | 0 <= v}]` は、型引数の義務一つ。 -/

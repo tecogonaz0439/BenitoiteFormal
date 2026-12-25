@@ -55,7 +55,7 @@ mutual
       exact .V_ExternalHandle hd td h0 h1 h2 h3 (h4.sameTypes (erased_types P))
     | .V_PathBases h0 => exact .V_PathBases h0
     | .V_ScopePattern h0 h1 h2 => exact .V_ScopePattern h0 h1 h2
-    | .V_Checked h0 h1 h2 hrwf => exact .V_Checked h0 h1 h2 hrwf
+    | .V_Checked h0 h1 h2 hrwf htw => exact .V_Checked h0 h1 h2 hrwf htw
     | .V_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .V_CheckedRequest h0 h1 (h2.in_erased_program) h3 h4 h5 hrwf
     | .V_CheckedAt h0 hrwf => exact .V_CheckedAt (h0.in_erased_program) hrwf
     | .V_AtError h0 => exact .V_AtError (h0.sameTypes (erased_types P))
@@ -141,7 +141,7 @@ mutual
       (typed : CheckedWitness P B Ψ o k range snapshot target request) :
       CheckedWitness (eraseProgram P) B Ψ o k range snapshot target request := by
     match typed with
-    | .plain h0 h1 h2 h3 => exact .plain h0 h1 h2 h3
+    | .plain h0 h1 h2 h3 h4 => exact .plain h0 h1 h2 h3 h4
     | .request h0 h1 h2 h3 h4 h5 => exact .request h0 h1 (h2.in_erased_program) h3 h4 h5
   theorem AtCallAdmissible.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ kind name shape bases pattern input index}
       (typed : AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index) :

@@ -5,8 +5,9 @@ import Benitoite.Release.Refinement.AtContracts
 /-!
 # 記号の意味を引数に持つ値の意味と、数学の意味への写し
 
-`ValueMeaningWith ι` は、値の意味 `ValueMeaning` の篩と担い手の事実を記号の意味 `ι` で読む版である。`ι` に適用が値を
-持たない意味（`SymbolModel.empty`）を置くと `ValueMeaning` と同じ命題になる（`ValueMeaning.toWith`・
+`ValueMeaningWith ι` は、値の意味 `ValueMeaning` の篩と担い手の事実を記号の意味 `ι` で読む版である。範囲の値の形の
+意味は、`ValueMeaning` と違って対象の整形式を持つ。`ι` に適用が値を持たない意味（`SymbolModel.empty`）を置くと、値が
+保持する範囲の対象が整形式（`Val.TargetsWF`）のとき `ValueMeaning` と同じ命題になる（`ValueMeaning.toWith`・
 `ValueMeaningWith.toEmpty`）。`ValueMeaning` の定義と、それを使う定理の言明は変えていない。
 
 後半は、値の意味から数学の意味（`MathMeaning`）への写しを、スカラー・リスト・data の一段の場合で示し、終わりに深さに
@@ -48,7 +49,8 @@ mutual
     | ctor {c v} : ValueShapeMeaningWith ι P η (.ctor c) v
     | external {id ts v} : ValueShapeMeaningWith ι P η (.external id ts) v
     | «scoped» {o k ix v} : ScopedValue ix v →
-        (∃ ob, selfObservation v = some ob ∧ ob.sort = .target k) → ValueShapeMeaningWith ι P η (.scoped o k ix) v
+        (∃ ob, selfObservation v = some ob ∧ ob.sort = .target k) → (∀ t, v.target? = some t → t.WF) →
+        ValueShapeMeaningWith ι P η (.scoped o k ix) v
     | pathBases {v} : ValueShapeMeaningWith ι P η .pathBases v
     | scopePattern {k v} : ValueShapeMeaningWith ι P η (.scopePattern k) v
     | checked {o r t} : ValueShapeMeaningWith ι P η (.opaque o (.fixed r)) (.checked t)
@@ -65,48 +67,90 @@ mutual
         ValueMeaningEachWith ι P η a (v :: vs)
 end
 
+/-! ## 値が保持する範囲の対象の整形式 -/
+
 mutual
-  /-- 値の意味は、適用が値を持たない記号の意味で読む版の値の意味である。 -/
+  /-- 値が保持する範囲の対象は、入れ子のリスト・構成子・写像・集合の要素を含めて整形式である。 -/
+  def Val.TargetsWF : Val → Prop
+    | .checked t => t.WF
+    | .checkedRequest t _ => t.WF
+    | .checkedAt _ _ t _ => t.WF
+    | .con _ _ args => Val.TargetsWFList args
+    | .list elems => Val.TargetsWFList elems
+    | .mapV ks vs => Val.TargetsWFList ks ∧ Val.TargetsWFList vs
+    | .setV vs => Val.TargetsWFList vs
+    | _ => True
+  /-- 値の列の全ての値が保持する範囲の対象は整形式である。 -/
+  def Val.TargetsWFList : List Val → Prop
+    | [] => True
+    | v :: vs => Val.TargetsWF v ∧ Val.TargetsWFList vs
+end
+
+theorem Val.TargetsWFList.head {v : Val} {vs : List Val} (h : Val.TargetsWFList (v :: vs)) : v.TargetsWF := by
+  simp only [Val.TargetsWFList] at h; exact h.1
+
+theorem Val.TargetsWFList.tail {v : Val} {vs : List Val} (h : Val.TargetsWFList (v :: vs)) :
+    Val.TargetsWFList vs := by
+  simp only [Val.TargetsWFList] at h; exact h.2
+
+theorem Val.TargetsWF.con_args {c : ConName} {tys : List Ty} {args : List Val}
+    (h : (Val.con c tys args).TargetsWF) : Val.TargetsWFList args := by
+  simpa only [Val.TargetsWF] using h
+
+theorem Val.TargetsWF.list_elems {elems : List Val} (h : (Val.list elems).TargetsWF) :
+    Val.TargetsWFList elems := by
+  simpa only [Val.TargetsWF] using h
+
+/-- 値の最上位の対象は、値の対象の整形式から整形式である。 -/
+theorem Val.TargetsWF.target {v : Val} {t : Scope.Domain.Target} (h : v.TargetsWF) (ht : v.target? = some t) :
+    t.WF := by
+  cases v <;> simp only [Val.target?, Option.some.injEq, reduceCtorEq] at ht <;> subst ht <;>
+    simpa only [Val.TargetsWF] using h
+
+mutual
+  /-- 値の意味は、値が保持する範囲の対象が整形式なら、適用が値を持たない記号の意味で読む版の値の意味である。 -/
   theorem ValueMeaning.toWith {P : Program} {η : ObservationEnvModel} {a : Ty} {v : Val}
-      (h : ValueMeaning P η a v) : ValueMeaningWith SymbolModel.empty P η a v :=
+      (h : ValueMeaning P η a v) (hw : v.TargetsWF) : ValueMeaningWith SymbolModel.empty P η a v :=
     match h with
-    | .mk hs hp hc => .mk (ValueShapeMeaning.toWith hs) hp hc
+    | .mk hs hp hc => .mk (ValueShapeMeaning.toWith hs hw) hp hc
   theorem ValueShapeMeaning.toWith {P : Program} {η : ObservationEnvModel} {a : Ty} {v : Val}
-      (h : ValueShapeMeaning P η a v) : ValueShapeMeaningWith SymbolModel.empty P η a v :=
-    match h with
-    | .const => .const
-    | .con hc hn hw hs => .con hc hn hw (ValueMeanings.toWith hs)
-    | .atError hs => .atError hs
-    | .list hs => .list (ValueMeaningEach.toWith hs)
-    | .fn => .fn
-    | .dependentFn => .dependentFn
-    | .tvar => .tvar
-    | .reference => .reference
-    | .lazy => .lazy
-    | .cont => .cont
-    | .map => .map
-    | .set => .set
-    | .bytes => .bytes
-    | .dict => .dict
-    | .tapp => .tapp
-    | .ctor => .ctor
-    | .external => .external
-    | .pathBases => .pathBases
-    | .scopePattern => .scopePattern
-    | .checked => .checked
-    | .checkedRequest => .checkedRequest
-    | .checkedAtOpaque => .checkedAtOpaque
-    | .scoped hs hk => .scoped hs hk
+      (h : ValueShapeMeaning P η a v) (hw : v.TargetsWF) : ValueShapeMeaningWith SymbolModel.empty P η a v :=
+    match h, hw with
+    | .const, _ => .const
+    | .con hc hn hf hs, hw => .con hc hn hf (ValueMeanings.toWith hs hw.con_args)
+    | .atError hs, _ => .atError hs
+    | .list hs, hw => .list (ValueMeaningEach.toWith hs hw.list_elems)
+    | .fn, _ => .fn
+    | .dependentFn, _ => .dependentFn
+    | .tvar, _ => .tvar
+    | .reference, _ => .reference
+    | .lazy, _ => .lazy
+    | .cont, _ => .cont
+    | .map, _ => .map
+    | .set, _ => .set
+    | .bytes, _ => .bytes
+    | .dict, _ => .dict
+    | .tapp, _ => .tapp
+    | .ctor, _ => .ctor
+    | .external, _ => .external
+    | .pathBases, _ => .pathBases
+    | .scopePattern, _ => .scopePattern
+    | .checked, _ => .checked
+    | .checkedRequest, _ => .checkedRequest
+    | .checkedAtOpaque, _ => .checkedAtOpaque
+    | .scoped hs hk, hw => .scoped hs hk (fun _ ht => hw.target ht)
   theorem ValueMeanings.toWith {P : Program} {η : ObservationEnvModel} {as : List Ty} {vs : List Val}
-      (h : ValueMeanings P η as vs) : ValueMeaningsWith SymbolModel.empty P η as vs :=
-    match h with
-    | .nil => .nil
-    | .cons h hs => .cons (ValueMeaning.toWith h) (ValueMeanings.toWith hs)
+      (h : ValueMeanings P η as vs) (hw : Val.TargetsWFList vs) :
+      ValueMeaningsWith SymbolModel.empty P η as vs :=
+    match h, hw with
+    | .nil, _ => .nil
+    | .cons h hs, hw => .cons (ValueMeaning.toWith h hw.head) (ValueMeanings.toWith hs hw.tail)
   theorem ValueMeaningEach.toWith {P : Program} {η : ObservationEnvModel} {a : Ty} {vs : List Val}
-      (h : ValueMeaningEach P η a vs) : ValueMeaningEachWith SymbolModel.empty P η a vs :=
-    match h with
-    | .nil => .nil
-    | .cons h hs => .cons (ValueMeaning.toWith h) (ValueMeaningEach.toWith hs)
+      (h : ValueMeaningEach P η a vs) (hw : Val.TargetsWFList vs) :
+      ValueMeaningEachWith SymbolModel.empty P η a vs :=
+    match h, hw with
+    | .nil, _ => .nil
+    | .cons h hs, hw => .cons (ValueMeaning.toWith h hw.head) (ValueMeaningEach.toWith hs hw.tail)
   /-- 適用が値を持たない記号の意味で読む版の値の意味は、値の意味である。 -/
   theorem ValueMeaningWith.toEmpty {P : Program} {η : ObservationEnvModel} {a : Ty} {v : Val}
       (h : ValueMeaningWith SymbolModel.empty P η a v) : ValueMeaning P η a v :=
@@ -137,7 +181,7 @@ mutual
     | .checked => .checked
     | .checkedRequest => .checkedRequest
     | .checkedAtOpaque => .checkedAtOpaque
-    | .scoped hs hk => .scoped hs hk
+    | .scoped hs hk _ => .scoped hs hk
   theorem ValueMeaningsWith.toEmpty {P : Program} {η : ObservationEnvModel} {as : List Ty} {vs : List Val}
       (h : ValueMeaningsWith SymbolModel.empty P η as vs) : ValueMeanings P η as vs :=
     match h with
@@ -150,10 +194,11 @@ mutual
     | .cons h hs => .cons (ValueMeaningWith.toEmpty h) (ValueMeaningEachWith.toEmpty hs)
 end
 
-/-- 値の意味と、適用が値を持たない記号の意味で読む版の値の意味は、同じ命題である。 -/
-theorem ValueMeaningWith.empty_iff {P : Program} {η : ObservationEnvModel} {a : Ty} {v : Val} :
+/-- 値が保持する範囲の対象が整形式なら、値の意味と、適用が値を持たない記号の意味で読む版の値の意味は、同じ命題で
+ある。 -/
+theorem ValueMeaningWith.empty_iff {P : Program} {η : ObservationEnvModel} {a : Ty} {v : Val} (hw : v.TargetsWF) :
     ValueMeaningWith SymbolModel.empty P η a v ↔ ValueMeaning P η a v :=
-  ⟨ValueMeaningWith.toEmpty, ValueMeaning.toWith⟩
+  ⟨ValueMeaningWith.toEmpty, fun h => ValueMeaning.toWith h hw⟩
 
 /-! ## 数学の意味への写し -/
 
@@ -236,7 +281,7 @@ theorem ValueMeaningWith.math_scalar {ι P η a v s} (h : ValueMeaningWith ι P 
     | bytes =>
       simp only [Ty.sort?, Option.some.injEq] at hc; subst hc
       exact ⟨_, rfl, rfl⟩
-    | «scoped» _ hk => simp only [Ty.sort?, Option.some.injEq] at hc; subst hc; exact hk
+    | «scoped» _ hk _ => simp only [Ty.sort?, Option.some.injEq] at hc; subst hc; exact hk
     | _ => simp [Ty.sort?] at hc
   obtain ⟨ob, ho, hob⟩ := obs
   rw [ho]
@@ -405,7 +450,7 @@ mutual
     | .map => .sorted (s := .map) rfl (by decide) (by decide) rfl
     | .set => .sorted (s := .set) rfl (by decide) (by decide) rfl
     | .bytes => .sorted (s := .bytes) rfl (by decide) (by decide) rfl
-    | @ValueShapeMeaningWith.scoped _ _ _ o k ix v _ hk => by
+    | @ValueShapeMeaningWith.scoped _ _ _ o k ix v _ hk _ => by
       obtain ⟨ob, ho, hob⟩ := hk
       rw [ho]
       exact .sorted (s := .target k) rfl (by simp) (by simp) hob
@@ -438,9 +483,80 @@ mutual
     | .cons hv hs => .cons (ValueMeaningWith.toMath hv) (ValueMeaningEachWith.toMath hs)
 end
 
-/-- 値の意味（適用が値を持たない記号の意味で読む）は、同じ記号の意味で値の観測の数学の意味へ写る。 -/
-theorem ValueMeaning.toMath {P η a v} (h : ValueMeaning P η a v) :
+/-- 値の意味（適用が値を持たない記号の意味で読む）は、値が保持する範囲の対象が整形式なら、同じ記号の意味で値の観測の
+数学の意味へ写る。 -/
+theorem ValueMeaning.toMath {P η a v} (h : ValueMeaning P η a v) (hw : v.TargetsWF) :
     MathMeaning P.cons SymbolModel.empty η a (selfObservation v) :=
-  h.toWith.toMath
+  (h.toWith hw).toMath
+
+/-! ## 範囲の対象を要素に持つリストと `listAt` -/
+
+/-- 値の観測が範囲の対象なら、値は保持値で、その対象を持つ。 -/
+theorem selfObservation_targetValue {v : Val} {bs : Option PathEnv} {t : Scope.Domain.Target}
+    (h : selfObservation v = some (.targetValue bs t)) : v.target? = some t := by
+  cases v with
+  | const c =>
+    cases c <;> simp [selfObservation, Val.toTerm?, Term.observe] at h
+  | checked t' => simp [selfObservation, Val.toTerm?, Term.observe] at h; simp [Val.target?, h.2]
+  | checkedRequest t' _ => simp [selfObservation, Val.toTerm?, Term.observe] at h; simp [Val.target?, h.2]
+  | checkedAt _ _ t' _ => simp [selfObservation, Val.toTerm?, Term.observe] at h; simp [Val.target?, h.2]
+  | _ => simp [selfObservation, Val.toTerm?, Term.observe] at h
+
+/-- 範囲の対象なら整形式の観測は、`filterTarget` で変わらない。 -/
+theorem Observation.filterTarget_eq_self {o : Option Observation}
+    (h : ∀ bs t, o = some (.targetValue bs t) → t.WF) : Observation.filterTarget o = o := by
+  cases o with
+  | none => rfl
+  | some ob =>
+    cases ob with
+    | targetValue bs t => simp [Observation.filterTarget, h bs t rfl]
+    | _ => rfl
+
+/-- 保持する範囲の対象が整形式の値の観測は、`filterTarget` で落ちない。 -/
+theorem Val.TargetsWF.filterTarget_self {v : Val} (h : v.TargetsWF) :
+    Observation.filterTarget (selfObservation v) = selfObservation v :=
+  Observation.filterTarget_eq_self (fun _ _ ho => h.target (selfObservation_targetValue ho))
+
+theorem Val.TargetsWFList.get : ∀ {elems : List Val}, Val.TargetsWFList elems →
+    ∀ {i : Nat} (hi : i < elems.length), (elems[i]'hi).TargetsWF
+  | _ :: _, h, 0, _ => h.head
+  | _ :: _, h, i + 1, hi => Val.TargetsWFList.get h.tail (i := i) (by simp at hi; omega)
+
+theorem ValueMeaningEachWith.get {ι P η a} : ∀ {elems : List Val}, ValueMeaningEachWith ι P η a elems →
+    ∀ {i : Nat} (hi : i < elems.length), ValueMeaningWith ι P η a (elems[i]'hi)
+  | [], _, _, hi => by simp at hi
+  | _ :: _, h, 0, _ => by cases h with | cons hv _ => exact hv
+  | _ :: _, h, i + 1, hi => by
+    cases h with
+    | cons _ hs => exact ValueMeaningEachWith.get hs (i := i) (by simp at hi; omega)
+
+/-- 保持する範囲の対象が整形式の値のリストの観測に `listAt` を当てると、範囲の内では要素の観測そのものを返す。 -/
+theorem listAt_selfObservation {elems : List Val} (hw : Val.TargetsWFList elems) {i : Nat}
+    (hi : i < elems.length) :
+    LogicBuiltin.eval .listAt [selfObservation (.list elems), some (.integer i)] =
+      selfObservation (elems[i]'hi) := by
+  have hobs : selfObservation (.list elems) = some (.listValue (elems.map selfObservation)) := by
+    rw [← observeSlots_toTermSlots]; simp [selfObservation, Val.toTerm?, Term.observe]
+  rw [hobs]
+  have hc : (0 : Int) ≤ (i : Int) ∧ (i : Int) < ((elems.map selfObservation).length : Int) := by
+    simp only [List.length_map]; omega
+  simp only [LogicBuiltin.eval, if_pos hc]
+  simpa [List.getElem?_eq_getElem hi] using (hw.get hi).filterTarget_self
+
+/-- 葉の健全性の小さな例: 型 `a` の値のリストの要素は、保持する範囲の対象が整形式なら、`listAt` の値も型 `a` の
+数学の意味を満たす（範囲の値を要素に持つリストの要素を `@reflect` の関数の引数にする場合）。 -/
+theorem listAt_elem_meaning {ι P η a} {elems : List Val} (h : ValueMeaningEachWith ι P η a elems)
+    (hw : Val.TargetsWFList elems) {i : Nat} (hi : i < elems.length) :
+    MathMeaning P.cons ι η a (LogicBuiltin.eval .listAt [selfObservation (.list elems), some (.integer i)]) := by
+  rw [listAt_selfObservation hw hi]
+  exact (h.get hi).toMath
+
+/-- 例: 整形式のパスの対象を要素に持つリストの位置 0 の `listAt` は、その対象を返す。 -/
+theorem listAt_checked_example :
+    LogicBuiltin.eval .listAt [selfObservation (.list [.checked (.path ["data"])]), some (.integer 0)] =
+      some (.targetValue none (.path ["data"])) := by
+  have h := listAt_selfObservation (elems := [.checked (.path ["data"])]) (i := 0)
+    (by simp only [Val.TargetsWFList, Val.TargetsWF]; exact ⟨by decide, trivial⟩) (by simp)
+  simpa using h
 
 end Benitoite.Release.Refinement

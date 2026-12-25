@@ -27,7 +27,7 @@ theorem HasTypeVQ.canonical_opaque {P B Ψ Q C Φ v o ix}
   · have hix := h.held_index_wf trivial ht
     obtain ⟨o',k,r,jx,hk,hc,hm,hr,ht',hi⟩ := h.inv_checked_wf rfl
     obtain ⟨rfl,rfl⟩ := holds_indices ht ht'
-    exact Or.inr ⟨k,hk,.V_Sub (.V_Checked hk hc hm hr) (.scoped hi) hix trivial trivial⟩
+    exact Or.inr ⟨k,hk,.V_Sub (.V_Checked hk hc hm hr (h.target_wf rfl)) (.scoped hi) hix trivial trivial⟩
   · have hix := h.held_index_wf trivial ht
     obtain ⟨o',r,A,jx,hk,hc,hh,hg,he,hm,hr,ht',hi⟩ := h.inv_checkedRequest_wf rfl
     obtain ⟨rfl,rfl⟩ := holds_indices ht ht'
@@ -142,7 +142,7 @@ example {P B Ψ Q} (σ : PathEnv)
       (.opaque "Scope.PathIn" (.fixed (.absolute (.path (.tree ["other"]))))) := by
   have path : HasTypeVQ P B Ψ Q [] [] [] (.checked (.path ["data"]))
       (.opaque "Scope.PathIn" (.fixed (.absolute (.path (.tree ["data"]))))) :=
-    HasTypeVQ.checked_opaque hk hc ⟨rfl,⟨[],rfl⟩⟩ (by decide)
+    HasTypeVQ.checked_opaque hk hc ⟨rfl,⟨[],rfl⟩⟩ (by decide) (by decide)
   refine ⟨path.widen_opaque (Or.inl rfl) ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩,?_⟩
   intro h
   obtain ⟨t,he,hm⟩ := h.target_member (σ := σ) (Or.inr rfl) hk (by simp [Val.Adequate])

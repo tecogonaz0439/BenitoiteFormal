@@ -98,7 +98,7 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
     · rename_i t hat
       have hm := (checkAt.sound (fun σ he => Option.some.inj he ▸ hvalid) hat).2
       have witness : CheckedWitness P B Ψ "Scope.PathIn" .path r (some ρ) t none :=
-        .plain hk hc hm.kind hm
+        .plain hk hc hm.kind hm (checkAt.wf hat)
       have typed : HasTypeVQ P B Ψ Qempty [] [] [] (.checkedAt r (some ρ) t none)
           (.opaque "Scope.PathIn" (.fixed r)) :=
         .V_Sub (.V_CheckedAt witness hr) .scoped_forget hr trivial trivial

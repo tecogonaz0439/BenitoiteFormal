@@ -661,7 +661,7 @@ mutual
           (by simpa only [Ty.shiftV, shiftVTys_eq_map] using hm.annotation ha)
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc hm hrwf => exact .V_Checked hk hc hm hrwf
+    | .V_Checked hk hc hm hrwf htw => exact .V_Checked hk hc hm hrwf htw
     | .V_CheckedRequest hk hc hv hg ht hm hrwf =>
       have hh := HasTypeVQ.shift_values (store' := store') hv hA hstore hpres retained_shift_empty
         (Ξ := []) (by simp)
@@ -1136,7 +1136,7 @@ mutual
       (hpres : store.PreservesNormals store') :
       CheckedWitness P B store' o kind range snapshot target request := by
     match h with
-    | .plain hk hc ht hm => exact .plain hk hc ht hm
+    | .plain hk hc ht hm htw => exact .plain hk hc ht hm htw
     | .request hk hc hv hg ht hm =>
       have hh := HasTypeVQ.shift_values (store' := store') hv hA hstore hpres retained_shift_empty
         (Ξ := []) (by simp)

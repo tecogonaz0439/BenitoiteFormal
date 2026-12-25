@@ -1191,7 +1191,7 @@ private theorem widen_opaque_value {P B Ψ v o inner outer}
     · cases hh
     · cases hh
       have hw := hcov.trans hi
-      exact .V_Sub (HasTypeVQ.checked_widen hk hc hm hw hr hwo) .scoped_forget hwo trivial trivial
+      exact .V_Sub (HasTypeVQ.checked_widen hk hc hm hw hr hwo (h.target_wf rfl)) .scoped_forget hwo trivial trivial
   | checkedRequest =>
     cases he
     obtain ⟨name,r,A,ix,hk,hc,hreq,hg,ht,hm,hr,hh,hi⟩ := h.inv_checkedRequest_wf rfl

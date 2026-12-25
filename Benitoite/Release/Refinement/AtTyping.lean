@@ -15,20 +15,27 @@ theorem Detail.values_typed (P B Ψ Q C Γ Φ) (hp : P.HasScopePublic) (detail :
 theorem CheckedWitness.kind {P B Ψ o k r snapshot target req}
     (h : CheckedWitness P B Ψ o k r snapshot target req) : target.kind = k := by
   cases h with
-  | plain _ _ ht _ => exact ht
+  | plain _ _ ht _ _ => exact ht
   | request _ _ _ _ _ hm => exact hm.kind
+
+/-- 保持対象の証人の対象は整形式である（`plain` の前提、要求の対象の解析）。 -/
+theorem CheckedWitness.target_wf {P B Ψ o k r snapshot target req}
+    (h : CheckedWitness P B Ψ o k r snapshot target req) : target.WF := by
+  cases h with
+  | plain _ _ _ _ hw => exact hw
+  | request _ _ _ _ ht _ => exact Val.reqTarget_wf ht
 
 theorem CheckedWitness.membership {P B Ψ o k r snapshot target req σ}
     (h : CheckedWitness P B Ψ o k r snapshot target req)
     (ha : SnapshotAdequate σ snapshot r) : r.Mem σ k target := by
   cases h with
-  | plain _ _ _ hm | request _ _ _ _ _ hm => exact hm.current ha
+  | plain _ _ _ hm _ | request _ _ _ _ _ hm => exact hm.current ha
 
 theorem HasTypeVQ.checked_opaque {P B Ψ Q C Γ Φ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k r t) (hr : r.WF ∧ r.Canonical) :
+    (hm : Scope.Domain.Range.MemK k r t) (hr : r.WF ∧ r.Canonical) (htw : t.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.opaque o (.fixed (.absolute r))) :=
-  .V_Sub (.V_Checked hk hc hm hr) .scoped_forget hr trivial trivial
+  .V_Sub (.V_Checked hk hc hm hr htw) .scoped_forget hr trivial trivial
 
 theorem HasTypeVQ.checkedRequest_opaque {P B Ψ Q C Γ Φ o r t req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
@@ -39,8 +46,8 @@ theorem HasTypeVQ.checkedRequest_opaque {P B Ψ Q C Γ Φ o r t req T}
 
 theorem CheckedWitness.absolute_plain {P B Ψ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k r t) :
-    CheckedWitness P B Ψ o k (.absolute r) none t none := .plain hk hc hm.1 hm
+    (hm : Scope.Domain.Range.MemK k r t) (htw : t.WF) :
+    CheckedWitness P B Ψ o k (.absolute r) none t none := .plain hk hc hm.1 hm htw
 
 theorem CheckedWitness.absolute_request {P B Ψ o r t req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)

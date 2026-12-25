@@ -91,7 +91,7 @@ theorem StateTyR.at_ok_all {P B σ Eb A q kind name shape bases pattern input in
   have hwitness : CheckedWitness P B Ψ name kind bound snapshot t (AtRequest B name (closeVal q.capture input)) := by
     rcases hty with ⟨rfl,hnone⟩ | ⟨hcontent,hwf,hrows⟩
     · simp only [AtRequest,hnone]
-      exact .plain hkind hnone hmem.kind hmem
+      exact .plain hkind hnone hmem.kind hmem (checkAt.wf hat)
     · exact .of_prepared_request hkind hcontent hi hp hsnap hat
   have hbound : bound.WF ∧ bound.Canonical := by
     have hw := hann.wf

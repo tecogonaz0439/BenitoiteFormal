@@ -16,9 +16,9 @@ theorem embed_bytes (bs : List Nat) (hb : ∀ b ∈ bs, b ≤ 255) :
 
 theorem embed_checked {o k range target}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) :
+    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) (htw : target.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked target) (.scoped o k (.fixed (.absolute range))) :=
-  .V_Checked hk hc hm hr
+  .V_Checked hk hc hm hr htw
 
 theorem embed_checkedRequest {o range target req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
@@ -30,9 +30,9 @@ theorem embed_checkedRequest {o range target req T}
 
 theorem embed_checked_opaque {o k range target}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
-    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) :
+    (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) (htw : target.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (embedVal (.checked target)) (embedTy (.opaque o (.fixed range))) :=
-  .V_Sub (embed_checked hk hc hm hr) .scoped_forget hr trivial trivial
+  .V_Sub (embed_checked hk hc hm hr htw) .scoped_forget hr trivial trivial
 
 theorem embed_checkedRequest_opaque {o range target req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)

@@ -64,7 +64,7 @@ mutual
         HasTypeVQ.V_ExternalHandle h td hd hc hr (by simpa using hl) ((hm.annotation hn ha hC))
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc ht hrwf => exact .V_Checked hk hc ht hrwf
+    | .V_Checked hk hc ht hrwf htw => exact .V_Checked hk hc ht hrwf htw
     | .V_CheckedRequest hk hc hv hg ht he hrwf => exact .V_CheckedRequest hk hc hv hg ht he hrwf
     | .V_CheckedAt hw hrwf => exact .V_CheckedAt hw hrwf
     | .V_AtError hs =>

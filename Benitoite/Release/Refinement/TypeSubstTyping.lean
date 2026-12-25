@@ -198,10 +198,10 @@ theorem case_V_Checked :
   {target : Benitoite.Scope.Domain.Target},
   B.valKind o = some k →
     B.valContent o = none →
-      Benitoite.Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical →
+      Benitoite.Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical → target.WF →
         VGoal P B Ψ Q C Γ Φ (Val.checked target) (Ty.scoped o k (RangeIx.fixed (RangeExpr.absolute range))) := by
-  intro Ψ Q C Γ Φ o k range target hk hn hm hrwf C0 C1 us fs Q' hC hf hi hc hq
-  exact .V_Checked hk hn hm hrwf
+  intro Ψ Q C Γ Φ o k range target hk hn hm hrwf htw C0 C1 us fs Q' hC hf hi hc hq
+  exact .V_Checked hk hn hm hrwf htw
 
 theorem case_V_CheckedRequest :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
@@ -1036,7 +1036,8 @@ theorem case_Witness_plain :
   {snapshot : Option PathEnv} {target : Benitoite.Scope.Domain.Target},
   B.valKind o = some k →
     B.valContent o = none →
-      target.kind = k → SnapshotMem snapshot k range target → CheckedWitness P B Ψ o k range snapshot target none := by
+      target.kind = k → SnapshotMem snapshot k range target → target.WF →
+        CheckedWitness P B Ψ o k range snapshot target none := by
   intros
   apply CheckedWitness.plain <;> assumption
 
@@ -1392,8 +1393,8 @@ VGoal P B z0 z1 z2 z3 z4 z5 z6 := by
       exact @case_V_PathBases P B _ _ _ _ _ _ x6
     | @HasTypeVQ.V_ScopePattern _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact @case_V_ScopePattern P B _ _ _ _ _ _ _ x7 x8 x9
-    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
-      exact @case_V_Checked P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12
+    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 =>
+      exact @case_V_Checked P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12 x13
     | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 =>
       exact @case_V_CheckedRequest P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 x14 x15 x16 (@deriveV _ _ _ _ _ _ _ _ _ (x12))
     | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
@@ -1536,8 +1537,8 @@ DependentClosureTy P B z0 z1 z2 := by
   theorem deriveWitness (P : Program) (B : Builtins) (z0 : StoreTy) (z1 : Benitoite.Release.OpaqueName) (z2 : Benitoite.Scope.Domain.Kind) (z3 : RangeExpr) (z4 : Option PathEnv) (z5 : Benitoite.Scope.Domain.Target) (z6 : Option Val) (h : CheckedWitness P B z0 z1 z2 z3 z4 z5 z6) :
 CheckedWitness P B z0 z1 z2 z3 z4 z5 z6 := by
     match h with
-    | @CheckedWitness.plain _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-      exact @case_Witness_plain P B _ _ _ _ _ _ x6 x7 x8 x9
+    | @CheckedWitness.plain _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+      exact @case_Witness_plain P B _ _ _ _ _ _ x6 x7 x8 x9 x10
     | @CheckedWitness.request _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact @case_Witness_request P B _ _ _ _ _ _ _ x7 x8 x9 x10 x11 x12 (@deriveV _ _ _ _ _ _ _ _ _ (x9))
   termination_by structural h

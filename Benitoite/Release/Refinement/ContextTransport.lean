@@ -56,8 +56,8 @@ mutual
       exact .V_PathBases x6
     | @HasTypeVQ.V_ScopePattern _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
       exact .V_ScopePattern x7 x8 x9
-    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 hrwf =>
-      exact .V_Checked x9 x10 x11 hrwf
+    | @HasTypeVQ.V_Checked _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 hrwf htw =>
+      exact .V_Checked x9 x10 x11 hrwf htw
     | @HasTypeVQ.V_CheckedRequest _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 hrwf =>
       exact .V_CheckedRequest x10 x11 x12 x13 x14 x15 hrwf
     | @HasTypeVQ.V_CheckedAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
@@ -198,8 +198,8 @@ mutual
   theorem CheckedWitness.q_fixed {P : Program} {B : Builtins} {Ψ : StoreTy} {o : Benitoite.Release.OpaqueName} {kind : Benitoite.Scope.Domain.Kind} {range : RangeExpr} {snapshot : Option PathEnv} {target : Benitoite.Scope.Domain.Target} {request : Option Val} (h : CheckedWitness P B Ψ o kind range snapshot target request) :
     CheckedWitness P B Ψ o kind range snapshot target request := by
     match h with
-    | @CheckedWitness.plain _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-      exact .plain x6 x7 x8 x9
+    | @CheckedWitness.plain _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+      exact .plain x6 x7 x8 x9 x10
     | @CheckedWitness.request _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact .request x7 x8 x9 x10 x11 x12
 

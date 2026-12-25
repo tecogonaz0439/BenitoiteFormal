@@ -142,7 +142,7 @@ private theorem arguments (p : String) (Ψ : StoreTy) :
     · simp
   · rw [instantiated]
     refine .param ⟨by trivial,trivial,trivial⟩
-      (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)) ?_
+      (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide) (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : readResult.bind (Tel.argumentsEnv (.checked dataTarget)) = readResult := by
       simp [readResult,Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,RangeIx.inst]

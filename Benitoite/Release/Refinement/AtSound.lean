@@ -39,6 +39,18 @@ theorem checkAt.sound {snapshot kind pattern input bound target}
   exact ⟨snapshot_of_resolved hv hp hk (Classical.byContradiction hmPattern),
     snapshot_of_resolved hv hb hk (Classical.byContradiction hmBound)⟩
 
+/-- `checkAt` の成功が返す対象は整形式である（検査は範囲の所属より先に対象の整形式を確かめる）。 -/
+theorem checkAt.wf {snapshot kind pattern input bound target}
+    (h : checkAt snapshot kind pattern input bound = .ok target) : target.WF := by
+  unfold checkAt at h
+  split at h <;> try cases h
+  split at h <;> try cases h
+  rename_i hvTarget
+  split at h <;> try cases h
+  split at h <;> try cases h
+  split at h <;> try cases h
+  exact Classical.byContradiction (fun hne => hvTarget (Or.inl hne))
+
 theorem checkAt.absolute {snapshot kind pat t0 bound t}
     (h : checkAt snapshot kind pat (.absolute t0) bound = .ok t) : t = t0 := by
   unfold checkAt at h

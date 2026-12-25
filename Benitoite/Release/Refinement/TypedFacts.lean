@@ -77,7 +77,7 @@ theorem HasTypeVQ.flexible {P B store Q C Γ Φ v a}
   | .V_Super _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _
   | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_ExternalRef _ _ _ _
   | .V_ExternalHandle _ _ _ _ _ _ _ | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
-  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _
   | .V_CheckedAt _ _ => first | (cases ht; done) | (simp [Ty.ObsFlexible, Ty.observationType] at hf; done)
 
 mutual
@@ -100,7 +100,7 @@ mutual
     | .V_Map hk hv _ _ _ _ => cases ht; exact ⟨HasTypeEachQ.observation_declared hk, HasTypeEachQ.observation_declared hv⟩
     | .V_Set hv _ _ => cases ht; exact HasTypeEachQ.observation_declared hv
     | .V_PathBases _ | .V_ScopePattern _ _ _ => cases ht
-    | .V_Checked _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
+    | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
     | .V_AtError hs => cases ht; exact hs.error_observation_declared
     | .V_Normal hv => exact hv.observation_declared ht
     | .V_Sub hv _ _ _ _ => exact hv.observation_declared ht
@@ -144,7 +144,7 @@ mutual
     | .V_Map hk hv _ _ _ _ => cases ht; exact ⟨HasTypeEachQ.observation_references hk, HasTypeEachQ.observation_references hv⟩
     | .V_Set hv _ _ => cases ht; exact HasTypeEachQ.observation_references hv
     | .V_PathBases _ | .V_ScopePattern _ _ _ => cases ht
-    | .V_Checked _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
+    | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
     | .V_AtError (detail := d) _ => cases ht; exact ⟨d.publicTree.toTerm_varsIn _, trivial⟩
     | .V_Normal hv => exact hv.observation_references ht
     | .V_Sub hv _ _ _ _ => exact hv.observation_references ht
@@ -193,7 +193,7 @@ theorem HasTypeVQ.observation {P B store Q C Γ Φ v a sort}
   | .V_Map hk hv _ _ _ _ => exact ⟨_, rfl, ⟨HasTypeEachQ.observation_references hk, HasTypeEachQ.observation_references hv⟩, (Option.some.inj hi).symm⟩
   | .V_Set hv _ _ => exact ⟨_, rfl, HasTypeEachQ.observation_references hv, (Option.some.inj hi).symm⟩
   | .V_PathBases _ | .V_ScopePattern _ _ _ => cases hi
-  | .V_Checked _ _ hm _ =>
+  | .V_Checked _ _ hm _ _ =>
     exact ⟨_, rfl, trivial, by simpa [Term.Shape, hm.1] using (Option.some.inj hi).symm⟩
   | .V_CheckedRequest _ _ _ _ _ hm _ =>
     exact ⟨_, rfl, trivial, by simpa [Term.Shape, hm.1] using (Option.some.inj hi).symm⟩
@@ -251,7 +251,7 @@ mutual
     | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
     | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
     | .V_Map _ _ _ _ _ _ | .V_Set _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
-    | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
+    | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
         .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
     | .V_AtError hs =>
       rw [hs.errorType_eq] at hd
@@ -402,7 +402,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
   | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
   | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
-  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => intro p hp; cases hp
   | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
   | .V_Normal hv =>
@@ -444,7 +444,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
   | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
   | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
-  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => intro p hp; cases hp
   | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
   | .V_Normal hv =>

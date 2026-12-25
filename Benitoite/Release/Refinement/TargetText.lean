@@ -220,4 +220,69 @@ def parseTargetInput (k : Kind) (s : String) : Option TargetInput :=
   | .host => (parseHost s).map (fun h => .absolute (.host h))
   | .endpoint => (parseUrlTarget s).map TargetInput.absolute
 
+/-- ホストの解析が返す対象は整形式である。 -/
+theorem parseHost_wf {s : String} {h : HostTarget} (hp : parseHost s = some h) : h.WF := by
+  cases h with
+  | ip _ => trivial
+  | name w =>
+    unfold parseHost at hp
+    split at hp
+    · cases hp
+    split at hp
+    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hp
+      obtain ⟨gs, _, hp⟩ := hp
+      split at hp
+      · simp [Option.map_eq_some_iff] at hp
+      · cases hp
+    · split at hp
+      · cases hp
+      · simp only at hp
+        split at hp
+        · cases hp; assumption
+        · cases hp
+
+private theorem authority_tail_wf {hs : String × String} {port : Nat} {t : Target}
+    (hp : ((parseHost hs.1).bind fun host => (urlPort hs.2 port).bind fun port =>
+      if numericHost hs.1 = true then
+        match host with
+        | HostTarget.name _ => none
+        | HostTarget.ip _ => some (Target.endpoint { host := host, port := port })
+      else some (Target.endpoint { host := host, port := port })) = some t) : t.WF := by
+  obtain ⟨host, hh, hp⟩ := Option.bind_eq_some_iff.mp hp
+  obtain ⟨p, _, hp⟩ := Option.bind_eq_some_iff.mp hp
+  split at hp
+  · cases host with
+    | name _ => cases hp
+    | ip _ => cases hp; trivial
+  · cases hp; exact parseHost_wf hh
+
+/-- URL の authority の解析が返す端点は整形式である。 -/
+theorem parseAuthority_wf {text : String} {port : Nat} {t : Target}
+    (hp : parseAuthority text port = some t) : t.WF := by
+  simp only [parseAuthority, Option.bind_eq_bind] at hp
+  split at hp
+  · cases hp
+  split at hp
+  · split at hp
+    · obtain ⟨ip, _, hp⟩ := Option.bind_eq_some_iff.mp hp
+      obtain ⟨p, _, hp⟩ := Option.bind_eq_some_iff.mp hp
+      cases hp; trivial
+    · cases hp
+  · split at hp
+    · exact authority_tail_wf hp
+    · exact authority_tail_wf hp
+    · simp at hp
+
+/-- URL の対象の解析が返す対象は整形式である。 -/
+theorem parseUrlTarget_wf {s : String} {t : Target} (h : parseUrlTarget s = some t) : t.WF := by
+  simp only [parseUrlTarget, Option.bind_eq_bind] at h
+  obtain ⟨⟨a, p⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨target, ht, h⟩ := Option.bind_eq_some_iff.mp h
+  have hw := parseAuthority_wf ht
+  cases target with
+  | endpoint e =>
+    by_cases hm : isIPv4MappedHost e.host = true <;> simp [hm] at h
+    exact h ▸ hw
+  | _ => cases h
+
 end Benitoite.Release.Refinement

@@ -33,7 +33,7 @@ theorem HasTypeVQ.declared {P B store Q C Γ Φ v a}
   | .V_Raise ha hot hoe hkind => exact ha.declared
   | .V_LocRef _ hd | .V_LocLazy _ hd => exact hd
   | .V_Bytes _ => trivial
-  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => trivial
   | .V_AtError hs => exact hs.errorType_declared
   | .V_Normal hv => exact (hv.declared hΓ).norm
@@ -63,7 +63,7 @@ theorem HasTypeVQ.declared_capture {P B store Q C Γ Φ v a}
   | .V_Raise ha hot hoe hkind => exact ha.declared
   | .V_LocRef _ hd | .V_LocLazy _ hd => exact hd
   | .V_Bytes _ => trivial
-  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ |
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => trivial
   | .V_AtError hs => exact hs.errorType_declared
   | .V_Normal hv => exact (hv.declared_capture hΓ).norm

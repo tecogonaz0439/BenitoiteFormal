@@ -1067,7 +1067,7 @@ mutual
           (by simpa only [substTyValues, Ty.bind_external, substTyValues_eq_bind] using ht.annotation ha)
     | .V_PathBases hs => exact .V_PathBases hs
     | .V_ScopePattern hw hc hk => exact .V_ScopePattern hw hc hk
-    | .V_Checked hk hc hm hrwf => exact .V_Checked hk hc hm hrwf
+    | .V_Checked hk hc hm hrwf htw => exact .V_Checked hk hc hm hrwf htw
     | .V_CheckedRequest hk hc hv hg ht hm hrwf => exact .V_CheckedRequest hk hc hv hg ht hm hrwf
     | .V_CheckedAt hw hrwf => exact .V_CheckedAt hw hrwf
     | .V_AtError hs =>

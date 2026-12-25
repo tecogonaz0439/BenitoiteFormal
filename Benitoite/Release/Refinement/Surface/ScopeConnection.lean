@@ -252,12 +252,12 @@ theorem target_hasTypeV {P : Benitoite.Release.Refinement.Program} {B : Builtins
     {Φ : List Pred} {v : Refinement.Val} {t : Target} {S : Range} {name : OpaqueName} {kd : Scope.Domain.Kind}
     (ht : v.target? = some t) (hk : B.valKind name = some kd) (htk : t.kind = kd) (hm : S.Mem t)
     (hSwf : S.WF ∧ S.Canonical)
-    (hc : (v = .checked t ∧ B.valContent name = none) ∨
+    (hc : (v = .checked t ∧ B.valContent name = none ∧ t.WF) ∨
       ∃ req A, v = .checkedRequest t req ∧ kd = .endpoint ∧ B.valContent name = some A ∧
         HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧ req.reqTarget = some t) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
-  rcases hc with ⟨rfl, hn⟩ | ⟨req, A, rfl, rfl, hA, hreq, hg, hr⟩
-  · exact .V_Checked hk hn ⟨htk, hm⟩ hSwf
+  rcases hc with ⟨rfl, hn, htw⟩ | ⟨req, A, rfl, rfl, hA, hreq, hg, hr⟩
+  · exact .V_Checked hk hn ⟨htk, hm⟩ hSwf htw
   · exact .V_CheckedRequest hk hA hreq hg hr ⟨htk, hm⟩ hSwf
 
 /-- 接続定理の型付けの系。狭い契約（Top でない S）を受理した射影・拡大の呼び出しの引数の値は、名前 name の種類が S の
@@ -283,7 +283,7 @@ theorem scope_local_typed {ok : ConName} {pattern : String → Option Range} {T 
     {P : Benitoite.Release.Refinement.Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx}
     {Φ : List Pred}
     {name : OpaqueName} {kd : Scope.Domain.Kind} (hk : B.valKind name = some kd) (hfit : S.kind? = some kd)
-    (hc : ∀ t, v.target? = some t → (v = .checked t ∧ B.valContent name = none) ∨
+    (hc : ∀ t, v.target? = some t → (v = .checked t ∧ B.valContent name = none ∧ t.WF) ∨
       ∃ req A, v = .checkedRequest t req ∧ kd = .endpoint ∧ B.valContent name = some A ∧
         HasTypeV P B Ψ [] [] [] req A.norm ∧ groundVal req = true ∧ req.reqTarget = some t) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.scoped name kd (.fixed (.absolute S))) := by
@@ -327,7 +327,7 @@ theorem scope_local_typed_of_typed {ok : ConName} {pattern : String → Option R
     obtain ⟨o, k', range', ix', hk', hc, hm', ho, hcov'⟩ := hv.inv_checked rfl
     have he := Ty.Holds.unique_name ho hA
     subst he
-    exact Or.inl ⟨rfl, hc⟩
+    exact Or.inl ⟨rfl, hc, hv.target_wf rfl⟩
   | checkedRequest t' req =>
     simp only [Refinement.Val.target?, Option.some.injEq] at ht
     subst ht
@@ -370,7 +370,7 @@ theorem scope_local_typed_of_typed_extend {ok : ConName} {pattern : String → O
     obtain ⟨o, k', range', ix', hk', hc, hm', ho, hcov'⟩ := hv.inv_checked rfl
     have he' := Ty.Holds.unique_name ho hA'
     subst he'
-    exact Or.inl ⟨rfl, hc⟩
+    exact Or.inl ⟨rfl, hc, hv.target_wf rfl⟩
   | checkedRequest t' req =>
     simp only [Refinement.Val.target?, Option.some.injEq] at ht
     subst ht

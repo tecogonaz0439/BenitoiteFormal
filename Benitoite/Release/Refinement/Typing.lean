@@ -205,8 +205,9 @@ mutual
         HasTypeVQ P B Ψ Q C Γ Φ (.pathBases snapshot) .pathBases
     | V_ScopePattern {Ψ Q C Γ Φ range kind} : range.WF → range.Canonical → range.FitsKind kind →
         HasTypeVQ P B Ψ Q C Γ Φ (.scopePattern range) (.scopePattern kind)
+    /-- 検査済みの対象は整形式である（範囲の値はソースで書けず、実行時の検査を通ったものだけが作られる）。 -/
     | V_Checked {Ψ Q C Γ Φ o k range target} : B.valKind o = some k → B.valContent o = none →
-        Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical →
+        Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical → target.WF →
         HasTypeVQ P B Ψ Q C Γ Φ (.checked target) (.scoped o k (.fixed (.absolute range)))
     /-- 保持要求の判定成功と、固定した解析による端点一致を保持する。閉性は groundVal_ground で得る。 -/
     | V_CheckedRequest {Ψ Q C Γ Φ o range target req T} : B.valKind o = some .endpoint →
@@ -443,7 +444,7 @@ mutual
       StoreTy → OpaqueName → Scope.Domain.Kind → RangeExpr → Option PathEnv →
         Scope.Domain.Target → Option Val → Prop where
     | plain {Ψ o k range snapshot target} : B.valKind o = some k → B.valContent o = none →
-        target.kind = k → SnapshotMem snapshot k range target →
+        target.kind = k → SnapshotMem snapshot k range target → target.WF →
         CheckedWitness P B Ψ o k range snapshot target none
     | request {Ψ o range snapshot target req T} : B.valKind o = some .endpoint →
         B.valContent o = some T → HasTypeVQ P B Ψ Qempty [] [] [] req T.norm →

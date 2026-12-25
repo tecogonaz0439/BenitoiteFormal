@@ -256,7 +256,7 @@ theorem reader_root_call :
   rw [he] at hv
   apply HasTypeCQ.C_DependentApp hv
   refine .param ⟨by trivial, trivial, trivial⟩ ?_ ?_
-  · exact .V_Sub (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩ ⟨trivial, trivial⟩) .scoped_forget
+  · exact .V_Sub (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩ ⟨trivial, trivial⟩ (by decide)) .scoped_forget
       (show RangeExpr.top.WF ∧ RangeExpr.top.Canonical from ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩)
       trivial trivial
   · have hb : readResult.bind (Tel.argumentsEnv (.checked (.path []))) = readResult := by
@@ -305,6 +305,9 @@ def sampleTarget : Kind → Target
 
 private theorem sample_mem (k : Kind) : Range.MemK k .top (sampleTarget k) := by
   cases k <;> exact ⟨rfl, trivial⟩
+
+private theorem sample_wf (k : Kind) : (sampleTarget k).WF := by
+  cases k <;> decide
 
 theorem target_body (k : Kind) :
     TelBodyTyR (targetProgram k) (targetBuiltins k) StoreTy.empty Qempty [k] [] [] []
@@ -388,7 +391,7 @@ theorem target_call_top (k : Kind) :
       trivial
   apply HasTypeCQ.C_DependentApp (target_reference k .top hr)
   refine .param ⟨by trivial, trivial, trivial⟩ ?_ ?_
-  · exact .V_Checked rfl rfl (sample_mem k) ⟨trivial, trivial⟩
+  · exact .V_Checked rfl rfl (sample_mem k) ⟨trivial, trivial⟩ (sample_wf k)
   · simp [targetTel, Tel.bind, Tel.rawBind, Tel.argumentsEnv, typeEnvAt, valEnv,
       Ty.rawBind, Ty.norm, Eff.rawBind, Eff.norm, Eff.empty, Ty.normTys,
       RangeIx.inst, substAtoms_nil, instAtoms_nil, rowFails]

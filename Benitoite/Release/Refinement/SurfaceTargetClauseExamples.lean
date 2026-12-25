@@ -206,7 +206,7 @@ theorem wrong_rule_admits (p : String) : WrongHandleTyped (core p) (table p) rea
       (by simp [sgText, OpSig.WF, BinderTypes.LocalWF, readResult, Ty.WF, Ty.WFList, RangeIx.WF]) ?_ ?_
     · have hx : HasTypeVQ (core p) (table p) (hideBuilders StoreTy.empty) Qempty [] (sgText.context [] readResult etcBound)
           (liftMany (sgText.params.length + 1) []) (.checked etcTarget) (.opaque "Scope.PathIn" (.fixed etcRange)) :=
-        HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)
+        HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide) (by decide)
       have := etcRead_typed p hx
       simpa [sgText, readResult, etcBound, shiftTypes, shiftRowsTypes, Ty.shiftV, Eff.shiftV] using this
     · refine .cons etcRange (opSig_etcText p) (rows_read p _ (Or.inr (Or.inl rfl))) (by simp [sgEtcText, NamesWF]) rfl rfl
@@ -376,7 +376,7 @@ theorem logsRead_typed (p : String) {Ψ : StoreTy} {Γ : Ctx} {Φ : List Pred} :
     · simp
     · simp
   · rw [logs_instantiated]
-    refine .param ⟨by trivial,trivial,trivial⟩ (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide)) ?_
+    refine .param ⟨by trivial,trivial,trivial⟩ (HasTypeVQ.checked_opaque rfl rfl (by decide) (by decide) (by decide)) ?_
     simp only [Tel.bind_done]
     have hb : readResult.bind (Tel.argumentsEnv (.checked logsTarget)) = readResult := by
       simp [readResult,Ty.bind,Ty.rawBind,rawBindTys,Ty.norm,Ty.normTys,RangeIx.inst]
