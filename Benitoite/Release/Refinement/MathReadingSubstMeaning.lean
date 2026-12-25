@@ -430,6 +430,202 @@ theorem ScopeHoldsAt.nested_substWithSigs_outer_gen {cons L ι η A g d ts os} (
     have hm := ha.2 i (p.substWithSigs ts) o (by rw [List.getElem?_map, hpi]; rfl) hoi
     exact (MathMeaning.substWithSigs_iff hcons hread h1 h2).mpr hm
 
+/-! ## 構成子の表の読む位置の条件と、宣言の検査
+
+構成子の欄の型は、宣言の検査（`Surface.CheckVariance.check` の構成子の判定 `Surface.CheckVariance.constructor`）が値の
+kind だけの文脈（`List.replicate cd.ntys .value`）で kind を検査する（`Surface.CheckFormation.kindTy`）。その文脈では
+型変数の kind が値なので、型変数の適用（`tapp`、型変数に型構成子の kind を求める）は判定を通らず、欄の型の読む位置に
+`tapp` は無い。したがって `ConsFieldsReadable` は宣言の検査から導け、検査器に条件を足さない。 -/
+
+mutual
+  /-- 型変数の適用を持たない型（`Ty.NoTapp`）は、読む位置に型変数の適用を持たない。 -/
+  theorem Ty.readPredsAt_of_noTapp : (a : Ty) → a.NoTapp → a.ReadPredsAt (fun _ _ => True)
+    | .refined a _, h => ⟨Ty.readPredsAt_of_noTapp a h, fun _ _ => trivial⟩
+    | .list a, h => Ty.readPredsAt_of_noTapp a h
+    | .data _ as, h => Ty.readPredsAtList_of_noTapp as h
+    | .tapp _ _, h => h
+    | .base _, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .tvar _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
+    | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .dependentFn _, _ | .external _ _, _
+    | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => trivial
+  theorem Ty.readPredsAtList_of_noTapp : (as : List Ty) → noTappTys as → Ty.ReadPredsAtList (fun _ _ => True) as
+    | [], _ => trivial
+    | a :: as, h => ⟨Ty.readPredsAt_of_noTapp a h.1, Ty.readPredsAtList_of_noTapp as h.2⟩
+end
+
+/-- 値の kind だけの文脈で値の kind を持つ型は、読む位置に型変数の適用を持たない。 -/
+theorem Ty.readPredsAt_of_hasKind {P : Program} {n : Nat} {a : Ty}
+    (h : a.HasKind P (List.replicate n .value) .value) : a.ReadPredsAt (fun _ _ => True) :=
+  Ty.readPredsAt_of_noTapp a (Ty.HasKind.noTapp h)
+
+mutual
+  /-- 宣言の検査の kind の判定（値の kind だけの文脈）を通る型は、読む位置に型変数の適用を持たない。 -/
+  theorem Ty.readPredsAt_of_kindTy {q : Surface.CheckFormation.Input} {P : Program} {n : Nat} :
+      (a : Ty) → Surface.CheckFormation.kindTy q P (List.replicate n .value) a .value = true →
+        a.ReadPredsAt (fun _ _ => True)
+    | .refined a _, h => by
+        simp only [Surface.CheckFormation.kindTy, Bool.and_eq_true] at h
+        exact ⟨Ty.readPredsAt_of_kindTy a h.1, fun _ _ => trivial⟩
+    | .list a, h => by
+        simp only [Surface.CheckFormation.kindTy] at h
+        exact Ty.readPredsAt_of_kindTy a h
+    | .data _ as, h => by
+        simp only [Surface.CheckFormation.kindTy, Bool.and_eq_true] at h
+        exact Ty.readPredsAtList_of_kindTys as h.2
+    | .tapp i as, h => by
+        simp only [Surface.CheckFormation.kindTy, Bool.and_eq_true, decide_eq_true_eq] at h
+        have h1 := h.1
+        rw [List.getElem?_replicate] at h1
+        split at h1 <;> cases h1
+    | .base _, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .tvar _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
+    | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .dependentFn _, _ | .external _ _, _
+    | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => trivial
+  theorem Ty.readPredsAtList_of_kindTys {q : Surface.CheckFormation.Input} {P : Program} {n : Nat} :
+      (as : List Ty) → Surface.CheckFormation.kindTys q P (List.replicate n .value) as = true →
+        Ty.ReadPredsAtList (fun _ _ => True) as
+    | [], _ => trivial
+    | a :: as, h => by
+        simp only [Surface.CheckFormation.kindTys, Bool.and_eq_true] at h
+        exact ⟨Ty.readPredsAt_of_kindTy a h.1, Ty.readPredsAtList_of_kindTys as h.2⟩
+end
+
+/-- 宣言の検査が通ったプログラムの構成子の表は `ConsFieldsReadable` を満たす（`ConsFieldsNoTVar.of_check` と同じ前提）。 -/
+theorem ConsFieldsReadable.of_check {q : Surface.CheckFormation.Input} {P : Program} {dataNames : List DataName}
+    {ctorNames : List ConName} (hc : Surface.CheckVariance.CtorsComplete P ctorNames)
+    (h : Surface.CheckVariance.check q P dataNames ctorNames = true) : ConsFieldsReadable P.cons := by
+  intro c cd hcd f hf
+  have hh := Bool.and_eq_true_iff.mp h
+  obtain ⟨path, ht⟩ :=
+    Surface.CheckVariance.constructors_sound (Bool.and_eq_true_iff.mp hh.2).1 c cd (hc c cd hcd) hcd
+  have h2 := Bool.and_eq_true_iff.mp ht
+  have h3 := Bool.and_eq_true_iff.mp (List.all_eq_true.mp h2.2 f hf)
+  exact Ty.readPredsAt_of_kindTy f (Bool.and_eq_true_iff.mp h3.2).1
+
+/-- 変性の妥当性（`Program.VarianceValid`、宣言の検査の健全性 `Surface.CheckVariance.check_sound` の結論）を持つ
+プログラムの構成子の表は `ConsFieldsReadable` を満たす。 -/
+theorem ConsFieldsReadable.of_varianceValid {P : Program} (hv : P.VarianceValid) : ConsFieldsReadable P.cons :=
+  fun c cd hc f hf => Ty.readPredsAt_of_hasKind ((hv.2 c cd hc).2 f hf).2.1
+
+/-- 署名に型引数を当てて代入した型の意味の同値を、宣言の検査から構成子の表の条件を得て当てる形。 -/
+theorem MathMeaning.substWithSigs_iff_of_check {q : Surface.CheckFormation.Input} {P : Program}
+    {dataNames : List DataName} {ctorNames : List ConName} (hc : Surface.CheckVariance.CtorsComplete P ctorNames)
+    (hv : Surface.CheckVariance.check q P dataNames ctorNames = true)
+    {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {a : Ty} {o : Option Observation}
+    (hGa : (a.substWithSigs ts).AllPredsNoTVar) (ha : a.ReadPredsAt (SubstWithSigsAligned P.cons ι η ts)) :
+    MathMeaning P.cons (ι.withTypeArgs (Ty.typeArgSorts ts)) η (a.subst ts []) o ↔
+      MathMeaning P.cons ι η (a.substWithSigs ts) o :=
+  MathMeaning.substWithSigs_iff (ConsFieldsNoTVar.of_check hc hv) (ConsFieldsReadable.of_check hc hv) hGa ha
+
+/-- `ScopeHoldsAt.nested_substWithSigs_gen` の、構成子の表の条件（`hcons`・`hread`）を宣言の検査から得る形。 -/
+theorem ScopeHoldsAt.nested_substWithSigs_gen_of_check {q : Surface.CheckFormation.Input} {P : Program}
+    {dataNames : List DataName} {ctorNames : List ConName} {L ι η A g d ts os}
+    (hc : Surface.CheckVariance.CtorsComplete P ctorNames)
+    (hv : Surface.CheckVariance.check q P dataNames ctorNames = true)
+    (hA : ScopeHoldsAt P.cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary)
+    (hGr : (d.ret.substWithSigs ts).AllPredsNoTVar)
+    (hret : d.ret.ReadPredsAt (SubstWithSigsAligned P.cons ι (ObservationEnvModel.ofArgs os) ts))
+    (ha : MathArgs P.cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
+    (hr : ∀ p ∈ d.argumentRefinements,
+      p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning P.cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) :=
+  ScopeHoldsAt.nested_substWithSigs_gen (ConsFieldsNoTVar.of_check hc hv) (ConsFieldsReadable.of_check hc hv)
+    hA hg hd hl hw ho hGr hret ha hr
+
+/-- `ScopeHoldsAt.nested_substWithSigs_outer_gen` の、構成子の表の条件（`hcons`・`hread`）を宣言の検査から得る形。 -/
+theorem ScopeHoldsAt.nested_substWithSigs_outer_gen_of_check {q : Surface.CheckFormation.Input} {P : Program}
+    {dataNames : List DataName} {ctorNames : List ConName} {L ι η A g d ts os}
+    (hc : Surface.CheckVariance.CtorsComplete P ctorNames)
+    (hv : Surface.CheckVariance.check q P dataNames ctorNames = true)
+    (hA : ScopeHoldsAt P.cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary)
+    (hGr : (d.ret.substWithSigs ts).AllPredsNoTVar)
+    (hret : d.ret.ReadPredsAt (SubstWithSigsAligned P.cons ι (ObservationEnvModel.ofArgs os) ts))
+    (hps : ∀ (i : Nat) (p : Ty), d.params[i]? = some p → (p.substWithSigs ts).AllPredsNoTVar ∧
+      p.ReadPredsAt (SubstWithSigsAligned P.cons ι (ObservationEnvModel.ofArgs (os.take i)) ts))
+    (ha : MathArgs P.cons ι (d.params.map (Ty.substWithSigs ts)) os)
+    (hrc : ∀ p ∈ d.argumentRefinements, (p.substTypeAt 0 (ts.map Ty.erase)).AllSigs SymbolSig.NoTVar)
+    (hra : ∀ p ∈ d.argumentRefinements, p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts))
+      (ObservationEnvModel.ofArgs os))
+    (hr : ∀ p ∈ d.argumentRefinements,
+      (p.substTypeAt 0 (ts.map Ty.erase)).interpret ι (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning P.cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) :=
+  ScopeHoldsAt.nested_substWithSigs_outer_gen (ConsFieldsNoTVar.of_check hc hv) (ConsFieldsReadable.of_check hc hv)
+    hA hg hd hl hw ho hGr hret hps ha hrc hra hr
+
+/-! ## 位置の条件の重なりを除いた形
+
+`SubstWithSigsAligned` の前半（当てた連言が署名の型変数を持たないこと）は、当てる前の型（`a.substSigs 0 …`）の篩が
+署名の型変数を持たなければ、読む位置の全ての連言で成り立つ。その条件と型引数の族の条件からは、当てて代入した型が族に
+入ること（`hGa`）も出る。呼び手は当てる前の型の条件を一度だけ示し、位置の条件は後半だけを示せばよい。 -/
+
+/-- 位置の条件の後半: 連言の基の型を代入した型（または当てて代入した型）の核の型の形を持つ観測を自己に置くと、型変数の
+位置の引数がそろっている。 -/
+def SubstWithSigsArgsAligned (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel)
+    (ts : List Ty) (b : Ty) (q : Pred) : Prop :=
+  ∀ o, (MathShape cons (ι.withTypeArgs (Ty.typeArgSorts ts)) η (b.subst ts []).norm.core o ∨
+      MathShape cons (ι.withTypeArgs (Ty.typeArgSorts ts)) η (b.substWithSigs ts).norm.core o) →
+    q.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts)) (η.withSelf o)
+
+mutual
+  /-- 署名を当てた型の篩が署名の型変数を持たなければ、読む位置の全ての連言に当てた連言も持たない。 -/
+  theorem Ty.readPredsAt_substSigs {c : Nat} {es : List ErasedTy} {Q : Ty → Pred → Prop} :
+      (a : Ty) → (a.substSigs c es).PredsNoTVar → a.ReadPredsAt Q →
+        a.ReadPredsAt (fun b q => (q.substTypeAt c es).AllSigs SymbolSig.NoTVar ∧ Q b q)
+    | .refined a p, hp, h => by
+        rw [Ty.substSigs_refined] at hp
+        refine ⟨Ty.readPredsAt_substSigs a hp.1 h.1, fun q hq => ⟨?_, h.2 q hq⟩⟩
+        refine Pred.allSigs_conjuncts _ hp.2 _ ?_
+        rw [Pred.mapsConjuncts_substTypeAt c es p]
+        exact List.mem_map_of_mem hq
+    | .list a, hp, h => Ty.readPredsAt_substSigs (c := c) (es := es) a hp h
+    | .data _ as, hp, h => Ty.readPredsAtList_substSigs (c := c) (es := es) as hp h
+    | .tapp _ _, _, h => h.elim
+    | .base _, _, _ | .opaque _ _, _, _ | .fn _ _ _ _, _, _ | .tvar _, _, _ | .reference _, _, _ | .lazy _, _, _
+    | .cont _ _ _, _, _ | .map _ _, _, _ | .set _, _, _ | .bytes, _, _ | .dict _ _, _, _ | .ctor _, _, _
+    | .dependentFn _, _, _ | .external _ _, _, _ | .scoped _ _ _, _, _ | .pathBases, _, _ | .scopePattern _, _, _ =>
+        trivial
+  theorem Ty.readPredsAtList_substSigs {c : Nat} {es : List ErasedTy} {Q : Ty → Pred → Prop} :
+      (as : List Ty) → Ty.PredsNoTVarList (Ty.mapPredsTys (Pred.substTypeAt c es) as) → Ty.ReadPredsAtList Q as →
+        Ty.ReadPredsAtList (fun b q => (q.substTypeAt c es).AllSigs SymbolSig.NoTVar ∧ Q b q) as
+    | [], _, _ => trivial
+    | a :: as, hp, h => ⟨Ty.readPredsAt_substSigs a hp.1 h.1, Ty.readPredsAtList_substSigs as hp.2 h.2⟩
+end
+
+/-- `MathMeaning.substWithSigs_iff` の、族の条件と位置の条件の前半を、当てる前の型の篩の条件と型引数の族の条件から
+得る形。 -/
+theorem MathMeaning.substWithSigs_iff_of_preds {cons} (hcons : ConsFieldsNoTVar cons) (hread : ConsFieldsReadable cons)
+    {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {a : Ty} {o : Option Observation}
+    (hpa : (a.substSigs 0 (ts.map Ty.erase)).PredsNoTVar) (hts : ∀ t ∈ ts, t.AllPredsNoTVar)
+    (ha : a.ReadPredsAt (SubstWithSigsArgsAligned cons ι η ts)) :
+    MathMeaning cons (ι.withTypeArgs (Ty.typeArgSorts ts)) η (a.subst ts []) o ↔
+      MathMeaning cons ι η (a.substWithSigs ts) o :=
+  MathMeaning.substWithSigs_iff hcons hread
+    (Ty.allPredsNoTVar_subst (Ty.allPredsNoTVar_of_predsNoTVar hpa) hts)
+    (Ty.ReadPredsAt.mono (fun _ _ h => h) a (Ty.readPredsAt_substSigs a hpa ha))
+
+/-- `ScopeHoldsAt.nested_substWithSigs_gen` の、構成子の表の条件を宣言の検査から得て、結果の型の族の条件と位置の条件の
+前半を当てる前の結果の型の篩の条件から得る形。 -/
+theorem ScopeHoldsAt.nested_substWithSigs_gen_of_preds {q : Surface.CheckFormation.Input} {P : Program}
+    {dataNames : List DataName} {ctorNames : List ConName} {L ι η A g d ts os}
+    (hc : Surface.CheckVariance.CtorsComplete P ctorNames)
+    (hv : Surface.CheckVariance.check q P dataNames ctorNames = true)
+    (hA : ScopeHoldsAt P.cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary) (hts : ∀ t ∈ ts, t.AllPredsNoTVar)
+    (hpr : (d.ret.substSigs 0 (ts.map Ty.erase)).PredsNoTVar)
+    (hret : d.ret.ReadPredsAt (SubstWithSigsArgsAligned P.cons ι (ObservationEnvModel.ofArgs os) ts))
+    (ha : MathArgs P.cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
+    (hr : ∀ p ∈ d.argumentRefinements,
+      p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning P.cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) :=
+  (MathMeaning.substWithSigs_iff_of_preds (ConsFieldsNoTVar.of_check hc hv) (ConsFieldsReadable.of_check hc hv)
+    hpr hts hret).mp (ScopeHoldsAt.nested hA hg hd hl hw ho ha hr)
+
 /-! ## 例: 最上位がリストの結果の型 -/
 
 namespace TVarExample
