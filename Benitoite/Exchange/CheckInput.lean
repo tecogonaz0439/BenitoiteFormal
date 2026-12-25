@@ -3085,7 +3085,7 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
     if h : CheckVariance.check q.formation q.D.core q.dataNames q.ctorNames = true then
       let complete := m.names_complete base
       pure ⟨CheckVariance.check_sound formed complete.dataNames complete.ctorNames h⟩
-    else throw "invalid data variance"
+    else throw (CheckVariance.failureReason q.D.core q.ctorNames)
   let externalWF ← checkExternals q.formation q.D.core formed support.externals
   let declarationFormation : PLift (standardNames = true → DeclarationFormation m.program) ←
     if hc : standardNames = true then do

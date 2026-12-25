@@ -63,7 +63,7 @@ theorem Program.cons_noTopApp_of_checkProgram {q : Check.Input} {p : Program}
     (hcons : q.D.cons = p.cons) : ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp := by
   intro c cd hcd
   have hv := CheckTables.checkProgram_variance hc
-  have hctors := (Bool.and_eq_true_iff.mp hv).2
+  have hctors := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hv).2).1
   have hcd' : q.D.core.cons c = some cd := by
     show q.D.cons c = some cd
     rw [hcons]

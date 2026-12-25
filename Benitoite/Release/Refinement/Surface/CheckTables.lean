@@ -9,7 +9,7 @@ namespace Benitoite.Release.Refinement.Surface.CheckTables
 
 /-- 変性と効果の所属を検査し、一覧にある全ての定義と実装の本体を検査する。 -/
 def checkPreparedProgram (q : Check.Input) (p : Program) : Check.Result Unit := do
-  Check.require [] "invalid data variance"
+  Check.require [] (CheckVariance.failureReason q.D.core q.ctorNames)
     (CheckVariance.check q.formation q.D.core q.dataNames q.ctorNames)
   Check.require [] "invalid effect declarations" (effectsCheck q)
   checkNamed p.defs (fun path n d =>

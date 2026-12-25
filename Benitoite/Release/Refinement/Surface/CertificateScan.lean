@@ -214,7 +214,7 @@ def collectWith (q : Check.Input) (p : Program) (multiplier : Nat)
   let ready := CheckPreparation.prepare q p
   let q := ready.input
   let p := ready.program
-  Check.require [] "invalid data variance"
+  Check.require [] (CheckVariance.failureReason q.D.core q.ctorNames)
     (CheckVariance.check q.formation q.D.core q.dataNames q.ctorNames)
   Check.require [] "invalid effect declarations" (effectsCheck q)
   let mut result : ScanResult := ⟨[], []⟩

@@ -225,11 +225,94 @@ theorem constructors_sound {q P names index} (h : constructors q P names index =
       exact ⟨[index], by simpa only [hd] using hh.1⟩
     · exact ih hh.2 name cd hn hd
 
+/-! ## 構成子の欄の篩の署名の型変数
+
+構成子の欄の篩が、署名に型変数を持つ記号の適用（多相の `@reflect` の関数を、data の型引数を含む型引数で呼ぶもの）を
+持つ宣言は断る。欄の読みは data の型引数を代入した型で行うが、型の代入は篩の署名の型変数を代入しないので、
+その読みは記号の意味の型変数の割当に依る。署名の引数・結果・型引数の全ての位置を調べる。 -/
+
+/-- 署名の位置が型変数でない。 -/
+def slotClosed : SortSlot → Bool
+  | .tvar _ => false
+  | _ => true
+
+/-- 署名の引数・結果・型引数の全ての位置が型変数でない。 -/
+def sigClosed (sig : SymbolSig) : Bool :=
+  sig.arguments.all slotClosed && (slotClosed sig.result && sig.typeArgs.all slotClosed)
+
+mutual
+  /-- 項の中の全ての記号の適用の署名が型変数を持たない。 -/
+  def termSigsClosed : Term → Bool
+    | .listValue xs => slotsSigsClosed xs
+    | .mapValue ks vs => slotsSigsClosed ks && slotsSigsClosed vs
+    | .setValue xs => slotsSigsClosed xs
+    | .dataValue _ xs => slotsSigsClosed xs
+    | .field _ a => termSigsClosed a
+    | .measure _ a => termSigsClosed a
+    | .add a b => termSigsClosed a && termSigsClosed b
+    | .neg a => termSigsClosed a
+    | .scale _ a => termSigsClosed a
+    | .app _ sig xs => sigClosed sig && slotsSigsClosed xs
+    | _ => true
+  def slotsSigsClosed : List (Option Term) → Bool
+    | [] => true
+    | none :: xs => slotsSigsClosed xs
+    | some t :: xs => termSigsClosed t && slotsSigsClosed xs
+end
+
+/-- 述語の中の全ての記号の適用の署名が型変数を持たない。 -/
+def predSigsClosed : Pred → Bool
+  | .truth | .falsity => true
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b => termSigsClosed a && termSigsClosed b
+  | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ | .constructorIs a _ =>
+    termSigsClosed a
+  | .and p q | .or p q => predSigsClosed p && predSigsClosed q
+  | .not p => predSigsClosed p
+
+mutual
+  /-- 型の中の全ての篩の述語の署名が型変数を持たない。 -/
+  def tySigsClosed : Ty → Bool
+    | .data _ ts | .tapp _ ts | .external _ ts => tysSigsClosed ts
+    | .list t | .reference t | .lazy t | .set t | .dict _ t => tySigsClosed t
+    | .refined t p => tySigsClosed t && predSigsClosed p
+    | .fn _ ps r e => tysSigsClosed ps && (tySigsClosed r && effSigsClosed e)
+    | .cont a b e => tySigsClosed a && (tySigsClosed b && effSigsClosed e)
+    | .map a b => tySigsClosed a && tySigsClosed b
+    | .dependentFn t => telSigsClosed t
+    | _ => true
+  def tysSigsClosed : List Ty → Bool
+    | [] => true
+    | t :: ts => tySigsClosed t && tysSigsClosed ts
+  def effSigsClosed : Eff → Bool
+    | .mk _ fs => tysSigsClosed fs
+  def telSigsClosed : Tel → Bool
+    | .done r e => tySigsClosed r && effSigsClosed e
+    | .param _ a t => tySigsClosed a && telSigsClosed t
+end
+
+/-- 一覧の全ての構成子の全ての欄の篩の署名が型変数を持たない。 -/
+def fieldSigs (P : Refinement.Program) (names : List ConName) : Bool :=
+  names.all fun c => match P.cons c with
+    | none => true
+    | some cd => cd.args.all tySigsClosed
+
+theorem fieldSigs_sound {P names} (hn : CtorsComplete P names) (h : fieldSigs P names = true) :
+    ∀ c cd, P.cons c = some cd → ∀ a ∈ cd.args, tySigsClosed a = true := by
+  intro c cd hc a ha
+  have hrow := List.all_eq_true.mp h c (hn c cd hc)
+  simp only [hc] at hrow
+  exact List.all_eq_true.mp hrow a ha
+
+/-- 宣言の検査が断る理由。構成子の欄の篩の署名の型変数を、変性の誤りと分けて示す。 -/
+def failureReason (P : Refinement.Program) (names : List ConName) : String :=
+  if fieldSigs P names then "invalid data variance"
+  else "constructor field refinement applies a symbol whose signature has type variables"
+
 /-- 宣言名の一覧の全件を検査し、metadata と構成子のどちらも省かない。 -/
 def check (q : CheckFormation.Input) (P : Refinement.Program) (dataNames : List DataName) (ctorNames : List ConName) : Bool :=
   dataNames.all (fun d => match P.dataInfo d with
     | none => true
-    | some info => metadata P ctorNames d info) && constructors q P ctorNames 0
+    | some info => metadata P ctorNames d info) && (constructors q P ctorNames 0 && fieldSigs P ctorNames)
 
 theorem check_sound {q P dataNames ctorNames} (hq : q.Sound P)
     (hd : DataComplete P dataNames) (hc : CtorsComplete P ctorNames)
@@ -241,8 +324,14 @@ theorem check_sound {q P dataNames ctorNames} (hq : q.Sound P)
     have hm : metadata P ctorNames d info = true := by simpa only [hi] using hrow
     exact metadata_sound hc hm
   · intro c cd hcd
-    obtain ⟨path, ht⟩ := constructors_sound hh.2 c cd (hc c cd hcd) hcd
+    obtain ⟨path, ht⟩ := constructors_sound (Bool.and_eq_true_iff.mp hh.2).1 c cd (hc c cd hcd) hcd
     exact constructor_sound hq (hq.fields c cd hcd) ht
+
+/-- 宣言の検査が通れば、構成子の表の全ての欄の篩の署名が型変数を持たない。 -/
+theorem check_fieldSigs {q P dataNames ctorNames} (hc : CtorsComplete P ctorNames)
+    (h : check q P dataNames ctorNames = true) :
+    ∀ c cd, P.cons c = some cd → ∀ a ∈ cd.args, tySigsClosed a = true :=
+  fieldSigs_sound hc (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).2).2
 
 /-! ## 出現・非出現・公開境界の対照 -/
 
@@ -320,6 +409,70 @@ example : (program true .covariant).VarianceValid :=
 example : (program false .invariant).VarianceValid :=
   check_sound (input_sound false .invariant [] []) (data_complete false .invariant [] [])
     (ctors_complete false .invariant [] []) (by rfl)
+
+/-! 構成子の欄の篩の署名の型変数。`record Shallow[T]` の欄 `tree: Tree[T]{t | depth(t: t) <= 10}` は、多相の
+`@reflect` の関数 `depth[T](t: Tree[T]) -> Integer` を data の型引数 `T` で呼ぶので、署名の型引数の位置が型変数になり、
+宣言の検査が断る。同じ関数を閉じた型引数 `Integer` で呼ぶ単相の record の欄と、組込みの measure（`List.length`）の
+篩を持つ多相の record の欄は受け入れる。 -/
+
+/-- `depth` の適用の署名。`typeArg` が型引数の位置の sort の位置。 -/
+private def depthSig (typeArg : SortSlot) : SymbolSig :=
+  { arguments := [.fixed .data], result := .fixed .integer, resultData := none, typeArgs := [typeArg] }
+
+/-- 篩 `depth(t: t) <= 10`。 -/
+private def depthAtMost (typeArg : SortSlot) : Pred :=
+  .le (.app (.defined "depth") (depthSig typeArg) [some (.var 0)]) (.integer 10)
+
+/-- 二つの data `Example.Tree[T]`（構成子 `Example.Tree.leaf(value: T)`）と `Example.Shallow`（欄は `field`）の表。
+`ntys` は `Example.Shallow` の型引数の数。 -/
+private def shallowProgram (ntys : Nat) (field : Ty) : Refinement.Program where
+  defs := fun _ => none
+  cons := fun c =>
+    if c = "Example.Tree.leaf" then some ⟨"Example.Tree", 1, [.tvar 0]⟩
+    else if c = "Example.Shallow.make" then some ⟨"Example.Shallow", ntys, [field]⟩
+    else none
+  ops := fun _ => none
+  effects := fun _ => none
+  classes := fun _ => none
+  impls := fun _ => none
+  dataInfo := fun d =>
+    if d = "Example.Tree" then some ⟨1, [.invariant], [], []⟩
+    else if d = "Example.Shallow" then some ⟨ntys, List.replicate ntys .invariant, [], []⟩
+    else none
+
+private def shallowInput : CheckFormation.Input :=
+  ⟨[], fun d => if d = "Example.Tree" then ["Example.Tree.leaf"] else ["Example.Shallow.make"], []⟩
+
+private def shallowCheck (ntys : Nat) (field : Ty) : Bool :=
+  check shallowInput (shallowProgram ntys field) ["Example.Tree", "Example.Shallow"]
+    ["Example.Tree.leaf", "Example.Shallow.make"]
+
+/-- 多相の欄 `tree: Tree[T]{t | depth[T](t: t) <= 10}`。 -/
+private def polyField : Ty := .refined (.data "Example.Tree" [.tvar 0]) (depthAtMost (.tvar 0))
+/-- 単相の欄 `tree: Tree[Integer]{t | depth[Integer](t: t) <= 10}`。 -/
+private def monoField : Ty := .refined (.data "Example.Tree" [.base .integer]) (depthAtMost (.fixed .integer))
+/-- 多相の欄 `items: List[T]{v | List.length(v) <= 10}`。 -/
+private def measureField : Ty := .refined (.list (.tvar 0)) (.le (.measure .listLength (.var 0)) (.integer 10))
+
+/-- 多相の欄の篩の多相の `@reflect` の呼出しを断り、その理由を変性の誤りと分けて示す。 -/
+example : shallowCheck 1 polyField = false ∧
+    failureReason (shallowProgram 1 polyField) ["Example.Tree.leaf", "Example.Shallow.make"] =
+      "constructor field refinement applies a symbol whose signature has type variables" :=
+  ⟨by rfl, by rfl⟩
+
+/-- 単相の欄の閉じた型引数の呼出しと、多相の欄の組込みの measure は受け入れる。 -/
+example : shallowCheck 0 monoField = true ∧ shallowCheck 1 measureField = true := ⟨by rfl, by rfl⟩
+
+/-- 同じ欄の形を変えずに篩だけを除けば受け入れる（断る理由は篩の署名だけにある）。 -/
+example : shallowCheck 1 (.data "Example.Tree" [.tvar 0]) = true := by rfl
+
+/-- 引数の位置だけに型変数を持つ作り物の署名。 -/
+private def argOnlySig : SymbolSig :=
+  { arguments := [.tvar 0], result := .fixed .integer, resultData := none, typeArgs := [] }
+
+/-- 署名の引数の位置だけに型変数を持つ作り物の署名も断る。 -/
+example : shallowCheck 1 (.refined (.data "Example.Tree" [.tvar 0])
+    (.le (.app (.defined "depth") argOnlySig [some (.var 0)]) (.integer 10))) = false := by rfl
 
 end Examples
 
