@@ -767,6 +767,33 @@ theorem MathMeaning.refined_substSigs {cons} {G : Ty → Prop} (hG : SigsClosedF
         rw [Pred.interpret_substTypeAt_aligned ι _ r (hq r hr)]
         exact hp r (.inr hr)
 
+/-- `MathMeaning.refined_substSigs` の両向きの形。同じ前提のもとで、代入から作った割当で読む元の型の意味と、外の記号の
+意味で読む当てた型の意味は同値である。 -/
+theorem MathMeaning.refined_substSigs_iff {cons} {G : Ty → Prop} (hG : SigsClosedFamily cons G) {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : Nat} {es : List ErasedTy} {b : Ty} {q : Pred} {o : Option Observation}
+    (hb : G b) (hq : ∀ p ∈ q.conjuncts, p.TVarArgsAligned c es (ι.substTypeAt c es) (η.withSelf o)) :
+    MathMeaning cons (ι.substTypeAt c es) η (.refined b q) o ↔
+      MathMeaning cons ι η (.refined b (q.substTypeAt c es)) o := by
+  refine ⟨MathMeaning.refined_substSigs hG hb hq, fun h => ?_⟩
+  have hap : ι.apply = (ι.substTypeAt c es).apply := rfl
+  cases h with
+  | mk hs hp =>
+    refine .mk ?_ ?_
+    · have hcore : G b.norm.core := hG.core b hb
+      simp only [Ty.core_norm, Ty.core] at hs hcore ⊢
+      exact MathShape.tvarIrrel hG hap hcore hs
+    · intro p hp'
+      simp only [Ty.predicates_norm, Ty.refinementPredicates, List.mem_append] at hp' hp
+      rcases hp' with hp' | hp'
+      · rw [← Pred.interpret_tvarIrrel hap (hG.preds b hb p (by rw [Ty.predicates_norm]; exact hp'))]
+        exact hp p (.inl hp')
+      · have hmem : p.substTypeAt c es ∈ (q.substTypeAt c es).conjuncts := by
+          simp only [Pred.substTypeAt, Pred.conjuncts_mapSigs]
+          exact List.mem_map_of_mem hp'
+        have hv := hp _ (.inr hmem)
+        rw [Pred.interpret_substTypeAt_aligned ι _ p (hq p hp')] at hv
+        exact hv
+
 /-- 入れ子の呼出しの結果を、署名に型引数を当てた結果の型（`Ty.substWithSigs`）の外の記号の意味へ移す。代入した結果の
 型が篩の型 `refined b q` で、当てた結果の型がその述語に型引数を当てた型 `refined b (q.substTypeAt 0 (ts.map Ty.erase))`
 になる場合の形である。核の型 `b` と当てた結果の型が族に入り、`q` の各連言の型変数の位置の引数がそろっていれば、内の割当
@@ -828,6 +855,44 @@ theorem nested_retTy {L : LogicDefs} {ι : SymbolModel} {η : ObservationEnvMode
     (by rw [hps]; exact ⟨rfl, fun i a o ha _ => by simp at ha⟩)
     (by rw [hrs]; intro p hp; cases hp)
   rwa [hret] at h
+
+end TVarExample
+
+namespace AlignedExample
+
+/-- 引数の位置が型変数 0 で、値の無い引数を持つ適用 `g[T](x)` の篩（`x` は観測の無い値）。 -/
+def nonePred : Pred := .eq (.var 0) (.app (.defined "g") argSig [none])
+
+/-- 引数が空の文字列のときだけ 1 を返し、ほかでは 0 の記号の意味。 -/
+def emptyStringModel : SymbolModel :=
+  ⟨fun _ _ args => match args with
+    | [some (.string "")] => some (.integer 1)
+    | _ => some (.integer 0), fun _ => none⟩
+
+/-- 値の無い位置と型引数 `String` の組では、代入した述語の読み（値の無い位置を空の文字列で読むので真）と、代入から
+作った割当で読む元の述語（値の無い位置は値を持たないので偽）が違う（`SlotAligned` の値の無い位置の条件が要る）。 -/
+theorem none_string_differs :
+    (nonePred.substTypeAt 0 [.sort .string]).interpret emptyStringModel (env (.integer 0)) = true ∧
+      nonePred.interpret (emptyStringModel.substTypeAt 0 [.sort .string]) (env (.integer 0)) = false := by
+  decide
+
+end AlignedExample
+
+namespace TVarExample
+
+/-- 割当を持つ記号の意味から作った代入の割当は、型引数の sort の列の割当と違う（型引数の列の外の番号で、元の割当の
+sort が残る。`SymbolModel.withTypeArgs_nil_substTypeAt` は割当を持たない記号の意味から作る）。 -/
+theorem substTypeAt_any_ne :
+    (SymbolModel.mk (fun _ _ _ => none) (fun _ => some .integer)).substTypeAt 0 (([] : List Ty).map Ty.erase) ≠
+      (SymbolModel.mk (fun _ _ _ => none) (fun _ => some .integer)).withTypeArgs (Ty.typeArgSorts []) := by
+  intro h
+  have h0 := congrArg (fun ι : SymbolModel => ι.tvarSort 0) h
+  have h1 : ((SymbolModel.mk (fun _ _ _ => none) (fun _ => some .integer)).substTypeAt 0
+      (([] : List Ty).map Ty.erase)).tvarSort 0 = some .integer := rfl
+  have h2 : ((SymbolModel.mk (fun _ _ _ => none) (fun _ => some .integer)).withTypeArgs
+      (Ty.typeArgSorts [])).tvarSort 0 = none := rfl
+  have h3 := h1.symm.trans (h0.trans h2)
+  cases h3
 
 end TVarExample
 

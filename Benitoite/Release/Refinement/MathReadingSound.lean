@@ -224,9 +224,11 @@ def SymbolModel.withTypeArgs (ι : SymbolModel) (τs : List (Option «Sort»)) :
   { ι with tvarSort := fun i => (τs[i]?).join }
 
 mutual
-  /-- data の値の大きさ。構成子の値は 1 と値を持つ欄の大きさの和で、ほかの観測は 0 である。 -/
+  /-- data の値の大きさ（data と list の値の構造の再帰の measure）。構成子の値は 1 と値を持つ欄の大きさの和、リストの値は
+  節の数（長さ）と値を持つ要素の大きさの和で、ほかの観測（写像と集合を含む）は 0 である。 -/
   def Observation.dataSize : Observation → Nat
     | .dataValue _ xs => 1 + Observation.dataSizeSlots xs
+    | .listValue xs => xs.length + Observation.dataSizeSlots xs
     | _ => 0
   /-- 欄の列の大きさの和（値の無い欄は 0）。 -/
   def Observation.dataSizeSlots : List (Option Observation) → Nat
@@ -256,6 +258,20 @@ theorem Observation.dataSize_field_lt {c : ConName} {xs : List (Option Observati
   have := Observation.dataSize_le_slots xs j o h
   simp only [Observation.dataSize]
   omega
+
+/-- リストの値の要素の大きさは、リストの値の大きさより小さい。 -/
+theorem Observation.dataSize_elem_lt {xs : List (Option Observation)} {j : Nat} {o : Observation}
+    (h : xs[j]? = some (some o)) : o.dataSize < (Observation.listValue xs).dataSize := by
+  have := Observation.dataSize_le_slots xs j o h
+  have hj : j < xs.length := (List.getElem?_eq_some_iff.mp h).1
+  simp only [Observation.dataSize]
+  omega
+
+/-- 構成子の値のリストの欄の要素の大きさは、構成子の値の大きさより小さい。 -/
+theorem Observation.dataSize_field_elem_lt {c : ConName} {xs ys : List (Option Observation)} {j k : Nat}
+    {o : Observation} (hf : xs[j]? = some (some (.listValue ys))) (he : ys[k]? = some (some o)) :
+    o.dataSize < (Observation.dataValue c xs).dataSize :=
+  Nat.lt_trans (Observation.dataSize_elem_lt he) (Observation.dataSize_field_lt hf)
 
 /-- 行の measure の値。`metric` は引数の環境での項の値、`listLength` は宣言の位置の引数のリストの長さ、`dataSize` は
 宣言の位置の引数の data の値の大きさ（`Observation.dataSize`）である。位置の引数が求める形の観測でなければ値を持たない。 -/
@@ -287,6 +303,28 @@ theorem LogicDef.measureAt_dataSize {d : LogicDef} {i : Nat} (hm : d.measure = .
 /-- 例: 欄に構成子の値を持つ値 `Node(Leaf, Leaf)` の大きさは 3 で、欄 `Leaf` の大きさ 1 より大きい。 -/
 example : (Observation.dataValue "Node" [some (.dataValue "Leaf" []), some (.dataValue "Leaf" [])]).dataSize = 3 := by
   decide
+
+namespace RoseSizeExample
+
+/-- 多分木 `Node(value: Integer, children: List[Tree])` の値 `Node(2, [])`。 -/
+def leaf : Observation := .dataValue "Node" [some (.integer 2), some (.listValue [])]
+/-- 欄 `[Node(2, [])]`。 -/
+def children : Observation := .listValue [some leaf]
+/-- 値 `Node(1, [Node(2, [])])`。 -/
+def root : Observation := .dataValue "Node" [some (.integer 1), some children]
+
+/-- 子 `Node(2, [])` と欄 `[Node(2, [])]` は、親 `Node(1, [Node(2, [])])` より小さい（大きさは 1・2・3）。 -/
+example : leaf.dataSize = 1 ∧ children.dataSize = 2 ∧ root.dataSize = 3 ∧
+    leaf.dataSize < root.dataSize ∧ children.dataSize < root.dataSize := by
+  decide
+
+/-- 欄にリストだけを持つ `Rose(children: List[Rose])` の値 `Rose([Rose([])])` の子 `Rose([])` は、親より小さい
+（大きさは 1 と 3）。リストの中を数えない形では、どちらも大きさ 1 だった。 -/
+example : (Observation.dataValue "Rose" [some (.listValue [])]).dataSize <
+    (Observation.dataValue "Rose" [some (.listValue [some (.dataValue "Rose" [some (.listValue [])])])]).dataSize := by
+  decide
+
+end RoseSizeExample
 
 /-- 型の代入は sort を変えない（sort を持つ型の代入の像は同じ sort を持つ）。 -/
 theorem Ty.sort?_subst_of {a : Ty} {s : «Sort»} (h : a.sort? = some s) (ts : List Ty) :
