@@ -23,7 +23,8 @@ import Benitoite.Release.Refinement.MathReadingConsFields
   いれば、二つの写しの読みは同じである。外の `ι` への移しは `MathMeaning.tvarIrrel`（族 `Ty.AllPredsNoTVar`）で行う。
 
 読む位置に型変数の適用（`Ty.tapp`）がある型は扱わない（`Ty.ReadPredsAt` が偽になる）。構成子の欄にも同じ条件を置く
-（`ConsFieldsReadable`）。どれも型付けの規則・論理の導出・主な定理にはつないでいない。
+（`ConsFieldsReadable`）。構成子の欄の条件は、宣言の検査（構成子の判定は欄の型に値の kind だけの文脈で値の kind を
+求める）から導ける（`ConsFieldsReadable.of_check`）。どれも型付けの規則・論理の導出・主な定理にはつないでいない。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -908,5 +909,347 @@ theorem substWithSigs_iff_fails_without_family (η : ObservationEnvModel) :
   exact not_retTy_meaning_boolean _ η (hiff.mp (retTy_meaning_integer _ η))
 
 end TVarExample
+
+/-! ## 値の kind だけの型引数を持つ関数の署名の読む位置
+
+定義の検査（`Surface.checkDefWith`）は、関数の依存列 `.dependentFn d.tel` に、型引数の kind の文脈
+`TypeCtx.kinds d.tparams` で値の kind を求める（`Surface.CheckFormation.kindTy`）。型引数が全て値の kind なら、その
+文脈は値の kind だけの文脈であり、仮引数と結果の型の読む位置に型変数の適用は無い。`@reflect` の関数は辞書の引数を
+持たない（`FunDecl.reflectSignatureOk`）ので、依存列の仮引数は宣言の仮引数そのものである。 -/
+
+/-- 値の kind だけの文脈で kind の判定を通る依存列（`signatureTel`）の仮引数と結果の型は、読む位置に型変数の適用を
+持たない。 -/
+theorem Ty.readPredsAt_of_signatureTel {q : Surface.CheckFormation.Input} {P : Program} {n : Nat} :
+    (ns : List String) → (ps : List Ty) → (r : Ty) → (e : Eff) → ns.length = ps.length →
+    Surface.CheckFormation.kindTy q P (List.replicate n .value) (.dependentFn (signatureTel ns ps r e)) .value = true →
+      (∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True)) ∧ r.ReadPredsAt (fun _ _ => True)
+  | _ :: ns, a :: ps, r, e, hl, h => by
+      simp only [signatureTel, Surface.CheckFormation.kindTy, Surface.CheckFormation.kindTel, Bool.and_eq_true] at h
+      have ih := Ty.readPredsAt_of_signatureTel ns ps r e (by simpa using hl)
+        (by simp only [Surface.CheckFormation.kindTy]; exact h.2)
+      refine ⟨fun b hb => ?_, ih.2⟩
+      rcases List.mem_cons.mp hb with rfl | hb
+      · exact Ty.readPredsAt_of_kindTy _ h.1
+      · exact ih.1 b hb
+  | [], [], r, e, _, h => by
+      simp only [signatureTel, Surface.CheckFormation.kindTy, Surface.CheckFormation.kindTel, Bool.and_eq_true] at h
+      exact ⟨fun b hb => (by cases hb), Ty.readPredsAt_of_kindTy r h.1⟩
+  | [], _ :: _, _, _, hl, _ => by simp at hl
+  | _ :: _, [], _, _, hl, _ => by simp at hl
+
+/-- 型引数が全て値の kind で辞書の引数を持たない表層の関数の宣言は、定義の検査の kind の判定を通るなら、仮引数と
+結果の型の読む位置に型変数の適用を持たない。 -/
+theorem funDecl_readPredsAt_of_kindTy {q : Surface.CheckFormation.Input} {P : Program} {d : Surface.FunDecl}
+    (hd : d.dictParams = []) (hn : d.names.length = d.params.length)
+    (hv : TypeCtx.kinds d.tparams = List.replicate d.tparams.length .value)
+    (hk : Surface.CheckFormation.kindTy q P (TypeCtx.kinds d.tparams) (.dependentFn d.tel) .value = true) :
+    (∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True)) ∧ d.ret.ReadPredsAt (fun _ _ => True) := by
+  have htel : d.tel = signatureTel d.names d.params d.ret d.eff := by
+    simp [Surface.FunDecl.tel, Surface.FunDecl.coreNames, Surface.FunDecl.coreParams, Surface.FunDecl.dictTys,
+      Surface.internalNames, hd]
+  rw [htel, hv] at hk
+  exact Ty.readPredsAt_of_signatureTel d.names d.params d.ret d.eff hn hk
+
+/-! ## 引数の篩の署名の番号と、引数の篩の前提の要る例
+
+`ScopeHoldsAt.nested_substWithSigs_outer_gen` の引数の篩の前提 `hrc`（当てた引数の篩が署名の型変数を持たない）は、
+引数の篩の署名の型変数の番号が行の型引数の数より小さければ、閉じた型引数で自ずと成り立つ（`hl`・`hw` から）。
+番号が型引数の数以上の型変数を参照する署名を置くと、当てた後も型変数が残り、外の割当で読む引数の篩と内の割当で読む
+引数の篩が違う値になる。そのとき `hrc` を外すと結論が偽になる。`hra`（型変数の位置の引数がそろう）も、値の無い位置で
+同じく要る。 -/
+
+mutual
+  theorem Term.allSigs_mono {P Q : SymbolSig → Prop} (hPQ : ∀ s, P s → Q s) :
+      (t : Term) → t.AllSigs P → t.AllSigs Q
+    | .var _, _ | .integer _, _ | .character _, _ | .float64 _, _ | .float32 _, _ | .decimal _ _, _ | .boolean _, _
+    | .unitValue, _ | .string _, _ | .bytesValue _, _ | .targetValue _ _, _ => trivial
+    | .listValue xs, h => Term.allSigsSlots_mono hPQ xs h
+    | .mapValue ks vs, h => ⟨Term.allSigsSlots_mono hPQ ks h.1, Term.allSigsSlots_mono hPQ vs h.2⟩
+    | .setValue xs, h => Term.allSigsSlots_mono hPQ xs h
+    | .dataValue _ xs, h => Term.allSigsSlots_mono hPQ xs h
+    | .field _ a, h => Term.allSigs_mono hPQ a h
+    | .measure _ a, h => Term.allSigs_mono hPQ a h
+    | .add a b, h => ⟨Term.allSigs_mono hPQ a h.1, Term.allSigs_mono hPQ b h.2⟩
+    | .neg a, h => Term.allSigs_mono hPQ a h
+    | .scale _ a, h => Term.allSigs_mono hPQ a h
+    | .app _ _ xs, h => ⟨hPQ _ h.1, Term.allSigsSlots_mono hPQ xs h.2⟩
+  theorem Term.allSigsSlots_mono {P Q : SymbolSig → Prop} (hPQ : ∀ s, P s → Q s) :
+      (xs : List (Option Term)) → Term.AllSigsSlots P xs → Term.AllSigsSlots Q xs
+    | [], _ => trivial
+    | none :: xs, h => Term.allSigsSlots_mono hPQ xs h
+    | some t :: xs, h => ⟨Term.allSigs_mono hPQ t h.1, Term.allSigsSlots_mono hPQ xs h.2⟩
+end
+
+theorem Pred.allSigs_mono {P Q : SymbolSig → Prop} (hPQ : ∀ s, P s → Q s) : (p : Pred) → p.AllSigs P → p.AllSigs Q
+  | .truth, _ | .falsity, _ => trivial
+  | .eq a b, h | .le a b, h | .lt a b, h | .compare _ _ a b, h | .obsEq _ a b, h =>
+      ⟨Term.allSigs_mono hPQ a h.1, Term.allSigs_mono hPQ b h.2⟩
+  | .floatClass _ _ a, h | .decimalRepresented a, h | .charactersIn a _ _, h | .member _ a _, h
+  | .constructorIs a _, h => Term.allSigs_mono hPQ a h
+  | .and p q, h | .or p q, h => ⟨Pred.allSigs_mono hPQ p h.1, Pred.allSigs_mono hPQ q h.2⟩
+  | .not p, h => Pred.allSigs_mono hPQ p h
+
+/-- 型変数を持たない文脈で整形式の型を消した型の sort の位置は、型変数でない。 -/
+theorem Ty.erase_reflectSlot_ne_tvar {nr nv : Nat} : (t : Ty) → t.WF nr 0 nv → ∀ j, t.erase.reflectSlot ≠ .tvar j
+  | .refined a _, h, j => by
+      simp only [Ty.erase]
+      exact Ty.erase_reflectSlot_ne_tvar a h.1 j
+  | .tvar i, h, _ => absurd h (Nat.not_lt_zero i)
+  | .base b, _, j => by cases b <;> simp [Ty.erase, ErasedTy.reflectSlot]
+  | .opaque _ _, _, j | .data _ _, _, j | .list _, _, j | .fn _ _ _ _, _, j | .reference _, _, j | .lazy _, _, j
+  | .cont _ _ _, _, j | .map _ _, _, j | .set _, _, j | .bytes, _, j | .dict _ _, _, j | .tapp _ _, _, j
+  | .ctor _, _, j | .dependentFn _, _, j | .external _ _, _, j | .scoped _ _ _, _, j | .pathBases, _, j
+  | .scopePattern _, _, j => by simp [Ty.erase, ErasedTy.reflectSlot]
+
+/-- 署名の型変数の番号が型引数の数より小さい述語に、閉じた型引数を当てると、署名の型変数が残らない。 -/
+theorem Pred.allSigs_noTVar_substTypeAt {ts : List Ty} (hw : ∀ t ∈ ts, t.WF 0 0 0) {p : Pred}
+    (h : p.AllSigs (SymbolSig.TVarsBelow ts.length)) :
+    (p.substTypeAt 0 (ts.map Ty.erase)).AllSigs SymbolSig.NoTVar := by
+  have hts : ∀ e ∈ ts.map Ty.erase, ∀ j, e.reflectSlot ≠ .tvar j := by
+    intro e he j
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he
+    exact Ty.erase_reflectSlot_ne_tvar t (hw t ht) j
+  simp only [Pred.substTypeAt]
+  apply Pred.allSigs_mapSigs
+  exact Pred.allSigs_mono (fun s hs => SymbolSig.noTVar_substTypeAt hts (by rw [List.length_map]; exact hs)) p h
+
+/-- `ScopeHoldsAt.nested_substWithSigs_outer_gen` の `hrc` を、引数の篩の署名の型変数の番号が行の型引数の数より小さい
+ことから得る形。 -/
+theorem ScopeHoldsAt.nested_substWithSigs_outer_gen_of_below {cons L ι η A g d ts os} (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons)
+    (hA : ScopeHoldsAt cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary)
+    (hGr : (d.ret.substWithSigs ts).AllPredsNoTVar)
+    (hret : d.ret.ReadPredsAt (SubstWithSigsAligned cons ι (ObservationEnvModel.ofArgs os) ts))
+    (hps : ∀ (i : Nat) (p : Ty), d.params[i]? = some p → (p.substWithSigs ts).AllPredsNoTVar ∧
+      p.ReadPredsAt (SubstWithSigsAligned cons ι (ObservationEnvModel.ofArgs (os.take i)) ts))
+    (ha : MathArgs cons ι (d.params.map (Ty.substWithSigs ts)) os)
+    (hb : ∀ p ∈ d.argumentRefinements, p.AllSigs (SymbolSig.TVarsBelow d.tparams))
+    (hra : ∀ p ∈ d.argumentRefinements, p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts))
+      (ObservationEnvModel.ofArgs os))
+    (hr : ∀ p ∈ d.argumentRefinements,
+      (p.substTypeAt 0 (ts.map Ty.erase)).interpret ι (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) :=
+  ScopeHoldsAt.nested_substWithSigs_outer_gen hcons hread hA hg hd hl hw ho hGr hret hps ha
+    (fun p hp => Pred.allSigs_noTVar_substTypeAt hw (by rw [hl]; exact hb p hp)) hra hr
+
+namespace ArgRefinementExample
+
+/-- 結果の篩 `v = 1`（署名を持たない）。 -/
+def onePred : Pred := .eq (.var 0) (.integer 1)
+
+/-- 型引数が一つ、仮引数が無く、結果の型が `Integer{v | v = 1}` で、引数の篩が `p` の行。 -/
+def rowWith (p : Pred) : LogicDef :=
+  { sig := { arguments := [], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }, tparams := 1,
+    params := [], ret := .refined (.base .integer) onePred, argumentRefinements := [p], evalGuard := .truth,
+    resultRefinement := onePred, clauses := [], component := 0, measure := .metric (.integer 0), obligations := [] }
+
+def tableWith (p : Pred) : LogicDefs := [("g", rowWith p)]
+
+theorem ret_subst {p : Pred} (ts : List Ty) : (rowWith p).ret.subst ts [] = .refined (.base .integer) onePred := by
+  rw [Ty.subst, Ty.substAt_nil_of_wf (nr := 0) (nv := 0) ts _ (by
+    simp [rowWith, onePred, Ty.WF, Pred.WF, Pred.VarsIn, Term.VarsIn, Ty.NotContCore])]
+  rfl
+
+theorem ret_substWithSigs {p : Pred} (ts : List Ty) : (rowWith p).ret.substWithSigs ts = .refined (.base .integer) onePred := by
+  rw [Ty.substWithSigs]
+  simp only [rowWith, Ty.substSigs_refined]
+  have h1 : onePred.substTypeAt 0 (ts.map Ty.erase) = onePred := rfl
+  have h2 : (Ty.base .integer).substSigs 0 (ts.map Ty.erase) = .base .integer := rfl
+  rw [h1, h2]
+  exact ret_subst (p := p) ts
+
+theorem ret_family {p : Pred} (ts : List Ty) : ((rowWith p).ret.substWithSigs ts).AllPredsNoTVar := by
+  rw [ret_substWithSigs]
+  unfold Ty.AllPredsNoTVar
+  simp [Ty.norm, Ty.refineNorm, Ty.packRefinements, Ty.refinementPredicates, Ty.core, Pred.conjuncts,
+    Pred.ofConjuncts, onePred, Ty.PredsNoTVar, Pred.AllSigs, Term.AllSigs]
+
+theorem ret_aligned {p : Pred} (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (ts : List Ty) :
+    (rowWith p).ret.ReadPredsAt (SubstWithSigsAligned cons ι η ts) := by
+  simp only [rowWith, Ty.ReadPredsAt, onePred, Pred.conjuncts, List.mem_singleton, forall_eq, true_and]
+  exact ⟨⟨trivial, trivial⟩, fun _ _ => ⟨trivial, trivial⟩⟩
+
+/-- 引数の篩が内の割当でいつも偽なら、`g` の範囲は、どの値を返す記号の意味でも成り立つ。 -/
+theorem scope_of_inner_false {ι : SymbolModel} {p : Pred}
+    (hp : ∀ ts : List Ty, ts.length = 1 →
+      p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs []) = false)
+    (η : ObservationEnvModel) : ScopeHoldsAt (fun _ => none) (tableWith p) ι η ⟨["g"], none⟩ := by
+  refine ⟨fun f hf ts os d hd hl _ _ ha hr => ?_, fun fs m h => by cases h⟩
+  simp only [List.mem_singleton] at hf
+  subst hf
+  have hd' : (tableWith p).lookup "g" = some (rowWith p) := rfl
+  rw [hd'] at hd
+  cases hd
+  have hos : os = [] := by
+    have h1 := ha.1
+    simp only [rowWith, List.map_nil, List.length_nil] at h1
+    exact List.eq_nil_of_length_eq_zero h1.symm
+  subst hos
+  have h := hr p (by simp [rowWith])
+  rw [hp ts hl] at h
+  cases h
+
+/-- 結果の型 `Integer{v | v = 1}` は、値 0 を意味に持たない。 -/
+theorem not_meaning_zero {p : Pred} (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (ts : List Ty) :
+    ¬ MathMeaning cons ι η ((rowWith p).ret.substWithSigs ts) (some (.integer 0)) := by
+  rw [ret_substWithSigs]
+  intro h
+  cases h with
+  | mk _ hp =>
+    have hv := hp onePred (by simp [Ty.predicates_norm, Ty.refinementPredicates, onePred, Pred.conjuncts])
+    revert hv
+    simp [onePred, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, ObservationEnvModel.withSelf,
+      Observation.sort]
+
+/-! ### `hrc`: 番号が型引数の数以上の型変数を参照する署名 -/
+
+/-- 型引数の位置が型変数 1（行の型引数の数 1 以上の番号）で、引数の無い適用の署名。 -/
+def highSig : SymbolSig := { arguments := [], result := .fixed .integer, resultData := none, typeArgs := [.tvar 1] }
+
+/-- 引数の篩 `h[T₁]() = 1`。 -/
+def highPred : Pred := .eq (.app (.defined "h") highSig []) (.integer 1)
+
+/-- 型引数の列が `[Boolean]` の適用だけが 1 で、ほかは 0 の記号の意味。型変数の割当は全て `Boolean`。 -/
+def boolModel : SymbolModel :=
+  ⟨fun _ τs _ => if τs = [some .boolean] then some (.integer 1) else some (.integer 0), fun _ => some .boolean⟩
+
+/-- 内の割当（型引数の列の長さが 1）では、型変数 1 の割当が無いので、引数の篩は偽になる。 -/
+theorem highPred_inner (ts : List Ty) (hl : ts.length = 1) :
+    highPred.interpret (boolModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs []) = false := by
+  match ts, hl with
+  | [t], _ =>
+    simp [highPred, highSig, boolModel, SymbolModel.withTypeArgs, Ty.typeArgSorts, Pred.interpret, Pred.atomValue,
+      integerAs, observeAs, Term.interpret, SymbolModel.applyRef, SymbolSig.resolvedTypeArgs, SortSlot.resolve,
+      Observation.alignTo, Observation.sort]
+
+/-- 外の記号の意味で読む当てた引数の篩は真（当てた署名の型引数の位置は型変数 0 になり、割当は `Boolean`）。 -/
+theorem highPred_outer :
+    (highPred.substTypeAt 0 ([Ty.base .integer].map Ty.erase)).interpret boolModel (ObservationEnvModel.ofArgs []) =
+      true := by
+  simp [highPred, highSig, boolModel, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs, Term.mapSigsSlots,
+    SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar, ErasedTy.typeEnvAt, ErasedTy.reflectSlot,
+    SymbolSig.substResultDataAt, Ty.erase, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
+    SymbolModel.applyRef, SymbolSig.resolvedTypeArgs, SortSlot.resolve, Observation.alignTo, Observation.sort]
+
+/-- 当てた引数の篩の署名には型変数が残る（`hrc` が偽）。 -/
+theorem highPred_not_closed :
+    ¬ (highPred.substTypeAt 0 ([Ty.base .integer].map Ty.erase)).AllSigs SymbolSig.NoTVar := by
+  intro h
+  simp only [highPred, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs, Term.mapSigsSlots, Pred.AllSigs,
+    Term.AllSigs] at h
+  exact h.1.1.2 0 (by
+    simp [highSig, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar, ErasedTy.typeEnvAt, Ty.erase,
+      ErasedTy.reflectSlot])
+
+/-- 引数の篩の型変数の位置の引数の条件（`hra`）は成り立つ（署名に引数の位置が無い）。 -/
+theorem highPred_aligned (ι : SymbolModel) (η : ObservationEnvModel) (ts : List Ty) :
+    highPred.TVarArgsAligned 0 (ts.map Ty.erase) ι η := by
+  simp only [highPred, Pred.TVarArgsAligned, Term.TVarArgsAligned, Term.TVarArgsAlignedSlots]
+  refine ⟨⟨fun k i x hk _ => ?_, trivial⟩, trivial⟩
+  simp [highSig] at hk
+
+/-- `g` を型引数 `Integer` で呼んだ値は 0。 -/
+theorem boolModel_g : boolModel.apply (.defined "g") (Ty.typeArgSorts [.base .integer]) [] = some (.integer 0) := by
+  simp [boolModel, Ty.typeArgSorts, Ty.sort?]
+
+/-- `ScopeHoldsAt.nested_substWithSigs_outer_gen` の `hrc` が無ければ結論が偽になる。範囲は成り立ち、`hrc` のほかの
+前提（結果の型の族と位置の条件、仮引数の前提（仮引数は無い）、`hra`、外の記号の意味で読む当てた引数の篩）は満たし、
+`hrc` だけが偽で、`g` を型引数 `Integer` で呼んだ値 0 は結果の型 `Integer{v | v = 1}` の意味を持たない。 -/
+theorem outer_fails_without_closed :
+    ScopeHoldsAt (fun _ => none) (tableWith highPred) boolModel (ObservationEnvModel.ofArgs []) ⟨["g"], none⟩ ∧
+      ((rowWith highPred).ret.substWithSigs [.base .integer]).AllPredsNoTVar ∧
+      (rowWith highPred).ret.ReadPredsAt
+        (SubstWithSigsAligned (fun _ => none) boolModel (ObservationEnvModel.ofArgs []) [.base .integer]) ∧
+      MathArgs (fun _ => none) boolModel ((rowWith highPred).params.map (Ty.substWithSigs [.base .integer])) [] ∧
+      (∀ p ∈ (rowWith highPred).argumentRefinements, p.TVarArgsAligned 0 ([Ty.base .integer].map Ty.erase)
+        (boolModel.withTypeArgs (Ty.typeArgSorts [.base .integer])) (ObservationEnvModel.ofArgs [])) ∧
+      (∀ p ∈ (rowWith highPred).argumentRefinements,
+        (p.substTypeAt 0 ([Ty.base .integer].map Ty.erase)).interpret boolModel (ObservationEnvModel.ofArgs []) = true) ∧
+      ¬ (∀ p ∈ (rowWith highPred).argumentRefinements,
+        (p.substTypeAt 0 ([Ty.base .integer].map Ty.erase)).AllSigs SymbolSig.NoTVar) ∧
+      ¬ MathMeaning (fun _ => none) boolModel (ObservationEnvModel.ofArgs [])
+        ((rowWith highPred).ret.substWithSigs [.base .integer])
+        (boolModel.apply (.defined "g") (Ty.typeArgSorts [.base .integer]) []) := by
+  refine ⟨scope_of_inner_false highPred_inner _, ret_family _, ret_aligned _ _ _ _,
+    ⟨rfl, fun i a o ha _ => by simp [rowWith] at ha⟩, ?_, ?_, ?_, ?_⟩
+  · intro p hp; simp only [rowWith, List.mem_singleton] at hp; subst hp; exact highPred_aligned _ _ _
+  · intro p hp; simp only [rowWith, List.mem_singleton] at hp; subst hp; exact highPred_outer
+  · intro h; exact highPred_not_closed (h highPred (by simp [rowWith]))
+  · rw [boolModel_g]; exact not_meaning_zero _ _ _ _
+
+/-- 反例の行は、引数の篩の署名が行の型引数の数（1）以上の番号の型変数を参照する（`ScopeHoldsAt.nested_substWithSigs_outer_gen_of_below`
+の前提 `hb` を満たさない）。 -/
+theorem highPred_not_below : ¬ highPred.AllSigs (SymbolSig.TVarsBelow (rowWith highPred).tparams) := by
+  intro h
+  simp only [highPred, Pred.AllSigs, Term.AllSigs] at h
+  have := h.1.1.2 (.tvar 1) (by simp [highSig]) 1 rfl
+  simp [rowWith] at this
+
+/-! ### `hra`: 値の無い型変数の位置 -/
+
+/-- 引数の篩 `h[T](x) = 1`（`x` は値の無い位置、引数の位置は型変数 0）。 -/
+def nonePred : Pred := .eq (.app (.defined "h") AlignedExample.argSig [none]) (.integer 1)
+
+/-- 内の割当では値の無い位置は値を持たないので、`h` の値は 0 で、引数の篩は偽になる。 -/
+theorem nonePred_inner (ts : List Ty) (_ : ts.length = 1) :
+    nonePred.interpret (AlignedExample.emptyStringModel.withTypeArgs (Ty.typeArgSorts ts))
+      (ObservationEnvModel.ofArgs []) = false := by
+  simp [nonePred, AlignedExample.argSig, AlignedExample.emptyStringModel, SymbolModel.withTypeArgs, Pred.interpret, Pred.atomValue,
+    integerAs, observeAs, Term.interpret, SymbolModel.applyRef, symArgs, SortSlot.viewSort, Observation.alignTo,
+    Observation.sort, SortSlot.resolve]
+
+/-- 外の記号の意味で読む当てた引数の篩は真（当てた署名の引数の位置は `String` で、値の無い位置を空の文字列で読む）。 -/
+theorem nonePred_outer :
+    (nonePred.substTypeAt 0 ([Ty.base .string].map Ty.erase)).interpret AlignedExample.emptyStringModel
+      (ObservationEnvModel.ofArgs []) = true := by
+  simp [nonePred, AlignedExample.argSig, AlignedExample.emptyStringModel, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs,
+    Term.mapSigsSlots, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar, ErasedTy.typeEnvAt,
+    ErasedTy.reflectSlot, SymbolSig.substResultDataAt, Ty.erase, ErasedTy.shiftTypes, Pred.interpret,
+    Pred.atomValue, integerAs, observeAs, Term.interpret, SymbolModel.applyRef, symArgs, SortSlot.viewSort,
+    Observation.alignTo, Observation.sort, SortSlot.resolve]
+
+/-- 当てた引数の篩の署名は型変数を持たない（`hrc` は成り立つ）。 -/
+theorem nonePred_closed :
+    (nonePred.substTypeAt 0 ([Ty.base .string].map Ty.erase)).AllSigs SymbolSig.NoTVar := by
+  simp only [nonePred, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs, Term.mapSigsSlots, Pred.AllSigs, Term.AllSigs,
+    Term.AllSigsSlots]
+  refine ⟨⟨⟨fun i h => ?_, fun i h => ?_⟩, trivial⟩, trivial⟩
+  · simp [AlignedExample.argSig, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar] at h
+  · simp [AlignedExample.argSig, SymbolSig.substTypeAt, SortSlot.substTypeAt, SortSlot.mapTVar, ErasedTy.typeEnvAt,
+      ErasedTy.reflectSlot, ErasedTy.shiftTypes, Ty.erase] at h
+
+theorem emptyStringModel_g :
+    AlignedExample.emptyStringModel.apply (.defined "g") (Ty.typeArgSorts [.base .string]) [] = some (.integer 0) :=
+  rfl
+
+/-- `ScopeHoldsAt.nested_substWithSigs_outer_gen` の `hra` が無ければ結論が偽になる。範囲は成り立ち、`hra` のほかの
+前提（`hrc` を含む）は満たし、`g` を型引数 `String` で呼んだ値 0 は結果の型 `Integer{v | v = 1}` の意味を持たない。 -/
+theorem outer_fails_without_aligned :
+    ScopeHoldsAt (fun _ => none) (tableWith nonePred) AlignedExample.emptyStringModel (ObservationEnvModel.ofArgs [])
+        ⟨["g"], none⟩ ∧
+      ((rowWith nonePred).ret.substWithSigs [.base .string]).AllPredsNoTVar ∧
+      (rowWith nonePred).ret.ReadPredsAt (SubstWithSigsAligned (fun _ => none) AlignedExample.emptyStringModel
+        (ObservationEnvModel.ofArgs []) [.base .string]) ∧
+      MathArgs (fun _ => none) AlignedExample.emptyStringModel
+        ((rowWith nonePred).params.map (Ty.substWithSigs [.base .string])) [] ∧
+      (∀ p ∈ (rowWith nonePred).argumentRefinements,
+        (p.substTypeAt 0 ([Ty.base .string].map Ty.erase)).AllSigs SymbolSig.NoTVar) ∧
+      (∀ p ∈ (rowWith nonePred).argumentRefinements,
+        (p.substTypeAt 0 ([Ty.base .string].map Ty.erase)).interpret AlignedExample.emptyStringModel
+          (ObservationEnvModel.ofArgs []) = true) ∧
+      ¬ MathMeaning (fun _ => none) AlignedExample.emptyStringModel (ObservationEnvModel.ofArgs [])
+        ((rowWith nonePred).ret.substWithSigs [.base .string])
+        (AlignedExample.emptyStringModel.apply (.defined "g") (Ty.typeArgSorts [.base .string]) []) := by
+  refine ⟨scope_of_inner_false nonePred_inner _, ret_family _, ret_aligned _ _ _ _,
+    ⟨rfl, fun i a o ha _ => by simp [rowWith] at ha⟩, ?_, ?_, ?_⟩
+  · intro p hp; simp only [rowWith, List.mem_singleton] at hp; subst hp; exact nonePred_closed
+  · intro p hp; simp only [rowWith, List.mem_singleton] at hp; subst hp; exact nonePred_outer
+  · rw [emptyStringModel_g]; exact not_meaning_zero _ _ _ _
+
+end ArgRefinementExample
+
 
 end Benitoite.Release.Refinement
