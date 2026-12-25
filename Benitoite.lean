@@ -1006,6 +1006,7 @@ import Benitoite.Release.Refinement.FailureTypingExamples
 import Benitoite.Release.Refinement.SurfaceTargetCoverExamples
 import Benitoite.Release.Refinement.SurfaceTargetWriteExamples
 import Benitoite.Release.Refinement.Surface.Monad2Examples
+import Benitoite.Release.Refinement.Surface.Monad2CheckedExamples
 import Benitoite.Release.Refinement.Surface.LogExamples
 import Benitoite.Release.Refinement.Surface.FailureExamples
 import Benitoite.Release.Refinement.FailureExamples
