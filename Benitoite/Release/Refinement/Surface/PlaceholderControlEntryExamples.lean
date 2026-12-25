@@ -217,6 +217,11 @@ private def resumeInCall (left : Bool) : CheckTables.Materials :=
 /-- `_` を持つ呼出しに普通の値を置く。三形と同じ宣言・個数・型で受理する。 -/
 private def plainInHole : CheckTables.Materials := makeWith (holeRight (int 10)) (madeTy "b") (applyOne 0)
 
+/-- `try` の形 `probe` の中で、`_` を持つ呼出しに普通の値を置く。`try` を除いた同じ本体を受理するので、
+`tryInHole` の拒否は `_` でない引数の中の `try` による。 -/
+private def plainInProbe : CheckTables.Materials :=
+  probeWith (holeRight (int 10)) (madeTy "b") (toStringCall (applyOne 0))
+
 /-! ## 実入口 -/
 
 private def input (m : CheckTables.Materials) : Check.Input := m.input {
@@ -271,16 +276,17 @@ theorem resume_in_placeholder_rejected :
       rejectedAt [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0] "continuation is missing or hidden" := by
   constructor <;> cbv
 
-/-- 対照: 同じ引数を `_` の無い呼出しに置いた形、`_` を持つ呼出しに `return 5` と普通の値を置いた形は受理する。
-拒否は、`_` でない引数の中の三形に限る。 -/
+/-- 対照: 同じ引数を `_` の無い呼出しに置いた形、`_` を持つ呼出しに `return 5` と普通の値を置いた形（`make` と
+`probe` の本体）は受理する。拒否は、`_` でない引数の中の三形に限る。 -/
 theorem placeholder_controls_accepted :
     CheckAccept.checkProgramAccepted (input returnInCall) required returnInCall.program = .ok () ∧
     CheckAccept.checkProgramAccepted (input returnIntegerInHole) required returnIntegerInHole.program = .ok () ∧
     CheckAccept.checkProgramAccepted (input tryInCall) required tryInCall.program = .ok () ∧
     CheckAccept.checkProgramAccepted (input (resumeInCall false)) required (resumeInCall false).program = .ok () ∧
     CheckAccept.checkProgramAccepted (input (resumeInCall true)) required (resumeInCall true).program = .ok () ∧
-    CheckAccept.checkProgramAccepted (input plainInHole) required plainInHole.program = .ok () := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+    CheckAccept.checkProgramAccepted (input plainInHole) required plainInHole.program = .ok () ∧
+    CheckAccept.checkProgramAccepted (input plainInProbe) required plainInProbe.program = .ok () := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 /-! ## コンパイルした検査器での実行
 
@@ -292,6 +298,28 @@ theorem placeholder_controls_accepted :
 #guard rejectsAt (resumeInHole false) [0, 1, 1, 0, 0, 1, 0, 0, 0, 0] "continuation is missing or hidden"
 #guard rejectsAt (resumeInHole true) [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0] "continuation is missing or hidden"
 #guard accepts returnInCall && accepts returnIntegerInHole && accepts tryInCall &&
-  accepts (resumeInCall false) && accepts (resumeInCall true) && accepts plainInHole
+  accepts (resumeInCall false) && accepts (resumeInCall true) && accepts plainInHole && accepts plainInProbe
+
+/-! ## 入力の判定と組み込みの表
+
+実入口の健全性の定理の前提 `Check.Input.Sound` のうち、入力の判定と組み込みの表の対応の二つの欄を示す。充足の
+判定は既定の値（常に偽）なので健全である。許容の判定は常に真を返すが、表の二つの署名の許容はどちらも常に
+成り立つので健全である。 -/
+
+private theorem input_sat_sound (m : CheckTables.Materials) :
+    CheckArguments.SatSound (input m).B (input m).satDec := by
+  intro C a p h
+  cases h
+
+private theorem input_admits_sound (m : CheckTables.Materials) :
+    CheckArguments.AdmitsSound (input m).formation.atoms (input m).B (input m).admitsDec := by
+  intro b signature C ts h _ _
+  change (if b = "%Integer.add" then some addSignature
+    else if b = "Integer.toString" then some toStringSignature else none) = some signature at h
+  split at h
+  · cases h; trivial
+  · split at h
+    · cases h; trivial
+    · cases h
 
 end Benitoite.Release.Refinement.Surface.PlaceholderControlEntryExamples
