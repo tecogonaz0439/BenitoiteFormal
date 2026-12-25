@@ -295,7 +295,7 @@ theorem LogicDefs.declTypeArgsSafe_of_wellFormed {L : LogicDefs} (h : LogicDefs.
   intro f r hm
   simp only [LogicDefs.reflectWellFormedOk, Bool.and_eq_true, List.all_eq_true] at h
   have hx := h.2 (f, r) hm
-  exact (LogicDef.declTVarArgsSafe?_iff r).mp hx.1.1.1.1
+  exact (LogicDef.declTVarArgsSafe?_iff r).mp hx.1.1.1.1.1
 
 /-- 実入口の表の検査（`Program.reflectTableOk`）に通るプログラムの定義の表の全ての行は、宣言の篩の照合を満たす。 -/
 theorem Program.declTypeArgsSafe_of_tableOk {q : Check.Input} {p : Program}

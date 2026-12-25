@@ -107,6 +107,75 @@ def LogicDef.declTVarArgsSafe? (r : LogicDef) : Bool :=
   r.argumentRefinements.all (Pred.tvarArgsSafe? r.argTable) && r.evalGuard.tvarArgsSafe? r.argTable &&
     r.resultRefinement.tvarArgsSafe? r.resultTable
 
+/-! ## 宣言の篩の署名の型変数の番号
+
+宣言の引数の篩の記号の適用の署名（結果・型引数・引数の位置と、結果の data の消した型引数）の型変数の番号が、行の型
+パラメータの数より小さいかを調べる。表層の宣言の篩の署名は名前の解決で宣言の型パラメータから作るので、この条件に
+合わない署名は表層の文法からは作れない。命題の版（`SymbolSig.TVarsBelow`・`Pred.AllSigs`）との対応は
+`MathReadingTVarsBelow.lean` で示す。 -/
+
+/-- 位置の型変数の番号が `n` より小さい（型変数でない位置は条件を置かない）。 -/
+def SortSlot.tvarBelow? (n : Nat) : SortSlot → Bool
+  | .tvar i => decide (i < n)
+  | _ => true
+
+mutual
+  /-- 消した型の中の型変数の番号が全て `n` より小さい。 -/
+  def ErasedTy.tvarsBelow? (n : Nat) : ErasedTy → Bool
+    | .data _ args => ErasedTyList.tvarsBelow? n args
+    | .list a => a.tvarsBelow? n
+    | .map k v => k.tvarsBelow? n && v.tvarsBelow? n
+    | .set a => a.tvarsBelow? n
+    | .tvar i => decide (i < n)
+    | .sort _ | .other => true
+  /-- 消した型の列の中の型変数の番号が全て `n` より小さい。 -/
+  def ErasedTyList.tvarsBelow? (n : Nat) : ErasedTyList → Bool
+    | .nil => true
+    | .cons h t => h.tvarsBelow? n && ErasedTyList.tvarsBelow? n t
+end
+
+/-- 署名の結果・型引数・引数の位置と、結果の data の消した型引数の型変数の番号が全て `n` より小さい。 -/
+def SymbolSig.tvarsBelow? (n : Nat) (sig : SymbolSig) : Bool :=
+  sig.result.tvarBelow? n && sig.typeArgs.all (SortSlot.tvarBelow? n) && sig.arguments.all (SortSlot.tvarBelow? n) &&
+    (match sig.resultData with
+     | some (_, es) => es.tvarsBelow? n
+     | none => true)
+
+mutual
+  /-- 項の中の全ての記号の適用の署名が `P` を満たすかの判定。 -/
+  def Term.allSigs? (P : SymbolSig → Bool) : Term → Bool
+    | .listValue xs => Term.allSigsSlots? P xs
+    | .mapValue ks vs => Term.allSigsSlots? P ks && Term.allSigsSlots? P vs
+    | .setValue xs => Term.allSigsSlots? P xs
+    | .dataValue _ xs => Term.allSigsSlots? P xs
+    | .field _ a => a.allSigs? P
+    | .measure _ a => a.allSigs? P
+    | .add a b => a.allSigs? P && b.allSigs? P
+    | .neg a => a.allSigs? P
+    | .scale _ a => a.allSigs? P
+    | .app _ sig xs => P sig && Term.allSigsSlots? P xs
+    | .var _ | .integer _ | .character _ | .float64 _ | .float32 _ | .decimal _ _ | .boolean _ | .unitValue
+    | .string _ | .bytesValue _ | .targetValue _ _ => true
+  /-- 項のスロットの列の判定。 -/
+  def Term.allSigsSlots? (P : SymbolSig → Bool) : List (Option Term) → Bool
+    | [] => true
+    | none :: xs => Term.allSigsSlots? P xs
+    | some t :: xs => t.allSigs? P && Term.allSigsSlots? P xs
+end
+
+/-- 述語の中の全ての記号の適用の署名が `P` を満たすかの判定。 -/
+def Pred.allSigs? (P : SymbolSig → Bool) : Pred → Bool
+  | .truth | .falsity => true
+  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b => a.allSigs? P && b.allSigs? P
+  | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _ | .constructorIs a _ =>
+      a.allSigs? P
+  | .and p q | .or p q => Pred.allSigs? P p && Pred.allSigs? P q
+  | .not p => Pred.allSigs? P p
+
+/-- 宣言の引数の篩の全ての署名の型変数の番号が、行の型パラメータの数より小さい。 -/
+def LogicDef.declTVarsBelow? (r : LogicDef) : Bool :=
+  r.argumentRefinements.all (Pred.allSigs? (SymbolSig.tvarsBelow? r.tparams))
+
 /-! ## 行の具体化
 
 型変数の番号 `c` から先に、篩を消した型の列 `ts` を代入する（`Term.substTypeAt`・`Pred.substTypeAt` と同じ境界の規則）。

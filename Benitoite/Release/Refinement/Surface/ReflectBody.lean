@@ -780,7 +780,8 @@ def Program.reflectDefs (q : Check.Input) (p : Program) : LogicDefs :=
   型パラメータの数と等しい。義務の引数と経路の条件が呼ぶ関数は表にあり、成分が前か同じである。
 - 節の guard と結果、評価の guard、measure の項が呼ぶ関数は表にあり、成分が前か同じである（measure は前だけ）。
 - 宣言の篩（引数の篩・評価の guard・結果の篩）の型変数の位置の実引数が、その型変数の値である
-  （`LogicDef.declTVarArgsSafe?`。引数の篩と評価の guard は行の引数の表で、結果の篩は結果の表で読む）。 -/
+  （`LogicDef.declTVarArgsSafe?`。引数の篩と評価の guard は行の引数の表で、結果の篩は結果の表で読む）。
+- 宣言の引数の篩の記号の適用の署名の型変数の番号が、行の型パラメータの数より小さい（`LogicDef.declTVarsBelow?`）。 -/
 def LogicDefs.reflectWellFormedOk (L : LogicDefs) : Bool :=
   let comp (g : FunName) : Option Nat := (L.lookup g).map (·.component)
   let earlierOrSame (c : Nat) (g : FunName) : Bool := match comp g with | some c' => c' ≤ c | none => false
@@ -799,7 +800,8 @@ def LogicDefs.reflectWellFormedOk (L : LogicDefs) : Bool :=
     r.evalGuard.reflectCalls.all (earlierOrSame r.component) &&
     (match r.measure with
       | .metric t => t.reflectCalls.all fun g => match comp g with | some c' => c' < r.component | none => false
-      | _ => true)
+      | _ => true) &&
+    r.declTVarsBelow?
 
 /-- `ReflectTableOf p L`（構文の部分）: 表は実入口の定義の表で、構文の整形式に通る。 -/
 def Program.ReflectTableOf (q : Check.Input) (p : Program) (L : LogicDefs) : Prop :=
