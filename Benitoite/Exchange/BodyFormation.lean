@@ -6,7 +6,9 @@ import Benitoite.Release.Refinement.Surface.PatternValuesCore
 # 交換の本体を支持の証拠とともに形成する
 
 交換の本体・定数・辞書を表層の構文へ変換し、同時に型の情報を付けたソースの有限支持
-（`CheckSource.BlockSupport`）の証拠を組み立てる。従来の変換 `Block.toSurface` との結果の一致は未証明である。
+（`CheckSource.BlockSupport`）の証拠を組み立てる。本体・式・引数の列などの形成は、交換の構文の大きさ（`sizeOf`）を
+測度とする整礎再帰で定義し、全ての入力で止まる。従来の変換 `Block.toSurface` は `partial def` のままであり、
+結果の一致は未証明である。
 型と効果は `FormationTypes` の形成器で作り、有限の原子の一覧にない原子を持つ入力は断る。範囲の列で
 具体化した関数と組み込みの呼出しは、具体化後の原子も一覧にあることを確かめる（設計書 07-04「Scope of the formalization with refinements」）。
 正規名の準備（`CheckInput.prepareCanonical`）が、定義と実装のメソッドの本体にこの形成を使う。
@@ -378,7 +380,7 @@ private def packExprs (q : Context) :
     ⟨.cons e.val es.val, e.property, es.property⟩
 
 mutual
-private partial def formedExpr (q : Context) (constants : FormedTables q) :
+private def formedExpr (q : Context) (constants : FormedTables q) :
     Benitoite.Exchange.Expr → Except String (ExprOf q)
   | .local i => pure ⟨.local i, trivial⟩
   | .unit => pure ⟨.unit, trivial⟩
@@ -639,8 +641,9 @@ private partial def formedExpr (q : Context) (constants : FormedTables q) :
     let after ← formedExprs q constants after
     return ⟨.listSpread ty.val concat.val before.val spread.val after.val,
       ty.property, concat.property, before.property, spread.property, after.property⟩
+termination_by e => sizeOf e
 
-private partial def formedExprs (q : Context) (constants : FormedTables q) :
+private def formedExprs (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.Expr → Except String {es : Benitoite.Release.Refinement.Surface.Exprs //
       ExprsSupport q.formation q.builtins es}
   | [] => pure ⟨.nil, trivial⟩
@@ -648,16 +651,18 @@ private partial def formedExprs (q : Context) (constants : FormedTables q) :
     let e ← formedExpr q constants e
     let es ← formedExprs q constants es
     return ⟨.cons e.val es.val, e.property, es.property⟩
+termination_by es => sizeOf es
 
-private partial def formedMessage (q : Context) (constants : FormedTables q) :
+private def formedMessage (q : Context) (constants : FormedTables q) :
     Option Benitoite.Exchange.Expr → Except String {e : Option Benitoite.Release.Refinement.Surface.Expr //
       MessageSupport q.formation q.builtins e}
   | none => pure ⟨none, trivial⟩
   | some e => do
     let e ← formedExpr q constants e
     return ⟨some e.val, e.property⟩
+termination_by e => sizeOf e
 
-private partial def formedHoles (q : Context) (constants : FormedTables q) :
+private def formedHoles (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.HoleArg → Except String {es : Benitoite.Release.Refinement.Surface.HoleArgs //
       HolesSupport q.formation q.builtins es}
   | [] => pure ⟨.nil, trivial⟩
@@ -669,9 +674,9 @@ private partial def formedHoles (q : Context) (constants : FormedTables q) :
     let t ← FormationTypes.formedTy q.formation.atoms t
     let es ← formedHoles q constants es
     return ⟨.hole label position t.val es.val, t.property, es.property⟩
+termination_by es => sizeOf es
 
-
-private partial def formedArms (q : Context) (constants : FormedTables q) :
+private def formedArms (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.Arm → Except String {as : Benitoite.Release.Refinement.Surface.Arms //
       ArmsSupport q.formation q.builtins as}
   | [] => pure ⟨.nil, trivial⟩
@@ -684,7 +689,12 @@ private partial def formedArms (q : Context) (constants : FormedTables q) :
     if first.slots != List.range first.pat.binders then throw "nonidentity first alternative"
     if alts.any (fun a => a.slots.length != first.slots.length) then throw "alternative binder counts differ"
     let xi := Benitoite.Release.upRen first.slots.length (· + 1)
-    let guard ← g.mapM (formedExpr q constants)
+    -- `Option.mapM` と同じ値を返す。停止の証明のために、ガードの有無で場合を分ける。
+    let guard ← match hg : g with
+      | none => pure none
+      | some e => do
+        let e ← formedExpr q constants e
+        pure (some e)
     let guard := guard.map (renameExpr xi)
     let body := renameBlock xi (← formedBlock q constants b)
     let rest ← formedArms q constants arms
@@ -693,8 +703,10 @@ private partial def formedArms (q : Context) (constants : FormedTables q) :
       | none => trivial
       | some e => exact e.property
     return ⟨.cons alts (guard.map Subtype.val) body.val rest.val, guardSupported, body.property, rest.property⟩
+termination_by as => sizeOf as
+decreasing_by all_goals (try subst_vars) <;> (simp_wf; omega)
 
-private partial def formedClauses (q : Context) (constants : FormedTables q) :
+private def formedClauses (q : Context) (constants : FormedTables q) :
     List Benitoite.Exchange.SurfaceClause → Except String {cs : Benitoite.Release.Refinement.Surface.Clauses //
       ClausesSupport q.formation q.builtins cs}
   | [] => pure ⟨.nil, trivial⟩
@@ -703,11 +715,10 @@ private partial def formedClauses (q : Context) (constants : FormedTables q) :
     let b ← formedBlock q constants b
     let cs ← formedClauses q constants cs
     return ⟨.cons op.toRelease arity ntys b.val cs.val count nranges, b.property, cs.property⟩
-
-
+termination_by cs => sizeOf cs
 
 /-- 本体を表層の構文へ変換し、支持の証拠を返す。 -/
-partial def formedBlock (q : Context) (constants : FormedTables q) :
+def formedBlock (q : Context) (constants : FormedTables q) :
     Benitoite.Exchange.Block → Except String (BlockOf q)
   | .empty => pure ⟨.empty, trivial⟩
   | .builderBind k b => do
@@ -746,6 +757,8 @@ partial def formedBlock (q : Context) (constants : FormedTables q) :
     let e ← formedExpr q constants e
     let b ← formedBlock q constants b
     return ⟨.bindPat (if k then .shadow else .bind) (← p.toSurface) t.val e.val b.val, t.property, e.property, b.property⟩
+termination_by b => sizeOf b
+
 end
 
 

@@ -65,6 +65,7 @@ import Benitoite.Exchange.Builtins
 import Benitoite.Exchange.CheckSupport
 import Benitoite.Exchange.BuiltinAgreement
 import Benitoite.Exchange.CheckInput
+import Benitoite.Exchange.BodyFormationExamples
 import Benitoite.Exchange.CheckInputSimulation
 import Benitoite.Exchange.ProofRecheckSound
 import Benitoite.Exchange.CompletedResponseExamples
