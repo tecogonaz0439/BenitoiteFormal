@@ -621,6 +621,118 @@ theorem pc_terminates (τs : List (Option «Sort»)) (n : Int) :
           exact ⟨N, by rw [hN]; rfl⟩)
   exact (main "pc" τs [some (.integer n)] (Or.inr ⟨rfl, n, rfl⟩)).1
 
+/-! ### 同じ成分の二つの関数の相互再帰 -/
+
+/-- 整数の一つの引数で真偽値を返す署名。 -/
+def boolSig : SymbolSig :=
+  { arguments := [.fixed .integer], result := .fixed .boolean, resultData := none, typeArgs := [] }
+
+/-- `ev(n) = if n <= 0 then true else od(n - 1)`、`od(n) = if n <= 0 then false else ev(n - 1)`（どちらも
+`decreases n`、同じ成分）。 -/
+def parityRow (other : FunName) (base : Bool) : LogicDef :=
+  { sig := boolSig, tparams := 0, params := [.base .integer], ret := .base .boolean, argumentRefinements := [],
+    evalGuard := .truth, resultRefinement := .truth,
+    clauses := [{ guard := .le (.var 0) (.integer 0), result := .boolean base },
+      { guard := .not (.le (.var 0) (.integer 0)),
+        result := .app (.defined other) boolSig [some (.add (.var 0) (.integer (-1)))] }],
+    component := 0, measure := .metric (.var 0), obligations := [] }
+
+def parityTable : LogicDefs := [("ev", parityRow "od" true), ("od", parityRow "ev" false)]
+
+theorem parity_lookup {f : FunName} {d : LogicDef} (h : parityTable.lookup f = some d) :
+    (f = "ev" ∧ d = parityRow "od" true) ∨ (f = "od" ∧ d = parityRow "ev" false) := by
+  by_cases he : f = "ev"
+  · subst he
+    exact Or.inl ⟨rfl, (Option.some.inj h).symm⟩
+  · by_cases ho : f = "od"
+    · subst ho
+      exact Or.inr ⟨rfl, (Option.some.inj h).symm⟩
+    · have hb : (f == "ev") = false := by simp [he]
+      have hb' : (f == "od") = false := by simp [ho]
+      simp [parityTable, List.lookup, hb, hb'] at h
+
+theorem fuelRank_parity {f : FunName} {d : LogicDef} (h : parityTable.lookup f = some d) (other : FunName)
+    (base : Bool) (hd : d = parityRow other base) (τs : List (Option «Sort»)) (n : Int) :
+    parityTable.fuelRank f τs [some (.integer n)] = (0, fuelBound n) := by
+  unfold LogicDefs.fuelRank
+  rw [h, hd]
+  rfl
+
+/-- 全ての整数の引数で、相互再帰の `ev` と `od` は停止する。 -/
+theorem parity_terminates (τs : List (Option «Sort»)) (n : Int) :
+    (∃ N o, parityTable.evalFuel N "ev" τs [some (.integer n)] = some o) ∧
+      ∃ N o, parityTable.evalFuel N "od" τs [some (.integer n)] = some o := by
+  have main := LogicDefs.terminates_and_post (L := parityTable)
+    (fun f _ os => (f = "ev" ∨ f = "od") ∧ ∃ n : Int, os = [some (.integer n)]) (fun _ _ _ _ => True)
+    parityTable.fuelRank
+    (fun f _ _ ⟨hf, _⟩ => by
+      rcases hf with hf | hf
+      · exact ⟨_, by subst hf; rfl⟩
+      · exact ⟨_, by subst hf; rfl⟩)
+    (by
+      intro f τs os d hd ⟨_, m, hm⟩ IH
+      subst hm
+      refine ⟨?_, trivial⟩
+      have hv : integerAs (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
+          (.var 0) = m := rfl
+      have h0 : integerAs (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
+          (.integer 0) = 0 := rfl
+      have hgv : (Pred.le (.var 0) (.integer 0)).interpret (parityTable.standardModel.withTypeArgs τs)
+          (ObservationEnvModel.ofArgs [some (.integer m)]) = decide (m ≤ 0) := by
+        show decide (integerAs _ _ (.var 0) ≤ integerAs _ _ (.integer 0)) = _
+        rw [hv, h0]
+      have hc1 : (Pred.le (.var 0) (.integer 0)).CallsOk parityTable.evalFuel
+          (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)]) := by
+        simp only [Pred.CallsOk, Pred.atomCallsOk, Term.CallsOk, and_self]
+      have hargs : symArgs (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
+          boolSig.arguments [some (.add (.var 0) (.integer (-1)))] = [some (.integer (m + -1))] := rfl
+      -- 相手の関数の呼出し（同じ成分）。measure は n - 1 で、順位が下がる。
+      have hcall : ∀ (other : FunName) (base' : Bool), (other = "ev" ∨ other = "od") →
+          ∀ (other' : FunName), parityTable.lookup other = some (parityRow other' base') →
+          ∀ (base : Bool), d = parityRow other base → ¬ m ≤ 0 →
+          ∃ N, (parityTable.evalFuel N other (boolSig.resolvedTypeArgs (parityTable.standardModel.withTypeArgs τs))
+            [some (.integer (m + -1))]).isSome = true := by
+        intro other base' ho other' hlo base hd' hle
+        have hlt : RankLt (parityTable.fuelRank other
+            (boolSig.resolvedTypeArgs (parityTable.standardModel.withTypeArgs τs)) [some (.integer (m + -1))])
+            (parityTable.fuelRank f τs [some (.integer m)]) := by
+          rw [fuelRank_parity hlo _ _ rfl, fuelRank_parity hd other base hd']
+          exact Or.inr ⟨rfl, fuelBound_lt (by omega) (by omega)⟩
+        obtain ⟨⟨N, o, hN⟩, _⟩ := IH other _ _ hlt ⟨ho, m + -1, rfl⟩
+        exact ⟨N, by rw [hN]; rfl⟩
+      have body : ∀ (other : FunName) (base : Bool), d = parityRow other base →
+          (∀ (hle : ¬ m ≤ 0), ∃ N, (parityTable.evalFuel N other
+            (boolSig.resolvedTypeArgs (parityTable.standardModel.withTypeArgs τs))
+            [some (.integer (m + -1))]).isSome = true) →
+          LogicDefs.ClausesCallsOk parityTable.evalFuel (parityTable.standardModel.withTypeArgs τs)
+            (ObservationEnvModel.ofArgs [some (.integer m)]) d.clauses := by
+        intro other base hd' hother
+        subst hd'
+        simp only [parityRow, LogicDefs.ClausesCallsOk]
+        refine ⟨hc1, ?_⟩
+        rw [hgv]
+        by_cases hle : m ≤ 0
+        · simp only [hle, decide_true, ↓reduceIte, Term.CallsOk]
+        · simp only [hle, decide_false, Bool.false_eq_true, ↓reduceIte]
+          have hg2 : (Pred.not (.le (.var 0) (.integer 0))).interpret (parityTable.standardModel.withTypeArgs τs)
+              (ObservationEnvModel.ofArgs [some (.integer m)]) = true := by
+            show (!(Pred.le (.var 0) (.integer 0)).interpret _ _) = true
+            rw [hgv]
+            simp [hle]
+          have hc2 : (Pred.not (.le (.var 0) (.integer 0))).CallsOk parityTable.evalFuel
+              (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)]) := by
+            simp only [Pred.CallsOk]
+            exact hc1
+          refine ⟨hc2, ?_⟩
+          simp only [hg2, ↓reduceIte]
+          simp only [Term.CallsOk, Term.SlotsCallsOk, and_self, true_and, hargs]
+          exact hother hle
+      rcases parity_lookup hd with ⟨rfl, hd'⟩ | ⟨rfl, hd'⟩
+      · exact body "od" true hd' (fun hle => hcall "od" false (Or.inr rfl) "ev" rfl true hd' hle)
+      · exact body "ev" false hd' (fun hle => hcall "ev" true (Or.inl rfl) "od" rfl false hd' hle))
+  exact ⟨(main "ev" τs [some (.integer n)] ⟨Or.inl rfl, n, rfl⟩).1,
+    (main "od" τs [some (.integer n)] ⟨Or.inr rfl, n, rfl⟩).1⟩
+
 end TerminatesExample
 
 end Benitoite.Release.Refinement
