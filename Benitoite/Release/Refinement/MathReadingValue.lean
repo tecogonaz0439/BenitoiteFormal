@@ -266,12 +266,12 @@ theorem ValueShapeMeaningWith.math_con {ι P η d ts c tys args}
     MathShape P.cons ι η (.data d ts) (selfObservation (.con c tys args)) := by
   generalize he : Ty.data d ts = t at h
   cases h with
-  | con hc hn _ hs =>
+  | con hc hn hw hs =>
     cases he
     have hobs : selfObservation (.con c tys args) = some (.dataValue c (args.map selfObservation)) := by
       rw [← observeSlots_toTermSlots]; simp [selfObservation, Val.toTerm?, Term.observe]
     rw [hobs]
-    exact .data hc rfl hn (ValueMeaningsWith.math f _ args hs)
+    exact .data hc rfl hn hw (ValueMeaningsWith.math f _ args hs)
   | _ => cases he
 
 /-! ## `At` の誤りの詳細の値 -/
@@ -292,15 +292,18 @@ mutual
       | .list (a := a) _ hs =>
         exact .list (PublicTree.TypedEach.mathMeaningEach hp ι η hs)
       | .none (a := a) _ =>
-        exact .data hp.optionNone rfl rfl .nil
+        exact .data hp.optionNone rfl rfl (by simp) .nil
       | .some (a := a) _ hx =>
-        refine .data hp.optionSome rfl rfl ?_
+        refine .data hp.optionSome rfl rfl (by simp [Ty.WF]) ?_
         refine .cons ?_ .nil
         show MathMeaning _ _ _ ((Ty.tvar 0).subst [a.ty] []) _
         rw [Ty.subst_tvar_zero, PublicTy.norm_ty]
         exact PublicTree.Typed.mathMeaning hp ι η hx
       | .con (d := d) (as := as) hl hs =>
-        refine .data (lookup_cons hp hl) rfl rfl ?_
+        refine .data (lookup_cons hp hl) rfl rfl ?_ ?_
+        · intro b hb
+          obtain ⟨x, _, rfl⟩ := List.mem_map.mp hb
+          exact groundTy_wf x.ground
         have he : (as.map PublicTy.ty).map (Ty.subst [] []) = as.map PublicTy.ty := by
           induction as <;> simp_all [PublicTy.subst_ty]
         show MathMeanings _ _ _ ((as.map PublicTy.ty).map (Ty.subst [] [])) _
@@ -340,7 +343,7 @@ theorem MathMeaning.atError {P : Program} (h : ResultShape.StandardError P ⟨"R
   refine .mk ?_ (by simp [atErrorType, Ty.norm, Ty.normTys, Ty.refinementPredicates])
   show MathShape P.cons ι η (Ty.data "Scope.ScopeError" (Ty.normTys [])).core _
   simp only [Ty.normTys, Ty.core]
-  refine .data hc hd (by simp [hn]) ?_
+  refine .data hc hd (by simp [hn]) (by simp [ha, atErrorFields, atDetailType, Ty.WF, Ty.WFList]) ?_
   rw [ha]
   refine .cons ?_ .nil
   rw [show atDetailType = (ScopePublic.PublicTy.data "Scope.AtDetail").ty from rfl, ScopePublic.PublicTy.subst_ty]
@@ -386,11 +389,11 @@ mutual
         obtain ⟨ob, ho, hob⟩ := selfObservation_const_sort hs
         rw [ho]
         exact .sorted hs (Const.type_sort_scalar hs).1 (Const.type_sort_scalar hs).2 hob
-    | @ValueShapeMeaningWith.con _ _ _ c ts tys args cd hc hn _ hs => by
+    | @ValueShapeMeaningWith.con _ _ _ c ts tys args cd hc hn hw hs => by
       have hobs : selfObservation (.con c tys args) = some (.dataValue c (args.map selfObservation)) := by
         rw [← observeSlots_toTermSlots]; simp [selfObservation, Val.toTerm?, Term.observe]
       rw [hobs]
-      exact .data hc rfl hn (ValueMeaningsWith.toMath hs)
+      exact .data hc rfl hn hw (ValueMeaningsWith.toMath hs)
     | .atError hs => by
       cases MathMeaning.atError hs ι η _ with
       | mk hshape _ => simpa [atErrorType, Ty.norm, Ty.normTys, Ty.core] using hshape

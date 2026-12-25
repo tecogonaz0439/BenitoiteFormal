@@ -24,6 +24,10 @@ namespace Benitoite.Release.Refinement
 
 /-! ## 閉じた文脈の仮定 -/
 
+/-- 型を足した文脈（前の型をずらす形）の sort の表は、型を先頭に置いただけの文脈の表と同じである。 -/
+theorem Ctx.sortTable_extend_eq_cons (Γ : Ctx) (a : Ty) : (Γ.extend a).sortTable = Ctx.sortTable (some a :: Γ) := by
+  rw [Ctx.sortTable_extend, Ctx.sortTable_cons_some]
+
 @[simp] theorem Ctx.factsWith_nil (r : Reading) : Ctx.factsWith r [] = [] := by
   simp [Ctx.factsWith]
 
@@ -84,14 +88,14 @@ theorem Ty.LeQR.math_sound {P L A Γ Φ a b} (hL : L.WellFounded)
     intro o h
     refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
     exact Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-      h.wellSorted_self h.closedAssumptions
+      (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) h.closedAssumptions
   | refine _ _ _ he ih =>
     subst hA hΓ hΦ
     intro o h
     obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
     refine MathMeaning.refined_iff.mpr ⟨ih rfl rfl rfl o ha, (Pred.interpret_conjuncts _ _).mp ?_⟩
     refine Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-      ha.wellSorted_self ?_
+      (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) ?_
     intro x hx
     rcases List.mem_cons.mp hx with rfl | hx
     · exact (Pred.interpret_conjuncts _ _).mpr hp
@@ -353,12 +357,14 @@ theorem Ty.LeQR.math_sound_open {P L A Γ Φ a b} (hL : L.WellFounded) {ι : Sym
   | introduce _ he =>
     intro η hS hF hA o h
     refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    exact he.sound_scopeAt hL ι hι (η.withSelf o) (h.wellSorted_withSelf hS) (hA.shift o) (h.openAssumptions hF)
+    exact he.sound_scopeAt hL ι hι (η.withSelf o) (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_withSelf hS)
+      (hA.shift o) (h.openAssumptions hF)
   | refine _ _ _ he ih =>
     intro η hS hF hA o h
     obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
     refine MathMeaning.refined_iff.mpr ⟨ih η hS hF hA o ha, (Pred.interpret_conjuncts _ _).mp ?_⟩
-    refine he.sound_scopeAt hL ι hι (η.withSelf o) (ha.wellSorted_withSelf hS) (hA.shift o) ?_
+    refine he.sound_scopeAt hL ι hι (η.withSelf o)
+      (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (hA.shift o) ?_
     intro x hx
     rcases List.mem_cons.mp hx with rfl | hx
     · exact (Pred.interpret_conjuncts _ _).mpr hp

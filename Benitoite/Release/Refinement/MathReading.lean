@@ -12,13 +12,15 @@ import Benitoite.Release.Refinement.TypeSubst
 `Ty.assume`・`Ctx.facts`・`assumptions` と同じ値であり、数学の読みの仮定はその部分である。
 
 `Ty.LeQR` は、読みと結果の篩を使える記号の範囲（`ResultScope`）を添字に持つ部分型の判断の一部である。篩を足す
-二つの規則は自己の変数を束縛するので、導出の範囲を `A.shiftV 1 0` にずらす。依存の関数の型の一つの仮引数の下でも
+二つの規則は自己の変数を束縛するので、導出の範囲を `A.shiftV 1 0` にずらし、含意の文脈を `Γ.extend a`（前の型の
+値の番号を一つずらし、自己の型を先頭に置いた文脈）にする。この文脈の sort の表は `some a :: Γ` の表と同じである。依存の関数の型の一つの仮引数の下でも
 同じだけずらす。今の `Ty.LeQ` の導出は実行時の読みでだけ受け（`ofLeQ`）、数学の読みでも使う構造の規則（反射、
 正規形の一致、篩を忘れる規則、推移、関数の効果、リスト、`Lazy`、写像の値、範囲）は読みを添字にして直接持つ。この判断は
 型付けの規則につないでいない。
 
 `MathMeaning` は、型の篩を記号の意味 `ι` と観測の環境で読む意味である。担い手の事実を含めず、data の値は構成子の表
-`cons` の欄の型で、リストの値は要素の型で読む。これも型付けと定義の表の健全性にはつないでいない。
+`cons` の欄の型で、リストの値は要素の型で読む。data の形は、値の意味（`ValueShapeMeaning.con`）と構成子の型付けと
+同じく、構成子の欄の型が値の変数について閉じていること（`Ty.WF 0 cd.ntys 0`）を持つ。これも型付けと定義の表の健全性にはつないでいない。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -143,10 +145,10 @@ inductive Ty.LeQR (r : Reading) (P : Program) (L : LogicDefs) :
       Ty.LeQR r P L A Γ Φ (.scoped o k inner) (.scoped o k outer)
   | scoped_forget {A Γ Φ o k ix} : Ty.LeQR r P L A Γ Φ (.scoped o k ix) (.opaque o ix)
   | introduce {A Γ Φ a p} : p.Sorted Γ (some a) →
-      Entails L (A.shiftV 1 0) (Ctx.sortTable (some a :: Γ)) (assumptionsWith r Γ Φ a) p →
+      Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (assumptionsWith r Γ Φ a) p →
       Ty.LeQR r P L A Γ Φ a (.refined a p)
   | refine {A Γ Φ a b p q} : Ty.LeQR r P L A Γ Φ a b → p.Sorted Γ (some a) → q.Sorted Γ (some b) →
-      Entails L (A.shiftV 1 0) (Ctx.sortTable (some a :: Γ)) (p :: assumptionsWith r Γ Φ a) q →
+      Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (p :: assumptionsWith r Γ Φ a) q →
       Ty.LeQR r P L A Γ Φ (.refined a p) (.refined b q)
   | param {A Γ Φ n c a b e} : Ty.LeQR r P L (A.shiftV 1 0) (Γ.extend c) (Φ.map Pred.lift) a b →
       Ty.LeQR r P L A Γ Φ (.dependentFn (.param n c (.done a e))) (.dependentFn (.param n c (.done b e)))
@@ -194,11 +196,11 @@ theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) (h
   | scoped_forget => exact .scoped_forget
   | introduce hs he =>
     subst hA
-    rw [assumptionsWith_runtime] at he
+    rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
     exact .introduce hs he
   | refine _ hp hq he ih =>
     subst hA
-    rw [assumptionsWith_runtime] at he
+    rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
     exact .refine (ih rfl) hp hq he
   | param _ ih =>
     subst hA
@@ -228,6 +230,7 @@ mutual
     | unobserved {a o} : a.sort? = none → MathShape cons ι η a o
     | sorted {a ob s} : a.sort? = some s → s ≠ .data → s ≠ .list → ob.sort = s → MathShape cons ι η a (some ob)
     | data {d ts c fs cd} : cons c = some cd → cd.data = d → cd.ntys = ts.length →
+        (∀ a ∈ cd.args, a.WF 0 cd.ntys 0) →
         MathMeanings cons ι η (cd.args.map (Ty.subst ts [])) fs →
         MathShape cons ι η (.data d ts) (some (.dataValue c fs))
     | list {a xs} : MathMeaningEach cons ι η a xs → MathShape cons ι η (.list a) (some (.listValue xs))
