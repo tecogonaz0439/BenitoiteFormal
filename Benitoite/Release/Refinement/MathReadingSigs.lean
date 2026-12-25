@@ -26,6 +26,9 @@ import Benitoite.Release.Refinement.TermTypeSubstModel
 - 署名に型引数を当ててから型を代入する形（`Ty.substWithSigs`）と、篩の述語が署名の型変数を持たない型の具体の族
   （`Ty.AllPredsNoTVar`。構成子の表の条件 `ConsFieldsNoTVar` のもとで `SigsClosedFamily` になる。
   `Ty.allPredsNoTVar_family`）。
+- 入れ子の呼出しの結果を、署名に型引数を当てた結果の型の外の記号の意味へ移す（`ScopeHoldsAt.nested_substWithSigs`）。
+  代入した結果の型が篩の型 `refined b q` に落ちる場合の形で、内の割当は割当を持たない記号の意味から型引数を当てて
+  作る（`SymbolModel.withTypeArgs_nil_substTypeAt`）。
 
 どれも型付けの規則・論理の導出・主な定理にはつないでいない。
 -/
@@ -683,6 +686,165 @@ theorem retTy_substWithSigs_allPredsNoTVar : Ty.AllPredsNoTVar (retTy.substWithS
   simp only [Ty.norm, Ty.refineNorm, Ty.core, Ty.refinementPredicates, Pred.conjuncts, List.nil_append,
     Ty.packRefinements, Pred.ofConjuncts, Ty.PredsNoTVar, Pred.AllSigs, Term.AllSigs, Term.AllSigsSlots]
   exact ⟨trivial, trivial, closedSig_noTVar, trivial⟩
+
+end TVarExample
+
+
+/-! ## 入れ子の呼出しの結果を、署名に型引数を当てた結果の型の意味へ移す -/
+
+/-- 述語の署名の写しは、連言の分け方を変えない。 -/
+theorem Pred.conjuncts_mapSigs (F : SymbolSig → SymbolSig) :
+    (p : Pred) → (p.mapSigs F).conjuncts = p.conjuncts.map (Pred.mapSigs F)
+  | .and p q => by
+    simp only [Pred.mapSigs, Pred.conjuncts, List.map_append, Pred.conjuncts_mapSigs F p, Pred.conjuncts_mapSigs F q]
+  | .truth => rfl
+  | .falsity | .eq _ _ | .le _ _ | .lt _ _ | .compare _ _ _ _ | .floatClass _ _ _ | .decimalRepresented _
+  | .charactersIn _ _ _ | .member _ _ _ | .constructorIs _ _ | .obsEq _ _ _ | .or _ _ | .not _ => rfl
+
+/-- 型変数の割当を持たない記号の意味で読むと、篩を消した型の sort の位置は型の sort である。 -/
+theorem Ty.erase_resolve_of_none {ι : SymbolModel} (hι : ∀ i, ι.tvarSort i = none) (a : Ty) :
+    (Ty.erase a).reflectSlot.resolve ι = a.sort? := by
+  match a with
+  | .refined b _ =>
+    rw [Ty.erase]
+    simpa only [Ty.sort?] using Ty.erase_resolve_of_none hι b
+  | .base b => cases b <;> simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.resolve, Ty.sort?]
+  | .tvar i => simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.resolve, Ty.sort?, hι]
+  | .data _ _ | .list _ | .map _ _ | .set _ | .bytes | .scoped _ _ _ =>
+    simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.resolve, Ty.sort?]
+  | .opaque _ _ | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .dict _ _ | .tapp _ _ | .ctor _
+  | .dependentFn _ | .external _ _ | .pathBases | .scopePattern _ =>
+    simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.resolve, Ty.sort?]
+
+theorem SortSlot.shiftTypes_zero_zero (s : SortSlot) : s.shiftTypes 0 0 = s := by
+  cases s <;> simp [SortSlot.shiftTypes, SortSlot.mapTVar]
+
+/-- 型引数の sort の列の割当（`ScopeHoldsAt.nested` の内の割当）は、割当を持たない記号の意味から、型引数を消して
+当てた代入で作った割当である。 -/
+theorem SymbolModel.withTypeArgs_nil_substTypeAt (ι : SymbolModel) (ts : List Ty) :
+    (ι.withTypeArgs []).substTypeAt 0 (ts.map Ty.erase) = ι.withTypeArgs (Ty.typeArgSorts ts) := by
+  have hnone : ∀ i, (ι.withTypeArgs []).tvarSort i = none := fun i => by simp [SymbolModel.withTypeArgs]
+  simp only [SymbolModel.substTypeAt, SymbolModel.withTypeArgs, SymbolModel.mk.injEq, true_and]
+  funext i
+  unfold ErasedTy.typeEnvAt
+  simp only [Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero, List.length_map]
+  split
+  · rename_i hlt
+    rw [ErasedTy.reflectSlot_shiftTypes, SortSlot.shiftTypes_zero_zero, List.getElem?_map,
+      List.getElem?_eq_getElem hlt, Option.map_some, Option.getD_some]
+    have h := Ty.erase_resolve_of_none hnone ts[i]
+    simp only [SymbolModel.withTypeArgs] at h
+    rw [h, Ty.typeArgSorts, List.getElem?_map, List.getElem?_eq_getElem hlt]
+    rfl
+  · rename_i hge
+    simp only [ErasedTy.reflectSlot, SortSlot.resolve, List.getElem?_nil, Option.join_none]
+    rw [Ty.typeArgSorts, List.getElem?_map, List.getElem?_eq_none (Nat.le_of_not_lt hge)]
+    rfl
+
+/-- 篩の型 `refined b q` の意味を、述語の署名に型引数を当てた型の意味へ移す。核の型 `b` が族に入り、`q` の各連言の
+型変数の位置の引数が当てる型の見方でそろっていれば（自己を置いた環境で読む）、代入から作った割当で読む元の型の意味は、
+外の記号の意味で読む当てた型の意味である。 -/
+theorem MathMeaning.refined_substSigs {cons} {G : Ty → Prop} (hG : SigsClosedFamily cons G) {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : Nat} {es : List ErasedTy} {b : Ty} {q : Pred} {o : Option Observation}
+    (hb : G b) (hq : ∀ p ∈ q.conjuncts, p.TVarArgsAligned c es (ι.substTypeAt c es) (η.withSelf o))
+    (h : MathMeaning cons (ι.substTypeAt c es) η (.refined b q) o) :
+    MathMeaning cons ι η (.refined b (q.substTypeAt c es)) o := by
+  have hap : (ι.substTypeAt c es).apply = ι.apply := rfl
+  cases h with
+  | mk hs hp =>
+    refine .mk ?_ ?_
+    · have hcore : G b.norm.core := hG.core b hb
+      simp only [Ty.core_norm, Ty.core] at hs hcore ⊢
+      exact MathShape.tvarIrrel hG hap hcore hs
+    · intro p hp'
+      simp only [Ty.predicates_norm, Ty.refinementPredicates, List.mem_append] at hp' hp
+      rcases hp' with hp' | hp'
+      · rw [← Pred.interpret_tvarIrrel hap (hG.preds b hb p (by rw [Ty.predicates_norm]; exact hp'))]
+        exact hp p (.inl hp')
+      · simp only [Pred.substTypeAt, Pred.conjuncts_mapSigs, List.mem_map] at hp'
+        obtain ⟨r, hr, rfl⟩ := hp'
+        show (r.substTypeAt c es).interpret ι (η.withSelf o) = true
+        rw [Pred.interpret_substTypeAt_aligned ι _ r (hq r hr)]
+        exact hp r (.inr hr)
+
+/-- 入れ子の呼出しの結果を、署名に型引数を当てた結果の型（`Ty.substWithSigs`）の外の記号の意味へ移す。代入した結果の
+型が篩の型 `refined b q` で、当てた結果の型がその述語に型引数を当てた型 `refined b (q.substTypeAt 0 (ts.map Ty.erase))`
+になる場合の形である。核の型 `b` と当てた結果の型が族に入り、`q` の各連言の型変数の位置の引数がそろっていれば、内の割当
+（型引数の sort の列）で読む `ScopeHoldsAt.nested` の結論は、外の `ι` で読む当てた結果の型の意味になる。 -/
+theorem ScopeHoldsAt.nested_substWithSigs {cons L ι η A g d ts os} {G : Ty → Prop} (hG : SigsClosedFamily cons G)
+    (hA : ScopeHoldsAt cons L ι η A) (hg : g ∈ A.allowed)
+    (hd : L.lookup g = some d) (hl : ts.length = d.tparams) (hw : ∀ t ∈ ts, t.WF 0 0 0)
+    (ho : ∀ t ∈ ts, t.Ordinary) {b : Ty} {q : Pred}
+    (hret : d.ret.subst ts [] = .refined b q)
+    (hret' : d.ret.substWithSigs ts = .refined b (q.substTypeAt 0 (ts.map Ty.erase)))
+    (hb : G b) (hGr : G (d.ret.substWithSigs ts))
+    (hq : ∀ p ∈ q.conjuncts, p.TVarArgsAligned 0 (ts.map Ty.erase) (ι.withTypeArgs (Ty.typeArgSorts ts))
+      ((ObservationEnvModel.ofArgs os).withSelf (ι.apply (.defined g) (Ty.typeArgSorts ts) os)))
+    (ha : MathArgs cons (ι.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os)
+    (hr : ∀ p ∈ d.argumentRefinements,
+      p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning cons ι (ObservationEnvModel.ofArgs os) (d.ret.substWithSigs ts)
+      (ι.apply (.defined g) (Ty.typeArgSorts ts) os) := by
+  have h := ScopeHoldsAt.nested hA hg hd hl hw ho ha hr
+  rw [hret, ← SymbolModel.withTypeArgs_nil_substTypeAt] at h
+  rw [← SymbolModel.withTypeArgs_nil_substTypeAt] at hq
+  have h2 := MathMeaning.refined_substSigs hG hb hq h
+  rw [← hret'] at h2
+  have hap : (ι.withTypeArgs []).apply = ι.apply := rfl
+  exact MathMeaning.tvarIrrel hG hap hGr h2
+
+namespace TVarExample
+
+/-- `retTy` の篩の述語に型引数 `Integer` を当てたもの。 -/
+theorem retPred_substTypeAt :
+    (Pred.eq (.var 0) (.app (.defined "g") polySig [])).substTypeAt 0 [Ty.erase (.base .integer)] =
+      .eq (.var 0) (.app (.defined "g") closedSig []) := by
+  simp [closedSig, Pred.substTypeAt, Pred.mapSigs, Term.mapSigs, Term.mapSigsSlots]
+
+/-- 具体の例: 結果の型が `retTy`（`Integer{v | v = g[T]()}`）で引数の無い多相の関数 `g` を、型引数 `Integer` で
+呼んだ結果は、範囲が成り立つなら、外のどの記号の意味でも、署名ごと具体化した型 `Integer{v | v = g[Integer]()}` の
+意味を持つ。 -/
+theorem nested_retTy {L : LogicDefs} {ι : SymbolModel} {η : ObservationEnvModel} {A : ResultScope} {d : LogicDef}
+    (hA : ScopeHoldsAt (fun _ => none) L ι η A) (hg : "g" ∈ A.allowed) (hd : L.lookup "g" = some d)
+    (htp : d.tparams = 1) (hps : d.params = []) (hrs : d.argumentRefinements = []) (hret : d.ret = retTy) :
+    MathMeaning (fun _ => none) ι (ObservationEnvModel.ofArgs []) (retTy.substWithSigs [.base .integer])
+      (ι.apply (.defined "g") (Ty.typeArgSorts [.base .integer]) []) := by
+  have hG := Ty.allPredsNoTVar_family ConsFieldsNoTVar.noCons
+  have h := ScopeHoldsAt.nested_substWithSigs (ts := [.base .integer]) (os := []) hG hA hg hd (by simp [htp])
+    (by intro t ht; simp only [List.mem_singleton] at ht; subst ht; trivial)
+    (by intro t ht; simp only [List.mem_singleton] at ht; subst ht; simp [Ty.Ordinary, Ty.core])
+    (b := .base .integer) (q := .eq (.var 0) (.app (.defined "g") polySig []))
+    (by rw [hret]; exact retTy_subst)
+    (by rw [hret, retTy_substWithSigs, List.map_singleton, retPred_substTypeAt])
+    (by unfold Ty.AllPredsNoTVar; simp [Ty.norm, Ty.PredsNoTVar])
+    (by rw [hret]; exact retTy_substWithSigs_allPredsNoTVar)
+    (by
+      intro p hp
+      simp only [Pred.conjuncts, List.mem_singleton] at hp
+      subst hp
+      simp only [Pred.TVarArgsAligned, Term.TVarArgsAligned, Term.TVarArgsAlignedSlots]
+      refine ⟨trivial, fun k i x hk _ => ?_, trivial⟩
+      simp [polySig] at hk)
+    (by rw [hps]; exact ⟨rfl, fun i a o ha _ => by simp at ha⟩)
+    (by rw [hrs]; intro p hp; cases hp)
+  rwa [hret] at h
+
+end TVarExample
+
+namespace TVarExample
+
+/-- 欄に `retTy` を持つ構成子 `Wrap` の表。 -/
+def retCons : ConName → Option ConDecl := fun c => if c = "Wrap" then some ⟨"W", 0, [retTy]⟩ else none
+
+/-- 欄の篩に署名の型変数を残す構成子の表は、`ConsFieldsNoTVar` を満たさない（型引数 `Integer` で代入した欄の型が
+`retTy` のまま残る）。 -/
+theorem retCons_not_consFieldsNoTVar : ¬ ConsFieldsNoTVar retCons := by
+  intro h
+  have h1 := h "W" [.base .integer] "Wrap" ⟨"W", 0, [retTy]⟩
+    (by unfold Ty.AllPredsNoTVar; simp [Ty.norm, Ty.normTys, Ty.PredsNoTVar, Ty.PredsNoTVarList])
+    (by simp [retCons]) rfl retTy (by simp)
+  rw [retTy_subst] at h1
+  exact retTy_not_allPredsNoTVar h1
 
 end TVarExample
 

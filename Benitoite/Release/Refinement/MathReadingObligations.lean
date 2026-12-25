@@ -750,4 +750,25 @@ theorem mathObligations_sound_valid {ι s V} {P : Program} (hP : P.VarianceValid
       (∀ ob ∈ obs, ObligationHolds P.cons ι η ob) → ∀ o, MathMeaning P.cons ι η a o → MathMeaning P.cons ι η b o :=
   mathObligations_sound (DataTransport.of_valid rfl hP) hV
 
+
+/-! ## 義務の証明書から義務の成り立ちへ -/
+
+/-- 義務の証明書から義務の成り立ちへ（`mathObligations_sound` が前提に置く `ObligationHolds` を、論理の証明書から
+得る向き）。証明書は `Ty.LeQR` の `introduce` の規則と同じ形（自己に型 `a` の変数を足した文脈、一つずらした範囲、
+数学の読みの仮定 `assumptionsWith .math Γ Φ a`）である。文脈の数学の意味・前提の述語・範囲の成り立ちの下で、
+義務 `(a, q)` は成り立つ。 -/
+theorem Entails.obligationHolds {cons : ConName → Option ConDecl} {L : LogicDefs} {A : ResultScope} {Γ : Ctx}
+    {Φ : List Pred} {a : Ty} {q : Pred} (hL : L.WellFounded)
+    (h : Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (assumptionsWith .math Γ Φ a) q)
+    {ι : SymbolModel} (hι : ι.Standard L) {η : ObservationEnvModel} (hΓ : ObservationEnvModel.MathCtx cons ι η Γ)
+    (hA : ScopeHoldsAt cons L ι η A) (hΦ : ∀ p ∈ Φ, p.interpret ι η = true) :
+    ObligationHolds cons ι η (a, q) := by
+  intro o ho
+  have hF : ∀ p ∈ Γ.factsWith .math ++ Φ, p.interpret ι η = true := fun p hp => by
+    rcases List.mem_append.mp hp with hp | hp
+    · exact ObservationEnvModel.MathCtx.facts hΓ p hp
+    · exact hΦ p hp
+  exact h.sound_scopeAt hL ι hι (η.withSelf o) (ObservationEnvModel.MathCtx.wellSorted (hΓ.extend ho))
+    (hA.shift o) (ho.openAssumptions hF)
+
 end Benitoite.Release.Refinement

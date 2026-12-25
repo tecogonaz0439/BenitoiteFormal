@@ -223,8 +223,42 @@ def ObservationEnvModel.ofArgs (os : List (Option Observation)) : ObservationEnv
 def SymbolModel.withTypeArgs (ι : SymbolModel) (τs : List (Option «Sort»)) : SymbolModel :=
   { ι with tvarSort := fun i => (τs[i]?).join }
 
-/-- 行の measure の値。`metric` は引数の環境での項の値、`listLength` は宣言の位置の引数のリストの長さである。
-`dataSize` は観測の大きさの関数をまだ持たないので値を持たない（その行の帰納の仮定は空になる）。 -/
+mutual
+  /-- data の値の大きさ。構成子の値は 1 と値を持つ欄の大きさの和で、ほかの観測は 0 である。 -/
+  def Observation.dataSize : Observation → Nat
+    | .dataValue _ xs => 1 + Observation.dataSizeSlots xs
+    | _ => 0
+  /-- 欄の列の大きさの和（値の無い欄は 0）。 -/
+  def Observation.dataSizeSlots : List (Option Observation) → Nat
+    | [] => 0
+    | none :: xs => Observation.dataSizeSlots xs
+    | some o :: xs => o.dataSize + Observation.dataSizeSlots xs
+end
+
+/-- 欄の値の大きさは、欄の列の大きさの和を超えない。 -/
+theorem Observation.dataSize_le_slots : (xs : List (Option Observation)) → ∀ (j : Nat) (o : Observation),
+    xs[j]? = some (some o) →
+    o.dataSize ≤ Observation.dataSizeSlots xs
+  | [], j, o, h => by simp at h
+  | x :: xs, 0, o, h => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+    subst h
+    simp only [Observation.dataSizeSlots]
+    omega
+  | x :: xs, j + 1, o, h => by
+    simp only [List.getElem?_cons_succ] at h
+    have := Observation.dataSize_le_slots xs j o h
+    cases x <;> simp only [Observation.dataSizeSlots] <;> omega
+
+/-- 構成子の値の欄の大きさは、構成子の値の大きさより小さい。 -/
+theorem Observation.dataSize_field_lt {c : ConName} {xs : List (Option Observation)} {j : Nat} {o : Observation}
+    (h : xs[j]? = some (some o)) : o.dataSize < (Observation.dataValue c xs).dataSize := by
+  have := Observation.dataSize_le_slots xs j o h
+  simp only [Observation.dataSize]
+  omega
+
+/-- 行の measure の値。`metric` は引数の環境での項の値、`listLength` は宣言の位置の引数のリストの長さ、`dataSize` は
+宣言の位置の引数の data の値の大きさ（`Observation.dataSize`）である。位置の引数が求める形の観測でなければ値を持たない。 -/
 def LogicDef.measureAt (d : LogicDef) (ι : SymbolModel) (os : List (Option Observation)) : Option Int :=
   match d.measure with
   | .metric e =>
@@ -235,7 +269,24 @@ def LogicDef.measureAt (d : LogicDef) (ι : SymbolModel) (os : List (Option Obse
     match (os[i]?).join with
     | some (.listValue xs) => some xs.length
     | _ => none
-  | .dataSize _ => none
+  | .dataSize i =>
+    match (os[i]?).join with
+    | some (.dataValue c xs) => some ((Observation.dataValue c xs).dataSize : Int)
+    | _ => none
+
+/-- `dataSize` の行の measure の値は、位置の引数の data の値の大きさである。 -/
+theorem LogicDef.measureAt_dataSize {d : LogicDef} {i : Nat} (hm : d.measure = .dataSize i) (ι : SymbolModel)
+    {os : List (Option Observation)} {c : ConName} {xs : List (Option Observation)}
+    (ho : (os[i]?).join = some (.dataValue c xs)) :
+    d.measureAt ι os = some ((Observation.dataValue c xs).dataSize : Int) := by
+  unfold LogicDef.measureAt
+  rw [hm]
+  dsimp only
+  simp only [ho]
+
+/-- 例: 欄に構成子の値を持つ値 `Node(Leaf, Leaf)` の大きさは 3 で、欄 `Leaf` の大きさ 1 より大きい。 -/
+example : (Observation.dataValue "Node" [some (.dataValue "Leaf" []), some (.dataValue "Leaf" [])]).dataSize = 3 := by
+  decide
 
 /-- 型の代入は sort を変えない（sort を持つ型の代入の像は同じ sort を持つ）。 -/
 theorem Ty.sort?_subst_of {a : Ty} {s : «Sort»} (h : a.sort? = some s) (ts : List Ty) :
