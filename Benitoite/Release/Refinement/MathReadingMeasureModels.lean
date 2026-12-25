@@ -16,7 +16,8 @@ import Benitoite.Release.Refinement.MathReadingTermLeaves
 
 呼ぶ側の measure の項の値が呼ぶ側の行の measure の値であること（`hmn`）は、`.metric e` の行では項 `e` の解釈から、
 `listLength` の行では長さの項の解釈から出る（`LogicDef.measureAt_metric_of_interpret`・`measureAt_listLength_term`）。
-`dataSize` の行には、項の言語に対応する項が無い。
+`dataSize` の行では、論理の組込み `LogicBuiltin.dataSize` の適用の項の解釈から出る（`LogicDef.measureAt_dataSize_term`。
+位置の引数が data の値なら引数が data の署名、リストの値ならリストの署名を使う）。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -97,6 +98,51 @@ theorem LogicDef.measureAt_listLength_term {d : LogicDef} {i : Nat} (hm : d.meas
     dsimp only
     simp only [ho]
     rfl
+
+/-- 値の大きさの記号の適用の項（引数の sort の署名 `dataSizeSig o.sort`）は、引数の項の値が data かリストの値 `o` なら、
+どの記号の意味と環境でも `o` の大きさを値に持つ。 -/
+theorem Term.interpret_dataSizeApp {ι : SymbolModel} {η : ObservationEnvModel} {t : Term} {o : Observation}
+    (ht : t.interpret ι η = some o) (hs : o.sort = .data ∨ o.sort = .list) :
+    (Term.app (.builtin .dataSize) (dataSizeSig o.sort) [some t]).interpret ι η = some (.integer (o.dataSize : Int)) := by
+  cases o with
+  | dataValue c xs =>
+    simp [Term.interpret, symArgs, dataSizeSig, SortSlot.viewSort, SortSlot.resolve, SymbolModel.applyRef,
+      LogicBuiltin.evalDataSize, Observation.alignTo, Observation.sort, ht]
+  | listValue xs =>
+    simp [Term.interpret, symArgs, dataSizeSig, SortSlot.viewSort, SortSlot.resolve, SymbolModel.applyRef,
+      LogicBuiltin.evalDataSize, Observation.alignTo, Observation.sort, ht]
+  | _ => simp [Observation.sort] at hs
+
+/-- `dataSize` の行では、位置の引数が data かリストの値なら、その値の大きさの記号の適用の項（引数の sort の署名
+`dataSizeSig o.sort`）の値と行の measure の値が同じである。 -/
+theorem LogicDef.measureAt_dataSize_term {d : LogicDef} {i : Nat} (hm : d.measure = .dataSize i)
+    {ι : SymbolModel} {os : List (Option Observation)} {o : Observation}
+    (ho : (os[i]?).join = some o) (hs : o.sort = .data ∨ o.sort = .list)
+    {t : Term} (ht : t.interpret ι (ObservationEnvModel.ofArgs os) = (os[i]?).join) :
+    (Term.app (.builtin .dataSize) (dataSizeSig o.sort) [some t]).interpret ι (ObservationEnvModel.ofArgs os) =
+        some (.integer (o.dataSize : Int)) ∧
+      d.measureAt ι os = some (o.dataSize : Int) := by
+  rw [ho] at ht
+  exact ⟨Term.interpret_dataSizeApp ht hs, LogicDef.measureAt_dataSize_of_sort hm ι ho hs⟩
+
+/-- `dataSize` の行で、呼ぶ側の範囲の measure の項が位置の引数の値の大きさの記号の適用であり、その引数の項を呼ぶ側の
+引数の環境で読んだ値が位置の引数の値なら、`ScopeHoldsAt.nested_rec_of_decreasesBetween` の `hmn` が成り立つ
+（`.metric`・`listLength` の行と同じ形）。 -/
+theorem LogicDef.measureAt_dataSize_of_interpret {d : LogicDef} {i : Nat} (hm : d.measure = .dataSize i)
+    {ι : SymbolModel} {os : List (Option Observation)} {o : Observation}
+    (ho : (os[i]?).join = some o) (hs : o.sort = .data ∨ o.sort = .list)
+    {t : Term} (ht : t.interpret ι (ObservationEnvModel.ofArgs os) = (os[i]?).join) {n : Int}
+    (hn : (Term.app (.builtin .dataSize) (dataSizeSig o.sort) [some t]).interpret ι (ObservationEnvModel.ofArgs os) =
+      some (.integer n)) :
+    d.measureAt ι os = some n := by
+  obtain ⟨h1, h2⟩ := LogicDef.measureAt_dataSize_term hm ho hs ht
+  rw [h1] at hn
+  simp only [Option.some.injEq, Observation.integer.injEq] at hn
+  rw [h2, hn]
+
+/-- 値の大きさの記号の二つの署名は、署名の検査に通る。 -/
+theorem dataSizeSig_sigOk : LogicBuiltin.dataSize.sigOk (dataSizeSig .data) = true ∧
+    LogicBuiltin.dataSize.sigOk (dataSizeSig .list) = true := by decide
 
 /-! ## `listLength` の measure の葉（リストのパターンの残り） -/
 
@@ -315,7 +361,7 @@ def env : ObservationEnvModel := ObservationEnvModel.ofArgs [some root]
 
 def csTerm : Term := .field kidsRef (.field leftRef (.var 0))
 
-/-- 二段目の欄の値は `[Leaf]` で、大きさは根より小さい（2 と 6）。 -/
+/-- 二段目の欄の値は `[Leaf]` で、大きさは根より小さい（2 と 5）。 -/
 theorem cs_value : csTerm.interpret SymbolModel.empty env = some (.listValue [some leaf]) := rfl
 
 theorem cs_smaller : (Observation.listValue [some leaf]).dataSize < root.dataSize := by decide

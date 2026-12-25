@@ -184,7 +184,12 @@ theorem LogicDef.measureDecreasesAt_dataSize {df dg : LogicDef} {i j : Nat} (hf 
     by omega, by omega⟩
 
 /-- 停止の義務の一つの呼出しの意味は、`ScopeHoldsAt` の `recursion` の欄の前提（measure の値が 0 以上で、呼ぶ側の
-measure の項の値より小さい）を与える。呼ぶ側の measure の項の値は、呼ぶ側の行の measure の値である。 -/
+measure の項の値より小さい）を与える。呼ぶ側の measure の項の値は、呼ぶ側の行の measure の値である。
+
+この形は呼ぶ側の measure を呼ばれる側の具体化の割当で読む（`hmn`）。呼ぶ側の measure が多相の呼出しを持つ `.metric`
+の行では、呼ぶ側の範囲の項の値（`hn`、呼ぶ側の記号の意味で読む）と `hmn` の値が食い違い、`hmn` を満たせないことがある。
+その行では、二つの記号の意味で読む `ScopeHoldsAt.nested_rec_of_decreasesBetween`（`MathReadingMeasureModels.lean`）を
+使う。 -/
 theorem ScopeHoldsAt.nested_rec_of_decreases {cons L ι η A fs m g} {df d : LogicDef} {ts os os' n}
     (hA : ScopeHoldsAt cons L ι η A) (hr : A.recursion = some (fs, m)) (hg : g ∈ fs) (hd : L.lookup g = some d)
     (hdec : df.MeasureDecreasesAt d (ι.withTypeArgs (Ty.typeArgSorts ts)) os os')
