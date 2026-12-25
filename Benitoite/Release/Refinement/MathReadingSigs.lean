@@ -13,7 +13,9 @@ import Benitoite.Release.Refinement.TermTypeSubstModel
 
 - 型の中の全ての篩の述語を写す `Ty.mapPreds` と、述語の署名に型引数を当てる `Ty.substSigs`（`Pred.substTypeAt`）。
   型引数の sort の位置の見方を変えない代入なら、当てた述語を読むことは、元の述語を代入から作った割当で読むことと
-  同じである（`Pred.interpret_substTypeAt_of`。割当の切替は `SortSlot.resolve_substTypeAt`）。
+  同じである（`Pred.interpret_substTypeAt_of`。割当の切替は `SortSlot.resolve_substTypeAt`）。見方を変える型引数
+  （`Integer`・`String`・リスト・data）でも、型変数の位置の引数の値がその見方でそろっていれば同じである
+  （`Ty.substSigs_refined_interpret_aligned`。位置の条件は型の意味から出る。`SlotAligned.of_mathMeaning`）。
 - 署名の結果の位置と型引数の位置に型変数を持たない項と述語（`Term.AllSigs SymbolSig.NoTVar`）の解釈は、適用の関数が
   同じなら型変数の割当に依らない（`Term.interpret_tvarIrrel`・`Pred.interpret_tvarIrrel`）。割当で署名の型変数を閉じる
   写し（`SymbolSig.closeWith`）が `SigMapAgrees` を満たすことから、`Term.interpret_mapSigs` の相互の再帰を使って示す。
@@ -109,6 +111,134 @@ theorem Ty.substSigs_refined_interpret (ι : SymbolModel) (η : ObservationEnvMo
     ((Ty.refined a p).substSigs c ts = .refined (a.substSigs c ts) (p.substTypeAt c ts)) ∧
       (p.substTypeAt c ts).interpret ι η = p.interpret (ι.substTypeAt c ts) η :=
   ⟨Ty.substSigs_refined c ts a p, Pred.interpret_substTypeAt_of ι η hts p⟩
+
+/-- 見方を変える型引数でも、篩の述語の型変数の位置の引数が代入で入る型の見方でそろっていれば、当てた篩の述語を
+読むことは、元の述語を代入から作った割当で読むことと同じである（`Ty.substSigs_refined_interpret` の前提
+`viewSort = none` を外した版）。 -/
+theorem Ty.substSigs_refined_interpret_aligned (ι : SymbolModel) (η : ObservationEnvModel) {c : Nat}
+    {ts : List ErasedTy} (a : Ty) (p : Pred) (hp : p.TVarArgsAligned c ts (ι.substTypeAt c ts) η) :
+    ((Ty.refined a p).substSigs c ts = .refined (a.substSigs c ts) (p.substTypeAt c ts)) ∧
+      (p.substTypeAt c ts).interpret ι η = p.interpret (ι.substTypeAt c ts) η :=
+  ⟨Ty.substSigs_refined c ts a p, Pred.interpret_substTypeAt_aligned ι η p hp⟩
+
+/-- 篩を消した型の見方は、観測をそのまま渡す（`none`）か、型の sort である。 -/
+theorem Ty.erase_viewSort (a : Ty) :
+    (Ty.erase a).reflectSlot.viewSort = none ∨ (Ty.erase a).reflectSlot.viewSort = a.sort? := by
+  match a with
+  | .refined b _ =>
+    rw [Ty.erase]
+    simpa only [Ty.sort?] using Ty.erase_viewSort b
+  | .base b => cases b <;> simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.viewSort, Ty.sort?]
+  | .data _ _ | .list _ | .map _ _ | .set _ | .tvar _ | .bytes | .scoped _ _ _ =>
+    simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.viewSort, Ty.sort?]
+  | .opaque _ _ | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .dict _ _ | .tapp _ _ | .ctor _
+  | .dependentFn _ | .external _ _ | .pathBases | .scopePattern _ =>
+    left; simp [Ty.erase, ErasedTy.reflectSlot, SortSlot.viewSort]
+
+/-- 型の意味を持つ値の項は、その型を消した型の見方でそろっている（`MathMeaning.alignTo_sort`）。 -/
+theorem SlotAligned.of_mathMeaning {cons : ConName → Option ConDecl} {ι ι' : SymbolModel}
+    {η η' : ObservationEnvModel} {a : Ty} {t : Term} (h : MathMeaning cons ι' η' a (t.interpret ι η)) :
+    SlotAligned ι η (Ty.erase a).reflectSlot.viewSort (some t) := by
+  rcases Ty.erase_viewSort a with hv | hv
+  · rw [hv]; exact SlotAligned.of_none _
+  · rw [hv]; exact h.alignTo_sort
+
+/-- 型引数の列 `as` を番号 0 から消して当てるとき、型変数 `i` の位置の値の項が `i` 番目の型引数の意味を持てば、
+その位置はそろっている。 -/
+theorem SlotAligned.typeArg_of_mathMeaning {cons : ConName → Option ConDecl} {ι ι' : SymbolModel}
+    {η η' : ObservationEnvModel} {as : List Ty} {i : Nat} {a : Ty} {t : Term} (hi : as[i]? = some a)
+    (h : MathMeaning cons ι' η' a (t.interpret ι η)) :
+    SlotAligned ι η (ErasedTy.typeEnvAt 0 (as.map Ty.erase) i).reflectSlot.viewSort (some t) := by
+  rw [ErasedTy.typeEnvAt_zero_viewSort, List.getElem?_map, hi, Option.map_some, Option.bind_some]
+  exact SlotAligned.of_mathMeaning h
+
+namespace AlignedExample
+
+/-- 引数と型引数の位置が型変数 0 で、結果が整数の署名（`g[T](x: T) -> Integer` の適用）。 -/
+def argSig : SymbolSig :=
+  { arguments := [.tvar 0], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }
+
+/-- 自己が適用 `g[T](x)` に等しい篩（`x` は番号 1 の値の変数）。 -/
+def pred : Pred := .eq (.var 0) (.app (.defined "g") argSig [some (.var 1)])
+
+/-- 自己が 1 で、番号 1 の変数が `o` の環境。 -/
+def env (o : Observation) : ObservationEnvModel := fun i => if i = 0 then some (.integer 1) else if i = 1 then some o else none
+
+/-- 型変数の位置の引数（番号 1 の変数の値 `o`）が型引数 `e` の見方でそろっていれば、代入した述語の読みは、元の述語を
+代入から作った割当で読むことと同じである。 -/
+theorem interpret_of_aligned (e : ErasedTy) (o : Observation)
+    (h : Observation.alignTo e.reflectSlot.viewSort (some o) = some o) (ι : SymbolModel) :
+    (pred.substTypeAt 0 [e]).interpret ι (env o) = pred.interpret (ι.substTypeAt 0 [e]) (env o) := by
+  apply Pred.interpret_substTypeAt_aligned
+  simp only [pred, Pred.TVarArgsAligned, Term.TVarArgsAligned, Term.TVarArgsAlignedSlots]
+  refine ⟨trivial, fun k i x hk hx => ?_, trivial, trivial⟩
+  cases k with
+  | zero =>
+    simp only [argSig, List.getElem?_cons_zero, Option.some.injEq, SortSlot.tvar.injEq] at hk
+    subst hk
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hx
+    subst hx
+    rw [ErasedTy.typeEnvAt_zero_viewSort]
+    simpa [SlotAligned, Term.interpret, env] using h
+  | succ k => simp [argSig] at hk
+
+/-- `Integer` での具体化（見方は整数）。 -/
+theorem integer_inst (ι : SymbolModel) :
+    (pred.substTypeAt 0 [.sort .integer]).interpret ι (env (.integer 3)) =
+      pred.interpret (ι.substTypeAt 0 [.sort .integer]) (env (.integer 3)) :=
+  interpret_of_aligned _ _ (by simp [Observation.alignTo, ErasedTy.reflectSlot, SortSlot.viewSort, Observation.sort]) ι
+
+/-- `String` での具体化（見方は文字列）。 -/
+theorem string_inst (ι : SymbolModel) :
+    (pred.substTypeAt 0 [.sort .string]).interpret ι (env (.string "a")) =
+      pred.interpret (ι.substTypeAt 0 [.sort .string]) (env (.string "a")) :=
+  interpret_of_aligned _ _ (by simp [Observation.alignTo, ErasedTy.reflectSlot, SortSlot.viewSort, Observation.sort]) ι
+
+/-- `List[Integer]` での具体化（見方はリスト）。 -/
+theorem list_inst (ι : SymbolModel) :
+    (pred.substTypeAt 0 [.list (.sort .integer)]).interpret ι (env (.listValue [some (.integer 2)])) =
+      pred.interpret (ι.substTypeAt 0 [.list (.sort .integer)]) (env (.listValue [some (.integer 2)])) :=
+  interpret_of_aligned _ _ (by simp [Observation.alignTo, ErasedTy.reflectSlot, SortSlot.viewSort, Observation.sort]) ι
+
+/-- data `Box` での具体化（見方は data）。 -/
+theorem data_inst (ι : SymbolModel) :
+    (pred.substTypeAt 0 [.data "Box" .nil]).interpret ι (env (.dataValue "Box" [])) =
+      pred.interpret (ι.substTypeAt 0 [.data "Box" .nil]) (env (.dataValue "Box" [])) :=
+  interpret_of_aligned _ _ (by simp [Observation.alignTo, ErasedTy.reflectSlot, SortSlot.viewSort, Observation.sort]) ι
+
+/-- 型の意味から位置の条件を得る形: 番号 1 の変数の値が型引数 `Integer` の数学の意味を持てばそろっている。 -/
+theorem integer_inst_of_meaning {cons : ConName → Option ConDecl} (ι : SymbolModel) (o : Observation)
+    (hm : MathMeaning cons ι (env o) (.base .integer) (some o)) :
+    (pred.substTypeAt 0 [Ty.erase (.base .integer)]).interpret ι (env o) =
+      pred.interpret (ι.substTypeAt 0 [Ty.erase (.base .integer)]) (env o) := by
+  apply Pred.interpret_substTypeAt_aligned
+  simp only [pred, Pred.TVarArgsAligned, Term.TVarArgsAligned, Term.TVarArgsAlignedSlots]
+  refine ⟨trivial, fun k i x hk hx => ?_, trivial, trivial⟩
+  cases k with
+  | zero =>
+    simp only [argSig, List.getElem?_cons_zero, Option.some.injEq, SortSlot.tvar.injEq] at hk
+    subst hk
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hx
+    subst hx
+    have ht : (Term.var 1).interpret (ι.substTypeAt 0 [Ty.erase (.base .integer)]) (env o) = some o := by
+      simp [Term.interpret, env]
+    exact SlotAligned.typeArg_of_mathMeaning (as := [.base .integer]) rfl (ht ▸ hm)
+  | succ k => simp [argSig] at hk
+
+/-- 適用の値が整数の引数に 1 を足したもので、ほかの引数では 7 の記号の意味。 -/
+def succModel : SymbolModel :=
+  ⟨fun _ _ args => match args with
+    | [some (.integer n)] => some (.integer (n + 1))
+    | _ => some (.integer 7), fun _ => none⟩
+
+/-- 位置がそろわないとき（型引数 `Integer` の位置に真偽値）、代入した述語の読みと、元の述語を代入から作った割当で
+読むものは違う（代入した側は引数を整数の既定値 0 にそろえて 1 を得て、元の側は真偽値をそのまま渡して 7 を得る）。 -/
+theorem misaligned_differs :
+    (pred.substTypeAt 0 [.sort .integer]).interpret succModel (env (.boolean true)) = true ∧
+      pred.interpret (succModel.substTypeAt 0 [.sort .integer]) (env (.boolean true)) = false := by
+  decide
+
+end AlignedExample
 
 /-! ## 署名の型変数 -/
 
