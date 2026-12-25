@@ -1117,6 +1117,7 @@ import Benitoite.Release.Refinement.Surface.PredicateBranchEntryExamples
 import Benitoite.Release.Refinement.Surface.DependentValueMergeEntryExamples
 import Benitoite.Release.Refinement.Surface.FailurePreciseEntryExamples
 import Benitoite.Release.Refinement.Surface.ExpectedBranchEntryExamples
+import Benitoite.Release.Refinement.Surface.PlaceholderControlEntryExamples
 import Benitoite.Release.Refinement.LogicSymbol
 import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.LogicScope
