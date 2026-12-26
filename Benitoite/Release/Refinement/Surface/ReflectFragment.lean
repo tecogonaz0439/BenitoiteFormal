@@ -9,8 +9,8 @@ import Benitoite.Release.Refinement.Surface.PatternValuesCore
 
 `@reflect` の関数の宣言が、定義の表に入れられる形（本体に書ける断片）かを `Bool` で判定する。判定は表層の宣言だけを読み、型付けの結果（演算子の型、型の付いた呼出しの相手）を信用する。
 
-- 署名（`FunDecl.reflectSignatureOk`）: 潜在効果が空、型クラスの制約と辞書の引数が無い、引数と結果の型の sort が
-  `unobserved` でない。型変数の位置は `Ty.reflectSlot` で `tvar i` に読み、断らない。関数の型の引数（述語の
+- 署名（`FunDecl.reflectSignatureOk`）: 潜在効果が空、型クラスの制約と辞書の引数が無い、型パラメータが値の kind
+  である（型構成子の型パラメータ `F[_]` を持つ関数は断る）、引数と結果の型の sort が `unobserved` でない。型変数の位置は `Ty.reflectSlot` で `tvar i` に読み、断らない。関数の型の引数（述語の
   パラメータを含む）は sort が `unobserved` なので断る。
 - 本体（`Block.reflectOk`）: 引数と束縛の変数、リテラル、整数の加減と定数倍、定数での `div`・`mod`、比較、
   `and`・`or`・`not`、`if`・`else if`・`else` の無い `if`・`match`、構成子と欄の参照と record の更新、構成子の判定の
@@ -126,10 +126,12 @@ namespace Surface
 
 /-! ## 署名 -/
 
-/-- 署名の条件。潜在効果が空、型パラメータに制約が無い、辞書の引数が無い、引数と結果の sort が `unobserved` でない。 -/
+/-- 署名の条件。潜在効果が空、型パラメータに制約が無く値の kind である、辞書の引数が無い、引数と結果の sort が
+`unobserved` でない。型構成子の型パラメータ（`F[_]`）を断るのは、論理では `F[Integer]` が観測の無い型に潰れ、`F := List`
+を当てた呼出しの側の型引数の sort と食い違うからである。 -/
 def FunDecl.reflectSignatureOk (U : ReflectUniverse) (d : FunDecl) : Bool :=
   d.eff.reflectPure U && d.dictParams.isEmpty &&
-    d.tparams.all (fun p => !p.constraints.equality && !p.constraints.key) &&
+    d.tparams.all (fun p => !p.constraints.equality && !p.constraints.key && p.kind == .value) &&
     d.params.all (fun a => a.reflectSlot != .unobserved) && d.ret.reflectSlot != .unobserved
 
 /-! ## 本体 -/
@@ -667,6 +669,11 @@ example : pairDecl.allArgumentGuard = .and (.le (.integer 0) (.var 1)) (.lt (.va
 #guard !FunDecl.reflectSignatureOk U
   { sumToDecl with tparams := [⟨{ equality := true }, .value⟩], params := [.tvar 0] }
 #guard FunDecl.reflectSignatureOk U { sumToDecl with tparams := [TypeCtx.valueParam], params := [.tvar 0] }
+
+-- 型構成子の型パラメータ（`F[_]`）を持つ署名は、型パラメータを引数の型に使わなくても断る。
+#guard !FunDecl.reflectSignatureOk U { sumToDecl with tparams := [⟨{}, .constructor 1⟩] }
+#guard !FunDecl.reflectSignatureOk U
+  { sumToDecl with tparams := [TypeCtx.valueParam, ⟨{}, .constructor 1⟩], params := [.tvar 0] }
 
 -- data の `=` は断り、整数の `=` は受ける。
 #guard !Block.reflectOk R true
