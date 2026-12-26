@@ -1,7 +1,7 @@
 {
   "exchangeVersions": {
     "corpus": 20,
-    "types": 10,
+    "types": 11,
     "coverage": 8
   },
   "literals": [
