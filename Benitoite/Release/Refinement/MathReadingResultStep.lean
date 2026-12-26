@@ -9,14 +9,15 @@ import Benitoite.Release.Refinement.Surface.ReflectResolved
 代入した結果の型の数学の意味を満たすことの組である。ここでは前者を、次の三つから導く。
 
 - 停止の義務の意味（`LogicDefs.ObligationsDecrease`）: 各行の各停止の義務について、呼ぶ側の型引数が適格で引数が数学の
-  意味を満たし、評価の guard と義務の経路の条件が真で、前の成分の関数の結果の篩が成り立てば、義務の呼出しの署名で読む
-  義務の引数で、呼ばれる側の measure が 0 以上で呼ぶ側の measure より小さい。義務の文脈は、引数の篩のうち評価の guard
-  の部分・経路の条件・前の成分の結果の篩だけで、同じ成分の結果の篩を使わない（範囲 `⟨前の成分, none⟩`）。停止の義務の
+  意味を満たし、評価の guard と義務の経路の条件が真で、前の成分の関数の適用が停止して結果の篩が成り立てば、義務の呼出しの
+  署名で読む義務の引数で、呼ばれる側の measure が 0 以上で呼ぶ側の measure より小さい。義務の文脈は、引数の篩のうち評価の
+  guard の部分・経路の条件・前の成分の停止と結果の篩だけで、同じ成分の結果の篩を使わない（範囲 `⟨前の成分, none⟩`）。
+  前の成分の停止は、前の成分の関数を定義の式で展開する（`LogicDefs.standardModel_defining`）ために置く。停止の義務の
   証明書の健全性から満たすことは、まだ示していない。この形は内部の補題の前提であり、公理でも主な定理の前提でもない。
 - 読む位置の呼出しの対応: 節の列の短絡で読む位置の利用者の関数の適用ごとに、呼ばれる側は表にあり成分が前か同じで
   （構文の整形式 `Surface.LogicDefs.reflectWellFormedOk` から出る）、同じ成分なら、呼出しの引数の項と署名が同じで経路の
   条件がその位置で真の停止の義務が行にある（`LogicDefs.CallCovered`）。
-- 本体の意味（`LogicDefs.BodyMeaning`）: 順位の小さい適用の結果の篩を仮定して、読む位置の呼出しの引数が呼ばれる側の
+- 本体の意味（`LogicDefs.BodyMeaning`）: 順位の小さい適用の停止と結果の篩を仮定して、読む位置の呼出しの引数が呼ばれる側の
   前提（`LogicDefs.ArgsPre`）を満たし、節の値が結果の型の数学の意味を満たす。本体の数学の読みの導出とその健全性は形式化に
   まだ無いので、この形を前提に置く。
 
@@ -31,7 +32,8 @@ import Benitoite.Release.Refinement.Surface.ReflectResolved
 
 写しの guard の組み立て（`reflectAnd`・`reflectNot`・`reflectOrList`・`reflectBoolAtom`・`reflectCasesPred?`）が読む位置の
 呼出しの条件を保つことも示す。最後に、停止の義務を一つ持つ自己再帰の表（`ResultStepExample.table`）で、前提を手で示し、
-全ての整数の引数で停止と結果の篩を導く例を置く。
+全ての整数の引数で停止と結果の篩を導く例を置く。もう一つの例（`EarlierUnfoldExample`）は、義務の引数が前の成分の関数の
+呼出し `h(dec(n))` で、停止の義務の意味を、前の成分の停止から定義の式で `dec` を展開して示す。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -580,16 +582,18 @@ def MetricObligation.callSig? (dg : LogicDef) (ob : MetricObligation) : Option S
     (dg.ret.erase.inst es).map fun res => Surface.reflectInstSig es want res
 
 /-- 停止の義務の意味: 表の各行の各停止の義務について、呼ぶ側の型引数の列が適格で、引数が代入した引数の型の数学の
-意味を満たし、評価の guard が真で、前の成分の関数の結果の篩が成り立ち、義務の経路の条件が全て真なら、義務の呼出しの
-署名で読む義務の引数で、呼ばれる側の measure（呼ばれる側の型引数の割当で読む）が 0 以上で呼ぶ側の measure より小さい。
-停止の義務の証明書の健全性から満たす形として置く（ここでは前提）。 -/
+意味を満たし、評価の guard が真で、前の成分の関数の適用が停止して結果の篩が成り立ち、義務の経路の条件が全て真なら、
+義務の呼出しの署名で読む義務の引数で、呼ばれる側の measure（呼ばれる側の型引数の割当で読む）が 0 以上で呼ぶ側の measure
+より小さい。前の成分の停止は、前の成分の関数を定義の式で展開するために置く。停止の義務の証明書の健全性から満たす形として
+置く（ここでは前提）。 -/
 def LogicDefs.ObligationsDecrease (cons : ConName → Option ConDecl) (L : LogicDefs) : Prop :=
   ∀ f d (ts : List Ty) (os : List (Option Observation)), L.lookup f = some d →
     ts.length = d.tparams → (∀ t ∈ ts, t.WF 0 0 0) → (∀ t ∈ ts, t.Ordinary) →
     MathArgs cons (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os →
     d.evalGuard.interpret (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true →
     (∀ g dg ts' os', L.lookup g = some dg → dg.component < d.component →
-      L.ResultHoldsAt cons L.standardModel g ts' os') →
+      (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        L.ResultHoldsAt cons L.standardModel g ts' os') →
     ∀ ob ∈ d.obligations, ∀ dg sig, L.lookup ob.callee = some dg → ob.callSig? dg = some sig →
       (∀ p ∈ ob.path,
         p.interpret (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) →
@@ -618,16 +622,17 @@ def LogicDefs.CallArgsPre (cons : ConName → Option ConDecl) (L : LogicDefs) (�
   fun g sig args => ∃ ts' : List Ty, Ty.typeArgSorts ts' = sig.resolvedTypeArgs ι ∧
     L.ArgsPre cons L.standardModel g ts' (symArgs ι η sig.arguments args)
 
-/-- 本体の意味: 前提を満たす適用で、順位の小さい適用の結果の篩を仮定すれば、節の列の読む位置の呼出しの引数は呼ばれる
-側の前提を満たし、節の値は代入した結果の型の数学の意味を満たす。本体の数学の読みの導出の健全性から満たす形として置く
-（ここでは前提）。 -/
+/-- 本体の意味: 前提を満たす適用で、順位の小さい適用の停止と結果の篩を仮定すれば、節の列の読む位置の呼出しの引数は
+呼ばれる側の前提を満たし、節の値は代入した結果の型の数学の意味を満たす。順位の小さい適用の停止は、本体の読みで呼ばれる
+側を定義の式で展開するために置く。本体の数学の読みの導出の健全性から満たす形として置く（ここでは前提）。 -/
 def LogicDefs.BodyMeaning (cons : ConName → Option ConDecl) (L : LogicDefs) : Prop :=
   ∀ f ts os d, L.lookup f = some d → ts.length = d.tparams → (∀ t ∈ ts, t.WF 0 0 0) → (∀ t ∈ ts, t.Ordinary) →
     MathArgs cons (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (d.params.map (·.subst ts [])) os →
     (∀ p ∈ d.argumentRefinements,
       p.interpret (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) = true) →
     (∀ g ts' os', RankLt (L.fuelRank g (Ty.typeArgSorts ts') os') (L.fuelRank f (Ty.typeArgSorts ts) os) →
-      L.ResultHoldsAt cons L.standardModel g ts' os') →
+      (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        L.ResultHoldsAt cons L.standardModel g ts' os') →
     LogicDefs.ClausesCallsAll (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
         (L.CallArgsPre cons (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os))
         d.clauses ∧
@@ -643,7 +648,7 @@ theorem LogicDefs.resultStep_of_obligations {cons : ConName → Option ConDecl} 
     (hdec : L.ObligationsDecrease cons) (hcov : L.CallsCovered) (hbody : L.BodyMeaning cons) :
     L.ResultStep cons := by
   intro f ts os d hd hl hw ho hargs hrefs IH
-  obtain ⟨hcallArgs, hmean⟩ := hbody f ts os d hd hl hw ho hargs hrefs (fun g ts' os' h => (IH g ts' os' h).2)
+  obtain ⟨hcallArgs, hmean⟩ := hbody f ts os d hd hl hw ho hargs hrefs IH
   refine ⟨?_, hmean⟩
   have hcomp := LogicDefs.clausesCallsAll_component_of_wellFormed hwf hd
     (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
@@ -659,8 +664,9 @@ theorem LogicDefs.resultStep_of_obligations {cons : ConName → Option ConDecl} 
     (fun _ _ _ h₁ h₂ => ⟨h₁, h₂⟩) _ hall hcallArgs
   have hev' := hev f d hd _ _ hrefs
   have hearlier : ∀ g dg ts' os', L.lookup g = some dg → dg.component < d.component →
-      L.ResultHoldsAt cons L.standardModel g ts' os' :=
-    fun g dg ts' os' hg hlt => (IH g ts' os' (LogicDefs.fuelRank_lt_of_component hd hg hlt)).2
+      (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        L.ResultHoldsAt cons L.standardModel g ts' os' :=
+    fun g dg ts' os' hg hlt => IH g ts' os' (LogicDefs.fuelRank_lt_of_component hd hg hlt)
   refine LogicDefs.clausesCallsOk_of_callsAll ?_ _ hall'
   rintro n sig args ⟨⟨⟨dg, hdg, hle⟩, hcovn⟩, ts', hts', hpre⟩
   have hrank : RankLt (L.fuelRank n (Ty.typeArgSorts ts')
@@ -997,5 +1003,89 @@ theorem cd_holds (cons : ConName → Option ConDecl) (n : Int) :
     h.2⟩
 
 end ResultStepExample
+
+/-! ## 例: 停止の義務の意味で前の成分の関数を定義の式で展開する -/
+
+namespace EarlierUnfoldExample
+
+open TerminatesExample (intSig)
+
+/-- `dec(n) = n - 1`（前の成分の、再帰しない関数）。 -/
+def decRow : LogicDef :=
+  { TerminatesExample.cdRow with
+    clauses := [{ guard := .truth, result := .add (.var 0) (.integer (-1)) }],
+    measure := .metric (.integer 0), obligations := [] }
+
+/-- 呼出し `dec(n)`。 -/
+def decCall : Term := .app (.defined "dec") intSig [some (.var 0)]
+
+/-- `h(n) = if n <= 0 then 0 else h(dec(n))`（`decreases n`）の停止の義務: 呼出しの引数は `dec(n)`、経路の条件は
+`not (n <= 0)`。 -/
+def hObl : MetricObligation :=
+  { callee := "h", arguments := [some decCall], path := [.not (.le (.var 0) (.integer 0))] }
+
+/-- 後の成分の `h` の行。 -/
+def hRow : LogicDef :=
+  { TerminatesExample.cdRow with
+    clauses := [{ guard := .le (.var 0) (.integer 0), result := .integer 0 },
+      { guard := .not (.le (.var 0) (.integer 0)), result := .app (.defined "h") intSig [some decCall] }],
+    component := 1, obligations := [hObl] }
+
+def table : LogicDefs := [("dec", decRow), ("h", hRow)]
+
+theorem lookup_table {f : FunName} {d : LogicDef} (h : table.lookup f = some d) :
+    (f = "dec" ∧ d = decRow) ∨ (f = "h" ∧ d = hRow) := by
+  obtain ⟨before, after, eq, _⟩ := List.lookup_eq_some_iff.mp h
+  have hm : (f, d) ∈ table := by rw [eq]; exact List.mem_append_right _ List.mem_cons_self
+  simp only [table, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+  exact hm
+
+theorem wellFormed : Surface.LogicDefs.reflectWellFormedOk table = true := by decide
+
+theorem callSig_h : hObl.callSig? hRow = some intSig := by
+  simp [MetricObligation.callSig?, hRow, TerminatesExample.cdRow, hObl, Ty.erase, ErasedTy.inst,
+    Surface.reflectInstSig, intSig, ErasedTy.reflectSlot, ErasedTy.reflectResultData]
+
+/-- 停止の義務の意味: 義務の引数 `dec(n)` の値は、前の成分の `dec` の停止（停止の義務の意味の前の成分の仮定の停止の
+半分）から定義の式で `n - 1` と読め、経路の条件 `not (n <= 0)` の下で measure が減る。 -/
+theorem decrease (cons : ConName → Option ConDecl) : table.ObligationsDecrease cons := by
+  intro f d ts os hd hl _ _ hargs _ hearlier ob hob dg sig hdg hsig hpath
+  rcases lookup_table hd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · simp [decRow] at hob
+  · simp only [hRow, List.mem_singleton] at hob
+    subst hob
+    rcases lookup_table hdg with ⟨hc, _⟩ | ⟨_, rfl⟩
+    · simp [hObl] at hc
+    · rw [callSig_h, Option.some.injEq] at hsig
+      subst hsig
+      have hts : ts = [] := List.eq_nil_of_length_eq_zero hl
+      subst hts
+      rw [show hRow.params.map (·.subst ([] : List Ty) []) = [.base .integer] from rfl] at hargs
+      obtain ⟨m, rfl⟩ := ResultStepExample.mathArgs_int hargs
+      have hp := hpath _ (List.mem_singleton_self _)
+      have hnot : ¬ m ≤ 0 := by
+        have : (!(Pred.le (.var 0) (.integer 0)).interpret
+            (table.standardModel.withTypeArgs (Ty.typeArgSorts [])) (ObservationEnvModel.ofArgs [some (.integer m)])) =
+            true := hp
+        rw [ResultStepExample.guard_le] at this
+        simpa using this
+      have hpre : table.ArgsPre cons table.standardModel "dec" [] [some (.integer m)] :=
+        ⟨decRow, rfl, rfl, by simp, by simp,
+          by rw [show decRow.params.map (·.subst ([] : List Ty) []) = [.base .integer] from rfl]
+             exact ResultStepExample.mathArgs_of_int cons _ m,
+          by simp [decRow, TerminatesExample.cdRow]⟩
+      have hterm := (hearlier "dec" decRow [] [some (.integer m)] rfl (by decide)).1 hpre
+      have hdef := LogicDefs.standardModel_defining (L := table) (f := "dec") (d := decRow) rfl hterm
+      have hval : table.standardModel.apply (.defined "dec") [] [some (.integer m)] = some (.integer (m + -1)) := by
+        rw [show ([] : List (Option «Sort»)) = Ty.typeArgSorts [] from rfl, hdef]
+        rfl
+      have hsym : symArgs (table.standardModel.withTypeArgs (Ty.typeArgSorts []))
+          (ObservationEnvModel.ofArgs [some (.integer m)]) intSig.arguments hObl.arguments =
+          [Observation.alignTo (some .integer) (Observation.alignTo (some .integer)
+            (table.standardModel.apply (.defined "dec") [] [some (.integer m)]))] := rfl
+      rw [hsym, hval]
+      exact ⟨m + -1, m, rfl, rfl, by omega, by omega⟩
+
+end EarlierUnfoldExample
 
 end Benitoite.Release.Refinement
