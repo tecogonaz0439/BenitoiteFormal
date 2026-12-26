@@ -1659,6 +1659,175 @@ private def checkBatchCandidates (roots : RepoRoots) (formalRoot solverExe root 
     ("tamperedVariantRejected", Json.bool caughtTamper)
   ]
 
+/-! ### The type argument field in proof response documents
+
+A version 5 proof response document must not carry the `typeArgs` field of a symbol signature
+anywhere, including an empty list: the reader rejects the whole document before the response rows
+are decoded, after the version, basis, round and query digest are checked. Only nonempty type
+argument lists stay inside Lean (`Benitoite.Exchange.Version`). These cases run the rejection
+through the `surfaceCheck` recheck on the `sparse` input. -/
+
+/-- The reason of the whole-document rejection of the type argument field. -/
+private def typeArgsError : String := "unsupported exchange field: typeArgs"
+
+/-- An integer division application whose signature has the `typeArgs` field when `typeArgs?`
+    is given. `receiver?` replaces the first argument (`var 0`). -/
+private def intDivApp (typeArgs? : Option (Array Json)) (receiver? : Option Json) : Json :=
+  let fixedInt := Json.mkObj [("fixed", Json.mkObj [("s", Json.str "integer")])]
+  let fields : List (String × Json) :=
+    [("arguments", Json.arr #[fixedInt, fixedInt]), ("result", fixedInt), ("resultData", Json.null)]
+  let sig := Json.mkObj (match typeArgs? with
+    | some ts => fields ++ [("typeArgs", Json.arr ts)]
+    | none => fields)
+  jTag "app" [("symbol", Json.mkObj [("builtin", Json.mkObj [("b", Json.str "intDiv")])]),
+    ("sig", sig), ("arguments", Json.arr #[receiver?.getD (jVar 0), jInt 2])]
+
+/-- A structural substitution whose predicate does not use the bound variable 0, so the left and
+    right terms do not appear in the conclusion. -/
+private def typeArgsSubstitute (left right : Json) (eq : Json := Json.str "refl") : Json :=
+  jTag "substitute" [("predicate", jRel "le" (jInt 0) (jVar 1)), ("left", left), ("right", right),
+    ("eq", eq), ("proof", scalarProof), ("mode", Json.str "structural")]
+
+/-- A closed lemma leaf about `argument`. -/
+private def typeArgsLeaf (argument : Json) : Json :=
+  Json.mkObj [("predicate", jRel "le" (jInt 0) argument), ("lemma", Json.str "closed"),
+    ("arguments", Json.arr #[argument]), ("references", Json.arr #[])]
+
+set_option maxRecDepth 2048 in
+/-- The type argument field is rejected in the whole proof response document: in the left and
+    right terms of `substitute` (empty and nonempty lists), the middle term of `EqProof.trans`,
+    `Certificate.leaf` and `Refutation.builtin` leaves, a nested application, one of the six
+    response rows, an unread row field and an unread document field. A header mismatch (round,
+    version, basis, query digest) is reported before the field, and the field is reported before
+    the response rows are decoded. Each rejection keeps no certificate with the field. The controls
+    without the field are accepted, or rejected per row as before. -/
+private def checkTypeArgsRejection (formalRoot scExe root : System.FilePath)
+    (recRef : IO.Ref (Array Json)) : IO Unit := do
+  writeRecheckFixtures formalRoot root
+  let (_, initial?, qDir, _) ← invokeRecheckTool scExe root "sparse" "type-args-initial" 0 "queries" none 10 none recRef
+  if (initial?.bind (fun r => (r.getObjValAs? Bool "ok").toOption)) != some false then
+    throw (IO.userError "proof-recheck [type-args-initial]: expected ok=false")
+  let queries ← readFileStrict (qDir / "queries.json")
+  let rows ← IO.ofExcept (reqArr queries "queryRows" "type-args")
+  if rows.size != 6 then throw (IO.userError "proof-recheck [type-args]: queryRows != 6")
+  let okTrue := Json.mkObj [("ok", Json.bool true)]
+  let emptyArr := canonical (Json.arr #[])
+  -- Writes the answers (with `extra` fields on the first row), rewrites the response document's
+  -- `header` fields and its reference in the index when given, and runs the recheck.
+  let run (caseLbl : String) (certs : Array Json) (expExit : Nat)
+      (header : List (String × Json)) (extra : List (String × Json)) :
+      IO (Json × Option Json × System.FilePath) := do
+    let mut answers ← (rows.zip certs).mapM fun (q, c) => IO.ofExcept (mkProvedRow q c #[])
+    if !extra.isEmpty then
+      answers := answers.set! 0 (extra.foldl (fun a (k, v) => a.setObjVal! k v) answers[0]!)
+    let exDir := root / (caseLbl ++ "-exchange")
+    let idx ← writeMultiRoundAnswerBundle exDir #[(queries, answers)]
+    if !header.isEmpty then
+      let idxDoc ← readFileStrict idx
+      let runs ← IO.ofExcept (reqArr idxDoc "runs" caseLbl)
+      let rounds ← IO.ofExcept (reqArr runs[0]! "rounds" caseLbl)
+      let respRef ← IO.ofExcept (reqField rounds[0]! "responses" caseLbl)
+      let file := exDir / (← IO.ofExcept (reqStr respRef "path" caseLbl))
+      let doc ← readFileStrict file
+      writePretty file (header.foldl (fun d (k, v) => d.setObjVal! k v) doc)
+      let round0 := rounds[0]!.setObjVal! "responses" (← makeArtifactRef exDir file)
+      let run0 := runs[0]!.setObjVal! "rounds" (Json.arr (rounds.set! 0 round0))
+      writePretty idx (idxDoc.setObjVal! "runs" (Json.arr #[run0]))
+    let (ex, res?, _, cDir) ← invokeRecheckTool scExe root "sparse" caseLbl expExit "recheck" (some idx) 10 none recRef
+    return (ex, res?, cDir)
+  let field (ex : Json) (k caseLbl : String) : IO Json :=
+    IO.ofExcept (reqField ex k s!"proof-recheck [{caseLbl}]")
+  let rejected (caseLbl : String) (certs : Array Json) (header : List (String × Json) := [])
+      (extra : List (String × Json) := []) (reason : String := typeArgsError) : IO Unit := do
+    let (ex, res?, cDir) ← run caseLbl certs 1 header extra
+    if (res?.bind (fun r => (r.getObjValAs? Bool "ok").toOption)) != some false ||
+       (ex.getObjValAs? String "stage").toOption != some "failed" ||
+       (ex.getObjValAs? String "reason").toOption != some reason then
+      throw (IO.userError s!"proof-recheck [{caseLbl}]: expected ok=false, stage failed and reason '{reason}': {ex.compress}")
+    if canonical (← field ex "nextRound" caseLbl) != canonical Json.null ||
+       canonical (← field ex "rejectedCertificates" caseLbl) != emptyArr then
+      throw (IO.userError s!"proof-recheck [{caseLbl}]: expected nextRound null and no rejected certificates: {ex.compress}")
+    let certP := cDir / "certificates.json"
+    if (← certP.pathExists) then
+      if hasSubstr (← IO.FS.readFile certP) "typeArgs" then
+        throw (IO.userError s!"proof-recheck [{caseLbl}]: certificates keep typeArgs")
+  let kept (caseLbl : String) (certs : Array Json) (accepted : Bool)
+      (header : List (String × Json) := []) (extra : List (String × Json) := [])
+      (rowsRejected : Bool := false) : IO Json := do
+    let (ex, res?, cDir) ← run caseLbl certs (if accepted then 0 else 1) header extra
+    if canonical (← field ex "reason" caseLbl) == canonical (Json.str typeArgsError) then
+      throw (IO.userError s!"proof-recheck [{caseLbl}]: control rejected for the type argument field")
+    if accepted then
+      if res?.map canonical != some (canonical okTrue) ||
+         (ex.getObjValAs? String "stage").toOption != some "rechecked" then
+        throw (IO.userError s!"proof-recheck [{caseLbl}]: expected ok=true, rechecked: {ex.compress}")
+      if hasSubstr (← IO.FS.readFile (cDir / "certificates.json")) "typeArgs" then
+        throw (IO.userError s!"proof-recheck [{caseLbl}]: certificates keep typeArgs")
+    if rowsRejected then
+      -- The control without the field is rejected per row as before (not the whole document).
+      if canonical (← field ex "rejectedCertificates" caseLbl) == emptyArr then
+        throw (IO.userError s!"proof-recheck [{caseLbl}]: expected rejected certificates")
+    return ex
+  let six (c : Json) : Array Json := Array.replicate 6 c
+  let nonempty : Array Json := #[Json.mkObj [("fixed", Json.mkObj [("s", Json.str "integer")])]]
+  let plainApp := intDivApp none none
+  -- Control: the same certificate without the field passes the recheck, even with applications
+  -- at positions unrelated to the conclusion.
+  let plain := typeArgsSubstitute plainApp plainApp
+  let _ ← kept "type-args-plain" (six plain) true
+  -- 1: an empty list in the signature of the left or the right application of `substitute`
+  -- rejects the whole document (not one row).
+  rejected "type-args-empty-left" (six (typeArgsSubstitute (intDivApp (some #[]) none) plainApp))
+  rejected "type-args-empty-right" (six (typeArgsSubstitute plainApp (intDivApp (some #[]) none)))
+  -- 2: a nonempty list; without the rejection, an application with a type argument list would
+  -- stay in the adopted certificate.
+  rejected "type-args-nonempty"
+    (six (typeArgsSubstitute (intDivApp (some nonempty) none) (intDivApp (some nonempty) none)))
+  -- 3: positions other than `substitute`: the middle term of `EqProof.trans`, and the leaves of
+  -- `Certificate.leaf` and `Refutation.builtin`.
+  let trans (middle : Json) : Json :=
+    jTag "trans" [("middle", middle), ("left", Json.str "refl"), ("right", Json.str "refl")]
+  rejected "type-args-trans" (six (typeArgsSubstitute plainApp plainApp (trans (intDivApp (some nonempty) none))))
+  let _ ← kept "type-args-trans-plain" (six (typeArgsSubstitute plainApp plainApp (trans plainApp))) true
+  let scalarNext ← IO.ofExcept (scalarProof.getObjVal? "refute" >>= (·.getObjVal? "proof"))
+  let makers : List (String × (Json → Json)) := [
+    ("leaf", fun a => jTag "leaf" [("value", typeArgsLeaf a)]),
+    ("builtin", fun a => jTag "refute" [("proof", jTag "builtin" [("leaf", typeArgsLeaf a), ("next", scalarNext)])])
+  ]
+  for (name, make) in makers do
+    rejected s!"type-args-{name}" (six (make (intDivApp (some #[]) none)))
+    rejected s!"type-args-{name}-nonempty" (six (make (intDivApp (some nonempty) none)))
+    let _ ← kept s!"type-args-{name}-plain" (six (make plainApp)) false (rowsRejected := true)
+  -- Nested: only the signature of the application inside an argument of an application has the field.
+  rejected "type-args-nested" (six (typeArgsSubstitute (intDivApp none (some (intDivApp (some nonempty) none))) plainApp))
+  -- 4: the field in one of the six rows (a candidate row that is not adopted) rejects the whole document.
+  let mixed := (six plain).set! 3 (typeArgsSubstitute (intDivApp (some nonempty) none) (intDivApp (some nonempty) none))
+  rejected "type-args-one-row" mixed
+  -- The field inside an unread field outside the rows is rejected too. A mismatch of the checked
+  -- header fields is reported before the field.
+  let unreadField := Json.mkObj [("typeArgs", Json.arr #[])]
+  rejected "type-args-unread" (six plain) (extra := [("note", unreadField)])
+  let _ ← kept "type-args-unread-plain" (six plain) true (extra := [("note", Json.mkObj [])])
+  rejected "type-args-header" (six plain) (header := [("note", unreadField)])
+  let _ ← kept "type-args-header-plain" (six plain) true (header := [("note", Json.mkObj [])])
+  let headerError := "response version, basis, round or query SHA-256 does not match"
+  let zeros := "".pushn (Char.ofNat 48) 64
+  let basis ← IO.ofExcept (reqField queries "basis" "type-args")
+  rejected "type-args-round" mixed (header := [("round", toJson (2 : Nat))]) (reason := headerError)
+  rejected "type-args-version" mixed (header := [("version", toJson (4 : Nat))]) (reason := headerError)
+  rejected "type-args-basis" mixed (header := [("basis", basis.setObjVal! "builtinsSha256" (Json.str zeros))])
+    (reason := headerError)
+  rejected "type-args-digest" mixed (header := [("queriesSha256", Json.str zeros)]) (reason := headerError)
+  -- A document with a correct header whose responses cannot be read still reports the field
+  -- before decoding the responses.
+  rejected "type-args-bad-responses" (six plain) (header := [("responses", Json.str "bad"), ("note", unreadField)])
+  let bad ← kept "type-args-bad-responses-plain" (six plain) false (header := [("responses", Json.str "bad")])
+  if (bad.getObjValAs? String "stage").toOption != some "failed" ||
+     canonical (← field bad "rejectedCertificates" "type-args-bad-responses-plain") != emptyArr then
+    throw (IO.userError s!"proof-recheck [type-args-bad-responses-plain]: expected stage failed and no rejected certificates: {bad.compress}")
+  IO.println ("proof-recheck type arguments: whole proof response rejected in substitute, trans, leaf, builtin, " ++
+    "nested, one of six rows and unread fields; header mismatch reported first and the field before the response rows")
+
 -- The one do-block of every case exceeds the default elaboration depth.
 set_option maxRecDepth 2048 in
 /--
@@ -1669,7 +1838,8 @@ Proof-recheck verification:
    above-production,
    sparse/restored-slot, sparse-two/restored-split, mixed/mixed-recheck, join-pending 2 rounds,
    record distinct contexts, projection declarations (`changed-sort`, `projection-A/B`),
-   no-progress, bad-hash, strict replays (4).
+   no-progress, bad-hash, strict replays (4),
+   the type argument field in proof response documents (`checkTypeArgsRejection`).
 2. `checkBatchStopBoundaries`: 6 stop boundaries via `surfaceCheckAll`.
 3. `checkBatchCandidates`: full `SurfaceExchange` cycle on `mixed` + read-back tamper rejection.
 -/
@@ -2081,6 +2251,9 @@ def runProofRecheck (roots : RepoRoots) (formalRoot solverExe outDir : System.Fi
   let (_, resSt4?, _, _) ← invokeRecheckTool scExe mainDir "return-wrong-index" "strict-negative" 1 "strict" none 10 none recRef
   if (resSt4?.bind (fun r => (r.getObjVal? "error" >>= (·.getObjValAs? String "reason")).toOption)) != some "type or certificate check failed" then
     throw (IO.userError "proof-recheck [strict-negative]: mismatch")
+
+  -- 15b. the type argument field in proof response documents (fresh fixtures)
+  checkTypeArgsRejection formalRoot scExe (outDir / "type-args") recRef
 
   -- 16. checkBatchStopBoundaries
   let batchRecsRef ← IO.mkRef (#[] : Array Json)
