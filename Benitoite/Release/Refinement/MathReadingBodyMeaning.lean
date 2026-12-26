@@ -21,7 +21,15 @@ import Benitoite.Release.Refinement.MathReadingCallsCovered
 - 多相の呼出しの型引数の sort: 型変数の適用（`Ty.tapp`）を持たない型の写しの位置を型引数の sort の割当で読むと、型引数を
   代入した型の sort である（`Ty.resolve_reflectSlot_subst`）。呼出しの写しの署名の型引数の sort は、呼出しの型引数に呼ぶ
   側の型引数を代入した型の列の sort である（`reflectInstSig_resolvedTypeArgs_subst`）。読む位置の呼出しの前提
-  （`LogicDefs.CallArgsPre`）の型引数の列の sort の一致に使う。
+  （`LogicDefs.CallArgsPre`）の型引数の列の sort の一致に使う。呼出しの型引数に呼ぶ側の閉じた型引数を代入した列は閉じて
+  いて（`typeArgs_subst_closed`）、仮引数の型への二つの代入は一つの代入に合成できる（`Ty.subst_subst_typeArgs`）。
+- 場合の列の意味の段（観測の無い値も運ぶ）: 真偽値の場合の列から作る条件の真偽（`Surface.reflectCasesPred?_interpret`）、
+  観測の無い引数を含む呼出しの引数の観測の列（`symArgs_eq_bind`）、子の場合の列の直積と、直積から節点の項・述語を作る段
+  （`Surface.reflectProduct_meaning`・`Surface.reflectCombine_meaning`・`Surface.reflectCombinePred_meaning`）。
+- 網羅の数学の読みの版（照合する値が整数・真偽値の型の場合）: 型付けの網羅の判定（`Check.exhaustive`）が通れば、整数の
+  パターンを持たない選択肢の列には、数学の整数（担い手の範囲の外を含む）や真偽値の観測で照合の条件が真になる選択肢が
+  ある（`Surface.reflectMatch_integer_covered_of_check`・`Surface.reflectMatch_boolean_covered_of_check`）。篩が偽の型には
+  数学の読みの観測が無い（`MathMeaning.not_falsity`）。data・リストの照合する値の版は、まだ示していない。
 
 閉じた型引数の列 `ts` には、型の代入の補題（`TypeSubst`）を通らず、代入した型の数学の意味（`MathMeaning`）の上で直接
 示す形を取る。最後に、結果の篩を持つ単相の自己再帰の表（`SumToExample.table`）で、帰納の仮定と本体の範囲を使って本体の
@@ -605,6 +613,90 @@ theorem Program.reflectDefsWith_bodyMeaning_of_cases {formation : CheckFormation
   obtain ⟨hex, hall⟩ := ReflectSlotOut.observed?_meaning hobs hm
   exact ⟨clausesCallsAll_of_cases _ (ReflectSlotOut.observed?_callsAll hobs hm.1), clausesValue_of_cases _ hex hall⟩
 
+/-! ## 網羅の数学の読みの版（照合する値が整数・真偽値の型の場合） -/
+
+section CoverageMath
+
+variable {ι : SymbolModel} {η : ObservationEnvModel}
+
+/-- 篩が偽の型には、数学の読みの観測が無い（初期領域 `.empty`）。 -/
+theorem _root_.Benitoite.Release.Refinement.MathMeaning.not_falsity {cons : ConName → Option ConDecl} {a : Ty} {o : Option Observation} :
+    ¬ MathMeaning cons ι η (.refined a .falsity) o := by
+  intro h
+  cases h with
+  | mk _ hp =>
+    have hm : Pred.falsity ∈ (Ty.refined a .falsity).norm.refinementPredicates := by
+      simp only [Ty.norm, Ty.predicates_refineNorm]
+      simp [Pred.conjuncts]
+    have := hp _ hm
+    simp [Pred.interpret, Pred.atomValue] at this
+
+/-- 整数の型の照合する値: 実行時の値の網羅（`Exhaustive`）が成り立てば、整数のパターンを持たない選択肢の列には、照合
+の条件が真になる選択肢がある。照合する値の項と観測は問わない（数学の整数の値が担い手の範囲の外でもよい）。 -/
+theorem reflectMatch_integer_covered {P : Refinement.Program} {ps : List Pattern}
+    (hex : Exhaustive P (.base .integer) (ps.map Pattern.toCore)) (hno : ∀ p ∈ ps, p.reflectHasInteger = false)
+    (B : ReflectBodyEnv) (s : Option Term) :
+    ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B s (.base .integer) = some (g, bs) ∧ g.interpret ι η = true := by
+  have hv : Inhabits P (Ty.base .integer).norm (.const (.integer (⟨0, by decide⟩ : Integer64Value))) := by
+    simpa [Ty.norm, Const.type] using (Inhabits.const (P := P) (c := .integer (⟨0, by decide⟩ : Integer64Value)))
+  obtain ⟨p', hp', hm⟩ := hex _ hv
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hp'
+  have hn := hno p hp
+  refine ⟨p, hp, ?_⟩
+  cases p with
+  | wild => exact ⟨_, _, rfl, rfl⟩
+  | var => exact ⟨_, _, rfl, rfl⟩
+  | range lo hi =>
+    cases lo <;> simp_all [Pattern.reflectHasInteger, Const.reflectInteger, Pattern.toCore, matchVal, patternRange,
+      Const.legacy]
+  | _ => simp_all [Pattern.reflectHasInteger, Pattern.toCore, matchVal, patternMatches]
+
+/-- 真偽値の型の照合する値: 実行時の値の網羅が成り立てば、照合する値の項の数学の読みの値が真偽値なら、照合の条件が
+真になる選択肢がある。 -/
+theorem reflectMatch_boolean_covered {P : Refinement.Program} {ps : List Pattern}
+    (hex : Exhaustive P (.base .boolean) (ps.map Pattern.toCore)) (B : ReflectBodyEnv) {s : Term} {b : Bool}
+    (hs : s.interpret ι η = some (.boolean b)) :
+    ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) (.base .boolean) = some (g, bs) ∧ g.interpret ι η = true := by
+  have hv : Inhabits P (Ty.base .boolean).norm (.const (.boolean b)) := by
+    simpa [Ty.norm, Const.type] using (Inhabits.const (P := P) (c := .boolean b))
+  obtain ⟨p', hp', hm⟩ := hex _ hv
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hp'
+  refine ⟨p, hp, ?_⟩
+  cases p with
+  | wild => exact ⟨_, _, rfl, rfl⟩
+  | var => exact ⟨_, _, rfl, rfl⟩
+  | boolean b' =>
+    have hb : b' = b := by simpa [Pattern.toCore, matchVal, patternMatches] using hm
+    subst hb
+    refine ⟨_, _, rfl, ?_⟩
+    simp [Pred.interpret, Pred.atomValue, observeAs, hs, Term.interpret, Observation.sort, Observation.compare,
+      Comparison.fromEqLt]
+  | range lo hi =>
+    cases lo <;> cases hi <;> simp_all [Pattern.toCore, matchVal, patternRange, Const.legacy]
+  | _ => simp_all [Pattern.toCore, matchVal, patternMatches]
+
+/-- 整数の型の照合する値（型付けの網羅の判定から）: `Check.exhaustive` が通れば、整数のパターンを持たない選択肢の列には、
+照合の条件が真になる選択肢がある。 -/
+theorem reflectMatch_integer_covered_of_check {q : Check.Input} {view : CoverageView} {ps : List Pattern}
+    (hc : CtorsComplete q.D.core q.formation.ctors)
+    (h : Check.exhaustive q view (.base .integer) (ps.map Pattern.toCore) = true)
+    (hno : ∀ p ∈ ps, p.reflectHasInteger = false) (B : ReflectBodyEnv) (s : Option Term) :
+    ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B s (.base .integer) = some (g, bs) ∧ g.interpret ι η = true :=
+  reflectMatch_integer_covered (CheckPatterns.exhaustiveWithView_sound hc h) hno B s
+
+/-- 真偽値の型の照合する値（型付けの網羅の判定と数学の読みの意味から）: `Check.exhaustive` が通り、照合する値の項の
+値が真偽値の型の数学の意味を満たせば、照合の条件が真になる選択肢がある。 -/
+theorem reflectMatch_boolean_covered_of_check {cons : ConName → Option ConDecl} {q : Check.Input}
+    {view : CoverageView} {ps : List Pattern} (hc : CtorsComplete q.D.core q.formation.ctors)
+    (h : Check.exhaustive q view (.base .boolean) (ps.map Pattern.toCore) = true) (B : ReflectBodyEnv) {s : Term}
+    (hm : MathMeaning cons ι η (.base .boolean) (s.interpret ι η)) :
+    ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) (.base .boolean) = some (g, bs) ∧ g.interpret ι η = true := by
+  obtain ⟨ob, hob, hsort⟩ := hm.observed rfl
+  cases ob <;> simp [Observation.sort] at hsort
+  exact reflectMatch_boolean_covered (CheckPatterns.exhaustiveWithView_sound hc h) B hob
+
+end CoverageMath
+
 end Surface
 
 /-! ## 例: 結果の篩を持つ単相の自己再帰 -/
@@ -896,5 +988,24 @@ theorem reflectInstSig_resolvedTypeArgs_subst (ι : SymbolModel) (ts as : List T
   simp only [Function.comp_apply, ErasedTy.reflectSlot_erase]
   exact Ty.resolve_reflectSlot_subst ι ts a (h a ha)
 
+
+/-! ## 多相の呼出しの型引数（代入の合成と閉じた型引数） -/
+
+/-- 呼出しの型引数に呼ぶ側の閉じた型引数を代入した列は閉じていて、継続の型を持たない（`ArgsPre` の型引数の欄）。 -/
+theorem typeArgs_subst_closed {ts as : List Ty} (hts : ∀ t ∈ ts, t.WF 0 0 0) (hto : ∀ t ∈ ts, t.Ordinary)
+    (has : ∀ a ∈ as, a.WF 0 ts.length 0) (hao : ∀ a ∈ as, a.Ordinary) :
+    (∀ t ∈ as.map (·.subst ts []), t.WF 0 0 0) ∧ (∀ t ∈ as.map (·.subst ts []), t.Ordinary) := by
+  refine ⟨fun t ht => ?_, fun t ht => ?_⟩
+  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ht
+    exact Ty.subst_wf ts [] hts (by intro e he; cases he) hto a (has a ha)
+  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ht
+    exact Ty.ordinary_bind (hao a ha) _ (typeEnvAt_ordinary 0 ts [] hto)
+
+/-- 代入の合成: 呼ばれる側の仮引数の型に呼出しの型引数 `as` を代入し、さらに呼ぶ側の型引数 `ts` を代入した型は、
+`as` に `ts` を代入した列を代入した型である（行の変数を持たない型）。 -/
+theorem Ty.subst_subst_typeArgs {nt : Nat} {a : Ty} (hw : a.WF 0 nt 0) {as : List Ty} (hn : nt ≤ as.length)
+    (hr : a.RowsIn (· < 0)) (ts : List Ty) :
+    (a.subst as []).subst ts [] = a.subst (as.map (·.subst ts [])) [] :=
+  Ty.subst_substAt hw as [] hn hr 0 ts []
 
 end Benitoite.Release.Refinement
