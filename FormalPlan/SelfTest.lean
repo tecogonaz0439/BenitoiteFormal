@@ -3577,13 +3577,69 @@ private def checkStageEnvOutput (out : String) (workRoot : String) (allowed : Li
     if look k != some v then
       throw s!"stage {k} is {look k}, expected {v}"
 
+/-- Probe values of the user session's variables, for the `stage-env`
+    suite's session children. They are never a real session: a child that
+    sets them starts no `systemd-run`. -/
+private def stageEnvSessionProbes : List (String × String) :=
+  [("XDG_RUNTIME_DIR", "/run/user/4242-stage-env-probe"),
+   ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/4242-stage-env-probe/bus")]
+
+/-- The variable that marks a session child of the `stage-env` suite, with
+    the mode `set` (both session variables set to the probes) or `unset`
+    (both removed). -/
+private def stageEnvSessionChildVar : String := "BENITOITE_STAGE_ENV_SESSION_CHILD"
+
+/-- The key of a materialized stage built from the files under `dir` (the
+    same files in the parent and in the session children), so that a key
+    computed with and without the session variables can be compared. -/
+private def stageEnvSessionKeyDigest (dir : System.FilePath) : IO String := do
+  let fDir := dir / "formal"
+  let pDir := dir / "processor"
+  if !(← (fDir / "FormalPlan" / "limits.json").pathExists) then writeTestLimits fDir
+  IO.FS.createDirAll pDir
+  let spec : Catalog.StageSpec := { name := "policy-selftest", category := "fast-formal", cmdTemplate := "true", argsTemplate := [] }
+  let t ← Prepare.materializeStage { formal := fDir, processor := pDir } none spec {}
+  return t.taskDigest
+
+/-- Inside a session child: the stage environment composed from this
+    process's environment carries the session variables exactly when this
+    process has them (mode `set`), adds nothing else for them, and the key
+    of a materialized stage is the parent's, whatever the session
+    variables are. -/
+private def stageEnvSessionChild (mode : String) : IO Unit := do
+  let names := FormalPlan.StageEnv.sessionEnvNames
+  let parent ← FormalPlan.StageEnv.readParentEnv
+  let composed := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home" parent
+  let seen := composed.toList.filterMap fun (k, v) =>
+    if names.contains k then some (k, v.getD "?") else none
+  if mode != "set" && mode != "unset" then
+    throw (IO.userError s!"[self-test] stage-env session child: unknown mode '{mode}'")
+  let want := if mode == "set" then stageEnvSessionProbes else []
+  assertEq s!"stage environment session variables ({mode})" seen want
+  let without := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    (parent.filter fun (k, _) => !names.contains k)
+  assertEq s!"stage environment besides the session variables ({mode})"
+    (composed.toList.filter fun (k, _) => !names.contains k) without.toList
+  let dir ← match ← IO.getEnv "BENITOITE_STAGE_ENV_SESSION_KEY_DIR" with
+    | some d => pure (System.FilePath.mk d)
+    | none => throw (IO.userError "[self-test] stage-env session child has no key directory")
+  let parentDigest := (← IO.getEnv "BENITOITE_STAGE_ENV_SESSION_KEY_DIGEST").getD ""
+  assertEq s!"the session variables do not change a stage key ({mode})"
+    (← stageEnvSessionKeyDigest dir) parentDigest
+
 /-- A stage process starts from an empty environment: only the fixed
     variables, its own temporary directory and empty home, and the
     allowlisted parent variables reach it. The suite re-runs itself in a
     child whose environment carries `RUSTFLAGS`, a further `BENITOITE_*`
     variable, and a home without toolchain variables, so the checks see a
-    parent environment that holds what a stage must not see. -/
+    parent environment that holds what a stage must not see. Two more
+    children, one with the user session's variables set to probe values and
+    one with them removed, check that a stage gets them exactly when its
+    parent has them and that a stage key does not depend on them. -/
 private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
+  if let some mode ← IO.getEnv stageEnvSessionChildVar then
+    stageEnvSessionChild mode
+    return
   -- The environment as composed (pure): probes dropped, toolchain homes
   -- resolved from the parent's HOME, fixed values in place.
   let composed := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
@@ -3595,6 +3651,20 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
      ("TMPDIR", "/w/tmp"), ("TMP", "/w/tmp"), ("TEMP", "/w/tmp"), ("HOME", "/w/home"),
      ("LANG", "C.UTF-8"), ("TZ", "UTC"),
      ("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan")]
+  -- The user session's variables pass when the parent has them, after
+  -- the other inherited variables; a parent without them (above) or with
+  -- an empty value composes no entry for them.
+  let withSession := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", "/run/user/7"),
+     ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/7/bus"), ("RUSTUP_HOME", "/r")]
+  assertEq "stage environment with the user session's variables"
+    ((withSession.map fun (k, v) => (k, v.getD "?")).toList.drop 12)
+    [("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan"),
+     ("XDG_RUNTIME_DIR", "/run/user/7"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/7/bus")]
+  let emptySession := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", ""), ("RUSTUP_HOME", "/r")]
+  assertEq "an empty session variable composes no entry"
+    (emptySession.map (·.1)).toList (composed.map (·.1)).toList
   -- The cgroup helper's empty-environment arguments round-trip.
   match splitClearEnvHelperArgs ((clearEnvHelperArgs #[("A", some "1"), ("B", none), ("C", some "x=y")]).toList ++ ["cmd", "arg"]) with
   | .ok (some kvs, rest) =>
@@ -3621,6 +3691,24 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   | .ok _ => throw (IO.userError "[self-test] a short --clear-env list was accepted")
   let probesSet ← stageEnvProbes.allM fun (k, v) => do pure ((← IO.getEnv k) == some v)
   if !probesSet then
+    -- Two session children, one with both session variables set to probe
+    -- values and one with both removed, compose the stage environment from
+    -- their own environment and recompute this key.
+    let keyDir := tmpRoot / "stage-env-session-key"
+    let keyDigest ← stageEnvSessionKeyDigest keyDir
+    let sessionModes : List (String × List (String × Option String)) := [
+      ("set", stageEnvSessionProbes.map fun (k, v) => (k, some v)),
+      ("unset", FormalPlan.StageEnv.sessionEnvNames.map fun k => (k, none))]
+    for (mode, sessionEnv) in sessionModes do
+      let sres ← runTimed {
+        cmd := (← IO.appPath).toString, args := #["self-test", "--only", "stage-env"],
+        env := (sessionEnv ++ [(stageEnvSessionChildVar, some mode),
+          ("BENITOITE_STAGE_ENV_SESSION_KEY_DIR", some keyDir.toString),
+          ("BENITOITE_STAGE_ENV_SESSION_KEY_DIGEST", some keyDigest),
+          ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)]).toArray,
+        timeoutSec := some 120 }
+      if sres.exitCode != 0 then
+        throw (IO.userError s!"[self-test] stage-env session child ({mode}) failed (exit {sres.exitCode}):\n{sres.stdout}\n{sres.stderr}")
     let parentHome := tmpRoot / "stage-env-parent-home"
     IO.FS.createDirAll parentHome
     -- The child's PATH starts with stand-ins for the toolchain commands
@@ -3672,7 +3760,18 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     ("PATH", parentPath), ("CARGO_HOME", s!"{parentHome}/.cargo"),
     ("RUSTUP_HOME", s!"{parentHome}/.rustup"), ("ELAN_HOME", s!"{parentHome}/.elan"),
     ("LANG", "C.UTF-8"), ("TZ", "UTC"), ("CARGO_INCREMENTAL", "0"), ("CARGO_NET_OFFLINE", "true")]
-  match checkStageEnvOutput out workRoot allowed expected with
+  -- The session variables this process has reach the stage with the same
+  -- values; those it lacks do not appear.
+  let mut sessionExpected : List (String × String) := []
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    match ← IO.getEnv k with
+    | some v =>
+      if !v.isEmpty then sessionExpected := sessionExpected ++ [(k, v)]
+    | none => pure ()
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    if !(sessionExpected.any (·.1 == k)) && (out.splitOn "\n").any (·.startsWith s!"{k}=") then
+      throw (IO.userError s!"[self-test] stage process sees {k}, which its parent does not have\n{out}")
+  match checkStageEnvOutput out workRoot allowed (expected ++ sessionExpected) with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"[self-test] stage environment: {e}\n{out}")
   -- A bundle export process starts from the same empty environment, with
