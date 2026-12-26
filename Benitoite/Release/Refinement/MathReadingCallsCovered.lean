@@ -1170,3 +1170,51 @@ theorem Program.reflectCallOut?_callsAll {formation : CheckFormation.Input}
   | _ => simp [reflectCallOut?] at h
 
 end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+/-! ## 義務の包含（場合の列の条件を前提に取らない形） -/
+
+/-- 呼出しの写しの子の義務は、結果の義務に含まれる。子の場合の列の条件を前提に取らないので、子の写しに帰納の仮定を
+当てる前に、子の義務が行の義務の列にあることを示すのに使える。 -/
+theorem reflectCallOut?_obligations_sub {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {g : Expr}
+    {positions : List Nat} {srcs : List Expr} {os : List ReflectSlotOut} {o : ReflectSlotOut}
+    (h : reflectCallOut? B E path g positions srcs os = some o) :
+    ∀ o' ∈ os, ∀ ob ∈ o'.obligations, ob ∈ o.obligations := by
+  intro o' ho' ob hob
+  have hm : ob ∈ os.flatMap (·.obligations) := List.mem_flatMap.mpr ⟨o', ho', hob⟩
+  cases g with
+  | funName fn ts es rs =>
+    unfold reflectCallOut? at h
+    simp only [reflectOuts] at h
+    split at h
+    · obtain ⟨cs, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact hm
+    · obtain ⟨out, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨hs, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact List.mem_append_right _ hm
+    · obtain ⟨cs, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact hm
+  | primName b ts es rs =>
+    unfold reflectCallOut? at h
+    simp only [reflectOuts] at h
+    split at h
+    · obtain ⟨cs, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact hm
+    · obtain ⟨cs, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact hm
+  | _ => simp [reflectCallOut?] at h
+
+/-- 場合ごとに続きを写す段の義務（順方向）: ある場合の続きの写しの義務は、並べた義務の列にある。 -/
+theorem reflectGuardedMapM_obligations_of_mem {cs : List ReflectSlotCase}
+    {F : ReflectSlotCase → Option ReflectSlotOut} {rs : List (List ReflectSlotCase × List MetricObligation)}
+    (h : cs.mapM (fun c => (F c).map fun o =>
+      ((reflectLive (o.cases.map (ReflectSlotCase.guarded c.1)), o.obligations) :
+        List ReflectSlotCase × List MetricObligation)) = some rs)
+    {c : ReflectSlotCase} (hc : c ∈ cs) {o : ReflectSlotOut} (ho : F c = some o) {ob : MetricObligation}
+    (hob : ob ∈ o.obligations) : ob ∈ rs.flatMap Prod.snd := by
+  obtain ⟨r, hr, he⟩ := mapM_some_of_mem h c hc
+  rw [ho, Option.map_some, Option.some.injEq] at he
+  exact List.mem_flatMap.mpr ⟨r, hr, by rw [← he]; exact hob⟩
+
+end Benitoite.Release.Refinement.Surface
