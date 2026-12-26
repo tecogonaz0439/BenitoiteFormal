@@ -10,8 +10,10 @@ import Benitoite.Release.Refinement.MathReadingMeasureModels
 置く。
 
 - パターンの型付け（`PatternFits`）: `_`・変数、unit・真偽値・文字・文字列の定数、文字の範囲、data の型の構成子の
-  パターン（欄のパターンが欄の型に合う）。整数のパターン（`reflectMatch_integer_covered` が扱う）と、リストと record の
-  パターンは扱わない。
+  パターン（欄のパターンが欄の型に合う）、リストの型のリストのパターン（前と後の要素のパターンが要素の型に合う）。
+  整数のパターン（`reflectMatch_integer_covered` が扱う）と record のパターンは扱わない。
+- リストのパターンの要素の項（`listAtTerm`）は、要素の型が `_`・変数のほかのパターンに合えば範囲の対象でない sort を
+  持つので、要素の観測をそのまま読む（`PatternFits.observedSort`）。
 - 写しの宣言と構成子の表の一致（`ReflectFieldsAgree`）: 本体の写しの構成子の欄の型が、構成子の表の欄の型を具体化した
   型と正規形で等しい。
 - 照合する値の項は射影の鎖（`Term.FieldChainBase`）で、解釈が写しの元の観測である。
@@ -67,7 +69,8 @@ theorem CopyMeaning.observed {cons : ConName → Option ConDecl} {a : Ty} {o : O
 
 mutual
   /-- パターンが型に合う: 観測を持たない位置のパターンは `_`・変数だけ、定数のパターンは型の sort に合い、構成子の
-  パターンは data の型の構成子で欄のパターンが欄の型に合う。整数のパターン、リストと record のパターンは扱わない。 -/
+  パターンは data の型の構成子で欄のパターンが欄の型に合い、リストのパターンはリストの型で前と後の要素のパターンが
+  要素の型に合う。整数のパターンと record のパターンは扱わない。 -/
   def PatternFits (cons : ConName → Option ConDecl) (a : Ty) : Pattern → Prop
     | .wild | .var => True
     | .unit => a.norm.core.sort? = some .unit
@@ -77,11 +80,16 @@ mutual
     | .range lo hi => a.norm.core.sort? = some .character ∧ (∃ l, lo = .character l) ∧ ∃ h, hi = .character h
     | .con _ c args => ∃ d ts cd, a.norm.core = .data d ts ∧ cons c = some cd ∧
         PatternsFit cons (cd.args.map (Ty.subst ts [])) args
-    | .integer _ | .negInt _ | .list _ _ _ | .record _ _ _ _ => False
+    | .list before _ after => ∃ e, a.norm.core = .list e ∧ PatternsFitEach cons e before ∧ PatternsFitEach cons e after
+    | .integer _ | .negInt _ | .record _ _ _ _ => False
   def PatternsFit (cons : ConName → Option ConDecl) : List Ty → List Pattern → Prop
     | [], [] => True
     | a :: as, p :: ps => PatternFits cons a p ∧ PatternsFit cons as ps
     | _, _ => False
+  /-- 全ての要素のパターンが要素の型に合う。 -/
+  def PatternsFitEach (cons : ConName → Option ConDecl) (e : Ty) : List Pattern → Prop
+    | [] => True
+    | p :: ps => PatternFits cons e p ∧ PatternsFitEach cons e ps
 end
 
 mutual
@@ -92,7 +100,8 @@ mutual
       simp only [PatternFits] at h ⊢; rw [← he]; exact h
     | .range _ _, h => by simp only [PatternFits] at h ⊢; rw [← he]; exact h
     | .con _ _ _, h => by simp only [PatternFits] at h ⊢; rw [← he]; exact h
-    | .integer _, h | .negInt _, h | .list _ _ _, h | .record _ _ _ _, h => by simp [PatternFits] at h
+    | .list _ _ _, h => by simp only [PatternFits] at h ⊢; rw [← he]; exact h
+    | .integer _, h | .negInt _, h | .record _ _ _ _, h => by simp [PatternFits] at h
   theorem PatternsFit.of_norm_eq {cons : ConName → Option ConDecl} :
       (as bs : List Ty) → as.map Ty.norm = bs.map Ty.norm →
         (ps : List Pattern) → PatternsFit cons as ps → PatternsFit cons bs ps
@@ -106,6 +115,61 @@ mutual
       simp only [PatternsFit] at h ⊢
       exact ⟨PatternFits.of_norm_eq he.1 p h.1, PatternsFit.of_norm_eq as bs he.2 ps h.2⟩
 end
+
+theorem PatternsFitEach.get {cons : ConName → Option ConDecl} {e : Ty} :
+    {qs : List Pattern} → PatternsFitEach cons e qs → ∀ {j : Nat} {q : Pattern}, qs[j]? = some q → PatternFits cons e q
+  | [], _, _, _, hq => by simp at hq
+  | _ :: _, h, 0, _, hq => by simp only [List.getElem?_cons_zero, Option.some.injEq] at hq; subst hq; exact h.1
+  | _ :: _, h, j + 1, _, hq => by
+    simp only [List.getElem?_cons_succ] at hq; exact PatternsFitEach.get h.2 hq
+
+theorem PatternsFitEach.of_norm_eq {cons : ConName → Option ConDecl} {e e' : Ty} (he : e.norm = e'.norm) :
+    (qs : List Pattern) → PatternsFitEach cons e qs → PatternsFitEach cons e' qs
+  | [], h => h
+  | q :: qs, h => ⟨PatternFits.of_norm_eq he q h.1, PatternsFitEach.of_norm_eq he qs h.2⟩
+
+/-- `_` と変数のほかの型に合うパターンの型は、範囲の対象でない sort を持つ。 -/
+theorem PatternFits.observedSort {cons : ConName → Option ConDecl} {a : Ty} :
+    (q : Pattern) → PatternFits cons a q → q ≠ .wild → q ≠ .var → ∃ so, a.sort? = some so ∧ ∀ k, so ≠ .target k
+  | .wild, _, h, _ => absurd rfl h
+  | .var, _, _, h => absurd rfl h
+  | .unit, hf, _, _ => ⟨_, by rw [← Ty.sort?_norm_core_copy]; exact hf, fun _ h => by cases h⟩
+  | .boolean _, hf, _, _ => ⟨_, by rw [← Ty.sort?_norm_core_copy]; exact hf, fun _ h => by cases h⟩
+  | .character _, hf, _, _ => ⟨_, by rw [← Ty.sort?_norm_core_copy]; exact hf, fun _ h => by cases h⟩
+  | .string _, hf, _, _ => ⟨_, by rw [← Ty.sort?_norm_core_copy]; exact hf, fun _ h => by cases h⟩
+  | .range _ _, hf, _, _ => ⟨_, by rw [← Ty.sort?_norm_core_copy]; exact hf.1, fun _ h => by cases h⟩
+  | .con _ _ _, hf, _, _ => by
+    obtain ⟨d, ts, _, hc, _⟩ := hf
+    exact ⟨.data, by rw [← Ty.sort?_norm_core_copy, hc]; rfl, fun _ h => by cases h⟩
+  | .list _ _ _, hf, _, _ => by
+    obtain ⟨e, hc, _⟩ := hf
+    exact ⟨.list, by rw [← Ty.sort?_norm_core_copy, hc]; rfl, fun _ h => by cases h⟩
+  | .integer _, hf, _, _ | .negInt _, hf, _, _ | .record _ _ _ _, hf, _, _ => by simp [PatternFits] at hf
+
+theorem CopyEach.get {cons : ConName → Option ConDecl} {e : Ty} :
+    {xs : List (Option Observation)} → {vs : List Val} → CopyEach cons e xs vs →
+      ∀ {i : Nat} {o : Option Observation} {v : Val}, xs[i]? = some o → vs[i]? = some v → CopyMeaning cons e o v
+  | [], _, _, _, _, _, hx, _ => by simp at hx
+  | _ :: _, _, .cons h1 _, 0, _, _, hx, hv => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hx hv; subst hx hv; exact h1
+  | _ :: _, _, .cons _ h2, i + 1, _, _, hx, hv => by
+    simp only [List.getElem?_cons_succ] at hx hv; exact CopyEach.get h2 hx hv
+
+theorem matchList_get : {ps : List Pat} → {ws : List Val} → (matchList ps ws).isSome = true →
+    ∀ {j : Nat} {p : Pat}, ps[j]? = some p → ∃ w, ws[j]? = some w ∧ (matchVal p w).isSome = true
+  | [], _, _, _, _, hp => by simp at hp
+  | _ :: _, [], h, _, _, _ => by simp [matchList] at h
+  | p0 :: ps, w0 :: ws, h, j, p, hp => by
+    have h' : (matchVal p0 w0).isSome = true ∧ (matchList ps ws).isSome = true := by
+      simp only [matchList] at h
+      cases h1 : matchVal p0 w0 <;> cases h2 : matchList ps ws <;> simp_all
+    cases j with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hp; subst hp
+      exact ⟨w0, rfl, h'.1⟩
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at hp
+      simpa only [List.getElem?_cons_succ] using matchList_get h'.2 hp
 
 /-- 葉の観測の型の写しは葉の写しの対応を満たす。 -/
 theorem CopyMeaning.scalar {cons : ConName → Option ConDecl} {a : Ty} {ob : Observation} {v : Val}
@@ -263,8 +327,131 @@ mutual
               (List.drop_zero) hcms' hfit' hml
             refine reflectAnd_interpret_of ?_ hp1
             simp [Pred.interpret, Pred.atomValue, observeAs, hst, Observation.sort]
+    | .list before rest after, a, s, o, v, _, _, h, hs, hcp, hf, hm => by
+      cases rest
+      all_goals
+        simp only [PatternFits] at hf
+        obtain ⟨e, hcore, hfb, hfa⟩ := hf
+        cases s with
+        | none => simp [Pattern.reflectMatch?] at h
+        | some st =>
+          simp only [Pattern.reflectMatch?, Option.bind_some] at h
+          split at h
+          · next e0 hstrip =>
+            obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+            obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
+            simp only [Prod.mk.injEq] at h
+            obtain ⟨rfl, _⟩ := h
+            obtain ⟨_, hst⟩ := hs st rfl
+            have hcore' : a.norm.core = .list e0.norm := by
+              rw [Ty.core_norm, Ty.core_eq_stripTopRefinements, hstrip]; rfl
+            rw [hcore'] at hcore
+            cases hcore
+            have hfb' := PatternsFitEach.of_norm_eq (Ty.norm_idem e0) before hfb
+            have hfa' := PatternsFitEach.of_norm_eq (Ty.norm_idem e0) after hfa
+            cases hcp with
+            | mk hc =>
+              rw [hcore'] at hc
+              cases hc with
+              | unobserved h0 => simp [Ty.sort?] at h0
+              | sorted h0 hsc =>
+                rename_i ob
+                simp only [Ty.sort?, Option.some.injEq] at h0
+                cases ob <;> simp [Observation.sort] at h0
+                exact hsc.elim
+              | list hce =>
+                rename_i xs vs
+                have hlv := hce.length_eq
+                have hlb : (Pattern.toCoreList before).length = before.length := by
+                  rw [Pattern.toCoreList_eq_map, List.length_map]
+                have hla : (Pattern.toCoreList after).length = after.length := by
+                  rw [Pattern.toCoreList_eq_map, List.length_map]
+                have hgb : ∀ j : Nat, (Pattern.toCoreList before)[j]? = before[j]?.map Pattern.toCore := by
+                  intro j; rw [Pattern.toCoreList_eq_map, List.getElem?_map]
+                have hga : ∀ j : Nat, (Pattern.toCoreList after)[j]? = after[j]?.map Pattern.toCore := by
+                  intro j; rw [Pattern.toCoreList_eq_map, List.getElem?_map]
+                simp only [Pattern.toCore, matchVal, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte] at hm
+                split at hm
+                · next hcond =>
+                  obtain ⟨hml, hmr⟩ :
+                      (matchList (Pattern.toCoreList before) (vs.take (Pattern.toCoreList before).length)).isSome = true ∧
+                      (matchList (Pattern.toCoreList after)
+                        (vs.drop (vs.length - (Pattern.toCoreList after).length))).isSome = true := by
+                    revert hm
+                    cases matchList (Pattern.toCoreList before) (vs.take (Pattern.toCoreList before).length) <;>
+                      cases matchList (Pattern.toCoreList after)
+                        (vs.drop (vs.length - (Pattern.toCoreList after).length)) <;> simp
+                  rw [hlb] at hml
+                  rw [hla] at hmr
+                  have hnm : before.length + after.length ≤ xs.length := by
+                    rw [hlb, hla, hlv] at hcond
+                    first | omega | (simp at hcond; omega)
+                  -- 要素の項の解釈
+                  have helem : ∀ (kt : Term) (j : Nat) (q : Pattern) (o : Option Observation)
+                      (rd : Option (DataName × ErasedTyList)) (t : Term), PatternFits cons e0 q → q ≠ .wild → q ≠ .var → xs[j]? = some o →
+                      CopyMeaning cons e0 o (vs[j]?.getD (.const .unit)) →
+                      kt.interpret ι η = some (.integer (j : Int)) →
+                      reflectElemValue? e0 st kt rd = some (some t) →
+                      t.FieldChainBase ∧ t.interpret ι η = o := by
+                    intro kt j q o _ t hfq hq1 hq2 hxj hcm hk ht
+                    obtain ⟨so, hso, hnt⟩ := PatternFits.observedSort q hfq hq1 hq2
+                    have hslot : e0.erase.reflectSlot = .fixed so := by
+                      rw [ErasedTy.reflectSlot_erase]; exact Ty.reflectSlot_of_sort e0 hso
+                    simp only [reflectElemValue?, hslot, Option.some.injEq] at ht
+                    subst ht
+                    refine ⟨by simp [listAtTerm, Term.FieldChainBase], ?_⟩
+                    obtain ⟨x, rfl, hx⟩ := hcm.observed hso
+                    have hjl : j < xs.length := (List.getElem?_eq_some_iff.mp hxj).1
+                    rw [Term.interpret_listAtTerm, hst, hk]
+                    have hft : Observation.filterTarget (some x) = some x := by
+                      cases x <;> simp [Observation.filterTarget]
+                      exact absurd hx.symm (hnt _)
+                    have hxj' : xs[j] = some x := by
+                      rw [List.getElem?_eq_getElem hjl, Option.some.injEq] at hxj; exact hxj
+                    have hev : LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer (j : Int))] = some x := by
+                      simp [LogicBuiltin.eval, hjl, hxj', hft]
+                    rw [Observation.alignTo_some_list, Observation.alignTo_some_integer, hev]
+                    simp [Observation.alignTo, hx]
+                  refine reflectAnd_interpret_of ?_ (reflectAnd_interpret_of ?_ ?_)
+                  · rw [hlb, hla, hlv] at hcond
+                    simp [Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret, hst,
+                      Observation.measure, Observation.sort] <;> omega
+                  · refine reflectMatchElems_true_of_copy hB before e0 _ 0 xs vs p1 b1 h1 ?_
+                    intro j q hq
+                    have hj : j < before.length := (List.getElem?_eq_some_iff.mp hq).1
+                    obtain ⟨w, hw, hmv⟩ := matchList_get hml (by rw [hgb, hq]; rfl)
+                    rw [List.getElem?_take_of_lt hj] at hw
+                    obtain ⟨o, ho⟩ : ∃ o, xs[j]? = some o := by
+                      have : j < xs.length := by omega
+                      exact ⟨_, List.getElem?_eq_getElem this⟩
+                    have hcm : CopyMeaning cons e0 o w := (hce.get ho hw).of_norm_eq (Ty.norm_idem e0)
+                    refine ⟨o, w, by simpa using ho, by simpa using hw, hcm, hmv, hfb'.get hq, ?_⟩
+                    intro hq1 hq2 t ht
+                    exact helem _ j q o _ t (hfb'.get hq) hq1 hq2 ho (by rw [hw]; exact hcm)
+                      rfl (by simpa using ht)
+                  · refine reflectMatchElems_true_of_copy hB after e0 _ 0 (xs.drop (xs.length - after.length))
+                      (vs.drop (vs.length - after.length)) p2 b2 h2 ?_
+                    intro j q hq
+                    have hj : j < after.length := (List.getElem?_eq_some_iff.mp hq).1
+                    obtain ⟨w, hw, hmv⟩ := matchList_get hmr (by rw [hga, hq]; rfl)
+                    rw [List.getElem?_drop] at hw
+                    obtain ⟨o, ho⟩ : ∃ o, xs[xs.length - after.length + j]? = some o := by
+                      have : xs.length - after.length + j < xs.length := by omega
+                      exact ⟨_, List.getElem?_eq_getElem this⟩
+                    rw [hlv] at hw
+                    have hcm : CopyMeaning cons e0 o w := (hce.get ho hw).of_norm_eq (Ty.norm_idem e0)
+                    refine ⟨o, w, by simpa [List.getElem?_drop] using ho, by simpa [List.getElem?_drop, hlv] using hw,
+                      hcm, hmv, hfa'.get hq, ?_⟩
+                    intro hq1 hq2 t ht
+                    refine helem _ (xs.length - after.length + j) q o _ t (hfa'.get hq) hq1 hq2 ho
+                      (by rw [← hlv] at hw ⊢; rw [hw]; exact hcm) ?_ (by simpa using ht)
+                    rw [Term.interpret_patternLength hst]
+                    congr 2
+                    omega
+                · simp at hm
+          · simp at h
     | .integer _, _, _, _, _, _, _, _, _, _, hf, _ | .negInt _, _, _, _, _, _, _, _, _, _, hf, _
-    | .list _ _ _, _, _, _, _, _, _, _, _, _, hf, _ | .record _ _ _ _, _, _, _, _, _, _, _, _, _, hf, _ => by
+    | .record _ _ _ _, _, _, _, _, _, _, _, _, _, hf, _ => by
       simp [PatternFits] at hf
   /-- 構成子の欄の列の版。 -/
   theorem reflectMatchFields_true_of_copy {B : ReflectBodyEnv} {cons : ConName → Option ConDecl}
@@ -328,11 +515,57 @@ mutual
           simp [Observation.projectField, hk, hx]
         · simp at ht
         · simp at ht
+  /-- リストの要素のパターンの版。位置 `j` の要素の観測・値・写し・照合・型付けと、要素の項の解釈を前提に置く。 -/
+  theorem reflectMatchElems_true_of_copy {B : ReflectBodyEnv} {cons : ConName → Option ConDecl}
+      (hB : ReflectFieldsAgree B cons) :
+      (qs : List Pattern) → (e : Ty) → (atK : Nat → Option (Option Term)) → (k : Nat) →
+      (os : List (Option Observation)) → (vs : List Val) → (g : Pred) → (bs : List (Option Term × Ty)) →
+      Pattern.reflectMatchElems? B e atK k qs = some (g, bs) →
+      (∀ (j : Nat) (q : Pattern), qs[j]? = some q → ∃ o v, os[k + j]? = some o ∧ vs[k + j]? = some v ∧
+        CopyMeaning cons e o v ∧ (matchVal q.toCore v).isSome = true ∧ PatternFits cons e q ∧
+        (q ≠ .wild → q ≠ .var → ∀ t, atK (k + j) = some (some t) → t.FieldChainBase ∧ t.interpret ι η = o)) →
+      g.interpret ι η = true
+    | [], _, _, _, _, _, _, _, h, _ => by
+      simp only [Pattern.reflectMatchElems?, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
+    | q :: qs, e, atK, k, os, vs, g, bs, h, H => by
+      have H' : ∀ (j : Nat) (q' : Pattern), qs[j]? = some q' → ∃ o v, os[k + 1 + j]? = some o ∧
+          vs[k + 1 + j]? = some v ∧ CopyMeaning cons e o v ∧ (matchVal q'.toCore v).isSome = true ∧
+          PatternFits cons e q' ∧
+          (q' ≠ .wild → q' ≠ .var → ∀ t, atK (k + 1 + j) = some (some t) → t.FieldChainBase ∧ t.interpret ι η = o) := by
+        intro j q' hq'
+        rw [show k + 1 + j = k + (j + 1) by omega]
+        exact H (j + 1) q' (by simpa using hq')
+      obtain ⟨o, v, _, _, hcm, hmv, hfq, hat⟩ := H 0 q rfl
+      simp only [Nat.add_zero] at hat
+      by_cases hq : q = .wild
+      · subst hq
+        rw [Pattern.reflectMatchElems?] at h
+        obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
+        simp only [Prod.mk.injEq, Option.some.injEq] at h h1
+        obtain ⟨rfl, _⟩ := h
+        obtain ⟨rfl, _⟩ := h1
+        exact reflectAnd_interpret_of rfl (reflectMatchElems_true_of_copy hB qs e atK (k + 1) os vs p2 b2 h2 H')
+      rw [Pattern.reflectMatchElems?] at h
+      rotate_left
+      · exact hq
+      obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, _⟩ := h
+      refine reflectAnd_interpret_of ?_ (reflectMatchElems_true_of_copy hB qs e atK (k + 1) os vs p2 b2 h2 H')
+      obtain ⟨s', hs', h1⟩ := Option.bind_eq_some_iff.mp h1
+      by_cases hqv : q = .var
+      · subst hqv
+        simp only [Pattern.reflectMatch?, Option.some.injEq, Prod.mk.injEq] at h1
+        rw [← h1.1]; rfl
+      · exact reflectMatch_true_of_copy hB q e s' o v p1 b1 h1 (fun t ht => by subst ht; exact hat hq hqv t hs')
+          hcm hfq hmv
 end
 
 /-- 網羅の判定から観測の側の照合へ: 網羅の判定が通り、照合する値の項の解釈が数学の意味を満たし、全ての選択肢のパターンが
 型に合い写しが作れれば、照合の条件が真になる選択肢がある（整数・真偽値の型の版 `reflectMatch_integer_covered_of_check`・
-`reflectMatch_boolean_covered_of_check` の、リストと record のパターンを除く一般の型の版）。 -/
+`reflectMatch_boolean_covered_of_check` の、record のパターンを除く一般の型の版）。 -/
 theorem reflectMatch_covered_of_copy {cons : ConName → Option ConDecl} {q : Check.Input} {view : CoverageView}
     {a : Ty} {ps : List Pattern} (hcc : CtorsComplete q.D.core q.formation.ctors)
     (hex : Check.exhaustive q view a (ps.map Pattern.toCore) = true) (hc : ∀ c, cons c = q.D.core.cons c)

@@ -14,7 +14,7 @@ Decimal・Byte・opaque の型に合わない。ここでは写しを関係（`C
 - 網羅の判定へ入る鎖（`math_exhaustive_copy`）: 網羅の判定が通れば、数学の読みを持つ観測の写しの値に照合する
   パターンがある。
 
-写しの値のパターンへの照合と、観測の側の照合（`Pattern.reflectMatch?` の条件）の一致は、リストと record のパターンを除いて
+写しの値のパターンへの照合と、観測の側の照合（`Pattern.reflectMatch?` の条件）の一致は、record のパターンを除いて
 `MathReadingCoverageAgree.lean` で示す。
 -/
 
