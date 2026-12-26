@@ -19,9 +19,14 @@ import Benitoite.Release.Refinement.MathReadingResultStep
 - 分岐の段（`reflectIte_callsAll`）、場合ごとに続きを写す段（`reflectGuardedMapM_callsAll`）、値を作る関数
   （構成子・欄の参照・record の更新・幅を広げる変換・組込み・比較・`String.charactersIn`）での保存、否定と短絡の
   連言・選言の段、局所の束縛を積む段、呼出しの写しの全ての枝（`Program.reflectCallOut?_callsAll`）。
-
-本体の写しの全ての場合の同時の帰納（`Expr`・`Exprs`・`Arms`・`Block`）は、`reflectDefsWith_callsCovered_of_body` の
-前提を示すものとして残る。
+- パターンの照合（`Pattern.reflectMatch?_callsAll` ほか）と腕の選択肢（`reflectAlternatives?_callsAll`・
+  `reflectAltSelections?_callsAll`）、欄の位置の値を持つ式の値の写し（`Expr.reflectValue?_callsAll_of_fieldValue`）。
+- 本体の写しの全ての場合の同時の帰納（`Expr.reflectCases?_callsCovered`・`Exprs.reflectCasesList?_callsCovered`・
+  `Arms.reflectCases?_callsCovered`・`Block.reflectCases?_callsCovered`）で `reflectDefsWith_callsCovered_of_body` の
+  前提を示し、写しの定義の表の対応を閉じる（`Program.reflectDefsWith_callsCovered`・`Program.reflectDefs_callsCovered`）。
+  腕の guard の写しは、前の腕の除外とパターンの条件が真の経路で読むので、guard の述語の読む位置の呼出しは、除外と
+  パターンの条件が真のときだけ求める（連言の短絡の順と同じ）。
+- 行の measure の項（`Program.reflectDefRow?_measureTerm`・`Program.reflectDefRow?_measureAt`）。
 -/
 
 namespace Benitoite.Release.Refinement.Surface
@@ -1218,3 +1223,1352 @@ theorem reflectGuardedMapM_obligations_of_mem {cs : List ReflectSlotCase}
   exact List.mem_flatMap.mpr ⟨r, hr, by rw [← he]; exact hob⟩
 
 end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+section PatternCalls
+
+variable {ι : SymbolModel} {η : ObservationEnvModel} {Q : CallCond}
+
+theorem reflectFieldTerm?_callsAll {d : DataName} {c : ConName} {k : Nat} {fty : Ty} {s : Term} {v : Option Term}
+    (hs : s.CallsAll Q) (h : reflectFieldTerm? d c k fty (some s) = some v) : ∀ t, v = some t → t.CallsAll Q :=
+  reflectFieldValue?_callsAll hs h
+
+theorem reflectElemValue?_callsAll {e : Ty} {s k : Term} {rd : Option (DataName × ErasedTyList)} {v : Option Term}
+    (hs : s.CallsAll Q) (hk : k.CallsAll Q) (h : reflectElemValue? e s k rd = some v) :
+    ∀ t, v = some t → t.CallsAll Q := by
+  unfold reflectElemValue? at h
+  revert h
+  cases (e.erase).reflectSlot with
+  | fixed so =>
+    intro h t ht; cases h; cases ht
+    simp only [listAtTerm, Term.CallsAll, Term.SlotsCallsAll]
+    exact ⟨⟨hs, hk, trivial⟩, trivial⟩
+  | unobserved => intro h t ht; cases h; cases ht
+  | tvar _ => intro h; cases h
+
+mutual
+  theorem Pattern.reflectMatch?_callsAll (B : ReflectBodyEnv) :
+      (q : Pattern) → (s : Option Term) → (a : Ty) → (r : Pred × List (Option Term × Ty)) →
+      (∀ t, s = some t → t.CallsAll Q) → q.reflectMatch? B s a = some r →
+      r.1.CallsAll ι η Q ∧ ∀ b ∈ r.2, ∀ t, b.1 = some t → t.CallsAll Q
+    | .wild, s, a, r, _, h => by
+        simp only [Pattern.reflectMatch?, Option.some.injEq] at h; subst h
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+    | .var, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?, Option.some.injEq] at h; subst h
+        refine ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], ?_⟩
+        intro b hb t ht
+        simp only [List.mem_singleton] at hb
+        subst hb
+        exact hs t ht
+    | .unit, s, a, r, _, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+    | .integer n, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨hs st hst, by simp [Term.CallsAll]⟩, by simp⟩
+    | .negInt m, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨hs st hst, by simp [Term.CallsAll]⟩, by simp⟩
+    | .boolean b, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨hs st hst, by simp [Term.CallsAll]⟩, by simp⟩
+    | .character c, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨hs st hst, by simp [Term.CallsAll]⟩, by simp⟩
+    | .string t, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨hs st hst, by simp [Term.CallsAll]⟩, by simp⟩
+    | .range lo hi, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, h⟩ := Option.bind_eq_some_iff.mp h
+        have hc := hs st hst
+        split at h
+        · cases h
+          exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨⟨by simp [Term.CallsAll], hc⟩, fun _ =>
+            ⟨hc, by simp [Term.CallsAll]⟩⟩, by simp⟩
+        · cases h
+          exact ⟨by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact ⟨⟨by simp [Term.CallsAll], hc⟩, fun _ =>
+            ⟨hc, by simp [Term.CallsAll]⟩⟩, by simp⟩
+        · cases h
+    | .con _ c args, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨d, fs⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p, bs⟩, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+        have ih := Pattern.reflectMatchFields?_callsAll B st d c 0 fs args (p, bs) (hs st hst) hp
+        exact ⟨reflectAnd_callsAll (by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact hs st hst) (fun _ => ih.1),
+          ih.2⟩
+    | .record c n positions args, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨d, fs⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+        split at h
+        · obtain ⟨⟨p, bs⟩, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+          have ih := Pattern.reflectMatchRecord?_callsAll B st d c fs positions args (p, bs) (hs st hst) hp
+          refine ⟨reflectAnd_callsAll (by simp only [Pred.CallsAll, Pred.atomCallsAll]; exact hs st hst)
+            (fun _ => ih.1), ?_⟩
+          intro b hb t ht
+          obtain ⟨x, hx, hbx⟩ := List.mem_flatMap.mp hb
+          exact ih.2 x ((List.mergeSort_perm _ _).mem_iff.mp hx) b hbx t ht
+        · cases h
+    | .list before rest after, s, a, r, hs, h => by
+        simp only [Pattern.reflectMatch?] at h
+        obtain ⟨st, hst, h⟩ := Option.bind_eq_some_iff.mp h
+        have hc := hs st hst
+        split at h
+        · next e _ =>
+          obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨⟨p2, b2⟩, h2, rfl⟩ := Option.map_eq_some_iff.mp h
+          have hlen : (Term.measure .listLength st).CallsAll Q := by simp only [Term.CallsAll]; exact hc
+          have ih1 := Pattern.reflectMatchElems?_callsAll B e _ 0 before (p1, b1)
+            (fun k v hv => reflectElemValue?_callsAll hc (by simp [Term.CallsAll]) hv) h1
+          have ih2 := Pattern.reflectMatchElems?_callsAll B e _ 0 after (p2, b2)
+            (fun k v hv => reflectElemValue?_callsAll hc
+              (by simp only [Term.CallsAll]; exact ⟨hlen, trivial⟩) hv) h2
+          refine ⟨reflectAnd_callsAll ?_ (fun _ => reflectAnd_callsAll ih1.1 (fun _ => ih2.1)), ?_⟩
+          · split <;> simp only [Pred.CallsAll, Pred.atomCallsAll] <;>
+              first | exact ⟨hlen, by simp [Term.CallsAll]⟩ | exact ⟨by simp [Term.CallsAll], hlen⟩
+          · intro b hb t ht
+            simp only [List.mem_append] at hb
+            rcases hb with (hb | hb) | hb
+            · exact ih1.2 b hb t ht
+            · split at hb
+              · simp only [List.mem_singleton] at hb
+                subst hb
+                cases ht
+                simp only [listSliceTerm, Term.CallsAll, Term.SlotsCallsAll]
+                exact ⟨⟨hc, by simp, ⟨hlen, by simp⟩, trivial⟩, trivial⟩
+              · cases hb
+            · exact ih2.2 b hb t ht
+        · cases h
+
+  theorem Pattern.reflectMatchFields?_callsAll (B : ReflectBodyEnv) (s : Term) (d : DataName) (c : ConName) :
+      (k : Nat) → (ftys : List Ty) → (qs : List Pattern) → (r : Pred × List (Option Term × Ty)) →
+      s.CallsAll Q → Pattern.reflectMatchFields? B s d c k ftys qs = some r →
+      r.1.CallsAll ι η Q ∧ ∀ b ∈ r.2, ∀ t, b.1 = some t → t.CallsAll Q
+    | _, [], [], r, _, h => by
+        rw [Pattern.reflectMatchFields?, Option.some.injEq] at h; subst h
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+    | k, fty :: ftys, q :: qs, r, hs, h => by
+        unfold Pattern.reflectMatchFields? at h
+        try simp only at h
+        obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p2, b2⟩, h2, rfl⟩ := Option.map_eq_some_iff.mp h
+        have ih2 := Pattern.reflectMatchFields?_callsAll B s d c (k + 1) ftys qs (p2, b2) hs h2
+        have ih1 : p1.CallsAll ι η Q ∧ ∀ b ∈ b1, ∀ t, b.1 = some t → t.CallsAll Q := by
+          cases q with
+          | wild =>
+            simp only [Option.some.injEq, Prod.mk.injEq] at h1
+            obtain ⟨rfl, rfl⟩ := h1
+            exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+          | _ =>
+            obtain ⟨t, ht, h1⟩ := Option.bind_eq_some_iff.mp h1
+            exact Pattern.reflectMatch?_callsAll B _ t fty (p1, b1) (reflectFieldTerm?_callsAll hs ht) h1
+        refine ⟨reflectAnd_callsAll ih1.1 (fun _ => ih2.1), ?_⟩
+        intro b hb t ht
+        rcases List.mem_append.mp hb with hb | hb
+        · exact ih1.2 b hb t ht
+        · exact ih2.2 b hb t ht
+    | _, [], _ :: _, r, _, h => by simp [Pattern.reflectMatchFields?] at h
+    | _, _ :: _, [], r, _, h => by simp [Pattern.reflectMatchFields?] at h
+
+  theorem Pattern.reflectMatchRecord?_callsAll (B : ReflectBodyEnv) (s : Term) (d : DataName) (c : ConName)
+      (fs : List Ty) :
+      (ks : List Nat) → (qs : List Pattern) → (r : Pred × List (Nat × List (Option Term × Ty))) →
+      s.CallsAll Q → Pattern.reflectMatchRecord? B s d c fs ks qs = some r →
+      r.1.CallsAll ι η Q ∧ ∀ x ∈ r.2, ∀ b ∈ x.2, ∀ t, b.1 = some t → t.CallsAll Q
+    | [], [], r, _, h => by
+        rw [Pattern.reflectMatchRecord?, Option.some.injEq] at h; subst h
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+    | k :: ks, q :: qs, r, hs, h => by
+        unfold Pattern.reflectMatchRecord? at h
+        try simp only at h
+        obtain ⟨fty, _, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p2, b2⟩, h2, rfl⟩ := Option.map_eq_some_iff.mp h
+        have ih2 := Pattern.reflectMatchRecord?_callsAll B s d c fs ks qs (p2, b2) hs h2
+        have ih1 : p1.CallsAll ι η Q ∧ ∀ b ∈ b1, ∀ t, b.1 = some t → t.CallsAll Q := by
+          cases q with
+          | wild =>
+            simp only [Option.some.injEq, Prod.mk.injEq] at h1
+            obtain ⟨rfl, rfl⟩ := h1
+            exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+          | _ =>
+            obtain ⟨t, ht, h1⟩ := Option.bind_eq_some_iff.mp h1
+            exact Pattern.reflectMatch?_callsAll B _ t fty (p1, b1) (reflectFieldTerm?_callsAll hs ht) h1
+        refine ⟨reflectAnd_callsAll ih1.1 (fun _ => ih2.1), ?_⟩
+        intro x hx b hb t ht
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact ih1.2 b hb t ht
+        · exact ih2.2 x hx b hb t ht
+    | [], _ :: _, r, _, h => by simp [Pattern.reflectMatchRecord?] at h
+    | _ :: _, [], r, _, h => by simp [Pattern.reflectMatchRecord?] at h
+
+  theorem Pattern.reflectMatchElems?_callsAll (B : ReflectBodyEnv) (e : Ty) (atK : Nat → Option (Option Term)) :
+      (k : Nat) → (qs : List Pattern) → (r : Pred × List (Option Term × Ty)) →
+      (∀ k v, atK k = some v → ∀ t, v = some t → t.CallsAll Q) →
+      Pattern.reflectMatchElems? B e atK k qs = some r →
+      r.1.CallsAll ι η Q ∧ ∀ b ∈ r.2, ∀ t, b.1 = some t → t.CallsAll Q
+    | _, [], r, _, h => by
+        rw [Pattern.reflectMatchElems?, Option.some.injEq] at h; subst h
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+    | k, q :: qs, r, hat, h => by
+        unfold Pattern.reflectMatchElems? at h
+        try simp only at h
+        obtain ⟨⟨p1, b1⟩, h1, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨⟨p2, b2⟩, h2, rfl⟩ := Option.map_eq_some_iff.mp h
+        have ih2 := Pattern.reflectMatchElems?_callsAll B e atK (k + 1) qs (p2, b2) hat h2
+        have ih1 : p1.CallsAll ι η Q ∧ ∀ b ∈ b1, ∀ t, b.1 = some t → t.CallsAll Q := by
+          cases q with
+          | wild =>
+            simp only [Option.some.injEq, Prod.mk.injEq] at h1
+            obtain ⟨rfl, rfl⟩ := h1
+            exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], by simp⟩
+          | _ =>
+            obtain ⟨t, ht, h1⟩ := Option.bind_eq_some_iff.mp h1
+            exact Pattern.reflectMatch?_callsAll B _ t e (p1, b1) (hat k t ht) h1
+        refine ⟨reflectAnd_callsAll ih1.1 (fun _ => ih2.1), ?_⟩
+        intro b hb t ht
+        rcases List.mem_append.mp hb with hb | hb
+        · exact ih1.2 b hb t ht
+        · exact ih2.2 b hb t ht
+end
+
+end PatternCalls
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+section AltCalls
+
+variable {ι : SymbolModel} {η : ObservationEnvModel} {Q : CallCond}
+
+theorem reflectSelectConds_snd_mem {β : Type} : (np : Pred) → (ms : List (Pred × β)) →
+    ∀ x ∈ reflectSelectConds np ms, ∃ m ∈ ms, x.2 = m.2
+  | _, [] => by simp [reflectSelectConds]
+  | np, (m, b) :: rest => by
+      intro x hx
+      simp only [reflectSelectConds, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact ⟨(m, b), List.mem_cons_self, rfl⟩
+      · obtain ⟨m', hm', he⟩ := reflectSelectConds_snd_mem _ rest x hx
+        exact ⟨m', List.mem_cons_of_mem _ hm', he⟩
+
+theorem reflectSelectConds_callsAll {β : Type} : (np : Pred) → (ms : List (Pred × β)) →
+    np.CallsAll ι η Q → (∀ m ∈ ms, m.1.CallsAll ι η Q) → ∀ x ∈ reflectSelectConds np ms, x.1.CallsAll ι η Q
+  | _, [], _, _ => by simp [reflectSelectConds]
+  | np, (m, b) :: rest, hnp, hms => by
+      intro x hx
+      simp only [reflectSelectConds, List.mem_cons] at hx
+      have hm := hms (m, b) List.mem_cons_self
+      rcases hx with rfl | hx
+      · exact reflectAnd_callsAll hm (fun _ => hnp)
+      · exact reflectSelectConds_callsAll _ rest (reflectAnd_callsAll hnp (fun _ => reflectNot_callsAll hm))
+          (fun m' hm' => hms m' (List.mem_cons_of_mem _ hm')) x hx
+
+/-- 腕の選択肢の照合は、照合する値の項の条件から、条件と束縛の条件を保つ。 -/
+theorem reflectAlternatives?_callsAll {B : ReflectBodyEnv} {s : Option Term} {a : Ty} {alts : List Alternative}
+    {r : Pred × List (Option Term × Ty)} (hs : ∀ t, s = some t → t.CallsAll Q)
+    (h : reflectAlternatives? B s a alts = some r) :
+    r.1.CallsAll ι η Q ∧ ∀ b ∈ r.2, ∀ t, b.1 = some t → t.CallsAll Q := by
+  unfold reflectAlternatives? at h
+  split at h
+  · exact Pattern.reflectMatch?_callsAll B _ s a r hs h
+  · obtain ⟨rs, hrs, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h
+      refine ⟨reflectOrList_callsAll _ ?_, by simp⟩
+      intro p hp
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+      obtain ⟨alt, _, he⟩ := reflectMapM_mem hrs x hx
+      exact (Pattern.reflectMatch?_callsAll B _ s a x hs he).1
+    · cases h
+
+/-- 変数を束縛する選択肢の選ぶ条件と束縛は、照合する値の項の条件から、条件を保つ。 -/
+theorem reflectAltSelections?_callsAll {B : ReflectBodyEnv} {s : Option Term} {a : Ty} {alts : List Alternative}
+    {sel : List (Pred × List (Option Term × Ty))} (hs : ∀ t, s = some t → t.CallsAll Q)
+    (h : reflectAltSelections? B s a alts = some sel) :
+    ∀ x ∈ sel, x.1.CallsAll ι η Q ∧ ∀ b ∈ x.2, ∀ t, b.1 = some t → t.CallsAll Q := by
+  unfold reflectAltSelections? at h
+  obtain ⟨ms, hms, rfl⟩ := Option.map_eq_some_iff.mp h
+  have hall : ∀ m ∈ ms, m.1.CallsAll ι η Q ∧ ∀ b ∈ m.2, ∀ t, b.1 = some t → t.CallsAll Q := by
+    intro m hm
+    obtain ⟨alt, _, he⟩ := reflectMapM_mem hms m hm
+    obtain ⟨⟨p, bs⟩, hpb, he⟩ := Option.bind_eq_some_iff.mp he
+    obtain ⟨bs', hbs', rfl⟩ := Option.map_eq_some_iff.mp he
+    have := Pattern.reflectMatch?_callsAll (ι := ι) (η := η) B _ s a (p, bs) hs hpb
+    exact ⟨this.1, fun b hb t ht => this.2 b (Refinement.selectSlots_mem hbs' b hb) t ht⟩
+  have hsel := reflectSelectConds_callsAll .truth ms (by simp [Pred.CallsAll, Pred.atomCallsAll])
+    (fun m hm => (hall m hm).1)
+  intro x hx
+  obtain ⟨m, hm, he⟩ := reflectSelectConds_snd_mem .truth ms x hx
+  exact ⟨hsel x hx, fun b hb' t ht => (hall m hm).2 b (he ▸ hb') t ht⟩
+
+end AltCalls
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+section LeafCalls
+
+variable {ι : SymbolModel} {η : ObservationEnvModel} {Q : CallCond}
+
+theorem reflectConst_callsAll {g : Term → Option (Term × ErasedTy)}
+    (hg : ∀ t, g t = t.reflectConstSort?.map fun s => (t, ErasedTy.sort s)) {t u : Term} {a : ErasedTy}
+    (h : g t = some (u, a)) : u.CallsAll Q := by
+  rw [hg] at h
+  obtain ⟨s, hs, he⟩ := Option.map_eq_some_iff.mp h
+  cases he
+  cases t <;> simp [Term.reflectConstSort?] at hs <;> simp [Term.CallsAll]
+
+/-- 定数の葉の値は、呼出しを持たない。 -/
+theorem Expr.reflectValue?_leaf_callsAll {E : ReflectTermEnv} {e : Expr} (he : e.reflectLeaf = true)
+    {x : ReflectValue} (hx : e.reflectValue? E = some x) : ∀ t, x.1 = some t → t.CallsAll Q := by
+  intro t ht
+  cases e <;> (try (simp [Expr.reflectLeaf] at he; done)) <;> simp only [Expr.reflectValue?] at hx
+  case literal l =>
+    split at hx
+    · cases hx; cases ht; simp [Term.CallsAll]
+    · obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp hx
+      obtain ⟨t', _, hc⟩ := Option.bind_eq_some_iff.mp hc
+      cases ht
+      exact reflectConst_callsAll (fun _ => rfl) hc
+  case unit => cases hx; cases ht; simp [Term.CallsAll]
+  all_goals first
+    | (obtain ⟨k, _, rfl⟩ := Option.map_eq_some_iff.mp hx; cases ht; simp [Term.CallsAll])
+    | (obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp hx
+       obtain ⟨t', _, hc⟩ := Option.bind_eq_some_iff.mp hc
+       cases ht
+       exact reflectConst_callsAll (fun _ => rfl) hc)
+
+/-- 定数の葉の写しの場合の列は、どの条件も満たす（呼出しを持たない）。 -/
+theorem reflectTermOut?_leaf_callsAll {E : ReflectTermEnv} {e : Expr} (he : e.reflectLeaf = true)
+    {o : ReflectSlotOut} (h : reflectTermOut? E e = some o) : ReflectCasesCallsAll ι η Q o.cases := by
+  unfold reflectTermOut? at h
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact reflectTermCases_callsAll (by simp [Pred.CallsAll, Pred.atomCallsAll])
+    (fun _ => Expr.reflectValue?_leaf_callsAll he hx)
+
+end LeafCalls
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+section ValueCalls
+
+variable {Q : CallCond}
+
+/-- 引数の位置の値を持つ式は、欄の位置の値も持つ。 -/
+theorem Expr.fieldValueOf_isSome_of_argValueOf (e : Expr) (h : e.argValueOf?.isSome = true) :
+    e.fieldValueOf?.isSome = true := by
+  cases e
+  case paren x =>
+    simp only [Expr.argValueOf?, Expr.fieldValueOf?] at h ⊢
+    exact Expr.fieldValueOf_isSome_of_argValueOf x h
+  case list a es => simpa [Expr.argValueOf?, Expr.fieldValueOf?] using h
+  case conCall => simp [Expr.argValueOf?] at h
+  case record => simp [Expr.argValueOf?] at h
+  all_goals
+    simp only [Expr.argValueOf?] at h
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    simp [Expr.fieldValueOf_of_valueOf hv]
+termination_by structural e
+
+mutual
+/-- 欄の位置の値（`fieldValueOf?`）を持つ式の値の写しは、局所の列の項が条件を満たせば、条件を満たす（局所・定数の葉・
+引数の無い構成子・欄が全て値の構成子の呼出しと record の構成・要素が全て値のリストと、その括弧。どれも利用者の関数を
+呼ばない）。 -/
+theorem Expr.reflectValue?_callsAll_of_fieldValue {E : ReflectTermEnv}
+    (hE : ∀ x ∈ E.locals, ∀ t, x.1 = some t → t.CallsAll Q) (e : Expr) (h : e.fieldValueOf?.isSome = true) :
+    ∀ x, e.reflectValue? E = some x → ∀ t, x.1 = some t → t.CallsAll Q := by
+  intro x hx
+  cases e
+  case paren y =>
+    simp only [Expr.fieldValueOf?] at h
+    simp only [Expr.reflectValue?] at hx
+    exact Expr.reflectValue?_callsAll_of_fieldValue hE y h x hx
+  case «local» i =>
+    simp only [Expr.reflectValue?] at hx
+    obtain ⟨⟨t, b⟩, hi, hx⟩ := Option.bind_eq_some_iff.mp hx
+    dsimp only at hx
+    split at hx
+    · cases hx
+      exact hE _ (List.mem_of_getElem? hi)
+    · cases hx
+  case nullCon c ts =>
+    simp only [Expr.reflectValue?] at hx
+    exact ReflectTermEnv.con?_callsAll (fun _ h => by cases h) hx
+  case conCall c ts args =>
+    have hargs : args.fieldValues?.isSome = true := by
+      simp only [Expr.fieldValueOf?, Option.isSome_map] at h; exact h
+    simp only [Expr.reflectValue?] at hx
+    obtain ⟨xs, hxs, hx⟩ := Option.bind_eq_some_iff.mp hx
+    exact ReflectTermEnv.con?_callsAll
+      (Exprs.reflectValues?_callsAll_of_fieldValues hE args (Exprs.fieldValues_isSome_mem args hargs) xs hxs) hx
+  case record c ts positions args =>
+    have hargs : args.fieldValues?.isSome = true := by
+      simp only [Expr.fieldValueOf?, Option.isSome_map] at h; exact h
+    simp only [Expr.reflectValue?] at hx
+    obtain ⟨xs, hxs, hx⟩ := Option.bind_eq_some_iff.mp hx
+    obtain ⟨⟨dn, n, fields⟩, _, hx⟩ := Option.bind_eq_some_iff.mp hx
+    obtain ⟨ys, hys, hx⟩ := Option.bind_eq_some_iff.mp hx
+    have hall := Exprs.reflectValues?_callsAll_of_fieldValues hE args (Exprs.fieldValues_isSome_mem args hargs) xs hxs
+    exact ReflectTermEnv.con?_callsAll (fun y hy => hall y (reflectArgsInOrder_mem hys y hy)) hx
+  case list a es =>
+    have hes : es.elementValues?.isSome = true := by
+      simp only [Expr.fieldValueOf?, Option.isSome_map] at h; exact h
+    simp only [Expr.reflectValue?] at hx
+    obtain ⟨xs, hxs, hx⟩ := Option.bind_eq_some_iff.mp hx
+    have hall := Exprs.reflectValues?_callsAll_of_fieldValues hE es (Exprs.elementValues_isSome_mem es hes) xs hxs
+    split at hx
+    · cases hx
+      intro t ht
+      cases ht
+      simp only [Term.CallsAll]
+      exact Term.slotsCallsAll_of_values xs hall
+    · cases hx
+  all_goals first
+    | (simp [Expr.fieldValueOf?] at h; done)
+    | exact Expr.reflectValue?_leaf_callsAll rfl hx
+termination_by structural e
+
+/-- 欄の位置の値を持つ式の列の値の写しは、各値が条件を満たす。 -/
+theorem Exprs.reflectValues?_callsAll_of_fieldValues {E : ReflectTermEnv}
+    (hE : ∀ x ∈ E.locals, ∀ t, x.1 = some t → t.CallsAll Q) :
+    (es : Exprs) → (∀ e ∈ es.reflectList, e.fieldValueOf?.isSome = true) →
+    ∀ xs, es.reflectValues? E = some xs → ∀ x ∈ xs, ∀ t, x.1 = some t → t.CallsAll Q
+  | .nil, _, xs, h => by
+      simp only [Exprs.reflectValues?, Option.some.injEq] at h
+      subst h
+      intro x hx; cases hx
+  | .cons e rest, hv, xs, h => by
+      simp only [Exprs.reflectValues?] at h
+      obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ys, hys, rfl⟩ := Option.map_eq_some_iff.mp h
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact Expr.reflectValue?_callsAll_of_fieldValue hE e (hv e (by simp [Exprs.reflectList])) x hy
+      · exact Exprs.reflectValues?_callsAll_of_fieldValues hE rest
+          (fun e' he' => hv e' (by simp [Exprs.reflectList, he'])) ys hys x hx
+termination_by structural es _ => es
+end
+
+/-- 呼出しの引数の扱いの列の、置く項（`fixed`）は、利用者の関数を呼ばない（文字列のリテラル）。 -/
+theorem reflectArgPlans_fixed_callsAll (fn : Expr) (positions : List Nat) (srcs : List Expr) :
+    ∀ t a, ReflectArgPlan.fixed t a ∈ reflectArgPlans fn positions srcs → t.CallsAll Q := by
+  intro t a hm
+  unfold reflectArgPlans at hm
+  split at hm
+  · split at hm
+    · obtain ⟨⟨k, e⟩, _, he⟩ := List.mem_map.mp hm
+      dsimp only at he
+      split at he
+      · split at he
+        · cases he; simp [Term.CallsAll]
+        · cases he
+      · cases he
+    · obtain ⟨_, _, he⟩ := List.mem_map.mp hm
+      cases he
+  · obtain ⟨_, _, he⟩ := List.mem_map.mp hm
+    cases he
+
+end ValueCalls
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+section BodyCalls
+
+variable {ι : SymbolModel} {η : ObservationEnvModel}
+
+theorem reflectAnd_interpret_of {p q : Pred} (hp : p.interpret ι η = true) (hq : q.interpret ι η = true) :
+    (reflectAnd p q).interpret ι η = true := by
+  unfold reflectAnd
+  split
+  · exact hq
+  · exact hp
+  · simp [Pred.interpret, Pred.atomValue] at hp
+  · simp [Pred.interpret, Pred.atomValue] at hq
+  · simp only [Pred.interpret, Bool.and_eq_true]; exact ⟨hp, hq⟩
+
+theorem ReflectTermEnv.pushAll_sigOf : (bs : List (Option Term × Ty)) → (E : ReflectTermEnv) →
+    (E.pushAll bs).sigOf = E.sigOf
+  | [], _ => rfl
+  | (t, a) :: bs, E => by
+      show ((E.push t a).pushAll bs).sigOf = E.sigOf
+      rw [ReflectTermEnv.pushAll_sigOf bs]
+      rfl
+
+variable {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {p : Program}
+  {U : ReflectUniverse} {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice} {f : FunName}
+  {d : LogicDef} {formation' : CheckFormation.Input}
+
+mutual
+/-- 本体の写しの読む位置の同じ成分の呼出しの対応（式）: 局所の環境の条件の下で、写しの義務（範囲の変数を消したもの）が
+行の義務の列にあれば、経路の条件が真のとき、写しの場合の列は対応の条件を満たす。 -/
+theorem Expr.reflectCases?_callsCovered
+    (hd : (p.reflectDefsWith formation guideOf U R choice).lookup f = some d) (e : Expr) :
+    ∀ (E : ReflectTermEnv) (path : List Pred) (g : Check.Guide) (o : ReflectSlotOut),
+      E.sigOf = p.reflectCallSig →
+      E.LocalsCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) path →
+      e.reflectCases? (p.reflectBodyEnv formation' U f) E path g = some o →
+      (∀ ob ∈ o.obligations, ob.eraseRanges ∈ d.obligations) → (∀ q ∈ path, q.interpret ι η = true) →
+      ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) o.cases := by
+  intro E path g o hE hL h hobs hpath
+  cases e
+  case «local» i => exact Expr.reflectCases?_local_callsAll hL h hpath
+  case paren x =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    exact Expr.reflectCases?_callsCovered hd x E path _ o hE hL h hobs hpath
+  case returnE t x =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    exact Expr.reflectCases?_callsCovered hd x E path _ o hE hL h hobs hpath
+  case block b =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    exact Block.reflectCases?_callsCovered hd b E path _ o hE hL h hobs hpath
+  case constE t body =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h
+      exact Expr.reflectCases?_callsCovered hd body E path _ _ hE hL ho' hobs hpath
+    · cases h
+  case neg t x =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+        intro c hc
+        simp only [List.mem_singleton] at hc
+        subst hc
+        exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+      · obtain ⟨o', ho', h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨cs', hcs', rfl⟩ := Option.map_eq_some_iff.mp h
+        have ih := Expr.reflectCases?_callsCovered hd x E path _ o' hE hL ho' hobs hpath
+        refine reflectCombine_callsAll (fun c hc => by rw [List.mem_singleton.mp hc]; exact ih) ?_ hcs'
+        intro xs v hxs hv
+        split at hv
+        · next b sb =>
+          split at hv
+          · cases hv
+            intro t ht
+            cases ht
+            simp only [Term.CallsAll]
+            exact hxs _ List.mem_cons_self b rfl
+          · cases hv
+        · cases hv
+  case binary op t l r =>
+    cases op
+    all_goals
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [reflectComparison?] at h
+    all_goals first
+      | (cases h; done)
+      | (obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+         obtain ⟨orr, hor, h⟩ := Option.bind_eq_some_iff.mp h
+         obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+         have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+           (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+         have ihr := Expr.reflectCases?_callsCovered hd r E path _ orr hE hL hor
+           (fun ob h' => hobs ob (List.mem_append_right _ h')) hpath
+         refine reflectCombinePred_callsAll (fun c hc => ?_) ?_ hcs
+         · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+           rcases hc with rfl | rfl
+           · exact ihl
+           · exact ihr
+         · intro xs P hxs hP
+           split at hP
+           · next a sa b sb =>
+             split at hP
+             · exact reflectCompare_callsAll (hxs _ List.mem_cons_self a rfl)
+                 (hxs _ (List.mem_cons_of_mem _ List.mem_cons_self) b rfl) hP
+             · cases hP
+           · cases hP
+         done)
+      | skip
+    case add | sub =>
+      split at h
+      · cases h
+      · obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orr, hor, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+        have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+          (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+        have ihr := Expr.reflectCases?_callsCovered hd r E path _ orr hE hL hor
+          (fun ob h' => hobs ob (List.mem_append_right _ h')) hpath
+        refine reflectCombine_callsAll (fun c hc => ?_) ?_ hcs
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+          rcases hc with rfl | rfl
+          · exact ihl
+          · exact ihr
+        · intro xs v hxs hv
+          split at hv
+          · next a sa b sb =>
+            have ha := hxs _ List.mem_cons_self a rfl
+            have hb := hxs _ (List.mem_cons_of_mem _ List.mem_cons_self) b rfl
+            split at hv
+            · cases hv
+              intro t' ht'
+              cases ht'
+              simp [Term.CallsAll, ha, hb]
+            · cases hv
+          · cases hv
+    case mul =>
+      split at h
+      · cases h
+      · split at h
+        · obtain ⟨orr, hor, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+          have ihr := Expr.reflectCases?_callsCovered hd r E path _ orr hE hL hor hobs hpath
+          refine reflectCombine_callsAll (fun c hc => by rw [List.mem_singleton.mp hc]; exact ihr) ?_ hcs
+          intro xs v hxs hv
+          split at hv
+          · next b sb =>
+            split at hv
+            · cases hv
+              intro t' ht'
+              cases ht'
+              simp only [Term.CallsAll]
+              exact hxs _ List.mem_cons_self b rfl
+            · cases hv
+          · cases hv
+        · obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+          have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol hobs hpath
+          refine reflectCombine_callsAll (fun c hc => by rw [List.mem_singleton.mp hc]; exact ihl) ?_ hcs
+          intro xs v hxs hv
+          split at hv
+          · next a sa =>
+            split at hv
+            · cases hv
+              intro t' ht'
+              cases ht'
+              simp only [Term.CallsAll]
+              exact hxs _ List.mem_cons_self a rfl
+            · cases hv
+          · cases hv
+        · cases h
+    case intDiv | mod =>
+      split at h
+      · cases h
+      · split at h
+        · split at h
+          · cases h
+          · obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+            obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+            have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol hobs hpath
+            refine reflectCombine_callsAll (fun c hc => by rw [List.mem_singleton.mp hc]; exact ihl) ?_ hcs
+            intro xs v hxs hv
+            split at hv
+            · next a sa =>
+              have ha := hxs _ List.mem_cons_self a rfl
+              split at hv
+              · cases hv
+                intro t' ht'
+                cases ht'
+                simp [Term.CallsAll, Term.SlotsCallsAll, ha]
+              · cases hv
+            · cases hv
+        · cases h
+  case «not» x =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨cs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pp, hpp, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact reflectNotCases_callsAll (Expr.reflectCases?_callsCovered hd x E path _ o' hE hL ho' hobs hpath) hpp
+  case «and» l r =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pl, hpl, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨orr, hor, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pr, hpr, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+      (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+    exact reflectAndCases_callsAll ihl hpl (fun hp => Expr.reflectCases?_callsCovered hd r E (reflectPathWith path pl)
+      _ orr hE hL.extend hor (fun ob h' => hobs ob (List.mem_append_right _ h'))
+      (reflectPathWith_of_interpret hpath hp)) hpr
+  case «or» l r =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pl, hpl, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨orr, hor, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pr, hpr, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+      (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+    exact reflectOrCases_callsAll ihl hpl (fun hp => Expr.reflectCases?_callsCovered hd r E
+      (reflectPathWith path (reflectNot pl)) _ orr hE hL.extend hor (fun ob h' => hobs ob (List.mem_append_right _ h'))
+      (reflectPathWith_of_interpret hpath hp)) hpr
+  case ite c yes no =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oc, hoc, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pp, hpp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oy, hoy, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨on, hon, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihc := Expr.reflectCases?_callsCovered hd c E path _ oc hE hL hoc
+      (fun ob h' => hobs ob (List.mem_append_left _ (List.mem_append_left _ h'))) hpath
+    exact reflectIte_callsAll ihc hpp
+      (fun hp => Block.reflectCases?_callsCovered hd yes E (reflectPathWith path pp) _ oy hE hL.extend hoy
+        (fun ob h' => hobs ob (List.mem_append_left _ (List.mem_append_right _ h')))
+        (reflectPathWith_of_interpret hpath hp))
+      (fun hn => Block.reflectCases?_callsCovered hd no E (reflectPathWith path (reflectNot pp)) _ on hE hL.extend hon
+        (fun ob h' => hobs ob (List.mem_append_right _ h')) (reflectPathWith_of_interpret hpath hn))
+  case elseIf c yes no =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oc, hoc, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pp, hpp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oy, hoy, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨on, hon, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihc := Expr.reflectCases?_callsCovered hd c E path _ oc hE hL hoc
+      (fun ob h' => hobs ob (List.mem_append_left _ (List.mem_append_left _ h'))) hpath
+    exact reflectIte_callsAll ihc hpp
+      (fun hp => Block.reflectCases?_callsCovered hd yes E (reflectPathWith path pp) _ oy hE hL.extend hoy
+        (fun ob h' => hobs ob (List.mem_append_left _ (List.mem_append_right _ h')))
+        (reflectPathWith_of_interpret hpath hp))
+      (fun hn => Expr.reflectCases?_callsCovered hd no E (reflectPathWith path (reflectNot pp)) _ on hE hL.extend hon
+        (fun ob h' => hobs ob (List.mem_append_right _ h')) (reflectPathWith_of_interpret hpath hn))
+  case ifOnly c yes =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oc, hoc, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨pp, hpp, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oy, hoy, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihc := Expr.reflectCases?_callsCovered hd c E path _ oc hE hL hoc
+      (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+    have hpc : pp.CallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) :=
+      reflectCasesPred?_callsAll ihc hpp
+    refine (reflectLive_callsAll (guarded_callsAll hpc (fun hp =>
+      Block.reflectCases?_callsCovered hd yes E (reflectPathWith path pp) _ oy hE hL.extend hoy
+        (fun ob h' => hobs ob (List.mem_append_right _ h')) (reflectPathWith_of_interpret hpath hp)))).append
+      (reflectLive_callsAll ?_)
+    intro c hc
+    simp only [List.mem_singleton] at hc
+    subst hc
+    exact ⟨reflectNot_callsAll hpc, fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+  case matchE x s arms =>
+    unfold Expr.reflectCases? at h
+    split at h
+    · rename_i hm gs ga _
+      obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp h
+      have ihs := Expr.reflectCases?_callsCovered hd s E path gs os hE hL hos
+        (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+      apply ReflectCasesCallsAll.flatMap
+      intro r hr
+      obtain ⟨⟨gsc, ts, ty⟩, hc, he⟩ := reflectMapM_mem hrs r hr
+      dsimp only at he
+      obtain ⟨oa, hoa, rfl⟩ := Option.map_eq_some_iff.mp he
+      have hcC := ihs (gsc, ts, ty) hc
+      exact reflectLive_callsAll (guarded_callsAll hcC.1 (fun hg =>
+        Arms.reflectCases?_callsCovered hd arms (E.push ts (hm.ty 0)) (reflectPathWith path gsc) ts (hm.ty 0) .truth
+          ga oa hE (ReflectTermEnv.LocalsCallsAll.push (c := (gsc, ts, ty)) hL hcC.2) (fun t ht => hcC.2 hg t ht)
+          (by simp [Pred.CallsAll, Pred.atomCallsAll]) hoa
+          (fun ob h' => hobs ob (List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, hr, h'⟩)))
+          (reflectPathWith_of_interpret hpath hg)))
+    · cases h
+  case nullCon c ts =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact reflectTermCases_callsAll (by simp [Pred.CallsAll, Pred.atomCallsAll])
+      (fun _ => ReflectTermEnv.con?_callsAll (fun _ h => by cases h) hx)
+  case conCall c ts args =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only [reflectOuts] at h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihos := Exprs.reflectCasesList?_callsCovered hd args E path false [] _ os hE hL (fun _ _ h => by cases h)
+      hos (fun o' ho' ob h' => hobs ob (List.mem_flatMap.mpr ⟨o', ho', h'⟩)) hpath
+    refine reflectCombine_callsAll ?_ (fun xs v hxs hv => ReflectTermEnv.con?_callsAll hxs hv) hcs
+    intro cs' hc
+    obtain ⟨o', ho', rfl⟩ := List.mem_map.mp hc
+    exact ihos o' ho'
+  case record c ts positions args =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only [reflectOuts] at h
+    obtain ⟨⟨dn, n, fields⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihos := Exprs.reflectCasesList?_callsCovered hd args E path false [] _ os hE hL (fun _ _ h => by cases h)
+      hos (fun o' ho' ob h' => hobs ob (List.mem_flatMap.mpr ⟨o', ho', h'⟩)) hpath
+    refine reflectCombine_callsAll ?_ ?_ hcs
+    · intro cs' hc
+      obtain ⟨o', ho', rfl⟩ := List.mem_map.mp hc
+      exact ihos o' ho'
+    · intro xs v hxs hv
+      obtain ⟨ys, hys, hv⟩ := Option.bind_eq_some_iff.mp hv
+      exact ReflectTermEnv.con?_callsAll (fun y hy => hxs y (reflectArgsInOrder_mem hys y hy)) hv
+  case recordUpdate c ts n positions base args =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ob, hob, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only [reflectOuts] at h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihb := Expr.reflectCases?_callsCovered hd base E path _ ob hE hL hob
+      (fun ob' h' => hobs ob' (List.mem_append_left _ h')) hpath
+    have ihos := Exprs.reflectCasesList?_callsCovered hd args E path false [] _ os hE hL (fun _ _ h => by cases h)
+      hos (fun o' ho' ob' h' => hobs ob' (List.mem_append_right _ (List.mem_flatMap.mpr ⟨o', ho', h'⟩))) hpath
+    refine reflectCombine_callsAll ?_ ?_ hcs
+    · intro cs' hc
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact ihb
+      · obtain ⟨o', ho', rfl⟩ := List.mem_map.mp hc
+        exact ihos o' ho'
+    · intro xs v hxs hv
+      split at hv
+      · next b xs' =>
+        exact ReflectTermEnv.recordUpdate?_callsAll (hxs b List.mem_cons_self)
+          (fun x hx => hxs x (List.mem_cons_of_mem _ hx)) hv
+      · cases hv
+  case list a es =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+    simp only [reflectOuts] at h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihos := Exprs.reflectCasesList?_callsCovered hd es E path false [] _ os hE hL (fun _ _ h => by cases h)
+      hos (fun o' ho' ob h' => hobs ob (List.mem_flatMap.mpr ⟨o', ho', h'⟩)) hpath
+    refine reflectCombine_callsAll ?_ ?_ hcs
+    · intro cs' hc
+      obtain ⟨o', ho', rfl⟩ := List.mem_map.mp hc
+      exact ihos o' ho'
+    · intro xs v hxs hv
+      split at hv
+      · cases hv
+        intro t ht
+        cases ht
+        simp only [Term.CallsAll]
+        exact Term.slotsCallsAll_of_values xs hxs
+      · cases hv
+  case call fn lbl positions args =>
+    unfold Expr.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+    have hsub := reflectCallOut?_obligations_sub h
+    have ihos := Exprs.reflectCasesList?_callsCovered hd args E path true
+      (reflectArgPlans fn positions args.reflectList) _ os hE hL (reflectArgPlans_fixed_callsAll fn positions _) hos
+      (fun o' ho' ob h' => hobs ob (hsub o' ho' ob h')) hpath
+    exact (Program.reflectCallOut?_callsAll hd hE h ihos hobs hpath).1
+  case pipe l rhs =>
+    cases rhs
+    case funName fn ts es rs =>
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+      have hsub := reflectCallOut?_obligations_sub h
+      have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+        (fun ob h' => hobs ob (hsub ol List.mem_cons_self ob h')) hpath
+      exact (Program.reflectCallOut?_callsAll hd hE h
+        (fun o' ho' => by rw [List.mem_singleton.mp ho']; exact ihl) hobs hpath).1
+    case primName b ts es rs =>
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+      have hsub := reflectCallOut?_obligations_sub h
+      have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+        (fun ob h' => hobs ob (hsub ol List.mem_cons_self ob h')) hpath
+      exact (Program.reflectCallOut?_callsAll hd hE h
+        (fun o' ho' => by rw [List.mem_singleton.mp ho']; exact ihl) hobs hpath).1
+    case call fn lbl positions args =>
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+      have hsub := reflectCallOut?_obligations_sub h
+      have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+        (fun ob h' => hobs ob (hsub ol List.mem_cons_self ob h')) hpath
+      have ihos := Exprs.reflectCasesList?_callsCovered hd args E path false
+        (reflectArgPlans fn positions args.reflectList) _ os hE hL (reflectArgPlans_fixed_callsAll fn positions _) hos
+        (fun o' ho' ob h' => hobs ob (hsub o' (List.mem_cons_of_mem _ ho') ob h')) hpath
+      refine (Program.reflectCallOut?_callsAll hd hE h ?_ hobs hpath).1
+      intro o' ho'
+      rcases List.mem_cons.mp ho' with rfl | ho'
+      · exact ihl
+      · exact ihos o' ho'
+    case conCall c ts args =>
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨os, hos, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [reflectOuts] at h
+      obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+      have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol
+        (fun ob h' => hobs ob (List.mem_flatMap.mpr ⟨ol, List.mem_cons_self, h'⟩)) hpath
+      have ihos := Exprs.reflectCasesList?_callsCovered hd args E path false [] _ os hE hL (fun _ _ h => by cases h)
+        hos (fun o' ho' ob h' => hobs ob (List.mem_flatMap.mpr ⟨o', List.mem_cons_of_mem _ ho', h'⟩)) hpath
+      refine reflectCombine_callsAll ?_ (fun xs v hxs hv => ReflectTermEnv.con?_callsAll hxs hv) hcs
+      intro cs' hc
+      obtain ⟨o', ho', rfl⟩ := List.mem_map.mp hc
+      rcases List.mem_cons.mp ho' with rfl | ho'
+      · exact ihl
+      · exact ihos o' ho'
+    case conValue c ts x y =>
+      unfold Expr.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ol, hol, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+      have ihl := Expr.reflectCases?_callsCovered hd l E path _ ol hE hL hol hobs hpath
+      exact reflectCombine_callsAll (fun c hc => by rw [List.mem_singleton.mp hc]; exact ihl)
+        (fun xs v hxs hv => ReflectTermEnv.con?_callsAll hxs hv) hcs
+    all_goals (unfold Expr.reflectCases? at h; simp at h)
+  all_goals first
+    | (rw [Expr.reflectCases?_leaf rfl] at h; exact reflectTermOut?_leaf_callsAll rfl h)
+    | (unfold Expr.reflectCases? at h; simp [Expr.reflectLeaf] at h)
+termination_by structural e
+
+/-- 本体の写しの対応（式の列）。置く項（`fixed`）は条件を満たすこと。値を飛ばす経路の式は、引数の位置の値を持つ。 -/
+theorem Exprs.reflectCasesList?_callsCovered
+    (hd : (p.reflectDefsWith formation guideOf U R choice).lookup f = some d) (es : Exprs) :
+    ∀ (E : ReflectTermEnv) (path : List Pred) (skipValues : Bool) (plans : List ReflectArgPlan) (g : Check.Guide)
+      (os : List ReflectSlotOut),
+      E.sigOf = p.reflectCallSig →
+      E.LocalsCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) path →
+      (∀ t a, ReflectArgPlan.fixed t a ∈ plans →
+        t.CallsAll ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η)) →
+      es.reflectCasesList? (p.reflectBodyEnv formation' U f) E path skipValues plans g = some os →
+      (∀ o ∈ os, ∀ ob ∈ o.obligations, ob.eraseRanges ∈ d.obligations) → (∀ q ∈ path, q.interpret ι η = true) →
+      ∀ o ∈ os, ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η)
+        o.cases := by
+  intro E path skipValues plans g os hE hL hplans h hobs hpath
+  cases es
+  case nil =>
+    unfold Exprs.reflectCasesList? at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    intro o ho; cases ho
+  case cons e rest =>
+    unfold Exprs.reflectCasesList? at h
+    dsimp only at h
+    have hplans' : ∀ t a, ReflectArgPlan.fixed t a ∈ plans.tail →
+        t.CallsAll ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) :=
+      fun t a hm => hplans t a (List.mem_of_mem_tail hm)
+    have hfix : ∀ t a, ReflectArgPlan.headOf plans = .fixed t a →
+        t.CallsAll ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) := by
+      intro t a hh
+      cases plans with
+      | nil => cases hh
+      | cons pl pls =>
+        have hh' : pl = .fixed t a := hh
+        subst hh'
+        exact hplans _ _ List.mem_cons_self
+    split at h
+    · rename_i hsk
+      obtain ⟨o, ho, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨os', hos, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hrest := Exprs.reflectCasesList?_callsCovered hd rest E path skipValues plans.tail g os' hE hL hplans'
+        hos (fun o' ho' => hobs o' (List.mem_cons_of_mem _ ho')) hpath
+      intro o' ho'
+      rcases List.mem_cons.mp ho' with rfl | ho'
+      · cases hh : ReflectArgPlan.headOf plans with
+        | fixed t a =>
+          rw [hh] at ho
+          cases ho
+          exact reflectTermCases_callsAll (g := .truth) (x := (some t, a))
+            (by simp [Pred.CallsAll, Pred.atomCallsAll]) (fun _ u hu => (Option.some.inj hu) ▸ hfix t a hh)
+        | translate =>
+          rw [hh] at ho
+          unfold reflectTermOut? at ho
+          obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp ho
+          have hval : e.argValueOf?.isSome = true := (Bool.and_eq_true _ _).mp hsk |>.2
+          exact reflectTermCases_callsAll (by simp [Pred.CallsAll, Pred.atomCallsAll])
+            (fun _ => Expr.reflectValue?_callsAll_of_fieldValue (hL hpath) e
+              (Expr.fieldValueOf_isSome_of_argValueOf e hval) x hx)
+      · exact hrest o' ho'
+    · obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨o, ho, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨os', hos, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hrest := Exprs.reflectCasesList?_callsCovered hd rest E path skipValues plans.tail _ os' hE hL hplans'
+        hos (fun o' ho' => hobs o' (List.mem_cons_of_mem _ ho')) hpath
+      intro o' ho'
+      rcases List.mem_cons.mp ho' with rfl | ho'
+      · cases hh : ReflectArgPlan.headOf plans with
+        | fixed t a =>
+          rw [hh] at ho
+          cases ho
+          exact reflectTermCases_callsAll (g := .truth) (x := (some t, a))
+            (by simp [Pred.CallsAll, Pred.atomCallsAll]) (fun _ u hu => (Option.some.inj hu) ▸ hfix t a hh)
+        | translate =>
+          rw [hh] at ho
+          exact Expr.reflectCases?_callsCovered hd e E path _ _ hE hL ho (hobs _ List.mem_cons_self) hpath
+      · exact hrest o' ho'
+termination_by structural es
+
+/-- 本体の写しの対応（`match` の腕の列）。照合する値の項と、前の腕の除外の読む位置の呼出しが条件を満たすこと。 -/
+theorem Arms.reflectCases?_callsCovered
+    (hd : (p.reflectDefsWith formation guideOf U R choice).lookup f = some d) (arms : Arms) :
+    ∀ (E : ReflectTermEnv) (path : List Pred) (s : Option Term) (a : Ty) (excl : Pred) (g : Check.Guide)
+      (o : ReflectSlotOut),
+      E.sigOf = p.reflectCallSig →
+      E.LocalsCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) path →
+      (∀ t, s = some t → t.CallsAll ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η)) →
+      excl.CallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) →
+      arms.reflectCases? (p.reflectBodyEnv formation' U f) E path s a excl g = some o →
+      (∀ ob ∈ o.obligations, ob.eraseRanges ∈ d.obligations) → (∀ q ∈ path, q.interpret ι η = true) →
+      ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) o.cases := by
+  intro E path s a excl g o hE hL hs hexcl h hobs hpath
+  cases arms
+  case nil =>
+    unfold Arms.reflectCases? at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    intro c hc; cases hc
+  case cons alts ge body rest =>
+    cases ge with
+    | none =>
+      unfold Arms.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      cases halt : reflectAlternatives? (p.reflectBodyEnv formation' U f) s a alts with
+      | some cb =>
+        obtain ⟨c, bs⟩ := cb
+        simp only [halt] at h
+        obtain ⟨ob, hob, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        have hcb := reflectAlternatives?_callsAll (ι := ι) (η := η) hs halt
+        have hhere := reflectAnd_callsAll hexcl (fun _ => hcb.1)
+        have ihb := Block.reflectCases?_callsCovered hd body (E.pushAll bs) (reflectPathWith path (reflectAnd excl c)) _
+          ob (by rw [ReflectTermEnv.pushAll_sigOf]; exact hE)
+          (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hcb.2 b hb t ht)) hob
+          (fun ob' h' => hobs ob' (List.mem_append_left _ h'))
+        have ihr := Arms.reflectCases?_callsCovered hd rest E path s a (reflectAnd excl (reflectNot c)) _ orest hE hL
+          hs (reflectAnd_callsAll hexcl (fun _ => reflectNot_callsAll hcb.1)) horest
+          (fun ob' h' => hobs ob' (List.mem_append_right _ h')) hpath
+        exact (reflectLive_callsAll (guarded_callsAll hhere
+          (fun hh => ihb (reflectPathWith_of_interpret hpath hh)))).append ihr
+      | none =>
+        simp only [halt] at h
+        obtain ⟨sel, hsel, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨rs, hrs, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        have hsel' := reflectAltSelections?_callsAll (ι := ι) (η := η) hs hsel
+        have hrsC : ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η)
+            (rs.flatMap Prod.fst) := by
+          apply ReflectCasesCallsAll.flatMap
+          intro r hr
+          obtain ⟨⟨si, bs⟩, hxm, he⟩ := reflectMapM_mem hrs r hr
+          dsimp only at he
+          obtain ⟨ob, hob, rfl⟩ := Option.map_eq_some_iff.mp he
+          have hsb := hsel' (si, bs) hxm
+          have hhere := reflectAnd_callsAll hexcl (fun _ => hsb.1)
+          have ihb := Block.reflectCases?_callsCovered hd body (E.pushAll bs)
+            (reflectPathWith path (reflectAnd excl si)) _ ob (by rw [ReflectTermEnv.pushAll_sigOf]; exact hE)
+            (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hsb.2 b hb t ht)) hob
+            (fun ob' h' => hobs ob' (List.mem_append_left _ (List.mem_flatMap.mpr ⟨_, hr, h'⟩)))
+          exact reflectLive_callsAll (guarded_callsAll hhere (fun hh => ihb (reflectPathWith_of_interpret hpath hh)))
+        have hnext := reflectAnd_callsAll hexcl (fun _ => reflectNot_callsAll (reflectOrList_callsAll _ (fun q hq => by
+          obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hq
+          exact (hsel' x hx).1)))
+        have ihr := Arms.reflectCases?_callsCovered hd rest E path s a _ _ orest hE hL hs hnext horest
+          (fun ob' h' => hobs ob' (List.mem_append_right _ h')) hpath
+        exact hrsC.append ihr
+    | some ge =>
+      unfold Arms.reflectCases? at h
+      obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      cases halt : reflectAlternatives? (p.reflectBodyEnv formation' U f) s a alts with
+      | some cb =>
+        obtain ⟨c, bs⟩ := cb
+        simp only [halt] at h
+        obtain ⟨og, hog, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨pg, hpg, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨ob, hob, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        have hcb := reflectAlternatives?_callsAll (ι := ι) (η := η) hs halt
+        have hE' : (E.pushAll bs).sigOf = p.reflectCallSig := by rw [ReflectTermEnv.pushAll_sigOf]; exact hE
+        have ihg := Expr.reflectCases?_callsCovered hd ge (E.pushAll bs) (reflectPathWith path (reflectAnd excl c)) _
+          og hE' (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hcb.2 b hb t ht)) hog
+          (fun ob' h' => hobs ob' (List.mem_append_left _ (List.mem_append_left _ h')))
+        have hpgC : excl.interpret ι η = true → c.interpret ι η = true →
+            pg.CallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) := fun he hc =>
+          reflectCasesPred?_callsAll (ihg (reflectPathWith_of_interpret hpath (reflectAnd_interpret_of he hc))) hpg
+        have hcg := fun he => reflectAnd_callsAll hcb.1 (fun hc => hpgC he hc)
+        have hhere := reflectAnd_callsAll hexcl hcg
+        have ihb := Block.reflectCases?_callsCovered hd body (E.pushAll bs)
+          (reflectPathWith path (reflectAnd excl (reflectAnd c pg))) _ ob hE'
+          (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hcb.2 b hb t ht)) hob
+          (fun ob' h' => hobs ob' (List.mem_append_left _ (List.mem_append_right _ h')))
+        have ihr := Arms.reflectCases?_callsCovered hd rest E path s a (reflectAnd excl (reflectNot (reflectAnd c pg)))
+          _ orest hE hL hs (reflectAnd_callsAll hexcl (fun he => reflectNot_callsAll (hcg he))) horest
+          (fun ob' h' => hobs ob' (List.mem_append_right _ h')) hpath
+        exact (reflectLive_callsAll (guarded_callsAll hhere
+          (fun hh => ihb (reflectPathWith_of_interpret hpath hh)))).append ihr
+      | none =>
+        simp only [halt] at h
+        obtain ⟨sel, hsel, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨rs, hrs, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨orest, horest, rfl⟩ := Option.map_eq_some_iff.mp h
+        have hsel' := reflectAltSelections?_callsAll (ι := ι) (η := η) hs hsel
+        have key : ∀ r ∈ rs, (excl.interpret ι η = true →
+            r.1.CallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η)) ∧
+            ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) r.2.1 := by
+          intro r hr
+          obtain ⟨⟨si, bs⟩, hxm, he⟩ := reflectMapM_mem hrs r hr
+          dsimp only at he
+          obtain ⟨og, hog, he⟩ := Option.bind_eq_some_iff.mp he
+          obtain ⟨pg, hpg, he⟩ := Option.bind_eq_some_iff.mp he
+          obtain ⟨ob, hob, rfl⟩ := Option.map_eq_some_iff.mp he
+          have hsb := hsel' (si, bs) hxm
+          have hobsR : ∀ ob' ∈ og.obligations ++ ob.obligations, ob'.eraseRanges ∈ d.obligations := fun ob' h' =>
+            hobs ob' (List.mem_append_left _ (List.mem_flatMap.mpr ⟨_, hr, h'⟩))
+          have hE' : (E.pushAll bs).sigOf = p.reflectCallSig := by rw [ReflectTermEnv.pushAll_sigOf]; exact hE
+          have ihg := Expr.reflectCases?_callsCovered hd ge (E.pushAll bs) (reflectPathWith path (reflectAnd excl si))
+            _ og hE' (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hsb.2 b hb t ht)) hog
+            (fun ob' h' => hobsR ob' (List.mem_append_left _ h'))
+          have hpgC : excl.interpret ι η = true → si.interpret ι η = true →
+              pg.CallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) := fun he hc =>
+            reflectCasesPred?_callsAll (ihg (reflectPathWith_of_interpret hpath (reflectAnd_interpret_of he hc))) hpg
+          have hsg := fun he => reflectAnd_callsAll hsb.1 (fun hc => hpgC he hc)
+          have hhere := reflectAnd_callsAll hexcl hsg
+          have ihb := Block.reflectCases?_callsCovered hd body (E.pushAll bs)
+            (reflectPathWith path (reflectAnd excl (reflectAnd si pg))) _ ob hE'
+            (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun _ b hb t ht => hsb.2 b hb t ht)) hob
+            (fun ob' h' => hobsR ob' (List.mem_append_right _ h'))
+          exact ⟨hsg, reflectLive_callsAll (guarded_callsAll hhere
+            (fun hh => ihb (reflectPathWith_of_interpret hpath hh)))⟩
+        have hnext := reflectAnd_callsAll hexcl (fun he => reflectNot_callsAll (reflectOrList_callsAll _ (fun q hq => by
+          obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
+          exact (key r hr).1 he)))
+        have ihr := Arms.reflectCases?_callsCovered hd rest E path s a _ _ orest hE hL hs hnext horest
+          (fun ob' h' => hobs ob' (List.mem_append_right _ h')) hpath
+        exact (ReflectCasesCallsAll.flatMap (fun r hr => (key r hr).2)).append ihr
+termination_by structural arms
+
+/-- 本体の写しの対応（ブロック）。 -/
+theorem Block.reflectCases?_callsCovered
+    (hd : (p.reflectDefsWith formation guideOf U R choice).lookup f = some d) (b : Block) :
+    ∀ (E : ReflectTermEnv) (path : List Pred) (g : Check.Guide) (o : ReflectSlotOut),
+      E.sigOf = p.reflectCallSig →
+      E.LocalsCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) path →
+      b.reflectCases? (p.reflectBodyEnv formation' U f) E path g = some o →
+      (∀ ob ∈ o.obligations, ob.eraseRanges ∈ d.obligations) → (∀ q ∈ path, q.interpret ι η = true) →
+      ReflectCasesCallsAll ι η ((p.reflectDefsWith formation guideOf U R choice).CallCovered d ι η) o.cases := by
+  intro E path g o hE hL h hobs hpath
+  cases b
+  case empty =>
+    unfold Block.reflectCases? at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    intro c hc
+    simp only [List.mem_singleton] at hc
+    subst hc
+    exact ⟨by simp [Pred.CallsAll, Pred.atomCallsAll], fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+  case last e =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    exact Expr.reflectCases?_callsCovered hd e E path _ o hE hL h hobs hpath
+  case lastBind x t e =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp h
+    have ih := Expr.reflectCases?_callsCovered hd e E path _ o' hE hL ho' hobs hpath
+    intro c hc
+    obtain ⟨⟨cg, ct, ca⟩, hc', rfl⟩ := List.mem_map.mp hc
+    exact ⟨(ih _ hc').1, fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+  case lastDiscard e =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp h
+    have ih := Expr.reflectCases?_callsCovered hd e E path _ o' hE hL ho' hobs hpath
+    intro c hc
+    obtain ⟨⟨cg, ct, ca⟩, hc', rfl⟩ := List.mem_map.mp hc
+    exact ⟨(ih _ hc').1, fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+  case bind x t e rest =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oe, hoe, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihe := Expr.reflectCases?_callsCovered hd e E path _ oe hE hL hoe
+      (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+    apply ReflectCasesCallsAll.flatMap
+    intro r hr
+    obtain ⟨⟨gc, te, ty⟩, hc, he⟩ := reflectMapM_mem hrs r hr
+    dsimp only at he
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp he
+    have hcC := ihe (gc, te, ty) hc
+    exact reflectLive_callsAll (guarded_callsAll hcC.1 (fun hg =>
+      Block.reflectCases?_callsCovered hd rest (E.push te t) (reflectPathWith path gc) _ o' hE
+        (ReflectTermEnv.LocalsCallsAll.push (c := (gc, te, ty)) hL hcC.2) ho'
+        (fun ob h' => hobs ob (List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, hr, h'⟩)))
+        (reflectPathWith_of_interpret hpath hg)))
+  case discard e rest =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oe, hoe, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp h
+    exact Block.reflectCases?_callsCovered hd rest E path _ o' hE hL ho'
+      (fun ob h' => hobs ob (List.mem_append_right _ h')) hpath
+  case seq e rest =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oe, hoe, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp h
+    exact Block.reflectCases?_callsCovered hd rest E path _ o' hE hL ho'
+      (fun ob h' => hobs ob (List.mem_append_right _ h')) hpath
+  case lastPat x pat t e =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oe, hoe, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihe := Expr.reflectCases?_callsCovered hd e E path _ oe hE hL hoe hobs hpath
+    intro c hc
+    obtain ⟨⟨gc, te, ty⟩, hcm, he⟩ := reflectMapM_mem hcs c hc
+    dsimp only at he
+    obtain ⟨⟨m, bs⟩, hm, rfl⟩ := Option.map_eq_some_iff.mp he
+    have hcC := ihe (gc, te, ty) hcm
+    exact ⟨reflectAnd_callsAll hcC.1 (fun hg => (Pattern.reflectMatch?_callsAll (ι := ι) (η := η) _ pat te t (m, bs)
+      (hcC.2 hg) hm).1), fun _ t ht => by cases ht; simp [Term.CallsAll]⟩
+  case bindPat x pat t e rest =>
+    unfold Block.reflectCases? at h
+    obtain ⟨gs, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨oe, hoe, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp h
+    have ihe := Expr.reflectCases?_callsCovered hd e E path _ oe hE hL hoe
+      (fun ob h' => hobs ob (List.mem_append_left _ h')) hpath
+    apply ReflectCasesCallsAll.flatMap
+    intro r hr
+    obtain ⟨⟨gc, te, ty⟩, hc, he⟩ := reflectMapM_mem hrs r hr
+    dsimp only at he
+    obtain ⟨⟨m, bs⟩, hm, he⟩ := Option.bind_eq_some_iff.mp he
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp he
+    have hcC := ihe (gc, te, ty) hc
+    have hmC := fun hg => Pattern.reflectMatch?_callsAll (ι := ι) (η := η) _ pat te t (m, bs) (hcC.2 hg) hm
+    have hhere := reflectAnd_callsAll hcC.1 (fun hg => (hmC hg).1)
+    exact reflectLive_callsAll (guarded_callsAll hhere (fun hh =>
+      Block.reflectCases?_callsCovered hd rest (E.pushAll bs) (reflectPathWith path (reflectAnd gc m)) _ o'
+        (by rw [ReflectTermEnv.pushAll_sigOf]; exact hE)
+        (ReflectTermEnv.LocalsCallsAll.pushAll bs hL.extend (fun hp' b hb u hu =>
+          (hmC (reflectAnd_interpret (reflectPathWith_interpret hp').2).1).2 b hb u hu)) ho'
+        (fun ob h' => hobs ob (List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, hr, h'⟩)))
+        (reflectPathWith_of_interpret hpath hh)))
+  case builderBind x y =>
+    unfold Block.reflectCases? at h
+    cases h
+termination_by structural b
+end
+
+end BodyCalls
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement.Surface
+
+/-- 定義の引数の文脈の環境は、呼出しの写しの署名を宣言の型から読む。 -/
+theorem Program.reflectTermEnv_sigOf (p : Program) (dd : Def) : (p.reflectTermEnv dd).sigOf = p.reflectCallSig := rfl
+
+/-- 定義の引数の文脈の局所の列の項は引数の変数で、どの条件も満たす。 -/
+theorem Program.reflectTermEnv_localsCallsAll (p : Program) (dd : Def) (ι : SymbolModel) (η : ObservationEnvModel)
+    (Q : CallCond) (path : List Pred) : (p.reflectTermEnv dd).LocalsCallsAll ι η Q path := by
+  intro _ x hx t ht
+  simp only [Program.reflectTermEnv, Program.reflectTermDecls, ReflectTermEnv.paramLocals] at hx
+  obtain ⟨⟨i, a⟩, _, rfl⟩ := List.mem_map.mp hx
+  dsimp only at ht
+  split at ht
+  · cases ht
+  · cases ht
+    simp [Term.CallsAll]
+
+/-- 写しの定義の表の行の節の列の、読む位置の同じ成分の呼出しは、行の停止の義務に対応する。 -/
+theorem Program.reflectDefsWith_callsCovered {formation : CheckFormation.Input}
+    {guideOf : FunName → Option Check.Guide} {p : Program} {U : ReflectUniverse} {R : ReflectEnv}
+    {choice : FunName → Option DefaultMeasureChoice} :
+    (p.reflectDefsWith formation guideOf U R choice).CallsCovered := by
+  apply Program.reflectDefsWith_callsCovered_of_body
+  intro f r hl dd g o _ _ ho hobs ι η
+  exact Block.reflectCases?_callsCovered hl dd.body (p.reflectTermEnv dd) [] g o
+    (Program.reflectTermEnv_sigOf p dd) (Program.reflectTermEnv_localsCallsAll p dd ι η _ []) ho hobs
+    (fun _ h => by cases h)
+
+/-- 実入口の定義の表の、読む位置の同じ成分の呼出しの対応。 -/
+theorem Program.reflectDefs_callsCovered (q : Check.Input) (p : Program) : (p.reflectDefs q).CallsCovered :=
+  Program.reflectDefsWith_callsCovered
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement
+
+/-- 本体の検査の範囲の measure の項は、仮引数の型の範囲の変数を消しても変わらない（位置は `reflectSlot` で読む）。 -/
+theorem LogicDef.measureTerm?_eraseRanges (as : List Ty) (k : MeasureKind) :
+    LogicDef.measureTerm? (as.map Ty.eraseRanges).length (as.map Ty.eraseRanges) k =
+      LogicDef.measureTerm? as.length as k := by
+  cases k with
+  | metric e => rfl
+  | listLength i =>
+    simp only [LogicDef.measureTerm?, List.length_map, List.getElem?_map]
+    cases as[i]? with
+    | none => rfl
+    | some a => simp only [Option.map_some, Ty.reflectSlot_eraseRanges]
+  | dataSize i =>
+    simp only [LogicDef.measureTerm?, List.length_map, List.getElem?_map]
+    cases as[i]? with
+    | none => rfl
+    | some a => simp only [Option.map_some, Ty.reflectSlot_eraseRanges]
+
+namespace Surface
+
+/-- 写しの定義の表の行には、本体の検査の範囲の measure の項がある（`decreases` の項、既定の選択の項、再帰しない関数の
+`0`）。 -/
+theorem Program.reflectDefRow?_measureTerm {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide}
+    {p : Program} {U : ReflectUniverse} {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
+    {f : FunName} {r : LogicDef} (h : p.reflectDefRow? formation guideOf U R choice f = some r) :
+    ∃ m, LogicDef.measureTerm? r.params.length r.params r.measure = some m := by
+  unfold Program.reflectDefRow? at h
+  split at h
+  · cases h
+  · obtain ⟨d, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨mk, hmk, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.mp h
+    subst h
+    show ∃ m, LogicDef.measureTerm? (d.params.map Ty.eraseRanges).length (d.params.map Ty.eraseRanges) mk = some m
+    rw [LogicDef.measureTerm?_eraseRanges]
+    unfold Program.reflectMeasure at hmk
+    split at hmk
+    · obtain ⟨e, _, rfl⟩ := Option.map_eq_some_iff.mp hmk
+      exact ⟨e, rfl⟩
+    · split at hmk
+      · split at hmk
+        · rename_i c _
+          split at hmk
+          · rename_i hfits
+            cases hmk
+            exact Option.isSome_iff_exists.mp (DefaultMeasureChoice.measureTerm?_isSome hfits)
+          · cases hmk
+        · cases hmk
+      · cases hmk
+        exact ⟨_, rfl⟩
+
+/-- 行の measure から、帰納の一歩の中の範囲の成り立ち（`ScopeHoldsAt.of_fuelRank`）の `hrec` の二つ目の形: 写しの
+定義の表の行には measure の項があり、代入した型の数学の意味を満たす引数で、その値は行の measure の値である。 -/
+theorem Program.reflectDefRow?_measureAt {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide}
+    {p : Program} {U : ReflectUniverse} {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
+    {f : FunName} {r : LogicDef} (h : p.reflectDefRow? formation guideOf U R choice f = some r)
+    {cons : ConName → Option ConDecl} {ι ι' : SymbolModel} {ts : List Ty} {os : List (Option Observation)}
+    (hargs : MathArgs cons ι' (r.params.map (·.subst ts [])) os) :
+    ∃ m, LogicDef.measureTerm? r.params.length r.params r.measure = some m ∧
+      ∀ n : Int, m.interpret ι (ObservationEnvModel.ofArgs os) = some (.integer n) → r.measureAt ι os = some n := by
+  obtain ⟨m, hm⟩ := Program.reflectDefRow?_measureTerm h
+  exact ⟨m, hm, LogicDef.measureAt_of_measureTerm? hm hargs⟩
+
+end Surface
+
+end Benitoite.Release.Refinement
