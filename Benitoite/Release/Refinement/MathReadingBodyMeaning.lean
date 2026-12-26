@@ -93,6 +93,36 @@ theorem symArgs_some_eq {ι : SymbolModel} {η : ObservationEnvModel} :
         have := h (i + 1) y (by simpa using hy)
         simpa using this)]
 
+/-- 呼出しの引数の観測の列（項を持たない位置 `none` を含む一般の形）: 項を持つ位置でそろえが値を変えず、項を持たない
+位置の署名の見方が文字列でなければ、引数の観測の列は各位置の値（項の値。項を持たない位置は `none`）の列である。 -/
+theorem symArgs_eq_bind {ι : SymbolModel} {η : ObservationEnvModel} :
+    (ss : List SortSlot) → (xs : List (Option Term)) →
+    (∀ (i : Nat) (x : Term), xs[i]? = some (some x) →
+      Observation.alignTo ((ss[i]?).bind SortSlot.viewSort) (x.interpret ι η) = x.interpret ι η) →
+    (∀ i : Nat, xs[i]? = some none → (ss[i]?).bind SortSlot.viewSort ≠ some .string) →
+    symArgs ι η ss xs = xs.map (·.bind (Term.interpret ι η))
+  | _, [], _, _ => rfl
+  | ss, x :: xs, hs, hn => by
+      have hhead : ss.head? = ss[0]? := by cases ss <;> rfl
+      have htail : ∀ i : Nat, ss.tail[i]? = ss[i + 1]? := by intro i; cases ss <;> simp
+      have ih := symArgs_eq_bind ss.tail xs
+        (fun i y hy => by rw [htail]; exact hs (i + 1) y (by simpa using hy))
+        (fun i hy => by rw [htail]; exact hn (i + 1) (by simpa using hy))
+      rw [symArgs_cons, List.map_cons, ih, hhead]
+      cases x with
+      | none =>
+        have h0 := hn 0 rfl
+        congr 1
+        revert h0
+        generalize (ss[0]?).bind SortSlot.viewSort = v
+        intro h0
+        cases v with
+        | none => rfl
+        | some s => cases s <;> first | rfl | exact absurd rfl h0
+      | some t =>
+        congr 1
+        exact hs 0 t rfl
+
 namespace Surface
 
 /-! ## 本体の範囲 -/
@@ -156,11 +186,11 @@ section CasesMeaning
 variable {ι : SymbolModel} {η : ObservationEnvModel}
 
 /-- 写しの場合の列の意味: 読む位置の呼出しが条件 `Q` を満たし（`ReflectCasesCallsAll`）、guard が真の場合が少なくとも
-一つあり（網羅）、guard が真の場合の項の値は `M` を満たす。 -/
+一つあり（網羅）、guard が真の場合の値（項の値。項を持たない値は `none`）は `M` を満たす。 -/
 def ReflectCasesMeaning (ι : SymbolModel) (η : ObservationEnvModel) (Q : CallCond) (M : Option Observation → Prop)
     (cs : List ReflectSlotCase) : Prop :=
   ReflectCasesCallsAll ι η Q cs ∧ (∃ c ∈ cs, c.1.interpret ι η = true) ∧
-    ∀ c ∈ cs, c.1.interpret ι η = true → ∀ t, c.2.1 = some t → M (t.interpret ι η)
+    ∀ c ∈ cs, c.1.interpret ι η = true → M (c.2.1.bind (Term.interpret ι η))
 
 /-- 節の列の値: guard が真の場合があり、guard が真の全ての場合の値が `M` を満たせば、最初に guard が真の節の値も満たす。 -/
 theorem clausesValue_of_cases {M : Option Observation → Prop} : (cs : List ReflectCase) →
@@ -196,7 +226,7 @@ theorem ReflectSlotOut.observed?_meaning {o : ReflectSlotOut} {o' : ReflectOut} 
   · intro c hc'
     obtain ⟨⟨g, t?, a⟩, hm, he⟩ := reflectMapM_mem hcs c hc'
     obtain ⟨t, rfl, rfl⟩ := Option.map_eq_some_iff.mp he
-    exact fun hg => hc.2.2 _ hm hg t rfl
+    exact fun hg => hc.2.2 _ hm hg
 
 /-- guard が真の場合は、guard が偽の場合を除いた列に残る。 -/
 theorem reflectLive_mem_of_interpret {cs : List ReflectSlotCase} {c : ReflectSlotCase} (hc : c ∈ cs)
@@ -231,12 +261,12 @@ theorem reflectIte_meaning {Q : CallCond} {M : Option Observation → Prop} {cc 
       exact ⟨ReflectSlotCase.guarded p c,
         reflectLive_mem_of_interpret (List.mem_append_left _ (List.mem_map_of_mem hcm))
           (reflectAnd_interpret_of hpi hcg), reflectAnd_interpret_of hpi hcg⟩
-  · intro c hcm hcg t ht
+  · intro c hcm hcg
     rcases List.mem_append.mp (reflectLive_mem hcm) with h1 | h2
     · obtain ⟨c0, hc0, rfl, hpt, hc0g⟩ := guarded_interpret h1 hcg
-      exact (hy hpt).2.2 c0 hc0 hc0g t ht
+      exact (hy hpt).2.2 c0 hc0 hc0g
     · obtain ⟨c0, hc0, rfl, hpt, hc0g⟩ := guarded_interpret h2 hcg
-      exact (hn hpt).2.2 c0 hc0 hc0g t ht
+      exact (hn hpt).2.2 c0 hc0 hc0g
 
 /-- 場合ごとに続きを写す段の場合の列の意味: guard が真の場合があり、各場合の guard の呼出しが条件を満たし、guard が真の
 とき続きの写しの場合の列が意味を満たせば、場合ごとに guard で包んで並べた列も意味を満たす（ブロックの束縛・`match` の
@@ -259,12 +289,278 @@ theorem reflectGuardedMapM_meaning {Q : CallCond} {M : Option Observation → Pr
     exact ⟨ReflectSlotCase.guarded c.1 c', List.mem_flatMap.mpr ⟨_, hr,
       reflectLive_mem_of_interpret (List.mem_map_of_mem hc') (reflectAnd_interpret_of hg hg')⟩,
       reflectAnd_interpret_of hg hg'⟩
-  · intro c' hc' hg' t ht
+  · intro c' hc' hg'
     obtain ⟨r, hr, hc'r⟩ := List.mem_flatMap.mp hc'
     obtain ⟨c, hc, he⟩ := reflectMapM_mem h r hr
     obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp he
     obtain ⟨c0, hc0, rfl, hcg, hc0g⟩ := guarded_interpret (reflectLive_mem hc'r) hg'
-    exact ((hcs c hc).2 o ho hcg).2.2 c0 hc0 hc0g t ht
+    exact ((hcs c hc).2 o ho hcg).2.2 c0 hc0 hc0g
+
+/-! ### 真偽値の場合の列の条件 -/
+
+/-- 選言の列が真であるのは、列のどれかが真のときに限る。 -/
+theorem reflectOrList_interpret : (ps : List Pred) →
+    ((reflectOrList ps).interpret ι η = true ↔ ∃ p ∈ ps, p.interpret ι η = true)
+  | [] => by simp [reflectOrList, Pred.interpret, Pred.atomValue]
+  | [p] => by simp [reflectOrList]
+  | p :: q :: ps => by
+      show (Pred.or p (reflectOrList (q :: ps))).interpret ι η = true ↔ _
+      simp only [Pred.interpret, Bool.or_eq_true, reflectOrList_interpret (q :: ps), List.mem_cons, or_and_right,
+        exists_or, exists_eq_left]
+
+/-- 真偽値の項の述語が真であるのは、項の値が真のときに限る。 -/
+theorem reflectBoolAtom_interpret (t : Term) :
+    (reflectBoolAtom t).interpret ι η = true ↔ t.interpret ι η = some (.boolean true) := by
+  unfold reflectBoolAtom
+  split
+  · simp [Pred.interpret, Pred.atomValue, Term.interpret]
+  · simp [Pred.interpret, Pred.atomValue, Term.interpret]
+  · simp only [Pred.interpret, Pred.atomValue, observeAs, Term.interpret]
+    cases ht : t.interpret ι η with
+    | none => simp [Observation.default, Observation.compare, Comparison.fromEqLt, Observation.sort]
+    | some o =>
+      by_cases hs : o.sort = .boolean
+      · cases o <;> simp_all [Observation.sort, Observation.compare, Comparison.fromEqLt]
+      · have hne : o ≠ .boolean true := fun h => hs (by subst h; rfl)
+        simp only [hs, ↓reduceIte]
+        simp [hne, Observation.default, Observation.compare, Comparison.fromEqLt, Observation.sort]
+
+private theorem boolAtomCase_interpret {g : Pred} {t : Term} {q : Pred}
+    (hq : (match reflectBoolAtom t with
+      | .falsity => none
+      | a => some (reflectAnd g a) : Option Pred) = some q) :
+    q.interpret ι η = true ↔ g.interpret ι η = true ∧ (reflectBoolAtom t).interpret ι η = true := by
+  revert hq
+  generalize reflectBoolAtom t = a0
+  intro hq
+  cases a0 <;> first
+    | (cases hq; exact ⟨reflectAnd_interpret, fun h => reflectAnd_interpret_of h.1 h.2⟩)
+    | cases hq
+
+private theorem boolAtomCase_some {g : Pred} {t : Term} (ha : (reflectBoolAtom t).interpret ι η = true) :
+    ∃ q, (match reflectBoolAtom t with
+      | .falsity => none
+      | a => some (reflectAnd g a) : Option Pred) = some q := by
+  revert ha
+  generalize reflectBoolAtom t = a0
+  intro ha
+  cases a0 <;> first | exact ⟨_, rfl⟩ | simp [Pred.interpret, Pred.atomValue] at ha
+
+private theorem casesPredPair {c : ReflectSlotCase} {b : Pred × Term}
+    (he : (if c.2.2 == ErasedTy.sort .boolean then c.2.1.map fun t => (c.1, t) else (none : Option (Pred × Term))) =
+      some b) :
+    b.1 = c.1 ∧ c.2.1 = some b.2 := by
+  split at he
+  · obtain ⟨t', ht', rfl⟩ := Option.map_eq_some_iff.mp he
+    exact ⟨rfl, ht'⟩
+  · cases he
+
+/-- 真偽値の場合の列が真になる条件（`reflectCasesPred?`）が真であるのは、guard が真で値が真の場合があるときに限る。 -/
+theorem reflectCasesPred?_interpret {cs : List ReflectSlotCase} {p : Pred} (h : reflectCasesPred? cs = some p) :
+    p.interpret ι η = true ↔
+      ∃ c ∈ cs, c.1.interpret ι η = true ∧ c.2.1.bind (Term.interpret ι η) = some (.boolean true) := by
+  unfold reflectCasesPred? at h
+  obtain ⟨bs, hbs, rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [reflectOrList_interpret]
+  constructor
+  · rintro ⟨q, hq, hqt⟩
+    obtain ⟨⟨g, t⟩, hm, hq⟩ := List.mem_filterMap.mp hq
+    obtain ⟨c, hc, he⟩ := reflectMapM_mem hbs (g, t) hm
+    obtain ⟨h1, h2⟩ := casesPredPair he
+    have hgt := (boolAtomCase_interpret hq).mp hqt
+    refine ⟨c, hc, ?_, ?_⟩
+    · have h1' : g = c.1 := h1
+      rw [← h1']; exact hgt.1
+    · rw [h2]; exact (reflectBoolAtom_interpret t).mp hgt.2
+  · rintro ⟨c, hc, hg, hv⟩
+    obtain ⟨⟨g, t⟩, hb, he⟩ := mapM_some_of_mem hbs c hc
+    obtain ⟨h1, h2⟩ := casesPredPair he
+    have h1' : g = c.1 := h1
+    have h2' : c.2.1 = some t := h2
+    rw [h2'] at hv
+    have ha : (reflectBoolAtom t).interpret ι η = true := (reflectBoolAtom_interpret t).mpr (by simpa using hv)
+    obtain ⟨q, hq⟩ := boolAtomCase_some (g := g) ha
+    exact ⟨q, List.mem_filterMap.mpr ⟨(g, t), hb, hq⟩,
+      (boolAtomCase_interpret hq).mpr ⟨by rw [h1']; exact hg, ha⟩⟩
+
+/-! ### 直積で組む段 -/
+
+/-- 二つの列の要素ごとの関係（子の場合の列と、子の値の条件の列の対応に使う）。 -/
+inductive ListForall₂ {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
+  | nil : ListForall₂ R [] []
+  | cons {x y xs ys} : R x y → ListForall₂ R xs ys → ListForall₂ R (x :: xs) (y :: ys)
+
+/-- 子の場合の列の意味の列から、子の読む位置の呼出しの条件を取り出す。 -/
+theorem forall₂_casesCallsAll {Q : CallCond} :
+    {css : List (List ReflectSlotCase)} → {Ms : List (Option Observation → Prop)} →
+    ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) css Ms → ∀ cs ∈ css, ReflectCasesCallsAll ι η Q cs
+  | [], [], .nil => fun _ h => by cases h
+  | _ :: _, _ :: _, .cons h1 h2 => fun cs hc => by
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact h1.1
+      · exact forall₂_casesCallsAll h2 cs hc
+
+/-- 子の場合の列の直積: 各子の列が意味を満たせば、guard が真の組があり、guard が真の組の各値は子の値の条件を満たす。 -/
+theorem reflectProduct_meaning {Q : CallCond} :
+    {css : List (List ReflectSlotCase)} → {Ms : List (Option Observation → Prop)} →
+    ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) css Ms →
+    (∃ x ∈ reflectProduct css, x.1.interpret ι η = true) ∧
+      ∀ x ∈ reflectProduct css, x.1.interpret ι η = true →
+        ListForall₂ (fun (v : ReflectValue) (M : Option Observation → Prop) => M (v.1.bind (Term.interpret ι η)))
+          x.2 Ms
+  | [], [], .nil => by
+      refine ⟨⟨(.truth, []), by simp [reflectProduct], by simp [Pred.interpret, Pred.atomValue]⟩, ?_⟩
+      intro x hx _
+      simp only [reflectProduct, List.mem_singleton] at hx
+      subst hx
+      exact .nil
+  | cs :: rest, M :: Ms, .cons hc hr => by
+      obtain ⟨ihex, ihall⟩ := reflectProduct_meaning hr
+      refine ⟨?_, ?_⟩
+      · obtain ⟨⟨g, t, a⟩, hcm, hg⟩ := hc.2.1
+        obtain ⟨⟨g', xs⟩, hxm, hg'⟩ := ihex
+        refine ⟨(reflectAnd g g', (t, a) :: xs), ?_, reflectAnd_interpret_of hg hg'⟩
+        simp only [reflectProduct]
+        exact List.mem_flatMap.mpr ⟨(g, t, a), hcm, List.mem_map.mpr ⟨(g', xs), hxm, rfl⟩⟩
+      · intro x hx hxg
+        simp only [reflectProduct] at hx
+        obtain ⟨⟨g, t, a⟩, hcm, hx⟩ := List.mem_flatMap.mp hx
+        obtain ⟨⟨g', xs⟩, hr', rfl⟩ := List.mem_map.mp hx
+        have hgg := reflectAnd_interpret hxg
+        exact .cons (hc.2.2 (g, t, a) hcm hgg.1) (ihall (g', xs) hr' hgg.2)
+
+/-- 述語の二つの場合: guard が真のとき述語の真偽の値が `M` を満たせば、guard が真なら guard が真の場合があり、guard が
+真の場合の値は `M` を満たす。 -/
+theorem reflectPredCases_meaning {M : Option Observation → Prop} {g P : Pred}
+    (hP : g.interpret ι η = true → M (some (.boolean (P.interpret ι η)))) :
+    (g.interpret ι η = true → ∃ c ∈ reflectPredCases g P, c.1.interpret ι η = true) ∧
+      ∀ c ∈ reflectPredCases g P, c.1.interpret ι η = true → M (c.2.1.bind (Term.interpret ι η)) := by
+  refine ⟨fun hg => ?_, fun c hc hcg => ?_⟩
+  · cases hp : P.interpret ι η
+    · have hn : (reflectNot P).interpret ι η = true := by rw [reflectNot_interpret, hp]; rfl
+      exact ⟨_, reflectLive_mem_of_interpret (List.mem_cons_of_mem _ List.mem_cons_self)
+        (reflectAnd_interpret_of hg hn), reflectAnd_interpret_of hg hn⟩
+    · exact ⟨_, reflectLive_mem_of_interpret List.mem_cons_self (reflectAnd_interpret_of hg hp),
+        reflectAnd_interpret_of hg hp⟩
+  · have hc' := reflectLive_mem hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
+    rcases hc' with rfl | rfl
+    · have h := reflectAnd_interpret hcg
+      have hm := hP h.1
+      rw [h.2] at hm
+      simpa [Term.interpret] using hm
+    · have h := reflectAnd_interpret hcg
+      have hm := hP h.1
+      have hpf : P.interpret ι η = false := by
+        have := h.2
+        rw [reflectNot_interpret] at this
+        simpa using this
+      rw [hpf] at hm
+      simpa [Term.interpret] using hm
+
+/-- 値の場合: guard が真のとき値が `M` を満たし、真偽値の型の値の項が真偽値を持てば、guard が真なら guard が真の場合が
+あり、guard が真の場合の値は `M` を満たす。 -/
+theorem reflectTermCases_meaning {M : Option Observation → Prop} {g : Pred} {x : ReflectValue}
+    (hx : g.interpret ι η = true → M (x.1.bind (Term.interpret ι η)) ∧
+      ((x.2 == ErasedTy.sort .boolean) = true → ∀ t, x.1 = some t → ∃ b, t.interpret ι η = some (.boolean b))) :
+    (g.interpret ι η = true → ∃ c ∈ reflectTermCases g x, c.1.interpret ι η = true) ∧
+      ∀ c ∈ reflectTermCases g x, c.1.interpret ι η = true → M (c.2.1.bind (Term.interpret ι η)) := by
+  obtain ⟨t?, a⟩ := x
+  cases t? with
+  | none =>
+    simp only [reflectTermCases, List.mem_singleton]
+    exact ⟨fun hg => ⟨_, rfl, hg⟩, fun c hc hcg => by subst hc; exact (hx hcg).1⟩
+  | some t =>
+    simp only [reflectTermCases]
+    split
+    · rename_i hb
+      apply reflectPredCases_meaning
+      intro hg
+      obtain ⟨hm, hbool⟩ := hx hg
+      obtain ⟨b, htb⟩ := hbool hb t rfl
+      have he : some (Observation.boolean ((reflectBoolAtom t).interpret ι η)) = t.interpret ι η := by
+        cases b
+        · cases hat : (reflectBoolAtom t).interpret ι η
+          · exact htb.symm
+          · have := (reflectBoolAtom_interpret t).mp hat
+            rw [htb] at this; cases this
+        · rw [(reflectBoolAtom_interpret t).mpr htb, htb]
+      rw [he]; exact hm
+    · simp only [List.mem_singleton]
+      exact ⟨fun hg => ⟨_, rfl, hg⟩, fun c hc hcg => by subst hc; exact (hx hcg).1⟩
+
+/-- 直積の各組から節点の項を作る段の場合の列の意味: guard が真の組があり、guard が真の組から作った値が `M` を満たし、
+真偽値の型の値の項が真偽値を持てば、作った場合の列は意味を満たす（読む位置の呼出しの条件は別に受ける）。 -/
+theorem reflectCombineProd_meaning {Q : CallCond} {M : Option Observation → Prop}
+    {prod : List (Pred × List ReflectValue)} {build : List ReflectValue → Option ReflectValue}
+    {cs : List ReflectSlotCase} (hcall : ReflectCasesCallsAll ι η Q cs)
+    (hex : ∃ x ∈ prod, x.1.interpret ι η = true)
+    (hb : ∀ g xs v, (g, xs) ∈ prod → g.interpret ι η = true → build xs = some v →
+      M (v.1.bind (Term.interpret ι η)) ∧
+        ((v.2 == ErasedTy.sort .boolean) = true → ∀ t, v.1 = some t → ∃ b, t.interpret ι η = some (.boolean b)))
+    (h : reflectCombineProd prod build = some cs) : ReflectCasesMeaning ι η Q M cs := by
+  unfold reflectCombineProd at h
+  obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp h
+  refine ⟨hcall, ?_, ?_⟩
+  · obtain ⟨⟨g, xs⟩, hx, hg⟩ := hex
+    obtain ⟨l, hl, he⟩ := mapM_some_of_mem hls (g, xs) hx
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨c, hc, hcg⟩ := (reflectTermCases_meaning (fun hg' => hb g xs v hx hg' hv)).1 hg
+    exact ⟨c, List.mem_flatten.mpr ⟨_, hl, hc⟩, hcg⟩
+  · intro c hc hcg
+    obtain ⟨l, hl, hc⟩ := List.mem_flatten.mp hc
+    obtain ⟨⟨g, xs⟩, hx, hl⟩ := reflectMapM_mem hls l hl
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp hl
+    exact (reflectTermCases_meaning (fun hg' => hb g xs v hx hg' hv)).2 c hc hcg
+
+/-- 子の場合の直積から節点の項を作る段（`reflectCombine`）は、場合の列の意味を保つ: 子の列が意味を満たし、子の値の
+条件を満たす値の列から作った値が `M` を満たし（真偽値の型の値の項は真偽値を持ち）、読む位置の呼出しの条件を保てば、
+作った列も意味を満たす。 -/
+theorem reflectCombine_meaning {Q : CallCond} {M : Option Observation → Prop}
+    {children : List (List ReflectSlotCase)} {Ms : List (Option Observation → Prop)}
+    {build : List ReflectValue → Option ReflectValue} {cs : List ReflectSlotCase}
+    (hcs : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) children Ms)
+    (hbc : ∀ xs v, (∀ x ∈ xs, ∀ t, x.1 = some t → t.CallsAll Q) → build xs = some v →
+      ∀ t, v.1 = some t → t.CallsAll Q)
+    (hb : ∀ xs v,
+      ListForall₂ (fun (x : ReflectValue) (M' : Option Observation → Prop) => M' (x.1.bind (Term.interpret ι η)))
+        xs Ms →
+      build xs = some v → M (v.1.bind (Term.interpret ι η)) ∧
+        ((v.2 == ErasedTy.sort .boolean) = true → ∀ t, v.1 = some t → ∃ b, t.interpret ι η = some (.boolean b)))
+    (h : reflectCombine children build = some cs) : ReflectCasesMeaning ι η Q M cs :=
+  have hp := reflectProduct_meaning hcs
+  reflectCombineProd_meaning (reflectCombine_callsAll (forall₂_casesCallsAll hcs) hbc h) hp.1
+    (fun g xs v hx hg hv => hb xs v (hp.2 (g, xs) hx hg) hv) h
+
+/-- 子の場合の直積から節点の述語を作る段（`reflectCombinePred`）は、場合の列の意味を保つ: 子の列が意味を満たし、子の
+値の条件を満たす値の列から作った述語の真偽の値が `M` を満たし、読む位置の呼出しの条件を保てば、作った列も意味を
+満たす。 -/
+theorem reflectCombinePred_meaning {Q : CallCond} {M : Option Observation → Prop}
+    {children : List (List ReflectSlotCase)} {Ms : List (Option Observation → Prop)}
+    {build : List ReflectValue → Option Pred} {cs : List ReflectSlotCase}
+    (hcs : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) children Ms)
+    (hbc : ∀ xs P, (∀ x ∈ xs, ∀ t, x.1 = some t → t.CallsAll Q) → build xs = some P → P.CallsAll ι η Q)
+    (hb : ∀ xs P,
+      ListForall₂ (fun (x : ReflectValue) (M' : Option Observation → Prop) => M' (x.1.bind (Term.interpret ι η)))
+        xs Ms →
+      build xs = some P → M (some (.boolean (P.interpret ι η))))
+    (h : reflectCombinePred children build = some cs) : ReflectCasesMeaning ι η Q M cs := by
+  have hp := reflectProduct_meaning hcs
+  refine ⟨reflectCombinePred_callsAll (forall₂_casesCallsAll hcs) hbc h, ?_, ?_⟩
+  · unfold reflectCombinePred at h
+    obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨⟨g, xs⟩, hx, hg⟩ := hp.1
+    obtain ⟨l, hl, he⟩ := mapM_some_of_mem hls (g, xs) hx
+    obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨c, hc, hcg⟩ := (reflectPredCases_meaning (M := M) (fun hg' => hb xs P (hp.2 (g, xs) hx hg') hP)).1 hg
+    exact ⟨c, List.mem_flatten.mpr ⟨_, hl, hc⟩, hcg⟩
+  · unfold reflectCombinePred at h
+    obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp h
+    intro c hc hcg
+    obtain ⟨l, hl, hc⟩ := List.mem_flatten.mp hc
+    obtain ⟨⟨g, xs⟩, hx, hl⟩ := reflectMapM_mem hls l hl
+    obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.mp hl
+    exact (reflectPredCases_meaning (fun hg' => hb xs P (hp.2 (g, xs) hx hg') hP)).2 c hc hcg
 
 end CasesMeaning
 
