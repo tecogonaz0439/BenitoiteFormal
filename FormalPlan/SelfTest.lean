@@ -3505,8 +3505,11 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
       (ResultEval.failureReason cgRefusedFacts cgRefusedGate {} 20)
       (some s!"process-tree RSS measurement failed: {refusedMsg}")
     -- A timeout on the cgroup path leaves nothing behind: the escaped
-    -- process-group child is dead and no `benitoite-formal-*` scope
-    -- unit remains registered.
+    -- process-group child is dead and the run's own `benitoite-formal-*`
+    -- scope unit (named by the cgroup the helper's command recorded) is
+    -- no longer registered. Other units of the same prefix may exist
+    -- meanwhile: the scope a stage runs in when this suite runs inside a
+    -- stage, and the scopes of stages running beside it.
     let cgEscPidFile := tmpRoot / "escaped-cgroup-timeout.pid"
     let cgEscRes ← FormalCore.Sys.ProcessMonitor.runManaged {
       cmd := appPath.toString, args := #["_escaped-parent", cgEscPidFile.toString, "sleep"],
@@ -3520,19 +3523,26 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
         throw (IO.userError s!"[self-test] linux cgroup escaped timeout: escaped child pid {escPid} survived")
     | none =>
       throw (IO.userError s!"[self-test] linux cgroup escaped timeout: invalid pid file content '{cgEscPidStr}'")
+    let cgEscCgroupFile := tmpRoot / "escaped-cgroup-timeout.pid.cgroup"
+    let cgEscCgroup ← try IO.FS.readFile cgEscCgroupFile
+      catch _ => throw (IO.userError "[self-test] linux cgroup escaped timeout: the run recorded no cgroup")
+    let cgEscUnit ← match ((cgEscCgroup.trimAscii.toString.splitOn "/").filter fun seg =>
+        seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast? with
+      | some u => pure u
+      | none => throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's cgroup '{cgEscCgroup.trimAscii}' names no benitoite-formal-* scope")
     let mut scopeRounds : Nat := 0
     let mut scopeResidue := true
     while scopeResidue && scopeRounds < 25 do
       let units ← IO.Process.output
         { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
             "--no-legend", "--no-pager"] }
-      if (units.stdout.splitOn "benitoite-formal-").length > 1 then
+      if (units.stdout.splitOn cgEscUnit).length > 1 then
         IO.sleep 200
         scopeRounds := scopeRounds + 1
       else
         scopeResidue := false
     if scopeResidue then
-      throw (IO.userError "[self-test] linux cgroup escaped timeout: a benitoite-formal-* scope unit remains registered after the run")
+      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's scope unit {cgEscUnit} remains registered after the run")
   else
     IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.

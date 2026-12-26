@@ -857,6 +857,9 @@ Test-only escaped-group parent (`formalPlan _escaped-parent <pidFile> <mode>`):
 starts one child in its *own* process group through the execution
 engine (`benitoite_spawn_pgrp`, as `formalSuite` starts its tools),
 writes that child's pid to `pidFile`, and then stays alive waiting.
+Where `/proc/self/cgroup` exists (Linux), its content is first written to
+`<pidFile>.cgroup`, so the self-test can name the scope unit its own run
+started in.
 In mode `sleep` the escaped child is `/bin/sleep`; in mode `oom` it is
 `_oom-child` allocating 768 MiB. The self-test runs this under a
 timeout and under a memory limit respectively and checks the escaped
@@ -872,6 +875,9 @@ def escapedParent (args : List String) : IO UInt32 := do
       match mode with
       | "oom" => (appPath.toString, #["_oom-child", "768", "20"], 20)
       | _ => ("/bin/sleep", #["30"], 30)
+    let selfCgroup := System.FilePath.mk "/proc/self/cgroup"
+    if ← selfCgroup.pathExists then
+      IO.FS.writeFile (System.FilePath.mk (pidFile ++ ".cgroup")) (← IO.FS.readFile selfCgroup)
     let handle ← spawnPgrp childCmd childArgs "" #[] 0 0
     let childPidU ← childPid handle
     IO.FS.writeFile (System.FilePath.mk pidFile) (toString childPidU)
