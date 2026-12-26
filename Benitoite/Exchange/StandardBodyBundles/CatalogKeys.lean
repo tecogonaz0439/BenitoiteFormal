@@ -1,7 +1,7 @@
 import Benitoite.Exchange.StandardDigest
 
 /-! 採取資料の入力内の鍵を、標準カタログに変換する前の定義の順に並べる。
-`standard/generate.py` は定義の順を保つ。カタログを更新するときは、同じ採取資料からこの列も更新する。 -/
+`formalPlan gen-catalog` は定義の順を保つ。カタログを更新するときは、同じ採取資料からこの列も更新する。 -/
 namespace Benitoite.Exchange.StandardBodyBundles
 
 def captureKeys : List String := [

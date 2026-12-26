@@ -1,7 +1,7 @@
 import Benitoite.Release.Refinement.Surface.CertificateDraftCheck
 
 /-! 証明書の照会専用の走査。元の検査・推論の関数は別のモジュールに保持する。
-対応する関数から生成する。generate_certificate_scan.py で生成する。 -/
+対応する関数から生成する。formalPlan gen-cert-scan で生成する。 -/
 
 namespace Benitoite.Release.Refinement.Surface.CertificateScan
 

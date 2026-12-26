@@ -116,11 +116,11 @@
     }
   ],
   "namedVersions": {
-    "corpus": 27,
+    "corpus": 29,
     "table": 11,
     "coverage": 9
   },
-  "namedCoverageCases": 10,
+  "namedCoverageCases": 14,
   "namedExcluded": [],
   "namedOutside": [],
   "generalNamedCallRouting": "all-programs",
@@ -25905,6 +25905,51 @@
     },
     {
       "group": "golden",
+      "name": "testdata/warnings/interval-early-return-condition.bnt",
+      "excluded": [],
+      "definitions": 8,
+      "scopes": {
+        "inScope": 8
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 8
+    },
+    {
+      "group": "golden",
+      "name": "testdata/warnings/interval-early-return-not.bnt",
+      "excluded": [],
+      "definitions": 7,
+      "scopes": {
+        "inScope": 7
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 7
+    },
+    {
+      "group": "golden",
+      "name": "testdata/warnings/interval-early-return-widths.bnt",
+      "excluded": [],
+      "definitions": 13,
+      "scopes": {
+        "inScope": 13
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 13
+    },
+    {
+      "group": "golden",
       "name": "testdata/warnings/local-width-intervals.bnt",
       "definitions": 9,
       "scopes": {
@@ -26206,7 +26251,6 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-syntax-s3-predicate-accepted.bnt",
       "excluded": [
-        "Some(E0469)",
         "Some(E0414)"
       ],
       "definitions": 0,
@@ -29440,18 +29484,106 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-constructed-constant.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-invalid-literal.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-outside-dialect.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-stacked-repeat.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-type-predicate-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/pattern-e0482-unknown-variable.bnt",
+      "excluded": [
+        "Some(E0482)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-e0514-partial-fixed-argument.bnt",
+      "excluded": [
+        "Some(E0514)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     }
   ],
   "routingManifest": "routing-manifest.json",
   "coverageExports": {
     "named-": {
       "version": 8,
-      "boundaryCases": 10,
+      "boundaryCases": 14,
       "randomCases": 0,
       "seedXor": 0,
       "boundaryNames": [
         "function-contract",
         "nested-function-contract",
+        "source/PatternErrorReason/author",
+        "source/PatternErrorReason/consumer",
+        "source/PatternError/author",
+        "source/PatternError/consumer",
         "source/Kind/author",
         "source/Kind/consumer",
         "source/Detail/author",
@@ -29532,7 +29664,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1383,
+        "matched": 1411,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,

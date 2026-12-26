@@ -1,0 +1,67 @@
+{
+  "key": {
+    "group": "golden",
+    "input": "budget-whole-inner",
+    "kind": "program",
+    "name": null
+  },
+  "comparison": "expectedRejection",
+  "reason": "budgetExceeded",
+  "exitCode": 1,
+  "rust": {
+    "status": "rejected",
+    "code": "E0519",
+    "location": null,
+    "wholeOperations": 65536,
+    "stop": {
+      "scope": "whole",
+      "resource": "operations"
+    }
+  },
+  "lean": {
+    "status": "rejected",
+    "code": "E0519",
+    "location": null,
+    "ok": false,
+    "cover": {
+      "reason": "budgetExceeded",
+      "key": {
+        "definition": "fn:43",
+        "surfacePreorder": 82481
+      }
+    }
+  },
+  "scopeRuns": [
+    {
+      "key": {
+        "definition": "fn:43",
+        "surfacePreorder": 0
+      },
+      "at": {
+        "stopped": {
+          "scope": "whole",
+          "resource": "operations"
+        },
+        "wholeOperations": 65536
+      },
+      "legacy": {
+        "stopped": null,
+        "wholeOperations": 49159
+      }
+    },
+    {
+      "key": {
+        "definition": "fn:44",
+        "surfacePreorder": 0
+      },
+      "at": {
+        "stopped": null,
+        "wholeOperations": 0
+      },
+      "legacy": {
+        "stopped": null,
+        "wholeOperations": 0
+      }
+    }
+  ]
+}

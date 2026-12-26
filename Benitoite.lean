@@ -67,6 +67,7 @@ import Benitoite.Exchange.BuiltinAgreement
 import Benitoite.Exchange.CanonicalOperators
 import Benitoite.Exchange.CheckInput
 import Benitoite.Exchange.CanonicalOperatorsExamples
+import Benitoite.Exchange.BodyFormationExamples
 import Benitoite.Exchange.CheckInputSimulation
 import Benitoite.Exchange.ProofRecheckSound
 import Benitoite.Exchange.CompletedResponseExamples
@@ -1035,6 +1036,7 @@ import Benitoite.Release.Refinement.FailureTypingExamples
 import Benitoite.Release.Refinement.SurfaceTargetCoverExamples
 import Benitoite.Release.Refinement.SurfaceTargetWriteExamples
 import Benitoite.Release.Refinement.Surface.Monad2Examples
+import Benitoite.Release.Refinement.Surface.Monad2CheckedExamples
 import Benitoite.Release.Refinement.Surface.LogExamples
 import Benitoite.Release.Refinement.Surface.FailureExamples
 import Benitoite.Release.Refinement.FailureExamples
@@ -1147,6 +1149,7 @@ import Benitoite.Release.Refinement.Surface.PredicateBranchEntryExamples
 import Benitoite.Release.Refinement.Surface.DependentValueMergeEntryExamples
 import Benitoite.Release.Refinement.Surface.FailurePreciseEntryExamples
 import Benitoite.Release.Refinement.Surface.ExpectedBranchEntryExamples
+import Benitoite.Release.Refinement.Surface.PlaceholderControlEntryExamples
 import Benitoite.Release.Refinement.LogicSymbol
 import Benitoite.Release.Refinement.SymbolSigSubst
 import Benitoite.Release.Refinement.SymbolSigSubstModel
@@ -1205,3 +1208,5 @@ import Benitoite.Exchange.ReflectPrimCatalog
 import Benitoite.Release.Refinement.Surface.ReflectTypeArgsSafeExamples
 
 import Benitoite.Release.Refinement.RegexExamples
+import Benitoite.Release.Refinement.RegexNfa
+import Benitoite.Release.Refinement.RegexNfaExamples
