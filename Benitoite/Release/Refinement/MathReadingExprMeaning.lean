@@ -23,7 +23,9 @@ import Benitoite.Release.Refinement.InterpretSubstitution
   （`Check.checkExprAt_local_mathValue`）。層を外した案内では文脈の位置の型が検査の型であり、包摂の層は上の段で意味を
   移し、篩の導入の層（`E_Refine`）は、自己を局所の変数に開いた篩の証明を数学の読みの事実から得る。
 - 式の言明（`Expr.MathMeaningAt`）: 一つの入力・文脈・環境・経路について、全ての検査の経路・案内・型で場合の列の意味が
-  成り立つこと。括弧の式（`Expr.MathMeaningAt.paren`）は子の式の言明から得る。
+  成り立つこと。結論は、閉じた型引数 `ts` を代入した検査の型の意味であり、文脈の型の意味も代入した型で読む
+  （`ObservationEnvModel.MathCtxSubst`）。多相の本体の意味（`Program.reflectDefsWith_bodyMeaning_of_cases` の前提）がこの形を要る。
+  括弧の式（`Expr.MathMeaningAt.paren`）は子の式の言明から得る。
 
 どれも、まだ本体の意味の言明（`Program.reflectDefsWith_bodyMeaning_of_cases` の前提）にはつないでいない。
 -/
