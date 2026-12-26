@@ -27425,6 +27425,20 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/refinement-data-function-call-bind-accepted.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/refinement-e0474-absent-local.bnt",
       "excluded": [
         "Some(E0474)",
@@ -27706,6 +27720,48 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-call-bind-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-call-bind-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-pipe-bind-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
     },
     {
       "group": "golden",
