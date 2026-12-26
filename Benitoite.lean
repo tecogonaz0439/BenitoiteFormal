@@ -252,6 +252,7 @@ import Benitoite.Release.Refinement.MathReadingDataSizeSig
 import Benitoite.Release.Refinement.MathReadingResultStep
 import Benitoite.Release.Refinement.MathReadingCallsCovered
 import Benitoite.Release.Refinement.MathReadingBodyMeaning
+import Benitoite.Release.Refinement.MathReadingCoverageShape
 import Benitoite.Release.Refinement.ClosedKeys
 import Benitoite.Release.Refinement.ExternalCheck
 import Benitoite.Release.Refinement.Certificate
