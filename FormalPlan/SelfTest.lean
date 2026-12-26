@@ -2903,6 +2903,48 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "whole real tree unchanged by semantic key partition suite"
     (← snapshotWholeTree roots.formal) wholeHashBefore
 
+/-- The `benitoite-formal-*` scope unit a `/proc/<pid>/cgroup` text names:
+    the innermost such segment of the unified hierarchy's `0::` line, read
+    as `Runner.scopeChild` reads it (lines of other hierarchies are not
+    looked at). -/
+private def cgroupScopeUnit? (text : String) : Option String := Id.run do
+  let mut rel : Option String := none
+  for line in text.splitOn "\n" do
+    if line.startsWith "0::" then
+      rel := some ((line.drop 3).trimAscii.toString)
+  match rel with
+  | none => none
+  | some r =>
+    ((r.splitOn "/").filter fun seg =>
+      seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast?
+
+/-- Whether a `systemctl list-units --no-legend --full` listing has a row
+    whose unit column is exactly `unit` (a leading status marker such as
+    `●` is skipped). -/
+private def unitListed (listing unit : String) : Bool :=
+  (listing.splitOn "\n").any fun line =>
+    let cols := (line.trimAscii.toString.splitOn " ").filter (· != "")
+    let cols := match cols with
+      | m :: rest => if m == "●" || m == "*" then rest else cols
+      | [] => []
+    cols.head? == some unit
+
+/-- Waits, listing `rounds` more times 200 ms apart, until `unit` is no
+    longer registered. `list` gives the exit code, standard output, and
+    standard error of one listing; a listing that fails is an error, never
+    an empty listing. -/
+private def waitScopeUnitGone (list : IO (UInt32 × String × String)) (unit : String)
+    (rounds : Nat := 25) : IO Unit := do
+  for i in [0:rounds + 1] do
+    let (code, out, err) ← list
+    if code != 0 then
+      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: systemctl list-units exited {code}: {err.trimAscii}")
+    if !(unitListed out unit) then
+      return
+    if i < rounds then
+      IO.sleep 200
+  throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's scope unit {unit} remains registered after the run")
+
 /--
 Short-lived process measurement: commands that finish before (or between)
 monitor samples are still measured from the kernel's peak record, a brief
@@ -2928,10 +2970,42 @@ into a managed child (including a deliberately non-close-on-exec parent
 fd) and capture duplicates are close-on-exec, a
 blocked stdin transfer stays under its deadline, the pure cgroup
 verdict judges OOM/within-limit/unmeasured records from the kernel
-evidence alone (Linux only for the scope runs themselves), and the
-captured streams stay byte-exact.
+evidence alone (Linux only for the scope runs themselves), the captured
+streams stay byte-exact, and the scope check after a cgroup timeout reads
+its unit from the `0::` line, compares the unit column whole, and fails
+on a failing listing.
 -/
 private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
+  -- The scope unit is read from the `0::` line only, and the innermost
+  -- `benitoite-formal-*` segment of it is taken.
+  assertEq "cgroup scope unit: unified line"
+    (cgroupScopeUnit? "0::/user.slice/app.slice/benitoite-formal-1-2.scope/child\n")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: other hierarchies' lines are not read"
+    (cgroupScopeUnit? "0::/app.slice/benitoite-formal-1-2.scope/child\n1:name=systemd:/app.slice/benitoite-formal-9-9.scope\n")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: innermost scope"
+    (cgroupScopeUnit? "0::/app.slice/benitoite-formal-5-5.scope/child/app.slice/benitoite-formal-1-2.scope/child")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: none without a 0:: line"
+    (cgroupScopeUnit? "1:name=systemd:/app.slice/benitoite-formal-9-9.scope\n") none
+  -- A listed unit is found by its whole unit column only.
+  assertEq "unit listed: plain row"
+    (unitListed "  benitoite-formal-1-2.scope loaded active running x\n" "benitoite-formal-1-2.scope") true
+  assertEq "unit listed: row with a status marker"
+    (unitListed "● benitoite-formal-1-2.scope loaded failed failed x\n" "benitoite-formal-1-2.scope") true
+  assertEq "unit listed: another unit's row"
+    (unitListed "  benitoite-formal-1-23.scope loaded active running x\n  xbenitoite-formal-1-2.scope loaded active running x\n"
+      "benitoite-formal-1-2.scope") false
+  assertEq "unit listed: empty listing" (unitListed "" "benitoite-formal-1-2.scope") false
+  -- A failing listing is an error, not an empty listing; a unit that stays
+  -- listed is an error; a listing without the unit passes.
+  assertThrows "scope wait: failing listing" "systemctl list-units exited 1: Failed to connect to bus"
+    (waitScopeUnitGone (pure (1, "", "Failed to connect to bus\n")) "benitoite-formal-1-2.scope" 0)
+  assertThrows "scope wait: unit stays listed" "remains registered"
+    (waitScopeUnitGone (pure (0, "  benitoite-formal-1-2.scope loaded active running x\n", ""))
+      "benitoite-formal-1-2.scope" 0)
+  waitScopeUnitGone (pure (0, "", "")) "benitoite-formal-1-2.scope" 0
   -- 20 parallel runs of a command that exits within a few milliseconds.
   let mkTrue : IO CmdResult := FormalCore.Sys.ProcessMonitor.runManaged {
     cmd := "/usr/bin/true", args := #[],
@@ -3526,23 +3600,17 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     let cgEscCgroupFile := tmpRoot / "escaped-cgroup-timeout.pid.cgroup"
     let cgEscCgroup ← try IO.FS.readFile cgEscCgroupFile
       catch _ => throw (IO.userError "[self-test] linux cgroup escaped timeout: the run recorded no cgroup")
-    let cgEscUnit ← match ((cgEscCgroup.trimAscii.toString.splitOn "/").filter fun seg =>
-        seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast? with
+    let cgEscUnit ← match cgroupScopeUnit? cgEscCgroup with
       | some u => pure u
       | none => throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's cgroup '{cgEscCgroup.trimAscii}' names no benitoite-formal-* scope")
-    let mut scopeRounds : Nat := 0
-    let mut scopeResidue := true
-    while scopeResidue && scopeRounds < 25 do
-      let units ← IO.Process.output
-        { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
-            "--no-legend", "--no-pager"] }
-      if (units.stdout.splitOn cgEscUnit).length > 1 then
-        IO.sleep 200
-        scopeRounds := scopeRounds + 1
-      else
-        scopeResidue := false
-    if scopeResidue then
-      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's scope unit {cgEscUnit} remains registered after the run")
+    -- The listing is narrowed to the unit by name and shown in full, and
+    -- the unit column of each row is compared whole.
+    waitScopeUnitGone (do
+        let units ← IO.Process.output
+          { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
+              "--no-legend", "--no-pager", "--full", "--", cgEscUnit] }
+        pure (units.exitCode, units.stdout, units.stderr))
+      cgEscUnit
   else
     IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.
@@ -3672,7 +3740,8 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     [("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan"),
      ("XDG_RUNTIME_DIR", "/run/user/7"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/7/bus")]
   let emptySession := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
-    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", ""), ("RUSTUP_HOME", "/r")]
+    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", ""), ("DBUS_SESSION_BUS_ADDRESS", ""),
+     ("RUSTUP_HOME", "/r")]
   assertEq "an empty session variable composes no entry"
     (emptySession.map (·.1)).toList (composed.map (·.1)).toList
   -- The cgroup helper's empty-environment arguments round-trip.
@@ -3797,9 +3866,12 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     [("BENITOITE_STAGE_ENV_EXPORT", "$BUNDLE/x")] false (tmpRoot / "dummy-plan")
     (tmpRoot / "stage-env-cargo") 60 exportEnvRoot
   let exportOutText ← IO.FS.readFile (exportBundle / "logs" / "env-probe.stdout.log")
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    if !(sessionExpected.any (·.1 == k)) && (exportOutText.splitOn "\n").any (·.startsWith s!"{k}=") then
+      throw (IO.userError s!"[self-test] export process sees {k}, which its parent does not have\n{exportOutText}")
   match checkStageEnvOutput exportOutText exportEnvRoot.toString
       (allowed ++ ["CARGO_PROFILE_TEST_OPT_LEVEL", "BENITOITE_STAGE_ENV_EXPORT"])
-      (expected ++ [("CARGO_PROFILE_TEST_OPT_LEVEL", "1"),
+      (expected ++ sessionExpected ++ [("CARGO_PROFILE_TEST_OPT_LEVEL", "1"),
         ("BENITOITE_STAGE_ENV_EXPORT", s!"{exportOut}/x")]) with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"[self-test] export environment: {e}\n{exportOutText}")
