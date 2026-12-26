@@ -13,14 +13,16 @@ import Benitoite.Release.Refinement.MathReadingExprMeaning
   （`Surface.Check.checkBlockAt_sub_math`）。
 - 式の腕: 局所の参照（`E_Local`）、式のブロック（`E_Block`）、定数の式（`E_Const`）、条件分岐（`E_If`・`E_ElseIf`・`E_IfOnly`・`E_IfOnlyFacts`）、
   否定（`E_Not`）、末尾の戻る式（`E_ReturnTail`）、短絡の連言（`E_And`。案内の子が二つの形と三つの形）。
-- ブロックの腕: 空のブロック（`B_Empty`）、最後の式（`B_Last`）、束縛（`B_Bind`）、値を捨てる文（`B_Discard`）、束縛で
-  終わるブロック（`B_LastBind`）、値を捨てて終わるブロック（`B_LastDiscard`）。束縛の続きは、型を足した文脈と、値の項を
-  自己に置いた局所の環境と、積んだ局所の列で読む（`Surface.ReflectTermEnv.MathLocals.push`）。
+- ブロックの腕: 空のブロック（`B_Empty`）、最後の式（`B_Last`）、束縛（`B_Bind`）、値を捨てる文（`B_Discard`）、
+  文の列（`B_Seq`・`B_SeqFacts`）、束縛で終わるブロック（`B_LastBind`）、値を捨てて終わるブロック（`B_LastDiscard`）。
+  束縛の続きは、型を足した文脈と、値の項を自己に置いた局所の環境と、積んだ局所の列で読む
+  （`Surface.ReflectTermEnv.MathLocals.push`）。
 - 真偽値の文字の値（`Surface.Check.checkExprAt_boolLit_mathValue`）: 数学の読みの検査が通れば、真偽値の観測は検査の型の
   数学の意味を満たす。連言の三つの形の偽の値に使う。
 
 腕の子の言明は、事実が成り立つ全ての文脈と経路での言明として受け取る（枝・右辺は事実と経路を替えて検査し写すため）。
-選言（`E_Or`）の三つの形は、まだ置いていない（右辺の値が偽の場合に、検査の型の偽の観測の意味が要る）。
+選言（`E_Or`）は、まだ置いていない（案内の子が三つの形で、左辺と右辺の値が偽の場合に、検査の型の偽の観測の意味が
+要る）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -945,6 +947,58 @@ theorem Expr.MathMeaningAt.ifOnly {cons : ConName → Option ConDecl} {Q : CallC
         refine MathMeaning.refined_iff.mpr ⟨MathMeaning.unit_value, (Pred.interpret_conjuncts _ _).mp ?_⟩
         rw [Pred.interpret_shiftV_one_withSelf]
         exact hu0
+
+/-- 文の列（`B_Seq`・`B_SeqFacts`）: 先の式の言明と、事実が成り立つ全ての事実の列での続きの言明から、ブロックの言明を得る。
+`B_SeqFacts` では、先の式は事実の述語の篩を付けた unit で検査され、続きはその述語を足した事実で検査される。述語は、先の式の
+guard が真の場合の値の篩から局所の環境で成り立つ。 -/
+theorem Block.MathMeaningAt.seq {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {e : Expr} {rest : Block} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtx cons ι ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihe : Expr.MathMeaningAt cons ι η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : ∀ Φ' : List Pred, (∀ x ∈ Φ', x.interpret ι ηΓ = true) →
+      Block.MathMeaningAt cons ι η Q B rest q rows Δ C Γ Φ' R p E path ηΓ) :
+    Block.MathMeaningAt cons ι η Q B (.seq e rest) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Block.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Block.reflectReadsPeeled_seq B e rest) ?_
+  intro g a ε o hgp ha hg hc ho
+  unfold Block.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨oe, hoe, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨orr, hor, rfl⟩ := Option.map_eq_some_iff.mp ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
+  · rw [hgp] at hu
+    subst hu
+    rw [Check.checkBlockAt.eq_def] at hc
+    simp at hc
+  · rw [hgp] at hn
+    subst hn
+    match gs, hl with
+    | [ge, gr], _ =>
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      obtain ⟨hhs, hge, hgr, _⟩ := hg
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · rw [Check.checkBlockAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        obtain ⟨_, _, _, hcr, _⟩ := hc
+        exact ihr Φ hΦ (Check.child path' 1) gr a ε orr ha hgr hcr hor
+      · rw [Check.checkBlockAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        obtain ⟨_, hce, _, hcr, _⟩ := hc
+        have hme := ihe (Check.child path' 0) ge _ ε oe (by simp [Ty.Support]) hge hce hoe
+        obtain ⟨c, hcm, hcg⟩ := hme.2.1
+        have hm := MathMeaning.refined_iff.mp (hme.2.2 c hcm hcg)
+        have hpred : (hh.pred 0).interpret ι ηΓ = true := by
+          have h1 := (Pred.interpret_conjuncts _ _).mpr hm.2
+          rwa [Pred.interpret_shiftV_one_withSelf] at h1
+        refine ihr _ (fun x hx => ?_) (Check.child path' 1) gr a ε orr ha hgr hcr hor
+        rcases List.mem_append.mp hx with hx | hx
+        · exact hΦ x hx
+        · simp only [List.mem_singleton] at hx
+          subst hx
+          exact hpred
 
 end
 
