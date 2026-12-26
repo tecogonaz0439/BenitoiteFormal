@@ -26981,8 +26981,7 @@
       "name": "testdata/syntax/refinement-diag-brace-after-call.bnt",
       "excluded": [
         "Some(E0212)",
-        "Some(E0212)",
-        "Some(E0201)"
+        "Some(E0212)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -27021,8 +27020,7 @@
       "name": "testdata/syntax/refinement-diag-brace-record-literal.bnt",
       "excluded": [
         "Some(E0212)",
-        "Some(E0212)",
-        "Some(E0201)"
+        "Some(E0212)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -29782,7 +29780,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1411,
+        "matched": 1417,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,
