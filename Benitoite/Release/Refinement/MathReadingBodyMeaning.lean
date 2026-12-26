@@ -24,8 +24,10 @@ import Benitoite.Release.Refinement.MathReadingCallsCovered
   （`LogicDefs.CallArgsPre`）の型引数の列の sort の一致に使う。呼出しの型引数に呼ぶ側の閉じた型引数を代入した列は閉じて
   いて（`typeArgs_subst_closed`）、仮引数の型への二つの代入は一つの代入に合成できる（`Ty.subst_subst_typeArgs`）。
 - 場合の列の意味の段（観測の無い値も運ぶ）: 真偽値の場合の列から作る条件の真偽（`Surface.reflectCasesPred?_interpret`）、
-  観測の無い引数を含む呼出しの引数の観測の列（`symArgs_eq_bind`）、子の場合の列の直積と、直積から節点の項・述語を作る段
-  （`Surface.reflectProduct_meaning`・`Surface.reflectCombine_meaning`・`Surface.reflectCombinePred_meaning`）。
+  観測の無い引数を含む呼出しの引数の観測の列（`symArgs_eq_bind`。引数の型の数学の意味からの形は
+  `symArgs_eq_bind_of_meaning`）、子の場合の列の直積と、直積から節点の項・述語を作る段
+  （`Surface.reflectProduct_meaning`・`Surface.reflectCombine_meaning`・`Surface.reflectCombinePred_meaning`）、否定の段
+  （`Surface.reflectNotCases_meaning`）。
 - 網羅の数学の読みの版（照合する値が整数・真偽値の型の場合）: 型付けの網羅の判定（`Check.exhaustive`）が通れば、整数の
   パターンを持たない選択肢の列には、数学の整数（担い手の範囲の外を含む）や真偽値の観測で照合の条件が真になる選択肢が
   ある（`Surface.reflectMatch_integer_covered_of_check`・`Surface.reflectMatch_boolean_covered_of_check`）。篩が偽の型には
@@ -130,6 +132,20 @@ theorem symArgs_eq_bind {ι : SymbolModel} {η : ObservationEnvModel} :
       | some t =>
         congr 1
         exact hs 0 t rfl
+
+/-- 呼出しの引数の観測の列（引数の型の数学の意味から）: 項を持つ位置の値が引数の型の数学の意味を満たし、署名の位置の
+見方が型の sort と食い違わず、項を持たない位置の見方が文字列でなければ、引数の観測の列は各位置の値の列である。 -/
+theorem symArgs_eq_bind_of_meaning {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {ss : List SortSlot} {xs : List (Option Term)} {as : List Ty} {ηs : Nat → ObservationEnvModel}
+    (hm : ∀ (i : Nat) (x : Term), xs[i]? = some (some x) →
+      ∃ a, as[i]? = some a ∧ MathMeaning cons ι (ηs i) a (x.interpret ι η))
+    (hsort : ∀ (i : Nat) (a : Ty) (s : «Sort»), as[i]? = some a → (ss[i]?).bind SortSlot.viewSort = some s →
+      a.sort? = some s)
+    (hn : ∀ i : Nat, xs[i]? = some none → (ss[i]?).bind SortSlot.viewSort ≠ some .string) :
+    symArgs ι η ss xs = xs.map (·.bind (Term.interpret ι η)) :=
+  symArgs_eq_bind ss xs (fun i x hx => by
+    obtain ⟨a, ha, hma⟩ := hm i x hx
+    exact MathMeaning.alignTo_eq hma (fun s hs => hsort i a s ha hs)) hn
 
 namespace Surface
 
@@ -569,6 +585,15 @@ theorem reflectCombinePred_meaning {Q : CallCond} {M : Option Observation → Pr
     obtain ⟨⟨g, xs⟩, hx, hl⟩ := reflectMapM_mem hls l hl
     obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.mp hl
     exact (reflectPredCases_meaning (fun hg' => hb xs P (hp.2 (g, xs) hx hg') hP)).2 c hc hcg
+
+/-- 否定の段の場合の列の意味: 子の場合の列が意味を満たし、子の条件の否定の真偽の値が `M` を満たせば、否定の場合の列も
+意味を満たす（否定が真であるのは、guard が真で値が真の子の場合が無いときに限る。`reflectCasesPred?_interpret`）。 -/
+theorem reflectNotCases_meaning {Q : CallCond} {M M' : Option Observation → Prop} {cs : List ReflectSlotCase} {p : Pred}
+    (hc : ReflectCasesMeaning ι η Q M cs) (hp : reflectCasesPred? cs = some p)
+    (hM : M' (some (.boolean ((reflectNot p).interpret ι η)))) :
+    ReflectCasesMeaning ι η Q M' (reflectPredCases .truth (reflectNot p)) := by
+  have h := reflectPredCases_meaning (ι := ι) (η := η) (M := M') (g := .truth) (P := reflectNot p) (fun _ => hM)
+  exact ⟨reflectNotCases_callsAll hc.1 hp, h.1 (by simp [Pred.interpret, Pred.atomValue]), h.2⟩
 
 end CasesMeaning
 
