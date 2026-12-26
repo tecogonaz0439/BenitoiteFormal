@@ -12,17 +12,17 @@ import Benitoite.Release.Refinement.MathReadingExprMeaning
 - ブロックの案内の層（`Surface.Block.reflectCases?_mathMeaning_of_peeled`）: `B_Sub` は部分型の証明書で意味を移す
   （`Surface.Check.checkBlockAt_sub_math`）。
 - 式の腕: 局所の参照（`E_Local`）、式のブロック（`E_Block`）、定数の式（`E_Const`）、条件分岐（`E_If`・`E_ElseIf`・`E_IfOnly`・`E_IfOnlyFacts`）、
-  否定（`E_Not`）、末尾の戻る式（`E_ReturnTail`）、短絡の連言（`E_And`。案内の子が二つの形と三つの形）。
+  否定（`E_Not`）、末尾の戻る式（`E_ReturnTail`）、短絡の連言（`E_And`）と選言（`E_Or`。どちらも案内の子が二つの形と三つの形）。
 - ブロックの腕: 空のブロック（`B_Empty`）、最後の式（`B_Last`）、束縛（`B_Bind`）、値を捨てる文（`B_Discard`）、
   文の列（`B_Seq`・`B_SeqFacts`）、束縛で終わるブロック（`B_LastBind`）、値を捨てて終わるブロック（`B_LastDiscard`）。
   束縛の続きは、型を足した文脈と、値の項を自己に置いた局所の環境と、積んだ局所の列で読む
   （`Surface.ReflectTermEnv.MathLocals.push`）。
 - 真偽値の文字の値（`Surface.Check.checkExprAt_boolLit_mathValue`）: 数学の読みの検査が通れば、真偽値の観測は検査の型の
-  数学の意味を満たす。連言の三つの形の偽の値に使う。
+  数学の意味を満たし、検査の型の sort は真偽値である（`Surface.Check.checkExprAt_boolLit_sort`）。sort は、部分型が
+  範囲の型の sort でない sort を上の型へ保つこと（`Ty.LeQ.sort_target`）から出る。連言の三つの形の偽の値と、選言の三つの
+  形の値に使う。
 
 腕の子の言明は、事実が成り立つ全ての文脈と経路での言明として受け取る（枝・右辺は事実と経路を替えて検査し写すため）。
-選言（`E_Or`）は、まだ置いていない（案内の子が三つの形で、左辺と右辺の値が偽の場合に、検査の型の偽の観測の意味が
-要る）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -999,6 +999,199 @@ theorem Block.MathMeaningAt.seq {cons : ConName → Option ConDecl} {Q : CallCon
         · simp only [List.mem_singleton] at hx
           subst hx
           exact hpred
+
+end
+
+end Benitoite.Release.Refinement.Surface
+
+namespace Benitoite.Release.Refinement
+
+private theorem Ty.sort?_norm_ctl (a : Ty) : a.norm.sort? = a.sort? := by
+  cases a <;> simp only [Ty.norm, Ty.sort?]
+  case refined a p =>
+    rw [←Ty.sort?_core, Ty.core_refineNorm, Ty.sort?_core]
+    exact Ty.sort?_norm_ctl a
+  case dependentFn t => unfold Ty.foldFn; split <;> rfl
+
+/-- 部分型の下の型が、範囲の型の sort でない sort を持てば、上の型も同じ sort を持つ。範囲の型の sort では、範囲を忘れる
+部分型（`scoped_forget`）が観測を持たない不透明の型へ移すので成り立たない。 -/
+theorem Ty.LeQ.sort_target {P Γ Φ a b s} (h : Ty.LeQ P Γ Φ a b) (hs : a.sort? = some s)
+    (hk : ∀ k, s ≠ .target k) : b.sort? = some s := by
+  match h with
+  | .refl => exact hs
+  | .convert he => rw [← Ty.sort?_norm_ctl b, ← he, Ty.sort?_norm_ctl]; exact hs
+  | .trans h g => exact g.sort_target (h.sort_target hs hk) hk
+  | .data _ | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ => exact hs
+  | .forget | .introduce .. => exact hs
+  | .refine h .. => exact h.sort_target hs hk
+  | .dependentFn _ | .scoped _ => exact hs
+  | .scoped_forget =>
+    simp only [Ty.sort?, Option.some.injEq] at hs
+    exact absurd hs.symm (hk _)
+
+/-- sort が真偽値の型の数学の意味を満たす観測は、真偽値の観測である。 -/
+theorem MathMeaning.boolean_of_sort {cons : ConName → Option ConDecl} {ι : SymbolModel} {ηΓ : ObservationEnvModel}
+    {a : Ty} {v : Option Observation} (hs : a.sort? = some .boolean) (hm : MathMeaning cons ι ηΓ a v) :
+    ∃ b, v = some (.boolean b) := by
+  cases hm with
+  | mk hsh _ =>
+    have hcs : a.norm.core.sort? = some .boolean := by rw [Ty.sort?_core, Ty.sort?_norm_ctl]; exact hs
+    generalize a.norm.core = A at hsh hcs
+    cases hsh with
+    | unobserved h => rw [h] at hcs; cases hcs
+    | @sorted _ ob _ h _ _ hob =>
+      rw [h] at hcs
+      cases hcs
+      cases ob <;> simp only [Observation.sort, reduceCtorEq] at hob
+      exact ⟨_, rfl⟩
+    | data => simp [Ty.sort?] at hcs
+    | list => simp [Ty.sort?] at hcs
+
+end Benitoite.Release.Refinement
+
+namespace Benitoite.Release.Refinement.Surface
+
+section
+variable {ι : SymbolModel} {η : ObservationEnvModel}
+
+private theorem guideSupport_single_or {s : List Atom} {r : Check.Rule} {h : Check.Hints} {g' : Check.Guide}
+    (hs : (Check.Guide.node r h [g']).Support s) : h.Support s ∧ g'.Support s := by
+  simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+  exact ⟨hs.1, hs.2.1⟩
+
+/-- 真偽値の文字の式の検査が通れば、検査の型の sort は真偽値である。篩の導入の層は sort を変えず、部分型の層は、真偽値の
+sort を上の型へ保つ（`Ty.LeQ.sort_target`）。 -/
+theorem Check.checkExprAt_boolLit_sort {b : Bool} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    {path' : List Nat} :
+    (g : Check.Guide) → (a : Ty) → (ε : Eff) → a.Support (· ∈ q.formation.atoms) →
+    g.Support q.formation.atoms →
+    Check.checkExprAt q rows Δ C Γ Φ R p path' (.literal (.boolean b)) a ε g = true →
+    a.sort? = some .boolean
+  | g, a, ε, ha, hg, hc => by
+    rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, he⟩
+    · rw [Check.reflectChecker_boolLit ha he hc]
+      rfl
+    · rw [hgeq] at hc hg
+      obtain ⟨hh, hg'⟩ := guideSupport_single_or hg
+      rcases hr' with rfl | rfl | rfl
+      · rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        obtain ⟨_, hc⟩ := hc
+        split at hc
+        · split at hc
+          · simp only [Bool.and_eq_true] at hc
+            have heq := (CheckCompare.rawTyEq_spec
+              (show (Ty.refined (h.ty 0) (h.pred 0)).Support (· ∈ q.formation.atoms) from hh.ty 0) ha).mp hc.1
+            subst heq
+            exact Check.checkExprAt_boolLit_sort g' (h.ty 0) ε (hh.ty 0) hg' hc.2.1
+          · simp at hc
+        · simp at hc
+      · rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        have hs := hc.2.2.1
+        simp only [Check.subtype] at hs
+        have hle := CheckSubtyping.LeCertificate.checkAs_sound (hh.ty 0) ha (hh.le 0) hs
+        exact hle.sort_target (Check.checkExprAt_boolLit_sort g' (h.ty 0) (h.eff 0) (hh.ty 0) hg' hc.2.1)
+          (fun k => by simp)
+      · rw [Check.checkExprAt.eq_def] at hc
+        simp at hc
+termination_by g => sizeOf g
+decreasing_by
+  all_goals simp_wf
+  all_goals subst hgeq
+  all_goals (try simp)
+  all_goals (try omega)
+
+/-- 短絡の選言（`E_Or`）: 左の式の言明と、事実が成り立つ全ての文脈と経路での右の式の言明から、式の言明を得る。案内の子が
+二つの形では検査の型は真偽値である。三つの形では、右の式と真の文字が検査の型で検査され、選言の値が真の場合は真の文字の
+検査から、偽の場合は右の場合の列の guard が真の場合の値から意味を得る。その値が偽であることは、検査の型の sort が真偽値で
+あること（`Check.checkExprAt_boolLit_sort`）から出る。 -/
+theorem Expr.MathMeaningAt.or {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {l r : Expr} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtx cons ι ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihl : Expr.MathMeaningAt cons ι η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : ∀ (Φ' : List Pred) (path₁ : List Pred), (∀ x ∈ Φ', x.interpret ι ηΓ = true) →
+      Expr.MathMeaningAt cons ι η Q B r q rows Δ C Γ Φ' R p E path₁ ηΓ) :
+    Expr.MathMeaningAt cons ι η Q B (.or l r) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_or B l r)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pl, hpl, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨orr, hor, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨pr, hpr, rfl⟩ := Option.map_eq_some_iff.mp ho
+  have hgs' : ∃ n, g.reflectChildren [.E_Or] n = some gs := by
+    cases h2 : g.reflectChildren [.E_Or] 2 with
+    | none => rw [h2] at hgs; exact ⟨3, by simpa using hgs⟩
+    | some gs2 =>
+      rw [h2] at hgs
+      simp only [Option.orElse_some, Option.some.injEq] at hgs
+      subst hgs
+      exact ⟨2, h2⟩
+  obtain ⟨n, hgs⟩ := hgs'
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨rl, hh, hr', hn, hl⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    match gs, hl with
+    | [gl, gr], _ =>
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      obtain ⟨hhs, hgl, hgr, _⟩ := hg
+      have hcs := hc
+      rw [Check.checkExprAt.eq_def] at hcs
+      simp only [Bool.and_eq_true, Check.allChecks] at hcs
+      obtain ⟨_, hba, hcl, _, _, hfn, hcr, _⟩ := hcs
+      rw [hr] at hfn
+      have hba := (CheckCompare.rawTyEq_spec (by simp [Ty.Support]) ha).mp hba
+      subst hba
+      have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      have hmr := fun hnt => ihr _ _ (cond_false_facts hml hpl hη hΦ hfn hnt) (Check.child path' 1) gr
+        (.base .boolean) ε orr (by simp [Ty.Support]) hgr hcr hor
+      exact reflectPredCases_truth_meaning (reflectOrCases_callsAll hml.1 hpl (fun h => (hmr h).1) hpr)
+        (MathMeaning.boolean_value _)
+    | [gl, gr, gt], _ =>
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      obtain ⟨hhs, hgl, hgr, hgt, _⟩ := hg
+      have hcs := hc
+      rw [Check.checkExprAt.eq_def] at hcs
+      simp only [Bool.and_eq_true, Check.allChecks] at hcs
+      obtain ⟨_, hcl, _, _, hfn, hcr, hct, _⟩ := hcs
+      rw [hr] at hfn
+      have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      have hmr := fun hnt => ihr _ _ (cond_false_facts hml hpl hη hΦ hfn hnt) (Check.child path' 1) gr
+        a ε orr ha hgr hcr hor
+      have htrue := Check.checkExprAt_boolLit_mathValue hr hD hη hΦ gt a ε ha hgt hct
+      have hsort := Check.checkExprAt_boolLit_sort gt a ε ha hgt hct
+      refine reflectPredCases_truth_meaning (reflectOrCases_callsAll hml.1 hpl (fun h => (hmr h).1) hpr) ?_
+      simp only [Pred.interpret]
+      cases hpt : pl.interpret ι η
+      · have hnt : (reflectNot pl).interpret ι η = true := by rw [reflectNot_interpret, hpt]; rfl
+        cases hpr' : pr.interpret ι η
+        · obtain ⟨c, hcm, hcg⟩ := (hmr hnt).2.1
+          have hm := (hmr hnt).2.2 c hcm hcg
+          have hne : c.2.1.bind (Term.interpret ι η) ≠ some (.boolean true) := by
+            intro he
+            have := (reflectCasesPred?_interpret hpr).mpr ⟨c, hcm, hcg, he⟩
+            rw [hpr'] at this
+            cases this
+          obtain ⟨b, hb⟩ := MathMeaning.boolean_of_sort hsort hm
+          rw [hb] at hm hne
+          cases b
+          · simpa using hm
+          · exact absurd rfl hne
+        · simpa using htrue
+      · simpa using htrue
 
 end
 
