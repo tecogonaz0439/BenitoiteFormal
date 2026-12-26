@@ -3809,6 +3809,42 @@
     },
     {
       "group": "golden",
+      "name": "testdata/syntax/function-missing-body-test.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/function-missing-body-type-parameters.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/function-missing-body.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/syntax/lambda_underscore_param.bnt",
       "excluded": [
         "Some(E0210)"
@@ -9869,6 +9905,18 @@
       },
       "implementations": 2,
       "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/implementation-method-missing-body.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     },
     {
       "name": "testdata/traits/show.bnt",
@@ -26975,6 +27023,20 @@
         "Some(E0212)",
         "Some(E0212)",
         "Some(E0201)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/refinement-diag-brace-unclosed.bnt",
+      "excluded": [
+        "Some(E0212)",
+        "Some(E0214)",
+        "Some(E0230)"
       ],
       "definitions": 0,
       "scopes": {},

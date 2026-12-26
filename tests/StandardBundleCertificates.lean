@@ -99,13 +99,17 @@ private def guardEmptyCase (d : Definition) : Except String Definition := do
   let body := Benitoite.Exchange.Block.last (.returnE result (.matchE ret source arms))
   return {d with scope := .inScope {original with body} core}
 
-/-- 採取された `Refinement.check` の両方の型引数を保ち、成立しないレコードを渡す。 -/
+/-- 採取された `Refinement.check` の両方の型引数を保ち、成立しないレコードを渡す。
+型引数は、篩の無い入力の型と、それを基の型とする篩を持つ結果の型である。 -/
 private def invalidRangeArgument : Benitoite.Exchange.Expr → Except String Benitoite.Exchange.Expr
   | .elseIf cond yes no => .elseIf cond yes <$> invalidRangeArgument no
   | .ite cond yes (.bind shadow ty (.call callee labels positions [argument]) rest) => do
-    let .primName "Refinement.check" [input@(.refined ..), result@(.refined ..)] _ _ := callee
-      | throw "expected two refined type arguments in the exported Refinement.check"
-    unless toJson input == toJson result do throw "expected identical refined type arguments"
+    let .primName "Refinement.check" [input, .refined base _] _ _ := callee
+      | throw "expected a refined result type argument in the exported Refinement.check"
+    if let .refined .. := input then
+      throw "expected an unrefined input type argument in the exported Refinement.check"
+    unless toJson input == toJson base do
+      throw "expected the refined result type over the input type"
     let .record name tys [0, 1, 2] [_, _, value] := argument
       | throw "expected all three fields of CheckedInteger"
     let bad := Benitoite.Exchange.Expr.record name tys [0, 1, 2]
