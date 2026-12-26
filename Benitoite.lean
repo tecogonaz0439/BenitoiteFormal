@@ -255,6 +255,7 @@ import Benitoite.Release.Refinement.MathReadingBodyMeaning
 import Benitoite.Release.Refinement.MathReadingCoverageShape
 import Benitoite.Release.Refinement.MathReadingCoverageObs
 import Benitoite.Release.Refinement.MathReadingCoverageCopy
+import Benitoite.Release.Refinement.MathReadingCoverageAgree
 import Benitoite.Release.Refinement.MathReadingCallTypeArgs
 import Benitoite.Release.Refinement.MathReadingCallHead
 import Benitoite.Release.Refinement.ClosedKeys
