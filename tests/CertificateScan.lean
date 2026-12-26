@@ -143,7 +143,7 @@ private def row (bound : Int) (evidence : Evidence := .pending) : CertificateSca
       effects := fun _ => none
       classes := fun _ => none
       impls := fun _ => none }
-  let formation : CheckFormation.Input := ⟨[], fun d => if d == "R" then ["R"] else [], []⟩
+  let formation : CheckFormation.Input := ⟨[], fun d => if d == "R" then ["R"] else [], [], .runtime⟩
   let approve := CheckFormation.certificateProjectionCheck formation program [some (.base .integer)]
   unless approve field do throw (IO.userError "the integer field must be approved")
   let raw := {template.query with goal := .lt (.integer 0) field, projection := approve}

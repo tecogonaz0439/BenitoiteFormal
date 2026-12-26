@@ -238,7 +238,7 @@ mutual
               cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), annotation q C Γ path (.refined (.data cd.data ts) (rd.refinement c)),
               checkTypesAt q rows Δ C Γ Φ R (child path 0) args as ε ga,
               valsTys q C Γ as.length Γ' Φ' path fields (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0,
-              (h.proof 0).checkAt Γ' q.proofSteps (Γ'.facts ++ Φ')
+              (h.proof 0).checkAt Γ' q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                 ((liftRef as.length (rd.refinement c)).open (.dataValue c (Val.toTermSlots fields))),
               recordBuildPositionsOkB cd.args.length positions as.length]
           | _, _ => false
@@ -285,7 +285,7 @@ mutual
                   (cd.args.map (CheckFormation.substTy q.formation (shiftTs (as.length + 1 + δ.length) ts) [])) h 0,
                 CheckFormation.argsKinded q.formation q.D.core C ts (List.replicate cd.ntys .value),
                 cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions],
-                (h.proof 0).checkAt Γ' q.proofSteps (Γ'.facts ++ Φ')
+                (h.proof 0).checkAt Γ' q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                   ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open (.dataValue c (Val.toTermSlots values))),
                 recordUpdatePositionsOkB n positions as.length]
             | none => false
@@ -581,7 +581,7 @@ mutual
           allChecks [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
         -- 結果の型 a を右辺と偽の枝の false の型として検査する（条件の位置の篩付きの and）。
@@ -589,7 +589,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr,
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean false)) a ε gf,
@@ -601,7 +601,7 @@ mutual
           allChecks [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr]
         -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
@@ -609,7 +609,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr,
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean true)) a ε gt,
@@ -628,7 +628,7 @@ mutual
           allChecks [rawTyEq q.formation.atoms (.refined (.list t) pred) a, annotation q C Γ path (.refined (.list t) pred),
             checkTypesAt q rows Δ C Γ Φ R (child path 0) es as ε ges,
             valsTys q C Γ k (bindParams Γ as) (liftMany k Φ) path (boundVars k) (List.replicate k (t.shiftV k 0)) h 0,
-            (h.proof 0).checkAt (bindParams Γ as) q.proofSteps ((bindParams Γ as).facts ++ liftMany k Φ)
+            (h.proof 0).checkAt (bindParams Γ as) q.proofSteps ((bindParams Γ as).factsWith q.reading ++ liftMany k Φ)
               ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))]
         | _, _ => false
       | .E_ListSpread => match e, children with
@@ -663,8 +663,8 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
             checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy,
             checkBlockAt q rows Δ C Γ fn R p (child path 2) no a ε gn,
             CheckFormation.declaredTy q.formation q.D.core C Γ path a]
@@ -674,8 +674,8 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           allChecks [checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
             checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy,
             checkExprAt q rows Δ C Γ fn R p (child path 2) no a ε gn,
             CheckFormation.declaredTy q.formation q.D.core C Γ path a]
@@ -686,7 +686,7 @@ mutual
           allChecks [rawTyEq q.formation.atoms (.base .unit) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
             checkBlockAt q rows Δ C Γ fy R p (child path 1) yes (.base .unit) ε gy]
         | _, _ => false
       | .E_IfOnlyFacts => match e, children with
@@ -696,9 +696,9 @@ mutual
           allChecks [rawTyEq q.formation.atoms b a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc, decide (Ordinary t),
             subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
-            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
-            factsEntailedAt Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0),
+            factsEntailedAt (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1),
+            factsEntailedAt Γ q.proofSteps (Γ.factsWith q.reading ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,
             checkBlockAt q rows Δ C Γ fy R p (child path 1) yes b ε gy]
         | _, _ => false
       | .E_Match => match e, children with
@@ -842,7 +842,7 @@ mutual
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
                 (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) &&
                   CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
-                (h.proof 0).checkAt Γ q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
+                (h.proof 0).checkAt Γ q.proofSteps (Γ.factsWith q.reading ++ Φ) ((h.pred 0).open t),
                 annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]
             | _, _ => false

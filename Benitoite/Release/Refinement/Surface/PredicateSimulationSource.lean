@@ -22,7 +22,7 @@ private def pipeInput (full : Bool) : Check.Input where
   D := (pipeProgram full).declarations
   builtinSource := .standard (pipeProgram full).declarations.core
   opPrim := fun _ _ => none
-  formation := ⟨PredicateStandardSupport.atoms, fun _ => [], []⟩
+  formation := ⟨PredicateStandardSupport.atoms, fun _ => [], [], .runtime⟩
   proofSteps := 4
   defs := ["predicate"]
 

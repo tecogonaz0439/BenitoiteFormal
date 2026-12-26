@@ -31,7 +31,7 @@ def input : Check.Input where
   D := declarations
   builtinSource := .custom builtins
   opPrim := fun _ _ => none
-  formation := ⟨[.name "Source" (.fixed .top)], fun _ => [], []⟩
+  formation := ⟨[.name "Source" (.fixed .top)], fun _ => [], [], .runtime⟩
   proofSteps := 10
   ops := ["fetch"]
   effects := ["Source"]

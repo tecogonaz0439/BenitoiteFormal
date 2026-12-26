@@ -336,7 +336,7 @@ of the false branch (1 match).
 -/
 private def rewriteIfFact (src : String) : Except String String := do
   let ls := (src.splitOn "\n").toArray
-  let factLine := "factsEntailedAt Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,"
+  let factLine := "factsEntailedAt Γ q.proofSteps (Γ.factsWith q.reading ++ fn) [u] (h.proofsAt 2), annotation q C Γ path b,"
   let mut out : Array String := #[]
   let mut i : Nat := 0
   let mut c : Nat := 0
@@ -352,7 +352,7 @@ private def rewriteIfFact (src : String) : Except String String := do
             out := out.push s!"{pfx}Draft.after ({(a.dropEnd 1).toString})"
             out := out.push s!"              ({body} gy),"
             out := out.push s!"            Draft.after ({(b.dropEnd 1).toString})"
-            out := out.push ("              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2)), " ++
+            out := out.push ("              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.factsWith q.reading ++ fn) [u] (h.proofsAt 2)), " ++
               "annotation q C Γ path b]" ++ rest)
             c := c + 1
             i := i + 4
@@ -868,28 +868,28 @@ private def generateDraftCheck (readSrc : String → IO String) : IO String := d
                        ("t", "TelCertificateDraft", 2), ("cs", "TypeArgsCertificateDraft", 3)] do
     let mut hits : Nat := 0
     for ctx in ["Γ Φ", "(Γ.extend c.source) (Φ.map Pred.lift)"] do
-      let old := s!"{v}.check s P {ctx} limit"
+      let old := s!"{v}.check s P {ctx} limit r"
       let c := countSubstr subtypes old
       if c > 0 then
         hits := hits + c
-        subtypes := subtypes.replace old s!"{fn} s P {ctx} limit {v}"
+        subtypes := subtypes.replace old s!"{fn} s P {ctx} limit r {v}"
     if hits != exp then
       throw (IO.userError s!"subtypes rewrite for '{v}': expected {exp}, found {hits}")
   subtypes ← IO.ofExcept (replaceExact 1 subtypes "| .dependentFn c => LeCertificateDraft" "| .dependentFn c => TelClosureCertificateDraft")
   subtypes ← IO.ofExcept (replaceExact 1 subtypes
-    "rawTelEq s c.target t.source && LeCertificateDraft s P Γ Φ limit c"
-    "rawTelEq s c.target t.source && TelClosureCertificateDraft s P Γ Φ limit c")
+    "rawTelEq s c.target t.source && LeCertificateDraft s P Γ Φ limit r c"
+    "rawTelEq s c.target t.source && TelClosureCertificateDraft s P Γ Φ limit r c")
   subtypes ← IO.ofExcept (replaceExact 1 subtypes "proof.checkAt (Γ.extend a) limit" "proofDraft (Γ.extend a) proof limit")
   subtypes ← IO.ofExcept (replaceExact 1 subtypes "proof.checkAt (Γ.extend c.source) limit" "proofDraft (Γ.extend c.source) proof limit")
   lean := lean ++ (← IO.ofExcept (draftChecks subtypes 4 0)) ++
     "\ndef subtypeDraftAs (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)\n" ++
-    "    (limit : Nat) (a b : Ty) (c : LeCertificate) : Draft :=\n" ++
-    "  rawTyEq s a c.source AND rawTyEq s b c.target AND LeCertificateDraft s P Γ Φ limit c\n\n" ++
+    "    (limit : Nat) (a b : Ty) (c : LeCertificate) (r : Reading := .runtime) : Draft :=\n" ++
+    "  rawTyEq s a c.source AND rawTyEq s b c.target AND LeCertificateDraft s P Γ Φ limit r c\n\n" ++
     "def subtype (q : Check.Input) (Γ : Ctx) (Φ : List Pred) (h : Check.Hints) (i : Nat) (a b : Ty) : Draft :=\n" ++
-    "  subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)\n\n" ++
+    "  subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)\n\n" ++
     "def joins (q : Check.Input) (Γ : Ctx) (Φ : List Pred) (cs : List LeCertificate) : Draft :=\n" ++
     "  Draft.all (cs.map fun c =>\n" ++
-    "    let draft := LeCertificateDraft q.formation.atoms q.D.core Γ Φ q.proofSteps c\n" ++
+    "    let draft := LeCertificateDraft q.formation.atoms q.D.core Γ Φ q.proofSteps q.reading c\n" ++
     "    let draft := {draft with obligations := draft.observations.map (·.query.key, .join)}\n" ++
     "    if draft.progress == .pending then {draft with pendingJoins := draft.pendingKeys} else draft)\n\n" ++
     "def factsEntailed (Γ : Ctx) (limit : Nat) (premise goals : List Pred) : List LogicCertificate → Draft\n" ++
@@ -1037,12 +1037,12 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
       "CheckInfer.Result (Ty × List LogicCertificate)"
       "CheckInfer.Result (Ty × List LeCertificate)")
     contents ← IO.ofExcept (replaceExact 1 contents
-      "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])"
-      ("let forward := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab\n" ++
+      "if LeCertificate.checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])"
+      ("let forward := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab\n" ++
        "  if forward.progress == .checked then .ok (b, [ab])"))
     contents ← IO.ofExcept (replaceExact 1 contents
-      "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba then .ok (a, [])"
-      ("let reverse := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba\n" ++
+      "if LeCertificate.checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba then .ok (a, [])"
+      ("let reverse := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba\n" ++
        "    let observedForward := if certs.speculate && forward.hasQueryFailure then [ab] else []\n" ++
        "    if reverse.progress == .checked then .ok (a, observedForward ++ [ba])"))
     contents ← IO.ofExcept (replaceExact 1 contents
@@ -1065,8 +1065,8 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
       "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3)")
     contents ← IO.ofExcept (rewriteSubOk contents)
     contents ← IO.ofExcept (replaceExact 1 contents
-      "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal"
-      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal")
+      "| none => taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 falseGoal"
+      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 falseGoal")
     contents ← IO.ofExcept (replaceExact 1 contents
       "| .rejected | .unknown (some .stepsExhausted) => (certs.logic (child path 2) 0).isSome"
       "| .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)")
@@ -1075,18 +1075,18 @@ private def generateDraftInfer (readSrc : String → IO String) : IO String := d
       "| none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3)")
     contents ← IO.ofExcept (rewriteOrSubOk contents)
     contents ← IO.ofExcept (replaceExact 1 contents
-      "| none => taggedProofWithAt certs Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal"
-      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal")
+      "| none => taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 trueGoal"
+      "| none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 trueGoal")
     contents ← IO.ofExcept (replaceExact 1 contents
-      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n" ++
+      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) trueGoal with\n" ++
        "              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)")
-      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with\n" ++
+      ("let trueOk : Bool := match trueProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) trueGoal with\n" ++
        "              | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)"))
     -- The query of q in an `if` without `else` falls back to passing no fact; the scan records it speculatively.
     contents ← IO.ofExcept (replaceExact 1 contents
-      ("let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n" ++
+      ("let factOk : Bool := match proof.result q.proofSteps (Γ.factsWith q.reading ++ fn) u with\n" ++
        "              | .rejected | .unknown (some .stepsExhausted) => Option.isSome (certs.logic (child path 2) 0)")
-      ("let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with\n" ++
+      ("let factOk : Bool := match proof.result q.proofSteps (Γ.factsWith q.reading ++ fn) u with\n" ++
        "              | .rejected | .unknown (some .stepsExhausted) => externalState proof == .supplied || (certs.speculate && externalState proof == .absent)"))
     contents ← IO.ofExcept (replaceExact 1 contents "fun target allowed => .node rule\n"
       "fun target _allowed => .node rule\n" (firstOnly := true))

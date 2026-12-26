@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.Surface.CheckCompare
 import Benitoite.Release.Refinement.Surface.CheckFormation
 import Benitoite.Release.Refinement.ProofContract
 import Benitoite.Release.Refinement.Patterns
+import Benitoite.Release.Refinement.ReadingFacts
 
 /-! 部分型の有限な証明書を、構文の部分型判断へ接続する（設計書 01-12「Finite guides and independent checking」）。 -/
 namespace Benitoite.Release.Refinement.Surface.CheckSubtyping
@@ -121,6 +122,17 @@ theorem LogicCertificate.soundAt {Γ : Ctx} {limit : Nat} {Φ : List Pred} {goal
     {c : LogicCertificate} (h : c.checkAt Γ limit Φ goal = true) : Entails [] .empty S Φ goal :=
   (c.inContext Γ Φ goal).sound h
 
+/-- 読みで作った前提の検査から、実行時の読みの前提の導出を得る。 -/
+theorem LogicCertificate.soundR {Γ' : Ctx} {r : Reading} {limit : Nat} {X : List Pred} {goal : Pred}
+    {c : LogicCertificate} (h : c.check limit (Γ'.factsWith r ++ X) goal = true) :
+    Entails [] .empty S (Γ'.facts ++ X) goal :=
+  (c.sound h).weaken (Ctx.factsWith_append_subset r Γ' X)
+
+theorem LogicCertificate.soundAtR {Γ Γ' : Ctx} {r : Reading} {limit : Nat} {X : List Pred} {goal : Pred}
+    {c : LogicCertificate} (h : c.checkAt Γ limit (Γ'.factsWith r ++ X) goal = true) :
+    Entails [] .empty S (Γ'.facts ++ X) goal :=
+  (c.soundAt h).weaken (Ctx.factsWith_append_subset r Γ' X)
+
 mutual
   /-- 部分型の導出の有限な案。型・論理の証明そのものは格納しない。 -/
   inductive LeCertificate where
@@ -237,35 +249,35 @@ end
 
 mutual
   def LeCertificate.check (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : LeCertificate → Bool
+      (limit : Nat) (r : Reading := .runtime) : LeCertificate → Bool
     | .refl _ | .forget _ _ | .scopedForget _ _ _ => true
     | .convert a b => normTyEq s a b
-    | .trans c d => rawTyEq s c.target d.source && c.check s P Γ Φ limit && d.check s P Γ Φ limit
+    | .trans c d => rawTyEq s c.target d.source && c.check s P Γ Φ limit r && d.check s P Γ Φ limit r
     | .fnEffect _ _ _ e f => effCovers s f e
-    | .list c | .lazy c | .mapValue _ c => c.check s P Γ Φ limit
+    | .list c | .lazy c | .mapValue _ c => c.check s P Γ Φ limit r
     | .introduce a p proof =>
         decide (p.Sorted Γ (some a)) && CheckFormation.predAppsFormed? Γ (some a) p &&
-          proof.checkAt (Γ.extend a) limit (assumptions Γ Φ a) p
-    | .refine c p q proof => c.check s P Γ Φ limit &&
+          proof.checkAt (Γ.extend a) limit (assumptionsWith r Γ Φ a) p
+    | .refine c p q proof => c.check s P Γ Φ limit r &&
         (decide (p.Sorted Γ (some c.source)) && CheckFormation.predAppsFormed? Γ (some c.source) p) &&
         (decide (q.Sorted Γ (some c.target)) && CheckFormation.predAppsFormed? Γ (some c.target) q) &&
-        proof.checkAt (Γ.extend c.source) limit (p :: assumptions Γ Φ c.source) q
-    | .dependentFn c => c.check s P Γ Φ limit
+        proof.checkAt (Γ.extend c.source) limit (p :: assumptionsWith r Γ Φ c.source) q
+    | .dependentFn c => c.check s P Γ Φ limit r
     | .scoped _ _ i j => decide (j.Covers i)
-    | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) && cs.check s P Γ Φ limit
+    | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) && cs.check s P Γ Φ limit r
   def TelCertificate.check (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TelCertificate → Bool
-    | .done c e f => c.check s P Γ Φ limit && effCovers s f e
-    | .param _ c t => c.check s P Γ Φ limit && t.check s P (Γ.extend c.source) (Φ.map Pred.lift) limit
+      (limit : Nat) (r : Reading := .runtime) : TelCertificate → Bool
+    | .done c e f => c.check s P Γ Φ limit r && effCovers s f e
+    | .param _ c t => c.check s P Γ Φ limit r && t.check s P (Γ.extend c.source) (Φ.map Pred.lift) limit r
   def TelClosureCertificate.check (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TelClosureCertificate → Bool
+      (limit : Nat) (r : Reading := .runtime) : TelClosureCertificate → Bool
     | .refl _ => true
-    | .tail c t => rawTelEq s c.target t.source && c.check s P Γ Φ limit && t.check s P Γ Φ limit
+    | .tail c t => rawTelEq s c.target t.source && c.check s P Γ Φ limit r && t.check s P Γ Φ limit r
   def TypeArgsCertificate.check (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TypeArgsCertificate → Bool
+      (limit : Nat) (r : Reading := .runtime) : TypeArgsCertificate → Bool
     | .nil => true
-    | .covariant c cs | .contravariant c cs => c.check s P Γ Φ limit && cs.check s P Γ Φ limit
-    | .invariant a b cs => normTyEq s a b && cs.check s P Γ Φ limit
+    | .covariant c cs | .contravariant c cs => c.check s P Γ Φ limit r && cs.check s P Γ Φ limit r
+    | .invariant a b cs => normTyEq s a b && cs.check s P Γ Φ limit r
 end
 
 theorem LeCertificate.source_supported {s : List Atom} {c : LeCertificate} (h : c.Supported s) :
@@ -290,8 +302,8 @@ theorem TelClosureCertificate.target_supported {s : List Atom} {c : TelClosureCe
 
 
 mutual
-  theorem LeCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {c : LeCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit = true) : Ty.LeQ P Γ Φ c.source c.target := by
+  theorem LeCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : LeCertificate} (hs : c.Supported s)
+      (h : c.check s P Γ Φ limit r = true) : Ty.LeQ P Γ Φ c.source c.target := by
     cases c with
     | refl a => exact .refl
     | convert a b => exact .convert ((normTyEq_spec hs.1 hs.2.1).mp h)
@@ -308,10 +320,10 @@ mutual
     | forget a p => exact .forget
     | introduce a p proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .introduce h.1.1 (LogicCertificate.sound h.2)
+      exact .introduce h.1.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_subset r Γ Φ a))
     | refine c p q proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .refine (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2.1 h.1.2.1 (LogicCertificate.sound h.2)
+      exact .refine (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2.1 h.1.2.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_cons_subset r Γ Φ c.source p))
     | dependentFn c => exact .dependentFn (TelClosureCertificate.sound hs.2.2 h)
     | «scoped» o k i j => exact .scoped (of_decide_eq_true h)
     | scopedForget o k i => exact .scoped_forget
@@ -320,8 +332,8 @@ mutual
       have hc := TypeArgsCertificate.sound hs.2.2 h.2
       rw [h.1] at hc
       exact .data hc
-  theorem TelCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {c : TelCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit = true) : TelLe P Γ Φ c.source c.target := by
+  theorem TelCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TelCertificate} (hs : c.Supported s)
+      (h : c.check s P Γ Φ limit r = true) : TelLe P Γ Φ c.source c.target := by
     cases c with
     | done c e f =>
       simp only [TelCertificate.check, Bool.and_eq_true] at h
@@ -329,8 +341,8 @@ mutual
     | param n c t =>
       simp only [TelCertificate.check, Bool.and_eq_true] at h
       exact .param (LeCertificate.sound hs.2.2.1 h.1) (TelCertificate.sound hs.2.2.2 h.2)
-  theorem TelClosureCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {c : TelClosureCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit = true) : TelClosure P Γ Φ c.source c.target := by
+  theorem TelClosureCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TelClosureCertificate} (hs : c.Supported s)
+      (h : c.check s P Γ Φ limit r = true) : TelClosure P Γ Φ c.source c.target := by
     cases c with
     | refl t => exact .refl
     | tail c t =>
@@ -339,8 +351,8 @@ mutual
       have ht := TelCertificate.sound hs.2.2.2 h.2
       rw [← eq] at ht
       exact .tail (TelClosureCertificate.sound (c := c) hs.2.2.1 h.1.2) ht
-  theorem TypeArgsCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {c : TypeArgsCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit = true) : TypeArgsLe P Γ Φ c.variances c.source c.target := by
+  theorem TypeArgsCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TypeArgsCertificate} (hs : c.Supported s)
+      (h : c.check s P Γ Φ limit r = true) : TypeArgsLe P Γ Φ c.variances c.source c.target := by
     cases c with
     | nil => exact .nil
     | covariant c cs =>
@@ -357,13 +369,13 @@ end
 
 /-- 型の両端を照合し、別の型に対する証明書を流用しない。 -/
 def LeCertificate.checkAs (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-    (limit : Nat) (a b : Ty) (c : LeCertificate) : Bool :=
-  rawTyEq s a c.source && rawTyEq s b c.target && c.check s P Γ Φ limit
+    (limit : Nat) (a b : Ty) (c : LeCertificate) (r : Reading := .runtime) : Bool :=
+  rawTyEq s a c.source && rawTyEq s b c.target && c.check s P Γ Φ limit r
 
 theorem LeCertificate.checkAs_sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred}
-    {limit : Nat} {a b : Ty} {c : LeCertificate}
+    {limit : Nat} {a b : Ty} {c : LeCertificate} {r : Reading}
     (ha : a.Support (· ∈ s)) (hb : b.Support (· ∈ s)) (hs : c.Supported s)
-    (h : c.checkAs s P Γ Φ limit a b = true) : Ty.LeQ P Γ Φ a b := by
+    (h : c.checkAs s P Γ Φ limit a b r = true) : Ty.LeQ P Γ Φ a b := by
   simp only [checkAs, Bool.and_eq_true] at h
   have hca := (rawTyEq_spec ha (LeCertificate.source_supported hs)).mp h.1.1
   have hcb := (rawTyEq_spec hb (LeCertificate.target_supported hs)).mp h.1.2
@@ -393,7 +405,7 @@ example (P : Refinement.Program) :
 example (P : Refinement.Program) :
     Ty.LeQ P [] [] (.refined (.base .integer) singletonPredicate)
       (.refined (.base .integer) singletonPredicate) :=
-  identityCertificate.sound (s := []) (limit := 1) (by exact ⟨trivial, trivial, ⟨trivial, trivial, trivial⟩⟩) (by rfl)
+  identityCertificate.sound (s := []) (limit := 1) (r := .runtime) (by exact ⟨trivial, trivial, ⟨trivial, trivial, trivial⟩⟩) (by rfl)
 
 /-- 正常な整数 1 は、証明書の始域の篩を満たす。 -/
 example (P : Refinement.Program) :

@@ -19,11 +19,11 @@ theorem not_step {h cs} (ih : SoundBelow (.node .E_Not h cs)) : ExprSoundAt (.no
       hc.2.2.1 (subtype_sound (type_shift_support (hg.1.ty 0) _ _) trivial hg.1 hc.2.2.2)
   · cases hc
 
-private theorem shifted_facts {limit : Nat} {premise goals : List Pred} {proofs : List CheckSubtyping.LogicCertificate}
-    (h : factsEntailed limit premise (goals.map (Pred.shiftV 1 0)) proofs = true) :
-    ∀ pred ∈ goals, Entails [] .empty S premise (pred.shiftV 1 0) := by
+private theorem shifted_facts {limit : Nat} {Γ' : Ctx} {r : Reading} {X goals : List Pred} {proofs : List CheckSubtyping.LogicCertificate}
+    (h : factsEntailed limit (Γ'.factsWith r ++ X) (goals.map (Pred.shiftV 1 0)) proofs = true) :
+    ∀ pred ∈ goals, Entails [] .empty S (Γ'.facts ++ X) (pred.shiftV 1 0) := by
   intro pred hp
-  exact factsEntailed_sound h _ (List.mem_map.mpr ⟨pred, hp, rfl⟩)
+  exact factsEntailed_soundR h _ (List.mem_map.mpr ⟨pred, hp, rfl⟩)
 
 /-- 篩の無い and の案内では、偽の枝の false を Boolean の型で効果だけ広げて型付ける。 -/
 private theorem false_boolean_cover (Γ : Ctx) (Φ : List Pred) (ε : Eff) : Eff.Covers Γ Φ ε Eff.empty :=
@@ -146,12 +146,12 @@ theorem ifOnlyFacts_step {h cs} (ih : SoundBelow (.node .E_IfOnlyFacts h cs)) :
     simp only [allChecks, Bool.and_eq_true, and_true, decide_eq_true_eq] at hc
     have heq := (rawTyEq_spec (by trivial) ha).mp hc.1
     subst a
-    have hu : factsEntailed q.proofSteps (Γ.facts ++ h.factsAt 1) [h.pred 0] _ = true := hc.2.2.2.2.2.2.1
+    have hu : factsEntailed q.proofSteps (Γ.factsWith q.reading ++ h.factsAt 1) [h.pred 0] _ = true := hc.2.2.2.2.2.2.1
     exact .E_IfOnlyFacts
       ((ih gc (by simp_wf; omega)).expr hq hΔ hΓ hR hs.1 (hg.1.ty 0) he hg.2.1 hc.2.1)
       hc.2.2.1 (subtype_sound (type_shift_support (hg.1.ty 0) _ _) trivial hg.1 hc.2.2.2.1)
       (shifted_facts hc.2.2.2.2.1) (shifted_facts hc.2.2.2.2.2.1)
-      (factsEntailed_sound hu _ List.mem_cons_self)
+      (factsEntailed_soundR hu _ List.mem_cons_self)
       (annotation_sound hq hΓ trivial hc.2.2.2.2.2.2.2.1)
       ((ih gy (by simp_wf; omega)).block hq hΔ hΓ hR hs.2 trivial he hg.2.2.1 hc.2.2.2.2.2.2.2.2)
   · cases hc

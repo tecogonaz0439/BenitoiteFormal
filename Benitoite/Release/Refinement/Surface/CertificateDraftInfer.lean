@@ -87,14 +87,14 @@ mutual
       | .refined x p, .refined y r =>
           .refine (leFuel q certs Γ Φ (path ++ [0]) 0 n x y (by
             simp_all only [leWeight, tyNodes] <;> omega)) p r
-            (taggedProofWithAt certs (Γ.extend x) (p :: assumptions Γ Φ x) path index r)
+            (taggedProofWithAt certs (Γ.extend x) (p :: assumptionsWith q.reading Γ Φ x) path index r)
       | .refined x p, b =>
           .trans (.forget x p) (leFuel q certs Γ Φ (path ++ [0]) 0 n x b (by
             simp_all only [leWeight, tyNodes] <;> omega))
       | a, .refined y r =>
           .trans (leFuel q certs Γ Φ (path ++ [0]) 0 n a y (by
             simp_all only [leWeight, tyNodes] <;> omega))
-            (.introduce y r (taggedProofWithAt certs (Γ.extend y) (assumptions Γ Φ y) path index r))
+            (.introduce y r (taggedProofWithAt certs (Γ.extend y) (assumptionsWith q.reading Γ Φ y) path index r))
       | .list x, .list y => .list (leFuel q certs Γ Φ path index n x y (by
           simp_all only [leWeight, tyNodes] <;> omega))
       | .lazy x, .lazy y => .lazy (leFuel q certs Γ Φ path index n x y (by
@@ -233,7 +233,7 @@ mutual
         let some sort := actual.sort? | none
         let some t := v.toTerm? | none
         pure (.refined actual p, .refine actual p sort
-          (taggedProofWithAt certs Γ (Γ.facts ++ Φ) path 0 (p.open t)) guide)
+          (taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) path 0 (p.open t)) guide)
     | _ => match v with
       | .var j => do
           let a ← (Γ[j]?).join
@@ -248,7 +248,7 @@ mutual
             (cd.args.map (CheckFormation.substTy q.formation ts []))
           -- record の全体の篩の証明は、同じ値の位置の番号 1 に置く（篩の証明は番号 0、欄は子 1 の下）。
           let record := (q.D.records c).map fun rd =>
-            taggedProofWithAt certs Γ (Γ.facts ++ Φ) path recordValueIndex!
+            taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) path recordValueIndex!
               ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
           pure (.data cd.data ts, ArgGuide.conFields record gs)
       | .list vs => do
@@ -426,7 +426,7 @@ def coerceExpr (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     let substituted (result b : Ty) (p : Pred) (t : Term) : Synth :=
       let child := if rawTyEq q.formation.atoms s.type b then s else
         node b s.effect .E_Sub {types := [s.type], effects := [s.effect], subtypes := [inferLe q certs Γ Φ (coercionPath! path) 0 s.type b]} [s.guide]
-      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [taggedProofWithAt certs Γ (Γ.facts ++ Φ) path (substitutedIndex e) (p.open t)]} [child.guide]
+      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) path (substitutedIndex e) (p.open t)]} [child.guide]
     -- 残りの型への部分型は値の項を使わないので、論理の証明を要するときは、分岐の事実と値の項を
     -- 合わせて示せるように、残りの型を値の項の代入で示す。関係は値の代入の後も反射性で足す。
     -- 束縛に限らず、括弧の中の値、戻り値、実引数、要素などの位置でも同じ順序で検査する。
@@ -515,11 +515,11 @@ local notation "reverseJoinCertificate!" q:arg certs:arg env:arg facts:arg root:
 private def joinType (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (a b : Ty) : CheckInfer.Result (Ty × List LeCertificate) :=
   let ab := inferLe q certs Γ Φ path 0 a b
-  let forward := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
+  let forward := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
   if forward.progress == .checked then .ok (b, [ab])
   else
     let ba := reverseJoinCertificate! q certs Γ Φ path a b
-    let reverse := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba
+    let reverse := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba
     let observedForward := if certs.speculate && forward.hasQueryFailure then [ab] else []
     if reverse.progress == .checked then .ok (a, observedForward ++ [ba])
     else
@@ -565,7 +565,7 @@ local notation "branchCandidateIndex!" outer:arg width:arg value:arg i:arg =>
 /-- 採否を決める前の事実の列で鍵を振り、採用した証明を案内へそのまま渡す。 -/
 private def branchProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
   let proof (goal : Pred) (index : Nat) :=
     taggedProofWithAt certs (Γ.extend t) premise path index (goal.shiftV 1 0)
   let outer := Φ.zipIdx.map fun (goal, i) => (goal, proof goal (factIndex Φ.length width value i))
@@ -594,8 +594,8 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
     (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
   let goals := leafGoals q certs t value
   let width := branchWidth certs t
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
-  let sources := (t.shiftV 1 0).assume.map (·.open (.var 0))
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let sources := ((t.shiftV 1 0).assumeWith q.reading).map (·.open (.var 0))
   let proof (goal : Pred) := CheckStructural.leafFact sources value premise (goal.shiftV 1 0)
   if goals.all fun goal => (proof goal).isSome then
     branchProofs q certs Γ Φ path t value width [] ++
@@ -606,7 +606,7 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
 構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
 private def versionProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
   let left := if value then CheckStructural.andLeft else CheckStructural.orLeft
   let proof (goal : Pred) := CheckStructural.versionFact left value premise (goal.shiftV 1 0)
   if extra.all fun goal => (proof goal).isSome then
@@ -865,7 +865,7 @@ mutual
           | .record .., some rd =>
               let pred := rd.refinement c
               pure (node (.refined base pred) ss.effect .E_RecordRefined
-                {h with proofs := [recordProof! certs env (env.facts ++ facts) path
+                {h with proofs := [recordProof! certs env (env.factsWith q.reading ++ facts) path
                   ((liftRef k pred).open (.dataValue c (Val.toTermSlots values)))]} [ss.build ss.effect])
           | .record .., none => pure (node base ss.effect .E_Record h [ss.build ss.effect])
           | _, _ => pure (node base ss.effect .E_ConCall h [ss.build ss.effect])
@@ -889,7 +889,7 @@ mutual
           | some rd =>
               let pred := rd.refinement c
               pure (node (.refined source pred) ef .E_RecordUpdateRefined
-                {h with proofs := [recordProof! certs env (env.facts ++ facts) path
+                {h with proofs := [recordProof! certs env (env.factsWith q.reading ++ facts) path
                   ((liftRef (k + δ.length) pred).open (.dataValue c (Val.toTermSlots values)))]} [sb.guide, ss.build ef])
       | .call f _ positions args => do
           match directCallee f with
@@ -1024,18 +1024,18 @@ mutual
             let ef' := effectUnion q le re
             -- 右辺は左辺の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
             -- 子の位置 3、番号 0 の照会に戻る。
-            let sub := match CheckStructural.versionSubtype q.formation.atoms Γ rf'
+            let sub := match CheckStructural.versionSubtype (rd := q.reading) q.formation.atoms Γ rf'
                 (CheckStructural.versionConjuncts CheckStructural.andLeft facts) rt b with
               | some c => c
               | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
-            let subDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
+            let subDraft := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
             let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
             -- 偽の枝の false は b の篩を空虚に満たす。構造的な証明書で示し、組めなければ子の位置 2、番号 0 で読む。
             let falseGoal := pred.open (.boolean false)
-            let falseProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) falseGoal with
+            let falseProof := match CheckStructural.closedVersion (Γ.factsWith q.reading ++ Φ) falseGoal with
               | some c => c
-              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
-            let falseOk := match falseProof.result q.proofSteps (Γ.facts ++ Φ) falseGoal with
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 falseGoal
+            let falseOk := match falseProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) falseGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)
               | .proved | .unknown _ => true
             let refineFalse := Guide.node .E_Refine {types := [.base .boolean], predicates := [pred], proofs := [falseProof]}
@@ -1069,19 +1069,19 @@ mutual
             let ef' := effectUnion q le re
             -- 右辺は左辺の偽の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
             -- 子の位置 3、番号 0 の照会に戻る。
-            let orSub := match CheckStructural.versionSubtype q.formation.atoms Γ rn
+            let orSub := match CheckStructural.versionSubtype (rd := q.reading) q.formation.atoms Γ rn
                 (CheckStructural.versionConjuncts CheckStructural.orLeft facts) rt b with
               | some c => c
               | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
-            let orSubDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
+            let orSubDraft := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
             let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
             -- 真の枝の true は b の篩を各項の左の選言肢で満たす。構造的な証明書で示し、組めなければ
             -- 子の位置 2、番号 0 で読む。
             let trueGoal := orPred.open (.boolean true)
-            let trueProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) trueGoal with
+            let trueProof := match CheckStructural.closedVersion (Γ.factsWith q.reading ++ Φ) trueGoal with
               | some c => c
-              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
-            let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 trueGoal
+            let trueOk : Bool := match trueProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) trueGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)
               | .proved | .unknown _ => true
             let refineTrue := Guide.node .E_Refine {types := [.base .boolean], predicates := [orPred], proofs := [trueProof]}
@@ -1104,7 +1104,7 @@ mutual
           pure {base with exprAs := some fun target allowed => match target with
             | .refined (.list u) pred =>
                 if rawTyEq q.formation.atoms t u then
-                  .node .E_ListRefined {typeLists := [ss.types], arguments := [gs], predicates := [pred], proofs := [taggedProofWithAt certs (bindParams Γ ss.types) ((bindParams Γ ss.types).facts ++ liftMany k Φ) path 0 ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))]} [ss.build allowed]
+                  .node .E_ListRefined {typeLists := [ss.types], arguments := [gs], predicates := [pred], proofs := [taggedProofWithAt certs (bindParams Γ ss.types) ((bindParams Γ ss.types).factsWith q.reading ++ liftMany k Φ) path 0 ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))]} [ss.build allowed]
                 else .node .E_Sub {types := [base.type], effects := [base.effect], subtypes := [inferLe q certs Γ Φ (resultPath! path) 0 base.type target]} [base.guide]
             | _ => .node .E_Sub {types := [base.type], effects := [base.effect], subtypes := [inferLe q certs Γ Φ (resultPath! path) 0 base.type target]} [base.guide]}
       | .lam names ps r ec body => do
@@ -1147,10 +1147,10 @@ mutual
             let (sc, _, fn, hints) := condition q certs Γ Φ path sc0 [true,false] true
             let ef := effectUnion q sc.effect sy.effect
             let a := Ty.refined (.base .unit) (u.shiftV 1 0)
-            let proof := taggedProofWithAt certs Γ (Γ.facts ++ fn) (child path 2) 0 u
+            let proof := taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ fn) (child path 2) 0 u
             -- 偽の枝の事実から q を示せない（事実が上限で示せず落ちたときを含む）なら、事実を渡さない形に戻す。
             -- 真の枝の終わりの return の型 `Unit{u | q}` は、`Unit` へ広げて型付ける。
-            let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with
+            let factOk : Bool := match proof.result q.proofSteps (Γ.factsWith q.reading ++ fn) u with
               | .rejected | .unknown (some .stepsExhausted) => externalState proof == .supplied || (certs.speculate && externalState proof == .absent)
               | .proved | .unknown _ => true
             if factOk then
@@ -1891,7 +1891,7 @@ def coerceExpr (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     let substituted (result b : Ty) (p : Pred) (t : Term) : Synth :=
       let child := if rawTyEq q.formation.atoms s.type b then s else
         node b s.effect .E_Sub {types := [s.type], effects := [s.effect], subtypes := [inferLe q certs Γ Φ (coercionPath! path) 0 s.type b]} [s.guide]
-      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [taggedProofWithAt certs Γ (Γ.facts ++ Φ) path (substitutedIndex e) (p.open t)]} [child.guide]
+      node result s.effect .E_Refine {types := [b], predicates := [p], proofs := [taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ Φ) path (substitutedIndex e) (p.open t)]} [child.guide]
     -- 残りの型への部分型は値の項を使わないので、論理の証明を要するときは、分岐の事実と値の項を
     -- 合わせて示せるように、残りの型を値の項の代入で示す。関係は値の代入の後も反射性で足す。
     -- 束縛に限らず、括弧の中の値、戻り値、実引数、要素などの位置でも同じ順序で検査する。
@@ -1980,11 +1980,11 @@ local notation "reverseJoinCertificate!" q:arg certs:arg env:arg facts:arg root:
 private def joinType (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (a b : Ty) : CheckInfer.Result (Ty × List LeCertificate) :=
   let ab := inferLe q certs Γ Φ path 0 a b
-  let forward := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
+  let forward := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab
   if forward.progress == .checked then .ok (b, [ab])
   else
     let ba := reverseJoinCertificate! q certs Γ Φ path a b
-    let reverse := subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba
+    let reverse := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps b a ba
     let observedForward := if certs.speculate && forward.hasQueryFailure then [ab] else []
     if reverse.progress == .checked then .ok (a, observedForward ++ [ba])
     else
@@ -2030,7 +2030,7 @@ local notation "branchCandidateIndex!" outer:arg width:arg value:arg i:arg =>
 /-- 採否を決める前の事実の列で鍵を振り、採用した証明を案内へそのまま渡す。 -/
 private def branchProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
   let proof (goal : Pred) (index : Nat) :=
     taggedProofWithAt certs (Γ.extend t) premise path index (goal.shiftV 1 0)
   let outer := Φ.zipIdx.map fun (goal, i) => (goal, proof goal (factIndex Φ.length width value i))
@@ -2059,8 +2059,8 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
     (path : List Nat) (t : Ty) (value : Bool) : BranchProofs :=
   let goals := leafGoals q certs t value
   let width := branchWidth certs t
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
-  let sources := (t.shiftV 1 0).assume.map (·.open (.var 0))
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let sources := ((t.shiftV 1 0).assumeWith q.reading).map (·.open (.var 0))
   let proof (goal : Pred) := CheckStructural.leafFact sources value premise (goal.shiftV 1 0)
   if goals.all fun goal => (proof goal).isSome then
     branchProofs q certs Γ Φ path t value width [] ++
@@ -2071,7 +2071,7 @@ private def branchFacts (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List
 構造的な証明書で示す（`CheckStructural`）。どれかを組めなければ、従来の照会に戻す。 -/
 private def versionProofs (q : Check.Input) (certs : Source) (Γ : Ctx) (Φ : List Pred)
     (path : List Nat) (t : Ty) (value : Bool) (width : Nat) (extra : List Pred) : BranchProofs :=
-  let premise := (Γ.extend t).facts ++ boolCond (.var 0) value :: Φ.map Pred.lift
+  let premise := (Γ.extend t).factsWith q.reading ++ boolCond (.var 0) value :: Φ.map Pred.lift
   let left := if value then CheckStructural.andLeft else CheckStructural.orLeft
   let proof (goal : Pred) := CheckStructural.versionFact left value premise (goal.shiftV 1 0)
   if extra.all fun goal => (proof goal).isSome then
@@ -2330,7 +2330,7 @@ mutual
           | .record .., some rd =>
               let pred := rd.refinement c
               pure (node (.refined base pred) ss.effect .E_RecordRefined
-                {h with proofs := [recordProof! certs env (env.facts ++ facts) path
+                {h with proofs := [recordProof! certs env (env.factsWith q.reading ++ facts) path
                   ((liftRef k pred).open (.dataValue c (Val.toTermSlots values)))]} [ss.build ss.effect])
           | .record .., none => pure (node base ss.effect .E_Record h [ss.build ss.effect])
           | _, _ => pure (node base ss.effect .E_ConCall h [ss.build ss.effect])
@@ -2354,7 +2354,7 @@ mutual
           | some rd =>
               let pred := rd.refinement c
               pure (node (.refined source pred) ef .E_RecordUpdateRefined
-                {h with proofs := [recordProof! certs env (env.facts ++ facts) path
+                {h with proofs := [recordProof! certs env (env.factsWith q.reading ++ facts) path
                   ((liftRef (k + δ.length) pred).open (.dataValue c (Val.toTermSlots values)))]} [sb.guide, ss.build ef])
       | .call f _ positions args => do
           match directCallee f with
@@ -2489,18 +2489,18 @@ mutual
             let ef' := effectUnion q le re
             -- 右辺は左辺の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
             -- 子の位置 3、番号 0 の照会に戻る。
-            let sub := match CheckStructural.versionSubtype q.formation.atoms Γ rf'
+            let sub := match CheckStructural.versionSubtype (rd := q.reading) q.formation.atoms Γ rf'
                 (CheckStructural.versionConjuncts CheckStructural.andLeft facts) rt b with
               | some c => c
               | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rf' (child path 3) 0 rt b
-            let subDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
+            let subDraft := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ rf' q.proofSteps rt b sub
             let subOk := if certs.speculate then subDraft.canInspect else subDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
             -- 偽の枝の false は b の篩を空虚に満たす。構造的な証明書で示し、組めなければ子の位置 2、番号 0 で読む。
             let falseGoal := pred.open (.boolean false)
-            let falseProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) falseGoal with
+            let falseProof := match CheckStructural.closedVersion (Γ.factsWith q.reading ++ Φ) falseGoal with
               | some c => c
-              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 falseGoal
-            let falseOk := match falseProof.result q.proofSteps (Γ.facts ++ Φ) falseGoal with
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 falseGoal
+            let falseOk := match falseProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) falseGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState falseProof == .supplied || (certs.speculate && externalState falseProof == .absent)
               | .proved | .unknown _ => true
             let refineFalse := Guide.node .E_Refine {types := [.base .boolean], predicates := [pred], proofs := [falseProof]}
@@ -2534,19 +2534,19 @@ mutual
             let ef' := effectUnion q le re
             -- 右辺は左辺の偽の事実の下で b へ広げる。b の篩の項ごとに構造的な証明書で示し、組めなければ
             -- 子の位置 3、番号 0 の照会に戻る。
-            let orSub := match CheckStructural.versionSubtype q.formation.atoms Γ rn
+            let orSub := match CheckStructural.versionSubtype (rd := q.reading) q.formation.atoms Γ rn
                 (CheckStructural.versionConjuncts CheckStructural.orLeft facts) rt b with
               | some c => c
               | none => inferLe q ({certs with obligation := .andSubtype} : Source) Γ rn (child path 3) 0 rt b
-            let orSubDraft := subtypeDraftAs q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
+            let orSubDraft := subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ rn q.proofSteps rt b orSub
             let orSubOk := if certs.speculate then orSubDraft.canInspect else orSubDraft.progress == Progress.checked || (certs.logic (child path 3) 0).isSome
             -- 真の枝の true は b の篩を各項の左の選言肢で満たす。構造的な証明書で示し、組めなければ
             -- 子の位置 2、番号 0 で読む。
             let trueGoal := orPred.open (.boolean true)
-            let trueProof := match CheckStructural.closedVersion (Γ.facts ++ Φ) trueGoal with
+            let trueProof := match CheckStructural.closedVersion (Γ.factsWith q.reading ++ Φ) trueGoal with
               | some c => c
-              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.facts ++ Φ) (child path 2) 0 trueGoal
-            let trueOk : Bool := match trueProof.result q.proofSteps (Γ.facts ++ Φ) trueGoal with
+              | none => taggedProofWithAt {certs with obligation := .andFalse} Γ (Γ.factsWith q.reading ++ Φ) (child path 2) 0 trueGoal
+            let trueOk : Bool := match trueProof.result q.proofSteps (Γ.factsWith q.reading ++ Φ) trueGoal with
               | .rejected | .unknown (some .stepsExhausted) => externalState trueProof == .supplied || (certs.speculate && externalState trueProof == .absent)
               | .proved | .unknown _ => true
             let refineTrue := Guide.node .E_Refine {types := [.base .boolean], predicates := [orPred], proofs := [trueProof]}
@@ -2569,7 +2569,7 @@ mutual
           pure {base with exprAs := some fun target allowed => match target with
             | .refined (.list u) pred =>
                 if rawTyEq q.formation.atoms t u then
-                  .node .E_ListRefined {typeLists := [ss.types], arguments := [gs], predicates := [pred], proofs := [taggedProofWithAt certs (bindParams Γ ss.types) ((bindParams Γ ss.types).facts ++ liftMany k Φ) path 0 ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))]} [ss.build allowed]
+                  .node .E_ListRefined {typeLists := [ss.types], arguments := [gs], predicates := [pred], proofs := [taggedProofWithAt certs (bindParams Γ ss.types) ((bindParams Γ ss.types).factsWith q.reading ++ liftMany k Φ) path 0 ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))]} [ss.build allowed]
                 else .node .E_Sub {types := [base.type], effects := [base.effect], subtypes := [inferLe q certs Γ Φ (resultPath! path) 0 base.type target]} [base.guide]
             | _ => .node .E_Sub {types := [base.type], effects := [base.effect], subtypes := [inferLe q certs Γ Φ (resultPath! path) 0 base.type target]} [base.guide]}
       | .lam names ps r ec body => do
@@ -2612,10 +2612,10 @@ mutual
             let (sc, _, fn, hints) := condition q certs Γ Φ path sc0 [true,false] true
             let ef := effectUnion q sc.effect sy.effect
             let a := Ty.refined (.base .unit) (u.shiftV 1 0)
-            let proof := taggedProofWithAt certs Γ (Γ.facts ++ fn) (child path 2) 0 u
+            let proof := taggedProofWithAt certs Γ (Γ.factsWith q.reading ++ fn) (child path 2) 0 u
             -- 偽の枝の事実から q を示せない（事実が上限で示せず落ちたときを含む）なら、事実を渡さない形に戻す。
             -- 真の枝の終わりの return の型 `Unit{u | q}` は、`Unit` へ広げて型付ける。
-            let factOk : Bool := match proof.result q.proofSteps (Γ.facts ++ fn) u with
+            let factOk : Bool := match proof.result q.proofSteps (Γ.factsWith q.reading ++ fn) u with
               | .rejected | .unknown (some .stepsExhausted) => externalState proof == .supplied || (certs.speculate && externalState proof == .absent)
               | .proved | .unknown _ => true
             if factOk then

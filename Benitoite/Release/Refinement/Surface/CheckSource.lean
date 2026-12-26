@@ -103,6 +103,30 @@ mutual
     cases b <;> simp only [BlockSupport, exprSupport_transport, blockSupport_transport]
 end
 
+mutual
+  private theorem exprSupport_transportR {q : CheckFormation.Input} {B rd e} :
+      ExprSupport {q with reading := rd} B e ↔ ExprSupport q B e := by
+    cases e <;> simp only [ExprSupport, HeadInputsSupport, exprSupport_transportR, exprsSupport_transportR, messageSupport_transportR, holesSupport_transportR, armsSupport_transportR, clausesSupport_transportR, blockSupport_transportR]
+  private theorem exprsSupport_transportR {q : CheckFormation.Input} {B rd es} :
+      ExprsSupport {q with reading := rd} B es ↔ ExprsSupport q B es := by
+    cases es <;> simp only [ExprsSupport, exprSupport_transportR, exprsSupport_transportR]
+  private theorem messageSupport_transportR {q : CheckFormation.Input} {B rd m} :
+      MessageSupport {q with reading := rd} B m ↔ MessageSupport q B m := by
+    cases m <;> simp only [MessageSupport, exprSupport_transportR]
+  private theorem holesSupport_transportR {q : CheckFormation.Input} {B rd args} :
+      HolesSupport {q with reading := rd} B args ↔ HolesSupport q B args := by
+    cases args <;> simp only [HolesSupport, exprSupport_transportR, holesSupport_transportR]
+  private theorem armsSupport_transportR {q : CheckFormation.Input} {B rd arms} :
+      ArmsSupport {q with reading := rd} B arms ↔ ArmsSupport q B arms := by
+    cases arms <;> simp only [ArmsSupport, messageSupport_transportR, blockSupport_transportR, armsSupport_transportR]
+  private theorem clausesSupport_transportR {q : CheckFormation.Input} {B rd clauses} :
+      ClausesSupport {q with reading := rd} B clauses ↔ ClausesSupport q B clauses := by
+    cases clauses <;> simp only [ClausesSupport, blockSupport_transportR, clausesSupport_transportR]
+  private theorem blockSupport_transportR {q : CheckFormation.Input} {B rd b} :
+      BlockSupport {q with reading := rd} B b ↔ BlockSupport q B b := by
+    cases b <;> simp only [BlockSupport, exprSupport_transportR, blockSupport_transportR]
+end
+
 /-- 範囲の種類の一覧の更新は、ソースの原子の有限支持を変えない。 -/
 theorem blockSupport_rangeKinds {q : CheckFormation.Input} {B ks b} :
     BlockSupport {q with rangeKinds := ks} B b ↔ BlockSupport q B b :=
@@ -111,5 +135,10 @@ theorem blockSupport_rangeKinds {q : CheckFormation.Input} {B ks b} :
 theorem clausesSupport_rangeKinds {q : CheckFormation.Input} {B ks cs} :
     ClausesSupport {q with rangeKinds := ks} B cs ↔ ClausesSupport q B cs :=
   clausesSupport_transport
+
+/-- 読みの更新は、ソースの原子の有限支持を変えない。 -/
+theorem blockSupport_reading {q : CheckFormation.Input} {B rd b} :
+    BlockSupport {q with reading := rd} B b ↔ BlockSupport q B b :=
+  blockSupport_transportR
 
 end Benitoite.Release.Refinement.Surface.CheckSource

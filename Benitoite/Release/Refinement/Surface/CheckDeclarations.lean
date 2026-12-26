@@ -150,7 +150,14 @@ private theorem require_rejected {path reason test error}
 
 /-- 関数の指定は、呼出し側の既定の証明の上限より優先する。 -/
 def definitionInput (q : Check.Input) (d : Def) : Check.Input :=
-  {q with proofSteps := d.proofSteps.getD q.proofSteps}
+  { q with
+    proofSteps := d.proofSteps.getD q.proofSteps
+    formation := {q.formation with reading := Check.defReading d.reflect.isSome} }
+
+/-- 定義の入力は、本体のソースの有限支持を変えない。 -/
+theorem definitionInput_blockSupport {q : Check.Input} {d : Def} {b : Block} :
+    Check.BlockSupport (definitionInput q d) b ↔ Check.BlockSupport q b :=
+  CheckSource.blockSupport_reading
 
 private def definitionDetails (q : Check.Input) (path : List Nat) (d : Def) : Check.Result Unit :=
   if (checkDefWith structuralChecker q path d).toBool then

@@ -103,7 +103,7 @@ def input (externals : List (ExternalKey × ExternalDecl)) : Check.Input where
   D := declarations externals
   builtinSource := .custom (complete nameLists (data externals) ApplicationExamples.noAssumptions)
   opPrim := fun _ _ => none
-  formation := ⟨StandardSupport.atoms,fun _ => constructorNames,[]⟩
+  formation := ⟨StandardSupport.atoms,fun _ => constructorNames, [], .runtime⟩
   proofSteps := 4
   defs := ["main"]
   dataNames := metadata.map Prod.fst

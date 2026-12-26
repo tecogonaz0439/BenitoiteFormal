@@ -57,7 +57,7 @@ private def input (externals : List (ExternalKey × ExternalDecl)) : Check.Input
   D := (source externals).declarations
   builtinSource := .predicates (data externals) []
   opPrim := fun _ _ => none
-  formation := ⟨StandardSupport.atoms, fun _ => constructorNames, []⟩
+  formation := ⟨StandardSupport.atoms, fun _ => constructorNames, [], .runtime⟩
   proofSteps := 4096
   defs := ["main"]
   dataNames := StandardModel.metadata.map Prod.fst

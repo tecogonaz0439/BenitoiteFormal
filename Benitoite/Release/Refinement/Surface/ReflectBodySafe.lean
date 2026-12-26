@@ -291,8 +291,8 @@ theorem Program.reflectGuideFor?_support_of_prepared {q : Check.Input} {p : Prog
   have hq' : (CheckPreparation.prepare q p).input.formation.Sound (CheckPreparation.prepare q p).input.D.core := by
     rw [hf, hD]; exact hq
   exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport
-    (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d) ⟨hs'.signature, hs'.body⟩ hq'
-    (Program.reflectGuideFor?_support hg), hs'.body⟩
+    (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d) ⟨hs'.signature, CheckDeclarations.definitionInput_blockSupport.mpr hs'.body⟩ ⟨hq'.ctors, hq'.fields⟩
+    (Program.reflectGuideFor?_support hg), CheckDeclarations.definitionInput_blockSupport.mpr hs'.body⟩
 
 /-- 開いた経路の版: 範囲の引数を持つか本体が範囲の節を持つ定義について、案内で本体の開いた経路の再検査が通り、開いた経路の
 入力（`CheckOpenDeclarations.definitionInput`）で検査の支持と本体の注釈の支持が得られる。 -/
@@ -315,7 +315,7 @@ theorem Program.reflectGuideFor?_support_of_prepared_open {q : Check.Input} {p :
   have hq' : (CheckPreparation.prepare q p).input.formation.Sound (CheckPreparation.prepare q p).input.D.core := by
     rw [hf, hD]; exact hq
   have hbody : Check.BlockSupport (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) d.body :=
-    CheckSource.blockSupport_rangeKinds.mpr hs'.body
+    CheckOpenDeclarations.definitionInput_blockSupport.mpr hs'.body
   exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs'.signature, hbody⟩ ⟨hq'.ctors, hq'.fields⟩
     (Program.reflectGuideFor?_support hg), hbody⟩
 

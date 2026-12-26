@@ -53,6 +53,9 @@ structure Input where
   番号の範囲と引数の型の種類を確かめてから measure を作る。選択の無い関数は `none`。 -/
   reflectMeasures : FunName → Option DefaultMeasureChoice := fun _ => none
 
+/-- 証明の照会の前提を作る読み（形成の入力に置き、引数の検査器と共に読む）。 -/
+abbrev Input.reading (q : Input) : Reading := q.formation.reading
+
 def scaleProofSteps (steps multiplier : Nat) : Nat :=
   min (steps * multiplier) 18446744073709551615
 
@@ -90,6 +93,13 @@ structure Input.Sound (q : Input) : Prop where
   ranges : CheckArguments.RangeAdmitsSound q.B q.admitsRDec
   operators : ∀ o t b ts, q.opPrim o t = some (b, ts) →
     t.Support (· ∈ q.formation.atoms) → Ty.SupportList (· ∈ q.formation.atoms) ts
+
+/-- 定義の読み: `@reflect` の関数の本体は数学の読み、ほかは実行時の読み。 -/
+def defReading (isReflect : Bool) : Reading := if isReflect then .math else .runtime
+
+theorem Input.Sound.withDefReading {q : Input} (h : q.Sound) (n : Nat) (r : Reading) :
+    ({q with proofSteps := n, formation := {q.formation with reading := r}} : Input).Sound :=
+  ⟨⟨h.formation.ctors, h.formation.fields⟩, h.tables, h.sat, h.admits, h.ranges, h.operators⟩
 
 theorem Input.forConstant_sound {q : Input} (hq : q.Sound) (path : List Nat) :
     (q.forConstant path).Sound :=

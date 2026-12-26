@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.Surface.CheckCompare
 import Benitoite.Release.Refinement.Admissible
+import Benitoite.Release.Refinement.ReadingFacts
 
 /-! 型注釈の形成を有限の構文と宣言の一覧で照合する（設計書 01-12「Elaborated surface syntax and surface typing」）。 -/
 namespace Benitoite.Release.Refinement.Surface.CheckFormation
@@ -20,6 +21,8 @@ structure Input where
   atoms : List Atom
   ctors : DataName → List ConName
   rangeKinds : List Scope.Domain.Kind := []
+  /-- 証明の照会の前提を作る読み。`@reflect` の関数の本体だけを `.math` で検査する。 -/
+  reading : Reading := .runtime
 
 def CtorsComplete (P : Refinement.Program) (ctors : DataName → List ConName) : Prop :=
   ∀ c cd, P.cons c = some cd → c ∈ ctors cd.data

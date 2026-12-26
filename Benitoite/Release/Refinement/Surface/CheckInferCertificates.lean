@@ -128,14 +128,14 @@ mutual
       | .refined x p, .refined y r =>
           .refine (leFuel q certs Γ Φ (path ++ [0]) 0 n x y (by
             simp_all only [leWeight, tyNodes] <;> omega)) p r
-            (logicProofAt certs (Γ.extend x) (p :: assumptions Γ Φ x) path index r)
+            (logicProofAt certs (Γ.extend x) (p :: assumptionsWith q.reading Γ Φ x) path index r)
       | .refined x p, b =>
           .trans (.forget x p) (leFuel q certs Γ Φ (path ++ [0]) 0 n x b (by
             simp_all only [leWeight, tyNodes] <;> omega))
       | a, .refined y r =>
           .trans (leFuel q certs Γ Φ (path ++ [0]) 0 n a y (by
             simp_all only [leWeight, tyNodes] <;> omega))
-            (.introduce y r (logicProofAt certs (Γ.extend y) (assumptions Γ Φ y) path index r))
+            (.introduce y r (logicProofAt certs (Γ.extend y) (assumptionsWith q.reading Γ Φ y) path index r))
       | .list x, .list y => .list (leFuel q certs Γ Φ path index n x y (by
           simp_all only [leWeight, tyNodes] <;> omega))
       | .lazy x, .lazy y => .lazy (leFuel q certs Γ Φ path index n x y (by
@@ -446,7 +446,7 @@ mutual
         let some sort := actual.sort? | none
         let some t := v.toTerm? | none
         pure (.refined actual p, .refine actual p sort
-          (logicProofAt certs Γ (Γ.facts ++ Φ) path 0 (p.open t)) guide)
+          (logicProofAt certs Γ (Γ.factsWith q.reading ++ Φ) path 0 (p.open t)) guide)
     | _ => match v with
       | .var j => do
           let a ← (Γ[j]?).join
@@ -461,7 +461,7 @@ mutual
             (cd.args.map (CheckFormation.substTy q.formation ts []))
           -- record の全体の篩の証明は、同じ値の位置の番号 1 に置く（篩の証明は番号 0、欄は子 1 の下）。
           let record := (q.D.records c).map fun rd =>
-            logicProofAt certs Γ (Γ.facts ++ Φ) path recordValueIndex!
+            logicProofAt certs Γ (Γ.factsWith q.reading ++ Φ) path recordValueIndex!
               ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
           pure (.data cd.data ts, ArgGuide.conFields record gs)
       | .list vs => do

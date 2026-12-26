@@ -1560,7 +1560,7 @@ theorem Program.reflectBodyOut?_typed_of_resolved_any {q : Check.Input} {p : Pro
         RangeClauseSource.block (PredicateProjectionCalls.resolveBlock rows p d.body) = false
     · obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_of_checkProgram hc hi' hd' hclosed.1 hclosed.2
       have hsup := CheckSupportForReflection.of_defSupport
-        (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d) ⟨hs0.signature, hs0.body⟩ hq'
+        (q := CheckDeclarations.definitionInput (p.reflectFunInput q f) d) ⟨hs0.signature, CheckDeclarations.definitionInput_blockSupport.mpr hs0.body⟩ ⟨hq'.ctors, hq'.fields⟩
         (Program.reflectGuideFor?_support hg)
       refine ⟨g, hg, fun out hout => ?_⟩
       unfold Program.reflectBodyOut? at hout
@@ -1570,12 +1570,12 @@ theorem Program.reflectBodyOut?_typed_of_resolved_any {q : Check.Input} {p : Pro
         refine ⟨o, ho, ?_, hobs⟩
         have h1 := Block.reflectTypedResolvedFor (Check.reflectChecker_resolved_specResolved rows p) d.body
           _ _ _ _ _ _ _ _ _ _ _ _ _ _ o hagree hV
-          (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup hs0.body (fun x hx => by cases hx) hr ho
+          (Program.reflectTermEnv_safe p d) (by simpa using hok) hsup (CheckDeclarations.definitionInput_blockSupport.mpr hs0.body) (fun x hx => by cases hx) hr ho
         rw [hret] at h1
         exact h1
     · obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_of_checkProgram_open hc hi' hd' hclosed
       have hbody : Check.BlockSupport (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) d.body :=
-        CheckSource.blockSupport_rangeKinds.mpr hs0.body
+        CheckOpenDeclarations.definitionInput_blockSupport.mpr hs0.body
       have hsup := CheckSupportForReflection.of_defSupport
         (q := CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) ⟨hs0.signature, hbody⟩
         ⟨hq'.ctors, hq'.fields⟩ (Program.reflectGuideFor?_support hg)

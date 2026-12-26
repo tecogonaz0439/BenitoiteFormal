@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.Surface.CheckPropositional
+import Benitoite.Release.Refinement.ReadingFacts
 
 /-!
 # 条件の位置の版の構造的な証明書
@@ -297,23 +298,23 @@ private def toBoolean : Ty → Option LeCertificate
 `inferLe` と同じく同じ型は反射、正規形で同じ型は変換とし、そのほかは右辺の篩と左辺の事実の下で
 項ごとに示す。 -/
 def versionSubtype (atoms : List Atom) (Γ : Ctx) (Φ : List Pred) (conjuncts : List Pred)
-    (rt b : Ty) : Option LeCertificate :=
+    (rt b : Ty) (rd : Reading := .runtime) : Option LeCertificate :=
   if rawTyEq atoms rt b then some (.refl rt)
   else if normTyEq atoms rt b then some (.convert rt b)
   else match b with
     | .refined (.base .boolean) r => match rt with
       | .refined x p => do
           let base ← toBoolean x
-          let premises := p :: assumptions Γ Φ x
+          let premises := p :: assumptionsWith rd Γ Φ x
           let ps := (Pred.ofConjuncts premises).conjuncts
-          let sources := (p :: x.assume).flatMap Pred.conjuncts
+          let sources := (p :: x.assumeWith rd).flatMap Pred.conjuncts
           let proof ← conjunctsProof (conjunctProof ps sources) conjuncts
           if predEq r (Pred.ofConjuncts conjuncts) &&
               CertificateKernel.check [] .empty [] (Pred.ofConjuncts premises) r proof then
             some (.refine base p r (structural proof))
           else none
       | .base .boolean => do
-          let premises := assumptions Γ Φ (.base .boolean)
+          let premises := assumptionsWith rd Γ Φ (.base .boolean)
           let ps := (Pred.ofConjuncts premises).conjuncts
           let proof ← conjunctsProof (conjunctProof ps []) conjuncts
           if predEq r (Pred.ofConjuncts conjuncts) &&

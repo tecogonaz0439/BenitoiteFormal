@@ -12,8 +12,14 @@ open Check CheckAdmissible
 
 def definitionInput (q : Check.Input) (d : Def) : Check.Input :=
   { q with
-    formation := { q.formation with rangeKinds := d.rangeParams }
+    formation := { q.formation with rangeKinds := d.rangeParams, reading := Check.defReading d.reflect.isSome }
     proofSteps := d.proofSteps.getD q.proofSteps }
+
+/-- 開いた定義の入力は、本体のソースの有限支持を変えない。 -/
+theorem definitionInput_blockSupport {q : Check.Input} {d : Def} {b : Block} :
+    Check.BlockSupport (definitionInput q d) b ↔ Check.BlockSupport q b :=
+  (CheckSource.blockSupport_rangeKinds (q := {q.formation with reading := Check.defReading d.reflect.isSome})).trans
+    CheckSource.blockSupport_reading
 
 private theorem input_sound {q d} (h : q.Sound) : (definitionInput q d).Sound := by
   exact ⟨⟨h.formation.ctors, h.formation.fields⟩, h.tables, h.sat, h.admits, h.ranges, h.operators⟩
@@ -143,7 +149,7 @@ theorem checkDef_sound {q path d} (hq : q.Sound) (hd : CheckDeclarations.DefSupp
     CheckOpen.annotation_sound hopen (Check.CtxSupport.empty _) hd.signature hh.2.2.2.2.1, ?_⟩
   apply BodyTyR.of_open
   rw [← hQ]
-  exact bodyTelResult_sound hopen (Check.CtxSupport.empty _) hd.signature (CheckSource.blockSupport_rangeKinds.mpr hd.body) hh.2.2.2.2.2
+  exact bodyTelResult_sound hopen (Check.CtxSupport.empty _) hd.signature (definitionInput_blockSupport.mpr hd.body) hh.2.2.2.2.2
 
 /-- 同じ開いた本体で、推論又は生成した証明書の会計が実際に停止した。 -/
 def InferenceStopped (q : Check.Input) (r : CheckInfer.Result CheckOpenInfer.Synth) : Prop :=

@@ -366,7 +366,7 @@ theorem constructor_fields (atoms : List Atom) :
     Eff.empty, Eff.Support, Eff.RowsIn, Eff.RangesScoped, RangeIx.WF]
 
 private def varianceInput : Surface.CheckFormation.Input :=
-  ⟨[], (fun d => (constructors.filter (fun row => row.2.data == d)).map Prod.fst), []⟩
+  ⟨[], (fun d => (constructors.filter (fun row => row.2.data == d)).map Prod.fst), [], .runtime⟩
 
 private theorem varianceInput_sound (externals : List (ExternalKey × ExternalDecl)) :
     varianceInput.Sound (program externals) where

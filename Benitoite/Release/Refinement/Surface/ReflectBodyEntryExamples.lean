@@ -957,5 +957,18 @@ private def midWith (t : Term) : List (String × Def) := [("size", sizeD), ("mid
 #guard reflect_entry% "mid negative" (stages (midWith (.app (.defined "size") sizeSigB [some (.var 1)])) "mid" ==
   [true, true, true, true, false, false])
 
+/-! ## 担い手の事実に頼る本体
+
+`@reflect function idUpper(n: Integer) -> Integer{r | r <= 2^63 − 1} { return n }` は、実行時の読みでは
+`n` の担い手の事実（64 ビットの範囲）から戻りの篩が出るが、数学の整数の読みでは出ない。`@reflect` の関数の本体は
+数学の読みで一度だけ型付けるので、型付けで断る。同じ本体を `@reflect` 無しで書けば、実行時の読みで通る。 -/
+
+private def int64Upper : Ty := .refined int (.le (.var 0) (.integer 9223372036854775807))
+private def bIdUpper : Def := rdecl "n" int int64Upper (ret int64Upper (.local 0))
+
+#guard reflect_entry% "idUpper reflect" (!typed [("idUpper", bIdUpper)])
+#guard reflect_entry% "idUpper reflect accepted" (!accepted [("idUpper", bIdUpper)])
+#guard reflect_entry% "idUpper runtime" (typed [("idUpper", { bIdUpper with reflect := none })])
+
 end
 end Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples

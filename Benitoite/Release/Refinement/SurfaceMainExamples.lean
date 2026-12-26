@@ -93,7 +93,7 @@ def input (externals : List (ExternalKey × ExternalDecl)) : Check.Input where
   D := (source externals).declarations
   builtinSource := .custom (complete nameLists (data externals) ApplicationExamples.noAssumptions)
   opPrim := fun _ _ => none
-  formation := ⟨[],fun _ => [],[]⟩
+  formation := ⟨[],fun _ => [], [], .runtime⟩
   proofSteps := 1
   defs := ["main"]
 

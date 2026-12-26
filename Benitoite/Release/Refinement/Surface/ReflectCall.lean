@@ -3114,12 +3114,20 @@ theorem ReflectOpInputsAgree.reflectFunInput {q : Check.Input} {p : Program} {f 
     ReflectOpInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) d) :=
   ReflectOpInputsAgree.prepare h
 
-/-- 本体の再検査の入力の形成の入力は、型付けと同じ準備の後の入力の形成の入力である。 -/
-theorem Program.reflectFunInput_formation (q : Check.Input) (p : Program) (f : FunName) (d : Def) :
-    (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation = q.formation := by
+/-- 型付けと同じ準備の後の入力の形成の入力は、型付けの入力の形成の入力である。 -/
+theorem Program.reflectFunInput_formation_base (q : Check.Input) (p : Program) (f : FunName) :
+    (p.reflectFunInput q f).formation = q.formation := by
   rcases CheckPreparation.prepare_shape q p with he | ⟨rows, _, _, _, he⟩
-  · simp only [CheckDeclarations.definitionInput, Program.reflectFunInput, he]
-  · simp only [CheckDeclarations.definitionInput, Program.reflectFunInput, he, CheckPreparation.input]
+  · simp only [Program.reflectFunInput, he]
+  · simp only [Program.reflectFunInput, he, CheckPreparation.input]
+
+/-- 本体の再検査の入力の形成の入力は、型付けと同じ準備の後の入力の形成の入力の読みを、定義の読み（`@reflect` の定義は
+数学の読み、ほかは実行時の読み）に替えた入力である。 -/
+theorem Program.reflectFunInput_formation (q : Check.Input) (p : Program) (f : FunName) (d : Def) :
+    (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation =
+      { q.formation with reading := Check.defReading d.reflect.isSome } := by
+  show { (p.reflectFunInput q f).formation with reading := Check.defReading d.reflect.isSome } = _
+  rw [Program.reflectFunInput_formation_base]
 
 /-- 実入口の写しの環境と、本体の再検査の入力の対応: `ReflectInputsAgree.of_program` の前提を型付けの入力 `q` について
 満たせば、本体の再検査の入力（関数 `f` の検査の入力と定義 `d` の証明の上限）について対応が成り立つ。 -/
@@ -3139,6 +3147,14 @@ theorem ReflectInputsAgree.of_program_reflectFunInput {q : Check.Input} {p : Pro
     (U := U) (f := f) (d := d) (by rw [hcons']; exact hcons) (by rw [hfuns]; exact hlook)
     (by rw [hfuns]; exact hwiden) (ReflectPrimInputsAgree.reflectFunInput hprim)
     (ReflectOpInputsAgree.reflectFunInput hops) hkinds
-  rwa [Program.reflectFunInput_formation] at h
+  have hf := Program.reflectFunInput_formation q p f d
+  have hatoms : (Program.reflectBodyEnv q.formation p U f).formation.atoms =
+      (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation.atoms := by
+    rw [hf]; rfl
+  have hctors : (Program.reflectBodyEnv q.formation p U f).formation.ctors =
+      (CheckDeclarations.definitionInput (p.reflectFunInput q f) d).formation.ctors := by
+    rw [hf]; rfl
+  exact ⟨⟨h.decls.sigs, h.decls.cons, h.decls.bodyCons⟩, ⟨h.patterns.cons, hatoms, hctors, h.patterns.fields⟩,
+    h.testers, h.accessors, h.widenings, h.prims, h.ops, h.noTopApp⟩
 
 end Benitoite.Release.Refinement.Surface

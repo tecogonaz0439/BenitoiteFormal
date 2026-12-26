@@ -23,7 +23,7 @@ theorem checkDef_sound {q path d} (hq : q.Sound) (hd : DefSupport q d)
     (h : checkDef q path d = .ok ()) : d.WellTyped q.D q.B q.opPrim := by
   by_cases hk : d.rangeParams = [] ∧ RangeClauseSource.block d.body = false
   · exact checkDefWith_sound (q := definitionInput q d) bodyChecker_sound
-      (hq.withProofSteps (d.proofSteps.getD q.proofSteps)) ⟨hd.signature, hd.body⟩ (checkDef_ok hk.1 hk.2 h)
+      (hq.withDefReading (d.proofSteps.getD q.proofSteps) _) ⟨hd.signature, definitionInput_blockSupport.mpr hd.body⟩ (checkDef_ok hk.1 hk.2 h)
   · unfold checkDef at h
     generalize hv : Check.require path "proof step limit must be positive" _ = guard at h
     cases guard with
@@ -37,7 +37,7 @@ theorem checkDef_no_ranges_sound {q path d} (hq : q.Sound) (hd : DefSupport q d)
     (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
     (h : checkDef q path d = .ok ()) : d.WellTyped q.D q.B q.opPrim :=
   checkDefWith_sound (q := definitionInput q d) bodyChecker_sound
-    (hq.withProofSteps (d.proofSteps.getD q.proofSteps)) ⟨hd.signature, hd.body⟩ (checkDef_ok hk hb h)
+    (hq.withDefReading (d.proofSteps.getD q.proofSteps) _) ⟨hd.signature, definitionInput_blockSupport.mpr hd.body⟩ (checkDef_ok hk hb h)
 
 private theorem methodBodyTel_open_sound {q rows C Γ Φ path t body}
     (hk : ¬ (q.formation.rangeKinds = [] ∧ RangeClauseSource.block body = false)) (hq : q.Sound)

@@ -96,7 +96,7 @@ theorem resultEq_sound {q actual effect expected allowed}
   exact ⟨(rawTyEq_spec ha hb).mp hh.1, (rawEffEq_spec he hf).mp hh.2⟩
 
 def subtype (q : Input) (Γ : Ctx) (Φ : List Pred) (h : Hints) (i : Nat) (a b : Ty) : Bool :=
-  LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)
+  LeCertificate.checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)
 
 theorem subtype_sound {q Γ Φ h i a b} (ha : a.Support (· ∈ q.formation.atoms))
     (hb : b.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
@@ -141,6 +141,12 @@ theorem factsEntailed_sound {limit premise goals cs} (h : factsEntailed limit pr
       rcases List.mem_cons.mp ha with rfl | ha
       · exact c.sound hh.1
       · exact ih hh.2 a ha
+
+/-- 読みで作った前提の検査から、実行時の読みの前提の導出を得る。 -/
+theorem factsEntailed_soundR {limit : Nat} {Γ' : Ctx} {r : Reading} {X goals : List Pred} {cs}
+    (h : factsEntailed limit (Γ'.factsWith r ++ X) goals cs = true) :
+    ∀ p ∈ goals, Entails [] .empty S (Γ'.facts ++ X) p :=
+  fun p hp => (factsEntailed_sound h p hp).weaken (Ctx.factsWith_append_subset r Γ' X)
 
 instance callOkDecidable (names : List String) (arity : Nat) (inserted : Bool)
     (labels : List (Option String)) (positions : List Nat) : Decidable (CallOk names arity inserted labels positions) := by

@@ -837,7 +837,7 @@ def runCertificateScan (roots : RepoRoots) (formalRoot planExe outDir : System.F
     IO.FS.writeFile (scratch / s!"{stem}.lean") content
   let inferPath := scratch / "CheckInfer.lean"
   let inferSrc ← IO.FS.readFile inferPath
-  let anchor := "if LeCertificate.checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])"
+  let anchor := "if LeCertificate.checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b ab then .ok (b, [])"
   if countSubstr inferSrc anchor != 1 then
     throw (IO.userError "certificate-scan: CheckInfer.lean join anchor count != 1")
   IO.FS.writeFile inferPath (inferSrc.replace anchor (anchor.replace "then .ok" "then  .ok"))

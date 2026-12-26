@@ -2563,7 +2563,8 @@ theorem Program.reflectGuideFor?_support_of_identity {q : Check.Input} {p : Prog
     have h1 := Program.reflectGuideFor?_support hg
     rw [hid] at h1
     exact h1
-  exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, hs.body⟩ hq hgs, hs.body⟩
+  exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, CheckDeclarations.definitionInput_blockSupport.mpr hs.body⟩ ⟨hq.ctors, hq.fields⟩ hgs,
+    CheckDeclarations.definitionInput_blockSupport.mpr hs.body⟩
 
 /-- 開いた経路の版: 準備が恒等で、プログラムの検査が成功すれば、範囲の引数を持つか本体が範囲の節を持つ定義 `f` について、
 `reflectGuideFor?` は案内を作り、その案内で元の定義の本体の開いた経路の再検査が、関数の view と証明の上限を入れた入力と
@@ -2615,7 +2616,7 @@ theorem Program.reflectGuideFor?_support_of_identity_open {q : Check.Input} {p :
   have hbody : Check.BlockSupport
       (CheckOpenDeclarations.definitionInput
         { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } d) d.body :=
-    CheckSource.blockSupport_rangeKinds.mpr hs.body
+    CheckOpenDeclarations.definitionInput_blockSupport.mpr hs.body
   exact ⟨g, hg, hr, CheckSupportForReflection.of_defSupport ⟨hs.signature, hbody⟩ ⟨hq.ctors, hq.fields⟩ hgs, hbody⟩
 
 end Surface

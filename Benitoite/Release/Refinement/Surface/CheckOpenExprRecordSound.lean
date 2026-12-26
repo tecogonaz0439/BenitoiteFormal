@@ -56,7 +56,7 @@ theorem recordRefined_step {h cs} (ih : SoundBelow (.node .E_RecordRefined h cs)
       exact .E_RecordRefined hrd hcd hc.2.1 (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.1)
         (checked_fields_wf hf hc.2.2.2.1) (hq.patterns c cd hcd) (annotation_sound hq hΓ hs.1 hc.2.2.2.2.1)
         ((ih ga (by simp_wf; omega)).types hq hΔ hΓ hR hs.2 (hg.1.tys 0) he hg.2.1 hc.2.2.2.2.2.1)
-        hv ((h.proof 0).soundAt hc.2.2.2.2.2.2.2.1) (recordBuildPositionsOkB_iff.mp hc.2.2.2.2.2.2.2.2)
+        hv ((h.proof 0).soundAtR hc.2.2.2.2.2.2.2.1) (recordBuildPositionsOkB_iff.mp hc.2.2.2.2.2.2.2.2)
     · cases hc
   · cases hc
 
@@ -164,7 +164,7 @@ theorem recordUpdateRefined_step {h cs} (ih : SoundBelow (.node .E_RecordUpdateR
           (CheckFormation.argsKinded_sound hq.formation.ctors hc.2.2.2.2.2.2.1)
           (checked_fields_wf hf hc.2.2.2.2.2.2.2.1)
           (exhaustiveWithView_sound hq.formation.ctors hc.2.2.2.2.2.2.2.2.1)
-          ((h.proof 0).soundAt hc.2.2.2.2.2.2.2.2.2.1)
+          ((h.proof 0).soundAtR hc.2.2.2.2.2.2.2.2.2.1)
       · cases hc
     · cases hc
   · cases hc

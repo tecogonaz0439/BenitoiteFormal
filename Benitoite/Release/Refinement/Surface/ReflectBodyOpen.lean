@@ -27,14 +27,14 @@ theorem Program.reflectFunInput_open_decls (q : Check.Input) (p : Program) (f : 
       (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d).D.cons = q.D.cons :=
   Program.reflectFunInput_decls q p f d
 
-/-- 開いた経路の本体の再検査の入力の形成の入力は、型付けの入力の形成の入力の範囲の kind の列を、定義の範囲の引数に替えた
-入力である。 -/
+/-- 開いた経路の本体の再検査の入力の形成の入力は、型付けの入力の形成の入力の範囲の kind の列を定義の範囲の引数に、読みを
+定義の読みに替えた入力である。 -/
 theorem Program.reflectFunInput_open_formation (q : Check.Input) (p : Program) (f : FunName) (d : Def) :
     (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d).formation =
-      { q.formation with rangeKinds := d.rangeParams } := by
-  have h : (p.reflectFunInput q f).formation = q.formation := Program.reflectFunInput_formation q p f d
-  show { (p.reflectFunInput q f).formation with rangeKinds := d.rangeParams } = _
-  rw [h]
+      { q.formation with rangeKinds := d.rangeParams, reading := Check.defReading d.reflect.isSome } := by
+  show { (p.reflectFunInput q f).formation with
+    rangeKinds := d.rangeParams, reading := Check.defReading d.reflect.isSome } = _
+  rw [Program.reflectFunInput_formation_base q p f]
 
 /-- 開いた経路の本体の再検査の入力の組込みの表は、閉じた経路の入力の表なので、組込みの署名と写しの結果の sort の対応は
 保たれる。 -/

@@ -135,7 +135,7 @@ theorem listRefined_step {h cs} (ih : SoundBelow (.node .E_ListRefined h cs)) : 
         hq hΔ hΓ hR hs.2 (hg.1.tys 0) he hg.2.1 hc.2.2.1)
       (valsTys_sound hq hΓ (CtxSupport.bind hΓ (hg.1.tys 0)) (boundVars_support _ _)
         (types_support_replicate (type_shift_support hs.1 _ _) _) hg.1 hc.2.2.2.1)
-      ((h.proof 0).soundAt hc.2.2.2.2)
+      ((h.proof 0).soundAtR hc.2.2.2.2)
   · cases hc
 
 theorem listSpread_step {h cs} (ih : SoundBelow (.node .E_ListSpread h cs)) : ExprSoundAt (.node .E_ListSpread h cs) := by

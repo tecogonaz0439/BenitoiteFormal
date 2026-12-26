@@ -89,7 +89,7 @@ def checkSpreadAt (q : Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : List Dic
         CheckOpenArguments.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [spread, .list (x :: xs)])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        (h.le 0).checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result,
+        (h.le 0).checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result,
         effCovers q.formation.atoms e (h.eff 0),
         annotation q C Γ path result]
     | _, _ => false
@@ -98,7 +98,7 @@ def checkSpreadAt (q : Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : List Dic
         CheckOpenArguments.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [.list (y :: ys), spread])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        (h.le 0).checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result,
+        (h.le 0).checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result,
         effCovers q.formation.atoms e (h.eff 0),
         annotation q C Γ path result]
     | _, _ => false
@@ -114,7 +114,7 @@ def checkSpreadAt (q : Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : List Dic
           (ds.map (fun d => d.toVal.rename (· + (k + 1))) ++
             [.var 0, .list (Val.renameList (· + 1) (x :: xs))])
           (Tel.shiftV (k + 1) 0 t) (h.ty 1) (h.eff 1) (h.args 1),
-        (h.le 0).checkAs q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
+        (h.le 0).checkAs (r := q.reading) q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
           (h.ty 1) (result.shiftV 1 0),
         effCovers q.formation.atoms (Eff.shiftV 1 0 e) (h.eff 1),
         annotation q C Γ path result]
@@ -128,7 +128,7 @@ def checkJoinAt (q : Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (k : Nat) (Γ : 
     | [right] => allChecks [
         CheckOpenArguments.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           [left, right.rename (· + depth)] (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        (h.le 0).checkAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string),
+        (h.le 0).checkAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string),
         effCovers q.formation.atoms e (h.eff 0)]
     | _ => false
   | .node .Join_step h [g] => match rights with

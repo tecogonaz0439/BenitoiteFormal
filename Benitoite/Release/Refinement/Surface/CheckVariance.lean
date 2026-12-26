@@ -353,7 +353,7 @@ private def program (present : Bool) (variance : Variance)
   impls := fun _ => none
   dataInfo := fun d => if d = "Example.Cell" then some (cellInfo variance requirements boundary) else none
 
-private def input : CheckFormation.Input := ⟨[], fun _ => ["Example.Cell.make"], []⟩
+private def input : CheckFormation.Input := ⟨[], fun _ => ["Example.Cell.make"], [], .runtime⟩
 
 private theorem input_sound (present : Bool) (variance : Variance) (requirements : List Ty)
     (boundary : List (Polarity × Ty)) : input.Sound (program present variance requirements boundary) where
@@ -441,7 +441,7 @@ private def shallowProgram (ntys : Nat) (field : Ty) : Refinement.Program where
     else none
 
 private def shallowInput : CheckFormation.Input :=
-  ⟨[], fun d => if d = "Example.Tree" then ["Example.Tree.leaf"] else ["Example.Shallow.make"], []⟩
+  ⟨[], fun d => if d = "Example.Tree" then ["Example.Tree.leaf"] else ["Example.Shallow.make"], [], .runtime⟩
 
 private def shallowCheck (ntys : Nat) (field : Ty) : Bool :=
   check shallowInput (shallowProgram ntys field) ["Example.Tree", "Example.Shallow"]

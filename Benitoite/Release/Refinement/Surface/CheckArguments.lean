@@ -413,7 +413,7 @@ mutual
                       (cd.args.map (CheckFormation.substTy q ts [])) gs &&
                     (match D.records c, record with
                       | none, _ => true
-                      | some rd, some proof => proof.checkAt Γ limit (Γ.facts ++ Φ)
+                      | some rd, some proof => proof.checkAt Γ limit (Γ.factsWith q.reading ++ Φ)
                           ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
                       | some _, none => false))))))
       | none => false
@@ -426,7 +426,7 @@ mutual
             (decide (b.HasSort sort) &&
               ((decide (p.Sorted Γ (some b)) && CheckFormation.predAppsFormed? Γ (some b) p) &&
                 (decide (p.WF (Γ.length + 1)) &&
-                  (proof.checkAt Γ limit (Γ.facts ++ Φ) (p.open t) &&
+                  (proof.checkAt Γ limit (Γ.factsWith q.reading ++ Φ) (p.open t) &&
                     (CheckFormation.annotation q D.core C Γ (path ++ [1]) b &&
                       CheckFormation.declaredPred q D.core C Γ (some b) (path ++ [2]) p))))))
     | _, _, _ => false
@@ -435,7 +435,7 @@ mutual
       List Val → Ty → List ElemGuide → Bool
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g &&
-        (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c && elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+        (LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c && elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
     | _, _, _ => false
   def fields (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : SatDec)
       (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
@@ -443,7 +443,7 @@ mutual
     | [], [], [] => true
     | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [3]) a &&
         (arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g &&
-          (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c && fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
+          (LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c && fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 
@@ -528,7 +528,7 @@ mutual
               cases hr
             | some proof =>
               simp only [hrd] at hr
-              exact LogicCertificate.sound hr)
+              exact LogicCertificate.soundR hr)
       · cases h
     | list gs =>
       cases v <;> try cases h
@@ -547,7 +547,7 @@ mutual
         have he := (rawTyEq_spec (a := .refined b p) hg.1 ha).mp h.1
         rw [← he]
         exact .refine (arg_sound hq hD hsat hΓ0 hΓ hv hg.1 hg.2 h.2.1) ht h.2.2.1
-          h.2.2.2.1.1 h.2.2.2.2.1 (LogicCertificate.sound h.2.2.2.2.2.1)
+          h.2.2.2.1.1 h.2.2.2.2.1 (LogicCertificate.soundR h.2.2.2.2.2.1)
           (CheckFormation.annotation_sound hq hΓ hg.1 h.2.2.2.2.2.2.1).declared
           (CheckFormation.declaredPred_sound hq hΓ (by intro a he; cases he; exact hg.1) h.2.2.2.2.2.2.2)
   theorem elems_sound {q D B sat C Γ0 k Γ Φ limit path vs a gs} (hq : q.Sound D.core)
@@ -602,7 +602,7 @@ def valsTys (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : 
   | [], [], [] => true
   | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [0]) a &&
       (arg q D B sat C Γ0 k Γ Φ limit (path ++ [1]) v b g &&
-        (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c &&
+        (LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c &&
           valsTys q D B sat C Γ0 k Γ Φ limit (path ++ [2]) vs as gs))
   | _, _, _ => false
 
@@ -638,7 +638,7 @@ def valsTel (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : 
   | v :: vs, .param _ a rest, r, e, .mk b g c :: gs =>
       CheckFormation.annotation q D.core C Γ (path ++ [0]) a &&
         (arg q D B sat C Γ0 k Γ Φ limit (path ++ [1]) v b g &&
-          (LeCertificate.checkAs q.atoms D.core Γ Φ limit b a c &&
+          (LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c &&
             valsTel q D B sat C Γ0 k Γ Φ limit (path ++ [2]) vs
               (CheckFormation.bindValueTel q v rest) r e gs))
   | _, _, _, _, _ => false

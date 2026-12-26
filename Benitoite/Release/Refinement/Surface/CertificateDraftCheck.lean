@@ -12,46 +12,46 @@ local infixr:35 " AND " => Draft.and
 
 mutual
   def LeCertificateDraft (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : LeCertificate → Draft
+      (limit : Nat) (r : Reading := .runtime) : LeCertificate → Draft
     | .refl _ | .forget _ _ | .scopedForget _ _ _ => true
     | .convert a b => normTyEq s a b
-    | .trans c d => rawTyEq s c.target d.source AND LeCertificateDraft s P Γ Φ limit c AND LeCertificateDraft s P Γ Φ limit d
+    | .trans c d => rawTyEq s c.target d.source AND LeCertificateDraft s P Γ Φ limit r c AND LeCertificateDraft s P Γ Φ limit r d
     | .fnEffect _ _ _ e f => effCovers s f e
-    | .list c | .lazy c | .mapValue _ c => LeCertificateDraft s P Γ Φ limit c
+    | .list c | .lazy c | .mapValue _ c => LeCertificateDraft s P Γ Φ limit r c
     | .introduce a p proof =>
         decide (p.Sorted Γ (some a)) AND CheckFormation.predAppsFormed? Γ (some a) p AND
-          proofDraft (Γ.extend a) proof limit (assumptions Γ Φ a) p
-    | .refine c p q proof => LeCertificateDraft s P Γ Φ limit c AND
+          proofDraft (Γ.extend a) proof limit (assumptionsWith r Γ Φ a) p
+    | .refine c p q proof => LeCertificateDraft s P Γ Φ limit r c AND
         (decide (p.Sorted Γ (some c.source)) AND CheckFormation.predAppsFormed? Γ (some c.source) p) AND
         (decide (q.Sorted Γ (some c.target)) AND CheckFormation.predAppsFormed? Γ (some c.target) q) AND
-        proofDraft (Γ.extend c.source) proof limit (p :: assumptions Γ Φ c.source) q
-    | .dependentFn c => TelClosureCertificateDraft s P Γ Φ limit c
+        proofDraft (Γ.extend c.source) proof limit (p :: assumptionsWith r Γ Φ c.source) q
+    | .dependentFn c => TelClosureCertificateDraft s P Γ Φ limit r c
     | .scoped _ _ i j => decide (j.Covers i)
-    | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) AND TypeArgsCertificateDraft s P Γ Φ limit cs
+    | .data d cs => decide (cs.variances = P.varianceFor d cs.source.length) AND TypeArgsCertificateDraft s P Γ Φ limit r cs
   def TelCertificateDraft (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TelCertificate → Draft
-    | .done c e f => LeCertificateDraft s P Γ Φ limit c AND effCovers s f e
-    | .param _ c t => LeCertificateDraft s P Γ Φ limit c AND TelCertificateDraft s P (Γ.extend c.source) (Φ.map Pred.lift) limit t
+      (limit : Nat) (r : Reading := .runtime) : TelCertificate → Draft
+    | .done c e f => LeCertificateDraft s P Γ Φ limit r c AND effCovers s f e
+    | .param _ c t => LeCertificateDraft s P Γ Φ limit r c AND TelCertificateDraft s P (Γ.extend c.source) (Φ.map Pred.lift) limit r t
   def TelClosureCertificateDraft (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TelClosureCertificate → Draft
+      (limit : Nat) (r : Reading := .runtime) : TelClosureCertificate → Draft
     | .refl _ => true
-    | .tail c t => rawTelEq s c.target t.source AND TelClosureCertificateDraft s P Γ Φ limit c AND TelCertificateDraft s P Γ Φ limit t
+    | .tail c t => rawTelEq s c.target t.source AND TelClosureCertificateDraft s P Γ Φ limit r c AND TelCertificateDraft s P Γ Φ limit r t
   def TypeArgsCertificateDraft (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-      (limit : Nat) : TypeArgsCertificate → Draft
+      (limit : Nat) (r : Reading := .runtime) : TypeArgsCertificate → Draft
     | .nil => true
-    | .covariant c cs | .contravariant c cs => LeCertificateDraft s P Γ Φ limit c AND TypeArgsCertificateDraft s P Γ Φ limit cs
-    | .invariant a b cs => normTyEq s a b AND TypeArgsCertificateDraft s P Γ Φ limit cs
+    | .covariant c cs | .contravariant c cs => LeCertificateDraft s P Γ Φ limit r c AND TypeArgsCertificateDraft s P Γ Φ limit r cs
+    | .invariant a b cs => normTyEq s a b AND TypeArgsCertificateDraft s P Γ Φ limit r cs
 end
 def subtypeDraftAs (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (Φ : List Pred)
-    (limit : Nat) (a b : Ty) (c : LeCertificate) : Draft :=
-  rawTyEq s a c.source AND rawTyEq s b c.target AND LeCertificateDraft s P Γ Φ limit c
+    (limit : Nat) (a b : Ty) (c : LeCertificate) (r : Reading := .runtime) : Draft :=
+  rawTyEq s a c.source AND rawTyEq s b c.target AND LeCertificateDraft s P Γ Φ limit r c
 
 def subtype (q : Check.Input) (Γ : Ctx) (Φ : List Pred) (h : Check.Hints) (i : Nat) (a b : Ty) : Draft :=
-  subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)
+  subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps a b (h.le i)
 
 def joins (q : Check.Input) (Γ : Ctx) (Φ : List Pred) (cs : List LeCertificate) : Draft :=
   Draft.all (cs.map fun c =>
-    let draft := LeCertificateDraft q.formation.atoms q.D.core Γ Φ q.proofSteps c
+    let draft := LeCertificateDraft q.formation.atoms q.D.core Γ Φ q.proofSteps q.reading c
     let draft := {draft with obligations := draft.observations.map (·.query.key, .join)}
     if draft.progress == .pending then {draft with pendingJoins := draft.pendingKeys} else draft)
 
@@ -93,7 +93,7 @@ mutual
                       (cd.args.map (CheckFormation.substTy q ts [])) gs AND
                     (match D.records c, record with
                       | none, _ => true
-                      | some rd, some proof => proofDraft Γ proof limit (Γ.facts ++ Φ)
+                      | some rd, some proof => proofDraft Γ proof limit (Γ.factsWith q.reading ++ Φ)
                           ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
                       | some _, none => false))))))
       | none => false
@@ -106,7 +106,7 @@ mutual
             (decide (b.HasSort sort) AND
               ((decide (p.Sorted Γ (some b)) AND CheckFormation.predAppsFormed? Γ (some b) p) AND
                 (decide (p.WF (Γ.length + 1)) AND
-                  (proofDraft Γ proof limit (Γ.facts ++ Φ) (p.open t) AND
+                  (proofDraft Γ proof limit (Γ.factsWith q.reading ++ Φ) (p.open t) AND
                     (CheckFormation.annotation q D.core C Γ (path ++ [1]) b AND
                       CheckFormation.declaredPred q D.core C Γ (some b) (path ++ [2]) p))))))
     | _, _, _ => false
@@ -115,7 +115,7 @@ mutual
       List Val → Ty → List ElemGuide → Draft
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
-        (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+        (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND elems q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
     | _, _, _ => false
   def fields (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : SatDec)
       (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
@@ -123,7 +123,7 @@ mutual
     | [], [], [] => true
     | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [3]) a AND
         (arg q D B sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
-          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
+          (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND fields q D B sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 
@@ -133,7 +133,7 @@ def valsTys (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : 
   | [], [], [] => true
   | v :: vs, a :: as, .mk b g c :: gs => CheckFormation.annotation q D.core C Γ (path ++ [0]) a AND
       (arg q D B sat C Γ0 k Γ Φ limit (path ++ [1]) v b g AND
-        (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND
+        (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND
           valsTys q D B sat C Γ0 k Γ Φ limit (path ++ [2]) vs as gs))
   | _, _, _ => false
 
@@ -145,7 +145,7 @@ def valsTel (q : CheckFormation.Input) (D : Declarations) (B : Builtins) (sat : 
   | v :: vs, .param _ a rest, r, e, .mk b g c :: gs =>
       CheckFormation.annotation q D.core C Γ (path ++ [0]) a AND
         (arg q D B sat C Γ0 k Γ Φ limit (path ++ [1]) v b g AND
-          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND
+          (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND
             valsTel q D B sat C Γ0 k Γ Φ limit (path ++ [2]) vs
               (CheckFormation.bindValueTel q v rest) r e gs))
   | _, _, _, _, _ => false
@@ -168,7 +168,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
         Closed.valsTel q.formation q.D q.B q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [spread, .list (x :: xs)])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
         effCovers q.formation.atoms e (h.eff 0),
         CheckFormation.annotation q.formation q.D.core C Γ path result]
     | _, _ => false
@@ -177,7 +177,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
         Closed.valsTel q.formation q.D q.B q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [.list (y :: ys), spread])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
         effCovers q.formation.atoms e (h.eff 0),
         CheckFormation.annotation q.formation q.D.core C Γ path result]
     | _, _ => false
@@ -193,7 +193,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
           (ds.map (fun d => d.toVal.rename (· + (k + 1))) ++
             [.var 0, .list (Val.renameList (· + 1) (x :: xs))])
           (Tel.shiftV (k + 1) 0 t) (h.ty 1) (h.eff 1) (h.args 1),
-        subtypeDraftAs q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
           (h.ty 1) (result.shiftV 1 0) (h.le 0),
         effCovers q.formation.atoms (Eff.shiftV 1 0 e) (h.eff 1),
         CheckFormation.annotation q.formation q.D.core C Γ path result])
@@ -207,7 +207,7 @@ def checkJoinAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (k : Nat) 
     | [right] => Draft.all [
         Closed.valsTel q.formation q.D q.B q.satDec C Γ0 k Γ Φ q.proofSteps path
           [left, right.rename (· + depth)] (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string) (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string) (h.le 0),
         effCovers q.formation.atoms e (h.eff 0)]
     | _ => false
   | .node .Join_step h [g] => match rights with
@@ -509,7 +509,7 @@ mutual
               cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), annotation q C Γ path (.refined (.data cd.data ts) (rd.refinement c)),
               Draft.afterJoins (checkTypesAt q rows Δ C Γ Φ R (child path 0) args as ε ga)
                 (Draft.all [hintedvalsTys q C Γ as.length Γ' Φ' path fields (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0,
-              proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.facts ++ Φ')
+              proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                 ((liftRef as.length (rd.refinement c)).open (.dataValue c (Val.toTermSlots fields))),
               recordBuildPositionsOkB cd.args.length positions as.length])]
           | _, _ => false
@@ -556,7 +556,7 @@ mutual
                   (cd.args.map (CheckFormation.substTy q.formation (shiftTs (as.length + 1 + δ.length) ts) [])) h 0,
                 CheckFormation.argsKinded q.formation q.D.core C ts (List.replicate cd.ntys .value),
                 cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions],
-                proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.facts ++ Φ')
+                proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                   ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open (.dataValue c (Val.toTermSlots values))),
                 recordUpdatePositionsOkB n positions as.length])]
             | none => false
@@ -852,7 +852,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と偽の枝の false の型として検査する（条件の位置の篩付きの and）。
@@ -860,7 +860,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl)
             (Draft.all [decide (Ordinary t), CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr),
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean false)) a ε gf,
@@ -872,7 +872,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
@@ -880,7 +880,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl)
             (Draft.all [decide (Ordinary t), CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr),
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean true)) a ε gt,
@@ -899,7 +899,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.refined (.list t) pred) a, annotation q C Γ path (.refined (.list t) pred),
             Draft.afterJoins (checkTypesAt q rows Δ C Γ Φ R (child path 0) es as ε ges)
               (Draft.all [hintedvalsTys q C Γ k (bindParams Γ as) (liftMany k Φ) path (boundVars k) (List.replicate k (t.shiftV k 0)) h 0,
-            proofDraft (bindParams Γ as) (h.proof 0) q.proofSteps ((bindParams Γ as).facts ++ liftMany k Φ)
+            proofDraft (bindParams Γ as) (h.proof 0) q.proofSteps ((bindParams Γ as).factsWith q.reading ++ liftMany k Φ)
               ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))])]
         | _, _ => false
       | .E_ListSpread => match e, children with
@@ -934,9 +934,9 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [decide (Ordinary t),            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
             Draft.afterJoins (joins q Γ Φ (h.subtypes.drop 1)) (Draft.all [
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
               (checkBlockAt q rows Δ C Γ fn R p (child path 2) no a ε gn),
             CheckFormation.declaredTy q.formation q.D.core C Γ path a])])
         | _, _ => false
@@ -945,9 +945,9 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [decide (Ordinary t),            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
             Draft.afterJoins (joins q Γ Φ (h.subtypes.drop 1)) (Draft.all [
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
               (checkExprAt q rows Δ C Γ fn R p (child path 2) no a ε gn),
             CheckFormation.declaredTy q.formation q.D.core C Γ path a])])
         | _, _ => false
@@ -957,7 +957,7 @@ mutual
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc)
             (Draft.all [rawTyEq q.formation.atoms (.base .unit) a, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes (.base .unit) ε gy)])
         | _, _ => false
       | .E_IfOnlyFacts => match e, children with
@@ -967,10 +967,10 @@ mutual
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc)
             (Draft.all [rawTyEq q.formation.atoms b a, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes b ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
-              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2)), annotation q C Γ path b])
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.factsWith q.reading ++ fn) [u] (h.proofsAt 2)), annotation q C Γ path b])
         | _, _ => false
       | .E_Match => match e, children with
         | .matchE b e arms, [ge, ga] =>
@@ -1114,7 +1114,7 @@ mutual
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
                 (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) AND
                   CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
-                proofDraft Γ (h.proof 0) q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
+                proofDraft Γ (h.proof 0) q.proofSteps (Γ.factsWith q.reading ++ Φ) ((h.pred 0).open t),
                 annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]
             | _, _ => false
@@ -1292,7 +1292,7 @@ mutual
                       (cd.args.map (CheckFormation.substTy q ts [])) gs AND
                     (match D.records c, record with
                       | none, _ => true
-                      | some rd, some proof => proofDraft Γ proof limit (Γ.facts ++ Φ)
+                      | some rd, some proof => proofDraft Γ proof limit (Γ.factsWith q.reading ++ Φ)
                           ((rd.refinement c).open (.dataValue c (Val.toTermSlots (w :: ws))))
                       | some _, none => false))))))
       | none => false
@@ -1305,7 +1305,7 @@ mutual
             (decide (b.HasSort sort) AND
               ((decide (p.Sorted Γ (some b)) AND CheckFormation.predAppsFormed? Γ (some b) p) AND
                 (decide (p.WF (Γ.length + 1)) AND
-                  (proofDraft Γ proof limit (Γ.facts ++ Φ) (p.open t) AND
+                  (proofDraft Γ proof limit (Γ.factsWith q.reading ++ Φ) (p.open t) AND
                     (CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [1]) b AND
                       CheckFormation.declaredPred q D.core C Γ (some b) (path ++ [2]) p))))))
     | _, _, _ => false
@@ -1314,7 +1314,7 @@ mutual
       List Val → Ty → List ElemGuide → Draft
     | [], _, [] => true
     | v :: vs, a, .mk b g c :: gs => arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
-        (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND elems q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
+        (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND elems q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs a gs)
     | _, _, _ => false
   def fields (q : CheckFormation.Input) (D : Declarations) (builtinSource : BuiltinSource) (sat : SatDec)
       (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) (limit : Nat) (path : List Nat) :
@@ -1322,7 +1322,7 @@ mutual
     | [], [], [] => true
     | v :: vs, a :: as, .mk b g c :: gs => CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [3]) a AND
         (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [0]) v b g AND
-          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND fields q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
+          (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND fields q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) vs as gs))
     | _, _, _ => false
 end
 
@@ -1332,7 +1332,7 @@ def valsTys (q : CheckFormation.Input) (D : Declarations) (builtinSource : Built
   | [], [], [] => true
   | v :: vs, a :: as, .mk b g c :: gs => CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [0]) a AND
       (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) v b g AND
-        (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND
+        (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND
           valsTys q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [2]) vs as gs))
   | _, _, _ => false
 
@@ -1344,7 +1344,7 @@ def valsTel (q : CheckFormation.Input) (D : Declarations) (builtinSource : Built
   | v :: vs, .param _ a rest, r, e, .mk b g c :: gs =>
       CheckOpenFormation.annotation q q.rangeKinds D.core C Γ (path ++ [0]) a AND
         (arg q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [1]) v b g AND
-          (subtypeDraftAs q.atoms D.core Γ Φ limit b a c AND
+          (subtypeDraftAs (r := q.reading) q.atoms D.core Γ Φ limit b a c AND
             valsTel q D builtinSource sat C Γ0 k Γ Φ limit (path ++ [2]) vs
               (CheckFormation.bindValueTel q v rest) r e gs))
   | _, _, _, _, _ => false
@@ -1367,7 +1367,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
         Opened.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [spread, .list (x :: xs)])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
         effCovers q.formation.atoms e (h.eff 0),
         CheckOpen.annotation q C Γ path result]
     | _, _ => false
@@ -1376,7 +1376,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
         Opened.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           (ds.map (fun d => d.toVal.rename (· + k)) ++ [.list (y :: ys), spread])
           (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) result (h.le 0),
         effCovers q.formation.atoms e (h.eff 0),
         CheckOpen.annotation q C Γ path result]
     | _, _ => false
@@ -1392,7 +1392,7 @@ def checkSpreadAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (ds : Li
           (ds.map (fun d => d.toVal.rename (· + (k + 1))) ++
             [.var 0, .list (Val.renameList (· + 1) (x :: xs))])
           (Tel.shiftV (k + 1) 0 t) (h.ty 1) (h.eff 1) (h.args 1),
-        subtypeDraftAs q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core (Γ.extend (h.ty 0)) (Φ.map Pred.lift) q.proofSteps
           (h.ty 1) (result.shiftV 1 0) (h.le 0),
         effCovers q.formation.atoms (Eff.shiftV 1 0 e) (h.eff 1),
         CheckOpen.annotation q C Γ path result])
@@ -1406,7 +1406,7 @@ def checkJoinAt (q : Check.Input) (C : TypeCtx) (Γ0 : Ctx) (t : Tel) (k : Nat) 
     | [right] => Draft.all [
         Opened.valsTel q.formation q.D q.builtinSource q.satDec C Γ0 k Γ Φ q.proofSteps path
           [left, right.rename (· + depth)] (Tel.shiftV k 0 t) (h.ty 0) (h.eff 0) (h.args 0),
-        subtypeDraftAs q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string) (h.le 0),
+        subtypeDraftAs (r := q.reading) q.formation.atoms q.D.core Γ Φ q.proofSteps (h.ty 0) (.base .string) (h.le 0),
         effCovers q.formation.atoms e (h.eff 0)]
     | _ => false
   | .node .Join_step h [g] => match rights with
@@ -1707,7 +1707,7 @@ mutual
               cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), CheckOpen.annotation q C Γ path (.refined (.data cd.data ts) (rd.refinement c)),
               Draft.afterJoins (checkTypesAt q rows Δ C Γ Φ R (child path 0) args as ε ga)
                 (Draft.all [hintedvalsTys q C Γ as.length Γ' Φ' path fields (cd.args.map (CheckFormation.substTy q.formation (shiftTs as.length ts) [])) h 0,
-              proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.facts ++ Φ')
+              proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                 ((liftRef as.length (rd.refinement c)).open (.dataValue c (Val.toTermSlots fields))),
               recordBuildPositionsOkB cd.args.length positions as.length])]
           | _, _ => false
@@ -1754,7 +1754,7 @@ mutual
                   (cd.args.map (CheckFormation.substTy q.formation (shiftTs (as.length + 1 + δ.length) ts) [])) h 0,
                 CheckFormation.argsKinded q.formation q.D.core C ts (List.replicate cd.ntys .value),
                 cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0), exhaustive q closedView source [recordUpdatePattern c n positions],
-                proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.facts ++ Φ')
+                proofDraft Γ' (h.proof 0) q.proofSteps (Γ'.factsWith q.reading ++ Φ')
                   ((liftRef (as.length + 1 + δ.length) (rd.refinement c)).open (.dataValue c (Val.toTermSlots values))),
                 recordUpdatePositionsOkB n positions as.length])]
             | none => false
@@ -2050,7 +2050,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と偽の枝の false の型として検査する（条件の位置の篩付きの and）。
@@ -2058,7 +2058,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl)
             (Draft.all [decide (Ordinary t), CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr),
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean false)) a ε gf,
@@ -2070,7 +2070,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.base .boolean) a,
             checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs (.base .boolean) ε gr)]
         -- 結果の型 a を右辺と真の枝の true の型として検査する（条件の位置の篩付きの or）。
@@ -2078,7 +2078,7 @@ mutual
           let t := h.ty 0; let facts := h.factsAt 0
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) lhs t ε gl)
             (Draft.all [decide (Ordinary t), CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift)
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift)
               (facts.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkExprAt q rows Δ C Γ facts R p (child path 1) rhs a ε gr),
             checkExprAt q rows Δ C Γ Φ R p (child path 2) (.literal (.boolean true)) a ε gt,
@@ -2097,7 +2097,7 @@ mutual
           Draft.all [rawTyEq q.formation.atoms (.refined (.list t) pred) a, CheckOpen.annotation q C Γ path (.refined (.list t) pred),
             Draft.afterJoins (checkTypesAt q rows Δ C Γ Φ R (child path 0) es as ε ges)
               (Draft.all [hintedvalsTys q C Γ k (bindParams Γ as) (liftMany k Φ) path (boundVars k) (List.replicate k (t.shiftV k 0)) h 0,
-            proofDraft (bindParams Γ as) (h.proof 0) q.proofSteps ((bindParams Γ as).facts ++ liftMany k Φ)
+            proofDraft (bindParams Γ as) (h.proof 0) q.proofSteps ((bindParams Γ as).factsWith q.reading ++ liftMany k Φ)
               ((liftRef k pred).open (.listValue (Val.toTermSlots (boundVars k))))])]
         | _, _ => false
       | .E_ListSpread => match e, children with
@@ -2132,9 +2132,9 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [decide (Ordinary t),            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
             Draft.afterJoins (joins q Γ Φ (h.subtypes.drop 1)) (Draft.all [
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
               (checkBlockAt q rows Δ C Γ fn R p (child path 2) no a ε gn),
             CheckFormation.declaredTy q.formation q.D.core C Γ path a])])
         | _, _ => false
@@ -2143,9 +2143,9 @@ mutual
           let t := h.ty 0; let fy := h.factsAt 0; let fn := h.factsAt 1
           Draft.afterCondition (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc) (Draft.all [decide (Ordinary t),            CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
             Draft.afterJoins (joins q Γ Φ (h.subtypes.drop 1)) (Draft.all [
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes a ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
               (checkExprAt q rows Δ C Γ fn R p (child path 2) no a ε gn),
             CheckFormation.declaredTy q.formation q.D.core C Γ path a])])
         | _, _ => false
@@ -2155,7 +2155,7 @@ mutual
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc)
             (Draft.all [rawTyEq q.formation.atoms (.base .unit) a, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes (.base .unit) ε gy)])
         | _, _ => false
       | .E_IfOnlyFacts => match e, children with
@@ -2165,10 +2165,10 @@ mutual
           Draft.afterVersions (checkExprAt q rows Δ C Γ Φ R .other (child path 0) cond t ε gc)
             (Draft.all [rawTyEq q.formation.atoms b a, decide (Ordinary t),
             CertificateScan.subtype q (Γ.extend t) (Φ.map Pred.lift) h 0 (t.shiftV 1 0) (.base .boolean),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) true :: Φ.map Pred.lift) (fy.map (Pred.shiftV 1 0)) (h.proofsAt 0))
               (checkBlockAt q rows Δ C Γ fy R p (child path 1) yes b ε gy),
-            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
-              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.facts ++ fn) [u] (h.proofsAt 2)), CheckOpen.annotation q C Γ path b])
+            Draft.after (CertificateScan.factsEntailed (Γ.extend t) q.proofSteps ((Γ.extend t).factsWith q.reading ++ boolCond (.var 0) false :: Φ.map Pred.lift) (fn.map (Pred.shiftV 1 0)) (h.proofsAt 1))
+              (CertificateScan.factsEntailed Γ q.proofSteps (Γ.factsWith q.reading ++ fn) [u] (h.proofsAt 2)), CheckOpen.annotation q C Γ path b])
         | _, _ => false
       | .E_Match => match e, children with
         | .matchE b e arms, [ge, ga] =>
@@ -2312,7 +2312,7 @@ mutual
                 checkExprAt q rows Δ C Γ Φ R p path e (h.ty 0) ε ge,
                 (decide ((h.pred 0).Sorted Γ (some (h.ty 0)) ∧ (h.pred 0).WF (Γ.length + 1)) AND
                   CheckFormation.predAppsFormed? Γ (some (h.ty 0)) (h.pred 0)),
-                proofDraft Γ (h.proof 0) q.proofSteps (Γ.facts ++ Φ) ((h.pred 0).open t),
+                proofDraft Γ (h.proof 0) q.proofSteps (Γ.factsWith q.reading ++ Φ) ((h.pred 0).open t),
                 CheckOpen.annotation q C Γ path (h.ty 0),
                 CheckFormation.declaredPred q.formation q.D.core C Γ (some (h.ty 0)) path (h.pred 0)]
             | _, _ => false

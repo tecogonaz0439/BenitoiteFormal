@@ -26,7 +26,7 @@ def input : Check.Input where
   D := declarations
   builtinSource := .custom builtins
   opPrim := fun _ _ => none
-  formation := ⟨[], fun _ => [], []⟩
+  formation := ⟨[], fun _ => [], [], .runtime⟩
   proofSteps := 10
   methods := ["id"]
   methodParamNames := fun _ _ => ["path"]
