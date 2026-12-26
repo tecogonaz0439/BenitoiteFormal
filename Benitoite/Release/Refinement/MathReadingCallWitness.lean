@@ -9,7 +9,8 @@ import Benitoite.Release.Refinement.MathReadingCallArgs
 証人を、代入した列の篩を深く消した列（`Ty.closeRefinements`）にする。
 
 - `Ty.closeRefinements`: 篩を全て消し、関数型・継続の型・依存する関数型は閉じた代わりの型にする。sort は変わらず
-  （`Ty.sort?_closeRefinements`）、値の変数を持たず（`Ty.closeRefinements_wf`）、継続の型を持たない。
+  （`Ty.sort?_closeRefinements`）、消した型（述語の項の型引数の位置に置く型）も変わらず（`Ty.erase_closeRefinements`）、
+  値の変数を持たず（`Ty.closeRefinements_wf`）、継続の型を持たない。
 - `Surface.HasTypeQ.reflect_typeArgs_witness`: 本体の型付けの呼出しから、証人の三つの欄（閉じていること、継続の型を
   持たないこと、sort が写しの署名の型引数の sort であること）を得る。型引数が値の変数を参照しないことは前提に置かない。
 - 依存する仮引数の代入の合成は、依存列のまま `instantiatedTel_substAt` で行う（`instantiatedTel_subst_typeArgs`）。
@@ -193,5 +194,25 @@ theorem instantiatedTel_subst_typeArgs {nt : Nat} {t : Tel} (hw : (Ty.dependentF
     Tel.substAt 0 ts [] (instantiatedTel t as es) =
       instantiatedTel t (as.map (Ty.substAt 0 ts [])) (es.map (Eff.substAt 0 ts [])) :=
   instantiatedTel_substAt hw as es hn hr 0 ts []
+
+mutual
+  /-- 篩を深く消しても、消した型（述語の項の型引数の位置に置く型）は変わらない。 -/
+  theorem Ty.erase_closeRefinements : (a : Ty) → (Ty.closeRefinements a).erase = a.erase
+    | .refined a _ => by rw [Ty.closeRefinements, Ty.erase_closeRefinements a, Ty.erase]
+    | .data d as => by rw [Ty.closeRefinements, Ty.erase, Ty.erase, Ty.eraseList_closeRefinements as]
+    | .list a => by rw [Ty.closeRefinements, Ty.erase, Ty.erase, Ty.erase_closeRefinements a]
+    | .set a => by rw [Ty.closeRefinements, Ty.erase, Ty.erase, Ty.erase_closeRefinements a]
+    | .map a b => by
+      rw [Ty.closeRefinements, Ty.erase, Ty.erase, Ty.erase_closeRefinements a, Ty.erase_closeRefinements b]
+    | .base _ | .opaque .. | .external .. | .tapp .. | .reference _ | .lazy _ | .dict .. | .fn .. | .cont ..
+    | .dependentFn _ | .tvar _ | .bytes | .ctor _ | .scoped .. | .pathBases | .scopePattern _ => by
+      simp [Ty.closeRefinements, Ty.closedStandIn, Ty.erase]
+  theorem Ty.eraseList_closeRefinements : (as : List Ty) →
+      Ty.eraseList (Ty.closeRefinementsList as) = Ty.eraseList as
+    | [] => by rw [Ty.closeRefinementsList]
+    | a :: as => by
+      rw [Ty.closeRefinementsList, Ty.eraseList, Ty.eraseList, Ty.erase_closeRefinements a,
+        Ty.eraseList_closeRefinements as]
+end
 
 end Benitoite.Release.Refinement
