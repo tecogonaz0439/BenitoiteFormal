@@ -134,10 +134,10 @@ theorem Arms.reflectMatch_covered_of_hasArms {q : Check.Input} {view : CoverageV
     (hT : HasArmsQ q.D Bt opPrim Qn Δ C Γ Φ R pos arms a b ε)
     (harms : arms.reflectCases? B E path (some s) a excl g = some o)
     (hex : Check.exhaustive q view a (arms.reflectPlainPatterns.map Pattern.toCore) = true)
-    (hs : s.FieldChainBase) (hsa : a.Support (· ∈ q.formation.atoms))
-    (hm : MathMeaning q.D.core.cons ι η a (s.interpret ι η)) :
+    (hsa : a.Support (· ∈ q.formation.atoms)) {ι' : SymbolModel} {η' : ObservationEnvModel}
+    (hm : MathMeaning q.D.core.cons ι' η' a (s.interpret ι η)) :
     ∃ p ∈ arms.reflectPlainPatterns, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs) ∧ g.interpret ι η = true := by
-  refine reflectMatch_covered_of_copy hqs.ctors hex (fun _ => rfl) (ReflectFieldsAgree.of_decls hD hqs) hs
+  refine reflectMatch_covered_of_copy hqs.ctors hex (fun _ => rfl) (ReflectFieldsAgree.of_decls hD hqs)
     (by rw [hD.atoms]; exact hsa) hm ?_
     (fun p hp => Arms.reflectCases?_ok arms harms p (Arms.reflectPlainPatterns_sub arms p hp))
   intro p hp
@@ -145,6 +145,23 @@ theorem Arms.reflectMatch_covered_of_hasArms {q : Check.Input} {view : CoverageV
   exact PatternFits.of_patTy (fun _ => rfl) p hpl hδ
 
 end HasArmsCovered
+
+/-- 整数のパターンを持たない腕の列では、検査器の網羅の判定が読む guard の無い選択肢のパターンの列（`Arms.unguardedPatterns`）は、
+`Arms.reflectPlainPatterns` の写しである。検査器の `match` の検査が通れば、`Arms.reflectMatch_covered_of_hasArms` の網羅の
+前提（`hex`）が得られる。 -/
+theorem Arms.unguardedPatterns_of_noInteger : (arms : Arms) → arms.reflectIntegerScrutinee = false →
+    arms.unguardedPatterns = arms.reflectPlainPatterns.map Pattern.toCore
+  | .nil, _ => rfl
+  | .cons alts none _ rest, h => by
+    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff, List.any_eq_false] at h
+    simp only [Arms.unguardedPatterns, Arms.reflectPlainPatterns, List.map_append,
+      Arms.unguardedPatterns_of_noInteger rest h.2, Alternative.toCoreList, List.map_map]
+    congr 1
+    rw [List.filter_eq_self.mpr (by simpa using h.1)]
+    simp [Function.comp_def, Alternative.toCore]
+  | .cons alts (some _) _ rest, h => by
+    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff] at h
+    exact Arms.unguardedPatterns_of_noInteger rest h.2
 
 end ShapeCov
 end Benitoite.Release.Refinement

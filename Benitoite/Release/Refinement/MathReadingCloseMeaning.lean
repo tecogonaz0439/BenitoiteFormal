@@ -32,13 +32,16 @@ inductive WeakRel (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : O
       θ₁.values = (fun i => some (.var i)) → θ₂.values = (fun i => some (.var i)) → θ₁.ranges = θ₂.ranges →
       (∀ i, WeakRel cons ι η (θ₁.types i) (θ₂.types i)) → a.ReadPredsAt (fun _ _ => True) →
       WeakRel cons ι η (a.rawBind θ₁) (a.rawBind θ₂)
+  /-- 型変数へは、どの型からも弱められる（型変数の核の型は観測を持たず、篩も持たない）。 -/
+  | tvar {X i} : WeakRel cons ι η X (.tvar i)
 
-/-- 弱める対応の一段: 正規形の核の型の形の対応と、篩の連言の一方向の対応。 -/
+/-- 弱める対応の一段: 正規形の核の型の形の対応（右の核の型が観測を持たなければ形を問わない）と、篩の連言の一方向の
+対応。 -/
 def WeakSim (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (X Y : Ty) : Prop :=
-  ShapeSim cons (WeakRel cons ι η) X.norm.core Y.norm.core ∧ PredSim cons ι η X Y
+  (ShapeSim cons (WeakRel cons ι η) X.norm.core Y.norm.core ∨ Y.norm.core.sort? = none) ∧ PredSim cons ι η X Y
 
 theorem WeakSim.refl {cons ι η} (X : Ty) : WeakSim cons ι η X X :=
-  ⟨⟨rfl, fun A hA => ⟨A, hA, .refl⟩, fun _ As hA => ⟨As, hA, rfl, fun _ _ _ _ _ => .refl⟩⟩,
+  ⟨.inl ⟨rfl, fun A hA => ⟨A, hA, .refl⟩, fun _ As hA => ⟨As, hA, rfl, fun _ _ _ _ _ => .refl⟩⟩,
     fun _ _ hp => hp⟩
 
 theorem WeakSim.norm {cons ι η X Y} (h : WeakSim cons ι η X Y) : WeakSim cons ι η X.norm Y.norm := by
@@ -80,7 +83,7 @@ theorem WeakSim.ofBind {cons ι η} (hread : ConsFieldsReadable cons) {θ₁ θ�
     · exact hp r (.inr hr')
   | .list b, h => by
     simp only [Ty.rawBind]
-    refine ⟨⟨rfl, fun A hA => ?_, fun d As hA => ?_⟩, fun o _ _ p hp => ?_⟩
+    refine ⟨.inl ⟨rfl, fun A hA => ?_, fun d As hA => ?_⟩, fun o _ _ p hp => ?_⟩
     · simp only [Ty.norm, Ty.core, Ty.list.injEq] at hA
       subst hA
       exact ⟨_, by simp only [Ty.norm, Ty.core], .norm (.bind hv₁ hv₂ hr hθ h)⟩
@@ -88,7 +91,7 @@ theorem WeakSim.ofBind {cons ι η} (hread : ConsFieldsReadable cons) {θ₁ θ�
     · simp [Ty.refinementPredicates] at hp
   | .data d as, h => by
     simp only [Ty.rawBind]
-    refine ⟨⟨rfl, fun A hA => ?_, fun d' As hA => ?_⟩, fun o _ _ p hp => ?_⟩
+    refine ⟨.inl ⟨rfl, fun A hA => ?_, fun d' As hA => ?_⟩, fun o _ _ p hp => ?_⟩
     · simp only [Ty.norm, Ty.core] at hA; cases hA
     · simp only [Ty.norm, Ty.core, Ty.data.injEq] at hA
       obtain ⟨rfl, rfl⟩ := hA
@@ -110,7 +113,7 @@ theorem WeakSim.ofBind {cons ι η} (hread : ConsFieldsReadable cons) {θ₁ θ�
   | .base b, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
   | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .dependentFn _, _ | .external _ _, _
   | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => by
-    refine ⟨ShapeSim.of_sort ?_ ?_ ?_, fun o _ _ p hp => ?_⟩ <;>
+    refine ⟨.inl (ShapeSim.of_sort ?_ ?_ ?_), fun o _ _ p hp => ?_⟩ <;>
       first
       | (rw [Ty.sort?_norm_core, Ty.sort?_norm_core]; simp [Ty.rawBind, Ty.sort?, hr])
       | (rw [Ty.sort?_norm_core]; (try cases b) <;> simp [Ty.rawBind, Ty.sort?])
@@ -128,7 +131,7 @@ theorem WeakSim.close {cons ι η} (hread : ConsFieldsReadable cons) :
     exact iha.2 o hs (fun q hq => hp q (.inl hq))
   | .list A => by
     simp only [Ty.closeRefinements]
-    refine ⟨⟨rfl, fun B hB => ?_, fun d As hA => ?_⟩, fun o _ _ p hp => ?_⟩
+    refine ⟨.inl ⟨rfl, fun B hB => ?_, fun d As hA => ?_⟩, fun o _ _ p hp => ?_⟩
     · simp only [Ty.norm, Ty.core, Ty.list.injEq] at hB
       subst hB
       exact ⟨_, by simp only [Ty.norm, Ty.core], .norm .close⟩
@@ -136,7 +139,7 @@ theorem WeakSim.close {cons ι η} (hread : ConsFieldsReadable cons) :
     · simp [Ty.refinementPredicates] at hp
   | .data d as => by
     simp only [Ty.closeRefinements, Ty.closeRefinementsList_eq_map]
-    refine ⟨⟨rfl, fun A hA => ?_, fun d' As hA => ?_⟩, fun o _ _ p hp => ?_⟩
+    refine ⟨.inl ⟨rfl, fun A hA => ?_, fun d' As hA => ?_⟩, fun o _ _ p hp => ?_⟩
     · simp only [Ty.norm, Ty.core] at hA; cases hA
     · simp only [Ty.norm, Ty.core, Ty.data.injEq] at hA
       obtain ⟨rfl, rfl⟩ := hA
@@ -156,7 +159,7 @@ theorem WeakSim.close {cons ι η} (hread : ConsFieldsReadable cons) :
   | .base b | .opaque _ _ | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .map _ _ | .set _ | .bytes
   | .dict _ _ | .ctor _ | .dependentFn _ | .external _ _ | .scoped _ _ _ | .pathBases | .scopePattern _
   | .tvar _ | .tapp _ _ => by
-    refine ⟨ShapeSim.of_sort ?_ ?_ ?_, fun o _ _ p hp => ?_⟩ <;>
+    refine ⟨.inl (ShapeSim.of_sort ?_ ?_ ?_), fun o _ _ p hp => ?_⟩ <;>
       first
       | (rw [Ty.sort?_norm_core, Ty.sort?_norm_core, Ty.sort?_closeRefinements])
       | (rw [Ty.sort?_norm_core]; (try cases b) <;> simp [Ty.sort?])
@@ -170,6 +173,7 @@ theorem WeakRel.sim {cons ι η} (hread : ConsFieldsReadable cons) {X Y : Ty} (h
   | norm _ ih => exact ih.norm
   | close => exact WeakSim.close hread _
   | bind hv₁ hv₂ hr hθ hP ih => exact WeakSim.ofBind hread hv₁ hv₂ hr hθ ih _ hP
+  | tvar => exact ⟨.inr (by simp [Ty.norm, Ty.core, Ty.sort?]), fun _ _ _ p hp => by simp [Ty.refinementPredicates] at hp⟩
 
 mutual
   /-- 数学の意味は、弱める対応の右の型へ移る。 -/
@@ -177,7 +181,9 @@ mutual
       (h : MathMeaning cons ι η X o) (hR : WeakRel cons ι η X Y) : MathMeaning cons ι η Y o :=
     match h with
     | .mk hs hp =>
-      .mk (MathShape.of_weakSim hread hs (hR.sim hread).1) (fun p hp' => by
+      .mk (match (hR.sim hread).1 with
+        | .inl hs' => MathShape.of_weakSim hread hs hs'
+        | .inr h0 => .unobserved h0) (fun p hp' => by
         rw [Ty.predicates_norm] at hp'
         exact (hR.sim hread).2 o hs (fun q hq => hp q (by rw [Ty.predicates_norm]; exact hq)) p hp')
   theorem MathShape.of_weakSim {cons ι η} (hread : ConsFieldsReadable cons) {T U : Ty} {o : Option Observation}
@@ -228,7 +234,18 @@ theorem MathMeaning.closeTypeArgs {cons ι η} (hread : ConsFieldsReadable cons)
   cases hB
   exact .close
 
-/-- 引数の列の版: 仮引数の型が読む位置に型変数の適用を持たなければ、型引数を代入した仮引数の型での引数の意味は、
+/-- 閉じた型から開いた型への弱め: 読む位置に型変数の適用を持たない型 `X` に型引数 `ts` を代入した型の意味は、`X` の
+意味を与える。型変数の位置の核の型は観測を持たないので、代入した型の観測の形を問わない。篩の述語は代入で変わらない。 -/
+theorem MathMeaning.openTypeArgs {cons ι η} (hread : ConsFieldsReadable cons) {X : Ty} {ts : List Ty}
+    {o : Option Observation} (hX : X.ReadPredsAt (fun _ _ => True)) (h : MathMeaning cons ι η (X.subst ts []) o) :
+    MathMeaning cons ι η X o := by
+  rw [Ty.subst_eq_rawBind_norm] at h
+  have h' := h.of_weakRel hread (Y := (X.rawBind (renEnv id)).norm)
+    (.norm (.bind rfl (by simp) (by simp [typeEnvAt]) (fun i => by rw [renEnv_types]; exact .tvar) hX))
+  rw [Ty.rawBind_id] at h'
+  exact (MathMeaning.norm_iff X o).mp h'
+
+/-- 引数の列の版): 仮引数の型が読む位置に型変数の適用を持たなければ、型引数を代入した仮引数の型での引数の意味は、
 篩を深く消した型引数を代入した型での意味を与える（型引数の sort は変わらない）。 -/
 theorem MathArgs.closeTypeArgs {cons} {ι : SymbolModel} (hread : ConsFieldsReadable cons) {ps ts : List Ty}
     {os : List (Option Observation)} (hps : ∀ p ∈ ps, p.ReadPredsAt (fun _ _ => True))

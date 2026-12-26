@@ -213,12 +213,13 @@ variable {ι : SymbolModel} {η : ObservationEnvModel}
 （`CheckPatterns.surfacePatTy`）とパターンの宣言の対応（`ReflectPatternDeclsAgree`）から得る。 -/
 theorem reflectMatch_covered_of_typing {q : Check.Input} {view : CoverageView} {a : Ty} {ps : List Pattern}
     (hqs : q.formation.Sound q.D.core) (hex : Check.exhaustive q view a (ps.map Pattern.toCore) = true)
-    {B : ReflectBodyEnv} (hD : ReflectPatternDeclsAgree q B) {s : Term} (hs : s.FieldChainBase)
-    (hsa : a.Support (· ∈ q.formation.atoms)) (hm : MathMeaning q.D.core.cons ι η a (s.interpret ι η))
+    {B : ReflectBodyEnv} (hD : ReflectPatternDeclsAgree q B) {s : Term}
+    (hsa : a.Support (· ∈ q.formation.atoms)) {ι' : SymbolModel} {η' : ObservationEnvModel}
+    (hm : MathMeaning q.D.core.cons ι' η' a (s.interpret ι η))
     (hty : ∀ p ∈ ps, ∃ δ, CheckPatterns.surfacePatTy q.formation q.D p a = some δ) (hpl : ∀ p ∈ ps, Pattern.Plain p)
     (hok : ∀ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs)) :
     ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs) ∧ g.interpret ι η = true := by
-  refine reflectMatch_covered_of_copy hqs.ctors hex (fun _ => rfl) (ReflectFieldsAgree.of_decls hD hqs) hs
+  refine reflectMatch_covered_of_copy hqs.ctors hex (fun _ => rfl) (ReflectFieldsAgree.of_decls hD hqs)
     (by rw [hD.atoms]; exact hsa) hm ?_ hok
   intro p hp
   obtain ⟨δ, hδ⟩ := hty p hp
@@ -332,12 +333,12 @@ theorem Arms.reflectMatch_covered_of_typing {q : Check.Input} {view : CoverageVi
     {E : ReflectTermEnv} {path : List Pred} {excl : Pred} {g : Check.Guide} {o : ReflectSlotOut}
     (harms : arms.reflectCases? B E path (some s) a excl g = some o)
     (hex : Check.exhaustive q view a (arms.reflectPlainPatterns.map Pattern.toCore) = true)
-    (hs : s.FieldChainBase) (hsa : a.Support (· ∈ q.formation.atoms))
-    (hm : MathMeaning q.D.core.cons ι η a (s.interpret ι η))
+    (hsa : a.Support (· ∈ q.formation.atoms)) {ι' : SymbolModel} {η' : ObservationEnvModel}
+    (hm : MathMeaning q.D.core.cons ι' η' a (s.interpret ι η))
     (hty : ∀ p ∈ arms.reflectPlainPatterns, ∃ δ, CheckPatterns.surfacePatTy q.formation q.D p a = some δ)
     (hpl : ∀ p ∈ arms.reflectPlainPatterns, Pattern.Plain p) :
     ∃ p ∈ arms.reflectPlainPatterns, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs) ∧ g.interpret ι η = true :=
-  ShapeCov.reflectMatch_covered_of_typing hqs hex hD hs hsa hm hty hpl
+  ShapeCov.reflectMatch_covered_of_typing hqs hex hD hsa hm hty hpl
     (fun p hp => Arms.reflectCases?_ok arms harms p (Arms.reflectPlainPatterns_sub arms p hp))
 
 end ArmsCovered

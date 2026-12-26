@@ -271,6 +271,17 @@ theorem Term.interpret_field_chain {ι : SymbolModel} {η : ObservationEnvModel}
   rw [Term.interpretPath_chain t ht [r]]
   rfl
 
+/-- 欄の射影の項の解釈は、受け手の項の解釈を射影した値である。受け手の形は限らない（構成子の値の項の欄を読む
+`interpretPath` の値も、項の解釈を射影した値に等しい。`interpretPath_eq_projectPath`）。 -/
+theorem Term.interpret_field {ι : SymbolModel} {η : ObservationEnvModel} (t : Term) (r : FieldRef) :
+    (Term.field r t).interpret ι η =
+      some (match t.interpret ι η with
+        | some v => v.projectField r
+        | none => Observation.default r.result) := by
+  show interpretPath ι η [r] t = _
+  rw [interpretPath_eq_projectPath [r] t]
+  rfl
+
 /-- 根が射影でも構成子の値の項でもない射影の鎖は、深い見方の構文の経路を持たない。 -/
 theorem dataSeeView_chain {ι : SymbolModel} {η : ObservationEnvModel} :
     (t : Term) → t.FieldChainBase → ∀ rs, dataSeeView ι η rs t = none

@@ -18,7 +18,8 @@ import Benitoite.Release.Refinement.MathReadingMeasureModels
 - 写しの宣言と構成子の表の一致（`ReflectFieldsAgree`）: 照合する型が原子の上にあれば、本体の写しの構成子の欄の型が、
   構成子の表の欄の型を具体化した型と正規形で等しい。パターンの宣言の対応と形成の入力の健全性から得る
   （`ReflectFieldsAgree.of_decls`）。照合する型が原子の上にあることは、パターンの照合の各々の段に前提として置く。
-- 照合する値の項は射影の鎖（`Term.FieldChainBase`）で、解釈が写しの元の観測である。
+- 照合する値の項の解釈が、写しの元の観測である。項の形は限らない（構成子の値の項の欄の射影も、項の解釈を射影した値で
+  ある。`Term.interpret_field`）。照合する値の型の数学の意味は、項を読む記号の意味と環境と別の組で読んでよい。
 
 網羅の判定へ入る鎖（`math_exhaustive_copy`）と組むと、全ての選択肢が型に合えば、条件が真になる選択肢がある
 （`reflectMatch_covered_of_copy`）。
@@ -243,7 +244,7 @@ mutual
       (hB : ReflectFieldsAgree B cons) :
       (p : Pattern) → (a : Ty) → (s : Option Term) → (o : Option Observation) → (v : Val) → (g : Pred) →
       (bs : List (Option Term × Ty)) → p.reflectMatch? B s a = some (g, bs) →
-      (∀ t, s = some t → t.FieldChainBase ∧ t.interpret ι η = o) → CopyMeaning cons a o v →
+      (∀ t, s = some t → t.interpret ι η = o) → CopyMeaning cons a o v →
       PatternFits cons a p → (matchVal p.toCore v).isSome = true → a.Support (· ∈ B.formation.atoms) →
       g.interpret ι η = true
     | .wild, _, _, _, _, _, _, h, _, _, _, _, _ => by
@@ -260,7 +261,7 @@ mutual
       | some st =>
         simp only [Pattern.reflectMatch?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, _⟩ := h
-        obtain ⟨_, hst⟩ := hs st rfl
+        have hst := hs st rfl
         simp only [PatternFits] at hf
         obtain ⟨ob, rfl, hob⟩ := hcp.observed (s := .boolean) (by rw [← Ty.sort?_norm_core_copy]; exact hf)
         cases ob <;> simp [Observation.sort] at hob
@@ -278,7 +279,7 @@ mutual
       | some st =>
         simp only [Pattern.reflectMatch?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, _⟩ := h
-        obtain ⟨_, hst⟩ := hs st rfl
+        have hst := hs st rfl
         simp only [PatternFits] at hf
         obtain ⟨ob, rfl, hob⟩ := hcp.observed (s := .character) (by rw [← Ty.sort?_norm_core_copy]; exact hf)
         cases ob <;> simp [Observation.sort] at hob
@@ -296,7 +297,7 @@ mutual
       | some st =>
         simp only [Pattern.reflectMatch?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, _⟩ := h
-        obtain ⟨_, hst⟩ := hs st rfl
+        have hst := hs st rfl
         simp only [PatternFits] at hf
         obtain ⟨ob, rfl, hob⟩ := hcp.observed (s := .string) (by rw [← Ty.sort?_norm_core_copy]; exact hf)
         cases ob <;> simp [Observation.sort] at hob
@@ -316,7 +317,7 @@ mutual
       | some st =>
         simp [Pattern.reflectMatch?, Const.reflectInt?] at h
         obtain ⟨rfl, _⟩ := h
-        obtain ⟨_, hst⟩ := hs st rfl
+        have hst := hs st rfl
         obtain ⟨ob, rfl, hob⟩ := hcp.observed (s := .character) (by rw [← Ty.sort?_norm_core_copy]; exact hf)
         cases ob <;> simp [Observation.sort] at hob
         rename_i c0
@@ -345,7 +346,7 @@ mutual
         obtain ⟨⟨p1, b1⟩, hfm, h⟩ := Option.map_eq_some_iff.mp h
         simp only [Prod.mk.injEq] at h
         obtain ⟨rfl, _⟩ := h
-        obtain ⟨hcb, hst⟩ := hs st rfl
+        have hst := hs st rfl
         cases hcp with
         | mk hc =>
           rw [hcore] at hc
@@ -367,7 +368,7 @@ mutual
             have hfe := hB.1 c a d fs cd d' ts hsa hcf hcd hcore
             have hcms' : CopyMeanings cons fs fos vargs := CopyMeanings.of_norm_eq hfe.symm hcms
             have hfit' : PatternsFit cons fs args := PatternsFit.of_norm_eq _ _ hfe.symm args hfit
-            have hp1 := reflectMatchFields_true_of_copy hB args st d c 0 fs fos fos vargs p1 b1 hfm hcb hst
+            have hp1 := reflectMatchFields_true_of_copy hB args st d c 0 fs fos fos vargs p1 b1 hfm hst
               (List.drop_zero) hcms' hfit' hml (hB.2 c a d fs hsa hcf)
             refine reflectAnd_interpret_of ?_ hp1
             simp [Pred.interpret, Pred.atomValue, observeAs, hst, Observation.sort]
@@ -386,7 +387,7 @@ mutual
             obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
             simp only [Prod.mk.injEq] at h
             obtain ⟨rfl, _⟩ := h
-            obtain ⟨_, hst⟩ := hs st rfl
+            have hst := hs st rfl
             have he0 : e0.Support (· ∈ B.formation.atoms) := by
               have := (Ty.support_core_iff _ a).mpr hsa
               rw [Ty.core_eq_stripTopRefinements, hstrip] at this
@@ -440,14 +441,13 @@ mutual
                       CopyMeaning cons e0 o (vs[j]?.getD (.const .unit)) →
                       kt.interpret ι η = some (.integer (j : Int)) →
                       reflectElemValue? e0 st kt rd = some (some t) →
-                      t.FieldChainBase ∧ t.interpret ι η = o := by
+                      t.interpret ι η = o := by
                     intro kt j q o _ t hfq hq1 hq2 hxj hcm hk ht
                     obtain ⟨so, hso, hnt⟩ := PatternFits.observedSort q hfq hq1 hq2
                     have hslot : e0.erase.reflectSlot = .fixed so := by
                       rw [ErasedTy.reflectSlot_erase]; exact Ty.reflectSlot_of_sort e0 hso
                     simp only [reflectElemValue?, hslot, Option.some.injEq] at ht
                     subst ht
-                    refine ⟨by simp [listAtTerm, Term.FieldChainBase], ?_⟩
                     obtain ⟨x, rfl, hx⟩ := hcm.observed hso
                     have hjl : j < xs.length := (List.getElem?_eq_some_iff.mp hxj).1
                     rw [Term.interpret_listAtTerm, hst, hk]
@@ -511,7 +511,7 @@ mutual
           obtain ⟨⟨p1, b1⟩, hfm, h⟩ := Option.map_eq_some_iff.mp h
           simp only [Prod.mk.injEq] at h
           obtain ⟨rfl, _⟩ := h
-          obtain ⟨hcb, hst⟩ := hs st rfl
+          have hst := hs st rfl
           simp only [Bool.and_eq_true] at hok
           obtain ⟨hpl, _, hnd, hlt⟩ := recordPatPositionsOkB_iff.mp hok.2
           cases hcp with
@@ -549,7 +549,7 @@ mutual
                   rw [Pattern.toCoreList_eq_map, List.getElem?_map, hq]; rfl
                 rw [List.getElem?_eq_getElem hja] at hqc
                 exact matchList_get hml (by rw [hr]; exact hqc)
-              have hp1 := reflectMatchRecord_true_of_copy hB positions args st d c fs fos vargs p1 _ hfm hcb hst
+              have hp1 := reflectMatchRecord_true_of_copy hB positions args st d c fs fos vargs p1 _ hfm hst
                 hcms' hfit' hw (hB.2 c a d fs hsa hcf)
               refine reflectAnd_interpret_of ?_ hp1
               simp [Pred.interpret, Pred.atomValue, observeAs, hst, Observation.sort]
@@ -562,16 +562,15 @@ mutual
       (ks : List Nat) → (args : List Pattern) → (st : Term) → (d : DataName) → (c : ConName) → (fs : List Ty) →
       (full : List (Option Observation)) → (vs : List Val) → (g : Pred) →
       (bs : List (Nat × List (Option Term × Ty))) →
-      Pattern.reflectMatchRecord? B st d c fs ks args = some (g, bs) → st.FieldChainBase →
-      st.interpret ι η = some (.dataValue c full) → CopyMeanings cons fs full vs → PatternsFitAt cons fs ks args →
+      Pattern.reflectMatchRecord? B st d c fs ks args = some (g, bs) → st.interpret ι η = some (.dataValue c full) → CopyMeanings cons fs full vs → PatternsFitAt cons fs ks args →
       (∀ (j k : Nat) (q : Pattern), ks[j]? = some k → args[j]? = some q →
         ∃ w, vs[k]? = some w ∧ (matchVal q.toCore w).isSome = true) →
       (∀ f ∈ fs, f.Support (· ∈ B.formation.atoms)) → g.interpret ι η = true
-    | [], [], _, _, _, _, _, _, _, _, h, _, _, _, _, _, _ => by
+    | [], [], _, _, _, _, _, _, _, _, h, _, _, _, _, _ => by
       simp only [Pattern.reflectMatchRecord?, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
-    | [], _ :: _, _, _, _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFitAt] at hf
-    | _ :: _, [], _, _, _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFitAt] at hf
-    | k :: ks, q :: qs, st, d, c, fs, full, vs, g, bs, h, hcb, hst, hcms, hf, hw, hfs => by
+    | [], _ :: _, _, _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFitAt] at hf
+    | _ :: _, [], _, _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFitAt] at hf
+    | k :: ks, q :: qs, st, d, c, fs, full, vs, g, bs, h, hst, hcms, hf, hw, hfs => by
       simp only [PatternsFitAt] at hf
       obtain ⟨⟨fty, hfk, hfq⟩, hfr⟩ := hf
       have hw' : ∀ (j k' : Nat) (q' : Pattern), ks[j]? = some k' → qs[j]? = some q' →
@@ -588,7 +587,7 @@ mutual
         obtain ⟨rfl, _⟩ := h
         obtain ⟨rfl, _⟩ := h1
         exact reflectAnd_interpret_of rfl
-          (reflectMatchRecord_true_of_copy hB ks qs st d c fs full vs p2 b2 h2 hcb hst hcms hfr hw' hfs)
+          (reflectMatchRecord_true_of_copy hB ks qs st d c fs full vs p2 b2 h2 hst hcms hfr hw' hfs)
       rw [Pattern.reflectMatchRecord?] at h
       obtain ⟨fty', hfk', h⟩ := Option.bind_eq_some_iff.mp h
       rw [hfk] at hfk'; cases hfk'
@@ -601,7 +600,7 @@ mutual
       obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, _⟩ := h
-      have hp2 := reflectMatchRecord_true_of_copy hB ks qs st d c fs full vs p2 b2 h2 hcb hst hcms hfr hw' hfs
+      have hp2 := reflectMatchRecord_true_of_copy hB ks qs st d c fs full vs p2 b2 h2 hst hcms hfr hw' hfs
       refine reflectAnd_interpret_of ?_ hp2
       obtain ⟨t, ht, h1⟩ := Option.bind_eq_some_iff.mp h1
       refine reflectMatch_true_of_copy hB q fty t fo fv p1 b1 h1 ?_ hfo hfq hmw (hfs fty (List.mem_of_getElem? hfk))
@@ -612,11 +611,10 @@ mutual
       · next so hso =>
         simp only [Option.some.injEq] at ht
         subst ht
-        refine ⟨hcb, ?_⟩
         have hsort : fty.sort? = some so := by
           rw [ErasedTy.reflectSlot_erase] at hso; exact (Ty.reflectSlot_fixed_iff fty).mp hso
         obtain ⟨x, rfl, hx⟩ := hfo.observed hsort
-        rw [Term.interpret_field_chain hcb, hst]
+        rw [Term.interpret_field st, hst]
         simp [Observation.projectField, hk, hx]
       · simp at ht
       · simp at ht
@@ -625,15 +623,14 @@ mutual
       (hB : ReflectFieldsAgree B cons) :
       (args : List Pattern) → (st : Term) → (d : DataName) → (c : ConName) → (k : Nat) → (fs : List Ty) →
       (full fos : List (Option Observation)) → (vs : List Val) → (g : Pred) → (bs : List (Option Term × Ty)) →
-      Pattern.reflectMatchFields? B st d c k fs args = some (g, bs) → st.FieldChainBase →
-      st.interpret ι η = some (.dataValue c full) → full.drop k = fos → CopyMeanings cons fs fos vs →
+      Pattern.reflectMatchFields? B st d c k fs args = some (g, bs) → st.interpret ι η = some (.dataValue c full) → full.drop k = fos → CopyMeanings cons fs fos vs →
       PatternsFit cons fs args → (matchList (Pattern.toCoreList args) vs).isSome = true →
       (∀ f ∈ fs, f.Support (· ∈ B.formation.atoms)) → g.interpret ι η = true
-    | [], _, _, _, _, [], _, _, _, _, _, h, _, _, _, _, _, _, _ => by
+    | [], _, _, _, _, [], _, _, _, _, _, h, _, _, _, _, _, _ => by
       simp only [Pattern.reflectMatchFields?, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
-    | [], _, _, _, _, _ :: _, _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFit] at hf
-    | _ :: _, _, _, _, _, [], _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFit] at hf
-    | q :: qs, st, d, c, k, fty :: ftys, full, fos, vs, g, bs, h, hcb, hst, hdrop, hcms, hf, hm, hfs => by
+    | [], _, _, _, _, _ :: _, _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFit] at hf
+    | _ :: _, _, _, _, _, [], _, _, _, _, _, _, _, _, _, hf, _, _ => by simp [PatternsFit] at hf
+    | q :: qs, st, d, c, k, fty :: ftys, full, fos, vs, g, bs, h, hst, hdrop, hcms, hf, hm, hfs => by
       simp only [PatternsFit] at hf
       cases hcms with
       | cons hfo hrest =>
@@ -655,7 +652,7 @@ mutual
           obtain ⟨rfl, _⟩ := h
           obtain ⟨rfl, _⟩ := h1
           exact reflectAnd_interpret_of rfl (reflectMatchFields_true_of_copy hB qs st d c (k + 1) ftys full fos' fvs
-            p2 b2 h2 hcb hst hdrop' hrest hf.2 hm'.2 (fun f hf' => hfs f (List.mem_cons_of_mem _ hf')))
+            p2 b2 h2 hst hdrop' hrest hf.2 hm'.2 (fun f hf' => hfs f (List.mem_cons_of_mem _ hf')))
         rw [Pattern.reflectMatchFields?] at h
         rotate_left
         · exact hq
@@ -663,7 +660,7 @@ mutual
         obtain ⟨⟨p2, b2⟩, h2, h⟩ := Option.map_eq_some_iff.mp h
         simp only [Prod.mk.injEq] at h
         obtain ⟨rfl, _⟩ := h
-        have hp2 := reflectMatchFields_true_of_copy hB qs st d c (k + 1) ftys full fos' fvs p2 b2 h2 hcb hst hdrop'
+        have hp2 := reflectMatchFields_true_of_copy hB qs st d c (k + 1) ftys full fos' fvs p2 b2 h2 hst hdrop'
           hrest hf.2 hm'.2 (fun f hf' => hfs f (List.mem_cons_of_mem _ hf'))
         refine reflectAnd_interpret_of ?_ hp2
         obtain ⟨t, ht, h1⟩ := Option.bind_eq_some_iff.mp h1
@@ -675,11 +672,10 @@ mutual
         · next so hso =>
           simp only [Option.some.injEq] at ht
           subst ht
-          refine ⟨hcb, ?_⟩
           have hsort : fty.sort? = some so := by
             rw [ErasedTy.reflectSlot_erase] at hso; exact (Ty.reflectSlot_fixed_iff fty).mp hso
           obtain ⟨x, rfl, hx⟩ := hfo.observed hsort
-          rw [Term.interpret_field_chain hcb, hst]
+          rw [Term.interpret_field st, hst]
           simp [Observation.projectField, hk, hx]
         · simp at ht
         · simp at ht
@@ -691,7 +687,7 @@ mutual
       Pattern.reflectMatchElems? B e atK k qs = some (g, bs) →
       (∀ (j : Nat) (q : Pattern), qs[j]? = some q → ∃ o v, os[k + j]? = some o ∧ vs[k + j]? = some v ∧
         CopyMeaning cons e o v ∧ (matchVal q.toCore v).isSome = true ∧ PatternFits cons e q ∧
-        (q ≠ .wild → q ≠ .var → ∀ t, atK (k + j) = some (some t) → t.FieldChainBase ∧ t.interpret ι η = o)) →
+        (q ≠ .wild → q ≠ .var → ∀ t, atK (k + j) = some (some t) → t.interpret ι η = o)) →
       e.Support (· ∈ B.formation.atoms) → g.interpret ι η = true
     | [], _, _, _, _, _, _, _, h, _, _ => by
       simp only [Pattern.reflectMatchElems?, Option.some.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl
@@ -699,7 +695,7 @@ mutual
       have H' : ∀ (j : Nat) (q' : Pattern), qs[j]? = some q' → ∃ o v, os[k + 1 + j]? = some o ∧
           vs[k + 1 + j]? = some v ∧ CopyMeaning cons e o v ∧ (matchVal q'.toCore v).isSome = true ∧
           PatternFits cons e q' ∧
-          (q' ≠ .wild → q' ≠ .var → ∀ t, atK (k + 1 + j) = some (some t) → t.FieldChainBase ∧ t.interpret ι η = o) := by
+          (q' ≠ .wild → q' ≠ .var → ∀ t, atK (k + 1 + j) = some (some t) → t.interpret ι η = o) := by
         intro j q' hq'
         rw [show k + 1 + j = k + (j + 1) by omega]
         exact H (j + 1) q' (by simpa using hq')
@@ -737,16 +733,17 @@ end
 theorem reflectMatch_covered_of_copy {cons : ConName → Option ConDecl} {q : Check.Input} {view : CoverageView}
     {a : Ty} {ps : List Pattern} (hcc : CtorsComplete q.D.core q.formation.ctors)
     (hex : Check.exhaustive q view a (ps.map Pattern.toCore) = true) (hc : ∀ c, cons c = q.D.core.cons c)
-    {B : ReflectBodyEnv} (hB : ReflectFieldsAgree B cons) {s : Term} (hs : s.FieldChainBase)
+    {B : ReflectBodyEnv} (hB : ReflectFieldsAgree B cons) {s : Term}
     (hsa : a.Support (· ∈ B.formation.atoms))
-    (hm : MathMeaning cons ι η a (s.interpret ι η)) (hfit : ∀ p ∈ ps, PatternFits cons a p)
+    {ι' : SymbolModel} {η' : ObservationEnvModel} (hm : MathMeaning cons ι' η' a (s.interpret ι η))
+    (hfit : ∀ p ∈ ps, PatternFits cons a p)
     (hok : ∀ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs)) :
     ∃ p ∈ ps, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs) ∧ g.interpret ι η = true := by
   obtain ⟨v, hcp, p', hp', hmv⟩ := math_exhaustive_copy hcc hex hc hm
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hp'
   obtain ⟨g, bs, hr⟩ := hok p hp
   exact ⟨p, hp, g, bs, hr, reflectMatch_true_of_copy hB p a (some s) _ v g bs hr
-    (fun t ht => by cases ht; exact ⟨hs, rfl⟩) hcp (hfit p hp) hmv hsa⟩
+    (fun t ht => by cases ht; rfl) hcp (hfit p hp) hmv hsa⟩
 
 /-- 写しの宣言と構成子の表の一致は、パターンの宣言の対応（`ReflectPatternDeclsAgree`）と形成の入力の健全性から得る:
 写しの欄の型は、宣言の欄の型を照合する型の型引数で具体化した型（有限化の原子の上では正規化と一致する）である。 -/

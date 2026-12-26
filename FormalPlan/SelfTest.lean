@@ -3526,7 +3526,9 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     let cgEscCgroupFile := tmpRoot / "escaped-cgroup-timeout.pid.cgroup"
     let cgEscCgroup ← try IO.FS.readFile cgEscCgroupFile
       catch _ => throw (IO.userError "[self-test] linux cgroup escaped timeout: the run recorded no cgroup")
-    let cgEscUnit ← match ((cgEscCgroup.trimAscii.toString.splitOn "/").filter fun seg =>
+    -- `/proc/self/cgroup` may hold several lines (one per hierarchy); split into lines first, then into path segments.
+    let cgEscSegs := (cgEscCgroup.splitOn "\n").flatMap fun line => line.trimAscii.toString.splitOn "/"
+    let cgEscUnit ← match (cgEscSegs.filter fun seg =>
         seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast? with
       | some u => pure u
       | none => throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's cgroup '{cgEscCgroup.trimAscii}' names no benitoite-formal-* scope")
@@ -3535,7 +3537,9 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     while scopeResidue && scopeRounds < 25 do
       let units ← IO.Process.output
         { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
-            "--no-legend", "--no-pager"] }
+            "--full", "--no-legend", "--no-pager"] }
+      if units.exitCode != 0 then
+        throw (IO.userError s!"[self-test] linux cgroup escaped timeout: systemctl list-units exited with {units.exitCode}: {units.stderr.trimAscii}")
       if (units.stdout.splitOn cgEscUnit).length > 1 then
         IO.sleep 200
         scopeRounds := scopeRounds + 1
