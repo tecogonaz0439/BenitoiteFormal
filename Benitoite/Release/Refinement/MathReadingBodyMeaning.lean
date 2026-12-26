@@ -15,7 +15,9 @@ import Benitoite.Release.Refinement.MathReadingCallsCovered
   列である（`symArgs_some_eq`）。
 - 本体の意味の言明: 写しの場合の列の意味（`Surface.ReflectCasesMeaning`。読む位置の呼出しの条件、guard が真の場合が
   あること、guard が真の場合の値の意味）と、各行の本体の写しの場合の列がこの意味を満たせば本体の意味が成り立つこと
-  （`Surface.Program.reflectDefsWith_bodyMeaning_of_cases`）。場合の列の意味を本体の写しの帰納で示すことは、まだしていない。
+  （`Surface.Program.reflectDefsWith_bodyMeaning_of_cases`）。帰納の段のうち、`if` の段（`Surface.reflectIte_meaning`）と、
+  場合ごとに続きを写す段（`Surface.reflectGuardedMapM_meaning`。ブロックの束縛・`match` の照合する値）を置いた。場合の列の
+  意味を本体の写しの帰納の全体で示すことは、まだしていない。
 - 多相の呼出しの型引数の sort: 型変数の適用（`Ty.tapp`）を持たない型の写しの位置を型引数の sort の割当で読むと、型引数を
   代入した型の sort である（`Ty.resolve_reflectSlot_subst`）。呼出しの写しの署名の型引数の sort は、呼出しの型引数に呼ぶ
   側の型引数を代入した型の列の sort である（`reflectInstSig_resolvedTypeArgs_subst`）。読む位置の呼出しの前提
@@ -195,6 +197,74 @@ theorem ReflectSlotOut.observed?_meaning {o : ReflectSlotOut} {o' : ReflectOut} 
     obtain ⟨⟨g, t?, a⟩, hm, he⟩ := reflectMapM_mem hcs c hc'
     obtain ⟨t, rfl, rfl⟩ := Option.map_eq_some_iff.mp he
     exact fun hg => hc.2.2 _ hm hg t rfl
+
+/-- guard が真の場合は、guard が偽の場合を除いた列に残る。 -/
+theorem reflectLive_mem_of_interpret {cs : List ReflectSlotCase} {c : ReflectSlotCase} (hc : c ∈ cs)
+    (hg : c.1.interpret ι η = true) : c ∈ reflectLive cs := by
+  refine List.mem_filter.mpr ⟨hc, ?_⟩
+  obtain ⟨g, t, a⟩ := c
+  cases g <;> simp_all [Pred.interpret, Pred.atomValue]
+
+/-- 条件で包んだ列の guard が真の場合は、条件が真で、包む前の列の guard が真の場合を包んだものである。 -/
+theorem guarded_interpret {p : Pred} {cs : List ReflectSlotCase} {c : ReflectSlotCase}
+    (hc : c ∈ cs.map (ReflectSlotCase.guarded p)) (hg : c.1.interpret ι η = true) :
+    ∃ c0 ∈ cs, c = ReflectSlotCase.guarded p c0 ∧ p.interpret ι η = true ∧ c0.1.interpret ι η = true := by
+  obtain ⟨c0, hc0, rfl⟩ := List.mem_map.mp hc
+  exact ⟨c0, hc0, rfl, (reflectAnd_interpret hg).1, (reflectAnd_interpret hg).2⟩
+
+/-- `if` の段の場合の列の意味: 条件の場合の列の呼出しが条件を満たし、条件が真のとき then の列が、偽のとき else の列が
+意味を満たせば、二つを条件で包んで並べた列も意味を満たす。 -/
+theorem reflectIte_meaning {Q : CallCond} {M : Option Observation → Prop} {cc ys ns : List ReflectSlotCase}
+    {p : Pred} (hc : ReflectCasesCallsAll ι η Q cc) (hp : reflectCasesPred? cc = some p)
+    (hy : p.interpret ι η = true → ReflectCasesMeaning ι η Q M ys)
+    (hn : (reflectNot p).interpret ι η = true → ReflectCasesMeaning ι η Q M ns) :
+    ReflectCasesMeaning ι η Q M
+      (reflectLive (ys.map (ReflectSlotCase.guarded p) ++ ns.map (ReflectSlotCase.guarded (reflectNot p)))) := by
+  refine ⟨reflectIte_callsAll hc hp (fun h => (hy h).1) (fun h => (hn h).1), ?_, ?_⟩
+  · cases hpi : p.interpret ι η
+    · have hnp : (reflectNot p).interpret ι η = true := by rw [reflectNot_interpret, hpi]; rfl
+      obtain ⟨c, hcm, hcg⟩ := (hn hnp).2.1
+      exact ⟨ReflectSlotCase.guarded (reflectNot p) c,
+        reflectLive_mem_of_interpret (List.mem_append_right _ (List.mem_map_of_mem hcm))
+          (reflectAnd_interpret_of hnp hcg), reflectAnd_interpret_of hnp hcg⟩
+    · obtain ⟨c, hcm, hcg⟩ := (hy hpi).2.1
+      exact ⟨ReflectSlotCase.guarded p c,
+        reflectLive_mem_of_interpret (List.mem_append_left _ (List.mem_map_of_mem hcm))
+          (reflectAnd_interpret_of hpi hcg), reflectAnd_interpret_of hpi hcg⟩
+  · intro c hcm hcg t ht
+    rcases List.mem_append.mp (reflectLive_mem hcm) with h1 | h2
+    · obtain ⟨c0, hc0, rfl, hpt, hc0g⟩ := guarded_interpret h1 hcg
+      exact (hy hpt).2.2 c0 hc0 hc0g t ht
+    · obtain ⟨c0, hc0, rfl, hpt, hc0g⟩ := guarded_interpret h2 hcg
+      exact (hn hpt).2.2 c0 hc0 hc0g t ht
+
+/-- 場合ごとに続きを写す段の場合の列の意味: guard が真の場合があり、各場合の guard の呼出しが条件を満たし、guard が真の
+とき続きの写しの場合の列が意味を満たせば、場合ごとに guard で包んで並べた列も意味を満たす（ブロックの束縛・`match` の
+照合する値の場合の形）。 -/
+theorem reflectGuardedMapM_meaning {Q : CallCond} {M : Option Observation → Prop} {cs : List ReflectSlotCase}
+    {F : ReflectSlotCase → Option ReflectSlotOut} {rs : List (List ReflectSlotCase × List MetricObligation)}
+    (h : cs.mapM (fun c => (F c).map fun o =>
+      ((reflectLive (o.cases.map (ReflectSlotCase.guarded c.1)), o.obligations) :
+        List ReflectSlotCase × List MetricObligation)) = some rs)
+    (hex : ∃ c ∈ cs, c.1.interpret ι η = true)
+    (hcs : ∀ c ∈ cs, c.1.CallsAll ι η Q ∧
+      ∀ o, F c = some o → c.1.interpret ι η = true → ReflectCasesMeaning ι η Q M o.cases) :
+    ReflectCasesMeaning ι η Q M (rs.flatMap Prod.fst) := by
+  refine ⟨reflectGuardedMapM_callsAll h (fun c hc => ⟨(hcs c hc).1, fun o ho hg => ((hcs c hc).2 o ho hg).1⟩),
+    ?_, ?_⟩
+  · obtain ⟨c, hc, hg⟩ := hex
+    obtain ⟨r, hr, he⟩ := mapM_some_of_mem h c hc
+    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨c', hc', hg'⟩ := ((hcs c hc).2 o ho hg).2.1
+    exact ⟨ReflectSlotCase.guarded c.1 c', List.mem_flatMap.mpr ⟨_, hr,
+      reflectLive_mem_of_interpret (List.mem_map_of_mem hc') (reflectAnd_interpret_of hg hg')⟩,
+      reflectAnd_interpret_of hg hg'⟩
+  · intro c' hc' hg' t ht
+    obtain ⟨r, hr, hc'r⟩ := List.mem_flatMap.mp hc'
+    obtain ⟨c, hc, he⟩ := reflectMapM_mem h r hr
+    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp he
+    obtain ⟨c0, hc0, rfl, hcg, hc0g⟩ := guarded_interpret (reflectLive_mem hc'r) hg'
+    exact ((hcs c hc).2 o ho hcg).2.2 c0 hc0 hc0g t ht
 
 end CasesMeaning
 
