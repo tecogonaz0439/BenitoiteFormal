@@ -34,4 +34,10 @@ def orphanExpectationRow? (rows : Array Json) (corpusInputs : (String × String)
         else !corpusInputs (g, i)
       | _, _ => true
 
+/-- The error `named-final` reports for a `surface-all` shard input `(group, input)` that is
+    excluded or has outside names but carries a surface run. `formalPlan`'s input-mutation test
+    expects this text for the input it tampers with. -/
+def shardNonNullSurfaceRunError (group input : String) : String :=
+  s!"named-final: shard excluded/outside input ({group}, {input}) has non-null surface run"
+
 end FormalCore.Surface.ExpectationScope

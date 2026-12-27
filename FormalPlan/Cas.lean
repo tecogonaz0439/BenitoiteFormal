@@ -322,7 +322,9 @@ def reportVerdictDiffs (stage : String) (storedArtDir newArtDir : System.FilePat
     let allNull (v : Array (String × Json)) : Bool :=
       (noReport v).isNone && v.all (fun p => p.2 == Json.null)
     if allNull a || allNull b then
-      return #[s!"surface-report.json has no verdict fields on {if allNull a then "the stored" else "the new"} side"]
+      let side := if allNull a && allNull b then "both sides"
+        else if allNull a then "the stored side" else "the new side"
+      return #[s!"surface-report.json has no verdict fields on {side}"]
     let mut d : Array String := #[]
     -- Every field of either side: a field present on one side only is a difference.
     let keys := a.map (·.1) ++ (b.map (·.1)).filter (fun k => !(a.any (·.1 == k)))
@@ -711,8 +713,12 @@ def verifyIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array Isolated
         throw (IO.userError s!"isolated input '{inp.logicalName}' is counted in the task key as '{d.logicalName}', not '{want}'")
     | none =>
       throw (IO.userError s!"isolated input '{inp.logicalName}' is staged but not counted in the task key")
+  -- Every key input is an isolated input (and not, for example, a path an upstream artifact fills)
+  let declared : Std.HashSet String := inputs.foldl (fun s i => s.insert i.logicalName) {}
+  for (stagedName, exp) in expectedMap.toArray do
+    if !declared.contains stagedName then
+      throw (IO.userError s!"task key input '{exp.logicalName}' is not an isolated input of the task")
   if exactSandbox then
-    let declared : Std.HashSet String := inputs.foldl (fun s i => s.insert i.logicalName) {}
     for rel in extraStaged do
       if declared.contains rel then
         throw (IO.userError s!"upstream artifact staged over the isolated input '{rel}'")
@@ -737,11 +743,59 @@ def verifyIsolatedSources (inputs : Array IsolatedInput) (taskKey : TaskKey) : I
     let src := System.FilePath.mk inp.sourcePath
     if !(← src.pathExists) then
       throw (IO.userError s!"live input '{inp.logicalName}' missing: {src}")
+    if (← src.symlinkMetadata).type == .symlink then
+      throw (IO.userError s!"live input '{inp.logicalName}' became a symlink: {src}")
     let (sz, sha) ← match inp.slice with
       | some spec => InputSlice.sliceDigest src spec
       | none => hashFile src
     if sz != d.bytes || sha != d.sha256 then
       throw (IO.userError s!"live input changed ('{want}'): expected {d.bytes}/{d.sha256}, actual {sz}/{sha}")
+
+/--
+The top-level entries of the formal tree that make up its sources and data: the Lean
+libraries, the comparison programs, and the data under `exchange`, `scripts`, and `tests`. The
+generated `.lake` and the repository's own `.git` are not among them. `policy-selftest` copies
+these entries and reads them from the live tree, so its key carries their whole contents
+(`formalTreeDigest`).
+-/
+def formalTreeEntries : List String := [
+  "Benitoite", "FormalCore", "FormalPlan", "FormalSuite",
+  "DesugarDiff", "BuiltinCheck", "CoverageDiff", "CoverageProgramDiff",
+  "SurfaceCheck", "IntervalDiff", "exchange", "scripts", "tests",
+  "Benitoite.lean", "FormalCore.lean", "FormalPlan.lean", "FormalSuite.lean",
+  "lean-toolchain", "lakefile.lean", "lake-manifest.json"
+]
+
+private partial def formalTreeFilesGo (root : System.FilePath) (rel : String) : IO (Array String) := do
+  let dir := if rel.isEmpty then root else root / rel
+  let mut out : Array String := #[]
+  for e in ← dir.readDir do
+    let childRel := if rel.isEmpty then e.fileName else s!"{rel}/{e.fileName}"
+    if rel.isEmpty && !formalTreeEntries.contains e.fileName then
+      continue
+    -- Hidden files (`.DS_Store` and the like) are not sources.
+    if e.fileName.startsWith "." then
+      continue
+    let md ← e.path.symlinkMetadata
+    if md.type == .symlink then
+      throw (IO.userError s!"formal tree: symlink rejected: {childRel}")
+    else if md.type == .dir then
+      out := out ++ (← formalTreeFilesGo root childRel)
+    else if md.type == .file then
+      out := out.push childRel
+  return out
+
+/--
+Digest of the whole formal tree (`formalTreeEntries`): every regular file under those entries,
+by relative path, size, and SHA-256. A symlink among them is refused.
+-/
+def formalTreeDigest (root : System.FilePath) : IO String := do
+  let rels := (← formalTreeFilesGo root "").qsort (· < ·)
+  let mut parts : Array Json := #[]
+  for rel in rels do
+    let (sz, sha) ← hashFile (root / rel)
+    parts := parts.push (Json.mkObj [("path", toJson rel), ("bytes", toJson sz), ("sha256", toJson sha)])
+  return canonicalSha256 (Json.arr parts)
 
 /-- Hash all produced files in `artDir` into sorted `ArtifactEntry` records. -/
 def inventoryArtifacts (artDir : System.FilePath) : IO (Array ArtifactEntry) := do

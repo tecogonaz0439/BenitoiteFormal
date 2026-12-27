@@ -83,6 +83,10 @@ structure StageSpec where
   producesRustBin : Option RustBinRef := none
   /-- Whether this stage directly invokes Cargo against the processor workspace (no local bin receipt). -/
   usesRustWorkspace : Bool := false
+  /-- Whether the stage reads the whole formal tree from the live tree (`policy-selftest`): its
+      key then carries the digest of every file under `Cas.formalTreeEntries`, checked again
+      before and after the run (source check kind `formal-tree`). -/
+  formalTreeInKey : Bool := false
   /-- For `rust-check` test stages: the `(memberDir, rootFile)` roots whose `mod`/`#[path]` closures
       are audited for out-of-workspace runtime file reads during planning and pre/post-run
       (one source check per root). -/
@@ -457,8 +461,11 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     formalInputs := proofFixtureInputs,
     -- The self-test reads the language implementation's Rust sources (the runtime-read audit of
     -- the proof responder and the CLI process tests, and the workspace closures it computes), so
-    -- its key carries the Rust workspace closure.
+    -- its key carries the Rust workspace closure. It also copies the formal tree and reads its
+    -- limits, routing files, catalogs, manifests, and fixtures from the live tree, so its key
+    -- carries the whole formal tree.
     usesRustWorkspace := true,
+    formalTreeInKey := true,
     cmdTemplate := "$PLAN",
     argsTemplate := ["self-test"],
     cwdRole := "formal" },

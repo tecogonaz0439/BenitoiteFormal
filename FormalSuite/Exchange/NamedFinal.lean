@@ -1242,7 +1242,7 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
         if isExcl || !outNames.isEmpty then
           if (row.getObjVal? "original").toOption != some Json.null ||
              (row.getObjVal? "batch").toOption != some Json.null then
-            throw (IO.userError s!"named-final: shard excluded/outside input ({rg}, {ri}) has non-null surface run")
+            throw (IO.userError (FormalCore.Surface.ExpectationScope.shardNonNullSurfaceRunError rg ri))
           if isExcl then batchExcludedAcc := batchExcludedAcc + 1
           if !outNames.isEmpty then outsideObs := outsideObs.insert pk outNames
         else

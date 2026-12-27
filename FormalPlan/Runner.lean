@@ -132,6 +132,7 @@ def verifySourceChecks (roots : RepoRoots) (checks : Array SourceClosureCheck) (
         | "rust-workspace" =>
           let (d, _) ← rustWorkspaceClosure roots.processor chk.extraData.toList
           pure d
+        | "formal-tree" => formalTreeDigest roots.formal
         | other =>
           throw (IO.userError s!"unknown sourceCheck kind '{other}' for tool '{chk.toolName}'")
       if actual != chk.expectedDigest then

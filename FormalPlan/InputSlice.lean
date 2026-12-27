@@ -88,17 +88,6 @@ private def isOutOfScopeRow (row : Json) : Bool :=
   let kind := ((row.getObjVal? "key").toOption.bind fun k => (k.getObjValAs? String "kind").toOption).getD ""
   kind == "program" && comp == "notComparable" && reason == "outOfScope"
 
-private def readArray (src : System.FilePath) : IO (Array Json) := do
-  match ← readFileStrict src with
-  | .arr xs => pure xs
-  | _ => throw (IO.userError s!"{src}: a sliced expectations input must be a JSON array")
-
-private def readObject (src : System.FilePath) : IO Json := do
-  let doc ← readFileStrict src
-  match doc with
-  | .obj _ => pure doc
-  | _ => throw (IO.userError s!"{src}: a sliced object input must be a JSON object")
-
 private def jsonBytes (j : Json) : ByteArray := (canonical j ++ "\n").toUTF8
 
 /-- The rows of an expectations table in bucket `index` of `count`. -/

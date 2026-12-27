@@ -392,6 +392,10 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   writePretty (s4Out / "run-manifest.json") (toJson badSidMan)
   assertThrows "verify --final rejects nonexistent sessionId" "not found in store"
     (verifyRun (s4Out / "execution-plan.json") s4Out store (requireFinal := true))
+  -- A `--session` that names no session of the plan is refused also without --final or --fresh.
+  assertThrows "finalize without --final rejects a nonexistent --session" "session 'nonexistent-session-999' not found"
+    (finalizeRun s4Plan store (tmpRoot / "s4-bad-session") (isFinal := false) (isFresh := false)
+      (sessionId? := some "nonexistent-session-999"))
   -- positive: verifying with plan rebuilt on another machine/commit/schemaVersion
   -- passes BOTH without roots and WITH `roots? := some ...` + `bundleOverride? := some ...`!
   let l2Proc := tmpRoot / "l2-proc"
@@ -928,10 +932,12 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
     writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc ver ns vals true)
     writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 ns (fun _ => 1) false)
     writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 ns (fun _ => 2) false)
-  let expRow (n : String) (reason : String) : Json :=
+  let expRowK (n : String) (kind : String) (reason : String) : Json :=
     Json.mkObj [
-      ("key", Json.mkObj [("group", toJson "golden"), ("input", toJson n), ("kind", toJson "program"), ("name", Json.null)]),
+      ("key", Json.mkObj [("group", toJson "golden"), ("input", toJson n), ("kind", toJson kind),
+        ("name", if kind == "program" then Json.null else toJson "f")]),
       ("comparison", toJson "excluded"), ("reason", toJson reason)]
+  let expRow (n : String) (reason : String) : Json := expRowK n "program" reason
   let expPath := fakeFormal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json"
   let writeExp (rows : Array Json) : IO Unit := writePretty expPath (Json.arr rows)
   let roots : RepoRoots := { formal := fakeFormal, processor := fakeProc }
@@ -965,8 +971,10 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
   let nonEmpty := (List.range count).filter fun b => names.any (bucket · == b)
   if nonEmpty.length < 2 then
     throw (IO.userError "[self-test] surface-sharding: the test names fall in fewer than two buckets")
-  let bA := nonEmpty[0]!
-  let bB := nonEmpty[1]!
+  -- Bucket A holds at least two inputs, so a second row can be added for another of its inputs.
+  let some bA := nonEmpty.find? (fun b => (names.filter (bucket · == b)).size ≥ 2)
+    | throw (IO.userError "[self-test] surface-sharding: no bucket holds two of the test names")
+  let some bB := nonEmpty.find? (· != bA) | throw (IO.userError "internal")
   let some nA := names.find? (bucket · == bA) | throw (IO.userError "internal")
   let some nB := names.find? (bucket · == bB) | throw (IO.userError "internal")
   writeBundle 21 names (fun _ => 0)
@@ -986,9 +994,14 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
   let p1 ← plan
   onlyChanged "(a) changed row" p0 p1 [bA]
   let some nA2 := names.reverse.find? (bucket · == bA) | throw (IO.userError "internal")
+  if nA2 == nA then throw (IO.userError "[self-test] surface-sharding: bucket A has one input")
   writeExp #[expRow nA "rustDiagnostic", expRow nA2 "noMainFile"]
   let p2 ← plan
-  if nA2 != nA then onlyChanged "(a) added row" p0 p2 [bA]
+  onlyChanged "(a) added row" p0 p2 [bA]
+  -- A row of another kind than `program` for an input of bucket A is also in shard A's part.
+  writeExp #[expRow nA "rustDiagnostic", expRowK nA "definition" "noMainFile"]
+  let p2k ← plan
+  onlyChanged "(a) added row of kind definition" p0 p2k [bA]
   writeExp #[]
   let p3 ← plan
   onlyChanged "(a) removed row" p0 p3 [bA]
@@ -1028,7 +1041,17 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
   IO.FS.writeFile (sandbox / "extra.json") "{}\n"
   assertThrows "(d) undeclared sandbox file" "undeclared file"
     (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true))
+  -- An upstream artifact staged at an input's path, or at another path, is refused or allowed.
+  let inRel := (tA.isolatedInputs[0]!).logicalName
+  assertThrows "(d) upstream artifact over an isolated input" "upstream artifact staged over the isolated input"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true) (extraStaged := #[inRel]))
+  verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true) (extraStaged := #["extra.json"])
   IO.FS.removeFile (sandbox / "extra.json")
+  -- A key input that is not an isolated input of the task (for example one an upstream artifact
+  -- would fill) is refused.
+  let fewer := tA.isolatedInputs.filter (·.logicalName != inRel)
+  assertThrows "(d) key input that is not an isolated input" "is not an isolated input of the task"
+    (verifyIsolatedInputs sandbox fewer tA.taskKey (exactSandbox := true) (extraStaged := #[inRel]))
   let uncounted := tA.isolatedInputs.push { logicalName := "lakefile.lean", sourcePath := (fakeFormal / "lakefile.lean").toString }
   prepareIsolatedInputs sandbox uncounted
   assertThrows "(d) staged input not in the key" "not counted in the task key"
@@ -1040,6 +1063,16 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
   IO.FS.writeFile (sandbox / "scripts/check/fixtures/formal-surface-expectations.json") "[]\n"
   assertThrows "(d) changed part" "pre-run input tampered"
     (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey)
+  -- The input-mutation test of `named-final` expects the error for the input it tampers with,
+  -- which with shards by input name is not a fixed input.
+  let some (_, mutNeedles) := FormalPlan.InputMutation.inputMutationReason? "named-final" "tamper-proof-report"
+    | throw (IO.userError "[self-test] tamper-proof-report is not registered")
+  let tamperedNeedle := FormalPlan.InputMutation.namedFinalProofReportNeedle "golden" nB
+  for nd in mutNeedles do
+    if (tamperedNeedle.splitOn nd).length < 2 then
+      throw (IO.userError s!"[self-test] tamper-proof-report needle '{nd}' is not in the error for the tampered input")
+  assertEq "tamper-proof-report expects the error named-final reports for the tampered input" tamperedNeedle
+    s!"named-final: shard excluded/outside input (golden, {nB}) has non-null surface run"
   -- (c) orphan rows.
   let corpus : (String × String) → Bool := fun (g, n) => g == "golden" && names.contains n
   let budgetRow (kind : String) (nm : Json) : Json :=
@@ -2235,6 +2268,27 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.createDirAll (noRepB / "surface-report.json")
   assertEq "surface reports unreadable on both sides differ"
     (← reportVerdictDiffs "surface-all" noRepA noRepB).size 1
+  -- A report whose verdict fields are all null holds no verdict: it differs from an equally empty
+  -- report, from a missing one, and from a full one, and a field present on one side only is a
+  -- difference.
+  let nullRepA := root / "null-report-a"
+  let nullRepB := root / "null-report-b"
+  let fullRep := root / "full-report"
+  let missRep := root / "missing-report"
+  for d in [nullRepA, nullRepB, fullRep, missRep] do IO.FS.createDirAll d
+  IO.FS.writeFile (nullRepA / "surface-report.json") "{}\n"
+  IO.FS.writeFile (nullRepB / "surface-report.json") "{}\n"
+  IO.FS.writeFile (fullRep / "surface-report.json") (surfDoc 1 "matched" 20)
+  let nullBoth ← reportVerdictDiffs "surface-all" nullRepA nullRepB
+  assertEq "all-null surface reports on both sides differ" nullBoth.size 1
+  assertEq "all-null surface reports on both sides name both sides"
+    ((nullBoth.getD 0 "").splitOn "has no verdict fields on both sides").length 2
+  assertEq "an all-null surface report differs from a full one"
+    ((← reportVerdictDiffs "surface-all" nullRepA fullRep).getD 0 "" |>.splitOn "on the stored side").length 2
+  assertEq "an all-null surface report differs from a missing one"
+    (← reportVerdictDiffs "surface-all" missRep nullRepA).size 1
+  assertEq "a full surface report agrees with itself"
+    (← reportVerdictDiffs "surface-all" fullRep fullRep).size 0
   -- Through `runLocal`: the conflicting task is recorded as failed in the session, its dependent
   -- is not reached, and `finalize --fresh` and `finalize --final` refuse the run.
   let downKey : TaskKey := ({ stage := "fresh-check-down", config := Json.null } : TaskKey).normalize
@@ -2465,13 +2519,7 @@ private def withMutatedFile {α : Type} (path : System.FilePath) (extra : String
     trees the materialized stages read, and the Lake configuration files.
     Everything else (`.lake`, `.git`, documents, agent configuration) is
     not copied, keeping the copy small and fast under parallel runs. -/
-private def formalTreeCopyAllowlist : List String := [
-  "Benitoite", "FormalCore", "FormalPlan", "FormalSuite",
-  "DesugarDiff", "BuiltinCheck", "CoverageDiff", "CoverageProgramDiff",
-  "SurfaceCheck", "IntervalDiff", "exchange", "scripts", "tests",
-  "Benitoite.lean", "FormalCore.lean", "FormalPlan.lean", "FormalSuite.lean",
-  "lean-toolchain", "lakefile.lean", "lake-manifest.json"
-]
+private def formalTreeCopyAllowlist : List String := FormalPlan.Cas.formalTreeEntries
 
 /-- Recursive worker for `copyFormalTree`. -/
 private partial def copyTreeGo (src dst : System.FilePath) (rel : String) : IO Unit := do
@@ -2806,6 +2854,23 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   clearCache
   let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
     unchanged "unrelated document edit leaves proof-independent key unchanged" (← mat "proof-independent") baseProofIndependent)
+  -- `policy-selftest` copies the formal tree and reads its limits, routing files, catalogs,
+  -- manifests, and fixtures from the live tree, so its key carries the whole formal tree: an
+  -- edit of any of them changes the key, and the planned `formal-tree` source check refuses it.
+  if !(basePolicy.taskKey.tools.any (·.name == "formal-tree")) then
+    throw (IO.userError "[self-test] policy-selftest: task key is missing formal-tree")
+  Runner.verifySourceChecks copyRoots basePolicy.sourceChecks "[self-test pre-run]"
+  for rel in ["FormalPlan/limits.json", "FormalSuite/Main.lean", "tests/batch3-exchange/manifest.json",
+      "exchange/desugar_export/exchange-manifest.json", "Benitoite/Exchange/standard/catalog.json",
+      "scripts/check/fixtures/formal-surface-expectations.json",
+      "scripts/check/fixtures/formal-surface-approval.md"] do
+    clearCache
+    -- A JSON file gains trailing white space, which keeps it valid for the planner's own reads.
+    let extra := if rel.endsWith ".json" then " \n" else probe
+    let _ ← withMutatedFile (copyDir / rel) extra (do
+      changed s!"{rel} edit changes policy-selftest key" (← mat "policy-selftest") basePolicy
+      assertThrows s!"{rel} edit refused by the formal-tree source check" "source closure mismatch for 'formal-tree'"
+        (Runner.verifySourceChecks copyRoots basePolicy.sourceChecks "[self-test pre-run]"))
   -- The real bundle retry reads the standard bundle test and the fixed
   -- certificate archive at run time, and runs the retry handler, so an edit
   -- of any of them changes its key; an unrelated document does not. The

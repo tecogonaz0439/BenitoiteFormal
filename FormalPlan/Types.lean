@@ -146,7 +146,7 @@ so edits between `plan` and `run` (or during execution) can never poison build r
 -/
 structure SourceClosureCheck where
   toolName : String
-  kind : String -- "lean-mod" | "lean-file" | "rust-workspace"
+  kind : String -- "lean-mod" | "lean-file" | "rust-workspace" | "rust-check-audit" | "formal-tree"
   roots : Array String := #[]
   extraData : Array String := #[]
   expectedDigest : String
@@ -281,7 +281,9 @@ structure PlanTask where
   deriving BEq, ToJson, FromJson, Inhabited
 
 structure ExecutionPlan where
-  schemaVersion : Nat := 7
+  /-- Version of the plan file's layout: 8 from `surfaceShardCount` (in place of
+      `surfaceShardSize`). Not part of `semanticDigest`. -/
+  schemaVersion : Nat := 8
   profile : String := "full" -- "full" | "fast" | "local"
   bundleDir : String := ""
   storeDir : String := ""

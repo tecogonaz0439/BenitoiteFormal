@@ -647,6 +647,18 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       kind := "rust-workspace"
       expectedDigest := rustDigest
     }
+  -- The whole formal tree, for a stage that reads it from the live tree (`formalTreeInKey`).
+  if spec.formalTreeInKey then
+    let tName := "formal-tree"
+    let d ← Cas.formalTreeDigest roots.formal
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := d }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "formal-tree"
+      expectedDigest := d
+    }
   -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution).
   -- One source check per declared root; a single root keeps the historical check name.
   let auditMany := spec.rustCheckAuditTargets.length > 1
@@ -1117,7 +1129,6 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
         throw (IO.userError s!"expected-diff file not found: {absP}")
     | none => pure none
   let plan : ExecutionPlan := {
-    schemaVersion := 6
     profile := profile
     bundleDir := (absBundle?.map (·.toString)).getD ""
     storeDir := absStore.toString
