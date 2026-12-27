@@ -90,7 +90,7 @@ theorem AccessPath.accessor {D : Declarations} {P : Refinement.Program} {c cd k 
     (selected : cd.args[k]? = some field)
     (constructor : ref.constructor = c) (position : ref.position = k) :
     AccessPath P (.data cd.data ((List.range cd.ntys).map Ty.tvar)) [ref] field.norm := by
-  obtain ⟨_, _, _, selectedType, hp, hn, _, hex, _⟩ := accessor
+  obtain ⟨_, _, _, _, selectedType, hp, hn, _, hex, _⟩ := accessor
   have normalized : selectedType.norm = field.norm := by
     apply Ty.shiftV_injective 1 0
     simpa only [Ty.norm_shiftV, accessorBase, selected, Option.getD_some] using hn

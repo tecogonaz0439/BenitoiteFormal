@@ -10,6 +10,7 @@ import Benitoite.Exchange.StandardProofs
 import Benitoite.Exchange.JoinGuides
 import Benitoite.Release.Refinement.ExternalSignatureLeaves
 import Benitoite.Release.Refinement.Surface.CheckAccept
+import Benitoite.Release.Refinement.Surface.AccessorCoverage
 import Benitoite.Release.Refinement.Surface.CertificateScan
 import Benitoite.Release.Refinement.SurfaceLibrary
 import Benitoite.Release.Refinement.Surface.CheckSourcePreparation
@@ -2066,7 +2067,8 @@ private def checkAccessor (q : CheckFormation.Input) (D : Declarations) (hq : q.
               CheckPatterns.factsWF_sound hq (Check.CtxSupport.bind hΓ ⟨hshift, trivial⟩) hg.2.2⟩⟩
           else throw "invalid accessor observations"
         else pure ⟨fun h => (ho h).elim⟩
-      return ⟨signature.down.2.2.1, signature.down.2.2.2, signature.down, field,
+      return ⟨signature.down.2.2.1, signature.down.2.2.2, signature.down,
+        CheckPatterns.accessor_singleCon hq.ctors hw.2.2, field,
         CheckPatterns.patTy_sound hq ha hp, (CheckCompare.normTyEq_spec hshift hbase).mp hw.1, hw.2.1,
         CheckPatterns.exhaustiveWithView_sound hq.ctors hw.2.2, observed.down⟩
     else throw "invalid accessor coverage or field"

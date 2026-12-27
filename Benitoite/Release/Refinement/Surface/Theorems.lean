@@ -23,12 +23,16 @@ def accessorAlt (c : ConName) (cd : ConDecl) (k : Nat) : Alt :=
 def accessorLink (c : ConName) (cd : ConDecl) (k : Nat) (cs : List ConName := []) : FieldLink :=
   ⟨0, 0, [accessorRef c cd k], accessorMeasure cd k, cs, none, .integer, none⟩
 
-/-- 構成子の欄を取り出す関数を脱糖が生成するための条件。署名の宣言・形成と、欄のパターンの型と網羅性を持つ。
-観測できる欄では、照合の経路の事実と欄の関係の事実の形成も求める。 -/
+/-- 構成子の欄を取り出す関数を脱糖が生成するための条件。署名の宣言・形成、その data の型の構成子が欄の構成子だけで
+あること、欄のパターンの型と網羅性を持つ。観測できる欄では、照合の経路の事実と欄の関係の事実の形成も求める。
+
+構成子が一つであることは、意味の網羅性からは出ない（住む値の無い構成子を無視するため）。交換の入口の検査は、有限の
+網羅の判定の成功から `CheckPatterns.accessor_singleCon` でこれを示す。 -/
 def AccessorOk (D : Declarations) (c : ConName) (cd : ConDecl) (k : Nat) (cs : List ConName := accessorConstructors D.dataConstructors cd k) : Prop :=
   Ty.HasKind D.core (TypeCtx.kinds (accessorDecl c cd k cs).tparams) (.dependentFn (accessorDecl c cd k cs).tel) .value ∧
   Ty.Annotation D.core (accessorDecl c cd k cs).tparams [] (.dependentFn (accessorDecl c cd k cs).tel) ∧
   SignatureScoped D.core (accessorDecl c cd k cs).tparams 0 (accessorDecl c cd k cs).tel ∧
+  (∀ c' cd', D.cons c' = some cd' → cd'.data = cd.data → c' = c) ∧
   ∃ field, PatTy D.core (accessorPattern c cd.args.length k) (.data cd.data ((List.range cd.ntys).map Ty.tvar)) [field] ∧
     (field.shiftV 1 0).norm = (accessorBase cd k).norm ∧ Ordinary field ∧
     Exhaustive D.core (.data cd.data ((List.range cd.ntys).map Ty.tvar)) [accessorPattern c cd.args.length k] ∧
@@ -38,6 +42,11 @@ def AccessorOk (D : Declarations) (c : ConName) (cd : ConDecl) (k : Nat) (cs : L
       FactsWF D.core (accessorDecl c cd k cs).tparams
         (bindParams (Ctx.extend [] (.data cd.data ((List.range cd.ntys).map Ty.tvar))) [field.shiftV 1 0])
         (fieldFacts 1 (some (.var 0)) [accessorLink c cd k cs]))
+
+/-- 欄を取り出す関数の条件から、その data の型の構成子が欄の構成子だけであることを取り出す。 -/
+theorem AccessorOk.singleCon {D : Declarations} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName}
+    (h : AccessorOk D c cd k cs) : ∀ c' cd', D.cons c' = some cd' → cd'.data = cd.data → c' = c :=
+  h.2.2.2.1
 
 theorem sort_shiftV (k c : Nat) : (a : Ty) → (a.shiftV k c).sort? = a.sort?
   | .refined a _ => by simp only [Ty.shiftV, Ty.sort?]; exact sort_shiftV k c a
@@ -282,7 +291,7 @@ theorem signatureScopedR_sameTypes {P P' : Refinement.Program} {ks C ne t}
 theorem accessorDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd k cs}
     (hR : D.Realizes P) (h : AccessorOk D c cd k cs) :
     Refinement.Def.WellTyped P B (accessorDef c cd k cs) := by
-  obtain ⟨hk, ha, -, field, hp, hn, ho, hex, hobs⟩ := h
+  obtain ⟨hk, ha, -, -, field, hp, hn, ho, hex, hobs⟩ := h
   have ha' := ha.sameTypes hR.types
   refine ⟨by simp [accessorDef, accessorDecl, NamesWF], hk.sameTypes hR.types, Ty.annotationR_nil.mpr ha', ?_⟩
   let dt := Ty.data cd.data ((List.range cd.ntys).map Ty.tvar)

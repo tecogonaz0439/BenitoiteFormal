@@ -233,10 +233,16 @@ private theorem getter_exhaustive (g : Getter) :
   Benitoite.Release.Refinement.irrefutable_sound program.declarations.core formation.ctors _ _ formation_sound.ctors
     (by cases g <;> rfl)
 
+private theorem getter_singleCon (g : Getter) :
+    ∀ c' cd', program.declarations.cons c' = some cd' → cd'.data = g.declaration.data → c' = g.constructor := by
+  intro c' cd' hc hd
+  rcases cons_cases hc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases g <;>
+    simp_all [Getter.declaration, Getter.constructor, box, outer]
+
 private theorem getter_ok (g : Getter) :
     AccessorOk program.declarations g.constructor g.declaration g.position := by
-  refine ⟨getter_kind g, getter_annotation g, getter_signature g, g.field, getter_pattern g, ?_, ?_,
-    getter_exhaustive g, ?_⟩
+  refine ⟨getter_kind g, getter_annotation g, getter_signature g, getter_singleCon g, g.field, getter_pattern g,
+    ?_, ?_, getter_exhaustive g, ?_⟩
   · cases g <;> rfl
   · cases g <;> trivial
   · have empty : ∀ d, program.declarations.dataConstructors d = [] := fun _ => rfl

@@ -107,5 +107,14 @@ theorem CheckPatterns.accessor_singleCon {D : Declarations} {ctors : DataName �
     ∀ c' cd', D.cons c' = some cd' → cd'.data = cd.data → c' = c :=
   CheckPatterns.exhaustiveWithView_singleCon hc h
 
+/-- 構成子の一覧が宣言の構成子を全て含み、data の型の一覧が一つの構成子 `c` だけなら、その data の宣言の構成子は `c`
+だけである（record の更新の写しは、構成子の一覧のこの形を確かめる）。 -/
+theorem ctorsOf_singleCon {P : Refinement.Program} {ctors : DataName → List ConName} (hc : CtorsComplete P ctors)
+    {d : DataName} {c : ConName} (h : ctors d = [c]) : ∀ c' cd', P.cons c' = some cd' → cd'.data = d → c' = c := by
+  intro c' cd' hcd hd
+  have hmem : c' ∈ ctors d := hd ▸ hc c' cd' hcd
+  rw [h] at hmem
+  exact List.mem_singleton.mp hmem
+
 end Surface
 end Benitoite.Release.Refinement
