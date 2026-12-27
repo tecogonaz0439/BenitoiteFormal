@@ -4035,8 +4035,8 @@ theorem prepareCanonical_reflectOp {input b s operators p}
   exact PredicateRowCollection.collectAvoid_prefix member
 
 open Benitoite.Release.Refinement.Surface in
-/-- 正規名の準備の入力では、演算子の表が本体の写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定
-（`reflectOpRetOk`）を通る。準備は演算子の項目の署名の結果の型を照らした。重ねる内部行は接頭辞 `%Predicate.` の名前だけで
+/-- 正規名の準備の入力では、演算子の表が本体の写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型と仮引数の型の
+sort の判定（`reflectOpRetOk`）を通る。準備は演算子の項目の署名を照らした。重ねる内部行は接頭辞 `%Predicate.` の名前だけで
 ある。 -/
 theorem prepareCanonical_reflectOpRet {input b s operators p}
     (h : prepareCanonical input b s operators = .ok p) : ReflectOpRetInputsAgree p.input := by
