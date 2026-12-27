@@ -19,16 +19,18 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
 - 写しの読み: 一つの引数の組込みの項の解釈は、写しの値の項（`reflectPrimValueTerm`）を、自己に引数の項の解釈を置いた環境で
   解釈した値であること（`ReflectTermEnv.primCallObserved?_one`）。
 - 腕: 引数が評価する式一つで位置が `[0]` の組込みの呼出しの式の言明（`Expr.MathMeaningAt.callPrim1`）。
-- 幅を広げる変換の関数: 宣言の表の宣言の形の判定（`ReflectWidenDeclsAgree`）から、同じ形の呼出しの式の言明
+- 幅を広げる変換の関数: 呼ぶ関数の宣言の形の判定（`reflectWidenDeclOk`）から、同じ形の呼出しの式の言明
   （`Expr.MathMeaningAt.callWiden1`）。
 - パイプ: 右辺が同じ組込みか幅を広げる変換の関数の名前のパイプ（`E_PipeApplyDirect`）の言明（`Expr.MathMeaningAt.pipePrim`・
   `Expr.MathMeaningAt.pipeWiden`）と、右辺が引数の無いそれらの呼出しのパイプ（`E_PipeCallDirect`）の言明
   （`Expr.MathMeaningAt.pipeCallPrim`・`Expr.MathMeaningAt.pipeCallWiden`）。二つのパイプの規則は、検査の読みを共に使う
   （`Check.pipePrimVals_math`・`Check.pipeWidenVals_math`）。
-- 値の引数: 引数が値一つ（`Expr.argValueOf?` が値を返す式）の組込みの呼出し（`E_CallDirectValues`）の言明
-  （`Expr.MathMeaningAt.callPrim1Value`）。
+- 値の引数: 引数が値一つ（`Expr.argValueOf?` が値を返す式）の組込みの呼出しと幅を広げる変換の関数の呼出し
+  （`E_CallDirectValues`）の言明（`Expr.MathMeaningAt.callPrim1Value`・`Expr.MathMeaningAt.callWiden1Value`）。幅を広げる
+  変換の引数の観測が整数であることは、写しが引数の型を整数と照らすこと（`reflectCombine_one_integer`）と、写しの値の型が
+  整数なら解釈が整数であること（`Expr.reflectValue?_fieldValue_integer`）から得る。
 
-二つの仮引数の `String.matches` と、引数のある呼出しへのパイプはここで扱わない。 -/
+二つの仮引数の `String.matches` の読みは `MathReadingMatches` に置く。引数のある呼出しへのパイプはここで扱わない。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 
@@ -344,21 +346,33 @@ theorem ReflectPrimRetAgree.widen_params {B : Builtins} (hpa : ReflectPrimRetAgr
   rw [hn] at this
   simpa using this
 
+/-- 写しの扱う引数の sort が一つの組込みは、正規表現の所属（`String.matches`）でない。 -/
+theorem reflectPrimParamSorts_one_ne_matches {b : PrimName} (hlen : (reflectPrimParamSorts b).length = 1) :
+    b ≠ "String.matches" :=
+  fun h => by subst h; revert hlen; decide
+
+/-- 写しの扱う引数の sort が一つの組込みは、範囲の文字の判定（`String.charactersIn`）でない。 -/
+theorem reflectPrimParamSorts_one_ne_charactersIn {b : PrimName} (hlen : (reflectPrimParamSorts b).length = 1) :
+    b ≠ "String.charactersIn" :=
+  fun h => by subst h; revert hlen; decide
+
 /-- 一つの評価する引数の組込みの呼出し（幅を広げる変換・measure・正規表現の所属）: 引数の式の言明から、呼出しの式の
 言明を得る。写しの値は、引数の値の項に組込みの値の項（`reflectPrimValueTerm`）を当てた項であり、その解釈は、組込みの
-表の署名の結果の型の意味を満たす（`ReflectPrimMathAgree`）。 -/
+表の署名の結果の型の意味を満たす（署名の形の対応 `ReflectPrimRetAgree` から `ReflectPrimRetInputsAgree.math` で得る）。 -/
 theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
-    (hpm : ReflectPrimMathAgree q) {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
-    (hlen : (reflectPrimParamSorts b).length = 1) (hm : b ≠ "String.matches") (hci : b ≠ "String.charactersIn")
+    {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
+    (hlen : (reflectPrimParamSorts b).length = 1)
     (hev : e.argValueOf? = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAt cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
+  have hm := reflectPrimParamSorts_one_ne_matches hlen
+  have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
@@ -434,7 +448,7 @@ theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : Ca
           obtain ⟨⟨t, a'⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
           obtain ⟨vt, hvt, hint', hbool⟩ := ReflectTermEnv.primCallObserved?_one hm hpo
           have hmo : MathMeaning cons ι ηΓ (lt.subst ts []) (t1.interpret ι η) := by simpa using hx1
-          have hpm' := hpm b _ sg ts' hslot hsg vt hvt
+          have hpm' := ReflectPrimRetInputsAgree.math (q := q) hpa b _ sg ts' hslot hsg vt hvt
           simp only [hm, ↓reduceIte] at hpm'
           obtain ⟨hsa, hmm⟩ := hpm' rt hrt
           have hwi : reflectWideningPrims.contains b = true → ∃ n, t1.interpret ι η = some (.integer n) :=
@@ -460,8 +474,9 @@ end
 /-! ## 幅を広げる変換の関数の呼出し
 
 幅を広げる変換の名前（`reflectWideningNames`）の関数の呼出しは、`@reflect` の関数でも欄の参照でも構成子の判定でもなければ、
-写しで引数の項そのものになる（`ReflectTermEnv.funCall?`）。型付けは宣言の表の宣言の依存列を読む。宣言の形の判定
-（`ReflectWidenDeclsAgree`）から、結果の型は宣言の結果の型（`funRetTyAt_widen`）、仮引数の型は整数の sort
+写しで引数の項そのものになる（`ReflectTermEnv.funCall?`）。型付けは宣言の表の宣言の依存列を読む。呼ぶ関数の宣言の形
+の判定（`reflectWidenDeclOk`。宣言の表の全体の `ReflectWidenDeclsAgree` は十分条件）から、結果の型は宣言の結果の型
+（`funRetTyAt_widen`）、仮引数の型は整数の sort
 （`funTel_widen_param_sort`）であり、整数の観測は結果の型の意味を持つ（`widenDeclRet_meaning`）。 -/
 
 /-- 依存列の具体化（関数の範囲の具体化 `functionRangeTel`）を `k` だけずらし、一つ目の仮引数に値 `w` を当てた結果の型。 -/
@@ -525,6 +540,25 @@ theorem widenDeclRet_meaning {cons : ConName → Option ConDecl} {ι : SymbolMod
   · refine MathMeaning.subst_refined_iff.mpr ⟨MathMeaning.base_integer hts us _, ?_⟩
     simp [Pred.conjuncts, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
       ObservationEnvModel.withSelf, Observation.sort]
+
+
+/-- 写しが幅を広げる変換として扱う名前（`E.widening`）の関数の宣言は、形の判定（`reflectWidenDeclOk`）を通る。条件は写しが
+幅を広げる変換として読む名前だけに置く。宣言の表の全体の条件（`ReflectWidenDeclsAgree`）は十分条件である
+（`ReflectWidenDeclsAgree.on`）。腕は、呼ぶ一つの関数の条件（`∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true`）を
+受け、相互の帰納のまとめでは、この条件から `ReflectWidenDeclsAgreeOn.decl` で渡す。 -/
+def ReflectWidenDeclsAgreeOn (E : ReflectTermEnv) (D : Declarations) : Prop :=
+  ∀ f, E.widening f = true → ∀ d, D.funs f = some d → reflectWidenDeclOk d = true
+
+/-- 写しが幅を広げる変換として読む名前の関数の宣言は、形の判定を通る。 -/
+theorem ReflectWidenDeclsAgreeOn.decl {E : ReflectTermEnv} {D : Declarations} (h : ReflectWidenDeclsAgreeOn E D)
+    {f : FunName} (hw : E.widening f = true) : ∀ d, D.funs f = some d → reflectWidenDeclOk d = true :=
+  h f hw
+
+/-- 写しが幅を広げる変換として読む名前が全て幅を広げる変換の名前の表に入るなら、宣言の表の全体の条件から、写しの読む名前の
+条件が従う。 -/
+theorem ReflectWidenDeclsAgree.on {E : ReflectTermEnv} {D : Declarations} (h : ReflectWidenDeclsAgree D)
+    (hE : ∀ f, E.widening f = true → f ∈ reflectWideningNames) : ReflectWidenDeclsAgreeOn E D :=
+  fun f hw => h f (hE f hw)
 
 /-- 直接の頭の探索が関数の名前に返す辞書の列は空で、依存列は宣言の依存列の具体化である。 -/
 theorem CheckArguments.head_funName_tel_nil {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
@@ -627,14 +661,15 @@ section
 variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
 
 /-- 一つの評価する引数の幅を広げる変換の呼出し（関数の名前の呼出し。`@reflect` の関数でも欄の参照でも構成子の判定でもない）:
-引数の式の言明から、呼出しの式の言明を得る。写しの値は引数の値の項そのものであり、宣言の表の形の判定
-（`ReflectWidenDeclsAgree`）から、その解釈は検査の型の意味を満たす。 -/
+引数の式の言明から、呼出しの式の言明を得る。写しの値は引数の値の項そのものであり、呼ぶ関数の宣言の形の判定
+（`reflectWidenDeclOk`）から、その解釈は検査の型の意味を満たす。 -/
 theorem Expr.MathMeaningAt.callWiden1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
-    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hwd : ReflectWidenDeclsAgree q.D)
-    (hwn : f ∈ reflectWideningNames) (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hwd : ∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true)
+    (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
     (hacc : E.accessorOf f = none)
     (hev : e.argValueOf? = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -666,7 +701,7 @@ theorem Expr.MathMeaningAt.callWiden1 {cons : ConName → Option ConDecl} {Q : C
           simp only [Check.Guide.Support] at hg
           exact hg.1
         obtain ⟨ga, lt, rfl, hlt, hty, hfin⟩ :=
-          Check.checkExprAt_callWiden1_math hr hD ha hhs hev (hwd f hwn) hctx hc hη hΦ
+          Check.checkExprAt_callWiden1_math hr hD ha hhs hev hwd hctx hc hη hΦ
         have hga : ga.Support q.formation.atoms := by
           simp only [Check.Guide.Support, Check.GuidesSupport] at hg
           exact hg.2.1
@@ -994,12 +1029,14 @@ theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : Cal
     {l : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
-    (hpm : ReflectPrimMathAgree q) {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
-    (hlen : (reflectPrimParamSorts b).length = 1) (hm : b ≠ "String.matches") (hci : b ≠ "String.charactersIn")
+    {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
+    (hlen : (reflectPrimParamSorts b).length = 1)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.primName b ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
+  have hm := reflectPrimParamSorts_one_ne_matches hlen
+  have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
@@ -1046,7 +1083,7 @@ theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : Cal
       obtain ⟨⟨t, a'⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
       obtain ⟨vt, hvt, hint', hbool⟩ := ReflectTermEnv.primCallObserved?_one hm hpo
       have hmo : MathMeaning cons ι ηΓ ((hh.ty 0).subst ts []) (t1.interpret ι η) := by simpa using hx1
-      have hpm' := hpm b _ sg ts' hslot hsg vt hvt
+      have hpm' := ReflectPrimRetInputsAgree.math (q := q) hpa b _ sg ts' hslot hsg vt hvt
       simp only [hm, ↓reduceIte] at hpm'
       obtain ⟨hsa, hmm⟩ := hpm' rt hrt
       have hwi : reflectWideningPrims.contains b = true → ∃ n, t1.interpret ι η = some (.integer n) :=
@@ -1065,8 +1102,9 @@ theorem Expr.MathMeaningAt.pipeWiden {cons : ConName → Option ConDecl} {Q : Ca
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
-    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hwd : ReflectWidenDeclsAgree q.D)
-    (hwn : f ∈ reflectWideningNames) (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hwd : ∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true)
+    (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
     (hacc : E.accessorOf f = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
@@ -1090,7 +1128,7 @@ theorem Expr.MathMeaningAt.pipeWiden {cons : ConName → Option ConDecl} {Q : Ca
     have hhs : hh.Support q.formation.atoms := by
       simp only [Check.Guide.Support] at hg
       exact hg.1
-    obtain ⟨gl, rfl, hcl, hfin⟩ := Check.checkExprAt_pipeWiden_math hr hD ha hhs (hwd f hwn) hctx hc hη hΦ
+    obtain ⟨gl, rfl, hcl, hfin⟩ := Check.checkExprAt_pipeWiden_math hr hD ha hhs hwd hctx hc hη hΦ
     have hgl : gl.Support q.formation.atoms := by
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
@@ -1305,28 +1343,233 @@ theorem Check.checkExprAt_callDirectValues_vals {q : Check.Input} {rows : List B
     · cases hc
   · cases hc
 
+/-- 構成子の写しの値の型は、整数の sort でない。 -/
+theorem ReflectTermEnv.con?_snd_ne_integer {E : ReflectTermEnv} {c : ConName} {ts : List Ty} {xs : List ReflectValue}
+    {x : ReflectValue} (h : E.con? c ts xs = some x) : x.2 ≠ ErasedTy.sort .integer := by
+  unfold ReflectTermEnv.con? at h
+  obtain ⟨⟨d, n, fields⟩, -, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only at h
+  split at h
+  · obtain ⟨want, -, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h; simp
+    · cases h
+  · cases h
+
+/-- 定数の葉の写しの値の型が整数の sort なら、写しの値の項は整数の文字の項である。 -/
+theorem Expr.reflectValue?_leaf_integer {E : ReflectTermEnv} {e : Expr} (he : e.reflectLeaf = true)
+    {x : ReflectValue} (hx : e.reflectValue? E = some x) (hi : x.2 = ErasedTy.sort .integer) :
+    ∃ n, x.1 = some (.integer n) := by
+  cases e <;> (try (simp [Expr.reflectLeaf] at he; done)) <;> simp only [Expr.reflectValue?] at hx
+  case literal l =>
+    split at hx
+    · cases hx; exact ⟨_, rfl⟩
+    · obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp hx
+      obtain ⟨t', ht', hc⟩ := Option.bind_eq_some_iff.mp hc
+      have hc' : t'.reflectConstSort?.map (fun s => (t', ErasedTy.sort s)) = some (u, a) := hc
+      obtain ⟨s, hs, he⟩ := Option.map_eq_some_iff.mp hc'
+      simp only [Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      simp only [ErasedTy.sort.injEq] at hi
+      subst hi
+      cases t' <;> simp [Term.reflectConstSort?] at hs
+      exact ⟨_, rfl⟩
+  case unit => cases hx; cases hi
+  all_goals first
+    | (obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp hx
+       exact ⟨_, rfl⟩)
+    | (obtain ⟨⟨u, a⟩, hc, rfl⟩ := Option.map_eq_some_iff.mp hx
+       obtain ⟨t', ht', hc⟩ := Option.bind_eq_some_iff.mp hc
+       have hc' : t'.reflectConstSort?.map (fun s => (t', ErasedTy.sort s)) = some (u, a) := hc
+       obtain ⟨s, hs, he⟩ := Option.map_eq_some_iff.mp hc'
+       simp only [Prod.mk.injEq] at he
+       obtain ⟨rfl, rfl⟩ := he
+       simp only [ErasedTy.sort.injEq] at hi
+       subst hi
+       cases t' <;> simp [Term.reflectConstSort?] at hs
+       exact ⟨_, rfl⟩)
+
+/-- 欄の位置の値の式の写しの値の型が整数の sort なら、写しの値の項の解釈は整数の観測である（`reflectValue?_fieldValue_boolean`
+の整数の版）。 -/
+theorem Expr.reflectValue?_fieldValue_integer {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {η ηΓ : ObservationEnvModel} {Γ : Ctx} {E : ReflectTermEnv}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hL : E.MathLocals ι η ηΓ Γ) :
+    (e : Expr) → {v : Val} → {x : ReflectValue} → e.fieldValueOf? = some v → e.reflectValue? E = some x →
+      v.LocalsIn Γ → x.2 = ErasedTy.sort .integer → ∀ t, x.1 = some t → ∃ n, t.interpret ι η = some (.integer n)
+  | e, v, x, hv, hx, hl, hb, t, ht => by
+    cases e
+    case paren e =>
+      simp only [Expr.fieldValueOf?] at hv
+      simp only [Expr.reflectValue?] at hx
+      exact Expr.reflectValue?_fieldValue_integer hη hL e hv hx hl hb t ht
+    case «local» i =>
+      simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+      subst hv
+      obtain ⟨a, ha⟩ := hl
+      obtain ⟨x', hx', hslot, hval⟩ := hL i a ha
+      simp only [Expr.reflectValue?, hx', Option.bind_some] at hx
+      split at hx
+      · cases hx
+        have hb' : x'.2.erase = ErasedTy.sort .integer := by simpa using hb
+        have hs : a.sort? = some .integer := by
+          rw [← Ty.reflectSlot_fixed_iff, ← hslot, ← ErasedTy.reflectSlot_erase, hb']
+          rfl
+        obtain ⟨ob, hob, hobs⟩ := (hη.2 i a ha).subst_observed hs
+        rw [hval] at hob
+        simp only at ht
+        rw [ht, Option.bind_some] at hob
+        cases ob <;> simp [Observation.sort] at hobs
+        exact ⟨_, hob⟩
+      · cases hx
+    case nullCon c ts =>
+      simp only [Expr.reflectValue?] at hx
+      exact absurd hb (ReflectTermEnv.con?_snd_ne_integer hx)
+    case conCall c ts args =>
+      simp only [Expr.reflectValue?] at hx
+      obtain ⟨xs, -, hx⟩ := Option.bind_eq_some_iff.mp hx
+      exact absurd hb (ReflectTermEnv.con?_snd_ne_integer hx)
+    case record c ts positions args =>
+      simp only [Expr.reflectValue?] at hx
+      obtain ⟨xs, -, hx⟩ := Option.bind_eq_some_iff.mp hx
+      obtain ⟨⟨d, n, fields⟩, -, hx⟩ := Option.bind_eq_some_iff.mp hx
+      obtain ⟨ordered, -, hx⟩ := Option.bind_eq_some_iff.mp hx
+      exact absurd hb (ReflectTermEnv.con?_snd_ne_integer hx)
+    case list a es =>
+      simp only [Expr.reflectValue?] at hx
+      obtain ⟨xs, -, hx⟩ := Option.bind_eq_some_iff.mp hx
+      split at hx
+      · cases hx; cases hb
+      · cases hx
+    all_goals first
+      | (simp [Expr.fieldValueOf?] at hv; done)
+      | (obtain ⟨n, hn⟩ := Expr.reflectValue?_leaf_integer (by rfl) hx hb
+         rw [hn] at ht
+         cases ht
+         exact ⟨n, rfl⟩)
+
+/-- `mapM` が通れば、列の各要素で関数が値を返す。 -/
+theorem List.mapM_some_mem' {α β : Type} {f : α → Option β} :
+    ∀ {l : List α} {ys : List β}, l.mapM f = some ys → ∀ a ∈ l, ∃ y, f a = some y
+  | [], _, _, a, ha => by cases ha
+  | a0 :: l, ys, h, a, ha => by
+    cases hx : f a0 <;> cases hxs : List.mapM f l <;> simp [hx, hxs] at h
+    rcases List.mem_cons.mp ha with rfl | ha
+    · exact ⟨_, hx⟩
+    · exact List.mapM_some_mem' hxs a ha
+
+/-- 一つの引数の節点の写しが通り、作る関数が整数の sort の項を持つ引数だけを受けるなら、引数の写しの値は項を持ち、その型は
+整数の sort である（真偽値の引数は真偽値の型の場合に分かれるので、作る関数に断られる）。 -/
+theorem reflectCombine_one_integer {bd : List ReflectValue → Option ReflectValue} {x : ReflectValue}
+    {cs : List ReflectSlotCase}
+    (hbd : ∀ y z, bd [y] = some z → y.2 = .sort .integer ∧ ∃ t, y.1 = some t)
+    (h : reflectCombine [reflectTermCases .truth x] bd = some cs) :
+    x.2 = .sort .integer ∧ ∃ t, x.1 = some t := by
+  have hmem : ∀ c ∈ reflectTermCases .truth x, ∃ y, bd [c.2] = some y := by
+    intro c hc
+    unfold reflectCombine reflectCombineProd at h
+    obtain ⟨ys, hys, -⟩ := Option.map_eq_some_iff.mp h
+    have hin : (reflectAnd c.1 .truth, [c.2]) ∈ reflectProduct [reflectTermCases .truth x] := by
+      simp only [reflectProduct, List.mem_flatMap, List.map_cons, List.map_nil, List.mem_singleton]
+      exact ⟨c, hc, rfl⟩
+    obtain ⟨y, hy⟩ := List.mapM_some_mem' hys _ hin
+    obtain ⟨y', hy', -⟩ := Option.map_eq_some_iff.mp hy
+    exact ⟨y', hy'⟩
+  obtain ⟨t?, a⟩ := x
+  cases t? with
+  | none =>
+    obtain ⟨y, hy⟩ := hmem (.truth, none, a) (by simp [reflectTermCases])
+    exact absurd (hbd _ _ hy).2 (by simp)
+  | some t =>
+    by_cases hb : (a == .sort .boolean) = true
+    · have hex : ∃ c ∈ reflectTermCases .truth (some t, a), c.2.2 = .sort .boolean := by
+        simp only [reflectTermCases, hb, ↓reduceIte]
+        cases reflectBoolAtom t <;> simp [reflectPredCases, reflectLive, reflectAnd, reflectNot]
+      obtain ⟨c, hc, hct⟩ := hex
+      obtain ⟨y, hy⟩ := hmem c hc
+      have := (hbd _ _ hy).1
+      rw [hct] at this
+      cases this
+    · obtain ⟨y, hy⟩ := hmem (.truth, some t, a) (by simp [reflectTermCases, hb])
+      exact ⟨(hbd _ _ hy).1, t, rfl⟩
+
+/-- 幅を広げる変換の組込みの一つの引数の写しの呼出しは、整数の sort の項を持つ引数だけを受ける（`reflectWidenTerm?`）。 -/
+theorem ReflectTermEnv.primCall?_widen_arg {E : ReflectTermEnv} {b : PrimName} {ts : List Ty} {srcs : List Expr}
+    (hw : reflectWideningPrims.contains b = true) :
+    ∀ (y z : ReflectValue), E.primCall? b ts [0] srcs [y] = some z → y.2 = .sort .integer ∧ ∃ t, y.1 = some t := by
+  intro y z hz
+  obtain ⟨o, a⟩ := y
+  cases o with
+  | none => simp [ReflectTermEnv.primCall?, ReflectValue.observed?] at hz
+  | some t1 =>
+    simp only [ReflectTermEnv.primCall?, List.mapM_cons, List.mapM_nil, ReflectValue.observed?,
+      Option.pure_def, Option.bind_eq_bind, Option.bind_some] at hz
+    obtain ⟨⟨t, a'⟩, hpo, -⟩ := Option.map_eq_some_iff.mp hz
+    unfold ReflectTermEnv.primCallObserved? at hpo
+    split at hpo
+    · cases hpo
+    try simp only [hw, ↓reduceIte] at hpo
+    split at hpo
+    · simp only [reflectWidenTerm?] at hpo
+      split at hpo
+      · rename_i hint
+        have hint' : (a == ErasedTy.sort .integer) = true := hint
+        exact ⟨by simpa using hint', t1, rfl⟩
+      · cases hpo
+    · cases hpo
+
+/-- 欄の参照でも `@reflect` の関数でもない関数の名前の一つの引数の写しの呼出しは、幅を広げる変換として整数の sort の項を
+持つ引数だけを受ける（`reflectWidenTerm?`）。 -/
+theorem ReflectTermEnv.funCall?_widen_arg {E : ReflectTermEnv} {f : FunName} {ts : List Ty}
+    (hsig : E.sigOf f = none) (hacc : E.accessorOf f = none) :
+    ∀ (y z : ReflectValue), E.funCall? f ts [0] [y] = some z → y.2 = .sort .integer ∧ ∃ t, y.1 = some t := by
+  intro y z hb
+  obtain ⟨ox, ax⟩ := y
+  simp only [ReflectTermEnv.funCall?, ReflectTermEnv.call?, hsig, Option.bind_none,
+    ReflectTermEnv.accessor?, hacc] at hb
+  split at hb
+  · cases ox with
+    | none => simp [ReflectValue.observed?] at hb
+    | some t1 =>
+    simp only [List.mapM_cons, List.mapM_nil, ReflectValue.observed?, Option.pure_def] at hb
+    obtain ⟨⟨t, a'⟩, hpo, -⟩ := Option.map_eq_some_iff.mp hb
+    simp only [reflectWidenTerm?] at hpo
+    split at hpo
+    · rename_i hint
+      have hint' : (ax == ErasedTy.sort .integer) = true := hint
+      exact ⟨by simpa using hint', t1, rfl⟩
+    · cases hpo
+  · cases hb
+
+/-- 幅を広げる変換の一つの引数の組込みの呼出しの写しが通れば、引数の写しの値は項を持ち、その型は整数の sort である。 -/
+theorem reflectCombine_widen_integer {E : ReflectTermEnv} {b : PrimName} {ts : List Ty} {srcs : List Expr}
+    {x : ReflectValue} {cs : List ReflectSlotCase} (hw : reflectWideningPrims.contains b = true)
+    (h : reflectCombine [reflectTermCases .truth x] (E.primCall? b ts [0] srcs) = some cs) :
+    x.2 = .sort .integer ∧ ∃ t, x.1 = some t :=
+  reflectCombine_one_integer (ReflectTermEnv.primCall?_widen_arg hw) h
+
 section
 variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
 
 /-- 一つの値の引数の組込みの呼出し（幅を広げる変換・measure・正規表現の所属）: 局所の列の対応の下で、呼出しの式の言明が
 成り立つ。型付けは値だけの直接の呼出しの規則（`E_CallDirectValues`）で、直接の呼出しの規則は全てが値の引数では通らない。
 写しの値は、引数の値の項に組込みの値の項を当てた項であり、その解釈は、値の項の解釈を引数の位置に置いて読んだ署名の結果の
-型の意味を満たす。幅を広げる変換は、値が局所の変数か定数であること（`hwv`）を前提に置く（値の項の解釈が整数であることを、
-実引数の検査から得るため）。 -/
+型の意味を満たす。幅を広げる変換の引数の値の項の解釈が整数であることは、写しが引数の型を整数と照らすこと
+（`reflectCombine_widen_integer`）と、写しの値の型が整数なら解釈が整数であること（`Expr.reflectValue?_fieldValue_integer`）
+から得る。 -/
 theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
-    (hpm : ReflectPrimMathAgree q) {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
-    (hlen : (reflectPrimParamSorts b).length = 1) (hm : b ≠ "String.matches") (hci : b ≠ "String.charactersIn")
-    {v : Val} (hev : e.argValueOf? = some v)
-    (hwv : reflectWideningPrims.contains b = true → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
-    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
+    {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
+    (hlen : (reflectPrimParamSorts b).length = 1)
+    {v : Val} (hev : e.argValueOf? = some v) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
     Expr.MathMeaningAt cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
+  have hm := reflectPrimParamSorts_one_ne_matches hlen
+  have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
@@ -1378,7 +1621,7 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
           simp [DictEv.toValList, recordFields, fieldAt]
         rw [hvals] at hvt
         unfold Check.valsTel at hvt
-        obtain ⟨n, a0, rest, bb, g', c, a', e', path'', hT, hgs', harg, hcs, hbind, heq⟩ :=
+        obtain ⟨n, a0, rest, bb, g', c, a', e', path'', hT, -, harg, -, hbind, heq⟩ :=
           CheckArguments.valsTel_one_args hvt
         have hat : primRetTyAt q.formation sg rs ts' es 0 v = some a' := by
           simp only [primRetTyAt, Tel.shiftV_zero, hT, hbind]
@@ -1386,14 +1629,6 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
         have hfv := Expr.fieldValueOf_eq_of_argValueOf e hev
         obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (Expr.fieldValueOf_toTerm_isSome e hfv)
         obtain ⟨rt, hrt⟩ := primRetTyAt_value_opRetTy1 hP hl1 hret hat
-        have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
-          unfold Check.Hints.args
-          cases h0 : hh.arguments[0]? with
-          | none => simp [CheckArguments.ElemGuidesSupport]
-          | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
-        rw [hgs'] at hga
-        simp only [CheckArguments.ElemGuidesSupport, CheckArguments.ElemGuide.Support] at hga
-        obtain ⟨⟨hbb, hg', hc1⟩, -⟩ := hga
         have hlv : v.LocalsIn Γ := CheckArguments.arg_localsIn0 g' _ v bb harg
         have hsa' : a'.Support (· ∈ q.formation.atoms) := by
           rcases hret with h0 | h0
@@ -1409,31 +1644,6 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
           subst hty'
           simp only [Check.subtype, hr] at hsub
           exact LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha (hhs.le 0) hsub hη hΦ _ hm1
-        have hwi : reflectWideningPrims.contains b = true → ∃ n, u.interpret ι ηΓ = some (.integer n) := by
-          intro hw
-          have hall := hpa.widen_params hslot hw hsg
-          simp only [hr] at hcs
-          have hm1 := CheckArguments.arg_value0_math (cons := cons) (ts := ts) hr hctx hη hΦ g' _ v bb (hwv hw)
-            hbb hg' harg u hu
-          simp only [PrimSig.tel] at hT
-          cases hns : sg.names with
-          | nil => simp [hns, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
-              Tel.normWith] at hT
-          | cons n0 ns =>
-          cases hps : sg.params with
-          | nil => simp [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
-              Tel.normWith] at hT
-          | cons p0 ps =>
-          simp only [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
-            Tel.normWith, Tel.param.injEq] at hT
-          obtain ⟨-, rfl, rfl⟩ := hT
-          have hs0 : p0.sort? = some .integer := hall p0 (by simp [hps])
-          have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly rs) (typeEnvAt 0 ts' es) 0 0 p0
-            (by rw [hs0]; rfl)
-          rw [Ty.shiftV_zero, hs0] at hsa
-          have hm2 := LeCertificate.checkAs_math_transfer_subst hD hbb (Ty.support_of_sort_integer _ _ hsa) hc1 hcs
-            hη hΦ _ hm1
-          exact MathMeaning.integer_of_sort hm2 hsa
         have hch : (reflectChild [Check.Guide.node .Types_nil {} []] 0).reflectChildren [.Types_nil, .Each_nil] 0 =
             some [] := by rfl
         unfold Exprs.reflectCasesList? at hos
@@ -1461,6 +1671,12 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
         simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
           List.map_nil] at hout
         obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+        have hwi : reflectWideningPrims.contains b = true → ∃ n, u.interpret ι ηΓ = some (.integer n) := by
+          intro hw
+          obtain ⟨hxt, t0, ht0⟩ := reflectCombine_widen_integer hw hcs
+          obtain ⟨n, hn⟩ := Expr.reflectValue?_fieldValue_integer hη hL e hfv hx hlv hxt t0 ht0
+          refine ⟨n, ?_⟩
+          rw [← hxi, ht0, Option.bind_some, hn]
         refine reflectCombine_meaning (Ms := [(· = u.interpret ι ηΓ)]) (.cons hme .nil) ?_ ?_ hcs
         · intro xs w hx hb
           exact ReflectTermEnv.primCall?_callsAll hx hb
@@ -1478,7 +1694,7 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
           obtain ⟨⟨t, a''⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
           obtain ⟨vt, hvt, hint', hbool⟩ := ReflectTermEnv.primCallObserved?_one hm hpo
           have hmo : t1.interpret ι η = u.interpret ι ηΓ := by simpa using hx1
-          have hpm' := hpm b _ sg ts' hslot hsg vt hvt
+          have hpm' := ReflectPrimRetInputsAgree.math (q := q) hpa b _ sg ts' hslot hsg vt hvt
           simp only [hm, ↓reduceIte] at hpm'
           obtain ⟨-, hmm⟩ := hpm' rt hrt
           have hwi' : reflectWideningPrims.contains b = true → ∃ n, t1.interpret ι η = some (.integer n) :=
@@ -1498,6 +1714,181 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
   · simp only [Expr.primName.injEq] at hf
     exact absurd hf.1 hci
 
+
+set_option maxHeartbeats 2000000 in
+/-- 幅を広げる変換の宣言の結果の型を値の引数 `w`（項 `u`）で読んだ型は、篩の無い整数の型か、自己が `u` に等しい篩の型である。
+`u` の解釈が整数の観測なら、その観測はこの型の意味を満たす。 -/
+theorem funRetTyAt_widen_value_meaning {cons : ConName → Option ConDecl} {ι : SymbolModel} {q : CheckFormation.Input}
+    {d : FunDecl} {rs : List RangeExpr} {ts : List Ty} {es : List Eff} {w : Val} {u : Term} {r : Ty}
+    (A : Atom → Prop) (hd : reflectWidenDeclOk d = true) (hu : w.toTerm? = some u)
+    (h : funRetTyAt q d rs ts es 0 w = some r) (η : ObservationEnvModel) (us : List Ty) (n : Int)
+    (hn : u.interpret ι η = some (.integer n)) :
+    r.Support A ∧ MathMeaning cons ι η (r.subst us []) (u.interpret ι η) := by
+  obtain ⟨p0, hcp, -, t, hts, hret⟩ := reflectWidenDeclOk_spec hd
+  have hr : r = .base t ∨ r = .refined (.base t) (.eq (.var 0) (termBind (fun j => some (.var (j + 1))) u)) := by
+    unfold funRetTyAt at h
+    rw [FunDecl.tel, hcp] at h
+    rcases hcn : d.coreNames with _ | ⟨n0, ns⟩ <;> rw [hcn] at h <;>
+      rcases hret with hret | hret <;> rw [hret] at h <;> cases rs <;>
+      simp [signatureTel, CheckFormation.instTel, CheckArguments.functionRangeTel, CheckFormation.instRangeTel,
+        CheckFormation.bindValueTel, Tel.rawBind, Tel.normWith, Tel.shiftV, Ty.rawBind, Ty.normWith, Ty.shiftV,
+        Ty.refineNorm, Ty.packRefinements, Ty.core, Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts,
+        predBind, upValues, Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, SubstEnv.up, hu] at h <;>
+      first | exact .inl h.symm | exact .inr h.symm
+  refine ⟨by rcases hr with rfl | rfl <;> simp [Ty.Support], ?_⟩
+  rcases hr with rfl | rfl
+  · rw [hn]
+    exact MathMeaning.base_integer hts us n
+  · refine MathMeaning.subst_refined_iff.mpr ⟨by rw [hn]; exact MathMeaning.base_integer hts us n, ?_⟩
+    simp [Pred.conjuncts, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
+      ObservationEnvModel.withSelf, Observation.sort, Term.interpret_succ_withSelf, hn]
+
+/-- 一つの値の引数の幅を広げる変換の関数の呼出し（`UnsignedInteger8.toInteger(x)` の `x` が局所の変数や定数の形）: 局所の
+列の対応の下で、呼出しの式の言明が成り立つ。型付けは値だけの直接の呼出しの規則（`E_CallDirectValues`）で、結果の型は呼ぶ
+関数の宣言の結果の型を値で読んだ型（`funRetTyAt_widen_value_meaning`）。写しの値は引数の値の項そのものであり、写しが引数の型を整数と照らすので
+（`ReflectTermEnv.funCall?_widen_arg`）、その解釈は整数の観測で、宣言の結果の型の意味を満たす。 -/
+theorem Expr.MathMeaningAt.callWiden1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hwd : ∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true)
+    (htest : B.testerOf f = none) (hsig : E.sigOf f = none) (hacc : E.accessorOf f = none)
+    {v : Val} (hev : e.argValueOf? = some v) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
+    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+      path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  have hpl : reflectArgPlans (.funName f ts' es xs) [0] (Exprs.cons e .nil).reflectList = [.translate] := by
+    simp [reflectArgPlans, Exprs.reflectList]
+  rw [hpl] at hos
+  have hcv : callValues? (.funName f ts' es xs) (.cons e .nil) = some [v] := by
+    simp [callValues?, directCallee, Exprs.values?, Exprs.argPlan, hev, planValues?]
+  rcases reflectCallGuide?_cases hgs with hd | ⟨_, hv', rfl⟩ | ⟨ts0, effs, rs, hh, hf, hpc, rfl⟩ |
+      ⟨ts0, effs, rs, hh, gt, hf, hpc, rfl⟩
+  · rcases Check.Guide.reflectChildren_eq_some hd with hu | ⟨r, hh, hr', hn, hl⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · have hnone := Check.checkExprAt_callDirect_callValues_none hc
+        rw [hcv] at hnone
+        cases hnone
+      · rw [Check.checkExprAt_call_external (.inl rfl) (.inl ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · obtain ⟨gs0, hgs0⟩ := Option.isSome_iff_exists.mp hv'
+    rcases Check.Guide.reflectChildren_eq_some hgs0 with hu | ⟨r, hh, hr', hn, hl⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · have hhs : hh.Support q.formation.atoms := by
+          simp only [Check.Guide.Support] at hg
+          exact hg.1
+        obtain ⟨-, t, ds, vs, hhd, hcv', hvt, hsub⟩ := Check.checkExprAt_callDirectValues_vals hc
+        rw [hcv] at hcv'
+        cases hcv'
+        unfold Check.head at hhd
+        obtain ⟨rfl, rs, fd, hfd, rfl⟩ := CheckArguments.head_funName_tel_nil hhd
+        have hok := hwd fd hfd
+        have hvals : DictEv.toValList [] ++ recordFields [0].length [0] [v] (.const .unit) = [v] := by
+          simp [DictEv.toValList, recordFields, fieldAt]
+        rw [hvals] at hvt
+        unfold Check.valsTel at hvt
+        obtain ⟨n, a0, rest, bb, g', c, a', e', path'', hT, -, -, -, hbind, heq⟩ :=
+          CheckArguments.valsTel_one_args hvt
+        have hat : funRetTyAt q.formation fd rs ts' es 0 v = some a' := by
+          simp only [funRetTyAt, Tel.shiftV_zero, hT, hbind]
+        have hfv := Expr.fieldValueOf_eq_of_argValueOf e hev
+        obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (Expr.fieldValueOf_toTerm_isSome e hfv)
+        have hlv : v.LocalsIn Γ := by
+          obtain ⟨n', a0', rest', bb', g'', c', a'', e'', path''', -, -, harg', -⟩ :=
+            CheckArguments.valsTel_one_args hvt
+          exact CheckArguments.arg_localsIn0 g'' _ v bb' harg'
+        have hfin : (∃ n, u.interpret ι ηΓ = some (.integer n)) →
+            MathMeaning cons ι ηΓ (a.subst ts []) (u.interpret ι ηΓ) := by
+          rintro ⟨n, hn⟩
+          obtain ⟨hsa, hval⟩ := funRetTyAt_widen_value_meaning (cons := cons) (ι := ι) (· ∈ q.formation.atoms) hok hu
+            hat ηΓ ts n hn
+          have hty' : a' = hh.ty 0 := (CheckCompare.rawTyEq_spec hsa (hhs.ty 0)).mp heq
+          subst hty'
+          simp only [Check.subtype, hr] at hsub
+          exact LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha (hhs.le 0) hsub hη hΦ _ hval
+        unfold Exprs.reflectCasesList? at hos
+        simp only [hev, Option.isSome_some, Bool.and_self, ↓reduceIte, ReflectArgPlan.headOf] at hos
+        obtain ⟨o1, ho1, hos⟩ := Option.bind_eq_some_iff.mp hos
+        obtain ⟨os', hos', rfl⟩ := Option.map_eq_some_iff.mp hos
+        have hnil : os' = [] := by
+          unfold Exprs.reflectCasesList? at hos'
+          obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hos'
+          rfl
+        subst hnil
+        unfold reflectTermOut? at ho1
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp ho1
+        have hxi : x.1.bind (Term.interpret ι η) = u.interpret ι ηΓ := by
+          rw [Expr.reflectValue?_argValue_interpret hL hev hx hlv, hu, Option.bind_some]
+        have hme : ReflectCasesMeaning ι η Q (· = u.interpret ι ηΓ) (reflectTermCases .truth x) := by
+          refine ⟨reflectTermCases_callsAll (by simp [Pred.CallsAll, Pred.atomCallsAll])
+            (fun _ t ht => Expr.reflectValue?_callsAll_of_fieldValue (hQ hp) e
+              (Expr.fieldValueOf_isSome_of_argValueOf e (by simp [hev])) x hx t ht), ?_⟩
+          have hmt := reflectTermCases_meaning (ι := ι) (η := η) (M := (· = u.interpret ι ηΓ)) (g := .truth) (x := x)
+            (fun _ => ⟨hxi, fun hb t ht =>
+              Expr.reflectValue?_fieldValue_boolean hη hL e hfv hx hlv (by simpa using hb) t ht⟩)
+          exact ⟨hmt.1 rfl, hmt.2⟩
+        simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
+        obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+        have hwi : ∃ n, u.interpret ι ηΓ = some (.integer n) := by
+          obtain ⟨hxt, t0, ht0⟩ := reflectCombine_one_integer (ReflectTermEnv.funCall?_widen_arg hsig hacc) hcs
+          obtain ⟨n, hn⟩ := Expr.reflectValue?_fieldValue_integer hη hL e hfv hx hlv hxt t0 ht0
+          refine ⟨n, ?_⟩
+          rw [← hxi, ht0, Option.bind_some, hn]
+        refine reflectCombine_meaning (Ms := [(· = u.interpret ι ηΓ)]) (.cons hme .nil) ?_ ?_ hcs
+        · intro xs w hx hb
+          exact ReflectTermEnv.funCall?_callsAll_of_sigOf_none hsig hx hb
+        · intro xs w hx hb
+          cases hx with
+          | cons hx1 hnil =>
+          cases hnil
+          rename_i x'
+          obtain ⟨ox, ax⟩ := x'
+          simp only [ReflectTermEnv.funCall?, ReflectTermEnv.call?, hsig, Option.bind_none,
+            ReflectTermEnv.accessor?, hacc] at hb
+          split at hb
+          · cases ox with
+            | none => simp [ReflectValue.observed?] at hb
+            | some t1 =>
+            simp only [List.mapM_cons, List.mapM_nil, ReflectValue.observed?, Option.pure_def] at hb
+            obtain ⟨⟨t, a''⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
+            simp only [reflectWidenTerm?] at hpo
+            split at hpo
+            · cases hpo
+              have hmo : t1.interpret ι η = u.interpret ι ηΓ := by simpa using hx1
+              refine ⟨?_, fun hb' => by dsimp only at hb'; exact absurd hb' (by decide)⟩
+              simp only [Option.bind_some]
+              rw [hmo]
+              exact hfin hwi
+            · cases hpo
+          · cases hb
+      · rw [Check.checkExprAt_call_external (.inr rfl) (.inl ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · cases hf
+  · cases hf
+
 end
 
 section
@@ -1510,13 +1901,15 @@ theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q :
     {l : Expr} {labels : List (Option String)} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
-    (hpm : ReflectPrimMathAgree q) {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
-    (hlen : (reflectPrimParamSorts b).length = 1) (hm : b ≠ "String.matches") (hci : b ≠ "String.charactersIn")
+    {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
+    (hlen : (reflectPrimParamSorts b).length = 1)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.call (.primName b ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
+  have hm := reflectPrimParamSorts_one_ne_matches hlen
+  have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
@@ -1570,7 +1963,7 @@ theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q :
       obtain ⟨⟨t, a'⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
       obtain ⟨vt, hvt, hint', hbool⟩ := ReflectTermEnv.primCallObserved?_one hm hpo
       have hmo : MathMeaning cons ι ηΓ ((hh.ty 0).subst ts []) (t1.interpret ι η) := by simpa using hx1
-      have hpm' := hpm b _ sg ts' hslot hsg vt hvt
+      have hpm' := ReflectPrimRetInputsAgree.math (q := q) hpa b _ sg ts' hslot hsg vt hvt
       simp only [hm, ↓reduceIte] at hpm'
       obtain ⟨hsa, hmm⟩ := hpm' rt hrt
       have hwi : reflectWideningPrims.contains b = true → ∃ n, t1.interpret ι η = some (.integer n) :=
@@ -1589,8 +1982,9 @@ theorem Expr.MathMeaningAt.pipeCallWiden {cons : ConName → Option ConDecl} {Q 
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
-    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hwd : ReflectWidenDeclsAgree q.D)
-    (hwn : f ∈ reflectWideningNames) (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hwd : ∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true)
+    (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
     (hacc : E.accessorOf f = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
@@ -1622,7 +2016,7 @@ theorem Expr.MathMeaningAt.pipeCallWiden {cons : ConName → Option ConDecl} {Q 
       simp only [Check.Guide.Support] at hg
       exact hg.1
     obtain ⟨gl, ga, t, ds, rfl, hhd, hcl, hv, hsub⟩ := Check.checkExprAt_pipeCallDirectNil_vals hc
-    have hfin := Check.pipeWidenVals_math hr hD ha hhs (hwd f hwn) hctx hhd hv hsub hη hΦ
+    have hfin := Check.pipeWidenVals_math hr hD ha hhs hwd hctx hhd hv hsub hη hΦ
     have hgl : gl.Support q.formation.atoms := by
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1

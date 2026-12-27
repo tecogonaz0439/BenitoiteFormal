@@ -2,8 +2,10 @@ import Benitoite.Release.Refinement.MathReadingOperators
 
 /-! # 式の列の写しの、数学の意味の帰結
 
-構成子の呼出し・record・パイプの構成子の呼出し（`E_ConCall` など）は、引数の列を型の列で検査し（`Check.checkTypesAt`）、
-リストの式（`E_List`）は要素の列を一つの型で検査する（`Check.checkEachAt`）。本体の写しは、どちらの列も値の引数を飛ばさず、
+構成子の呼出し・record・パイプの構成子の呼出し（`E_ConCall` など）は、引数の列を型の列で検査する
+（`Check.checkTypesAt`）。リストの式（`E_List`・`E_ListRefined`）も、要素の列を案内の型の列で検査し（`Check.checkTypesAt`）、
+各要素の型が要素の型の写しの部分型であることを `valsTys` で照らす。一つの型で列を検査する `Check.checkEachAt` の結果
+（`Exprs.reflectCasesList?_each_mathMeaning`）は、リストの腕では使わない。本体の写しは、どの列も値の引数を飛ばさず、
 計画を持たずに写す（`Exprs.reflectCasesList? B E path false []`）。
 
 ここでは、列の各要素の式の言明（`Expr.MathMeaningAt`）から、列の写しの結果が要素ごとに検査の型の数学の意味を満たすことを
