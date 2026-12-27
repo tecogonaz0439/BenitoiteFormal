@@ -38,6 +38,7 @@ import FormalSuite.Exchange.P1Scope
 import FormalSuite.Exchange.Expectations
 import FormalSuite.Exchange.Group3Programs
 import FormalCore.CliArgs
+import FormalCore.Surface.ExpectationScope
 
 namespace FormalSuite.Exchange.NamedFinal
 open FormalCore.CliArgs
@@ -1206,7 +1207,11 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
     let entries := (← shardsDir.readDir).qsort (fun a b => a.fileName < b.fileName)
     if entries.isEmpty then
       throw (IO.userError "named-final: surface-check/shards directory is empty")
-    let mut seenOrder : Array (String × String) := #[]
+    -- Shards hold inputs by name bucket, not by corpus position: each corpus input must be in
+    -- exactly one shard, and the per-input results are combined in corpus order.
+    let corpusKeys : Std.HashSet String := bOrder.foldl (fun s (g, n) => s.insert (g ++ "\x00" ++ n)) {}
+    let mut seenInputs : Std.HashSet String := {}
+    let mut perInput : Std.HashMap String (Array Json × Array Json) := {}
     for e in entries do
       let sDir := e.path
       let sRepP := sDir / "surface-report.json"
@@ -1224,7 +1229,11 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
         let rg ← IO.ofExcept (reqStr rk "group" e.fileName)
         let ri ← IO.ofExcept (reqStr rk "input" e.fileName)
         let pk := rg ++ "\x00" ++ ri
-        seenOrder := seenOrder.push (rg, ri)
+        if !corpusKeys.contains pk then
+          throw (IO.userError s!"named-final: surface-all shard '{e.fileName}' holds ({rg}, {ri}), which is not a corpus input")
+        if seenInputs.contains pk then
+          throw (IO.userError s!"named-final: surface-all input ({rg}, {ri}) is in more than one shard")
+        seenInputs := seenInputs.insert pk
         let outNames ← (← IO.ofExcept (reqArr row "outsideNames" pk)).mapM fun x => IO.ofExcept x.getStr?
         let rustExcl ← IO.ofExcept (reqArr row "rustExcluded" pk)
         let isExcl := excludedMap.contains pk
@@ -1255,15 +1264,19 @@ private def verifyStagedSurfaceCheck (formalRoot desugarDir : System.FilePath) (
             | .error _ => throw (IO.userError s!"named-final: missing shard batch report path for ({rg}, {ri})")
           let bRep ← readFileStrict (sDir / batchRel)
           batchCntAcc ← addBatchCounts batchCntAcc (← IO.ofExcept (reqField bRep "counts" pk))
-          allOutcomes := allOutcomes ++ (← IO.ofExcept (reqArr bRep "outcomes" pk))
+          let outs ← IO.ofExcept (reqArr bRep "outcomes" pk)
           let sbObj ← IO.ofExcept (reqField bRep "standardBodies" pk)
           stdCheckedAcc := stdCheckedAcc + (← IO.ofExcept (reqNat sbObj "checked" pk))
           stdTailAcc := stdTailAcc + (← IO.ofExcept (reqNat sbObj "tailNotCompared" pk))
           if (bRep.getObjValAs? Bool "tailMatchAgrees").toOption != some true then
             tailAgreeAcc := false
-          prepErrsAcc := prepErrsAcc ++ (← IO.ofExcept (reqArr bRep "preparationErrors" pk))
-    if seenOrder != bOrder then
-      throw (IO.userError s!"named-final: surface-all shards input coverage ({seenOrder.size}) != corpus ({bOrder.size})")
+          perInput := perInput.insert pk (outs, ← IO.ofExcept (reqArr bRep "preparationErrors" pk))
+    if seenInputs.size != corpusKeys.size || corpusKeys.size != bOrder.size then
+      throw (IO.userError s!"named-final: surface-all shards input coverage ({seenInputs.size}) != corpus ({bOrder.size})")
+    for (g, n) in bOrder do
+      if let some (outs, errs) := perInput[g ++ "\x00" ++ n]? then
+        allOutcomes := allOutcomes ++ outs
+        prepErrsAcc := prepErrsAcc ++ errs
   else
     throw (IO.userError "named-final: missing staged surface-check/proof-report.json (or surface-check/shards)")
 
@@ -1663,6 +1676,12 @@ def runNamedFinal (binDir procRoot formalRoot desugarDir coverageDir batch2Dir e
 
   -- 10. Expectations & approval alignment (`formal-surface-expectations.json` + `expectedDiffSha256`)
   let allExps ← loadExpectations expectationsPath none
+  -- No orphan expectation rows: a stage reads only the rows of the inputs it compares (the
+  -- `surface-all` shards by input name, `budget-whole-inner` its own input), so a row naming no
+  -- compared input would be checked by no stage (`ExpectationScope.orphanExpectationRow?`).
+  let corpusInputs : Std.HashSet (String × String) := bOrder.foldl (fun s k => s.insert k) {}
+  if let some orphan := FormalCore.Surface.ExpectationScope.orphanExpectationRow? allExps corpusInputs.contains then
+    throw (IO.userError s!"named-final: expectation row {canonical ((orphan.getObjVal? "key").toOption.getD Json.null)} names no compared input (orphan row)")
   let mut expExclKeys : Std.HashSet String := {}
   let mut expOutsideKeys : Std.HashSet String := {}
   let mut matchedExpRows : Array Json := #[]

@@ -1,4 +1,5 @@
 import FormalPlan.CountTypes
+import FormalPlan.InputSlice
 import FormalPlan.Types
 import FormalPlan.StageEnv
 import FormalPlan.ResultEval

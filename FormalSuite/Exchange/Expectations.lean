@@ -295,15 +295,19 @@ def loadExpectations (path : System.FilePath) (roots? : Option RepoRoots := none
     verifyExpectationDecisionDocs roots arr
   return arr
 
-/-- Filter expectations whose `key` belongs to `rowKeys`. -/
-def filterExpectationsForRowKeys (allRows : Array Json) (rowKeys : Array Json) : Except String (Array Json) := do
-  let mut want : Std.HashSet String := {}
-  for k in rowKeys do
-    want := want.insert (← rowKeyCanon k)
+/-- The expectation rows of the given inputs: every row whose key's `(group, input)` is one of
+    `inputs`, whatever its `kind` and `name`. A stage that compares these inputs must observe
+    each of them (`verifyComparisonRows` refuses an expected row it does not see), so no row of
+    a compared input is skipped because the stage did not produce its key. -/
+def filterExpectationsForInputs (allRows : Array Json) (inputs : Array (String × String)) :
+    Except String (Array Json) := do
+  let want : Std.HashSet (String × String) := inputs.foldl (fun s k => s.insert k) {}
   let mut out : Array Json := #[]
   for r in allRows do
-    let rk ← rowKeyCanon (← reqField r "key" "expectation")
-    if want.contains rk then
+    let k ← reqField r "key" "expectation"
+    let g ← reqStr k "group" "expectation.key"
+    let i ← reqStr k "input" "expectation.key"
+    if want.contains (g, i) then
       out := out.push r
   return out
 

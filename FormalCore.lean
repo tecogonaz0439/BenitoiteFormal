@@ -10,3 +10,4 @@ import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
 import FormalCore.Sys.Process
 import FormalCore.Surface.IndependentBatch
+import FormalCore.Surface.ExpectationScope

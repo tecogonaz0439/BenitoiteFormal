@@ -45,6 +45,8 @@ import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
 import FormalCore.Surface.IndependentBatch
+import FormalCore.Surface.ExpectationScope
+import FormalPlan.InputSlice
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
@@ -889,36 +891,54 @@ private def testAxiomAudit : IO Unit := do
       throw (IO.userError s!"axiom audit accepted invalid sample #{idx}")
     idx := idx + 1
 
+/-- `surface-all` shards by input name, with the key and sandbox carrying only the parts of the
+    expectations table and the bundle files the shard reads (`InputSlice`):
+    (a) adding, removing, or changing an expectation row changes only the key of the shard of
+        that row's input;
+    (b) a shard with no expectation row still carries its (empty) part, so adding a row for one
+        of its inputs changes its key;
+    (c) a row naming no compared input is found by the orphan check `named-final` runs;
+    (d) `verifyIsolatedInputs` refuses a staged input the key does not count, an undeclared
+        file in the sandbox, and a changed part;
+    (e) changing a bundle row outside a shard leaves that shard's key alone, while a header field
+        changes every shard;
+    (f) inserting an input in the middle of the corpus changes only the key of its own shard. -/
 private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Unit := do
   let fakeFormal := tmpRoot / "shard-formal"
   let fakeProc := tmpRoot / "shard-proc"
   let bundle := tmpRoot / "shard-bundle"
   writeTestLimits fakeFormal
   IO.FS.createDirAll (fakeFormal / "Benitoite")
+  IO.FS.createDirAll (fakeFormal / "scripts" / "check" / "fixtures")
   IO.FS.createDirAll (fakeProc / "crates")
   IO.FS.createDirAll (bundle / "desugar")
   IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
   IO.FS.writeFile (fakeFormal / "lakefile.lean") "name = \"t\"\n"
   IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (fakeFormal / "Benitoite" / "Dummy.lean") "def x := 1\n"
-  let mkDoc (ver : Nat) (v2 : Nat) : Json :=
+  let count := 4
+  let names : Array String := (Array.range 12).map (s!"p{·}")
+  let bucket (n : String) : Nat := InputSlice.bucketOf "golden" n count
+  let row (n : String) (v : Nat) : Json :=
+    Json.mkObj [("group", toJson "golden"), ("name", toJson n), ("val", toJson v)]
+  let mkDoc (ver : Nat) (ns : Array String) (vals : String → Nat) (annotations : Bool) : Json :=
+    Json.mkObj ([("version", toJson ver), ("inputs", Json.arr (ns.map fun n => row n (vals n)))] ++
+      (if annotations then [("annotations", Json.mkObj [("tailMatch", toJson #[ns.size, 0])])] else []))
+  let writeBundle (ver : Nat) (ns : Array String) (vals : String → Nat) : IO Unit := do
+    writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc ver ns vals true)
+    writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 ns (fun _ => 1) false)
+    writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 ns (fun _ => 2) false)
+  let expRow (n : String) (reason : String) : Json :=
     Json.mkObj [
-      ("version", toJson ver),
-      ("inputs", Json.arr #[
-        Json.mkObj [("name", toJson "p0"), ("val", toJson (0 : Nat))],
-        Json.mkObj [("name", toJson "p1"), ("val", toJson (1 : Nat))],
-        Json.mkObj [("name", toJson "p2"), ("val", toJson v2)],
-        Json.mkObj [("name", toJson "p3"), ("val", toJson (3 : Nat))],
-        Json.mkObj [("name", toJson "p4"), ("val", toJson (4 : Nat))]
-      ])
-    ]
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 2)
-  writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 20)
-  writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 200)
+      ("key", Json.mkObj [("group", toJson "golden"), ("input", toJson n), ("kind", toJson "program"), ("name", Json.null)]),
+      ("comparison", toJson "excluded"), ("reason", toJson reason)]
+  let expPath := fakeFormal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json"
+  let writeExp (rows : Array Json) : IO Unit := writePretty expPath (Json.arr rows)
   let roots : RepoRoots := { formal := fakeFormal, processor := fakeProc }
   let spec : Catalog.StageSpec := {
     name := "surface-all", category := "full-compare", memoryClass := .high,
     requiredLeanBins := [{ toolName := "dummy", binaryTemplate := "$SUITE", rootModules := ["Benitoite.Dummy"] }],
+    formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
     bundleInputs := [
       "desugar/named-programs-corpus.json",
       "desugar/named-programs-builtins.json",
@@ -928,24 +948,131 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
     cmdTemplate := "$SUITE", argsTemplate := ["surface-all"]
   }
   let cfg : Catalog.ProofConfig := { proofSteps := 8192, proofMultiplier := 12, maxRounds := 2 }
-  let shards1 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  assertEq "shard count == 3" shards1.size 3
-  -- Verify ProofConfig args are derived directly from cfg
-  assertEq "proofSteps arg propagated" (shards1[0]!.args.contains "8192") true
-  assertEq "proofMultiplier arg propagated" (shards1[0]!.args.contains "12") true
-  -- Mutate ONLY input #2 -> shard 0 and shard 2 unchanged, shard 1 changes!
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 999)
-  let shards2 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  assertEq "shard0 unchanged after input[2] edit" shards1[0]!.taskDigest shards2[0]!.taskDigest
-  assertEq "shard2 unchanged after input[2] edit" shards1[2]!.taskDigest shards2[2]!.taskDigest
-  if shards1[1]!.taskDigest == shards2[1]!.taskDigest then
-    throw (IO.userError "shard1 did NOT change after input[2] edit")
-  -- Mutate top-level header (`version` 21 -> 22) -> ALL shards MUST change!
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 22 999)
-  let shards3 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  for i in [:3] do
-    if shards2[i]!.taskDigest == shards3[i]!.taskDigest then
-      throw (IO.userError s!"shard {i} did NOT invalidate after top-level header mutation")
+  let plan : IO (Std.HashMap String PlanTask) := do
+    let ts ← Prepare.shardSurfaceAll roots bundle spec cfg count
+    return ts.foldl (fun m t => m.insert t.id t) {}
+  let shardId (b : Nat) : String := s!"surface-all-000{b}"
+  -- Only the shards of the given buckets differ between two plans (a new or vanished shard counts
+  -- as differing).
+  let onlyChanged (label : String) (p q : Std.HashMap String PlanTask) (changed : List Nat) : IO Unit := do
+    for b in [:count] do
+      let d1 := (p[shardId b]?).map (·.taskDigest)
+      let d2 := (q[shardId b]?).map (·.taskDigest)
+      if changed.contains b then
+        if d1 == d2 then throw (IO.userError s!"[self-test] {label}: shard {b} did not change")
+      else
+        assertEq s!"{label}: shard {b} unchanged" d2 d1
+  let nonEmpty := (List.range count).filter fun b => names.any (bucket · == b)
+  if nonEmpty.length < 2 then
+    throw (IO.userError "[self-test] surface-sharding: the test names fall in fewer than two buckets")
+  let bA := nonEmpty[0]!
+  let bB := nonEmpty[1]!
+  let some nA := names.find? (bucket · == bA) | throw (IO.userError "internal")
+  let some nB := names.find? (bucket · == bB) | throw (IO.userError "internal")
+  writeBundle 21 names (fun _ => 0)
+  writeExp #[expRow nA "rustDiagnostic"]
+  let p0 ← plan
+  assertEq "one shard per non-empty bucket" p0.size nonEmpty.length
+  let some tA := p0[shardId bA]? | throw (IO.userError "[self-test] missing shard of bucket A")
+  assertEq "proofSteps arg propagated" (tA.args.contains "8192") true
+  assertEq "proofMultiplier arg propagated" (tA.args.contains "12") true
+  assertEq "no positional range args" (tA.args.contains "--first") false
+  assertEq "shard key names the bucket" (canonical tA.itemKey) (canonical (Json.mkObj [("shard", toJson bA), ("shards", toJson count)]))
+  for d in tA.taskKey.inputs do
+    if d.logicalName.endsWith ".json" then
+      throw (IO.userError s!"[self-test] shard key carries the whole file '{d.logicalName}'")
+  -- (a) change, add, and remove a row of an input of bucket A: only shard A changes.
+  writeExp #[expRow nA "noMainFile"]
+  let p1 ← plan
+  onlyChanged "(a) changed row" p0 p1 [bA]
+  let some nA2 := names.reverse.find? (bucket · == bA) | throw (IO.userError "internal")
+  writeExp #[expRow nA "rustDiagnostic", expRow nA2 "noMainFile"]
+  let p2 ← plan
+  if nA2 != nA then onlyChanged "(a) added row" p0 p2 [bA]
+  writeExp #[]
+  let p3 ← plan
+  onlyChanged "(a) removed row" p0 p3 [bA]
+  -- (b) bucket B has no rows; adding one changes only shard B.
+  writeExp #[expRow nA "rustDiagnostic", expRow nB "noMainFile"]
+  let p4 ← plan
+  onlyChanged "(b) row added to an empty part" p0 p4 [bB]
+  writeExp #[expRow nA "rustDiagnostic"]
+  -- (e) a bundle row of bucket B changes only shard B; a corpus header field changes all.
+  writeBundle 21 names (fun n => if n == nB then 7 else 0)
+  let p5 ← plan
+  onlyChanged "(e) bundle row of another shard" p0 p5 [bB]
+  writeBundle 22 names (fun _ => 0)
+  let p6 ← plan
+  onlyChanged "(e) header field" p0 p6 nonEmpty
+  -- (f) insert an input in the middle of the corpus: only its own shard changes.
+  let newName := "q-inserted"
+  let inserted := (names.extract 0 5).push newName ++ names.extract 5 names.size
+  writeBundle 21 inserted (fun _ => 0)
+  let p7 ← plan
+  onlyChanged "(f) inserted input" p0 p7 [bucket newName]
+  writeBundle 21 names (fun _ => 0)
+  -- The sandbox holds exactly the parts the key names.
+  let sandbox := tmpRoot / "shard-sandbox"
+  prepareIsolatedInputs sandbox tA.isolatedInputs
+  verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true)
+  let stagedExp ← readFileStrict (sandbox / "scripts/check/fixtures/formal-surface-expectations.json")
+  assertEq "sandbox expectations hold bucket A's rows" (canonical stagedExp) (canonical (Json.arr #[expRow nA "rustDiagnostic"]))
+  let stagedRows ← IO.mkRef (#[] : Array String)
+  let stagedHdr ← streamArrayFile (sandbox / "desugar/named-programs-corpus.json") "inputs" fun _ _ raw => do
+    let j ← IO.ofExcept (parseStrict (String.fromUTF8! raw))
+    stagedRows.modify (·.push ((j.getObjValAs? String "name").toOption.getD ""))
+  assertEq "sandbox corpus holds bucket A's inputs in order" (← stagedRows.get) (names.filter (bucket · == bA))
+  assertEq "sandbox corpus keeps the version" ((stagedHdr.get? "version").map canonical) (some "21")
+  assertEq "sandbox corpus blanks the whole-corpus annotations" ((stagedHdr.get? "annotations").map canonical) (some "{}")
+  -- (d) refusals.
+  IO.FS.writeFile (sandbox / "extra.json") "{}\n"
+  assertThrows "(d) undeclared sandbox file" "undeclared file"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true))
+  IO.FS.removeFile (sandbox / "extra.json")
+  let uncounted := tA.isolatedInputs.push { logicalName := "lakefile.lean", sourcePath := (fakeFormal / "lakefile.lean").toString }
+  prepareIsolatedInputs sandbox uncounted
+  assertThrows "(d) staged input not in the key" "not counted in the task key"
+    (verifyIsolatedInputs sandbox uncounted tA.taskKey)
+  IO.FS.removeFile (sandbox / "lakefile.lean")
+  let wholeStaged := tA.isolatedInputs.map fun i => { i with slice := none }
+  assertThrows "(d) whole file staged where the key names a part" "is counted in the task key as"
+    (verifyIsolatedInputs sandbox wholeStaged tA.taskKey)
+  IO.FS.writeFile (sandbox / "scripts/check/fixtures/formal-surface-expectations.json") "[]\n"
+  assertThrows "(d) changed part" "pre-run input tampered"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey)
+  -- (c) orphan rows.
+  let corpus : (String × String) → Bool := fun (g, n) => g == "golden" && names.contains n
+  let budgetRow (kind : String) (nm : Json) : Json :=
+    Json.mkObj [("key", Json.mkObj [("group", toJson "golden"), ("input", toJson "budget-whole-inner"),
+      ("kind", toJson kind), ("name", nm)])]
+  assertEq "(c) rows of corpus inputs and the budget program row are not orphans"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[expRow nA "x", budgetRow "program" Json.null] corpus).isSome false
+  assertEq "(c) a row of a non-corpus input is an orphan"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[expRow nA "x", expRow "gone" "x"] corpus).isSome true
+  assertEq "(c) a non-program row of budget-whole-inner is an orphan"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[budgetRow "binding" (toJson "f")] corpus).isSome true
+  -- The other parts: a manifest's `named` element, chosen object fields, outOfScope rows.
+  let render (doc : Json) (sp : InputSlice.SliceSpec) : Option String :=
+    (InputSlice.renderFromDocument doc sp).toOption.map String.fromUTF8!
+  let manifest := Json.mkObj [
+    ("named", Json.arr #[Json.mkObj [("stem", toJson "a"), ("x", toJson 1)], Json.mkObj [("stem", toJson "b")]]),
+    ("programs", Json.arr #[]), ("other", toJson 3)]
+  assertEq "named stem part"
+    (render manifest (.manifestNamedStem "a"))
+    (some (canonical (Json.mkObj [("named", Json.arr #[Json.mkObj [("stem", toJson "a"), ("x", toJson 1)]])]) ++ "\n"))
+  assertEq "object fields part"
+    (render manifest (.objectFields #["programs", "missing"]))
+    (some (canonical (Json.mkObj [("programs", Json.arr #[])]) ++ "\n"))
+  let dupManifest := Json.mkObj [("named", Json.arr #[Json.mkObj [("stem", toJson "a")], Json.mkObj [("stem", toJson "a")]])]
+  assertEq "duplicate named stem refused"
+    ((InputSlice.renderFromDocument dupManifest (.manifestNamedStem "a")).toOption.isSome) false
+  let oos := Json.mkObj [("key", Json.mkObj [("group", toJson "g"), ("input", toJson "i"), ("kind", toJson "program"), ("name", Json.null)]),
+    ("comparison", toJson "notComparable"), ("reason", toJson "outOfScope"), ("rust", toJson 1)]
+  assertEq "outOfScope part keeps key, comparison, reason"
+    (render (Json.arr #[oos, expRow nA "x"]) .expectationOutOfScope)
+    (some (canonical (Json.arr #[Json.mkObj [
+      ("key", Json.mkObj [("group", toJson "g"), ("input", toJson "i"), ("kind", toJson "program"), ("name", Json.null)]),
+      ("comparison", toJson "notComparable"), ("reason", toJson "outOfScope")]]) ++ "\n"))
 
 private def testGenCatalog (tmpRoot : System.FilePath) : IO Unit := do
   let catDir := tmpRoot / "cat-test"
@@ -1755,7 +1882,10 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   IO.FS.createDirAll store
   writeTestLimits fRoot
   let roots : RepoRoots := { formal := fRoot, processor := pRoot }
-  let upDig := "1111111111111111111111111111111111111111111111111111111111111111"
+  -- The upstream entry's digest is the digest of its own key, as `run` writes it: the runner
+  -- accepts an upstream result under the same conditions as a reused one.
+  let upKey : TaskKey := ({ stage := "up-dir" } : TaskKey).normalize
+  let upDig := upKey.digest
   let upDir := Cas.taskDir store upDig
   IO.FS.createDirAll (upDir / "artifacts" / "programs")
   IO.FS.writeFile (upDir / "artifacts" / "programs" / "a.json") "{\"a\":1}\n"
@@ -1764,7 +1894,6 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   let (szA, shaA) ← hashFile (upDir / "artifacts" / "programs" / "a.json")
   let (szB, shaB) ← hashFile (upDir / "artifacts" / "programs" / "b.json")
   let (szM, shaM) ← hashFile (upDir / "artifacts" / "manifest.json")
-  let upKey : TaskKey := ({ stage := "up-dir" } : TaskKey).normalize
   let upRes : TaskResult := {
     taskDigest := upDig
     taskKey := upKey
@@ -1813,6 +1942,39 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":999}\n"
   assertThrows "upstream dir file corruption rejected" "corrupted"
     (Runner.runTask roots store downTask opts)
+  IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":2}\n"
+  -- An upstream entry whose digest is not that of its own stored key is refused, as a reused
+  -- result would be.
+  let forgedDig := String.ofList (List.replicate 64 '1')
+  IO.FS.createDirAll (Cas.taskDir store forgedDig)
+  writePretty (Cas.taskDir store forgedDig / "result.json") (toJson { upRes with taskDigest := forgedDig })
+  let forgedTask := { downTask with
+    id := "down-forged-0000"
+    upstreamArtifacts := #[(forgedDig, "manifest.json", "interval/manifest.json")] }
+  assertThrows "upstream entry under a digest not its key's rejected" "stored task key has digest"
+    (Runner.runTask roots store forgedTask opts)
+  -- A stage run in the formal tree reads its inputs at their live paths: changing one during the
+  -- run fails the task, while an unchanged one passes.
+  let liveSrc := fRoot / "live-input.json"
+  IO.FS.writeFile liveSrc "{\"v\":1}\n"
+  let (liveSz, liveSha) ← hashFile liveSrc
+  let liveKey (case : String) : TaskKey := ({
+    stage := "live-input"
+    config := Json.mkObj [("case", Json.str case)]
+    inputs := #[{ logicalName := "live-input.json", bytes := liveSz, sha256 := liveSha }]
+  } : TaskKey).normalize
+  let liveTask (case : String) (script : String) : PlanTask := {
+    id := s!"live-input-{case}-0000", stage := "live-input"
+    taskKey := liveKey case, taskDigest := (liveKey case).digest
+    cmd := "/bin/sh", args := #["-c", script, "--", liveSrc.toString]
+    cwdRole := "formal"
+    isolatedInputs := #[{ logicalName := "live-input.json", sourcePath := liveSrc.toString }]
+    timeoutSec := 30
+    memoryLimitBytes := some (256 * 1024 * 1024) }
+  let (liveOk, _) ← Runner.runTask roots store (liveTask "same" "cat \"$1\" > /dev/null") opts
+  assertEq "unchanged live input passes" liveOk.status "passed"
+  let (liveBad, _) ← Runner.runTask roots store (liveTask "edited" "printf '{\"v\":2}\\n' > \"$1\"") opts
+  assertEq "live input changed during the run fails" liveBad.status "failed"
 
   -- Part B: Memory measurement guard when RSS measurement itself fails
   -- (simulated through the monitor's test hook; a real monitor error takes
@@ -2603,16 +2765,26 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     changed "exec C edit changes exchange-tests key" (← mat "exchange-tests") baseSuite
     clearCache
     unchanged "exec C edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen)
-  -- Dispatch edit: the routing table decides no stage result.
+  -- Dispatch edit: the routing table decides which handler a subcommand reaches and how its
+  -- arguments are passed, so every `$PLAN` stage carries its bytes (`lean-entry:$PLAN`); the
+  -- `$SUITE` stages, routed by `FormalSuite/Main.lean`, do not.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Dispatch.lean") probe (do
-    unchanged "dispatch edit leaves check-axioms key unchanged" (← matCheckAxioms) baseAxioms
+    changed "dispatch edit changes check-axioms key" (← matCheckAxioms) baseAxioms
     clearCache
-    unchanged "dispatch edit leaves standard-bundle-retry key unchanged" (← mat "standard-bundle-retry") baseRetry
+    changed "dispatch edit changes standard-bundle-retry key" (← mat "standard-bundle-retry") baseRetry
     clearCache
-    unchanged "dispatch edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen
+    changed "dispatch edit changes gen-cert-scan-check key" (← mat "gen-cert-scan-check") baseGen
+    clearCache
+    unchanged "dispatch edit leaves exchange-tests key unchanged" (← mat "exchange-tests") baseSuite
     clearCache
     changed "dispatch edit changes policy-selftest key" (← mat "policy-selftest") basePolicy)
+  -- FormalSuite routing edit: every `$SUITE` stage changes, no `$PLAN` stage does.
+  clearCache
+  let _ ← withMutatedFile (copyDir / "FormalSuite" / "Main.lean") probe (do
+    changed "suite routing edit changes exchange-tests key" (← mat "exchange-tests") baseSuite
+    clearCache
+    unchanged "suite routing edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen)
   -- Catalog edit: other stages' keys unchanged (settings travel in config).
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Catalog.lean") probe (do

@@ -370,7 +370,30 @@ test -n "$session" || exit 1
 
 課題の鍵には、その段が宣言した入力と起動の設定（正規化した段ごとの設定。`TaskKey.config`。証明の探査の引数は展開した後）と、段の結果を決めるコードの意味論的な閉包を入れる。すなわち、走る全ての段に結果の評価のモジュール（`FormalPlan.ResultEval`。件数の読み取り、出力の検証をどの条件で走らせるかを含む合否の判定、テンプレートの展開、`FormalPlan.StageEnv` を通じた段の環境）を含め、Cargo の試験の出力と Lean のビルドの出力の検証は、その検証を行う段にだけ入れ、Rust の実行時の読みの監査は、それを宣言した段にだけ入れ（監査の実装は `FormalPlan.RustCheckAudit` にあり、Lean の閉包の計算とは独立である）、宣言した各 Lean・Rust の実行ファイルについては、呼び出した命令を実装するモジュールの閉包を入れる（`formalSuite` では部分命令のモジュールであり、`formalSuite` の段が一つの閉包を共有しない）。`formalPlan` の部分命令を走らせる段（例えば `check-axioms`）は、`formalPlan` の全体の閉包ではなく、その命令のモジュール（`FormalPlan.Checks.Axioms`）だけを鍵に入れる。例外は `policy-selftest` である。道具の全体を試すため、`FormalPlan.Main` の全体の閉包を鍵に入れる。段の目録（`FormalPlan/Catalog.lean`）の全体、実行器と計画生成の配線、保管所、プロセスの見張り（`FormalCore/Sys/ProcessMonitor.lean`。RSS の標本、メモリ上限の強制、`memoryMeasured`・`oomKilled` の判定、Linux の cgroup の経路）は、どの鍵にも入れない（`policy-selftest` を除く）。これらや、別の段の目録の項目を変えても、その段の合格は無効にならない。各段の設定は自分の鍵の `config` に入るからである。見張りが使う実行の半分（`FormalCore/Sys/ProcessExec.lean` と `process_exec.c`。起動、管による入出力の捕らえ方、終了コードの読み方、時間切れの強制）は、それに届く全ての段の鍵に入る。比較の合否はそれが捕らえた内容で決まるからである。束も同じ作りで縛る。`bundle-manifest.json` は、書き出しの段ごとの鮮度の鍵（その段の起動の設定、道具の意味論的な閉包、および書き出しの実行と判定のコード `FormalPlan.ExportRun` の意味論的な閉包（子の出力の捕らえ方と終了コードの読み方、`FormalPlan.StageEnv` の書き出しの環境、Cargo の試験出力の合否、成果の回収。見張りは除く））と処理系のソースのハッシュを記録し、`plan` は記録された鍵だけを照らすため、見張り・保管所・段の目録・他の段を変えても束を作り直さずに済むが、書き出しを走らせ判定するコードを変えると作り直しが要る。機械の中の鮮度は別の根で確かめる。実行の前に、各実行ファイルの全体の閉包を機械の中のビルドの記録（`attest-self` と `requiredTools`）と照合する。見張りのコードがどの鍵にも入らなくても、古い実行ファイルは拒否される。鍵に入らない基盤の誤りは、`formalPlan self-test` と最終の `--fresh` の実行で捕まえる。誤りが見つかった後に合格していた結果は、捨てて走らせ直す（下の `cas-invalidate`）。
 
-`TaskKey.schemaVersion`（現在は 3）は、鍵の意味が非互換に変わったとき、すなわち、その入力・道具・設定の中身が変わったときに、明示的に上げる。鍵の組み立てを変える改造の中で上げる。上げると、保管済みの項目は全て作り直しになる。これは、意味の変更の一回だけの費用として意図したものである。版 3（版 2 から）は、実行と見張りの分け方、`formalSuite` の部分命令ごとの根、展開した引数の起動の設定を反映する。
+共有のファイルの一部だけを読む段は、その部分だけを鍵に入れ、その部分だけを読む（`FormalPlan/InputSlice.lean`）。課題の鍵は、部分の大きさと SHA-256 を `<path>#slice` の名前で持ち、課題のサンドボックスは、同じ関数で作ったその部分だけを `<path>` に置く。このため、段はファイルの残りを読めない。部分は次のとおりである。
+
+| 段 | ファイル | 部分 |
+|---|---|---|
+| `surface-all` の各分片 | `scripts/check/fixtures/formal-surface-expectations.json` | `(group, input)` がその分片に属する行（ファイルの順。無ければ空の配列） |
+| `surface-all` の各分片 | `desugar/named-programs-{corpus,builtins,stdlib}.json` | 分片の入力の行（ファイルの順）と全ての見出しの欄。各入力は自分の集計で検査するため、corpus の全体の集計 `annotations` は `{}` と書く |
+| `budget-whole-inner` | 期待の表 | `(golden, budget-whole-inner)` の行 |
+| `program-desugar`・`program-builtins`・`program-coverage`、手元の `desugar`・`builtins`・`coverage-program` | 期待の表 | `outOfScope` の program の行の key・comparison・reason |
+| `program-desugar` | `exchange/desugar_export/exchange-manifest.json` | 欄 `programs` と `p1OutsideByGroup` |
+| `p1-scope` | 交換の目録 | 欄 `named`・`programs`・`p1OutsideByGroup` |
+| 各 `named-input-<stem>` | 交換の目録 | 自分の stem の `named` の要素（同じ stem の要素が二つあれば断る） |
+
+`surface-all` は、位置でなく入力の名前で分片に分ける。入力 `(group, name)` は、group と NUL と name をつないだ SHA-256 の先頭 8 桁の 16 進を、固定の数（`surfaceShardCount`。33）で割った余りの分片に属する。一つの入力や一つの期待の行を足す・消す・変えると、その入力の分片の鍵だけが変わる。corpus の入力を持たない分片は計画に入れない。各分片は、自分の入力の期待の行を、行の種類によらず全て照らす。このため、照らす入力の行が、同じ鍵の観測が無いという理由で読み飛ばされることはない。ファイルの全体が要る検査は、そのファイルの全体を鍵に持つ段で行う。
+
+| 検査 | 必ず走らせる段 |
+|---|---|
+| 期待の表の全体の行の形と重複 | `named-final` |
+| 孤立した期待の行が無いこと。各行は corpus の入力を指す。例外は `(golden, budget-whole-inner)` の program の行だけである（`FormalCore/Surface/ExpectationScope.lean`） | `named-final` |
+| 三つの束のファイルの版、標準の表の同一性、入力の重複が無いこと、同じ入力が同じ順にあること、件数 | `named-final` |
+| corpus の各入力が `surface-all` のちょうど一つの分片にあること。分片の結果は corpus の順に合わせる | `named-final` |
+
+`named-final` は full の必須の段であり、`finalize --final` は、それを欠く実行を断る。`run` は、段を始める前に、隔離した入力と上流の成果物を置いてから、入力を鍵と照らす。置いた入力は、置き方に合う名前（部分は `<path>#slice`、全体は `<path>`）で鍵に入っていなければならない。上流の成果物が入力のパスを占めてはならず、サンドボックスにほかのファイルがあってもならない。上流の結果は、再利用する結果と同じ条件で受け入れる（合格していること、その digest が自分の保管された鍵の digest であること、P1 の違反が無いこと、成果物がハッシュと合うこと）。`formalPlan` や `formalSuite` の処理のモジュールの閉包だけを持つ鍵は、実行ファイルの振り分けのファイル（`FormalPlan/Main.lean` と `FormalPlan/Dispatch.lean`、または `FormalSuite/Main.lean`）のバイトも、道具 `lean-entry:$PLAN` や `lean-entry:$SUITE` として持つ。部分命令がどの処理に届くかを変えると、鍵が変わる。
+
+`TaskKey.schemaVersion`（現在は 4）は、鍵の意味が非互換に変わったとき、すなわち、その入力・道具・設定の中身が変わったときに、明示的に上げる。鍵の組み立てを変える改造の中で上げる。上げると、保管済みの項目は全て作り直しになる。これは、意味の変更の一回だけの費用として意図したものである。版 3（版 2 から）は、実行と見張りの分け方、`formalSuite` の部分命令ごとの根、展開した引数の起動の設定を反映する。版 4（版 3 から）は、ファイルの全体に替えて部分を鍵に入れること、`surface-all` を入力の名前で分片に分けること、実行ファイルの振り分けのファイルを反映する。
 
 ```sh
 # 段またはハッシュで指定した合格項目を捨て、次回の実行で走らせ直させる（--all は全項目。何も指定しなければ捨てずに拒否する）:

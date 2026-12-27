@@ -5,6 +5,7 @@ Strictly separates semantic execution identity (`TaskKey`) from audit provenance
 import Lean.Data.Json
 import FormalCore.Json.Strict
 import FormalPlan.CountTypes
+import FormalPlan.InputSlice
 
 namespace FormalPlan.Types
 open Lean
@@ -164,8 +165,11 @@ structure TaskKey where
       closure) raised this from 1 to 2; splitting execution into the
       key-carrying process-execution half and the key-excluded monitor,
       per-subcommand `formalSuite` roots, and the expanded-argument
-      `config` raised it from 2 to 3. -/
-  schemaVersion : Nat := 3
+      `config` raised it from 2 to 3. Carrying the parts of files a stage reads
+      (`InputSlice`, entries named `<path>#slice`) in place of the whole files,
+      the `surface-all` shards by input name (`{shard, shards}` items), and the
+      executables' routing files (`lean-entry:` tools) raised it from 3 to 4. -/
+  schemaVersion : Nat := 4
   stage : String
   itemKey : Json := Json.null
   inputs : Array InputDigest := #[]
@@ -231,6 +235,9 @@ structure AttemptRecord where
 structure IsolatedInput where
   logicalName : String
   sourcePath : String
+  /-- When set, the sandbox holds only this part of `sourcePath` (`InputSlice.writeSlice`), and
+      the task key carries its digest under `InputSlice.sliceLogicalName logicalName`. -/
+  slice : Option InputSlice.SliceSpec := none
   deriving BEq, Repr, ToJson, FromJson, Inhabited
 
 structure PlanTask where
@@ -281,7 +288,9 @@ structure ExecutionPlan where
   processorSourceDigest : Option String := none
   bundleManifestDigest : Option String := none
   proofConfig : Json := Json.mkObj []
-  surfaceShardSize : Nat := 64
+  /-- The number of `surface-all` shards: each input belongs to the shard `InputSlice.bucketOf`
+      gives its name, so the count stays fixed while inputs are added or removed. -/
+  surfaceShardCount : Nat := 33
   tasks : Array PlanTask := #[]
   provenance : Provenance := {}
   expectedDiffSha256 : Option String := none
@@ -290,7 +299,7 @@ structure ExecutionPlan where
 /--
 Semantic digest of an `ExecutionPlan`: covers ONLY semantic plan identity
 (`profile`, `processorSourceDigest`, `bundleManifestDigest`, `proofConfig`,
-`surfaceShardSize`, `expectedDiffSha256`, and each task's `(id, stage, taskDigest)`).
+`surfaceShardCount`, `expectedDiffSha256`, and each task's `(id, stage, taskDigest)`).
 Explicitly EXCLUDES `schemaVersion`, `provenance` (commit IDs, dirty flags, machine, OS, arch,
 toolchain version strings, timestamp), physical directory paths (`bundleDir`, `storeDir`),
 and memory/timeout limits.
@@ -307,7 +316,7 @@ def ExecutionPlan.semanticDigest (p : ExecutionPlan) : String :=
     ("processorSourceDigest", toJson p.processorSourceDigest),
     ("bundleManifestDigest", toJson p.bundleManifestDigest),
     ("proofConfig", p.proofConfig),
-    ("surfaceShardSize", toJson p.surfaceShardSize),
+    ("surfaceShardCount", toJson p.surfaceShardCount),
     ("expectedDiffSha256", toJson p.expectedDiffSha256),
     ("tasks", Json.arr semanticTasks)
   ]

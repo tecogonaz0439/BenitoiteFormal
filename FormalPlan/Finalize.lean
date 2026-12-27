@@ -131,7 +131,7 @@ def verifyPlanCompleteness (roots : RepoRoots) (plan : ExecutionPlan) (store : S
     | .ok c => c
     | .error _ => {}
   let (expectedPlan, _) ← Prepare.buildPlan roots "full" (some effectiveBundle)
-    store proofCfg none plan.surfaceShardSize
+    store proofCfg none plan.surfaceShardCount
   if plan.tasks.size != expectedPlan.tasks.size then
     throw (IO.userError s!"--final plan completeness check failed: plan has {plan.tasks.size} tasks, current repos+bundle require {expectedPlan.tasks.size} tasks")
   for idx in [:expectedPlan.tasks.size] do
@@ -293,6 +293,11 @@ def finalizeRun (plan : ExecutionPlan) (store : System.FilePath) (outDir : Syste
         | none => pure (none, "")
     if (isFinal || isFresh) && effectiveRefs?.isNone then
       throw (IO.userError s!"finalize rejected: no per-run session found for planDigest {planDigest}; run 'formalPlan run' first")
+    -- A session named with `--session` must exist, also without `--final` or `--fresh`: the
+    -- manifest would otherwise record a session that no run of this plan wrote.
+    if let some sid := sessionId? then
+      if runRefs?.isNone && effectiveRefs?.isNone then
+        throw (IO.userError s!"finalize rejected: session '{sid}' not found for planDigest {planDigest}")
     let mut refs : Array RunTaskRef := Array.mkEmpty plan.tasks.size
     let mut totals : TaskCounts := {}
     let refLookup : Std.HashMap String RunTaskRef :=
