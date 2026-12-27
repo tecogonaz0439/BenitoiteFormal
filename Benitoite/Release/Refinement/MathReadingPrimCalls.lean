@@ -1810,16 +1810,13 @@ theorem Expr.MathMeaningAt.callWiden1Value {cons : ConName → Option ConDecl} {
           simp [DictEv.toValList, recordFields, fieldAt]
         rw [hvals] at hvt
         unfold Check.valsTel at hvt
-        obtain ⟨n, a0, rest, bb, g', c, a', e', path'', hT, -, -, -, hbind, heq⟩ :=
+        obtain ⟨n, a0, rest, bb, g', c, a', e', path'', hT, -, harg, -, hbind, heq⟩ :=
           CheckArguments.valsTel_one_args hvt
         have hat : funRetTyAt q.formation fd rs ts' es 0 v = some a' := by
           simp only [funRetTyAt, Tel.shiftV_zero, hT, hbind]
         have hfv := Expr.fieldValueOf_eq_of_argValueOf e hev
         obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (Expr.fieldValueOf_toTerm_isSome e hfv)
-        have hlv : v.LocalsIn Γ := by
-          obtain ⟨n', a0', rest', bb', g'', c', a'', e'', path''', -, -, harg', -⟩ :=
-            CheckArguments.valsTel_one_args hvt
-          exact CheckArguments.arg_localsIn0 g'' _ v bb' harg'
+        have hlv : v.LocalsIn Γ := CheckArguments.arg_localsIn0 g' _ v bb harg
         have hfin : (∃ n, u.interpret ι ηΓ = some (.integer n)) →
             MathMeaning cons ι ηΓ (a.subst ts []) (u.interpret ι ηΓ) := by
           rintro ⟨n, hn⟩

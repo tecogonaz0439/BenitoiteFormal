@@ -15,7 +15,7 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 入口は、同じ項目の組込みの署名の結果の型が、本体の写しの値を満たす三つの形（篩の無い基本型、整数の等式の篩、真偽値の
 同値の篩）のどれかであり、仮引数の型の sort が写しの読む sort（算術は全て整数、比較は二つの仮引数で同じ sort）であることも
 照らす（`retOk`。判定は `reflectOpRetOk`）。加算の項目では、組込みの名前が接頭辞 `%Predicate.` で始まらず、
-署名の一つ目の仮引数の型が篩の無い基本型で、それが文字列の sort なら結果の型が篩の無い文字列の sort の基本型であることも
+署名の一つ目の仮引数の型が固定の sort を持ち、それが文字列の sort なら結果の型が篩の無い文字列の sort の基本型であることも
 照らす（`strAddOk`。本体の写しが定数のパターンとして読む文字列の連結の意味を、結果の型から得る）。
 全ての項目が照らしに通れば、演算子の表と組込みの表は本体の写しの演算子の対応（`ReflectOpTableAgree`）と、結果の型の形の
 対応（`ReflectOpRetAgree`）を満たし（`opPrim_agree`・`opPrim_retAgree`）、文字列の連結の対応（`ReflectStrAddAgree`）も満たす
@@ -121,17 +121,20 @@ def retOk (B : R.Builtins) (e : Entry) : Bool :=
     (B.sig e.name).all (fun sg => reflectOpRetOk op sg && reflectOpOperandOk op e.operand sg)
 
 /-- 文字列の連結の照らし: 加算の項目の組込みの名前は接頭辞 `%Predicate.` で始まらず、組込みの表がその名前に持つ署名の
-一つ目の仮引数の型は篩の無い基本型であり、その基本型が文字列の sort なら、結果の型は篩の無い文字列の sort の基本型である。
-本体の写しが定数のパターンとして読む文字列の連結（`"a" + "b"`）の検査の型の意味を、結果の型から得るための照らしである。 -/
+一つ目の仮引数の型は固定の sort を持ち、その sort が文字列なら、結果の型は篩の無い文字列の sort の基本型である。
+本体の写しが定数のパターンとして読む文字列の連結（`"a" + "b"`）の検査の型の意味を、結果の型から得るための照らしである。
+文字列でない固定の sort を持つ仮引数の型（文字列でない基本型、`Bytes`・`List`・`Set`・`Map`・data の型、篩を持つ数値の
+型など）の項目は、結果の型を縛らない（左の被演算子の文字列の観測は、その仮引数の型の意味を満たさない）。固定の sort を
+持たない仮引数の型（型の変数など）の項目は断る。 -/
 def strAddOk (B : R.Builtins) (e : Entry) : Bool :=
   !(e.op == operatorName (.binary .add)) || !e.name.startsWith "%Predicate." && (B.sig e.name).all fun sg =>
     match sg.params with
-    | .base b0 :: _ =>
-      !((.base b0 : R.Ty).sort? == some .string) ||
+    | p0 :: _ =>
+      p0.sort?.isSome && (!(p0.sort? == some .string) ||
         match sg.ret with
         | .base bt => (.base bt : R.Ty).sort? == some .string
-        | _ => false
-    | _ => false
+        | _ => false)
+    | [] => false
 
 /-- 項目の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、名前はその sort に合い、
 署名の結果の型は写しの値を満たす形であり、加算の項目は文字列の連結の照らし（`strAddOk`）を通る。 -/
@@ -241,13 +244,17 @@ theorem opPrim_strAdd {atoms : List R.Atom} {B : R.Builtins} {entries : List Ent
       have hs2 := hs.2
       simp only [hsg, Option.all_some] at hs2
       split at hs2
-      · rename_i b0 rest hps
-        refine ⟨b0, rest, hps, fun hb0 => ?_⟩
-        simp only [hb0, beq_self_eq_true, Bool.not_true, Bool.false_or] at hs2
-        split at hs2
+      · rename_i p0 rest hps
+        simp only [Bool.and_eq_true] at hs2
+        obtain ⟨s0, hs0⟩ := Option.isSome_iff_exists.mp hs2.1
+        refine ⟨p0, rest, hps, s0, hs0, fun hstr => ?_⟩
+        subst hstr
+        have hs3 := hs2.2
+        simp only [hs0, beq_self_eq_true, Bool.not_true, Bool.false_or] at hs3
+        split at hs3
         · rename_i bt hbt
-          exact ⟨bt, hbt, by simpa using hs2⟩
-        · cases hs2
+          exact ⟨bt, hbt, by simpa using hs3⟩
+        · cases hs3
       · cases hs2
     · cases hsome
 

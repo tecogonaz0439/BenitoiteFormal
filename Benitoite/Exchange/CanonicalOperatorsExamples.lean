@@ -9,7 +9,9 @@ import Benitoite.Exchange.StandardCatalog
 合わない組込みに当てた項目と、接頭辞 `%Predicate.` の名前に当てた項目は、入口が誤りで断る。署名の結果の型が写しの値を満たす形でない
 組込みに当てた項目（符号の反転を加算の組込みに当てた項目）と、仮引数の型の sort が写しの読む sort でない組込みに当てた
 項目（符号の反転を文字を受ける組込みに当てた項目）と、仮引数の型の sort が被演算子の型の sort でない比較の組込みに当てた項目
-（整数の等しさを、篩を持つ文字列の等しさの組込みに当てた項目）も断る。 -/
+（整数の等しさを、篩を持つ文字列の等しさの組込みに当てた項目）も断る。文字列の加算の項目は、署名の一つ目の仮引数の型が文字列の
+sort で、結果の型が文字列でない組込み（文字列を受けて真偽値を返す組込み）に当てた項目を断り、一つ目の仮引数の型が文字列でない
+固定の sort を持つ組込みに当てた項目は通す。 -/
 namespace Benitoite.Exchange.CanonicalOperatorsExamples
 open Lean
 open CheckInput
@@ -146,8 +148,7 @@ private def rejectedByFormation : Except String Prepared → Bool
     (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
   IO.println "UnsignedInteger8 add to Integer.toString: rejected"
 
--- `String` の比較（スカラーの比較なので照らす）を `Integer.toString` に当てた項目は断る。`String` の加算は照らさない
--- （下の例）。
+-- `String` の比較（スカラーの比較なので照らす）を `Integer.toString` に当てた項目は断る。
 #eval do
   let doc ← V19.loadStandardDocument
   let bad ← IO.ofExcept (entry r#"{"op":"lt","operand":{"base":{"name":"String"}},"name":"Integer.toString"}"#)
@@ -165,13 +166,28 @@ private def rejectedByFormation : Except String Prepared → Bool
   require "div without operand not checked" (emptyEntry doc (doc.operators ++ [div]) matches .ok _)
   IO.println "add without operand: rejected; div without operand: not checked"
 
--- 写しの扱わない演算子（`div`）の項目と、写しが結果の sort を決めない被演算子の型（`String`）の項目は照らさない。
+-- 写しの扱わない演算子（`div`）の項目は照らさない。写しが結果の sort を決めない被演算子の型（`String`）の加算の項目は、
+-- 結果の sort の照らし（`nameOk`・`retOk`）を受けず、文字列の連結の照らし（`strAddOk`）だけを受ける。`strAddOk` は、署名の
+-- 一つ目の仮引数の型が文字列でない固定の sort を持つ組込み（整数を受ける `Integer.toString`、`Bytes` を受ける
+-- `Bytes.concatenate`）の結果の型を縛らない。
 #eval do
   let doc ← V19.loadStandardDocument
   let div ← IO.ofExcept (entry r#"{"op":"div","operand":{"base":{"name":"Integer"}},"name":"Integer.toString"}"#)
   let str ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"String"}},"name":"Integer.toString"}"#)
+  let bytes ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"String"}},"name":"Bytes.concatenate"}"#)
   require "div entry not checked" (emptyEntry doc (doc.operators ++ [div]) matches .ok _)
-  require "String add entry not checked" (emptyEntry doc (doc.operators ++ [str]) matches .ok _)
-  IO.println "entries outside the reflection: not checked"
+  require "String add to Integer.toString passes" (emptyEntry doc (doc.operators ++ [str]) matches .ok _)
+  require "String add to Bytes.concatenate passes" (emptyEntry doc (doc.operators ++ [bytes]) matches .ok _)
+  IO.println "div entry: not checked; String add to non-string parameter builtins: passes"
+
+-- `String` の加算を、文字列を受けて真偽値を返す組込み（`String.isPattern`）に当てた項目と、接頭辞 `%Predicate.` の名前に
+-- 当てた項目は、文字列の連結の照らし（`strAddOk`）で断る。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let pat ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"String"}},"name":"String.isPattern"}"#)
+  let pred ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"String"}},"name":"%Predicate.0"}"#)
+  require "String add to String.isPattern rejected" (rejectedByOperators (emptyEntry doc (doc.operators ++ [pat])))
+  require "String add to %Predicate.0 rejected" (rejectedByOperators (emptyEntry doc (doc.operators ++ [pred])))
+  IO.println "String add to String.isPattern: rejected; String add to %Predicate.0: rejected"
 
 end Benitoite.Exchange.CanonicalOperatorsExamples

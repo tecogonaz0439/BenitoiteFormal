@@ -9,7 +9,7 @@ import Benitoite.Release.Refinement.MathReadingPrimCalls
   置いた型である（`valueSelfEnv2`・`primRetTyAt2_value_eq`）。評価した引数の読み `opRetTy2` の結果の型の意味を、二つの
   値の項の解釈を自己に置いた環境で満たせば、値で読んだ型の意味を満たす（`primRetTyAt2_value_meaning`）。
 - 定数のパターンの値: 値の引数の定数のパターンの式は、その文字列の定数である（`Expr.reflectPatternConstant?_value`。
-  `PatternValues.constantString?_shape` による）。
+  `PatternValues.constantString?_eval` による）。
 - 写しの項: 全体の一致の写しの項の分解（`ReflectTermEnv.primCallObserved?_matches`）と、その解釈
   （`regexMatchTerm_interpret_withSelf`）。写しが通れば、位置の列は `[0, 1]` か `[1, 0]` である
   （`ReflectTermEnv.primCall?_matches_positions`）。
@@ -167,8 +167,8 @@ theorem primRetTyAt2_value_opRetTy2 {q : CheckFormation.Input} {sg : PrimSig} {r
       regexMatchAtom, regexMatchAtomForm, regexMatchTerm, RegexAtomForm.comparison, RegexAtomForm.constant] at ha ⊢
 
 
-/-- 文字列の定数の形の式が値なら、値は文字列の定数である。 -/
-theorem Expr.argValueOf_stringShape {s : String} {e : Expr} (hs : PatternValues.StringConstantShape s e) :
+/-- 文字列の定数の計算の形の式が値なら、値は文字列の定数である。 -/
+theorem Expr.argValueOf_stringEval {s : String} {e : Expr} (hs : PatternValues.StringConstantEval s e) :
     ∀ {v : Val}, e.argValueOf? = some v → v = .const (.string s) := by
   induction hs with
   | literal => intro v hv; simp [Expr.argValueOf?, Expr.valueOf?, Literal.toConst] at hv; exact hv.symm
@@ -180,7 +180,7 @@ theorem Expr.reflectPatternConstant?_value {e : Expr} {str : String} {v : Val}
     (hpc : e.reflectPatternConstant? = some str) (hv : e.argValueOf? = some v) : v = .const (.string str) := by
   unfold Expr.reflectPatternConstant? at hpc
   split at hpc
-  · exact Expr.argValueOf_stringShape (PatternValues.constantString?_shape hpc) hv
+  · exact Expr.argValueOf_stringEval (PatternValues.constantString?_eval hpc) hv
   · cases hpc
 
 /-- 全体の一致の組込みの写しの項の分解。 -/
@@ -707,7 +707,27 @@ theorem Check.checkExprAt_interpolation_ty {q : Check.Input} {rows : List Bool} 
     exact hc.1
   · cases hc
 
-/-- 二項演算の規則（`E_Binary`）の検査の成功: 署名の一つ目の仮引数の型が sort を持つ基本型なら、左の被演算子の観測は、
+/-- 部分型の証明書の検査（`checkAs`）が通り、目標の型が sort を持てば、元の型の意味を満たす観測は、その sort の観測で
+ある。目標の型の支持は要らない（証明書の目標の型は目標の型と構造が等しく、同じ sort を持つ）。 -/
+theorem LeCertificate.checkAs_math_sort {s : List Atom} {P : Refinement.Program} {Γ : Ctx}
+    {Φ : List Pred} {limit : Nat} {a b : Ty} {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    (hD : DataTransport cons ι P) {c : CheckSubtyping.LeCertificate} (ha : a.Support (· ∈ s))
+    (hs : c.Supported s) (h : c.checkAs s P Γ Φ limit a b .math = true) {ts : List Ty} {η : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hΦ : ∀ q ∈ Φ, q.interpret ι η = true)
+    {sr : «Sort»} (hb : b.sort? = some sr) (o : Option Observation) (hm : MathMeaning cons ι η (a.subst ts []) o) :
+    ∃ ob, o = some ob ∧ ob.sort = sr := by
+  have h' := h
+  simp only [CheckSubtyping.LeCertificate.checkAs, Bool.and_eq_true] at h'
+  have ht := CheckSubtyping.LeCertificate.target_supported hs
+  have hst : c.target.sort? = some sr := by
+    rw [← hb]
+    exact Ty.sort?_of_reflectSlot_eq (tyEqWith_reflectSlot s b c.target h'.1.2)
+  have hct : c.checkAs s P Γ Φ limit a c.target .math = true := by
+    simp only [CheckSubtyping.LeCertificate.checkAs, Bool.and_eq_true]
+    exact ⟨⟨h'.1.1, (CheckCompare.rawTyEq_spec ht ht).mpr rfl⟩, h'.2⟩
+  exact MathMeaning.subst_observed (LeCertificate.checkAs_math_transfer_subst hD ha ht hs hct hη hΦ o hm) hst
+
+/-- 二項演算の規則（`E_Binary`）の検査の成功: 署名の一つ目の仮引数の型が sort を持つなら、左の被演算子の観測は、
 被演算子の型の意味を満たすとき、その sort の観測である（依存列の具体化の検査が、仮引数に当てた変数を案内の型で検査し、
 仮引数の型への証明書を照らす）。 -/
 theorem Check.checkExprAt_binary_firstBase {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
@@ -723,7 +743,7 @@ theorem Check.checkExprAt_binary_firstBase {cons : ConName → Option ConDecl} {
       hh.operatorTypes [t, t] = [lt, ut] ∧
       (lt.Support (· ∈ q.formation.atoms) → ut.Support (· ∈ q.formation.atoms) →
         ∀ ol or, MathMeaning cons ι ηΓ (lt.subst ts []) ol → MathMeaning cons ι ηΓ (ut.subst ts []) or →
-          ∀ b0 rest, sg.params = .base b0 :: rest → ∀ s, (Ty.base b0).sort? = some s →
+          ∀ p0 rest, sg.params = p0 :: rest → ∀ s, p0.sort? = some s →
             ∃ ob, ol = some ob ∧ ob.sort = s) := by
   obtain ⟨b, ts', sg, ds, lt, ut, hop, hhd, hlu, -, -, hv, -⟩ := Check.checkExprAt_binary (p := p) hc
   unfold Check.head at hhd
@@ -760,7 +780,7 @@ theorem Check.checkExprAt_binary_firstBase {cons : ConName → Option ConDecl} {
   have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 1 < 2) hctx' hη' hΦ' g _ bb hbb hg
     harg1
   simp only [PrimSig.tel] at hT
-  intro b0 rest0 hps0 s hs0
+  intro p0 rest0 hps0 s hs0
   cases hns : psig.names with
   | nil => simp [hns, hps0, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
       Tel.normWith, Tel.shiftV] at hT
@@ -768,15 +788,15 @@ theorem Check.checkExprAt_binary_firstBase {cons : ConName → Option ConDecl} {
   simp only [hns, hps0, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
     Tel.shiftV, Tel.param.injEq] at hT
   obtain ⟨-, rfl, rfl⟩ := hT
-  have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly []) (typeEnvAt 0 ts' []) 2 0 (.base b0)
+  have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly []) (typeEnvAt 0 ts' []) 2 0 p0
     (by rw [hs0]; rfl)
   rw [hs0] at hsa
-  have hm := LeCertificate.checkAs_math_transfer_subst hD hbb
-    (Ty.support_of_sort_eq_base _ _ b0 (hsa.trans hs0.symm)) hc1 hcs1 hη' hΦ' _ hm1
-  exact MathMeaning.subst_observed hm hsa
+  exact LeCertificate.checkAs_math_sort hD hbb hc1 hcs1 hη' hΦ' hsa _ hm1
 
 /-- 文字列の連結の検査（`E_Binary` の加算）の数学の意味: 演算子の表と組込みの表が文字列の連結の対応を満たせば、二つの
-被演算子の文字列の観測が被演算子の型の意味を満たすとき、連結した文字列の観測は検査の型の意味を満たす。 -/
+被演算子の文字列の観測が被演算子の型の意味を満たすとき、連結した文字列の観測は検査の型の意味を満たす。署名の一つ目の
+仮引数の型の sort は、左の被演算子の観測の sort（文字列）である（`Check.checkExprAt_binary_firstBase`）。文字列でない sort の
+仮引数の型を持つ署名は、この等しさと矛盾する。 -/
 theorem Check.checkExprAt_strAdd_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path : List Nat} {t : Ty} {l r : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints}
@@ -809,15 +829,11 @@ theorem Check.checkExprAt_strAdd_math {cons : ConName → Option ConDecl} {ι : 
   obtain ⟨rfl, rfl⟩ := hlu2
   refine ⟨lt, ut, hlu, hl, hr', fun hls hus sl sr hml hmu => ?_⟩
   obtain ⟨-, hsig⟩ := hstr t b ts' hop
-  obtain ⟨b0, rest, hps, hstr0⟩ := hsig sg hsg
-  obtain ⟨s0, hs0⟩ : ∃ s0, (Ty.base b0).sort? = some s0 := by cases b0 <;> exact ⟨_, rfl⟩
-  obtain ⟨ob, hob, hobs⟩ := hfb hls hus _ _ hml hmu b0 rest hps s0 hs0
+  obtain ⟨p0, rest, hps, s0, hs0, hstr0⟩ := hsig sg hsg
+  obtain ⟨ob, hob, hobs⟩ := hfb hls hus _ _ hml hmu p0 rest hps s0 hs0
   simp only [Option.some.injEq] at hob
   subst hob
-  have hs1 : (Ty.base b0).sort? = some .string := by
-    rw [hs0, ← hobs]
-    rfl
-  obtain ⟨bt, hret, hbt⟩ := hstr0 hs1
+  obtain ⟨bt, hret, hbt⟩ := hstr0 hobs.symm
   have hrt' := opRetTy2_base hret hrt
   subst hrt'
   refine hfin (by simp [Ty.Support]) _ _ _ hml hmu ?_

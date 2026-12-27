@@ -220,12 +220,13 @@ theorem ReflectOpRetInputsAgree.prepare {q : Check.Input} {p : Program} (ha : Re
   · exact h
 
 /-- 演算子の表と組込みの表の、文字列の連結の対応: 演算子の表が加算に選ぶ組込みの名前は接頭辞 `%Predicate.` で始まらず、
-その署名の一つ目の仮引数の型は篩の無い基本型であり、その基本型が文字列の sort なら、結果の型は篩の無い文字列の sort の
-基本型である。本体の写しが定数のパターンとして読む文字列の連結（`"a" + "b"`）の検査の型の意味を、結果の型から得る。 -/
+その署名の一つ目の仮引数の型は固定の sort を持ち、その sort が文字列なら、結果の型は篩の無い文字列の sort の基本型である。
+本体の写しが定数のパターンとして読む文字列の連結（`"a" + "b"`）の検査の型の意味を、結果の型から得る。文字列でない固定の
+sort を持つ仮引数の型の署名は、結果の型を縛らない。 -/
 def ReflectStrAddAgree (opPrim : OpPrim) (B : Builtins) : Prop :=
   ∀ t b ts, opPrim (.binary .add) t = some (b, ts) → b.startsWith "%Predicate." = false ∧
-    ∀ sg, B.sig b = some sg → ∃ b0 rest, sg.params = .base b0 :: rest ∧
-      ((Ty.base b0).sort? = some .string → ∃ bt, sg.ret = .base bt ∧ (Ty.base bt).sort? = some .string)
+    ∀ sg, B.sig b = some sg → ∃ p0 rest, sg.params = p0 :: rest ∧ ∃ s0, p0.sort? = some s0 ∧
+      (s0 = .string → ∃ bt, sg.ret = .base bt ∧ (Ty.base bt).sort? = some .string)
 
 /-- 型付けの入力の演算子の表と組込みの表の、文字列の連結の対応。 -/
 def ReflectStrAddInputsAgree (q : Check.Input) : Prop := ReflectStrAddAgree q.opPrim q.B
