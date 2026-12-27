@@ -248,6 +248,7 @@ import Benitoite.Release.Refinement.MathReadingCharacters
 import Benitoite.Release.Refinement.MathReadingListsPipes
 import Benitoite.Release.Refinement.MathReadingRecords
 import Benitoite.Release.Refinement.MathReadingFieldValues
+import Benitoite.Release.Refinement.MathReadingTesters
 import Benitoite.Release.Refinement.MathReadingConsFields
 import Benitoite.Release.Refinement.MathReadingSubstMeaning
 import Benitoite.Release.Refinement.MathReadingDataSize
