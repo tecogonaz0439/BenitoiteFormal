@@ -148,7 +148,8 @@ theorem Val.localsInList_iff {Γ : Ctx} : {vs : List Val} → (Val.LocalsInList 
   | [] => by simp [Val.LocalsInList]
   | v :: vs => by simp [Val.LocalsInList, Val.localsInList_iff]
 
-theorem fieldAt_mem_values {α : Type} {i : Nat} : {js : List Nat} → {vs : List α} → {v : α} → fieldAt i js vs = some v → v ∈ vs
+theorem fieldAt_mem_values {α : Type} {i : Nat} :
+    {js : List Nat} → {vs : List α} → {v : α} → fieldAt i js vs = some v → v ∈ vs
   | [], _, _, h => by simp [fieldAt] at h
   | _ :: _, [], _, h => by simp [fieldAt] at h
   | j :: js, w :: vs, v, h => by
@@ -317,8 +318,8 @@ decreasing_by
 /-- 欄の位置の値の条件: 式が欄の位置の値（`Expr.fieldValueOf?`）`v` を持ち、`v` の局所の変数が文脈 `Γ` の型を持つ位置を
 指せば（`v.LocalsIn Γ`）、写しの場合のうち guard が真の場合の値は、その値の項の解釈である。局所の変数の値は文脈の型を
 持つ位置でだけ局所の環境と結び付く（`ReflectTermEnv.MathLocals`）ので、`v.LocalsIn Γ` を前提に置く。篩の導入の層
-（`E_Refine`）の値の条件（`Expr.reflectCases?_mathMeaning_of_peeled_locals` の `hval`）は、この条件から出る（`Expr.FieldValueCases.hval`）。構成子の呼出しは、引数のこの条件から、この条件を得る
-（`Expr.FieldValueCases.conCall`）。 -/
+（`E_Refine`）の値の条件（`Expr.reflectCases?_mathMeaning_of_peeled_locals` の `hval`）は、この条件から出る
+（`Expr.FieldValueCases.hval`）。構成子の呼出しは、引数のこの条件から、この条件を得る（`Expr.FieldValueCases.conCall`）。 -/
 def Expr.FieldValueCases (ι : SymbolModel) (η ηΓ : ObservationEnvModel) (B : ReflectBodyEnv) (E : ReflectTermEnv)
     (path : List Pred) (Γ : Ctx) (e : Expr) : Prop :=
   ∀ v t g o, e.fieldValueOf? = some v → v.LocalsIn Γ → v.toTerm? = some t → e.reflectCases? B E path g = some o →
