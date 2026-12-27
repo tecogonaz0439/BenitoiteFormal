@@ -2487,6 +2487,53 @@
     },
     {
       "group": "golden",
+      "name": "testdata/packages/e0601-arm-names",
+      "excluded": [
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/packages/e0601-missing-arms",
+      "excluded": [
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/packages/fuzzy-check",
       "definitions": 2,
       "scopes": {
