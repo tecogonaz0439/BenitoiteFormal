@@ -12,8 +12,9 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 
 - 数学の意味の対応（`Surface.ReflectOpMathAgree`）: 写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名で、
   写しの値の項（単項は被演算子を `.var 0` に、二項は左を `.var 1`、右を `.var 0` に置いた形）は、その結果の型の意味を
-  満たす（`Surface.ReflectOpRetMeaning`）。符号の反転・加算・減算・乗算・商と余りの分を置く。商と余りは、署名の仮引数の
-  型の sort が全て整数であることも含む。比較は、その腕を入れるときに足す。
+  満たす（`Surface.ReflectOpRetMeaning`）。符号の反転・加算・減算・乗算・商と余り・比較の分を置く。商と余りは、署名の
+  仮引数の型の sort が全て整数であることも含む。比較は、被演算子の型の sort で作った比較の述語の真偽の観測が結果の型の意味を
+  満たすこと（`Surface.ReflectCmpRetMeaning`）。
 - 構文の判定からの帰結（`Surface.reflectOpRetOk_meaning`・`Surface.ReflectOpRetInputsAgree.math`）: 結果の型の形の判定
   （`Surface.reflectOpRetOk`）を通る署名は、意味の対応を満たす。篩の無い基本型と、整数の等式の篩の型は、依存列の具体化と
   値の代入で変わらない（`Surface.opRetTy1_base`・`Surface.opRetTy1_neg`・`Surface.opRetTy2_base`・`Surface.opRetTy2_addSub`・
@@ -33,6 +34,10 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 - 被演算子の観測の sort（`Surface.Check.checkExprAt_binary_operands`）: 二項演算の検査は、仮引数に当てた被演算子の変数を
   案内の型で検査し、その型から仮引数の型への部分型の証明書を照らす（`Surface.CheckArguments.valsTel_two_args`）。依存列の
   具体化と正規化と値のずらしは sort を持つ型の sort を保つので、署名の仮引数の型の sort が整数なら、被演算子の観測は整数である。
+- 比較の腕（`Surface.Expr.MathMeaningAt.binary_cmp`）: 二つの子の言明から式の言明を得る。写しは被演算子の型の sort で比較の
+  述語を作り、署名の結果の型の篩は仮引数の型の sort で作る。篩を持つ署名では二つの sort が等しいことを、演算子の項目の照らし
+  （`Surface.reflectOpOperandOk`）から得る（`Surface.ReflectOpOperandFits`）。述語の解釈は二つの項の解釈だけで決まる
+  （`Surface.reflectCompare_interpret`）。
 - 商と余りの腕（`Surface.Expr.MathMeaningAt.binary_divMod`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を
   得る。左の観測が整数であることは、上の被演算子の観測の sort から得る。
 -/
@@ -132,12 +137,120 @@ theorem opRetTy2_divMod {q : CheckFormation.Input} {sg : PrimSig} {ts : List Ty}
       Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts, predBind, termBind, termBind?, upValues,
       Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, SubstEnv.up] at h <;> exact h.symm
 
+/-- 比較の述語の解釈は、二つの項の解釈だけで決まる。 -/
+theorem reflectCompare_interpret {o : BinOp} {s : ErasedTy} {a b a' b' : Term} {P P' : Pred} {ι : SymbolModel}
+    {η η' : ObservationEnvModel} (h : reflectCompare o s a b = some P) (h' : reflectCompare o s a' b' = some P')
+    (ha : a.interpret ι η = a'.interpret ι η') (hb : b.interpret ι η = b'.interpret ι η') :
+    P.interpret ι η = P'.interpret ι η' := by
+  have hA : ∀ s0, observeAs ι η s0 a = observeAs ι η' s0 a' := fun s0 => by simp only [observeAs, ha]
+  have hB : ∀ s0, observeAs ι η s0 b = observeAs ι η' s0 b' := fun s0 => by simp only [observeAs, hb]
+  have hIa : integerAs ι η a = integerAs ι η' a' := by simp only [integerAs, hA]
+  have hIb : integerAs ι η b = integerAs ι η' b' := by simp only [integerAs, hB]
+  cases o <;> cases s <;> (try rename_i s0; cases s0) <;>
+    simp [reflectCompare, reflectComparison?, reflectScalarSort] at h h' <;> (try subst h h') <;>
+    simp [Pred.interpret, Pred.atomValue, hA, hB, hIa, hIb]
+
+/-- 消去が sort の型は、その sort を持つ。 -/
+theorem Ty.sort?_of_erase {t : Ty} {s : «Sort»} (h : t.erase = .sort s) : t.sort? = some s := by
+  cases t
+  case refined a p =>
+    simp only [Ty.erase] at h
+    simp only [Ty.sort?]
+    exact Ty.sort?_of_erase h
+  case base b => cases b <;> simp [Ty.erase, Ty.sort?] at h ⊢ <;> exact h
+  all_goals simp [Ty.erase, Ty.sort?] at h ⊢
+  all_goals first | exact h | skip
+termination_by t
+
+set_option maxHeartbeats 4000000 in
+/-- 比較の結果の型（真偽値と比較の述語の同値の篩）は、依存列の具体化と値の代入で変わらない。 -/
+theorem opRetTy2_cmp {q : CheckFormation.Input} {sg : PrimSig} {ts : List Ty} {b : BaseTy} {o : BinOp}
+    {s : «Sort»} {Pc : Pred} {r : Ty}
+    (hPc : reflectCompare o (.sort s) (.var 2) (.var 1) = some Pc)
+    (hlen : sg.params.length = 2) (hr : sg.ret = .refined (.base b) (predicateIff (boolCond (.var 0) true) Pc))
+    (h : opRetTy2 q sg ts = some r) : r = .refined (.base b) (predicateIff (boolCond (.var 0) true) Pc) := by
+  unfold opRetTy2 at h
+  rw [PrimSig.tel, hr] at h
+  rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hlen <;> simp at hlen
+  rw [hp] at h
+  cases o <;> cases s <;>
+    simp [reflectCompare, reflectComparison?, reflectScalarSort] at hPc <;> subst hPc <;>
+    rcases hn : sg.names with _ | ⟨n, _ | ⟨n', ns⟩⟩ <;> rw [hn] at h <;>
+    simp [signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, CheckFormation.bindValueTel, Tel.rawBind,
+      Tel.normWith, Tel.shiftV, Ty.rawBind, Ty.normWith, Ty.shiftV, Ty.refineNorm, Ty.packRefinements, Ty.core,
+      Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts, predBind, termBind, termBind?, upValues,
+      Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, SubstEnv.up, predicateIff, boolCond] at h <;>
+    exact h.symm
+
+/-- 真偽値の sort の基本型は、真偽値の観測で意味を満たす。 -/
+theorem MathMeaning.base_boolean {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {b : BaseTy} (hb : (Ty.base b).sort? = some .boolean) (us : List Ty) (x : Bool) :
+    MathMeaning cons ι η ((Ty.base b).subst us []) (some (.boolean x)) :=
+  MathMeaning.subst_of_base (MathMeaning.base_value (o := .boolean x) (by simpa [Observation.sort] using hb)
+    (by simp [Observation.sort]) (by simp [Observation.sort]))
+
+
+/-- 比較の写しの値の数学の意味の対応: 被演算子の型 `t` の消去が sort `s` なら、比較の述語（左を `.var 1`、右を `.var 0` に
+置いたもの）の真偽の観測は、結果の型の意味を満たす。 -/
+def ReflectCmpRetMeaning (q : CheckFormation.Input) (o : BinOp) (t : Ty) (sg : PrimSig) (ts : List Ty) : Prop :=
+  ∀ r, opRetTy2 q sg ts = some r → r.Support (· ∈ q.atoms) ∧
+    ∀ (s : «Sort») (P : Pred) (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel)
+      (us : List Ty) (ol or : Option Observation),
+      t.erase = .sort s → reflectCompare o (.sort s) (.var 1) (.var 0) = some P →
+      MathMeaning cons ι ((η.withSelf ol).withSelf or) (r.subst us [])
+        (some (.boolean (P.interpret ι ((η.withSelf ol).withSelf or))))
+
+/-- 結果の型の形の判定を通り、篩の結果の型では仮引数の型の sort が被演算子の型の sort である比較の署名は、比較の写しの値の
+数学の意味の対応を満たす。 -/
+theorem reflectOpRetOk_cmp_meaning {q : CheckFormation.Input} {o : BinOp} {sg : PrimSig} {ts : List Ty} {t : Ty}
+    (h : reflectOpRetOk (.binary o) sg = true)
+    (hfit : (∃ x p, sg.ret = .refined x p) → ∀ a ∈ sg.params, a.sort? = t.sort?)
+    (hcmp : (reflectComparison? o).isSome = true) : ReflectCmpRetMeaning q o t sg ts := by
+  intro r hr
+  have hsort : reflectOpRetSort (.binary o) = .boolean := by simp [reflectOpRetSort, hcmp]
+  obtain ⟨b, hb, hshape⟩ := reflectOpRetOk_shape h
+  rw [hsort] at hb
+  rcases hshape with hret | ⟨P', hP', hret⟩
+  · rw [opRetTy2_base hret hr]
+    exact ⟨by simp [Ty.Support], fun s P cons ι η us ol or _ _ => MathMeaning.base_boolean hb us _⟩
+  · have hfit' := hfit ⟨_, _, hret⟩
+    rcases hp : sg.params with _ | ⟨p, _ | ⟨p2, _ | ⟨p3, ps⟩⟩⟩ <;> rw [hp] at hP' hfit'
+    all_goals cases o <;> simp [reflectComparison?] at hcmp
+    all_goals first
+      | (simp [reflectOpRetPred] at hP'; done)
+      | skip
+    all_goals
+      simp only [reflectOpRetPred] at hP'
+      cases hs : p.sort? with
+      | none => simp [hs] at hP'
+      | some s' =>
+        simp only [hs] at hP'
+        obtain ⟨Pc, hPc, rfl⟩ := Option.map_eq_some_iff.mp hP'
+        have hlen : sg.params.length = 2 := by rw [hp]; rfl
+        rw [opRetTy2_cmp hPc hlen hret hr]
+        refine ⟨by simp [Ty.Support], fun s P cons ι η us ol or herase hP => ?_⟩
+        have hss : s' = s := by
+          have h1 := hfit' p (by simp)
+          rw [hs, Ty.sort?_of_erase herase] at h1
+          exact Option.some.inj h1
+        subst hss
+        refine MathMeaning.subst_refined_iff.mpr ⟨MathMeaning.base_boolean hb us _, ?_⟩
+        have hi := reflectCompare_interpret (ι := ι)
+          (η := ((η.withSelf ol).withSelf or).withSelf (some (.boolean (P.interpret ι ((η.withSelf ol).withSelf or)))))
+          (η' := (η.withSelf ol).withSelf or) hPc hP
+          (by simp [Term.interpret, ObservationEnvModel.withSelf]) (by simp [Term.interpret, ObservationEnvModel.withSelf])
+        simp [Pred.conjuncts, Pred.interpret, predicateIff, boolCond, Pred.atomValue, observeAs, Term.interpret,
+          ObservationEnvModel.withSelf, Observation.sort, hi]
+        cases Pred.interpret ι ((η.withSelf ol).withSelf or) P <;> simp [Observation.compare, Comparison.fromEqLt]
+
+
 /-- 演算子の写しの値の項（単項は被演算子を `.var 0` に、二項は左を `.var 1`、右を `.var 0` に置いた形）が、演算子の規則の
 照らす結果の型（`opRetTy1`・`opRetTy2`）の数学の意味を満たすこと。結果の型は型付けの原子の支持を持つ。乗算は、写しが
 定数の側を係数にした値の項（`.scale`）である。商と余りは、署名の仮引数の型の sort が全て整数であることと、左の被演算子が整数
-`n`、右が 0 でない整数 `k` の観測のとき、`n.tdiv k`・`n.tmod k` の整数の観測が結果の型の意味を満たすことである。比較・`/` は、
-それぞれの腕を入れるときに足す。 -/
-def ReflectOpRetMeaning (q : CheckFormation.Input) (op : Operator) (sg : PrimSig) (ts : List Ty) : Prop :=
+`n`、右が 0 でない整数 `k` の観測のとき、`n.tdiv k`・`n.tmod k` の整数の観測が結果の型の意味を満たすことである。比較は、被演算子の
+型 `t` の消去の sort で作った比較の述語の真偽の観測が結果の型の意味を満たすこと（`ReflectCmpRetMeaning`）である。`/` は写しが
+扱わない。 -/
+def ReflectOpRetMeaning (q : CheckFormation.Input) (op : Operator) (t : Ty) (sg : PrimSig) (ts : List Ty) : Prop :=
   match op with
   | .neg => ∀ r, opRetTy1 q sg ts = some r → r.Support (· ∈ q.atoms) ∧
       ∀ (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (us : List Ty)
@@ -170,13 +283,13 @@ def ReflectOpRetMeaning (q : CheckFormation.Input) (op : Operator) (sg : PrimSig
       ∀ (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (us : List Ty) (n k : Int),
         k ≠ 0 → MathMeaning cons ι ((η.withSelf (some (.integer n))).withSelf (some (.integer k))) (r.subst us [])
           (some (.integer (n.tmod k)))
-  | _ => True
+  | .binary o => (reflectComparison? o).isSome = true → ReflectCmpRetMeaning q o t sg ts
 
 /-- 演算子の表と組込みの表の数学の意味の対応: 写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名で、
 写しの値の項は演算子の規則の照らす結果の型の意味を満たす。 -/
 def ReflectOpMathAgree (q : Check.Input) : Prop :=
   ∀ op t slot b ts sg, reflectOpResultSlot op t = some slot → q.opPrim op t = some (b, ts) → q.B.sig b = some sg →
-    ReflectOpRetMeaning q.formation op sg ts
+    ReflectOpRetMeaning q.formation op t sg ts
 
 /-- 整数の sort の基本型は、整数の観測で意味を満たす。 -/
 private theorem MathMeaning.base_integer {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
@@ -186,8 +299,8 @@ private theorem MathMeaning.base_integer {cons : ConName → Option ConDecl} {ι
     (by simp [Observation.sort]) (by simp [Observation.sort]))
 
 /-- 結果の型の形の判定を通る署名は、演算子の写しの値の数学の意味の対応を満たす。 -/
-theorem reflectOpRetOk_meaning {q : CheckFormation.Input} {op : Operator} {sg : PrimSig} {ts : List Ty}
-    (h : reflectOpRetOk op sg = true) : ReflectOpRetMeaning q op sg ts := by
+theorem reflectOpRetOk_meaning {q : CheckFormation.Input} {op : Operator} {t : Ty} {sg : PrimSig} {ts : List Ty}
+    (h : reflectOpRetOk op sg = true) (hfit : ReflectOpOperandFits op t sg) : ReflectOpRetMeaning q op t sg ts := by
   have hpar := reflectOpRetOk_params h
   obtain ⟨b, hb, hshape⟩ := reflectOpRetOk_shape h
   cases op with
@@ -285,11 +398,12 @@ theorem reflectOpRetOk_meaning {q : CheckFormation.Input} {op : Operator} {sg : 
         simp [Pred.conjuncts, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
           ObservationEnvModel.withSelf, Observation.sort, symArgs, LogicBuiltin.signature, SymbolModel.applyRef,
           LogicBuiltin.eval, hk, Observation.alignTo, SortSlot.viewSort, SortSlot.resolve]
-    | _ => trivial
+    | _ => exact fun hcmp => reflectOpRetOk_cmp_meaning h (hfit (by simp [reflectOpRetSort, hcmp])) hcmp
 
 /-- 結果の型の形の対応は、数学の意味の対応を与える。 -/
 theorem ReflectOpRetInputsAgree.math {q : Check.Input} (h : ReflectOpRetInputsAgree q) : ReflectOpMathAgree q :=
-  fun op t slot b ts sg hs hop hsg => reflectOpRetOk_meaning (h op t slot b ts hs hop sg hsg)
+  fun op t slot b ts sg hs hop hsg =>
+    reflectOpRetOk_meaning (h op t slot b ts hs hop sg hsg).1 (h op t slot b ts hs hop sg hsg).2
 
 /-- 範囲の実引数の無い組込みの名前の頭の探索が返す依存列は、組込みの依存列を型引数で具体化したもの。 -/
 theorem CheckArguments.head_primName_nil_tel {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
@@ -1296,6 +1410,125 @@ theorem Expr.MathMeaningAt.binary_divMod {cons : ConName → Option ConDecl} {Q 
       · simp only [reduceCtorEq, ite_false, Option.bind_some]
         rw [Term.interpret_intMod hn rfl hk0]
         exact (hmean.2 rt hrt).2 cons ι ηΓ ts n k hk0
+
+end
+
+
+/-- sort を持つ型の sort の位置は、その sort の固定の位置。 -/
+theorem Ty.reflectSlot_of_sort {t : Ty} {s : «Sort»} (h : t.sort? = some s) : t.reflectSlot = .fixed s := by
+  rw [Ty.sort?_eq_slot] at h
+  split at h
+  · cases h; assumption
+  · cases h
+
+/-- 比較の述語を作れる消去の型は、等号と順序を書けるスカラーの sort。 -/
+theorem reflectCompare_sort {op : BinOp} {e : ErasedTy} {a b : Term} {P : Pred} (h : reflectCompare op e a b = some P) :
+    ∃ s, e = .sort s ∧ reflectScalarSort s = true := by
+  cases op <;> cases e <;> (try rename_i s0; cases s0) <;>
+    simp [reflectCompare, reflectComparison?, reflectScalarSort] at h ⊢
+
+/-- 比較の述語を作れるかは、二つの項に依らない。 -/
+theorem reflectCompare_isSome (op : BinOp) (e : ErasedTy) (a b a' b' : Term) :
+    (reflectCompare op e a b).isSome = (reflectCompare op e a' b').isSome := by
+  cases op <;> cases e <;> (try rename_i s0; cases s0) <;> simp [reflectCompare, reflectComparison?, reflectScalarSort]
+
+/-- 比較の演算子の意味の対応の読み出し。 -/
+theorem ReflectOpRetMeaning.cmp {q : CheckFormation.Input} {op : BinOp} {t : Ty} {sg : PrimSig} {ts : List Ty}
+    (h : ReflectOpRetMeaning q (.binary op) t sg ts) (hcmp : (reflectComparison? op).isSome = true) :
+    ReflectCmpRetMeaning q op t sg ts := by
+  cases op <;> first | (simp [reflectComparison?] at hcmp; done) | exact h rfl
+
+section
+variable {ι : SymbolModel} {ts : List Ty}
+
+/-- 比較（`E_Binary`）: 二つの子の言明から、式の言明を得る。写しの値は、二つの被演算子の値の項に被演算子の型の sort で作った
+比較の述語の真偽である。署名の結果の型の篩の述語は仮引数の型の sort で作り、篩を持つ署名の仮引数の型の sort は被演算子の型の
+sort である（`ReflectOpMathAgree`）。被演算子の型は等号と順序を書けるスカラーの sort を持つので、写しの扱う比較である。 -/
+theorem Expr.MathMeaningAt.binary_cmp {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {op : BinOp} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
+    (hcmp : (reflectComparison? op).isSome = true) (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hops : ReflectOpMathAgree q)
+    (hes : Check.ExprSupport q (.binary op t l r)) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : Expr.MathMeaningAt cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAt cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+  have ht : t.Support (· ∈ q.formation.atoms) := hes.1
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  have ho' : ((l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
+      (r.reflectCases? B E path (reflectChild gs 1)).bind fun or =>
+      (reflectCombinePred [ol.cases, or.cases] fun
+        | [(some a, sa), (some b, sb)] =>
+          if sa == t.erase && sb == t.erase then reflectCompare op t.erase a b else none
+        | _ => none).map fun cs => { cases := cs, obligations := ol.obligations ++ or.obligations }) = some o := by
+    cases op <;> simp [reflectComparison?] at hcmp <;> exact ho
+  clear ho
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨rr, hh, hrr, hn, hl⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  rw [hp] at hn
+  subst hn
+  simp only [List.mem_singleton] at hrr
+  subst hrr
+  match gs, hl with
+  | [gl, gr], _ =>
+    have hs : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ gr.Support q.formation.atoms := by
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      exact ⟨hg.1, hg.2.1, hg.2.2.1⟩
+    obtain ⟨b, ts', sg, lt, ut, hopr, hsg, hlu, hcl, hcr, rt, hrt, hfin⟩ :=
+      Check.checkExprAt_binary_math (p := p) hr hD ha hs.1 hc hη hΦ
+    obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
+    obtain ⟨or, hor, ho'⟩ := Option.bind_eq_some_iff.mp ho'
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
+    have hlus : lt.Support (· ∈ q.formation.atoms) ∧ ut.Support (· ∈ q.formation.atoms) := by
+      have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
+      rw [hlu] at h1
+      exact ⟨h1.1, h1.2.1⟩
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
+    have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor
+    refine reflectCombinePred_meaning
+      (Ms := [MathMeaning cons ι ηΓ (lt.subst ts []), MathMeaning cons ι ηΓ (ut.subst ts [])])
+      (.cons hml (.cons hmr .nil)) ?_ ?_ hcs
+    · intro xs P hx hb
+      rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨⟨ob, sb⟩, _ | ⟨_, _⟩⟩⟩ <;> (try simp at hb)
+      rcases oa with _ | a1 <;> rcases ob with _ | b1 <;> simp at hb
+      have h1 := hx (some a1, sa) (by simp) a1 rfl
+      have h2 := hx (some b1, sb) (by simp) b1 rfl
+      exact reflectCompare_callsAll h1 h2 hb.2
+    · intro xs P hx hb
+      rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨⟨ob, sb⟩, _ | ⟨_, _⟩⟩⟩ <;> (try simp at hb)
+      rcases oa with _ | a1 <;> rcases ob with _ | b1 <;> simp at hb
+      have hP := hb.2
+      obtain ⟨h1, h2⟩ : MathMeaning cons ι ηΓ (lt.subst ts []) (a1.interpret ι η) ∧
+          MathMeaning cons ι ηΓ (ut.subst ts []) (b1.interpret ι η) := by
+        cases hx with
+        | cons h1 hx => cases hx with
+          | cons h2 _ => exact ⟨by simpa using h1, by simpa using h2⟩
+      obtain ⟨s, hse, hsc⟩ := reflectCompare_sort hP
+      have hts : t.sort? = some s := Ty.sort?_of_erase hse
+      have hslot : reflectOpResultSlot (.binary op) t = some (.fixed .boolean) := by
+        have hsc' : t.reflectScalar = true := by simp [Ty.reflectScalar, Ty.reflectSlot_of_sort hts, hsc]
+        cases op <;> simp [reflectComparison?] at hcmp <;> simp [reflectOpResultSlot, hsc']
+      have hmean := hops (.binary op) t _ b ts' sg hslot hopr hsg
+      have hsome := reflectCompare_isSome op t.erase a1 b1 (.var 1) (.var 0)
+      rw [hP, hse] at hsome
+      obtain ⟨P', hP'⟩ := Option.isSome_iff_exists.mp hsome.symm
+      obtain ⟨hsa, hmm⟩ := ReflectOpRetMeaning.cmp hmean hcmp rt hrt
+      have hv := hmm s P' cons ι ηΓ ts (a1.interpret ι η) (b1.interpret ι η) hse hP'
+      rw [hse] at hP
+      have hi := reflectCompare_interpret (ι := ι) (η := η)
+        (η' := (ηΓ.withSelf (a1.interpret ι η)).withSelf (b1.interpret ι η)) hP hP'
+        (by simp [Term.interpret, ObservationEnvModel.withSelf]) (by simp [Term.interpret, ObservationEnvModel.withSelf])
+      rw [← hi] at hv
+      exact hfin hsa _ _ _ h1 h2 hv
 
 end
 

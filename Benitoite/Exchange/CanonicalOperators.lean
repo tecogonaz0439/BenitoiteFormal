@@ -111,9 +111,11 @@ def nameOk (B : R.Builtins) (name : String) (slot : R.SortSlot) : Bool :=
   !name.startsWith "%Predicate." && (B.sig name).all (fun sg => decide (sg.ret.reflectSlot = slot))
 
 /-- 結果の型の形の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、組込みの表が
-項目の名前に持つ署名は、結果の型と仮引数の型の sort の判定（`reflectOpRetOk`）を通る。 -/
+項目の名前に持つ署名は、結果の型と仮引数の型の sort の判定（`reflectOpRetOk`）と、被演算子の型の sort の照らし
+（`reflectOpOperandOk`。結果の型が篩を持つ比較の項目では、仮引数の型の sort が項目の被演算子の型の sort と等しい）を通る。 -/
 def retOk (B : R.Builtins) (e : Entry) : Bool :=
-  operators.all fun op => !(e.op == operatorName op) || (candidate e op).isNone || (B.sig e.name).all (reflectOpRetOk op)
+  operators.all fun op => !(e.op == operatorName op) || (candidate e op).isNone ||
+    (B.sig e.name).all (fun sg => reflectOpRetOk op sg && reflectOpOperandOk op e.operand sg)
 
 /-- 項目の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、名前はその sort に合い、
 署名の結果の型は写しの値を満たす形である。 -/
@@ -159,7 +161,9 @@ theorem opPrim_agree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entr
       simpa using h2
     · cases hsome
 
-/-- 写した全ての項目が照らしに通れば、演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通る。 -/
+/-- 写した全ての項目が照らしに通れば、演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通り、
+比較の署名の結果の型が篩を持てば、仮引数の型の sort は被演算子の型の sort である。表は被演算子の型を構造等号で引くので、
+引いた項目の被演算子の型は同じ sort を持つ。 -/
 theorem opPrim_retAgree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entry}
     (h : entries.all (entryOk B) = true) : ReflectOpRetAgree (opPrim atoms entries) B := by
   intro op t slot b ts hslot hop sg hsg
@@ -190,8 +194,11 @@ theorem opPrim_retAgree {atoms : List R.Atom} {B : R.Builtins} {entries : List E
           simp only [candidate, hopnd]
           rw [reflectOpResultSlot_congr op (tyEqWith_reflectSlot atoms t r hr)]
           exact hslot
-      simp only [heq, Bool.not_true, Bool.false_or, hc, Option.isNone_some, hsg, Option.all_some] at hop2
-      exact hop2
+      simp only [heq, Bool.not_true, Bool.false_or, hc, Option.isNone_some, hsg, Option.all_some, Bool.and_eq_true] at hop2
+      refine ⟨hop2.1, reflectOpOperandOk_fits hop2.2 fun r hr => ?_⟩
+      rw [hr] at hall
+      have hr' : Benitoite.Release.Refinement.Surface.CheckCompare.rawTyEq atoms t r = true := by simpa using hall
+      exact Ty.sort?_of_reflectSlot_eq (tyEqWith_reflectSlot atoms t r hr').symm
     · cases hsome
 
 /-! ## 入口の表と照らし -/

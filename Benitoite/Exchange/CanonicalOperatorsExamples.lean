@@ -8,7 +8,8 @@ import Benitoite.Exchange.StandardCatalog
 照らす対象の全ての項目で組込みの表は署名を持つ（署名の無い名前で照らしを素通りする項目は無い）。写しの結果の sort と
 合わない組込みに当てた項目と、接頭辞 `%Predicate.` の名前に当てた項目は、入口が誤りで断る。署名の結果の型が写しの値を満たす形でない
 組込みに当てた項目（符号の反転を加算の組込みに当てた項目）と、仮引数の型の sort が写しの読む sort でない組込みに当てた
-項目（符号の反転を文字を受ける組込みに当てた項目）も断る。 -/
+項目（符号の反転を文字を受ける組込みに当てた項目）と、仮引数の型の sort が被演算子の型の sort でない比較の組込みに当てた項目
+（整数の等しさを、篩を持つ文字列の等しさの組込みに当てた項目）も断る。 -/
 namespace Benitoite.Exchange.CanonicalOperatorsExamples
 open Lean
 open CheckInput
@@ -114,6 +115,15 @@ private def target (e : CanonicalOperators.Entry) : Bool :=
   let bad ← IO.ofExcept (entry r#"{"op":"neg","operand":{"base":{"name":"Integer"}},"name":"Character.toInteger"}"#)
   require "neg to Character.toInteger rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
   IO.println "neg to Character.toInteger: rejected"
+
+-- 整数の `==` を、文字列の等しさの組込み `%String.equal.refined`（仮引数は二つの文字列、結果の型は文字列の等しさの述語との
+-- 同値の篩を持つ真偽値）に当てた項目は断る。結果の型の形と仮引数の型の sort の判定は通るが、結果の型が篩を持ち、仮引数の
+-- 型の sort が被演算子の型の sort（整数）でない。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"eq","operand":{"base":{"name":"Integer"}},"name":"%String.equal.refined"}"#)
+  require "Integer eq to %String.equal.refined rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "Integer eq to %String.equal.refined: rejected"
 
 /-- 入口が、被演算子の型を形成に写せない項目の誤りで断る。 -/
 private def rejectedByFormation : Except String Prepared → Bool
