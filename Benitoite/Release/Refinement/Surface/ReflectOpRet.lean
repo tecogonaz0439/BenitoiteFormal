@@ -17,6 +17,10 @@ import Benitoite.Release.Refinement.TermStructuralEq
 3. 真偽値の同値の篩 `.refined (.base .boolean) (predicateIff (boolCond (.var 0) true) P)`。`P` は写しの比較の述語
    （`reflectCompare`）を、仮引数の型の sort で作ったもの。
 
+仮引数の型の sort も照らす（`reflectOpParamsOk`）。算術（符号の反転・加減・乗算・商と余り）は全ての仮引数の sort が整数で、
+比較は仮引数が二つで二つの sort が等しい。写しは被演算子の値を整数の観測として読み、比較の述語を一つの sort で作るので、
+数学の読みで写しの値が結果の型の意味を満たすことを示すには、被演算子の型の sort も要る。
+
 演算子の表と組込みの表の対応（`ReflectOpRetAgree`）は、写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名が
 この判定を通ることである。正規名の入口は演算子の項目を照らして、これを満たす（`CanonicalOperators.opPrim_retAgree`）。
 数学の意味の帰結は `MathReadingOperators` に置く。 -/
@@ -42,9 +46,19 @@ def reflectOpRetPred : Operator → List Ty → Option Pred
     | none => none
   | _, _ => none
 
-/-- 署名の結果の型の形の判定: 篩の無い基本型か、基本型に期待の述語の篩を付けた型で、基本型の sort は写しの結果の sort。 -/
+/-- 署名の仮引数の型の sort の照らし: 比較は仮引数が二つで、二つの sort が等しい（型変数の仮引数は sort を持たず、
+二つとも型変数でもよい）。ほかは全ての仮引数の sort が整数。 -/
+def reflectOpParamsOk (op : Operator) (params : List Ty) : Bool :=
+  match reflectOpRetSort op with
+  | .boolean => match params with
+    | [a, b] => decide (a.sort? = b.sort?)
+    | _ => false
+  | _ => params.all fun a => decide (a.sort? = some .integer)
+
+/-- 署名の形の判定: 仮引数の型の sort が照らしに通り（`reflectOpParamsOk`）、結果の型は篩の無い基本型か、基本型に期待の
+述語の篩を付けた型で、基本型の sort は写しの結果の sort。 -/
 def reflectOpRetOk (op : Operator) (sg : PrimSig) : Bool :=
-  match sg.ret with
+  reflectOpParamsOk op sg.params && match sg.ret with
   | .base b => decide ((Ty.base b).sort? = some (reflectOpRetSort op))
   | .refined (.base b) p => decide ((Ty.base b).sort? = some (reflectOpRetSort op)) &&
       match reflectOpRetPred op sg.params with
@@ -57,6 +71,8 @@ theorem reflectOpRetOk_shape {op : Operator} {sg : PrimSig} (h : reflectOpRetOk 
     ∃ b, (Ty.base b).sort? = some (reflectOpRetSort op) ∧
       (sg.ret = .base b ∨ ∃ P, reflectOpRetPred op sg.params = some P ∧ sg.ret = .refined (.base b) P) := by
   unfold reflectOpRetOk at h
+  simp only [Bool.and_eq_true] at h
+  replace h := h.2
   split at h
   · rename_i b hr
     exact ⟨b, of_decide_eq_true h, .inl hr⟩
@@ -69,6 +85,32 @@ theorem reflectOpRetOk_shape {op : Operator} {sg : PrimSig} (h : reflectOpRetOk 
       exact ⟨P, hP, by rw [hr, (predEq_spec p P).mp hp]⟩
     · cases hp
   · cases h
+
+/-- 判定を通る署名の仮引数の型は、sort の照らしに通る。 -/
+theorem reflectOpRetOk_params {op : Operator} {sg : PrimSig} (h : reflectOpRetOk op sg = true) :
+    reflectOpParamsOk op sg.params = true := by
+  unfold reflectOpRetOk at h
+  simp only [Bool.and_eq_true] at h
+  exact h.1
+
+/-- 算術の演算子（結果の sort が整数）の判定を通る署名の仮引数の型の sort は、全て整数。 -/
+theorem reflectOpParamsOk_integer {op : Operator} {params : List Ty} (hs : reflectOpRetSort op = .integer)
+    (h : reflectOpParamsOk op params = true) : ∀ a ∈ params, a.sort? = some .integer := by
+  unfold reflectOpParamsOk at h
+  rw [hs] at h
+  simpa using h
+
+/-- 比較の演算子（結果の sort が真偽値）の判定を通る署名の仮引数は二つで、二つの sort は等しい。 -/
+theorem reflectOpParamsOk_boolean {op : Operator} {params : List Ty} (hs : reflectOpRetSort op = .boolean)
+    (h : reflectOpParamsOk op params = true) : ∃ a b, params = [a, b] ∧ a.sort? = b.sort? := by
+  unfold reflectOpParamsOk at h
+  rw [hs] at h
+  rcases params with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+  · simp at h
+  · simp at h
+  · simp only [decide_eq_true_eq] at h
+    exact ⟨a, b, rfl, h⟩
+  · simp at h
 
 /-- 演算子の表と組込みの表が、写しの扱う演算子と被演算子の型の全てで、結果の型の形の判定を通る署名だけを持つ組込みを
 選ぶ。 -/

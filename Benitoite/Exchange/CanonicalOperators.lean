@@ -13,7 +13,8 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 写しが結果の sort を決める被演算子の型（`operand = none` の項目は全ての型）なら、項目の組込みの名前は接頭辞
 `%Predicate.` で始まらず、組込みの表がその名前に署名を持てば、署名の結果の sort は写しの結果の sort と同じである。
 入口は、同じ項目の組込みの署名の結果の型が、本体の写しの値を満たす三つの形（篩の無い基本型、整数の等式の篩、真偽値の
-同値の篩）のどれかであることも照らす（`retOk`。判定は `reflectOpRetOk`）。
+同値の篩）のどれかであり、仮引数の型の sort が写しの読む sort（算術は全て整数、比較は二つの仮引数で同じ sort）であることも
+照らす（`retOk`。判定は `reflectOpRetOk`）。
 全ての項目が照らしに通れば、演算子の表と組込みの表は本体の写しの演算子の対応（`ReflectOpTableAgree`）と、結果の型の形の
 対応（`ReflectOpRetAgree`）を満たす（`opPrim_agree`・`opPrim_retAgree`）。 -/
 
@@ -110,7 +111,7 @@ def nameOk (B : R.Builtins) (name : String) (slot : R.SortSlot) : Bool :=
   !name.startsWith "%Predicate." && (B.sig name).all (fun sg => decide (sg.ret.reflectSlot = slot))
 
 /-- 結果の型の形の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、組込みの表が
-項目の名前に持つ署名は、結果の型の形の判定（`reflectOpRetOk`）を通る。 -/
+項目の名前に持つ署名は、結果の型と仮引数の型の sort の判定（`reflectOpRetOk`）を通る。 -/
 def retOk (B : R.Builtins) (e : Entry) : Bool :=
   operators.all fun op => !(e.op == operatorName op) || (candidate e op).isNone || (B.sig e.name).all (reflectOpRetOk op)
 
