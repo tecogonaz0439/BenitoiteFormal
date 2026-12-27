@@ -237,6 +237,7 @@ import Benitoite.Release.Refinement.MathReadingObligations
 import Benitoite.Release.Refinement.MathReadingCertificates
 import Benitoite.Release.Refinement.MathReadingExprMeaning
 import Benitoite.Release.Refinement.MathReadingExprControl
+import Benitoite.Release.Refinement.MathReadingOperators
 import Benitoite.Release.Refinement.MathReadingConsFields
 import Benitoite.Release.Refinement.MathReadingSubstMeaning
 import Benitoite.Release.Refinement.MathReadingDataSize
