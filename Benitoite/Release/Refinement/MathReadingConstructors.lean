@@ -1,0 +1,357 @@
+import Benitoite.Release.Refinement.MathReadingMatches
+import Benitoite.Release.Refinement.MathReadingExprLists
+
+/-! # 構成子の呼出しの、数学の意味の部品
+
+構成子の呼出し（`E_ConCall`。`Some(f(x))`）の検査は、引数の列を案内の型の列 `as` で検査し（`Check.checkTypesAt`）、
+引数を依存列に束縛した文脈（`bindParams Γ as`）で、束縛した変数の列（`boundVars`）が欄の型に型引数を代入した型の列を
+満たすことを照らす（`valsTys`）。写しは、引数の写しの値の項を欄に並べた構成子の値の項である（`ReflectTermEnv.con?`）。
+
+- 値の条件: 欄の位置の値の条件（`Expr.FieldValueCases`）は、式が欄の位置の値を持てば、写しの guard が真の場合の値が
+  その値の項の解釈であることを言う。篩の導入の層の値の条件（`hval`）はここから出る（`Expr.FieldValueCases.hval`）。
+  構成子の呼出しは、引数のこの条件から、この条件を得る（`Expr.FieldValueCases.conCall`）。
+- 文脈の支持: 仮引数の型の列を足した文脈の支持（`CheckFormation.CtxSupport.bindParams`）。
+- 検査の意味: 引数の観測の列が案内の型の列の意味を満たせば、構成子の値は検査の型の意味を満たす
+  （`Check.checkExprAt_conCall_math`）。`valsTys` の読み（`CheckArguments.valsTys_vars_math`）を、束縛の環境
+  （`ObservationEnvModel.MathCtxSubst.bindParams`）で読み、`substTy` を `Ty.subst` に移し（`CheckFormation.substTy_eq`）、
+  依存列の深さのずれを外し（`subst_shiftTs_eq_shiftV`・`MathMeaning.unshiftV`）、型引数の二段の代入を合成する
+  （`Ty.subst_subst_typeArgs`。欄の型が効果の行を持たないこと（`hrows`）が要る）。
+- 腕: 構成子の呼出しの言明（`Expr.MathMeaningAt.conCall`）。 -/
+namespace Benitoite.Release.Refinement.Surface
+
+section
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+
+/-- 欄の位置の値の条件: 式が欄の位置の値（`Expr.fieldValueOf?`）を持てば、写しの場合のうち guard が真の場合の値は、その
+値の項の解釈である。篩の導入の層（`E_Refine`）の値の条件（`Expr.reflectCases?_mathMeaning_of_peeled` の `hval`）は、
+この条件から出る（`Expr.FieldValueCases.hval`）。構成子の呼出しは、引数のこの条件から、この条件を得る
+（`Expr.FieldValueCases.conCall`）。 -/
+def Expr.FieldValueCases (ι : SymbolModel) (η ηΓ : ObservationEnvModel) (B : ReflectBodyEnv) (E : ReflectTermEnv)
+    (path : List Pred) (e : Expr) : Prop :=
+  ∀ v t g o, e.fieldValueOf? = some v → v.toTerm? = some t → e.reflectCases? B E path g = some o →
+    ∀ c ∈ o.cases, c.1.interpret ι η = true → c.2.1.bind (Term.interpret ι η) = t.interpret ι ηΓ
+
+/-- 欄の位置の値の条件から、篩の導入の層の値の条件を得る（式の値は欄の位置の値でもある）。 -/
+theorem Expr.FieldValueCases.hval {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {e : Expr}
+    {η ηΓ : ObservationEnvModel} (h : Expr.FieldValueCases ι η ηΓ B E path e) :
+    ∀ v t g o, e.valueOf? = some v → v.toTerm? = some t → e.reflectCases? B E path g = some o →
+      ∀ c ∈ o.cases, c.1.interpret ι η = true → c.2.1.bind (Term.interpret ι η) = t.interpret ι ηΓ :=
+  fun v t g o hv ht ho => h v t g o (Expr.fieldValueOf_of_valueOf hv) ht ho
+
+/-- 計画の無い写しの列（値の引数を飛ばさない）で、各要素が欄の位置の値の条件を満たし、列が欄の位置の値の列を持てば、
+写しの結果の各要素の guard が真の場合の値は、値の項の解釈である。 -/
+theorem Exprs.reflectCasesList?_fieldValues {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {η ηΓ : ObservationEnvModel} :
+    (es : Exprs) → (∀ e ∈ es.reflectList, Expr.FieldValueCases ι η ηΓ B E path e) →
+    ∀ (vs : List Val) (g : Check.Guide) (os : List ReflectSlotOut), es.fieldValues? = some vs →
+    es.reflectCasesList? B E path false [] g = some os →
+    ListForall₂ (fun (o : ReflectSlotOut) (v : Val) => ∀ c ∈ o.cases, c.1.interpret ι η = true →
+      c.2.1.bind (Term.interpret ι η) = v.toTerm?.bind (Term.interpret ι ηΓ)) os vs
+  | .nil, _, vs, g, os, hv, h => by
+    simp only [Exprs.fieldValues?, Option.some.injEq] at hv
+    subst hv
+    unfold Exprs.reflectCasesList? at h
+    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact .nil
+  | .cons e rest, hall, vs, g, os, hv, h => by
+    simp only [Exprs.fieldValues?] at hv
+    obtain ⟨v, hev, hv⟩ := Option.bind_eq_some_iff.mp hv
+    obtain ⟨vs', hvs, hv⟩ := Option.bind_eq_some_iff.mp hv
+    simp only [pure, Option.some.injEq] at hv
+    subst hv
+    unfold Exprs.reflectCasesList? at h
+    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ReflectArgPlan.headOf, List.tail_nil] at h
+    obtain ⟨gs, -, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨o, ho, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨os', hos, rfl⟩ := Option.map_eq_some_iff.mp h
+    refine .cons ?_ (Exprs.reflectCasesList?_fieldValues rest
+      (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) vs' _ os' hvs hos)
+    intro c hc hcg
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp (Expr.fieldValueOf_toTerm_isSome e hev)
+    rw [ht, Option.bind_some]
+    exact hall e (by simp [Exprs.reflectList]) v t _ o hev ht ho c hc hcg
+
+/-- 直積の組の guard が真なら、組の各値は、対応する子の列の guard が真の場合の値である。 -/
+theorem reflectProduct_mem_cases :
+    (css : List (List ReflectSlotCase)) → ∀ x ∈ reflectProduct css, x.1.interpret ι η = true →
+      ListForall₂ (fun (v : ReflectValue) (cs : List ReflectSlotCase) => ∃ c ∈ cs, c.1.interpret ι η = true ∧ c.2 = v)
+        x.2 css
+  | [], x, hx, _ => by
+    simp only [reflectProduct, List.mem_singleton] at hx
+    subst hx
+    exact .nil
+  | cs :: rest, x, hx, hxg => by
+    simp only [reflectProduct] at hx
+    obtain ⟨⟨g, t, a⟩, hcm, hx⟩ := List.mem_flatMap.mp hx
+    obtain ⟨⟨g', xs⟩, hr', rfl⟩ := List.mem_map.mp hx
+    have hgg := reflectAnd_interpret hxg
+    exact .cons ⟨(g, t, a), hcm, hgg.1, rfl⟩ (reflectProduct_mem_cases rest (g', xs) hr' hgg.2)
+
+/-- 写しの値の列の各値の解釈が、欄の位置の値の列の各値の項の解釈と一致すれば、項の列の解釈も一致する。 -/
+theorem interpretSlots_fst_eq_toTerm {ηΓ : ObservationEnvModel} :
+    {xs : List ReflectValue} → {css : List (List ReflectSlotCase)} → {os : List ReflectSlotOut} → {vs : List Val} →
+    ListForall₂ (fun (v : ReflectValue) (cs : List ReflectSlotCase) => ∃ c ∈ cs, c.1.interpret ι η = true ∧ c.2 = v)
+      xs css →
+    css = os.map (·.cases) →
+    ListForall₂ (fun (o : ReflectSlotOut) (v : Val) => ∀ c ∈ o.cases, c.1.interpret ι η = true →
+      c.2.1.bind (Term.interpret ι η) = v.toTerm?.bind (Term.interpret ι ηΓ)) os vs →
+    interpretSlots ι η (xs.map Prod.fst) = interpretSlots ι ηΓ (Val.toTermSlots vs)
+  | [], [], [], [], .nil, _, .nil => rfl
+  | x :: xs, cs :: css, o :: os, v :: vs, .cons ⟨c, hc, hcg, hcx⟩ hx, hcss, .cons hov hos => by
+    simp only [List.map_cons, List.cons.injEq] at hcss
+    obtain ⟨rfl, hcss⟩ := hcss
+    rw [interpretSlots_eq_map_bind, interpretSlots_eq_map_bind] at *
+    have ih := interpretSlots_fst_eq_toTerm hx hcss hos
+    rw [interpretSlots_eq_map_bind, interpretSlots_eq_map_bind] at ih
+    simp only [List.map_cons, Val.toTermSlots, List.cons.injEq]
+    refine ⟨?_, by simpa using ih⟩
+    rw [← hcx]
+    exact hov c hc hcg
+  | [], _ :: _, _, _, h, _, _ => by cases h
+  | _ :: _, [], _, _, h, _, _ => by cases h
+  | [], [], _ :: _, _, _, hcss, _ => by simp at hcss
+  | [], [], [], _ :: _, _, _, h => by cases h
+  | _ :: _, _ :: _, [], _, _, hcss, _ => by simp at hcss
+  | _ :: _, _ :: _, _ :: _, [], _, _, h => by cases h
+
+/-- 構成子の呼出しの欄の位置の値の条件: 引数の各式が欄の位置の値の条件を満たせば、構成子の呼出しも満たす。写しの値は
+引数の場合の値を欄に並べた構成子の値の項であり（真偽値の型でないので場合は分かれない）、値の項は引数の値の項を欄に
+並べた構成子の値の項である。 -/
+theorem Expr.FieldValueCases.conCall {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {η ηΓ : ObservationEnvModel} {c : ConName} {us : List Ty} {args : Exprs}
+    (hargs : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path e) :
+    Expr.FieldValueCases ι η ηΓ B E path (.conCall c us args) := by
+  intro v t g o hv ht ho k hk hkg
+  simp only [Expr.fieldValueOf?] at hv
+  obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+  simp only [Val.toTerm?, Option.some.injEq] at ht
+  subst ht
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, -, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  simp only [reflectOuts] at hout
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+  have hlist := Exprs.reflectCasesList?_fieldValues args hargs vs _ os hvs hos
+  unfold reflectCombine reflectCombineProd at hcs
+  obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp hcs
+  obtain ⟨l, hl, hkl⟩ := List.mem_flatten.mp hk
+  obtain ⟨⟨gp, xs⟩, hx, hl⟩ := reflectMapM_mem hls l hl
+  obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hl
+  have hnb := ReflectTermEnv.con?_snd_ne_boolean hw
+  have hfst := ReflectTermEnv.con?_fst hw
+  obtain ⟨w1, w2⟩ := w
+  simp only at hfst hnb
+  subst hfst
+  have hk' : k = (gp, some (Term.dataValue c (xs.map Prod.fst)), w2) := by
+    simpa [reflectTermCases, hnb] using hkl
+  subst hk'
+  have hpx := reflectProduct_mem_cases _ (gp, xs) hx hkg
+  simp only [Option.bind_some, Term.interpret]
+  rw [interpretSlots_fst_eq_toTerm hpx rfl hlist]
+
+/-- 仮引数の型の列を足した文脈の支持。 -/
+theorem CheckFormation.CtxSupport.bindParams {s : List Atom} {Γ : Ctx} {ps : List Ty}
+    (hΓ : CheckFormation.CtxSupport s Γ) (hps : ∀ a ∈ ps, a.Support (· ∈ s)) :
+    CheckFormation.CtxSupport s (bindParams Γ ps) := by
+  intro i b hb
+  unfold Benitoite.Release.Refinement.bindParams at hb
+  by_cases hi : i < ps.length
+  · rw [List.getElem?_append_left (by simpa using hi), List.getElem?_map, List.getElem?_reverse hi] at hb
+    cases hp : ps[ps.length - 1 - i]? with
+    | none => simp [hp] at hb
+    | some a =>
+      simp only [hp, Option.map_some, Option.some.injEq] at hb
+      subst hb
+      exact (Ty.support_shiftV_iff _ _ _ _).mpr (hps a (List.mem_of_getElem? hp))
+  · rw [List.getElem?_append_right (by simp; omega), List.length_map, List.length_reverse,
+      List.getElem?_map] at hb
+    cases hg : Γ[i - ps.length]? with
+    | none => simp [hg] at hb
+    | some x =>
+      cases x with
+      | none => simp [hg] at hb
+      | some a' =>
+        simp only [hg, Option.map_some, Option.some.injEq] at hb
+        subst hb
+        exact (Ty.support_shiftV_iff _ _ _ _).mpr (hΓ _ a' hg)
+
+/-- 型の列の意味の、要素ごとの読み替え。 -/
+theorem MathMeanings.map_imp {cons : ConName → Option ConDecl} {ι : SymbolModel} {η η' : ObservationEnvModel}
+    {f g : Ty → Ty} :
+    (as : List Ty) → {os : List (Option Observation)} → MathMeanings cons ι η (as.map f) os →
+    (∀ a ∈ as, ∀ o, MathMeaning cons ι η (f a) o → MathMeaning cons ι η' (g a) o) →
+    MathMeanings cons ι η' (as.map g) os
+  | [], _, h, _ => by cases h; exact .nil
+  | a :: as, _, h, himp => by
+    cases h with
+    | cons h1 hs =>
+      exact .cons (himp a (by simp) _ h1) (MathMeanings.map_imp as hs (fun b hb => himp b (by simp [hb])))
+
+/-- 構成子の呼出しの規則（`E_ConCall`。層を外した案内）の検査の成功: 引数の列は案内の型の列で検査され、引数の観測の列が
+その型の列の意味を満たせば、構成子の値は、型引数を代入した検査の型の意味を満たす。欄の型は、入力の形成の支持
+（`hsound`）と、効果の行を持たないこと（`hrows`）を前提に置く。 -/
+theorem Check.checkExprAt_conCall_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {us : List Ty} {args : Exprs} {a : Ty} {ε : Eff}
+    {hh : Check.Hints} {ga : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
+    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.conCall c us args) a ε (.node .E_ConCall hh [ga]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) args (hh.tys 0) ε ga = true ∧
+      ∀ (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
+        MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) (interpretSlots ι' η' xs) →
+        MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ cd hcd
+    simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+    obtain ⟨heqa, hn, -, hwf, -, hty, hvt⟩ := hc
+    have hdat : a = .data cd.data us :=
+      ((CheckCompare.rawTyEq_spec (by simpa [Ty.Support] using hus) ha).mp heqa).symm
+    refine ⟨hty, fun ι' η' xs hms => ?_⟩
+    have hfsup := hsound.fields c cd hcd
+    have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := by
+      intro f hf
+      have h1 := List.all_eq_true.mp hwf f hf
+      exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) h1
+    have htys : ∀ b ∈ hh.tys 0, b.Support (· ∈ q.formation.atoms) := Ty.SupportList.iff.mp (hhs.tys 0)
+    have hl : (interpretSlots ι' η' xs).length = (hh.tys 0).length := by simpa using hms.length_eq
+    have hη' := ObservationEnvModel.MathCtxSubst.bindParams hη hms
+    have hΦ' := liftMany_interpret_bindArgs hΦ (interpretSlots ι' η' xs)
+    rw [hl] at hΦ'
+    have hctx' := CheckFormation.CtxSupport.bindParams hctx htys
+    have hsh : Ty.SupportList (· ∈ q.formation.atoms) (shiftTs (hh.tys 0).length us) :=
+      Check.types_support_shift hus _
+    have hfs : ∀ f ∈ cd.args.map (CheckFormation.substTy q.formation (shiftTs (hh.tys 0).length us) []),
+        f.Support (· ∈ q.formation.atoms) := by
+      intro f hf
+      obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
+      exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hsh (by simp)
+    have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+      unfold Check.Hints.args
+      cases h0 : hh.arguments[0]? with
+      | none => simp [CheckArguments.ElemGuidesSupport]
+      | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+    unfold Check.valsTys boundVars at hvt
+    have hm := CheckArguments.valsTys_vars_math (cons := cons) (ts := ts) hr hD hctx' hη' hΦ'
+      ((List.range (hh.tys 0).length).reverse) _ _ _ (fun j hj => by simpa using hj) hfs hga (by simpa using hvt)
+    have hbv : (List.range (hh.tys 0).length).reverse.map (ηΓ.bindArgs (interpretSlots ι' η' xs)) =
+        interpretSlots ι' η' xs := by
+      rw [← hl]
+      exact boundVars_bindArgs _ _
+    rw [hbv, List.map_map] at hm
+    have hm2 : MathMeanings cons ι ηΓ (cd.args.map (·.subst (us.map (·.subst ts [])) []))
+        (interpretSlots ι' η' xs) := by
+      refine MathMeanings.map_imp cd.args hm (fun f hf o hmo => ?_)
+      have hfS := Ty.SupportList.iff.mp hfsup f hf
+      simp only [Function.comp] at hmo
+      rw [CheckFormation.substTy_eq hfS hsh (by simp), subst_shiftTs_eq_shiftV (hw f hf),
+        Ty.subst_shiftV_closed hη.1, ← hl] at hmo
+      have hmo' := hmo.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ _) rfl
+      rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
+    rw [hdat, Ty.subst_data_map]
+    exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm2
+  · simp at hc
+
+/-- 要素ごとの式の言明の結果の列（`Exprs.reflectCasesList?_types_mathMeaning`）を、場合の列と意味の列の組の形にする。 -/
+theorem ListForall₂.casesMeaning_map {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {η ηΓ : ObservationEnvModel} {Q : CallCond} :
+    {os : List ReflectSlotOut} → {as : List Ty} →
+    ListForall₂ (fun (o : ReflectSlotOut) (a : Ty) =>
+      ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) os as →
+    ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) (os.map (·.cases))
+      (as.map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
+  | [], [], .nil => .nil
+  | _ :: _, _ :: _, .cons h hs => .cons h (ListForall₂.casesMeaning_map hs)
+
+/-- 写しの値の項の列の解釈。 -/
+theorem interpretSlots_map_fst (ι : SymbolModel) (η : ObservationEnvModel) :
+    (xs : List ReflectValue) →
+    interpretSlots ι η (xs.map Prod.fst) = xs.map fun x => x.1.bind (Term.interpret ι η)
+  | [] => rfl
+  | ⟨none, _⟩ :: xs => by simp [interpretSlots, interpretSlots_map_fst ι η xs]
+  | ⟨some t, _⟩ :: xs => by simp [interpretSlots, interpretSlots_map_fst ι η xs]
+
+/-- 写しの値の列の解釈が、型の列の意味を要素ごとに満たせば、型の列の意味を満たす。 -/
+theorem MathMeanings.of_forall₂ {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {η ηΓ : ObservationEnvModel} :
+    {xs : List ReflectValue} → {as : List Ty} →
+    ListForall₂ (fun (x : ReflectValue) (M' : Option Observation → Prop) => M' (x.1.bind (Term.interpret ι η))) xs
+      (as.map fun a => MathMeaning cons ι ηΓ (a.subst ts [])) →
+    MathMeanings cons ι ηΓ (as.map (·.subst ts [])) (xs.map fun x => x.1.bind (Term.interpret ι η))
+  | [], [], _ => .nil
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+  | _ :: _, _ :: _, .cons h hs => .cons h (MathMeanings.of_forall₂ hs)
+
+set_option maxHeartbeats 4000000 in
+/-- 構成子の呼出し（`Some(f(x))` の形。`E_ConCall`）: 引数の式の言明から、構成子の呼出しの式の言明を得る。写しの値は
+引数の写しの値の項を欄に並べた構成子の値の項であり、その解釈は、引数の観測が案内の型の列の意味を満たすことから、
+検査の型の意味を満たす（`Check.checkExprAt_conCall_math`）。式が値を持つとき（全ての引数が欄の位置の値）の篩の導入の
+層は、引数の欄の位置の値の条件（`hvals`）から得る値の条件で扱う（`Expr.FieldValueCases.conCall`）。 -/
+theorem Expr.MathMeaningAt.conCall {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {c : ConName} {us : List Ty} {args : Exprs} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
+    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.conCall c us args))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hvals : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path e)
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAt cons ι ts η Q B (.conCall c us args) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_conCall B c us args)
+    (Expr.FieldValueCases.conCall hvals).hval ?_
+  intro g a ε o hgp ha hg hc ho
+  have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  simp only [reflectOuts] at hout
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
+  · rw [hgp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hgp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨ga, rfl⟩ : ∃ ga, gs = [ga] := by
+      match gs, hl with
+      | [ga], _ => exact ⟨ga, rfl⟩
+    have hhs : hh.Support q.formation.atoms := by
+      simp only [Check.Guide.Support] at hg
+      exact hg.1
+    have hga : ga.Support q.formation.atoms := by
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      exact hg.2.1
+    obtain ⟨hty, hmean⟩ := Check.checkExprAt_conCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+    simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
+    have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
+      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+    refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
+      (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
+    · intro xs w hx hb
+      exact ReflectTermEnv.con?_callsAll hx hb
+    · intro xs w hx hb
+      have hfst := ReflectTermEnv.con?_fst hb
+      have hms := MathMeanings.of_forall₂ hx
+      rw [← interpretSlots_map_fst] at hms
+      refine ⟨?_, fun hbool => absurd (by simpa using hbool) (ReflectTermEnv.con?_snd_ne_boolean hb)⟩
+      rw [hfst, Option.bind_some]
+      exact hmean ι η _ hms
+
+end
+
+end Benitoite.Release.Refinement.Surface
