@@ -946,6 +946,7 @@ import Benitoite.Release.Refinement.Surface.CheckMaterialsSound
 import Benitoite.Release.Refinement.Surface.CheckPatternExamples
 import Benitoite.Release.Refinement.Surface.CheckPatternFacts
 import Benitoite.Release.Refinement.Surface.CheckPatterns
+import Benitoite.Release.Refinement.Surface.AccessorCoverage
 import Benitoite.Release.Refinement.Surface.CheckProgramSound
 import Benitoite.Release.Refinement.Surface.CheckResultSound
 import Benitoite.Release.Refinement.Surface.CheckSingle
