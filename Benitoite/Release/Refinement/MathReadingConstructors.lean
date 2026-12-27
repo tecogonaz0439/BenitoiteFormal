@@ -17,7 +17,8 @@ import Benitoite.Release.Refinement.MathReadingExprLists
   （`Expr.FieldValueCases.conCall`）。
 - 文脈の支持: 仮引数の型の列を足した文脈の支持（`CheckFormation.CtxSupport.bindParams`）。
 - 検査の意味: 引数の観測の列が案内の型の列の意味を満たせば、構成子の値は検査の型の意味を満たす
-  （`Check.checkExprAt_conCall_math`）。`valsTys` の読み（`CheckArguments.valsTys_vars_math`）を、束縛の環境
+  （`Check.checkExprAt_conCall_math`。欄の型の読みは、右辺が構成子のパイプと共に使う `Check.conValsTys_math` に
+  置く）。`valsTys` の読み（`CheckArguments.valsTys_vars_math`）を、束縛の環境
   （`ObservationEnvModel.MathCtxSubst.bindParams`）で読み、`substTy` を `Ty.subst` に移し（`CheckFormation.substTy_eq`）、
   依存列の深さのずれを外し（`subst_shiftTs_eq_shiftV`・`MathMeaning.unshiftV`）、型引数の二段の代入を合成する
   （`Ty.subst_subst_typeArgs`。欄の型が効果の行を持たないこと（`hrows`）が要る）。
@@ -483,6 +484,72 @@ theorem MathMeanings.map_imp {cons : ConName → Option ConDecl} {ι : SymbolMod
     | cons h1 hs =>
       exact .cons (himp a (by simp) _ h1) (MathMeanings.map_imp as hs (fun b hb => himp b (by simp [hb])))
 
+/-- 構成子の値の検査の読み: 引数の型の列 `tys` を依存列に束縛した文脈で、束縛した変数の列（`boundVars`）が欄の型に型引数を
+代入した型の列を満たせば（`valsTys`）、型の列の意味を満たす観測の列を欄に並べた構成子の値は、検査の型の意味を満たす。
+構成子の呼出しと、右辺が構成子のパイプの検査に共通の部分である。 -/
+theorem Check.conValsTys_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {c : ConName} {us : List Ty}
+    {a : Ty} {hh : Check.Hints} {cd : ConDecl} {tys : List Ty}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core) (hcd : q.D.cons c = some cd)
+    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (htys : Ty.SupportList (· ∈ q.formation.atoms) tys)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
+    (heqa : CheckCompare.rawTyEq q.formation.atoms (.data cd.data us) a = true) (hn : us.length = cd.ntys)
+    (hwf : cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0) = true)
+    (hvt : Check.valsTys q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path (boundVars tys.length)
+      (cd.args.map (CheckFormation.substTy q.formation (shiftTs tys.length us) [])) hh 0 = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∀ (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
+      MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) (interpretSlots ι' η' xs) →
+      MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+  intro ι' η' xs hms
+  have hdat : a = .data cd.data us :=
+    ((CheckCompare.rawTyEq_spec (by simpa [Ty.Support] using hus) ha).mp heqa).symm
+  have hfsup := hsound.fields c cd hcd
+  have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := by
+    intro f hf
+    have h1 := List.all_eq_true.mp hwf f hf
+    exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) h1
+  have htys' : ∀ b ∈ tys, b.Support (· ∈ q.formation.atoms) := Ty.SupportList.iff.mp htys
+  have hl : (interpretSlots ι' η' xs).length = tys.length := by simpa using hms.length_eq
+  have hη' := ObservationEnvModel.MathCtxSubst.bindParams hη hms
+  have hΦ' := liftMany_interpret_bindArgs hΦ (interpretSlots ι' η' xs)
+  rw [hl] at hΦ'
+  have hctx' := CheckFormation.CtxSupport.bindParams hctx htys'
+  have hsh : Ty.SupportList (· ∈ q.formation.atoms) (shiftTs tys.length us) := Check.types_support_shift hus _
+  have hfs : ∀ f ∈ cd.args.map (CheckFormation.substTy q.formation (shiftTs tys.length us) []),
+      f.Support (· ∈ q.formation.atoms) := by
+    intro f hf
+    obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
+    exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hsh (by simp)
+  have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+    unfold Check.Hints.args
+    cases h0 : hh.arguments[0]? with
+    | none => simp [CheckArguments.ElemGuidesSupport]
+    | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+  unfold Check.valsTys boundVars at hvt
+  have hm := CheckArguments.valsTys_vars_math (cons := cons) (ts := ts) hr hD hctx' hη' hΦ'
+    ((List.range tys.length).reverse) _ _ _ (fun j hj => by simpa using hj) hfs hga (by simpa using hvt)
+  have hbv : (List.range tys.length).reverse.map (ηΓ.bindArgs (interpretSlots ι' η' xs)) =
+      interpretSlots ι' η' xs := by
+    rw [← hl]
+    exact boundVars_bindArgs _ _
+  rw [hbv, List.map_map] at hm
+  have hm2 : MathMeanings cons ι ηΓ (cd.args.map (·.subst (us.map (·.subst ts [])) []))
+      (interpretSlots ι' η' xs) := by
+    refine MathMeanings.map_imp cd.args hm (fun f hf o hmo => ?_)
+    have hfS := Ty.SupportList.iff.mp hfsup f hf
+    simp only [Function.comp] at hmo
+    rw [CheckFormation.substTy_eq hfS hsh (by simp), subst_shiftTs_eq_shiftV (hw f hf),
+      Ty.subst_shiftV_closed hη.1, ← hl] at hmo
+    have hmo' := hmo.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ _) rfl
+    rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows f hf) ts] at hmo'
+  rw [hdat, Ty.subst_data_map]
+  exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm2
+
 /-- 構成子の呼出しの規則（`E_ConCall`。層を外した案内）の検査の成功: 引数の列は案内の型の列で検査され、引数の観測の列が
 その型の列の意味を満たせば、構成子の値は、型引数を代入した検査の型の意味を満たす。欄の型は、入力の形成の支持
 （`hsound`）と、効果の行を持たないこと（`hrows`）を前提に置く。 -/
@@ -509,51 +576,8 @@ theorem Check.checkExprAt_conCall_math {cons : ConName → Option ConDecl} {ι :
   · rename_i _ cd hcd
     simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
     obtain ⟨heqa, hn, -, hwf, -, hty, hvt⟩ := hc
-    have hdat : a = .data cd.data us :=
-      ((CheckCompare.rawTyEq_spec (by simpa [Ty.Support] using hus) ha).mp heqa).symm
-    refine ⟨hty, fun ι' η' xs hms => ?_⟩
-    have hfsup := hsound.fields c cd hcd
-    have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := by
-      intro f hf
-      have h1 := List.all_eq_true.mp hwf f hf
-      exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) h1
-    have htys : ∀ b ∈ hh.tys 0, b.Support (· ∈ q.formation.atoms) := Ty.SupportList.iff.mp (hhs.tys 0)
-    have hl : (interpretSlots ι' η' xs).length = (hh.tys 0).length := by simpa using hms.length_eq
-    have hη' := ObservationEnvModel.MathCtxSubst.bindParams hη hms
-    have hΦ' := liftMany_interpret_bindArgs hΦ (interpretSlots ι' η' xs)
-    rw [hl] at hΦ'
-    have hctx' := CheckFormation.CtxSupport.bindParams hctx htys
-    have hsh : Ty.SupportList (· ∈ q.formation.atoms) (shiftTs (hh.tys 0).length us) :=
-      Check.types_support_shift hus _
-    have hfs : ∀ f ∈ cd.args.map (CheckFormation.substTy q.formation (shiftTs (hh.tys 0).length us) []),
-        f.Support (· ∈ q.formation.atoms) := by
-      intro f hf
-      obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
-      exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hsh (by simp)
-    have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
-      unfold Check.Hints.args
-      cases h0 : hh.arguments[0]? with
-      | none => simp [CheckArguments.ElemGuidesSupport]
-      | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
-    unfold Check.valsTys boundVars at hvt
-    have hm := CheckArguments.valsTys_vars_math (cons := cons) (ts := ts) hr hD hctx' hη' hΦ'
-      ((List.range (hh.tys 0).length).reverse) _ _ _ (fun j hj => by simpa using hj) hfs hga (by simpa using hvt)
-    have hbv : (List.range (hh.tys 0).length).reverse.map (ηΓ.bindArgs (interpretSlots ι' η' xs)) =
-        interpretSlots ι' η' xs := by
-      rw [← hl]
-      exact boundVars_bindArgs _ _
-    rw [hbv, List.map_map] at hm
-    have hm2 : MathMeanings cons ι ηΓ (cd.args.map (·.subst (us.map (·.subst ts [])) []))
-        (interpretSlots ι' η' xs) := by
-      refine MathMeanings.map_imp cd.args hm (fun f hf o hmo => ?_)
-      have hfS := Ty.SupportList.iff.mp hfsup f hf
-      simp only [Function.comp] at hmo
-      rw [CheckFormation.substTy_eq hfS hsh (by simp), subst_shiftTs_eq_shiftV (hw f hf),
-        Ty.subst_shiftV_closed hη.1, ← hl] at hmo
-      have hmo' := hmo.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ _) rfl
-      rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
-    rw [hdat, Ty.subst_data_map]
-    exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm2
+    exact ⟨hty, Check.conValsTys_math hr hD hcons hsound hcd (hrows cd hcd) hctx hhs (hhs.tys 0) hus ha heqa hn hwf hvt
+      hη hΦ⟩
   · simp at hc
 
 /-- 要素ごとの式の言明の結果の列（`Exprs.reflectCasesList?_types_mathMeaning`）を、場合の列と意味の列の組の形にする。 -/
