@@ -187,11 +187,12 @@ def ReflectValue.observed? : ReflectValue → Option (Term × ErasedTy)
   | (none, _) => none
 
 /-- 構成子 `c` の位置 `k` の欄の値（欄の参照の関数、構成子のパターンの欄、record の更新で書かない欄が共有する）。
-具体化した欄の型 `a` の sort の位置が固定の sort なら欄の参照の項、観測が無ければ `none` の値、型変数のままなら写さない。 -/
+具体化した欄の型 `a` の sort の位置が固定の sort なら欄の参照の項、観測が無ければ観測を持たない欄の射影の項
+（`fieldProjTerm`。設計書 4.11 節の決定で、定数の `none` に替えない）、型変数のままなら写さない。 -/
 def reflectFieldValue? (d : DataName) (c : ConName) (k : Nat) (a : ErasedTy) (s : Term) : Option (Option Term) :=
   match a.reflectSlot with
   | .fixed so => some (some (.field ⟨d, c, k, so⟩ s))
-  | .unobserved => some none
+  | .unobserved => some (some (fieldProjTerm d c k s))
   | .tvar _ => none
 
 private def reflectIntTy : ErasedTy := .sort .integer

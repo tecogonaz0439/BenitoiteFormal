@@ -459,7 +459,7 @@ theorem ReflectTermEnv.con?_safe {S : List SortSlot} {E : ReflectTermEnv} {c : C
 /-! ## 欄の参照・record の更新・引数の扱いの列 -/
 
 /-- 欄の値の生成（`reflectFieldValue?`）は、受け手が条件を満たす data の項なら `Safe` な値を作る。位置が固定の sort なら
-欄の参照の項、観測が無ければ項を持たない値で、型変数のままの欄は作らない。 -/
+欄の参照の項、観測が無ければ観測を持たない欄の射影の項で、型変数のままの欄は作らない。 -/
 theorem reflectFieldValue?_safe {S : List SortSlot} {d : DataName} {c : ConName} {k : Nat} {a : ErasedTy} {s : Term}
     {v : Option Term} (hs : s.TypeArgsSafe S) (hd : s.SortsAs S .data)
     (h : reflectFieldValue? d c k a s = some v) : ReflectValue.Safe S (v, a) := by
@@ -472,7 +472,11 @@ theorem reflectFieldValue?_safe {S : List SortSlot} {d : DataName} {c : ConName}
     show s.TypeArgsSafe S ∧ (Term.field ⟨d, c, k, so⟩ s).SlotIn S a.reflectSlot
     rw [ha]
     exact ⟨hs, hd, rfl⟩
-  | unobserved => intro h; cases h; exact ha
+  | unobserved =>
+    intro h; cases h
+    refine ⟨⟨by simp [fieldProjTerm, fieldProjSig, Term.TVarArgsIn], hs, True.intro⟩, ?_⟩
+    show Term.SlotIn S _ a.reflectSlot
+    rw [ha]; trivial
   | tvar _ => intro h; cases h
 
 /-- 型が具体化した data の型の値の項は、data の sort を持つ。 -/

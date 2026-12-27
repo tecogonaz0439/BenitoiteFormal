@@ -414,6 +414,7 @@ theorem LogicBuiltin.eval_infoLE {b : LogicBuiltin}
   | regexMatch => exact eval_regexMatch_infoLE h he
   | regexPattern => exact eval_regexPattern_infoLE h he
   | dataSize => simp [LogicBuiltin.eval] at he
+  | fieldProj => simp [LogicBuiltin.eval] at he
 
 /-- 組込みの論理関数が値を返すときの、引数の形。 -/
 theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
@@ -428,9 +429,11 @@ theorem LogicBuiltin.eval_args_shape {b : LogicBuiltin}
     | .regexMatch => ∃ text pattern : String,
         vals = [some (.string text), some (.string pattern)]
     | .regexPattern => ∃ pattern : String, vals = [some (.string pattern)]
-    | .dataSize => False := by
+    | .dataSize => False
+    | .fieldProj .. => False := by
   cases b with
   | dataSize => simp [LogicBuiltin.eval] at he
+  | fieldProj => simp [LogicBuiltin.eval] at he
   | intDiv =>
     cases vals with
     | nil => simp [LogicBuiltin.eval] at he
@@ -618,6 +621,7 @@ theorem LogicBuiltin.eval_args_no_target {b : LogicBuiltin}
     simp only [List.mem_cons, List.not_mem_nil, or_false, Option.some.injEq] at hv
     rcases hv with rfl <;> (cases hx; simp [Observation.sort])
   | dataSize => exact hs.elim
+  | fieldProj => exact hs.elim
 
 mutual
   theorem Observation.InfoLE.keyCode {o p} (h : InfoLE o p) {code}

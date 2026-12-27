@@ -4,7 +4,7 @@ import Benitoite.Release.Refinement.Surface.AccessorCoverage
 /-! # 欄の参照の関数の呼出しとパイプの数学の読み
 
 欄の参照の関数（`p.accessors f = some (c, k)`。`@reflect` の関数でない）の呼出しの写しは、引数の写しの値の項 `t` の
-欄の参照の項 `.field ⟨d, c, k, s⟩ t`（欄の型が観測を持たなければ値を持たない）である。数学の読みでは、data の型の
+欄の参照の項 `.field ⟨d, c, k, s⟩ t`（欄の型が観測を持たなければ欄の射影の項 `fieldProj`）である。数学の読みでは、data の型の
 観測は宣言のどの構成子の値でもよいので、欄の参照の項の解釈を欄の値として読むには、その data の型の構成子が `c` だけで
 あることが要る。
 
@@ -18,7 +18,8 @@ import Benitoite.Release.Refinement.Surface.AccessorCoverage
   具体化した data の型（`accessor_paramTy`）、結果の型は宣言の結果の型に型引数を代入した型である
   （`funRetTyAt_accessor_nil`）。外の型引数の代入との合成（`MathMeaning.accessorRet_subst_comp`）と欄の参照の読みから、
   欄の参照は結果の型の意味を満たす（`MathMeaning.accessorCall`）。写しの欄の参照の sort は、具体化した欄の型の sort で
-  ある（`accessor_field_sort`）。検査の成功の形は `Check.checkExprAt_callAccessor1_math`（固定の sort の欄）。 -/
+  ある（`accessor_field_sort`）。観測を持たない欄は、写しが欄の射影 `fieldProj` の項で、その値（`LogicBuiltin.evalFieldProj`）が
+  結果の型の意味を満たす（`MathMeaning.accessorCall_unobserved`）。検査の成功の形は `Check.checkExprAt_callAccessor1_math`。 -/
 namespace Benitoite.Release.Refinement.Surface
 
 /-- 写しの環境の欄の参照の表の各行について、構成子の表 `cons` で、その data の型の構成子は欄の構成子だけである。 -/
@@ -231,6 +232,50 @@ theorem MathMeaning.accessorRet_subst {cons : ConName → Option ConDecl} {ι : 
   · rw [hb]
     exact hbase
 
+/-- 観測を持たない欄の射影の読み: data の型の構成子が欄の構成子 `c` だけなら、data の型の観測の位置 `k` の欄の観測
+（`LogicBuiltin.evalFieldProj`。欄の観測を濾さない）は、型引数を代入した欄の型の意味を満たす。欄の型の sort を問わない。 -/
+theorem MathMeaning.evalFieldProj_singleCon {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {fa : Ty} {us : List Ty} {o : Option Observation}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hm : MathMeaning cons ι η (.data cd.data us) o) :
+    MathMeaning cons ι η (fa.subst (us.map Ty.norm) []) (LogicBuiltin.evalFieldProj c k [o]) := by
+  obtain ⟨c', cd', fs, rfl, hc', hd', hfs⟩ := MathMeaning.data_cases hm
+  obtain rfl := hsc c' cd' hc' hd'
+  rw [hcd] at hc'
+  cases hc'
+  have hk' : (cd.args.map (Ty.subst (us.map Ty.norm) []))[k]? = some (fa.subst (us.map Ty.norm) []) := by
+    simp [hk]
+  obtain ⟨ok, hok, hmk⟩ := MathMeanings.getElem? hfs hk'
+  simpa [LogicBuiltin.evalFieldProj, hok] using hmk
+
+/-- 欄の型の位置を呼出しの型引数で具体化して観測を持たない（`unobserved`）なら、その欄は観測する欄でない。 -/
+theorem accessorObserved_of_unobserved {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty} {as : List Ty}
+    (hk : cd.args[k]? = some fa) (hu : fa.reflectSlot.instTypes as = .unobserved) :
+    accessorObserved cd k cs = false := by
+  unfold accessorObserved
+  simp only [accessorBase, hk, Option.getD_some, Ty.sort?_shiftV]
+  cases hs : fa.sort? with
+  | none => rfl
+  | some s =>
+    rw [(Ty.reflectSlot_fixed_iff fa).mpr hs] at hu
+    simp [SortSlot.instTypes, SortSlot.mapTVar] at hu
+
+/-- 観測しない欄の参照の関数の結果の型に data の型引数を代入した型の意味: 構成子が一つの data の型の観測 `o` の
+観測を持たない欄の射影の値は、その型の意味を満たす（結果の型は欄の型そのもので、篩を持たない）。 -/
+theorem MathMeaning.accessorRet_subst_unobserved {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    {us : List Ty} {o : Option Observation}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0) (hob : accessorObserved cd k cs = false)
+    (hm : MathMeaning cons ι η (.data cd.data us) o) :
+    MathMeaning cons ι η ((accessorRet c cd k cs).subst (us.map Ty.norm) []) (LogicBuiltin.evalFieldProj c k [o]) := by
+  have hb : accessorBase cd k = fa := by
+    simp only [accessorBase, hk, Option.getD_some]
+    exact Ty.shiftV_of_wf_zero hw 1 0
+  unfold accessorRet
+  simp only [hob, Bool.false_eq_true, ↓reduceIte, hb]
+  exact MathMeaning.evalFieldProj_singleCon hsc hcd hk hm
+
 /-- 観測する欄の基の型の sort は、宣言の欄の sort である。 -/
 theorem accessorObserved_sort {cd : ConDecl} {k : Nat} {cs : List ConName} (h : accessorObserved cd k cs = true) :
     (accessorBase cd k).sort? = some (accessorSort cd k) := by
@@ -270,6 +315,38 @@ theorem MathMeaning.accessorCall {cons : ConName → Option ConDecl} {ι : Symbo
       simp only [Function.comp_apply, ← Ty.norm_shiftV, Ty.subst_norm_source]
     rwa [he] at hm
   have h := MathMeaning.accessorRet_subst (cs := cs) hsc hcd hk hw (by rwa [hn]) hso hm'
+  rwa [hn] at h
+
+/-- 観測しない欄の参照の関数の呼出しの結果の意味: 引数の観測 `o` が、呼出しの型引数 `as` で具体化した data の型の
+意味を満たせば、観測を持たない欄の射影の値は、結果の型に型引数を代入した型の意味を満たす（`MathMeaning.accessorCall`
+の観測を持たない欄の版）。 -/
+theorem MathMeaning.accessorCall_unobserved {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    {as ts : List Ty} {o : Option Observation}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0) (hr : fa.RowsIn (· < 0)) (hlen : as.length = cd.ntys)
+    (hob : accessorObserved cd k cs = false)
+    (hm : MathMeaning cons ι (η.withSelf o) ((Ty.data cd.data (as.map fun t => t.norm.shiftV 1 0)).subst ts []) o) :
+    MathMeaning cons ι (η.withSelf o)
+      ((((accessorRet c cd k cs).rawBind (typeEnvAt 0 (as.map (Ty.shiftV 1 0)) [])).norm).subst ts [])
+      (LogicBuiltin.evalFieldProj c k [o]) := by
+  rw [MathMeaning.accessorRet_subst_comp hk hw hr (by simp [hlen])]
+  have hn : ((as.map (Ty.shiftV 1 0)).map (·.subst ts [])).map Ty.norm =
+      (as.map (Ty.shiftV 1 0)).map (·.subst ts []) := by
+    simp only [List.map_map]
+    apply List.map_congr_left
+    intro t _
+    simp only [Function.comp_apply, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.norm_idem]
+  have hm' : MathMeaning cons ι (η.withSelf o) (.data cd.data ((as.map (Ty.shiftV 1 0)).map (·.subst ts []))) o := by
+    rw [Ty.subst_data_map] at hm
+    have he : (as.map fun t => t.norm.shiftV 1 0).map (·.subst ts []) =
+        (as.map (Ty.shiftV 1 0)).map (·.subst ts []) := by
+      simp only [List.map_map]
+      apply List.map_congr_left
+      intro t _
+      simp only [Function.comp_apply, ← Ty.norm_shiftV, Ty.subst_norm_source]
+    rwa [he] at hm
+  have h := MathMeaning.accessorRet_subst_unobserved (cs := cs) hsc hcd hk hw hob hm'
   rwa [hn] at h
 
 /-- 写しの欄の参照の sort: 宣言の欄の型の位置を呼出しの型引数で具体化して固定の sort `so` なら、欄の型に（一つ上げて
@@ -359,7 +436,8 @@ theorem accessor_paramTy {q : CheckFormation.Input} {c : ConName} {cd : ConDecl}
 
 /-- 一つの評価する引数の欄の参照の関数の呼出し（`E_CallDirect`）の数学の読みの検査の成功: 引数は案内の型 `lt` で
 検査され、引数の観測 `o` が `lt` の意味を満たし、宣言の欄の型の位置を呼出しの型引数で具体化して固定の sort `so` なら、
-`o` の欄の参照（sort `so`）は検査の型の意味を満たす。 -/
+`o` の欄の参照（sort `so`）は検査の型の意味を満たす。具体化して観測を持たない（`unobserved`）なら、`o` の観測を持たない
+欄の射影の値（`LogicBuiltin.evalFieldProj`。写しの `fieldProj` の項の値）が検査の型の意味を満たす。 -/
 theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
@@ -380,8 +458,10 @@ theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl}
     ∃ ga lt, gs = [ga] ∧ hh.tys 0 = [lt] ∧
       Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) (.cons e .nil) [lt] ε ga = true ∧
       (lt.Support (· ∈ q.formation.atoms) → ∀ o, MathMeaning cons ι ηΓ (lt.subst ts []) o →
-        ∀ so, fa.reflectSlot.instTypes ts' = .fixed so →
-          MathMeaning cons ι ηΓ (a.subst ts []) (projectPath [⟨cd.data, c, k, so⟩] o)) := by
+        (∀ so, fa.reflectSlot.instTypes ts' = .fixed so →
+          MathMeaning cons ι ηΓ (a.subst ts []) (projectPath [⟨cd.data, c, k, so⟩] o)) ∧
+        (fa.reflectSlot.instTypes ts' = .unobserved →
+          MathMeaning cons ι ηΓ (a.subst ts []) (LogicBuiltin.evalFieldProj c k [o]))) := by
   obtain ⟨ga, t, ds, rfl, hhd, -, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_vals hc
   unfold Check.head at hhd
   obtain ⟨rfl, rfl, rfl⟩ := CheckArguments.head_funName_accessor hfd hhd
@@ -408,7 +488,7 @@ theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl}
     obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx2
     rw [Pred.interpret_lift_withSelf]
     exact hΦ y hy
-  refine ⟨ga, lt, rfl, has, hty, fun hls o hm so hfix => ?_⟩
+  refine ⟨ga, lt, rfl, has, hty, fun hls o hm => ?_⟩
   have hη' : ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.withSelf o) (bindParams Γ [lt]) := hη.extend hm
   have ha0s : a0.Support (· ∈ q.formation.atoms) := by
     rw [ha0]
@@ -432,25 +512,69 @@ theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl}
     have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 0 < 1) hctx' hη' (hΦ1 o) g _ bb
       hbb hg harg
     exact LeCertificate.checkAs_math_transfer_subst hD hbb ha0s hc1 hcs hη' (hΦ1 o) _ hm1
-  have hso : accessorObserved cd k cs = true → so = accessorSort cd k := by
-    intro hob
-    have hs := accessorObserved_sort hob
-    simp only [accessorBase, hk, Option.getD_some, Ty.sort?_shiftV] at hs
-    rw [(Ty.reflectSlot_fixed_iff fa).mpr hs] at hfix
-    simpa [SortSlot.instTypes, SortSlot.mapTVar] using hfix.symm
   rw [ha0] at hm2
-  have hval := MathMeaning.accessorCall (cs := cs) hsc hcd hk hw hrw hlen (accessor_field_sort hna hfix) hso hm2
-  rw [← ha'] at hval
   have hsa : a'.Support (· ∈ q.formation.atoms) := by
     rw [ha']
     refine Ty.norm_support _ (Ty.rawBind_support _ _ _ _ hR ?_)
     rw [← List.map_nil (f := Eff.shiftV 1 0), ← typeEnvAt_up]
     exact SupportTransport.up (typeEnvAt_support_of_imp 0 ts' [] hts' (by simp) (fun _ h => h))
   have hty' : a' = hh.ty 0 := (CheckCompare.rawTyEq_spec hsa (hhs.ty 0)).mp heq
-  rw [hty'] at hval
   simp only [Check.subtype, hr] at hsub
   have ha'' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
-  have hm' := LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha'' (hhs.le 0) hsub hη' (hΦ1 o) _ hval
-  exact MathMeaning.unshift_withSelf_subst hη.1 hm'
+  -- 結果の型 `a'` の意味から、包摂で検査の型 `a` の意味へ移す（値の観測に依らない）
+  have hfin : ∀ v, MathMeaning cons ι (ηΓ.withSelf o) (a'.subst ts []) v → MathMeaning cons ι ηΓ (a.subst ts []) v := by
+    intro v hval
+    rw [hty'] at hval
+    have hm' := LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha'' (hhs.le 0) hsub hη' (hΦ1 o) _ hval
+    exact MathMeaning.unshift_withSelf_subst hη.1 hm'
+  refine ⟨fun so hfix => ?_, fun hu => ?_⟩
+  · have hso : accessorObserved cd k cs = true → so = accessorSort cd k := by
+      intro hob
+      have hs := accessorObserved_sort hob
+      simp only [accessorBase, hk, Option.getD_some, Ty.sort?_shiftV] at hs
+      rw [(Ty.reflectSlot_fixed_iff fa).mpr hs] at hfix
+      simpa [SortSlot.instTypes, SortSlot.mapTVar] using hfix.symm
+    have hval := MathMeaning.accessorCall (cs := cs) hsc hcd hk hw hrw hlen (accessor_field_sort hna hfix) hso hm2
+    rw [← ha'] at hval
+    exact hfin _ hval
+  · have hval := MathMeaning.accessorCall_unobserved (cs := cs) hsc hcd hk hw hrw hlen
+      (accessorObserved_of_unobserved hk hu) hm2
+    rw [← ha'] at hval
+    exact hfin _ hval
+
+/-- 受け手の観測が data の値なら、観測を持たない欄の射影の項の解釈は、受け手の観測の `LogicBuiltin.evalFieldProj` の
+値である（構成子が `c` でなければ値を持たない）。 -/
+theorem fieldProjTerm_interpret_eval {ι : SymbolModel} {η : ObservationEnvModel} {d : DataName} {c c' : ConName}
+    {k : Nat} {s : Term} {fs : List (Option Observation)} (hs : s.interpret ι η = some (.dataValue c' fs)) :
+    (fieldProjTerm d c k s).interpret ι η = LogicBuiltin.evalFieldProj c k [s.interpret ι η] := by
+  simp [fieldProjTerm, fieldProjSig, Term.interpret, symArgs, hs, Observation.alignTo, SortSlot.viewSort,
+    SymbolModel.applyRef, SortSlot.resolve, Observation.sort]
+
+/-- 欄の参照の関数の呼出しの写しの値の意味（写しの側の段）: 受け手の項 `b` の解釈が data の値で、検査の側の二つの場合
+（固定の sort の欄の参照の値と、観測を持たない欄の射影の値。`Check.checkExprAt_callAccessor1_math` の結論の形）が
+述語 `M` を満たせば、写しの欄の値（`reflectFieldValue?`。具体化した欄の型 `res`）の解釈も `M` を満たす。型変数のままの
+欄は写さない。 -/
+theorem reflectFieldValue?_accessor_meaning {ι : SymbolModel} {η : ObservationEnvModel} {M : Option Observation → Prop}
+    {d : DataName} {c : ConName} {k : Nat} {fa : Ty} {ts' : List Ty} {res : ErasedTy} {b : Term} {v : Option Term}
+    (hres : fa.erase.inst (ts'.map Ty.erase) = some res)
+    (hdata : ∃ c' fs, b.interpret ι η = some (.dataValue c' fs))
+    (hfix : ∀ so, fa.reflectSlot.instTypes ts' = .fixed so → M (projectPath [⟨d, c, k, so⟩] (b.interpret ι η)))
+    (hun : fa.reflectSlot.instTypes ts' = .unobserved → M (LogicBuiltin.evalFieldProj c k [b.interpret ι η]))
+    (h : reflectFieldValue? d c k res b = some v) : M (v.bind (Term.interpret ι η)) := by
+  have hs := Benitoite.Release.Refinement.Surface.ErasedTy.reflectSlot_of_inst hres
+  unfold reflectFieldValue? at h
+  revert h
+  cases hsl : res.reflectSlot with
+  | fixed so =>
+    intro h; cases h
+    simp only [Option.bind_some, Term.interpret, interpretPath_eq_projectPath]
+    exact hfix so (by rw [← hs, hsl])
+  | unobserved =>
+    intro h; cases h
+    obtain ⟨c', fs, hb⟩ := hdata
+    simp only [Option.bind_some]
+    rw [fieldProjTerm_interpret_eval hb]
+    exact hun (by rw [← hs, hsl])
+  | tvar _ => intro h; cases h
 
 end Benitoite.Release.Refinement.Surface

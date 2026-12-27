@@ -276,6 +276,29 @@ private def withTypeArgs (ta : List SortSlot) : Benitoite.Exchange.Ty :=
 -- 空の列の署名は欄を持たない形に書き出す。
 #guard !hasTypeArgs (toJson (withTypeArgs []))
 
+/-! ## 結果の位置が観測を持たない組込みの記号の適用は断る
+
+観測を持たない欄の射影（`fieldProj`）と、観測を持たない要素の `listAt` は、当面は交換に出さない（設計書 4.11 節の
+決定。`rejectUnobservedBuiltinResults`）。述語の上の位置と入れ子の位置のどちらでも、七つの読み手が断る。 -/
+
+private def unobservedApplications : List Benitoite.Release.Refinement.Term := [
+  .app (.builtin .listAt) Benitoite.Release.Refinement.listAtUnobservedSig [some (.listValue []), some (.integer 0)],
+  .app (.builtin (.fieldProj "root.Holder" "Holder" 0)) Benitoite.Release.Refinement.fieldProjSig [some (.var 0)]]
+
+private def rejectsUnobserved (r : Except String Unit) : Bool :=
+  match r with
+  | .error e => e == "unsupported exchange application: builtin symbol with unobserved result"
+  | .ok _ => false
+
+#guard readers.all fun (_, read, doc) => unobservedApplications.all fun t =>
+  rejectsUnobserved (read (doc (flatPred t))) && rejectsUnobserved (read (doc (nestedPred t)))
+-- 結果の位置が固定の sort の `listAt`（上の `applications`）は読む。組込みでない記号の結果の位置は調べない。
+#guard readers.all fun (_, read, doc) =>
+  (read (doc (flatPred (.app (.defined "f") { intSig with result := .unobserved } [some (.var 0)])))).isOk
+-- 同じ文書に欄 `typeArgs` もあれば、`typeArgs` の拒否を先に返す。
+#guard readers.all fun (_, read, doc) => unobservedApplications.all fun t =>
+  rejectsTypeArgs (read (addTypeArgs (toJson (SymbolRef.defined "outer")) (Json.arr #[]) (doc (nestedPred t))))
+
 /-! ## 誤りの優先順位 -/
 
 private def errorOf (r : Except String Unit) : String :=

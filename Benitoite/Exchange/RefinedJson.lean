@@ -89,7 +89,11 @@ instance : ToJson LogicBuiltin := ⟨fun
   | .listSlice => Json.str "listSlice"
   | .regexMatch => Json.str "regexMatch"
   | .regexPattern => Json.str "regexPattern"
-  | .dataSize => Json.str "dataSize"⟩
+  | .dataSize => Json.str "dataSize"
+  -- 観測を持たない欄の射影は交換に出さない（設計書 4.11 節）。書き出しは名前を持つ対象にし、読み手は文字列でない
+  -- 組込みの名前として断る（`FromJson`）。
+  | .fieldProj d c k => Json.mkObj [("fieldProj", Json.mkObj
+      [("owner", toJson d), ("constructor", toJson c), ("position", toJson k)])]⟩
 instance : FromJson LogicBuiltin := ⟨fun j => do
   match ← j.getStr? with
   | "intDiv" => pure .intDiv

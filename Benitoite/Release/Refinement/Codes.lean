@@ -343,9 +343,11 @@ instance : NatCode LogicBuiltin where
     | .regexMatch => natPair 4 0
     | .regexPattern => natPair 5 0
     | .dataSize => natPair 6 0
+    | .fieldProj d c k => natPair 7 (natPair (code d) (natPair (code c) k))
   injective := by
     intro a b h
     cases a <;> cases b <;> simp [natPair_eq_iff] at h ⊢
+    all_goals first | exact h | omega
 
 private def symbolRefCode : SymbolRef → Nat
   | .defined f => natPair 0 (code f)

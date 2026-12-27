@@ -616,7 +616,10 @@ mutual
         obtain ⟨x, rfl, hx⟩ := hfo.observed hsort
         rw [Term.interpret_field st, hst]
         simp [Observation.projectField, hk, hx]
-      · simp at ht
+      · simp only [Option.some.injEq] at ht
+        subst ht
+        rw [fieldProjTerm_interpret hst]
+        simp [hk]
       · simp at ht
   /-- 構成子の欄の列の版。 -/
   theorem reflectMatchFields_true_of_copy {B : ReflectBodyEnv} {cons : ConName → Option ConDecl}
@@ -677,7 +680,10 @@ mutual
           obtain ⟨x, rfl, hx⟩ := hfo.observed hsort
           rw [Term.interpret_field st, hst]
           simp [Observation.projectField, hk, hx]
-        · simp at ht
+        · simp only [Option.some.injEq] at ht
+          subst ht
+          rw [fieldProjTerm_interpret hst]
+          simp [hk]
         · simp at ht
   /-- リストの要素のパターンの版。位置 `j` の要素の観測・値・写し・照合・型付けと、要素の項の解釈を前提に置く。 -/
   theorem reflectMatchElems_true_of_copy {B : ReflectBodyEnv} {cons : ConName → Option ConDecl}

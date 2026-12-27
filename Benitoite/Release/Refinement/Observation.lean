@@ -242,10 +242,13 @@ end
 /-- 組込みの論理関数の意味。除数 0 と定義域の外では `none` を返し、呼び手の `alignTo` が
 結果の sort の既定値にする。値の大きさ `dataSize` は部分の観測では値を持たない（`none`）。`Observation.dataSize` は
 情報の順序 `Observation.InfoLE` に単調でない（値の無い欄が値を得ると大きさが増える）ので、部分の観測に入れると
-`Term.observe_sound` が成り立たない。全域のモデルの値は `LogicBuiltin.evalDataSize` で読む。 -/
+`Term.observe_sound` が成り立たない。全域のモデルの値は `LogicBuiltin.evalDataSize` で読む。観測を持たない欄の射影
+`fieldProj` も部分の観測では値を持たない（結果の位置が `unobserved` なので、部分の観測 `observeApp` はもともと値を
+読まない）。全域のモデルの値は `LogicBuiltin.evalFieldProj` で読む。 -/
 def LogicBuiltin.eval (b : LogicBuiltin) (args : List (Option Observation)) : Option Observation :=
   match b, args with
   | .dataSize, _ => none
+  | .fieldProj .., _ => none
   | .intDiv, [some (.integer a), some (.integer k)] =>
       if k = 0 then none else some (.integer (a.tdiv k))
   | .intMod, [some (.integer a), some (.integer k)] =>
@@ -272,29 +275,42 @@ def LogicBuiltin.evalDataSize : List (Option Observation) → Option Observation
   | [some (.listValue xs)] => some (.integer ((Observation.listValue xs).dataSize : Int))
   | _ => none
 
-/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。値の大きさ `dataSize` だけは
-`LogicBuiltin.evalDataSize` で読む。ほかは記号の意味の `apply` に、
+/-- 全域のモデルでの観測を持たない欄の射影 `fieldProj` の値。引数が構成子 `c` の値なら位置 `k` の欄の観測をそのまま
+返し（観測の無い欄は `none`）、ほかの引数では値を持たない。欄の観測を濾さないので、写しの値は欄の型の意味が許す
+観測と同じである（設計書 4.11 節。定数の `none` に替えない）。 -/
+def LogicBuiltin.evalFieldProj (c : ConName) (k : Nat) : List (Option Observation) → Option Observation
+  | [some (.dataValue c' xs)] => if c' = c then (xs[k]?).join else none
+  | _ => none
+
+/-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。値の大きさ `dataSize` は
+`LogicBuiltin.evalDataSize` で、観測を持たない欄の射影 `fieldProj` は `LogicBuiltin.evalFieldProj` で読む。ほかは
+記号の意味の `apply` に、
 署名の型引数を割当の下で読んだ列（`SymbolSig.resolvedTypeArgs`）と引数の観測の列を渡す。`Term.interpret` と
 `interpretPath` の記号の適用は、どちらもこの関数を通す。 -/
 def SymbolModel.applyRef (ι : SymbolModel) :
     SymbolRef → SymbolSig → List (Option Observation) → Option Observation
   | .builtin .dataSize, _, vs => LogicBuiltin.evalDataSize vs
+  | .builtin (.fieldProj _ c k), _, vs => LogicBuiltin.evalFieldProj c k vs
   | .builtin b, _, vs => b.eval vs
   | f, sig, vs => ι.apply f (sig.resolvedTypeArgs ι) vs
 
-/-- 部分の観測の値を持つ組込みの適用は、全域のモデルでも同じ値を持つ（`dataSize` は部分の観測の値を持たない）。 -/
+/-- 部分の観測の値を持つ組込みの適用は、全域のモデルでも同じ値を持つ（`dataSize` と `fieldProj` は部分の観測の値を
+持たない）。 -/
 theorem SymbolModel.applyRef_builtin_of_eval {ι : SymbolModel} {b : LogicBuiltin} {sig : SymbolSig}
     {vs : List (Option Observation)} {o : Observation} (h : b.eval vs = some o) :
     ι.applyRef (.builtin b) sig vs = some o := by
   cases b
   case dataSize => exact absurd h (by simp [LogicBuiltin.eval])
+  case fieldProj => exact absurd h (by simp [LogicBuiltin.eval])
   all_goals exact h
 
-/-- `dataSize` のほかの組込みの適用は、部分の観測の関数 `LogicBuiltin.eval` で読む。 -/
-theorem SymbolModel.applyRef_builtin_of_ne {ι : SymbolModel} {b : LogicBuiltin} (hb : b ≠ .dataSize) (sig : SymbolSig)
+/-- `dataSize` と `fieldProj` のほかの組込みの適用は、部分の観測の関数 `LogicBuiltin.eval` で読む。 -/
+theorem SymbolModel.applyRef_builtin_of_ne {ι : SymbolModel} {b : LogicBuiltin} (hb : b ≠ .dataSize)
+    (hp : ∀ d c k, b ≠ .fieldProj d c k) (sig : SymbolSig)
     (vs : List (Option Observation)) : ι.applyRef (.builtin b) sig vs = b.eval vs := by
   cases b
   case dataSize => exact absurd rfl hb
+  case fieldProj d c k => exact absurd rfl (hp d c k)
   all_goals rfl
 
 theorem LogicBuiltin.eval_dataSize (vs : List (Option Observation)) : LogicBuiltin.eval .dataSize vs = none := rfl
@@ -303,6 +319,7 @@ theorem LogicBuiltin.eval_dataSize (vs : List (Option Observation)) : LogicBuilt
 def LogicBuiltin.evalModel (b : LogicBuiltin) (vs : List (Option Observation)) : Option Observation :=
   match b with
   | .dataSize => LogicBuiltin.evalDataSize vs
+  | .fieldProj _ c k => LogicBuiltin.evalFieldProj c k vs
   | b => b.eval vs
 
 /-- 組込みの適用は、記号の意味と署名に依らず `LogicBuiltin.evalModel` で読む。 -/

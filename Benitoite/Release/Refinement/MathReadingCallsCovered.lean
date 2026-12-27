@@ -841,7 +841,10 @@ theorem reflectFieldValue?_callsAll {d : DataName} {c : ConName} {k : Nat} {a : 
   revert h
   cases a.reflectSlot with
   | fixed so => intro h t ht; cases h; cases ht; exact hs
-  | unobserved => intro h t ht; cases h; cases ht
+  | unobserved =>
+    intro h t ht; cases h; cases ht
+    simp only [fieldProjTerm, Term.CallsAll, Term.SlotsCallsAll]
+    exact ⟨⟨hs, trivial⟩, trivial⟩
   | tvar _ => intro h; cases h
 
 /-- 欄の参照の関数の呼出しは、受け手の呼出しの条件を保つ。 -/
@@ -1244,7 +1247,10 @@ theorem reflectElemValue?_callsAll {e : Ty} {s k : Term} {rd : Option (DataName 
     intro h t ht; cases h; cases ht
     simp only [listAtTerm, Term.CallsAll, Term.SlotsCallsAll]
     exact ⟨⟨hs, hk, trivial⟩, trivial⟩
-  | unobserved => intro h t ht; cases h; cases ht
+  | unobserved =>
+    intro h t ht; cases h; cases ht
+    simp only [listAtUnobservedTerm, Term.CallsAll, Term.SlotsCallsAll]
+    exact ⟨⟨hs, hk, trivial⟩, trivial⟩
   | tvar _ => intro h; cases h
 
 mutual

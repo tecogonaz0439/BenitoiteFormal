@@ -699,8 +699,8 @@ private def mixedParts : List InterpPart := [.text "x", .stringExpr, .converted 
 
 /-! ## 観測の無い型の値
 
-data `Holder` の構成子 `Hold(g: (function(x: Integer) -> Integer), n: Integer)` の欄 `g` は観測を持たない。観測の無い値は
-`none` の値として局所の番号を持ち、構成子の欄・record の更新で書かない欄に `none` を置く（位置と長さを保つ）。 -/
+data `Holder` の構成子 `Hold(g: (function(x: Integer) -> Integer), n: Integer)` の欄 `g` は観測を持たない。観測を持たない欄の
+値（パターンの欄・record の更新で書かない欄）は欄の射影 `fieldProj` の項で、構成子の欄の列は位置と長さを保つ。 -/
 
 private def fnTy : Ty := .fn ["x"] [int] int noEff
 private def holderTy : Ty := .data "Holder" []
@@ -713,13 +713,13 @@ private def holdArm (body : Block) : Arms := .cons [⟨.con none "Hold" [.var, .
 private def copyDef : Def := decl "h" holderTy holderTy (ret holderTy (.matchE holderTy (.local 0)
   (holdArm (.last (.conCall "Hold" [] (.cons (.local 1) (one (.local 0))))))))
 #guard match bodyOut (holdProg [("copy", copyDef)]) "copy" (matchGuide holderTy) with
-  | some { cases := [(.constructorIs (.var 0) "Hold", .dataValue "Hold" [none, some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))],
+  | some { cases := [(.constructorIs (.var 0) "Hold", .dataValue "Hold" [some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 0)]), some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))],
       _)], obligations := [] } => true
   | _ => false
-/-- `reset(h: Holder) -> Holder` の `return { h with n = 0 }`。書かない欄 `g` は `none` の値で、位置を保つ。 -/
+/-- `reset(h: Holder) -> Holder` の `return { h with n = 0 }`。書かない欄 `g` は元の値の欄の射影の項で、位置を保つ。 -/
 private def resetH : Def := decl "h" holderTy holderTy (ret holderTy (.recordUpdate "Hold" [] 2 [1] (.local 0) (one (lit 0))))
 #guard match bodyOut (holdProg [("reset", resetH)]) "reset" with
-  | some { cases := [(.truth, .dataValue "Hold" [none, some (.integer 0)], _)], obligations := [] } => true
+  | some { cases := [(.truth, .dataValue "Hold" [some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 0)]), some (.integer 0)], _)], obligations := [] } => true
   | _ => false
 #guard match bodyOut (holdProg [("reset", resetH)]) "reset" with
   | some { cases := [(_, .dataValue "Hold" [some (.integer 0)], _)], .. } => false
@@ -727,11 +727,11 @@ private def resetH : Def := decl "h" holderTy holderTy (ret holderTy (.recordUpd
 -- 書いた値の位置の検査は、観測の無い値を含む全体の列で行う（位置の数と値の数が違えば断る）。
 #guard (bodyOut (holdProg [("reset", { resetH with body := ret holderTy (.recordUpdate "Hold" [] 2 [1] (.local 0)
   (.cons (lit 0) (one (lit 1)))) })]) "reset").isNone
--- 観測の無い欄に `none` の値を渡す更新 `{ h with g = k }`（`k` は腕で束縛した観測の無い値）。
+-- 観測の無い欄に観測の無い値を渡す更新 `{ h with g = k }`（`k` は腕で束縛した観測の無い値で、欄の射影の項）。
 private def swapG : Def := decl "h" holderTy holderTy (ret holderTy (.matchE holderTy (.local 0)
   (holdArm (.last (.recordUpdate "Hold" [] 2 [0] (.local 2) (one (.local 1)))))))
 #guard match bodyOut (holdProg [("swap", swapG)]) "swap" (matchGuide holderTy) with
-  | some { cases := [(_, .dataValue "Hold" [none, some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))], _)], .. } => true
+  | some { cases := [(_, .dataValue "Hold" [some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 0)]), some (.field ⟨"Holder", "Hold", 1, .integer⟩ (.var 0))], _)], .. } => true
   | _ => false
 /-- `cnt(h: Holder, n: Integer) -> Integer` の
 `return match h with case Hold(g, m) => bind k = if cnt(h: h, n: n - 1) <= 0 then g else g; m end match`。束縛する式 `k` は
@@ -763,21 +763,21 @@ private def brDef : Def :=
                              path := [.constructorIs (.var 1) "Hold", .not (.le (.var 0) (.integer 0))], typeArgs := [] }] } => true
   | _ => false
 /-- `setN(h: Holder, n: Integer) -> Holder` の `return match h with case Hold(g, m) => { h with n = n, g = g } end match`
-（書いた順は観測のある欄 `n`、観測の無い欄 `g`。`positions = [1, 0]`）。結果は宣言の順の `[none, some n]`。 -/
+（書いた順は観測のある欄 `n`、観測の無い欄 `g`。`positions = [1, 0]`）。結果は宣言の順の `[g の欄の射影, some n]`。 -/
 private def setNDef : Def :=
   { tparams := [], neffs := 0, names := ["h", "n"], params := [holderTy, int], ret := holderTy, eff := noEff,
     reflect := some {},
     body := ret holderTy (.matchE holderTy (.local 1) (holdArm
       (.last (.recordUpdate "Hold" [] 2 [1, 0] (.local 4) (.cons (.local 3) (one (.local 1))))))) }
 #guard match bodyOut (holdProg [("setN", setNDef)]) "setN" (matchGuide holderTy) with
-  | some { cases := [(.constructorIs (.var 1) "Hold", .dataValue "Hold" [none, some (.var 0)], _)], obligations := [] } => true
+  | some { cases := [(.constructorIs (.var 1) "Hold", .dataValue "Hold" [some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 1)]), some (.var 0)], _)], obligations := [] } => true
   | _ => false
 /-- `pair(h: Holder) -> List[(function(x: Integer) -> Integer)]` の
-`return match h with case Hold(g, m) => [g, g] end match`。関数の型の要素は `none` で、長さは二のまま。 -/
+`return match h with case Hold(g, m) => [g, g] end match`。関数の型の要素は欄の射影の項で、長さは二のまま。 -/
 private def pairDef : Def := decl "h" holderTy (.list fnTy) (ret (.list fnTy) (.matchE (.list fnTy) (.local 0)
   (holdArm (.last (.list fnTy (.cons (.local 1) (one (.local 1))))))))
 #guard match bodyOut (holdProg [("pair", pairDef)]) "pair" (matchGuide holderTy) with
-  | some { cases := [(_, .listValue [none, none], _)], obligations := [] } => true
+  | some { cases := [(_, .listValue [some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 0)]), some (.app (.builtin (.fieldProj "Holder" "Hold" 0)) _ [some (.var 0)])], _)], obligations := [] } => true
   | _ => false
 /-- `two(xs: List[(function(x: Integer) -> Integer)], n: Integer) -> Integer` の
 `return match xs with case [a, b] => n case _ => 0 end match`。腕の中で `b` が 0、`a` が 1、照合する値が 2、`n` が 3、`xs` が 4。
@@ -799,17 +799,53 @@ private def getG : Def := decl "h" holderTy fnTy (ret fnTy (.matchE fnTy (.local
 private def idA : Def := { decl "x" (.tvar 0) (.tvar 0) (ret (.tvar 0) (.local 0)) with tparams := [TypeCtx.valueParam] }
 /-- `useId(h: Holder) -> (function(x: Integer) -> Integer)` の
 `return match h with case Hold(g, n) => id[(function(x: Integer) -> Integer)](x: g) end match`。多相の `@reflect` の関数を
-関数の型に具体化した呼出しは、観測を持たない型でも記号の適用の項を保持する（引数の `g` は `none`）。 -/
+関数の型に具体化した呼出しは、観測を持たない型でも記号の適用の項を保持する（引数の `g` は観測を持たない欄の射影 `fieldProj` の項）。 -/
 private def useId : Def := decl "h" holderTy fnTy (ret fnTy (.matchE fnTy (.local 0)
   (holdArm (.last (.call (.funName "id" [fnTy] []) [some "x"] [0] (one (.local 1)))))))
 private def useIdProg : Program := holdProg [("useId", useId), ("id", idA)]
 -- 本体の場合の写しは項を持つ（項の有無だけでは断れない）が、`reflectBodyOut?` は結果の型で断る。
 #guard match (useId.body.reflectCases? (useIdProg.reflectBodyEnv formation univ "useId") (useIdProg.reflectTermEnv useId) []
     (matchGuide holderTy)).bind ReflectSlotOut.observed? with
-  | some { cases := [(_, .app (.defined "id") _ [none], _)], .. } => true
+  | some { cases := [(_, .app (.defined "id") _ [some (.app (.builtin (.fieldProj _ _ 0)) _ [some _])], _)], .. } => true
   | _ => false
 #guard (bodyOut useIdProg "useId" (matchGuide holderTy)).isNone
 #guard !useId.toFunDecl.reflectSignatureOk univ
+
+/-! ### 観測を持たない欄の写しは欄の観測を運ぶ
+
+前の版の写しは、観測を持たない欄（`Lazy` の欄・関数の型の欄など）の値を定数の `none` にした。欄の型の篩が自己の観測を
+記号の型変数の位置で読む（`Box(x: Lazy[Integer]{v | g(v) = 0})` のような形）と、欄の観測 `some ob` では真でも、
+写しの値 `none` では偽になりうる。今の写しは欄の射影 `fieldProj` の項で、その解釈は欄の観測そのものなので、この形は
+起きない（設計書 4.11 節の決定）。 -/
+
+-- 写しの欄の値は、欄の型が観測を持たなければ欄の射影の項である（定数の `none` でない）。
+example : reflectFieldValue? "Box" "Box" 0 (Ty.lazy int).erase (.var 0) =
+    some (some (fieldProjTerm "Box" "Box" 0 (.var 0))) := by
+  have h : (Ty.lazy int).erase.reflectSlot = .unobserved := by rw [ErasedTy.reflectSlot_erase]; rfl
+  simp only [reflectFieldValue?, h]
+example : reflectFieldValue? "Holder" "Hold" 0 fnTy.erase (.var 0) =
+    some (some (fieldProjTerm "Holder" "Hold" 0 (.var 0))) := by
+  have h : fnTy.erase.reflectSlot = .unobserved := by rw [ErasedTy.reflectSlot_erase]; rfl
+  simp only [reflectFieldValue?, h]
+-- 欄の射影の項の解釈は、記号の模型と環境に依らず、受け手の構成子の値の欄の観測そのものである。
+example (ι : SymbolModel) (η : ObservationEnvModel) (ob : Observation)
+    (hη : η 0 = some (.dataValue "Box" [some ob])) :
+    (fieldProjTerm "Box" "Box" 0 (.var 0)).interpret ι η = some ob := by
+  rw [fieldProjTerm_interpret (fs := [some ob]) (by simp [Term.interpret, hη])]
+  simp
+-- 観測の無い欄は `none` のままで、別の構成子の値では値を持たない。
+example (ι : SymbolModel) (η : ObservationEnvModel) (hη : η 0 = some (.dataValue "Box" [none])) :
+    (fieldProjTerm "Box" "Box" 0 (.var 0)).interpret ι η = none := by
+  rw [fieldProjTerm_interpret (fs := [none]) (by simp [Term.interpret, hη])]
+  simp
+example (ι : SymbolModel) (η : ObservationEnvModel) (ob : Observation)
+    (hη : η 0 = some (.dataValue "Other" [some ob])) :
+    (fieldProjTerm "Box" "Box" 0 (.var 0)).interpret ι η = none :=
+  fieldProjTerm_interpret_of_ne (fun fs h => by simp [Term.interpret, hη] at h)
+-- 観測を持たない要素の写しも、結果の位置が `unobserved` の `listAt` の項である。
+example : reflectElemValue? fnTy (.var 0) (.integer 0) none = some (some (listAtUnobservedTerm (.var 0) (.integer 0))) := by
+  have h : fnTy.erase.reflectSlot = .unobserved := by rw [ErasedTy.reflectSlot_erase]; rfl
+  simp only [reflectElemValue?, h]
 
 /-! ## `decreases` と本体で共有する写し -/
 

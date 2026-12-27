@@ -739,6 +739,7 @@ private theorem LogicBuiltin.eval_patternLE {b : LogicBuiltin}
   | listSlice => exact eval_listSlice_patternLE h he
   | regexMatch => exact eval_regexMatch_patternLE h he
   | regexPattern => exact eval_regexPattern_patternLE h he
+  | fieldProj => simp [LogicBuiltin.eval] at he
   | dataSize => simp [LogicBuiltin.eval] at he
   | intDiv =>
     cases h with

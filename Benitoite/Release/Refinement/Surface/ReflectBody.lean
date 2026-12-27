@@ -175,17 +175,17 @@ def ReflectBodyEnv.conFields? (B : ReflectBodyEnv) (c : ConName) (a : Ty) : Opti
       else none
   | _ => none
 
-/-- 構成子の欄の値（`reflectFieldValue?` を具体化した欄の型で読む）。欄の型が観測を持たなければ `none` の値、型変数の
+/-- 構成子の欄の値（`reflectFieldValue?` を具体化した欄の型で読む）。欄の型が観測を持たなければ欄の射影の項、型変数の
 ままなら写さない。照合する値が項を持たなければ写さない。 -/
 def reflectFieldTerm? (d : DataName) (c : ConName) (k : Nat) (fty : Ty) (s : Option Term) : Option (Option Term) :=
   s.bind fun s => reflectFieldValue? d c k fty.erase s
 
-/-- 要素の値（要素の型の sort の位置で分ける）。固定の sort は `listAt` の項、観測が無ければ `none` の値、型変数の
-ままなら写さない。 -/
+/-- 要素の値（要素の型の sort の位置で分ける）。固定の sort は `listAt` の項、観測が無ければ結果の位置が `unobserved` の
+`listAt` の項、型変数のままなら写さない。 -/
 def reflectElemValue? (e : Ty) (s : Term) (k : Term) (rd : Option (DataName × ErasedTyList)) : Option (Option Term) :=
   match e.erase.reflectSlot with
   | .fixed so => some (some (listAtTerm so s k rd))
-  | .unobserved => some none
+  | .unobserved => some (some (listAtUnobservedTerm s k))
   | .tvar _ => none
 
 mutual

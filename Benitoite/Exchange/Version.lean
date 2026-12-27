@@ -70,14 +70,35 @@ partial def rejectFields (keys : List String) : Json → Except String Unit
       rejectFields keys v
   | _ => pure ()
 
+/-- 結果の位置が観測を持たない（`"result": "unobserved"`）組込みの記号の適用を交換しないことを確かめる。観測を持たない
+欄の射影 `fieldProj` と、観測を持たない要素の `listAt` は、篩型の写しの中（Lean の中）だけで使い、当面は交換に出さない
+（設計書 4.11 節の決定）。生の JSON の欄 `app` の値で、記号（`symbol`）が組込み（`builtin`）で署名（`sig`）の結果が
+`"unobserved"` のものを、使われない子の中まで探して断る。 -/
+partial def rejectUnobservedBuiltinResults : Json → Except String Unit
+  | .arr xs => xs.toList.forM rejectUnobservedBuiltinResults
+  | .obj xs => xs.toArray.toList.forM fun (k, v) => do
+      if k == "app" then
+        match v.getObjVal? "symbol", v.getObjVal? "sig" with
+        | .ok g, .ok s =>
+          let unobserved := match s.getObjVal? "result" with
+            | .ok (.str "unobserved") => true
+            | _ => false
+          if (g.getObjVal? "builtin").toBool && unobserved then
+            throw "unsupported exchange application: builtin symbol with unobserved result"
+        | _, _ => pure ()
+      rejectUnobservedBuiltinResults v
+  | _ => pure ()
+
 /-- 記号の署名の型引数の列（欄 `typeArgs`）を交換しないことを確かめる。空でない型引数の列を持つ署名は Lean の中（定義の
 表と項）だけで使い、外から受ける版付きの交換文書では、空の列 `"typeArgs": []` を書いた署名も断る。欄の無い署名は今までどおり
 読む（型引数の列は空になる）。汎用の JSON の読み書き（`RefinedJson.lean`）は欄を読み書きするので、復号の前の生の JSON を
 調べる。呼ぶ所は外から受ける五つの読み手（`validateBody`、`V19.readCorpus`、`Builtins.lean` の `V19.readBuiltinRows`、
 `Interval/Exchange.lean` の `decodeCorpus`、`ProofAnswerData.lean` の証明書の応答の `decode`）である。交換の版が型引数を
-受け取るようにするときは、この検査とその五つを見直す。 -/
-def rejectUnexchangedTypeArgs (j : Json) : Except String Unit :=
+受け取るようにするときは、この検査とその五つを見直す。同じ五つの読み手で、結果の位置が観測を持たない組込みの記号の
+適用も断る（`rejectUnobservedBuiltinResults`。欄 `typeArgs` の拒否を先に返す）。 -/
+def rejectUnexchangedTypeArgs (j : Json) : Except String Unit := do
   rejectFields ["typeArgs"] j
+  rejectUnobservedBuiltinResults j
 
 /-- 必須欄が揃い、指定した欄のほかを持たないことを確かめる。 -/
 def exactFields (keys : List String) (j : Json) : Except String Unit := do

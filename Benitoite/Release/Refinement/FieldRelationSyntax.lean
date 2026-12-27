@@ -8,6 +8,48 @@ def listAtTerm (s : «Sort») (list index : Term)
     (resultData : Option (DataName × ErasedTyList) := none) : Term :=
   .app (.builtin .listAt) (listAtSig s resultData) [some list, some index]
 
+/-- 観測を持たない要素を取り出す記号の適用（結果の位置は `unobserved`。設計書 4.11 節）。 -/
+def listAtUnobservedTerm (list index : Term) : Term :=
+  .app (.builtin .listAt) listAtUnobservedSig [some list, some index]
+
+/-- 観測を持たない欄の射影の適用（結果の位置は `unobserved`。設計書 4.11 節）。 -/
+def fieldProjTerm (d : DataName) (c : ConName) (k : Nat) (s : Term) : Term :=
+  .app (.builtin (.fieldProj d c k)) fieldProjSig [some s]
+
+/-- 観測を持たない欄の射影の項の解釈は、受け手の構成子の値の欄の観測そのものである。写しが定数の `none` を置いた形
+（九十八回目の反例の形）と違い、欄の観測を濾さずに運ぶ。 -/
+theorem fieldProjTerm_interpret {ι : SymbolModel} {η : ObservationEnvModel} {d : DataName} {c : ConName} {k : Nat}
+    {s : Term} {fs : List (Option Observation)} (hs : s.interpret ι η = some (.dataValue c fs)) :
+    (fieldProjTerm d c k s).interpret ι η = (fs[k]?).join := by
+  simp [fieldProjTerm, fieldProjSig, Term.interpret, symArgs, hs, Observation.alignTo, SortSlot.viewSort,
+    SymbolModel.applyRef, LogicBuiltin.evalFieldProj, SortSlot.resolve, Observation.sort]
+
+/-- 受け手の観測が構成子 `c` の値でなければ（別の構成子の値か、data の値でないか、値が無いとき）、観測を持たない欄の
+射影の項は値を持たない。 -/
+theorem fieldProjTerm_interpret_of_ne {ι : SymbolModel} {η : ObservationEnvModel} {d : DataName} {c : ConName}
+    {k : Nat} {s : Term} (hs : ∀ fs, s.interpret ι η ≠ some (.dataValue c fs)) :
+    (fieldProjTerm d c k s).interpret ι η = none := by
+  simp only [fieldProjTerm, fieldProjSig, Term.interpret, symArgs, SortSlot.resolve, Observation.alignTo,
+    List.head?_cons, Option.bind_some, SortSlot.viewSort, List.tail_cons, SymbolModel.applyRef]
+  cases h : s.interpret ι η with
+  | none => simp [Observation.alignTo, LogicBuiltin.evalFieldProj, Observation.default]
+  | some o =>
+    by_cases ho : o.sort = .data
+    · cases o <;> simp [Observation.sort] at ho
+      rename_i c' fs
+      have hc : c' ≠ c := fun hc => hs fs (by rw [h, hc])
+      simp [Observation.alignTo, Observation.sort, LogicBuiltin.evalFieldProj, hc]
+    · simp [Observation.alignTo, ho, LogicBuiltin.evalFieldProj, Observation.default]
+
+/-- 観測を持たない要素の `listAt` の項の解釈は、範囲の内ではリストの要素の観測である（整形式でない範囲の対象は値を
+持たない）。 -/
+theorem listAtUnobservedTerm_interpret {ι : SymbolModel} {η : ObservationEnvModel} {s k : Term}
+    {xs : List (Option Observation)} {i : Int} (hs : s.interpret ι η = some (.listValue xs))
+    (hk : k.interpret ι η = some (.integer i)) (hi : 0 ≤ i ∧ i < (xs.length : Int)) :
+    (listAtUnobservedTerm s k).interpret ι η = Observation.filterTarget (xs[i.toNat]?).join := by
+  simp [listAtUnobservedTerm, listAtUnobservedSig, Term.interpret, symArgs, hs, hk, Observation.alignTo,
+    SortSlot.viewSort, SymbolModel.applyRef, LogicBuiltin.eval, SortSlot.resolve, Observation.sort, hi]
+
 /-- リストの部分を取り出す記号の適用。 -/
 def listSliceTerm (list start stop : Term) : Term :=
   .app (.builtin .listSlice) listSliceSig [some list, some start, some stop]

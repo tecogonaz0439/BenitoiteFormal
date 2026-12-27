@@ -287,7 +287,7 @@ theorem reflectFieldTerm?_safe {S : List SortSlot} {d : DataName} {c : ConName} 
   reflectFieldValue?_safe hs hd h
 
 /-- 要素の値は、リストの項と添字の項が条件を満たすなら安全である。固定の sort の要素は `listAt` の項、観測が無い要素は
-項を持たない値である。 -/
+結果の位置が `unobserved` の `listAt` の項である。 -/
 theorem reflectElemValue?_safe {S : List SortSlot} {e : Ty} {s k : Term} {rd : Option (DataName × ErasedTyList)}
     {v : Option Term} (hs : s.TypeArgsSafe S) (hk : k.TypeArgsSafe S) (h : reflectElemValue? e s k rd = some v) :
     ReflectValue.Safe S (v, e.erase) := by
@@ -299,7 +299,11 @@ theorem reflectElemValue?_safe {S : List SortSlot} {e : Ty} {s k : Term} {rd : O
     refine ⟨⟨Term.tvarArgsIn_fixed [.list, .integer] _, hs, hk, True.intro⟩, ?_⟩
     show Term.SlotIn S _ e.erase.reflectSlot
     rw [ha]; rfl
-  | unobserved => intro h; cases h; exact ha
+  | unobserved =>
+    intro h; cases h
+    refine ⟨⟨Term.tvarArgsIn_fixed [.list, .integer] _, hs, hk, True.intro⟩, ?_⟩
+    show Term.SlotIn S _ e.erase.reflectSlot
+    rw [ha]; trivial
   | tvar _ => intro h; cases h
 
 /-- 型変数のままの要素の値は作らない。 -/
@@ -307,9 +311,9 @@ theorem reflectElemValue?_tvar {e : Ty} {s k : Term} {rd : Option (DataName × E
     (ha : e.erase.reflectSlot = .tvar i) : reflectElemValue? e s k rd = none := by
   unfold reflectElemValue?; rw [ha]
 
-/-- 観測の無い要素の値は、項を持たない値である。 -/
+/-- 観測の無い要素の値は、結果の位置が `unobserved` の `listAt` の項である。 -/
 theorem reflectElemValue?_unobserved {e : Ty} {s k : Term} {rd : Option (DataName × ErasedTyList)}
-    (ha : e.erase.reflectSlot = .unobserved) : reflectElemValue? e s k rd = some none := by
+    (ha : e.erase.reflectSlot = .unobserved) : reflectElemValue? e s k rd = some (some (listAtUnobservedTerm s k)) := by
   unfold reflectElemValue?; rw [ha]
 
 /-- リストの長さの項は、リストの項が条件を満たすなら条件を満たす。 -/
