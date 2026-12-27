@@ -4088,6 +4088,26 @@ theorem prepareCanonical_widenings {input b s operators p}
   rw [← hret]
   rfl
 
+open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、幅を広げる変換の名前の型付けの宣言は、形の判定（`reflectWidenDeclOk`）を通る。宣言のコアの
+仮引数の型と結果の型は標準の本体の仮引数の型と結果の型である（`prepareCanonical_widenings` と同じ道筋）。 -/
+theorem prepareCanonical_widenDecls {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectWidenDeclsAgree p.input.D := by
+  have hr := prepareCanonical_realizes h
+  dsimp only at hr
+  obtain ⟨-, realizes, includes⟩ := hr
+  intro f hf d hd
+  simp only [reflectWideningNames, List.mem_cons, List.not_mem_nil, or_false] at hf
+  subst hf
+  obtain ⟨d', hd', -, -, -, hparams, hret, -⟩ := realizes.funs _ d hd
+  have hstd := includes.extends_.defs _ _ (StandardModel.body_lookup p.materials.program.externals .b068)
+  have hkey : StandardModel.Body.b068.key = StandardAliasBodies.API.UnsignedInteger8_toInteger.name := rfl
+  rw [hkey, hd'] at hstd
+  cases hstd
+  unfold reflectWidenDeclOk
+  rw [← hparams, ← hret]
+  rfl
+
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備が成功すれば、準備した検査器の表は、どの核プログラムについても値の改名・置換の四条件
 （`Builtins.ValueAssumptions`）を満たす。型の制約とカタログから形成した仮定側の許容は骨格を読む。合成側の許容の

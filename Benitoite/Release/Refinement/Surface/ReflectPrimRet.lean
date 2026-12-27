@@ -175,4 +175,41 @@ theorem ReflectPrimRetInputsAgree.prepare {q : Check.Input} {p : Program} (h : R
         PredicateRowCollection.collectAvoid_prefix m)
   · exact h
 
+/-! ## 幅を広げる変換の宣言
+
+本体の写しは、幅を広げる変換の名前（`reflectWideningNames`）の関数の呼出しを、引数の項そのものに写す。型付けは同じ呼出しの
+結果の型を宣言の表（`D.funs`）の宣言から読む。写しの値が検査の型の意味を満たすには、宣言のコアの仮引数の型が整数の sort
+を一つ持ち、結果の型が整数の sort の基本型か、等式 `.eq (.var 0) (.var 1)` の篩を付けたその型でなければならない
+（`reflectWidenDeclOk`）。 -/
+
+/-- 幅を広げる変換の宣言の形の判定: コアの仮引数の型の sort の列は整数一つで、結果の型は整数の sort の篩の無い基本型か、
+等式 `.eq (.var 0) (.var 1)` の篩を付けた整数の sort の基本型。 -/
+def reflectWidenDeclOk (d : FunDecl) : Bool :=
+  decide (d.coreParams.map Ty.sort? = [some .integer]) && match d.ret with
+  | .base t => decide ((Ty.base t).sort? = some .integer)
+  | .refined (.base t) p => decide ((Ty.base t).sort? = some .integer) && predEq p (.eq (.var 0) (.var 1))
+  | _ => false
+
+/-- 宣言の表の、幅を広げる変換の名前の宣言が形の判定を通ること。 -/
+def ReflectWidenDeclsAgree (D : Declarations) : Prop :=
+  ∀ f ∈ reflectWideningNames, ∀ d, D.funs f = some d → reflectWidenDeclOk d = true
+
+/-- 形の判定を通る幅を広げる変換の宣言の、コアの仮引数の型と結果の型の形。 -/
+theorem reflectWidenDeclOk_spec {d : FunDecl} (h : reflectWidenDeclOk d = true) :
+    ∃ p0, d.coreParams = [p0] ∧ p0.sort? = some .integer ∧ ∃ t, (Ty.base t).sort? = some .integer ∧
+      (d.ret = .base t ∨ d.ret = .refined (.base t) (.eq (.var 0) (.var 1))) := by
+  unfold reflectWidenDeclOk at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hp, h⟩ := h
+  rcases hc : d.coreParams with _ | ⟨p0, _ | ⟨_, _⟩⟩ <;> rw [hc] at hp <;> simp at hp
+  refine ⟨p0, rfl, hp, ?_⟩
+  split at h
+  · rename_i t hr
+    exact ⟨t, of_decide_eq_true h, .inl hr⟩
+  · rename_i t p hr
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨hs, hpq⟩ := h
+    exact ⟨t, of_decide_eq_true hs, .inr (by rw [hr, (predEq_spec p _).mp hpq])⟩
+  · cases h
+
 end Benitoite.Release.Refinement.Surface
