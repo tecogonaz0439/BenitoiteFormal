@@ -541,4 +541,122 @@ mutual
     | _, _ :: _, _ :: _, [], h => by simp [CheckArguments.fields] at h
 end
 
+/-! ## 依存列に当てた値の解釈
+
+値と式が混ざる直接の呼出し（`E_CallDirect`）は、評価した引数を依存列に束縛し、値の引数を束縛した数だけずらして当てる
+（`argValues`）。値の名前を付け替えた項を付け替えの先の環境で解釈した値は、元の項の解釈である
+（`Expr.fieldValue_rename_interpret`）。これから、写しの値の項の解釈は、ずらした値の項を評価した引数の観測を前に置いた環境
+（`ObservationEnvModel.bindArgs`）で解釈した値である（`Expr.reflectValue?_argValue_bindArgs_interpret`）。 -/
+
+/-- 宣言の順に並べた値の列の要素は、書いた値か既定の値である。 -/
+theorem mem_recordFields_values {n : Nat} {ps : List Nat} {vs : List Val} {fb w : Val}
+    (hw : w ∈ recordFields n ps vs fb) : w ∈ vs ∨ w = fb := by
+  simp only [recordFields, List.mem_map, List.mem_range] at hw
+  obtain ⟨i, _, rfl⟩ := hw
+  cases hfa : fieldAt i ps vs with
+  | none => simp
+  | some v => exact .inl (by simpa using fieldAt_mem hfa)
+
+/-- 名前を付け替えた値の列の欄の解釈は、要素ごとの付け替えの解釈の一致から一致する。 -/
+theorem toTermSlots_renameList_interpret {ι : SymbolModel} {ηA ηΓ : ObservationEnvModel} {ξ : Nat → Nat} :
+    (L : List Val) → (∀ w ∈ L, (w.rename ξ).toTerm?.bind (Term.interpret ι ηA) = w.toTerm?.bind (Term.interpret ι ηΓ)) →
+      interpretSlots ι ηA (Val.toTermSlots (Val.renameList ξ L)) = interpretSlots ι ηΓ (Val.toTermSlots L)
+  | [], _ => rfl
+  | w :: L, h => by
+    simp only [Val.renameList, Val.toTermSlots, interpretSlots_cons]
+    rw [h w List.mem_cons_self, toTermSlots_renameList_interpret L (fun w hw => h w (List.mem_cons_of_mem _ hw))]
+
+mutual
+  /-- 欄の位置の値の変数の名前を `ξ` で付け替えた値の項を、付け替えの先の環境 `ηA`（`ηA (ξ i) = ηΓ i`）で解釈した値は、
+  元の値の項を `ηΓ` で解釈した値である。依存列の深さ `k` で値の引数を `· + k` だけずらして当てる形（`argValues`）に使う。 -/
+  theorem Expr.fieldValue_rename_interpret {ι : SymbolModel} {ηA ηΓ : ObservationEnvModel} {ξ : Nat → Nat}
+      (hξ : ∀ i, ηA (ξ i) = ηΓ i) :
+      (e : Expr) → {v : Val} → e.fieldValueOf? = some v →
+        (v.rename ξ).toTerm?.bind (Term.interpret ι ηA) = v.toTerm?.bind (Term.interpret ι ηΓ)
+    | e, v, hv => by
+      cases e
+      case paren e =>
+        simp only [Expr.fieldValueOf?] at hv
+        exact Expr.fieldValue_rename_interpret hξ e hv
+      case «local» i =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        simp [Val.rename, Val.toTerm?, Term.interpret, hξ]
+      case literal l =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        cases l <;> simp [Literal.toConst, Val.rename, Val.toTerm?, Term.interpret]
+      case nullCon c ts =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        simp [Val.rename, Val.toTerm?, Val.renameList, Val.toTermSlots, Term.interpret, interpretSlots]
+      case conCall c ts args =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        simp only [Val.rename, Val.toTerm?, Option.bind_some, Term.interpret]
+        rw [toTermSlots_renameList_interpret vs (Exprs.fieldValues_rename_interpret hξ args hvs)]
+      case record c ts positions args =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        simp only [Val.rename, Val.toTerm?, Option.bind_some, Term.interpret]
+        rw [toTermSlots_renameList_interpret _ (fun w hw => by
+          rcases mem_recordFields_values hw with hw | rfl
+          · exact Exprs.fieldValues_rename_interpret hξ args hvs w hw
+          · simp [Val.rename, Val.toTerm?, Term.interpret])]
+      case list a es =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        simp only [Val.rename, Val.toTerm?, Option.bind_some, Term.interpret]
+        rw [toTermSlots_renameList_interpret vs (Exprs.elementValues_rename_interpret hξ es hvs)]
+      all_goals first
+        | (simp [Expr.fieldValueOf?] at hv; done)
+        | (simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+           subst hv
+           simp [Val.rename, Val.toTerm?, Term.interpret])
+  theorem Exprs.fieldValues_rename_interpret {ι : SymbolModel} {ηA ηΓ : ObservationEnvModel} {ξ : Nat → Nat}
+      (hξ : ∀ i, ηA (ξ i) = ηΓ i) :
+      (es : Exprs) → {vs : List Val} → es.fieldValues? = some vs →
+        ∀ w ∈ vs, (w.rename ξ).toTerm?.bind (Term.interpret ι ηA) = w.toTerm?.bind (Term.interpret ι ηΓ)
+    | .nil, vs, hv => by
+      simp only [Exprs.fieldValues?, Option.some.injEq] at hv
+      subst hv
+      simp
+    | .cons e es, vs, hv => by
+      cases hv1 : e.fieldValueOf? <;> cases hws : es.fieldValues? <;> simp [Exprs.fieldValues?, hv1, hws] at hv
+      rename_i v ws
+      subst hv
+      intro w hw
+      rcases List.mem_cons.mp hw with rfl | hw
+      · exact Expr.fieldValue_rename_interpret hξ e hv1
+      · exact Exprs.fieldValues_rename_interpret hξ es hws w hw
+  theorem Exprs.elementValues_rename_interpret {ι : SymbolModel} {ηA ηΓ : ObservationEnvModel} {ξ : Nat → Nat}
+      (hξ : ∀ i, ηA (ξ i) = ηΓ i) :
+      (es : Exprs) → {vs : List Val} → es.elementValues? = some vs →
+        ∀ w ∈ vs, (w.rename ξ).toTerm?.bind (Term.interpret ι ηA) = w.toTerm?.bind (Term.interpret ι ηΓ)
+    | .nil, vs, hv => by
+      simp only [Exprs.elementValues?, Option.some.injEq] at hv
+      subst hv
+      simp
+    | .cons e es, vs, hv => by
+      cases hv1 : e.valueOf? <;> cases hws : es.elementValues? <;> simp [Exprs.elementValues?, hv1, hws] at hv
+      rename_i v ws
+      subst hv
+      intro w hw
+      rcases List.mem_cons.mp hw with rfl | hw
+      · exact Expr.fieldValue_rename_interpret hξ e (Expr.fieldValueOf_of_valueOf hv1)
+      · exact Exprs.elementValues_rename_interpret hξ es hws w hw
+end
+
+/-- 呼出しの引数の位置の値の式の写しの値の解釈は、依存列の深さ `k` で当てる値（`v.rename (· + k)`）の項を、評価した
+`k` 個の引数の観測を前に置いた環境（`ηΓ.bindArgs os`）で解釈した値である（値と式が混ざる直接の呼出しの形）。 -/
+theorem Expr.reflectValue?_argValue_bindArgs_interpret {ι : SymbolModel} {η ηΓ : ObservationEnvModel} {Γ : Ctx}
+    {E : ReflectTermEnv} (hL : E.MathLocals ι η ηΓ Γ) {e : Expr} {v : Val} {x : ReflectValue}
+    (hv : e.argValueOf? = some v) (hx : e.reflectValue? E = some x) (hl : v.LocalsIn Γ)
+    (os : List (Option Observation)) :
+    x.1.bind (Term.interpret ι η) =
+      (v.rename (· + os.length)).toTerm?.bind (Term.interpret ι (ηΓ.bindArgs os)) := by
+  rw [Expr.reflectValue?_argValue_interpret hL hv hx hl,
+    Expr.fieldValue_rename_interpret (fun i => by simpa [shiftIndex] using ObservationEnvModel.bindArgs_shift ηΓ os i) e
+      (Expr.fieldValueOf_eq_of_argValueOf e hv)]
+
 end Benitoite.Release.Refinement.Surface
