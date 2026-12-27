@@ -1,0 +1,450 @@
+import Benitoite.Release.Refinement.MathReadingPrims
+import Benitoite.Release.Refinement.MathReadingCallsCovered
+
+/-! # 組込みの呼出しの、数学の意味の帰結
+
+本体の写しが扱う組込みの呼出し（`reflectPrimNames`）のうち、一つの仮引数を持つ幅を広げる変換・measure・正規表現の所属
+（`String.isPattern`）の直接の呼出し（`E_CallDirect`）を扱う。型付けは、組込みの表の署名（`q.B.sig`）の依存列を範囲・型引数・
+エフェクトで具体化し、引数を評価した変数（`.var 0`）を当てた結果の型から、検査の型への部分型を照らす。
+
+ここでは次を置く。
+
+- 検査の読み: 頭の探索が組込みの名前に返す辞書の列は空であること（`CheckArguments.head_primName_tel_nil`）、依存列に当てる
+  値の列を書いた形の規則の分解（`Check.checkExprAt_callDirect_vals`）、一つの値の依存列の具体化の検査の分解
+  （`CheckArguments.valsTel_one_args`）、評価した引数で読む結果の型が範囲とエフェクトの具体化によらず `opRetTy1` の結果の型と
+  同じであること（`primRetTyAt_one_eq`）。これらから、検査の型の意味が結果の型の意味から得られ、仮引数の型が整数の sort なら
+  引数の観測が整数であること（`Check.checkExprAt_callPrim1_math`）。
+- 写しの読み: 一つの引数の組込みの項の解釈は、写しの値の項（`reflectPrimValueTerm`）を、自己に引数の項の解釈を置いた環境で
+  解釈した値であること（`ReflectTermEnv.primCallObserved?_one`）。
+- 腕: 引数が評価する式一つで位置が `[0]` の呼出しの式の言明（`Expr.MathMeaningAt.callPrim1`）。
+
+値の引数（`Expr.argValueOf?` が値を返す式）の呼出し、二つの仮引数の `String.matches`、パイプの形はここで扱わない。 -/
+
+namespace Benitoite.Release.Refinement.Surface
+
+/-- 依存列の具体化（範囲 `rs`・型引数 `ts`・エフェクト `es`）を `k` だけずらし、一つ目の仮引数に値 `w` を当てた結果の型。 -/
+def primRetTyAt (q : CheckFormation.Input) (sg : PrimSig) (rs : List RangeExpr) (ts : List Ty) (es : List Eff) (k : Nat)
+    (w : Val) : Option Ty :=
+  match Tel.shiftV k 0 (CheckFormation.instTel q (CheckFormation.instRangeTel q rs sg.tel) ts es) with
+  | .param _ _ rest => match CheckFormation.bindValueTel q w rest with
+    | .done a _ => some a
+    | _ => none
+  | _ => none
+
+/-- 一つの仮引数の写しの扱う組込みの篩の述語は、幅を広げる変換・measure・正規表現の所属の三つの形のどれかである。 -/
+theorem reflectPrimRetPred_one {b : PrimName} {P : Pred} (h : reflectPrimRetPred b = some P)
+    (hm : b ≠ "String.matches") :
+    P = .eq (.var 0) (.var 1) ∨ (∃ m, P = .eq (.var 0) (.measure m (.var 1))) ∨
+      P = predicateIff (boolCond (.var 0) true) (regexPatternAtom (.var 1)) := by
+  unfold reflectPrimRetPred at h
+  split at h
+  · cases h; exact .inl rfl
+  · split at h
+    · rename_i m _; cases h; exact .inr (.inl ⟨m, rfl⟩)
+    · split at h
+      · cases h; exact .inr (.inr rfl)
+      · split at h
+        · rename_i hb; exact absurd (by simpa using hb) hm
+        · cases h
+
+set_option maxHeartbeats 2000000 in
+/-- 一つの仮引数の組込みの結果の型を、評価した引数（`.var 0`、一つずらす）で読むと、範囲とエフェクトの具体化に
+よらず `opRetTy1` の結果の型と同じである。 -/
+theorem primRetTyAt_one_eq {q : CheckFormation.Input} {sg : PrimSig} {rs : List RangeExpr} {ts : List Ty}
+    {es : List Eff} {b : BaseTy} {P : Pred}
+    (hP : P = .eq (.var 0) (.var 1) ∨ (∃ m, P = .eq (.var 0) (.measure m (.var 1))) ∨
+      P = predicateIff (boolCond (.var 0) true) (regexPatternAtom (.var 1)))
+    (hlen : sg.params.length = 1) (hr : sg.ret = .base b ∨ sg.ret = .refined (.base b) P) :
+    primRetTyAt q sg rs ts es 1 (.var 0) = opRetTy1 q sg ts := by
+  unfold primRetTyAt opRetTy1
+  rw [PrimSig.tel]
+  rcases hp : sg.params with _ | ⟨p, _ | ⟨p', ps⟩⟩ <;> rw [hp] at hlen <;> simp at hlen
+  rcases hn : sg.names with _ | ⟨n, ns⟩ <;>
+    rcases hr with hr | hr <;> rw [hr] <;> (try rcases hP with rfl | ⟨m, rfl⟩ | rfl) <;>
+    simp [signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, CheckFormation.bindValueTel, Tel.rawBind,
+      Tel.normWith, Tel.shiftV, Ty.rawBind, Ty.normWith, Ty.shiftV, Ty.refineNorm, Ty.packRefinements, Ty.core,
+      Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts, predBind, termBind, termBind?, upValues,
+      Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, Val.toTerm?, SubstEnv.up, predicateIff, boolCond,
+      regexPatternAtom, regexPatternAtomForm, regexPatternTerm, RegexAtomForm.comparison, RegexAtomForm.constant]
+
+/-- 直接の頭の探索が組込みの名前に返す辞書の列は空で、依存列は署名の依存列の具体化である。 -/
+theorem CheckArguments.head_primName_tel_nil {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {b : PrimName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv}
+    (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.primName b ts es xs) g = some (t, ds)) :
+    ds = [] ∧ ∃ rs sg, B.sig b = some sg ∧
+      t = CheckFormation.instTel q (CheckFormation.instRangeTel q rs sg.tel) ts es := by
+  cases g <;> simp only [CheckArguments.head, reduceCtorEq] at h
+  cases hrs : closedRanges xs with
+  | none => simp [hrs] at h
+  | some rs =>
+    simp only [hrs] at h
+    cases hb : B.sig b with
+    | none => simp [hb] at h
+    | some sg =>
+      simp only [hb, Option.bind_eq_bind, Option.bind_some] at h
+      have h2 : (if (_ : Bool) = true then some ((_ : Tel), ([] : List DictEv)) else none) = some (t, ds) := h
+      split at h2
+      · cases h2; exact ⟨rfl, rs, sg, rfl, rfl⟩
+      · cases h2
+
+/-- 直接の呼出しの規則（`E_CallDirect`）の検査の成功の形（依存列に当てる値の列を書いた形）。 -/
+theorem Check.checkExprAt_callDirect_vals {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Check.Hints}
+    {gs : List Check.Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε (.node .E_CallDirect h gs) =
+      true) :
+    ∃ ga t ds, gs = [ga] ∧ Check.head q rows C Γ path f h 0 = some (t, ds) ∧
+      args.length = positions.length ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) args.evaluated (h.tys 0) ε ga = true ∧
+      Check.valsTel q C Γ (h.tys 0).length (bindParams Γ (h.tys 0)) (liftMany (h.tys 0).length Φ) path
+        (ds.map (fun d => d.toVal.rename (· + (h.tys 0).length)) ++
+          recordFields positions.length positions (argValues (h.tys 0).length args.argPlan) (.const .unit))
+        (Tel.shiftV (h.tys 0).length 0 t) (h.ty 0) (h.eff 0) h 0 = true ∧
+      Check.subtype q (bindParams Γ (h.tys 0)) (liftMany (h.tys 0).length Φ) h 0 (h.ty 0)
+        (a.shiftV (h.tys 0).length 0) = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' ga heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hh
+      simp only [Bool.and_eq_true, Check.allChecks, decide_eq_true_eq] at hc
+      exact ⟨ga, t, ds, rfl, hh, hc.1.2, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2.1⟩
+    · cases hc
+  · cases hc
+
+/-- 空の式の列の型の検査が通れば、型の列は空である。 -/
+theorem Check.checkTypesAt_nil_tys {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
+    {Φ : List Pred} {R : Option Ty} {path : List Nat} {as : List Ty} {ε : Eff} {g : Check.Guide}
+    (h : Check.checkTypesAt q rows Δ C Γ Φ R path .nil as ε g = true) : as = [] := by
+  rw [Check.checkTypesAt.eq_def] at h
+  split at h <;> simp_all
+
+/-- 判定を通る一つの仮引数の組込みの署名の形（`reflectPrimRetOk_shape` の一つの仮引数の版。篩の無い結果の型では
+述語を幅を広げる変換の形に置く）。 -/
+theorem reflectPrimRetOk_one_shape {b : PrimName} {sg : PrimSig} {s : «Sort»}
+    (hb : reflectPrimResultSlot b = some (.fixed s)) (hlen : (reflectPrimParamSorts b).length = 1)
+    (hm : b ≠ "String.matches") (h : reflectPrimRetOk b sg = true) :
+    sg.params.length = 1 ∧ ∃ t P, (Ty.base t).sort? = some s ∧
+      (P = .eq (.var 0) (.var 1) ∨ (∃ m, P = .eq (.var 0) (.measure m (.var 1))) ∨
+        P = predicateIff (boolCond (.var 0) true) (regexPatternAtom (.var 1))) ∧
+      (sg.ret = .base t ∨ sg.ret = .refined (.base t) P) := by
+  obtain ⟨hn, t, hs, hr⟩ := reflectPrimRetOk_shape hb h
+  have hl : sg.params.length = 1 := by
+    have := congrArg List.length hn
+    simpa [hlen] using this
+  refine ⟨hl, ?_⟩
+  rcases hr with hr | ⟨P, hP, hr⟩
+  · exact ⟨t, _, hs, .inl rfl, .inl hr⟩
+  · exact ⟨t, P, hs, reflectPrimRetPred_one hP hm, .inr hr⟩
+
+/-- 一つの引数の組込みの呼出しの項（`primCallObserved?`）: 項の解釈は、写しの値の項（`reflectPrimValueTerm`）を、
+自己に引数の項の解釈を置いた環境で解釈した値であり、結果の型が真偽値なら項の解釈は真偽値である。 -/
+theorem ReflectTermEnv.primCallObserved?_one {E : ReflectTermEnv} {b : PrimName} {ts : List Ty} {srcs : List Expr}
+    {t1 : Term} {a1 : ErasedTy} {t : Term} {a : ErasedTy} (hm : b ≠ "String.matches")
+    (h : E.primCallObserved? b ts [0] srcs [(t1, a1)] = some (t, a)) :
+    ∃ v, reflectPrimValueTerm b = some v ∧
+      (∀ ι η η', t.interpret ι η = v.interpret ι (ObservationEnvModel.withSelf η' (t1.interpret ι η))) ∧
+      ((a == .sort .boolean) = true → ∀ ι η, ∃ x, t.interpret ι η = some (.boolean x)) := by
+  unfold ReflectTermEnv.primCallObserved? at h
+  split at h
+  · cases h
+  split at h
+  · rename_i hw
+    split at h
+    · simp only [reflectWidenTerm?] at h
+      split at h
+      · cases h
+        refine ⟨.var 0, by simp only [reflectPrimValueTerm, hw, ↓reduceIte], fun ι η η' => by
+          simp [Term.interpret, ObservationEnvModel.withSelf], fun hb => absurd hb (by decide)⟩
+      · cases h
+    · cases h
+  split at h
+  · rename_i hmm; exact absurd (by simpa using hmm) hm
+  split at h
+  · rename_i hip
+    have hip' : b = "String.isPattern" := by simpa using hip
+    subst hip'
+    cases ts with
+    | cons _ _ => simp at h
+    | nil =>
+      simp only [Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl, rfl⟩ := h
+      refine ⟨regexPatternTerm (.var 0), rfl, fun ι η η' => ?_, fun _ ι η => regexPatternTerm_boolean ι η _⟩
+      simp [regexPatternTerm, Term.interpret, symArgs, ObservationEnvModel.withSelf]
+  · rename_i hw hmm hip
+    unfold reflectMeasureTerm? at h
+    cases hrm : reflectMeasurePrim b with
+    | none => simp [hrm] at h
+    | some m =>
+      simp only [hrm, Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl, rfl⟩ := h
+      refine ⟨.measure m (.var 0), ?_, fun ι η η' => ?_, fun hb => absurd hb (by decide)⟩
+      · simp only [reflectPrimValueTerm, hw, hrm, Bool.false_eq_true, ↓reduceIte]
+      · simp [Term.interpret, ObservationEnvModel.withSelf]
+
+
+/-- 一つの値で依存列を具体化する検査が通れば、依存列は仮引数を一つ持ち、値は案内の型で検査され、その型から仮引数の
+型への証明書が通り、値を当てた続きは結果の型で終わり、その型は照らす型と構造等号で等しい。 -/
+theorem CheckArguments.valsTel_one_args {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
+    {C : TypeCtx} {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {path : List Nat} {v : Val}
+    {T : Tel} {r : Ty} {e : Eff} {gs : List ElemGuide}
+    (h : CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path [v] T r e gs = true) :
+    ∃ n a rest b g c a' e' path', T = .param n a rest ∧ gs = [.mk b g c] ∧
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit path' v b g = true ∧
+      CheckSubtyping.LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c = true ∧
+      CheckFormation.bindValueTel q v rest = .done a' e' ∧ CheckCompare.rawTyEq q.atoms a' r = true := by
+  match T, gs, h with
+  | .param n a rest, .mk b g c :: gs, h =>
+    simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+    obtain ⟨-, ha1, hc1, h⟩ := h
+    match hb : CheckFormation.bindValueTel q v rest, gs, h with
+    | .done a' e', [], h =>
+      simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+      exact ⟨n, a, rest, b, g, c, a', e', _, rfl, rfl, ha1, hc1, hb, h.1⟩
+    | .done _ _, _ :: _, h => simp [CheckArguments.valsTel] at h
+    | .param .., _, h => simp [CheckArguments.valsTel] at h
+  | .done .., _, h => simp [CheckArguments.valsTel] at h
+  | .param .., [], h => simp [CheckArguments.valsTel] at h
+
+/-- 一つの評価する引数の組込みの呼出し（`E_CallDirect`）の数学の読みの検査の成功: 引数は案内の型 `lt` で検査され、
+引数の観測 `o` が `lt` の意味を満たせば、検査の型の意味は、観測を置いた環境で `opRetTy1` の結果の型の意味を満たす
+値から得られる。署名の仮引数の型が整数の sort なら、引数の観測は整数である。 -/
+theorem Check.checkExprAt_callPrim1_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {e : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms) (hev : e.argValueOf? = none)
+    (hshape : ∀ sg, q.B.sig b = some sg → sg.params.length = 1 ∧ ∃ t P,
+      (P = .eq (.var 0) (.var 1) ∨ (∃ m, P = .eq (.var 0) (.measure m (.var 1))) ∨
+        P = predicateIff (boolCond (.var 0) true) (regexPatternAtom (.var 1))) ∧
+      (sg.ret = .base t ∨ sg.ret = .refined (.base t) P))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) a ε
+      (.node .E_CallDirect hh gs) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ ga sg lt, gs = [ga] ∧ q.B.sig b = some sg ∧ hh.tys 0 = [lt] ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) (.cons e .nil) [lt] ε ga = true ∧
+      ∃ rt, opRetTy1 q.formation sg ts' = some rt ∧
+        (rt.Support (· ∈ q.formation.atoms) → ∀ o v, MathMeaning cons ι ηΓ (lt.subst ts []) o →
+          MathMeaning cons ι (ηΓ.withSelf o) (rt.subst ts []) v → MathMeaning cons ι ηΓ (a.subst ts []) v) ∧
+        (lt.Support (· ∈ q.formation.atoms) → (∀ p ∈ sg.params, p.sort? = some .integer) →
+          ∀ o, MathMeaning cons ι ηΓ (lt.subst ts []) o → ∃ n, o = some (.integer n)) := by
+  obtain ⟨ga, t, ds, rfl, hhd, -, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_vals hc
+  unfold Check.head at hhd
+  obtain ⟨rfl, rs, sg, hsg, rfl⟩ := CheckArguments.head_primName_tel_nil hhd
+  have hevl : (Exprs.cons e .nil).evaluated = .cons e .nil := by simp [hev]
+  rw [hevl] at hty
+  obtain ⟨lt, as', hh1, ge1, gs1, has, hg1, hce1, hrest⟩ := Check.checkTypesAt_cons hty
+  obtain rfl := Check.checkTypesAt_nil_tys hrest
+  rw [has] at hty hv hsub
+  have hvals : (([] : List DictEv).map fun d => d.toVal.rename (· + [lt].length)) ++
+      recordFields [0].length [0] (argValues [lt].length (Exprs.cons e .nil).argPlan) (.const .unit) = [.var 0] := by
+    simp [Exprs.argPlan, hev, argValues, argEvals, recordFields, fieldAt]
+  rw [hvals] at hv
+  simp only [List.length_singleton] at hv hsub
+  unfold Check.valsTel at hv
+  obtain ⟨n, a0, rest, bb, g, c, a', e', path'', hT, hgs, harg, hcs, hbind, heq⟩ := CheckArguments.valsTel_one_args hv
+  have hat : primRetTyAt q.formation sg rs ts' es 1 (.var 0) = some a' := by
+    simp only [primRetTyAt, hT, hbind]
+  obtain ⟨hl1, t0, P, hP, hret⟩ := hshape sg hsg
+  have hret1 : opRetTy1 q.formation sg ts' = some a' := by
+    rw [← primRetTyAt_one_eq (rs := rs) (es := es) hP hl1 hret]; exact hat
+  have hΦ1 : ∀ o, ∀ x ∈ liftMany 1 Φ, x.interpret ι (ηΓ.withSelf o) = true := by
+    intro o x hx'
+    have hx2 : x ∈ Φ.map Pred.lift := hx'
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx2
+    rw [Pred.interpret_lift_withSelf]
+    exact hΦ y hy
+  refine ⟨ga, sg, lt, rfl, hsg, has, hty, a', hret1, fun hsa o v hm hval => ?_, fun hls hall o hm => ?_⟩
+  · have hty' : a' = hh.ty 0 := (CheckCompare.rawTyEq_spec hsa (hhs.ty 0)).mp heq
+    subst hty'
+    have hη' : ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.withSelf o) (bindParams Γ [lt]) :=
+      hη.extend hm
+    simp only [Check.subtype, hr] at hsub
+    have ha' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+    have hm' := LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha' (hhs.le 0) hsub hη' (hΦ1 o) _ hval
+    exact MathMeaning.unshift_withSelf_subst hη.1 hm'
+  · have hη' : ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.withSelf o) (bindParams Γ [lt]) :=
+      hη.extend hm
+    have hctx' : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ [lt]) := hctx.extend hls
+    have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+      unfold Check.Hints.args
+      cases h0 : hh.arguments[0]? with
+      | none => simp [CheckArguments.ElemGuidesSupport]
+      | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+    rw [hgs] at hga
+    simp only [CheckArguments.ElemGuidesSupport, CheckArguments.ElemGuide.Support] at hga
+    obtain ⟨⟨hbb, hg, hc1⟩, -⟩ := hga
+    simp only [hr] at hcs
+    have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 0 < 1) hctx' hη' (hΦ1 o) g _ bb
+      hbb hg harg
+    simp only [PrimSig.tel] at hT
+    cases hns : sg.names with
+    | nil => simp [hns, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
+        Tel.shiftV] at hT
+    | cons n0 ns =>
+    cases hps : sg.params with
+    | nil => simp [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
+        Tel.normWith, Tel.shiftV] at hT
+    | cons p0 ps =>
+    simp only [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
+      Tel.shiftV, Tel.param.injEq] at hT
+    obtain ⟨-, rfl, rfl⟩ := hT
+    have hs0 : p0.sort? = some .integer := hall p0 (by simp [hps])
+    have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly rs) (typeEnvAt 0 ts' es) 1 0 p0
+      (by rw [hs0]; rfl)
+    rw [hs0] at hsa
+    have hm2 := LeCertificate.checkAs_math_transfer_subst hD hbb (Ty.support_of_sort_integer _ _ hsa) hc1 hcs hη'
+      (hΦ1 o) _ hm1
+    exact MathMeaning.integer_of_sort hm2 hsa
+
+section
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+
+/-- 写しの扱う一つの仮引数の組込みの署名は、引数の型の一つの形を持つ（`Check.checkExprAt_callPrim1_math` の前提の形）。 -/
+theorem ReflectPrimRetAgree.one_shape {B : Builtins} (hpa : ReflectPrimRetAgree B) {b : PrimName} {s : «Sort»}
+    (hslot : reflectPrimResultSlot b = some (.fixed s)) (hlen : (reflectPrimParamSorts b).length = 1)
+    (hm : b ≠ "String.matches") :
+    ∀ sg, B.sig b = some sg → sg.params.length = 1 ∧ ∃ t P,
+      (P = .eq (.var 0) (.var 1) ∨ (∃ m, P = .eq (.var 0) (.measure m (.var 1))) ∨
+        P = predicateIff (boolCond (.var 0) true) (regexPatternAtom (.var 1))) ∧
+      (sg.ret = .base t ∨ sg.ret = .refined (.base t) P) := by
+  intro sg hsg
+  obtain ⟨hl, t, P, -, hP, hr⟩ := reflectPrimRetOk_one_shape hslot hlen hm (hpa b _ sg hslot hsg)
+  exact ⟨hl, t, P, hP, hr⟩
+
+/-- 幅を広げる変換の署名の仮引数の型は、全て整数の sort である。 -/
+theorem ReflectPrimRetAgree.widen_params {B : Builtins} (hpa : ReflectPrimRetAgree B) {b : PrimName} {s : «Sort»}
+    (hslot : reflectPrimResultSlot b = some (.fixed s)) (hw : reflectWideningPrims.contains b = true)
+    {sg : PrimSig} (hsg : B.sig b = some sg) : ∀ p ∈ sg.params, p.sort? = some .integer := by
+  obtain ⟨hn, -⟩ := reflectPrimRetOk_shape hslot (hpa b _ sg hslot hsg)
+  have hps : reflectPrimParamSorts b = [.integer] := by simp only [reflectPrimParamSorts, hw, ↓reduceIte]
+  rw [hps] at hn
+  intro p hp
+  have : p.sort? ∈ sg.params.map Ty.sort? := List.mem_map_of_mem hp
+  rw [hn] at this
+  simpa using this
+
+/-- 一つの評価する引数の組込みの呼出し（幅を広げる変換・measure・正規表現の所属）: 引数の式の言明から、呼出しの式の
+言明を得る。写しの値は、引数の値の項に組込みの値の項（`reflectPrimValueTerm`）を当てた項であり、その解釈は、組込みの
+表の署名の結果の型の意味を満たす（`ReflectPrimMathAgree`）。 -/
+theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
+    (hpm : ReflectPrimMathAgree q) {s : «Sort»} (hslot : reflectPrimResultSlot b = some (.fixed s))
+    (hlen : (reflectPrimParamSorts b).length = 1) (hm : b ≠ "String.matches") (hci : b ≠ "String.charactersIn")
+    (hev : e.argValueOf? = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAt cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+      path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  have hpl : reflectArgPlans (.primName b ts' es xs) [0] (Exprs.cons e .nil).reflectList = [.translate] := by
+    have hm' : (b == "String.matches") = false := by simpa using hm
+    simp [reflectArgPlans, hm', Exprs.reflectList]
+  rw [hpl] at hos
+  rcases reflectCallGuide?_cases hgs with hd | ⟨_, hv, rfl⟩ | ⟨ts0, effs, rs, hh, hf, hpc, rfl⟩ |
+      ⟨ts0, effs, rs, hh, gt, hf, hpc, rfl⟩
+  · rcases Check.Guide.reflectChildren_eq_some hd with hu | ⟨r, hh, hr', hn, hl⟩
+    · rw [hp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · have hhs : hh.Support q.formation.atoms := by
+          simp only [Check.Guide.Support] at hg
+          exact hg.1
+        obtain ⟨ga, sg, lt, rfl, hsg, hlt, hty, rt, hrt, hfin, hint⟩ :=
+          Check.checkExprAt_callPrim1_math hr hD ha hhs hev (hpa.one_shape hslot hlen hm) hctx hc hη hΦ
+        have hga : ga.Support q.formation.atoms := by
+          simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+          exact hg.2.1
+        have hlts : lt.Support (· ∈ q.formation.atoms) := by
+          have h1 := hhs.tys 0
+          rw [hlt] at h1
+          exact (Ty.SupportList.iff.mp h1) lt (by simp)
+        obtain ⟨lt', as', hh1, ge1, gs1, has, rfl, hce, hrest⟩ := Check.checkTypesAt_cons hty
+        simp only [List.cons.injEq] at has
+        obtain ⟨rfl, rfl⟩ := has
+        have hge1 : ge1.Support q.formation.atoms := by
+          simp only [Check.Guide.Support, Check.GuidesSupport] at hga
+          exact hga.2.1
+        have hch : (Check.Guide.node .Types_cons hh1 [ge1, gs1]).reflectChildren [.Types_cons, .Each_cons] 2 =
+            some [ge1, gs1] := by rfl
+        unfold Exprs.reflectCasesList? at hos
+        simp only [hev, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte, reflectChild,
+          List.getElem?_cons_zero, Option.getD_some, hch, Option.bind_some, ReflectArgPlan.headOf,
+          List.getElem?_cons_succ] at hos
+        obtain ⟨oe, hoe, hos⟩ := Option.bind_eq_some_iff.mp hos
+        obtain ⟨os', hos', rfl⟩ := Option.map_eq_some_iff.mp hos
+        have hnil : os' = [] := by
+          unfold Exprs.reflectCasesList? at hos'
+          obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hos'
+          rfl
+        subst hnil
+        have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+        have hci' : (b == "String.charactersIn") = false := by simpa using hci
+        simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
+          List.map_nil] at hout
+        obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+        refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil) ?_ ?_ hcs
+        · intro xs v hx hb
+          exact ReflectTermEnv.primCall?_callsAll hx hb
+        · intro xs v hx hb
+          cases hx with
+          | cons hx1 hnil =>
+          cases hnil
+          rename_i x
+          obtain ⟨ox, ax⟩ := x
+          cases ox with
+          | none => simp [ReflectTermEnv.primCall?, ReflectValue.observed?] at hb
+          | some t1 =>
+          simp only [ReflectTermEnv.primCall?, List.mapM_cons, List.mapM_nil, ReflectValue.observed?,
+            Option.pure_def] at hb
+          obtain ⟨⟨t, a'⟩, hpo, rfl⟩ := Option.map_eq_some_iff.mp hb
+          obtain ⟨vt, hvt, hint', hbool⟩ := ReflectTermEnv.primCallObserved?_one hm hpo
+          have hmo : MathMeaning cons ι ηΓ (lt.subst ts []) (t1.interpret ι η) := by simpa using hx1
+          have hpm' := hpm b _ sg ts' hslot hsg vt hvt
+          simp only [hm, ↓reduceIte] at hpm'
+          obtain ⟨hsa, hmm⟩ := hpm' rt hrt
+          have hwi : reflectWideningPrims.contains b = true → ∃ n, t1.interpret ι η = some (.integer n) :=
+            fun hw => hint hlts (hpa.widen_params hslot hw hsg) _ hmo
+          have hv := hmm cons ι ηΓ ts (t1.interpret ι η) hwi
+          refine ⟨?_, fun hb' u hu => ?_⟩
+          · simp only [Option.bind_some]
+            rw [hint' ι η ηΓ]
+            exact hfin hsa _ _ hmo hv
+          · cases hu
+            exact hbool hb' ι η
+      · rw [Check.checkExprAt_call_external (.inl rfl) (.inr ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · unfold Exprs.reflectCasesList? at hos
+    simp [hev, reflectChild, Check.Guide.reflectChildren, Check.Guide.reflectPeel] at hos
+  · simp only [Expr.primName.injEq] at hf
+    exact absurd hf.1 hci
+  · simp only [Expr.primName.injEq] at hf
+    exact absurd hf.1 hci
+
+end
+
+end Benitoite.Release.Refinement.Surface
