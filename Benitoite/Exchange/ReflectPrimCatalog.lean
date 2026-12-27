@@ -1,11 +1,13 @@
 import Benitoite.Exchange.CompletionAgreement
 import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
+import Benitoite.Release.Refinement.Surface.ReflectPrimRet
 
 /-! # 交換の組込みの表と、本体の写しの組込みの結果の sort
 
 正規名の準備は、交換の組込みの表の署名を、合成の名前（`StandardModel.nameLists.composed`）では標準の表の署名に
 置き換える（`catalogBuiltins`）。本体の写しが扱う組込みの名前（`reflectPrimResultSlots`）は全て合成の名前なので、
-置き換えた表は、交換の表の中身によらず、写しの結果の sort と同じ sort の結果の型を持つ。 -/
+置き換えた表は、交換の表の中身によらず、写しの結果の sort と同じ sort の結果の型を持ち、署名の結果の型の形の判定
+（`reflectPrimRetOk`）を通る。 -/
 namespace Benitoite.Exchange.CompletionAgreement
 open Benitoite.Release.Refinement
 open Benitoite.Release.Refinement.Surface
@@ -74,5 +76,37 @@ theorem staticBuiltins_reflectPrim (A : StaticAssumed) {P : Benitoite.Release.Re
       staticBuiltins_sig_composed _ T composed]
   rw [same] at hs
   exact catalogBuiltins_reflectPrim S T.base b slot s hb hs
+
+/-- 置き換えた表は、写しの扱う全ての名前で、署名の形の判定を通る。 -/
+theorem catalogBuiltins_reflectPrimRet (S : Benitoite.Release.SummaryTable) (raw : Builtins) :
+    ReflectPrimRetAgree (catalogBuiltins S raw) := by
+  intro b slot sg hb hs
+  have hm := ScopeSignatures.lookup_mem hb
+  simp only [reflectPrimResultSlots, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
+  have key : ((catalogBuiltins S raw).sig b).map (reflectPrimRetOk b) = some true := by
+    rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+        ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+        ⟨rfl, rfl⟩ <;>
+      · simp only [catalogBuiltins]
+        split
+        · first | rfl | decide
+        · rename_i h
+          exact (h (by decide)).elim
+  rw [hs] at key
+  simpa using key
+
+/-- 静的な完成表（内部行の無いもの）は、写しの扱う全ての名前で、署名の形の判定を通る。 -/
+theorem staticBuiltins_reflectPrimRet (A : StaticAssumed) {P : Benitoite.Release.Refinement.Program}
+    (T : StandardModel.DataTable P) :
+    ReflectPrimRetAgree (staticBuiltins A [] T) := by
+  intro b slot s hb hs
+  have composed := reflectPrim_composed hb
+  let S := Benitoite.Release.dataSummaries (T.declarations.map StandardKeyTyping.DataDecl.summaryInput)
+  have fields := catalogBuiltins_fields S T.base T rfl
+  have same : (staticBuiltins A [] T).sig b = (catalogBuiltins S T.base).sig b := by
+    rw [staticBuiltins_sig_composed A T composed, congrFun fields.sig b,
+      staticBuiltins_sig_composed _ T composed]
+  rw [same] at hs
+  exact catalogBuiltins_reflectPrimRet S T.base b slot s hb hs
 
 end Benitoite.Exchange.CompletionAgreement

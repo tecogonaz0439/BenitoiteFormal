@@ -292,7 +292,7 @@ def ReflectOpMathAgree (q : Check.Input) : Prop :=
     ReflectOpRetMeaning q.formation op t sg ts
 
 /-- 整数の sort の基本型は、整数の観測で意味を満たす。 -/
-private theorem MathMeaning.base_integer {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+theorem MathMeaning.base_integer {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
     {b : BaseTy} (hb : (Ty.base b).sort? = some .integer) (us : List Ty) (n : Int) :
     MathMeaning cons ι η ((Ty.base b).subst us []) (some (.integer n)) :=
   MathMeaning.subst_of_base (MathMeaning.base_value (o := .integer n) (by simpa [Observation.sort] using hb)

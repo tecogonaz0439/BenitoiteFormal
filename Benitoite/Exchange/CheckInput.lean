@@ -4022,6 +4022,23 @@ theorem prepareCanonical_reflectPrim {input b s operators p}
   exact PredicateRowCollection.collectAvoid_prefix member
 
 open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、本体の写しが扱う組込みの署名は、結果の型の形の判定（`reflectPrimRetOk`）を通る。準備の前の
+検査器の表は静的な完成表と型付けの七射影が一致し、その表は写しの扱う名前（全て合成の名前）で標準の署名を引く。準備が
+重ねる内部行は接頭辞 `%Predicate.` の名前だけである。 -/
+theorem prepareCanonical_reflectPrimRet {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectPrimRetInputsAgree p.input := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  have hbase : ReflectPrimRetAgree x.val.base.B := by
+    intro name slot sig hn hs
+    rw [(x.static rfl).sig] at hs
+    exact CompletionAgreement.staticBuiltins_reflectPrimRet x.assumed x.data name slot sig hn hs
+  show ReflectPrimRetAgree x.val.prepared.input.B
+  rw [parts_prepared_builtins, ← parts_base_builtins]
+  refine ReflectPrimRetAgree.overlay hbase (List.all_eq_true.mpr fun pair member => ?_)
+  simp only [predicateRows] at member
+  exact PredicateRowCollection.collectAvoid_prefix member
+
+open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備の入力では、演算子の表が本体の写しの扱う演算子に選ぶ組込みの署名の結果の sort は、写しの結果の sort と
 同じである。準備は被演算子の型を形成した演算子の項目を、述語の上書きの前の組込みの表に照らした。準備が重ねる内部行は
 接頭辞 `%Predicate.` の名前だけで、演算子の表は変えない。 -/
