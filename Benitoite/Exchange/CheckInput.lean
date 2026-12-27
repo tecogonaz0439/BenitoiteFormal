@@ -2382,6 +2382,8 @@ private structure CheckedParts (standardNames : Bool) where
   resourceQueries : standardNames = true → CompletionAgreement.ResourceQueryShapes val.prepared.input.B.sig
   /-- 正規名の入口では、演算子の表と述語の上書きの前の組込みの表は、本体の写しの演算子の対応を満たす。 -/
   ops : standardNames = true → ReflectOpTableAgree val.base.opPrim val.table
+  /-- 正規名の入口では、演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通る。 -/
+  opsRet : standardNames = true → ReflectOpRetAgree val.base.opPrim val.table
 
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備で本体を形成する文脈。検査器の表の原子の一覧と署名を読む。 -/
@@ -3388,7 +3390,8 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
   return ⟨part, data, sat, standard, supers, unshadowed, declarationFormationPrepared, declarationFormation.down,
     bodies, linking.down, values, assumed, checker.catalog, static, effectKinds, domain,
     bodyScopes.down, primScopes.down, assumedRows.down, queries.down,
-    CanonicalOperators.table_agree opsChecked.down⟩
+    CanonicalOperators.table_agree opsChecked.down,
+    CanonicalOperators.table_retAgree opsChecked.down⟩
 
 /-- 全表を支持の証拠とともに形成し、変性と外部宣言の整形式性を検査する。標準表との照合には参照の閉包を使う。 -/
 def prepareParts (input : Input) (b : BuiltinInput) (s : StdlibInput)
@@ -4028,6 +4031,19 @@ theorem prepareCanonical_reflectOp {input b s operators p}
   show ReflectOpTableAgree x.val.base.opPrim x.val.prepared.input.B
   rw [parts_prepared_builtins]
   refine ReflectOpTableAgree.overlay (x.ops rfl) (List.all_eq_true.mpr fun pair member => ?_)
+  simp only [predicateRows] at member
+  exact PredicateRowCollection.collectAvoid_prefix member
+
+open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、演算子の表が本体の写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定
+（`reflectOpRetOk`）を通る。準備は演算子の項目の署名の結果の型を照らした。重ねる内部行は接頭辞 `%Predicate.` の名前だけで
+ある。 -/
+theorem prepareCanonical_reflectOpRet {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectOpRetInputsAgree p.input := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  show ReflectOpRetAgree x.val.base.opPrim x.val.prepared.input.B
+  rw [parts_prepared_builtins]
+  refine ReflectOpRetAgree.overlay (x.ops rfl) (x.opsRet rfl) (List.all_eq_true.mpr fun pair member => ?_)
   simp only [predicateRows] at member
   exact PredicateRowCollection.collectAvoid_prefix member
 

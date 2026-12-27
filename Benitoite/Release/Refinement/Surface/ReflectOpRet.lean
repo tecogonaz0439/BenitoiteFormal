@@ -1,0 +1,122 @@
+import Benitoite.Release.Refinement.Surface.ReflectBody
+import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
+import Benitoite.Release.Refinement.TermStructuralEq
+
+/-! # 本体の写しが扱う演算子の組込みの署名の結果の型の形
+
+本体の写しは、符号の反転・加減・乗算・商と余り・比較の値を、被演算子の値の項から作る（`Expr.reflectCases?`）。型付けは
+同じ式の結果の型を、演算子の表（`q.opPrim`）が選んだ組込みの署名（`q.B.sig`）の結果の型から読む。数学の読みで写しの値が
+検査の型の意味を満たすには、署名の結果の型が、写しの値を満たす形でなければならない。
+
+ここでは、その形の構文の判定（`reflectOpRetOk`）を置く。結果の型は次の三つの形のどれかである。
+
+1. 篩の無い基本型 `.base b`。`b` の sort は写しの結果の sort（比較は真偽値、ほかは整数）。
+2. 整数の等式の篩 `.refined (.base b) (.eq (.var 0) rhs)`。`rhs` は、符号の反転が `.neg (.var 1)`、加算が
+   `.add (.var 2) (.var 1)`、減算が `.add (.var 2) (.neg (.var 1))`、商と余りが `LogicBuiltin.intDiv`・`intMod` の適用。
+   仮引数は、自己（`.var 0`）の外に、単項なら `.var 1`、二項なら左が `.var 2`、右が `.var 1` に並ぶ。
+3. 真偽値の同値の篩 `.refined (.base .boolean) (predicateIff (boolCond (.var 0) true) P)`。`P` は写しの比較の述語
+   （`reflectCompare`）を、仮引数の型の sort で作ったもの。
+
+演算子の表と組込みの表の対応（`ReflectOpRetAgree`）は、写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名が
+この判定を通ることである。正規名の入口は演算子の項目を照らして、これを満たす（`CanonicalOperators.opPrim_retAgree`）。
+数学の意味の帰結は `MathReadingOperators` に置く。 -/
+
+namespace Benitoite.Release.Refinement.Surface
+
+/-- 写しの演算子の結果の sort: 比較は真偽値、ほかは整数。 -/
+def reflectOpRetSort : Operator → «Sort»
+  | .neg => .integer
+  | .binary o => if (reflectComparison? o).isSome then .boolean else .integer
+
+/-- 署名の仮引数の型の列から決まる、署名の結果の型の篩の期待の述語。 -/
+def reflectOpRetPred : Operator → List Ty → Option Pred
+  | .neg, [_] => some (.eq (.var 0) (.neg (.var 1)))
+  | .binary .add, [_, _] => some (.eq (.var 0) (.add (.var 2) (.var 1)))
+  | .binary .sub, [_, _] => some (.eq (.var 0) (.add (.var 2) (.neg (.var 1))))
+  | .binary .intDiv, [_, _] =>
+    some (.eq (.var 0) (.app (.builtin .intDiv) LogicBuiltin.intDiv.signature [some (.var 2), some (.var 1)]))
+  | .binary .mod, [_, _] =>
+    some (.eq (.var 0) (.app (.builtin .intMod) LogicBuiltin.intMod.signature [some (.var 2), some (.var 1)]))
+  | .binary o, [a, _] => match a.sort? with
+    | some s => (reflectCompare o (.sort s) (.var 2) (.var 1)).map fun P => predicateIff (boolCond (.var 0) true) P
+    | none => none
+  | _, _ => none
+
+/-- 署名の結果の型の形の判定: 篩の無い基本型か、基本型に期待の述語の篩を付けた型で、基本型の sort は写しの結果の sort。 -/
+def reflectOpRetOk (op : Operator) (sg : PrimSig) : Bool :=
+  match sg.ret with
+  | .base b => decide ((Ty.base b).sort? = some (reflectOpRetSort op))
+  | .refined (.base b) p => decide ((Ty.base b).sort? = some (reflectOpRetSort op)) &&
+      match reflectOpRetPred op sg.params with
+      | some P => predEq p P
+      | none => false
+  | _ => false
+
+/-- 判定を通る署名の結果の型は、篩の無い基本型か、期待の述語の篩を付けた基本型で、基本型の sort は写しの結果の sort。 -/
+theorem reflectOpRetOk_shape {op : Operator} {sg : PrimSig} (h : reflectOpRetOk op sg = true) :
+    ∃ b, (Ty.base b).sort? = some (reflectOpRetSort op) ∧
+      (sg.ret = .base b ∨ ∃ P, reflectOpRetPred op sg.params = some P ∧ sg.ret = .refined (.base b) P) := by
+  unfold reflectOpRetOk at h
+  split at h
+  · rename_i b hr
+    exact ⟨b, of_decide_eq_true h, .inl hr⟩
+  · rename_i b p hr
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨hs, hp⟩ := h
+    refine ⟨b, of_decide_eq_true hs, .inr ?_⟩
+    split at hp
+    · rename_i P hP
+      exact ⟨P, hP, by rw [hr, (predEq_spec p P).mp hp]⟩
+    · cases hp
+  · cases h
+
+/-- 演算子の表と組込みの表が、写しの扱う演算子と被演算子の型の全てで、結果の型の形の判定を通る署名だけを持つ組込みを
+選ぶ。 -/
+def ReflectOpRetAgree (opPrim : OpPrim) (B : Builtins) : Prop :=
+  ∀ op t slot b ts, reflectOpResultSlot op t = some slot → opPrim op t = some (b, ts) →
+    ∀ sg, B.sig b = some sg → reflectOpRetOk op sg = true
+
+/-- 型付けの入力の演算子の表と組込みの表の、結果の型の形の対応。 -/
+def ReflectOpRetInputsAgree (q : Check.Input) : Prop := ReflectOpRetAgree q.opPrim q.B
+
+/-- 接頭辞 `%Predicate.` の名前だけの内部行を重ねても、演算子の表が選ぶ組込みの署名は元の表のままである。 -/
+theorem ReflectOpRetAgree.overlay {opPrim : OpPrim} {base : Builtins} {rows : PredicateProjection.Table.Rows}
+    (ha : ReflectOpTableAgree opPrim base) (hb : ReflectOpRetAgree opPrim base)
+    (prefixed : rows.all (fun row => row.1.startsWith "%Predicate.") = true) :
+    ReflectOpRetAgree opPrim (Check.predicateOverlay base rows) := by
+  intro op t slot b ts hslot hop sg hsg
+  have hu := (ha op t slot b ts hslot hop).1
+  have hn : rows.lookup b = none := by
+    cases found : rows.lookup b with
+    | none => rfl
+    | some row =>
+      have member := ScopeSignatures.lookup_mem found
+      have hp := List.all_eq_true.mp prefixed (b, row) member
+      simp only at hp
+      rw [hu] at hp
+      cases hp
+  have hs' : base.sig b = some sg := by
+    change (match rows.lookup b with
+      | some row => some row.signature | none => base.sig b) = some sg at hsg
+    rw [hn] at hsg
+    exact hsg
+  exact hb op t slot b ts hslot hop sg hs'
+
+/-- 定数の式の入力（証明の上限だけを替える）でも、結果の型の形の対応は保たれる。 -/
+theorem ReflectOpRetInputsAgree.forConstant {q : Check.Input} (h : ReflectOpRetInputsAgree q) (path : List Nat) :
+    ReflectOpRetInputsAgree (q.forConstant path) := h
+
+/-- 型付けと同じ準備（`CheckPreparation.prepare`）は演算子の表を変えず、重ねる内部行は接頭辞 `%Predicate.` の名前だけ
+なので、準備の前の入力で結果の型の形の対応が成り立てば、準備の後の入力でも成り立つ。 -/
+theorem ReflectOpRetInputsAgree.prepare {q : Check.Input} {p : Program} (ha : ReflectOpInputsAgree q)
+    (h : ReflectOpRetInputsAgree q) : ReflectOpRetInputsAgree (CheckPreparation.prepare q p).input := by
+  unfold CheckPreparation.prepare
+  split
+  · dsimp only
+    split
+    · exact h
+    · exact ReflectOpRetAgree.overlay ha h (List.all_eq_true.mpr fun _ m =>
+        PredicateRowCollection.collectAvoid_prefix m)
+  · exact h
+
+end Benitoite.Release.Refinement.Surface

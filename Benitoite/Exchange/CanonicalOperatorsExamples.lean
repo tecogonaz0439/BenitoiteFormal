@@ -6,7 +6,8 @@ import Benitoite.Exchange.StandardCatalog
 正規名の入口（`prepareCanonical`）は、演算子の一覧の各項目の被演算子の型を形成で写し、本体の写しが結果の sort を決める
 項目を、述語の上書きの前の組込みの表に照らす（`CanonicalOperators.check`）。標準の目録の演算子の一覧は照らしに通り、
 照らす対象の全ての項目で組込みの表は署名を持つ（署名の無い名前で照らしを素通りする項目は無い）。写しの結果の sort と
-合わない組込みに当てた項目と、接頭辞 `%Predicate.` の名前に当てた項目は、入口が誤りで断る。 -/
+合わない組込みに当てた項目と、接頭辞 `%Predicate.` の名前に当てた項目は、入口が誤りで断る。署名の結果の型が写しの値を満たす形でない
+組込みに当てた項目（符号の反転を加算の組込みに当てた項目）も断る。 -/
 namespace Benitoite.Exchange.CanonicalOperatorsExamples
 open Lean
 open CheckInput
@@ -96,6 +97,14 @@ private def target (e : CanonicalOperators.Entry) : Bool :=
   let bad ← IO.ofExcept (entry r#"{"op":"add","operand":{"base":{"name":"Integer8"}},"name":"Integer8.toString"}"#)
   require "Integer8 add to Integer8.toString rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
   IO.println "Integer8 add to Integer8.toString: rejected"
+
+-- 整数の符号の反転を、加算の組込み `%Integer.add`（結果の型は整数の sort で、加算の等式の篩を持つ）に当てた項目は断る。
+-- 結果の sort は写しの結果の sort と同じだが、署名の結果の型は符号の反転の写しの値を満たす形でない。
+#eval do
+  let doc ← V19.loadStandardDocument
+  let bad ← IO.ofExcept (entry r#"{"op":"neg","operand":{"base":{"name":"Integer"}},"name":"%Integer.add"}"#)
+  require "neg to %Integer.add rejected" (rejectedByOperators (emptyEntry doc (bad :: doc.operators)))
+  IO.println "neg to %Integer.add: rejected"
 
 /-- 入口が、被演算子の型を形成に写せない項目の誤りで断る。 -/
 private def rejectedByFormation : Except String Prepared → Bool

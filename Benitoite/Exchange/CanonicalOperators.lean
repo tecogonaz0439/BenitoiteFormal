@@ -1,5 +1,6 @@
 import Benitoite.Exchange.CheckSupport
 import Benitoite.Release.Refinement.Surface.ReflectCall
+import Benitoite.Release.Refinement.Surface.ReflectOpRet
 
 /-! # 正規名の入口の演算子の表
 
@@ -11,8 +12,10 @@ import Benitoite.Release.Refinement.Surface.ReflectCall
 入口は、写した全ての項目を述語の上書きの前の組込みの表に照らす（`entryOk`）。項目の演算子が本体の写しの扱う演算子で、
 写しが結果の sort を決める被演算子の型（`operand = none` の項目は全ての型）なら、項目の組込みの名前は接頭辞
 `%Predicate.` で始まらず、組込みの表がその名前に署名を持てば、署名の結果の sort は写しの結果の sort と同じである。
-全ての項目が照らしに通れば、演算子の表と組込みの表は本体の写しの演算子の対応（`ReflectOpTableAgree`）を満たす
-（`opPrim_agree`）。 -/
+入口は、同じ項目の組込みの署名の結果の型が、本体の写しの値を満たす三つの形（篩の無い基本型、整数の等式の篩、真偽値の
+同値の篩）のどれかであることも照らす（`retOk`。判定は `reflectOpRetOk`）。
+全ての項目が照らしに通れば、演算子の表と組込みの表は本体の写しの演算子の対応（`ReflectOpTableAgree`）と、結果の型の形の
+対応（`ReflectOpRetAgree`）を満たす（`opPrim_agree`・`opPrim_retAgree`）。 -/
 
 namespace Benitoite.Exchange.CanonicalOperators
 
@@ -106,9 +109,15 @@ def candidate (e : Entry) (op : Operator) : Option R.SortSlot :=
 def nameOk (B : R.Builtins) (name : String) (slot : R.SortSlot) : Bool :=
   !name.startsWith "%Predicate." && (B.sig name).all (fun sg => decide (sg.ret.reflectSlot = slot))
 
-/-- 項目の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、名前はその sort に合う。 -/
+/-- 結果の型の形の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、組込みの表が
+項目の名前に持つ署名は、結果の型の形の判定（`reflectOpRetOk`）を通る。 -/
+def retOk (B : R.Builtins) (e : Entry) : Bool :=
+  operators.all fun op => !(e.op == operatorName op) || (candidate e op).isNone || (B.sig e.name).all (reflectOpRetOk op)
+
+/-- 項目の照らし: 項目の演算子の名前を持つ全ての演算子について、写しが結果の sort を決めるなら、名前はその sort に合い、
+署名の結果の型は写しの値を満たす形である。 -/
 def entryOk (B : R.Builtins) (e : Entry) : Bool :=
-  operators.all fun op => !(e.op == operatorName op) || (candidate e op).all (nameOk B e.name)
+  (operators.all fun op => !(e.op == operatorName op) || (candidate e op).all (nameOk B e.name)) && retOk B e
 
 /-- 写した全ての項目が照らしに通れば、演算子の表と組込みの表は本体の写しの演算子の対応を満たす。 -/
 theorem opPrim_agree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entry}
@@ -126,7 +135,8 @@ theorem opPrim_agree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entr
     · rename_i hall
       cases hsome
       have hok := List.all_eq_true.mp h e he
-      have hop2 := List.all_eq_true.mp hok op (mem_operators op)
+      simp only [entryOk, Bool.and_eq_true] at hok
+      have hop2 := List.all_eq_true.mp hok.1 op (mem_operators op)
       have heq : (e.op == operatorName op) = true := by simpa using hne
       have hc : candidate e op = some slot := by
         cases hopnd : e.operand with
@@ -146,6 +156,41 @@ theorem opPrim_agree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entr
       have h2 := hop2.2
       rw [hsg] at h2
       simpa using h2
+    · cases hsome
+
+/-- 写した全ての項目が照らしに通れば、演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通る。 -/
+theorem opPrim_retAgree {atoms : List R.Atom} {B : R.Builtins} {entries : List Entry}
+    (h : entries.all (entryOk B) = true) : ReflectOpRetAgree (opPrim atoms entries) B := by
+  intro op t slot b ts hslot hop sg hsg
+  unfold opPrim at hop
+  obtain ⟨name, hfind, hname⟩ := Option.map_eq_some_iff.mp hop
+  simp only [Prod.mk.injEq] at hname
+  obtain ⟨rfl, -⟩ := hname
+  obtain ⟨e, he, hsome⟩ := List.exists_of_findSome?_eq_some hfind
+  split at hsome
+  · cases hsome
+  · rename_i hne
+    split at hsome
+    · rename_i hall
+      cases hsome
+      have hok := List.all_eq_true.mp h e he
+      simp only [entryOk, Bool.and_eq_true] at hok
+      have hop2 := List.all_eq_true.mp hok.2 op (mem_operators op)
+      have heq : (e.op == operatorName op) = true := by simpa using hne
+      have hc : candidate e op = some slot := by
+        cases hopnd : e.operand with
+        | none =>
+          simp only [candidate, hopnd]
+          exact anySlot_of hslot
+        | some r =>
+          rw [hopnd] at hall
+          have hr : Benitoite.Release.Refinement.Surface.CheckCompare.rawTyEq atoms t r = true := by
+            simpa using hall
+          simp only [candidate, hopnd]
+          rw [reflectOpResultSlot_congr op (tyEqWith_reflectSlot atoms t r hr)]
+          exact hslot
+      simp only [heq, Bool.not_true, Bool.false_or, hc, Option.isNone_some, hsg, Option.all_some] at hop2
+      exact hop2
     · cases hsome
 
 /-! ## 入口の表と照らし -/
@@ -189,5 +234,13 @@ theorem table_agree {std : Bool} {atomsR : List R.Atom} {atoms : Benitoite.Excha
   intro hs
   subst hs
   exact opPrim_agree (h rfl)
+
+/-- 正規名の入口で照らしが通れば、入口の演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通る。 -/
+theorem table_retAgree {std : Bool} {atomsR : List R.Atom} {atoms : Benitoite.Exchange.Eff}
+    {ops : List OperatorEntry} {B : R.Builtins} (h : std = true → (entriesOf std atomsR ops).all (entryOk B) = true) :
+    std = true → ReflectOpRetAgree (table std atomsR atoms ops) B := by
+  intro hs
+  subst hs
+  exact opPrim_retAgree (h rfl)
 
 end Benitoite.Exchange.CanonicalOperators
