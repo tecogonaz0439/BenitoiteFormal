@@ -7,9 +7,14 @@ import Benitoite.Release.Refinement.MathReadingExprLists
 引数を依存列に束縛した文脈（`bindParams Γ as`）で、束縛した変数の列（`boundVars`）が欄の型に型引数を代入した型の列を
 満たすことを照らす（`valsTys`）。写しは、引数の写しの値の項を欄に並べた構成子の値の項である（`ReflectTermEnv.con?`）。
 
-- 値の条件: 欄の位置の値の条件（`Expr.FieldValueCases`）は、式が欄の位置の値を持てば、写しの guard が真の場合の値が
-  その値の項の解釈であることを言う。篩の導入の層の値の条件（`hval`）はここから出る（`Expr.FieldValueCases.hval`）。
-  構成子の呼出しは、引数のこの条件から、この条件を得る（`Expr.FieldValueCases.conCall`）。
+- 値の局所の変数: 検査が通った式の欄の位置の値の局所の変数は、全て文脈の型を持つ位置を指す
+  （`Check.checkExprAt_fieldValue_localsIn`。層を外した案内の検査の帰結を全ての案内に広げる `Check.checkExprAt_peel_induct`
+  と、層を外した案内の局所の参照・構成子の呼出し・record・リストの検査の形を使う）。
+- 値の条件: 欄の位置の値の条件（`Expr.FieldValueCases`）は、式が欄の位置の値を持ち、値の局所の変数が文脈を指せば、写しの
+  guard が真の場合の値がその値の項の解釈であることを言う。篩の導入の層の値の条件（`hval`）はここから出る
+  （`Expr.FieldValueCases.hval`）。値の局所の変数が文脈を指すことは、篩の導入の層の子の検査から出す
+  （`Expr.reflectCases?_mathMeaning_of_peeled_locals`）。構成子の呼出しは、引数のこの条件から、この条件を得る
+  （`Expr.FieldValueCases.conCall`）。
 - 文脈の支持: 仮引数の型の列を足した文脈の支持（`CheckFormation.CtxSupport.bindParams`）。
 - 検査の意味: 引数の観測の列が案内の型の列の意味を満たせば、構成子の値は検査の型の意味を満たす
   （`Check.checkExprAt_conCall_math`）。`valsTys` の読み（`CheckArguments.valsTys_vars_math`）を、束縛の環境
@@ -22,38 +27,327 @@ namespace Benitoite.Release.Refinement.Surface
 section
 variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
 
-/-- 欄の位置の値の条件: 式が欄の位置の値（`Expr.fieldValueOf?`）を持てば、写しの場合のうち guard が真の場合の値は、その
-値の項の解釈である。篩の導入の層（`E_Refine`）の値の条件（`Expr.reflectCases?_mathMeaning_of_peeled` の `hval`）は、
-この条件から出る（`Expr.FieldValueCases.hval`）。構成子の呼出しは、引数のこの条件から、この条件を得る
+/-- 層を外した案内での検査の帰結は、全ての案内での検査の帰結である（篩の導入と包摂の層は、同じ式を子の案内で検査する。
+`B_Sub` の層では式の検査は通らない）。 -/
+theorem Check.checkExprAt_peel_induct {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {e : Expr} {P : Prop}
+    (hnode : ∀ (g : Check.Guide) p path a ε, g.reflectPeel = g →
+      Check.checkExprAt q rows Δ C Γ Φ R p path e a ε g = true → P) :
+    (g : Check.Guide) → ∀ p path a ε, Check.checkExprAt q rows Δ C Γ Φ R p path e a ε g = true → P
+  | g, p, path, a, ε, hc => by
+    rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, -⟩
+    · exact hnode g p path a ε he hc
+    · rw [hgeq] at hc
+      obtain ⟨a', ε', hc'⟩ := Check.checkExprAt_peelStep hr' hc
+      exact Check.checkExprAt_peel_induct hnode g' p path a' ε' hc'
+termination_by g => sizeOf g
+decreasing_by
+  all_goals simp_wf
+  all_goals subst hgeq
+  all_goals (try simp)
+  all_goals (try omega)
+
+/-- 層を外した案内で局所の参照を検査に通せば、局所は文脈の型を持つ位置を指す。 -/
+theorem Check.checkExprAt_local_peeled_inv {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {i : Nat} {a : Ty} {ε : Eff}
+    {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.local i) a ε g = true) : ∃ t, Γ[i]? = some (some t) := by
+  cases g with
+  | unknown => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    all_goals first
+      | (match cs with
+          | [] =>
+            simp only at hc
+            split at hc
+            · rename_i t ht
+              exact ⟨t, ht⟩
+            · simp at hc
+          | _ :: _ => simp at hc)
+      | (match cs with
+          | [g'] =>
+            exfalso
+            simp only [Check.Guide.reflectPeel] at hp
+            have h1 := Check.Guide.reflectPeel_sizeOf g'
+            rw [hp] at h1
+            simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+            omega
+          | [] => simp at hc
+          | _ :: _ :: _ => simp at hc)
+
+/-- 並べた検査が通れば、並べた各検査が通る。 -/
+theorem Check.allChecks_mem : {bs : List Bool} → Check.allChecks bs = true → ∀ b ∈ bs, b = true
+  | [], _, _, hb => by cases hb
+  | b :: bs, h, b', hb => by
+    simp only [Check.allChecks, Bool.and_eq_true] at h
+    rcases List.mem_cons.mp hb with rfl | hb
+    · exact h.1
+    · exact Check.allChecks_mem h.2 b' hb
+
+set_option hygiene false in
+local macro "peeled_args_tac" : tactic => `(tactic| (
+  cases g with
+  | unknown => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    all_goals first
+      | (match cs with
+          | [g'] =>
+            first
+              | (exfalso
+                 simp only [Check.Guide.reflectPeel] at hp
+                 have h1 := Check.Guide.reflectPeel_sizeOf g'
+                 rw [hp] at h1
+                 simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+                 omega)
+              | (simp only at hc
+                 first
+                   | exact ⟨g', hh.tys 0, Check.allChecks_mem hc _ (by simp)⟩
+                   | (split at hc
+                      · exact ⟨g', hh.tys 0, Check.allChecks_mem hc _ (by simp)⟩
+                      · simp at hc))
+          | [] => simp at hc
+          | _ :: _ :: _ => simp at hc)))
+
+/-- 層を外した案内で構成子の呼出しを検査に通せば、引数の列はある型の列で検査に通る。 -/
+theorem Check.checkExprAt_conCall_peeled_args {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName} {us : List Ty}
+    {args : Exprs} {a : Ty} {ε : Eff} {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.conCall c us args) a ε g = true) :
+    ∃ ga as, Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) args as ε ga = true := by
+  peeled_args_tac
+
+/-- 層を外した案内で record の構成を検査に通せば、引数の列はある型の列で検査に通る。 -/
+theorem Check.checkExprAt_record_peeled_args {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {c : ConName} {us : List Ty}
+    {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.record c us positions args) a ε g = true) :
+    ∃ ga as, Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) args as ε ga = true := by
+  peeled_args_tac
+
+/-- 層を外した案内でリストのリテラルを検査に通せば、要素の列はある型の列で検査に通る。 -/
+theorem Check.checkExprAt_list_peeled_args {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {t : Ty} {es : Exprs} {a : Ty}
+    {ε : Eff} {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.list t es) a ε g = true) :
+    ∃ ga as, Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) es as ε ga = true := by
+  peeled_args_tac
+
+theorem Val.localsInList_iff {Γ : Ctx} : {vs : List Val} → (Val.LocalsInList Γ vs ↔ ∀ v ∈ vs, v.LocalsIn Γ)
+  | [] => by simp [Val.LocalsInList]
+  | v :: vs => by simp [Val.LocalsInList, Val.localsInList_iff]
+
+theorem fieldAt_mem_values {α : Type} {i : Nat} : {js : List Nat} → {vs : List α} → {v : α} → fieldAt i js vs = some v → v ∈ vs
+  | [], _, _, h => by simp [fieldAt] at h
+  | _ :: _, [], _, h => by simp [fieldAt] at h
+  | j :: js, w :: vs, v, h => by
+    simp only [fieldAt] at h
+    split at h
+    · cases h; simp
+    · exact List.mem_cons_of_mem _ (fieldAt_mem_values h)
+
+mutual
+  /-- 検査が通った式の欄の位置の値の局所の変数は、全て文脈の型を持つ位置を指す。 -/
+  theorem Check.checkExprAt_fieldValue_localsIn {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+      {Γ : Ctx} {Φ : List Pred} {R : Option Ty} :
+      (e : Expr) → (g : Check.Guide) → (p : Position) → (path : List Nat) → (a : Ty) → (ε : Eff) → (v : Val) →
+      Check.checkExprAt q rows Δ C Γ Φ R p path e a ε g = true → e.fieldValueOf? = some v → v.LocalsIn Γ
+    | e, g, p, path, a, ε, v, hc, hv => by
+      cases e
+      case «local» i =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        exact Check.checkExprAt_peel_induct (fun g _ _ _ _ hp hc => Check.checkExprAt_local_peeled_inv hp hc)
+          g p path a ε hc
+      case paren x =>
+        simp only [Expr.fieldValueOf?] at hv
+        exact Check.checkExprAt_peel_induct (fun g _ _ _ _ hp hc => by
+          obtain ⟨_, ge, -, hce⟩ := Check.checkExprAt_paren_peeled_inv hp hc
+          exact Check.checkExprAt_fieldValue_localsIn x ge _ _ _ _ v hce hv) g p path a ε hc
+      case conCall c us args =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        exact Check.checkExprAt_peel_induct (fun g _ _ _ _ hp hc => by
+          obtain ⟨ga, as, hty⟩ := Check.checkExprAt_conCall_peeled_args hp hc
+          exact Check.checkTypesAt_fieldValues_localsIn args ga _ as _ vs hty hvs) g p path a ε hc
+      case record c us positions args =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        exact Check.checkExprAt_peel_induct (fun g _ _ _ _ hp hc => by
+          obtain ⟨ga, as, hty⟩ := Check.checkExprAt_record_peeled_args hp hc
+          have hl := Val.localsInList_iff.mp (Check.checkTypesAt_fieldValues_localsIn args ga _ as _ vs hty hvs)
+          show Val.LocalsInList Γ _
+          refine Val.localsInList_iff.mpr fun w hw => ?_
+          obtain ⟨j, -, rfl⟩ := List.mem_map.mp hw
+          cases hf : fieldAt j positions vs with
+          | none => simp [Val.LocalsIn]
+          | some w' => simpa using hl w' (fieldAt_mem_values hf)) g p path a ε hc
+      case list t es =>
+        simp only [Expr.fieldValueOf?] at hv
+        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+        exact Check.checkExprAt_peel_induct (fun g _ _ _ _ hp hc => by
+          obtain ⟨ga, as, hty⟩ := Check.checkExprAt_list_peeled_args hp hc
+          exact Check.checkTypesAt_elementValues_localsIn es ga _ as _ vs hty hvs) g p path a ε hc
+      all_goals first
+        | (simp [Expr.fieldValueOf?] at hv; done)
+        | (simp only [Expr.fieldValueOf?, Option.some.injEq] at hv; subst hv; simp [Val.LocalsIn, Val.LocalsInList])
+
+  /-- 型の列で検査が通った式の列の欄の位置の値の局所の変数は、全て文脈の型を持つ位置を指す。 -/
+  theorem Check.checkTypesAt_fieldValues_localsIn {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+      {Γ : Ctx} {Φ : List Pred} {R : Option Ty} :
+      (es : Exprs) → (g : Check.Guide) → (path : List Nat) → (as : List Ty) → (ε : Eff) → (vs : List Val) →
+      Check.checkTypesAt q rows Δ C Γ Φ R path es as ε g = true → es.fieldValues? = some vs → Val.LocalsInList Γ vs
+    | .nil, _, _, _, _, vs, _, hvs => by
+      simp only [Exprs.fieldValues?, Option.some.injEq] at hvs
+      subst hvs
+      trivial
+    | .cons e rest, g, path, as, ε, vs, hc, hvs => by
+      obtain ⟨a, as', hh, ge, gs, rfl, rfl, hce, hcs⟩ := Check.checkTypesAt_cons hc
+      simp only [Exprs.fieldValues?] at hvs
+      obtain ⟨v, hv, hvs⟩ := Option.bind_eq_some_iff.mp hvs
+      obtain ⟨vs', hvs', hvs⟩ := Option.bind_eq_some_iff.mp hvs
+      simp only [pure, Option.some.injEq] at hvs
+      subst hvs
+      exact ⟨Check.checkExprAt_fieldValue_localsIn e ge _ _ a ε v hce hv,
+        Check.checkTypesAt_fieldValues_localsIn rest gs _ as' ε vs' hcs hvs'⟩
+
+  /-- 型の列で検査が通ったリストの要素の列の値の局所の変数は、全て文脈の型を持つ位置を指す。 -/
+  theorem Check.checkTypesAt_elementValues_localsIn {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+      {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} :
+      (es : Exprs) → (g : Check.Guide) → (path : List Nat) → (as : List Ty) → (ε : Eff) → (vs : List Val) →
+      Check.checkTypesAt q rows Δ C Γ Φ R path es as ε g = true → es.elementValues? = some vs → Val.LocalsInList Γ vs
+    | .nil, _, _, _, _, vs, _, hvs => by
+      simp only [Exprs.elementValues?, Option.some.injEq] at hvs
+      subst hvs
+      trivial
+    | .cons e rest, g, path, as, ε, vs, hc, hvs => by
+      obtain ⟨a, as', hh, ge, gs, rfl, rfl, hce, hcs⟩ := Check.checkTypesAt_cons hc
+      simp only [Exprs.elementValues?] at hvs
+      obtain ⟨v, hv, hvs⟩ := Option.bind_eq_some_iff.mp hvs
+      obtain ⟨vs', hvs', hvs⟩ := Option.bind_eq_some_iff.mp hvs
+      simp only [pure, Option.some.injEq] at hvs
+      subst hvs
+      exact ⟨Check.checkExprAt_fieldValue_localsIn e ge _ _ a ε v hce (Expr.fieldValueOf_of_valueOf hv),
+        Check.checkTypesAt_elementValues_localsIn rest gs _ as' ε vs' hcs hvs'⟩
+end
+
+private theorem guideSupport_single_cons {s : List Atom} {r : Check.Rule} {h : Check.Hints} {g' : Check.Guide}
+    (hs : (Check.Guide.node r h [g']).Support s) : h.Support s ∧ g'.Support s := by
+  simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+  exact ⟨hs.1, hs.2.1⟩
+
+/-- `Expr.reflectCases?_mathMeaning_of_peeled` の、値の条件に「値の局所の変数は文脈の型を持つ位置を指す」
+（`v.LocalsIn Γ`）を前提に置ける版。篩の導入の層の子の検査から、値の局所の変数が文脈を指すことを出す
+（`Check.checkExprAt_fieldValue_localsIn`）。 -/
+theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {cons : ConName → Option ConDecl} {Q : CallCond}
+    {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {e : Expr} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hread : Expr.ReflectReadsPeeled B e)
+    (hval : ∀ v t g o, e.valueOf? = some v → v.LocalsIn Γ → v.toTerm? = some t →
+      e.reflectCases? B E path g = some o → ∀ c ∈ o.cases, c.1.interpret ι η = true →
+        c.2.1.bind (Term.interpret ι η) = t.interpret ι ηΓ)
+    (hnode : ∀ (g : Check.Guide) (a : Ty) (ε : Eff) (o : ReflectSlotOut), g.reflectPeel = g →
+      a.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true → e.reflectCases? B E path g = some o →
+      ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
+    (g : Check.Guide) → (a : Ty) → (ε : Eff) → (o : ReflectSlotOut) → a.Support (· ∈ q.formation.atoms) →
+    g.Support q.formation.atoms → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
+    e.reflectCases? B E path g = some o → ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
+  | g, a, ε, o, ha, hg, hc, ho => by
+    rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, he⟩
+    · exact hnode g a ε o he ha hg hc ho
+    · have ho' : e.reflectCases? B E path g' = some o := by
+        rw [hread, he, ← hread] at ho
+        exact ho
+      rw [hgeq] at hc hg
+      obtain ⟨hh, hg'⟩ := guideSupport_single_cons hg
+      rcases hr' with rfl | rfl | rfl
+      · have hc0 := hc
+        rw [Check.checkExprAt.eq_def] at hc
+        simp only [Bool.and_eq_true, Check.allChecks] at hc
+        obtain ⟨_, hc⟩ := hc
+        split at hc
+        · rename_i v hv
+          split at hc
+          · rename_i t s ht hs
+            simp only [Bool.and_eq_true] at hc
+            have heq := (CheckCompare.rawTyEq_spec
+              (show (Ty.refined (h.ty 0) (h.pred 0)).Support (· ∈ q.formation.atoms) from hh.ty 0) ha).mp hc.1
+            subst heq
+            have ih := Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) ε o
+              (hh.ty 0) hg' hc.2.1 ho'
+            have hpf := hc.2.2.2.1
+            rw [hr] at hpf
+            have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
+            rw [Pred.interpret_open] at hgoal
+            have hv' := hval v t _ o hv
+              (Check.checkExprAt_fieldValue_localsIn e g' _ _ _ _ v hc.2.1 (Expr.fieldValueOf_of_valueOf hv)) ht ho
+            refine ⟨ih.1, ih.2.1, fun c hc' hgc => ?_⟩
+            rw [hv' c hc' hgc]
+            refine MathMeaning.subst_refined_iff.mpr ⟨?_, (Pred.interpret_conjuncts _ _).mp hgoal⟩
+            rw [← hv' c hc' hgc]
+            exact ih.2.2 c hc' hgc
+          · simp at hc
+        · simp at hc
+      · obtain ⟨hc', htr⟩ := Check.checkExprAt_sub_math hr hD ha hh hc hη hΦ
+        exact (Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) (h.eff 0) o
+          (hh.ty 0) hg' hc' ho').mono htr
+      · rw [Check.checkExprAt.eq_def] at hc
+        simp at hc
+termination_by g => sizeOf g
+decreasing_by
+  all_goals simp_wf
+  all_goals subst hgeq
+  all_goals (try simp)
+  all_goals (try omega)
+
+/-- 欄の位置の値の条件: 式が欄の位置の値（`Expr.fieldValueOf?`）`v` を持ち、`v` の局所の変数が文脈 `Γ` の型を持つ位置を
+指せば（`v.LocalsIn Γ`）、写しの場合のうち guard が真の場合の値は、その値の項の解釈である。局所の変数の値は文脈の型を
+持つ位置でだけ局所の環境と結び付く（`ReflectTermEnv.MathLocals`）ので、`v.LocalsIn Γ` を前提に置く。篩の導入の層
+（`E_Refine`）の値の条件（`Expr.reflectCases?_mathMeaning_of_peeled_locals` の `hval`）は、この条件から出る（`Expr.FieldValueCases.hval`）。構成子の呼出しは、引数のこの条件から、この条件を得る
 （`Expr.FieldValueCases.conCall`）。 -/
 def Expr.FieldValueCases (ι : SymbolModel) (η ηΓ : ObservationEnvModel) (B : ReflectBodyEnv) (E : ReflectTermEnv)
-    (path : List Pred) (e : Expr) : Prop :=
-  ∀ v t g o, e.fieldValueOf? = some v → v.toTerm? = some t → e.reflectCases? B E path g = some o →
+    (path : List Pred) (Γ : Ctx) (e : Expr) : Prop :=
+  ∀ v t g o, e.fieldValueOf? = some v → v.LocalsIn Γ → v.toTerm? = some t → e.reflectCases? B E path g = some o →
     ∀ c ∈ o.cases, c.1.interpret ι η = true → c.2.1.bind (Term.interpret ι η) = t.interpret ι ηΓ
 
 /-- 欄の位置の値の条件から、篩の導入の層の値の条件を得る（式の値は欄の位置の値でもある）。 -/
-theorem Expr.FieldValueCases.hval {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {e : Expr}
-    {η ηΓ : ObservationEnvModel} (h : Expr.FieldValueCases ι η ηΓ B E path e) :
-    ∀ v t g o, e.valueOf? = some v → v.toTerm? = some t → e.reflectCases? B E path g = some o →
+theorem Expr.FieldValueCases.hval {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {Γ : Ctx} {e : Expr}
+    {η ηΓ : ObservationEnvModel} (h : Expr.FieldValueCases ι η ηΓ B E path Γ e) :
+    ∀ v t g o, e.valueOf? = some v → v.LocalsIn Γ → v.toTerm? = some t → e.reflectCases? B E path g = some o →
       ∀ c ∈ o.cases, c.1.interpret ι η = true → c.2.1.bind (Term.interpret ι η) = t.interpret ι ηΓ :=
-  fun v t g o hv ht ho => h v t g o (Expr.fieldValueOf_of_valueOf hv) ht ho
+  fun v t g o hv hl ht ho => h v t g o (Expr.fieldValueOf_of_valueOf hv) hl ht ho
 
 /-- 計画の無い写しの列（値の引数を飛ばさない）で、各要素が欄の位置の値の条件を満たし、列が欄の位置の値の列を持てば、
 写しの結果の各要素の guard が真の場合の値は、値の項の解釈である。 -/
-theorem Exprs.reflectCasesList?_fieldValues {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+theorem Exprs.reflectCasesList?_fieldValues {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {Γ : Ctx}
     {η ηΓ : ObservationEnvModel} :
-    (es : Exprs) → (∀ e ∈ es.reflectList, Expr.FieldValueCases ι η ηΓ B E path e) →
+    (es : Exprs) → (∀ e ∈ es.reflectList, Expr.FieldValueCases ι η ηΓ B E path Γ e) →
     ∀ (vs : List Val) (g : Check.Guide) (os : List ReflectSlotOut), es.fieldValues? = some vs →
+    Val.LocalsInList Γ vs →
     es.reflectCasesList? B E path false [] g = some os →
     ListForall₂ (fun (o : ReflectSlotOut) (v : Val) => ∀ c ∈ o.cases, c.1.interpret ι η = true →
       c.2.1.bind (Term.interpret ι η) = v.toTerm?.bind (Term.interpret ι ηΓ)) os vs
-  | .nil, _, vs, g, os, hv, h => by
+  | .nil, _, vs, g, os, hv, _, h => by
     simp only [Exprs.fieldValues?, Option.some.injEq] at hv
     subst hv
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     exact .nil
-  | .cons e rest, hall, vs, g, os, hv, h => by
+  | .cons e rest, hall, vs, g, os, hv, hlv, h => by
     simp only [Exprs.fieldValues?] at hv
     obtain ⟨v, hev, hv⟩ := Option.bind_eq_some_iff.mp hv
     obtain ⟨vs', hvs, hv⟩ := Option.bind_eq_some_iff.mp hv
@@ -65,11 +359,11 @@ theorem Exprs.reflectCasesList?_fieldValues {B : ReflectBodyEnv} {E : ReflectTer
     obtain ⟨o, ho, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨os', hos, rfl⟩ := Option.map_eq_some_iff.mp h
     refine .cons ?_ (Exprs.reflectCasesList?_fieldValues rest
-      (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) vs' _ os' hvs hos)
+      (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) vs' _ os' hvs hlv.2 hos)
     intro c hc hcg
     obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp (Expr.fieldValueOf_toTerm_isSome e hev)
     rw [ht, Option.bind_some]
-    exact hall e (by simp [Exprs.reflectList]) v t _ o hev ht ho c hc hcg
+    exact hall e (by simp [Exprs.reflectList]) v t _ o hev hlv.1 ht ho c hc hcg
 
 /-- 直積の組の guard が真なら、組の各値は、対応する子の列の guard が真の場合の値である。 -/
 theorem reflectProduct_mem_cases :
@@ -119,11 +413,12 @@ theorem interpretSlots_fst_eq_toTerm {ηΓ : ObservationEnvModel} :
 並べた構成子の値の項である。 -/
 theorem Expr.FieldValueCases.conCall {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
     {η ηΓ : ObservationEnvModel} {c : ConName} {us : List Ty} {args : Exprs}
-    (hargs : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path e) :
-    Expr.FieldValueCases ι η ηΓ B E path (.conCall c us args) := by
-  intro v t g o hv ht ho k hk hkg
+    (hargs : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path Γ e) :
+    Expr.FieldValueCases ι η ηΓ B E path Γ (.conCall c us args) := by
+  intro v t g o hv hlv ht ho k hk hkg
   simp only [Expr.fieldValueOf?] at hv
   obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp hv
+  simp only [Val.LocalsIn] at hlv
   simp only [Val.toTerm?, Option.some.injEq] at ht
   subst ht
   unfold Expr.reflectCases? at ho
@@ -131,7 +426,7 @@ theorem Expr.FieldValueCases.conCall {B : ReflectBodyEnv} {E : ReflectTermEnv} {
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
   simp only [reflectOuts] at hout
   obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
-  have hlist := Exprs.reflectCasesList?_fieldValues args hargs vs _ os hvs hos
+  have hlist := Exprs.reflectCasesList?_fieldValues args hargs vs _ os hvs hlv hos
   unfold reflectCombine reflectCombineProd at hcs
   obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp hcs
   obtain ⟨l, hl, hkl⟩ := List.mem_flatten.mp hk
@@ -305,11 +600,11 @@ theorem Expr.MathMeaningAt.conCall {cons : ConName → Option ConDecl} {Q : Call
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.conCall c us args))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (hvals : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path e)
+    (hvals : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path Γ e)
     (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAt cons ι ts η Q B (.conCall c us args) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
-  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_conCall B c us args)
+  refine Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ (Expr.reflectReadsPeeled_conCall B c us args)
     (Expr.FieldValueCases.conCall hvals).hval ?_
   intro g a ε o hgp ha hg hc ho
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
