@@ -380,4 +380,121 @@ theorem constantString?_shape {e : Expr} {s : String} (h : constantString? e = s
     exact evalConstant_string_shape _ _ _ _ _ hs
   · cases h
 
+/-- 文字列の値を持つ定数の式の、値の計算の形: 文字列のリテラル、それを括弧で包んだ式、定数の参照の本体、二つの文字列の
+連結、文字列の補間のどれかである。`StringConstantShape` と違い、括弧・定数の参照・連結の子の値を持つ。 -/
+inductive StringConstantEval : String → Expr → Prop where
+  | literal (s : String) : StringConstantEval s (.literal (.string s))
+  | paren {s : String} {e : Expr} : StringConstantEval s e → StringConstantEval s (.paren e)
+  | constE {s : String} (ty : Ty) {body : Expr} : StringConstantEval s body → StringConstantEval s (.constE ty body)
+  | add {sl sr : String} (ty : Ty) {l r : Expr} :
+      StringConstantEval sl l → StringConstantEval sr r → StringConstantEval (sl ++ sr) (.binary .add ty l r)
+  | interpolation (s : String) (parts : List InterpPart) (es fs : Exprs) :
+      StringConstantEval s (.interpolation parts es fs)
+
+private theorem binaryInteger_ne_string {op : BinOp} {a b : ConstantValue} {s : String} :
+    binaryInteger op a b ≠ some (.string s) := by
+  intro h
+  unfold binaryInteger at h
+  (repeat' split at h) <;> simp_all
+
+private theorem negateValue_ne_string {a : ConstantValue} {s : String} : negateValue a ≠ some (.string s) := by
+  intro h
+  unfold negateValue at h
+  (repeat' split at h) <;> simp_all
+
+private theorem checkedString_eq {lim : Nat} {s t : String} {n n' : Nat}
+    (h : checkedString lim s n = some (t, n')) : t = s := by
+  unfold checkedString at h
+  split at h
+  · unfold spend at h
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      exact h.1.symm
+    · cases h
+  · cases h
+
+private theorem ofOption_some {α : Type} {o : Option α} {n n' : Nat} {v : α} (h : ofOption o n = some (v, n')) :
+    o = some v := by
+  cases o with
+  | none => simp [ofOption] at h
+  | some w =>
+    simp only [ofOption, pure, StateT.pure, Option.some.injEq, Prod.mk.injEq] at h
+    rw [h.1]
+
+/-- 文字列の値を返す定数の評価の式は、`StringConstantEval` の形である。 -/
+theorem evalConstant_string_eval : ∀ (fuel stringLimit byteBudget : Nat) (e : Expr) (s : String),
+    evalConstant fuel stringLimit byteBudget e = some (.string s) → StringConstantEval s e
+  | 0, _, _, _, _, h => by simp [evalConstant, evalConstantM, StateT.run] at h
+  | fuel + 1, lim, bud, e, s, h => by
+    cases e with
+    | paren inner =>
+      refine .paren (evalConstant_string_eval fuel lim bud inner s ?_)
+      simpa [evalConstant, evalConstantM] using h
+    | constE ty body =>
+      refine .constE ty (evalConstant_string_eval fuel lim bud body s ?_)
+      simpa [evalConstant, evalConstantM] using h
+    | literal l =>
+      have hs := evalConstant_string_shape (fuel + 1) lim bud (.literal l) s h
+      cases hs
+      exact .literal s
+    | interpolation parts es fs => exact .interpolation s parts es fs
+    | binary op ty l r =>
+      simp only [evalConstant, StateT.run] at h
+      split at h
+      · rename_i value b' heq
+        simp only [Option.some.injEq] at h
+        subst h
+        cases op
+        all_goals first
+          | (simp only [evalConstantM] at heq
+             cases heq; done)
+          | skip
+        all_goals simp only [evalConstantM, bind, StateT.bind] at heq
+        all_goals first
+          | (simp at heq; done)
+          | skip
+        all_goals obtain ⟨⟨lv, n1⟩, hl, heq⟩ := Option.bind_eq_some_iff.mp heq
+        all_goals dsimp only at heq
+        all_goals obtain ⟨⟨rv, n2⟩, hr, heq⟩ := Option.bind_eq_some_iff.mp heq
+        all_goals dsimp only at heq
+        all_goals first
+          | exact absurd (ofOption_some heq) binaryInteger_ne_string
+          | skip
+        case add =>
+          have hl' : evalConstant fuel lim bud l = some lv := by simp [evalConstant, StateT.run, hl]
+          have hr' : evalConstant fuel lim n1 r = some rv := by simp [evalConstant, StateT.run, hr]
+          cases lv <;> cases rv
+          all_goals first
+            | exact absurd (ofOption_some heq) binaryInteger_ne_string
+            | skip
+          obtain ⟨⟨t, n3⟩, ht, heq2⟩ := Option.bind_eq_some_iff.mp heq
+          have ht' := checkedString_eq ht
+          subst ht'
+          simp only [pure, StateT.pure, Option.some.injEq, Prod.mk.injEq, ConstantValue.string.injEq] at heq2
+          obtain ⟨rfl, -⟩ := heq2
+          exact .add ty (evalConstant_string_eval fuel lim bud l _ hl')
+            (evalConstant_string_eval fuel lim n1 r _ hr')
+      · cases h
+    | neg ty inner =>
+      simp only [evalConstant, StateT.run] at h
+      split at h
+      · rename_i value b' heq
+        simp only [Option.some.injEq] at h
+        subst h
+        simp only [evalConstantM, bind, StateT.bind] at heq
+        obtain ⟨⟨v, n1⟩, -, heq⟩ := Option.bind_eq_some_iff.mp heq
+        exact absurd (ofOption_some heq) negateValue_ne_string
+      · cases h
+    | _ =>
+      exact match evalConstant_string_shape (fuel + 1) lim bud _ s h with | _ => by contradiction
+
+/-- 文字列の定数のパターンの式は、`StringConstantEval` の形である。 -/
+theorem constantString?_eval {e : Expr} {s : String} (h : constantString? e = some s) : StringConstantEval s e := by
+  unfold constantString? at h
+  split at h
+  · rename_i s' hs
+    cases h
+    exact evalConstant_string_eval _ _ _ _ _ hs
+  · cases h
+
 end Benitoite.Release.Refinement.Surface.PatternValues

@@ -618,4 +618,289 @@ theorem Expr.MathMeaningAt.callMatchesValues {cons : ConName → Option ConDecl}
 
 end
 
+/-! ## 評価する定数のパターン -/
+
+/-- 基本型の sort と同じ sort を持つ型は、どの原子の条件でも支持を持つ（基本型か、基本型の篩）。 -/
+theorem Ty.support_of_sort_eq_base (P : Atom → Prop) (a : Ty) (b : BaseTy) (h : a.sort? = (Ty.base b).sort?) :
+    a.Support P := by
+  cases a
+  case refined a p =>
+    simp only [Ty.sort?] at h
+    exact Ty.support_of_sort_eq_base P a b h
+  all_goals first | (simp [Ty.Support]; done) | (cases b <;> simp [Ty.sort?] at h; done) | skip
+termination_by a
+
+private theorem guideSupport_one' {s : List Atom} {r : Check.Rule} {h : Check.Hints} {g' : Check.Guide}
+    (hs : (Check.Guide.node r h [g']).Support s) : h.Support s ∧ g'.Support s := by
+  simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+  exact ⟨hs.1, hs.2.1⟩
+
+private theorem guideSupport_two' {s : List Atom} {r : Check.Rule} {h : Check.Hints} {g1 g2 : Check.Guide}
+    (hs : (Check.Guide.node r h [g1, g2]).Support s) : h.Support s ∧ g1.Support s ∧ g2.Support s := by
+  simp only [Check.Guide.Support, Check.GuidesSupport] at hs
+  exact ⟨hs.1, hs.2.1, hs.2.2.1⟩
+
+set_option hygiene false in
+local macro "peeled_two_tac" : tactic => `(tactic| (
+  cases g with
+  | unknown => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | failure _ => rw [Check.checkExprAt.eq_def] at hc; simp at hc
+  | node r hh cs =>
+    rw [Check.checkExprAt.eq_def] at hc
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨_, hc⟩ := hc
+    cases r
+    all_goals first | (simp at hc; done) | (simp [dictValueSig] at hc; done) | skip
+    all_goals first
+      | (match cs with
+          | [g1, g2] => exact ⟨hh, g1, g2, rfl⟩
+          | [] => simp at hc
+          | [_] => simp at hc
+          | _ :: _ :: _ :: _ => simp at hc)
+      | (match cs with
+          | [g'] =>
+            exfalso
+            simp only [Check.Guide.reflectPeel] at hp
+            have h1 := Check.Guide.reflectPeel_sizeOf g'
+            rw [hp] at h1
+            simp only [Check.Guide.node.sizeOf_spec, List.cons.sizeOf_spec, List.nil.sizeOf_spec] at h1
+            omega
+          | [] => simp at hc
+          | _ :: _ :: _ => simp at hc)))
+
+/-- 層を外した案内で二項演算の式を検査に通せば、案内は二項演算の規則の節点で、子は二つである。 -/
+theorem Check.checkExprAt_binary_peeled_inv {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {op : BinOp} {t : Ty} {l r : Expr}
+    {a : Ty} {ε : Eff} {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.binary op t l r) a ε g = true) :
+    ∃ hh gl gr, g = .node .E_Binary hh [gl, gr] := by
+  peeled_two_tac
+
+/-- 層を外した案内で文字列の補間の式を検査に通せば、案内は補間の規則の節点で、子は二つである。 -/
+theorem Check.checkExprAt_interpolation_peeled_inv {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {parts : List InterpPart}
+    {es fs : Exprs} {a : Ty} {ε : Eff} {g : Check.Guide} (hp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.interpolation parts es fs) a ε g = true) :
+    ∃ hh g1 g2, g = .node .E_Interpolation hh [g1, g2] := by
+  peeled_two_tac
+
+/-- 補間の規則（`E_Interpolation`）の検査は、検査の型を篩の無い文字列の型と照らす。 -/
+theorem Check.checkExprAt_interpolation_ty {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {parts : List InterpPart}
+    {es fs : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {cs : List Check.Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.interpolation parts es fs) a ε (.node .E_Interpolation hh cs)
+      = true) :
+    CheckCompare.rawTyEq q.formation.atoms (.base .string) a = true := by
+  rw [Check.checkExprAt.eq_def] at hc
+  dsimp only at hc
+  replace hc := (Bool.and_eq_true_iff.mp hc).2
+  split at hc
+  · simp only [Check.allChecks, Bool.and_eq_true, and_true] at hc
+    exact hc.1
+  · cases hc
+
+/-- 二項演算の規則（`E_Binary`）の検査の成功: 署名の一つ目の仮引数の型が sort を持つ基本型なら、左の被演算子の観測は、
+被演算子の型の意味を満たすとき、その sort の観測である（依存列の具体化の検査が、仮引数に当てた変数を案内の型で検査し、
+仮引数の型への証明書を照らす）。 -/
+theorem Check.checkExprAt_binary_firstBase {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {op : BinOp} {t : Ty} {l r : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints}
+    {gl gr : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.binary op t l r) a ε (.node .E_Binary hh [gl, gr]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ b ts' sg lt ut, q.opPrim (.binary op) t = some (b, ts') ∧ q.B.sig b = some sg ∧
+      hh.operatorTypes [t, t] = [lt, ut] ∧
+      (lt.Support (· ∈ q.formation.atoms) → ut.Support (· ∈ q.formation.atoms) →
+        ∀ ol or, MathMeaning cons ι ηΓ (lt.subst ts []) ol → MathMeaning cons ι ηΓ (ut.subst ts []) or →
+          ∀ b0 rest, sg.params = .base b0 :: rest → ∀ s, (Ty.base b0).sort? = some s →
+            ∃ ob, ol = some ob ∧ ob.sort = s) := by
+  obtain ⟨b, ts', sg, ds, lt, ut, hop, hhd, hlu, -, -, hv, -⟩ := Check.checkExprAt_binary (p := p) hc
+  unfold Check.head at hhd
+  obtain ⟨psig, hpsig, rfl⟩ := CheckArguments.head_primName_nil_tel hhd
+  unfold Check.valsTel at hv
+  obtain ⟨n, a0, rest, n', a1, rest', bb, g, c, bb', g', c', hT, hgs, harg1, hcs1, hb1, harg2, hcs2⟩ :=
+    CheckArguments.valsTel_two_args hv
+  refine ⟨b, ts', psig, lt, ut, hop, hpsig, hlu, fun hls hus ol or hml hmu => ?_⟩
+  have hmu' : MathMeaning cons ι (ηΓ.withSelf ol) ((ut.shiftV 1 0).subst ts []) or := by
+    rw [Ty.subst_shiftV_one_closed hη.1]
+    exact hmu.shift_withSelf ol
+  have hη' : ObservationEnvModel.MathCtxSubst cons ι ts ((ηΓ.withSelf ol).withSelf or) (bindParams Γ [lt, ut]) := by
+    rw [bindParams_two]
+    exact (hη.extend hml).extend hmu'
+  have hΦ' : ∀ x ∈ liftMany 2 Φ, x.interpret ι ((ηΓ.withSelf ol).withSelf or) = true := by
+    intro x hx'
+    have hx2 : x ∈ (Φ.map Pred.lift).map Pred.lift := hx'
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx2
+    obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+    rw [Pred.interpret_lift_withSelf, Pred.interpret_lift_withSelf]
+    exact hΦ z hz
+  have hctx' : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ [lt, ut]) := by
+    rw [bindParams_two]
+    exact (hctx.extend hls).extend ((Ty.support_shiftV_iff _ _ _ _).mpr hus)
+  have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+    unfold Check.Hints.args
+    cases h0 : hh.arguments[0]? with
+    | none => simp [CheckArguments.ElemGuidesSupport]
+    | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+  rw [hgs] at hga
+  simp only [CheckArguments.ElemGuidesSupport, CheckArguments.ElemGuide.Support] at hga
+  obtain ⟨⟨hbb, hg, hc1⟩, -, -⟩ := hga
+  simp only [hr] at hcs1
+  have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 1 < 2) hctx' hη' hΦ' g _ bb hbb hg
+    harg1
+  simp only [PrimSig.tel] at hT
+  intro b0 rest0 hps0 s hs0
+  cases hns : psig.names with
+  | nil => simp [hns, hps0, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
+      Tel.normWith, Tel.shiftV] at hT
+  | cons n0 ns =>
+  simp only [hns, hps0, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
+    Tel.shiftV, Tel.param.injEq] at hT
+  obtain ⟨-, rfl, rfl⟩ := hT
+  have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly []) (typeEnvAt 0 ts' []) 2 0 (.base b0)
+    (by rw [hs0]; rfl)
+  rw [hs0] at hsa
+  have hm := LeCertificate.checkAs_math_transfer_subst hD hbb
+    (Ty.support_of_sort_eq_base _ _ b0 (hsa.trans hs0.symm)) hc1 hcs1 hη' hΦ' _ hm1
+  exact MathMeaning.subst_observed hm hsa
+
+/-- 文字列の連結の検査（`E_Binary` の加算）の数学の意味: 演算子の表と組込みの表が文字列の連結の対応を満たせば、二つの
+被演算子の文字列の観測が被演算子の型の意味を満たすとき、連結した文字列の観測は検査の型の意味を満たす。 -/
+theorem Check.checkExprAt_strAdd_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {t : Ty} {l r : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints}
+    {gl gr : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hstr : ReflectStrAddInputsAgree q)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (ha : a.Support (· ∈ q.formation.atoms))
+    (hhs : hh.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.binary .add t l r) a ε (.node .E_Binary hh [gl, gr]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ lt ut, hh.operatorTypes [t, t] = [lt, ut] ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path 0) l lt ε gl = true ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path 1) r ut ε gr = true ∧
+      (lt.Support (· ∈ q.formation.atoms) → ut.Support (· ∈ q.formation.atoms) →
+        ∀ sl sr, MathMeaning cons ι ηΓ (lt.subst ts []) (some (.string sl)) →
+          MathMeaning cons ι ηΓ (ut.subst ts []) (some (.string sr)) →
+          MathMeaning cons ι ηΓ (a.subst ts []) (some (.string (sl ++ sr)))) := by
+  obtain ⟨b, ts', sg, lt, ut, hop, hsg, hlu, hl, hr', rt, hrt, hfin⟩ :=
+    Check.checkExprAt_binary_math (p := p) hr hD ha hhs hc hη hΦ
+  obtain ⟨b2, ts2, sg2, lt2, ut2, hop2, hsg2, hlu2, hfb⟩ :=
+    Check.checkExprAt_binary_firstBase (p := p) hr hD hctx hhs hc hη hΦ
+  rw [hop] at hop2
+  simp only [Option.some.injEq, Prod.mk.injEq] at hop2
+  obtain ⟨rfl, rfl⟩ := hop2
+  rw [hsg] at hsg2
+  simp only [Option.some.injEq] at hsg2
+  subst hsg2
+  rw [hlu] at hlu2
+  simp only [List.cons.injEq, and_true] at hlu2
+  obtain ⟨rfl, rfl⟩ := hlu2
+  refine ⟨lt, ut, hlu, hl, hr', fun hls hus sl sr hml hmu => ?_⟩
+  obtain ⟨-, hsig⟩ := hstr t b ts' hop
+  obtain ⟨b0, rest, hps, hstr0⟩ := hsig sg hsg
+  obtain ⟨s0, hs0⟩ : ∃ s0, (Ty.base b0).sort? = some s0 := by cases b0 <;> exact ⟨_, rfl⟩
+  obtain ⟨ob, hob, hobs⟩ := hfb hls hus _ _ hml hmu b0 rest hps s0 hs0
+  simp only [Option.some.injEq] at hob
+  subst hob
+  have hs1 : (Ty.base b0).sort? = some .string := by
+    rw [hs0, ← hobs]
+    rfl
+  obtain ⟨bt, hret, hbt⟩ := hstr0 hs1
+  have hrt' := opRetTy2_base hret hrt
+  subst hrt'
+  refine hfin (by simp [Ty.Support]) _ _ _ hml hmu ?_
+  exact MathMeaning.subst_of_base (MathMeaning.base_value (o := .string (sl ++ sr)) (by simpa [Observation.sort] using hbt)
+    (by simp [Observation.sort]) (by simp [Observation.sort]))
+
+/-- 文字列の定数の式が値を持てば、値の項の解釈は定数の文字列の観測である（値を持つのは括弧で包んだリテラルだけ）。 -/
+theorem Expr.stringConstantEval_value {ι : SymbolModel} (η : ObservationEnvModel) {s : String} {e : Expr}
+    (hs : PatternValues.StringConstantEval s e) {v : Val} {t : Term} (hv : e.valueOf? = some v)
+    (ht : v.toTerm? = some t) : t.interpret ι η = some (.string s) := by
+  induction hs generalizing v with
+  | literal s =>
+    simp only [Expr.valueOf?, Option.some.injEq] at hv
+    subst hv
+    simp [Literal.toConst, Val.toTerm?] at ht
+    subst ht
+    simp [Term.interpret]
+  | paren _ ih => exact ih (by simpa [Expr.valueOf?] using hv) ht
+  | constE => simp [Expr.valueOf?] at hv
+  | add => simp [Expr.valueOf?] at hv
+  | interpolation => simp [Expr.valueOf?] at hv
+
+/-- 文字列の定数の式の検査の型の数学の意味: 値の計算の形（`PatternValues.StringConstantEval`）の式の検査が通れば、定数の
+文字列の観測は検査の型の意味を満たす。定数の式（`E_Const`）の中は、局所を全て隠した文脈と事実の無い前提で検査する。
+文字列の連結は、演算子の表と組込みの表の文字列の連結の対応（`ReflectStrAddInputsAgree`）から得る。 -/
+theorem Check.checkExprAt_stringConst_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    (x : Expr) {s : String} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    {path : List Nat} {a : Ty} {ε : Eff} {g : Check.Guide} {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hstr : ReflectStrAddInputsAgree q)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ y ∈ Φ, y.interpret ι ηΓ = true)
+    (hs : PatternValues.StringConstantEval s x) (hes : Check.ExprSupport q x) (ha : a.Support (· ∈ q.formation.atoms))
+    (hg : g.Support q.formation.atoms) (hc : Check.checkExprAt q rows Δ C Γ Φ R p path x a ε g = true) :
+    MathMeaning cons ι ηΓ (a.subst ts []) (some (.string s)) := by
+  refine Check.checkExprAt_layers_math hr hD hη hΦ
+    (fun v t hv ht => Expr.stringConstantEval_value ηΓ hs hv ht) ?_ g a ε ha hg hc
+  intro g' a' ε' hp ha' hg' hc'
+  clear hc hg
+  cases hs with
+  | literal s =>
+    have h2 := Check.checkExprAt_leaf_mathValue (cons := cons) (t := .string s) rfl hr hD hη hΦ rfl g' a' ε' ha' hg' hc'
+    simpa [Term.interpret] using h2
+  | paren hs' =>
+    obtain ⟨hh, ge, rfl, hce⟩ := Check.checkExprAt_paren_peeled_inv hp hc'
+    exact Check.checkExprAt_stringConst_math _ hr hD hstr hctx hη hΦ hs' hes ha' (guideSupport_one' hg').2 hce
+  | constE ty hs' =>
+    obtain ⟨hh, gb, rfl⟩ := Check.checkExprAt_constE_peeled_inv hp hc'
+    obtain ⟨hta, hcb⟩ := Check.reflectChecker_const (Δ := Δ) (Φ := Φ) (p := p) (hh := hh) (gb := gb) hc'
+    have hta := (CheckCompare.rawTyEq_spec hes.1 ha').mp hta
+    subst hta
+    exact Check.checkExprAt_stringConst_math _ (q := q.forConstant path) hr hD (hstr.forConstant path)
+      (fun i b h => by simp at h) (ObservationEnvModel.MathCtxSubst.hide hη) (fun _ hy => by cases hy) hs' hes.2
+      hes.1 (guideSupport_one' hg').2 hcb
+  | add ty hl hr2 =>
+    obtain ⟨hh, gl, gr, rfl⟩ := Check.checkExprAt_binary_peeled_inv hp hc'
+    have hs := guideSupport_two' hg'
+    obtain ⟨lt, ut, hlu, hcl, hcr, hfin⟩ := Check.checkExprAt_strAdd_math hr hD hstr hctx ha' hs.1 hc' hη hΦ
+    have hlus : lt.Support (· ∈ q.formation.atoms) ∧ ut.Support (· ∈ q.formation.atoms) := by
+      have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [ty, ty] from ⟨hes.1, hes.1, trivial⟩)
+      rw [hlu] at h1
+      exact ⟨h1.1, h1.2.1⟩
+    exact hfin hlus.1 hlus.2 _ _
+      (Check.checkExprAt_stringConst_math _ hr hD hstr hctx hη hΦ hl hes.2.1 hlus.1 hs.2.1 hcl)
+      (Check.checkExprAt_stringConst_math _ hr hD hstr hctx hη hΦ hr2 hes.2.2 hlus.2 hs.2.2 hcr)
+  | interpolation s parts es fs =>
+    obtain ⟨hh, g1, g2, rfl⟩ := Check.checkExprAt_interpolation_peeled_inv hp hc'
+    have h1 := Check.checkExprAt_interpolation_ty hc'
+    have h2 := (CheckCompare.rawTyEq_spec (show (Ty.base .string).Support (· ∈ q.formation.atoms) by simp [Ty.Support])
+      ha').mp h1
+    subst h2
+    exact MathMeaning.subst_of_base (MathMeaning.base_value (o := .string s) rfl (by simp [Observation.sort])
+      (by simp [Observation.sort]))
+termination_by x
+
+/-- 写しが定数のパターンと読む式（`Expr.reflectPatternConstant?`）の検査の型の数学の意味。 -/
+theorem Check.checkExprAt_patternConst_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {x : Expr} {str : String} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    {path : List Nat} {a : Ty} {ε : Eff} {g : Check.Guide} {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hstr : ReflectStrAddInputsAgree q)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ y ∈ Φ, y.interpret ι ηΓ = true)
+    (hpc : x.reflectPatternConstant? = some str) (hes : Check.ExprSupport q x)
+    (ha : a.Support (· ∈ q.formation.atoms))
+    (hg : g.Support q.formation.atoms) (hc : Check.checkExprAt q rows Δ C Γ Φ R p path x a ε g = true) :
+    MathMeaning cons ι ηΓ (a.subst ts []) (some (.string str)) := by
+  unfold Expr.reflectPatternConstant? at hpc
+  split at hpc
+  · exact Check.checkExprAt_stringConst_math x hr hD hstr hctx hη hΦ (PatternValues.constantString?_eval hpc) hes ha
+      hg hc
+  · cases hpc
+
 end Benitoite.Release.Refinement.Surface

@@ -2384,6 +2384,8 @@ private structure CheckedParts (standardNames : Bool) where
   ops : standardNames = true → ReflectOpTableAgree val.base.opPrim val.table
   /-- 正規名の入口では、演算子の表が写しの扱う演算子に選ぶ組込みの全ての署名は、結果の型の形の判定を通る。 -/
   opsRet : standardNames = true → ReflectOpRetAgree val.base.opPrim val.table
+  /-- 正規名の入口では、演算子の表が加算に選ぶ組込みの署名は、文字列の連結の対応を満たす。 -/
+  opsStrAdd : standardNames = true → ReflectStrAddAgree val.base.opPrim val.table
 
 open Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備で本体を形成する文脈。検査器の表の原子の一覧と署名を読む。 -/
@@ -3391,7 +3393,8 @@ private def prepareCheckedParts (standardNames : Bool) (input : Input) (b : Buil
     bodies, linking.down, values, assumed, checker.catalog, static, effectKinds, domain,
     bodyScopes.down, primScopes.down, assumedRows.down, queries.down,
     CanonicalOperators.table_agree opsChecked.down,
-    CanonicalOperators.table_retAgree opsChecked.down⟩
+    CanonicalOperators.table_retAgree opsChecked.down,
+    CanonicalOperators.table_strAdd opsChecked.down⟩
 
 /-- 全表を支持の証拠とともに形成し、変性と外部宣言の整形式性を検査する。標準表との照合には参照の閉包を使う。 -/
 def prepareParts (input : Input) (b : BuiltinInput) (s : StdlibInput)
@@ -4061,6 +4064,18 @@ theorem prepareCanonical_reflectOpRet {input b s operators p}
   show ReflectOpRetAgree x.val.base.opPrim x.val.prepared.input.B
   rw [parts_prepared_builtins]
   refine ReflectOpRetAgree.overlay (x.ops rfl) (x.opsRet rfl) (List.all_eq_true.mpr fun pair member => ?_)
+  simp only [predicateRows] at member
+  exact PredicateRowCollection.collectAvoid_prefix member
+
+open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、演算子の表と組込みの表は文字列の連結の対応を満たす。準備は加算の項目の署名を照らした。
+重ねる内部行は接頭辞 `%Predicate.` の名前だけである。 -/
+theorem prepareCanonical_strAdd {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) : ReflectStrAddInputsAgree p.input := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  show ReflectStrAddAgree x.val.base.opPrim x.val.prepared.input.B
+  rw [parts_prepared_builtins]
+  refine ReflectStrAddAgree.overlay (x.opsStrAdd rfl) (List.all_eq_true.mpr fun pair member => ?_)
   simp only [predicateRows] at member
   exact PredicateRowCollection.collectAvoid_prefix member
 
