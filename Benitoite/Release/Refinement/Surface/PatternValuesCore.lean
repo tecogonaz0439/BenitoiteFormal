@@ -326,4 +326,58 @@ def constantString? (e : Expr) : Option String :=
   | some (.string s) => some s
   | _ => none
 
+/-- 文字列の値を持つ定数の式の形: 文字列のリテラル、それを括弧で包んだ式、計算する式（定数の参照・二項の演算・負号・
+文字列の補間）のどれかである。 -/
+inductive StringConstantShape (s : String) : Expr → Prop where
+  | literal : StringConstantShape s (.literal (.string s))
+  | paren {e : Expr} : StringConstantShape s e → StringConstantShape s (.paren e)
+  | constE (ty : Ty) (body : Expr) : StringConstantShape s (.constE ty body)
+  | binary (op : BinOp) (ty : Ty) (l r : Expr) : StringConstantShape s (.binary op ty l r)
+  | neg (ty : Ty) (inner : Expr) : StringConstantShape s (.neg ty inner)
+  | interpolation (parts : List InterpPart) (es fs : Exprs) : StringConstantShape s (.interpolation parts es fs)
+
+/-- 文字列の値を返す定数の評価の式は、`StringConstantShape` の形である。 -/
+theorem evalConstant_string_shape : ∀ (fuel stringLimit byteBudget : Nat) (e : Expr) (s : String),
+    evalConstant fuel stringLimit byteBudget e = some (.string s) → StringConstantShape s e
+  | 0, _, _, _, _, h => by simp [evalConstant, evalConstantM, StateT.run] at h
+  | fuel + 1, lim, bud, e, s, h => by
+    cases e with
+    | paren inner =>
+      refine .paren (evalConstant_string_shape fuel lim bud inner s ?_)
+      simpa [evalConstant, evalConstantM] using h
+    | literal l =>
+      simp only [evalConstant, evalConstantM, StateT.run] at h
+      split at h
+      · rename_i value b' heq
+        simp only [Option.some.injEq] at h
+        subst h
+        cases l <;> simp only [literalValue, checkedString, StateT.pure, pure, bind, StateT.bind] at heq
+        all_goals (repeat' split at heq) <;> (try simp_all [StateT.pure, pure])
+        all_goals (simp only [spend] at heq; (repeat' split at heq) <;> simp_all)
+        all_goals exact .literal
+      · cases h
+    | constE ty body => exact .constE ty body
+    | binary op ty l r => exact .binary op ty l r
+    | neg ty inner => exact .neg ty inner
+    | interpolation parts es fs => exact .interpolation parts es fs
+    | _ =>
+      simp only [evalConstant, evalConstantM, StateT.run] at h
+      first
+        | cases h
+        | (split at h
+           · rename_i value b' heq
+             simp only [Option.some.injEq] at h
+             subst h
+             (repeat' split at heq) <;> simp_all [StateT.pure, pure]
+           · cases h)
+
+/-- 文字列の定数のパターンの式は、`StringConstantShape` の形である。 -/
+theorem constantString?_shape {e : Expr} {s : String} (h : constantString? e = some s) : StringConstantShape s e := by
+  unfold constantString? at h
+  split at h
+  · rename_i s' hs
+    cases h
+    exact evalConstant_string_shape _ _ _ _ _ hs
+  · cases h
+
 end Benitoite.Release.Refinement.Surface.PatternValues
