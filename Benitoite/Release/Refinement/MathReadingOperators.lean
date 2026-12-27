@@ -12,11 +12,12 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 
 - 数学の意味の対応（`Surface.ReflectOpMathAgree`）: 写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名で、
   写しの値の項（単項は被演算子を `.var 0` に、二項は左を `.var 1`、右を `.var 0` に置いた形）は、その結果の型の意味を
-  満たす（`Surface.ReflectOpRetMeaning`）。符号の反転・加算・減算・乗算の分を置く。商と余り・比較は、それぞれの腕を入れる
-  ときに足す。
+  満たす（`Surface.ReflectOpRetMeaning`）。符号の反転・加算・減算・乗算・商と余りの分を置く。商と余りは、署名の仮引数の
+  型の sort が全て整数であることも含む。比較は、その腕を入れるときに足す。
 - 構文の判定からの帰結（`Surface.reflectOpRetOk_meaning`・`Surface.ReflectOpRetInputsAgree.math`）: 結果の型の形の判定
   （`Surface.reflectOpRetOk`）を通る署名は、意味の対応を満たす。篩の無い基本型と、整数の等式の篩の型は、依存列の具体化と
-  値の代入で変わらない（`Surface.opRetTy1_base`・`Surface.opRetTy1_neg`・`Surface.opRetTy2_base`・`Surface.opRetTy2_addSub`）。
+  値の代入で変わらない（`Surface.opRetTy1_base`・`Surface.opRetTy1_neg`・`Surface.opRetTy2_base`・`Surface.opRetTy2_addSub`・
+  `Surface.opRetTy2_divMod`）。仮引数の型の sort は、判定の仮引数の照らし（`Surface.reflectOpParamsOk`）から得る。
 - 規則の検査の成功（`Surface.Check.checkExprAt_neg_math`・`Surface.Check.checkExprAt_binary_math`）: 子は被演算子の型で検査
   され、被演算子の観測がその型の意味を満たせば、被演算子を置いた環境で結果の型の意味を満たす値は、部分型の証明書で
   検査の型の意味へ移る。
@@ -28,8 +29,12 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
   （`Val.toTerm?`）なので、観測は整数である。
 - 符号の反転と乗算の腕（`Surface.Expr.MathMeaningAt.neg`・`Surface.Expr.MathMeaningAt.binary_mul`）: 子の言明と、定数の側の
   整数の定数の式の意味から、式の言明を得る。
-- 束ねた値の変数の実引数の検査（`Surface.CheckArguments.arg_var_math`）: 変数の観測は案内の型の意味を満たす。商と余り・比較の
-  腕で、被演算子の観測が署名の仮引数の型の意味を満たすこと（仮引数の型の sort の観測であること）を導くために置く。
+- 束ねた値の変数の実引数の検査（`Surface.CheckArguments.arg_var_math`）: 変数の観測は案内の型の意味を満たす。
+- 被演算子の観測の sort（`Surface.Check.checkExprAt_binary_operands`）: 二項演算の検査は、仮引数に当てた被演算子の変数を
+  案内の型で検査し、その型から仮引数の型への部分型の証明書を照らす（`Surface.CheckArguments.valsTel_two_args`）。依存列の
+  具体化と正規化と値のずらしは sort を持つ型の sort を保つので、署名の仮引数の型の sort が整数なら、被演算子の観測は整数である。
+- 商と余りの腕（`Surface.Expr.MathMeaningAt.binary_divMod`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を
+  得る。左の観測が整数であることは、上の被演算子の観測の sort から得る。
 -/
 namespace Benitoite.Release.Refinement.Surface
 
@@ -109,9 +114,29 @@ theorem opRetTy2_addSub {q : CheckFormation.Input} {sg : PrimSig} {ts : List Ty}
       Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts, predBind, termBind, termBind?, upValues,
       Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, Val.toTerm?, SubstEnv.up] at h <;> exact h.symm
 
+set_option maxHeartbeats 1000000 in
+/-- 商と余りの結果の型は、依存列の具体化と値の代入で変わらない。 -/
+theorem opRetTy2_divMod {q : CheckFormation.Input} {sg : PrimSig} {ts : List Ty} {b : BaseTy} {P : Pred} {r : Ty}
+    (hP : P = .eq (.var 0) (.app (.builtin .intDiv) LogicBuiltin.intDiv.signature [some (.var 2), some (.var 1)]) ∨
+      P = .eq (.var 0) (.app (.builtin .intMod) LogicBuiltin.intMod.signature [some (.var 2), some (.var 1)]))
+    (hlen : sg.params.length = 2) (hr : sg.ret = .refined (.base b) P)
+    (h : opRetTy2 q sg ts = some r) : r = .refined (.base b) P := by
+  unfold opRetTy2 at h
+  rw [PrimSig.tel, hr] at h
+  rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hlen <;> simp at hlen
+  rw [hp] at h
+  rcases hn : sg.names with _ | ⟨n, _ | ⟨n', ns⟩⟩ <;> rw [hn] at h <;>
+    rcases hP with rfl | rfl <;>
+    simp [signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, CheckFormation.bindValueTel, Tel.rawBind,
+      Tel.normWith, Tel.shiftV, Ty.rawBind, Ty.normWith, Ty.shiftV, Ty.refineNorm, Ty.packRefinements, Ty.core,
+      Ty.refinementPredicates, Pred.conjuncts, Pred.ofConjuncts, predBind, termBind, termBind?, upValues,
+      Tel.argumentsEnv, valEnv, typeEnvAt, SubstEnv.rangesOnly, SubstEnv.up] at h <;> exact h.symm
+
 /-- 演算子の写しの値の項（単項は被演算子を `.var 0` に、二項は左を `.var 1`、右を `.var 0` に置いた形）が、演算子の規則の
 照らす結果の型（`opRetTy1`・`opRetTy2`）の数学の意味を満たすこと。結果の型は型付けの原子の支持を持つ。乗算は、写しが
-定数の側を係数にした値の項（`.scale`）である。商と余り・比較・`/` は、それぞれの腕を入れるときに足す。 -/
+定数の側を係数にした値の項（`.scale`）である。商と余りは、署名の仮引数の型の sort が全て整数であることと、左の被演算子が整数
+`n`、右が 0 でない整数 `k` の観測のとき、`n.tdiv k`・`n.tmod k` の整数の観測が結果の型の意味を満たすことである。比較・`/` は、
+それぞれの腕を入れるときに足す。 -/
 def ReflectOpRetMeaning (q : CheckFormation.Input) (op : Operator) (sg : PrimSig) (ts : List Ty) : Prop :=
   match op with
   | .neg => ∀ r, opRetTy1 q sg ts = some r → r.Support (· ∈ q.atoms) ∧
@@ -135,6 +160,16 @@ def ReflectOpRetMeaning (q : CheckFormation.Input) (op : Operator) (sg : PrimSig
             ((Term.scale k (.var 0)).interpret ι ((η.withSelf ol).withSelf or)) ∧
           MathMeaning cons ι ((η.withSelf ol).withSelf or) (r.subst us [])
             ((Term.scale k (.var 1)).interpret ι ((η.withSelf ol).withSelf or))
+  | .binary .intDiv => (∀ p ∈ sg.params, p.sort? = some .integer) ∧
+      ∀ r, opRetTy2 q sg ts = some r → r.Support (· ∈ q.atoms) ∧
+      ∀ (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (us : List Ty) (n k : Int),
+        k ≠ 0 → MathMeaning cons ι ((η.withSelf (some (.integer n))).withSelf (some (.integer k))) (r.subst us [])
+          (some (.integer (n.tdiv k)))
+  | .binary .mod => (∀ p ∈ sg.params, p.sort? = some .integer) ∧
+      ∀ r, opRetTy2 q sg ts = some r → r.Support (· ∈ q.atoms) ∧
+      ∀ (cons : ConName → Option ConDecl) (ι : SymbolModel) (η : ObservationEnvModel) (us : List Ty) (n k : Int),
+        k ≠ 0 → MathMeaning cons ι ((η.withSelf (some (.integer n))).withSelf (some (.integer k))) (r.subst us [])
+          (some (.integer (n.tmod k)))
   | _ => True
 
 /-- 演算子の表と組込みの表の数学の意味の対応: 写しの扱う演算子と被演算子の型について、表が選ぶ組込みの全ての署名で、
@@ -153,6 +188,7 @@ private theorem MathMeaning.base_integer {cons : ConName → Option ConDecl} {ι
 /-- 結果の型の形の判定を通る署名は、演算子の写しの値の数学の意味の対応を満たす。 -/
 theorem reflectOpRetOk_meaning {q : CheckFormation.Input} {op : Operator} {sg : PrimSig} {ts : List Ty}
     (h : reflectOpRetOk op sg = true) : ReflectOpRetMeaning q op sg ts := by
+  have hpar := reflectOpRetOk_params h
   obtain ⟨b, hb, hshape⟩ := reflectOpRetOk_shape h
   cases op with
   | neg =>
@@ -211,6 +247,44 @@ theorem reflectOpRetOk_meaning {q : CheckFormation.Input} {op : Operator} {sg : 
       · rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hP <;>
           simp [reflectOpRetPred, reflectCompare] at hP
         split at hP <;> simp [reflectComparison?] at hP
+    | intDiv =>
+      refine ⟨reflectOpParamsOk_integer (by rfl) hpar, ?_⟩
+      intro r hr
+      rcases hshape with hret | ⟨P, hP, hret⟩
+      · rw [opRetTy2_base hret hr]
+        exact ⟨by simp [Ty.Support], fun cons ι η us n k _ => MathMeaning.base_integer hb us _⟩
+      · have hlen : sg.params.length = 2 := by
+          rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hP <;> simp [reflectOpRetPred] at hP ⊢
+        have hP' : P = .eq (.var 0) (.app (.builtin .intDiv) LogicBuiltin.intDiv.signature
+            [some (.var 2), some (.var 1)]) := by
+          rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hP <;> simp [reflectOpRetPred] at hP
+          exact hP.symm
+        rw [opRetTy2_divMod (.inl hP') hlen hret hr]
+        refine ⟨by simp [Ty.Support], fun cons ι η us n k hk => ?_⟩
+        subst hP'
+        refine MathMeaning.subst_refined_iff.mpr ⟨MathMeaning.base_integer hb us _, ?_⟩
+        simp [Pred.conjuncts, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
+          ObservationEnvModel.withSelf, Observation.sort, symArgs, LogicBuiltin.signature, SymbolModel.applyRef,
+          LogicBuiltin.eval, hk, Observation.alignTo, SortSlot.viewSort, SortSlot.resolve]
+    | mod =>
+      refine ⟨reflectOpParamsOk_integer (by rfl) hpar, ?_⟩
+      intro r hr
+      rcases hshape with hret | ⟨P, hP, hret⟩
+      · rw [opRetTy2_base hret hr]
+        exact ⟨by simp [Ty.Support], fun cons ι η us n k _ => MathMeaning.base_integer hb us _⟩
+      · have hlen : sg.params.length = 2 := by
+          rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hP <;> simp [reflectOpRetPred] at hP ⊢
+        have hP' : P = .eq (.var 0) (.app (.builtin .intMod) LogicBuiltin.intMod.signature
+            [some (.var 2), some (.var 1)]) := by
+          rcases hp : sg.params with _ | ⟨p, _ | ⟨p', _ | ⟨p'', ps⟩⟩⟩ <;> rw [hp] at hP <;> simp [reflectOpRetPred] at hP
+          exact hP.symm
+        rw [opRetTy2_divMod (.inr hP') hlen hret hr]
+        refine ⟨by simp [Ty.Support], fun cons ι η us n k hk => ?_⟩
+        subst hP'
+        refine MathMeaning.subst_refined_iff.mpr ⟨MathMeaning.base_integer hb us _, ?_⟩
+        simp [Pred.conjuncts, Pred.interpret, Pred.atomValue, integerAs, observeAs, Term.interpret,
+          ObservationEnvModel.withSelf, Observation.sort, symArgs, LogicBuiltin.signature, SymbolModel.applyRef,
+          LogicBuiltin.eval, hk, Observation.alignTo, SortSlot.viewSort, SortSlot.resolve]
     | _ => trivial
 
 /-- 結果の型の形の対応は、数学の意味の対応を与える。 -/
@@ -921,5 +995,308 @@ theorem CheckArguments.arg_var_math {cons : ConName → Option ConDecl} {ι : Sy
   | .con, _, _, _, _, h => by simp [CheckArguments.arg] at h
   | .list _, _, _, _, _, h => by simp [CheckArguments.arg] at h
   | .conFields _ _, _, _, _, _, h => by simp [CheckArguments.arg] at h
+
+/-- 型の正規化は、sort を持つ型の sort を保つ。 -/
+theorem Ty.sort?_normWith_of_isSome (s : List Atom) (a : Ty) (h : a.sort?.isSome = true) :
+    (Ty.normWith s a).sort? = a.sort? := by
+  cases a
+  case refined a p =>
+    simp only [Ty.normWith, Ty.sort?_refineNorm]
+    simp only [Ty.sort?] at h ⊢
+    exact Ty.sort?_normWith_of_isSome s a h
+  case dependentFn => simp [Ty.sort?] at h
+  all_goals first | rfl | simp [Ty.normWith, Ty.sort?] at h ⊢
+termination_by a
+
+/-- 整数の sort の型は、どの原子の条件でも支持を持つ（基本型と、その篩の型だけ）。 -/
+theorem Ty.support_of_sort_integer (P : Atom → Prop) (a : Ty) (h : a.sort? = some .integer) : a.Support P := by
+  cases a
+  case refined a p =>
+    simp only [Ty.sort?] at h
+    exact Ty.support_of_sort_integer P a h
+  all_goals first | (simp [Ty.Support]; done) | (simp [Ty.sort?] at h; done) | skip
+termination_by a
+
+/-- 二つの値で依存列を具体化する検査の、値ごとの実引数の検査と、案内の型から仮引数の型への証明書。 -/
+theorem CheckArguments.valsTel_two_args {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
+    {C : TypeCtx} {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {path : List Nat} {v w : Val}
+    {T : Tel} {r : Ty} {e : Eff} {gs : List ElemGuide}
+    (h : CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path [v, w] T r e gs = true) :
+    ∃ n a rest n' a'' rest' b g c b' g' c', T = .param n a rest ∧ gs = [.mk b g c, .mk b' g' c'] ∧
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit (path ++ [1]) v b g = true ∧
+      CheckSubtyping.LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b a c = true ∧
+      CheckFormation.bindValueTel q v rest = .param n' a'' rest' ∧
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit (path ++ [2] ++ [1]) w b' g' = true ∧
+      CheckSubtyping.LeCertificate.checkAs (r := q.reading) q.atoms D.core Γ Φ limit b' a'' c' = true := by
+  match T, gs, h with
+  | .param n a rest, .mk b g c :: gs, h =>
+    simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+    obtain ⟨-, ha1, hc1, h⟩ := h
+    match hb : CheckFormation.bindValueTel q v rest, gs, h with
+    | .param n' a'' rest', .mk b' g' c' :: gs', h =>
+      simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+      obtain ⟨-, ha2, hc2, h⟩ := h
+      match hb' : CheckFormation.bindValueTel q w rest', gs', h with
+      | .done a' e', [], h =>
+        exact ⟨n, a, rest, n', a'', rest', b, g, c, b', g', c', rfl, rfl, ha1, hc1, hb, ha2, hc2⟩
+      | .done _ _, _ :: _, h => simp [CheckArguments.valsTel] at h
+      | .param .., _, h => simp [CheckArguments.valsTel] at h
+    | .param .., [], h => simp [CheckArguments.valsTel] at h
+    | .done .., _, h => simp [CheckArguments.valsTel] at h
+  | .done .., _, h => simp [CheckArguments.valsTel] at h
+  | .param .., [], h => simp [CheckArguments.valsTel] at h
+
+/-- 代入と正規化は、sort を持つ型の sort を保つ。 -/
+theorem Ty.sort?_normWith_rawBind {s : List Atom} {θ : SubstEnv} {a : Ty} {srt : «Sort»} (h : a.sort? = some srt) :
+    (Ty.normWith s (Ty.rawBind θ a)).sort? = some srt := by
+  have h1 : (Ty.rawBind θ a).sort? = some srt := by rw [Ty.sort?_rawBind_of_isSome _ _ (by rw [h]; rfl), h]
+  rw [Ty.sort?_normWith_of_isSome _ _ (by rw [h1]; rfl), h1]
+
+theorem Observation.eq_integer_of_sort {ob : Observation} (h : ob.sort = .integer) : ∃ n, ob = .integer n := by
+  cases ob <;> simp [Observation.sort] at h
+  exact ⟨_, rfl⟩
+
+/-- 観測が整数の sort の型の意味を満たせば、観測は整数である。 -/
+theorem MathMeaning.integer_of_sort {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {a : Ty} {ts : List Ty} {o : Option Observation} (h : MathMeaning cons ι η (a.subst ts []) o)
+    (hs : a.sort? = some .integer) : ∃ n, o = some (.integer n) := by
+  obtain ⟨ob, rfl, hob⟩ := MathMeaning.subst_observed h hs
+  obtain ⟨n, rfl⟩ := Observation.eq_integer_of_sort hob
+  exact ⟨n, rfl⟩
+
+/-- 具体化と正規化と値のずらしは、sort を持つ型の sort を保つ。 -/
+theorem Ty.sort?_inst_chain (s : List Atom) (θ0 θ1 : SubstEnv) (k c : Nat) (p : Ty) (hp : p.sort?.isSome = true) :
+    (Ty.shiftV k c (Ty.normWith s (Ty.rawBind θ1 (Ty.normWith s (Ty.rawBind θ0 p))))).sort? = p.sort? := by
+  have h1 : (Ty.rawBind θ0 p).sort? = p.sort? := Ty.sort?_rawBind_of_isSome _ _ hp
+  have h2 : (Ty.normWith s (Ty.rawBind θ0 p)).sort? = p.sort? := by
+    rw [Ty.sort?_normWith_of_isSome _ _ (by rw [h1]; exact hp), h1]
+  have h3 : (Ty.rawBind θ1 (Ty.normWith s (Ty.rawBind θ0 p))).sort? = p.sort? := by
+    rw [Ty.sort?_rawBind_of_isSome _ _ (by rw [h2]; exact hp), h2]
+  rw [Ty.sort?_shiftV, Ty.sort?_normWith_of_isSome _ _ (by rw [h3]; exact hp), h3]
+
+/-- 二項演算の規則（`E_Binary`）の数学の読みの検査の成功: 被演算子の観測が被演算子の型の意味を満たせば、署名の仮引数の型が
+全て整数の sort なら、二つの観測は整数である（依存列の具体化の検査が、仮引数に当てた変数を案内の型で検査し、仮引数の型への証明書を
+照らす）。 -/
+theorem Check.checkExprAt_binary_operands {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {op : BinOp} {t : Ty} {l r : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints}
+    {gl gr : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.binary op t l r) a ε (.node .E_Binary hh [gl, gr]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ b ts' sg lt ut, q.opPrim (.binary op) t = some (b, ts') ∧ q.B.sig b = some sg ∧
+      hh.operatorTypes [t, t] = [lt, ut] ∧
+      (lt.Support (· ∈ q.formation.atoms) → ut.Support (· ∈ q.formation.atoms) →
+        ∀ ol or, MathMeaning cons ι ηΓ (lt.subst ts []) ol → MathMeaning cons ι ηΓ (ut.subst ts []) or →
+          (∀ p ∈ sg.params, p.sort? = some .integer) → (∃ n, ol = some (.integer n)) ∧ ∃ n, or = some (.integer n)) := by
+  obtain ⟨b, ts', sg, ds, lt, ut, hop, hhd, hlu, -, -, hv, -⟩ := Check.checkExprAt_binary (p := p) hc
+  unfold Check.head at hhd
+  obtain ⟨psig, hpsig, rfl⟩ := CheckArguments.head_primName_nil_tel hhd
+  unfold Check.valsTel at hv
+  obtain ⟨n, a0, rest, n', a1, rest', bb, g, c, bb', g', c', hT, hgs, harg1, hcs1, hb1, harg2, hcs2⟩ :=
+    CheckArguments.valsTel_two_args hv
+  refine ⟨b, ts', psig, lt, ut, hop, hpsig, hlu, fun hls hus ol or hml hmu => ?_⟩
+  have hmu' : MathMeaning cons ι (ηΓ.withSelf ol) ((ut.shiftV 1 0).subst ts []) or := by
+    rw [Ty.subst_shiftV_one_closed hη.1]
+    exact hmu.shift_withSelf ol
+  have hη' : ObservationEnvModel.MathCtxSubst cons ι ts ((ηΓ.withSelf ol).withSelf or) (bindParams Γ [lt, ut]) := by
+    rw [bindParams_two]
+    exact (hη.extend hml).extend hmu'
+  have hΦ' : ∀ x ∈ liftMany 2 Φ, x.interpret ι ((ηΓ.withSelf ol).withSelf or) = true := by
+    intro x hx'
+    have hx2 : x ∈ (Φ.map Pred.lift).map Pred.lift := hx'
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx2
+    obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+    rw [Pred.interpret_lift_withSelf, Pred.interpret_lift_withSelf]
+    exact hΦ z hz
+  have hctx' : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ [lt, ut]) := by
+    rw [bindParams_two]
+    exact (hctx.extend hls).extend ((Ty.support_shiftV_iff _ _ _ _).mpr hus)
+  have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+    unfold Check.Hints.args
+    cases h0 : hh.arguments[0]? with
+    | none => simp [CheckArguments.ElemGuidesSupport]
+    | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+  rw [hgs] at hga
+  simp only [CheckArguments.ElemGuidesSupport, CheckArguments.ElemGuide.Support] at hga
+  obtain ⟨⟨hbb, hg, hc1⟩, ⟨hbb', hg', hc2⟩, -⟩ := hga
+  simp only [hr] at hcs1 hcs2
+  have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 1 < 2) hctx' hη' hΦ' g _ bb hbb hg
+    harg1
+  have hm2 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 0 < 2) hctx' hη' hΦ' g' _ bb' hbb' hg'
+    harg2
+  simp only [PrimSig.tel] at hT hb1
+  cases hns : psig.names with
+  | nil => simp [hns, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
+      Tel.shiftV] at hT
+  | cons n0 ns =>
+  cases hps : psig.params with
+  | nil => simp [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind,
+      Tel.normWith, Tel.shiftV] at hT
+  | cons p0 ps =>
+  simp only [hns, hps, signatureTel, CheckFormation.instTel, CheckFormation.instRangeTel, Tel.rawBind, Tel.normWith,
+    Tel.shiftV, Tel.param.injEq] at hT
+  obtain ⟨-, rfl, rfl⟩ := hT
+  intro hall
+  refine ⟨?_, ?_⟩
+  · have hs0 : p0.sort? = some .integer := hall p0 (by simp)
+    have hsa := Ty.sort?_inst_chain q.formation.atoms (SubstEnv.rangesOnly []) (typeEnvAt 0 ts' []) 2 0 p0
+      (by rw [hs0]; rfl)
+    rw [hs0] at hsa
+    have hm := LeCertificate.checkAs_math_transfer_subst hD hbb (Ty.support_of_sort_integer _ _ hsa) hc1 hcs1 hη' hΦ'
+      _ hm1
+    exact MathMeaning.integer_of_sort hm hsa
+  · cases ns with
+    | nil => simp [signatureTel, Tel.rawBind, Tel.normWith, Tel.shiftV, CheckFormation.bindValueTel] at hb1
+    | cons n1 ns' =>
+    cases ps with
+    | nil => simp [signatureTel, Tel.rawBind, Tel.normWith, Tel.shiftV, CheckFormation.bindValueTel] at hb1
+    | cons p1 ps' =>
+    have hs1 : p1.sort? = some .integer := hall p1 (by simp)
+    simp only [signatureTel, Tel.rawBind, Tel.normWith, Tel.shiftV, CheckFormation.bindValueTel,
+      Tel.param.injEq] at hb1
+    obtain ⟨-, ha1, -⟩ := hb1
+    have hsb : a1.sort? = some .integer := by
+      first | rw [← ha1] | rw [ha1]
+      apply Ty.sort?_normWith_rawBind
+      rw [Ty.sort?_shiftV]
+      apply Ty.sort?_normWith_rawBind
+      apply Ty.sort?_normWith_rawBind
+      exact hs1
+    have hm := LeCertificate.checkAs_math_transfer_subst hD hbb' (Ty.support_of_sort_integer _ _ hsb) hc2 hcs2 hη' hΦ'
+      _ hm2
+    exact MathMeaning.integer_of_sort hm hsb
+
+/-- 商と余りの組込みの適用の項の解釈: 左が整数 `n` の観測、右が 0 でない整数 `k` の観測なら、`tdiv`・`tmod` の整数。 -/
+theorem Term.interpret_intDiv {ι : SymbolModel} {η : ObservationEnvModel} {a c : Term} {n k : Int}
+    (ha : a.interpret ι η = some (.integer n)) (hc : c.interpret ι η = some (.integer k)) (hk : k ≠ 0) :
+    (Term.app (.builtin .intDiv) LogicBuiltin.intDiv.signature [some a, some c]).interpret ι η =
+      some (.integer (n.tdiv k)) := by
+  simp [Term.interpret, symArgs, ha, hc, LogicBuiltin.signature, SymbolModel.applyRef, LogicBuiltin.eval, hk,
+    Observation.alignTo, SortSlot.viewSort, SortSlot.resolve, Observation.sort]
+
+theorem Term.interpret_intMod {ι : SymbolModel} {η : ObservationEnvModel} {a c : Term} {n k : Int}
+    (ha : a.interpret ι η = some (.integer n)) (hc : c.interpret ι η = some (.integer k)) (hk : k ≠ 0) :
+    (Term.app (.builtin .intMod) LogicBuiltin.intMod.signature [some a, some c]).interpret ι η =
+      some (.integer (n.tmod k)) := by
+  simp [Term.interpret, symArgs, ha, hc, LogicBuiltin.signature, SymbolModel.applyRef, LogicBuiltin.eval, hk,
+    Observation.alignTo, SortSlot.viewSort, SortSlot.resolve, Observation.sort]
+
+section
+variable {ι : SymbolModel} {ts : List Ty}
+
+/-- 商と余り（`E_Binary`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を得る。写しは、左の
+値の項と定数への組込みの `intDiv`・`intMod` の適用である。左の観測が整数であることは、署名の仮引数の型の sort が整数である
+こと（`ReflectOpMathAgree`）と、被演算子の観測の sort（`Check.checkExprAt_binary_operands`）から得る。 -/
+theorem Expr.MathMeaningAt.binary_divMod {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {op : BinOp} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
+    (hop : op = .intDiv ∨ op = .mod) (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hops : ReflectOpMathAgree q)
+    (hes : Check.ExprSupport q (.binary op t l r))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAt cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+  have ht : t.Support (· ∈ q.formation.atoms) := hes.1
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  have ho' : (if !t.reflectInteger then none
+      else match r.reflectIntegerConstant? with
+        | some k => if k == 0 then none else (l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
+            let b : LogicBuiltin := if op == .intDiv then .intDiv else .intMod
+            (reflectCombine [ol.cases] fun
+              | [(some a, sa)] => if sa == .sort .integer then
+                  some (some (.app (.builtin b) b.signature [some a, some (.integer k)]), .sort .integer) else none
+              | _ => none).map fun cs => { cases := cs, obligations := ol.obligations }
+        | none => none) = some o := by
+    rcases hop with rfl | rfl <;> exact ho
+  clear ho
+  split at ho'
+  · cases ho'
+  rename_i hint
+  have hint : t.reflectInteger = true := by simpa using hint
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨rr, hh, hrr, hn, hl⟩
+  · rw [hp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  rw [hp] at hn
+  subst hn
+  simp only [List.mem_singleton] at hrr
+  subst hrr
+  match gs, hl with
+  | [gl, gr], _ =>
+    have hs : hh.Support q.formation.atoms ∧ gl.Support q.formation.atoms ∧ gr.Support q.formation.atoms := by
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      exact ⟨hg.1, hg.2.1, hg.2.2.1⟩
+    obtain ⟨b, ts', sg, lt, ut, hopr, hsg, hlu, hcl, hcr, rt, hrt, hfin⟩ :=
+      Check.checkExprAt_binary_math (p := p) hr hD ha hs.1 hc hη hΦ
+    obtain ⟨b2, ts2, sg2, lt2, ut2, hopr2, hsg2, hlu2, hint2⟩ :=
+      Check.checkExprAt_binary_operands (p := p) hr hD hctx hs.1 hc hη hΦ
+    rw [hopr] at hopr2
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hopr2)
+    rw [hsg] at hsg2
+    obtain rfl := Option.some.inj hsg2
+    rw [hlu] at hlu2
+    simp only [List.cons.injEq, and_true] at hlu2
+    obtain ⟨rfl, rfl⟩ := hlu2
+    have hlus : lt.Support (· ∈ q.formation.atoms) ∧ ut.Support (· ∈ q.formation.atoms) := by
+      have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
+      rw [hlu] at h1
+      exact ⟨h1.1, h1.2.1⟩
+    have hslot : reflectOpResultSlot (.binary op) t = some (.fixed .integer) := by
+      rcases hop with rfl | rfl <;> simp [reflectOpResultSlot, hint]
+    have hmean := hops (.binary op) t _ b ts' sg hslot hopr hsg
+    cases hk : r.reflectIntegerConstant? with
+    | none => rw [hk] at ho'; cases ho'
+    | some k =>
+    rw [hk] at ho'
+    dsimp only at ho'
+    have hk0 : k ≠ 0 := by rintro rfl; simp at ho'
+    rw [ite_eq_right_iff.mpr (fun h => absurd (by simpa using h) hk0)] at ho'
+    obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
+    obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
+    have hmr := Check.checkExprAt_intConst_math r hr hD hops hη hΦ hk hes.2.2 hlus.2 hs.2.2 hcr
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
+    refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hml .nil) ?_ ?_ hcs
+    · intro xs v hx hb t' ht'
+      rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
+      rcases oa with _ | a1 <;> simp at hb
+      obtain ⟨-, rfl⟩ := hb
+      have h1 := hx (some a1, sa) (by simp) a1 rfl
+      simp only [Option.some.injEq] at ht'
+      subst ht'
+      split <;> simp [Term.CallsAll, Term.SlotsCallsAll, h1]
+    · intro xs v hx hb
+      rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
+      rcases oa with _ | a1 <;> simp at hb
+      obtain ⟨-, rfl⟩ := hb
+      have h1 : MathMeaning cons ι ηΓ (lt.subst ts []) (a1.interpret ι η) := by
+        cases hx with
+        | cons h1 _ => simpa using h1
+      refine ⟨?_, by simp⟩
+      have hall : ∀ p ∈ sg.params, p.sort? = some .integer := by
+        rcases hop with rfl | rfl
+        · exact hmean.1
+        · exact hmean.1
+      obtain ⟨⟨n, hn⟩, -⟩ := hint2 hlus.1 hlus.2 _ _ h1 hmr hall
+      refine hfin (by rcases hop with rfl | rfl <;> exact (hmean.2 rt hrt).1) _ _ _ h1 hmr ?_
+      rw [hn]
+      rcases hop with rfl | rfl
+      · simp only [ite_true, Option.bind_some]
+        rw [Term.interpret_intDiv hn rfl hk0]
+        exact (hmean.2 rt hrt).2 cons ι ηΓ ts n k hk0
+      · simp only [reduceCtorEq, ite_false, Option.bind_some]
+        rw [Term.interpret_intMod hn rfl hk0]
+        exact (hmean.2 rt hrt).2 cons ι ηΓ ts n k hk0
+
+end
 
 end Benitoite.Release.Refinement.Surface
