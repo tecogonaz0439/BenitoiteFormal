@@ -13,7 +13,12 @@ import Benitoite.Release.Refinement.Surface.AccessorCoverage
   満たす（`Program.reflectTermEnv_accessorSingleCon`）。局所の束縛は欄の参照の表を変えない。
 - 欄の参照の読み: 構成子が一つなら、data の型の観測の欄の参照は、型引数を代入した欄の型の意味を満たす
   （`MathMeaning.projectField_singleCon`）。欄の参照の関数の結果の篩（欄の関係）は、結果の観測が引数の観測の欄の参照の
-  値なら成り立つ（`accessorPred_interpret`）。 -/
+  値なら成り立つ（`accessorPred_interpret`）。
+- 呼出しの結果の型: 検査の頭は範囲も行の引数も持たず（`CheckArguments.head_funName_accessor`）、仮引数の型は型引数で
+  具体化した data の型（`accessor_paramTy`）、結果の型は宣言の結果の型に型引数を代入した型である
+  （`funRetTyAt_accessor_nil`）。外の型引数の代入との合成（`MathMeaning.accessorRet_subst_comp`）と欄の参照の読みから、
+  欄の参照は結果の型の意味を満たす（`MathMeaning.accessorCall`）。写しの欄の参照の sort は、具体化した欄の型の sort で
+  ある（`accessor_field_sort`）。検査の成功の形は `Check.checkExprAt_callAccessor1_math`（固定の sort の欄）。 -/
 namespace Benitoite.Release.Refinement.Surface
 
 /-- 写しの環境の欄の参照の表の各行について、構成子の表 `cons` で、その data の型の構成子は欄の構成子だけである。 -/
@@ -134,5 +139,318 @@ theorem accessorPred_interpret {ι : SymbolModel} (c : ConName) (cd : ConDecl) (
   cases hm : accessorMeasure cd k with
   | none => exact fieldRelation_refl_interpret _ _ _ _
   | some m => simp [fieldRelation, Pred.interpret, Pred.atomValue]
+
+/-! ## 欄の参照の関数の呼出しの結果の型 -/
+
+/-- 仮引数の束縛の下に一つ上げた型の仮引数を `.var 0` に束縛すると、生の型は元に戻る。 -/
+theorem Ty.rawBind_argumentsEnv_var0_shiftV (Y : Ty) :
+    (Y.shiftV 1 1).rawBind (Tel.argumentsEnv (.var 0)) = Y := by
+  rw [Ty.shiftV_eq_renameTy, renameTy, renEnv, ← Ty.rawSubstV_eq_rawBind]
+  have ha : Tel.argumentsEnv (.var 0) = ⟨Ty.tvar, [], [], fun i => some (.var (i - 1))⟩ := by
+    simp only [Tel.argumentsEnv, valEnv]
+    congr 1
+    funext i
+    cases i <;> rfl
+  rw [ha, ← Ty.rawSubstV_eq_rawBind, Ty.rawSubstV_comp]
+  have he : (fun i => (some (Term.var (shiftIndex 1 1 i))).bind (termBind? fun i => some (Term.var (i - 1)))) =
+      fun i => some (Term.var i) := by
+    funext i
+    cases i <;> simp [shiftIndex, termBind?]
+  rw [he, Ty.rawSubstV_id]
+
+set_option maxHeartbeats 2000000 in
+/-- 欄の参照の関数の宣言の結果の型を、型引数で具体化し、仮引数を `.var 0` に束縛した型（範囲の引数が無い場合）。 -/
+theorem funRetTyAt_accessor_nil {q : CheckFormation.Input} {c : ConName} {cd : ConDecl} {k : Nat}
+    {cs : List ConName} {ts : List Ty} {es : List Eff} {r : Ty}
+    (hR : (accessorRet c cd k cs).Support (· ∈ q.atoms)) (hts : ∀ t ∈ ts, t.Support (· ∈ q.atoms))
+    (hes : ∀ e ∈ es, e.Support (· ∈ q.atoms))
+    (h : funRetTyAt q (accessorDecl c cd k cs) [] ts es 1 (.var 0) = some r) :
+    r = ((accessorRet c cd k cs).rawBind (typeEnvAt 0 ts es).up).norm := by
+  unfold funRetTyAt at h
+  simp [accessorDecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, internalNames,
+      signatureTel, CheckFormation.instTel, CheckArguments.functionRangeTel,
+      CheckFormation.bindValueTel, Tel.rawBind, Tel.normWith, Tel.shiftV] at h
+  rw [Ty.rawBind_argumentsEnv_var0_shiftV] at h
+  have hZ := Ty.rawBind_support _ _ _ _ hR (SupportTransport.up (typeEnvAt_support_of_imp 0 ts es hts hes
+    (fun _ h => h)))
+  rw [Ty.normWith_eq_norm _ _ hZ, Ty.normWith_eq_norm _ _ (Ty.norm_support _ hZ), Ty.norm_idem] at h
+  exact h.symm
+
+/-- 型引数の代入の合成（欄の参照の関数の結果の型）: 呼出しの型引数 `as`（仮引数の束縛の下に一つ上げた形）を代入し、
+さらに型引数 `ts` を代入した型の意味は、`as` に `ts` を代入した列を代入した型の意味である。 -/
+theorem MathMeaning.accessorRet_subst_comp {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    {as ts : List Ty} {o : Option Observation}
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0) (hr : fa.RowsIn (· < 0)) (hn : cd.ntys ≤ as.length) :
+    MathMeaning cons ι η ((((accessorRet c cd k cs).rawBind (typeEnvAt 0 as [])).norm).subst ts []) o ↔
+      MathMeaning cons ι η ((accessorRet c cd k cs).subst (as.map (·.subst ts [])) []) o := by
+  have hb : accessorBase cd k = fa := by
+    simp only [accessorBase, hk, Option.getD_some]
+    exact Ty.shiftV_of_wf_zero hw 1 0
+  have hfa : MathMeaning cons ι η (((fa.rawBind (typeEnvAt 0 as [])).rawBind (typeEnvAt 0 ts [])).norm) o ↔
+      MathMeaning cons ι η (fa.subst (as.map (·.subst ts [])) []) o := by
+    have he : (fa.subst as []).subst ts [] = fa.subst (as.map (·.subst ts [])) [] :=
+      Ty.subst_substAt hw as [] hn hr 0 ts []
+    rw [← he, ← Ty.norm_rawBind]
+    simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  rw [MathMeaning.subst_iff_rawBind, ← MathMeaning.norm_iff, Ty.norm_rawBind]
+  unfold accessorRet
+  split
+  · rw [MathMeaning.subst_refined_iff, hb, ← hfa]
+    simp only [Ty.rawBind, typeEnvAt, upValues_id, predBind_id]
+    rw [MathMeaning.norm_iff, MathMeaning.refined_iff, MathMeaning.norm_iff]
+  · rw [hb, ← hfa, MathMeaning.norm_iff]
+
+/-- 欄の参照の関数の結果の型に data の型引数を代入した型の意味: 構成子が一つの data の型の観測 `o` の欄の参照
+（sort `so`。観測する欄では宣言の sort）は、仮引数を `o` に束縛した環境で、その型の意味を満たす。 -/
+theorem MathMeaning.accessorRet_subst {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    {us : List Ty} {o : Option Observation} {so : «Sort»}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0)
+    (hs : (fa.subst (us.map Ty.norm) []).sort? = some so)
+    (hso : accessorObserved cd k cs = true → so = accessorSort cd k)
+    (hm : MathMeaning cons ι (η.withSelf o) (.data cd.data us) o) :
+    MathMeaning cons ι (η.withSelf o) ((accessorRet c cd k cs).subst (us.map Ty.norm) [])
+      (projectPath [⟨cd.data, c, k, so⟩] o) := by
+  have hb : accessorBase cd k = fa := by
+    simp only [accessorBase, hk, Option.getD_some]
+    exact Ty.shiftV_of_wf_zero hw 1 0
+  have hbase : MathMeaning cons ι (η.withSelf o) (fa.subst (us.map Ty.norm) [])
+      (projectPath [⟨cd.data, c, k, so⟩] o) :=
+    MathMeaning.projectField_singleCon (r := ⟨cd.data, c, k, so⟩) hsc hcd rfl hk hs hm
+  unfold accessorRet
+  split
+  · next hob =>
+    rw [MathMeaning.subst_refined_iff, hb]
+    refine ⟨hbase, ?_⟩
+    have hr : (⟨cd.data, c, k, so⟩ : FieldRef) = accessorRef c cd k := by
+      rw [hso hob]; rfl
+    rw [hr]
+    exact (Pred.interpret_conjuncts _ _).mp (accessorPred_interpret c cd k cs η o)
+  · rw [hb]
+    exact hbase
+
+/-- 観測する欄の基の型の sort は、宣言の欄の sort である。 -/
+theorem accessorObserved_sort {cd : ConDecl} {k : Nat} {cs : List ConName} (h : accessorObserved cd k cs = true) :
+    (accessorBase cd k).sort? = some (accessorSort cd k) := by
+  unfold accessorObserved at h
+  unfold accessorSort
+  cases hs : (accessorBase cd k).sort? with
+  | none => simp [hs] at h
+  | some s => rfl
+
+/-- 欄の参照の関数の呼出しの結果の意味: 引数の観測 `o` が、呼出しの型引数 `as`（仮引数の束縛の下に一つ上げる）で
+具体化した data の型の意味を満たせば、その欄の参照は、結果の型に型引数を代入した型の意味を満たす。 -/
+theorem MathMeaning.accessorCall {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    {as ts : List Ty} {o : Option Observation} {so : «Sort»}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0) (hr : fa.RowsIn (· < 0)) (hlen : as.length = cd.ntys)
+    (hs : (fa.subst ((as.map (Ty.shiftV 1 0)).map (·.subst ts [])) []).sort? = some so)
+    (hso : accessorObserved cd k cs = true → so = accessorSort cd k)
+    (hm : MathMeaning cons ι (η.withSelf o) ((Ty.data cd.data (as.map fun t => t.norm.shiftV 1 0)).subst ts []) o) :
+    MathMeaning cons ι (η.withSelf o)
+      ((((accessorRet c cd k cs).rawBind (typeEnvAt 0 (as.map (Ty.shiftV 1 0)) [])).norm).subst ts [])
+      (projectPath [⟨cd.data, c, k, so⟩] o) := by
+  rw [MathMeaning.accessorRet_subst_comp hk hw hr (by simp [hlen])]
+  have hn : ((as.map (Ty.shiftV 1 0)).map (·.subst ts [])).map Ty.norm =
+      (as.map (Ty.shiftV 1 0)).map (·.subst ts []) := by
+    simp only [List.map_map]
+    apply List.map_congr_left
+    intro t _
+    simp only [Function.comp_apply, Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.norm_idem]
+  have hm' : MathMeaning cons ι (η.withSelf o) (.data cd.data ((as.map (Ty.shiftV 1 0)).map (·.subst ts []))) o := by
+    rw [Ty.subst_data_map] at hm
+    have he : (as.map fun t => t.norm.shiftV 1 0).map (·.subst ts []) =
+        (as.map (Ty.shiftV 1 0)).map (·.subst ts []) := by
+      simp only [List.map_map]
+      apply List.map_congr_left
+      intro t _
+      simp only [Function.comp_apply, ← Ty.norm_shiftV, Ty.subst_norm_source]
+    rwa [he] at hm
+  have h := MathMeaning.accessorRet_subst (cs := cs) hsc hcd hk hw (by rwa [hn]) hso hm'
+  rwa [hn] at h
+
+/-- 写しの欄の参照の sort: 宣言の欄の型の位置を呼出しの型引数で具体化して固定の sort `so` なら、欄の型に（一つ上げて
+外の型引数を代入した）型引数を代入した型は sort `so` を持つ。 -/
+theorem accessor_field_sort {fa : Ty} {as ts : List Ty} {so : «Sort»} (hna : fa.NoTopApp)
+    (hfix : fa.reflectSlot.instTypes as = .fixed so) :
+    (fa.subst ((as.map (Ty.shiftV 1 0)).map (·.subst ts [])) []).sort? = some so := by
+  rw [← Ty.reflectSlot_fixed_iff]
+  change ((fa.rawBind (typeEnvAt 0 ((as.map (Ty.shiftV 1 0)).map (·.subst ts [])) [])).norm).reflectSlot = _
+  rw [Ty.reflectSlot_norm]
+  rw [Ty.reflectSlot_rawBind _ fa hna]
+  unfold SortSlot.instTypes at hfix
+  cases hsl : fa.reflectSlot with
+  | tvar i =>
+    rw [hsl] at hfix
+    simp only [SortSlot.mapTVar] at hfix ⊢
+    cases ht : as[i]? with
+    | none => simp [ht] at hfix
+    | some t =>
+      simp only [ht] at hfix
+      have hi : i < as.length := (List.getElem?_eq_some_iff.mp ht).1
+      have hs : t.sort? = some so := Ty.sort_of_reflectSlot t hfix
+      have hu : ((t.shiftV 1 0).subst ts []).reflectSlot = .fixed so := by
+        rw [Ty.reflectSlot_fixed_iff]
+        exact Ty.sort?_subst_of (by rw [Ty.sort?_shiftV]; exact hs) ts
+      simpa only [typeEnvAt, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero, List.length_map, hi, shiftTypes_zero,
+        List.getElem?_map, ht, Option.map_some, Option.getD_some] using hu
+  | fixed s =>
+    rw [hsl] at hfix
+    simpa [SortSlot.mapTVar] using hfix
+  | unobserved =>
+    rw [hsl] at hfix
+    simp [SortSlot.mapTVar] at hfix
+
+/-- 欄の参照の関数の名前の頭: 辞書も範囲も行の引数も無く、依存列は宣言の依存列を型引数で具体化したものである。 -/
+theorem CheckArguments.head_funName_accessor {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {f : FunName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv} {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName}
+    (hf : D.funs f = some (accessorDecl c cd k cs))
+    (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.funName f ts es xs) g = some (t, ds)) :
+    ds = [] ∧ es = [] ∧
+      t = CheckFormation.instTel q (CheckArguments.functionRangeTel q [] (accessorDecl c cd k cs).tel) ts [] := by
+  cases g <;> simp only [CheckArguments.head, reduceCtorEq] at h
+  cases hrs : closedRanges xs with
+  | none => simp [hrs] at h
+  | some rs =>
+    simp only [hrs, hf, Option.bind_eq_bind, Option.bind_some] at h
+    have h2 : (if (_ : Bool) = true then some ((_ : Tel), ([] : List DictEv)) else none) = some (t, ds) := h
+    split at h2
+    · next hok =>
+      cases h2
+      simp only [Bool.and_eq_true] at hok
+      obtain ⟨hfit, -, -, -, hinst, -⟩ := hok
+      have hrs0 : rs = [] := by
+        cases rs with
+        | nil => rfl
+        | cons r rs =>
+          simp [CheckArguments.rangesFit, CheckArguments.rangeKinds, accessorDecl] at hfit
+      have hes0 : es = [] := by
+        simp only [CheckAdmissible.instantiationCheck, Bool.and_eq_true, decide_eq_true_eq] at hinst
+        exact List.eq_nil_of_length_eq_zero (by simpa [accessorDecl] using hinst.1.1.1.1.2)
+      subst hrs0 hes0
+      exact ⟨rfl, rfl, rfl⟩
+    · cases h2
+
+set_option maxHeartbeats 2000000 in
+/-- 欄の参照の関数の具体化した依存列（仮引数の束縛の下に一つ上げる）の仮引数の型は、型引数で具体化した data の型である。 -/
+theorem accessor_paramTy {q : CheckFormation.Input} {c : ConName} {cd : ConDecl} {k : Nat}
+    {cs : List ConName} {ts : List Ty} {n : String} {a0 : Ty} {rest : Tel}
+    (hts : ∀ t ∈ ts, t.Support (· ∈ q.atoms)) (hlen : ts.length = cd.ntys)
+    (h : Tel.shiftV 1 0 (CheckFormation.instTel q (CheckArguments.functionRangeTel q [] (accessorDecl c cd k cs).tel)
+      ts []) = .param n a0 rest) :
+    a0 = .data cd.data (ts.map fun t => t.norm.shiftV 1 0) := by
+  simp [accessorDecl, FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, internalNames,
+      signatureTel, CheckFormation.instTel, CheckArguments.functionRangeTel, Tel.rawBind, Tel.normWith, Tel.shiftV,
+      Ty.rawBind, Ty.normWith, Ty.shiftV] at h
+  rw [← h.2.1]
+  congr 1
+  apply List.ext_getElem (by simp [hlen])
+  intro i h1 h2
+  have hi : i < ts.length := by simpa [hlen] using h1
+  have hm : ts[i] ∈ ts := List.getElem_mem hi
+  simp only [List.getElem_map, List.getElem_range, Function.comp_apply, Ty.rawBind, SubstEnv.typesOnly, hi,
+    ↓reduceIte, List.getElem?_eq_getElem hi, Option.getD_some]
+  rw [Ty.normWith_eq_norm _ _ (hts _ hm)]
+
+/-- 一つの評価する引数の欄の参照の関数の呼出し（`E_CallDirect`）の数学の読みの検査の成功: 引数は案内の型 `lt` で
+検査され、引数の観測 `o` が `lt` の意味を満たし、宣言の欄の型の位置を呼出しの型引数で具体化して固定の sort `so` なら、
+`o` の欄の参照（sort `so`）は検査の型の意味を満たす。 -/
+theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {e : Expr} {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide}
+    {c : ConName} {cd : ConDecl} {k : Nat} {cs : List ConName} {fa : Ty}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms) (hev : e.argValueOf? = none)
+    (hfd : q.D.funs f = some (accessorDecl c cd k cs))
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c) (hcd : cons c = some cd)
+    (hk : cd.args[k]? = some fa) (hw : fa.WF 0 cd.ntys 0) (hrw : fa.RowsIn (· < 0)) (hna : fa.NoTopApp)
+    (hR : (accessorRet c cd k cs).Support (· ∈ q.formation.atoms))
+    (hts' : ∀ t ∈ ts', t.Support (· ∈ q.formation.atoms)) (hlen : ts'.length = cd.ntys)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) a ε
+      (.node .E_CallDirect hh gs) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ ga lt, gs = [ga] ∧ hh.tys 0 = [lt] ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) (.cons e .nil) [lt] ε ga = true ∧
+      (lt.Support (· ∈ q.formation.atoms) → ∀ o, MathMeaning cons ι ηΓ (lt.subst ts []) o →
+        ∀ so, fa.reflectSlot.instTypes ts' = .fixed so →
+          MathMeaning cons ι ηΓ (a.subst ts []) (projectPath [⟨cd.data, c, k, so⟩] o)) := by
+  obtain ⟨ga, t, ds, rfl, hhd, -, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_vals hc
+  unfold Check.head at hhd
+  obtain ⟨rfl, rfl, rfl⟩ := CheckArguments.head_funName_accessor hfd hhd
+  have hevl : (Exprs.cons e .nil).evaluated = .cons e .nil := by simp [hev]
+  rw [hevl] at hty
+  obtain ⟨lt, as', hh1, ge1, gs1, has, hg1, hce1, hrest⟩ := Check.checkTypesAt_cons hty
+  obtain rfl := Check.checkTypesAt_nil_tys hrest
+  rw [has] at hty hv hsub
+  have hvals : (([] : List DictEv).map fun d => d.toVal.rename (· + [lt].length)) ++
+      recordFields [0].length [0] (argValues [lt].length (Exprs.cons e .nil).argPlan) (.const .unit) = [.var 0] := by
+    simp [Exprs.argPlan, hev, argValues, argEvals, recordFields, fieldAt]
+  rw [hvals] at hv
+  simp only [List.length_singleton] at hv hsub
+  unfold Check.valsTel at hv
+  obtain ⟨n, a0, rest, bb, g, c1, a', e', path'', hT, hgs, harg, hcs, hbind, heq⟩ := CheckArguments.valsTel_one_args hv
+  have hat : funRetTyAt q.formation (accessorDecl c cd k cs) [] ts' [] 1 (.var 0) = some a' := by
+    simp only [funRetTyAt, hT, hbind]
+  have ha' := funRetTyAt_accessor_nil hR hts' (by simp) hat
+  rw [typeEnvAt_up, List.map_nil] at ha'
+  have ha0 := accessor_paramTy hts' hlen hT
+  have hΦ1 : ∀ o, ∀ x ∈ liftMany 1 Φ, x.interpret ι (ηΓ.withSelf o) = true := by
+    intro o x hx'
+    have hx2 : x ∈ Φ.map Pred.lift := hx'
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx2
+    rw [Pred.interpret_lift_withSelf]
+    exact hΦ y hy
+  refine ⟨ga, lt, rfl, has, hty, fun hls o hm so hfix => ?_⟩
+  have hη' : ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.withSelf o) (bindParams Γ [lt]) := hη.extend hm
+  have ha0s : a0.Support (· ∈ q.formation.atoms) := by
+    rw [ha0]
+    simp only [Ty.Support]
+    refine Ty.SupportList.iff.mpr ?_
+    intro t ht
+    obtain ⟨t0, ht0, rfl⟩ := List.mem_map.mp ht
+    exact (Ty.support_shiftV_iff _ _ _ _).mpr (Ty.norm_support _ (hts' t0 ht0))
+  -- 引数の観測は、具体化した data の型の意味を満たす
+  have hm2 : MathMeaning cons ι (ηΓ.withSelf o) (a0.subst ts []) o := by
+    have hctx' : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ [lt]) := hctx.extend hls
+    have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+      unfold Check.Hints.args
+      cases h0 : hh.arguments[0]? with
+      | none => simp [CheckArguments.ElemGuidesSupport]
+      | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+    rw [hgs] at hga
+    simp only [CheckArguments.ElemGuidesSupport, CheckArguments.ElemGuide.Support] at hga
+    obtain ⟨⟨hbb, hg, hc1⟩, -⟩ := hga
+    simp only [hr] at hcs
+    have hm1 := CheckArguments.arg_var_math (cons := cons) (ts := ts) hr (by decide : 0 < 1) hctx' hη' (hΦ1 o) g _ bb
+      hbb hg harg
+    exact LeCertificate.checkAs_math_transfer_subst hD hbb ha0s hc1 hcs hη' (hΦ1 o) _ hm1
+  have hso : accessorObserved cd k cs = true → so = accessorSort cd k := by
+    intro hob
+    have hs := accessorObserved_sort hob
+    simp only [accessorBase, hk, Option.getD_some, Ty.sort?_shiftV] at hs
+    rw [(Ty.reflectSlot_fixed_iff fa).mpr hs] at hfix
+    simpa [SortSlot.instTypes, SortSlot.mapTVar] using hfix.symm
+  rw [ha0] at hm2
+  have hval := MathMeaning.accessorCall (cs := cs) hsc hcd hk hw hrw hlen (accessor_field_sort hna hfix) hso hm2
+  rw [← ha'] at hval
+  have hsa : a'.Support (· ∈ q.formation.atoms) := by
+    rw [ha']
+    refine Ty.norm_support _ (Ty.rawBind_support _ _ _ _ hR ?_)
+    rw [← List.map_nil (f := Eff.shiftV 1 0), ← typeEnvAt_up]
+    exact SupportTransport.up (typeEnvAt_support_of_imp 0 ts' [] hts' (by simp) (fun _ h => h))
+  have hty' : a' = hh.ty 0 := (CheckCompare.rawTyEq_spec hsa (hhs.ty 0)).mp heq
+  rw [hty'] at hval
+  simp only [Check.subtype, hr] at hsub
+  have ha'' : (a.shiftV 1 0).Support (· ∈ q.formation.atoms) := (Ty.support_shiftV_iff _ _ _ _).mpr ha
+  have hm' := LeCertificate.checkAs_math_transfer_subst hD (hhs.ty 0) ha'' (hhs.le 0) hsub hη' (hΦ1 o) _ hval
+  exact MathMeaning.unshift_withSelf_subst hη.1 hm'
 
 end Benitoite.Release.Refinement.Surface
