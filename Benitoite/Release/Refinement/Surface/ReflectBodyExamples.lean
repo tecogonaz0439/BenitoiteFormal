@@ -816,7 +816,7 @@ private def useIdProg : Program := holdProg [("useId", useId), ("id", idA)]
 前の版の写しは、観測を持たない欄（`Lazy` の欄・関数の型の欄など）の値を定数の `none` にした。欄の型の篩が自己の観測を
 記号の型変数の位置で読む（`Box(x: Lazy[Integer]{v | g(v) = 0})` のような形）と、欄の観測 `some ob` では真でも、
 写しの値 `none` では偽になりうる。今の写しは欄の射影 `fieldProj` の項で、その解釈は欄の観測そのものなので、この形は
-起きない（設計書 4.11 節の決定）。 -/
+起きない。 -/
 
 -- 写しの欄の値は、欄の型が観測を持たなければ欄の射影の項である（定数の `none` でない）。
 example : reflectFieldValue? "Box" "Box" 0 (Ty.lazy int).erase (.var 0) =

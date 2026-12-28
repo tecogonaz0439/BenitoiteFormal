@@ -188,7 +188,7 @@ def ReflectValue.observed? : ReflectValue → Option (Term × ErasedTy)
 
 /-- 構成子 `c` の位置 `k` の欄の値（欄の参照の関数、構成子のパターンの欄、record の更新で書かない欄が共有する）。
 具体化した欄の型 `a` の sort の位置が固定の sort なら欄の参照の項、観測が無ければ観測を持たない欄の射影の項
-（`fieldProjTerm`。設計書 4.11 節の決定で、定数の `none` に替えない）、型変数のままなら写さない。 -/
+（`fieldProjTerm`。定数の `none` に替えない）、型変数のままなら写さない。 -/
 def reflectFieldValue? (d : DataName) (c : ConName) (k : Nat) (a : ErasedTy) (s : Term) : Option (Option Term) :=
   match a.reflectSlot with
   | .fixed so => some (some (.field ⟨d, c, k, so⟩ s))
@@ -240,7 +240,7 @@ def ReflectTermEnv.con? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (xs : 
 
 /-- 欄の参照の関数 `f` の呼出し（引数は受け手ちょうど一つで位置 `0`）。受け手の型が data の型引数で具体化した型と
 等しいこと。項の欄の参照の結果の sort（`FieldRef.result`）は、具体化した欄の型の sort にする。観測を持たない欄は
-`none` の値にし、具体化した後も型変数の欄は写さない（整数を代わりに置かない）。 -/
+欄の射影の項（`fieldProjTerm`）にし、具体化した後も型変数の欄は写さない（整数を代わりに置かない）。 -/
 def ReflectTermEnv.accessor? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (positions : List Nat)
     (xs : List ReflectValue) : Option ReflectValue :=
   match E.accessorOf f, positions, xs with
@@ -258,7 +258,7 @@ def ReflectTermEnv.accessor? (E : ReflectTermEnv) (f : FunName) (ts : List Ty) (
 書いた欄の位置、`b` は元の値（型が具体化した data の型であること）。更新の先は構成子が一つの data（record）の構成子で、
 位置の数と値の数が等しく、位置に重複が無く、全ての位置が欄の数より小さいこと（範囲の外の位置・重複した位置・余りの値を
 黙って捨てない）。位置と数の検査は、観測の有無に依らず書いた値の全体の列 `xs` で行う。書かない欄は、具体化した欄の型で
-分ける（`reflectFieldValue?`: 固定の sort は欄の参照、観測が無ければ `none` の値、型変数のままなら写さない）。結果は
+分ける（`reflectFieldValue?`: 固定の sort は欄の参照、観測が無ければ欄の射影の項、型変数のままなら写さない）。結果は
 構成子の構成（`con?`）。 -/
 def ReflectTermEnv.recordUpdate? (E : ReflectTermEnv) (c : ConName) (ts : List Ty) (n : Nat) (positions : List Nat)
     (b : ReflectValue) (xs : List ReflectValue) : Option ReflectValue :=

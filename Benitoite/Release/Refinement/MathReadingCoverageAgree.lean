@@ -443,7 +443,7 @@ mutual
                       reflectElemValue? e0 st kt rd = some (some t) →
                       t.interpret ι η = o := by
                     intro kt j q o _ t hfq hq1 hq2 hxj hcm hk ht
-                    obtain ⟨so, hso, hnt⟩ := PatternFits.observedSort q hfq hq1 hq2
+                    obtain ⟨so, hso, -⟩ := PatternFits.observedSort q hfq hq1 hq2
                     have hslot : e0.erase.reflectSlot = .fixed so := by
                       rw [ErasedTy.reflectSlot_erase]; exact Ty.reflectSlot_of_sort e0 hso
                     simp only [reflectElemValue?, hslot, Option.some.injEq] at ht
@@ -451,13 +451,10 @@ mutual
                     obtain ⟨x, rfl, hx⟩ := hcm.observed hso
                     have hjl : j < xs.length := (List.getElem?_eq_some_iff.mp hxj).1
                     rw [Term.interpret_listAtTerm, hst, hk]
-                    have hft : Observation.filterTarget (some x) = some x := by
-                      cases x <;> simp [Observation.filterTarget]
-                      exact absurd hx.symm (hnt _)
                     have hxj' : xs[j] = some x := by
                       rw [List.getElem?_eq_getElem hjl, Option.some.injEq] at hxj; exact hxj
-                    have hev : LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer (j : Int))] = some x := by
-                      simp [LogicBuiltin.eval, hjl, hxj', hft]
+                    have hev : LogicBuiltin.evalListAt [some (.listValue xs), some (.integer (j : Int))] = some x := by
+                      simp [LogicBuiltin.evalListAt, hjl, hxj']
                     rw [Observation.alignTo_some_list, Observation.alignTo_some_integer, hev]
                     simp [Observation.alignTo, hx]
                   refine reflectAnd_interpret_of ?_ (reflectAnd_interpret_of ?_ ?_)

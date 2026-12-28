@@ -556,7 +556,7 @@ private def listAtSlotResult (ι : SymbolModel) (η : ObservationEnvModel) (sort
       let xs := listSlotsOf (observeAs ι η .list x)
       let ii := integerAs ι η i
       let o := if 0 ≤ ii ∧ ii < (xs.length : Int) then
-          Observation.filterTarget (xs[ii.toNat]?).join
+          (xs[ii.toNat]?).join
         else none
       match o with
       | some v => if v.sort = sort then v else Observation.default sort
@@ -571,12 +571,12 @@ private theorem interpret_listAt_slots (sort : «Sort») (data : Option (DataNam
   | none =>
     cases si <;>
       simp [listAtSlotResult, Term.interpret, symArgs, listAtSig, SortSlot.viewSort, SortSlot.resolve, SymbolModel.applyRef,
-        Observation.alignTo, Observation.default, LogicBuiltin.eval]
+        Observation.alignTo, Observation.default, LogicBuiltin.evalListAt]
   | some x =>
     cases si with
     | none =>
       simp [listAtSlotResult, Term.interpret, symArgs, listAtSig, SortSlot.viewSort, SortSlot.resolve, SymbolModel.applyRef,
-        Observation.alignTo, Observation.default, LogicBuiltin.eval]
+        Observation.alignTo, Observation.default, LogicBuiltin.evalListAt]
     | some i =>
       have hx := alignTo_list_slots (ι := ι) (η := η) x
       have hi := alignTo_integer_as (ι := ι) (η := η) i
@@ -584,8 +584,8 @@ private theorem interpret_listAt_slots (sort : «Sort») (data : Option (DataNam
         viewSort_list, viewSort_integer, resolve_fixed, Option.bind_some, hx, hi]
       by_cases hc : 0 ≤ integerAs ι η i ∧
           integerAs ι η i < ((listSlotsOf (observeAs ι η .list x)).length : Int)
-      · simp only [LogicBuiltin.eval, hc, and_self, ite_true, listAtSlotResult]
-        cases ho : Observation.filterTarget
+      · simp only [LogicBuiltin.evalListAt, hc, and_self, ite_true, listAtSlotResult]
+        cases ho :
             ((listSlotsOf (observeAs ι η .list x))[((integerAs ι η i).toNat)]?).join with
         | none =>
           simp [ho, Observation.alignTo, Observation.default]
@@ -593,7 +593,7 @@ private theorem interpret_listAt_slots (sort : «Sort») (data : Option (DataNam
           by_cases hs : v.sort = sort
           · simp [ho, hs, Observation.alignTo]
           · simp [ho, hs, Observation.alignTo, Observation.default]
-      · simp [listAtSlotResult, hc, LogicBuiltin.eval, Observation.alignTo, Observation.default]
+      · simp [listAtSlotResult, hc, LogicBuiltin.evalListAt, Observation.alignTo, Observation.default]
 
 private theorem termBind?_measure_listLength (ν : ObservationEnv) (x : Term) :
     termBind? ν (.measure .listLength x) =

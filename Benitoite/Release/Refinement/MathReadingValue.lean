@@ -544,6 +544,21 @@ theorem listAt_selfObservation {elems : List Val} (hw : Val.TargetsWFList elems)
   simp only [LogicBuiltin.eval, ite_eq_left hc]
   simpa [List.getElem?_eq_getElem hi] using (hw.get hi).filterTarget_self
 
+/-- 保持する範囲の対象が整形式の値のリストの観測では、全域のモデルの `listAt`（濾さない読み）は、範囲の内で部分の観測の
+`listAt` と同じ値である。 -/
+theorem evalListAt_selfObservation {elems : List Val} (hw : Val.TargetsWFList elems) {i : Nat}
+    (hi : i < elems.length) :
+    LogicBuiltin.evalListAt [selfObservation (.list elems), some (.integer i)] =
+      LogicBuiltin.eval .listAt [selfObservation (.list elems), some (.integer i)] := by
+  rw [listAt_selfObservation hw hi]
+  have hobs : selfObservation (.list elems) = some (.listValue (elems.map selfObservation)) := by
+    rw [← observeSlots_toTermSlots]; simp [selfObservation, Val.toTerm?, Term.observe]
+  rw [hobs]
+  have hc : (0 : Int) ≤ (i : Int) ∧ (i : Int) < ((elems.map selfObservation).length : Int) := by
+    simp only [List.length_map]; omega
+  simp only [LogicBuiltin.evalListAt, ite_eq_left hc]
+  simp [List.getElem?_eq_getElem hi]
+
 /-- 葉の健全性の小さな例: 型 `a` の値のリストの要素は、保持する範囲の対象が整形式なら、`listAt` の値も型 `a` の
 数学の意味を満たす（範囲の値を要素に持つリストの要素を `@reflect` の関数の引数にする場合）。 -/
 theorem listAt_elem_meaning {ι P η a} {elems : List Val} (h : ValueMeaningEachWith ι P η a elems)

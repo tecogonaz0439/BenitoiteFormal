@@ -120,11 +120,11 @@ private theorem listAtTerm_observe_interpret {slots : List (Option Term)} {tw : 
       · exact Int.ofNat_nonneg pos
       · rw [hintLen]
         simpa using (show (pos : Int) < (slots.length : Int) from by exact_mod_cast hposLt)
-    have heval := eval_listAt_eq (xs := interpretSlots ι (fun _ => none) slots)
-      (i := Int.ofNat pos) (o := o) hi hlook hnt
+    have heval := LogicBuiltin.evalListAt_of_eval (eval_listAt_eq (xs := interpretSlots ι (fun _ => none) slots)
+      (i := Int.ofNat pos) (o := o) hi hlook hnt)
     have hraw : (listAtTerm s (.listValue slots) (listIndexTerm (.listValue slots) idx) data).interpret
         ι (fun _ => none) =
-        Observation.alignTo (some s) (LogicBuiltin.eval .listAt
+        Observation.alignTo (some s) (LogicBuiltin.evalListAt
           (symArgs ι (fun _ => none) (listAtSig s data).arguments
             [some (.listValue slots), some (listIndexTerm (.listValue slots) idx)])) := by
       simp only [listAtTerm, Term.interpret, listAtSig, SortSlot.resolve, SymbolModel.applyRef]

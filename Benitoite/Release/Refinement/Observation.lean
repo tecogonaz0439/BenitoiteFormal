@@ -277,40 +277,72 @@ def LogicBuiltin.evalDataSize : List (Option Observation) → Option Observation
 
 /-- 全域のモデルでの観測を持たない欄の射影 `fieldProj` の値。引数が構成子 `c` の値なら位置 `k` の欄の観測をそのまま
 返し（観測の無い欄は `none`）、ほかの引数では値を持たない。欄の観測を濾さないので、写しの値は欄の型の意味が許す
-観測と同じである（設計書 4.11 節。定数の `none` に替えない）。 -/
+観測と同じである（定数の `none` に替えない）。 -/
 def LogicBuiltin.evalFieldProj (c : ConName) (k : Nat) : List (Option Observation) → Option Observation
   | [some (.dataValue c' xs)] => if c' = c then (xs[k]?).join else none
   | _ => none
 
+/-- 全域のモデルでの `listAt` の値。範囲の内ではリストの要素の観測をそのまま返し、部分の観測 `LogicBuiltin.eval` と
+違って整形式でない範囲の対象を濾さない（`fieldProj` と同じく、写しの値は要素の型の意味が許す観測と同じである）。
+署名に依らない。 -/
+def LogicBuiltin.evalListAt : List (Option Observation) → Option Observation
+  | [some (.listValue xs), some (.integer i)] =>
+      if 0 ≤ i ∧ i < (xs.length : Int) then (xs[i.toNat]?).join else none
+  | _ => none
+
 /-- 記号の適用。組込みの論理関数は `LogicBuiltin.eval` で読み、署名の型引数を読まない。値の大きさ `dataSize` は
-`LogicBuiltin.evalDataSize` で、観測を持たない欄の射影 `fieldProj` は `LogicBuiltin.evalFieldProj` で読む。ほかは
-記号の意味の `apply` に、
+`LogicBuiltin.evalDataSize` で、観測を持たない欄の射影 `fieldProj` は `LogicBuiltin.evalFieldProj` で、リストの要素
+`listAt` は `LogicBuiltin.evalListAt` で読む。ほかは記号の意味の `apply` に、
 署名の型引数を割当の下で読んだ列（`SymbolSig.resolvedTypeArgs`）と引数の観測の列を渡す。`Term.interpret` と
 `interpretPath` の記号の適用は、どちらもこの関数を通す。 -/
 def SymbolModel.applyRef (ι : SymbolModel) :
     SymbolRef → SymbolSig → List (Option Observation) → Option Observation
   | .builtin .dataSize, _, vs => LogicBuiltin.evalDataSize vs
   | .builtin (.fieldProj _ c k), _, vs => LogicBuiltin.evalFieldProj c k vs
+  | .builtin .listAt, _, vs => LogicBuiltin.evalListAt vs
   | .builtin b, _, vs => b.eval vs
   | f, sig, vs => ι.apply f (sig.resolvedTypeArgs ι) vs
 
+/-- `listAt` の部分の観測が値を持てば、全域のモデルも同じ値を持つ（濾して残る値は濾さなくても同じ）。 -/
+theorem LogicBuiltin.evalListAt_of_eval {vs : List (Option Observation)} {o : Observation}
+    (h : LogicBuiltin.eval .listAt vs = some o) : LogicBuiltin.evalListAt vs = some o := by
+  have hf : ∀ {x : Option Observation}, Observation.filterTarget x = some o → x = some o := by
+    intro x hx
+    unfold Observation.filterTarget at hx
+    split at hx
+    · split at hx
+      · exact hx
+      · cases hx
+    · exact hx
+  unfold LogicBuiltin.eval at h
+  split at h
+  all_goals first
+    | (simp at h; done)
+    | (simp_all; done)
+    | (simp only [LogicBuiltin.evalListAt]
+       split at h
+       · next hc => simp only [hc, and_self, ↓reduceIte]; exact hf h
+       · cases h)
+
 /-- 部分の観測の値を持つ組込みの適用は、全域のモデルでも同じ値を持つ（`dataSize` と `fieldProj` は部分の観測の値を
-持たない）。 -/
+持たない。`listAt` は、濾して残る値なら濾さない読みでも同じ値である）。 -/
 theorem SymbolModel.applyRef_builtin_of_eval {ι : SymbolModel} {b : LogicBuiltin} {sig : SymbolSig}
     {vs : List (Option Observation)} {o : Observation} (h : b.eval vs = some o) :
     ι.applyRef (.builtin b) sig vs = some o := by
   cases b
   case dataSize => exact absurd h (by simp [LogicBuiltin.eval])
   case fieldProj => exact absurd h (by simp [LogicBuiltin.eval])
+  case listAt => exact LogicBuiltin.evalListAt_of_eval h
   all_goals exact h
 
-/-- `dataSize` と `fieldProj` のほかの組込みの適用は、部分の観測の関数 `LogicBuiltin.eval` で読む。 -/
+/-- `dataSize`・`fieldProj`・`listAt` のほかの組込みの適用は、部分の観測の関数 `LogicBuiltin.eval` で読む。 -/
 theorem SymbolModel.applyRef_builtin_of_ne {ι : SymbolModel} {b : LogicBuiltin} (hb : b ≠ .dataSize)
-    (hp : ∀ d c k, b ≠ .fieldProj d c k) (sig : SymbolSig)
+    (hp : ∀ d c k, b ≠ .fieldProj d c k) (hl : b ≠ .listAt) (sig : SymbolSig)
     (vs : List (Option Observation)) : ι.applyRef (.builtin b) sig vs = b.eval vs := by
   cases b
   case dataSize => exact absurd rfl hb
   case fieldProj d c k => exact absurd rfl (hp d c k)
+  case listAt => exact absurd rfl hl
   all_goals rfl
 
 theorem LogicBuiltin.eval_dataSize (vs : List (Option Observation)) : LogicBuiltin.eval .dataSize vs = none := rfl
@@ -320,6 +352,7 @@ def LogicBuiltin.evalModel (b : LogicBuiltin) (vs : List (Option Observation)) :
   match b with
   | .dataSize => LogicBuiltin.evalDataSize vs
   | .fieldProj _ c k => LogicBuiltin.evalFieldProj c k vs
+  | .listAt => LogicBuiltin.evalListAt vs
   | b => b.eval vs
 
 /-- 組込みの適用は、記号の意味と署名に依らず `LogicBuiltin.evalModel` で読む。 -/

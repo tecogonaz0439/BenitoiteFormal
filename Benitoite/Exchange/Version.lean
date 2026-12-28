@@ -71,9 +71,9 @@ partial def rejectFields (keys : List String) : Json → Except String Unit
   | _ => pure ()
 
 /-- 結果の位置が観測を持たない（`"result": "unobserved"`）組込みの記号の適用を交換しないことを確かめる。観測を持たない
-欄の射影 `fieldProj` と、観測を持たない要素の `listAt` は、篩型の写しの中（Lean の中）だけで使い、当面は交換に出さない
-（設計書 4.11 節の決定）。生の JSON の欄 `app` の値で、記号（`symbol`）が組込み（`builtin`）で署名（`sig`）の結果が
-`"unobserved"` のものを、使われない子の中まで探して断る。 -/
+欄の射影 `fieldProj` と、観測を持たない要素の `listAt` は、篩型の写しの中（Lean の中）だけで使い、当面は交換に出さない。
+生の JSON の欄 `app` の値で、記号（`symbol`）が組込み（`builtin`）で署名（`sig`）の結果が `"unobserved"` のものと、
+組込みの値が `fieldProj` の対象のもの（署名の結果を書き換えた文書）を、使われない子の中まで探して断る。 -/
 partial def rejectUnobservedBuiltinResults : Json → Except String Unit
   | .arr xs => xs.toList.forM rejectUnobservedBuiltinResults
   | .obj xs => xs.toArray.toList.forM fun (k, v) => do
@@ -83,7 +83,11 @@ partial def rejectUnobservedBuiltinResults : Json → Except String Unit
           let unobserved := match s.getObjVal? "result" with
             | .ok (.str "unobserved") => true
             | _ => false
-          if (g.getObjVal? "builtin").toBool && unobserved then
+          let builtin := g.getObjVal? "builtin"
+          let proj := match builtin with
+            | .ok b => (b.getObjVal? "fieldProj").toBool || (b.getObjVal? "b" >>= (·.getObjVal? "fieldProj")).toBool
+            | .error _ => false
+          if (builtin.toBool && unobserved) || proj then
             throw "unsupported exchange application: builtin symbol with unobserved result"
         | _, _ => pure ()
       rejectUnobservedBuiltinResults v

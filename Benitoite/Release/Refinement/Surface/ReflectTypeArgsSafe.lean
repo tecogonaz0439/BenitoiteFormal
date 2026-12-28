@@ -474,7 +474,7 @@ theorem reflectFieldValue?_safe {S : List SortSlot} {d : DataName} {c : ConName}
     exact ⟨hs, hd, rfl⟩
   | unobserved =>
     intro h; cases h
-    refine ⟨⟨by simp [fieldProjTerm, fieldProjSig, Term.TVarArgsIn], hs, True.intro⟩, ?_⟩
+    refine ⟨⟨by simp [fieldProjSig, Term.TVarArgsIn], hs, True.intro⟩, ?_⟩
     show Term.SlotIn S _ a.reflectSlot
     rw [ha]; trivial
   | tvar _ => intro h; cases h

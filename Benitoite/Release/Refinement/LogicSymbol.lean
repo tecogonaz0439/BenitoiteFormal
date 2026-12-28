@@ -84,7 +84,7 @@ inductive LogicBuiltin where
   /-- data とリストの値の大きさ（`Observation.dataSize`）。停止の義務の measure を項で読むための記号で、利用者の篩と
   本体には現れない。部分の観測（`LogicBuiltin.eval`）では値を持たず、全域のモデル（`SymbolModel.applyRef`）だけで読む。 -/
   | dataSize
-  /-- 構成子 `constructor` の位置 `position` の欄の射影で、欄の型が観測を持たない場合に使う（設計書 4.11 節）。欄の
+  /-- 構成子 `constructor` の位置 `position` の欄の射影で、欄の型が観測を持たない場合に使う。欄の
   観測をそのまま返す（観測の無い欄は `none`）。結果の位置は `unobserved` で、交換には出さない（交換の検査で断る）。
   欄の sort が固定なら `Term.field` を使う。 -/
   | fieldProj (owner : DataName) (constructor : ConName) (position : Nat)
@@ -95,7 +95,7 @@ inductive LogicBuiltin where
 def listAtSig (s : «Sort») (resultData : Option (DataName × ErasedTyList) := none) : SymbolSig :=
   { arguments := [.fixed .list, .fixed .integer], result := .fixed s, resultData := resultData }
 
-/-- 観測を持たない要素を取り出す記号の署名（設計書 4.11 節。結果の位置は `unobserved` で、交換には出さない）。 -/
+/-- 観測を持たない要素を取り出す記号の署名（結果の位置は `unobserved` で、交換には出さない）。 -/
 def listAtUnobservedSig : SymbolSig :=
   { arguments := [.fixed .list, .fixed .integer], result := .unobserved, resultData := none }
 
@@ -135,7 +135,7 @@ def LogicBuiltin.signature : LogicBuiltin → SymbolSig
   | .dataSize => dataSizeSig .data
   | .fieldProj .. => fieldProjSig
 
-/-- 行ごとの署名の形。`listAt` は引数の形と、結果が固定の sort か観測を持たない位置（`unobserved`。設計書 4.11 節の
+/-- 行ごとの署名の形。`listAt` は引数の形と、結果が固定の sort か観測を持たない位置（`unobserved`。
 観測を持たない要素）であること、`resultData` を持つなら結果が data で整形式であること、型引数の列（`typeArgs`）が
 空であることを確かめる。観測を持たない結果の `listAt` と `fieldProj` は交換に出さない（交換の検査で断る）。
 ほかの行は署名の全体の等しさで確かめるので、型引数の列が空であることも求める。`dataSize` は引数が data の署名と

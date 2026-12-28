@@ -49,7 +49,7 @@ theorem Observation.alignTo_some_exists (s : «Sort») (x : Option Observation) 
 theorem Term.interpret_listAtTerm (ι : SymbolModel) (η : ObservationEnvModel) (s : «Sort») (l i : Term)
     (rd : Option (DataName × ErasedTyList)) :
     (listAtTerm s l i rd).interpret ι η =
-      Observation.alignTo (some s) (LogicBuiltin.eval .listAt
+      Observation.alignTo (some s) (LogicBuiltin.evalListAt
         [Observation.alignTo (some .list) (l.interpret ι η), Observation.alignTo (some .integer) (i.interpret ι η)]) := by
   simp [listAtTerm, listAtSig, Term.interpret, symArgs, SymbolModel.applyRef, SortSlot.resolve, SortSlot.viewSort]
 
@@ -105,7 +105,7 @@ theorem listAtTerm_dataSize_lt {ι : SymbolModel} {η : ObservationEnvModel} {s 
       o.dataSize < (Observation.listValue xs).dataSize := by
   rw [Term.interpret_listAtTerm, hl, hi, Observation.alignTo_some_list, Observation.alignTo_some_integer]
   obtain ⟨o, ho, hs⟩ := Observation.alignTo_some_exists s
-    (LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer k)])
+    (LogicBuiltin.evalListAt [some (.listValue xs), some (.integer k)])
   exact ⟨o, ho, hs, Observation.dataSize_listAt_lt h0 hk (some s) ho⟩
 
 /-- 設計の葉 `dataSizeListSlice` の項の層: リストのパターンの残り `listSlice(s, n, List.length(s) - m)` の項の値は、
@@ -322,7 +322,8 @@ theorem listAtTerm_meaning_ctx {ι P η} {as : List Ty} {vs : List Val} (h : Val
     MathMeaning P.cons ι η e ((listAtTerm s l idx rd).interpret ι' ηt) := by
   have hm := listAt_meaning_ctx_core h hw ha hc hv hlt
   rw [Term.interpret_listAtTerm, hl, hi, selfObservation_list, Observation.alignTo_some_list,
-    Observation.alignTo_some_integer, ← selfObservation_list, ← hse, hm.alignTo_sort]
+    Observation.alignTo_some_integer, ← selfObservation_list,
+    evalListAt_selfObservation (hw.getElem hv).list_elems hlt, ← hse, hm.alignTo_sort]
   exact hm
 
 /-- 文脈の変数の値がリストの値の観測なら、リストのパターンの残りの項の値は、リストの型（核の要素の型）の意味を持つ。 -/

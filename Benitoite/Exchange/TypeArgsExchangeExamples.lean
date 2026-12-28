@@ -278,8 +278,8 @@ private def withTypeArgs (ta : List SortSlot) : Benitoite.Exchange.Ty :=
 
 /-! ## 結果の位置が観測を持たない組込みの記号の適用は断る
 
-観測を持たない欄の射影（`fieldProj`）と、観測を持たない要素の `listAt` は、当面は交換に出さない（設計書 4.11 節の
-決定。`rejectUnobservedBuiltinResults`）。述語の上の位置と入れ子の位置のどちらでも、七つの読み手が断る。 -/
+観測を持たない欄の射影（`fieldProj`）と、観測を持たない要素の `listAt` は、当面は交換に出さない
+（`rejectUnobservedBuiltinResults`）。述語の上の位置と入れ子の位置のどちらでも、七つの読み手が断る。 -/
 
 private def unobservedApplications : List Benitoite.Release.Refinement.Term := [
   .app (.builtin .listAt) Benitoite.Release.Refinement.listAtUnobservedSig [some (.listValue []), some (.integer 0)],
@@ -291,6 +291,11 @@ private def rejectsUnobserved (r : Except String Unit) : Bool :=
   | .ok _ => false
 
 #guard readers.all fun (_, read, doc) => unobservedApplications.all fun t =>
+  rejectsUnobserved (read (doc (flatPred t))) && rejectsUnobserved (read (doc (nestedPred t)))
+-- 署名の結果を固定の sort に書き換えた `fieldProj` の適用も、同じ文言で断る。
+#guard readers.all fun (_, read, doc) =>
+  let t : Benitoite.Release.Refinement.Term := .app (.builtin (.fieldProj "root.Holder" "Holder" 0))
+    { Benitoite.Release.Refinement.fieldProjSig with result := .fixed .integer } [some (.var 0)]
   rejectsUnobserved (read (doc (flatPred t))) && rejectsUnobserved (read (doc (nestedPred t)))
 -- 結果の位置が固定の sort の `listAt`（上の `applications`）は読む。組込みでない記号の結果の位置は調べない。
 #guard readers.all fun (_, read, doc) =>

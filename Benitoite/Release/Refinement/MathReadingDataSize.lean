@@ -7,8 +7,8 @@ import Benitoite.Release.Refinement.MathReadingSound
 （`LogicBuiltin.eval`）と、述語 `constructorIs` の読みから示す。
 
 - `dataSizeListAt`: 範囲の中の位置（`0 ≤ i < List.length(l)`）の `listAt(l, i)` の値の大きさは、`l` の値より小さい
-  （`Observation.dataSize_listAt_lt`）。要素が整形式でない範囲の対象で値を持たないときや、結果の sort へそろえて
-  既定値に落ちるときも、既定値の大きさは 0 で、空でないリストの値の大きさは 1 以上なので小さい。
+  （`Observation.dataSize_listAt_lt`。全域のモデルの `LogicBuiltin.evalListAt` で読む）。要素の観測が無いときや、
+  結果の sort へそろえて既定値に落ちるときも、既定値の大きさは 0 で、空でないリストの値の大きさは 1 以上なので小さい。
 - `dataSizeListSlice`: 真の部分列の `listSlice(l, a, b)`（`0 ≤ a ≤ b ≤ List.length(l)` かつ `b - a < List.length(l)`）の
   値の大きさは、`l` の値より小さい（`Observation.dataSize_listSlice_lt`）。リストのパターンが出す
   `listSlice(s, n, len - m)`（`len + 0` を含む）はこの形である。
@@ -54,33 +54,32 @@ theorem Observation.dataSize_list_pos {xs : List (Option Observation)} (h : xs �
   | nil => exact absurd rfl h
   | cons _ _ => simp only [Observation.dataSize, List.length_cons]; omega
 
-/-- 設計の葉 `dataSizeListAt`: 範囲の中の位置の `listAt(l, i)` の値を、どの見方へそろえても（そろえずに渡しても）、
-その大きさは `l` の値より小さい。組込みの値が無い（整形式でない範囲の対象）ときにそろえた既定値も含む。 -/
+/-- 設計の葉 `dataSizeListAt`: 範囲の中の位置の `listAt(l, i)` の全域のモデルの値（`LogicBuiltin.evalListAt`）を、どの
+見方へそろえても（そろえずに渡しても）、その大きさは `l` の値より小さい。要素の観測が無いときにそろえた既定値も含む。 -/
 theorem Observation.dataSize_listAt_lt {xs : List (Option Observation)} {i : Int} (h0 : 0 ≤ i)
     (hi : i < (xs.length : Int)) (v : Option «Sort») {o : Observation}
-    (h : Observation.alignTo v (LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer i)]) = some o) :
+    (h : Observation.alignTo v (LogicBuiltin.evalListAt [some (.listValue xs), some (.integer i)]) = some o) :
     o.dataSize < (Observation.listValue xs).dataSize := by
   have hne : xs ≠ [] := by
     intro he; subst he; simp at hi; omega
   have hpos := Observation.dataSize_list_pos hne
-  have helem : ∀ o', LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer i)] = some o' →
+  have helem : ∀ o', LogicBuiltin.evalListAt [some (.listValue xs), some (.integer i)] = some o' →
       o'.dataSize < (Observation.listValue xs).dataSize := by
     intro o' he
-    simp only [LogicBuiltin.eval, h0, hi, and_self, ↓reduceIte] at he
-    have hj := Observation.filterTarget_eq_some he
+    simp only [LogicBuiltin.evalListAt, h0, hi, and_self, ↓reduceIte] at he
     cases hx : xs[i.toNat]? with
-    | none => rw [hx] at hj; cases hj
+    | none => rw [hx] at he; cases he
     | some x =>
-      rw [hx] at hj
-      simp only [Option.join_some] at hj
-      subst hj
+      rw [hx] at he
+      simp only [Option.join_some] at he
+      subst he
       exact Observation.dataSize_elem_lt hx
   cases v with
   | none =>
     simp only [Observation.alignTo] at h
     exact helem o h
   | some s =>
-    cases he : LogicBuiltin.eval .listAt [some (.listValue xs), some (.integer i)] with
+    cases he : LogicBuiltin.evalListAt [some (.listValue xs), some (.integer i)] with
     | none =>
       rw [he] at h
       simp only [Observation.alignTo, Option.some.injEq] at h
@@ -161,12 +160,12 @@ def two : List (Option Observation) :=
     some (.dataValue "Node" [some (.integer 3), some (.listValue [])])]
 
 /-- `listAt(l, 1)` の値は `l` より小さい（そろえない場合と data へそろえる場合）。 -/
-example : ∃ o, Observation.alignTo none (LogicBuiltin.eval .listAt [some (.listValue two), some (.integer 1)]) =
+example : ∃ o, Observation.alignTo none (LogicBuiltin.evalListAt [some (.listValue two), some (.integer 1)]) =
     some o ∧ o.dataSize < (Observation.listValue two).dataSize :=
   ⟨_, rfl, by decide⟩
 
 /-- 範囲の外の位置 2 では組込みの値が無く、data へそろえた既定値の大きさは 0 である。 -/
-example : Observation.alignTo (some .data) (LogicBuiltin.eval .listAt [some (.listValue two), some (.integer 2)]) =
+example : Observation.alignTo (some .data) (LogicBuiltin.evalListAt [some (.listValue two), some (.integer 2)]) =
     some (.dataValue "" []) := rfl
 
 /-- `[a, b, ..rest]` の `listSlice(l, 2, len - 0)` と、`[..rest, last]` の `listSlice(l, 0, len - 1)` の値は小さい。 -/

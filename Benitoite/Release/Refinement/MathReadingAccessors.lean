@@ -542,22 +542,27 @@ theorem Check.checkExprAt_callAccessor1_math {cons : ConName → Option ConDecl}
     rw [← ha'] at hval
     exact hfin _ hval
 
-/-- 受け手の観測が data の値なら、観測を持たない欄の射影の項の解釈は、受け手の観測の `LogicBuiltin.evalFieldProj` の
-値である（構成子が `c` でなければ値を持たない）。 -/
-theorem fieldProjTerm_interpret_eval {ι : SymbolModel} {η : ObservationEnvModel} {d : DataName} {c c' : ConName}
-    {k : Nat} {s : Term} {fs : List (Option Observation)} (hs : s.interpret ι η = some (.dataValue c' fs)) :
+/-- 観測を持たない欄の射影の項の解釈は、受け手の観測の `LogicBuiltin.evalFieldProj` の値である。受け手の観測が data の
+値でなければ（値が無いときを含む）、引数を data へそろえた既定値の構成子の名前は空なので、両辺とも値を持たない。 -/
+theorem fieldProjTerm_interpret_eval {ι : SymbolModel} {η : ObservationEnvModel} {d : DataName} {c : ConName}
+    {k : Nat} {s : Term} :
     (fieldProjTerm d c k s).interpret ι η = LogicBuiltin.evalFieldProj c k [s.interpret ι η] := by
-  simp [fieldProjTerm, fieldProjSig, Term.interpret, symArgs, hs, Observation.alignTo, SortSlot.viewSort,
-    SymbolModel.applyRef, SortSlot.resolve, Observation.sort]
+  simp only [fieldProjTerm, fieldProjSig, Term.interpret, symArgs, SortSlot.resolve, Observation.alignTo,
+    List.head?_cons, Option.bind_some, SortSlot.viewSort, SymbolModel.applyRef]
+  cases h : s.interpret ι η with
+  | none => simp [LogicBuiltin.evalFieldProj, Observation.default]
+  | some o =>
+    by_cases ho : o.sort = .data
+    · cases o <;> simp [Observation.sort] at ho
+      simp [Observation.sort]
+    · cases o <;> simp_all [Observation.sort, LogicBuiltin.evalFieldProj, Observation.default]
 
-/-- 欄の参照の関数の呼出しの写しの値の意味（写しの側の段）: 受け手の項 `b` の解釈が data の値で、検査の側の二つの場合
-（固定の sort の欄の参照の値と、観測を持たない欄の射影の値。`Check.checkExprAt_callAccessor1_math` の結論の形）が
-述語 `M` を満たせば、写しの欄の値（`reflectFieldValue?`。具体化した欄の型 `res`）の解釈も `M` を満たす。型変数のままの
-欄は写さない。 -/
+/-- 欄の参照の関数の呼出しの写しの値の意味（写しの側の段）: 検査の側の二つの場合（固定の sort の欄の参照の値と、観測を
+持たない欄の射影の値。`Check.checkExprAt_callAccessor1_math` の結論の形）が述語 `M` を満たせば、写しの欄の値
+（`reflectFieldValue?`。具体化した欄の型 `res`）の解釈も `M` を満たす。型変数のままの欄は写さない。 -/
 theorem reflectFieldValue?_accessor_meaning {ι : SymbolModel} {η : ObservationEnvModel} {M : Option Observation → Prop}
     {d : DataName} {c : ConName} {k : Nat} {fa : Ty} {ts' : List Ty} {res : ErasedTy} {b : Term} {v : Option Term}
     (hres : fa.erase.inst (ts'.map Ty.erase) = some res)
-    (hdata : ∃ c' fs, b.interpret ι η = some (.dataValue c' fs))
     (hfix : ∀ so, fa.reflectSlot.instTypes ts' = .fixed so → M (projectPath [⟨d, c, k, so⟩] (b.interpret ι η)))
     (hun : fa.reflectSlot.instTypes ts' = .unobserved → M (LogicBuiltin.evalFieldProj c k [b.interpret ι η]))
     (h : reflectFieldValue? d c k res b = some v) : M (v.bind (Term.interpret ι η)) := by
@@ -571,10 +576,172 @@ theorem reflectFieldValue?_accessor_meaning {ι : SymbolModel} {η : Observation
     exact hfix so (by rw [← hs, hsl])
   | unobserved =>
     intro h; cases h
-    obtain ⟨c', fs, hb⟩ := hdata
     simp only [Option.bind_some]
-    rw [fieldProjTerm_interpret_eval hb]
+    rw [fieldProjTerm_interpret_eval]
     exact hun (by rw [← hs, hsl])
   | tvar _ => intro h; cases h
+
+/-- 欄の参照の関数の呼出しの写しの分解: 写しが値を持てば、引数の位置は `[0]` で、値の列は観測を持つ受け手の一つで、
+型引数の数は data の型パラメータの数で、値は具体化した欄の型 `res` の欄の値（`reflectFieldValue?`）である。 -/
+theorem ReflectTermEnv.accessor?_some {E : ReflectTermEnv} {f : FunName} {ts : List Ty} {positions : List Nat}
+    {xs : List ReflectValue} {v : ReflectValue} {r : FieldRef} {dn : DataName} {n : Nat} {fty : Ty}
+    (ha : E.accessorOf f = some (r, dn, n, fty)) (h : E.accessor? f ts positions xs = some v) :
+    ∃ b bty res v', positions = [0] ∧ xs = [(some b, bty)] ∧ ts.length = n ∧
+      fty.erase.inst (ts.map Ty.erase) = some res ∧
+      reflectFieldValue? r.owner r.constructor r.position res b = some v' ∧ v = (v', res) := by
+  unfold ReflectTermEnv.accessor? at h
+  rw [ha] at h
+  rcases positions with _ | ⟨_ | p, _ | ⟨p', ps⟩⟩ <;> try (simp at h; done)
+  rcases xs with _ | ⟨⟨_ | b, bty⟩, _ | ⟨y, ys⟩⟩ <;> try (simp at h; done)
+  simp only at h
+  split at h
+  · rename_i hc
+    split at h
+    · obtain ⟨res, hres, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨v', hv', rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      exact ⟨b, bty, res, v', rfl, rfl, hc.1, hres, hv', rfl⟩
+    · cases h
+  · cases h
+
+set_option maxHeartbeats 4000000 in
+/-- 一つの評価する引数の欄の参照の関数の呼出し（`f(x)` の形。`E_CallDirect`）: 引数の式の言明から、呼出しの式の言明を
+得る。写しの値は引数の写しの値の項の欄の値（`reflectFieldValue?`。固定の sort は欄の参照、観測を持たない欄は欄の射影）
+で、その解釈は検査の側の二つの場合（`Check.checkExprAt_callAccessor1_math`）から検査の型の意味を満たす
+（`reflectFieldValue?_accessor_meaning`）。宣言の対応と単一の構成子の条件は `ReflectInputsAgree.accessors`・
+`ReflectTermEnv.AccessorSingleCon` から、型引数の数は写しの成功から得る。欄の型の整形式と結果の型の支持（`hdecl`）、
+型引数の支持（`hts'`）は前提に置く。真偽値の型の欄は固定の sort なので、写しは欄の参照で、値は常に真偽値である。 -/
+theorem Expr.MathMeaningAt.callAccessor1 {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {ts' : List Ty}
+    {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {e : Expr} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    {r : FieldRef} {dn : DataName} {n : Nat} {fa : Ty}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hagree : ReflectInputsAgree q B E Renv) (hsingle : E.AccessorSingleCon cons)
+    (hacc : E.accessorOf f = some (r, dn, n, fa))
+    (hdecl : ∀ c cd k cs, q.D.funs f = some (accessorDecl c cd k cs) → q.D.cons c = some cd → cd.args[k]? = some fa →
+      fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧ (accessorRet c cd k cs).Support (· ∈ q.formation.atoms))
+    (hts' : ∀ t ∈ ts', t.Support (· ∈ q.formation.atoms))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hev : e.argValueOf? = none)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+      path ηΓ := by
+  obtain ⟨hsig, htest, c, cd, k, cs, hcd, hfd, hk, rfl, rfl, rfl⟩ := hagree.accessors f r dn n fa hacc
+  have hcd' : cons c = some cd := by rw [hcons]; exact hcd
+  have hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c := fun c' cd' h1 h2 =>
+    hsingle f _ _ _ _ hacc c' cd' h1 h2
+  have hna : fa.NoTopApp := hagree.noTopApp.2 f _ _ _ _ hacc
+  obtain ⟨hw, hrw, hR⟩ := hdecl c cd k cs hfd hcd hk
+  have hwid : E.widening f = false := by
+    cases hwf : E.widening f with
+    | false => rfl
+    | true =>
+      have h0 := (hagree.widenings f hwf).2.1
+      rw [hacc] at h0
+      cases h0
+  have hfun : ∀ xs v, E.funCall? f ts' [0] xs = some v → E.accessor? f ts' [0] xs = some v := by
+    intro xs v hv
+    unfold ReflectTermEnv.funCall? at hv
+    have hcall : E.call? f ts' [0] xs = none := by
+      unfold ReflectTermEnv.call?
+      rw [hsig]; rfl
+    rw [hcall] at hv
+    dsimp only at hv
+    split at hv
+    · rename_i x hx
+      cases hv
+      exact hx
+    · rw [hwid] at hv
+      cases hv
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  have hpl : reflectArgPlans (.funName f ts' es xs) [0] (Exprs.cons e .nil).reflectList = [.translate] := by
+    simp [reflectArgPlans, Exprs.reflectList]
+  rw [hpl] at hos
+  rcases reflectCallGuide?_cases hgs with hd | ⟨_, hv, rfl⟩ | ⟨ts0, effs, rs, hh, hf, hpc, rfl⟩ |
+      ⟨ts0, effs, rs, hh, gt, hf, hpc, rfl⟩
+  · rcases Check.Guide.reflectChildren_eq_some hd with hu | ⟨r', hh, hr', hn, hl⟩
+    · rw [hp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · have hhs : hh.Support q.formation.atoms := by
+          simp only [Check.Guide.Support] at hg
+          exact hg.1
+        have hc0 := hc
+        obtain ⟨ga, t, ds, rfl, -, -, hty, -, -⟩ := Check.checkExprAt_callDirect_vals hc
+        have hga : ga.Support q.formation.atoms := by
+          simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+          exact hg.2.1
+        have hevl : (Exprs.cons e .nil).evaluated = .cons e .nil := by simp [hev]
+        rw [hevl] at hty
+        obtain ⟨lt, as', hh1, ge1, gs1, has, rfl, hce, hrest⟩ := Check.checkTypesAt_cons hty
+        obtain rfl := Check.checkTypesAt_nil_tys hrest
+        have hlts : lt.Support (· ∈ q.formation.atoms) := by
+          have h1 := hhs.tys 0
+          rw [has] at h1
+          exact (Ty.SupportList.iff.mp h1) lt (by simp)
+        have hge1 : ge1.Support q.formation.atoms := by
+          simp only [Check.Guide.Support, Check.GuidesSupport] at hga
+          exact hga.2.1
+        have hch : (Check.Guide.node .Types_cons hh1 [ge1, gs1]).reflectChildren [.Types_cons, .Each_cons] 2 =
+            some [ge1, gs1] := by rfl
+        unfold Exprs.reflectCasesList? at hos
+        simp only [hev, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte, reflectChild,
+          List.getElem?_cons_zero, Option.getD_some, hch, Option.bind_some, ReflectArgPlan.headOf,
+          List.getElem?_cons_succ] at hos
+        obtain ⟨oe, hoe, hos⟩ := Option.bind_eq_some_iff.mp hos
+        obtain ⟨os', hos', rfl⟩ := Option.map_eq_some_iff.mp hos
+        have hnil : os' = [] := by
+          unfold Exprs.reflectCasesList? at hos'
+          obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hos'
+          rfl
+        subst hnil
+        have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+        simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
+        obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+        refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil)
+          (fun xs v hxs hv => ReflectTermEnv.funCall?_callsAll_of_sigOf_none hsig hxs hv) ?_ hcs
+        intro xs' v hx hv
+        obtain ⟨b, bty, res, v', -, rfl, hlen, hres, hv', rfl⟩ := ReflectTermEnv.accessor?_some hacc (hfun _ _ hv)
+        obtain ⟨ga', lt', -, htys', -, hfin⟩ := Check.checkExprAt_callAccessor1_math (cs := cs) (ts := ts) hr hD ha
+          hhs hev hfd hsc hcd' hk hw hrw hna hR hts' hlen hctx hc0 hη hΦ
+        rw [has] at htys'
+        simp only [List.cons.injEq, and_true] at htys'
+        subst htys'
+        simp only [accessorRef] at hv'
+        cases hx with
+        | cons hx1 _ =>
+        have hb := hfin hlts (b.interpret ι η) (by simpa using hx1)
+        refine ⟨reflectFieldValue?_accessor_meaning hres hb.1 hb.2 hv', ?_⟩
+        intro hbool t ht
+        have hres' : res = .sort .boolean := by simpa using hbool
+        subst hres'
+        unfold reflectFieldValue? at hv'
+        simp only [ErasedTy.reflectSlot] at hv'
+        cases hv'
+        cases ht
+        obtain ⟨x, hx, hxs⟩ := projectPath_sort (rs := [⟨cd.data, c, k, .boolean⟩]) (by simp) (b.interpret ι η)
+        simp only [fieldPathLastResult] at hxs
+        cases x <;> simp [Observation.sort] at hxs
+        exact ⟨_, by simp only [Term.interpret, interpretPath_eq_projectPath]; exact hx⟩
+      · rw [Check.checkExprAt_call_external (.inl rfl) (.inl ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · unfold Exprs.reflectCasesList? at hos
+    simp [hev, reflectChild, Check.Guide.reflectChildren, Check.Guide.reflectPeel] at hos
+  · cases hf
+  · cases hf
 
 end Benitoite.Release.Refinement.Surface
