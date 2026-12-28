@@ -21,6 +21,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 - `Expr.reflectCoveredWith_peel`・`Block.reflectCoveredWith_peel`: 網羅の判定は、篩の導入と包摂の層を除いた案内でも通る。
 - `Arms.reflectPlain_exhaustive`: `match` の写しの網羅の判定と型付けの網羅の判定から、整数のパターンも guard も持たない
   選択肢のパターンだけでの網羅を得る（`Arms.reflectMatch_covered_of_typing` の前提）。
+- `Arms.reflectMatch_covered_of_cover`: 腕の列の型付けと写しと二つの網羅の判定から、照合の条件が真になる選択肢を得る
+  （`ShapeCov.Arms.reflectMatch_covered_of_hasArms`）。
 - `ReflectTermEnv.MathLocals.pushAll`: 局所の列の対応は、束縛の列を積んだ局所の列・束縛の型の列を足した文脈・束縛の値の
   解釈を前に置いた環境へ移る（sort の位置の列が等しいとき。`Pattern.reflectBindSlots_here`）。
 -/
@@ -424,27 +426,6 @@ theorem Program.reflectCoveredWith_of_guideFor_open {q : Check.Input} {p : Progr
   rw [Nat.zero_add] at h
   exact Def.reflectCoveredWith_of_guide_open hopen h hg'
 
-/-- 整数のパターンを持たない腕の列では、整数のパターンも guard も持たない選択肢のパターンは、guard の無い腕の選択肢の
-パターンである。 -/
-theorem Arms.reflectPlainPatterns_toCore_of_noInteger :
-    (arms : Arms) → arms.reflectIntegerScrutinee = false →
-      arms.reflectPlainPatterns.map Pattern.toCore = arms.unguardedPatterns
-  | .nil, _ => rfl
-  | .cons alts none _ rest, h => by
-    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff, List.any_eq_false] at h
-    have hf : (alts.map (·.pat)).filter (fun q => !q.reflectHasInteger) = alts.map (·.pat) := by
-      rw [List.filter_eq_self]
-      intro x hx
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
-      simpa using h.1 a ha
-    simp only [Arms.reflectPlainPatterns, Arms.unguardedPatterns, List.map_append, hf,
-      Arms.reflectPlainPatterns_toCore_of_noInteger rest h.2, Alternative.toCoreList, List.map_map]
-    rfl
-  | .cons alts (some _) _ rest, h => by
-    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff] at h
-    simp only [Arms.reflectPlainPatterns, Arms.unguardedPatterns]
-    exact Arms.reflectPlainPatterns_toCore_of_noInteger rest h.2
-
 /-- `match` の網羅: 写しの網羅の判定（`Arms.reflectMatchCovered`）と型付けの網羅の判定（guard の無い腕の選択肢の
 パターン）が通れば、整数のパターンも guard も持たない選択肢のパターンだけで網羅である。 -/
 theorem Arms.reflectPlain_exhaustive {q : Check.Input} {t : Ty} {arms : Arms}
@@ -453,7 +434,7 @@ theorem Arms.reflectPlain_exhaustive {q : Check.Input} {t : Ty} {arms : Arms}
     Check.exhaustive q q.D.view t (arms.reflectPlainPatterns.map Pattern.toCore) = true := by
   cases hi : arms.reflectIntegerScrutinee with
   | true => simpa [Arms.reflectMatchCovered, hi] using hcov
-  | false => rw [Arms.reflectPlainPatterns_toCore_of_noInteger arms hi]; exact hex
+  | false => rw [← ShapeCov.Arms.unguardedPatterns_of_noInteger arms hi]; exact hex
 
 /-- 式の網羅の判定は、篩の導入と包摂の層（`E_Refine`・`E_Sub`）を除いた案内でも通る。 -/
 theorem Expr.reflectCoveredWith_peel {q : Check.Input} {e : Expr} :
@@ -500,6 +481,22 @@ theorem Block.reflectCoveredWith_peel {q : Check.Input} {b : Block} :
           | exact Block.reflectCoveredWith_peel _ (by rw [Block.reflectCoveredWith_sub] at h; exact h)
           | (cases b <;> simp [Block.reflectCoveredWith] at h))
       | exact h
+
+/-- `match` の照合の網羅: 腕の列の型付けと写しが通り、写しの網羅の判定と型付けの網羅の判定が通り、照合する値の項の解釈が
+数学の意味を満たせば、照合の条件が真になる選択肢がある（整数のパターンも guard も持たない選択肢の中に）。 -/
+theorem Arms.reflectMatch_covered_of_cover {q : Check.Input} {Bt : Builtins}
+    {opPrim : OpPrim} {Qn : NoFailCtx} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {pos : Position} {a b : Ty} {ε : Eff} {arms : Arms}
+    (hqs : q.formation.Sound q.D.core) {B : ReflectBodyEnv} (hD : ReflectPatternDeclsAgree q B) {s : Term}
+    {E : ReflectTermEnv} {path : List Pred} {excl : Pred} {g : Check.Guide} {o : ReflectSlotOut}
+    (hT : HasArmsQ q.D Bt opPrim Qn Δ C Γ Φ R pos arms a b ε)
+    (harms : arms.reflectCases? B E path (some s) a excl g = some o)
+    (hcov : arms.reflectMatchCovered q a = true)
+    (hex : Check.exhaustive q q.D.view a arms.unguardedPatterns = true)
+    (hsa : a.Support (· ∈ q.formation.atoms)) {ι' : SymbolModel} {η' : ObservationEnvModel}
+    (hm : MathMeaning q.D.core.cons ι' η' a (s.interpret ι η)) :
+    ∃ p ∈ arms.reflectPlainPatterns, ∃ g bs, p.reflectMatch? B (some s) a = some (g, bs) ∧ g.interpret ι η = true :=
+  ShapeCov.Arms.reflectMatch_covered_of_hasArms hqs hD hT harms (Arms.reflectPlain_exhaustive hcov hex) hsa hm
 
 end Coverage
 
