@@ -421,7 +421,7 @@ theorem Expr.MathMeaningAtIn.record {cons : ConName → Option ConDecl} {Q : Cal
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ
     (Expr.reflectReadsPeeled_record B c us positions args) (Expr.FieldValueCases.record hvals).hval ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -458,6 +458,7 @@ theorem Expr.MathMeaningAtIn.record {cons : ConName → Option ConDecl} {Q : Cal
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
+      (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'; rcases hr' with rfl | rfl <;> reflect_cov_child)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb

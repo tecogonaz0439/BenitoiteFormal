@@ -27,6 +27,10 @@ import Benitoite.Release.Refinement.InterpretSubstitution
   言明 `Expr.MathMeaningAt` は `Obs` が常に真の場合）。結論は、閉じた型引数 `ts` を代入した検査の型の意味であり、文脈の型の意味も代入した型で読む
   （`ObservationEnvModel.MathCtxSubst`）。多相の本体の意味（`Program.reflectDefsWith_bodyMeaning_of_cases` の前提）がこの形を要る。
   括弧の式（`Expr.MathMeaningAtIn.paren`）は子の式の言明から得る。
+- 網羅の前提: 式の言明は、案内に沿った網羅の判定（`Expr.reflectCoveredWith`）が真であることを前提に置く。腕は、親の判定の
+  連言から子の判定を取り出して子の言明に渡す。篩の導入と包摂の層は子の案内と同じ判定を持ち
+  （`Expr.reflectCoveredWith_refine`・`Expr.reflectCoveredWith_sub`・`Block.reflectCoveredWith_sub`）、判定は入力の宣言と
+  形成の入力だけを読む（`reflectCoveredWith_congr_input`。定数の本体の入力でも同じ）。
 
 どれも、まだ本体の意味の言明（`Program.reflectDefsWith_bodyMeaning_of_cases` の前提）にはつないでいない。
 -/
@@ -252,6 +256,76 @@ theorem ReflectSlotOut.ObligationsAll.of_flatMap {Obs : MetricObligation → Pro
 theorem ReflectSlotOut.ObligationsAll.true (o : ReflectSlotOut) : o.ObligationsAll (fun _ => True) :=
   fun _ _ => trivial
 
+/-- 網羅の判定は、入力の宣言の表と形成の入力だけを読む（証明の上限などを替えた入力でも同じ）。 -/
+theorem reflectCoveredWith_congr_input {q q' : Check.Input} (hD : q'.D = q.D) (hf : q'.formation = q.formation) :
+    (∀ e g, Expr.reflectCoveredWith q' e g = Expr.reflectCoveredWith q e g) ∧
+    (∀ a g, Arms.reflectCoveredWith q' a g = Arms.reflectCoveredWith q a g) ∧
+    (∀ b g, Block.reflectCoveredWith q' b g = Block.reflectCoveredWith q b g) ∧
+    (∀ es sk g, Exprs.reflectCoveredSkip q' es sk g = Exprs.reflectCoveredSkip q es sk g) ∧
+    (∀ es g, Exprs.reflectCoveredWith q' es g = Exprs.reflectCoveredWith q es g) := by
+  have hm : ∀ (arms : Arms) t, arms.reflectMatchCovered q' t = arms.reflectMatchCovered q t := by
+    intro arms t; simp [Arms.reflectMatchCovered, Check.exhaustive, hD, hf]
+  have hb : ∀ (p : Pattern) t, p.reflectBindingCovered q' t = p.reflectBindingCovered q t := by
+    intro p t; simp [Pattern.reflectBindingCovered, Check.exhaustive, hD, hf]
+  apply Expr.reflectCoveredWith.mutual_induct
+    (motive_1 := fun e g => Expr.reflectCoveredWith q' e g = Expr.reflectCoveredWith q e g)
+    (motive_2 := fun a g => Arms.reflectCoveredWith q' a g = Arms.reflectCoveredWith q a g)
+    (motive_3 := fun b g => Block.reflectCoveredWith q' b g = Block.reflectCoveredWith q b g)
+    (motive_4 := fun es sk g => Exprs.reflectCoveredSkip q' es sk g = Exprs.reflectCoveredSkip q es sk g)
+    (motive_5 := fun es g => Exprs.reflectCoveredWith q' es g = Exprs.reflectCoveredWith q es g)
+  all_goals intros
+  all_goals first
+    | rfl
+    | (simp only [Block.reflectCoveredWith, *]; done)
+    | (simp only [Arms.reflectCoveredWith, *]; done)
+    | (simp only [Exprs.reflectCoveredWith, *]; done)
+    | (simp only [Exprs.reflectCoveredSkip, *]; done)
+    | (unfold Expr.reflectCoveredWith; dsimp only; simp only [*]; done)
+    | (unfold Expr.reflectCoveredWith; dsimp only; split <;> split <;> first | rfl | (simp only [*]; done) | (exfalso; simp_all; done))
+    | (unfold Expr.reflectCoveredWith; split <;> first | rfl | (exfalso; simp_all; done))
+
+/-- 定数の本体の検査の入力（証明の上限だけを替えた入力）でも、式の網羅の判定は同じである。 -/
+theorem Expr.reflectCoveredWith_forConstant (q : Check.Input) (path : List Nat) (e : Expr) (g : Check.Guide) :
+    e.reflectCoveredWith (q.forConstant path) g = e.reflectCoveredWith q g :=
+  (reflectCoveredWith_congr_input (q := q) (q' := q.forConstant path) rfl rfl).1 e g
+
+/-- 包摂の層（`B_Sub`）のブロックの網羅の判定は、子の案内の判定である。 -/
+theorem Block.reflectCoveredWith_sub {q : Check.Input} (b : Block) (hs : Check.Hints) (g' : Check.Guide) :
+    b.reflectCoveredWith q (.node .B_Sub hs [g']) = b.reflectCoveredWith q g' := by
+  cases b <;> simp [Block.reflectCoveredWith]
+
+/-- 親の網羅の判定 `hcvr` を展開し、連言の成分から子の網羅の判定を取り出す（腕の証明で子の言明を当てる所で使う）。
+角括弧の中の等式は、引数の評価の有無と飛ばす引数の列を簡約するために足す。 -/
+syntax "reflect_cov_child" (" [" Lean.Parser.Tactic.simpArg,* "]")? : tactic
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| reflect_cov_child) => `(tactic| (
+      simp only [Expr.reflectCoveredWith, Block.reflectCoveredWith, Exprs.reflectCoveredWith,
+        Exprs.reflectCoveredSkip, Arms.reflectCoveredWith, Bool.and_eq_true] at hcvr
+      first
+        | exact hcvr | exact hcvr.1 | exact hcvr.2 | exact hcvr.1.1 | exact hcvr.1.2 | exact hcvr.2.1
+        | exact hcvr.2.2 | exact hcvr.1.1.1 | exact hcvr.1.1.2 | exact hcvr.1.2.1 | exact hcvr.1.2.2
+        | exact hcvr.2.1.1 | exact hcvr.2.1.2 | exact hcvr.2.2.1 | exact hcvr.2.2.2))
+  | `(tactic| reflect_cov_child [$hs,*]) => `(tactic| (
+      simp [Expr.reflectCoveredWith, Block.reflectCoveredWith, Exprs.reflectCoveredWith,
+        Exprs.reflectCoveredSkip, Arms.reflectCoveredWith, reflectEvaluatedSkips, reflectPatternSkips,
+        Exprs.reflectList, $hs,*] at hcvr
+      first
+        | exact hcvr | exact hcvr.1 | exact hcvr.2 | exact hcvr.1.1 | exact hcvr.1.2 | exact hcvr.2.1
+        | exact hcvr.2.2 | exact hcvr.1.1.1 | exact hcvr.1.1.2 | exact hcvr.1.2.1 | exact hcvr.1.2.2
+        | exact hcvr.2.1.1 | exact hcvr.2.1.2 | exact hcvr.2.2.1 | exact hcvr.2.2.2))
+
+/-- 篩の導入の層（`E_Refine`）の式の網羅の判定は、子の案内の判定である。 -/
+theorem Expr.reflectCoveredWith_refine {q : Check.Input} (e : Expr) (h : Check.Hints) (g' : Check.Guide) :
+    e.reflectCoveredWith q (.node .E_Refine h [g']) = e.reflectCoveredWith q g' := by
+  simp [Expr.reflectCoveredWith]
+
+/-- 包摂の層（`E_Sub`）の式の網羅の判定は、子の案内の判定である。 -/
+theorem Expr.reflectCoveredWith_sub {q : Check.Input} (e : Expr) (h : Check.Hints) (g' : Check.Guide) :
+    e.reflectCoveredWith q (.node .E_Sub h [g']) = e.reflectCoveredWith q g' := by
+  simp [Expr.reflectCoveredWith]
+
 /-- 式の写しの場合の列の意味は、層を外した案内（`g.reflectPeel = g`）について成り立てば、全ての案内について成り立つ。
 包摂の層（`E_Sub`）は部分型の証明書で意味を移す。篩の導入の層（`E_Refine`）は、式が値（`Expr.valueOf?`）を持ち、
 写しの guard が真の場合の値がその値の項の解釈であれば（`hval`）、自己をその項に開いた篩の証明から篩を得る。
@@ -267,18 +341,19 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled {Obs : MetricObligation → Pro
     (hnode : ∀ (g : Check.Guide) (a : Ty) (ε : Eff) (o : ReflectSlotOut), g.reflectPeel = g →
       a.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
       Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true → e.reflectCases? B E path g = some o →
-      o.ObligationsAll Obs → ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
+      o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
+      ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
     (g : Check.Guide) → (a : Ty) → (ε : Eff) → (o : ReflectSlotOut) → a.Support (· ∈ q.formation.atoms) →
     g.Support q.formation.atoms → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
-    e.reflectCases? B E path g = some o → o.ObligationsAll Obs →
+    e.reflectCases? B E path g = some o → o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
-  | g, a, ε, o, ha, hg, hc, ho, hObs => by
+  | g, a, ε, o, ha, hg, hc, ho, hObs, hcvr => by
     rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, he⟩
-    · exact hnode g a ε o he ha hg hc ho hObs
+    · exact hnode g a ε o he ha hg hc ho hObs hcvr
     · have ho' : e.reflectCases? B E path g' = some o := by
         rw [hread, he, ← hread] at ho
         exact ho
-      rw [hgeq] at hc hg
+      rw [hgeq] at hc hg hcvr
       obtain ⟨hh, hg'⟩ := guideSupport_single_math hg
       rcases hr' with rfl | rfl | rfl
       · have hc0 := hc
@@ -294,7 +369,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled {Obs : MetricObligation → Pro
               (show (Ty.refined (h.ty 0) (h.pred 0)).Support (· ∈ q.formation.atoms) from hh.ty 0) ha).mp hc.1
             subst heq
             have ih := Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ hread hval hnode g' (h.ty 0) ε o
-              (hh.ty 0) hg' hc.2.1 ho' hObs
+              (hh.ty 0) hg' hc.2.1 ho' hObs (by rwa [Expr.reflectCoveredWith_refine] at hcvr)
             have hpf := hc.2.2.2.1
             rw [hr] at hpf
             have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
@@ -309,7 +384,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled {Obs : MetricObligation → Pro
         · simp at hc
       · obtain ⟨hc', htr⟩ := Check.checkExprAt_sub_math hr hD ha hh hc hη hΦ
         exact (Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ hread hval hnode g' (h.ty 0) (h.eff 0) o
-          (hh.ty 0) hg' hc' ho' hObs).mono htr
+          (hh.ty 0) hg' hc' ho' hObs (by rwa [Expr.reflectCoveredWith_sub] at hcvr)).mono htr
       · rw [Check.checkExprAt.eq_def] at hc
         simp at hc
 termination_by g => sizeOf g
@@ -323,6 +398,8 @@ decreasing_by
 /-- 式の写しの場合の列の意味の、一つの入力・文脈・環境・経路についての言明: 全ての検査の経路・案内・型・効果について、
 数学の読みの検査が通り写しが作れ、写しの義務が全て `Obs` を満たせば、場合の列は検査の型の数学の意味（局所の環境で読む）を
 満たす。義務は子の写しから親の写しへ集める（`Surface/ReflectBody.lean`）ので、親の写しの義務の条件は子の写しへ下ろせる。
+案内での写しの網羅の判定（`Expr.reflectCoveredWith`。宣言の検査 `Program.reflectCoverageOk` が本体の案内で確かめる）を
+前提に置く。子の言明を当てる所では、親の判定から子の判定を出す。
 本体の意味の導出では、義務が行の停止の義務の列にあること（`ReflectSlotOut.ObligationsIn`）を `Obs` に入れる。 -/
 def Expr.MathMeaningAtIn (Obs : MetricObligation → Prop) (cons : ConName → Option ConDecl) (ι : SymbolModel) (ts : List Ty)
     (η : ObservationEnvModel) (Q : CallCond)
@@ -331,7 +408,7 @@ def Expr.MathMeaningAtIn (Obs : MetricObligation → Prop) (cons : ConName → O
     (ηΓ : ObservationEnvModel) : Prop :=
   ∀ (path' : List Nat) (g : Check.Guide) (a : Ty) (ε : Eff) (o : ReflectSlotOut), a.Support (· ∈ q.formation.atoms) →
     g.Support q.formation.atoms → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
-    e.reflectCases? B E path g = some o → o.ObligationsAll Obs →
+    e.reflectCases? B E path g = some o → o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
 
 /-- 義務に条件を置かない言明（`Expr.MathMeaningAtIn` の `Obs` が常に真の場合）。 -/
@@ -354,7 +431,7 @@ theorem Expr.MathMeaningAtIn.paren {Obs : MetricObligation → Prop} {cons : Con
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.paren x) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_paren B x) hval ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   obtain ⟨gs, hgs, hx⟩ := Expr.reflectCases?_paren ho
   rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
   · rw [hp] at hu
@@ -368,6 +445,7 @@ theorem Expr.MathMeaningAtIn.paren {Obs : MetricObligation → Prop} {cons : Con
     match gs, hl with
     | [ge], _ =>
       exact ih (Check.child path' 0) ge a ε o ha (guideSupport_single_math hg).2 (Check.reflectChecker_paren (h := hh) (ge := ge) hc) hx hObs
+        (by reflect_cov_child)
 
 end
 

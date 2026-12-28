@@ -755,13 +755,14 @@ theorem Exprs.reflectCasesList?_argMeaningsExact {cons : ConName → Option ConD
       Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
     (∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ) →
     args.reflectCasesList? B E path true plans gl = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
+    args.evaluated.reflectCoveredWith q gl = true →
     ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) (os.map (·.cases))
       (argMeaningsExact cons ι ηΓ ts args tys)
-  | .nil, _, _, tys, _, gl, _, os, _, _, _, _, _, h, _ => by
+  | .nil, _, _, tys, _, gl, _, os, _, _, _, _, _, h, _, _ => by
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     exact .nil
-  | .cons e rest, plans, hpl, tys, path', gl, ε, os, hts, hgl, hty, ih, hlv, h, hobs => by
+  | .cons e rest, plans, hpl, tys, path', gl, ε, os, hts, hgl, hty, ih, hlv, h, hobs, hcvr => by
     have hhead : ReflectArgPlan.headOf plans = .translate := by
       cases plans with
       | nil => rfl
@@ -778,7 +779,7 @@ theorem Exprs.reflectCasesList?_argMeaningsExact {cons : ConName → Option ConD
       simp only [hv, Option.isSome_some, Bool.and_self, ↓reduceIte, hhead] at h
       obtain ⟨o, ho, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨os', hos', rfl⟩ := Option.map_eq_some_iff.mp h
-      simp only [Exprs.evaluated_cons, hv] at hty
+      simp only [Exprs.evaluated_cons, hv] at hty hcvr
       have hsome : (v.toTerm?).isSome = true := by
         have := Expr.fieldValueOf_rename_toTerm_isSome id e (Expr.fieldValueOf_eq_of_argValueOf e hv)
         rwa [Val.rename_identity] at this
@@ -786,11 +787,12 @@ theorem Exprs.reflectCasesList?_argMeaningsExact {cons : ConName → Option ConD
       have hm := Expr.valueArg_translate_meaning hη hL hQ hp hv hu (hlv e (by simp [Exprs.reflectList]) v hv) ho
       simp only [argMeaningsExact, hv, List.map_cons, hu, Option.bind_some]
       exact .cons hm (Exprs.reflectCasesList?_argMeaningsExact hη hL hQ hp rest _ hpl' tys path' gl ε os' hts hgl
-        hty ihr hlvr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)))
+        hty ihr hlvr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) hcvr)
     | none =>
       simp only [hv, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Exprs.evaluated_cons, hv] at hty
+      simp only [Exprs.evaluated_cons, hv] at hty hcvr
       obtain ⟨l, tys', hh, ge, gs, rfl, rfl, hce, hrest⟩ := Check.checkTypesAt_cons hty
+      simp only [Exprs.reflectCoveredWith, Bool.and_eq_true] at hcvr
       have hch : (Check.Guide.node .Types_cons hh [ge, gs]).reflectChildren [.Types_cons, .Each_cons] 2 =
           some [ge, gs] := rfl
       simp only [hch, Option.bind_some, hhead, reflectChild, List.getElem?_cons_zero, Option.getD_some,
@@ -806,10 +808,10 @@ theorem Exprs.reflectCasesList?_argMeaningsExact {cons : ConName → Option ConD
       have hgs : gs.Support q.formation.atoms := by
         simp only [Check.Guide.Support, Check.GuidesSupport] at hgl
         exact hgl.2.2.1
-      have hm := ih e (by simp [Exprs.reflectList]) hv _ ge l ε o hl hge hce ho (hobs o List.mem_cons_self)
+      have hm := ih e (by simp [Exprs.reflectList]) hv _ ge l ε o hl hge hce ho (hobs o List.mem_cons_self) hcvr.1
       simp only [argMeaningsExact, hv, List.map_cons]
       exact .cons hm (Exprs.reflectCasesList?_argMeaningsExact hη hL hQ hp rest _ hpl' tys' _ gs ε os' hts' hgs
-        hrest ihr hlvr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)))
+        hrest ihr hlvr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) hcvr.2)
 
 /-- 値の条件の列（`argMeaningsExact`）を満たす写しの値の列は、値の引数の位置で値の項の解釈に等しく（`ArgValuesAgree`）、
 評価する引数の位置の値の解釈の列（`argObs`）は、案内の型の列の意味を満たす。 -/
@@ -1362,7 +1364,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have hcovo := hcov g o ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1401,6 +1403,10 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
         simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
         have hcs := Exprs.reflectCasesList?_argMeaningsExact hη hL hQL hp args _ hplt (hh.tys 0) _ ga ε os
           (hhs.tys 0) hga hty ih hlv hos (fun o' ho' => hObs.of_sub (reflectCallOut?_obligations_sub hout o' ho'))
+          (by
+            simp only [Expr.reflectCoveredWith] at hcvr
+            rwa [reflectCoveredSkip_evaluated_of_translate (fun pl hm => by rw [hpl] at hm; exact hplt pl hm)]
+              at hcvr)
         simp only [reflectCallOut?, reflectOuts] at hout
         split at hout
         · rename_i hsig'
@@ -1447,7 +1453,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           exact ⟨hnil, by simp, by simp, by simp, by simp, by simp, by simp⟩
         simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
         have hcs := Exprs.reflectCasesList?_argMeaningsExact hη hL hQL hp args _ hplt [] _ _ ε os hnil hgn hty ih
-          hlv hos (fun o' ho' => hObs.of_sub (reflectCallOut?_obligations_sub hout o' ho'))
+          hlv hos (fun o' ho' => hObs.of_sub (reflectCallOut?_obligations_sub hout o' ho')) (by rw [hevn]; rfl)
         simp only [reflectCallOut?, reflectOuts] at hout
         split at hout
         · rename_i hsig'

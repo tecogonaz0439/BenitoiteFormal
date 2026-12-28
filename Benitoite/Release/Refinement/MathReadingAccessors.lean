@@ -687,7 +687,7 @@ theorem Expr.MathMeaningAtIn.callAccessor1 {Obs : MetricObligation → Prop} {co
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -739,6 +739,7 @@ theorem Expr.MathMeaningAtIn.callAccessor1 {Obs : MetricObligation → Prop} {co
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
           (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
+          (by reflect_cov_child [hev])
         simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
         obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
         refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil)
@@ -1172,7 +1173,7 @@ theorem Expr.MathMeaningAtIn.pipeAccessor {Obs : MetricObligation → Prop} {con
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1197,6 +1198,7 @@ theorem Expr.MathMeaningAtIn.pipeAccessor {Obs : MetricObligation → Prop} {con
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)
@@ -1239,7 +1241,7 @@ theorem Expr.MathMeaningAtIn.pipeCallAccessor {Obs : MetricObligation → Prop} 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1270,6 +1272,7 @@ theorem Expr.MathMeaningAtIn.pipeCallAccessor {Obs : MetricObligation → Prop} 
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)
@@ -1315,7 +1318,7 @@ theorem Expr.MathMeaningAtIn.callAccessor1Value {Obs : MetricObligation → Prop
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho

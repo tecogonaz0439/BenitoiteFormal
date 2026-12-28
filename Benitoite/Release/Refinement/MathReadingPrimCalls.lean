@@ -376,7 +376,7 @@ theorem Expr.MathMeaningAtIn.callPrim1 {cons : ConName → Option ConDecl} {Q : 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -428,6 +428,7 @@ theorem Expr.MathMeaningAtIn.callPrim1 {cons : ConName → Option ConDecl} {Q : 
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
           (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
+          (by reflect_cov_child [hev])
         have hci' : (b == "String.charactersIn") = false := by simpa using hci
         simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
           List.map_nil] at hout
@@ -680,7 +681,7 @@ theorem Expr.MathMeaningAtIn.callWiden1 {cons : ConName → Option ConDecl} {Q :
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -731,6 +732,7 @@ theorem Expr.MathMeaningAtIn.callWiden1 {cons : ConName → Option ConDecl} {Q :
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
           (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
+          (by reflect_cov_child [hev])
         simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
         obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
         refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil) ?_ ?_ hcs
@@ -1042,7 +1044,7 @@ theorem Expr.MathMeaningAtIn.pipePrim {cons : ConName → Option ConDecl} {Q : C
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1065,6 +1067,7 @@ theorem Expr.MathMeaningAtIn.pipePrim {cons : ConName → Option ConDecl} {Q : C
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     have hci' : (b == "String.charactersIn") = false := by simpa using hci
     simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
       List.map_nil] at hout
@@ -1115,7 +1118,7 @@ theorem Expr.MathMeaningAtIn.pipeWiden {cons : ConName → Option ConDecl} {Q : 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1137,6 +1140,7 @@ theorem Expr.MathMeaningAtIn.pipeWiden {cons : ConName → Option ConDecl} {Q : 
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil) ?_ ?_ hcs
@@ -1577,7 +1581,7 @@ theorem Expr.MathMeaningAtIn.callPrim1Value {cons : ConName → Option ConDecl} 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1766,7 +1770,7 @@ theorem Expr.MathMeaningAtIn.callWiden1Value {cons : ConName → Option ConDecl}
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1914,7 +1918,7 @@ theorem Expr.MathMeaningAtIn.pipeCallPrim {cons : ConName → Option ConDecl} {Q
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1944,6 +1948,7 @@ theorem Expr.MathMeaningAtIn.pipeCallPrim {cons : ConName → Option ConDecl} {Q
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     have hci' : (b == "String.charactersIn") = false := by simpa using hci
     simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
       List.map_nil] at hout
@@ -1995,7 +2000,7 @@ theorem Expr.MathMeaningAtIn.pipeCallWiden {cons : ConName → Option ConDecl} {
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -2024,6 +2029,7 @@ theorem Expr.MathMeaningAtIn.pipeCallWiden {cons : ConName → Option ConDecl} {
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
+          (by reflect_cov_child)
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil) ?_ ?_ hcs

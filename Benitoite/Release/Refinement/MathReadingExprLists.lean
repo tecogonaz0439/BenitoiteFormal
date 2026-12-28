@@ -29,16 +29,18 @@ theorem Exprs.reflectCasesList?_types_mathMeaning {cons : ConName → Option Con
     (∀ a ∈ as, a.Support (· ∈ q.formation.atoms)) → g.Support q.formation.atoms →
     Check.checkTypesAt q rows Δ C Γ Φ R path' es as ε g = true →
     es.reflectCasesList? B E path false [] g = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
+    es.reflectCoveredWith q g = true →
     ListForall₂ (fun (o : ReflectSlotOut) (a : Ty) =>
       ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) os as
-  | .nil, _, path', as, ε, g, os, _, _, hc, h, _ => by
+  | .nil, _, path', as, ε, g, os, _, _, hc, h, _, _ => by
     rw [Check.checkTypesAt.eq_def] at hc
     split at hc <;> simp_all
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     exact .nil
-  | .cons e rest, hall, path', as, ε, g, os, has, hg, hc, h, hobs => by
+  | .cons e rest, hall, path', as, ε, g, os, has, hg, hc, h, hobs, hcvr => by
     obtain ⟨a, as', hh, ge, gs, rfl, rfl, hce, hcs⟩ := Check.checkTypesAt_cons hc
+    simp only [Exprs.reflectCoveredWith, Bool.and_eq_true] at hcvr
     unfold Exprs.reflectCasesList? at h
     have hch : (Check.Guide.node .Types_cons hh [ge, gs]).reflectChildren [.Types_cons, .Each_cons] 2 =
         some [ge, gs] := by rfl
@@ -51,10 +53,10 @@ theorem Exprs.reflectCasesList?_types_mathMeaning {cons : ConName → Option Con
       exact ⟨hg.2.1, hg.2.2.1⟩
     refine .cons ?_ ?_
     · exact hall e (by simp [Exprs.reflectList]) (Check.child path' 0) ge a ε o (has a (by simp)) hgs.1 hce ho
-        (hobs o List.mem_cons_self)
+        (hobs o List.mem_cons_self) hcvr.1
     · exact Exprs.reflectCasesList?_types_mathMeaning rest (fun e' he' => hall e' (by simp [Exprs.reflectList, he']))
         (Check.child path' 1) as' ε gs os' (fun a' ha' => has a' (by simp [ha'])) hgs.2 hcs hos
-        (fun x hx => hobs x (List.mem_cons_of_mem _ hx))
+        (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) hcvr.2
 
 
 /-- 一つの型で検査した式の列（リストの要素）の写しの意味: 各要素の式の言明があれば、検査が通った列の写しの全ての結果は、
@@ -69,13 +71,15 @@ theorem Exprs.reflectCasesList?_each_mathMeaning {cons : ConName → Option ConD
     g.Support q.formation.atoms →
     Check.checkEachAt q rows Δ C Γ Φ R path' es a ε g = true →
     es.reflectCasesList? B E path false [] g = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
+    es.reflectCoveredWith q g = true →
     ∀ o ∈ os, ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
-  | .nil, _, path', g, os, _, hc, h, _ => by
+  | .nil, _, path', g, os, _, hc, h, _, _ => by
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     intro o ho; cases ho
-  | .cons e rest, hall, path', g, os, hg, hc, h, hobs => by
+  | .cons e rest, hall, path', g, os, hg, hc, h, hobs, hcvr => by
     obtain ⟨hh, ge, gs, rfl, hce, hcs⟩ := Check.checkEachAt_cons hc
+    simp only [Exprs.reflectCoveredWith, Bool.and_eq_true] at hcvr
     unfold Exprs.reflectCasesList? at h
     have hch : (Check.Guide.node .Each_cons hh [ge, gs]).reflectChildren [.Types_cons, .Each_cons] 2 =
         some [ge, gs] := by rfl
@@ -89,10 +93,10 @@ theorem Exprs.reflectCasesList?_each_mathMeaning {cons : ConName → Option ConD
     intro o' ho'
     rcases List.mem_cons.mp ho' with rfl | ho'
     · exact hall e (by simp [Exprs.reflectList]) (Check.child path' 0) ge a ε o' ha hgs.1 hce ho
-        (hobs _ List.mem_cons_self)
+        (hobs _ List.mem_cons_self) hcvr.1
     · exact Exprs.reflectCasesList?_each_mathMeaning a ε ha rest
         (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) (Check.child path' 1) gs os' hgs.2 hcs hos
-        (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) o' ho'
+        (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) hcvr.2 o' ho'
 
 end
 

@@ -96,7 +96,7 @@ theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : C
     Block.MathMeaningAtIn Obs cons ι ts η Q B (.lastPat x pat t e) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Block.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Block.reflectReadsPeeled_lastPat B x pat t e) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Block.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨oe, hoe, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -128,7 +128,7 @@ theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : C
         simp only [Check.Guide.Support, Check.GuidesSupport] at hg
         exact hg.2.1
       have hm := ihe (Check.child path' 0) ge t ε oe ht hs hce (by simpa [reflectChild] using hoe)
-        (hObs.of_sub (fun _ hm => by simp [hm]))
+        (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
       refine ⟨fun c hc' => ?_, ?_, fun c hc' _ => ?_⟩
       · obtain ⟨⟨gc, te, ty⟩, hcm, he⟩ := reflectMapM_mem hcs c hc'
         dsimp only at he
@@ -233,7 +233,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
     Block.MathMeaningAtIn Obs cons ι ts η Q B (.bindPat x pat t e rest) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Block.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Block.reflectReadsPeeled_bindPat B x pat t e rest) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Block.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨oe, hoe, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -266,7 +266,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
         simp only [Check.Guide.Support, Check.GuidesSupport] at hg
         exact hg.2.2.1
       have hme := ihe (Check.child path' 0) ge t ε oe ht hge hce (by simpa [reflectChild] using hoe)
-        (hObs.of_sub (fun _ hm => List.mem_append_left _ hm))
+        (hObs.of_sub (fun _ hm => List.mem_append_left _ hm)) (by reflect_cov_child)
       -- 一つの場合の続き: 照合の条件まで含めた guard が真なら、続きの場合の列は意味を満たす。
       have hstep : ∀ c ∈ oe.cases, ∀ m bs o', pat.reflectMatch? B c.2.1 t = some (m, bs) →
           rest.reflectCases? B (E.pushAll bs) (reflectPathWith path (reflectAnd c.1 m)) (reflectChild [ge, gr] 1) = some o' →
@@ -288,7 +288,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
           (hL.pushAll hsl) (ReflectTermEnv.LocalsCallsAll.pushAll bs hQ.extend (fun _ b hb u hu => hmC.2 b hb u hu))
           (reflectPathWith_of_interpret hp hh) (Check.child path' 1) gr (a.shiftV δ.length 0) (ε.shiftV δ.length 0) o'
           ((Ty.support_shiftV_iff _ _ _ _).mpr ha) hgr hcr (by simpa [reflectChild] using ho')
-          (hObs.of_sub fun _ hm' => List.mem_append_right _ (hsub hm'))
+          (hObs.of_sub fun _ hm' => List.mem_append_right _ (hsub hm')) (by reflect_cov_child)
         refine hm.mono fun v hv => ?_
         rw [Ty.subst, substAt_shiftV_closed hη.1 (by simp) a 0 δ.length, ← hlen] at hv
         exact MathMeaning.unshift_bindArgs _ hv
@@ -458,11 +458,6 @@ theorem Expr.reflectCoveredWith_peel {q : Check.Input} {e : Expr} :
           | (rw [Expr.reflectCoveredWith] at h; exact Expr.reflectCoveredWith_peel _ h)
           | (simp [Expr.reflectCoveredWith] at h))
       | exact h
-
-/-- 包摂の層（`B_Sub`）のブロックの網羅の判定は、子の案内の判定である。 -/
-theorem Block.reflectCoveredWith_sub {q : Check.Input} (b : Block) (hs : Hints) (g' : Guide) :
-    b.reflectCoveredWith q (.node .B_Sub hs [g']) = b.reflectCoveredWith q g' := by
-  cases b <;> simp [Block.reflectCoveredWith]
 
 /-- ブロックの網羅の判定は、包摂の層（`B_Sub`）を除いた案内でも通る（ブロックの判定は `E_Refine`・`E_Sub` を通さない）。 -/
 theorem Block.reflectCoveredWith_peel {q : Check.Input} {b : Block} :

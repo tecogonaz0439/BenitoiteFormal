@@ -390,6 +390,138 @@ theorem Exprs.reflectCasesList?_values2 {B : ReflectBodyEnv} {E : ReflectTermEnv
   · unfold reflectPlanOut?
     exact ho2
 
+/-- 網羅の判定で飛ばす引数の列は、引数の扱いの列で定数を置く位置の列である。 -/
+theorem reflectPatternSkips_eq_plans (f : Expr) (positions : List Nat) (srcs : List Expr) :
+    reflectPatternSkips f positions srcs =
+      (reflectArgPlans f positions srcs).map (fun pl => match pl with | .translate => false | .fixed _ _ => true) := by
+  cases f
+  case primName b tys effs ranges =>
+    simp only [reflectPatternSkips, reflectArgPlans]
+    split
+    · rw [List.map_map]
+      congr 1
+      funext ⟨k, e⟩
+      simp only [Function.comp]
+      by_cases hk : (k == 1) = true
+      · simp only [hk, Bool.true_and, ↓reduceIte]
+        cases e.reflectPatternConstant? <;> rfl
+      · simp [hk]
+    · simp [List.map_map, Function.comp_def]
+  all_goals simp [reflectPatternSkips, reflectArgPlans, List.map_map, Function.comp_def]
+
+/-- 先頭の引数を写すなら、網羅の判定は先頭の引数を飛ばさない。 -/
+theorem reflectPatternSkips_head_of_translate {f : Expr} {positions : List Nat} {srcs : List Expr}
+    (h : ReflectArgPlan.headOf (reflectArgPlans f positions srcs) = .translate) :
+    ((reflectPatternSkips f positions srcs).head? == some true) = false := by
+  rw [reflectPatternSkips_eq_plans]
+  cases hl : reflectArgPlans f positions srcs with
+  | nil => rfl
+  | cons pl _ =>
+    rw [hl] at h
+    simp only [ReflectArgPlan.headOf] at h
+    subst h
+    rfl
+
+/-- 二つ目の引数を写すなら、網羅の判定は二つ目の引数を飛ばさない。 -/
+theorem reflectPatternSkips_second_of_translate {f : Expr} {positions : List Nat} {srcs : List Expr}
+    (h : ReflectArgPlan.headOf (reflectArgPlans f positions srcs).tail = .translate) :
+    ((reflectPatternSkips f positions srcs).tail.head? == some true) = false := by
+  rw [reflectPatternSkips_eq_plans, ← List.map_tail]
+  cases hl : (reflectArgPlans f positions srcs).tail with
+  | nil => rfl
+  | cons pl _ =>
+    rw [hl] at h
+    simp only [ReflectArgPlan.headOf] at h
+    subst h
+    rfl
+
+theorem reflectPatternSkips_length_le (f : Expr) (positions : List Nat) (srcs : List Expr) :
+    (reflectPatternSkips f positions srcs).length ≤ srcs.length := by
+  unfold reflectPatternSkips
+  split
+  · split
+    · simp [List.length_zip]; omega
+    · simp
+  · simp
+
+/-- 二つの引数が共に評価する引数なら、網羅の判定で飛ばす評価する引数の列は、飛ばす引数の列そのものである。 -/
+theorem reflectEvaluatedSkips_two_none {f : Expr} {positions : List Nat} {e1 e2 : Expr}
+    (h1 : e1.argValueOf? = none) (h2 : e2.argValueOf? = none) :
+    reflectEvaluatedSkips f positions (.cons e1 (.cons e2 .nil)) = reflectPatternSkips f positions [e1, e2] := by
+  have hlen := reflectPatternSkips_length_le f positions [e1, e2]
+  unfold reflectEvaluatedSkips
+  simp only [Exprs.reflectList]
+  generalize reflectPatternSkips f positions [e1, e2] = sk at hlen ⊢
+  match sk, hlen with
+  | [], _ => rfl
+  | [s0], _ => simp [h1]
+  | [s0, s1], _ => simp [h1, h2]
+
+/-- 二つ目の引数が値の引数なら、飛ばす評価する引数の列は、先頭の引数の分だけである。 -/
+theorem reflectEvaluatedSkips_second_value {f : Expr} {positions : List Nat} {e1 e2 : Expr} {v : Val}
+    (h1 : e1.argValueOf? = none) (h2 : e2.argValueOf? = some v) :
+    reflectEvaluatedSkips f positions (.cons e1 (.cons e2 .nil)) = (reflectPatternSkips f positions [e1, e2]).take 1 := by
+  have hlen := reflectPatternSkips_length_le f positions [e1, e2]
+  unfold reflectEvaluatedSkips
+  simp only [Exprs.reflectList]
+  generalize reflectPatternSkips f positions [e1, e2] = sk at hlen ⊢
+  match sk, hlen with
+  | [], _ => rfl
+  | [s0], _ => simp [h1]
+  | [s0, s1], _ => simp [h1, h2]
+
+/-- 先頭の引数が値の引数なら、飛ばす評価する引数の列は、二つ目の引数の分だけである。 -/
+theorem reflectEvaluatedSkips_first_value {f : Expr} {positions : List Nat} {e1 e2 : Expr} {v : Val}
+    (h1 : e1.argValueOf? = some v) (h2 : e2.argValueOf? = none) :
+    reflectEvaluatedSkips f positions (.cons e1 (.cons e2 .nil)) = (reflectPatternSkips f positions [e1, e2]).drop 1 := by
+  have hlen := reflectPatternSkips_length_le f positions [e1, e2]
+  unfold reflectEvaluatedSkips
+  simp only [Exprs.reflectList]
+  generalize reflectPatternSkips f positions [e1, e2] = sk at hlen ⊢
+  match sk, hlen with
+  | [], _ => rfl
+  | [s0], _ => simp [h1]
+  | [s0, s1], _ => simp [h1, h2]
+
+theorem List.head?_take_one_bool (l : List Bool) : (l.take 1).head? = l.head? := by cases l <;> rfl
+
+theorem List.head?_drop_one_bool (l : List Bool) : (l.drop 1).head? = l.tail.head? := by cases l <;> rfl
+
+/-- 飛ばす位置の無い列の網羅の判定は、飛ばさない判定である。 -/
+theorem Exprs.reflectCoveredSkip_of_false {q : Check.Input} :
+    (es : Exprs) → (skips : List Bool) → (g : Check.Guide) → (∀ b ∈ skips, b = false) →
+      Exprs.reflectCoveredSkip q es skips g = Exprs.reflectCoveredWith q es g
+  | .nil, skips, g, _ => by
+    unfold Exprs.reflectCoveredSkip Exprs.reflectCoveredWith
+    split <;> simp_all
+  | .cons e es, skips, g, h => by
+    have hhd : (skips.head? == some true) = false := by
+      cases skips with
+      | nil => rfl
+      | cons b _ => simp [h b List.mem_cons_self]
+    have ih' := fun gs => Exprs.reflectCoveredSkip_of_false (q := q) es skips.tail gs
+      (fun b hb => h b (List.mem_of_mem_tail hb))
+    unfold Exprs.reflectCoveredSkip Exprs.reflectCoveredWith
+    split <;> (try (rw [hhd, Bool.false_or])) <;> simp_all
+
+/-- 評価する引数の飛ばす列の要素は、引数の飛ばす列の要素である。 -/
+theorem reflectEvaluatedSkips_mem {f : Expr} {positions : List Nat} {args : Exprs} {b : Bool}
+    (h : b ∈ reflectEvaluatedSkips f positions args) : b ∈ reflectPatternSkips f positions args.reflectList := by
+  unfold reflectEvaluatedSkips at h
+  obtain ⟨⟨e, b'⟩, hm, rfl⟩ := List.mem_map.mp h
+  exact (List.of_mem_zip (List.mem_filter.mp hm).1).2
+
+/-- 全ての引数を写す呼出しの評価する引数の網羅の判定は、飛ばさない判定である。 -/
+theorem reflectCoveredSkip_evaluated_of_translate {q : Check.Input} {f : Expr} {positions : List Nat} {args : Exprs}
+    {g : Check.Guide} (h : ∀ pl ∈ reflectArgPlans f positions args.reflectList, pl = .translate) :
+    Exprs.reflectCoveredSkip q args.evaluated (reflectEvaluatedSkips f positions args) g =
+      args.evaluated.reflectCoveredWith q g := by
+  refine Exprs.reflectCoveredSkip_of_false _ _ _ fun b hb => ?_
+  have hb' := reflectEvaluatedSkips_mem hb
+  rw [reflectPatternSkips_eq_plans] at hb'
+  obtain ⟨pl, hpl, rfl⟩ := List.mem_map.mp hb'
+  rw [h pl hpl]
+
 /-- 全体の一致の引数の扱いの一つは、写すか、定数のパターンの文字列の項に置くかである。 -/
 def MatchesPlanOk (e : Expr) (pl : ReflectArgPlan) : Prop :=
   pl = .translate ∨ ∃ str, e.reflectPatternConstant? = some str ∧ pl = .fixed (.string str) (.sort .string)
@@ -463,7 +595,7 @@ theorem Expr.MathMeaningAtIn.callMatchesValues {cons : ConName → Option ConDec
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1358,7 +1490,7 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1438,13 +1570,23 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l1.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · exact ih1 hev1 _ ge1 l1 ε o1 hl1 hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm]))
+              · refine ih1 hev1 _ ge1 l1 ε o1 hl1 hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+                have hk := reflectPatternSkips_head_of_translate hpl
+                simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_two_none hev1 hev2, Exprs.evaluated_cons,
+                  hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, hk, Bool.false_or,
+                  Bool.and_eq_true] at hcvr
+                exact hcvr.1
               · cases ho1
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes1 hl1 hge1 hce1)
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l2.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · exact ih2 hev2 _ ge2 l2 ε o2 hl2 hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
+              · refine ih2 hev2 _ ge2 l2 ε o2 hl2 hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+                have hk := reflectPatternSkips_second_of_translate hpl
+                simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_two_none hev1 hev2, Exprs.evaluated_cons,
+                  hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, hk, Bool.false_or,
+                  Bool.and_eq_true] at hcvr
+                exact hcvr.2.1
               · cases ho2
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes2 hl2 hge2 hce2)
@@ -1513,7 +1655,12 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · exact ih1 hev1 _ ge1 lt ε o1 hlt hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm]))
+              · refine ih1 hev1 _ ge1 lt ε o1 hlt hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+                have hk := reflectPatternSkips_head_of_translate hpl
+                simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_second_value hev1 hev2, Exprs.evaluated_cons,
+                  hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, List.head?_take_one_bool, hk,
+                  Bool.false_or, Bool.and_eq_true] at hcvr
+                exact hcvr.1
               · cases ho1
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes1 hlt hge1 hce1)
@@ -1615,7 +1762,12 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · exact ih2 hev2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
+              · refine ih2 hev2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+                have hk := reflectPatternSkips_second_of_translate hpl
+                simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_first_value hev1 hev2, Exprs.evaluated_cons,
+                  hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, List.head?_drop_one_bool, hk,
+                  Bool.false_or, Bool.and_eq_true] at hcvr
+                exact hcvr.1
               · cases ho2
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes2 hlt hge2 hce2)
@@ -1761,7 +1913,7 @@ theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl}
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1818,10 +1970,15 @@ theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl}
       List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
-      (hObs.of_sub (fun _ hm => by simp [hm]))
+      (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
       rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-      · exact ih2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
+      · refine ih2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+        have hk := reflectPatternSkips_head_of_translate hpl
+        have hrl2 : (Exprs.cons e2 .nil).reflectList = [e2] := rfl
+        simp only [Expr.reflectCoveredWith, Exprs.reflectCoveredSkip, hrl2, hk, Bool.false_or,
+          Bool.and_eq_true] at hcvr
+        exact hcvr.2.1
       · cases ho2
         exact patternConst_eval_meaning
           (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes hlt hge2 hce2)

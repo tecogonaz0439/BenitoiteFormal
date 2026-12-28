@@ -580,7 +580,7 @@ theorem Expr.MathMeaningAtIn.binary_addSub {cons : ConName → Option ConDecl} {
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have hcmp : reflectComparison? op = none := by rcases hop with rfl | rfl <;> rfl
@@ -620,8 +620,8 @@ theorem Expr.MathMeaningAtIn.binary_addSub {cons : ConName → Option ConDecl} {
         have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
         rw [hlu] at h1
         exact ⟨h1.1, h1.2.1⟩
-      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
-      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
+      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
+      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
       have hslot : reflectOpResultSlot (.binary op) t = some (.fixed .integer) := by
         rcases hop with rfl | rfl <;> simp [reflectOpResultSlot, hint]
       have hmean := hops (.binary op) t _ b ts' sg hslot hopr hsg
@@ -899,7 +899,7 @@ theorem Expr.MathMeaningAtIn.neg {cons : ConName → Option ConDecl} {Q : CallCo
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_neg B t x)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   obtain ⟨hh, gx, rfl⟩ := Check.checkExprAt_neg_peeled_inv hp hc
   have hs := guideSupport_one hg
   unfold Expr.reflectCases? at ho
@@ -929,7 +929,7 @@ theorem Expr.MathMeaningAtIn.neg {cons : ConName → Option ConDecl} {Q : CallCo
       (by simpa [Term.interpret, Observation.integerD] using hfin _ hm)
   · obtain ⟨ox, hox, ho⟩ := Option.bind_eq_some_iff.mp ho
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
-    have hmx := ihx (Check.child path' 0) gx lt ε ox hlts hs.2 hcx hox (hObs.of_sub (fun _ hm => by simp [hm]))
+    have hmx := ihx (Check.child path' 0) gx lt ε ox hlts hs.2 hcx hox (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hmx .nil) ?_ ?_ hcs
     · intro xs v hx hb t' ht'
       rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
@@ -964,7 +964,7 @@ theorem Expr.MathMeaningAtIn.binary_mul {cons : ConName → Option ConDecl} {Q :
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B .mul t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : (if !t.reflectInteger then none
@@ -1026,7 +1026,7 @@ theorem Expr.MathMeaningAtIn.binary_mul {cons : ConName → Option ConDecl} {Q :
       obtain ⟨or, hor, ho'⟩ := Option.bind_eq_some_iff.mp ho'
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
       have hml := Check.checkExprAt_intConst_math l hr hD hops hη hΦ hk hes.2.1 hlus.1 hs.2.1 hcl
-      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
+      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
       refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (ut.subst ts [])]) (.cons hmr .nil)
         (hcalls k) ?_ hcs
       intro xs v hx hb
@@ -1047,7 +1047,7 @@ theorem Expr.MathMeaningAtIn.binary_mul {cons : ConName → Option ConDecl} {Q :
       rw [hk, hk2] at ho'
       obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
-      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
+      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
       have hmr := Check.checkExprAt_intConst_math r hr hD hops hη hΦ hk2 hes.2.2 hlus.2 hs.2.2 hcr
       refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hml .nil)
         (hcalls k) ?_ hcs
@@ -1318,7 +1318,7 @@ theorem Expr.MathMeaningAtIn.binary_divMod {cons : ConName → Option ConDecl} {
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : (if !t.reflectInteger then none
@@ -1378,7 +1378,7 @@ theorem Expr.MathMeaningAtIn.binary_divMod {cons : ConName → Option ConDecl} {
     obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
     have hmr := Check.checkExprAt_intConst_math r hr hD hops hη hΦ hk hes.2.2 hlus.2 hs.2.2 hcr
-    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hml .nil) ?_ ?_ hcs
     · intro xs v hx hb t' ht'
       rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
@@ -1458,7 +1458,7 @@ theorem Expr.MathMeaningAtIn.binary_cmp {cons : ConName → Option ConDecl} {Q :
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho hObs
+  intro g a ε o hp ha hg hc ho hObs hcvr
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : ((l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
@@ -1492,8 +1492,8 @@ theorem Expr.MathMeaningAtIn.binary_cmp {cons : ConName → Option ConDecl} {Q :
       have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
       rw [hlu] at h1
       exact ⟨h1.1, h1.2.1⟩
-    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
-    have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
+    have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     refine reflectCombinePred_meaning
       (Ms := [MathMeaning cons ι ηΓ (lt.subst ts []), MathMeaning cons ι ηΓ (ut.subst ts [])])
       (.cons hml (.cons hmr .nil)) ?_ ?_ hcs

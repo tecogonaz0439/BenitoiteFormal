@@ -264,18 +264,19 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {Obs : MetricObligation 
     (hnode : ∀ (g : Check.Guide) (a : Ty) (ε : Eff) (o : ReflectSlotOut), g.reflectPeel = g →
       a.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
       Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true → e.reflectCases? B E path g = some o →
-      o.ObligationsAll Obs → ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
+      o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
+      ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
     (g : Check.Guide) → (a : Ty) → (ε : Eff) → (o : ReflectSlotOut) → a.Support (· ∈ q.formation.atoms) →
     g.Support q.formation.atoms → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
-    e.reflectCases? B E path g = some o → o.ObligationsAll Obs →
+    e.reflectCases? B E path g = some o → o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
-  | g, a, ε, o, ha, hg, hc, ho, hObs => by
+  | g, a, ε, o, ha, hg, hc, ho, hObs, hcvr => by
     rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, he⟩
-    · exact hnode g a ε o he ha hg hc ho hObs
+    · exact hnode g a ε o he ha hg hc ho hObs hcvr
     · have ho' : e.reflectCases? B E path g' = some o := by
         rw [hread, he, ← hread] at ho
         exact ho
-      rw [hgeq] at hc hg
+      rw [hgeq] at hc hg hcvr
       obtain ⟨hh, hg'⟩ := guideSupport_single_cons hg
       rcases hr' with rfl | rfl | rfl
       · have hc0 := hc
@@ -291,7 +292,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {Obs : MetricObligation 
               (show (Ty.refined (h.ty 0) (h.pred 0)).Support (· ∈ q.formation.atoms) from hh.ty 0) ha).mp hc.1
             subst heq
             have ih := Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) ε o
-              (hh.ty 0) hg' hc.2.1 ho' hObs
+              (hh.ty 0) hg' hc.2.1 ho' hObs (by rwa [Expr.reflectCoveredWith_refine] at hcvr)
             have hpf := hc.2.2.2.1
             rw [hr] at hpf
             have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
@@ -307,7 +308,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {Obs : MetricObligation 
         · simp at hc
       · obtain ⟨hc', htr⟩ := Check.checkExprAt_sub_math hr hD ha hh hc hη hΦ
         exact (Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) (h.eff 0) o
-          (hh.ty 0) hg' hc' ho' hObs).mono htr
+          (hh.ty 0) hg' hc' ho' hObs (by rwa [Expr.reflectCoveredWith_sub] at hcvr)).mono htr
       · rw [Check.checkExprAt.eq_def] at hc
         simp at hc
 termination_by g => sizeOf g
@@ -632,7 +633,7 @@ theorem Expr.MathMeaningAtIn.conCall {cons : ConName → Option ConDecl} {Q : Ca
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ (Expr.reflectReadsPeeled_conCall B c us args)
     (Expr.FieldValueCases.conCall hvals).hval ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -661,6 +662,7 @@ theorem Expr.MathMeaningAtIn.conCall {cons : ConName → Option ConDecl} {Q : Ca
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
+      (by reflect_cov_child)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb

@@ -114,7 +114,7 @@ theorem Expr.MathMeaningAtIn.pipeConCall {cons : ConName → Option ConDecl} {Q 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.2.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -147,10 +147,10 @@ theorem Expr.MathMeaningAtIn.pipeConCall {cons : ConName → Option ConDecl} {Q 
       Check.checkExprAt_pipeConCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hol hos
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
-      (hObs.of_flatMap (fun _ hm => hm) ol List.mem_cons_self)
+      (hObs.of_flatMap (fun _ hm => hm) ol List.mem_cons_self) (by reflect_cov_child)
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 1) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
-      (fun o' ho' => hObs.of_flatMap (fun _ hm => hm) o' (List.mem_cons_of_mem _ ho'))
+      (fun o' ho' => hObs.of_flatMap (fun _ hm => hm) o' (List.mem_cons_of_mem _ ho')) (by reflect_cov_child)
     refine reflectCombine_meaning (Ms := (hh.ty 0 :: hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (.cons hml (ListForall₂.casesMeaning_map hall)) ?_ ?_ hcs
     · intro xs w hx hb
@@ -182,7 +182,7 @@ theorem Expr.MathMeaningAtIn.pipeConValue {cons : ConName → Option ConDecl} {Q
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.2.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -209,7 +209,7 @@ theorem Expr.MathMeaningAtIn.pipeConValue {cons : ConName → Option ConDecl} {Q
     obtain ⟨hcl, hmean⟩ := Check.checkExprAt_pipeConValue_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hol
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
-      (hObs.of_sub (fun _ hm => by simp [hm]))
+      (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     refine reflectCombine_meaning (Ms := [hh.ty 0].map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (.cons hml .nil) ?_ ?_ hcs
     · intro xs w hx hb
@@ -411,7 +411,7 @@ theorem Expr.MathMeaningAtIn.list {cons : ConName → Option ConDecl} {Q : CallC
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_list B t es)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs
+  intro g a ε o hgp ha hg hc ho hObs hcvr
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -446,6 +446,7 @@ theorem Expr.MathMeaningAtIn.list {cons : ConName → Option ConDecl} {Q : CallC
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning es ih (Check.child path' 0) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
+      (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'; rcases hr' with rfl | rfl <;> reflect_cov_child)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb
