@@ -394,11 +394,42 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
   exact LogicDefs.resultHoldsAt_of_callCovered hdec hev hdB hlB hwB hoB hargsB hrefsB IH hd
     (Program.reflectDefsWith_component_le_of_body hdB hd hdd huse)
 
+/-- 表の行のある `@reflect` の関数の型付けの宣言の仮引数の型は、最上位が型の適用でない。表に入れる条件の署名の条件
+（`FunDecl.reflectSignatureOk`）が全ての仮引数の型の `reflectSlot` が `unobserved` でないことを求め、写しの環境の署名と
+型付けの宣言の仮引数の型は同じである（`ReflectDeclsAgree`）。 -/
+theorem Program.reflectDefsWith_params_noTopApp {formation : CheckFormation.Input}
+    {guideOf : FunName → Option Check.Guide} {p : Program} {U : ReflectUniverse} {R : ReflectEnv}
+    {choice : FunName → Option DefaultMeasureChoice} {q : Check.Input} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    (hagree : ReflectDeclsAgree q B E) (hE : E.sigOf = p.reflectCallSig) {f : FunName} {sig : ReflectCallSig}
+    (hsig : E.sigOf f = some sig) {r : LogicDef} (hl : (p.reflectDefsWith formation guideOf U R choice).lookup f = some r)
+    {fd : FunDecl} (hfd : q.D.funs f = some fd) : ∀ a ∈ fd.params, a.NoTopApp := by
+  obtain ⟨-, hrow⟩ := Program.reflectDefsWith_lookup_component hl
+  have hadm : p.reflectAdmitted U R choice f = true := by
+    unfold Program.reflectDefRow? at hrow
+    split at hrow
+    · cases hrow
+    · rename_i h; simpa using h
+  obtain ⟨d, hd, -, -, hcs⟩ := Program.reflectDefRow?_sig hrow
+  obtain ⟨hsok, -, -⟩ := Program.reflectAdmitted_def_ok hadm hd
+  obtain ⟨fd', hfd', -, hpp, -⟩ := hagree.sigs f sig hsig
+  rw [hfd] at hfd'
+  cases hfd'
+  rw [hE, hcs] at hsig
+  cases hsig
+  intro a ha
+  rw [hpp] at ha
+  unfold FunDecl.reflectSignatureOk at hsok
+  simp only [Bool.and_eq_true] at hsok
+  have h := List.all_eq_true.mp hsok.1.2 a ha
+  exact Ty.noTopApp_of_reflectSlot a (by simpa [bne_iff_ne] using h)
+
 /-- 本体の中の呼出しの腕（宣言の対応から行の前提を出す形）: 呼ばれる側の行の仮引数の型・結果の型・引数の篩・型パラメータの
 数を、写しの環境の署名と型付けの宣言の対応（`ReflectDeclsAgree`）と表の行の作り方（`Program.reflectDefsWith_declAgree`）
 から出す。表の行の型は宣言の型の範囲の変数を消した型であり、範囲の変数を持たない型（`Ty.RangesScoped 0`）では宣言の型と
-同じである。呼ばれる側の宣言の型が範囲の変数を持たないことと、書いた型引数の数が宣言の型パラメータの数と同じことは
-前提に残す。 -/
+同じである。写しの署名の型引数の sort（`hτW`）は、文脈の型引数が本体の型引数であり、書いた型引数が型変数の適用を
+持たないとき、`reflectInstSig_resolvedTypeArgs_subst` から出す。呼ばれる側の宣言の型が範囲の変数を持たないこと、書いた
+型引数の数が宣言の型パラメータの数と同じこと、書いた型引数が型変数の適用を持たないことは前提に残す。仮引数の型の最上位（`hnaP`）は
+`Program.reflectDefsWith_params_noTopApp` から出す。 -/
 theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Option ConDecl}
     {formation formation' : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {prog : Program}
     {U : ReflectUniverse} {Rd : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
@@ -446,10 +477,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
     (hap : ι.apply = L.standardModel.apply) (hpsc : ∀ a ∈ fd.params, a.RangesScoped 0) (hrsc : fd.ret.RangesScoped 0)
     (hlt : ts'.length = fd.tparams.length)
-    (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
-    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
-        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hts : ts = tsB) (hτN : ∀ a ∈ ts', a.NoTapp)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : fd.ret.WF nr nt₂ fd.params.length) :
     Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
@@ -465,6 +493,8 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
   have hdr0 : d.ret = fd.ret := hrr.trans (Ty.eraseRanges_of_rangesScoped _ hrsc)
   exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
     hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf
-    hd hap hdp hrr harg (by simp [htp, hlt]) hnaP hτW hf (hdr0 ▸ hretw) (fun _ _ h => hdr0 ▸ h)
+    hd hap hdp hrr harg (by simp [htp, hlt]) (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
+    (fun _ _ => by
+      rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (hdr0 ▸ hretw) (fun _ _ h => hdr0 ▸ h)
 
 end Benitoite.Release.Refinement.Surface
