@@ -15,6 +15,8 @@ import Benitoite.Release.Refinement.MathReadingPatternBindMeaning
 - 選択肢を複数持つ腕は、選択肢ごとの照合の条件の選言（束縛を持たない選択肢の列）を読む。変数を束縛する選択肢を複数持つ
   腕（`reflectAltSelections?`）は、選ぶ条件のどれかが真なら照合した事実を、選ぶ条件の選言が偽なら除外の事実を得る
   （`matchedFacts_true_selections`・`excludedFacts_true_selections`）。
+- 照合する値の項が無い場合は、写しが成り立つ選択肢は `_` と変数だけなので、照合した事実も除外の事実も空である
+  （`pathTests_none`）。項の有無を問わない形は `_opt` の名前で置く。
 - 欄の事実（`fieldFacts`）は扱わない。
 -/
 namespace Benitoite.Release.Refinement.Surface
@@ -556,5 +558,107 @@ theorem excludedFacts_true_selections {ι : SymbolModel} {η η' : ObservationEn
   obtain ⟨⟨m, bs⟩, hmb, hfa⟩ := Option.bind_eq_some_iff.mp hfa
   obtain ⟨bs', _, rfl⟩ := Option.map_eq_some_iff.mp hfa
   exact ⟨m, bs, hmb, hmsf _ hx⟩
+
+/-- 照合する値の項が無い照合の写しが成り立つパターン（`_` と変数）は、根の判定も除外の判定も持たない。 -/
+theorem Pattern.reflectMatch?_none_tests {B : ReflectBodyEnv} {a : Ty} {r : Pred × List (Option Term × Ty)} :
+    (p : Pattern) → p.reflectMatch? B none a = some r →
+      patternTest? p.toCore = none ∧ excludedTest? p.toCore = none
+  | .wild, _ | .var, _ => by simp [Pattern.toCore, patternTest?, excludedTest?]
+  | .unit, h | .integer _, h | .negInt _, h | .boolean _, h | .character _, h | .string _, h | .range _ _, h
+  | .con _ _ _, h | .record _ _ _ _, h | .list _ _ _, h => by
+      simp [Pattern.reflectMatch?] at h
+
+/-- 照合する値の項が無いとき、写しが成り立つ選択肢の列の照合した事実と除外の事実は空である。 -/
+theorem pathTests_none {B : ReflectBodyEnv} {a : Ty} {alts : List Alternative}
+    (h : ∀ alt ∈ alts, ∃ r, alt.pat.reflectMatch? B none a = some r) :
+    matchedTests (Alternative.toCoreList alts) = [] ∧ excludedTests (Alternative.toCoreList alts) = [] := by
+  constructor
+  · match alts, h with
+    | [], _ => rfl
+    | a0 :: rest, h =>
+      obtain ⟨r, hr⟩ := h a0 List.mem_cons_self
+      have := (Pattern.reflectMatch?_none_tests a0.pat hr).1
+      simp only [Alternative.toCoreList, List.map_cons, matchedTests, Alternative.toCore, this]
+  · simp only [excludedTests, Alternative.toCoreList, List.filterMap_eq_nil_iff, List.mem_map]
+    rintro _ ⟨alt, halt, rfl⟩
+    obtain ⟨r, hr⟩ := h alt halt
+    exact (Pattern.reflectMatch?_none_tests alt.pat hr).2
+
+/-- 選択肢の列の照合の写しが成り立てば、どの選択肢の照合の写しも成り立つ。 -/
+theorem reflectAlternatives?_each {B : ReflectBodyEnv} {s : Option Term} {a : Ty} {alts : List Alternative}
+    {c : Pred} {bs : List (Option Term × Ty)} (h : reflectAlternatives? B s a alts = some (c, bs)) :
+    ∀ alt ∈ alts, ∃ r, alt.pat.reflectMatch? B s a = some r := by
+  match alts, h with
+  | [alt], h =>
+    intro alt' halt'
+    rw [List.mem_singleton] at halt'
+    subst halt'
+    exact ⟨_, h⟩
+  | [], h | _ :: _ :: _, h =>
+    unfold reflectAlternatives? at h
+    obtain ⟨rs, hrs, _⟩ := Option.bind_eq_some_iff.mp h
+    intro alt halt
+    obtain ⟨r, _, hfa⟩ := mapM_some_of_mem hrs alt halt
+    exact ⟨r, hfa⟩
+
+/-- 変数を束縛する選択肢を複数持つ腕の写しが成り立てば、どの選択肢の照合の写しも成り立つ。 -/
+theorem reflectAltSelections?_each {B : ReflectBodyEnv} {s : Option Term} {a : Ty} {alts : List Alternative}
+    {sel : List (Pred × List (Option Term × Ty))} (h : reflectAltSelections? B s a alts = some sel) :
+    ∀ alt ∈ alts, ∃ r, alt.pat.reflectMatch? B s a = some r := by
+  unfold reflectAltSelections? at h
+  obtain ⟨ms, hms, _⟩ := Option.map_eq_some_iff.mp h
+  intro alt halt
+  obtain ⟨x, _, hfa⟩ := mapM_some_of_mem hms alt halt
+  obtain ⟨r, hr, _⟩ := Option.bind_eq_some_iff.mp hfa
+  exact ⟨r, hr⟩
+
+/-- 腕の照合した事実（照合する値の項が無い場合を含む形）。項が無ければ事実は空である。 -/
+theorem matchedFacts_true_opt {ι : SymbolModel} {η η' : ObservationEnvModel} {B : ReflectBodyEnv} {s : Option Term}
+    {a : Ty} {alts : List Alternative} {c : Pred} {bs : List (Option Term × Ty)}
+    (h : reflectAlternatives? B s a alts = some (c, bs)) (hc : c.interpret ι η = true)
+    (hv : ∀ st, s = some st → (Term.var 0).interpret ι η' = st.interpret ι η) :
+    ∀ f ∈ pathFacts (some (.var 0)) (matchedTests (Alternative.toCoreList alts)), f.interpret ι η' = true := by
+  cases s with
+  | none =>
+    rw [(pathTests_none (reflectAlternatives?_each h)).1]
+    simp [pathFacts]
+  | some st => exact matchedFacts_true h hc (hv st rfl)
+
+/-- 腕の除外の事実（照合する値の項が無い場合を含む形）。 -/
+theorem excludedFacts_true_opt {ι : SymbolModel} {η η' : ObservationEnvModel} {B : ReflectBodyEnv} {s : Option Term}
+    {a : Ty} {alts : List Alternative} {c : Pred} {bs : List (Option Term × Ty)}
+    (h : reflectAlternatives? B s a alts = some (c, bs)) (hc : c.interpret ι η = false)
+    (hv : ∀ st, s = some st → (Term.var 0).interpret ι η' = st.interpret ι η) :
+    ∀ f ∈ pathFacts (some (.var 0)) (excludedTests (Alternative.toCoreList alts)), f.interpret ι η' = true := by
+  cases s with
+  | none =>
+    rw [(pathTests_none (reflectAlternatives?_each h)).2]
+    simp [pathFacts]
+  | some st => exact excludedFacts_true h hc (hv st rfl)
+
+/-- 変数を束縛する選択肢を複数持つ腕の照合した事実（照合する値の項が無い場合を含む形）。 -/
+theorem matchedFacts_true_selections_opt {ι : SymbolModel} {η η' : ObservationEnvModel} {B : ReflectBodyEnv}
+    {s : Option Term} {a : Ty} {alts : List Alternative} {sel : List (Pred × List (Option Term × Ty))}
+    (h : reflectAltSelections? B s a alts = some sel) {r : Pred × List (Option Term × Ty)} (hr : r ∈ sel)
+    (hrt : r.1.interpret ι η = true) (hv : ∀ st, s = some st → (Term.var 0).interpret ι η' = st.interpret ι η) :
+    ∀ f ∈ pathFacts (some (.var 0)) (matchedTests (Alternative.toCoreList alts)), f.interpret ι η' = true := by
+  cases s with
+  | none =>
+    rw [(pathTests_none (reflectAltSelections?_each h)).1]
+    simp [pathFacts]
+  | some st => exact matchedFacts_true_selections h hr hrt (hv st rfl)
+
+/-- 変数を束縛する選択肢を複数持つ腕の除外の事実（照合する値の項が無い場合を含む形）。 -/
+theorem excludedFacts_true_selections_opt {ι : SymbolModel} {η η' : ObservationEnvModel} {B : ReflectBodyEnv}
+    {s : Option Term} {a : Ty} {alts : List Alternative} {sel : List (Pred × List (Option Term × Ty))}
+    (h : reflectAltSelections? B s a alts = some sel)
+    (hc : (reflectOrList (sel.map Prod.fst)).interpret ι η = false)
+    (hv : ∀ st, s = some st → (Term.var 0).interpret ι η' = st.interpret ι η) :
+    ∀ f ∈ pathFacts (some (.var 0)) (excludedTests (Alternative.toCoreList alts)), f.interpret ι η' = true := by
+  cases s with
+  | none =>
+    rw [(pathTests_none (reflectAltSelections?_each h)).2]
+    simp [pathFacts]
+  | some st => exact excludedFacts_true_selections h hc (hv st rfl)
 
 end Benitoite.Release.Refinement.Surface
