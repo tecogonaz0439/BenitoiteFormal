@@ -1449,6 +1449,100 @@ theorem CheckArguments.arg_var_shift_locals {q : CheckFormation.Input} {D : Decl
   | .conFields _ _, _, _, h => by simp [CheckArguments.arg] at h
   | .list _, _, _, h => by simp [CheckArguments.arg] at h
 
+mutual
+  /-- 束縛の下へ上げた値が値の検査に通れば、値の中の局所の変数は上げる前の文脈で見える。上げた文脈は、元の文脈に型の列を
+  積んだ文脈で、辞書の値の検査は元の文脈で読む（`CheckArguments.arg_var_shift_locals` の、値の全ての形の版）。 -/
+  theorem CheckArguments.arg_shift_localsIn {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+      {sat : SatDec} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ : List Pred} {limit : Nat} :
+      (g : CheckArguments.ArgGuide) → {path : List Nat} → {a : Ty} → (v : Val) →
+      CheckArguments.arg q D B sat C Γ as.length (bindParams Γ as) Φ limit path (v.rename (· + as.length)) a g = true →
+      v.LocalsIn Γ
+    | g, path, a, .var j, h => by
+      simpa [Val.LocalsIn] using CheckArguments.arg_var_shift_locals (j := j) g (by simpa [Val.rename] using h)
+    | g, path, a, .con c us vs, h => by
+      cases vs with
+      | nil => simp [Val.LocalsIn, Val.LocalsInList]
+      | cons w ws =>
+        simp only [Val.rename] at h
+        cases g with
+        | conFields record gs =>
+          simp only [Val.renameList, CheckArguments.arg] at h
+          split at h
+          · simp only [Bool.and_eq_true] at h
+            obtain ⟨-, -, -, -, -, hfl, -⟩ := h
+            have hl := CheckArguments.fields_shift_localsIn gs (w :: ws) (by simpa [Val.renameList] using hfl)
+            simpa [Val.LocalsIn] using hl
+          · cases h
+        | refine b p s pr g' =>
+          simp only [CheckArguments.arg, Val.toTerm?, Bool.and_eq_true] at h
+          exact CheckArguments.arg_shift_localsIn g' (.con c us (w :: ws)) (by simpa [Val.rename] using h.2.1)
+        | dictionary d b g' =>
+          simp only [CheckArguments.arg, Bool.and_eq_true] at h
+          have h0 : CheckArguments.valueEq q.atoms (.con c (us.map (renameTy (· + as.length)))
+              (Val.renameList (· + as.length) (w :: ws))) (d.toVal.rename (· + as.length)) = false := by
+            cases d <;> rfl
+          rw [h0] at h
+          exact absurd h.1 (by simp)
+        | var => simp [CheckArguments.arg] at h
+        | const => simp [CheckArguments.arg] at h
+        | con => simp [Val.renameList, CheckArguments.arg] at h
+        | list _ => simp [CheckArguments.arg] at h
+    | g, path, a, .list vs, h => by
+      simp only [Val.rename] at h
+      cases g with
+      | list gs =>
+        cases a with
+        | list a =>
+          simp only [CheckArguments.arg, Bool.and_eq_true] at h
+          simpa [Val.LocalsIn] using CheckArguments.elems_shift_localsIn gs vs h.2
+        | _ => simp [CheckArguments.arg] at h
+      | refine b p s pr g' =>
+        simp only [CheckArguments.arg, Val.toTerm?, Bool.and_eq_true] at h
+        exact CheckArguments.arg_shift_localsIn g' (.list vs) (by simpa [Val.rename] using h.2.1)
+      | dictionary d b g' =>
+        simp only [CheckArguments.arg, Bool.and_eq_true] at h
+        have h0 : CheckArguments.valueEq q.atoms (.list (Val.renameList (· + as.length) vs))
+            (d.toVal.rename (· + as.length)) = false := by
+          cases d <;> rfl
+        rw [h0] at h
+        exact absurd h.1 (by simp)
+      | var => simp [CheckArguments.arg] at h
+      | const => simp [CheckArguments.arg] at h
+      | con => simp [CheckArguments.arg] at h
+      | conFields _ _ => simp [CheckArguments.arg] at h
+    | _, _, _, .const _, _ | _, _, _, .fnRef .., _ | _, _, _, .prim .., _ | _, _, _, .lam .., _
+    | _, _, _, .dependentLam .., _ | _, _, _, .closure .., _ | _, _, _, .op .., _ | _, _, _, .raise .., _
+    | _, _, _, .loc _, _ | _, _, _, .mapV .., _ | _, _, _, .setV _, _ | _, _, _, .bytesV _, _
+    | _, _, _, .dict .., _ | _, _, _, .super .., _ | _, _, _, .externalRef .., _ | _, _, _, .externalHandle .., _
+    | _, _, _, .pathBases _, _ | _, _, _, .scopePattern _, _ | _, _, _, .checkedAt .., _ | _, _, _, .atError _, _
+    | _, _, _, .checked _, _ | _, _, _, .checkedRequest .., _ => by simp [Val.LocalsIn]
+
+  theorem CheckArguments.elems_shift_localsIn {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+      {sat : SatDec} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ : List Pred} {limit : Nat} :
+      (gs : List CheckArguments.ElemGuide) → {path : List Nat} → {a : Ty} → (vs : List Val) →
+      CheckArguments.elems q D B sat C Γ as.length (bindParams Γ as) Φ limit path
+        (Val.renameList (· + as.length) vs) a gs = true →
+      Val.LocalsInList Γ vs
+    | _, _, _, [], _ => by simp [Val.LocalsInList]
+    | .mk b g c :: gs, path, a, v :: vs, h => by
+      simp only [Val.renameList, CheckArguments.elems, Bool.and_eq_true] at h
+      exact ⟨CheckArguments.arg_shift_localsIn g v h.1, CheckArguments.elems_shift_localsIn gs vs h.2.2⟩
+    | [], _, _, _ :: _, h => by simp [Val.renameList, CheckArguments.elems] at h
+
+  theorem CheckArguments.fields_shift_localsIn {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+      {sat : SatDec} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ : List Pred} {limit : Nat} :
+      (gs : List CheckArguments.ElemGuide) → {path : List Nat} → {bs : List Ty} → (vs : List Val) →
+      CheckArguments.fields q D B sat C Γ as.length (bindParams Γ as) Φ limit path
+        (Val.renameList (· + as.length) vs) bs gs = true →
+      Val.LocalsInList Γ vs
+    | _, _, _, [], _ => by simp [Val.LocalsInList]
+    | .mk b g c :: gs, path, b' :: bs, v :: vs, h => by
+      simp only [Val.renameList, CheckArguments.fields, Bool.and_eq_true] at h
+      exact ⟨CheckArguments.arg_shift_localsIn g v h.2.1, CheckArguments.fields_shift_localsIn gs vs h.2.2.2⟩
+    | [], _, _, _ :: _, h => by simp [Val.renameList, CheckArguments.fields] at h
+    | _ :: _, _, [], _ :: _, h => by simp [Val.renameList, CheckArguments.fields] at h
+end
+
 /-- 値を持つ引数は、引数の計画の値の列（`argValues`）に、上げた値として現れる。 -/
 theorem mem_argValues_of_argValue (k : Nat) : (args : Exprs) → ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v →
     v.rename (· + k) ∈ argValues k args.argPlan
@@ -1474,35 +1568,30 @@ theorem mem_recordFields_of_mem {α : Type} {positions : List Nat} {vs : List α
   have h := recordFields_getElem fb hp hl (k := k) (by omega)
   exact List.mem_of_getElem? h
 
-/-- 直接の呼出しの依存列の検査から、値の引数の局所の参照が呼ぶ側の文脈で見えること: 値の引数が局所の変数か定数で、位置の
-列が引数の位置の並べ替えで、依存列の検査（仮引数を足した文脈、元の文脈は呼ぶ側の文脈）が通れば、値の引数の変数は呼ぶ側の
-文脈で型を持つ。 -/
+/-- 直接の呼出しの依存列の検査から、値の引数の局所の参照が呼ぶ側の文脈で見えること: 位置の列が引数の位置の並べ替えで、
+依存列の検査（仮引数を足した文脈、元の文脈は呼ぶ側の文脈）が通れば、値の引数の中の変数は呼ぶ側の文脈で型を持つ
+（`CheckArguments.arg_shift_localsIn`）。 -/
 theorem Check.callDirect_valsTel_localsIn {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ' : List Pred}
     {path : List Nat} {pre : List Val} {positions : List Nat} {args : Exprs} {t : Tel} {r : Ty} {e : Eff}
     {h : Check.Hints}
     (hp : positions.Perm (List.range positions.length)) (hlen : args.length = positions.length)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
     (hvt : Check.valsTel q C Γ as.length (bindParams Γ as) Φ' path
       (pre ++ recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit)) t r e h 0 = true) :
     ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ := by
   intro x hx v hv
-  rcases hvc x hx v hv with ⟨j, rfl⟩ | ⟨c, rfl⟩
-  · have hm := mem_argValues_of_argValue as.length args x hx _ hv
-    have hm' : Val.var (j + as.length) ∈
-        pre ++ recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit) :=
-      List.mem_append_right _ (mem_recordFields_of_mem hp (by rw [argValues_argPlan_length, hlen])
-        (by simpa [Val.rename] using hm))
-    unfold Check.valsTel at hvt
-    obtain ⟨_, _, _, ha⟩ := CheckArguments.valsTel_mem_arg _ hvt _ hm'
-    simpa [Val.LocalsIn] using CheckArguments.arg_var_shift_locals _ ha
-  · simp [Val.LocalsIn]
+  have hm := mem_argValues_of_argValue as.length args x hx _ hv
+  have hm' : v.rename (· + as.length) ∈
+      pre ++ recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit) :=
+    List.mem_append_right _ (mem_recordFields_of_mem hp (by rw [argValues_argPlan_length, hlen]) hm)
+  unfold Check.valsTel at hvt
+  obtain ⟨_, _, _, ha⟩ := CheckArguments.valsTel_mem_arg _ hvt _ hm'
+  exact CheckArguments.arg_shift_localsIn _ v ha
 
 /-- 直接の呼出しの検査（`E_CallDirect`）から、値の引数の局所の参照が呼ぶ側の文脈で見えること。 -/
 theorem Check.checkExprAt_callDirect_localsIn {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
     {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Check.Hints}
     {ga : Check.Guide}
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
       (.node .E_CallDirect h [ga]) = true) :
     ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ := by
@@ -1517,7 +1606,7 @@ theorem Check.checkExprAt_callDirect_localsIn {q : Check.Input} {rows : List Boo
     have hpl := hperm.length_eq
     simp only [List.length_range] at hpl
     rw [← hpl] at hperm
-    exact Check.callDirect_valsTel_localsIn hperm hlen hvc hvt
+    exact Check.callDirect_valsTel_localsIn hperm hlen hvt
   · simp at hc
 
 /-! ## 継続を隠した文脈への移し -/

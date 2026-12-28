@@ -23,8 +23,9 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
 - `Check.reflectCallDirect_value_math`: 写しの値の解釈は、呼ぶ側の検査の型の意味を満たす。
 - `Exprs.reflectCasesList?_argMeaningsExact`・`argMeaningsExact_agree`: 引数の列の写しの場合から、値の引数の位置の値の一致
   （`ArgValuesAgree`）と、評価する引数の観測の意味（`MathMeanings`）を導く。
-- `CheckArguments.arg_valueK_math`・`Check.callDirect_valueArgs_math`: 値の引数が局所の変数か定数なら、宣言の順に並べた
-  引数の値の検査から、値の項の解釈が検査の型の意味を満たす。
+- `CheckArguments.arg_valueK_math`: 局所の変数か定数の値の検査から、値の項の解釈が検査の型の意味を満たす。
+  `Check.callDirect_valueArgs_math`: 宣言の順に並べた引数の値の検査から、値の項の解釈が検査の型の意味を満たす（値の形は
+  問わない。`CheckArguments.arg_termForm_math`）。
 - `Check.reflectCallDirect_callsAll`: 呼ばれる側の前提（`LogicDefs.CallArgsPre`）が呼出しの条件 `Q` を導くなら、写しの適用の
   項は `Q` を満たす。本体の意味（`Program.reflectDefsWith_bodyMeaning_of_cases`）の `Q` は呼ばれる側の前提そのものである。
 - `reflectCombine_meaning_of_guarded`・`Check.reflectCallDirect_cases_meaning`: 呼出しの写しの場合の列の意味。呼ばれる側の
@@ -33,11 +34,59 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
 - `Check.reflectCallDirect_math_vals` など `_vals` の付く四つの補題: 上の補題の、依存列の検査に当てる値の列を一般にした形。
   値の列の解釈が並べ替えた写しの値の解釈に等しいことと、値の数が位置の数であることを前提に置く。パイプの形の呼出しの腕も
   この形を使う。
+- `CheckArguments.arg_termForm_math`・`CheckArguments.elems_termForm_math`・`CheckArguments.fields_termForm_math`:
+  値の項を持つ値の形（`Val.TermForm`。局所の変数・定数・構成子の値・リストの値）の値の検査が通れば、値の項の解釈は検査の
+  型の意味を満たす。呼出しの引数の位置の値はこの形である（`Expr.argValueOf_termForm`）。
 - `Expr.MathMeaningAtIn.callReflect`: 直接の呼出しの規則（評価する引数のある形と、全て値の形）で `@reflect` の関数を呼ぶ
   式の腕。
 - `Expr.MathMeaningAtIn.callReflect_ofAgree`: 同じ腕の、宣言の対応・呼出しの依存列の整形式・宣言の結果の型の述語から出せる
   前提（写しの署名と宣言の型の一致、結果の型の最上位と型変数の範囲、表の行の結果の型の述語）を除いた形。
 -/
+namespace Benitoite.Release.Refinement
+
+mutual
+  /-- 値の項を持つ値の形: 局所の変数、項を持つ定数、欄と要素が全てこの形の構成子の値とリストの値。呼出しの引数の位置と欄の
+  位置の値（`Surface.Expr.argValueOf?`・`Surface.Expr.fieldValueOf?`）はこの形である。 -/
+  def Val.TermForm : Val → Prop
+    | .var _ => True
+    | .const c => ((Val.const c).toTerm?).isSome = true
+    | .con _ _ vs => Val.TermFormList vs
+    | .list vs => Val.TermFormList vs
+    | _ => False
+  def Val.TermFormList : List Val → Prop
+    | [] => True
+    | v :: vs => v.TermForm ∧ Val.TermFormList vs
+end
+
+theorem Val.termFormList_iff : (vs : List Val) → Val.TermFormList vs ↔ ∀ v ∈ vs, v.TermForm
+  | [] => by simp [Val.TermFormList]
+  | v :: vs => by simp [Val.TermFormList, Val.termFormList_iff vs]
+
+mutual
+  /-- 値の項を持つ値の形は、変数の付け替えで保たれる。 -/
+  theorem Val.TermForm.rename (ξ : Nat → Nat) : (v : Val) → v.TermForm → (v.rename ξ).TermForm
+    | .var _, _ => by simp [Val.rename, Val.TermForm]
+    | .const c, h => by simpa [Val.rename, Val.TermForm] using h
+    | .con c ts vs, h => by
+      simp only [Val.rename, Val.TermForm] at h ⊢
+      exact Val.TermFormList.rename ξ vs h
+    | .list vs, h => by
+      simp only [Val.rename, Val.TermForm] at h ⊢
+      exact Val.TermFormList.rename ξ vs h
+    | .fnRef .., h | .prim .., h | .lam .., h | .dependentLam .., h | .closure .., h | .op .., h | .raise .., h
+    | .loc _, h | .mapV .., h | .setV _, h | .bytesV _, h | .dict .., h | .super .., h | .externalRef .., h
+    | .externalHandle .., h | .pathBases _, h | .scopePattern _, h | .checkedAt .., h | .atError _, h
+    | .checked _, h | .checkedRequest .., h => by simp [Val.TermForm] at h
+  theorem Val.TermFormList.rename (ξ : Nat → Nat) : (vs : List Val) → Val.TermFormList vs →
+      Val.TermFormList (Val.renameList ξ vs)
+    | [], _ => by simp [Val.renameList, Val.TermFormList]
+    | v :: vs, h => by
+      simp only [Val.renameList, Val.TermFormList] at h ⊢
+      exact ⟨Val.TermForm.rename ξ v h.1, Val.TermFormList.rename ξ vs h.2⟩
+end
+
+end Benitoite.Release.Refinement
+
 namespace Benitoite.Release.Refinement.Surface
 
 /-- 書いた順の引数の写しの値の列から、評価する引数（値でない引数）の位置の値の解釈だけを並べた列。 -/
@@ -1116,17 +1165,333 @@ theorem argValues_varOrConst (k : Nat) : (args : Exprs) →
       · exact .inl ⟨_, rfl⟩
       · exact ih v hv
 
-/-- 直接の呼出しの値の実引数の意味: 値の引数が全て局所の変数か定数で、評価する引数の観測の列が案内の型の列の意味を満たせば、
+mutual
+  /-- 欄の位置の値は、値の項を持つ値の形である。 -/
+  theorem Expr.fieldValueOf_termForm : (e : Expr) → {v : Val} → e.fieldValueOf? = some v → v.TermForm
+    | e, v, hv => by
+      cases e with
+      | paren e =>
+        simp only [Expr.fieldValueOf?] at hv
+        exact Expr.fieldValueOf_termForm e hv
+      | conCall c ts args =>
+        simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+        obtain ⟨vs, hvs, rfl⟩ := hv
+        exact Exprs.fieldValues_termForm args hvs
+      | record c ts positions args =>
+        simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+        obtain ⟨vs, hvs, rfl⟩ := hv
+        simp only [Val.TermForm]
+        rw [Val.termFormList_iff]
+        intro w hw
+        rcases mem_recordFields_values hw with hw | rfl
+        · exact (Val.termFormList_iff vs).mp (Exprs.fieldValues_termForm args hvs) w hw
+        · simp [Val.TermForm, Val.toTerm?]
+      | list a es =>
+        simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
+        obtain ⟨vs, hvs, rfl⟩ := hv
+        exact Exprs.elementValues_termForm es hvs
+      | literal l =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        cases l <;> simp [Val.TermForm, Val.toTerm?, Literal.toConst]
+      | nullCon c ts =>
+        simp only [Expr.fieldValueOf?, Option.some.injEq] at hv
+        subst hv
+        simp [Val.TermForm, Val.TermFormList]
+      | _ =>
+        simp only [Expr.fieldValueOf?] at hv <;> (try cases hv) <;> simp [Val.TermForm, Val.toTerm?]
+  termination_by e => sizeOf e
+
+  theorem Exprs.fieldValues_termForm : (es : Exprs) → {vs : List Val} → es.fieldValues? = some vs →
+      Val.TermFormList vs
+    | .nil, vs, hv => by
+      cases hv
+      simp [Val.TermFormList]
+    | .cons e es, vs, hv => by
+      cases he : e.fieldValueOf? with
+      | none => simp [Exprs.fieldValues?, he] at hv
+      | some v =>
+        cases hr : es.fieldValues? with
+        | none => simp [Exprs.fieldValues?, he, hr] at hv
+        | some rest =>
+          simp [Exprs.fieldValues?, he, hr] at hv
+          subst hv
+          exact ⟨Expr.fieldValueOf_termForm e he, Exprs.fieldValues_termForm es hr⟩
+  termination_by es => sizeOf es
+
+  theorem Exprs.elementValues_termForm : (es : Exprs) → {vs : List Val} → es.elementValues? = some vs →
+      Val.TermForm (.list vs)
+    | .nil, vs, hv => by
+      cases hv
+      simp [Val.TermForm, Val.TermFormList]
+    | .cons e es, vs, hv => by
+      cases he : e.valueOf? with
+      | none => simp [Exprs.elementValues?, he] at hv
+      | some v =>
+        cases hr : es.elementValues? with
+        | none => simp [Exprs.elementValues?, he, hr] at hv
+        | some rest =>
+          simp [Exprs.elementValues?, he, hr] at hv
+          subst hv
+          have h2 := Exprs.elementValues_termForm es hr
+          simp only [Val.TermForm, Val.TermFormList] at h2 ⊢
+          exact ⟨Expr.fieldValueOf_termForm e (Expr.fieldValueOf_of_valueOf he), h2⟩
+  termination_by es => sizeOf es
+end
+
+/-- 呼出しの引数の位置の値は、値の項を持つ値の形である。 -/
+theorem Expr.argValueOf_termForm {e : Expr} {v : Val} (hv : e.argValueOf? = some v) : v.TermForm := by
+  cases e
+  case paren e =>
+    simp only [Expr.argValueOf?] at hv
+    exact Expr.argValueOf_termForm hv
+  case list a es =>
+    simp only [Expr.argValueOf?, Option.map_eq_some_iff] at hv
+    obtain ⟨vs, hvs, rfl⟩ := hv
+    exact Exprs.elementValues_termForm es hvs
+  case conCall => simp [Expr.argValueOf?] at hv
+  case record => simp [Expr.argValueOf?] at hv
+  all_goals exact Expr.fieldValueOf_termForm _ (Expr.fieldValueOf_of_valueOf (by simpa only [Expr.argValueOf?] using hv))
+
+/-- 引数の計画の値の列（`argValues`）の値は、値の項を持つ値の形である。 -/
+theorem argValues_termForm (k : Nat) : (args : Exprs) → ∀ v ∈ argValues k args.argPlan, v.TermForm
+  | .nil, v, hv => by simp [Exprs.argPlan, argValues] at hv
+  | .cons e rest, v, hv => by
+    have ih := argValues_termForm k rest
+    cases he : e.argValueOf? with
+    | some w =>
+      simp only [Exprs.argPlan, he, argValues, List.mem_cons] at hv
+      rcases hv with rfl | hv
+      · exact Val.TermForm.rename _ w (Expr.argValueOf_termForm he)
+      · exact ih v hv
+    | none =>
+      simp only [Exprs.argPlan, he, argValues, List.mem_cons] at hv
+      rcases hv with rfl | hv
+      · simp [Val.TermForm]
+      · exact ih v hv
+
+section
+variable {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
+    {C : TypeCtx} {Γ0 Γ : Ctx} {k : Nat} {Φ : List Pred} {limit : Nat} {η0 η : ObservationEnvModel}
+
+mutual
+  /-- 値の項を持つ値の形（`Val.TermForm`）の値の検査の意味: 値に現れる型が有限支持を持ち、値の検査（引数の束縛の下、辞書は
+  元の文脈で読む）が通れば、値の項の解釈は検査の型の意味を満たす。構成子の値は欄の検査から data の型の意味を、リストの値は
+  要素の検査と包摂の証明書から要素の型の意味を得る。 -/
+  theorem CheckArguments.arg_termForm_math
+      (hr : q.reading = .math) (hDt : DataTransport cons ι D.core) (hcons : cons = D.core.cons)
+      (hfs : ∀ c cd, D.cons c = some cd → Ty.SupportList (· ∈ q.atoms) cd.args)
+      (hctx0 : CheckFormation.CtxSupport q.atoms Γ0)
+      (hctx : CheckFormation.CtxSupport q.atoms Γ) (hη0 : ObservationEnvModel.MathCtxSubst cons ι ts η0 Γ0)
+      (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hsh : ∀ i, η (shiftIndex k 0 i) = η0 i)
+      (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+      (g : CheckArguments.ArgGuide) → (path : List Nat) → (v : Val) → (b : Ty) →
+      v.TermForm → CheckArguments.ValueSupport q.atoms v → b.Support (· ∈ q.atoms) → g.Support q.atoms →
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit path v b g = true →
+      MathMeaning cons ι η (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι η))
+    | .var, path, v, b, hv, _, hb, hg, h => by
+      cases v with
+      | var j =>
+        exact CheckArguments.arg_valueK_math hr hctx0 hctx hη0 hη hsh hΦ .var path _ b (.inl ⟨j, rfl⟩) hb hg h _ rfl
+      | _ => simp [CheckArguments.arg] at h
+    | .const, path, v, b, hv, _, hb, hg, h => by
+      cases v with
+      | const c =>
+        obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (show ((Val.const c).toTerm?).isSome = true from hv)
+        rw [hu, Option.bind_some]
+        exact CheckArguments.arg_valueK_math hr hctx0 hctx hη0 hη hsh hΦ .const path _ b (.inr ⟨c, rfl⟩) hb hg h u hu
+      | _ => simp [CheckArguments.arg] at h
+    | .dictionary d b0 g0, path, v, b, hv, _, hb, hg, h => by
+      have hvc : (∃ j, v = .var j) ∨ (∃ c, v = .const c) := by
+        cases v with
+        | var j => exact .inl ⟨j, rfl⟩
+        | const c => exact .inr ⟨c, rfl⟩
+        | con c us vs =>
+          simp only [CheckArguments.arg, Bool.and_eq_true] at h
+          have h0 : CheckArguments.valueEq q.atoms (.con c us vs) (d.toVal.rename (· + k)) = false := by
+            cases d <;> rfl
+          rw [h0] at h
+          exact absurd h.1 (by simp)
+        | list vs =>
+          simp only [CheckArguments.arg, Bool.and_eq_true] at h
+          have h0 : CheckArguments.valueEq q.atoms (.list vs) (d.toVal.rename (· + k)) = false := by
+            cases d <;> rfl
+          rw [h0] at h
+          exact absurd h.1 (by simp)
+        | _ => simp [Val.TermForm] at hv
+      have hsome : (v.toTerm?).isSome = true := by
+        rcases hvc with ⟨j, rfl⟩ | ⟨c, rfl⟩
+        · rfl
+        · exact hv
+      obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hsome
+      rw [hu, Option.bind_some]
+      exact CheckArguments.arg_valueK_math hr hctx0 hctx hη0 hη hsh hΦ _ path v b hvc hb hg h u hu
+    | .refine base pred s proof g, path, v, b, hv, hvs, hb, hg, h => by
+      cases htv : v.toTerm? with
+      | none => simp [CheckArguments.arg, htv] at h
+      | some u =>
+        simp only [CheckArguments.arg, htv, Bool.and_eq_true] at h
+        obtain ⟨heq, hin, -, -, -, hpf, -⟩ := h
+        have hbase : (Ty.refined base pred).Support (· ∈ q.atoms) := hg.1
+        have heq := (CheckCompare.rawTyEq_spec hbase hb).mp heq
+        subst heq
+        have ih := CheckArguments.arg_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ g (path ++ [0]) v base
+          hv hvs hg.1 hg.2 hin
+        rw [htv, Option.bind_some] at ih
+        simp only [Option.bind_some]
+        rw [hr] at hpf
+        have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
+        rw [Pred.interpret_open] at hgoal
+        exact MathMeaning.subst_refined_iff.mpr ⟨ih, (Pred.interpret_conjuncts _ _).mp hgoal⟩
+    | .con, path, v, b, hv, hvs, hb, hg, h => by
+      cases v with
+      | con c us vs =>
+        cases vs with
+        | cons => simp [CheckArguments.arg] at h
+        | nil =>
+          simp only [CheckArguments.arg] at h
+          split at h
+          · rename_i cd hcd
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+            obtain ⟨heq, ⟨hn, hargs⟩, -⟩ := h
+            have hus : Ty.SupportList (· ∈ q.atoms) us := hvs.1
+            have hdat := (CheckCompare.rawTyEq_spec (a := .data cd.data us) (by simpa [Ty.Support] using hus) hb).mp heq
+            subst hdat
+            rw [Ty.subst_data_map]
+            simp only [Val.toTerm?, Val.toTermSlots, Option.bind_some]
+            exact MathMeaning.dataValue_interpret ι η (by rw [hcons]; exact hcd) rfl (by simp; omega)
+              (by simp [hargs]) (by simp [hargs, interpretSlots]; exact .nil)
+          · cases h
+      | _ => simp [CheckArguments.arg] at h
+    | .conFields record gs, path, v, b, hv, hvs, hb, hg, h => by
+      cases v with
+      | con c us vs =>
+        cases vs with
+        | nil => simp [CheckArguments.arg] at h
+        | cons w ws =>
+          simp only [CheckArguments.arg] at h
+          split at h
+          · rename_i cd hcd
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+            obtain ⟨heq, hn, -, hwf, -, hfl, -⟩ := h
+            have hus : Ty.SupportList (· ∈ q.atoms) us := hvs.1
+            have hdat := (CheckCompare.rawTyEq_spec (a := .data cd.data us) (by simpa [Ty.Support] using hus) hb).mp heq
+            subst hdat
+            have hfsup := hfs c cd hcd
+            have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := fun f hf =>
+              CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) (List.all_eq_true.mp hwf f hf)
+            have hsubS : ∀ f ∈ cd.args.map (CheckFormation.substTy q us []), f.Support (· ∈ q.atoms) := by
+              intro f hf
+              obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
+              exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hus (by simp)
+            have hm := CheckArguments.fields_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ gs (path ++ [1])
+              (w :: ws) _ hv hvs.2 hsubS hg hfl
+            have hmap : (cd.args.map (CheckFormation.substTy q us [])).map (·.subst ts []) =
+                cd.args.map (·.subst (us.map (·.subst ts [])) []) := by
+              rw [List.map_map]
+              apply List.map_congr_left
+              intro f hf
+              have hfS := Ty.SupportList.iff.mp hfsup f hf
+              simp only [Function.comp]
+              rw [CheckFormation.substTy_eq hfS hus (by simp)]
+              exact Ty.subst_subst_typeArgs_of_support (hw f hf) (by omega) hfS ts
+            rw [hmap] at hm
+            rw [Ty.subst_data_map]
+            simp only [Val.toTerm?, Option.bind_some]
+            refine MathMeaning.dataValue_interpret ι η (by rw [hcons]; exact hcd) rfl (by simp; omega) hw ?_
+            rw [interpretSlots_eq_map_bind, Val.toTermSlots_eq_map, List.map_map]
+            exact hm
+          · cases h
+      | _ => simp [CheckArguments.arg] at h
+    | .list gs, path, v, b, hv, hvs, hb, hg, h => by
+      cases v with
+      | list vs =>
+        cases b with
+        | list a =>
+          simp only [CheckArguments.arg, Bool.and_eq_true] at h
+          have ha : a.Support (· ∈ q.atoms) := by simpa [Ty.Support] using hb
+          have hm := CheckArguments.elems_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ gs (path ++ [0]) vs a
+            hv hvs ha hg h.2
+          rw [Ty.subst_list]
+          simp only [Val.toTerm?, Option.bind_some]
+          refine MathMeaning.listValue_interpret ι η fun x hx => hm x ?_
+          rwa [interpretSlots_eq_map_bind, Val.toTermSlots_eq_map, List.map_map] at hx
+        | _ => simp [CheckArguments.arg] at h
+      | _ => simp [CheckArguments.arg] at h
+
+  theorem CheckArguments.elems_termForm_math
+      (hr : q.reading = .math) (hDt : DataTransport cons ι D.core) (hcons : cons = D.core.cons)
+      (hfs : ∀ c cd, D.cons c = some cd → Ty.SupportList (· ∈ q.atoms) cd.args)
+      (hctx0 : CheckFormation.CtxSupport q.atoms Γ0)
+      (hctx : CheckFormation.CtxSupport q.atoms Γ) (hη0 : ObservationEnvModel.MathCtxSubst cons ι ts η0 Γ0)
+      (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hsh : ∀ i, η (shiftIndex k 0 i) = η0 i)
+      (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+      (gs : List CheckArguments.ElemGuide) → (path : List Nat) → (vs : List Val) → (a : Ty) →
+      Val.TermFormList vs → CheckArguments.ValuesSupport q.atoms vs → a.Support (· ∈ q.atoms) →
+      CheckArguments.ElemGuidesSupport q.atoms gs →
+      CheckArguments.elems q D B sat C Γ0 k Γ Φ limit path vs a gs = true →
+      ∀ x ∈ vs.map (fun v => (v.toTerm?).bind (Term.interpret ι η)), MathMeaning cons ι η (a.subst ts []) x
+    | [], _, [], _, _, _, _, _, _ => by simp
+    | .mk b g c :: gs, path, v :: vs, a, hv, hvs, ha, hg, h => by
+      simp only [CheckArguments.elems, Bool.and_eq_true] at h
+      obtain ⟨harg, hle, hrest⟩ := h
+      obtain ⟨⟨hb, hg1, hc⟩, hgs⟩ := hg
+      have hm := CheckArguments.arg_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ g (path ++ [0]) v b
+        hv.1 hvs.1 hb hg1 harg
+      rw [hr] at hle
+      have hm' := LeCertificate.checkAs_math_transfer_subst hDt hb ha hc hle hη hΦ _ hm
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hm'
+      · exact CheckArguments.elems_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ gs (path ++ [1]) vs a
+          hv.2 hvs.2 ha hgs hrest x hx
+    | [], _, _ :: _, _, _, _, _, _, h => by simp [CheckArguments.elems] at h
+    | _ :: _, _, [], _, _, _, _, _, h => by simp [CheckArguments.elems] at h
+
+  theorem CheckArguments.fields_termForm_math
+      (hr : q.reading = .math) (hDt : DataTransport cons ι D.core) (hcons : cons = D.core.cons)
+      (hfs : ∀ c cd, D.cons c = some cd → Ty.SupportList (· ∈ q.atoms) cd.args)
+      (hctx0 : CheckFormation.CtxSupport q.atoms Γ0)
+      (hctx : CheckFormation.CtxSupport q.atoms Γ) (hη0 : ObservationEnvModel.MathCtxSubst cons ι ts η0 Γ0)
+      (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hsh : ∀ i, η (shiftIndex k 0 i) = η0 i)
+      (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+      (gs : List CheckArguments.ElemGuide) → (path : List Nat) → (vs : List Val) → (as : List Ty) →
+      Val.TermFormList vs → CheckArguments.ValuesSupport q.atoms vs → (∀ a ∈ as, a.Support (· ∈ q.atoms)) →
+      CheckArguments.ElemGuidesSupport q.atoms gs →
+      CheckArguments.fields q D B sat C Γ0 k Γ Φ limit path vs as gs = true →
+      MathMeanings cons ι η (as.map (·.subst ts [])) (vs.map fun v => (v.toTerm?).bind (Term.interpret ι η))
+    | [], _, [], [], _, _, _, _, _ => .nil
+    | .mk b g c :: gs, path, v :: vs, a :: as, hv, hvs, has, hg, h => by
+      simp only [CheckArguments.fields, Bool.and_eq_true] at h
+      obtain ⟨-, harg, hle, hrest⟩ := h
+      obtain ⟨⟨hb, hg1, hc⟩, hgs⟩ := hg
+      have hm := CheckArguments.arg_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ g (path ++ [0]) v b
+        hv.1 hvs.1 hb hg1 harg
+      rw [hr] at hle
+      have hm' := LeCertificate.checkAs_math_transfer_subst hDt hb (has a (by simp)) hc hle hη hΦ _ hm
+      simp only [List.map_cons]
+      exact .cons hm' (CheckArguments.fields_termForm_math hr hDt hcons hfs hctx0 hctx hη0 hη hsh hΦ gs (path ++ [1])
+        vs as hv.2 hvs.2 (fun a' ha' => has a' (by simp [ha'])) hgs hrest)
+    | _, _, [], _ :: _, _, _, _, _, h => by simp [CheckArguments.fields] at h
+    | _, _, _ :: _, [], _, _, _, _, h => by simp [CheckArguments.fields] at h
+    | [], _, _ :: _, _ :: _, _, _, _, _, h => by simp [CheckArguments.fields] at h
+    | _ :: _, _, [], [], _, _, _, _, h => by simp [CheckArguments.fields] at h
+end
+
+end
+
+/-- 直接の呼出しの値の実引数の意味: 引数の型が有限支持を持ち、評価する引数の観測の列が案内の型の列の意味を満たせば、
 宣言の順に並べた引数の値の各値の検査（仮引数を足した文脈、深さは評価する引数の数）から、値の項の解釈は検査の型の意味を
 満たす。 -/
 theorem Check.callDirect_valueArgs_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {ηΓ : ObservationEnvModel} {tys : List Ty}
     {os : List (Option Observation)} {positions : List Nat} {args : Exprs}
-    (hr : q.reading = .math) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcq : cons = q.D.core.cons)
+    (hsound : q.formation.Sound q.D.core) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (htys : ∀ a ∈ tys, a.Support (· ∈ q.formation.atoms))
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c)) :
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os) (hes : Check.ExprsSupport q args) :
     ∀ v ∈ recordFields positions.length positions (argValues tys.length args.argPlan) (.const .unit),
       ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
       CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys) (liftMany tys.length Φ)
@@ -1134,18 +1499,18 @@ theorem Check.callDirect_valueArgs_math {cons : ConName → Option ConDecl} {ι 
       MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
   intro v hv path b g hb hg h
   have hl : os.length = tys.length := by simpa using hos.length_eq
-  have hvc' : (∃ j, v = .var j) ∨ (∃ c, v = .const c) := by
+  have hvT : v.TermForm := by
     rcases mem_recordFields_values hv with hv | rfl
-    · exact argValues_varOrConst _ args hvc v hv
-    · exact .inr ⟨_, rfl⟩
+    · exact argValues_termForm _ args v hv
+    · simp [Val.TermForm, Val.toTerm?]
+  have hvS : CheckArguments.ValueSupport q.formation.atoms v :=
+    Check.value_support_member (Check.recordFields_support (fallback := .const .unit)
+      (Check.source_argValues_support hes _) (by simp [CheckArguments.ValueSupport])) hv
   have hΦ' : ∀ x ∈ liftMany tys.length Φ, x.interpret ι (ηΓ.bindArgs os) = true := by
     rw [← hl]; exact liftMany_interpret_bindArgs hΦ os
-  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp
-    (recordFields_argValues_toTerm_isSome tys.length positions.length positions args v hv)
-  rw [hu, Option.bind_some]
-  exact CheckArguments.arg_valueK_math hr hctx (hctx.bindParams htys) hη
-    (ObservationEnvModel.MathCtxSubst.bindParams hη hos)
-    (ObservationEnvModel.bindArgs_shift ηΓ os) hΦ' g path v b hvc' hb hg h u hu
+  exact CheckArguments.arg_termForm_math hr hD hcq (fun c cd hcd => hsound.fields c cd hcd) hctx
+    (hctx.bindParams htys) hη (ObservationEnvModel.MathCtxSubst.bindParams hη hos)
+    (ObservationEnvModel.bindArgs_shift ηΓ os) hΦ' g path v b hvT hvS hb hg h
 
 
 /-- `Check.reflectCallDirect_callsAll` の、依存列の検査の値の列を一般にした形。 -/
@@ -1456,7 +1821,8 @@ theorem Check.reflectCallDirect_cases_meaning_vals {cons : ConName → Option Co
 
 /-- 直接の呼出しの規則（`E_CallDirect`）で `@reflect` の関数を呼ぶ式の写しの場合の列の意味: 引数の写しの場合の列が、値の
 引数は値の項の解釈、評価する引数は案内の型の意味、という条件の列（`argMeaningsExact`）の意味を満たせば、呼出しの写しの
-場合の列は、呼ぶ側の検査の型の意味を満たす。値の引数は局所の変数か定数に限る（`hvc`）。呼出しの条件 `Q` は、呼ばれる側の
+場合の列は、呼ぶ側の検査の型の意味を満たす。値の引数は値の項を持つ値の形で（`Val.TermForm`。`Expr.argValueOf_termForm`）、
+その型は有限支持を持つ（`hes`）。呼出しの条件 `Q` は、呼ばれる側の
 前提（`LogicDefs.CallArgsPre`）から導けるものとする（`hQ`）。呼ばれる側の結果の篩の行は、写しの場合の列が呼出しの条件
 `Qr` を満たし（`hcov`）、`Qr` を満たす呼出しの、sort の合う型引数の列と引数の解釈の列で成り立つ（`hres`）として受ける。 -/
 theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
@@ -1484,7 +1850,8 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (htys : ∀ a ∈ tys, a.Support (· ∈ q.formation.atoms))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel}
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
     {Q : CallCond} {children : List (List ReflectSlotCase)}
     (hcs : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) children
       (argMeaningsExact cons ι ηΓ ts args tys))
@@ -1517,8 +1884,8 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
     hps hη hΦ hcs (fun xsR hm => ?_) (recordFields_argValues_toTerm_isSome _ _ _ args) hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw hcov hres hdecl
   obtain ⟨hX, hos⟩ := argMeaningsExact_agree args tys _ ga xsR hty hm
   have hol : (argObs ι η args xsR).length = tys.length := by simpa using hos.length_eq
-  refine ⟨argObs ι η args xsR, hos, Check.callDirect_valueArgs_math (C := C) (positions := positions) hr hctx htys
-    hη hΦ hos hvc, fun ordered hord => ⟨by simp [recordFields], ?_⟩⟩
+  refine ⟨argObs ι η args xsR, hos, Check.callDirect_valueArgs_math (C := C) (positions := positions) hr hD hcq hsound
+    hctx htys hη hΦ hos hes, fun ordered hord => ⟨by simp [recordFields], ?_⟩⟩
   have heq := recordFields_argValues_interpret hX hord
   rwa [hol] at heq
 
@@ -1600,7 +1967,8 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ) (hQL : E.LocalsCallsAll ι η Q path)
     (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
     (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
     (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
       Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
@@ -1688,7 +2056,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
           obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
           exact Check.reflectCallDirect_cases_meaning hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hnl
-            hw hn hrw hps hctx htys hη hΦ hvc hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR hptR hτW'
+            hw hn hrw hps hctx htys hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR hptR hτW'
             hf hrr hQc hretw hcovo hres hdecl
         · rename_i hsig'
           rw [hsig] at hsig'
@@ -1735,7 +2103,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
           obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
           exact Check.reflectCallDirect_cases_meaning hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hnl
-            hw hn hrw hps hctx (by simp) hη hΦ hvc hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR
+            hw hn hrw hps hctx (by simp) hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR
             hptR hτW' hf hrr hQc hretw hcovo hres hdecl
         · rename_i hsig'
           rw [hsig] at hsig'
@@ -1797,7 +2165,8 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ) (hQL : E.LocalsCallsAll ι η Q path)
     (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
     (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
     (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
       Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
@@ -1845,7 +2214,7 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
     rw [hdret]
     exact Ty.readPredsAt_eraseRanges_true hf
   exact Expr.MathMeaningAtIn.callReflect hr hD hcons hread hpar hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ
-    hL hQL hp hvc hlv ih hsig hsp.symm hsr.symm hwf hd hap hdp hdret hdr htp hnaP hnaR hptR hC hτW hf hrr hQc hretw hcov
+    hL hQL hp hcq hsound hes hlv ih hsig hsp.symm hsr.symm hwf hd hap hdp hdret hdr htp hnaP hnaR hptR hC hτW hf hrr hQc hretw hcov
     hres hdecl
 
 end Benitoite.Release.Refinement.Surface

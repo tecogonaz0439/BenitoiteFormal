@@ -362,7 +362,8 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ)
     (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
     (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
     (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
     (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
       Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
@@ -393,7 +394,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
   have hLc : E.LocalsCallsAll ι η ((prog.reflectDefsWith formation guideOf U Rd choice).CallCovered dB ι η) path :=
     fun hpp x hx t ht => Term.CallsAll.mono₂ (fun _ _ _ h _ => h.2) t (hQL hpp x hx t ht) (hQL hpp x hx t ht)
   refine Expr.MathMeaningAtIn.callReflect_ofAgree hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn
-    hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf hd hap hdp hdret hdr htp hnaP hC hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
+    hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf hd hap hdp hdret hdr htp hnaP hC hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
     hretw (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_ hdecl
   subst hι hη0
   exact LogicDefs.resultHoldsAt_of_callCovered hdec hev hdB hlB hwB hoB hargsB hrefsB IH hd
@@ -491,7 +492,8 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ)
     (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
     (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
     (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
     (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
       Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
@@ -511,7 +513,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
   rw [hfd] at hfd'
   cases hfd'
   exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
-    hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf
+    hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf
     hd hap hpp hrr harg htp (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
     (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd) (fun hτN _ _ => by
       rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
