@@ -270,6 +270,115 @@ theorem patTy_sound {q P p a δ} (hq : q.Sound P) (ha : a.Support (· ∈ q.atom
 theorem patTy_support {q P p a δ} (hq : q.Sound P) (ha : a.Support (· ∈ q.atoms))
     (h : patTy q P p a = some δ) : Ty.SupportList (· ∈ q.atoms) δ := (patTy_checked hq ha h).2
 
+/-! ### 照合する型を値の名前空間でずらす -/
+
+private theorem supportList_map_shiftV {s : List Atom} {as : List Ty} (k c : Nat)
+    (h : Ty.SupportList (· ∈ s) as) : Ty.SupportList (· ∈ s) (as.map (Ty.shiftV k c)) := by
+  apply Ty.SupportList.iff.mpr
+  intro t ht
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
+  exact (Ty.support_shiftV_iff _ _ _ _).mpr (Ty.SupportList.iff.mp h u hu)
+
+private theorem restTys_shiftV (rest : Option ListRest) (t : Ty) (k c : Nat) :
+    restTys rest (t.shiftV k c) = (restTys rest t).map (Ty.shiftV k c) := by
+  cases rest with
+  | none => rfl
+  | some r => cases r <;> rfl
+
+mutual
+  /-- 照合する型を値の名前空間でずらせば、正規化の前の束縛型の列も同じだけずれる（欄の型は値変数を持たない）。 -/
+  private theorem patRaw_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+      {p : Pat} {a : Ty} (ha : a.Support (· ∈ q.atoms)) :
+      patRaw q P p (a.shiftV k c) = (patRaw q P p a).map (List.map (Ty.shiftV k c)) := by
+    have hcore : a.core.Support (· ∈ q.atoms) := (Ty.support_core_iff _ _).mpr ha
+    cases p with
+    | wild => rfl
+    | var => rfl
+    | const cn =>
+        simp only [patRaw, Ty.core_shiftV]
+        cases a.core <;> simp only [Ty.shiftV, Option.map_none]
+        split <;> simp
+    | range lo hi =>
+        simp only [patRaw, Ty.core_shiftV]
+        cases a.core <;> simp only [Ty.shiftV, Option.map_none]
+        split <;> simp
+    | list before rest after =>
+        simp only [patRaw, Ty.core_shiftV]
+        cases he : a.core <;> simp only [Ty.shiftV, Option.map_none]
+        rename_i t
+        have ht : t.Support (· ∈ q.atoms) := by simpa only [he, Ty.Support] using hcore
+        split
+        · rw [← List.map_replicate, ← List.map_replicate,
+            patsRaw_shiftV hq k c (supported_replicate ht _), patsRaw_shiftV hq k c (supported_replicate ht _)]
+          cases patsRaw q P before (List.replicate before.length t) <;>
+            cases patsRaw q P after (List.replicate after.length t) <;>
+            simp only [Option.map_none, Option.map_some, bind, Option.bind_some, Option.bind_none, pure,
+              List.map_append, restTys_shiftV]
+        · rfl
+    | con cn ps =>
+        simp only [patRaw, Ty.core_shiftV]
+        cases he : a.core <;> simp only [Ty.shiftV, Option.map_none]
+        rename_i d ts
+        have hts : Ty.SupportList (· ∈ q.atoms) ts := by simpa only [he, Ty.Support] using hcore
+        rw [shiftVTys_eq_map]
+        cases hc : P.cons cn with
+        | none => rfl
+        | some cd =>
+          simp only [bind, Option.bind_some, List.length_map]
+          split
+          · split
+            · next hw =>
+              have hf := hq.fields cn cd hc
+              have hwf : ∀ t ∈ cd.args, t.WF 0 cd.ntys 0 :=
+                Ty.wfList_iff.mp (CheckFormation.wfTys_sound hf hw)
+              have hmap : cd.args.map (CheckFormation.substTy q (ts.map (Ty.shiftV k c)) []) =
+                  (cd.args.map (CheckFormation.substTy q ts [])).map (Ty.shiftV k c) := by
+                rw [List.map_map]
+                apply List.map_congr_left
+                intro f hm
+                have hfs := Ty.SupportList.iff.mp hf f hm
+                simp only [Function.comp]
+                rw [CheckFormation.substTy_eq hfs (supportList_map_shiftV k c hts) (by simp),
+                  CheckFormation.substTy_eq hfs hts (by simp), Ty.subst_shiftV_closed (hwf f hm)]
+              rw [hmap, patsRaw_shiftV hq k c (supported_subst hf hts)]
+            · rfl
+          · rfl
+  termination_by sizeOf p
+  decreasing_by all_goals (subst_vars; simp_wf <;> omega)
+
+  private theorem patsRaw_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+      {ps : List Pat} {as : List Ty} (ha : Ty.SupportList (· ∈ q.atoms) as) :
+      patsRaw q P ps (as.map (Ty.shiftV k c)) = (patsRaw q P ps as).map (List.map (Ty.shiftV k c)) := by
+    cases ps with
+    | nil => cases as <;> rfl
+    | cons p ps =>
+      cases as with
+      | nil => rfl
+      | cons a as =>
+        simp only [List.map_cons, patsRaw]
+        rw [patRaw_shiftV hq k c ha.1, patsRaw_shiftV hq k c ha.2]
+        cases patRaw q P p a <;> cases patsRaw q P ps as <;> simp [pure]
+  termination_by sizeOf ps
+  decreasing_by all_goals (subst_vars; simp_wf <;> omega)
+end
+
+/-- 照合する型を値の名前空間でずらせば、パターンの束縛型の列も同じだけずれる。 -/
+theorem patTy_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+    {p : Pat} {a : Ty} (ha : a.Support (· ∈ q.atoms)) :
+    patTy q P p (a.shiftV k c) = (patTy q P p a).map (List.map (Ty.shiftV k c)) := by
+  unfold patTy
+  rw [patRaw_shiftV hq k c ha]
+  cases hr : patRaw q P p a with
+  | none => rfl
+  | some ds =>
+    simp only [Option.map_some, List.map_map, Option.some.injEq]
+    apply List.map_congr_left
+    intro t ht
+    have hs := Ty.SupportList.iff.mp (patRaw_checked hq ha hr).2 t ht
+    simp only [Function.comp]
+    rw [Ty.normWith_eq_norm _ _ ((Ty.support_shiftV_iff _ _ _ _).mpr hs), Ty.normWith_eq_norm _ _ hs,
+      Ty.norm_shiftV]
+
 /-- ソースのパターンを規範の核のパターンへ写してから検査する。 -/
 def surfacePatTy (q : CheckFormation.Input) (D : Declarations) (p : Pattern) (a : Ty) : Option (List Ty) :=
   patTy q D.core p.toCore a
@@ -474,6 +583,75 @@ theorem altsTy_sound {q P alts a δ} (hq : q.Sound P) (ha : a.Support (· ∈ q.
 
 theorem altsTy_support {q P alts a δ} (hq : q.Sound P) (ha : a.Support (· ∈ q.atoms))
     (h : altsTy q P alts a = some δ) : Ty.SupportList (· ∈ q.atoms) δ := (altsTy_checked hq ha h).2
+
+/-- 有限化の原子の上の型の列の比べは、列の等しさである。 -/
+theorem tysEq_iff {s : List Atom} {as bs : List Ty} (ha : Ty.SupportList (· ∈ s) as)
+    (hb : Ty.SupportList (· ∈ s) bs) : CheckArguments.tysEq s as bs = true ↔ as = bs := by
+  refine ⟨CheckArguments.tysEq_sound ha hb, ?_⟩
+  rintro rfl
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [CheckArguments.tysEq, Bool.and_eq_true]
+    exact ⟨(rawTyEq_spec ha.1 ha.1).mpr rfl, ih ha.2 ha.2⟩
+
+private theorem checkAlt_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+    {a : Ty} {δ : List Ty} (ha : a.Support (· ∈ q.atoms)) (hd : Ty.SupportList (· ∈ q.atoms) δ) (alt : Alt) :
+    checkAlt q P (a.shiftV k c) (δ.map (Ty.shiftV k c)) alt = checkAlt q P a δ alt := by
+  unfold checkAlt
+  rw [patTy_shiftV hq k c ha]
+  cases hg : patTy q P alt.pat a with
+  | none => rfl
+  | some γ =>
+    simp only [Option.map_some, List.length_map, selectSlots_map]
+    cases hs : selectSlots γ alt.slots with
+    | none => rfl
+    | some ds =>
+      simp only [Option.map_some]
+      have hds := supported_select (patTy_support hq ha hg) hs
+      congr 1
+      rw [Bool.eq_iff_iff, tysEq_iff (supportList_map_shiftV k c hds) (supportList_map_shiftV k c hd),
+        tysEq_iff hds hd]
+      have hinj : ∀ xs ys : List Ty, xs.map (Ty.shiftV k c) = ys.map (Ty.shiftV k c) → xs = ys := by
+        intro xs
+        induction xs with
+        | nil => intro ys h; cases ys with | nil => rfl | cons _ _ => simp at h
+        | cons x xs ih =>
+          intro ys h
+          cases ys with
+          | nil => simp at h
+          | cons y ys =>
+            simp only [List.map_cons, List.cons.injEq] at h
+            rw [Ty.shiftV_injective k c h.1, ih ys h.2]
+      exact ⟨hinj _ _, fun h => h ▸ rfl⟩
+
+/-- 選択肢の列の照合（`checkAlts`）は、照合する型と束縛型の列を同じだけずらしても変わらない。 -/
+theorem checkAlts_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+    {alts : List Alt} {a : Ty} {δ : List Ty} (ha : a.Support (· ∈ q.atoms)) (hd : Ty.SupportList (· ∈ q.atoms) δ) :
+    checkAlts q P alts (a.shiftV k c) (δ.map (Ty.shiftV k c)) = checkAlts q P alts a δ := by
+  cases alts with
+  | nil => rfl
+  | cons first rest =>
+    have he : checkAlt q P (a.shiftV k c) (δ.map (Ty.shiftV k c)) = checkAlt q P a δ :=
+      funext (checkAlt_shiftV hq k c ha hd)
+    simp only [checkAlts, List.length_map, he]
+
+/-- 照合する型を値の名前空間でずらせば、腕の束縛型の列（`altsTy`）も同じだけずれる。 -/
+theorem altsTy_shiftV {q : CheckFormation.Input} {P : Refinement.Program} (hq : q.Sound P) (k c : Nat)
+    {alts : List Alt} {a : Ty} (ha : a.Support (· ∈ q.atoms)) :
+    altsTy q P alts (a.shiftV k c) = (altsTy q P alts a).map (List.map (Ty.shiftV k c)) := by
+  unfold altsTy
+  cases alts.head? with
+  | none => rfl
+  | some first =>
+    simp only [bind, Option.bind_some]
+    rw [patTy_shiftV hq k c ha]
+    cases hg : patTy q P first.pat a with
+    | none => rfl
+    | some δ =>
+      simp only [Option.map_some, Option.bind_some]
+      rw [checkAlts_shiftV hq k c ha (patTy_support hq ha hg)]
+      split <;> rfl
 
 /-- 初期領域を含めて、将来の構成子も考慮する有限の判定を使う。 -/
 def exhaustiveWithView (D : Declarations) (ctors : DataName → List ConName) (view : CoverageView)
