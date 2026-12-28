@@ -20,7 +20,7 @@ record の構成（`E_Record`・`E_RecordRefined`。`Point { y: 2, x: 1 }`）の
 - 値の条件: record は値を持つ（`Expr.valueOf?` が欄の値を宣言の順に並べた構成子の値）ので、構成子の呼出しと同じく、引数の
   欄の位置の値の条件から record の条件を得る（`Expr.FieldValueCases.record`）。値の局所の変数の条件は、宣言の順の列から
   書いた順の列に戻す（位置の列が並べ替えなので、書いた値は全て宣言の順の列に現れる）。
-- 腕: `Expr.MathMeaningAt.record`（`E_Record`・`E_RecordRefined` を `hr'` の場合分けで扱う）。 -/
+- 腕: `Expr.MathMeaningAtIn.record`（`E_Record`・`E_RecordRefined` を `hr'` の場合分けで扱う）。 -/
 namespace Benitoite.Release.Refinement.Surface
 
 /-- 位置の列の位置の欄は、値の数が位置の数と同じなら値を持つ。 -/
@@ -156,7 +156,7 @@ theorem interpretSlots_reflectArgsInOrder (ι : SymbolModel) (η : ObservationEn
   exact ValueListRel.map_eq (reflectArgsInOrder_valueListRel none h (ValueListRel.map_self _ xs))
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 変数の列の項の欄は、環境の変数の観測の列に読める。 -/
 theorem interpretSlots_toTermSlots_vars (ι : SymbolModel) (η : ObservationEnvModel) (js : List Nat) :
@@ -405,7 +405,7 @@ set_option maxHeartbeats 4000000 in
 /-- record の構成（`E_Record`・`E_RecordRefined`）: 引数の式の言明と欄の位置の値の条件から、record の式の言明を得る。写しは、
 書いた順の引数の写しの値を宣言の順に並べ（`reflectArgsInOrder`）、欄に並べた構成子の値の項である。篩の導入の層の値の
 条件は、引数の欄の位置の値の条件から得る（`Expr.FieldValueCases.record`）。 -/
-theorem Expr.MathMeaningAt.record {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.record {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {c : ConName} {us : List Ty} {positions : List Nat} {args : Exprs}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position}
@@ -416,12 +416,12 @@ theorem Expr.MathMeaningAt.record {cons : ConName → Option ConDecl} {Q : CallC
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hvals : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path Γ e)
-    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.record c us positions args) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.record c us positions args) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ
     (Expr.reflectReadsPeeled_record B c us positions args) (Expr.FieldValueCases.record hvals).hval ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -457,7 +457,7 @@ theorem Expr.MathMeaningAt.record {cons : ConName → Option ConDecl} {Q : CallC
       · exact Check.checkExprAt_recordRefined_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
-      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb

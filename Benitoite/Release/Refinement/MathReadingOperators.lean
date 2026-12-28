@@ -22,23 +22,23 @@ import Benitoite.Release.Refinement.Surface.ReflectOpRet
 - 規則の検査の成功（`Surface.Check.checkExprAt_neg_math`・`Surface.Check.checkExprAt_binary_math`）: 子は被演算子の型で検査
   され、被演算子の観測がその型の意味を満たせば、被演算子を置いた環境で結果の型の意味を満たす値は、部分型の証明書で
   検査の型の意味へ移る。
-- 加算と減算の腕（`Surface.Expr.MathMeaningAt.binary_addSub`）: 二つの子の言明から式の言明を得る。
+- 加算と減算の腕（`Surface.Expr.MathMeaningAtIn.binary_addSub`）: 二つの子の言明から式の言明を得る。
 - 整数の定数の式（`Surface.Check.checkExprAt_intConst_math`）: 符号の反転・乗算・商と余りの写しは、被演算子が整数の定数の式
   （`Surface.Expr.reflectIntegerConstant?`）のとき、その子を写さず定数の値を使う。そのような式の検査が通れば、定数の整数の観測は
   検査の型の意味を満たす。括弧・定数の式（`E_Const`。局所を全て隠した文脈で検査する）・符号の反転の中へ、式の大きさで
   再帰する。篩の層と部分型の層は `Surface.Check.checkExprAt_layers_math` で外す。固定幅の整数の文字の値の項も整数の項
   （`Val.toTerm?`）なので、観測は整数である。
-- 符号の反転と乗算の腕（`Surface.Expr.MathMeaningAt.neg`・`Surface.Expr.MathMeaningAt.binary_mul`）: 子の言明と、定数の側の
+- 符号の反転と乗算の腕（`Surface.Expr.MathMeaningAtIn.neg`・`Surface.Expr.MathMeaningAtIn.binary_mul`）: 子の言明と、定数の側の
   整数の定数の式の意味から、式の言明を得る。
 - 束ねた値の変数の実引数の検査（`Surface.CheckArguments.arg_var_math`）: 変数の観測は案内の型の意味を満たす。
 - 被演算子の観測の sort（`Surface.Check.checkExprAt_binary_operands`）: 二項演算の検査は、仮引数に当てた被演算子の変数を
   案内の型で検査し、その型から仮引数の型への部分型の証明書を照らす（`Surface.CheckArguments.valsTel_two_args`）。依存列の
   具体化と正規化と値のずらしは sort を持つ型の sort を保つので、署名の仮引数の型の sort が整数なら、被演算子の観測は整数である。
-- 比較の腕（`Surface.Expr.MathMeaningAt.binary_cmp`）: 二つの子の言明から式の言明を得る。写しは被演算子の型の sort で比較の
+- 比較の腕（`Surface.Expr.MathMeaningAtIn.binary_cmp`）: 二つの子の言明から式の言明を得る。写しは被演算子の型の sort で比較の
   述語を作り、署名の結果の型の篩は仮引数の型の sort で作る。篩を持つ署名では二つの sort が等しいことを、演算子の項目の照らし
   （`Surface.reflectOpOperandOk`）から得る（`Surface.ReflectOpOperandFits`）。述語の解釈は二つの項の解釈だけで決まる
   （`Surface.reflectCompare_interpret`）。
-- 商と余りの腕（`Surface.Expr.MathMeaningAt.binary_divMod`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を
+- 商と余りの腕（`Surface.Expr.MathMeaningAtIn.binary_divMod`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を
   得る。左の観測が整数であることは、上の被演算子の観測の sort から得る。
 -/
 namespace Benitoite.Release.Refinement.Surface
@@ -563,24 +563,24 @@ theorem Check.checkExprAt_binary_math {cons : ConName → Option ConDecl} {ι : 
     (fun t ht => hη.1 t ht) hm')
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 加算と減算（`E_Binary`）: 二つの子の言明から、式の言明を得る。写しの値は二つの被演算子の値の項の和（減算は右の符号を
 反転した和）であり、その解釈は、演算子の表が選んだ組込みの署名の結果の型の意味を満たす（`ReflectOpMathAgree`）。 -/
-theorem Expr.MathMeaningAt.binary_addSub {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.binary_addSub {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {op : BinOp} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hop : op = .add ∨ op = .sub) (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
     (hops : ReflectOpMathAgree q) (hes : Check.ExprSupport q (.binary op t l r)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ihr : Expr.MathMeaningAt cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : Expr.MathMeaningAtIn Obs cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have hcmp : reflectComparison? op = none := by rcases hop with rfl | rfl <;> rfl
@@ -620,8 +620,8 @@ theorem Expr.MathMeaningAt.binary_addSub {cons : ConName → Option ConDecl} {Q 
         have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
         rw [hlu] at h1
         exact ⟨h1.1, h1.2.1⟩
-      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
-      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor
+      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
+      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
       have hslot : reflectOpResultSlot (.binary op) t = some (.fixed .integer) := by
         rcases hop with rfl | rfl <;> simp [reflectOpResultSlot, hint]
       have hmean := hops (.binary op) t _ b ts' sg hslot hopr hsg
@@ -663,7 +663,7 @@ theorem Expr.MathMeaningAt.binary_addSub {cons : ConName → Option ConDecl} {Q 
 end
 
 section
-variable {ι : SymbolModel} {ts : List Ty}
+variable {ι : SymbolModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 整数の定数の式が値を持てば、値の項の解釈は定数の整数の観測である。 -/
 theorem Expr.reflectIntegerConstant?_value (η : ObservationEnvModel) (x : Expr) {k : Int}
@@ -888,18 +888,18 @@ theorem reflectCasesMeaning_single {η : ObservationEnvModel} {Q : CallCond} {M 
 
 /-- 符号の反転（`E_Neg`）: 子の言明から、式の言明を得る。被演算子が整数の定数の式なら、写しは定数の符号を反転した値で、
 その観測は整数の定数の式の検査の型の意味（`Check.checkExprAt_intConst_math`）から得る。 -/
-theorem Expr.MathMeaningAt.neg {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.neg {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {t : Ty} {x : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
     (hops : ReflectOpMathAgree q) (hes : Check.ExprSupport q (.neg t x)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihx : Expr.MathMeaningAt cons ι ts η Q B x q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.neg t x) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihx : Expr.MathMeaningAtIn Obs cons ι ts η Q B x q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.neg t x) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_neg B t x)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   obtain ⟨hh, gx, rfl⟩ := Check.checkExprAt_neg_peeled_inv hp hc
   have hs := guideSupport_one hg
   unfold Expr.reflectCases? at ho
@@ -929,7 +929,7 @@ theorem Expr.MathMeaningAt.neg {cons : ConName → Option ConDecl} {Q : CallCond
       (by simpa [Term.interpret, Observation.integerD] using hfin _ hm)
   · obtain ⟨ox, hox, ho⟩ := Option.bind_eq_some_iff.mp ho
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho
-    have hmx := ihx (Check.child path' 0) gx lt ε ox hlts hs.2 hcx hox
+    have hmx := ihx (Check.child path' 0) gx lt ε ox hlts hs.2 hcx hox (hObs.of_sub (fun _ hm => by simp [hm]))
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hmx .nil) ?_ ?_ hcs
     · intro xs v hx hb t' ht'
       rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
@@ -951,20 +951,20 @@ theorem Expr.MathMeaningAt.neg {cons : ConName → Option ConDecl} {Q : CallCond
 /-- 乗算（`E_Binary`）: 二つの子の言明から、式の言明を得る。写しは、整数の定数の被演算子の側を係数にした、他方の被演算子の
 値の項の倍（`Term.scale`）である。定数の側の観測は、整数の定数の式の検査の型の意味（`Check.checkExprAt_intConst_math`）から
 得る。 -/
-theorem Expr.MathMeaningAt.binary_mul {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.binary_mul {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
     (hops : ReflectOpMathAgree q) (hes : Check.ExprSupport q (.binary .mul t l r)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ihr : Expr.MathMeaningAt cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.binary .mul t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : Expr.MathMeaningAtIn Obs cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.binary .mul t l r) q rows Δ C Γ Φ R p E path ηΓ := by
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B .mul t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : (if !t.reflectInteger then none
@@ -1026,7 +1026,7 @@ theorem Expr.MathMeaningAt.binary_mul {cons : ConName → Option ConDecl} {Q : C
       obtain ⟨or, hor, ho'⟩ := Option.bind_eq_some_iff.mp ho'
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
       have hml := Check.checkExprAt_intConst_math l hr hD hops hη hΦ hk hes.2.1 hlus.1 hs.2.1 hcl
-      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor
+      have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
       refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (ut.subst ts [])]) (.cons hmr .nil)
         (hcalls k) ?_ hcs
       intro xs v hx hb
@@ -1047,7 +1047,7 @@ theorem Expr.MathMeaningAt.binary_mul {cons : ConName → Option ConDecl} {Q : C
       rw [hk, hk2] at ho'
       obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
-      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
+      have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
       have hmr := Check.checkExprAt_intConst_math r hr hD hops hη hΦ hk2 hes.2.2 hlus.2 hs.2.2 hcr
       refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hml .nil)
         (hcalls k) ?_ hcs
@@ -1299,12 +1299,12 @@ theorem Term.interpret_intMod {ι : SymbolModel} {η : ObservationEnvModel} {a c
     Observation.alignTo, SortSlot.viewSort, SortSlot.resolve, Observation.sort]
 
 section
-variable {ι : SymbolModel} {ts : List Ty}
+variable {ι : SymbolModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 商と余り（`E_Binary`）: 左の子の言明と、右の 0 でない整数の定数の式の意味から、式の言明を得る。写しは、左の
 値の項と定数への組込みの `intDiv`・`intMod` の適用である。左の観測が整数であることは、署名の仮引数の型の sort が整数である
 こと（`ReflectOpMathAgree`）と、被演算子の観測の sort（`Check.checkExprAt_binary_operands`）から得る。 -/
-theorem Expr.MathMeaningAt.binary_divMod {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.binary_divMod {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {op : BinOp} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
     (hop : op = .intDiv ∨ op = .mod) (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
@@ -1312,13 +1312,13 @@ theorem Expr.MathMeaningAt.binary_divMod {cons : ConName → Option ConDecl} {Q 
     (hes : Check.ExprSupport q (.binary op t l r))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : (if !t.reflectInteger then none
@@ -1378,7 +1378,7 @@ theorem Expr.MathMeaningAt.binary_divMod {cons : ConName → Option ConDecl} {Q 
     obtain ⟨ol, hol, ho'⟩ := Option.bind_eq_some_iff.mp ho'
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp ho'
     have hmr := Check.checkExprAt_intConst_math r hr hD hops hη hΦ hk hes.2.2 hlus.2 hs.2.2 hcr
-    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hml .nil) ?_ ?_ hcs
     · intro xs v hx hb t' ht'
       rcases xs with _ | ⟨⟨oa, sa⟩, _ | ⟨_, _⟩⟩ <;> (try simp at hb)
@@ -1439,26 +1439,26 @@ theorem ReflectOpRetMeaning.cmp {q : CheckFormation.Input} {op : BinOp} {t : Ty}
   cases op <;> first | (simp [reflectComparison?] at hcmp; done) | exact h rfl
 
 section
-variable {ι : SymbolModel} {ts : List Ty}
+variable {ι : SymbolModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 比較（`E_Binary`）: 二つの子の言明から、式の言明を得る。写しの値は、二つの被演算子の値の項に被演算子の型の sort で作った
 比較の述語の真偽である。署名の結果の型の篩の述語は仮引数の型の sort で作り、篩を持つ署名の仮引数の型の sort は被演算子の型の
 sort である（`ReflectOpMathAgree`）。被演算子の型は等号と順序を書けるスカラーの sort を持つので、写しの扱う比較である。 -/
-theorem Expr.MathMeaningAt.binary_cmp {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.binary_cmp {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {op : BinOp} {t : Ty} {l r : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {η : ObservationEnvModel}
     (hcmp : (reflectComparison? op).isSome = true) (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
     (hops : ReflectOpMathAgree q)
     (hes : Check.ExprSupport q (.binary op t l r)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ihr : Expr.MathMeaningAt cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ihr : Expr.MathMeaningAtIn Obs cons ι ts η Q B r q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.binary op t l r) q rows Δ C Γ Φ R p E path ηΓ := by
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_binary B op t l r)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   have ho' : ((l.reflectCases? B E path (reflectChild gs 0)).bind fun ol =>
@@ -1492,8 +1492,8 @@ theorem Expr.MathMeaningAt.binary_cmp {cons : ConName → Option ConDecl} {Q : C
       have h1 := hs.1.operatorTypes (show Ty.SupportList (· ∈ q.formation.atoms) [t, t] from ⟨ht, ht, trivial⟩)
       rw [hlu] at h1
       exact ⟨h1.1, h1.2.1⟩
-    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol
-    have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor
+    have hml := ihl (Check.child path' 0) gl lt ε ol hlus.1 hs.2.1 hcl hol (hObs.of_sub (fun _ hm => by simp [hm]))
+    have hmr := ihr (Check.child path' 1) gr ut ε or hlus.2 hs.2.2 hcr hor (hObs.of_sub (fun _ hm => by simp [hm]))
     refine reflectCombinePred_meaning
       (Ms := [MathMeaning cons ι ηΓ (lt.subst ts []), MathMeaning cons ι ηΓ (ut.subst ts [])])
       (.cons hml (.cons hmr .nil)) ?_ ?_ hcs

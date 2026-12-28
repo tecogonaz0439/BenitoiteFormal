@@ -8,7 +8,7 @@ import Benitoite.Release.Refinement.MathReadingOperators
 （`Exprs.reflectCasesList?_each_mathMeaning`）は、リストの腕では使わない。本体の写しは、どの列も値の引数を飛ばさず、
 計画を持たずに写す（`Exprs.reflectCasesList? B E path false []`）。
 
-ここでは、列の各要素の式の言明（`Expr.MathMeaningAt`）から、列の写しの結果が要素ごとに検査の型の数学の意味を満たすことを
+ここでは、列の各要素の式の言明（`Expr.MathMeaningAtIn`）と、列の各要素の写しの義務の条件から、列の写しの結果が要素ごとに検査の型の数学の意味を満たすことを
 導く（`Exprs.reflectCasesList?_types_mathMeaning`・`Exprs.reflectCasesList?_each_mathMeaning`）。構成子の腕は、この結果と
 構成子の値の項（`ReflectTermEnv.con?`）の意味を合わせて閉じる。 -/
 
@@ -16,7 +16,7 @@ import Benitoite.Release.Refinement.MathReadingOperators
 namespace Benitoite.Release.Refinement.Surface
 
 section
-variable {ι : SymbolModel} {ts : List Ty}
+variable {ι : SymbolModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 型の列で検査した式の列（構成子の呼出し・record の引数。値の引数を飛ばさず、計画の無い写し）の写しの意味: 各要素の式の
 言明があれば、検査が通った列の写しの結果は、要素ごとに、その要素を検査した型の数学の意味を満たす。 -/
@@ -24,20 +24,20 @@ theorem Exprs.reflectCasesList?_types_mathMeaning {cons : ConName → Option Con
     {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {η ηΓ : ObservationEnvModel} :
     (es : Exprs) →
-    (∀ e ∈ es.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
+    (∀ e ∈ es.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
     ∀ (path' : List Nat) (as : List Ty) (ε : Eff) (g : Check.Guide) (os : List ReflectSlotOut),
     (∀ a ∈ as, a.Support (· ∈ q.formation.atoms)) → g.Support q.formation.atoms →
     Check.checkTypesAt q rows Δ C Γ Φ R path' es as ε g = true →
-    es.reflectCasesList? B E path false [] g = some os →
+    es.reflectCasesList? B E path false [] g = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
     ListForall₂ (fun (o : ReflectSlotOut) (a : Ty) =>
       ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) os as
-  | .nil, _, path', as, ε, g, os, _, _, hc, h => by
+  | .nil, _, path', as, ε, g, os, _, _, hc, h, _ => by
     rw [Check.checkTypesAt.eq_def] at hc
     split at hc <;> simp_all
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     exact .nil
-  | .cons e rest, hall, path', as, ε, g, os, has, hg, hc, h => by
+  | .cons e rest, hall, path', as, ε, g, os, has, hg, hc, h, hobs => by
     obtain ⟨a, as', hh, ge, gs, rfl, rfl, hce, hcs⟩ := Check.checkTypesAt_cons hc
     unfold Exprs.reflectCasesList? at h
     have hch : (Check.Guide.node .Types_cons hh [ge, gs]).reflectChildren [.Types_cons, .Each_cons] 2 =
@@ -51,8 +51,10 @@ theorem Exprs.reflectCasesList?_types_mathMeaning {cons : ConName → Option Con
       exact ⟨hg.2.1, hg.2.2.1⟩
     refine .cons ?_ ?_
     · exact hall e (by simp [Exprs.reflectList]) (Check.child path' 0) ge a ε o (has a (by simp)) hgs.1 hce ho
+        (hobs o List.mem_cons_self)
     · exact Exprs.reflectCasesList?_types_mathMeaning rest (fun e' he' => hall e' (by simp [Exprs.reflectList, he']))
         (Check.child path' 1) as' ε gs os' (fun a' ha' => has a' (by simp [ha'])) hgs.2 hcs hos
+        (fun x hx => hobs x (List.mem_cons_of_mem _ hx))
 
 
 /-- 一つの型で検査した式の列（リストの要素）の写しの意味: 各要素の式の言明があれば、検査が通った列の写しの全ての結果は、
@@ -62,17 +64,17 @@ theorem Exprs.reflectCasesList?_each_mathMeaning {cons : ConName → Option ConD
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {η ηΓ : ObservationEnvModel}
     (a : Ty) (ε : Eff) (ha : a.Support (· ∈ q.formation.atoms)) :
     (es : Exprs) →
-    (∀ e ∈ es.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
+    (∀ e ∈ es.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
     ∀ (path' : List Nat) (g : Check.Guide) (os : List ReflectSlotOut),
     g.Support q.formation.atoms →
     Check.checkEachAt q rows Δ C Γ Φ R path' es a ε g = true →
-    es.reflectCasesList? B E path false [] g = some os →
+    es.reflectCasesList? B E path false [] g = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
     ∀ o ∈ os, ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
-  | .nil, _, path', g, os, _, hc, h => by
+  | .nil, _, path', g, os, _, hc, h, _ => by
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     intro o ho; cases ho
-  | .cons e rest, hall, path', g, os, hg, hc, h => by
+  | .cons e rest, hall, path', g, os, hg, hc, h, hobs => by
     obtain ⟨hh, ge, gs, rfl, hce, hcs⟩ := Check.checkEachAt_cons hc
     unfold Exprs.reflectCasesList? at h
     have hch : (Check.Guide.node .Each_cons hh [ge, gs]).reflectChildren [.Types_cons, .Each_cons] 2 =
@@ -87,8 +89,10 @@ theorem Exprs.reflectCasesList?_each_mathMeaning {cons : ConName → Option ConD
     intro o' ho'
     rcases List.mem_cons.mp ho' with rfl | ho'
     · exact hall e (by simp [Exprs.reflectList]) (Check.child path' 0) ge a ε o' ha hgs.1 hce ho
+        (hobs _ List.mem_cons_self)
     · exact Exprs.reflectCasesList?_each_mathMeaning a ε ha rest
-        (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) (Check.child path' 1) gs os' hgs.2 hcs hos o' ho'
+        (fun e' he' => hall e' (by simp [Exprs.reflectList, he'])) (Check.child path' 1) gs os' hgs.2 hcs hos
+        (fun x hx => hobs x (List.mem_cons_of_mem _ hx)) o' ho'
 
 end
 

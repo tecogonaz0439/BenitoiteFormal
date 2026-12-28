@@ -16,15 +16,15 @@ import Benitoite.Release.Refinement.MathReadingPrimCalls
 - 引数の写し: 二つの値の引数の列の写しは、引数ごとの扱い（写すか、定数のパターンの文字列の項に置くか。`MatchesPlanOk`）
   の写しの列である（`Exprs.reflectCasesList?_values2`・`reflectArgPlans_matches_heads`）。どちらの扱いの場合の列も、
   引数の値の項の解釈に等しい観測を持つ（`Expr.valueArg_translate_meaning`・`Expr.patternConst_value_meaning`）。
-- 腕: 二つの引数がどちらも値の呼出し（`E_CallDirectValues`）の言明（`Expr.MathMeaningAt.callMatchesValues`）。
+- 腕: 二つの引数がどちらも値の呼出し（`E_CallDirectValues`）の言明（`Expr.MathMeaningAtIn.callMatchesValues`）。
 - 評価する定数のパターン: 写しが定数のパターンと読む式の検査の型の意味（`Check.checkExprAt_patternConst_math`）。
-- 腕: 評価する引数のある呼出し（`E_CallDirect`）の言明（`Expr.MathMeaningAt.callMatchesDirect`）。依存列の深さ `k` で
+- 腕: 評価する引数のある呼出し（`E_CallDirect`）の言明（`Expr.MathMeaningAtIn.callMatchesDirect`）。依存列の深さ `k` で
   値の引数を `· + k` だけずらして当てた検査から、値の局所の変数が外の文脈を指すこと（`CheckArguments.arg_localsIn_shift`）、
   評価した引数の観測の列を前に置いた環境が仮引数を足した文脈の意味を満たすこと
   （`ObservationEnvModel.MathCtxSubst.bindParams`）を使い、二つの値の読み（`Check.matchesValsTel_math`）を外の環境に
   戻す（`Check.matchesDirect_math`）。
 - 腕: 右辺が引数のある全体の一致の呼出しのパイプ（`E_PipeCallDirect`。`s |> String.matches("a.c")`）の言明
-  （`Expr.MathMeaningAt.pipeCallMatches`）。左辺と引数を依存列に束縛し、結果の型は案内の二つ目の型である。 -/
+  （`Expr.MathMeaningAtIn.pipeCallMatches`）。左辺と引数を依存列に束縛し、結果の型は案内の二つ目の型である。 -/
 
 namespace Benitoite.Release.Refinement.Surface
 
@@ -265,7 +265,7 @@ theorem reflectCombine_two_mem {bd : List ReflectValue → Option ReflectValue} 
   exact ⟨y', hy'⟩
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 写す値の引数の写しの場合の列は、引数の値の項の解釈に等しい観測を持つ。 -/
 theorem Expr.valueArg_translate_meaning {cons : ConName → Option ConDecl} {Q : CallCond} {E : ReflectTermEnv}
@@ -442,14 +442,14 @@ theorem primRetTyAt2_of_bind {q : CheckFormation.Input} {sg : PrimSig} {rs : Lis
   simp only [primRetTyAt2, Tel.shiftV_zero, hT, hb1, hb2]
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- 二つの値の引数の全体の一致の呼出し（`"abc".matches("a.c")` の形。二つの引数がどちらも値）: 局所の列の対応の下で、
 呼出しの式の言明が成り立つ。型付けは値だけの直接の呼出しの規則（`E_CallDirectValues`）で、位置の列は `[0, 1]` か
 `[1, 0]`（名前付きの引数）である。写しのパターンの位置は、写すか、定数のパターンの文字列の項に置く。写しの項は宣言の順に
 並べた二つの引数の正規表現の所属の項であり、その解釈は、二つの値で読んだ署名の結果の型の意味を満たす。 -/
-theorem Expr.MathMeaningAt.callMatchesValues {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callMatchesValues {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {positions : List Nat} {e1 e2 : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -457,13 +457,13 @@ theorem Expr.MathMeaningAt.callMatchesValues {cons : ConName → Option ConDecl}
     {v1 v2 : Val} (hev1 : e1.argValueOf? = some v1) (hev2 : e2.argValueOf? = some v2) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.call (.primName "String.matches" ts' es xs) labels positions (.cons e1 (.cons e2 .nil))) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -929,7 +929,7 @@ theorem Check.checkExprAt_patternConst_math {cons : ConName → Option ConDecl} 
 
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-! ## 値と式が混ざる `String.matches` の呼出し -/
 
@@ -1339,7 +1339,7 @@ set_option maxHeartbeats 4000000 in
 引数は依存列に束縛し、値の引数は束縛した数だけずらして当てる。写しのパターンの位置は、写すか、定数のパターンの文字列の項
 に置く。評価する定数のパターンの観測は、検査の型の意味を満たす文字列の定数である
 （`Check.checkExprAt_patternConst_math`）。 -/
-theorem Expr.MathMeaningAt.callMatchesDirect {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {positions : List Nat} {e1 e2 : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1350,15 +1350,15 @@ theorem Expr.MathMeaningAt.callMatchesDirect {cons : ConName → Option ConDecl}
     (hmix : e1.argValueOf? = none ∨ e2.argValueOf? = none) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (ih1 : e1.argValueOf? = none → Expr.MathMeaningAt cons ι ts η Q B e1 q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih2 : e2.argValueOf? = none → Expr.MathMeaningAt cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B
+    (ih1 : e1.argValueOf? = none → Expr.MathMeaningAtIn Obs cons ι ts η Q B e1 q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih2 : e2.argValueOf? = none → Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.call (.primName "String.matches" ts' es xs) labels positions (.cons e1 (.cons e2 .nil))) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1438,13 +1438,13 @@ theorem Expr.MathMeaningAt.callMatchesDirect {cons : ConName → Option ConDecl}
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l1.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · exact ih1 hev1 _ ge1 l1 ε o1 hl1 hge1 hce1 ho1
+              · exact ih1 hev1 _ ge1 l1 ε o1 hl1 hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm]))
               · cases ho1
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes1 hl1 hge1 hce1)
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l2.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · exact ih2 hev2 _ ge2 l2 ε o2 hl2 hge2 hce2 ho2
+              · exact ih2 hev2 _ ge2 l2 ε o2 hl2 hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
               · cases ho2
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes2 hl2 hge2 hce2)
@@ -1513,7 +1513,7 @@ theorem Expr.MathMeaningAt.callMatchesDirect {cons : ConName → Option ConDecl}
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · exact ih1 hev1 _ ge1 lt ε o1 hlt hge1 hce1 ho1
+              · exact ih1 hev1 _ ge1 lt ε o1 hlt hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm]))
               · cases ho1
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes1 hlt hge1 hce1)
@@ -1615,7 +1615,7 @@ theorem Expr.MathMeaningAt.callMatchesDirect {cons : ConName → Option ConDecl}
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · exact ih2 hev2 _ ge2 lt ε o2 hlt hge2 hce2 ho2
+              · exact ih2 hev2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
               · cases ho2
                 exact patternConst_eval_meaning
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes2 hlt hge2 hce2)
@@ -1745,7 +1745,7 @@ set_option maxHeartbeats 4000000 in
 /-- 右辺が引数のある全体の一致の呼出しのパイプ（`s |> String.matches("a.c")` の形。`E_PipeCallDirect`）: 左辺と引数の
 式の言明から、パイプの式の言明を得る。左辺と引数はどちらも依存列に束縛する。写しの位置の列は `0 :: positions` で、
 全体の一致の写しが通れば `positions = [1]` である。 -/
-theorem Expr.MathMeaningAt.pipeCallMatches {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {positions : List Nat} {e2 : Expr} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1753,15 +1753,15 @@ theorem Expr.MathMeaningAt.pipeCallMatches {cons : ConName → Option ConDecl} {
     (hstr : ReflectStrAddInputsAgree q) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hes : Check.ExprSupport q e2) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih2 : Expr.MathMeaningAt cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih2 : Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.pipe l (.call (.primName "String.matches" ts' es xs) labels positions (.cons e2 .nil))) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1818,9 +1818,10 @@ theorem Expr.MathMeaningAt.pipeCallMatches {cons : ConName → Option ConDecl} {
       List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (fun _ hm => by simp [hm]))
     have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
       rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-      · exact ih2 _ ge2 lt ε o2 hlt hge2 hce2 ho2
+      · exact ih2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm]))
       · cases ho2
         exact patternConst_eval_meaning
           (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes hlt hge2 hce2)

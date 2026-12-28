@@ -194,13 +194,13 @@ theorem reflectTesterPred_callsAll {ι : SymbolModel} {η : ObservationEnvModel}
   exact hxs _ List.mem_cons_self t rfl
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- 一つの評価する引数の判定の関数の呼出し（`isC(f(x))` の形。`E_CallDirect`）: 引数の式の言明から、呼出しの式の言明を
 得る。写しの述語の真偽の値は、引数の写しの場合の値の構成子の判定であり、宣言の結果の型の篩を満たす
 （`Check.testerVals_math`）。宣言の対応は `ReflectInputsAgree.testers` から得る。 -/
-theorem Expr.MathMeaningAt.callTester1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callTester1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {c : ConName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {e : Expr} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -208,14 +208,14 @@ theorem Expr.MathMeaningAt.callTester1 {cons : ConName → Option ConDecl} {Q : 
     (htest : B.testerOf f = some c) (hev : e.argValueOf? = none)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, cd, -, hfd⟩ := hagree.testers f c htest
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -280,6 +280,7 @@ theorem Expr.MathMeaningAt.callTester1 {cons : ConName → Option ConDecl} {Q : 
           rfl
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+          (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
         simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
         obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
         refine reflectCombinePred_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil)
@@ -301,7 +302,7 @@ set_option maxHeartbeats 4000000 in
 /-- 一つの値の引数の判定の関数の呼出し（`isC(x)` の `x` が局所の変数や定数の形。`E_CallDirectValues`）: 局所の列の対応の
 下で、呼出しの式の言明が成り立つ。結果の型は宣言の結果の型を値の項で読んだ型（`funRetTyAt_tester_value`）で、写しの
 述語の真偽の値は、値の項の構成子の判定である。 -/
-theorem Expr.MathMeaningAt.callTester1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callTester1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {c : ConName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {e : Expr} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -309,13 +310,13 @@ theorem Expr.MathMeaningAt.callTester1Value {cons : ConName → Option ConDecl} 
     (htest : B.testerOf f = some c) {v : Val} (hev : e.argValueOf? = some v) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, cd, -, hfd⟩ := hagree.testers f c htest
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -421,20 +422,20 @@ theorem Expr.MathMeaningAt.callTester1Value {cons : ConName → Option ConDecl} 
 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が判定の関数の名前のパイプ（`l |> isC`。`E_PipeApplyDirect`）: 左辺の式の言明から、パイプの式の言明を得る。 -/
-theorem Expr.MathMeaningAt.pipeTester {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeTester {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {c : ConName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {l : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
     {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hagree : ReflectInputsAgree q B E Renv)
     (htest : B.testerOf f = some c) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
   obtain ⟨hsig, cd, -, hfd⟩ := hagree.testers f c htest
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -461,6 +462,7 @@ theorem Expr.MathMeaningAt.pipeTester {cons : ConName → Option ConDecl} {Q : C
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombinePred_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)
@@ -475,21 +477,21 @@ theorem Expr.MathMeaningAt.pipeTester {cons : ConName → Option ConDecl} {Q : C
 set_option maxHeartbeats 4000000 in
 /-- 右辺が引数の無い判定の関数の呼出しのパイプ（`l |> isC()`。`E_PipeCallDirect`）: 左辺の式の言明から、パイプの式の
 言明を得る。 -/
-theorem Expr.MathMeaningAt.pipeCallTester {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeCallTester {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {c : ConName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {l : Expr} {labels : List (Option String)} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hagree : ReflectInputsAgree q B E Renv)
     (htest : B.testerOf f = some c) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, cd, -, hfd⟩ := hagree.testers f c htest
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -522,6 +524,7 @@ theorem Expr.MathMeaningAt.pipeCallTester {cons : ConName → Option ConDecl} {Q
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombinePred_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)

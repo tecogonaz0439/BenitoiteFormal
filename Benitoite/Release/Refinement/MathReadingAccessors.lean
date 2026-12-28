@@ -639,7 +639,7 @@ set_option maxHeartbeats 4000000 in
 （`reflectFieldValue?_accessor_meaning`）。宣言の対応と単一の構成子の条件は `ReflectInputsAgree.accessors`・
 `ReflectTermEnv.AccessorSingleCon` から、型引数の数は写しの成功から得る。欄の型の整形式と結果の型の支持（`hdecl`）、
 型引数の支持（`hts'`）は前提に置く。真偽値の型の欄は固定の sort なので、写しは欄の参照で、値は常に真偽値である。 -/
-theorem Expr.MathMeaningAt.callAccessor1 {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+theorem Expr.MathMeaningAtIn.callAccessor1 {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {e : Expr} {q : Check.Input}
@@ -654,8 +654,8 @@ theorem Expr.MathMeaningAt.callAccessor1 {cons : ConName → Option ConDecl} {ι
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hev : e.argValueOf? = none)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, htest, c, cd, k, cs, hcd, hfd, hk, rfl, rfl, rfl⟩ := hagree.accessors f r dn n fa hacc
   have hcd' : cons c = some cd := by rw [hcons]; exact hcd
@@ -687,7 +687,7 @@ theorem Expr.MathMeaningAt.callAccessor1 {cons : ConName → Option ConDecl} {ι
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -738,6 +738,7 @@ theorem Expr.MathMeaningAt.callAccessor1 {cons : ConName → Option ConDecl} {ι
           rfl
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+          (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
         simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
         obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
         refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil)
@@ -1147,8 +1148,8 @@ theorem reflectFieldValue?_accessor_combine {ι : SymbolModel} {η : Observation
 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が欄の参照の関数の名前のパイプ（`l |> f`。`E_PipeApplyDirect`）: 左辺の式の言明から、パイプの式の言明を得る。
-写しの値と前提は `Expr.MathMeaningAt.callAccessor1` と同じ形で、検査の側は `Check.accessorVals_math` による。 -/
-theorem Expr.MathMeaningAt.pipeAccessor {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+写しの値と前提は `Expr.MathMeaningAtIn.callAccessor1` と同じ形で、検査の側は `Check.accessorVals_math` による。 -/
+theorem Expr.MathMeaningAtIn.pipeAccessor {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {l : Expr} {q : Check.Input}
@@ -1163,15 +1164,15 @@ theorem Expr.MathMeaningAt.pipeAccessor {cons : ConName → Option ConDecl} {ι 
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
   obtain ⟨hsig, htest, hwid, hna, c, cd, k, cs, hcd, hfd, hk, hcd', hsc, rfl, rfl, rfl⟩ :=
     ReflectInputsAgree.accessor_setup hcons hagree hsingle hacc
   obtain ⟨hw, hrw, hR⟩ := hdecl c cd k cs hfd hcd hk
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1195,6 +1196,7 @@ theorem Expr.MathMeaningAt.pipeAccessor {cons : ConName → Option ConDecl} {ι 
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)
@@ -1212,8 +1214,8 @@ theorem Expr.MathMeaningAt.pipeAccessor {cons : ConName → Option ConDecl} {ι 
 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が引数の無い欄の参照の関数の呼出しのパイプ（`l |> f()`。`E_PipeCallDirect`）: 左辺の式の言明から、パイプの式の
-言明を得る（`Expr.MathMeaningAt.pipeAccessor` と同じ形）。 -/
-theorem Expr.MathMeaningAt.pipeCallAccessor {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+言明を得る（`Expr.MathMeaningAtIn.pipeAccessor` と同じ形）。 -/
+theorem Expr.MathMeaningAtIn.pipeCallAccessor {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {l : Expr} {labels : List (Option String)} {q : Check.Input}
@@ -1228,8 +1230,8 @@ theorem Expr.MathMeaningAt.pipeCallAccessor {cons : ConName → Option ConDecl} 
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, htest, hwid, hna, c, cd, k, cs, hcd, hfd, hk, hcd', hsc, rfl, rfl, rfl⟩ :=
     ReflectInputsAgree.accessor_setup hcons hagree hsingle hacc
@@ -1237,7 +1239,7 @@ theorem Expr.MathMeaningAt.pipeCallAccessor {cons : ConName → Option ConDecl} 
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1267,6 +1269,7 @@ theorem Expr.MathMeaningAt.pipeCallAccessor {cons : ConName → Option ConDecl} 
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs', hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil)
@@ -1287,7 +1290,7 @@ set_option maxHeartbeats 4000000 in
 /-- 一つの値の引数の欄の参照の関数の呼出し（`f(x)` の `x` が局所の変数か定数の形。`E_CallDirectValues`）: 局所の列の対応の
 下で、呼出しの式の言明が成り立つ。結果の型は宣言の結果の型を値の項で読んだ型（`funRetTyAt_accessor_value`）で、写しの
 値は値の項の写しの欄の値である。値が局所の変数か定数であること（`hvv`）は前提に置く。 -/
-theorem Expr.MathMeaningAt.callAccessor1Value {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+theorem Expr.MathMeaningAtIn.callAccessor1Value {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {Renv : ReflectEnv} {path : List Pred} {f : FunName} {ts' : List Ty}
     {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {e : Expr} {q : Check.Input}
@@ -1304,7 +1307,7 @@ theorem Expr.MathMeaningAt.callAccessor1Value {cons : ConName → Option ConDecl
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨hsig, htest, hwid, hna, c, cd, k, cs, hcd, hfd, hk, hcd', hsc, rfl, rfl, rfl⟩ :=
     ReflectInputsAgree.accessor_setup hcons hagree hsingle hacc
@@ -1312,7 +1315,7 @@ theorem Expr.MathMeaningAt.callAccessor1Value {cons : ConName → Option ConDecl
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho

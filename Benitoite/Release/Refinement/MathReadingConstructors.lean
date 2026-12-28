@@ -22,11 +22,11 @@ import Benitoite.Release.Refinement.MathReadingExprLists
   （`ObservationEnvModel.MathCtxSubst.bindParams`）で読み、`substTy` を `Ty.subst` に移し（`CheckFormation.substTy_eq`）、
   依存列の深さのずれを外し（`subst_shiftTs_eq_shiftV`・`MathMeaning.unshiftV`）、型引数の二段の代入を合成する
   （`Ty.subst_subst_typeArgs`。欄の型が効果の行を持たないこと（`hrows`）が要る）。
-- 腕: 構成子の呼出しの言明（`Expr.MathMeaningAt.conCall`）。 -/
+- 腕: 構成子の呼出しの言明（`Expr.MathMeaningAtIn.conCall`）。 -/
 namespace Benitoite.Release.Refinement.Surface
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 層を外した案内での検査の帰結は、全ての案内での検査の帰結である（篩の導入と包摂の層は、同じ式を子の案内で検査する。
 `B_Sub` の層では式の検査は通らない）。 -/
@@ -252,7 +252,7 @@ private theorem guideSupport_single_cons {s : List Atom} {r : Check.Rule} {h : C
 /-- `Expr.reflectCases?_mathMeaning_of_peeled` の、値の条件に「値の局所の変数は文脈の型を持つ位置を指す」
 （`v.LocalsIn Γ`）を前提に置ける版。篩の導入の層の子の検査から、値の局所の変数が文脈を指すことを出す
 （`Check.checkExprAt_fieldValue_localsIn`）。 -/
-theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {cons : ConName → Option ConDecl} {Q : CallCond}
+theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {Q : CallCond}
     {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {e : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path' : List Nat}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) {ηΓ : ObservationEnvModel}
@@ -264,13 +264,14 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {cons : ConName → Opti
     (hnode : ∀ (g : Check.Guide) (a : Ty) (ε : Eff) (o : ReflectSlotOut), g.reflectPeel = g →
       a.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
       Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true → e.reflectCases? B E path g = some o →
-      ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
+      o.ObligationsAll Obs → ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases) :
     (g : Check.Guide) → (a : Ty) → (ε : Eff) → (o : ReflectSlotOut) → a.Support (· ∈ q.formation.atoms) →
     g.Support q.formation.atoms → Check.checkExprAt q rows Δ C Γ Φ R p path' e a ε g = true →
-    e.reflectCases? B E path g = some o → ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
-  | g, a, ε, o, ha, hg, hc, ho => by
+    e.reflectCases? B E path g = some o → o.ObligationsAll Obs →
+    ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
+  | g, a, ε, o, ha, hg, hc, ho, hObs => by
     rcases Check.Guide.reflectPeel_cases g with he | ⟨r, h, g', hr', hgeq, he⟩
-    · exact hnode g a ε o he ha hg hc ho
+    · exact hnode g a ε o he ha hg hc ho hObs
     · have ho' : e.reflectCases? B E path g' = some o := by
         rw [hread, he, ← hread] at ho
         exact ho
@@ -290,7 +291,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {cons : ConName → Opti
               (show (Ty.refined (h.ty 0) (h.pred 0)).Support (· ∈ q.formation.atoms) from hh.ty 0) ha).mp hc.1
             subst heq
             have ih := Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) ε o
-              (hh.ty 0) hg' hc.2.1 ho'
+              (hh.ty 0) hg' hc.2.1 ho' hObs
             have hpf := hc.2.2.2.1
             rw [hr] at hpf
             have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
@@ -306,7 +307,7 @@ theorem Expr.reflectCases?_mathMeaning_of_peeled_locals {cons : ConName → Opti
         · simp at hc
       · obtain ⟨hc', htr⟩ := Check.checkExprAt_sub_math hr hD ha hh hc hη hΦ
         exact (Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ hread hval hnode g' (h.ty 0) (h.eff 0) o
-          (hh.ty 0) hg' hc' ho').mono htr
+          (hh.ty 0) hg' hc' ho' hObs).mono htr
       · rw [Check.checkExprAt.eq_def] at hc
         simp at hc
 termination_by g => sizeOf g
@@ -616,7 +617,7 @@ set_option maxHeartbeats 4000000 in
 引数の写しの値の項を欄に並べた構成子の値の項であり、その解釈は、引数の観測が案内の型の列の意味を満たすことから、
 検査の型の意味を満たす（`Check.checkExprAt_conCall_math`）。式が値を持つとき（全ての引数が欄の位置の値）の篩の導入の
 層は、引数の欄の位置の値の条件（`hvals`）から得る値の条件で扱う（`Expr.FieldValueCases.conCall`）。 -/
-theorem Expr.MathMeaningAt.conCall {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.conCall {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {c : ConName} {us : List Ty} {args : Exprs} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
@@ -626,12 +627,12 @@ theorem Expr.MathMeaningAt.conCall {cons : ConName → Option ConDecl} {Q : Call
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hvals : ∀ e ∈ args.reflectList, Expr.FieldValueCases ι η ηΓ B E path Γ e)
-    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.conCall c us args) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.conCall c us args) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled_locals hr hD hη hΦ (Expr.reflectReadsPeeled_conCall B c us args)
     (Expr.FieldValueCases.conCall hvals).hval ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -659,7 +660,7 @@ theorem Expr.MathMeaningAt.conCall {cons : ConName → Option ConDecl} {Q : Call
     obtain ⟨hty, hmean⟩ := Check.checkExprAt_conCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
-      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb

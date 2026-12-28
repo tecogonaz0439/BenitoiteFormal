@@ -1,9 +1,10 @@
 import Benitoite.Release.Refinement.MathReadingReflectCallDirect
+import Benitoite.Release.Refinement.MathReadingCallObligations
 
 /-!
 # 呼出しの腕の、呼ばれる側の結果の篩の前提を本体の側で与える
 
-`@reflect` の関数の呼出しの腕（`Surface.Expr.MathMeaningAt.callReflect`）は、呼ばれる側の結果の篩の行を、写しの場合の列が
+`@reflect` の関数の呼出しの腕（`Surface.Expr.MathMeaningAtIn.callReflect`）は、呼ばれる側の結果の篩の行を、写しの場合の列が
 満たす呼出しの条件 `Qr` と、`Qr` を満たす呼出しで結果の篩の行が成り立つこと（`hres`）として受ける。本体の意味の導出
 （`Surface.Program.reflectDefsWith_bodyMeaning_of_cases` の前提）では、`Qr` を読む位置の同じ成分の呼出しの対応
 （`LogicDefs.CallCovered`）とし、`hres` を順位の小さい適用の帰納法の仮定から与える。ここでは、そのための次を置く。
@@ -303,5 +304,167 @@ theorem Program.reflectDefsWith_component_le_of_body {formation : CheckFormation
   exact Program.reflectComponent_le_of_edge hnB hnf (Program.mem_reflectEdges_of_body hd huse hif)
 
 end ComponentOrder
+
+/-- 場合の列の意味は、呼出しの条件について単調である（本体の意味の導出で、呼ばれる側の前提と同じ成分の呼出しの対応の
+連言から、呼ばれる側の前提へ戻すのに使う）。 -/
+theorem ReflectCasesMeaning.mono_calls {ι : SymbolModel} {η : ObservationEnvModel} {Q Q' : CallCond}
+    {M : Option Observation → Prop} {cs : List ReflectSlotCase} (h : ReflectCasesMeaning ι η Q M cs)
+    (hQ : ∀ g s args, Q g s args → Q' g s args) : ReflectCasesMeaning ι η Q' M cs := by
+  have hq : ∀ g s args, Q g s args → Q g s args → Q' g s args := fun g s args h _ => hQ g s args h
+  refine ⟨fun c hc => ⟨Pred.CallsAll.mono₂ hq _ (h.1 c hc).1 (h.1 c hc).1, fun hg t ht => ?_⟩, h.2.1, h.2.2⟩
+  have ht' := (h.1 c hc).2 hg t ht
+  exact Term.CallsAll.mono₂ hq t ht' ht'
+
+set_option maxHeartbeats 4000000 in
+/-- 本体の写しの中の `@reflect` の関数の直接の呼出し（`Expr.MathMeaningAtIn.callReflect_ofAgree` を本体の意味の導出の形に
+したもの）: 写しの義務の条件を、義務が本体の関数の行の停止の義務の列にあることとし、呼出しの条件を、呼ばれる側の前提と
+読む位置の同じ成分の呼出しの対応（`LogicDefs.CallCovered`）の連言とする。呼出しの腕の `hcov` は義務の条件と経路の条件から
+（`Expr.reflectCases?_callCovered_of_obligationsIn`）、`hres` は本体の関数の行の前提と帰納法の仮定から
+（`LogicDefs.resultHoldsAt_of_callCovered`）出す。呼ばれる側の成分が本体の成分以下であることは、呼ばれる側の関数が本体の
+`reflectUses` にあること（`huse`。構文の包含で、写しの場合の列に残るかに依らない）から出す。 -/
+theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDecl}
+    {formation formation' : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {prog : Program}
+    {U : ReflectUniverse} {Rd : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
+    {L : LogicDefs} (hLt : L = prog.reflectDefsWith formation guideOf U Rd choice)
+    {fB : FunName} {dB : LogicDef} {dd : Def} (hdB : L.lookup fB = some dB) (hdd : prog.defs fB = some dd)
+    (hdec : L.ObligationsDecrease cons) (hev : L.EvalGuardOk)
+    {tsB : List Ty} {osB : List (Option Observation)} (hlB : tsB.length = dB.tparams)
+    (hwB : ∀ t ∈ tsB, t.WF 0 0 0) (hoB : ∀ t ∈ tsB, t.Ordinary)
+    (hargsB : MathArgs cons (L.standardModel.withTypeArgs (Ty.typeArgSorts tsB)) (dB.params.map (·.subst tsB [])) osB)
+    (hrefsB : ∀ p ∈ dB.argumentRefinements,
+      p.interpret (L.standardModel.withTypeArgs (Ty.typeArgSorts tsB)) (ObservationEnvModel.ofArgs osB) = true)
+    (IH : ∀ g ts' os', RankLt (L.fuelRank g (Ty.typeArgSorts ts') os') (L.fuelRank fB (Ty.typeArgSorts tsB) osB) →
+      (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        L.ResultHoldsAt cons L.standardModel g ts' os')
+    {ι : SymbolModel} (hι : ι = L.standardModel.withTypeArgs (Ty.typeArgSorts tsB))
+    {η : ObservationEnvModel} (hη0 : η = ObservationEnvModel.ofArgs osB)
+    {ts : List Ty} {E : ReflectTermEnv} (hE : E.sigOf = prog.reflectCallSig)
+    {Renv : ReflectEnv} {path : List Pred}
+    {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)}
+    {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {fd : FunDecl} {nv' : Nat}
+    (huse : f ∈ dd.body.reflectUses.funs)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hagree : ReflectInputsAgree q (prog.reflectBodyEnv formation' U fB) E Renv)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ)
+    (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
+    (hp : ∀ x ∈ path, x.interpret ι η = true)
+    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
+    (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
+      Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
+        (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) (prog.reflectBodyEnv formation' U fB)
+        e q rows Δ C Γ Φ R .other E path ηΓ)
+    {sig : ReflectCallSig} (hsig : E.sigOf f = some sig)
+    (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params) (hdret : d.ret = fd.ret.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hf : fd.ret.ReadPredsAt (fun _ _ => True))
+    {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
+    (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
+        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+      MathMeaning cons ι (ηΓ.bindArgs us)
+        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+    Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
+      (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) (prog.reflectBodyEnv formation' U fB)
+      (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p E path ηΓ := by
+  subst hLt
+  have hLc : E.LocalsCallsAll ι η ((prog.reflectDefsWith formation guideOf U Rd choice).CallCovered dB ι η) path :=
+    fun hpp x hx t ht => Term.CallsAll.mono₂ (fun _ _ _ h _ => h.2) t (hQL hpp x hx t ht) (hQL hpp x hx t ht)
+  refine Expr.MathMeaningAtIn.callReflect_ofAgree hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn
+    hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf hd hap hdp hdret hdr hl hnaP hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
+    hretw (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_ hdecl
+  subst hι hη0
+  exact LogicDefs.resultHoldsAt_of_callCovered hdec hev hdB hlB hwB hoB hargsB hrefsB IH hd
+    (Program.reflectDefsWith_component_le_of_body hdB hd hdd huse)
+
+/-- 本体の中の呼出しの腕（宣言の対応から行の前提を出す形）: 呼ばれる側の行の仮引数の型・結果の型・引数の篩・型パラメータの
+数を、写しの環境の署名と型付けの宣言の対応（`ReflectDeclsAgree`）と表の行の作り方（`Program.reflectDefsWith_declAgree`）
+から出す。表の行の型は宣言の型の範囲の変数を消した型であり、範囲の変数を持たない型（`Ty.RangesScoped 0`）では宣言の型と
+同じである。呼ばれる側の宣言の型が範囲の変数を持たないことと、書いた型引数の数が宣言の型パラメータの数と同じことは
+前提に残す。 -/
+theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Option ConDecl}
+    {formation formation' : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {prog : Program}
+    {U : ReflectUniverse} {Rd : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
+    {L : LogicDefs} (hLt : L = prog.reflectDefsWith formation guideOf U Rd choice)
+    {fB : FunName} {dB : LogicDef} {dd : Def} (hdB : L.lookup fB = some dB) (hdd : prog.defs fB = some dd)
+    (hdec : L.ObligationsDecrease cons) (hev : L.EvalGuardOk)
+    {tsB : List Ty} {osB : List (Option Observation)} (hlB : tsB.length = dB.tparams)
+    (hwB : ∀ t ∈ tsB, t.WF 0 0 0) (hoB : ∀ t ∈ tsB, t.Ordinary)
+    (hargsB : MathArgs cons (L.standardModel.withTypeArgs (Ty.typeArgSorts tsB)) (dB.params.map (·.subst tsB [])) osB)
+    (hrefsB : ∀ p ∈ dB.argumentRefinements,
+      p.interpret (L.standardModel.withTypeArgs (Ty.typeArgSorts tsB)) (ObservationEnvModel.ofArgs osB) = true)
+    (IH : ∀ g ts' os', RankLt (L.fuelRank g (Ty.typeArgSorts ts') os') (L.fuelRank fB (Ty.typeArgSorts tsB) osB) →
+      (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        L.ResultHoldsAt cons L.standardModel g ts' os')
+    {ι : SymbolModel} (hι : ι = L.standardModel.withTypeArgs (Ty.typeArgSorts tsB))
+    {η : ObservationEnvModel} (hη0 : η = ObservationEnvModel.ofArgs osB)
+    {ts : List Ty} {E : ReflectTermEnv} (hE : E.sigOf = prog.reflectCallSig)
+    {Renv : ReflectEnv} {path : List Pred}
+    {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)}
+    {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {fd : FunDecl} {nv' : Nat}
+    (huse : f ∈ dd.body.reflectUses.funs)
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hagree : ReflectInputsAgree q (prog.reflectBodyEnv formation' U fB) E Renv)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ)
+    (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
+    (hp : ∀ x ∈ path, x.interpret ι η = true)
+    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ)
+    (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
+      Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
+        (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) (prog.reflectBodyEnv formation' U fB)
+        e q rows Δ C Γ Φ R .other E path ηΓ)
+    {sig : ReflectCallSig} (hsig : E.sigOf f = some sig)
+    (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hpsc : ∀ a ∈ fd.params, a.RangesScoped 0) (hrsc : fd.ret.RangesScoped 0)
+    (hlt : ts'.length = fd.tparams.length)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hf : fd.ret.ReadPredsAt (fun _ _ => True))
+    {nr nt₂ : Nat} (hretw : fd.ret.WF nr nt₂ fd.params.length) :
+    Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
+      (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) (prog.reflectBodyEnv formation' U fB)
+      (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p E path ηΓ := by
+  subst hLt
+  obtain ⟨fd', hfd', htp, hpp, hrr, harg⟩ := Program.reflectDefsWith_declAgree hagree.decls hE hsig hd
+  rw [hfd] at hfd'
+  cases hfd'
+  have hdp : d.params = fd.params := by
+    rw [hpp]; exact (List.map_congr_left fun a ha => Ty.eraseRanges_of_rangesScoped a (hpsc a ha)).trans
+      (List.map_id _)
+  have hdr0 : d.ret = fd.ret := hrr.trans (Ty.eraseRanges_of_rangesScoped _ hrsc)
+  exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
+    hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf
+    hd hap hdp hrr harg (by simp [htp, hlt]) hnaP hτW hf (hdr0 ▸ hretw) (fun _ _ h => hdr0 ▸ h)
 
 end Benitoite.Release.Refinement.Surface

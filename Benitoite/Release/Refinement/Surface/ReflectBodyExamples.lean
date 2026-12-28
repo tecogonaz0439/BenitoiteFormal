@@ -1014,4 +1014,64 @@ private def rowWith (o : MetricObligation) : LogicDef :=
 -- 型引数の数が呼ばれる側の型パラメータの数と違えば偽。
 #guard !LogicDefs.reflectWellFormedOk [("f", rowWith { callee := "f", arguments := [some (.var 0)], path := [], typeArgs := [int] })]
 
+/-! ## 本体の帰納法が使う写しの性質
+
+本体の意味の導出は、腕の言明を写しの義務の条件（義務が行の停止の義務の列にあること）の下で使い、呼出しの腕の結果の篩の
+前提を、読む位置の同じ成分の呼出しの対応と、呼ばれる側の成分が本体の成分以下であることから与える。次の四つの本体で、
+その前提に当たる写しの性質を確かめる。
+
+- 条件分岐の偽の枝の再帰呼出しの義務は、経路に条件の否定を持ち、本体の写しの義務と行の義務は同じである。
+- 束縛の右辺の再帰呼出しの項は、続きの局所の列に入り、続きの値の項に現れる。義務は束縛の位置の経路を持つ。
+- 別の成分の関数の呼出しの引数の中の再帰呼出しは、義務を持つ。別の成分の関数の呼出しは義務を持たない。
+- 捨てる文の右辺の、別の成分の関数の呼出しは、写しの場合の列にも義務の列にも残らないが、本体の関数の辺にあり、
+  呼ばれる側の成分は本体の成分より前である（成分の順は構文の辺から出す）。 -/
+
+private def recCond : Expr := .binary .le int (.local 0) (lit 0)
+private def recArg : Expr := .binary .sub int (.local 0) (lit 1)
+/-- `idInt(x: Integer) -> Integer` の `return x`。 -/
+private def idInt : Def := decl "x" int int (ret int (.local 0))
+/-- `helper(n: Integer) -> Integer` の `return n`。 -/
+private def helperDef : Def := decl "n" int int (ret int (.local 0))
+/-- 本体 `b` の `sumTo(n: Integer{v | 0 <= v})` と、`idInt`・`helper` の組。 -/
+private def recProg (b : Block) : Program where
+  defs := fun f => if f = "sumTo" then some (decl "n" (.refined int nonNegative) int b)
+    else if f = "idInt" then some idInt else if f = "helper" then some helperDef else none
+  cons := fun _ => none
+  reflectNames := ["sumTo", "idInt", "helper"]
+private def recChoice : FunName → Option DefaultMeasureChoice :=
+  fun f => if f = "sumTo" then some (.integerArg 0) else none
+
+/-- `return if n <= 0 then 0 else n + sumTo(n: n - 1) end if`。 -/
+private def recPlus : Block :=
+  ret int (.ite recCond (.last (lit 0)) (.last (.binary .add int (.local 0) (call "sumTo" "n" recArg))))
+#guard match bodyOut (recProg recPlus) "sumTo", (table (recProg recPlus) noGuide recChoice).lookup "sumTo" with
+  | some { obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }], .. }, some { obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }], .. } => true
+  | _, _ => false
+
+/-- `return if n <= 0 then 0 else (bind prev = sumTo(n: n - 1); prev + 1) end if`。 -/
+private def recBind : Block :=
+  ret int (.ite recCond (.last (lit 0))
+    (.bind .bind int (call "sumTo" "n" recArg) (.last (.binary .add int (.local 0) (lit 1)))))
+#guard match bodyOut (recProg recBind) "sumTo", (table (recProg recBind) noGuide recChoice).lookup "sumTo" with
+  | some { cases := [(.le (.var 0) (.integer 0), .integer 0, _), (.not (.le (.var 0) (.integer 0)), .add (.app (.defined "sumTo") _ [some (.add (.var 0) (.neg (.integer 1)))]) (.integer 1), _)], obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }] }, some { obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }], .. } => true
+  | _, _ => false
+
+/-- `return if n <= 0 then 0 else idInt(x: sumTo(n: n - 1)) end if`。 -/
+private def recArgCall : Block :=
+  ret int (.ite recCond (.last (lit 0)) (.last (call "idInt" "x" (call "sumTo" "n" recArg))))
+#guard match bodyOut (recProg recArgCall) "sumTo", (table (recProg recArgCall) noGuide recChoice).lookup "sumTo" with
+  | some { obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }], .. }, some { obligations := [{ callee := "sumTo", arguments := [some (.add (.var 0) (.neg (.integer 1)))], path := [.not (.le (.var 0) (.integer 0))], .. }], .. } => true
+  | _, _ => false
+
+/-- `return if n <= 0 then 0 else (discard helper(n: n - 1); 0) end if`。 -/
+private def recDiscard : Block :=
+  ret int (.ite recCond (.last (lit 0)) (.discard (call "helper" "n" recArg) (.last (lit 0))))
+#guard match bodyOut (recProg recDiscard) "sumTo" with
+  | some { cases := [(.le (.var 0) (.integer 0), .integer 0, _), (.not (.le (.var 0) (.integer 0)), .integer 0, _)], obligations := [] } => true
+  | _ => false
+#guard (recProg recDiscard).reflectEdges univ "sumTo" = ["helper"]
+#guard match (table (recProg recDiscard) noGuide recChoice).lookup "helper", (table (recProg recDiscard) noGuide recChoice).lookup "sumTo" with
+  | some dh, some ds => decide (dh.component < ds.component)
+  | _, _ => false
+
 end Benitoite.Release.Refinement.Surface.ReflectBodyExamples

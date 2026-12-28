@@ -17,8 +17,8 @@ import Benitoite.Release.Refinement.MathReadingConstructors
   満たす（`argMeanings_obs`）。
 - 束縛した環境の読み: 評価した引数（パイプでは左辺と全ての引数）を依存列に束縛した検査から、どの真偽の値も検査の型の
   意味を満たす（`Check.charactersInDirect_math`）。
-- 腕: 三つの値の引数の呼出し（`Expr.MathMeaningAt.callCharactersInValues`）、評価する引数のある呼出し
-  （`Expr.MathMeaningAt.callCharactersInDirect`）、右辺が呼出しのパイプ（`Expr.MathMeaningAt.pipeCallCharactersIn`）。
+- 腕: 三つの値の引数の呼出し（`Expr.MathMeaningAtIn.callCharactersInValues`）、評価する引数のある呼出し
+  （`Expr.MathMeaningAtIn.callCharactersInDirect`）、右辺が呼出しのパイプ（`Expr.MathMeaningAtIn.pipeCallCharactersIn`）。
   内部の述語の二つの規則（`E_PredicateCall`・`E_PredicateProject`）は公開の呼出しの式を断る
   （`Check.checkExprAt_call_predicate`）ので、呼出しの二つの腕の中で閉じる。 -/
 namespace Benitoite.Release.Refinement.Surface
@@ -150,7 +150,7 @@ theorem reflectCharactersIn?_positions {ts : List Ty} {positions : List Nat} {sr
     · cases h
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {Obs : MetricObligation → Prop}
 
 /-- 真の guard の一つの値の場合の列には、guard が真の場合がある（真偽値の項は二つの場合に分かれ、どちらかの guard が
 真である）。 -/
@@ -305,7 +305,7 @@ theorem Check.charactersInDirect_math {cons : ConName → Option ConDecl} {ι : 
   exact hm.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ os) rfl
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 値の引数を飛ばし全てを写す引数の列の写しで、評価する引数が式の言明を満たせば、各引数の写しの場合の列は、引数の値の条件の列（`argMeanings`）の意味を満たす。 -/
 theorem Exprs.reflectCasesList?_argMeanings {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
@@ -317,22 +317,22 @@ theorem Exprs.reflectCasesList?_argMeanings {cons : ConName → Option ConDecl} 
     Ty.SupportList (· ∈ q.formation.atoms) tys → gl.Support q.formation.atoms →
     Check.checkTypesAt q rows Δ C Γ Φ R path' args.evaluated tys ε gl = true →
     (∀ e ∈ args.reflectList, e.argValueOf? = none →
-      Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
-    args.reflectCasesList? B E path true plans gl = some os →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) →
+    args.reflectCasesList? B E path true plans gl = some os → (∀ o ∈ os, o.ObligationsAll Obs) →
     ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) (os.map (·.cases))
       (argMeanings cons ι ηΓ ts args tys)
-  | .nil, _, _, tys, _, gl, _, os, _, _, _, _, h => by
+  | .nil, _, _, tys, _, gl, _, os, _, _, _, _, h, _ => by
     unfold Exprs.reflectCasesList? at h
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
     exact .nil
-  | .cons e rest, plans, hpl, tys, path', gl, ε, os, hts, hgl, hty, ih, h => by
+  | .cons e rest, plans, hpl, tys, path', gl, ε, os, hts, hgl, hty, ih, h, hobs => by
     have hhead : ReflectArgPlan.headOf plans = .translate := by
       cases plans with
       | nil => rfl
       | cons pl _ => exact hpl pl List.mem_cons_self
     have hpl' : ∀ pl ∈ plans.tail, pl = .translate := fun pl h' => hpl pl (List.mem_of_mem_tail h')
     have ihr : ∀ e' ∈ rest.reflectList, e'.argValueOf? = none →
-        Expr.MathMeaningAt cons ι ts η Q B e' q rows Δ C Γ Φ R .other E path ηΓ :=
+        Expr.MathMeaningAtIn Obs cons ι ts η Q B e' q rows Δ C Γ Φ R .other E path ηΓ :=
       fun e' he' => ih e' (by simp [Exprs.reflectList, he'])
     unfold Exprs.reflectCasesList? at h
     cases hv : e.argValueOf? with
@@ -344,7 +344,7 @@ theorem Exprs.reflectCasesList?_argMeanings {cons : ConName → Option ConDecl} 
       have hm := Expr.valueArg_translate_true hQ hp hv ho
       simp only [argMeanings, hv, List.map_cons]
       exact .cons hm (Exprs.reflectCasesList?_argMeanings hQ hp rest _ hpl' tys path' gl ε os' hts hgl hty
-        ihr hos')
+        ihr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)))
     | none =>
       simp only [hv, Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h
       simp only [Exprs.evaluated_cons, hv] at hty
@@ -364,15 +364,15 @@ theorem Exprs.reflectCasesList?_argMeanings {cons : ConName → Option ConDecl} 
       have hgs : gs.Support q.formation.atoms := by
         simp only [Check.Guide.Support, Check.GuidesSupport] at hgl
         exact hgl.2.2.1
-      have hm := ih e (by simp [Exprs.reflectList]) hv _ ge l ε o hl hge hce ho
+      have hm := ih e (by simp [Exprs.reflectList]) hv _ ge l ε o hl hge hce ho (hobs o List.mem_cons_self)
       simp only [argMeanings, hv, List.map_cons]
       exact .cons hm (Exprs.reflectCasesList?_argMeanings hQ hp rest _ hpl' tys' _ gs ε os' hts' hgs hrest
-        ihr hos')
+        ihr hos' (fun x hx => hobs x (List.mem_cons_of_mem _ hx)))
 
 end
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- 三つの値の引数の文字の範囲の述語の呼出し（`String.charactersIn("abc", 'a', 'z')` の形。三つの引数がどれも値）:
@@ -381,7 +381,7 @@ set_option maxHeartbeats 4000000 in
 直接の呼出しの規則（`E_CallDirect`）は全てが値の呼出しを断る。写しは述語 `Pred.charactersIn` の真偽の場合で、署名の結果の
 型は篩の無い真偽値の基本型（`ReflectPrimRetAgree`。`String.charactersIn` は篩を持たない）なので、真偽の値は署名の結果の型の
 意味を満たし、包摂の証明書で検査の型の意味に移る。 -/
-theorem Expr.MathMeaningAt.callCharactersInValues {cons : ConName → Option ConDecl} {Q : CallCond}
+theorem Expr.MathMeaningAtIn.callCharactersInValues {cons : ConName → Option ConDecl} {Q : CallCond}
     {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {positions : List Nat} {e1 e2 e3 : Expr} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -390,13 +390,13 @@ theorem Expr.MathMeaningAt.callCharactersInValues {cons : ConName → Option Con
     (hev3 : e3.argValueOf? = some v3) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.call (.primName "String.charactersIn" ts' es xs) labels positions (.cons e1 (.cons e2 (.cons e3 .nil))))
       q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -514,7 +514,7 @@ theorem Expr.MathMeaningAt.callCharactersInValues {cons : ConName → Option Con
 end
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- 評価する引数のある文字の範囲の述語の呼出し（`String.charactersIn(f(x), 'a', 'z')` の形。少なくとも一つの引数が
@@ -522,7 +522,7 @@ set_option maxHeartbeats 4000000 in
 引数は依存列に束縛する。写しの真偽の値は、評価した引数の観測（引数の写しの場合の値）を束縛した環境で、署名の結果の型
 （篩の無い真偽値の基本型）の意味を満たし、包摂の証明書で検査の型の意味に移る（`Check.charactersInDirect_math`）。値だけの
 直接の呼出しの規則の案内では、評価する引数の写しが通らない。内部の述語の二つの規則は公開の呼出しの式を断る。 -/
-theorem Expr.MathMeaningAt.callCharactersInDirect {cons : ConName → Option ConDecl} {Q : CallCond}
+theorem Expr.MathMeaningAtIn.callCharactersInDirect {cons : ConName → Option ConDecl} {Q : CallCond}
     {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -531,13 +531,13 @@ theorem Expr.MathMeaningAt.callCharactersInDirect {cons : ConName → Option Con
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (ih : ∀ e ∈ args.reflectList, e.argValueOf? = none →
-      Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.primName "String.charactersIn" ts' es xs) labels positions args)
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.primName "String.charactersIn" ts' es xs) labels positions args)
       q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -573,7 +573,7 @@ theorem Expr.MathMeaningAt.callCharactersInDirect {cons : ConName → Option Con
           exact hg.2.1
         simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
         have hms := Exprs.reflectCasesList?_argMeanings hQ hp args _ hplT (hh.tys 0) _ ga ε os
-          (hhs.tys 0) hga hty ih hos
+          (hhs.tys 0) hga hty ih hos (hObs.of_flatMap fun _ hm => hm)
         refine reflectCombinePred_meaning hms (fun xs P hxs hP => reflectCharactersIn?_callsAll hxs hP) ?_ hcs
         intro xs P hxs _
         obtain ⟨obs, hobs⟩ := argMeanings_obs args (hh.tys 0) _ ga xs hty hxs
@@ -611,29 +611,29 @@ theorem Exprs.reflectCasesList?_translate_plans {B : ReflectBodyEnv} {E : Reflec
     simp only [ReflectArgPlan.headOf, List.tail_cons, List.tail_nil, ih]
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が文字の範囲の述語の呼出しのパイプ（`s |> String.charactersIn('a', 'z')` の形。`E_PipeCallDirect`）: 左辺と
 引数の式の言明から、パイプの式の言明を得る。左辺と全ての引数は依存列に束縛する。写しの真偽の値は、左辺と引数の写しの
 場合の値を束縛した環境で、署名の結果の型の意味を満たし、包摂の証明書で検査の型の意味に移る
 （`Check.charactersInDirect_math`）。 -/
-theorem Expr.MathMeaningAt.pipeCallCharactersIn {cons : ConName → Option ConDecl} {Q : CallCond}
+theorem Expr.MathMeaningAtIn.pipeCallCharactersIn {cons : ConName → Option ConDecl} {Q : CallCond}
     {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hpa : ReflectPrimRetAgree q.B)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.pipe l (.call (.primName "String.charactersIn" ts' es xs) labels positions args)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -672,8 +672,10 @@ theorem Expr.MathMeaningAt.pipeCallCharactersIn {cons : ConName → Option ConDe
       exact hg.2.2.1
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hol hos
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_flatMap (fun _ hm => hm) ol List.mem_cons_self)
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 1) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (fun o' ho' => hObs.of_flatMap (fun _ hm => hm) o' (List.mem_cons_of_mem _ ho'))
     have hms : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) (ol.cases :: os.map (·.cases))
         ((hh.ty 0 :: hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts [])) :=
       .cons hml (ListForall₂.casesMeaning_map hall)

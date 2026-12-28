@@ -18,15 +18,15 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
   引数の観測が整数であること（`Check.checkExprAt_callPrim1_math`）。
 - 写しの読み: 一つの引数の組込みの項の解釈は、写しの値の項（`reflectPrimValueTerm`）を、自己に引数の項の解釈を置いた環境で
   解釈した値であること（`ReflectTermEnv.primCallObserved?_one`）。
-- 腕: 引数が評価する式一つで位置が `[0]` の組込みの呼出しの式の言明（`Expr.MathMeaningAt.callPrim1`）。
+- 腕: 引数が評価する式一つで位置が `[0]` の組込みの呼出しの式の言明（`Expr.MathMeaningAtIn.callPrim1`）。
 - 幅を広げる変換の関数: 呼ぶ関数の宣言の形の判定（`reflectWidenDeclOk`）から、同じ形の呼出しの式の言明
-  （`Expr.MathMeaningAt.callWiden1`）。
-- パイプ: 右辺が同じ組込みか幅を広げる変換の関数の名前のパイプ（`E_PipeApplyDirect`）の言明（`Expr.MathMeaningAt.pipePrim`・
-  `Expr.MathMeaningAt.pipeWiden`）と、右辺が引数の無いそれらの呼出しのパイプ（`E_PipeCallDirect`）の言明
-  （`Expr.MathMeaningAt.pipeCallPrim`・`Expr.MathMeaningAt.pipeCallWiden`）。二つのパイプの規則は、検査の読みを共に使う
+  （`Expr.MathMeaningAtIn.callWiden1`）。
+- パイプ: 右辺が同じ組込みか幅を広げる変換の関数の名前のパイプ（`E_PipeApplyDirect`）の言明（`Expr.MathMeaningAtIn.pipePrim`・
+  `Expr.MathMeaningAtIn.pipeWiden`）と、右辺が引数の無いそれらの呼出しのパイプ（`E_PipeCallDirect`）の言明
+  （`Expr.MathMeaningAtIn.pipeCallPrim`・`Expr.MathMeaningAtIn.pipeCallWiden`）。二つのパイプの規則は、検査の読みを共に使う
   （`Check.pipePrimVals_math`・`Check.pipeWidenVals_math`）。
 - 値の引数: 引数が値一つ（`Expr.argValueOf?` が値を返す式）の組込みの呼出しと幅を広げる変換の関数の呼出し
-  （`E_CallDirectValues`）の言明（`Expr.MathMeaningAt.callPrim1Value`・`Expr.MathMeaningAt.callWiden1Value`）。幅を広げる
+  （`E_CallDirectValues`）の言明（`Expr.MathMeaningAtIn.callPrim1Value`・`Expr.MathMeaningAtIn.callWiden1Value`）。幅を広げる
   変換の引数の観測が整数であることは、写しが引数の型を整数と照らすこと（`reflectCombine_one_integer`）と、写しの値の型が
   整数なら解釈が整数であること（`Expr.reflectValue?_fieldValue_integer`）から得る。
 
@@ -320,7 +320,7 @@ theorem Check.checkExprAt_callPrim1_math {cons : ConName → Option ConDecl} {ι
     exact MathMeaning.integer_of_sort hm2 hsa
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 写しの扱う一つの仮引数の組込みの署名は、引数の型の一つの形を持つ（`Check.checkExprAt_callPrim1_math` の前提の形）。 -/
 theorem ReflectPrimRetAgree.one_shape {B : Builtins} (hpa : ReflectPrimRetAgree B) {b : PrimName} {s : «Sort»}
@@ -359,7 +359,7 @@ theorem reflectPrimParamSorts_one_ne_charactersIn {b : PrimName} (hlen : (reflec
 /-- 一つの評価する引数の組込みの呼出し（幅を広げる変換・measure・正規表現の所属）: 引数の式の言明から、呼出しの式の
 言明を得る。写しの値は、引数の値の項に組込みの値の項（`reflectPrimValueTerm`）を当てた項であり、その解釈は、組込みの
 表の署名の結果の型の意味を満たす（署名の形の対応 `ReflectPrimRetAgree` から `ReflectPrimRetInputsAgree.math` で得る）。 -/
-theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callPrim1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -368,15 +368,15 @@ theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : Ca
     (hlen : (reflectPrimParamSorts b).length = 1)
     (hev : e.argValueOf? = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   have hm := reflectPrimParamSorts_one_ne_matches hlen
   have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -427,6 +427,7 @@ theorem Expr.MathMeaningAt.callPrim1 {cons : ConName → Option ConDecl} {Q : Ca
           rfl
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+          (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
         have hci' : (b == "String.charactersIn") = false := by simpa using hci
         simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
           List.map_nil] at hout
@@ -658,12 +659,12 @@ theorem Check.checkExprAt_callWiden1_math {cons : ConName → Option ConDecl} {�
   exact MathMeaning.unshift_withSelf_subst hη.1 hm'
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 一つの評価する引数の幅を広げる変換の呼出し（関数の名前の呼出し。`@reflect` の関数でも欄の参照でも構成子の判定でもない）:
 引数の式の言明から、呼出しの式の言明を得る。写しの値は引数の値の項そのものであり、呼ぶ関数の宣言の形の判定
 （`reflectWidenDeclOk`）から、その解釈は検査の型の意味を満たす。 -/
-theorem Expr.MathMeaningAt.callWiden1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callWiden1 {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -673,13 +674,13 @@ theorem Expr.MathMeaningAt.callWiden1 {cons : ConName → Option ConDecl} {Q : C
     (hacc : E.accessorOf f = none)
     (hev : e.argValueOf? = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -729,6 +730,7 @@ theorem Expr.MathMeaningAt.callWiden1 {cons : ConName → Option ConDecl} {Q : C
           rfl
         subst hnil
         have hme := ih (Check.child (Check.child path' 0) 0) ge1 lt ε oe hlts hge1 hce hoe
+          (hObs.of_sub (reflectCallOut?_obligations_sub hout oe (by simp)))
         simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
         obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
         refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ (lt.subst ts [])]) (.cons hme .nil) ?_ ?_ hcs
@@ -1020,11 +1022,11 @@ theorem Check.checkExprAt_pipeWiden_math {cons : ConName → Option ConDecl} {ι
   exact ⟨gl, rfl, hcl, Check.pipeWidenVals_math hr hD ha hhs hwd hctx hhd hv hsub hη hΦ⟩
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 右辺が一つの仮引数の組込み（幅を広げる変換・measure・正規表現の所属）の名前のパイプ: 左辺の式の言明から、パイプの式の
-言明を得る（`Expr.MathMeaningAt.callPrim1` のパイプの版）。 -/
-theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+言明を得る（`Expr.MathMeaningAtIn.callPrim1` のパイプの版）。 -/
+theorem Expr.MathMeaningAtIn.pipePrim {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1033,14 +1035,14 @@ theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : Cal
     (hlen : (reflectPrimParamSorts b).length = 1)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.primName b ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.primName b ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
   have hm := reflectPrimParamSorts_one_ne_matches hlen
   have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1062,6 +1064,7 @@ theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : Cal
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     have hci' : (b == "String.charactersIn") = false := by simpa using hci
     simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
       List.map_nil] at hout
@@ -1096,9 +1099,9 @@ theorem Expr.MathMeaningAt.pipePrim {cons : ConName → Option ConDecl} {Q : Cal
       · cases hu
         exact hbool hb' ι η
 
-/-- 右辺が幅を広げる変換の関数の名前のパイプ: 左辺の式の言明から、パイプの式の言明を得る（`Expr.MathMeaningAt.callWiden1` の
+/-- 右辺が幅を広げる変換の関数の名前のパイプ: 左辺の式の言明から、パイプの式の言明を得る（`Expr.MathMeaningAtIn.callWiden1` の
 パイプの版）。 -/
-theorem Expr.MathMeaningAt.pipeWiden {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeWiden {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1107,12 +1110,12 @@ theorem Expr.MathMeaningAt.pipeWiden {cons : ConName → Option ConDecl} {Q : Ca
     (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
     (hacc : E.accessorOf f = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1133,6 +1136,7 @@ theorem Expr.MathMeaningAt.pipeWiden {cons : ConName → Option ConDecl} {Q : Ca
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil) ?_ ?_ hcs
@@ -1548,7 +1552,7 @@ theorem reflectCombine_widen_integer {E : ReflectTermEnv} {b : PrimName} {ts : L
   reflectCombine_one_integer (ReflectTermEnv.primCall?_widen_arg hw) h
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 一つの値の引数の組込みの呼出し（幅を広げる変換・measure・正規表現の所属）: 局所の列の対応の下で、呼出しの式の言明が
 成り立つ。型付けは値だけの直接の呼出しの規則（`E_CallDirectValues`）で、直接の呼出しの規則は全てが値の引数では通らない。
@@ -1556,7 +1560,7 @@ variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
 型の意味を満たす。幅を広げる変換の引数の値の項の解釈が整数であることは、写しが引数の型を整数と照らすこと
 （`reflectCombine_widen_integer`）と、写しの値の型が整数なら解釈が整数であること（`Expr.reflectValue?_fieldValue_integer`）
 から得る。 -/
-theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callPrim1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1566,14 +1570,14 @@ theorem Expr.MathMeaningAt.callPrim1Value {cons : ConName → Option ConDecl} {Q
     {v : Val} (hev : e.argValueOf? = some v) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   have hm := reflectPrimParamSorts_one_ne_matches hlen
   have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1747,7 +1751,7 @@ theorem funRetTyAt_widen_value_meaning {cons : ConName → Option ConDecl} {ι :
 列の対応の下で、呼出しの式の言明が成り立つ。型付けは値だけの直接の呼出しの規則（`E_CallDirectValues`）で、結果の型は呼ぶ
 関数の宣言の結果の型を値で読んだ型（`funRetTyAt_widen_value_meaning`）。写しの値は引数の値の項そのものであり、写しが引数の型を整数と照らすので
 （`ReflectTermEnv.funCall?_widen_arg`）、その解釈は整数の観測で、宣言の結果の型の意味を満たす。 -/
-theorem Expr.MathMeaningAt.callWiden1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.callWiden1Value {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {labels : List (Option String)} {e : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1757,12 +1761,12 @@ theorem Expr.MathMeaningAt.callWiden1Value {cons : ConName → Option ConDecl} {
     {v : Val} (hev : e.argValueOf? = some v) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true) :
-    Expr.MathMeaningAt cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
@@ -1889,11 +1893,11 @@ theorem Expr.MathMeaningAt.callWiden1Value {cons : ConName → Option ConDecl} {
 end
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 右辺が引数の無い一つの仮引数の組込みの呼出しのパイプ（`l |> b()`。`E_PipeCallDirect`）: 左辺の式の言明から、パイプの
-式の言明を得る（`Expr.MathMeaningAt.pipePrim` の呼出しの形の版）。 -/
-theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+式の言明を得る（`Expr.MathMeaningAtIn.pipePrim` の呼出しの形の版）。 -/
+theorem Expr.MathMeaningAtIn.pipeCallPrim {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1902,15 +1906,15 @@ theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q :
     (hlen : (reflectPrimParamSorts b).length = 1)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.call (.primName b ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.primName b ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   have hm := reflectPrimParamSorts_one_ne_matches hlen
   have hci := reflectPrimParamSorts_one_ne_charactersIn hlen
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -1939,6 +1943,7 @@ theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q :
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     have hci' : (b == "String.charactersIn") = false := by simpa using hci
     simp only [reflectCallOut?, reflectOuts, hci', Bool.false_eq_true, ↓reduceIte, List.map_cons,
       List.map_nil] at hout
@@ -1974,8 +1979,8 @@ theorem Expr.MathMeaningAt.pipeCallPrim {cons : ConName → Option ConDecl} {Q :
         exact hbool hb' ι η
 
 /-- 右辺が引数の無い幅を広げる変換の関数の呼出しのパイプ（`l |> f()`。`E_PipeCallDirect`）: 左辺の式の言明から、パイプの
-式の言明を得る（`Expr.MathMeaningAt.pipeWiden` の呼出しの形の版）。 -/
-theorem Expr.MathMeaningAt.pipeCallWiden {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+式の言明を得る（`Expr.MathMeaningAtIn.pipeWiden` の呼出しの形の版）。 -/
+theorem Expr.MathMeaningAtIn.pipeCallWiden {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
     {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
@@ -1984,13 +1989,13 @@ theorem Expr.MathMeaningAt.pipeCallWiden {cons : ConName → Option ConDecl} {Q 
     (htest : B.testerOf f = none) (hsig : E.sigOf f = none)
     (hacc : E.accessorOf f = none) (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
+    (ih : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] .nil)) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hp ha hg hc ho
+  intro g a ε o hp ha hg hc ho hObs
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
   obtain ⟨ol, hol, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -2018,6 +2023,7 @@ theorem Expr.MathMeaningAt.pipeCallWiden {cons : ConName → Option ConDecl} {Q 
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
     have hme := ih (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (reflectCallOut?_obligations_sub hout ol (by simp)))
     simp only [reflectCallOut?, reflectOuts, htest, hsig, List.map_cons, List.map_nil] at hout
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
     refine reflectCombine_meaning (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hme .nil) ?_ ?_ hcs

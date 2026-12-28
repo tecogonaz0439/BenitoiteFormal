@@ -3,7 +3,7 @@ import Benitoite.Release.Refinement.MathReadingConstructors
 /-! # パイプの構成子とリストのリテラルの、数学の意味の部品
 
 右辺が構成子のパイプ（`E_PipeConCall`。`x |> Pair(y)`、`E_PipeConValue`。`x |> Some`）とリストのリテラル（`E_List`・
-`E_ListRefined`。`[x, y]`）の腕を、構成子の呼出しの腕（`Expr.MathMeaningAt.conCall`）と同じ形で閉じる。
+`E_ListRefined`。`[x, y]`）の腕を、構成子の呼出しの腕（`Expr.MathMeaningAtIn.conCall`）と同じ形で閉じる。
 
 - パイプの構成子: 左辺を先頭の引数とする構成子の値の検査は、構成子の呼出しと同じ形の `valsTys` を、左辺の型を先頭に
   足した型の列で照らす。構成子の値の読み（`Check.conValsTys_math`）をその型の列に当てる
@@ -14,11 +14,11 @@ import Benitoite.Release.Refinement.MathReadingConstructors
   束縛した変数のリストを自己に開いた述語の証明書を、束縛の環境で読む（`Check.checkExprAt_listRefined_math`。
   `Pred.interpret_liftRef_bindArgs`・`interpretSlots_toTermSlots_boundVars`）。写しは、要素の写しの値の項を並べたリストの
   値の項である（`reflectListBuild_eq`）。
-- 腕: `Expr.MathMeaningAt.pipeConCall`・`Expr.MathMeaningAt.pipeConValue`・`Expr.MathMeaningAt.list`。 -/
+- 腕: `Expr.MathMeaningAtIn.pipeConCall`・`Expr.MathMeaningAtIn.pipeConValue`・`Expr.MathMeaningAtIn.list`。 -/
 namespace Benitoite.Release.Refinement.Surface
 
 section
-variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty}
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
 /-- 右辺が構成子の呼出しのパイプ（`E_PipeConCall`）の検査の意味: 左辺と引数の列の検査と、左辺と引数の観測の列が型の列の
 意味を満たせば構成子の値が検査の型の意味を満たすこと。 -/
@@ -98,7 +98,7 @@ theorem Check.checkExprAt_pipeConValue_math {cons : ConName → Option ConDecl} 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が構成子の呼出しのパイプ（`x |> Pair(y)` の形。`E_PipeConCall`）: 左辺と引数の式の言明から、パイプの式の言明を
 得る。写しは左辺と引数の写しの値の項を欄に並べた構成子の値の項で、左辺と引数の観測の列は型の列の意味を満たす。 -/
-theorem Expr.MathMeaningAt.pipeConCall {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeConCall {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {l : Expr} {c : ConName} {us : List Ty} {args : Exprs}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position}
@@ -108,13 +108,13 @@ theorem Expr.MathMeaningAt.pipeConCall {cons : ConName → Option ConDecl} {Q : 
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.pipe l (.conCall c us args)))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.conCall c us args)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.conCall c us args)) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.2.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -147,8 +147,10 @@ theorem Expr.MathMeaningAt.pipeConCall {cons : ConName → Option ConDecl} {Q : 
       Check.checkExprAt_pipeConCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hol hos
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_flatMap (fun _ hm => hm) ol List.mem_cons_self)
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 1) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (fun o' ho' => hObs.of_flatMap (fun _ hm => hm) o' (List.mem_cons_of_mem _ ho'))
     refine reflectCombine_meaning (Ms := (hh.ty 0 :: hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (.cons hml (ListForall₂.casesMeaning_map hall)) ?_ ?_ hcs
     · intro xs w hx hb
@@ -164,7 +166,7 @@ theorem Expr.MathMeaningAt.pipeConCall {cons : ConName → Option ConDecl} {Q : 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が構成子の値のパイプ（`x |> Some` の形。`E_PipeConValue`）: 左辺の式の言明から、パイプの式の言明を得る。写しは
 左辺の写しの値の項を欄に置いた構成子の値の項である。 -/
-theorem Expr.MathMeaningAt.pipeConValue {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.pipeConValue {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {l : Expr} {c : ConName} {us : List Ty} {names : List String}
     {ps : List Ty} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
     {R : Option Ty} {p : Position}
@@ -175,12 +177,12 @@ theorem Expr.MathMeaningAt.pipeConValue {cons : ConName → Option ConDecl} {Q :
     (hes : Check.ExprSupport q (.pipe l (.conValue c us names ps)))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihl : Expr.MathMeaningAt cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.pipe l (.conValue c us names ps)) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.conValue c us names ps)) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.2.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -207,6 +209,7 @@ theorem Expr.MathMeaningAt.pipeConValue {cons : ConName → Option ConDecl} {Q :
     obtain ⟨hcl, hmean⟩ := Check.checkExprAt_pipeConValue_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hol
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
+      (hObs.of_sub (fun _ hm => by simp [hm]))
     refine reflectCombine_meaning (Ms := [hh.ty 0].map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (.cons hml .nil) ?_ ?_ hcs
     · intro xs w hx hb
@@ -396,19 +399,19 @@ set_option maxHeartbeats 4000000 in
 写しの値の項を並べたリストの値の項で、要素の観測は案内の型の列の意味を満たす（`Check.checkExprAt_list_math`・
 `Check.checkExprAt_listRefined_math`）。リストのリテラルは値を持たない（`Expr.valueOf?` が none）ので、篩の導入の層は
 検査の結果だけから得る。 -/
-theorem Expr.MathMeaningAt.list {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+theorem Expr.MathMeaningAtIn.list {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {t : Ty} {es : Exprs} {q : Check.Input} {rows : List Bool}
     {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.list t es))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ih : ∀ e ∈ es.reflectList, Expr.MathMeaningAt cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAt cons ι ts η Q B (.list t es) q rows Δ C Γ Φ R p E path ηΓ := by
+    (ih : ∀ e ∈ es.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.list t es) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_list B t es)
     (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho
+  intro g a ε o hgp ha hg hc ho hObs
   have ht : t.Support (· ∈ q.formation.atoms) := hes.1
   unfold Expr.reflectCases? at ho
   obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
@@ -442,7 +445,7 @@ theorem Expr.MathMeaningAt.list {cons : ConName → Option ConDecl} {Q : CallCon
       · exact Check.checkExprAt_listRefined_math hr hD hctx hhs ht ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning es ih (Check.child path' 0) (hh.tys 0) ε ga os
-      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)
     refine reflectCombine_meaning (Ms := (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
       (ListForall₂.casesMeaning_map hall) ?_ ?_ hcs
     · intro xs w hx hb
