@@ -13,6 +13,7 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
 - `ArgValuesAgree`: 値の引数の位置で、写しの値の解釈が値の項の解釈であること。
 - `recordFields_argValues_interpret`: 依存列に当てる値の列の解釈は、写しの引数を仮引数の順に並べた列の解釈である。
 - `Check.checkExprAt_callDirect_plain`: 辞書・範囲・行の仮引数を持たない名前付き関数の直接の呼出しの検査の成功の形。
+  `Check.checkExprAt_callDirect_plain_effs` は、効果の仮引数を持つ関数の形（効果の引数の数は効果の仮引数の数）。
 - `Check.checkExprAt_callDirect_typeArgs`・`Check.checkExprAt_callDirectValues_typeArgs`: 名前付き関数の直接の呼出しの検査の
   成功から、型引数の数と kind の検査を得る。`CheckFormation.argsKinded_noTapp` は、全て値の kind の文脈で kind の検査に通る
   型引数が型変数の適用を持たないことを示す。
@@ -33,7 +34,7 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
   値の項の条件を取り出す）。
 - `Check.reflectCallDirect_math_vals` など `_vals` の付く四つの補題: 上の補題の、依存列の検査に当てる値の列を一般にした形。
   値の列の解釈が並べ替えた写しの値の解釈に等しいことと、値の数が位置の数であることを前提に置く。パイプの形の呼出しの腕も
-  この形を使う。
+  この形を使う。`_vals_effs` の付く補題は、依存列を効果の引数でも具体化した形である。
 - `CheckArguments.arg_termForm_math`・`CheckArguments.elems_termForm_math`・`CheckArguments.fields_termForm_math`:
   値の項を持つ値の形（`Val.TermForm`。局所の変数・定数・構成子の値・リストの値）の値の検査が通れば、値の項の解釈は検査の
   型の意味を満たす。呼出しの引数の位置の値はこの形である（`Expr.argValueOf_termForm`）。
@@ -210,15 +211,15 @@ theorem recordFields_argValues_toTerm_isSome (k n : Nat) (positions : List Nat) 
     exact argValues_toTerm_isSome k args w (List.mem_of_getElem? hj)
 
 
-/-- 名前付き関数の頭（辞書を持たない形）: 前置する辞書は無く、辞書の仮引数も無く、依存列は宣言の依存列（範囲の実引数を
-当てた形）を型引数で具体化したものである。範囲の仮引数が無ければ範囲の実引数も無く、行の仮引数が無ければ行の実引数も無い。 -/
-theorem CheckArguments.head_funName_plain {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+/-- `CheckArguments.head_funName_plain` の効果の仮引数を持つ版: 効果の引数の数は効果の仮引数の数で、依存列は効果の引数でも
+具体化する。 -/
+theorem CheckArguments.head_funName_plain_effs {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
     {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
     {path : List Nat} {f : FunName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
-    {ds : List DictEv} {fd : FunDecl} (hf : D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    {ds : List DictEv} {fd : FunDecl} (hf : D.funs f = some fd) (hnr : fd.rangeParams = [])
     (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.funName f ts es xs) g = some (t, ds)) :
-    ds = [] ∧ es = [] ∧ fd.dictParams = [] ∧
-      t = CheckFormation.instTel q (CheckArguments.functionRangeTel q [] fd.tel) ts [] := by
+    ds = [] ∧ es.length = fd.neffs ∧ fd.dictParams = [] ∧
+      t = CheckFormation.instTel q (CheckArguments.functionRangeTel q [] fd.tel) ts es := by
   cases g <;> simp only [CheckArguments.head, reduceCtorEq] at h
   cases hrs : closedRanges xs with
   | none => simp [hrs] at h
@@ -234,12 +235,25 @@ theorem CheckArguments.head_funName_plain {q : CheckFormation.Input} {D : Declar
         cases rs with
         | nil => rfl
         | cons r rs => simp [CheckArguments.rangesFit, CheckArguments.rangeKinds, hnr] at hfit
-      have hes0 : es = [] := by
+      have hes0 : es.length = fd.neffs := by
         simp only [CheckAdmissible.instantiationCheck, Bool.and_eq_true, decide_eq_true_eq] at hinst
-        exact List.eq_nil_of_length_eq_zero (by rw [hinst.1.1.1.1.2, hne])
-      subst hrs0 hes0
-      exact ⟨rfl, rfl, hdict, rfl⟩
+        exact hinst.1.1.1.1.2
+      subst hrs0
+      exact ⟨rfl, hes0, hdict, rfl⟩
     · cases h2
+
+/-- 名前付き関数の頭（辞書を持たない形）: 前置する辞書は無く、辞書の仮引数も無く、依存列は宣言の依存列（範囲の実引数を
+当てた形）を型引数で具体化したものである。範囲の仮引数が無ければ範囲の実引数も無く、行の仮引数が無ければ行の実引数も無い。 -/
+theorem CheckArguments.head_funName_plain {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {f : FunName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv} {fd : FunDecl} (hf : D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.funName f ts es xs) g = some (t, ds)) :
+    ds = [] ∧ es = [] ∧ fd.dictParams = [] ∧
+      t = CheckFormation.instTel q (CheckArguments.functionRangeTel q [] fd.tel) ts [] := by
+  obtain ⟨h1, h2, h3, h4⟩ := CheckArguments.head_funName_plain_effs hf hnr h
+  obtain rfl : es = [] := List.eq_nil_of_length_eq_zero (by rw [h2, hne])
+  exact ⟨h1, rfl, h3, h4⟩
 
 /-- 型引数の制約の検査（`CheckArguments.satAll`）が通れば、型引数の列と型パラメータの列の長さは等しい。 -/
 theorem CheckArguments.satAll_length {s : List Atom} {sat : SatDec} {C : TypeCtx} {as : List Ty}
@@ -372,6 +386,30 @@ theorem Check.checkExprAt_callDirectValues_typeArgs {q : Check.Input} {rows : Li
   unfold Check.head at hhd
   exact CheckArguments.head_funName_typeArgs hfd hhd
 
+/-- `Check.checkExprAt_callDirect_plain` の効果の仮引数を持つ版。 -/
+theorem Check.checkExprAt_callDirect_plain_effs {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : FunName} {ts' : List Ty}
+    {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {fd : FunDecl}
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.funName f ts' es xs) labels positions args) a ε
+      (.node .E_CallDirect hh gs) = true) :
+    ∃ ga, gs = [ga] ∧ es.length = fd.neffs ∧ fd.dictParams = [] ∧ args.length = positions.length ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 0) args.evaluated (hh.tys 0) ε ga = true ∧
+      Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
+        (recordFields positions.length positions (argValues (hh.tys 0).length args.argPlan) (.const .unit))
+        (Tel.shiftV (hh.tys 0).length 0
+          (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+        (hh.ty 0) (hh.eff 0) hh 0 = true ∧
+      Check.subtype q (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) hh 0 (hh.ty 0)
+        (a.shiftV (hh.tys 0).length 0) = true := by
+  obtain ⟨ga, t, ds, rfl, hhd, hlen, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_vals hc
+  unfold Check.head at hhd
+  obtain ⟨rfl, hel, hdict, rfl⟩ := CheckArguments.head_funName_plain_effs hfd hnr hhd
+  rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
+  simp only [List.map_nil, List.nil_append] at hv
+  exact ⟨ga, rfl, hel, hdict, hlen, hty, hv, hsub⟩
+
 /-- 直接の呼出しの規則（`E_CallDirect`）で、辞書・範囲・行の仮引数を持たない名前付き関数を呼ぶ検査の成功の形: 依存列は
 宣言の引数の名前と型の列から作る依存列を型引数で具体化したもので、当てる値の列は書いた順の値の列（評価する引数は束縛の
 変数、値の引数は束縛の数だけずらした値）を宣言の順に並べた列である。 -/
@@ -391,12 +429,9 @@ theorem Check.checkExprAt_callDirect_plain {q : Check.Input} {rows : List Bool} 
         (hh.ty 0) (hh.eff 0) hh 0 = true ∧
       Check.subtype q (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) hh 0 (hh.ty 0)
         (a.shiftV (hh.tys 0).length 0) = true := by
-  obtain ⟨ga, t, ds, rfl, hhd, hlen, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_vals hc
-  unfold Check.head at hhd
-  obtain ⟨rfl, rfl, hdict, rfl⟩ := CheckArguments.head_funName_plain hfd hnr hne hhd
-  rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
-  simp only [List.map_nil, List.nil_append] at hv
-  exact ⟨ga, rfl, rfl, hdict, hlen, hty, hv, hsub⟩
+  obtain ⟨ga, h1, h2, h3⟩ := Check.checkExprAt_callDirect_plain_effs hfd hnr hc
+  obtain rfl : es = [] := List.eq_nil_of_length_eq_zero (by rw [h2, hne])
+  exact ⟨ga, h1, rfl, h3⟩
 
 /-- 書いた順の引数を仮引数の順に並べ替えられるなら、仮引数の数は位置の列の長さである。 -/
 theorem reflectArgsInOrder_length_eq {α : Type} {n : Nat} {positions : List Nat} {xs o : List α}
@@ -417,6 +452,87 @@ theorem reflectArgsInOrder_args_length {α : Type} {n : Nat} {positions : List N
     simp only [Bool.and_eq_true, beq_iff_eq] at hc'
     exact hc'.2
   · cases h
+
+/-- `Check.reflectCallDirect_math_vals` の効果の引数の版: 依存列を効果の引数の列 `es` でも具体化し、依存列の行は `es` の範囲にある。 -/
+theorem Check.reflectCallDirect_math_vals_effs {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff}
+    {vals : List Val} {a : Ty} {hh : Check.Hints} {tys : List Ty} {fd : FunDecl} {nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms) (ha : a.Support (· ∈ q.formation.atoms))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vals
+      (Tel.shiftV tys.length 0
+        (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel} {os : List (Option Observation)}
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) (os))
+    (hval : ∀ v ∈ vals,
+      ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ (os).length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs (os)) (b.subst ts [])
+        ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs (os)))))
+    {ordered : List ReflectValue}
+    (heq : vals.map (fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) =
+      ordered.map (·.1.bind (Term.interpret ι η)))
+    (hvs : ∀ v ∈ vals, (v.toTerm?).isSome = true) (hlv : fd.params.length = vals.length)
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    L.ArgsPre cons L.standardModel f
+        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        (ordered.map (·.1.bind (Term.interpret ι η))) ∧
+      (MathArgs cons ι (d.params.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+          (ordered.map (·.1.bind (Term.interpret ι η))) ∧
+        ∀ p ∈ d.argumentRefinements,
+          p.interpret ι (ObservationEnvModel.ofArgs (ordered.map (·.1.bind (Term.interpret ι η)))) = true) ∧
+      ((hf : fd.ret.ReadPredsAt (fun _ _ => True)) → (hrr : d.ret.ReadPredsAt (fun _ _ => True)) →
+        ∀ {nr nt₂ : Nat}, d.ret.WF nr nt₂ fd.params.length →
+        L.ResultHoldsAt cons L.standardModel f
+          (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+          (ordered.map (·.1.bind (Term.interpret ι η))) →
+        (∀ w, MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
+            (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+          MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
+            (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
+        MathMeaning cons ι ηΓ (a.subst ts [])
+          (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+            (ordered.map (·.1.bind (Term.interpret ι η))))) := by
+  have hpre := Check.reflectCall_argsPre_effs hr hD hcons hread hpar hhs hT has hasw hesp hv hvs hη hΦ _ hos hval hlv hnl
+    hw hn hrw hps hwf hd hap hdp (by rw [hdr]) hl
+  rw [heq] at hpre
+  obtain ⟨hW, hWs, -, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
+  have hargs := Check.callTel_args_math_effs hr hD hread hpar hhs hT has hasw hesp hv hvs hη hΦ _ hos hval hlv hnl hw hn hrw
+    hps hW
+  have hrefs := MathArgs.argumentRefinements_interpret hargs (Tel.signatureTel_param_wf hw hnl)
+  rw [← hdr] at hrefs
+  rw [← MathArgs.eraseRanges_iff hread, ← hdp] at hargs
+  replace hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True) := by
+    rw [hdp]
+    intro a ha
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    exact Ty.readPredsAt_eraseRanges_true (hps b hb)
+  rw [heq] at hargs hrefs
+  refine ⟨hpre, ⟨hargs, hrefs⟩, fun hf hrr nr nt₂ hretw hres hdecl => ?_⟩
+  have h := Check.reflectCall_result_math_effs (T := signatureTel fd.names fd.params fd.ret fd.eff)
+    (os := os) hr hD hcons hread hpar ha hhs hT has hw hn hrw hasw hesp hv hsub hvs hη hΦ hos hwf hd
+    hap (by rw [Tel.result_signatureTel]; exact hf) (by rw [← hlv]; exact hretw) hl hW hWs hps hrr
+    (by rw [heq]; exact hargs) (by rw [heq]; exact hrefs) (by rw [heq]; exact hres)
+    (by rw [heq, Tel.result_signatureTel]; exact hdecl)
+  rw [heq] at h
+  exact h
 
 /-- 直接の呼出しの規則で `@reflect` の関数を呼ぶ式の前提と結果の意味（値の列を一般にした形）: 依存列の検査の値の列 `vals` と、
 仮引数の束縛の観測の列 `os` について、値の列の解釈が並べ替えた写しの値の解釈に等しく（`heq`）、値が項を持ち（`hvs`）、
@@ -476,30 +592,9 @@ theorem Check.reflectCallDirect_math_vals {cons : ConName → Option ConDecl} {�
             (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
         MathMeaning cons ι ηΓ (a.subst ts [])
           (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
-            (ordered.map (·.1.bind (Term.interpret ι η))))) := by
-  have hpre := Check.reflectCall_argsPre hr hD hcons hread hpar hhs hT has hasw hv hvs hη hΦ _ hos hval hlv hnl
-    hw hn hrw hps hwf hd hap hdp (by rw [hdr]) hl
-  rw [heq] at hpre
-  obtain ⟨hW, hWs, -, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
-  have hargs := Check.callTel_args_math hr hD hread hpar hhs hT has hasw hv hvs hη hΦ _ hos hval hlv hnl hw hn hrw
-    hps hW
-  have hrefs := MathArgs.argumentRefinements_interpret hargs (Tel.signatureTel_param_wf hw hnl)
-  rw [← hdr] at hrefs
-  rw [← MathArgs.eraseRanges_iff hread, ← hdp] at hargs
-  replace hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True) := by
-    rw [hdp]
-    intro a ha
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
-    exact Ty.readPredsAt_eraseRanges_true (hps b hb)
-  rw [heq] at hargs hrefs
-  refine ⟨hpre, ⟨hargs, hrefs⟩, fun hf hrr nr nt₂ hretw hres hdecl => ?_⟩
-  have h := Check.reflectCall_result_math (T := signatureTel fd.names fd.params fd.ret fd.eff)
-    (os := os) hr hD hcons hread hpar ha hhs hT has hw hn hrw hasw hv hsub hvs hη hΦ hos hwf hd
-    hap (by rw [Tel.result_signatureTel]; exact hf) (by rw [← hlv]; exact hretw) hl hW hWs hps hrr
-    (by rw [heq]; exact hargs) (by rw [heq]; exact hrefs) (by rw [heq]; exact hres)
-    (by rw [heq, Tel.result_signatureTel]; exact hdecl)
-  rw [heq] at h
-  exact h
+            (ordered.map (·.1.bind (Term.interpret ι η))))) :=
+  Check.reflectCallDirect_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw hn hrw hps
+    hη hΦ hos hval heq hvs hlv hwf hd hap hdp hdr hl
 
 /-- 直接の呼出しの規則（`E_CallDirect`）で `@reflect` の関数を呼ぶ検査の成功から、呼ばれる側の前提と結果の型の意味を得る。
 写しの引数（書いた順の写しの値の列 `xs` を仮引数の順に並べた列 `ordered`）の解釈の列は、依存列に当てる値の列の解釈の列で
@@ -754,6 +849,105 @@ theorem ReflectTermEnv.call?_app_fits {E : ReflectTermEnv} {fn : FunName} {ts : 
     · cases h
   · cases h
 
+/-- `Check.reflectCallDirect_value_math_vals` の効果の引数の版: 依存列を効果の引数の列 `es` でも具体化し、依存列の行は `es` の範囲にある。 -/
+theorem Check.reflectCallDirect_value_math_vals_effs {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff}
+    {positions : List Nat} {vals : List Val} {a : Ty} {hh : Check.Hints} {tys : List Ty} {fd : FunDecl} {nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms) (ha : a.Support (· ∈ q.formation.atoms))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vals
+      (Tel.shiftV tys.length 0
+        (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel} {xsR : List ReflectValue}
+    {os : List (Option Observation)}
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) (os))
+    (hval : ∀ v ∈ vals,
+      ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ (os).length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs (os)) (b.subst ts [])
+        ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs (os)))))
+    (heq : ∀ ordered, reflectArgsInOrder fd.params.length positions xsR = some ordered →
+      vals.length = positions.length ∧ vals.map (fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) =
+        ordered.map (·.1.bind (Term.interpret ι η)))
+    (hvs : ∀ v ∈ vals, (v.toTerm?).isSome = true)
+    {E : ReflectTermEnv} {sig : ReflectCallSig} (hsig : E.sigOf f = some sig) (hsp : sig.params = fd.params)
+    (hsr : sig.ret = fd.ret) {v : ReflectValue} (hcall : E.call? f ts' positions xsR = some v)
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
+    (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
+    {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
+    (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), v.1 = some (.app (.defined f) s args') →
+      L.ResultHoldsAt cons L.standardModel f
+        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        (symArgs ι η s.arguments args'))
+    (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
+        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+      MathMeaning cons ι (ηΓ.bindArgs us)
+        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+    MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) := by
+  obtain ⟨sig', ordered, want, res, hs', hord, hwant, hres', hsnd, hfit, rfl⟩ := ReflectTermEnv.call?_app_fits hcall
+  rw [hsig] at hs'
+  cases hs'
+  rw [hsp] at hord hwant
+  have hlv : fd.params.length = vals.length := by rw [(heq _ hord).1]; exact reflectArgsInOrder_length_eq hord
+  rw [hsr] at hres'
+  obtain ⟨-, ⟨hargs, hrefs⟩, hR⟩ := Check.reflectCallDirect_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT
+    has hasw hesp hnl hw hn hrw hps hη hΦ hos hval (heq _ hord).2 hvs hlv hwf hd hap hdp hdr hl
+  have hres0 : L.ResultHoldsAt cons L.standardModel f
+      (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      (ordered.map (·.1.bind (Term.interpret ι η))) := by
+    have h0 := hres _ _ rfl
+    have hargs' := hargs
+    rw [hdp, MathArgs.eraseRanges_iff hread] at hargs'
+    have hsym := reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs'
+    have harg : (reflectInstSig (ts'.map Ty.erase) want res).arguments = want.map ErasedTy.reflectSlot := rfl
+    rw [harg, hsym] at h0
+    exact h0
+  have hm := hR hf hrr hretw hres0 (hdecl _)
+  obtain ⟨-, hWs, ho, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
+  have hps' : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True) := by
+    rw [hdp]
+    intro a ha
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    exact Ty.readPredsAt_eraseRanges_true (hps b hb)
+  have h1 := LogicDefs.ResultHoldsAt.closeSigs_math hcons hread hwf hd hap hres0 hl hWs ho hps' hrr
+    hargs hrefs
+  have hτ : ∀ (j : Nat) (t : Ty), ts'[j]? = some t →
+      t.reflectSlot.resolve ι = (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv))[j]?).bind Ty.sort? := by
+    intro j t ht
+    have h2 := congrArg (·[j]?) (hτW want res)
+    simp only [Ty.typeArgSorts, SymbolSig.resolvedTypeArgs, reflectInstSig, List.getElem?_map, ht,
+      Option.map_some, ErasedTy.reflectSlot_erase, Option.some.injEq] at h2
+    simp only [List.getElem?_map, ht, Option.map_some, Option.bind_some]
+    exact h2.symm
+  have hdw : d.ret.erase.inst (ts'.map Ty.erase) = some res := by rw [hdret, Ty.erase_eraseRanges]; exact hres'
+  rw [hdp, MathArgs.eraseRanges_iff hread] at hargs
+  simp only [Option.bind_some]
+  rw [reflectCall_app_interpret, ← hτW want res,
+    reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs,    MathMeaning.alignTo_eq h1 (fun s hs => reflectCall_res_sort hnaR hdw hτ (by simp) hptR hs)]
+  exact hm
+
 /-- `Check.reflectCallDirect_value_math` の、依存列の検査の値の列を一般にした形（値の数が位置の数であることと値の列の解釈の
 対応 `heq` を前提に置く）。 -/
 theorem Check.reflectCallDirect_value_math_vals {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
@@ -811,48 +1005,10 @@ theorem Check.reflectCallDirect_value_math_vals {cons : ConName → Option ConDe
         (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
         (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
-    MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) := by
-  obtain ⟨sig', ordered, want, res, hs', hord, hwant, hres', hsnd, hfit, rfl⟩ := ReflectTermEnv.call?_app_fits hcall
-  rw [hsig] at hs'
-  cases hs'
-  rw [hsp] at hord hwant
-  have hlv : fd.params.length = vals.length := by rw [(heq _ hord).1]; exact reflectArgsInOrder_length_eq hord
-  rw [hsr] at hres'
-  obtain ⟨-, ⟨hargs, hrefs⟩, hR⟩ := Check.reflectCallDirect_math_vals hr hD hcons hread hpar hhs ha hv hsub hT
-    has hasw hnl hw hn hrw hps hη hΦ hos hval (heq _ hord).2 hvs hlv hwf hd hap hdp hdr hl
-  have hres0 : L.ResultHoldsAt cons L.standardModel f
-      (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
-      (ordered.map (·.1.bind (Term.interpret ι η))) := by
-    have h0 := hres _ _ rfl
-    have hargs' := hargs
-    rw [hdp, MathArgs.eraseRanges_iff hread] at hargs'
-    have hsym := reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs'
-    have harg : (reflectInstSig (ts'.map Ty.erase) want res).arguments = want.map ErasedTy.reflectSlot := rfl
-    rw [harg, hsym] at h0
-    exact h0
-  have hm := hR hf hrr hretw hres0 (hdecl _)
-  obtain ⟨-, hWs, ho, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
-  have hps' : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True) := by
-    rw [hdp]
-    intro a ha
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
-    exact Ty.readPredsAt_eraseRanges_true (hps b hb)
-  have h1 := LogicDefs.ResultHoldsAt.closeSigs_math hcons hread hwf hd hap hres0 hl hWs ho hps' hrr
-    hargs hrefs
-  have hτ : ∀ (j : Nat) (t : Ty), ts'[j]? = some t →
-      t.reflectSlot.resolve ι = (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv))[j]?).bind Ty.sort? := by
-    intro j t ht
-    have h2 := congrArg (·[j]?) (hτW want res)
-    simp only [Ty.typeArgSorts, SymbolSig.resolvedTypeArgs, reflectInstSig, List.getElem?_map, ht,
-      Option.map_some, ErasedTy.reflectSlot_erase, Option.some.injEq] at h2
-    simp only [List.getElem?_map, ht, Option.map_some, Option.bind_some]
-    exact h2.symm
-  have hdw : d.ret.erase.inst (ts'.map Ty.erase) = some res := by rw [hdret, Ty.erase_eraseRanges]; exact hres'
-  rw [hdp, MathArgs.eraseRanges_iff hread] at hargs
-  simp only [Option.bind_some]
-  rw [reflectCall_app_interpret, ← hτW want res,
-    reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs,    MathMeaning.alignTo_eq h1 (fun s hs => reflectCall_res_sort hnaR hdw hτ (by simp) hptR hs)]
-  exact hm
+    MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) :=
+  Check.reflectCallDirect_value_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw hn
+    hrw hps hη hΦ hos hval heq hvs hsig hsp hsr hcall hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hretw hres
+    hdecl
 
 /-- 直接の呼出しの規則（`E_CallDirect`）で `@reflect` の関数を呼ぶ式の写しの値の意味: 写しの値の解釈は、呼ぶ側の検査の型の
 意味を満たす。前提は `Check.reflectCallDirect_math` の前提に、写しの署名と宣言の対応（`hsp`・`hsr`・`hdret`）、仮引数と
@@ -1513,6 +1669,76 @@ theorem Check.callDirect_valueArgs_math {cons : ConName → Option ConDecl} {ι 
     (ObservationEnvModel.bindArgs_shift ηΓ os) hΦ' g path v b hvT hvS hb hg h
 
 
+/-- `Check.reflectCallDirect_callsAll_vals` の効果の引数の版: 依存列を効果の引数の列 `es` でも具体化し、依存列の行は `es` の範囲にある。 -/
+theorem Check.reflectCallDirect_callsAll_vals_effs {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff}
+    {positions : List Nat} {vals : List Val} {a : Ty} {hh : Check.Hints} {tys : List Ty} {fd : FunDecl} {nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms) (ha : a.Support (· ∈ q.formation.atoms))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vals
+      (Tel.shiftV tys.length 0
+        (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel} {xsR : List ReflectValue}
+    {os : List (Option Observation)}
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) (os))
+    (hval : ∀ v ∈ vals,
+      ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ (os).length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs (os)) (b.subst ts [])
+        ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs (os)))))
+    (heq : ∀ ordered, reflectArgsInOrder fd.params.length positions xsR = some ordered →
+      vals.length = positions.length ∧ vals.map (fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) =
+        ordered.map (·.1.bind (Term.interpret ι η)))
+    (hvs : ∀ v ∈ vals, (v.toTerm?).isSome = true)
+    {E : ReflectTermEnv} {sig : ReflectCallSig} (hsig : E.sigOf f = some sig) (hsp : sig.params = fd.params)
+    {v : ReflectValue} (hcall : E.call? f ts' positions xsR = some v)
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι) {Q : CallCond}
+    {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
+    (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
+    (hxs : ∀ x ∈ xsR, ∀ t, x.1 = some t → t.CallsAll Q) :
+    ∀ t, v.1 = some t → t.CallsAll Q := by
+  obtain ⟨sig', ordered, want, res, hs', hord, hwant, hres', hsnd, hfit, rfl⟩ := ReflectTermEnv.call?_app_fits hcall
+  rw [hsig] at hs'
+  cases hs'
+  rw [hsp] at hord hwant
+  have hlv : fd.params.length = vals.length := by rw [(heq _ hord).1]; exact reflectArgsInOrder_length_eq hord
+  obtain ⟨hpre, ⟨hargs, -⟩, -⟩ := Check.reflectCallDirect_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT
+    has hasw hesp hnl hw hn hrw hps hη hΦ hos hval (heq _ hord).2 hvs hlv hwf hd hap hdp hdr hl
+  have hqr := hQr _ rfl
+  simp only [Term.CallsAll] at hqr
+  intro t ht
+  cases ht
+  refine ⟨Term.slotsCallsAll_of_values ordered (fun x hx => hxs x (reflectArgsInOrder_mem hord x hx)), ?_⟩
+  refine hQ _ _ ?_ hqr.2
+  refine ⟨((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι),
+    by rw [Ty.typeArgSorts_closeSigs]; exact hτW want res, ?_⟩
+  rw [hdp, MathArgs.eraseRanges_iff hread] at hargs
+  have hsym := reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs
+  simp only [reflectInstSig]
+  rw [hsym]
+  exact hpre
+
 /-- `Check.reflectCallDirect_callsAll` の、依存列の検査の値の列を一般にした形。 -/
 theorem Check.reflectCallDirect_callsAll_vals {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {f : FunName} {ts' : List Ty}
@@ -1561,27 +1787,9 @@ theorem Check.reflectCallDirect_callsAll_vals {cons : ConName → Option ConDecl
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
     (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
     (hxs : ∀ x ∈ xsR, ∀ t, x.1 = some t → t.CallsAll Q) :
-    ∀ t, v.1 = some t → t.CallsAll Q := by
-  obtain ⟨sig', ordered, want, res, hs', hord, hwant, hres', hsnd, hfit, rfl⟩ := ReflectTermEnv.call?_app_fits hcall
-  rw [hsig] at hs'
-  cases hs'
-  rw [hsp] at hord hwant
-  have hlv : fd.params.length = vals.length := by rw [(heq _ hord).1]; exact reflectArgsInOrder_length_eq hord
-  obtain ⟨hpre, ⟨hargs, -⟩, -⟩ := Check.reflectCallDirect_math_vals hr hD hcons hread hpar hhs ha hv hsub hT
-    has hasw hnl hw hn hrw hps hη hΦ hos hval (heq _ hord).2 hvs hlv hwf hd hap hdp hdr hl
-  have hqr := hQr _ rfl
-  simp only [Term.CallsAll] at hqr
-  intro t ht
-  cases ht
-  refine ⟨Term.slotsCallsAll_of_values ordered (fun x hx => hxs x (reflectArgsInOrder_mem hord x hx)), ?_⟩
-  refine hQ _ _ ?_ hqr.2
-  refine ⟨((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι),
-    by rw [Ty.typeArgSorts_closeSigs]; exact hτW want res, ?_⟩
-  rw [hdp, MathArgs.eraseRanges_iff hread] at hargs
-  have hsym := reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs
-  simp only [reflectInstSig]
-  rw [hsym]
-  exact hpre
+    ∀ t, v.1 = some t → t.CallsAll Q :=
+  Check.reflectCallDirect_callsAll_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw hn hrw
+    hps hη hΦ hos hval heq hvs hsig hsp hcall hwf hd hap hdp hdr hl hnaP hτW hQ hQr hxs
 
 /-- 直接の呼出しの規則で `@reflect` の関数を呼ぶ式の写しの項の呼出しの条件: 写しの引数の項が条件 `Q` を満たし、写しの
 適用の項が別の条件 `Qr` を満たし（`hQr`）、呼ばれる側の前提（`LogicDefs.CallArgsPre`）と `Qr` が `Q` を導くなら、写しの
@@ -1738,6 +1946,85 @@ theorem reflectCombineProd_term_callsAll {ι : SymbolModel} {η : ObservationEnv
   · simp only [reflectTermCases, hbool, Bool.false_eq_true, ↓reduceIte] at hcl
     exact (hcl _ List.mem_cons_self).2 hg t rfl
 
+/-- `Check.reflectCallDirect_cases_meaning_vals` の効果の引数の版: 依存列を効果の引数の列 `es` でも具体化し、依存列の行は `es` の範囲にある。 -/
+theorem Check.reflectCallDirect_cases_meaning_vals_effs {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff} {positions : List Nat} {vals : List Val} {a : Ty}
+    {hh : Check.Hints} {tys : List Ty} {fd : FunDecl} {nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms) (ha : a.Support (· ∈ q.formation.atoms))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vals
+      (Tel.shiftV tys.length 0
+        (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel}
+    {Q : CallCond} {children : List (List ReflectSlotCase)} {Ms : List (Option Observation → Prop)}
+    (hcs : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) children Ms)
+    (hagree : ∀ xsR : List ReflectValue,
+      ListForall₂ (fun (x : ReflectValue) (M' : Option Observation → Prop) => M' (x.1.bind (Term.interpret ι η))) xsR Ms →
+      ∃ os : List (Option Observation), MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os ∧
+        (∀ v ∈ vals, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+          CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys)
+            (liftMany tys.length Φ) q.proofSteps path v b g = true →
+          MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts [])
+            ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os)))) ∧
+        (∀ ordered, reflectArgsInOrder fd.params.length positions xsR = some ordered →
+          vals.length = positions.length ∧ vals.map (fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) =
+            ordered.map (·.1.bind (Term.interpret ι η))))
+    (hvs : ∀ v ∈ vals, (v.toTerm?).isSome = true)
+    {E : ReflectTermEnv} {sig : ReflectCallSig} (hsig : E.sigOf f = some sig) (hsp : sig.params = fd.params)
+    (hsr : sig.ret = fd.ret) {cs : List ReflectSlotCase}
+    (hcomb : reflectCombine children (E.call? f ts' positions) = some cs)
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
+    (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
+    {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
+    {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
+    (hcov : ReflectCasesCallsAll ι η Qr cs)
+    (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), Qr f s args' → ∀ ts'' : List Ty,
+      Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
+      L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
+    (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
+        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+      MathMeaning cons ι (ηΓ.bindArgs us)
+        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+    ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs := by
+  refine reflectCombine_meaning_of_guarded hcs (fun g xsR v hx hg hm hcall => ?_) hcomb
+  obtain ⟨os, hos, hval, heq⟩ := hagree xsR hm
+  refine ⟨fun hxs => Check.reflectCallDirect_callsAll_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl
+    hw hn hrw hps hη hΦ hos hval heq hvs hsig hsp hcall hwf hd hap hdp hdr hl hnaP hτW hQ
+    (reflectCombineProd_term_callsAll hcomb hcov hx hg hcall) hxs, ?_,
+    ReflectTermEnv.call?_boolean hcall ι η⟩
+  refine Check.reflectCallDirect_value_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw
+    hps hη hΦ hos hval heq hvs hsig hsp hsr hcall hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hretw
+    (fun s args' hv1 => ?_) hdecl
+  have htc := reflectCombineProd_term_callsAll hcomb hcov hx hg hcall _ hv1
+  simp only [Term.CallsAll] at htc
+  obtain ⟨sig', ordered, want, res, -, -, -, -, hvv⟩ := ReflectTermEnv.call?_app hcall
+  rw [hvv] at hv1
+  simp only [Option.some.injEq, Term.app.injEq] at hv1
+  obtain ⟨-, rfl, rfl⟩ := hv1
+  exact hres _ _ htc.2 _ (by rw [Ty.typeArgSorts_closeSigs]; exact hτW want res)
+
 /-- `Check.reflectCallDirect_cases_meaning` の、依存列の検査の値の列を一般にした形: 子の場合の列の意味の列 `Ms` を満たす写しの
 値の列ごとに、仮引数の束縛の観測の列と、値の列の意味と、値の列の解釈の対応が得られれば（`hagree`）、呼出しの写しの場合の列は
 意味を満たす。 -/
@@ -1801,23 +2088,75 @@ theorem Check.reflectCallDirect_cases_meaning_vals {cons : ConName → Option Co
         (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
         (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+    ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
+  Check.reflectCallDirect_cases_meaning_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw
+    hn hrw hps hη hΦ hcs hagree hvs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw
+    hcov hres hdecl
+
+/-- `Check.reflectCallDirect_cases_meaning` の効果の引数の版: 依存列を効果の引数の列 `es` でも具体化し、依存列の行は `es` の範囲にある。 -/
+theorem Check.reflectCallDirect_cases_meaning_effs {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {path : List Nat} {f : FunName} {ts' : List Ty} {es : List Eff} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff}
+    {hh : Check.Hints} {tys : List Ty} {fd : FunDecl} {nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms) (ha : a.Support (· ∈ q.formation.atoms))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      (recordFields positions.length positions (argValues tys.length args.argPlan) (.const .unit))
+      (Tel.shiftV tys.length 0
+        (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
+    {path₀ : List Nat} {ga : Check.Guide}
+    (hty : Check.checkTypesAt q rows Δ C Γ Φ R path₀ args.evaluated tys ε ga = true)
+    (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
+    (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (htys : ∀ a ∈ tys, a.Support (· ∈ q.formation.atoms))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) {η : ObservationEnvModel}
+    (hcq : cons = q.D.core.cons) (hsound : q.formation.Sound q.D.core)
+    (hes : Check.ExprsSupport q args)
+    {Q : CallCond} {children : List (List ReflectSlotCase)}
+    (hcs : ListForall₂ (fun cs M => ReflectCasesMeaning ι η Q M cs) children
+      (argMeaningsExact cons ι ηΓ ts args tys))
+    {E : ReflectTermEnv} {sig : ReflectCallSig} (hsig : E.sigOf f = some sig) (hsp : sig.params = fd.params)
+    (hsr : sig.ret = fd.ret) {cs : List ReflectSlotCase}
+    (hcomb : reflectCombine children (E.call? f ts' positions) = some cs)
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
+    (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
+    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
+    (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
+    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+        (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
+    (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
+    {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
+    {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
+    (hcov : ReflectCasesCallsAll ι η Qr cs)
+    (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), Qr f s args' → ∀ ts'' : List Ty,
+      Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
+      L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
+    (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
+        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+      MathMeaning cons ι (ηΓ.bindArgs us)
+        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs := by
-  refine reflectCombine_meaning_of_guarded hcs (fun g xsR v hx hg hm hcall => ?_) hcomb
-  obtain ⟨os, hos, hval, heq⟩ := hagree xsR hm
-  refine ⟨fun hxs => Check.reflectCallDirect_callsAll_vals hr hD hcons hread hpar hhs ha hv hsub hT has hasw hnl
-    hw hn hrw hps hη hΦ hos hval heq hvs hsig hsp hcall hwf hd hap hdp hdr hl hnaP hτW hQ
-    (reflectCombineProd_term_callsAll hcomb hcov hx hg hcall) hxs, ?_,
-    ReflectTermEnv.call?_boolean hcall ι η⟩
-  refine Check.reflectCallDirect_value_math_vals hr hD hcons hread hpar hhs ha hv hsub hT has hasw hnl hw hn hrw
-    hps hη hΦ hos hval heq hvs hsig hsp hsr hcall hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hretw
-    (fun s args' hv1 => ?_) hdecl
-  have htc := reflectCombineProd_term_callsAll hcomb hcov hx hg hcall _ hv1
-  simp only [Term.CallsAll] at htc
-  obtain ⟨sig', ordered, want, res, -, -, -, -, hvv⟩ := ReflectTermEnv.call?_app hcall
-  rw [hvv] at hv1
-  simp only [Option.some.injEq, Term.app.injEq] at hv1
-  obtain ⟨-, rfl, rfl⟩ := hv1
-  exact hres _ _ htc.2 _ (by rw [Ty.typeArgSorts_closeSigs]; exact hτW want res)
+  refine Check.reflectCallDirect_cases_meaning_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw
+    hps hη hΦ hcs (fun xsR hm => ?_) (recordFields_argValues_toTerm_isSome _ _ _ args) hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw hcov hres hdecl
+  obtain ⟨hX, hos⟩ := argMeaningsExact_agree args tys _ ga xsR hty hm
+  have hol : (argObs ι η args xsR).length = tys.length := by simpa using hos.length_eq
+  refine ⟨argObs ι η args xsR, hos, Check.callDirect_valueArgs_math (C := C) (positions := positions) hr hD hcq hsound
+    hctx htys hη hΦ hos hes, fun ordered hord => ⟨by simp [recordFields], ?_⟩⟩
+  have heq := recordFields_argValues_interpret hX hord
+  rwa [hol] at heq
 
 /-- 直接の呼出しの規則（`E_CallDirect`）で `@reflect` の関数を呼ぶ式の写しの場合の列の意味: 引数の写しの場合の列が、値の
 引数は値の項の解釈、評価する引数は案内の型の意味、という条件の列（`argMeaningsExact`）の意味を満たせば、呼出しの写しの
@@ -1879,15 +2218,10 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
         (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
         (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
-    ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs := by
-  refine Check.reflectCallDirect_cases_meaning_vals hr hD hcons hread hpar hhs ha hv hsub hT has hasw hnl hw hn hrw
-    hps hη hΦ hcs (fun xsR hm => ?_) (recordFields_argValues_toTerm_isSome _ _ _ args) hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw hcov hres hdecl
-  obtain ⟨hX, hos⟩ := argMeaningsExact_agree args tys _ ga xsR hty hm
-  have hol : (argObs ι η args xsR).length = tys.length := by simpa using hos.length_eq
-  refine ⟨argObs ι η args xsR, hos, Check.callDirect_valueArgs_math (C := C) (positions := positions) hr hD hcq hsound
-    hctx htys hη hΦ hos hes, fun ordered hord => ⟨by simp [recordFields], ?_⟩⟩
-  have heq := recordFields_argValues_interpret hX hord
-  rwa [hol] at heq
+    ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
+  Check.reflectCallDirect_cases_meaning_effs hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw (by simp) hnl hw hn
+    hrw hps hctx htys hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf
+    hrr hQ hretw hcov hres hdecl
 
 /-- 引数が全て値なら、評価する引数の列は空で、深さ 0 の引数の値の列は値の列そのものである。 -/
 theorem planValues?_argValues_zero {α : Type} : (ps : List (ArgPlan α)) → {vs : List Val} →
@@ -1904,6 +2238,34 @@ theorem planValues?_argValues_zero {α : Type} : (ps : List (ArgPlan α)) → {v
     have hid : (fun x : Nat => x + 0) = id := funext fun x => rfl
     simp only [argValues, h2, hid, Val.rename_identity]
   | .evaluate _ :: _, _, h => by simp [planValues?] at h
+
+/-- `Check.checkExprAt_callDirectValues_plain` の効果の仮引数を持つ版。 -/
+theorem Check.checkExprAt_callDirectValues_plain_effs {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : FunName}
+    {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {fd : FunDecl}
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.funName f ts' es xs) labels positions args) a ε
+      (.node .E_CallDirectValues hh gs) = true) :
+    es.length = fd.neffs ∧ args.evaluated = .nil ∧
+      Check.valsTel q C Γ ([] : List Ty).length (bindParams Γ []) (liftMany ([] : List Ty).length Φ) path
+        (recordFields positions.length positions (argValues ([] : List Ty).length args.argPlan) (.const .unit))
+        (Tel.shiftV ([] : List Ty).length 0
+          (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' es))
+        (hh.ty 0) (hh.eff 0) hh 0 = true ∧
+      Check.subtype q (bindParams Γ []) (liftMany ([] : List Ty).length Φ) hh 0 (hh.ty 0)
+        (a.shiftV ([] : List Ty).length 0) = true := by
+  obtain ⟨-, t, ds, vs, hhd, hcv, hv, hsub⟩ := Check.checkExprAt_callDirectValues_vals hc
+  unfold Check.head at hhd
+  obtain ⟨rfl, hel, hdict, rfl⟩ := CheckArguments.head_funName_plain_effs hfd hnr hhd
+  rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
+  obtain ⟨-, -, hvs⟩ := callValues_eq_some hcv
+  obtain ⟨hev, hav⟩ := planValues?_argValues_zero args.argPlan hvs
+  have hevn : args.evaluated = .nil := by simp [Exprs.evaluated, hev, Exprs.ofList]
+  simp only [List.length_nil, bindParams_nil, Tel.shiftV_zero, Ty.shiftV_zero, hav]
+  have h0 : liftMany 0 Φ = Φ := rfl
+  rw [h0]
+  exact ⟨hel, hevn, by simpa [DictEv.toValList] using hv, hsub⟩
 
 /-- 全て値の引数の呼出しの規則（`E_CallDirectValues`）で、辞書・範囲・効果の仮引数を持たない名前付き関数を呼ぶ式の検査の
 成功の形（`Check.checkExprAt_callDirect_plain` の形で、仮引数を足さない文脈）。 -/
@@ -1922,17 +2284,9 @@ theorem Check.checkExprAt_callDirectValues_plain {q : Check.Input} {rows : List 
         (hh.ty 0) (hh.eff 0) hh 0 = true ∧
       Check.subtype q (bindParams Γ []) (liftMany ([] : List Ty).length Φ) hh 0 (hh.ty 0)
         (a.shiftV ([] : List Ty).length 0) = true := by
-  obtain ⟨-, t, ds, vs, hhd, hcv, hv, hsub⟩ := Check.checkExprAt_callDirectValues_vals hc
-  unfold Check.head at hhd
-  obtain ⟨rfl, rfl, hdict, rfl⟩ := CheckArguments.head_funName_plain hfd hnr hne hhd
-  rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
-  obtain ⟨-, -, hvs⟩ := callValues_eq_some hcv
-  obtain ⟨hev, hav⟩ := planValues?_argValues_zero args.argPlan hvs
-  have hevn : args.evaluated = .nil := by simp [Exprs.evaluated, hev, Exprs.ofList]
-  simp only [List.length_nil, bindParams_nil, Tel.shiftV_zero, Ty.shiftV_zero, hav]
-  have h0 : liftMany 0 Φ = Φ := rfl
-  rw [h0]
-  exact ⟨hevn, by simpa [DictEv.toValList] using hv, hsub⟩
+  obtain ⟨h1, h2⟩ := Check.checkExprAt_callDirectValues_plain_effs hfd hnr hc
+  obtain rfl : es = [] := List.eq_nil_of_length_eq_zero (by rw [h1, hne])
+  exact h2
 
 /-- 子の無い案内での空の引数の列の検査は通る。 -/
 theorem Check.checkTypesAt_nil_typesNil {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
@@ -1942,8 +2296,9 @@ theorem Check.checkTypesAt_nil_typesNil {q : Check.Input} {rows : List Bool} {Δ
 
 
 set_option maxHeartbeats 4000000 in
-/-- 直接の呼出しの規則（`E_CallDirect`・`E_CallDirectValues`）で `@reflect` の関数を呼ぶ式（`f(x, …)` の形。辞書・範囲・
-効果の仮引数を持たない関数で、値の引数は局所の変数か定数）: 評価する引数の式の言明から、呼出しの式の言明を得る。
+/-- 直接の呼出しの規則（`E_CallDirect`・`E_CallDirectValues`）で `@reflect` の関数を呼ぶ式（`f(x, …)` の形。辞書・範囲の
+仮引数を持たない関数。効果の仮引数は持ってよく、宣言の依存列の行は効果の仮引数の範囲にある）: 評価する引数の式の言明から、
+呼出しの式の言明を得る。
 呼出しの条件 `Q` は呼ばれる側の前提と呼出しの条件 `Qr` から導けるものとし（`hQc`）、呼ばれる側の結果の篩の行は、写しの
 義務が `Obs` を満たす式の写しの場合の列が `Qr` を満たすこと（`hcov`）と、`Qr` を満たす呼出しで結果の篩の行が成り立つこと
 （`hres`）として受ける。書いた型引数の数が宣言の型パラメータの数と同じことと、書いた型引数が型変数の適用を持たないこと
@@ -1957,12 +2312,13 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
-    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ) (hQL : E.LocalsCallsAll ι η Q path)
@@ -2033,7 +2389,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
         have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
           simp [htp, hk.1]
         have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
-        obtain ⟨ga, rfl, -, -, -, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_plain hfd hnr hne hc
+        obtain ⟨ga, rfl, hel, -, -, hty, hv, hsub⟩ := Check.checkExprAt_callDirect_plain_effs hfd hnr hc
         have hga : ga.Support q.formation.atoms := by
           simp only [Check.Guide.Support, Check.GuidesSupport] at hg
           exact hg.2.1
@@ -2055,8 +2411,8 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           cases hsig'
           obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
           obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
-          exact Check.reflectCallDirect_cases_meaning hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hnl
-            hw hn hrw hps hctx htys hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR hptR hτW'
+          exact Check.reflectCallDirect_cases_meaning_effs hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hesp
+            hnl hw hn (by rw [hel]; exact hrw) hps hctx htys hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR hptR hτW'
             hf hrr hQc hretw hcovo hres hdecl
         · rename_i hsig'
           rw [hsig] at hsig'
@@ -2080,7 +2436,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
         have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
           simp [htp, hk.1]
         have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
-        obtain ⟨hevn, hv, hsub⟩ := Check.checkExprAt_callDirectValues_plain hfd hnr hne hc
+        obtain ⟨hel, hevn, hv, hsub⟩ := Check.checkExprAt_callDirectValues_plain_effs hfd hnr hc
         have hty : Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path' 0) args.evaluated [] ε
             (.node .Types_nil {} []) = true := by
           rw [hevn]
@@ -2102,8 +2458,8 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           cases hsig'
           obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
           obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
-          exact Check.reflectCallDirect_cases_meaning hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hnl
-            hw hn hrw hps hctx (by simp) hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR
+          exact Check.reflectCallDirect_cases_meaning_effs hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hesp
+            hnl hw hn (by rw [hel]; exact hrw) hps hctx (by simp) hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR
             hptR hτW' hf hrr hQc hretw hcovo hres hdecl
         · rename_i hsig'
           rw [hsig] at hsig'
@@ -2155,12 +2511,13 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hagree : ReflectInputsAgree q B E Renv)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
-    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ) (hQL : E.LocalsCallsAll ι η Q path)
@@ -2213,7 +2570,7 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
   have hrr : d.ret.ReadPredsAt (fun _ _ => True) := by
     rw [hdret]
     exact Ty.readPredsAt_eraseRanges_true hf
-  exact Expr.MathMeaningAtIn.callReflect hr hD hcons hread hpar hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ
+  exact Expr.MathMeaningAtIn.callReflect hr hD hcons hread hpar hctx hfd hnr hT has hasw hesp hnl hw hn hrw hps hη hΦ
     hL hQL hp hcq hsound hes hlv ih hsig hsp.symm hsr.symm hwf hd hap hdp hdret hdr htp hnaP hnaR hptR hC hτW hf hrr hQc hretw hcov
     hres hdecl
 

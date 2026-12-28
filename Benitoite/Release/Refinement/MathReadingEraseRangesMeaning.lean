@@ -11,6 +11,11 @@ import Benitoite.Release.Refinement.MathReadingTappMeaning
 宣言の型が範囲の変数を持つか（`Ty.RangesScoped 0`）に依らない。範囲の仮引数を持たない宣言でも、関数の型の効果に範囲の
 変数の原子が残りうる（効果の整形式 `Eff.WF` は原子を読まない）ので、型の等しさ（`Ty.eraseRanges_of_rangesScoped`）では
 なく意味の同値で行と宣言を結ぶ。
+
+同じ理由で、型の変数と値の変数の代入が同じ二つの代入の環境で生で代入した型は、同じ数学の意味を持つ
+（`MathMeaning.rawBind_sameTypesValues`）。型引数を代入した型の意味は、効果の引数の列に依らない
+（`MathMeaning.subst_effects_iff`）。範囲の添字を写した型も、もとの型と同じ数学の意味を持つ
+（`MathMeaning.subst_rawMapRanges_iff`）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -76,5 +81,95 @@ theorem MathArgs.eraseRanges_iff {cons ι} (hread : ConsFieldsReadable cons) (ps
     obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp (by simpa only [List.getElem?_map] using ha)
     exact (MathMeaning.subst_eraseRanges_iff hread b ts o).mpr
       (h _ o (by simp [List.getElem?_map, hb]) ho)
+
+mutual
+  /-- 型の変数と値の変数の代入が同じ二つの代入の環境（効果の行と範囲の代入は問わない）で、生で代入した二つの型の意味は
+  同値である。数学の意味は効果と範囲の添字を読まない。 -/
+  theorem MathMeaning.rawBind_sameTypesValues {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat}
+      {θ θ' : SubstEnv} (ht : θ.types = θ'.types) (hv : θ.values = θ'.values) :
+      (a : Ty) → MathMeaning.EqUpTo cons ι η n (a.rawBind θ) (a.rawBind θ')
+    | .tvar _ => by simp only [Ty.rawBind, ht]; exact fun _ _ => Iff.rfl
+    | .tapp i as => by
+      simp only [Ty.rawBind, ht]
+      exact MathMeaning.rawApply_congr hread (MathMeaning.rawBindTys_sameTypesValues hread ht hv as) _
+    | .refined b p => by
+      simp only [Ty.rawBind, hv]
+      exact (MathMeaning.rawBind_sameTypesValues hread ht hv b).refined _
+    | .list b => by
+      simp only [Ty.rawBind]
+      exact (MathMeaning.rawBind_sameTypesValues hread ht hv b).list
+    | .data d as => by
+      simp only [Ty.rawBind]
+      exact MathMeaning.EqUpTo.data_of_congr hread (fun m _ => MathMeaning.subst_congr hread m)
+        (MathMeaning.rawBindTys_sameTypesValues hread ht hv as)
+    | .base _ | .bytes | .ctor _ | .pathBases | .scopePattern _ => by
+      simp only [Ty.rawBind]; exact fun _ _ => Iff.rfl
+    | .opaque _ _ | .scoped _ _ _ | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .map _ _ | .set _
+    | .dict _ _ | .dependentFn _ | .external _ _ =>
+      MathMeaning.EqUpTo.of_sort (by simp [Ty.rawBind, Ty.sort?])
+        (by simp [Ty.rawBind, Ty.sort?]) (by simp [Ty.rawBind, Ty.sort?])
+        (by simp [Ty.rawBind, Ty.refinementPredicates])
+        (by simp [Ty.rawBind, Ty.refinementPredicates])
+  theorem MathMeaning.rawBindTys_sameTypesValues {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat}
+      {θ θ' : SubstEnv} (ht : θ.types = θ'.types) (hv : θ.values = θ'.values) :
+      (as : List Ty) → MathMeaning.ListEqUpTo cons ι η n (rawBindTys θ as) (rawBindTys θ' as)
+    | [] => ⟨rfl, fun i A B hA _ => by simp [rawBindTys] at hA⟩
+    | a :: as => by
+      simp only [rawBindTys]
+      exact MathMeaning.ListEqUpTo.cons (MathMeaning.rawBind_sameTypesValues hread ht hv a)
+        (MathMeaning.rawBindTys_sameTypesValues hread ht hv as)
+end
+
+/-- 型引数を代入した型の数学の意味は、効果の引数の列に依らない。 -/
+theorem MathMeaning.subst_effects_iff {cons ι η} (hread : ConsFieldsReadable cons) (a : Ty) (ts : List Ty)
+    (es : List Eff) (o : Option Observation) :
+    MathMeaning cons ι η (a.subst ts es) o ↔ MathMeaning cons ι η (a.subst ts []) o := by
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  exact (MathMeaning.rawBind_sameTypesValues (n := Observation.optSizeOpt o) hread
+    (θ := typeEnvAt 0 ts es) (θ' := typeEnvAt 0 ts []) rfl rfl a).norm o (Nat.le_refl _)
+
+mutual
+  /-- 範囲の添字を写した型と、もとの型を同じ代入の環境で生で代入した二つの型の意味は同値である。数学の意味は範囲の添字を
+  読まない。 -/
+  theorem MathMeaning.rawBind_rawMapRanges {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat} (θ : SubstEnv)
+      (ρ : Nat → RangeIx) : (a : Ty) → MathMeaning.EqUpTo cons ι η n ((a.rawMapRanges ρ).rawBind θ) (a.rawBind θ)
+    | .tvar _ => by simp only [Ty.rawMapRanges]; exact fun _ _ => Iff.rfl
+    | .tapp i as => by
+      simp only [Ty.rawMapRanges, Ty.rawBind]
+      exact MathMeaning.rawApply_congr hread (MathMeaning.rawBindTys_mapRangesTys hread θ ρ as) _
+    | .refined b p => by
+      simp only [Ty.rawMapRanges, Ty.rawBind]
+      exact (MathMeaning.rawBind_rawMapRanges hread θ ρ b).refined _
+    | .list b => by
+      simp only [Ty.rawMapRanges, Ty.rawBind]
+      exact (MathMeaning.rawBind_rawMapRanges hread θ ρ b).list
+    | .data d as => by
+      simp only [Ty.rawMapRanges, Ty.rawBind]
+      exact MathMeaning.EqUpTo.data_of_congr hread (fun m _ => MathMeaning.subst_congr hread m)
+        (MathMeaning.rawBindTys_mapRangesTys hread θ ρ as)
+    | .base _ | .bytes | .ctor _ | .pathBases | .scopePattern _ => by
+      simp only [Ty.rawMapRanges]; exact fun _ _ => Iff.rfl
+    | .opaque _ _ | .scoped _ _ _ | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .map _ _ | .set _
+    | .dict _ _ | .dependentFn _ | .external _ _ =>
+      MathMeaning.EqUpTo.of_sort (by simp [Ty.rawMapRanges, Ty.rawBind, Ty.sort?])
+        (by simp [Ty.rawMapRanges, Ty.rawBind, Ty.sort?]) (by simp [Ty.rawMapRanges, Ty.rawBind, Ty.sort?])
+        (by simp [Ty.rawMapRanges, Ty.rawBind, Ty.refinementPredicates])
+        (by simp [Ty.rawBind, Ty.refinementPredicates])
+  theorem MathMeaning.rawBindTys_mapRangesTys {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat}
+      (θ : SubstEnv) (ρ : Nat → RangeIx) :
+      (as : List Ty) → MathMeaning.ListEqUpTo cons ι η n (rawBindTys θ (mapRangesTys ρ as)) (rawBindTys θ as)
+    | [] => ⟨rfl, fun i A B hA _ => by simp [mapRangesTys] at hA⟩
+    | a :: as => by
+      simp only [mapRangesTys, rawBindTys]
+      exact MathMeaning.ListEqUpTo.cons (MathMeaning.rawBind_rawMapRanges hread θ ρ a)
+        (MathMeaning.rawBindTys_mapRangesTys hread θ ρ as)
+end
+
+/-- 型引数を代入した型の数学の意味は、範囲の添字を写しても変わらない。 -/
+theorem MathMeaning.subst_rawMapRanges_iff {cons ι η} (hread : ConsFieldsReadable cons) (ρ : Nat → RangeIx) (a : Ty)
+    (ts : List Ty) (es : List Eff) (o : Option Observation) :
+    MathMeaning cons ι η ((a.rawMapRanges ρ).subst ts es) o ↔ MathMeaning cons ι η (a.subst ts es) o := by
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  exact (MathMeaning.rawBind_rawMapRanges (n := Observation.optSizeOpt o) hread _ ρ a).norm o (Nat.le_refl _)
 
 end Benitoite.Release.Refinement
