@@ -1,0 +1,446 @@
+import Benitoite.Release.Refinement.MathReadingReflectCall
+
+/-!
+# 依存列に引数を当てる呼出しの、仮引数の型の意味
+
+依存列の検査（`CheckArguments.valsTel`）は、値を一つずつ当てながら、各値の型から依存列の先頭の仮引数の型への包摂を
+確かめる。`i` 番目の値の検査の時の先頭の仮引数の型は、依存列の最初の `i` 個の仮引数を残して `i` 番目の仮引数の型を
+結果にした依存列（`Tel.TruncAt`）に、前の `i` 個の値を当てた結果の型である。そのため、結果の型の段
+（`Surface.bindValuesTel_subst_math`）を、切った依存列にそのまま使える。
+
+- `Tel.TruncAt` と、生の代入・正規化・ずらし・値の当てとの入れ替え。
+- `Surface.CheckArguments.valsTel_heads_math`: 依存列の検査が通り、各値が実引数の検査の型の意味を満たすなら、`i` 番目の
+  値は、切った依存列に前の値を当てた結果の型の意味を満たす。
+- `Surface.CheckArguments.valsTel_params_math`: それを、切った依存列の結果の型を前の値の解釈を引数に並べた環境で読む
+  意味へ移す。
+-/
+namespace Benitoite.Release.Refinement
+
+/-! ## 依存列を仮引数の位置で切る -/
+
+/-- 依存列 `t` の最初の `i` 個の仮引数を残し、`i` 番目の仮引数の型を結果の型にした依存列が `u` である（効果は読まない）。 -/
+inductive Tel.TruncAt : Tel → Nat → Tel → Prop where
+  | zero {n : String} {a : Ty} {t : Tel} {e : Eff} : Tel.TruncAt (.param n a t) 0 (.done a e)
+  | succ {n : String} {a : Ty} {t : Tel} {i : Nat} {u : Tel} :
+      Tel.TruncAt t i u → Tel.TruncAt (.param n a t) (i + 1) (.param n a u)
+
+theorem Tel.TruncAt.rawBind {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) :
+    ∀ θ : SubstEnv, Tel.TruncAt (Tel.rawBind θ t) i (Tel.rawBind θ u) := by
+  induction h with
+  | zero => intro θ; simp only [Tel.rawBind]; exact .zero
+  | succ _ ih => intro θ; simp only [Tel.rawBind]; exact .succ (ih θ.up)
+
+theorem Tel.TruncAt.normWith {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) (s : List Atom) :
+    Tel.TruncAt (Tel.normWith s t) i (Tel.normWith s u) := by
+  induction h with
+  | zero => simp only [Tel.normWith]; exact .zero
+  | succ _ ih => simp only [Tel.normWith]; exact .succ ih
+
+theorem Tel.TruncAt.shiftV {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) :
+    ∀ k c : Nat, Tel.TruncAt (Tel.shiftV k c t) i (Tel.shiftV k c u) := by
+  induction h with
+  | zero => intro k c; simp only [Tel.shiftV]; exact .zero
+  | succ _ ih => intro k c; simp only [Tel.shiftV]; exact .succ (ih k (c + 1))
+
+theorem Tel.TruncAt.bindValueTel {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u)
+    (q : Surface.CheckFormation.Input) (v : Val) :
+    Tel.TruncAt (Surface.CheckFormation.bindValueTel q v t) i (Surface.CheckFormation.bindValueTel q v u) := by
+  unfold Surface.CheckFormation.bindValueTel
+  exact (h.rawBind _).normWith _
+
+theorem Tel.TruncAt.instTel {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u)
+    (q : Surface.CheckFormation.Input) (ts : List Ty) (es : List Eff) :
+    Tel.TruncAt (Surface.CheckFormation.instTel q t ts es) i (Surface.CheckFormation.instTel q u ts es) := by
+  unfold Surface.CheckFormation.instTel
+  exact (h.rawBind _).normWith _
+
+theorem Tel.TruncAt.paramCount {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) : u.paramCount = i := by
+  induction h with
+  | zero => rfl
+  | succ _ ih => simp only [Tel.paramCount, ih]
+
+theorem Tel.TruncAt.lt {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) : i < t.paramCount := by
+  induction h with
+  | zero => simp [Tel.paramCount]
+  | succ _ ih => simp only [Tel.paramCount]; omega
+
+/-- 仮引数の数より小さい位置では、効果を持たない（原子も失敗の型も無い）結果で切れる。切った依存列は、元の依存列の
+支持・整形式・行の変数の範囲を保つ。 -/
+theorem Tel.truncAt_exists : (t : Tel) → (i : Nat) → i < t.paramCount →
+    ∃ u, Tel.TruncAt t i u ∧ (∀ p : Atom → Prop, t.Support p → u.Support p) ∧
+      (∀ nr nt nv, Tel.WF nr nt nv t → Tel.WF nr nt nv u) ∧ (∀ pe : Nat → Prop, t.RowsIn pe → u.RowsIn pe)
+  | .done _ _, _, h => by simp [Tel.paramCount] at h
+  | .param _ a _, 0, _ => ⟨.done a (.mk (fun _ => false) []), .zero, fun _ h =>
+      ⟨h.1, by simp [Eff.Support, Ty.SupportList]⟩, fun _ _ _ h => ⟨h.1, trivial, rfl⟩,
+      fun _ h => ⟨h.1, by simp [Eff.RowsIn, Ty.RowsInList]⟩⟩
+  | .param _ a t, i + 1, h => by
+    obtain ⟨u, hu, hs, hw, hr⟩ := Tel.truncAt_exists t i (by simp only [Tel.paramCount] at h; omega)
+    exact ⟨.param _ a u, .succ hu, fun p h => ⟨h.1, hs p h.2⟩, fun _ _ _ h => ⟨h.1, hw _ _ _ h.2⟩,
+      fun p h => ⟨h.1, hr p h.2⟩⟩
+
+/-- 切った依存列の結果の型（`i` 番目の仮引数の型）は、前の `i` 個の仮引数の分だけ多い値の変数で整形式である。 -/
+theorem Tel.TruncAt.result_wf {t : Tel} {i : Nat} {u : Tel} (h : Tel.TruncAt t i u) :
+    ∀ {nr nt nv : Nat}, Tel.WF nr nt nv u → u.result.WF nr nt (nv + i) := by
+  induction h with
+  | zero => intro _ _ _ hw; exact hw.1
+  | succ _ ih =>
+    intro _ _ _ hw
+    have := ih hw.2
+    simp only [Tel.result]
+    rwa [Nat.add_assoc, Nat.add_comm 1] at this
+
+theorem Tel.paramCount_signatureTel (r : Ty) (e : Eff) : (ns : List String) → (ps : List Ty) →
+    (signatureTel ns ps r e).paramCount = min ns.length ps.length
+  | [], _ => by simp [signatureTel, Tel.paramCount]
+  | _ :: _, [] => by simp [signatureTel, Tel.paramCount]
+  | _ :: ns, _ :: ps => by
+    simp only [signatureTel, Tel.paramCount, Tel.paramCount_signatureTel r e ns ps, List.length_cons]
+    omega
+
+/-- 引数の名前と型の列から作る依存列を `i` で切った依存列の結果の型は、`i` 番目の引数の型である。 -/
+theorem Tel.TruncAt.signatureTel_result (r : Ty) (e : Eff) : (ns : List String) → (ps : List Ty) → (i : Nat) →
+    (u : Tel) → Tel.TruncAt (signatureTel ns ps r e) i u → ps[i]? = some u.result
+  | _ :: _, _ :: _, 0, _, h => by
+    simp only [signatureTel] at h
+    cases h
+    rfl
+  | _ :: ns, _ :: ps, i + 1, _, h => by
+    simp only [signatureTel] at h
+    cases h with
+    | succ h' =>
+      simp only [List.getElem?_cons_succ, Tel.result]
+      exact Tel.TruncAt.signatureTel_result r e ns ps i _ h'
+  | [], _, _, _, h => by simp only [signatureTel] at h; cases h
+  | _ :: _, [], _, _, h => by simp only [signatureTel] at h; cases h
+
+namespace Surface
+
+/-! ## 依存列の検査の各値 -/
+
+/-- 依存列の検査が通り、各値が実引数の検査の型の意味を満たすなら、`i` 番目の値は、依存列を `i` で切った依存列に前の
+`i` 個の値を当てた結果の型の意味を満たす。 -/
+theorem CheckArguments.valsTel_heads_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : CheckArguments.SatDec} {C : TypeCtx}
+    {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} (hr : q.reading = .math)
+    (hD : DataTransport cons ι D.core) {η : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+    (path : List Nat) → (vs : List Val) → (T : Tel) → (r : Ty) → (e : Eff) → (gs : List CheckArguments.ElemGuide) →
+    T.Support (· ∈ q.atoms) → CheckArguments.ElemGuidesSupport q.atoms gs →
+    (∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.atoms) → g.Support q.atoms →
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit path v b g = true →
+      MathMeaning cons ι η (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι η))) →
+    CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path vs T r e gs = true →
+    ∀ i v u, vs[i]? = some v → Tel.TruncAt T i u →
+      ∃ a' e', bindValuesTel q (vs.take i) u = some (a', e') ∧
+        MathMeaning cons ι η (a'.subst ts []) ((v.toTerm?).bind (Term.interpret ι η))
+  | _, [], _, _, _, _, _, _, _, _, i, _, _, hi, _ => by simp at hi
+  | path, w :: ws, .param n a rest, r, e, .mk b g c :: gs, hT, hgs, hval, hv, i, v, u, hi, hu => by
+    simp only [CheckArguments.valsTel, Bool.and_eq_true] at hv
+    obtain ⟨-, harg, hcheck, hrest⟩ := hv
+    cases hu with
+    | @zero _ _ _ e0 =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
+      subst hi
+      refine ⟨a, e0, by simp [bindValuesTel], ?_⟩
+      have hm := hval _ List.mem_cons_self _ b g hgs.1.1 hgs.1.2.1 harg
+      rw [hr] at hcheck
+      exact LeCertificate.checkAs_math_transfer_subst hD hgs.1.1 hT.1 hgs.1.2.2 hcheck hη hΦ _ hm
+    | @succ _ _ _ j u' hu' =>
+      simp only [List.getElem?_cons_succ] at hi
+      obtain ⟨a', e', hb, hm⟩ := CheckArguments.valsTel_heads_math hr hD hη hΦ (path ++ [2]) ws
+        (CheckFormation.bindValueTel q w rest) r e gs (CheckFormation.bindValueTel_support (v := w) hT.2) hgs.2
+        (fun x hx => hval x (List.mem_cons_of_mem _ hx)) hrest j v _ hi (hu'.bindValueTel q w)
+      exact ⟨a', e', by simpa [bindValuesTel] using hb, hm⟩
+  | _, _ :: _, .done .., _, _, _, _, _, _, hv, _, _, _, _, _ => by simp [CheckArguments.valsTel] at hv
+  | _, _ :: _, .param .., _, _, [], _, _, _, hv, _, _, _, _, _ => by simp [CheckArguments.valsTel] at hv
+
+/-- 依存列の検査の各値の、切った依存列の結果の型の意味: `i` 番目の値の解釈は、依存列を `i` で切った依存列の結果の型を、
+前の `i` 個の値の解釈を引数に並べた環境で読む意味を満たす（全ての値が項に写る場合）。 -/
+theorem CheckArguments.valsTel_params_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    (hts : ∀ t ∈ ts, t.WF 0 0 0)
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : CheckArguments.SatDec} {C : TypeCtx}
+    {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} (hr : q.reading = .math)
+    (hD : DataTransport cons ι D.core) {η : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) {path : List Nat} {vs : List Val} {T : Tel} {r : Ty} {e : Eff}
+    {gs : List CheckArguments.ElemGuide} (hT : T.Support (· ∈ q.atoms))
+    (hgs : CheckArguments.ElemGuidesSupport q.atoms gs) (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
+    (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.atoms) → g.Support q.atoms →
+      CheckArguments.arg q D B sat C Γ0 k Γ Φ limit path v b g = true →
+      MathMeaning cons ι η (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι η)))
+    (hv : CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path vs T r e gs = true)
+    {i : Nat} {v : Val} {u : Tel} (hi : vs[i]? = some v) (hu : Tel.TruncAt T i u) (hus : u.Support (· ∈ q.atoms)) :
+    MathMeaning cons ι (η.bindArgs ((vs.take i).map fun v => (v.toTerm?).bind (Term.interpret ι η)))
+      (u.result.subst ts []) ((v.toTerm?).bind (Term.interpret ι η)) := by
+  obtain ⟨a', e', hb, hm⟩ := CheckArguments.valsTel_heads_math hr hD hη hΦ path vs T r e gs hT hgs hval hv i v u hi hu
+  exact (bindValuesTel_subst_math (cons := cons) (ι := ι) hts (vs.take i) u hus
+    (fun x hx => hvs x (List.mem_of_mem_take hx)) hb η _).mp hm
+
+/-- 依存列に引数を当てる名前付き関数の呼出しの、仮引数の型の意味の段: 呼出しの型引数 `as` で具体化した依存列の検査
+（評価した引数を束縛した文脈）が通り、評価した引数の観測 `os` が引数の型の意味を満たし、各値が実引数の検査の型の
+意味を満たすなら、`i` 番目の値の解釈は、宣言の依存列を `i` で切った依存列の結果の型（`i` 番目の仮引数の型）に閉じた
+型引数の証人の列を代入した型の意味を、前の `i` 個の値の解釈を引数に並べた環境で満たす。 -/
+theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val} {T : Tel}
+    {as : List Ty} {hh : Check.Hints} {nr' nt' nv' : Nat}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
+    (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
+    (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
+    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
+    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
+      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
+      hh 0 = true)
+    (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
+    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
+        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
+    {i : Nat} {v : Val} {uT : Tel} (hi : vs[i]? = some v) (hu : Tel.TruncAt T i uT)
+    (hus : uT.Support (· ∈ q.formation.atoms)) {nt : Nat} (hw : (Ty.dependentFn uT).WF 0 nt 0) (hn : nt ≤ as.length)
+    (hrw : uT.RowsIn (· < 0)) (hf : uT.result.ReadPredsAt (fun _ _ => True)) :
+    MathMeaning cons ι
+      (ηΓ.bindArgs ((vs.take i).map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
+      (uT.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) [])
+      ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
+  have hts := hη.1
+  have hl : os.length = (hh.tys 0).length := by simpa using hos.length_eq
+  have hE := ObservationEnvModel.MathCtxSubst.bindParams hη hos
+  have hΦ' : ∀ x ∈ liftMany (hh.tys 0).length Φ, x.interpret ι (ηΓ.bindArgs os) = true := by
+    rw [← hl]; exact liftMany_interpret_bindArgs hΦ os
+  have hv' : CheckArguments.valsTel q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
+      (liftMany (hh.tys 0).length Φ) q.proofSteps path vs
+      (Tel.shiftV os.length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
+      (hh.args 0) = true := by
+    rw [hl]; exact hv
+  have hit := CheckFormation.instTel_support (es := []) hT has (by simp)
+  have hiu := CheckFormation.instTel_support (es := []) hus has (by simp)
+  have hu' := (hu.instTel q.formation as []).shiftV os.length 0
+  have h1 := CheckArguments.valsTel_params_math hts hr hD hE hΦ' ((Tel.support_shiftV_iff _ _ _ _).mpr hit)
+    (hhs.args 0) hvs hval hv' hi hu' ((Tel.support_shiftV_iff _ _ _ _).mpr hiu)
+  have hilen : i < vs.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hpc : uT.paramCount =
+      ((vs.take i).map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))).length := by
+    rw [hu.paramCount, List.length_map, List.length_take]; omega
+  rw [Tel.result_shiftV, Nat.zero_add, CheckFormation.paramCount_instTel, hpc] at h1
+  have h2 := (MathMeaning.subst_shiftV_iff hts (ObservationEnvModel.bindArgs_bindArgs_shift ηΓ os _) _ _).mp h1
+  exact (MathMeaning.instTel_result_subst_iff hread hpar hus has hw hn hrw hts hasw hf ηΓ _ hpc _).mp h2
+
+/-- 依存列に引数を当てる名前付き関数の呼出しの、引数の列の意味: 宣言の依存列が引数の名前と型の列 `ps` から作る依存列で、
+値の数が仮引数の数と同じなら、値の解釈の列は、`ps` に閉じた型引数の証人の列を代入した型の列の数学の意味
+（`MathArgs`。前の引数を引数の環境に置く）を満たす。 -/
+theorem Check.callTel_args_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val}
+    {as : List Ty} {hh : Check.Hints} {nr' nt' nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
+    (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
+    (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
+    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
+    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
+      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
+    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
+        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
+    (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
+    (hrw : (signatureTel ns ps r e).RowsIn (· < 0)) (hps : ∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True))
+    (hW : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0) :
+    MathArgs cons ι (ps.map (·.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+      (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
+  refine ⟨by simp [hlen], fun i a o ha ho => ?_⟩
+  simp only [List.getElem?_map, Option.map_eq_some_iff] at ha ho
+  obtain ⟨p, hp, rfl⟩ := ha
+  obtain ⟨v, hv1, rfl⟩ := ho
+  have hi : i < ps.length := (List.getElem?_eq_some_iff.mp hp).1
+  obtain ⟨uT, hu, hus, huw, hur⟩ := Tel.truncAt_exists (signatureTel ns ps r e) i
+    (by rw [Tel.paramCount_signatureTel]; omega)
+  have hpu : p = uT.result := by
+    rw [Tel.TruncAt.signatureTel_result r e ns ps i uT hu] at hp
+    exact (Option.some.inj hp).symm
+  subst hpu
+  have hwu : (Ty.dependentFn uT).WF 0 nt 0 := huw 0 nt 0 hw
+  have hm := Check.callTel_param_math hr hD hread hpar hhs hT has hasw hv hvs hη hΦ os hos hval hv1 hu
+    (hus _ hT) hwu hn (hur _ hrw) (hps _ (List.mem_of_getElem? hp))
+  rw [List.map_take] at hm
+  have hlt : i ≤ (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))).length := by
+    rw [List.length_map]; omega
+  refine (MathMeaning.subst_env_agree hpar hW (Tel.TruncAt.result_wf hu hwu) (fun j hj => ?_) _).mp hm
+  rw [Nat.zero_add] at hj
+  exact (ObservationEnvModel.ofArgs_agree_bindArgs ηΓ _ j (by rw [List.length_take]; omega)).symm
+
+end Surface
+
+/-! ## 引数の篩 -/
+
+/-- 整形式の型の最上位の篩の連言は、自己の分だけ多い値の変数で整形式である。 -/
+theorem Ty.refinementPredicates_wf {nr nt : Nat} : (a : Ty) → {nv : Nat} → a.WF nr nt nv →
+    ∀ q ∈ a.refinementPredicates, q.WF (nv + 1)
+  | .refined a p, _, h, q, hq => by
+    simp only [Ty.refinementPredicates, List.mem_append] at hq
+    rcases hq with hq | hq
+    · exact Ty.refinementPredicates_wf a h.1 q hq
+    · exact Pred.wf_conjuncts h.2.1 q hq
+  | .base _, _, _, _, hq | .opaque .., _, _, _, hq | .data .., _, _, _, hq | .list _, _, _, _, hq
+  | .fn .., _, _, _, hq | .tvar _, _, _, _, hq | .reference _, _, _, _, hq | .lazy _, _, _, _, hq
+  | .cont .., _, _, _, hq | .map .., _, _, _, hq | .set _, _, _, _, hq | .bytes, _, _, _, hq
+  | .dict .., _, _, _, hq | .tapp .., _, _, _, hq | .ctor _, _, _, _, hq | .dependentFn _, _, _, _, hq
+  | .external .., _, _, _, hq | .scoped .., _, _, _, hq | .pathBases, _, _, _, hq | .scopePattern _, _, _, _, hq => by
+    simp [Ty.refinementPredicates] at hq
+
+/-- 引数の列の数学の意味から、引数の篩（各引数の型の最上位の篩を全ての引数の範囲へ写した述語）が引数の環境で真である。
+`i` 番目の引数の型の篩は、自己と前の `i` 個の引数だけを読む（`i` 番目の型が値の変数 `i` 個で整形式）。 -/
+theorem MathArgs.argumentRefinements_interpret {cons : ConName → Option ConDecl} {ι : SymbolModel} {ps W : List Ty}
+    {us : List (Option Observation)} (h : MathArgs cons ι (ps.map (·.subst W [])) us) {nr nt : Nat}
+    (hw : ∀ (i : Nat) (a : Ty), ps[i]? = some a → a.WF nr nt i) :
+    ∀ p ∈ ((List.range ps.length).zip ps).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (Surface.argumentRefinementEnv ps.length x.1)))),
+      p.interpret ι (ObservationEnvModel.ofArgs us) = true := by
+  intro p hp
+  obtain ⟨⟨i, a⟩, hm, rfl⟩ := List.mem_map.mp hp
+
+  obtain ⟨hi, ha⟩ : i < ps.length ∧ ps[i]? = some a := by
+    obtain ⟨j, hj⟩ := List.getElem_of_mem hm
+    simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at hj
+    obtain ⟨hj1, hj2⟩ := hj.2
+    subst hj1
+    have hjl : j < ps.length := by have := hj.1; simp only [List.length_zip, List.length_range] at this; omega
+    exact ⟨hjl, by rw [← hj2]; exact List.getElem?_eq_getElem hjl⟩
+  have hlen : ps.length = us.length := by simpa using h.1
+  obtain ⟨o, ho⟩ : ∃ o, us[i]? = some o := ⟨us[i]'(by omega), List.getElem?_eq_getElem (by omega)⟩
+  have hm' := h.2 i (a.subst W []) o (by simp [ha]) ho
+  have hpr := MathMeaning.subst_preds hm'
+  refine (Pred.interpret_ofConjuncts_eq_true_iff ι _ _).mpr fun q hq => ?_
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
+  have hrw := Ty.refinementPredicates_wf a (hw i a ha) r hr
+  rw [Pred.interpret_bind (Pred.readVarsIn_all (fun _ => rfl) r), ← hpr r hr]
+  refine Pred.interpret_congr (Pred.varsIn_mono hrw (fun k hk => ?_))
+  simp only [ObservationEnv.imageModel, Surface.argumentRefinementEnv, Option.bind_some, Term.interpret,
+    ObservationEnvModel.ofArgs, ObservationEnvModel.withSelf]
+  have hk' : k < i + 1 := by simpa using hk
+  rcases k with _ | k
+  · simp only [↓reduceIte]
+    rw [List.getElem?_reverse (by omega), show us.length - 1 - (ps.length - 1 - i) = i by omega, ho]
+    rfl
+  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
+    rw [List.getElem?_reverse (by omega), List.getElem?_reverse (by simp; omega), List.length_take,
+      List.getElem?_take]
+    simp only [show min i us.length - 1 - k < i from by omega, ↓reduceIte]
+    congr 2
+    omega
+
+/-- 引数の名前と型の列から作る整形式の依存列の `i` 番目の引数の型は、前の `i` 個の引数の分の値の変数で整形式である。 -/
+theorem Tel.signatureTel_param_wf {nr nt : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
+    (hw : Tel.WF nr nt 0 (signatureTel ns ps r e)) (hnl : ps.length ≤ ns.length) :
+    ∀ (i : Nat) (a : Ty), ps[i]? = some a → a.WF nr nt i := by
+  intro i a ha
+  have hi : i < ps.length := (List.getElem?_eq_some_iff.mp ha).1
+  obtain ⟨u, hu, -, huw, -⟩ := Tel.truncAt_exists (signatureTel ns ps r e) i
+    (by rw [Tel.paramCount_signatureTel]; omega)
+  rw [Tel.TruncAt.signatureTel_result r e ns ps i u hu, Option.some.injEq] at ha
+  subst ha
+  simpa using hu.result_wf (huw _ _ _ hw)
+
+namespace Surface
+
+/-- 依存列に引数を当てる `@reflect` の関数の呼出しの、呼ばれる側の前提: 宣言の依存列が引数の名前と型の列 `ps` から作る
+依存列で、表の行の仮引数の型が `ps`、引数の篩が `ps` の篩を全ての引数の範囲へ写した列なら、値の解釈の列は、署名を閉じた
+証人の列で呼ばれる側の前提（`LogicDefs.ArgsPre`）を満たす。 -/
+theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val}
+    {as : List Ty} {hh : Check.Hints} {nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
+    (hhs : hh.Support q.formation.atoms)
+    (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
+    (hasw : ∀ a ∈ as, (a.subst ts []).WF 0 0 nv')
+    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
+      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
+      (hh.ty 0) (hh.eff 0) hh 0 = true)
+    (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
+    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
+        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
+    (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
+    (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
+    (hrw : (signatureTel ns ps r e).RowsIn (· < 0)) (hps : ∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True))
+    {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef}
+    (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply) (hdp : d.params = ps)
+    (hdr : d.argumentRefinements = ((List.range ps.length).zip ps).map (fun x : Nat × Ty =>
+      Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv ps.length x.1)))))
+    (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    L.ArgsPre cons L.standardModel g
+      (((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
+  obtain ⟨hW, hWs, ho, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
+  have hargs := Check.callTel_args_math hr hD hread hpar hhs hT has hasw hv hvs hη hΦ os hos hval hlen hnl hw hn
+    hrw hps hW
+  have hrefs := MathArgs.argumentRefinements_interpret hargs (Tel.signatureTel_param_wf hw hnl)
+  subst hdp
+  rw [← hdr] at hrefs
+  exact LogicDefs.argsPre_closeSigs hcons hread hwf hd hap hl hWs ho hps hargs hrefs
+
+end Surface
+
+/-! ## 引数の並べ替え -/
+
+namespace Surface
+
+/-- 辞書の引数を持たない宣言（`@reflect` の関数の署名の判定が求める形）のコアの依存列は、引数の名前と型の列から作る依存列である。 -/
+theorem FunDecl.tel_of_dictParams_nil {d : FunDecl} (h : d.dictParams = []) :
+    d.tel = signatureTel d.names d.params d.ret d.eff := by
+  simp [FunDecl.tel, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, internalNames, h]
+
+/-- 書いた位置の列 `js` で位置 `i` の値を引くことは、`i` が `js` の何番目かを引いてその番目の値を引くことである。 -/
+theorem fieldAt_eq_idxOf? {α : Type} (i : Nat) : (js : List Nat) → (vs : List α) →
+    fieldAt i js vs = (js.idxOf? i).bind (vs[·]?)
+  | [], _ => by simp [fieldAt]
+  | _ :: _, [] => by
+    simp only [fieldAt, List.getElem?_nil, Option.bind_fun_none]
+  | j :: js, v :: vs => by
+    simp only [fieldAt]
+    by_cases h : i = j
+    · subst h; simp [List.idxOf?_cons]
+    · have hj : (j == i) = false := by simp; omega
+      simp only [h, ↓reduceIte, fieldAt_eq_idxOf? i js vs, List.idxOf?_cons, hj, Bool.false_eq_true]
+      cases List.idxOf? i js <;> simp
+
+/-- 一般の列の `mapM`: 全ての位置で値があれば、結果の写しは、各位置の値の写しの列である。 -/
+theorem mapM_map_getD {α β γ : Type} (f : α → Option β) (F : β → γ) (fb : γ) :
+    (l : List α) → {ys : List β} → l.mapM f = some ys → ys.map F = l.map fun a => ((f a).map F).getD fb
+  | [], ys, h => by simp at h; subst h; rfl
+  | a :: l, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
+    simp [hb, mapM_map_getD f F fb l hbs]
+
+/-- 写しの引数の並べ替え（`reflectArgsInOrder`。宣言の順に、その位置に書いた実引数を引く）の写しは、宣言の順に並べた
+値の列（`recordFields`）である。 -/
+theorem reflectArgsInOrder_map {α β : Type} (F : α → β) (fb : β) {n : Nat} {positions : List Nat} {xs : List α}
+    {ordered : List α} (h : reflectArgsInOrder n positions xs = some ordered) :
+    ordered.map F = recordFields n positions (xs.map F) fb := by
+  unfold reflectArgsInOrder at h
+  split at h
+  · rw [mapM_map_getD _ F fb _ h]
+    unfold recordFields
+    refine List.map_congr_left fun j _ => ?_
+    rw [fieldAt_eq_idxOf?]
+    cases List.idxOf? j positions with
+    | none => rfl
+    | some k => simp
+  · cases h
+
+end Surface
+
+end Benitoite.Release.Refinement
