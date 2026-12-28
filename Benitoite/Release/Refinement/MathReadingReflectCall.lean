@@ -40,22 +40,22 @@ theorem LogicDefs.callArgsPre_closeSigs {cons : ConName → Option ConDecl} {L :
 項の解釈）での適用の値は、呼ぶ側の検査の型の意味を満たす。 -/
 theorem Surface.Check.reflectCall_result_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Surface.Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val} {T : Tel}
-    {as : List Ty} {a : Ty} {hh : Surface.Check.Hints} {nt nr' nt' nv' : Nat}
+    {as : List Ty} {a : Ty} {hh : Surface.Check.Hints} {tys : List Ty} {nt nr' nt' nv' : Nat}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hw : (Ty.dependentFn T).WF 0 nt 0) (hn : nt ≤ as.length) (hrw : T.RowsIn (· < 0))
     (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
-    (hv : Surface.Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
-      vs (Tel.shiftV (hh.tys 0).length 0 (Surface.CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
+    (hv : Surface.Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vs (Tel.shiftV tys.length 0 (Surface.CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
-    (hsub : Surface.Check.subtype q (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) hh 0 (hh.ty 0)
-      (a.shiftV (hh.tys 0).length 0) = true)
+    (hsub : Surface.Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
+      (a.shiftV tys.length 0) = true)
     (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
-    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os)
     {L : LogicDefs} (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef}
     (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply) (hf : T.result.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ vs.length)

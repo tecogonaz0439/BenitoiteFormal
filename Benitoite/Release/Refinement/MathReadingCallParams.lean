@@ -181,21 +181,21 @@ theorem CheckArguments.valsTel_params_math {cons : ConName → Option ConDecl} {
 型引数の証人の列を代入した型の意味を、前の `i` 個の値の解釈を引数に並べた環境で満たす。 -/
 theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val} {T : Tel}
-    {as : List Ty} {hh : Check.Hints} {nr' nt' nv' : Nat}
+    {as : List Ty} {hh : Check.Hints} {tys : List Ty} {nr' nt' nv' : Nat}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
-    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
-      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
     (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
-    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os)
     (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
-      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
-        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
       MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     {i : Nat} {v : Val} {uT : Tel} (hi : vs[i]? = some v) (hu : Tel.TruncAt T i uT)
     (hus : uT.Support (· ∈ q.formation.atoms)) {nt : Nat} (hw : (Ty.dependentFn uT).WF 0 nt 0) (hn : nt ≤ as.length)
@@ -205,12 +205,12 @@ theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : Symbo
       (uT.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) [])
       ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
   have hts := hη.1
-  have hl : os.length = (hh.tys 0).length := by simpa using hos.length_eq
+  have hl : os.length = tys.length := by simpa using hos.length_eq
   have hE := ObservationEnvModel.MathCtxSubst.bindParams hη hos
-  have hΦ' : ∀ x ∈ liftMany (hh.tys 0).length Φ, x.interpret ι (ηΓ.bindArgs os) = true := by
+  have hΦ' : ∀ x ∈ liftMany tys.length Φ, x.interpret ι (ηΓ.bindArgs os) = true := by
     rw [← hl]; exact liftMany_interpret_bindArgs hΦ os
-  have hv' : CheckArguments.valsTel q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
-      (liftMany (hh.tys 0).length Φ) q.proofSteps path vs
+  have hv' : CheckArguments.valsTel q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys)
+      (liftMany tys.length Φ) q.proofSteps path vs
       (Tel.shiftV os.length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       (hh.args 0) = true := by
     rw [hl]; exact hv
@@ -232,21 +232,21 @@ theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : Symbo
 （`MathArgs`。前の引数を引数の環境に置く）を満たす。 -/
 theorem Check.callTel_args_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val}
-    {as : List Ty} {hh : Check.Hints} {nr' nt' nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
+    {as : List Ty} {hh : Check.Hints} {tys : List Ty} {nr' nt' nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
-    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
-      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
     (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
-    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os)
     (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
-      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
-        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
       MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
@@ -354,22 +354,22 @@ namespace Surface
 証人の列で呼ばれる側の前提（`LogicDefs.ArgsPre`）を満たす。 -/
 theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val}
-    {as : List Ty} {hh : Check.Hints} {nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
+    {as : List Ty} {hh : Check.Hints} {tys : List Ty} {nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hasw : ∀ a ∈ as, (a.subst ts []).WF 0 0 nv')
-    (hv : Check.valsTel q C Γ (hh.tys 0).length (bindParams Γ (hh.tys 0)) (liftMany (hh.tys 0).length Φ) path
-      vs (Tel.shiftV (hh.tys 0).length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
+    (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
+      vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
     (hvs : ∀ v ∈ vs, (v.toTerm?).isSome = true)
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (os : List (Option Observation))
-    (hos : MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os)
+    (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os)
     (hval : ∀ v ∈ vs, ∀ path b g, b.Support (· ∈ q.formation.atoms) → g.Support q.formation.atoms →
-      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ (hh.tys 0))
-        (liftMany (hh.tys 0).length Φ) q.proofSteps path v b g = true →
+      CheckArguments.arg q.formation q.D q.B q.satDec C Γ os.length (bindParams Γ tys)
+        (liftMany tys.length Φ) q.proofSteps path v b g = true →
       MathMeaning cons ι (ηΓ.bindArgs os) (b.subst ts []) ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
