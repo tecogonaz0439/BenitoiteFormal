@@ -14,6 +14,8 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
 - `Arms.MathMeaningAtIn.consPlain`・`Arms.MathMeaningAtIn.consGuarded`: 腕の検査と写しの各枝（選択肢が一つの場合と、変数を
   束縛する選択肢が複数の場合）で、本体と残りの腕の列の言明から腕の列の言明を得る。
 - `Expr.MathMeaningAtIn.matchE`: 照合する式の言明と腕の列の言明から、`match` の式の言明を得る。
+- `CheckFormation.declaredTy_noTapp`: 型パラメータが全て値の kind の型文脈で宣言の検査に通る型は、型変数の適用を持たない。
+  これで、`matchE`・`Block.MathMeaningAtIn.lastPat`・`bindPat` の型の前提を型文脈から出す（`_ofCtx` の形）。
 
 - `fieldFacts_true_opt`: 腕の検査の観測（`CheckPatterns.scrutObservation`）で作る欄の事実は、腕の束縛を置いた環境で真で
   ある（観測と照合する値の項が無い場合を含む）。
@@ -1171,5 +1173,188 @@ theorem Expr.MathMeaningAtIn.matchE {Obs : MetricObligation → Prop} {cons : Co
       obtain ⟨c1, hc1, rfl, hh, hc1g⟩ := guarded_interpret (reflectLive_mem hcx) hg'
       exact (harm c0 hc0 oa hoa (hObsx _ hx) hh).2.2 c1 hc1 hc1g
   · cases ho
+
+/-! ## 型変数の適用を持たない注釈の型 -/
+
+mutual
+  /-- 型パラメータが全て値の kind の型文脈で、宣言の検査（`CheckFormation.declaredTy`）に通る型は、型変数の適用を
+  持たない（型変数の適用の宣言の検査は、型パラメータが型構成子の kind であることを求める）。 -/
+  theorem CheckFormation.declaredTy_noTapp {q : CheckFormation.Input} {P : Refinement.Program} {C : TypeCtx}
+      (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx} {path : List Nat} {a : Ty}
+      (h : CheckFormation.declaredTy q P C Γ path a = true) : a.NoTapp := by
+    cases a <;> (try simp only [CheckFormation.declaredTy, Bool.and_eq_true, decide_eq_true_eq] at h) <;>
+      (try simp only [Ty.NoTapp])
+    all_goals first | trivial | exact CheckFormation.declaredTy_noTapp hC h | exact CheckFormation.declaredTys_noTapp hC h.2 | exact CheckFormation.declaredTel_noTapp hC h | skip
+    case fn _ _ _ _ =>
+      exact ⟨CheckFormation.declaredTys_noTapp hC h.1, CheckFormation.declaredTy_noTapp hC h.2.1,
+        CheckFormation.declaredEff_noTapp hC h.2.2⟩
+    case cont _ _ _ =>
+      exact ⟨CheckFormation.declaredTy_noTapp hC h.1, CheckFormation.declaredTy_noTapp hC h.2.1,
+        CheckFormation.declaredEff_noTapp hC h.2.2⟩
+    case map _ _ => exact ⟨CheckFormation.declaredTy_noTapp hC h.1, CheckFormation.declaredTy_noTapp hC h.2⟩
+    case refined _ _ => exact CheckFormation.declaredTy_noTapp hC h.1
+    case tapp i as =>
+      have h1 := h.1
+      rw [TypeCtx.kinds_eq_map, List.getElem?_map] at h1
+      obtain ⟨x, hx, hk⟩ := Option.map_eq_some_iff.mp h1
+      rw [hC x (List.mem_of_getElem? hx)] at hk
+      cases hk
+  theorem CheckFormation.declaredTys_noTapp {q : CheckFormation.Input} {P : Refinement.Program} {C : TypeCtx}
+      (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx} {path : List Nat} {as : List Ty}
+      (h : CheckFormation.declaredTys q P C Γ path as = true) : noTappTys as := by
+    cases as with
+    | nil => trivial
+    | cons a as =>
+      simp only [CheckFormation.declaredTys, Bool.and_eq_true] at h
+      exact ⟨CheckFormation.declaredTy_noTapp hC h.1, CheckFormation.declaredTys_noTapp hC h.2⟩
+  theorem CheckFormation.declaredEff_noTapp {q : CheckFormation.Input} {P : Refinement.Program} {C : TypeCtx}
+      (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx} {path : List Nat} {e : Eff}
+      (h : CheckFormation.declaredEff q P C Γ path e = true) : noTappEff e := by
+    cases e with
+    | mk _ fs =>
+      simp only [CheckFormation.declaredEff] at h
+      exact CheckFormation.declaredTys_noTapp hC h
+  theorem CheckFormation.declaredTel_noTapp {q : CheckFormation.Input} {P : Refinement.Program} {C : TypeCtx}
+      (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx} {path : List Nat} {t : Tel}
+      (h : CheckFormation.declaredTel q P C Γ path t = true) : noTappTel t := by
+    cases t with
+    | done r e =>
+      simp only [CheckFormation.declaredTel, Bool.and_eq_true] at h
+      exact ⟨CheckFormation.declaredTy_noTapp hC h.1, CheckFormation.declaredEff_noTapp hC h.2⟩
+    | param _ a t =>
+      simp only [CheckFormation.declaredTel, Bool.and_eq_true] at h
+      exact ⟨CheckFormation.declaredTy_noTapp hC h.1, CheckFormation.declaredTel_noTapp hC h.2⟩
+end
+
+/-- 型パラメータが全て値の kind の型文脈で注釈の検査に通る型は、読む位置に型変数の適用を持たない。 -/
+theorem Check.annotation_readPreds {q : Check.Input} {C : TypeCtx} (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx}
+    {path : List Nat} {a : Ty} (h : Check.annotation q C Γ path a = true) : a.ReadPredsAt (fun _ _ => True) := by
+  simp only [Check.annotation, CheckFormation.annotation, Bool.and_eq_true] at h
+  exact Ty.readPredsAt_of_noTapp a (CheckFormation.declaredTy_noTapp hC h.2.2)
+
+/-- `match` の式の検査が通れば、照合する型（案内の型）は、型パラメータが全て値の kind の型文脈で、読む位置に型変数の
+適用を持たない。 -/
+theorem Check.checkExprAt_matchE_readPreds {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    (hC : ∀ x ∈ C, x.kind = .value) {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat}
+    {b : Ty} {s : Expr} {arms : Arms} {a : Ty} {ε : Eff} {h : Check.Hints} {gs ga : Check.Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true) :
+    (h.ty 0).ReadPredsAt (fun _ _ => True) := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true, Check.allChecks] at hc
+  exact Check.annotation_readPreds hC hc.2.2.2.2.2.2.2.1
+
+/-- `match` の式（`Expr.MathMeaningAtIn.matchE`）の、照合する型の前提を型文脈から出す形: 型パラメータが全て値の kind の
+型文脈では、照合する型は読む位置に型変数の適用を持たない（`Check.checkExprAt_matchE_readPreds`）。 -/
+theorem Expr.MathMeaningAtIn.matchE_ofCtx {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {b : Ty} {s : Expr} {arms : Arms} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
+    (hb : b.Support (· ∈ q.formation.atoms)) (hCv : ∀ x ∈ C, x.kind = .value) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hpa : ∀ x ∈ path, x.interpret ι η = true)
+    (ihs : Expr.MathMeaningAtIn Obs cons ι ts η Q B s q rows Δ C Γ Φ R .other E path ηΓ)
+    (iha : ∀ (T : Ty) (E' : ReflectTermEnv) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
+      ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) → E'.MathLocals ι η ηΓ' (Γ.extend T) →
+      E'.LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
+      (∀ st', st = some st' → ηΓ' 0 = st'.interpret ι η) → (∀ t, st = some t → t.CallsAll Q) →
+      Arms.MathMeaningAtIn Obs cons ι ts η Q B arms q rows (localExtend 1 Δ) C (Γ.extend T) (Φ.map Pred.lift)
+        (R.map (Ty.shiftV 1 0)) p E' path₁ st ηΓ') :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.matchE b s arms) q rows Δ C Γ Φ R p E path ηΓ :=
+  Expr.MathMeaningAtIn.matchE hr hD hcons hread hqs hDp hb hη hΦ hL hQ hpa
+    (fun _ _ _ _ _ _ hc => Check.checkExprAt_matchE_readPreds hCv hc) ihs iha
+
+/-- パターンで終わるブロック（`Block.MathMeaningAtIn.lastPat`）の、注釈の型の前提を型文脈から出す形。 -/
+theorem Block.MathMeaningAtIn.lastPat_ofCtx {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
+    (ht : t.Support (· ∈ q.formation.atoms)) (hCv : ∀ x ∈ C, x.kind = .value) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Block.MathMeaningAtIn Obs cons ι ts η Q B (.lastPat x pat t e) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Block.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Block.reflectReadsPeeled_lastPat B x pat t e) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have htR : t.ReadPredsAt (fun _ _ => True) := by
+    have ho' := ho
+    unfold Block.reflectCases? at ho'
+    obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho'
+    rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkBlockAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_singleton] at hr'
+      subst hr'
+      match gs, hl with
+      | [ge], _ =>
+        rw [Check.checkBlockAt.eq_def] at hc
+        simp only [Bool.and_eq_true] at hc
+        obtain ⟨_, hc⟩ := hc
+        cases hδ : CheckPatterns.surfacePatTy q.formation q.D pat t with
+        | none => simp [hδ] at hc
+        | some δ =>
+          simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+          exact Check.annotation_readPreds hCv hc.2.2.2.1
+  exact Block.MathMeaningAtIn.lastPat hr hD hcons hread hqs hDp ht htR hη hΦ ihe path' g a ε o ha hg hc ho hObs hcvr
+
+/-- パターンの束縛のブロック（`Block.MathMeaningAtIn.bindPat`）の、注釈の型の前提を型文脈から出す形。 -/
+theorem Block.MathMeaningAtIn.bindPat_ofCtx {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {rest : Block}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
+    (ht : t.Support (· ∈ q.formation.atoms)) (hCv : ∀ x ∈ C, x.kind = .value) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
+    (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
+    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (ihr : ∀ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ →
+      ∀ (bs : List (Option Term × Ty)) (path₁ : List Pred),
+      ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
+        (bindParams Γ δ) →
+      (∀ x ∈ liftMany δ.length Φ, x.interpret ι (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))) = true) →
+      (E.pushAll bs).MathLocals ι η (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))) (bindParams Γ δ) →
+      (E.pushAll bs).LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
+      Block.MathMeaningAtIn Obs cons ι ts η Q B rest q rows (localExtend δ.length Δ) C (bindParams Γ δ)
+        (liftMany δ.length Φ) (R.map (Ty.shiftV δ.length 0)) p (E.pushAll bs) path₁
+        (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))) :
+    Block.MathMeaningAtIn Obs cons ι ts η Q B (.bindPat x pat t e rest) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Block.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Block.reflectReadsPeeled_bindPat B x pat t e rest) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have htR : t.ReadPredsAt (fun _ _ => True) := by
+    have ho' := ho
+    unfold Block.reflectCases? at ho'
+    obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho'
+    rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkBlockAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_singleton] at hr'
+      subst hr'
+      match gs, hl with
+      | [ge, gr], _ =>
+        rw [Check.checkBlockAt.eq_def] at hc
+        simp only [Bool.and_eq_true] at hc
+        obtain ⟨_, hc⟩ := hc
+        cases hδ : CheckPatterns.surfacePatTy q.formation q.D pat t with
+        | none => simp [hδ] at hc
+        | some δ =>
+          simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
+          exact Check.annotation_readPreds hCv hc.2.2.1
+  exact Block.MathMeaningAtIn.bindPat hr hD hcons hread hqs hDp ht htR hη hΦ hL hQ hp ihe hrows ihr path' g a ε o ha
+    hg hc ho hObs hcvr
 
 end Benitoite.Release.Refinement.Surface
