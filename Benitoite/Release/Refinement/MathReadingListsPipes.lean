@@ -28,7 +28,6 @@ theorem Check.checkExprAt_pipeConCall_math {cons : ConName → Option ConDecl} {
     {hh : Check.Hints} {gl ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conCall c us args)) a ε
@@ -54,7 +53,7 @@ theorem Check.checkExprAt_pipeConCall_math {cons : ConName → Option ConDecl} {
         · exact hhs.ty 0
         · exact Ty.SupportList.iff.mp (hhs.tys 0) b hb
     rw [← boundVars_succ] at hvt
-    exact Check.conValsTys_math (tys := hh.ty 0 :: hh.tys 0) hr hD hcons hsound hcd (hrows cd hcd) hctx hhs htys
+    exact Check.conValsTys_math (tys := hh.ty 0 :: hh.tys 0) hr hD hcons hsound hcd hctx hhs htys
       hus ha heqa hn hwf hvt hη hΦ
   · simp at hc
 
@@ -66,7 +65,6 @@ theorem Check.checkExprAt_pipeConValue_math {cons : ConName → Option ConDecl} 
     {a : Ty} {ε : Eff} {hh : Check.Hints} {gl : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.conValue c us names ps)) a ε
@@ -91,7 +89,7 @@ theorem Check.checkExprAt_pipeConValue_math {cons : ConName → Option ConDecl} 
         exact hhs.ty 0
     have hbv : ([Val.var 0] : List Val) = boundVars [hh.ty 0].length := rfl
     rw [hbv] at hvt
-    exact Check.conValsTys_math (tys := [hh.ty 0]) hr hD hcons hsound hcd (hrows cd hcd) hctx hhs htys
+    exact Check.conValsTys_math (tys := [hh.ty 0]) hr hD hcons hsound hcd hctx hhs htys
       hus ha heqa hn hwf hvt hη hΦ
   · simp at hc
 
@@ -104,7 +102,6 @@ theorem Expr.MathMeaningAtIn.pipeConCall {cons : ConName → Option ConDecl} {Q 
     {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.pipe l (.conCall c us args)))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -144,7 +141,7 @@ theorem Expr.MathMeaningAtIn.pipeConCall {cons : ConName → Option ConDecl} {Q 
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.2.1
     obtain ⟨hcl, hty, hmean⟩ :=
-      Check.checkExprAt_pipeConCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+      Check.checkExprAt_pipeConCall_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hol hos
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_flatMap (fun _ hm => hm) ol List.mem_cons_self) (by reflect_cov_child)
@@ -172,7 +169,6 @@ theorem Expr.MathMeaningAtIn.pipeConValue {cons : ConName → Option ConDecl} {Q
     {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hes : Check.ExprSupport q (.pipe l (.conValue c us names ps)))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
@@ -206,7 +202,7 @@ theorem Expr.MathMeaningAtIn.pipeConValue {cons : ConName → Option ConDecl} {Q
     have hgl : gl.Support q.formation.atoms := by
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
-    obtain ⟨hcl, hmean⟩ := Check.checkExprAt_pipeConValue_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+    obtain ⟨hcl, hmean⟩ := Check.checkExprAt_pipeConValue_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hol
     have hml := ihl (Check.child path' 0) gl (hh.ty 0) ε ol (hhs.ty 0) hgl hcl hol
       (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)

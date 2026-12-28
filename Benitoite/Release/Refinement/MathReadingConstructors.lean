@@ -21,8 +21,166 @@ import Benitoite.Release.Refinement.MathReadingExprLists
   置く）。`valsTys` の読み（`CheckArguments.valsTys_vars_math`）を、束縛の環境
   （`ObservationEnvModel.MathCtxSubst.bindParams`）で読み、`substTy` を `Ty.subst` に移し（`CheckFormation.substTy_eq`）、
   依存列の深さのずれを外し（`subst_shiftTs_eq_shiftV`・`MathMeaning.unshiftV`）、型引数の二段の代入を合成する
-  （`Ty.subst_subst_typeArgs`。欄の型が効果の行を持たないこと（`hrows`）が要る）。
+  （`Ty.subst_subst_typeArgs_of_support`。欄の型の支持から、効果の行を問わずに合成する）。
+- 効果の行を問わない合成: 行の変数を自身へ写す有限の行の像の列（`Eff.idRows`）を置いても型引数の代入は変わらない
+  （`Ty.subst_idRows`）。原子の有限の列に支持を持つ型の行の変数には上限があるので、行の上限を持つ型の合成
+  （`Ty.subst_substAt`）に帰着して、二段の代入を合成する（`Ty.subst_subst_typeArgs_of_support`）。
 - 腕: 構成子の呼出しの言明（`Expr.MathMeaningAtIn.conCall`）。 -/
+namespace Benitoite.Release.Refinement
+
+/-! ## 効果の行を恒等に写す代入 -/
+
+/-- 行の像の列が、各位置 `i` で行の変数 `ρ_i` だけを持つ効果である（行の変数を自身へ写す）。 -/
+def Eff.IdRows (rows : List Eff) : Prop :=
+  ∀ i e, rows[i]? = some e → e = EffR.mk (fun x => decide (x = .rho i)) []
+
+/-- 長さ `n` の、行の変数を自身へ写す行の像の列。 -/
+def Eff.idRows (n : Nat) : List Eff :=
+  (List.range n).map fun i => EffR.mk (fun x => decide (x = .rho i)) []
+
+theorem Eff.idRows_idRows (n : Nat) : Eff.IdRows (Eff.idRows n) := by
+  intro i e h
+  simp only [Eff.idRows, List.getElem?_map] at h
+  obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨hi, hj'⟩ := List.getElem?_eq_some_iff.mp hj
+  rw [List.getElem_range] at hj'
+  subst hj'
+  rfl
+
+theorem Eff.IdRows.map_shift {rows : List Eff} (h : Eff.IdRows rows) (f : Eff → Eff)
+    (hf : ∀ g, f (EffR.mk g []) = EffR.mk g []) : Eff.IdRows (rows.map f) := by
+  intro i e he
+  rw [List.getElem?_map] at he
+  obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.mp he
+  rw [h i e' he', hf]
+
+theorem substAtoms_idRows {rows : List Eff} (h : Eff.IdRows rows) (a : Atom → Bool) :
+    substAtoms rows a = substAtoms [] a := by
+  funext x
+  apply Bool.eq_iff_iff.mpr
+  simp only [substAtoms, Bool.or_eq_true, List.any_eq_true, List.mem_range, Bool.and_eq_true, List.length_nil,
+    Nat.not_lt_zero, false_and, exists_false, or_false]
+  constructor
+  · rintro (hk | ⟨i, hi, hai, hx⟩)
+    · cases x with
+      | name l r => exact hk
+      | rho j =>
+        simp only at hk ⊢
+        split at hk
+        · cases hk
+        · simpa using hk
+    · rw [List.getElem?_eq_getElem hi, h i _ (List.getElem?_eq_getElem hi)] at hx
+      simp only [Eff.test, Eff.atoms, decide_eq_true_eq] at hx
+      subst hx
+      simpa using hai
+  · intro hk
+    cases x with
+    | name l r => exact Or.inl hk
+    | rho j =>
+      simp only [↓reduceIte] at hk
+      by_cases hj : j < rows.length
+      · refine Or.inr ⟨j, hj, hk, ?_⟩
+        rw [List.getElem?_eq_getElem hj, h j _ (List.getElem?_eq_getElem hj)]
+        simp [Eff.test, Eff.atoms]
+      · exact Or.inl (by simpa [hj] using hk)
+
+theorem rowFails_idRows {rows : List Eff} (h : Eff.IdRows rows) (a : Atom → Bool) :
+    rowFails rows a = rowFails [] a := by
+  simp only [rowFails, List.length_nil, List.range_zero, List.filter_nil, List.flatMap_nil]
+  rw [List.flatMap_eq_nil_iff]
+  intro i hi
+  have hi' : i < rows.length := List.mem_range.mp (List.mem_filter.mp hi).1
+  rw [List.getElem?_eq_getElem hi', h i _ (List.getElem?_eq_getElem hi')]
+  rfl
+
+theorem SubstEnv.up_rows_nil (θ : SubstEnv) :
+    ({ θ with rows := [] } : SubstEnv).up = { θ.up with rows := [] } := rfl
+
+mutual
+  /-- 行の像の列が行の変数を自身へ写すなら、生の代入は行の像の列を空にした代入と同じである。 -/
+  theorem Ty.rawBind_idRows (a : Ty) {θ : SubstEnv} (h : Eff.IdRows θ.rows) :
+      a.rawBind θ = a.rawBind { θ with rows := [] } := by
+    cases a <;> simp only [Ty.rawBind, Ty.rawBind_idRows _ h, Tel.rawBind_idRows _ h,
+      rawBindTys_idRows _ h, Eff.rawBind_idRows _ h]
+  theorem Tel.rawBind_idRows (t : Tel) {θ : SubstEnv} (h : Eff.IdRows θ.rows) :
+      Tel.rawBind θ t = Tel.rawBind { θ with rows := [] } t := by
+    cases t with
+    | done r e => simp only [Tel.rawBind, Ty.rawBind_idRows r h, Eff.rawBind_idRows e h]
+    | param n a t =>
+      have hu : Eff.IdRows θ.up.rows := by
+        rw [SubstEnv.up_rows]
+        exact h.map_shift _ fun g => by simp [Eff.shiftV, shiftVTys]
+      simp only [Tel.rawBind, Ty.rawBind_idRows a h, Tel.rawBind_idRows t hu, SubstEnv.up_rows_nil]
+  theorem rawBindTys_idRows (as : List Ty) {θ : SubstEnv} (h : Eff.IdRows θ.rows) :
+      rawBindTys θ as = rawBindTys { θ with rows := [] } as := by
+    cases as with
+    | nil => rfl
+    | cons a as => simp only [rawBindTys, Ty.rawBind_idRows a h, rawBindTys_idRows as h]
+  theorem Eff.rawBind_idRows (e : Eff) {θ : SubstEnv} (h : Eff.IdRows θ.rows) :
+      Eff.rawBind θ e = Eff.rawBind { θ with rows := [] } e := by
+    cases e with
+    | mk a fs =>
+      simp only [Eff.rawBind, rawBindTys_idRows fs h, substAtoms_idRows h, rowFails_idRows h]
+end
+
+/-- 型引数の代入は、行の像の列を行の変数を自身へ写す列にしても変わらない。 -/
+theorem Ty.subst_idRows (a : Ty) (ts : List Ty) (n : Nat) : a.subst ts (Eff.idRows n) = a.subst ts [] := by
+  have h : Eff.IdRows (typeEnvAt 0 ts (Eff.idRows n)).rows :=
+    (Eff.idRows_idRows n).map_shift _ fun g => by simp [shiftRowsTypes, shiftTypesList]
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  rw [Ty.rawBind_idRows a h]
+  rfl
+
+/-- 行の変数を自身へ写す効果に型引数を代入しても、同じ効果である。 -/
+theorem Eff.substAt_idRows (ts : List Ty) (n : Nat) :
+    (Eff.idRows n).map (Eff.substAt 0 ts []) = Eff.idRows n := by
+  simp only [Eff.idRows, List.map_map]
+  apply List.map_congr_left
+  intro i _
+  simp only [Function.comp_apply, Eff.substAt, substRowAt, Eff.bind, Eff.rawBind, Eff.norm, rawBindTys,
+    List.nil_append, rowFails, typeEnvAt, List.map_nil, List.length_nil, List.range_zero, List.filter_nil,
+    List.flatMap_nil, Ty.normTys]
+  congr 1
+  · funext x
+    cases x with
+    | name l r =>
+      cases r <;> simp [substAtoms, instAtoms]
+    | rho j => simp [substAtoms, instAtoms]
+
+/-- 原子の有限の列に収まる型の効果の行の変数は、ある上限より小さい。 -/
+theorem Atom.rowBound (L : List Atom) : ∃ N, ∀ x ∈ L, rowCondition (· < N) x := by
+  induction L with
+  | nil => exact ⟨0, fun x hx => by cases hx⟩
+  | cons y L ih =>
+    obtain ⟨N, hN⟩ := ih
+    refine ⟨N + (match y with | .rho i => i + 1 | .name _ _ => 0), fun x hx => ?_⟩
+    rcases List.mem_cons.mp hx with rfl | hx
+    · cases x with
+      | rho i => simp only [rowCondition]; omega
+      | name _ _ => trivial
+    · have h := hN x hx
+      cases x with
+      | rho i => simp only [rowCondition] at h ⊢; omega
+      | name _ _ => trivial
+
+/-- 型引数の二段の代入の合成（効果の行を問わない形）: 原子の有限の列に支持を持つ型では、二段の代入は、型引数に外の代入を
+施した一段の代入である。効果の行の変数は、どちらの代入でも自身に写る（行の像の列が空）。行の変数を自身へ写す有限の列
+（`Eff.idRows`）を行の像に置いても代入は変わらない（`Ty.subst_idRows`）ので、行の上限を持つ型の合成
+（`Ty.subst_substAt`）に帰着する。 -/
+theorem Ty.subst_subst_typeArgs_of_support {nt : Nat} {a : Ty} (hw : a.WF 0 nt 0) {as : List Ty}
+    (hn : nt ≤ as.length) {L : List Atom} (hs : a.Support (· ∈ L)) (ts : List Ty) :
+    (a.subst as []).subst ts [] = a.subst (as.map (·.subst ts [])) [] := by
+  obtain ⟨N, hN⟩ := Atom.rowBound L
+  have hr : a.RowsIn (· < (Eff.idRows N).length) := by
+    rw [Ty.rowsIn_iff_support]
+    refine Ty.support_mono a hs fun x hx => ?_
+    simpa [Eff.idRows] using hN x hx
+  have h := Ty.subst_substAt hw as (Eff.idRows N) hn hr 0 ts []
+  rw [Ty.subst_idRows, Eff.substAt_idRows, Ty.subst_idRows] at h
+  exact h
+
+end Benitoite.Release.Refinement
+
 namespace Benitoite.Release.Refinement.Surface
 
 section
@@ -494,7 +652,6 @@ theorem Check.conValsTys_math {cons : ConName → Option ConDecl} {ι : SymbolMo
     {a : Ty} {hh : Check.Hints} {cd : ConDecl} {tys : List Ty}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core) (hcd : q.D.cons c = some cd)
-    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (htys : Ty.SupportList (· ∈ q.formation.atoms) tys)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
@@ -548,20 +705,19 @@ theorem Check.conValsTys_math {cons : ConName → Option ConDecl} {ι : SymbolMo
     rw [CheckFormation.substTy_eq hfS hsh (by simp), subst_shiftTs_eq_shiftV (hw f hf),
       Ty.subst_shiftV_closed hη.1, ← hl] at hmo
     have hmo' := hmo.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ _) rfl
-    rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows f hf) ts] at hmo'
+    rwa [Ty.subst_subst_typeArgs_of_support (hw f hf) (by omega) hfS ts] at hmo'
   rw [hdat, Ty.subst_data_map]
   exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm2
 
 /-- 構成子の呼出しの規則（`E_ConCall`。層を外した案内）の検査の成功: 引数の列は案内の型の列で検査され、引数の観測の列が
 その型の列の意味を満たせば、構成子の値は、型引数を代入した検査の型の意味を満たす。欄の型は、入力の形成の支持
-（`hsound`）と、効果の行を持たないこと（`hrows`）を前提に置く。 -/
+（`hsound`）を前提に置く。 -/
 theorem Check.checkExprAt_conCall_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position} {path : List Nat} {c : ConName} {us : List Ty} {args : Exprs} {a : Ty} {ε : Eff}
     {hh : Check.Hints} {ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.conCall c us args) a ε (.node .E_ConCall hh [ga]) = true)
@@ -578,7 +734,7 @@ theorem Check.checkExprAt_conCall_math {cons : ConName → Option ConDecl} {ι :
   · rename_i _ cd hcd
     simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
     obtain ⟨heqa, hn, -, hwf, -, hty, hvt⟩ := hc
-    exact ⟨hty, Check.conValsTys_math hr hD hcons hsound hcd (hrows cd hcd) hctx hhs (hhs.tys 0) hus ha heqa hn hwf hvt
+    exact ⟨hty, Check.conValsTys_math hr hD hcons hsound hcd hctx hhs (hhs.tys 0) hus ha heqa hn hwf hvt
       hη hΦ⟩
   · simp at hc
 
@@ -623,7 +779,6 @@ theorem Expr.MathMeaningAtIn.conCall {cons : ConName → Option ConDecl} {Q : Ca
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.conCall c us args))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -658,7 +813,7 @@ theorem Expr.MathMeaningAtIn.conCall {cons : ConName → Option ConDecl} {Q : Ca
     have hga : ga.Support q.formation.atoms := by
       simp only [Check.Guide.Support, Check.GuidesSupport] at hg
       exact hg.2.1
-    obtain ⟨hty, hmean⟩ := Check.checkExprAt_conCall_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+    obtain ⟨hty, hmean⟩ := Check.checkExprAt_conCall_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)

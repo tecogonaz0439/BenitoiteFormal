@@ -177,7 +177,6 @@ theorem Check.recordValsTys_math {cons : ConName → Option ConDecl} {ι : Symbo
     {positions : List Nat} {hh : Check.Hints} {cd : ConDecl}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core) (hcd : q.D.cons c = some cd)
-    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (hn : us.length = cd.ntys)
     (hwf : cd.args.all (CheckFormation.wfTy q.formation 0 cd.ntys 0) = true)
@@ -256,7 +255,7 @@ theorem Check.recordValsTys_math {cons : ConName → Option ConDecl} {ι : Symbo
     rw [CheckFormation.substTy_eq hfS hsh (by simp), subst_shiftTs_eq_shiftV (hw f hf),
       Ty.subst_shiftV_closed hη.1, ← hl] at hmo
     have hmo' := hmo.unshiftV (ObservationEnvModel.bindArgs_shift ηΓ _) rfl
-    rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows f hf) ts] at hmo'
+    rwa [Ty.subst_subst_typeArgs_of_support (hw f hf) (by omega) hfS ts] at hmo'
   rw [Ty.subst_data_map]
   exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm2
 
@@ -268,7 +267,6 @@ theorem Check.checkExprAt_record_math {cons : ConName → Option ConDecl} {ι : 
     {ε : Eff} {hh : Check.Hints} {ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.record c us positions args) a ε
@@ -291,7 +289,7 @@ theorem Check.checkExprAt_record_math {cons : ConName → Option ConDecl} {ι : 
     have hdat : a = .data cd.data us :=
       ((CheckCompare.rawTyEq_spec (by simpa [Ty.Support] using hus) ha).mp heqa).symm
     rw [hdat]
-    exact (Check.recordValsTys_math hr hD hcons hsound hcd (hrows cd hcd) hctx hhs hus hn hwf hvt hpos hη hΦ
+    exact (Check.recordValsTys_math hr hD hcons hsound hcd hctx hhs hus hn hwf hvt hpos hη hΦ
       ι' η' os xs hms hxs).1
   · simp at hc
 
@@ -303,7 +301,6 @@ theorem Check.checkExprAt_recordRefined_math {cons : ConName → Option ConDecl}
     {ε : Eff} {hh : Check.Hints} {ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.record c us positions args) a ε
@@ -328,7 +325,7 @@ theorem Check.checkExprAt_recordRefined_math {cons : ConName → Option ConDecl}
       simpa [Ty.Support] using hus
     have hdat : a = .refined (.data cd.data us) (rd.refinement c) :=
       ((CheckCompare.rawTyEq_spec hrs ha).mp heqa).symm
-    obtain ⟨hbase, hslots⟩ := Check.recordValsTys_math hr hD hcons hsound hcd (hrows cd hcd) hctx hhs hus hn hwf
+    obtain ⟨hbase, hslots⟩ := Check.recordValsTys_math hr hD hcons hsound hcd hctx hhs hus hn hwf
       hvt hpos hη hΦ ι' η' os xs hms hxs
     have hη' := ObservationEnvModel.MathCtxSubst.bindParams hη hms
     have hΦ' := liftMany_interpret_bindArgs hΦ os
@@ -411,7 +408,6 @@ theorem Expr.MathMeaningAtIn.record {cons : ConName → Option ConDecl} {Q : Cal
     {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hes : Check.ExprSupport q (.record c us positions args))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -453,8 +449,8 @@ theorem Expr.MathMeaningAtIn.record {cons : ConName → Option ConDecl} {Q : Cal
             MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
       rcases hr' with rfl | rfl
-      · exact Check.checkExprAt_record_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
-      · exact Check.checkExprAt_recordRefined_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+      · exact Check.checkExprAt_record_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
+      · exact Check.checkExprAt_recordRefined_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
     simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some] at hos
     have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 0) (hh.tys 0) ε ga os
       (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos (hObs.of_flatMap fun _ hm => hm)

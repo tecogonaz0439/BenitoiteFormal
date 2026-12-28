@@ -161,7 +161,7 @@ theorem Arms.MathMeaningAtIn.nil {Obs : MetricObligation → Prop} {cons : ConNa
 theorem Pattern.reflectBindMeaning_scrutinee {cons : ConName → Option ConDecl} {ι : SymbolModel}
     {η ηX : ObservationEnvModel} {q : Check.Input} {B : ReflectBodyEnv} {ts : List Ty}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hts : ∀ t ∈ ts, t.WF 0 0 0)
+    (hts : ∀ t ∈ ts, t.WF 0 0 0)
     {pat : Pattern} {sr : Ty} {δ : List Ty} {s : Option Term} {m : Pred} {bs : List (Option Term × Ty)}
     (hsr : sr.Support (· ∈ q.formation.atoms))
     (hδ : CheckPatterns.patTy q.formation q.D.core pat.toCore (sr.shiftV 1 0) = some δ)
@@ -173,7 +173,7 @@ theorem Pattern.reflectBindMeaning_scrutinee {cons : ConName → Option ConDecl}
   have hX : ∀ i, ηX (shiftIndex 1 0 i) = (fun i => ηX (i + 1)) i := fun i => by simp [shiftIndex]
   have hsv0 := (MathMeaning.subst_shiftV_iff hts hX sr _).mp hsv
   have hms := Pattern.reflectBindMeaning_all (ι := ι) (η := η) (ηΓ := fun i => ηX (i + 1)) (τs := ts) hcons hDp hqs
-    hrows pat sr δ0 s m bs hsr hδ0 hr hm hsv0
+    pat sr δ0 s m bs hsr hδ0 hr hm hsv0
   rw [List.map_map]
   exact MathMeanings.map_imp δ0 hms (fun a _ o h => (MathMeaning.subst_shiftV_iff hts hX a o).mpr h)
 
@@ -308,7 +308,7 @@ theorem reflectSelectConds_mem {ι : SymbolModel} {η : ObservationEnvModel} {β
 theorem reflectAltSelections?_bindMeaning {cons : ConName → Option ConDecl} {ι : SymbolModel}
     {η ηX : ObservationEnvModel} {q : Check.Input} {B : ReflectBodyEnv} {ts : List Ty}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hts : ∀ t ∈ ts, t.WF 0 0 0)
+    (hts : ∀ t ∈ ts, t.WF 0 0 0)
     {alts : List Alternative} {sr : Ty} {δ : List Ty} {s : Option Term} {sel : List (Pred × List (Option Term × Ty))}
     (hsr : sr.Support (· ∈ q.formation.atoms))
     (hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) (sr.shiftV 1 0) = some δ)
@@ -324,7 +324,7 @@ theorem reflectAltSelections?_bindMeaning {cons : ConName → Option ConDecl} {�
   obtain ⟨bs', hbs', rfl⟩ := Option.map_eq_some_iff.mp hfa
   obtain ⟨γ, hγ, _, hγs⟩ := CheckPatterns.altsTy_each hqs ((Ty.support_shiftV_iff _ _ _ _).mpr hsr) hδ
     (List.mem_map.mpr ⟨alt, halt, rfl⟩ : alt.toCore ∈ Alternative.toCoreList alts)
-  have hms' := Pattern.reflectBindMeaning_scrutinee (ηX := ηX) hcons hDp hqs hrows hts hsr hγ hmb (hxt hrt) hsv
+  have hms' := Pattern.reflectBindMeaning_scrutinee (ηX := ηX) hcons hDp hqs hts hsr hγ hmb (hxt hrt) hsv
   simp only [Alternative.toCore] at hγs
   rw [he]
   refine MathMeanings.selectSlots hms' alt.slots ?_ ?_
@@ -342,7 +342,6 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
     {E : ReflectTermEnv} {path : List Pred} {s : Option Term} {ηΓ : ObservationEnvModel}
     {alts : List Alternative} {body : Block} {rest : Arms}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hL : E.MathLocals ι η ηΓ Γ)
     (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (hroot : ∀ st, s = some st → ηΓ 0 = st.interpret ι η) (hsC : ∀ t, s = some t → t.CallsAll Q)
@@ -450,7 +449,7 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
           MathMeanings cons ι ηΓ (δ.map (·.subst ts [])) (bs.map fun b => b.1.bind (Term.interpret ι η)) := by
         intro hct
         rcases alts_single_or alts with ⟨alt, rfl⟩ | hs
-        · exact Pattern.reflectBindMeaning_scrutinee hcons hDp hqs hrows hη.1 hsr
+        · exact Pattern.reflectBindMeaning_scrutinee hcons hDp hqs hη.1 hsr
             (CheckPatterns.altsTy_head (first := alt.toCore) (rest := []) hδ) halt hct hsv
         · have hb0 := reflectAlternatives?_multi_nil halt hs
           subst hb0
@@ -563,7 +562,7 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
         intro y hy ob hob hsub hh
         have hyt := (reflectAnd_interpret hh).2
         have hext := (reflectAnd_interpret hh).1
-        have hms := reflectAltSelections?_bindMeaning hcons hDp hqs hrows hη.1 hsr hδ hsel hsv hy hyt
+        have hms := reflectAltSelections?_bindMeaning hcons hDp hqs hη.1 hsr hδ hsel hsv hy hyt
         refine hbody y.2 _ ob hms (hslotsS y hy) (hselC y hy).2 ?_ hob
           (hObs.of_sub fun _ hm' => List.mem_append_left _ (hsub _ hm')) hh
         intro x hx
@@ -657,7 +656,6 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
     {E : ReflectTermEnv} {path : List Pred} {s : Option Term} {ηΓ : ObservationEnvModel}
     {alts : List Alternative} {guard : Expr} {body : Block} {rest : Arms}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hL : E.MathLocals ι η ηΓ Γ)
     (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (hroot : ∀ st, s = some st → ηΓ 0 = st.interpret ι η) (hsC : ∀ t, s = some t → t.CallsAll Q)
@@ -795,7 +793,7 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
           MathMeanings cons ι ηΓ (δ.map (·.subst ts [])) (bs.map fun b => b.1.bind (Term.interpret ι η)) := by
         intro hct
         rcases alts_single_or alts with ⟨alt, rfl⟩ | hs
-        · exact Pattern.reflectBindMeaning_scrutinee hcons hDp hqs hrows hη.1 hsr
+        · exact Pattern.reflectBindMeaning_scrutinee hcons hDp hqs hη.1 hsr
             (CheckPatterns.altsTy_head (first := alt.toCore) (rest := []) hδ) halt hct hsv
         · have hb0 := reflectAlternatives?_multi_nil halt hs
           subst hb0
@@ -901,7 +899,7 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
         intro y hy hh1 x hx
         have hyt := (reflectAnd_interpret hh1).2
         have hext := (reflectAnd_interpret hh1).1
-        have hms := reflectAltSelections?_bindMeaning hcons hDp hqs hrows hη.1 hsr hδ hsel hsv hy hyt
+        have hms := reflectAltSelections?_bindMeaning hcons hDp hqs hη.1 hsr hδ hsel hsv hy hyt
         rcases List.mem_append.mp hx with hx | hx
         · rw [fieldFacts_nil_of_not_single hlv' hns] at hx
           cases hx
@@ -928,7 +926,7 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
         have hsub : ∀ m ∈ og.obligations ++ ob.obligations, Obs m := fun m hm' =>
           hObs m (List.mem_append_left _ (List.mem_flatMap.mpr ⟨_, hx, hm'⟩))
         have hg := hgstep y.2 y.1 pg og hh1
-          (reflectAltSelections?_bindMeaning hcons hDp hqs hrows hη.1 hsr hδ hsel hsv hy (reflectAnd_interpret hh1).2)
+          (reflectAltSelections?_bindMeaning hcons hDp hqs hη.1 hsr hδ hsel hsv hy (reflectAnd_interpret hh1).2)
           (hslotsS y hy) (hselC y hy).2 (hΦs y hy hh1) hog (fun m hm' => hsub m (List.mem_append_left _ hm')) hpg
         exact ⟨hg.1, fun hpt => hg.2 hpt ob hob (fun m hm' => hsub m (List.mem_append_right _ hm'))⟩
       have hscC : excl.interpret ι η = true → (reflectOrList (rs.map Prod.fst)).CallsAll ι η Q := by
@@ -1327,7 +1325,6 @@ theorem Block.MathMeaningAtIn.bindPat_ofCtx {Obs : MetricObligation → Prop} {c
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (ihr : ∀ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ →
       ∀ (bs : List (Option Term × Ty)) (path₁ : List Pred),
       ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
@@ -1365,7 +1362,7 @@ theorem Block.MathMeaningAtIn.bindPat_ofCtx {Obs : MetricObligation → Prop} {c
         | some δ =>
           simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true] at hc
           exact Check.annotation_readPreds hCv hc.2.2.1
-  exact Block.MathMeaningAtIn.bindPat hr hD hcons hread hqs hDp ht htR hη hΦ hL hQ hp ihe hrows ihr path' g a ε o ha
+  exact Block.MathMeaningAtIn.bindPat hr hD hcons hread hqs hDp ht htR hη hΦ hL hQ hp ihe ihr path' g a ε o ha
     hg hc ho hObs hcvr
 
 /-! ## 値の引数の局所の参照 -/
@@ -1545,7 +1542,7 @@ def recordKeptFields (n : Nat) (positions : List Nat) (fs : List (Option Observa
 theorem Check.recordUpdate_keptMeanings {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {c : ConName} {n : Nat} {positions : List Nat} {us : List Ty} {cd : ConDecl} {δ : List Ty}
     (hcons : cons = q.D.core.cons) (hqs : q.formation.Sound q.D.core) (hcd : q.D.core.cons c = some cd)
-    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
     (hδ : CheckPatterns.patTy q.formation q.D.core (recordUpdatePattern c n positions) (Ty.data cd.data us) = some δ)
     {η : ObservationEnvModel} {fs : List (Option Observation)}
     (hm : MathMeaning cons ι η ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs))) :
@@ -1604,7 +1601,7 @@ theorem Check.recordUpdate_keptMeanings {cons : ConName → Option ConDecl} {ι 
       simp only [Option.join_some]
       have hTs := CheckFormation.substTy_support (es := []) hAs hus (by simp)
       rw [Ty.normWith_eq_norm _ _ hTs, MathMeaning.norm_subst_iff, CheckFormation.substTy_eq hAs hus (by simp),
-        Ty.subst_subst_typeArgs (hws A (List.mem_of_getElem? hA)) (by omega) (hrows A (List.mem_of_getElem? hA)) ts]
+        Ty.subst_subst_typeArgs_of_support (hws A (List.mem_of_getElem? hA)) (by omega) hAs ts]
       rwa [← Ty.normTys_eq_map, Ty.subst_norm_images] at hmx
 
 /-- record の更新の検査の束縛型（元の値と書いた欄の値を束縛した下の、更新のパターンの束縛型）の意味: 元の値が構成子 `c` の
@@ -1612,7 +1609,7 @@ theorem Check.recordUpdate_keptMeanings {cons : ConName → Option ConDecl} {ι 
 theorem Check.recordUpdate_keptMeanings_shift {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {c : ConName} {n : Nat} {positions : List Nat} {us : List Ty} {cd : ConDecl} {δ : List Ty}
     (hcons : cons = q.D.core.cons) (hqs : q.formation.Sound q.D.core) (hcd : q.D.core.cons c = some cd)
-    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
     (hts : ∀ t ∈ ts, t.WF 0 0 0) (os : List (Option Observation))
     (hδ : CheckPatterns.altsTy q.formation q.D.core
       [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
@@ -1631,7 +1628,7 @@ theorem Check.recordUpdate_keptMeanings_shift {cons : ConName → Option ConDecl
       simpa [Ty.Support] using hus
     rw [CheckPatterns.patTy_shiftV hqs os.length 0 hsup] at hγ
     obtain ⟨δ0, hδ0, rfl⟩ := Option.map_eq_some_iff.mp hγ
-    have hms := Check.recordUpdate_keptMeanings hcons hqs hcd hrows hus hδ0 hm
+    have hms := Check.recordUpdate_keptMeanings hcons hqs hcd hus hδ0 hm
     rw [List.map_map]
     exact MathMeanings.map_imp δ0 hms
       (fun a _ o h => (MathMeaning.subst_shiftV_iff hts (ObservationEnvModel.bindArgs_shift η os) a o).mpr h)
@@ -1880,7 +1877,6 @@ theorem Check.checkExprAt_recordUpdate_math {cons : ConName → Option ConDecl} 
     {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gb ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c us n positions base args) a ε
@@ -1924,7 +1920,7 @@ theorem Check.checkExprAt_recordUpdate_math {cons : ConName → Option ConDecl} 
           [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
           ((Ty.data cd.data us).shiftV (some (Observation.dataValue c fs) :: os).length 0) = some δ := by
         rw [hlen1]; exact hδ
-      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd (hrows cd hcd) hus hη.1 _ hδ' hm
+      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd hus hη.1 _ hδ' hm
       have hη2 := ObservationEnvModel.MathCtxSubst.bindParams hη1 hδm
       have hkl : (recordKeptFields n positions fs).length = δ.length := hδm.length_eq.trans (by simp)
       have hΦ1 := liftMany_interpret_bindArgs hΦ (some (.dataValue c fs) :: os)
@@ -1974,7 +1970,7 @@ theorem Check.checkExprAt_recordUpdate_math {cons : ConName → Option ConDecl} 
         rw [CheckFormation.substTy_eq hfS hsh' (by simp), subst_shiftTs_eq_shiftV (hw f hf),
           Ty.subst_shiftV_closed hη.1] at hmo
         have hmo' := hmo.unshiftV hX rfl
-        rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
+        rwa [Ty.subst_subst_typeArgs_of_support (hw f hf) (by omega) hfS ts] at hmo'
       have hdat : a = .data cd.data us :=
         ((CheckCompare.rawTyEq_spec hsrc ha).mp heqa).symm
       rw [hdat, Ty.subst_data_map]
@@ -2006,7 +2002,6 @@ theorem Check.checkExprAt_recordUpdateRefined_math {cons : ConName → Option Co
     {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gb ga : Check.Guide}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
     (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
     (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c us n positions base args) a ε
@@ -2050,7 +2045,7 @@ theorem Check.checkExprAt_recordUpdateRefined_math {cons : ConName → Option Co
           [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
           ((Ty.data cd.data us).shiftV (some (Observation.dataValue c fs) :: os).length 0) = some δ := by
         rw [hlen1]; exact hδ
-      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd (hrows cd hcd) hus hη.1 _ hδ' hm
+      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd hus hη.1 _ hδ' hm
       have hη2 := ObservationEnvModel.MathCtxSubst.bindParams hη1 hδm
       have hkl : (recordKeptFields n positions fs).length = δ.length := hδm.length_eq.trans (by simp)
       have hΦ1 := liftMany_interpret_bindArgs hΦ (some (.dataValue c fs) :: os)
@@ -2114,7 +2109,7 @@ theorem Check.checkExprAt_recordUpdateRefined_math {cons : ConName → Option Co
         rw [CheckFormation.substTy_eq hfS hsh' (by simp), subst_shiftTs_eq_shiftV (hw f hf),
           Ty.subst_shiftV_closed hη.1] at hmo
         have hmo' := hmo.unshiftV hX rfl
-        rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
+        rwa [Ty.subst_subst_typeArgs_of_support (hw f hf) (by omega) hfS ts] at hmo'
       have hrs : (Ty.refined (.data cd.data us) (rd.refinement c)).Support (· ∈ q.formation.atoms) := by
         simpa [Ty.Support] using hus
       have hdat : a = .refined (.data cd.data us) (rd.refinement c) :=
@@ -2302,7 +2297,6 @@ theorem Expr.MathMeaningAtIn.recordUpdate {cons : ConName → Option ConDecl} {Q
     {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (hag : E.RecordUpdateAgree cons)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hes : Check.ExprSupport q (.recordUpdate c us n positions base args))
@@ -2354,8 +2348,8 @@ theorem Expr.MathMeaningAtIn.recordUpdate {cons : ConName → Option ConDecl} {Q
           interpretSlots ι' η' xs = recordUpdateFields n positions os fs →
           MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
       rcases hr' with rfl | rfl
-      · exact Check.checkExprAt_recordUpdate_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
-      · exact Check.checkExprAt_recordUpdateRefined_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+      · exact Check.checkExprAt_recordUpdate_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
+      · exact Check.checkExprAt_recordUpdateRefined_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
     have hcd' : cons c = some cd := by rw [hcons]; exact hcd
     have hdts : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by
       simp only [Ty.Support]

@@ -12,8 +12,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 
 - `_`・変数・定数・範囲: 束縛は無いか、照合する値そのものである（変数の束縛の型は正規化した照合する型）。
 - 構成子と record: 照合の条件の構成子の判定から、照合する値は判定の構成子の観測である（`Pattern.constructorIs_value`）。
-  欄の観測は、宣言の欄の型に照合する型の型引数を代入した型の意味を満たし（`Pattern.conField_meaning`。欄の型が効果の行を
-  持たないこと `hrows` が要る）、欄の項の解釈はその観測である（`Pattern.fieldTerm_meaning`）。record の束縛は宣言の順に
+  欄の観測は、宣言の欄の型に照合する型の型引数を代入した型の意味を満たし（`Pattern.conField_meaning`。欄の型の
+  効果の行は問わない）、欄の項の解釈はその観測である（`Pattern.fieldTerm_meaning`）。record の束縛は宣言の順に
   並べ替えた列で、書かなかった欄は束縛を作らない。
 - リスト: 長さの条件が要素の位置を範囲の内に置き、要素の項の解釈はその位置の要素の観測である
   （`Pattern.elemValue_meaning`）。残りの束縛は範囲の内の部分の列である。
@@ -100,7 +100,6 @@ theorem Pattern.conField_meaning {cons : ConName → Option ConDecl} {ι : Symbo
     {q : Check.Input} {B : ReflectBodyEnv} {c : ConName} {t : Ty} {d : DataName} {fs : List Ty}
     {τs : List Ty} {xs : List (Option Observation)} {i : Nat} {F : Ty}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (ht : t.Support (· ∈ q.formation.atoms))
     (hwf : ∀ cd, q.D.core.cons c = some cd → CheckFormation.wfTys q.formation 0 cd.ntys 0 cd.args = true)
     (hfs : B.conFields? c t = some (d, fs)) (hF : fs[i]? = some F)
@@ -138,8 +137,7 @@ theorem Pattern.conField_meaning {cons : ConName → Option ConDecl} {ι : Symbo
       rw [Ty.core_eq_stripTopRefinements, hstrip] at this
       simpa only [Ty.Support] using this
     rw [CheckFormation.substTy_eq hAs hus (by simp),
-      Ty.subst_subst_typeArgs (hws A (List.mem_of_getElem? hA)) (by omega)
-        (hrows c cd hcd A (List.mem_of_getElem? hA)) τs]
+      Ty.subst_subst_typeArgs_of_support (hws A (List.mem_of_getElem? hA)) (by omega) hAs τs]
     rwa [← Ty.normTys_eq_map, Ty.subst_norm_images] at hmx
 
 /-- 構成子の欄の項の値の意味: 照合する値の項の解釈が構成子 `c` の観測なら、欄の項（`reflectFieldTerm?`）の解釈は、
@@ -255,7 +253,6 @@ theorem Pattern.constructorIs_value {cons : ConName → Option ConDecl} {ι : Sy
 theorem Pattern.reflectBindMeaning_con_of_children {cons : ConName → Option ConDecl} {ι : SymbolModel}
     {η ηΓ : ObservationEnvModel} {q : Check.Input} {B : ReflectBodyEnv} {τs : List Ty}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (x : Option DataName) (c : ConName) (ps : List Pattern)
     (ih : ∀ p ∈ ps, Pattern.ReflectBindMeaning q B cons ι η ηΓ τs p) :
     Pattern.ReflectBindMeaning q B cons ι η ηΓ τs (.con x c ps) := by
@@ -283,7 +280,7 @@ theorem Pattern.reflectBindMeaning_con_of_children {cons : ConName → Option Co
   rw [Ty.shiftV_zero] at hTF
   refine ⟨hTF, hsF, ?_, ih p (List.mem_of_getElem? hp)⟩
   simp only [Nat.zero_add]
-  refine Pattern.conField_meaning hcons hDp hqs hrows ht ?_ hfs hF hmean
+  refine Pattern.conField_meaning hcons hDp hqs ht ?_ hfs hF hmean
   intro cd' hcd'
   rw [hcd] at hcd'
   cases hcd'
@@ -360,7 +357,6 @@ theorem Pattern.reflectMatchRecord?_meaningSpec {B : ReflectBodyEnv} {s : Term} 
 theorem Pattern.reflectBindMeaning_record_of_children {cons : ConName → Option ConDecl} {ι : SymbolModel}
     {η ηΓ : ObservationEnvModel} {q : Check.Input} {B : ReflectBodyEnv} {τs : List Ty}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (c : ConName) (n : Nat) (positions : List Nat) (ps : List Pattern)
     (ih : ∀ p ∈ ps, Pattern.ReflectBindMeaning q B cons ι η ηΓ τs p) :
     Pattern.ReflectBindMeaning q B cons ι η ηΓ τs (.record c n positions ps) := by
@@ -441,7 +437,7 @@ theorem Pattern.reflectBindMeaning_record_of_children {cons : ConName → Option
           cases hδi
           rw [hb]
           exact .nil
-        · have hFm := Pattern.conField_meaning (i := i) hcons hDp hqs hrows ht
+        · have hFm := Pattern.conField_meaning (i := i) hcons hDp hqs ht
             (fun cd' hcd' => by rw [hcd] at hcd'; cases hcd'; exact hwf) hfs hF hmean
           exact ih q' (List.mem_of_getElem? hq) Ti δi tv pk rbs[k].2 hsF hδi hqm hpk
             (Pattern.fieldTerm_meaning hst hFm htv)
@@ -636,18 +632,17 @@ theorem Pattern.reflectBindMeaning_list_of_children {cons : ConName → Option C
 リストは子の言明から示す。 -/
 theorem Pattern.reflectBindMeaning_all {cons : ConName → Option ConDecl} {ι : SymbolModel}
     {η ηΓ : ObservationEnvModel} {q : Check.Input} {B : ReflectBodyEnv} {τs : List Ty}
-    (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
-    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0)) :
+    (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core) :
     (pat : Pattern) → Pattern.ReflectBindMeaning q B cons ι η ηΓ τs pat
   | .wild => Pattern.reflectBindMeaning_wild q B cons ι η ηΓ τs
   | .var => Pattern.reflectBindMeaning_var q B cons ι η ηΓ τs
-  | .con x c ps => Pattern.reflectBindMeaning_con_of_children hcons hDp hqs hrows x c ps
-      fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs hrows p
-  | .record c n positions ps => Pattern.reflectBindMeaning_record_of_children hcons hDp hqs hrows c n positions ps
-      fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs hrows p
+  | .con x c ps => Pattern.reflectBindMeaning_con_of_children hcons hDp hqs x c ps
+      fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs p
+  | .record c n positions ps => Pattern.reflectBindMeaning_record_of_children hcons hDp hqs c n positions ps
+      fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs p
   | .list before rest after => Pattern.reflectBindMeaning_list_of_children before rest after
-      (fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs hrows p)
-      (fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs hrows p)
+      (fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs p)
+      (fun p _ => Pattern.reflectBindMeaning_all hcons hDp hqs p)
   | .unit => Pattern.reflectBindMeaning_leaf q B cons ι η ηΓ τs _ (.inl rfl)
   | .integer _ => Pattern.reflectBindMeaning_leaf q B cons ι η ηΓ τs _ (.inr (.inl ⟨_, rfl⟩))
   | .negInt _ => Pattern.reflectBindMeaning_leaf q B cons ι η ηΓ τs _ (.inr (.inr (.inl ⟨_, rfl⟩)))
