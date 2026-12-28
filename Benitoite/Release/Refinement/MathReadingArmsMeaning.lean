@@ -16,6 +16,9 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
 - `Expr.MathMeaningAtIn.matchE`: 照合する式の言明と腕の列の言明から、`match` の式の言明を得る。
 - `CheckFormation.declaredTy_noTapp`: 型パラメータが全て値の kind の型文脈で宣言の検査に通る型は、型変数の適用を持たない。
   これで、`matchE`・`Block.MathMeaningAtIn.lastPat`・`bindPat` の型の前提を型文脈から出す（`_ofCtx` の形）。
+- `Check.checkExprAt_callDirect_localsIn`: 直接の呼出しの検査から、値の引数の局所の変数が呼ぶ側の文脈で型を持つことを得る。
+- `ObservationEnvModel.MathCtxSubst.hideConts`・`ReflectTermEnv.MathLocals.hideConts`: 文脈の意味と局所の対応を、継続を
+  隠した文脈へ移す。
 
 - `fieldFacts_true_opt`: 腕の検査の観測（`CheckPatterns.scrutObservation`）で作る欄の事実は、腕の束縛を置いた環境で真で
   ある（観測と照合する値の項が無い場合を含む）。
@@ -1356,5 +1359,171 @@ theorem Block.MathMeaningAtIn.bindPat_ofCtx {Obs : MetricObligation → Prop} {c
           exact Check.annotation_readPreds hCv hc.2.2.1
   exact Block.MathMeaningAtIn.bindPat hr hD hcons hread hqs hDp ht htR hη hΦ hL hQ hp ihe hrows ihr path' g a ε o ha
     hg hc ho hObs hcvr
+
+/-! ## 値の引数の局所の参照 -/
+
+/-- 依存列の検査（`CheckArguments.valsTel`）が通れば、値の列のどの値も、ある型と案内で値の検査（`CheckArguments.arg`）に
+通る。 -/
+theorem CheckArguments.valsTel_mem_arg {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
+    {C : TypeCtx} {Γ0 : Ctx} {k : Nat} {Γ : Ctx} {Φ : List Pred} {limit : Nat} :
+    (vs : List Val) → ∀ {path : List Nat} {t : Tel} {r : Ty} {e : Eff} {gs : List CheckArguments.ElemGuide},
+      CheckArguments.valsTel q D B sat C Γ0 k Γ Φ limit path vs t r e gs = true →
+      ∀ w ∈ vs, ∃ path' a g, CheckArguments.arg q D B sat C Γ0 k Γ Φ limit path' w a g = true
+  | [], _, _, _, _, _, _, w, hw => by cases hw
+  | v :: vs, path, t, r, e, gs, h, w, hw => by
+    cases t with
+    | done _ _ => cases gs <;> simp [CheckArguments.valsTel] at h
+    | param _ a rest =>
+      cases gs with
+      | nil => simp [CheckArguments.valsTel] at h
+      | cons g gs =>
+        cases g with
+        | mk b g c =>
+          simp only [CheckArguments.valsTel, Bool.and_eq_true] at h
+          rcases List.mem_cons.mp hw with rfl | hw
+          · exact ⟨_, _, _, h.2.1⟩
+          · exact CheckArguments.valsTel_mem_arg vs h.2.2.2 w hw
+
+/-- 局所の辞書の検査が通れば、その番号の局所は文脈で見える。 -/
+theorem CheckArguments.dict_var_locals {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {C : TypeCtx} {Γ : Ctx} {path : List Nat} {d : DictEv} {a : Ty} {g : CheckArguments.DictGuide}
+    {j : Nat} (hv : d.toVal = .var j) (h : CheckArguments.dict q D B sat C Γ path d a g = true) :
+    ∃ b, Γ[j]? = some (some b) := by
+  cases d with
+  | «local» i =>
+    simp only [DictEv.toVal, Val.var.injEq] at hv
+    subst hv
+    cases g <;> simp only [CheckArguments.dict] at h <;> try contradiction
+    all_goals (split at h <;> first | exact ⟨_, by assumption⟩ | contradiction)
+  | clause s i depth =>
+    simp only [DictEv.toVal, Val.var.injEq] at hv
+    subst hv
+    cases g <;> simp only [CheckArguments.dict] at h <;> try contradiction
+    all_goals (split at h <;> first | exact ⟨_, by assumption⟩ | contradiction)
+  | impl _ _ _ _ => simp [DictEv.toVal] at hv
+  | super _ _ => simp [DictEv.toVal] at hv
+
+/-- 束縛の下へ上げた変数の値が値の検査に通れば、その変数は上げる前の文脈で見える。上げた文脈は、元の文脈に型の列を積んだ
+文脈で、辞書の値の検査は元の文脈で読む。 -/
+theorem CheckArguments.arg_var_shift_locals {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ : List Pred} {limit : Nat} {j : Nat} :
+    (g : CheckArguments.ArgGuide) → {path : List Nat} → {a : Ty} →
+    CheckArguments.arg q D B sat C Γ as.length (bindParams Γ as) Φ limit path (.var (j + as.length)) a g = true →
+    ∃ b, Γ[j]? = some (some b)
+  | .var, path, a, h => by
+    simp only [CheckArguments.arg] at h
+    rw [bindParams_getElem?_ge (by omega), Nat.add_sub_cancel] at h
+    cases hj : Γ[j]? with
+    | none => simp [hj] at h
+    | some o =>
+      cases o with
+      | none => simp [hj] at h
+      | some b => exact ⟨b, rfl⟩
+  | .dictionary d b g', path, a, h => by
+    simp only [CheckArguments.arg, Bool.and_eq_true] at h
+    obtain ⟨hv, -, hd⟩ := h
+    have hv' : d.toVal = .var j := by
+      cases d with
+      | «local» i =>
+        simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv ⊢
+        omega
+      | clause s i depth =>
+        simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv ⊢
+        omega
+      | impl _ _ _ _ => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv
+      | super _ _ => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv
+    exact CheckArguments.dict_var_locals hv' hd
+  | .refine b p s pr g', path, a, h => by
+    simp only [CheckArguments.arg, Val.toTerm?, Bool.and_eq_true] at h
+    exact CheckArguments.arg_var_shift_locals g' h.2.1
+  | .const, _, _, h => by simp [CheckArguments.arg] at h
+  | .con, _, _, h => by simp [CheckArguments.arg] at h
+  | .conFields _ _, _, _, h => by simp [CheckArguments.arg] at h
+  | .list _, _, _, h => by simp [CheckArguments.arg] at h
+
+/-- 値を持つ引数は、引数の計画の値の列（`argValues`）に、上げた値として現れる。 -/
+theorem mem_argValues_of_argValue (k : Nat) : (args : Exprs) → ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v →
+    v.rename (· + k) ∈ argValues k args.argPlan
+  | .nil, e, he, _, _ => by cases he
+  | .cons e' rest, e, he, v, hv => by
+    rcases List.mem_cons.mp he with rfl | he
+    · simp [Exprs.argPlan, hv, argValues]
+    · have ih := mem_argValues_of_argValue k rest e he v hv
+      cases he' : e'.argValueOf? <;> simp [Exprs.argPlan, he', argValues, ih]
+
+/-- 引数の計画の値の列の長さは引数の数である。 -/
+theorem argValues_argPlan_length (k : Nat) : (args : Exprs) → (argValues k args.argPlan).length = args.length
+  | .nil => rfl
+  | .cons e rest => by
+    have ih := argValues_argPlan_length k rest
+    cases he : e.argValueOf? <;> simp [Exprs.argPlan, he, argValues, ih, Exprs.length]
+
+/-- 位置の列が欄の位置の並べ替えなら、書いた値はどれも宣言の順に並べた列に現れる。 -/
+theorem mem_recordFields_of_mem {α : Type} {positions : List Nat} {vs : List α} {fb w : α}
+    (hp : positions.Perm (List.range positions.length)) (hl : vs.length = positions.length) (hw : w ∈ vs) :
+    w ∈ recordFields positions.length positions vs fb := by
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hw
+  have h := recordFields_getElem fb hp hl (k := k) (by omega)
+  exact List.mem_of_getElem? h
+
+/-- 直接の呼出しの依存列の検査から、値の引数の局所の参照が呼ぶ側の文脈で見えること: 値の引数が局所の変数か定数で、位置の
+列が引数の位置の並べ替えで、依存列の検査（仮引数を足した文脈、元の文脈は呼ぶ側の文脈）が通れば、値の引数の変数は呼ぶ側の
+文脈で型を持つ。 -/
+theorem Check.callDirect_valsTel_localsIn {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {as : List Ty} {Φ' : List Pred}
+    {path : List Nat} {pre : List Val} {positions : List Nat} {args : Exprs} {t : Tel} {r : Ty} {e : Eff}
+    {h : Check.Hints}
+    (hp : positions.Perm (List.range positions.length)) (hlen : args.length = positions.length)
+    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hvt : Check.valsTel q C Γ as.length (bindParams Γ as) Φ' path
+      (pre ++ recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit)) t r e h 0 = true) :
+    ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ := by
+  intro x hx v hv
+  rcases hvc x hx v hv with ⟨j, rfl⟩ | ⟨c, rfl⟩
+  · have hm := mem_argValues_of_argValue as.length args x hx _ hv
+    have hm' : Val.var (j + as.length) ∈
+        pre ++ recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit) :=
+      List.mem_append_right _ (mem_recordFields_of_mem hp (by rw [argValues_argPlan_length, hlen])
+        (by simpa [Val.rename] using hm))
+    unfold Check.valsTel at hvt
+    obtain ⟨_, _, _, ha⟩ := CheckArguments.valsTel_mem_arg _ hvt _ hm'
+    simpa [Val.LocalsIn] using CheckArguments.arg_var_shift_locals _ ha
+  · simp [Val.LocalsIn]
+
+/-- 直接の呼出しの検査（`E_CallDirect`）から、値の引数の局所の参照が呼ぶ側の文脈で見えること。 -/
+theorem Check.checkExprAt_callDirect_localsIn {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Check.Hints}
+    {ga : Check.Guide}
+    (hvc : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → (∃ j, v = .var j) ∨ (∃ c, v = .const c))
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call f labels positions args) a ε
+      (.node .E_CallDirect h [ga]) = true) :
+    ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨_, hlen⟩, hok, -, hvt, -⟩ := hc
+    have hperm := hok.2.2.2.1
+    simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append] at hperm
+    have hpl := hperm.length_eq
+    simp only [List.length_range] at hpl
+    rw [← hpl] at hperm
+    exact Check.callDirect_valsTel_localsIn hperm hlen hvc hvt
+  · simp at hc
+
+/-! ## 継続を隠した文脈への移し -/
+
+/-- 継続を隠した文脈（`hideConts`）は、元の文脈の意味を満たす環境で意味を満たす。隠した文脈の型のある位置は、元の文脈の
+同じ位置で同じ型を持つ。 -/
+theorem ObservationEnvModel.MathCtxSubst.hideConts {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {ts : List Ty} {η : ObservationEnvModel} {Γ : Ctx} (h : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) :
+    ObservationEnvModel.MathCtxSubst cons ι ts η (hideConts Γ) :=
+  ⟨h.1, fun i a hi => h.2 i a (hideConts_lookup.mp hi).1⟩
+
+/-- 局所の対応（`ReflectTermEnv.MathLocals`）は、継続を隠した文脈へ移る。 -/
+theorem ReflectTermEnv.MathLocals.hideConts {ι : SymbolModel} {η ηΓ : ObservationEnvModel} {Γ : Ctx}
+    {E : ReflectTermEnv} (h : E.MathLocals ι η ηΓ Γ) : E.MathLocals ι η ηΓ (hideConts Γ) :=
+  fun i a hi => h i a (hideConts_lookup.mp hi).1
 
 end Benitoite.Release.Refinement.Surface
