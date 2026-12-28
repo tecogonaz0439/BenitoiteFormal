@@ -19,6 +19,10 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
 - `Check.checkExprAt_callDirect_localsIn`: 直接の呼出しの検査から、値の引数の局所の変数が呼ぶ側の文脈で型を持つことを得る。
 - `ObservationEnvModel.MathCtxSubst.hideConts`・`ReflectTermEnv.MathLocals.hideConts`: 文脈の意味と局所の対応を、継続を
   隠した文脈へ移す。
+- `Check.checkExprAt_recordUpdate_math`・`Check.checkExprAt_recordUpdateRefined_math`: record の更新の検査の意味。元の値が
+  構成子の観測で、書いた欄の観測の列が案内の型の列の意味を満たせば、書いた位置を書いた欄の観測に、書かない位置を元の値の
+  欄にした構成子の値（`recordUpdateFields`）は検査の型の意味を満たす。更新のパターンの束縛型の意味は
+  `Check.recordUpdate_keptMeanings_shift`、値の列の変数の観測は `recordUpdateIndices_bindArgs` で得る。
 
 - `fieldFacts_true_opt`: 腕の検査の観測（`CheckPatterns.scrutObservation`）で作る欄の事実は、腕の束縛を置いた環境で真で
   ある（観測と照合する値の項が無い場合を含む）。
@@ -1525,5 +1529,616 @@ theorem ObservationEnvModel.MathCtxSubst.hideConts {cons : ConName → Option Co
 theorem ReflectTermEnv.MathLocals.hideConts {ι : SymbolModel} {η ηΓ : ObservationEnvModel} {Γ : Ctx}
     {E : ReflectTermEnv} (h : E.MathLocals ι η ηΓ Γ) : E.MathLocals ι η ηΓ (hideConts Γ) :=
   fun i a hi => h i a (hideConts_lookup.mp hi).1
+
+/-! ## record の更新の残す欄 -/
+
+/-- record の更新で残す欄の観測の列: 書き換えない位置の欄の観測を、宣言の順に並べる。 -/
+def recordKeptFields (n : Nat) (positions : List Nat) (fs : List (Option Observation)) : List (Option Observation) :=
+  (List.range n).flatMap fun i => if i ∈ positions then [] else [fs[i]?.join]
+
+/-- record の更新のパターン（`recordUpdatePattern`）の束縛型の意味: 元の値が構成子 `c` の観測で、data の型の意味を
+満たせば、残す欄の観測の列は束縛型の列の意味を満たす。 -/
+theorem Check.recordUpdate_keptMeanings {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {c : ConName} {n : Nat} {positions : List Nat} {us : List Ty} {cd : ConDecl} {δ : List Ty}
+    (hcons : cons = q.D.core.cons) (hqs : q.formation.Sound q.D.core) (hcd : q.D.core.cons c = some cd)
+    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
+    (hδ : CheckPatterns.patTy q.formation q.D.core (recordUpdatePattern c n positions) (Ty.data cd.data us) = some δ)
+    {η : ObservationEnvModel} {fs : List (Option Observation)}
+    (hm : MathMeaning cons ι η ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs))) :
+    MathMeanings cons ι η (δ.map (·.subst ts [])) (recordKeptFields n positions fs) := by
+  unfold recordUpdatePattern at hδ
+  obtain ⟨d, ts', cd', hcore, hcd', _, hlen, hwf, hpts⟩ := CheckPatterns.patTy_con_some_wf hδ
+  rw [hcd] at hcd'
+  cases hcd'
+  have hts' : ts' = us := by
+    simp only [Ty.core, Ty.data.injEq] at hcore
+    exact hcore.2.symm
+  subst hts'
+  have hmd := MathMeaning.subst_strip_data (Ty.data cd.data ts') rfl hm
+  obtain ⟨c', cd', fs', heq, hc', _, hfs'⟩ := MathMeaning.data_cases hmd
+  simp only [Option.some.injEq, Observation.dataValue.injEq] at heq
+  obtain ⟨rfl, rfl⟩ := heq
+  rw [hcons, hcd] at hc'
+  cases hc'
+  have hfields := hqs.fields c cd hcd
+  have hws : ∀ t ∈ cd.args, t.WF 0 cd.ntys 0 := Ty.wfList_iff.mp (CheckFormation.wfTys_sound hfields hwf)
+  have h := CheckPatterns.patTys_meanings (cons := cons) (ι := ι) (ηΓ := η) (τs := ts) _ _
+    (fun i => if i ∈ positions then [] else [fs[i]?.join]) hpts ?_
+  · simpa [recordKeptFields] using h
+  intro i qi Ti δi hqi hTi hpi
+  simp only [List.getElem?_map] at hqi
+  obtain ⟨j, hj, hqj⟩ := Option.map_eq_some_iff.mp hqi
+  obtain ⟨_, hj⟩ := List.getElem?_eq_some_iff.mp hj
+  simp only [List.getElem_range] at hj
+  subst hj
+  subst hqj
+  by_cases hp : i ∈ positions
+  · simp only [hp, ↓reduceIte] at hpi ⊢
+    rw [CheckPatterns.patTy_wild] at hpi
+    cases hpi
+    exact .nil
+  · simp only [hp, ↓reduceIte] at hpi ⊢
+    have hpi' : δi = [Ti.normWith q.formation.atoms] := by
+      have : CheckPatterns.patTy q.formation q.D.core .var Ti = some [Ti.normWith q.formation.atoms] := rfl
+      rw [this] at hpi
+      cases hpi
+      rfl
+    subst hpi'
+    refine .cons ?_ .nil
+    cases hA : cd.args[i]? with
+    | none => simp [hA] at hTi
+    | some A =>
+      simp only [List.getElem?_map, hA, Option.map_some, Option.some.injEq] at hTi
+      subst hTi
+      have hAs : A.Support (· ∈ q.formation.atoms) :=
+        Ty.SupportList.iff.mp hfields A (List.mem_of_getElem? hA)
+      have hk : (cd.args.map (Ty.subst ((ts'.map (·.subst ts [])).map Ty.norm) []))[i]? =
+          some (A.subst ((ts'.map (·.subst ts [])).map Ty.norm) []) := by
+        simp [hA]
+      obtain ⟨ox, hox, hmx⟩ := MathMeanings.getElem? hfs' hk
+      rw [hox]
+      simp only [Option.join_some]
+      have hTs := CheckFormation.substTy_support (es := []) hAs hus (by simp)
+      rw [Ty.normWith_eq_norm _ _ hTs, MathMeaning.norm_subst_iff, CheckFormation.substTy_eq hAs hus (by simp),
+        Ty.subst_subst_typeArgs (hws A (List.mem_of_getElem? hA)) (by omega) (hrows A (List.mem_of_getElem? hA)) ts]
+      rwa [← Ty.normTys_eq_map, Ty.subst_norm_images] at hmx
+
+/-- record の更新の検査の束縛型（元の値と書いた欄の値を束縛した下の、更新のパターンの束縛型）の意味: 元の値が構成子 `c` の
+観測で data の型の意味を満たせば、残す欄の観測の列は、束縛を足した環境で束縛型の列の意味を満たす。 -/
+theorem Check.recordUpdate_keptMeanings_shift {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {c : ConName} {n : Nat} {positions : List Nat} {us : List Ty} {cd : ConDecl} {δ : List Ty}
+    (hcons : cons = q.D.core.cons) (hqs : q.formation.Sound q.D.core) (hcd : q.D.core.cons c = some cd)
+    (hrows : ∀ f ∈ cd.args, f.RowsIn (· < 0)) (hus : Ty.SupportList (· ∈ q.formation.atoms) us)
+    (hts : ∀ t ∈ ts, t.WF 0 0 0) (os : List (Option Observation))
+    (hδ : CheckPatterns.altsTy q.formation q.D.core
+      [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
+      ((Ty.data cd.data us).shiftV os.length 0) = some δ)
+    {η : ObservationEnvModel} {fs : List (Option Observation)}
+    (hm : MathMeaning cons ι η ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs))) :
+    MathMeanings cons ι (η.bindArgs os) (δ.map (·.subst ts [])) (recordKeptFields n positions fs) := by
+  unfold CheckPatterns.altsTy at hδ
+  obtain ⟨first, hf, h1⟩ := Option.bind_eq_some_iff.mp hδ
+  simp only [List.head?, Option.some.injEq] at hf
+  subst hf
+  obtain ⟨γ, hγ, h2⟩ := Option.bind_eq_some_iff.mp h1
+  split at h2
+  · cases h2
+    have hsup : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by
+      simpa [Ty.Support] using hus
+    rw [CheckPatterns.patTy_shiftV hqs os.length 0 hsup] at hγ
+    obtain ⟨δ0, hδ0, rfl⟩ := Option.map_eq_some_iff.mp hγ
+    have hms := Check.recordUpdate_keptMeanings hcons hqs hcd hrows hus hδ0 hm
+    rw [List.map_map]
+    exact MathMeanings.map_imp δ0 hms
+      (fun a _ o h => (MathMeaning.subst_shiftV_iff hts (ObservationEnvModel.bindArgs_shift η os) a o).mpr h)
+  · cases h2
+
+/-- 局所の辞書の検査の意味: 局所の変数を指す辞書の検査が通れば、検査の型は、その局所の変数の観測で意味を満たす。 -/
+theorem CheckArguments.dict_var_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {d : DictEv} {a : Ty} {g : CheckArguments.DictGuide} {j : Nat} {η : ObservationEnvModel}
+    (hv : d.toVal = .var j) (hctx : CheckFormation.CtxSupport q.atoms Γ)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (ha : a.Support (· ∈ q.atoms))
+    (h : CheckArguments.dict q D B sat C Γ path d a g = true) : MathMeaning cons ι η (a.subst ts []) (η j) := by
+  cases d with
+  | «local» i =>
+    simp only [DictEv.toVal, Val.var.injEq] at hv
+    subst hv
+    cases g <;> simp only [CheckArguments.dict] at h <;> try contradiction
+    all_goals (split at h <;> try contradiction)
+    all_goals
+      rename_i cl t hb'
+      have heq := (CheckCompare.rawTyEq_spec (hctx _ _ hb') ha).mp h
+      subst heq
+      exact hη.2 _ _ hb'
+  | clause s i depth =>
+    simp only [DictEv.toVal, Val.var.injEq] at hv
+    subst hv
+    cases g <;> simp only [CheckArguments.dict] at h <;> try contradiction
+    all_goals (split at h <;> try contradiction)
+    all_goals
+      rename_i cl t hb'
+      have heq := (CheckCompare.rawTyEq_spec (hctx _ _ hb') ha).mp h
+      subst heq
+      exact hη.2 _ _ hb'
+  | impl _ _ _ _ => simp [DictEv.toVal] at hv
+  | super _ _ => simp [DictEv.toVal] at hv
+
+/-- 変数の値の検査の数学の意味（深さが 0 で、辞書を検査する文脈が同じ文脈の場合）: 変数を辞書として検査する場合も、
+辞書の型はその局所の型である。 -/
+theorem CheckArguments.arg_var_math_self {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : SatDec}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {j : Nat} {η : ObservationEnvModel}
+    (hr : q.reading = .math) (hctx : CheckFormation.CtxSupport q.atoms Γ)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+    (g : ArgGuide) → (path : List Nat) → (b : Ty) → b.Support (· ∈ q.atoms) → g.Support q.atoms →
+    CheckArguments.arg q D B sat C Γ 0 Γ Φ limit path (.var j) b g = true →
+    MathMeaning cons ι η (b.subst ts []) (η j)
+  | .var, path, b, hb, _, h => by
+    simp only [CheckArguments.arg] at h
+    split at h
+    · rename_i b' hb'
+      simp only [Bool.and_eq_true] at h
+      have heq := (CheckCompare.rawTyEq_spec (hctx j b' hb') hb).mp h.1
+      subst heq
+      exact hη.2 j b' hb'
+    · cases h
+  | .dictionary d b0 g0, path, b, hb, hg, h => by
+    simp only [CheckArguments.arg, Bool.and_eq_true] at h
+    obtain ⟨hv, heq, hd⟩ := h
+    have hv' : d.toVal = .var j := by
+      cases d with
+      | «local» i => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv ⊢; omega
+      | clause s i depth => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv ⊢; omega
+      | impl _ _ _ _ => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv
+      | super _ _ => simp [CheckArguments.valueEq, DictEv.toVal, Val.rename] at hv
+    have hb0 : b0.Support (· ∈ q.atoms) := hg.2.1
+    rw [Ty.shiftV_zero] at heq
+    have heq' := (CheckCompare.rawTyEq_spec hb0 hb).mp heq
+    subst heq'
+    exact CheckArguments.dict_var_math hv' hctx hη hb0 hd
+  | .refine base pred s proof g, path, b, hb, hg, h => by
+    simp only [CheckArguments.arg, Val.toTerm?, Bool.and_eq_true] at h
+    obtain ⟨heq, hin, -, -, -, hpf, -⟩ := h
+    have hbase : (Ty.refined base pred).Support (· ∈ q.atoms) := hg.1
+    have heq := (CheckCompare.rawTyEq_spec hbase hb).mp heq
+    subst heq
+    have ih := CheckArguments.arg_var_math_self hr hctx hη hΦ g (path ++ [0]) base hg.1 hg.2 hin
+    rw [hr] at hpf
+    have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη hΦ
+    rw [Pred.interpret_open] at hgoal
+    have hv : (Term.var j).interpret ι η = η j := by simp [Term.interpret]
+    rw [← hv] at ih ⊢
+    exact MathMeaning.subst_refined_iff.mpr ⟨ih, (Pred.interpret_conjuncts _ _).mp hgoal⟩
+  | .const, _, _, _, _, h => by simp [CheckArguments.arg] at h
+  | .con, _, _, _, _, h => by simp [CheckArguments.arg] at h
+  | .conFields _ _, _, _, _, _, h => by simp [CheckArguments.arg] at h
+  | .list _, _, _, _, _, h => by simp [CheckArguments.arg] at h
+
+/-- 変数の列の値の検査の数学の意味（深さが 0 で、辞書を検査する文脈が同じ文脈の場合）。 -/
+theorem CheckArguments.valsTys_vars_math_self {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : CheckFormation.Input} {D : Declarations} {B : Builtins} {sat : CheckArguments.SatDec}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {η : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι D.core) (hctx : CheckFormation.CtxSupport q.atoms Γ)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts η Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι η = true) :
+    (js : List Nat) → (as : List Ty) → (gs : List CheckArguments.ElemGuide) → (path : List Nat) →
+    (∀ a ∈ as, a.Support (· ∈ q.atoms)) → CheckArguments.ElemGuidesSupport q.atoms gs →
+    CheckArguments.valsTys q D B sat C Γ 0 Γ Φ limit path (js.map Val.var) as gs = true →
+    MathMeanings cons ι η (as.map (·.subst ts [])) (js.map η)
+  | [], [], [], _, _, _, _ => .nil
+  | j :: js, a :: as, .mk b g c :: gs, path, has, hgs, h => by
+    simp only [List.map_cons, CheckArguments.valsTys, Bool.and_eq_true] at h
+    obtain ⟨-, harg, hle, hrest⟩ := h
+    obtain ⟨⟨hb, hg, hc⟩, hgs⟩ := hgs
+    have hm := CheckArguments.arg_var_math_self (cons := cons) (ts := ts) hr hctx hη hΦ g _ b hb hg harg
+    rw [hr] at hle
+    have hm' := LeCertificate.checkAs_math_transfer_subst hD hb (has a (by simp)) hc hle hη hΦ _ hm
+    exact .cons hm' (CheckArguments.valsTys_vars_math_self hr hD hctx hη hΦ js as gs _
+      (fun a' ha' => has a' (by simp [ha'])) hgs hrest)
+  | [], [], _ :: _, _, _, _, h => by simp [CheckArguments.valsTys] at h
+  | [], _ :: _, _, _, _, _, h => by simp [CheckArguments.valsTys] at h
+  | _ :: _, [], _, _, _, _, h => by simp [CheckArguments.valsTys] at h
+  | _ :: _, _ :: _, [], _, _, _, h => by simp [CheckArguments.valsTys] at h
+
+/-- 残す欄の列の逆順の位置: 書き換えない位置 `i` の欄は、残す欄の列の逆順で、`i` より後ろの残す位置の数の位置にある。 -/
+theorem recordKeptFields_reverse_getElem? {positions : List Nat} {fs : List (Option Observation)} :
+    (n : Nat) → {i : Nat} → i < n → i ∉ positions →
+    (recordKeptFields n positions fs).reverse[(((List.range n).drop (i + 1)).filter (fun j => j ∉ positions)).length]? =
+      some (fs[i]?.join)
+  | 0, _, hi, _ => by omega
+  | n + 1, i, hi, hp => by
+    unfold recordKeptFields
+    rw [List.range_succ, List.flatMap_append, List.reverse_append]
+    by_cases hin : i = n
+    · subst hin
+      have hd : List.drop (i + 1) (List.range i ++ [i]) = [] := List.drop_of_length_le (by simp)
+      simp [hp, hd]
+    · have hi' : i < n := by omega
+      have ih := recordKeptFields_reverse_getElem? (positions := positions) (fs := fs) n hi' hp
+      unfold recordKeptFields at ih
+      rw [List.drop_append_of_le_length (by simp; omega), List.filter_append, List.length_append]
+      by_cases hn : n ∈ positions
+      · simp only [List.flatMap_cons, List.flatMap_nil, hn, ↓reduceIte, List.append_nil, List.reverse_nil,
+          List.nil_append, List.filter_cons, not_true_eq_false, decide_false, Bool.false_eq_true, List.filter_nil,
+          List.length_nil, Nat.add_zero]
+        exact ih
+      · simp only [List.flatMap_cons, List.flatMap_nil, hn, ↓reduceIte, List.append_nil, List.reverse_singleton,
+          List.filter_cons, not_false_eq_true, decide_true, List.filter_nil, List.length_singleton]
+        rw [List.singleton_append, List.getElem?_cons_succ]
+        exact ih
+
+/-- 書いた欄の値の列の観測: 束縛した変数の列（逆順）に、元の値と書いた欄の値を積んだ環境を当てると、書いた欄の観測の列に
+なる。 -/
+theorem boundVars_bindArgs_cons (η : ObservationEnvModel) (ob : Option Observation)
+    (os : List (Option Observation)) :
+    ((List.range os.length).reverse.map (η.bindArgs (ob :: os))) = os := by
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp only [List.getElem_map, List.getElem_reverse, List.getElem_range, List.length_range]
+  have hlt : os.length - 1 - i < (ob :: os).length := by simp; omega
+  simp only [ObservationEnvModel.bindArgs, hlt, ↓reduceIte, List.getElem?_reverse hlt]
+  have he : (ob :: os).length - 1 - (os.length - 1 - i) = i + 1 := by simp; omega
+  rw [he, List.getElem?_cons_succ, List.getElem?_eq_getElem h2, Option.join_some]
+
+/-- record の更新の値の列の変数の番号: 書いた位置は書いた欄の値の変数（束縛の数だけ上げる）、書かない位置は残す欄の束縛の
+変数。 -/
+def recordUpdateIndices (n : Nat) (positions : List Nat) (m b : Nat) : List Nat :=
+  (List.range n).map fun i => match fieldAt i positions (List.range m).reverse with
+    | some j => j + b
+    | none => (((List.range n).drop (i + 1)).filter (fun j => j ∉ positions)).length
+
+theorem recordUpdateValues_boundVars (c : ConName) (n : Nat) (positions : List Nat) (m : Nat) :
+    recordUpdateValues c n positions (boundVars m) =
+      (recordUpdateIndices n positions m (recordUpdatePattern c n positions).binders).map Val.var := by
+  unfold recordUpdateValues recordUpdateIndices boundVars
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro i _
+  rw [fieldAt_map_eq]
+  cases h : fieldAt i positions (List.range m).reverse <;> simp [h, Val.rename]
+
+theorem bindersList_recordUpdate (positions : List Nat) (fs : List (Option Observation)) : (L : List Nat) →
+    Pat.bindersList (L.map fun i => if i ∈ positions then Pat.wild else Pat.var) =
+      (L.flatMap fun i => if i ∈ positions then [] else [fs[i]?.join]).length
+  | [] => rfl
+  | i :: L => by
+    have ih := bindersList_recordUpdate positions fs L
+    by_cases h : i ∈ positions
+    · simp [Pat.bindersList, Pat.binders, h, ih]
+    · simp [Pat.bindersList, Pat.binders, h, ih]
+      omega
+
+/-- 更新のパターンの束縛の数は、残す欄の数である。 -/
+theorem recordUpdatePattern_binders (c : ConName) (n : Nat) (positions : List Nat) (fs : List (Option Observation)) :
+    (recordUpdatePattern c n positions).binders = (recordKeptFields n positions fs).length := by
+  simp only [recordUpdatePattern, Pat.binders, recordKeptFields]
+  exact bindersList_recordUpdate positions fs _
+
+/-- record の更新の欄の観測の列: 書いた位置は書いた欄の観測、書かない位置は元の値の欄の観測。 -/
+def recordUpdateFields (n : Nat) (positions : List Nat) (os fs : List (Option Observation)) :
+    List (Option Observation) :=
+  (List.range n).map fun i => match fieldAt i positions os with
+    | some o => o
+    | none => fs[i]?.join
+
+theorem ObservationEnvModel.bindArgs_add_length (η : ObservationEnvModel) (os : List (Option Observation)) (j : Nat) :
+    (η.bindArgs os) (j + os.length) = η j := by
+  have hn : ¬ (j + os.length < os.length) := by omega
+  simp only [ObservationEnvModel.bindArgs, hn, ↓reduceIte, Nat.add_sub_cancel]
+
+/-- record の更新の値の列の変数の観測: 元の値と書いた欄の値を積み、さらに残す欄を積んだ環境で、値の列の変数の観測は、
+更新した欄の観測の列である。 -/
+theorem recordUpdateIndices_bindArgs (η : ObservationEnvModel) (ob : Option Observation)
+    (os fs : List (Option Observation)) (n : Nat) (positions : List Nat) (hpl : positions.length = os.length) :
+    (recordUpdateIndices n positions os.length (recordKeptFields n positions fs).length).map
+        ((η.bindArgs (ob :: os)).bindArgs (recordKeptFields n positions fs)) =
+      recordUpdateFields n positions os fs := by
+  unfold recordUpdateIndices recordUpdateFields
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  have hi' := List.mem_range.mp hi
+  have hfa : fieldAt i positions os =
+      (fieldAt i positions (List.range os.length).reverse).map (η.bindArgs (ob :: os)) := by
+    rw [← fieldAt_map_eq, boundVars_bindArgs_cons]
+  cases h : fieldAt i positions (List.range os.length).reverse with
+  | some j =>
+    rw [h] at hfa
+    simp only [Function.comp_apply, h, hfa, Option.map_some]
+    exact ObservationEnvModel.bindArgs_add_length _ _ j
+  | none =>
+    rw [h] at hfa
+    simp only [Function.comp_apply, h, hfa, Option.map_none]
+    have hp : i ∉ positions := by
+      intro hm
+      have := fieldAt_isSome_of_mem (vs := (List.range os.length).reverse) hm (by simp [hpl])
+      rw [h] at this
+      cases this
+    have hk := recordKeptFields_reverse_getElem? (fs := fs) n hi' hp
+    have hlt := (List.getElem?_eq_some_iff.mp hk).1
+    simp only [List.length_reverse] at hlt
+    simp only [ObservationEnvModel.bindArgs, hlt, ↓reduceIte, hk, Option.join_some]
+
+theorem ObservationEnvModel.bindArgs_bindArgs_shift_zero (η : ObservationEnvModel) (os us : List (Option Observation)) :
+    ∀ i, ((η.bindArgs os).bindArgs us) (shiftIndex (os.length + us.length) 0 i) = η i := by
+  intro i
+  have h : shiftIndex (os.length + us.length) 0 i = (i + os.length) + us.length := by
+    simp only [shiftIndex, Nat.not_lt_zero, ↓reduceIte]
+    omega
+  rw [h, ObservationEnvModel.bindArgs_add_length, ObservationEnvModel.bindArgs_add_length]
+
+/-- record の更新（`E_RecordUpdate`）の検査の意味: 元の値が構成子 `c` の観測 `fs` で data の型の意味を満たし、書いた順の
+観測の列 `os` が案内の型の列の意味を満たせば、書いた位置を `os` に、書かない位置を `fs` の欄にした構成子の値は、検査の型の
+意味を満たす。 -/
+theorem Check.checkExprAt_recordUpdate_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {us : List Ty} {n : Nat} {positions : List Nat} {base : Expr}
+    {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gb ga : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
+    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c us n positions base args) a ε
+      (.node .E_RecordUpdate hh [gb, ga]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ cd, q.D.cons c = some cd ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path 0) base (Ty.data cd.data us) ε gb = true ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 1) args (hh.tys 0) ε ga = true ∧
+      ∀ (fs os : List (Option Observation)) (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
+        MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs)) →
+        MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os →
+        interpretSlots ι' η' xs = recordUpdateFields n positions os fs →
+        MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i cd hcd
+    split at hc
+    · rename_i δ hδ
+      simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+      obtain ⟨heqa, ⟨hlen, hn⟩, -, hbase, hty, hvt, -, hwf, -, hpos⟩ := hc
+      refine ⟨cd, hcd, hbase, hty, fun fs os ι' η' xs hm hms hxs => ?_⟩
+      have hsrc : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by simpa [Ty.Support] using hus
+      have hl : os.length = (hh.tys 0).length := hms.length_eq.trans (by simp)
+      have hpl : positions.length = os.length := by
+        rw [hl]; exact (recordUpdatePositionsOkB_iff.mp hpos).2.2.2
+      have htys : ∀ b ∈ hh.tys 0, b.Support (· ∈ q.formation.atoms) := Ty.SupportList.iff.mp (hhs.tys 0)
+      have hfsup := hsound.fields c cd hcd
+      have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := by
+        intro f hf
+        have h1 := List.all_eq_true.mp hwf f hf
+        exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) h1
+      -- 元の値と書いた欄の値を積んだ環境
+      have hms1 : MathMeanings cons ι ηΓ ((Ty.data cd.data us :: hh.tys 0).map (·.subst ts []))
+          (some (.dataValue c fs) :: os) := .cons hm hms
+      have hη1 := ObservationEnvModel.MathCtxSubst.bindParams hη hms1
+      have hlen1 : (some (Observation.dataValue c fs) :: os).length = (hh.tys 0).length + 1 := by simp [hl]
+      have hδ' : CheckPatterns.altsTy q.formation q.D.core
+          [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
+          ((Ty.data cd.data us).shiftV (some (Observation.dataValue c fs) :: os).length 0) = some δ := by
+        rw [hlen1]; exact hδ
+      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd (hrows cd hcd) hus hη.1 _ hδ' hm
+      have hη2 := ObservationEnvModel.MathCtxSubst.bindParams hη1 hδm
+      have hkl : (recordKeptFields n positions fs).length = δ.length := hδm.length_eq.trans (by simp)
+      have hΦ1 := liftMany_interpret_bindArgs hΦ (some (.dataValue c fs) :: os)
+      rw [hlen1] at hΦ1
+      have hΦ2 := liftMany_interpret_bindArgs hΦ1 (recordKeptFields n positions fs)
+      rw [hkl] at hΦ2
+      have hδs : ∀ b ∈ δ, b.Support (· ∈ q.formation.atoms) :=
+        Ty.SupportList.iff.mp (CheckPatterns.altsTy_support hsound
+          ((Ty.support_shiftV_iff _ _ _ _).mpr hsrc) hδ)
+      have hctx2 := CheckFormation.CtxSupport.bindParams
+        (CheckFormation.CtxSupport.bindParams hctx (fun b hb => by
+          rcases List.mem_cons.mp hb with rfl | hb
+          · exact hsrc
+          · exact htys b hb)) hδs
+      have hsh : Ty.SupportList (· ∈ q.formation.atoms)
+          (shiftTs ((hh.tys 0).length + 1 + δ.length) us) := Check.types_support_shift hus _
+      have hfs : ∀ f ∈ cd.args.map
+          (CheckFormation.substTy q.formation (shiftTs ((hh.tys 0).length + 1 + δ.length) us) []),
+          f.Support (· ∈ q.formation.atoms) := by
+        intro f hf
+        obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
+        exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hsh (by simp)
+      have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+        unfold Check.Hints.args
+        cases h0 : hh.arguments[0]? with
+        | none => simp [CheckArguments.ElemGuidesSupport]
+        | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+      unfold Check.valsTys at hvt
+      rw [recordUpdateValues_boundVars, recordUpdatePattern_binders c n positions fs] at hvt
+      have hm2 := CheckArguments.valsTys_vars_math_self (cons := cons) (ts := ts) hr hD hctx2 hη2 hΦ2 _ _ _ _
+        hfs hga hvt
+      rw [← hl, recordUpdateIndices_bindArgs _ _ os fs n positions hpl, ← hxs, List.map_map] at hm2
+      have hsh' : Ty.SupportList (· ∈ q.formation.atoms) (shiftTs (os.length + 1 + δ.length) us) :=
+        Check.types_support_shift hus _
+      have hX : ∀ i, ((ηΓ.bindArgs (some (Observation.dataValue c fs) :: os)).bindArgs
+          (recordKeptFields n positions fs)) (shiftIndex (os.length + 1 + δ.length) 0 i) = ηΓ i := by
+        intro i
+        rw [show os.length + 1 + δ.length =
+          (some (Observation.dataValue c fs) :: os).length + (recordKeptFields n positions fs).length by
+            simp [hkl]]
+        exact ObservationEnvModel.bindArgs_bindArgs_shift_zero _ _ _ i
+      have hm3 : MathMeanings cons ι ηΓ (cd.args.map (·.subst (us.map (·.subst ts [])) []))
+          (interpretSlots ι' η' xs) := by
+        refine MathMeanings.map_imp cd.args hm2 (fun f hf o hmo => ?_)
+        have hfS := Ty.SupportList.iff.mp hfsup f hf
+        simp only [Function.comp] at hmo
+        rw [CheckFormation.substTy_eq hfS hsh' (by simp), subst_shiftTs_eq_shiftV (hw f hf),
+          Ty.subst_shiftV_closed hη.1] at hmo
+        have hmo' := hmo.unshiftV hX rfl
+        rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
+      have hdat : a = .data cd.data us :=
+        ((CheckCompare.rawTyEq_spec hsrc ha).mp heqa).symm
+      rw [hdat, Ty.subst_data_map]
+      exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm3
+    · simp at hc
+  · simp at hc
+
+theorem ObservationEnvModel.bindArgs_bindArgs_eq_append (η : ObservationEnvModel) (os us : List (Option Observation)) :
+    (η.bindArgs os).bindArgs us = η.bindArgs (os ++ us) := by
+  funext i
+  simp only [ObservationEnvModel.bindArgs, List.length_append, List.reverse_append]
+  by_cases h1 : i < us.length
+  · have h2 : i < os.length + us.length := by omega
+    have h1' : i < us.reverse.length := by simpa using h1
+    simp only [h1, h2, ↓reduceIte, List.getElem?_append_left h1']
+  · by_cases h3 : i - us.length < os.length
+    · have h2 : i < os.length + us.length := by omega
+      simp [h1, h2, h3, List.getElem?_append_right (show us.reverse.length ≤ i by simp; omega)]
+    · have h2 : ¬ i < os.length + us.length := by omega
+      simp only [h1, h2, h3, ↓reduceIte]
+      congr 1
+      omega
+
+/-- 篩を持つ record の更新（`E_RecordUpdateRefined`）の検査の意味: `E_RecordUpdate` と同じ形で、篩の述語は、更新した値の
+変数を並べた構成子の値を自己に開いた述語の証明書から得る。 -/
+theorem Check.checkExprAt_recordUpdateRefined_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
+    {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+    {p : Position} {path : List Nat} {c : ConName} {us : List Ty} {n : Nat} {positions : List Nat} {base : Expr}
+    {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gb ga : Check.Guide}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
+    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ) (hhs : hh.Support q.formation.atoms)
+    (hus : Ty.SupportList (· ∈ q.formation.atoms) us) (ha : a.Support (· ∈ q.formation.atoms))
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.recordUpdate c us n positions base args) a ε
+      (.node .E_RecordUpdateRefined hh [gb, ga]) = true)
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) :
+    ∃ cd, q.D.cons c = some cd ∧
+      Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path 0) base (Ty.data cd.data us) ε gb = true ∧
+      Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path 1) args (hh.tys 0) ε ga = true ∧
+      ∀ (fs os : List (Option Observation)) (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
+        MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs)) →
+        MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os →
+        interpretSlots ι' η' xs = recordUpdateFields n positions os fs →
+        MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i _ rd cd hrd hcd
+    split at hc
+    · rename_i δ hδ
+      simp only [Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+      obtain ⟨heqa, ⟨hlen, hn⟩, -, hbase, hty, hvt, -, hwf, -, hpf, hpos⟩ := hc
+      refine ⟨cd, hcd, hbase, hty, fun fs os ι' η' xs hm hms hxs => ?_⟩
+      have hsrc : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by simpa [Ty.Support] using hus
+      have hl : os.length = (hh.tys 0).length := hms.length_eq.trans (by simp)
+      have hpl : positions.length = os.length := by
+        rw [hl]; exact (recordUpdatePositionsOkB_iff.mp hpos).2.2.2
+      have htys : ∀ b ∈ hh.tys 0, b.Support (· ∈ q.formation.atoms) := Ty.SupportList.iff.mp (hhs.tys 0)
+      have hfsup := hsound.fields c cd hcd
+      have hw : ∀ f ∈ cd.args, f.WF 0 cd.ntys 0 := by
+        intro f hf
+        have h1 := List.all_eq_true.mp hwf f hf
+        exact CheckFormation.wfTy_sound (Ty.SupportList.iff.mp hfsup f hf) h1
+      -- 元の値と書いた欄の値を積んだ環境
+      have hms1 : MathMeanings cons ι ηΓ ((Ty.data cd.data us :: hh.tys 0).map (·.subst ts []))
+          (some (.dataValue c fs) :: os) := .cons hm hms
+      have hη1 := ObservationEnvModel.MathCtxSubst.bindParams hη hms1
+      have hlen1 : (some (Observation.dataValue c fs) :: os).length = (hh.tys 0).length + 1 := by simp [hl]
+      have hδ' : CheckPatterns.altsTy q.formation q.D.core
+          [⟨recordUpdatePattern c n positions, List.range (recordUpdatePattern c n positions).binders⟩]
+          ((Ty.data cd.data us).shiftV (some (Observation.dataValue c fs) :: os).length 0) = some δ := by
+        rw [hlen1]; exact hδ
+      have hδm := Check.recordUpdate_keptMeanings_shift hcons hsound hcd (hrows cd hcd) hus hη.1 _ hδ' hm
+      have hη2 := ObservationEnvModel.MathCtxSubst.bindParams hη1 hδm
+      have hkl : (recordKeptFields n positions fs).length = δ.length := hδm.length_eq.trans (by simp)
+      have hΦ1 := liftMany_interpret_bindArgs hΦ (some (.dataValue c fs) :: os)
+      rw [hlen1] at hΦ1
+      have hΦ2 := liftMany_interpret_bindArgs hΦ1 (recordKeptFields n positions fs)
+      rw [hkl] at hΦ2
+      have hδs : ∀ b ∈ δ, b.Support (· ∈ q.formation.atoms) :=
+        Ty.SupportList.iff.mp (CheckPatterns.altsTy_support hsound
+          ((Ty.support_shiftV_iff _ _ _ _).mpr hsrc) hδ)
+      have hctx2 := CheckFormation.CtxSupport.bindParams
+        (CheckFormation.CtxSupport.bindParams hctx (fun b hb => by
+          rcases List.mem_cons.mp hb with rfl | hb
+          · exact hsrc
+          · exact htys b hb)) hδs
+      have hsh : Ty.SupportList (· ∈ q.formation.atoms)
+          (shiftTs ((hh.tys 0).length + 1 + δ.length) us) := Check.types_support_shift hus _
+      have hfs : ∀ f ∈ cd.args.map
+          (CheckFormation.substTy q.formation (shiftTs ((hh.tys 0).length + 1 + δ.length) us) []),
+          f.Support (· ∈ q.formation.atoms) := by
+        intro f hf
+        obtain ⟨f0, hf0, rfl⟩ := List.mem_map.mp hf
+        exact CheckFormation.substTy_support (Ty.SupportList.iff.mp hfsup f0 hf0) hsh (by simp)
+      have hga : CheckArguments.ElemGuidesSupport q.formation.atoms (hh.args 0) := by
+        unfold Check.Hints.args
+        cases h0 : hh.arguments[0]? with
+        | none => simp [CheckArguments.ElemGuidesSupport]
+        | some gs0 => exact hhs.arguments gs0 (List.mem_of_getElem? h0)
+      unfold Check.valsTys at hvt
+      rw [recordUpdateValues_boundVars, recordUpdatePattern_binders c n positions fs] at hvt hpf
+      have hm2 := CheckArguments.valsTys_vars_math_self (cons := cons) (ts := ts) hr hD hctx2 hη2 hΦ2 _ _ _ _
+        hfs hga hvt
+      have hslots : interpretSlots ι
+          ((ηΓ.bindArgs (some (Observation.dataValue c fs) :: os)).bindArgs (recordKeptFields n positions fs))
+          (Val.toTermSlots ((recordUpdateIndices n positions (hh.tys 0).length
+            (recordKeptFields n positions fs).length).map Val.var)) = interpretSlots ι' η' xs := by
+        rw [interpretSlots_toTermSlots_vars, ← hl, recordUpdateIndices_bindArgs _ _ os fs n positions hpl, ← hxs]
+      rw [hr] at hpf
+      have hgoal := LogicCertificate.checkAt_math_holds_subst hpf hη2 hΦ2
+      rw [Pred.interpret_open, ObservationEnvModel.bindArgs_bindArgs_eq_append,
+        show (hh.tys 0).length + 1 + δ.length =
+          ((some (Observation.dataValue c fs) :: os) ++ recordKeptFields n positions fs).length by
+            simp [hl, hkl]; omega,
+        Pred.interpret_liftRef_bindArgs, ← ObservationEnvModel.bindArgs_bindArgs_eq_append] at hgoal
+      simp only [Term.interpret] at hgoal
+      rw [hslots] at hgoal
+      rw [← hl, recordUpdateIndices_bindArgs _ _ os fs n positions hpl, ← hxs, List.map_map] at hm2
+      have hsh' : Ty.SupportList (· ∈ q.formation.atoms) (shiftTs (os.length + 1 + δ.length) us) :=
+        Check.types_support_shift hus _
+      have hX : ∀ i, ((ηΓ.bindArgs (some (Observation.dataValue c fs) :: os)).bindArgs
+          (recordKeptFields n positions fs)) (shiftIndex (os.length + 1 + δ.length) 0 i) = ηΓ i := by
+        intro i
+        rw [show os.length + 1 + δ.length =
+          (some (Observation.dataValue c fs) :: os).length + (recordKeptFields n positions fs).length by
+            simp [hkl]]
+        exact ObservationEnvModel.bindArgs_bindArgs_shift_zero _ _ _ i
+      have hm3 : MathMeanings cons ι ηΓ (cd.args.map (·.subst (us.map (·.subst ts [])) []))
+          (interpretSlots ι' η' xs) := by
+        refine MathMeanings.map_imp cd.args hm2 (fun f hf o hmo => ?_)
+        have hfS := Ty.SupportList.iff.mp hfsup f hf
+        simp only [Function.comp] at hmo
+        rw [CheckFormation.substTy_eq hfS hsh' (by simp), subst_shiftTs_eq_shiftV (hw f hf),
+          Ty.subst_shiftV_closed hη.1] at hmo
+        have hmo' := hmo.unshiftV hX rfl
+        rwa [Ty.subst_subst_typeArgs (hw f hf) (by omega) (hrows cd hcd f hf) ts] at hmo'
+      have hrs : (Ty.refined (.data cd.data us) (rd.refinement c)).Support (· ∈ q.formation.atoms) := by
+        simpa [Ty.Support] using hus
+      have hdat : a = .refined (.data cd.data us) (rd.refinement c) :=
+        ((CheckCompare.rawTyEq_spec hrs ha).mp heqa).symm
+      have hbasem : MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+        rw [Ty.subst_data_map]
+        exact MathMeaning.dataValue_interpret ι' η' (by rw [hcons]; exact hcd) rfl (by simp; omega) hw hm3
+      rw [hdat]
+      refine MathMeaning.subst_refined_iff.mpr ⟨hbasem, (Pred.interpret_conjuncts _ _).mp ?_⟩
+      simpa only [Term.interpret] using hgoal
+    · simp at hc
+  · simp at hc
+
+/-- 構成子が一つの data の型の意味を満たす観測は、その構成子の観測である。 -/
+theorem MathMeaning.data_singleCon {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {c : ConName} {cd : ConDecl} {us : List Ty} {o : Option Observation}
+    (hsc : ∀ c' cd', cons c' = some cd' → cd'.data = cd.data → c' = c)
+    (hm : MathMeaning cons ι η (.data cd.data us) o) : ∃ fs, o = some (.dataValue c fs) := by
+  obtain ⟨c', cd', fs, rfl, hc', hd', _⟩ := MathMeaning.data_cases hm
+  obtain rfl := hsc c' cd' hc' hd'
+  exact ⟨fs, rfl⟩
+
+/-- 構成子の観測の欄の参照: 位置 `k` の欄の観測が sort `so` を持つ型の意味を満たせば、欄の参照はその欄の観測である。 -/
+theorem projectPath_dataValue_of_meaning {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {d : DataName} {c : ConName} {k : Nat} {so : «Sort»} {fs : List (Option Observation)} {F : Ty}
+    {ok : Option Observation} (hok : fs[k]? = some ok) (hmk : MathMeaning cons ι η F ok) (hs : F.sort? = some so) :
+    projectPath [⟨d, c, k, so⟩] (some (.dataValue c fs)) = ok := by
+  obtain ⟨ob, rfl, hob⟩ := hmk.observed hs
+  simp [projectPath, Observation.projectField, hok, hob]
 
 end Benitoite.Release.Refinement.Surface
