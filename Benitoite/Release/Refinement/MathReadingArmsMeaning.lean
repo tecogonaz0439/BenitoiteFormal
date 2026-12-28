@@ -2523,12 +2523,13 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
-    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
-    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -2582,8 +2583,12 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
     obtain ⟨gl, t, ds, rfl, hhd, hcl, hv, hsub⟩ := Check.checkExprAt_pipeApplyDirect_vals hc
     unfold Check.head at hhd
     have hk := CheckArguments.head_funName_typeArgs hfd hhd
-    obtain ⟨rfl, rfl, hdict, rfl⟩ := CheckArguments.head_funName_plain hfd hnr hne hhd
-    rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
+    obtain ⟨rfl, hel, hdict, rs, hrs, hfit, rfl⟩ := CheckArguments.head_funName_effs hfd hhd
+    rw [FunDecl.tel_of_dictParams_nil hdict] at hv
+    obtain ⟨g₀, e₀, hTeq, hgM, hgR⟩ := CheckArguments.functionRangeTel_signatureTel_cases q.formation rs fd.names
+      fd.params fd.ret fd.eff
+    obtain ⟨hT', hw', hrw'⟩ := CheckArguments.functionRangeTel_facts hT (hxs rs hrs) hfit hw hrw
+    rw [hTeq] at hv hT' hw' hrw'
     have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
       simp [htp, hk.1]
     have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
@@ -2601,7 +2606,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
       { hhs with types := Ty.SupportList.iff.mpr fun x hx => Ty.SupportList.iff.mp hhs.types x (List.mem_of_mem_drop hx) }
     have hv' : Check.valsTel q C Γ [hh.ty 0].length (bindParams Γ [hh.ty 0]) (liftMany [hh.ty 0].length Φ) path'
         [.var 0] (Tel.shiftV [hh.ty 0].length 0
-          (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' []))
+          (CheckFormation.instTel q.formation (signatureTel fd.names (fd.params.map g₀) (g₀ fd.ret) e₀) ts' es))
         (({ hh with types := hh.types.drop 1 } : Check.Hints).ty 0)
         (({ hh with types := hh.types.drop 1 } : Check.Hints).eff 0) { hh with types := hh.types.drop 1 } 0 = true := by
       rw [hty1]
@@ -2621,8 +2626,9 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
       cases hsig'
       obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
       obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
-      refine Check.reflectCallDirect_cases_meaning_vals (tys := [hh.ty 0]) (positions := [0]) hr hD hcons hread hpar
-        hhs' ha hv' hsub' hT has hasw hnl hw hn hrw hps hη hΦ
+      refine Check.reflectCallDirect_cases_meaning_vals_rng (tys := [hh.ty 0]) (positions := [0]) hr hD hcons hread hpar
+        hhs' ha hv' hsub' hT' has hasw hesp (by rw [List.length_map]; exact hnl) hw' hn (by rw [hel]; exact hrw')
+        hps rfl rfl (hgM hread) hgR (Tel.signatureTel_param_wf hw hnl) hη hΦ
         (Ms := [MathMeaning cons ι ηΓ ((hh.ty 0).subst ts [])]) (.cons hml .nil) (fun xsR hm => ?_)
         (by simp [Val.toTerm?]) hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hlT hnaP hnaR hptR hτW' hf hrr hQc hretw
         hcovo hres hdecl
@@ -2670,12 +2676,13 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : ConsFieldsNoTVar cons)
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = []) (hne : fd.neffs = 0)
+    (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
-    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
-    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ ts'.length)
+    (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
@@ -2744,8 +2751,12 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
         rfl)] at hcvr
     unfold Check.head at hhd
     have hk := CheckArguments.head_funName_typeArgs hfd hhd
-    obtain ⟨rfl, rfl, hdict, rfl⟩ := CheckArguments.head_funName_plain hfd hnr hne hhd
-    rw [CheckArguments.functionRangeTel, FunDecl.tel_of_dictParams_nil hdict] at hv
+    obtain ⟨rfl, hel, hdict, rs, hrs, hfit, rfl⟩ := CheckArguments.head_funName_effs hfd hhd
+    rw [FunDecl.tel_of_dictParams_nil hdict] at hv
+    obtain ⟨g₀, e₀, hTeq, hgM, hgR⟩ := CheckArguments.functionRangeTel_signatureTel_cases q.formation rs fd.names
+      fd.params fd.ret fd.eff
+    obtain ⟨hT', hw', hrw'⟩ := CheckArguments.functionRangeTel_facts hT (hxs rs hrs) hfit hw hrw
+    rw [hTeq] at hv hT' hw' hrw'
     have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
       simp [htp, hk.1]
     have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
@@ -2776,7 +2787,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
         (recordFields ((hh.tys 0).length + 1) (0 :: positions) (.var (hh.tys 0).length :: boundVars (hh.tys 0).length)
           (.const .unit))
         (Tel.shiftV (hh.ty 0 :: hh.tys 0).length 0
-          (CheckFormation.instTel q.formation (signatureTel fd.names fd.params fd.ret fd.eff) ts' []))
+          (CheckFormation.instTel q.formation (signatureTel fd.names (fd.params.map g₀) (g₀ fd.ret) e₀) ts' es))
         (({ hh with types := hh.types.drop 1 } : Check.Hints).ty 0)
         (({ hh with types := hh.types.drop 1 } : Check.Hints).eff 0) { hh with types := hh.types.drop 1 } 0 = true := by
       rw [hty1]
@@ -2807,8 +2818,9 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
       cases hsig'
       obtain ⟨out, hcomb, hout⟩ := Option.bind_eq_some_iff.mp hout
       obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hout
-      refine Check.reflectCallDirect_cases_meaning_vals (tys := hh.ty 0 :: hh.tys 0) (positions := 0 :: positions)
-        hr hD hcons hread hpar hhs' ha hv' hsub' hT has hasw hnl hw hn hrw hps hη hΦ
+      refine Check.reflectCallDirect_cases_meaning_vals_rng (tys := hh.ty 0 :: hh.tys 0) (positions := 0 :: positions)
+        hr hD hcons hread hpar hhs' ha hv' hsub' hT' has hasw hesp (by rw [List.length_map]; exact hnl) hw' hn (by rw [hel]; exact hrw')
+        hps rfl rfl (hgM hread) hgR (Tel.signatureTel_param_wf hw hnl) hη hΦ
         (Ms := MathMeaning cons ι ηΓ ((hh.ty 0).subst ts []) ::
           (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
         (.cons hml (ListForall₂.casesMeaning_map hall)) (fun xsR hm => ?_) ?_ hsig hsp hsr hcomb hwf hd hap hdp hdret
