@@ -6,13 +6,14 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
 
 `match` の腕の列の写しの意味の言明（`Arms.MathMeaningAtIn`）と、腕の列の腕（空の列・guard の無い腕・guard のある腕）を
 置く。腕の列は空でもよいので、場合が在ることは、除外の条件が真で、整数のパターンも guard も持たない選択肢のどれかの照合の
-条件が真なとき（式の `match` では `Arms.reflectMatch_covered_of_cover` が与える）に述べる。文脈の事実は、除外の条件が
+条件が真なとき（式の `match` では `Arms.reflectMatch_covered_math` が与える）に述べる。文脈の事実は、除外の条件が
 真のときに前提に置く。照合する値は、腕の文脈の照合する型（照合する型を一つずらした型）の意味を満たすことを前提に置く。
 
 - `Pattern.reflectBindMeaning_scrutinee`: 照合する値が腕の文脈の照合する型の意味を満たせば、腕の検査の束縛の型（ずらした
   型で作る）の意味を、束縛の値が満たす（検査の束縛の型とずらしの入れ替え `CheckPatterns.patTy_shiftV` を使う）。
 - `Arms.MathMeaningAtIn.consPlain`・`Arms.MathMeaningAtIn.consGuarded`: 腕の検査と写しの各枝（選択肢が一つの場合と、変数を
   束縛する選択肢が複数の場合）で、本体と残りの腕の列の言明から腕の列の言明を得る。
+- `Expr.MathMeaningAtIn.matchE`: 照合する式の言明と腕の列の言明から、`match` の式の言明を得る。
 
 - `fieldFacts_true_opt`: 腕の検査の観測（`CheckPatterns.scrutObservation`）で作る欄の事実は、腕の束縛を置いた環境で真で
   ある（観測と照合する値の項が無い場合を含む）。
@@ -960,5 +961,215 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
           exact ((hst (reflectAnd_interpret_of (reflectAnd_interpret hh2).1 (reflectAnd_interpret hsg).1)).2
             (reflectAnd_interpret hsg).2).2.2 c0 hc0 hc0g
         · exact hR.2.2 c' hc' hg'
+
+/-- 選択肢が guard を持たない腕の列の検査が通れば、案内は `Arms_plain` の節点である。 -/
+theorem Check.checkArmsAt_plain_shape {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
+    {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {alts : List Alternative} {body : Block}
+    {rest : Arms} {a b : Ty} {ε : Eff} {g : Check.Guide}
+    (hc : Check.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts none body rest) a b ε g = true) :
+    ∃ h gb gr, g = .node .Arms_plain h [gb, gr] := by
+  rw [Check.checkArmsAt.eq_def] at hc
+  split at hc <;> simp_all
+
+/-- guard のある腕の列の検査が通れば、案内は `Arms_guarded` の節点である。 -/
+theorem Check.checkArmsAt_guarded_shape {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
+    {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {alts : List Alternative} {guard : Expr}
+    {body : Block} {rest : Arms} {a b : Ty} {ε : Eff} {g : Check.Guide}
+    (hc : Check.checkArmsAt q rows Δ C Γ Φ R p path (.cons alts (some guard) body rest) a b ε g = true) :
+    ∃ h gg gb gr, g = .node .Arms_guarded h [gg, gb, gr] := by
+  rw [Check.checkArmsAt.eq_def] at hc
+  split at hc <;> simp_all
+
+/-- 腕の列の検査（照合する型をずらした型で）が通れば、整数のパターンも guard も持たない選択肢のパターンは、どれも
+`Pattern.Plain` で、照合する型で型付けできる。 -/
+theorem Check.checkArmsAt_plainPatterns {q : Check.Input} (hqs : q.formation.Sound q.D.core) {a : Ty}
+    (ha : a.Support (· ∈ q.formation.atoms)) :
+    (arms : Arms) → ∀ {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
+      {p : Position} {path : List Nat} {b : Ty} {ε : Eff} {g : Check.Guide},
+      Check.checkArmsAt q rows Δ C Γ Φ R p path arms (a.shiftV 1 0) b ε g = true →
+      ∀ pat ∈ arms.reflectPlainPatterns,
+        ShapeCov.Pattern.Plain pat ∧ ∃ δ, CheckPatterns.surfacePatTy q.formation q.D pat a = some δ
+  | .nil, _, _, _, _, _, _, _, _, _, _, _, _, pat, hp => by simp [Arms.reflectPlainPatterns] at hp
+  | .cons alts none body rest, rows, Δ, C, Γ, Φ, R, p, path, b, ε, g, hc, pat, hp => by
+    obtain ⟨h, gb, gr, rfl⟩ := Check.checkArmsAt_plain_shape hc
+    rw [Check.checkArmsAt.eq_def] at hc
+    · cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) (a.shiftV 1 0) with
+      | none => simp [hδ] at hc
+      | some δ =>
+        simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+        obtain ⟨hv, -, -, -, -, hcr⟩ := hc
+        simp only [Arms.reflectPlainPatterns, List.mem_append, List.mem_filter, List.mem_map] at hp
+        rcases hp with ⟨⟨alt, halt, rfl⟩, hn⟩ | hp
+        · obtain ⟨γ, hγ, -⟩ := CheckPatterns.altsTy_each hqs ((Ty.support_shiftV_iff _ _ _ _).mpr ha) hδ
+            (List.mem_map.mpr ⟨alt, halt, rfl⟩ : alt.toCore ∈ Alternative.toCoreList alts)
+          simp only [Alternative.toCore] at hγ
+          rw [CheckPatterns.patTy_shiftV hqs 1 0 ha] at hγ
+          obtain ⟨γ', hγ', -⟩ := Option.map_eq_some_iff.mp hγ
+          have hn' : alt.pat.reflectHasInteger = false := by simpa using hn
+          exact ⟨ShapeCov.Pattern.plain_of_valid alt.pat (hv alt halt) hn' (CheckPatterns.surfacePatTy_sound hqs ha hγ'),
+            γ', hγ'⟩
+        · exact Check.checkArmsAt_plainPatterns hqs ha rest hcr pat hp
+  | .cons alts (some guard) body rest, rows, Δ, C, Γ, Φ, R, p, path, b, ε, g, hc, pat, hp => by
+    obtain ⟨h, gg, gb, gr, rfl⟩ := Check.checkArmsAt_guarded_shape hc
+    rw [Check.checkArmsAt.eq_def] at hc
+    · cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) (a.shiftV 1 0) with
+      | none => simp [hδ] at hc
+      | some δ =>
+        simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc
+        obtain ⟨-, -, -, -, -, -, -, hcr⟩ := hc
+        simp only [Arms.reflectPlainPatterns] at hp
+        exact Check.checkArmsAt_plainPatterns hqs ha rest hcr pat hp
+
+/-- `match` の照合の網羅（数学の意味の形）: 腕の列の検査と写しが通り、写しと検査の網羅の判定が通り、照合する値が
+型引数を代入した照合する型の意味を満たせば、整数のパターンも guard も持たない選択肢の中に、照合の条件が真になる
+選択肢がある。値の項が無いときは、照合が作れるパターンは `_` と変数だけで、条件は真である（選択肢が無ければ、網羅の
+判定から照合する型の意味を満たす値が無い）。 -/
+theorem Arms.reflectMatch_covered_math {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {ηΓ : ObservationEnvModel} {ts : List Ty} {q : Check.Input} {B : ReflectBodyEnv}
+    (hcons : cons = q.D.core.cons) (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core)
+    (hDp : ReflectPatternDeclsAgree q B) {T : Ty} (hT : T.Support (· ∈ q.formation.atoms))
+    (hTR : T.ReadPredsAt (fun _ _ => True)) {arms : Arms} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {b : Ty} {ε : Eff} {g : Check.Guide}
+    (hc : Check.checkArmsAt q rows Δ C Γ Φ R p path arms (T.shiftV 1 0) b ε g = true)
+    {E : ReflectTermEnv} {pa : List Pred} {te : Option Term} {excl : Pred} {ga : Check.Guide} {o : ReflectSlotOut}
+    (ho : arms.reflectCases? B E pa te T excl ga = some o)
+    (hcov : arms.reflectMatchCovered q T = true)
+    (hex : Check.exhaustive q q.D.view T arms.unguardedPatterns = true)
+    (hval : MathMeaning cons ι ηΓ (T.subst ts []) (te.bind (Term.interpret ι η))) :
+    ∃ pat ∈ arms.reflectPlainPatterns, ∃ m bs, pat.reflectMatch? B te T = some (m, bs) ∧ m.interpret ι η = true := by
+  have hpl := Check.checkArmsAt_plainPatterns hqs hT arms hc
+  have hex' := Arms.reflectPlain_exhaustive hcov hex
+  have hok : ∀ pat ∈ arms.reflectPlainPatterns, ∃ m bs, pat.reflectMatch? B te T = some (m, bs) :=
+    fun pat hp => ShapeCov.Arms.reflectCases?_ok arms ho pat (ShapeCov.Arms.reflectPlainPatterns_sub arms pat hp)
+  have hval' : MathMeaning q.D.core.cons ι ηΓ T (te.bind (Term.interpret ι η)) := by
+    rw [← hcons]; exact MathMeaning.openTypeArgs hread hTR hval
+  cases hte : te with
+  | some s =>
+    rw [hte] at hok hval'
+    simpa [hte] using ShapeCov.reflectMatch_covered_of_typing hqs hex' hDp hT hval'
+      (fun pat hp => (hpl pat hp).2) (fun pat hp => (hpl pat hp).1) hok
+  | none =>
+    rw [hte] at hok hval'
+    cases hps : arms.reflectPlainPatterns with
+    | nil =>
+      exfalso
+      have hv0 : MathMeaning q.D.core.cons ι ηΓ T ((Term.var 0).interpret ι (fun _ => none)) := by
+        simpa [Term.interpret] using hval'
+      rw [hps] at hex'
+      obtain ⟨_, hp', -⟩ := ShapeCov.reflectMatch_covered_of_typing (ι := ι) (η := fun _ => none) hqs (ps := [])
+        (by simpa using hex') hDp hT hv0 (by simp) (by simp) (by simp)
+      simp at hp'
+    | cons pat ps =>
+      obtain ⟨m, bs, hmm⟩ := hok pat (by rw [hps]; exact List.mem_cons_self)
+      subst hte
+      exact ⟨pat, List.mem_cons_self, m, bs, hmm, Pattern.reflectMatch?_none_truth hmm⟩
+
+set_option maxHeartbeats 4000000 in
+/-- `match` の式（`E_Match`）: 照合する式の言明と、腕の列の言明（照合する値を積んだ文脈・環境で、除外の条件は真）から、
+式の言明を得る。照合する式の場合ごとに、その値は照合する型（案内の型）の意味を満たし、腕の列の場合の列は、その場合の
+guard を足した経路で、結果の型の意味を満たす。腕の列の場合の列に guard が真の場合があることは、写しと検査の網羅の
+判定から得る（`Arms.reflectMatch_covered_math`）。照合する型の意味は型引数を代入した型で読むので、網羅には照合する
+型が読む位置に型変数の適用を持たないこと（`hTR`）を使う。注釈の型は検査の型に等しい。 -/
+theorem Expr.MathMeaningAtIn.matchE {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {b : Ty} {s : Expr} {arms : Arms} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
+    (hb : b.Support (· ∈ q.formation.atoms)) {ηΓ : ObservationEnvModel}
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hpa : ∀ x ∈ path, x.interpret ι η = true)
+    (hTR : ∀ (path' : List Nat) (a : Ty) (ε : Eff) (h : Check.Hints) (gs ga : Check.Guide),
+      Check.checkExprAt q rows Δ C Γ Φ R p path' (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true →
+      (h.ty 0).ReadPredsAt (fun _ _ => True))
+    (ihs : Expr.MathMeaningAtIn Obs cons ι ts η Q B s q rows Δ C Γ Φ R .other E path ηΓ)
+    (iha : ∀ (T : Ty) (E' : ReflectTermEnv) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
+      ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) → E'.MathLocals ι η ηΓ' (Γ.extend T) →
+      E'.LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
+      (∀ st', st = some st' → ηΓ' 0 = st'.interpret ι η) → (∀ t, st = some t → t.CallsAll Q) →
+      Arms.MathMeaningAtIn Obs cons ι ts η Q B arms q rows (localExtend 1 Δ) C (Γ.extend T) (Φ.map Pred.lift)
+        (R.map (Ty.shiftV 1 0)) p E' path₁ st ηΓ') :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.matchE b s arms) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_matchE B b s arms)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hp ha hg hc ho hObs hcvr
+  unfold Expr.reflectCases? at ho
+  rw [hp] at ho
+  split at ho
+  · next h gs ga =>
+    obtain ⟨hcs, hca⟩ := Check.checkExprAt_matchE hc
+    have hba := Check.checkExprAt_matchE_ty hc
+    have hba' := (CheckCompare.rawTyEq_spec hb ha).mp hba
+    subst hba'
+    have hc0 := hc
+    rw [Check.checkExprAt.eq_def] at hc0
+    simp only [Bool.and_eq_true, Check.allChecks] at hc0
+    have hex := hc0.2.2.2.2.2.2.1
+    have hTR' := hTR path' b ε h gs ga hc
+    simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+    have hts : (h.ty 0).Support (· ∈ q.formation.atoms) := hg.1.ty 0
+    have hcov : arms.reflectMatchCovered q (h.ty 0) = true ∧ s.reflectCoveredWith q gs = true ∧
+        arms.reflectCoveredWith q ga = true := by
+      simpa only [Expr.reflectCoveredWith, Bool.and_eq_true, and_assoc] using hcvr
+    obtain ⟨os, hos, ho⟩ := Option.bind_eq_some_iff.mp ho
+    obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp ho
+    have hms := ihs (Check.child path' 0) gs (h.ty 0) ε os hts hg.2.1 hcs (by simpa [reflectChild] using hos)
+      (hObs.of_sub fun _ hm' => List.mem_append_left _ hm') hcov.2.1
+    -- 照合する式の場合ごとの腕の列。
+    have harm : ∀ c ∈ os.cases, ∀ oa,
+        arms.reflectCases? B (E.push c.2.1 (h.ty 0)) (reflectPathWith path c.1) c.2.1 (h.ty 0) .truth ga = some oa →
+        oa.ObligationsAll Obs → c.1.interpret ι η = true →
+        ReflectCasesCallsAll ι η Q oa.cases ∧ (∃ c' ∈ oa.cases, c'.1.interpret ι η = true) ∧
+          ∀ c' ∈ oa.cases, c'.1.interpret ι η = true →
+            MathMeaning cons ι ηΓ (b.subst ts []) (c'.2.1.bind (Term.interpret ι η)) := by
+      intro c hc' oa hoa hObsa hg'
+      have hv := hms.2.2 c hc' hg'
+      have hηX := ObservationEnvModel.MathCtxSubst.extend hη hv
+      have hsv : MathMeaning cons ι (ηΓ.withSelf (c.2.1.bind (Term.interpret ι η)))
+          (((h.ty 0).shiftV 1 0).subst ts []) (c.2.1.bind (Term.interpret ι η)) :=
+        (MathMeaning.subst_shiftV_iff hη.1 (fun i => rfl) (h.ty 0) _).mpr hv
+      have hA := iha (h.ty 0) (E.push c.2.1 (h.ty 0)) (reflectPathWith path c.1) c.2.1 _ hηX (hL.push c.2.1 (h.ty 0))
+        (ReflectTermEnv.LocalsCallsAll.push hQ (hms.1 c hc').2) (reflectPathWith_of_interpret hpa hg')
+        (fun st' hst => by rw [hst]; rfl) (fun t ht => (hms.1 c hc').2 hg' t ht)
+        (Check.child path' 1) ga (h.ty 0) (b.shiftV 1 0) (ε.shiftV 1 0) .truth oa hts
+        ((Ty.support_shiftV_iff _ _ _ _).mpr ha) hg.2.2.1 hca (by simpa [reflectChild] using hoa) hObsa hcov.2.2
+        (by simp [Pred.CallsAll, Pred.atomCallsAll])
+        (fun _ x hx => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+          rw [Pred.interpret_lift_withSelf]
+          exact hΦ y hy)
+        hsv
+      refine ⟨hA.1, hA.2.1 (by simp [Pred.interpret, Pred.atomValue]) ?_, fun c' hc'' hg'' => ?_⟩
+      · exact Arms.reflectMatch_covered_math hcons hread hqs hDp hts hTR' hca (by simpa [reflectChild] using hoa)
+          hcov.1 hex hv
+      · have := hA.2.2 c' hc'' hg''
+        exact (MathMeaning.subst_shiftV_iff hη.1 (fun i => rfl) b _).mp this
+    have hmem : ∀ x ∈ rs, ∃ c ∈ os.cases, ∃ oa,
+        arms.reflectCases? B (E.push c.2.1 (h.ty 0)) (reflectPathWith path c.1) c.2.1 (h.ty 0) .truth ga = some oa ∧
+        x = (reflectLive (oa.cases.map (ReflectSlotCase.guarded c.1)), oa.obligations) := by
+      intro x hx
+      obtain ⟨⟨gc, te, ty⟩, hc', hx'⟩ := reflectMapM_mem hrs x hx
+      obtain ⟨oa, hoa, rfl⟩ := Option.map_eq_some_iff.mp hx'
+      exact ⟨(gc, te, ty), hc', oa, hoa, rfl⟩
+    have hObsx : ∀ x ∈ rs, ∀ m ∈ x.2, Obs m := fun x hx m hm =>
+      hObs m (List.mem_append_right _ (List.mem_flatMap.mpr ⟨x, hx, hm⟩))
+    refine ⟨?_, ?_, ?_⟩
+    · refine ReflectCasesCallsAll.flatMap fun x hx => ?_
+      obtain ⟨c, hc', oa, hoa, rfl⟩ := hmem x hx
+      exact reflectLive_callsAll (guarded_callsAll (hms.1 c hc').1
+        (fun hg' => (harm c hc' oa hoa (hObsx _ hx) hg').1))
+    · obtain ⟨c, hc', hg'⟩ := hms.2.1
+      obtain ⟨x, hx, hfx⟩ := mapM_some_of_mem hrs c hc'
+      obtain ⟨oa, hoa, rfl⟩ := Option.map_eq_some_iff.mp hfx
+      obtain ⟨c1, hc1, hg1⟩ := (harm c hc' oa hoa (hObsx _ hx) hg').2.1
+      exact ⟨_, List.mem_flatMap.mpr ⟨_, hx, reflectLive_mem_of_interpret (List.mem_map_of_mem hc1)
+        (reflectAnd_interpret_of hg' hg1)⟩, reflectAnd_interpret_of hg' hg1⟩
+    · intro c' hc' hg'
+      obtain ⟨x, hx, hcx⟩ := List.mem_flatMap.mp hc'
+      obtain ⟨c0, hc0, oa, hoa, rfl⟩ := hmem x hx
+      obtain ⟨c1, hc1, rfl, hh, hc1g⟩ := guarded_interpret (reflectLive_mem hcx) hg'
+      exact (harm c0 hc0 oa hoa (hObsx _ hx) hh).2.2 c1 hc1 hc1g
+  · cases ho
 
 end Benitoite.Release.Refinement.Surface
