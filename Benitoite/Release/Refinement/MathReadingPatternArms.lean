@@ -1,6 +1,4 @@
-import Benitoite.Release.Refinement.MathReadingCoveragePlain
-import Benitoite.Release.Refinement.MathReadingReflectCallBody
-import Benitoite.Release.Refinement.Surface.ReflectCoverage
+import Benitoite.Release.Refinement.MathReadingPatternBindMeaning
 
 /-!
 # パターンの束縛の腕
@@ -14,8 +12,8 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
   照合する型の意味を満たす値が無い。
 - `Pattern.reflectMatch?_none_truth`: 照合する値の項が無い照合の条件は真である（`_` と変数だけが置ける）。
 - `Block.MathMeaningAtIn.bindPat`: パターンの束縛（`B_BindPat`）。照合の条件が真の場合ごとに、束縛の型の列を足した
-  文脈・束縛の値の解釈を前に置いた環境・束縛を積んだ局所の列で続きを読む。束縛の値が束縛の型の意味を満たすこと
-  （`hbind`）は前提に置く。網羅は `Pattern.reflectMatch?_single_covered`（`lastPat` と同じ前提）から得る。
+  文脈・束縛の値の解釈を前に置いた環境・束縛を積んだ局所の列で続きを読む。束縛の値が束縛の型の意味を満たすことは
+  `Pattern.reflectBindMeaning_all` から得る（宣言の欄の型が効果の行を持たないこと `hrows` を前提に置く）。網羅は `Pattern.reflectMatch?_single_covered`（`lastPat` と同じ前提）から得る。
   二つの腕は、写しの網羅の判定を、言明の網羅の前提（ブロックの網羅の判定の連言）から取り出す。
 - `Program.reflectCoveredWith_of_guideFor`（開いた経路の版 `_open`）: 宣言の検査の網羅の判定から、本体の案内での
   本体の網羅の判定を得る。
@@ -206,7 +204,8 @@ theorem ReflectTermEnv.MathLocals.pushAll {Γ : Ctx} {E : ReflectTermEnv} {ηΓ 
 set_option maxHeartbeats 4000000 in
 /-- パターンの束縛（`B_BindPat`）: 束縛する式の言明と、照合の条件が真の場合ごとの続きの言明から、ブロックの言明を得る。
 続きは、パターンの束縛の型の列 `δ` を足した文脈・束縛の値の項の解釈を前に置いた環境・束縛を積んだ局所の列・場合の guard
-と照合の条件を足した経路で読む。束縛の値が束縛の型の意味を満たすこと（`hbind`）を前提に置く。網羅は
+と照合の条件を足した経路で読む。束縛の値が束縛の型の意味を満たすことは `Pattern.reflectBindMeaning_all` から得る
+（宣言の欄の型が効果の行を持たないこと `hrows` を前提に置く）。網羅は
 `Pattern.reflectMatch?_single_covered` から得る。写しの網羅の判定は、言明の網羅の前提から取り出す。 -/
 theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {rest : Block}
@@ -218,10 +217,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
-    (hbind : ∀ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ → ∀ (s : Option Term) m bs,
-      pat.reflectMatch? B s t = some (m, bs) → m.interpret ι η = true →
-      MathMeaning cons ι ηΓ (t.subst ts []) (s.bind (Term.interpret ι η)) →
-      MathMeanings cons ι ηΓ (δ.map (·.subst ts [])) (bs.map fun b => b.1.bind (Term.interpret ι η)))
+    (hrows : ∀ c cd, q.D.core.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
     (ihr : ∀ δ, CheckPatterns.surfacePatTy q.formation q.D pat t = some δ →
       ∀ (bs : List (Option Term × Ty)) (path₁ : List Pred),
       ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
@@ -282,7 +278,8 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
         have hgc := (reflectAnd_interpret hh).1
         have hmt := (reflectAnd_interpret hh).2
         have hval := hme.2.2 c hcm hgc
-        have hms := hbind δ hδ c.2.1 m bs hmm hmt hval
+        have hms := Pattern.reflectBindMeaning_all (ι := ι) (η := η) (ηΓ := ηΓ) (τs := ts) hcons hDp hqs hrows
+          pat t δ c.2.1 m bs ht hδ hmm hmt hval
         have hlen : (bs.map fun b => b.1.bind (Term.interpret ι η)).length = δ.length := by
           simpa using (MathMeanings.length_eq hms)
         have hsl := Pattern.reflectBindSlots_here hDp hqs ht hδ hmm
