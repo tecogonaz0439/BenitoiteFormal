@@ -15,7 +15,8 @@ import Benitoite.Release.Refinement.MathReadingTappMeaning
 同じ理由で、型の変数と値の変数の代入が同じ二つの代入の環境で生で代入した型は、同じ数学の意味を持つ
 （`MathMeaning.rawBind_sameTypesValues`）。型引数を代入した型の意味は、効果の引数の列に依らない
 （`MathMeaning.subst_effects_iff`）。範囲の添字を写した型も、もとの型と同じ数学の意味を持つ
-（`MathMeaning.subst_rawMapRanges_iff`）。
+（`MathMeaning.subst_rawMapRanges_iff`）。台の原子で正規化した型も、有限支持を問わず、もとの型と同じ数学の意味を持つ
+（`MathMeaning.subst_normWith_iff`）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -171,5 +172,58 @@ theorem MathMeaning.subst_rawMapRanges_iff {cons ι η} (hread : ConsFieldsReada
     MathMeaning cons ι η ((a.rawMapRanges ρ).subst ts es) o ↔ MathMeaning cons ι η (a.subst ts es) o := by
   simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
   exact (MathMeaning.rawBind_rawMapRanges (n := Observation.optSizeOpt o) hread _ ρ a).norm o (Nat.le_refl _)
+
+mutual
+  /-- 台の原子で正規化した型と、もとの型を同じ代入の環境で生で代入した二つの型の意味は同値である（有限支持を問わない）。
+  正規化が変えるのは効果と関数の型の畳みと篩の重ね方だけで、数学の意味は効果と関数の型を読まない。 -/
+  theorem MathMeaning.rawBind_normWith {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat} (s : List Atom)
+      (θ : SubstEnv) : (a : Ty) → MathMeaning.EqUpTo cons ι η n ((a.normWith s).rawBind θ) (a.rawBind θ)
+    | .tvar _ | .base _ | .bytes | .ctor _ | .pathBases | .scopePattern _ | .opaque _ _ | .scoped _ _ _ => by
+      simp only [Ty.normWith]; exact fun _ _ => Iff.rfl
+    | .tapp i as => by
+      simp only [Ty.normWith, Ty.rawBind]
+      exact MathMeaning.rawApply_congr hread (MathMeaning.rawBindTys_normTysWith hread s θ as) _
+    | .data d as => by
+      simp only [Ty.normWith, Ty.rawBind]
+      exact MathMeaning.EqUpTo.data_of_congr hread (fun m _ => MathMeaning.subst_congr hread m)
+        (MathMeaning.rawBindTys_normTysWith hread s θ as)
+    | .list b => by
+      simp only [Ty.normWith, Ty.rawBind]
+      exact (MathMeaning.rawBind_normWith hread s θ b).list
+    | .refined b p => fun o ho => by
+      have he : ((Ty.refineNorm (b.normWith s) p).rawBind θ).norm = ((Ty.refined (b.normWith s) p).rawBind θ).norm :=
+        Ty.rawBind_norm_congr θ (by rw [Ty.norm_refineNorm, Ty.norm])
+      simp only [Ty.normWith]
+      refine Iff.trans ⟨MathMeaning.of_norm_eq he, MathMeaning.of_norm_eq he.symm⟩ ?_
+      simp only [Ty.rawBind]
+      exact (MathMeaning.rawBind_normWith hread s θ b).refined _ o ho
+    | .dependentFn t =>
+      MathMeaning.EqUpTo.of_sort
+        (by simp only [Ty.normWith]; unfold Ty.foldFnWith; split <;> simp [Ty.rawBind, Ty.sort?])
+        (by simp only [Ty.normWith]; unfold Ty.foldFnWith; split <;> simp [Ty.rawBind, Ty.sort?])
+        (by simp only [Ty.normWith]; unfold Ty.foldFnWith; split <;> simp [Ty.rawBind, Ty.sort?])
+        (by simp only [Ty.normWith]; unfold Ty.foldFnWith; split <;> simp [Ty.rawBind, Ty.refinementPredicates])
+        (by simp [Ty.rawBind, Ty.refinementPredicates])
+    | .fn _ _ _ _ | .reference _ | .lazy _ | .cont _ _ _ | .map _ _ | .set _ | .dict _ _ | .external _ _ =>
+      MathMeaning.EqUpTo.of_sort (by simp [Ty.normWith, Ty.rawBind, Ty.sort?])
+        (by simp [Ty.normWith, Ty.rawBind, Ty.sort?]) (by simp [Ty.normWith, Ty.rawBind, Ty.sort?])
+        (by simp [Ty.normWith, Ty.rawBind, Ty.refinementPredicates])
+        (by simp [Ty.rawBind, Ty.refinementPredicates])
+  theorem MathMeaning.rawBindTys_normTysWith {cons ι η} (hread : ConsFieldsReadable cons) {n : Nat}
+      (s : List Atom) (θ : SubstEnv) :
+      (as : List Ty) → MathMeaning.ListEqUpTo cons ι η n (rawBindTys θ (Ty.normTysWith s as)) (rawBindTys θ as)
+    | [] => ⟨rfl, fun i A B hA _ => by simp [Ty.normTysWith] at hA⟩
+    | a :: as => by
+      simp only [Ty.normTysWith, rawBindTys]
+      exact MathMeaning.ListEqUpTo.cons (MathMeaning.rawBind_normWith hread s θ a)
+        (MathMeaning.rawBindTys_normTysWith hread s θ as)
+end
+
+/-- 台の原子で正規化した型の、型引数を代入した型の数学の意味は、もとの型の意味である（有限支持を問わない）。 -/
+theorem MathMeaning.subst_normWith_iff {cons ι η} (hread : ConsFieldsReadable cons) (s : List Atom) (a : Ty)
+    (ts : List Ty) (es : List Eff) (o : Option Observation) :
+    MathMeaning cons ι η ((a.normWith s).subst ts es) o ↔ MathMeaning cons ι η (a.subst ts es) o := by
+  simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  exact (MathMeaning.rawBind_normWith (n := Observation.optSizeOpt o) hread s _ a).norm o (Nat.le_refl _)
 
 end Benitoite.Release.Refinement

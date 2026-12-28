@@ -17,8 +17,7 @@ import Benitoite.Release.Refinement.MathReadingEraseRangesMeaning
 - `_effs` の付く補題: 依存列を効果の引数の列でも具体化した呼出しの形。数学の意味は効果を読まないので、効果の引数の無い形と
   同じ結論を持つ（`MathMeaning.instTel_result_subst_effs_iff`）。
 - `Surface.CheckFormation.instRangeTel_signatureTel`・`MathMeaning.instRange_subst_iff`: 範囲の実引数で具体化した依存列は、
-  各型を範囲の実引数で具体化した型の列から作る依存列で、具体化した型は（台の原子で有限支持を持てば）もとの型と同じ数学の
-  意味を持つ。
+  各型を範囲の実引数で具体化した型の列から作る依存列で、具体化した型はもとの型と同じ数学の意味を持つ。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -683,13 +682,12 @@ theorem Surface.Check.reflectCall_result_math_effs {cons : ConName → Option Co
 /-! ## 範囲の実引数で具体化した依存列 -/
 
 /-- 範囲の実引数で具体化した型（生の代入の後に台の原子で正規化した型）の、型引数を代入した型の数学の意味は、もとの型の
-意味である。 -/
-theorem MathMeaning.instRange_subst_iff {cons ι η} (hread : ConsFieldsReadable cons) {s : List Atom}
-    (rs : List RangeExpr) (a : Ty) (ha : (a.rawBind (SubstEnv.rangesOnly rs)).Support (· ∈ s)) (ts : List Ty)
-    (es : List Eff) (o : Option Observation) :
+意味である（有限支持を問わない）。 -/
+theorem MathMeaning.instRange_subst_iff {cons ι η} (hread : ConsFieldsReadable cons) (s : List Atom)
+    (rs : List RangeExpr) (a : Ty) (ts : List Ty) (es : List Eff) (o : Option Observation) :
     MathMeaning cons ι η (((a.rawBind (SubstEnv.rangesOnly rs)).normWith s).subst ts es) o ↔
       MathMeaning cons ι η (a.subst ts es) o := by
-  rw [Ty.normWith_eq_norm s _ ha, Ty.subst_norm_source, ← Ty.rawMapRanges_rangesOnly]
+  rw [MathMeaning.subst_normWith_iff hread, ← Ty.rawMapRanges_rangesOnly]
   exact MathMeaning.subst_rawMapRanges_iff hread _ a ts es o
 
 /-- 範囲の実引数で具体化した、引数の名前と型の列から作る依存列は、各型を範囲の実引数で具体化した型の列から作る依存列で
