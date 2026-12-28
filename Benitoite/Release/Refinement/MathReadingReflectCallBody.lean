@@ -428,6 +428,22 @@ theorem Program.reflectDefsWith_params_noTopApp {formation : CheckFormation.Inpu
   have h := List.all_eq_true.mp hsok.1.2 a ha
   exact Ty.noTopApp_of_reflectSlot a (by simpa [bne_iff_ne] using h)
 
+/-- 表の行のある関数の宣言の型パラメータは、全て値の kind である（表に入れる条件の署名の条件
+`FunDecl.reflectSignatureOk` から）。本体はこの型パラメータの文脈で検査する。 -/
+theorem Program.reflectDefsWith_tparams_value {formation : CheckFormation.Input}
+    {guideOf : FunName → Option Check.Guide} {prog : Program} {U : ReflectUniverse} {R : ReflectEnv}
+    {choice : FunName → Option DefaultMeasureChoice} {f : FunName} {r : LogicDef}
+    (hl : (prog.reflectDefsWith formation guideOf U R choice).lookup f = some r) {dd : Def}
+    (hd : prog.defs f = some dd) : ∀ x ∈ dd.tparams, x.kind = .value := by
+  obtain ⟨-, hrow⟩ := Program.reflectDefsWith_lookup_component hl
+  have hadm : prog.reflectAdmitted U R choice f = true := by
+    unfold Program.reflectDefRow? at hrow
+    split at hrow
+    · cases hrow
+    · rename_i h; simpa using h
+  obtain ⟨hsok, -, -⟩ := Program.reflectAdmitted_def_ok hadm hd
+  exact Surface.FunDecl.reflectSignatureOk_tparams_value hsok
+
 /-- 本体の中の呼出しの腕（宣言の対応から行の前提を出す形）: 呼ばれる側の行の仮引数の型・結果の型・引数の篩・型パラメータの
 数を、写しの環境の署名と型付けの宣言の対応（`ReflectDeclsAgree`）と表の行の作り方（`Program.reflectDefsWith_declAgree`）
 から出す。表の行の型は宣言の型の範囲の変数を消した型であり、その数学の意味はもとの型の意味と同じである
@@ -436,7 +452,8 @@ theorem Program.reflectDefsWith_params_noTopApp {formation : CheckFormation.Inpu
 型引数が型変数の適用を持たないとき、`reflectInstSig_resolvedTypeArgs_subst` から出す。仮引数の型の最上位（`hnaP`）は
 `Program.reflectDefsWith_params_noTopApp` から出す。書いた型引数の数が宣言の型パラメータの数と同じことと、書いた型引数が
 型変数の適用を持たないことは、呼出しの検査の成功から腕の中で出す（`Check.checkExprAt_callDirect_typeArgs`。後者は呼ぶ側の
-型文脈の型パラメータが全て値の kind であること `hC` を使う）。 -/
+型文脈の型パラメータが全て値の kind であることを使う）。呼ぶ側の型文脈は本体の関数の型パラメータ（`hCd`）で、それが全て
+値の kind であることは表の行から出す（`Program.reflectDefsWith_tparams_value`）。 -/
 theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Option ConDecl}
     {formation formation' : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {prog : Program}
     {U : ReflectUniverse} {Rd : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
@@ -483,7 +500,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     {sig : ReflectCallSig} (hsig : E.sigOf f = some sig)
     (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
     (hap : ι.apply = L.standardModel.apply)
-    (hts : ts = tsB) (hC : ∀ p ∈ C, p.kind = .value)
+    (hts : ts = tsB) (hCd : C = dd.tparams)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : fd.ret.WF nr nt₂ fd.params.length) :
     Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
@@ -496,7 +513,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
   exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
     hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf
     hd hap hpp hrr harg htp (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
-    hC (fun hτN _ _ => by
+    (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd) (fun hτN _ _ => by
       rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
     (by rw [hrr]; exact Ty.wf_eraseRanges _ hretw)
     (fun _ _ h => by rw [hrr] at h; exact (MathMeaning.subst_eraseRanges_iff hread _ _ _).mp h)
