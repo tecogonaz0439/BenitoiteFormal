@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.MathReadingReflectCall
+import Benitoite.Release.Refinement.MathReadingEraseRangesMeaning
 
 /-!
 # 依存列に引数を当てる呼出しの、仮引数の型の意味
@@ -350,8 +351,9 @@ theorem Tel.signatureTel_param_wf {nr nt : Nat} {ns : List String} {ps : List Ty
 namespace Surface
 
 /-- 依存列に引数を当てる `@reflect` の関数の呼出しの、呼ばれる側の前提: 宣言の依存列が引数の名前と型の列 `ps` から作る
-依存列で、表の行の仮引数の型が `ps`、引数の篩が `ps` の篩を全ての引数の範囲へ写した列なら、値の解釈の列は、署名を閉じた
-証人の列で呼ばれる側の前提（`LogicDefs.ArgsPre`）を満たす。 -/
+依存列で、表の行の仮引数の型が `ps` の範囲の変数を消した型（`Ty.eraseRanges`）、引数の篩が `ps` の篩を全ての引数の
+範囲へ写した列なら、値の解釈の列は、署名を閉じた証人の列で呼ばれる側の前提（`LogicDefs.ArgsPre`）を満たす。範囲の変数を
+消した型の意味は、もとの型の意味である（`MathArgs.eraseRanges_iff`）。 -/
 theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {q : Check.Input} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {path : List Nat} {vs : List Val}
     {as : List Ty} {hh : Check.Hints} {tys : List Ty} {nv' : Nat} {ns : List String} {ps : List Ty} {r : Ty} {e : Eff}
@@ -375,7 +377,8 @@ theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : Symb
     (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
     (hrw : (signatureTel ns ps r e).RowsIn (· < 0)) (hps : ∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True))
     {L : LogicDefs} (hwf : LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef}
-    (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply) (hdp : d.params = ps)
+    (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply)
+    (hdp : d.params = ps.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range ps.length).zip ps).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv ps.length x.1)))))
     (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
@@ -386,9 +389,14 @@ theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : Symb
   have hargs := Check.callTel_args_math hr hD hread hpar hhs hT has hasw hv hvs hη hΦ os hos hval hlen hnl hw hn
     hrw hps hW
   have hrefs := MathArgs.argumentRefinements_interpret hargs (Tel.signatureTel_param_wf hw hnl)
-  subst hdp
   rw [← hdr] at hrefs
-  exact LogicDefs.argsPre_closeSigs hcons hread hwf hd hap hl hWs ho hps hargs hrefs
+  have hps' : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True) := by
+    rw [hdp]
+    intro a ha
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    exact Ty.readPredsAt_eraseRanges_true (hps b hb)
+  exact LogicDefs.argsPre_closeSigs hcons hread hwf hd hap hl hWs ho hps'
+    (by rw [hdp]; exact (MathArgs.eraseRanges_iff hread _ _ _).mpr hargs) hrefs
 
 end Surface
 

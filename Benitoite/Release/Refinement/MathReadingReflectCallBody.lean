@@ -367,12 +367,14 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
         e q rows Δ C Γ Φ R .other E path ηΓ)
     {sig : ReflectCallSig} (hsig : E.sigOf f = some sig)
     (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
-    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params) (hdret : d.ret = fd.ret.eraseRanges)
+    (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
+    (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (htp : d.tparams = fd.tparams.length)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
-    (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
+    (hC : ∀ p ∈ C, p.kind = .value)
+    (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
       Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
@@ -388,7 +390,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
   have hLc : E.LocalsCallsAll ι η ((prog.reflectDefsWith formation guideOf U Rd choice).CallCovered dB ι η) path :=
     fun hpp x hx t ht => Term.CallsAll.mono₂ (fun _ _ _ h _ => h.2) t (hQL hpp x hx t ht) (hQL hpp x hx t ht)
   refine Expr.MathMeaningAtIn.callReflect_ofAgree hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn
-    hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf hd hap hdp hdret hdr hl hnaP hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
+    hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf hd hap hdp hdret hdr htp hnaP hC hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
     hretw (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_ hdecl
   subst hι hη0
   exact LogicDefs.resultHoldsAt_of_callCovered hdec hev hdB hlB hwB hoB hargsB hrefsB IH hd
@@ -425,11 +427,13 @@ theorem Program.reflectDefsWith_params_noTopApp {formation : CheckFormation.Inpu
 
 /-- 本体の中の呼出しの腕（宣言の対応から行の前提を出す形）: 呼ばれる側の行の仮引数の型・結果の型・引数の篩・型パラメータの
 数を、写しの環境の署名と型付けの宣言の対応（`ReflectDeclsAgree`）と表の行の作り方（`Program.reflectDefsWith_declAgree`）
-から出す。表の行の型は宣言の型の範囲の変数を消した型であり、範囲の変数を持たない型（`Ty.RangesScoped 0`）では宣言の型と
-同じである。写しの署名の型引数の sort（`hτW`）は、文脈の型引数が本体の型引数であり、書いた型引数が型変数の適用を
-持たないとき、`reflectInstSig_resolvedTypeArgs_subst` から出す。呼ばれる側の宣言の型が範囲の変数を持たないこと、書いた
-型引数の数が宣言の型パラメータの数と同じこと、書いた型引数が型変数の適用を持たないことは前提に残す。仮引数の型の最上位（`hnaP`）は
-`Program.reflectDefsWith_params_noTopApp` から出す。 -/
+から出す。表の行の型は宣言の型の範囲の変数を消した型であり、その数学の意味はもとの型の意味と同じである
+（`MathMeaning.subst_eraseRanges_iff`）。宣言の結果の型と表の行の結果の型の意味の対応（`hdecl`）と、行の結果の型の整形式
+（`Ty.wf_eraseRanges`）もここから出す。写しの署名の型引数の sort（`hτW`）は、文脈の型引数が本体の型引数であり、書いた
+型引数が型変数の適用を持たないとき、`reflectInstSig_resolvedTypeArgs_subst` から出す。仮引数の型の最上位（`hnaP`）は
+`Program.reflectDefsWith_params_noTopApp` から出す。書いた型引数の数が宣言の型パラメータの数と同じことと、書いた型引数が
+型変数の適用を持たないことは、呼出しの検査の成功から腕の中で出す（`Check.checkExprAt_callDirect_typeArgs`。後者は呼ぶ側の
+型文脈の型パラメータが全て値の kind であること `hC` を使う）。 -/
 theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Option ConDecl}
     {formation formation' : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {prog : Program}
     {U : ReflectUniverse} {Rd : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
@@ -475,9 +479,8 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
         e q rows Δ C Γ Φ R .other E path ηΓ)
     {sig : ReflectCallSig} (hsig : E.sigOf f = some sig)
     (hwf : LogicDefs.reflectWellFormedOk L = true) {d : LogicDef} (hd : L.lookup f = some d)
-    (hap : ι.apply = L.standardModel.apply) (hpsc : ∀ a ∈ fd.params, a.RangesScoped 0) (hrsc : fd.ret.RangesScoped 0)
-    (hlt : ts'.length = fd.tparams.length)
-    (hts : ts = tsB) (hτN : ∀ a ∈ ts', a.NoTapp)
+    (hap : ι.apply = L.standardModel.apply)
+    (hts : ts = tsB) (hC : ∀ p ∈ C, p.kind = .value)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : fd.ret.WF nr nt₂ fd.params.length) :
     Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
@@ -487,14 +490,12 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
   obtain ⟨fd', hfd', htp, hpp, hrr, harg⟩ := Program.reflectDefsWith_declAgree hagree.decls hE hsig hd
   rw [hfd] at hfd'
   cases hfd'
-  have hdp : d.params = fd.params := by
-    rw [hpp]; exact (List.map_congr_left fun a ha => Ty.eraseRanges_of_rangesScoped a (hpsc a ha)).trans
-      (List.map_id _)
-  have hdr0 : d.ret = fd.ret := hrr.trans (Ty.eraseRanges_of_rangesScoped _ hrsc)
   exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
     hr hD hcons hread hpar hagree hctx hfd hnr hne hT has hasw hnl hw hn hrw hps hη hΦ hL hQL hp hvc hlv ih hsig hwf
-    hd hap hdp hrr harg (by simp [htp, hlt]) (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
-    (fun _ _ => by
-      rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (hdr0 ▸ hretw) (fun _ _ h => hdr0 ▸ h)
+    hd hap hpp hrr harg htp (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
+    hC (fun hτN _ _ => by
+      rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
+    (by rw [hrr]; exact Ty.wf_eraseRanges _ hretw)
+    (fun _ _ h => by rw [hrr] at h; exact (MathMeaning.subst_eraseRanges_iff hread _ _ _).mp h)
 
 end Benitoite.Release.Refinement.Surface
