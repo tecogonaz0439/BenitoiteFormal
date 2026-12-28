@@ -16,6 +16,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 - `Block.MathMeaningAtIn.bindPat`: パターンの束縛（`B_BindPat`）。照合の条件が真の場合ごとに、束縛の型の列を足した
   文脈・束縛の値の解釈を前に置いた環境・束縛を積んだ局所の列で続きを読む。束縛の値が束縛の型の意味を満たすこと
   （`hbind`）は前提に置く。網羅は `Pattern.reflectMatch?_single_covered`（`lastPat` と同じ前提）から得る。
+  二つの腕は、写しの網羅の判定を、言明の網羅の前提（ブロックの網羅の判定の連言）から取り出す。
 - `Program.reflectCoveredWith_of_guideFor`（開いた経路の版 `_open`）: 宣言の検査の網羅の判定から、本体の案内での
   本体の網羅の判定を得る。
 - `Expr.reflectCoveredWith_peel`・`Block.reflectCoveredWith_peel`: 網羅の判定は、篩の導入と包摂の層を除いた案内でも通る。
@@ -83,14 +84,13 @@ set_option maxHeartbeats 2000000 in
 /-- パターンで終わるブロック（`B_LastPat`）: 照合する式の言明から、ブロックの言明を得る（検査の型は unit）。場合の列は、
 照合する式の場合ごとに、その guard と照合の条件の連言を guard とする unit の値の場合である。網羅は、検査の網羅の判定と
 パターンの型付けから得る（`ShapeCov.reflectMatch_covered_of_typing`）。照合する式の型の意味は型引数を代入した型で読むので、
-注釈の型の意味へは `MathMeaning.openTypeArgs` で移る。写しの網羅の判定（`Pattern.reflectBindingCovered`）を前提に置く。 -/
+注釈の型の意味へは `MathMeaning.openTypeArgs` で移る。写しの網羅の判定（`Pattern.reflectBindingCovered`）は、言明の網羅の前提から取り出す。 -/
 theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
-    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
-    (hcov : pat.reflectBindingCovered q t = true) {ηΓ : ObservationEnvModel}
+    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
     Block.MathMeaningAtIn Obs cons ι ts η Q B (.lastPat x pat t e) q rows Δ C Γ Φ R p E path ηΓ := by
@@ -112,6 +112,9 @@ theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : C
     subst hr'
     match gs, hl with
     | [ge], _ =>
+      have hcov : pat.reflectBindingCovered q t = true := by
+        simp only [Block.reflectCoveredWith, Bool.and_eq_true] at hcvr
+        exact hcvr.1
       have hc0 := hc
       rw [Check.checkBlockAt.eq_def] at hc0
       simp only [Bool.and_eq_true] at hc0
@@ -204,15 +207,14 @@ set_option maxHeartbeats 4000000 in
 /-- パターンの束縛（`B_BindPat`）: 束縛する式の言明と、照合の条件が真の場合ごとの続きの言明から、ブロックの言明を得る。
 続きは、パターンの束縛の型の列 `δ` を足した文脈・束縛の値の項の解釈を前に置いた環境・束縛を積んだ局所の列・場合の guard
 と照合の条件を足した経路で読む。束縛の値が束縛の型の意味を満たすこと（`hbind`）を前提に置く。網羅は
-`Pattern.reflectMatch?_single_covered` から得る。 -/
+`Pattern.reflectMatch?_single_covered` から得る。写しの網羅の判定は、言明の網羅の前提から取り出す。 -/
 theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {rest : Block}
     {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty}
     {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
-    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
-    (hcov : pat.reflectBindingCovered q t = true) {ηΓ : ObservationEnvModel}
+    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True)) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
@@ -249,6 +251,9 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
     subst hr'
     match gs, hl with
     | [ge, gr], _ =>
+      have hcov : pat.reflectBindingCovered q t = true := by
+        simp only [Block.reflectCoveredWith, Bool.and_eq_true] at hcvr
+        exact hcvr.1.1
       have hc0 := hc
       rw [Check.checkBlockAt.eq_def] at hc0
       simp only [Bool.and_eq_true] at hc0
