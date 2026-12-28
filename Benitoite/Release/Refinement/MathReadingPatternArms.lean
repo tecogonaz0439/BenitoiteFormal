@@ -16,6 +16,11 @@ import Benitoite.Release.Refinement.Surface.ReflectCoverage
 - `Block.MathMeaningAtIn.bindPat`: パターンの束縛（`B_BindPat`）。照合の条件が真の場合ごとに、束縛の型の列を足した
   文脈・束縛の値の解釈を前に置いた環境・束縛を積んだ局所の列で続きを読む。束縛の値が束縛の型の意味を満たすこと
   （`hbind`）は前提に置く。網羅は `Pattern.reflectMatch?_single_covered`（`lastPat` と同じ前提）から得る。
+- `Program.reflectCoveredWith_of_guideFor`（開いた経路の版 `_open`）: 宣言の検査の網羅の判定から、本体の案内での
+  本体の網羅の判定を得る。
+- `Expr.reflectCoveredWith_peel`・`Block.reflectCoveredWith_peel`: 網羅の判定は、篩の導入と包摂の層を除いた案内でも通る。
+- `Arms.reflectPlain_exhaustive`: `match` の写しの網羅の判定と型付けの網羅の判定から、整数のパターンも guard も持たない
+  選択肢のパターンだけでの網羅を得る（`Arms.reflectMatch_covered_of_typing` の前提）。
 - `ReflectTermEnv.MathLocals.pushAll`: 局所の列の対応は、束縛の列を積んだ局所の列・束縛の型の列を足した文脈・束縛の値の
   解釈を前に置いた環境へ移る（sort の位置の列が等しいとき。`Pattern.reflectBindSlots_here`）。
 -/
@@ -317,5 +322,185 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
         obtain ⟨c0, hc0, rfl, hh, hc0g⟩ := guarded_interpret (reflectLive_mem hc'r) hg'
         exact (hstep c hcm m bs o' hmm ho' (fun _ hm' => List.mem_flatMap.mpr ⟨_, hr, hm'⟩) hh).2.2 c0 hc0 hc0g
 
+
+
+/-! ## 写しの網羅の判定の出所
+
+宣言の検査の網羅の判定（`Program.reflectCoverageOk`）が通れば、本体の写しが読む案内（`Program.reflectGuideFor?`）で、
+本体の網羅の判定（`Block.reflectCoveredWith`）が通る。本体の帰納法は、この判定を各位置へ分けて運ぶ。 -/
+
+section Coverage
+open Check
+
+/-- 依存列の束縛の下の網羅の判定が通り、同じ束縛で案内が作れれば、その案内で本体の網羅の判定が通る。 -/
+theorem reflectCoveredTel_guide
+    (guide : Check.Input → List Bool → TypeCtx → Ctx → List Pred → List Nat → Block → Ty → Eff → Option Guide)
+    (q : Check.Input) (rows : List Bool) (C : TypeCtx) (path : List Nat) (body : Block) {g : Guide} :
+    (t : Tel) → (Γ : Ctx) → (Φ : List Pred) → reflectCoveredTel guide q rows C Γ Φ path t body = true →
+      reflectGuideTel guide q rows C Γ Φ path t body = some g → body.reflectCoveredWith q g = true
+  | .done a e, Γ, Φ, hc, hg => by
+    simp only [reflectCoveredTel, CheckDeclarations.checkBodyTel, reflectCoverageChecker] at hc
+    simp only [reflectGuideTel] at hg
+    rw [hg] at hc
+    exact hc
+  | .param _ a rest, Γ, Φ, hc, hg =>
+    reflectCoveredTel_guide guide q rows C path body rest (Γ.extend a) (Φ.map Pred.lift)
+      (by simpa only [reflectCoveredTel, CheckDeclarations.checkBodyTel] using hc)
+      (by simpa only [reflectGuideTel] using hg)
+
+/-- 閉じた経路の定義: 定義の網羅の判定が通り、`Def.reflectGuide?` が案内を作れば、その案内で本体の網羅の判定が、
+定義の入力（`CheckDeclarations.definitionInput`）で通る。 -/
+theorem Def.reflectCoveredWith_of_guide {q : Check.Input} {path : List Nat} {d : Def} {g : Guide}
+    (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false)
+    (hc : d.reflectCoverageOk q path = true) (hg : d.reflectGuide? q path = some g) :
+    d.body.reflectCoveredWith (CheckDeclarations.definitionInput q d) g = true := by
+  unfold Def.reflectCoverageOk at hc
+  unfold Def.reflectGuide? at hg
+  simp only [hk, hb, and_self, ↓reduceIte] at hc hg
+  exact reflectCoveredTel_guide _ _ _ _ _ _ _ _ _ hc hg
+
+/-- 開いた経路の定義の版（入力は `CheckOpenDeclarations.definitionInput`）。 -/
+theorem Def.reflectCoveredWith_of_guide_open {q : Check.Input} {path : List Nat} {d : Def} {g : Guide}
+    (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false))
+    (hc : d.reflectCoverageOk q path = true) (hg : d.reflectGuide? q path = some g) :
+    d.body.reflectCoveredWith (CheckOpenDeclarations.definitionInput q d) g = true := by
+  unfold Def.reflectCoverageOk at hc
+  unfold Def.reflectGuide? at hg
+  simp only [hopen, ↓reduceIte] at hc hg
+  exact reflectCoveredTel_guide _ _ _ _ _ _ _ _ _ hc hg
+
+/-- 一覧の網羅の判定が通れば、一覧の最初の出現の位置の、`reflect` を持つ定義の網羅の判定が通る（位置は一覧の添字）。 -/
+theorem reflectCoverageNamed_at {q : Check.Input} {p : Program} :
+    (names : List FunName) → (index : Nat) → reflectCoverageNamed q p names index = true →
+    ∀ n i d, names.idxOf? n = some i → p.defs n = some d → d.reflect.isSome = true →
+      d.reflectCoverageOk {q with D := q.D.withView (p.functionViews n), proofSteps := q.functionSteps n}
+        ([0] ++ [index + i]) = true
+  | [], _, _, n, i, d, hi, _, _ => by simp at hi
+  | m :: ms, index, h, n, i, d, hi, hd, hr => by
+    rw [List.idxOf?_cons] at hi
+    simp only [reflectCoverageNamed, Bool.and_eq_true] at h
+    by_cases hm : (m == n) = true
+    · simp only [hm, ↓reduceIte] at hi
+      cases hi
+      have hmn : m = n := by simpa using hm
+      subst hmn
+      have h1 := h.1
+      simp only [hd, hr, Bool.not_true, Bool.false_or] at h1
+      simpa using h1
+    · simp only [hm, Bool.false_eq_true, ↓reduceIte] at hi
+      obtain ⟨i', hi', rfl⟩ := Option.map_eq_some_iff.mp hi
+      have ih := reflectCoverageNamed_at ms (index + 1) h.2 n i' d hi' hd hr
+      rwa [show index + 1 + i' = index + (i' + 1) by omega] at ih
+
+/-- 実入口の網羅の判定から、本体の案内の網羅へ: プログラムの網羅の判定が通り（`reflect` を持つ定義の名前があり）、
+`reflectGuideFor?` が関数 `f` の案内を作れば、準備の後の `reflect` を持つ定義 `d` の本体は、その案内で、関数の入力
+（`Program.reflectFunInput`）から作る定義の入力で網羅の判定に通る（閉じた経路の定義の版）。 -/
+theorem Program.reflectCoveredWith_of_guideFor {q : Check.Input} {p : Program} {f : FunName} {g : Guide} {d : Def}
+    (hc : p.reflectCoverageOk q = true) (hne : p.reflectNames.isEmpty = false)
+    (hg : p.reflectGuideFor? q f = some g) (hd : (CheckPreparation.prepare q p).program.defs f = some d)
+    (hr : d.reflect.isSome = true) (hk : d.rangeParams = []) (hb : RangeClauseSource.block d.body = false) :
+    d.body.reflectCoveredWith (CheckDeclarations.definitionInput (p.reflectFunInput q f) d) g = true := by
+  obtain ⟨i, d', hi, hd', hg'⟩ := Program.reflectGuideFor?_eq hg
+  rw [hd] at hd'
+  cases hd'
+  unfold Program.reflectCoverageOk at hc
+  simp only [hne, Bool.false_eq_true, ↓reduceIte] at hc
+  have h := reflectCoverageNamed_at _ 0 hc f i d hi hd hr
+  rw [Nat.zero_add] at h
+  exact Def.reflectCoveredWith_of_guide hk hb h hg'
+
+/-- 開いた経路の定義の版。 -/
+theorem Program.reflectCoveredWith_of_guideFor_open {q : Check.Input} {p : Program} {f : FunName} {g : Guide}
+    {d : Def} (hc : p.reflectCoverageOk q = true) (hne : p.reflectNames.isEmpty = false)
+    (hg : p.reflectGuideFor? q f = some g) (hd : (CheckPreparation.prepare q p).program.defs f = some d)
+    (hr : d.reflect.isSome = true) (hopen : ¬(d.rangeParams = [] ∧ RangeClauseSource.block d.body = false)) :
+    d.body.reflectCoveredWith (CheckOpenDeclarations.definitionInput (p.reflectFunInput q f) d) g = true := by
+  obtain ⟨i, d', hi, hd', hg'⟩ := Program.reflectGuideFor?_eq hg
+  rw [hd] at hd'
+  cases hd'
+  unfold Program.reflectCoverageOk at hc
+  simp only [hne, Bool.false_eq_true, ↓reduceIte] at hc
+  have h := reflectCoverageNamed_at _ 0 hc f i d hi hd hr
+  rw [Nat.zero_add] at h
+  exact Def.reflectCoveredWith_of_guide_open hopen h hg'
+
+/-- 整数のパターンを持たない腕の列では、整数のパターンも guard も持たない選択肢のパターンは、guard の無い腕の選択肢の
+パターンである。 -/
+theorem Arms.reflectPlainPatterns_toCore_of_noInteger :
+    (arms : Arms) → arms.reflectIntegerScrutinee = false →
+      arms.reflectPlainPatterns.map Pattern.toCore = arms.unguardedPatterns
+  | .nil, _ => rfl
+  | .cons alts none _ rest, h => by
+    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff, List.any_eq_false] at h
+    have hf : (alts.map (·.pat)).filter (fun q => !q.reflectHasInteger) = alts.map (·.pat) := by
+      rw [List.filter_eq_self]
+      intro x hx
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+      simpa using h.1 a ha
+    simp only [Arms.reflectPlainPatterns, Arms.unguardedPatterns, List.map_append, hf,
+      Arms.reflectPlainPatterns_toCore_of_noInteger rest h.2, Alternative.toCoreList, List.map_map]
+    rfl
+  | .cons alts (some _) _ rest, h => by
+    simp only [Arms.reflectIntegerScrutinee, Bool.or_eq_false_iff] at h
+    simp only [Arms.reflectPlainPatterns, Arms.unguardedPatterns]
+    exact Arms.reflectPlainPatterns_toCore_of_noInteger rest h.2
+
+/-- `match` の網羅: 写しの網羅の判定（`Arms.reflectMatchCovered`）と型付けの網羅の判定（guard の無い腕の選択肢の
+パターン）が通れば、整数のパターンも guard も持たない選択肢のパターンだけで網羅である。 -/
+theorem Arms.reflectPlain_exhaustive {q : Check.Input} {t : Ty} {arms : Arms}
+    (hcov : arms.reflectMatchCovered q t = true)
+    (hex : Check.exhaustive q q.D.view t arms.unguardedPatterns = true) :
+    Check.exhaustive q q.D.view t (arms.reflectPlainPatterns.map Pattern.toCore) = true := by
+  cases hi : arms.reflectIntegerScrutinee with
+  | true => simpa [Arms.reflectMatchCovered, hi] using hcov
+  | false => rw [Arms.reflectPlainPatterns_toCore_of_noInteger arms hi]; exact hex
+
+/-- 式の網羅の判定は、篩の導入と包摂の層（`E_Refine`・`E_Sub`）を除いた案内でも通る。 -/
+theorem Expr.reflectCoveredWith_peel {q : Check.Input} {e : Expr} :
+    (g : Guide) → e.reflectCoveredWith q g = true → e.reflectCoveredWith q g.reflectPeel = true
+  | .node .E_Refine _ [g'], h => by
+    rw [Expr.reflectCoveredWith] at h
+    simp only [Check.Guide.reflectPeel]
+    exact Expr.reflectCoveredWith_peel g' h
+  | .node .E_Sub _ [g'], h => by
+    rw [Expr.reflectCoveredWith] at h
+    simp only [Check.Guide.reflectPeel]
+    exact Expr.reflectCoveredWith_peel g' h
+  | .node .B_Sub _ [_], h => by
+    simp [Expr.reflectCoveredWith] at h
+  | .unknown, h | .failure _, h => by simp [Expr.reflectCoveredWith] at h
+  | .node r hs gs, h => by
+    rw [Check.Guide.reflectPeel.eq_def]
+    split
+    all_goals first
+      | (rename_i heq; cases heq; first
+          | (rw [Expr.reflectCoveredWith] at h; exact Expr.reflectCoveredWith_peel _ h)
+          | (simp [Expr.reflectCoveredWith] at h))
+      | exact h
+
+/-- 包摂の層（`B_Sub`）のブロックの網羅の判定は、子の案内の判定である。 -/
+theorem Block.reflectCoveredWith_sub {q : Check.Input} (b : Block) (hs : Hints) (g' : Guide) :
+    b.reflectCoveredWith q (.node .B_Sub hs [g']) = b.reflectCoveredWith q g' := by
+  cases b <;> simp [Block.reflectCoveredWith]
+
+/-- ブロックの網羅の判定は、包摂の層（`B_Sub`）を除いた案内でも通る（ブロックの判定は `E_Refine`・`E_Sub` を通さない）。 -/
+theorem Block.reflectCoveredWith_peel {q : Check.Input} {b : Block} :
+    (g : Guide) → b.reflectCoveredWith q g = true → b.reflectCoveredWith q g.reflectPeel = true
+  | .node .B_Sub _ [g'], h => by
+    simp only [Check.Guide.reflectPeel]
+    exact Block.reflectCoveredWith_peel g' (by rw [Block.reflectCoveredWith_sub] at h; exact h)
+  | .node .E_Refine _ [_], h | .node .E_Sub _ [_], h => by
+    cases b <;> simp [Block.reflectCoveredWith] at h
+  | .unknown, h | .failure _, h => by cases b <;> simp [Block.reflectCoveredWith] at h
+  | .node r hs gs, h => by
+    rw [Check.Guide.reflectPeel.eq_def]
+    split
+    all_goals first
+      | (rename_i heq; cases heq; first
+          | exact Block.reflectCoveredWith_peel _ (by rw [Block.reflectCoveredWith_sub] at h; exact h)
+          | (cases b <;> simp [Block.reflectCoveredWith] at h))
+      | exact h
+
+end Coverage
 
 end Benitoite.Release.Refinement.Surface
