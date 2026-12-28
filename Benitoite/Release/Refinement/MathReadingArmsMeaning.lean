@@ -23,6 +23,10 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
   構成子の観測で、書いた欄の観測の列が案内の型の列の意味を満たせば、書いた位置を書いた欄の観測に、書かない位置を元の値の
   欄にした構成子の値（`recordUpdateFields`）は検査の型の意味を満たす。更新のパターンの束縛型の意味は
   `Check.recordUpdate_keptMeanings_shift`、値の列の変数の観測は `recordUpdateIndices_bindArgs` で得る。
+- `ReflectTermEnv.recordUpdate?_meaning`: record の更新の写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の
+  値の欄の読み（固定の sort の欄は欄の参照、観測を持たない欄は欄の射影）にした構成子の値の項で、その欄の解釈は
+  `recordUpdateFields` である。写しが構成子一つと読む data の構成子の表の前提は `ReflectTermEnv.RecordUpdateAgree`。
+- `Expr.MathMeaningAtIn.recordUpdate`: 元の値と書いた欄の式の言明から、record の更新の式の言明を得る。
 
 - `fieldFacts_true_opt`: 腕の検査の観測（`CheckPatterns.scrutObservation`）で作る欄の事実は、腕の束縛を置いた環境で真で
   ある（観測と照合する値の項が無い場合を含む）。
@@ -2140,5 +2144,247 @@ theorem projectPath_dataValue_of_meaning {cons : ConName → Option ConDecl} {ι
     projectPath [⟨d, c, k, so⟩] (some (.dataValue c fs)) = ok := by
   obtain ⟨ob, rfl, hob⟩ := hmk.observed hs
   simp [projectPath, Observation.projectField, hok, hob]
+
+/-! ## record の更新の写しの意味 -/
+
+/-- record の更新の写しが読む構成子の表の前提: 写しが構成子一つと読む data（`E.ctorsOf d = [c]`）では、宣言の構成子は
+`c` だけで、写しの欄の型の列は宣言の欄の型の列で、欄の型は型変数の適用を頭に持たない。 -/
+def ReflectTermEnv.RecordUpdateAgree (cons : ConName → Option ConDecl) (E : ReflectTermEnv) : Prop :=
+  ∀ c d m fields, E.conOf c = some (d, m, fields) → E.ctorsOf d = [c] →
+    ∃ cd, cons c = some cd ∧ cd.data = d ∧ cd.args = fields ∧ (∀ f ∈ fields, f.NoTopApp) ∧
+      ∀ c' cd', cons c' = some cd' → cd'.data = d → c' = c
+
+theorem ReflectTermEnv.RecordUpdateAgree.push {cons : ConName → Option ConDecl} {E : ReflectTermEnv}
+    (h : E.RecordUpdateAgree cons) (t : Option Term) (a : Ty) : (E.push t a).RecordUpdateAgree cons :=
+  h
+
+theorem mapM_length_of_some {α β : Type} {f : α → Option β} :
+    (l : List α) → {ys : List β} → l.mapM f = some ys → ys.length = l.length
+  | [], ys, h => by simp at h; subst h; rfl
+  | x :: l, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, _, bs, hbs, rfl⟩ := h
+    simp [mapM_length_of_some l hbs]
+
+/-- 位置の列の中の位置: 位置 `k` の最初の番号が `j` なら、その位置の欄は値の列の `j` 番目である。位置が無ければ欄は無い。 -/
+theorem fieldAt_of_idxOf? {α : Type} {k : Nat} :
+    (ps : List Nat) → (vs : List α) → ps.length = vs.length →
+      fieldAt k ps vs = (ps.idxOf? k).bind fun j => vs[j]?
+  | [], [], _ => by simp [fieldAt]
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | p :: ps, v :: vs, h => by
+    have ih := fieldAt_of_idxOf? (k := k) ps vs (by simpa using h)
+    simp only [fieldAt, List.idxOf?_cons]
+    by_cases hk : k = p
+    · subst hk; simp
+    · have hb : (p == k) = false := by simp; omega
+      simp only [hk, ↓reduceIte, hb, Bool.false_eq_true, ih]
+      cases ps.idxOf? k <;> simp
+
+/-- record の更新の写しの値の意味: 元の値の項の解釈が、写しの構成子の宣言 `cd` の data の型（型引数 `us` を `ts` で代入）の
+意味を満たせば、元の値は構成子 `c` の観測 `fs` で、写しの値は、書いた位置を書いた欄の値の解釈に、書かない位置を `fs` の
+欄にした観測の列（`recordUpdateFields`）を欄に持つ構成子の値の項である。写しの値の型は真偽値でない。 -/
+theorem ReflectTermEnv.recordUpdate?_meaning {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η ηΓ : ObservationEnvModel} {ts : List Ty} {E : ReflectTermEnv} {c : ConName} {us : List Ty} {n : Nat}
+    {positions : List Nat} {b : ReflectValue} {xs : List ReflectValue} {v : ReflectValue} {cd : ConDecl}
+    (hag : E.RecordUpdateAgree cons) (hcd : cons c = some cd)
+    (h : E.recordUpdate? c us n positions b xs = some v)
+    (hb : MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) (b.1.bind (Term.interpret ι η))) :
+    v.2 ≠ ErasedTy.sort .boolean ∧ ∃ fs, b.1.bind (Term.interpret ι η) = some (.dataValue c fs) ∧
+      ∃ slots, v.1 = some (.dataValue c slots) ∧
+        interpretSlots ι η slots = recordUpdateFields n positions (xs.map fun x => x.1.bind (Term.interpret ι η)) fs := by
+  unfold ReflectTermEnv.recordUpdate? at h
+  split at h
+  · cases h
+  rename_i hguard
+  have hg : (positions.length == xs.length && positions.eraseDups.length == positions.length &&
+      positions.all fun x => decide (x < n)) = true := by
+    cases hX : (positions.length == xs.length && positions.eraseDups.length == positions.length &&
+      positions.all fun x => decide (x < n))
+    · simp [hX] at hguard
+    · rfl
+  simp only [Bool.and_eq_true, beq_iff_eq] at hg
+  obtain ⟨⟨hpl, _⟩, hlt⟩ := hg
+  obtain ⟨bt, bty⟩ := b
+  cases bt with
+  | none => simp at h
+  | some base =>
+  simp only at h
+  cases hc : E.conOf c with
+  | none => simp [hc] at h
+  | some dnf =>
+  obtain ⟨d, m, fields⟩ := dnf
+  simp only [hc, Option.bind_some] at h
+  split at h
+  · cases h
+  rename_i hcond
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hcond
+  obtain ⟨⟨hfl, _⟩, hctors⟩ := hcond
+  obtain ⟨ys, hys, hcon⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨cd', hcd', hdd, hargs, hna, hsc⟩ := hag c d m fields hc hctors
+  rw [hcd] at hcd'
+  cases hcd'
+  -- 元の値は構成子 `c` の観測
+  rw [Ty.subst_data_map] at hb
+  obtain ⟨c', cd', fs, hfs, hc', hd', hms⟩ := MathMeaning.data_cases hb
+  obtain rfl := hsc c' cd' hc' (by rw [hd', hdd])
+  rw [hcd] at hc'
+  cases hc'
+  refine ⟨ReflectTermEnv.con?_snd_ne_boolean hcon, fs, hfs, ys.map Prod.fst, ReflectTermEnv.con?_fst hcon, ?_⟩
+  simp only [Option.bind_some] at hfs
+  have hyl : ys.length = n := by
+    rw [mapM_length_of_some _ hys]; simp [hfl]
+  have hfsl : fs.length = n := by
+    rw [← hfl, ← hargs]; exact hms.length_eq.trans (by simp)
+  apply List.ext_getElem?
+  intro k
+  rw [interpretSlots_eq_map_bind, List.getElem?_map, List.getElem?_map]
+  unfold recordUpdateFields
+  rw [List.getElem?_map]
+  by_cases hk : k < n
+  · rw [List.getElem?_range hk, Option.map_some]
+    have hz : ((List.range n).zip fields)[k]? = some (k, fields[k]'(by omega)) := by
+      rw [List.getElem?_eq_getElem (by simp [hfl]; omega)]
+      simp
+    obtain ⟨y, hy, hfy⟩ := mapM_getElem?_some _ hys k _ hz
+    rw [hy, Option.map_some, Option.map_some]
+    simp only at hfy
+    rw [fieldAt_of_idxOf? positions _ (by simp [hpl])]
+    cases hj : positions.idxOf? k with
+    | some j =>
+      rw [hj] at hfy
+      simp only at hfy
+      simp only [Option.bind_some, List.getElem?_map, hfy, Option.map_some]
+    | none =>
+      rw [hj] at hfy
+      simp only at hfy
+      obtain ⟨a, ha, hv⟩ := Option.bind_eq_some_iff.mp hfy
+      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hv
+      simp only [Option.bind_none]
+      have hfa : (cd.args)[k]? = some (fields[k]'(by omega)) := by rw [hargs]; simp
+      have hk' : (cd.args.map (Ty.subst ((us.map (·.subst ts [])).map Ty.norm) []))[k]? =
+          some ((fields[k]'(by omega)).subst ((us.map (·.subst ts [])).map Ty.norm) []) := by
+        simp [hfa]
+      obtain ⟨ok, hok, hmk⟩ := MathMeanings.getElem? hms hk'
+      rw [hok, Option.join_some]
+      have hsl := Benitoite.Release.Refinement.Surface.ErasedTy.reflectSlot_of_inst ha
+      unfold reflectFieldValue? at hw
+      revert hw
+      cases hrs : a.reflectSlot with
+      | fixed so =>
+        intro hw; cases hw
+        simp only [Option.bind_some, Term.interpret, interpretPath_eq_projectPath]
+        rw [hfs]
+        have hfix : (fields[k]'(by omega)).reflectSlot.instTypes us = .fixed so := by rw [← hsl, hrs]
+        have hs := accessor_field_sort0 (ts := ts) (hna _ (List.getElem_mem _)) hfix
+        rw [← Ty.subst_norm_images _ (us.map (·.subst ts [])), Ty.normTys_eq_map] at hs
+        rw [projectPath_dataValue_of_meaning hok hmk hs]
+      | unobserved =>
+        intro hw; cases hw
+        simp only [Option.bind_some]
+        rw [fieldProjTerm_interpret_eval, hfs]
+        simp [LogicBuiltin.evalFieldProj, hok]
+      | tvar _ => intro hw; cases hw
+  · have h1 : (List.range n)[k]? = none := List.getElem?_eq_none (by simp; omega)
+    have h2 : ys[k]? = none := List.getElem?_eq_none (by omega)
+    simp [h1, h2]
+
+set_option maxHeartbeats 4000000 in
+/-- record の更新（`r with { x = e }` の形。`E_RecordUpdate`・`E_RecordUpdateRefined`）: 元の値と書いた欄の式の言明から、
+record の更新の式の言明を得る。写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の値の欄の読みにした構成子の
+値の項であり（`ReflectTermEnv.recordUpdate?_meaning`）、その解釈は検査の型の意味を満たす
+（`Check.checkExprAt_recordUpdate_math`・`Check.checkExprAt_recordUpdateRefined_math`）。 -/
+theorem Expr.MathMeaningAtIn.recordUpdate {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
+    {E : ReflectTermEnv} {path : List Pred} {c : ConName} {us : List Ty} {n : Nat} {positions : List Nat}
+    {base : Expr} {args : Exprs} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
+    {Φ : List Pred} {R : Option Ty} {p : Position}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
+    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
+    (hrows : ∀ cd, q.D.cons c = some cd → ∀ f ∈ cd.args, f.RowsIn (· < 0))
+    (hag : E.RecordUpdateAgree cons)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
+    (hes : Check.ExprSupport q (.recordUpdate c us n positions base args))
+    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
+    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (ihb : Expr.MathMeaningAtIn Obs cons ι ts η Q B base q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.recordUpdate c us n positions base args) q rows Δ C Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_recordUpdate B _ _ _ _ _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨ob, hob, ho⟩ := Option.bind_eq_some_iff.mp ho
+  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
+  simp only [reflectOuts] at hout
+  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
+  · rw [hgp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hgp] at hn
+    subst hn
+    obtain ⟨gb, ga, rfl⟩ : ∃ gb ga, gs = [gb, ga] := by
+      match gs, hl with
+      | [gb, ga], _ => exact ⟨gb, ga, rfl⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+    have hcov : Expr.reflectCoveredWith q base gb = true ∧ Exprs.reflectCoveredWith q args ga = true := by
+      rcases hr' with rfl | rfl <;>
+        simpa only [Expr.reflectCoveredWith, Bool.and_eq_true] using hcvr
+    have hhs : hh.Support q.formation.atoms := by
+      simp only [Check.Guide.Support] at hg
+      exact hg.1
+    have hgb : gb.Support q.formation.atoms := by
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      exact hg.2.1
+    have hga : ga.Support q.formation.atoms := by
+      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
+      exact hg.2.2.1
+    obtain ⟨cd, hcd, hcb, hty, hmean⟩ : ∃ cd, q.D.cons c = some cd ∧
+        Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path' 0) base (Ty.data cd.data us) ε gb = true ∧
+        Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path' 1) args (hh.tys 0) ε ga = true ∧
+        ∀ (fs os : List (Option Observation)) (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
+          MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs)) →
+          MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os →
+          interpretSlots ι' η' xs = recordUpdateFields n positions os fs →
+          MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
+      rcases hr' with rfl | rfl
+      · exact Check.checkExprAt_recordUpdate_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+      · exact Check.checkExprAt_recordUpdateRefined_math hr hD hcons hsound hrows hctx hhs hus ha hc hη hΦ
+    have hcd' : cons c = some cd := by rw [hcons]; exact hcd
+    have hdts : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by
+      simp only [Ty.Support]
+      exact hus
+    simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hob hos
+    have hmb := ihb (Check.child path' 0) gb (Ty.data cd.data us) ε ob hdts hgb hcb hob
+      (hObs.of_sub fun _ hm => List.mem_append_left _ hm) hcov.1
+    have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 1) (hh.tys 0) ε ga os
+      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
+      (fun o' ho' => hObs.of_sub fun _ hm => List.mem_append_right _ (List.mem_flatMap.mpr ⟨o', ho', hm⟩))
+      hcov.2
+    refine reflectCombine_meaning
+      (Ms := MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) ::
+        (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
+      (.cons hmb (ListForall₂.casesMeaning_map hall)) ?_ ?_ hcs
+    · intro xs w hx hb
+      rcases xs with _ | ⟨b, xs⟩
+      · cases hb
+      · exact ReflectTermEnv.recordUpdate?_callsAll (hx b (by simp)) (fun x hx' => hx x (by simp [hx'])) hb
+    · intro xs w hx hb
+      rcases xs with _ | ⟨b, xs⟩
+      · cases hb
+      cases hx with
+      | cons hb0 hxs =>
+      obtain ⟨hnb, fs, hfs, slots, hw, hsl⟩ := ReflectTermEnv.recordUpdate?_meaning hag hcd' hb (by exact hb0)
+      have hms := MathMeanings.of_forall₂ hxs
+      rw [hfs] at hb0
+      refine ⟨?_, fun hbool => absurd (by simpa using hbool) hnb⟩
+      rw [hw, Option.bind_some]
+      exact hmean fs _ ι η slots hb0 hms hsl
 
 end Benitoite.Release.Refinement.Surface
