@@ -79,7 +79,7 @@ theorem LogicDefs.declTVarsBelow_of_wellFormed {L : LogicDefs} (h : LogicDefs.re
     ∀ f r, (f, r) ∈ L → r.declTVarsBelow? = true := by
   intro f r hm
   simp only [LogicDefs.reflectWellFormedOk, Bool.and_eq_true, List.all_eq_true] at h
-  exact (h.2 (f, r) hm).2
+  exact (h.2 (f, r) hm).1.2
 
 /-- 表で引いた行は、構文の整形式から、引数の篩の署名の番号の条件を満たす。 -/
 theorem LogicDefs.argumentRefinements_tvarsBelow_of_lookup {L : LogicDefs}
@@ -161,9 +161,10 @@ def lowSig : SymbolSig := { arguments := [], result := .fixed .integer, resultDa
 /-- 引数の篩 `h[T]() = 1`。 -/
 def lowPred : Pred := .eq (.app (.defined "h") lowSig []) (.integer 1)
 
-/-! 番号が型パラメータの数より小さい署名の行は、番号の検査と整形式に通る。 -/
+/-! 番号が型パラメータの数より小さい署名の行は、番号の検査に通る。この行は引数の篩で署名に型変数を持つ記号を
+適用するので、表の整形式は署名の条件（`LogicDef.declSigsClosed?`）で断る。 -/
 example : (rowWith lowPred).declTVarsBelow? = true := by decide
-#guard Surface.LogicDefs.reflectWellFormedOk [("h", rowWith lowPred)]
+#guard !(rowWith lowPred).declSigsClosed? && !Surface.LogicDefs.reflectWellFormedOk [("h", rowWith lowPred)]
 
 /-- 引数の位置と結果の data の型引数の番号も調べる。 -/
 example : SymbolSig.tvarsBelow? 1 { arguments := [.tvar 1], result := .fixed .integer, resultData := none } = false := by

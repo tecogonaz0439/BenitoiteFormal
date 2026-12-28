@@ -490,7 +490,7 @@ theorem LogicDefs.clausesCallsAll_component_of_wellFormed {L : LogicDefs}
   obtain ⟨before, after, eq, _⟩ := List.lookup_eq_some_iff.mp hd
   have hm : (f, d) ∈ L := by rw [eq]; exact List.mem_append_right _ List.mem_cons_self
   simp only [Surface.LogicDefs.reflectWellFormedOk, Bool.and_eq_true, List.all_eq_true] at h
-  have hcl := (h.2 (f, d) hm).1.1.1.2
+  have hcl := (h.2 (f, d) hm).1.1.1.1.2
   refine LogicDefs.clausesCallsAll_of_reflectCalls _ ?_
   intro c hc g hg
   have hgc := hcl c hc g hg

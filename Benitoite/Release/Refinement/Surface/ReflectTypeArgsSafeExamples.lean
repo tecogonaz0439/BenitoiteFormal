@@ -113,9 +113,13 @@ private def tableWith (r : LogicDef) : LogicDefs :=
   let plain := rowOf 1 [.tvar 0] int
   [("size", plain), ("idT", plain), ("choose", plain), ("inspectBox", plain), ("same", plain), ("f", r)]
 
-/-- 正例: 照合の前後で整形式に通る。 -/
+/-- 正例: 照合と、照合の前の整形式に通る。下の正例の行の多くは、篩で署名に型変数を持つ記号を適用するので、
+表の整形式は署名の条件（`LogicDef.declSigsClosed?`）で断る。その行では、表の整形式に通ることの代わりに、表の整形式が
+断ることを確かめる。署名の条件を満たす行（`listAtBox` の行）では、表の整形式に通ることを求める。 -/
 private def accepts (r : LogicDef) : Bool :=
-  r.declTVarArgsSafe? && wellFormedBefore (tableWith r) && LogicDefs.reflectWellFormedOk (tableWith r)
+  r.declTVarArgsSafe? && wellFormedBefore (tableWith r) &&
+    (if r.declSigsClosed? then LogicDefs.reflectWellFormedOk (tableWith r)
+     else !LogicDefs.reflectWellFormedOk (tableWith r))
 /-- 負例: 照合の前は整形式に通り（照合を外せば通る）、照合で断られる。 -/
 private def rejectsOnlyBySafe (r : LogicDef) : Bool :=
   !r.declTVarArgsSafe? && wellFormedBefore (tableWith r) && !LogicDefs.reflectWellFormedOk (tableWith r)

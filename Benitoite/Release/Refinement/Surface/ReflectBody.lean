@@ -774,6 +774,15 @@ def Program.reflectDefsWith (formation : CheckFormation.Input) (guideOf : FunNam
 def Program.reflectDefs (q : Check.Input) (p : Program) : LogicDefs :=
   p.reflectDefsWith q.formation (p.reflectGuideFor? q) (.ofInput q) (.ofProgramWithWidening p) q.reflectMeasures
 
+/-- 行の仮引数と結果の型の全ての篩（入れ子の型の篩を含む）で、記号の適用の署名が型変数を持たない。呼出しの型の具体化は
+篩の記号の署名の型変数に型引数を当てないので、署名に型変数を持つ適用の読みは、呼ぶ側と呼ばれる側で型変数の割当が
+食い違う（構成子の欄の篩の `CheckVariance.fieldSigs` と同じ条件）。多相の測度の定義、単相の関数の篩の中の多相の
+記号の適用（型引数が型変数でない）、組込みの measure は通る。引数の篩（仮引数の型の篩を全ての引数の範囲へ写した
+述語）も同じ条件を満たすことを求める（仮引数の型が条件を満たせば、写した述語も満たす）。 -/
+def _root_.Benitoite.Release.Refinement.LogicDef.declSigsClosed? (r : LogicDef) : Bool :=
+  r.params.all CheckVariance.tySigsClosed && CheckVariance.tySigsClosed r.ret &&
+    r.argumentRefinements.all CheckVariance.predSigsClosed
+
 /-- 定義の表の構文の整形式（`WellFormedTable` の構文の部分）。
 - 名前に重複が無い。
 - 停止の義務の呼ばれる側は表にあり、同じ成分で、引数の数が呼ばれる側の仮引数の数と等しく、型引数の数が呼ばれる側の
@@ -801,7 +810,7 @@ def LogicDefs.reflectWellFormedOk (L : LogicDefs) : Bool :=
     (match r.measure with
       | .metric t => t.reflectCalls.all fun g => match comp g with | some c' => c' < r.component | none => false
       | _ => true) &&
-    r.declTVarsBelow?
+    r.declTVarsBelow? && r.declSigsClosed?
 
 /-- `ReflectTableOf p L`（構文の部分）: 表は実入口の定義の表で、構文の整形式に通る。 -/
 def Program.ReflectTableOf (q : Check.Input) (p : Program) (L : LogicDefs) : Prop :=

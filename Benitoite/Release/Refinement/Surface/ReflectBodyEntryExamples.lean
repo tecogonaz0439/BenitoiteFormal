@@ -682,10 +682,11 @@ theorem wrapField_not_slotFits (P : Refinement.Program) (Γ : Ctx) : ¬ Term.Slo
 照合を足す前の構文の整形式（`LogicDefs.reflectWellFormedOk` から `LogicDef.declTVarArgsSafe?` を除いた写し）を
 `wellFormedBefore` に置き、照合の前と後の結果を並べる。
 
-- `keep<A>(x: A, n: Integer{v | size<A>(x) <= v}) -> Integer{v | size<A>(x) <= v}`（`return n`）: 型付け、宣言の検査、表の
-  検査、実入口に通る（照合の前後で同じ）。
-- `keepT<A>(x: A) -> A{v | size<A>(v) = size<A>(x)}`（`return x`）: 宣言の検査と表の検査（照合を含む）に通るが、型付けが
-  通らない。照合を足す前から同じ結果である（型付けは照合を読まない）。
+- `keep<A>(x: A, n: Integer{v | size<A>(x) <= v}) -> Integer{v | size<A>(x) <= v}`（`return n`）: 型付け、宣言の検査、
+  照合を足す前の表の検査、照合に通る。篩で署名に型変数を持つ記号 `size<A>` を適用するので、表の検査は署名の条件
+  （`LogicDef.declSigsClosed?`）で断り、実入口も断る。
+- `keepT<A>(x: A) -> A{v | size<A>(v) = size<A>(x)}`（`return x`）: 宣言の検査と照合を足す前の表の検査に通るが、型付けが
+  通らない（型付けは照合を読まない）。表の検査は署名の条件で断る。
 - `keepArg<A>(x: A, n: Integer{v | size<A>(true) <= v}) -> Integer`（`return 0`）: 型付けと宣言の検査と照合の前の整形式に
   通り、照合で表の検査が断る。実入口は `@reflect` の検査の拒否を返す。 -/
 
@@ -711,6 +712,11 @@ private def wellFormedBefore (L : LogicDefs) : Bool :=
 private def tableBefore (defs : List (String × Def)) : Bool :=
   let L := (source defs).reflectDefs (input defs)
   (source defs).reflectNames.all (fun f => (L.lookup f).isSome) && wellFormedBefore L
+/-- 表の行は作れて、署名の条件（`LogicDef.declSigsClosed?`。篩の中の記号の適用の署名が型変数を持たない）で断られる。 -/
+private def sigsRejected (defs : List (String × Def)) (f : FunName) : Bool :=
+  match rowOf defs f with
+  | some r => !r.declSigsClosed?
+  | none => false
 
 private def sizeSigE : SymbolSig :=
   { arguments := [.tvar 0], result := .fixed .integer, resultData := none, typeArgs := [.tvar 0] }
@@ -735,14 +741,14 @@ private def keepDefs : List (String × Def) := [("size", sizeD), ("keep", keepD)
 private def keepTDefs : List (String × Def) := [("size", sizeD), ("keepT", keepTD)]
 private def keepArgDefs : List (String × Def) := [("size", sizeD), ("keepArg", keepArgD)]
 
-#guard reflect_entry% "keep accepted" (typed keepDefs && entryOk keepDefs && tableBefore keepDefs &&
-  (source keepDefs).reflectTableOk (input keepDefs) && accepted keepDefs)
+#guard reflect_entry% "keep rejected by signatures" (typed keepDefs && entryOk keepDefs && tableBefore keepDefs &&
+  !(source keepDefs).reflectTableOk (input keepDefs) && sigsRejected keepDefs "keep" && !accepted keepDefs)
 #guard reflect_entry% "keep row" (match rowOf keepDefs "keep" with
   | some r => r.argTable == [.fixed .integer, .tvar 0] && r.declTVarArgsSafe? &&
       !r.resultRefinement.tvarArgsSafe? r.argTable
   | none => false)
 #guard reflect_entry% "keepT typing" (!typed keepTDefs && entryOk keepTDefs && tableBefore keepTDefs &&
-  (source keepTDefs).reflectTableOk (input keepTDefs))
+  !(source keepTDefs).reflectTableOk (input keepTDefs) && sigsRejected keepTDefs "keepT")
 #guard reflect_entry% "keepArg rejected" (typed keepArgDefs && entryOk keepArgDefs && tableBefore keepArgDefs &&
   !(source keepArgDefs).reflectTableOk (input keepArgDefs) &&
   match rowOf keepArgDefs "keepArg" with
@@ -758,7 +764,8 @@ private def keepArgDefs : List (String × Def) := [("size", sizeD), ("keepArg", 
 （`annotation`）は通る。本体の案内は `B_Last`・`E_ReturnTail` の下に、局所の `x`（型 `A`）を篩の型へ入れる `E_Refine` を
 置き、その基の型は `A`（`.tvar 0`）である。`E_Refine` の検査は基の型の固定の sort（`Ty.sort?`）を求め、`.tvar 0` では
 `none` なので通らない。対照の `keepR<A>(x: A{v | 0 <= size<A>(v)}) -> A{v | 0 <= size<A>(v)}` の `return x` は、引数が
-既に同じ篩を持ち、案内に `E_Refine` が無く、型付け、宣言の検査、表の検査（照合の前と後）、実入口に通る。 -/
+既に同じ篩を持ち、案内に `E_Refine` が無く、型付け、宣言の検査、照合を足す前の表の検査に通る。表の検査は、篩で署名に
+型変数を持つ記号を適用するので署名の条件で断り、実入口も断る。 -/
 
 /-- 案内の木の形（規則と、型と述語の欄）。 -/
 private inductive GuideShape where
@@ -801,8 +808,9 @@ private def keepRD : Def :=
   { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [keepRTy], ret := keepRTy,
     eff := Eff.empty, reflect := some {}, body := ret keepRTy (.local 0) }
 private def keepRDefs : List (String × Def) := [("size", sizeD), ("keepR", keepRD)]
-#guard reflect_entry% "keepR accepted" (typed keepRDefs && signatureOk keepRDefs "keepR" && entryOk keepRDefs &&
-  tableBefore keepRDefs && (source keepRDefs).reflectTableOk (input keepRDefs) && accepted keepRDefs)
+#guard reflect_entry% "keepR rejected by signatures" (typed keepRDefs && signatureOk keepRDefs "keepR" &&
+  entryOk keepRDefs && tableBefore keepRDefs && !(source keepRDefs).reflectTableOk (input keepRDefs) &&
+  sigsRejected keepRDefs "keepR" && !accepted keepRDefs)
 #guard reflect_entry% "keepR guide" (match guideShapeOf keepRDefs "keepR" with
   | some (.node .B_Last _ _ [.node .E_ReturnTail _ _ [.node .E_Local _ _ _]]) => true
   | _ => false)
@@ -814,9 +822,11 @@ private def keepRDefs : List (String × Def) := [("size", sizeD), ("keepR", keep
 
 - `nested<A>(x: A) -> Integer{v | v = size<A>(idT<A>(x))}` の `return size<A>(idT<A>(x))` と、
   `swapped<A, B>(x: A, y: B) -> Integer{v | v = choose<B, A>(y, x)}` の `return choose<B, A>(y, x)` は、今の型付けに
-  通らない。宣言の検査、行の生成、照合の前と後の表の検査は通る。結果を篩の無い `Integer` にした同じ本体は、全ての段に
+  通らない。宣言の検査、行の生成、照合を足す前の表の検査、照合は通る。結果を篩の無い `Integer` にした同じ本体は、全ての段に
   通る。原因は、`@reflect` の関数の呼出しの結果とその記号の論理の適用を結ぶ等式（呼出しの結果の自己の等式。関数の定義の
   展開とは別の事実）を今の型付けが使わないことと見込むが、各例で落ちる規則と証明書の検査までは切り分けていない。
+- 篩で署名に型変数を持つ記号を適用する `nested`・`swapped`・下の `g`・`mid` は、表の検査を署名の条件
+  （`LogicDef.declSigsClosed?`）で断る。そのため表の検査と実入口の段は偽である。
 - 結果の篩の内側の実引数を Boolean にした `nested`、実引数を入れ替えた `swapped` は、照合を足す前の表の検査に通り、
   照合で断られる。
 - `hasBox<A>(xs: List[Box[A]]) -> Integer` の `match` は、実際の型付けの案内で全ての段に通り、節の判定は `resultData` が
@@ -839,7 +849,7 @@ private def nestedDefsWith (r : Ty) : List (String × Def) := [("idT", polyIdT),
 private def nestedRet (t : Term) : Ty := .refined int (.eq (.var 0) (sizeE (idTE t)))
 
 #guard reflect_entry% "nested stages" (stages (nestedDefsWith (nestedRet (.var 1))) "nested" ==
-  [false, true, true, true, true, false])
+  [false, true, true, true, false, false] && sigsRejected (nestedDefsWith (nestedRet (.var 1))) "nested")
 #guard reflect_entry% "nested row" (match rowOf (nestedDefsWith (nestedRet (.var 1))) "nested" with
   | some r => r.argTable == [.tvar 0] && predEq r.resultRefinement (.eq (.var 0) (sizeE (idTE (.var 1)))) &&
       clausesEq r.clauses [⟨.truth, sizeE (idTE (.var 0))⟩] && r.declTVarArgsSafe?
@@ -873,7 +883,7 @@ private def swappedRet (a b : Term) : Ty := .refined int (.eq (.var 0) (chooseBA
 
 -- 引数の表は `[B, A]`（`y` が 0、`x` が 1）。結果の篩では結果自身が 0 なので `y` が 1、`x` が 2 である。
 #guard reflect_entry% "swapped stages" (stages (swappedDefsWith (swappedRet (.var 1) (.var 2))) "swapped" ==
-  [false, true, true, true, true, false])
+  [false, true, true, true, false, false] && sigsRejected (swappedDefsWith (swappedRet (.var 1) (.var 2))) "swapped")
 #guard reflect_entry% "swapped row" (match rowOf (swappedDefsWith (swappedRet (.var 1) (.var 2))) "swapped" with
   | some r => r.argTable == [.tvar 1, .tvar 0] && predEq r.resultRefinement (.eq (.var 0) (chooseBA (.var 1) (.var 2))) &&
       clausesEq r.clauses [⟨.truth, chooseBA (.var 0) (.var 1)⟩] && r.declTVarArgsSafe?
@@ -925,7 +935,8 @@ private def gWith (t : Term) : List (String × Def) :=
 
 #guard reflect_entry% "evalGuard same component" ((source (gWith (.var 1))).reflectSameComponent
   (.ofInput (input (gWith (.var 1)))) "g" "g")
-#guard reflect_entry% "evalGuard stages" (stages (gWith (.var 1)) "g" == [true, true, true, true, true, true])
+#guard reflect_entry% "evalGuard stages" (stages (gWith (.var 1)) "g" == [true, true, true, true, false, false] &&
+  sigsRejected (gWith (.var 1)) "g")
 #guard reflect_entry% "evalGuard row" (match rowOf (gWith (.var 1)) "g" with
   | some r => r.argTable == [.fixed .integer, .tvar 0] &&
       predsEq r.argumentRefinements [.truth, .and (.le (.integer 0) (.var 0)) (.le (.integer 0) (gApp (.var 1) (.var 0)))] &&
@@ -949,7 +960,8 @@ private def midD (t : Term) : Def :=
     eff := Eff.empty, reflect := some {}, body := ret int (lit 0) }
 private def midWith (t : Term) : List (String × Def) := [("size", sizeD), ("mid", midD t)]
 
-#guard reflect_entry% "mid row" (stages (midWith (sizeE (.var 1))) "mid" == [true, true, true, true, true, true] &&
+#guard reflect_entry% "mid row" (stages (midWith (sizeE (.var 1))) "mid" == [true, true, true, true, false, false] &&
+  sigsRejected (midWith (sizeE (.var 1))) "mid" &&
   match rowOf (midWith (sizeE (.var 1))) "mid" with
   | some r => r.argTable == [.tvar 1, .fixed .integer, .tvar 0] &&
       predsEq r.argumentRefinements [.truth, .le (sizeE (.var 2)) (.var 1), .truth] && r.declTVarArgsSafe?
