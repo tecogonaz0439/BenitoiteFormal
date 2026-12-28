@@ -25,7 +25,8 @@ import Benitoite.Release.Refinement.MathReadingExprMeaning
 - 値の置換と数学の意味: 全域の値の置換 `ν` で値の変数を置いた型の意味は、元の型を置換の像の値の環境で読む意味である
   （`MathMeaning.substV_iff`）。系として、値の変数を持たない型の意味は局所の環境によらず（`MathMeaning.env_iff_of_wf`）、
   閉じた型を呼ばれる側の引数の環境で読む意味は、元の型を呼ぶ側の局所の環境で読む意味である
-  （`MathMeaning.closeValues_env_iff`）。
+  （`MathMeaning.closeValues_env_iff`）。依存列の最初の仮引数に値を当てた型の意味は、元の型を値の項の解釈を自己に置いた
+  環境で読む意味である（`MathMeaning.rawBind_argumentsEnv_iff`・`MathMeaning.bind_argumentsEnv_iff`）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -612,5 +613,43 @@ theorem MathMeaning.closeValues_env_iff {cons : ConName → Option ConDecl} {ι 
     MathMeaning cons ι η a o ↔ MathMeaning cons ι η' (a.closeValues η.closeEnv) o := by
   rw [MathMeaning.closeValues_iff hread hpar a o]
   exact MathMeaning.env_iff_of_wf hpar (Ty.closeValues_wf (ObservationEnvModel.closeEnv_closed η) a ha) η η' o
+
+/-- 値の列の置換で値の変数を置いた型（`valEnv` の生の代入）の数学の意味は、元の型を置換の像の値の環境で読む意味である
+（全ての値が項に写る場合）。 -/
+theorem MathMeaning.rawBind_valEnv_iff {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    {σ : Nat → Val} (hσ : ∀ i, ((σ i).toTerm?).isSome = true) (a : Ty) (o : Option Observation) :
+    MathMeaning cons ι η (a.rawBind (valEnv σ)) o ↔
+      MathMeaning cons ι (ObservationEnv.imageModel ι η (fun i => (σ i).toTerm?)) a o := by
+  have he : a.rawBind (valEnv σ) = a.rawSubstV (fun i => (σ i).toTerm?) := by
+    rw [Ty.rawSubstV_eq_rawBind]; rfl
+  rw [he]
+  exact MathMeaning.rawSubstV_iff hσ a o
+
+/-- 依存列の最初の仮引数に値を当てる代入（`Tel.argumentsEnv`）をした型の数学の意味は、元の型を、値の項の解釈を自己に
+置いた環境で読む意味である。 -/
+theorem MathMeaning.rawBind_argumentsEnv_iff {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {v : Val} {u : Term} (hv : v.toTerm? = some u) (a : Ty) (o : Option Observation) :
+    MathMeaning cons ι η (a.rawBind (Tel.argumentsEnv v)) o ↔ MathMeaning cons ι (η.withSelf (u.interpret ι η)) a o := by
+  unfold Tel.argumentsEnv
+  refine (MathMeaning.rawBind_valEnv_iff ?_ a o).trans ?_
+  · intro i
+    cases i with
+    | zero => simp [hv]
+    | succ j => rfl
+  · have hm : ∀ σ : Nat → Val, σ 0 = v → (∀ j, σ (j + 1) = .var j) →
+        ObservationEnv.imageModel ι η (fun i => (σ i).toTerm?) = η.withSelf (u.interpret ι η) := by
+      intro σ h0 hs
+      funext i
+      cases i with
+      | zero => simp [ObservationEnv.imageModel, h0, hv, ObservationEnvModel.withSelf]
+      | succ j => simp [ObservationEnv.imageModel, hs, Val.toTerm?, Term.interpret, ObservationEnvModel.withSelf]
+    rw [hm _ rfl (fun _ => rfl)]
+
+/-- 正規形を取る代入（`Ty.bind`）の版。 -/
+theorem MathMeaning.bind_argumentsEnv_iff {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {η : ObservationEnvModel} {v : Val} {u : Term} (hv : v.toTerm? = some u) (a : Ty) (o : Option Observation) :
+    MathMeaning cons ι η (a.bind (Tel.argumentsEnv v)) o ↔ MathMeaning cons ι (η.withSelf (u.interpret ι η)) a o := by
+  rw [Ty.bind, MathMeaning.norm_iff]
+  exact MathMeaning.rawBind_argumentsEnv_iff hv a o
 
 end Benitoite.Release.Refinement
