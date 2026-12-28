@@ -25,7 +25,8 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
   `Check.recordUpdate_keptMeanings_shift`、値の列の変数の観測は `recordUpdateIndices_bindArgs` で得る。
 - `ReflectTermEnv.recordUpdate?_meaning`: record の更新の写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の
   値の欄の読み（固定の sort の欄は欄の参照、観測を持たない欄は欄の射影）にした構成子の値の項で、その欄の解釈は
-  `recordUpdateFields` である。写しが構成子一つと読む data の構成子の表の前提は `ReflectTermEnv.RecordUpdateAgree`。
+  `recordUpdateFields` である。写しが構成子一つと読む data の構成子の表の前提は `ReflectTermEnv.RecordUpdateAgree` で、
+  写しの宣言の環境では、変性の妥当性と構成子の一覧の網羅から出る（`Program.reflectTermDecls_recordUpdateAgree`）。
 - `Expr.MathMeaningAtIn.recordUpdate`: 元の値と書いた欄の式の言明から、record の更新の式の言明を得る。
 - `Expr.MathMeaningAtIn.pipeReflect`・`Expr.MathMeaningAtIn.pipeCallReflect`: 右辺が `@reflect` の関数の名前のパイプ
   （`x |> f`）と、右辺がその関数の呼出しのパイプ（`x |> f(a, b)`）の腕。依存列の検査の値の列を一般にした核
@@ -2244,6 +2245,27 @@ def ReflectTermEnv.RecordUpdateAgree (cons : ConName → Option ConDecl) (E : Re
 theorem ReflectTermEnv.RecordUpdateAgree.push {cons : ConName → Option ConDecl} {E : ReflectTermEnv}
     (h : E.RecordUpdateAgree cons) (t : Option Term) (a : Ty) : (E.push t a).RecordUpdateAgree cons :=
   h
+
+/-- 写しの宣言の環境は、プログラムの構成子の表で record の更新の条件を満たす: 変性の妥当性（構成子の欄の型は最上位の
+適用を持たない）と、data の型の構成子の一覧が宣言の全ての構成子を含むことから出す。 -/
+theorem Program.reflectTermDecls_recordUpdateAgree {p : Program} (hv : p.declarations.core.VarianceValid)
+    (hctors : ∀ c cd, p.cons c = some cd → c ∈ p.dataConstructors cd.data) (locals : List (Option Term × Ty)) :
+    (p.reflectTermDecls locals).RecordUpdateAgree p.cons := by
+  intro c d m fields hcon hone
+  simp only [Program.reflectTermDecls] at hcon hone
+  obtain ⟨cd, hcd, he⟩ := Option.map_eq_some_iff.mp hcon
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, -, rfl⟩ := he
+  refine ⟨cd, hcd, rfl, rfl, varianceValid_cons_noTopApp hv hcd, fun c' cd' hc' hd' => ?_⟩
+  have hm := hctors c' cd' hc'
+  rw [hd', hone] at hm
+  simpa using hm
+
+/-- 定義の写しの環境は、プログラムの構成子の表で record の更新の条件を満たす。 -/
+theorem Program.reflectTermEnv_recordUpdateAgree {p : Program} (hv : p.declarations.core.VarianceValid)
+    (hctors : ∀ c cd, p.cons c = some cd → c ∈ p.dataConstructors cd.data) (d : Def) :
+    (p.reflectTermEnv d).RecordUpdateAgree p.cons :=
+  Program.reflectTermDecls_recordUpdateAgree hv hctors (ReflectTermEnv.paramLocals d.params)
 
 theorem mapM_length_of_some {α β : Type} {f : α → Option β} :
     (l : List α) → {ys : List β} → l.mapM f = some ys → ys.length = l.length

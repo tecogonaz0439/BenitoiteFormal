@@ -16,6 +16,9 @@ import Benitoite.Release.Refinement.MathReadingEraseRangesMeaning
   意味へ移す。
 - `_effs` の付く補題: 依存列を効果の引数の列でも具体化した呼出しの形。数学の意味は効果を読まないので、効果の引数の無い形と
   同じ結論を持つ（`MathMeaning.instTel_result_subst_effs_iff`）。
+- `Surface.CheckFormation.instRangeTel_signatureTel`・`MathMeaning.instRange_subst_iff`: 範囲の実引数で具体化した依存列は、
+  各型を範囲の実引数で具体化した型の列から作る依存列で、具体化した型は（台の原子で有限支持を持てば）もとの型と同じ数学の
+  意味を持つ。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -676,5 +679,34 @@ theorem Surface.Check.reflectCall_result_math_effs {cons : ConName → Option Co
     ObservationEnvModel.ofArgs_agree_bindArgs ηΓ _ i (by rw [hlen]; exact hi)) _).mp h1
   exact Surface.Check.callTel_result_math_effs hr hD hread hpar ha hhs hT has hw hn hrw hasw hesp hf hv hsub hvs hη hΦ os hos
     _ (hdecl _ h2)
+
+/-! ## 範囲の実引数で具体化した依存列 -/
+
+/-- 範囲の実引数で具体化した型（生の代入の後に台の原子で正規化した型）の、型引数を代入した型の数学の意味は、もとの型の
+意味である。 -/
+theorem MathMeaning.instRange_subst_iff {cons ι η} (hread : ConsFieldsReadable cons) {s : List Atom}
+    (rs : List RangeExpr) (a : Ty) (ha : (a.rawBind (SubstEnv.rangesOnly rs)).Support (· ∈ s)) (ts : List Ty)
+    (es : List Eff) (o : Option Observation) :
+    MathMeaning cons ι η (((a.rawBind (SubstEnv.rangesOnly rs)).normWith s).subst ts es) o ↔
+      MathMeaning cons ι η (a.subst ts es) o := by
+  rw [Ty.normWith_eq_norm s _ ha, Ty.subst_norm_source, ← Ty.rawMapRanges_rangesOnly]
+  exact MathMeaning.subst_rawMapRanges_iff hread _ a ts es o
+
+/-- 範囲の実引数で具体化した、引数の名前と型の列から作る依存列は、各型を範囲の実引数で具体化した型の列から作る依存列で
+ある。 -/
+theorem Surface.CheckFormation.instRangeTel_signatureTel (q : Surface.CheckFormation.Input) (rs : List RangeExpr) :
+    (ns : List String) → (ps : List Ty) → (r : Ty) → (e : Eff) →
+    Surface.CheckFormation.instRangeTel q rs (signatureTel ns ps r e) =
+      signatureTel ns (ps.map fun a => (a.rawBind (SubstEnv.rangesOnly rs)).normWith q.atoms)
+        ((r.rawBind (SubstEnv.rangesOnly rs)).normWith q.atoms)
+        ((Eff.rawBind (SubstEnv.rangesOnly rs) e).normWith q.atoms)
+  | n :: ns, a :: ps, r, e => by
+    have ih := Surface.CheckFormation.instRangeTel_signatureTel q rs ns ps r e
+    simp only [Surface.CheckFormation.instRangeTel] at ih ⊢
+    simp only [signatureTel, Tel.rawBind, SubstEnv.rangesOnly_up, Tel.normWith, List.map_cons, ih]
+  | [], _, r, e => by
+    simp [Surface.CheckFormation.instRangeTel, signatureTel, Tel.rawBind, Tel.normWith]
+  | _ :: _, [], r, e => by
+    simp [Surface.CheckFormation.instRangeTel, signatureTel, Tel.rawBind, Tel.normWith]
 
 end Benitoite.Release.Refinement
