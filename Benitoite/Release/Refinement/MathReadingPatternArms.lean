@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.MathReadingCoveragePlain
 import Benitoite.Release.Refinement.MathReadingReflectCallBody
+import Benitoite.Release.Refinement.Surface.ReflectCoverage
 
 /-!
 # パターンの束縛の腕
@@ -8,8 +9,9 @@ import Benitoite.Release.Refinement.MathReadingReflectCallBody
 
 - `Block.MathMeaningAtIn.lastPat`: パターンで終わるブロック（`B_LastPat`）。照合する式の場合ごとに、その guard と照合の
   条件の連言を guard とする unit の値の場合を作る。網羅は、検査の網羅の判定とパターンの型付けから
-  `ShapeCov.reflectMatch_covered_of_typing` で得る。パターンが整数のパターンを持たないこと（`hnoint`）を前提に置く。
-  整数のパターンを持つパターンの網羅を観測の側で示す補題は、まだ無い。
+  `ShapeCov.reflectMatch_covered_of_typing` で得る。整数のパターンを持つパターンは、写しの網羅の判定
+  （`Pattern.reflectBindingCovered`。宣言の検査 `Program.reflectCoverageOk` が確かめる）が空の行列での網羅を求めるので、
+  照合する型の意味を満たす値が無い。
 - `Pattern.reflectMatch?_none_truth`: 照合する値の項が無い照合の条件は真である（`_` と変数だけが置ける）。
 - `Block.MathMeaningAtIn.bindPat`: パターンの束縛（`B_BindPat`）。照合の条件が真の場合ごとに、束縛の型の列を足した
   文脈・束縛の値の解釈を前に置いた環境・束縛を積んだ局所の列で続きを読む。束縛の値が束縛の型の意味を満たすこと
@@ -29,18 +31,59 @@ theorem Pattern.reflectMatch?_none_truth {B : ReflectBodyEnv} {a : Ty} {ι : Sym
 
 variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
 
+/-- 一つのパターンの照合の網羅: 検査の網羅の判定とパターンの型付けが通り、照合する値が型引数を代入した注釈の型の意味を
+満たせば、照合の条件は真である。値の項が無いときは、照合が作れるパターンは `_` と変数だけである。整数のパターンを
+持つパターンは、写しの網羅の判定（`Pattern.reflectBindingCovered`）が空の行列での網羅を求めるので、照合する型の意味を
+満たす値が無い（`ShapeCov.reflectMatch_covered_of_typing` を空の選択肢の列に使う）。 -/
+theorem Pattern.reflectMatch?_single_covered {cons : ConName → Option ConDecl} {B : ReflectBodyEnv} {q : Check.Input}
+    {pat : Pattern} {t : Ty} {δ : List Ty} (hcons : cons = q.D.core.cons) (hread : ConsFieldsReadable cons)
+    (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
+    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
+    (hcov : pat.reflectBindingCovered q t = true) (hvalid : pat.Valid)
+    (hδ : CheckPatterns.surfacePatTy q.formation q.D pat t = some δ)
+    (hex : Check.exhaustive q q.D.view t [pat.toCore] = true) {ηΓ : ObservationEnvModel} {te : Option Term}
+    {m : Pred} {bs : List (Option Term × Ty)} (hmm : pat.reflectMatch? B te t = some (m, bs))
+    (hval : MathMeaning cons ι ηΓ (t.subst ts []) (te.bind (Term.interpret ι η))) : m.interpret ι η = true := by
+  cases hte : te with
+  | none =>
+    rw [hte] at hmm
+    exact Pattern.reflectMatch?_none_truth hmm
+  | some s =>
+    rw [hte] at hmm hval
+    have hval' : MathMeaning q.D.core.cons ι ηΓ t (s.interpret ι η) := by
+      rw [← hcons]; exact MathMeaning.openTypeArgs hread htR hval
+    cases hnoint : pat.reflectHasInteger with
+    | true =>
+      -- 整数のパターンを持つ束縛は、空の行列で網羅である（照合する型の初期領域が空）。値の意味を満たす値は無い。
+      have hex0 : Check.exhaustive q q.D.view t [] = true := by
+        simpa [Pattern.reflectBindingCovered, hnoint] using hcov
+      obtain ⟨_, hp', -⟩ := ShapeCov.reflectMatch_covered_of_typing hqs (ps := []) (by simpa using hex0) hDp ht
+        hval' (by simp) (by simp) (by simp)
+      simp at hp'
+    | false =>
+    have hpl : Pattern.Plain pat :=
+      Pattern.plain_of_valid pat hvalid hnoint (CheckPatterns.surfacePatTy_sound hqs ht hδ)
+    obtain ⟨p', hp', g', bs', hmm', hg'⟩ := ShapeCov.reflectMatch_covered_of_typing hqs
+      (ps := [pat]) (by simpa using hex) hDp ht hval' (by simpa using ⟨δ, hδ⟩) (by simpa using hpl)
+      (by simpa using ⟨m, bs, hmm⟩)
+    simp only [List.mem_singleton] at hp'
+    subst hp'
+    rw [hmm] at hmm'
+    cases hmm'
+    exact hg'
+
 set_option maxHeartbeats 2000000 in
 /-- パターンで終わるブロック（`B_LastPat`）: 照合する式の言明から、ブロックの言明を得る（検査の型は unit）。場合の列は、
 照合する式の場合ごとに、その guard と照合の条件の連言を guard とする unit の値の場合である。網羅は、検査の網羅の判定と
 パターンの型付けから得る（`ShapeCov.reflectMatch_covered_of_typing`）。照合する式の型の意味は型引数を代入した型で読むので、
-注釈の型の意味へは `MathMeaning.openTypeArgs` で移る。パターンは整数のパターンを持たないとする（`hnoint`）。 -/
+注釈の型の意味へは `MathMeaning.openTypeArgs` で移る。写しの網羅の判定（`Pattern.reflectBindingCovered`）を前提に置く。 -/
 theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {x : BindKind} {pat : Pattern} {t : Ty} {e : Expr} {q : Check.Input}
     {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
     (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
-    (hnoint : pat.reflectHasInteger = false) {ηΓ : ObservationEnvModel}
+    (hcov : pat.reflectBindingCovered q t = true) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
     Block.MathMeaningAtIn Obs cons ι ts η Q B (.lastPat x pat t e) q rows Δ C Γ Φ R p E path ηΓ := by
@@ -79,8 +122,6 @@ theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : C
         exact hg.2.1
       have hm := ihe (Check.child path' 0) ge t ε oe ht hs hce (by simpa [reflectChild] using hoe)
         (hObs.of_sub (fun _ hm => by simp [hm]))
-      have hpl : Pattern.Plain pat :=
-        Pattern.plain_of_valid pat hvalid hnoint (CheckPatterns.surfacePatTy_sound hqs ht hδ)
       refine ⟨fun c hc' => ?_, ?_, fun c hc' _ => ?_⟩
       · obtain ⟨⟨gc, te, ty⟩, hcm, he⟩ := reflectMapM_mem hcs c hc'
         dsimp only at he
@@ -93,24 +134,8 @@ theorem Block.MathMeaningAtIn.lastPat {cons : ConName → Option ConDecl} {Q : C
         dsimp only at he
         obtain ⟨⟨m, bs⟩, hmm, rfl⟩ := Option.map_eq_some_iff.mp he
         refine ⟨_, hcm, reflectAnd_interpret_of hgt ?_⟩
-        cases hte : te with
-        | none =>
-          rw [hte] at hmm
-          exact Pattern.reflectMatch?_none_truth hmm
-        | some s =>
-          rw [hte] at hmm
-          have hval := hm.2.2 (gc, te, ty) hc0m hgt
-          rw [hte] at hval
-          have hval' : MathMeaning q.D.core.cons ι ηΓ t (s.interpret ι η) := by
-            rw [← hcons]; exact MathMeaning.openTypeArgs hread htR hval
-          obtain ⟨p', hp', g', bs', hmm', hg'⟩ := ShapeCov.reflectMatch_covered_of_typing hqs
-            (ps := [pat]) (by simpa using hex) hDp ht hval' (by simpa using ⟨δ, hδ⟩) (by simpa using hpl)
-            (by simpa using ⟨m, bs, hmm⟩)
-          simp only [List.mem_singleton] at hp'
-          subst hp'
-          rw [hmm] at hmm'
-          cases hmm'
-          exact hg'
+        exact Pattern.reflectMatch?_single_covered hcons hread hqs hDp ht htR hcov hvalid hδ hex hmm
+          (hm.2.2 (gc, te, ty) hc0m hgt)
       · obtain ⟨_, -, he⟩ := reflectMapM_mem hcs c hc'
         dsimp only at he
         obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp he
@@ -168,36 +193,6 @@ theorem ReflectTermEnv.MathLocals.pushAll {Γ : Ctx} {E : ReflectTermEnv} {ηΓ 
           simpa [hlen] using hyv
 
 
-/-- 一つのパターンの照合の網羅: 検査の網羅の判定とパターンの型付けが通り、照合する値が型引数を代入した注釈の型の意味を
-満たせば、照合の条件は真である。値の項が無いときは、照合が作れるパターンは `_` と変数だけである。 -/
-theorem Pattern.reflectMatch?_single_covered {cons : ConName → Option ConDecl} {B : ReflectBodyEnv} {q : Check.Input}
-    {pat : Pattern} {t : Ty} {δ : List Ty} (hcons : cons = q.D.core.cons) (hread : ConsFieldsReadable cons)
-    (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
-    (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
-    (hnoint : pat.reflectHasInteger = false) (hvalid : pat.Valid)
-    (hδ : CheckPatterns.surfacePatTy q.formation q.D pat t = some δ)
-    (hex : Check.exhaustive q q.D.view t [pat.toCore] = true) {ηΓ : ObservationEnvModel} {te : Option Term}
-    {m : Pred} {bs : List (Option Term × Ty)} (hmm : pat.reflectMatch? B te t = some (m, bs))
-    (hval : MathMeaning cons ι ηΓ (t.subst ts []) (te.bind (Term.interpret ι η))) : m.interpret ι η = true := by
-  cases hte : te with
-  | none =>
-    rw [hte] at hmm
-    exact Pattern.reflectMatch?_none_truth hmm
-  | some s =>
-    rw [hte] at hmm hval
-    have hval' : MathMeaning q.D.core.cons ι ηΓ t (s.interpret ι η) := by
-      rw [← hcons]; exact MathMeaning.openTypeArgs hread htR hval
-    have hpl : Pattern.Plain pat :=
-      Pattern.plain_of_valid pat hvalid hnoint (CheckPatterns.surfacePatTy_sound hqs ht hδ)
-    obtain ⟨p', hp', g', bs', hmm', hg'⟩ := ShapeCov.reflectMatch_covered_of_typing hqs
-      (ps := [pat]) (by simpa using hex) hDp ht hval' (by simpa using ⟨δ, hδ⟩) (by simpa using hpl)
-      (by simpa using ⟨m, bs, hmm⟩)
-    simp only [List.mem_singleton] at hp'
-    subst hp'
-    rw [hmm] at hmm'
-    cases hmm'
-    exact hg'
-
 set_option maxHeartbeats 4000000 in
 /-- パターンの束縛（`B_BindPat`）: 束縛する式の言明と、照合の条件が真の場合ごとの続きの言明から、ブロックの言明を得る。
 続きは、パターンの束縛の型の列 `δ` を足した文脈・束縛の値の項の解釈を前に置いた環境・束縛を積んだ局所の列・場合の guard
@@ -210,7 +205,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
     (hread : ConsFieldsReadable cons) (hqs : q.formation.Sound q.D.core) (hDp : ReflectPatternDeclsAgree q B)
     (ht : t.Support (· ∈ q.formation.atoms)) (htR : t.ReadPredsAt (fun _ _ => True))
-    (hnoint : pat.reflectHasInteger = false) {ηΓ : ObservationEnvModel}
+    (hcov : pat.reflectBindingCovered q t = true) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (ihe : Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ)
@@ -306,7 +301,7 @@ theorem Block.MathMeaningAtIn.bindPat {cons : ConName → Option ConDecl} {Q : C
         obtain ⟨r, hr, he⟩ := mapM_some_of_mem hrs c hcm
         obtain ⟨⟨m, bs⟩, hmm, he⟩ := Option.bind_eq_some_iff.mp he
         obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.mp he
-        have hmt := Pattern.reflectMatch?_single_covered hcons hread hqs hDp ht htR hnoint hvalid hδ hex hmm
+        have hmt := Pattern.reflectMatch?_single_covered hcons hread hqs hDp ht htR hcov hvalid hδ hex hmm
           (hme.2.2 c hcm hgc)
         have hh := reflectAnd_interpret_of hgc hmt
         obtain ⟨c', hc', hg'⟩ := (hstep c hcm m bs o' hmm ho'
