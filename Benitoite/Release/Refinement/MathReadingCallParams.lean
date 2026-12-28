@@ -707,4 +707,141 @@ theorem Surface.CheckFormation.instRangeTel_signatureTel (q : Surface.CheckForma
   | _ :: _, [], r, e => by
     simp [Surface.CheckFormation.instRangeTel, signatureTel, Tel.rawBind, Tel.normWith]
 
+/-! ## 範囲の実引数の具体化と読む位置の条件 -/
+
+mutual
+  /-- 範囲の位置を写しても、読む位置に型変数の適用が無いことは保たれる。 -/
+  theorem Ty.readPredsAt_true_rawMapRanges (ρ : Nat → RangeIx) :
+      (a : Ty) → a.ReadPredsAt (fun _ _ => True) → (a.rawMapRanges ρ).ReadPredsAt (fun _ _ => True)
+    | .refined a _, h => ⟨Ty.readPredsAt_true_rawMapRanges ρ a h.1, fun _ _ => trivial⟩
+    | .list a, h => Ty.readPredsAt_true_rawMapRanges ρ a h
+    | .data _ as, h => Ty.readPredsAtList_true_rawMapRanges ρ as h
+    | .tapp _ _, h => h.elim
+    | .base _, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .tvar _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
+    | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .dependentFn _, _ | .external _ _, _
+    | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => trivial
+  theorem Ty.readPredsAtList_true_rawMapRanges (ρ : Nat → RangeIx) :
+      (as : List Ty) → Ty.ReadPredsAtList (fun _ _ => True) as →
+        Ty.ReadPredsAtList (fun _ _ => True) (mapRangesTys ρ as)
+    | [], _ => trivial
+    | a :: as, h => ⟨Ty.readPredsAt_true_rawMapRanges ρ a h.1, Ty.readPredsAtList_true_rawMapRanges ρ as h.2⟩
+end
+
+/-- 篩を外した基の型も、読む位置に型変数の適用を持たない。 -/
+theorem Ty.readPredsAt_true_core :
+    (a : Ty) → a.ReadPredsAt (fun _ _ => True) → a.core.ReadPredsAt (fun _ _ => True)
+  | .refined a _, h => Ty.readPredsAt_true_core a h.1
+  | .list _, h => h
+  | .data _ _, h => h
+  | .tapp _ _, h => h
+  | .base _, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .tvar _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
+  | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .dependentFn _, _ | .external _ _, _
+  | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => trivial
+
+/-- 篩の正規形（基の型に篩の連言を一つにまとめて付けた形）も、読む位置に型変数の適用を持たない。 -/
+theorem Ty.readPredsAt_true_refineNorm {a : Ty} (h : a.ReadPredsAt (fun _ _ => True)) (p : Pred) :
+    (Ty.refineNorm a p).ReadPredsAt (fun _ _ => True) := by
+  unfold Ty.refineNorm Ty.packRefinements
+  split
+  · exact Ty.readPredsAt_true_core a h
+  · exact ⟨Ty.readPredsAt_true_core a h, fun _ _ => trivial⟩
+
+mutual
+  /-- 台の原子で正規化しても、読む位置に型変数の適用が無いことは保たれる。 -/
+  theorem Ty.readPredsAt_true_normWith (s : List Atom) :
+      (a : Ty) → a.ReadPredsAt (fun _ _ => True) → (a.normWith s).ReadPredsAt (fun _ _ => True)
+    | .refined a p, h => Ty.readPredsAt_true_refineNorm (Ty.readPredsAt_true_normWith s a h.1) p
+    | .list a, h => Ty.readPredsAt_true_normWith s a h
+    | .data _ as, h => Ty.readPredsAtList_true_normTysWith s as h
+    | .tapp _ _, h => h.elim
+    | .dependentFn t, _ => by
+      show (Ty.foldFnWith s (Tel.normWith s t)).ReadPredsAt (fun _ _ => True)
+      unfold Ty.foldFnWith
+      split <;> trivial
+    | .base _, _ | .opaque _ _, _ | .fn _ _ _ _, _ | .tvar _, _ | .reference _, _ | .lazy _, _ | .cont _ _ _, _
+    | .map _ _, _ | .set _, _ | .bytes, _ | .dict _ _, _ | .ctor _, _ | .external _ _, _
+    | .scoped _ _ _, _ | .pathBases, _ | .scopePattern _, _ => trivial
+  theorem Ty.readPredsAtList_true_normTysWith (s : List Atom) :
+      (as : List Ty) → Ty.ReadPredsAtList (fun _ _ => True) as →
+        Ty.ReadPredsAtList (fun _ _ => True) (Ty.normTysWith s as)
+    | [], _ => trivial
+    | a :: as, h => ⟨Ty.readPredsAt_true_normWith s a h.1, Ty.readPredsAtList_true_normTysWith s as h.2⟩
+end
+
+/-- 範囲の実引数の具体化（`CheckArguments.functionRangeTel`）を引数の名前と型の列から作る依存列に当てた形は、各型を同じ
+写像で写した列から作る依存列である。写した型に型引数を代入した型の数学の意味はもとの型の意味であり、読む位置の条件も
+保たれる。範囲の実引数が空なら写像は恒等である。 -/
+theorem Surface.CheckArguments.functionRangeTel_signatureTel_cases (q : Surface.CheckFormation.Input)
+    (rs : List RangeExpr) (ns : List String) (ps : List Ty) (r : Ty) (e : Eff) :
+    ∃ (g : Ty → Ty) (e' : Eff),
+      Surface.CheckArguments.functionRangeTel q rs (signatureTel ns ps r e) = signatureTel ns (ps.map g) (g r) e' ∧
+      (∀ {cons : ConName → Option ConDecl} {ι : SymbolModel}, ConsFieldsReadable cons →
+        ∀ (η : ObservationEnvModel) (W : List Ty) (b : Ty) (o : Option Observation),
+          MathMeaning cons ι η ((g b).subst W []) o ↔ MathMeaning cons ι η (b.subst W []) o) ∧
+      (∀ b : Ty, b.ReadPredsAt (fun _ _ => True) → (g b).ReadPredsAt (fun _ _ => True)) := by
+  cases rs with
+  | nil =>
+    exact ⟨id, e, by simp [Surface.CheckArguments.functionRangeTel], fun _ _ _ _ _ => Iff.rfl, fun _ h => h⟩
+  | cons x xs =>
+    refine ⟨fun a => (a.rawBind (SubstEnv.rangesOnly (x :: xs))).normWith q.atoms, _,
+      Surface.CheckFormation.instRangeTel_signatureTel q (x :: xs) ns ps r e,
+      fun hread η W b o => MathMeaning.instRange_subst_iff hread q.atoms (x :: xs) b W [] o, fun b h => ?_⟩
+    apply Ty.readPredsAt_true_normWith
+    rw [← Ty.rawMapRanges_rangesOnly]
+    exact Ty.readPredsAt_true_rawMapRanges _ b h
+
+/-- 範囲の実引数を具体化した依存列の整形式の事実: 宣言の依存列が台の原子に支持され、範囲の実引数の原子の像も台にあり、
+範囲の実引数が宣言の範囲の仮引数に合えば（`rangesFit`）、具体化した依存列も台に支持され、範囲の変数を持たない整形式で、
+行の条件も保つ。 -/
+theorem Surface.CheckArguments.functionRangeTel_facts {q : Surface.CheckFormation.Input} {rs : List RangeExpr}
+    {ks : List Scope.Domain.Kind} {t : Tel} {nt : Nat} {pe : Nat → Prop}
+    (ht : t.Support (· ∈ q.atoms)) (hr : ∀ a ∈ q.atoms, a.instR rs ∈ q.atoms)
+    (hfit : Surface.CheckArguments.rangesFit rs ks = true) (hw : (Ty.dependentFn t).WF ks.length nt 0)
+    (hrw : t.RowsIn pe) :
+    (Surface.CheckArguments.functionRangeTel q rs t).Support (· ∈ q.atoms) ∧
+      (Ty.dependentFn (Surface.CheckArguments.functionRangeTel q rs t)).WF 0 nt 0 ∧
+      (Surface.CheckArguments.functionRangeTel q rs t).RowsIn pe := by
+  refine ⟨Surface.CheckArguments.functionRangeTel_support ht hr, ?_⟩
+  rw [Surface.CheckArguments.functionRangeTel_eq ht hr]
+  obtain ⟨hlen, -, hwf⟩ := Surface.CheckArguments.rangesFit_sound hfit
+  cases rs with
+  | nil =>
+    have hks : ks = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen.symm)
+    subst hks
+    exact ⟨hw, hrw⟩
+  | cons x xs =>
+    refine ⟨?_, Tel.rowsIn_instR hrw _⟩
+    simp only [Ty.WF] at hw ⊢
+    simp only [rangeTel, Tel.instR, Tel.substRAt, Tel.mapRanges]
+    refine Tel.rawMapRanges_norm_wf t hw (fun ix hix => ?_)
+    cases ix with
+    | fixed r0 => exact hix
+    | rvar i =>
+      simp only [RangeIx.WF] at hix
+      have hi : i < (x :: xs).length := by rw [hlen]; exact hix
+      simp only [mapIx, rangeAt, Nat.not_lt_zero, ite_false, Nat.sub_zero, List.getElem?_eq_getElem hi]
+      exact hwf _ (List.getElem_mem hi)
+
+/-- 引数の型の列の各型を、型引数を代入した型の意味を保つ写像で写しても、引数の列の数学の意味は変わらない。 -/
+theorem MathArgs.map_subst_iff {cons : ConName → Option ConDecl} {ι : SymbolModel} {W : List Ty} {g : Ty → Ty}
+    (hg : ∀ (η : ObservationEnvModel) (W' : List Ty) (b : Ty) (o : Option Observation),
+      MathMeaning cons ι η ((g b).subst W' []) o ↔ MathMeaning cons ι η (b.subst W' []) o)
+    (ps : List Ty) (os : List (Option Observation)) :
+    MathArgs cons ι ((ps.map g).map (·.subst W [])) os ↔ MathArgs cons ι (ps.map (·.subst W [])) os := by
+  unfold MathArgs
+  simp only [List.length_map]
+  refine and_congr Iff.rfl (forall_congr' fun i => ⟨fun h a o ha ho => ?_, fun h a o ha ho => ?_⟩)
+  · cases hb : ps[i]? with
+    | none => simp [hb] at ha
+    | some b =>
+      simp only [List.getElem?_map, hb, Option.map_some, Option.some.injEq] at ha
+      subst ha
+      exact (hg _ _ b o).mp (h _ o (by simp [List.getElem?_map, hb]) ho)
+  · cases hb : ps[i]? with
+    | none => simp [hb] at ha
+    | some b =>
+      simp only [List.getElem?_map, hb, Option.map_some, Option.some.injEq] at ha
+      subst ha
+      exact (hg _ _ b o).mpr (h _ o (by simp [List.getElem?_map, hb]) ho)
+
 end Benitoite.Release.Refinement

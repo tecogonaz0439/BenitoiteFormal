@@ -351,12 +351,12 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hagree : ReflectInputsAgree q (prog.reflectBodyEnv formation' U fB) E Renv)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
+    (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
-    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
-    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
@@ -394,7 +394,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
   subst hLt
   have hLc : E.LocalsCallsAll ι η ((prog.reflectDefsWith formation guideOf U Rd choice).CallCovered dB ι η) path :=
     fun hpp x hx t ht => Term.CallsAll.mono₂ (fun _ _ _ h _ => h.2) t (hQL hpp x hx t ht) (hQL hpp x hx t ht)
-  refine Expr.MathMeaningAtIn.callReflect_ofAgree hr hD hcons hread hpar hagree hctx hfd hnr hT has hasw hesp hnl hw hn
+  refine Expr.MathMeaningAtIn.callReflect_ofAgree hr hD hcons hread hpar hagree hctx hfd hT has hasw hesp hxs hnl hw hn
     hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf hd hap hdp hdret hdr htp hnaP hC hτW hf (fun _ _ h1 h2 => ⟨h1, h2⟩)
     hretw (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_ hdecl
   subst hι hη0
@@ -482,12 +482,12 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hagree : ReflectInputsAgree q (prog.reflectBodyEnv formation' U fB) E Renv)
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hfd : q.D.funs f = some fd) (hnr : fd.rangeParams = [])
+    (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
     (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
-    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
-    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
+    (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs))
     (hps : ∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True))
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
@@ -515,7 +515,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
   rw [hfd] at hfd'
   cases hfd'
   exact Expr.MathMeaningAtIn.callReflect_inBody rfl hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hE huse
-    hr hD hcons hread hpar hagree hctx hfd hnr hT has hasw hesp hnl hw hn hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf
+    hr hD hcons hread hpar hagree hctx hfd hT has hasw hesp hxs hnl hw hn hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf
     hd hap hpp hrr harg htp (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
     (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd) (fun hτN _ _ => by
       rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
