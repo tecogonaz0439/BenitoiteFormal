@@ -20,6 +20,9 @@ import Benitoite.Release.Refinement.MathReadingCallObligations
   ある（辺を集める data の辿りの成否に依らない）。
 - 表の成分の順（`Surface.Program.reflectDefsWith_component_le_of_body`）: 表の行の関数の本体に現れる `@reflect` の関数の
   行の成分は、本体の関数の行の成分以下である。
+- 本体の入口: 表の行の仮引数の型の意味（`MathArgs`）を満たす観測の列の読みは、宣言の仮引数の型を順に足した文脈の、型引数を
+  代入した意味を満たす（`ObservationEnvModel.MathCtxSubst.ofArgs_foldl`・`ObservationEnvModel.MathCtxSubst.ofArgs_eraseRanges`）。
+  宣言の依存列での本体の検査は、その文脈での本体の検査である（`Surface.CheckDeclarations.checkBodyTel_signatureTel`）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -499,3 +502,73 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     (fun _ _ h => by rw [hrr] at h; exact (MathMeaning.subst_eraseRanges_iff hread _ _ _).mp h)
 
 end Benitoite.Release.Refinement.Surface
+
+/-! ## 本体の入口 -/
+namespace Benitoite.Release.Refinement
+
+/-- 引数の列の読み（`ObservationEnvModel.ofArgs`）に観測を一つ後ろに足すと、その観測を 0 番に置いた環境になる。 -/
+theorem ObservationEnvModel.ofArgs_concat (os : List (Option Observation)) (o : Option Observation) :
+    ObservationEnvModel.ofArgs (os ++ [o]) = (ObservationEnvModel.ofArgs os).withSelf o := by
+  funext i
+  cases i with
+  | zero => simp [ObservationEnvModel.ofArgs, ObservationEnvModel.withSelf]
+  | succ i => simp [ObservationEnvModel.ofArgs, ObservationEnvModel.withSelf]
+
+/-- 仮引数を前から足す帰納法の形: 前の観測の列 `pre` の読みが文脈 `Γ` の意味を満たし、残りの仮引数の型の各々が、前の観測の列と
+残りの観測の列のその手前までの読みの下で意味を満たせば、全ての観測の列の読みは、残りの仮引数の型を足した文脈の意味を
+満たす。 -/
+theorem ObservationEnvModel.MathCtxSubst.ofArgs_foldl_aux {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {ts : List Ty} : (ps : List Ty) → (pre : List (Option Observation)) → (Γ : Ctx) → (os : List (Option Observation)) →
+      ObservationEnvModel.MathCtxSubst cons ι ts (ObservationEnvModel.ofArgs pre) Γ → ps.length = os.length →
+      (∀ i a o, (ps.map (·.subst ts []))[i]? = some a → os[i]? = some o →
+        MathMeaning cons ι (ObservationEnvModel.ofArgs (pre ++ os.take i)) a o) →
+      ObservationEnvModel.MathCtxSubst cons ι ts (ObservationEnvModel.ofArgs (pre ++ os)) (ps.foldl Ctx.extend Γ)
+  | [], pre, Γ, [], hΓ, _, _ => by simpa using hΓ
+  | [], _, _, _ :: _, _, h, _ => by simp at h
+  | _ :: _, _, _, [], _, h, _ => by simp at h
+  | a :: ps, pre, Γ, o :: os, hΓ, hl, h => by
+    have h0 := h 0 (a.subst ts []) o (by simp) (by simp)
+    simp only [List.take_zero, List.append_nil] at h0
+    have hΓ' := hΓ.extend h0
+    rw [← ObservationEnvModel.ofArgs_concat] at hΓ'
+    have := ObservationEnvModel.MathCtxSubst.ofArgs_foldl_aux ps (pre ++ [o]) (Γ.extend a) os hΓ'
+      (by simpa using hl) (fun i b o' hb ho => by
+        have hm := h (i + 1) b o' (by simpa using hb) (by simpa using ho)
+        simpa [List.take_succ_cons, List.append_assoc] using hm)
+    simpa [List.foldl_cons, List.append_assoc] using this
+
+/-- 仮引数の型の列の意味（`MathArgs`。各引数を前の引数の読みの下で読む）を満たす観測の列の読みは、仮引数の型を順に
+足した文脈の、型引数を代入した意味を満たす。 -/
+theorem ObservationEnvModel.MathCtxSubst.ofArgs_foldl {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {ts : List Ty} (hts : ∀ t ∈ ts, t.WF 0 0 0) {ps : List Ty} {os : List (Option Observation)}
+    (h : MathArgs cons ι (ps.map (·.subst ts [])) os) :
+    ObservationEnvModel.MathCtxSubst cons ι ts (ObservationEnvModel.ofArgs os) (ps.foldl Ctx.extend []) := by
+  have := ObservationEnvModel.MathCtxSubst.ofArgs_foldl_aux ps [] [] os ⟨hts, fun i a h => by simp at h⟩
+    (by simpa using h.1) (fun i a o ha ho => by simpa using h.2 i a o ha ho)
+  simpa using this
+
+/-- 本体の入口: 表の行の仮引数の型（宣言の仮引数の型の範囲の変数を消した型）の意味を満たす観測の列の読みは、宣言の仮引数の
+型を順に足した文脈（本体を検査する文脈）の、型引数を代入した意味を満たす。 -/
+theorem ObservationEnvModel.MathCtxSubst.ofArgs_eraseRanges {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    (hread : ConsFieldsReadable cons) {ts : List Ty} (hts : ∀ t ∈ ts, t.WF 0 0 0) {ps : List Ty}
+    {os : List (Option Observation)} (h : MathArgs cons ι ((ps.map Ty.eraseRanges).map (·.subst ts [])) os) :
+    ObservationEnvModel.MathCtxSubst cons ι ts (ObservationEnvModel.ofArgs os) (ps.foldl Ctx.extend []) :=
+  ObservationEnvModel.MathCtxSubst.ofArgs_foldl hts ((MathArgs.eraseRanges_iff hread _ _ _).mp h)
+
+end Benitoite.Release.Refinement
+
+namespace Benitoite.Release.Refinement.Surface.CheckDeclarations
+
+/-- 宣言の依存列（`signatureTel`）での本体の検査は、仮引数の型を順に足した文脈での本体の検査である（事実の列が空の場合）。 -/
+theorem checkBodyTel_signatureTel {check : BlockChecker} {q : Check.Input} {rows : List Bool} {C : TypeCtx}
+    {path : List Nat} {body : Block} {r : Ty} {e : Eff} :
+    ∀ (ns : List String) (ps : List Ty) (Γ : Ctx), ps.length ≤ ns.length →
+      checkBodyTel check q rows C Γ [] path (signatureTel ns ps r e) body =
+        check q rows C (ps.foldl Ctx.extend Γ) [] path body r e
+  | ns, [], Γ, _ => by cases ns <;> rfl
+  | [], _ :: _, _, h => by simp at h
+  | _ :: ns, p :: ps, Γ, h => by
+    simp only [signatureTel, checkBodyTel, List.map_nil, List.foldl_cons]
+    exact checkBodyTel_signatureTel ns ps (Γ.extend p) (by simpa using h)
+
+end Benitoite.Release.Refinement.Surface.CheckDeclarations
