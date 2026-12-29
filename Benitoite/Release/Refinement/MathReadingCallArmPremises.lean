@@ -533,4 +533,160 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect_inBody_ofFacts {cons : ConName → 
   exact LogicDefs.resultHoldsAt_of_callCovered hdec hev hdB hlB hwB hoB hargsB hrefsB IH hd
     (Program.reflectDefsWith_component_le_of_body hdB hd hdd huse)
 
+/-! ## 本体の入口
+
+本体の帰納法の入口の文脈（`Def.ReflectRechecked`）は、仮引数の型を順に足した文脈である。表の行を持つ関数の仮引数は
+観測を持つので、引数の文脈の写しの局所の列は、引数の環境で値を読む（`ReflectTermEnv.MathLocals`）。 -/
+
+/-- 名前の数が仮引数の数以上のとき、署名の依存列の末尾の文脈は、仮引数の型を順に足した文脈で、事実の列は空、結果の型と
+効果は署名の型と効果である。 -/
+theorem telBodyEnd_signatureTel_nil (r : Ty) (e : Eff) :
+    (ns : List String) → (ps : List Ty) → (Γ : Ctx) → ps.length ≤ ns.length →
+      telBodyEnd Γ [] (signatureTel ns ps r e) = (ps.foldl Ctx.extend Γ, [], r, e)
+  | ns, [], Γ, _ => by cases ns <;> rfl
+  | [], _ :: _, _, h => by simp at h
+  | _ :: ns, p :: ps, Γ, h => by
+    simp only [signatureTel, telBodyEnd, List.map_nil, List.foldl_cons]
+    exact telBodyEnd_signatureTel_nil r e ns ps (Γ.extend p) (by simpa using h)
+
+/-- 仮引数の型を順に足した文脈の各位置の型の `reflectSlot` は、仮引数の列を逆にした列の各位置の型の `reflectSlot` である。 -/
+theorem Ctx.foldl_extend_slots (ps : List Ty) :
+    (ps.foldl Ctx.extend []).map (Option.map Ty.reflectSlot) = ps.reverse.map (fun a => some a.reflectSlot) := by
+  have h := telBodyEnd_signatureTel_slots (.base .unit) Eff.empty ps (List.replicate ps.length "") [] [] (by simp)
+  rw [telBodyEnd_signatureTel_nil _ _ _ _ _ (by simp)] at h
+  simpa using h
+
+/-- 辞書の引数を持たず、名前の数が仮引数の数以上の定義の本体の再検査は、仮引数の型を順に足した文脈、空の事実の列、
+宣言の結果の型と効果での検査である。 -/
+theorem Def.ReflectRechecked.checkBlockAt_foldl {q : Check.Input} {path : List Nat} {d : Def} {g : Check.Guide}
+    (hd : d.dictParams = []) (hn : d.params.length ≤ d.names.length) (h : Def.ReflectRechecked q path d g) :
+    Check.checkBlockAt (CheckDeclarations.definitionInput q d) (CheckAdmissible.telQ d.neffs d.toFunDecl.tel) [] d.tparams
+      (d.params.foldl Ctx.extend []) [] (some d.ret) .tail (path ++ [1]) d.body d.ret d.eff g = true := by
+  have he : telBodyEnd [] [] d.toFunDecl.tel = (d.params.foldl Ctx.extend [], [], d.ret, d.eff) := by
+    rw [Def.tel_of_noDicts hd]
+    exact telBodyEnd_signatureTel_nil _ _ _ _ _ hn
+  unfold Def.ReflectRechecked at h
+  rw [he] at h
+  exact h
+
+/-- 写しの定義の表の行を持つ関数は、辞書の引数を持たず、仮引数の型は観測を持つ（`reflectSlot` が `.unobserved` でない）。 -/
+theorem Program.reflectDefRow?_signature {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide}
+    {p : Program} {U : ReflectUniverse} {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice}
+    {f : FunName} {r : LogicDef} (h : p.reflectDefRow? formation guideOf U R choice f = some r) {dd : Def}
+    (hd : p.defs f = some dd) :
+    dd.dictParams = [] ∧ ∀ a ∈ dd.params, a.reflectSlot ≠ .unobserved := by
+  unfold Program.reflectDefRow? at h
+  split at h
+  · cases h
+  · rename_i hadm
+    have ha : p.reflectAdmitted U R choice f = true := by simpa using hadm
+    unfold Program.reflectAdmitted at ha
+    rw [hd] at ha
+    simp only [Bool.and_eq_true] at ha
+    have hok := ha.1.1.1.2
+    simp only [Def.reflectOk, FunDecl.reflectSignatureOk, Bool.and_eq_true] at hok
+    refine ⟨by simpa using hok.1.1.1.1.2, fun a ha' => ?_⟩
+    have hall := List.all_eq_true.mp hok.1.1.2 a ha'
+    simpa using hall
+
+/-- 引数の文脈の写しの環境の局所の列は、仮引数が観測を持つなら、仮引数の型を順に足した文脈の値を引数の環境で読む。 -/
+theorem Program.reflectTermEnv_mathLocals (p : Program) (d : Def)
+    (hobs : ∀ a ∈ d.params, a.reflectSlot ≠ .unobserved) (ι : SymbolModel) (η : ObservationEnvModel) :
+    (p.reflectTermEnv d).MathLocals ι η η (d.params.foldl Ctx.extend []) := by
+  intro i a hi
+  have h1 : ((d.params.foldl Ctx.extend []).map (Option.map Ty.reflectSlot))[i]? = some (some a.reflectSlot) := by
+    simp [List.getElem?_map, hi]
+  rw [Ctx.foldl_extend_slots] at h1
+  simp only [List.getElem?_map, Option.map_eq_some_iff, Option.some.injEq] at h1
+  obtain ⟨b, hb, hba⟩ := h1
+  have hlt : i < d.params.length := by
+    have := (List.getElem?_eq_some_iff.mp hb).1
+    simpa using this
+  have hbm : b ∈ d.params := List.mem_reverse.mp (List.mem_of_getElem? hb)
+  have hz : ((List.range d.params.length).zip d.params.reverse)[i]? = some (i, b) :=
+    List.getElem?_zip_eq_some.mpr ⟨by simp [hlt], hb⟩
+  refine ⟨(some (.var i), b), ?_, hba, rfl⟩
+  simp only [Program.reflectTermEnv, Program.reflectTermDecls, ReflectTermEnv.paramLocals, List.getElem?_map, hz,
+    Option.map_some]
+  simp [hobs b hbm]
+
+/-- 本体の意味の閉じた経路の入口: 定義の表の各行で、本体の再検査（`Def.ReflectRechecked`）が通り、結果の型と案内が
+有限支持で、案内で写しが網羅され、入口の文脈（仮引数の型を順に足した文脈を、型引数を代入して引数の環境で読む）で本体の
+ブロックの言明が成り立てば、表の本体の意味が成り立つ。ブロックの言明の呼出しの条件は、呼ばれる側の前提と同じ成分の
+呼出しの対応の連言で、義務の条件は行の停止の義務の列にあることである。範囲の仮引数を持つか本体が範囲の節を持つ定義は、
+開いた経路（`Def.ReflectRecheckedOpen`）で再検査するので、この入口の前提 `hentry` を満たさない。 -/
+theorem Program.reflectDefsWith_bodyMeaning_of_entry {formation : CheckFormation.Input}
+    {guideOf : FunName → Option Check.Guide} {p : Program} {U : ReflectUniverse} {R : ReflectEnv}
+    {choice : FunName → Option DefaultMeasureChoice} {cons : ConName → Option ConDecl}
+    (hread : ConsFieldsReadable cons)
+    (hentry : ∀ f r dd g, (p.reflectDefsWith formation guideOf U R choice).lookup f = some r → p.defs f = some dd →
+      guideOf f = some g → ∃ (q : Check.Input) (path : List Nat), Def.ReflectRechecked q path dd g ∧
+        dd.params.length ≤ dd.names.length ∧
+        dd.ret.Support (· ∈ (CheckDeclarations.definitionInput q dd).formation.atoms) ∧
+        g.Support (CheckDeclarations.definitionInput q dd).formation.atoms ∧
+        dd.body.reflectCoveredWith (CheckDeclarations.definitionInput q dd) g = true)
+    (hblock : ∀ f ts os r dd g q path, (p.reflectDefsWith formation guideOf U R choice).lookup f = some r →
+      p.defs f = some dd → guideOf f = some g → Def.ReflectRechecked q path dd g →
+      ts.length = r.tparams → (∀ t ∈ ts, t.WF 0 0 0) → (∀ t ∈ ts, t.Ordinary) →
+      MathArgs cons ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+        (r.params.map (·.subst ts [])) os →
+      (∀ x ∈ r.argumentRefinements,
+        x.interpret ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+          (ObservationEnvModel.ofArgs os) = true) →
+      (∀ g' ts' os', RankLt ((p.reflectDefsWith formation guideOf U R choice).fuelRank g' (Ty.typeArgSorts ts') os')
+          ((p.reflectDefsWith formation guideOf U R choice).fuelRank f (Ty.typeArgSorts ts) os) →
+        ((p.reflectDefsWith formation guideOf U R choice).ArgsPre cons
+            (p.reflectDefsWith formation guideOf U R choice).standardModel g' ts' os' →
+          ∃ N o, (p.reflectDefsWith formation guideOf U R choice).evalFuel N g' (Ty.typeArgSorts ts') os' = some o) ∧
+        (p.reflectDefsWith formation guideOf U R choice).ResultHoldsAt cons
+          (p.reflectDefsWith formation guideOf U R choice).standardModel g' ts' os') →
+      ObservationEnvModel.MathCtxSubst cons
+        ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts)) ts
+        (ObservationEnvModel.ofArgs os) (dd.params.foldl Ctx.extend []) →
+      (p.reflectTermEnv dd).MathLocals
+        ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+        (ObservationEnvModel.ofArgs os) (ObservationEnvModel.ofArgs os) (dd.params.foldl Ctx.extend []) →
+      Block.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ r.obligations) cons
+        ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts)) ts
+        (ObservationEnvModel.ofArgs os)
+        (fun g' s a =>
+          (p.reflectDefsWith formation guideOf U R choice).CallArgsPre cons
+            ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+            (ObservationEnvModel.ofArgs os) g' s a ∧
+          (p.reflectDefsWith formation guideOf U R choice).CallCovered r
+            ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+            (ObservationEnvModel.ofArgs os) g' s a)
+        (p.reflectBodyEnv formation U f) dd.body (CheckDeclarations.definitionInput q dd)
+        (CheckAdmissible.telQ dd.neffs dd.toFunDecl.tel) [] dd.tparams (dd.params.foldl Ctx.extend []) [] (some dd.ret) .tail
+        (p.reflectTermEnv dd) [] (ObservationEnvModel.ofArgs os)) :
+    (p.reflectDefsWith formation guideOf U R choice).BodyMeaning cons := by
+  apply Program.reflectDefsWith_bodyMeaning_of_cases
+  intro f ts os r hl hlen hw ho hargs hrefs IH dd g o hd hg hoc
+  obtain ⟨q, path, hre, hnl, hsr, hsg, hcov⟩ := hentry f r dd g hl hd hg
+  obtain ⟨-, hrow⟩ := Program.reflectDefsWith_lookup_component hl
+  obtain ⟨dd', g', o', out, hd', hg', hoc', hobs, -, hob⟩ := Program.reflectDefRow?_body hrow
+  rw [hd] at hd'
+  cases hd'
+  rw [hg] at hg'
+  cases hg'
+  rw [hoc] at hoc'
+  cases hoc'
+  obtain ⟨d0, -, -, hd0, -, -, -, hpr, hrr, -⟩ := Program.reflectDefRow?_types hrow
+  rw [hd] at hd0
+  cases hd0
+  obtain ⟨hdict, hobsd⟩ := Program.reflectDefRow?_signature hrow hd
+  have hη := ObservationEnvModel.MathCtxSubst.ofArgs_eraseRanges hread hw (ps := dd.params)
+    (by rw [← hpr]; exact hargs)
+  have hL := Program.reflectTermEnv_mathLocals p dd hobsd
+    ((p.reflectDefsWith formation guideOf U R choice).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+    (ObservationEnvModel.ofArgs os)
+  have hB := hblock f ts os r dd g q path hl hd hg hre hlen hw ho hargs hrefs IH hη hL
+  have hm := hB (path ++ [1]) g dd.ret dd.eff o hsr hsg (Def.ReflectRechecked.checkBlockAt_foldl hdict hnl hre) hoc
+    (fun ob hob' => by
+      rw [hob, ReflectSlotOut.observed?_obligations hobs]
+      exact List.mem_map.mpr ⟨ob, hob', rfl⟩)
+    hcov
+  rw [hrr]
+  exact (hm.mono_calls (fun _ _ _ h => h.1)).mono (fun v h => (MathMeaning.subst_eraseRanges_iff hread _ _ _).mpr h)
+
 end Benitoite.Release.Refinement.Surface

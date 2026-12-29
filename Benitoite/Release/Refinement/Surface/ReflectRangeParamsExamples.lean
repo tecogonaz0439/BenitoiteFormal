@@ -7,6 +7,7 @@ import Benitoite.Release.Refinement.Surface.ReflectCheckerOpen
 import Benitoite.Release.Refinement.Surface.ReflectBodySafe
 import Benitoite.Release.Refinement.Surface.ReflectResolved
 import Benitoite.Release.Refinement.Surface.ReflectDefsSafe
+import Benitoite.Release.Refinement.MathReadingPatternArms
 
 /-! # 範囲の引数を持つ `@reflect` の関数の例
 
@@ -2204,6 +2205,130 @@ private def firstArgTrue (ob : MetricObligation) : Bool :=
   | some r => r.obligations.countP (fun (ob : MetricObligation) =>
       match ob.arguments with | [_, some (.boolean true), _] => true | _ => false) == 1
   | none => false)
+
+
+/-! ## 型引数が呼ぶ側の範囲の変数を読む呼出しと、閉じた経路の本体の入口
+
+範囲の仮引数を持つ関数 `viaId` の本体で、型パラメータを持つ関数 `idT` を、呼ぶ側の範囲の変数を読む型 `Scope.PathIn[R]`
+を型引数にして呼ぶ。範囲の仮引数を持つ関数の本体は開いた経路で再検査する。 -/
+
+/-- `idT[T](x: T) -> T`（`return x`）。 -/
+private def idTD : Def :=
+  { tparams := [TypeCtx.valueParam], neffs := 0, names := ["x"], params := [.tvar 0], ret := .tvar 0,
+    eff := Eff.empty, reflect := some {}, body := ret (.tvar 0) (.local 0) }
+/-- `viaId[range R: path](p: Scope.PathIn[R]) -> Scope.PathIn[R]`（`return idT[Scope.PathIn[R]](x: p)`）。 -/
+private def viaIdD : Def :=
+  { rdecl "p" pathR pathR (ret pathR (.call (.funName "idT" [pathR] [] []) [some "x"] [0] (one (.local 0))))
+    with rangeParams := [.path] }
+private def viaDefs : List (String × Def) := [("idT", idTD), ("viaId", viaIdD)]
+#guard reflect_entry% "via typed" (typed viaDefs)
+#guard reflect_entry% "via entry" (entryOk viaDefs)
+#guard reflect_entry% "id row" ((rowOf viaDefs "idT").isSome)
+#guard reflect_entry% "via row" ((rowOf viaDefs "viaId").isSome)
+#guard reflect_entry% "via clause"
+  (match clausesOf viaDefs "viaId" with
+    | some [⟨.truth, .app (.defined "idT") _ [some (.var 0)]⟩] => true
+    | _ => false)
+#guard reflect_entry% "pathR not wf0" (!(wfIn 0 0 pathR))
+#guard reflect_entry% "pathR erased wf0" (wfIn 0 0 ((pathR.subst ([] : List Ty) []).eraseRanges))
+#guard reflect_entry% "pathR subst not wf0" (!(wfIn 0 0 (pathR.subst ([] : List Ty) [])))
+#guard reflect_entry% "pathR wf1" (wfIn 1 0 pathR)
+
+/-- 直接の呼出しの腕の前提 `hasw`（書いた型引数に呼ぶ側の型引数を代入し、範囲の変数を消した型の整形式）は、`viaId` の
+本体の呼出しの型引数（`[pathR]`。`viaId` は型パラメータを持たないので、呼ぶ側の型引数の列は空）で成り立つ。 -/
+theorem viaId_hasw (nv : Nat) : ∀ a ∈ ([pathR] : List Ty), ((a.subst ([] : List Ty) []).eraseRanges).WF 0 0 nv := by
+  intro a ha
+  simp only [List.mem_singleton] at ha
+  subst ha
+  simp only [pathR, pathIn, Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  simp [Ty.rawBind, Ty.norm, Ty.eraseRanges, RangeIx.eraseRanges, Ty.WF]
+  all_goals first | trivial | simp_all [RangeIx.rawBind, RangeIx.WF]
+
+/-- 範囲の変数を消さない型の範囲の深さ 0 の整形式は、同じ型引数で偽である。 -/
+theorem viaId_hasw_old_false : ¬ ((pathR.subst ([] : List Ty) []).WF 0 0 0) := by
+  simp only [pathR, pathIn, Ty.subst, Ty.substAt, substTypeAt, Ty.bind]
+  simp [Ty.rawBind, Ty.norm, Ty.WF]
+  all_goals first | trivial | simp_all [RangeIx.rawBind, RangeIx.WF]
+
+/-- 定義の本体の再検査（`Def.ReflectRechecked` と、開いた経路の `Def.ReflectRecheckedOpen` の形）を、案内を作る入力と位置で
+評価する。 -/
+private def recheckIn (defs : List (String × Def)) (f : FunName) (i : Nat) (d : Def) (openPath : Bool) : Bool :=
+  let q := input defs
+  let p := source defs
+  let q' : Check.Input := { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f }
+  match p.reflectGuideFor? q f with
+  | some g =>
+    if openPath then
+      CheckOpen.checkBlockAt (CheckOpenDeclarations.definitionInput q' d) (CheckAdmissible.telQ d.neffs d.toFunDecl.tel) [] d.tparams
+        (telBodyEnd [] [] d.toFunDecl.tel).1 (telBodyEnd [] [] d.toFunDecl.tel).2.1
+        (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1) .tail (([0] ++ [i]) ++ [1]) d.body
+        (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 (telBodyEnd [] [] d.toFunDecl.tel).2.2.2 g
+    else
+      Check.checkBlockAt (CheckDeclarations.definitionInput q' d) (CheckAdmissible.telQ d.neffs d.toFunDecl.tel) [] d.tparams
+        (telBodyEnd [] [] d.toFunDecl.tel).1 (telBodyEnd [] [] d.toFunDecl.tel).2.1
+        (some (telBodyEnd [] [] d.toFunDecl.tel).2.2.1) .tail (([0] ++ [i]) ++ [1]) d.body
+        (telBodyEnd [] [] d.toFunDecl.tel).2.2.1 (telBodyEnd [] [] d.toFunDecl.tel).2.2.2 g
+  | none => false
+#guard reflect_entry% "idT closed recheck" (recheckIn viaDefs "idT" 0 idTD false)
+#guard reflect_entry% "viaId closed recheck fails" (!(recheckIn viaDefs "viaId" 1 viaIdD false))
+#guard reflect_entry% "viaId open recheck" (recheckIn viaDefs "viaId" 1 viaIdD true)
+
+/-! 閉じた経路の本体の入口の例: 型パラメータを持ち範囲の仮引数を持たない `idT` だけのプログラム。 -/
+
+private def idDefs : List (String × Def) := [("idT", idTD)]
+theorem idT_checked : CheckTables.checkProgram (input idDefs) (source idDefs) = .ok () := by cbv
+theorem idT_idx : (input idDefs).defs.idxOf? "idT" = some 0 := by cbv
+theorem idT_def : (source idDefs).defs "idT" = some idTD := by cbv
+theorem idT_block : RangeClauseSource.block idTD.body = false := by cbv
+theorem idT_prep : CheckPreparation.prepare (input idDefs) (source idDefs) = ⟨input idDefs, source idDefs⟩ := by cbv
+
+private def qI0 : Check.Input := input idDefs
+private def pI0 : Program := source idDefs
+private def qId : Check.Input :=
+  { qI0 with D := qI0.D.withView (pI0.functionViews "idT"), proofSteps := qI0.functionSteps "idT" }
+theorem idT_coverage : idTD.reflectCoverageOk qId ([0] ++ [0]) = true := by cbv
+
+/-- 閉じた経路の入口の事実: `idT` だけのプログラムで、案内があり、本体の再検査が通り、案内は有限支持で、案内で写しが
+網羅される。 -/
+theorem idT_entry : ∃ g, (source idDefs).reflectGuideFor? (input idDefs) "idT" = some g ∧
+    idTD.ReflectRechecked qId ([0] ++ [0]) g ∧ g.Support (input idDefs).formation.atoms ∧
+    idTD.body.reflectCoveredWith (CheckDeclarations.definitionInput qId idTD) g = true ∧
+    idTD.params.length ≤ idTD.names.length ∧
+    idTD.ret.Support (· ∈ (CheckDeclarations.definitionInput qId idTD).formation.atoms) := by
+  obtain ⟨g, hg, hr⟩ := Program.reflectGuideFor?_rechecked_of_identity idT_prep idT_checked idT_idx idT_def rfl idT_block
+  have hs := Program.reflectGuideFor?_support hg
+  rw [idT_prep] at hs
+  have hg' : idTD.reflectGuide? qId ([0] ++ [0]) = some g := by
+    have h := hg
+    simp only [Program.reflectGuideFor?, idT_prep, idT_idx, idT_def, Option.bind_some] at h
+    exact h
+  exact ⟨g, hg, hr, hs, Def.reflectCoveredWith_of_guide rfl idT_block idT_coverage hg', by simp [idTD],
+    by simp [idTD, Ty.Support]⟩
+
+/-- 閉じた経路の入口の前提（`Program.reflectDefsWith_bodyMeaning_of_entry` の `hentry`）は、`idT` だけのプログラムで成り立つ。 -/
+theorem idT_hentry : ∀ f r dd g, ((source idDefs).reflectDefs (input idDefs)).lookup f = some r →
+    (source idDefs).defs f = some dd → (source idDefs).reflectGuideFor? (input idDefs) f = some g →
+    ∃ (q : Check.Input) (path : List Nat), Def.ReflectRechecked q path dd g ∧ dd.params.length ≤ dd.names.length ∧
+      dd.ret.Support (· ∈ (CheckDeclarations.definitionInput q dd).formation.atoms) ∧
+      g.Support (CheckDeclarations.definitionInput q dd).formation.atoms ∧
+      dd.body.reflectCoveredWith (CheckDeclarations.definitionInput q dd) g = true := by
+  intro f r dd g _ hd hg
+  have hf : f = "idT" ∧ dd = idTD := by
+    by_cases h : f = "idT"
+    · subst h
+      rw [idT_def] at hd
+      exact ⟨rfl, (Option.some.inj hd).symm⟩
+    · exfalso
+      have : (source idDefs).defs f = none := by
+        simp only [source, idDefs, lookup]
+        simp [Ne.symm h]
+      rw [this] at hd
+      cases hd
+  obtain ⟨rfl, rfl⟩ := hf
+  obtain ⟨g', hg', hr, hs, hc, hn, hrs⟩ := idT_entry
+  rw [hg] at hg'
+  cases hg'
+  exact ⟨qId, [0] ++ [0], hr, hn, hrs, hs, hc⟩
 
 end
 end Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
