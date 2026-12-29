@@ -314,7 +314,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofFacts {cons : ConName → Opti
       (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs) ∧
       (∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True)) ∧ fd.ret.ReadPredsAt (fun _ _ => True) ∧
       fd.ret.WF fd.rangeParams.length fd.tparams.length fd.params.length)
-    (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true) (hL : E.MathLocals ι η ηΓ Γ)
     (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
@@ -380,7 +380,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect_inBody_ofFacts {cons : ConName → Opti
       (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs) ∧
       (∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True)) ∧ fd.ret.ReadPredsAt (fun _ _ => True) ∧
       fd.ret.WF fd.rangeParams.length fd.tparams.length fd.params.length)
-    (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
@@ -427,7 +427,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect_inBody_ofFacts {cons : ConName → Opti
     hsig hsp.symm hsr.symm hwf hd hap hpp hdret harg htp
     (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd) hnaR hptR
     (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd)
-    (fun hτN _ _ => by rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN])
+    (fun hτN _ _ => by rw [Ty.typeArgSorts_closeValues, Ty.typeArgSorts_eraseRanges, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN])
     hf hrr (fun _ _ h1 h2 => ⟨h1, h2⟩) (nr := 0) (by rw [hdret]; exact Ty.wf_eraseRanges _ hretw)
     (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_
     (fun _ _ h => by rw [hdret] at h; exact (MathMeaning.subst_eraseRanges_iff hcr _ _ _).mp h)
@@ -473,7 +473,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect_inBody_ofFacts {cons : ConName → 
       (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < fd.neffs) ∧
       (∀ a ∈ fd.params, a.ReadPredsAt (fun _ _ => True)) ∧ fd.ret.ReadPredsAt (fun _ _ => True) ∧
       fd.ret.WF fd.rangeParams.length fd.tparams.length fd.params.length)
-    (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
     (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hQL : E.LocalsCallsAll ι η (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) path)
@@ -525,7 +525,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect_inBody_ofFacts {cons : ConName → 
     ih hsig hsp.symm hsr.symm hwf hd hap hpp hdret harg htp
     (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd) hnaR hptR
     (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd)
-    (fun hτN _ _ => by rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN])
+    (fun hτN _ _ => by rw [Ty.typeArgSorts_closeValues, Ty.typeArgSorts_eraseRanges, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN])
     hf hrr (fun _ _ h1 h2 => ⟨h1, h2⟩) (nr := 0) (by rw [hdret]; exact Ty.wf_eraseRanges _ hretw)
     (fun g₀ o₀ ho₀ hobs => Expr.reflectCases?_callCovered_of_obligationsIn hdB hE hLc ho₀ hobs hp) ?_
     (fun _ _ h => by rw [hdret] at h; exact (MathMeaning.subst_eraseRanges_iff hcr _ _ _).mp h)

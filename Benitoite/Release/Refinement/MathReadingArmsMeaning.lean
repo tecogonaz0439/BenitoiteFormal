@@ -2525,7 +2525,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -2544,7 +2544,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < fd.tparams.length)
     (hC : ∀ p ∈ C, p.kind = .value)
     (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQc : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2556,9 +2556,9 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.funName f ts' es xs)) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
@@ -2592,7 +2592,7 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
       fd.params fd.ret fd.eff
     obtain ⟨hT', hw', hrw'⟩ := CheckArguments.functionRangeTel_facts hT (hxs rs hrs) hfit hw hrw
     rw [hTeq] at hv hT' hw' hrw'
-    have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
+    have hlT : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
       simp [htp, hk.1]
     have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
     have hgl : gl.Support q.formation.atoms := by
@@ -2681,7 +2681,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -2701,7 +2701,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < fd.tparams.length)
     (hC : ∀ p ∈ C, p.kind = .value)
     (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQc : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2713,9 +2713,9 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels positions args)) q rows Δ C
       Γ Φ R p E path ηΓ := by
   intro path'
@@ -2763,7 +2763,7 @@ theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl}
       fd.params fd.ret fd.eff
     obtain ⟨hT', hw', hrw'⟩ := CheckArguments.functionRangeTel_facts hT (hxs rs hrs) hfit hw hrw
     rw [hTeq] at hv hT' hw' hrw'
-    have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
+    have hlT : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
       simp [htp, hk.1]
     have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
     have hgl : gl.Support q.formation.atoms := by

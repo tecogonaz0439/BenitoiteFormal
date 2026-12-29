@@ -126,11 +126,11 @@ theorem MathMeaning.instTel_result_subst_effs_iff {cons : ConName → Option Con
     (hT : T.Support (· ∈ q.atoms)) (has : Ty.SupportList (· ∈ q.atoms) as)
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.atoms)) (hw : (Ty.dependentFn T).WF 0 nt 0)
     (hn : nt ≤ as.length) (hr : T.RowsIn (· < es.length)) (hts : ∀ t ∈ ts, t.WF 0 0 0)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
     (η : ObservationEnvModel) (us : List (Option Observation)) (hpc : T.paramCount = us.length)
     (o : Option Observation) :
     MathMeaning cons ι (η.bindArgs us) ((Surface.CheckFormation.instTel q T as es).result.subst ts []) o ↔
-      MathMeaning cons ι (η.bindArgs us) (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv)) [])
+      MathMeaning cons ι (η.bindArgs us) (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)) [])
         o := by
   rw [Surface.CheckFormation.instTel_eq hT has hesp, ← Tel.result_substAt_closed hts,
     instantiatedTel_subst_typeArgs hw hn hr ts, instantiatedTel_result, MathMeaning.norm_iff]
@@ -214,7 +214,7 @@ theorem Check.callTel_param_math_effs {cons : ConName → Option ConDecl} {ι : 
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation T as es)) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -231,7 +231,7 @@ theorem Check.callTel_param_math_effs {cons : ConName → Option ConDecl} {ι : 
     (hrw : uT.RowsIn (· < es.length)) (hf : uT.result.ReadPredsAt (fun _ _ => True)) :
     MathMeaning cons ι
       (ηΓ.bindArgs ((vs.take i).map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-      (uT.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) [])
+      (uT.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) [])
       ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
   have hts := hη.1
   have hl : os.length = tys.length := by simpa using hos.length_eq
@@ -266,7 +266,7 @@ theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : Symbo
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv')
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -283,7 +283,7 @@ theorem Check.callTel_param_math {cons : ConName → Option ConDecl} {ι : Symbo
     (hrw : uT.RowsIn (· < 0)) (hf : uT.result.ReadPredsAt (fun _ _ => True)) :
     MathMeaning cons ι
       (ηΓ.bindArgs ((vs.take i).map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-      (uT.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) [])
+      (uT.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) [])
       ((v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) :=
   Check.callTel_param_math_effs hr hD hread hpar hhs hT has hasw (by simp) hv hvs hη hΦ os hos hval hi hu hus hw hn hrw hf
 
@@ -294,7 +294,7 @@ theorem Check.callTel_args_math_effs {cons : ConName → Option ConDecl} {ι : S
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as es))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
@@ -309,8 +309,8 @@ theorem Check.callTel_args_math_effs {cons : ConName → Option ConDecl} {ι : S
     (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
     (hrw : (signatureTel ns ps r e).RowsIn (· < es.length)) (hps : ∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True))
-    (hW : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0) :
-    MathArgs cons ι (ps.map (·.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+    (hW : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0) :
+    MathArgs cons ι (ps.map (·.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
   refine ⟨by simp [hlen], fun i a o ha ho => ?_⟩
   simp only [List.getElem?_map, Option.map_eq_some_iff] at ha ho
@@ -342,7 +342,7 @@ theorem Check.callTel_args_math {cons : ConName → Option ConDecl} {ι : Symbol
     (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hread : ConsFieldsReadable cons)
     (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv')
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
@@ -357,8 +357,8 @@ theorem Check.callTel_args_math {cons : ConName → Option ConDecl} {ι : Symbol
     (hlen : ps.length = vs.length) (hnl : ps.length ≤ ns.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel ns ps r e)).WF 0 nt 0) (hn : nt ≤ as.length)
     (hrw : (signatureTel ns ps r e).RowsIn (· < 0)) (hps : ∀ a ∈ ps, a.ReadPredsAt (fun _ _ => True))
-    (hW : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0) :
-    MathArgs cons ι (ps.map (·.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+    (hW : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0) :
+    MathArgs cons ι (ps.map (·.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) :=
   Check.callTel_args_math_effs hr hD hread hpar hhs hT has hasw (by simp) hv hvs hη hΦ os hos hval hlen hnl hw hn hrw
     hps hW
@@ -445,7 +445,7 @@ theorem Check.reflectCall_argsPre_effs {cons : ConName → Option ConDecl} {ι :
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as es))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
@@ -465,9 +465,9 @@ theorem Check.reflectCall_argsPre_effs {cons : ConName → Option ConDecl} {ι :
     (hdp : d.params = ps.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range ps.length).zip ps).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv ps.length x.1)))))
-    (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel g
-      (((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      ((((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) := by
   obtain ⟨hW, hWs, ho, -, -⟩ := reflectCallWitness_facts ι ηΓ hasw
   have hargs := Check.callTel_args_math_effs hr hD hread hpar hhs hT has hasw hesp hv hvs hη hΦ os hos hval hlen hnl hw hn
@@ -493,7 +493,7 @@ theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : Symb
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none)
     (hhs : hh.Support q.formation.atoms)
     (hT : (signatureTel ns ps r e).Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF 0 0 nv')
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hv : Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (CheckFormation.instTel q.formation (signatureTel ns ps r e) as []))
       (hh.ty 0) (hh.eff 0) hh 0 = true)
@@ -513,9 +513,9 @@ theorem Check.reflectCall_argsPre {cons : ConName → Option ConDecl} {ι : Symb
     (hdp : d.params = ps.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range ps.length).zip ps).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv ps.length x.1)))))
-    (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel g
-      (((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      ((((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))) :=
   Check.reflectCall_argsPre_effs hr hD hcons hread hpar hhs hT has hasw (by simp) hv hvs hη hΦ os hos hval hlen hnl hw
     hn hrw hps hwf hd hap hdp hdr hl
@@ -585,7 +585,7 @@ theorem Surface.Check.callTel_result_math_effs {cons : ConName → Option ConDec
     (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hw : (Ty.dependentFn T).WF 0 nt 0) (hn : nt ≤ as.length) (hrw : T.RowsIn (· < es.length))
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hf : T.result.ReadPredsAt (fun _ _ => True))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hf : T.result.ReadPredsAt (fun _ _ => True))
     (hv : Surface.Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (Surface.CheckFormation.instTel q.formation T as es)) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -597,7 +597,7 @@ theorem Surface.Check.callTel_result_math_effs {cons : ConName → Option ConDec
     (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os) :
     ∀ w, MathMeaning cons ι
         (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι ηΓ (a.subst ts []) w := by
   intro w hm
   have hts := hη.1
@@ -635,7 +635,7 @@ theorem Surface.Check.reflectCall_result_math_effs {cons : ConName → Option Co
     (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hw : (Ty.dependentFn T).WF 0 nt 0) (hn : nt ≤ as.length) (hrw : T.RowsIn (· < es.length))
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hv : Surface.Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (Surface.CheckFormation.instTel q.formation T as es)) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -648,26 +648,26 @@ theorem Surface.Check.reflectCall_result_math_effs {cons : ConName → Option Co
     {L : LogicDefs} (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef}
     (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply) (hf : T.result.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ vs.length)
-    (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
-    (hW : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0)
-    (hWs : ∀ t ∈ ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0)
+    (hl : (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hW : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0)
+    (hWs : ∀ t ∈ (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0)
     (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
-    (hargs : MathArgs cons ι (d.params.map (·.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+    (hargs : MathArgs cons ι (d.params.map (·.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι
       (ObservationEnvModel.ofArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os)))) = true)
     (hres : L.ResultHoldsAt cons L.standardModel g
-      (((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      ((((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hdecl : ∀ w, MathMeaning cons ι
         (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (d.ret.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts [])
-      (ι.apply (.defined g) (Ty.typeArgSorts ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+      (ι.apply (.defined g) (Ty.typeArgSorts (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
         (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os)))) := by
-  have ho : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.Ordinary := by
+  have ho : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.Ordinary := by
     intro t ht
     obtain ⟨u, -, rfl⟩ := List.mem_map.mp ht
     exact Ty.closeValues_ordinary _ u

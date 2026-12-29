@@ -353,7 +353,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -380,14 +380,14 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody {cons : ConName → Option ConDe
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hC : ∀ p ∈ C, p.kind = .value)
     (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     Expr.MathMeaningAtIn (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
       (fun g s a => L.CallArgsPre cons ι η g s a ∧ L.CallCovered dB ι η g s a) (prog.reflectBodyEnv formation' U fB)
       (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p E path ηΓ := by
@@ -484,7 +484,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -518,7 +518,7 @@ theorem Expr.MathMeaningAtIn.callReflect_inBody_ofDecl {cons : ConName → Optio
     hr hD hcons hread hpar hagree hctx hfd hT has hasw hesp hxs hnl hw hn hrw hps hη hΦ hL hQL hp hcq hsound hes hlv ih hsig hwf
     hd hap hpp hrr harg htp (Program.reflectDefsWith_params_noTopApp hagree.decls hE hsig hd hfd)
     (by rw [hCd]; exact Program.reflectDefsWith_tparams_value hdB hdd) (fun hτN _ _ => by
-      rw [Ty.typeArgSorts_closeValues, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
+      rw [Ty.typeArgSorts_closeValues, Ty.typeArgSorts_eraseRanges, hι, hts, reflectInstSig_resolvedTypeArgs_subst _ _ _ _ _ hτN]) hf (nr := 0)
     (by rw [hrr]; exact Ty.wf_eraseRanges _ hretw)
     (fun _ _ h => by rw [hrr] at h; exact (MathMeaning.subst_eraseRanges_iff hread _ _ _).mp h)
 

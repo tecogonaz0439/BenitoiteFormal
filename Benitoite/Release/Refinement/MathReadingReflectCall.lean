@@ -8,7 +8,7 @@ import Benitoite.Release.Refinement.MathReadingBodyMeaning
 （`LogicDefs.ResultHoldsAt`）を、署名を閉じた証人の列で結ぶ。
 
 - 証人の列は、呼出しの型引数に呼ぶ側の閉じた型引数を代入し、局所の値を閉じた列
-  `W = (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)` である。`ResultHoldsAt` は、その篩の署名を呼ぶ側の
+  `W = ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)` である。`ResultHoldsAt` は、その篩の署名を呼ぶ側の
   記号の意味で閉じた列 `W.map (Ty.closeSigs ι)` で使う。
 - 呼ばれる側の引数の観測 `us` は、依存列に当てた値の項の解釈の列である。
 - 宣言の対応（`hdecl`）は、表の行の結果の型の意味から検査の依存列の結果の型の意味への移しで置く（範囲の変数を持たない宣言では
@@ -46,7 +46,7 @@ theorem Surface.Check.reflectCall_result_math {cons : ConName → Option ConDecl
     (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hw : (Ty.dependentFn T).WF 0 nt 0) (hn : nt ≤ as.length) (hrw : T.RowsIn (· < 0))
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv')
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv')
     (hv : Surface.Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (Surface.CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -59,26 +59,26 @@ theorem Surface.Check.reflectCall_result_math {cons : ConName → Option ConDecl
     {L : LogicDefs} (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef}
     (hd : L.lookup g = some d) (hap : ι.apply = L.standardModel.apply) (hf : T.result.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ vs.length)
-    (hl : ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
-    (hW : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0)
-    (hWs : ∀ t ∈ ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0)
+    (hl : (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hW : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.WF 0 0 0)
+    (hWs : ∀ t ∈ (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0)
     (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
-    (hargs : MathArgs cons ι (d.params.map (·.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+    (hargs : MathArgs cons ι (d.params.map (·.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι
       (ObservationEnvModel.ofArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os)))) = true)
     (hres : L.ResultHoldsAt cons L.standardModel g
-      (((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      ((((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
       (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
     (hdecl : ∀ w, MathMeaning cons ι
         (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (d.ret.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts [])
-      (ι.apply (.defined g) (Ty.typeArgSorts ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+      (ι.apply (.defined g) (Ty.typeArgSorts (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
         (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os)))) := by
-  have ho : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv), t.Ordinary := by
+  have ho : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv), t.Ordinary := by
     intro t ht
     obtain ⟨u, -, rfl⟩ := List.mem_map.mp ht
     exact Ty.closeValues_ordinary _ u
@@ -142,25 +142,28 @@ theorem Surface.Program.reflectDefsWith_declAgree {formation : Surface.CheckForm
     · rw [harg, hpp]
   · simp [hrf] at hsig
 
-/-- 呼出しの証人の列（型引数に呼ぶ側の閉じた型引数を代入し、局所の値を閉じた列）と、その署名を閉じた列は閉じていて、
+/-- 呼出しの証人の列（型引数に呼ぶ側の閉じた型引数を代入し、範囲の変数を消し、局所の値を閉じた列）と、その署名を閉じた列は閉じていて、
 継続の型を持たない。長さと sort の列は、型引数に呼ぶ側の型引数を代入した列と同じである。 -/
 theorem reflectCallWitness_facts (ι : SymbolModel) (η : ObservationEnvModel) {ts as : List Ty} {nv : Nat}
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF 0 0 nv) :
-    (∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv), t.WF 0 0 0) ∧
-      (∀ t ∈ ((as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0) ∧
-      (∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv), t.Ordinary) ∧
-      ((as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv)).length = as.length ∧
-      Ty.typeArgSorts ((as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv)) =
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF 0 0 nv) :
+    (∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv), t.WF 0 0 0) ∧
+      (∀ t ∈ (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)).map (Ty.closeSigs ι), t.WF 0 0 0) ∧
+      (∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv), t.Ordinary) ∧
+      (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)).length = as.length ∧
+      Ty.typeArgSorts (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)) =
         Ty.typeArgSorts (as.map (·.subst ts [])) := by
-  have hw : ∀ t ∈ (as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv), t.WF 0 0 0 := by
+  have hw : ∀ t ∈ ((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv), t.WF 0 0 0 := by
     intro t ht
     obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hu
-    exact Ty.closeValues_wf η.closeEnv_closed _ (hasw a ha)
-  refine ⟨hw, fun t ht => ?_, fun t ht => ?_, by simp, Ty.typeArgSorts_closeValues _ _⟩
-  · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hu
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hb
+    exact Ty.closeValues_wf η.closeEnv_closed _ (hasw a ha)
+  refine ⟨hw, fun t ht => ?_, fun t ht => ?_, by simp,
+    by rw [Ty.typeArgSorts_closeValues, Ty.typeArgSorts_eraseRanges]⟩
+  · obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ht
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hu
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hc
     exact Ty.closeSigs_closeValues_wf ι (Ty.closeValues_wf η.closeEnv_closed _ (hasw a ha))
   · obtain ⟨u, -, rfl⟩ := List.mem_map.mp ht
     exact Ty.closeValues_ordinary _ u

@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.MathReadingCallWitness
 import Benitoite.Release.Refinement.MathReadingCloseValues
 import Benitoite.Release.Refinement.MathReadingCharacters
+import Benitoite.Release.Refinement.MathReadingEraseRangesMeaning
 
 /-!
 # 依存列に引数を束縛する呼出しの、結果の型の数学の意味
@@ -324,14 +325,29 @@ theorem MathMeaning.subst_congr_iff {cons : ConName → Option ConDecl} {ι : Sy
     MathMeaning cons ι η (f.subst As []) o ↔ MathMeaning cons ι η (f.subst Bs []) o :=
   MathMeaning.subst_congr hread _ ⟨hl, fun i A B hA hB o' _ => h i A B hA hB o'⟩ f hf o (Nat.le_refl _)
 
-/-- 引数を束縛した環境で、束縛の数だけずらした型引数の列を代入した型の意味は、型引数の局所の値を外の環境の項に置いて
-閉じた列を代入した型の意味と同じである。 -/
+/-- 範囲の変数を消した型の数学の意味は、もとの型の数学の意味である（`MathMeaning.subst_eraseRanges_iff` の、型引数を
+代入しない形）。 -/
+theorem MathMeaning.eraseRanges_iff {cons : ConName → Option ConDecl} {ι : SymbolModel} {η : ObservationEnvModel}
+    (hread : ConsFieldsReadable cons) (a : Ty) (o : Option Observation) :
+    MathMeaning cons ι η a.eraseRanges o ↔ MathMeaning cons ι η a o := by
+  have h := MathMeaning.rawBind_eraseRanges (cons := cons) (ι := ι) (n := Observation.optSizeOpt o) (η := η) hread
+    (θ := renEnv id) rfl a
+  rw [Ty.rawBind_id, Ty.rawBind_id] at h
+  exact (h o (Nat.le_refl _)).symm
+
+/-- 型引数の列の sort の列は、型引数の範囲の変数を消しても変わらない。 -/
+theorem Ty.typeArgSorts_eraseRanges (ts : List Ty) :
+    Ty.typeArgSorts (ts.map Ty.eraseRanges) = Ty.typeArgSorts ts := by
+  simp [Ty.typeArgSorts, Ty.sort?_eraseRanges]
+
+/-- 引数を束縛した環境で、束縛の数だけずらした型引数の列を代入した型の意味は、型引数の範囲の変数を消し、局所の値を外の
+環境の項に置いて閉じた列を代入した型の意味と同じである。型引数は、範囲の変数を消した型が整形式であればよい。 -/
 theorem MathMeaning.subst_shiftV_closeValues_iff {cons : ConName → Option ConDecl} {ι : SymbolModel}
     (hread : ConsFieldsReadable cons) (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) {nr nt nv : Nat}
-    {As : List Ty} (hw : ∀ a ∈ As, a.WF nr nt nv) (η : ObservationEnvModel) (us : List (Option Observation))
+    {As : List Ty} (hw : ∀ a ∈ As, a.eraseRanges.WF nr nt nv) (η : ObservationEnvModel) (us : List (Option Observation))
     (f : Ty) (hf : f.ReadPredsAt (fun _ _ => True)) (o : Option Observation) :
     MathMeaning cons ι (η.bindArgs us) (f.subst (As.map (Ty.shiftV us.length 0)) []) o ↔
-      MathMeaning cons ι (η.bindArgs us) (f.subst (As.map (Ty.closeValues η.closeEnv)) []) o := by
+      MathMeaning cons ι (η.bindArgs us) (f.subst ((As.map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)) []) o := by
   refine MathMeaning.subst_congr_iff hread (by simp) ?_ f hf o
   intro i A B hA hB o'
   simp only [List.getElem?_map] at hA hB
@@ -340,7 +356,7 @@ theorem MathMeaning.subst_shiftV_closeValues_iff {cons : ConName → Option ConD
   | some a =>
     simp only [hi, Option.map_some, Option.some.injEq] at hA hB
     subst hA hB
-    rw [MathMeaning.shiftV_iff (ObservationEnvModel.bindArgs_shift η us)]
+    rw [MathMeaning.shiftV_iff (ObservationEnvModel.bindArgs_shift η us), ← MathMeaning.eraseRanges_iff hread a]
     exact MathMeaning.closeValues_env_iff hread hpar (hw a (List.mem_of_getElem? hi)) η _ o'
 
 /-- 呼出しの型引数 `as` で具体化した依存列の結果の型に呼ぶ側の閉じた型引数を代入した型の意味（引数を束縛した環境で
@@ -350,11 +366,11 @@ theorem MathMeaning.instTel_result_subst_iff {cons : ConName → Option ConDecl}
     {q : Surface.CheckFormation.Input} {T : Tel} {as ts : List Ty} {nt nr' nt' nv' : Nat}
     (hT : T.Support (· ∈ q.atoms)) (has : Ty.SupportList (· ∈ q.atoms) as) (hw : (Ty.dependentFn T).WF 0 nt 0)
     (hn : nt ≤ as.length) (hr : T.RowsIn (· < 0)) (hts : ∀ t ∈ ts, t.WF 0 0 0)
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
     (η : ObservationEnvModel) (us : List (Option Observation)) (hpc : T.paramCount = us.length)
     (o : Option Observation) :
     MathMeaning cons ι (η.bindArgs us) ((Surface.CheckFormation.instTel q T as []).result.subst ts []) o ↔
-      MathMeaning cons ι (η.bindArgs us) (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues η.closeEnv)) [])
+      MathMeaning cons ι (η.bindArgs us) (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues η.closeEnv)) [])
         o := by
   rw [Surface.CheckFormation.instTel_eq hT has (by simp), ← Tel.result_substAt_closed hts,
     instantiatedTel_subst_typeArgs hw hn (by simpa using hr) ts, List.map_nil, instantiatedTel_result, List.map_nil,
@@ -376,7 +392,7 @@ theorem Surface.Check.callTel_result_math {cons : ConName → Option ConDecl} {�
     (ha : a.Support (· ∈ q.formation.atoms)) (hhs : hh.Support q.formation.atoms)
     (hT : T.Support (· ∈ q.formation.atoms)) (has : Ty.SupportList (· ∈ q.formation.atoms) as)
     (hw : (Ty.dependentFn T).WF 0 nt 0) (hn : nt ≤ as.length) (hrw : T.RowsIn (· < 0))
-    (hasw : ∀ a ∈ as, (a.subst ts []).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
+    (hasw : ∀ a ∈ as, ((a.subst ts []).eraseRanges).WF nr' nt' nv') (hf : T.result.ReadPredsAt (fun _ _ => True))
     (hv : Surface.Check.valsTel q C Γ tys.length (bindParams Γ tys) (liftMany tys.length Φ) path
       vs (Tel.shiftV tys.length 0 (Surface.CheckFormation.instTel q.formation T as [])) (hh.ty 0) (hh.eff 0)
       hh 0 = true)
@@ -388,7 +404,7 @@ theorem Surface.Check.callTel_result_math {cons : ConName → Option ConDecl} {�
     (hos : MathMeanings cons ι ηΓ (tys.map (·.subst ts [])) os) :
     ∀ w, MathMeaning cons ι
         (ηΓ.bindArgs (vs.map fun v => (v.toTerm?).bind (Term.interpret ι (ηΓ.bindArgs os))))
-        (T.result.subst ((as.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (T.result.subst (((as.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι ηΓ (a.subst ts []) w := by
   intro w hm
   have hts := hη.1

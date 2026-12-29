@@ -527,7 +527,7 @@ theorem Check.reflectCallDirect_math_vals_rng {cons : ConName → Option ConDecl
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names ps₀ r₀ e₀).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : ps₀.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names ps₀ r₀ e₀)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names ps₀ r₀ e₀).RowsIn (· < es.length))
@@ -554,25 +554,25 @@ theorem Check.reflectCallDirect_math_vals_rng {cons : ConName → Option ConDecl
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (ordered.map (·.1.bind (Term.interpret ι η))) ∧
-      (MathArgs cons ι (d.params.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+      (MathArgs cons ι (d.params.map (·.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
           (ordered.map (·.1.bind (Term.interpret ι η))) ∧
         ∀ p ∈ d.argumentRefinements,
           p.interpret ι (ObservationEnvModel.ofArgs (ordered.map (·.1.bind (Term.interpret ι η)))) = true) ∧
       ((hf : fd.ret.ReadPredsAt (fun _ _ => True)) → (hrr : d.ret.ReadPredsAt (fun _ _ => True)) →
         ∀ {nr nt₂ : Nat}, d.ret.WF nr nt₂ fd.params.length →
         L.ResultHoldsAt cons L.standardModel f
-          (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+          ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
           (ordered.map (·.1.bind (Term.interpret ι η))) →
         (∀ w, MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+            (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
           MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
+            (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
         MathMeaning cons ι ηΓ (a.subst ts [])
-          (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+          (ι.apply (.defined f) (Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
             (ordered.map (·.1.bind (Term.interpret ι η))))) := by
   subst hgP hgr
   have hps₀ : ∀ b ∈ fd.params.map g₀, b.ReadPredsAt (fun _ _ => True) := by
@@ -618,7 +618,7 @@ theorem Check.reflectCallDirect_math_vals_effs {cons : ConName → Option ConDec
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
@@ -640,25 +640,25 @@ theorem Check.reflectCallDirect_math_vals_effs {cons : ConName → Option ConDec
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (ordered.map (·.1.bind (Term.interpret ι η))) ∧
-      (MathArgs cons ι (d.params.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+      (MathArgs cons ι (d.params.map (·.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
           (ordered.map (·.1.bind (Term.interpret ι η))) ∧
         ∀ p ∈ d.argumentRefinements,
           p.interpret ι (ObservationEnvModel.ofArgs (ordered.map (·.1.bind (Term.interpret ι η)))) = true) ∧
       ((hf : fd.ret.ReadPredsAt (fun _ _ => True)) → (hrr : d.ret.ReadPredsAt (fun _ _ => True)) →
         ∀ {nr nt₂ : Nat}, d.ret.WF nr nt₂ fd.params.length →
         L.ResultHoldsAt cons L.standardModel f
-          (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+          ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
           (ordered.map (·.1.bind (Term.interpret ι η))) →
         (∀ w, MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+            (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
           MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
+            (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
         MathMeaning cons ι ηΓ (a.subst ts [])
-          (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+          (ι.apply (.defined f) (Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
             (ordered.map (·.1.bind (Term.interpret ι η))))) :=
   Check.reflectCallDirect_math_vals_rng hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw hps
     (List.map_id _).symm rfl (fun _ _ _ _ => Iff.rfl) (fun _ h => h) (Tel.signatureTel_param_wf hw hnl) hη hΦ hos hval
@@ -681,7 +681,7 @@ theorem Check.reflectCallDirect_math_vals {cons : ConName → Option ConDecl} {�
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -703,25 +703,25 @@ theorem Check.reflectCallDirect_math_vals {cons : ConName → Option ConDecl} {�
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (ordered.map (·.1.bind (Term.interpret ι η))) ∧
-      (MathArgs cons ι (d.params.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+      (MathArgs cons ι (d.params.map (·.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
           (ordered.map (·.1.bind (Term.interpret ι η))) ∧
         ∀ p ∈ d.argumentRefinements,
           p.interpret ι (ObservationEnvModel.ofArgs (ordered.map (·.1.bind (Term.interpret ι η)))) = true) ∧
       ((hf : fd.ret.ReadPredsAt (fun _ _ => True)) → (hrr : d.ret.ReadPredsAt (fun _ _ => True)) →
         ∀ {nr nt₂ : Nat}, d.ret.WF nr nt₂ fd.params.length →
         L.ResultHoldsAt cons L.standardModel f
-          (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+          ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
           (ordered.map (·.1.bind (Term.interpret ι η))) →
         (∀ w, MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+            (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
           MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
+            (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
         MathMeaning cons ι ηΓ (a.subst ts [])
-          (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+          (ι.apply (.defined f) (Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
             (ordered.map (·.1.bind (Term.interpret ι η))))) :=
   Check.reflectCallDirect_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw hn hrw hps
     hη hΦ hos hval heq hvs hlv hwf hd hap hdp hdr hl
@@ -748,7 +748,7 @@ theorem Check.reflectCallDirect_math {cons : ConName → Option ConDecl} {ι : S
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -768,25 +768,25 @@ theorem Check.reflectCallDirect_math {cons : ConName → Option ConDecl} {ι : S
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams) :
     L.ArgsPre cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (ordered.map (·.1.bind (Term.interpret ι η))) ∧
-      (MathArgs cons ι (d.params.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []))
+      (MathArgs cons ι (d.params.map (·.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []))
           (ordered.map (·.1.bind (Term.interpret ι η))) ∧
         ∀ p ∈ d.argumentRefinements,
           p.interpret ι (ObservationEnvModel.ofArgs (ordered.map (·.1.bind (Term.interpret ι η)))) = true) ∧
       ((hf : fd.ret.ReadPredsAt (fun _ _ => True)) → (hrr : d.ret.ReadPredsAt (fun _ _ => True)) →
         ∀ {nr nt₂ : Nat}, d.ret.WF nr nt₂ fd.params.length →
         L.ResultHoldsAt cons L.standardModel f
-          (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+          ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
           (ordered.map (·.1.bind (Term.interpret ι η))) →
         (∀ w, MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+            (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
           MathMeaning cons ι (ηΓ.bindArgs (ordered.map (·.1.bind (Term.interpret ι η))))
-            (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
+            (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) →
         MathMeaning cons ι ηΓ (a.subst ts [])
-          (ι.apply (.defined f) (Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)))
+          (ι.apply (.defined f) (Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)))
             (ordered.map (·.1.bind (Term.interpret ι η))))) := by
   have hol : (argObs ι η args xsR).length = tys.length := by simpa using hos.length_eq
   have heq := recordFields_argValues_interpret hX hord
@@ -808,7 +808,7 @@ theorem Ty.reflectSlot_subst_noTopApp {a : Ty} (h : a.NoTopApp) (W : List Ty) :
 theorem reflectCall_want_sort {p : Ty} (hna : p.NoTopApp) {ts' : List Ty} {w : ErasedTy}
     (hw : p.erase.inst (ts'.map Ty.erase) = some w) (ts : List Ty) (ν : ObservationEnv) {s : «Sort»}
     (hs : w.reflectSlot.viewSort = some s) :
-    (p.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ν)) []).sort? = some s := by
+    (p.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ν)) []).sort? = some s := by
   have h1 := ErasedTy.reflectSlot_of_inst hw
   have hf := SortSlot.eq_fixed_of_viewSort hs
   rw [hf] at h1
@@ -832,7 +832,7 @@ theorem reflectCall_want_sort {p : Ty} (hna : p.NoTopApp) {ts' : List Ty} {w : E
       have hi : i < ts'.length := (List.getElem?_eq_some_iff.mp ht).1
       simp only [SortSlot.mapTVar, typeEnvAt, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero, List.length_map, hi,
         List.getElem?_map, ht, Option.map_some, Option.getD_some, shiftTypes_zero]
-      exact (Ty.reflectSlot_fixed_iff _).mpr (by rw [Ty.sort?_closeValues]; exact Ty.sort?_subst_of hts ts)
+      exact (Ty.reflectSlot_fixed_iff _).mpr (by rw [Ty.sort?_closeValues, Ty.sort?_eraseRanges]; exact Ty.sort?_subst_of hts ts)
 
 
 /-- 写しの引数の列の記号の引数の観測: 各位置の型の見方が sort なら、項の値をその sort へそろえても変わらず、項を持たない
@@ -887,7 +887,7 @@ theorem reflectCall_symArgs_eq {cons : ConName → Option ConDecl} {ι ι' : Sym
     {ps : List Ty} (hna : ∀ p ∈ ps, p.NoTopApp) {ts' : List Ty} {want : List ErasedTy}
     (hwant : ps.mapM (fun a => a.erase.inst (ts'.map Ty.erase)) = some want) (ts : List Ty) (ν : ObservationEnv)
     {ordered : List ReflectValue} (hsnd : ordered.map Prod.snd = want) (hfit : ∀ x ∈ ordered, x.Fits = true)
-    (hargs : MathArgs cons ι' (ps.map (·.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ν)) []))
+    (hargs : MathArgs cons ι' (ps.map (·.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ν)) []))
       (ordered.map (·.1.bind (Term.interpret ι η)))) :
     symArgs ι η (want.map ErasedTy.reflectSlot) (ordered.map Prod.fst) =
       ordered.map (·.1.bind (Term.interpret ι η)) := by
@@ -902,7 +902,7 @@ theorem reflectCall_symArgs_eq {cons : ConName → Option ConDecl} {ι ι' : Sym
     simp only [List.getElem?_map, hx, Option.map_some, Option.some.injEq] at hw
     exact hw.symm
   subst hwx
-  have hm := hargs.2 i (p.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ν)) []) (t.interpret ι η)
+  have hm := hargs.2 i (p.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ν)) []) (t.interpret ι η)
     (by simp only [List.getElem?_map, hp, Option.map_some]) (by simp only [List.getElem?_map, hx, Option.map_some, ht,
       Option.bind_some])
   exact MathMeaning.alignTo_eq hm fun s' hs' => by
@@ -995,7 +995,7 @@ theorem Check.reflectCallDirect_value_math_vals_rng {cons : ConName → Option C
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names ps₀ r₀ e₀).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : ps₀.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names ps₀ r₀ e₀)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names ps₀ r₀ e₀).RowsIn (· < es.length))
@@ -1025,22 +1025,22 @@ theorem Check.reflectCallDirect_value_math_vals_rng {cons : ConName → Option C
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
     (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), v.1 = some (.app (.defined f) s args') →
       L.ResultHoldsAt cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) := by
   obtain ⟨sig', ordered, want, res, hs', hord, hwant, hres', hsnd, hfit, rfl⟩ := ReflectTermEnv.call?_app_fits hcall
   rw [hsig] at hs'
@@ -1051,7 +1051,7 @@ theorem Check.reflectCallDirect_value_math_vals_rng {cons : ConName → Option C
   obtain ⟨-, ⟨hargs, hrefs⟩, hR⟩ := Check.reflectCallDirect_math_vals_rng hr hD hcons hread hpar hhs ha hv hsub hT
     has hasw hesp hnl hw hn hrw hps hgP hgr hgM hgR hgW hη hΦ hos hval (heq _ hord).2 hvs hlv hwf hd hap hdp hdr hl
   have hres0 : L.ResultHoldsAt cons L.standardModel f
-      (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+      ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
       (ordered.map (·.1.bind (Term.interpret ι η))) := by
     have h0 := hres _ _ rfl
     have hargs' := hargs
@@ -1070,7 +1070,7 @@ theorem Check.reflectCallDirect_value_math_vals_rng {cons : ConName → Option C
   have h1 := LogicDefs.ResultHoldsAt.closeSigs_math hcons hread hwf hd hap hres0 hl hWs ho hps' hrr
     hargs hrefs
   have hτ : ∀ (j : Nat) (t : Ty), ts'[j]? = some t →
-      t.reflectSlot.resolve ι = (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv))[j]?).bind Ty.sort? := by
+      t.reflectSlot.resolve ι = ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv))[j]?).bind Ty.sort? := by
     intro j t ht
     have h2 := congrArg (·[j]?) (hτW want res)
     simp only [Ty.typeArgSorts, SymbolSig.resolvedTypeArgs, reflectInstSig, List.getElem?_map, ht,
@@ -1099,7 +1099,7 @@ theorem Check.reflectCallDirect_value_math_vals_effs {cons : ConName → Option 
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
@@ -1124,22 +1124,22 @@ theorem Check.reflectCallDirect_value_math_vals_effs {cons : ConName → Option 
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
     (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), v.1 = some (.app (.defined f) s args') →
       L.ResultHoldsAt cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) :=
   Check.reflectCallDirect_value_math_vals_rng hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw hps
     (List.map_id _).symm rfl (fun _ _ _ _ => Iff.rfl) (fun _ h => h) (Tel.signatureTel_param_wf hw hnl) hη hΦ hos hval
@@ -1161,7 +1161,7 @@ theorem Check.reflectCallDirect_value_math_vals {cons : ConName → Option ConDe
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -1186,22 +1186,22 @@ theorem Check.reflectCallDirect_value_math_vals {cons : ConName → Option ConDe
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
     (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), v.1 = some (.app (.defined f) s args') →
       L.ResultHoldsAt cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) :=
   Check.reflectCallDirect_value_math_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw hn
     hrw hps hη hΦ hos hval heq hvs hsig hsp hsr hcall hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hretw hres
@@ -1226,7 +1226,7 @@ theorem Check.reflectCallDirect_value_math {cons : ConName → Option ConDecl} {
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -1247,22 +1247,22 @@ theorem Check.reflectCallDirect_value_math {cons : ConName → Option ConDecl} {
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {nr nt₂ : Nat} (hretw : d.ret.WF nr nt₂ fd.params.length)
     (hres : ∀ (s : SymbolSig) (args' : List (Option Term)), v.1 = some (.app (.defined f) s args') →
       L.ResultHoldsAt cons L.standardModel f
-        (((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
+        ((((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι))
         (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     MathMeaning cons ι ηΓ (a.subst ts []) (v.1.bind (Term.interpret ι η)) := by
   have hol : (argObs ι η args xsR).length = tys.length := by simpa using hos.length_eq
   refine Check.reflectCallDirect_value_math_vals hr hD hcons hread hpar hhs ha hv hsub hT has hasw hnl hw hn hrw
@@ -1882,7 +1882,7 @@ theorem Check.reflectCallDirect_callsAll_vals_rng {cons : ConName → Option Con
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names ps₀ r₀ e₀).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : ps₀.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names ps₀ r₀ e₀)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names ps₀ r₀ e₀).RowsIn (· < es.length))
@@ -1912,10 +1912,10 @@ theorem Check.reflectCallDirect_callsAll_vals_rng {cons : ConName → Option Con
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι) {Q : CallCond}
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
     (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
@@ -1934,7 +1934,7 @@ theorem Check.reflectCallDirect_callsAll_vals_rng {cons : ConName → Option Con
   cases ht
   refine ⟨Term.slotsCallsAll_of_values ordered (fun x hx => hxs x (reflectArgsInOrder_mem hord x hx)), ?_⟩
   refine hQ _ _ ?_ hqr.2
-  refine ⟨((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι),
+  refine ⟨(((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).map (Ty.closeSigs ι),
     by rw [Ty.typeArgSorts_closeSigs]; exact hτW want res, ?_⟩
   rw [hdp, MathArgs.eraseRanges_iff hread] at hargs
   have hsym := reflectCall_symArgs_eq hnaP hwant ts ηΓ.closeEnv hsnd hfit hargs
@@ -1957,7 +1957,7 @@ theorem Check.reflectCallDirect_callsAll_vals_effs {cons : ConName → Option Co
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
@@ -1982,10 +1982,10 @@ theorem Check.reflectCallDirect_callsAll_vals_effs {cons : ConName → Option Co
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι) {Q : CallCond}
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
     (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
@@ -2010,7 +2010,7 @@ theorem Check.reflectCallDirect_callsAll_vals {cons : ConName → Option ConDecl
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -2035,10 +2035,10 @@ theorem Check.reflectCallDirect_callsAll_vals {cons : ConName → Option ConDecl
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι) {Q : CallCond}
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
     (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
@@ -2065,7 +2065,7 @@ theorem Check.reflectCallDirect_callsAll {cons : ConName → Option ConDecl} {ι
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -2086,10 +2086,10 @@ theorem Check.reflectCallDirect_callsAll {cons : ConName → Option ConDecl} {ι
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι) {Q : CallCond}
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
     (hQr : ∀ t, v.1 = some t → t.CallsAll Qr)
@@ -2219,7 +2219,7 @@ theorem Check.reflectCallDirect_cases_meaning_vals_rng {cons : ConName → Optio
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names ps₀ r₀ e₀).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : ps₀.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names ps₀ r₀ e₀)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names ps₀ r₀ e₀).RowsIn (· < es.length))
@@ -2252,11 +2252,11 @@ theorem Check.reflectCallDirect_cases_meaning_vals_rng {cons : ConName → Optio
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2266,9 +2266,9 @@ theorem Check.reflectCallDirect_cases_meaning_vals_rng {cons : ConName → Optio
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs := by
   refine reflectCombine_meaning_of_guarded hcs (fun g xsR v hx hg hm hcall => ?_) hcomb
   obtain ⟨os, hos, hval, heq⟩ := hagree xsR hm
@@ -2303,7 +2303,7 @@ theorem Check.reflectCallDirect_cases_meaning_vals_effs {cons : ConName → Opti
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
@@ -2331,11 +2331,11 @@ theorem Check.reflectCallDirect_cases_meaning_vals_effs {cons : ConName → Opti
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2345,9 +2345,9 @@ theorem Check.reflectCallDirect_cases_meaning_vals_effs {cons : ConName → Opti
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
   Check.reflectCallDirect_cases_meaning_vals_rng hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw
     hps (List.map_id _).symm rfl (fun _ _ _ _ => Iff.rfl) (fun _ h => h) (Tel.signatureTel_param_wf hw hnl) hη hΦ hcs
@@ -2371,7 +2371,7 @@ theorem Check.reflectCallDirect_cases_meaning_vals {cons : ConName → Option Co
     (hsub : Check.subtype q (bindParams Γ tys) (liftMany tys.length Φ) hh 0 (hh.ty 0)
       (a.shiftV tys.length 0) = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -2399,11 +2399,11 @@ theorem Check.reflectCallDirect_cases_meaning_vals {cons : ConName → Option Co
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2413,9 +2413,9 @@ theorem Check.reflectCallDirect_cases_meaning_vals {cons : ConName → Option Co
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
   Check.reflectCallDirect_cases_meaning_vals_effs hr hD hcons hread hpar hhs ha hv hsub hT has hasw (by simp) hnl hw
     hn hrw hps hη hΦ hcs hagree hvs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw
@@ -2440,7 +2440,7 @@ theorem Check.reflectCallDirect_cases_meaning_rng {cons : ConName → Option Con
     {path₀ : List Nat} {ga : Check.Guide}
     (hty : Check.checkTypesAt q rows Δ C Γ Φ R path₀ args.evaluated tys ε ga = true)
     (hT : (signatureTel fd.names ps₀ r₀ e₀).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : ps₀.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names ps₀ r₀ e₀)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names ps₀ r₀ e₀).RowsIn (· < es.length))
@@ -2465,11 +2465,11 @@ theorem Check.reflectCallDirect_cases_meaning_rng {cons : ConName → Option Con
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2479,9 +2479,9 @@ theorem Check.reflectCallDirect_cases_meaning_rng {cons : ConName → Option Con
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs := by
   refine Check.reflectCallDirect_cases_meaning_vals_rng hr hD hcons hread hpar hhs ha hv hsub hT has hasw hesp hnl hw hn hrw
     hps hgP hgr hgM hgR hgW hη hΦ hcs (fun xsR hm => ?_) (recordFields_argValues_toTerm_isSome _ _ _ args) hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf hrr hQ hretw hcov hres hdecl
@@ -2510,7 +2510,7 @@ theorem Check.reflectCallDirect_cases_meaning_effs {cons : ConName → Option Co
     {path₀ : List Nat} {ga : Check.Guide}
     (hty : Check.checkTypesAt q rows Δ C Γ Φ R path₀ args.evaluated tys ε ga = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv') (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms))
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < es.length))
@@ -2530,11 +2530,11 @@ theorem Check.reflectCallDirect_cases_meaning_effs {cons : ConName → Option Co
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2544,9 +2544,9 @@ theorem Check.reflectCallDirect_cases_meaning_effs {cons : ConName → Option Co
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
   Check.reflectCallDirect_cases_meaning_rng hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw hesp hnl hw hn hrw
     hps (List.map_id _).symm rfl (fun _ _ _ _ => Iff.rfl) (fun _ h => h) (Tel.signatureTel_param_wf hw hnl) hctx htys
@@ -2576,7 +2576,7 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
     {path₀ : List Nat} {ga : Check.Guide}
     (hty : Check.checkTypesAt q rows Δ C Γ Φ R path₀ args.evaluated tys ε ga = true)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF 0 nt 0) (hn : nt ≤ ts'.length)
     (hrw : (signatureTel fd.names fd.params fd.ret fd.eff).RowsIn (· < 0))
@@ -2596,11 +2596,11 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
     (hap : ι.apply = L.standardModel.apply) (hdp : d.params = fd.params.map Ty.eraseRanges) (hdret : d.ret = fd.ret.eraseRanges)
     (hdr : d.argumentRefinements = ((List.range fd.params.length).zip fd.params).map (fun x : Nat × Ty =>
       Pred.ofConjuncts (x.2.refinementPredicates.map (predBind (argumentRefinementEnv fd.params.length x.1)))))
-    (hl : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
+    (hl : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams)
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp) (hnaR : d.ret.NoTopApp)
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < ts'.length)
     (hτW : ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQ : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2610,9 +2610,9 @@ theorem Check.reflectCallDirect_cases_meaning {cons : ConName → Option ConDecl
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) cs :=
   Check.reflectCallDirect_cases_meaning_effs hr hD hcons hread hpar hhs ha hv hsub hty hT has hasw (by simp) hnl hw hn
     hrw hps hctx htys hη hΦ hcq hsound hes hcs hsig hsp hsr hcomb hwf hd hap hdp hdret hdr hl hnaP hnaR hptR hτW hf
@@ -2741,7 +2741,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -2765,7 +2765,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
     (hptR : ∀ i, d.ret.reflectSlot = .tvar i → i < fd.tparams.length)
     (hC : ∀ p ∈ C, p.kind = .value)
     (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQc : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2777,9 +2777,9 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p E
       path ηΓ := by
   intro path'
@@ -2813,7 +2813,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           simp only [Check.Guide.Support] at hg
           exact hg.1
         have hk := Check.checkExprAt_callDirect_typeArgs hfd hc
-        have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
+        have hlT : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
           simp [htp, hk.1]
         have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
         have hn' : nt ≤ ts'.length := by rw [hk.1]; exact hn
@@ -2868,7 +2868,7 @@ theorem Expr.MathMeaningAtIn.callReflect {cons : ConName → Option ConDecl} {ι
           simp only [Check.Guide.Support] at hg
           exact hg.1
         have hk := Check.checkExprAt_callDirectValues_typeArgs hfd hc
-        have hlT : ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
+        have hlT : (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)).length = d.tparams := by
           simp [htp, hk.1]
         have hτW' := hτW (CheckFormation.argsKinded_noTapp hC _ _ hk.2)
         have hn' : nt ≤ ts'.length := by rw [hk.1]; exact hn
@@ -2956,7 +2956,7 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
     (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hfd : q.D.funs f = some fd)
     (hT : (signatureTel fd.names fd.params fd.ret fd.eff).Support (· ∈ q.formation.atoms))
-    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', (a.subst ts []).WF 0 0 nv')
+    (has : Ty.SupportList (· ∈ q.formation.atoms) ts') (hasw : ∀ a ∈ ts', ((a.subst ts []).eraseRanges).WF 0 0 nv')
     (hesp : ∀ e ∈ es, e.Support (· ∈ q.formation.atoms)) (hxs : CheckArguments.RangeSupport q.formation.atoms xs)
     (hnl : fd.params.length ≤ fd.names.length) {nt : Nat}
     (hw : (Ty.dependentFn (signatureTel fd.names fd.params fd.ret fd.eff)).WF fd.rangeParams.length nt 0) (hn : nt ≤ fd.tparams.length)
@@ -2979,7 +2979,7 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
     (hnaP : ∀ p ∈ fd.params, p.NoTopApp)
     (hC : ∀ p ∈ C, p.kind = .value)
     (hτW : (∀ a ∈ ts', a.NoTapp) → ∀ (args : List ErasedTy) (res : ErasedTy),
-      Ty.typeArgSorts ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) =
+      Ty.typeArgSorts (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) =
         (reflectInstSig (ts'.map Ty.erase) args res).resolvedTypeArgs ι)
     (hf : fd.ret.ReadPredsAt (fun _ _ => True))
     {Qr : CallCond} (hQc : ∀ rsig targs, L.CallArgsPre cons ι η f rsig targs → Qr f rsig targs → Q f rsig targs)
@@ -2991,9 +2991,9 @@ theorem Expr.MathMeaningAtIn.callReflect_ofAgree {cons : ConName → Option ConD
       Ty.typeArgSorts ts'' = s.resolvedTypeArgs ι →
       L.ResultHoldsAt cons L.standardModel f ts'' (symArgs ι η s.arguments args'))
     (hdecl : ∀ (us : List (Option Observation)) w, MathMeaning cons ι (ηΓ.bindArgs us)
-        (d.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w →
+        (d.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w →
       MathMeaning cons ι (ηΓ.bindArgs us)
-        (fd.ret.subst ((ts'.map (·.subst ts [])).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
+        (fd.ret.subst (((ts'.map (·.subst ts [])).map Ty.eraseRanges).map (Ty.closeValues ηΓ.closeEnv)) []) w) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p E
       path ηΓ := by
   obtain ⟨fd', hfd', -, hsp, hsr⟩ := hagree.decls.sigs f sig hsig
