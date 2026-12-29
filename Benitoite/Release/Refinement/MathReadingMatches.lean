@@ -1469,7 +1469,7 @@ set_option maxHeartbeats 4000000 in
 /-- 評価する引数のある全体の一致の呼出し（`f(x).matches("a.c")`・`s.matches("a" + "b")` の形。少なくとも一つの引数が
 値でない）: 評価する引数の式の言明から、呼出しの式の言明を得る。型付けは直接の呼出しの規則（`E_CallDirect`）で、評価する
 引数は依存列に束縛し、値の引数は束縛した数だけずらして当てる。写しのパターンの位置は、写すか、定数のパターンの文字列の項
-に置く。評価する定数のパターンの観測は、検査の型の意味を満たす文字列の定数である
+に置く。評価する引数の式の言明は、その引数の写しの計画が写す（`.translate`）ときだけ求める。評価する定数のパターンの観測は、検査の型の意味を満たす文字列の定数である
 （`Check.checkExprAt_patternConst_math`）。 -/
 theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
@@ -1482,8 +1482,12 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
     (hmix : e1.argValueOf? = none ∨ e2.argValueOf? = none) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
-    (ih1 : e1.argValueOf? = none → Expr.MathMeaningAtIn Obs cons ι ts η Q B e1 q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih2 : e2.argValueOf? = none → Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
+    (ih1 : e1.argValueOf? = none →
+      ReflectArgPlan.headOf (reflectArgPlans (.primName "String.matches" ts' es xs) positions [e1, e2]) = .translate →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B e1 q rows Δ C Γ Φ R .other E path ηΓ)
+    (ih2 : e2.argValueOf? = none →
+      ReflectArgPlan.headOf (reflectArgPlans (.primName "String.matches" ts' es xs) positions [e1, e2]).tail = .translate →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.call (.primName "String.matches" ts' es xs) labels positions (.cons e1 (.cons e2 .nil))) q rows Δ C Γ Φ R p E
       path ηΓ := by
@@ -1570,7 +1574,7 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l1.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · refine ih1 hev1 _ ge1 l1 ε o1 hl1 hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+              · refine ih1 hev1 hpl _ ge1 l1 ε o1 hl1 hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
                 have hk := reflectPatternSkips_head_of_translate hpl
                 simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_two_none hev1 hev2, Exprs.evaluated_cons,
                   hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, hk, Bool.false_or,
@@ -1581,7 +1585,7 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
                   (Check.checkExprAt_patternConst_math hr hD hstr hctx hη hΦ hpc hes1 hl1 hge1 hce1)
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (l2.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · refine ih2 hev2 _ ge2 l2 ε o2 hl2 hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+              · refine ih2 hev2 hpl _ ge2 l2 ε o2 hl2 hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
                 have hk := reflectPatternSkips_second_of_translate hpl
                 simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_two_none hev1 hev2, Exprs.evaluated_cons,
                   hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, hk, Bool.false_or,
@@ -1655,7 +1659,7 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm1 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o1.cases := by
               rcases hok1 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho1 <;> dsimp only at ho1
-              · refine ih1 hev1 _ ge1 lt ε o1 hlt hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+              · refine ih1 hev1 hpl _ ge1 lt ε o1 hlt hge1 hce1 ho1 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
                 have hk := reflectPatternSkips_head_of_translate hpl
                 simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_second_value hev1 hev2, Exprs.evaluated_cons,
                   hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, List.head?_take_one_bool, hk,
@@ -1762,7 +1766,7 @@ theorem Expr.MathMeaningAtIn.callMatchesDirect {cons : ConName → Option ConDec
             obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
             have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
               rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-              · refine ih2 hev2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+              · refine ih2 hev2 hpl _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
                 have hk := reflectPatternSkips_second_of_translate hpl
                 simp only [Expr.reflectCoveredWith, reflectEvaluatedSkips_first_value hev1 hev2, Exprs.evaluated_cons,
                   hev1, hev2, Exprs.evaluated_nil, Exprs.reflectCoveredSkip, List.head?_drop_one_bool, hk,
@@ -1896,7 +1900,8 @@ theorem reflectArgPlans_matches_head1 (ts : List Ty) (es : List Eff) (xs : List 
 set_option maxHeartbeats 4000000 in
 /-- 右辺が引数のある全体の一致の呼出しのパイプ（`s |> String.matches("a.c")` の形。`E_PipeCallDirect`）: 左辺と引数の
 式の言明から、パイプの式の言明を得る。左辺と引数はどちらも依存列に束縛する。写しの位置の列は `0 :: positions` で、
-全体の一致の写しが通れば `positions = [1]` である。 -/
+全体の一致の写しが通れば `positions = [1]` である。引数の式の言明は、引数の写しの計画が写す（`.translate`）ときだけ
+求める。 -/
 theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
     {l : Expr} {labels : List (Option String)} {positions : List Nat} {e2 : Expr} {q : Check.Input}
@@ -1906,7 +1911,8 @@ theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl}
     (hes : Check.ExprSupport q e2) {ηΓ : ObservationEnvModel}
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (ihl : Expr.MathMeaningAtIn Obs cons ι ts η Q B l q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih2 : Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
+    (ih2 : ReflectArgPlan.headOf (reflectArgPlans (.primName "String.matches" ts' es xs) positions [e2]) = .translate →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B e2 q rows Δ C Γ Φ R .other E path ηΓ) :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B
       (.pipe l (.call (.primName "String.matches" ts' es xs) labels positions (.cons e2 .nil))) q rows Δ C Γ Φ R p E
       path ηΓ := by
@@ -1973,7 +1979,7 @@ theorem Expr.MathMeaningAtIn.pipeCallMatches {cons : ConName → Option ConDecl}
       (hObs.of_sub (fun _ hm => by simp [hm])) (by reflect_cov_child)
     have hm2 : ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (lt.subst ts [])) o2.cases := by
       rcases hok2 with hpl | ⟨str, hpc, hpl⟩ <;> rw [hpl] at ho2 <;> dsimp only at ho2
-      · refine ih2 _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
+      · refine ih2 hpl _ ge2 lt ε o2 hlt hge2 hce2 ho2 (hObs.of_sub (fun _ hm => by simp [hm])) ?_
         have hk := reflectPatternSkips_head_of_translate hpl
         have hrl2 : (Exprs.cons e2 .nil).reflectList = [e2] := rfl
         simp only [Expr.reflectCoveredWith, Exprs.reflectCoveredSkip, hrl2, hk, Bool.false_or,
