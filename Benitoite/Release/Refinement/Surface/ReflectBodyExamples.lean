@@ -230,7 +230,7 @@ private def restTs : Term := listSliceTerm (.var 0) (.integer 1) (.add lenTs (.i
 `Rose` の構成子 `Node(value: Integer, children: List[Rose])` の `size` と `sizeAll` は互いを呼ぶので一つの成分になる。
 data の構造の再帰を含む成分では、リストの関数 `sizeAll` の既定の measure も `dataSize` にする（両方に `.dataArg 0`）。
 義務 `dataSize(cs) < dataSize(t)`・`dataSize(first) < dataSize(ts)`・`dataSize(rest) < dataSize(ts)` の値の例は
-`MathReadingSound.lean` の `RoseSizeExample` にある。 -/
+`MathReadingScopeHolds.lean` の `RoseSizeExample` にある。 -/
 
 private def roseTy : Ty := .data "Rose" []
 private def roseFormation : CheckFormation.Input := { atoms := [], ctors := fun d => if d = "Rose" then ["Node"] else [] }
