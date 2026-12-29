@@ -2124,6 +2124,135 @@ theorem reflectCombine_none_of_length {children : List (List ReflectSlotCase)}
   rw [hx]
   simp [List.mapM_cons, hb x.2 hl]
 
+/-- 場合の言明が成り立つ場合の列は空でない。 -/
+theorem ReflectCasesMeaning.ne_nil {ι : SymbolModel} {η : ObservationEnvModel} {Q : CallCond}
+    {M : Option Observation → Prop} {cs : List ReflectSlotCase} (h : ReflectCasesMeaning ι η Q M cs) : cs ≠ [] := by
+  obtain ⟨-, ⟨c, hc, -⟩, -⟩ := h
+  rintro rfl
+  cases hc
+
+/-- 判定の関数の呼出しの写しは、子が一つでなければ（子の場合の列が全て空でないとき）失敗する。 -/
+theorem reflectCallOut?_tester_none_of_length {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {fn : FunName} {c : ConName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {positions : List Nat}
+    {srcs : List Expr} {os : List ReflectSlotOut} (ht : B.testerOf fn = some c) (hs : E.sigOf fn = none)
+    (hne : ∀ o ∈ os, o.cases ≠ []) (hlen : os.length ≠ 1) :
+    reflectCallOut? B E path (.funName fn ts' es xs) positions srcs os = none := by
+  unfold reflectCallOut?
+  simp only [reflectOuts, ht, hs]
+  rw [reflectCombinePred_none_of_length (by simpa using hne)]
+  · rfl
+  · intro vs hvs
+    simp only [List.length_map] at hvs
+    match vs, hvs with
+    | [], _ => rfl
+    | [_], h => exact absurd h.symm hlen
+    | (a, _) :: _ :: _, _ => cases a <;> rfl
+
+/-- 観測の列への写しは長さを保つ。 -/
+theorem reflectValues_observed_length : (vs : List ReflectValue) → ∀ {ys : List (Term × ErasedTy)},
+    vs.mapM ReflectValue.observed? = some ys → ys.length = vs.length
+  | [], ys, h => by simp at h; subst h; rfl
+  | v :: vs, ys, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨y, -, ys', hys', rfl⟩ := h
+    simp [reflectValues_observed_length vs hys']
+
+/-- 名前の呼出しの項は、`@reflect` の署名の無い名前では、値が一つでなければ作れない。 -/
+theorem ReflectTermEnv.funCall?_none_of_length {E : ReflectTermEnv} {fn : FunName} {ts' : List Ty}
+    {positions : List Nat} {vs : List ReflectValue} (hs : E.sigOf fn = none) (hl : vs.length ≠ 1) :
+    E.funCall? fn ts' positions vs = none := by
+  have hc : E.call? fn ts' positions vs = none := by simp [ReflectTermEnv.call?, hs]
+  have ha : E.accessor? fn ts' positions vs = none := by
+    unfold ReflectTermEnv.accessor?
+    split
+    · rename_i hv
+      exact absurd (by simp) hl
+    · rfl
+  have hw : ∀ ys : List (Term × ErasedTy), ys.length ≠ 1 → reflectWidenTerm? positions ys = none := by
+    intro ys hy
+    unfold reflectWidenTerm?
+    split
+    · exact absurd rfl hy
+    · rfl
+  unfold ReflectTermEnv.funCall?
+  rw [hc, ha]
+  simp only
+  split
+  · cases hm : vs.mapM ReflectValue.observed? with
+    | none => rfl
+    | some ys =>
+      simp only [Option.bind_some, hw ys (by rw [reflectValues_observed_length vs hm]; exact hl), Option.map_none]
+  · rfl
+
+/-- 欄の参照と幅を広げる変換の呼出しの写しは、子が一つでなければ（子の場合の列が全て空でないとき）失敗する。 -/
+theorem reflectCallOut?_funCall_none_of_length {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {fn : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {positions : List Nat}
+    {srcs : List Expr} {os : List ReflectSlotOut} (ht : B.testerOf fn = none) (hs : E.sigOf fn = none)
+    (hne : ∀ o ∈ os, o.cases ≠ []) (hlen : os.length ≠ 1) :
+    reflectCallOut? B E path (.funName fn ts' es xs) positions srcs os = none := by
+  unfold reflectCallOut?
+  simp only [reflectOuts, ht, hs]
+  rw [reflectCombine_none_of_length (by simpa using hne)]
+  · rfl
+  · intro vs hvs
+    simp only [List.length_map] at hvs
+    exact ReflectTermEnv.funCall?_none_of_length hs (by rw [hvs]; exact hlen)
+
+/-- `String.matches` でない組込みの関数の項は、値が一つでなければ作れない。 -/
+theorem ReflectTermEnv.primCallObserved?_none_of_length {E : ReflectTermEnv} {b : PrimName} {ts' : List Ty}
+    {positions : List Nat} {srcs : List Expr} {ys : List (Term × ErasedTy)} (hm : b ≠ "String.matches")
+    (hl : ys.length ≠ 1) : E.primCallObserved? b ts' positions srcs ys = none := by
+  have hw : reflectWidenTerm? positions ys = none := by
+    unfold reflectWidenTerm?
+    split
+    · exact absurd rfl hl
+    · rfl
+  have hmeas : reflectMeasureTerm? b ts' positions ys = none := by
+    unfold reflectMeasureTerm?
+    split
+    · exact absurd rfl hl
+    · rfl
+  have hmb : (b == "String.matches") = false := by simpa using hm
+  unfold ReflectTermEnv.primCallObserved?
+  split
+  · rfl
+  split
+  · split
+    · exact hw
+    · rfl
+  rw [hmb]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  split
+  · split
+    · rename_i hp
+      exact absurd rfl hl
+    · rfl
+  · exact hmeas
+
+/-- `String.charactersIn` と `String.matches` でない組込みの関数の呼出しの写しは、子が一つでなければ（子の場合の列が
+全て空でないとき）失敗する。 -/
+theorem reflectCallOut?_prim_none_of_length {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}
+    {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {positions : List Nat}
+    {srcs : List Expr} {os : List ReflectSlotOut} (hci : b ≠ "String.charactersIn") (hm : b ≠ "String.matches")
+    (hne : ∀ o ∈ os, o.cases ≠ []) (hlen : os.length ≠ 1) :
+    reflectCallOut? B E path (.primName b ts' es xs) positions srcs os = none := by
+  have hcb : (b == "String.charactersIn") = false := by simpa using hci
+  unfold reflectCallOut?
+  simp only [reflectOuts, hcb, Bool.false_eq_true, ↓reduceIte]
+  rw [reflectCombine_none_of_length (by simpa using hne)]
+  · rfl
+  · intro vs hvs
+    simp only [List.length_map] at hvs
+    unfold ReflectTermEnv.primCall?
+    cases hmv : vs.mapM ReflectValue.observed? with
+    | none => rfl
+    | some ys =>
+      simp only [Option.bind_some]
+      rw [ReflectTermEnv.primCallObserved?_none_of_length hm
+        (by rw [reflectValues_observed_length vs hmv, hvs]; exact hlen)]
+      rfl
+
 /-! ## パイプの呼出しの位置の列を呼ばれる側の仮引数の数で決める段 -/
 
 /-- 右辺が呼出しのパイプの検査（`E_PipeCallDirect`）の、位置の列の条件。 -/
