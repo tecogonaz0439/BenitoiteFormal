@@ -2079,6 +2079,165 @@ theorem Expr.MathMeaningAtIn.of_callPrimArity1 {Obs : MetricObligation → Prop}
     | cons _ _ => simp [Exprs.length] at hlen
     | nil => exact H e rfl rfl path' g a ε o ha hg hc ho hObs hcvr
 
+/-! ## 子の場合の直積の長さ
+
+呼ばれる側の仮引数の数と違う数の引数を写すと節点の項が作れないこと（写しが失敗する場合）を述べるための、直積の補題。 -/
+
+/-- 子の場合の直積の各組は、子の数だけの値を持つ。 -/
+theorem reflectProduct_length : (children : List (List ReflectSlotCase)) →
+    ∀ x ∈ reflectProduct children, x.2.length = children.length
+  | [], x, hx => by simp [reflectProduct] at hx; subst hx; rfl
+  | cs :: rest, x, hx => by
+    simp only [reflectProduct, List.mem_flatMap, List.mem_map] at hx
+    obtain ⟨⟨g, t, a⟩, -, ⟨g', xs⟩, hm, rfl⟩ := hx
+    simp [reflectProduct_length rest _ hm]
+
+/-- 子の場合の列が全て空でなければ、直積も空でない。 -/
+theorem reflectProduct_ne_nil : (children : List (List ReflectSlotCase)) → (∀ c ∈ children, c ≠ []) →
+    reflectProduct children ≠ []
+  | [], _ => by simp [reflectProduct]
+  | cs :: rest, h => by
+    obtain ⟨⟨g, t, a⟩, cs', rfl⟩ := List.exists_cons_of_ne_nil (h cs (by simp))
+    obtain ⟨⟨g', xs⟩, rest', hr⟩ := List.exists_cons_of_ne_nil
+      (reflectProduct_ne_nil rest (fun c hc => h c (by simp [hc])))
+    simp [reflectProduct, hr]
+
+/-- 直積の組の数の値から述語を作れなければ（直積が空でないとき）、節点の述語の写しは失敗する。 -/
+theorem reflectCombinePred_none_of_length {children : List (List ReflectSlotCase)}
+    {build : List ReflectValue → Option Pred} (hne : ∀ c ∈ children, c ≠ [])
+    (hb : ∀ xs : List ReflectValue, xs.length = children.length → build xs = none) :
+    reflectCombinePred children build = none := by
+  unfold reflectCombinePred
+  obtain ⟨x, rest, hx⟩ := List.exists_cons_of_ne_nil (reflectProduct_ne_nil children hne)
+  have hl := reflectProduct_length children x (by simp [hx])
+  rw [hx]
+  simp [List.mapM_cons, hb x.2 hl]
+
+/-- 直積の組の数の値から項を作れなければ（直積が空でないとき）、節点の項の写しは失敗する。 -/
+theorem reflectCombine_none_of_length {children : List (List ReflectSlotCase)}
+    {build : List ReflectValue → Option ReflectValue} (hne : ∀ c ∈ children, c ≠ [])
+    (hb : ∀ xs : List ReflectValue, xs.length = children.length → build xs = none) :
+    reflectCombine children build = none := by
+  unfold reflectCombine reflectCombineProd
+  obtain ⟨x, rest, hx⟩ := List.exists_cons_of_ne_nil (reflectProduct_ne_nil children hne)
+  have hl := reflectProduct_length children x (by simp [hx])
+  rw [hx]
+  simp [List.mapM_cons, hb x.2 hl]
+
+/-! ## パイプの呼出しの位置の列を呼ばれる側の仮引数の数で決める段 -/
+
+/-- 右辺が呼出しのパイプの検査（`E_PipeCallDirect`）の、位置の列の条件。 -/
+theorem Check.checkExprAt_pipeCallDirect_callOk {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {l f : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {a : Ty} {ε : Eff} {h : Check.Hints}
+    {gs : List Check.Guide}
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.pipe l (.call f labels positions args)) a ε
+      (.node .E_PipeCallDirect h gs) = true) :
+    ∃ t ds, Check.head q rows C Γ path f h 0 = some (t, ds) ∧
+      CallOk (List.drop ds.length t.names) (telBinders t - ds.length) true labels positions := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i l' f' labels' positions' args' gl ga heq
+    simp only [Expr.pipe.injEq, Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hh
+      simp only [Bool.and_eq_true, Check.allChecks, decide_eq_true_eq] at hc
+      exact ⟨t, ds, hh, hc.1⟩
+    · cases hc
+  · cases hc
+
+/-- 仮引数が一つの関数を右辺の呼出しに置くパイプでは、検査が位置の列を空に決める。 -/
+theorem callOk_pipe_one {names : List String} {labels : List (Option String)} {positions : List Nat}
+    (h : CallOk names 1 true labels positions) : positions = [] := by
+  have hperm := h.2.2.2.1
+  simp only [↓reduceIte, List.singleton_append] at hperm
+  have := hperm.length_eq
+  simp only [List.length_cons, List.length_range] at this
+  exact List.eq_nil_of_length_eq_zero (by omega)
+
+/-- 仮引数が一つの名前の関数を右辺の呼出しに置くパイプの言明は、位置の列が空の形の言明から出る。 -/
+theorem Expr.MathMeaningAtIn.of_pipeCallArity1 {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {l : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {fd : FunDecl}
+    {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hfd : q.D.funs f = some fd) (hone : fd.params.length = 1)
+    (H : positions = [] →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels [] args)) q rows Δ C Γ Φ
+        R p E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.funName f ts' es xs) labels positions args)) q rows Δ C
+      Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have ho' := ho
+  unfold Expr.reflectCases? at ho'
+  obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho'
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, -⟩
+  · rw [hgp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hgp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨t, ds, hhd, hok⟩ := Check.checkExprAt_pipeCallDirect_callOk hc
+    unfold Check.head at hhd
+    obtain ⟨rfl, hb⟩ := CheckArguments.head_funName_arity hfd hhd
+    simp only [List.length_nil, Nat.sub_zero, hb, hone] at hok
+    have hp := callOk_pipe_one hok
+    subst hp
+    exact H rfl path' _ a ε o ha hg hc ho hObs hcvr
+
+/-- 仮引数が一つの組込みの関数を右辺の呼出しに置くパイプの言明は、位置の列が空の形の言明から出る。 -/
+theorem Expr.MathMeaningAtIn.of_pipeCallPrimArity1 {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {l : Expr}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {sg : PrimSig}
+    {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hsg : q.B.sig b = some sg) (hone : sg.params.length = 1)
+    (H : positions = [] →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.primName b ts' es xs) labels [] args)) q rows Δ C Γ Φ
+        R p E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.pipe l (.call (.primName b ts' es xs) labels positions args)) q rows Δ C
+      Γ Φ R p E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_pipe B _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have ho' := ho
+  unfold Expr.reflectCases? at ho'
+  obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho'
+  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, -⟩
+  · rw [hgp] at hu
+    subst hu
+    rw [Check.checkExprAt.eq_def] at hc
+    simp at hc
+  · rw [hgp] at hn
+    subst hn
+    simp only [List.mem_singleton] at hr'
+    subst hr'
+    obtain ⟨t, ds, hhd, hok⟩ := Check.checkExprAt_pipeCallDirect_callOk hc
+    unfold Check.head at hhd
+    obtain ⟨rfl, sg', hsg', hb⟩ := CheckArguments.head_primName_arity hhd
+    rw [hsg] at hsg'
+    cases hsg'
+    simp only [List.length_nil, Nat.sub_zero, hb, hone] at hok
+    have hp := callOk_pipe_one hok
+    subst hp
+    exact H rfl path' _ a ε o ha hg hc ho hObs hcvr
+
 /-! ## 仮引数が一つの関数の呼出しの段（位置の列と引数の数を限らない形）
 
 判定の関数・欄の参照・幅を広げる変換の宣言は仮引数を一つ持つので、呼出しの検査が位置の列を `[0]` に、引数を一つに決める
@@ -2288,6 +2447,99 @@ theorem MathStepHyps.call_of_funs {S : List FunName}
     · exact Expr.MathInv.ofNotOk (fun tail => by simp only [Expr.reflectOk, hk, Bool.false_and])
     · exact hfun g (hS (by simp [Expr.reflectUses, ReflectUses.funs_append])) hk ts' es xs labels positions args ih
   case primName b ts' es xs => exact Expr.MathInv.callPrimName hpa hstr hpsig ih
+  all_goals exact Expr.MathInv.ofNotOk (fun tail => rfl)
+
+/-- 写しの断片の判定は、右辺が名前の組込みのパイプで、`String.charactersIn` と `String.matches` を受けない（左辺の一つの
+引数では仮引数の数に足りない）。 -/
+theorem reflectPrimArgsOk_one_of_two {b : PrimName} {l : Expr} (h : reflectPrimArgsOk b [0] [l] = true) :
+    b ≠ "String.charactersIn" ∧ b ≠ "String.matches" := by
+  constructor
+  · rintro rfl
+    simp only [reflectPrimArgsOk, beq_self_eq_true, ↓reduceIte] at h
+    cases hr : reflectArgsInOrder 3 [0] [l] with
+    | none => simp [hr] at h
+    | some o => simpa using (reflectArgsInOrder_perm hr).1
+  · rintro rfl
+    have h1 : ("String.matches" == "String.charactersIn") = false := by decide
+    simp only [reflectPrimArgsOk, h1, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte] at h
+    cases hr : reflectArgsInOrder 2 [0] [l] with
+    | none => simp [hr] at h
+    | some o => simpa using (reflectArgsInOrder_perm hr).1
+
+/-- 写しの断片の判定は、右辺が `String.matches` の呼出しのパイプの残りの引数を一つに決める。 -/
+theorem reflectPrimArgsOk_pipeMatches_length {positions : List Nat} {l : Expr} {srcs : List Expr}
+    (h : reflectPrimArgsOk "String.matches" (0 :: positions) (l :: srcs) = true) : srcs.length = 1 := by
+  have := reflectPrimArgsOk_matches_length h
+  simpa using this
+
+/-- パイプの節点の段を、右辺で選ぶ: 名前の関数は `S` の関数のうち写しの環境が分類する関数ごとの段、組込みの関数は組込みの
+段、構成子は構成子の段を使う。仮引数が一つの組込みの関数の呼出しの右辺は、関数ごとの段を仮定に置く。ほかの右辺は写しの
+断片の判定が通らない。 -/
+theorem MathStepHyps.pipe_of_funs {S : List FunName}
+    (hname : ∀ f ∈ S, (Rf.reflect f || Rf.accessor f || Rf.tester f || Rf.widening f) = true →
+      ∀ (ts' : List Ty) (es : List Eff) (xs : List RangeIx) (l : Expr), Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok l →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.pipe l (.funName f ts' es xs)))
+    (hcall : ∀ f ∈ S, (Rf.reflect f || Rf.accessor f || Rf.tester f || Rf.widening f) = true →
+      ∀ (ts' : List Ty) (es : List Eff) (xs : List RangeIx) (labels : List (Option String)) (positions : List Nat)
+        (args : Exprs) (l : Expr), Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok l →
+      (∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.pipe l (.call (.funName f ts' es xs) labels positions args)))
+    (hprimCall : ∀ b, b ∈ reflectPrimNames → b ≠ "String.charactersIn" → b ≠ "String.matches" →
+      ∀ (ts' : List Ty) (es : List Eff) (xs : List RangeIx) (labels : List (Option String)) (positions : List Nat)
+        (args : Exprs) (l : Expr), Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok l →
+      (∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.pipe l (.call (.primName b ts' es xs) labels positions args)))
+    (hpa : ∀ q E, Ok q E → ReflectPrimRetAgree q.B) (hstr : ∀ q E, Ok q E → ReflectStrAddInputsAgree q)
+    (hcons : ∀ q E, Ok q E → cons = q.D.core.cons ∧ CheckFormation.Input.Sound q.formation q.D.core) :
+    ∀ l rhs, (Expr.pipe l rhs).reflectUses.funs ⊆ S → Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok l →
+      (∀ f labels positions args, rhs = .call f labels positions args →
+        ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      (∀ c us args, rhs = .conCall c us args → ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.pipe l rhs) := by
+  intro l rhs hS ihl ihc ihk
+  cases rhs
+  case funName f ts' es xs =>
+    cases hk : (Rf.reflect f || Rf.accessor f || Rf.tester f || Rf.widening f)
+    · exact Expr.MathInv.ofNotOk (fun tail => by simp only [Expr.reflectOk, hk, Bool.false_and])
+    · exact hname f (hS (by simp [Expr.reflectUses, ReflectUses.funs_append])) hk ts' es xs l ihl
+  case primName b ts' es xs =>
+    intro q Δ Γ Φ R p E path ηΓ hs ho k
+    have ho' := ho
+    simp only [Expr.reflectOk, Bool.and_eq_true] at ho'
+    have hmem : b ∈ reflectPrimNames := by simpa using ho'.1.1
+    obtain ⟨hci, hm⟩ := reflectPrimArgsOk_one_of_two ho'.1.2
+    obtain ⟨⟨s, hslot⟩, hlen⟩ := reflectPrimNames_one hmem hci hm
+    exact Expr.MathInv.pipePrim hpa hslot hlen ihl q Δ Γ Φ R p E path ηΓ hs ho k
+  case call f labels positions args =>
+    have ih := ihc f labels positions args rfl
+    cases f
+    case funName g ts' es xs =>
+      cases hk : (Rf.reflect g || Rf.accessor g || Rf.tester g || Rf.widening g)
+      · exact Expr.MathInv.ofNotOk (fun tail => by simp only [Expr.reflectOk, hk, Bool.false_and])
+      · exact hcall g (hS (by simp [Expr.reflectUses, ReflectUses.funs_append])) hk ts' es xs labels positions args l
+          ihl ih
+    case primName b ts' es xs =>
+      by_cases hci : b = "String.charactersIn"
+      · subst hci
+        exact Expr.MathInv.pipeCallCharactersIn hpa ihl ih
+      by_cases hm : b = "String.matches"
+      · subst hm
+        intro q Δ Γ Φ R p E path ηΓ hs ho k
+        have ho' := ho
+        simp only [Expr.reflectOk, Bool.and_eq_true] at ho'
+        have hl := reflectPrimArgsOk_pipeMatches_length ho'.1.1.2
+        rcases args with _ | ⟨e2, _ | ⟨e3, rest⟩⟩
+        · simp [Exprs.reflectList] at hl
+        · exact Expr.MathInv.pipeCallMatches hpa hstr ihl q Δ Γ Φ R p E path ηΓ hs ho k
+        · simp [Exprs.reflectList] at hl
+      intro q Δ Γ Φ R p E path ηΓ hs ho k
+      have ho' := ho
+      simp only [Expr.reflectOk, Bool.and_eq_true] at ho'
+      have hmem : b ∈ reflectPrimNames := by simpa using ho'.1.1.1
+      exact hprimCall b hmem hci hm ts' es xs labels positions args l ihl ih q Δ Γ Φ R p E path ηΓ hs ho k
+    all_goals exact Expr.MathInv.ofNotOk (fun tail => rfl)
+  case conCall c us args => exact Expr.MathInv.pipeConCall hcons ihl (ihk c us args rfl)
+  case conValue c us names ps => exact Expr.MathInv.pipeConValue hcons ihl
   all_goals exact Expr.MathInv.ofNotOk (fun tail => rfl)
 
 mutual
