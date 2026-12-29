@@ -444,8 +444,8 @@ variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : Met
 
 set_option maxHeartbeats 4000000 in
 /-- record の更新の言明（構成子の一意を写しの環境に求めない形）: 元の値の data の型の構成子が一つであることは、検査の網羅の判定
-（`Check.checkExprAt_recordUpdate_singleCon`）から得る。ほかは `Expr.MathMeaningAtIn.recordUpdate` と同じく、元の値と書いた欄の式の言明から、
-record の更新の式の言明を得る。写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の値の欄の読みにした構成子の
+（`Check.checkExprAt_recordUpdate_singleCon`）から得る。元の値と書いた欄の式の言明から、record の更新の式（`E_RecordUpdate`・
+`E_RecordUpdateRefined`）の言明を得る。写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の値の欄の読みにした構成子の
 値の項であり（`ReflectTermEnv.recordUpdate?_meaning`）、その解釈は検査の型の意味を満たす
 （`Check.checkExprAt_recordUpdate_math`・`Check.checkExprAt_recordUpdateRefined_math`）。 -/
 theorem Expr.MathMeaningAtIn.recordUpdateCon {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
@@ -560,17 +560,6 @@ theorem Program.reflectTermDecls_recordUpdateConAgree {p : Program} (hv : p.decl
 theorem Program.reflectTermEnv_recordUpdateConAgree {p : Program} (hv : p.declarations.core.VarianceValid) (d : Def) :
     (p.reflectTermEnv d).RecordUpdateConAgree p.cons :=
   Program.reflectTermDecls_recordUpdateConAgree hv (ReflectTermEnv.paramLocals d.params)
-
-/-- record の更新。写しの環境の record の更新の一致（`ReflectTermEnv.RecordUpdateAgree`）は `Ok` から読む。 -/
-theorem Expr.MathInv.recordUpdate
-    (hcons : ∀ q E, Ok q E → cons = q.D.core.cons ∧ CheckFormation.Input.Sound q.formation q.D.core)
-    (hru : ∀ q E, Ok q E → E.RecordUpdateAgree cons) {c : ConName} {us : List Ty} {n : Nat} {positions : List Nat}
-    {base : Expr} {args : Exprs} (ihb : Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok base) (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
-    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.recordUpdate c us n positions base args) := by
-  intro q Δ Γ Φ R p E path ηΓ hs ho k
-  simp only [Expr.reflectOk, Bool.and_eq_true] at ho
-  exact Expr.MathMeaningAtIn.recordUpdate k.reading k.transport (hcons q E k.ok).1 (hcons q E k.ok).2 (hru q E k.ok) k.ctx
-    hs k.subst k.facts (ihb q Δ Γ Φ R .other E path ηΓ hs.2.1 ho.1 k) (Expr.MathInv.mem_other ih hs.2.2 ho.2 k)
 
 /-- record の更新（構成子の一意を写しの環境に求めない形）。写しの環境の record の更新の一致
 （`ReflectTermEnv.RecordUpdateConAgree`）は `Ok` から読む。 -/
@@ -1589,62 +1578,6 @@ theorem Check.checkExprAt_callDirectValues_localsIn {q : Check.Input} {rows : Li
       exact CheckArguments.valsTel_localsIn0 _ _ _ _ _ _ hvt v hm'
     · cases hc
   · cases hc
-
-/-- `@reflect` の関数（宣言のある関数）の呼出しの言明は、値の引数の局所の参照が呼ぶ側の文脈で見えることを仮定して
-示せばよい: その事実は、呼出しの写しが成功する案内（直接の呼出しの規則）の検査の成功から出る。 -/
-theorem Expr.MathMeaningAtIn.of_callLocals {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
-    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv}
-    {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
-    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
-    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {fd : FunDecl}
-    {ηΓ : ObservationEnvModel}
-    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
-    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (hfd : q.D.funs f = some fd)
-    (H : (∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ) →
-      Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p
-        E path ηΓ) :
-    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p
-      E path ηΓ := by
-  intro path'
-  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
-    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs hcvr
-  have hlv : ∀ e ∈ args.reflectList, ∀ v, e.argValueOf? = some v → v.LocalsIn Γ := by
-    have ho' := ho
-    unfold Expr.reflectCases? at ho'
-    obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho'
-    rcases reflectCallGuide?_cases hgs with hdg | ⟨-, hsome, -⟩ | ⟨_, _, _, _, hf', -, -⟩ |
-        ⟨_, _, _, _, _, hf', -, -⟩
-    · rcases Check.Guide.reflectChildren_eq_some hdg with hu | ⟨r, hh, hr', hn, -⟩
-      · rw [hgp] at hu
-        subst hu
-        rw [Check.checkExprAt.eq_def] at hc
-        simp at hc
-      · rw [hgp] at hn
-        subst hn
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
-        rcases hr' with rfl | rfl
-        · obtain ⟨ga, -, rfl, -⟩ := Check.checkExprAt_callDirect_effs hfd hc
-          exact Check.checkExprAt_callDirect_localsIn hc
-        · rw [Check.checkExprAt_call_external (.inl rfl) (.inl ⟨_, _, _, _, rfl⟩)] at hc
-          cases hc
-    · obtain ⟨cs0, hcs0⟩ := Option.isSome_iff_exists.mp hsome
-      rcases Check.Guide.reflectChildren_eq_some hcs0 with hu | ⟨r, hh, hr', hn, -⟩
-      · rw [hgp] at hu
-        subst hu
-        rw [Check.checkExprAt.eq_def] at hc
-        simp at hc
-      · rw [hgp] at hn
-        subst hn
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
-        rcases hr' with rfl | rfl
-        · exact Check.checkExprAt_callDirectValues_localsIn hc
-        · rw [Check.checkExprAt_call_external (.inr rfl) (.inl ⟨_, _, _, _, rfl⟩)] at hc
-          cases hc
-    · cases hf'
-    · cases hf'
-  exact H hlv path' g a ε o ha hg hc ho hObs hcvr
 
 /-! ## 書いた型引数の整形式を呼出しの検査から出す段 -/
 
@@ -9899,7 +9832,7 @@ theorem Expr.MathMeaningAtInK.recordUpdate {K : ReflectChecker} (hK : K.MathLaye
 
 set_option maxHeartbeats 4000000 in
 /-- record の更新の言明（構成子の一意を写しの環境に求めない形）: 元の値の data の型の構成子が一つであることは、検査の網羅の判定
-（`hU.recordUpdate_singleCon (p := p)`）から得る。ほかは `Expr.MathMeaningAtIn.recordUpdate` と同じく、元の値と書いた欄の式の言明から、
+（`hU.recordUpdate_singleCon (p := p)`）から得る。ほかは `Expr.MathMeaningAtInK.recordUpdate` と同じく、元の値と書いた欄の式の言明から、
 record の更新の式の言明を得る。写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の値の欄の読みにした構成子の
 値の項であり（`ReflectTermEnv.recordUpdate?_meaning`）、その解釈は検査の型の意味を満たす
 （`hU.recordUpdate (p := p)`・`hU.recordUpdateRefined (p := p)`）（検査器の版）。 -/

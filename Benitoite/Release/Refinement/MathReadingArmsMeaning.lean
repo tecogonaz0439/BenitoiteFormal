@@ -27,7 +27,8 @@ import Benitoite.Release.Refinement.MathReadingPatternArms
   値の欄の読み（固定の sort の欄は欄の参照、観測を持たない欄は欄の射影）にした構成子の値の項で、その欄の解釈は
   `recordUpdateFields` である。写しが構成子一つと読む data の構成子の表の前提は `ReflectTermEnv.RecordUpdateAgree` で、
   写しの宣言の環境では、変性の妥当性と構成子の一覧の網羅から出る（`Program.reflectTermDecls_recordUpdateAgree`）。
-- `Expr.MathMeaningAtIn.recordUpdate`: 元の値と書いた欄の式の言明から、record の更新の式の言明を得る。
+- record の更新の式の言明は、構成子の一意を写しの環境に求めない形（`Expr.MathMeaningAtIn.recordUpdateCon`）で、本体の
+  帰納法の段の所に置く。
 - `Expr.MathMeaningAtIn.pipeReflect`・`Expr.MathMeaningAtIn.pipeCallReflect`: 右辺が `@reflect` の関数の名前のパイプ
   （`x |> f`）と、右辺がその関数の呼出しのパイプ（`x |> f(a, b)`）の腕。依存列の検査の値の列を一般にした核
   （`Check.reflectCallDirect_cases_meaning_vals`）に、束縛した変数の列を宣言の順に並べた値の列を渡す。
@@ -2412,101 +2413,6 @@ theorem ReflectTermEnv.recordUpdate?_meaning {cons : ConName → Option ConDecl}
   · have h1 : (List.range n)[k]? = none := List.getElem?_eq_none (by simp; omega)
     have h2 : ys[k]? = none := List.getElem?_eq_none (by omega)
     simp [h1, h2]
-
-set_option maxHeartbeats 4000000 in
-/-- record の更新（`r with { x = e }` の形。`E_RecordUpdate`・`E_RecordUpdateRefined`）: 元の値と書いた欄の式の言明から、
-record の更新の式の言明を得る。写しの値は、書いた位置を書いた欄の値の項に、書かない位置を元の値の欄の読みにした構成子の
-値の項であり（`ReflectTermEnv.recordUpdate?_meaning`）、その解釈は検査の型の意味を満たす
-（`Check.checkExprAt_recordUpdate_math`・`Check.checkExprAt_recordUpdateRefined_math`）。 -/
-theorem Expr.MathMeaningAtIn.recordUpdate {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
-    {E : ReflectTermEnv} {path : List Pred} {c : ConName} {us : List Ty} {n : Nat} {positions : List Nat}
-    {base : Expr} {args : Exprs} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx}
-    {Φ : List Pred} {R : Option Ty} {p : Position}
-    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core) (hcons : cons = q.D.core.cons)
-    (hsound : CheckFormation.Input.Sound q.formation q.D.core)
-    (hag : E.RecordUpdateAgree cons)
-    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
-    (hes : Check.ExprSupport q (.recordUpdate c us n positions base args))
-    {ηΓ : ObservationEnvModel} (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ)
-    (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
-    (ihb : Expr.MathMeaningAtIn Obs cons ι ts η Q B base q rows Δ C Γ Φ R .other E path ηΓ)
-    (ih : ∀ e ∈ args.reflectList, Expr.MathMeaningAtIn Obs cons ι ts η Q B e q rows Δ C Γ Φ R .other E path ηΓ) :
-    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.recordUpdate c us n positions base args) q rows Δ C Γ Φ R p E path ηΓ := by
-  intro path'
-  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_recordUpdate B _ _ _ _ _ _)
-    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
-  intro g a ε o hgp ha hg hc ho hObs hcvr
-  have hus : Ty.SupportList (· ∈ q.formation.atoms) us := hes.1
-  unfold Expr.reflectCases? at ho
-  obtain ⟨gs, hgs, ho⟩ := Option.bind_eq_some_iff.mp ho
-  obtain ⟨ob, hob, ho⟩ := Option.bind_eq_some_iff.mp ho
-  obtain ⟨os, hos, hout⟩ := Option.bind_eq_some_iff.mp ho
-  simp only [reflectOuts] at hout
-  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.mp hout
-  rcases Check.Guide.reflectChildren_eq_some hgs with hu | ⟨r, hh, hr', hn, hl⟩
-  · rw [hgp] at hu
-    subst hu
-    rw [Check.checkExprAt.eq_def] at hc
-    simp at hc
-  · rw [hgp] at hn
-    subst hn
-    obtain ⟨gb, ga, rfl⟩ : ∃ gb ga, gs = [gb, ga] := by
-      match gs, hl with
-      | [gb, ga], _ => exact ⟨gb, ga, rfl⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
-    have hcov : Expr.reflectCoveredWith q base gb = true ∧ Exprs.reflectCoveredWith q args ga = true := by
-      rcases hr' with rfl | rfl <;>
-        simpa only [Expr.reflectCoveredWith, Bool.and_eq_true] using hcvr
-    have hhs : hh.Support q.formation.atoms := by
-      simp only [Check.Guide.Support] at hg
-      exact hg.1
-    have hgb : gb.Support q.formation.atoms := by
-      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
-      exact hg.2.1
-    have hga : ga.Support q.formation.atoms := by
-      simp only [Check.Guide.Support, Check.GuidesSupport] at hg
-      exact hg.2.2.1
-    obtain ⟨cd, hcd, hcb, hty, hmean⟩ : ∃ cd, q.D.cons c = some cd ∧
-        Check.checkExprAt q rows Δ C Γ Φ R .other (Check.child path' 0) base (Ty.data cd.data us) ε gb = true ∧
-        Check.checkTypesAt q rows Δ C Γ Φ R (Check.child path' 1) args (hh.tys 0) ε ga = true ∧
-        ∀ (fs os : List (Option Observation)) (ι' : SymbolModel) (η' : ObservationEnvModel) (xs : List (Option Term)),
-          MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) (some (.dataValue c fs)) →
-          MathMeanings cons ι ηΓ ((hh.tys 0).map (·.subst ts [])) os →
-          interpretSlots ι' η' xs = recordUpdateFields n positions os fs →
-          MathMeaning cons ι ηΓ (a.subst ts []) ((Term.dataValue c xs).interpret ι' η') := by
-      rcases hr' with rfl | rfl
-      · exact Check.checkExprAt_recordUpdate_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
-      · exact Check.checkExprAt_recordUpdateRefined_math hr hD hcons hsound hctx hhs hus ha hc hη hΦ
-    have hcd' : cons c = some cd := by rw [hcons]; exact hcd
-    have hdts : (Ty.data cd.data us).Support (· ∈ q.formation.atoms) := by
-      simp only [Ty.Support]
-      exact hus
-    simp only [reflectChild, List.getElem?_cons_zero, Option.getD_some, List.getElem?_cons_succ] at hob hos
-    have hmb := ihb (Check.child path' 0) gb (Ty.data cd.data us) ε ob hdts hgb hcb hob
-      (hObs.of_sub fun _ hm => List.mem_append_left _ hm) hcov.1
-    have hall := Exprs.reflectCasesList?_types_mathMeaning args ih (Check.child path' 1) (hh.tys 0) ε ga os
-      (Ty.SupportList.iff.mp (hhs.tys 0)) hga hty hos
-      (fun o' ho' => hObs.of_sub fun _ hm => List.mem_append_right _ (List.mem_flatMap.mpr ⟨o', ho', hm⟩))
-      hcov.2
-    refine reflectCombine_meaning
-      (Ms := MathMeaning cons ι ηΓ ((Ty.data cd.data us).subst ts []) ::
-        (hh.tys 0).map fun a => MathMeaning cons ι ηΓ (a.subst ts []))
-      (.cons hmb (ListForall₂.casesMeaning_map hall)) ?_ ?_ hcs
-    · intro xs w hx hb
-      rcases xs with _ | ⟨b, xs⟩
-      · cases hb
-      · exact ReflectTermEnv.recordUpdate?_callsAll (hx b (by simp)) (fun x hx' => hx x (by simp [hx'])) hb
-    · intro xs w hx hb
-      rcases xs with _ | ⟨b, xs⟩
-      · cases hb
-      cases hx with
-      | cons hb0 hxs =>
-      obtain ⟨hnb, fs, hfs, slots, hw, hsl⟩ := ReflectTermEnv.recordUpdate?_meaning hag hcd' hb (by exact hb0)
-      have hms := MathMeanings.of_forall₂ hxs
-      rw [hfs] at hb0
-      refine ⟨?_, fun hbool => absurd (by simpa using hbool) hnb⟩
-      rw [hw, Option.bind_some]
-      exact hmean fs _ ι η slots hb0 hms hsl
 
 /-- 対応する二つの列の長さは等しい。 -/
 theorem ListForall₂.length_eq {α β : Type} {R : α → β → Prop} :
