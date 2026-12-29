@@ -1,5 +1,7 @@
 import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.Observation
+import Benitoite.Release.Refinement.TermTypeSubst
+import Benitoite.Release.Refinement.TyMapPreds
 
 /-!
 # 導出の添字: 標準のモデル・sort の合う環境・sort を保つ置換
@@ -14,8 +16,9 @@ import Benitoite.Release.Refinement.Observation
   変数 `i` は sort `s` の観測を持つ。`unobserved` と割当の無い `tvar` の位置には条件を置かない。
 - `ObservationEnv.SortPreserving ν S₀ S`: 置換 `ν` が、`S₀` で sort を持つ変数を、`S` で同じ sort を持つ
   項へ写す。`ι` に依らない構文の一致で定める。
-- `ResultScope.Linked ν A₀ A`: 検査の `A₀` で使える結果の篩は導出の `A` でも使え、`A₀` の measure の項の
-  `ν` の像が `A` の measure の項である。
+- `ResultScope.Linked ν A₀ A`: 検査の `A₀` で使える結果の篩は導出の `A` でも使え、`A₀` の今の成分の関数が
+  全て `A` で使えるか、`A₀` の measure の項の `ν` の像が `A` の measure の項である。`A₀` の型の主張の `ν` の像は、
+  型を `Ty.ClaimInst` で写した主張として `A` にある。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -158,22 +161,51 @@ theorem ObservationEnv.SortPreserving.comp {S₀ S S' : List SortSlot} {ν σ : 
   obtain ⟨u', hu', hs'⟩ := Term.slotIn_bind hσ hs hτ
   exact ⟨u', by simp [hu, hu'], hs'⟩
 
-/-- 検査の `A₀` と導出の `A` を置換 `ν` で結ぶ。 -/
+/-- measure の項と型の主張を値の置換で写す（`Entails.bindSorted` が使う）。主張の型は、型変数を動かさない値だけの
+生の代入（`SubstEnv.valuesOnly` と同じ形の環境）で写す。生の代入は正規化しないので計算できる。 -/
+def ResultScope.bind (A : ResultScope) (ν : ObservationEnv) : ResultScope :=
+  ⟨A.allowed, A.recursion.map (fun (fs, m) => (fs, termBind ν m)),
+    A.typed.map (fun (t, a) => (termBind ν t, a.rawBind ⟨Ty.tvar, [], [], ν⟩))⟩
+
+@[simp] theorem ResultScope.empty_bind (ν : ObservationEnv) : ResultScope.empty.bind ν = .empty := rfl
+
+/-- 型の主張の像の型: `b` は `a` に、型変数を動かさない生の代入 `Ty.rawBind`（値・行・範囲の代入）と、述語の署名への
+型の代入を、0 回以上当てた型で、`ν` はその値の置換の合成である。型変数を替える代入は許さない（検査の範囲の主張の
+型変数と導出の範囲の主張の型変数は、同じ記号の意味の型引数で読む）。 -/
+inductive Ty.ClaimInst : ObservationEnv → Ty → Ty → Prop where
+  | refl (a : Ty) : Ty.ClaimInst (fun i => some (.var i)) a a
+  | step {ν : ObservationEnv} {a b : Ty} (θ : SubstEnv) : θ.types = Ty.tvar →
+      Ty.ClaimInst ν a b → Ty.ClaimInst (fun i => (ν i).bind (termBind? θ.values)) a (b.rawBind θ)
+  | sigs {ν : ObservationEnv} {a b : Ty} (c : Nat) (ts : List ErasedTy) :
+      Ty.ClaimInst ν a b →
+      Ty.ClaimInst (ν.mapSigs (SymbolSig.substTypeAt c ts)) (a.mapPreds (Pred.substTypeAt c ts))
+        (b.mapPreds (Pred.substTypeAt c ts))
+
+/-- 検査の `A₀` と導出の `A` を置換 `ν` で結ぶ。measure の項は、`A` の使える関数に今の成分の関数が全て入るか、
+像が `A` の measure の項である。検査の型の主張の像は、像の型を `Ty.ClaimInst` で写した主張として `A` にある。 -/
 def ResultScope.Linked (ν : ObservationEnv) (A₀ A : ResultScope) : Prop :=
   (∀ f ∈ A₀.allowed, f ∈ A.allowed) ∧
-    ∀ fs m, A₀.recursion = some (fs, m) → A.recursion = some (fs, termBind ν m)
+    (∀ fs m, A₀.recursion = some (fs, m) →
+      (∀ f ∈ fs, f ∈ A.allowed) ∨ A.recursion = some (fs, termBind ν m)) ∧
+    ∀ t a, (t, a) ∈ A₀.typed → ∃ b, Ty.ClaimInst ν a b ∧ (termBind ν t, b) ∈ A.typed
 
 theorem ResultScope.Linked.empty (ν : ObservationEnv) (A : ResultScope) : ResultScope.empty.Linked ν A :=
-  ⟨by simp [ResultScope.empty], by simp [ResultScope.empty]⟩
+  ⟨by simp [ResultScope.empty], by simp [ResultScope.empty], by simp [ResultScope.empty]⟩
 
 theorem ResultScope.Linked.id (A : ResultScope) : A.Linked (fun i => some (.var i)) A :=
-  ⟨fun _ h => h, by intro fs m h; simp [h]⟩
+  ⟨fun _ h => h, fun fs m h => .inr (by simp [h]), fun t a h => ⟨a, .refl a, by simpa using h⟩⟩
 
 theorem ResultScope.Linked.comp {A₀ A : ResultScope} {ν : ObservationEnv} (h : A₀.Linked ν A)
     (σ : ObservationEnv) : A₀.Linked (fun i => (ν i).bind (termBind? σ)) (A.bind σ) := by
-  refine ⟨fun f hf => by simpa [ResultScope.bind] using h.1 f hf, ?_⟩
-  intro fs m hm
-  simp [ResultScope.bind, h.2 fs m hm, termBind_comp]
+  refine ⟨fun f hf => h.1 f hf, ?_, ?_⟩
+  · intro fs m hm
+    rcases h.2.1 fs m hm with hl | hr
+    · exact .inl hl
+    · exact .inr (by simp [ResultScope.bind, hr, termBind_comp])
+  · intro t a ht
+    obtain ⟨b, hb, hm⟩ := h.2.2 t a ht
+    refine ⟨_, .step ⟨Ty.tvar, [], [], σ⟩ rfl hb, ?_⟩
+    exact List.mem_map.mpr ⟨(termBind ν t, b), hm, by simp [termBind_comp]⟩
 
 /-- 型の sort の位置。sort を持つ型は `fixed`、観測の無い型と型変数は `unobserved`。型変数の位置に
 `tvar` を置く形は、汎用の関数の論理を入れる単位で、型の代入の補題と一緒に入れる。 -/

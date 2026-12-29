@@ -172,23 +172,35 @@ theorem ObservationEnv.SortPreserving.substTypeAt {ν : ObservationEnv} {S₀ S 
     obtain ⟨u, hu, hs⟩ := h i τ hS hτ
     exact ⟨u.substTypeAt c ts, by simp [ObservationEnv.mapSigs, hu, Term.substTypeAt], Term.slotIn_substTypeAt c ts hs⟩
 
-/-- 結果の篩を使える範囲の、再帰の測度の項への型の代入（使える記号の名前は変えない）。 -/
+/-- 結果の篩を使える範囲の、再帰の測度の項と型の主張への型の代入（使える記号の名前は変えない）。主張の型は述語の署名を
+写す（`Ty.substSigs` と同じ写し）。 -/
 def ResultScope.substTypeAt (c : Nat) (ts : List ErasedTy) (A : ResultScope) : ResultScope :=
-  { A with recursion := A.recursion.map fun (fs, m) => (fs, m.substTypeAt c ts) }
+  ⟨A.allowed, A.recursion.map (fun (fs, m) => (fs, m.substTypeAt c ts)),
+    A.typed.map (fun (t, a) => (t.substTypeAt c ts, a.mapPreds (Pred.substTypeAt c ts)))⟩
 
 /-- 検査の範囲と導出の範囲の結び付き（`ResultScope.Linked`）は、二つの範囲と置換の像に同じ代入をしても保たれる。 -/
 theorem ResultScope.Linked.substTypeAt {A₀ A : ResultScope} {ν : ObservationEnv} (h : A₀.Linked ν A)
     (c : Nat) (ts : List ErasedTy) :
     (A₀.substTypeAt c ts).Linked (ν.mapSigs (SymbolSig.substTypeAt c ts)) (A.substTypeAt c ts) := by
-  refine ⟨fun f hf => h.1 f hf, ?_⟩
-  intro fs m hm
-  cases h0 : A₀.recursion with
-  | none => simp [ResultScope.substTypeAt, h0] at hm
-  | some p =>
-    obtain ⟨fs', m'⟩ := p
-    simp only [ResultScope.substTypeAt, h0, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
-    obtain ⟨rfl, rfl⟩ := hm
-    simp only [ResultScope.substTypeAt, h.2 fs' m' h0, Option.map_some, Term.substTypeAt, Term.termBind_mapSigs]
+  refine ⟨fun f hf => h.1 f hf, ?_, ?_⟩
+  · intro fs m hm
+    cases h0 : A₀.recursion with
+    | none => simp [ResultScope.substTypeAt, h0] at hm
+    | some p =>
+      obtain ⟨fs', m'⟩ := p
+      simp only [ResultScope.substTypeAt, h0, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
+      obtain ⟨rfl, rfl⟩ := hm
+      rcases h.2.1 fs' m' h0 with hl | hr
+      · exact .inl hl
+      · exact .inr (by
+          simp only [ResultScope.substTypeAt, hr, Option.map_some, Term.substTypeAt, Term.termBind_mapSigs])
+  · intro t a ht
+    obtain ⟨⟨t', a'⟩, hm, he⟩ := List.mem_map.mp ht
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    obtain ⟨b, hb, hmb⟩ := h.2.2 t' a' hm
+    refine ⟨_, .sigs c ts hb, List.mem_map.mpr ⟨(termBind ν t', b), hmb, ?_⟩⟩
+    simp only [Term.substTypeAt, Term.termBind_mapSigs]
 
 /-! ## 型変数の位置の構文の条件 -/
 

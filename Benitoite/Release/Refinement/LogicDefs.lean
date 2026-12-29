@@ -6,7 +6,7 @@ import Benitoite.Release.Refinement.ValueShiftSyntax
 
 篩の論理の導出 `Entails` と健全性の前提が添字に持つ表である（設計書 01-12「Refinement logic and its
 soundness」）。定義の表 `LogicDefs` は利用者の関数の節を持ち、`ResultScope` は結果の篩の葉を使える記号と、
-本体の検査のときだけ今の成分と measure の項を持つ。
+本体の検査のときだけ今の成分と measure の項と、型の主張の列を持つ。
 
 今の論理は利用者の関数を持たないので、表はいつも空であり、健全性の前提 `LogicDefs.WellFounded`・
 `LogicDefs.ResultsHold` は条件を置かない。名前と型は健全性の言明の形として固定し、利用者の関数を入れる単位が
@@ -75,24 +75,32 @@ def LogicDefs.ResultsHold (_L : LogicDefs) (_allowed : List FunName) : Prop := T
 theorem LogicDefs.wellFounded_nil : LogicDefs.WellFounded [] := trivial
 theorem LogicDefs.resultsHold_nil (allowed : List FunName) : LogicDefs.ResultsHold [] allowed := trivial
 
-/-- 結果の篩の葉を使える記号と、本体の検査のときだけ今の成分と measure の項。 -/
+/-- 結果の篩の葉を使える記号と、本体の検査のときだけ今の成分と measure の項。`typed` は型の主張の列で、主張
+`(t, a)` は項 `t` の値が型 `a` の数学の意味を満たすことを葉の検査に許す（文脈の変数の型と、部分型で確かめた型）。 -/
 structure ResultScope where
   allowed : List FunName
   recursion : Option (List FunName × Term)
+  typed : List (Term × Ty) := []
 
 /-- 結果の篩を使わない範囲（`@reflect` の関数の無いプログラムと、置換を明示する導出の検査）。 -/
-def ResultScope.empty : ResultScope := ⟨[], none⟩
+def ResultScope.empty : ResultScope := ⟨[], none, []⟩
 
-/-- 束縛の下に入るたびに measure の項の番号をずらす。 -/
+/-- 束縛の下に入るたびに measure の項と型の主張の番号をずらす。 -/
 def ResultScope.shiftV (A : ResultScope) (k c : Nat) : ResultScope :=
-  { A with recursion := A.recursion.map fun (fs, m) =>
-      (fs, termBind (fun i => some (.var (shiftIndex k c i))) m) }
+  ⟨A.allowed,
+    A.recursion.map (fun (fs, m) => (fs, termBind (fun i => some (.var (shiftIndex k c i))) m)),
+    A.typed.map (fun (t, a) => (termBind (fun i => some (.var (shiftIndex k c i))) t, a.shiftV k c))⟩
 
-/-- measure の項を置換で写す（`Entails.bind` が使う）。 -/
-def ResultScope.bind (A : ResultScope) (ν : ObservationEnv) : ResultScope :=
-  { A with recursion := A.recursion.map fun (fs, m) => (fs, termBind ν m) }
+/-- 自己の変数（番号 0）を型 `a` で束縛した下の範囲。一つずらし、自己の変数の主張を先頭に置く（`Ctx.extend` と
+同じ形）。 -/
+def ResultScope.extend (A : ResultScope) (a : Ty) : ResultScope :=
+  ⟨A.allowed, (A.shiftV 1 0).recursion, (.var 0, a.shiftV 1 0) :: (A.shiftV 1 0).typed⟩
 
 @[simp] theorem ResultScope.empty_shiftV (k c : Nat) : ResultScope.empty.shiftV k c = .empty := rfl
-@[simp] theorem ResultScope.empty_bind (ν : ObservationEnv) : ResultScope.empty.bind ν = .empty := rfl
+@[simp] theorem ResultScope.extend_allowed (A : ResultScope) (a : Ty) : (A.extend a).allowed = A.allowed := rfl
+@[simp] theorem ResultScope.extend_recursion (A : ResultScope) (a : Ty) :
+    (A.extend a).recursion = (A.shiftV 1 0).recursion := rfl
+@[simp] theorem ResultScope.extend_typed (A : ResultScope) (a : Ty) :
+    (A.extend a).typed = (.var 0, a.shiftV 1 0) :: (A.shiftV 1 0).typed := rfl
 
 end Benitoite.Release.Refinement

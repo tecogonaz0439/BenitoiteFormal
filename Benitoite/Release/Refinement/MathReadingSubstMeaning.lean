@@ -711,7 +711,7 @@ theorem noneTable_lookup : noneTable.lookup "g" = some noneRow := rfl
 
 /-- 範囲 `g` は、記号の意味 `emptyStringModel` で成り立つ（`g` の値はいつも 0 で、内の割当の篩の読みも 0）。 -/
 theorem noneTable_scope (η : ObservationEnvModel) :
-    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel η ⟨["g"], none⟩ := by
+    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel η ⟨["g"], none, []⟩ := by
   refine ⟨fun f hf ts os d hd _ _ _ ha _ => ?_, fun fs m h => by cases h⟩
   simp only [List.mem_singleton] at hf
   subst hf
@@ -778,7 +778,7 @@ theorem noneRow_family : (noneRow.ret.substWithSigs [.base .string]).AllPredsNoT
 `SubstWithSigsAligned` の位置の条件）が無ければ、入れ子の呼出しの結論が偽になる。範囲は成り立ち、当てて代入した結果の
 型は族に入るが、`g` を型引数 `String` で呼んだ値は、署名ごと具体化した結果の型の意味を持たない。 -/
 theorem nested_fails_without_aligned :
-    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel (ObservationEnvModel.ofArgs []) ⟨["g"], none⟩ ∧
+    ScopeHoldsAt (fun _ => none) noneTable emptyStringModel (ObservationEnvModel.ofArgs []) ⟨["g"], none, []⟩ ∧
       (noneRow.ret.substWithSigs [.base .string]).AllPredsNoTVar ∧
       ¬ MathMeaning (fun _ => none) emptyStringModel (ObservationEnvModel.ofArgs [])
         (noneRow.ret.substWithSigs [.base .string])
@@ -1076,7 +1076,7 @@ theorem ret_aligned {p : Pred} (cons : ConName → Option ConDecl) (ι : SymbolM
 theorem scope_of_inner_false {ι : SymbolModel} {p : Pred}
     (hp : ∀ ts : List Ty, ts.length = 1 →
       p.interpret (ι.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs []) = false)
-    (η : ObservationEnvModel) : ScopeHoldsAt (fun _ => none) (tableWith p) ι η ⟨["g"], none⟩ := by
+    (η : ObservationEnvModel) : ScopeHoldsAt (fun _ => none) (tableWith p) ι η ⟨["g"], none, []⟩ := by
   refine ⟨fun f hf ts os d hd hl _ _ ha hr => ?_, fun fs m h => by cases h⟩
   simp only [List.mem_singleton] at hf
   subst hf
@@ -1159,7 +1159,7 @@ theorem boolModel_g : boolModel.apply (.defined "g") (Ty.typeArgSorts [.base .in
 前提（結果の型の族と位置の条件、仮引数の前提（仮引数は無い）、`hra`、外の記号の意味で読む当てた引数の篩）は満たし、
 `hrc` だけが偽で、`g` を型引数 `Integer` で呼んだ値 0 は結果の型 `Integer{v | v = 1}` の意味を持たない。 -/
 theorem outer_fails_without_closed :
-    ScopeHoldsAt (fun _ => none) (tableWith highPred) boolModel (ObservationEnvModel.ofArgs []) ⟨["g"], none⟩ ∧
+    ScopeHoldsAt (fun _ => none) (tableWith highPred) boolModel (ObservationEnvModel.ofArgs []) ⟨["g"], none, []⟩ ∧
       ((rowWith highPred).ret.substWithSigs [.base .integer]).AllPredsNoTVar ∧
       (rowWith highPred).ret.ReadPredsAt
         (SubstWithSigsAligned (fun _ => none) boolModel (ObservationEnvModel.ofArgs []) [.base .integer]) ∧
@@ -1229,7 +1229,7 @@ theorem emptyStringModel_g :
 前提（`hrc` を含む）は満たし、`g` を型引数 `String` で呼んだ値 0 は結果の型 `Integer{v | v = 1}` の意味を持たない。 -/
 theorem outer_fails_without_aligned :
     ScopeHoldsAt (fun _ => none) (tableWith nonePred) AlignedExample.emptyStringModel (ObservationEnvModel.ofArgs [])
-        ⟨["g"], none⟩ ∧
+        ⟨["g"], none, []⟩ ∧
       ((rowWith nonePred).ret.substWithSigs [.base .string]).AllPredsNoTVar ∧
       (rowWith nonePred).ret.ReadPredsAt (SubstWithSigsAligned (fun _ => none) AlignedExample.emptyStringModel
         (ObservationEnvModel.ofArgs []) [.base .string]) ∧

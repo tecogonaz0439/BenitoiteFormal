@@ -167,7 +167,7 @@ theorem Program.reflectDefsWith_lookup_component {formation : CheckFormation.Inp
 measure の項 `m`。 -/
 def Program.reflectBodyScope (p : Program) (U : ReflectUniverse) (f : FunName) (m : Term) : ResultScope :=
   ⟨p.reflectNames.filter (fun g => decide (p.reflectComponent U g < p.reflectComponent U f)),
-    some (p.reflectNames.filter (fun g => p.reflectComponent U g == p.reflectComponent U f), m)⟩
+    some (p.reflectNames.filter (fun g => p.reflectComponent U g == p.reflectComponent U f), m), []⟩
 
 /-- 本体の範囲の成り立ち: 定義の表の行 `d` の measure の項 `m` があり、代入した型の数学の意味を満たす引数では、順位の
 小さい適用の結果の篩の行の成り立ちから、標準のモデルに型引数の割当を置いた記号の意味と引数の環境で、本体の範囲が
@@ -879,7 +879,7 @@ theorem body (cons : ConName → Option ConDecl) : table.BodyMeaning cons := by
   rw [params_subst] at hargs
   obtain ⟨m, rfl, _⟩ := mathArgs_nat hargs
   have hscope : ScopeHoldsAt cons table (table.standardModel.withTypeArgs (Ty.typeArgSorts []))
-      (ObservationEnvModel.ofArgs [some (.integer m)]) ⟨[], some (["sumTo"], .var 0)⟩ :=
+      (ObservationEnvModel.ofArgs [some (.integer m)]) ⟨[], some (["sumTo"], .var 0), []⟩ :=
     ScopeHoldsAt.of_fuelRank (ts := []) rfl (fun g ts' os' h => (IH g ts' os' h).2)
       (fun g hg => by cases hg)
       (fun fs t hr => by

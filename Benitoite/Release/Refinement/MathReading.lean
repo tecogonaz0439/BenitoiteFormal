@@ -32,14 +32,14 @@ theorem Entails.of_mathAssumptions {L A S Γ Φ a p}
 
 /-! ## 結果の篩の範囲と束縛 -/
 
-/-- 本体の外の範囲（measure の項を持たない）は、束縛の下でずらしても変わらない。 -/
+/-- 本体の外の範囲（measure の項と型の主張を持たない）は、束縛の下でずらしても変わらない。 -/
 @[simp] theorem ResultScope.shiftV_noRecursion (xs : List FunName) (k c : Nat) :
-    (⟨xs, none⟩ : ResultScope).shiftV k c = ⟨xs, none⟩ := rfl
+    (⟨xs, none, []⟩ : ResultScope).shiftV k c = ⟨xs, none, []⟩ := rfl
 
-/-- 本体の範囲は、束縛の下で measure の項の番号だけをずらす。 -/
+/-- 型の主張を持たない本体の範囲は、束縛の下で measure の項の番号だけをずらす。 -/
 theorem ResultScope.shiftV_recursion (xs fs : List FunName) (m : Term) (k c : Nat) :
-    (⟨xs, some (fs, m)⟩ : ResultScope).shiftV k c =
-      ⟨xs, some (fs, termBind (fun i => some (.var (shiftIndex k c i))) m)⟩ := rfl
+    (⟨xs, some (fs, m), []⟩ : ResultScope).shiftV k c =
+      ⟨xs, some (fs, termBind (fun i => some (.var (shiftIndex k c i))) m), []⟩ := rfl
 
 @[simp] theorem ResultScope.shiftV_allowed (A : ResultScope) (k c : Nat) : (A.shiftV k c).allowed = A.allowed := rfl
 
