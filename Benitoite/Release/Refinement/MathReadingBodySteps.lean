@@ -3192,6 +3192,61 @@ theorem MathFunClass.ofTester_checkProgram {q : Check.Input} {p : Program} (hcon
   .tester _ c htest (ReflectInputsAgree.ofFrame (ReflectInputsAgree.of_program_reflectFunInput (U := .ofInput q)
     (f := fB) (d := dd) hcons hlook hwiden hprim hops hkinds))
 
+/-- 入口の `MathFrame` を `Ok` に取る形: 写しの環境が幅を広げる変換とする関数は、入力の宣言の表の宣言が在って
+`reflectWidenDeclOk` に通れば、分類の事実を持つ。 -/
+theorem MathFunClass.ofWidening_checkProgram {q : Check.Input} {p : Program} {fB : FunName} {dd : Def} {g : FunName}
+    (hw : (ReflectEnv.ofProgramWithWidening p).widening g = true)
+    (hwdq : ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true) (hdeclq : ∃ fd, q.D.funs g = some fd) :
+    MathFunClass Obs cons ι ts η Q (p.reflectBodyEnv q.formation (.ofInput q) fB) rows C Rf
+      (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd) (p.reflectTermEnv dd)) g := by
+  have hk : p.reflectFunKind g = none := by
+    simp only [ReflectEnv.ofProgramWithWidening, ReflectEnv.ofProgram, List.contains_iff_mem, List.mem_filter] at hw
+    exact Option.isNone_iff_eq_none.mp hw.2
+  obtain ⟨hsig, hacc, htest⟩ := Program.reflectFunKind_none hk
+  obtain ⟨hfuns, -⟩ := Program.reflectFunInput_decls q p fB dd
+  exact .widen
+    (MathFrame.input (fun q' => ∀ fd, q'.D.funs g = some fd → reflectWidenDeclOk fd = true)
+      (by rw [hfuns]; exact hwdq) (fun _ _ h => h))
+    (MathFrame.input (fun q' => ∃ fd, q'.D.funs g = some fd) (by rw [hfuns]; exact hdeclq) (fun _ _ h => h))
+    (htest _ _ _) (MathFrame.env (fun E => E.sigOf g = none) (fun _ => hsig))
+    (MathFrame.env (fun E => E.accessorOf g = none) (fun _ => hacc))
+
+/-- 入口の `MathFrame` を `Ok` に取る形: 写しの環境の欄の参照の関数は、整形式のプログラムで、欄の型の整形式と結果の型の
+有限支持を入力の宣言について持てば、分類の事実を持つ。 -/
+theorem MathFunClass.ofAccessor_checkProgram {q : Check.Input} {p : Program}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hq : q.Sound) (hcons0 : cons = q.D.core.cons)
+    (hcp : cons = p.cons) (hwf : p.WellFormed) (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    {fB : FunName} {dd : Def} {g : FunName} {r : FieldRef} {dn : DataName} {n : Nat} {fa : Ty}
+    (hao : p.reflectAccessorOf g = some (r, dn, n, fa))
+    (hdeclq : ∀ c cd k cs, q.D.funs g = some (accessorDecl c cd k cs) → q.D.cons c = some cd → cd.args[k]? = some fa →
+      fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧ (accessorRet c cd k cs).Support (· ∈ q.formation.atoms)) :
+    MathFunClass Obs cons ι ts η Q (p.reflectBodyEnv q.formation (.ofInput q) fB) rows C Rf
+      (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd) (p.reflectTermEnv dd)) g := by
+  have hfi : p.reflectFunInput q fB =
+      { q with D := q.D.withView (p.functionViews fB), proofSteps := q.functionSteps fB } := by
+    simp only [Program.reflectFunInput, hid]
+  have hagree := ReflectInputsAgree.of_program_reflectFunInput (U := .ofInput q) (f := fB) (d := dd) hcons hlook hwiden
+    hprim hops hkinds
+  have hcf : cons = (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).D.core.cons ∧
+      CheckFormation.Input.Sound (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).formation
+        (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).D.core := by
+    rw [hfi]; exact ⟨hcons0, hq.formation.ctors, hq.formation.fields⟩
+  have hdq : ∀ c cd k cs,
+      (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).D.funs g = some (accessorDecl c cd k cs) →
+      (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).D.cons c = some cd → cd.args[k]? = some fa →
+      fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧
+        (accessorRet c cd k cs).Support (· ∈ (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd).formation.atoms) := by
+    rw [hfi]; exact hdeclq
+  have hsingle : (p.reflectTermEnv dd).AccessorSingleCon cons := by
+    rw [hcp]; exact Program.reflectTermEnv_accessorSingleCon hwf dd
+  exact .accessor _ r dn n fa (AccessorFacts.ofFrame ⟨hcf.1, hcf.2, hagree, hsingle, hao, hdq⟩)
+
 /-! ## `@reflect` の関数の呼出しの事実の出どころ（プログラムの検査）
 
 本体の入口の入力（関数の写しの入力の定義の入力）と環境（`Program.reflectTermEnv`）で、本体の使う `@reflect` の関数の
@@ -3349,6 +3404,117 @@ theorem MathFunClass.ofReflect_checkProgram {q : Check.Input} {p : Program}
     (MathFrame.refl _ _)
     (ReflectCallFacts.ofFrame (ReflectCallFacts.of_checkProgram (fB := fB) (dd := dd) hid hc hq hn hds hext htab hcons0
       hcons hlook hwiden hprim hops hkinds hfd hrf))
+
+
+/-- `@reflect` の関数は通常の定義を持つ。 -/
+theorem Program.defs_of_isReflectFun {p : Program} {f : FunName} (h : p.isReflectFun f = true) :
+    ∃ df, p.defs f = some df := by
+  cases hd : p.defs f with
+  | some df => exact ⟨df, rfl⟩
+  | none =>
+    exfalso
+    simp only [Program.isReflectFun, Bool.and_eq_true, Program.reflectFunKind, Program.lookupFun, hd] at h
+    obtain ⟨-, h⟩ := h
+    revert h
+    cases p.accessors f with
+    | some ck =>
+      cases p.cons ck.1 <;> simp
+    | none =>
+      cases p.testers f with
+      | none => simp
+      | some c => cases p.cons c <;> simp
+
+/-- 判定の関数（`Program.isReflectTester`）は、本体の写しの環境で判定の関数である。 -/
+theorem Program.reflectBodyEnv_testerOf_of_isReflectTester {formation : CheckFormation.Input} {p : Program}
+    {U : ReflectUniverse} {fB f : FunName} (h : p.isReflectTester f = true) :
+    ∃ c, (p.reflectBodyEnv formation U fB).testerOf f = some c := by
+  simp only [Program.isReflectTester, Program.reflectFunKind, Program.lookupFun] at h
+  simp only [Program.reflectBodyEnv]
+  revert h
+  cases p.defs f with
+  | some _ => simp
+  | none =>
+    cases p.accessors f with
+    | some ck => cases p.cons ck.1 <;> simp
+    | none =>
+      cases ht : p.testers f with
+      | none => simp
+      | some c => cases hc : p.cons c <;> simp [hc]
+
+/-- 本体の使う関数の分類の事実の選び: 写しの環境 `ReflectEnv.ofProgramWithWidening p` の分類で、`@reflect` の関数は
+`MathFunClass.ofReflect_checkProgram`、判定の関数は `MathFunClass.ofTester_checkProgram` で分類の事実を持つ。残る前提は、
+幅を広げる変換は、入力の宣言の表の宣言が在って `reflectWidenDeclOk` に通れば
+`MathFunClass.ofWidening_checkProgram` で、欄の参照は、写しの環境の欄の参照の表が値を持ち、欄の型の整形式と結果の型の
+有限支持を入力の宣言について持てば `MathFunClass.ofAccessor_checkProgram` で分類の事実を持つ。 -/
+theorem MathFunClass.ofProgram_checkProgram {q : Check.Input} {p : Program}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d)
+    (hext : CheckTables.Extends q.D p.declarations) (htab : p.reflectTableOk q = true)
+    (hcons0 : cons = q.D.core.cons) (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    {fB : FunName} {dB : LogicDef} {dd : Def} (hdB : (p.reflectDefs q).lookup fB = some dB)
+    (hdd : p.defs fB = some dd)
+    (hdec : (p.reflectDefs q).ObligationsDecrease cons) (hev : (p.reflectDefs q).EvalGuardOk)
+    {tsB : List Ty} {osB : List (Option Observation)} (hlB : tsB.length = dB.tparams)
+    (hwB : ∀ t ∈ tsB, t.WF 0 0 0) (hoB : ∀ t ∈ tsB, t.Ordinary)
+    (hargsB : MathArgs cons ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts tsB))
+      (dB.params.map (·.subst tsB [])) osB)
+    (hrefsB : ∀ x ∈ dB.argumentRefinements,
+      x.interpret ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts tsB))
+        (ObservationEnvModel.ofArgs osB) = true)
+    (IH : ∀ g ts' os', RankLt ((p.reflectDefs q).fuelRank g (Ty.typeArgSorts ts') os')
+        ((p.reflectDefs q).fuelRank fB (Ty.typeArgSorts tsB) osB) →
+      ((p.reflectDefs q).ArgsPre cons (p.reflectDefs q).standardModel g ts' os' →
+        ∃ N o, (p.reflectDefs q).evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
+        (p.reflectDefs q).ResultHoldsAt cons (p.reflectDefs q).standardModel g ts' os')
+    (hι : ι = (p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts tsB))
+    (hη0 : η = ObservationEnvModel.ofArgs osB) (hts : ts = tsB) (hCd : C = dd.tparams)
+    (hpar : ∀ τs os, ι.apply (.param 0) τs os = none) (hap : ι.apply = (p.reflectDefs q).standardModel.apply)
+    (hwdq : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true →
+      ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true)
+    (hdeclw : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true → ∃ fd, q.D.funs g = some fd)
+    (hcp : cons = p.cons) (hwf : p.WellFormed)
+    (haoq : ∀ g, (ReflectEnv.ofProgramWithWidening p).accessor g = true →
+      ∃ r dn n fa, p.reflectAccessorOf g = some (r, dn, n, fa))
+    (hdeclq : ∀ g r dn n fa, p.reflectAccessorOf g = some (r, dn, n, fa) →
+      ∀ c cd k cs, q.D.funs g = some (accessorDecl c cd k cs) → q.D.cons c = some cd → cd.args[k]? = some fa →
+        fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧ (accessorRet c cd k cs).Support (· ∈ q.formation.atoms)) :
+    ∀ g ∈ dd.body.reflectUses.funs,
+      ((ReflectEnv.ofProgramWithWidening p).reflect g || (ReflectEnv.ofProgramWithWidening p).accessor g ||
+        (ReflectEnv.ofProgramWithWidening p).tester g || (ReflectEnv.ofProgramWithWidening p).widening g) = true →
+      MathFunClass (fun ob => ob.eraseRanges ∈ dB.obligations) cons ι ts η
+        (fun g s a => (p.reflectDefs q).CallArgsPre cons ι η g s a ∧ (p.reflectDefs q).CallCovered dB ι η g s a)
+        (p.reflectBodyEnv q.formation (.ofInput q) fB) rows C (ReflectEnv.ofProgramWithWidening p)
+        (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd) (p.reflectTermEnv dd)) g := by
+  intro g hg hk
+  cases hr : p.isReflectFun g with
+  | true =>
+    obtain ⟨df, hfd⟩ := Program.defs_of_isReflectFun hr
+    exact MathFunClass.ofReflect_checkProgram hid hc hq hn hds hext htab hcons0 hcons hlook hwiden hprim hops hkinds
+      hdB hdd hdec hev hlB hwB hoB hargsB hrefsB IH hι hη0 hts hCd hpar hap hfd hr hg
+  | false =>
+    cases ht : p.isReflectTester g with
+    | true =>
+      obtain ⟨c, htc⟩ := Program.reflectBodyEnv_testerOf_of_isReflectTester (formation := q.formation)
+        (U := .ofInput q) (fB := fB) ht
+      exact MathFunClass.ofTester_checkProgram hcons hlook hwiden hprim hops hkinds htc
+    | false =>
+      have hr' : (ReflectEnv.ofProgramWithWidening p).reflect g = false := hr
+      have ht' : (ReflectEnv.ofProgramWithWidening p).tester g = false := ht
+      cases ha : (ReflectEnv.ofProgramWithWidening p).accessor g with
+      | true =>
+        obtain ⟨r, dn, n, fa, hao⟩ := haoq g ha
+        exact MathFunClass.ofAccessor_checkProgram hid hq hcons0 hcp hwf hcons hlook hwiden hprim hops hkinds hao
+          (hdeclq g r dn n fa hao)
+      | false =>
+        have hw : (ReflectEnv.ofProgramWithWidening p).widening g = true := by simpa [hr', ht', ha] using hk
+        exact MathFunClass.ofWidening_checkProgram hw (hwdq g hw) (hdeclw g hw)
 
 end
 
@@ -3751,5 +3917,53 @@ theorem Program.reflectDefs_bodyMeaning_of_frame {q : Check.Input} {p : Program}
       obtain ⟨-, -, -, hret, -⟩ := Program.reflectEntry_of_checkProgram_at hid hc hq hn hds hcov hl hd hg
         (hclosed _ _ _ hl hd).1 (hclosed _ _ _ hl hd).2
       exact ⟨_, S, H, hS, MathFrame.refl _ _, hr, hD, hctx, hret, hbs⟩)
+
+/-- 本体の意味の閉じた経路（プログラムの検査から）: `Program.reflectDefs_bodyMeaning_of_frame` の帰納法の前提を、
+`MathStepHyps.ofFrame_checkProgram` と `MathFunClass.ofProgram_checkProgram` で、プログラムの検査・表の検査・入力の対応の
+前提から組む。残る前提は、表の行の事実（停止の義務の減少と評価の見張り）、記号のモデルの二つの事実、幅を広げる変換の
+入力の宣言の事実、欄の参照の表が値を持つことと欄の宣言の事実である。 -/
+theorem Program.reflectDefs_bodyMeaning_of_program {q : Check.Input} {p : Program}
+    {cons : ConName → Option ConDecl} (hread : ConsFieldsReadable cons) (hcons0 : cons = q.D.core.cons)
+    (hcp : cons = p.cons)
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d) (hcov : p.reflectCoverageOk q = true)
+    (hclosed : ∀ f r dd, (p.reflectDefs q).lookup f = some r → p.defs f = some dd →
+      dd.rangeParams = [] ∧ RangeClauseSource.block dd.body = false)
+    (hext : CheckTables.Extends q.D p.declarations) (htab : p.reflectTableOk q = true)
+    (hv : p.declarations.core.VarianceValid)
+    (hctors : ∀ c cd, p.cons c = some cd → c ∈ p.dataConstructors cd.data)
+    (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    (hopr : ReflectOpRetInputsAgree q) (hpr : ReflectPrimRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
+    (hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg)
+    (hdec : (p.reflectDefs q).ObligationsDecrease cons) (hev : (p.reflectDefs q).EvalGuardOk)
+    (hpar : ∀ (ts : List Ty) τs os,
+      ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts)).apply (.param 0) τs os = none)
+    (hap : ∀ ts : List Ty,
+      ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts)).apply = (p.reflectDefs q).standardModel.apply)
+    (hwdq : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true →
+      ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true)
+    (hdeclw : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true → ∃ fd, q.D.funs g = some fd)
+    (hwf : p.WellFormed)
+    (haoq : ∀ g, (ReflectEnv.ofProgramWithWidening p).accessor g = true →
+      ∃ r dn n fa, p.reflectAccessorOf g = some (r, dn, n, fa))
+    (hdeclq : ∀ g r dn n fa, p.reflectAccessorOf g = some (r, dn, n, fa) →
+      ∀ c cd k cs, q.D.funs g = some (accessorDecl c cd k cs) → q.D.cons c = some cd → cd.args[k]? = some fa →
+        fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧ (accessorRet c cd k cs).Support (· ∈ q.formation.atoms)) :
+    (p.reflectDefs q).BodyMeaning cons :=
+  Program.reflectDefs_bodyMeaning_of_frame hread hcons0 hid hc hq hn hds hcov hclosed
+    (fun _ ts _ _ _ _ _ hl hd _ _ hlen hw ho hargs hrefs IH =>
+      ⟨_, MathStepHyps.ofFrame_checkProgram hid hq hcons0 hcp hread hv hctors hcons hlook hwiden hprim hops hkinds hopr
+        hpr hstr hpsig hl hd
+        (MathFunClass.ofProgram_checkProgram hid hc hq hn hds hext htab hcons0 hcons hlook hwiden hprim hops hkinds hl hd
+          hdec hev hlen hw ho hargs hrefs IH rfl rfl rfl rfl (hpar ts) (hap ts)
+          hwdq hdeclw hcp hwf haoq hdeclq),
+        fun _ h => h⟩)
 
 end Benitoite.Release.Refinement.Surface
