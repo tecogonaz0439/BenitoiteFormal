@@ -41,7 +41,7 @@ def Certificate.check (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (Φ 
 
 theorem Certificate.sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Φ : List Pred} {goal : Pred}
     {c : Certificate} (h : c.check L A S Φ goal = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    (hK : ReflectLeavesHold L A S ι ν η) (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
     (predBind ν goal).interpret ι η = true := by
   induction c generalizing Φ goal with
   | use i =>
@@ -54,7 +54,7 @@ theorem Certificate.sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlo
   | leaf l =>
     simp only [check, Bool.and_eq_true] at h
     rw [← (predEq_spec l.predicate goal).mp h.1]
-    exact PreparedLeaf.raw_sound_at h.2 ν η facts
+    exact PreparedLeaf.raw_sound_at h.2 ν η hK facts
   | substitute p t u eq c mode ih =>
     simp only [check, Bool.and_eq_true] at h
     rw [(predEq_spec goal (p.open u)).mp h.1.1.1]
@@ -112,7 +112,7 @@ theorem Certificate.sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlo
         have ha : (predBind ν (.and (Pred.ofConjuncts (Φ.flatMap Pred.conjuncts)) (.not goal))).interpret ι η = true := by
           simp only [predBind, Pred.interpret, hp, hg, Bool.not_false, Bool.and_self]
         have hq := (normalize_holds_at (ι := ι) hn ν η).mpr ha
-        exact False.elim (CertificateKernel.refute_sound_at h ν η (by
+        exact False.elim (CertificateKernel.refute_sound_at h ν η hK (by
           intro a ha
           simp only [List.append_nil, List.mem_singleton] at ha
           subst a
@@ -153,21 +153,23 @@ def check (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (premise goal : 
   c.check L A S premise.conjuncts goal
 
 theorem implication_sound_at {L A S} {p q : Pred} {c : Certificate} (h : check L A S p q c = true) :
-    ∀ (ν : ObservationEnv) (η : ObservationEnvModel),
+    ∀ (ν : ObservationEnv) (η : ObservationEnvModel), ReflectLeavesHold L A S ι ν η →
       (predBind ν p).interpret ι η = true → (predBind ν q).interpret ι η = true := by
-  intro ν η hp
-  exact Certificate.sound_at h ν η ((Pred.interpret_conjuncts_at p ν η).mp hp)
+  intro ν η hK hp
+  exact Certificate.sound_at h ν η hK ((Pred.interpret_conjuncts_at p ν η).mp hp)
 
 theorem implication_sound {L A S} {p q : Pred} {c : Certificate} (h : check L A S p q c = true) :
-    ∀ η : ObservationEnvModel, p.interpret ι η = true → q.interpret ι η = true := by
-  intro η
-  simpa only [predBind_id] using implication_sound_at h (fun i => some (.var i)) η
+    ∀ η : ObservationEnvModel, ReflectLeavesHold L A S ι (fun i => some (.var i)) η →
+      p.interpret ι η = true → q.interpret ι η = true := by
+  intro η hK
+  simpa only [predBind_id] using implication_sound_at h (fun i => some (.var i)) η hK
 
 theorem check_sound {L A S} {premise goal : Pred} {c : Certificate} (h : check L A S premise goal c = true) :
-    ∀ η : ObservationEnvModel, (Pred.and premise (.not goal)).interpret ι η ≠ true := by
-  intro η ha
+    ∀ η : ObservationEnvModel, ReflectLeavesHold L A S ι (fun i => some (.var i)) η →
+      (Pred.and premise (.not goal)).interpret ι η ≠ true := by
+  intro η hK ha
   simp only [Pred.interpret, Bool.and_eq_true] at ha
-  have ht := implication_sound (ι := ι) h η ha.1
+  have ht := implication_sound (ι := ι) h η hK ha.1
   simp [ht] at ha
 
 end CertificateKernel

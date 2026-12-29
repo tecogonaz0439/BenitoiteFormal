@@ -100,7 +100,7 @@ theorem registry_105 : registry.map List.length = [1,1,7,3,22,1,1,16,30,1,6,12,1
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     ∀ l ∈ registry.flatten, (predBind ν l.predicate).interpret SymbolModel.empty η = true := by
   intro l hl
-  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_105.2.2) l hl) ν η (by simp)
+  exact PreparedLeaf.raw_sound_at ((List.all_eq_true.mp registry_105.2.2) l hl) ν η (.nil _ _ _ _ _) (by simp)
 
 -- Floatの順序の否定は、eq/neの補則の表へ紛れ込ませない。
 example : PreparedLeaf.checkRaw [] .empty [] []
@@ -138,7 +138,7 @@ example : PreparedLeaf.checkRaw [] .empty [] [] ⟨.eq (.measure .setSize (.setV
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν (literalLength 3)).interpret SymbolModel.empty η = true :=
   PreparedLeaf.raw_sound_at (L := []) (A := .empty) (S := []) (Φ := []) (l := ⟨literalLength 3,.listValueLength,[.listValue literalSlots],[]⟩)
-    (by decide) ν η (by simp)
+    (by decide) ν η (.nil _ _ _ _ _) (by simp)
 
 -- dataEqChain: 順向き・逆向き・混ざった向き・長さ1の鎖は受理する。
 example : PreparedLeaf.checkRaw [] .empty [] [.dataEq (.var 0) (.var 1), .dataEq (.var 1) (.var 2)]

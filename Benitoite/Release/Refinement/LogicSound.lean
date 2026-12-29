@@ -61,7 +61,7 @@ private theorem Entails.sound_all {L A S} {Φ : List Pred} {p : Pred} (h : Entai
     exact (atom.sound η (ih₁ η hm)).symm.trans (ih₂ η hm)
   | checkedAt ν _ _ hc _ ih =>
     intro η hm
-    exact CertificateKernel.implication_sound_at hc ν η (ih η hm)
+    exact CertificateKernel.implication_sound_at hc ν η (ReflectLeavesHold.noRows _ _ _ ι ν η) (ih η hm)
 
 /-- 導出の健全性。定義の表が整礎で、使える記号の結果の篩が標準のモデルで成り立つとき、標準のモデルと一致する
 全ての記号の意味と、sort の表に合う全ての環境で、仮定が真なら結論も真である。 -/

@@ -225,6 +225,8 @@ import Benitoite.Release.Refinement.Context.WF
 import Benitoite.Release.Refinement.Context.Facts
 import Benitoite.Release.Refinement.Context.Declarations
 import Benitoite.Release.Refinement.Context.Capture
+import Benitoite.Release.Refinement.ReflectLeafCheck
+import Benitoite.Release.Refinement.ScopeLeaves
 import Benitoite.Release.Refinement.LogicSound
 import Benitoite.Release.Refinement.MathReading
 import Benitoite.Release.Refinement.MathReadingSoundClosed

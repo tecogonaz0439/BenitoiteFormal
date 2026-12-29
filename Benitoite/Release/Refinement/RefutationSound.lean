@@ -212,12 +212,12 @@ theorem builtin_sound_at {L A S keys todo facts} {l : PreparedLeaf}
     (h : (l.checkRaw L A S (facts.map (NNF.toPred keys)) &&
       match normalize keys l.predicate false with
       | some q => next (q::todo) facts | none => false) = true)
-    (ν : ObservationEnv) (η : ObservationEnvModel)
+    (ν : ObservationEnv) (η : ObservationEnvModel) (hK : ReflectLeavesHold L A S ι ν η)
     (child : ∀ ts fs, next ts fs = true → BranchRefutedAt ι keys ts fs ν η) :
     BranchRefutedAt ι keys todo facts ν η := by
   intro hm
   simp only [Bool.and_eq_true] at h
-  have hl := PreparedLeaf.raw_sound_at (ι := ι) h.1 ν η (by
+  have hl := PreparedLeaf.raw_sound_at (ι := ι) h.1 ν η hK (by
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
     exact hm q (List.mem_append_right _ hq))
@@ -232,7 +232,8 @@ theorem builtin_sound_at {L A S keys todo facts} {l : PreparedLeaf}
 
 /-- 探索の完全性を要求せず、検査の成功だけから同じ置換像で矛盾を導く。 -/
 theorem refute_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {keys : KeyTable} {todo facts : List NNF} {c : Refutation}
-    (h : refute L A S keys todo facts c = true) (ν : ObservationEnv) (η : ObservationEnvModel) :
+    (h : refute L A S keys todo facts c = true) (ν : ObservationEnv) (η : ObservationEnvModel)
+    (hK : ReflectLeavesHold L A S ι ν η) :
     (∀ q ∈ todo ++ facts, (predBind ν (q.toPred keys)).interpret ι η = true) → False := by
   induction c generalizing todo facts with
   | consume c ih => exact consume_sound_at h ν η (fun _ _ => ih)
@@ -246,7 +247,7 @@ theorem refute_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {k
   | discardTodo c ih => exact discard_todo_sound_at h ν η (fun _ _ => ih)
   | discardFact i c ih => exact discard_fact_sound_at h ν η (fun _ _ => ih)
   | builtin l c ih =>
-    exact builtin_sound_at (next := fun ts fs => refute L A S keys ts fs c) h ν η (fun _ _ => ih)
+    exact builtin_sound_at (next := fun ts fs => refute L A S keys ts fs c) h ν η hK (fun _ _ => ih)
 
 end CertificateKernel
 end Benitoite.Release.Refinement

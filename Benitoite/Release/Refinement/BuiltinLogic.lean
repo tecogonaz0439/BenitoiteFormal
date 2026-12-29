@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.BuiltinSchema
 import Benitoite.Release.Refinement.ValueSlotSound
 import Benitoite.Release.Refinement.LogicDefs
+import Benitoite.Release.Refinement.ReflectLeafCheck
 
 /-! # 有限な論理補題の検査と置換像での健全性 -/
 namespace Benitoite.Release.Refinement
@@ -2066,7 +2067,7 @@ def PreparedLeaf.checkRaw (_L : LogicDefs) (_A : ResultScope) (_S : List SortSlo
 
 theorem PreparedLeaf.raw_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Φ : List Pred}
     {l : PreparedLeaf} (h : PreparedLeaf.checkRaw L A S Φ l = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    (_hK : ReflectLeavesHold L A S ι ν η) (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
     (predBind ν l.predicate).interpret ι η = true := by
   have candidates (hc : (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate) = true) :
       (predBind ν l.predicate).interpret ι η = true := by

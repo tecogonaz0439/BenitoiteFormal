@@ -31,15 +31,15 @@ example (ν : ObservationEnv) (τ : ObservationEnv) :
   simpa only [List.map_cons, List.map_nil, predBind_comp] using (twice_entails_at ν).bind τ
 example (ν : ObservationEnv) (η : ObservationEnvModel) :
     (predBind ν premise).interpret SymbolModel.empty η = true → (predBind ν goal).interpret SymbolModel.empty η = true :=
-  CertificateKernel.implication_sound_at twice_checked ν η
+  CertificateKernel.implication_sound_at twice_checked ν η (.nil _ _ _ _ _)
 example (σ τ : ObservationEnv) (η : ObservationEnvModel) :
     (predBind τ (predBind σ premise)).interpret SymbolModel.empty η = true →
       (predBind τ (predBind σ goal)).interpret SymbolModel.empty η = true :=
-  Pred.bind_implication_comp (CertificateKernel.implication_sound_at twice_checked) σ τ η
+  Pred.bind_implication_comp (fun ν η => CertificateKernel.implication_sound_at twice_checked ν η (.nil _ _ _ _ _)) σ τ η
 example (η : ObservationEnvModel) : premise.interpret SymbolModel.empty η = true → goal.interpret SymbolModel.empty η = true :=
-  CertificateKernel.implication_sound twice_checked η
+  CertificateKernel.implication_sound twice_checked η (.nil _ _ _ _ _)
 example (η : ObservationEnvModel) : (Pred.and premise (.not goal)).interpret SymbolModel.empty η ≠ true :=
-  CertificateKernel.check_sound twice_checked η
+  CertificateKernel.check_sound twice_checked η (.nil _ _ _ _ _)
 example : ∀ ν ∈ images, Entails [] .empty [] [predBind ν premise] (predBind ν goal) := by
   intro ν _; exact twice_entails_at ν
 example : Entails [] .empty [] [premise,.truth] goal := twice_entails.weaken (by simp)
