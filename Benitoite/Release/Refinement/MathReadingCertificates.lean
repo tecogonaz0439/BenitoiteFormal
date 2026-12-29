@@ -56,19 +56,19 @@ mutual
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
       intro o g
       refine MathMeaning.refined_iff.mpr ⟨g, (Pred.interpret_conjuncts _ _).mp ?_⟩
-      exact (LogicCertificate.soundAt (S := (Γ.extend a).sortTable) h.2).sound_scopeAt (cons := cons)
-        LogicDefs.wellFounded_nil ι trivial (η.withSelf o)
+      exact (LogicCertificate.soundAt (S := (Γ.extend a).sortTable) h.2).sound_sorted (ι := ι)
+        (η.withSelf o)
         (by rw [Ctx.sortTable_extend_eq_cons]; exact g.wellSorted_withSelf hS)
-        (ScopeHoldsAt.empty cons [] ι _) (g.openAssumptions hF)
+        (g.openAssumptions hF)
     | refine c p q proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
       have ih := LeCertificate.math_transfer hD hs.2.2 h.1.1.1 η hS hF
       intro o g
       obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp g
       refine MathMeaning.refined_iff.mpr ⟨ih o ha, (Pred.interpret_conjuncts _ _).mp ?_⟩
-      refine (LogicCertificate.soundAt (S := (Γ.extend c.source).sortTable) h.2).sound_scopeAt (cons := cons)
-        LogicDefs.wellFounded_nil ι trivial (η.withSelf o)
-        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (ScopeHoldsAt.empty cons [] ι _) ?_
+      refine (LogicCertificate.soundAt (S := (Γ.extend c.source).sortTable) h.2).sound_sorted (ι := ι)
+        (η.withSelf o)
+        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) ?_
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact (Pred.interpret_conjuncts _ _).mpr hp
@@ -115,8 +115,8 @@ theorem LogicCertificate.checkAt_math_holds {Γ' Γ : Ctx} {limit : Nat} {Φ : L
     {c : LogicCertificate} (h : c.checkAt Γ' limit (Γ.factsWith .math ++ Φ) goal = true)
     {ι : SymbolModel} {η : ObservationEnvModel} (hS : η.WellSorted ι Γ.sortTable)
     (hF : ∀ q ∈ Γ.factsWith .math ++ Φ, q.interpret ι η = true) : goal.interpret ι η = true :=
-  (LogicCertificate.soundAt (S := Γ.sortTable) h).sound_scopeAt (cons := fun _ => none)
-    LogicDefs.wellFounded_nil ι trivial η hS (ScopeHoldsAt.empty _ [] ι η) hF
+  (LogicCertificate.soundAt (S := Γ.sortTable) h).sound_sorted (ι := ι)
+    η hS hF
 
 /-- 文脈の型の数学の意味を満たす環境の形: 前提の述語が真なら、論理の証明書の結論は真である。 -/
 theorem LogicCertificate.checkAt_math_holds_ctx {Γ' Γ : Ctx} {limit : Nat} {Φ : List Pred} {goal : Pred}
@@ -392,10 +392,10 @@ mutual
       rw [MathMeaning.subst_iff_rawBind]
       simp only [LeCertificate.source, LeCertificate.target, Ty.rawBind, typeEnvAt, upValues_id, predBind_id] at g' ⊢
       refine MathMeaning.refined_iff.mpr ⟨g', (Pred.interpret_conjuncts _ _).mp ?_⟩
-      exact (LogicCertificate.soundAt (S := (Γ.extend a).sortTable) h.2).sound_scopeAt (cons := cons)
-        LogicDefs.wellFounded_nil ι trivial (η.withSelf o)
+      exact (LogicCertificate.soundAt (S := (Γ.extend a).sortTable) h.2).sound_sorted (ι := ι)
+        (η.withSelf o)
         (by rw [Ctx.sortTable_extend_eq_cons]; exact g.wellSorted_withSelf_subst hS)
-        (ScopeHoldsAt.empty cons [] ι _) (g.openAssumptions_subst hF)
+        (g.openAssumptions_subst hF)
     | refine c p q proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
       have ih := LeCertificate.math_transfer_subst hD ts hs.2.2 h.1.1.1 η hS hF
@@ -407,9 +407,9 @@ mutual
       have ha := (MathMeaning.subst_iff_rawBind _ ts o).mpr ha'
       refine MathMeaning.refined_iff.mpr ⟨(MathMeaning.subst_iff_rawBind _ ts o).mp (ih o ha),
         (Pred.interpret_conjuncts _ _).mp ?_⟩
-      refine (LogicCertificate.soundAt (S := (Γ.extend c.source).sortTable) h.2).sound_scopeAt (cons := cons)
-        LogicDefs.wellFounded_nil ι trivial (η.withSelf o)
-        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf_subst hS) (ScopeHoldsAt.empty cons [] ι _) ?_
+      refine (LogicCertificate.soundAt (S := (Γ.extend c.source).sortTable) h.2).sound_sorted (ι := ι)
+        (η.withSelf o)
+        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf_subst hS) ?_
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact (Pred.interpret_conjuncts _ _).mpr hp

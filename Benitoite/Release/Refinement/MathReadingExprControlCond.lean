@@ -56,8 +56,8 @@ theorem Check.factsEntailedAt_math_holds {Γ' Γ : Ctx} {limit : Nat} {X goals :
     (hX : ∀ x ∈ X, x.interpret ι ηΓ = true) : ∀ x ∈ goals, x.interpret ι ηΓ = true := by
   intro x hx
   unfold Check.factsEntailedAt at h
-  exact (Check.factsEntailed_sound (S := Γ.sortTable) h x hx).sound_scopeAt (cons := fun _ => none)
-    LogicDefs.wellFounded_nil ι trivial ηΓ hη.wellSorted (ScopeHoldsAt.empty _ [] ι ηΓ) fun q hq => by
+  exact (Check.factsEntailed_sound (S := Γ.sortTable) h x hx).sound_sorted (ι := ι)
+    ηΓ hη.wellSorted fun q hq => by
       rcases List.mem_append.mp hq with hq | hq
       · exact hη.facts q hq
       · exact hX q hq

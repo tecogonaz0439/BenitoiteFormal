@@ -1,4 +1,9 @@
-import Benitoite.Release.Refinement.MathReadingSoundClosed
+import Benitoite.Release.Refinement.MathReading
+import Benitoite.Release.Refinement.LogicSound
+import Benitoite.Release.Refinement.ConjunctionMeaning
+import Benitoite.Release.Refinement.ObservationInterpretation
+import Benitoite.Release.Refinement.ScopePublicValues
+import Benitoite.Release.Refinement.TypeBounds
 
 /-!
 # 結果の篩の範囲が成り立つことの形
@@ -350,17 +355,17 @@ theorem ScopeHoldsAt.shift {cons L ι η A} (o : Option Observation) (h : ScopeH
     obtain ⟨rfl, rfl⟩ := hm
     exact h.2 _ m hA g hg d hd ts os k n hk (by rw [← Term.interpret_shift_withSelf ι η o m]; exact hn) h0 hlt
 
-/-- 範囲の成り立ちを前提に置く健全性の形。今の論理の規則は結果の篩の葉を持たないので、今の `Entails.sound` から
-得る（今の `LogicDefs.ResultsHold` は条件を置かない）。 -/
-theorem Entails.sound_scopeAt {cons L A S Φ p} (hL : L.WellFounded) (h : Entails L A S Φ p) :
-    ∀ ι : SymbolModel, ι.Standard L → ∀ η : ObservationEnvModel, η.WellSorted ι S →
-      ScopeHoldsAt cons L ι η A → (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
-  fun ι hι η hη _ hm => h.sound hL trivial ι hι η hη hm
+/-- 範囲の導出の健全性の形。導出の中の全ての検査の範囲で葉の行の実例が成り立つ（`ScopeLeaves`）ことだけを前提に
+置く（`Entails.sound` と同じ形）。範囲の成り立ち（`ScopeHoldsAt`）と主張の成り立ちからこの前提を与えるのは
+`ScopeLeavesFrom` の仮定である。 -/
+theorem Entails.sound_scopeAt {L A S Φ p} (h : Entails L A S Φ p) :
+    ∀ ι : SymbolModel, ∀ η : ObservationEnvModel, ScopeLeaves L A S ι η →
+      (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
+  fun ι η hK hm => h.sound ι η hK hm
 
-/-- 標準のモデルでの範囲の成り立ちを前提に置く形は、上の形に標準のモデルを代入したものである。 -/
-theorem Entails.sound_std {cons L A S Φ p} (hL : L.WellFounded) (h : Entails L A S Φ p) (std : SymbolModel)
-    (hstd : std.Standard L) (η : ObservationEnvModel) (hη : η.WellSorted std S) (hs : ScopeHoldsStd cons std L η A)
-    (hm : ∀ q ∈ Φ, q.interpret std η = true) : p.interpret std η = true :=
-  h.sound_scopeAt hL std hstd η hη hs hm
+/-- 標準のモデル `std` での形は、上の形に標準のモデルを代入したものである。 -/
+theorem Entails.sound_std {L A S Φ p} (h : Entails L A S Φ p) (std : SymbolModel) (η : ObservationEnvModel)
+    (hK : ScopeLeaves L A S std η) (hm : ∀ q ∈ Φ, q.interpret std η = true) : p.interpret std η = true :=
+  h.sound_scopeAt std η hK hm
 
 end Benitoite.Release.Refinement

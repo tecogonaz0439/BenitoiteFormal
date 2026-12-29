@@ -79,20 +79,21 @@ theorem ObservationEnvModel.MathCtx.facts {cons ι} {η : ObservationEnvModel} {
 
 /-! ## 健全性の形 -/
 
-/-- 文脈の型の数学の意味を前提に置く健全性の形。今の論理の規則は結果の篩と定義の式の葉を持たないので、
-`Entails.sound_scopeAt` から得る（前提の `MathCtx` は sort の表に合うことを含む）。 -/
-theorem Entails.sound_mathCtx {cons L A Γ Φ p} (hL : L.WellFounded) (h : Entails L A Γ.sortTable Φ p) :
-    ∀ ι : SymbolModel, ι.Standard L → ∀ η : ObservationEnvModel, ObservationEnvModel.MathCtx cons ι η Γ →
-      ScopeHoldsAt cons L ι η A → (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
-  fun ι hι η hη hA hm => h.sound_scopeAt hL ι hι η (ObservationEnvModel.MathCtx.wellSorted hη) hA hm
+/-- 文脈の sort の表の導出の健全性の形。導出の葉の行の前提（`ScopeLeaves`）だけを前提に置き、`Entails.sound_scopeAt`
+から得る。文脈の型の数学の意味（`MathCtx`）は、sort の表に合うことを含むので、`ScopeLeavesFrom` の仮定にこの前提を
+与える。 -/
+theorem Entails.sound_mathCtx {L A} {Γ : Ctx} {Φ p} (h : Entails L A Γ.sortTable Φ p) :
+    ∀ ι : SymbolModel, ∀ η : ObservationEnvModel, ScopeLeaves L A Γ.sortTable ι η →
+      (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true :=
+  fun ι η hK hm => h.sound_scopeAt ι η hK hm
 
 /-- 照会の仮定が文脈の数学の読みの事実と前提の述語のとき、文脈の事実は前提から外れる。 -/
-theorem Entails.sound_mathCtx_facts {cons L A Γ Φ p} (hL : L.WellFounded)
+theorem Entails.sound_mathCtx_facts {cons L A Γ Φ p}
     (h : Entails L A Γ.sortTable (Γ.factsWith .math ++ Φ) p) :
-    ∀ ι : SymbolModel, ι.Standard L → ∀ η : ObservationEnvModel, ObservationEnvModel.MathCtx cons ι η Γ →
-      ScopeHoldsAt cons L ι η A → (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true := by
-  intro ι hι η hη hA hm
-  refine h.sound_mathCtx hL ι hι η hη hA ?_
+    ∀ ι : SymbolModel, ∀ η : ObservationEnvModel, ObservationEnvModel.MathCtx cons ι η Γ →
+      ScopeLeaves L A Γ.sortTable ι η → (∀ q ∈ Φ, q.interpret ι η = true) → p.interpret ι η = true := by
+  intro ι η hη hK hm
+  refine h.sound_mathCtx ι η hK ?_
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
   · exact ObservationEnvModel.MathCtx.facts hη q hq
@@ -103,11 +104,12 @@ theorem Entails.sound_mathCtx_facts {cons L A Γ Φ p} (hL : L.WellFounded)
 /-- 文脈の変数の引数: 変数の型から引数の型への数学の読みの部分型の導出があれば、変数の値は引数の型の数学の意味を
 満たす（外の環境は文脈の型の意味を満たす）。 -/
 theorem ObservationEnvModel.MathCtx.var_le {P L A Γ Φ a b} {cons : ConName → Option ConDecl} {ι : SymbolModel}
-    {η : ObservationEnvModel} {i : Nat} (hL : L.WellFounded) (hι : ι.Standard L)
+    {η : ObservationEnvModel} {i : Nat} (hK : ScopeLeavesFrom cons L ι)
     (h : ObservationEnvModel.MathCtx cons ι η Γ)
-    (hΦ : ∀ q ∈ Φ, q.interpret ι η = true) (hA : ScopeHoldsAt cons L ι η A) (hi : Γ[i]? = some (some a))
+    (hΦ : ∀ q ∈ Φ, q.interpret ι η = true) (hA : ScopeHoldsAt cons L ι η A) (hC : ClaimsHoldAt cons ι η A)
+    (hi : Γ[i]? = some (some a))
     (hD : DataTransport cons ι P) (hle : Ty.LeQR .math P L A Γ Φ a b) : MathMeaning cons ι η b (η i) := by
-  refine hle.math_sound_open hL hι hD η (ObservationEnvModel.MathCtx.wellSorted h) ?_ hA (η i) (h i a hi)
+  refine hle.math_sound_open hK hD η (ObservationEnvModel.MathCtx.wellSorted h) ?_ hA hC (η i) (h i a hi)
   intro q hq
   rcases List.mem_append.mp hq with hq | hq
   · exact ObservationEnvModel.MathCtx.facts h q hq
@@ -324,79 +326,7 @@ theorem ScopeHoldsAt.nested {cons L ι η A g d ts os} (hA : ScopeHoldsAt cons L
       (ι.apply (.defined g) (Ty.typeArgSorts ts) os) :=
   hA.1 g hg ts os d hd hl hw ho ha hr
 
-/-! ## 値の変数の番号のずらしと、束縛の下の文脈 -/
-
-/-- 値の番号をずらした述語を自己を置いた環境で読む値は、もとの述語を、番号を戻した環境で読む値である（自己は
-ずらさない）。 -/
-theorem ObservationEnvModel.withSelf_shiftIndex {η η' : ObservationEnvModel} {k c : Nat}
-    (hη : ∀ i, η' (shiftIndex k c i) = η i) (o : Option Observation) :
-    (fun i => (η'.withSelf o) (shiftIndex k (c + 1) i)) = η.withSelf o := by
-  funext i
-  cases i with
-  | zero => simp [shiftIndex, ObservationEnvModel.withSelf]
-  | succ i =>
-    have he : shiftIndex k (c + 1) (i + 1) = shiftIndex k c i + 1 := by
-      unfold shiftIndex
-      split <;> split <;> omega
-    rw [he]
-    exact hη i
-
-mutual
-  /-- 型の数学の意味は、値の番号のずらしで保たれる（ずらした型を、番号の対応する環境で読む）。data の形は構成子の
-  欄の型が値の変数について閉じていることを持つので、欄の型の代入とずらしが入れ替わる。 -/
-  theorem MathMeaning.shiftV {cons ι} {η η' : ObservationEnvModel} {k c : Nat}
-      (hη : ∀ i, η' (shiftIndex k c i) = η i) {a : Ty} {o : Option Observation}
-      (h : MathMeaning cons ι η a o) : MathMeaning cons ι η' (a.shiftV k c) o :=
-    match h with
-    | .mk hs hp => .mk (by rw [Ty.norm_shiftV, Ty.core_shiftV]; exact MathShape.shiftV hη hs) (by
-        rw [Ty.norm_shiftV, Ty.predicates_shiftV]
-        intro p hp'
-        obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp'
-        rw [Pred.shiftV, Pred.interpret_rename_model, ObservationEnvModel.withSelf_shiftIndex hη]
-        exact hp q hq)
-  theorem MathShape.shiftV {cons ι} {η η' : ObservationEnvModel} {k c : Nat}
-      (hη : ∀ i, η' (shiftIndex k c i) = η i) {t : Ty} {o : Option Observation}
-      (h : MathShape cons ι η t o) : MathShape cons ι η' (t.shiftV k c) o :=
-    match h with
-    | .unobserved hs => .unobserved (by rw [Ty.sort?_shiftV]; exact hs)
-    | .sorted hs hd hl hob => .sorted (by rw [Ty.sort?_shiftV]; exact hs) hd hl hob
-    | @MathShape.data _ _ _ d ts c' fs cd hc hd hn hw hf => by
-      simp only [Ty.shiftV, shiftVTys_eq_map]
-      refine .data hc hd (by rw [List.length_map]; exact hn) hw ?_
-      have he : cd.args.map (Ty.subst (ts.map (Ty.shiftV k c)) []) =
-          (cd.args.map (Ty.subst ts [])).map (Ty.shiftV k c) := by
-        rw [List.map_map]
-        exact List.map_congr_left (fun b hb => (Ty.subst_shiftV_closed (hw b hb) ts k c).symm)
-      rw [he]
-      exact MathMeanings.shiftV hη hf
-    | .list hx => by
-      simp only [Ty.shiftV]
-      exact .list (MathMeaningEach.shiftV hη hx)
-  theorem MathMeanings.shiftV {cons ι} {η η' : ObservationEnvModel} {k c : Nat}
-      (hη : ∀ i, η' (shiftIndex k c i) = η i) {as : List Ty} {os : List (Option Observation)}
-      (h : MathMeanings cons ι η as os) : MathMeanings cons ι η' (as.map (Ty.shiftV k c)) os :=
-    match h with
-    | .nil => .nil
-    | .cons h hs => .cons (MathMeaning.shiftV hη h) (MathMeanings.shiftV hη hs)
-  theorem MathMeaningEach.shiftV {cons ι} {η η' : ObservationEnvModel} {k c : Nat}
-      (hη : ∀ i, η' (shiftIndex k c i) = η i) {a : Ty} {xs : List (Option Observation)}
-      (h : MathMeaningEach cons ι η a xs) : MathMeaningEach cons ι η' (a.shiftV k c) xs :=
-    match h with
-    | .nil => .nil
-    | .cons h hs => .cons (MathMeaning.shiftV hη h) (MathMeaningEach.shiftV hη hs)
-end
-
-/-- 自己を置いた環境は、番号を一つずらした読みで外の環境と対応する。 -/
-theorem ObservationEnvModel.withSelf_shift_one (η : ObservationEnvModel) (o : Option Observation) :
-    ∀ i, (η.withSelf o) (shiftIndex 1 0 i) = η i := by
-  intro i
-  simp [shiftIndex, ObservationEnvModel.withSelf]
-
-/-- 一つの束縛の下の型の意味: 外の環境で型 `a` の意味を満たす観測は、自己を置いた環境で、一つずらした型の意味を
-満たす。 -/
-theorem MathMeaning.shift_withSelf {cons ι η a o} (o' : Option Observation) (h : MathMeaning cons ι η a o) :
-    MathMeaning cons ι (η.withSelf o') (a.shiftV 1 0) o :=
-  h.shiftV (ObservationEnvModel.withSelf_shift_one η o')
+/-! ## 束縛の下の文脈 -/
 
 /-- 型を足した文脈（`Γ.extend a`）の数学の意味: 外の環境が文脈の型の意味を満たし、新しい変数の観測 `o` が型 `a`
 の意味を満たせば、`o` を自己に置いた環境は足した文脈の型の意味を満たす。`Ty.LeQR` の篩の規則の含意の文脈と、

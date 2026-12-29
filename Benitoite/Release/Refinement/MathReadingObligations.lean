@@ -323,34 +323,34 @@ theorem DataTransport.of_valid {cons ι P} (hc : cons = P.cons) (hV : P.Variance
 /-! ## `DataTransport` を前提に置かない数学の読みの健全性 -/
 
 /-- 閉じた文脈の数学の読みの導出は、構成子の表がプログラムの表で宣言の分散の検査を通るとき、数学の意味を保つ。 -/
-theorem Ty.LeQR.math_sound_valid {P L A Γ Φ a b} (hL : L.WellFounded)
-    (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
-    {η : ObservationEnvModel} (hV : P.VarianceValid)
+theorem Ty.LeQR.math_sound_valid {P L A Γ Φ a b} {ι : SymbolModel} {η : ObservationEnvModel}
+    (hK : ScopeLeavesFrom P.cons L ι) (hV : P.VarianceValid)
     (h : Ty.LeQR .math P L A Γ Φ a b) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
     ∀ o, MathMeaning P.cons ι η a o → MathMeaning P.cons ι η b o :=
-  h.math_sound hL hR hι (DataTransport.of_valid rfl hV) hA hΓ hΦ
+  h.math_sound hK (DataTransport.of_valid rfl hV) hA hΓ hΦ
 
 /-- 開いた文脈と範囲の数学の読みの導出は、構成子の表がプログラムの表で宣言の分散の検査を通るとき、数学の意味を保つ。 -/
-theorem Ty.LeQR.math_sound_open_valid {P L A Γ Φ a b} (hL : L.WellFounded) {ι : SymbolModel} (hι : ι.Standard L)
+theorem Ty.LeQR.math_sound_open_valid {P L A Γ Φ a b} {ι : SymbolModel} (hK : ScopeLeavesFrom P.cons L ι)
     (hV : P.VarianceValid) (h : Ty.LeQR .math P L A Γ Φ a b) :
     ∀ η : ObservationEnvModel, η.WellSorted ι Γ.sortTable →
       (∀ q ∈ Γ.factsWith .math ++ Φ, q.interpret ι η = true) → ScopeHoldsAt P.cons L ι η A →
-      ∀ o, MathMeaning P.cons ι η a o → MathMeaning P.cons ι η b o :=
-  h.math_sound_open hL hι (DataTransport.of_valid rfl hV)
+      ClaimsHoldAt P.cons ι η A → ∀ o, MathMeaning P.cons ι η a o → MathMeaning P.cons ι η b o :=
+  h.math_sound_open hK (DataTransport.of_valid rfl hV)
 
 /-- 閉じた文脈と空の範囲の形。 -/
-theorem Ty.LeQR.math_sound_closed_valid {P L a b} (hL : L.WellFounded) {ι : SymbolModel} (hι : ι.Standard L)
-    {η : ObservationEnvModel} (hV : P.VarianceValid) (h : Ty.LeQR .math P L .empty [] [] a b) :
+theorem Ty.LeQR.math_sound_closed_valid {P L a b} {ι : SymbolModel} {η : ObservationEnvModel}
+    (hK : ScopeLeavesFrom P.cons L ι) (hV : P.VarianceValid) (h : Ty.LeQR .math P L .empty [] [] a b) :
     ∀ o, MathMeaning P.cons ι η a o → MathMeaning P.cons ι η b o :=
-  h.math_sound_closed hL hι (DataTransport.of_valid rfl hV)
+  h.math_sound_closed hK (DataTransport.of_valid rfl hV)
 
 /-- 文脈の変数の引数の形。 -/
 theorem ObservationEnvModel.MathCtx.var_le_valid {P L A Γ Φ a b} {ι : SymbolModel}
-    {η : ObservationEnvModel} {i : Nat} (hL : L.WellFounded) (hι : ι.Standard L)
+    {η : ObservationEnvModel} {i : Nat} (hK : ScopeLeavesFrom P.cons L ι)
     (h : ObservationEnvModel.MathCtx P.cons ι η Γ)
-    (hΦ : ∀ q ∈ Φ, q.interpret ι η = true) (hA : ScopeHoldsAt P.cons L ι η A) (hi : Γ[i]? = some (some a))
+    (hΦ : ∀ q ∈ Φ, q.interpret ι η = true) (hA : ScopeHoldsAt P.cons L ι η A) (hC : ClaimsHoldAt P.cons ι η A)
+    (hi : Γ[i]? = some (some a))
     (hV : P.VarianceValid) (hle : Ty.LeQR .math P L A Γ Φ a b) : MathMeaning P.cons ι η b (η i) :=
-  ObservationEnvModel.MathCtx.var_le hL hι h hΦ hA hi (DataTransport.of_valid rfl hV) hle
+  ObservationEnvModel.MathCtx.var_le hK h hΦ hA hC hi (DataTransport.of_valid rfl hV) hle
 
 /-- 照らしの関数の健全性の、`DataTransport` を前提に置かない形。 -/
 theorem mathObligations_sound_valid {ι s V} {P : Program} (hP : P.VarianceValid)
@@ -364,20 +364,21 @@ theorem mathObligations_sound_valid {ι s V} {P : Program} (hP : P.VarianceValid
 
 /-- 義務の証明書から義務の成り立ちへ（`mathObligations_sound` が前提に置く `ObligationHolds` を、論理の証明書から
 得る向き）。証明書は `Ty.LeQR` の `introduce` の規則と同じ形（自己に型 `a` の変数を足した文脈、一つずらした範囲、
-数学の読みの仮定 `assumptionsWith .math Γ Φ a`）である。文脈の数学の意味・前提の述語・範囲の成り立ちの下で、
-義務 `(a, q)` は成り立つ。 -/
+数学の読みの仮定 `assumptionsWith .math Γ Φ a`）である。文脈の数学の意味・前提の述語・範囲と型の主張の成り立ちの下で、
+葉の行の前提を与える仮定（`ScopeLeavesFrom`）により、義務 `(a, q)` は成り立つ。 -/
 theorem Entails.obligationHolds {cons : ConName → Option ConDecl} {L : LogicDefs} {A : ResultScope} {Γ : Ctx}
-    {Φ : List Pred} {a : Ty} {q : Pred} (hL : L.WellFounded)
+    {Φ : List Pred} {a : Ty} {q : Pred}
     (h : Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (assumptionsWith .math Γ Φ a) q)
-    {ι : SymbolModel} (hι : ι.Standard L) {η : ObservationEnvModel} (hΓ : ObservationEnvModel.MathCtx cons ι η Γ)
-    (hA : ScopeHoldsAt cons L ι η A) (hΦ : ∀ p ∈ Φ, p.interpret ι η = true) :
+    {ι : SymbolModel} (hK : ScopeLeavesFrom cons L ι) {η : ObservationEnvModel}
+    (hΓ : ObservationEnvModel.MathCtx cons ι η Γ) (hA : ScopeHoldsAt cons L ι η A) (hC : ClaimsHoldAt cons ι η A)
+    (hΦ : ∀ p ∈ Φ, p.interpret ι η = true) :
     ObligationHolds cons ι η (a, q) := by
   intro o ho
   have hF : ∀ p ∈ Γ.factsWith .math ++ Φ, p.interpret ι η = true := fun p hp => by
     rcases List.mem_append.mp hp with hp | hp
     · exact ObservationEnvModel.MathCtx.facts hΓ p hp
     · exact hΦ p hp
-  exact h.sound_scopeAt hL ι hι (η.withSelf o) (ObservationEnvModel.MathCtx.wellSorted (hΓ.extend ho))
-    (hA.shift o) (ho.openAssumptions hF)
+  exact h.sound_scopeAt ι (η.withSelf o)
+    (hK _ _ _ (ObservationEnvModel.MathCtx.wellSorted (hΓ.extend ho)) (hA.shift o) (hC.shift o)) (ho.openAssumptions hF)
 
 end Benitoite.Release.Refinement

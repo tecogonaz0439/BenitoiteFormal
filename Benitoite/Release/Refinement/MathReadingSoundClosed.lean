@@ -1,9 +1,4 @@
-import Benitoite.Release.Refinement.MathReading
-import Benitoite.Release.Refinement.LogicSound
-import Benitoite.Release.Refinement.ConjunctionMeaning
-import Benitoite.Release.Refinement.ObservationInterpretation
-import Benitoite.Release.Refinement.ScopePublicValues
-import Benitoite.Release.Refinement.TypeBounds
+import Benitoite.Release.Refinement.MathReadingClaimsHolds
 
 /-!
 # 閉じた文脈の数学の読みの部分型の健全性
@@ -109,11 +104,10 @@ theorem ArgsTransport.nil {cons ι η} : ArgsTransport cons ι η [] [] [] :=
 
 mutual
   /-- 閉じた文脈と空の範囲の数学の読みの導出は、数学の意味を保つ。篩の規則の導出は `Entails.sound` で読み、
-  その前提（表の整礎、範囲の結果の篩、標準のモデルとの一致）を補題の前提に置く。data の規則は、型引数の移しから
-  data の型の意味を移す性質（`DataTransport`）を前提に置く。 -/
-  theorem Ty.LeQR.math_sound {P L A Γ Φ a b} (hL : L.WellFounded)
-      (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
-      {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (hD : DataTransport cons ι P)
+  その葉の行の前提を、範囲と主張の成り立ちから与える仮定（`ScopeLeavesFrom`）を補題の前提に置く。data の規則は、
+  型引数の移しから data の型の意味を移す性質（`DataTransport`）を前提に置く。 -/
+  theorem Ty.LeQR.math_sound {P L A Γ Φ a b} {ι : SymbolModel} {cons : ConName → Option ConDecl}
+      {η : ObservationEnvModel} (hK : ScopeLeavesFrom cons L ι) (hD : DataTransport cons ι P)
       (h : Ty.LeQR .math P L A Γ Φ a b) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
       ∀ o, MathMeaning cons ι η a o → MathMeaning cons ι η b o :=
     match h with
@@ -122,9 +116,9 @@ mutual
     | .convert he => fun _ h => h.of_norm_eq he
     | .forget => fun _ h => (MathMeaning.refined_iff.mp h).1
     | .trans h₁ h₂ => fun o h =>
-      h₂.math_sound hL hR hι hD hA hΓ hΦ o (h₁.math_sound hL hR hι hD hA hΓ hΦ o h)
+      h₂.math_sound hK hD hA hΓ hΦ o (h₁.math_sound hK hD hA hΓ hΦ o h)
     | .fn_effect _ => fun _ _ => .of_unobserved rfl rfl
-    | .list h => fun _ g => MathMeaning.list_of (h.math_sound hL hR hι hD hA hΓ hΦ) g
+    | .list h => fun _ g => MathMeaning.list_of (h.math_sound hK hD hA hΓ hΦ) g
     | .lazy _ => fun _ _ => .of_unobserved rfl rfl
     | .map_value _ _ =>
       fun _ h => h.sorted_transfer (by rfl) (by rfl) (by intro h; cases h) (by intro h; cases h) rfl
@@ -135,40 +129,41 @@ mutual
       subst hA hΓ hΦ
       intro o h
       refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
-      exact Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-        (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) h.closedAssumptions
+      exact Entails.sound he ι (η.withSelf o)
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) (ScopeHoldsAt.empty cons L ι _)
+          (ClaimsHoldAt.empty cons ι _)) h.closedAssumptions
     | .refine hab _ _ he => by
-      have ih := hab.math_sound (η := η) hL hR hι hD hA hΓ hΦ
+      have ih := hab.math_sound (η := η) hK hD hA hΓ hΦ
       subst hA hΓ hΦ
       intro o h
       obtain ⟨ha, hp⟩ := MathMeaning.refined_iff.mp h
       refine MathMeaning.refined_iff.mpr ⟨ih o ha,
         (Pred.interpret_conjuncts _ _).mp ?_⟩
-      refine Entails.sound hL (by simpa only [ResultScope.shiftV_allowed] using hR) he ι hι (η.withSelf o)
-        (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) ?_
+      refine Entails.sound he ι (η.withSelf o)
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) (ScopeHoldsAt.empty cons L ι _)
+          (ClaimsHoldAt.empty cons ι _)) ?_
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact (Pred.interpret_conjuncts _ _).mpr hp
       · exact ha.closedAssumptions x hx
     | .param _ => fun _ _ => .of_unobserved rfl rfl
-    | .data ht => fun o h => hD η _ _ _ (ht.math_sound hL hR hι hD hA hΓ hΦ) o h
+    | .data ht => fun o h => hD η _ _ _ (ht.math_sound hK hD hA hΓ hΦ) o h
   /-- 型引数の版: 導出は、位置ごとの意味の移しを与える。 -/
-  theorem TypeArgsLeR.math_sound {P L A Γ Φ vs as bs} (hL : L.WellFounded)
-      (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L)
-      {cons : ConName → Option ConDecl} {η : ObservationEnvModel} (hD : DataTransport cons ι P)
+  theorem TypeArgsLeR.math_sound {P L A Γ Φ vs as bs} {ι : SymbolModel} {cons : ConName → Option ConDecl}
+      {η : ObservationEnvModel} (hK : ScopeLeavesFrom cons L ι) (hD : DataTransport cons ι P)
       (h : TypeArgsLeR .math P L A Γ Φ vs as bs) (hA : A = .empty) (hΓ : Γ = []) (hΦ : Φ = []) :
       ArgsTransport cons ι η vs as bs :=
     match h with
     | .nil => ArgsTransport.nil
     | .covariant_cons ha t => ArgsTransport.cons
-        ⟨fun _ => ha.math_sound hL hR hι hD hA hΓ hΦ, (fun hv => nomatch hv), (fun hv => nomatch hv)⟩
-        (t.math_sound hL hR hι hD hA hΓ hΦ)
+        ⟨fun _ => ha.math_sound hK hD hA hΓ hΦ, (fun hv => nomatch hv), (fun hv => nomatch hv)⟩
+        (t.math_sound hK hD hA hΓ hΦ)
     | .contravariant_cons ha t => ArgsTransport.cons
-        ⟨(fun hv => nomatch hv), fun _ => ha.math_sound hL hR hι hD hA hΓ hΦ, (fun hv => nomatch hv)⟩
-        (t.math_sound hL hR hι hD hA hΓ hΦ)
+        ⟨(fun hv => nomatch hv), fun _ => ha.math_sound hK hD hA hΓ hΦ, (fun hv => nomatch hv)⟩
+        (t.math_sound hK hD hA hΓ hΦ)
     | .invariant_cons he t => ArgsTransport.cons
         ⟨(fun hv => nomatch hv), (fun hv => nomatch hv), fun _ => he⟩
-        (t.math_sound hL hR hι hD hA hΓ hΦ)
+        (t.math_sound hK hD hA hΓ hΦ)
 end
 
 /-! ## 64 ビットの上限の篩 -/
@@ -191,11 +186,10 @@ theorem MathMeaning.not_int64Upper_two_pow_seventy (cons : ConName → Option Co
     Observation.sort] at h2
 
 /-- 数学の読みでは、`Integer ≤ {self : Integer | self ≤ 2^63 − 1}` は導けない（閉じた文脈と空の範囲）。 -/
-theorem Ty.LeQR.math_not_integer_int64Upper {P L} (hL : L.WellFounded)
-    (hR : L.ResultsHold ResultScope.empty.allowed) {ι : SymbolModel} (hι : ι.Standard L) :
+theorem Ty.LeQR.math_not_integer_int64Upper {P L} {ι : SymbolModel} (hK : ScopeLeavesFrom (fun _ => none) L ι) :
     ¬ Ty.LeQR .math P L .empty [] [] (.base .integer) int64UpperTy := fun h =>
   MathMeaning.not_int64Upper_two_pow_seventy (fun _ => none) ι (fun _ => none)
-    (h.math_sound hL hR hι (DataTransport.noCons ι P) rfl rfl rfl _ (MathMeaning.integer_two_pow_seventy _ _ _))
+    (h.math_sound hK (DataTransport.noCons ι P) rfl rfl rfl _ (MathMeaning.integer_two_pow_seventy _ _ _))
 
 /-- 今の部分型（実行時の読みの仮定）は、`Integer` の担い手の幅から `Integer ≤ {self ≤ 2^63 − 1}` を導く。
 `ofLeQ` が読みを問わなかった形では、この導出がそのまま数学の読みの導出にもなった。 -/

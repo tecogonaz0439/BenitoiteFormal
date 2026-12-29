@@ -229,8 +229,10 @@ import Benitoite.Release.Refinement.ReflectLeafCheck
 import Benitoite.Release.Refinement.ScopeLeaves
 import Benitoite.Release.Refinement.LogicSound
 import Benitoite.Release.Refinement.MathReading
-import Benitoite.Release.Refinement.MathReadingSoundClosed
+import Benitoite.Release.Refinement.MathReadingShiftV
 import Benitoite.Release.Refinement.MathReadingScopeHolds
+import Benitoite.Release.Refinement.MathReadingClaimsHolds
+import Benitoite.Release.Refinement.MathReadingSoundClosed
 import Benitoite.Release.Refinement.MathReadingSound
 import Benitoite.Release.Refinement.MathReadingSoundExamples
 import Benitoite.Release.Refinement.MathReadingValue

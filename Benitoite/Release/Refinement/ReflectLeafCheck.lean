@@ -11,8 +11,7 @@ import Benitoite.Release.Refinement.LogicDefs
 `CertificateKernel.check_sound` まで）はこの前提を一つ受けて渡す。前提の中身は、記号の意味と定義の表の意味を読む
 上の層で示す。
 
-今の検査はどの行も受けない（常に `false`）。行の検査を足すまでは、前提はどの表でも成り立つ
-（`ReflectLeavesHold.noRows`）。証明書の葉は、まだこの行を指さない。
+今の検査はどの行も受けない（常に `false`）。証明書の葉は、まだこの行を指さない。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -39,12 +38,6 @@ def ReflectLeavesHold (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (ι 
 /-- 定義の表が空なら、前提は成り立つ。 -/
 theorem ReflectLeavesHold.nil (A : ResultScope) (S : List SortSlot) (ι : SymbolModel) (ν : ObservationEnv)
     (η : ObservationEnvModel) : ReflectLeavesHold [] A S ι ν η := by
-  intro _ _ _ h
-  simp [ReflectLeaf.check] at h
-
-/-- 行の検査を足すまでは、前提はどの表でも成り立つ（行の検査を足すときに外す）。 -/
-theorem ReflectLeavesHold.noRows (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (ι : SymbolModel)
-    (ν : ObservationEnv) (η : ObservationEnvModel) : ReflectLeavesHold L A S ι ν η := by
   intro _ _ _ h
   simp [ReflectLeaf.check] at h
 

@@ -144,8 +144,8 @@ theorem optP_valid : optP.VarianceValid := by
 
 /-- 構成子を持つ表で、`math_sound` の data の場合を一般の補題 `DataTransport.of_valid` で使う形:
 `Option[Integer{v | 0 < v}]` の数学の意味は `Option[Integer{v | 0 <= v}]` の数学の意味へ移る。 -/
-theorem option_sound {L : LogicDefs} (hL : L.WellFounded) (hR : L.ResultsHold ResultScope.empty.allowed)
-    {ι : SymbolModel} (hι : ι.Standard L) {η : ObservationEnvModel} :
+theorem option_sound {L : LogicDefs} {ι : SymbolModel} (hK : ScopeLeavesFrom optP.cons L ι)
+    {η : ObservationEnvModel} :
     ∀ o, MathMeaning optP.cons ι η (.data "Option" [VarianceExample.posInt]) o →
       MathMeaning optP.cons ι η (.data "Option" [VarianceExample.nonNegInt]) o := by
   have h : Ty.LeQR .math optP L .empty [] [] (.data "Option" [VarianceExample.posInt])
@@ -157,7 +157,7 @@ theorem option_sound {L : LogicDefs} (hL : L.WellFounded) (hR : L.ResultsHold Re
       (by simp [Pred.Sorted, Term.HasSort, Term.References, Term.Shape, Term.VarsIn, Ctx.Readable, Ordinary, Ty.HasSort, Ty.sort?])
       (Entails.checkedNil (c := VarianceExample.posNonNegCertificate) (VarianceExample.posNonNegCertificate_check L)
         (.hyp List.mem_cons_self))
-  exact h.math_sound hL hR hι (DataTransport.of_valid rfl optP_valid) rfl rfl rfl
+  exact h.math_sound hK (DataTransport.of_valid rfl optP_valid) rfl rfl rfl
 
 end OptionDataExample
 
