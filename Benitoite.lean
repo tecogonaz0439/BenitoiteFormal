@@ -1248,6 +1248,7 @@ import Benitoite.Release.Refinement.Surface.ReflectSubstImages
 import Benitoite.Release.Refinement.Surface.ReflectRangeParamsExamples
 import Benitoite.Exchange.ReflectInputs
 import Benitoite.Exchange.ReflectBodyCanonical
+import Benitoite.Exchange.ReflectBodyMeaningCanonical
 import Benitoite.Release.Refinement.Surface.ReflectPrimSignatures
 import Benitoite.Release.Refinement.Surface.ReflectOpRet
 import Benitoite.Release.Refinement.Surface.ReflectPrimRet

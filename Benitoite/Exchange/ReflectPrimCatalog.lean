@@ -109,4 +109,33 @@ theorem staticBuiltins_reflectPrimRet (A : StaticAssumed) {P : Benitoite.Release
   rw [same] at hs
   exact catalogBuiltins_reflectPrimRet S T.base b slot s hb hs
 
+/-- 置き換えた表は、写しの扱う全ての名前に署名を持つ。 -/
+theorem catalogBuiltins_reflectPrim_sig (S : Benitoite.Release.SummaryTable) (raw : Builtins) {b : String}
+    {slot : SortSlot} (hb : reflectPrimResultSlot b = some slot) : ∃ sg, (catalogBuiltins S raw).sig b = some sg := by
+  have hm := ScopeSignatures.lookup_mem hb
+  simp only [reflectPrimResultSlots, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
+  have key : ((catalogBuiltins S raw).sig b).isSome = true := by
+    rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+        ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+        ⟨rfl, rfl⟩ <;>
+      · simp only [catalogBuiltins]
+        split
+        · first | rfl | decide
+        · rename_i h
+          exact (h (by decide)).elim
+  exact Option.isSome_iff_exists.mp key
+
+/-- 静的な完成表（内部行の無いもの）は、写しの扱う全ての名前に署名を持つ。 -/
+theorem staticBuiltins_reflectPrim_sig (A : StaticAssumed) {P : Benitoite.Release.Refinement.Program}
+    (T : StandardModel.DataTable P) {b : String} {slot : SortSlot} (hb : reflectPrimResultSlot b = some slot) :
+    ∃ sg, (staticBuiltins A [] T).sig b = some sg := by
+  have composed := reflectPrim_composed hb
+  let S := Benitoite.Release.dataSummaries (T.declarations.map StandardKeyTyping.DataDecl.summaryInput)
+  have fields := catalogBuiltins_fields S T.base T rfl
+  have same : (staticBuiltins A [] T).sig b = (catalogBuiltins S T.base).sig b := by
+    rw [staticBuiltins_sig_composed A T composed, congrFun fields.sig b,
+      staticBuiltins_sig_composed _ T composed]
+  rw [same]
+  exact catalogBuiltins_reflectPrim_sig S T.base hb
+
 end Benitoite.Exchange.CompletionAgreement

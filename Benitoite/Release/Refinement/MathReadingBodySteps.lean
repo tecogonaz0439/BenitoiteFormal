@@ -4675,6 +4675,55 @@ theorem StandardModel.complete_reflectPrim_sig {L : StandardModel.NameLists} (hL
   obtain ⟨f, hf⟩ := StandardModel.complete_sig_of_base hL T A hs
   exact ⟨_, hf⟩
 
+/-- 本体の意味の実入口の形（組込みの表と演算子の表の対応を前提に置く形）: 実入口 `CheckAccept.checkProgramAccepted` が
+成功し、準備が恒等で、型付けの健全の前提、写しの環境と型付けの入力の対応の前提（組込みの表の対応 `hprim`・`hpr`・`hpsig`、
+演算子の表の対応 `hops`・`hopr`・`hstr`）、構文の整形式、停止の義務の意味、入力の宣言の表の実現と標準の合成プログラムの
+包含と、残りの前提（範囲を持たない閉じた本体）を満たせば、実入口の定義の表は本体の意味を満たす。対応の前提は、型付けの
+安全の実入口の定理（`CheckAccept.checkProgramAccepted_reflectDefs_safe` の `hprim`・`hops`）と同じ形で、正規名の入口の
+準備が照らした事実（`prepareCanonical_reflectPrim` などの準備の補題）から出る。 -/
+theorem Program.reflectDefs_bodyMeaning_of_accepted_agree {q : Check.Input} {A : CheckAccept.AcceptInput} {p : Program}
+    (h : CheckAccept.checkProgramAccepted q A p = .ok ())
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩)
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d)
+    (hclosed : ∀ f r dd, (p.reflectDefs q).lookup f = some r → p.defs f = some dd →
+      dd.rangeParams = [] ∧ RangeClauseSource.block dd.body = false)
+    (hext : CheckTables.Extends q.D p.declarations)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hpr : ReflectPrimRetInputsAgree q)
+    (hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg)
+    (hops : ReflectOpInputsAgree q) (hopr : ReflectOpRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
+    (hdec : (p.reflectDefs q).ObligationsDecrease p.cons)
+    {P : Refinement.Program} {externals : List (ExternalKey × ExternalDecl)} (hR : q.D.Realizes P)
+    (hI : StandardModel.Includes externals P)
+    (hwf : p.WellFormed) :
+    (p.reflectDefs q).BodyMeaning p.cons := by
+  have hc := (CheckAccept.checkProgramAccepted_ok h).1
+  have hcons := hext.cons_eq
+  have hcons0 : p.cons = q.D.core.cons := hcons.symm
+  have hread : ConsFieldsReadable p.cons := by
+    rw [hcons0]; exact (Program.consFacts_of_checkProgram hid hc hq hn).1
+  have hv := Program.varianceValid_of_checkProgram hid hc hq hn hext
+  have hkinds :=
+    Program.reflectKinds_of_checkProgram hc hn.ctorNames hcons (CheckAccept.checkProgramAccepted_reflect_entry h)
+  have hwdq : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true →
+      ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true := by
+    intro g hw
+    simp only [ReflectEnv.ofProgramWithWidening, ReflectEnv.ofProgram, List.contains_iff_mem, List.mem_filter] at hw
+    exact reflectWidenDeclOk_of_realizes hR hI g hw.1
+  exact Program.reflectDefs_bodyMeaning_of_frame hread hcons0 hid hc hq hn hds
+    (Bool.and_eq_true_iff.mp (CheckAccept.checkProgramAccepted_reflect_entry h)).2 hclosed
+    (fun _ ts _ _ _ _ _ hl hd _ _ hlen hw ho hargs hrefs IH =>
+      ⟨_, MathStepHyps.ofFrame_checkProgram_all hid hq hcons0 rfl hread hv hcons hlook hwiden hprim hops hkinds hopr
+        hpr hstr hpsig hl hd
+        (MathFunClass.ofProgram_checkProgram_all hid hc hq hn hds hext (CheckAccept.checkProgramAccepted_reflect_table h)
+          hcons0 hcons hlook hwiden hprim hops hkinds hl hd hdec (Program.reflectDefs_evalGuardOk q p) hlen hw ho hargs
+          hrefs IH rfl rfl rfl rfl (fun _ _ => rfl) rfl hwdq rfl hwf
+          (fun _ hg => Program.reflectAccessorOf_of_accessor hwf hg) (Program.accessorDeclFacts_of_wellFormed hq hext hwf)),
+        fun _ h => h⟩)
+
 /-- 本体の意味の実入口の形: 実入口 `CheckAccept.checkProgramAccepted` が成功し、準備が恒等で、型付けの健全の前提
 （入力の健全、一覧の完全、定義の支持、宣言の表の広げ）、写しの環境と型付けの入力の対応の前提、構文の整形式、停止の義務の
 意味、入力の宣言の表の実現と標準の合成プログラムの包含（`Declarations.Realizes`・`StandardModel.Includes`）、入力の組込みの
@@ -4711,29 +4760,8 @@ theorem Program.reflectDefs_bodyMeaning_of_accepted {q : Check.Input} {A : Check
     rw [hB]; exact ReflectPrimRetAgree.complete hL T A'
   have hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg := by
     rw [hB]; exact StandardModel.complete_reflectPrim_sig hL T A'
-  have hc := (CheckAccept.checkProgramAccepted_ok h).1
-  have hcons := hext.cons_eq
-  have hcons0 : p.cons = q.D.core.cons := hcons.symm
-  have hread : ConsFieldsReadable p.cons := by
-    rw [hcons0]; exact (Program.consFacts_of_checkProgram hid hc hq hn).1
-  have hv := Program.varianceValid_of_checkProgram hid hc hq hn hext
-  have hkinds :=
-    Program.reflectKinds_of_checkProgram hc hn.ctorNames hcons (CheckAccept.checkProgramAccepted_reflect_entry h)
-  have hwdq : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true →
-      ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true := by
-    intro g hw
-    simp only [ReflectEnv.ofProgramWithWidening, ReflectEnv.ofProgram, List.contains_iff_mem, List.mem_filter] at hw
-    exact reflectWidenDeclOk_of_realizes hR hI g hw.1
-  exact Program.reflectDefs_bodyMeaning_of_frame hread hcons0 hid hc hq hn hds
-    (Bool.and_eq_true_iff.mp (CheckAccept.checkProgramAccepted_reflect_entry h)).2 hclosed
-    (fun _ ts _ _ _ _ _ hl hd _ _ hlen hw ho hargs hrefs IH =>
-      ⟨_, MathStepHyps.ofFrame_checkProgram_all hid hq hcons0 rfl hread hv hcons hlook hwiden hprim hops hkinds hopr
-        hpr hstr hpsig hl hd
-        (MathFunClass.ofProgram_checkProgram_all hid hc hq hn hds hext (CheckAccept.checkProgramAccepted_reflect_table h)
-          hcons0 hcons hlook hwiden hprim hops hkinds hl hd hdec (Program.reflectDefs_evalGuardOk q p) hlen hw ho hargs
-          hrefs IH rfl rfl rfl rfl (fun _ _ => rfl) rfl hwdq rfl hwf
-          (fun _ hg => Program.reflectAccessorOf_of_accessor hwf hg) (Program.accessorDeclFacts_of_wellFormed hq hext hwf)),
-        fun _ h => h⟩)
+  exact Program.reflectDefs_bodyMeaning_of_accepted_agree h hid hq hn hds hclosed hext hlook hwiden hprim hpr hpsig
+    hops hopr hstr hdec hR hI hwf
 
 /-! ### 検査器について抽象した数学の読みの言明
 

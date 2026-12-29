@@ -4081,6 +4081,28 @@ theorem prepareCanonical_strAdd {input b s operators p}
   simp only [predicateRows] at member
   exact PredicateRowCollection.collectAvoid_prefix member
 
+open Benitoite.Release.Refinement.Surface in
+/-- 正規名の準備の入力では、組込みの表は本体の写しが扱う全ての組込みの名前に署名を持つ。準備の前の検査器の表は静的な
+完成表と型付けの七射影が一致し、その表は写しの扱う名前（全て合成の名前）で標準の署名を引く。準備が重ねる内部行は署名を
+置き換えるだけで、名前を表から除かない。 -/
+theorem prepareCanonical_reflectPrim_sig {input b s operators p}
+    (h : prepareCanonical input b s operators = .ok p) :
+    ∀ name ∈ reflectPrimNames, ∃ sg, p.input.B.sig name = some sg := by
+  obtain ⟨x, rfl⟩ := prepareCanonical_checked h
+  intro name member
+  have hall : ∀ b ∈ reflectPrimNames, (reflectPrimResultSlot b).isSome = true := by decide
+  obtain ⟨slot, hslot⟩ := Option.isSome_iff_exists.mp (hall name member)
+  obtain ⟨sg, hsg⟩ := CompletionAgreement.staticBuiltins_reflectPrim_sig x.assumed x.data hslot
+  show ∃ sg, x.val.prepared.input.B.sig name = some sg
+  rw [parts_prepared_builtins, ← parts_base_builtins]
+  change ∃ sg, (match (predicateRows x.val).lookup name with
+    | some row => some row.signature | none => x.val.base.B.sig name) = some sg
+  cases (predicateRows x.val).lookup name with
+  | some row => exact ⟨_, rfl⟩
+  | none =>
+    rw [(x.static rfl).sig]
+    exact ⟨sg, hsg⟩
+
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
 /-- 正規名の準備の入力では、幅を広げる変換の名前の型付けの宣言は、結果の型が整数の sort を持つ。宣言の表は結合した
 核のプログラムと対応し（`Declarations.Realizes`）、その核のプログラムは標準の本体を含む（`StandardModel.Includes`）ので、
