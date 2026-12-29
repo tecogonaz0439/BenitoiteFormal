@@ -3129,6 +3129,69 @@ theorem MathStepHyps.ofFrame {S : List FunName} {q₀ : Check.Input} {E₀ : Ref
     (fun _ _ te t h => h.push te t) (MathFrame.input _ hpa (fun _ _ h => h))
     (MathFrame.input _ hstr (fun _ path h => h.forConstant path)) (MathFrame.input _ hpsig (fun _ _ h => h)) hcls
 
+/-- 帰納法の前提の入口の事実の出どころ（プログラムの検査と入力の対応の前提）: `Ok` を本体の入口の `MathFrame` に取り、
+演算子・構成子の表・record の更新・パターンの宣言・組込みの表の事実を、入力 `q` の前提から入口の入力へ移す。残る前提は、
+関数ごとの分類の事実だけである。 -/
+theorem MathStepHyps.ofFrame_checkProgram {q : Check.Input} {p : Program}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hq : q.Sound) (hcons0 : cons = q.D.core.cons)
+    (hcp : cons = p.cons) (hread : ConsFieldsReadable cons) (hv : p.declarations.core.VarianceValid)
+    (hctors : ∀ c cd, p.cons c = some cd → c ∈ p.dataConstructors cd.data)
+    (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    (hopr : ReflectOpRetInputsAgree q) (hpr : ReflectPrimRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
+    (hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg)
+    {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {U : ReflectUniverse}
+    {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice} {f : FunName} {r : LogicDef} {dd : Def}
+    (hl : (p.reflectDefsWith formation guideOf U R choice).lookup f = some r) (hd : p.defs f = some dd)
+    {S : List FunName}
+    (hcls : ∀ g ∈ S, (Rf.reflect g || Rf.accessor g || Rf.tester g || Rf.widening g) = true →
+      MathFunClass Obs cons ι ts η Q (p.reflectBodyEnv q.formation (.ofInput q) f) rows dd.tparams Rf
+        (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) (p.reflectTermEnv dd)) g) :
+    MathStepHyps Obs cons ι ts η Q (p.reflectBodyEnv q.formation (.ofInput q) f) rows dd.tparams Rf
+      (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) (p.reflectTermEnv dd)) S := by
+  have hfi : p.reflectFunInput q f =
+      { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } := by
+    simp only [Program.reflectFunInput, hid]
+  have hagree := ReflectInputsAgree.of_program_reflectFunInput (U := .ofInput q) (f := f) (d := dd) hcons hlook hwiden
+    hprim hops hkinds
+  have hru : (p.reflectTermEnv dd).RecordUpdateAgree cons := by
+    rw [hcp]; exact Program.reflectTermEnv_recordUpdateAgree hv hctors dd
+  have hopq : ReflectOpRetInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) := by
+    rw [hfi]; exact hopr
+  have hcf : cons = (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).D.core.cons ∧
+      CheckFormation.Input.Sound (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).formation
+        (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).D.core := by
+    rw [hfi]; exact ⟨hcons0, hq.formation.ctors, hq.formation.fields⟩
+  have hprq : ReflectPrimRetAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).B := by
+    rw [hfi]; exact hpr
+  have hstq : ReflectStrAddInputsAgree (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) := by
+    rw [hfi]; exact hstr
+  have hpsq : ∀ b ∈ reflectPrimNames,
+      ∃ sg, (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).B.sig b = some sg := by
+    rw [hfi]; exact hpsig
+  exact MathStepHyps.ofFrame (ReflectOpRetInputsAgree.math hopq) hcf hru hagree.patterns hread
+    (Program.reflectDefsWith_tparams_value hl hd) hprq hstq hpsq hcls
+
+/-- 入口の `MathFrame` を `Ok` に取る形: 写しの環境が判定の関数とする関数は、入力の対応の前提から、分類の事実を持つ。 -/
+theorem MathFunClass.ofTester_checkProgram {q : Check.Input} {p : Program} (hcons : q.D.cons = p.cons)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    {fB : FunName} {dd : Def} {f : FunName} {c : ConName}
+    (htest : (p.reflectBodyEnv q.formation (.ofInput q) fB).testerOf f = some c) :
+    MathFunClass Obs cons ι ts η Q (p.reflectBodyEnv q.formation (.ofInput q) fB) rows C Rf
+      (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q fB) dd) (p.reflectTermEnv dd)) f :=
+  .tester _ c htest (ReflectInputsAgree.ofFrame (ReflectInputsAgree.of_program_reflectFunInput (U := .ofInput q)
+    (f := fB) (d := dd) hcons hlook hwiden hprim hops hkinds))
+
 /-! ## `@reflect` の関数の呼出しの事実の出どころ（プログラムの検査）
 
 本体の入口の入力（関数の写しの入力の定義の入力）と環境（`Program.reflectTermEnv`）で、本体の使う `@reflect` の関数の
@@ -3608,5 +3671,85 @@ theorem Program.reflectDefs_bodyMeaning_of_steps {q : Check.Input} {p : Program}
         hsteps f ts os r dd g path hl hd hg hre hlen hw ho hargs hrefs IH
       exact Block.mathMeaning_entry_of_steps H hS hs (Program.reflectDefsWith_body_reflectOk hl hd) hok hr hD hctx
         (fun _ h => by cases h; exact hret) hη hL (Program.reflectTermEnv_localsCallsAll _ _ _ _ _ _))
+
+/-- 本体の入口の入力の事実の出どころ（プログラムの検査）: 表の行を持つ関数の、関数の写しの入力の定義の入力は、数学の読みで、
+構成子の運びを持ち、仮引数の型を順に足した文脈と本体が有限支持を持つ。 -/
+theorem Program.reflectEntryInput_of_checkProgram {q : Check.Input} {p : Program} {cons : ConName → Option ConDecl}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d) (hcons0 : cons = q.D.core.cons)
+    {formation : CheckFormation.Input} {guideOf : FunName → Option Check.Guide} {U : ReflectUniverse}
+    {R : ReflectEnv} {choice : FunName → Option DefaultMeasureChoice} {f : FunName} {r : LogicDef} {dd : Def}
+    (hl : (p.reflectDefsWith formation guideOf U R choice).lookup f = some r) (hd : p.defs f = some dd)
+    (ι : SymbolModel) :
+    (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).reading = .math ∧
+      DataTransport cons ι (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).D.core ∧
+      CheckFormation.CtxSupport (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd).formation.atoms
+        (dd.params.foldl Ctx.extend []) ∧
+      Check.BlockSupport (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) dd.body := by
+  have hfi : p.reflectFunInput q f =
+      { q with D := q.D.withView (p.functionViews f), proofSteps := q.functionSteps f } := by
+    simp only [Program.reflectFunInput, hid]
+  obtain ⟨dd', hdd', hdict, hv⟩ := Program.reflectDefsWith_callee_def hl
+  rw [hd] at hdd'
+  cases hdd'
+  have hfacts := Program.callArmFacts_of_checkProgram hid hc hq hn hds hd hdict hv
+  have hctx := (telBodyEnd_support _ [] [] (fun _ _ h => by simp at h) hfacts.1).1
+  rw [telBodyEnd_signatureTel_nil _ _ _ _ _ hfacts.2.1] at hctx
+  obtain ⟨hrs, -⟩ := Program.reflectDefsWith_reflect hl hd
+  have hcf := Program.consFacts_of_checkProgram hid hc hq hn
+  have hbs := (hds f dd hd).body
+  rw [hfi, hcons0]
+  refine ⟨?_, hcf.2.2 ι, hctx, ?_⟩
+  · simp [CheckDeclarations.definitionInput, Check.defReading, hrs]
+  · exact CheckDeclarations.definitionInput_blockSupport.mpr hbs
+
+/-- 本体の意味の閉じた経路（入口の `MathFrame` から）: `Program.reflectDefs_bodyMeaning_of_steps` の `Ok` を入口の
+`MathFrame` に取り、入口の入力の事実（`Program.reflectEntryInput_of_checkProgram`）と結果の型の有限支持
+（`Program.reflectEntry_of_checkProgram_at`）をプログラムの検査から出す。残る前提は、表の各行の帰納法の前提と、本体の使う
+関数が `S` に含まれることだけである。 -/
+theorem Program.reflectDefs_bodyMeaning_of_frame {q : Check.Input} {p : Program}
+    {cons : ConName → Option ConDecl} (hread : ConsFieldsReadable cons) (hcons0 : cons = q.D.core.cons)
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d) (hcov : p.reflectCoverageOk q = true)
+    (hclosed : ∀ f r dd, (p.reflectDefs q).lookup f = some r → p.defs f = some dd →
+      dd.rangeParams = [] ∧ RangeClauseSource.block dd.body = false)
+    (hsteps : ∀ f ts os r dd g path, (p.reflectDefs q).lookup f = some r →
+      p.defs f = some dd → p.reflectGuideFor? q f = some g → Def.ReflectRechecked (p.reflectFunInput q f) path dd g →
+      ts.length = r.tparams → (∀ t ∈ ts, t.WF 0 0 0) → (∀ t ∈ ts, t.Ordinary) →
+      MathArgs cons ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+        (r.params.map (·.subst ts [])) os →
+      (∀ x ∈ r.argumentRefinements,
+        x.interpret ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+          (ObservationEnvModel.ofArgs os) = true) →
+      (∀ g' ts' os', RankLt ((p.reflectDefs q).fuelRank g' (Ty.typeArgSorts ts') os')
+          ((p.reflectDefs q).fuelRank f (Ty.typeArgSorts ts) os) →
+        ((p.reflectDefs q).ArgsPre cons (p.reflectDefs q).standardModel g' ts' os' →
+          ∃ N o, (p.reflectDefs q).evalFuel N g' (Ty.typeArgSorts ts') os' = some o) ∧
+        (p.reflectDefs q).ResultHoldsAt cons (p.reflectDefs q).standardModel g' ts' os') →
+      ∃ (S : List FunName),
+        MathStepHyps (fun ob => ob.eraseRanges ∈ r.obligations) cons
+          ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts)) ts (ObservationEnvModel.ofArgs os)
+          (fun g' s a =>
+            (p.reflectDefs q).CallArgsPre cons
+              ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+              (ObservationEnvModel.ofArgs os) g' s a ∧
+            (p.reflectDefs q).CallCovered r
+              ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+              (ObservationEnvModel.ofArgs os) g' s a)
+          (p.reflectBodyEnv q.formation (.ofInput q) f) (CheckAdmissible.telQ dd.neffs dd.toFunDecl.tel) dd.tparams
+          (.ofProgramWithWidening p)
+          (MathFrame (CheckDeclarations.definitionInput (p.reflectFunInput q f) dd) (p.reflectTermEnv dd)) S ∧
+        dd.body.reflectUses.funs ⊆ S) :
+    (p.reflectDefs q).BodyMeaning cons :=
+  Program.reflectDefs_bodyMeaning_of_steps hread hid hc hq hn hds hcov hclosed
+    (fun f ts os r dd g path hl hd hg hre hlen hw ho hargs hrefs IH => by
+      obtain ⟨S, H, hS⟩ := hsteps f ts os r dd g path hl hd hg hre hlen hw ho hargs hrefs IH
+      obtain ⟨hr, hD, hctx, hbs⟩ := Program.reflectEntryInput_of_checkProgram hid hc hq hn hds hcons0 hl hd
+        ((p.reflectDefs q).standardModel.withTypeArgs (Ty.typeArgSorts ts))
+      obtain ⟨-, -, -, hret, -⟩ := Program.reflectEntry_of_checkProgram_at hid hc hq hn hds hcov hl hd hg
+        (hclosed _ _ _ hl hd).1 (hclosed _ _ _ hl hd).2
+      exact ⟨_, S, H, hS, MathFrame.refl _ _, hr, hD, hctx, hret, hbs⟩)
 
 end Benitoite.Release.Refinement.Surface
