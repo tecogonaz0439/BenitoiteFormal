@@ -4616,13 +4616,73 @@ theorem reflectWidenDeclOk_of_realizes {q : Check.Input} {P : Refinement.Program
   rw [← hp, ← hr]
   decide
 
+/-- 完成した表は、合成表に署名を持つ名前に、合成表の署名と許容の欄だけが違う署名を置く。 -/
+theorem StandardModel.complete_sig_of_base {L : StandardModel.NameLists} (hL : L.WF) {P : Refinement.Program}
+    (T : StandardModel.DataTable P) (A : StandardModel.AssumedTable) {b : PrimName} {s : PrimSig}
+    (hb : StandardModel.baseBuiltins.sig b = some s) :
+    ∃ f, (StandardModel.complete L T A).sig b = some {s with admits := f} := by
+  have hc : b ∈ L.composed := hL.composedAll b (by rw [hb]; rfl)
+  have hb' : (StandardModel.primitive b).map StandardModel.Primitive.signature = some s := hb
+  obtain ⟨row, hrow, hs⟩ := Option.map_eq_some_iff.mp hb'
+  have hsig : (StandardModel.complete L T A).sig b = some (row.signatureWith T.sat) := by
+    simp only [StandardModel.complete, ExternalModel.builtins, StandardModel.completeBase, hc, ite_true,
+      StandardModel.DataTable.base, StandardModel.baseBuiltinsFor, hrow, Option.map_some]
+  rw [hsig, StandardModel.Primitive.signatureWith_eq, hs]
+  exact ⟨_, rfl⟩
+
+/-- 写しの扱う組込みの名前は、標準の表に署名を持つ。 -/
+theorem reflectPrim_base_sig {b : PrimName} {slot : SortSlot} (hslot : reflectPrimResultSlot b = some slot) :
+    ∃ s, StandardModel.baseBuiltins.sig b = some s ∧ reflectPrimRetOk b s = true ∧ s.ret.reflectSlot = slot := by
+  have hm := ScopeSignatures.lookup_mem hslot
+  have hr := standard_reflectPrimRet (StandardModel.program []) (b, slot) hm
+  have ht := standard_reflectPrimResultSlots (StandardModel.program []) (b, slot) hm
+  change (StandardModel.baseBuiltins.sig b).map (reflectPrimRetOk b) = some true at hr
+  change (StandardModel.baseBuiltins.sig b).map (fun s => s.ret.reflectSlot) = some slot at ht
+  obtain ⟨s, hs, hok⟩ := Option.map_eq_some_iff.mp hr
+  rw [hs] at ht
+  exact ⟨s, hs, hok, Option.some.inj ht⟩
+
+/-- 完成した表の、写しの扱う組込みの署名の結果の sort。 -/
+theorem ReflectPrimTableAgree.complete {L : StandardModel.NameLists} (hL : L.WF) {P : Refinement.Program}
+    (T : StandardModel.DataTable P) (A : StandardModel.AssumedTable) :
+    ReflectPrimTableAgree (StandardModel.complete L T A) := by
+  intro b slot sg hslot hsg
+  obtain ⟨s, hs, _, hret⟩ := reflectPrim_base_sig hslot
+  obtain ⟨f, hf⟩ := StandardModel.complete_sig_of_base hL T A hs
+  rw [hf] at hsg
+  cases hsg
+  exact hret
+
+/-- 完成した表の、写しの扱う組込みの署名は判定を通る。 -/
+theorem ReflectPrimRetAgree.complete {L : StandardModel.NameLists} (hL : L.WF) {P : Refinement.Program}
+    (T : StandardModel.DataTable P) (A : StandardModel.AssumedTable) :
+    ReflectPrimRetAgree (StandardModel.complete L T A) := by
+  intro b slot sg hslot hsg
+  obtain ⟨s, hs, hok, _⟩ := reflectPrim_base_sig hslot
+  obtain ⟨f, hf⟩ := StandardModel.complete_sig_of_base hL T A hs
+  rw [hf] at hsg
+  cases hsg
+  exact hok
+
+/-- 完成した表は、写しの扱う組込みの名前の全てに署名を持つ。 -/
+theorem StandardModel.complete_reflectPrim_sig {L : StandardModel.NameLists} (hL : L.WF) {P : Refinement.Program}
+    (T : StandardModel.DataTable P) (A : StandardModel.AssumedTable) :
+    ∀ b ∈ reflectPrimNames, ∃ sg, (StandardModel.complete L T A).sig b = some sg := by
+  intro b hb
+  have hall : ∀ b ∈ reflectPrimNames, (reflectPrimResultSlot b).isSome = true := by decide
+  obtain ⟨slot, hslot⟩ := Option.isSome_iff_exists.mp (hall b hb)
+  obtain ⟨s, hs, _, _⟩ := reflectPrim_base_sig hslot
+  obtain ⟨f, hf⟩ := StandardModel.complete_sig_of_base hL T A hs
+  exact ⟨_, hf⟩
+
 /-- 本体の意味の実入口の形: 実入口 `CheckAccept.checkProgramAccepted` が成功し、準備が恒等で、型付けの健全の前提
 （入力の健全、一覧の完全、定義の支持、宣言の表の広げ）、写しの環境と型付けの入力の対応の前提、構文の整形式、停止の義務の
-意味、入力の宣言の表の実現と標準の合成プログラムの包含（`Declarations.Realizes`・`StandardModel.Includes`）と、残りの前提
+意味、入力の宣言の表の実現と標準の合成プログラムの包含（`Declarations.Realizes`・`StandardModel.Includes`）、入力の組込みの
+表が標準の完成表であること（`StandardModel.complete`）と、残りの前提
 （範囲を持たない閉じた本体）を満たせば、実入口の定義の表は本体の意味を満たす。プログラムの検査、網羅の検査、表の検査は実入口
 の成功から、変性の妥当性と構成子の表の一致は検査と宣言の表の広げから、結果の型と構成子の欄の型が最上位の適用を持たない
 ことは検査から、評価の guard の条件は行の作り方から、欄の参照の事実は構文の整形式と入力の健全から、幅を広げる変換の宣言の
-形は実現と包含から出る。幅を広げる変換の宣言の在ることと、data の型の構成子の一覧の完全は前提に置かない（呼出しの検査が
+形は実現と包含から、写しの扱う組込みの署名の在ることと形は完成表から出る。幅を広げる変換の宣言の在ることと、data の型の構成子の一覧の完全は前提に置かない（呼出しの検査が
 通れば宣言があり、record の更新の構成子の一意は検査の網羅の判定から出る）。 -/
 theorem Program.reflectDefs_bodyMeaning_of_accepted {q : Check.Input} {A : CheckAccept.AcceptInput} {p : Program}
     (h : CheckAccept.checkProgramAccepted q A p = .ok ())
@@ -4635,14 +4695,22 @@ theorem Program.reflectDefs_bodyMeaning_of_accepted {q : Check.Input} {A : Check
     (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
     (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
       ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
-    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
-    (hopr : ReflectOpRetInputsAgree q) (hpr : ReflectPrimRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
-    (hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg)
+    (hops : ReflectOpInputsAgree q) (hopr : ReflectOpRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
     (hdec : (p.reflectDefs q).ObligationsDecrease p.cons)
     {P : Refinement.Program} {externals : List (ExternalKey × ExternalDecl)} (hR : q.D.Realizes P)
     (hI : StandardModel.Includes externals P)
+    {L : StandardModel.NameLists} (hL : L.WF) {P' : Refinement.Program} (T : StandardModel.DataTable P')
+    {A' : StandardModel.AssumedTable} (hB : q.B = StandardModel.complete L T A')
     (hwf : p.WellFormed) :
     (p.reflectDefs q).BodyMeaning p.cons := by
+  have hprim : ReflectPrimInputsAgree q := by
+    show ReflectPrimTableAgree q.B
+    rw [hB]; exact ReflectPrimTableAgree.complete hL T A'
+  have hpr : ReflectPrimRetInputsAgree q := by
+    show ReflectPrimRetAgree q.B
+    rw [hB]; exact ReflectPrimRetAgree.complete hL T A'
+  have hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg := by
+    rw [hB]; exact StandardModel.complete_reflectPrim_sig hL T A'
   have hc := (CheckAccept.checkProgramAccepted_ok h).1
   have hcons := hext.cons_eq
   have hcons0 : p.cons = q.D.core.cons := hcons.symm
