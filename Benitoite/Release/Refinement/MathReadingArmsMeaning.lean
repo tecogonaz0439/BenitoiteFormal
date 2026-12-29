@@ -346,10 +346,12 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
     {E : ReflectTermEnv} {path : List Pred} {s : Option Term} {ηΓ : ObservationEnvModel}
     {alts : List Alternative} {body : Block} {rest : Arms}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hL : E.MathLocals ι η ηΓ Γ)
     (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (hroot : ∀ st, s = some st → ηΓ 0 = st.interpret ι η) (hsC : ∀ t, s = some t → t.CallsAll Q)
     (ihb : ∀ (δ : List Ty) (Φ' : List Pred) (bs : List (Option Term × Ty)) (path₁ : List Pred),
+      CheckFormation.CtxSupport q.formation.atoms (bindParams Γ δ) →
       ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
         (bindParams Γ δ) →
       (∀ x ∈ Φ', x.interpret ι (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))) = true) →
@@ -385,6 +387,9 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
       cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) (sr.shiftV 1 0) with
       | none => simp [hδ] at hc0
       | some δ => exact ⟨δ, rfl⟩
+    have hctxδ : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ δ) :=
+      CheckFormation.CtxSupport.bindParams hctx (Ty.SupportList.iff.mp (CheckPatterns.altsTy_support hqs
+        ((Ty.support_shiftV_iff _ _ _ _).mpr hsr) hδ))
     simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc0
     obtain ⟨-, hlv, hfw, -, hcb, hcr⟩ := hc0
     have hlv' := (CheckPatterns.linksValid_spec _ _ _).mp hlv
@@ -417,7 +422,7 @@ theorem Arms.MathMeaningAtIn.consPlain {Obs : MetricObligation → Prop} {cons :
       intro bs here ob hms hsl hbC hΦb hob hObs' hh
       have hlen : (bs.map fun b => b.1.bind (Term.interpret ι η)).length = δ.length := by
         simpa using (MathMeanings.length_eq hms)
-      have hm := ihb δ _ bs (reflectPathWith path here) (ObservationEnvModel.MathCtxSubst.bindParams hη hms) hΦb
+      have hm := ihb δ _ bs (reflectPathWith path here) hctxδ (ObservationEnvModel.MathCtxSubst.bindParams hη hms) hΦb
         (hL.pushAll hsl) (ReflectTermEnv.LocalsCallsAll.pushAll bs hQ.extend (fun _ => hbC))
         (reflectPathWith_of_interpret hp hh) (Check.child path' 0) gb (b.shiftV δ.length 0) (ε.shiftV δ.length 0) ob
         ((Ty.support_shiftV_iff _ _ _ _).mpr hbs) hgb hcb (by simpa [reflectChild] using hob) hObs' hcovb
@@ -660,10 +665,12 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
     {E : ReflectTermEnv} {path : List Pred} {s : Option Term} {ηΓ : ObservationEnvModel}
     {alts : List Alternative} {guard : Expr} {body : Block} {rest : Arms}
     (hcons : cons = q.D.core.cons) (hDp : ReflectPatternDeclsAgree q B) (hqs : q.formation.Sound q.D.core)
+    (hctx : CheckFormation.CtxSupport q.formation.atoms Γ)
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hL : E.MathLocals ι η ηΓ Γ)
     (hQ : E.LocalsCallsAll ι η Q path) (hp : ∀ x ∈ path, x.interpret ι η = true)
     (hroot : ∀ st, s = some st → ηΓ 0 = st.interpret ι η) (hsC : ∀ t, s = some t → t.CallsAll Q)
     (ihg : ∀ (δ : List Ty) (Φ' : List Pred) (bs : List (Option Term × Ty)) (path₁ : List Pred),
+      CheckFormation.CtxSupport q.formation.atoms (bindParams Γ δ) →
       ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
         (bindParams Γ δ) →
       (∀ x ∈ Φ', x.interpret ι (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))) = true) →
@@ -672,6 +679,7 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
       Expr.MathMeaningAtIn Obs cons ι ts η Q B guard q rows (localExtend δ.length Δ) C (hideConts (bindParams Γ δ)) Φ'
         none .other (E.pushAll bs) path₁ (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))))
     (ihb : ∀ (δ : List Ty) (Φ' : List Pred) (bs : List (Option Term × Ty)) (path₁ : List Pred),
+      CheckFormation.CtxSupport q.formation.atoms (bindParams Γ δ) →
       ObservationEnvModel.MathCtxSubst cons ι ts (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η)))
         (bindParams Γ δ) →
       (∀ x ∈ Φ', x.interpret ι (ηΓ.bindArgs (bs.map fun b => b.1.bind (Term.interpret ι η))) = true) →
@@ -707,6 +715,9 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
       cases hδ : CheckPatterns.altsTy q.formation q.D.core (Alternative.toCoreList alts) (sr.shiftV 1 0) with
       | none => simp [hδ] at hc0
       | some δ => exact ⟨δ, rfl⟩
+    have hctxδ : CheckFormation.CtxSupport q.formation.atoms (bindParams Γ δ) :=
+      CheckFormation.CtxSupport.bindParams hctx (Ty.SupportList.iff.mp (CheckPatterns.altsTy_support hqs
+        ((Ty.support_shiftV_iff _ _ _ _).mpr hsr) hδ))
     simp only [hδ, Check.allChecks, Bool.and_eq_true, Bool.and_true, decide_eq_true_eq] at hc0
     obtain ⟨-, hlv, hfw, -, -, hcg, hcb, hcr⟩ := hc0
     have hlv' := (CheckPatterns.linksValid_spec _ _ _).mp hlv
@@ -758,14 +769,14 @@ theorem Arms.MathMeaningAtIn.consGuarded {Obs : MetricObligation → Prop} {cons
         simpa using (MathMeanings.length_eq hms)
       have hηB := ObservationEnvModel.MathCtxSubst.bindParams hη hms
       have hLB := hL.pushAll hsl
-      have hmg := ihg δ _ bs (reflectPathWith path (reflectAnd excl si)) hηB hΦb hLB
+      have hmg := ihg δ _ bs (reflectPathWith path (reflectAnd excl si)) hctxδ hηB hΦb hLB
         (ReflectTermEnv.LocalsCallsAll.pushAll bs hQ.extend (fun _ => hbC)) (reflectPathWith_of_interpret hp hh0) (Check.child path' 0) gg (.refined (.base .boolean) (hh.pred 0)) Eff.empty
         og (by simp [Ty.Support]) hgg hcg (by simpa [reflectChild] using hog) hObsg hcovg
       refine ⟨reflectCasesPred?_callsAll hmg.1 hpg, fun hpt ob hob hObsb => ?_⟩
       have hhere : (reflectAnd excl (reflectAnd si pg)).interpret ι η = true :=
         reflectAnd_interpret_of (reflectAnd_interpret hh0).1
           (reflectAnd_interpret_of (reflectAnd_interpret hh0).2 hpt)
-      have hm := ihb δ _ bs (reflectPathWith path (reflectAnd excl (reflectAnd si pg))) hηB
+      have hm := ihb δ _ bs (reflectPathWith path (reflectAnd excl (reflectAnd si pg))) hctxδ hηB
         (by
           intro x hx
           rcases List.mem_cons.mp hx with rfl | hx
@@ -1098,12 +1109,13 @@ theorem Expr.MathMeaningAtIn.matchE {Obs : MetricObligation → Prop} {cons : Co
       Check.checkExprAt q rows Δ C Γ Φ R p path' (.matchE b s arms) a ε (.node .E_Match h [gs, ga]) = true →
       (h.ty 0).ReadPredsAt (fun _ _ => True))
     (ihs : Expr.MathMeaningAtIn Obs cons ι ts η Q B s q rows Δ C Γ Φ R .other E path ηΓ)
-    (iha : ∀ (T : Ty) (E' : ReflectTermEnv) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
-      ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) → E'.MathLocals ι η ηΓ' (Γ.extend T) →
-      E'.LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
+    (iha : ∀ (T : Ty) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
+      T.Support (· ∈ q.formation.atoms) → ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) →
+      (E.push st T).MathLocals ι η ηΓ' (Γ.extend T) →
+      (E.push st T).LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
       (∀ st', st = some st' → ηΓ' 0 = st'.interpret ι η) → (∀ t, st = some t → t.CallsAll Q) →
       Arms.MathMeaningAtIn Obs cons ι ts η Q B arms q rows (localExtend 1 Δ) C (Γ.extend T) (Φ.map Pred.lift)
-        (R.map (Ty.shiftV 1 0)) p E' path₁ st ηΓ') :
+        (R.map (Ty.shiftV 1 0)) p (E.push st T) path₁ st ηΓ') :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.matchE b s arms) q rows Δ C Γ Φ R p E path ηΓ := by
   intro path'
   refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_matchE B b s arms)
@@ -1144,7 +1156,7 @@ theorem Expr.MathMeaningAtIn.matchE {Obs : MetricObligation → Prop} {cons : Co
       have hsv : MathMeaning cons ι (ηΓ.withSelf (c.2.1.bind (Term.interpret ι η)))
           (((h.ty 0).shiftV 1 0).subst ts []) (c.2.1.bind (Term.interpret ι η)) :=
         (MathMeaning.subst_shiftV_iff hη.1 (fun i => rfl) (h.ty 0) _).mpr hv
-      have hA := iha (h.ty 0) (E.push c.2.1 (h.ty 0)) (reflectPathWith path c.1) c.2.1 _ hηX (hL.push c.2.1 (h.ty 0))
+      have hA := iha (h.ty 0) (reflectPathWith path c.1) c.2.1 _ hts hηX (hL.push c.2.1 (h.ty 0))
         (ReflectTermEnv.LocalsCallsAll.push hQ (hms.1 c hc').2) (reflectPathWith_of_interpret hpa hg')
         (fun st' hst => by rw [hst]; rfl) (fun t ht => (hms.1 c hc').2 hg' t ht)
         (Check.child path' 1) ga (h.ty 0) (b.shiftV 1 0) (ε.shiftV 1 0) .truth oa hts
@@ -1268,12 +1280,13 @@ theorem Expr.MathMeaningAtIn.matchE_ofCtx {Obs : MetricObligation → Prop} {con
     (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
     (hL : E.MathLocals ι η ηΓ Γ) (hQ : E.LocalsCallsAll ι η Q path) (hpa : ∀ x ∈ path, x.interpret ι η = true)
     (ihs : Expr.MathMeaningAtIn Obs cons ι ts η Q B s q rows Δ C Γ Φ R .other E path ηΓ)
-    (iha : ∀ (T : Ty) (E' : ReflectTermEnv) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
-      ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) → E'.MathLocals ι η ηΓ' (Γ.extend T) →
-      E'.LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
+    (iha : ∀ (T : Ty) (path₁ : List Pred) (st : Option Term) (ηΓ' : ObservationEnvModel),
+      T.Support (· ∈ q.formation.atoms) → ObservationEnvModel.MathCtxSubst cons ι ts ηΓ' (Γ.extend T) →
+      (E.push st T).MathLocals ι η ηΓ' (Γ.extend T) →
+      (E.push st T).LocalsCallsAll ι η Q path₁ → (∀ x ∈ path₁, x.interpret ι η = true) →
       (∀ st', st = some st' → ηΓ' 0 = st'.interpret ι η) → (∀ t, st = some t → t.CallsAll Q) →
       Arms.MathMeaningAtIn Obs cons ι ts η Q B arms q rows (localExtend 1 Δ) C (Γ.extend T) (Φ.map Pred.lift)
-        (R.map (Ty.shiftV 1 0)) p E' path₁ st ηΓ') :
+        (R.map (Ty.shiftV 1 0)) p (E.push st T) path₁ st ηΓ') :
     Expr.MathMeaningAtIn Obs cons ι ts η Q B (.matchE b s arms) q rows Δ C Γ Φ R p E path ηΓ :=
   Expr.MathMeaningAtIn.matchE hr hD hcons hread hqs hDp hb hη hΦ hL hQ hpa
     (fun _ _ _ _ _ _ hc => Check.checkExprAt_matchE_readPreds hCv hc) ihs iha
