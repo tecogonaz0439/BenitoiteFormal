@@ -1,4 +1,4 @@
-import Benitoite.Release.Refinement.MathReadingReflectCallDirect
+import Benitoite.Release.Refinement.MathReadingCallArmPremises
 import Benitoite.Release.Refinement.Surface.RangeFunctionExamples
 
 /-! # 範囲の仮引数を持つ関数の直接の呼出しの腕の前提の例
@@ -49,5 +49,26 @@ theorem inspect_inst (q : CheckFormation.Input) (k : Kind) (r : RangeExpr)
   simp [hm, rangeTel, Tel.instR, Tel.substRAt, Tel.mapRanges, inspectDecl_tel, inspectTel, targetTy, Tel.rawMapRanges,
     Ty.rawMapRanges, mapIx, rangeAt, Tel.norm, Ty.norm, Eff.rawMapRanges, Eff.empty, Eff.norm, Ty.normTys,
     mapRangesTys]
+
+/-- 本体の中の呼出しの腕（`Expr.MathMeaningAtIn.callReflect_inBody_ofFacts`）が呼ばれる側の宣言に置く前提の組（`hfacts`）は、
+この関数で成り立つ。依存列の整形式は範囲の仮引数の下で読む（範囲の深さ 0 では偽である。`inspect_not_wf0`）。 -/
+theorem inspect_callArmFacts (k : Kind) :
+    (inspectDecl k).dictParams = [] ∧ (inspectDecl k).params.length ≤ (inspectDecl k).names.length ∧
+      (Ty.dependentFn (signatureTel (inspectDecl k).names (inspectDecl k).params (inspectDecl k).ret
+        (inspectDecl k).eff)).WF (inspectDecl k).rangeParams.length (inspectDecl k).tparams.length 0 ∧
+      (signatureTel (inspectDecl k).names (inspectDecl k).params (inspectDecl k).ret (inspectDecl k).eff).RowsIn
+        (· < (inspectDecl k).neffs) ∧
+      (∀ a ∈ (inspectDecl k).params, a.ReadPredsAt (fun _ _ => True)) ∧
+      (inspectDecl k).ret.ReadPredsAt (fun _ _ => True) ∧
+      (inspectDecl k).ret.WF (inspectDecl k).rangeParams.length (inspectDecl k).tparams.length
+        (inspectDecl k).params.length := by
+  refine ⟨rfl, by simp [inspectDecl], inspect_wf k, ?_, ?_, ?_, ?_⟩
+  · simp [inspectDecl, targetTy, signatureTel, Tel.RowsIn, Ty.RowsIn, Eff.RowsIn, Eff.empty, Ty.RowsInList]
+  · intro a ha
+    simp only [inspectDecl, List.mem_singleton] at ha
+    subst ha
+    simp [targetTy, Ty.ReadPredsAt]
+  · simp [inspectDecl, Ty.ReadPredsAt]
+  · simp [inspectDecl, Ty.WF]
 
 end Benitoite.Release.Refinement.Surface.ReflectRangeCallExamples
