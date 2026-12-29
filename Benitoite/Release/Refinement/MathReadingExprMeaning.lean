@@ -23,8 +23,7 @@ import Benitoite.Release.Refinement.InterpretSubstitution
   （`Check.checkExprAt_local_mathValue`）。層を外した案内では文脈の位置の型が検査の型であり、包摂の層は上の段で意味を
   移し、篩の導入の層（`E_Refine`）は、自己を局所の変数に開いた篩の証明を数学の読みの事実から得る。
 - 式の言明（`Expr.MathMeaningAtIn`）: 一つの入力・文脈・環境・経路について、全ての検査の経路・案内・型で、写しの義務が
-  条件 `Obs` を満たす写しの場合の列の意味が成り立つこと（義務の条件は `ReflectSlotOut.ObligationsAll`。条件を置かない
-  言明 `Expr.MathMeaningAt` は `Obs` が常に真の場合）。結論は、閉じた型引数 `ts` を代入した検査の型の意味であり、文脈の型の意味も代入した型で読む
+  条件 `Obs` を満たす写しの場合の列の意味が成り立つこと（義務の条件は `ReflectSlotOut.ObligationsAll`）。結論は、閉じた型引数 `ts` を代入した検査の型の意味であり、文脈の型の意味も代入した型で読む
   （`ObservationEnvModel.MathCtxSubst`）。多相の本体の意味（`Program.reflectDefsWith_bodyMeaning_of_cases` の前提）がこの形を要る。
   括弧の式（`Expr.MathMeaningAtIn.paren`）は子の式の言明から得る。
 - 網羅の前提: 式の言明は、案内に沿った網羅の判定（`Expr.reflectCoveredWith`）が真であることを前提に置く。腕は、親の判定の
@@ -411,13 +410,6 @@ def Expr.MathMeaningAtIn (Obs : MetricObligation → Prop) (cons : ConName → O
     e.reflectCases? B E path g = some o → o.ObligationsAll Obs → e.reflectCoveredWith q g = true →
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
 
-/-- 義務に条件を置かない言明（`Expr.MathMeaningAtIn` の `Obs` が常に真の場合）。 -/
-abbrev Expr.MathMeaningAt (cons : ConName → Option ConDecl) (ι : SymbolModel) (ts : List Ty) (η : ObservationEnvModel)
-    (Q : CallCond) (B : ReflectBodyEnv) (e : Expr) (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx)
-    (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position) (E : ReflectTermEnv) (path : List Pred)
-    (ηΓ : ObservationEnvModel) : Prop :=
-  Expr.MathMeaningAtIn (fun _ => True) cons ι ts η Q B e q rows Δ C Γ Φ R p E path ηΓ
-
 /-- 括弧の式: 子の式の言明から、括弧の式の言明を得る。値を持つ括弧の式の篩の導入の層は、写しの値の条件（`hval`）で扱う。 -/
 theorem Expr.MathMeaningAtIn.paren {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv}
     {E : ReflectTermEnv} {path : List Pred} {x : Expr} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
@@ -448,12 +440,5 @@ theorem Expr.MathMeaningAtIn.paren {Obs : MetricObligation → Prop} {cons : Con
         (by reflect_cov_child)
 
 end
-
-
-/-! ## 腕の前の名前
-
-写しの義務の条件 `Obs` を言明に置く前の腕の名前。中身は `MathMeaningAtIn` の腕と同じ定理である。 -/
-
-theorem Expr.MathMeaningAt.paren : type_of% @Expr.MathMeaningAtIn.paren := @Expr.MathMeaningAtIn.paren
 
 end Benitoite.Release.Refinement.Surface

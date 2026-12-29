@@ -410,29 +410,4 @@ theorem Expr.MathMeaningAtIn.nullCon {cons : ConName → Option ConDecl} {Q : Ca
 
 end
 
-
-/-! ## 腕の前の名前
-
-写しの義務の条件 `Obs` を言明に置く前の腕の名前。中身は `MathMeaningAtIn` の腕と同じ定理である。 -/
-
-theorem Expr.MathMeaningAt.ite : type_of% @Expr.MathMeaningAtIn.ite := @Expr.MathMeaningAtIn.ite
-theorem Expr.MathMeaningAt.and : type_of% @Expr.MathMeaningAtIn.and := @Expr.MathMeaningAtIn.and
-theorem Expr.MathMeaningAt.not : type_of% @Expr.MathMeaningAtIn.not := @Expr.MathMeaningAtIn.not
-theorem Expr.MathMeaningAt.returnE : type_of% @Expr.MathMeaningAtIn.returnE := @Expr.MathMeaningAtIn.returnE
-theorem Expr.MathMeaningAt.block : type_of% @Expr.MathMeaningAtIn.block := @Expr.MathMeaningAtIn.block
-theorem Block.MathMeaningAt.last : type_of% @Block.MathMeaningAtIn.last := @Block.MathMeaningAtIn.last
-theorem Block.MathMeaningAt.bind : type_of% @Block.MathMeaningAtIn.bind := @Block.MathMeaningAtIn.bind
-theorem Block.MathMeaningAt.discard : type_of% @Block.MathMeaningAtIn.discard := @Block.MathMeaningAtIn.discard
-theorem Block.MathMeaningAt.empty : type_of% @Block.MathMeaningAtIn.empty := @Block.MathMeaningAtIn.empty
-theorem Block.MathMeaningAt.lastBind : type_of% @Block.MathMeaningAtIn.lastBind := @Block.MathMeaningAtIn.lastBind
-theorem Block.MathMeaningAt.lastDiscard : type_of% @Block.MathMeaningAtIn.lastDiscard := @Block.MathMeaningAtIn.lastDiscard
-theorem Expr.MathMeaningAt.constE : type_of% @Expr.MathMeaningAtIn.constE := @Expr.MathMeaningAtIn.constE
-theorem Expr.MathMeaningAt.local : type_of% @Expr.MathMeaningAtIn.local := @Expr.MathMeaningAtIn.local
-theorem Expr.MathMeaningAt.elseIf : type_of% @Expr.MathMeaningAtIn.elseIf := @Expr.MathMeaningAtIn.elseIf
-theorem Expr.MathMeaningAt.ifOnly : type_of% @Expr.MathMeaningAtIn.ifOnly := @Expr.MathMeaningAtIn.ifOnly
-theorem Block.MathMeaningAt.seq : type_of% @Block.MathMeaningAtIn.seq := @Block.MathMeaningAtIn.seq
-theorem Expr.MathMeaningAt.or : type_of% @Expr.MathMeaningAtIn.or := @Expr.MathMeaningAtIn.or
-theorem Expr.MathMeaningAt.leaf : type_of% @Expr.MathMeaningAtIn.leaf := @Expr.MathMeaningAtIn.leaf
-theorem Expr.MathMeaningAt.nullCon : type_of% @Expr.MathMeaningAtIn.nullCon := @Expr.MathMeaningAtIn.nullCon
-
 end Benitoite.Release.Refinement.Surface

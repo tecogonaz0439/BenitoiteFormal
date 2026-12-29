@@ -124,13 +124,6 @@ def Block.MathMeaningAtIn (Obs : MetricObligation → Prop) (cons : ConName → 
     b.reflectCases? B E path g = some o → o.ObligationsAll Obs → b.reflectCoveredWith q g = true →
     ReflectCasesMeaning ι η Q (MathMeaning cons ι ηΓ (a.subst ts [])) o.cases
 
-/-- 義務に条件を置かないブロックの言明（`Block.MathMeaningAtIn` の `Obs` が常に真の場合）。 -/
-abbrev Block.MathMeaningAt (cons : ConName → Option ConDecl) (ι : SymbolModel) (ts : List Ty) (η : ObservationEnvModel)
-    (Q : CallCond) (B : ReflectBodyEnv) (b : Block) (q : Check.Input) (rows : List Bool) (Δ : BuilderCtx) (C : TypeCtx)
-    (Γ : Ctx) (Φ : List Pred) (R : Option Ty) (p : Position) (E : ReflectTermEnv) (path : List Pred)
-    (ηΓ : ObservationEnvModel) : Prop :=
-  Block.MathMeaningAtIn (fun _ => True) cons ι ts η Q B b q rows Δ C Γ Φ R p E path ηΓ
-
 theorem guideSupport_single_ctl {s : List Atom} {r : Check.Rule} {h : Check.Hints} {g' : Check.Guide}
     (hs : (Check.Guide.node r h [g']).Support s) : h.Support s ∧ g'.Support s := by
   simp only [Check.Guide.Support, Check.GuidesSupport] at hs
