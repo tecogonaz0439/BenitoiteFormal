@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.MathReadingCallArmPremises
+import Benitoite.Release.Refinement.Surface.CheckAccept
 
 /-! # 本体の帰納法の段
 
@@ -3965,5 +3966,109 @@ theorem Program.reflectDefs_bodyMeaning_of_program {q : Check.Input} {p : Progra
           hdec hev hlen hw ho hargs hrefs IH rfl rfl rfl rfl (hpar ts) (hap ts)
           hwdq hdeclw hcp hwf haoq hdeclq),
         fun _ h => h⟩)
+
+/-- 写しの環境が欄の参照と読む名前は、欄の参照の写しの事実を持つ: 構文の整形式（`Program.WellFormed`）の欄の参照の条件は、
+欄のパターンが欄を一つ束縛することを求めるので、欄の番号は構成子の欄の数より小さい。 -/
+theorem Program.reflectAccessorOf_of_accessor {p : Program} (hwf : p.WellFormed) {g : FunName}
+    (hg : (ReflectEnv.ofProgramWithWidening p).accessor g = true) :
+    ∃ r dn n fa, p.reflectAccessorOf g = some (r, dn, n, fa) := by
+  have hg' : p.isReflectAccessor g = true := hg
+  unfold Program.isReflectAccessor Program.reflectFunKind Program.lookupFun at hg'
+  cases hd : p.defs g with
+  | some _ => simp [hd] at hg'
+  | none =>
+    cases ha : p.accessors g with
+    | none => cases ht : p.testers g <;> simp [hd, ha, ht] at hg'
+    | some ck =>
+      obtain ⟨c, k⟩ := ck
+      cases hc : p.cons c with
+      | none => simp [hd, ha, hc] at hg'
+      | some cd =>
+        have hok := hwf.accessors g c k ha hd cd hc
+        have hk : k < cd.args.length := by
+          refine Classical.byContradiction fun hk => ?_
+          obtain ⟨field, hpt, -⟩ := hok.2.2.2.2
+          have hl := MatchFacts.PatTy.binders_length hpt
+          have hb : (accessorPattern c cd.args.length k).binders = 0 := by
+            simp only [accessorPattern, Pat.binders]
+            apply bindersList_wilds
+            intro q hq
+            obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hq
+            have hik : i ≠ k := by have := List.mem_range.mp hi; omega
+            simp [hik]
+          rw [hb] at hl
+          simp at hl
+        exact ⟨accessorRef c cd k, cd.data, cd.ntys, cd.args[k], by
+          simp [Program.reflectAccessorOf, hd, ha, hc, List.getElem?_eq_getElem hk]⟩
+
+/-- 欄の参照の宣言の事実の出どころ: 構文の整形式から欄の型は閉じていて行の変数を持たず、入力の健全から宣言の結果の型は
+入力の原子で支持される。 -/
+theorem Program.accessorDeclFacts_of_wellFormed {q : Check.Input} {p : Program} (hq : q.Sound)
+    (hext : CheckTables.Extends q.D p.declarations) (hwf : p.WellFormed) :
+    ∀ g (r : FieldRef) (dn : DataName) (n : Nat) (fa : Ty), p.reflectAccessorOf g = some (r, dn, n, fa) →
+      ∀ c cd k cs, q.D.funs g = some (accessorDecl c cd k cs) → q.D.cons c = some cd → cd.args[k]? = some fa →
+        fa.WF 0 cd.ntys 0 ∧ fa.RowsIn (· < 0) ∧ (accessorRet c cd k cs).Support (· ∈ q.formation.atoms) := by
+  intro g _ _ _ fa _ c cd k cs hfd hcd hk
+  have hcd' : p.declarations.core.cons c = some cd := by
+    rw [← hext.2.2.1]; exact hcd
+  obtain ⟨-, hsc⟩ := hwf.types.cons c cd hcd'
+  obtain ⟨⟨hw, hrows, -⟩, -, -⟩ := hsc fa (List.mem_of_getElem? hk)
+  exact ⟨hw, hrows, (hq.tables.funs g _ hfd).2.1⟩
+
+
+/-- 変性の妥当性の出どころ（プログラムの検査）: 準備が恒等で、プログラムの検査が成功し、入力が健全で、一覧が完全で、入力の
+宣言の表が利用者の宣言を広げれば、プログラムの型の宣言は変性の妥当性を満たす。 -/
+theorem Program.varianceValid_of_checkProgram {q : Check.Input} {p : Program}
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩) (hc : CheckTables.checkProgram q p = .ok ())
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p) (hext : CheckTables.Extends q.D p.declarations) :
+    p.declarations.core.VarianceValid := by
+  have hv := CheckVariance.check_sound hq.formation hn.dataNames hn.ctorNames (Program.checkProgram_parts hid hc).1
+  rw [hext.2.2.1] at hv
+  exact hv
+
+/-- 入力の宣言の表が利用者の宣言を広げれば、構成子の表は同じである。 -/
+theorem CheckTables.Extends.cons_eq {q : Check.Input} {p : Program} (hext : CheckTables.Extends q.D p.declarations) :
+    q.D.cons = p.cons :=
+  congrArg Refinement.Program.cons hext.2.2.1
+
+/-- 本体の意味の実入口の形: 実入口 `CheckAccept.checkProgramAccepted` が成功し、準備が恒等で、型付けの健全の前提
+（入力の健全、一覧の完全、定義の支持、宣言の表の広げ）、写しの環境と型付けの入力の対応の前提、構文の整形式、停止の義務の
+意味と、残りの前提（範囲を持たない閉じた本体、data の型の構成子の一覧、幅を広げる変換の宣言）を満たせば、実入口の定義の
+表は本体の意味を満たす。プログラムの検査、網羅の検査、表の検査は実入口の成功から、変性の妥当性と構成子の表の一致は検査と
+宣言の表の広げから、評価の guard の条件は行の作り方から、欄の参照の事実は構文の整形式と入力の健全から出る。 -/
+theorem Program.reflectDefs_bodyMeaning_of_accepted {q : Check.Input} {A : CheckAccept.AcceptInput} {p : Program}
+    (h : CheckAccept.checkProgramAccepted q A p = .ok ())
+    (hid : CheckPreparation.prepare q p = ⟨q, p⟩)
+    (hq : q.Sound) (hn : CheckTables.NamesComplete q p)
+    (hds : ∀ n d, p.defs n = some d → CheckDeclarations.DefSupport q d)
+    (hclosed : ∀ f r dd, (p.reflectDefs q).lookup f = some r → p.defs f = some dd →
+      dd.rangeParams = [] ∧ RangeClauseSource.block dd.body = false)
+    (hext : CheckTables.Extends q.D p.declarations)
+    (hctors : ∀ c cd, p.cons c = some cd → c ∈ p.dataConstructors cd.data)
+    (hlook : ∀ g x, p.lookupFun Def.toFunDecl (@accessorDecl) testerDecl g = some x → q.D.funs g = some x)
+    (hwiden : ∀ g, g ∈ reflectWideningNames → p.reflectFunKind g = none →
+      ∀ d' : FunDecl, q.D.funs g = some d' → d'.ret.reflectSlot = .fixed .integer)
+    (hprim : ReflectPrimInputsAgree q) (hops : ReflectOpInputsAgree q)
+    (hkinds : (∀ g d', p.defs g = some d' → p.isReflectFun g = true → d'.ret.NoTopApp) ∧
+      ∀ c cd, p.cons c = some cd → ∀ a ∈ cd.args, a.NoTopApp)
+    (hopr : ReflectOpRetInputsAgree q) (hpr : ReflectPrimRetInputsAgree q) (hstr : ReflectStrAddInputsAgree q)
+    (hpsig : ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg)
+    (hdec : (p.reflectDefs q).ObligationsDecrease p.cons)
+    (hwdq : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true →
+      ∀ fd, q.D.funs g = some fd → reflectWidenDeclOk fd = true)
+    (hdeclw : ∀ g, (ReflectEnv.ofProgramWithWidening p).widening g = true → ∃ fd, q.D.funs g = some fd)
+    (hwf : p.WellFormed) :
+    (p.reflectDefs q).BodyMeaning p.cons := by
+  have hc := (CheckAccept.checkProgramAccepted_ok h).1
+  have hcons := hext.cons_eq
+  have hcons0 : p.cons = q.D.core.cons := hcons.symm
+  have hread : ConsFieldsReadable p.cons := by
+    rw [hcons0]; exact (Program.consFacts_of_checkProgram hid hc hq hn).1
+  exact Program.reflectDefs_bodyMeaning_of_program hread hcons0 rfl hid hc hq hn hds
+    (Bool.and_eq_true_iff.mp (CheckAccept.checkProgramAccepted_reflect_entry h)).2 hclosed hext
+    (CheckAccept.checkProgramAccepted_reflect_table h)
+    (Program.varianceValid_of_checkProgram hid hc hq hn hext) hctors hcons hlook hwiden hprim hops hkinds hopr hpr
+    hstr hpsig hdec (Program.reflectDefs_evalGuardOk q p) (fun _ _ _ => rfl) (fun _ => rfl) hwdq hdeclw hwf
+    (fun _ hg => Program.reflectAccessorOf_of_accessor hwf hg) (Program.accessorDeclFacts_of_wellFormed hq hext hwf)
 
 end Benitoite.Release.Refinement.Surface
