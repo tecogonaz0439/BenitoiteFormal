@@ -10001,4 +10001,16 @@ theorem Expr.MathMeaningAtInK.recordUpdateCon {K : ReflectChecker} (hK : K.MathL
 
 end
 
+/-- 空の腕の列: 写しの場合の列は空で、網羅の証拠の選択肢も無い（検査器の版）。 -/
+theorem Arms.MathMeaningAtInK.nil {K : ReflectChecker} {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl} {ι : SymbolModel}
+    {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {q : Check.Input}
+    {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position}
+    {E : ReflectTermEnv} {path : List Pred} {s : Option Term} {ηΓ : ObservationEnvModel} :
+    Arms.MathMeaningAtInK K Obs cons ι ts η Q B .nil q rows Δ C Γ Φ R p E path s ηΓ := by
+  intro path' g sr b ε excl o _ _ _ _ ho _ _ _ _ _
+  simp only [Arms.reflectCases?] at ho
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp ho
+  refine ⟨fun c hc => by simp at hc, fun _ ⟨pat, hp, _⟩ => ?_, fun c hc => by simp at hc⟩
+  simp [Arms.reflectPlainPatterns] at hp
+
 end Benitoite.Release.Refinement.Surface
