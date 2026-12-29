@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.MathReadingAgree
 import Benitoite.Release.Refinement.TermTypeSubstModel
+import Benitoite.Release.Refinement.TyMapPreds
 
 /-!
 # 篩の中の署名の型変数と、型変数の割当に依らない数学の意味
@@ -63,42 +64,6 @@ theorem retTy_pred_depends :
   decide
 
 end TVarExample
-
-/-! ## 型の中の篩の述語の写し -/
-
-mutual
-  /-- 型の中の全ての篩の述語を `F` で写す（型の構造は変えない）。 -/
-  def Ty.mapPreds (F : Pred → Pred) : Ty → Ty
-    | .base b => .base b
-    | .opaque o ix => .opaque o ix
-    | .data d as => .data d (Ty.mapPredsTys F as)
-    | .list a => .list (a.mapPreds F)
-    | .fn ns ps r e => .fn ns (Ty.mapPredsTys F ps) (r.mapPreds F) (Eff.mapPreds F e)
-    | .tvar i => .tvar i
-    | .reference a => .reference (a.mapPreds F)
-    | .lazy a => .lazy (a.mapPreds F)
-    | .cont b t e => .cont (b.mapPreds F) (t.mapPreds F) (Eff.mapPreds F e)
-    | .map a b => .map (a.mapPreds F) (b.mapPreds F)
-    | .set a => .set (a.mapPreds F)
-    | .bytes => .bytes
-    | .dict cl a => .dict cl (a.mapPreds F)
-    | .tapp i as => .tapp i (Ty.mapPredsTys F as)
-    | .ctor φ => .ctor φ
-    | .refined a p => .refined (a.mapPreds F) (F p)
-    | .dependentFn t => .dependentFn (Tel.mapPreds F t)
-    | .external id as => .external id (Ty.mapPredsTys F as)
-    | .scoped o k ix => .scoped o k ix
-    | .pathBases => .pathBases
-    | .scopePattern k => .scopePattern k
-  def Tel.mapPreds (F : Pred → Pred) : Tel → Tel
-    | .done r e => .done (r.mapPreds F) (Eff.mapPreds F e)
-    | .param n a t => .param n (a.mapPreds F) (Tel.mapPreds F t)
-  def Ty.mapPredsTys (F : Pred → Pred) : List Ty → List Ty
-    | [] => []
-    | a :: as => a.mapPreds F :: Ty.mapPredsTys F as
-  def Eff.mapPreds (F : Pred → Pred) : Eff → Eff
-    | .mk a fs => .mk a (Ty.mapPredsTys F fs)
-end
 
 /-- 型の中の述語の署名に、番号 `c` から先の型引数 `ts`（消した型）を当てる。`Ty.subst` は述語の署名を代入しないので、
 閉じた型引数で具体化した型を読むときは、この写しを合わせて当てる。 -/
