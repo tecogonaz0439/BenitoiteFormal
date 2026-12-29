@@ -1763,4 +1763,698 @@ theorem Expr.MathInv.pipeCallReflect {formation formation' : CheckFormation.Inpu
 
 end
 
+section
+variable {ι : SymbolModel} {η : ObservationEnvModel} {ts : List Ty} {Obs : MetricObligation → Prop}
+  {cons : ConName → Option ConDecl} {Q : CallCond} {B : ReflectBodyEnv} {rows : List Bool} {C : TypeCtx}
+  {Rf : ReflectEnv} {Ok : Check.Input → ReflectTermEnv → Prop}
+
+/-! ## 呼出しの位置の列を呼ばれる側の仮引数の数で決める段 -/
+
+theorem telBinders_normWith (s : List Atom) : (t : Tel) → telBinders (Tel.normWith s t) = telBinders t
+  | .done _ _ => by simp [Tel.normWith, telBinders]
+  | .param _ _ t => by simp [Tel.normWith, telBinders, telBinders_normWith s t]
+
+theorem telBinders_instTel (q : CheckFormation.Input) (t : Tel) (ts : List Ty) (es : List Eff) :
+    telBinders (CheckFormation.instTel q t ts es) = telBinders t := by
+  unfold CheckFormation.instTel
+  rw [telBinders_normWith, telBinders_rawBind]
+
+theorem telBinders_functionRangeTel (q : CheckFormation.Input) (rs : List RangeExpr) (t : Tel) :
+    telBinders (CheckArguments.functionRangeTel q rs t) = telBinders t := by
+  cases rs with
+  | nil => rfl
+  | cons r rs =>
+    simp only [CheckArguments.functionRangeTel, CheckFormation.instRangeTel]
+    rw [telBinders_normWith, telBinders_rawBind]
+
+/-- 名前付き関数の頭（辞書を持たない形）の検査の成功: 頭の依存列の束縛の数は宣言の仮引数の数で、辞書の証拠は無い。 -/
+theorem CheckArguments.head_funName_arity {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {f : FunName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv} {fd : FunDecl} (hf : D.funs f = some fd)
+    (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.funName f ts es xs) g = some (t, ds)) :
+    ds = [] ∧ telBinders t = fd.params.length := by
+  cases g <;> simp only [CheckArguments.head, reduceCtorEq] at h
+  cases hrs : closedRanges xs with
+  | none => simp [hrs] at h
+  | some rs =>
+    simp only [hrs, hf, Option.bind_eq_bind, Option.bind_some] at h
+    have h2 : (if (_ : Bool) = true then some ((_ : Tel), ([] : List DictEv)) else none) = some (t, ds) := h
+    split at h2
+    · next hok =>
+      cases h2
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+      obtain ⟨-, hdict, hnw, -, -, -⟩ := hok
+      refine ⟨rfl, ?_⟩
+      rw [telBinders_instTel, telBinders_functionRangeTel, FunDecl.tel_of_dictParams_nil hdict]
+      have hl : fd.names.length = fd.params.length := by
+        simpa [NamesWF, FunDecl.coreNames, FunDecl.coreParams, FunDecl.dictTys, internalNames, hdict] using hnw.1
+      exact telBinders_signatureTel _ _ _ _ hl
+    · cases h2
+
+/-- 直接の呼出しの検査（`E_CallDirect`）が通れば、位置の列は宣言の仮引数の位置の並べ替えで、引数の数は位置の数である。 -/
+theorem Check.checkExprAt_callDirect_shape {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : FunName} {ts' : List Ty}
+    {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {fd : FunDecl}
+    (hfd : q.D.funs f = some fd)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.funName f ts' es xs) labels positions args) a ε
+      (.node .E_CallDirect hh gs) = true) :
+    positions.Perm (List.range fd.params.length) ∧ args.length = positions.length := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' ga' heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hhd
+      simp only [Check.allChecks, Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨⟨_, hlen⟩, hok, -⟩ := hc
+      unfold Check.head at hhd
+      obtain ⟨rfl, hb⟩ := CheckArguments.head_funName_arity hfd hhd
+      have hperm := hok.2.2.2.1
+      simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.length_nil, Nat.sub_zero, hb] at hperm
+      exact ⟨hperm, hlen⟩
+    · cases hc
+  · cases hc
+
+/-- 全値の直接の呼出しの検査（`E_CallDirectValues`）が通れば、位置の列は宣言の仮引数の位置の並べ替えで、引数の数は位置の数
+である。 -/
+theorem Check.checkExprAt_callDirectValues_shape {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {f : FunName}
+    {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {fd : FunDecl}
+    (hfd : q.D.funs f = some fd)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.funName f ts' es xs) labels positions args) a ε
+      (.node .E_CallDirectValues hh gs) = true) :
+    positions.Perm (List.range fd.params.length) ∧ args.length = positions.length := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds vs hhd hv
+      simp only [Bool.and_eq_true, Check.allChecks, decide_eq_true_eq] at hc
+      obtain ⟨hcount, hok, -⟩ := hc
+      unfold Check.head at hhd
+      obtain ⟨rfl, hb⟩ := CheckArguments.head_funName_arity hfd hhd
+      have hperm := hok.2.2.2.1
+      simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.length_nil, Nat.sub_zero, hb] at hperm
+      obtain ⟨_, -, hvals⟩ := callValues_eq_some hv
+      have hav := (planValues?_argValues_zero _ hvals).2
+      refine ⟨hperm, ?_⟩
+      rw [← hcount, ← hav, argValues_argPlan_length]
+    · cases hc
+  · cases hc
+
+/-- 宣言の仮引数が一つの関数の呼出しの言明は、一つの引数を位置 0 に置く形の言明から出る（位置の列と引数の数は呼出しの検査が
+決める）。 -/
+theorem Expr.MathMeaningAtIn.of_callArity1 {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {path : List Pred} {f : FunName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {fd : FunDecl}
+    {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hfd : q.D.funs f = some fd) (hone : fd.params.length = 1)
+    (H : ∀ e, positions = [0] → args = .cons e .nil →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ
+        R p E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.funName f ts' es xs) labels positions args) q rows Δ C Γ Φ R p
+      E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have hshape : positions.Perm (List.range fd.params.length) ∧ args.length = positions.length := by
+    rcases Check.call_funName_directGuide hgp hc ho with ⟨hh, gs, rfl⟩ | ⟨hh, gs, rfl⟩
+    · exact Check.checkExprAt_callDirect_shape hfd hc
+    · exact Check.checkExprAt_callDirectValues_shape hfd hc
+  obtain ⟨hperm, hlen⟩ := hshape
+  rw [hone] at hperm
+  have hp0 : positions = [0] := List.perm_singleton.mp hperm
+  subst hp0
+  cases args with
+  | nil => simp [Exprs.length] at hlen
+  | cons e rest =>
+    cases rest with
+    | cons _ _ => simp [Exprs.length] at hlen
+    | nil => exact H e rfl rfl path' g a ε o ha hg hc ho hObs hcvr
+
+/-! ## 仮引数が一つの組込みの関数の呼出しの位置の列 -/
+
+/-- 組込みの関数の頭の検査の成功: 頭の依存列の束縛の数は署名の仮引数の数で、辞書の証拠は無い。 -/
+theorem CheckArguments.head_primName_arity {q : CheckFormation.Input} {D : Declarations} {B : Builtins}
+    {sat : SatDec} {admits : AdmitsDec} {admitsR : RangeAdmitsDec} {caller : List Bool} {C : TypeCtx} {Γ : Ctx}
+    {path : List Nat} {b : PrimName} {ts : List Ty} {es : List Eff} {xs : List RangeIx} {g : HeadGuide} {t : Tel}
+    {ds : List DictEv}
+    (h : CheckArguments.head q D B sat admits admitsR caller C Γ path (.primName b ts es xs) g = some (t, ds)) :
+    ds = [] ∧ ∃ sg, B.sig b = some sg ∧ telBinders t = sg.params.length := by
+  cases g <;> simp only [CheckArguments.head, reduceCtorEq] at h
+  cases hrs : closedRanges xs with
+  | none => simp [hrs] at h
+  | some rs =>
+    cases hsg : B.sig b with
+    | none => simp [hrs, hsg] at h
+    | some sg =>
+      simp only [hrs, hsg, Option.bind_eq_bind, Option.bind_some] at h
+      have h2 : (if (_ : Bool) = true then some ((_ : Tel), ([] : List DictEv)) else none) = some (t, ds) := h
+      split at h2
+      · next hok =>
+        cases h2
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+        obtain ⟨-, hnw, -⟩ := hok
+        refine ⟨rfl, sg, rfl, ?_⟩
+        rw [telBinders_instTel]
+        simp only [CheckFormation.instRangeTel]
+        rw [telBinders_normWith, telBinders_rawBind]
+        exact telBinders_signatureTel _ _ _ _ hnw.1
+      · cases h2
+
+/-- 直接の呼出しの検査（`E_CallDirect`）が組込みの関数で通れば、位置の列は組込みの関数の署名の仮引数の位置の並べ替えで、引数の数は位置の数である。 -/
+theorem Check.checkExprAt_callDirect_shapePrim {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx}
+    {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {b : PrimName} {ts' : List Ty}
+    {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {sg : PrimSig}
+    (hsg : q.B.sig b = some sg)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.primName b ts' es xs) labels positions args) a ε
+      (.node .E_CallDirect hh gs) = true) :
+    positions.Perm (List.range sg.params.length) ∧ args.length = positions.length := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' ga' heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds hhd
+      simp only [Check.allChecks, Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨⟨_, hlen⟩, hok, -⟩ := hc
+      unfold Check.head at hhd
+      obtain ⟨rfl, sg', hsg', hb⟩ := CheckArguments.head_primName_arity hhd
+      rw [hsg] at hsg'
+      cases hsg'
+      have hperm := hok.2.2.2.1
+      simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.length_nil, Nat.sub_zero, hb] at hperm
+      exact ⟨hperm, hlen⟩
+    · cases hc
+  · cases hc
+
+/-- 全値の直接の呼出しの検査（`E_CallDirectValues`）が組込みの関数で通れば、位置の列は組込みの関数の署名の仮引数の位置の並べ替えで、引数の数は位置の数
+である。 -/
+theorem Check.checkExprAt_callDirectValues_shapePrim {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx}
+    {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {path : List Nat} {b : PrimName}
+    {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {a : Ty} {ε : Eff} {hh : Check.Hints} {gs : List Check.Guide} {sg : PrimSig}
+    (hsg : q.B.sig b = some sg)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path (.call (.primName b ts' es xs) labels positions args) a ε
+      (.node .E_CallDirectValues hh gs) = true) :
+    positions.Perm (List.range sg.params.length) ∧ args.length = positions.length := by
+  rw [Check.checkExprAt.eq_def] at hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨_, hc⟩ := hc
+  split at hc
+  · rename_i f' labels' positions' args' heq
+    simp only [Expr.call.injEq] at heq
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
+    split at hc
+    · rename_i t ds vs hhd hv
+      simp only [Bool.and_eq_true, Check.allChecks, decide_eq_true_eq] at hc
+      obtain ⟨hcount, hok, -⟩ := hc
+      unfold Check.head at hhd
+      obtain ⟨rfl, sg', hsg', hb⟩ := CheckArguments.head_primName_arity hhd
+      rw [hsg] at hsg'
+      cases hsg'
+      have hperm := hok.2.2.2.1
+      simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.length_nil, Nat.sub_zero, hb] at hperm
+      obtain ⟨_, -, hvals⟩ := callValues_eq_some hv
+      have hav := (planValues?_argValues_zero _ hvals).2
+      refine ⟨hperm, ?_⟩
+      rw [← hcount, ← hav, argValues_argPlan_length]
+    · cases hc
+  · cases hc
+
+
+/-- `String.charactersIn` でない組込みの関数の呼出しの写しが成功する案内は、直接の呼出しの規則の節点である。 -/
+theorem Check.call_primName_directGuide {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred} {b : PrimName}
+    {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat}
+    {args : Exprs} {q : Check.Input} {rows : List Bool} {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
+    {R : Option Ty} {p : Position} {path' : List Nat} {a : Ty} {ε : Eff} {g : Check.Guide} {o : ReflectSlotOut}
+    (hb : b ≠ "String.charactersIn") (hgp : g.reflectPeel = g)
+    (hc : Check.checkExprAt q rows Δ C Γ Φ R p path' (.call (.primName b ts' es xs) labels positions args) a ε g = true)
+    (ho : (Expr.call (.primName b ts' es xs) labels positions args).reflectCases? B E path g = some o) :
+    (∃ hh gs, g = .node .E_CallDirect hh gs) ∨ (∃ hh gs, g = .node .E_CallDirectValues hh gs) := by
+  unfold Expr.reflectCases? at ho
+  obtain ⟨gs, hgs, -⟩ := Option.bind_eq_some_iff.mp ho
+  rcases reflectCallGuide?_cases hgs with hdg | ⟨-, hsome, -⟩ | ⟨_, _, _, _, hf', -, -⟩ |
+      ⟨_, _, _, _, _, hf', -, -⟩
+  · rcases Check.Guide.reflectChildren_eq_some hdg with hu | ⟨r, hh, hr', hn, -⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · exact .inl ⟨hh, _, rfl⟩
+      · rw [Check.checkExprAt_call_external (.inl rfl) (.inr ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · obtain ⟨cs0, hcs0⟩ := Option.isSome_iff_exists.mp hsome
+    rcases Check.Guide.reflectChildren_eq_some hcs0 with hu | ⟨r, hh, hr', hn, -⟩
+    · rw [hgp] at hu
+      subst hu
+      rw [Check.checkExprAt.eq_def] at hc
+      simp at hc
+    · rw [hgp] at hn
+      subst hn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+      rcases hr' with rfl | rfl
+      · exact .inr ⟨hh, _, rfl⟩
+      · rw [Check.checkExprAt_call_external (.inr rfl) (.inr ⟨_, _, _, _, rfl⟩)] at hc
+        cases hc
+  · simp only [Expr.primName.injEq] at hf'
+    exact absurd hf'.1 hb
+  · simp only [Expr.primName.injEq] at hf'
+    exact absurd hf'.1 hb
+
+/-- 仮引数が一つの組込みの関数（`String.charactersIn` でない）の呼出しの言明は、一つの引数を位置 0 に置く形の言明から出る。 -/
+theorem Expr.MathMeaningAtIn.of_callPrimArity1 {Obs : MetricObligation → Prop} {cons : ConName → Option ConDecl}
+    {ι : SymbolModel} {ts : List Ty} {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv}
+    {path : List Pred} {b : PrimName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs} {q : Check.Input} {rows : List Bool}
+    {Δ : BuilderCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {R : Option Ty} {p : Position} {sg : PrimSig}
+    {ηΓ : ObservationEnvModel}
+    (hr : q.reading = .math) (hD : DataTransport cons ι q.D.core)
+    (hη : ObservationEnvModel.MathCtxSubst cons ι ts ηΓ Γ) (hΦ : ∀ x ∈ Φ, x.interpret ι ηΓ = true)
+    (hb : b ≠ "String.charactersIn") (hsg : q.B.sig b = some sg) (hone : sg.params.length = 1)
+    (H : ∀ e, positions = [0] → args = .cons e .nil →
+      Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.primName b ts' es xs) labels [0] (.cons e .nil)) q rows Δ C Γ Φ
+        R p E path ηΓ) :
+    Expr.MathMeaningAtIn Obs cons ι ts η Q B (.call (.primName b ts' es xs) labels positions args) q rows Δ C Γ Φ R p
+      E path ηΓ := by
+  intro path'
+  refine Expr.reflectCases?_mathMeaning_of_peeled hr hD hη hΦ (Expr.reflectReadsPeeled_call B _ labels _ _)
+    (fun v t g o hv => by simp [Expr.valueOf?] at hv) ?_
+  intro g a ε o hgp ha hg hc ho hObs hcvr
+  have hshape : positions.Perm (List.range sg.params.length) ∧ args.length = positions.length := by
+    rcases Check.call_primName_directGuide hb hgp hc ho with ⟨hh, gs, rfl⟩ | ⟨hh, gs, rfl⟩
+    · exact Check.checkExprAt_callDirect_shapePrim hsg hc
+    · exact Check.checkExprAt_callDirectValues_shapePrim hsg hc
+  obtain ⟨hperm, hlen⟩ := hshape
+  rw [hone] at hperm
+  have hp0 : positions = [0] := List.perm_singleton.mp hperm
+  subst hp0
+  cases args with
+  | nil => simp [Exprs.length] at hlen
+  | cons e rest =>
+    cases rest with
+    | cons _ _ => simp [Exprs.length] at hlen
+    | nil => exact H e rfl rfl path' g a ε o ha hg hc ho hObs hcvr
+
+/-! ## 仮引数が一つの関数の呼出しの段（位置の列と引数の数を限らない形）
+
+判定の関数・欄の参照・幅を広げる変換の宣言は仮引数を一つ持つので、呼出しの検査が位置の列を `[0]` に、引数を一つに決める
+（`Expr.MathMeaningAtIn.of_callArity1`）。この形の段は、一つの引数の形の段から出る。 -/
+
+/-- 形の判定を通る幅を広げる変換の宣言は、仮引数を一つ持つ。 -/
+theorem reflectWidenDeclOk_params_length {d : FunDecl} (h : reflectWidenDeclOk d = true) : d.params.length = 1 := by
+  simp only [reflectWidenDeclOk, Bool.and_eq_true, decide_eq_true_eq] at h
+  have h1 := h.1
+  unfold FunDecl.coreParams FunDecl.dictTys at h1
+  cases hd : d.dictParams with
+  | cons p ps => simp [hd, Ty.sort?] at h1
+  | nil =>
+    rw [hd] at h1
+    have := congrArg List.length h1
+    simpa using this
+
+/-- 判定の関数の呼出し。 -/
+theorem Expr.MathInv.callTester {Renv : ReflectEnv} (hagree : ∀ q E, Ok q E → ReflectInputsAgree q B E Renv)
+    {f : FunName} {c : ConName} {ts' : List Ty} {es : List Eff} {xs : List RangeIx} {labels : List (Option String)}
+    {positions : List Nat} {args : Exprs} (htest : B.testerOf f = some c)
+    (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.funName f ts' es xs) labels positions args) := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho k
+  obtain ⟨-, cd, -, hfd⟩ := (hagree q E k.ok).testers f c htest
+  refine Expr.MathMeaningAtIn.of_callArity1 k.reading k.transport k.subst k.facts hfd rfl (fun e hp ha => ?_)
+  subst hp ha
+  exact Expr.MathInv.callTester1 hagree htest (ih e (by simp [Exprs.reflectList])) q Δ Γ Φ R p E path ηΓ hs ho k
+
+/-- 欄の参照の関数の呼出し。 -/
+theorem Expr.MathInv.callAccessor {Renv : ReflectEnv} {f : FunName} {r : FieldRef} {dn : DataName} {n : Nat}
+    {fa : Ty} (hfacts : ∀ q E, Ok q E → AccessorFacts cons B Renv f r dn n fa q E) {ts' : List Ty} {es : List Eff}
+    {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.funName f ts' es xs) labels positions args) := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho k
+  have F := hfacts q E k.ok
+  obtain ⟨-, -, c, cd, kk, cs, -, hfd, -⟩ := F.agree.accessors f r dn n fa F.acc
+  refine Expr.MathMeaningAtIn.of_callArity1 k.reading k.transport k.subst k.facts hfd rfl (fun e hp ha => ?_)
+  subst hp ha
+  exact Expr.MathInv.callAccessor1 hfacts (ih e (by simp [Exprs.reflectList])) q Δ Γ Φ R p E path ηΓ hs ho k
+
+/-- 幅を広げる変換の呼出し。 -/
+theorem Expr.MathInv.callWiden {f : FunName}
+    (hwd : ∀ q E, Ok q E → ∀ fd, q.D.funs f = some fd → reflectWidenDeclOk fd = true)
+    (hdecl : ∀ q E, Ok q E → ∃ fd, q.D.funs f = some fd)
+    (htest : B.testerOf f = none) (hsig : ∀ q E, Ok q E → E.sigOf f = none)
+    (hacc : ∀ q E, Ok q E → E.accessorOf f = none) {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.funName f ts' es xs) labels positions args) := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho k
+  obtain ⟨fd, hfd⟩ := hdecl q E k.ok
+  refine Expr.MathMeaningAtIn.of_callArity1 k.reading k.transport k.subst k.facts hfd
+    (reflectWidenDeclOk_params_length (hwd q E k.ok fd hfd)) (fun e hp ha => ?_)
+  subst hp ha
+  exact Expr.MathInv.callWiden1 hwd htest hsig hacc (ih e (by simp [Exprs.reflectList])) q Δ Γ Φ R p E path ηΓ hs ho k
+
+/-! ## 組込みの関数の呼出しの段（位置の列と引数の数を限らない形） -/
+
+/-- 写しの断片の判定は、`String.matches` の呼出しの引数の数を二つに決める。 -/
+theorem reflectPrimArgsOk_matches_length {positions : List Nat} {srcs : List Expr}
+    (h : reflectPrimArgsOk "String.matches" positions srcs = true) : srcs.length = 2 := by
+  have h1 : ("String.matches" == "String.charactersIn") = false := by decide
+  have h2 : ("String.matches" == "String.matches") = true := by decide
+  unfold reflectPrimArgsOk at h
+  simp only [h1, h2, Bool.false_eq_true, ↓reduceIte] at h
+  cases hr : reflectArgsInOrder 2 positions srcs with
+  | none => simp [hr] at h
+  | some l => exact (reflectArgsInOrder_perm hr).2.1
+
+/-- 写しの扱う組込みの関数のうち `String.charactersIn` と `String.matches` でないものは、結果の種が決まり、仮引数の種は
+一つである。 -/
+theorem reflectPrimNames_one {b : PrimName} (hb : b ∈ reflectPrimNames) (hci : b ≠ "String.charactersIn")
+    (hm : b ≠ "String.matches") :
+    (∃ s, reflectPrimResultSlot b = some (.fixed s)) ∧ (reflectPrimParamSorts b).length = 1 := by
+  simp only [reflectPrimNames, List.mem_cons, List.not_mem_nil, or_false] at hb
+  rcases hb with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first
+    | exact absurd rfl hci
+    | exact absurd rfl hm
+    | exact ⟨⟨_, rfl⟩, by decide⟩
+
+/-- 仮引数が一つの組込みの関数の呼出し（`String.charactersIn` でない、結果の種が決まった関数）。 -/
+theorem Expr.MathInv.callPrim (hpa : ∀ q E, Ok q E → ReflectPrimRetAgree q.B) {b : PrimName} {s : «Sort»}
+    (hpsig : ∀ q E, Ok q E → ∃ sg, q.B.sig b = some sg)
+    (hslot : reflectPrimResultSlot b = some (.fixed s)) (hlen : (reflectPrimParamSorts b).length = 1)
+    (hb : b ≠ "String.charactersIn") {ts' : List Ty} {es : List Eff} {xs : List RangeIx}
+    {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.primName b ts' es xs) labels positions args) := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho k
+  obtain ⟨sg, hsg⟩ := hpsig q E k.ok
+  have hok := hpa q E k.ok b _ sg hslot hsg
+  have hone : sg.params.length = 1 := by
+    simp only [reflectPrimRetOk, hslot, Bool.and_eq_true, decide_eq_true_eq] at hok
+    have := congrArg List.length hok.1
+    simpa [hlen] using this
+  refine Expr.MathMeaningAtIn.of_callPrimArity1 k.reading k.transport k.subst k.facts hb hsg hone
+    (fun e hp ha => ?_)
+  subst hp ha
+  exact Expr.MathInv.callPrim1 hpa hslot hlen (ih e (by simp [Exprs.reflectList])) q Δ Γ Φ R p E path ηΓ hs ho k
+
+/-- 組込みの関数の呼出し: 呼ぶ組込みの関数で段を選ぶ。写しの扱わない関数は、写しの断片の判定が通らない。 -/
+theorem Expr.MathInv.callPrimName (hpa : ∀ q E, Ok q E → ReflectPrimRetAgree q.B)
+    (hstr : ∀ q E, Ok q E → ReflectStrAddInputsAgree q)
+    (hpsig : ∀ q E, Ok q E → ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg) {b : PrimName} {ts' : List Ty}
+    {es : List Eff} {xs : List RangeIx} {labels : List (Option String)} {positions : List Nat} {args : Exprs}
+    (ih : ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.primName b ts' es xs) labels positions args) := by
+  by_cases hci : b = "String.charactersIn"
+  · subst hci
+    exact Expr.MathInv.callCharactersIn hpa ih
+  by_cases hm : b = "String.matches"
+  · subst hm
+    intro q Δ Γ Φ R p E path ηΓ hs ho k
+    have ho' := ho
+    simp only [Expr.reflectOk, Bool.and_eq_true] at ho'
+    have hl := reflectPrimArgsOk_matches_length ho'.1.2
+    rcases args with _ | ⟨e1, _ | ⟨e2, _ | ⟨e3, rest⟩⟩⟩
+    · simp [Exprs.reflectList] at hl
+    · simp [Exprs.reflectList] at hl
+    · exact Expr.MathInv.callMatches hpa hstr (ih e1 (by simp [Exprs.reflectList]))
+        (ih e2 (by simp [Exprs.reflectList])) q Δ Γ Φ R p E path ηΓ hs ho k
+    · simp [Exprs.reflectList] at hl
+  intro q Δ Γ Φ R p E path ηΓ hs ho k
+  have ho' := ho
+  simp only [Expr.reflectOk, Bool.and_eq_true] at ho'
+  have hmem : b ∈ reflectPrimNames := by simpa using ho'.1.1
+  obtain ⟨⟨s, hslot⟩, hlen⟩ := reflectPrimNames_one hmem hci hm
+  exact Expr.MathInv.callPrim hpa (fun q E h => hpsig q E h b hmem) hslot hlen hci ih q Δ Γ Φ R p E path ηΓ hs ho k
+
+/-! ## 全ての段を束ねる帰納法
+
+本体の構文の帰納法で、写しの断片の判定に通る全ての式・ブロック・腕の列の不変条件を得る。呼出しとパイプの節点の段は、
+呼ばれる側の分類で段を選ぶ所なので仮定（`MathStepHyps.call`・`MathStepHyps.pipe`）に置き、ほかの節点は上の段を使う。
+呼出しの節点には、節点の式の使う関数の集まり（`Expr.reflectUses`）が `S` に含まれることを渡す。帰納法は、式の使う関数の
+集まりが `S` に含まれる式について組み、子の集まりが親の集まりに含まれることを運ぶ（本体の式について `S` を本体の使う
+関数の集まりにすれば、呼出しの節点の関数は本体の使う関数である）。断片の外の節点は、写しの断片の判定が通らないので
+自明である。 -/
+
+theorem ReflectUses.funs_append (a b : ReflectUses) : (a ++ b).funs = a.funs ++ b.funs := rfl
+
+/-- 式の列の式の使う関数は、列の使う関数に含まれる。 -/
+theorem Exprs.reflectUses_mem : (es : Exprs) → ∀ e ∈ es.reflectList, e.reflectUses.funs ⊆ es.reflectUses.funs
+  | .nil, e, he => by simp [Exprs.reflectList] at he
+  | .cons e' rest, e, he => by
+    simp only [Exprs.reflectList, List.mem_cons] at he
+    rcases he with rfl | he
+    · intro x hx
+      simp [Exprs.reflectUses, ReflectUses.funs_append, hx]
+    · intro x hx
+      have := Exprs.reflectUses_mem rest e he hx
+      simp [Exprs.reflectUses, ReflectUses.funs_append, this]
+
+/-- 写しの断片の判定に通らない式の不変条件は自明である。 -/
+theorem Expr.MathInv.ofNotOk {e : Expr} (h : ∀ tail, e.reflectOk Rf tail = false) :
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho
+  rw [h] at ho
+  cases ho
+
+/-- 写しの断片の判定に通らないブロックの不変条件は自明である。 -/
+theorem Block.MathInv.ofNotOk {b : Block} (h : ∀ tail, b.reflectOk Rf tail = false) :
+    Block.MathInv Obs cons ι ts η Q B rows C Rf Ok b := by
+  intro q Δ Γ Φ R p E path ηΓ hs ho
+  rw [h] at ho
+  cases ho
+
+/-- 全ての段を束ねる帰納法の仮定: 段が `Ok` から読む事実と、呼出しとパイプの節点の段。 -/
+structure MathStepHyps (Obs : MetricObligation → Prop) (cons : ConName → Option ConDecl) (ι : SymbolModel)
+    (ts : List Ty) (η : ObservationEnvModel) (Q : CallCond) (B : ReflectBodyEnv) (rows : List Bool) (C : TypeCtx)
+    (Rf : ReflectEnv) (Ok : Check.Input → ReflectTermEnv → Prop) (S : List FunName) : Prop where
+  ops : ∀ q E, Ok q E → ReflectOpMathAgree q
+  const : ∀ q E path₀, Ok q E → Ok (q.forConstant path₀) E
+  consFacts : ∀ q E, Ok q E → cons = q.D.core.cons ∧ CheckFormation.Input.Sound q.formation q.D.core
+  recordUpdate : ∀ q E, Ok q E → E.RecordUpdateAgree cons
+  patterns : ∀ q E, Ok q E → ReflectPatternDeclsAgree q B
+  read : ConsFieldsReadable cons
+  ctxValue : ∀ x ∈ C, x.kind = .value
+  push : ∀ q E te t, Ok q E → Ok q (E.push te t)
+  call : ∀ f labels positions args, (Expr.call f labels positions args).reflectUses.funs ⊆ S →
+    (∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call f labels positions args)
+  pipe : ∀ l rhs, (Expr.pipe l rhs).reflectUses.funs ⊆ S → Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok l →
+    (∀ f labels positions args, rhs = .call f labels positions args →
+      ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+    (∀ c us args, rhs = .conCall c us args → ∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+    Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.pipe l rhs)
+
+/-- 呼出しの節点の段を、呼ばれる側で選ぶ: 名前の関数は `S` の関数のうち写しの環境が分類する関数ごとの段、組込みの関数は
+組込みの段を使う。分類されない名前の関数とほかの呼ばれる側は、写しの断片の判定が通らない。 -/
+theorem MathStepHyps.call_of_funs {S : List FunName}
+    (hfun : ∀ f ∈ S, (Rf.reflect f || Rf.accessor f || Rf.tester f || Rf.widening f) = true →
+      ∀ (ts' : List Ty) (es : List Eff) (xs : List RangeIx) (labels : List (Option String))
+      (positions : List Nat) (args : Exprs), (∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call (.funName f ts' es xs) labels positions args))
+    (hpa : ∀ q E, Ok q E → ReflectPrimRetAgree q.B) (hstr : ∀ q E, Ok q E → ReflectStrAddInputsAgree q)
+    (hpsig : ∀ q E, Ok q E → ∀ b ∈ reflectPrimNames, ∃ sg, q.B.sig b = some sg) :
+    ∀ f labels positions args, (Expr.call f labels positions args).reflectUses.funs ⊆ S →
+      (∀ e ∈ args.reflectList, Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e) →
+      Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok (.call f labels positions args) := by
+  intro f labels positions args hS ih
+  cases f
+  case funName g ts' es xs =>
+    cases hk : (Rf.reflect g || Rf.accessor g || Rf.tester g || Rf.widening g)
+    · exact Expr.MathInv.ofNotOk (fun tail => by simp only [Expr.reflectOk, hk, Bool.false_and])
+    · exact hfun g (hS (by simp [Expr.reflectUses, ReflectUses.funs_append])) hk ts' es xs labels positions args ih
+  case primName b ts' es xs => exact Expr.MathInv.callPrimName hpa hstr hpsig ih
+  all_goals exact Expr.MathInv.ofNotOk (fun tail => rfl)
+
+mutual
+  /-- 使う関数の集まりが `S` に含まれる全ての式の不変条件。 -/
+  theorem Expr.mathInv_of_steps {S : List FunName} (H : MathStepHyps Obs cons ι ts η Q B rows C Rf Ok S) (e : Expr) :
+      e.reflectUses.funs ⊆ S → Expr.MathInv Obs cons ι ts η Q B rows C Rf Ok e := by
+    cases e <;> intro hS
+    case «local» i => exact Expr.MathInv.local i
+    case paren x =>
+      exact Expr.MathInv.paren (Expr.mathInv_of_steps H x (fun y hy => hS (by simpa [Expr.reflectUses] using hy)))
+    case block b =>
+      exact Expr.MathInv.block (Block.mathInv_of_steps H b (fun y hy => hS (by simpa [Expr.reflectUses] using hy)))
+    case constE t body =>
+      exact Expr.MathInv.constE H.const
+        (Expr.mathInv_of_steps H body (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case nullCon c us => exact Expr.MathInv.nullCon H.consFacts
+    case conCall c us args =>
+      exact Expr.MathInv.conCall H.consFacts fun e he =>
+        have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+        Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, Exprs.reflectUses_mem args e he hy]))
+    case record c us positions args =>
+      exact Expr.MathInv.record H.consFacts fun e he =>
+        have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+        Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, Exprs.reflectUses_mem args e he hy]))
+    case recordUpdate c us n positions base args =>
+      exact Expr.MathInv.recordUpdate H.consFacts H.recordUpdate
+        (Expr.mathInv_of_steps H base (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        fun e he =>
+          have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+          Expr.mathInv_of_steps H e (fun y hy => hS (by
+            simp [Expr.reflectUses, ReflectUses.funs_append, Exprs.reflectUses_mem args e he hy]))
+    case list a es =>
+      exact Expr.MathInv.list fun e he =>
+        have := Exprs.sizeOf_lt_of_mem_reflectList es e he
+        Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, Exprs.reflectUses_mem es e he hy]))
+    case call f labels positions args =>
+      exact H.call f labels positions args hS fun e he =>
+        have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+        Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, Exprs.reflectUses_mem args e he hy]))
+    case pipe l rhs =>
+      refine H.pipe l rhs hS
+        (Expr.mathInv_of_steps H l (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy]))) ?_ ?_
+      · intro f labels positions args hr e he
+        have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+        have hlt : sizeOf args < sizeOf rhs := by
+          subst hr
+          simp only [Expr.call.sizeOf_spec]
+          omega
+        exact Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, hr, Exprs.reflectUses_mem args e he hy]))
+      · intro c us args hr e he
+        have := Exprs.sizeOf_lt_of_mem_reflectList args e he
+        have hlt : sizeOf args < sizeOf rhs := by
+          subst hr
+          simp only [Expr.conCall.sizeOf_spec]
+          omega
+        exact Expr.mathInv_of_steps H e (fun y hy => hS (by
+          simp [Expr.reflectUses, ReflectUses.funs_append, hr, Exprs.reflectUses_mem args e he hy]))
+    case binary op t l r =>
+      exact Expr.MathInv.binary H.ops
+        (Expr.mathInv_of_steps H l (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Expr.mathInv_of_steps H r (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case neg t x =>
+      exact Expr.MathInv.neg H.ops
+        (Expr.mathInv_of_steps H x (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case «not» x =>
+      exact Expr.MathInv.not (Expr.mathInv_of_steps H x (fun y hy => hS (by simpa [Expr.reflectUses] using hy)))
+    case «and» l r =>
+      exact Expr.MathInv.and
+        (Expr.mathInv_of_steps H l (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Expr.mathInv_of_steps H r (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case «or» l r =>
+      exact Expr.MathInv.or
+        (Expr.mathInv_of_steps H l (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Expr.mathInv_of_steps H r (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case ite c yes no =>
+      exact Expr.MathInv.ite
+        (Expr.mathInv_of_steps H c (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H yes (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H no (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case elseIf c yes no =>
+      exact Expr.MathInv.elseIf
+        (Expr.mathInv_of_steps H c (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H yes (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Expr.mathInv_of_steps H no (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case ifOnly c yes =>
+      exact Expr.MathInv.ifOnly
+        (Expr.mathInv_of_steps H c (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H yes (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case matchE b s arms =>
+      exact Expr.MathInv.matchE H.consFacts H.patterns H.read H.ctxValue H.push
+        (Expr.mathInv_of_steps H s (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+        (Arms.mathInv_of_steps H arms (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    case returnE t x =>
+      exact Expr.MathInv.returnE
+        (Expr.mathInv_of_steps H x (fun y hy => hS (by simp [Expr.reflectUses, ReflectUses.funs_append, hy])))
+    all_goals first
+      | exact Expr.MathInv.leaf rfl
+      | exact Expr.MathInv.ofNotOk (fun _ => by simp [Expr.reflectOk])
+  termination_by sizeOf e
+  decreasing_by
+    all_goals simp_wf
+    all_goals omega
+
+  /-- 使う関数の集まりが `S` に含まれる全てのブロックの不変条件。 -/
+  theorem Block.mathInv_of_steps {S : List FunName} (H : MathStepHyps Obs cons ι ts η Q B rows C Rf Ok S) (b : Block) :
+      b.reflectUses.funs ⊆ S → Block.MathInv Obs cons ι ts η Q B rows C Rf Ok b := by
+    cases b <;> intro hS
+    case builderBind k rest => exact Block.MathInv.ofNotOk (fun _ => by simp [Block.reflectOk])
+    case empty => exact Block.MathInv.empty
+    case last e =>
+      exact Block.MathInv.last (Expr.mathInv_of_steps H e (fun y hy => hS (by simpa [Block.reflectUses] using hy)))
+    case lastDiscard e =>
+      exact Block.MathInv.lastDiscard
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simpa [Block.reflectUses] using hy)))
+    case lastBind bk t e =>
+      exact Block.MathInv.lastBind
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+    case bind bk t e rest =>
+      exact Block.MathInv.bind H.push
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H rest (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+    case discard e rest =>
+      exact Block.MathInv.discard
+        (Block.mathInv_of_steps H rest (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+    case seq e rest =>
+      exact Block.MathInv.seq
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H rest (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+    case lastPat x pat t e =>
+      exact Block.MathInv.lastPat H.consFacts H.patterns H.read H.ctxValue
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+    case bindPat x pat t e rest =>
+      exact Block.MathInv.bindPat H.consFacts H.patterns H.read H.ctxValue H.push
+        (Expr.mathInv_of_steps H e (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+        (Block.mathInv_of_steps H rest (fun y hy => hS (by simp [Block.reflectUses, ReflectUses.funs_append, hy])))
+  termination_by sizeOf b
+  decreasing_by
+    all_goals simp_wf
+    all_goals omega
+
+  /-- 使う関数の集まりが `S` に含まれる全ての腕の列の不変条件。 -/
+  theorem Arms.mathInv_of_steps {S : List FunName} (H : MathStepHyps Obs cons ι ts η Q B rows C Rf Ok S) (arms : Arms) :
+      arms.reflectUses.funs ⊆ S → Arms.MathInv Obs cons ι ts η Q B rows C Rf Ok arms := by
+    cases arms <;> intro hS
+    case nil => exact Arms.MathInv.nil
+    case cons alts guard body rest =>
+      cases guard
+      case none =>
+        exact Arms.MathInv.consPlain H.consFacts H.patterns H.push
+          (Block.mathInv_of_steps H body (fun y hy => hS (by simp [Arms.reflectUses, ReflectUses.funs_append, hy])))
+          (Arms.mathInv_of_steps H rest (fun y hy => hS (by simp [Arms.reflectUses, ReflectUses.funs_append, hy])))
+      case some g =>
+        exact Arms.MathInv.consGuarded H.consFacts H.patterns H.push
+          (Expr.mathInv_of_steps H g (fun y hy => hS (by simp [Arms.reflectUses, ReflectUses.funs_append, hy])))
+          (Block.mathInv_of_steps H body (fun y hy => hS (by simp [Arms.reflectUses, ReflectUses.funs_append, hy])))
+          (Arms.mathInv_of_steps H rest (fun y hy => hS (by simp [Arms.reflectUses, ReflectUses.funs_append, hy])))
+  termination_by sizeOf arms
+  decreasing_by
+    all_goals simp_wf
+    all_goals omega
+end
+
+end
+
 end Benitoite.Release.Refinement.Surface
