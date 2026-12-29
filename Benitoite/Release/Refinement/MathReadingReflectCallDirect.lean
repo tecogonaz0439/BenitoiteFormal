@@ -14,6 +14,7 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
 - `recordFields_argValues_interpret`: 依存列に当てる値の列の解釈は、写しの引数を仮引数の順に並べた列の解釈である。
 - `Check.checkExprAt_callDirect_plain`: 辞書・範囲・行の仮引数を持たない名前付き関数の直接の呼出しの検査の成功の形。
   `Check.checkExprAt_callDirect_plain_effs` は、効果の仮引数を持つ関数の形（効果の引数の数は効果の仮引数の数）。
+  `Check.checkExprAt_callDirect_effs` は、範囲の仮引数も持つ関数の形（依存列は範囲の実引数で具体化した形）。
 - `Check.checkExprAt_callDirect_typeArgs`・`Check.checkExprAt_callDirectValues_typeArgs`: 名前付き関数の直接の呼出しの検査の
   成功から、型引数の数と kind の検査を得る。`CheckFormation.argsKinded_noTapp` は、全て値の kind の文脈で kind の検査に通る
   型引数が型変数の適用を持たないことを示す。
@@ -34,7 +35,8 @@ import Benitoite.Release.Refinement.MathReadingValueArgs
   値の項の条件を取り出す）。
 - `Check.reflectCallDirect_math_vals` など `_vals` の付く四つの補題: 上の補題の、依存列の検査に当てる値の列を一般にした形。
   値の列の解釈が並べ替えた写しの値の解釈に等しいことと、値の数が位置の数であることを前提に置く。パイプの形の呼出しの腕も
-  この形を使う。`_vals_effs` の付く補題は、依存列を効果の引数でも具体化した形である。
+  この形を使う。`_vals_effs` の付く補題は、依存列を効果の引数でも具体化した形である。`_vals_rng` などの付く補題は、
+  依存列の仮引数の型の列と結果の型を、宣言の型を範囲の実引数で写したものとして別に取る形である。
 - `CheckArguments.arg_termForm_math`・`CheckArguments.elems_termForm_math`・`CheckArguments.fields_termForm_math`:
   値の項を持つ値の形（`Val.TermForm`。局所の変数・定数・構成子の値・リストの値）の値の検査が通れば、値の項の解釈は検査の
   型の意味を満たす。呼出しの引数の位置の値はこの形である（`Expr.argValueOf_termForm`）。
@@ -2720,8 +2722,9 @@ theorem Check.checkTypesAt_nil_typesNil {q : Check.Input} {rows : List Bool} {Δ
 
 
 set_option maxHeartbeats 4000000 in
-/-- 直接の呼出しの規則（`E_CallDirect`・`E_CallDirectValues`）で `@reflect` の関数を呼ぶ式（`f(x, …)` の形。辞書・範囲の
-仮引数を持たない関数。効果の仮引数は持ってよく、宣言の依存列の行は効果の仮引数の範囲にある）: 評価する引数の式の言明から、
+/-- 直接の呼出しの規則（`E_CallDirect`・`E_CallDirectValues`）で `@reflect` の関数を呼ぶ式（`f(x, …)` の形。辞書の
+仮引数を持たない関数。範囲と効果の仮引数は持ってよく、宣言の依存列は範囲の仮引数の下で整形式で、その行は効果の仮引数の
+範囲にある）: 評価する引数の式の言明から、
 呼出しの式の言明を得る。
 呼出しの条件 `Q` は呼ばれる側の前提と呼出しの条件 `Qr` から導けるものとし（`hQc`）、呼ばれる側の結果の篩の行は、写しの
 義務が `Obs` を満たす式の写しの場合の列が `Qr` を満たすこと（`hcov`）と、`Qr` を満たす呼出しで結果の篩の行が成り立つこと

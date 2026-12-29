@@ -2512,7 +2512,7 @@ theorem boundVars_interpret (ι : SymbolModel) (η : ObservationEnvModel) (os : 
   simp [Val.toTerm?, Term.interpret]
 
 set_option maxHeartbeats 4000000 in
-/-- 右辺が `@reflect` の関数の名前のパイプ（`x |> f` の形。`E_PipeApplyDirect`。辞書・範囲・効果の仮引数を持たない関数）:
+/-- 右辺が `@reflect` の関数の名前のパイプ（`x |> f` の形。`E_PipeApplyDirect`。辞書の仮引数を持たない関数。範囲と効果の仮引数は持ってよい）:
 左辺の式の言明から、パイプの式の言明を得る（`Expr.MathMeaningAtIn.callReflect` のパイプの版）。検査は左辺を一つの仮引数に
 束縛した変数で読むので、依存列の検査の値の列を一般にした核（`Check.reflectCallDirect_cases_meaning_vals`）に、値の列
 `[.var 0]` と、結果の型を先頭に置いた案内（型の列の先頭を外した案内。依存列の検査と包摂の検査は型の列を読まない）を渡す。 -/
@@ -2665,8 +2665,8 @@ theorem Expr.MathMeaningAtIn.pipeReflect {cons : ConName → Option ConDecl} {ι
       cases hsig'
 
 set_option maxHeartbeats 4000000 in
-/-- 右辺が `@reflect` の関数の呼出しのパイプ（`x |> f(a, b)` の形。`E_PipeCallDirect`。辞書・範囲・効果の仮引数を持たない
-関数）: 左辺と各引数の式の言明から、パイプの式の言明を得る。検査は左辺と引数を束縛した変数の列で読むので、依存列の検査の
+/-- 右辺が `@reflect` の関数の呼出しのパイプ（`x |> f(a, b)` の形。`E_PipeCallDirect`。辞書の仮引数を持たない関数。範囲と
+効果の仮引数は持ってよい）: 左辺と各引数の式の言明から、パイプの式の言明を得る。検査は左辺と引数を束縛した変数の列で読むので、依存列の検査の
 値の列を一般にした核に、束縛した変数の列を宣言の順に並べた値の列と、結果の型を先頭に置いた案内を渡す。 -/
 theorem Expr.MathMeaningAtIn.pipeCallReflect {cons : ConName → Option ConDecl} {ι : SymbolModel} {ts : List Ty}
     {η : ObservationEnvModel} {Q : CallCond} {B : ReflectBodyEnv} {E : ReflectTermEnv} {path : List Pred}

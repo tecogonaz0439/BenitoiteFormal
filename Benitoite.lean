@@ -1212,6 +1212,7 @@ import Benitoite.Release.Refinement.Surface.ReflectEraseRanges
 import Benitoite.Release.Refinement.Surface.ReflectBody
 import Benitoite.Release.Refinement.Surface.ReflectBodyExamples
 import Benitoite.Release.Refinement.Surface.ReflectBodyEntryExamples
+import Benitoite.Release.Refinement.Surface.ReflectRangeCallExamples
 import Benitoite.Release.Refinement.Surface.RecordPositionExamples
 import Benitoite.Release.Refinement.Surface.RecordBuildPositionExamples
 import Benitoite.Release.Refinement.Surface.ReflectSignatureExamples
