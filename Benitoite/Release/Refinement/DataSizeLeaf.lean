@@ -15,8 +15,9 @@ import Benitoite.Release.Refinement.TermStructuralEq
 - `nonnegative s`（引数 `[t]`）: `0 ≤ D s t`。
 - `field ref c`（引数 `[t]`、`c` は空でない名前、欄の結果の sort は data か list）:
   `¬constructorIs(t, c) ∨ D ref.result (field ref t) < D .data t`。
-- `listAt s resultData`（引数 `[l, i]`、`s` は data か list）:
-  `¬(0 ≤ i ∧ i < List.length(l)) ∨ D s (listAt(l, i)) < D .list l`。
+- `listAt s resultData`（引数 `[l, i]`、`s` は data か list で、署名 `listAtSig s resultData` は整形式）:
+  `¬(0 ≤ i ∧ i < List.length(l)) ∨ D s (listAt(l, i)) < D .list l`。署名の整形式は、核の別の葉
+  （`listAtSlice`）と形成の検査が `listAt` の署名に課す条件と同じである。
 - `listSlice`（引数 `[l, a, b]`）: `¬(0 ≤ a ∧ a ≤ b ∧ b ≤ List.length(l) ∧ b - a < List.length(l)) ∨
   D .list (listSlice(l, a, b)) < D .list l`。`b - a` は `.add b (.neg a)` と書く。
 
@@ -44,7 +45,7 @@ def predicate : DataSizeLeafKind → List Term → Option Pred
         some (.or (.not (.constructorIs t c)) (.lt (size ref.result (.field ref t)) (size .data t)))
       else none
   | .listAt s rd, [l, i] =>
-      if sizeSort s then
+      if sizeSort s && decide (listAtSig s rd).WellFormed then
         some (.or (.not (.and (.le (.integer 0) i) (.lt i (.measure .listLength l))))
           (.lt (size s (listAtTerm s l i rd)) (size .list l)))
       else none
@@ -346,7 +347,7 @@ theorem predicate_sound {k : DataSizeLeafKind} {ts : List Term} {p : Pred} (h : 
       exact field_sound hc.1 hc.2 _ ν
     · cases h
   · split at h
-    · rename_i hs; cases h; exact listAt_sound hs _ _ _ ν
+    · rename_i hs; cases h; exact listAt_sound (Bool.and_eq_true_iff.mp hs).1 _ _ _ ν
     · cases h
   · cases h; exact listSlice_sound _ _ _ ν
   · cases h

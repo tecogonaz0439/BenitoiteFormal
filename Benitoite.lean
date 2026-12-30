@@ -534,6 +534,7 @@ import Benitoite.Release.Refinement.CertificateKernelExamples
 import Benitoite.Release.Refinement.ReflectLeafRowsExamples
 import Benitoite.Release.Refinement.ReflectLeafScopeExamples
 import Benitoite.Release.Refinement.DataSizeLeafExamples
+import Benitoite.Release.Refinement.CertificateReflectExamples
 
 import Benitoite.Release.Refinement.CarrierFactsExamples
 

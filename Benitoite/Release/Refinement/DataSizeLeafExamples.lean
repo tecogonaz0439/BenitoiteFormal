@@ -43,6 +43,10 @@ def slicePred (l a b : Term) : Pred :=
 -- リストの要素（data の要素と list の要素）。
 #guard ok (leaf (.listAt .data none) [.var 0, .var 1] (listAtPred .data (.var 0) (.var 1)))
 #guard ok (leaf (.listAt .list none) [.var 0, .integer 0] (listAtPred .list (.var 0) (.integer 0)))
+-- 結果の data を持つ要素の取り出し（結果の sort が data の署名は整形式）。
+#guard ok (leaf (.listAt .data (some ("Box", .nil))) [.var 0, .var 1]
+  (.or (.not (.and (.le (.integer 0) (.var 1)) (.lt (.var 1) (len (.var 0)))))
+    (.lt (D .data (listAtTerm .data (.var 0) (.var 1) (some ("Box", .nil)))) (D .list (.var 0)))))
 -- リストのパターン `[first, ..rest]` の残り `listSlice(l, 1, List.length(l) + 0)`。
 #guard ok (leaf .listSlice [.var 0, .integer 1, .add (len (.var 0)) (.integer 0)]
   (slicePred (.var 0) (.integer 1) (.add (len (.var 0)) (.integer 0))))
@@ -59,6 +63,10 @@ def slicePred (l a b : Term) : Pred :=
 #guard !ok (leaf (.nonnegative .data) [.var 0] (.le (.integer 0) (D .data (.var 0))) [0])
 -- 引数の数が合わない葉。
 #guard !ok (leaf (.nonnegative .data) [.var 0, .var 1] (.le (.integer 0) (D .data (.var 0))))
+-- 整形式でない署名の要素の取り出し（結果の sort が list で、結果の data を持つ）。
+#guard !ok (leaf (.listAt .list (some ("Box", .nil))) [.var 0, .var 1]
+  (.or (.not (.and (.le (.integer 0) (.var 1)) (.lt (.var 1) (len (.var 0)))))
+    (.lt (D .list (listAtTerm .list (.var 0) (.var 1) (some ("Box", .nil)))) (D .list (.var 0)))))
 -- 行の sort と述語の sort が食い違う葉。
 #guard !ok (leaf (.listAt .list none) [.var 0, .var 1] (listAtPred .data (.var 0) (.var 1)))
 -- 真の部分列の条件 `b - a < List.length(l)` の無い前件（`listSlice(l, 0, List.length(l))` は元のリストと同じ大きさ）。
