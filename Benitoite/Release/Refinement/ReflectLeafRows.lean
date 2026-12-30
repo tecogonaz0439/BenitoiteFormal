@@ -11,12 +11,20 @@ import Benitoite.Release.Refinement.LogicReflectRowCheck
 （`appCongr` は二つ）、引数のスロット `List (Option Term)` を適用の項から取る。適用の署名は、行の署名を葉の型引数で
 具体化したものに等しいことを求める。
 
-- スロットの検査は、仮引数の型を型引数で具体化した型で分ける。観測の無い型の位置は何も求めず、data・list 以外の固定の
-  sort の位置は sort と読む変数の検査だけを求め、list・data・型変数の位置は範囲の主張と一方向の照らし `ReflectLeaf.fits`
-  を求める。仮引数の型の最上位の篩は照らしで読まず、前件の引数の篩が受け持つ。
+- `appResult`・`appResultRec` のスロットの検査は、仮引数の型を型引数で具体化した型で分ける。観測の無い型の位置は何も
+  求めず、data・list 以外の固定の sort の位置は sort と読む変数の検査だけを求め、list・data・型変数の位置は範囲の主張と
+  一方向の照らし `ReflectLeaf.fits` を求める。仮引数の型の最上位の篩は照らしで読まず、前件の引数の篩が受け持つ。
+- `unfold` のスロットの検査は、具体化した署名の引数の位置の sort だけを読む（`ReflectLeaf.argSlotsOk`）。観測の無い
+  位置は何も求めず、ほかの位置は項が位置に合うことを求める。範囲の主張は読まない。節の結果の項は具体化した結果の位置に
+  合うことを求める。
+- `unfold`・`appResult`・`appResultRec` は、行の署名の位置が仮引数と結果の型の位置に等しいことを求める
+  （`ReflectLeaf.rowSlotsAgree`）。`appResultRec` の measure の項は整数の sort を持つことを求める。
 - `unfold` の葉の前件は具体化した引数の篩と、前の節の guard の否定と、節の guard で、結論は適用の項と節の結果の項の
   反射的な原子（`ReflectLeaf.reflexiveConcl`）である。展開する関数は、範囲の `allowed` の関数か、本体の検査の範囲の
   今の成分（`recursion`）の関数に限る（`ReflectLeaf.unfoldable`）。
+- 引数のスロットで読む行の篩・guard・節の結果・measure と、仮引数の型の入れ子の篩は、像を持つスロットの変数だけを読む
+  ことを求める（`ReflectLeaf.bindsPred`・`ReflectLeaf.bindsTerm`）。観測の無い位置のスロット `none` を読む変数は、
+  置換で既定の項に潰れ、呼ばれる側の引数の環境の読みと食い違うためである。
 - `appResult`・`appResultRec` の葉の前件は具体化した引数の篩（`appResultRec` は measure の減少を足す）で、結論は具体化した
   結果の篩である。
 - `appCongr` の葉の前件は、二つの適用の構文の異なる位置ごとの等しさで、型変数と観測の無い位置は構文の一致だけを受ける。
@@ -26,6 +34,12 @@ namespace ReflectLeaf
 
 /-- 引数のスロットの置換（最後の引数が番号 0）。 -/
 def argEnv (xs : List (Option Term)) : ObservationEnv := fun i => (xs.reverse[i]?).join
+
+/-- 述語が、置換の像を持つ変数だけを読む。 -/
+def bindsPred (ν : ObservationEnv) (p : Pred) : Bool := p.readVarsIn? fun j => (ν j).isSome
+
+/-- 項が、置換の像を持つ変数だけを読む。 -/
+def bindsTerm (ν : ObservationEnv) (t : Term) : Bool := t.readVarsIn? fun j => (ν j).isSome
 
 /-- 結果の篩を読む置換（番号 0 が適用の項、`i + 1` が引数）。 -/
 def resultEnv (app : Term) (xs : List (Option Term)) : ObservationEnv
@@ -64,10 +78,11 @@ end
 
 mutual
   /-- `a` の数学の意味が `p` の数学の意味を含む十分条件。`top` なら `p` の最上位の篩を読まない。`p` の篩は前の引数の
-  置換 `σ` を自己の変数の下にずらして読み、`a` の同じ位置の篩の連言に含まれることを求める。 -/
+  置換 `σ` を自己の変数の下にずらして読み、像を持つ変数だけを読み、`a` の同じ位置の篩の連言に含まれることを求める。 -/
   def fits (σ : ObservationEnv) (top : Bool) (a : Ty) : Ty → Bool
     | .refined p q =>
-        (top || q.conjuncts.all fun q' => a.refinementPredicates.any (predEq (predBind (upValues σ) q'))) &&
+        (top || q.conjuncts.all fun q' =>
+            bindsPred (upValues σ) q' && a.refinementPredicates.any (predEq (predBind (upValues σ) q'))) &&
           fits σ top a p
     | .tvar j => match a.core with
       | .tvar k => j == k
@@ -111,6 +126,17 @@ def slotsOk (A : ResultScope) (S : List SortSlot) (d : LogicDef) (ts : List Eras
   xs.length == d.params.length &&
     ((List.range xs.length).zip (xs.zip d.params)).all fun (i, x, p) =>
       slotOk A S (argEnv (xs.take i)) (instTy ts p) x
+
+/-- `unfold` のスロットの検査: 具体化した署名の引数の位置ごとに、観測の無い位置は何も求めず、ほかの位置は項を持ち、
+読む変数が表の観測を持つ位置にあり、項が位置に合う。スロットの数は位置の数に等しい。 -/
+def argSlotsOk (S : List SortSlot) : List SortSlot → List (Option Term) → Bool
+  | [], [] => true
+  | σ :: σs, x :: xs =>
+    (match σ, x with
+     | .unobserved, _ => true
+     | _, some t => t.readVarsIn? (SortSlot.observedAt? S) && t.slotIn? S σ
+     | _, none => false) && argSlotsOk S σs xs
+  | _, _ => false
 
 /-- 適用の項のスロット。関数と署名が合うときだけ。 -/
 def appSlots? (f : FunName) (sig : SymbolSig) : Term → Option (List (Option Term))
@@ -177,7 +203,11 @@ def unfoldable (A : ResultScope) (f : FunName) : Bool :=
     | some (fs, _) => fs.contains f
     | none => false
 
-/-- `unfold f ts k` の葉の検査（`d` は `f` の行）。 -/
+/-- 行の署名の位置が、仮引数と結果の型の位置に等しい。 -/
+def rowSlotsAgree (d : LogicDef) : Bool :=
+  d.sig.arguments == d.params.map Ty.reflectSlot && d.sig.result == d.ret.reflectSlot
+
+/-- `unfold f ts k` の葉の検査（`d` は `f` の行）。節の結果の項は具体化した結果の位置に合うことを求める。 -/
 def unfoldCheck (A : ResultScope) (S : List SortSlot) (f : FunName) (d : LogicDef) (ts : List ErasedTy) (k : Nat)
     (l : PreparedLeaf) : Bool :=
   unfoldable A f && ts.length == d.tparams && l.references.isEmpty && l.predicate.readVarsObserved? S &&
@@ -188,8 +218,11 @@ def unfoldCheck (A : ResultScope) (S : List SortSlot) (f : FunName) (d : LogicDe
       match appSlots? f sig app, cls[k]? with
       | some xs, some cl =>
         let ν := argEnv xs
-        slotsOk A S d ts xs &&
-          predEq pre (Pred.ofConjuncts ((d.instArgumentRefinements 0 ts).map (predBind ν) ++
+        let refs := d.instArgumentRefinements 0 ts
+        xs.length == d.params.length && argSlotsOk S sig.arguments xs && rowSlotsAgree d &&
+          cl.result.slotIn? (d.instArgTable 0 ts) sig.result &&
+          refs.all (bindsPred ν) && (cls.take (k + 1)).all (fun c => bindsPred ν c.guard) && bindsTerm ν cl.result &&
+          predEq pre (Pred.ofConjuncts (refs.map (predBind ν) ++
             (cls.take k).map (fun c => Pred.not (predBind ν c.guard)) ++ [predBind ν cl.guard])) &&
           reflexiveConcl sig.result app (termBind ν cl.result) c
       | _, _ => false
@@ -206,18 +239,22 @@ def resultCheck (A : ResultScope) (S : List SortSlot) (f : FunName) (d : LogicDe
       | some xs =>
         match extra xs with
         | some es =>
-          slotsOk A S d ts xs &&
+          slotsOk A S d ts xs && rowSlotsAgree d && (d.instArgumentRefinements 0 ts).all (bindsPred (argEnv xs)) &&
+            bindsPred (resultEnv app xs) (d.instResultRefinement 0 ts) &&
             predEq pre (Pred.ofConjuncts ((d.instArgumentRefinements 0 ts).map (predBind (argEnv xs)) ++ es)) &&
             predEq c (predBind (resultEnv app xs) (d.instResultRefinement 0 ts))
         | none => false
       | none => false
     | _, _ => false
 
-/-- `appResultRec` の前件に足す measure の減少（`μ` は呼ばれる側の具体化した measure を引数で読んだ項）。 -/
+/-- `appResultRec` の前件に足す measure の減少（`μ` は呼ばれる側の具体化した measure を引数で読んだ項）。measure の項は
+具体化した引数の表の下で整数の sort を持つことを求める。 -/
 def recMeasure (d : LogicDef) (ts : List ErasedTy) (m : Term) (xs : List (Option Term)) : Option (List Pred) :=
-  (LogicDef.measureTerm? d.params.length d.params (d.instMeasure 0 ts)).map fun μ =>
-    let μ' := termBind (argEnv xs) μ
-    [.le (.integer 0) μ', .lt μ' m]
+  (LogicDef.measureTerm? d.params.length d.params (d.instMeasure 0 ts)).bind fun μ =>
+    if bindsTerm (argEnv xs) μ && μ.sortsAs? (d.instArgTable 0 ts) .integer then
+      let μ' := termBind (argEnv xs) μ
+      some [.le (.integer 0) μ', .lt μ' m]
+    else none
 
 /-- `appCongr` の葉の検査。範囲は読まない。 -/
 def congrCheck (S : List SortSlot) (f : FunName) (d : LogicDef) (ts : List ErasedTy) (l : PreparedLeaf) : Bool :=
