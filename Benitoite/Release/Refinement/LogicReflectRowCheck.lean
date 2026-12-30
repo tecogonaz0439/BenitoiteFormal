@@ -17,6 +17,7 @@ import Benitoite.Release.Refinement.TermTypeSubst
   番号 0 で、引数が番号 1 から）。引数の篩・評価の guard・節・measure の項・停止の義務の項は引数の表で、結果の篩は結果の表で
   読む。
 - 行の具体化: 型変数の番号 `c` から先に篩を消した型の列を代入する、節・篩・measure・停止の義務の項の写し。
+- 本体の検査の範囲の measure の項 `LogicDef.measureTerm?`: 行の measure から、仮引数の変数で読む整数の項を作る。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -235,5 +236,28 @@ def LogicDef.instArgTable (c : Nat) (ts : List ErasedTy) (r : LogicDef) : List S
 def LogicDef.instResultTable (c : Nat) (ts : List ErasedTy) (r : LogicDef) : List SortSlot :=
   r.resultTable.map (SortSlot.substTypeAt c ts)
 
+/-! ## 本体の検査の範囲の measure の項 -/
+
+/-- 行の measure から、本体の検査の範囲（`ResultScope.recursion`）の measure の項を作る。`n` は仮引数の数、`params` は
+仮引数の型。`decreases` の項はそのまま、既定のリストの長さは仮引数の型の位置（`Ty.reflectSlot`）が `.fixed .list` の
+ときの長さの項、既定の値の大きさは位置が `.fixed .data` か `.fixed .list` のときの、その位置から選んだ署名の大きさの項
+（`DefaultMeasureChoice.fits` が受ける場合と同じ）。仮引数の変数の番号は、最後の仮引数が 0。 -/
+def LogicDef.measureTerm? (n : Nat) (params : List Ty) : MeasureKind → Option Term
+  | .metric e => some e
+  | .listLength i =>
+    match params[i]? with
+    | some a =>
+      match a.reflectSlot with
+      | .fixed .list => some (.measure .listLength (.var (n - 1 - i)))
+      | _ => none
+    | none => none
+  | .dataSize i =>
+    match params[i]? with
+    | some a =>
+      match a.reflectSlot with
+      | .fixed .data => some (.app (.builtin .dataSize) (dataSizeSig .data) [some (.var (n - 1 - i))])
+      | .fixed .list => some (.app (.builtin .dataSize) (dataSizeSig .list) [some (.var (n - 1 - i))])
+      | _ => none
+    | none => none
 
 end Benitoite.Release.Refinement

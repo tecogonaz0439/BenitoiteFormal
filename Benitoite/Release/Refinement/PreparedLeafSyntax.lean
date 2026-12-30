@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.CertificateSyntax
 import Benitoite.Release.Refinement.ValueSlotSyntax
 import Benitoite.Release.Refinement.Regex
+import Benitoite.Release.Refinement.ReflectLeafKind
 
 /-! # 登録済みの論理補題を指定する有限データ -/
 namespace Benitoite.Release.Refinement
@@ -40,6 +41,8 @@ inductive BuiltinLemma where
   | charactersBytes (lo hi : Char)
   /-- 一致が真ならパターンは正しい。 -/
   | regexPatternOfMatch
+  /-- 利用者の関数の定義を読む葉の行（`ReflectLeafKind`）。検査は定義の表と範囲を読む（`ReflectLeaf.check`）。 -/
+  | reflect (row : ReflectLeafKind)
   deriving DecidableEq
 
 structure PreparedLeaf where

@@ -125,7 +125,7 @@ theorem dataEqChainCheck_reindex {Φ : List Pred} {a b : Term} {is : List Nat}
 
 /-- 既存の閉じた二種類は、引数・参照の未使用欄を含む旧の成功を保つ。
 開いた補題の参照は現在のΦの先行する原子だけを読む。 -/
-def PreparedLeaf.checkRaw (_L : LogicDefs) (_A : ResultScope) (_S : List SortSlot) (Φ : List Pred)
+def PreparedLeaf.checkRaw (L : LogicDefs) (A : ResultScope) (S : List SortSlot) (Φ : List Pred)
     (l : PreparedLeaf) : Bool :=
   match l.lemma with
   | .closed => l.predicate.closedTrue
@@ -147,12 +147,13 @@ def PreparedLeaf.checkRaw (_L : LogicDefs) (_A : ResultScope) (_S : List SortSlo
       match l.predicate with
       | .dataEq a b => dataEqChainCheck Φ a l.references b
       | _ => false
+  | .reflect k => ReflectLeaf.check L A S Φ k l
   | _ => l.references.isEmpty &&
       (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate)
 
 theorem PreparedLeaf.raw_sound_at {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Φ : List Pred}
     {l : PreparedLeaf} (h : PreparedLeaf.checkRaw L A S Φ l = true) (ν : ObservationEnv) (η : ObservationEnvModel)
-    (_hK : ReflectLeavesHold L A S ι ν η) (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
+    (hK : ReflectLeavesHold L A S ι ν η) (facts : ∀ p ∈ Φ, (predBind ν p).interpret ι η = true) :
     (predBind ν l.predicate).interpret ι η = true := by
   have candidates (hc : (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate) = true) :
       (predBind ν l.predicate).interpret ι η = true := by
@@ -187,6 +188,7 @@ theorem PreparedLeaf.raw_sound_at {L : LogicDefs} {A : ResultScope} {S : List So
       simp only [predBind, Pred.interpret, Pred.atomValue, ↓reduceIte, Observation.structEq_spec]
       exact dataEqChainCheck_sound_at hpred ν η facts
     · cases hpred
+  · exact hK Φ _ l h facts
   · simp only [Bool.and_eq_true] at h
     exact candidates h.2
 

@@ -299,7 +299,105 @@ private def regexStateFromJson (j : Json) : Except String RegexState := do
 instance : ToJson RegexState := ⟨regexStateToJson⟩
 instance : FromJson RegexState := ⟨regexStateFromJson⟩
 
-deriving instance ToJson, FromJson for Linear, LinearStep, BuiltinLemma, PreparedLeaf, Refutation,
+/- 交換の補題の構成子は、利用者の関数の定義を読む葉の行（`BuiltinLemma.reflect`）を持たない。読み込みはその札を知らない
+構成子として断り、書き出しはその構成子を誤りの欄に書く。 -/
+private inductive WireBuiltinLemma where
+  | closed | lengthNonnegative | measureNonnegative | booleanApart
+  | compareComplement | charactersSubset | constructorApart | sameObservation
+  | scalarOrder | characterCodeRange | characterCompare | floatCompareClass
+  | fieldAtom (sort : «Sort») (constructors : List Benitoite.Release.ConName)
+  | measured
+  | valueBindingRefl (sort : «Sort») (constructors : List Benitoite.Release.ConName)
+  | valueSlotTransfer (sort : «Sort») (constructors : List Benitoite.Release.ConName) (index : Nat) (source : Pred)
+  | listValueLength
+  | dataEqRefl | dataEqChain | dataEqClosed
+  | dataEqFieldCongr (ref : FieldRef) (constructors : List Benitoite.Release.ConName)
+  | dataEqConstructedField (ref : FieldRef) (constructors : List Benitoite.Release.ConName)
+  | divMod
+  | listSliceLength
+  | listAtSlice (sort : «Sort») (constructors : List Benitoite.Release.ConName)
+      (resultData : Option (Benitoite.Release.DataName × ErasedTyList))
+  | listSliceWhole
+  | regexUnsat (pos neg : List String) (witness : List RegexState)
+  | regexLength (pattern : String)
+  | regexChars (pattern : String) (lo hi : Char)
+  | charactersBytes (lo hi : Char)
+  | regexPatternOfMatch
+  deriving ToJson, FromJson
+
+private def WireBuiltinLemma.toLemma : WireBuiltinLemma → BuiltinLemma
+  | .closed => .closed
+  | .lengthNonnegative => .lengthNonnegative
+  | .measureNonnegative => .measureNonnegative
+  | .booleanApart => .booleanApart
+  | .compareComplement => .compareComplement
+  | .charactersSubset => .charactersSubset
+  | .constructorApart => .constructorApart
+  | .sameObservation => .sameObservation
+  | .scalarOrder => .scalarOrder
+  | .characterCodeRange => .characterCodeRange
+  | .characterCompare => .characterCompare
+  | .floatCompareClass => .floatCompareClass
+  | .fieldAtom s cs => .fieldAtom s cs
+  | .measured => .measured
+  | .valueBindingRefl s cs => .valueBindingRefl s cs
+  | .valueSlotTransfer s cs i p => .valueSlotTransfer s cs i p
+  | .listValueLength => .listValueLength
+  | .dataEqRefl => .dataEqRefl
+  | .dataEqChain => .dataEqChain
+  | .dataEqClosed => .dataEqClosed
+  | .dataEqFieldCongr r cs => .dataEqFieldCongr r cs
+  | .dataEqConstructedField r cs => .dataEqConstructedField r cs
+  | .divMod => .divMod
+  | .listSliceLength => .listSliceLength
+  | .listAtSlice s cs d => .listAtSlice s cs d
+  | .listSliceWhole => .listSliceWhole
+  | .regexUnsat pos neg w => .regexUnsat pos neg w
+  | .regexLength pattern => .regexLength pattern
+  | .regexChars pattern lo hi => .regexChars pattern lo hi
+  | .charactersBytes lo hi => .charactersBytes lo hi
+  | .regexPatternOfMatch => .regexPatternOfMatch
+
+private def lemmaToWire : BuiltinLemma → Except String WireBuiltinLemma
+  | .closed => pure .closed
+  | .lengthNonnegative => pure .lengthNonnegative
+  | .measureNonnegative => pure .measureNonnegative
+  | .booleanApart => pure .booleanApart
+  | .compareComplement => pure .compareComplement
+  | .charactersSubset => pure .charactersSubset
+  | .constructorApart => pure .constructorApart
+  | .sameObservation => pure .sameObservation
+  | .scalarOrder => pure .scalarOrder
+  | .characterCodeRange => pure .characterCodeRange
+  | .characterCompare => pure .characterCompare
+  | .floatCompareClass => pure .floatCompareClass
+  | .fieldAtom s cs => pure (.fieldAtom s cs)
+  | .measured => pure .measured
+  | .valueBindingRefl s cs => pure (.valueBindingRefl s cs)
+  | .valueSlotTransfer s cs i p => pure (.valueSlotTransfer s cs i p)
+  | .listValueLength => pure .listValueLength
+  | .dataEqRefl => pure .dataEqRefl
+  | .dataEqChain => pure .dataEqChain
+  | .dataEqClosed => pure .dataEqClosed
+  | .dataEqFieldCongr r cs => pure (.dataEqFieldCongr r cs)
+  | .dataEqConstructedField r cs => pure (.dataEqConstructedField r cs)
+  | .divMod => pure .divMod
+  | .listSliceLength => pure .listSliceLength
+  | .listAtSlice s cs d => pure (.listAtSlice s cs d)
+  | .listSliceWhole => pure .listSliceWhole
+  | .regexUnsat pos neg w => pure (.regexUnsat pos neg w)
+  | .regexLength pattern => pure (.regexLength pattern)
+  | .regexChars pattern lo hi => pure (.regexChars pattern lo hi)
+  | .charactersBytes lo hi => pure (.charactersBytes lo hi)
+  | .regexPatternOfMatch => pure .regexPatternOfMatch
+  | .reflect _ => throw "leaf rows that read user function definitions cannot be exchanged"
+
+instance : ToJson BuiltinLemma := ⟨fun l => match lemmaToWire l with
+  | .ok wire => toJson wire
+  | .error reason => Json.mkObj [("error", toJson reason)]⟩
+instance : FromJson BuiltinLemma := ⟨fun json => WireBuiltinLemma.toLemma <$> fromJson? json⟩
+
+deriving instance ToJson, FromJson for Linear, LinearStep, PreparedLeaf, Refutation,
   EqualityMode, EqProof, StepAccounting.Phase, StepAccounting.Operation,
   StepAccounting.Cleanup, StepAccounting.Action, ExternalId, ComponentId, ExternalFunctionId,
   ExternalMode, ExternalPosition, ExternalPathStep, ExternalUse

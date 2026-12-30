@@ -178,7 +178,9 @@ end CertificateKernel
 
 /-- 空の表では、葉の検査は範囲に依らない。 -/
 theorem PreparedLeaf.checkRaw_scope_nil (A A' : ResultScope) (S : List SortSlot)
-    (Φ : List Pred) (l : PreparedLeaf) : l.checkRaw [] A S Φ = l.checkRaw [] A' S Φ := rfl
+    (Φ : List Pred) (l : PreparedLeaf) : l.checkRaw [] A S Φ = l.checkRaw [] A' S Φ := by
+  unfold PreparedLeaf.checkRaw
+  split <;> first | rfl | rw [ReflectLeaf.check_nil, ReflectLeaf.check_nil]
 
 /-- 空の表では、反証の検査は範囲に依らない。 -/
 theorem CertificateKernel.refute_scope_nil (A A' : ResultScope) (S : List SortSlot) (keys : KeyTable)

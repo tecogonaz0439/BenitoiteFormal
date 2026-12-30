@@ -128,7 +128,7 @@ theorem PreparedLeaf.raw_entails {Φ : List Pred} {l : PreparedLeaf}
       · have hc : CertificateKernel.check [] .empty S .truth l.predicate (.leaf l) = true := by
           simp only [CertificateKernel.check, Pred.conjuncts, Certificate.check, Bool.and_eq_true, predEq_spec]
           refine ⟨trivial, ?_⟩
-          cases hl : l.lemma <;> simp_all [PreparedLeaf.checkRaw]
+          cases hl : l.lemma <;> simp_all [PreparedLeaf.checkRaw, ReflectLeaf.check_nil]
         exact Entails.checked hc .truth
 
 theorem Certificate.refutation_entails {Φ : List Pred} {goal : Pred} {c : Certificate}

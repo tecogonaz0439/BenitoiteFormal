@@ -26,9 +26,9 @@ import Benitoite.Release.Refinement.Surface.ReflectResolved
 いない別の欄なので、引数の篩から評価の guard が真になること（`LogicDefs.EvalGuardOk`）を置き、実入口の表の行について
 示す（`Surface.Program.reflectDefsWith_evalGuardOk`）。
 
-後半は、行の measure から本体の検査の範囲の measure の項を作る関数（`LogicDef.measureTerm?`）と、既定の measure の選択が
-仮引数の型に合えば項があること、項の値が行の measure の値であること（`ScopeHoldsAt.of_fuelRank` の `hrec` と同じ形）で
-ある。どれも型付けの規則・論理の導出・主な定理にはつないでいない。
+後半は、行の measure から本体の検査の範囲の measure の項を作る関数（`LogicDef.measureTerm?`。定義は
+`LogicReflectRowCheck.lean`）について、既定の measure の選択が仮引数の型に合えば項があること、項の値が行の measure の値で
+あること（`ScopeHoldsAt.of_fuelRank` の `hrec` と同じ形）である。どれも型付けの規則・論理の導出・主な定理にはつないでいない。
 
 写しの guard の組み立て（`reflectAnd`・`reflectNot`・`reflectOrList`・`reflectBoolAtom`・`reflectCasesPred?`）が読む位置の
 呼出しの条件を保つことも示す。最後に、停止の義務を一つ持つ自己再帰の表（`ResultStepExample.table`）で、前提を手で示し、
@@ -708,28 +708,6 @@ theorem Surface.Program.resultsHold_of_tableOk {cons : ConName → Option ConDec
     (Surface.Program.reflectDefs_evalGuardOk q p) hdec hcov hbody
 
 /-! ## 本体の検査の範囲の measure の項 -/
-
-/-- 行の measure から、本体の検査の範囲（`ResultScope.recursion`）の measure の項を作る。`n` は仮引数の数、`params` は
-仮引数の型。`decreases` の項はそのまま、既定のリストの長さは仮引数の型の位置（`Ty.reflectSlot`）が `.fixed .list` の
-ときの長さの項、既定の値の大きさは位置が `.fixed .data` か `.fixed .list` のときの、その位置から選んだ署名の大きさの項
-（`DefaultMeasureChoice.fits` が受ける場合と同じ）。仮引数の変数の番号は、最後の仮引数が 0。 -/
-def LogicDef.measureTerm? (n : Nat) (params : List Ty) : MeasureKind → Option Term
-  | .metric e => some e
-  | .listLength i =>
-    match params[i]? with
-    | some a =>
-      match a.reflectSlot with
-      | .fixed .list => some (.measure .listLength (.var (n - 1 - i)))
-      | _ => none
-    | none => none
-  | .dataSize i =>
-    match params[i]? with
-    | some a =>
-      match a.reflectSlot with
-      | .fixed .data => some (.app (.builtin .dataSize) (dataSizeSig .data) [some (.var (n - 1 - i))])
-      | .fixed .list => some (.app (.builtin .dataSize) (dataSizeSig .list) [some (.var (n - 1 - i))])
-      | _ => none
-    | none => none
 
 /-- 既定の measure の選択が仮引数の型に合えば（`DefaultMeasureChoice.fits`）、選んだ measure の項がある。 -/
 theorem Surface.DefaultMeasureChoice.measureTerm?_isSome {d : Surface.FunDecl} {c : DefaultMeasureChoice}
