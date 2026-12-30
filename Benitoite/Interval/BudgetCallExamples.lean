@@ -71,4 +71,21 @@ private def boundaries : List Expr := [
   r.coverage == .stopped .depth && r.returned.integer == top &&
     (r.context.independentRev.map (·.result.isOk)) == [false]
 
+-- 固定引数と構成子の引数は独立に解析するが、通常の呼出しのように合流しない。
+private def nonOrdinary : List Expr := [
+  .partialCall (.funName "Example.pair" [] []) ["second"]
+    (.expr (some "first") 0 early (.hole (some "second") 1 (.base .integer) .nil)) (.base .integer) .empty,
+  .conCall "Example.Color.Rgb" [] (.cons early (.cons (.literal (.integer ⟨0, by decide⟩))
+    (.cons (.literal (.integer ⟨0, by decide⟩)) .nil)))]
+
+#guard
+  let reports := nonOrdinary.map fun source => run (after source)
+  let saved := reports.map fun r => r.context.independentRev.map fun child =>
+    (child.key.surfacePreorder, child.result.toOption.map (·.returned.integer))
+  saved = [[(3, some (normalize 9 9)), (2, some .bottom)],
+           [(8, some .bottom), (7, some .bottom), (2, some (normalize 9 9))]] ∧
+    (reports.all fun r => r.context.unsupported && r.context.returnUnknown &&
+      r.approx.returned.integer == normalize 7 7 && r.returned.integer == top &&
+      r.approx.warnings.isEmpty) = true
+
 end Benitoite.Interval.BudgetAnalysis.CallExamples

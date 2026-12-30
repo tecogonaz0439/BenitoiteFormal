@@ -297,5 +297,38 @@ private def observe (result : BaseApprox) :=
   lookup joined 0 = normalize 100 110 ∧ lookup joined 1 = normalize 1 10 ∧
     lookup (hullEnv shadowed shadowed shadowed) 0 = top ∧ lookup shadowed 1 = normalize 100 110
 
+-- 幅付きの変数を二つ並べた腕は内部入力に限る。実際のソースでは先頭で必ず
+-- 一致するため、二つ目は到達不能になる。束縛後の成功値は位置 1 にある。
+private def matchCases : List Expr :=
+  let binders : List Alternative := [⟨.var, [0]⟩]
+  let choices : List Alternative := [⟨.integer ⟨3, by decide⟩, []⟩, ⟨.integer ⟨4, by decide⟩, []⟩]
+  let width := Expr.local 2
+  let isValue := fun n => Expr.binary .eq (.base .integer8) (.local 0) (.literal (.integer8 n))
+  let add := fun i n => Block.last (.binary .add (.base .integer) (project i) (.literal (.integer n)))
+  let overflow := fun i => add i ⟨9223372036854775807, by decide⟩
+  let fallback := Arms.cons [⟨.wild, []⟩] none (.last (.literal (.integer ⟨0, by decide⟩))) .nil
+  [.matchE (.base .integer) width (.cons (binders ++ binders) none (overflow 1) .nil),
+   .matchE (.base .integer) width
+     (.cons binders (some (.or (isValue 3) (isValue 4))) (overflow 1) fallback),
+   .matchE (.base .integer) (.literal (.integer ⟨4, by decide⟩))
+     (.cons choices none (overflow 0) fallback),
+   .matchE (.base .integer) (.local 1) (.cons binders none (.last (project 1)) .nil),
+   .matchE (.base .integer) (.local 1)
+     (.cons choices none (add 0 ⟨9223372036854775806, by decide⟩)
+       (.cons [⟨.wild, []⟩] none (.last (.returnE (.base .integer) (.literal (.integer ⟨0, by decide⟩)))) .nil))]
+
+-- 最後の腕は下限だけが型域に残る。既定の腕の return は正常区間に混ぜない。
+#guard
+  let expected : List (Option (Int × Int) × List (Nat × Bool)) :=
+    [(none, [(8, true)]), (some (0, 0), [(15, true)]), (some (0, 0), [(8, true)]),
+     (some (1, 10), []), (some (max64, max64), [])]
+  let key : OperationKey := ⟨"Example.matchJoin", 0⟩
+  let env := { env with locals := [.integer top, .integerKind .integer8 (top .integer8)] }
+  let sources := matchCases.map checked
+  let reports := sources.map (BudgetAnalysis.analyzeExpr {} {} 64 env key)
+  sources.map (fun source => observe (analyzeBaseExpr 64 (resetRanges env) key source)) = expected ∧
+    reports.map (fun report => observe report.approx) = expected ∧
+    reports.all (fun report => report.coverage == .complete) = true
+
 end JoinRanges
 end Benitoite.Interval
