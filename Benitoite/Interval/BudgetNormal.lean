@@ -139,6 +139,11 @@ theorem success_any_covered (work : Analysis BaseApprox) {outcome : EvalOutcome}
   intro limits ctx approx ok value normal
   exact False.elim (abrupt value normal)
 
+theorem success_callUnknown (merged : CallReturns) :
+    Success (callUnknown merged) (· = { baseUnknown with returned := merged.returned }) := by
+  intro limits ctx approx ok
+  cases ok; rfl
+
 theorem success_unknown_after {leaf : Bool} (first : Analysis α) (outcome : EvalOutcome) :
     Success (first >>= fun _ => unsupportedWith leaf) (fun approx => NormalCovered approx outcome) := by
   refine success_before first (fun _ => ?_)
@@ -694,7 +699,12 @@ theorem expr_normal (fuel : Nat) {abstract concrete input outcome trace}
           refine successAt_bind (indexed_success_scan_agrees _ _ (BudgetScan.rangeCall_agrees _ _ _)) ?_
           intro found same
           rw [same, atCall]
-          exact (success_unknown_after _ _).at _
+          apply Success.at
+          refine success_before _ (fun merged => ?_)
+          intro limits ctx approx ok value _
+          rw [success_callUnknown merged limits ctx approx ok]
+          have inside := unknown_contains value
+          cases value <;> exact inside
         case neg operand child =>
           have noSupport : negModeled operand = false := by
             cases operand <;> try rfl

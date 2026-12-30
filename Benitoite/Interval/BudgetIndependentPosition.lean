@@ -354,7 +354,12 @@ theorem analysis_inputWalk_all (fuel : Nat) :
         cases recognized with
         | none =>
           simpa only [surfacePreorder, List.tail_cons, List.append_eq] using
-            inputWalk_bind_empty (sc env (.call callee labels positions sources)) (fun _ => inputWalk_unsupported)
+            inputWalk_bind_empty (next := callUnknown)
+              (show InputWalk (callChildren (expr fuel) fuel env callee sources) _ from by
+                have h := sc env (.call callee labels positions sources)
+                have same := callChildren_drops (expr fuel) (block fuel) fuel env callee labels positions sources
+                exact ⟨same.walk h.1, fun limits ctx => by rw [same.context]; exact h.2 limits ctx⟩)
+              (fun _ => inputWalk_map inputWalk_unsupported _)
         | some binding =>
           apply inputWalk_bind (se callee)
           intro _

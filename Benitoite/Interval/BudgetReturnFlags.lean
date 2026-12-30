@@ -17,6 +17,9 @@ def IndependentResult.ValidFlags (entry : IndependentResult) : Prop :=
 theorem unsupported_validFlags (leaf : Bool) (limits : Limits) (ctx : Context) :
     (unsupportedWith leaf limits ctx).2.ValidFlags := fun _ => rfl
 
+theorem callUnknown_validFlags (merged : CallReturns) (limits : Limits) (ctx : Context) :
+    (callUnknown merged limits ctx).2.ValidFlags := fun _ => rfl
+
 theorem scan_validFlags (work : BudgetScan.Scan α) (limits : Limits) (ctx : Context)
     (valid : ctx.ValidFlags) : (scan work limits ctx).2.ValidFlags := by
   have flags := (scan_preserves_saved work limits ctx).2.2.2

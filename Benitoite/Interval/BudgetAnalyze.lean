@@ -1,4 +1,4 @@
-import Benitoite.Interval.BudgetLeaves
+import Benitoite.Interval.BudgetCallChildren
 import Benitoite.Interval.BudgetRange
 import Benitoite.Interval.BudgetSelect
 import Benitoite.Interval.ApproxAdapter
@@ -178,9 +178,7 @@ def expr : Nat → AbstractEnv → Expr → Analysis BaseApprox
     | .call callee labels positions sources =>
       let recognized ← scan (BudgetScan.rangeCall env key source)
       match recognized with
-      | none => do
-        unknownChildren (expr fuel) (block fuel) fuel env source
-        unsupported
+      | none => callChildren (expr fuel) fuel env callee sources >>= callUnknown
       | some binding => do
         skipExpr fuel callee
         if fixedBinding binding then do

@@ -168,6 +168,13 @@ theorem savesInputs_scan (work : BudgetScan.Scan α) : SavesInputs (scan work) :
 theorem savesInputs_identify (source : Expr) : SavesInputs (identify source) :=
   keeps_saves (keepsInputs_identify source)
 
+theorem savesInputs_callChildren {runExpr runBlock fuel env callee labels positions sources}
+    (h : SavesInputs (unknownChildren runExpr runBlock fuel env (.call callee labels positions sources))) :
+    SavesInputs (callChildren runExpr fuel env callee sources) := by
+  intro limits ctx
+  rw [(callChildren_drops runExpr runBlock fuel env callee labels positions sources).context]
+  exact h limits ctx
+
 theorem savesInputs_unsupported {leaf : Bool} : SavesInputs (unsupportedWith leaf) :=
   keeps_saves keepsInputs_unsupported
 
@@ -293,7 +300,10 @@ theorem analysis_savesInputs_all (fuel : Nat) :
         apply savesInputs_bind (savesInputs_scan _)
         intro recognized
         cases recognized with
-        | none => exact savesInputs_bind (sc env _) (fun _ => savesInputs_unsupported)
+        | none =>
+          exact savesInputs_bind
+            (savesInputs_callChildren (sc env (.call callee labels positions sources)))
+            (fun _ => savesInputs_bind savesInputs_unsupported (fun _ => savesInputs_pure _))
         | some binding =>
           apply savesInputs_bind (se callee)
           intro _

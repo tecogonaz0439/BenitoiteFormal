@@ -41,6 +41,14 @@ def Traversal (sources : List Expr) (before : Context) (outcome : Except Halt α
 def Walk (work : Analysis α) (sources : List Expr) : Prop :=
   ∀ limits ctx, Traversal sources ctx (work limits ctx).1 (work limits ctx).2
 
+theorem DropsTo.walk {work : Analysis α} {original sources} (h : DropsTo work original)
+    (walk : Walk original sources) : Walk work sources := by
+  intro limits ctx
+  have same := walk limits ctx
+  rw [h] at same
+  obtain ⟨visited, rest, shape, ids, key, complete⟩ := same
+  exact ⟨visited, rest, shape, ids, key, fun value ok => complete () (by rw [ok]; rfl)⟩
+
 theorem traversal_empty {before after : Context} {outcome : Except Halt α}
     (ids : after.identitiesRev = before.identitiesRev) (next : after.next = before.next) :
     Traversal [] before outcome after :=
@@ -511,7 +519,9 @@ theorem analysis_walk_all (fuel : Nat) :
         cases recognized with
         | none =>
           simpa only [surfacePreorder, List.tail_cons, List.append_eq] using
-            walk_bind_empty (sc env (.call callee labels positions sources)) (fun _ => walk_unsupported)
+            walk_bind_empty ((callChildren_drops _ _ _ _ _ _ _ _).walk
+              (sc env (.call callee labels positions sources))) (next := callUnknown)
+              (fun _ => walk_map walk_unsupported _)
         | some binding =>
           apply walk_bind (se callee)
           intro _
