@@ -85,8 +85,9 @@ theorem within_identified {source : Expr} {children : CallReach.Scope} {next : O
   · exact Or.inr (Or.inl (same ▸ own))
   · exact Or.inr (Or.inr (advanced ▸ child))
 
-theorem within_unsupported (extra : IntervalWarning → Prop) : Within unsupported empty extra :=
-  silent_within (show Silent unsupported from by intro limits ctx; rfl) empty extra walk_unsupported
+theorem within_unsupported {leaf : Bool} (extra : IntervalWarning → Prop) :
+    Within (unsupportedWith leaf) empty extra :=
+  silent_within (show Silent (unsupportedWith leaf) from by intro limits ctx; rfl) empty extra walk_unsupported
 
 theorem within_widthLiteral (kind : IntKind) (value : Int) (extra : IntervalWarning → Prop) :
     Within (widthLiteral kind value) empty extra := by
@@ -130,7 +131,7 @@ theorem within_branch (env source tested truth run skip plan extra)
 
 theorem within_unknown (fuel : Nat) (env : AbstractEnv) (source : Expr) (plan : CallReach.Scope) (extra) :
     Within (unknownChildren (BudgetAnalysis.expr fuel) (BudgetAnalysis.block fuel) fuel env source
-      >>= fun _ => unsupported) plan extra := by
+      >>= fun _ => unsupportedWith (childlessValue source)) plan extra := by
   apply silent_within
     (silent_bind (unknownChildren_silent _ _ _ _ _) (fun _ => by intro limits ctx; rfl)) plan extra
   exact walk_bind_empty (unknownChildren_walk _ _ ((BudgetAnalysis.analysis_walk fuel).1)

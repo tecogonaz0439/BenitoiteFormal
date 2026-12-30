@@ -14,8 +14,8 @@ def Context.ValidFlags (ctx : Context) : Prop := ctx.returnUnknown = true → ct
 def IndependentResult.ValidFlags (entry : IndependentResult) : Prop :=
   entry.returnUnknown = true → entry.unsupported = true
 
-theorem unsupported_validFlags (limits : Limits) (ctx : Context) :
-    (unsupported limits ctx).2.ValidFlags := fun _ => rfl
+theorem unsupported_validFlags (leaf : Bool) (limits : Limits) (ctx : Context) :
+    (unsupportedWith leaf limits ctx).2.ValidFlags := fun _ => rfl
 
 theorem scan_validFlags (work : BudgetScan.Scan α) (limits : Limits) (ctx : Context)
     (valid : ctx.ValidFlags) : (scan work limits ctx).2.ValidFlags := by

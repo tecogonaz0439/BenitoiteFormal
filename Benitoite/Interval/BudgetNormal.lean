@@ -61,7 +61,7 @@ theorem success_scan_agrees (work : BudgetScan.Scan α) (expected : α)
   intro limits ctx value ok
   exact (spec_scan_agrees work expected agrees limits ctx (fun _ => True) (fun _ => True)).2 value ok
 
-theorem success_unsupported : Success unsupported (· = baseUnknown) := by
+theorem success_unsupported {leaf : Bool} : Success (unsupportedWith leaf) (· = baseUnknown) := by
   intro limits ctx value ok
   cases ok
   rfl
@@ -72,7 +72,7 @@ theorem success_widthLiteral_unknown (kind : IntKind) (number : Int)
     Success (widthLiteral kind number) (fun approx => NormalCovered approx outcome) := by
   simp only [widthLiteral, outside, ↓reduceIte]
   intro limits ctx approx ok
-  have same := success_unsupported limits ctx approx ok
+  have same := success_unsupported (leaf := true) limits ctx approx ok
   subst approx
   exact fun value _ => unknown_contains value
 
@@ -139,11 +139,11 @@ theorem success_any_covered (work : Analysis BaseApprox) {outcome : EvalOutcome}
   intro limits ctx approx ok value normal
   exact False.elim (abrupt value normal)
 
-theorem success_unknown_after (first : Analysis α) (outcome : EvalOutcome) :
-    Success (first >>= fun _ => unsupported) (fun approx => NormalCovered approx outcome) := by
+theorem success_unknown_after {leaf : Bool} (first : Analysis α) (outcome : EvalOutcome) :
+    Success (first >>= fun _ => unsupportedWith leaf) (fun approx => NormalCovered approx outcome) := by
   refine success_before first (fun _ => ?_)
   intro limits ctx approx ok value normal
-  have eq := success_unsupported limits ctx approx ok
+  have eq := success_unsupported (leaf := leaf) limits ctx approx ok
   subst approx
   exact unknown_contains value
 
@@ -215,7 +215,7 @@ instance normalWalk_negOwn (key child) : NormalWalk (negOwn key child) 0 :=
   normalWalk_of_walk (walk_negOwn key child)
 instance normalWalk_negOwnTyped (key type child) : NormalWalk (negOwnTyped key type child) 0 :=
   normalWalk_of_walk (walk_negOwnTyped key type child)
-instance normalWalk_unsupported : NormalWalk unsupported 0 := normalWalk_of_walk walk_unsupported
+instance normalWalk_unsupported {leaf : Bool} : NormalWalk (unsupportedWith leaf) 0 := normalWalk_of_walk walk_unsupported
 instance normalWalk_branchExpr (fuel env source tested truth child) :
     NormalWalk (branch env source tested truth
       (fun inner => expr fuel inner child) (fun _ => skipExpr fuel child)) (surfaceSize child) :=
@@ -437,8 +437,8 @@ theorem indexed_success_scan_agrees {key : OperationKey}
     (work : BudgetScan.Scan α) (expected : α) (agrees : BudgetScan.Agrees work expected) :
     SuccessAt key (scan work) (· = expected) := (success_scan_agrees work expected agrees).at key
 
-theorem indexed_success_unsupported {key : OperationKey} :
-    SuccessAt key unsupported (· = baseUnknown) := success_unsupported.at key
+theorem indexed_success_unsupported {key : OperationKey} {leaf : Bool} :
+    SuccessAt key (unsupportedWith leaf) (· = baseUnknown) := success_unsupported.at key
 
 theorem indexed_success_own {start : OperationKey} (key op type left right) :
     SuccessAt start (own key op type left right)

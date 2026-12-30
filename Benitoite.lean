@@ -151,6 +151,7 @@ import Benitoite.Interval.BudgetIndependentSound
 import Benitoite.Interval.BudgetIndependentPosition
 import Benitoite.Interval.BudgetChildrenExamples
 import Benitoite.Interval.BudgetIndependentExamples
+import Benitoite.Interval.BudgetLeafExamples
 import Benitoite.Interval.SyntacticReachExamples
 import Benitoite.Interval.BudgetAnalysisExamples
 import Benitoite.Interval.EvalClosed

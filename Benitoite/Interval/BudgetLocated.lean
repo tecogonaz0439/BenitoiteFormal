@@ -251,8 +251,9 @@ theorem located_bind_empty {work : Analysis α} {next : α → Analysis β} {sou
     (hn : ∀ value, Located (next value) [] extra) : Located (work >>= next) sources extra := by
   simpa only [List.append_nil] using located_bind walk h hn
 
-theorem located_unsupported (extra : IntervalWarning → Prop) : Located unsupported [] extra := by
-  exact (show Silent unsupported from by intro limits ctx; rfl).located [] walk_unsupported extra
+theorem located_unsupported {leaf : Bool} (extra : IntervalWarning → Prop) :
+    Located (unsupportedWith leaf) [] extra := by
+  exact (show Silent (unsupportedWith leaf) from by intro limits ctx; rfl).located [] walk_unsupported extra
 
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/
 theorem located_widthLiteral (kind : IntKind) (value : Int) (extra : IntervalWarning → Prop) :

@@ -258,7 +258,7 @@ theorem savesInputs_scan (work : BudgetScan.Scan α) : SavesInputs (scan work) :
 theorem savesInputs_identify (source : Expr) : SavesInputs (identify source) :=
   (keepsInputs_identify source).saves
 
-theorem savesInputs_unsupported : SavesInputs unsupported :=
+theorem savesInputs_unsupported {leaf : Bool} : SavesInputs (unsupportedWith leaf) :=
   keepsInputs_unsupported.saves
 
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/

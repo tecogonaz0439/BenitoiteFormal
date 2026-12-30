@@ -1,4 +1,4 @@
-import Benitoite.Interval.BudgetChildren
+import Benitoite.Interval.BudgetLeaves
 import Benitoite.Interval.BudgetRange
 import Benitoite.Interval.BudgetSelect
 import Benitoite.Interval.ApproxAdapter
@@ -28,15 +28,10 @@ def fixedOwn (binding : StandardBinding) (key : OperationKey) (selected : BaseAp
   saveWarnings result.warnings
   pure { result with warnings := [] }
 
-/-- 未対応は停止ではなく、子の値の事実を利用しない正常な Top である。 -/
-def unsupported : Analysis BaseApprox := do
-  modify fun ctx => { ctx with unsupported := true, returnUnknown := true }
-  pure baseUnknown
-
 /-- 値域外の表層数値は未知と記録し、値域内の葉だけ一点区間を返す。 -/
 def widthLiteral (kind : IntKind) (value : Int) : Analysis BaseApprox :=
   if kind.min ≤ value ∧ value ≤ kind.max then pure (baseWidthLiteral kind value)
-  else unsupported
+  else unsupportedLeaf
 
 /-- 警告を別の共有列に保存し、正常値の合成で警告列を複製しない。 -/
 def own (key : OperationKey) (op : BinOp) (type : Ty) (left right : BaseApprox) :
@@ -237,7 +232,7 @@ def expr : Nat → AbstractEnv → Expr → Analysis BaseApprox
       pure (baseMerge tested positive negative)
     | _ => do
       unknownChildren (expr fuel) (block fuel) fuel env source
-      unsupported
+      unsupportedWith (childlessValue source)
 
 /-- 左辺の正常値で継続する右辺だけを解析する。 -/
 def shortCircuit : Nat → AbstractEnv → Expr → Expr → Bool → Analysis BaseApprox

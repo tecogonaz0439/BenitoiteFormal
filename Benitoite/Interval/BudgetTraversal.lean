@@ -207,7 +207,7 @@ theorem walk_saveWarnings (warnings : List IntervalWarning) : Walk (saveWarnings
   obtain ⟨_, _, _, _, ids, key, _, _⟩ := saveWarnings_progress warnings limits ctx
   exact traversal_empty ids key
 
-theorem walk_unsupported : Walk unsupported [] := by
+theorem walk_unsupported {leaf : Bool} : Walk (unsupportedWith leaf) [] := by
   intro limits ctx
   exact traversal_empty rfl rfl
 

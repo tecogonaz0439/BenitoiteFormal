@@ -63,7 +63,7 @@ theorem inputWalk_scan (work : BudgetScan.Scan α) : InputWalk (scan work) [] :=
   (keepsInputs_scan work).inputWalk (walk_scan work)
 theorem inputWalk_identify (source : Expr) : InputWalk (identify source) [source] :=
   (keepsInputs_identify source).inputWalk (walk_identify source)
-theorem inputWalk_unsupported : InputWalk unsupported [] :=
+theorem inputWalk_unsupported {leaf : Bool} : InputWalk (unsupportedWith leaf) [] :=
   keepsInputs_unsupported.inputWalk walk_unsupported
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/
 theorem inputWalk_widthLiteral (kind : IntKind) (value : Int) :

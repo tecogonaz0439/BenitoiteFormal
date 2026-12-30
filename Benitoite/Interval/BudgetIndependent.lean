@@ -188,8 +188,8 @@ theorem keepsInputs_saveWarnings (warnings : List IntervalWarning) : KeepsInputs
     intro ignored
     exact ih
 
-theorem keepsInputs_unsupported : KeepsInputs unsupported := by
-  unfold unsupported
+theorem keepsInputs_unsupported {leaf : Bool} : KeepsInputs (unsupportedWith leaf) := by
+  unfold unsupportedWith
   apply keepsInputs_bind (keepsInputs_modify _ (by intros; rfl))
   intro ignored
   exact keepsInputs_pure _

@@ -69,7 +69,7 @@ theorem causal_identified {source : Expr} {next : OperationKey → Analysis α}
   apply body final
   simp only [same, position, start, childKey, List.map_nil, List.sum_nil, Nat.add_zero]
 
-theorem silent_unsupported : Silent unsupported := by intro limits ctx; rfl
+theorem silent_unsupported {leaf : Bool} : Silent (unsupportedWith leaf) := by intro limits ctx; rfl
 
 /-- 幅付きの葉は、範囲外を未知と記録するときも警告を作らない。 -/
 theorem silent_widthLiteral (kind : IntKind) (value : Int) : Silent (widthLiteral kind value) := by
