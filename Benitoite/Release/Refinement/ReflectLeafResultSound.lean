@@ -141,6 +141,20 @@ theorem predSigsClosed_of_mem_refinementPredicates : (p : Ty) → Surface.CheckV
   | .dependentFn _, _, _, hr | .external .., _, _, hr | .scoped .., _, _, hr | .pathBases, _, _, hr
   | .scopePattern _, _, _, hr => by simp [Ty.refinementPredicates] at hr
 
+/-- 連言の述語が読む変数の検査に通れば、連言の各述語も通る。 -/
+theorem readVarsIn?_of_mem_ofConjuncts {Q : Nat → Bool} : (ps : List Pred) →
+    (Pred.ofConjuncts ps).readVarsIn? Q = true → ∀ p ∈ ps, p.readVarsIn? Q = true
+  | [], _, p, hp => by simp at hp
+  | [q], h, p, hp => by
+    simp only [List.mem_singleton] at hp
+    subst hp
+    exact h
+  | q :: r :: ps, h, p, hp => by
+    simp only [Pred.ofConjuncts, Pred.readVarsIn?, Bool.and_eq_true] at h
+    rcases List.mem_cons.mp hp with rfl | hp
+    · exact h.1
+    · exact readVarsIn?_of_mem_ofConjuncts (r :: ps) h.2 p hp
+
 /-! ## 葉の健全性 -/
 
 /-- 結果の篩の葉の健全性: 表が葉の条件を満たし、外の閉じた型引数 `ts_out` の割当を置いた標準のモデルで、環境が sort の
@@ -152,7 +166,10 @@ theorem resultCheck_sound {cons : ConName → Option ConDecl} {L : LogicDefs} (h
     (hA : A₀.Linked ν A) {S₀ S : List SortSlot} (hν : ν.SortPreserving S₀ S) {η : ObservationEnvModel}
     (hη : η.WellSorted ι S) (hcl : ClaimsHoldAtSubst cons ι ts_out η A) {ts : List ErasedTy}
     {extra : List (Option Term) → Option (List Pred)}
-    (hres : ∀ xs es, extra xs = some es → (∀ e ∈ es, e.interpret ι (ν.imageModel ι η) = true) →
+    (hres : ∀ xs es, extra xs = some es → (∀ e ∈ es, e.readVarsObserved? S₀ = true) →
+      MathArgs cons ι (d.params.map (·.subst (ReflectLeaf.witnesses ts_out ts) []))
+        (xs.map (fun x => x.bind (Term.interpret ι (ν.imageModel ι η)))) →
+      (∀ e ∈ es, e.interpret ι (ν.imageModel ι η) = true) →
       L.ResultHoldsAt cons L.standardModel f ((ReflectLeaf.witnesses ts_out ts).map (Ty.closeSigs ι))
         (xs.map (fun x => x.bind (Term.interpret ι (ν.imageModel ι η)))))
     {l : PreparedLeaf} (h : resultCheck A₀ S₀ f d ts extra l = true) :
@@ -169,7 +186,7 @@ theorem resultCheck_sound {cons : ConName → Option ConDecl} {L : LogicDefs} (h
   obtain ⟨⟨-, hbE⟩, hbR⟩ := hbelow
   have hpar : ∀ τs os, ι.apply (.param 0) τs os = none := by subst hι; exact fun _ _ => rfl
   generalize l.arguments = args at h
-  generalize l.predicate = P at h ⊢
+  generalize l.predicate = P at h hrd ⊢
   split at h
   · rename_i app pre c
     cases hx : appSlots? f (d.sig.substTypeAt 0 ts) app with
@@ -186,6 +203,10 @@ theorem resultCheck_sound {cons : ConName → Option ConDecl} {L : LogicDefs} (h
         by_cases hp : pre.interpret ι (ν.imageModel ι η) = true
         · right
           rw [(predEq_spec _ _).mp hpre, Pred.interpret_ofConjuncts_eq_true_iff] at hp
+          simp only [Pred.readVarsObserved?, Pred.readVarsIn?, Bool.and_eq_true] at hrd
+          rw [(predEq_spec _ _).mp hpre] at hrd
+          have hesR : ∀ e ∈ es, e.readVarsObserved? S₀ = true :=
+            fun e hm => readVarsIn?_of_mem_ofConjuncts _ hrd.1 e (List.mem_append_right _ hm)
           -- 引数の篩
           have hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι
               (ObservationEnvModel.ofArgs (xs.map (fun x => x.bind (Term.interpret ι (ν.imageModel ι η))))) = true := by
@@ -200,7 +221,7 @@ theorem resultCheck_sound {cons : ConName → Option ConDecl} {L : LogicDefs} (h
             fun e hm => hp e (List.mem_append_right _ hm)
           -- 引数の意味の列と結果の型の意味
           have hargs := slotsOk_mathArgs hread hpar hout hA hν hη hcl hdc hps hpr hslots hrefs
-          have hR := hres xs es he hes
+          have hR := hres xs es he hesR hargs hes
           generalize hos : xs.map (fun x => x.bind (Term.interpret ι (ν.imageModel ι η))) = os at hR hargs hrefs
           obtain ⟨hwl, hww, hwo⟩ := ReflectLeaf.witnesses_facts hout ts ι
           have hmath := LogicDefs.ResultHoldsAt.closeSigs_math_of hcons hread hd hdc (by subst hι; rfl)
@@ -267,7 +288,7 @@ theorem appResult_sound {cons : ConName → Option ConDecl} {L : LogicDefs} (hta
     {ts : List ErasedTy} {l : PreparedLeaf} (hf : A₀.allowed.contains f = true)
     (h : resultCheck A₀ S₀ f d ts (fun _ => some []) l = true) :
     (predBind ν l.predicate).interpret ι η = true :=
-  resultCheck_sound htab hd hout hι hA hν hη hcl (fun _ _ _ _ => by
+  resultCheck_sound htab hd hout hι hA hν hη hcl (fun _ _ _ _ _ _ => by
     subst hι
     exact resultHoldsAt_withTypeArgs (hscope.1 f (hA.1 f (List.contains_iff_mem.mp hf)) _ _)) h
 
