@@ -11,13 +11,15 @@ namespace Benitoite.Interval.Exchange
 open Lean Benitoite.Release
 
 private def sourceObservations (rows : List Json) : String :=
-  (Json.mkObj [("kind", toJson "interval-source-observations"), ("version", toJson (2 : Nat)),
+  (Json.mkObj [("kind", toJson "interval-source-observations"), ("version", toJson (3 : Nat)),
     ("inputs", toJson [Json.mkObj [("name", toJson "trial"), ("bodies", toJson rows)]])]).compress
 
 private def rootObservation : List (String × Json) :=
-  [("kind", toJson "definition"), ("definition", toJson "M.f"), ("coverage", toJson "Prepared")]
+  [("kind", toJson "definition"), ("definition", toJson "M.f"), ("coverage", toJson "Prepared"),
+    ("unsupported", toJson false), ("returnUnknown", toJson false), ("independent", Json.arr #[])]
 private def separateObservation : List (String × Json) :=
-  [("kind", toJson "separate"), ("definition", toJson "M.f%body:1:0"), ("coverage", toJson "Prepared")]
+  [("kind", toJson "separate"), ("definition", toJson "M.f%body:1:0"), ("coverage", toJson "Prepared"),
+    ("unsupported", toJson true), ("returnUnknown", toJson false), ("independent", Json.arr #[])]
 private def wholeObservation : Json :=
   Json.mkObj [("kind", toJson "whole"), ("definition", toJson "")]
 
@@ -28,7 +30,7 @@ private def sourceRejected (result : Except String Unit) (message : String) : Bo
 
 #guard (validateSourceObservations (sourceObservations
   [Json.mkObj rootObservation, Json.mkObj separateObservation, wholeObservation])).isOk
-#guard ["kind", "coverage"].all fun field =>
+#guard ["kind", "coverage", "unsupported", "returnUnknown", "independent"].all fun field =>
   sourceRejected (validateSourceObservations (sourceObservations
     [Json.mkObj rootObservation, Json.mkObj (separateObservation.filter (·.1 != field)),
       wholeObservation])) s!"missing source field: {field}"
@@ -39,6 +41,18 @@ private def sourceRejected (result : Except String Unit) (message : String) : Bo
   [Json.mkObj [("kind", toJson "definition"), ("definition", toJson "M.f%body:1:0"),
     ("coverage", toJson "Prepared")], wholeObservation]))
   "observation kind does not match body key"
+
+-- 停止の有無にかかわらず、本体と独立入力の両方で印の含意を検査する。
+#guard [false, true].all fun child =>
+  let check := fun flags =>
+    let body := Json.mkObj rootObservation
+    let row := if child then body.setObjVal! "independent" (Json.arr #[Json.mkObj flags])
+      else flags.foldl (fun j pair => j.setObjVal! pair.1 pair.2) body
+    validateSourceObservations (sourceObservations [row, wholeObservation])
+  let flags := fun u r => [("unsupported", u), ("returnUnknown", r)]
+  (check (flags (toJson true) (toJson true))).isOk &&
+    sourceRejected (check (flags (toJson false) (toJson true))) "returnUnknown requires unsupported" &&
+    !(check (flags Json.null (toJson false))).isOk && !(check (flags (toJson true) Json.null)).isOk
 
 private def sourceExclusions (rows : List Json) (counts : List (String × Json)) : String :=
   (Json.mkObj [("kind", toJson "interval-source-manifest"), ("version", toJson (1 : Nat)),
@@ -71,7 +85,7 @@ private def exclusionCounts : List (String × Json) :=
   "missing source field: excluded"
 
 private def sample : String := r#"{
-  "kind":"interval-corpus", "version":3, "surfaceVersion":20,
+  "kind":"interval-corpus", "version":4, "surfaceVersion":20,
   "traversalVersion":1, "profile":"base",
   "inputs":[{
     "name":"division", "fuel":"100",
@@ -106,7 +120,7 @@ private def sample : String := r#"{
         "warnings":[{"key":["Main.divide","2"],
           "operation":{"binary":"intDiv","type":{"base":{"name":"Integer"}}},
           "cause":"zeroDivisor"}],
-        "coverage":"complete",
+        "coverage":"complete", "returnUnknown":false,
         "after":{"body":{"operations":"0","temporary":"0","saved":"0","peak":"0"},
                  "whole":{"operations":"0","saved":"0","peak":"0"}}
       }
@@ -161,7 +175,7 @@ private def corpusRejected (raw reason : String) : Bool :=
 #guard corpusRejected (rangedSample.replace "\"rangeParams\":[\"path\"], " "")
   "range variable outside declaration"
 #guard corpusRejected (rangedSample.replace "\"rvar\":0" "\"rvar\":1") "range variable outside declaration"
-#guard corpusRejected ((sample.replace "\"version\":3" "\"version\":2").replace "\"rangeParams\":[], " "")
+#guard corpusRejected ((sample.replace "\"version\":4" "\"version\":3").replace "\"rangeParams\":[], " "")
   "unsupported interval corpus version"
 #guard rejected (definitionPath ++ ["rangeParams"]) (toJson ["future"])
 
@@ -202,7 +216,7 @@ private def corpusRejected (raw reason : String) : Bool :=
 
 -- 欄の順序と空白は任意。重複欄は文字列エスケープを解いた名前で比較する。
 #guard (UniqueJson.parse " { \"b\": [true, null, \"quoted \\\"key\\\"\"], \"a\": -123 } ").isOk
-#guard !(readCorpus (sample.replace "\"version\":3" "\"version\":3,\"version\":3")).isOk
+#guard !(readCorpus (sample.replace "\"version\":4" "\"version\":4,\"version\":4")).isOk
 #guard !(readCorpus (sample.replace "\"op\":\"intDiv\""
   "\"op\":\"intDiv\",\"\\u006fp\":\"mod\"")).isOk
 #guard !(readCorpus (sample ++ " true")).isOk
@@ -217,7 +231,7 @@ private def corpusRejected (raw reason : String) : Bool :=
   | .error message => message == "unsupported interval profile"
   | .ok _ => false
 #guard ([
-  (["kind"], toJson "corpus"), (["version"], toJson (4 : Nat)),
+  (["kind"], toJson "corpus"), (["version"], toJson (5 : Nat)),
   (["surfaceVersion"], toJson (13 : Nat)), (["surfaceVersion"], toJson (14 : Nat)),
   (["surfaceVersion"], toJson (15 : Nat)), (["surfaceVersion"], toJson (16 : Nat)),
   (["surfaceVersion"], toJson (17 : Nat)), (["surfaceVersion"], toJson (18 : Nat)), (["surfaceVersion"], toJson (19 : Nat)),
@@ -398,7 +412,7 @@ private def emptyModule (name : String) : Json :=
     ("scope", toJson "future"), ("resource", toJson "items")])])
 ] : List (List String × Json)).all fun (path,value) => rejected path value
 #guard !(readCorpus (sample.replace "\"mayFail\":true," "")).isOk
-#guard !(readCorpus (sample.replace "\"version\":3" "\"version\":3,\"extra\":null")).isOk
+#guard !(readCorpus (sample.replace "\"version\":4" "\"version\":4,\"extra\":null")).isOk
 #guard !(readCorpus (sample.replace "\"name\":\"division\"" "\"name\":\"division\",\"extra\":null")).isOk
 #guard !(UniqueJson.parse "[1,]").isOk && !(UniqueJson.parse "{\"a\":1,}").isOk
 
@@ -413,7 +427,7 @@ private def approximationV2 := r#"{
     "Integer8":{"closed":["7","7"]},"Integer16":"bottom","Integer32":"bottom",
     "UnsignedInteger16":"bottom","UnsignedInteger32":"bottom","UnsignedInteger64":"bottom"
   },
-  "warnings":[],"coverage":"complete",
+  "warnings":[],"coverage":"complete","returnUnknown":false,
   "after":{"body":{"operations":"0","temporary":"0","saved":"0","peak":"0"},
            "whole":{"operations":"0","saved":"0","peak":"0"}}
 }"#
@@ -456,6 +470,8 @@ private def withoutField (key : String) (j : Json) : Except String Json := do
         match readExpected modified with
         | .error message => message == s!"missing {component} field: {key}"
         | .ok _ => false
+
+#guard !(UniqueJson.parse approximationV2 >>= withoutField "returnUnknown" >>= fun j => readExpected j).isOk
 
 #guard match UniqueJson.parse (approximationV2.replace "\"7\",\"7\"" "\"128\",\"128\"") >>=
     (fun j => readExpected j) with
