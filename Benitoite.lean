@@ -283,6 +283,9 @@ import Benitoite.Release.Refinement.MathReadingGuardCalls
 import Benitoite.Release.Refinement.MathReadingDataSizeSig
 import Benitoite.Release.Refinement.MathReadingResultStep
 import Benitoite.Release.Refinement.ReflectLeafScope
+import Benitoite.Release.Refinement.ReflectLeafScopeRows
+import Benitoite.Release.Refinement.ReflectLeafSorts
+import Benitoite.Release.Refinement.ReflectLeafCongrSound
 import Benitoite.Release.Refinement.MathReadingCallsCovered
 import Benitoite.Release.Refinement.MathReadingBodyMeaning
 import Benitoite.Release.Refinement.MathReadingCoverageShape
@@ -516,6 +519,7 @@ import Benitoite.Release.Refinement.EqCertificateExamples
 import Benitoite.Release.Refinement.BuiltinLogicExamples
 import Benitoite.Release.Refinement.CertificateKernelExamples
 import Benitoite.Release.Refinement.ReflectLeafRowsExamples
+import Benitoite.Release.Refinement.ReflectLeafScopeExamples
 
 import Benitoite.Release.Refinement.CarrierFactsExamples
 
