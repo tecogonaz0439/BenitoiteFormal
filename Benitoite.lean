@@ -957,6 +957,7 @@ import Benitoite.Release.Refinement.Surface.Basic
 import Benitoite.Release.Refinement.Surface.Desugar
 import Benitoite.Release.Refinement.Surface.MixedCallPlanProperties
 import Benitoite.Release.Refinement.Surface.Transport
+import Benitoite.Release.Refinement.Surface.RulesAuxJudgments
 import Benitoite.Release.Refinement.Surface.Rules
 import Benitoite.Release.Refinement.Surface.LetChain
 import Benitoite.Release.Refinement.Surface.Property1Base
