@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.BuiltinLogicCandidates
 import Benitoite.Release.Refinement.ReflectLeafCheck
+import Benitoite.Release.Refinement.DataSizeLeaf
 
 /-! # 有限な論理補題の検査と置換像での健全性 -/
 namespace Benitoite.Release.Refinement
@@ -148,6 +149,7 @@ def PreparedLeaf.checkRaw (L : LogicDefs) (A : ResultScope) (S : List SortSlot) 
       | .dataEq a b => dataEqChainCheck Φ a l.references b
       | _ => false
   | .reflect k => ReflectLeaf.check L A S Φ k l
+  | .dataSize k => DataSizeLeaf.check k l
   | _ => l.references.isEmpty &&
       (BuiltinSchema.candidates l.lemma l.arguments).any (predEq l.predicate)
 
@@ -189,6 +191,7 @@ theorem PreparedLeaf.raw_sound_at {L : LogicDefs} {A : ResultScope} {S : List So
       exact dataEqChainCheck_sound_at hpred ν η facts
     · cases hpred
   · exact hK Φ _ l h facts
+  · exact DataSizeLeaf.check_sound h ν
   · simp only [Bool.and_eq_true] at h
     exact candidates h.2
 

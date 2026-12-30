@@ -4,6 +4,7 @@ import Benitoite.Release.Refinement.ConjunctionMeaning
 import Benitoite.Release.Refinement.ObservationInterpretation
 import Benitoite.Release.Refinement.ScopePublicValues
 import Benitoite.Release.Refinement.TypeBounds
+import Benitoite.Release.Refinement.ObservationDataSize
 
 /-!
 # 結果の篩の範囲が成り立つことの形
@@ -25,125 +26,6 @@ def ObservationEnvModel.ofArgs (os : List (Option Observation)) : ObservationEnv
 /-- 型変数の割当を、型引数の sort の列に替えた記号の意味（多相の関数の一つの具体化）。 -/
 def SymbolModel.withTypeArgs (ι : SymbolModel) (τs : List (Option «Sort»)) : SymbolModel :=
   { ι with tvarSort := fun i => (τs[i]?).join }
-
-/-- 欄の値の大きさは、欄の列の大きさの和を超えない。 -/
-theorem Observation.dataSize_le_slots : (xs : List (Option Observation)) → ∀ (j : Nat) (o : Observation),
-    xs[j]? = some (some o) →
-    o.dataSize ≤ Observation.dataSizeSlots xs
-  | [], j, o, h => by simp at h
-  | x :: xs, 0, o, h => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h
-    simp only [Observation.dataSizeSlots]
-    omega
-  | x :: xs, j + 1, o, h => by
-    simp only [List.getElem?_cons_succ] at h
-    have := Observation.dataSize_le_slots xs j o h
-    cases x <;> simp only [Observation.dataSizeSlots] <;> omega
-
-private theorem dataSize_ite_pos {α : Type} {p : Prop} [Decidable p] {a b : α} (h : p) :
-    (if p then a else b) = a := by simp [h]
-private theorem dataSize_ite_neg {α : Type} {p : Prop} [Decidable p] {a b : α} (h : ¬ p) :
-    (if p then a else b) = b := by simp [h]
-
-/-- 名前の空でない構成子の値の大きさは、1 と欄の列の大きさの和である。 -/
-theorem Observation.dataSize_dataValue {c : ConName} (hc : c ≠ "") (xs : List (Option Observation)) :
-    (Observation.dataValue c xs).dataSize = 1 + Observation.dataSizeSlots xs := by
-  have hb : ¬ (c == "") = true := by simpa using hc
-  simp only [Observation.dataSize]
-  rw [dataSize_ite_neg hb]
-
-/-- 名前の空でない構成子の値の欄の大きさは、構成子の値の大きさより小さい。 -/
-theorem Observation.dataSize_field_lt {c : ConName} {xs : List (Option Observation)} {j : Nat} {o : Observation}
-    (hc : c ≠ "") (h : xs[j]? = some (some o)) : o.dataSize < (Observation.dataValue c xs).dataSize := by
-  have := Observation.dataSize_le_slots xs j o h
-  rw [Observation.dataSize_dataValue hc]
-  omega
-
-/-- リストの値の要素の大きさは、リストの値の大きさより小さい。 -/
-theorem Observation.dataSize_elem_lt {xs : List (Option Observation)} {j : Nat} {o : Observation}
-    (h : xs[j]? = some (some o)) : o.dataSize < (Observation.listValue xs).dataSize := by
-  have := Observation.dataSize_le_slots xs j o h
-  have hj : j < xs.length := (List.getElem?_eq_some_iff.mp h).1
-  simp only [Observation.dataSize]
-  omega
-
-/-- 名前の空でない構成子の値のリストの欄の要素の大きさは、構成子の値の大きさより小さい。 -/
-theorem Observation.dataSize_field_elem_lt {c : ConName} {xs ys : List (Option Observation)} {j k : Nat}
-    {o : Observation} (hc : c ≠ "") (hf : xs[j]? = some (some (.listValue ys))) (he : ys[k]? = some (some o)) :
-    o.dataSize < (Observation.dataValue c xs).dataSize :=
-  Nat.lt_trans (Observation.dataSize_elem_lt he) (Observation.dataSize_field_lt hc hf)
-
-/-- どの sort の既定値の大きさも 0 である（data の既定値 `dataValue "" []` とリストの既定値 `listValue []` を含む）。 -/
-theorem Observation.dataSize_default (s : «Sort») : (Observation.default s).dataSize = 0 := by
-  cases s with
-  | target t => cases t <;> rfl
-  | _ => rfl
-
-/-- 欄の射影（設計の葉 `dataSizeField`）: 名前の空でない構成子の値を欄へ射影した値の大きさは、元の値より小さい。欄が
-欠けるか、構成子が違うか、欄の sort が合わずに既定値に落ちる場合も、既定値の大きさが 0 なので成り立つ。 -/
-theorem Observation.dataSize_projectField_lt {c : ConName} {xs : List (Option Observation)} (hc : c ≠ "")
-    (r : FieldRef) : ((Observation.dataValue c xs).projectField r).dataSize < (Observation.dataValue c xs).dataSize := by
-  have hpos : 0 < (Observation.dataValue c xs).dataSize := by
-    rw [Observation.dataSize_dataValue hc]; omega
-  have hd : (Observation.default r.result).dataSize < (Observation.dataValue c xs).dataSize := by
-    rw [Observation.dataSize_default]; exact hpos
-  simp only [Observation.projectField]
-  by_cases h1 : c = r.constructor
-  · rw [dataSize_ite_pos h1]
-    cases hx : xs[r.position]? with
-    | none => exact hd
-    | some ox =>
-      cases ox with
-      | none => exact hd
-      | some x =>
-        by_cases h2 : x.sort = r.result
-        · show (if x.sort = r.result then x else Observation.default r.result).dataSize < _
-          rw [dataSize_ite_pos h2]; exact Observation.dataSize_field_lt hc hx
-        · show (if x.sort = r.result then x else Observation.default r.result).dataSize < _
-          rw [dataSize_ite_neg h2]; exact hd
-  · rw [dataSize_ite_neg h1]; exact hd
-
-/-- 欄の列の大きさの和は、先頭を除いた列の和より小さくならない。 -/
-theorem Observation.dataSizeSlots_tail_le (xs : List (Option Observation)) :
-    Observation.dataSizeSlots xs.tail ≤ Observation.dataSizeSlots xs := by
-  cases xs with
-  | nil => exact Nat.le_refl _
-  | cons x xs => cases x <;> simp only [List.tail_cons, Observation.dataSizeSlots] <;> omega
-
-/-- リストの末尾（設計の葉 `dataSizeListSlice` の `listSlice(l, 1, List.length(l))`）: 空でないリストの値の先頭を
-除いた値の大きさは、元の値より小さい。 -/
-theorem Observation.dataSize_tail_lt {xs : List (Option Observation)} (h : xs ≠ []) :
-    (Observation.listValue xs.tail).dataSize < (Observation.listValue xs).dataSize := by
-  have := Observation.dataSizeSlots_tail_le xs
-  have hl : xs.tail.length + 1 = xs.length := by
-    cases xs with
-    | nil => exact absurd rfl h
-    | cons _ _ => rfl
-  simp only [Observation.dataSize]
-  omega
-
-/-- 組込みの `listSlice` の観測の形（`LogicBuiltin.eval .listSlice`）で、空でないリストの `listSlice(l, 1, List.length(l))`
-の値の大きさは、元のリストの値より小さい。 -/
-theorem Observation.dataSize_listSlice_one_lt {xs : List (Option Observation)} (h : xs ≠ []) :
-    ∃ ys, LogicBuiltin.eval .listSlice [some (.listValue xs), some (.integer 1), some (.integer xs.length)] =
-      some (.listValue ys) ∧ (Observation.listValue ys).dataSize < (Observation.listValue xs).dataSize := by
-  have hpos : 1 ≤ xs.length := by
-    cases xs with
-    | nil => exact absurd rfl h
-    | cons _ _ => simp
-  refine ⟨(xs.drop 1).take (((xs.length : Int) - 1).toNat), ?_, ?_⟩
-  · have hc : (0 : Int) ≤ 1 ∧ (1 : Int) ≤ (xs.length : Int) ∧ (xs.length : Int) ≤ (xs.length : Int) := by omega
-    simp only [LogicBuiltin.eval]
-    rw [dataSize_ite_pos hc]
-    rfl
-  · have htake : (xs.drop 1).take (((xs.length : Int) - 1).toNat) = xs.tail := by
-      rw [List.drop_one]
-      apply List.take_of_length_le
-      simp only [List.length_tail]
-      omega
-    rw [htake]
-    exact Observation.dataSize_tail_lt h
 
 /-- 行の measure の値。`metric` は引数の環境での項の値、`listLength` は宣言の位置の引数のリストの長さ、`dataSize` は
 宣言の位置の引数の data か list の値の大きさ（`Observation.dataSize`）である。位置の引数が求める形の観測でなければ値を

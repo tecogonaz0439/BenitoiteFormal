@@ -82,6 +82,7 @@ import Benitoite.Exchange.StandardBodyBundles.Bundle8
 import Benitoite.Exchange.CanonicalNamesExamples
 import Benitoite.Exchange.RangeExamples
 import Benitoite.Exchange.RefinedExamples
+import Benitoite.Exchange.RefinedJsonLemmaExamples
 import Benitoite.Exchange.CorpusProofStepsExamples
 import Benitoite.Exchange.StandardRefinedEntryExamples
 import Benitoite.Exchange.RangedImplEntryExamples
@@ -226,6 +227,9 @@ import Benitoite.Release.Refinement.Context.Facts
 import Benitoite.Release.Refinement.Context.Declarations
 import Benitoite.Release.Refinement.Context.Capture
 import Benitoite.Release.Refinement.ReflectLeafCheck
+import Benitoite.Release.Refinement.ObservationDataSize
+import Benitoite.Release.Refinement.DataSizeLeafKind
+import Benitoite.Release.Refinement.DataSizeLeaf
 import Benitoite.Release.Refinement.ScopeLeaves
 import Benitoite.Release.Refinement.LogicSound
 import Benitoite.Release.Refinement.MathReading
@@ -520,6 +524,7 @@ import Benitoite.Release.Refinement.BuiltinLogicExamples
 import Benitoite.Release.Refinement.CertificateKernelExamples
 import Benitoite.Release.Refinement.ReflectLeafRowsExamples
 import Benitoite.Release.Refinement.ReflectLeafScopeExamples
+import Benitoite.Release.Refinement.DataSizeLeafExamples
 
 import Benitoite.Release.Refinement.CarrierFactsExamples
 

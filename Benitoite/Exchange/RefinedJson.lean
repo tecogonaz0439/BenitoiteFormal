@@ -299,8 +299,8 @@ private def regexStateFromJson (j : Json) : Except String RegexState := do
 instance : ToJson RegexState := ⟨regexStateToJson⟩
 instance : FromJson RegexState := ⟨regexStateFromJson⟩
 
-/- 交換の補題の構成子は、利用者の関数の定義を読む葉の行（`BuiltinLemma.reflect`）を持たない。読み込みはその札を知らない
-構成子として断り、書き出しはその構成子を誤りの欄に書く。 -/
+/- 交換の補題の構成子は、利用者の関数の定義を読む葉の行（`BuiltinLemma.reflect`）と値の大きさの葉の行
+（`BuiltinLemma.dataSize`）を持たない。読み込みはその札を知らない構成子として断り、書き出しはその構成子を誤りの欄に書く。 -/
 private inductive WireBuiltinLemma where
   | closed | lengthNonnegative | measureNonnegative | booleanApart
   | compareComplement | charactersSubset | constructorApart | sameObservation
@@ -391,6 +391,7 @@ private def lemmaToWire : BuiltinLemma → Except String WireBuiltinLemma
   | .charactersBytes lo hi => pure (.charactersBytes lo hi)
   | .regexPatternOfMatch => pure .regexPatternOfMatch
   | .reflect _ => throw "leaf rows that read user function definitions cannot be exchanged"
+  | .dataSize _ => throw "leaf rows on the size of data values cannot be exchanged"
 
 instance : ToJson BuiltinLemma := ⟨fun l => match lemmaToWire l with
   | .ok wire => toJson wire
