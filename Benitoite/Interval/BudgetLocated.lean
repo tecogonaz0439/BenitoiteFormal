@@ -57,7 +57,7 @@ theorem independentWith_silent (input : IndependentInput) (env : AbstractEnv)
   intro ignored limits parent
   unfold captureIndependent
   dsimp only
-  cases prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
     cases outcome with
     | error reason => rfl

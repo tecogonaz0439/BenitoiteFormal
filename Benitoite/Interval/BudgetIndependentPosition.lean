@@ -146,15 +146,15 @@ theorem captureIndependent_inputWalk (input : IndependentInput) (env : AbstractE
   intro limits parent
   unfold captureIndependent
   dsimp only
-  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
-    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false }
+    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false }
     rw [prepared] at same
     dsimp only at same
     dsimp only
     cases outcome with
     | error reason =>
-      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported⟩
+      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported, ready.returnUnknown⟩
       refine ⟨[entry], ?_, ?_⟩
       · simp only [List.singleton_append, same.2.1]; rfl
       · intro value member
@@ -166,7 +166,7 @@ theorem captureIndependent_inputWalk (input : IndependentInput) (env : AbstractE
         simp only [run]
         have extension := (walking initial).2 limits ready
         rw [run, same.2.1, same.2.2.1] at extension
-        let entry : IndependentResult := ⟨input, parent.next, some initial, result, final.warningsRev, final.unsupported⟩
+        let entry : IndependentResult := ⟨input, parent.next, some initial, result, final.warningsRev, final.unsupported, final.returnUnknown⟩
         exact extension.trans ⟨[entry], rfl, by
           intro value member
           cases List.mem_singleton.mp member

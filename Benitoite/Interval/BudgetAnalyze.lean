@@ -30,7 +30,7 @@ def fixedOwn (binding : StandardBinding) (key : OperationKey) (selected : BaseAp
 
 /-- 未対応は停止ではなく、子の値の事実を利用しない正常な Top である。 -/
 def unsupported : Analysis BaseApprox := do
-  modify fun ctx => { ctx with unsupported := true }
+  modify fun ctx => { ctx with unsupported := true, returnUnknown := true }
   pure baseUnknown
 
 /-- 値域外の表層数値は未知と記録し、値域内の葉だけ一点区間を返す。 -/
@@ -358,7 +358,7 @@ inductive Coverage where
   deriving DecidableEq, Repr
 
 /-- 保存列は逆順。context は本体終了前、after は次の本体へ渡す状態である。
-返却値の読出しは未対応と停止を記録した coverage を使う。 -/
+返却値の読出しでは停止と、返却を見落としうる未対応を区別する。 -/
 structure Report where
   approx : BaseApprox
   coverage : Coverage
@@ -373,15 +373,15 @@ def report (result : Except Halt BaseApprox) (ctx : Context) : Report :=
     | .ok _ => if ctx.unsupported then .unsupported else .complete
   ⟨{ approx with warnings := ctx.warningsRev }, coverage, ctx, finishBody ctx.budget⟩
 
-/-- 完全に解析した返却値を読み、未対応と停止では各値の全域を使う。 -/
+/-- 停止時は印によらず全値域を使う。完走時は返却の印だけを見る。 -/
 def Report.returned (r : Report) : BaseValueApprox :=
   match r.coverage with
-  | .complete => r.approx.returned
-  | .unsupported | .stopped _ => .unknown
+  | .stopped _ => .unknown
+  | _ => if r.context.returnUnknown then .unknown else r.approx.returned
 
 theorem report_ok_returned (value : BaseApprox) (ctx : Context) :
     (report (.ok value) ctx).returned =
-      (if ctx.unsupported then BaseValueApprox.unknown else value.returned) := by
+      (if ctx.returnUnknown then BaseValueApprox.unknown else value.returned) := by
   cases supported : ctx.unsupported <;> simp [Report.returned, report, supported]
 
 /-- 完走・停止のどちらでも、出力は保存に成功した警告列をそのまま含む。 -/

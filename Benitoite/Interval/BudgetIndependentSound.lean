@@ -57,7 +57,8 @@ theorem IndependentResult.Sound.integer_top {entry : IndependentResult} (sound :
 def IndependentContract (input : IndependentInput) (work : AbstractEnv → Analysis BaseApprox) : Prop :=
   ∀ env limits ctx, ctx.warningsRev = [] → forget env = env →
     IndependentResult.Sound ⟨input, ctx.next, some env, (work env limits ctx).1,
-      (work env limits ctx).2.warningsRev, (work env limits ctx).2.unsupported⟩
+      (work env limits ctx).2.warningsRev, (work env limits ctx).2.unsupported,
+      (work env limits ctx).2.returnUnknown⟩
 
 /-- Expr と Block は、同じ元キーから自身の評価規則で正常値を覆う。 -/
 theorem IndependentInput.run_normal (input : IndependentInput) (fuel : Nat)
@@ -132,26 +133,27 @@ theorem captureIndependent_head (input : IndependentInput) (env : AbstractEnv)
     let output := captureIndependent input env work limits parent
     output.2.warningsRev = parent.warningsRev ∧
     output.2.unsupported = parent.unsupported ∧
+    output.2.returnUnknown = parent.returnUnknown ∧
     ∃ entry rest, output.2.independentRev = entry :: rest ∧ entry.input = input ∧
       entry.key = parent.next ∧
       (∀ initial, entry.initial = some initial → initial = forget env) ∧
       (output.1 = entry.result.map (fun _ => ())) := by
   unfold captureIndependent
   dsimp only
-  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
-    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false }
+    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false }
     rw [prepared] at same
     dsimp only at same
     dsimp only
     cases outcome with
     | error reason =>
-      exact ⟨rfl, rfl, _, _, rfl, rfl, rfl, (by intro initial h; cases h), rfl⟩
+      exact ⟨rfl, rfl, rfl, _, _, rfl, rfl, rfl, (by intro initial h; cases h), rfl⟩
     | ok initial =>
       cases run : work initial limits ready with
       | mk result final =>
         simp only [run]
-        exact ⟨trivial, trivial, _, _, rfl, rfl, rfl, by
+        exact ⟨trivial, trivial, trivial, _, _, rfl, rfl, rfl, by
           intro value h
           cases h
           exact same.2.2.2 initial rfl, rfl⟩
@@ -164,15 +166,15 @@ theorem captureIndependent_saves (input : IndependentInput) (env : AbstractEnv)
   intro limits parent
   unfold captureIndependent
   dsimp only
-  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
-    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false }
+    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false }
     rw [prepared] at same
     dsimp only at same
     dsimp only
     cases outcome with
     | error reason =>
-      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported⟩
+      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported, ready.returnUnknown⟩
       refine ⟨[entry], ?_, ?_⟩
       · simp only [List.singleton_append, same.2.1]
         rfl
@@ -564,7 +566,7 @@ theorem independent_saves (fuel : Nat) (env : AbstractEnv) (input : IndependentI
 theorem captureIndependent_shared (input : IndependentInput) (env : AbstractEnv)
     (work : AbstractEnv → Analysis BaseApprox) (limits : Limits) (parent ready final : Context)
     (initial : AbstractEnv) (result : Except Halt BaseApprox)
-    (prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } =
+    (prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } =
       (.ok initial, ready)) (run : work initial limits ready = (result, final)) :
     let output := captureIndependent input env work limits parent
     output.2.budget = final.budget ∧ output.2.next = final.next ∧

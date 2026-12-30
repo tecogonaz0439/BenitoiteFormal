@@ -147,9 +147,9 @@ theorem captureIndependent_walk (input : IndependentInput) (env : AbstractEnv)
   intro limits parent
   unfold captureIndependent
   dsimp only
-  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
-    have h := prepareIndependent_walk env limits { parent with warningsRev := [], unsupported := false }
+    have h := prepareIndependent_walk env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false }
     rw [prepared] at h
     obtain ⟨visited, rest, sizes, ids, key, complete⟩ := h
     have empty : visited = [] := by

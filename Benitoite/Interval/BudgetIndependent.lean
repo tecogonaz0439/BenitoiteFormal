@@ -28,11 +28,11 @@ def IndependentResult.approx (entry : IndependentResult) : BaseApprox :=
   { (match entry.result with | .ok value => value | .error _ => baseUnknown) with
     warnings := entry.warningsRev }
 
-/-- 独立入力自身の成否と未対応の印から返却域を読む。 -/
+/-- 独立入力自身の成否と返却の印から返却域を読む。 -/
 def IndependentResult.returned (entry : IndependentResult) : BaseValueApprox :=
   match entry.result with
   | .error _ => .unknown
-  | .ok value => if entry.unsupported then .unknown else value.returned
+  | .ok value => if entry.returnUnknown then .unknown else value.returned
 
 /-- 入力ごとの保証。位置・構文的な到達可能性は評価導出に依存しない。 -/
 def IndependentResult.Sound (entry : IndependentResult) : Prop :=
