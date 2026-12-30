@@ -8,7 +8,8 @@ measure の燃料の上限の辞書式の組）の整礎の帰納で、前提を
 標準の値が結果の条件を満たすことを同時に示す（`LogicDefs.terminates_and_post`）。入れ子の再帰 `f(f(n - 1))` や、
 束縛してから別の関数に渡す形では、外の呼出しの前提に内の呼出しの結果の条件が要るので、二つを分けずに帰納する。
 
-一つの関数の帰納の一歩（`step`）は、順位の小さい適用の停止と結果の条件を仮定して、節の列の呼出しが燃料を持つこと
+一つの関数の帰納の一歩（`step`）は、順位の小さい適用の停止と結果の条件を仮定して、評価の guard の呼出しが燃料を持ち
+guard が真であること（`LogicDef.GuardCallsOk`。評価器は guard を節より先に読む）と、節の列の呼出しが燃料を持つこと
 （`LogicDefs.ClausesCallsOk`）と、標準のモデルで読む節の値が結果の条件を満たすことを示す。短絡で読まない枝の呼出しは
 求めない（`Pred.CallsOk`）。
 
@@ -39,7 +40,8 @@ theorem LogicDefs.terminates_and_post {L : LogicDefs}
     (step : ∀ f τs os d, L.lookup f = some d → Pre f τs os →
       (∀ g τs' os', RankLt (rank g τs' os') (rank f τs os) → Pre g τs' os' →
         (∃ N o, L.evalFuel N g τs' os' = some o) ∧ Post g τs' os' (L.standard g τs' os')) →
-      LogicDefs.ClausesCallsOk L.evalFuel (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os)
+      d.GuardCallsOk L.evalFuel (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) ∧
+        LogicDefs.ClausesCallsOk L.evalFuel (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os)
           d.clauses ∧
         Post f τs os
           (LogicDefs.clausesValue (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) d.clauses)) :
@@ -61,8 +63,8 @@ theorem LogicDefs.terminates_and_post {L : LogicDefs}
           rcases hlt with h1 | ⟨h1, h2⟩
           · exact ihc _ h1 _ g τs' os' rfl hpg
           · exact ihk _ h2 g τs' os' (Prod.ext h1 rfl) hpg
-        obtain ⟨hcalls, hpost⟩ := step f τs os d hd hp IH
-        obtain ⟨N, hN⟩ := LogicDefs.evalFuel_exists_of_calls hd hcalls
+        obtain ⟨hguard, hcalls, hpost⟩ := step f τs os d hd hp IH
+        obtain ⟨N, hN⟩ := LogicDefs.evalFuel_exists_of_calls hd hguard hcalls
         exact ⟨⟨N, _, hN⟩, by rw [LogicDefs.standard_eq hN]; exact hpost⟩
   intro f τs os hp
   exact key _ _ f τs os rfl hp
@@ -116,7 +118,8 @@ def LogicDefs.ResultStep (cons : ConName → Option ConDecl) (L : LogicDefs) : P
     (∀ g ts' os', RankLt (L.fuelRank g (Ty.typeArgSorts ts') os') (L.fuelRank f (Ty.typeArgSorts ts) os) →
       (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
         L.ResultHoldsAt cons L.standardModel g ts' os') →
-    LogicDefs.ClausesCallsOk L.evalFuel (L.standardModel.withTypeArgs (Ty.typeArgSorts ts))
+    d.GuardCallsOk L.evalFuel (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os) ∧
+      LogicDefs.ClausesCallsOk L.evalFuel (L.standardModel.withTypeArgs (Ty.typeArgSorts ts))
         (ObservationEnvModel.ofArgs os) d.clauses ∧
       MathMeaning cons (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
         (d.ret.subst ts [])
@@ -160,7 +163,8 @@ theorem LogicDefs.resultsHold_of_steps {cons : ConName → Option ConDecl} {L : 
           (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
             L.ResultHoldsAt cons L.standardModel g ts' os' :=
         fun g ts' os' hlt => toHolds g ts' os' (IH g _ os' hlt)
-      refine ⟨(step f ts₀ os d hd hl₀ hw₀ ho₀ ha₀ hr₀ IH').1, ?_⟩
+      have hs₀ := step f ts₀ os d hd hl₀ hw₀ ho₀ ha₀ hr₀ IH'
+      refine ⟨hs₀.1, hs₀.2.1, ?_⟩
       intro ts d' hτ hd' hl hw ho ha hr
       rw [hd] at hd'
       cases hd'
@@ -169,21 +173,26 @@ theorem LogicDefs.resultsHold_of_steps {cons : ConName → Option ConDecl} {L : 
           (L.ArgsPre cons L.standardModel g ts' os' → ∃ N o, L.evalFuel N g (Ty.typeArgSorts ts') os' = some o) ∧
             L.ResultHoldsAt cons L.standardModel g ts' os' := by
         rw [← hτ]; exact IH'
-      have hs := (step f ts os d hd hl hw ho ha hr IH'').2
+      have hs := (step f ts os d hd hl hw ho ha hr IH'').2.2
       rw [← hτ] at hs ⊢
       exact hs)
   intro f ts os
   exact toHolds f ts os (main f _ os)
 
 /-- 帰納の一歩が成り立てば、前提を満たす適用で、標準のモデルの適用の値は、標準のモデルに型引数の割当を置いて読む節の値である
-（定義の式の停止の版）。 -/
+（定義の式の停止の版）。評価の guard が真であることは、一歩の結論から読む。 -/
 theorem LogicDefs.standardModel_defining_of_steps {cons : ConName → Option ConDecl} {L : LogicDefs}
     (step : L.ResultStep cons) {f : FunName} {ts : List Ty} {os : List (Option Observation)} {d : LogicDef}
     (hd : L.lookup f = some d) (hp : L.ArgsPre cons L.standardModel f ts os) :
     L.standardModel.apply (.defined f) (Ty.typeArgSorts ts) os =
       LogicDefs.clausesValue (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
-        d.clauses :=
-  LogicDefs.standardModel_defining hd ((LogicDefs.resultsHold_of_steps step f ts os).1 hp)
+        d.clauses := by
+  obtain ⟨d', hd', hl, hw, ho, ha, hr⟩ := hp
+  rw [hd] at hd'
+  cases hd'
+  have hg := (step f ts os d hd hl hw ho ha hr (fun g ts' os' _ => LogicDefs.resultsHold_of_steps step g ts' os')).1
+  exact LogicDefs.standardModel_defining hd hg.2
+    ((LogicDefs.resultsHold_of_steps step f ts os).1 ⟨d, hd, hl, hw, ho, ha, hr⟩)
 
 /-- 全ての関数と適用で結果の篩の行が成り立てば、どの範囲も成り立つ。 -/
 theorem ScopeHoldsAt.of_resultsHold {cons : ConName → Option ConDecl} {L : LogicDefs} {ι : SymbolModel}
@@ -255,7 +264,7 @@ theorem cd_terminates (τs : List (Option «Sort»)) (n : Int) :
       subst hf hm
       have hd' : d = cdRow := by simp only [table, List.lookup] at hd; exact (Option.some.inj hd).symm
       subst hd'
-      refine ⟨?_, trivial⟩
+      refine ⟨LogicDef.guardCallsOk_of_truth rfl, ?_, trivial⟩
       have hv : integerAs (table.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
           (.var 0) = m := rfl
       have h0 : integerAs (table.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
@@ -328,6 +337,7 @@ theorem nz_terminates (τs : List (Option «Sort»)) (n : Int) :
       subst hf hm
       have hd' : d = nzRow := by simp only [nzTable, List.lookup] at hd; exact (Option.some.inj hd).symm
       subst hd'
+      refine ⟨LogicDef.guardCallsOk_of_truth rfl, ?_⟩
       have hv : integerAs (nzTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
           (.var 0) = m := rfl
       have h0 : integerAs (nzTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
@@ -474,7 +484,7 @@ theorem dep_terminates (τs : List (Option «Sort»)) (k : Nat) :
       subst hf hk
       have hd' : d = depRow := by simp only [depTable, List.lookup] at hd; exact (Option.some.inj hd).symm
       subst hd'
-      refine ⟨?_, trivial⟩
+      refine ⟨LogicDef.guardCallsOk_of_truth rfl, ?_, trivial⟩
       have hc1 : (Pred.constructorIs (.var 0) "Leaf").CallsOk depTable.evalFuel (depTable.standardModel.withTypeArgs τs)
           (ObservationEnvModel.ofArgs [some (chain k)]) := by
         simp only [Pred.CallsOk, Pred.atomCallsOk, Term.CallsOk]
@@ -567,7 +577,7 @@ theorem pc_terminates (τs : List (Option «Sort»)) (n : Int) :
       · subst hf hτ
         have hd' : d = gRow := by simp only [pcTable, List.lookup] at hd; exact (Option.some.inj hd).symm
         subst hd'
-        refine ⟨?_, ?_⟩
+        refine ⟨LogicDef.guardCallsOk_of_truth rfl, ?_, ?_⟩
         · simp [gRow, LogicDefs.ClausesCallsOk, Pred.CallsOk, Pred.atomCallsOk, Term.CallsOk]
         · intro _ n hn
           subst hn
@@ -575,7 +585,7 @@ theorem pc_terminates (τs : List (Option «Sort»)) (n : Int) :
       · subst hf hm
         have hd' : d = pcRow := by simp only [pcTable, List.lookup] at hd; exact (Option.some.inj hd).symm
         subst hd'
-        refine ⟨?_, by intro h; exact absurd h (by decide)⟩
+        refine ⟨LogicDef.guardCallsOk_of_truth rfl, ?_, by intro h; exact absurd h (by decide)⟩
         -- 前の成分の g の値（帰納の仮定）。
         have hgv : ∀ k : Int, pcTable.standard "g" [] [some (.integer k)] = some (.integer k) := by
           intro k
@@ -672,7 +682,7 @@ theorem parity_terminates (τs : List (Option «Sort»)) (n : Int) :
     (by
       intro f τs os d hd ⟨_, m, hm⟩ IH
       subst hm
-      refine ⟨?_, trivial⟩
+      refine ⟨LogicDef.guardCallsOk_of_truth (by rcases parity_lookup hd with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl), ?_, trivial⟩
       have hv : integerAs (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])
           (.var 0) = m := rfl
       have h0 : integerAs (parityTable.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs [some (.integer m)])

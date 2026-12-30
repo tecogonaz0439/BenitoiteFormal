@@ -1,12 +1,14 @@
-import Benitoite.Release.Refinement.MathReadingTerminates
+import Benitoite.Release.Refinement.MathReadingGuardCalls
 import Benitoite.Release.Refinement.MathReadingDataSizeSig
 import Benitoite.Release.Refinement.Surface.ReflectResolved
 
 /-!
 # 帰納の一歩の停止の部分を、停止の義務の意味と呼出しの対応から導く（試行）
 
-`LogicDefs.ResultStep`（帰納の一歩）の結論は、節の列の呼出しが燃料を持つこと（`LogicDefs.ClausesCallsOk`）と、節の値が
-代入した結果の型の数学の意味を満たすことの組である。ここでは前者を、次の三つから導く。
+`LogicDefs.ResultStep`（帰納の一歩）の結論は、評価の guard の呼出しが燃料を持ち guard が真であること
+（`LogicDef.GuardCallsOk`）と、節の列の呼出しが燃料を持つこと（`LogicDefs.ClausesCallsOk`）と、節の値が代入した結果の型の
+数学の意味を満たすことの組である。評価の guard の真は評価の guard の条件（`LogicDefs.EvalGuardOk`）から、guard の呼出しの
+燃料は前提（`LogicDefs.GuardCallsStep`）から出す。ここでは節の列の呼出しの燃料を、次の三つから導く。
 
 - 停止の義務の意味（`LogicDefs.ObligationsDecrease`）: 各行の各停止の義務について、呼ぶ側の型引数が適格で引数が数学の
   意味を満たし、評価の guard と義務の経路の条件が真で、前の成分の関数の適用が停止して結果の篩が成り立てば、義務の呼出しの
@@ -641,15 +643,15 @@ def LogicDefs.BodyMeaning (cons : ConName → Option ConDecl) (L : LogicDefs) : 
         (LogicDefs.clausesValue (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
           d.clauses)
 
-/-- 帰納の一歩の導出: 構文の整形式に通る表で、評価の guard の条件、停止の義務の意味、読む位置の同じ成分の呼出しの
-対応、本体の意味が成り立てば、帰納の一歩が成り立つ。 -/
+/-- 帰納の一歩の導出: 構文の整形式に通る表で、評価の guard の条件、評価の guard の呼出しの燃料、停止の義務の意味、
+読む位置の同じ成分の呼出しの対応、本体の意味が成り立てば、帰納の一歩が成り立つ。 -/
 theorem LogicDefs.resultStep_of_obligations {cons : ConName → Option ConDecl} {L : LogicDefs}
-    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) (hev : L.EvalGuardOk)
+    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) (hev : L.EvalGuardOk) (hgc : L.GuardCallsStep cons)
     (hdec : L.ObligationsDecrease cons) (hcov : L.CallsCovered) (hbody : L.BodyMeaning cons) :
     L.ResultStep cons := by
   intro f ts os d hd hl hw ho hargs hrefs IH
   obtain ⟨hcallArgs, hmean⟩ := hbody f ts os d hd hl hw ho hargs hrefs IH
-  refine ⟨?_, hmean⟩
+  refine ⟨⟨hgc f ts os d hd hl hw ho hargs hrefs IH, hev f d hd _ _ hrefs⟩, ?_, hmean⟩
   have hcomp := LogicDefs.clausesCallsAll_component_of_wellFormed hwf hd
     (L.standardModel.withTypeArgs (Ty.typeArgSorts ts)) (ObservationEnvModel.ofArgs os)
   have hcov' := hcov f d hd (Ty.typeArgSorts ts) os
@@ -688,24 +690,24 @@ theorem LogicDefs.resultStep_of_obligations {cons : ConName → Option ConDecl} 
 /-- 帰納の一歩の導出を、停止と結果の篩の行の成り立ちへつなぐ形: 同じ前提の下で、前提を満たす適用は停止し、全ての関数の
 結果の篩の行は標準のモデルで成り立つ。 -/
 theorem LogicDefs.resultsHold_of_obligations {cons : ConName → Option ConDecl} {L : LogicDefs}
-    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) (hev : L.EvalGuardOk)
+    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) (hev : L.EvalGuardOk) (hgc : L.GuardCallsStep cons)
     (hdec : L.ObligationsDecrease cons) (hcov : L.CallsCovered) (hbody : L.BodyMeaning cons) :
     ∀ f ts os, (L.ArgsPre cons L.standardModel f ts os → ∃ N o, L.evalFuel N f (Ty.typeArgSorts ts) os = some o) ∧
       L.ResultHoldsAt cons L.standardModel f ts os :=
-  LogicDefs.resultsHold_of_steps (LogicDefs.resultStep_of_obligations hwf hev hdec hcov hbody)
+  LogicDefs.resultsHold_of_steps (LogicDefs.resultStep_of_obligations hwf hev hgc hdec hcov hbody)
 
-/-- 実入口の表の検査に通るプログラムの定義の表で、停止の義務の意味、読む位置の同じ成分の呼出しの対応、本体の意味が
-成り立てば、前提を満たす適用は停止し、結果の篩の行は標準のモデルで成り立つ。構文の整形式は表の検査から、評価の guard の
-条件は行の作り方から出る。 -/
+/-- 実入口の表の検査に通るプログラムの定義の表で、評価の guard の呼出しの燃料、停止の義務の意味、読む位置の同じ成分の
+呼出しの対応、本体の意味が成り立てば、前提を満たす適用は停止し、結果の篩の行は標準のモデルで成り立つ。構文の整形式は
+表の検査から、評価の guard の条件は行の作り方から出る。 -/
 theorem Surface.Program.resultsHold_of_tableOk {cons : ConName → Option ConDecl} {q : Check.Input}
-    {p : Surface.Program} (htable : p.reflectTableOk q = true)
+    {p : Surface.Program} (htable : p.reflectTableOk q = true) (hgc : (p.reflectDefs q).GuardCallsStep cons)
     (hdec : (p.reflectDefs q).ObligationsDecrease cons) (hcov : (p.reflectDefs q).CallsCovered)
     (hbody : (p.reflectDefs q).BodyMeaning cons) :
     ∀ f ts os, ((p.reflectDefs q).ArgsPre cons (p.reflectDefs q).standardModel f ts os →
         ∃ N o, (p.reflectDefs q).evalFuel N f (Ty.typeArgSorts ts) os = some o) ∧
       (p.reflectDefs q).ResultHoldsAt cons (p.reflectDefs q).standardModel f ts os :=
   LogicDefs.resultsHold_of_obligations (Bool.and_eq_true_iff.mp htable).2
-    (Surface.Program.reflectDefs_evalGuardOk q p) hdec hcov hbody
+    (Surface.Program.reflectDefs_evalGuardOk q p) hgc hdec hcov hbody
 
 /-! ## 本体の検査の範囲の measure の項 -/
 
@@ -858,6 +860,12 @@ theorem evalGuardOk : table.EvalGuardOk := by
   obtain ⟨_, rfl⟩ := lookup_cd hd
   rfl
 
+/-- 評価の guard は真の述語で、呼出しを持たない。 -/
+theorem guardCalls (cons : ConName → Option ConDecl) : table.GuardCallsStep cons := by
+  intro f ts os d hd _ _ _ _ _ _
+  obtain ⟨_, rfl⟩ := lookup_cd hd
+  simp [cdRow, TerminatesExample.cdRow, Pred.CallsOk, Pred.atomCallsOk]
+
 theorem callSig_obl : obl.callSig? cdRow = some intSig := by
   simp [MetricObligation.callSig?, cdRow, TerminatesExample.cdRow, obl, Ty.erase, ErasedTy.inst,
     Surface.reflectInstSig, intSig, ErasedTy.reflectSlot, ErasedTy.reflectResultData]
@@ -975,7 +983,8 @@ theorem body (cons : ConName → Option ConDecl) : table.BodyMeaning cons := by
 theorem cd_holds (cons : ConName → Option ConDecl) (n : Int) :
     (∃ N o, table.evalFuel N "cd" [] [some (.integer n)] = some o) ∧
       table.ResultHoldsAt cons table.standardModel "cd" [] [some (.integer n)] := by
-  have h := LogicDefs.resultsHold_of_obligations wellFormed evalGuardOk (decrease cons) covered (body cons)
+  have h := LogicDefs.resultsHold_of_obligations wellFormed evalGuardOk (guardCalls cons) (decrease cons) covered
+    (body cons)
     "cd" [] [some (.integer n)]
   exact ⟨h.1 ⟨cdRow, rfl, rfl, by simp, by simp, mathArgs_of_int cons _ n, by simp [cdRow, TerminatesExample.cdRow]⟩,
     h.2⟩
@@ -1053,7 +1062,7 @@ theorem decrease (cons : ConName → Option ConDecl) : table.ObligationsDecrease
              exact ResultStepExample.mathArgs_of_int cons _ m,
           by simp [decRow, TerminatesExample.cdRow]⟩
       have hterm := (hearlier "dec" decRow [] [some (.integer m)] rfl (by decide)).1 hpre
-      have hdef := LogicDefs.standardModel_defining (L := table) (f := "dec") (d := decRow) rfl hterm
+      have hdef := LogicDefs.standardModel_defining (L := table) (f := "dec") (d := decRow) rfl rfl hterm
       have hval : table.standardModel.apply (.defined "dec") [] [some (.integer m)] = some (.integer (m + -1)) := by
         rw [show ([] : List (Option «Sort»)) = Ty.typeArgSorts [] from rfl, hdef]
         rfl

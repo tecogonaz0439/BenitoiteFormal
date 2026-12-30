@@ -17,8 +17,9 @@ import Benitoite.Release.Refinement.LogicReflectRowCheck
 - `unfold` のスロットの検査は、具体化した署名の引数の位置の sort だけを読む（`ReflectLeaf.argSlotsOk`）。観測の無い
   位置は何も求めず、ほかの位置は項が位置に合うことを求める。範囲の主張は読まない。節の結果の項は具体化した結果の位置に
   合うことを求める。
-- `unfold`・`appResult`・`appResultRec` は、行の署名の位置が仮引数と結果の型の位置に等しいことを求める
-  （`ReflectLeaf.rowSlotsAgree`）。`appResultRec` の measure の項は整数の sort を持つことを求める。
+- `unfold`・`appResult`・`appResultRec` は、行の署名の位置が仮引数と結果の型の位置に等しく、署名の型引数が型パラメータの
+  番号の列であることを求める（`ReflectLeaf.rowSlotsAgree`）。適用の項は署名の型引数を具体化した列で関数を読むので、行の
+  型パラメータの数と署名の型引数の数が食い違う行では、適用の値と具体化した節・篩が別の型引数で読まれる。`appResultRec` の measure の項は整数の sort を持つことを求める。
 - `unfold` の葉の前件は具体化した引数の篩と、前の節の guard の否定と、節の guard で、結論は適用の項と節の結果の項の
   反射的な原子（`ReflectLeaf.reflexiveConcl`）である。展開する関数は、範囲の `allowed` の関数か、本体の検査の範囲の
   今の成分（`recursion`）の関数に限る（`ReflectLeaf.unfoldable`）。
@@ -203,9 +204,10 @@ def unfoldable (A : ResultScope) (f : FunName) : Bool :=
     | some (fs, _) => fs.contains f
     | none => false
 
-/-- 行の署名の位置が、仮引数と結果の型の位置に等しい。 -/
+/-- 行の署名の位置が、仮引数と結果の型の位置に等しく、署名の型引数が型パラメータの番号の列である。 -/
 def rowSlotsAgree (d : LogicDef) : Bool :=
-  d.sig.arguments == d.params.map Ty.reflectSlot && d.sig.result == d.ret.reflectSlot
+  d.sig.arguments == d.params.map Ty.reflectSlot && d.sig.result == d.ret.reflectSlot &&
+    d.sig.typeArgs == (List.range d.tparams).map SortSlot.tvar
 
 /-- `unfold f ts k` の葉の検査（`d` は `f` の行）。節の結果の項は具体化した結果の位置に合うことを求める。 -/
 def unfoldCheck (A : ResultScope) (S : List SortSlot) (f : FunName) (d : LogicDef) (ts : List ErasedTy) (k : Nat)

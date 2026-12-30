@@ -683,10 +683,11 @@ theorem LogicDefs.evalFuel_agrees_standard (L : LogicDefs) (n : Nat) (τs : List
   show L.standard f τs' os = o
   exact LogicDefs.standard_eq h
 
-/-- 値の出る適用の節の値: ある燃料で適用 `f(os)`（型引数の sort の列 `τs`）の値が `o` なら、標準のモデルに型引数の
-割当 `τs` を置いた記号の意味で読む `f` の節の値も `o` である。 -/
+/-- 値の出る適用の節の値: 評価の guard が標準のモデルに型引数の割当 `τs` を置いた記号の意味で真で、ある燃料で適用
+`f(os)`（型引数の sort の列 `τs`）の値が `o` なら、同じ記号の意味で読む `f` の節の値も `o` である。 -/
 theorem LogicDefs.clausesValue_standard {L : LogicDefs} {f : FunName} {τs : List (Option «Sort»)}
-    {os : List (Option Observation)} {o : Option Observation} {d : LogicDef} (hd : L.lookup f = some d) :
+    {os : List (Option Observation)} {o : Option Observation} {d : LogicDef} (hd : L.lookup f = some d)
+    (hguard : d.evalGuard.interpret (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) = true) :
     ∀ n, L.evalFuel n f τs os = some o →
       LogicDefs.clausesValue (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) d.clauses = o
   | 0, h => by simp [LogicDefs.evalFuel] at h
@@ -695,26 +696,43 @@ theorem LogicDefs.clausesValue_standard {L : LogicDefs} {f : FunName} {τs : Lis
       | some o => some o
       | none => match L.lookup f with
         | none => some none
-        | some d => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses) = some o := h
+        | some d => match d.evalGuard.observeWith (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) with
+          | some true => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses
+          | some false => some none
+          | none => none) = some o := h
     cases hn : L.evalFuel n f τs os with
     | some o' =>
       simp only [hn, Option.some.injEq] at h'
       subst h'
-      exact LogicDefs.clausesValue_standard hd n hn
+      exact LogicDefs.clausesValue_standard hd hguard n hn
     | none =>
       simp only [hn, hd] at h'
-      exact LogicDefs.evalClauses_agrees (LogicDefs.evalFuel_agrees_standard L n τs) (LogicDefs.standardModel_fits L τs) h'
+      have hA := LogicDefs.evalFuel_agrees_standard L n τs
+      have hf := LogicDefs.standardModel_fits L τs
+      cases hg : d.evalGuard.observeWith (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) with
+      | none => simp [hg] at h'
+      | some b =>
+        cases b with
+        | false =>
+          have := Pred.observeWith_agrees hA hf d.evalGuard hg
+          rw [hguard] at this
+          cases this
+        | true =>
+          rw [hg] at h'
+          exact LogicDefs.evalClauses_agrees hA hf h'
 
-/-- 標準のモデルの定義の式（値の出る適用に限る）: ある燃料で適用の値が出れば、標準のモデルの適用の値は、標準の
-モデルに型引数の割当を置いて読む節の値に等しい。停止（全ての適用で値が出ること）は前提に置く。 -/
+/-- 標準のモデルの定義の式（値の出る適用に限る）: 評価の guard が真で、ある燃料で適用の値が出れば、標準のモデルの
+適用の値は、標準のモデルに型引数の割当を置いて読む節の値に等しい。停止（全ての適用で値が出ること）は前提に置く。
+評価の guard が偽の引数では、標準のモデルは評価せず、適用は値を持たない。 -/
 theorem LogicDefs.standardModel_defining {L : LogicDefs} {f : FunName} {τs : List (Option «Sort»)}
     {os : List (Option Observation)} {d : LogicDef} (hd : L.lookup f = some d)
+    (hguard : d.evalGuard.interpret (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) = true)
     (hn : ∃ n o, L.evalFuel n f τs os = some o) :
     L.standardModel.apply (.defined f) τs os =
       LogicDefs.clausesValue (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) d.clauses := by
   obtain ⟨n, o, h⟩ := hn
   show L.standard f τs os = _
-  rw [LogicDefs.standard_eq h, LogicDefs.clausesValue_standard hd n h]
+  rw [LogicDefs.standard_eq h, LogicDefs.clausesValue_standard hd hguard n h]
 
 /-- 例: `seven(x) = 7` の表で、標準のモデルの適用の値は節の値 7 である。 -/
 theorem EvalExample.seven_defining :
@@ -722,7 +740,7 @@ theorem EvalExample.seven_defining :
     LogicDefs.clausesValue (EvalExample.table.standardModel.withTypeArgs []) (ObservationEnvModel.ofArgs [none])
       EvalExample.sevenRow.clauses = some (.integer 7) := by
   have h1 := EvalExample.seven_eval.2.1
-  exact ⟨LogicDefs.standard_eq h1, LogicDefs.clausesValue_standard rfl 1 h1⟩
+  exact ⟨LogicDefs.standard_eq h1, LogicDefs.clausesValue_standard rfl rfl 1 h1⟩
 
 /-! ## 入れ子の呼出しの型引数の割当 -/
 

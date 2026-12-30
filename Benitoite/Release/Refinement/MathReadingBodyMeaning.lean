@@ -767,6 +767,12 @@ theorem evalGuardOk : table.EvalGuardOk := by
   obtain ⟨_, rfl⟩ := lookup_sumTo hd
   exact h nonNeg (List.mem_singleton_self _)
 
+/-- 評価の guard `0 <= n` は呼出しを持たない。 -/
+theorem guardCalls (cons : ConName → Option ConDecl) : table.GuardCallsStep cons := by
+  intro f ts os d hd _ _ _ _ _ _
+  obtain ⟨_, rfl⟩ := lookup_sumTo hd
+  simp [row, nonNeg, Pred.CallsOk, Pred.atomCallsOk, Term.CallsOk]
+
 theorem callSig_obl : obl.callSig? row = some intSig := by
   simp [MetricObligation.callSig?, row, natTy, obl, Ty.erase, ErasedTy.inst,
     Surface.reflectInstSig, intSig, ErasedTy.reflectSlot, ErasedTy.reflectResultData]
@@ -945,7 +951,8 @@ theorem body (cons : ConName → Option ConDecl) : table.BodyMeaning cons := by
 theorem sumTo_holds (cons : ConName → Option ConDecl) {n : Int} (h : 0 ≤ n) :
     (∃ N o, table.evalFuel N "sumTo" [] [some (.integer n)] = some o) ∧
       ∃ k : Int, table.standardModel.apply (.defined "sumTo") [] [some (.integer n)] = some (.integer k) ∧ 0 ≤ k := by
-  have hr := LogicDefs.resultsHold_of_obligations wellFormed evalGuardOk (decrease cons) covered (body cons)
+  have hr := LogicDefs.resultsHold_of_obligations wellFormed evalGuardOk (guardCalls cons) (decrease cons) covered
+    (body cons)
     "sumTo" [] [some (.integer n)]
   have hargs : MathArgs cons (table.standardModel.withTypeArgs (Ty.typeArgSorts [])) (row.params.map (·.subst [] []))
       [some (.integer n)] := by

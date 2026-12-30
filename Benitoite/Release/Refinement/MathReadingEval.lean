@@ -138,14 +138,18 @@ def LogicDefs.evalClauses (g : FuelTable) (τs : List (Option «Sort»)) (η : O
     | none => none
 
 /-- 燃料 `n` の評価器。燃料 0 では尽き、燃料 `n + 1` では、燃料 `n` で値の出た適用はその値を保ち、ほかは燃料 `n`
-の表で節を読む（引数の環境は `ofArgs`、型変数の割当は適用の型引数の sort の列）。表に無い関数は値を持たない。 -/
+の表で評価の guard を読み、真なら節を読む（引数の環境は `ofArgs`、型変数の割当は適用の型引数の sort の列）。評価の
+guard が偽なら値を持たない（篩の外の引数では評価しない）。表に無い関数は値を持たない。 -/
 def LogicDefs.evalFuel (L : LogicDefs) : Nat → FuelTable
   | 0 => fun _ _ _ => none
   | n + 1 => fun f τs os => match L.evalFuel n f τs os with
     | some o => some o
     | none => match L.lookup f with
       | none => some none
-      | some d => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses
+      | some d => match d.evalGuard.observeWith (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) with
+        | some true => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses
+        | some false => some none
+        | none => none
 
 /-- 燃料を一つ増やしても、値の出た適用の値は変わらない。 -/
 theorem LogicDefs.evalFuel_succ {L : LogicDefs} {n : Nat} {f : FunName} {τs : List (Option «Sort»)}
@@ -155,7 +159,10 @@ theorem LogicDefs.evalFuel_succ {L : LogicDefs} {n : Nat} {f : FunName} {τs : L
     | some o => some o
     | none => match L.lookup f with
       | none => some none
-      | some d => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses) = some o
+      | some d => match d.evalGuard.observeWith (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) with
+        | some true => LogicDefs.evalClauses (L.evalFuel n) τs (ObservationEnvModel.ofArgs os) d.clauses
+        | some false => some none
+        | none => none) = some o
   rw [h]
 
 /-- 燃料の単調性: 燃料 `n` で値の出た適用は、それより多い燃料で同じ値を持つ。 -/

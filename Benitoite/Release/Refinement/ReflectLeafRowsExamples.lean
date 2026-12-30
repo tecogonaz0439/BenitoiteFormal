@@ -29,10 +29,10 @@ def A1 : ResultScope := ⟨["inc", "incPos"], none, [(.var 0, int)]⟩
 def incX : Term := app "inc" iSig [some (.var 0)]
 def incRhs (t : Term) : Term := .add t (.integer 1)
 
--- 範囲の `allowed` の関数だけを展開する（不具合 1）。
+-- 範囲の `allowed` にも今の成分にも無い関数は展開しない。
 #guard ReflectLeaf.check T1 A1 S1 [] (ReflectLeafKind.unfold "inc" [] 0) (leaf [incX] .truth (.eq incX (incRhs (.var 0))))
 #guard !ReflectLeaf.check T1 ⟨[], none, [(.var 0, int)]⟩ S1 [] (ReflectLeafKind.unfold "inc" [] 0) (leaf [incX] .truth (.eq incX (incRhs (.var 0))))
--- 定数と式の実引数は主張なしで受ける（準必須 1）。
+-- 定数と式の実引数は主張なしで受ける。
 #guard ReflectLeaf.check T1 ⟨["inc"], none, []⟩ S1 [] (ReflectLeafKind.unfold "inc" [] 0)
   (leaf [app "inc" iSig [some (.integer 0)]] .truth (.eq (app "inc" iSig [some (.integer 0)]) (incRhs (.integer 0))))
 #guard ReflectLeaf.check T1 ⟨["inc"], none, []⟩ S1 [] (ReflectLeafKind.unfold "inc" [] 0)
@@ -51,7 +51,7 @@ def incRhs (t : Term) : Term := .add t (.integer 1)
 #guard !ReflectLeaf.check T1 A1 S1 [] (ReflectLeafKind.unfold "inc" [] 1) (leaf [incX] .truth (.eq incX (incRhs (.var 0))))
 #guard !ReflectLeaf.check T1 A1 S1 [] (ReflectLeafKind.unfold "inc" [] 0)
   (leaf [app "inc" ⟨[.fixed .integer], .fixed .string, none, []⟩ [some (.var 0)]] .truth (.eq incX (incRhs (.var 0))))
--- 節の結果の項が結果の位置に合わない行と、署名が仮引数と結果の型に合わない行の展開は断る（不具合 1）。
+-- 節の結果の項が結果の位置に合わない行と、署名が仮引数と結果の型に合わない行の展開は断る。
 def sSig : SymbolSig := ⟨[.fixed .integer], .fixed .string, none, []⟩
 def sApp : Term := app "s" sSig [some (.var 0)]
 #guard !ReflectLeaf.check [("s", row sSig 0 [int] (.base .string) [] [⟨.truth, .integer 42⟩])] ⟨["s"], none, []⟩ S1 []
@@ -75,7 +75,7 @@ def gX : Term := app "g" iSig [some (.var 0)]
 #guard ReflectLeaf.check T2 ⟨["g"], none, [(.var 0, int)]⟩ S1 [] (ReflectLeafKind.unfold "g" [] 0)
   (leaf [gX] (.eq hX (.integer 0)) (.eq gX (.integer 1)))
 
--- 浮動小数点を返す関数 `half(x: Float64) = x`: `fieldRelation` と `obsEq` の結論を受け、`compare … eq` を断る（準必須 4）。
+-- 浮動小数点を返す関数 `half(x: Float64) = x`: `fieldRelation` と `obsEq` の結論を受け、`compare … eq` を断る。
 def fSig : SymbolSig := ⟨[.fixed .float64], .fixed .float64, none, []⟩
 def T3 : LogicDefs := [("half", row fSig 0 [.base .float] (.base .float) [] [⟨.truth, .var 0⟩])]
 def S3 : List SortSlot := [.fixed .float64]
@@ -85,12 +85,13 @@ def halfX : Term := app "half" fSig [some (.var 0)]
 #guard ReflectLeaf.check T3 A3 S3 [] (ReflectLeafKind.unfold "half" [] 0) (leaf [halfX] .truth (.obsEq .float64 halfX (.var 0)))
 #guard !ReflectLeaf.check T3 A3 S3 [] (ReflectLeafKind.unfold "half" [] 0) (leaf [halfX] .truth (.compare .float64 .eq halfX (.var 0)))
 
--- 多相の `len<T>(xs: List[T]) -> Integer{r | 0 <= r} = List.length(xs)`（準必須 1 の 3）。
-def lSig : SymbolSig := ⟨[.fixed .list], .fixed .integer, none, []⟩
+-- 多相の `len<T>(xs: List[T]) -> Integer{r | 0 <= r} = List.length(xs)`。
+def lSig : SymbolSig := ⟨[.fixed .list], .fixed .integer, none, [.tvar 0]⟩
+def lSigI : SymbolSig := lSig.substTypeAt 0 [.sort .integer]
 def T4 : LogicDefs :=
   [("len", row lSig 1 [.list (.tvar 0)] int [] [⟨.truth, .measure .listLength (.var 0)⟩] nonNeg)]
 def S4 : List SortSlot := [.fixed .list]
-def lenX : Term := app "len" lSig [some (.var 0)]
+def lenX : Term := app "len" lSigI [some (.var 0)]
 def lenLeaf : PreparedLeaf := leaf [lenX] .truth (.eq lenX (.measure .listLength (.var 0)))
 def lenRes : PreparedLeaf := leaf [lenX] .truth (.le (.integer 0) lenX)
 -- `appResult` は list の位置に範囲の主張を求め、要素の型を一方向に照らす。
@@ -106,9 +107,18 @@ def lenRes : PreparedLeaf := leaf [lenX] .truth (.le (.integer 0) lenX)
 #guard !ReflectLeaf.check T4 ⟨["len"], none, []⟩ S1 [] (ReflectLeafKind.unfold "len" [.sort .integer] 0) lenLeaf
 -- 型引数の数の違いは断る。
 #guard !ReflectLeaf.check T4 ⟨["len"], none, [(.var 0, .list int)]⟩ S4 [] (ReflectLeafKind.unfold "len" [] 0) lenLeaf
+-- 署名の型引数が型パラメータの番号の列でない行（型パラメータは一つで、署名の型引数が空）は断る。
+def lSig0 : SymbolSig := ⟨[.fixed .list], .fixed .integer, none, []⟩
+def T4b : LogicDefs :=
+  [("len", row lSig0 1 [.list (.tvar 0)] int [] [⟨.truth, .measure .listLength (.var 0)⟩] nonNeg)]
+def lenX0 : Term := app "len" lSig0 [some (.var 0)]
+#guard !ReflectLeaf.check T4b ⟨["len"], none, []⟩ S4 [] (ReflectLeafKind.unfold "len" [.sort .integer] 0)
+  (leaf [lenX0] .truth (.eq lenX0 (.measure .listLength (.var 0))))
+#guard !ReflectLeaf.check T4b ⟨["len"], none, [(.var 0, .list (.base .integer8))]⟩ S4 [] (ReflectLeafKind.appResult "len" [.sort .integer])
+  (leaf [lenX0] .truth (.le (.integer 0) lenX0))
 
--- 観測の無い型の引数（準必須 2）: `constZero<T>(x: T) = 0` を型引数 `.other` で呼ぶ適用の `[none]`。
-def zSig : SymbolSig := ⟨[.tvar 0], .fixed .integer, none, []⟩
+-- 観測の無い型の引数: `constZero<T>(x: T) = 0` を型引数 `.other` で呼ぶ適用の `[none]`。
+def zSig : SymbolSig := ⟨[.tvar 0], .fixed .integer, none, [.tvar 0]⟩
 def zSigO : SymbolSig := zSig.substTypeAt 0 [.other]
 def T5 : LogicDefs := [("constZero", row zSig 1 [.tvar 0] int [] [⟨.truth, .integer 0⟩])]
 def zApp : Term := app "constZero" zSigO [none]
@@ -135,11 +145,11 @@ def bRes : PreparedLeaf := leaf [bApp] .truth .truth
 #guard ReflectLeaf.check T6 ⟨["bnd"], none, [(.var 0, .list int)]⟩ S6 [] (ReflectLeafKind.unfold "bnd" [] 0) bLeaf
 #guard ReflectLeaf.check T6 ⟨["bnd"], none, []⟩ S6 [] (ReflectLeafKind.unfold "bnd" [] 0) bLeaf
 
--- 観測の無い位置のスロット `none` を読む篩（準必須 2）: `wb<T>(f: T, xs: List[Integer{v | v <= f}])` を型引数 `.other` で
+-- 観測の無い位置のスロット `none` を読む篩: `wb<T>(f: T, xs: List[Integer{v | v <= f}])` を型引数 `.other` で
 -- 呼ぶ。入れ子の篩の `f` は置換で整数 0 に潰れるので、上界 0 の主張と構文で合っても断る。引数の篩が `f` を読む
 -- `wr<T>(f: T, n: Integer{n | f <= n})` も、前件の `f` が潰れるので断る。
-def wSig : SymbolSig := ⟨[.tvar 0, .fixed .list], .fixed .integer, none, []⟩
-def wrSig : SymbolSig := ⟨[.tvar 0, .fixed .integer], .fixed .integer, none, []⟩
+def wSig : SymbolSig := ⟨[.tvar 0, .fixed .list], .fixed .integer, none, [.tvar 0]⟩
+def wrSig : SymbolSig := ⟨[.tvar 0, .fixed .integer], .fixed .integer, none, [.tvar 0]⟩
 def T12 : LogicDefs :=
   [("wb", row wSig 1 [.tvar 0, .list (.refined int (.le (.var 0) (.var 1)))] int [] [⟨.truth, .integer 0⟩] nonNeg),
    ("wr", row wrSig 1 [.tvar 0, int] int [.le (.var 1) (.var 0)] [⟨.truth, .integer 0⟩] nonNeg)]
@@ -158,7 +168,7 @@ def posX : Term := app "pos" iSig [some (.var 0)]
 #guard ReflectLeaf.check T7 ⟨["pos"], none, [(.var 0, int)]⟩ S1 [] (ReflectLeafKind.appResult "pos" []) (leaf [posX] .truth (.le (.integer 0) posX))
 #guard !ReflectLeaf.check T7 ⟨[], none, [(.var 0, int)]⟩ S1 [] (ReflectLeafKind.appResult "pos" []) (leaf [posX] .truth (.le (.integer 0) posX))
 
--- 合同（準必須 3）。整数の位置は `.eq`、浮動小数点の位置は `obsEq` と両辺の sort、型変数の位置は構文の一致だけ。
+-- 合同。整数の位置は `.eq`、浮動小数点の位置は `obsEq` と両辺の sort、型変数の位置は構文の一致だけ。
 def two : SymbolSig := ⟨[.fixed .integer, .fixed .float64], .fixed .integer, none, []⟩
 def T8 : LogicDefs := [("k", row two 0 [int, .base .float] int [] [⟨.truth, .var 1⟩])]
 def S8 : List SortSlot := [.fixed .float64, .fixed .float64, .fixed .integer, .fixed .integer]
@@ -172,7 +182,7 @@ def kB : Term := app "k" two [some (.var 2), some (.var 0)]
 #guard !ReflectLeaf.check T8 ⟨[], none, []⟩ S8 [] (ReflectLeafKind.appCongr "k" [])
   (leaf [kA, app "k" two [some (.var 2), some (.var 2)]] (.and (.eq (.var 3) (.var 2)) (.obsEq .float64 (.var 1) (.var 2)))
     (.eq kA (app "k" two [some (.var 2), some (.var 2)])))
-def idSig : SymbolSig := ⟨[.tvar 0], .tvar 0, none, []⟩
+def idSig : SymbolSig := ⟨[.tvar 0], .tvar 0, none, [.tvar 0]⟩
 def T9 : LogicDefs := [("ident", row idSig 1 [.tvar 0] (.tvar 0) [] [⟨.truth, .var 0⟩])]
 def idSigT : SymbolSig := idSig.substTypeAt 0 [.tvar 0]
 def S9 : List SortSlot := [.tvar 0, .tvar 0]
@@ -214,7 +224,7 @@ def cdDecrease : Pred := .and (.le (.integer 0) nMinus1) (.lt nMinus1 (.var 0))
 #guard !ReflectLeaf.check T11 cdScope S1 [] (ReflectLeafKind.appResultRec "cd" []) (cdLeaf .truth)
 #guard !ReflectLeaf.check T11 ⟨[], some (["other"], .var 0), []⟩ S1 [] (ReflectLeafKind.appResultRec "cd" [])
   (cdLeaf cdDecrease)
--- data と list を返す関数の結論の `fieldRelation`（軽微 1）: `idT(t: Tree) = t`、`idL(xs: List[Integer]) = xs`。
+-- data と list を返す関数の結論の `fieldRelation`: `idT(t: Tree) = t`、`idL(xs: List[Integer]) = xs`。
 def dSig : SymbolSig := ⟨[.fixed .data], .fixed .data, none, []⟩
 def lsSig : SymbolSig := ⟨[.fixed .list], .fixed .list, none, []⟩
 def T13 : LogicDefs :=
@@ -229,7 +239,7 @@ def idLX : Term := app "idL" lsSig [some (.var 0)]
 #guard !ReflectLeaf.check T13 ⟨["idL"], none, []⟩ S4 [] (ReflectLeafKind.unfold "idL" [] 0)
   (leaf [idLX] .truth (fieldRelation .list [] none idTX (.var 0)))
 
--- 核の葉の検査 `PreparedLeaf.checkRaw` は、補題 `reflect` の葉を `ReflectLeaf.check` へ渡す（軽微 1）。
+-- 核の葉の検査 `PreparedLeaf.checkRaw` は、補題 `reflect` の葉を `ReflectLeaf.check` へ渡す。
 def incLeaf : PreparedLeaf := leaf [incX] .truth (.eq incX (incRhs (.var 0)))
 #guard PreparedLeaf.checkRaw T1 A1 S1 [] { incLeaf with lemma := .reflect (.unfold "inc" [] 0) }
 #guard !PreparedLeaf.checkRaw T1 A1 S1 [] { incLeaf with lemma := .reflect (.unfold "inc" [] 1) }

@@ -11,8 +11,8 @@ import Benitoite.Release.Refinement.MathReadingFuel
 述語の連言と選言は、燃料つきの評価器と同じく左から短絡して読むので、右の述語の呼出しは、左の述語の `ι` での値が
 短絡しない値のときだけ求める。節の列も、guard が `ι` で真になる最初の節の結果だけを読む。
 
-最後に、定義の表の一つの関数について、節の列の呼出しが燃料を持てば、ある燃料で評価器が値を返し、その値は標準の
-モデルで読む節の値であること（`LogicDefs.evalFuel_exists_of_calls`）を置く。どれも型付けの規則・論理の導出・主な定理には
+最後に、定義の表の一つの関数について、評価の guard と節の列の呼出しが燃料を持ち、評価の guard が真なら、ある燃料で
+評価器が値を返し、その値は標準のモデルで読む節の値であること（`LogicDefs.evalFuel_exists_of_calls`）を置く。どれも型付けの規則・論理の導出・主な定理には
 つないでいない。
 -/
 namespace Benitoite.Release.Refinement
@@ -260,30 +260,47 @@ end CallsFuel
 theorem LogicDefs.evalFuel_mono_le (L : LogicDefs) : ∀ {n m : Nat}, n ≤ m → (L.evalFuel n).Le (L.evalFuel m) :=
   fun h => LogicDefs.evalFuel_le h
 
-/-- 定義の表の関数 `f` の節の列の呼出し（標準のモデルに型引数の割当 `τs` を置いて読む）が燃料を持てば、ある燃料で
-評価器は値を返し、その値は標準のモデルで読む節の値である。 -/
+/-- 行の評価の guard の呼出しが表の列 `G` の燃料を持ち、guard が `ι` で真である。 -/
+def LogicDef.GuardCallsOk (G : Nat → FuelTable) (ι : SymbolModel) (η : ObservationEnvModel) (d : LogicDef) : Prop :=
+  d.evalGuard.CallsOk G ι η ∧ d.evalGuard.interpret ι η = true
+
+/-- 評価の guard が真の述語の行では、guard の条件は自明に成り立つ。 -/
+theorem LogicDef.guardCallsOk_of_truth {G : Nat → FuelTable} {ι : SymbolModel} {η : ObservationEnvModel}
+    {d : LogicDef} (h : d.evalGuard = .truth) : d.GuardCallsOk G ι η := by
+  rw [LogicDef.GuardCallsOk, h]
+  exact ⟨trivial, rfl⟩
+
+/-- 定義の表の関数 `f` の評価の guard と節の列の呼出し（標準のモデルに型引数の割当 `τs` を置いて読む）が燃料を持ち、
+評価の guard が真なら、ある燃料で評価器は値を返し、その値は標準のモデルで読む節の値である。 -/
 theorem LogicDefs.evalFuel_exists_of_calls {L : LogicDefs} {f : FunName} {τs : List (Option «Sort»)}
     {os : List (Option Observation)} {d : LogicDef} (hd : L.lookup f = some d)
+    (hg : d.GuardCallsOk L.evalFuel (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os))
     (h : LogicDefs.ClausesCallsOk L.evalFuel (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os)
       d.clauses) :
     ∃ N, L.evalFuel N f τs os =
       some (LogicDefs.clausesValue (L.standardModel.withTypeArgs τs) (ObservationEnvModel.ofArgs os) d.clauses) := by
-  obtain ⟨N, hN⟩ := LogicDefs.evalClauses_exists_of_calls (G := L.evalFuel) (τs := τs)
+  obtain ⟨N₁, hN₁⟩ := LogicDefs.evalClauses_exists_of_calls (G := L.evalFuel) (τs := τs)
     (LogicDefs.evalFuel_mono_le L) (fun n => LogicDefs.evalFuel_agrees_standard L n τs)
     (LogicDefs.standardModel_fits L τs) d.clauses h
-  refine ⟨N + 1, ?_⟩
-  show (match L.evalFuel N f τs os with
+  obtain ⟨N₀, hN₀⟩ := Pred.observeWith_exists_of_calls (G := L.evalFuel) (τs := τs)
+    (LogicDefs.evalFuel_mono_le L) (fun n => LogicDefs.evalFuel_agrees_standard L n τs)
+    (LogicDefs.standardModel_fits L τs) d.evalGuard hg.1
+  refine ⟨max N₀ N₁ + 1, ?_⟩
+  show (match L.evalFuel (max N₀ N₁) f τs os with
     | some o => some o
     | none => match L.lookup f with
       | none => some none
-      | some d => LogicDefs.evalClauses (L.evalFuel N) τs (ObservationEnvModel.ofArgs os) d.clauses) = _
-  cases hn : L.evalFuel N f τs os with
+      | some d => match d.evalGuard.observeWith (L.evalFuel (max N₀ N₁)) τs (ObservationEnvModel.ofArgs os) with
+        | some true => LogicDefs.evalClauses (L.evalFuel (max N₀ N₁)) τs (ObservationEnvModel.ofArgs os) d.clauses
+        | some false => some none
+        | none => none) = _
+  cases hn : L.evalFuel (max N₀ N₁) f τs os with
   | some o =>
     simp only
-    rw [LogicDefs.clausesValue_standard hd N hn]
+    rw [LogicDefs.clausesValue_standard hd hg.2 (max N₀ N₁) hn]
   | none =>
-    simp only [hd]
-    exact hN N (Nat.le_refl N)
+    simp only [hd, hN₀ (max N₀ N₁) (Nat.le_max_left _ _), hg.2]
+    exact hN₁ (max N₀ N₁) (Nat.le_max_right _ _)
 
 /-! ## 例 -/
 
@@ -299,7 +316,7 @@ theorem seven_calls :
 theorem seven_terminates : ∃ N, EvalExample.table.evalFuel N "seven" [] [none] =
     some (LogicDefs.clausesValue (EvalExample.table.standardModel.withTypeArgs []) (ObservationEnvModel.ofArgs [none])
       EvalExample.sevenRow.clauses) :=
-  LogicDefs.evalFuel_exists_of_calls rfl seven_calls
+  LogicDefs.evalFuel_exists_of_calls rfl (LogicDef.guardCallsOk_of_truth rfl) seven_calls
 
 end FuelCallsExample
 
