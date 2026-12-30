@@ -16,10 +16,11 @@ import Benitoite.Release.Refinement.Surface.ReflectBody
 - 証人（局所の値を閉じた型 `Ty.closeValues`）の版: 閉じた型は関数の型を持たない（`Ty.closeRefinements` が固定の
   代わりの型に替える）ので、篩の写しが整形式を保つ（`Ty.closeSigs_closeValues_wf`）。
 - `MathMeaning.subst_closeSigs_iff`: 証人の列の全てを閉じても、代入した型の意味は同じである。
-- `LogicDefs.declSigsClosed_of_lookup`: 表の構文の整形式から、行の仮引数と結果の型が族に入り、引数の篩が署名の
-  型変数を持たないこと。
-- 割当の橋（`LogicDefs.argsPre_closeSigs`・`LogicDefs.ResultHoldsAt.closeSigs_math`）: 呼ぶ側の記号の意味で読む
+- `LogicDef.declSigsClosed_facts`: 行の判定 `LogicDef.declSigsClosed?` から、行の仮引数と結果の型が族に入り、引数の
+  篩が署名の型変数を持たないこと。`LogicDefs.declSigsClosed_of_lookup` は表の構文の整形式から読む形である。
+- 割当の橋（`LogicDefs.argsPre_closeSigs_of`・`LogicDefs.ResultHoldsAt.closeSigs_math_of`）: 呼ぶ側の記号の意味で読む
   引数の意味から、閉じた証人の列での呼ばれる側の前提を作り、`ResultHoldsAt` の結論を呼ぶ側の記号の意味の読みへ戻す。
+  行の判定を受ける。表の構文の整形式から読む形は `LogicDefs.argsPre_closeSigs`・`LogicDefs.ResultHoldsAt.closeSigs_math`。
 
 どれも、`@reflect` の関数の呼出しの腕にはまだつないでいない。
 -/
@@ -246,21 +247,32 @@ theorem Ty.closeSigs_closeValues_wf (ι : SymbolModel) {ν : ObservationEnv} {nr
 
 /-! ## 表の構文の整形式から -/
 
+/-- 行の判定 `LogicDef.declSigsClosed?` が真なら、行の仮引数と結果の型は篩の述語が署名の型変数を持たない族に入り、引数の
+篩は署名の型変数を持たない。 -/
+theorem LogicDef.declSigsClosed_facts {d : LogicDef} (hx : d.declSigsClosed? = true) :
+    (∀ a ∈ d.params, a.AllPredsNoTVar) ∧ d.ret.AllPredsNoTVar ∧
+      ∀ p ∈ d.argumentRefinements, p.AllSigs SymbolSig.NoTVar := by
+  simp only [LogicDef.declSigsClosed?, Bool.and_eq_true, List.all_eq_true] at hx
+  exact ⟨fun a ha => Ty.allPredsNoTVar_of_predsNoTVar (Surface.CheckVariance.tySigsClosed_sound a (hx.1.1 a ha)),
+    Ty.allPredsNoTVar_of_predsNoTVar (Surface.CheckVariance.tySigsClosed_sound _ hx.1.2),
+    fun p hp => Surface.CheckVariance.predSigsClosed_sound p (hx.2 p hp)⟩
+
 namespace Surface
+
+/-- 表の構文の整形式は、表で引いた行の判定 `LogicDef.declSigsClosed?` を与える。 -/
+theorem LogicDefs.declSigsClosed_of_wellFormed {L : LogicDefs} (h : LogicDefs.reflectWellFormedOk L = true)
+    {g : FunName} {d : LogicDef} (hd : L.lookup g = some d) : d.declSigsClosed? = true := by
+  obtain ⟨before, after, eq, _⟩ := List.lookup_eq_some_iff.mp hd
+  have hm : (g, d) ∈ L := by rw [eq]; exact List.mem_append_right _ List.mem_cons_self
+  simp only [LogicDefs.reflectWellFormedOk, Bool.and_eq_true, List.all_eq_true] at h
+  exact (h.2 (g, d) hm).2
 
 /-- 表で引いた行の仮引数と結果の型は、篩の述語が署名の型変数を持たない族に入る。 -/
 theorem LogicDefs.declSigsClosed_of_lookup {L : LogicDefs} (h : LogicDefs.reflectWellFormedOk L = true) {g : FunName}
     {d : LogicDef} (hd : L.lookup g = some d) :
     (∀ a ∈ d.params, a.AllPredsNoTVar) ∧ d.ret.AllPredsNoTVar ∧
-      ∀ p ∈ d.argumentRefinements, p.AllSigs SymbolSig.NoTVar := by
-  obtain ⟨before, after, eq, _⟩ := List.lookup_eq_some_iff.mp hd
-  have hm : (g, d) ∈ L := by rw [eq]; exact List.mem_append_right _ List.mem_cons_self
-  simp only [LogicDefs.reflectWellFormedOk, Bool.and_eq_true, List.all_eq_true] at h
-  have hx := (h.2 (g, d) hm).2
-  simp only [LogicDef.declSigsClosed?, Bool.and_eq_true, List.all_eq_true] at hx
-  exact ⟨fun a ha => Ty.allPredsNoTVar_of_predsNoTVar (CheckVariance.tySigsClosed_sound a (hx.1.1 a ha)),
-    Ty.allPredsNoTVar_of_predsNoTVar (CheckVariance.tySigsClosed_sound _ hx.1.2),
-    fun p hp => CheckVariance.predSigsClosed_sound p (hx.2 p hp)⟩
+      ∀ p ∈ d.argumentRefinements, p.AllSigs SymbolSig.NoTVar :=
+  LogicDef.declSigsClosed_facts (LogicDefs.declSigsClosed_of_wellFormed h hd)
 
 end Surface
 
@@ -301,16 +313,16 @@ theorem MathArgs.subst_closeSigs_iff {cons : ConName → Option ConDecl} (hread 
     MathArgs.of_iff (by simp) (fun i a b ha hb η o h => (key i b a hb ha η o).mpr h)⟩
 
 /-- 引数の側の橋: 呼ぶ側の記号の意味で読む引数の意味と引数の篩から、閉じた証人の列での呼ばれる側の前提を得る。 -/
-theorem LogicDefs.argsPre_closeSigs {cons : ConName → Option ConDecl} {L : LogicDefs} (hcons : ConsFieldsNoTVar cons)
-    (hread : ConsFieldsReadable cons) (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName}
-    {d : LogicDef} (hd : L.lookup g = some d) {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply)
+theorem LogicDefs.argsPre_closeSigs_of {cons : ConName → Option ConDecl} {L : LogicDefs} (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) {g : FunName} {d : LogicDef} (hd : L.lookup g = some d)
+    (hdc : d.declSigsClosed? = true) {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply)
     {W : List Ty} {os : List (Option Observation)} (hl : W.length = d.tparams)
     (hw : ∀ t ∈ W.map (Ty.closeSigs ι), t.WF 0 0 0) (ho : ∀ t ∈ W, t.Ordinary)
     (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True))
     (hargs : MathArgs cons ι (d.params.map (·.subst W [])) os)
     (hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι (ObservationEnvModel.ofArgs os) = true) :
     L.ArgsPre cons L.standardModel g (W.map (Ty.closeSigs ι)) os := by
-  obtain ⟨hpar, -, hrs⟩ := Surface.LogicDefs.declSigsClosed_of_lookup hwf hd
+  obtain ⟨hpar, -, hrs⟩ := LogicDef.declSigsClosed_facts hdc
   have hG := Ty.allPredsNoTVar_family hcons
   have hap' : ι.apply = (L.standardModel.withTypeArgs (Ty.typeArgSorts (W.map (Ty.closeSigs ι)))).apply := hap
   refine ⟨d, hd, by simpa using hl, hw, fun t ht => ?_, ?_, fun p hp => ?_⟩
@@ -324,11 +336,24 @@ theorem LogicDefs.argsPre_closeSigs {cons : ConName → Option ConDecl} {L : Log
   · rw [← Pred.interpret_tvarIrrel hap' (hrs p hp)]
     exact hrefs p hp
 
-/-- 結果の側の橋: 閉じた証人の列での `ResultHoldsAt` から、呼ぶ側の記号の意味で読む結果の型の意味を得る。 -/
-theorem LogicDefs.ResultHoldsAt.closeSigs_math {cons : ConName → Option ConDecl} {L : LogicDefs}
-    (hcons : ConsFieldsNoTVar cons) (hread : ConsFieldsReadable cons)
-    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef} (hd : L.lookup g = some d)
-    {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply) {W : List Ty} {os : List (Option Observation)}
+/-- 表の構文の整形式から行の判定を読む形。 -/
+theorem LogicDefs.argsPre_closeSigs {cons : ConName → Option ConDecl} {L : LogicDefs} (hcons : ConsFieldsNoTVar cons)
+    (hread : ConsFieldsReadable cons) (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName}
+    {d : LogicDef} (hd : L.lookup g = some d) {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply)
+    {W : List Ty} {os : List (Option Observation)} (hl : W.length = d.tparams)
+    (hw : ∀ t ∈ W.map (Ty.closeSigs ι), t.WF 0 0 0) (ho : ∀ t ∈ W, t.Ordinary)
+    (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True))
+    (hargs : MathArgs cons ι (d.params.map (·.subst W [])) os)
+    (hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι (ObservationEnvModel.ofArgs os) = true) :
+    L.ArgsPre cons L.standardModel g (W.map (Ty.closeSigs ι)) os :=
+  LogicDefs.argsPre_closeSigs_of hcons hread hd (Surface.LogicDefs.declSigsClosed_of_wellFormed hwf hd) hap hl hw ho
+    hps hargs hrefs
+
+/-- 結果の側の橋: 閉じた証人の列での `ResultHoldsAt` から、呼ぶ側の記号の意味で読む結果の型の意味を得る。行の判定
+`LogicDef.declSigsClosed?` を受ける。 -/
+theorem LogicDefs.ResultHoldsAt.closeSigs_math_of {cons : ConName → Option ConDecl} {L : LogicDefs}
+    (hcons : ConsFieldsNoTVar cons) (hread : ConsFieldsReadable cons) {g : FunName} {d : LogicDef}
+    (hd : L.lookup g = some d) (hdc : d.declSigsClosed? = true) {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply) {W : List Ty} {os : List (Option Observation)}
     (hres : L.ResultHoldsAt cons L.standardModel g (W.map (Ty.closeSigs ι)) os) (hl : W.length = d.tparams)
     (hw : ∀ t ∈ W.map (Ty.closeSigs ι), t.WF 0 0 0) (ho : ∀ t ∈ W, t.Ordinary)
     (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
@@ -337,10 +362,10 @@ theorem LogicDefs.ResultHoldsAt.closeSigs_math {cons : ConName → Option ConDec
     MathMeaning cons ι (ObservationEnvModel.ofArgs os) (d.ret.subst W [])
       (ι.apply (.defined g) (Ty.typeArgSorts W) os) := by
   obtain ⟨d', hd', hl', hw', ho', hargs', hrefs'⟩ :=
-    LogicDefs.argsPre_closeSigs hcons hread hwf hd hap hl hw ho hps hargs hrefs
+    LogicDefs.argsPre_closeSigs_of hcons hread hd hdc hap hl hw ho hps hargs hrefs
   rw [hd] at hd'
   cases hd'
-  obtain ⟨-, hret, -⟩ := Surface.LogicDefs.declSigsClosed_of_lookup hwf hd
+  obtain ⟨-, hret, -⟩ := LogicDef.declSigsClosed_facts hdc
   have hG := Ty.allPredsNoTVar_family hcons
   have h := hres d hd hl' hw' ho' hargs' hrefs'
   have hap' : (L.standardModel.withTypeArgs (Ty.typeArgSorts (W.map (Ty.closeSigs ι)))).apply = ι.apply := hap.symm
@@ -351,6 +376,21 @@ theorem LogicDefs.ResultHoldsAt.closeSigs_math {cons : ConName → Option ConDec
   have h2 := MathMeaning.tvarIrrel hG hap' hGr h
   rw [Ty.typeArgSorts_closeSigs, ← hap] at h2
   exact (MathMeaning.subst_closeSigs_iff hread W d.ret hrr _).mp h2
+
+/-- 表の構文の整形式から行の判定を読む形。 -/
+theorem LogicDefs.ResultHoldsAt.closeSigs_math {cons : ConName → Option ConDecl} {L : LogicDefs}
+    (hcons : ConsFieldsNoTVar cons) (hread : ConsFieldsReadable cons)
+    (hwf : Surface.LogicDefs.reflectWellFormedOk L = true) {g : FunName} {d : LogicDef} (hd : L.lookup g = some d)
+    {ι : SymbolModel} (hap : ι.apply = L.standardModel.apply) {W : List Ty} {os : List (Option Observation)}
+    (hres : L.ResultHoldsAt cons L.standardModel g (W.map (Ty.closeSigs ι)) os) (hl : W.length = d.tparams)
+    (hw : ∀ t ∈ W.map (Ty.closeSigs ι), t.WF 0 0 0) (ho : ∀ t ∈ W, t.Ordinary)
+    (hps : ∀ a ∈ d.params, a.ReadPredsAt (fun _ _ => True)) (hrr : d.ret.ReadPredsAt (fun _ _ => True))
+    (hargs : MathArgs cons ι (d.params.map (·.subst W [])) os)
+    (hrefs : ∀ p ∈ d.argumentRefinements, p.interpret ι (ObservationEnvModel.ofArgs os) = true) :
+    MathMeaning cons ι (ObservationEnvModel.ofArgs os) (d.ret.subst W [])
+      (ι.apply (.defined g) (Ty.typeArgSorts W) os) :=
+  LogicDefs.ResultHoldsAt.closeSigs_math_of hcons hread hd (Surface.LogicDefs.declSigsClosed_of_wellFormed hwf hd) hap
+    hres hl hw ho hps hrr hargs hrefs
 
 /-! ## 例 -/
 
