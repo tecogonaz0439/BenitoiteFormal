@@ -68,6 +68,10 @@ theorem share_entails : Entails portTable .empty intSorts [Pred.ofConjuncts shar
 -- `q <= p` の無い前提では、`p = q` の否定の一つの枝が閉じない。
 #guard !CertificateKernel.check portTable .empty intSorts (Pred.ofConjuncts [.le p q, .le p q, eqB fp tt]) shareGoal
   shareCert
+-- `q` の位置が観測を持たない表では、合同の葉の述語が観測の無い変数を読むので断る。整数の位置の前件 `p = q` の検査は
+-- 表を読まず、ほかの段も表の観測を見ないので、断るのは葉の述語の読む変数の検査だけである。
+#guard !CertificateKernel.check portTable .empty [.unobserved, .fixed .integer] (Pred.ofConjuncts sharePremises)
+  shareGoal shareCert
 
 /-! ## `List.isEmpty` の結果と else の枝の事実 -/
 
@@ -136,7 +140,8 @@ def posCert : Certificate :=
 #guard !CertificateKernel.check posTable ⟨[], none, []⟩ [.fixed .integer] .truth (.le (.integer 0) posX) posCert
 -- 引数の変数の sort が仮引数の sort と合わない表では断る。
 #guard !CertificateKernel.check posTable ⟨["pos"], none, []⟩ [.fixed .string] .truth (.le (.integer 0) posX) posCert
--- 引数の変数の位置が観測を持たない表では断る（葉の述語が表の観測の無い変数を読む）。
+-- 引数の変数の位置が観測を持たない表では断る（葉の述語が表の観測の無い変数を読む。引数の sort の検査も同じ入力を
+-- 断る）。
 #guard !CertificateKernel.check posTable ⟨["pos"], none, []⟩ [.unobserved] .truth (.le (.integer 0) posX) posCert
 
 -- 多相の関数の結果の篩: `len<T>(xs: List[T]) -> Integer{r | 0 <= r}` を型引数 `Integer` で呼ぶ。list の位置は範囲の主張を
