@@ -1,4 +1,4 @@
-import Benitoite.Interval.BudgetNormal
+import Benitoite.Interval.BudgetIndependentHead
 
 /-! # 同じ予算付きの走査が保存する返却値の所属 -/
 namespace Benitoite.Interval.BudgetAnalysis
