@@ -57,7 +57,7 @@ theorem independentWith_silent (input : IndependentInput) (env : AbstractEnv)
   intro ignored limits parent
   unfold captureIndependent
   dsimp only
-  cases prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
     cases outcome with
     | error reason => rfl
@@ -179,6 +179,13 @@ theorem unknownChildren_silent
       (fun env b => independentWith_silent (.block b) env _)
       fuel sb sa sc env source
 
+theorem callChildren_silent (runExpr fuel env callee sources) :
+    Silent (callChildren runExpr fuel env callee sources >>= callUnknown) := by
+  apply silent_bind _ (fun _ => by intro limits ctx; rfl)
+  intro limits ctx
+  rw [(callChildren_drops runExpr (fun _ _ => pure baseUnknown) fuel env callee [] [] sources).context]
+  exact unknownChildren_silent _ _ _ _ _ limits ctx
+
 /-- 一つの番号列に属し、その構文から認定した対象演算に一致する警告。 -/
 def LocatedIn (key : OperationKey) (sources : List Expr) (warning : IntervalWarning) : Prop :=
   ∃ source, (warning.key, source) ∈ numberFrom key sources ∧
@@ -251,8 +258,9 @@ theorem located_bind_empty {work : Analysis α} {next : α → Analysis β} {sou
     (hn : ∀ value, Located (next value) [] extra) : Located (work >>= next) sources extra := by
   simpa only [List.append_nil] using located_bind walk h hn
 
-theorem located_unsupported (extra : IntervalWarning → Prop) : Located unsupported [] extra := by
-  exact (show Silent unsupported from by intro limits ctx; rfl).located [] walk_unsupported extra
+theorem located_unsupported {leaf : Bool} (extra : IntervalWarning → Prop) :
+    Located (unsupportedWith leaf) [] extra := by
+  exact (show Silent (unsupportedWith leaf) from by intro limits ctx; rfl).located [] walk_unsupported extra
 
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/
 theorem located_widthLiteral (kind : IntKind) (value : Int) (extra : IntervalWarning → Prop) :
@@ -487,8 +495,9 @@ theorem analysis_located_all (fuel : Nat) :
         cases found : rangeCallAt env key (.call callee labels positions sources) with
         | none =>
           simpa only [surfacePreorder, List.tail_cons, List.append_eq] using
-            located_bind_empty (sc env (.call callee labels positions sources))
-              (lc env (.call callee labels positions sources) _) (fun _ => located_unsupported _)
+            (callChildren_silent (expr fuel) fuel env callee sources).located _
+              (walk_bind_empty ((callChildren_drops _ _ _ _ _ _ _ _).walk
+                (sc env (.call callee labels positions sources))) (fun _ => walk_map walk_unsupported _)) _
         | some binding =>
           apply located_bind (se callee) ((skip_located fuel _).1 callee)
           intro _

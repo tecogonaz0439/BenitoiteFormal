@@ -28,11 +28,11 @@ def IndependentResult.approx (entry : IndependentResult) : BaseApprox :=
   { (match entry.result with | .ok value => value | .error _ => baseUnknown) with
     warnings := entry.warningsRev }
 
-/-- 独立入力自身の成否と未対応の印から返却域を読む。 -/
+/-- 独立入力自身の成否と返却の印から返却域を読む。 -/
 def IndependentResult.returned (entry : IndependentResult) : BaseValueApprox :=
   match entry.result with
   | .error _ => .unknown
-  | .ok value => if entry.unsupported then .unknown else value.returned
+  | .ok value => if entry.returnUnknown then .unknown else value.returned
 
 /-- 入力ごとの保証。位置・構文的な到達可能性は評価導出に依存しない。 -/
 def IndependentResult.Sound (entry : IndependentResult) : Prop :=
@@ -51,30 +51,6 @@ theorem IndependentResult.Sound.located {entry : IndependentResult} (h : entry.S
     {warning : IntervalWarning} (member : warning ∈ entry.warningsRev) :
     LocatedIn entry.key (entry.input.syntacticReach.map Prod.snd) warning :=
   (h.1 warning member).located
-
-/-- 忘却の成功値は forget と一致し、警告列・保存入力・次キーは変えない。 -/
-theorem prepareIndependent_spec (env : AbstractEnv) (limits : Limits) (ctx : Context) :
-    (prepareIndependent env limits ctx).2.warningsRev = ctx.warningsRev ∧
-    (prepareIndependent env limits ctx).2.independentRev = ctx.independentRev ∧
-    (prepareIndependent env limits ctx).2.next = ctx.next ∧
-    ∀ initial, (prepareIndependent env limits ctx).1 = .ok initial → initial = forget env := by
-  unfold prepareIndependent
-  cases run : scan (BudgetScan.forgetEnv env) limits ctx with
-  | mk outcome final =>
-    have saved := scan_preserves_saved (BudgetScan.forgetEnv env) limits ctx
-    have inputs : final.independentRev = ctx.independentRev := by
-      unfold scan at run
-      cases h : (BudgetScan.forgetEnv env).run limits ctx.budget <;> simp [h] at run <;>
-        cases run <;> rfl
-    have same := success_scan_agrees _ _ (BudgetScan.forgetEnv_agrees env)
-    cases outcome with
-    | error reason =>
-      exact ⟨by simpa only [run] using saved.1, inputs,
-        by simpa only [run] using saved.2.2.1, by intro value ok; cases ok⟩
-    | ok initial =>
-      exact ⟨by simpa only [run] using saved.1, inputs,
-        by simpa only [run] using saved.2.2.1, fun value ok => by
-          cases ok; exact same limits ctx initial (by simp [run])⟩
 
 /-- 停止を含め、一つの走査が入力の保存列へ健全な追加分だけを加える条件。 -/
 def SavesInputs (work : Analysis α) : Prop :=
@@ -188,8 +164,8 @@ theorem keepsInputs_saveWarnings (warnings : List IntervalWarning) : KeepsInputs
     intro ignored
     exact ih
 
-theorem keepsInputs_unsupported : KeepsInputs unsupported := by
-  unfold unsupported
+theorem keepsInputs_unsupported {leaf : Bool} : KeepsInputs (unsupportedWith leaf) := by
+  unfold unsupportedWith
   apply keepsInputs_bind (keepsInputs_modify _ (by intros; rfl))
   intro ignored
   exact keepsInputs_pure _

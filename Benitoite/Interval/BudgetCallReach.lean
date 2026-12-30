@@ -85,8 +85,9 @@ theorem within_identified {source : Expr} {children : CallReach.Scope} {next : O
   · exact Or.inr (Or.inl (same ▸ own))
   · exact Or.inr (Or.inr (advanced ▸ child))
 
-theorem within_unsupported (extra : IntervalWarning → Prop) : Within unsupported empty extra :=
-  silent_within (show Silent unsupported from by intro limits ctx; rfl) empty extra walk_unsupported
+theorem within_unsupported {leaf : Bool} (extra : IntervalWarning → Prop) :
+    Within (unsupportedWith leaf) empty extra :=
+  silent_within (show Silent (unsupportedWith leaf) from by intro limits ctx; rfl) empty extra walk_unsupported
 
 theorem within_widthLiteral (kind : IntKind) (value : Int) (extra : IntervalWarning → Prop) :
     Within (widthLiteral kind value) empty extra := by
@@ -130,11 +131,19 @@ theorem within_branch (env source tested truth run skip plan extra)
 
 theorem within_unknown (fuel : Nat) (env : AbstractEnv) (source : Expr) (plan : CallReach.Scope) (extra) :
     Within (unknownChildren (BudgetAnalysis.expr fuel) (BudgetAnalysis.block fuel) fuel env source
-      >>= fun _ => unsupported) plan extra := by
+      >>= fun _ => unsupportedWith (childlessValue source)) plan extra := by
   apply silent_within
     (silent_bind (unknownChildren_silent _ _ _ _ _) (fun _ => by intro limits ctx; rfl)) plan extra
   exact walk_bind_empty (unknownChildren_walk _ _ ((BudgetAnalysis.analysis_walk fuel).1)
     ((BudgetAnalysis.analysis_walk fuel).2.2.1) fuel env source) (fun _ => walk_unsupported)
+
+theorem within_unknown_call (fuel : Nat) (env : AbstractEnv) (callee : Expr) (sources : Exprs)
+    (plan : CallReach.Scope) (extra) :
+    Within (callChildren (BudgetAnalysis.expr fuel) fuel env callee sources >>= callUnknown) plan extra := by
+  have walk := BudgetAnalysis.analysis_walk fuel
+  have old := unknownChildren_walk _ _ walk.1 walk.2.2.1 fuel env (.call callee [] [] sources)
+  exact silent_within (callChildren_silent _ _ _ _ _) plan extra
+    (walk_bind_empty ((callChildren_drops _ _ _ _ _ _ _ _).walk old) (fun _ => walk_map walk_unsupported _))
 
 theorem analysis_walk (fuel : Nat) :
     (∀ env source {scopeEnv : AbstractEnv}, Walk (BudgetAnalysis.expr fuel env source) (CallReach.expr scopeEnv source).sources) ∧
@@ -186,7 +195,7 @@ theorem expr_unrecognized_call_silent_at (fuel : Nat) (env : AbstractEnv)
     apply spec_bind (spec_scan_agrees _ _ (BudgetScan.rangeCall_agrees _ _ _) limits classified _ _)
     intro recognized ready recognizedOk recognizedEq
     rw [recognizedEq, keyEq, same, unknown]
-    apply spec_mono (within_unknown fuel env (.call callee labels positions arguments)
+    apply spec_mono (within_unknown_call fuel env callee arguments
       empty (fun _ => False) limits ready) (by intros; trivial) ?_ (by intros; trivial)
     intro warning member
     exact member.elim id id
@@ -343,7 +352,7 @@ theorem within_call (fuel : Nat) (env : AbstractEnv) (callee : Expr)
   rw [recognizedEq]
   cases known : rangeCallAt env key (.call callee labels positions sources) with
   | none =>
-    exact spec_mono (within_unknown fuel env (.call callee labels positions sources) empty (fun _ => False) limits ready)
+    exact spec_mono (within_unknown_call fuel env callee sources empty (fun _ => False) limits ready)
       (by intros; trivial) (fun _ h => False.elim (h.elim id id)) (by intros; trivial)
   | some binding =>
     apply spec_mono (valid key binding known limits ready) (by intros; trivial) _ (by intros; trivial)

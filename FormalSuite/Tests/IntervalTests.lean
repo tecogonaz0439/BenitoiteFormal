@@ -4,7 +4,7 @@ Full independent interval exchange test suite in Lean 4
 observation/exclusion inventory tests).
 
 Tests directly in-process via `Benitoite.Interval.Exchange.{readCorpus, analyzeCorpus, evalCorpus}`:
-1. Reader gates: duplicate JSON key rejection (`UniqueJson`), old exchange versions (v1/v2),
+1. Reader gates: duplicate JSON key rejection (`UniqueJson`), old exchange versions (v1–v3),
    old embedded Surface versions (v14..v17), invalid profiles, non-decimal integers.
 2. Independent `analyze` & `eval` comparisons across real interval ASTs (`point`, `minimum`,
    `maximum`, `addition`, `overflow`, `division`, `remainder`, `negation`, `returned`, `shortAnd`,
@@ -24,6 +24,7 @@ import FormalSuite.Harness
 import FormalSuite.Interval.Compare
 import FormalSuite.Interval.Manifest
 import FormalSuite.Interval.Stage
+import FormalSuite.Tests.IntervalReturnExamples
 import FormalCore.CliArgs
 
 namespace FormalSuite.Tests.IntervalTests
@@ -107,7 +108,7 @@ private def mkAfter (ops saved peak : Nat) : Json :=
     ])
   ]
 
-private def mkContext (name : String) (ops saved peak nextKey : Nat) : Json :=
+private def mkContext (name : String) (ops saved peak nextKey : Nat) (returnUnknown : Bool := false) : Json :=
   let idents : Array Json := (Array.range nextKey).map fun i => Json.arr #[toJson name, toJson (toString i)]
   Json.mkObj [
     ("budget", Json.mkObj [
@@ -125,7 +126,7 @@ private def mkContext (name : String) (ops saved peak nextKey : Nat) : Json :=
     ]),
     ("next", Json.arr #[toJson name, toJson (toString nextKey)]),
     ("identities", Json.arr idents),
-    ("unsupported", toJson false)
+    ("unsupported", toJson false), ("returnUnknown", toJson returnUnknown)
   ]
 
 private def mkDef (name : String) (retTy : Json) (bodyExpr : Json) (nodeTypes : Array (Nat × Json))
@@ -147,7 +148,7 @@ private def mkDef (name : String) (retTy : Json) (bodyExpr : Json) (nodeTypes : 
     ("nonIntegerOther", toJson false),
     ("mayFail", toJson (!expWarnings.isEmpty)),
     ("warnings", Json.arr expWarnings),
-    ("coverage", toJson "complete"),
+    ("coverage", toJson "complete"), ("returnUnknown", toJson false),
     ("after", mkAfter ops saved peak),
     ("independent", Json.arr #[])
   ]
@@ -216,15 +217,15 @@ private def wrapCorpus (profile : String) (defs : Array Json) (fuel : Nat := 64)
 /-- 1. Reader gate & duplicate-key tests. -/
 private def testIntervalReaderGates : IO Nat := do
   let mut checks : Nat := 0
-  let dupRaw := "{\"kind\":\"interval-corpus\",\"version\":3,\"version\":3,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
+  let dupRaw := "{\"kind\":\"interval-corpus\",\"version\":4,\"version\":4,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
   assertErr "duplicate key rejected by readCorpus" (readCorpus dupRaw); checks := checks + 1
-  for v in [1, 2] do
+  for v in [1, 2, 3] do
     let oldV := s!"\{\"kind\":\"interval-corpus\",\"version\":{v},\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
     assertErr s!"interval-corpus v{v} rejected" (readCorpus oldV); checks := checks + 1
   for sv in [14, 15, 16, 17, 18] do
-    let oldSv := s!"\{\"kind\":\"interval-corpus\",\"version\":3,\"surfaceVersion\":{sv},\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
+    let oldSv := s!"\{\"kind\":\"interval-corpus\",\"version\":4,\"surfaceVersion\":{sv},\"traversalVersion\":1,\"profile\":\"base\",\"inputs\":[]}"
     assertErr s!"embedded surfaceVersion {sv} rejected" (readCorpus oldSv); checks := checks + 1
-  let badProfile := "{\"kind\":\"interval-corpus\",\"version\":3,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"bogus\",\"inputs\":[]}"
+  let badProfile := "{\"kind\":\"interval-corpus\",\"version\":4,\"surfaceVersion\":20,\"traversalVersion\":1,\"profile\":\"bogus\",\"inputs\":[]}"
   assertErr "invalid profile rejected" (readCorpus badProfile); checks := checks + 1
   assertErr "duplicate key in observations" (validateSourceObservations "{\"version\":3,\"version\":3,\"inputs\":[]}"); checks := checks + 1
   assertErr "duplicate key in exclusions" (validateSourceExclusions "{\"version\":3,\"version\":3,\"inputs\":[]}"); checks := checks + 1
@@ -355,7 +356,7 @@ private def testLargeMultibyteStreaming (roots : RepoRoots) : IO Nat := do
     let bigStr := String.join (List.replicate 400 unitStr)
     let makeObsShard (fileName : String) (startIdx count : Nat) (injectDup : Bool := false) : IO Unit := do
       let h ← IO.FS.Handle.mk (tmp / fileName) .write
-      h.putStr "{\"kind\":\"interval-source-observations\",\"version\":2,\"inputs\":["
+      h.putStr "{\"kind\":\"interval-source-observations\",\"version\":3,\"inputs\":["
       for i in [:count] do
         if i > 0 then h.putStr ","
         if injectDup && i + 1 == count then
@@ -382,13 +383,13 @@ private def testLargeMultibyteStreaming (roots : RepoRoots) : IO Nat := do
     -- Actually exercise `validateSourceFileRaw` on the >8 MiB shard!
     let md0 ← (tmp / "s0.json").metadata
     assertTrue s!"s0.json exceeds 8 MiB chunk threshold (actual={md0.byteSize})" (md0.byteSize > 8 * 1024 * 1024); checks := checks + 1
-    validateSourceFileRaw (tmp / "index.json") "interval-source-observations" 2 validateSourceObservations
+    validateSourceFileRaw (tmp / "index.json") "interval-source-observations" observationVersion validateSourceObservations
     checks := checks + 1
     -- Negative: >8 MiB shard with duplicate key near the end MUST be rejected by `validateSourceFileRaw`!
     makeObsShard "s-bad.json" 0 650 true
     let mut dupRejected := false
     try
-      validateSourceFileRaw (tmp / "s-bad.json") "interval-source-observations" 2 validateSourceObservations
+      validateSourceFileRaw (tmp / "s-bad.json") "interval-source-observations" observationVersion validateSourceObservations
     catch _ => dupRejected := true
     assertTrue "validateSourceFileRaw rejects duplicate key in >8MiB shard" dupRejected; checks := checks + 1
     return checks

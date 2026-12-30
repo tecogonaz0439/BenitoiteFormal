@@ -30,6 +30,7 @@ structure IndependentResult where
   result : Except Halt BaseApprox
   warningsRev : List IntervalWarning
   unsupported : Bool
+  returnUnknown : Bool
 
 /-- 保存列は逆順で共有し、合成のたびに既得の列をコピーしない。 -/
 structure Context where
@@ -39,6 +40,7 @@ structure Context where
   identitiesRev : List (OperationKey × Expr) := []
   independentRev : List IndependentResult := []
   unsupported : Bool := false
+  returnUnknown : Bool := false
 
 /-- 停止しても既に保存した警告と実消費を残す。 -/
 abbrev Analysis := ReaderT Limits (ExceptT Halt (StateM Context))
@@ -78,9 +80,10 @@ theorem scan_preserves_saved (work : BudgetScan.Scan α) (limits : Limits) (ctx 
     (scan work limits ctx).2.warningsRev = ctx.warningsRev ∧
     (scan work limits ctx).2.identitiesRev = ctx.identitiesRev ∧
     (scan work limits ctx).2.next = ctx.next ∧
-    (scan work limits ctx).2.unsupported = ctx.unsupported := by
+    (scan work limits ctx).2.unsupported = ctx.unsupported ∧
+    (scan work limits ctx).2.returnUnknown = ctx.returnUnknown := by
   unfold scan
-  cases work.run limits ctx.budget <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  cases work.run limits ctx.budget <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- 番号未取得への分類だけで、途中までの保存列と消費を失わない。 -/
 theorem numbering_context (work : Unit → Analysis α) (limits : Limits) (ctx : Context) :

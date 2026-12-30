@@ -404,7 +404,7 @@ theorem expr_failure (fuel : Nat) {abstract concrete input outcome trace}
       intro selected covered
       refine successAt_before _ (fun own => ?_)
       exact indexed_success_pure _ (fun r h ne => then_left (covered r h ne))
-    | .unknownNormal .. | .integer .. | .negInt .. | .integer8 .. | .integer16 ..
+    | .unknownCallReturned .. | .unknownNormal .. | .integer .. | .negInt .. | .integer8 .. | .integer16 ..
     | .integer32 .. | .unsignedInteger16 .. | .unsignedInteger32 .. | .unsignedInteger64 ..
     | .negInteger8 .. | .negInteger16 .. | .negInteger32 .. | .boolean .. | .unit .. | .local ..
     | .not .. | .andShort .. | .orShort .. | .ifOnlyFalse .. | .matchOtherNormal .. =>

@@ -1,4 +1,5 @@
 import Benitoite.Interval.Sound
+import Benitoite.Interval.BudgetAnalyze
 
 /-!
 # guard と return の局所規則の独立例
@@ -223,4 +224,111 @@ example (fuel : Nat) :
       (.boolean _ _ true) (.last _ _ _ _ _ _ (.local _ _ 0 (.integer ⟨1, by decide⟩) rfl)))
   exact analyzeBase_normal_sound (AbstractEnv.ofLocals []) env _ fuel _ _ ⟨.nil, rfl, rfl⟩ eval
 
+namespace JoinRanges
+
+private def names : RangeNames := ⟨"Std.Range.CheckedInteger", "Std.Range.CheckedInteger.record",
+  "Std.Result.Result", "Std.Range.Error", "Std.Result.Ok", "Std.Result.Error",
+  "Std.Range.InvalidBounds", "Std.Range.OutOfRange"⟩
+
+private def env : AbstractEnv :=
+  ⟨[.integer top], [⟨"Std.Range.checkInteger", .rangeCheck names, []⟩,
+    ⟨"Std.Range.value", .rangeValue names.record, []⟩],
+    fun key => if key.surfacePreorder = 1 then some "Std.Range.checkInteger"
+      else some "Std.Range.value", .empty ⟨[], 0⟩⟩
+
+private def project (index : Nat) : Expr :=
+  .call (.funName "Std.Range.value" [] []) [none] [0] (.cons (.local index) .nil)
+
+-- Ok の腕では成功値が位置 0、検査前の整数が位置 1 にある。
+private def checked (body : Expr) : Expr :=
+  let call := Expr.call (.funName "Std.Range.checkInteger" [] []) [none, none, none] [0, 1, 2]
+    (.cons (.literal (.integer ⟨1, by decide⟩))
+      (.cons (.literal (.integer ⟨10, by decide⟩)) (.cons (.local 0) .nil)))
+  .matchE (.base .integer) call
+    (.cons [⟨.con (some names.result) names.ok [.var], [0]⟩] none (.last body) .nil)
+
+private def casesToCheck : List Expr :=
+  let eq3 := Expr.binary .eq (.base .integer) (.local 1) (.literal (.integer ⟨3, by decide⟩))
+  let eq4 := Expr.binary .eq (.base .integer) (.local 1) (.literal (.integer ⟨4, by decide⟩))
+  let either := Expr.or eq3 eq4
+  let zero := Block.last (.literal (.integer ⟨0, by decide⟩))
+  let add := fun n => Block.last (.binary .add (.base .integer) (project 0) (.literal (.integer n)))
+  let overflow := add ⟨9223372036854775807, by decide⟩
+  [.ite either overflow zero,
+   .ite (.and (.not eq3) (.not eq4)) zero overflow,
+   .ite (.or either eq3) overflow zero,
+   .ite (.or eq3 (.literal (.boolean false))) overflow zero,
+   .ite either (add ⟨9223372036854775797, by decide⟩) zero,
+   .matchE (.base .integer) (.local 1)
+     (.cons [⟨.integer ⟨3, by decide⟩, []⟩, ⟨.integer ⟨4, by decide⟩, []⟩] none overflow
+       (.cons [⟨.wild, []⟩] none zero .nil)),
+   .ite either (.last (project 0)) (.last (.literal (.integer ⟨1, by decide⟩)))]
+
+private def observe (result : BaseApprox) :=
+  let bounds := match result.integer with
+    | .bottom => none
+    | .closed lo hi _ => some (lo, hi)
+  (bounds, result.warnings.map fun w => (w.key.surfacePreorder, w.cause == .overflow))
+
+-- 土台と予算付きの両方で、正常区間とあふれの位置を照合する。
+#guard
+  let expected : List (Option (Int × Int) × List (Nat × Bool)) :=
+    [(some (0, 0), [(14, true)]), (some (0, 0), [(17, true)]),
+     (some (0, 0), [(18, true)]), (some (0, 0), [(12, true)]),
+     (some (0, max64), []), (some (0, 0), [(8, true)]), (some (1, 10), [])]
+  let key : OperationKey := ⟨"Example.join", 0⟩
+  let sources := casesToCheck.map checked
+  let reports := sources.map (BudgetAnalysis.analyzeExpr {} {} 64 env key)
+  sources.map (fun source => observe (analyzeBaseExpr 64 (resetRanges env) key source)) = expected ∧
+    reports.map (fun report => observe report.approx) = expected ∧
+    reports.all (fun report => report.coverage == .complete) = true
+
+-- 合流で二つの成功値を取り違えず、新しい同型の束縛に古い由来を付けない。
+#guard
+  let origin : RangeOrigin := ⟨names, ⟨"Example.outer", 0⟩, ⟨1, by decide⟩, ⟨10, by decide⟩⟩
+  let other : RangeOrigin := ⟨names, ⟨"Example.inner", 0⟩, ⟨100, by decide⟩, ⟨110, by decide⟩⟩
+  let slot := AbstractSlot.unknown (some (.data names.owner []))
+  let state := rangeBindOk (rangeBindOk (RangeState.empty ⟨[], 0⟩) origin) other
+  let base := { env with locals := [slot, slot], ranges := state }
+  let joined := hullEnv base (forget base) (forget base)
+  let shadowed := extend joined slot
+  let lookup := fun (e : AbstractEnv) i => rangeValueInterval e e.ranges
+    ⟨project i, .base .integer, ⟨"Example.join", 2⟩⟩
+  lookup joined 0 = normalize 100 110 ∧ lookup joined 1 = normalize 1 10 ∧
+    lookup (hullEnv shadowed shadowed shadowed) 0 = top ∧ lookup shadowed 1 = normalize 100 110
+
+-- 幅付きの変数を二つ並べた腕は内部入力に限る。実際のソースでは先頭で必ず
+-- 一致するため、二つ目は到達不能になる。束縛後の成功値は位置 1 にある。
+private def matchCases : List Expr :=
+  let binders : List Alternative := [⟨.var, [0]⟩]
+  let choices : List Alternative := [⟨.integer ⟨3, by decide⟩, []⟩, ⟨.integer ⟨4, by decide⟩, []⟩]
+  let width := Expr.local 2
+  let isValue := fun n => Expr.binary .eq (.base .integer8) (.local 0) (.literal (.integer8 n))
+  let add := fun i n => Block.last (.binary .add (.base .integer) (project i) (.literal (.integer n)))
+  let overflow := fun i => add i ⟨9223372036854775807, by decide⟩
+  let fallback := Arms.cons [⟨.wild, []⟩] none (.last (.literal (.integer ⟨0, by decide⟩))) .nil
+  [.matchE (.base .integer) width (.cons (binders ++ binders) none (overflow 1) .nil),
+   .matchE (.base .integer) width
+     (.cons binders (some (.or (isValue 3) (isValue 4))) (overflow 1) fallback),
+   .matchE (.base .integer) (.literal (.integer ⟨4, by decide⟩))
+     (.cons choices none (overflow 0) fallback),
+   .matchE (.base .integer) (.local 1) (.cons binders none (.last (project 1)) .nil),
+   .matchE (.base .integer) (.local 1)
+     (.cons choices none (add 0 ⟨9223372036854775806, by decide⟩)
+       (.cons [⟨.wild, []⟩] none (.last (.returnE (.base .integer) (.literal (.integer ⟨0, by decide⟩)))) .nil))]
+
+-- 最後の腕は下限だけが型域に残る。既定の腕の return は正常区間に混ぜない。
+#guard
+  let expected : List (Option (Int × Int) × List (Nat × Bool)) :=
+    [(none, [(8, true)]), (some (0, 0), [(15, true)]), (some (0, 0), [(8, true)]),
+     (some (1, 10), []), (some (max64, max64), [])]
+  let key : OperationKey := ⟨"Example.matchJoin", 0⟩
+  let env := { env with locals := [.integer top, .integerKind .integer8 (top .integer8)] }
+  let sources := matchCases.map checked
+  let reports := sources.map (BudgetAnalysis.analyzeExpr {} {} 64 env key)
+  sources.map (fun source => observe (analyzeBaseExpr 64 (resetRanges env) key source)) = expected ∧
+    reports.map (fun report => observe report.approx) = expected ∧
+    reports.all (fun report => report.coverage == .complete) = true
+
+end JoinRanges
 end Benitoite.Interval

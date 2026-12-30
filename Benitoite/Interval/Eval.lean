@@ -1,5 +1,5 @@
 import Benitoite.Interval.Domain
-import Benitoite.Interval.Identity
+import Benitoite.Interval.DirectCallChild
 import Benitoite.Checked.Range
 
 /-!
@@ -805,6 +805,11 @@ inductive EvalPartial : ConcreteEnv → EvalInput → EvalOutcome → EvalTrace 
       EvalPartial env input (.normal value) []
   | unknownFailed (env input) (unsupported : UnknownAt env input) :
       EvalPartial env input (.failed .unknown) []
+  | unknownCallReturned (env key callee labels positions sources type child childType value trace)
+      (unknown : UnknownAt env ⟨.call callee labels positions sources, type, key⟩)
+      (direct : DirectCallChild key callee sources child)
+      (eval : EvalPartial env ⟨child.source, childType, child.key⟩ (.returned value) trace) :
+      EvalPartial env ⟨.call callee labels positions sources, type, key⟩ (.returned value) []
   | integer (env key value) :
       EvalPartial env ⟨.literal (.integer value), .base .integer, key⟩
         (.normal (.integer value.toValue)) []
@@ -1374,7 +1379,7 @@ theorem eval_normal_typed {env input outcome trace}
   | .fixedCallFailed .. => trivial
   | .fixedCallAbrupt _ _ _ _ _ _ _ _ outcome _ _ _ _ abrupt => cases outcome <;> trivial
   | .unknownNormal _ _ _ _ typed => exact typed
-  | .unknownFailed .. | .integer .. | .negInt .. | .boolean .. | .unit .. | .local ..
+  | .unknownCallReturned .. | .unknownFailed .. | .integer .. | .negInt .. | .boolean .. | .unit .. | .local ..
   | .integer8 .. | .integer16 .. | .integer32 ..
   | .unsignedInteger16 .. | .unsignedInteger32 .. | .unsignedInteger64 ..
   | .negInteger8 .. | .negInteger16 .. | .negInteger32 .. => trivial
@@ -1816,7 +1821,7 @@ theorem eval_trace_keys {env input outcome trace}
   | .standardCallAbrupt env key callee labels positions sources binding outcome trace _ children _ =>
       apply (typed_arguments_trace_keys children).widen (key' := key) rfl (by simp [childKey] <;> omega)
       simp [surfaceSize_children, Interval.children, childKey, Nat.add_assoc]
-  | .unknownNormal .. | .unknownFailed .. | .integer .. | .negInt ..
+  | .unknownCallReturned .. | .unknownNormal .. | .unknownFailed .. | .integer .. | .negInt ..
   | .integer8 .. | .integer16 .. | .integer32 .. | .unsignedInteger16 .. | .unsignedInteger32 .. | .unsignedInteger64 ..
   | .negInteger8 .. | .negInteger16 .. | .negInteger32 ..
   | .boolean .. | .unit .. | .local .. => exact TraceKeys.empty _ _
@@ -2150,7 +2155,7 @@ theorem unknown_analysis_sound {env input value trace}
   generalize resultEq : EvalOutcome.normal value = outcome at eval
   cases eval with
   | unknownNormal _ _ _ _ typed => cases resultEq; exact typed
-  | unknownFailed => contradiction
+  | unknownFailed | unknownCallReturned => contradiction
   | returnE _ _ _ _ _ child _ _ => cases child <;> cases resultEq
   | widthNeg _ _ _ _ _ _ _ signed _
   | widthNegAbrupt _ _ _ _ _ _ _ signed _ _ =>
@@ -2188,7 +2193,7 @@ theorem eval_divMod_event {env input outcome trace event op}
         contradiction
   | .standardCallAbrupt _ _ _ _ _ _ _ _ _ _ children _ =>
       exact typed_arguments_divMod_event children found operation target
-  | .unknownNormal .. | .unknownFailed .. | .integer .. | .negInt ..
+  | .unknownCallReturned .. | .unknownNormal .. | .unknownFailed .. | .integer .. | .negInt ..
   | .integer8 .. | .integer16 .. | .integer32 .. | .unsignedInteger16 .. | .unsignedInteger32 .. | .unsignedInteger64 ..
   | .negInteger8 .. | .negInteger16 .. | .negInteger32 ..
   | .boolean .. | .unit .. | .local .. => simp at found

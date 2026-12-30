@@ -99,9 +99,16 @@ private def requiredSourceField (j : Json) (key : String) : Except String Json :
   let .ok value := j.getObjVal? key | throw s!"missing source field: {key}"
   pure value
 
+def observationVersion : Nat := 3
+
+private def validateFlags (row : Json) : Except String Unit := do
+  let unsupported ← (← requiredSourceField row "unsupported").getBool?
+  let unknown ← (← requiredSourceField row "returnUnknown").getBool?
+  if unknown && !unsupported then throw "returnUnknown requires unsupported"
+
 /-- 生の Rust 観測の在庫で、全体・元定義・別本体とその所有キーを検査する。 -/
 def validateSourceObservations (raw : String) : Except String Unit := do
-  for input in ← sourceInputs "interval-source-observations" 2 raw do
+  for input in ← sourceInputs "interval-source-observations" observationVersion raw do
     let rows ← input.getObjValAs? (Array Json) "bodies"
     let mut keys := []
     let mut whole := false
@@ -119,6 +126,8 @@ def validateSourceObservations (raw : String) : Except String Unit := do
         let state ← (← requiredSourceField row "coverage").getStr?
         if state != "Prepared" && !(state.startsWith "Stopped(" && state.endsWith ")" &&
             state.length > "Stopped()".length) then throw "invalid interval coverage"
+        validateFlags row
+        for child in ← (← requiredSourceField row "independent").getArr? do validateFlags child
         keys := key :: keys
     if !whole then throw "missing whole observation"
     unique "observation body" keys
@@ -244,6 +253,7 @@ structure Expected where
   mayFail : Bool
   warnings : List IntervalWarning
   coverage : BudgetAnalysis.Coverage
+  returnUnknown : Bool
   after : Budget.State
   widths : Json
   nonIntegerOther : Bool
@@ -309,17 +319,18 @@ private def readWidths (key : String) (j : Json) : Except String Json := do
   pure (Json.mkObj values)
 
 private def readContextExpected (j : Json) : Except String Json := do
-  fields "analysis context" ["budget", "next", "identities", "unsupported"] j
+  fields "analysis context" ["budget", "next", "identities", "unsupported", "returnUnknown"] j
   let keys ← (← (← j.getObjVal? "identities").getArr?).toList.mapM readKey
   pure (Json.mkObj [("budget", stateJson (← readState (← j.getObjVal? "budget"))),
     ("next", keyJson (← readKey (← j.getObjVal? "next"))),
     ("identities", toJson (keys.map keyJson)),
-    ("unsupported", toJson (← j.getObjValAs? Bool "unsupported"))])
+    ("unsupported", toJson (← j.getObjValAs? Bool "unsupported")),
+    ("returnUnknown", toJson (← j.getObjValAs? Bool "returnUnknown"))])
 
 /-- 独立入力は親の出力から区別し、保存順・元キー・未知理由を照合する。 -/
 private def readIndependentExpected (standards : List StandardBinding) (j : Json) : Except String Json := do
   fields "independent expected" ["key", "integer", "boolean", "other", "widths", "nonIntegerOther",
-    "returnedInteger", "returnedWidths", "warnings", "coverage"] j
+    "returnedInteger", "returnedWidths", "warnings", "coverage", "returnUnknown"] j
   let boolean ← (← j.getObjVal? "boolean").getArr?
   if boolean.size != 2 then throw "boolean range must have two flags"
   let flags : List Bool ← boolean.toList.mapM fromJson?
@@ -331,7 +342,8 @@ private def readIndependentExpected (standards : List StandardBinding) (j : Json
     ("returnedInteger", intervalJson (← readInterval (← j.getObjVal? "returnedInteger"))),
     ("returnedWidths", ← readWidths "returnedWidths" j),
     ("warnings", toJson (warnings.map warningJson)),
-    ("coverage", coverageJson (← readCoverage (← j.getObjVal? "coverage")))])
+    ("coverage", coverageJson (← readCoverage (← j.getObjVal? "coverage"))),
+    ("returnUnknown", toJson (← j.getObjValAs? Bool "returnUnknown"))])
 
 /-- 具体値の期待は整数の幅と、構造値の所有元・構成子・型引数を保持する。 -/
 private def readConcreteExpected : Nat → Json → Except String Json
@@ -430,7 +442,7 @@ def requiredProfiles : List String := ["base", "flow", "width", "range", "domain
 /-- 解析を実行せず、独立に指定した期待結果を読む。 -/
 def readExpected (j : Json) (profile : String := "base") (standards : List StandardBinding := []) : Except String Expected := do
   if !requiredProfiles.contains profile then throw "unsupported interval profile"
-  fieldsOptional "expected" ["integer", "boolean", "other", "mayFail", "warnings", "coverage", "after",
+  fieldsOptional "expected" ["integer", "boolean", "other", "mayFail", "warnings", "coverage", "returnUnknown", "after",
     "widths", "nonIntegerOther", "returnedInteger", "returnedWidths"] ["independent", "context"] j
   let boolean ← (← j.getObjVal? "boolean").getArr?
   if boolean.size != 2 then throw "boolean range must have two flags"
@@ -438,7 +450,8 @@ def readExpected (j : Json) (profile : String := "base") (standards : List Stand
     (← fromJson? boolean[0]!, ← fromJson? boolean[1]!),
     ← j.getObjValAs? Bool "other", ← j.getObjValAs? Bool "mayFail",
     ← (← (← j.getObjVal? "warnings").getArr?).toList.mapM (readWarning standards),
-    ← readCoverage (← j.getObjVal? "coverage"), ← readState (← j.getObjVal? "after"),
+    ← readCoverage (← j.getObjVal? "coverage"), ← j.getObjValAs? Bool "returnUnknown",
+    ← readState (← j.getObjVal? "after"),
     ← readWidths "widths" j, ← j.getObjValAs? Bool "nonIntegerOther",
     ← readInterval (← j.getObjVal? "returnedInteger"), ← readWidths "returnedWidths" j,
     ← match j.getObjVal? "independent" with
@@ -750,7 +763,7 @@ private def readInput (profile : String) (j : Json) : Except String Input := do
       | .ok value => some <$> readInputExpected value⟩
 
 /-- 独立した区間の入力と報告の版（設計書 07-04「Standalone exchange reader for interval analysis」）。 -/
-def exchangeVersion : Nat := 3
+def exchangeVersion : Nat := 4
 
 /-- 区間の交換が埋め込む表層の形の版。通常の corpus の交換の版とは別に定める
 （設計書 07-04「Exchange format versions」）。 -/
@@ -799,7 +812,7 @@ private def approximationJson (value returned : BaseValueApprox) : List (String 
 private def contextJson (ctx : BudgetAnalysis.Context) : Json := Json.mkObj [
   ("budget", stateJson ctx.budget), ("next", keyJson ctx.next),
   ("identities", toJson (ctx.identitiesRev.reverse.map (keyJson ∘ Prod.fst))),
-  ("unsupported", toJson ctx.unsupported)]
+  ("unsupported", toJson ctx.unsupported), ("returnUnknown", toJson ctx.returnUnknown)]
 
 private def independentJson (value : BudgetAnalysis.IndependentResult) : Json :=
   let coverage := match value.result with
@@ -807,7 +820,7 @@ private def independentJson (value : BudgetAnalysis.IndependentResult) : Json :=
     | .ok _ => if value.unsupported then .unsupported else .complete
   Json.mkObj (approximationJson value.approx.normalValue value.returned ++ [("key", keyJson value.key),
     ("warnings", toJson (value.warningsRev.reverse.map warningJson)),
-    ("coverage", coverageJson coverage)])
+    ("coverage", coverageJson coverage), ("returnUnknown", toJson value.returnUnknown)])
 
 /-- 別本体の型は元の全型表から読む。評価器の型推測や期待値から補わない。 -/
 private def blockResultType (types : List (OperationKey × Ty)) : OperationKey → Block → Option Ty
@@ -853,6 +866,7 @@ private def actualJson (normalType returnType : Ty) (output : BudgetAnalysis.Rep
     ("mayFail", toJson output.approx.mayFail), ("flow", reportFlowJson normalType returnType output),
     ("warnings", toJson (output.context.warningsRev.reverse.map warningJson)),
     ("coverage", coverageJson output.coverage), ("after", stateJson output.after),
+    ("returnUnknown", toJson output.context.returnUnknown),
     ("independent", toJson (output.context.independentRev.reverse.map independentJson)),
     ("context", contextJson output.context)])
 
@@ -862,12 +876,13 @@ private def expectedJson (expected : Expected) : Json := Json.mkObj [
   ("returnedInteger", intervalJson expected.returnedInteger), ("returnedWidths", expected.returnedWidths),
   ("other", toJson expected.other), ("warnings", toJson (expected.warnings.map warningJson)),
   ("coverage", coverageJson expected.coverage), ("after", stateJson expected.after),
+  ("returnUnknown", toJson expected.returnUnknown),
   ("independent", toJson expected.independent), ("context", expected.context.getD Json.null)]
 
 /-- mayFailは評価失敗との逆向きの保証を持たず、一致の判定から除く。 -/
 private def differences (actual : Json) (expected : Expected) : List String :=
   let wanted := expectedJson expected
-  ["integer", "boolean", "other", "warnings", "coverage", "after", "independent", "context",
+  ["integer", "boolean", "other", "warnings", "coverage", "returnUnknown", "after", "independent", "context",
     "widths", "nonIntegerOther", "returnedInteger", "returnedWidths"].filter fun field =>
       (actual.getObjVal? field).toOption != (wanted.getObjVal? field).toOption
 

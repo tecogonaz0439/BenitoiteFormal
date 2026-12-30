@@ -69,7 +69,7 @@ theorem causal_identified {source : Expr} {next : OperationKey → Analysis α}
   apply body final
   simp only [same, position, start, childKey, List.map_nil, List.sum_nil, Nat.add_zero]
 
-theorem silent_unsupported : Silent unsupported := by intro limits ctx; rfl
+theorem silent_unsupported {leaf : Bool} : Silent (unsupportedWith leaf) := by intro limits ctx; rfl
 
 /-- 幅付きの葉は、範囲外を未知と記録するときも警告を作らない。 -/
 theorem silent_widthLiteral (kind : IntKind) (value : Int) : Silent (widthLiteral kind value) := by
@@ -789,7 +789,7 @@ theorem expr_causal (fuel : Nat) {abstract concrete input outcome trace}
           List.map_cons, List.sum_cons, Nat.add_zero, Nat.add_assoc, surfaceSize] using progress
       exact selected_call_abrupt_causal fuel models rmodels
         (fun input outcome trace child => expr_causal fuel models rmodels child) children argsStart
-    | .unknownNormal .. | .unknownFailed .. => exact False.elim (empty rfl)
+    | .unknownCallReturned .. | .unknownNormal .. | .unknownFailed .. => exact False.elim (empty rfl)
     | .integer .. | .negInt .. | .boolean .. | .unit .. =>
       exact (silent_pure _).causal _ _ _ _ _
     | .integer8 .. | .integer16 .. | .integer32 .. | .unsignedInteger16 .. | .unsignedInteger32 .. | .unsignedInteger64 ..
