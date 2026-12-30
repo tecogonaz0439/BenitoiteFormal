@@ -1,6 +1,7 @@
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.ValueExchange
 import Benitoite.Release.Refinement.Bind
+import Benitoite.Release.Refinement.LogicTypeSkeletons
 
 /-!
 # 主張の型の写しを一つの値の代入に畳む
@@ -12,39 +13,6 @@ import Benitoite.Release.Refinement.Bind
 置換は値を持ちうるので、主張の意味は合成の置換で読む。
 -/
 namespace Benitoite.Release.Refinement
-
-/-- 忘れた型の効果の行。 -/
-def Ty.effSkel : Eff := .mk (fun _ => false) []
-
-mutual
-  /-- 数学の意味が読まない子を忘れた型。効果と範囲の添字を消し、観測の sort だけを読む型の子を `Bytes` に替える。
-  リスト・data の子、型構成子の適用の引数、篩は残す。 -/
-  def Ty.mathSkel : Ty → Ty
-    | .base b => .base b
-    | .opaque o _ => .opaque o (.rvar 0)
-    | .data d as => .data d (Ty.mathSkelTys as)
-    | .list a => .list a.mathSkel
-    | .fn _ _ _ _ => .fn [] [] .bytes Ty.effSkel
-    | .tvar i => .tvar i
-    | .reference _ => .reference .bytes
-    | .lazy _ => .lazy .bytes
-    | .cont _ _ _ => .cont .bytes .bytes Ty.effSkel
-    | .map _ _ => .map .bytes .bytes
-    | .set _ => .set .bytes
-    | .bytes => .bytes
-    | .dict cl _ => .dict cl .bytes
-    | .tapp i as => .tapp i (Ty.mathSkelTys as)
-    | .ctor φ => .ctor φ
-    | .refined a p => .refined a.mathSkel p
-    | .dependentFn _ => .dependentFn (.done .bytes Ty.effSkel)
-    | .external id _ => .external id []
-    | .scoped o k _ => .scoped o k (.rvar 0)
-    | .pathBases => .pathBases
-    | .scopePattern k => .scopePattern k
-  def Ty.mathSkelTys : List Ty → List Ty
-    | [] => []
-    | a :: as => a.mathSkel :: Ty.mathSkelTys as
-end
 
 mutual
   /-- 型変数を動かさない生の代入は、忘れた型の上では値の生の代入である。 -/

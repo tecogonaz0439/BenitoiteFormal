@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.MathReadingValueTargets
 import Benitoite.Release.Refinement.Surface.ReflectTypeArgsCheck
+import Benitoite.Release.Refinement.LogicReadVarsCheck
 
 /-!
 # 読む変数が置換の像を持つことの計算できる検査
@@ -9,51 +10,11 @@ import Benitoite.Release.Refinement.Surface.ReflectTypeArgsCheck
 値の項のスロットの中の項の sort は `Sorted` が見ず、`Ctx.sortTable` は型変数の型の変数を `unobserved` にする）。
 
 ここでは、表 `S₀` の上の計算できる検査 `Pred.readVarsObserved? S₀ p`（読む変数が全て `S₀` の `unobserved` でない位置に
-ある）を置き、検査が真なら sort を保つ置換の下で `Pred.interpret_bind` の前提が成り立つことを示す。`Entails.checkedAt` と
+ある。定義は `LogicReadVarsCheck.lean`）について、検査が真なら sort を保つ置換の下で `Pred.interpret_bind` の前提が成り立つことを示す。`Entails.checkedAt` と
 `Pred.Sorted` と前からの証明書の規則は変えない。表 `S₀` を使う新しい葉の規則を置くとき、その葉の検査にこの判定を足す。
 多相の葉では、型変数の位置を `.tvar` のまま残す表（`Ty.reflectSlot` で読む `LogicDef.argTable` など）を使う。
 -/
 namespace Benitoite.Release.Refinement
-
-mutual
-  /-- `Term.ReadVarsIn` の判定。 -/
-  def Term.readVarsIn? (Q : Nat → Bool) : Term → Bool
-    | .var i => Q i
-    | .field _ a | .measure _ a | .neg a | .scale _ a => a.readVarsIn? Q
-    | .add a b => a.readVarsIn? Q && b.readVarsIn? Q
-    | .listValue xs | .setValue xs | .dataValue _ xs => readVarsInSlots? Q xs
-    | .mapValue ks vs => readVarsInSlots? Q ks && readVarsInSlots? Q vs
-    | .app _ sig xs => readVarsInArgs? Q sig.arguments xs
-    | _ => true
-  /-- `readVarsInSlot` の判定。 -/
-  def readVarsInSlot? (Q : Nat → Bool) : Option Term → Bool
-    | none => true
-    | some (.var _) => true
-    | some t => t.readVarsIn? Q
-  /-- `readVarsInArg` の判定。 -/
-  def readVarsInArg? (Q : Nat → Bool) : Option Term → Bool
-    | none => true
-    | some t => t.readVarsIn? Q
-  /-- `readVarsInSlots` の判定。 -/
-  def readVarsInSlots? (Q : Nat → Bool) : List (Option Term) → Bool
-    | [] => true
-    | x :: xs => readVarsInSlot? Q x && readVarsInSlots? Q xs
-  /-- `readVarsInArgs` の判定。 -/
-  def readVarsInArgs? (Q : Nat → Bool) : List SortSlot → List (Option Term) → Bool
-    | _, [] => true
-    | ss, x :: xs =>
-        (if ss.head? = some .unobserved then readVarsInSlot? Q x else readVarsInArg? Q x) &&
-          readVarsInArgs? Q ss.tail xs
-end
-
-/-- `Pred.ReadVarsIn` の判定。 -/
-def Pred.readVarsIn? (Q : Nat → Bool) : Pred → Bool
-  | .truth | .falsity => true
-  | .eq a b | .le a b | .lt a b | .compare _ _ a b | .obsEq _ a b => a.readVarsIn? Q && b.readVarsIn? Q
-  | .floatClass _ _ a | .decimalRepresented a | .charactersIn a _ _ | .member _ a _
-  | .constructorIs a _ => a.readVarsIn? Q
-  | .and p q | .or p q => Pred.readVarsIn? Q p && Pred.readVarsIn? Q q
-  | .not p => Pred.readVarsIn? Q p
 
 mutual
   theorem Term.readVarsIn_of_check {Q : Nat → Bool} : (t : Term) → t.readVarsIn? Q = true →
@@ -122,13 +83,6 @@ theorem Pred.readVarsIn_of_check {Q : Nat → Bool} : (p : Pred) → p.readVarsI
     exact ⟨Pred.readVarsIn_of_check p h.1, Pred.readVarsIn_of_check q h.2⟩
   | .not p, h => Pred.readVarsIn_of_check p h
 
-/-- 表 `S₀` の位置 `i` が観測を持つ（表の中で `unobserved` でない）。 -/
-def SortSlot.observedAt? (S₀ : List SortSlot) (i : Nat) : Bool :=
-  match S₀[i]? with
-  | some .unobserved => false
-  | some _ => true
-  | none => false
-
 theorem SortSlot.observedAt_of_check {S₀ : List SortSlot} {i : Nat} (h : SortSlot.observedAt? S₀ i = true) :
     ∃ σ, S₀[i]? = some σ ∧ σ ≠ .unobserved := by
   cases hs : S₀[i]? with
@@ -138,10 +92,6 @@ theorem SortSlot.observedAt_of_check {S₀ : List SortSlot} {i : Nat} (h : SortS
     intro he
     subst he
     simp [SortSlot.observedAt?, hs] at h
-
-/-- 表 `S₀` の上の検査: 述語の読む変数が全て、表の観測を持つ位置にある。 -/
-def Pred.readVarsObserved? (S₀ : List SortSlot) (p : Pred) : Bool :=
-  p.readVarsIn? (SortSlot.observedAt? S₀)
 
 /-- 橋渡し: 表 `S₀` の上の検査が真なら、`S₀` から sort を保つ置換の下で、読む変数は全て置換の像を持つ。 -/
 theorem Pred.readVarsIn_image_of_check {ν : ObservationEnv} {S₀ S : List SortSlot} (hν : ν.SortPreserving S₀ S)

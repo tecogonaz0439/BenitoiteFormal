@@ -3,6 +3,7 @@ import Benitoite.Release.Refinement.Surface.Syntax
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.RefinementNormalForm
 import Benitoite.Release.Refinement.Surface.PatternValuesCore
+import Benitoite.Release.Refinement.LogicReflectRowCheck
 
 /-!
 # `@reflect` の宣言の断片の判定
@@ -30,12 +31,6 @@ import Benitoite.Release.Refinement.Surface.PatternValuesCore
 namespace Benitoite.Release.Refinement
 
 /-! ## 型の sort の位置 -/
-
-/-- `@reflect` の宣言の検査が読む型の sort の位置。型変数は `tvar i` に読み、ほかは `Ty.sortSlot` と同じ。 -/
-def Ty.reflectSlot : Ty → SortSlot
-  | .tvar i => .tvar i
-  | .refined a _ => a.reflectSlot
-  | a => a.sortSlot
 
 /-- 等号と順序を本体で書けるスカラーの sort。原子の意味が実行時の `=` と一致する sort である（`Float` は IEEE の比較）。 -/
 def reflectScalarSort : «Sort» → Bool

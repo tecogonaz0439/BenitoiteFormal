@@ -13,7 +13,7 @@ import Benitoite.Release.Refinement.MathReadingReadVarsCheck
 （`MathMeaning.rawBind_same_iff`）ので、全域の場合に帰着する。
 
 前提を与える計算できる検査 `Ty.readVarsObserved? S₀`（読む位置の篩の述語の読む外の変数が、表 `S₀` の観測を持つ位置に
-ある）を置き、検査が真なら `S₀` から sort を保つ置換の下で前提が成り立つことを示す（`Ty.readPredsAtT_of_check`）。
+ある。定義は `LogicReadVarsCheck.lean`）について、検査が真なら `S₀` から sort を保つ置換の下で前提が成り立つことを示す（`Ty.readPredsAtT_of_check`）。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -126,24 +126,6 @@ theorem Ty.ClaimInst.meaning_iff_of_reads {cons ι η} (hread : ConsFieldsReadab
 
 /-! ## 計算できる検査 -/
 
-/-- 篩の述語の検査: 読む変数 `0` は自己の変数、`i + 1` は表 `S₀` の観測を持つ位置 `i` にある。 -/
-def Pred.readVarsObservedUnder? (S₀ : List SortSlot) (q : Pred) : Bool :=
-  q.readVarsIn? (fun i => match i with
-    | 0 => true
-    | i + 1 => SortSlot.observedAt? S₀ i)
-
-mutual
-  /-- 型の読む位置の篩の述語の連言が全て `Pred.readVarsObservedUnder? S₀` を満たす。 -/
-  def Ty.readVarsObserved? (S₀ : List SortSlot) : Ty → Bool
-    | .refined a p => Ty.readVarsObserved? S₀ a && p.conjuncts.all (Pred.readVarsObservedUnder? S₀)
-    | .list a => Ty.readVarsObserved? S₀ a
-    | .data _ as => Ty.readVarsObservedTys? S₀ as
-    | .tapp _ as => Ty.readVarsObservedTys? S₀ as
-    | _ => true
-  def Ty.readVarsObservedTys? (S₀ : List SortSlot) : List Ty → Bool
-    | [] => true
-    | a :: as => Ty.readVarsObserved? S₀ a && Ty.readVarsObservedTys? S₀ as
-end
 
 theorem Pred.readVarsIn_upValues_of_check {ν : ObservationEnv} {S₀ S : List SortSlot} (hν : ν.SortPreserving S₀ S)
     {q : Pred} (h : q.readVarsObservedUnder? S₀ = true) : q.ReadVarsIn (fun i => (upValues ν i).isSome = true) :=

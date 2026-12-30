@@ -1,11 +1,13 @@
 import Benitoite.Release.Refinement.MathReadingScopeHolds
+import Benitoite.Release.Refinement.LogicTypeSkeletons
 
 /-!
 # 消した型引数を閉じた型へ戻す写し
 
 葉の行は、記号の適用の型引数を篩を消した型 `ErasedTy` で持つ。結果の篩の行の成り立ち（`LogicDefs.ResultHoldsAt`）が
 受ける型引数は、閉じた通常の型 `Ty` の列である。ここでは、消した型を本体の型引数 `ts` の下で閉じた型へ戻す写し
-`ErasedTy.closeWith ts` を置く。型変数 `.tvar k` は `ts` の `k` 番目の型へ写し、`ts` の範囲の外の型変数と観測の無い型は、
+`ErasedTy.closeWith ts`（定義は `LogicTypeSkeletons.lean`）の性質を示す。
+型変数 `.tvar k` は `ts` の `k` 番目の型へ写し、`ts` の範囲の外の型変数と観測の無い型は、
 閉じた観測の無い型 `Ty.closedNoObs` へ写す。範囲の外の型変数に、型変数の閉じの条件を置かない。
 
 写した型は閉じていて（`ErasedTy.closeWith_wf`）、通常の型であり（`ErasedTy.closeWith_ordinary`）、その sort は、消した型の
@@ -13,41 +15,6 @@ sort の位置を `ts` の sort の列で読んだ sort である（`ErasedTy.so
 -/
 namespace Benitoite.Release.Refinement
 
-/-- 閉じた観測の無い型。 -/
-def Ty.closedNoObs : Ty := .reference (.base .unit)
-
-/-- sort ごとの閉じた代表の型。 -/
-def «Sort».closedTy : «Sort» → Ty
-  | .integer => .base .integer
-  | .character => .base .character
-  | .float64 => .base .float
-  | .float32 => .base .float32
-  | .decimal => .base .decimal
-  | .boolean => .base .boolean
-  | .unit => .base .unit
-  | .string => .base .string
-  | .list => .list Ty.closedNoObs
-  | .bytes => .bytes
-  | .map => .map Ty.closedNoObs Ty.closedNoObs
-  | .set => .set Ty.closedNoObs
-  | .data => .data "" []
-  | .target k => .scoped "" k RangeIx.top
-
-mutual
-  /-- 消した型を、型引数 `ts` の下で閉じた型へ戻す。 -/
-  def ErasedTy.closeWith (ts : List Ty) : ErasedTy → Ty
-    | .sort s => s.closedTy
-    | .data d as => .data d (ErasedTyList.closeWith ts as)
-    | .list a => .list (a.closeWith ts)
-    | .map k v => .map (k.closeWith ts) (v.closeWith ts)
-    | .set a => .set (a.closeWith ts)
-    | .tvar k => (ts[k]?).getD Ty.closedNoObs
-    | .other => Ty.closedNoObs
-  /-- 消した型の列を、型引数 `ts` の下で閉じた型の列へ戻す。 -/
-  def ErasedTyList.closeWith (ts : List Ty) : ErasedTyList → List Ty
-    | .nil => []
-    | .cons a as => a.closeWith ts :: ErasedTyList.closeWith ts as
-end
 
 theorem Ty.closedNoObs_wf (nr nt nv : Nat) : Ty.closedNoObs.WF nr nt nv := by
   simp only [Ty.closedNoObs, Ty.WF]
