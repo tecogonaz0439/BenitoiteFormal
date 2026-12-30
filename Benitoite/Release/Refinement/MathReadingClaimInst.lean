@@ -7,7 +7,8 @@ import Benitoite.Release.Refinement.MathReadingCloseValues
 
 数学の意味は、忘れた型 `Ty.mathSkel` の上で変わらない（`MathMeaning.mathSkel_eq`）。これと
 `Ty.ClaimInst.mathSkel_eq` から、導出の範囲の主張の型 `b` の意味は、検査の範囲の主張の型 `a` を合成の値の置換 `ν` の
-像の環境で読む意味である（`Ty.ClaimInst.meaning_iff_of_total`。今は `ν` が全ての変数で値を持つ場合）。
+像の環境で読む意味である（`Ty.ClaimInst.meaning_iff_of_total`。`ν` が全ての変数で値を持つ場合。読む変数だけが値を持つ場合は
+`MathReadingClaimInstReads.lean`）。
 -/
 namespace Benitoite.Release.Refinement
 

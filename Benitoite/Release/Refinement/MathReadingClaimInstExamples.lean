@@ -1,10 +1,11 @@
-import Benitoite.Release.Refinement.MathReadingClaimInst
+import Benitoite.Release.Refinement.MathReadingClaimInstReads
 
 /-!
 # 主張の型の写しの例
 
 型変数を動かさない写しは、型変数の要素のリストの主張を基本の型の要素のリストの主張へ写さない。途中の置換の像の環境で
-値の無い変数も、合成の置換では値を持ちうる。
+値の無い変数も、合成の置換では値を持ちうる。読む変数の検査 `Ty.readVarsObserved?` は、表の観測を持たない位置を読む篩を
+断る。
 -/
 namespace Benitoite.Release.Refinement
 
@@ -31,6 +32,14 @@ example : (ν₁ 0).bind (termBind? σ₂) = some (.add (.integer 0) (.integer 1
 /-- 途中の置換の像の環境では、同じ変数は値を持たない。 -/
 example (ι : SymbolModel) (η : ObservationEnvModel) : σ₂.imageModel ι η 5 = none := by
   simp [σ₂, ObservationEnv.imageModel]
+
+/-- 表の位置 0 が整数の観測を持てば、要素の篩 `x₀ ≤ self` の検査は真である。 -/
+example : Ty.readVarsObserved? [.fixed .integer]
+    (.list (.refined (.base .integer) (.le (.var 1) (.var 0)))) = true := by decide
+
+/-- 表の位置 0 が観測を持たなければ（型変数の型の変数）、同じ検査は偽である。 -/
+example : Ty.readVarsObserved? [.unobserved]
+    (.list (.refined (.base .integer) (.le (.var 1) (.var 0)))) = false := by decide
 
 end ClaimInstExample
 
