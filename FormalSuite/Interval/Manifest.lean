@@ -815,7 +815,7 @@ def runIntervalManifest (roots : RepoRoots) (coverageDir desugarDir intervalDir 
   let cnts ← verifyCounts roots desugarDir intervalDir
   let manDoc := Json.mkObj [
     ("kind", Json.str "formal-interval-run"),
-    ("version", Lean.toJson (1 : Nat)),
+    ("version", Lean.toJson (2 : Nat)),
     ("counts", cnts)
   ]
   IO.FS.writeFile (writeBase / "manifest.json") (manDoc.compress ++ "\n")

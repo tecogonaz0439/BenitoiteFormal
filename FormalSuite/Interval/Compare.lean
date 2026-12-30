@@ -522,7 +522,8 @@ def buildExpectation (row : Json) (entries : Array Json) (sites : Std.HashMap St
   let ctxBudget ← reqField row "contextBudget" "observed body"
   let after ← finishBudget ctxBudget
   let nextStr ← reqStr row "next" "observed body"
-  let unsup := (row.getObjValAs? Bool "unsupported").toOption.getD false
+  let unsup ← row.getObjValAs? Bool "unsupported"
+  let unknown ← row.getObjValAs? Bool "returnUnknown"
   let mut idents : Array Json := #[]
   for e in entries do
     if (e.getObjValAs? Bool "acquired").toOption == some true then
@@ -532,9 +533,9 @@ def buildExpectation (row : Json) (entries : Array Json) (sites : Std.HashMap St
     ("budget", ctxBudget),
     ("next", Json.arr #[toJson defName, toJson nextStr]),
     ("identities", Json.arr idents),
-    ("unsupported", toJson unsup)
+    ("unsupported", toJson unsup), ("returnUnknown", toJson unknown)
   ]
-  let rawInds := match row.getObjVal? "independent" with | .ok (.arr xs) => xs | _ => #[]
+  let rawInds ← reqArr row "independent" "observed body"
   let mut inds : Array Json := #[]
   for child in rawInds do
     let cVal0 := canonicalizeApprox (← reqField child "value" "independent")
@@ -542,7 +543,8 @@ def buildExpectation (row : Json) (entries : Array Json) (sites : Std.HashMap St
     let cVal := match cVal0 with
       | .obj kvs => Json.mkObj (kvs.toArray.toList.filter (·.1 != "mayFail"))
       | other => other
-    let cUnsup := (child.getObjValAs? Bool "unsupported").toOption.getD false
+    let cUnsup ← child.getObjValAs? Bool "unsupported"
+    let cUnknown ← child.getObjValAs? Bool "returnUnknown"
     let cCov ← match child.getObjVal? "stopped" with
       | .ok (.str stopStr) => pure (Json.mkObj [("stopped", ← parseHalt stopStr)])
       | _ => pure (toJson (if cUnsup then "unsupported" else "complete"))
@@ -552,11 +554,13 @@ def buildExpectation (row : Json) (entries : Array Json) (sites : Std.HashMap St
     let cEntry := cVal
       |>.setObjVal! "key" (Json.arr #[toJson defName, toJson cStart])
       |>.setObjVal! "coverage" cCov
+      |>.setObjVal! "returnUnknown" (toJson cUnknown)
       |>.setObjVal! "warnings" (Json.arr cWarns)
     inds := inds.push cEntry
   return val
     |>.setObjVal! "warnings" (Json.arr warns)
     |>.setObjVal! "coverage" cov
+    |>.setObjVal! "returnUnknown" (toJson unknown)
     |>.setObjVal! "after" after
     |>.setObjVal! "context" ctx
     |>.setObjVal! "independent" (Json.arr inds)
@@ -821,7 +825,7 @@ def compareStructure (lean manifest : Json) (observed : Std.HashMap String Json)
         throw s!"discovery stop body operations {bodyOps} != limit {limBodyOps} for {defName}"
       let expCtx := Json.mkObj [
         ("budget", ctxBudget), ("next", Json.arr #[toJson defName, toJson "0"]),
-        ("identities", Json.arr #[]), ("unsupported", toJson false)
+        ("identities", Json.arr #[]), ("unsupported", toJson false), ("returnUnknown", toJson false)
       ]
       if (lp.getObjVal? "context").toOption != some expCtx then
         throw s!"discovery stop context mismatch for {defName}"
@@ -1143,7 +1147,7 @@ def compareSourceDir (srcDir : System.FilePath) (label : String) (profile : Stri
   if !(← manifestPath.pathExists) || !(← obsPath.pathExists) then
     throw (IO.userError s!"compareSourceDir ({label}): missing required interval-manifest.json or interval-observations.json in {srcDir}")
   -- 1. Raw source validation (preserving duplicate keys even on >8 MiB files)
-  validateSourceFileRaw obsPath "interval-source-observations" 2 validateSourceObservations
+  validateSourceFileRaw obsPath "interval-source-observations" observationVersion validateSourceObservations
   validateSourceFileRaw manifestPath "interval-source-manifest" 1 validateSourceExclusions
   -- 2. Stream observations & material per-row (synchronized to `checker == "succeeded"` manifest rows)
   let obsListRef ← IO.mkRef (#[] : Array Json)
@@ -1279,7 +1283,7 @@ def runIntervalCompareAllDirs (intervalDir outDir : System.FilePath) : IO UInt32
 -- real-source directory runner
 -- ============================================================================
 
-def returnCountKeys : List String := ["nonTop", "top", "unsupported", "stopped", "otherType"]
+def returnCountKeys : List String := ["nonTop", "top", "returnUnknown", "stopped", "otherType"]
 
 partial def baseKind (ty : Json) : Option String :=
   if let .ok r := ty.getObjVal? "refined" then
@@ -1344,9 +1348,10 @@ def bodyReturnTypes (defRow : Json) : Except String (Array (String × Json)) := 
 
 def returnComparison (val ty : Json) : Except String String := do
   let cov ← reqField val "coverage" "value"
+  let unknown ← val.getObjValAs? Bool "returnUnknown"
   let reason? : Option String :=
-    if cov == Json.str "unsupported" then some "unsupported"
-    else if (cov.getObjVal? "stopped").isOk then some "stopped"
+    if (cov.getObjVal? "stopped").isOk then some "stopped"
+    else if unknown then some "returnUnknown"
     else none
   if let some r := reason? then
     let ri ← reqField val "returnedInteger" "value"
@@ -1373,7 +1378,7 @@ def returnComparison (val ty : Json) : Except String String := do
 structure ReturnBuckets where
   nonTop : Nat := 0
   top : Nat := 0
-  unsupported : Nat := 0
+  returnUnknown : Nat := 0
   stopped : Nat := 0
   otherType : Nat := 0
   deriving BEq, Repr, Inhabited
@@ -1382,14 +1387,14 @@ def ReturnBuckets.inc (b : ReturnBuckets) (k : String) : ReturnBuckets :=
   match k with
   | "nonTop" => { b with nonTop := b.nonTop + 1 }
   | "top" => { b with top := b.top + 1 }
-  | "unsupported" => { b with unsupported := b.unsupported + 1 }
+  | "returnUnknown" => { b with returnUnknown := b.returnUnknown + 1 }
   | "stopped" => { b with stopped := b.stopped + 1 }
   | _ => { b with otherType := b.otherType + 1 }
 
 def ReturnBuckets.add (a b : ReturnBuckets) : ReturnBuckets :=
   { nonTop := a.nonTop + b.nonTop
     top := a.top + b.top
-    unsupported := a.unsupported + b.unsupported
+    returnUnknown := a.returnUnknown + b.returnUnknown
     stopped := a.stopped + b.stopped
     otherType := a.otherType + b.otherType }
 
@@ -1397,7 +1402,7 @@ def ReturnBuckets.toJson (b : ReturnBuckets) : Json :=
   Json.mkObj [
     ("nonTop", Lean.toJson b.nonTop),
     ("top", Lean.toJson b.top),
-    ("unsupported", Lean.toJson b.unsupported),
+    ("returnUnknown", Lean.toJson b.returnUnknown),
     ("stopped", Lean.toJson b.stopped),
     ("otherType", Lean.toJson b.otherType)
   ]
@@ -1719,7 +1724,7 @@ def exerciseSourceDir (srcDir outDir : System.FilePath) (profile : String := "do
   if obsFiles.size != manFiles.size then
     throw (IO.userError s!"exerciseSourceDir ({srcDir}): shard count mismatch obs={obsFiles.size} man={manFiles.size}")
   -- 1. Raw source validation (<=8 MiB chunked, preserving duplicate keys)
-  validateSourceFileRaw obsPath "interval-source-observations" 2 validateSourceObservations
+  validateSourceFileRaw obsPath "interval-source-observations" observationVersion validateSourceObservations
   validateSourceFileRaw manifestPath "interval-source-manifest" 1 validateSourceExclusions
   -- 2. Lockstep constant-memory cursors over manifest, material, observations
   let manCur ← openJsonArrayCursor manifestPath "inputs"
