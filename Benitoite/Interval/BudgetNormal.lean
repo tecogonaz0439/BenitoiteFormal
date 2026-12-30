@@ -721,7 +721,8 @@ theorem expr_normal (fuel : Nat) {abstract concrete input outcome trace}
           rw [absent]
           simp only [Bool.false_eq_true, ↓reduceIte]
           exact (success_unknown_after _ _).at _
-    | .unknownFailed .. => exact indexed_success_any_covered _ (by intro value h; cases h)
+    | .unknownCallReturned .. | .unknownFailed .. =>
+      exact indexed_success_any_covered _ (by intro value h; cases h)
     | .integer .. | .negInt .. =>
       apply indexed_success_pure
       intro value h; cases h

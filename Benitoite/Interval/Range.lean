@@ -483,7 +483,7 @@ theorem range_source_normal_of_eval {abstract : AbstractEnv} {state : RangeState
     cases evaluated with
     | unknownNormal _ _ _ unknown _ =>
       simp [UnknownAt, Unsupported, Unmodeled, classify, callKnown] at unknown
-    | unknownFailed => cases normal
+    | unknownFailed | unknownCallReturned => cases normal
     | standardCall _ _ _ _ _ _ actual values arguments output trace actualKnown children ordered standard =>
       have same : actual = binding := Option.some.inj (actualKnown.symm.trans callKnown)
       subst actual
@@ -809,7 +809,7 @@ theorem range_value_normal_input_type {abstract concrete input owner index value
   cases evaluated with
   | unknownNormal _ _ _ unknown _ =>
     simp [UnknownAt, Unsupported, Unmodeled, classify, concreteCall] at unknown
-  | unknownFailed => cases normal
+  | unknownFailed | unknownCallReturned => cases normal
   | standardCall _ _ _ _ _ _ actual _ _ _ _ actualAt _ _ _ =>
     have same : actual = binding := Option.some.inj (actualAt.symm.trans concreteCall)
     subst actual
@@ -1004,7 +1004,7 @@ theorem range_value_standard_of_eval {abstract : AbstractEnv} {env : ConcreteEnv
   cases evaluated with
   | unknownNormal _ _ _ unknown _ =>
     simp [UnknownAt, Unsupported, Unmodeled, classify, concreteCall] at unknown
-  | unknownFailed => cases normal
+  | unknownFailed | unknownCallReturned => cases normal
   | standardCall _ _ _ _ _ _ actual values arguments output trace actualKnown children ordered standard =>
     have same : actual = binding := Option.some.inj (actualKnown.symm.trans concreteCall)
     subst actual

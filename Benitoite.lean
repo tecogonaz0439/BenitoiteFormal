@@ -150,6 +150,7 @@ import Benitoite.Interval.BudgetReturnFlags
 import Benitoite.Interval.BudgetIndependentSound
 import Benitoite.Interval.BudgetIndependentPosition
 import Benitoite.Interval.BudgetChildrenExamples
+import Benitoite.Interval.BudgetCallExamples
 import Benitoite.Interval.BudgetIndependentExamples
 import Benitoite.Interval.BudgetLeafExamples
 import Benitoite.Interval.SyntacticReachExamples

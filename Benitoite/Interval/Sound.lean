@@ -1538,7 +1538,7 @@ private theorem base_normal_sound (fuel : Nat) {abstract concrete input outcome 
     | .unknownNormal _ _ _ unsupported _ =>
       rw [unknown_base (fuel + 1) unsupported abstract models]
       exact fun value _ => unknown_contains value
-    | .unknownFailed .. => intro value h; cases h
+    | .unknownCallReturned .. | .unknownFailed .. => intro value h; cases h
     | .integer .. | .negInt .. =>
       intro value h; cases h
       apply (mem_normalize _ _ _).mpr
@@ -3504,6 +3504,7 @@ private theorem base_warning_sound (fuel : Nat) {abstract concrete input outcome
       rw [List.append_nil] at full
       apply full.subset
       intro warning member; exact List.mem_append.mpr (then_warning member)
+    | .unknownCallReturned _ _ _ _ _ _ _ _ _ _ _ unknown _ _
     | .unknownNormal _ _ _ unknown _ | .unknownFailed _ _ unknown =>
       rw [unknown_base (fuel + 1) unknown abstract models]
       exact Good.emptyTrace (by simp [baseUnknown])
