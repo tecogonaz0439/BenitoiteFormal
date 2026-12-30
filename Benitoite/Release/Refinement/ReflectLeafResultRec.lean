@@ -85,7 +85,7 @@ theorem measureAt_of_term {cons : ConName → Option ConDecl} {ι₀ : SymbolMod
       (Ty.typeArgSorts ((ReflectLeaf.witnesses ts_out ts).map (Ty.closeSigs ι')))) os = some k := by
   obtain ⟨hsafe, -, hbelow, -, -, -, -⟩ := hrow
   simp only [LogicDef.rowTVarsBelow?, Bool.and_eq_true, List.all_eq_true] at hbelow
-  obtain ⟨⟨⟨⟨⟨-, -⟩, -⟩, hbM⟩, hbE⟩, -⟩ := hbelow
+  obtain ⟨⟨⟨⟨-, -⟩, hbM⟩, hbE⟩, -⟩ := hbelow
   have hbE' : ∀ a ∈ d.params, a.erase.tvarsBelow? ts.length = true := fun a ha => hlen ▸ hbE a ha
   have hl : os.length = d.params.length := by have := hargs.1; simpa using this.symm
   cases hmk : d.measure with

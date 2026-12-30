@@ -18,8 +18,8 @@ import Benitoite.Release.Refinement.Surface.ReflectDefsSafe
 - 表の整形式 `LogicDefs.LeafTableOk`: 評価の guard の条件、構成子の表の欄の読む位置と欄の篩の署名に型変数が無いこと、
   各行の条件（`LogicDef.LeafRowOk`）の連言。欄の篩の署名に型変数が無いことは、呼ぶ側の型引数の割当で成り立つ data の
   値の意味を、呼ばれる側の型引数の割当へ移すのに要る。各行の条件は、型変数の位置の条件（`LogicDef.RowTypeArgsSafe`）、
-  仮引数と結果の型の篩の署名が閉じていること（`LogicDef.declSigsClosed?`）、引数の篩・結果の篩・節・measure の記号の
-  適用の署名の型変数の番号と、仮引数と結果の型の型変数の番号が型パラメータの数より小さいこと、仮引数と結果の型の読む
+  仮引数と結果の型の篩の署名が閉じていること（`LogicDef.declSigsClosed?`）、引数の篩・節・measure の記号の適用の
+  署名の型変数の番号と、仮引数と結果の型の型変数の番号が型パラメータの数より小さいこと、仮引数と結果の型の読む
   位置に型変数の適用が無いこと、引数の篩が仮引数の型の最上位の篩を全ての引数の範囲へ写した列であること、結果の篩が
   結果の型の最上位の篩の連言であることである。結果の型の型変数の番号が型パラメータの数以上だと、署名の具体化
   （`SortSlot.substTypeAt`）が番号をずらし、適用の値が結果の型と別の sort にそろう。消した型（`Ty.erase`）は型変数の
@@ -47,10 +47,11 @@ def Term.sigsBelow (n : Nat) (t : Term) : Bool := t.allSigs? (SymbolSig.tvarsBel
 /-- 記号の適用の署名の型変数の番号が型パラメータの数 `n` より小さい（述語）。 -/
 def Pred.sigsBelow (n : Nat) (p : Pred) : Bool := p.allSigs? (SymbolSig.tvarsBelow? n)
 
-/-- 行の引数の篩・結果の篩・節・measure の項の記号の適用の署名と、仮引数と結果の型の型変数の番号が、型パラメータの数より
-小さい。 -/
+/-- 行の引数の篩・節・measure の項の記号の適用の署名と、仮引数と結果の型の型変数の番号が、型パラメータの数より小さい。
+結果の篩の署名は調べない。その引数・結果・型引数の位置が型変数でないことは、結果の型の篩の署名が閉じていること
+（`LogicDef.declSigsClosed?`）が与え、葉の健全性はそれだけを読む。 -/
 def LogicDef.rowTVarsBelow? (r : LogicDef) : Bool :=
-  r.argumentRefinements.all (Pred.sigsBelow r.tparams) && r.resultRefinement.sigsBelow r.tparams &&
+  r.argumentRefinements.all (Pred.sigsBelow r.tparams) &&
     r.clauses.all (fun cl => cl.guard.sigsBelow r.tparams && cl.result.sigsBelow r.tparams) &&
     (match r.measure with
      | .metric t => t.sigsBelow r.tparams

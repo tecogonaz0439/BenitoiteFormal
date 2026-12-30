@@ -9,20 +9,13 @@ import Benitoite.Release.Refinement.ReflectLeafScope
 観測を持つことを示す。
 
 - 射影の列の解釈（`interpretPath`）は、空でない列なら、最外の欄の結果の sort の観測を持つ（`interpretPath_sort_of_ne`）。
-  受け手が構成子の値の項なら欄の項を読み、sort が合わなければ既定値に落ちる。
+  射影の列の解釈は項の解釈に射影の列を当てた値なので（`interpretPath_eq_projectPath`）、観測の射影の補題で足りる。
 - 固定の sort を持つ項（`Term.SortsAs`）の解釈は、その sort の観測を持つ（`Term.interpret_sort_of_sortsAs`）。記号の
   適用は署名の結果の sort へそろえるので、引数の観測を問わない。
 - 位置に合う項（`Term.SlotIn`）の解釈は、位置を割当で読んだ sort の観測を持つ（`Term.interpret_sort_of_slotIn`）。
   型変数の位置は `Term.interpret_sort_of_slotIn_tvar` による。
 -/
 namespace Benitoite.Release.Refinement
-
-/-- 空でない射影の列の最外の欄の結果の sort は、内側に射影を一つ足しても変わらない。 -/
-theorem fieldPathLastResult_cons_of_ne {r : FieldRef} {rs : List FieldRef} (h : rs ≠ []) :
-    fieldPathLastResult (r :: rs) = fieldPathLastResult rs := by
-  cases rs with
-  | nil => exact absurd rfl h
-  | cons _ _ => rfl
 
 /-- 空でない射影の列で観測を射影した値は、最外の欄の結果の sort の観測である。 -/
 theorem projectPath_sort_of_ne : (rs : List FieldRef) → rs ≠ [] → (o : Option Observation) →
@@ -42,70 +35,11 @@ theorem projectPath_sort_of_ne : (rs : List FieldRef) → rs ≠ [] → (o : Opt
 section
 variable {ι : SymbolModel} {η : ObservationEnvModel}
 
-mutual
-  /-- 空でない射影の列の解釈は、最外の欄の結果の sort の観測を持つ。 -/
-  theorem interpretPath_sort_of_ne (rs : List FieldRef) (h : rs ≠ []) (t : Term) :
-      ∃ o, interpretPath ι η rs t = some o ∧ o.sort = fieldPathLastResult rs := by
-    cases t with
-    | field r t =>
-      obtain ⟨o, ho, hs⟩ := interpretPath_sort_of_ne (r :: rs) (by simp) t
-      exact ⟨o, by simp only [interpretPath]; exact ho, by rw [hs, fieldPathLastResult_cons_of_ne h]⟩
-    | dataValue c xs =>
-      cases rs with
-      | nil => exact absurd rfl h
-      | cons r rs =>
-        by_cases hc : c = r.constructor
-        · simp only [interpretPath, hc, ↓reduceIte]
-          cases hs : interpretPathSlot ι η (r :: rs) xs r.position with
-          | none => exact ⟨_, rfl, Observation.default_sort _⟩
-          | some res =>
-            obtain ⟨o, ho, hos⟩ := interpretPathSlot_sort_of_ne r rs xs r.position res hs
-            exact ⟨o, ho, hos⟩
-        · simp only [interpretPath, hc, ↓reduceIte]
-          exact ⟨_, rfl, Observation.default_sort _⟩
-    | var i => simp only [interpretPath]; exact projectPath_sort_of_ne rs h _
-    | integer _ | character _ | float64 _ | float32 _ | decimal _ _ | boolean _ | unitValue | string _
-    | listValue _ | bytesValue _ | mapValue _ _ | setValue _ | targetValue _ _ | add _ _ | measure _ _
-    | neg _ | scale _ _ | app _ _ _ =>
-      simp only [interpretPath]; exact projectPath_sort_of_ne rs h _
-  termination_by structural t
-
-  /-- 射影の列の欄の読みが値を持てば、その値は最外の欄の結果の sort の観測である。 -/
-  theorem interpretPathSlot_sort_of_ne (r : FieldRef) (rs : List FieldRef) (xs : List (Option Term)) (i : Nat)
-      (res : Option Observation) (h : interpretPathSlot ι η (r :: rs) xs i = some res) :
-      ∃ o, res = some o ∧ o.sort = fieldPathLastResult (r :: rs) := by
-    cases xs with
-    | nil => simp [interpretPathSlot] at h
-    | cons x xs =>
-      cases x with
-      | none =>
-        cases i with
-        | zero => simp [interpretPathSlot] at h
-        | succ i =>
-          simp only [interpretPathSlot] at h
-          exact interpretPathSlot_sort_of_ne r rs xs i res h
-      | some a =>
-        cases i with
-        | succ i =>
-          simp only [interpretPathSlot] at h
-          exact interpretPathSlot_sort_of_ne r rs xs i res h
-        | zero =>
-          simp only [interpretPathSlot, Option.some.injEq] at h
-          subst h
-          cases ha : a.interpret ι η with
-          | none => exact ⟨_, rfl, Observation.default_sort _⟩
-          | some x =>
-            by_cases hx : x.sort = r.result
-            · simp only [hx, ↓reduceIte]
-              cases rs with
-              | nil => exact ⟨x, by rw [interpretPath_nil, ha], hx⟩
-              | cons r' rs' =>
-                obtain ⟨o, ho, hos⟩ := interpretPath_sort_of_ne (r' :: rs') (by simp) a
-                exact ⟨o, ho, by rw [hos]; rfl⟩
-            · simp only [hx, ↓reduceIte]
-              exact ⟨_, rfl, Observation.default_sort _⟩
-  termination_by structural xs
-end
+/-- 空でない射影の列の解釈は、最外の欄の結果の sort の観測を持つ。 -/
+theorem interpretPath_sort_of_ne (rs : List FieldRef) (h : rs ≠ []) (t : Term) :
+    ∃ o, interpretPath ι η rs t = some o ∧ o.sort = fieldPathLastResult rs := by
+  rw [interpretPath_eq_projectPath]
+  exact projectPath_sort_of_ne rs h _
 
 /-- 環境が sort の表に合うなら、固定の sort `s` を持つ項の解釈は sort `s` の観測を持つ。 -/
 theorem Term.interpret_sort_of_sortsAs {S : List SortSlot} (hη : η.WellSorted ι S) :

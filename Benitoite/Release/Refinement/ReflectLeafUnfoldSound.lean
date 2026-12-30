@@ -81,7 +81,7 @@ theorem unfoldCheck_sound {L : LogicDefs} (hev : L.EvalGuardOk) {f : FunName} {d
   have hunfA := unfoldable_of_linked hA hunf
   obtain ⟨hsafe, -, hbelow, -, -, -, -⟩ := hrow
   simp only [LogicDef.rowTVarsBelow?, Bool.and_eq_true, List.all_eq_true] at hbelow
-  obtain ⟨⟨⟨⟨⟨hbA, -⟩, hbC⟩, -⟩, hbE⟩, -⟩ := hbelow
+  obtain ⟨⟨⟨⟨hbA, hbC⟩, -⟩, hbE⟩, -⟩ := hbelow
   generalize l.arguments = args at h
   generalize l.predicate = P at h ⊢
   split at h
