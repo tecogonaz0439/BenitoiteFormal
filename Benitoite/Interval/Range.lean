@@ -1508,7 +1508,7 @@ theorem baseResultArmEnv_ranges {abstract concrete input arms origin result tag 
       range_extend_unknowns_models related (selected.reverse.map some)
 
 -- 一つの成功値にだけ [0,10] を付ける。未知の位置・別名・間接呼び出し・
--- 偽の宣言・別の所有元・合流の忘却は同じ表で型内 Top に退くことを確かめる。
+-- 偽の宣言・別の所有元・明示的な忘却は同じ表で型内 Top に退くことを確かめる。
 example :
     let names : RangeNames := ⟨"Std.Range.CheckedInteger", "Std.Range.CheckedInteger.record", "Std.Result.Result", "Std.Range.Error",
       "Std.Result.Ok", "Std.Result.Error", "Std.Range.InvalidBounds", "Std.Range.OutOfRange"⟩
@@ -1578,7 +1578,7 @@ example :
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
--- 同じデータ型だけでは成功由来にならない。動的端点・偽名・再包装・境界・合流は未知。
+-- 同じデータ型だけでは成功由来にならない。動的端点・偽名・再包装・境界は未知。
 example :
     let names : RangeNames := ⟨"Std.Range.CheckedInteger", "Std.Range.CheckedInteger.record", "Std.Result.Result", "Std.Range.Error",
       "Std.Result.Ok", "Std.Result.Error", "Std.Range.InvalidBounds", "Std.Range.OutOfRange"⟩

@@ -1176,8 +1176,7 @@ example :
       ({env 1 with locals := [.integer (normalize 0 0)]}, dynamic,
         (-9223372036854775808, 9223372036854775807), .unsupported),
       (env 2, boundary, (-9223372036854775808, 9223372036854775807), .unsupported),
-      ({env 1 with locals := [.integer top]}, merged,
-        (-9223372036854775808, 9223372036854775807), .complete)]
+      ({env 1 with locals := [.integer top]}, merged, (0, 10), .complete)]
     let shifted := fun (environment : AbstractEnv) => {environment with
       apiAt := fun k => environment.apiAt {k with surfacePreorder := k.surfacePreorder - 1}}
     (cases.all (fun (environment, source, expected, coverage) =>
