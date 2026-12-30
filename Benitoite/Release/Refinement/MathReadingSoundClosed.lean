@@ -103,8 +103,9 @@ theorem ArgsTransport.nil {cons ι η} : ArgsTransport cons ι η [] [] [] :=
   ⟨rfl, rfl, fun _ _ _ _ hv => by simp at hv⟩
 
 mutual
-  /-- 閉じた文脈と空の範囲の数学の読みの導出は、数学の意味を保つ。篩の規則の導出は `Entails.sound` で読み、
-  その葉の行の前提を、範囲と主張の成り立ちから与える仮定（`ScopeLeavesFrom`）を補題の前提に置く。data の規則は、
+  /-- 閉じた文脈と空の範囲の数学の読みの導出は、数学の意味を保つ。篩の規則の導出は自己の変数の型で延ばした範囲
+  （`A.extend a`）の `Entails.sound` で読み、その葉の行の前提を、範囲と主張の成り立ち（`ScopeHoldsAt.extend`・
+  `ClaimsHoldAt.extend`）から与える仮定（`ScopeLeavesFrom`）を補題の前提に置く。data の規則は、
   型引数の移しから data の型の意味を移す性質（`DataTransport`）を前提に置く。 -/
   theorem Ty.LeQR.math_sound {P L A Γ Φ a b} {ι : SymbolModel} {cons : ConName → Option ConDecl}
       {η : ObservationEnvModel} (hK : ScopeLeavesFrom cons L ι) (hD : DataTransport cons ι P)
@@ -130,8 +131,8 @@ mutual
       intro o h
       refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
       exact Entails.sound he ι (η.withSelf o)
-        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self) (ScopeHoldsAt.empty cons L ι _)
-          (ClaimsHoldAt.empty cons ι _)) h.closedAssumptions
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_self)
+          ((ScopeHoldsAt.empty cons L ι η).extend _ o) ((ClaimsHoldAt.empty cons ι η).extend h)) h.closedAssumptions
     | .refine hab _ _ he => by
       have ih := hab.math_sound (η := η) hK hD hA hΓ hΦ
       subst hA hΓ hΦ
@@ -140,8 +141,8 @@ mutual
       refine MathMeaning.refined_iff.mpr ⟨ih o ha,
         (Pred.interpret_conjuncts _ _).mp ?_⟩
       refine Entails.sound he ι (η.withSelf o)
-        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self) (ScopeHoldsAt.empty cons L ι _)
-          (ClaimsHoldAt.empty cons ι _)) ?_
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_self)
+          ((ScopeHoldsAt.empty cons L ι η).extend _ o) ((ClaimsHoldAt.empty cons ι η).extend ha)) ?_
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact (Pred.interpret_conjuncts _ _).mpr hp

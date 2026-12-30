@@ -13,9 +13,9 @@ import Benitoite.Release.Refinement.TypeSubst
 `Ty.assume`・`Ctx.facts`・`assumptions` と同じ値であり、数学の読みの仮定はその部分である。
 
 `Ty.LeQR` は、読みと結果の篩を使える記号の範囲（`ResultScope`）を添字に持つ部分型の判断の一部である。篩を足す
-二つの規則は自己の変数を束縛するので、導出の範囲を `A.shiftV 1 0` にずらし、含意の文脈を `Γ.extend a`（前の型の
-値の番号を一つずらし、自己の型を先頭に置いた文脈）にする。この文脈の sort の表は `some a :: Γ` の表と同じである。依存の関数の型の一つの仮引数の下でも
-同じだけずらす。今の `Ty.LeQ` の導出は実行時の読みでだけ受け（`ofLeQ`）、数学の読みでも使う構造の規則（反射、
+二つの規則は自己の変数を束縛するので、導出の範囲を `A.extend a`（一つずらし、自己の変数の型の主張を先頭に置いた範囲）に
+し、含意の文脈を `Γ.extend a`（前の型の値の番号を一つずらし、自己の型を先頭に置いた文脈）にする。この文脈の sort の表は
+`some a :: Γ` の表と同じである。依存の関数の型の一つの仮引数の下でも、範囲と文脈を仮引数の型で同じだけ延ばす。今の `Ty.LeQ` の導出は実行時の読みでだけ受け（`ofLeQ`）、数学の読みでも使う構造の規則（反射、
 正規形の一致、篩を忘れる規則、推移、関数の効果、リスト、`Lazy`、写像の値、範囲）は読みを添字にして直接持つ。この判断は
 型付けの規則につないでいない。
 
@@ -67,12 +67,12 @@ inductive Ty.LeQR (r : Reading) (P : Program) (L : LogicDefs) :
       Ty.LeQR r P L A Γ Φ (.scoped o k inner) (.scoped o k outer)
   | scoped_forget {A Γ Φ o k ix} : Ty.LeQR r P L A Γ Φ (.scoped o k ix) (.opaque o ix)
   | introduce {A Γ Φ a p} : p.Sorted Γ (some a) →
-      Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (assumptionsWith r Γ Φ a) p →
+      Entails L (A.extend a) (Γ.extend a).sortTable (assumptionsWith r Γ Φ a) p →
       Ty.LeQR r P L A Γ Φ a (.refined a p)
   | refine {A Γ Φ a b p q} : Ty.LeQR r P L A Γ Φ a b → p.Sorted Γ (some a) → q.Sorted Γ (some b) →
-      Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (p :: assumptionsWith r Γ Φ a) q →
+      Entails L (A.extend a) (Γ.extend a).sortTable (p :: assumptionsWith r Γ Φ a) q →
       Ty.LeQR r P L A Γ Φ (.refined a p) (.refined b q)
-  | param {A Γ Φ n c a b e} : Ty.LeQR r P L (A.shiftV 1 0) (Γ.extend c) (Φ.map Pred.lift) a b →
+  | param {A Γ Φ n c a b e} : Ty.LeQR r P L (A.extend c) (Γ.extend c) (Φ.map Pred.lift) a b →
       Ty.LeQR r P L A Γ Φ (.dependentFn (.param n c (.done a e))) (.dependentFn (.param n c (.done b e)))
   | data {A Γ Φ d as bs} : TypeArgsLeR r P L A Γ Φ (P.varianceFor d as.length) as bs →
       Ty.LeQR r P L A Γ Φ (.data d as) (.data d bs)
@@ -133,43 +133,41 @@ mutual
 end
 
 mutual
-  /-- 空の表と空の範囲の実行時の読みの導出は、今の部分型の導出である（束縛の下の導出の範囲は、帰納法の添字として
-  `A.shiftV 1 0` に一般化される）。 -/
-  theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) (hA : A = .empty) :
-      Ty.LeQ P Γ Φ a b := by
+  /-- 空の表の実行時の読みの導出は、今の部分型の導出である。空の表では証明書の検査が範囲に依らないので、篩の規則の
+  導出の範囲を外す（`Entails.stripScope_nil`）。 -/
+  theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) : Ty.LeQ P Γ Φ a b := by
     match h with
     | .ofLeQ _ h => exact h
     | .refl => exact .refl
     | .convert he => exact .convert he
     | .forget => exact .forget
-    | .trans h₁ h₂ => exact .trans (h₁.toLeQ hA) (h₂.toLeQ hA)
+    | .trans h₁ h₂ => exact .trans h₁.toLeQ h₂.toLeQ
     | .fn_effect hc => exact .fn_effect hc
-    | .list h => exact .list (h.toLeQ hA)
-    | .lazy h => exact .lazy (h.toLeQ hA)
-    | .map_value hk h => exact .map_value hk (h.toLeQ hA)
+    | .list h => exact .list h.toLeQ
+    | .lazy h => exact .lazy h.toLeQ
+    | .map_value hk h => exact .map_value hk h.toLeQ
     | .scoped hc => exact .scoped hc
     | .scoped_forget => exact .scoped_forget
     | .introduce hs he =>
-      subst hA
+      have he := he.stripScope_nil
       rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
       exact .introduce hs he
     | .refine h hp hq he =>
-      have ih := h.toLeQ hA
-      subst hA
+      have ih := h.toLeQ
+      have he := he.stripScope_nil
       rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
       exact .refine ih hp hq he
     | .param h =>
-      have ih := h.toLeQ (by subst hA; rfl)
-      exact .dependentFn (.tail .refl (.param .refl (.done ih (Eff.Covers.refl _ _ _))))
-    | .data h => exact .data (h.toLe hA)
+      exact .dependentFn (.tail .refl (.param .refl (.done h.toLeQ (Eff.Covers.refl _ _ _))))
+    | .data h => exact .data h.toLe
   /-- 型引数の版。 -/
-  theorem TypeArgsLeR.toLe {P A Γ Φ vs as bs} (h : TypeArgsLeR .runtime P [] A Γ Φ vs as bs) (hA : A = .empty) :
+  theorem TypeArgsLeR.toLe {P A Γ Φ vs as bs} (h : TypeArgsLeR .runtime P [] A Γ Φ vs as bs) :
       TypeArgsLe P Γ Φ vs as bs := by
     match h with
     | .nil => exact .nil
-    | .covariant_cons ha t => exact .covariant_cons (ha.toLeQ hA) (t.toLe hA)
-    | .contravariant_cons ha t => exact .contravariant_cons (ha.toLeQ hA) (t.toLe hA)
-    | .invariant_cons he t => exact .invariant_cons he (t.toLe hA)
+    | .covariant_cons ha t => exact .covariant_cons ha.toLeQ t.toLe
+    | .contravariant_cons ha t => exact .contravariant_cons ha.toLeQ t.toLe
+    | .invariant_cons he t => exact .invariant_cons he t.toLe
 end
 
 /-- 今の部分型の導出は、どの表・範囲の実行時の読みの導出でもある。 -/

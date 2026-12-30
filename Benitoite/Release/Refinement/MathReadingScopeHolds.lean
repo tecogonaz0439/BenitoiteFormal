@@ -342,7 +342,7 @@ theorem Term.interpret_shift_withSelf (ι : SymbolModel) (η : ObservationEnvMod
   simp only [termBind]
   rw [Term.interpret_rename_model m (shiftIndex 1 0) (η.withSelf o), hf]
 
-/-- 自己の変数を束縛した下では、範囲を一つずらしても成り立つ（`Ty.LeQR` の篩の規則が渡す範囲）。 -/
+/-- 自己の変数を束縛した下では、範囲を一つずらしても成り立つ。 -/
 theorem ScopeHoldsAt.shift {cons L ι η A} (o : Option Observation) (h : ScopeHoldsAt cons L ι η A) :
     ScopeHoldsAt cons L ι (η.withSelf o) (A.shiftV 1 0) := by
   refine ⟨by simpa only [ResultScope.shiftV_allowed] using h.1, ?_⟩
@@ -354,6 +354,14 @@ theorem ScopeHoldsAt.shift {cons L ι η A} (o : Option Observation) (h : ScopeH
     simp only [ResultScope.shiftV, hA, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
     obtain ⟨rfl, rfl⟩ := hm
     exact h.2 _ m hA g hg d hd ts os k n hk (by rw [← Term.interpret_shift_withSelf ι η o m]; exact hn) h0 hlt
+
+/-- 自己の変数を型 `a` で束縛した範囲（`Ty.LeQR` の篩の規則と仮引数の規則が渡す範囲）でも成り立つ。範囲の成り立ちは
+使える関数と measure の項だけを読み、`A.extend a` のそれは `A.shiftV 1 0` のものである。 -/
+theorem ScopeHoldsAt.extend {cons L ι η A} (a : Ty) (o : Option Observation) (h : ScopeHoldsAt cons L ι η A) :
+    ScopeHoldsAt cons L ι (η.withSelf o) (A.extend a) := by
+  have hs := h.shift o
+  exact ⟨by simpa only [ResultScope.extend_allowed, ResultScope.shiftV_allowed] using hs.1,
+    fun fs m hm => hs.2 fs m (by simpa only [ResultScope.extend_recursion] using hm)⟩
 
 /-- 範囲の導出の健全性の形。導出の中の全ての検査の範囲で葉の行の実例が成り立つ（`ScopeLeaves`）ことだけを前提に
 置く（`Entails.sound` と同じ形）。範囲の成り立ち（`ScopeHoldsAt`）と主張の成り立ちからこの前提を与えるのは

@@ -173,4 +173,64 @@ theorem check_sound {L A S} {premise goal : Pred} {c : Certificate} (h : check L
   simp [ht] at ha
 
 end CertificateKernel
+
+/-! ## 空の表では、検査は範囲に依らない -/
+
+/-- 空の表では、葉の検査は範囲に依らない。 -/
+theorem PreparedLeaf.checkRaw_scope_nil (A A' : ResultScope) (S : List SortSlot)
+    (Φ : List Pred) (l : PreparedLeaf) : l.checkRaw [] A S Φ = l.checkRaw [] A' S Φ := rfl
+
+/-- 空の表では、反証の検査は範囲に依らない。 -/
+theorem CertificateKernel.refute_scope_nil (A A' : ResultScope) (S : List SortSlot) (keys : KeyTable)
+    (r : Refutation) :
+    ∀ todo facts, CertificateKernel.refute [] A S keys todo facts r =
+      CertificateKernel.refute [] A' S keys todo facts r := by
+  induction r with
+  | consume c ih => intro todo facts; simp only [CertificateKernel.refute, ih]
+  | cases l r ihl ihr => intro todo facts; simp only [CertificateKernel.refute, ihl, ihr]
+  | derive step c ih => intro todo facts; simp only [CertificateKernel.refute, ih]
+  | split key cut l r ihl ihr => intro todo facts; simp only [CertificateKernel.refute, ihl, ihr]
+  | closeLinear i => intro todo facts; rfl
+  | closeAtom p n => intro todo facts; rfl
+  | discardTodo c ih => intro todo facts; simp only [CertificateKernel.refute, ih]
+  | discardFact i c ih => intro todo facts; simp only [CertificateKernel.refute, ih]
+  | builtin l c ih =>
+    intro todo facts
+    simp only [CertificateKernel.refute, PreparedLeaf.checkRaw_scope_nil A A' S, ih]
+
+/-- 空の表では、証明書の検査は範囲に依らない。 -/
+theorem Certificate.check_scope_nil (A A' : ResultScope) (S : List SortSlot) (c : Certificate) :
+    ∀ Φ goal, c.check [] A S Φ goal = c.check [] A' S Φ goal := by
+  induction c with
+  | use i => intro Φ goal; rfl
+  | leaf l => intro Φ goal; simp only [Certificate.check, PreparedLeaf.checkRaw_scope_nil A A' S]
+  | substitute p t u eq c mode ih => intro Φ goal; simp only [Certificate.check, ih]
+  | consume c ih => intro Φ goal; cases Φ with
+    | nil => rfl
+    | cons p rest => cases p <;> simp only [Certificate.check, ih]
+  | cases l r ihl ihr => intro Φ goal; cases Φ with
+    | nil => rfl
+    | cons p rest => cases p <;> simp only [Certificate.check, ihl, ihr]
+  | discard c ih => intro Φ goal; cases Φ with
+    | nil => rfl
+    | cons p rest => simp only [Certificate.check, ih]
+  | refute r =>
+    intro Φ goal
+    unfold Certificate.check
+    dsimp only
+    split <;> simp only [CertificateKernel.refute_scope_nil A A' S]
+  | _ =>
+    first
+    | rename_i p q l r ihl ihr
+      intro Φ goal
+      simp only [Certificate.check, ihl, ihr]
+    | rename_i allow premises conclusion proof ih
+      intro Φ goal
+      simp only [Certificate.check, ih]
+
+/-- 空の表では、含意の検査は範囲に依らない。 -/
+theorem CertificateKernel.check_scope_nil (A A' : ResultScope) (S : List SortSlot) (p q : Pred) (c : Certificate) :
+    CertificateKernel.check [] A S p q c = CertificateKernel.check [] A' S p q c :=
+  Certificate.check_scope_nil A A' S c _ _
+
 end Benitoite.Release.Refinement

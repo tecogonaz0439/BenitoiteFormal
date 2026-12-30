@@ -159,4 +159,76 @@ theorem Entails.cut {L A S Ξ p} (h : Entails L A S Ξ p) {Δ} (hm : ∀ q ∈ �
   | fieldAtom atom _ _ ih₁ ih₂ => exact .fieldAtom atom (ih₁ hm) (ih₂ hm)
   | checkedAt ν hs hl hc _ ih => exact .checkedAt ν hs hl hc (ih hm)
 
+/-! ## 導出の範囲の移し -/
+
+/-- 範囲を広げても、検査の範囲との結びは保たれる: 使える関数の包含、measure の項の緩め（広い範囲の使える関数に
+成分の関数が全て入るか、同じ measure の項を持つ）、型の主張の包含。 -/
+theorem ResultScope.Linked.mono {ν : ObservationEnv} {A₀ A₁ A₂ : ResultScope} (h : A₀.Linked ν A₁)
+    (ha : ∀ f ∈ A₁.allowed, f ∈ A₂.allowed)
+    (hr : ∀ fs m, A₁.recursion = some (fs, m) → (∀ f ∈ fs, f ∈ A₂.allowed) ∨ A₂.recursion = some (fs, m))
+    (ht : ∀ x ∈ A₁.typed, x ∈ A₂.typed) : A₀.Linked ν A₂ := by
+  refine ⟨fun f hf => ha f (h.1 f hf), ?_, ?_⟩
+  · intro fs m hm
+    rcases h.2.1 fs m hm with hl | hl
+    · exact .inl (fun f hf => ha f (hl f hf))
+    · exact hr fs _ hl
+  · intro t a hm
+    obtain ⟨b, hb, hm⟩ := h.2.2 t a hm
+    exact ⟨b, hb, ht _ hm⟩
+
+/-- 導出の範囲を広げる（`ResultScope.Linked.mono` の三つの条件で）。 -/
+theorem Entails.mono_scope {L A₁ A₂ S Ξ p} (h : Entails L A₁ S Ξ p)
+    (ha : ∀ f ∈ A₁.allowed, f ∈ A₂.allowed)
+    (hr : ∀ fs m, A₁.recursion = some (fs, m) → (∀ f ∈ fs, f ∈ A₂.allowed) ∨ A₂.recursion = some (fs, m))
+    (ht : ∀ x ∈ A₁.typed, x ∈ A₂.typed) : Entails L A₂ S Ξ p := by
+  induction h with
+  | hyp h => exact .hyp h
+  | truth => exact .truth
+  | false_elim _ ih => exact .false_elim ih
+  | and_intro _ _ ih₁ ih₂ => exact .and_intro ih₁ ih₂
+  | and_left _ ih => exact .and_left ih
+  | and_right _ ih => exact .and_right ih
+  | or_left _ ih => exact .or_left ih
+  | or_right _ ih => exact .or_right ih
+  | or_elim _ _ _ ih₀ ih₁ ih₂ => exact .or_elim ih₀ ih₁ ih₂
+  | not_intro _ ih => exact .not_intro ih
+  | not_elim _ _ ih₁ ih₂ => exact .not_elim ih₁ ih₂
+  | not_not_elim _ ih => exact .not_not_elim ih
+  | eq_refl => exact .eq_refl
+  | le_refl => exact .le_refl
+  | integer_eq h => exact .integer_eq h
+  | integer_le h => exact .integer_le h
+  | integer_lt h => exact .integer_lt h
+  | closed hw hs he => exact .closed hw hs he
+  | measured ha hb oa ob => exact .measured ha hb oa ob
+  | fieldAtom atom _ _ ih₁ ih₂ => exact .fieldAtom atom ih₁ ih₂
+  | checkedAt ν hs hl hc _ ih => exact .checkedAt ν hs (hl.mono ha hr ht) hc ih
+
+/-- 空の表の導出は、範囲を外しても導出である（空の表では証明書の検査が範囲に依らないので、検査の範囲を空にする）。 -/
+theorem Entails.stripScope_nil {A S Ξ p} (h : Entails [] A S Ξ p) : Entails [] .empty S Ξ p := by
+  induction h with
+  | hyp h => exact .hyp h
+  | truth => exact .truth
+  | false_elim _ ih => exact .false_elim ih
+  | and_intro _ _ ih₁ ih₂ => exact .and_intro ih₁ ih₂
+  | and_left _ ih => exact .and_left ih
+  | and_right _ ih => exact .and_right ih
+  | or_left _ ih => exact .or_left ih
+  | or_right _ ih => exact .or_right ih
+  | or_elim _ _ _ ih₀ ih₁ ih₂ => exact .or_elim ih₀ ih₁ ih₂
+  | not_intro _ ih => exact .not_intro ih
+  | not_elim _ _ ih₁ ih₂ => exact .not_elim ih₁ ih₂
+  | not_not_elim _ ih => exact .not_not_elim ih
+  | eq_refl => exact .eq_refl
+  | le_refl => exact .le_refl
+  | integer_eq h => exact .integer_eq h
+  | integer_le h => exact .integer_le h
+  | integer_lt h => exact .integer_lt h
+  | closed hw hs he => exact .closed hw hs he
+  | measured ha hb oa ob => exact .measured ha hb oa ob
+  | fieldAtom atom _ _ ih₁ ih₂ => exact .fieldAtom atom ih₁ ih₂
+  | @checkedAt _ p q c S₀ A₀ ν hs _ hc _ ih =>
+    exact .checkedAt (A₀ := .empty) ν hs (.empty ν _)
+      (by rw [CertificateKernel.check_scope_nil .empty A₀]; exact hc) ih
+
 end Benitoite.Release.Refinement

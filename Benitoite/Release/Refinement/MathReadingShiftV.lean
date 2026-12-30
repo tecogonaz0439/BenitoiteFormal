@@ -14,7 +14,7 @@ import Benitoite.Release.Refinement.TypeBounds
 -/
 namespace Benitoite.Release.Refinement
 
-/-! ## 値の変数の番号のずらしと、束縛の下の文脈 -/
+/-! ## 値の変数の番号のずらしと、自己を置いた環境 -/
 
 /-- 値の番号をずらした述語を自己を置いた環境で読む値は、もとの述語を、番号を戻した環境で読む値である（自己は
 ずらさない）。 -/

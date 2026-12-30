@@ -363,12 +363,12 @@ theorem mathObligations_sound_valid {ι s V} {P : Program} (hP : P.VarianceValid
 /-! ## 義務の証明書から義務の成り立ちへ -/
 
 /-- 義務の証明書から義務の成り立ちへ（`mathObligations_sound` が前提に置く `ObligationHolds` を、論理の証明書から
-得る向き）。証明書は `Ty.LeQR` の `introduce` の規則と同じ形（自己に型 `a` の変数を足した文脈、一つずらした範囲、
-数学の読みの仮定 `assumptionsWith .math Γ Φ a`）である。文脈の数学の意味・前提の述語・範囲と型の主張の成り立ちの下で、
+得る向き）。証明書は `Ty.LeQR` の `introduce` の規則と同じ形（自己に型 `a` の変数を足した文脈、自己の型の主張を
+足した範囲 `A.extend a`、数学の読みの仮定 `assumptionsWith .math Γ Φ a`）である。文脈の数学の意味・前提の述語・範囲と型の主張の成り立ちの下で、
 葉の行の前提を与える仮定（`ScopeLeavesFrom`）により、義務 `(a, q)` は成り立つ。 -/
 theorem Entails.obligationHolds {cons : ConName → Option ConDecl} {L : LogicDefs} {A : ResultScope} {Γ : Ctx}
     {Φ : List Pred} {a : Ty} {q : Pred}
-    (h : Entails L (A.shiftV 1 0) (Γ.extend a).sortTable (assumptionsWith .math Γ Φ a) q)
+    (h : Entails L (A.extend a) (Γ.extend a).sortTable (assumptionsWith .math Γ Φ a) q)
     {ι : SymbolModel} (hK : ScopeLeavesFrom cons L ι) {η : ObservationEnvModel}
     (hΓ : ObservationEnvModel.MathCtx cons ι η Γ) (hA : ScopeHoldsAt cons L ι η A) (hC : ClaimsHoldAt cons ι η A)
     (hΦ : ∀ p ∈ Φ, p.interpret ι η = true) :
@@ -379,6 +379,7 @@ theorem Entails.obligationHolds {cons : ConName → Option ConDecl} {L : LogicDe
     · exact ObservationEnvModel.MathCtx.facts hΓ p hp
     · exact hΦ p hp
   exact h.sound_scopeAt ι (η.withSelf o)
-    (hK _ _ _ (ObservationEnvModel.MathCtx.wellSorted (hΓ.extend ho)) (hA.shift o) (hC.shift o)) (ho.openAssumptions hF)
+    (hK _ _ _ (ObservationEnvModel.MathCtx.wellSorted (hΓ.extend ho)) (hA.extend a o) (hC.extend ho))
+    (ho.openAssumptions hF)
 
 end Benitoite.Release.Refinement

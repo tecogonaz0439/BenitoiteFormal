@@ -168,6 +168,15 @@ def ResultScope.bind (A : ResultScope) (ν : ObservationEnv) : ResultScope :=
     A.typed.map (fun (t, a) => (termBind ν t, a.rawBind ⟨Ty.tvar, [], [], ν⟩))⟩
 
 @[simp] theorem ResultScope.empty_bind (ν : ObservationEnv) : ResultScope.empty.bind ν = .empty := rfl
+@[simp] theorem ResultScope.bind_allowed (A : ResultScope) (ν : ObservationEnv) : (A.bind ν).allowed = A.allowed := rfl
+
+/-- measure の項と型の主張を、型・行・範囲と値の同時の生の代入で写す（主張の型は `Ty.rawBind θ`、項は `θ.values`）。 -/
+def ResultScope.rawBind (A : ResultScope) (θ : SubstEnv) : ResultScope :=
+  ⟨A.allowed, A.recursion.map (fun (fs, m) => (fs, termBind θ.values m)),
+    A.typed.map (fun (t, a) => (termBind θ.values t, a.rawBind θ))⟩
+
+@[simp] theorem ResultScope.rawBind_allowed (A : ResultScope) (θ : SubstEnv) : (A.rawBind θ).allowed = A.allowed :=
+  rfl
 
 /-- 型の主張の像の型: `b` は `a` に、型変数を動かさない生の代入 `Ty.rawBind`（値・行・範囲の代入）と、述語の署名への
 型の代入を、0 回以上当てた型で、`ν` はその値の置換の合成である。型変数を替える代入は許さない（検査の範囲の主張の
@@ -205,6 +214,20 @@ theorem ResultScope.Linked.comp {A₀ A : ResultScope} {ν : ObservationEnv} (h 
   · intro t a ht
     obtain ⟨b, hb, hm⟩ := h.2.2 t a ht
     refine ⟨_, .step ⟨Ty.tvar, [], [], σ⟩ rfl hb, ?_⟩
+    exact List.mem_map.mpr ⟨(termBind ν t, b), hm, by simp [termBind_comp]⟩
+
+/-- 型変数を動かさない生の代入で導出の範囲を写しても、検査の範囲との結びは保たれる（`Ty.ClaimInst.step`）。 -/
+theorem ResultScope.Linked.compRaw {A₀ A : ResultScope} {ν : ObservationEnv} (h : A₀.Linked ν A)
+    (θ : SubstEnv) (hθ : θ.types = Ty.tvar) :
+    A₀.Linked (fun i => (ν i).bind (termBind? θ.values)) (A.rawBind θ) := by
+  refine ⟨fun f hf => h.1 f hf, ?_, ?_⟩
+  · intro fs m hm
+    rcases h.2.1 fs m hm with hl | hr
+    · exact .inl hl
+    · exact .inr (by simp [ResultScope.rawBind, hr, termBind_comp])
+  · intro t a ht
+    obtain ⟨b, hb, hm⟩ := h.2.2 t a ht
+    refine ⟨_, .step θ hθ hb, ?_⟩
     exact List.mem_map.mpr ⟨(termBind ν t, b), hm, by simp [termBind_comp]⟩
 
 /-- 型の sort の位置。sort を持つ型は `fixed`、観測の無い型と型変数は `unobserved`。型変数の位置に

@@ -51,6 +51,42 @@ theorem Entails.bindSorted {L A S S' Ξ p} (h : Entails L A S Ξ p) (σ : Observ
     simp only [predBind_comp] at ih ⊢
     exact .checkedAt (fun i => (ν i).bind (termBind? σ)) (hs.comp hσ) (hl.comp σ) hc ih
 
+/-- 型変数を動かさない生の代入 `θ` の値の置換が sort を保つとき、導出を写す。導出の範囲は `ResultScope.rawBind θ` で
+写す（型の主張の型も `θ` で写す）。 -/
+theorem Entails.rawBind {L A S S' Ξ p} (h : Entails L A S Ξ p) (θ : SubstEnv) (hθ : θ.types = Ty.tvar)
+    (hσ : θ.values.SortPreserving S S') :
+    Entails L (A.rawBind θ) S' (Ξ.map (predBind θ.values)) (predBind θ.values p) := by
+  induction h with
+  | hyp h => exact .hyp (List.mem_map.mpr ⟨_, h, rfl⟩)
+  | truth => exact .truth
+  | false_elim _ ih => exact .false_elim ih
+  | and_intro _ _ ih₁ ih₂ => exact .and_intro ih₁ ih₂
+  | and_left _ ih => exact .and_left ih
+  | and_right _ ih => exact .and_right ih
+  | or_left _ ih => exact .or_left ih
+  | or_right _ ih => exact .or_right ih
+  | or_elim _ _ _ ih₀ ih₁ ih₂ => exact .or_elim ih₀ ih₁ ih₂
+  | not_intro _ ih => exact .not_intro ih
+  | not_elim _ _ ih₁ ih₂ => exact .not_elim ih₁ ih₂
+  | not_not_elim _ ih => exact .not_not_elim ih
+  | eq_refl => exact .eq_refl
+  | le_refl => exact .le_refl
+  | integer_eq h => exact .integer_eq h
+  | integer_le h => exact .integer_le h
+  | integer_lt h => exact .integer_lt h
+  | closed hw hs he =>
+    rw [Pred.bind_closed hw θ.values]
+    exact .closed hw hs he
+  | @measured Ξ a b m o ha hb oa ob =>
+    rw [Pred.bind_closed (show (Pred.eq (.measure m a) (.measure m b)).WF 0 from ⟨ha,hb⟩) θ.values]
+    exact .measured ha hb oa ob
+  | fieldAtom atom _ _ ih₁ ih₂ =>
+    rw [fieldRelation_bind] at ih₁
+    exact .fieldAtom (atom.bind θ.values) ih₁ ih₂
+  | checkedAt ν hs hl hc _ ih =>
+    simp only [predBind_comp] at ih ⊢
+    exact .checkedAt (fun i => (ν i).bind (termBind? θ.values)) (hs.comp hσ) (hl.compRaw θ hθ) hc ih
+
 /-- 結果の篩を使わない導出の、sort を保つ同時置換。 -/
 theorem Entails.bindS {L S S' Ξ p} (h : Entails L .empty S Ξ p) (σ : ObservationEnv)
     (hσ : σ.SortPreserving S S') : Entails L .empty S' (Ξ.map (predBind σ)) (predBind σ p) :=

@@ -45,8 +45,8 @@ theorem MathMeaning.openAssumptions {cons ι η a o} {Γ : Ctx} {Φ : List Pred}
 mutual
   /-- 開いた文脈と範囲の数学の読みの導出は、数学の意味を保つ。外の環境 `η` は文脈の sort の表に合い、文脈の事実（数学の
   読みの仮定）と前提の述語を満たし、範囲 `A` とその型の主張が `η` で成り立つとする。篩の規則の導出は、自己を置いた環境と
-  一つずらした範囲（`ScopeHoldsAt.shift`・`ClaimsHoldAt.shift`）で、仮定 `ScopeLeavesFrom` が与える前提により
-  `Entails.sound_scopeAt` を当てる。依存の関数の型の仮引数の下の導出は、結論の型が観測を
+  自己の変数の型で延ばした範囲（`ScopeHoldsAt.extend`・`ClaimsHoldAt.extend`）で、仮定 `ScopeLeavesFrom` が与える
+  前提により `Entails.sound_scopeAt` を当てる。依存の関数の型の仮引数の下の導出は、結論の型が観測を
   持たず篩も無いので、帰納の仮定を使わない。data の規則は `DataTransport` を前提に置く。 -/
   theorem Ty.LeQR.math_sound_open {P L A Γ Φ a b} {ι : SymbolModel} {cons : ConName → Option ConDecl}
       (hK : ScopeLeavesFrom cons L ι) (hD : DataTransport cons ι P) (h : Ty.LeQR .math P L A Γ Φ a b) :
@@ -72,7 +72,7 @@ mutual
       intro η hS hF hA hC o h
       refine MathMeaning.refined_iff.mpr ⟨h, (Pred.interpret_conjuncts _ _).mp ?_⟩
       exact he.sound_scopeAt ι (η.withSelf o)
-        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_withSelf hS) (hA.shift o) (hC.shift o))
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact h.wellSorted_withSelf hS) (hA.extend _ o) (hC.extend h))
         (h.openAssumptions hF)
     | .refine hab _ _ he => by
       intro η hS hF hA hC o h
@@ -80,7 +80,7 @@ mutual
       refine MathMeaning.refined_iff.mpr ⟨hab.math_sound_open hK hD η hS hF hA hC o ha,
         (Pred.interpret_conjuncts _ _).mp ?_⟩
       refine he.sound_scopeAt ι (η.withSelf o)
-        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (hA.shift o) (hC.shift o)) ?_
+        (hK _ _ _ (by rw [Ctx.sortTable_extend_eq_cons]; exact ha.wellSorted_withSelf hS) (hA.extend _ o) (hC.extend ha)) ?_
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact (Pred.interpret_conjuncts _ _).mpr hp
