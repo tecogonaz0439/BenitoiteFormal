@@ -21,7 +21,7 @@ mutual
       (h : HasTypeVQ P B store Q C Γ Φ v a) (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : StoreTy.WF store) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeVQ P B store Q C Δ Ξ (v.subst σ ρ) (substTyValues σ a) := by
     match h with
     | .V_Var hi ho => exact ht _ _ hi ho
@@ -154,7 +154,7 @@ mutual
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : StoreTy.WF store) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeVsQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (as.map (substTyValues σ)) := by
     match h with
     | .nil => exact .nil
@@ -163,7 +163,7 @@ mutual
       (h : HasTypeEachQ P B store Q C Γ Φ vs a) (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : StoreTy.WF store) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeEachQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (substTyValues σ a) := by
     match h with
     | .nil => exact .nil
@@ -173,7 +173,7 @@ mutual
       (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
       (hL : LocalSubstOk store L σ ρ L')
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeCQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (m.subst σ ρ)
         (substTyValues σ a) (substEffValues σ e) L' := by
     match h with
@@ -396,7 +396,7 @@ mutual
       (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
       (hL : LocalSubstOk store L σ ρ L')
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeArmsQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (obs.bind (termBind? (valEnv σ).values)) (Arm.substList σ arms ρ)
         (substTyValues σ a) (substTyValues σ b) (substEffValues σ e) L' := by
     match h with
@@ -480,7 +480,7 @@ mutual
       (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
       (hL : LocalSubstOk store L σ ρ L')
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeClausesQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (substEffValues σ eb)
         (Clause.substList σ cs ρ) (substTyValues σ t) (substEffValues σ e) L' := by
     match h with
@@ -526,7 +526,7 @@ mutual
       (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
       (_hL : LocalSubstOk store L σ ρ L')
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasFailureClause P B store Q C Δ Ξ (substTyValues σ E) (R.map (substTyValues σ))
         (Clause.substList σ cs ρ) (substTyValues σ t) (substEffValues σ e) L' := by
     match h with
@@ -544,7 +544,7 @@ mutual
       (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : store.WF) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       HasTypeTelArgsQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (Tel.bind (valEnv σ) t)
         (substTyValues σ a) (substEffValues σ e) := by
     match h with
@@ -561,7 +561,7 @@ mutual
       (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hw : store.WF) (ρ : Nat → LocalRef)
       {Δ Ξ σ} (ht : ReturnFreeImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       TelBodyTy P B store Q C Δ Ξ (Tel.bind (valEnv σ) t)
         (body.subst (upSubst (telBinders t) σ) (upLocalSubst (telBinders t) ρ)) := by
     match h with
@@ -584,7 +584,7 @@ mutual
       (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : store.WF) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)
-      (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
       AtCallAdmissible P B store Q C Δ Ξ kind name
         {shape with errorType := substTyValues σ shape.errorType}
         (match bases with | none => none | some b => some (b.subst σ ρ))
@@ -631,7 +631,7 @@ theorem HasTypeVQ.subst {P B store Q C Γ Φ v a Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeVQ P B store Q C Δ Ξ (v.subst σ ρ) (substTyValues σ a) :=
   subst_value (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore ρ ht.images hf
@@ -642,7 +642,7 @@ theorem HasTypeVsQ.subst {P B store Q C Γ Φ vs as Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeVsQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (as.map (substTyValues σ)) :=
   subst_values (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore ρ ht.images hf
@@ -653,7 +653,7 @@ theorem HasTypeEachQ.subst {P B store Q C Γ Φ vs a Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeEachQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (substTyValues σ a) :=
   subst_each (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore ρ ht.images hf
@@ -664,7 +664,7 @@ theorem HasTypeCQ.subst {P B store Q C Γ Φ R m a e L L' Δ Ξ σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L σ ρ L') :
     HasTypeCQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (m.subst σ ρ)
       (substTyValues σ a) (substEffValues σ e) L' := subst_comp (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore ρ ht hL hf
@@ -674,7 +674,7 @@ theorem HasTypeTelArgsQ.subst {P B store Q C Γ Φ vs t a e Δ Ξ R0 σ}
     (hA : Builtins.SubstitutionAssumptions P B) (hstore : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R0 σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeTelArgsQ P B store Q C Δ Ξ (Val.substList σ vs ρ) (Tel.bind (valEnv σ) t)
       (substTyValues σ a) (substEffValues σ e) :=
@@ -685,7 +685,7 @@ theorem HasTypeArmsQ.subst {P B store Q C Γ Φ R obs arms a b e L L' Δ Ξ σ}
     (hA : Builtins.SubstitutionAssumptions P B) (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L σ ρ L') :
     HasTypeArmsQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (obs.bind (termBind? (valEnv σ).values)) (Arm.substList σ arms ρ)
       (substTyValues σ a) (substTyValues σ b) (substEffValues σ e) L' :=
@@ -695,7 +695,7 @@ theorem HasTypeArmsQ.subst {P B store Q C Γ Φ R obs arms a b e L L' Δ Ξ σ}
 theorem TelBodyTy.subst {P B Ψ Q C Γ Φ t body Δ Ξ ν}
     (h : TelBodyTy P B Ψ Q C Γ Φ t body) (hA : Builtins.SubstitutionAssumptions P B)
     (hw : Ψ.WF) (hσranges : ∀ i, (ν i).RangesScoped 0) (ht : ∀ R0, SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv ν).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     TelBodyTy P B Ψ Q C Δ Ξ (Tel.bind (valEnv ν) t)
       (body.subst (upSubst (telBinders t) ν) (upLocalSubst (telBinders t) ρ)) :=
@@ -707,7 +707,7 @@ theorem HasTypeClausesQ.subst {P B store Q C Γ Φ R eb cs t e L L' Δ Ξ σ}
     (hA : Builtins.SubstitutionAssumptions P B) (hw : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L σ ρ L') :
     HasTypeClausesQ P B store Q C Δ Ξ (R.map (substTyValues σ)) (substEffValues σ eb)
       (Clause.substList σ cs ρ) (substTyValues σ t) (substEffValues σ e) L' :=
@@ -718,7 +718,7 @@ theorem HasFailureClause.subst {P B store Q C Γ Φ E R cs t e L L' Δ Ξ σ}
     (hA : Builtins.SubstitutionAssumptions P B) (hw : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L σ ρ L') :
     HasFailureClause P B store Q C Δ Ξ (substTyValues σ E) (R.map (substTyValues σ))
       (Clause.substList σ cs ρ) (substTyValues σ t) (substEffValues σ e) L' :=
@@ -726,7 +726,7 @@ theorem HasFailureClause.subst {P B store Q C Γ Φ E R cs t e L L' Δ Ξ σ}
 
 theorem SubstOk.transport_extendNone {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
     Transport (valEnv (upSubst 1 σ)) Γ.extendNone (Φ.map Pred.lift)
       Δ.extendNone (Ξ.map Pred.lift) := by
   rw [valEnv_upSubst_one]
@@ -738,7 +738,7 @@ theorem HasTypeVQ.subst_under_none {P B store Q C Γ Φ v a Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeVQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (v.subst (upSubst 1 σ) (upLocalSubst 1 ρ)) (substTyValues (upSubst 1 σ) a) :=
@@ -751,7 +751,7 @@ theorem HasTypeVsQ.subst_under_none {P B store Q C Γ Φ vs as Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeVsQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (as.map (substTyValues (upSubst 1 σ))) :=
@@ -764,7 +764,7 @@ theorem HasTypeEachQ.subst_under_none {P B store Q C Γ Φ vs a Δ Ξ R σ}
     (hstore : StoreTy.WF store)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeEachQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (substTyValues (upSubst 1 σ) a) :=
@@ -776,7 +776,7 @@ theorem HasTypeCQ.subst_under_none {P B store Q C Γ Φ m a e L L' Δ Ξ σ} {R 
     (hA : Builtins.SubstitutionAssumptions P B) (hstore : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L (upSubst 1 σ) (upLocalSubst 1 ρ) L') :
     HasTypeCQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       ((R.map (substTyValues σ)).map (Ty.shiftV 1 0))
@@ -793,7 +793,7 @@ theorem HasTypeTelArgsQ.subst_under_none {P B store Q C Γ Φ vs t a e Δ Ξ R0 
     (hA : Builtins.SubstitutionAssumptions P B) (hstore : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ R0 σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef := LocalRef.bound) :
     HasTypeTelArgsQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (Tel.bind (valEnv (upSubst 1 σ)) t)
@@ -806,7 +806,7 @@ theorem HasTypeArmsQ.subst_under_none {P B store Q C Γ Φ obs cs a t e L L' Δ 
     (hA : Builtins.SubstitutionAssumptions P B) (hw : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L (upSubst 1 σ) (upLocalSubst 1 ρ) L') :
     HasTypeArmsQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       ((R.map (substTyValues σ)).map (Ty.shiftV 1 0))
@@ -822,7 +822,7 @@ theorem HasTypeClausesQ.subst_under_none {P B store Q C Γ Φ cs eb t e L L' Δ 
     (hA : Builtins.SubstitutionAssumptions P B) (hw : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L (upSubst 1 σ) (upLocalSubst 1 ρ) L') :
     HasTypeClausesQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       ((R.map (substTyValues σ)).map (Ty.shiftV 1 0)) (substEffValues (upSubst 1 σ) eb)
@@ -838,7 +838,7 @@ theorem HasFailureClause.subst_under_none {P B store Q C Γ Φ E cs t e L L' Δ 
     (hA : Builtins.SubstitutionAssumptions P B) (hw : store.WF)
     (hσranges : ∀ i, (σ i).RangesScoped 0)
     (ht : SubstOk P B store Q C Γ Φ Δ Ξ (R.map (substTyValues σ)) σ)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv σ).values p))
+    (hf : ∀ p∈Φ,Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (ρ : Nat → LocalRef) (hL : LocalSubstOk store L (upSubst 1 σ) (upLocalSubst 1 ρ) L') :
     HasFailureClause P B store Q C Δ.extendNone (Ξ.map Pred.lift) (substTyValues (upSubst 1 σ) E)
       ((R.map (substTyValues σ)).map (Ty.shiftV 1 0)) (Clause.substList (upSubst 1 σ) cs (upLocalSubst 1 ρ))

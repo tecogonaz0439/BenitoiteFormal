@@ -10,7 +10,7 @@ namespace Benitoite.Release.Refinement
 theorem SubstOk.upN {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν)
     (hA : Builtins.ValueAssumptions P B) (hstore : Ψ.WF)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv ν).values p))
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p))
     (ps : List Ty) (hw : BinderTypes.WF C.length Γ ps) (hs : BinderTypes.Sorted Γ ps) :
     SubstOk P B Ψ Q C (Γ.extendMany ps) (liftMany ps.length Φ)
       (Δ.extendMany (binderImages ν ps)) (liftMany ps.length Ξ)
@@ -234,7 +234,7 @@ theorem SubstOk.shiftE {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
 
 theorem SubstOk.clause {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν) (hA : Builtins.ValueAssumptions P B) (hstore : Ψ.WF)
-    (hf : ∀ p∈Φ, Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv ν).values p))
+    (hf : ∀ p∈Φ, Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p))
     (ps : List Ty) (hw : BinderTypes.WF C.length Γ ps) (hs : BinderTypes.Sorted Γ ps)
     (cont : Option Ty)
     (_hk : ∀ a, cont=some a → a.WF 0 C.length (Γ.length+ps.length) ∧ a.Sorted (Γ.extendMany ps)) :
@@ -373,7 +373,7 @@ theorem SubstOk.handler_clause {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
 theorem SubstOk.handler_conditions {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν) (hA : Builtins.SubstitutionAssumptions P B)
     (hw : Ψ.WF) (sg : OpSig) (hs : sg.WF) (t : Ty) (e : Eff)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv ν).values p)) :
+    (hf : ∀ p∈Φ,Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p)) :
     ∀ p∈liftMany (sg.params.length+1) Φ,
       Entails [] .empty (sg.context Δ (substTyValues ν t) (substEffValues ν e)).sortTable ((sg.context Δ (substTyValues ν t) (substEffValues ν e)).facts++liftMany (sg.params.length+1) Ξ)
         (predBind (valEnv (upSubst (sg.params.length+1) (fun i => (ν i).shiftEAt sg.tparams.length 0))).values p) := by
@@ -404,7 +404,7 @@ theorem SubstOk.handler_failure {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
 theorem SubstOk.failure_conditions {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν) (hA : Builtins.SubstitutionAssumptions P B)
     (hw : Ψ.WF) (E : Ty)
-    (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) (predBind (valEnv ν).values p)) :
+    (hf : ∀ p∈Φ,Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p)) :
     ∀ p∈liftMany 2 Φ,Entails [] .empty (failureContext Δ (substTyValues ν E)).sortTable ((failureContext Δ (substTyValues ν E)).facts++liftMany 2 Ξ)
       (predBind (valEnv (upSubst 2 (fun i => (ν i).shiftEAt 1 0))).values p) := by
   have hh := ((h.poly hA hw [TypeCtx.valueParam]).transport (shifted_values_facts 1 hf)).clause_values [shiftTypes 1 0 E] none

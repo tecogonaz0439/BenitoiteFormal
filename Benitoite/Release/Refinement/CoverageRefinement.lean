@@ -255,6 +255,7 @@ theorem CaptureOk.variable_coverage {P B Ψ R Γ Φ cap i a ps}
       ∃ p ∈ ps, (matchVal p (closeVal cap (.var i))).isSome) := by
   have ht := hv.subst hA hstore hranges.env_scope hc.substOk (by
     intro p hp
+    apply Ctx.Derives.of_entails
     simpa [Ctx.facts] using
       hc.conditions p (List.mem_append_right _ hp))
   exact ⟨ht,fun hm => Capture.meaning_coverage hm coverage⟩

@@ -51,7 +51,7 @@ theorem TypedImages.declaration {P B store Q C Γ Δ Ξ σ}
 
 theorem TypedImages.transport {P B store Q C Γ Δ Ξ σ Φ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := by
   refine ⟨h.values, h.references, (by intro i; simp [valEnv]), ?_⟩
   intro p hp
@@ -80,7 +80,7 @@ theorem SubstOk.declaration {P B store Q C Γ Φ Δ Ξ R σ}
 /-- Γ の事実は型付き像から導き、Φ の像の導出とは別に渡す。 -/
 theorem SubstOk.transport {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := h.images.transport hf
 
 theorem TypedImages.hide {P B store Q C Γ Δ Ξ σ}
@@ -138,7 +138,7 @@ theorem predBind_upSubst_shift (p : Pred) (σ : Nat → Val) (k : Nat) :
 
 theorem TypedImages.conditions_params {P B store Q C Γ Δ Ξ σ Φ}
     (_h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) (ps : List Ty) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) (ps : List Ty) :
     ∀ p ∈ liftMany ps.length Φ,
       Entails [] .empty (bindParams Δ (ps.map (substTyValues σ))).sortTable ((bindParams Δ (ps.map (substTyValues σ))).facts ++ liftMany ps.length Ξ)
         (predBind (valEnv (upSubst ps.length σ)).values p) := by
@@ -518,7 +518,7 @@ theorem SubstOk.upValue {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
 theorem SubstOk.up {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν)
     (hA : Builtins.ValueAssumptions P B) (hstore : Ψ.WF)
-    (_hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv ν).values p))
+    (_hf : ∀ p ∈ Φ, Ctx.Derives P B Ψ Q C Δ Ξ (predBind (valEnv ν).values p))
     (x : Ty) (_hw : x.WF 0 C.length Γ.length) (_hs : x.Sorted Γ) :
     SubstOk P B Ψ Q C (Γ.extend x) (Φ.map Pred.lift)
       (Δ.extend (substTyValues ν x)) (Ξ.map Pred.lift)
