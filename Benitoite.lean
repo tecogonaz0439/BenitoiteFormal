@@ -385,6 +385,8 @@ import Benitoite.Release.Refinement.DependentBeta
 import Benitoite.Release.Refinement.CapturedFacts
 import Benitoite.Release.Refinement.PathConditions
 import Benitoite.Release.Refinement.MatchPaths
+import Benitoite.Release.Refinement.MatchPathsGuards
+import Benitoite.Release.Refinement.MatchPathsArms
 import Benitoite.Release.Refinement.MatchFacts
 import Benitoite.Release.Refinement.ReferencePreservation
 import Benitoite.Release.Refinement.LazyPreservation
@@ -452,11 +454,16 @@ import Benitoite.Release.Refinement.ClosureApply
 import Benitoite.Release.Refinement.CloseApplication
 import Benitoite.Release.Refinement.ClosureCallInputs
 import Benitoite.Release.Refinement.ClosureStateLeaves
+import Benitoite.Release.Refinement.ClosureStateLeavesBeta
+import Benitoite.Release.Refinement.ClosureStateLeavesCalls
 import Benitoite.Release.Refinement.CallBodyScope
 import Benitoite.Release.Refinement.MethodTypeComposition
 import Benitoite.Release.Refinement.MethodClosure
 import Benitoite.Release.Refinement.SuperClosure
 import Benitoite.Release.Refinement.TypedMeaning
+import Benitoite.Release.Refinement.TypedMeaningSlots
+import Benitoite.Release.Refinement.TypedMeaningPaths
+import Benitoite.Release.Refinement.TypedMeaningValues
 import Benitoite.Release.Refinement.TypedCoverage
 import Benitoite.Release.Refinement.TypedMeaningExamples
 import Benitoite.Release.Refinement.PatternBindingSupport
@@ -578,10 +585,13 @@ import Benitoite.Release.Refinement.StandardVariance
 import Benitoite.Release.Refinement.ApplicationInputs
 
 import Benitoite.Release.Refinement.CanonicalValues
+import Benitoite.Release.Refinement.CanonicalValuesExamples
 import Benitoite.Release.Refinement.ShapeTargets
 import Benitoite.Release.Refinement.CanonicalCells
 
 import Benitoite.Release.Refinement.ComputationInputs
+import Benitoite.Release.Refinement.ComputationInputsInversion
+import Benitoite.Release.Refinement.ComputationInputsTable
 import Benitoite.Release.Refinement.LambdaApplicationExamples
 import Benitoite.Release.Refinement.LeafInputs
 
@@ -958,6 +968,9 @@ import Benitoite.Release.Refinement.ScopePublicTyping
 import Benitoite.Release.Refinement.PublicNames
 import Benitoite.Release.Refinement.MainStatements
 import Benitoite.Release.Refinement.MainProgress
+import Benitoite.Release.Refinement.MainProgressControl
+import Benitoite.Release.Refinement.MainProgressOperations
+import Benitoite.Release.Refinement.MainProgressApplications
 import Benitoite.Release.Refinement.MainStepSound
 import Benitoite.Release.Refinement.MainConfigStepSound
 import Benitoite.Release.Refinement.MainTargets
