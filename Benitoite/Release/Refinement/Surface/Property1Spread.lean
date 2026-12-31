@@ -55,7 +55,7 @@ theorem SpreadTy.typed {D Γ f t ds k Γ' Φ' before s after b e h R L} (hs : Sp
   cases hs with
   | only hv hle hb =>
     have hb' := hb.sameTypes hR.types
-    exact .C_Eff (.C_Return (.V_Sub (hv.core hR hA hm) (hle.sameTypes hR.types) hb'.wf hb'.sorted hb'.declared))
+    exact .C_Eff (.C_Return (.V_Sub₀ (hv.core hR hA hm) (hle.sameTypes hR.types) hb'.wf hb'.sorted hb'.declared))
       (Eff.covers_empty _ _ _)
   | front hv hle hc hb => exact hh.glue hd hR hA hm hm hv hle hc hb
   | back hv hle hc hb => exact hh.glue hd hR hA hm hm hv hle hc hb

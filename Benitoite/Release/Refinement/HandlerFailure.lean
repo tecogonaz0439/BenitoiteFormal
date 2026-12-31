@@ -74,7 +74,7 @@ theorem ContTy.split_fail {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
   | K_Empty _ _ => cases k1 <;> simp at he
   | K_Sub _ hl ih =>
     obtain ⟨t,ec,et,Rh,h1,h2,h3,h4⟩ := ih he
-    exact ⟨t,ec,et,Rh,.K_Sub h1 hl,h2,h3,h4⟩
+    exact ⟨t,ec,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

@@ -227,7 +227,7 @@ theorem HasTypeVQ.con_field_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Nat}
       exact (Ty.ordinary_norm _).mpr (sourceOrd s hs)) targetOrd hr
   rw [Ty.subst_norm_images] at hl
   obtain ⟨v,hv,hvty⟩ := h.con_field hc ha
-  exact ⟨v,hv,HasTypeVQ.V_Sub hvty hl targetField.wf targetField.sorted targetField.declared⟩
+  exact ⟨v,hv,HasTypeVQ.V_Sub₀ hvty hl targetField.wf targetField.sorted targetField.declared⟩
 
 theorem HasTypeVQ.field_facts_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Nat} {a : Ty} {t : Term}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.con c ts vs) T) (hc : P.cons c = some cd)

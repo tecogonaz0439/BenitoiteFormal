@@ -198,7 +198,7 @@ theorem meth_case {K P0 B0 B κ Ψ Q C Γ R v cl τ cd m ms ss es ws L}
       exact argsEq)
     (iws Φ).normal_types
     ret.norm rfl
-  exact .C_Sub hcall (.convert (Ty.norm_idem _))
+  exact .C_Sub₀ hcall (.convert (Ty.norm_idem _))
     (Eff.covers_norm_right.mpr (.refl _ _ _)) ret.wf ret.sorted ret.declared
 
 end LegacyCompCases

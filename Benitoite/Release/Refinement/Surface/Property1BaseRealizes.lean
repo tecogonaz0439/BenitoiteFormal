@@ -234,14 +234,14 @@ mutual
       have ha' := ha.sameTypes hR.types
       exact .V_List (ArgElems.core hes ha' hR hA hm) ha'.wf ha'.sorted ha'.declared
     | .refine hv ht hs hp hw he hd hpd =>
-      exact .V_Refine (ArgVal.core hv hR hA hm) hs ht hp hw he (hd.sameTypes hR.types) (hpd.sameTypes hR.types)
+      exact .V_Refine₀ (ArgVal.core hv hR hA hm) hs ht hp hw he (hd.sameTypes hR.types) (hpd.sameTypes hR.types)
   theorem ArgElems.core {D Γ0 k Γ Φ vs a} (h : ArgElems D B C Γ0 k Γ Φ vs a) (ha : Ty.Annotation P C Γ a)
       (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) :
       HasTypeEachQ P B StoreTy.empty Q C Γ Φ vs a := by
     match h with
     | .nil => exact .nil
     | .cons hv hle hvs =>
-      exact .cons (.V_Sub (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha.wf ha.sorted ha.declared)
+      exact .cons (.V_Sub₀ (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha.wf ha.sorted ha.declared)
         (ArgElems.core hvs ha hR hA hm)
   theorem ArgFields.core {D Γ0 k Γ Φ vs as} (h : ArgFields D B C Γ0 k Γ Φ vs as)
       (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) :
@@ -250,7 +250,7 @@ mutual
     | .nil => exact .nil
     | .cons ha hv hle hvs =>
       have ha' := ha.sameTypes hR.types
-      exact .cons (.V_Sub (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared)
+      exact .cons (.V_Sub₀ (ArgVal.core hv hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared)
         (ArgFields.core hvs hR hA hm)
 end
 
@@ -261,7 +261,7 @@ theorem ValsTel.core {D Γ0 k Γ Φ vs t r e} (h : ValsTel D B C Γ0 k Γ Φ vs 
   | done ha => exact .done (ha.sameTypes hR.types)
   | param ha hv hle _ ih =>
     have ha' := ha.sameTypes hR.types
-    exact .param ha' (.V_Sub (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) ih
+    exact .param ha' (.V_Sub₀ (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) ih
 
 theorem ValsTys.core {D Γ0 k Γ Φ vs as} (h : ValsTys D B C Γ0 k Γ Φ vs as) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) :
@@ -270,7 +270,7 @@ theorem ValsTys.core {D Γ0 k Γ Φ vs as} (h : ValsTys D B C Γ0 k Γ Φ vs as)
   | nil => exact .nil
   | cons ha hv hle _ ih =>
     have ha' := ha.sameTypes hR.types
-    exact .cons (.V_Sub (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) ih
+    exact .cons (.V_Sub₀ (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) ih
 
 theorem ValsTys.each {D Γ0 k Γ Φ vs a n} (h : ValsTys D B C Γ0 k Γ Φ vs (List.replicate n a)) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (hm : ShiftMap k 0 Γ0 Γ) :
@@ -284,6 +284,6 @@ theorem ValsTys.each {D Γ0 k Γ Φ vs a n} (h : ValsTys D B C Γ0 k Γ Φ vs (L
       cases h with
       | cons ha hv hle hvs =>
         have ha' := ha.sameTypes hR.types
-        exact .cons (.V_Sub (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) (ih hvs)
+        exact .cons (.V_Sub₀ (hv.core hR hA hm) (hle.sameTypes hR.types) ha'.wf ha'.sorted ha'.declared) (ih hvs)
 
 end Benitoite.Release.Refinement.Surface

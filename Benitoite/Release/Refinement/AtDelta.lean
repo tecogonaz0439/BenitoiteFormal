@@ -101,7 +101,7 @@ theorem run_safe {P B Ψ} (hp : HasHttp P)
         .plain hk hc hm.kind hm (checkAt.wf hat)
       have typed : HasTypeVQ P B Ψ Qempty [] [] [] (.checkedAt r (some ρ) t none)
           (.opaque "Scope.PathIn" (.fixed r)) :=
-        .V_Sub (.V_CheckedAt witness hr) .scoped_forget hr trivial trivial
+        .V_Sub₀ (.V_CheckedAt witness hr) .scoped_forget hr trivial trivial
       have adequate : AdequateResult [bases,pattern,input] (.val (.checkedAt r (some ρ) t none)) := by
         intro σ _ hs
         have hb := closeVal_adequate (cap := Capture.empty) (by trivial) (hs bases (by simp))

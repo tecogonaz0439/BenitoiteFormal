@@ -75,7 +75,7 @@ theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.refined b q) ∧ ValueMeaning P η (.refined b q) v :=
-  ⟨.V_Sub typed (.refine sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
+  ⟨.V_Sub₀ typed (.refine sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
     valueMeaning_refine source base facts sorted entails⟩
 
 def monthPredicate : Pred := .and (.le (.integer 1) (.var 0)) (.le (.var 0) (.integer 12))
@@ -156,7 +156,7 @@ private theorem closed_list_refine {P B Ψ T xs p}
     unfold Pred.evalClosed
     rw [if_pos ⟨hw0,hs⟩]
     exact he
-  exact .V_Refine hv rfl rfl hp (Pred.wf_of_sorted hp) (.closed hw0 hs hc) ha.declared hd
+  exact .V_Refine₀ hv rfl rfl hp (Pred.wf_of_sorted hp) (.closed hw0 hs hc) ha.declared hd
 
 /-- 任意の閉じた n を用い、長さの等号と非空の篩の双方を核で導出する。 -/
 theorem length_refinement_representative {P : Program} {B : Builtins} {Ψ : StoreTy} {T : Ty}
@@ -234,7 +234,7 @@ theorem HasTypeVQ.nonempty_from_entails {P B Ψ Q C Γ Φ T v t}
     (hd : nonemptyPredicate.Declared P C Γ (some (.list T)))
     (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (nonemptyPredicate.open t)) :
     HasTypeVQ P B Ψ Q C Γ Φ v (nonemptyType T) ∧ Exhaustive P (nonemptyType T) [headRestPattern] :=
-  ⟨.V_Refine hv rfl ht hp (Pred.wf_of_sorted hp) he ha.declared hd,nonempty_exhaustive P T⟩
+  ⟨.V_Refine₀ hv rfl ht hp (Pred.wf_of_sorted hp) he ha.declared hd,nonempty_exhaustive P T⟩
 
 /-- 閉じた型の意味から、捕捉元の開いた型の正規形へ所属を反映する。 -/
 theorem Capture.meaning_coverage {P : Program} {cap : Capture} {a : Ty} {w : Val} {ps : List Pat}

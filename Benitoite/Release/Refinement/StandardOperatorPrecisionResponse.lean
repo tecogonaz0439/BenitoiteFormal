@@ -168,7 +168,7 @@ theorem order_response {P B Ψ ts es rs ws a e} (k : StandardOrderResponse.Kind)
   have rr : termReady (fun _ => none) (inputSort (.order k op)) rt = true := by simp [termReady,hor,osr]
   have ann := args.arguments.resultAnnotation
   refine ⟨_,delta,?_,adequate,nonexit⟩
-  exact ⟨.V_Refine typed.1 rfl rfl ann.sorted.2 ann.wf.2.1
+  exact ⟨.V_Refine₀ typed.1 rfl rfl ann.sorted.2 ann.wf.2.1
     (comparison_fact k op lt rt value hsl hsr hwl hwr rl rr fact) trivial ann.declared.2,typed.2⟩
 
 def arithmeticPredicate (api : StandardArithmeticResponse.API) (left right : Term) : Pred :=
@@ -200,7 +200,7 @@ theorem integer_refined {P B Ψ} (k : IntKind) (api : StandardArithmeticResponse
       (.refined (embedTy k.type) (arithmeticPredicate api (.integer left) (.integer right))) := by
   have base : HasTypeVQ P B Ψ Qempty [] [] [] (.const (embedConst (IntegerValue.toConst k target))) (embedTy k.type) := by
     cases k <;> exact integer_result_typed P B Ψ Qempty [] [] [] _ _
-  exact .V_Refine base (by cases k <;> rfl) (NumericContracts.integer_result k target).2
+  exact .V_Refine₀ base (by cases k <;> rfl) (NumericContracts.integer_result k target).2
     ann.sorted.2 ann.wf.2.1 (integer_fact api left right target.toInt math) ann.declared.1 ann.declared.2
 
 /-- 整数の別名は、正常値だけを精密にし、同じ失敗と適格性を保つ。 -/
@@ -269,7 +269,7 @@ theorem widen_refined {P B Ψ} (source : Int) (target : Benitoite.Release.Intege
       (.refined (.base .integer) (.eq (.var 0) (.integer source))) := by
   have base : HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer target)) (.base .integer) :=
     integer_result_typed P B Ψ Qempty [] [] [] .integer64 target
-  exact .V_Refine base rfl (NumericContracts.integer_result .integer64 target).2
+  exact .V_Refine₀ base rfl (NumericContracts.integer_result .integer64 target).2
     ann.sorted.2 ann.wf.2.1 (widen_fact source target.toInt math) ann.declared.1 ann.declared.2
 
 private theorem widen_integer_shape {P B Ψ v} (k : IntKind)

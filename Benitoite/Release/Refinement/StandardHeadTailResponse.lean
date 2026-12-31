@@ -40,7 +40,7 @@ theorem refine_value {P B Ψ a p v t sort}
     (eval : (p.open t).evalWith (fun _ => none) = some true) :
     HasTypeVQ P B Ψ Qempty [] [] [] v (.refined a p) := by
   have opened := open_annotation typed ht ann
-  apply HasTypeVQ.V_Refine typed shape ht ann.sorted.2 ann.wf.2.1
+  apply HasTypeVQ.V_Refine₀ typed shape ht ann.sorted.2 ann.wf.2.1
     (Entails.closed opened.wf opened.sorted ?_) ann.declared.1 ann.declared.2
   unfold Pred.evalClosed
   rw [if_pos ⟨opened.wf,opened.sorted⟩]
@@ -154,7 +154,7 @@ theorem list_elements {P B Ψ v a}
   induction ys with
   | nil => exact .nil
   | cons x ys ih =>
-    exact .cons (.V_Sub (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared)
+    exact .cons (.V_Sub₀ (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared)
       (ih (fun y hy => sub y (by simp [hy])))
  exact ⟨xs,rfl,build xs (fun _ h => h)⟩
 

@@ -254,7 +254,7 @@ theorem response {P B Ψ ts es rs ws a e} (entry : Entry)
   have fact := equality_fact entry lt rt value hsl hsr hwl hwr (by
     simpa only [Entry.comparison] using evaluation)
   refine ⟨.val (.const (.boolean value)),by rw [hdelta,reply],?_,by intro σ _ _; trivial,by intro i; simp⟩
-  exact ⟨.V_Refine (.V_Const trivial) rfl rfl ann.sorted.2 ann.wf.2.1 fact trivial ann.declared.2,trivial⟩
+  exact ⟨.V_Refine₀ (.V_Const trivial) rfl rfl ann.sorted.2 ann.wf.2.1 fact trivial ann.declared.2,trivial⟩
 
 theorem table_response {P base Ψ ts es rs ws a e} (entry : Entry)
     (args : BuiltinArgs P (table base) Ψ entry.name entry.signature ts es rs ws a e) :

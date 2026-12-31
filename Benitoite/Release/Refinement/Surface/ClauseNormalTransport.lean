@@ -98,7 +98,7 @@ mutual
       | some s =>
         have hn : r.norm = s.norm := by simpa only [Option.map_some,Option.some.injEq,hS] using hr.normal
         have ht := hr.annotation s hS
-        exact .C_Escape (.V_Sub hv (.convert hn) ht.wf ht.sorted ht.declared) ha
+        exact .C_Escape (.V_Sub₀ hv (.convert hn) ht.wf ht.sorted ht.declared) ha
     | .C_Use hv hr0 hb he => exact .C_Use hv hr0 (comp_return hb hs hr) he
     | .C_Handle hb he hc => exact .C_Handle (comp_return hb hs hr) he (clauses_return hc hs hr)
     | .C_Handle_Fail hb he hn hc => exact .C_Handle_Fail (comp_return hb hs hr) he hn (failure_return hc hs hr)
@@ -112,7 +112,7 @@ mutual
     | .C_External hd he hi hv => exact .C_External hd he hi hv
     | .C_IssuePathBases h0 h1 h2 h3 h4 h5 h6 h7 => exact .C_IssuePathBases h0 h1 h2 h3 h4 h5 h6 h7
     | .C_CheckAt ha => exact .C_CheckAt ha
-    | .C_Sub hb hl hc hw hsort hd => exact .C_Sub (comp_return hb hs hr) hl hc hw hsort hd
+    | .C_Sub hb hl hc hw hsort hd => exact .C_Sub₀ (comp_return hb hs hr) hl hc hw hsort hd
     | .C_Eff hb he => exact .C_Eff (comp_return hb hs hr) he
   termination_by structural h
 
@@ -180,7 +180,7 @@ theorem comp_result {P B Ψ Q C Γ Φ R S m a b e f L}
     (hr : ReturnEq P C Γ R S) (ha : a.norm = b.norm) (he : e.norm = f.norm)
     (hb : Ty.Annotation P C Γ b) :
     HasTypeCQ P B Ψ Q C Γ Φ S m b f L := by
-  apply HasTypeCQ.C_Sub (comp_return h hs hr) (.convert ha) ?_ hb.wf hb.sorted hb.declared
+  apply HasTypeCQ.C_Sub₀ (comp_return h hs hr) (.convert ha) ?_ hb.wf hb.sorted hb.declared
   apply Eff.covers_norm_left.mp
   apply Eff.covers_norm_right.mp
   rw [he]

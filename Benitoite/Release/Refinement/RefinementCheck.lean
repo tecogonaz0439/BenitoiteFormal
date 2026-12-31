@@ -27,7 +27,7 @@ theorem to_core {P B Ψ v a} (ha : Ty.Annotation P [] [] a)
   cases a with
   | refined a p =>
     have hb : Ty.Annotation P [] [] a := ⟨ha.wf.1,ha.sorted.1,ha.declared.1⟩
-    exact to_core (a := a) hb (.V_Sub hv .forget hb.wf hb.sorted hb.declared)
+    exact to_core (a := a) hb (.V_Sub₀ hv .forget hb.wf hb.sorted hb.declared)
   | _ => exact hv
 termination_by structural a
 
@@ -44,14 +44,14 @@ theorem accepted_typed {P B Ψ v a} (ha : Ty.Annotation P [] [] a)
     cases hsort : a.sort? with
     | none =>
       have he : p.closedTrue = true := by simpa only [hsort] using hh.2
-      exact .V_Sub typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
+      exact .V_Sub₀ typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
         ha.wf ha.sorted ha.declared
     | some s =>
       cases ht : v.toTerm? with
       | none => simp [hsort,ht] at hh
       | some t =>
         have he : (p.open t).closedTrue = true := by simpa only [hsort,ht] using hh.2
-        exact .V_Refine typed hsort ht ha.sorted.2 ha.wf.2.1
+        exact .V_Refine₀ typed hsort ht ha.sorted.2 ha.wf.2.1
           (Pred.closedTrue_entails he).2.2 ha.declared.1 ha.declared.2
   | _ => exact hv
 termination_by structural a

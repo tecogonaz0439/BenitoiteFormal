@@ -57,14 +57,14 @@ theorem ContTy.resume_append {P B σ Ψ R ε saved a t ec Rh}
   | K_Guard hc hv ho hs hL har hr hx heq hR ht hef hb hsub hp _ had ih =>
     exact .K_Guard hc hv ho hs hL har hr hx heq hR ht hef hb hsub hp
       (ih (end_tail' hend (by intro cap cs h; cases h)) hl hk he) had
-  | K_Sub _ hle ih => exact .K_Sub (ih hend hl hk he) hle
+  | K_Sub _ hle ih => exact .K_Sub₀ (ih hend hl hk he) hle
   | @K_Handle R0 ε0 ec0 eb0 cap cs tail t0 b0 E0 Re0 Γ Φ Rs ts ecs ebs
       ht hc hb hcap hcs hR hty hec heb ha has hr had ih =>
     by_cases hn : tail = []
     · subst tail
       obtain ⟨hle,hsub,hR0,_⟩ := ht.nil_inv rfl
       subst Re0
-      exact .K_Handle (.K_Sub hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
+      exact .K_Handle (.K_Sub₀ hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
         hb hcap hcs hR hty hec heb ha has hr had
     · exact .K_Handle (ih (end_tail hend hn) hl hk he) hc hb hcap hcs hR hty hec heb ha has hr had
   | @K_Handle_Fail R0 ε0 ec0 rest E cap cs tail t0 b0 E0 Re0 Γ Φ Rs ts ecs Es
@@ -73,7 +73,7 @@ theorem ContTy.resume_append {P B σ Ψ R ε saved a t ec Rh}
     · subst tail
       obtain ⟨hle,hsub,hR0,_⟩ := ht.nil_inv rfl
       subst Re0
-      exact .K_Handle_Fail (.K_Sub hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
+      exact .K_Handle_Fail (.K_Sub₀ hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
         hn hcap hcs hR hty hec hE hr ((he.trans hsub.covers).trans hcov) ha had
     · exact .K_Handle_Fail (ih (end_tail hend hnil) hl hk he) hc hn hcap hcs hR hty hec hE hr hcov ha had
 
@@ -127,7 +127,7 @@ theorem ContTy.split_handle {P B σ Ψ R ε k a b Eb Re cap cs k1 k2}
   | K_Empty _ _ => cases k1 <;> simp at he
   | K_Sub _ hl ih =>
     obtain ⟨t,ec,eb,et,Rh,h1,h2,h3,h4,h5,h6⟩ := ih he
-    exact ⟨t,ec,eb,et,Rh,.K_Sub h1 hl,h2,h3,h4,h5,h6⟩
+    exact ⟨t,ec,eb,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4,h5,h6⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

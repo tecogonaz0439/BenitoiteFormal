@@ -119,7 +119,7 @@ theorem arms_guarded_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p alts gu
   have hg' := hg
   simp only [ExprCore, rangeCtx_hideConts, rangeCtx_bindParams, rangeLocal_extend,
     Option.map_none, rangeEff_empty] at hg'
-  have hg'' := HasTypeCQ.C_Sub hg' (Ty.LeQ.convert (by
+  have hg'' := HasTypeCQ.C_Sub₀ hg' (Ty.LeQ.convert (by
     simpa only [arms_bool] using (rangeTy_refined σ.val (.base .boolean) q).symm))
     (Eff.Covers.refl _ _ _) hq'.wf hq'.sorted hq'.declared
   have hb' := hb

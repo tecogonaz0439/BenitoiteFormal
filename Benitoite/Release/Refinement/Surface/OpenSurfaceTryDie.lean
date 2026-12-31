@@ -39,7 +39,7 @@ private theorem tryResult_kernel {P B Q C Γ Φ Δ ok err d cde t u e' t1 e1 ε 
       rw [bindParams_two] at hA1
       simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
       rw [← Ty.shiftV_add] at hA1
-      exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
+      exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
         ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
         (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
     · refine HasTypeArmsQ.plainEmpty (AltsTy.single (hp2.shift_values 1 0))
@@ -59,7 +59,7 @@ private theorem tryResult_kernel {P B Q C Γ Φ Δ ok err d cde t u e' t1 e1 ε 
         have hv : HasTypeVQ P B StoreTy.empty Q C ((Γ.extend (.data d [t, e'])).extend (e1.shiftV 1 0))
             (List.map Pred.lift (List.map Pred.lift Φ)) (.var 0) ((Ty.tvar 1).subst (shiftTs 2 [u, e']) []) := by
           rw [shiftTs, List.map_cons, List.map_cons, List.map_nil, subst_tvar1]
-          refine .V_Sub (.V_Var (a := (e1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
+          refine .V_Sub₀ (.V_Var (a := (e1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr hoe))) (.convert ?_)
             hE.wf hE.sorted hE.declared
           rw [Ty.norm_idem, show (2 : Nat) = 1 + 1 from rfl, ← Ty.shiftV_add]; exact norm_shift2 hn2
@@ -106,7 +106,7 @@ private theorem tryOption_kernel {P B Q C Γ Φ Δ someCon noneCon d cdn t u t1 
       rw [bindParams_two] at hA1
       simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
       rw [← Ty.shiftV_add] at hA1
-      exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+      exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
         (by simp only [Ctx.extend, List.getElem?_cons_zero])
         ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
         (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -271,7 +271,7 @@ private theorem die_match_kernel {P B Q C Γ Φ R Δ d ts ok failed t t1 δ ε m
     rw [bindParams_two] at hA1
     simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
     rw [← Ty.shiftV_add] at hA1
-    exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+    exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
       (by simp only [Ctx.extend, List.getElem?_cons_zero])
       ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho)))
       (.convert (norm_shift2 hn)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)

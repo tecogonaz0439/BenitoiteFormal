@@ -163,7 +163,7 @@ theorem argVal_bind_core_instR {D B ks C Γ Φ as vs} {σv σv' : Nat → Val} {
             simp [substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem, Ty.refineNorm]
     rw [htype]
     apply HasTypeVQ.V_Normal
-    refine .V_Refine ih (Ty.hasSort_bind (rangeTy_hasSort hs σr.val) (valEnv σv')) hto
+    refine .V_Refine₀ ih (Ty.hasSort_bind (rangeTy_hasSort hs σr.val) (valEnv σv')) hto
       hsorted (Pred.wf_of_sorted hsorted) ?_ (hd'.bind_values hdecl) (hpd'.bind_values hdecl)
     have hent' : Entails [] .empty (bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).sortTable ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
         liftMany as.length Φ) (q.open t) := by
@@ -212,7 +212,7 @@ theorem valsTys_bind_core_instR {D B ks C Γ Φ as vs fields W} {σv σv' : Nat 
       Ty.wf_bind_values hann.wf hann.sorted.references (valEnv σv').values ht.imageWF
     have hsorted : (substTyValues σv' (rangeTy σr.val f)).Sorted (rangeCtx σr.val Γ) :=
       Ty.sorted_bind_values hann.sorted (valEnv σv').values ht.values ht.references
-    refine .cons (.V_Sub hhead hle'' hwf hsorted (hann.declared.bind_values hdecl)) ?_
+    refine .cons (.V_Sub₀ hhead hle'' hwf hsorted (hann.declared.bind_values hdecl)) ?_
     exact ih (fun w hw => hW w (List.mem_cons_of_mem _ hw))
 
 end

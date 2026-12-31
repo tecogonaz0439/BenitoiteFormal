@@ -89,7 +89,7 @@ theorem HasTypeCQ.dependentApp_normalized {P B Ψ Q C Γ Φ Δ R f args t a e}
       simp only [Ty.foldFn, he] at hv
       have hh := HasTypeCQ.C_App (R := R) (Δ := Δ) hv.V_Normal hvs
       simpa only [Ty.norm, hr, hf] using hh
-  exact .C_Sub hc (.convert (Ty.norm_idem a))
+  exact .C_Sub₀ hc (.convert (Ty.norm_idem a))
     (Eff.covers_norm_right.mpr (Eff.Covers.refl Γ Φ e)) ha.wf ha.sorted ha.declared
 
 /-- 互換の名前。独立した帰納的規則ではない。 -/

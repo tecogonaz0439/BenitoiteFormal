@@ -60,9 +60,9 @@ mutual
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
       change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
-      exact .V_Sub (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
+      exact .V_Sub₀ (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .V_Refine hv hi ht hs hw he hda hdp =>
-      refine .V_Refine (context_value hv hA hstore hm hf) hi ht ?_ (by simpa only [hm.length] using hw) ?_ (hda.context hm.declaration) ?_
+      refine .V_Refine₀ (context_value hv hA hstore hm hf) hi ht ?_ (by simpa only [hm.length] using hw) ?_ (hda.context hm.declaration) ?_
       · simpa only [upValues_id, predBind_id] using Pred.sorted_bind hs (fun i => some (.var i)) (fun _ h => h) id hm.termImages hm.references
       · simpa only [SubstEnv.valuesOnly, predBind_id] using (hm.transport hf).entails he
       · simpa only [Option.map_some, Ty.rawSubstV_id, upValues_id, predBind_id] using hdp.bind hm.declaration
@@ -144,7 +144,7 @@ mutual
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
       change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
-      exact .C_Sub (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
+      exact .C_Sub₀ (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .C_Eff ht hc => exact .C_Eff (context_comp ht hA hstore hm hf) hc
     | .C_Let (a := x) ht hb hd =>
       refine .C_Let (context_comp ht hA hstore hm hf) ?_ (hd.context hm.declaration)

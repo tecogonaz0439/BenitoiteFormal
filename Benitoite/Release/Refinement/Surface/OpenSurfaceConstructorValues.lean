@@ -139,7 +139,7 @@ mutual
           ⟨ha.sorted, hp⟩, ⟨ha.declared, hpd⟩⟩
       have ha' := annotation (B := B) (annotation_sameTypes ha hR.types) σr
       have hra' := annotation (B := B) (annotation_sameTypes hra hR.types) σr
-      exact .V_Sub (.V_Refine hih (rangeTy_hasSort hs σr.val)
+      exact .V_Sub₀ (.V_Refine₀ hih (rangeTy_hasSort hs σr.val)
         ((toTerm_instR _ σr.val).trans htterm) (rangeCtx_pred_sorted hp σr.val)
         (by simpa only [rangeCtx_length] using hw)
         (by simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent)
@@ -147,7 +147,7 @@ mutual
         (.convert (rangeTy_refined σr.val a q)) hra'.wf hra'.sorted hra'.declared
     | .E_Sub he hle _ hb =>
       have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σr
-      exact .V_Sub (HasTypeQ.coreValue_core he hR hA hv σr)
+      exact .V_Sub₀ (HasTypeQ.coreValue_core he hR hA hv σr)
         ((OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)).at σr)
         hb'.wf hb'.sorted hb'.declared
     | .E_ConCall (c := c) (cd := cd) (ts := ts) (as := as) (args := args)
@@ -474,7 +474,7 @@ mutual
               (Val.instR σr.val)))) := by
         rw [toTerm_instR]
         simp [Val.toTerm?, Val.toTermSlots, toTerm_instR]
-      exact .V_Sub (.V_Refine (sort := .data) hcon (by rw [rangeTy_data]; rfl) hto
+      exact .V_Sub₀ (.V_Refine₀ (sort := .data) hcon (by rw [rangeTy_data]; rfl) hto
         hraw.sorted.2 hraw.wf.2.1 hent' hraw.declared.1 hraw.declared.2)
         (.convert (rangeTy_refined σr.val (.data cd.data ts) (rd.refinement c)))
         ha'.wf ha'.sorted ha'.declared
@@ -716,7 +716,7 @@ mutual
         rw [hlistTy]
         simp [Ty.sort?]
       rw [collection_list_instR]
-      exact .V_Sub (.V_Refine (sort := .list) hlist hsortList
+      exact .V_Sub₀ (.V_Refine₀ (sort := .list) hlist hsortList
         hto (rangeCtx_pred_sorted ha.sorted.2 σr.val)
         (by simpa only [rangeCtx_length] using ha.wf.2.1)
         hent' hd.declared

@@ -54,7 +54,7 @@ private theorem var_core {P B Ψ source target}
 
 private theorem callback_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (F R U) := by
- apply HasTypeVQ.V_Sub (a := F I U)
+ apply HasTypeVQ.V_Sub₀ (a := F I U)
  · exact .V_Var rfl (by intro b t e h; cases h)
  · exact .fn (by simp [NamesWF]) (by simp [NamesWF]) (.cons .forget .nil) .refl (Eff.Covers.refl _ _ _)
  all_goals simp [F,I,R,U,Ty.WF,Ty.WFList,Ty.NotContCore,Ty.core,Pred.WF,Pred.VarsIn,Term.VarsIn,
@@ -79,7 +79,7 @@ private theorem accept_var {P B Ψ source target}
  (ordinary : source.Ordinary) (le : Ty.LeQ P [some source] [] source target)
  (ann : Ty.Annotation P [] [some source] target) :
  HasTypeVQ P B Ψ Qempty [] [some source] [] (.var 0) target :=
- .V_Sub (.V_Var rfl ordinary) le ann.wf ann.sorted ann.declared
+ .V_Sub₀ (.V_Var rfl ordinary) le ann.wf ann.sorted ann.declared
 
 private theorem basic_ann (P : Program) (source : Ty) :
  (Ty.Annotation P [] [some source] (F U I)) ∧
@@ -364,7 +364,7 @@ private theorem dep_args (P : Program) (B : Builtins) (Ψ : StoreTy) :
  have hv2 : HasTypeVQ P B Ψ Qempty [] [] [] v2 I := .V_Const trivial
  have hv5 : HasTypeVQ P B Ψ Qempty [] [] [] v5 I := .V_Const trivial
  have narrow2 : HasTypeVQ P B Ψ Qempty [] [] [] v2 (inTy true) := by
-   apply HasTypeVQ.V_Refine (a := I) (t := .integer 2) (sort := .integer) hv2 rfl rfl
+   apply HasTypeVQ.V_Refine₀ (a := I) (t := .integer 2) (sort := .integer) hv2 rfl rfl
    all_goals first | exact Entails.eq_refl | (simp [I,Pred.WF,Pred.VarsIn,Term.VarsIn,
     Pred.Sorted,Term.HasSort,Term.Shape,Term.References,Ty.HasSort,Ty.sort?,Ctx.Readable,
     Ctx.declarationSelf,Ctx.extend,Ty.Declared,Pred.Declared,Term.Declared,Ordinary,Ty.core,Ty.shiftV] <;> trivial)

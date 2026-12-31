@@ -248,7 +248,7 @@ private theorem refine_checked {P B Ψ v a p}
   | none =>
     simp only [hsort] at hc
     obtain ⟨_,_,he⟩ := Pred.closedTrue_entails hc
-    exact .V_Sub hv (.introduce hs.2 (Entails.ofNil (he.weaken (by simp)))) hw hs hd
+    exact .V_Sub₀ hv (.introduce hs.2 (Entails.ofNil (he.weaken (by simp)))) hw hs hd
   | some s =>
     simp only [hsort] at hc
     cases ht : v.toTerm? with
@@ -256,7 +256,7 @@ private theorem refine_checked {P B Ψ v a p}
     | some t =>
       simp only [ht] at hc
       obtain ⟨_,_,he⟩ := Pred.closedTrue_entails hc
-      exact .V_Refine hv hsort ht hs.2 hw.2.1 he hd.1 hd.2
+      exact .V_Refine₀ hv hsort ht hs.2 hw.2.1 he hd.1 hd.2
 
 mutual
   theorem ExternalCarrier.checked_typed {P B Ψ v a} (h : ExternalCarrier P B Ψ v a)

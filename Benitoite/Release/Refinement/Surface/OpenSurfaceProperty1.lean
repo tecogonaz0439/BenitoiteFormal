@@ -94,7 +94,7 @@ mutual
       have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σ
       have hhead := (hh.app_value (Φ := Φ) (dl := []) rfl hR σ).1
       have hargs := hvals.core (Q := Q) hR hA (ShiftMap.self Γ) σ
-      have hresult := HasTypeCQ.C_Sub (R := R.map (rangeTy σ.val)) (Δ := rangeLocal σ.val Δ)
+      have hresult := HasTypeCQ.C_Sub₀ (R := R.map (rangeTy σ.val)) (Δ := rangeLocal σ.val Δ)
         (.C_DependentApp hhead hargs) ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
         ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
       simpa only [ExprCore, desugar_predicateCall hvalue, comp_app_instR, List.map_cons, List.map_nil] using hresult
@@ -102,7 +102,7 @@ mutual
       have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σ
       have hhead := (hh.app_value (Φ := Φ) (dl := []) rfl hR σ).1
       have hargs := hvals.core (Q := Q) hR hA (ShiftMap.self Γ) σ
-      have hresult := HasTypeCQ.C_Sub (R := R.map (rangeTy σ.val)) (Δ := rangeLocal σ.val Δ)
+      have hresult := HasTypeCQ.C_Sub₀ (R := R.map (rangeTy σ.val)) (Δ := rangeLocal σ.val Δ)
         (.C_DependentApp hhead hargs) ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
         ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
       simpa only [ExprCore, desugar_predicateProject hvalue, comp_app_instR, List.map_cons, List.map_nil] using hresult
@@ -189,7 +189,7 @@ mutual
     | .E_Resume hk ho he ht => exact resume_core hR σ hk ho (he.desugar hR hA σ) ht
     | .E_Sub he hl hc ha =>
       have ha' := annotation (B := B) (annotation_sameTypes ha hR.types) σ
-      exact .C_Sub (he.desugar hR hA σ) (le_core hR hl σ.val) ((OpenBody.Covers.source hc).at σ)
+      exact .C_Sub₀ (he.desugar hR hA σ) (le_core hR hl σ.val) ((OpenBody.Covers.source hc).at σ)
         ha'.wf ha'.sorted ha'.declared
 
   theorem HasTypesQ.desugar {D B ks op Q Δ C Γ Φ R es as ε}

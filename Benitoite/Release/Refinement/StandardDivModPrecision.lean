@@ -333,7 +333,7 @@ theorem response {P B Ψ ts es rs ws a e} (entry : Entry)
         refine ⟨.val (.const c), ?_, ?_, by intro σ _ _; trivial, by intro i; simp⟩
         · simpa only [c,Entry.name,Entry.kind,Entry.modulo,Entry.original,
             StandardIntegerOperatorResponse.name] using hdelta.trans (congrArg some hnormal)
-        · exact ⟨.V_Refine base hsort hvterm ann'.sorted.2 ann'.wf.2.1 fact trivial ann'.declared.2,
+        · exact ⟨.V_Refine₀ base hsort hvterm ann'.sorted.2 ann'.wf.2.1 fact trivial ann'.declared.2,
             trivial⟩
     · simp only [ite_true] at hdelta
       rcases divMod_delta_split kind lv rv true with hzero | ⟨v,hv,hnormal,_⟩
@@ -360,7 +360,7 @@ theorem response {P B Ψ ts es rs ws a e} (entry : Entry)
         refine ⟨.val (.const c), ?_, ?_, by intro σ _ _; trivial, by intro i; simp⟩
         · simpa only [c,Entry.name,Entry.kind,Entry.modulo,Entry.original,
             StandardIntegerOperatorResponse.name] using hdelta.trans (congrArg some hnormal)
-        · exact ⟨.V_Refine base hsort hvterm ann'.sorted.2 ann'.wf.2.1 fact trivial ann'.declared.2,
+        · exact ⟨.V_Refine₀ base hsort hvterm ann'.sorted.2 ann'.wf.2.1 fact trivial ann'.declared.2,
             trivial⟩
 
 theorem table_response {P base Ψ ts es rs ws a e} (entry : Entry)

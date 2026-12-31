@@ -256,7 +256,7 @@ theorem reader_root_call :
   rw [he] at hv
   apply HasTypeCQ.C_DependentApp hv
   refine .param ⟨by trivial, trivial, trivial⟩ ?_ ?_
-  · exact .V_Sub (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩ ⟨trivial, trivial⟩ (by decide)) .scoped_forget
+  · exact .V_Sub₀ (.V_Checked (range := .top) rfl rfl ⟨rfl, trivial⟩ ⟨trivial, trivial⟩ (by decide)) .scoped_forget
       (show RangeExpr.top.WF ∧ RangeExpr.top.Canonical from ⟨RangeExpr.top_wf, RangeExpr.top_canonical⟩)
       trivial trivial
   · have hb : readResult.bind (Tel.argumentsEnv (.checked (.path []))) = readResult := by

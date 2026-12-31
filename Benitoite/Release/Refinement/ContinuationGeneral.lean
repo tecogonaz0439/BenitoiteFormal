@@ -52,7 +52,7 @@ theorem ContTy.mono_end {P B σ Ψ R e k a b Eb Eb' Re}
     exact .K_Handle_Fail (ih he) hc hn hcap hcs hR ht hec hE hr hcov ha had
   | K_Guard hcap hv ho hs hl har hr hx hval hR ha heq hbody hsub hp _ had ih =>
     exact .K_Guard hcap hv ho hs hl har hr hx hval hR ha heq hbody hsub hp (ih he) had
-  | K_Sub _ hl ih => exact .K_Sub (ih he) hl
+  | K_Sub _ hl ih => exact .K_Sub₀ (ih he) hl
 
 def FramesOk (P : Program) (B : Builtins) (Ψ : StoreTy) (Eb : Eff) (k : Cont) : Prop :=
   ∀ f ∈ k, match f with

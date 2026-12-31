@@ -157,7 +157,7 @@ theorem CallHeadTy.glue {D Γ Γ0 k0 Γ' Φ' R L k f t ds h ws r e b ε} (hh : C
     simp only [List.map_append, List.map_cons, List.map_nil] at hsi' harg
     have hcall := HasTypeCQ.meth_ranges (R := R) (Δ := L) hdv (hR.classes ▸ hcl) hms hn hsat' hsi' hm'
       harg hvs hrn hfit
-    exact .C_Sub hcall (.trans (.convert (Ty.norm_idem _)) (hle.sameTypes hR.types))
+    exact .C_Sub₀ hcall (.trans (.convert (Ty.norm_idem _)) (hle.sameTypes hR.types))
       (Eff.covers_norm_right.mpr hc) hb'.wf hb'.sorted hb'.declared
   | @external f d ts hf had =>
     simp only [directCallee, Option.some.injEq] at hd
@@ -168,7 +168,7 @@ theorem CallHeadTy.glue {D Γ Γ0 k0 Γ' Φ' R L k f t ds h ws r e b ε} (hh : C
     subst hts
     rw [external_tel_shift hwf] at hargs
     simp only [CallHead.rename, CallHead.apply, List.map_nil, List.nil_append] at hargs ⊢
-    exact .C_Sub (.C_External hf' hwf ⟨had.count, had.kinds.sameTypes hR.types, had.constraints,
+    exact .C_Sub₀ (.C_External hf' hwf ⟨had.count, had.kinds.sameTypes hR.types, had.constraints,
       had.types.sameTypes hR.types, had.signatureRanges⟩ hargs) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
   | _ =>
     simp only [directCallee, Option.some.injEq] at hd
@@ -176,7 +176,7 @@ theorem CallHeadTy.glue {D Γ Γ0 k0 Γ' Φ' R L k f t ds h ws r e b ε} (hh : C
     obtain ⟨hv0, -⟩ := CallHeadTy.app_value (Φ := []) hh0 rfl hR
     simp only [CallHead.rename, CallHead.apply, Val.renameList_map, DictEv.toValList_map, List.map_map,
       Function.comp_def] at hv0 ⊢
-    exact .C_Sub (app_glue hA storeEmpty_wf hv0 hm hargs) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
+    exact .C_Sub₀ (app_glue hA storeEmpty_wf hv0 hm hargs) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
 
 theorem CallHeadTy.direct {D Γ f t ds} (h : CallHeadTy D B Q C Γ f t ds) : ∃ hd, directCallee f = some hd := by
   cases h <;> exact ⟨_, rfl⟩

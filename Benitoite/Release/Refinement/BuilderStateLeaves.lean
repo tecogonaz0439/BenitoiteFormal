@@ -132,7 +132,7 @@ theorem StateTyR.builder_new {P B σ Eb A q kind body k μ l}
     rw [ha] at hle'
     obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov')
     have hscope := Comp.ClosedAt.builder_subst_scope (l := l) (c := 0) hcl.2.2 had.2 (Nat.zero_le _)
-    refine ⟨_,R,cap.closeTy t,b,e,_,hs',hdst,hsub,(ContTy.K_Sub hk hle').store hB.values hs.wf hext,
+    refine ⟨_,R,cap.closeTy t,b,e,_,hs',hdst,hsub,(ContTy.K_Sub₀ hk hle').store hB.values hs.wf hext,
       ⟨had.1,?_⟩,⟨hcl.1,?_⟩,hkc,?_,?_⟩
     · simpa only [upSubst_zero,upLocalSubst_zero] using hscope.2
     · simpa only [upSubst_zero,upLocalSubst_zero,Closure.capture,Nat.add_zero] using hscope.1
@@ -189,7 +189,7 @@ private theorem close_builder_operation {P B Ψ Q C Γ Φ Rs m a e L cap R kind 
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub hh (hle.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hle.bind (valEnv cap.env) hc.transport)
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm
@@ -285,7 +285,7 @@ theorem builder_cell_convert {P B Ψ source target c}
     case list vs =>
       have heq : a.norm = b.norm := BuilderKind.list.inj he
       exact ⟨h.1,⟨ha.wf,ha.sorted,ha.declared⟩,
-        PatternBindings.each_of_mem (fun v hv => .V_Sub (h.2.2.member hv) (.convert heq) ha.wf ha.sorted ha.declared)⟩
+        PatternBindings.each_of_mem (fun v hv => .V_Sub₀ (h.2.2.member hv) (.convert heq) ha.wf ha.sorted ha.declared)⟩
 
 private theorem builder_closed_values {vs : List Val} (h : ∀ v ∈ vs, v.Ground) :
     Val.ClosedList 0 0 vs := by
@@ -357,7 +357,7 @@ theorem StateTyR.builder_operation {P B σ Eb A q kind op l args k μ c c' v}
   have hstored := builder_cell_convert hc' hsourceann hkn.symm
   have hs' := hs.write_cell (show CellOk P B σ Ψ l (.builder c') from ⟨source,hsource,hstored,hca⟩)
   have ha : Ty.Annotation P [] [] a := ⟨hq.annotation.wf.1,hq.annotation.sorted.1,hq.annotation.declared.1⟩
-  have hvt' := HasTypeVQ.V_Sub hvt hle ha.wf ha.sorted ha.declared
+  have hvt' := HasTypeVQ.V_Sub₀ hvt hle ha.wf ha.sorted ha.declared
   have hret := hk.return_annotation rfl
   have hdst := ClosureTy.pure (.C_Return (R := R) hvt') ha.done_empty
     (fun r hh => ⟨(hret r hh).wf,(hret r hh).declared⟩) hq.result_normal hq.return_normal

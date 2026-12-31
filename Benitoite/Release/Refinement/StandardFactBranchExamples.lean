@@ -71,7 +71,7 @@ private theorem return_with_not (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ 
     (he : Entails [] .empty [] (booleanContext.facts ++ Φ) (.not (boolCond (.var 0) true))) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none falseBody falseType Eff.empty [] := by
   apply HasTypeCQ.C_Return
-  refine HasTypeVQ.V_Refine (a := .base .boolean) (.V_Var rfl (by intro b t e h; cases h)) rfl rfl
+  refine HasTypeVQ.V_Refine₀ (a := .base .boolean) (.V_Var rfl (by intro b t e h; cases h)) rfl rfl
     (false_annotation P booleanContext).sorted.2 (false_annotation P booleanContext).wf.2.1 ?_
     trivial (false_annotation P booleanContext).declared.2
   simpa [notTrue,Pred.open,predBind,boolCond,termBind,termBind?] using Entails.ofNil he
@@ -87,7 +87,7 @@ theorem false_fact_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
 private theorem false_constant (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : List Pred) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none (.ret (.const (.boolean false))) falseType Eff.empty [] := by
   apply HasTypeCQ.C_Return
-  refine HasTypeVQ.V_Refine (a := .base .boolean) (.V_Const trivial) rfl rfl
+  refine HasTypeVQ.V_Refine₀ (a := .base .boolean) (.V_Const trivial) rfl rfl
     (false_annotation P booleanContext).sorted.2 (false_annotation P booleanContext).wf.2.1 ?_
     trivial (false_annotation P booleanContext).declared.2
   have h : (notTrue.open (.boolean false)).evalClosed = some true := by decide
@@ -149,7 +149,7 @@ theorem guard_annotation (P : Program) : Ty.Annotation P [] booleanContext guard
 private theorem guard_return (P : Program) (B : Builtins) (Ψ : StoreTy) (Φ : List Pred) (b : Bool)
     (h : Entails [] .empty [] (booleanContext.facts ++ Φ) (guardPredicate.open (.boolean b))) :
     HasTypeCQ P B Ψ Qempty [] booleanContext Φ none (.ret (.const (.boolean b))) guardType Eff.empty [] :=
-  .C_Return (.V_Refine (.V_Const trivial) rfl rfl (guard_annotation P).sorted.2
+  .C_Return (.V_Refine₀ (.V_Const trivial) rfl rfl (guard_annotation P).sorted.2
     (guard_annotation P).wf.2.1 (Entails.ofNil h) trivial (guard_annotation P).declared.2)
 
 /-- 真になることも偽になることもある guard を、未知の捕捉値のまま検査する。 -/

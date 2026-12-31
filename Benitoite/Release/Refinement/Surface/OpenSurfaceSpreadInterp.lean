@@ -17,7 +17,7 @@ theorem SpreadTy.typed_core {P B ks Q C Γ f t ds k Γ' Φ' before s after b e h
   | only hv hle hb =>
     have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σ
     rw [spreadFinish, comp_ret_instR]
-    exact .C_Eff (.C_Return (.V_Sub (hv.core hR hA hm σ) (le_core hR hle σ.val)
+    exact .C_Eff (.C_Return (.V_Sub₀ (hv.core hR hA hm σ) (le_core hR hle σ.val)
       hb'.wf hb'.sorted hb'.declared)) (Eff.covers_empty _ _ _)
   | front hv hle hc hb => exact hh.glue_core hd hR hA hm hm hv hle hc hb σ
   | back hv hle hc hb => exact hh.glue_core hd hR hA hm hm hv hle hc hb σ
@@ -81,7 +81,7 @@ theorem JoinPartsTy.typed_core {P B ks Q C Γ0 op k Γ' Φ' acc e}
     rw [joinStringParts, joinStringFrom, comp_ret_instR]
     have hl := le_core hR hle σ.val
     rw [rangeTy_string] at hl
-    exact .C_Eff (.C_Return (.V_Sub (hv.core hR hA hm σ) hl trivial trivial trivial)) (Eff.covers_empty _ _ _)
+    exact .C_Eff (.C_Return (.V_Sub₀ (hv.core hR hA hm σ) hl trivial trivial trivial)) (Eff.covers_empty _ _ _)
   | many hop hh hj => exact hj.typed_core hop hh hR hA hm σ
 
 theorem InterpTy.typed_core {P B ks Q C Γ0 op k Γ' Φ' ps vs fs acc e}

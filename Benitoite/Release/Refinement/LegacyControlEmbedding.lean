@@ -118,7 +118,7 @@ theorem sub_case {K P0 B0 B κ Ψ Q C Γ R m a b e f L}
     LegacyJudgment.Embedded K P0 B (.comp κ Ψ Q C Γ R m b f L) := by
   intro Φ
   have ha := legacy_comp_annotation reg
-  exact .C_Sub (body Φ) (embedLe sub) (embedCovers eff) ha.wf ha.sorted ha.declared
+  exact .C_Sub₀ (body Φ) (embedLe sub) (embedCovers eff) ha.wf ha.sorted ha.declared
 
 theorem eff_case {K P0 B κ Ψ Q C Γ R m a e f L}
     (eff : Benitoite.Release.Eff.Covers f e)

@@ -297,7 +297,7 @@ theorem ContextMap.resume {P B store Q C Γ Δ Ξ i b t e R v L}
     have hh := HasTypeCQ.C_ResumeNorm (Δ := L) (R := R) hi' hv' hd'
     rw [ht,heff] at hh
     have htAnn : Ty.Annotation P C Δ t := ⟨ha.wf.2.1, ha.sorted.2.1, ha.declared.2.1⟩
-    exact .C_Sub hh (.convert (Ty.norm_idem t))
+    exact .C_Sub₀ hh (.convert (Ty.norm_idem t))
       (Eff.covers_norm_right.mpr (.refl _ _ _)) htAnn.wf htAnn.sorted htAnn.declared
 
 theorem ContextMap.resumeNorm {P B store Q C Γ Δ Ξ i b t e R v L}

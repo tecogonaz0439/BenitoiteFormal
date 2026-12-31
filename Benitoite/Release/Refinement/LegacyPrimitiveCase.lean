@@ -117,7 +117,7 @@ theorem prim_case {K P0 B0 B κ Ψ Q C Γ b s0 rs ts es}
       (Benitoite.Release.Eff.instR rs s0.eff).norm ts es := by
     simpa only [oldTy,legacy_old_instR_fn,Benitoite.Release.fnTy] using type_eq
   rw [←type_eq'] at he
-  exact .V_Sub hv (.convert (by
+  exact .V_Sub₀ hv (.convert (by
     simpa only [ht,tel_eq] using he))
     (legacy_value_annotation reg).wf (legacy_value_annotation reg).sorted (legacy_value_annotation reg).declared
 

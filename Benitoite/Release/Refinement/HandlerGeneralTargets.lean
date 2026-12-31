@@ -55,7 +55,7 @@ theorem StateTyR.operation_failure {P B σ Eb A q T E0 v k μ k1 E body k2 l hca
     ⟨(hcall.raise_annotation_kind rfl).1.declared.2.1.norm,han.declared.1,savedAnn.declared.2,
       fun r hr' => (hr r hr').declared⟩
   have hs' := hs.allocate_continuation hB.values hf hlocWF (Ty.sorted_norm (hcall.raise_annotation_kind rfl).1.sorted.2.1)
-    han.sorted.1 hlocS hlocD ⟨k1,hcap,[.fail E body],rfl⟩ ⟨R,e,.K_Sub hks hle⟩
+    han.sorted.1 hlocS hlocD ⟨k1,hcap,[.fail E body],rfl⟩ ⟨R,e,.K_Sub₀ hks hle⟩
   have hnone : Ψ l = none := by
     cases hh : Ψ l with
     | none => rfl
@@ -204,14 +204,14 @@ private theorem widen_opaque_value {P B Ψ v o inner outer}
     · cases hh
     · cases hh
       have hw := hcov.trans hi
-      exact .V_Sub (HasTypeVQ.checked_widen hk hc hm hw hr hwo (h.target_wf rfl)) .scoped_forget hwo trivial trivial
+      exact .V_Sub₀ (HasTypeVQ.checked_widen hk hc hm hw hr hwo (h.target_wf rfl)) .scoped_forget hwo trivial trivial
   | checkedRequest =>
     cases he
     obtain ⟨name,r,A,ix,hk,hc,hreq,hg,ht,hm,hr,hh,hi⟩ := h.inv_checkedRequest_wf rfl
     rcases hh with hh | hh
     · cases hh
     · cases hh
-      exact .V_Sub (HasTypeVQ.checkedRequest_widen hk hc hreq hg ht hm (hcov.trans hi) hr hwo)
+      exact .V_Sub₀ (HasTypeVQ.checkedRequest_widen hk hc hreq hg ht hm (hcov.trans hi) hr hwo)
         .scoped_forget hwo trivial trivial
   | checkedAtOpaque =>
     cases he
@@ -220,7 +220,7 @@ private theorem widen_opaque_value {P B Ψ v o inner outer}
     rcases hh with hh | hh
     · cases hh
     · cases hh
-      exact .V_Sub (.V_Sub (.V_CheckedAt hw hr) (.scoped (outer := .fixed outer) (hcov.trans hi)) hwo trivial trivial)
+      exact .V_Sub₀ (.V_Sub₀ (.V_CheckedAt hw hr) (.scoped (outer := .fixed outer) (hcov.trans hi)) hwo trivial trivial)
         .scoped_forget hwo trivial trivial
   | _ => cases he
 private inductive TargetWiden : Ty → Ty → Prop where
@@ -242,7 +242,7 @@ private theorem target_value {P B Ψ v a b} (valid : P.VarianceValid) (h : Targe
   cases h with
   | same => exact hv
   | «opaque» hc hw => exact widen_opaque_value valid hv hc hw
-  | «scoped» hc hw => exact .V_Sub hv (.scoped hc) hw trivial trivial
+  | «scoped» hc hw => exact .V_Sub₀ hv (.scoped hc) hw trivial trivial
 
 noncomputable def HandlerGeneral.TelTargetWiden (t u : Tel) : Prop := match t,u with
   | .done a _, .done b _ => a = b

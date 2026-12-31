@@ -39,7 +39,7 @@ theorem ContTy.guard_boolean {P B σ Ψ R ε v cap arms next body k a b Eb Re w 
   | K_Guard _ _ _ _ _ _ _ _ _ _ _ _ hb _ _ _ _ _ =>
     cases hk
     have hi := hb.input_annotation
-    have hv := HasTypeVQ.V_Sub hw hle hi.wf hi.sorted hi.declared
+    have hv := HasTypeVQ.V_Sub₀ hw hle hi.wf hi.sorted hi.declared
     cases hb
     exact hv.canonical_boolean (by
       simp [Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.core,Ty.norm])

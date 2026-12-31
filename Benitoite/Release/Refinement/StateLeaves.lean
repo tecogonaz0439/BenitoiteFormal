@@ -123,7 +123,7 @@ private theorem primitive_raw {P B Ψ Q C Γ Φ v b s ts T}
     rw [heq]
     exact hh
   | .V_Normal hh => exact (primitive_raw hh hv hs ha hk hscope hranges).V_Normal
-  | .V_Sub hh hl hw hsort hd => exact .V_Sub (primitive_raw hh hv hs ha hk hscope hranges) hl hw hsort hd
+  | .V_Sub hh hl hw hsort hd => exact .V_Sub₀ (primitive_raw hh hv hs ha hk hscope hranges) hl hw hsort hd
   | .V_Refine hh hi ht hsort hw he hd hp => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. |
     .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
@@ -286,7 +286,7 @@ theorem StateTyR.lazy_update_all {P B σ Eb A q v l k μ}
   have hg := hq.view_read_ground hcl (by rw [hv]; exact List.mem_cons_self)
   have hva := Closure.view_adequate had
   rw [hv] at hva
-  have htyped : HasTypeV P B Ψ [] [] [] v x := .V_Sub hval hle hx.wf hx.sorted hx.declared
+  have htyped : HasTypeV P B Ψ [] [] [] v x := .V_Sub₀ hval hle hx.wf hx.sorted hx.declared
   have hs' := hs.write_done hl htyped hva
   obtain ⟨R',hRn,hk''⟩ := hk'.normal_return_tail rfl a ha hq.result_normal hle
   have hret := hk''.return_annotation rfl
@@ -337,7 +337,7 @@ theorem StateTyR.escape_let {P B σ Eb A q v n k μ}
   rw [hv] at hva
   have hg := hq.view_read_ground hcl (by rw [hv]; exact List.mem_cons_self)
   exact ⟨.E_EscLet hv,Ψ,some r,c.norm,b,e,Eff.empty,hs,hq',empty_sub e,
-    .K_Sub ht (.convert (Ty.norm_idem _)),⟨trivial,hva⟩,⟨trivial,hg⟩,
+    .K_Sub₀ ht (.convert (Ty.norm_idem _)),⟨trivial,hva⟩,⟨trivial,hg⟩,
     (fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,
     ⟨Closure.pure_rangesClosed (by
         have hh := hranges.1.view
@@ -373,7 +373,7 @@ theorem StateTyR.escape_handler {P B σ Eb A q v cap cs k μ}
   have hq'' := ClosureTy.pure (.C_Escape (ε := Eff.empty) hvty ha.norm) ha.norm.done_empty
     (fun t hh => ⟨(hret t hh).wf,(hret t hh).declared⟩) (Ty.norm_idem _) hRn
   exact ⟨.E_EscHandle hv,Ψ,some r,t.norm,b,et,Eff.empty,hs,hq'',empty_sub et,
-    .K_Sub ht (.convert (Ty.norm_idem _)),⟨trivial,hva⟩,⟨trivial,hg⟩,
+    .K_Sub₀ ht (.convert (Ty.norm_idem _)),⟨trivial,hva⟩,⟨trivial,hg⟩,
     (fun f hf => hkc f (List.mem_cons_of_mem _ hf)),hμ,
     ⟨Closure.pure_rangesClosed (by
         have hh := hranges.1.view

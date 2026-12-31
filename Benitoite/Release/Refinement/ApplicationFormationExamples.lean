@@ -76,7 +76,7 @@ theorem formed_contrast (P : Program) (B : Builtins) (Ψ : StoreTy) :
       (Ty.fn [] [] (.base .unit) Eff.empty).norm :=
     Ty.norm_toTel (ns := []) (ps := []) (r := .base .unit) (e := Eff.empty)
       ⟨rfl,by simp⟩
-  exact raw.V_Sub (.convert same.symm) ann.wf ann.sorted ann.declared
+  exact raw.V_Sub₀ (.convert same.symm) ann.wf ann.sorted ann.declared
 
 /-- 反例の開いた文脈は、appの共通化の形成条件を満たさない。 -/
 theorem context_not_regular (P : Program) : ¬ CaptureContextRegular P [] context := by

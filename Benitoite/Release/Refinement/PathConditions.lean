@@ -49,7 +49,7 @@ theorem HasTypeCQ.ite_branch {P B Ψ Q C Γ Φ R code a e L v m n}
     exact ⟨_,hv,ht,by cases b; exact hn; exact hm⟩
   | .C_Sub hb hl he hw hs hd =>
     obtain ⟨t,hv,ht,hb⟩ := hb.ite_branch hc b
-    refine ⟨t,hv,ht,.C_Sub hb ?_ ?_ hw hs hd⟩
+    refine ⟨t,hv,ht,.C_Sub₀ hb ?_ ?_ hw hs hd⟩
     · exact hl.weaken_conditions (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))
     · exact he
   | .C_Eff hb he =>

@@ -913,9 +913,9 @@ theorem typed_map_components {P B Ψ Q a b v}
   rcases hcore with ⟨rfl,rfl⟩
   refine ⟨ks,vs,rfl,each_from_members ?_,each_from_members ?_,len⟩
   · intro x hx
-    exact HasTypeVQ.V_Sub (.V_Normal (hk.member hx)) (.convert (by simpa only [Ty.norm_idem] using equal)) ha.wf ha.sorted ha.declared
+    exact HasTypeVQ.V_Sub₀ (.V_Normal (hk.member hx)) (.convert (by simpa only [Ty.norm_idem] using equal)) ha.wf ha.sorted ha.declared
   · intro x hx
-    exact HasTypeVQ.V_Sub (hv.member hx) (.trans le (.convert (Ty.norm_idem b))) hb.wf hb.sorted hb.declared
+    exact HasTypeVQ.V_Sub₀ (hv.member hx) (.trans le (.convert (Ty.norm_idem b))) hb.wf hb.sorted hb.declared
 
 theorem typed_set_components {P B Ψ Q a v}
     (typed : HasTypeVQ P B Ψ Q [] [] [] v (.set a)) (ha : Ty.Annotation P [] [] a) :
@@ -925,7 +925,7 @@ theorem typed_set_components {P B Ψ Q a v}
   cases Ty.set.inj core
   refine ⟨xs,rfl,each_from_members ?_⟩
   intro x hx
-  exact HasTypeVQ.V_Sub (.V_Normal (ht.member hx)) (.convert (by simpa only [Ty.norm_idem] using equal)) ha.wf ha.sorted ha.declared
+  exact HasTypeVQ.V_Sub₀ (.V_Normal (ht.member hx)) (.convert (by simpa only [Ty.norm_idem] using equal)) ha.wf ha.sorted ha.declared
 
 /-- 具体表と型付きの実入力から size の応答を供給する。要素や値を定数に限らない。 -/
 theorem map_size_from_typed {P B Ψ Q a b v} (table : StandardKeyTyping.Table P B)

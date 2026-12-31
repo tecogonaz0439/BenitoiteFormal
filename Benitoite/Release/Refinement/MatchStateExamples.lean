@@ -42,7 +42,7 @@ private theorem boolean_typed {P B Ψ Q C Γ Φ} (b : Bool) :
     HasTypeVQ P B Ψ Q C Γ Φ (.const (.boolean b)) (.refined (.base .boolean) .truth) := by
   have ha : Ty.Annotation P C Γ (.refined (.base .boolean) .truth) :=
     ⟨⟨trivial,trivial,by intro b t e h; cases h⟩,⟨trivial,trivial⟩,⟨trivial,trivial⟩⟩
-  exact .V_Sub (.V_Const (by trivial)) (.convert rfl) ha.wf ha.sorted ha.declared
+  exact .V_Sub₀ (.V_Const (by trivial)) (.convert rfl) ha.wf ha.sorted ha.declared
 
 private theorem boolean_annotation {P C Γ} : Ty.Annotation P C Γ (.refined (.base .boolean) .truth) :=
   ⟨⟨trivial,trivial,by intro b t e h; cases h⟩,⟨trivial,trivial⟩,⟨trivial,trivial⟩⟩
@@ -148,7 +148,7 @@ private def unknownGuardType : Ty := .refined (.base .boolean) TypedMeaningExamp
 private theorem unknown_guard_typed (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeCQ P B Ψ Qempty [] [] [] none (.ret (.const (.boolean true))) unknownGuardType Eff.empty [] := by
   apply HasTypeCQ.C_Return
-  refine .V_Refine (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
+  refine .V_Refine₀ (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
   · simp [TypedMeaningExamples.unknownPredicate,TypedMeaningExamples.unknownTerm,Pred.Sorted,Term.HasSort,Term.References,Term.VarsIn,varsInSlot,varsInSlots,Term.Shape,Measure.input,Measure.output]
   · simp [TypedMeaningExamples.unknownPredicate,TypedMeaningExamples.unknownTerm,Pred.WF,Pred.VarsIn,Term.VarsIn,varsInSlot,varsInSlots]
   · exact Entails.eq_refl
@@ -177,7 +177,7 @@ theorem reject_false_fact_to_tail {P B Ψ} (valid : P.VarianceValid) :
        .mk wild none (.ret TypedMeaningExamples.thirteen)] (.base .boolean) monthType Eff.empty [] := by
   refine ⟨.C_Return (boolean_typed false),?_,?_⟩
   · apply HasTypeCQ.C_Return
-    refine .V_Refine (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
+    refine .V_Refine₀ (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
     · exact ⟨⟨⟨trivial,rfl⟩,⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩⟩,
         ⟨⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩,⟨trivial,rfl⟩⟩⟩
     · simp [monthPredicate,Pred.WF,Term.VarsIn,Pred.VarsIn]

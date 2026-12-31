@@ -354,7 +354,7 @@ theorem accessorDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd 
         simp only [hretEq', shiftV_refined, Option.map_some,
           List.map_nil, List.append_nil]
         refine .C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _)
-        exact .V_Refine (.V_Sub (.V_Var (a := (field.shiftV 1 0).shiftV 1 0) (by simp [Ctx.extend])
+        exact .V_Refine₀ (.V_Sub₀ (.V_Var (a := (field.shiftV 1 0).shiftV 1 0) (by simp [Ctx.extend])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho)))
           (.convert (by rw [Ty.norm_shiftV, hn, ← Ty.norm_shiftV]; rfl)) hB.wf hB.sorted hB.declared)
           hsort rfl hA1.sorted.2 hA1.wf.2.1 hent hB.declared hA1.declared.2
@@ -371,7 +371,7 @@ theorem accessorDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd 
     have hretEq' : (accessorDecl c cd k cs).ret = accessorBase cd k := hretEq
     rw [hretEq] at hA1
     try rw [hretEq']
-    exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (field.shiftV 1 0).shiftV 1 0) (by simp [Ctx.extend])
+    exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (field.shiftV 1 0).shiftV 1 0) (by simp [Ctx.extend])
       ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho)))
       (.convert (by rw [Ty.norm_shiftV, hn, ← Ty.norm_shiftV])) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
 

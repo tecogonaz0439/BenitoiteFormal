@@ -115,10 +115,10 @@ mutual
     | .V_Normal hv =>
       simpa only [Ty.norm_shiftTypes] using (HasTypeVQ.shift_types hv hA hstore hC hn hm).V_Normal
     | .V_Sub hv hl hw hs hd =>
-      exact .V_Sub (HasTypeVQ.shift_types hv hA hstore hC hn hm) (hl.shiftTypes hm)
+      exact .V_Sub₀ (HasTypeVQ.shift_types hv hA hstore hC hn hm) (hl.shiftTypes hm)
         (by simpa only [hn,hm.length] using Ty.wf_shiftTypes hw k c) (Ty.sorted_shiftTypes hs hm) (hd.shiftTypes hm hC)
     | .V_Refine hv hi ht hs hw he hda hdp =>
-      exact .V_Refine (HasTypeVQ.shift_types hv hA hstore hC hn hm)
+      exact .V_Refine₀ (HasTypeVQ.shift_types hv hA hstore hC hn hm)
         ((Ty.hasSort_shiftTypes _ _ _ _).mpr hi) (by simpa only [Val.toTerm_shiftEAt] using ht)
         (Pred.sorted_shiftTypes hs hm) (by simpa only [hm.length] using hw) (hm.entails he)
         (hda.shiftTypes hm hC) (hdp.shiftTypes hm)
@@ -269,7 +269,7 @@ mutual
       cases bases <;> simpa only [Comp.shiftEAt,shiftTypes,shiftTypesList,shiftRowsTypes,Eff.empty,Option.map_none,Option.map_some] using
         HasTypeCQ.C_CheckAt (R := R.map (shiftTypes k c)) (Δ := L.shiftEAt k c) hh
     | .C_Sub hb hl hc hw hs hd =>
-      exact .C_Sub (HasTypeCQ.shift_types hb hA hstore hC hn hm) (hl.shiftTypes hm) (hc.shiftTypes k c)
+      exact .C_Sub₀ (HasTypeCQ.shift_types hb hA hstore hC hn hm) (hl.shiftTypes hm) (hc.shiftTypes k c)
         (by simpa only [hn,hm.length] using Ty.wf_shiftTypes hw k c) (Ty.sorted_shiftTypes hs hm) (hd.shiftTypes hm hC)
     | .C_Eff hb hc => exact .C_Eff (HasTypeCQ.shift_types hb hA hstore hC hn hm) (hc.shiftTypes k c)
     | .C_Let (a := x) ht hb hd =>

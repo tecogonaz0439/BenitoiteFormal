@@ -146,7 +146,7 @@ mutual
       have hdeclared := rangeCtx_pred_declared (B := B) (hpd.sameTypes hR.types) σ.val
       have hproof : Entails [] .empty (rangeCtx σ.val Γ).sortTable ((rangeCtx σ.val Γ).facts ++ Φ) (q.open term) := by simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using he
       have hto : (v.instR σ.val).toTerm? = some _ := (toTerm_instR v σ.val).trans ht
-      have out := HasTypeVQ.V_Refine hv' (rangeTy_hasSort hs σ.val) hto hsorted
+      have out := HasTypeVQ.V_Refine₀ hv' (rangeTy_hasSort hs σ.val) hto hsorted
         (by simpa only [rangeCtx_length] using hw) hproof
         (rangeCtx_declared (B := B) (hd.sameTypes hR.types) σ.val) hdeclared
       cases hr : σ.val with
@@ -167,7 +167,7 @@ mutual
     | .nil => exact .nil
     | .cons hv hle hvs =>
       have hle' := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
-      exact .cons (.V_Sub (ArgVal.core hv hR hA hm σ) (hle'.at σ) ha.wf ha.sorted ha.declared)
+      exact .cons (.V_Sub₀ (ArgVal.core hv hR hA hm σ) (hle'.at σ) ha.wf ha.sorted ha.declared)
         (ArgElems.core hvs hR hA hm σ ha)
   theorem ArgFields.core {D ks C Γ0 k Γ Φ vs as}
       (h : ArgFields D B ks C Γ0 k Γ Φ vs as)
@@ -178,7 +178,7 @@ mutual
     | .cons ha hv hle hvs =>
       have hann := annotation (B := B) (annotation_sameTypes ha hR.types) σ
       have htype := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
-      exact .cons (.V_Sub (ArgVal.core hv hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared)
+      exact .cons (.V_Sub₀ (ArgVal.core hv hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared)
         (ArgFields.core hvs hR hA hm σ)
 end
 
@@ -207,7 +207,7 @@ theorem ValsTel.core {D ks C Γ0 k Γ Φ vs t r e}
     rw [rangeTel_param]
     have hann := annotation (B := B) (annotation_sameTypes ha hR.types) σ
     have htype := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
-    refine .param hann (.V_Sub (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) ?_
+    refine .param hann (.V_Sub₀ (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) ?_
     simpa only [rangeTel_arguments] using ih
 
 theorem ValsTys.core {D ks C Γ0 k Γ Φ vs as}
@@ -219,7 +219,7 @@ theorem ValsTys.core {D ks C Γ0 k Γ Φ vs as}
   | cons ha hv hle _ ih =>
     have hann := annotation (B := B) (annotation_sameTypes ha hR.types) σ
     have htype := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
-    exact .cons (.V_Sub (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) ih
+    exact .cons (.V_Sub₀ (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) ih
 
 theorem ValsTys.each {D ks C Γ0 k Γ Φ vs a n}
     (h : ValsTys D B ks C Γ0 k Γ Φ vs (List.replicate n a)) (hR : D.Realizes P)
@@ -235,7 +235,7 @@ theorem ValsTys.each {D ks C Γ0 k Γ Φ vs a n}
       | cons ha hv hle hvs =>
         have hann := annotation (B := B) (annotation_sameTypes ha hR.types) σ
         have htype := OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)
-        exact .cons (.V_Sub (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) (ih hvs)
+        exact .cons (.V_Sub₀ (hv.core hR hA hm σ) (htype.at σ) hann.wf hann.sorted hann.declared) (ih hvs)
 
 end
 end Benitoite.Release.Refinement.Surface.OpenSurface

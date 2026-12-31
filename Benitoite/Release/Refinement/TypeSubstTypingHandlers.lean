@@ -93,7 +93,7 @@ theorem case_C_Sub :
   intro Ψ Q C Γ Φ Δ R m a b e e' hv hl he hw hs hd ih C0 C1 us fs Q' hC hf hi hc hq
   subst C
   have ha := (Ty.Annotation.mk hw hs hd).substAt hf hi
-  exact .C_Sub (ih rfl hf hi hc hq) (hl.substAt _ _ _ hi.typeKinds.ordinary)
+  exact .C_Sub₀ (ih rfl hf hi hc hq) (hl.substAt _ _ _ hi.typeKinds.ordinary)
     (he.substAt _ _ _) ha.wf ha.sorted ha.declared
 
 theorem case_C_Eff :
@@ -167,7 +167,7 @@ theorem case_Capture_mk :
                 (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) →
                   (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → True) → CaptureOk P B Ψ R Γ Φ cap := by
   intros
-  apply CaptureOk.mk <;> assumption
+  apply CaptureOk.mk₀ <;> assumption
 
 theorem case_Closure_mk :
 ∀ {Ψ : StoreTy} {cap : Capture} {code : Comp} {Γ : Ctx} {Φ : List Pred} {t : Tel},
@@ -341,7 +341,7 @@ theorem case_Arms_guarded :
     simp only [Ty.substAt,substTypeAt,Ty.bind,Ty.rawBind,Ty.norm,typeEnvAt,
       upValues_id,predBind_id]
   simp only [Eff.substAt_empty] at hg'
-  have hg'' := HasTypeCQ.C_Sub hg' (Ty.LeQ.convert (by rw [hfixed,Ty.norm_idem]))
+  have hg'' := HasTypeCQ.C_Sub₀ hg' (Ty.LeQ.convert (by rw [hfixed,Ty.norm_idem]))
     (Eff.Covers.refl _ _ _) ha.wf ha.sorted ha.declared
   have hb' := ib rfl hf hi (hc.binders 0 δ.length (fun _ _ _ _ h => by
     simpa only [←hp.2.1,Nat.add_zero] using h.2.1)) hq

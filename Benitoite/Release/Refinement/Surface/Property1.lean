@@ -22,7 +22,7 @@ mutual
     | .E_Refine he hv ht hs hp hw hent ha hpd =>
       have ih := HasTypeQ.desugar he hR hA
       rw [desugar_valueOf hv] at ih ⊢
-      exact .C_Eff (.C_Return (.V_Refine (ih.ret_value rfl) hs ht hp hw hent ((ha.sameTypes hR.types).declared)
+      exact .C_Eff (.C_Return (.V_Refine₀ (ih.ret_value rfl) hs ht hp hw hent ((ha.sameTypes hR.types).declared)
         (hpd.sameTypes hR.types))) (Eff.covers_empty _ _ _)
     | .E_Const hb =>
       have ih := HasTypeQ.desugar hb hR hA
@@ -85,10 +85,10 @@ mutual
         ⟨ha'.wf.1, ha'.sorted.1, ha'.declared.1⟩
       have hl := HasTypeVQ.V_List (Ψ := StoreTy.empty) (Q := Q) (Φ := liftMany as.length Φ) (B := B)
         (hvals.each hR hA (FullShiftMap.outer Γ _).values) hd.wf hd.sorted hd.declared
-      exact .V_Refine (sort := .list) hl rfl rfl ha'.sorted.2 ha'.wf.2.1 hent hd.declared ha'.declared.2
+      exact .V_Refine₀ (sort := .list) hl rfl rfl ha'.sorted.2 ha'.wf.2.1 hent hd.declared ha'.declared.2
     | .E_Sub he hle hc ha =>
       have ha' := ha.sameTypes hR.types
-      exact .C_Sub (HasTypeQ.desugar he hR hA) (hle.sameTypes hR.types) hc ha'.wf ha'.sorted ha'.declared
+      exact .C_Sub₀ (HasTypeQ.desugar he hR hA) (hle.sameTypes hR.types) hc ha'.wf ha'.sorted ha'.declared
     | .E_NullCon hc hn hargs hk ha =>
       have ha' := ha.sameTypes hR.types
       refine .C_Return (.V_Con (hR.cons ▸ hc) hn (hk.sameTypes hR.types) (by simp [hargs]) ?_ ha')
@@ -252,7 +252,7 @@ mutual
             (by intro b t e; simp [Ty.core])
         have hb'' := hb'.under (Ty.dependentFn t :: as)
         simp only [List.singleton_append, List.length_cons, List.length_nil, Nat.zero_add, Nat.add_comm 1]
-        exact .C_Sub (.C_DependentApp hvar (hv.core hR hA (FullShiftMap.outer Γ (Ty.dependentFn t :: as)).values))
+        exact .C_Sub₀ (.C_DependentApp hvar (hv.core hR hA (FullShiftMap.outer Γ (Ty.dependentFn t :: as)).values))
           (hle.sameTypes hR.types) hc hb''.wf hb''.sorted hb''.declared
     | .E_FunDicts (ps := ps) (r := r) hh hn ha hv hle hc hi =>
       have ha' := ha.sameTypes hR.types
@@ -369,7 +369,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
         · refine HasTypeArmsQ.plainEmpty (AltsTy.single ((hp2.sameTypes hR.types).shift_values 1 0))
@@ -389,7 +389,7 @@ mutual
             have hv : HasTypeVQ P B StoreTy.empty Q C ((Γ.extend (.data d [t, e'])).extend (e1.shiftV 1 0))
                 (List.map Pred.lift (List.map Pred.lift Φ)) (.var 0) ((Ty.tvar 1).subst (shiftTs 2 [u, e']) []) := by
               rw [shiftTs, List.map_cons, List.map_cons, List.map_nil, subst_tvar1]
-              refine .V_Sub (.V_Var (a := (e1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
+              refine .V_Sub₀ (.V_Var (a := (e1.shiftV 1 0).shiftV 1 0) (by simp only [Ctx.extend, List.getElem?_cons_zero])
                 ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr hoe))) (.convert ?_)
                 hE.wf hE.sorted hE.declared
               rw [Ty.norm_idem, show (2 : Nat) = 1 + 1 from rfl, ← Ty.shiftV_add]; exact norm_shift2 hn2
@@ -427,7 +427,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
             (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -472,7 +472,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
             (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -517,7 +517,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
             (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -573,7 +573,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
             (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -628,7 +628,7 @@ mutual
           rw [bindParams_two] at hA1
           simp only [List.length_cons, List.length_nil, Nat.zero_add] at hA1
           rw [← Ty.shiftV_add] at hA1
-          exact .C_Eff (.C_Return (.V_Sub (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
+          exact .C_Eff (.C_Return (.V_Sub₀ (.V_Var (a := (t1.shiftV 1 0).shiftV 1 0)
             (by simp only [Ctx.extend, List.getElem?_cons_zero])
             ((Ty.ordinary_shiftV _ _ _).mpr ((Ty.ordinary_shiftV _ _ _).mpr ho1)))
             (.convert (norm_shift2 hn1)) hA1.wf hA1.sorted hA1.declared)) (Eff.covers_empty _ _ _)
@@ -761,7 +761,7 @@ mutual
             ((Ty.dependentFn t).shiftV args.holeTypes.length 0) (as.map (Ty.shiftV args.holeTypes.length 0))
           rw [Ty.shiftV_add, List.length_map] at hk
           simpa [Ty.shiftV] using hk
-        have hres := HasTypeCQ.C_Sub (R := some (r.shiftV (args.holeTypes.length + (as.length + 1)) 0))
+        have hres := HasTypeCQ.C_Sub₀ (R := some (r.shiftV (args.holeTypes.length + (as.length + 1)) 0))
           (Δ := localExtend (as.length + 1) []) (.C_DependentApp hvar (hv.core hR hA hm)) (hle.sameTypes hR.types) hc
           hrA'.wf hrA'.sorted hrA'.declared
         simpa [Ty.shiftV_add, Eff.shiftV_add, List.length_map, Nat.add_comm 1, Option.map_some] using hres
@@ -833,7 +833,7 @@ mutual
               ((Ty.dependentFn t).shiftV args.holeTypes.length 0) (as.map (Ty.shiftV args.holeTypes.length 0))
             rw [Ty.shiftV_add, List.length_map] at hk
             simpa [Ty.shiftV] using hk
-          have hres := HasTypeCQ.C_Sub (R := some (ret.shiftV (as.length + 1) 0))
+          have hres := HasTypeCQ.C_Sub₀ (R := some (ret.shiftV (as.length + 1) 0))
             (Δ := localExtend (as.length + 1) []) (.C_DependentApp hvar (hv.core hR hA hm)) (hle.sameTypes hR.types) hc
             hrA'.wf hrA'.sorted hrA'.declared
           simpa [Ty.shiftV_add, Eff.shiftV_add, List.length_map, Nat.add_comm 1, Option.map_some] using hres
@@ -866,7 +866,7 @@ mutual
           (hvals.core hR hA hm) (by simpa [shiftTs] using hdA)
       have hres := HasTypeCQ.C_Eff (R := some ((r.shiftV args.holeTypes.length 0).shiftV as.length 0))
         (Δ := localExtend as.length []) (ε' := Eff.shiftV as.length 0 (Eff.shiftV args.holeTypes.length 0 ε))
-        (.C_Return (.V_Sub hcon (hle.sameTypes hR.types) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
+        (.C_Return (.V_Sub₀ hcon (hle.sameTypes hR.types) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
       simpa [Ty.shiftV_add, Eff.shiftV_add, List.length_map] using hres
     | .E_RecordRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (as := as) (args := args) (positions := positions)
         hrec hc hn hk hw ha hargs hvals hent hpos =>
@@ -893,7 +893,7 @@ mutual
         have hcon := HasTypeVQ.V_Con (Ψ := StoreTy.empty) (Q := Q) (Φ := liftMany as.length Φ) (B := B)
           (hR.cons ▸ hc) (by simp [hn]) (hk.sameTypes hR.types |>.shift _ _) hw
           (hvals.core hR hA (FullShiftMap.outer Γ _).values) (by simpa [shiftTs] using hd)
-        exact .V_Refine (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using ha'.sorted.2)
+        exact .V_Refine₀ (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using ha'.sorted.2)
           (by simpa using ha'.wf.2.1) hent (by simpa [shiftTs] using hd.declared) (by simpa [shiftTs] using ha'.declared.2)
     | .E_RecordUpdateRefined (c := c) (cd := cd) (rd := rd) (ts := ts) (n := n) (positions := positions) (as := as)
         (δ := δ) (args := args) _ hc hn hnc _ ha hbase hargs hal hvals hk hw hex hent =>
@@ -927,7 +927,7 @@ mutual
         (hvals.core hR hA (ShiftMap.self _)) (by simpa [Ty.shiftV, shiftVTys_eq_map, shiftTs] using hY0)
       refine .C_Eff (.C_Return ?_) (Eff.covers_empty _ _ _)
       simp only [Ty.shiftV, shiftVTys_eq_map] at hY hY0 ⊢
-      exact .V_Refine (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using hY.sorted.2)
+      exact .V_Refine₀ (sort := .data) (by simpa [shiftTs] using hcon) rfl rfl (by simpa [shiftTs] using hY.sorted.2)
         (by simpa using hY.wf.2.1) hent (by simpa [shiftTs] using hY0.declared) (by simpa [shiftTs] using hY.declared.2)
     | .E_RecordUpdate (c := c) (cd := cd) (ts := ts) (n := n) (positions := positions) (as := as) (δ := δ)
         (args := args)
@@ -1019,7 +1019,7 @@ mutual
         have hb'' := hb'.under (tl :: Ty.dependentFn t :: as)
         simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil, Nat.zero_add,
           Nat.add_comm 1, Nat.add_assoc] at hb'' ⊢
-        exact .C_Sub (.C_DependentApp hvar (hv.core hR hA (FullShiftMap.outer Γ (tl :: .dependentFn t :: as)).values))
+        exact .C_Sub₀ (.C_DependentApp hvar (hv.core hR hA (FullShiftMap.outer Γ (tl :: .dependentFn t :: as)).values))
           (hle.sameTypes hR.types) hc hb''.wf hb''.sorted hb''.declared
     | .E_PipeApplyDirect (rhs := rhs) (tl := tl) (b := b) hpv hh hl hv hle hc hb =>
       have hb' := hb.sameTypes hR.types
@@ -1046,7 +1046,7 @@ mutual
           .V_Var (by simpa [Ty.shiftV] using bindParams_lookup_second Γ tl (.dependentFn t) [])
             (by intro b t e; simp [Ty.core])
         have hb'' := hb'.under [tl, Ty.dependentFn t]
-        have hres := HasTypeCQ.C_Sub (R := R.map (Ty.shiftV 2 0)) (Δ := localExtend 2 Δ)
+        have hres := HasTypeCQ.C_Sub₀ (R := R.map (Ty.shiftV 2 0)) (Δ := localExtend 2 Δ)
           (.C_DependentApp hvar (hv.core hR hA (FullShiftMap.outer Γ [tl, .dependentFn t]).values))
           (hle.sameTypes hR.types) hc hb''.wf hb''.sorted hb''.declared
         have hl2 : liftMany 2 Φ = List.map (fun x => x.lift.lift) Φ := by
@@ -1062,12 +1062,12 @@ mutual
     | .E_PredicateCall hh hvalue hvals hle hc hb =>
       rw [desugar_predicateCall hvalue]
       have hb' := hb.sameTypes hR.types
-      exact .C_Sub (.C_DependentApp (hh.app_value (dl := []) rfl hR).1
+      exact .C_Sub₀ (.C_DependentApp (hh.app_value (dl := []) rfl hR).1
         (hvals.core hR hA (ShiftMap.self Γ))) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
     | .E_PredicateProject hh hvalue _ hvals hle hc hb =>
       rw [desugar_predicateProject hvalue]
       have hb' := hb.sameTypes hR.types
-      exact .C_Sub (.C_DependentApp (hh.app_value (dl := []) rfl hR).1
+      exact .C_Sub₀ (.C_DependentApp (hh.app_value (dl := []) rfl hR).1
         (hvals.core hR hA (ShiftMap.self Γ))) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
     | .E_CallExternal (args := args) (ts := ts) (as := as) (b := b) hf had hlegacy _ hok hargs hv hle hc hb =>
       have hms := HasTypesQ.desugar hargs hR hA
@@ -1081,7 +1081,7 @@ mutual
       simp only [CallHead.rename, CallHead.apply, List.map_nil]
       refine sequence_typed hA storeEmpty_wf hms ?_ hb'.declared
       have hu := hb'.under as
-      exact .C_Sub (.C_External hf' hwf ⟨had.count, had.kinds.sameTypes hR.types, had.constraints,
+      exact .C_Sub₀ (.C_External hf' hwf ⟨had.count, had.kinds.sameTypes hR.types, had.constraints,
         had.types.sameTypes hR.types, had.signatureRanges⟩ (hv.core hR hA (FullShiftMap.outer Γ as).values))
         (hle.sameTypes hR.types) hc hu.wf hu.sorted hu.declared
     | .E_CallExternalValues hf had hvalues _ _ hv hle hc hb =>
@@ -1090,7 +1090,7 @@ mutual
       have hb' := hb.sameTypes hR.types
       simp only [desugarExpr, desugarCall_head_values rfl hvalues, CallHead.rename, CallHead.apply,
         renameTy_identity, List.map_id]
-      exact .C_Sub (.C_External hf' hwf
+      exact .C_Sub₀ (.C_External hf' hwf
         ⟨had.count, had.kinds.sameTypes hR.types, had.constraints,
           had.types.sameTypes hR.types, had.signatureRanges⟩
         (hv.core hR hA (ShiftMap.self Γ))) (hle.sameTypes hR.types) hc hb'.wf hb'.sorted hb'.declared
@@ -1155,7 +1155,7 @@ mutual
       exact .C_Let (HasTypeQ.desugar he hR hA) (HasBlockQ.desugar hrest hR hA) (hd.sameTypes hR.types)
     | .B_Sub hb hle hc ha =>
       have ha' := ha.sameTypes hR.types
-      exact .C_Sub (HasBlockQ.desugar hb hR hA) (hle.sameTypes hR.types) hc ha'.wf ha'.sorted ha'.declared
+      exact .C_Sub₀ (HasBlockQ.desugar hb hR hA) (hle.sameTypes hR.types) hc ha'.wf ha'.sorted ha'.declared
     | .B_LastBind he =>
       exact .C_Let (HasTypeQ.desugar he hR hA) (.C_Eff (.C_Return (.V_Const trivial)) (Eff.covers_empty _ _ _)) trivial
     | .B_LastDiscard he =>

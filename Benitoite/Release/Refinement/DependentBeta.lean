@@ -116,7 +116,7 @@ theorem ContTy.markPush {P B σ Ψ R ε k a b Eb Re}
   · rw [hm]; exact .K_Mark h ha
   · obtain ⟨r,R',_,hle,htail⟩ := h.mark_inv tail hk
     rw [hm,hk]
-    exact .K_Mark (.K_Sub htail hle) ha
+    exact .K_Mark (.K_Sub₀ htail hle) ha
 
 theorem Cont.Closed.markPush {k : Cont} (h : k.Closed) : (markPush k).Closed := by
   rcases Refinement.markPush.eq_cons_or_merge k with hm | ⟨_,_,hm⟩
@@ -315,7 +315,7 @@ theorem HasTypeCQ.ret_value {P B Ψ Q C Γ Φ R m a e L v}
     HasTypeVQ P B Ψ Q C Γ Φ v a := by
   match h with
   | .C_Return hv => cases hm; exact hv
-  | .C_Sub hb hl _ hw hs hd => exact .V_Sub (hb.ret_value hm) hl hw hs hd
+  | .C_Sub hb hl _ hw hs hd => exact .V_Sub₀ (hb.ret_value hm) hl hw hs hd
   | .C_Eff hb _ => exact hb.ret_value hm
   | .C_Normal hb => exact (hb.ret_value hm).V_Normal
   | .C_Let .. | .C_App .. | .C_DependentApp .. | .C_If .. | .C_Match .. | .C_Lazy .. |

@@ -120,10 +120,10 @@ mutual
     | .V_Super hv hc hs hd => exact .V_Super (value_normal hv hA hw hm) hc hs (hd.context (hm.eq.declaration (B := B))).norm
     | .V_Normal hv => simpa only [Ty.norm_idem] using value_normal hv hA hw hm
     | .V_Sub hv hl hf hs hd =>
-      exact .V_Sub (value_normal hv hA hw hm) (hm.le hl) (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf
+      exact .V_Sub₀ (value_normal hv hA hw hm) (hm.le hl) (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf
         (hm.annotation (B := B) ⟨hf,hs,hd⟩).sorted (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared
     | .V_Refine hv hs ht hp hf he hd hpd =>
-      have hx := HasTypeVQ.V_Refine (value_normal hv hA hw hm) ((Ty.hasSort_norm _ _).mpr hs)
+      have hx := HasTypeVQ.V_Refine₀ (value_normal hv hA hw hm) ((Ty.hasSort_norm _ _).mpr hs)
         (by simpa only [Val.toTerm?_mapRangesN] using ht)
         (Pred.Sorted.sortMap hm.eq.sortMap hp (fun _ h => (Ty.hasSort_norm _ _).mpr h)
           (fun h => (Ty.ordinary_norm _).mpr h))
@@ -276,7 +276,7 @@ mutual
           Ty.mapRanges_rvar,Val.normAnnotations,Option.map_some,Option.map_none,mapIx_id,
           Eff.empty,Eff.norm,Order.sortUnique] using hh
     | .C_Sub hb hl he hf hs hd =>
-      exact .C_Sub (comp_normal hb hA hw hm) (hm.le hl) (hm.covers he)
+      exact .C_Sub₀ (comp_normal hb hA hw hm) (hm.le hl) (hm.covers he)
         (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf (hm.annotation (B := B) ⟨hf,hs,hd⟩).sorted
         (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared
     | .C_Eff hb he => exact .C_Eff (comp_normal hb hA hw hm) (hm.covers he)
@@ -324,7 +324,7 @@ mutual
         ((hm.params delta).hide.eq.annotation (B := B) ha) ?_ ?_ (arms_normal hs hA hw hm)
       · have hh := comp_normal hg hA hw (hm.params delta).hide
         have hann := (hm.params delta).hide.eq.annotation (B := B) ha
-        exact .C_Sub (by simpa only [List.length_map,norm_local_extend,Option.map_none,Eff.empty,Eff.norm,Ty.normTys,Order.sortUnique] using hh)
+        exact .C_Sub₀ (by simpa only [List.length_map,norm_local_extend,Option.map_none,Eff.empty,Eff.norm,Ty.normTys,Order.sortUnique] using hh)
           (.convert (Ty.norm_idem _)) (.refl _ _ _) hann.wf hann.sorted hann.declared
       · simpa only [List.length_map,norm_return_shift,Ty.norm_shiftV,Eff.norm_shiftV,norm_local_extend]
           using comp_normal hb hA hw (hm.params delta)

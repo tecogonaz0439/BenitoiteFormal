@@ -68,10 +68,10 @@ mutual
     | .E_Refine (a := a) (p := p) (v := v0) he hvE ht hs hp hw hent ha hpd =>
       have hveq : v = v0 := Option.some.inj (hv.symm.trans (Expr.fieldValueOf_of_valueOf hvE))
       subst hveq
-      exact .V_Refine (HasTypeQ.coreValue he hR hA hv) hs ht hp hw hent
+      exact .V_Refine₀ (HasTypeQ.coreValue he hR hA hv) hs ht hp hw hent
         ((ha.sameTypes hR.types).declared) (hpd.sameTypes hR.types)
     | .E_Sub he hle _ hb =>
-      exact .V_Sub (HasTypeQ.coreValue he hR hA hv) (hle.sameTypes hR.types)
+      exact .V_Sub₀ (HasTypeQ.coreValue he hR hA hv) (hle.sameTypes hR.types)
         (hb.sameTypes hR.types).wf (hb.sameTypes hR.types).sorted
         (hb.sameTypes hR.types).declared
     | .E_ConCall (cd := cd) (ts := ts) (as := as) (args := args) hc hn hk hw ha hargs hvals =>
@@ -249,7 +249,7 @@ mutual
           rw [show i + 1 + as.length = (i + as.length) + 1 by omega]
           simp [hσge, Val.toTerm?, termBind?, upValues, termBind, valEnv]
       rw [hpred] at hent'
-      exact .V_Refine (sort := .data) hcon (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
+      exact .V_Refine₀ (sort := .data) hcon (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
         ha'.sorted.2 ha'.wf.2.1 hent' ha'.declared.1 ha'.declared.2
     | .E_List (a := aelem) (as := as) ha hargs hvals =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
@@ -362,7 +362,7 @@ mutual
           rw [show i + 1 + as.length = (i + as.length) + 1 by omega]
           simp [hσge, Val.toTerm?, termBind?, upValues, termBind, valEnv]
       rw [hpred] at hent'
-      exact .V_Refine (sort := .list) hlist (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
+      exact .V_Refine₀ (sort := .list) hlist (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
         ha'.sorted.2 ha'.wf.2.1 hent' ha'.declared.1 ha'.declared.2
     | .E_BuilderOp .. => cases hv
     | .E_Const .. => cases hv

@@ -85,11 +85,11 @@ mutual
     | @HasTypeVQ.V_List _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
       exact .V_List (HasTypeEachQ.q_mono x7 hq) x8 x9 x10
     | @HasTypeVQ.V_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
-      exact .V_Sub (HasTypeVQ.q_mono x8 hq) x9 x10 x11 x12
+      exact .V_Sub₀ (HasTypeVQ.q_mono x8 hq) x9 x10 x11 x12
     | @HasTypeVQ.V_Normal _ _ x0 x1 x2 x3 x4 x5 x6 x7 =>
       exact .V_Normal (HasTypeVQ.q_mono x7 hq)
     | @HasTypeVQ.V_Refine _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact .V_Refine (HasTypeVQ.q_mono x10 hq) x11 x12 x13 x14 x15 x16 x17
+      exact .V_Refine₀ (HasTypeVQ.q_mono x10 hq) x11 x12 x13 x14 x15 x16 x17
   termination_by structural h
 
   theorem HasTypeVsQ.q_mono {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {vs : List Val} {as : List Ty} (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) {Q' : NoFailCtx} (hq : ∀ i, Q i → Q' i) :
@@ -160,7 +160,7 @@ mutual
     | @HasTypeCQ.C_CheckAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>
       exact .C_CheckAt (AtCallAdmissible.q_mono x14 hq)
     | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact .C_Sub (HasTypeCQ.q_mono x12 hq) x13 x14 x15 x16 x17
+      exact .C_Sub₀ (HasTypeCQ.q_mono x12 hq) x13 x14 x15 x16 x17
     | @HasTypeCQ.C_Eff _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact .C_Eff (HasTypeCQ.q_mono x11 hq) x12
   termination_by structural h

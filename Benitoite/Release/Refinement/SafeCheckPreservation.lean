@@ -62,7 +62,7 @@ theorem to_core_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
   cases a with
   | refined a p =>
     have hb : Ty.Annotation P C Γ a := ⟨ha.wf.1,ha.sorted.1,ha.declared.1⟩
-    exact to_core_in_context (a := a) hb (.V_Sub hv .forget hb.wf hb.sorted hb.declared)
+    exact to_core_in_context (a := a) hb (.V_Sub₀ hv .forget hb.wf hb.sorted hb.declared)
   | _ => exact hv
 termination_by structural a
 
@@ -79,14 +79,14 @@ theorem accepted_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
     cases hsort : a.sort? with
     | none =>
       have he : p.closedTrue = true := by simpa only [hsort] using hh.2
-      exact .V_Sub typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
+      exact .V_Sub₀ typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
         ha.wf ha.sorted ha.declared
     | some s =>
       cases ht : v.toTerm? with
       | none => simp [hsort,ht] at hh
       | some t =>
         have he : (p.open t).closedTrue = true := by simpa only [hsort,ht] using hh.2
-        exact .V_Refine typed hsort ht ha.sorted.2 ha.wf.2.1
+        exact .V_Refine₀ typed hsort ht ha.sorted.2 ha.wf.2.1
           (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))) ha.declared.1 ha.declared.2
   | _ => exact hv
 termination_by structural a
@@ -187,7 +187,7 @@ theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     obtain ⟨z,f,rfl,le,cov⟩ := rest.done_outputs
     simp only [Tel.bind_done] at args
     cases args
-    refine ⟨hv.V_Sub hy ht.wf ht.sorted ht.declared,?_⟩
+    refine ⟨hv.V_Sub₀ hy ht.wf ht.sorted ht.declared,?_⟩
     have h := le.bind (valEnv (openValue v)) (open_transport hv)
     rw [←valEnv_openValue]
     change Ty.LeQ P Γ Φ _ (substTyValues (openValue v) z)
@@ -230,7 +230,7 @@ theorem check_typed_in_context {P B Ψ Q C Γ Φ R Δ t u v a ε}
       have tel := args.toTel_in_context ann
       have same := Ty.norm_toTel (r := r.norm) (e := Eff.norm e) ann.norm.wf.1
       have fann := ann.norm.toTel
-      refine ⟨_,_,_,hf.V_Sub (.convert ?_) fann.wf fann.sorted fann.declared,tel,
+      refine ⟨_,_,_,hf.V_Sub₀ (.convert ?_) fann.wf fann.sorted fann.declared,tel,
         .trans (.convert (Ty.norm_idem _)) le⟩
       exact (Ty.norm_idem _).symm.trans same.symm
     · exact ⟨tel,r,e,hf,args,le⟩
@@ -253,7 +253,7 @@ theorem check_typed_in_context {P B Ψ Q C Γ Φ R Δ t u v a ε}
   have hempty : Eff.Covers Γ Φ ε Eff.empty :=
     ⟨fun _ h => by simp [Eff.empty,Eff.mem,Eff.test,Eff.atoms] at h,
       fun _ h => by simp [Eff.empty,Eff.memFail,Eff.fails] at h⟩
-  exact .C_Sub (.C_Return vok) (step.trans le) hempty outAnn.wf outAnn.sorted outAnn.declared
+  exact .C_Sub₀ (.C_Return vok) (step.trans le) hempty outAnn.wf outAnn.sorted outAnn.declared
 
 /-- 消去は網羅性が読むガードなしのパターン列を保つ。 -/
 theorem Arms.unguarded {as bs} (h : Arms as bs) : unguardedPats as = unguardedPats bs := by
@@ -304,7 +304,7 @@ mutual
       obtain ⟨m',cs,rfl,hmm,hcc⟩ := code.handle_inv
       exact .C_Handle_Fail (hmm.typed hm hp hs) he hn (hcc.typed_failure hc hp hs)
     | .C_Normal hm => exact .C_Normal (code.typed hm hp hs)
-    | .C_Sub hm hl he hw hsort hd => exact .C_Sub (code.typed hm hp hs) hl he hw hsort hd
+    | .C_Sub hm hl he hw hsort hd => exact .C_Sub₀ (code.typed hm hp hs) hl he hw hsort hd
     | .C_Eff hm he => exact .C_Eff (code.typed hm hp hs) he
     | .C_Return hv => cases code.ret_inv; exact .C_Return hv
     | .C_Escape hv ha => cases code.escape_inv; exact .C_Escape hv ha

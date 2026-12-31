@@ -165,7 +165,7 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
     have hto := toTerm_instR
       (.con c (shiftTs as.length ts)
         (recordFields positions.length positions (boundVars as.length) (.const .unit))) σ.val
-    have href := HasTypeVQ.V_Refine (sort := .data) hcon
+    have href := HasTypeVQ.V_Refine₀ (sort := .data) hcon
       (by rw [rangeTy_data]; rfl) hto hraw'.sorted.2 hraw'.wf.2.1 hproof
       hraw'.declared.1 hraw'.declared.2
     simp only [ExprCore, desugarExpr, hfv, sequence, hl, hal]
@@ -173,7 +173,7 @@ theorem recordRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd r
     · rw [comp_ret_instR, rangeTy_shiftV]
       apply HasTypeCQ.C_Eff (ε := Eff.empty)
       · apply HasTypeCQ.C_Return
-        apply HasTypeVQ.V_Sub href (.convert ?_) hout.wf hout.sorted hout.declared
+        apply HasTypeVQ.V_Sub₀ href (.convert ?_) hout.wf hout.sorted hout.declared
         simpa only [← Ty.norm_shiftV, shiftV_refined] using
           congrArg (Ty.shiftV as.length 0) (rangeTy_refined σ.val (.data cd.data ts) (rd.refinement c))
       · exact Eff.covers_empty _ _ _
@@ -389,11 +389,11 @@ theorem recordUpdateRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p 
   have hto := toTerm_instR
     (.con c (shiftTs (as.length + 1 + δ.length) ts)
       (recordUpdateValues c n positions (boundVars as.length))) σ.val
-  have href := HasTypeVQ.V_Refine (sort := .data) hcon
+  have href := HasTypeVQ.V_Refine₀ (sort := .data) hcon
     (by rw [rangeTy_data]; rfl) hto hrawY.sorted.2 hrawY.wf.2.1 hproof
     hrawY.declared.1 hrawY.declared.2
   rw [rangeTy_shiftV] at hout ⊢
-  apply HasTypeVQ.V_Sub href (.convert ?_) hout.wf hout.sorted hout.declared
+  apply HasTypeVQ.V_Sub₀ href (.convert ?_) hout.wf hout.sorted hout.declared
   simpa only [← Ty.norm_shiftV, shiftV_refined] using congrArg
     (Ty.shiftV (as.length + 1 + δ.length) 0) (rangeTy_refined σ.val (.data cd.data ts) q)
 

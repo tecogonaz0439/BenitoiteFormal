@@ -71,10 +71,10 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 (h2.sameTypes (erased_types P)) h3 (h4.in_erased_program) (h5.sameTypes (erased_types P))
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
     | .V_Normal h0 => exact .V_Normal (h0.in_erased_program)
     | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Refine (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
+      exact .V_Refine₀ (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
   theorem HasTypeVsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ (eraseProgram P) B Ψ Q C Γ Φ vs as := by
     match typed with
@@ -115,7 +115,7 @@ mutual
       exact .C_External h0 (h1.sameTypes (erased_types P)) (h2.sameTypes (erased_types P)) (h3.in_erased_program)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.in_erased_program)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
+    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
     | .C_Eff h0 h1 => exact .C_Eff (h0.in_erased_program) h1
   theorem HasTypeTelArgsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ ws t a e} (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
       HasTypeTelArgsQ (eraseProgram P) B Ψ Q C Γ Φ ws t a e := by

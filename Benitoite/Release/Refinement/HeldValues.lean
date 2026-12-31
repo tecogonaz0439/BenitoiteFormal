@@ -190,7 +190,7 @@ theorem HasTypeVQ.checked_widen {P B Ψ Q C Γ Φ o k r t outer}
     (hm : Scope.Domain.Range.MemK k r t) (hw : outer.Covers (.absolute r))
     (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) (htw : t.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.scoped o k (.fixed outer)) :=
-  .V_Sub (.V_Checked hk hc hm hr htw) (.scoped hw) hwo trivial trivial
+  .V_Sub₀ (.V_Checked hk hc hm hr htw) (.scoped hw) hwo trivial trivial
 
 theorem HasTypeVQ.checkedRequest_widen {P B Ψ Q C Γ Φ o r t req A outer}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some A)
@@ -198,7 +198,7 @@ theorem HasTypeVQ.checkedRequest_widen {P B Ψ Q C Γ Φ o r t req A outer}
     (ht : req.reqTarget = some t) (hm : Scope.Domain.Range.MemK .endpoint r t)
     (hw : outer.Covers (.absolute r)) (hr : r.WF ∧ r.Canonical) (hwo : outer.WF ∧ outer.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest t req) (.scoped o .endpoint (.fixed outer)) :=
-  .V_Sub (.V_CheckedRequest hk hc hh hg ht hm hr) (.scoped hw) hwo trivial trivial
+  .V_Sub₀ (.V_CheckedRequest hk hc hh hg ht hm hr) (.scoped hw) hwo trivial trivial
 
 theorem HasTypeVQ.inv_checkedAt {P B Ψ Q C Γ Φ v T r snapshot target req}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .checkedAt r snapshot target req) :

@@ -9,7 +9,7 @@ set_option linter.unusedSimpArgs false
 
 private theorem read_carrier {P B Ψ Q C Γ Φ v a p} (h : HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p))
  (ann : Ty.Annotation P C Γ a) : HasTypeVQ P B Ψ Q C Γ Φ v a :=
- .V_Sub h .forget ann.wf ann.sorted ann.declared
+ .V_Sub₀ h .forget ann.wf ann.sorted ann.declared
 
 def a : Ty := .tvar 0
 def headAlts : List Alt := [⟨headRestPattern,[0,1]⟩]
@@ -77,7 +77,7 @@ private theorem toList_body {P B} : TelBodyTy P B StoreTy.empty (QTel (nonemptyT
  have ann : Ty.Annotation P C (Ctx.extend [] (nonempty a)) (.list a) :=
    ⟨by simp [Ty.WF,C,a],trivial,trivial⟩
  have base := read_carrier input ann
- apply HasTypeVQ.V_Refine base rfl rfl
+ apply HasTypeVQ.V_Refine₀ base rfl rfl
  · simp [length,Pred.Sorted,Term.HasSort,Term.References,Term.Shape,Term.VarsIn,Ctx.Readable,
     Ordinary,Ty.HasSort,Ty.sort?,Ty.core,Ctx.extend,Ty.shiftV,a,nonempty,nonemptyType,
     nonemptyPredicate,predBind,termBind,termBind?,Measure.input,Measure.output]
@@ -407,7 +407,7 @@ private theorem fromList_body : TelBodyTy safeProgram builtins StoreTy.empty (QT
        all_goals first | (solve | safe_simp) | (solve | constructor <;> safe_simp)
      · apply HasTypeCQ.C_Return
        apply ok_result
-       apply HasTypeVQ.V_Refine (a:=.list a) (.V_Var (i:=2) rfl (by intro b t e h; cases h)) (sort:=.list) rfl rfl
+       apply HasTypeVQ.V_Refine₀ (a:=.list a) (.V_Var (i:=2) rfl (by intro b t e h; cases h)) (sort:=.list) rfl rfl
        · safe_simp
        · decide
        · apply Entails.hyp
@@ -1049,7 +1049,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
   have ha := precise_result_shift_annotation g
   cases g
   case minimum =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .minimum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1058,7 +1058,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case maximum =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .maximum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1067,7 +1067,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case value =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .value) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1076,7 +1076,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case lengthMinimum =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthMinimum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1085,7 +1085,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case lengthMaximum =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthMaximum) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1094,7 +1094,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case checkedLength =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .checkedLength) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1103,7 +1103,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case lengthValues =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .list)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .list)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .lengthValues) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1112,7 +1112,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case indexValue =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .indexValue) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1
@@ -1121,7 +1121,7 @@ private theorem precise_return (g : PreciseGetter) (Q : NoFailCtx) (R : Option T
     · exact ha.declared.1
     · exact ha.declared.2
   case indexValues =>
-    apply HasTypeVQ.V_Refine (t := .var 0) (sort := .list)
+    apply HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .list)
       (HasTypeVQ.V_Var (a := PreciseGetter.carrier .indexValues) rfl (by intro b t e h; cases h)) rfl rfl
     · exact ha.sorted.2
     · exact ha.wf.2.1

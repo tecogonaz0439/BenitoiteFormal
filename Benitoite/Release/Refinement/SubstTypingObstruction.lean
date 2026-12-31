@@ -192,12 +192,12 @@ theorem result_declared {P} : Ty.Declared P [] Γ resultTy := by
 
 theorem source_v_sub {P B store Q} :
     HasTypeVQ P B store Q [] Γ Φ sourceVal resultTy :=
-  .V_Sub lambda_typed source_le ⟨value_wf, path_lift_wf, by simp [valueTy, Ty.NotContCore, Ty.core]⟩
+  .V_Sub₀ lambda_typed source_le ⟨value_wf, path_lift_wf, by simp [valueTy, Ty.NotContCore, Ty.core]⟩
     ⟨value_sorted, path_lift_sorted⟩ result_declared
 
 theorem source_c_sub {P B store Q R Δl} :
     HasTypeCQ P B store Q [] Γ Φ R (.ret sourceVal) resultTy Eff.empty Δl :=
-  .C_Sub (.C_Return lambda_typed) source_le (Eff.Covers.refl _ _ _)
+  .C_Sub₀ (.C_Return lambda_typed) source_le (Eff.Covers.refl _ _ _)
     ⟨value_wf, path_lift_wf, by simp [valueTy, Ty.NotContCore, Ty.core]⟩ ⟨value_sorted, path_lift_sorted⟩ result_declared
 
 def rawSourceVal : Val := .lam ["f"] [sourceTy.rawBind (valEnv σ)] (.ret (.const .unit))
@@ -344,14 +344,14 @@ theorem result_declared {P} : Ty.Declared P [] source result := by
     Ty.shiftV, Ordinary]
 
 theorem source_value {P B store Q} : HasTypeVQ P B store Q [] source (Φ.map Pred.lift) (.var 0) result :=
-  .V_Sub (.V_Var rfl (by intro b t e he; cases he)) source_le result_wf result_sorted result_declared
+  .V_Sub₀ (.V_Var rfl (by intro b t e he; cases he)) source_le result_wf result_sorted result_declared
 
 theorem narrowed_value {P B store Q} (hA : Builtins.SubstitutionAssumptions P B) : HasTypeVQ P B store Q [] target (Φ.map Pred.lift) (.var 0) result :=
   ((source_value (store := StoreTy.empty)).narrow hA.toValueAssumptions StoreTy.WF.empty narrows).weaken_empty hA.toValueAssumptions
 
 theorem source_comp {P B store Q} :
     HasTypeCQ P B store Q [] source (Φ.map Pred.lift) none (.ret (.var 0)) result Eff.empty [] :=
-  .C_Sub (.C_Return (.V_Var rfl (by intro b t e he; cases he))) source_le
+  .C_Sub₀ (.C_Return (.V_Var rfl (by intro b t e he; cases he))) source_le
     (Eff.Covers.refl _ _ _) result_wf result_sorted result_declared
 
 theorem narrowed_comp {P B store Q} (hA : Builtins.SubstitutionAssumptions P B) :

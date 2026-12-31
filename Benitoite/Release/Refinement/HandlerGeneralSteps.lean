@@ -95,7 +95,7 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
     have hle' := hle.bind (valEnv cap.env) hcap.transport
     change Ty.LeQ P [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
-    have hcont := ContTy.K_Handle (.K_Sub hk hle') hclosedcov hclosedsub hchide
+    have hcont := ContTy.K_Handle (.K_Sub₀ hk hle') hclosedcov hclosedsub hchide
       (clauses_hide_empty hcs) hR rfl rfl rfl hu hopen hr
       (show Frame.Adequate σ (.handleF cap h0) from ⟨had.1,had.2.2⟩)
     exact ⟨Ψ,R,cap.closeTy t,b,cap.closeEff eb,cap.closeEff eb,hs,hbody',
@@ -123,7 +123,7 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
     have hle' := hle.bind (valEnv cap.env) hcap.transport
     change Ty.LeQ P [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
-    have hcont := ContTy.K_Handle_Fail (.K_Sub hk hle')
+    have hcont := ContTy.K_Handle_Fail (.K_Sub₀ hk hle')
       (hclosedcov.trans (union_left_sub _ _).covers) (hn.subst_values cap.env) hchide
       (failure_hide_empty hcs) hR rfl rfl rfl hr
       (hclosedcov.trans (union_right_sub _ _).covers)

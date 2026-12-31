@@ -6,7 +6,7 @@ noncomputable section
 
 theorem month_typed (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨5,by decide⟩)) monthType := by
-  refine .V_Refine (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
+  refine .V_Refine₀ (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
   · exact ⟨⟨⟨trivial,rfl⟩,⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩⟩,
       ⟨⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩,⟨trivial,rfl⟩⟩⟩
   · simp [monthPredicate,Pred.WF,Term.VarsIn,Pred.VarsIn]
@@ -59,7 +59,7 @@ theorem unknown_eval (v : Val) :
 
 theorem unknown_typed (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨5,by decide⟩)) unknownType := by
-  refine .V_Refine (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
+  refine .V_Refine₀ (.V_Const (by trivial)) rfl rfl ?_ ?_ ?_ trivial ?_
   · simp [unknownPredicate,unknownTerm,Pred.Sorted,Term.HasSort,Term.References,Term.VarsIn,varsInSlot,varsInSlots,Term.Shape,Measure.input,Measure.output]
   · simp [unknownPredicate,unknownTerm,Pred.WF,Pred.VarsIn,Term.VarsIn,varsInSlot,varsInSlots]
   · exact Entails.eq_refl
@@ -120,7 +120,7 @@ theorem selfUnknown_typed (P : Program) (B : Builtins) (Ψ : StoreTy)
   have self : (Term.var 0).HasSort [some mapT] .map :=
     ⟨⟨mapT,rfl,by intro b t e he; cases he⟩,⟨mapT,rfl,rfl⟩⟩
   have mself : selfUnknownTerm.HasSort [some mapT] .integer := ⟨self.1,⟨self.2,rfl⟩⟩
-  exact .V_Refine hl rfl rfl ⟨mself,mself⟩ (by simp [selfUnknownPred,selfUnknownTerm,Pred.WF,Term.VarsIn,Pred.VarsIn]) Entails.eq_refl ⟨ha.declared,hu.declared⟩
+  exact .V_Refine₀ hl rfl rfl ⟨mself,mself⟩ (by simp [selfUnknownPred,selfUnknownTerm,Pred.WF,Term.VarsIn,Pred.VarsIn]) Entails.eq_refl ⟨ha.declared,hu.declared⟩
     ⟨⟨_,rfl,by intro b t e he; cases he⟩,⟨_,rfl,by intro b t e he; cases he⟩⟩
 
 theorem selfUnknown_entries (P : Program) (B : Builtins) (Ψ : StoreTy) (valid : P.VarianceValid)
@@ -149,7 +149,7 @@ theorem dependent_capture_entries (P : Program) (B : Builtins) (Ψ : StoreTy)
     ValueMeaning P (fun _ => none) (cap5.closeTy depType) five ∧ Inhabits P depType five := by
   have ht : HasTypeVQ P B Ψ Qempty [] [] [] five (cap5.closeTy depType) := by
     rw [close_depType]
-    refine .V_Refine (.V_Const (by trivial)) rfl rfl ?_ ?_ Entails.eq_refl trivial ?_
+    refine .V_Refine₀ (.V_Const (by trivial)) rfl rfl ?_ ?_ Entails.eq_refl trivial ?_
     · exact ⟨⟨⟨_,rfl,by intro b t e he; cases he⟩,⟨_,rfl,rfl⟩⟩,⟨trivial,rfl⟩⟩
     · simp [Pred.WF,Pred.VarsIn,Term.VarsIn]
     · exact ⟨⟨_,rfl,by intro b t e he; cases he⟩,trivial⟩

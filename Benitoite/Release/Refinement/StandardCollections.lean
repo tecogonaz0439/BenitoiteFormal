@@ -163,7 +163,7 @@ theorem countReply_typed {P B Ψ} (n : Nat) (v : Benitoite.Release.Integer64Valu
   have nonnegative : 0 ≤ v.toInt := by omega
   have base : HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer v)) (.base .integer) :=
     .V_Const trivial
-  apply HasTypeVQ.V_Refine base (sort := .integer) rfl rfl
+  apply HasTypeVQ.V_Refine₀ base (sort := .integer) rfl rfl
   · exact ⟨⟨trivial,rfl⟩,⟨⟨.base .integer,rfl,by trivial⟩,⟨.base .integer,rfl,rfl⟩⟩⟩
   · simp [Pred.WF,Pred.VarsIn,Term.VarsIn]
   · exact .integer_le nonnegative

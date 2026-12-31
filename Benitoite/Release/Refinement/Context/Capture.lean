@@ -64,7 +64,7 @@ theorem CaptureOk.extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ 
     (hv.notContCore (by simp [Ctx.WF])).ordinary
   cases h with
   | mk hw hn hh hs hf hground himg _ =>
-    apply CaptureOk.mk
+    apply CaptureOk.mk₀
     · intro i b hi
       cases i with
       | zero =>
@@ -134,7 +134,7 @@ theorem CaptureOk.extendHidden {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ �
   have hm := ShiftMap.outerValue Γ none
   cases h with
   | mk hw hn hh hs hf hground himg hfact =>
-    apply CaptureOk.mk
+    apply CaptureOk.mk₀
     · intro i b hi
       cases i with
       | zero => cases hi
@@ -206,7 +206,7 @@ theorem CaptureOk.extendCont {P B Ψ R Γ Φ cap b t e b' t' e' l} (h : CaptureO
   have hm := ShiftMap.outerValue Γ (some ((Ty.cont b t e).shiftV 1 0))
   cases h with
   | mk hw hn hh hs hf hground himg hfact =>
-    apply CaptureOk.mk
+    apply CaptureOk.mk₀
     · intro i x hi
       cases i with
       | zero =>

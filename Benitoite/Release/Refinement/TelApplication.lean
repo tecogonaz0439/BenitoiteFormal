@@ -32,7 +32,7 @@ theorem TelLe.open_done {P B Ψ Q C Γ Φ name a b r s e f v}
       (substTyValues (openValue v) s) (substEffValues (openValue v) f) ∧
     Ty.LeQ P Γ Φ (substTyValues (openValue v) r) (substTyValues (openValue v) s) ∧
     Eff.Covers Γ Φ (substEffValues (openValue v) f) (substEffValues (openValue v) e) := by
-  have va := hv.V_Sub le ha.wf ha.sorted ha.declared
+  have va := hv.V_Sub₀ le ha.wf ha.sorted ha.declared
   have transport := (SubstOk.openValue (R := none) hv hb hΓ).transport (by
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
@@ -72,7 +72,7 @@ theorem TelLe.open_two {P B Ψ Q C Γ Φ n m a b c d r s e f v w}
       Ty.LeQ P Γ Φ r' s' ∧ Eff.Covers Γ Φ f' e' := by
   have ha : Ty.Annotation P C Γ a := ⟨source.wf.1,source.sorted.1,source.declared.1⟩
   have hb : Ty.Annotation P C Γ b := ⟨target.wf.1,target.sorted.1,target.declared.1⟩
-  have va := hv.V_Sub le ha.wf ha.sorted ha.declared
+  have va := hv.V_Sub₀ le ha.wf ha.sorted ha.declared
   have sa := Tel.annotation_open hΓ source va
   have ta := Tel.annotation_open hΓ target hv
   have opened := TelLe.open_tail hΓ hb tail hv
@@ -117,7 +117,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
       cases args with
       | param hy hv rest =>
         have hx : Ty.Annotation P C Γ x := ⟨ht.wf.1,ht.sorted.1,ht.declared.1⟩
-        have hvx := hv.V_Sub hyx hx.wf hx.sorted hx.declared
+        have hvx := hv.V_Sub₀ hyx hx.wf hx.sorted hx.declared
         have ht' := Tel.annotation_open hΓ ht hvx
         have transport := (SubstOk.openValue (R := none) hv hy hΓ).transport (by
           intro p hp
@@ -161,7 +161,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx) :
     ∃ r e, HasTypeTelArgsQ P B Ψ Q [] [] [] [.const (.integer ⟨7,by decide⟩)]
       (contract false) r e ∧ Ty.LeQ P [] [] r r ∧ Eff.Covers [] [] e e := by
   have hv : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩)) (argument true) :=
-    .V_Sub (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
       (argument_annotation P true).wf (argument_annotation P true).sorted (argument_annotation P true).declared
   have h := TelLe.open_done (name := "x") (by intro i a h; cases h)
     (argument_annotation P false) (argument_annotation P true)
@@ -206,13 +206,13 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx) :
       [.const (.integer ⟨7,by decide⟩),.const (.integer ⟨7,by decide⟩)] (twoContract true) s f ∧
       Ty.LeQ P [] [] r s ∧ Eff.Covers [] [] f e := by
   have hv : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩)) (argument true) :=
-    .V_Sub (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
       (argument_annotation P true).wf (argument_annotation P true).sorted (argument_annotation P true).declared
   have hw : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩))
       (result.bind (Tel.argumentsEnv (.const (.integer ⟨7,by decide⟩)))) := by
     change HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩))
       (.refined (.base .integer) (.eq (.var 0) (.integer 7)))
-    refine .V_Refine (.V_Const trivial) rfl rfl ?_ ?_ Entails.eq_refl trivial ?_
+    refine .V_Refine₀ (.V_Const trivial) rfl rfl ?_ ?_ Entails.eq_refl trivial ?_
     · exact ⟨⟨⟨_,rfl,by intro b t e h; cases h⟩,⟨_,rfl,rfl⟩⟩,⟨trivial,rfl⟩⟩
     · simp [Pred.WF,Pred.VarsIn,Term.VarsIn]
     · exact ⟨⟨_,rfl,by intro b t e h; cases h⟩,trivial⟩

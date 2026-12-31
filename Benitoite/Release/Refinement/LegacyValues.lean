@@ -32,7 +32,7 @@ theorem embed_checked_opaque {o k range target}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
     (hm : Scope.Domain.Range.MemK k range target) (hr : range.WF ∧ range.Canonical) (htw : target.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (embedVal (.checked target)) (embedTy (.opaque o (.fixed range))) :=
-  .V_Sub (embed_checked hk hc hm hr htw) .scoped_forget hr trivial trivial
+  .V_Sub₀ (embed_checked hk hc hm hr htw) .scoped_forget hr trivial trivial
 
 theorem embed_checkedRequest_opaque {o range target req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
@@ -40,7 +40,7 @@ theorem embed_checkedRequest_opaque {o range target req T}
     (hg : groundVal (embedVal req) = true) (he : (embedVal req).reqTarget = some target)
     (hm : Scope.Domain.Range.MemK .endpoint range target) (hr : range.WF ∧ range.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (embedVal (.checkedRequest target req)) (embedTy (.opaque o (.fixed range))) :=
-  .V_Sub (embed_checkedRequest hk hc ht hg he hm hr) .scoped_forget hr trivial trivial
+  .V_Sub₀ (embed_checkedRequest hk hc ht hg he hm hr) .scoped_forget hr trivial trivial
 
 theorem embed_normal_eq_iff (a b : Benitoite.Release.Ty) :
     (embedTy a).norm = (embedTy b).norm ↔ a.norm = b.norm := by

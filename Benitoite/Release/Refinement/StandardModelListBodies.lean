@@ -288,7 +288,7 @@ private theorem option_exhaustive {P} (decls : ListOptionDeclarations P) (a : Ty
 private theorem pure_effect {P B Ψ Q C Γ Φ R m a Δ} (ann : Ty.Annotation P C Γ a)
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R m a Eff.empty Δ) :
     HasTypeCQ P B Ψ Q C Γ Φ R m a (Eff.row 0) Δ := by
-  apply HasTypeCQ.C_Sub typed .refl _ ann.wf ann.sorted ann.declared
+  apply HasTypeCQ.C_Sub₀ typed .refl _ ann.wf ann.sorted ann.declared
   constructor
   · intro a h; simp [Eff.mem,Eff.empty,Eff.test,Eff.atoms] at h
   · intro t h; simp [Eff.memFail,Eff.empty,Eff.fails] at h
@@ -709,7 +709,7 @@ theorem append_ordinary {P B Ψ Q Γ Φ} (inp : Inputs P B) (filter : Bool)
   have ann : Ty.Annotation P (params filter) Γ (.dependentFn tel) := by
     constructor <;> simp only [tel] <;> walk_simp
   have ordinary : HasTypeVQ P B Ψ Q (params filter) Γ Φ (.prim "List.append" [.tvar i] [] []) (.dependentFn tel) :=
-    .V_Sub typed (.dependentFn (.tail .refl (.param .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _))))))
+    .V_Sub₀ typed (.dependentFn (.tail .refl (.param .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _))))))
       ann.wf ann.sorted ann.declared
   apply ordinary.convert
   · exact Ty.norm_toTel (ns := ["xs","x"]) (ps := [.list (.tvar i),.tvar i]) (r := .list (.tvar i)) (e := Eff.empty) (by simp [NamesWF])
@@ -999,7 +999,7 @@ elab "walk_assumption" i:num a:term : tactic => do
 private theorem variable_carrier {P B Ψ Q C Γ Φ i a p}
     (hi : Γ[i]? = some (some (.refined a p))) (ordinary : Ordinary a)
     (ann : Ty.Annotation P C Γ a) : HasTypeVQ P B Ψ Q C Γ Φ (.var i) a :=
-  .V_Sub (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
+  .V_Sub₀ (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
 
 local macro "walk_var" : tactic => `(tactic|
  (apply HasTypeVQ.V_Var (by rfl); intro b t e h; cases h))
@@ -1021,9 +1021,9 @@ local macro "walk_listvar" : tactic => `(tactic|
 local macro "walk_refine" : tactic => `(tactic|
  (walk_simp
   first
-  | apply HasTypeVQ.V_Refine (a := .list (.tvar 0)) (sort := .list) (by walk_listvar) rfl rfl
-  | apply HasTypeVQ.V_Refine (a := .list (.tvar 1)) (sort := .list) (by walk_listvar) rfl rfl
-  | apply HasTypeVQ.V_Refine (a := .base .integer) (sort := .integer) (by walk_listvar) rfl rfl
+  | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 0)) (sort := .list) (by walk_listvar) rfl rfl
+  | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 1)) (sort := .list) (by walk_listvar) rfl rfl
+  | apply HasTypeVQ.V_Refine₀ (a := .base .integer) (sort := .integer) (by walk_listvar) rfl rfl
   all_goals first | (solve | walk_simp) | skip))
 
 local macro "walk_annotation" inp:ident : tactic => `(tactic|
@@ -1259,7 +1259,7 @@ theorem public_typed {P B} (inp : Inputs P B) (filter : Bool) :
           walk_assumption 0 (.base .integer)
         walk_simp
         refine .param (by walk_annotation inp) ?_ ?_
-        · apply HasTypeVQ.V_Refine (a := .base .integer) (sort := .integer)
+        · apply HasTypeVQ.V_Refine₀ (a := .base .integer) (sort := .integer)
             (HasTypeVQ.V_Const (c := .integer ⟨0,by decide⟩) trivial) rfl rfl
           all_goals first | (solve | walk_simp) | skip
           apply start_entails (.var 0) (.var 2)
@@ -1270,9 +1270,9 @@ theorem public_typed {P B} (inp : Inputs P B) (filter : Bool) :
           apply HasTypeTelArgsQ.done
           walk_annotation inp)
         first
-        | apply HasTypeVQ.V_Refine (a := .list (.tvar 1)) (sort := .list)
+        | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 1)) (sort := .list)
             (by exact .V_List .nil (by walk_simp) (by walk_simp) (by walk_simp)) rfl rfl
-        | apply HasTypeVQ.V_Refine (a := .list (.tvar 0)) (sort := .list)
+        | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 0)) (sort := .list)
             (by exact .V_List .nil (by walk_simp) (by walk_simp) (by walk_simp)) rfl rfl
         all_goals first | (solve | walk_simp) | skip
         first | exact empty_entails false | exact empty_entails true
@@ -1281,8 +1281,8 @@ theorem public_typed {P B} (inp : Inputs P B) (filter : Bool) :
 local macro "walk_result" : tactic => `(tactic|
  (walk_simp
   first
-  | apply HasTypeVQ.V_Refine (a := .list (.tvar 0)) (sort := .list) (by walk_listvar) rfl rfl
-  | apply HasTypeVQ.V_Refine (a := .list (.tvar 1)) (sort := .list) (by walk_listvar) rfl rfl
+  | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 0)) (sort := .list) (by walk_listvar) rfl rfl
+  | apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 1)) (sort := .list) (by walk_listvar) rfl rfl
   all_goals first | (solve | walk_simp) | skip))
 
 private theorem public_instance {P Γ} (filter : Bool) :
@@ -1470,7 +1470,7 @@ private theorem public_tail_body {P B} (inp : TailInputs P B) :
         exact option_paths inp.toCommon rfl false
       · apply HasTypeCQ.C_Return
         walk_simp
-        apply HasTypeVQ.V_Refine (a := .list (.tvar 0)) (sort := .list)
+        apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 0)) (sort := .list)
           (by exact .V_List .nil (by walk_simp) (by walk_simp) (by walk_simp)) rfl rfl
         all_goals first | (solve | walk_simp) | skip
         apply tail_none_entails

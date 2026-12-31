@@ -250,7 +250,7 @@ theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
   simp only [List.map_cons, List.map_nil, List.length_cons, List.length_nil, Nat.zero_add,
     Capture.closeTyAt, Capture.closeEffAt, h3, h4] at hbody'
   conv at hbody' => arg 5; rw [←hRid]
-  exact ⟨_, _, hq1, hsub, ContTy.K_Let hbody' had ⟨hclosea.wf, hclosea.sorted, hclosea.declared⟩ hsub (.K_Sub hk hle')⟩
+  exact ⟨_, _, hq1, hsub, ContTy.K_Let hbody' had ⟨hclosea.wf, hclosea.sorted, hclosea.declared⟩ hsub (.K_Sub₀ hk hle')⟩
 theorem split_fail_annotated {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
     (h : ContTy P B σ Ψ R ε k a b Eb Re)
     (he : k = k1 ++ .handleF cap [.fail E0 body] :: k2) :
@@ -266,7 +266,7 @@ theorem split_fail_annotated {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
   | K_Empty _ _ => cases k1 <;> simp at he
   | K_Sub _ hl ih =>
     obtain ⟨t,ec,et,Rh,h1,h2,h3,h4,h5,h6⟩ := ih he
-    exact ⟨t,ec,et,Rh,.K_Sub h1 hl,h2,h3,h4,h5,h6⟩
+    exact ⟨t,ec,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4,h5,h6⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

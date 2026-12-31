@@ -214,7 +214,7 @@ private theorem string_shape {P B Ψ v} (h : HasTypeVQ P B Ψ Qempty [] [] [] v 
 private theorem base_string_typing {P B Ψ Q C Γ Φ v p}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v (.refined (.base .string) p)) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.base .string) :=
-  .V_Sub h .forget (by trivial) (by trivial) (by trivial)
+  .V_Sub₀ h .forget (by trivial) (by trivial) (by trivial)
 
 private theorem base_string_hasSort : (Ty.base .string).carrier.HasSort .string := rfl
 
@@ -434,7 +434,7 @@ theorem validPattern_typed {P B Ψ} (pattern : String)
       regexPatternAtom (.string pattern) := rfl
   have heval' : (regexPatternAtom (.string pattern)).evalWith (fun _ => none) = some true := by
     rw [regexPatternAtom_string_evalWith, valid]
-  refine .V_Refine (.V_Const trivial) (by rfl) (by rfl) ?_ ?_ ?_ (by trivial) ?_
+  refine .V_Refine₀ (.V_Const trivial) (by rfl) (by rfl) ?_ ?_ ?_ (by trivial) ?_
   · simp [regexPatternAtom,regexPatternAtomForm,regexPatternTerm,regexPatternSig,
       RegexAtomForm.comparison,RegexAtomForm.constant,Pred.Sorted,Term.HasSort,Term.Shape,
       Term.References,Term.VarsIn,varsInSlots,varsInSlot,Comparison.Allowed,Ctx.extend,
@@ -530,7 +530,7 @@ theorem isPattern_response {P B Ψ ts es rs ws a e}
   have fact := isPattern_fact s
   refine ⟨.val (.const (.boolean (Regex.isValidPattern s))), by simp [delta], ?_,
     by intro σ _ _; trivial, by intro i; simp⟩
-  exact ⟨.V_Refine (.V_Const trivial) (by rfl) rfl ann.sorted.2 ann.wf.2.1 fact trivial
+  exact ⟨.V_Refine₀ (.V_Const trivial) (by rfl) rfl ann.sorted.2 ann.wf.2.1 fact trivial
     ann.declared.2, trivial⟩
 
 /-- 全体の一致の行の応答。 -/
@@ -550,7 +550,7 @@ theorem matches_response {P B Ψ ts es rs ws a e}
   have fact := matches_fact s p
   refine ⟨.val (.const (.boolean (Regex.matchesPattern p s))), by simp [delta], ?_,
     by intro σ _ _; trivial, by intro i; simp⟩
-  exact ⟨.V_Refine (.V_Const trivial) (by rfl) rfl ann.sorted.2 ann.wf.2.1 fact trivial
+  exact ⟨.V_Refine₀ (.V_Const trivial) (by rfl) rfl ann.sorted.2 ann.wf.2.1 fact trivial
     ann.declared.2, trivial⟩
 
 set_option maxHeartbeats 2000000 in

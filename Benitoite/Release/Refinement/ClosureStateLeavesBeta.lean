@@ -119,7 +119,7 @@ theorem StateTyR.lambda_beta_all {P B σ Eb A q k μ f runtime body vs}
         exact ⟨t,u,ha,hu,rel,hr,hb⟩)
   have hdst := hbody.apply_all hP hPB hB hs hargs hg
   obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov)
-  have hcont := (ContTy.K_Sub hk hle).markPush hargs.resultAnnotation
+  have hcont := (ContTy.K_Sub₀ hk hle).markPush hargs.resultAnnotation
   have had' := Closure.view_adequate had
   rw [hv] at had'
   have hfc := hcode.read_values f (by simp [Comp.readValues])
@@ -231,7 +231,7 @@ theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     ∃ c e1, ClosureTy P B Ψ [] R (q.apply [v]) c e1 ∧ Eff.Sub e1 ε ∧
       ContTy P B σ Ψ R ε k c b Eb none ∧ q.Adequate σ := by
   obtain ⟨x,c,e1,hq,had,hx,hax,he,hkt⟩ := hk.let_inv q k rfl
-  have hvx := HasTypeVQ.V_Sub hv hax hx.wf hx.sorted hx.declared
+  have hvx := HasTypeVQ.V_Sub₀ hv hax hx.wf hx.sorted hx.declared
   have hdst := hq.apply_all hP hPB hB hs (.cons hvx .nil)
     (by intro w hw; cases List.mem_singleton.mp hw; exact hg)
   have hRwf := hk.return_wf rfl
@@ -260,7 +260,7 @@ theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     (substTyValues ν (c.shiftV 1 0)) (substEffValues ν (Eff.shiftV 1 0 e1)) at hdst
   rw [hRshift,hRsubst,Ty.shiftV_of_wf_zero hcwf,Ty.subst_values_of_wf_zero hcwf,
     Eff.shiftV_of_wf_zero hewf,Eff.subst_values_of_wf_zero hewf hecan] at hdst
-  exact ⟨c.norm,e1,hdst,he,.K_Sub hkt (.convert (Ty.norm_idem _)),had⟩
+  exact ⟨c.norm,e1,hdst,he,.K_Sub₀ hkt (.convert (Ty.norm_idem _)),had⟩
 
 theorem StateTyR.return_step {P B σ Eb A q k μ n v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)

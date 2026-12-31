@@ -56,7 +56,7 @@ private theorem release_tail_all {P B σ Ψ R e k a b Eb Re v}
   generalize hh : (.release v :: k) = frames at h
   induction h with
   | K_Release hv _ hr _ ht => cases hh; exact ⟨⟨_,hv,hr⟩,ht⟩
-  | K_Sub _ hl ih => obtain ⟨hv,ht⟩ := ih hh; exact ⟨hv,.K_Sub ht hl⟩
+  | K_Sub _ hl ih => obtain ⟨hv,ht⟩ := ih hh; exact ⟨hv,.K_Sub₀ ht hl⟩
   | _ => cases hh
 
 theorem StateTyR.error_drop {P B σ Eb A rs l k μ}
@@ -364,7 +364,7 @@ private theorem use_inputs_all {P B Ψ Q C Γ Φ R code a e L v m}
   | .C_Use hv hr hb he => cases hh; exact ⟨⟨_,hv,hr⟩,hb,he⟩
   | .C_Sub hb hl he hw hs hd =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
-    exact ⟨hv,.C_Sub hb hl he hw hs hd,HandlerGeneral.covers_state he hm⟩
+    exact ⟨hv,.C_Sub₀ hb hl he hw hs hd,HandlerGeneral.covers_state he hm⟩
   | .C_Normal hb =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
     exact ⟨hv,.C_Normal hb,hm⟩

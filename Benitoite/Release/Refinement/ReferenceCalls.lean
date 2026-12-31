@@ -120,7 +120,7 @@ theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
       cases ha with
       | param hy hv hs =>
         have hx : Ty.Annotation P [] [] x := ⟨ht.wf.1,ht.sorted.1,ht.declared.1⟩
-        have hvx := HasTypeVQ.V_Sub hv hyx hx.wf hx.sorted hx.declared
+        have hvx := HasTypeVQ.V_Sub₀ hv hyx hx.wf hx.sorted hx.declared
         have htr : Ty.Annotation P [] (Ctx.extend [] x) (.dependentFn t) :=
           ⟨by simpa [Ty.WF,Ctx.extend] using ht.wf.2,ht.sorted.2,ht.declared.2⟩
         have ht' := (SubstOk.openValue (R := none) hvx hx (by simp [Ctx.WF])).telAnnotation htr

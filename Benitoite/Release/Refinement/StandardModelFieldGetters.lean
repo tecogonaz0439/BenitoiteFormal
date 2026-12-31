@@ -209,9 +209,9 @@ private theorem field_return {P : Program} {B : Builtins} [env : StandardModel.B
   cases g
   all_goals
     first
-      | refine HasTypeVQ.V_Refine (t := .var 0) (sort := .integer)
+      | refine HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .integer)
           (HasTypeVQ.V_Var rfl (by intro b t e h; cases h)) rfl rfl ?_ ?_ ?_ ?_ ?_
-      | refine HasTypeVQ.V_Refine (t := .var 0) (sort := .list)
+      | refine HasTypeVQ.V_Refine₀ (t := .var 0) (sort := .list)
           (HasTypeVQ.V_Var rfl (by intro b t e h; cases h)) rfl rfl ?_ ?_ ?_ ?_ ?_
     · exact ha.sorted.2
     · exact ha.wf.2.1

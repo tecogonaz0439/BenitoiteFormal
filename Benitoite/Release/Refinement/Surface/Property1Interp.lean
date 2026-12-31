@@ -52,7 +52,7 @@ theorem JoinPartsTy.typed {D Γ0 op k Γ' Φ' acc e R L} (h : JoinPartsTy D B Q 
   cases h with
   | empty => exact .C_Eff (.C_Return (.V_Const trivial)) (Eff.covers_empty _ _ _)
   | single hv hle =>
-    exact .C_Eff (.C_Return (.V_Sub (hv.core hR hA hm) (hle.sameTypes hR.types) trivial trivial trivial))
+    exact .C_Eff (.C_Return (.V_Sub₀ (hv.core hR hA hm) (hle.sameTypes hR.types) trivial trivial trivial))
       (Eff.covers_empty _ _ _)
   | many hop hh hj => exact hj.typed hop hh hR hA hm
 

@@ -279,7 +279,7 @@ theorem pair_function {P B Γ Φ Q} (table : StandardKeyTyping.Table P B)
 private theorem lift_pure {P B Ψ Q C Γ Φ R m a Δ} (ann : Ty.Annotation P C Γ a)
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R m a Eff.empty Δ) :
     HasTypeCQ P B Ψ Q C Γ Φ R m a (Eff.row 0) Δ := by
-  apply HasTypeCQ.C_Sub typed .refl _ ann.wf ann.sorted ann.declared
+  apply HasTypeCQ.C_Sub₀ typed .refl _ ann.wf ann.sorted ann.declared
   constructor
   · intro a h; simp [Eff.mem,Eff.empty,Eff.test,Eff.atoms] at h
   · intro t h; simp [Eff.memFail,Eff.empty,Eff.fails] at h

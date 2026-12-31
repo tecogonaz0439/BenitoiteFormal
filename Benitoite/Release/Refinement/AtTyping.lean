@@ -35,14 +35,14 @@ theorem HasTypeVQ.checked_opaque {P B Ψ Q C Γ Φ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)
     (hm : Scope.Domain.Range.MemK k r t) (hr : r.WF ∧ r.Canonical) (htw : t.WF) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checked t) (.opaque o (.fixed (.absolute r))) :=
-  .V_Sub (.V_Checked hk hc hm hr htw) .scoped_forget hr trivial trivial
+  .V_Sub₀ (.V_Checked hk hc hm hr htw) .scoped_forget hr trivial trivial
 
 theorem HasTypeVQ.checkedRequest_opaque {P B Ψ Q C Γ Φ o r t req T}
     (hk : B.valKind o = some .endpoint) (hc : B.valContent o = some T)
     (hv : HasTypeV P B Ψ [] [] [] req T) (hg : groundVal req = true)
     (ht : req.reqTarget = some t) (hm : Scope.Domain.Range.MemK .endpoint r t) (hr : r.WF ∧ r.Canonical) :
     HasTypeVQ P B Ψ Q C Γ Φ (.checkedRequest t req) (.opaque o (.fixed (.absolute r))) :=
-  .V_Sub (.V_CheckedRequest hk hc hv.V_Normal hg ht hm hr) .scoped_forget hr trivial trivial
+  .V_Sub₀ (.V_CheckedRequest hk hc hv.V_Normal hg ht hm hr) .scoped_forget hr trivial trivial
 
 theorem CheckedWitness.absolute_plain {P B Ψ o k r t}
     (hk : B.valKind o = some k) (hc : B.valContent o = none)

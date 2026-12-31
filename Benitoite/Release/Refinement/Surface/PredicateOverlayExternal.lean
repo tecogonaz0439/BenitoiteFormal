@@ -26,9 +26,9 @@ private theorem leaf_typing {P B B' Ψ Q C Γ Φ v a}
     exact .V_ExternalHandle handle declaration found component resource count annotation
   | .V_Normal original => exact .V_Normal (leaf_typing kinds content original leaf)
   | .V_Sub original subtype wf sorted declared =>
-    exact .V_Sub (leaf_typing kinds content original leaf) subtype wf sorted declared
+    exact .V_Sub₀ (leaf_typing kinds content original leaf) subtype wf sorted declared
   | .V_Refine original sort term sorted wf entails declared pdeclared =>
-    exact .V_Refine (leaf_typing kinds content original leaf) sort term sorted wf entails declared pdeclared
+    exact .V_Refine₀ (leaf_typing kinds content original leaf) sort term sorted wf entails declared pdeclared
   | .V_Var .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. |
       .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. |
       .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. |
@@ -110,9 +110,9 @@ mutual
       | list hv => exact .V_List (payload_each sat kinds content values hv) wf sorted declared
     | .V_Normal original => exact .V_Normal (payload_typing sat kinds content original shape)
     | .V_Sub original subtype wf sorted declared =>
-      exact .V_Sub (payload_typing sat kinds content original shape) subtype wf sorted declared
+      exact .V_Sub₀ (payload_typing sat kinds content original shape) subtype wf sorted declared
     | .V_Refine original sort term sorted wf entails declared pdeclared =>
-      exact .V_Refine (payload_typing sat kinds content original shape) sort term sorted wf entails declared pdeclared
+      exact .V_Refine₀ (payload_typing sat kinds content original shape) sort term sorted wf entails declared pdeclared
     | .V_Var .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. |
         .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. |
         .V_CheckedRequest .. | .V_CheckedAt .. | .V_Dict .. | .V_Super .. | .V_Raise .. |
@@ -209,7 +209,7 @@ theorem abi_value_shape {P B Ψ Q component unit a v} (valid : P.VarianceValid)
       rw [keyEq] at keyTyped
       exact key_payload key (by simpa only [Ty.norm_idem] using keyTyped)
     · intro v member
-      exact ih (.V_Sub (valuesTyped.member member) le valueAnn.wf valueAnn.sorted valueAnn.declared)
+      exact ih (.V_Sub₀ (valuesTyped.member member) le valueAnn.wf valueAnn.sorted valueAnn.declared)
   | @flags unit d ts cs unique lower upper complete arity fields =>
     obtain ⟨values,rfl⟩ := typed.canonical_set rfl
     obtain ⟨a,w,elements,_,_,same,eq⟩ := typed.inv_setV rfl

@@ -244,7 +244,7 @@ theorem primitive_ordinary {P B Γ Φ Q} (table : StandardKeyTyping.Table P B)
     cases map <;> cases filter <;> cases build <;> constructor <;> simp only [tel] <;> precision_simp
   have forget : HasTypeVQ P B StoreTy.empty Q (higherParams map filter) Γ Φ
       (.prim (primitiveName map build) (inputTypes map filter build) [] []) (.dependentFn tel) :=
-    .V_Sub typed (.dependentFn (.tail .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _)))))
+    .V_Sub₀ typed (.dependentFn (.tail .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _)))))
       ann.wf ann.sorted ann.declared
   apply forget.convert
   · cases map <;> cases filter <;> cases build
@@ -386,7 +386,7 @@ private theorem equal_entails {Ξ : List Pred} (a b c : Term)
 private theorem variable_carrier {P B Ψ Q C Γ Φ i a p}
     (hi : Γ[i]?=some (some (.refined a p))) (ordinary : Ordinary a)
     (ann : Ty.Annotation P C Γ a) : HasTypeVQ P B Ψ Q C Γ Φ (.var i) a :=
-  .V_Sub (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
+  .V_Sub₀ (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
 local macro "collection_carrier" : tactic => `(tactic|
  first
  | collection_var
@@ -457,7 +457,7 @@ local macro "higher_body" map:term:max filter:term:max table:ident arity:ident p
                body_simp
                apply HasTypeTelArgsQ.done
                body_annotation)
-             apply HasTypeVQ.V_Refine (a := .list (.tvar 2)) (sort := .list)
+             apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 2)) (sort := .list)
                (by collection_carrier) rfl rfl
              all_goals first | (solve | body_simp) | skip
              apply equal_entails (StandardCollectionPrecision.length (.var 0))
@@ -475,9 +475,9 @@ local macro "higher_body" map:term:max filter:term:max table:ident arity:ident p
           | collection_var
           | (body_simp
              first
-             | apply HasTypeVQ.V_Refine (a := .set (.tvar 0)) (sort := .set) (by collection_carrier) rfl rfl
-             | apply HasTypeVQ.V_Refine (a := .set (.tvar 1)) (sort := .set) (by collection_carrier) rfl rfl
-             | apply HasTypeVQ.V_Refine (a := .map (.tvar 0) (.tvar 1)) (sort := .map) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .set (.tvar 0)) (sort := .set) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .set (.tvar 1)) (sort := .set) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .map (.tvar 0) (.tvar 1)) (sort := .map) (by collection_carrier) rfl rfl
              all_goals first | (solve | body_simp) | skip
              apply upper_entails $map $filter (.var 4) (.var 2) (.var 1) (.var 0)
              · first
@@ -667,7 +667,7 @@ private theorem list_function {P B Γ Φ Q} (table : StandardKeyTyping.Table P B
 private theorem lift_pure {P B Ψ Q C Γ Φ R m a Δ} (ann : Ty.Annotation P C Γ a)
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R m a Eff.empty Δ) :
     HasTypeCQ P B Ψ Q C Γ Φ R m a (Eff.row 0) Δ := by
-  apply HasTypeCQ.C_Sub typed .refl _ ann.wf ann.sorted ann.declared
+  apply HasTypeCQ.C_Sub₀ typed .refl _ ann.wf ann.sorted ann.declared
   constructor
   · intro a h; simp [Eff.mem,Eff.empty,Eff.test,Eff.atoms] at h
   · intro t h; simp [Eff.memFail,Eff.empty,Eff.fails] at h

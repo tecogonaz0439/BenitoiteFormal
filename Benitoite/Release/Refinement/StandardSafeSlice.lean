@@ -129,7 +129,7 @@ theorem slice_reply {P B Ψ a xs} (front back : Integer64Value)
      let ys := (xs.drop front.toInt.toNat).take (xs.length-back.toInt.toNat-front.toInt.toNat)
      have sub : ∀ x ∈ ys, x ∈ xs := by intro x hx; exact List.mem_of_mem_drop (List.mem_of_mem_take hx)
      refine ⟨⟨?_,closed_subset ground sub⟩,?_,by intro n h; cases h⟩
-     · exact .V_Refine (.V_List selected.2.2 ann.wf ann.sorted ann.declared) rfl rfl
+     · exact .V_Refine₀ (.V_List selected.2.2 ann.wf ann.sorted ann.declared) rfl rfl
         ret.sorted.2 ret.wf.2.1 (CaptureOk.evaluated_fact (slice_fact xs ys _ _ ground (closed_subset ground sub) selected.2.1))
         ret.declared.1 ret.declared.2
      · intro σ _ input
@@ -162,7 +162,7 @@ private theorem list_elements {P B Ψ v a}
   intro ys sub
   induction ys with
   | nil => exact .nil
-  | cons x ys ih => exact .cons (.V_Sub (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared) (ih (fun y hy => sub y (by simp [hy])))
+  | cons x ys ih => exact .cons (.V_Sub₀ (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared) (ih (fun y hy => sub y (by simp [hy])))
  exact ⟨xs,rfl,all xs (by intro x h; exact h)⟩
 private theorem integer_shape {P B Ψ v}
  (h : HasTypeVQ P B Ψ Qempty [] [] [] v (.base .integer)) :
@@ -305,10 +305,10 @@ private theorem tail_body : TelBodyTy program builtins StoreTy.empty (QTel (safe
  (safeTail a) tailBody := by
  apply TelBodyTy.param
  apply TelBodyTy.done
- apply HasTypeCQ.C_Sub (a:=sliceType a (.var 1) (.integer 1) (.integer 0)) (ε:=Eff.empty)
+ apply HasTypeCQ.C_Sub₀ (a:=sliceType a (.var 1) (.integer 1) (.integer 0)) (ε:=Eff.empty)
   (HasTypeCQ.C_DependentApp slice_function ?_) ?_ (Eff.Covers.refl _ _ _) ?_ ?_ ?_
  · refine .param ⟨by slice_formation,trivial,trivial⟩ ?_ ?_
-   · exact .V_Sub (.V_Var rfl (by intro b t e h; cases h)) .forget (by slice_formation) trivial trivial
+   · exact .V_Sub₀ (.V_Var rfl (by intro b t e h; cases h)) .forget (by slice_formation) trivial trivial
    · slice_formation
      refine .param ⟨by trivial,trivial,trivial⟩ (.V_Const trivial) ?_
      slice_formation

@@ -169,7 +169,7 @@ theorem StateTyR.operation_all_ranges {P B σ Eb A q o ts rs ws k μ k1 cs k2 c 
   have hlocD : LocTy.Declared P (.cont r t ec Rh) :=
     ⟨hra.declared,han.declared.1,han.declared.2,fun r hr' => (hr r hr').declared⟩
   have hs' := hs.allocate_continuation hB.values hf hlocWF hra.sorted han.sorted.1 han.sorted.2 hlocD
-    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_Sub hks hle⟩
+    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_Sub₀ hks hle⟩
   have hnone : Ψ l = none := by
     cases hh : Ψ l with
     | none => rfl
@@ -387,7 +387,7 @@ private theorem close_resume_aux {P B Ψ Q C Γ Φ Rs m a e L cap R kv v}
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
@@ -479,7 +479,7 @@ theorem StateTyR.resume_all {P B σ Eb A q l v k μ saved}
     (he.covers.trans hcov)
   have hxa : Ty.Annotation P [] [] x.norm :=
     ⟨Ty.wf_norm (hs.wf l _ hp).1,Ty.sorted_norm (hs.sorted l _ hp).1,(hs.declared l _ hp).1.norm⟩
-  have ht' := ContTy.K_Sub ht (Ty.LeQ.convert (Ty.norm_idem x))
+  have ht' := ContTy.K_Sub₀ ht (Ty.LeQ.convert (Ty.norm_idem x))
   obtain ⟨R'',hRn,ht''⟩ := ht'.normal_return_tail rfl x.norm hxa (Ty.norm_idem _) .refl
   have hra := ContTy.return_annotation ht'' rfl
   have hq' := ClosureTy.pure (.C_Return (R := R'') hv') hxa.done_empty

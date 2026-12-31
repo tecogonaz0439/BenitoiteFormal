@@ -47,7 +47,7 @@ theorem StateTyR.path_bases_apply_all {P B σ Eb A q b s k μ}
   have hcapEq : q.capture = cap := by rw [hqeq]; rfl
   rw [←hcapEq] at hq'
   obtain ⟨hq'',hsub⟩ := hq'.widen_atoms (he.covers.trans hcov)
-  refine ⟨Ψ,R,.pathBases,c,e,_,hs,hq'',hsub,.K_Sub hk hle,?_,?_,hkc,hμ,
+  refine ⟨Ψ,R,.pathBases,c,e,_,hs,hq'',hsub,.K_Sub₀ hk hle,?_,?_,hkc,hμ,
     ⟨⟨hranges.1.capture,trivial⟩,hranges.2⟩⟩
   · have hc : q.capture.Adequate σ := by cases q; exact had.1
     exact ⟨hc,trivial⟩

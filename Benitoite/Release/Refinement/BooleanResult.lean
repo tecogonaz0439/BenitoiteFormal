@@ -33,7 +33,7 @@ theorem typed {P : Program} {B : Builtins} {Ψ : StoreTy} {a : Ty} {b : Bool}
       split at he
       · assumption
       · cases he
-    exact .V_Refine (typed ⟨ha.wf.1, ha.sorted.1, ha.declared.1⟩ hb)
+    exact .V_Refine₀ (typed ⟨ha.wf.1, ha.sorted.1, ha.declared.1⟩ hb)
       (sort hb) rfl ha.sorted.2 ha.wf.2.1 (.closed hw.1 hw.2 he) ha.declared.1 ha.declared.2
   | _ => simp only [accepts, Bool.false_eq_true] at h
 termination_by structural a

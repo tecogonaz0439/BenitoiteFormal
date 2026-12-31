@@ -147,7 +147,7 @@ theorem HasTypeCQ.app_tel {P B Ψ Q C Γ Φ R code T E L f ws}
     have tel := args.toTel_in_context ann
     have same := Ty.norm_toTel (r := r.norm) (e := Eff.norm e) ann.norm.wf.1
     have fann := ann.norm.toTel
-    refine ⟨_,_,_,hf.V_Sub (.convert ?_) fann.wf fann.sorted fann.declared,tel,
+    refine ⟨_,_,_,hf.V_Sub₀ (.convert ?_) fann.wf fann.sorted fann.declared,tel,
       .trans (.convert (Ty.norm_idem _)) le,?_⟩
     · exact (Ty.norm_idem _).symm.trans same.symm
     · exact Eff.covers_norm_right.mpr cov

@@ -45,7 +45,7 @@ theorem partialCon_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd ts a
     (R := some (rangeTy σ.val ((r.shiftV args.holeTypes.length 0).shiftV as.length 0)))
     (Δ := localExtend as.length [])
     (ε' := rangeEff σ.val (Eff.shiftV as.length 0 (Eff.shiftV args.holeTypes.length 0 ε)))
-    (.C_Return (.V_Sub hcon (le_core hR hle σ.val) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
+    (.C_Return (.V_Sub₀ hcon (le_core hR hle σ.val) hrA.wf hrA.sorted hrA.declared)) (Eff.covers_empty _ _ _)
   have hr0 := annotation_shift (annotation_fn_result ha) (ShiftMap.hideOuter Γ (outerParams args.holeTypes 0))
   simp only [outerParams_length] at hr0
   have hbody : HasTypeCQ P B StoreTy.empty Q C

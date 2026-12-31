@@ -99,7 +99,7 @@ private theorem list_elements {P B Ψ v a}
  (ann : Ty.Annotation P [] [] a) :
  ∃ xs, v = .list xs ∧ HasTypeEachQ P B Ψ Qempty [] [] [] xs a := by
  obtain ⟨xs,b,rfl,hs,le⟩ := typed.canonical_list rfl
- exact ⟨xs,rfl,each_elements (fun x hx => .V_Sub (hs.member hx) le ann.wf ann.sorted ann.declared)⟩
+ exact ⟨xs,rfl,each_elements (fun x hx => .V_Sub₀ (hs.member hx) le ann.wf ann.sorted ann.declared)⟩
 
 /-- 同じ署名を持つ呼出しの引数を前からの取得の実装へ接続する。 -/
 theorem front_response_at {P B Ψ name ts es rs ws a e}

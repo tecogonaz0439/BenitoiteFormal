@@ -515,7 +515,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
       Ty.LeQ P [some (.base .integer)] [] a.norm.core b := by
   have raw : HasTypeVQ P B Ψ Qempty [] [some (.base .integer)] [] (.var 0) (.base .integer) :=
     .V_Var rfl (by intro b t e h; cases h)
-  have typed := HasTypeVQ.V_Refine (p := Pred.truth) raw rfl rfl trivial trivial
+  have typed := HasTypeVQ.V_Refine₀ (p := Pred.truth) raw rfl rfl trivial trivial
     Entails.truth trivial trivial
   exact typed.inv_var rfl
 

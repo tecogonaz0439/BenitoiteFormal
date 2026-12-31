@@ -272,7 +272,7 @@ theorem response {P B Ψ name ts es rs ws r e}
       closedInput,closedKeys,closedValues,na,nb,nc,←Val.toTermSlots_eq_map] at rest
     cases rest with
     | param ann typed done =>
-      have listTyped := HasTypeVQ.V_Sub typed Ty.LeQ.forget hc.wf hc.sorted hc.declared
+      have listTyped := HasTypeVQ.V_Sub₀ typed Ty.LeQ.forget hc.wf hc.sorted hc.declared
       obtain ⟨ys,rfl,each⟩ := StandardHeadTail.list_elements listTyped hc
       have gy := args.ground (.list ys) (List.mem_cons_of_mem _ List.mem_cons_self)
       have same : ys.length = entries.length := by

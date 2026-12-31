@@ -210,7 +210,7 @@ theorem embedContTy {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
   | @drop R e i k a b out Re b' t' e' R' hl hs hk reg tail ih =>
     exact .K_Drop (b' := embedTy b') (t' := embedTy t') (e' := embedEff e') (R' := R'.map embedTy) (by simp only [embedStoreTy,hl,Option.map_some,embedLocTy])
       (by simpa only [Eff.mem,legacy_eff_test,embedAtoms,Atom.toOld?,Option.map_some,Option.getD_some] using hs) ih
-  | @sub R e k a a' b out Re hk hs reg tail ih => exact .K_Sub ih (embedLe hs)
+  | @sub R e k a a' b out Re hk hs reg tail ih => exact .K_Sub₀ ih (embedLe hs)
 
   | @handle R e ec eb cs k t b out Re hk hc hs ht hw reg code closed tail ih =>
     have ha := legacy_cont_annotation reg

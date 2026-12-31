@@ -47,7 +47,7 @@ theorem HasTypeArmsQ.guarded_legacy {P B Ψ Q C Γ Φ R alts guard body arms a b
     refine ⟨⟨trivial,trivial,?_⟩,⟨trivial,trivial⟩,⟨trivial,trivial⟩⟩
     simp [BooleanTy,Ty.NotContCore,Ty.core]
   refine .guardedEmpty (p := .truth) hp (by intro p hp; cases hp) ha ?_ ?_ hs
-  · exact .C_Sub hg (.introduce trivial .truth) (Eff.Covers.refl _ _ _)
+  · exact .C_Sub₀ hg (.introduce trivial .truth) (Eff.Covers.refl _ _ _)
       ha.wf ha.sorted ha.declared
   · exact hb.weaken_conditions hA hw
       (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))
@@ -142,7 +142,7 @@ theorem GuardBodyTy.of_true {P B Ψ R body input a e}
       simp only [Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.norm]
       rfl
     rw [he] at hv
-    have hv' := HasTypeVQ.V_Sub hv (.convert (Ty.norm_idem _)) hg'.wf hg'.sorted hg'.declared
+    have hv' := HasTypeVQ.V_Sub₀ hv (.convert (Ty.norm_idem _)) hg'.wf hg'.sorted hg'.declared
     have hfact : Entails [] .empty [] [] (q.open (.boolean true)) := by
       apply Entails.of_conjuncts
       intro r hr
@@ -169,7 +169,7 @@ private theorem ContTy.guard_true_inv {P B σ Ψ R ε ks input b Eb Re a}
   | .K_Guard hc hv' ho har hl hea hr hx hev hR hat het hb he hp hk had =>
     cases hframes
     have hi := hb.input_annotation
-    exact ⟨_,_,_,_,hb.of_true (.V_Sub hv hle hi.wf hi.sorted hi.declared),he,hk⟩
+    exact ⟨_,_,_,_,hb.of_true (.V_Sub₀ hv hle hi.wf hi.sorted hi.declared),he,hk⟩
   | .K_Sub hk hsub => exact hk.guard_true_inv hframes hv (.trans hle hsub)
   | .K_Empty .. | .K_Let .. | .K_Mark .. | .K_Update .. | .K_Release .. |
     .K_Handle .. | .K_Handle_Fail .. | .K_Drop .. => cases hframes
@@ -325,7 +325,7 @@ theorem HasTypeArmsQ.sub_result {P B Ψ Q C Γ Φ R obs arms a b e L b' e'}
     have hbody := (hlem.under_params δ).weaken_conditions
       (Ξ := fieldFacts δ.length obs links ++ liftMany δ.length (pathFacts obs (matchedTests alts) ++ Φ))
       (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))
-    exact .plain hp hvf hfw hw (.C_Sub hb hbody (he.shiftV _ _)
+    exact .plain hp hvf hfw hw (.C_Sub₀ hb hbody (he.shiftV _ _)
       ha'.wf ha'.sorted ha'.declared) (hs.sub_result hlee he ha)
   | .guarded (δ := δ) (alts := alts) (p := p) (links := links) hp hvf hfw hw hgp hg hb hs =>
     have hlem := hle.weaken_conditions (Ξ := pathFacts obs (matchedTests alts) ++ Φ)
@@ -334,7 +334,7 @@ theorem HasTypeArmsQ.sub_result {P B Ψ Q C Γ Φ R obs arms a b e L b' e'}
       (Ξ := p.open (.boolean true) :: (fieldFacts δ.length obs links ++ liftMany δ.length (pathFacts obs (matchedTests alts) ++ Φ)))
       (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_right _ hp))))
     have ha' := (ShiftMap.outer Γ δ).annotation ha
-    exact .guarded hp hvf hfw hw hgp hg (.C_Sub hb hbody (he.shiftV _ _) ha'.wf ha'.sorted ha'.declared)
+    exact .guarded hp hvf hfw hw hgp hg (.C_Sub₀ hb hbody (he.shiftV _ _) ha'.wf ha'.sorted ha'.declared)
       (hs.sub_result hle he ha)
 termination_by structural h
 

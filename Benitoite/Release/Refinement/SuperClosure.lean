@@ -78,7 +78,7 @@ theorem HasTypeVQ.super_dictionary {P B σ Ψ μ i us vs rsI cl τ cd s id u}
   have ha := open_value_annotation hs.wf hs.sorted hs.declared (CaptureContextRegular.empty P [])
     (HasTypeVQ.V_Super hv hcl hm hτ)
   have hv' : HasTypeVQ P B Ψ Qempty [] [] [] (((u.instR rsI).substTy us []).instantiate vs) (.dict s τ) :=
-    .V_Sub hclosed (.convert (by simpa only [Ty.norm,Ty.norm_idem] using congrArg (Ty.dict s) hlink.2.symm))
+    .V_Sub₀ hclosed (.convert (by simpa only [Ty.norm,Ty.norm_idem] using congrArg (Ty.dict s) hlink.2.symm))
       ha.wf ha.sorted ha.declared
   have hsrc := ((hP.impls i id hi).2.2.2.2.2.1 s u hu).instR hfit.1 hfit.2.2
   have hsrc' : (u.instR rsI).SourceScoped 0 (0+us.length) 0 id.dictTys.length := by
@@ -139,7 +139,7 @@ theorem HasTypeVQ.super_step_aux {P B σ Ψ μ Q C Γ Φ v a w}
   | .V_Sub hv hl hw hsort hd =>
     obtain ⟨hv',hg',ha'⟩ := hv.super_step_aux hP hPB hB hs hQ hC hΓ hΦ hstep hg had hranges
     subst Q C Γ Φ
-    exact ⟨.V_Sub hv' hl hw hsort hd,hg',ha'⟩
+    exact ⟨.V_Sub₀ hv' hl hw hsort hd,hg',ha'⟩
   | .V_Normal hv =>
     obtain ⟨hv',hg',ha'⟩ := hv.super_step_aux hP hPB hB hs hQ hC hΓ hΦ hstep hg had hranges
     exact ⟨.V_Normal hv',hg',ha'⟩
@@ -181,7 +181,7 @@ theorem HasTypeCQ.method_super_aux_ranges {P B σ Ψ μ Q C Γ Φ R code a e L v
   | .C_Sub hh hl he hw hsort hd =>
     obtain ⟨hh',hg',ha',hts,hes⟩ := hh.method_super_aux_ranges hP hPB hB hs hQ hC hΓ hΦ hc hstep hg had hranges
     subst Q C Γ Φ
-    exact ⟨.C_Sub hh' hl he hw hsort hd,hg',ha',hts,hes⟩
+    exact ⟨.C_Sub₀ hh' hl he hw hsort hd,hg',ha',hts,hes⟩
   | .C_Normal hh =>
     obtain ⟨hh',hg',ha',hts,hes⟩ := hh.method_super_aux_ranges hP hPB hB hs hQ hC hΓ hΦ hc hstep hg had hranges
     exact ⟨.C_Normal hh',hg',ha',hts,hes⟩

@@ -192,7 +192,7 @@ theorem StateTyR.operation_primitive {P B σ Eb A q b s ts es rs ws k μ k1 cs k
   have hlocD : LocTy.Declared P (.cont r t ec Rh) :=
     ⟨hra.declared,han.declared.1,han.declared.2,fun r hr' => (hr r hr').declared⟩
   have hs' := hs.allocate_continuation hB.values hf hlocWF hra.sorted han.sorted.1 han.sorted.2 hlocD
-    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_Sub hks hle⟩
+    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_Sub₀ hks hle⟩
   have hnone : Ψ l = none := by
     cases hh : Ψ l with
     | none => rfl
@@ -296,7 +296,7 @@ theorem HandlerGeneral.drop_tail_all {P B σ Ψ R e k a b Eb Re l}
   | K_Drop hl hc ht => cases hh; exact ⟨_,_,_,_,hl,hc,ht⟩
   | K_Sub _ hl ih =>
     obtain ⟨x,t,ec,r,hp,hc,ht⟩ := ih hh
-    exact ⟨x,t,ec,r,hp,hc,.K_Sub ht hl⟩
+    exact ⟨x,t,ec,r,hp,hc,.K_Sub₀ ht hl⟩
   | _ => cases hh
 
 theorem HandlerGeneral.return_destination {P B σ Ψ R q a e k b Eb v}
@@ -334,7 +334,7 @@ theorem HandlerGeneral.close_escape_all {P B Ψ Q C Γ Φ Rs m a e L cap R v}
     have hh := HandlerGeneral.close_escape_all (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := HandlerGeneral.close_escape_all (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm

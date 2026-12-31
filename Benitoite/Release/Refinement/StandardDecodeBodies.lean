@@ -227,7 +227,7 @@ private theorem successful_typed {Ψ R Δ} :
 private theorem boolean_check {Ψ Γ Φ i left right}
     (h : Γ[i]? = some (some (comparisonType left right))) :
     HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] Γ Φ (.var i) (.base .boolean) :=
-  .V_Sub (.V_Var h (by intro b t e h; cases h)) .forget trivial trivial trivial
+  .V_Sub₀ (.V_Var h (by intro b t e h; cases h)) .forget trivial trivial trivial
 
 private theorem checks_locals_typed (Ψ : StoreTy) (Δ : LocalCtx) :
     HasTypeCQ recordProgram recordBuiltins Ψ Qempty [] rawContext [] (some outputType)

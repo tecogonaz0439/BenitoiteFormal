@@ -114,12 +114,12 @@ theorem refine_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a q v t s �
   have hra' := annotation (B := B) (annotation_sameTypes hra hR.types) σ
   unfold ExprCore at he ⊢
   rw [desugar_valueOf hv, comp_ret_instR] at he ⊢
-  have hv' := HasTypeVQ.V_Refine (he.ret_value rfl) (rangeTy_hasSort hs σ.val)
+  have hv' := HasTypeVQ.V_Refine₀ (he.ret_value rfl) (rangeTy_hasSort hs σ.val)
     ((toTerm_instR v σ.val).trans ht) (rangeCtx_pred_sorted hp σ.val)
     (by simpa only [rangeCtx_length] using hw)
     (by simpa only [rangeCtx_facts, Ctx.sortTable_rangeCtx] using hent)
     ha'.declared (rangeCtx_pred_declared (B := B) (hpd.sameTypes hR.types) σ.val)
-  exact .C_Eff (.C_Return (.V_Sub hv' (.convert (rangeTy_refined σ.val a q)) hra'.wf hra'.sorted hra'.declared))
+  exact .C_Eff (.C_Return (.V_Sub₀ hv' (.convert (rangeTy_refined σ.val a q)) hra'.wf hra'.sorted hra'.declared))
     (Eff.covers_empty _ _ _)
 
 /-- else なしの分岐の偽側は、偽の枝の事実から q を導いて篩付きの単位値を返す。 -/

@@ -50,7 +50,7 @@ theorem comparison_reply (B : Builtins) (Ψ : StoreTy)
       (Val.const (.boolean value)).Ground ∧
       AdequateResult [.const (.integer left),.const (.integer right)] (.val (.const (.boolean value))) := by
   refine ⟨_,StandardScalar.integerDelta_order .integer64 .le left right (.inr (.inl rfl)),?_,trivial,?_⟩
-  · exact .V_Refine (.V_Const trivial) rfl rfl (comparison_sorted _ _).sorted.2
+  · exact .V_Refine₀ (.V_Const trivial) rfl rfl (comparison_sorted _ _).sorted.2
       (comparison_sorted _ _).wf.2.1 (CaptureOk.evaluated_fact (comparison_fact _ _))
       trivial (comparison_sorted _ _).declared.2
   · intro σ _ _; trivial

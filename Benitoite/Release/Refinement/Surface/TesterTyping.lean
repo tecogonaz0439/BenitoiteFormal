@@ -87,12 +87,12 @@ theorem testerDef_wellTyped {P : Refinement.Program} {D : Declarations} {c cd}
   have hv1 : HasTypeVQ P B StoreTy.empty (QTel (testerDef c cd).tel) C Γ1
       (liftMany 0 [Pred.constructorIs (.var 0) c]) (.const (.boolean true))
       (.refined (.base .boolean) (testerPred c)) :=
-    .V_Refine (a := .base .boolean) (sort := .boolean) (.V_Const trivial) rfl rfl hret.sorted.2 hret.wf.2.1 hent1
+    .V_Refine₀ (a := .base .boolean) (sort := .boolean) (.V_Const trivial) rfl rfl hret.sorted.2 hret.wf.2.1 hent1
       trivial hret.declared.2
   have hv2 : HasTypeVQ P B StoreTy.empty (QTel (testerDef c cd).tel) C Γ1
       (liftMany 0 [Pred.not (.constructorIs (.var 0) c)]) (.const (.boolean false))
       (.refined (.base .boolean) (testerPred c)) :=
-    .V_Refine (a := .base .boolean) (sort := .boolean) (.V_Const trivial) rfl rfl hret.sorted.2 hret.wf.2.1 hent2
+    .V_Refine₀ (a := .base .boolean) (sort := .boolean) (.V_Const trivial) rfl rfl hret.sorted.2 hret.wf.2.1 hent2
       trivial hret.declared.2
   have hall : (List.replicate cd.args.length Pat.wild).all irrefutableField = true := by
     simp [irrefutableField]

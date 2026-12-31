@@ -346,7 +346,7 @@ private theorem equal_entails {Ξ : List Pred} (a b c : Term)
 private theorem variable_carrier {P B Ψ Q C Γ Φ i a p}
     (hi : Γ[i]?=some (some (.refined a p))) (ordinary : Ordinary a)
     (ann : Ty.Annotation P C Γ a) : HasTypeVQ P B Ψ Q C Γ Φ (.var i) a :=
-  .V_Sub (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
+  .V_Sub₀ (.V_Var hi ordinary) .forget ann.wf ann.sorted ann.declared
 local macro "collection_carrier" : tactic => `(tactic|
  first
  | collection_var
@@ -417,7 +417,7 @@ local macro "higher_body" map:term:max filter:term:max table:ident arity:ident p
                body_simp
                apply HasTypeTelArgsQ.done
                body_annotation)
-             apply HasTypeVQ.V_Refine (a := .list (.tvar 2)) (sort := .list)
+             apply HasTypeVQ.V_Refine₀ (a := .list (.tvar 2)) (sort := .list)
                (by collection_carrier) rfl rfl
              all_goals first | (solve | body_simp) | skip
              apply equal_entails (StandardCollectionPrecision.length (.var 0))
@@ -435,9 +435,9 @@ local macro "higher_body" map:term:max filter:term:max table:ident arity:ident p
           | collection_var
           | (body_simp
              first
-             | apply HasTypeVQ.V_Refine (a := .set (.tvar 0)) (sort := .set) (by collection_carrier) rfl rfl
-             | apply HasTypeVQ.V_Refine (a := .set (.tvar 1)) (sort := .set) (by collection_carrier) rfl rfl
-             | apply HasTypeVQ.V_Refine (a := .map (.tvar 0) (.tvar 1)) (sort := .map) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .set (.tvar 0)) (sort := .set) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .set (.tvar 1)) (sort := .set) (by collection_carrier) rfl rfl
+             | apply HasTypeVQ.V_Refine₀ (a := .map (.tvar 0) (.tvar 1)) (sort := .map) (by collection_carrier) rfl rfl
              all_goals first | (solve | body_simp) | skip
              apply upper_entails $map $filter (.var 4) (.var 2) (.var 1) (.var 0)
              · first

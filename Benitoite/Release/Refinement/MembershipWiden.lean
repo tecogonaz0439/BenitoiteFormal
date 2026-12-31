@@ -27,18 +27,18 @@ theorem HasTypeVQ.canonical_opaque {P B Ψ Q C Φ v o ix}
   · have hix := h.held_index_wf trivial ht
     obtain ⟨o',k,r,jx,hk,hc,hm,hr,ht',hi⟩ := h.inv_checked_wf rfl
     obtain ⟨rfl,rfl⟩ := holds_indices ht ht'
-    exact Or.inr ⟨k,hk,.V_Sub (.V_Checked hk hc hm hr (h.target_wf rfl)) (.scoped hi) hix trivial trivial⟩
+    exact Or.inr ⟨k,hk,.V_Sub₀ (.V_Checked hk hc hm hr (h.target_wf rfl)) (.scoped hi) hix trivial trivial⟩
   · have hix := h.held_index_wf trivial ht
     obtain ⟨o',r,A,jx,hk,hc,hh,hg,he,hm,hr,ht',hi⟩ := h.inv_checkedRequest_wf rfl
     obtain ⟨rfl,rfl⟩ := holds_indices ht ht'
     exact Or.inr ⟨.endpoint,hk,
-      .V_Sub (.V_CheckedRequest hk hc hh hg he hm hr) (.scoped hi) hix trivial trivial⟩
+      .V_Sub₀ (.V_CheckedRequest hk hc hh hg he hm hr) (.scoped hi) hix trivial trivial⟩
   · have hix := h.held_index_wf trivial ht
     have hr := h.checkedAt_range_wf rfl
     obtain ⟨o',k,jx,hw,ht',hi⟩ := h.inv_checkedAt rfl
     obtain ⟨rfl,rfl⟩ := holds_indices ht ht'
     have hk : B.valKind o = some k := by cases hw <;> assumption
-    exact Or.inr ⟨k,hk,.V_Sub (.V_CheckedAt hw hr) (.scoped hi) hix trivial trivial⟩
+    exact Or.inr ⟨k,hk,.V_Sub₀ (.V_CheckedAt hw hr) (.scoped hi) hix trivial trivial⟩
 
 /-- 不透明型の拡大は、scoped の共変と同じ値の忘却を合成する。 -/
 theorem HasTypeVQ.widen_opaque {P B Ψ Q C Φ v o r s}
@@ -52,8 +52,8 @@ theorem HasTypeVQ.widen_opaque {P B Ψ Q C Φ v o r s}
     subst s
     exact h
   · have widened : HasTypeVQ P B Ψ Q C [] Φ v (.scoped o k (.fixed s)) :=
-      hscoped.V_Sub (.scoped hc) hs (by trivial) (by trivial)
-    exact widened.V_Sub .scoped_forget hs trivial trivial
+      hscoped.V_Sub₀ (.scoped hc) hs (by trivial) (by trivial)
+    exact widened.V_Sub₀ .scoped_forget hs trivial trivial
 
 private theorem subst_opaque (o : OpaqueName) (ix : RangeIx) (ts : List Ty) (es : List Eff) :
     (Ty.opaque o ix).subst ts es = .opaque o ix := by
@@ -89,7 +89,7 @@ theorem HasTypeVQ.widen_instTarget_covers {P B Ψ Q C Φ v ts es}
       have hir : i < rs.length := hn ▸ hi
       simp only [Ty.instTarget,RangeIx.inst,List.getElem?_eq_getElem hir,subst_scoped] at h
       simp only [Ty.instTarget,RangeIx.inst,List.getElem?_replicate,hi,ite_true,subst_scoped]
-      exact h.V_Sub (.scoped (hc _ (List.getElem_mem hir))) hS trivial trivial
+      exact h.V_Sub₀ (.scoped (hc _ (List.getElem_mem hir))) hS trivial trivial
   | _ => exact h
 
 /-- 引数列の全位置を、同じ順序・値・型と行の像のまま節へ渡す。 -/

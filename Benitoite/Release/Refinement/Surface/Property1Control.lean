@@ -50,7 +50,7 @@ theorem ite_typed {Γ Φ R L m yes no a b ε} (hm : HasTypeCQ P B StoreTy.empty 
   have hv : HasTypeVQ P B StoreTy.empty Q C (Γ.extend a) (Φ.map Pred.lift) (.var 0) (a.shiftV 1 0) :=
     .V_Var (by simp [Ctx.extend]) ((Ty.ordinary_shiftV _ _ _).mpr ho)
   have hbool : HasTypeVQ P B StoreTy.empty Q C (Γ.extend a) (Φ.map Pred.lift) (.var 0) (.base .boolean) :=
-    .V_Sub hv hle trivial trivial trivial
+    .V_Sub₀ hv hle trivial trivial trivial
   exact .C_Let hm (.C_If hbool rfl hy hn) hb
 
 /-- 篩の自己を読まない述語は、自己の位置へ何を代入しても変わらない。 -/
@@ -67,7 +67,7 @@ theorem pred_open_shiftV_zero (p : Pred) (t : Term) : (p.shiftV 1 0).open t = p 
 theorem unit_refined {Γ Φ R L q ε} (ha : Ty.Annotation P C Γ (.refined (.base .unit) (q.shiftV 1 0)))
     (hq : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) q) :
     HasTypeCQ P B StoreTy.empty Q C Γ Φ R (.ret (.const .unit)) (.refined (.base .unit) (q.shiftV 1 0)) ε L :=
-  .C_Eff (.C_Return (.V_Refine (sort := .unit) (.V_Const trivial) rfl rfl ha.sorted.2 ha.wf.2.1
+  .C_Eff (.C_Return (.V_Refine₀ (sort := .unit) (.V_Const trivial) rfl rfl ha.sorted.2 ha.wf.2.1
     (by rw [pred_open_shiftV_zero]; exact hq) ha.declared.1 ha.declared.2)) (Eff.covers_empty _ _ _)
 
 /-- `Unit{u | q}` の値を束縛した文脈では、q と外側の事実から導ける事実の列が後ろの文の事実として導ける。 -/

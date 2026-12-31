@@ -20,7 +20,7 @@ theorem sub_case {K P0 B0 B κ Ψ Q C Γ v a b}
     LegacyJudgment.Embedded K P0 B (.value κ Ψ Q C Γ v b) := by
   intro Φ
   have ha := legacy_value_annotation reg
-  exact .V_Sub (ih Φ) (embedLe sub) ha.wf ha.sorted ha.declared
+  exact .V_Sub₀ (ih Φ) (embedLe sub) ha.wf ha.sorted ha.declared
 
 end LegacyValueCases
 

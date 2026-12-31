@@ -61,7 +61,7 @@ theorem indirect_sequence_core {P B ks Q C Γ Φ Δ ms as j t ws r e b ε}
     (R := (R.map (Ty.shiftV as.length 0)).map (rangeTy σ.val))
     (Δ := localExtend as.length (rangeLocal σ.val Δ)) hvarn hargs
   have hb' := annotation (B := B) (annotation_sameTypes (annotation_under hb as) hR.types) σ
-  have hfinish := HasTypeCQ.C_Sub happ (le_core hR hle σ.val)
+  have hfinish := HasTypeCQ.C_Sub₀ happ (le_core hR hle σ.val)
     ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
   apply sequence_instR hA hms ?_ (hb.declared.sameTypes hR.types)
   rw [comp_app_instR, val_var_instR]
@@ -138,7 +138,7 @@ theorem call_core {P B ks op Q Δ C Γ Φ R p f labels positions args t as r e b
     (R := (R.map (Ty.shiftV (as.length + 1) 0)).map (rangeTy σ.val))
     (Δ := localExtend (as.length + 1) (rangeLocal σ.val Δ)) hvarn hargs
   have hb' := annotation (B := B) (annotation_sameTypes (annotation_under hb (.dependentFn t :: as)) hR.types) σ
-  have hfinish := HasTypeCQ.C_Sub happ (le_core hR hle σ.val)
+  have hfinish := HasTypeCQ.C_Sub₀ happ (le_core hR hle σ.val)
     ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
   have hsource : Surface.CompsTy P B StoreTy.empty Q C (rangeCtx σ.val Γ) Φ (R.map (rangeTy σ.val))
       (rangeLocal σ.val Δ) (((desugarExpr op .other f) :: desugarExprs op args).map (Comp.instR σ.val))

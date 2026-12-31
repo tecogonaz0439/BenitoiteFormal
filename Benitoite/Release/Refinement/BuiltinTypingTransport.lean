@@ -78,9 +78,9 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 h2 h3 (h4.of_fields fields) h5
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.of_fields fields) h1 h2 h3
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.of_fields fields) h1 h2 h3
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub (h0.of_fields fields) h1 h2 h3 h4
+    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.of_fields fields) h1 h2 h3 h4
     | .V_Normal h0 => exact .V_Normal (h0.of_fields fields)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 => exact .V_Refine (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 => exact .V_Refine₀ (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7
   theorem HasTypeVsQ.of_fields {P B B' Ψ Q C Γ Φ vs as}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ P B' Ψ Q C Γ Φ vs as := by
@@ -120,7 +120,7 @@ mutual
     | .C_External h0 h1 h2 h3 => exact .C_External h0 h1 (h2.of_fields fields) (h3.of_fields fields)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg (fields.sig ▸ h0) h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.of_fields fields)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub (h0.of_fields fields) h1 h2 h3 h4 h5
+    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.of_fields fields) h1 h2 h3 h4 h5
     | .C_Eff h0 h1 => exact .C_Eff (h0.of_fields fields) h1
   theorem HasTypeTelArgsQ.of_fields {P B B' Ψ Q C Γ Φ ws t a e}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :

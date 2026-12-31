@@ -142,10 +142,10 @@ mutual
       have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf)
       change Ty.LeQ P Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
       rw [renameTy_shiftIndex] at hl'
-      exact .V_Sub (HasTypeVQ.shift_values hv hA hstore hpres hm hf) hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
+      exact .V_Sub₀ (HasTypeVQ.shift_values hv hA hstore hpres hm hf) hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
     | .V_Refine (a := a) (t := t) (p := p) hv hi ht hs hw he hda hdp =>
       change HasTypeVQ P B store' Q C Δ Ξ _ (.refined (a.shiftV k c) (p.shiftV k (c+1)))
-      refine .V_Refine (t := termBind (fun i => some (.var (shiftIndex k c i))) t)
+      refine .V_Refine₀ (t := termBind (fun i => some (.var (shiftIndex k c i))) t)
         (HasTypeVQ.shift_values hv hA hstore hpres hm hf)
         ((Ty.hasSort_shiftV _ _ _ _).mpr hi) ?_ ?_ ?_ ?_ (hm.declared hda) (hm.predDeclared hdp)
       · simp only [Val.toTerm_rename, ht, Option.map_some]
@@ -359,7 +359,7 @@ mutual
       have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.values.transport hf)
       change Ty.LeQ P Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
       rw [renameTy_shiftIndex] at hl'
-      exact .C_Sub (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) hl' (hc.shiftV k c) (hm.values.wf hw) (hm.values.sorted hs) (hm.values.declared hd)
+      exact .C_Sub₀ (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) hl' (hc.shiftV k c) (hm.values.wf hw) (hm.values.sorted hs) (hm.values.declared hd)
     | .C_Eff ht hc => exact .C_Eff (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) (hc.shiftV k c)
     | .C_Let (a := x) ht hb hd =>
       simp only [Comp.rename, upRen_shiftIndex]

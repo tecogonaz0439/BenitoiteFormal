@@ -289,7 +289,7 @@ theorem app_head_glue_core {P B ks Q C Γ Γ0 k0 Γ' Φ' L k f t ds v dl ws r e 
   obtain ⟨hv0, hdl⟩ := hh.app_value (Φ := []) hd hR σ
   have hcall := Surface.app_glue (R := R.map (rangeTy σ.val)) (L := rangeLocal σ.val L)
     hA storeEmpty_wf hv0 (rangeCtx_shiftMap hm σ.val) hargs
-  have hres := HasTypeCQ.C_Sub hcall ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
+  have hres := HasTypeCQ.C_Sub₀ hcall ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
     ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
   simp only [CallHead.rename, CallHead.apply, comp_app_instR, ← shiftIndex_add,
     OpenRangeRename.val_instR_shift]
@@ -357,7 +357,7 @@ theorem meth_head_glue_core_ranges {P B ks Q C Γ Γ0 k0 Γ' Φ' L k d cl τ cd 
   have hcall := HasTypeCQ.meth_ranges (R := R.map (rangeTy σ.val)) (Δ := rangeLocal σ.val L)
     hdv (hR.classes ▸ hcl) hms hn hsat' hsi' hrows' harg hvs hrn hfit
   have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σ
-  have hres := HasTypeCQ.C_Sub hcall
+  have hres := HasTypeCQ.C_Sub₀ hcall
     (.trans (.convert (Ty.norm_idem _)) ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ))
     (Eff.covers_norm_right.mpr ((OpenBody.Covers.source hc).at σ)) hb'.wf hb'.sorted hb'.declared
   simp only [CallHead.rename, CallHead.apply, comp_meth_instR_ranges, Surface.renameTy_add, Surface.renameEff_add]
@@ -419,7 +419,7 @@ theorem external_head_glue_core {P B ks Q C Γ0 k0 Γ' Φ' L k f d ts ws r e b �
     hf' hwf ⟨ha.count, ha.kinds.sameTypes hR.types, ha.constraints, ha.types.sameTypes hR.types,
       ha.signatureRanges⟩ hargs
   have hb' := annotation (B := B) (annotation_sameTypes hb hR.types) σ
-  have hres := HasTypeCQ.C_Sub hcall ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
+  have hres := HasTypeCQ.C_Sub₀ hcall ((OpenBody.Le.source (hle.sameTypes hR.types)).at σ)
     ((OpenBody.Covers.source hc).at σ) hb'.wf hb'.sorted hb'.declared
   simp only [CallHead.rename, CallHead.apply, List.map_nil]
   have hec : (Comp.externalCall f [] ws).instR σ.val = .externalCall f [] (ws.map (Val.instR σ.val)) := by

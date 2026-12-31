@@ -113,7 +113,7 @@ theorem forget_refined {P B Ψ Q C Γ Φ v} {a : Ty} {p : Pred}
       intro hn; have hh := List.append_eq_nil_iff.mp hn; exact he hh.2)
     have hb := annotation_norm_subset (b := a) ha (by simp) (by
       intro q hq; simpa only [Ty.predicates_norm,Ty.refinementPredicates] using List.mem_append_left p.conjuncts hq)
-    exact .V_Sub h (Ty.LeQ.norm (.forget (a := a) (p := p))) hb.wf hb.sorted hb.declared
+    exact .V_Sub₀ h (Ty.LeQ.norm (.forget (a := a) (p := p))) hb.wf hb.sorted hb.declared
 
 theorem args_ordinary {P Γ Φ vars xs ys} (h : TypeArgsLe P Γ Φ vars xs ys)
     (ho : ∀ a ∈ xs, Ordinary a) : ∀ b ∈ ys, Ordinary b := by
@@ -210,7 +210,7 @@ theorem list_elements {P B Ψ Q C Γ Φ vs} {a : Ty}
   obtain ⟨b,hb,c,hc,hl⟩ := h.inv_list rfl
   have he : c = a.norm := (Option.some.inj hc).symm
   subst c
-  exact ⟨each_of_mem (fun v hv => .V_Sub (hb.member hv) hl han.wf han.sorted han.declared),han⟩
+  exact ⟨each_of_mem (fun v hv => .V_Sub₀ (hb.member hv) hl han.wf han.sorted han.declared),han⟩
 
 theorem values_append {P B Ψ Q C Γ Φ vs ws as bs}
     (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) (k : HasTypeVsQ P B Ψ Q C Γ Φ ws bs) :

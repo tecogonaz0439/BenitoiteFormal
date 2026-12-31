@@ -32,7 +32,7 @@ private theorem typed {P B Ψ} (hP : ScopeDeclarations.HasHttp P) :
   have hd : Ty.Declared P [] [] (.data "Pair" [stringTrue,.base .string]) :=
     ⟨⟨2,hp.1,rfl⟩,⟨⟨trivial,trivial⟩,trivial,trivial⟩⟩
   have ht : HasTypeV P B Ψ [] [] [] (.const (.string "Accept")) stringTrue :=
-    .V_Sub (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
       ⟨trivial,trivial,by intro b t e h; cases h⟩ ⟨trivial,trivial⟩ ⟨trivial,trivial⟩
   have hh : HasTypeV P B Ψ [] [] [] header (.data "Pair" [stringTrue,.base .string]) := by
     refine .V_Con pairLookup rfl ?_ ?_ ?_ ⟨?_,?_,hd⟩
@@ -171,10 +171,10 @@ example (wide : Bool) (Ψ : StoreTy) (σ : PathEnv) :
     cases wide <;> exact ⟨by decide,by decide⟩
   have plain : HasTypeV program B Ψ [] [] [] (.checkedRequest endpoint request)
       (.opaque "Http.RequestIn" (.fixed (range wide))) :=
-    .V_Sub (.V_CheckedRequest (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm hrw) (.scoped_forget) hrw trivial trivial
+    .V_Sub₀ (.V_CheckedRequest (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm hrw) (.scoped_forget) hrw trivial trivial
   have atTyped : HasTypeV program B Ψ [] [] [] (.checkedAt (range wide) none endpoint (some request))
       (.opaque "Http.RequestIn" (.fixed (range wide))) :=
-    .V_Sub (.V_CheckedAt (.request (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm) hrw) (.scoped_forget)
+    .V_Sub₀ (.V_CheckedAt (.request (show B.valKind "Http.RequestIn" = some .endpoint from rfl) (show B.valContent "Http.RequestIn" = some TargetTable.clientRequestTy from rfl) hh hg ht hm) hrw) (.scoped_forget)
       hrw trivial trivial
   intro v member
   simp only [List.mem_cons,List.not_mem_nil,or_false] at member

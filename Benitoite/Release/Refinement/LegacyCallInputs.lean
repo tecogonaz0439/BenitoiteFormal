@@ -168,7 +168,7 @@ theorem fun_case {K P0 B0 B κ Ψ Q C Γ f d ts es}
     hn (by rfl) (by simpa only [embedDefWithKinds,embedDef,TypeCtx.constraints,
       embedTParamsWithKinds_constraints _ _ (kinds.1 f d lookup),List.length_map,legacy_embedParameters,
       legacy_shiftV,legacy_shiftVEff] using ha') si
-  exact .V_Sub hv (.convert (by
+  exact .V_Sub₀ hv (.convert (by
     simpa only [embedDefWithKinds,embedDef,Def.tel,legacy_embedParameters,
       legacy_shiftV,legacy_shiftVEff] using legacy_instantiated_norm d.names d.params d.ret d.eff ts es names))
     ha.wf ha.sorted ha.declared

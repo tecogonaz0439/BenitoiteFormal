@@ -179,7 +179,7 @@ mutual
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-      exact .V_Sub (ih0)
+      exact .V_Sub₀ (ih0)
         (hl.bind (valEnv cap.env) hc.transport) ht.wf ht.sorted ht.declared
     | .V_Normal hv =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
@@ -197,7 +197,7 @@ mutual
         (Ty.refined (cap.closeTy a) (predBind (upValues (valEnv cap.env).values) p)).norm from by
           simp only [Capture.closeTy, substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem]]
       apply HasTypeVQ.V_Normal
-      refine .V_Refine (t := termBind (valEnv cap.env).values t) (ih0)
+      refine .V_Refine₀ (t := termBind (valEnv cap.env).values t) (ih0)
         (Ty.hasSort_bind hi (valEnv cap.env)) ?_ hsort' (Pred.wf_of_sorted hsort') ?_
         (hda.bind_values hc.substOk.declaration) (hdp.bind_values hc.substOk.declaration)
       · rw [closeVal_observation]

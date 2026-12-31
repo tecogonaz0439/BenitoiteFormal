@@ -138,7 +138,7 @@ theorem block_sub_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p body a b �
     cases σ.val with
     | nil => exact hc
     | cons r rs => exact hc.instR (r :: rs)
-  exact .C_Sub h (le_core hR hle σ.val) hc' ha'.wf ha'.sorted ha'.declared
+  exact .C_Sub₀ h (le_core hR hle σ.val) hc' ha'.wf ha'.sorted ha'.declared
 
 /-- 末尾のreturnは、同じ結果型の式の帰納仮定を使う。 -/
 theorem returnTail_core {P B op Q Δ C Γ Φ r a e ε rs}

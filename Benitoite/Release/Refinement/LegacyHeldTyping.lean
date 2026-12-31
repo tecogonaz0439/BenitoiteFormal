@@ -116,7 +116,7 @@ private theorem held_induct {K P0 B0 B j} (wf : K.WF P0) (tables : LegacyTables 
     simpa [Benitoite.Release.hideConts] using hk)
   case V_Sub sub hw =>
     have ha := legacy_value_annotation reg
-    exact .V_Sub (ih _ (List.mem_cons_self) rfl rfl rfl rfl) (embedLe sub) ha.wf ha.sorted ha.declared
+    exact .V_Sub₀ (ih _ (List.mem_cons_self) rfl rfl rfl rfl) (embedLe sub) ha.wf ha.sorted ha.declared
   case V_List =>
     have ha := legacy_value_annotation reg
     exact .V_List (ih _ (List.mem_cons_self) rfl rfl rfl rfl) ha.wf ha.sorted ha.declared

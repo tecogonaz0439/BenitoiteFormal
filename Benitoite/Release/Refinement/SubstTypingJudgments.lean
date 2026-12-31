@@ -129,7 +129,7 @@ mutual
       simpa only [substTyValues_norm_source, substTyValues_normal] using
         (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf).V_Normal
     | .V_Sub hv hl hw hs hd =>
-      exact .V_Sub (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (hl.bind (valEnv σ) (ht.transport hf))
+      exact .V_Sub₀ (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (hl.bind (valEnv σ) (ht.transport hf))
         (ht.wf hw hs) (ht.sorted hs) (hd.bind_values ht.declaration)
     | .V_Refine (a := a) (t := t) (p := p) hv hi hterm hs hw he hda hdp =>
       obtain ⟨u, hu, hus⟩ := hv.observation hi
@@ -142,7 +142,7 @@ mutual
         (Ty.refined (substTyValues σ a) (predBind (upValues (valEnv σ).values) p)).norm from by
           simp only [substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem]]
       apply HasTypeVQ.V_Normal
-      refine .V_Refine (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (Ty.hasSort_bind hi (valEnv σ))
+      refine .V_Refine₀ (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (Ty.hasSort_bind hi (valEnv σ))
         (ht.observation hterm hus ρ) hs' (Pred.wf_of_sorted hs') ?_
         (hda.bind_values ht.declaration) (hdp.bind_values ht.declaration)
       obtain ⟨u, hu, _⟩ := Term.hasSort_bind hus _ ht.values ht.references
@@ -376,7 +376,7 @@ mutual
         Ty.norm, Ty.normTys, valEnv, RangeIx.inst_nil] using
         (HasTypeCQ.C_CheckAt (R := R.map (substTyValues σ)) (Δ := L') hh)
     | .C_Sub hm hl hc hw hs hd =>
-      exact .C_Sub (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hl.bind (valEnv σ) (ht.transport hf))
+      exact .C_Sub₀ (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hl.bind (valEnv σ) (ht.transport hf))
         (hc.bind (valEnv σ)) (ht.wf hw hs) (ht.images.sorted hs) (hd.bind_values ht.declaration)
     | .C_Eff hm hc => exact .C_Eff (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hc.bind (valEnv σ))
     | .C_Let (a := x) hm hb hd =>
@@ -458,7 +458,7 @@ mutual
             (Ty.refined (.base .boolean) (predBind (upValues (valEnv (upSubst δ.length σ)).values) p)).norm := by
           simp only [substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.norm_idem]
         rw [he,substEffValues_empty] at hh
-        have hh' := HasTypeCQ.C_Sub hh (.convert (Ty.norm_idem _)) (Eff.Covers.refl _ _ _)
+        have hh' := HasTypeCQ.C_Sub₀ hh (.convert (Ty.norm_idem _)) (Eff.Covers.refl _ _ _)
           hgAnn.wf hgAnn.sorted hgAnn.declared
         simpa only [List.length_map,Option.map_none,substEffValues_empty,hp.2.1] using hh'
       · have hconds' := Entails.extend_conditions hconds

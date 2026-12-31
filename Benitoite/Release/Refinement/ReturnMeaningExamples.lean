@@ -37,7 +37,7 @@ theorem upper_annotation0 (P : Program) : Ty.Annotation P [] [] upperType := by
 
 theorem body_typed : HasTypeC P0 B0 StoreTy.empty [] [] [] none body upperType Eff.empty := by
   have ha := upper_annotation0 P0
-  exact .C_Return (.V_Sub (.V_Const (by constructor <;> decide)) (integer8_upper_sub P0 [] [])
+  exact .C_Return (.V_Sub₀ (.V_Const (by constructor <;> decide)) (integer8_upper_sub P0 [] [])
     ha.wf ha.sorted ha.declared)
 
 /-- 篩が一つの原子の述語なので、`upperType` は正規形である。 -/

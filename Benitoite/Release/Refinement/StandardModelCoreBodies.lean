@@ -178,7 +178,7 @@ private theorem toList_typed [env : BodyEnv externals P B] {Q Γ Φ} (p : Prim)
     all_goals constructor <;> simp only [ordinary] <;> model_simp
   have forget : HasTypeVQ P B StoreTy.empty Q p.context Γ Φ
       (.prim p.name p.args [] []) (.dependentFn ordinary) := by
-    refine .V_Sub typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
+    refine .V_Sub₀ typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
     cases p <;> first | (cases hp; done) | skip
     all_goals
       simp only [ordinary, Prim.names, Prim.inputs, Prim.result, List.headD]
@@ -224,7 +224,7 @@ private theorem length_typed [env : BodyEnv externals P B] {Q Γ Φ} :
     constructor <;> simp only [ordinary] <;> model_simp
   have forget : HasTypeVQ P B StoreTy.empty Q Prim.length.context Γ Φ
       (.prim "List.length" [.tvar 0] [] []) (.dependentFn ordinary) := by
-    refine .V_Sub typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
+    refine .V_Sub₀ typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
     simp only [ordinary]
     model_simp
     exact .param .refl (.done .forget (Eff.Covers.refl _ _ _))
@@ -263,7 +263,7 @@ private theorem prepend_typed [env : BodyEnv externals P B] {Q Γ Φ} :
     constructor <;> simp only [ordinary] <;> model_simp
   have forget : HasTypeVQ P B StoreTy.empty Q Prim.prepend.context Γ Φ
       (.prim "List.prepend" [.tvar 0] [] []) (.dependentFn ordinary) := by
-    refine .V_Sub typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
+    refine .V_Sub₀ typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
     simp only [ordinary]
     model_simp
     exact .param .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _)))

@@ -74,7 +74,7 @@ theorem op_case {K P0 B0 B κ Ψ Q C Γ o od ts}
   have hv := HasTypeVQ.V_Op (Ψ := embedStoreTy Ψ) (Q := Q) (Φ := Φ)
     (show (embedProgramWithKinds K P0).ops o = some (embedOpDecl od) from by simp only [embedProgramWithKinds_ops,lookup,Option.map_some])
     hn (legacy_SatAll tables count sat) si rfl
-  exact .V_Sub hv (.convert (by
+  exact .V_Sub₀ hv (.convert (by
     simpa only [legacy_opTel,List.map_nil] using
       legacy_instantiated_norm od.names od.params od.ret (Benitoite.Release.Eff.single od.eff) ts [] names))
     ha.wf ha.sorted ha.declared

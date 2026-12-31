@@ -322,7 +322,7 @@ theorem argVal_bind_core {D B C Γ Φ as vs} {σ : Nat → Val} {W av}
       (Ty.refined (substTyValues σ a) (predBind (upValues (valEnv σ).values) q)).norm from by
         simp only [substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem]]
     apply HasTypeVQ.V_Normal
-    refine .V_Refine ih (Ty.hasSort_bind hs (valEnv σ))
+    refine .V_Refine₀ ih (Ty.hasSort_bind hs (valEnv σ))
       (typedImages_observation hti htterm hus LocalRef.bound) hs' (Pred.wf_of_sorted hs') ?_
       ((Ty.Declared.sameTypes hd hR.types).bind_values hdecl) ((Pred.Declared.sameTypes hpd hR.types).bind_values hdecl)
     have hsuccess : termBind? (valEnv σ).values t = some (termBind (valEnv σ).values t) := by
@@ -358,7 +358,7 @@ theorem valsTys_core_of_bind {D B C Γ Φ as vs} {σ : Nat → Val} {W fields vs
     have hdecl := declarationImages_of_typedImages hti
     have htail' := valsTys_core_of_bind hR hA ht hti hσbound hσge hk hvs htail
       (fun w hw => hW w (List.mem_cons_of_mem _ hw)) rfl
-    refine .cons (.V_Sub hhead ((hle.sameTypes hR.types).bind (valEnv σ) ht)
+    refine .cons (.V_Sub₀ hhead ((hle.sameTypes hR.types).bind (valEnv σ) ht)
       (by simpa only [substTyValues, valEnv_valuesOnly] using
         Ty.wf_bind_values hann.wf hann.sorted.references (valEnv σ).values ht.imageWF)
       (by simpa only [substTyValues, valEnv_valuesOnly] using
@@ -466,7 +466,7 @@ theorem HasTypeVsQ.each_of_replicate_norm {P B Ψ Q C Γ Φ vs a n}
     | succ n =>
       cases h with
       | cons hv htail =>
-        exact .cons (.V_Sub hv (.convert (Ty.norm_idem a)) hw hs hd) (ih htail)
+        exact .cons (.V_Sub₀ hv (.convert (Ty.norm_idem a)) hw hs hd) (ih htail)
 
 theorem substList_eq_map {σ : Nat → Val} (W : List Val) :
     Val.substList σ W LocalRef.bound = W.map (fun w => w.subst σ LocalRef.bound) := by

@@ -69,7 +69,7 @@ private theorem upper_annotation (P : Program) (Γ : Ctx) : Ty.Annotation P [] �
 theorem typed_integer8_upper (P : Program) (B : Builtins) :
     HasTypeVQ P B StoreTy.empty Qempty [] widthCtx [] (.var 0) upperType := by
   have annotation := upper_annotation P widthCtx
-  exact .V_Sub (.V_Var rfl (by intro b t e h; cases h))
+  exact .V_Sub₀ (.V_Var rfl (by intro b t e h; cases h))
     (integer8_upper_sub P widthCtx []) annotation.wf annotation.sorted annotation.declared
 
 -- 同じ具体のプログラムと組込み表で、127の値に篩を付けて意味を読む。
@@ -87,7 +87,7 @@ private def B : Builtins := LegacyPatternExamples.builtins
 theorem closed_integer8_upper :
     HasTypeVQ P B StoreTy.empty Qempty [] [] [] (.const (.integer8 127)) upperType := by
   have annotation := upper_annotation P []
-  exact .V_Sub (.V_Const (by constructor <;> decide))
+  exact .V_Sub₀ (.V_Const (by constructor <;> decide))
     (integer8_upper_sub P [] []) annotation.wf annotation.sorted annotation.declared
 
 theorem closed_integer8_meaning :

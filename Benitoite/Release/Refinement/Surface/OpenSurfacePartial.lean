@@ -293,7 +293,7 @@ theorem partial_indirect_body_core {D : Declarations} {P B ks op Q C Γ Φ f arg
   have hvn := hvar.V_Normal
   rw [dependentFn_range_norm] at hvn
   have hargs := hv.core (Q := Q) hR hA hm σ
-  have hrapp := HasTypeCQ.C_Sub
+  have hrapp := HasTypeCQ.C_Sub₀
     (HasTypeCQ.dependentApp_normalized (R := some (rangeTy σ.val (b.shiftV (as.length + 1) 0)))
       (Δ := localExtend (as.length + 1) []) hvn hargs)
     (le_core hR hle σ.val) ((OpenBody.Covers.source hc).at σ) hr.wf hr.sorted hr.declared

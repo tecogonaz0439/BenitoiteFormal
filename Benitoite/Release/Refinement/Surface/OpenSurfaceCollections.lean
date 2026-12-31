@@ -89,14 +89,14 @@ theorem listRefined_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p a es as 
     simp only [rangeTy_shiftV]
     simp only [collection_boundVars_instR, rangeTy_shiftV] at hvs
     have hv := HasTypeVQ.V_List hvs hraw'.wf.1 hraw'.sorted.1 hraw'.declared.1
-    have href := HasTypeVQ.V_Refine (sort := .list) hv rfl rfl
+    have href := HasTypeVQ.V_Refine₀ (sort := .list) hv rfl rfl
       hraw'.sorted.2 hraw'.wf.2.1 he hraw'.declared.1 hraw'.declared.2
     have hnorm : (Ty.refined (.list (rangeTy σ.val a)) q).norm =
         (rangeTy σ.val (.refined (.list a) q)).norm := by
       simpa only [rangeTy_list] using rangeTy_refined σ.val (.list a) q
     apply HasTypeCQ.C_Eff (ε := Eff.empty)
     · apply HasTypeCQ.C_Return
-      apply HasTypeVQ.V_Sub href (.convert ?_) hout.wf hout.sorted hout.declared
+      apply HasTypeVQ.V_Sub₀ href (.convert ?_) hout.wf hout.sorted hout.declared
       have hs : (Ty.list (rangeTy σ.val a)).shiftV as.length 0 =
           .list ((rangeTy σ.val a).shiftV as.length 0) := rfl
       simpa only [← Ty.norm_shiftV, shiftV_refined, hs] using
