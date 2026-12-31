@@ -54,7 +54,7 @@ example : (Term.measure .setSize (.setValue [some (.integer 0)])).observe (fun _
 
 private def P : Program :=
   ⟨fun _ => none, fun c => if c = "Box.Make" then some ⟨"Box",0,[.base .integer8]⟩ else none,
-   fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none⟩
+   fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none, []⟩
 
 private theorem valid : P.VarianceValid := by
   constructor

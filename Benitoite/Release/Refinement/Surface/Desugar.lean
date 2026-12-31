@@ -781,7 +781,7 @@ def desugarProgram (opPrim : OpPrim) (p : Program) : Refinement.Program :=
   { defs := p.lookupFun (desugarDef opPrim) (@accessorDef) testerDef, cons := p.cons,
     ops := p.ops, effects := p.effects, classes := p.classes,
     impls := fun i => (p.impls i).map (desugarImpl opPrim),
-    externals := p.externals, dataInfo := p.dataInfo }
+    externals := p.externals, dataInfo := p.dataInfo, logic := p.logic }
 
 /-- 観測できる値は、新しい束縛を挿入せず同じ文脈の内部の判定へ渡す。 -/
 theorem desugar_predicateCall {op : OpPrim} {p : Position} {name ts es xs target v b ε}

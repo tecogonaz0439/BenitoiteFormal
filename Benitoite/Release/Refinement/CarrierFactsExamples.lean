@@ -75,7 +75,7 @@ theorem typed_integer8_upper (P : Program) (B : Builtins) :
 -- 同じ具体のプログラムと組込み表で、127の値に篩を付けて意味を読む。
 private def P : Program :=
   ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,
-    fun _ => none,fun _ => none,[],fun _ => none⟩
+    fun _ => none,fun _ => none,[],fun _ => none,[]⟩
 private theorem valid : P.VarianceValid := by
   constructor
   · simp [P]

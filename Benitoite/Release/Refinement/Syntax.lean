@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.Context
 import Benitoite.Release.Refinement.PathResolution
 import Benitoite.Release.Refinement.VarianceSyntax
 import Benitoite.Release.Refinement.ScopePublic
+import Benitoite.Release.Refinement.LogicDefs
 
 namespace Benitoite.Release.Refinement
 
@@ -365,6 +366,8 @@ structure Program where
   impls : ImplName → Option ImplDecl
   externals : List (ExternalKey × ExternalDecl) := []
   dataInfo : DataName → Option DataVarianceDecl := fun _ => none
+  /-- 篩の論理の定義の表（`@reflect` の関数の節）。 -/
+  logic : LogicDefs := []
 
 /-- arity の不一致や metadata のない旧宣言には不変の列を使う。 -/
 def Program.varianceFor (P : Program) (d : DataName) (n : Nat) : List Variance :=

@@ -9,7 +9,7 @@ private def P : Program :=
   ⟨fun _ => none,
    fun c => if c = "Inner.Make" then some ⟨"Inner",0,[.base .unit,.base .string]⟩
      else if c = "Outer.Make" then some ⟨"Outer",0,[.data "Inner" []]⟩ else none,
-   fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none⟩
+   fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none,[]⟩
 private def inner : FieldRef := ⟨"Outer","Outer.Make",0,.data⟩
 private def text : FieldRef := ⟨"Inner","Inner.Make",1,.string⟩
 private def snapshot : Term :=

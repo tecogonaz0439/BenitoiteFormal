@@ -141,7 +141,7 @@ private def B : Builtins where
   sat := fun _ _ _ => True
   refGet := "Reference.get"
   refSet := "Reference.set"
-private def P : Program := ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none⟩
+private def P : Program := ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none,[]⟩
 private def leftEvent : Benitoite.Interval.EvalEvent := ⟨Benitoite.Interval.childKey key [],.neg (.base .integer),[.integer one],.normal (.integer minusOne)⟩
 private def rightEvent : Benitoite.Interval.EvalEvent := ⟨Benitoite.Interval.childKey key [left],.neg (.base .integer),[.integer minimum],.rejected .overflow⟩
 private def trace : Benitoite.Interval.EvalTrace := [leftEvent,rightEvent]

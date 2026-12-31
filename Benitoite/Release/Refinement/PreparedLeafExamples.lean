@@ -63,7 +63,7 @@ theorem unrelated_length_rejected : ¬ Entails [] .empty []
 
 private def P : Program :=
   ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,
-    fun _ => none,fun _ => none,[],fun _ => none⟩
+    fun _ => none,fun _ => none,[],fun _ => none,[]⟩
 private theorem valid : P.VarianceValid := by
   constructor
   · simp [P]

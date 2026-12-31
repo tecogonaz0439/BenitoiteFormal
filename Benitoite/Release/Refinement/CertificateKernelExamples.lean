@@ -98,7 +98,7 @@ example : legacySix.embed.check [] .empty [] [.and .truth (.or .truth .truth)] .
     EqProof.check, EqProof.checkRaw, termEq_spec, Pred.open, predBind, ht]
 
 private def P : Program :=
-  ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none⟩
+  ⟨fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,fun _ => none,[],fun _ => none,[]⟩
 private theorem valid : P.VarianceValid := by
   constructor
   · simp [P]

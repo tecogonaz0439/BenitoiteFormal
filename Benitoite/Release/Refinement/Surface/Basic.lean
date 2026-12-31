@@ -603,6 +603,7 @@ def Declarations.core (D : Declarations) : Refinement.Program where
   impls := fun _ => none
   externals := D.externals
   dataInfo := D.dataInfo
+  logic := D.logic
 
 /-- フィールドを取り出す関数の基の結果型。引数 `value` の下へ移した欄の型である。 -/
 def accessorBase (cd : ConDecl) (k : Nat) : Ty := ((cd.args[k]?).getD (.base .unit)).shiftV 1 0
@@ -714,7 +715,7 @@ def Program.declarationsFor (p : Program) (view : CoverageView) : Declarations :
     cons := p.cons, conFields := p.conFields, dataConstructors := p.dataConstructors, ops := p.ops, effects := p.effects,
     classes := p.classes, impls := fun i => (p.impls i).map ImplDecl.toImplSig,
     aliases := p.aliases, records := p.records, testers := p.testers,
-    externals := p.externals, dataInfo := p.dataInfo }
+    externals := p.externals, dataInfo := p.dataInfo, logic := p.logic }
 
 def Program.declarations (p : Program) : Declarations := p.declarationsFor closedView
 

@@ -460,7 +460,7 @@ theorem sizedPathAlias_expand_annotation {P : Refinement.Program} (valid : P.Var
 
 /-- 宣言を持たない具体のプログラムでも、三種類の引数を持つ別名の形成の前提は満たせる。 -/
 example : Ty.Annotation
-    (⟨fun _ => none, fun _ => none, fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none⟩ : Refinement.Program)
+    (⟨fun _ => none, fun _ => none, fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none, []⟩ : Refinement.Program)
     [] [] (sizedPathAlias.expand [.base .integer] [.integer 10] [RangeExpr.top]) :=
   sizedPathAlias_expand_annotation ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h)⟩
 

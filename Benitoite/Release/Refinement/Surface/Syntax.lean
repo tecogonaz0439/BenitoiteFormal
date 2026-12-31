@@ -345,6 +345,8 @@ structure Declarations where
   externals : List (ExternalKey × ExternalDecl) := []
   /-- data 型の変性の宣言。 -/
   dataInfo : DataName → Option DataVarianceDecl := fun _ => none
+  /-- 篩の論理の定義の表。 -/
+  logic : LogicDefs := []
 
 structure Def extends FunDecl where
   body : Block
@@ -377,6 +379,8 @@ structure Program where
   dataInfo : DataName → Option DataVarianceDecl := fun _ => none
   /-- `@reflect` の関数の名前の有限の列（宣言の順）。`defs` の `reflect` が `some` の関数を並べる。 -/
   reflectNames : List FunName := []
+  /-- 篩の論理の定義の表（`@reflect` の関数の節）。 -/
+  logic : LogicDefs := []
 
 /-- 構築器の局所の文脈。専用位置の種類を値の環境と同じ番号で持つ。 -/
 abbrev BuilderCtx := List (Option BuilderKind)

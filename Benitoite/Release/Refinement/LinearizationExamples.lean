@@ -94,7 +94,7 @@ example {Γ : Ctx} {receiver : Term} {ref : FieldRef}
 -- 欄のsortと宣言を同じ具体の表で満たす。範囲外の欄番号だけを変えた対照も置く。
 private def fieldProgram : Program :=
   ⟨fun _ => none, fun c => if c = "Box.Make" then some ⟨"Box",0,[.base .integer8]⟩ else none,
-   fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none⟩
+   fun _ => none, fun _ => none, fun _ => none, fun _ => none, [], fun _ => none, []⟩
 private def integerField : FieldRef := ⟨"Box","Box.Make",0,.integer⟩
 private def box : Term := .dataValue "Box.Make" [some (.integer 5)]
 example : FieldRef.Declared fieldProgram [] [] box integerField ∧
