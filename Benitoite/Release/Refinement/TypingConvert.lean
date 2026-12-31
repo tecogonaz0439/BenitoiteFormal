@@ -111,4 +111,50 @@ theorem HasTypeVQ.fun_empty {P B Ψ Q C Γ Φ f d ts es}
   simpa only [List.map_nil, Def.instTel_nil] using
     HasTypeVQ.V_Fun hd hn had ha (by simpa only [Def.instTel_nil] using hi)
 
+/-! ## 構成子の別名
+
+`V_Sub`・`V_Refine`・`C_Sub`・`CaptureOk.mk` の別名と、条件を移す補題の前提 `Ctx.Derives`。今の別名は構成子
+そのもので、`Ctx.Derives` は空の表と空の範囲の導出そのものである。暗黙の引数は構成子の定義（`TypingJudgments.lean`）の
+順に写す（`@` つきの適用も構成子と同じ形で書ける）。 -/
+
+theorem HasTypeVQ.V_Sub₀ {P B Ψ Q C Γ Φ v a b}
+    (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hle : Ty.LeQ P Γ Φ a b)
+    (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
+    HasTypeVQ P B Ψ Q C Γ Φ v b :=
+  .V_Sub hv hle hw hs hd
+
+theorem HasTypeVQ.V_Refine₀ {P B Ψ Q C Γ Φ v a t p sort}
+    (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hsort : Ty.HasSort a sort) (ht : v.toTerm? = some t)
+    (hp : Pred.Sorted Γ (some a) p) (hw : Pred.WF (Γ.length+1) p)
+    (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t))
+    (hda : Ty.Declared P C Γ a) (hdp : Pred.Declared P C Γ (some a) p) :
+    HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p) :=
+  .V_Refine hv hsort ht hp hw he hda hdp
+
+theorem HasTypeCQ.C_Sub₀ {P B Ψ Q C Γ Φ Δ R m a b ε ε'}
+    (hm : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ) (hle : Ty.LeQ P Γ Φ a b) (heff : Eff.Covers Γ Φ ε' ε)
+    (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
+    HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ :=
+  .C_Sub hm hle heff hw hs hd
+
+theorem CaptureOk.mk₀ {P B Ψ R Γ Φ cap}
+    (hwf : Ctx.CaptureWF 0 0 Γ) (hlen : cap.values.length = Γ.length)
+    (hvals : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → ∃ v, cap.values[i]? = some (some v))
+    (hsort : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → a.CaptureSorted Γ ∧ a.CaptureDeclared P [] Γ)
+    (hphi : ∀ p ∈ Φ, p.WF Γ.length ∧ Pred.Sorted Γ none p ∧ Pred.Declared P [] Γ none p)
+    (hground : ∀ ov ∈ cap.values, ∀ v, ov = some v → v.Ground)
+    (himg : ∀ i a, Γ[i]? = some (some a) → ImageOk P B Ψ Qempty [] [] [] R cap.env i a)
+    (hcond : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) :
+    CaptureOk P B Ψ R Γ Φ cap :=
+  .mk hwf hlen hvals hsort hphi hground himg hcond
+
+/-- 文脈 `Δ`・条件 `Ξ` で `p` を導ける（代入の補題の条件の前提）。今は空の表と空の範囲の導出そのものである。 -/
+abbrev Ctx.Derives (_P : Program) (_B : Builtins) (_store : StoreTy) (_Q : NoFailCtx) (_C : TypeCtx)
+    (Δ : Ctx) (Ξ : List Pred) (p : Pred) : Prop :=
+  Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p
+
+theorem Ctx.Derives.of_entails {P B store Q C Δ Ξ p}
+    (h : Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) : Ctx.Derives P B store Q C Δ Ξ p :=
+  h
+
 end Benitoite.Release.Refinement

@@ -551,6 +551,12 @@ theorem resume_raw_return {P B σ Ψ μ l b t e r R k}
       rw [h1, h2] at h3
       rw [h3]
 
+/-- `ContTy.K_Sub` の別名。今は構成子そのものである。暗黙の引数は構成子の定義の順に写す。 -/
+theorem ContTy.K_Sub₀ {P B σ Ψ R ε k a a' b Eb Re}
+    (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.LeQ P [] [] a a') :
+    ContTy P B σ Ψ R ε k a b Eb Re :=
+  .K_Sub hk hle
+
 
 end
 end Benitoite.Release.Refinement
