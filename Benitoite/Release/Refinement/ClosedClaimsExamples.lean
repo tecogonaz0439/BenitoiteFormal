@@ -61,6 +61,9 @@ example : mixedScope.closedPart.closedPart = mixedScope.closedPart := rfl
 -- 自己の主張は、自己の変数（番号 0）に、一つずらした型で積む。
 example : (ResultScope.empty.withSelf [natTy]).typed = [(.var 0, natTy.shiftV 1 0)] := rfl
 example : (ResultScope.empty.withSelf [natTy, Ty.tvar 0]).closedPart.typed = [(.var 0, natTy.shiftV 1 0)] := rfl
+-- ずらすのは篩の外の変数（篩の中では番号 1 以上）だけで、篩の自己の変数（番号 0）は変えない。
+example : (ResultScope.empty.withSelf [.refined (.base .integer) (.le (.var 1) (.var 0))]).typed =
+    [(.var 0, .refined (.base .integer) (.le (.var 2) (.var 0)))] := rfl
 
 end ClosedClaimsExample
 
