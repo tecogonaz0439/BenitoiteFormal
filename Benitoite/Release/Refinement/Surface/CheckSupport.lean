@@ -100,7 +100,7 @@ def subtype (q : Input) (Γ : Ctx) (Φ : List Pred) (h : Hints) (i : Nat) (a b :
 
 theorem subtype_sound {q Γ Φ h i a b} (ha : a.Support (· ∈ q.formation.atoms))
     (hb : b.Support (· ∈ q.formation.atoms)) (hh : h.Support q.formation.atoms)
-    (hc : subtype q Γ Φ h i a b = true) : Ty.LeQ q.D.core Γ Φ a b :=
+    (hc : subtype q Γ Φ h i a b = true) : Ty.LeQ q.D.core [] .empty Γ Φ a b :=
   LeCertificate.checkAs_sound ha hb (hh.le i) hc
 
 def annotation (q : Input) (C : TypeCtx) (Γ : Ctx) (path : List Nat) (a : Ty) : Bool :=

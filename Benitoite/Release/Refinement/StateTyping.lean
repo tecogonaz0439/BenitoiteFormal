@@ -114,7 +114,7 @@ inductive ContTy (P : Program) (B : Builtins) (σ : PathEnv) (Ψ : StoreTy) :
       GuardBodyTy P B Ψ R body input a e1 → Eff.Sub e1 ε → MatchPrefix v arms next →
       ContTy P B σ Ψ R ε k a b Eb Re → Frame.Adequate σ (.guardF v cap arms next body) →
       ContTy P B σ Ψ none Eff.empty (.guardF v cap arms next body :: k) input b Eb Re
-  | K_Sub {R ε k a a' b Eb Re} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P [] [] a a' →
+  | K_Sub {R ε k a a' b Eb Re} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P [] .empty [] [] a a' →
       ContTy P B σ Ψ R ε k a b Eb Re
 
 theorem ContTy.adequate {P B σ Ψ R ε k a b Eb Re}
@@ -553,7 +553,7 @@ theorem resume_raw_return {P B σ Ψ μ l b t e r R k}
 
 /-- `ContTy.K_Sub` の別名。今は構成子そのものである。暗黙の引数は構成子の定義の順に写す。 -/
 theorem ContTy.K_Sub₀ {P B σ Ψ R ε k a a' b Eb Re}
-    (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.LeQ P [] [] a a') :
+    (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.LeQ P [] .empty [] [] a a') :
     ContTy P B σ Ψ R ε k a b Eb Re :=
   .K_Sub hk hle
 

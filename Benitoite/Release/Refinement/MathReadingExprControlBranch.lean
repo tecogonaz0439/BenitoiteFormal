@@ -271,7 +271,7 @@ private theorem Ty.sort?_norm_ctl (a : Ty) : a.norm.sort? = a.sort? := by
 
 /-- 部分型の下の型が、範囲の型の sort でない sort を持てば、上の型も同じ sort を持つ。範囲の型の sort では、範囲を忘れる
 部分型（`scoped_forget`）が観測を持たない不透明の型へ移すので成り立たない。 -/
-theorem Ty.LeQ.sort_target {P Γ Φ a b s} (h : Ty.LeQ P Γ Φ a b) (hs : a.sort? = some s)
+theorem Ty.LeQ.sort_target {P Γ Φ a b s} (h : Ty.LeQ P L A Γ Φ a b) (hs : a.sort? = some s)
     (hk : ∀ k, s ≠ .target k) : b.sort? = some s := by
   match h with
   | .refl => exact hs
@@ -347,7 +347,7 @@ theorem Check.checkExprAt_boolLit_sort {b : Bool} {q : Check.Input}
         simp only [Bool.and_eq_true, Check.allChecks] at hc
         have hs := hc.2.2.1
         simp only [Check.subtype] at hs
-        have hle := CheckSubtyping.LeCertificate.checkAs_sound (hh.ty 0) ha (hh.le 0) hs
+        have hle := CheckSubtyping.LeCertificate.checkAs_sound (L := []) (A := .empty) (hh.ty 0) ha (hh.le 0) hs
         exact hle.sort_target (Check.checkExprAt_boolLit_sort g' (h.ty 0) (h.eff 0) (hh.ty 0) hg' hc.2.1)
           (fun k => by simp)
       · rw [Check.checkExprAt.eq_def] at hc

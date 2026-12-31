@@ -64,7 +64,7 @@ private theorem basic_constant_block {P B op Q Δ C Γ Φ R p ε} (rs : List Ran
 theorem not_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a ε}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (he : ExprCore P B op Q Δ C Γ Φ R .other e a ε σ.val) (ho : Ordinary a)
-    (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean)) :
+    (hle : Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean)) :
     ExprCore P B op Q Δ C Γ Φ R p (.not e) (.base .boolean) ε σ.val := by
   have hh := if_core (p := p) (yes := .last (.literal (.boolean false))) (no := .last (.literal (.boolean true)))
     (Φy := []) (Φn := []) hR hA σ he ho hle (by intro q h; cases h) (by intro q h; cases h)
@@ -75,7 +75,7 @@ theorem not_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e a ε}
 theorem and_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr ε}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hl : ExprCore P B op Q Δ C Γ Φ R .other lhs a ε σ.val) (ho : Ordinary a)
-    (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
+    (hle : Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
     (hf : ∀ q ∈ Φr, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hr : ExprCore P B op Q Δ C Γ Φr R p rhs b ε σ.val)
     (hfalse : ExprCore P B op Q Δ C Γ Φ R p (.literal (.boolean false)) b ε σ.val)
@@ -90,7 +90,7 @@ theorem and_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr 
 theorem or_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p lhs rhs a b Φr ε}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hl : ExprCore P B op Q Δ C Γ Φ R .other lhs a ε σ.val) (ho : Ordinary a)
-    (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
+    (hle : Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
     (hf : ∀ q ∈ Φr, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0))
     (hr : ExprCore P B op Q Δ C Γ Φr R p rhs b ε σ.val)
     (htrue : ExprCore P B op Q Δ C Γ Φ R p (.literal (.boolean true)) b ε σ.val)
@@ -127,7 +127,7 @@ theorem ifOnlyFacts_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
     (hc : ExprCore P B op Q Δ C Γ Φ R .other cond a ε σ.val)
     (ho : Ordinary a)
-    (hle : Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
+    (hle : Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
     (hfy : ∀ r ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0))
     (hfn : ∀ r ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0))
     (hq : Entails [] .empty Γ.sortTable (Γ.facts ++ Φn) q)

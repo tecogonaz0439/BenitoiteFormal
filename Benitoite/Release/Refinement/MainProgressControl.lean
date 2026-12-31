@@ -32,7 +32,7 @@ theorem ContTy.drop_cell {P B σ Ψ R ε l k a b Eb Re}
 /-- guard の枠へ返す閉じた値は真偽の定数である。 -/
 theorem ContTy.guard_boolean {P B σ Ψ R ε v cap arms next body k a b Eb Re w x}
     (h : ContTy P B σ Ψ R ε (.guardF v cap arms next body :: k) a b Eb Re)
-    (hw : HasTypeVQ P B Ψ Qempty [] [] [] w x) (hle : Ty.LeQ P [] [] x a) :
+    (hw : HasTypeVQ P B Ψ Qempty [] [] [] w x) (hle : Ty.LeQ P [] .empty [] [] x a) :
     ∃ c, w = .const (.boolean c) := by
   generalize hk : Frame.guardF v cap arms next body :: k = ks at h
   induction h generalizing x with

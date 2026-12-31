@@ -72,8 +72,8 @@ theorem HasTypeVQ.raise_subst_wf {P B Ψ Q C Γ Φ t e T} {a : Ty}
     (by intro f hf; cases hf) (by intro u hu; cases List.mem_singleton.mp hu; exact ht.2) a ha
 
 theorem HasTypeVQ.raise_subst_le {P B Ψ Q C Γ Φ t e T a b}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ (.raise t e) T) (hl : Ty.LeQ P Γ Φ a b) :
-    Ty.LeQ P (Γ.bindTypes (typeEnvAt 0 [t] [])) Φ (a.subst [t] []) (b.subst [t] []) :=
+    (h : HasTypeVQ P B Ψ Q C Γ Φ (.raise t e) T) (hl : Ty.LeQ P [] .empty Γ Φ a b) :
+    Ty.LeQ P [] .empty (Γ.bindTypes (typeEnvAt 0 [t] [])) Φ (a.subst [t] []) (b.subst [t] []) :=
   hl.substAt 0 [t] [] (by intro u hu; cases List.mem_singleton.mp hu; exact (h.raise_typeScope rfl).1.2)
 
 /-- E_Opの節の型の具体化には、呼出しの型引数のOrdinaryを実際に渡す。 -/
@@ -84,8 +84,8 @@ theorem HasTypeVQ.op_subst_wf {P B Ψ Q C Γ Φ o ts T} {a : Ty}
     (fun t ht => (h.op_typeScope t ht).2) a ha
 
 theorem HasTypeVQ.op_subst_le {P B Ψ Q C Γ Φ o ts T a b}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ (.op o ts) T) (hl : Ty.LeQ P Γ Φ a b) :
-    Ty.LeQ P (Γ.bindTypes (typeEnvAt 0 ts [])) Φ (a.subst ts []) (b.subst ts []) :=
+    (h : HasTypeVQ P B Ψ Q C Γ Φ (.op o ts) T) (hl : Ty.LeQ P [] .empty Γ Φ a b) :
+    Ty.LeQ P [] .empty (Γ.bindTypes (typeEnvAt 0 ts [])) Φ (a.subst ts []) (b.subst ts []) :=
   hl.substAt 0 ts [] (fun t ht => (h.op_typeScope t ht).2)
 
 /-- E_Opの節の本体の代表。変数を返す本体の型置換の結論を実際に組み立てる。 -/
@@ -108,8 +108,8 @@ theorem HasTypeCQ.method_subst_wf {P B Ψ Q C Γ Φ R i ts vs name ss es ws T e 
 
 theorem HasTypeCQ.method_subst_le {P B Ψ Q C Γ Φ R i ts vs name ss es ws T e D a b}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R (.meth (.dict i ts vs) name ss es ws) T e D)
-    (hl : Ty.LeQ P Γ Φ a b) :
-    Ty.LeQ P (Γ.bindTypes (typeEnvAt 0 (ss++ts) es)) Φ (a.subst (ss++ts) es) (b.subst (ss++ts) es) :=
+    (hl : Ty.LeQ P [] .empty Γ Φ a b) :
+    Ty.LeQ P [] .empty (Γ.bindTypes (typeEnvAt 0 (ss++ts) es)) Φ (a.subst (ss++ts) es) (b.subst (ss++ts) es) :=
   hl.substAt 0 (ss++ts) es (fun t ht => ((h.method_body_typeScope rfl).1 t ht).2)
 
 theorem HasTypeCQ.method_return_subst {P B Ψ Q C Γ Φ R i ts vs name ss es ws T e D}

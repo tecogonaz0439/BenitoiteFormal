@@ -40,7 +40,7 @@ mutual
         ValsTel D B C (hideConts Γ) (outerParams ps 0).length (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ)
           (ds.map (fun d => d.toVal.rename (· + (outerParams ps 0).length)) ++ boundVars (outerParams ps 0).length)
           (Tel.shiftV (outerParams ps 0).length 0 t) r' e' →
-        Ty.LeQ D.core (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
+        Ty.LeQ D.core [] .empty (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
         Eff.Covers (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) (Eff.shiftV (outerParams ps 0).length 0 ε) e' →
         paramsIndependent ps 0 = true →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.funDicts f ts es ds names ps rt et rs) (.fn names (outerParams ps 0) r ε) Eff.empty
@@ -51,7 +51,7 @@ mutual
         ValsTel D B C (hideConts Γ) (outerParams ps 0).length (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ)
           (us.map (fun u => u.toVal.rename (· + (outerParams ps 0).length)) ++ boundVars (outerParams ps 0).length)
           (Tel.shiftV (outerParams ps 0).length 0 t) r' e' →
-        Ty.LeQ D.core (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
+        Ty.LeQ D.core [] .empty (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
         Eff.Covers (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) (Eff.shiftV (outerParams ps 0).length 0 ε) e' →
         paramsIndependent ps 0 = true →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.methName d m ss es us names ps rt et rs) (.fn names (outerParams ps 0) r ε) Eff.empty
@@ -84,7 +84,7 @@ mutual
         ValsTel D B C (hideConts Γ) (outerParams ps 0).length (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ)
           (ds.map (fun d => d.toVal.rename (· + (outerParams ps 0).length)) ++ boundVars (outerParams ps 0).length)
           (Tel.shiftV (outerParams ps 0).length 0 t) r' e' →
-        Ty.LeQ D.core (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
+        Ty.LeQ D.core [] .empty (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) r' (r.shiftV (outerParams ps 0).length 0) →
         Eff.Covers (bindParams (hideConts Γ) (outerParams ps 0)) (liftMany (outerParams ps 0).length Φ) (Eff.shiftV (outerParams ps 0).length 0 ε) e' →
         paramsIndependent ps 0 = true →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.opDicts o ts ds names ps rt et xs) (.fn names (outerParams ps 0) r ε) Eff.empty
@@ -99,7 +99,7 @@ mutual
         ValsTel D B C Γ ps.length ((hideConts Γ).extendMany ps) (liftMany ps.length Φ)
           (ds.map (fun d => d.toVal.rename (· + ps.length)) ++ boundVars ps.length)
           (Tel.shiftV ps.length 0 t) r' e' →
-        Ty.LeQ D.core ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) r' ret →
+        Ty.LeQ D.core [] .empty ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) r' ret →
         Eff.Covers ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) eff e' →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p e (.dependentFn (signatureTel names ps ret eff)) Eff.empty
     /-- 01-12「Core calculus formalization with refinements」: 外部関数を値として使う。 -/
@@ -242,7 +242,7 @@ mutual
           (ds.map (fun d => d.toVal.rename (· + as.length)) ++
             recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit))
           (Tel.shiftV as.length 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0) →
         Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.call f labels positions args) b ε
@@ -253,7 +253,7 @@ mutual
         CallOk (t.names.drop ds.length) (telBinders t - ds.length) false labels positions →
         ValsTel D B C Γ 0 Γ Φ
           (DictEv.toValList ds ++ recordFields positions.length positions vs (.const .unit)) t r e →
-        Ty.LeQ D.core Γ Φ r b → Eff.Covers Γ Φ ε e →
+        Ty.LeQ D.core [] .empty Γ Φ r b → Eff.Covers Γ Φ ε e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.call f labels positions args) b ε
     /-- 値として観測できる判定の引数を、元の値の文脈のまま内部の組込みへ渡す。穴のない形は内部の呼出しの符号化である。 -/
@@ -261,7 +261,7 @@ mutual
         CallHeadTy D B Q C Γ (.primName name ts es xs) t [] →
         target.valueOf? = some v →
         ValsTel D B C Γ 0 Γ Φ [v] t r ec →
-        Ty.LeQ D.core Γ Φ r b → Eff.Covers Γ Φ ε ec → Ty.Annotation D.core C Γ b →
+        Ty.LeQ D.core [] .empty Γ Φ r b → Eff.Covers Γ Φ ε ec → Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p
           (.partialCall (.primName name ts es xs) [] (.expr none 0 target .nil) b ε) b ε
     /-- 欄の判定の内部呼出し。元の取り出しの式を同じ契約で検査し、実行時には受け手の値を内部行へ直接渡す。 -/
@@ -270,7 +270,7 @@ mutual
         root.valueOf? = some v →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other source input Eff.empty →
         ValsTel D B C Γ 0 Γ Φ [v] t r ec →
-        Ty.LeQ D.core Γ Φ r b → Eff.Covers Γ Φ ε ec → Ty.Annotation D.core C Γ b →
+        Ty.LeQ D.core [] .empty Γ Φ r b → Eff.Covers Γ Φ ε ec → Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p
           (.partialCall (.primName name ts es xs) [] (.expr none 0 root (.expr none 1 source .nil)) b ε) b ε
     /-- 01-12「Core calculus formalization with refinements」: 外部関数の直接の呼出し。非値の引数だけを書いた順に束縛し、宣言の位置順に渡す。 -/
@@ -282,7 +282,7 @@ mutual
         ValsTel D B C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
           (recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit))
           (Tel.bind (typeEnv ts) d.parameters) r e →
-        Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0) →
         Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.call (.externalName f ts) labels positions args) b ε
@@ -294,7 +294,7 @@ mutual
         ValsTel D B C Γ 0 Γ Φ
           (recordFields positions.length positions vs (.const .unit))
           (Tel.bind (typeEnv ts) d.parameters) r e →
-        Ty.LeQ D.core Γ Φ r b → Eff.Covers Γ Φ ε e → Ty.Annotation D.core C Γ b →
+        Ty.LeQ D.core [] .empty Γ Φ r b → Eff.Covers Γ Φ ε e → Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.call (.externalName f ts) labels positions args) b ε
     /-- 01-12「Calls」: そのほかの呼び出し。呼ぶ値を先に束縛する。 -/
     | E_Call {Δ C Γ Φ R p f labels positions args t as r e b ε} :
@@ -305,7 +305,7 @@ mutual
         ValsTel D B C Γ (as.length + 1) (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ)
           (recordFields as.length positions (boundVars as.length) (.const .unit))
           (Tel.shiftV (as.length + 1) 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ) r
+        Ty.LeQ D.core [] .empty (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ) r
           (b.shiftV (as.length + 1) 0) →
         Eff.Covers (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ)
           (Eff.shiftV (as.length + 1) 0 ε) e →
@@ -339,7 +339,7 @@ mutual
           (ds.map (fun d => d.toVal.rename (· + (as.length + 1))) ++
             recordFields (as.length + 1) (0 :: positions) (.var as.length :: boundVars as.length) (.const .unit))
           (Tel.shiftV (as.length + 1) 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ (tl :: as)) (liftMany (as.length + 1) Φ) r (b.shiftV (as.length + 1) 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ (tl :: as)) (liftMany (as.length + 1) Φ) r (b.shiftV (as.length + 1) 0) →
         Eff.Covers (bindParams Γ (tl :: as)) (liftMany (as.length + 1) Φ) (Eff.shiftV (as.length + 1) 0 ε) e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.pipe lhs (.call f labels positions args)) b ε
@@ -353,7 +353,7 @@ mutual
         ValsTel D B C Γ (as.length + 2) (bindParams Γ (tl :: .dependentFn t :: as)) (liftMany (as.length + 2) Φ)
           (recordFields (as.length + 1) (0 :: positions) (.var (as.length + 1) :: boundVars as.length) (.const .unit))
           (Tel.shiftV (as.length + 2) 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ (tl :: .dependentFn t :: as)) (liftMany (as.length + 2) Φ) r
+        Ty.LeQ D.core [] .empty (bindParams Γ (tl :: .dependentFn t :: as)) (liftMany (as.length + 2) Φ) r
           (b.shiftV (as.length + 2) 0) →
         Eff.Covers (bindParams Γ (tl :: .dependentFn t :: as)) (liftMany (as.length + 2) Φ)
           (Eff.shiftV (as.length + 2) 0 ε) e →
@@ -365,7 +365,7 @@ mutual
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs tl ε →
         ValsTel D B C Γ 1 (bindParams Γ [tl]) (liftMany 1 Φ)
           (ds.map (fun d => d.toVal.rename (· + 1)) ++ [.var 0]) (Tel.shiftV 1 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ [tl]) (liftMany 1 Φ) r (b.shiftV 1 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [tl]) (liftMany 1 Φ) r (b.shiftV 1 0) →
         Eff.Covers (bindParams Γ [tl]) (liftMany 1 Φ) (Eff.shiftV 1 0 ε) e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.pipe lhs rhs) b ε
@@ -375,7 +375,7 @@ mutual
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs tl ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other rhs (.dependentFn t) ε →
         ValsTel D B C Γ 2 (bindParams Γ [tl, .dependentFn t]) (liftMany 2 Φ) [.var 1] (Tel.shiftV 2 0 t) r e →
-        Ty.LeQ D.core (bindParams Γ [tl, .dependentFn t]) (liftMany 2 Φ) r (b.shiftV 2 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [tl, .dependentFn t]) (liftMany 2 Φ) r (b.shiftV 2 0) →
         Eff.Covers (bindParams Γ [tl, .dependentFn t]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) e →
         Ty.Annotation D.core C Γ b →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.pipe lhs rhs) b ε
@@ -394,7 +394,7 @@ mutual
           (ds.map (fun d => d.toVal.rename (· + (args.holeTypes.length + as.length))) ++
             recordFields args.positions.length args.positions (args.argVals as.length) (.const .unit))
           (Tel.shiftV (args.holeTypes.length + as.length) 0 t) r' e' →
-        Ty.LeQ D.core (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
+        Ty.LeQ D.core [] .empty (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ)) r' (r.shiftV (args.holeTypes.length + as.length) 0) →
         Eff.Covers (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ))
@@ -417,7 +417,7 @@ mutual
           (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ))
           (recordFields args.positions.length args.positions (args.argVals (as.length + 1)) (.const .unit))
           (Tel.shiftV (args.holeTypes.length + (as.length + 1)) 0 t) r' e' →
-        Ty.LeQ D.core (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0))
+        Ty.LeQ D.core [] .empty (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0))
             ((Ty.dependentFn t :: as).map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ)) r'
           (r.shiftV (args.holeTypes.length + (as.length + 1)) 0) →
@@ -446,7 +446,7 @@ mutual
           (ds.map (fun d => d.toVal.rename (· + (args.holeTypes.length + as.length))) ++
             recordFields args.positions.length args.positions (args.argVals as.length) (.const .unit))
           (Tel.shiftV (args.holeTypes.length + as.length) 0 t) r' e' →
-        Ty.LeQ D.core (bindParams ((hideConts Γ).extendMany args.holeTypes) (as.map (Ty.shiftV args.holeTypes.length 0)))
+        Ty.LeQ D.core [] .empty (bindParams ((hideConts Γ).extendMany args.holeTypes) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ)) r' (ret.shiftV as.length 0) →
         Eff.Covers (bindParams ((hideConts Γ).extendMany args.holeTypes) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ)) (Eff.shiftV as.length 0 eff) e' →
@@ -470,7 +470,7 @@ mutual
           (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ))
           (recordFields args.positions.length args.positions (args.argVals (as.length + 1)) (.const .unit))
           (Tel.shiftV (args.holeTypes.length + (as.length + 1)) 0 t) r' e' →
-        Ty.LeQ D.core (bindParams ((hideConts Γ).extendMany args.holeTypes)
+        Ty.LeQ D.core [] .empty (bindParams ((hideConts Γ).extendMany args.holeTypes)
             ((Ty.dependentFn t :: as).map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ)) r' (ret.shiftV (as.length + 1) 0) →
         Eff.Covers (bindParams ((hideConts Γ).extendMany args.holeTypes)
@@ -491,7 +491,7 @@ mutual
           (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ)) (args.argVals as.length)
           (cd.args.map (Ty.subst (shiftTs (args.holeTypes.length + as.length) ts) [])) →
-        Ty.LeQ D.core (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
+        Ty.LeQ D.core [] .empty (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
           (liftMany as.length (liftMany args.holeTypes.length Φ))
           (.data cd.data (shiftTs (args.holeTypes.length + as.length) ts))
           (r.shiftV (args.holeTypes.length + as.length) 0) →
@@ -504,7 +504,7 @@ mutual
         CallHeadTy D B Q C Γ (.primName b ts [] []) s [] →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs l ε → HasTypeQ D B opPrim Q Δ C Γ Φ R .other rhs u ε →
         ValsTel D B C Γ 2 (bindParams Γ [l, u]) (liftMany 2 Φ) [.var 1, .var 0] (Tel.shiftV 2 0 s) r e →
-        Ty.LeQ D.core (bindParams Γ [l, u]) (liftMany 2 Φ) r (a.shiftV 2 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [l, u]) (liftMany 2 Φ) r (a.shiftV 2 0) →
         Eff.Covers (bindParams Γ [l, u]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) e →
         Ty.Annotation D.core C Γ a →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.binary o t lhs rhs) a ε
@@ -514,21 +514,21 @@ mutual
         CallHeadTy D B Q C Γ (.primName b ts [] []) s [] →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other e0 l ε →
         ValsTel D B C Γ 1 (bindParams Γ [l]) (liftMany 1 Φ) [.var 0] (Tel.shiftV 1 0 s) r e →
-        Ty.LeQ D.core (bindParams Γ [l]) (liftMany 1 Φ) r (a.shiftV 1 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [l]) (liftMany 1 Φ) r (a.shiftV 1 0) →
         Eff.Covers (bindParams Γ [l]) (liftMany 1 Φ) (Eff.shiftV 1 0 ε) e →
         Ty.Annotation D.core C Γ t → Ty.Annotation D.core C Γ a →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.neg t e0) a ε
     /-- 01-12「Operators」: not e。 -/
     | E_Not {Δ C Γ Φ R p e a ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other e a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.not e) (.base .boolean) ε
     /-- 01-12「Operators」: e1 and e2。右辺は左辺が真である事実の下で型付けてよい。結果の型 b は、脱糖
     let x ⇐ ⟦e1⟧ in if x then ⟦e2⟧ else return false の両方の枝の型であり、右辺と false がともに b を持つ。
     b を篩付きの Boolean にすると、条件の位置で両辺の事実を真の枝へ渡せる。 -/
     | E_And {Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φr, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs b ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean false)) b ε →
@@ -539,7 +539,7 @@ mutual
     b を篩付きの Boolean にすると、条件の位置で両辺の偽の事実を偽の枝へ渡せる。 -/
     | E_Or {Δ C Γ Φ R p lhs rhs a b Φr ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φr, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasTypeQ D B opPrim Q Δ C Γ Φr R p rhs b ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.literal (.boolean true)) b ε →
@@ -585,7 +585,7 @@ mutual
     /-- 01-12 同節: if e then B1 else B2。各枝は条件の真偽から導ける事実の下で型付けてよい。 -/
     | E_If {Δ C Γ Φ R p cond yes no a b Φy Φn ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         (∀ q ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes b ε → HasBlockQ D B opPrim Q Δ C Γ Φn R p no b ε →
@@ -594,7 +594,7 @@ mutual
     /-- 01-12 同節: else if。 -/
     | E_ElseIf {Δ C Γ Φ R p cond yes no a b Φy Φn ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         (∀ q ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes b ε → HasTypeQ D B opPrim Q Δ C Γ Φn R p no b ε →
@@ -603,7 +603,7 @@ mutual
     /-- 01-12 同節: else なし。 -/
     | E_IfOnly {Δ C Γ Φ R p cond yes a Φy ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ q ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (q.shiftV 1 0)) →
         HasBlockQ D B opPrim Q Δ C Γ Φy R p yes (.base .unit) ε →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.ifOnly cond yes) (.base .unit) ε
@@ -611,7 +611,7 @@ mutual
     篩付きの `Unit{u | q}` を持つ。q は篩の自己を読まない。 -/
     | E_IfOnlyFacts {Δ C Γ Φ R p cond yes a Φy Φn q ε} :
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other cond a ε →
-        Ordinary a → Ty.LeQ D.core (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
+        Ordinary a → Ty.LeQ D.core [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean) →
         (∀ r ∈ Φy, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) true :: Φ.map Pred.lift) (r.shiftV 1 0)) →
         (∀ r ∈ Φn, Entails [] .empty (Γ.extend a).sortTable ((Γ.extend a).facts ++ boolCond (.var 0) false :: Φ.map Pred.lift) (r.shiftV 1 0)) →
         Entails [] .empty Γ.sortTable (Γ.facts ++ Φn) q → Ty.Annotation D.core C Γ (.refined (.base .unit) (q.shiftV 1 0)) →
@@ -666,12 +666,12 @@ mutual
         Exhaustive D.core (.data d [t, et]) [.con ok [.var], .con err [.var]] →
         CallHeadTy D B Q C Γ (.methName dict showMethod [] [] [] [] [] (.base .unit) Eff.empty) ts [] →
         ValsTel D B C Γ 2 (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) [.var 0] (Tel.shiftV 2 0 ts) rs es' →
-        Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) rs (.base .string) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) rs (.base .string) →
         Eff.Covers (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) es' →
         CallHeadTy D B Q C Γ (.primName exit [t] [] []) tx [] →
         ValsTel D B C Γ 3 (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ)
           [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 3 0 tx) r ex →
-        Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0) →
         Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) ex →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.tryResultDie t ok err dict showMethod exit e none) t ε
     /-- 同規則の説明付き。説明は継続を隠した元の文脈で、戻り値型を持たない純粋な String として型付ける。 -/
@@ -685,12 +685,12 @@ mutual
         CallHeadTy D B Q C Γ (.methName dict showMethod [] [] [] [] [] (.base .unit) Eff.empty) ts [] →
         ValsTel D B C Γ 3 (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) [.var 1]
           (Tel.shiftV 3 0 ts) rs es' →
-        Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) rs (.base .string) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) rs (.base .string) →
         Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) es' →
         CallHeadTy D B Q C Γ (.primName exit [t] [] []) tx [] →
         ValsTel D B C Γ 4 (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ)
           [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 4 0 tx) r ex →
-        Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ) r
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ) r
           (t.shiftV 4 0) →
         Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ)
           (Eff.shiftV 4 0 ε) ex →
@@ -705,7 +705,7 @@ mutual
         CallHeadTy D B Q C Γ (.primName exit [t] [] []) tx [] →
         ValsTel D B C Γ 2 (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ)
           [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 2 0 tx) r ex →
-        Ty.LeQ D.core (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) r (t.shiftV 2 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) r (t.shiftV 2 0) →
         Eff.Covers (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) ex →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.tryOptionDie t someCon noneCon exit e none) t ε
     /-- 同規則の説明付き。 -/
@@ -719,7 +719,7 @@ mutual
         CallHeadTy D B Q C Γ (.primName exit [t] [] []) tx [] →
         ValsTel D B C Γ 3 (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ)
           [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 3 0 tx) r ex →
-        Ty.LeQ D.core (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0) →
         Eff.Covers (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) ex →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.tryOptionDie t someCon noneCon exit e (some m)) t ε
     /-- 01-10「`with` syntax」: 本体は束縛の下で型付け、効果は State を含む。 -/
@@ -748,7 +748,7 @@ mutual
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.resume k e) t ε
     /-- 01-06「Effect subsumption」: 部分型と一原子の被覆で広げる。 -/
     | E_Sub {Δ C Γ Φ R p e a a' ε ε'} :
-        HasTypeQ D B opPrim Q Δ C Γ Φ R p e a ε → Ty.LeQ D.core Γ Φ a a' → Eff.Covers Γ Φ ε' ε →
+        HasTypeQ D B opPrim Q Δ C Γ Φ R p e a ε → Ty.LeQ D.core [] .empty Γ Φ a a' → Eff.Covers Γ Φ ε' ε →
         Ty.Annotation D.core C Γ a' →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p e a' ε'
 
@@ -882,7 +882,7 @@ mutual
         Ty.Annotation D.core C Γ a →
         HasBlockQ D B opPrim Q Δ C Γ Φ R p (.bindPat k pat t e rest) a ε
     | B_Sub {Δ C Γ Φ R p body a a' ε ε'} :
-        HasBlockQ D B opPrim Q Δ C Γ Φ R p body a ε → Ty.LeQ D.core Γ Φ a a' → Eff.Covers Γ Φ ε' ε →
+        HasBlockQ D B opPrim Q Δ C Γ Φ R p body a ε → Ty.LeQ D.core [] .empty Γ Φ a a' → Eff.Covers Γ Φ ε' ε →
         Ty.Annotation D.core C Γ a' →
         HasBlockQ D B opPrim Q Δ C Γ Φ R p body a' ε'
 end

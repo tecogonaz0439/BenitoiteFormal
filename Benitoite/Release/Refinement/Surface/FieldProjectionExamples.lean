@@ -11,7 +11,7 @@ private def field (s : «Sort») (t : Term) : Term := .field ⟨"Box","Box",0,s�
 
 /-- 全体の篩を持つ受け手の文脈で、実際の射影の結果型を必要な篩へ狭められる。 -/
 private def Projection (a : Ty) (cs : List ConName) (p q : Pred) : Prop :=
-  ∀ P, Ty.LeQ P [some (.refined (.data "Box" []) p)] []
+  ∀ P, Ty.LeQ P [] .empty [some (.refined (.data "Box" []) p)] []
     (accessorRet "Box" (box a) 0 cs) (.refined (accessorBase (box a) 0) q)
 
 private theorem project {a : Ty} {cs : List ConName} {p q : Pred}

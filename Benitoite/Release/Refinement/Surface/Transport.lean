@@ -65,7 +65,7 @@ variable {P Q : Program}
 /-! ## 部分型 -/
 
 mutual
-  theorem Ty.LeQ.sameTypes {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (hs : P.SameTypes Q) : Ty.LeQ Q Γ Φ a b := by
+  theorem Ty.LeQ.sameTypes {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (hs : P.SameTypes Q) : Ty.LeQ Q L A Γ Φ a b := by
     match h with
     | .refl => exact .refl
     | .convert e => exact .convert e
@@ -81,17 +81,17 @@ mutual
     | .scoped c => exact .scoped c
     | .scoped_forget => exact .scoped_forget
     | .data (d := d) (as := as) h => exact .data (by rw [← hs.varianceFor d as.length]; exact h.sameTypes hs)
-  theorem TelLe.sameTypes {Γ Φ t u} (h : TelLe P Γ Φ t u) (hs : P.SameTypes Q) : TelLe Q Γ Φ t u := by
+  theorem TelLe.sameTypes {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (hs : P.SameTypes Q) : TelLe Q L A Γ Φ t u := by
     match h with
     | .done h e => exact .done (h.sameTypes hs) e
     | .param h t => exact .param (h.sameTypes hs) (t.sameTypes hs)
-  theorem TelClosure.sameTypes {Γ Φ t u} (h : TelClosure P Γ Φ t u) (hs : P.SameTypes Q) :
-      TelClosure Q Γ Φ t u := by
+  theorem TelClosure.sameTypes {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (hs : P.SameTypes Q) :
+      TelClosure Q L A Γ Φ t u := by
     match h with
     | .refl => exact .refl
     | .tail h g => exact .tail (h.sameTypes hs) (g.sameTypes hs)
-  theorem TypeArgsLe.sameTypes {Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) (hs : P.SameTypes Q) :
-      TypeArgsLe Q Γ Φ vs as bs := by
+  theorem TypeArgsLe.sameTypes {Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) (hs : P.SameTypes Q) :
+      TypeArgsLe Q L A Γ Φ vs as bs := by
     match h with
     | .nil => exact .nil
     | .covariant_cons h t => exact .covariant_cons (h.sameTypes hs) (t.sameTypes hs)

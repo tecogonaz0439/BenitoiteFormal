@@ -95,13 +95,13 @@ private theorem op_inv_ranges {P B Ψ Q C Γ Φ v T o ts ixs}
     ∃ od u rs, P.ops o = some od ∧ ixs = rs.map RangeIx.fixed ∧
       RangesFit rs od.rkinds ∧
       SignatureInstance P C Γ (od.instTel rs) (List.replicate od.tparams.length .value) ts [] ∧
-      T.fnCore = some u ∧ TelClosure P Γ Φ (instantiatedTel (od.instTel rs) ts []) u := by
+      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (od.instTel rs) ts []) u := by
   match h with
   | .V_Op hs hn ha hi hkr => cases hv; exact ⟨_,_,[],hs,rfl,RangesFit.nil_iff.mpr hkr,hi,rfl,.refl⟩
   | .V_OpR hs hn hf ha hi => cases hv; exact ⟨_,_,_,hs,rfl,hf,hi,rfl,.refl⟩
   | .V_Normal (a := T0) hh =>
     obtain ⟨s,u,rs,hs,hix,hf,hi,hu,ht⟩ := op_inv_ranges hh hv
-    have hl : Ty.LeQ P Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
+    have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
     exact ⟨s,w,rs,hs,hix,hf,hi,hw,ht.trans ht'⟩
   | .V_Sub hh hl _ _ _ =>
@@ -122,7 +122,7 @@ private theorem op_inv {P B Ψ Q C Γ Φ v T o ts}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .op o ts) :
     ∃ od u, P.ops o = some od ∧
       SignatureInstance P C Γ od.tel (List.replicate od.tparams.length .value) ts [] ∧
-      T.fnCore = some u ∧ TelClosure P Γ Φ (instantiatedTel od.tel ts []) u := by
+      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel od.tel ts []) u := by
   obtain ⟨od,u,rs,hd,hix,hfit,hi,hu,ht⟩ := op_inv_ranges h hv
   have he : rs = [] := List.map_eq_nil_iff.mp hix.symm
   subst rs
@@ -181,7 +181,7 @@ private theorem operation_call_aux_ranges {P B Ψ Q C Γ Φ R code a e L o ws od
     (hQ : Q = Qempty) (hC : C = []) (hΓ : Γ = []) (hΦ : Φ = [])
     (hc : code = .app (.op o ts (rs.map RangeIx.fixed)) ws) (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
-      (instantiatedTel (od.instTel rs) ts []) r f ∧ Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f := by
+      (instantiatedTel (od.instTel rs) ts []) r f ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
   match h with
   | .C_DependentApp hv ha =>
     subst Q C Γ Φ
@@ -231,7 +231,7 @@ private theorem operation_call_aux {P B Ψ Q C Γ Φ R code a e L o ws od ts}
     (hQ : Q = Qempty) (hC : C = []) (hΓ : Γ = []) (hΦ : Φ = [])
     (hc : code = .app (.op o ts) ws) (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
-      (instantiatedTel od.tel ts []) r f ∧ Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f := by
+      (instantiatedTel od.tel ts []) r f ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
   simpa only [OpDecl.instTel_nil] using
     operation_call_aux_ranges (rs := []) h hQ hC hΓ hΦ hc hd
 
@@ -240,7 +240,7 @@ theorem HasTypeCQ.operation_call {P B Ψ R o v a e L od ts}
     (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v]
       (instantiatedTel od.tel ts []) r f ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f :=
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f :=
   operation_call_aux h rfl rfl rfl rfl rfl hd
 
 /-- 呼出しが持つ範囲列と同じ署名へ全引数を戻す。 -/
@@ -249,7 +249,7 @@ theorem HasTypeCQ.operation_call_all_ranges {P B Ψ R o ws a e L od ts rs}
     (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
       (instantiatedTel (od.instTel rs) ts []) r f ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f :=
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f :=
   operation_call_aux_ranges h rfl rfl rfl rfl rfl hd
 
 /-- 呼出しの引数列を元の操作の依存列へ戻す。 -/
@@ -258,7 +258,7 @@ theorem HasTypeCQ.operation_call_all {P B Ψ R o ws a e L od ts}
     (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
       (instantiatedTel od.tel ts []) r f ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f :=
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f :=
   operation_call_aux h rfl rfl rfl rfl rfl hd
 
 private theorem operation_signature_aux {P B Ψ Q C Γ Φ R code a e L o v od ts}
@@ -315,7 +315,7 @@ theorem ClosureTy.pure_operation {P B Ψ R a e o v od ts}
     (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v]
       (instantiatedTel od.tel ts []) r f ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
   obtain ⟨cap,Γ,Φ,Rs,code0,as,es0,L,ρ,hq,hcap,hbody,hL,hR,ha,he,hr⟩ := h.open_zero
   have hc : cap = Capture.empty := (Closure.mk.inj hq).1.symm
   subst cap
@@ -406,12 +406,12 @@ theorem ClosureTy.pure_operation_typeScope {P B Ψ R a e o v ts}
 private theorem raise_inv {P B Ψ Q C Γ Φ v A T E}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v A) (hv : v = .raise T E) :
     ∃ u, A.fnCore = some u ∧
-      TelClosure P Γ Φ (Ty.toTel ["error"] [E] T (Eff.singleFail E)) u := by
+      TelClosure P [] .empty Γ Φ (Ty.toTel ["error"] [E] T (Eff.singleFail E)) u := by
   match h with
   | .V_Raise _ _ _ _ => cases hv; exact ⟨_,rfl,.refl⟩
   | .V_Normal (a := A0) hh =>
     obtain ⟨u,hu,ht⟩ := raise_inv hh hv
-    have hl : Ty.LeQ P Γ Φ A0 A0.norm := .convert (Ty.norm_idem A0).symm
+    have hl : Ty.LeQ P [] .empty Γ Φ A0 A0.norm := .convert (Ty.norm_idem A0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
     exact ⟨w,hw,ht.trans ht'⟩
   | .V_Sub hh hl _ _ _ =>
@@ -464,7 +464,7 @@ private theorem failure_call_aux {P B Ψ Q C Γ Φ R code a e L T E v}
     (hc : code = .app (.raise T E) [v]) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v]
       (Ty.toTel ["error"] [E] T (Eff.singleFail E)) r f ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e f := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
   match h with
   | .C_DependentApp hv ha =>
     subst Q C Γ Φ
@@ -503,7 +503,7 @@ termination_by structural h
 theorem HasTypeCQ.failure_call {P B Ψ R T E v a e L}
     (h : HasTypeCQ P B Ψ Qempty [] [] [] R (.app (.raise T E) [v]) a e L) :
     HasTypeVQ P B Ψ Qempty [] [] [] v E.norm ∧
-      Ty.LeQ P [] [] T.norm a ∧ Eff.Covers [] [] e (Eff.singleFail E) := by
+      Ty.LeQ P [] .empty [] [] T.norm a ∧ Eff.Covers [] [] e (Eff.singleFail E) := by
   obtain ⟨r,f,hargs,hle,hcov⟩ := failure_call_aux h rfl rfl rfl rfl rfl
   cases hargs with
   | param ha hv ht =>

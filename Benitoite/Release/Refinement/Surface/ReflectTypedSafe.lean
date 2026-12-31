@@ -69,7 +69,7 @@ theorem Ty.sortSlot_ne_tvar (a : Ty) (i : Nat) : a.sortSlot ≠ .tvar i := by
 /-- 部分型の上の型の位置が型変数 `i` なら、下の型も同じ型変数 `i` の位置を持つ。導出を辿る（篩の層は位置を変えず、
 構造の規則と `scoped_forget` の上の型は型変数の位置を持たない）。 -/
 theorem Ty.LeQ.reflectSlot_tvar {P : Program} {Γ : Ctx} {Φ : List Pred} {a b : Ty} {i : Nat}
-    (h : Ty.LeQ P Γ Φ a b) (hb : b.reflectSlot = .tvar i) : a.reflectSlot = .tvar i := by
+    (h : Ty.LeQ P L A Γ Φ a b) (hb : b.reflectSlot = .tvar i) : a.reflectSlot = .tvar i := by
   match h with
   | .refl => exact hb
   | .convert he => rw [← Ty.reflectSlot_norm a, he, Ty.reflectSlot_norm]; exact hb
@@ -102,7 +102,7 @@ theorem SlotCompatible.to_unobserved (σ : SortSlot) : SlotCompatible σ .unobse
 /-- 部分型の下の型と上の型の位置は、一方向の対応を持つ（固定の sort は `Ty.LeQ.reflectSlot_fixed`、型変数は
 `Ty.LeQ.reflectSlot_tvar`）。 -/
 theorem Ty.LeQ.reflectSlot_compatible {P : Program} {Γ : Ctx} {Φ : List Pred} {a b : Ty}
-    (h : Ty.LeQ P Γ Φ a b) : SlotCompatible a.reflectSlot b.reflectSlot := by
+    (h : Ty.LeQ P L A Γ Φ a b) : SlotCompatible a.reflectSlot b.reflectSlot := by
   intro hb
   cases hs : b.reflectSlot with
   | fixed s => exact h.reflectSlot_fixed hs

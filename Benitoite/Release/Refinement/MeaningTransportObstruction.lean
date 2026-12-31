@@ -53,13 +53,13 @@ theorem box_variance : boxProgram.VarianceValid := by
         exact ⟨.covariant, rfl, trivial⟩
     · cases hc
 
-theorem argument_sub : Ty.LeQ boxProgram [] [] sourceArgument continuation := .forget
+theorem argument_sub : Ty.LeQ boxProgram L A [] [] sourceArgument continuation := .forget
 
-theorem arguments_sub : TypeArgsLe boxProgram [] []
+theorem arguments_sub : TypeArgsLe boxProgram L A [] []
     (boxProgram.varianceFor "MeaningBox" 1) [sourceArgument] [continuation] :=
   .covariant_cons argument_sub .nil
 
-theorem data_sub : Ty.LeQ boxProgram [] [] (.data "MeaningBox" [sourceArgument])
+theorem data_sub : Ty.LeQ boxProgram L A [] [] (.data "MeaningBox" [sourceArgument])
     (.data "MeaningBox" [continuation]) := .data arguments_sub
 
 theorem continuation_meaning (η : ObservationEnvModel) :
@@ -98,9 +98,9 @@ theorem target_not_ordinary : ¬ Ordinary continuation := by
 /-- 部分型の意味の移送の前提と data の元の意味を満たしても、両側の型像の Ordinary は得られない。 -/
 theorem ordinary_supply_counterexample :
     boxProgram.VarianceValid ∧
-    TypeArgsLe boxProgram [] [] (boxProgram.varianceFor "MeaningBox" 1)
+    TypeArgsLe boxProgram L A [] [] (boxProgram.varianceFor "MeaningBox" 1)
       [sourceArgument] [continuation] ∧
-    Ty.LeQ boxProgram [] [] (.data "MeaningBox" [sourceArgument])
+    Ty.LeQ boxProgram L A [] [] (.data "MeaningBox" [sourceArgument])
       (.data "MeaningBox" [continuation]) ∧
     (∀ p ∈ Ctx.facts ([] : Ctx) ++ ([] : List Pred),
       p.interpret SymbolModel.empty (fun _ => none) = true) ∧

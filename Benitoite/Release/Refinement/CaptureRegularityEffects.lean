@@ -66,11 +66,11 @@ theorem handle_inv {P B Ψ Q C Γ Φ Rs code m h a e L}
     (∃ t εm ε, HasTypeCQ P B Ψ Q C Γ Φ Rs m t εm L ∧
       Eff.Sub εm (Eff.union ε (handled P B h)) ∧
       HasTypeClausesQ P B Ψ Q C Γ Φ Rs εm h t ε L ∧
-      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P Γ Φ t a) ∨
+      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P [] .empty Γ Φ t a) ∨
     (∃ t E eb rest ec, HasTypeCQ P B Ψ Q C Γ Φ Rs m t eb L ∧
       Eff.Sub eb (Eff.union (Eff.singleFail E) rest) ∧ NoFail Q rest ∧
       HasFailureClause P B Ψ Q C Γ Φ E Rs h t ec L ∧
-      Eff.Covers Γ Φ e (Eff.union rest ec) ∧ Ty.LeQ P Γ Φ t a) := by
+      Eff.Covers Γ Φ e (Eff.union rest ec) ∧ Ty.LeQ P [] .empty Γ Φ t a) := by
   match hm with
   | .C_Handle hb hsub hcl =>
     cases hcode
@@ -140,7 +140,7 @@ private theorem let_inv {P B Ψ Q C Γ Φ Rs code m n a e L}
       HasTypeCQ P B Ψ Q C (Γ.extend a0) (Φ.map Pred.lift) (Rs.map (Ty.shiftV 1 0))
         n (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 L) ∧
       Ty.Declared P C Γ b ∧ HasTypeCQ P B Ψ Q C Γ Φ Rs (.letIn m n) b ε L ∧
-      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P Γ Φ b a := by
+      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P [] .empty Γ Φ b a := by
   match hm with
   | hh@(.C_Let h1 h2 h3) =>
     cases hcode
@@ -193,7 +193,7 @@ theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
   injection hv with hv1 hv2
   subst hv1; subst hv2
   obtain ⟨a0, c, ε, h1, h2, hdc, hlet, hcov, hle⟩ := let_inv hb rfl
-  have hle' : Ty.LeQ P [] [] (cap.closeTy c) (cap.closeTy as) := hle.bind (valEnv cap.env) hc.transport
+  have hle' : Ty.LeQ P [] .empty [] [] (cap.closeTy c) (cap.closeTy as) := hle.bind (valEnv cap.env) hc.transport
   have hcc := capture_comp_annotation hw hs hd hc hlet
   have hup : Ty.Annotation P [] [] (.dependentFn (.done (cap.closeTy c) (cap.closeEff es))) :=
     ⟨⟨hcc.wf, hann.wf.2⟩, ⟨hcc.sorted, hann.sorted.2⟩, ⟨hcc.declared, hann.declared.2⟩⟩

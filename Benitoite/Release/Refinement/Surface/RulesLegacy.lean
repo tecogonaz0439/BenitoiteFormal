@@ -14,7 +14,7 @@ theorem HasTypeQ.binary_legacy {D B opPrim Q Δ C Γ Φ R p o t b s ts lhs rhs r
         CallHeadTy D B Q C Γ (.primName b ts [] []) s [] →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other lhs t ε → HasTypeQ D B opPrim Q Δ C Γ Φ R .other rhs t ε →
         ValsTel D B C Γ 2 (bindParams Γ [t, t]) (liftMany 2 Φ) [.var 1, .var 0] (Tel.shiftV 2 0 s) r e →
-        Ty.LeQ D.core (bindParams Γ [t, t]) (liftMany 2 Φ) r (a.shiftV 2 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [t, t]) (liftMany 2 Φ) r (a.shiftV 2 0) →
         Eff.Covers (bindParams Γ [t, t]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) e →
         Ty.Annotation D.core C Γ a →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.binary o t lhs rhs) a ε := by
@@ -27,7 +27,7 @@ theorem HasTypeQ.neg_legacy {D B opPrim Q Δ C Γ Φ R p t b s ts e0 r e ε} :
         CallHeadTy D B Q C Γ (.primName b ts [] []) s [] →
         HasTypeQ D B opPrim Q Δ C Γ Φ R .other e0 t ε →
         ValsTel D B C Γ 1 (bindParams Γ [t]) (liftMany 1 Φ) [.var 0] (Tel.shiftV 1 0 s) r e →
-        Ty.LeQ D.core (bindParams Γ [t]) (liftMany 1 Φ) r (t.shiftV 1 0) →
+        Ty.LeQ D.core [] .empty (bindParams Γ [t]) (liftMany 1 Φ) r (t.shiftV 1 0) →
         Eff.Covers (bindParams Γ [t]) (liftMany 1 Φ) (Eff.shiftV 1 0 ε) e →
         Ty.Annotation D.core C Γ t →
         HasTypeQ D B opPrim Q Δ C Γ Φ R p (.neg t e0) t ε := by

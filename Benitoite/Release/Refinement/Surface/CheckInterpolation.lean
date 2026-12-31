@@ -59,7 +59,7 @@ private theorem dictionary_arguments_support {s ds values} (hd : DictsSupport s 
   values_append_support (dicts_renamed_support hd k) hv
 
 private theorem one_argument {D B C Γ0 k Γ Φ v a} (h : ArgElems D B C Γ0 k Γ Φ [v] a) :
-    ∃ b, ArgVal D B C Γ0 k Γ Φ v b ∧ Ty.LeQ D.core Γ Φ b a := by
+    ∃ b, ArgVal D B C Γ0 k Γ Φ v b ∧ Ty.LeQ D.core [] .empty Γ Φ b a := by
   cases h with
   | cons hv hs _ => exact ⟨_, hv, hs⟩
 

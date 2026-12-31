@@ -20,7 +20,7 @@ def U : Ty := .base .unit
 def F (a b : Ty) (e : Eff := Eff.empty) : Ty := .fn ["value"] [a] b e
 
 private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []) :
- ¬ Ty.LeQ P Γ [] I R := by
+ ¬ Ty.LeQ P [] A Γ [] I R := by
  intro h
  have he := h.assume (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
  -- 位置 0 に 8 を置き、文脈の位置には sort の既定の観測を置く（文脈の表に合う環境）。
@@ -46,7 +46,7 @@ private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []
 
 private theorem var_core {P B Ψ source target}
  (h : HasTypeVQ P B Ψ Qempty [] [some source] [] (.var 0) target) :
- Ty.LeQ P [some source] [] source.norm.core target.norm.core := by
+ Ty.LeQ P [] .empty [some source] [] source.norm.core target.norm.core := by
  obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var rfl
  have eq : a = source := Option.some.inj (Option.some.inj hi).symm
  subst a
@@ -70,13 +70,13 @@ private theorem callback_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  cases Option.some.inj hu
  obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
  cases ht
- have le' : Ty.LeQ P [some (F R U)] [] I R.norm := le
+ have le' : Ty.LeQ P [] .empty [some (F R U)] [] I R.norm := le
  apply reverse_rejected (P := P) (Γ := [some (F R U)]) (by rfl)
  exact .trans le' (.convert (Ty.norm_idem R))
 
 -- 受理と拒否には、同じ変数とその元型を持つ文脈を使う。
 private theorem accept_var {P B Ψ source target}
- (ordinary : source.Ordinary) (le : Ty.LeQ P [some source] [] source target)
+ (ordinary : source.Ordinary) (le : Ty.LeQ P [] .empty [some source] [] source target)
  (ann : Ty.Annotation P [] [some source] target) :
  HasTypeVQ P B Ψ Qempty [] [some source] [] (.var 0) target :=
  .V_Sub₀ (.V_Var rfl ordinary) le ann.wf ann.sorted ann.declared
@@ -104,7 +104,7 @@ private theorem result_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  cases ht
  obtain ⟨r,e,he,out,cov⟩ := tail.done_outputs
  cases he
- have out' : Ty.LeQ P (Ctx.extend [some (F U I)] U) [] I R.norm := out
+ have out' : Ty.LeQ P [] .empty (Ctx.extend [some (F U I)] U) [] I R.norm := out
  exact reverse_rejected (P := P) (Γ := Ctx.extend [some (F U I)] U) (by rfl)
    (.trans out' (.convert (Ty.norm_idem R)))
 
@@ -146,7 +146,7 @@ private theorem list_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  cases Option.some.inj hu
  obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
  cases ht
- have le' : Ty.LeQ P [some (.list (F R I))] [] I R.norm := le
+ have le' : Ty.LeQ P [] .empty [some (.list (F R I))] [] I R.norm := le
  exact reverse_rejected (P := P) (Γ := [some (.list (F R I))]) (by rfl)
    (.trans le' (.convert (Ty.norm_idem R)))
 /-- 負位置の型引数を持つConsumerの具体的な構成子表。 -/
@@ -214,7 +214,7 @@ private theorem option_reject (B : Builtins) (Ψ : StoreTy) :
  obtain ⟨bs,hb,ha⟩ := (var_core h).dataCore rfl
  have eq : bs = [R.norm] := (Ty.data.inj hb).2.symm
  subst bs
- change TypeArgsLe StandardVariance.program [some (.data "Option" [I])] [] [.covariant] [I] [R.norm] at ha
+ change TypeArgsLe StandardVariance.program [] .empty [some (.data "Option" [I])] [] [.covariant] [I] [R.norm] at ha
  cases ha with
  | covariant_cons le rest =>
    exact reverse_rejected (P := StandardVariance.program) (Γ := [some (.data "Option" [I])]) (by rfl)
@@ -224,7 +224,7 @@ private theorem consumer_accept (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ consumerProgram B Ψ Qempty [] [some (.data "Consumer" [I])] [] (.var 0) (.data "Consumer" [R]) := by
  apply accept_var (by intro b t e h; cases h)
  · apply Ty.LeQ.data
-   change TypeArgsLe consumerProgram _ _ [.contravariant] [I] [R]
+   change TypeArgsLe consumerProgram [] .empty _ _ [.contravariant] [I] [R]
    exact .contravariant_cons .forget .nil
  · constructor <;> simp [I,R,Ty.WF,Ty.WFList,Ty.Sorted,sortedTys,Ty.Declared,declaredTys,
     Ty.NotContCore,Ty.core,Pred.WF,Pred.VarsIn,Term.VarsIn,Pred.Sorted,Term.HasSort,Term.Shape,
@@ -236,7 +236,7 @@ private theorem consumer_reject (B : Builtins) (Ψ : StoreTy) :
  obtain ⟨bs,hb,ha⟩ := (var_core h).dataCore rfl
  have eq : bs = [I] := (Ty.data.inj hb).2.symm
  subst bs
- change TypeArgsLe consumerProgram [some (.data "Consumer" [R])] [] [.contravariant] [R.norm] [I] at ha
+ change TypeArgsLe consumerProgram [] .empty [some (.data "Consumer" [R])] [] [.contravariant] [R.norm] [I] at ha
  cases ha with
  | contravariant_cons le rest =>
    exact reverse_rejected (P := consumerProgram) (Γ := [some (.data "Consumer" [R])]) (by rfl)
@@ -351,7 +351,7 @@ private theorem dep_annotation (P : Program) (strong : Bool) : Ty.Annotation P [
     declaredEff,declaredTys,Eff.singleFail,Ctx.declarationSelf,Ctx.extend,Ctx.Readable,Ty.core,Ty.shiftV,
     predBind,Ty.norm,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,Pred.conjuncts,Pred.ofConjuncts]
 
-private theorem dep_relation (P : Program) : TelClosure P [] [] (depTel false) (depTel true) :=
+private theorem dep_relation (P : Program) : TelClosure P L A [] [] (depTel false) (depTel true) :=
  .tail .refl (.param .forget (.param .refl (.done .refl (Eff.Covers.refl _ _ _))))
 
 private theorem dep_instantiate : Tel.instantiate (depTel true) [v2,v5] = some (r25,Eff.singleFail r25) := by
@@ -390,7 +390,7 @@ private theorem dep_args (P : Program) (B : Builtins) (Ψ : StoreTy) :
 /-- 元列の注釈と反変関係へ同じ二実引数を適用し、依存結果と潜在Failを同時に得る。 -/
 theorem dep_apply (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
-   Ty.LeQ P [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
+   Ty.LeQ P [] .empty [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
  (dep_relation P).apply (by intro i a h; cases h) (dep_annotation P false) (dep_args P B Ψ)
 
 theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25) := by
@@ -457,12 +457,12 @@ private theorem length_transport : Transport OpenSubstitution.θ nContext [nPosi
      exact Entails.ofNil (OpenSubstitution.target_path_from_facts.weaken (fun _ h => List.mem_append_left _ h))
 
 /-- 正数の経路条件を読む既存の長さ導出を、四種の像を持つ既存の置換で移送する。 -/
-theorem length_all_images (P : Program) : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
+theorem length_all_images (P : Program) : Ty.LeQ P L A OpenSubstitution.Δ OpenSubstitution.Ψ
   (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) :=
- (show Ty.LeQ P nContext [nPositive] nSource (nonemptyType U) from
+ (show Ty.LeQ P L A nContext [nPositive] nSource (nonemptyType U) from
     StandardFactExamples.length_le P).bind OpenSubstitution.θ length_transport
 
-theorem length_without_positive (P : Program) : ¬ Ty.LeQ P nContext [] nSource (nonemptyType U) :=
+theorem length_without_positive (P : Program) : ¬ Ty.LeQ P [] A nContext [] nSource (nonemptyType U) :=
  StandardFactExamples.length_without_positive_rejected P
 
 def localTypes : List Ty := [I, R, U, F I U, F R U, F U I, F U R, F U U, F U U (Eff.singleFail I), F I R, F R I, .list (F I R), .list (F R I), .reference (F I U), .reference FunctionView, .reference R, .reference I, F U U (Eff.singleFail (F I U)), F U U (Eff.singleFail FunctionView), F U U (Eff.singleFail R), FunctionView, .fn ["other"] [I] U Eff.empty, .fn ["value","extra"] [I,U] U Eff.empty]

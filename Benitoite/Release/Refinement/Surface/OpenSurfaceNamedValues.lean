@@ -20,7 +20,7 @@ theorem named_lambda_core {P B ks op Q Δ C Γ Φ R p f t ds h names ps r ε r' 
     (hv : ValsTel D B ks C (hideConts Γ) ps.length (bindParams (hideConts Γ) ps) (liftMany ps.length Φ)
       (ds.map (fun d => d.toVal.rename (· + ps.length)) ++ boundVars ps.length)
       (Tel.shiftV ps.length 0 t) r' e')
-    (hle : Ty.LeQ D.core (bindParams (hideConts Γ) ps) (liftMany ps.length Φ) r' (r.shiftV ps.length 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams (hideConts Γ) ps) (liftMany ps.length Φ) r' (r.shiftV ps.length 0))
     (hc : Eff.Covers (bindParams (hideConts Γ) ps) (liftMany ps.length Φ) (Eff.shiftV ps.length 0 ε) e')
     (he : desugarExpr op p f = .ret (.lam names ps ((h.rename (· + ps.length)).apply (boundVars ps.length))))
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks) :

@@ -379,7 +379,7 @@ private theorem tBoxInt_args {Γ : Ctx} {t : Term} {d : DataName} {ts : List Ty}
     (fun _ _ _ => trivial) (fun _ _ _ => trivial) (fun _ _ => trivial) (fun _ _ => trivial) h
   case widen =>
     obtain ⟨a, rfl, ha⟩ := ih heq
-    change TypeArgsLe PC [] [] [.invariant] (observationTypes [a]) (observationTypes bs) at hle
+    change TypeArgsLe PC _ _ [] [] [.invariant] (observationTypes [a]) (observationTypes bs) at hle
     cases bs with
     | nil => simp only [observationTypes] at hle; cases hle
     | cons b bs =>

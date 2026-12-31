@@ -22,7 +22,7 @@ private theorem at_source {P B Ψ Q C Γ Φ Rs m a e L cap R kind name shape bas
     (hQ : Q = Qempty) (hC : C = [])
     (hm : m = .checkAt kind name shape bases pattern input index) :
     AtCallAdmissible P B Ψ Qempty [] Γ Φ kind name shape bases pattern input index ∧
-      Ty.LeQ P [] [] (cap.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) (cap.closeTy a) := by
+      Ty.LeQ P [] .empty [] [] (cap.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) (cap.closeTy a) := by
   match h with
   | .C_CheckAt ha => subst Q C; cases hm; exact ⟨ha,.refl⟩
   | .C_Sub hb hl _ _ _ _ =>
@@ -44,7 +44,7 @@ theorem ClosureTy.at_inputs {P B Ψ R q a e kind name shape bases pattern input 
     (hv : q.code = .checkAt kind name shape bases pattern input index) :
     ∃ Γ Φ, CaptureOk P B Ψ R Γ Φ q.capture ∧
       AtCallAdmissible P B Ψ Qempty [] Γ Φ kind name shape bases pattern input index ∧
-      Ty.LeQ P [] [] (q.capture.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) a := by
+      Ty.LeQ P [] .empty [] [] (q.capture.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) a := by
   obtain ⟨cap,Γ,Φ,Rs,m,as,es,L,ρ,rfl,hc,hb,hl,hr,rfl,rfl,hrs⟩ := hq.open_zero
   cases m
   case checkAt k n sh bs p v ix =>

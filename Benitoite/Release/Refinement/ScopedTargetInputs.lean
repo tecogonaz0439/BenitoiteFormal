@@ -25,7 +25,7 @@ theorem response_inputs {P B σ Eb q k μ b ts es rs ws}
     ∃ Ψ R a e sg r ef,
       StoreOk P B σ Ψ μ ∧ ClosureTy P B Ψ [] R q a e ∧ B.sig b = some sg ∧
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws r ef ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e ef ∧
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef ∧
       ∀ w ∈ ws, w.Adequate σ := by
   obtain ⟨Ψ,R,a,e,sg,r,ef,store,typed,hs,ranges,ad,signature,args,le,cov⟩ :=
     state.primitive_contract_inputs hP hPB hB view

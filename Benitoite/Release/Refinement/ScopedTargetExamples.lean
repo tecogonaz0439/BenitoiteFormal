@@ -16,12 +16,12 @@ theorem single_io {P B Ψ b sg ts es rs ws a e k p σ u}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground) (had : ∀ w ∈ ws, w.Adequate σ) :
     ∃ a₀ e₀ r t,
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧
       sg.shapeAt ws = .single k p ∧
       (∃ out obs, B.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
@@ -51,13 +51,13 @@ theorem request_io {P B Ψ b sg ts es rs ws a e p σ u A}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground) (had : ∀ w ∈ ws, w.Adequate σ)
     (content : ∀ o, sg.params[p]? = some (.opaque o (.rvar 0)) → B.valContent o = some A) :
     ∃ a₀ e₀ r w target req,
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[p]? = some w ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[p]? = some w ∧
       (w = .checkedRequest target req ∨ ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
       ModelHttp.valueRun [w] = .val req ∧ HasTypeV P B Ψ [] [] [] req A.norm ∧
       groundVal req = true ∧ req.reqTarget = some target ∧ r.Mem σ .endpoint target ∧
@@ -130,13 +130,13 @@ example {P B Ψ b sg ts es rs ws a e k p σ u f R}
     (kind : sg.kind = .io ∨ sg.kind = .exit) (shape : sg.shape = .single k p)
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (callback : HasTypeV P B Ψ [] [] [] f (.dependentFn u))
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (passed : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (had : ∀ w ∈ ws, w.Adequate σ) :
     HasTypeCQ P B Ψ Qempty [] [] [] R (.app f ws) a e [] ∧
       ∃ a₀ e₀ r t,
         BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-        Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+        Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
         (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧
         sg.shapeAt ws = .single k p ∧
         (∃ out obs, B.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
@@ -177,13 +177,13 @@ example {P B σ Ψ μ l T b sg ts es rs ws a e k p}
 /-- 実送信表にも、元の具体化済みの列から同じ要求を渡せる。 -/
 example {P Ψ ts es rs ws a e σ u} (hp : ScopeDeclarations.HasHttp P)
     (args : BuiltinArgs P ModelHttp.builtins Ψ "Http.sendIn" ScopeSignatures.sendIn ts es rs ws a e)
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs ScopeSignatures.sendIn.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs ScopeSignatures.sendIn.tel) ts es) u)
     (passed : HasTypeTelArgsQ P ModelHttp.builtins Ψ Qempty [] [] [] ws u a e)
     (had : ∀ w ∈ ws, w.Adequate σ) :
     ∃ a₀ e₀ r w target req,
       BuiltinArgs P ModelHttp.builtins Ψ "Http.sendIn" ScopeSignatures.sendIn
         (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[0]? = some w ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[0]? = some w ∧
       (w = .checkedRequest target req ∨ ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
       ModelHttp.valueRun [w] = .val req ∧
       HasTypeV P ModelHttp.builtins Ψ [] [] [] req TargetTable.clientRequestTy.norm ∧
@@ -264,7 +264,7 @@ example {P B Ψ Q v o k r σ}
 
 /-- 比較不能な範囲には、scoped の共変による具体化の受渡しがない。 -/
 theorem incomparable {P Γ Φ o k r s} (h : ¬ s.Covers r) :
-    ¬ Ty.LeQ P Γ Φ (.scoped o k (.fixed r)) (.scoped o k (.fixed s)) := by
+    ¬ Ty.LeQ P L A Γ Φ (.scoped o k (.fixed r)) (.scoped o k (.fixed s)) := by
   intro le
   obtain ⟨ix,ht,hc⟩ := le.holds (Or.inl rfl)
   rcases ht with ht | ht
@@ -272,7 +272,7 @@ theorem incomparable {P Γ Φ o k r s} (h : ¬ s.Covers r) :
   · cases ht
 
 example {P Γ Φ o k a b p q} (h : a ≠ b) :
-    ¬ Ty.LeQ P Γ Φ (.scoped o k (.fixed (.based a p))) (.scoped o k (.fixed (.based b q))) :=
+    ¬ Ty.LeQ P [] .empty Γ Φ (.scoped o k (.fixed (.based a p))) (.scoped o k (.fixed (.based b q))) :=
   incomparable (by simp [RangeExpr.Covers,Ne.symm h])
 
 /-- 格納した要求の任意の要素を実送信へ渡すと、要求全体と端点が一致する。 -/

@@ -409,7 +409,7 @@ theorem case_V_List :
 theorem case_V_Sub :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a b : Ty},
   HasTypeVQ P B Ψ Q C Γ Φ v a →
-    Ty.LeQ P Γ Φ a b →
+    Ty.LeQ P [] .empty Γ Φ a b →
       Ty.WF 0 (List.length C) (List.length Γ) b →
         Ty.Sorted Γ b → Ty.Declared P C Γ b → VGoal P B Ψ Q C Γ Φ v a → VGoal P B Ψ Q C Γ Φ v b := by
   intro Ψ Q C Γ Φ v a b hv hl hw hs hd ih C0 C1 us fs Q' hC hf hi hc hq

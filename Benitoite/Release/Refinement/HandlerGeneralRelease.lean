@@ -468,7 +468,7 @@ theorem ClosureTy.escape_view_value {P B Ψ R q a e v}
 
 theorem ContTy.handler_tail_annotated {P B σ Ψ R e k a b Eb Re cap cs}
     (h : ContTy P B σ Ψ R e (.handleF cap cs :: k) a b Eb Re) :
-    ∃ t et, Ty.LeQ P [] [] a t ∧ Ty.Annotation P [] [] t ∧
+    ∃ t et, Ty.LeQ P [] .empty [] [] a t ∧ Ty.Annotation P [] [] t ∧
       ContTy P B σ Ψ R et k t b Eb Re := by
   generalize he : (.handleF cap cs :: k) = frames at h
   induction h with

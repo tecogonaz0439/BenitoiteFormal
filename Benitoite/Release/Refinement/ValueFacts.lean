@@ -18,7 +18,7 @@ theorem HasTypeVQ.facts {P B Ψ Q C Γ Φ v a t}
   simpa only [ht, Option.getD_some] using h.assume
 
 theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hl : Ty.LeQ P Γ Φ a b)
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hl : Ty.LeQ P [] .empty Γ Φ a b)
     (ht : v.toTerm? = some t) :
     ∀ p ∈ b.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
   intro p hp
@@ -34,7 +34,7 @@ theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
     rw [Pred.open_lift]
     exact .hyp hs
 
-theorem Ty.LeQ.constCore {Γ Φ a b} {c : Const} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.constCore {Γ Φ a b} {c : Const} (h : Ty.LeQ P L A Γ Φ a b)
     (ha : a.norm.core = c.type.norm.core) : b.norm.core = c.type.norm.core := by
   match h with
   | .refl => exact ha
@@ -101,7 +101,7 @@ theorem HasTypeVsQ.get {P B Ψ Q C Γ Φ vs as} {i : Nat} {a : Ty}
 theorem HasTypeVQ.list_facts {P B Ψ Q C Γ Φ v T vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .list vs) :
     (∃ a b, HasTypeEachQ P B Ψ Q C Γ Φ vs a ∧
-      T.listCore = some b ∧ Ty.LeQ P Γ Φ a b) ∧
+      T.listCore = some b ∧ Ty.LeQ P [] .empty Γ Φ a b) ∧
     ∀ p ∈ T.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (.listValue (Val.toTermSlots vs))) := by
   obtain ⟨a, ha, b, hb, hl⟩ := h.inv_list hv
   refine ⟨⟨a,b,ha,hb,hl⟩, ?_⟩
@@ -114,7 +114,7 @@ theorem HasTypeVQ.inv_con {P B Ψ Q C Γ Φ v T c ts vs}
       Ty.Annotation P C Γ (.data cd.data ts) ∧
       HasTypeVsQ P B Ψ Q C Γ Φ vs (cd.args.map (Ty.subst ts [])) ∧
       ∃ us, T.norm.core = .data cd.data us ∧
-        TypeArgsLe P Γ Φ (P.varianceFor cd.data ts.length) (Ty.normTys ts) us := by
+        TypeArgsLe P [] .empty Γ Φ (P.varianceFor cd.data ts.length) (Ty.normTys ts) us := by
   match h with
   | .V_Con hc hn hk _ hs ha =>
     cases hv

@@ -46,7 +46,7 @@ theorem callExternal_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p f d ts 
     (hv : ValsTel D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
       (recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit))
       (Tel.bind (typeEnv ts) d.parameters) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
     (hc : Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e)
     (hb : Ty.AnnotationR D.core ks C Γ b) :
     ExprCore P B op Q Δ C Γ Φ R p (.call (.externalName f ts) labels positions args) b ε σ.val := by
@@ -67,7 +67,7 @@ theorem callExternalValues_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p f
     (hv : ValsTel D B ks C Γ 0 Γ Φ
       (recordFields positions.length positions vs (.const .unit))
       (Tel.bind (typeEnv ts) d.parameters) r e)
-    (hle : Ty.LeQ D.core Γ Φ r b) (hc : Eff.Covers Γ Φ ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ Φ r b) (hc : Eff.Covers Γ Φ ε e)
     (hb : Ty.AnnotationR D.core ks C Γ b) :
     ExprCore P B op Q Δ C Γ Φ R p (.call (.externalName f ts) labels positions args) b ε σ.val := by
   apply callDirectValues_core (.external hf hsc had) hvalues ?_ hle hc hb hR hA σ

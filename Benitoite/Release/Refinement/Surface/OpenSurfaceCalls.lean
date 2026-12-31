@@ -278,7 +278,7 @@ theorem app_head_glue_core {P B ks Q C Γ Γ0 k0 Γ' Φ' L k f t ds v dl ws r e 
     (hm : ShiftMap k 0 Γ Γ') (hm0 : ShiftMap k0 0 Γ0 Γ')
     (hv : ValsTel D B ks C Γ0 k0 Γ' Φ'
       (ds.map (fun d => d.toVal.rename (· + k)) ++ ws) (Tel.shiftV k 0 t) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
     (hb : Ty.AnnotationR D.core ks C Γ' b) (σ : Instance ks) :
     HasTypeCQ P B StoreTy.empty Q C (rangeCtx σ.val Γ') Φ' (R.map (rangeTy σ.val))
       ((((CallHead.app v dl).rename (· + k)).apply ws).instR σ.val)
@@ -311,7 +311,7 @@ theorem meth_head_glue_core_ranges {P B ks Q C Γ Γ0 k0 Γ' Φ' L k d cl τ cd 
     (hv : ValsTel D B ks C Γ0 k0 Γ' Φ'
       (us.map (fun d => d.toVal.rename (· + k)) ++ ws)
       (Tel.shiftV k 0 (instantiatedTel (openRangeTel xs ms.tel) (ss ++ [τ]) es)) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
     (hb : Ty.AnnotationR D.core ks C Γ' b) (σ : Instance ks) :
     HasTypeCQ P B StoreTy.empty Q C (rangeCtx σ.val Γ') Φ' (R.map (rangeTy σ.val))
       ((((CallHead.meth d.toVal m ss es (DictEv.toValList us) xs).rename (· + k)).apply ws).instR σ.val)
@@ -380,7 +380,7 @@ theorem meth_head_glue_core {P B ks Q C Γ Γ0 k0 Γ' Φ' L k d cl τ cd m ms ss
     (hv : ValsTel D B ks C Γ0 k0 Γ' Φ'
       (us.map (fun d => d.toVal.rename (· + k)) ++ ws)
       (Tel.shiftV k 0 (instantiatedTel ms.tel (ss ++ [τ]) es)) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
     (hb : Ty.AnnotationR D.core ks C Γ' b) (σ : Instance ks) :
     HasTypeCQ P B StoreTy.empty Q C (rangeCtx σ.val Γ') Φ' (R.map (rangeTy σ.val))
       ((((CallHead.meth d.toVal m ss es (DictEv.toValList us)).rename (· + k)).apply ws).instR σ.val)
@@ -398,7 +398,7 @@ theorem external_head_glue_core {P B ks Q C Γ0 k0 Γ' Φ' L k f d ts ws r e b �
     (had : ExternalAdmits D.core B ks C d ts) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (hm0 : ShiftMap k0 0 Γ0 Γ')
     (hv : ValsTel D B ks C Γ0 k0 Γ' Φ' ws (Tel.shiftV k 0 (Tel.bind (typeEnv ts) d.parameters)) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
     (hb : Ty.AnnotationR D.core ks C Γ' b) (σ : Instance ks) :
     HasTypeCQ P B StoreTy.empty Q C (rangeCtx σ.val Γ') Φ' (R.map (rangeTy σ.val))
       ((((CallHead.external f ts).rename (· + k)).apply ws).instR σ.val)
@@ -438,7 +438,7 @@ theorem CallHeadTy.glue_core {P B ks Q C Γ Γ0 k0 Γ' Φ' L k f t ds h ws r e b
     (hm : ShiftMap k 0 Γ Γ') (hm0 : ShiftMap k0 0 Γ0 Γ')
     (hv : ValsTel D B ks C Γ0 k0 Γ' Φ'
       (ds.map (fun d => d.toVal.rename (· + k)) ++ ws) (Tel.shiftV k 0 t) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e)
     (hb : Ty.AnnotationR D.core ks C Γ' b) (σ : Instance ks) :
     HasTypeCQ P B StoreTy.empty Q C (rangeCtx σ.val Γ') Φ' (R.map (rangeTy σ.val))
       (((h.rename (· + k)).apply ws).instR σ.val) (rangeTy σ.val b) (rangeEff σ.val ε) (rangeLocal σ.val L) := by

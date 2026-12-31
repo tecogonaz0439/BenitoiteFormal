@@ -24,7 +24,7 @@ end
 
 mutual
   theorem observationLe_sound {q P a b} (ha : a.Support (· ∈ q.atoms)) (hb : b.Support (· ∈ q.atoms))
-      (h : observationLe q P a b = true) : Ty.LeQ P [] [] a b := by
+      (h : observationLe q P a b = true) : Ty.LeQ P L A [] [] a b := by
     unfold observationLe at h
     split at h
     · rename_i d as e bs
@@ -42,7 +42,7 @@ mutual
   decreasing_by all_goals (subst_vars; simp_wf <;> omega)
   theorem observationArgsLe_sound {q P vs as bs} (ha : Ty.SupportList (· ∈ q.atoms) as)
       (hb : Ty.SupportList (· ∈ q.atoms) bs) (h : observationArgsLe q P vs as bs = true) :
-      TypeArgsLe P [] [] vs as bs := by
+      TypeArgsLe P L A [] [] vs as bs := by
     cases vs with
     | nil => cases as <;> cases bs <;> simp only [observationArgsLe, Bool.false_eq_true] at h; exact .nil
     | cons v vs =>

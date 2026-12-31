@@ -52,7 +52,7 @@ mutual
 `TypeArgsLeR` で比べる（`Ty.LeQ.data` の版）。 -/
 inductive Ty.LeQR (r : Reading) (P : Program) (L : LogicDefs) :
     ResultScope → Ctx → List Pred → Ty → Ty → Prop where
-  | ofLeQ {A Γ Φ a b} : r = .runtime → Ty.LeQ P Γ Φ a b → Ty.LeQR r P L A Γ Φ a b
+  | ofLeQ {A Γ Φ a b} : r = .runtime → Ty.LeQ P L A Γ Φ a b → Ty.LeQR r P L A Γ Φ a b
   | refl {A Γ Φ a} : Ty.LeQR r P L A Γ Φ a a
   | convert {A Γ Φ a b} : a.norm = b.norm → Ty.LeQR r P L A Γ Φ a b
   | forget {A Γ Φ a p} : Ty.LeQR r P L A Γ Φ (.refined a p) a
@@ -135,7 +135,7 @@ end
 mutual
   /-- 空の表の実行時の読みの導出は、今の部分型の導出である。空の表では証明書の検査が範囲に依らないので、篩の規則の
   導出の範囲を外す（`Entails.stripScope_nil`）。 -/
-  theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) : Ty.LeQ P Γ Φ a b := by
+  theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) : Ty.LeQ P [] A Γ Φ a b := by
     match h with
     | .ofLeQ _ h => exact h
     | .refl => exact .refl
@@ -158,11 +158,11 @@ mutual
       rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
       exact .refine ih hp hq he
     | .param h =>
-      exact .dependentFn (.tail .refl (.param .refl (.done h.toLeQ (Eff.Covers.refl _ _ _))))
+      exact .dependentFn (.tail .refl (.param .refl (.done h.toLeQ.rescope (Eff.Covers.refl _ _ _))))
     | .data h => exact .data h.toLe
   /-- 型引数の版。 -/
   theorem TypeArgsLeR.toLe {P A Γ Φ vs as bs} (h : TypeArgsLeR .runtime P [] A Γ Φ vs as bs) :
-      TypeArgsLe P Γ Φ vs as bs := by
+      TypeArgsLe P [] A Γ Φ vs as bs := by
     match h with
     | .nil => exact .nil
     | .covariant_cons ha t => exact .covariant_cons ha.toLeQ t.toLe
@@ -170,8 +170,8 @@ mutual
     | .invariant_cons he t => exact .invariant_cons he t.toLe
 end
 
-/-- 今の部分型の導出は、どの表・範囲の実行時の読みの導出でもある。 -/
-theorem Ty.LeQ.toLeQR {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (L : LogicDefs) (A : ResultScope) :
+/-- 部分型の導出は、同じ表・範囲の実行時の読みの導出である。 -/
+theorem Ty.LeQ.toLeQR {P L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     Ty.LeQR .runtime P L A Γ Φ a b := .ofLeQ rfl h
 
 /-! ## 篩を論理の値で読む意味（関係の形） -/

@@ -22,7 +22,7 @@ theorem direct_sequence_core {P B ks Q C Γ Φ Δ ms as body f t ds h ws r e b �
     {D : Declarations} {R : Option Ty} (hh : CallHeadTy D B ks Q C Γ f t ds) (hd : directCallee f = some h)
     (hv : ValsTel D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ)
       (ds.map (fun d => d.toVal.rename (· + as.length)) ++ ws) (Tel.shiftV as.length 0 t) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
     (hc : Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e)
     (hb : Ty.AnnotationR D.core ks C Γ b) (hbody : body = (h.rename (· + as.length)).apply ws)
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
@@ -42,7 +42,7 @@ theorem indirect_sequence_core {P B ks Q C Γ Φ Δ ms as j t ws r e b ε}
     (hj : (bindParams Γ as)[j]? = some (some (.dependentFn (Tel.shiftV as.length 0 t))))
     (hv : ValsTel D B ks C Γ as.length (bindParams Γ as) (liftMany as.length Φ) ws
       (Tel.shiftV as.length 0 t) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
     (hc : Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e)
     (hb : Ty.AnnotationR D.core ks C Γ b) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
@@ -73,7 +73,7 @@ theorem callDirect_core {P B ks op Q Δ C Γ Φ R p f labels positions args t ds
       (ds.map (fun d => d.toVal.rename (· + as.length)) ++
         recordFields positions.length positions (argValues as.length args.argPlan) (.const .unit))
       (Tel.shiftV as.length 0 t) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ as) (liftMany as.length Φ) r (b.shiftV as.length 0))
     (hc : Eff.Covers (bindParams Γ as) (liftMany as.length Φ) (Eff.shiftV as.length 0 ε) e)
     (hb : Ty.AnnotationR D.core ks C Γ b) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
@@ -96,7 +96,7 @@ theorem callDirectValues_core {P B ks op Q Δ C Γ Φ R p f labels positions arg
     (hvalues : callValues? f args = some vs)
     (hv : ValsTel D B ks C Γ 0 Γ Φ
       (DictEv.toValList ds ++ recordFields positions.length positions vs (.const .unit)) t r e)
-    (hle : Ty.LeQ D.core Γ Φ r b) (hc : Eff.Covers Γ Φ ε e)
+    (hle : Ty.LeQ D.core [] .empty Γ Φ r b) (hc : Eff.Covers Γ Φ ε e)
     (hb : Ty.AnnotationR D.core ks C Γ b) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (σ : Instance ks) :
     ExprCore P B op Q Δ C Γ Φ R p (.call f labels positions args) b ε σ.val := by
@@ -116,7 +116,7 @@ theorem call_core {P B ks op Q Δ C Γ Φ R p f labels positions args t as r e b
     (hv : ValsTel D B ks C Γ (as.length + 1) (bindParams Γ (.dependentFn t :: as))
       (liftMany (as.length + 1) Φ) (recordFields as.length positions (boundVars as.length) (.const .unit))
       (Tel.shiftV (as.length + 1) 0 t) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ) r
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ) r
       (b.shiftV (as.length + 1) 0))
     (hc : Eff.Covers (bindParams Γ (.dependentFn t :: as)) (liftMany (as.length + 1) Φ)
       (Eff.shiftV (as.length + 1) 0 ε) e)
@@ -159,7 +159,7 @@ theorem binary_core {P B ks op Q Δ C Γ Φ R p o t l u b s ts lhs rhs r e a ε}
     (hh : CallHeadTy D B ks Q C Γ (.primName b ts [] []) s [])
     (hv : ValsTel D B ks C Γ 2 (bindParams Γ [l, u]) (liftMany 2 Φ) [.var 1, .var 0]
       (Tel.shiftV 2 0 s) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ [l, u]) (liftMany 2 Φ) r (a.shiftV 2 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [l, u]) (liftMany 2 Φ) r (a.shiftV 2 0))
     (hc : Eff.Covers (bindParams Γ [l, u]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) e)
     (ha : Ty.AnnotationR D.core ks C Γ a) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)
@@ -178,7 +178,7 @@ theorem neg_core {P B ks op Q Δ C Γ Φ R p t l b s ts e0 r e a ε}
     {D : Declarations} (hop : op .neg t = some (b, ts))
     (hh : CallHeadTy D B ks Q C Γ (.primName b ts [] []) s [])
     (hv : ValsTel D B ks C Γ 1 (bindParams Γ [l]) (liftMany 1 Φ) [.var 0] (Tel.shiftV 1 0 s) r e)
-    (hle : Ty.LeQ D.core (bindParams Γ [l]) (liftMany 1 Φ) r (a.shiftV 1 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [l]) (liftMany 1 Φ) r (a.shiftV 1 0))
     (hc : Eff.Covers (bindParams Γ [l]) (liftMany 1 Φ) (Eff.shiftV 1 0 ε) e)
     (ha : Ty.AnnotationR D.core ks C Γ a) (hR : D.Realizes P)
     (hA : Builtins.ValueAssumptions P B) (σ : Instance ks)

@@ -203,7 +203,7 @@ theorem meaning_order_sound {P Γ Φ a b v η} (valid : P.VarianceValid)
 
 /-- 宣言の欄の型の意味は、型像の Ordinary や新しい形成の前提なしで移送できる。 -/
 theorem valueMeaning_field_mono {P Γ Φ vs as bs a v η} (valid : P.VarianceValid)
-    (occurs : Ty.VarianceOK P vs .positive a) (args : TypeArgsLe P Γ Φ vs as bs)
+    (occurs : Ty.VarianceOK P vs .positive a) (args : TypeArgsLe P [] A Γ Φ vs as bs)
     (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable)
     (source : ValueMeaning P η (a.subst as []) v) : ValueMeaning P η (a.subst bs []) v :=
@@ -214,7 +214,7 @@ end MeaningTransport
 
 /-- 型像の非継続を独立に要求せず、型の構造と値の子への下降から意味を移送する。 -/
 theorem valueMeaning_sub {P Γ Φ a b v η} (valid : P.VarianceValid)
-    (sub : Ty.LeQ P Γ Φ a b)
+    (sub : Ty.LeQ P [] A Γ Φ a b)
     (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable)
     (source : ValueMeaning P η a v) : ValueMeaning P η b v :=

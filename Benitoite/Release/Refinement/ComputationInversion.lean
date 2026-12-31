@@ -13,7 +13,7 @@ theorem HasTypeCQ.inv_let {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFai
       (HasTypeCQ P B Ψ Q C (Γ.extend a) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0))
           n (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 Δ)) ∧
       (Ty.Declared P C Γ b) ∧
-      Ty.LeQ P Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε  := by
+      Ty.LeQ P [] .empty Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε  := by
   match h with
   | .C_Let h0 h1 h2 => cases hm; exact ⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal h =>
@@ -37,7 +37,7 @@ theorem HasTypeCQ.inv_escape {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
       (R = (some r)) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v r) ∧
       (Ty.Annotation P C Γ a) ∧
-      Ty.LeQ P Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε  := by
+      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε  := by
   match h with
   | .C_Escape h0 h1 => cases hm; exact ⟨_, _, _, rfl, h0, h1, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal h =>
@@ -59,9 +59,9 @@ theorem HasTypeCQ.inv_escape {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
 theorem HasTypeCQ.inv_app {P B Ψ Q C Γ Φ R code T E L f ws}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code T E L) (hm : code = .app f ws) :
     (∃ ns ps r e, HasTypeVQ P B Ψ Q C Γ Φ f (.fn ns ps r e) ∧
-      HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.LeQ P Γ Φ r T ∧ Eff.Covers Γ Φ E e) ∨
+      HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e) ∨
     (∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
-      HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.LeQ P Γ Φ r T ∧ Eff.Covers Γ Φ E e) := by
+      HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e) := by
   match h with
   | .C_App hf hs => cases hm; exact .inl ⟨_,_,_,_,hf,hs,.refl,.refl _ _ _⟩
   | .C_DependentApp hf hs => cases hm; exact .inr ⟨_,_,_,hf,hs,.refl,.refl _ _ _⟩
@@ -141,7 +141,7 @@ theorem HasTypeCQ.app_tel {P B Ψ Q C Γ Φ R code T E L f ws}
     (hΓ : CaptureContextRegular P C Γ) :
     ∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧
-      Ty.LeQ P Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
+      Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
   rcases h.inv_app hm with ⟨ns,ps,r,e,hf,args,le,cov⟩ | ⟨t,r,e,hf,args,le,cov⟩
   · have ann := open_value_annotation hw hs hd hΓ hf
     have tel := args.toTel_in_context ann

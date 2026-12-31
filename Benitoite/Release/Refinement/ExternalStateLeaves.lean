@@ -80,7 +80,7 @@ private theorem external_inputs {P B Ψ Q C Γ Φ R m a e L f ts vs d}
     (hQ : Q = Qempty) (hC : C = []) (hΓ : Γ = []) (hΦ : Φ = [])
     (hm : m = .externalCall f ts vs) (hd : P.externalFunction f = some d)
     (hg : ∀ v∈vs,v.Ground) :
-    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e ef := by
+    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef := by
   match h with
   | .C_External hd' hw ha hs =>
     subst Q C Γ Φ
@@ -114,7 +114,7 @@ theorem ClosureTy.external_view_inputs {P B Ψ R q a e f ts vs d}
     (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ)
     (hq : ClosureTy P B Ψ [] R q a e) (hranges : q.RangesClosed) (hc : q.ClosedAt 0)
     (hv : q.view = .externalCall f ts vs) (hf : P.externalFunction f = some d) :
-    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e ef :=
+    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef :=
   external_inputs (hq.external_view_typed (hranges := hranges) hP hPB hB hw hs hd hv) rfl rfl rfl rfl rfl hf
     (fun v hh => hq.view_read_ground hc (by simpa only [hv,Comp.readValues] using hh))
 

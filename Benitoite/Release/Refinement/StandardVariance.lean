@@ -298,15 +298,15 @@ theorem valid : program.VarianceValid := by
     exact ⟨constructor_arity hc, fun a ha => fields_checked hc ha⟩
 
 /-- 同じ有限宣言の八つの組込み共変位置へ、構文上の部分型を通す。 -/
-theorem covariant_positions {Γ Φ a b} (le : Ty.LeQ program Γ Φ a b) :
-    Ty.LeQ program Γ Φ (.list a) (.list b) ∧
-    Ty.LeQ program Γ Φ (.data "Option" [a]) (.data "Option" [b]) ∧
-    Ty.LeQ program Γ Φ (.data "Result" [a,.base .unit]) (.data "Result" [b,.base .unit]) ∧
-    Ty.LeQ program Γ Φ (.data "Result" [.base .unit,a]) (.data "Result" [.base .unit,b]) ∧
-    Ty.LeQ program Γ Φ (.data "Pair" [a,.base .unit]) (.data "Pair" [b,.base .unit]) ∧
-    Ty.LeQ program Γ Φ (.data "Pair" [.base .unit,a]) (.data "Pair" [.base .unit,b]) ∧
-    Ty.LeQ program Γ Φ (.lazy a) (.lazy b) ∧
-    Ty.LeQ program Γ Φ (.map (.base .unit) a) (.map (.base .unit) b) := by
+theorem covariant_positions {Γ Φ a b} (le : Ty.LeQ program L A Γ Φ a b) :
+    Ty.LeQ program L A Γ Φ (.list a) (.list b) ∧
+    Ty.LeQ program L A Γ Φ (.data "Option" [a]) (.data "Option" [b]) ∧
+    Ty.LeQ program L A Γ Φ (.data "Result" [a,.base .unit]) (.data "Result" [b,.base .unit]) ∧
+    Ty.LeQ program L A Γ Φ (.data "Result" [.base .unit,a]) (.data "Result" [.base .unit,b]) ∧
+    Ty.LeQ program L A Γ Φ (.data "Pair" [a,.base .unit]) (.data "Pair" [b,.base .unit]) ∧
+    Ty.LeQ program L A Γ Φ (.data "Pair" [.base .unit,a]) (.data "Pair" [.base .unit,b]) ∧
+    Ty.LeQ program L A Γ Φ (.lazy a) (.lazy b) ∧
+    Ty.LeQ program L A Γ Φ (.map (.base .unit) a) (.map (.base .unit) b) := by
   exact ⟨.list le,.data (.covariant_cons le .nil),
     .data (.covariant_cons le (.covariant_cons .refl .nil)),
     .data (.covariant_cons .refl (.covariant_cons le .nil)),
@@ -314,7 +314,7 @@ theorem covariant_positions {Γ Φ a b} (le : Ty.LeQ program Γ Φ a b) :
     .data (.covariant_cons .refl (.covariant_cons le .nil)),.lazy le,.map_value rfl le⟩
 
 /-- Optionの共変な位置で、検証した同じ表を既存の値の意味の移送へ渡す。 -/
-example {Γ Φ a b v η} (le : Ty.LeQ program Γ Φ a b)
+example {Γ Φ a b v η} (le : Ty.LeQ program [] .empty Γ Φ a b)
     (facts : ∀ p ∈ Γ.facts ++ Φ, p.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable)
     (source : ValueMeaning program η (.data "Option" [a]) v) :

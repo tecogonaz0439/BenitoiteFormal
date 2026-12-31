@@ -727,7 +727,7 @@ theorem SatAll.append {B C as bs ps qs} (h : SatAll B C as ps) (g : SatAll B C b
     rw [List.getElem?_append_right (by omega)] at hp
     exact g.2 (i-as.length) a p ha (by simpa only [h.1] using hp)
 
-private theorem dict_core_le {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
+private theorem dict_core_le {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     ∀ cl τ, a.norm.core = .dict cl τ → b.norm.core = .dict cl τ := by
   match h with
   | .refl => intro cl τ ha; exact ha

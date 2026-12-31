@@ -175,11 +175,11 @@ theorem primitive_annotation {P B Ψ Q C Γ Φ w a b ts es rs}
 theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     (site : Site t u v)
     (ht : Ty.Annotation P C Γ t)
-    (relation : TelClosure P Γ Φ (Ty.toTel ["value"] [t] (result u) Eff.empty) tel)
+    (relation : TelClosure P [] .empty Γ Φ (Ty.toTel ["value"] [t] (result u) Eff.empty) tel)
     (args : HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel a e) :
-    HasTypeVQ P B Ψ Q C Γ Φ v t ∧ Ty.LeQ P Γ Φ (result u) a := by
+    HasTypeVQ P B Ψ Q C Γ Φ v t ∧ Ty.LeQ P [] .empty Γ Φ (result u) a := by
   have wu : (result u).WF 0 0 0 := ⟨site.expectedWF,trivial,trivial⟩
-  change TelClosure P Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
+  change TelClosure P [] .empty Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
   rw [Ty.shiftV_of_wf_zero wu] at relation
   obtain ⟨y,tail,rfl,hy,rest⟩ := relation.param_inputs
   cases args with
@@ -190,11 +190,11 @@ theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     refine ⟨hv.V_Sub₀ hy ht.wf ht.sorted ht.declared,?_⟩
     have h := le.bind (valEnv (openValue v)) (open_transport hv)
     rw [←valEnv_openValue]
-    change Ty.LeQ P Γ Φ _ (substTyValues (openValue v) z)
+    change Ty.LeQ P [] .empty Γ Φ _ (substTyValues (openValue v) z)
     have closed : substTyValues (openValue v) (result u) = result u := by
       rw [Ty.subst_values_of_wf_zero wu]
       simp [result,Ty.norm,Ty.normTys,site.normalExpected,errorType]
-    change Ty.LeQ P Γ Φ (substTyValues (openValue v) (result u)) (substTyValues (openValue v) z) at h
+    change Ty.LeQ P [] .empty Γ Φ (substTyValues (openValue v) (result u)) (substTyValues (openValue v) z) at h
     simpa only [closed] using h
 
 /-- primitive の適用結果の注釈は、周囲の形成を使わずに得られる。 -/
@@ -224,7 +224,7 @@ theorem check_typed_in_context {P B Ψ Q C Γ Φ R Δ t u v a ε}
   have outAnn := primitive_call_annotation typed rfl
   have inputs : ∃ tel r e,
       HasTypeVQ P B Ψ Q C Γ Φ (.prim PublicNames.checkName [t,u] [] []) (.dependentFn tel) ∧
-      HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel r e ∧ Ty.LeQ P Γ Φ r a := by
+      HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel r e ∧ Ty.LeQ P [] .empty Γ Φ r a := by
     rcases typed.inv_app rfl with ⟨ns,ps,r,e,hf,args,le,_⟩ | ⟨tel,r,e,hf,args,le,_⟩
     · have ann := primitive_annotation hf rfl
       have tel := args.toTel_in_context ann

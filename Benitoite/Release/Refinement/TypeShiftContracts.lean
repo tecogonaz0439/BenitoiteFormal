@@ -234,8 +234,8 @@ theorem TypeCtxMap.transport {k c Γ Δ Φ} (h : TypeCtxMap k c Γ Δ) :
     · exact .hyp (List.mem_append_left _ (h.facts hp))
     · exact .hyp (List.mem_append_right _ hp)
 
-theorem Ty.LeQ.shiftTypes {Γ Δ Φ a b k c} (h : Ty.LeQ P Γ Φ a b) (hm : TypeCtxMap k c Γ Δ) :
-    Ty.LeQ P Δ Φ (shiftTypes k c a) (shiftTypes k c b) := by
+theorem Ty.LeQ.shiftTypes {Γ Δ Φ a b k c} (h : Ty.LeQ P L A Γ Φ a b) (hm : TypeCtxMap k c Γ Δ) :
+    Ty.LeQ P L A Δ Φ (shiftTypes k c a) (shiftTypes k c b) := by
   simpa only [Ty.rawBind_shiftTypes] using h.rawBind (.shiftTypes k c) hm.transport
 
 theorem Eff.Covers.shiftTypes {Γ Φ Δ Ξ e f} (h : Eff.Covers Γ Φ e f) (k c : Nat) :

@@ -132,7 +132,7 @@ theorem CallHeadTy.glue {D Γ Γ0 k0 Γ' Φ' R L k f t ds h ws r e b ε} (hh : C
     (hd : directCallee f = some h) (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B)
     (hm : ShiftMap k 0 Γ Γ') (hm0 : ShiftMap k0 0 Γ0 Γ')
     (hv : ValsTel D B C Γ0 k0 Γ' Φ' (ds.map (fun d => d.toVal.rename (· + k)) ++ ws) (Tel.shiftV k 0 t) r e)
-    (hle : Ty.LeQ D.core Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e) (hb : Ty.Annotation D.core C Γ' b) :
+    (hle : Ty.LeQ D.core [] .empty Γ' Φ' r b) (hc : Eff.Covers Γ' Φ' ε e) (hb : Ty.Annotation D.core C Γ' b) :
     HasTypeCQ P B StoreTy.empty Q C Γ' Φ' R ((h.rename (· + k)).apply ws) b ε L := by
   have hb' := hb.sameTypes hR.types
   have hargs := hv.core (Q := Q) hR hA hm0

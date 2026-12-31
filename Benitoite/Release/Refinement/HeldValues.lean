@@ -36,7 +36,7 @@ theorem Ty.Holds.unique_name {a : Ty} {o k ix o' k' ix'} (h : a.Holds o k ix)
   all_goals rfl
 
 theorem Ty.LeQ.holds {Γ Φ a b o k ix}
-    (h : Ty.LeQ P Γ Φ a b) (ha : a.Holds o k ix) :
+    (h : Ty.LeQ P L A Γ Φ a b) (ha : a.Holds o k ix) :
     ∃ jx, b.Holds o k jx ∧ jx.Covers ix := by
   match h with
   | .refl => exact ⟨ix,ha,.refl _⟩

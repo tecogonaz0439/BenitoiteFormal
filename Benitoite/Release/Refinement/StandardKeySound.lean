@@ -33,7 +33,7 @@ private theorem aggregate_annotation {P B Ψ Q C Γ Φ a v}
       .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. => cases aggregate
 
 private theorem arguments_ordinary {P Γ Φ vs as bs}
-    (h : TypeArgsLe P Γ Φ vs as bs) (ha : ∀ a ∈ as, Ordinary a) : ∀ b ∈ bs, Ordinary b := by
+    (h : TypeArgsLe P L A Γ Φ vs as bs) (ha : ∀ a ∈ as, Ordinary a) : ∀ b ∈ bs, Ordinary b := by
   match h with
   | .nil => intro b hb; cases hb
   | .covariant_cons le tail =>

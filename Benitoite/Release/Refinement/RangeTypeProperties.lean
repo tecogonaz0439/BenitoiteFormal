@@ -33,7 +33,7 @@ private theorem data_ranges {P Γ t d ts} (h : Term.HasData P Γ t d ts)
     have hl : (Γ.rawMapRanges ρ)[i]? = some (some (a.rawMapRanges ρ)) := by
       simp only [Ctx.rawMapRanges, List.getElem?_map, hi, Option.map_some]
     refine .widen (.var hl (data_core_ranges hd ρ)) ?_
-    change TypeArgsLe P [] [] _ _ _
+    change TypeArgsLe P _ _ [] [] _ _ _
     rw [observationTypes_norm, obs_ranges_tys]
     simpa only [DataObservationLe, Ty.normTys_eq_map, mapRangesTys_eq_map, List.length_map] using
       DataObservationLe.refl P d ts

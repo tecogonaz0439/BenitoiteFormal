@@ -25,7 +25,7 @@ theorem HasTypeCQ.method_apply_all_ranges {P B σ Ψ μ Q C Γ Φ R code a e L i
       id.methods name = some body ∧
       ClosureTy P B Ψ [] (some r)
         (.mk (Capture.empty.extendMany (vs++ws)) (((body.substR ms.rkinds.length rsI).instR rs).substTy (ss++us) es)) r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g
  := by
   subst Q C Γ Φ
   obtain ⟨rs',cl,τ,cd,ms,as,ar,ε,hix,hv,hcl,hm,hn,hsat,hi,hr,hargs,hws,ha,hfit,hle,hcov⟩ :=
@@ -112,7 +112,7 @@ theorem HasTypeCQ.method_apply_all {P B σ Ψ μ Q C Γ Φ R code a e L i us vs 
       id.methods name = some body ∧
       ClosureTy P B Ψ [] (some r)
         (.mk (Capture.empty.extendMany (vs++ws)) ((body.substR ms.rkinds.length rsI).substTy (ss++us) es)) r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g
  := by
   simpa only [Comp.instR_nil] using method_apply_all_ranges (rs := []) hP hPB hB hs h hQ hC hΓ hΦ hc hgv hgw huranges
 

@@ -58,7 +58,7 @@ mutual
     | .V_Normal hv => exact .V_Normal (context_value hv hA hstore hm hf)
     | .V_Sub hv hl hw hs hd =>
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-      change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
+      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .V_Sub₀ (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .V_Refine hv hi ht hs hw he hda hdp =>
@@ -142,7 +142,7 @@ mutual
     | .C_Normal hb => exact .C_Normal (context_comp hb hA hstore hm hf)
     | .C_Sub ht hl hc hw hs hd =>
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-      change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
+      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .C_Sub₀ (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .C_Eff ht hc => exact .C_Eff (context_comp ht hA hstore hm hf) hc
@@ -259,7 +259,7 @@ end
 
 /-- 外側で検査した部分型による一位置の置換と、後続の束縛の列。 -/
 inductive Ctx.Narrows (P : Program) (C : TypeCtx) : Ctx → List Pred → Ctx → List Pred → Prop where
-  | here {Γ Φ a b} : Ty.LeQ P Γ Φ a b → a.WF 0 C.length Γ.length → b.WF 0 C.length Γ.length → b.Sorted Γ → Ty.Declared P C Γ b →
+  | here {Γ Φ a b} : Ty.LeQ P [] .empty Γ Φ a b → a.WF 0 C.length Γ.length → b.WF 0 C.length Γ.length → b.Sorted Γ → Ty.Declared P C Γ b →
       Narrows P C (Γ.extend b) (Φ.map Pred.lift) (Γ.extend a) (Φ.map Pred.lift)
   | under {Γ Φ Δ Ξ} : Narrows P C Γ Φ Δ Ξ → (a : Ty) →
       Narrows P C (Γ.extend a) (Φ.map Pred.lift) (Δ.extend a) (Ξ.map Pred.lift)
@@ -320,7 +320,7 @@ private theorem Ctx.Narrows.contextMap {P B store Q C Γ Φ Δ Ξ}
         have hl' := hl.rawBind (renEnv (shiftIndex 1 0)) (hm.transport (Ξ := Φ.map Pred.lift) (fun p hp => by
           change Entails [] .empty _ _ p.lift
           exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩))))
-        change Ty.LeQ P (Γ.extend a) (Φ.map Pred.lift) (renameTy (shiftIndex 1 0) a) (renameTy (shiftIndex 1 0) b) at hl'
+        change Ty.LeQ P [] .empty (Γ.extend a) (Φ.map Pred.lift) (renameTy (shiftIndex 1 0) a) (renameTy (shiftIndex 1 0) b) at hl'
         rw [renameTy_shiftIndex] at hl'
         exact .V_Sub₀ hv hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
       | succ i =>

@@ -68,7 +68,7 @@ theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
 
 theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (typed : HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p))
-    (sub : Ty.LeQ P Γ Φ a b) (ps : p.Sorted Γ (some a)) (qs : q.Sorted Γ (some b))
+    (sub : Ty.LeQ P [] .empty Γ Φ a b) (ps : p.Sorted Γ (some a)) (qs : q.Sorted Γ (some b))
     (entails : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q)
     (annotation : Ty.Annotation P C Γ (.refined b q))
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)

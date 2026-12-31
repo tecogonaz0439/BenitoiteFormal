@@ -67,7 +67,7 @@ private theorem contView_foldFn (t : Tel) : contView (Ty.foldFn t) = none := by
   unfold Ty.foldFn
   split <;> rfl
 
-theorem contView_le {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) : contView a.norm = contView b.norm := by
+theorem contView_le {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) : contView a.norm = contView b.norm := by
   match h with
   | .refl => rfl
   | .trans h₁ h₂ => exact (contView_le h₁).trans (contView_le h₂)

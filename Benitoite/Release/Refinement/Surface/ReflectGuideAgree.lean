@@ -58,7 +58,7 @@ theorem Ty.sort_of_reflectSlot {s : «Sort»} : (a : Ty) → a.reflectSlot = .fi
 /-- 部分型の上の型の sort の位置が固定の sort なら、下の型も同じ位置を持つ（包摂の層で、検査の型が替わっても固定の sort の
 位置は変わらない）。型変数と sort を持たない位置は扱わない。 -/
 theorem Ty.LeQ.reflectSlot_fixed {P : Program} {Γ : Ctx} {Φ : List Pred} {a b : Ty} {s : «Sort»}
-    (h : Ty.LeQ P Γ Φ a b) (hb : b.reflectSlot = .fixed s) : a.reflectSlot = .fixed s :=
+    (h : Ty.LeQ P L A Γ Φ a b) (hb : b.reflectSlot = .fixed s) : a.reflectSlot = .fixed s :=
   Ty.reflectSlot_of_sort a (h.sort_source (Ty.sort_of_reflectSlot b hb))
 
 /-- 型の sort の位置は、値の名前空間のずらしで変わらない。 -/

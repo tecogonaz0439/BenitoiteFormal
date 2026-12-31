@@ -58,7 +58,7 @@ mutual
     | .V_Normal hv => exact .V_Normal (context_value hv hA hstore hm hf)
     | .V_Sub hv hl hw hs hd =>
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-      change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
+      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .V_Sub₀ (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .V_Refine hv hi ht hs hw he hda hdp =>
@@ -142,7 +142,7 @@ mutual
     | .C_Normal hb => exact .C_Normal (context_comp hb hA hstore hm hf)
     | .C_Sub ht hl hc hw hs hd =>
       have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-      change Ty.LeQ P Δ Ξ (renameTy id _) (renameTy id _) at hl'
+      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .C_Sub₀ (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
     | .C_Eff ht hc => exact .C_Eff (context_comp ht hA hstore hm hf) hc

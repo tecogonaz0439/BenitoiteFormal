@@ -176,7 +176,7 @@ theorem ContTy.let_inv {P B σ Ψ R ε frames a b Eb Re}
     ∀ n k, frames = .letF n :: k →
       ∃ x c e1, ClosureTy P B Ψ [x] (R.map (Ty.shiftV 1 0)) n
         (c.shiftV 1 0) (Eff.shiftV 1 0 e1) ∧ n.Adequate σ ∧
-        Ty.Annotation P [] [] x ∧ Ty.LeQ P [] [] a x ∧ Eff.Sub e1 ε ∧
+        Ty.Annotation P [] [] x ∧ Ty.LeQ P [] .empty [] [] a x ∧ Eff.Sub e1 ε ∧
         ContTy P B σ Ψ R ε k c b Eb Re := by
   match h with
   | .K_Let hq had ha he hk => intro n k hh; cases hh; exact ⟨_,_,_,hq,had,ha,.refl,he,hk⟩

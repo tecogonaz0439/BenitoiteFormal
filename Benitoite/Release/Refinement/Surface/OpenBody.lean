@@ -17,12 +17,12 @@ abbrev Instance (ks : List Scope.Domain.Kind) := {rs : List RangeExpr // RangesF
 inductive Le (P : Refinement.Program) (ks : List Scope.Domain.Kind) :
     (Instance ks → Ctx) → (Instance ks → List Pred) →
       (Instance ks → Ty) → (Instance ks → Ty) → Prop
-  | source {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
+  | source {Γ Φ a b} (h : Ty.LeQ P [] .empty Γ Φ a b) :
       Le P ks (fun σ => rangeCtx σ.val Γ) (fun _ => Φ)
         (fun σ => rangeTy σ.val a) (fun σ => rangeTy σ.val b)
 
 theorem Le.at {P ks Γ Φ a b} (h : Le P ks Γ Φ a b) (σ : Instance ks) :
-    Ty.LeQ P (Γ σ) (Φ σ) (a σ) (b σ) := by
+    Ty.LeQ P [] .empty (Γ σ) (Φ σ) (a σ) (b σ) := by
   induction h with
   | source h =>
     cases hr : σ.val with

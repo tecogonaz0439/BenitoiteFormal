@@ -118,7 +118,7 @@ theorem HasTypeVQ.fun_empty {P B Ψ Q C Γ Φ f d ts es}
 順に写す（`@` つきの適用も構成子と同じ形で書ける）。 -/
 
 theorem HasTypeVQ.V_Sub₀ {P B Ψ Q C Γ Φ v a b}
-    (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hle : Ty.LeQ P Γ Φ a b)
+    (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hle : Ty.LeQ P [] .empty Γ Φ a b)
     (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
     HasTypeVQ P B Ψ Q C Γ Φ v b :=
   .V_Sub hv hle hw hs hd
@@ -132,7 +132,7 @@ theorem HasTypeVQ.V_Refine₀ {P B Ψ Q C Γ Φ v a t p sort}
   .V_Refine hv hsort ht hp hw he hda hdp
 
 theorem HasTypeCQ.C_Sub₀ {P B Ψ Q C Γ Φ Δ R m a b ε ε'}
-    (hm : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ) (hle : Ty.LeQ P Γ Φ a b) (heff : Eff.Covers Γ Φ ε' ε)
+    (hm : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ) (hle : Ty.LeQ P [] .empty Γ Φ a b) (heff : Eff.Covers Γ Φ ε' ε)
     (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
     HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ :=
   .C_Sub hm hle heff hw hs hd

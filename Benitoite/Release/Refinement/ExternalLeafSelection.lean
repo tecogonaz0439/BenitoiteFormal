@@ -455,7 +455,7 @@ example (B : Builtins) (Ψ : StoreTy) :
 example (B : Builtins) (Ψ : StoreTy) (σ : PathEnv) :
     (∃ d b g, program.externalFunction ⟨1⟩ = some d ∧
       HasTypeTelArgsQ program B Ψ Qempty [] [] [] [one,two] (Tel.bind (typeEnv []) d.parameters) b g ∧
-      Ty.LeQ program [] [] b (.base .integer)) ∧
+      Ty.LeQ program [] .empty [] [] b (.base .integer)) ∧
     (∃ store result effects, HasTypeTelArgsQ program builtins store Qempty [] [] [] []
       (instantiatedTel positiveSignature.parameters [] []) result effects) := by
   obtain ⟨_,_,_,typed⟩ := ExternalSurface.ref_of_lookup (Ψ := Ψ) (Q := Qempty) (Φ := [])

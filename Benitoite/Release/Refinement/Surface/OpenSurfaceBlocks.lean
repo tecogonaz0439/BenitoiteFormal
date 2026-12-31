@@ -130,7 +130,7 @@ theorem seqFacts_core {D : Declarations} {P B op Q Δ C Γ Φ R p e rest a ε rs
 theorem block_sub_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p body a b ε ε'}
     (hR : D.Realizes P) (σ : Instance ks)
     (h : BlockCore P B op Q Δ C Γ Φ R p body a ε σ.val)
-    (hle : Ty.LeQ D.core Γ Φ a b) (hc : Eff.Covers Γ Φ ε' ε)
+    (hle : Ty.LeQ D.core [] .empty Γ Φ a b) (hc : Eff.Covers Γ Φ ε' ε)
     (ha : Ty.AnnotationR D.core ks C Γ b) :
     BlockCore P B op Q Δ C Γ Φ R p body b ε' σ.val := by
   have ha' := annotation (B := B) (annotation_sameTypes ha hR.types) σ

@@ -195,7 +195,7 @@ theorem NormalMap.transport {Γ Δ} (h : NormalMap Γ Δ) (Φ : List Pred) :
     simpa only [renEnv,id_eq,predBind_id,h.eq.facts] using (Entails.hyp hp)
 
 theorem NormalMap.le {Γ Δ} (h : NormalMap Γ Δ) {P Φ a b}
-    (ha : Ty.LeQ P Γ Φ a b) : Ty.LeQ P Δ Φ a.norm b.norm := by
+    (ha : Ty.LeQ P L A Γ Φ a b) : Ty.LeQ P L A Δ Φ a.norm b.norm := by
   have hx := ha.rawBind (renEnv id) (h.transport Φ)
   simpa only [Ty.rawBind_id] using hx.norm
 

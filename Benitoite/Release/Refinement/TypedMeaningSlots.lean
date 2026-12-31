@@ -29,21 +29,30 @@ private theorem observationType_hasSort (a : Ty) (s : «Sort») :
   case refined a p => exact observationType_hasSort a s
 
 private theorem sourceTypeOfIndex {P Γ Φ} {vs : List Variance} {as bs : List Ty} {i : Nat} {v : Variance} {t : Ty}
-    (h : TypeArgsLe P Γ Φ vs as bs) (hv : vs[i]? = some v)
+    (h : TypeArgsLe P L A Γ Φ vs as bs) (hv : vs[i]? = some v)
     (pos : v.accepts .positive) (ht : bs[i]? = some t) (s : «Sort») (hs : t.HasSort s) :
     ∃ u, as[i]? = some u ∧ u.HasSort s := by
-  obtain ⟨u,w,hu,hw,rel⟩ := h.get i v hv
-  replace hs : w.HasSort s := (Option.some.inj (ht.symm.trans hw)) ▸ hs
-  refine ⟨u,hu,?_⟩
-  cases v
-  · exact Ty.LeQ.hasSort_source rel hs
-  · cases pos
-  · exact (Ty.hasSort_norm u s).mp (rel.symm ▸ (Ty.hasSort_norm w s).mpr hs)
+  match h, i, hv, ht with
+  | .nil, _, hv, _ => simp at hv
+  | .covariant_cons rel _, 0, _, ht =>
+    cases Option.some.inj ht
+    refine ⟨_, rfl, ?_⟩
+    exact Ty.LeQ.hasSort_source rel hs
+  | .contravariant_cons _ _, 0, hv, _ =>
+    cases Option.some.inj hv
+    cases pos
+  | .invariant_cons rel _, 0, _, ht =>
+    cases Option.some.inj ht
+    refine ⟨_, rfl, ?_⟩
+    exact (Ty.hasSort_norm _ s).mp (rel.symm ▸ (Ty.hasSort_norm _ s).mpr hs)
+  | .covariant_cons _ rest, i + 1, hv, ht | .contravariant_cons _ rest, i + 1, hv, ht
+  | .invariant_cons _ rest, i + 1, hv, ht =>
+    exact sourceTypeOfIndex rest hv pos ht s hs
 
 private theorem fieldSort_of_args {P Γ Φ} {vs : List Variance} {as bs : List Ty} {k : Nat} {a : Ty} {s : «Sort»}
     (kind : a.HasKind P (List.replicate k .value) .value)
     (occurs : a.VarianceOK P vs .positive)
-    (args : TypeArgsLe P Γ Φ vs (observationTypes as) (observationTypes bs))
+    (args : TypeArgsLe P [] .empty Γ Φ vs (observationTypes as) (observationTypes bs))
     (hs : (a.subst bs []).HasSort s) : (a.subst as []).HasSort s := by
   simp only [Ty.subst, Ty.substAt, substTypeAt, Ty.bind, Ty.hasSort_norm] at hs ⊢
   cases a with

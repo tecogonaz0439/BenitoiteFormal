@@ -4,9 +4,9 @@ import Benitoite.Release.Refinement.ValueInversion
 namespace Benitoite.Release.Refinement
 
 /-- Mapの鍵は正規形で不変、値は構文上の部分型関係を保つ。 -/
-theorem Ty.LeQ.map_core {P Γ Φ a b k v} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.map_core {P Γ Φ a b k v} (h : Ty.LeQ P L A Γ Φ a b)
     (ha : a.norm.core = .map k v) :
-    ∃ l w, b.norm.core = .map l w ∧ k.norm = l.norm ∧ Ty.LeQ P Γ Φ v w := by
+    ∃ l w, b.norm.core = .map l w ∧ k.norm = l.norm ∧ Ty.LeQ P L A Γ Φ v w := by
   match h with
   | .refl => exact ⟨k,v,ha,rfl,.refl⟩
   | .convert he => exact ⟨k,v,by rw [←he]; exact ha,rfl,.refl⟩
@@ -29,7 +29,7 @@ theorem Ty.LeQ.map_core {P Γ Φ a b k v} (h : Ty.LeQ P Γ Φ a b)
     first | cases ha | (unfold Ty.foldFn at ha; split at ha <;> cases ha)
 
 /-- Setの要素は、正規化後の同じ型を保つ。 -/
-theorem Ty.LeQ.set_core {P Γ Φ a b k} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.set_core {P Γ Φ a b k} (h : Ty.LeQ P L A Γ Φ a b)
     (ha : a.norm.core = .set k) : b.norm.core = .set k := by
   match h with
   | .refl => exact ha
@@ -45,7 +45,7 @@ theorem Ty.LeQ.set_core {P Γ Φ a b k} (h : Ty.LeQ P Γ Φ a b)
     first | cases ha | (unfold Ty.foldFn at ha; split at ha <;> cases ha)
 
 /-- Bytesの芯は部分型の鎖でも同じである。 -/
-theorem Ty.LeQ.bytes_core {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.bytes_core {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b)
     (ha : a.norm.core = .bytes) : b.norm.core = .bytes := by
   match h with
   | .refl => exact ha
@@ -69,7 +69,7 @@ theorem HasTypeVQ.inv_mapV {P B Ψ Q C Γ Φ T ks vs v}
       (B.sat (TypeCtx.constraints C) a.norm TParam.keyC) ∧
       (Ty.Annotation P C Γ a) ∧
       (Ty.Annotation P C Γ b) ∧
-      T.norm.core = .map k w ∧ a.norm = k.norm ∧ Ty.LeQ P Γ Φ b w  := by
+      T.norm.core = .map k w ∧ a.norm = k.norm ∧ Ty.LeQ P [] .empty Γ Φ b w  := by
   match h with
   | .V_Map hk hv0 hlen hsat ha hb =>
     cases hv

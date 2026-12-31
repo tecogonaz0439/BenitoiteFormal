@@ -12,7 +12,7 @@ namespace Benitoite.Release.Refinement
 
 variable {P : Program}
 
-theorem Ty.LeQ.integerCarrier {Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
+theorem Ty.LeQ.integerCarrier {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     a.IntegerCarrier ↔ b.IntegerCarrier := by
   match h with
   | .refl => rfl
@@ -33,7 +33,7 @@ theorem HasTypeVsQ.length {P B store Q C Γ Φ vs as}
   | .cons _ hs => exact congrArg Nat.succ hs.length
 
 /-- 観測の型が型変数の型より大きい型は、観測の型が等しい。 -/
-theorem Ty.LeQ.obs_of_flexible {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (hf : b.ObsFlexible) :
+theorem Ty.LeQ.obs_of_flexible {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (hf : b.ObsFlexible) :
     a.observationType = b.observationType := by
   match h with
   | .refl => rfl

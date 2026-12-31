@@ -80,7 +80,7 @@ mutual
   inductive ArgElems (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) :
       List Val → Ty → Prop
     | nil {a} : ArgElems D B C Γ0 k Γ Φ [] a
-    | cons {v b a vs} : ArgVal D B C Γ0 k Γ Φ v b → Ty.LeQ D.core Γ Φ b a → ArgElems D B C Γ0 k Γ Φ vs a →
+    | cons {v b a vs} : ArgVal D B C Γ0 k Γ Φ v b → Ty.LeQ D.core [] .empty Γ Φ b a → ArgElems D B C Γ0 k Γ Φ vs a →
         ArgElems D B C Γ0 k Γ Φ (v :: vs) a
 
   /-- 構成子の欄の値。各欄は自分の型から欄の型へ部分型で入る。 -/
@@ -88,7 +88,7 @@ mutual
       List Val → List Ty → Prop
     | nil : ArgFields D B C Γ0 k Γ Φ [] []
     | cons {v av a vs as} : Ty.Annotation D.core C Γ a → ArgVal D B C Γ0 k Γ Φ v av →
-        Ty.LeQ D.core Γ Φ av a → ArgFields D B C Γ0 k Γ Φ vs as →
+        Ty.LeQ D.core [] .empty Γ Φ av a → ArgFields D B C Γ0 k Γ Φ vs as →
         ArgFields D B C Γ0 k Γ Φ (v :: vs) (a :: as)
 end
 
@@ -98,7 +98,7 @@ inductive ValsTel (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (k
   | done {a e} : Ty.Annotation D.core C Γ (.dependentFn (.done a e)) →
       ValsTel D B C Γ0 k Γ Φ [] (.done a e) a e
   | param {name a rest v av vs r e} : Ty.Annotation D.core C Γ a → ArgVal D B C Γ0 k Γ Φ v av →
-      Ty.LeQ D.core Γ Φ av a →
+      Ty.LeQ D.core [] .empty Γ Φ av a →
       ValsTel D B C Γ0 k Γ Φ vs (Tel.bind (Tel.argumentsEnv v) rest) r e →
       ValsTel D B C Γ0 k Γ Φ (v :: vs) (.param name a rest) r e
 
@@ -106,7 +106,7 @@ inductive ValsTel (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (k
 inductive ValsTys (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (k : Nat) (Γ : Ctx) (Φ : List Pred) :
     List Val → List Ty → Prop
   | nil : ValsTys D B C Γ0 k Γ Φ [] []
-  | cons {v av a vs as} : Ty.Annotation D.core C Γ a → ArgVal D B C Γ0 k Γ Φ v av → Ty.LeQ D.core Γ Φ av a →
+  | cons {v av a vs as} : Ty.Annotation D.core C Γ a → ArgVal D B C Γ0 k Γ Φ v av → Ty.LeQ D.core [] .empty Γ Φ av a →
       ValsTys D B C Γ0 k Γ Φ vs as → ValsTys D B C Γ0 k Γ Φ (v :: vs) (a :: as)
 
 /-- view が将来の構成子を許す data 型へ、未知の構成子を加えたプログラム。 -/
@@ -254,15 +254,15 @@ def HoleArgs.argVals (m : Nat) : HoleArgs → List Val
 連結の頭 f は元の文脈 Γ で依存列 t と辞書 ds を持つ。 -/
 inductive SpreadTy (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (t : Tel) (ds : List DictEv) (k : Nat)
     (Γ' : Ctx) (Φ' : List Pred) : List Val → Val → List Val → Ty → Eff → Prop
-  | only {s b0 b e} : ArgVal D B C Γ k Γ' Φ' s b0 → Ty.LeQ D.core Γ' Φ' b0 b → Ty.Annotation D.core C Γ' b →
+  | only {s b0 b e} : ArgVal D B C Γ k Γ' Φ' s b0 → Ty.LeQ D.core [] .empty Γ' Φ' b0 b → Ty.Annotation D.core C Γ' b →
       SpreadTy D B C Γ t ds k Γ' Φ' [] s [] b e
   | front {s x xs r e' b e} :
       ValsTel D B C Γ k Γ' Φ' (ds.map (fun d => d.toVal.rename (· + k)) ++ [s, .list (x :: xs)]) (Tel.shiftV k 0 t) r e' →
-      Ty.LeQ D.core Γ' Φ' r b → Eff.Covers Γ' Φ' e e' → Ty.Annotation D.core C Γ' b →
+      Ty.LeQ D.core [] .empty Γ' Φ' r b → Eff.Covers Γ' Φ' e e' → Ty.Annotation D.core C Γ' b →
       SpreadTy D B C Γ t ds k Γ' Φ' [] s (x :: xs) b e
   | back {y ys s r e' b e} :
       ValsTel D B C Γ k Γ' Φ' (ds.map (fun d => d.toVal.rename (· + k)) ++ [.list (y :: ys), s]) (Tel.shiftV k 0 t) r e' →
-      Ty.LeQ D.core Γ' Φ' r b → Eff.Covers Γ' Φ' e e' → Ty.Annotation D.core C Γ' b →
+      Ty.LeQ D.core [] .empty Γ' Φ' r b → Eff.Covers Γ' Φ' e e' → Ty.Annotation D.core C Γ' b →
       SpreadTy D B C Γ t ds k Γ' Φ' (y :: ys) s [] b e
   | middle {y ys s x xs r1 e1 r2 e2 b e} :
       ValsTel D B C Γ k Γ' Φ' (ds.map (fun d => d.toVal.rename (· + k)) ++ [.list (y :: ys), s]) (Tel.shiftV k 0 t)
@@ -271,7 +271,7 @@ inductive SpreadTy (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (t
       ValsTel D B C Γ (k + 1) (Γ'.extend r1) (Φ'.map Pred.lift)
         (ds.map (fun d => d.toVal.rename (· + (k + 1))) ++ [.var 0, .list (Val.renameList (· + 1) (x :: xs))])
         (Tel.shiftV (k + 1) 0 t) r2 e2 →
-      Ty.LeQ D.core (Γ'.extend r1) (Φ'.map Pred.lift) r2 (b.shiftV 1 0) →
+      Ty.LeQ D.core [] .empty (Γ'.extend r1) (Φ'.map Pred.lift) r2 (b.shiftV 1 0) →
       Eff.Covers (Γ'.extend r1) (Φ'.map Pred.lift) (Eff.shiftV 1 0 e) e2 → Ty.Annotation D.core C Γ' b →
       SpreadTy D B C Γ t ds k Γ' Φ' (y :: ys) s (x :: xs) b e
 
@@ -281,7 +281,7 @@ inductive JoinTy (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (ta
     Nat → Ctx → List Pred → Nat → Val → List Val → Eff → Prop
   | last {k Γ' Φ' depth left right r e' e} :
       ValsTel D B C Γ0 k Γ' Φ' [left, right.rename (· + depth)] (Tel.shiftV k 0 tadd) r e' →
-      Ty.LeQ D.core Γ' Φ' r (.base .string) → Eff.Covers Γ' Φ' e e' →
+      Ty.LeQ D.core [] .empty Γ' Φ' r (.base .string) → Eff.Covers Γ' Φ' e e' →
       JoinTy D B C Γ0 tadd k Γ' Φ' depth left [right] e
   | step {k Γ' Φ' depth left right x xs r e' e} :
       ValsTel D B C Γ0 k Γ' Φ' [left, right.rename (· + depth)] (Tel.shiftV k 0 tadd) r e' →
@@ -293,7 +293,7 @@ inductive JoinTy (D : Declarations) (B : Builtins) (C : TypeCtx) (Γ0 : Ctx) (ta
 inductive JoinPartsTy (D : Declarations) (B : Builtins) (Q : NoFailCtx) (C : TypeCtx) (Γ0 : Ctx) (opPrim : OpPrim) :
     Nat → Ctx → List Pred → List Val → Eff → Prop
   | empty {k Γ' Φ' e} : JoinPartsTy D B Q C Γ0 opPrim k Γ' Φ' [] e
-  | single {k Γ' Φ' v b0 e} : ArgVal D B C Γ0 k Γ' Φ' v b0 → Ty.LeQ D.core Γ' Φ' b0 (.base .string) →
+  | single {k Γ' Φ' v b0 e} : ArgVal D B C Γ0 k Γ' Φ' v b0 → Ty.LeQ D.core [] .empty Γ' Φ' b0 (.base .string) →
       JoinPartsTy D B Q C Γ0 opPrim k Γ' Φ' [v] e
   | many {k Γ' Φ' v x xs b tadd e} : opPrim (.binary .add) (.base .string) = some (b, []) →
       CallHeadTy D B Q C Γ0 (.primName b [] [] []) tadd [] →

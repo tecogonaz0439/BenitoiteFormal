@@ -8,7 +8,7 @@ import Benitoite.Release.Refinement.StandardHigherPositions
 namespace Benitoite.Release.Refinement.StandardHigherPositions
 noncomputable section
 
-example (P : Program) : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
+example (P : Program) : Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.Ψ
    ((OpenSubstitution.source OpenSubstitution.inner).bind OpenSubstitution.θ)
    ((OpenSubstitution.source OpenSubstitution.outer).bind OpenSubstitution.θ) :=
  OpenSubstitution.all_open_derivation
@@ -49,14 +49,14 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
  (names_arity_checked P B Ψ).2.2.2.2.1
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
  (∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
-   Ty.LeQ P [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e) ∧
+   Ty.LeQ P [] .empty [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e) ∧
  (¬ HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨25,by decide⟩)) r52) ∧
  (¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25)) :=
  ⟨dep_apply P B Ψ,swapped_result_rejected P B Ψ,swapped_fail_rejected⟩
 example (P : Program) :
- Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
+ Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.Ψ
   (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) ∧
- ¬ Ty.LeQ P nContext [] nSource (nonemptyType U) :=
+ ¬ Ty.LeQ P [] .empty nContext [] nSource (nonemptyType U) :=
  ⟨length_all_images P,length_without_positive P⟩
 -- 逆向きの拒否でも、両型を同じ実文脈で注釈として形成できる。
 example (P : Program) (source t : Ty) (ht : t ∈ localTypes) :

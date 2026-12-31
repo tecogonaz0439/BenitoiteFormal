@@ -14,7 +14,7 @@ private theorem builder_new_inputs {P B Ψ Q C Γ Φ R code a e L kind body}
       HasTypeCQ P B Ψ Q C Γ.extendNone (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0))
         body (t.shiftV 1 0) (et.shiftV 1 0)
         (LocalCtx.extend (some (renameKind (shiftIndex 1 0) kind)) L) ∧
-      t.Declared P C Γ ∧ Ty.LeQ P Γ Φ t a ∧ Eff.Covers Γ Φ e et := by
+      t.Declared P C Γ ∧ Ty.LeQ P [] .empty Γ Φ t a ∧ Eff.Covers Γ Φ e et := by
   match h with
   | .C_BuilderLet hk hkind hb hd => cases hh; exact ⟨_,_,hk,hkind,hb,hd,.refl,.refl _ _ _⟩
   | .C_Sub hb hl he _ _ _ =>
@@ -128,7 +128,7 @@ theorem StateTyR.builder_new {P B σ Eb A q kind body k μ l}
     rw [Capture.closeTy_builder_image,Capture.closeEff_builder_image] at hdst
     rw [←Comp.builderBody_resolve] at hdst
     have hle' := hle.bind (valEnv cap.env) hc.transport
-    change Ty.LeQ P [] [] (cap.closeTy t) (cap.closeTy as) at hle'
+    change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
     obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov')
     have hscope := Comp.ClosedAt.builder_subst_scope (l := l) (c := 0) hcl.2.2 had.2 (Nat.zero_le _)
@@ -239,7 +239,7 @@ theorem builder_view_operation {P B Ψ R q a e kind op ref args}
 theorem builder_operation_inputs {P B Ψ Q C Γ Φ R code a e L kind op ref args}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (hh : code = .builderOp kind op ref args) :
     Ty.Annotation P C Γ kind.contents ∧ LocalRef.HasKind Ψ L ref kind ∧
-      HasTypeVsQ P B Ψ Q C Γ Φ args (op.parameters kind) ∧ Ty.LeQ P Γ Φ (op.resultType kind) a := by
+      HasTypeVsQ P B Ψ Q C Γ Φ args (op.parameters kind) ∧ Ty.LeQ P [] .empty Γ Φ (op.resultType kind) a := by
   match h with
   | .C_BuilderOp ha _ hr hv => cases hh; exact ⟨ha,hr,hv,.refl⟩
   | .C_Sub hb hl _ _ _ _ =>

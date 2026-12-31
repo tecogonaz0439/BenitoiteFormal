@@ -25,7 +25,7 @@ private def lengthCertificate : Certificate :=
 
 /-- len=n と n>0 の両方を使う実証明書から、構文の LeQ へ進む。 -/
 theorem length_le (P : Program) :
-    Ty.LeQ P lengthContext [positiveN] lengthSource lengthTarget := by
+    Ty.LeQ P L A lengthContext [positiveN] lengthSource lengthTarget := by
   apply checked_refinement (c := lengthCertificate) .refl
   · simp [lengthEq,lengthContext,Pred.Sorted,Term.HasSort,Term.References,Term.Shape,
       Term.VarsIn,Ctx.Readable,Ty.HasSort,Ty.sort?,Ordinary,Ty.core,Measure.input,Measure.output]
@@ -35,7 +35,7 @@ theorem length_le (P : Program) :
 
 /-- 同じ元の篩から、正数の経路条件を除くと部分型にはできない。 -/
 theorem length_without_positive_rejected (P : Program) :
-    ¬ Ty.LeQ P lengthContext [] lengthSource lengthTarget := by
+    ¬ Ty.LeQ P [] A lengthContext [] lengthSource lengthTarget := by
   intro h
   have he := h.assume nonemptyPredicate (by
     simp [lengthTarget,nonemptyType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,nonemptyPredicate])
@@ -52,8 +52,8 @@ theorem length_without_positive_rejected (P : Program) :
   have no : nonemptyPredicate.interpret SymbolModel.empty η = false := by decide
   rw [no] at bad; cases bad
 
-example (P : Program) : Ty.LeQ P lengthContext [positiveN] lengthSource lengthTarget := length_le P
-example (P : Program) : ¬ Ty.LeQ P lengthContext [] lengthSource lengthTarget := length_without_positive_rejected P
+example (P : Program) : Ty.LeQ P [] .empty lengthContext [positiveN] lengthSource lengthTarget := length_le P
+example (P : Program) : ¬ Ty.LeQ P [] .empty lengthContext [] lengthSource lengthTarget := length_without_positive_rejected P
 
 private def booleanContext : Ctx := [some (.base .boolean)]
 private def notTrue : Pred := .not (boolCond (.var 0) true)

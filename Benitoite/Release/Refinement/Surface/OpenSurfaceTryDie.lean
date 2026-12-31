@@ -313,7 +313,7 @@ theorem tryOptionDie_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p someCon
     (hh : CallHeadTy D B ks Q C Γ (.primName exit [t] [] []) tx [])
     (hv : ValsTel D B ks C Γ 2 (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ)
       [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 2 0 tx) r ex)
-    (hle : Ty.LeQ D.core (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) r (t.shiftV 2 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) r (t.shiftV 2 0))
     (hc : Eff.Covers (bindParams Γ [.data d [t], .base .string]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) ex) :
     ExprCore P B op Q Δ C Γ Φ R p (.tryOptionDie t someCon noneCon exit e none) t ε σ.val := by
   have ht0 := data_head_annotationR ha
@@ -363,7 +363,7 @@ theorem tryOptionDieMessage_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p 
     (hh : CallHeadTy D B ks Q C Γ (.primName exit [t] [] []) tx [])
     (hv : ValsTel D B ks C Γ 3 (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ)
       [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 3 0 tx) r ex)
-    (hle : Ty.LeQ D.core (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0))
     (hc : Eff.Covers (bindParams Γ [.data d [t], .base .string, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) ex) :
     ExprCore P B op Q Δ C Γ Φ R p (.tryOptionDie t someCon noneCon exit e (some m)) t ε σ.val := by
   have ht0 := data_head_annotationR ha
@@ -424,12 +424,12 @@ theorem tryResultDie_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p ok err 
     (hh1 : CallHeadTy D B ks Q C Γ (.methName dict showMethod [] [] [] [] [] (.base .unit) Eff.empty) ts [])
     (hv1 : ValsTel D B ks C Γ 2 (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ)
       [.var 0] (Tel.shiftV 2 0 ts) rs es')
-    (hle1 : Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) rs (.base .string))
+    (hle1 : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) rs (.base .string))
     (hc1 : Eff.Covers (bindParams Γ [.data d [t, et], e1]) (liftMany 2 Φ) (Eff.shiftV 2 0 ε) es')
     (hh : CallHeadTy D B ks Q C Γ (.primName exit [t] [] []) tx [])
     (hv : ValsTel D B ks C Γ 3 (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ)
       [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 3 0 tx) r ex)
-    (hle : Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) r (t.shiftV 3 0))
     (hc : Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) ex) :
     ExprCore P B op Q Δ C Γ Φ R p (.tryResultDie t ok err dict showMethod exit e none) t ε σ.val := by
   have ht0 := data_head_annotationR ha
@@ -490,12 +490,12 @@ theorem tryResultDieMessage_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p 
     (hh1 : CallHeadTy D B ks Q C Γ (.methName dict showMethod [] [] [] [] [] (.base .unit) Eff.empty) ts [])
     (hv1 : ValsTel D B ks C Γ 3 (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ)
       [.var 1] (Tel.shiftV 3 0 ts) rs es')
-    (hle1 : Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) rs (.base .string))
+    (hle1 : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) rs (.base .string))
     (hc1 : Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string]) (liftMany 3 Φ) (Eff.shiftV 3 0 ε) es')
     (hh : CallHeadTy D B ks Q C Γ (.primName exit [t] [] []) tx [])
     (hv : ValsTel D B ks C Γ 4 (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ)
       [.const (.integer ⟨1, by decide⟩)] (Tel.shiftV 4 0 tx) r ex)
-    (hle : Ty.LeQ D.core (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ) r (t.shiftV 4 0))
+    (hle : Ty.LeQ D.core [] .empty (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ) r (t.shiftV 4 0))
     (hc : Eff.Covers (bindParams Γ [.data d [t, et], e1, .base .string, .base .string]) (liftMany 4 Φ) (Eff.shiftV 4 0 ε) ex) :
     ExprCore P B op Q Δ C Γ Φ R p (.tryResultDie t ok err dict showMethod exit e (some m)) t ε σ.val := by
   have ht0 := data_head_annotationR ha

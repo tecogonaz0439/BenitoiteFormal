@@ -69,7 +69,7 @@ theorem local_argument_typed {D P B Q C Γ Φ R L op f func name a av result eff
     (hh : CallHeadTy D B Q C Γ f (.param name a (.done result effect)) [])
     (hd : directCallee f = some (.app func []))
     (hj : Γ[j]? = some (some av)) (ho : Ordinary av)
-    (ha : Ty.Annotation D.core C Γ a) (hle : Ty.LeQ D.core Γ Φ av a)
+    (ha : Ty.Annotation D.core C Γ a) (hle : Ty.LeQ D.core [] .empty Γ Φ av a)
     (hr : r = result.bind (Tel.argumentsEnv (.var j)))
     (he : e = Eff.bind (Tel.argumentsEnv (.var j)) effect)
     (hout : Ty.Annotation D.core C Γ (.dependentFn (.done r e)))

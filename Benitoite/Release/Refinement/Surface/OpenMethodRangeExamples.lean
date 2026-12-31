@@ -154,7 +154,7 @@ theorem method_value (op : OpPrim) {R p} :
   · change OpenSurface.ValsTel declarations builtins [.path] [] (hideConts context) 0
       (hideConts context) [] [] (.done resultType Eff.empty) resultType Eff.empty
     exact .done (result_annotation (hideConts context))
-  · change Ty.LeQ declarations.core (hideConts context) [] resultType resultType
+  · change Ty.LeQ declarations.core [] .empty (hideConts context) [] resultType resultType
     exact .refl
   · change Eff.Covers (hideConts context) [] Eff.empty Eff.empty
     exact Eff.Covers.refl _ _ _

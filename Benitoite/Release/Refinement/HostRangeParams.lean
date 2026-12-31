@@ -130,7 +130,7 @@ theorem Ty.instR_scoped_rvar (rs : List RangeExpr) (o : OpaqueName) (k : Kind) {
 theorem Ty.LeQ.scoped_host_of_mem {P : Program} {Γ : Ctx} {Φ : List Pred} {o : OpaqueName}
     {r s : RangeExpr} (hr : r.FitsKind .host) (hs : s.FitsKind .host) (hw : s.WF) :
     (∀ σ t, s.Mem σ .host t → r.Mem σ .host t) →
-      Ty.LeQ P Γ Φ (.scoped o .host (.fixed s)) (.scoped o .host (.fixed r)) := fun h =>
+      Ty.LeQ P L A Γ Φ (.scoped o .host (.fixed s)) (.scoped o .host (.fixed r)) := fun h =>
   .scoped ((RangeExpr.covers_host_iff hr hs hw).mpr h)
 
 /-- 範囲の位置を持たない署名でも、種類 host の範囲パラメータの宣言は署名の形成の条件を満たす（範囲変数の個数は
@@ -167,7 +167,7 @@ example (B : Builtins) (b : PrimName) (p : HostPattern) (hp : p.WF ∧ p.Canonic
 example (P : Program) (o : OpaqueName) :
     Ty.instR [.host (.name (.exact ["api", "example", "com"]))] (.scoped o .host (.rvar 0)) =
         .scoped o .host (.fixed (.host (.name (.exact ["api", "example", "com"])))) ∧
-      Ty.LeQ P [] [] (.scoped o .host (.fixed (.host (.name (.exact ["api", "example", "com"])))))
+      Ty.LeQ P [] .empty [] [] (.scoped o .host (.fixed (.host (.name (.exact ["api", "example", "com"])))))
         (.scoped o .host (.fixed (.host (.name (.one ["example", "com"]))))) := by
   refine ⟨Ty.instR_scoped_rvar _ _ _ rfl, Ty.LeQ.scoped_host_of_mem (by decide) (by decide) (by decide) ?_⟩
   intro σ t hm

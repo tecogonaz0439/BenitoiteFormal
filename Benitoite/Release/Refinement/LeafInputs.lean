@@ -21,7 +21,7 @@ theorem StateTyE.fnRef_contract_inputs_ranges {P B σ Eb q k μ f ts es rs ws}
           (Qsig d.params d.ret d.eff) Qempty ts es d.eff) ∧
       (SignatureInstance P [] [] (d.instTel rs) (TypeCtx.kinds d.tparams) ts es) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (instantiatedTel (d.instTel rs) ts es) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨d,u,rs',hrs,hrange,h0,h1,h2,h3,core,relation⟩ := hf.inv_fnRef_ranges rfl
@@ -45,7 +45,7 @@ theorem StateTyE.fnRef_contract_inputs {P B σ Eb q k μ f ts es ws}
           (Qsig d.params d.ret d.eff) Qempty ts es d.eff) ∧
       (SignatureInstance P [] [] d.tel (TypeCtx.kinds d.tparams) ts es) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (instantiatedTel d.tel ts es) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   simpa only [Def.instTel_nil] using state.fnRef_contract_inputs_ranges (rs := []) hP hPB hB view
 
 example {P B σ Eb q k μ f ts es ws}
@@ -70,7 +70,7 @@ theorem StateTyE.op_contract_inputs {P B σ Eb q k μ o ts ws}
       (SatAll B [] ts od.tparams) ∧
       (SignatureInstance P [] [] od.tel (List.replicate od.tparams.length .value) ts []) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (instantiatedTel od.tel ts []) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨od,u,h0,h1,h2,h3,core,relation⟩ := hf.inv_op rfl
@@ -103,7 +103,7 @@ theorem StateTyE.lam_contract_inputs {P B σ Eb q k μ ns ps body ws}
           (some (r.shiftV ps.length 0)) body (r.shiftV ps.length 0) (Eff.shiftV ps.length 0 ε) []) ∧
       (Ty.Declared P [] [] (.fn ns ps r ε)) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (Ty.toTel ns ps r ε) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨r,ε,u,h0,h1,h2,h3,h4,core,relation⟩ := hf.inv_lam rfl
@@ -132,7 +132,7 @@ theorem StateTyE.dependentLam_contract_inputs {P B σ Eb q k μ t body ws}
       (Ty.Annotation P [] [] (.dependentFn t)) ∧
       (TelBodyTy P B (hideBuilders Ψ) Qempty [] (hideConts []) [] t body) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨u,h0,h1,core,relation⟩ := hf.inv_dependentLam rfl
@@ -162,7 +162,7 @@ theorem StateTyE.closure_contract_inputs {P B σ Eb q k μ runtime body ws}
       Tel.RuntimeShape runtime t ∧
       DependentClosureTy P B Ψ body t ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨t,u,h0,h1,h2,core,relation⟩ := hf.inv_closure rfl
@@ -193,7 +193,7 @@ theorem StateTyE.raise_contract_inputs {P B σ Eb q k μ t e ws}
       (Ordinary e) ∧
       (t.HasKind P (TypeCtx.kinds []) .value) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (Ty.toTel ["error"] [e] t (Eff.singleFail e)) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨u,h0,h1,h2,h3,core,relation⟩ := hf.inv_raise rfl
@@ -224,7 +224,7 @@ theorem StateTyE.externalRef_contract_inputs {P B σ Eb q k μ f ts ws}
       ExternalCallAdmissible P B [] d ts ∧
       SignatureInstance P [] [] d.parameters d.kinds ts [] ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws (instantiatedTel d.parameters ts []) result effects ∧
-      Ty.LeQ P [] [] result a ∧ Eff.Covers [] [] ec effects := by
+      Ty.LeQ P [] .empty [] [] result a ∧ Eff.Covers [] [] ec effects := by
   obtain ⟨Ψ,R,a,ec,target,r0,e0,store,typed,hf,_,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨d,u,h0,h1,h2,h3,core,relation⟩ := hf.inv_externalRef rfl

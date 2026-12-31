@@ -16,7 +16,7 @@ private theorem list_cont_aux {P B Ψ Q C Γ Φ v T a}
     | nil => rfl
     | cons hv _ => exact False.elim (ha (hv.notContCore (by subst Γ; simp [Ctx.WF])))
   | .V_Normal (a := T0) hv =>
-    have hl : Ty.LeQ P Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
+    have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨b, hb, hba⟩ := hl.listCore_right ht
     exact list_cont_aux hv hΓ hb (fun hn => ha (hba.notContCore.mp hn))
   | .V_Sub hv hl .. =>

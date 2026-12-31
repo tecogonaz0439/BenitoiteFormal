@@ -54,7 +54,7 @@ theorem partialCallDirect_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p f 
       (ds.map (fun d => d.toVal.rename (· + (args.holeTypes.length + as.length))) ++
         recordFields args.positions.length args.positions (args.argVals as.length) (.const .unit))
       (Tel.shiftV (args.holeTypes.length + as.length) 0 t) r' e')
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany as.length (liftMany args.holeTypes.length Φ)) r' (r.shiftV (args.holeTypes.length + as.length) 0))
     (hc : Eff.Covers
@@ -157,7 +157,7 @@ theorem partialCallDirectDep_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p
       (ds.map (fun d => d.toVal.rename (· + (args.holeTypes.length + as.length))) ++
         recordFields args.positions.length args.positions (args.argVals as.length) (.const .unit))
       (Tel.shiftV (args.holeTypes.length + as.length) 0 t) r' e')
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams ((hideConts Γ).extendMany args.holeTypes) (as.map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany as.length (liftMany args.holeTypes.length Φ)) r' (ret.shiftV as.length 0))
     (hc : Eff.Covers
@@ -214,7 +214,7 @@ theorem dictValueDep_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p e names
     (hret : Ty.AnnotationR D.core ks C ((hideConts Γ).extendMany ps) ret)
     (hv : ValsTel D B ks C Γ ps.length ((hideConts Γ).extendMany ps) (liftMany ps.length Φ)
       (ds.map (fun d => d.toVal.rename (· + ps.length)) ++ boundVars ps.length) (Tel.shiftV ps.length 0 t) r' e')
-    (hle : Ty.LeQ D.core ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) r' ret)
+    (hle : Ty.LeQ D.core [] .empty ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) r' ret)
     (hc : Eff.Covers ((hideConts Γ).extendMany ps) (liftMany ps.length Φ) eff e')
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B) (σ : Instance ks) :
     ExprCore P B op Q Δ C Γ Φ R p e (.dependentFn (signatureTel names ps ret eff)) Eff.empty σ.val := by
@@ -243,7 +243,7 @@ theorem partial_indirect_body_core {D : Declarations} {P B ks op Q C Γ Φ f arg
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ))
       (recordFields args.positions.length args.positions (args.argVals (as.length + 1)) (.const .unit))
       (Tel.shiftV (args.holeTypes.length + (as.length + 1)) 0 t) r' e')
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams (Γhole)
         ((Ty.dependentFn t :: as).map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ)) r' (b.shiftV (as.length + 1) 0))
@@ -357,7 +357,7 @@ theorem partialCall_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p f names 
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ))
       (recordFields args.positions.length args.positions (args.argVals (as.length + 1)) (.const .unit))
       (Tel.shiftV (args.holeTypes.length + (as.length + 1)) 0 t) r' e')
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) ((Ty.dependentFn t :: as).map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ)) r' (r.shiftV (args.holeTypes.length + (as.length + 1)) 0))
     (hc : Eff.Covers
@@ -406,7 +406,7 @@ theorem partialCallDep_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p f nam
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ))
       (recordFields args.positions.length args.positions (args.argVals (as.length + 1)) (.const .unit))
       (Tel.shiftV (args.holeTypes.length + (as.length + 1)) 0 t) r' e')
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams ((hideConts Γ).extendMany args.holeTypes) ((Ty.dependentFn t :: as).map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany (as.length + 1) (liftMany args.holeTypes.length Φ)) r' (ret.shiftV (as.length + 1) 0))
     (hc : Eff.Covers

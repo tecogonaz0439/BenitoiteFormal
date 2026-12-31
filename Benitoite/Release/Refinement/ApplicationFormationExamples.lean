@@ -3,7 +3,7 @@ import Benitoite.Release.Refinement.ComputationInversion
 /-! # 呼出しの形成条件を満たす入力と満たさない入力 -/
 namespace Benitoite.Release.Refinement.ApplicationFormationExamples
 
-private theorem tvar_source {P Γ Φ a b i} (h : Ty.LeQ P Γ Φ a b)
+private theorem tvar_source {P Γ Φ a b i} (h : Ty.LeQ P L A Γ Φ a b)
     (hb : b.norm.core = .tvar i) : a.norm.core = .tvar i := by
   match h with
   | .refl => exact hb
@@ -31,7 +31,7 @@ theorem source (P : Program) (B : Builtins) (Ψ : StoreTy) :
 /-- 同じ呼出しの結果への部分型を持つ依存実引数列は存在しない。 -/
 theorem no_telescope (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ¬ ∃ t a e, HasTypeTelArgsQ P B Ψ Qempty [] context [] [] t a e ∧
-      Ty.LeQ P context [] a (.tvar 0) := by
+      Ty.LeQ P [] .empty context [] a (.tvar 0) := by
   rintro ⟨t,a,e,args,le⟩
   have wf := Ty.WF.core (Ty.wf_norm (open_telArgs_annotation args).wf.1)
   have eq := tvar_source le rfl
@@ -44,7 +44,7 @@ theorem common_application_false (P : Program) (B : Builtins) (Ψ : StoreTy) :
         (.app (.var 0) []) (.tvar 0) Eff.empty [] →
       ∃ t a e, HasTypeVQ P B Ψ Qempty [] context [] (.var 0) (.dependentFn t) ∧
         HasTypeTelArgsQ P B Ψ Qempty [] context [] [] t a e ∧
-        Ty.LeQ P context [] a (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
+        Ty.LeQ P [] .empty context [] a (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
   intro common
   obtain ⟨t,a,e,_,args,le,_⟩ := common (source P B Ψ)
   exact no_telescope P B Ψ ⟨t,a,e,args,le⟩
@@ -62,7 +62,7 @@ theorem formed_contrast (P : Program) (B : Builtins) (Ψ : StoreTy) :
       (.app (.var 0) []) (.base .unit) Eff.empty [] ∧
     ∃ t a e, HasTypeVQ P B Ψ Qempty [] Γ [] (.var 0) (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] Γ [] [] t a e ∧
-      Ty.LeQ P Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
+      Ty.LeQ P [] .empty Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
   dsimp
   have raw : HasTypeVQ P B Ψ Qempty [] [some (.fn [] [] (.base .unit) Eff.empty)] []
       (.var 0) (.fn [] [] (.base .unit) Eff.empty) :=
@@ -89,7 +89,7 @@ theorem common_formed {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Decla
     let Γ : Ctx := [some (.fn [] [] (.base .unit) Eff.empty)]
     ∃ t a e, HasTypeVQ P B Ψ Qempty [] Γ [] (.var 0) (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] Γ [] [] t a e ∧
-      Ty.LeQ P Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
+      Ty.LeQ P [] .empty Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
   dsimp
   have ann : Ty.Annotation P [] [] (.fn [] [] (.base .unit) Eff.empty) :=
     ⟨⟨⟨rfl,by simp⟩,trivial,trivial,trivial,rfl⟩,⟨trivial,trivial,trivial⟩,
@@ -107,7 +107,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ¬ CaptureContextRegular P [] context ∧ ¬ Ctx.WF 0 0 context ∧
     (∃ ns ps r e, HasTypeVQ P B Ψ Qempty [] context [] (.var 0) (.fn ns ps r e) ∧
       HasTypeVsQ P B Ψ Qempty [] context [] [] ps ∧
-      Ty.LeQ P context [] r (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
+      Ty.LeQ P [] .empty context [] r (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
   refine ⟨context_not_regular P,context_not_wf,?_⟩
   rcases (source P B Ψ).inv_app rfl with direct | ⟨t,a,e,_,args,le,_⟩
   · exact direct
@@ -118,12 +118,12 @@ example {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ) :
     (let Γ : Ctx := [some (.fn [] [] (.base .unit) Eff.empty)]
       ∃ t a e, HasTypeVQ P B Ψ Qempty [] Γ [] (.var 0) (.dependentFn t) ∧
         HasTypeTelArgsQ P B Ψ Qempty [] Γ [] [] t a e ∧
-        Ty.LeQ P Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e) ∧
+        Ty.LeQ P [] .empty Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e) ∧
     ¬ (HasTypeCQ P B Ψ Qempty [] context [] none
         (.app (.var 0) []) (.tvar 0) Eff.empty [] →
       ∃ t a e, HasTypeVQ P B Ψ Qempty [] context [] (.var 0) (.dependentFn t) ∧
         HasTypeTelArgsQ P B Ψ Qempty [] context [] [] t a e ∧
-        Ty.LeQ P context [] a (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) :=
+        Ty.LeQ P [] .empty context [] a (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) :=
   ⟨common_formed hw hs hd,common_application_false P B Ψ⟩
 
 end Benitoite.Release.Refinement.ApplicationFormationExamples

@@ -132,7 +132,7 @@ private theorem data_obs_bind {P d as bs} (h : DataObservationLe P d as bs)
     intro a _
     simp only [Ty.bind, Ty.observationType_norm]
     exact obs_bind a θ
-  change TypeArgsLe _ [] [] _ _ _ at hh ⊢
+  change TypeArgsLe _ [] .empty [] [] _ _ _ at hh ⊢
   rw [he as, he bs]
   simpa only [List.length_map] using hh
 

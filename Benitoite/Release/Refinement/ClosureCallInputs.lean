@@ -13,9 +13,9 @@ theorem HasTypeCQ.call_inputs {P B Ψ Q C Γ Φ R code a e L f ws}
     (hc : code = .app f ws) (O : Tel → Prop)
     (origin : ∀ T, HasTypeVQ P B Ψ Qempty [] [] [] f T →
       ∃ t u, Ty.Annotation P [] [] (.dependentFn t) ∧ T.fnCore = some u ∧
-        TelClosure P [] [] t u ∧ O t) :
+        TelClosure P [] .empty [] [] t u ∧ O t) :
     ∃ t r g, O t ∧ HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g := by
   match h with
   | .C_DependentApp hv ha =>
     subst Q C Γ Φ
@@ -58,7 +58,7 @@ theorem HasTypeCQ.closure_inputs {P B Ψ R code a e L runtime body ws}
     (hc : code = .app (.closure runtime body) ws) :
     ∃ t r g, Tel.RuntimeShape runtime t ∧ DependentClosureTy P B Ψ body t ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g := by
   obtain ⟨t,r,g,⟨hr,hb⟩,ha,hl,he⟩ := h.call_inputs hw hs hd rfl rfl rfl rfl hc
     (fun t => Tel.RuntimeShape runtime t ∧ DependentClosureTy P B Ψ body t) (by
       intro T hv
@@ -69,7 +69,7 @@ theorem HasTypeCQ.closure_inputs {P B Ψ R code a e L runtime body ws}
 theorem HasTypeVQ.fun_origin {P B Ψ Q C Γ Φ v T f d ts es}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .fnRef f ts es)
     (hd : P.defs f = some d) :
-    ∃ u, T.fnCore = some u ∧ TelClosure P Γ Φ (instantiatedTel d.tel ts es) u := by
+    ∃ u, T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel d.tel ts es) u := by
   obtain ⟨d',u,hl,_,_,_,hu,hr⟩ := h.inv_fnRef hv
   cases Option.some.inj (hl.symm.trans hd)
   exact ⟨u,hu,hr⟩
@@ -77,7 +77,7 @@ theorem HasTypeVQ.fun_origin {P B Ψ Q C Γ Φ v T f d ts es}
 theorem HasTypeVQ.fun_origin_ranges {P B Ψ Q C Γ Φ v T f d ts es rs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T)
     (hv : v = .fnRef f ts es (rs.map RangeIx.fixed)) (hd : P.defs f = some d) :
-    ∃ u, T.fnCore = some u ∧ TelClosure P Γ Φ (instantiatedTel (d.instTel rs) ts es) u := by
+    ∃ u, T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (d.instTel rs) ts es) u := by
   obtain ⟨d',u,rs',hrs,_,hl,_,_,_,hu,hr⟩ := h.inv_fnRef_ranges hv
   have he : rs = rs' := by
     have hc := congrArg closedRanges hrs
@@ -94,7 +94,7 @@ theorem HasTypeCQ.fun_apply_all_ranges {P B σ Ψ μ R code a e L f d ts es rs w
     (hg : ∀ v ∈ ws, v.Ground) :
     ∃ r g, ClosureTy P B Ψ [] (some r)
       (.mk (Capture.empty.extendMany ws) ((d.body.instR rs).substTy ts es)) r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g := by
   obtain ⟨t,r,g,ho,ha,hle,hcov⟩ := h.call_inputs hs.wf hs.sorted hs.declared
     rfl rfl rfl rfl hc
     (fun t => Ty.Annotation P [] [] (.dependentFn t) ∧ t.Normal ∧
@@ -118,7 +118,7 @@ theorem HasTypeCQ.fun_apply_all {P B σ Ψ μ R code a e L f d ts es ws}
     (hg : ∀ v ∈ ws, v.Ground) :
     ∃ r g, ClosureTy P B Ψ [] (some r)
       (.mk (Capture.empty.extendMany ws) (d.body.substTy ts es)) r g ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e g := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e g := by
   simpa only [Comp.instR_nil] using h.fun_apply_all_ranges (rs := []) hP hPB hB hs hc hd hg
 
 end

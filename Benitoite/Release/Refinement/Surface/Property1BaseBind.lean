@@ -101,7 +101,7 @@ theorem HasTypeVsQ.getElem? {P B Ψ Q C Γ Φ vs as} {i : Nat} {v a} (h : HasTyp
 /-- 値の列の第 i 要素の引数の型付けと包含。 -/
 theorem ValsTys.getElem {D B C Γ0 k Γ Φ vs as} {i : Nat} {v a} (h : ValsTys D B C Γ0 k Γ Φ vs as)
     (hv : vs[i]? = some v) (ha : as[i]? = some a) :
-    ∃ (av : Ty), ArgVal D B C Γ0 k Γ Φ v av ∧ Ty.LeQ D.core Γ Φ av a ∧ Ty.Annotation D.core C Γ a := by
+    ∃ (av : Ty), ArgVal D B C Γ0 k Γ Φ v av ∧ Ty.LeQ D.core [] .empty Γ Φ av a ∧ Ty.Annotation D.core C Γ a := by
   induction vs generalizing as i with
   | nil => cases hv
   | cons w vs ih =>

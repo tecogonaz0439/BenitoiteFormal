@@ -52,8 +52,8 @@ theorem StoreOk.builder_cell {P B σ Ψ μ l kind}
 /-- 同じ場所の参照又はLazyの直接前提を、開いた文脈でも保持する。 -/
 theorem HasTypeVQ.inv_loc {P B Ψ Q C Γ Φ v T l}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .loc l) :
-    (∃ a, Ψ l = some (.ref a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P Γ Φ (.reference a) T) ∨
-    (∃ a, Ψ l = some (.lazy a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P Γ Φ (.lazy a) T) := by
+    (∃ a, Ψ l = some (.ref a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P [] .empty Γ Φ (.reference a) T) ∨
+    (∃ a, Ψ l = some (.lazy a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P [] .empty Γ Φ (.lazy a) T) := by
   match h with
   | .V_LocRef hl hd => cases hv; exact Or.inl ⟨_,hl,hd,.refl⟩
   | .V_LocLazy hl hd => cases hv; exact Or.inr ⟨_,hl,hd,.refl⟩
@@ -117,7 +117,7 @@ example {P B σ Ψ μ Q C Φ v T a}
 example {P B σ Ψ μ Q C Φ v T a}
     (typed : HasTypeVQ P B Ψ Q C [] Φ v T) (core : T.lazyCore = some a)
     (store : StoreOk P B σ Ψ μ) :
-    ∃ l b, v = .loc l ∧ Ty.LeQ P [] Φ b a ∧
+    ∃ l b, v = .loc l ∧ Ty.LeQ P [] .empty [] Φ b a ∧
       ((∃ q, μ l = some (.thunk q) ∧ ClosureTy P B (hideBuilders Ψ) [] none q b Eff.empty) ∨
        (∃ w, μ l = some (.done w) ∧ HasTypeV P B Ψ [] [] [] w b)) := by
   obtain ⟨l,b,hv,hl,le⟩ := typed.canonical_lazy core

@@ -417,7 +417,7 @@ termination_by structural h
 private theorem resume_inv {P B Ψ Q C Γ Φ R code a e L l v}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (he : code = .resume (.loc l) v) :
     ∃ x t ec r, Ψ l = some (.cont x t ec r) ∧ r.map Ty.norm = R.map Ty.norm ∧
-      HasTypeVQ P B Ψ Q C Γ Φ v x.norm ∧ Ty.LeQ P Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
+      HasTypeVQ P B Ψ Q C Γ Φ v x.norm ∧ Ty.LeQ P [] .empty Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
   match h with
   | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.convert (Ty.norm_idem _),.refl _ _ _⟩
   | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩

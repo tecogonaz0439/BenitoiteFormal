@@ -14,7 +14,7 @@ theorem single_inputs {P B Ψ b sg ts es rs ws a e k p σ u}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground)
     (sh : B.ShapeOk b sg) (shape : sg.shape = .single k p)
@@ -24,7 +24,7 @@ theorem single_inputs {P B Ψ b sg ts es rs ws a e k p σ u}
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧
       sg.shapeAt ws = .single k p := by
   obtain ⟨a₀,e₀,original,le,covers⟩ := relation.apply
@@ -39,7 +39,7 @@ theorem request_inputs {P B Ψ b sg ts es rs ws a e p σ u A}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground)
     (sh : B.ShapeOk b sg) (shape : sg.shape = .single .endpoint p)
@@ -49,7 +49,7 @@ theorem request_inputs {P B Ψ b sg ts es rs ws a e p σ u A}
     ∃ a₀ e₀ r w target req,
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       ws[p]? = some w ∧ sg.shapeAt ws = .single .endpoint p ∧
       (w = .checkedRequest target req ∨
         ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
@@ -70,7 +70,7 @@ example {P B Ψ b sg ts es rs ws a e k p σ}
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧ sg.shapeAt ws = .single k p :=
   single_inputs args.admissible args.ranges args.signature .refl args.arguments
     args.ground sh shape sc.namesWF had
@@ -84,7 +84,7 @@ example {P B Ψ b sg ts es rs ws a e p σ A}
     ∃ a₀ e₀ r w target req,
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
-      Ty.LeQ P [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       ws[p]? = some w ∧ sg.shapeAt ws = .single .endpoint p ∧
       (w = .checkedRequest target req ∨
         ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
@@ -95,7 +95,7 @@ example {P B Ψ b sg ts es rs ws a e p σ A}
 
 /-- 比較不能な入力範囲の間には、scoped の部分型による拡大はない。 -/
 example {P Γ Φ o k r s} (incomparable : ¬ s.Covers r) :
-    ¬ Ty.LeQ P Γ Φ (.scoped o k (.fixed r)) (.scoped o k (.fixed s)) := by
+    ¬ Ty.LeQ P [] .empty Γ Φ (.scoped o k (.fixed r)) (.scoped o k (.fixed s)) := by
   intro le
   obtain ⟨ix,ht,hc⟩ := le.holds (Or.inl rfl)
   rcases ht with ht | ht

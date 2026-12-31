@@ -67,7 +67,7 @@ theorem StateTyE.path_bases_apply_all {P B σ Eb q b s k μ}
 private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
     (h : HasTypeCQ P B Ψ Q C Γ Φ Rs m a e L) (hc : CaptureOk P B Ψ R Γ Φ cap)
     (hQ : Q = Qempty) (hC : C = []) (hm : m = .issuePathBases b) :
-    Ty.LeQ P [] [] .pathBases (cap.closeTy a) := by
+    Ty.LeQ P [] .empty [] [] .pathBases (cap.closeTy a) := by
   match h with
   | .C_IssuePathBases _ _ _ _ _ _ _ _ => subst Q C; cases hm; exact .refl
   | .C_Sub hb hl _ _ _ _ =>
@@ -85,7 +85,7 @@ termination_by structural h
 
 theorem ClosureTy.issue_path_bases_input {P B Ψ R q a e b}
     (hq : ClosureTy P B Ψ [] R q a e) (hv : q.view = .issuePathBases b) :
-    Ty.LeQ P [] [] .pathBases a := by
+    Ty.LeQ P [] .empty [] [] .pathBases a := by
   obtain ⟨cap,Γ,Φ,Rs,m,as,es,L,ρ,rfl,hc,hb,hl,hr,rfl,rfl,hrs⟩ := hq.open_zero
   cases m
   case issuePathBases b0 => cases hv; exact issue_source hb hc rfl rfl rfl

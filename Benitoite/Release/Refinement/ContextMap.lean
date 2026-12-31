@@ -90,16 +90,16 @@ theorem Ctx.TypeMap.extend {Γ Δ} (h : Ctx.TypeMap Γ Δ) (a b : Ty)
         exact ⟨v.shiftV 1 0, by simp [Ctx.extend, List.getElem?_map, hv],
           (shifted u v hs ho hf).1, (shifted u v hs ho hf).2.1, (shifted u v hs ho hf).2.2⟩
 
-theorem Ty.LeQ.context {Γ Δ Φ a b} (h : Ty.LeQ P Γ Φ a b) (hm : Ctx.TypeMap Γ Δ) : Ty.LeQ P Δ Φ a b := by
+theorem Ty.LeQ.context {Γ Δ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (hm : Ctx.TypeMap Γ Δ) : Ty.LeQ P L A Δ Φ a b := by
   simpa only [Ty.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
-theorem TelLe.context {Γ Δ Φ t u} (h : TelLe P Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelLe P Δ Φ t u := by
+theorem TelLe.context {Γ Δ Φ t u} (h : TelLe P L A Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelLe P L A Δ Φ t u := by
   simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
-theorem TelClosure.context {Γ Δ Φ t u} (h : TelClosure P Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelClosure P Δ Φ t u := by
+theorem TelClosure.context {Γ Δ Φ t u} (h : TelClosure P L A Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelClosure P L A Δ Φ t u := by
   simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
 
-theorem TelLe.norm {Γ Φ t u} (h : TelLe P Γ Φ t u) : TelLe P Γ Φ (Tel.norm t) (Tel.norm u) := by
+theorem TelLe.norm {Γ Φ t u} (h : TelLe P L A Γ Φ t u) : TelLe P L A Γ Φ (Tel.norm t) (Tel.norm u) := by
   simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ)
-theorem TelClosure.norm {Γ Φ t u} (h : TelClosure P Γ Φ t u) : TelClosure P Γ Φ (Tel.norm t) (Tel.norm u) := by
+theorem TelClosure.norm {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) : TelClosure P L A Γ Φ (Tel.norm t) (Tel.norm u) := by
   simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ)
 
 mutual

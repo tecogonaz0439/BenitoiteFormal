@@ -86,7 +86,7 @@ theorem case_C_Sub :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {Δ : LocalCtx} {R : Option Ty}
   {m : Comp} {a b : Ty} {ε ε' : Eff},
   HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-    Ty.LeQ P Γ Φ a b →
+    Ty.LeQ P [] .empty Γ Φ a b →
       Eff.Covers Γ Φ ε' ε →
         Ty.WF 0 (List.length C) (List.length Γ) b →
           Ty.Sorted Γ b → Ty.Declared P C Γ b → CGoal P B Ψ Q C Γ Φ R m a ε Δ → CGoal P B Ψ Q C Γ Φ R m b ε' Δ := by

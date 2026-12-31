@@ -115,7 +115,7 @@ theorem forget_refined {P B Ψ Q C Γ Φ v} {a : Ty} {p : Pred}
       intro q hq; simpa only [Ty.predicates_norm,Ty.refinementPredicates] using List.mem_append_left p.conjuncts hq)
     exact .V_Sub₀ h (Ty.LeQ.norm (.forget (a := a) (p := p))) hb.wf hb.sorted hb.declared
 
-theorem args_ordinary {P Γ Φ vars xs ys} (h : TypeArgsLe P Γ Φ vars xs ys)
+theorem args_ordinary {P Γ Φ vars xs ys} (h : TypeArgsLe P L A Γ Φ vars xs ys)
     (ho : ∀ a ∈ xs, Ordinary a) : ∀ b ∈ ys, Ordinary b := by
   match h with
   | .nil => intro b hb; cases hb

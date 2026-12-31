@@ -374,7 +374,7 @@ theorem ReflectChecker.boolLit_sort {K : ReflectChecker} (hK : K.MathLayerSpec) 
         exact ReflectChecker.boolLit_sort hK hS hl g' (h.ty 0) ε (hh.ty 0) hg' hc'
       · obtain ⟨hc', hs⟩ := hK.sub hc
         simp only [Check.subtype] at hs
-        have hle := CheckSubtyping.LeCertificate.checkAs_sound (hh.ty 0) ha (hh.le 0) hs
+        have hle := CheckSubtyping.LeCertificate.checkAs_sound (L := []) (A := .empty) (hh.ty 0) ha (hh.le 0) hs
         exact hle.sort_target (ReflectChecker.boolLit_sort hK hS hl g' (h.ty 0) (h.eff 0) (hh.ty 0) hg' hc')
           (fun k => by simp)
       · rw [hS.layer_mismatch.1] at hc

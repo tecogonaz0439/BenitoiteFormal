@@ -6,7 +6,7 @@ import Benitoite.Release.Refinement.CoverageRefinement
 
 namespace Benitoite.Release.Refinement
 
-private theorem base_core_iff {P Γ Φ a b tag} (h : Ty.LeQ P Γ Φ a b) :
+private theorem base_core_iff {P Γ Φ a b tag} (h : Ty.LeQ P L A Γ Φ a b) :
     a.norm.core = .base tag ↔ b.norm.core = .base tag := by
   match h with
   | .refl => rfl
@@ -42,7 +42,7 @@ private theorem canonical_list_aux {P B Ψ Q C Γ Φ v T a}
   | .V_Var hi _ => subst Γ; simp at hi
   | .V_List .. => exact ⟨_,rfl⟩
   | .V_Normal (a := T0) h =>
-    obtain ⟨b,hb,_⟩ := (show Ty.LeQ P Γ Φ T0 T0.norm from .convert (Ty.norm_idem T0).symm).listCore_right ht
+    obtain ⟨b,hb,_⟩ := (show Ty.LeQ P [] .empty Γ Φ T0 T0.norm from .convert (Ty.norm_idem T0).symm).listCore_right ht
     exact canonical_list_aux h hΓ hb
   | .V_Sub h le .. =>
     obtain ⟨b,hb,_⟩ := le.listCore_right ht
@@ -86,7 +86,7 @@ theorem HasTypeVQ.canonical_boolean {P B Ψ Q C Φ v T}
 /-- List の構文と元要素の導出を同時に取り出す。 -/
 theorem HasTypeVQ.canonical_list {P B Ψ Q C Φ v T a}
     (h : HasTypeVQ P B Ψ Q C [] Φ v T) (ht : T.listCore = some a) :
-    ∃ vs b, v = .list vs ∧ HasTypeEachQ P B Ψ Q C [] Φ vs b ∧ Ty.LeQ P [] Φ b a := by
+    ∃ vs b, v = .list vs ∧ HasTypeEachQ P B Ψ Q C [] Φ vs b ∧ Ty.LeQ P [] .empty [] Φ b a := by
   obtain ⟨vs,hv⟩ := canonical_list_aux h rfl ht
   obtain ⟨b,hb,c,hc,le⟩ := h.inv_list hv
   cases Option.some.inj (hc.symm.trans ht)
@@ -128,12 +128,12 @@ theorem HasTypeVQ.inv_externalRef {P B Ψ Q C Γ Φ v T f ts}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .externalRef f ts) :
     ∃ d u, P.externalFunction f = some d ∧ d.WF P ∧ ExternalCallAdmissible P B C d ts ∧
       SignatureInstance P C Γ d.parameters d.kinds ts [] ∧
-      T.fnCore = some u ∧ TelClosure P Γ Φ (instantiatedTel d.parameters ts []) u := by
+      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel d.parameters ts []) u := by
   match h with
   | .V_ExternalRef hd hw ha hi => cases hv; exact ⟨_,_,hd,hw,ha,hi,rfl,.refl⟩
   | .V_Normal (a := T0) hh =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
-    have hl : Ty.LeQ P Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
+    have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw',ht'⟩ := hl.fnCore hu
     exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'⟩
   | .V_Sub hh hl _ _ _ =>
@@ -155,7 +155,7 @@ theorem HasTypeVQ.inv_externalHandle {P B Ψ Q C Γ Φ v T handle ts}
     ∃ td : ExternalTypeDecl, P.externalType handle.typeId = some td ∧
       td.component = handle.component ∧ td.resource = handle.resource ∧
       ts.length = td.arity ∧ Ty.Annotation P C Γ (.external handle.typeId ts) ∧
-      Ty.LeQ P Γ Φ (.external handle.typeId ts) T := by
+      Ty.LeQ P [] .empty Γ Φ (.external handle.typeId ts) T := by
   match h with
   | .V_ExternalHandle _ td h0 h1 h2 h3 h4 => cases hv; exact ⟨td,h0,h1,h2,h3,h4,.refl⟩
   | .V_Normal h =>
@@ -169,7 +169,7 @@ theorem HasTypeVQ.inv_externalHandle {P B Ψ Q C Γ Φ v T handle ts}
 
 theorem HasTypeVQ.inv_pathBases {P B Ψ Q C Γ Φ v T snapshot}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .pathBases snapshot) :
-    snapshot.Valid ∧ Ty.LeQ P Γ Φ .pathBases T := by
+    snapshot.Valid ∧ Ty.LeQ P [] .empty Γ Φ .pathBases T := by
   match h with
   | .V_PathBases hs => cases hv; exact ⟨hs,.refl⟩
   | .V_Normal h =>
@@ -184,7 +184,7 @@ theorem HasTypeVQ.inv_pathBases {P B Ψ Q C Γ Φ v T snapshot}
 theorem HasTypeVQ.inv_scopePattern {P B Ψ Q C Γ Φ v T range}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .scopePattern range) :
     ∃ kind, range.WF ∧ range.Canonical ∧ range.FitsKind kind ∧
-      Ty.LeQ P Γ Φ (.scopePattern kind) T := by
+      Ty.LeQ P [] .empty Γ Φ (.scopePattern kind) T := by
   match h with
   | .V_ScopePattern hw hc hk => cases hv; exact ⟨_,hw,hc,hk,.refl⟩
   | .V_Normal h =>
@@ -235,7 +235,7 @@ theorem typeCode_norm (a : Ty) : typeCode a.norm = typeCode a := by
     unfold Ty.foldFn
     split <;> rfl
 
-private theorem typeCode_le {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
+private theorem typeCode_le {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     typeCode a = typeCode b := by
   match h with
   | .refl => rfl

@@ -16,7 +16,7 @@ theorem partialCon_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p c cd ts a
       (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany as.length (liftMany args.holeTypes.length Φ)) (args.argVals as.length)
       (cd.args.map (Ty.subst (shiftTs (args.holeTypes.length + as.length) ts) [])))
-    (hle : Ty.LeQ D.core
+    (hle : Ty.LeQ D.core [] .empty
       (bindParams (bindParams (hideConts Γ) (outerParams args.holeTypes 0)) (as.map (Ty.shiftV args.holeTypes.length 0)))
       (liftMany as.length (liftMany args.holeTypes.length Φ))
       (.data cd.data (shiftTs (args.holeTypes.length + as.length) ts))

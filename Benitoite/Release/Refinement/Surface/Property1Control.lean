@@ -40,7 +40,7 @@ theorem facts_lift_cond (Γ : Ctx) (Φ : List Pred) (a : Ty) (b : Bool) :
 
 /-- 条件の計算を束縛し、その値で分岐する。枝は条件の値を束縛した文脈で型付ける。 -/
 theorem ite_typed {Γ Φ R L m yes no a b ε} (hm : HasTypeCQ P B StoreTy.empty Q C Γ Φ R m a ε L)
-    (ho : Ordinary a) (hle : Ty.LeQ P (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
+    (ho : Ordinary a) (hle : Ty.LeQ P [] .empty (Γ.extend a) (Φ.map Pred.lift) (a.shiftV 1 0) (.base .boolean))
     (hy : HasTypeCQ P B StoreTy.empty Q C (Γ.extend a) (boolCond (.var 0) true :: Φ.map Pred.lift)
       (R.map (Ty.shiftV 1 0)) yes (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 L))
     (hn : HasTypeCQ P B StoreTy.empty Q C (Γ.extend a) (boolCond (.var 0) false :: Φ.map Pred.lift)

@@ -44,7 +44,7 @@ theorem nested_not_wf {nr nt nv : Nat} : ¬ (Ty.refined b .truth).WF nr nt nv :=
 theorem a_sorted : a.Sorted [] := ⟨trivial, trivial, trivial⟩
 theorem b_sorted : b.Sorted [] := ⟨a_sorted, trivial⟩
 
-theorem subtype_outside : Ty.LeQ P [] [] a b := .introduce trivial .truth
+theorem subtype_outside : Ty.LeQ P L A [] [] a b := .introduce trivial .truth
 
 theorem context_facts : Γ.facts = [] ∧ Δ.facts = [] := ⟨rfl, rfl⟩
 

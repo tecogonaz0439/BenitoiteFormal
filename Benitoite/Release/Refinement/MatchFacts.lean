@@ -570,7 +570,7 @@ theorem RootShape.norm {P a v} : RootShape P a.norm v ↔ RootShape P a v := by
   | dependentFn t => unfold Ty.norm Ty.foldFn; split <;> rfl
   | _ => rfl
 
-theorem RootShape.subtype {P Γ Φ a b v} (h : Ty.LeQ P Γ Φ a b)
+theorem RootShape.subtype {P Γ Φ a b v} (h : Ty.LeQ P L A Γ Φ a b)
     (hv : RootShape P a v) : RootShape P b v := by
   match h with
   | .refl => exact hv

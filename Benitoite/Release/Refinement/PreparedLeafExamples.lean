@@ -91,7 +91,7 @@ def outerLength : Pred := .eq (.measure .listLength (.var 0)) (.var 1)
 def nonnegativeLength : Pred := .le (.integer 0) (.measure .listLength (.var 0))
 def lengthLeaf : PreparedLeaf := ⟨nonnegativeLength, .measureNonnegative, [.var 0], []⟩
 
-theorem open_refinement : Ty.LeQ P OpenSubstitution.Γ [OpenSubstitution.path]
+theorem open_refinement : Ty.LeQ P L A OpenSubstitution.Γ [OpenSubstitution.path]
     (.refined openList outerLength) (.refined openList nonnegativeLength) := by
   apply checked_refinement (c := .leaf lengthLeaf) .refl
   · simp [outerLength, Pred.Sorted, Term.HasSort, Term.References, Term.Shape,
@@ -103,7 +103,7 @@ theorem open_refinement : Ty.LeQ P OpenSubstitution.Γ [OpenSubstitution.path]
       PreparedLeaf.checkRaw, BuiltinSchema.candidates, BuiltinSchema.measures,
       nonnegativeLength, predEq_spec]
 
-theorem open_refinement_bind : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
+theorem open_refinement_bind : Ty.LeQ P L A OpenSubstitution.Δ OpenSubstitution.Ψ
     ((Ty.refined openList outerLength).bind OpenSubstitution.θ)
     ((Ty.refined openList nonnegativeLength).bind OpenSubstitution.θ) :=
   open_refinement.bind OpenSubstitution.θ OpenSubstitution.transport
@@ -112,7 +112,7 @@ theorem open_refinement_bind : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
 theorem open_refinement_meaning {v : Val}
     (source : ValueMeaning P (fun _ => some (.integer 7)) (.refined openList outerLength) v) :
     ValueMeaning P (fun _ => some (.integer 7)) (.refined openList nonnegativeLength) v := by
-  apply valueMeaning_sub valid open_refinement ?_ ?_ source
+  apply valueMeaning_sub (A := .empty) valid open_refinement ?_ ?_ source
   · rw [OpenSubstitution.context_facts.1]
     intro p hp
     simp only [integerBounds, List.mem_append, List.mem_cons,

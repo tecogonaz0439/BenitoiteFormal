@@ -20,7 +20,7 @@ private theorem adequate_member {σ vs} (h : adequateVals σ vs) :
 theorem reply_value_state_result {P B σ Eb A Ψ R a e k μ r v} {b : {b : Ty // b = A}}
     (hs : StoreOk P B σ Ψ μ)
     (hk : ContTy P B σ Ψ R e k a b.1 Eb none)
-    (hr : Ty.Annotation P [] [] r) (hn : r.Normal) (hle : Ty.LeQ P [] [] r a)
+    (hr : Ty.Annotation P [] [] r) (hn : r.Normal) (hle : Ty.LeQ P [] .empty [] [] r a)
     (hv : HasTypeV P B Ψ [] [] [] v r) (hg : v.Ground) (ha : v.Adequate σ)
     (hkc : k.Closed) (hμ : μ.Closed) (hvranges : v.RangesScoped 0)
     (hkranges : k.RangesClosed) (hμranges : μ.RangesClosed) :
@@ -36,7 +36,7 @@ theorem reply_value_state_result {P B σ Eb A Ψ R a e k μ r v} {b : {b : Ty //
 theorem reply_value_state {P B σ Eb Ψ R a b e k μ r v}
     (hs : StoreOk P B σ Ψ μ)
     (hk : ContTy P B σ Ψ R e k a b Eb none)
-    (hr : Ty.Annotation P [] [] r) (hn : r.Normal) (hle : Ty.LeQ P [] [] r a)
+    (hr : Ty.Annotation P [] [] r) (hn : r.Normal) (hle : Ty.LeQ P [] .empty [] [] r a)
     (hv : HasTypeV P B Ψ [] [] [] v r) (hg : v.Ground) (ha : v.Adequate σ)
     (hkc : k.Closed) (hμ : μ.Closed) (hvranges : v.RangesScoped 0)
     (hkranges : k.RangesClosed) (hμranges : μ.RangesClosed) :
@@ -71,7 +71,7 @@ theorem ClosureTy.primitive_view_inputs {P B Ψ R q a e b ts es rs ws s}
     (hq : ClosureTy P B Ψ [] R q a e) (hranges : q.RangesClosed) (hc : q.ClosedAt 0)
     (hv : q.view = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws) (hb : B.sig b = some s) :
     ∃ r ef, BuiltinArgs P B Ψ b s (Ty.normTys ts) (es.map Eff.norm) rs ws r ef ∧
-      Ty.LeQ P [] [] r a ∧ Eff.Covers [] [] e ef := by
+      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef := by
   have ht := hq.app_view_typed (hranges := hranges) hP hPB hB hw hs hd hv
   exact ht.primitive_call (fun w hh => hq.view_read_ground hc
     (by rw [hv]; exact List.mem_cons_of_mem _ hh)) rfl hb

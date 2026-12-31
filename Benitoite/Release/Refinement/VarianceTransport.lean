@@ -5,9 +5,9 @@ import Benitoite.Release.Refinement.VarianceFormation
 namespace Benitoite.Release.Refinement
 set_option maxHeartbeats 1000000
 
-theorem Ty.LeQ.dataCore {P Γ Φ a b d as} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.dataCore {P Γ Φ a b d as} (h : Ty.LeQ P L A Γ Φ a b)
     (hd : a.norm.core = .data d as) :
-    ∃ bs, b.norm.core = .data d bs ∧ TypeArgsLe P Γ Φ (P.varianceFor d as.length) as bs := by
+    ∃ bs, b.norm.core = .data d bs ∧ TypeArgsLe P L A Γ Φ (P.varianceFor d as.length) as bs := by
   match h with
   | .refl => exact ⟨as, hd, .refl _ _ (P.varianceFor_length d as.length).symm⟩
   | .convert he => exact ⟨as, he ▸ hd, .refl _ _ (P.varianceFor_length d as.length).symm⟩
@@ -29,9 +29,9 @@ theorem Ty.LeQ.dataCore {P Γ Φ a b d as} (h : Ty.LeQ P Γ Φ a b)
   | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ | .dependentFn _ | .scoped _ | .scoped_forget =>
     first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
 
-theorem Ty.LeQ.dataCore_source {P Γ Φ a b d bs} (h : Ty.LeQ P Γ Φ a b)
+theorem Ty.LeQ.dataCore_source {P Γ Φ a b d bs} (h : Ty.LeQ P L A Γ Φ a b)
     (hd : b.norm.core = .data d bs) :
-    ∃ as, a.norm.core = .data d as ∧ TypeArgsLe P Γ Φ (P.varianceFor d as.length) as bs := by
+    ∃ as, a.norm.core = .data d as ∧ TypeArgsLe P L A Γ Φ (P.varianceFor d as.length) as bs := by
   match h with
   | .refl => exact ⟨bs, hd, .refl _ _ (P.varianceFor_length d bs.length).symm⟩
   | .convert he => exact ⟨bs, he.symm ▸ hd, .refl _ _ (P.varianceFor_length d bs.length).symm⟩
@@ -53,7 +53,7 @@ theorem Ty.LeQ.dataCore_source {P Γ Φ a b d bs} (h : Ty.LeQ P Γ Φ a b)
   | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ | .dependentFn _ | .scoped _ | .scoped_forget =>
     first | exact False.elim (Ty.notDataCore_dependentFn hd) | cases hd
 
-theorem Ty.LeQ.hasSort_source {P Γ Φ a b sort} (h : Ty.LeQ P Γ Φ a b) (hs : b.HasSort sort) :
+theorem Ty.LeQ.hasSort_source {P Γ Φ a b sort} (h : Ty.LeQ P L A Γ Φ a b) (hs : b.HasSort sort) :
     a.HasSort sort := by
   match h with
   | .refl => exact hs
@@ -68,7 +68,7 @@ theorem Ty.LeQ.hasSort_source {P Γ Φ a b sort} (h : Ty.LeQ P Γ Φ a b) (hs : 
   | .dependentFn _ | .scoped _ => exact hs
   | .scoped_forget => cases hs
 
-theorem SortMap.narrow {P Γ Φ a b} (h : Ty.LeQ P Γ Φ b a) : SortMap (Γ.extend a) (Γ.extend b) := by
+theorem SortMap.narrow {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) : SortMap (Γ.extend a) (Γ.extend b) := by
   constructor
   intro i t hi
   cases i with
@@ -80,8 +80,8 @@ theorem SortMap.narrow {P Γ Φ a b} (h : Ty.LeQ P Γ Φ b a) : SortMap (Γ.exte
         (h.notContCore.mpr ((Ty.ordinary_shiftV _ _ _).mp ho))⟩
   | succ i => exact ⟨t, hi, fun _ hs => hs, fun ho => ho⟩
 
-theorem Ty.LeQ.lift {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (x : Ty) :
-    Ty.LeQ P (Γ.extend x) (Φ.map Pred.lift) (a.shiftV 1 0) (b.shiftV 1 0) := by
+theorem Ty.LeQ.lift {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (x : Ty) :
+    Ty.LeQ P L A (Γ.extend x) (Φ.map Pred.lift) (a.shiftV 1 0) (b.shiftV 1 0) := by
   apply (h.shiftV 1 0).context
   constructor
   intro i t hi
@@ -89,9 +89,9 @@ theorem Ty.LeQ.lift {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) (x : Ty) :
   | zero => simp [Ctx.shiftV] at hi
   | succ i => exact ⟨t, hi, fun _ hs => hs, fun ho => ho, fun _ hp => hp⟩
 
-theorem TelClosure.sameParam {P Δ Ψ t u} (h : TelClosure P Δ Ψ t u) :
+theorem TelClosure.sameParam {P Δ Ψ t u} (h : TelClosure P L A Δ Ψ t u) :
     ∀ {Γ Φ n b}, Δ = Γ.extend b → Ψ = Φ.map Pred.lift →
-      TelClosure P Γ Φ (.param n b t) (.param n b u) := by
+      TelClosure P L A Γ Φ (.param n b t) (.param n b u) := by
   match h with
   | .refl => intro Γ Φ n b hc hf; exact .refl
   | .tail h hs =>
@@ -100,10 +100,10 @@ theorem TelClosure.sameParam {P Δ Ψ t u} (h : TelClosure P Δ Ψ t u) :
     subst Δ Ψ
     exact .tail ih (.param .refl hs)
 
-theorem TelClosure.param {P Γ Φ n a b t u} (ha : Ty.LeQ P Γ Φ b a)
-    (ht : TelClosure P (Γ.extend b) (Φ.map Pred.lift) t u) :
-    TelClosure P Γ Φ (.param n a t) (.param n b u) := by
-  have hfirst : TelClosure P Γ Φ (.param n a t) (.param n b t) :=
+theorem TelClosure.param {P Γ Φ n a b t u} (ha : Ty.LeQ P L A Γ Φ b a)
+    (ht : TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t u) :
+    TelClosure P L A Γ Φ (.param n a t) (.param n b u) := by
+  have hfirst : TelClosure P L A Γ Φ (.param n a t) (.param n b t) :=
     .tail .refl (.param ha (TelLe.of_norm_eq rfl))
   exact hfirst.trans (ht.sameParam rfl rfl)
 
@@ -112,9 +112,9 @@ inductive TyPairs (R : Ty → Ty → Prop) : List Ty → List Ty → Prop where
   | cons {a b as bs} : R a b → TyPairs R as bs → TyPairs R (a :: as) (b :: bs)
 
 theorem TelClosure.toTel {P Γ Φ ns as bs r s e f}
-    (hp : TyPairs (fun a b => Ty.LeQ P Γ Φ b a) as bs)
-    (hr : Ty.LeQ P Γ Φ r s) (he : Eff.Covers Γ Φ f e) :
-    TelClosure P Γ Φ (Ty.toTel ns as r e) (Ty.toTel ns bs s f) := by
+    (hp : TyPairs (fun a b => Ty.LeQ P L A Γ Φ b a) as bs)
+    (hr : Ty.LeQ P L A Γ Φ r s) (he : Eff.Covers Γ Φ f e) :
+    TelClosure P L A Γ Φ (Ty.toTel ns as r e) (Ty.toTel ns bs s f) := by
   induction ns generalizing Γ Φ as bs r s e f with
   | nil => exact .tail .refl (.done hr he)
   | cons n ns ih =>
@@ -130,20 +130,20 @@ theorem TelClosure.toTel {P Γ Φ ns as bs r s e f}
 
 theorem Ty.LeQ.fn {P Γ Φ ns as bs r s e f}
     (hns : NamesWF ns as) (hnt : NamesWF ns bs)
-    (hp : TyPairs (fun a b => Ty.LeQ P Γ Φ b a) as bs)
-    (hr : Ty.LeQ P Γ Φ r s) (he : Eff.Covers Γ Φ f e) :
-    Ty.LeQ P Γ Φ (.fn ns as r e) (.fn ns bs s f) :=
+    (hp : TyPairs (fun a b => Ty.LeQ P L A Γ Φ b a) as bs)
+    (hr : Ty.LeQ P L A Γ Φ r s) (he : Eff.Covers Γ Φ f e) :
+    Ty.LeQ P L A Γ Φ (.fn ns as r e) (.fn ns bs s f) :=
   .trans (.convert (Ty.norm_toTel hns).symm)
     (.trans (.dependentFn (TelClosure.toTel hp hr he)) (.convert (Ty.norm_toTel hnt)))
 
 def Polarity.Rel (P : Program) (Γ : Ctx) (Φ : List Pred) : Polarity → Ty → Ty → Prop
-  | .positive, a, b => Ty.LeQ P Γ Φ a b
-  | .negative, a, b => Ty.LeQ P Γ Φ b a
+  | .positive, a, b => Ty.LeQ P [] .empty Γ Φ a b
+  | .negative, a, b => Ty.LeQ P [] .empty Γ Φ b a
   | .both, a, b => a.norm = b.norm
 
 def Polarity.TelRel (P : Program) (Γ : Ctx) (Φ : List Pred) : Polarity → Tel → Tel → Prop
-  | .positive, t, u => TelClosure P Γ Φ t u
-  | .negative, t, u => TelClosure P Γ Φ u t
+  | .positive, t, u => TelClosure P [] .empty Γ Φ t u
+  | .negative, t, u => TelClosure P [] .empty Γ Φ u t
   | .both, t, u => Tel.norm t = Tel.norm u
 
 theorem Polarity.Rel.norm {P Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P Γ Φ a b) : p.Rel P Γ Φ a.norm b.norm := by
@@ -331,8 +331,8 @@ theorem Polarity.Rel.fn {P Γ Φ} {p : Polarity} {ns as bs r s e f}
 
 def Polarity.ArgsRel (P : Program) (Γ : Ctx) (Φ : List Pred) :
     Polarity → List Variance → List Ty → List Ty → Prop
-  | .positive, vs, as, bs => TypeArgsLe P Γ Φ vs as bs
-  | .negative, vs, as, bs => TypeArgsLe P Γ Φ vs bs as
+  | .positive, vs, as, bs => TypeArgsLe P [] .empty Γ Φ vs as bs
+  | .negative, vs, as, bs => TypeArgsLe P [] .empty Γ Φ vs bs as
   | .both, _, as, bs => Ty.normTys as = Ty.normTys bs
 
 theorem Polarity.ArgsRel.cons {P Γ Φ} {p : Polarity} {v vs a b as bs}
@@ -497,7 +497,7 @@ mutual
     all_goals contradiction
 end
 
-theorem TypeArgsLe.get {P Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) (i : Nat) (v : Variance)
+theorem TypeArgsLe.get {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs as bs) (i : Nat) (v : Variance)
     (hv : vs[i]? = some v) : ∃ a b, as[i]? = some a ∧ bs[i]? = some b ∧
       v.polarity.Rel P Γ Φ a b := by
   match h with
@@ -507,7 +507,7 @@ theorem TypeArgsLe.get {P Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) (i :
     | zero => cases Option.some.inj hv; exact ⟨_, _, rfl, rfl, hh⟩
     | succ i => exact hs.get i v hv
 
-theorem TypeArgsLe.env {P Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) :
+theorem TypeArgsLe.env {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs as bs) :
     VarianceEnvRel P Γ Φ vs (typeEnvAt 0 as []) (typeEnvAt 0 bs []) := by
   refine ⟨?_, rfl, rfl, rfl⟩
   intro i v hv
@@ -521,8 +521,8 @@ theorem variance_field_mono (P : Program) (Γ Φ) (vs : List Variance) (a : Ty) 
     (occurs : Ty.VarianceOK P vs .positive a) (wf : a.WF 0 vs.length 0)
     (generic : a.Sorted [])
     (oa : ∀ t ∈ as, Ordinary t) (ob : ∀ t ∈ bs, Ordinary t)
-    (args : TypeArgsLe P Γ Φ vs as bs) :
-    Ty.LeQ P Γ Φ (a.subst as []) (a.subst bs []) := by
+    (args : TypeArgsLe P [] .empty Γ Φ vs as bs) :
+    Ty.LeQ P [] .empty Γ Φ (a.subst as []) (a.subst bs []) := by
   have hm : SortMap [] Γ := ⟨fun i a hi => by simp at hi⟩
   exact Ty.LeQ.norm (Ty.VarianceOK.mono a .positive occurs args.env wf generic hm
     ⟨typeEnvAt_ordinary 0 as [] oa, typeEnvAt_ordinary 0 bs [] ob, rfl, rfl⟩)

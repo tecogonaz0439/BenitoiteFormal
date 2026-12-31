@@ -154,14 +154,14 @@ private theorem leafShape_norm (v : Val) (a : Ty) :
   case refined a p => simp only [Ty.norm, leafShape_refineNorm, ExternalLeafShape, leafShape_norm]
   case dependentFn t => unfold Ty.norm Ty.foldFn; split <;> rfl
 
-private theorem leafShape_le {Γ Φ a b v} (h : Ty.LeQ P Γ Φ a b) :
+private theorem leafShape_le {Γ Φ a b v} (h : Ty.LeQ P L A Γ Φ a b) :
     ExternalLeafShape v a → ExternalLeafShape v b := by
   match h with
   | .refl => exact id
   | .convert he => intro hs; exact (leafShape_norm v b).mp (he ▸ (leafShape_norm v a).mpr hs)
   | .trans h₁ h₂ => exact fun hs => leafShape_le h₂ (leafShape_le h₁ hs)
   | .forget | .introduce _ _ => exact id
-  | @Ty.LeQ.refine _ Γ Φ a b p q h _ _ _ => exact leafShape_le (a := a) (b := b) h
+  | @Ty.LeQ.refine _ _ _ Γ Φ a b p q h _ _ _ => exact leafShape_le (a := a) (b := b) h
   | .data .. | .fn_effect .. | .list .. | .lazy .. | .map_value .. | .dependentFn .. | .scoped .. | .scoped_forget .. =>
     exact fun _ => trivial
 

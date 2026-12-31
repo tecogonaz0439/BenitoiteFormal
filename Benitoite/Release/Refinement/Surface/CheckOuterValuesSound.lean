@@ -73,7 +73,7 @@ theorem outerValues_sound {D n types terms a result cert atoms P Γ Φ limit}
     (h : outerValues? D n types terms a = some (result,cert))
     (support : cert.Supported atoms)
     (checked : cert.check atoms P Γ Φ limit = true) :
-    Ty.LeQ P Γ Φ a (result.shiftV n 0) := by
+    Ty.LeQ P L A Γ Φ a (result.shiftV n 0) := by
   have ends := outerValues_endpoints h
   rw [← ends.1, ← ends.2]
   exact LeCertificate.sound support checked

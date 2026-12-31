@@ -20,7 +20,7 @@ noncomputable section
 /-! ## 型の芯の保持と基本型の部分型 -/
 
 /-- 部分型の上側が資源の型の値を保持する型なら、下側も同じ名前の値を保持する型である。 -/
-theorem leq_holds_source {P Γ Φ a b o k ix} (h : Ty.LeQ P Γ Φ a b) (hb : b.Holds o k ix) :
+theorem leq_holds_source {P Γ Φ a b o k ix} (h : Ty.LeQ P L A Γ Φ a b) (hb : b.Holds o k ix) :
     ∃ k' jx, a.Holds o k' jx := by
   match h with
   | .refl => exact ⟨k, ix, hb⟩
@@ -52,7 +52,7 @@ theorem leq_holds_source {P Γ Φ a b o k ix} (h : Ty.LeQ P Γ Φ a b) (hb : b.H
     all_goals split at hb <;> cases hb
 
 /-- 部分型の両側で、基本型の芯は同じである（`CanonicalValues` の同名の非公開の補題と同じ証明）。 -/
-theorem leq_base_core_iff {P Γ Φ a b tag} (h : Ty.LeQ P Γ Φ a b) :
+theorem leq_base_core_iff {P Γ Φ a b tag} (h : Ty.LeQ P L A Γ Φ a b) :
     a.norm.core = .base tag ↔ b.norm.core = .base tag := by
   match h with
   | .refl => rfl
@@ -69,7 +69,7 @@ theorem leq_base_core_iff {P Γ Φ a b tag} (h : Ty.LeQ P Γ Φ a b) :
 
 /-- 型引数の比較は、どの変性でも同じ位置の基本型の芯を保つ。 -/
 theorem typeArgsLe_base {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {tag : BaseTy} :
-    ∀ (i : Nat) {vs : List Variance} {as bs : List Ty} {a : Ty}, TypeArgsLe P Γ Φ vs as bs → as[i]? = some a →
+    ∀ (i : Nat) {vs : List Variance} {as bs : List Ty} {a : Ty}, TypeArgsLe P L A Γ Φ vs as bs → as[i]? = some a →
       ∃ b, bs[i]? = some b ∧ (a.norm.core = .base tag ↔ b.norm.core = .base tag) := by
   intro i
   induction i with
@@ -102,7 +102,7 @@ theorem typeArgsLe_base {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {ta
 
 /-- 型引数の比較は、どの変性でも、上側の位置が資源の型を保持すれば下側の位置も同じ名前を保持する。 -/
 theorem typeArgsLe_holds {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} :
-    ∀ (i : Nat) {vs : List Variance} {as bs : List Ty} {a b : Ty} {o k ix}, TypeArgsLe P Γ Φ vs as bs →
+    ∀ (i : Nat) {vs : List Variance} {as bs : List Ty} {a b : Ty} {o k ix}, TypeArgsLe P L A Γ Φ vs as bs →
       as[i]? = some a → bs[i]? = some b → b.Holds o k ix → ∃ k' jx, a.Holds o k' jx := by
   intro i
   induction i with

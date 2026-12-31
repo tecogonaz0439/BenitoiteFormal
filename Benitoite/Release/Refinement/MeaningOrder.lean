@@ -36,7 +36,7 @@ mutual
 end
 
 mutual
-  theorem of_le {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) : MeaningLe P Γ Φ a b := by
+  theorem of_le {P Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) : MeaningLe P Γ Φ a b := by
     match h with
     | .refl => exact .convert rfl
     | .convert he => exact .convert he
@@ -52,7 +52,7 @@ mutual
     | .scoped h => exact .scoped h
     | .scoped_forget => exact .scoped_forget
     | .data h => exact .data (of_args h)
-  theorem of_args {P Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) : MeaningArgs P Γ Φ vs as bs := by
+  theorem of_args {P Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs) : MeaningArgs P Γ Φ vs as bs := by
     match h with
     | .nil => exact .nil
     | .covariant_cons h hs => exact .covariant_cons (of_le h) (of_args hs)

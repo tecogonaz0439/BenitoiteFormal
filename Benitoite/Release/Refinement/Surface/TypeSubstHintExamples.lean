@@ -108,7 +108,7 @@ private theorem recvInt_args {Γ : Ctx} {t : Term} {d : DataName} {ts : List Ty}
     (fun _ _ _ => trivial) (fun _ _ _ => trivial) (fun _ _ => trivial) (fun _ _ => trivial) h
   case widen =>
     obtain ⟨a, rfl, ha⟩ := ih heq
-    change TypeArgsLe PB [] [] [.invariant] (observationTypes [a]) (observationTypes bs) at hle
+    change TypeArgsLe PB _ _ [] [] [.invariant] (observationTypes [a]) (observationTypes bs) at hle
     cases bs with
     | nil => simp only [observationTypes] at hle; cases hle
     | cons b bs =>

@@ -107,7 +107,7 @@ theorem Program.Extends.variance (h : P.Extends P') (d : DataName) (n : Nat) :
 
 /-- 不変の列の比較（正規形の等号）は、同じ長さのどの変性の列の比較でもある。 -/
 theorem TypeArgsLe.of_invariant {Q : Program} {Γ Φ} : ∀ {vs as bs},
-    TypeArgsLe Q Γ Φ (List.replicate vs.length .invariant) as bs → TypeArgsLe Q Γ Φ vs as bs
+    TypeArgsLe Q L A Γ Φ (List.replicate vs.length .invariant) as bs → TypeArgsLe Q L A Γ Φ vs as bs
   | [], _, _, hl => by cases hl; exact .nil
   | v :: vs, _, _, hl => by
     cases hl with
@@ -119,7 +119,7 @@ theorem TypeArgsLe.of_invariant {Q : Program} {Γ Φ} : ∀ {vs as bs},
       · exact .invariant_cons he hs'
 
 mutual
-  theorem Ty.LeQ.ofExtends (h : P.Extends P') {Γ Φ a b} (hl : Ty.LeQ P Γ Φ a b) : Ty.LeQ P' Γ Φ a b := by
+  theorem Ty.LeQ.ofExtends (h : P.Extends P') {Γ Φ a b} (hl : Ty.LeQ P L A Γ Φ a b) : Ty.LeQ P' L A Γ Φ a b := by
     match hl with
     | .refl => exact .refl
     | .convert he => exact .convert he
@@ -140,17 +140,17 @@ mutual
       · exact .data (he ▸ ha')
       · rw [he] at ha'
         exact .data (TypeArgsLe.of_invariant (by simpa using ha'))
-  theorem TelLe.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelLe P Γ Φ t u) : TelLe P' Γ Φ t u := by
+  theorem TelLe.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelLe P L A Γ Φ t u) : TelLe P' L A Γ Φ t u := by
     match hl with
     | .done hr hc => exact .done (hr.ofExtends h) hc
     | .param ha ht => exact .param (ha.ofExtends h) (ht.ofExtends h)
-  theorem TelClosure.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelClosure P Γ Φ t u) :
-      TelClosure P' Γ Φ t u := by
+  theorem TelClosure.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelClosure P L A Γ Φ t u) :
+      TelClosure P' L A Γ Φ t u := by
     match hl with
     | .refl => exact .refl
     | .tail hc hl => exact .tail (hc.ofExtends h) (hl.ofExtends h)
-  theorem TypeArgsLe.ofExtends (h : P.Extends P') {Γ Φ vs as bs} (hl : TypeArgsLe P Γ Φ vs as bs) :
-      TypeArgsLe P' Γ Φ vs as bs := by
+  theorem TypeArgsLe.ofExtends (h : P.Extends P') {Γ Φ vs as bs} (hl : TypeArgsLe P L A Γ Φ vs as bs) :
+      TypeArgsLe P' L A Γ Φ vs as bs := by
     match hl with
     | .nil => exact .nil
     | .covariant_cons ha hs => exact .covariant_cons (ha.ofExtends h) (hs.ofExtends h)

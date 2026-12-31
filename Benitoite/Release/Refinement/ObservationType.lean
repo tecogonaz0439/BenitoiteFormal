@@ -63,8 +63,8 @@ mutual
 end
 
 mutual
-  theorem Ty.LeQ.observationType {P Γ Φ a b} (h : Ty.LeQ P Γ Φ a b) :
-      Ty.LeQ P [] [] a.observationType b.observationType := by
+  theorem Ty.LeQ.observationType {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
+      Ty.LeQ P [] .empty [] [] a.observationType b.observationType := by
     match h with
     | .refl => exact .refl
     | .convert he => exact .convert (congrArg Ty.norm
@@ -78,8 +78,8 @@ mutual
     | .refine h .. => exact h.observationType
     | .scoped _ => exact .refl
     | .scoped_forget => exact .scoped_forget
-  theorem TypeArgsLe.observationType {P Γ Φ vs as bs} (h : TypeArgsLe P Γ Φ vs as bs) :
-      TypeArgsLe P [] [] vs (observationTypes as) (observationTypes bs) := by
+  theorem TypeArgsLe.observationType {P Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) :
+      TypeArgsLe P [] .empty [] [] vs (observationTypes as) (observationTypes bs) := by
     match h with
     | .nil => exact .nil
     | .covariant_cons h t => exact .covariant_cons h.observationType t.observationType
@@ -90,7 +90,7 @@ end
 
 /-- 観測に用いる型引数の対応。Γ/Φ と篩の事実を持ち込まない。 -/
 def DataObservationLe (P : Program) (d : DataName) (as bs : List Ty) : Prop :=
-  TypeArgsLe P [] [] (P.varianceFor d as.length) (observationTypes as) (observationTypes bs)
+  TypeArgsLe P [] .empty [] [] (P.varianceFor d as.length) (observationTypes as) (observationTypes bs)
 
 theorem DataObservationLe.refl (P : Program) (d : DataName) (as : List Ty) : DataObservationLe P d as as :=
   TypeArgsLe.refl _ _ (by simp)
@@ -100,7 +100,7 @@ theorem DataObservationLe.length {P d as bs} (h : DataObservationLe P d as bs) :
   simpa only [observationTypes_length] using hh.1.trans hh.2.symm
 
 theorem DataObservationLe.of_args {P Γ Φ d as bs}
-    (h : TypeArgsLe P Γ Φ (P.varianceFor d as.length) as bs) : DataObservationLe P d as bs :=
+    (h : TypeArgsLe P L A Γ Φ (P.varianceFor d as.length) as bs) : DataObservationLe P d as bs :=
   h.observationType
 
 mutual

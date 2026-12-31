@@ -303,14 +303,14 @@ theorem TelClosureCertificate.target_supported {s : List Atom} {c : TelClosureCe
 
 mutual
   theorem LeCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : LeCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit r = true) : Ty.LeQ P Γ Φ c.source c.target := by
+      (h : c.check s P Γ Φ limit r = true) : Ty.LeQ P L A Γ Φ c.source c.target := by
     cases c with
     | refl a => exact .refl
     | convert a b => exact .convert ((normTyEq_spec hs.1 hs.2.1).mp h)
     | trans c d =>
       simp only [LeCertificate.check, Bool.and_eq_true] at h
       have eq := (rawTyEq_spec (LeCertificate.target_supported hs.2.2.1) (LeCertificate.source_supported hs.2.2.2)).mp h.1.1
-      have hd := LeCertificate.sound hs.2.2.2 h.2
+      have hd := LeCertificate.sound (L := L) (A := A) hs.2.2.2 h.2
       rw [← eq] at hd
       exact .trans (LeCertificate.sound (c := c) hs.2.2.1 h.1.2) hd
     | fnEffect ns ps r e f => exact .fn_effect (effCovers_sound hs.1.2.2 ((Eff.support_iff _).mp hs.2.1.2.2).2 h)
@@ -329,11 +329,11 @@ mutual
     | scopedForget o k i => exact .scoped_forget
     | data d cs =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      have hc := TypeArgsCertificate.sound hs.2.2 h.2
+      have hc := TypeArgsCertificate.sound (L := L) (A := A) hs.2.2 h.2
       rw [h.1] at hc
       exact .data hc
   theorem TelCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TelCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit r = true) : TelLe P Γ Φ c.source c.target := by
+      (h : c.check s P Γ Φ limit r = true) : TelLe P L A Γ Φ c.source c.target := by
     cases c with
     | done c e f =>
       simp only [TelCertificate.check, Bool.and_eq_true] at h
@@ -342,17 +342,17 @@ mutual
       simp only [TelCertificate.check, Bool.and_eq_true] at h
       exact .param (LeCertificate.sound hs.2.2.1 h.1) (TelCertificate.sound hs.2.2.2 h.2)
   theorem TelClosureCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TelClosureCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit r = true) : TelClosure P Γ Φ c.source c.target := by
+      (h : c.check s P Γ Φ limit r = true) : TelClosure P L A Γ Φ c.source c.target := by
     cases c with
     | refl t => exact .refl
     | tail c t =>
       simp only [TelClosureCertificate.check, Bool.and_eq_true] at h
       have eq := (rawTelEq_spec (TelClosureCertificate.target_supported hs.2.2.1) (TelCertificate.source_supported hs.2.2.2)).mp h.1.1
-      have ht := TelCertificate.sound hs.2.2.2 h.2
+      have ht := TelCertificate.sound (L := L) (A := A) hs.2.2.2 h.2
       rw [← eq] at ht
       exact .tail (TelClosureCertificate.sound (c := c) hs.2.2.1 h.1.2) ht
   theorem TypeArgsCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TypeArgsCertificate} (hs : c.Supported s)
-      (h : c.check s P Γ Φ limit r = true) : TypeArgsLe P Γ Φ c.variances c.source c.target := by
+      (h : c.check s P Γ Φ limit r = true) : TypeArgsLe P L A Γ Φ c.variances c.source c.target := by
     cases c with
     | nil => exact .nil
     | covariant c cs =>
@@ -375,7 +375,7 @@ def LeCertificate.checkAs (s : List Atom) (P : Refinement.Program) (Γ : Ctx) (�
 theorem LeCertificate.checkAs_sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred}
     {limit : Nat} {a b : Ty} {c : LeCertificate} {r : Reading}
     (ha : a.Support (· ∈ s)) (hb : b.Support (· ∈ s)) (hs : c.Supported s)
-    (h : c.checkAs s P Γ Φ limit a b r = true) : Ty.LeQ P Γ Φ a b := by
+    (h : c.checkAs s P Γ Φ limit a b r = true) : Ty.LeQ P L A Γ Φ a b := by
   simp only [checkAs, Bool.and_eq_true] at h
   have hca := (rawTyEq_spec ha (LeCertificate.source_supported hs)).mp h.1.1
   have hcb := (rawTyEq_spec hb (LeCertificate.target_supported hs)).mp h.1.2
@@ -403,7 +403,7 @@ example (P : Refinement.Program) :
   constructor <;> rfl
 
 example (P : Refinement.Program) :
-    Ty.LeQ P [] [] (.refined (.base .integer) singletonPredicate)
+    Ty.LeQ P [] .empty [] [] (.refined (.base .integer) singletonPredicate)
       (.refined (.base .integer) singletonPredicate) :=
   identityCertificate.sound (s := []) (limit := 1) (r := .runtime) (by exact ⟨trivial, trivial, ⟨trivial, trivial, trivial⟩⟩) (by rfl)
 
