@@ -193,7 +193,7 @@ theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
   injection hv with hv1 hv2
   subst hv1; subst hv2
   obtain ⟨a0, c, ε, h1, h2, hdc, hlet, hcov, hle⟩ := let_inv hb rfl
-  have hle' : Ty.LeQ P [] .empty [] [] (cap.closeTy c) (cap.closeTy as) := hle.bind (valEnv cap.env) hc.transport
+  have hle' : Ty.LeQ P [] .empty [] [] (cap.closeTy c) (cap.closeTy as) := hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)
   have hcc := capture_comp_annotation hw hs hd hc hlet
   have hup : Ty.Annotation P [] [] (.dependentFn (.done (cap.closeTy c) (cap.closeEff es))) :=
     ⟨⟨hcc.wf, hann.wf.2⟩, ⟨hcc.sorted, hann.sorted.2⟩, ⟨hcc.declared, hann.declared.2⟩⟩

@@ -132,6 +132,7 @@ theorem transport : Transport (valEnv σ) Γ Φ Δ Φ := by
       apply Entails.hyp
       simp [context_facts.2, integerBounds, valEnv, σ, predBind, termBind_var,
         termBind_integer, Val.toTerm?, path]
+  · exact valEnv_allSigs _ σ
 
 theorem latent_image : Eff.rawBind (valEnv σ) latent =
     .mk (fun _ => false) [failure 0, failure 0] := by
@@ -170,7 +171,7 @@ theorem path_lift_wf : path.lift.WF (Γ.length+1) := by
 
 /-- 文脈の事実を実際に使う、外側の篩の導入。 -/
 theorem source_le : Ty.LeQ P L A Γ Φ valueTy resultTy := by
-  apply Ty.LeQ.introduce path_lift_sorted
+  apply Ty.LeQ.introduce₀ path_lift_sorted
   exact .hyp (List.mem_append_right _ (List.mem_map.mpr
     ⟨path, List.mem_append_left _ (by rw [context_facts.1]; simp [integerBounds]), rfl⟩))
 
@@ -321,7 +322,7 @@ theorem narrows {P} : Ctx.Narrows P [] source (Φ.map Pred.lift) target (Φ.map 
     simp [refinedInt, Ty.Declared, Pred.Declared, Term.Declared, Ctx.declarationSelf, Ctx.extend, Ctx.Readable, Ty.shiftV, Ordinary])
 
 theorem source_le : Ty.LeQ P L A source (Φ.map Pred.lift) refinedInt result := by
-  apply Ty.LeQ.introduce
+  apply Ty.LeQ.introduce₀
   · simp [Ty.shiftV, termBind?, Term.HasSort, Term.Shape, Term.References, Ctx.Readable, Term.VarsIn, Ty.HasSort, Ty.sort?, path, Pred.lift, predBind, termBind, Pred.Sorted, source,
       Ctx.extend, refinedInt]
   · exact .hyp (List.mem_append_right _ (List.mem_map.mpr

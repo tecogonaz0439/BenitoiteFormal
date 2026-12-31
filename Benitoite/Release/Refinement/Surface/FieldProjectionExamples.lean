@@ -25,7 +25,7 @@ private theorem project {a : Ty} {cs : List ConName} {p q : Pred}
   intro P
   unfold accessorRet
   rw [ite_eq_left observed]
-  apply Ty.LeQ.refine .refl hs hq
+  apply Ty.LeQ.refine₀ .refl hs hq
   apply (Entails.ofNil transfer).cut
   intro r hr
   rcases List.mem_cons.mp hr with rfl | hr

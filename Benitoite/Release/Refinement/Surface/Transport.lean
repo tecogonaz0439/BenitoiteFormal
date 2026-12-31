@@ -75,8 +75,8 @@ mutual
     | .lazy h => exact .lazy (h.sameTypes hs)
     | .map_value e h => exact .map_value e (h.sameTypes hs)
     | .forget => exact .forget
-    | .introduce s e => exact .introduce s e
-    | .refine h s t e => exact .refine (h.sameTypes hs) s t e
+    | .introduce hc s e => exact .introduce (fun c h => (hc c h).sameTypes hs) s e
+    | .refine h hc s t e => exact .refine (h.sameTypes hs) (fun c h => (hc c h).sameTypes hs) s t e
     | .dependentFn h => exact .dependentFn (h.sameTypes hs)
     | .scoped c => exact .scoped c
     | .scoped_forget => exact .scoped_forget
@@ -84,7 +84,7 @@ mutual
   theorem TelLe.sameTypes {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (hs : P.SameTypes Q) : TelLe Q L A Γ Φ t u := by
     match h with
     | .done h e => exact .done (h.sameTypes hs) e
-    | .param h t => exact .param (h.sameTypes hs) (t.sameTypes hs)
+    | .param h hc t => exact .param (h.sameTypes hs) (fun c h => (hc c h).sameTypes hs) (t.sameTypes hs)
   theorem TelClosure.sameTypes {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (hs : P.SameTypes Q) :
       TelClosure Q L A Γ Φ t u := by
     match h with

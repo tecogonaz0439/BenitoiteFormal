@@ -137,6 +137,27 @@ theorem scope_rawBind_up_recursion (A : ResultScope) (a : Ty) (cs : List Ty) (θ
   simp only [ResultScope.rawBind, ResultScope.withSelf, ResultScope.extend, ResultScope.shiftV, Option.map_map,
     Function.comp_def, SubstEnv.up_values, termBind_up_shift]
 
+/-- `TelLe.rawBind`・`TelLe.bind` の `.param` の枝の範囲の包含: 束縛の下の範囲の像の閉じた部分は、行き先の範囲に
+仮引数の像の型 `b'` と主張の列の像 `cs'` を足した範囲の閉じた部分に含まれる（仮引数の型と主張の像が `b'` か `cs'`
+に構文で入るとき）。 -/
+theorem ScopeLe.extend_withSelf_rawBind_up {A B : ResultScope} {θ : SubstEnv} {b b' : Ty} {cs cs' : List Ty}
+    (hAB : ScopeLe (A.rawBind θ).closedPart B.closedPart)
+    (hb : b.rawBind θ = b' ∨ b.rawBind θ ∈ cs') (hcs : ∀ c ∈ cs, c.rawBind θ = b' ∨ c.rawBind θ ∈ cs') :
+    ScopeLe (((A.extend b).withSelf cs).rawBind θ.up).closedPart ((B.extend b').withSelf cs').closedPart := by
+  have h₁ := ScopeLe.extend_withSelf_closed hAB (b.rawBind θ) (cs.map (·.rawBind θ))
+  have h₂ : ScopeLe ((B.extend (b.rawBind θ)).withSelf (cs.map (·.rawBind θ))).closedPart
+      ((B.extend b').withSelf cs').closedPart := by
+    refine (ScopeLe.extend_withSelf hb ?_).closedPart
+    intro c hc
+    obtain ⟨c₀, hc₀, rfl⟩ := List.mem_map.mp hc
+    exact hcs c₀ hc₀
+  have h₀ : ScopeLe (((A.extend b).withSelf cs).rawBind θ.up).closedPart
+      (((A.rawBind θ).extend (b.rawBind θ)).withSelf (cs.map (·.rawBind θ))).closedPart := by
+    refine ⟨fun f hf => hf, fun fs m hm => .inr ?_, fun x hx => ?_⟩
+    · simpa only [ResultScope.closedPart, scope_rawBind_up_recursion] using hm
+    · simpa only [ResultScope.closedPart, scope_rawBind_up_typed] using hx
+  exact (h₀.trans h₁).trans h₂
+
 /-- `introduce` の照会の写し（型の構造を替える代入を含む任意の `θ`）。 -/
 theorem introduce_rawBindClosed {L : LogicDefs} {A : ResultScope} {S S' : List SortSlot} {Ξ : List Pred} {p : Pred}
     {a : Ty} {cs : List Ty} (θ : SubstEnv) (hν : θ.values.AllSigs (SymbolSig.tvarsBelow? 0))

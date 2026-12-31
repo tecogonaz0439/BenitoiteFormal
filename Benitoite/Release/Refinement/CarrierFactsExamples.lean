@@ -47,7 +47,7 @@ def upperType : Ty := .refined (.base .integer8) upper
 
 theorem integer8_upper_sub (P : Program) (Γ : Ctx) (Φ : List Pred) :
     Ty.LeQ P L A Γ Φ (.base .integer8) upperType := by
-  apply Ty.LeQ.introduce
+  apply Ty.LeQ.introduce₀
   · simp [upper, Pred.Sorted, Term.HasSort, Term.Shape, Term.References, Term.VarsIn,
       Ctx.Readable, Ty.HasSort, Ty.sort?, Ordinary, Ty.core]
   · have allFacts : ∀ p ∈ (Ty.base .integer8).assume,

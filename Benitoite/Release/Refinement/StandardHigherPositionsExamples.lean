@@ -11,7 +11,7 @@ noncomputable section
 example (P : Program) : Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.Ψ
    ((OpenSubstitution.source OpenSubstitution.inner).bind OpenSubstitution.θ)
    ((OpenSubstitution.source OpenSubstitution.outer).bind OpenSubstitution.θ) :=
- OpenSubstitution.all_open_derivation
+ OpenSubstitution.all_open_derivation (A := .empty)
 example : Eff.Covers OpenSubstitution.Δ OpenSubstitution.Ψ
    (Eff.bind OpenSubstitution.θ OpenSubstitution.outer) (Eff.bind OpenSubstitution.θ OpenSubstitution.inner) :=
  OpenSubstitution.all_open_covers
@@ -57,7 +57,7 @@ example (P : Program) :
  Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.Ψ
   (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) ∧
  ¬ Ty.LeQ P [] .empty nContext [] nSource (nonemptyType U) :=
- ⟨length_all_images P,length_without_positive P⟩
+ ⟨length_all_images (A := .empty) P,length_without_positive P⟩
 -- 逆向きの拒否でも、両型を同じ実文脈で注釈として形成できる。
 example (P : Program) (source t : Ty) (ht : t ∈ localTypes) :
  Ty.Annotation P [] [some source] t := local_annotations P source t ht

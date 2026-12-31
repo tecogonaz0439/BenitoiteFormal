@@ -320,10 +320,10 @@ mutual
     | forget a p => exact .forget
     | introduce a p proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .introduce h.1.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_subset r Γ Φ a))
+      exact .introduce₀ h.1.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_subset r Γ Φ a))
     | refine c p q proof =>
       simp only [LeCertificate.check, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact .refine (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2.1 h.1.2.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_cons_subset r Γ Φ c.source p))
+      exact .refine₀ (LeCertificate.sound hs.2.2 h.1.1.1) h.1.1.2.1 h.1.2.1 ((LogicCertificate.sound h.2).weaken (assumptionsWith_cons_subset r Γ Φ c.source p))
     | dependentFn c => exact .dependentFn (TelClosureCertificate.sound hs.2.2 h)
     | «scoped» o k i j => exact .scoped (of_decide_eq_true h)
     | scopedForget o k i => exact .scoped_forget
@@ -340,7 +340,7 @@ mutual
       exact .done (LeCertificate.sound hs.2.2 h.1) (effCovers_sound hs.1.2 ((Eff.support_iff _).mp hs.2.1.2).2 h.2)
     | param n c t =>
       simp only [TelCertificate.check, Bool.and_eq_true] at h
-      exact .param (LeCertificate.sound hs.2.2.1 h.1) (TelCertificate.sound hs.2.2.2 h.2)
+      exact .param₀ (LeCertificate.sound hs.2.2.1 h.1) (TelCertificate.sound hs.2.2.2 h.2)
   theorem TelClosureCertificate.sound {s : List Atom} {P : Refinement.Program} {Γ : Ctx} {Φ : List Pred} {limit : Nat} {r : Reading} {c : TelClosureCertificate} (hs : c.Supported s)
       (h : c.check s P Γ Φ limit r = true) : TelClosure P L A Γ Φ c.source c.target := by
     cases c with

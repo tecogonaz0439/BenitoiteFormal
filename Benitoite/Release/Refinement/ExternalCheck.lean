@@ -160,8 +160,8 @@ private theorem leafShape_le {Γ Φ a b v} (h : Ty.LeQ P L A Γ Φ a b) :
   | .refl => exact id
   | .convert he => intro hs; exact (leafShape_norm v b).mp (he ▸ (leafShape_norm v a).mpr hs)
   | .trans h₁ h₂ => exact fun hs => leafShape_le h₂ (leafShape_le h₁ hs)
-  | .forget | .introduce _ _ => exact id
-  | @Ty.LeQ.refine _ _ _ Γ Φ a b p q h _ _ _ => exact leafShape_le (a := a) (b := b) h
+  | .forget | .introduce .. => exact id
+  | @Ty.LeQ.refine _ _ _ Γ Φ a b p q _ h _ _ _ _ => exact leafShape_le (a := a) (b := b) h
   | .data .. | .fn_effect .. | .list .. | .lazy .. | .map_value .. | .dependentFn .. | .scoped .. | .scoped_forget .. =>
     exact fun _ => trivial
 
@@ -248,7 +248,7 @@ private theorem refine_checked {P B Ψ v a p}
   | none =>
     simp only [hsort] at hc
     obtain ⟨_,_,he⟩ := Pred.closedTrue_entails hc
-    exact .V_Sub₀ hv (.introduce hs.2 (Entails.ofNil (he.weaken (by simp)))) hw hs hd
+    exact .V_Sub₀ hv (.introduce₀ hs.2 (Entails.ofNil (he.weaken (by simp)))) hw hs hd
   | some s =>
     simp only [hsort] at hc
     cases ht : v.toTerm? with

@@ -75,7 +75,7 @@ theorem Ty.LeQ.reflectSlot_tvar {P : Program} {Γ : Ctx} {Φ : List Pred} {a b :
   | .convert he => rw [← Ty.reflectSlot_norm a, he, Ty.reflectSlot_norm]; exact hb
   | .trans h g => exact h.reflectSlot_tvar (g.reflectSlot_tvar hb)
   | .forget => exact hb
-  | .introduce _ _ => exact hb
+  | .introduce .. => exact hb
   | .refine h .. => exact h.reflectSlot_tvar hb
   | .data _ | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ | .dependentFn _ | .scoped _ | .scoped_forget =>
       exact (Ty.sortSlot_ne_tvar _ i hb).elim

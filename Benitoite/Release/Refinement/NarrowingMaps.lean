@@ -71,7 +71,7 @@ theorem contView_le {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) : contView a.norm =
   match h with
   | .refl => rfl
   | .trans h₁ h₂ => exact (contView_le h₁).trans (contView_le h₂)
-  | .refine h _ _ _ => simpa only [contView_norm_refined] using contView_le h
+  | .refine h .. => simpa only [contView_norm_refined] using contView_le h
   | .forget | .introduce .. => simp only [contView_norm_refined]
   | .convert he => exact congrArg contView he
   | .dependentFn .. => simp only [Ty.norm, contView_foldFn]
@@ -192,6 +192,7 @@ theorem ContextMap.transport {P B store Q C Γ Δ Ξ Φ}
     rcases List.mem_append.mp hp with hp | hp
     · exact h.facts hp
     · exact hf p hp
+  · exact ObservationEnv.AllSigs.renaming _ _root_.id
 
 theorem ContextMap.sorted {P B store Q C Γ Δ Ξ a}
     (h : ContextMap P B store Q C Γ Δ Ξ) (ha : Ty.Sorted Γ a) : a.Sorted Δ := by

@@ -41,7 +41,7 @@ theorem TelLe.open_done {P B Ψ Q C Γ Φ name a b r s e f v}
   cases tail with
   | done result effect =>
     exact ⟨HasTypeTelArgsQ.one hr hΓ va, HasTypeTelArgsQ.one hs hΓ hv,
-      result.bind _ transport, effect.bind _⟩
+      result.bind _ transport (ScopeLe.refl _), effect.bind _⟩
 
 /-- 後続の引数の型が依存する、同じ最初の実値を開く。 -/
 theorem TelLe.open_tail {P B Ψ Q C Γ Φ b t u v}
@@ -55,7 +55,7 @@ theorem TelLe.open_tail {P B Ψ Q C Γ Φ b t u v}
     simpa only [Pred.openValue_lift] using
       (Entails.hyp (List.mem_append_right Γ.facts hq)))
   simpa only [Tel.argumentsEnv,valEnv_openValue] using
-    tail.bind (valEnv (openValue v)) transport
+    tail.bind (valEnv (openValue v)) transport (B := .empty) (ScopeLe.empty _)
 
 /-- 二番目の型・結果・効果を、順序を保った同じ二実値で具体化する。 -/
 theorem TelLe.open_two {P B Ψ Q C Γ Φ n m a b c d r s e f v w}
@@ -78,9 +78,9 @@ theorem TelLe.open_two {P B Ψ Q C Γ Φ n m a b c d r s e f v w}
   have opened := TelLe.open_tail hΓ hb tail hv
   rw [Tel.bind_param,Tel.bind_done] at sa ta opened
   cases opened with
-  | param second rest =>
+  | param second _ rest =>
     have h := TelLe.open_done hΓ ⟨sa.wf.1,sa.sorted.1,sa.declared.1⟩
-      ⟨ta.wf.1,ta.sorted.1,ta.declared.1⟩ sa ta second rest hw
+      ⟨ta.wf.1,ta.sorted.1,ta.declared.1⟩ sa ta second rest.toScope_nil hw
     exact ⟨_,_,_,_,.param ha va h.1,.param hb hv h.2.1,h.2.2.1,h.2.2.2⟩
 
 /-- 二段の関係は、元の依存列と到達列の間に同じ順序で残る。 -/
@@ -123,7 +123,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
           intro p hp
           obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
           simpa only [Pred.openValue_lift] using Entails.hyp (List.mem_append_right Γ.facts hq))
-        have h' := tail.bind (valEnv (openValue v)) transport
+        have h' := tail.bind (valEnv (openValue v)) transport (ScopeLe.refl _)
         rw [valEnv_openValue] at h'
         obtain ⟨b,f,hb,le,cov⟩ := ih ht' h' rest
         exact ⟨b,f,.param hx hvx hb,le,cov⟩
@@ -161,7 +161,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx) :
     ∃ r e, HasTypeTelArgsQ P B Ψ Q [] [] [] [.const (.integer ⟨7,by decide⟩)]
       (contract false) r e ∧ Ty.LeQ P [] .empty [] [] r r ∧ Eff.Covers [] [] e e := by
   have hv : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩)) (argument true) :=
-    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce₀ trivial .truth)
       (argument_annotation P true).wf (argument_annotation P true).sorted (argument_annotation P true).declared
   have h := TelLe.open_done (name := "x") (by intro i a h; cases h)
     (argument_annotation P false) (argument_annotation P true)
@@ -178,8 +178,8 @@ example {P B Ψ Q} (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF) :
 
 /-- 二段のtailを、依存する同じ後続のまま合成する。 -/
 example (P : Program) : TelClosure P [] .empty [] [] (contract false) (contract true) :=
-  TelClosure.two_steps (.param (input_le P) (.done .refl (Eff.Covers.refl _ _ _)))
-    (.param .refl (.done .refl (Eff.Covers.refl _ _ _)))
+  TelClosure.two_steps (.param₀ (input_le P) (.done .refl (Eff.Covers.refl _ _ _)))
+    (.param₀ .refl (.done .refl (Eff.Covers.refl _ _ _)))
 
 private def twoContract (strong : Bool) : Tel :=
   .param "x" (argument strong) (.param "y" result (.done (.base .unit) Eff.empty))
@@ -206,7 +206,7 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx) :
       [.const (.integer ⟨7,by decide⟩),.const (.integer ⟨7,by decide⟩)] (twoContract true) s f ∧
       Ty.LeQ P [] .empty [] [] r s ∧ Eff.Covers [] [] f e := by
   have hv : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩)) (argument true) :=
-    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce₀ trivial .truth)
       (argument_annotation P true).wf (argument_annotation P true).sorted (argument_annotation P true).declared
   have hw : HasTypeVQ P B Ψ Q [] [] [] (.const (.integer ⟨7,by decide⟩))
       (result.bind (Tel.argumentsEnv (.const (.integer ⟨7,by decide⟩)))) := by
@@ -218,9 +218,9 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx) :
     · exact ⟨⟨_,rfl,by intro b t e h; cases h⟩,trivial⟩
   obtain ⟨r,s,e,f,_,target,_,_⟩ := TelLe.open_two (by intro i a h; cases h) (two_annotation P false)
     (two_annotation P true) (input_le P)
-    (.param .refl (.done .refl (Eff.Covers.refl _ _ _))) hv hw
+    (.param₀ .refl (.done .refl (Eff.Covers.refl _ _ _))) hv hw
   have relation : TelClosure P [] .empty [] [] (twoContract false) (twoContract true) :=
-    .tail .refl (.param (input_le P) (.param .refl (.done .refl (Eff.Covers.refl _ _ _))))
+    .tail .refl (.param₀ (input_le P) (.param₀ .refl (.done .refl (Eff.Covers.refl _ _ _))))
   obtain ⟨r',e',source,le,cov⟩ := relation.apply (by intro i a h; cases h)
     (two_annotation P false) target
   exact ⟨r',s,e',f,source,target,le,cov⟩

@@ -57,7 +57,7 @@ mutual
     | .V_Super hv hc hmemb hd => exact .V_Super (context_value hv hA hstore hm hf) hc hmemb (hd.context hm.declaration)
     | .V_Normal hv => exact .V_Normal (context_value hv hA hstore hm hf)
     | .V_Sub hv hl hw hs hd =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
+      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf) (ScopeLe.refl _)
       change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .V_Sub₀ (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
@@ -141,7 +141,7 @@ mutual
     | .C_CheckAt hc => exact .C_CheckAt (context_at_call hc hA hstore hm hf)
     | .C_Normal hb => exact .C_Normal (context_comp hb hA hstore hm hf)
     | .C_Sub ht hl hc hw hs hd =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
+      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf) (ScopeLe.refl _)
       change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
       exact .C_Sub₀ (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
@@ -319,7 +319,7 @@ private theorem Ctx.Narrows.contextMap {P B store Q C Γ Φ Δ Ξ}
         have hm := ShiftMap.outer Γ [a]
         have hl' := hl.rawBind (renEnv (shiftIndex 1 0)) (hm.transport (Ξ := Φ.map Pred.lift) (fun p hp => by
           change Entails [] .empty _ _ p.lift
-          exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩))))
+          exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))) (ScopeLe.refl _)
         change Ty.LeQ P [] .empty (Γ.extend a) (Φ.map Pred.lift) (renameTy (shiftIndex 1 0) a) (renameTy (shiftIndex 1 0) b) at hl'
         rw [renameTy_shiftIndex] at hl'
         exact .V_Sub₀ hv hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)

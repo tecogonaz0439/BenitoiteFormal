@@ -103,10 +103,10 @@ theorem open_refinement : Ty.LeQ P L A OpenSubstitution.Γ [OpenSubstitution.pat
       PreparedLeaf.checkRaw, BuiltinSchema.candidates, BuiltinSchema.measures,
       nonnegativeLength, predEq_spec]
 
-theorem open_refinement_bind : Ty.LeQ P L A OpenSubstitution.Δ OpenSubstitution.Ψ
+theorem open_refinement_bind : Ty.LeQ P L (ResultScope.rawBind A OpenSubstitution.θ) OpenSubstitution.Δ OpenSubstitution.Ψ
     ((Ty.refined openList outerLength).bind OpenSubstitution.θ)
     ((Ty.refined openList nonnegativeLength).bind OpenSubstitution.θ) :=
-  open_refinement.bind OpenSubstitution.θ OpenSubstitution.transport
+  open_refinement.bind OpenSubstitution.θ OpenSubstitution.transport (ScopeLe.refl _)
 
 /-- 開いたΓの意味の移送に必要な型域を、値7の実モデルで満たす。 -/
 theorem open_refinement_meaning {v : Val}

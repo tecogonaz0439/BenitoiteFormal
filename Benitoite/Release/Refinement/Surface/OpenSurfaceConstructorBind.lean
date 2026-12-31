@@ -207,7 +207,7 @@ theorem valsTys_bind_core_instR {D B ks C Γ Φ as vs fields W} {σv σv' : Nat 
     rw [rangeCtx_bindParams] at hann
     have hle' := (OpenBody.Le.source (ks := ks) (hle.sameTypes hR.types)).at σr
     rw [rangeCtx_bindParams] at hle'
-    have hle'' := Ty.LeQ.bind hle' (valEnv σv') ht
+    have hle'' := Ty.LeQ.bind hle' (valEnv σv') ht (B := .empty) (ScopeLe.empty _)
     have hwf : (substTyValues σv' (rangeTy σr.val f)).WF 0 C.length (rangeCtx σr.val Γ).length :=
       Ty.wf_bind_values hann.wf hann.sorted.references (valEnv σv').values ht.imageWF
     have hsorted : (substTyValues σv' (rangeTy σr.val f)).Sorted (rangeCtx σr.val Γ) :=

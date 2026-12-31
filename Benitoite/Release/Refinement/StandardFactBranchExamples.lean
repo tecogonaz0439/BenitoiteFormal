@@ -37,7 +37,7 @@ theorem length_le (P : Program) :
 theorem length_without_positive_rejected (P : Program) :
     ¬ Ty.LeQ P [] A lengthContext [] lengthSource lengthTarget := by
   intro h
-  have he := h.assume nonemptyPredicate (by
+  have he := h.assume_nil nonemptyPredicate (by
     simp [lengthTarget,nonemptyType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,nonemptyPredicate])
   let η : ObservationEnvModel := fun i => if i = 0 then some (.listValue []) else some (.integer 0)
   have facts : ∀ p ∈ lengthSource.assume ++ (lengthContext.facts ++ []).map Pred.lift,

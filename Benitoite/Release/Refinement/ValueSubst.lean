@@ -30,11 +30,12 @@ noncomputable def Eff.substVAt (c : Nat) (σ : ObservationEnv) (e : Eff) : Eff :
 
 theorem Ty.LeQ.substV {Γ Φ a b Δ Ψ} (h : Ty.LeQ P L A Γ Φ a b) (σ : ObservationEnv)
     (ht : Transport (.valuesOnly σ) Γ Φ Δ Ψ) :
-    Ty.LeQ P L A Δ Ψ (a.substV σ) (b.substV σ) := h.bind _ ht
+    Ty.LeQ P L (A.rawBind (.valuesOnly σ)) Δ Ψ (a.substV σ) (b.substV σ) := h.bind _ ht (ScopeLe.refl _)
 
 theorem Ty.LeQ.substVAt {Γ Φ a b Δ Ψ} (h : Ty.LeQ P L A Γ Φ a b) (c : Nat) (σ : ObservationEnv)
     (ht : Transport (.valuesOnly (upTerms c σ)) Γ Φ Δ Ψ) :
-    Ty.LeQ P L A Δ Ψ (a.substVAt c σ) (b.substVAt c σ) := h.bind _ ht
+    Ty.LeQ P L (A.rawBind (.valuesOnly (upTerms c σ))) Δ Ψ (a.substVAt c σ) (b.substVAt c σ) :=
+  h.bind _ ht (ScopeLe.refl _)
 
 theorem Eff.Covers.substV {Γ Φ Δ Ψ e f} (h : Eff.Covers Γ Φ e f) (σ : ObservationEnv) :
     Eff.Covers Δ Ψ (Eff.substV σ e) (Eff.substV σ f) := h.bind _

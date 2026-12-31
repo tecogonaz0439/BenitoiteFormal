@@ -195,7 +195,7 @@ theorem Ty.LeQR.math_not_integer_int64Upper {P L} {ι : SymbolModel} (hK : Scope
 /-- 今の部分型（実行時の読みの仮定）は、`Integer` の担い手の幅から `Integer ≤ {self ≤ 2^63 − 1}` を導く。
 `ofLeQ` が読みを問わなかった形では、この導出がそのまま数学の読みの導出にもなった。 -/
 theorem Ty.LeQ.integer_int64Upper (P : Program) : Ty.LeQ P L A [] [] (.base .integer) int64UpperTy :=
-  .introduce (by decide)
+  .introduce₀ (by decide)
     (.hyp (by simp [assumptions, Ty.assume, Ty.carrierFacts, integerBounds, Ty.refinementPredicates, Ctx.facts]))
 
 /-- 同じ導出は、実行時の読みの導出である。 -/

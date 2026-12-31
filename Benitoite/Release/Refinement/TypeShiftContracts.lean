@@ -226,7 +226,7 @@ theorem TypeCtxMap.facts {k c Γ Δ} (h : TypeCtxMap k c Γ Δ) {p} (hp : p∈Γ
 
 theorem TypeCtxMap.transport {k c Γ Δ Φ} (h : TypeCtxMap k c Γ Δ) :
     Transport (.shiftTypes k c) Γ Φ Δ Φ := by
-  refine ⟨h.images,h.references,?_,?_⟩
+  refine ⟨h.images,h.references,?_,?_,ObservationEnv.AllSigs.renaming _ _root_.id⟩
   · intro i; simp [SubstEnv.shiftTypes,Ordinary]
   · intro p hp
     rw [show (SubstEnv.shiftTypes k c).values=(fun i => some (.var i)) from rfl,predBind_id]
@@ -235,8 +235,8 @@ theorem TypeCtxMap.transport {k c Γ Δ Φ} (h : TypeCtxMap k c Γ Δ) :
     · exact .hyp (List.mem_append_right _ hp)
 
 theorem Ty.LeQ.shiftTypes {Γ Δ Φ a b k c} (h : Ty.LeQ P L A Γ Φ a b) (hm : TypeCtxMap k c Γ Δ) :
-    Ty.LeQ P L A Δ Φ (shiftTypes k c a) (shiftTypes k c b) := by
-  simpa only [Ty.rawBind_shiftTypes] using h.rawBind (.shiftTypes k c) hm.transport
+    Ty.LeQ P L (A.rawBind (.shiftTypes k c)) Δ Φ (shiftTypes k c a) (shiftTypes k c b) := by
+  simpa only [Ty.rawBind_shiftTypes] using h.rawBind (.shiftTypes k c) hm.transport (ScopeLe.refl _)
 
 theorem Eff.Covers.shiftTypes {Γ Φ Δ Ξ e f} (h : Eff.Covers Γ Φ e f) (k c : Nat) :
     Eff.Covers Δ Ξ (shiftRowsTypes k c e) (shiftRowsTypes k c f) := by

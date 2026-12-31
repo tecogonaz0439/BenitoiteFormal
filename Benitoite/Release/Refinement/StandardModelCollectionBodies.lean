@@ -244,7 +244,7 @@ theorem primitive_ordinary {P B Γ Φ Q} (table : StandardKeyTyping.Table P B)
     cases map <;> cases filter <;> cases build <;> constructor <;> simp only [tel] <;> precision_simp
   have forget : HasTypeVQ P B StoreTy.empty Q (higherParams map filter) Γ Φ
       (.prim (primitiveName map build) (inputTypes map filter build) [] []) (.dependentFn tel) :=
-    .V_Sub₀ typed (.dependentFn (.tail .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _)))))
+    .V_Sub₀ typed (.dependentFn (.tail .refl (.param₀ .refl (.done .forget (Eff.Covers.refl _ _ _)))))
       ann.wf ann.sorted ann.declared
   apply forget.convert
   · cases map <;> cases filter <;> cases build

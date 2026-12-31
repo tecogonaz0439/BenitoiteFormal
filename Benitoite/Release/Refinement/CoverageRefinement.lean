@@ -75,7 +75,7 @@ theorem HasTypeVQ.sub_refine_representative {P B Ψ Q C Γ Φ a b p q η v}
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.refined b q) ∧ ValueMeaning P η (.refined b q) v :=
-  ⟨.V_Sub₀ typed (.refine sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
+  ⟨.V_Sub₀ typed (.refine₀ sub ps qs entails) annotation.wf annotation.sorted annotation.declared,
     valueMeaning_refine source base facts sorted entails⟩
 
 def monthPredicate : Pred := .and (.le (.integer 1) (.var 0)) (.le (.var 0) (.integer 12))

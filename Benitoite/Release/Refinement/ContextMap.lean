@@ -46,7 +46,7 @@ theorem Ctx.TypeMap.facts {Γ Δ} (h : Ctx.TypeMap Γ Δ) {p : Pred} (hp : p ∈
 
 theorem Ctx.TypeMap.transport {Γ Δ} (h : Ctx.TypeMap Γ Δ) (Φ : List Pred) :
     Transport (renEnv _root_.id) Γ Φ Δ Φ := by
-  refine ⟨h.values, h.references, (by intro i; simp [renEnv]), ?_⟩
+  refine ⟨h.values, h.references, (by intro i; simp [renEnv]), ?_, ObservationEnv.AllSigs.renaming _ _⟩
   intro p hp
   simp only [renEnv_values, id_eq, predBind_id]
   apply Entails.hyp
@@ -91,16 +91,21 @@ theorem Ctx.TypeMap.extend {Γ Δ} (h : Ctx.TypeMap Γ Δ) (a b : Ty)
           (shifted u v hs ho hf).1, (shifted u v hs ho hf).2.1, (shifted u v hs ho hf).2.2⟩
 
 theorem Ty.LeQ.context {Γ Δ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (hm : Ctx.TypeMap Γ Δ) : Ty.LeQ P L A Δ Φ a b := by
-  simpa only [Ty.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
+  simpa only [Ty.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
 theorem TelLe.context {Γ Δ Φ t u} (h : TelLe P L A Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelLe P L A Δ Φ t u := by
-  simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
+  simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
 theorem TelClosure.context {Γ Δ Φ t u} (h : TelClosure P L A Γ Φ t u) (hm : Ctx.TypeMap Γ Δ) : TelClosure P L A Δ Φ t u := by
-  simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ)
+  simpa only [Tel.rawBind_id] using h.rawBind (renEnv _root_.id) (hm.transport Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
 
 theorem TelLe.norm {Γ Φ t u} (h : TelLe P L A Γ Φ t u) : TelLe P L A Γ Φ (Tel.norm t) (Tel.norm u) := by
-  simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ)
+  simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
 theorem TelClosure.norm {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) : TelClosure P L A Γ Φ (Tel.norm t) (Tel.norm u) := by
-  simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ)
+  simpa only [Tel.bind, Tel.rawBind_id] using h.bind (renEnv _root_.id) (Transport.id Γ Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
 
 mutual
   theorem Ty.Sorted.context {Γ Δ : Ctx} {a : Ty} (h : a.Sorted Γ) (hm : Ctx.TypeMap Γ Δ) : a.Sorted Δ := by

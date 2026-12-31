@@ -66,7 +66,7 @@ termination_by _ vs => vs.length
 theorem TelLe.names {Γ Φ t u} (h : TelLe P L A Γ Φ t u) : t.names = u.names := by
   match h with
   | .done _ _ => rfl
-  | .param _ ht => exact congrArg (List.cons _) ht.names
+  | .param _ _ ht => exact congrArg (List.cons _) ht.names
 
 theorem TelClosure.names {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) : t.names = u.names := by
   match h with
@@ -88,24 +88,27 @@ noncomputable def Tel.shiftR (k c : Nat) (t : Tel) : Tel := Tel.mapRanges (fun i
 
 theorem TelLe.substV {Γ Φ Δ Ψ t u ν} (h : TelLe P L A Γ Φ t u)
     (hm : Transport (SubstEnv.valuesOnly ν) Γ Φ Δ Ψ) :
-    TelLe P L A Δ Ψ (Tel.substV ν t) (Tel.substV ν u) := h.bind _ hm
+    TelLe P L (A.rawBind (SubstEnv.valuesOnly ν)) Δ Ψ (Tel.substV ν t) (Tel.substV ν u) := h.bind _ hm (ScopeLe.refl _)
 
 theorem TelClosure.substV {Γ Φ Δ Ψ t u ν} (h : TelClosure P L A Γ Φ t u)
     (hm : Transport (SubstEnv.valuesOnly ν) Γ Φ Δ Ψ) :
-    TelClosure P L A Δ Ψ (Tel.substV ν t) (Tel.substV ν u) := h.bind _ hm
+    TelClosure P L (A.rawBind (SubstEnv.valuesOnly ν)) Δ Ψ (Tel.substV ν t) (Tel.substV ν u) :=
+  h.bind _ hm (ScopeLe.refl _)
 
 theorem TelLe.substAt {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (c : Nat) (ts : List Ty) (es : List Eff)
     (ho : ∀ a ∈ ts, Ordinary a) :
-    TelLe P L A (Γ.bindTypes (typeEnvAt c ts es)) Φ (Tel.substAt c ts es t) (Tel.substAt c ts es u) :=
-  h.bind _ (Transport.types Γ Φ _ rfl (typeEnvAt_ordinary c ts es ho))
+    TelLe P L (A.rawBind (typeEnvAt c ts es)) (Γ.bindTypes (typeEnvAt c ts es)) Φ (Tel.substAt c ts es t)
+      (Tel.substAt c ts es u) :=
+  h.bind _ (Transport.types Γ Φ _ rfl (typeEnvAt_ordinary c ts es ho)) (ScopeLe.refl _)
 
 theorem TelClosure.substAt {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (c : Nat) (ts : List Ty) (es : List Eff)
     (ho : ∀ a ∈ ts, Ordinary a) :
-    TelClosure P L A (Γ.bindTypes (typeEnvAt c ts es)) Φ (Tel.substAt c ts es t) (Tel.substAt c ts es u) :=
-  h.bind _ (Transport.types Γ Φ _ rfl (typeEnvAt_ordinary c ts es ho))
+    TelClosure P L (A.rawBind (typeEnvAt c ts es)) (Γ.bindTypes (typeEnvAt c ts es)) Φ (Tel.substAt c ts es t)
+      (Tel.substAt c ts es u) :=
+  h.bind _ (Transport.types Γ Φ _ rfl (typeEnvAt_ordinary c ts es ho)) (ScopeLe.refl _)
 
-theorem TelLe.mapRanges {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (ρ : Nat → RangeIx) :
-    TelLe P L A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
+theorem TelLe.mapRanges {Γ Φ t u} (h : TelLe P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
+    TelLe P [] A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
   have he := (h.rawMapRanges ρ).norm.context (Ctx.TypeMap.norm (Γ.rawMapRanges ρ))
   have hc : (Γ.rawMapRanges ρ).map (Option.map Ty.norm) = Γ.mapRanges ρ := by
     simp only [Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Function.comp_def, Option.map_map]
@@ -113,8 +116,8 @@ theorem TelLe.mapRanges {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (ρ : Nat → Ra
   rw [hc] at he
   exact he
 
-theorem TelClosure.mapRanges {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (ρ : Nat → RangeIx) :
-    TelClosure P L A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
+theorem TelClosure.mapRanges {Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
+    TelClosure P [] A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
   have he := (h.rawMapRanges ρ).norm.context (Ctx.TypeMap.norm (Γ.rawMapRanges ρ))
   have hc : (Γ.rawMapRanges ρ).map (Option.map Ty.norm) = Γ.mapRanges ρ := by
     simp only [Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Function.comp_def, Option.map_map]
@@ -140,13 +143,15 @@ theorem Tel.instantiate_length {t vs result} (h : Tel.instantiate t vs = some re
       simpa only [Tel.arity, Tel.names, List.length_cons, Tel.names_bind] using congrArg Nat.succ hh
 
 theorem TelLe.shiftV {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (k c : Nat) :
-    TelLe P L A (Γ.shiftV k c) (Φ.map (Pred.shiftV k c)) (Tel.shiftV k c t) (Tel.shiftV k c u) := by
+    TelLe P L (A.shiftV k c) (Γ.shiftV k c) (Φ.map (Pred.shiftV k c)) (Tel.shiftV k c t) (Tel.shiftV k c u) := by
   rw [Tel.shiftV_eq_rawBind, Tel.shiftV_eq_rawBind]
   exact h.rawBind _ (Transport.shiftV Γ Φ k c)
+    (by rw [ResultScope.rawBind_renEnv_shiftIndex]; exact ScopeLe.refl _)
 
 theorem TelClosure.shiftV {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (k c : Nat) :
-    TelClosure P L A (Γ.shiftV k c) (Φ.map (Pred.shiftV k c)) (Tel.shiftV k c t) (Tel.shiftV k c u) := by
+    TelClosure P L (A.shiftV k c) (Γ.shiftV k c) (Φ.map (Pred.shiftV k c)) (Tel.shiftV k c t) (Tel.shiftV k c u) := by
   rw [Tel.shiftV_eq_rawBind, Tel.shiftV_eq_rawBind]
   exact h.rawBind _ (Transport.shiftV Γ Φ k c)
+    (by rw [ResultScope.rawBind_renEnv_shiftIndex]; exact ScopeLe.refl _)
 
 end Benitoite.Release.Refinement

@@ -139,7 +139,7 @@ mutual
     | .V_Normal hv =>
       simpa only [Ty.norm_shiftV] using (HasTypeVQ.shift_values hv hA hstore hpres hm hf).V_Normal
     | .V_Sub hv hl hw hs hd =>
-      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf)
+      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf) (ScopeLe.refl _)
       change Ty.LeQ P [] .empty Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
       rw [renameTy_shiftIndex] at hl'
       exact .V_Sub₀ (HasTypeVQ.shift_values hv hA hstore hpres hm hf) hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
@@ -356,7 +356,7 @@ mutual
         (HasTypeCQ.C_CheckAt (R := R.map (Ty.shiftV k c)) (Δ := L')
           hh)
     | .C_Sub ht hl hc hw hs hd =>
-      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.values.transport hf)
+      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.values.transport hf) (ScopeLe.refl _)
       change Ty.LeQ P [] .empty Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
       rw [renameTy_shiftIndex] at hl'
       exact .C_Sub₀ (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) hl' (hc.shiftV k c) (hm.values.wf hw) (hm.values.sorted hs) (hm.values.declared hd)

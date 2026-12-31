@@ -183,7 +183,7 @@ private theorem toList_typed [env : BodyEnv externals P B] {Q Γ Φ} (p : Prim)
     all_goals
       simp only [ordinary, Prim.names, Prim.inputs, Prim.result, List.headD]
       model_simp
-      exact .param .refl (.done .forget (Eff.Covers.refl _ _ _))
+      exact .param₀ .refl (.done .forget (Eff.Covers.refl _ _ _))
   apply forget.convert
   · have fold := Ty.norm_toTel (ns := p.names) (ps := p.inputs) (r := p.result) (e := Eff.empty)
       (by cases p <;> model_simp)
@@ -227,7 +227,7 @@ private theorem length_typed [env : BodyEnv externals P B] {Q Γ Φ} :
     refine .V_Sub₀ typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
     simp only [ordinary]
     model_simp
-    exact .param .refl (.done .forget (Eff.Covers.refl _ _ _))
+    exact .param₀ .refl (.done .forget (Eff.Covers.refl _ _ _))
   apply forget.convert
   · exact Ty.norm_toTel (ns := ["xs"]) (ps := [.list (.tvar 0)])
       (r := .base .integer) (e := Eff.empty) (by simp [NamesWF])
@@ -266,7 +266,7 @@ private theorem prepend_typed [env : BodyEnv externals P B] {Q Γ Φ} :
     refine .V_Sub₀ typed (.dependentFn (.tail .refl ?_)) ann.wf ann.sorted ann.declared
     simp only [ordinary]
     model_simp
-    exact .param .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _)))
+    exact .param₀ .refl (.param₀ .refl (.done .forget (Eff.Covers.refl _ _ _)))
   apply forget.convert
   · exact Ty.norm_toTel (ns := ["xs","x"]) (ps := [.list (.tvar 0),.tvar 0])
       (r := .list (.tvar 0)) (e := Eff.empty) (by simp [NamesWF])

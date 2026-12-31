@@ -387,7 +387,7 @@ private theorem close_resume_aux {P B Ψ Q C Γ Φ Rs m a e L cap R kv v}
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm

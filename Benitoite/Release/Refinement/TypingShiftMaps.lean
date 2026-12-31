@@ -72,7 +72,7 @@ theorem ShiftMap.facts {k c Γ Δ} (h : ShiftMap k c Γ Δ) {p} (hp : p ∈ Γ.f
 theorem ShiftMap.transport {k c Γ Δ Φ Ξ} (h : ShiftMap k c Γ Δ)
     (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (p.shiftV k c)) :
     Transport (renEnv (shiftIndex k c)) Γ Φ Δ Ξ := by
-  refine ⟨h.values, h.references, (by intro i; simp [renEnv]), ?_⟩
+  refine ⟨h.values, h.references, (by intro i; simp [renEnv]), ?_, ObservationEnv.AllSigs.renaming _ _⟩
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · exact .hyp (List.mem_append_left _ (h.facts hp))

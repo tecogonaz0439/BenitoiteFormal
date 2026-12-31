@@ -151,14 +151,14 @@ mutual
     | .introduce hs he =>
       have he := he.stripScope_nil
       rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
-      exact .introduce hs he
+      exact .introduce₀ hs he
     | .refine h hp hq he =>
       have ih := h.toLeQ
       have he := he.stripScope_nil
       rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
-      exact .refine ih hp hq he
+      exact .refine₀ ih hp hq he
     | .param h =>
-      exact .dependentFn (.tail .refl (.param .refl (.done h.toLeQ.rescope (Eff.Covers.refl _ _ _))))
+      exact .dependentFn (.tail .refl (.param (cs := []) .refl (fun _ hc => nomatch hc) (.done h.toLeQ (Eff.Covers.refl _ _ _))))
     | .data h => exact .data h.toLe
   /-- 型引数の版。 -/
   theorem TypeArgsLeR.toLe {P A Γ Φ vs as bs} (h : TypeArgsLeR .runtime P [] A Γ Φ vs as bs) :

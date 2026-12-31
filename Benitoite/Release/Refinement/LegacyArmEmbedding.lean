@@ -45,7 +45,7 @@ theorem guarded_case {K P0 B0 B κ Ψ Q C Γ R alts g m arms a b e δ L}
       simp [Ty.NotContCore,Ty.core]
   apply HasTypeArmsQ.guardedEmpty (p := .truth) (embedAltsTy tables pat)
     (by simp [FactsWF,pathFacts]) ha _ _ (tail Φ)
-  · apply HasTypeCQ.C_Sub₀ _ (.introduce (p := .truth) trivial .truth) (Eff.Covers.refl _ _ _)
+  · apply HasTypeCQ.C_Sub₀ _ (.introduce₀ (p := .truth) trivial .truth) (Eff.Covers.refl _ _ _)
       ha.wf ha.sorted ha.declared
     simpa only [pathFacts,List.nil_append,legacy_bindParams,legacy_hideConts,
       count,legacy_empty,Option.map_none,embedTy] using

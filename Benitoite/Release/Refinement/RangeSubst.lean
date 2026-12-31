@@ -271,8 +271,8 @@ private theorem rangeIxCovers_mapRanges {r s : RangeIx} (h : r.Covers s) (ρ : N
     cases he : ρ i <;> simp [mapIx, he, RangeIx.Covers, RangeExpr.Covers.refl]
 
 mutual
-  theorem Ty.LeQ.rawMapRanges {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (ρ : Nat → RangeIx) :
-      Ty.LeQ P L A (Γ.rawMapRanges ρ) Φ (a.rawMapRanges ρ) (b.rawMapRanges ρ) := by
+  theorem Ty.LeQ.rawMapRanges {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) (ρ : Nat → RangeIx) :
+      Ty.LeQ P [] A (Γ.rawMapRanges ρ) Φ (a.rawMapRanges ρ) (b.rawMapRanges ρ) := by
     match h with
     | .refl => exact .refl
     | .convert he =>
@@ -287,30 +287,31 @@ mutual
     | .lazy hv => exact .lazy (hv.rawMapRanges ρ)
     | .map_value hk hv => exact .map_value (congrArg (Ty.rawMapRanges ρ) hk) (hv.rawMapRanges ρ)
     | .forget => exact .forget
-    | .introduce hs he => exact .introduce (sorted_mapRanges hs ρ) (by simpa [assumptions] using he)
-    | .refine hv hp hq he =>
-      exact .refine (hv.rawMapRanges ρ) (sorted_mapRanges hp ρ)
-        (sorted_mapRanges hq ρ) (by simpa [assumptions] using he)
+    | .introduce _ hs he =>
+      exact .introduce₀ (sorted_mapRanges hs ρ) (by simpa [assumptions] using he.stripScope_nil)
+    | .refine hv _ hp hq he =>
+      exact .refine₀ (hv.rawMapRanges ρ) (sorted_mapRanges hp ρ)
+        (sorted_mapRanges hq ρ) (by simpa [assumptions] using he.stripScope_nil)
     | .dependentFn hc => exact .dependentFn (hc.rawMapRanges ρ)
     | .scoped hc => exact .scoped (rangeIxCovers_mapRanges hc ρ)
     | .scoped_forget => exact .scoped_forget
-  theorem TelLe.rawMapRanges {Γ Φ t u} (h : TelLe P L A Γ Φ t u) (ρ : Nat → RangeIx) :
-      TelLe P L A (Γ.rawMapRanges ρ) Φ (Tel.rawMapRanges ρ t) (Tel.rawMapRanges ρ u) := by
+  theorem TelLe.rawMapRanges {Γ Φ t u} (h : TelLe P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
+      TelLe P [] A (Γ.rawMapRanges ρ) Φ (Tel.rawMapRanges ρ t) (Tel.rawMapRanges ρ u) := by
     match h with
     | .done hr he =>
       exact .done (hr.rawMapRanges ρ)
         (Eff.covers_norm_right.mp (Eff.covers_norm_left.mp (he.mapRanges ρ)))
-    | .param ha ht =>
-      apply TelLe.param (ha.rawMapRanges ρ)
-      simpa only [Ctx.rawMapRanges_extend] using ht.rawMapRanges ρ
-  theorem TelClosure.rawMapRanges {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (ρ : Nat → RangeIx) :
-      TelClosure P L A (Γ.rawMapRanges ρ) Φ (Tel.rawMapRanges ρ t) (Tel.rawMapRanges ρ u) := by
+    | .param ha _ ht =>
+      apply TelLe.param₀ (ha.rawMapRanges ρ)
+      simpa only [Ctx.rawMapRanges_extend] using (ht.rawMapRanges ρ).toScope_nil
+  theorem TelClosure.rawMapRanges {Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
+      TelClosure P [] A (Γ.rawMapRanges ρ) Φ (Tel.rawMapRanges ρ t) (Tel.rawMapRanges ρ u) := by
     match h with
     | .refl => exact .refl
     | .tail hp hs => exact .tail (hp.rawMapRanges ρ) (hs.rawMapRanges ρ)
-  theorem TypeArgsLe.rawMapRanges {Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs)
+  theorem TypeArgsLe.rawMapRanges {Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs)
       (ρ : Nat → RangeIx) :
-      TypeArgsLe P L A (Γ.rawMapRanges ρ) Φ vs (mapRangesTys ρ as) (mapRangesTys ρ bs) := by
+      TypeArgsLe P [] A (Γ.rawMapRanges ρ) Φ vs (mapRangesTys ρ as) (mapRangesTys ρ bs) := by
     match h with
     | .nil => exact .nil
     | .covariant_cons h t => exact .covariant_cons (h.rawMapRanges ρ) (t.rawMapRanges ρ)
@@ -319,8 +320,8 @@ mutual
       exact .invariant_cons (by simpa only [Ty.norm_rawMapRanges] using congrArg (fun a => (a.rawMapRanges ρ).norm) h) (t.rawMapRanges ρ)
 end
 
-theorem Ty.LeQ.mapRanges {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (ρ : Nat → RangeIx) :
-    Ty.LeQ P L A (Γ.mapRanges ρ) Φ (a.mapRanges ρ) (b.mapRanges ρ) := by
+theorem Ty.LeQ.mapRanges {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) (ρ : Nat → RangeIx) :
+    Ty.LeQ P [] A (Γ.mapRanges ρ) Φ (a.mapRanges ρ) (b.mapRanges ρ) := by
   have he := (h.rawMapRanges ρ).norm.context (Ctx.TypeMap.norm (Γ.rawMapRanges ρ))
   have hc : (Γ.rawMapRanges ρ).map (Option.map Ty.norm) = Γ.mapRanges ρ := by
     simp only [Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Function.comp_def, Option.map_map]
@@ -385,8 +386,8 @@ noncomputable def Eff.instR (rs : List RangeExpr) (e : Eff) : Eff := Eff.substRA
 noncomputable def Ty.shiftR (k c : Nat) (a : Ty) : Ty := a.mapRanges (fun i => .rvar (shiftIndex k c i))
 noncomputable def Eff.shiftR (k c : Nat) (e : Eff) : Eff := Eff.mapRanges (fun i => .rvar (shiftIndex k c i)) e
 
-theorem Ty.LeQ.substRAt {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (c : Nat) (rs : List RangeExpr) :
-    Ty.LeQ P L A (Γ.mapRanges (rangeAt c rs)) Φ (a.substRAt c rs) (b.substRAt c rs) := h.mapRanges _
+theorem Ty.LeQ.substRAt {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) (c : Nat) (rs : List RangeExpr) :
+    Ty.LeQ P [] A (Γ.mapRanges (rangeAt c rs)) Φ (a.substRAt c rs) (b.substRAt c rs) := h.mapRanges _
 
 theorem Eff.Covers.substRAt {Γ Φ Δ Ψ e f} (h : Eff.Covers Γ Φ e f) (c : Nat) (rs : List RangeExpr) :
     Eff.Covers Δ Ψ (Eff.substRAt c rs e) (Eff.substRAt c rs f) := h.mapRanges _
@@ -454,11 +455,11 @@ theorem Eff.instR_eq_bind (e : Eff) (rs : List RangeExpr) :
     Eff.instR rs e = Eff.bind (.rangesOnly rs) e := by
   simp only [Eff.instR, Eff.substRAt, Eff.mapRanges, Eff.bind, Eff.rawMapRanges_rangesOnly, SubstEnv.rangesOnly]
 
-theorem Ty.LeQ.instR {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (rs : List RangeExpr) :
-    Ty.LeQ P L A (Γ.mapRanges (rangeAt 0 rs)) Φ (a.instR rs) (b.instR rs) := h.substRAt 0 rs
+theorem Ty.LeQ.instR {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) (rs : List RangeExpr) :
+    Ty.LeQ P [] A (Γ.mapRanges (rangeAt 0 rs)) Φ (a.instR rs) (b.instR rs) := h.substRAt 0 rs
 
-theorem Ty.LeQ.shiftR {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (k c : Nat) :
-    Ty.LeQ P L A (Γ.mapRanges (fun i => .rvar (shiftIndex k c i))) Φ (a.shiftR k c) (b.shiftR k c) := h.mapRanges _
+theorem Ty.LeQ.shiftR {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) (k c : Nat) :
+    Ty.LeQ P [] A (Γ.mapRanges (fun i => .rvar (shiftIndex k c i))) Φ (a.shiftR k c) (b.shiftR k c) := h.mapRanges _
 
 theorem Eff.Covers.instR {Γ Φ Δ Ψ e f} (h : Eff.Covers Γ Φ e f) (rs : List RangeExpr) :
     Eff.Covers Δ Ψ (Eff.instR rs e) (Eff.instR rs f) := h.substRAt 0 rs

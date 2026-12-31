@@ -47,8 +47,8 @@ mutual
     | .fn_effect .. => exact .fn
     | .dependentFn .. => exact .dependentFn
     | .forget => exact .forget
-    | .introduce _ he => exact .introduce he
-    | .refine h _ _ he => exact .refine (of_le h) he
+    | .introduce _ _ he => exact .introduce he.stripScope_nil
+    | .refine h _ _ _ he => exact .refine (of_le h) he.stripScope_nil
     | .scoped h => exact .scoped h
     | .scoped_forget => exact .scoped_forget
     | .data h => exact .data (of_args h)

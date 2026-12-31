@@ -1,10 +1,14 @@
 import Benitoite.Release.Refinement.NormalizationLogic
 import Benitoite.Release.Refinement.Syntax
+import Benitoite.Release.Refinement.ClosedClaims
+import Benitoite.Release.Refinement.LogicMono
 
 /-!
 # 有限の論理を使う部分型と被覆
 
-構文の導出を旧判断と並置し、Fail の比較には正規形の等号を使う。
+構文の導出を旧判断と並置し、Fail の比較には正規形の等号を使う。篩の規則（`introduce`・`refine`）の照会は、
+自己の変数を束縛した範囲に、部分型で正当化した自己の主張の列 `cs` を足した範囲の閉じた部分で行う。依存の関数の
+仮引数（`TelLe.param`）も、後の型を、前の仮引数とその正当化した主張の列を範囲に入れて比べる。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -33,10 +37,12 @@ inductive Ty.LeQ (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pr
   | lazy {Γ Φ} {a b} : Ty.LeQ P L A Γ Φ a b → Ty.LeQ P L A Γ Φ (.lazy a) (.lazy b)
   | map_value {Γ Φ} {k k' a b} : k = k' → Ty.LeQ P L A Γ Φ a b → Ty.LeQ P L A Γ Φ (.map k a) (.map k' b)
   | forget {Γ Φ} {a p} : Ty.LeQ P L A Γ Φ (.refined a p) a
-  | introduce {Γ Φ} {a p} : p.Sorted Γ (some a) → Entails [] .empty (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p →
+  | introduce {Γ Φ} {a p cs} : (∀ c ∈ cs, Ty.LeQ P L A Γ Φ a c) → p.Sorted Γ (some a) →
+      Entails L ((A.extend a).withSelf cs).closedPart (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p →
       Ty.LeQ P L A Γ Φ a (.refined a p)
-  | refine {Γ Φ} {a b p q} : Ty.LeQ P L A Γ Φ a b → p.Sorted Γ (some a) → q.Sorted Γ (some b) →
-      Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q →
+  | refine {Γ Φ} {a b p q cs} : Ty.LeQ P L A Γ Φ a b → (∀ c ∈ cs, Ty.LeQ P L A Γ Φ a c) →
+      p.Sorted Γ (some a) → q.Sorted Γ (some b) →
+      Entails L ((A.extend a).withSelf cs).closedPart (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q →
       Ty.LeQ P L A Γ Φ (.refined a p) (.refined b q)
 
   | dependentFn {Γ Φ t u} : TelClosure P L A Γ Φ t u → Ty.LeQ P L A Γ Φ (.dependentFn t) (.dependentFn u)
@@ -50,8 +56,8 @@ inductive Ty.LeQ (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pr
 inductive TelLe (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pred → Tel → Tel → Prop where
   | done {Γ Φ r s e f} : Ty.LeQ P L A Γ Φ r s → Eff.Covers Γ Φ f e →
       TelLe P L A Γ Φ (.done r e) (.done s f)
-  | param {Γ Φ n a b t u} : Ty.LeQ P L A Γ Φ b a →
-      TelLe P L A (Γ.extend b) (Φ.map Pred.lift) t u →
+  | param {A Γ Φ n a b t u cs} : Ty.LeQ P L A Γ Φ b a → (∀ c ∈ cs, Ty.LeQ P L A Γ Φ b c) →
+      TelLe P L ((A.extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t u →
       TelLe P L A Γ Φ (.param n a t) (.param n b u)
 
 inductive TelClosure (P : Program) (L : LogicDefs) : ResultScope → Ctx → List Pred → Tel → Tel → Prop where
@@ -68,41 +74,162 @@ inductive TypeArgsLe (P : Program) (L : LogicDefs) : ResultScope → Ctx → Lis
       TypeArgsLe P L A Γ Φ (.invariant :: vs) (a :: as) (b :: bs)
 end
 
+/-! ## 主張の列の無い構成（今の照会の形からの構成） -/
+
+/-- 自己の主張の列を空にした `introduce`。照会は空の表と空の範囲の導出から移す（`Entails.ofEmpty`）。 -/
+theorem Ty.LeQ.introduce₀ {P L A Γ Φ a p} (hs : p.Sorted Γ (some a))
+    (he : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p) :
+    Ty.LeQ P L A Γ Φ a (.refined a p) :=
+  .introduce (cs := []) (fun _ hc => nomatch hc) hs (Entails.ofEmpty he)
+
+/-- 自己の主張の列を空にした `refine`。 -/
+theorem Ty.LeQ.refine₀ {P L A Γ Φ a b p q} (h : Ty.LeQ P L A Γ Φ a b) (hp : p.Sorted Γ (some a))
+    (hq : q.Sorted Γ (some b))
+    (he : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
+    Ty.LeQ P L A Γ Φ (.refined a p) (.refined b q) :=
+  .refine (cs := []) h (fun _ hc => nomatch hc) hp hq (Entails.ofEmpty he)
+
+/-- 自己の主張の列を空にした `TelLe.param`（後の型は、前の仮引数を束縛した範囲で比べる）。 -/
+theorem TelLe.param₀ {P L A Γ Φ n a b t u} (h : Ty.LeQ P L A Γ Φ b a)
+    (ht : TelLe P L (A.extend b) (Γ.extend b) (Φ.map Pred.lift) t u) :
+    TelLe P L A Γ Φ (.param n a t) (.param n b u) :=
+  .param (cs := []) h (fun _ hc => nomatch hc) ht
+
+/-! ## 範囲と表の移し -/
+
 mutual
-/-- 影の添字の付け替え。5a-3.1 のコミット A の間の一時の補題で、照会が表と範囲の添字を読まないので成り立つ（照会を
-切り替えるコミット B で外す）。 -/
-theorem Ty.LeQ.rescope {P L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) {L' A'} : Ty.LeQ P L' A' Γ Φ a b :=
+/-- 範囲を広げる（型の主張は構文の包含）。 -/
+theorem Ty.LeQ.mono_scope {P L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) {B} (hs : ScopeLe A B) :
+    Ty.LeQ P L B Γ Φ a b :=
   match h with
   | .refl => .refl
   | .convert he => .convert he
-  | .trans h₁ h₂ => .trans h₁.rescope h₂.rescope
+  | .trans h₁ h₂ => .trans (h₁.mono_scope hs) (h₂.mono_scope hs)
   | .fn_effect hc => .fn_effect hc
-  | .list h => .list h.rescope
-  | .lazy h => .lazy h.rescope
-  | .map_value hk h => .map_value hk h.rescope
+  | .list h => .list (h.mono_scope hs)
+  | .lazy h => .lazy (h.mono_scope hs)
+  | .map_value hk h => .map_value hk (h.mono_scope hs)
   | .forget => .forget
-  | .introduce hs he => .introduce hs he
-  | .refine h hp hq he => .refine h.rescope hp hq he
-  | .dependentFn h => .dependentFn h.rescope
+  | .introduce hcs hp he =>
+    .introduce (fun c hc => (hcs c hc).mono_scope hs) hp (he.mono_scopeLe ((hs.extend _).withSelf _).closedPart)
+  | .refine h hcs hp hq he =>
+    .refine (h.mono_scope hs) (fun c hc => (hcs c hc).mono_scope hs) hp hq
+      (he.mono_scopeLe ((hs.extend _).withSelf _).closedPart)
+  | .dependentFn h => .dependentFn (h.mono_scope hs)
   | .scoped hc => .scoped hc
   | .scoped_forget => .scoped_forget
-  | .data h => .data h.rescope
-theorem TelLe.rescope {P L A Γ Φ t u} (h : TelLe P L A Γ Φ t u) {L' A'} : TelLe P L' A' Γ Φ t u :=
+  | .data h => .data (h.mono_scope hs)
+theorem TelLe.mono_scope {P L A Γ Φ t u} (h : TelLe P L A Γ Φ t u) {B} (hs : ScopeLe A B) : TelLe P L B Γ Φ t u :=
   match h with
-  | .done h hc => .done h.rescope hc
-  | .param h t => .param h.rescope t.rescope
-theorem TelClosure.rescope {P L A Γ Φ t u} (h : TelClosure P L A Γ Φ t u) {L' A'} : TelClosure P L' A' Γ Φ t u :=
+  | .done h hc => .done (h.mono_scope hs) hc
+  | .param h hcs t =>
+    .param (h.mono_scope hs) (fun c hc => (hcs c hc).mono_scope hs) (t.mono_scope ((hs.extend _).withSelf _))
+theorem TelClosure.mono_scope {P L A Γ Φ t u} (h : TelClosure P L A Γ Φ t u) {B} (hs : ScopeLe A B) :
+    TelClosure P L B Γ Φ t u :=
   match h with
   | .refl => .refl
-  | .tail h t => .tail h.rescope t.rescope
-theorem TypeArgsLe.rescope {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) {L' A'} :
-    TypeArgsLe P L' A' Γ Φ vs as bs :=
+  | .tail h t => .tail (h.mono_scope hs) (t.mono_scope hs)
+theorem TypeArgsLe.mono_scope {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) {B} (hs : ScopeLe A B) :
+    TypeArgsLe P L B Γ Φ vs as bs :=
   match h with
   | .nil => .nil
-  | .covariant_cons h t => .covariant_cons h.rescope t.rescope
-  | .contravariant_cons h t => .contravariant_cons h.rescope t.rescope
-  | .invariant_cons he t => .invariant_cons he t.rescope
+  | .covariant_cons h t => .covariant_cons (h.mono_scope hs) (t.mono_scope hs)
+  | .contravariant_cons h t => .contravariant_cons (h.mono_scope hs) (t.mono_scope hs)
+  | .invariant_cons he t => .invariant_cons he (t.mono_scope hs)
 end
+
+mutual
+/-- 引ける行を変えずに表を広げる（`Entails.mono_logic`）。 -/
+theorem Ty.LeQ.mono_logic {P L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) {L'}
+    (hL : ∀ f d, L.lookup f = some d → L'.lookup f = some d) : Ty.LeQ P L' A Γ Φ a b :=
+  match h with
+  | .refl => .refl
+  | .convert he => .convert he
+  | .trans h₁ h₂ => .trans (h₁.mono_logic hL) (h₂.mono_logic hL)
+  | .fn_effect hc => .fn_effect hc
+  | .list h => .list (h.mono_logic hL)
+  | .lazy h => .lazy (h.mono_logic hL)
+  | .map_value hk h => .map_value hk (h.mono_logic hL)
+  | .forget => .forget
+  | .introduce hcs hp he => .introduce (fun c hc => (hcs c hc).mono_logic hL) hp (he.mono_logic hL)
+  | .refine h hcs hp hq he =>
+    .refine (h.mono_logic hL) (fun c hc => (hcs c hc).mono_logic hL) hp hq (he.mono_logic hL)
+  | .dependentFn h => .dependentFn (h.mono_logic hL)
+  | .scoped hc => .scoped hc
+  | .scoped_forget => .scoped_forget
+  | .data h => .data (h.mono_logic hL)
+theorem TelLe.mono_logic {P L A Γ Φ t u} (h : TelLe P L A Γ Φ t u) {L'}
+    (hL : ∀ f d, L.lookup f = some d → L'.lookup f = some d) : TelLe P L' A Γ Φ t u :=
+  match h with
+  | .done h hc => .done (h.mono_logic hL) hc
+  | .param h hcs t => .param (h.mono_logic hL) (fun c hc => (hcs c hc).mono_logic hL) (t.mono_logic hL)
+theorem TelClosure.mono_logic {P L A Γ Φ t u} (h : TelClosure P L A Γ Φ t u) {L'}
+    (hL : ∀ f d, L.lookup f = some d → L'.lookup f = some d) : TelClosure P L' A Γ Φ t u :=
+  match h with
+  | .refl => .refl
+  | .tail h t => .tail (h.mono_logic hL) (t.mono_logic hL)
+theorem TypeArgsLe.mono_logic {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) {L'}
+    (hL : ∀ f d, L.lookup f = some d → L'.lookup f = some d) : TypeArgsLe P L' A Γ Φ vs as bs :=
+  match h with
+  | .nil => .nil
+  | .covariant_cons h t => .covariant_cons (h.mono_logic hL) (t.mono_logic hL)
+  | .contravariant_cons h t => .contravariant_cons (h.mono_logic hL) (t.mono_logic hL)
+  | .invariant_cons he t => .invariant_cons he (t.mono_logic hL)
+end
+
+mutual
+/-- 空の表の導出は、範囲を空にしても導出である（空の表では証明書の検査が範囲に依らない。`Entails.stripScope_nil`）。 -/
+theorem Ty.LeQ.stripScope_nil {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) : Ty.LeQ P [] .empty Γ Φ a b :=
+  match h with
+  | .refl => .refl
+  | .convert he => .convert he
+  | .trans h₁ h₂ => .trans h₁.stripScope_nil h₂.stripScope_nil
+  | .fn_effect hc => .fn_effect hc
+  | .list h => .list h.stripScope_nil
+  | .lazy h => .lazy h.stripScope_nil
+  | .map_value hk h => .map_value hk h.stripScope_nil
+  | .forget => .forget
+  | .introduce hcs hp he =>
+    .introduce (fun c hc => (hcs c hc).stripScope_nil) hp (he.stripScope_nil.mono_scopeLe (ScopeLe.empty _))
+  | .refine h hcs hp hq he =>
+    .refine h.stripScope_nil (fun c hc => (hcs c hc).stripScope_nil) hp hq
+      (he.stripScope_nil.mono_scopeLe (ScopeLe.empty _))
+  | .dependentFn h => .dependentFn h.stripScope_nil
+  | .scoped hc => .scoped hc
+  | .scoped_forget => .scoped_forget
+  | .data h => .data h.stripScope_nil
+theorem TelLe.stripScope_nil {P A Γ Φ t u} (h : TelLe P [] A Γ Φ t u) : TelLe P [] .empty Γ Φ t u :=
+  match h with
+  | .done h hc => .done h.stripScope_nil hc
+  | .param h hcs t =>
+    .param h.stripScope_nil (fun c hc => (hcs c hc).stripScope_nil)
+      (t.stripScope_nil.mono_scope (ScopeLe.empty _))
+theorem TelClosure.stripScope_nil {P A Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) : TelClosure P [] .empty Γ Φ t u :=
+  match h with
+  | .refl => .refl
+  | .tail h t => .tail h.stripScope_nil t.stripScope_nil
+theorem TypeArgsLe.stripScope_nil {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs) :
+    TypeArgsLe P [] .empty Γ Φ vs as bs :=
+  match h with
+  | .nil => .nil
+  | .covariant_cons h t => .covariant_cons h.stripScope_nil t.stripScope_nil
+  | .contravariant_cons h t => .contravariant_cons h.stripScope_nil t.stripScope_nil
+  | .invariant_cons he t => .invariant_cons he t.stripScope_nil
+end
+
+/-- 空の表の導出の範囲を、どの範囲へも移す（`stripScope_nil` の後に空の範囲から広げる）。 -/
+theorem Ty.LeQ.toScope_nil {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) {B} : Ty.LeQ P [] B Γ Φ a b :=
+  h.stripScope_nil.mono_scope (ScopeLe.empty B)
+
+theorem TypeArgsLe.toScope_nil {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs) {B} :
+    TypeArgsLe P [] B Γ Φ vs as bs :=
+  h.stripScope_nil.mono_scope (ScopeLe.empty B)
+
+theorem TelLe.toScope_nil {P A Γ Φ t u} (h : TelLe P [] A Γ Φ t u) {B} : TelLe P [] B Γ Φ t u :=
+  h.stripScope_nil.mono_scope (ScopeLe.empty B)
+
+theorem TelClosure.toScope_nil {P A Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) {B} : TelClosure P [] B Γ Φ t u :=
+  h.stripScope_nil.mono_scope (ScopeLe.empty B)
 
 /-- 正規化の前後の型を、検査した構造等号でつなぐ。 -/
 theorem Ty.LeQ.norm {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) : Ty.LeQ P L A Γ Φ a.norm b.norm :=
@@ -148,8 +275,8 @@ theorem Ty.LeQ.notContCore {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b
   | .convert he => rw [← Ty.notContCore_norm a, he, Ty.notContCore_norm]
   | .trans h₁ h₂ => exact h₁.notContCore.trans h₂.notContCore
   | .data _ | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ | .dependentFn _ | .scoped _ | .scoped_forget => simp [Ty.NotContCore, Ty.core]
-  | .forget | .introduce _ _ => rfl
-  | .refine hv _ _ _ => exact hv.notContCore
+  | .forget | .introduce .. => rfl
+  | .refine hv .. => exact hv.notContCore
 
 private theorem Ty.sort?_norm_le (a : Ty) : a.norm.sort? = a.sort? := by
   cases a <;> simp only [Ty.norm, Ty.sort?]
@@ -186,53 +313,92 @@ theorem Ty.LeQ.refinesTable {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (Δ : Ctx
     rw [he, Ty.sortSlot_of_sort (h.sort_source hs)]
   | succ i => exact hi
 
-/-- 部分型の導出で、行き先の各最外の事実を元の事実から導く。 -/
+/-- 部分型の導出で、行き先の各最外の事実を元の事実から導く。照会の範囲は、元の型を自己の変数に束縛した範囲に、
+部分型で正当化した自己の主張の列 `cs` を足した範囲の閉じた部分である（`introduce`・`refine` の列を回収する）。 -/
 theorem Ty.LeQ.assume {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
-    ∀ q ∈ b.assume, Entails [] .empty (Ctx.sortTable (some a :: Γ)) (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
+    ∃ cs, (∀ c ∈ cs, Ty.LeQ P L A Γ Φ a c) ∧
+      ∀ q ∈ b.assume, Entails L ((A.extend a).withSelf cs).closedPart (Ctx.sortTable (some a :: Γ))
+        (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
   match h with
-  | .refl => intro q hq; exact .hyp (List.mem_append_left _ hq)
+  | .refl => exact ⟨[], (fun _ hc => nomatch hc), fun q hq => .hyp (List.mem_append_left _ hq)⟩
   | .convert he =>
-    exact Ty.assume_of_norm_eq he _ (fun q hq => .hyp (List.mem_append_left _ hq))
-  | .trans h₁ h₂ =>
-    have ih₁ := Ty.LeQ.assume h₁
-    have ih₂ := Ty.LeQ.assume h₂
+    exact ⟨[], (fun _ hc => nomatch hc), Ty.assume_of_norm_eq he _ (fun q hq => .hyp (List.mem_append_left _ hq))⟩
+  | .trans (b := m) h₁ h₂ =>
+    obtain ⟨cs₁, hcs₁, ih₁⟩ := Ty.LeQ.assume h₁
+    obtain ⟨cs₂, hcs₂, ih₂⟩ := Ty.LeQ.assume h₂
+    refine ⟨m :: (cs₂ ++ cs₁), ?_, ?_⟩
+    · intro c hc
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact h₁
+      rcases List.mem_append.mp hc with hc | hc
+      · exact .trans h₁ (hcs₂ c hc)
+      · exact hcs₁ c hc
+    have hs₂ : ScopeLe ((A.extend m).withSelf cs₂).closedPart
+        ((A.extend a).withSelf (m :: (cs₂ ++ cs₁))).closedPart :=
+      (ScopeLe.extend_withSelf (.inr List.mem_cons_self)
+        (fun _ hc => .inr (List.mem_cons_of_mem _ (List.mem_append_left _ hc)))).closedPart
+    have hs₁ : ScopeLe ((A.extend a).withSelf cs₁).closedPart
+        ((A.extend a).withSelf (m :: (cs₂ ++ cs₁))).closedPart :=
+      (ScopeLe.extend_withSelf (.inl rfl)
+        (fun _ hc => .inr (List.mem_cons_of_mem _ (List.mem_append_right _ hc)))).closedPart
     intro q hq
-    apply ((ih₂ q hq).refine (Ty.LeQ.refinesTable h₁ Γ)).cut
+    apply (((ih₂ q hq).mono_scopeLe hs₂).refine (Ty.LeQ.refinesTable h₁ Γ)).cut
     intro r hr
     rcases List.mem_append.mp hr with hr | hr
-    · exact ih₁ r hr
+    · exact (ih₁ r hr).mono_scopeLe hs₁
     · exact .hyp (List.mem_append_right _ hr)
-  | .fn_effect _ | .dependentFn _ | .scoped _ | .scoped_forget => intro q hq; cases hq
-  | .data _ | .list _ => intro q hq; cases hq
-  | .lazy _ => intro q hq; cases hq
-  | .map_value _ _ => intro q hq; cases hq
+  | .fn_effect _ | .dependentFn _ | .scoped _ | .scoped_forget =>
+    exact ⟨[], (fun _ hc => nomatch hc), fun q hq => by cases hq⟩
+  | .data _ | .list _ => exact ⟨[], (fun _ hc => nomatch hc), fun q hq => by cases hq⟩
+  | .lazy _ => exact ⟨[], (fun _ hc => nomatch hc), fun q hq => by cases hq⟩
+  | .map_value _ _ => exact ⟨[], (fun _ hc => nomatch hc), fun q hq => by cases hq⟩
   | .forget =>
+    refine ⟨[], (fun _ hc => nomatch hc), ?_⟩
     intro q hq
     rw [Ty.assume_refined (Ty.assume_ordinary hq)]
     exact .hyp (List.mem_append_left _ (List.mem_append_left _ hq))
-  | .introduce (a := a) _ hp =>
+  | .introduce (a := a) (cs := cs) hcs _ hp =>
+    refine ⟨cs, hcs, ?_⟩
     intro q hq
     have ho := Ty.assume_ordinary hq
     rw [Ty.assume_refined (a := a) ho] at hq
     rcases List.mem_append.mp hq with hq | hq
     · exact .hyp (List.mem_append_left _ hq)
     · exact Entails.conjuncts hp q hq
-  | .refine (a := a) (b := b) (p := p) (q := q) hv _ _ hp =>
+  | .refine (a := a) (b := b) (p := p) (q := q) (cs := cs) hv hcs _ _ hp =>
+    obtain ⟨cs₀, hcs₀, ih⟩ := Ty.LeQ.assume hv
+    refine ⟨a :: (cs ++ cs₀), ?_, ?_⟩
+    · intro c hc
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact .forget
+      rcases List.mem_append.mp hc with hc | hc
+      · exact .trans .forget (hcs c hc)
+      · exact .trans .forget (hcs₀ c hc)
+    have hs₀ : ScopeLe ((A.extend a).withSelf cs₀).closedPart
+        ((A.extend (.refined a p)).withSelf (a :: (cs ++ cs₀))).closedPart :=
+      (ScopeLe.extend_withSelf (.inr List.mem_cons_self)
+        (fun _ hc => .inr (List.mem_cons_of_mem _ (List.mem_append_right _ hc)))).closedPart
+    have hs₁ : ScopeLe ((A.extend a).withSelf cs).closedPart
+        ((A.extend (.refined a p)).withSelf (a :: (cs ++ cs₀))).closedPart :=
+      (ScopeLe.extend_withSelf (.inr List.mem_cons_self)
+        (fun _ hc => .inr (List.mem_cons_of_mem _ (List.mem_append_left _ hc)))).closedPart
+    have hp₁ := hp.mono_scopeLe hs₁
     by_cases ho : a.Ordinary
     · have hob : b.Ordinary := hv.notContCore.mp ho
-      have ih := Ty.LeQ.assume hv
       have hsa : (Ty.refined a p).assume = a.assume ++ p.conjuncts :=
         Ty.assume_refined ho p
       have hsb : (Ty.refined b q).assume = b.assume ++ q.conjuncts :=
         Ty.assume_refined hob q
       have liftOld : ∀ r ∈ assumptions Γ Φ a,
-          Entails [] .empty (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ (.refined a p)) r := by
+          Entails L ((A.extend (.refined a p)).withSelf (a :: (cs ++ cs₀))).closedPart (Ctx.sortTable (some a :: Γ))
+            (assumptions Γ Φ (.refined a p)) r := by
         intro r hr
         simp only [assumptions, hsa] at *
         rcases List.mem_append.mp hr with hr | hr
         · exact .hyp (List.mem_append_left _ (List.mem_append_left _ hr))
         · exact .hyp (List.mem_append_right _ hr)
-      have hp' : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ (.refined a p)) _ := hp.cut (by
+      have hp' : Entails L ((A.extend (.refined a p)).withSelf (a :: (cs ++ cs₀))).closedPart
+          (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ (.refined a p)) _ := hp₁.cut (by
         intro r hr
         simp only [assumptions, hsa] at *
         rcases List.mem_cons.mp hr with rfl | hr
@@ -242,13 +408,18 @@ theorem Ty.LeQ.assume {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
       intro q hq
       rw [hsb] at hq
       rcases List.mem_append.mp hq with hq | hq
-      · exact (ih q hq).cut liftOld
+      · exact ((ih q hq).mono_scopeLe hs₀).cut liftOld
       · exact Entails.conjuncts hp' q hq
     · have hnb : ¬ b.Ordinary := fun hb => ho (hv.notContCore.mpr hb)
       intro r hr
       rw [Ty.assume_eq_nil (a := .refined b q) hnb] at hr
       cases hr
 
+/-- 空の表の版: 照会の範囲を空にする（`Entails.stripScope_nil`）。 -/
+theorem Ty.LeQ.assume_nil {P : Program} {A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) :
+    ∀ q ∈ b.assume, Entails [] .empty (Ctx.sortTable (some a :: Γ)) (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
+  obtain ⟨_, _, h⟩ := h.assume
+  exact fun q hq => (h q hq).stripScope_nil
 /-- 旧被覆を任意の開いた Γ/Φ の下へ写す。 -/
 theorem embedCovers {outer inner : Benitoite.Release.Eff} {Γ Φ}
     (h : Benitoite.Release.Eff.Covers outer inner) :

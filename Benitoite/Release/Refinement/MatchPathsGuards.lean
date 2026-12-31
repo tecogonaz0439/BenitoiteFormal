@@ -47,7 +47,7 @@ theorem HasTypeArmsQ.guarded_legacy {P B Ψ Q C Γ Φ R alts guard body arms a b
     refine ⟨⟨trivial,trivial,?_⟩,⟨trivial,trivial⟩,⟨trivial,trivial⟩⟩
     simp [BooleanTy,Ty.NotContCore,Ty.core]
   refine .guardedEmpty (p := .truth) hp (by intro p hp; cases hp) ha ?_ ?_ hs
-  · exact .C_Sub₀ hg (.introduce trivial .truth) (Eff.Covers.refl _ _ _)
+  · exact .C_Sub₀ hg (.introduce₀ trivial .truth) (Eff.Covers.refl _ _ _)
       ha.wf ha.sorted ha.declared
   · exact hb.weaken_conditions hA hw
       (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))
@@ -301,11 +301,13 @@ theorem StateTyE.guard_false {P B σ Eb q v cap arms next body k μ}
   exact StateTyR.toE (StateTyR.guard_false h _hv)
 
 theorem Ty.LeQ.under_params {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (ps : List Ty) :
-    Ty.LeQ P L A (bindParams Γ ps) (liftMany ps.length Φ) (a.shiftV ps.length 0) (b.shiftV ps.length 0) := by
+    Ty.LeQ P L (A.shiftV ps.length 0) (bindParams Γ ps) (liftMany ps.length Φ) (a.shiftV ps.length 0)
+      (b.shiftV ps.length 0) := by
   have hm := ShiftMap.outer Γ ps
   have hh := h.rawBind (renEnv (shiftIndex ps.length 0))
     (hm.transport (fun p hp => (Entails.hyp (List.mem_append_right _ hp)).under_params ps))
-  change Ty.LeQ P L A (bindParams Γ ps) (liftMany ps.length Φ)
+    (B := A.shiftV ps.length 0) (by rw [ResultScope.rawBind_renEnv_shiftIndex]; exact ScopeLe.refl _)
+  change Ty.LeQ P L (A.shiftV ps.length 0) (bindParams Γ ps) (liftMany ps.length Φ)
     (renameTy (shiftIndex ps.length 0) a) (renameTy (shiftIndex ps.length 0) b) at hh
   rwa [renameTy_shiftIndex] at hh
 

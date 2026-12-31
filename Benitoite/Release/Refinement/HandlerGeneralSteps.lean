@@ -92,7 +92,7 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
         using hsub.bind (valEnv cap.env)
     have hclosedcov : Eff.Covers [] [] e (cap.closeEff ec) :=
       he.covers.trans (by rw [←hee]; exact hcov.bind (valEnv cap.env))
-    have hle' := hle.bind (valEnv cap.env) hcap.transport
+    have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
     change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
     have hcont := ContTy.K_Handle (.K_Sub₀ hk hle') hclosedcov hclosedsub hchide
@@ -120,7 +120,7 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
       apply he.covers.trans
       rw [←hee]
       simpa only [Capture.closeEff,←substEffValues_eq_bind,substEffValues_union] using hcov.bind (valEnv cap.env)
-    have hle' := hle.bind (valEnv cap.env) hcap.transport
+    have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
     change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
     have hcont := ContTy.K_Handle_Fail (.K_Sub₀ hk hle')

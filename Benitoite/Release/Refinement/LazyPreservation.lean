@@ -193,7 +193,7 @@ theorem ClosureTy.lazy_body {P B Ψ R q a e m}
       ⟨hx'.declared,by simp [declaredEff,Eff.empty,declaredTys]⟩⟩
   have hxclosed := hc'.substOk.annotation hx'
   have hcl := ClosureTy.capture hc' hb ht (by rfl) (by intros; contradiction)
-  have hle' := hle.bind (valEnv cap.env) hcap.transport
+  have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
   change Ty.LeQ P [] .empty [] [] (.lazy (cap.closeTy x)) (cap.closeTy as) at hle'
   rw [ha] at hle'
   exact ⟨cap.closeTy x,hxclosed,by simpa only [Closure.capture,Capture.closeEff,Eff.subst_values_empty,hm0] using hcl,hle'⟩

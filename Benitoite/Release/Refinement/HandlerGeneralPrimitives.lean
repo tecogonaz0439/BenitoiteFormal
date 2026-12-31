@@ -334,7 +334,7 @@ theorem HandlerGeneral.close_escape_all {P B Ψ Q C Γ Φ Rs m a e L cap R v}
     have hh := HandlerGeneral.close_escape_all (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := HandlerGeneral.close_escape_all (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm

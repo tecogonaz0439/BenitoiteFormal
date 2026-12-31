@@ -33,7 +33,7 @@ theorem checked_refinement {P : Program} {Γ : Ctx} {Φ : List Pred}
     (hp : p.Sorted Γ (some a)) (hq : q.Sorted Γ (some b))
     (hc : CertificateKernel.check [] .empty (Ctx.sortTable (some a :: Γ)) (Pred.ofConjuncts (p :: assumptions Γ Φ a)) q c = true) :
     Ty.LeQ P L A Γ Φ (.refined a p) (.refined b q) :=
-  .refine hab hp hq (Certificate.refutation_entails hc)
+  .refine₀ hab hp hq (Certificate.refutation_entails hc)
 
 /-- 値から得た閉じた項は、snapshot の None を保ったまま観測できる。 -/
 theorem Val.toTerm_observed {v : Val} {t : Term} {s : «Sort»}

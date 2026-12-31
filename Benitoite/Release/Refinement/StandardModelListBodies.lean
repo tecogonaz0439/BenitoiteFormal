@@ -709,7 +709,7 @@ theorem append_ordinary {P B Ψ Q Γ Φ} (inp : Inputs P B) (filter : Bool)
   have ann : Ty.Annotation P (params filter) Γ (.dependentFn tel) := by
     constructor <;> simp only [tel] <;> walk_simp
   have ordinary : HasTypeVQ P B Ψ Q (params filter) Γ Φ (.prim "List.append" [.tvar i] [] []) (.dependentFn tel) :=
-    .V_Sub₀ typed (.dependentFn (.tail .refl (.param .refl (.param .refl (.done .forget (Eff.Covers.refl _ _ _))))))
+    .V_Sub₀ typed (.dependentFn (.tail .refl (.param₀ .refl (.param₀ .refl (.done .forget (Eff.Covers.refl _ _ _))))))
       ann.wf ann.sorted ann.declared
   apply ordinary.convert
   · exact Ty.norm_toTel (ns := ["xs","x"]) (ps := [.list (.tvar i),.tvar i]) (r := .list (.tvar i)) (e := Eff.empty) (by simp [NamesWF])

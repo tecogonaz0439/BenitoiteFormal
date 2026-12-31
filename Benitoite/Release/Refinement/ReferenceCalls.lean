@@ -7,7 +7,7 @@ namespace Benitoite.Release.Refinement
 variable {P : Program}
 noncomputable section
 
-private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
+private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ b a) :
     Transport (renEnv id) (Γ.extend a) (Φ.map Pred.lift) (Γ.extend b) (Φ.map Pred.lift) := by
   have look : ∀ (i : Nat) (x : Ty), (Γ.extend a)[i]? = some (some x) →
       ∃ y : Ty, (Γ.extend b)[i]? = some (some y) ∧
@@ -23,7 +23,7 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
     | succ i =>
       rw [Ctx.lookup_extend] at hi ⊢
       exact ⟨x,hi,id,fun _ hs => hs⟩
-  refine ⟨?_,?_,(Transport.id Γ Φ).typeImages,?_⟩
+  refine ⟨?_,?_,(Transport.id Γ Φ).typeImages,?_,(Transport.id Γ Φ).allSigs⟩
   · intro i x s hi hs
     obtain ⟨y,hy,ho,ht⟩ := look i x hi
     exact ⟨.var i,rfl,⟨y,hy,ho hs.ordinary⟩,y,hy,ht s hs⟩
@@ -36,7 +36,7 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
     rcases List.mem_append.mp hp with hp | hp
     · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q,hq,rfl⟩
       · rw [Ctx.sortTable_extend, ← Ctx.sortTable_cons_some]
-        apply (h.assume p hp).weaken
+        apply (h.assume_nil p hp).weaken
         intro q hq
         rcases List.mem_append.mp hq with hq | hq
         · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inl hq))
@@ -47,16 +47,17 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
       · exact .hyp (List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨q,hq,rfl⟩)))
     · exact .hyp (List.mem_append_right _ hp)
 
-private theorem tel_narrow {Γ Φ a b t u} (h : Ty.LeQ P L A Γ Φ b a)
-    (ht : TelClosure P L A (Γ.extend a) (Φ.map Pred.lift) t u) :
-    TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t u := by
-  have hh := ht.rawBind (renEnv id) (narrow_transport h)
+private theorem tel_narrow {Γ Φ a b t u} (h : Ty.LeQ P [] A Γ Φ b a)
+    (ht : TelClosure P [] A (Γ.extend a) (Φ.map Pred.lift) t u) :
+    TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t u := by
+  have hh := ht.rawBind (renEnv id) (narrow_transport h) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
   simpa only [Tel.rawBind_id] using hh
 
-private theorem param_inv_aux {Γ Φ s u} (h : TelClosure P L A Γ Φ s u) :
+private theorem param_inv_aux {Γ Φ s u} (h : TelClosure P [] A Γ Φ s u) :
     ∀ n a t, s = .param n a t →
-      ∃ b v, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧
-        TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t v := by
+      ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
+        TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := by
   match h with
   | .refl => intro n a t hs; cases hs; exact ⟨a,t,rfl,.refl,.refl⟩
   | .tail hpre hl =>
@@ -64,12 +65,12 @@ private theorem param_inv_aux {Γ Φ s u} (h : TelClosure P L A Γ Φ s u) :
     obtain ⟨b,v,hv,hba,ht⟩ := param_inv_aux hpre n a t hs
     cases hv
     cases hl with
-    | param hcb htail => exact ⟨_,_,rfl,.trans hcb hba,.tail (tel_narrow hcb ht) htail⟩
+    | param hcb _ htail => exact ⟨_,_,rfl,.trans hcb hba,.tail (tel_narrow hcb ht) htail.toScope_nil⟩
 termination_by structural h
 
-private theorem param_inv {Γ Φ n a t u} (h : TelClosure P L A Γ Φ (.param n a t) u) :
-    ∃ b v, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧
-      TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv_aux h n a t rfl
+private theorem param_inv {Γ Φ n a t u} (h : TelClosure P [] A Γ Φ (.param n a t) u) :
+    ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
+      TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv_aux h n a t rfl
 
 private theorem done_inv_aux {Γ Φ s u} (h : TelClosure P L A Γ Φ s u) :
     ∀ a e, s = .done a e →
@@ -89,9 +90,9 @@ private theorem done_inv {Γ Φ a e u} (h : TelClosure P L A Γ Φ (.done a e) u
 
 /-- 依存列の推移閉包から、同じ先頭名と反変入力・後続の関係を取り出す。 -/
 theorem TelClosure.param_inputs {P Γ Φ n a t u}
-    (h : TelClosure P L A Γ Φ (.param n a t) u) :
-    ∃ b v, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧
-      TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv h
+    (h : TelClosure P [] A Γ Φ (.param n a t) u) :
+    ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
+      TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv h
 
 /-- 終端までの推移閉包は、結果の部分型と同じ向きの効果被覆を保つ。 -/
 theorem TelClosure.done_outputs {P Γ Φ a e u}
@@ -125,7 +126,7 @@ theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
           ⟨by simpa [Ty.WF,Ctx.extend] using ht.wf.2,ht.sorted.2,ht.declared.2⟩
         have ht' := (SubstOk.openValue (R := none) hvx hx (by simp [Ctx.WF])).telAnnotation htr
         have hr' := htu.bind (valEnv (openValue v))
-          ((SubstOk.openValue (R := none) hv hy (by simp [Ctx.WF])).transport (by simp))
+          ((SubstOk.openValue (R := none) hv hy (by simp [Ctx.WF])).transport (by simp)) (ScopeLe.refl _)
         rw [valEnv_openValue] at ht' hr'
         obtain ⟨b,f,hb,hle,hcov⟩ := ih ht' hr' hs
         exact ⟨b,f,.param hx hvx hb,hle,hcov⟩

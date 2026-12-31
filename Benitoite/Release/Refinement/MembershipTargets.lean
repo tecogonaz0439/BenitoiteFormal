@@ -235,7 +235,7 @@ private theorem typed {P B Ψ} (hP : ScopeDeclarations.HasHttp P) :
   have hd : Ty.Declared P [] [] (.data "Pair" [stringTrue,.base .string]) :=
     ⟨⟨2,hp.1,rfl⟩,⟨⟨trivial,trivial⟩,trivial,trivial⟩⟩
   have ht : HasTypeV P B Ψ [] [] [] (.const (.string "Accept")) stringTrue :=
-    .V_Sub₀ (.V_Const trivial) (.introduce trivial .truth)
+    .V_Sub₀ (.V_Const trivial) (.introduce₀ trivial .truth)
       ⟨trivial,trivial,by intro b t e h; cases h⟩ ⟨trivial,trivial⟩ ⟨trivial,trivial⟩
   have hh : HasTypeV P B Ψ [] [] [] header (.data "Pair" [stringTrue,.base .string]) := by
     refine .V_Con pairLookup rfl ?_ ?_ ?_ ⟨?_,?_,hd⟩

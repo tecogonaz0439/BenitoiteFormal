@@ -194,7 +194,7 @@ theorem DataObservationLe.bind_typesOnly {P d as bs} (h : DataObservationLe P d 
     (f : Nat → Ty) (ho : ∀ i, Ordinary (f i)) :
     DataObservationLe P d (as.map (Ty.bind (.typesOnly f))) (bs.map (Ty.bind (.typesOnly f))) := by
   have hh := TypeArgsLe.rawBind h (.typesOnly (fun i => (f i).observationType))
-    (Transport.types [] [] _ rfl (fun i => (Ty.observationType_ordinary _).mpr (ho i)))
+    (Transport.types [] [] _ rfl (fun i => (Ty.observationType_ordinary _).mpr (ho i))) (B := .empty) (ScopeLe.empty _)
   have hh := hh.observationType
   simp only [DataObservationLe, List.length_map,
     observationTypes_eq_map, rawBindTys_eq_map, List.map_map, Function.comp_def,

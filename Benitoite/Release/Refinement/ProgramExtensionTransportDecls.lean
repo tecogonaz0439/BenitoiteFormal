@@ -129,8 +129,9 @@ mutual
     | .lazy hl => exact .lazy (hl.ofExtends h)
     | .map_value hk hl => exact .map_value hk (hl.ofExtends h)
     | .forget => exact .forget
-    | .introduce hs he => exact .introduce hs he
-    | .refine hl hp hq he => exact .refine (hl.ofExtends h) hp hq he
+    | .introduce hcs hs he => exact .introduce (fun c hc => (hcs c hc).ofExtends h) hs he
+    | .refine hl hcs hp hq he =>
+      exact .refine (hl.ofExtends h) (fun c hc => (hcs c hc).ofExtends h) hp hq he
     | .dependentFn hc => exact .dependentFn (hc.ofExtends h)
     | .scoped hc => exact .scoped hc
     | .scoped_forget => exact .scoped_forget
@@ -143,7 +144,7 @@ mutual
   theorem TelLe.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelLe P L A Γ Φ t u) : TelLe P' L A Γ Φ t u := by
     match hl with
     | .done hr hc => exact .done (hr.ofExtends h) hc
-    | .param ha ht => exact .param (ha.ofExtends h) (ht.ofExtends h)
+    | .param ha hcs ht => exact .param (ha.ofExtends h) (fun c hc => (hcs c hc).ofExtends h) (ht.ofExtends h)
   theorem TelClosure.ofExtends (h : P.Extends P') {Γ Φ t u} (hl : TelClosure P L A Γ Φ t u) :
       TelClosure P' L A Γ Φ t u := by
     match hl with

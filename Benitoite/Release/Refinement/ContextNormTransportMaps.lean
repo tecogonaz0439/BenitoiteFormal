@@ -118,6 +118,7 @@ theorem ContextMap.transport {P B store Q C Γ Δ Ξ Φ}
     rcases List.mem_append.mp hp with hp | hp
     · exact h.facts hp
     · exact hf p hp
+  · exact ObservationEnv.AllSigs.renaming _ _root_.id
 
 theorem ContextMap.sorted {P B store Q C Γ Δ Ξ a}
     (h : ContextMap P B store Q C Γ Δ Ξ) (ha : Ty.Sorted Γ a) : a.Sorted Δ := by

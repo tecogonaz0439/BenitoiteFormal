@@ -73,7 +73,7 @@ private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
   | .C_Sub hb hl _ _ _ _ =>
     have hh := issue_source hb hc hQ hC hm
     subst Q C
-    exact .trans hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .trans hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using issue_source hb hc hQ hC hm
   | .C_Eff hb _ => exact issue_source hb hc hQ hC hm

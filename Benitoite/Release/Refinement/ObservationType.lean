@@ -131,6 +131,7 @@ theorem DataObservationLe.shiftTypes {P d as bs} (h : DataObservationLe P d as b
     DataObservationLe P d (as.map (shiftTypes k c)) (bs.map (shiftTypes k c)) := by
   have hh := TypeArgsLe.rawBind h (SubstEnv.shiftTypes k c)
     (Transport.types [] [] (SubstEnv.shiftTypes k c) rfl (by intro i; simp [SubstEnv.shiftTypes, Ordinary, Ty.core]))
+    (B := .empty) (ScopeLe.empty _)
   simpa only [DataObservationLe, rawBindTys_eq_map, Ty.rawBind_shiftTypes, Ctx.bindTypes,
     List.map_nil, List.length_map, observationTypes_eq_map, List.map_map, Function.comp_def,
     Ty.observationType_shiftTypes] using hh

@@ -57,7 +57,7 @@ mutual
         have hh := hc.substOk.annotation ha0
         cases normal <;> simpa only [annotationType_false,annotationType_true,id_eq,substTyValues_norm_source,Capture.closeTy] using hh
       have hl : Ty.LeQ P [] .empty [] [] (cap.closeTy (.refined a p)) (cap.closeTy a) :=
-        (Ty.LeQ.forget (Γ := Γ) (Φ := Φ)).bind (valEnv cap.env) hc.transport
+        (Ty.LeQ.forget (Γ := Γ) (Φ := Φ) (A := .empty)).bind (valEnv cap.env) hc.transport (ScopeLe.empty _)
       exact annotations_aux valid hc hp normal ha0 (.V_Sub₀ hv hl hac.wf hac.sorted hac.declared) hm
     | .P_Con (c := c) (cd := cd) (ts := ts) hl hn hw hp =>
       have ih := fun (vs ws : List Val) => annotations_list_aux valid hc hp normal (vs := vs) (ws := ws)

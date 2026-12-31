@@ -34,7 +34,7 @@ theorem TelLe.of_norm_eq {Γ Φ t u} (h : Tel.norm t = Tel.norm u) : TelLe P L A
       (Eff.covers_norm_right.mp (by rw [h.2]; exact Eff.Covers.refl Γ Φ _))))
   case param.param n a t m b u =>
     obtain ⟨rfl, ha, ht⟩ := h
-    exact .param (.convert ha.symm) (TelLe.of_norm_eq ht)
+    exact .param₀ (.convert ha.symm) (TelLe.of_norm_eq ht)
   all_goals cases h
 
 @[simp] theorem Ty.listCore_core (a : Ty) : a.core.listCore = a.listCore := by
@@ -111,13 +111,13 @@ theorem TelClosure.trans {Γ Φ t u v}
 theorem TelLe.toTel_effect {Γ Φ ns ps r e f}
     (h : Eff.Covers Γ Φ f e) :
     TelLe P L A Γ Φ (Ty.toTel ns ps r e) (Ty.toTel ns ps r f) := by
-  induction ns generalizing Γ Φ ps r e f with
+  induction ns generalizing A Γ Φ ps r e f with
   | nil => exact .done .refl h
   | cons n ns ih =>
     cases ps with
     | nil => exact .done .refl h
     | cons a ps =>
-      exact .param .refl (ih (h.shiftV 1 0))
+      exact .param₀ .refl (ih (h.shiftV 1 0))
 
 private def OptionRel {α : Type} (R : α → α → Prop) : Option α → Option α → Prop
   | none, none => True

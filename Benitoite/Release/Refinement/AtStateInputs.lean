@@ -28,7 +28,7 @@ private theorem at_source {P B Ψ Q C Γ Φ Rs m a e L cap R kind name shape bas
   | .C_Sub hb hl _ _ _ _ =>
     obtain ⟨ha,hle⟩ := at_source hb hc hQ hC hm
     subst Q C
-    exact ⟨ha,.trans hle (hl.bind (valEnv cap.env) hc.transport)⟩
+    exact ⟨ha,.trans hle (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))⟩
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using at_source hb hc hQ hC hm
   | .C_Eff hb _ => exact at_source hb hc hQ hC hm

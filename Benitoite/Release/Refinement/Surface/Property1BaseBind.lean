@@ -199,7 +199,7 @@ theorem transport_of_typedImages {Γ Δ : Ctx} {Ξ Φ : List Pred} {σ : Nat →
   have hreferences : Term.ImageReferences Γ Δ (valEnv σ).values := by
     intro i a hi ho t ht
     exact (h i a hi ho).observation_references ht
-  refine ⟨hvalues, hreferences, (by intro i; simp [valEnv]), ?_⟩
+  refine ⟨hvalues, hreferences, (by intro i; simp [valEnv]), ?_, valEnv_allSigs _ σ⟩
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp
@@ -358,7 +358,7 @@ theorem valsTys_core_of_bind {D B C Γ Φ as vs} {σ : Nat → Val} {W fields vs
     have hdecl := declarationImages_of_typedImages hti
     have htail' := valsTys_core_of_bind hR hA ht hti hσbound hσge hk hvs htail
       (fun w hw => hW w (List.mem_cons_of_mem _ hw)) rfl
-    refine .cons (.V_Sub₀ hhead ((hle.sameTypes hR.types).bind (valEnv σ) ht)
+    refine .cons (.V_Sub₀ hhead ((hle.sameTypes hR.types).bind (valEnv σ) ht (ScopeLe.refl _))
       (by simpa only [substTyValues, valEnv_valuesOnly] using
         Ty.wf_bind_values hann.wf hann.sorted.references (valEnv σ).values ht.imageWF)
       (by simpa only [substTyValues, valEnv_valuesOnly] using

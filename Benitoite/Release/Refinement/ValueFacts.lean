@@ -22,7 +22,7 @@ theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
     (ht : v.toTerm? = some t) :
     ∀ p ∈ b.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
   intro p hp
-  apply ((hl.assume p hp).bindS (fun i => match i with
+  apply ((hl.assume_nil p hp).bindS (fun i => match i with
     | 0 => some t | j+1 => some (.var j))
     (h.openSorted (fun t' ht' => by rw [ht] at ht'; cases ht'; rfl) (fun _ => rfl))).cut
   intro q hq

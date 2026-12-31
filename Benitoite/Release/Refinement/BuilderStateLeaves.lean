@@ -127,7 +127,7 @@ theorem StateTyR.builder_new {P B σ Eb A q kind body k μ l}
       ((builder_close_return cap Rs).trans hR) (builder_image_declared hr)
     rw [Capture.closeTy_builder_image,Capture.closeEff_builder_image] at hdst
     rw [←Comp.builderBody_resolve] at hdst
-    have hle' := hle.bind (valEnv cap.env) hc.transport
+    have hle' := hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)
     change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
     obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov')
@@ -189,7 +189,7 @@ private theorem close_builder_operation {P B Ψ Q C Γ Φ Rs m a e L cap R kind 
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hle.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm

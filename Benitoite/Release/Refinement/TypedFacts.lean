@@ -21,8 +21,8 @@ theorem Ty.LeQ.integerCarrier {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     rw [←Ty.hasSort_norm a, ←Ty.hasSort_norm b, he]
   | .trans h₁ h₂ => exact h₁.integerCarrier.trans h₂.integerCarrier
   | .data _ | .fn_effect _ | .list _ | .lazy _ | .map_value _ _ => rfl
-  | .forget | .introduce _ _ => rfl
-  | .refine hv _ _ _ => exact hv.integerCarrier
+  | .forget | .introduce .. => rfl
+  | .refine hv .. => exact hv.integerCarrier
   | .dependentFn _ | .scoped _ => rfl
   | .scoped_forget => simp [Ty.IntegerCarrier, Ty.HasSort, Ty.sort?]
 
@@ -409,7 +409,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     simpa only [Ty.assume_norm] using hv.assume
   | .V_Sub hv hl _ _ _ =>
     intro p hp
-    apply ((hl.assume p hp).bindS (fun i => match i with
+    apply ((hl.assume_nil p hp).bindS (fun i => match i with
       | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j))
       (hv.openSorted (fun t ht => by simp [ht]) (fun _ => rfl))).cut
     intro q hq
@@ -451,7 +451,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     simpa only [Ty.assume_norm] using hv.assume_optional
   | .V_Sub hv hl _ _ _ =>
     intro p hp
-    apply ((hl.assume p hp).bindS (fun i => match i with
+    apply ((hl.assume_nil p hp).bindS (fun i => match i with
       | 0 => v.toTerm? | j+1 => some (.var j)) (hv.openSorted (fun t ht => ht) (fun _ => rfl))).cut
     intro q hq
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq

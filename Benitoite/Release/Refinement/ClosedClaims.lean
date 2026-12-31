@@ -226,4 +226,139 @@ theorem closedPart_mono {A B : ResultScope} (h : ∀ x ∈ A.typed, x ∈ B.type
   simp only [ResultScope.closedPart, List.mem_filter] at hx ⊢
   exact ⟨h x hx.1, hx.2⟩
 
+/-! ## 範囲の包含 -/
+
+/-- `Entails.mono_scope` の三つの条件をまとめた範囲の包含（型の主張は構文の `∈` のまま）。 -/
+structure ScopeLe (A₁ A₂ : ResultScope) : Prop where
+  allowed : ∀ f ∈ A₁.allowed, f ∈ A₂.allowed
+  recursion : ∀ fs m, A₁.recursion = some (fs, m) → (∀ f ∈ fs, f ∈ A₂.allowed) ∨ A₂.recursion = some (fs, m)
+  typed : ∀ x ∈ A₁.typed, x ∈ A₂.typed
+
+theorem ScopeLe.refl (A : ResultScope) : ScopeLe A A :=
+  ⟨fun _ hf => hf, fun _ _ hm => .inr hm, fun _ hx => hx⟩
+
+theorem ScopeLe.trans {A B C : ResultScope} (h₁ : ScopeLe A B) (h₂ : ScopeLe B C) : ScopeLe A C := by
+  refine ⟨fun f hf => h₂.allowed f (h₁.allowed f hf), ?_, fun x hx => h₂.typed x (h₁.typed x hx)⟩
+  intro fs m hm
+  rcases h₁.recursion fs m hm with ha | hr
+  · exact .inl (fun f hf => h₂.allowed f (ha f hf))
+  · exact h₂.recursion fs m hr
+
+theorem ScopeLe.empty (A : ResultScope) : ScopeLe .empty A :=
+  ⟨by simp [ResultScope.empty], by simp [ResultScope.empty], by simp [ResultScope.empty]⟩
+
+theorem ScopeLe.closedPart {A B : ResultScope} (h : ScopeLe A B) : ScopeLe A.closedPart B.closedPart :=
+  ⟨h.allowed, h.recursion, closedPart_mono h.typed⟩
+
+theorem ScopeLe.shiftV {A B : ResultScope} (h : ScopeLe A B) (k c : Nat) : ScopeLe (A.shiftV k c) (B.shiftV k c) := by
+  refine ⟨h.allowed, ?_, ?_⟩
+  · intro fs m hm
+    simp only [ResultScope.shiftV, Option.map_eq_some_iff, Prod.exists, Prod.mk.injEq] at hm ⊢
+    obtain ⟨fs₀, m₀, hr, rfl, rfl⟩ := hm
+    rcases h.recursion fs₀ m₀ hr with ha | hr'
+    · exact .inl ha
+    · exact .inr ⟨fs₀, m₀, hr', rfl, rfl⟩
+  · intro x hx
+    simp only [ResultScope.shiftV, List.mem_map] at hx ⊢
+    obtain ⟨y, hy, rfl⟩ := hx
+    exact ⟨y, h.typed y hy, rfl⟩
+
+/-- 一つずらした範囲は、自己の変数を束縛した範囲に含まれる。 -/
+theorem ScopeLe.shiftV_extend (A : ResultScope) (a : Ty) : ScopeLe (A.shiftV 1 0) (A.extend a) :=
+  ⟨fun _ hf => hf, fun _ _ hm => .inr hm, fun _ hx => List.mem_cons_of_mem _ hx⟩
+
+/-- 自己の変数を同じ型で束縛した下へ、包含を移す。 -/
+theorem ScopeLe.extend {A B : ResultScope} (h : ScopeLe A B) (a : Ty) : ScopeLe (A.extend a) (B.extend a) := by
+  have hs := h.shiftV 1 0
+  refine ⟨h.allowed, hs.recursion, ?_⟩
+  intro x hx
+  simp only [ResultScope.extend_typed, List.mem_cons] at hx ⊢
+  rcases hx with rfl | hx
+  · exact .inl rfl
+  · exact .inr (hs.typed x hx)
+
+theorem ScopeLe.withSelf {A B : ResultScope} (h : ScopeLe A B) (cs : List Ty) :
+    ScopeLe (A.withSelf cs) (B.withSelf cs) := by
+  refine ⟨h.allowed, h.recursion, ?_⟩
+  intro x hx
+  simp only [ResultScope.withSelf, List.mem_append] at hx ⊢
+  rcases hx with hx | hx
+  · exact .inl hx
+  · exact .inr (h.typed x hx)
+
+/-- 同じ範囲の上で、自己の変数の型と自己の主張の列を替える（型の主張が構文で含まれるとき）。 -/
+theorem ScopeLe.extend_withSelf {A : ResultScope} {a a' : Ty} {cs cs' : List Ty}
+    (ha : a = a' ∨ a ∈ cs') (hcs : ∀ c ∈ cs, c = a' ∨ c ∈ cs') :
+    ScopeLe ((A.extend a).withSelf cs) ((A.extend a').withSelf cs') := by
+  refine ⟨fun _ hf => hf, fun _ _ hm => .inr hm, ?_⟩
+  intro x hx
+  simp only [ResultScope.withSelf, ResultScope.extend_typed, List.mem_append, List.mem_cons, List.mem_map] at hx ⊢
+  rcases hx with ⟨c, hc, rfl⟩ | rfl | hx
+  · rcases hcs c hc with rfl | hc'
+    · exact .inr (.inl rfl)
+    · exact .inl ⟨c, hc', rfl⟩
+  · rcases ha with rfl | ha'
+    · exact .inr (.inl rfl)
+    · exact .inl ⟨a, ha', rfl⟩
+  · exact .inr (.inr hx)
+
+/-! ## 主張に積める型のずらしでの不変 -/
+
+/-- 左の逆を持つ改名は、述語の中の署名の条件を変えない。 -/
+theorem Pred.sigsClosed_rename (ξ η : Nat → Nat) (hη : ∀ i, η (ξ i) = i) (p : Pred) :
+    (predBind (fun i => some (.var (ξ i))) p).sigsClosed = p.sigsClosed := by
+  apply Bool.eq_iff_iff.mpr
+  constructor
+  · intro h
+    have h' := Pred.allSigs?_predBind (ObservationEnv.AllSigs.renaming _ η) _ h
+    rw [predBind_comp] at h'
+    have he : (fun i => (some (Term.var (ξ i))).bind (termBind? fun i => some (.var (η i)))) =
+        fun i => some (Term.var i) := by
+      funext i; simp [termBind?, hη]
+    rwa [he, predBind_id] at h'
+  · exact Pred.allSigs?_predBind (ObservationEnv.AllSigs.renaming _ ξ) p
+
+mutual
+  theorem Ty.closedObs_shiftV (k c : Nat) : (a : Ty) → (a.shiftV k c).closedObs = a.closedObs
+    | .base _ | .opaque .. | .bytes | .ctor _ | .scoped .. | .pathBases | .scopePattern _ => rfl
+    | .fn .. | .tvar _ | .cont .. | .tapp .. | .dependentFn _ => rfl
+    | .data _ as | .external _ as => by simp only [Ty.shiftV, Ty.closedObs]; exact closedObsTys_shiftV k c as
+    | .list a | .reference a | .lazy a | .set a | .dict _ a => by
+      simp only [Ty.shiftV, Ty.closedObs]; exact Ty.closedObs_shiftV k c a
+    | .map a b => by simp only [Ty.shiftV, Ty.closedObs, Ty.closedObs_shiftV k c a, Ty.closedObs_shiftV k c b]
+    | .refined a p => by
+      simp only [Ty.shiftV, Ty.closedObs, Ty.closedObs_shiftV k c a]
+      rw [Pred.sigsClosed_rename (fun i => if i < c + 1 then i else i + k)
+        (fun i => if i < c + 1 then i else i - k) (fun i => by by_cases hi : i < c + 1 <;> simp [hi] <;> omega) p]
+  theorem closedObsTys_shiftV (k c : Nat) : (as : List Ty) → closedObsTys (shiftVTys k c as) = closedObsTys as
+    | [] => rfl
+    | a :: as => by simp only [shiftVTys, closedObsTys, Ty.closedObs_shiftV k c a, closedObsTys_shiftV k c as]
+end
+
+theorem Ty.claimable_shiftV (a : Ty) (k c : Nat) : (a.shiftV k c).claimable = a.claimable := by
+  simp only [Ty.claimable, Ty.closedObs_shiftV, Ty.sort?_shiftV]
+
+/-- 閉じた部分の包含を、自己の変数を同じ型で束縛し同じ主張の列を足した範囲の閉じた部分へ移す。 -/
+theorem ScopeLe.extend_withSelf_closed {A B : ResultScope} (h : ScopeLe A.closedPart B.closedPart) (x : Ty)
+    (ys : List Ty) : ScopeLe ((A.extend x).withSelf ys).closedPart ((B.extend x).withSelf ys).closedPart := by
+  have hs := h.shiftV 1 0
+  refine ⟨hs.allowed, hs.recursion, ?_⟩
+  intro z hz
+  simp only [ResultScope.closedPart, ResultScope.withSelf, ResultScope.extend_typed, List.mem_filter,
+    List.mem_append, List.mem_cons] at hz ⊢
+  obtain ⟨hz, hc⟩ := hz
+  refine ⟨?_, hc⟩
+  rcases hz with hz | rfl | hz
+  · exact .inl hz
+  · exact .inr (.inl rfl)
+  · right; right
+    simp only [ResultScope.shiftV, List.mem_map] at hz ⊢
+    obtain ⟨⟨t, y⟩, hy, rfl⟩ := hz
+    have hy' : (t, y) ∈ A.closedPart.typed :=
+      List.mem_filter.mpr ⟨hy, by simpa only [Ty.claimable_shiftV] using hc⟩
+    exact ⟨(t, y), (List.mem_filter.mp (h.typed _ hy')).1, rfl⟩
+
+theorem Entails.mono_scopeLe {L A₁ A₂ S Ξ p} (h : Entails L A₁ S Ξ p) (hs : ScopeLe A₁ A₂) : Entails L A₂ S Ξ p :=
+  h.mono_scope hs.allowed hs.recursion hs.typed
+
 end Benitoite.Release.Refinement

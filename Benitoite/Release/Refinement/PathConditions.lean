@@ -16,7 +16,7 @@ theorem Ty.LeQ.weaken_conditions {Γ Φ Ξ a b} (h : Ty.LeQ P L A Γ Φ a b)
       simp only [renEnv_values,id_eq,predBind_id]
       rcases List.mem_append.mp hp with hp | hp
       · exact .hyp (List.mem_append_left _ hp)
-      · exact hf p hp⟩
+      · exact hf p hp, ht.allSigs⟩ (B := A) (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
   simpa only [Ty.rawBind_id] using hh
 
 theorem HasTypeCQ.if_legacy {P B Ψ Q C Γ Φ R v m n a e L}

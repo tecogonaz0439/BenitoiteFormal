@@ -72,7 +72,7 @@ theorem HasTypeCQ.close_app_aux {P B Ψ Q C Γ Φ Rs m a e L cap R f vs}
     have hh := hb.close_app_aux hP hPB hB hw hs hd hc hranges hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := hb.close_app_aux hP hPB hB hw hs hd hc hranges hQ hC hm Rt
@@ -178,7 +178,7 @@ theorem HasTypeCQ.close_method_aux_ranges {P B Ψ Q C Γ Φ Rs m a e L cap R v n
     have hh := hb.close_method_aux_ranges hP hPB hB hw hs hd hc hranges hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := hb.close_method_aux_ranges hP hPB hB hw hs hd hc hranges hQ hC hm Rt

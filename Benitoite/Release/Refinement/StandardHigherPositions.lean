@@ -22,7 +22,7 @@ def F (a b : Ty) (e : Eff := Eff.empty) : Ty := .fn ["value"] [a] b e
 private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []) :
  ¬ Ty.LeQ P [] A Γ [] I R := by
  intro h
- have he := h.assume (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
+ have he := h.assume_nil (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
  -- 位置 0 に 8 を置き、文脈の位置には sort の既定の観測を置く（文脈の表に合う環境）。
  let η : ObservationEnvModel := fun
    | 0 => some (.integer 8)
@@ -352,7 +352,7 @@ private theorem dep_annotation (P : Program) (strong : Bool) : Ty.Annotation P [
     predBind,Ty.norm,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,Pred.conjuncts,Pred.ofConjuncts]
 
 private theorem dep_relation (P : Program) : TelClosure P L A [] [] (depTel false) (depTel true) :=
- .tail .refl (.param .forget (.param .refl (.done .refl (Eff.Covers.refl _ _ _))))
+ .tail .refl (.param₀ .forget (.param₀ .refl (.done .refl (Eff.Covers.refl _ _ _))))
 
 private theorem dep_instantiate : Tel.instantiate (depTel true) [v2,v5] = some (r25,Eff.singleFail r25) := by
  simp [Tel.instantiate,depTel,inTy,v2,v5,Tel.bind,Tel.rawBind,Tel.norm,Ty.rawBind,Ty.norm,Ty.refineNorm,Ty.packRefinements,Ty.refinementPredicates,Pred.conjuncts,Pred.ofConjuncts,Eff.singleFail,Eff.rawBind,Eff.norm,Tel.argumentsEnv,valEnv,SubstEnv.up,upValues,predBind,termBind,termBind?,r25,dep,I,Val.toTerm?,substAtoms,instAtoms,rowFails,Benitoite.Release.Integer64Value.toInt]
@@ -455,12 +455,13 @@ private theorem length_transport : Transport OpenSubstitution.θ nContext [nPosi
      intro q hq
      cases List.mem_singleton.mp hq
      exact Entails.ofNil (OpenSubstitution.target_path_from_facts.weaken (fun _ h => List.mem_append_left _ h))
+ · exact OpenSubstitution.transport.allSigs
 
 /-- 正数の経路条件を読む既存の長さ導出を、四種の像を持つ既存の置換で移送する。 -/
-theorem length_all_images (P : Program) : Ty.LeQ P L A OpenSubstitution.Δ OpenSubstitution.Ψ
+theorem length_all_images (P : Program) : Ty.LeQ P L (ResultScope.rawBind A OpenSubstitution.θ) OpenSubstitution.Δ OpenSubstitution.Ψ
   (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) :=
  (show Ty.LeQ P L A nContext [nPositive] nSource (nonemptyType U) from
-    StandardFactExamples.length_le P).bind OpenSubstitution.θ length_transport
+    StandardFactExamples.length_le P).bind OpenSubstitution.θ length_transport (ScopeLe.refl _)
 
 theorem length_without_positive (P : Program) : ¬ Ty.LeQ P [] A nContext [] nSource (nonemptyType U) :=
  StandardFactExamples.length_without_positive_rejected P

@@ -39,7 +39,7 @@ private theorem close_external {P B Ψ Q C Γ Φ Rs m a e L cap R f ts vs}
     have hh := close_external (hranges := hranges) hb hP hPB hB hw hs hd hc hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport)
+    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using

@@ -81,31 +81,31 @@ theorem SortMap.narrow {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) : SortMap (Γ.
   | succ i => exact ⟨t, hi, fun _ hs => hs, fun ho => ho⟩
 
 theorem Ty.LeQ.lift {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (x : Ty) :
-    Ty.LeQ P L A (Γ.extend x) (Φ.map Pred.lift) (a.shiftV 1 0) (b.shiftV 1 0) := by
-  apply (h.shiftV 1 0).context
+    Ty.LeQ P L (A.extend x) (Γ.extend x) (Φ.map Pred.lift) (a.shiftV 1 0) (b.shiftV 1 0) := by
+  apply ((h.shiftV 1 0).mono_scope (ScopeLe.shiftV_extend A x)).context
   constructor
   intro i t hi
   cases i with
   | zero => simp [Ctx.shiftV] at hi
   | succ i => exact ⟨t, hi, fun _ hs => hs, fun ho => ho, fun _ hp => hp⟩
 
-theorem TelClosure.sameParam {P Δ Ψ t u} (h : TelClosure P L A Δ Ψ t u) :
-    ∀ {Γ Φ n b}, Δ = Γ.extend b → Ψ = Φ.map Pred.lift →
+theorem TelClosure.sameParam {P B Δ Ψ t u} (h : TelClosure P L B Δ Ψ t u) :
+    ∀ {Γ Φ n b}, Δ = Γ.extend b → Ψ = Φ.map Pred.lift → B = A.extend b →
       TelClosure P L A Γ Φ (.param n b t) (.param n b u) := by
   match h with
-  | .refl => intro Γ Φ n b hc hf; exact .refl
+  | .refl => intro Γ Φ n b hc hf hb; exact .refl
   | .tail h hs =>
-    intro Γ Φ n b hc hf
-    have ih := h.sameParam (n := n) hc hf
-    subst Δ Ψ
-    exact .tail ih (.param .refl hs)
+    intro Γ Φ n b hc hf hb
+    have ih := h.sameParam (n := n) hc hf hb
+    subst Δ Ψ B
+    exact .tail ih (.param₀ .refl hs)
 
 theorem TelClosure.param {P Γ Φ n a b t u} (ha : Ty.LeQ P L A Γ Φ b a)
-    (ht : TelClosure P L A (Γ.extend b) (Φ.map Pred.lift) t u) :
+    (ht : TelClosure P L (A.extend b) (Γ.extend b) (Φ.map Pred.lift) t u) :
     TelClosure P L A Γ Φ (.param n a t) (.param n b u) := by
   have hfirst : TelClosure P L A Γ Φ (.param n a t) (.param n b t) :=
-    .tail .refl (.param ha (TelLe.of_norm_eq rfl))
-  exact hfirst.trans (ht.sameParam rfl rfl)
+    .tail .refl (.param₀ ha (TelLe.of_norm_eq rfl))
+  exact hfirst.trans (ht.sameParam rfl rfl rfl)
 
 inductive TyPairs (R : Ty → Ty → Prop) : List Ty → List Ty → Prop where
   | nil : TyPairs R [] []
@@ -115,7 +115,7 @@ theorem TelClosure.toTel {P Γ Φ ns as bs r s e f}
     (hp : TyPairs (fun a b => Ty.LeQ P L A Γ Φ b a) as bs)
     (hr : Ty.LeQ P L A Γ Φ r s) (he : Eff.Covers Γ Φ f e) :
     TelClosure P L A Γ Φ (Ty.toTel ns as r e) (Ty.toTel ns bs s f) := by
-  induction ns generalizing Γ Φ as bs r s e f with
+  induction ns generalizing A Γ Φ as bs r s e f with
   | nil => exact .tail .refl (.done hr he)
   | cons n ns ih =>
     cases hp with
@@ -254,8 +254,8 @@ theorem VarianceEnvRel.up {P Γ Φ vs θ τ} (h : VarianceEnvRel P Γ Φ vs θ �
   intro i v hi
   have hr := h.types i v hi
   cases v
-  · exact Ty.LeQ.lift hr x
-  · exact Ty.LeQ.lift hr x
+  · exact Ty.LeQ.toScope_nil (B := .empty) (Ty.LeQ.lift hr x)
+  · exact Ty.LeQ.toScope_nil (B := .empty) (Ty.LeQ.lift hr x)
   · simpa only [Variance.polarity, Polarity.Rel, SubstEnv.up_types, Ty.norm_shiftV] using congrArg (Ty.shiftV 1 0) hr
 
 theorem VarianceEnvRel.param {P Γ Φ vs θ τ} (h : VarianceEnvRel P Γ Φ vs θ τ)
@@ -289,8 +289,8 @@ theorem Polarity.Rel.refined {P Γ Φ} {p : Polarity} {a b : Ty} {q : Pred}
     (h : p.Rel P Γ Φ a b) (ha : q.Sorted Γ (some a)) (hb : q.Sorted Γ (some b)) :
     p.Rel P Γ Φ (.refined a q) (.refined b q) := by
   cases p
-  · exact Ty.LeQ.refine h ha hb (.hyp List.mem_cons_self)
-  · exact Ty.LeQ.refine h hb ha (.hyp List.mem_cons_self)
+  · exact Ty.LeQ.refine₀ h ha hb (.hyp List.mem_cons_self)
+  · exact Ty.LeQ.refine₀ h hb ha (.hyp List.mem_cons_self)
   · exact congrArg (fun a => a.refineNorm q) h
 
 private theorem congr2 {α β γ : Type} (f : α → β → γ) {a b : α} {c d : β}
@@ -468,11 +468,11 @@ mutual
       cases p with
       | positive =>
         apply TelClosure.param ha
-        exact Tel.VarianceOK.mono t .positive h.2 (he.up (a.rawBind τ)) hw.2 hg.2
+        exact TelClosure.toScope_nil <| Tel.VarianceOK.mono t .positive h.2 (he.up (a.rawBind τ)) hw.2 hg.2
           (SortMap.extend hm a _ (fun _ h => variance_carrier_sort a τ h) (variance_carrier_ord a hi.r)) hi.up
       | negative =>
         apply TelClosure.param ha
-        exact Tel.VarianceOK.mono t .negative h.2 (he.up (a.rawBind θ)) hw.2 hg.2
+        exact TelClosure.toScope_nil <| Tel.VarianceOK.mono t .negative h.2 (he.up (a.rawBind θ)) hw.2 hg.2
           (SortMap.extend hm a _ (fun _ h => variance_carrier_sort a θ h) (variance_carrier_ord a hi.l)) hi.up
       | both => exact False.elim (hb rfl)
   theorem varianceTys_mono {P Γ Φ vs θ τ G} (as : List Ty) (p : Polarity)

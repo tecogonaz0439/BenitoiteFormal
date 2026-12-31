@@ -53,7 +53,7 @@ theorem TypedImages.transport {P B store Q C Γ Δ Ξ σ Φ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ)
     (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := by
-  refine ⟨h.values, h.references, (by intro i; simp [valEnv]), ?_⟩
+  refine ⟨h.values, h.references, (by intro i; simp [valEnv]), ?_, valEnv_allSigs _ σ⟩
   intro p hp
   rcases List.mem_append.mp hp with hp | hp
   · obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp

@@ -180,7 +180,7 @@ mutual
       subst Q C
       have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
       exact .V_Sub₀ (ih0)
-        (hl.bind (valEnv cap.env) hc.transport) ht.wf ht.sorted ht.declared
+        (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)) ht.wf ht.sorted ht.declared
     | .V_Normal hv =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C

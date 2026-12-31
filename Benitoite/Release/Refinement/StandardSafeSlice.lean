@@ -316,7 +316,7 @@ private theorem tail_body : TelBodyTy program builtins StoreTy.empty (QTel (safe
      slice_formation
      apply HasTypeTelArgsQ.done
      constructor <;> slice_formation
- · apply Ty.LeQ.refine .refl
+ · apply Ty.LeQ.refine₀ .refl
    · slice_formation
    · slice_formation
    · apply (Entails.ofNil (tail_arithmetic (.measure .listLength (.var 0)) (.measure .listLength (.var 1)))).weaken

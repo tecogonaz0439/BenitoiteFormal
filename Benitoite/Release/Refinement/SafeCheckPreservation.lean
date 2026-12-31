@@ -79,7 +79,7 @@ theorem accepted_in_context {P B Ψ Q C Γ Φ v a} (ha : Ty.Annotation P C Γ a)
     cases hsort : a.sort? with
     | none =>
       have he : p.closedTrue = true := by simpa only [hsort] using hh.2
-      exact .V_Sub₀ typed (.introduce ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
+      exact .V_Sub₀ typed (.introduce₀ ha.sorted.2 (Entails.ofNil ((Pred.closedTrue_entails he).2.2.weaken (by simp))))
         ha.wf ha.sorted ha.declared
     | some s =>
       cases ht : v.toTerm? with
@@ -136,7 +136,7 @@ theorem open_transport {P B Ψ Q C Γ Φ v a}
         cases he
         rw [Ty.openValue_shift]
         exact (HasTypeVQ.V_Var hx ((Ty.ordinary_shiftV _ _ _).mp ho)).V_Normal
-  refine ⟨?_,?_,(by intro i; simp [valEnv]),?_⟩
+  refine ⟨?_,?_,(by intro i; simp [valEnv]),?_,valEnv_allSigs _ _⟩
   · intro i b sort hi hb
     exact (images i b hi hb.ordinary).observation (Ty.hasSort_bind hb (valEnv (openValue v)))
   · intro i b hi ho t ht
@@ -188,7 +188,7 @@ theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     simp only [Tel.bind_done] at args
     cases args
     refine ⟨hv.V_Sub₀ hy ht.wf ht.sorted ht.declared,?_⟩
-    have h := le.bind (valEnv (openValue v)) (open_transport hv)
+    have h := le.bind (valEnv (openValue v)) (open_transport hv) (ScopeLe.refl _)
     rw [←valEnv_openValue]
     change Ty.LeQ P [] .empty Γ Φ _ (substTyValues (openValue v) z)
     have closed : substTyValues (openValue v) (result u) = result u := by

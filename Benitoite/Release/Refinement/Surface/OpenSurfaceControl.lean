@@ -28,8 +28,8 @@ theorem rangeLocal_extend (rs : List RangeExpr) (Δ : LocalCtx) (n : Nat) :
     | succ n ih => rw [localExtend, he, ih]; rfl
 
 theorem le_core {D : Declarations} {P Γ Φ a b} (hR : D.Realizes P)
-    (h : Ty.LeQ D.core L A Γ Φ a b) (rs : List RangeExpr) :
-    Ty.LeQ P L A (rangeCtx rs Γ) Φ (rangeTy rs a) (rangeTy rs b) := by
+    (h : Ty.LeQ D.core [] A Γ Φ a b) (rs : List RangeExpr) :
+    Ty.LeQ P [] A (rangeCtx rs Γ) Φ (rangeTy rs a) (rangeTy rs b) := by
   cases rs with
   | nil => exact h.sameTypes hR.types
   | cons r rs => exact (h.sameTypes hR.types).instR (r :: rs)

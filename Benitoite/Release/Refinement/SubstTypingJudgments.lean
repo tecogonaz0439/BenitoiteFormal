@@ -129,7 +129,7 @@ mutual
       simpa only [substTyValues_norm_source, substTyValues_normal] using
         (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf).V_Normal
     | .V_Sub hv hl hw hs hd =>
-      exact .V_Sub₀ (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (hl.bind (valEnv σ) (ht.transport hf))
+      exact .V_Sub₀ (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (hl.bind (valEnv σ) (ht.transport hf) (ScopeLe.refl _))
         (ht.wf hw hs) (ht.sorted hs) (hd.bind_values ht.declaration)
     | .V_Refine (a := a) (t := t) (p := p) hv hi hterm hs hw he hda hdp =>
       obtain ⟨u, hu, hus⟩ := hv.observation hi
@@ -376,7 +376,7 @@ mutual
         Ty.norm, Ty.normTys, valEnv, RangeIx.inst_nil] using
         (HasTypeCQ.C_CheckAt (R := R.map (substTyValues σ)) (Δ := L') hh)
     | .C_Sub hm hl hc hw hs hd =>
-      exact .C_Sub₀ (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hl.bind (valEnv σ) (ht.transport hf))
+      exact .C_Sub₀ (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hl.bind (valEnv σ) (ht.transport hf) (ScopeLe.refl _))
         (hc.bind (valEnv σ)) (ht.wf hw hs) (ht.images.sorted hs) (hd.bind_values ht.declaration)
     | .C_Eff hm hc => exact .C_Eff (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hc.bind (valEnv σ))
     | .C_Let (a := x) hm hb hd =>

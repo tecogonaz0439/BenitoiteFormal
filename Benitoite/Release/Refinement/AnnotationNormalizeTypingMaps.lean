@@ -193,10 +193,12 @@ theorem NormalMap.transport {Γ Δ} (h : NormalMap Γ Δ) (Φ : List Pred) :
   · intro i; simp [renEnv,Ordinary,Ty.core]
   · intro p hp
     simpa only [renEnv,id_eq,predBind_id,h.eq.facts] using (Entails.hyp hp)
+  · exact ObservationEnv.AllSigs.renaming _ _
 
 theorem NormalMap.le {Γ Δ} (h : NormalMap Γ Δ) {P Φ a b}
     (ha : Ty.LeQ P L A Γ Φ a b) : Ty.LeQ P L A Δ Φ a.norm b.norm := by
-  have hx := ha.rawBind (renEnv id) (h.transport Φ)
+  have hx := ha.rawBind (renEnv id) (h.transport Φ) (B := A)
+    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
   simpa only [Ty.rawBind_id] using hx.norm
 
 theorem NormalMap.covers {Γ Δ} (_h : NormalMap Γ Δ) {Φ e f}
