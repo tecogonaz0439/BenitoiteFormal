@@ -185,6 +185,9 @@ import Benitoite.Scope.InferenceExamples
 import Benitoite.Scope.CompatExamples
 import Benitoite.Scope.SwitchExamples
 import Benitoite.Release.Refinement.Typing
+import Benitoite.Release.Refinement.TypingBase
+import Benitoite.Release.Refinement.TypingJudgments
+import Benitoite.Release.Refinement.TypingConvert
 import Benitoite.Release.Refinement.OpenSubstitution
 import Benitoite.Release.Refinement.SubstTypingObstruction
 import Benitoite.Release.Refinement.NarrowingObstruction
@@ -203,6 +206,8 @@ import Benitoite.Release.Refinement.PatternTransport
 import Benitoite.Release.Refinement.AtPatterns
 import Benitoite.Release.Refinement.HandlerTyping
 import Benitoite.Release.Refinement.ClosureTyping
+import Benitoite.Release.Refinement.ClosureTypingCapture
+import Benitoite.Release.Refinement.ClosureTypingImages
 import Benitoite.Release.Refinement.StateTyping
 import Benitoite.Shared.Integer
 import Benitoite.Shared.Interval
@@ -219,6 +224,9 @@ import Benitoite.Release.Refinement.RangeScopedCode
 import Benitoite.Release.Refinement.RangeScopedCodeBase
 import Benitoite.Release.Refinement.AnnotationNormalize
 import Benitoite.Release.Refinement.AnnotationNormalizeTyping
+import Benitoite.Release.Refinement.AnnotationNormalizeTypingMaps
+import Benitoite.Release.Refinement.AnnotationNormalizeTypingJudgments
+import Benitoite.Release.Refinement.AnnotationNormalizeTypingExact
 import Benitoite.Release.Refinement.AnnotationNormalizeCommute
 import Benitoite.Release.Refinement.RangeScopedRuntime
 import Benitoite.Release.Refinement.RangeScopeAlgebra
@@ -396,6 +404,8 @@ import Benitoite.Release.Refinement.TypeShiftFacts
 import Benitoite.Release.Refinement.EffectFacts
 import Benitoite.Release.Refinement.TypeArgumentRegularity
 import Benitoite.Release.Refinement.CaptureRegularity
+import Benitoite.Release.Refinement.CaptureRegularityAnnotations
+import Benitoite.Release.Refinement.CaptureRegularityEffects
 import Benitoite.Release.Refinement.TypeSubstContracts
 import Benitoite.Release.Refinement.KindTypeSubst
 import Benitoite.Release.Refinement.TypeSubstFormation
@@ -415,9 +425,15 @@ import Benitoite.Release.Refinement.TypeValueExchange
 import Benitoite.Release.Refinement.PatternTypeSubst
 import Benitoite.Release.Refinement.TypeSubstBindings
 import Benitoite.Release.Refinement.TypeSubstTyping
+import Benitoite.Release.Refinement.TypeSubstTypingValues
+import Benitoite.Release.Refinement.TypeSubstTypingComps
+import Benitoite.Release.Refinement.TypeSubstTypingHandlers
+import Benitoite.Release.Refinement.TypeSubstTypingDerive
 import Benitoite.Release.Refinement.ContextNormEq
 import Benitoite.Release.Refinement.ContextNormEqBase
 import Benitoite.Release.Refinement.ContextNormTransport
+import Benitoite.Release.Refinement.ContextNormTransportMaps
+import Benitoite.Release.Refinement.ContextNormTransportJudgments
 import Benitoite.Release.Refinement.TypeSubstCodeNormal
 import Benitoite.Release.Refinement.TypeSubstLocalSignature
 import Benitoite.Release.Refinement.TypeSubstAux
@@ -986,6 +1002,10 @@ import Benitoite.Release.Refinement.MappedHostPatterns
 import Benitoite.Release.Refinement.PathBaseDifference
 import Benitoite.Release.Refinement.HostRangeParams
 import Benitoite.Release.Refinement.ProgramExtensionTransport
+import Benitoite.Release.Refinement.ProgramExtensionTransportDecls
+import Benitoite.Release.Refinement.ProgramExtensionTransportTyping
+import Benitoite.Release.Refinement.ProgramExtensionTransportCompose
+import Benitoite.Release.Refinement.ProgramExtensionTransportExamples
 import Benitoite.Release.Refinement.StandardModelGeneral
 import Benitoite.Release.Refinement.StandardModelComposedRows
 import Benitoite.Release.Refinement.Coverage
