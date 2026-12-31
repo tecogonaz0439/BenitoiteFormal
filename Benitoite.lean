@@ -1320,6 +1320,8 @@ import Benitoite.Release.Refinement.TermTypeSubstModel
 import Benitoite.Release.Refinement.LogicDefs
 import Benitoite.Release.Refinement.LogicScope
 import Benitoite.Release.Refinement.ContextClaims
+import Benitoite.Release.Refinement.ClosedClaims
+import Benitoite.Release.Refinement.ClosedClaimsBind
 import Benitoite.Release.Refinement.LogicScopeClaimInst
 import Benitoite.Release.Refinement.TerminationEvidence
 import Benitoite.Release.Refinement.Surface.ReflectFragment
@@ -1344,6 +1346,7 @@ import Benitoite.Release.Refinement.Surface.TypeSubstCounterexamples
 import Benitoite.Release.Refinement.Surface.TypeSubstSafeSorts
 import Benitoite.Release.Refinement.Surface.TypeSubstSafe
 import Benitoite.Release.Refinement.ContextClaimsExamples
+import Benitoite.Release.Refinement.ClosedClaimsExamples
 import Benitoite.Release.Refinement.MathReadingClaimInstExamples
 import Benitoite.Release.Refinement.MathReadingClaimsHoldsSubstExamples
 import Benitoite.Release.Refinement.Surface.TypeSubstHintExamples
