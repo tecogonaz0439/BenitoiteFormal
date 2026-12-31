@@ -1001,6 +1001,9 @@ import Benitoite.Release.Refinement.Surface.RulesLegacy
 import Benitoite.Release.Refinement.Surface.RulesExamples
 import Benitoite.Release.Refinement.Surface.LetChain
 import Benitoite.Release.Refinement.Surface.Property1Base
+import Benitoite.Release.Refinement.Surface.Property1BaseRealizes
+import Benitoite.Release.Refinement.Surface.Property1BaseBind
+import Benitoite.Release.Refinement.Surface.Property1BaseCoreValue
 import Benitoite.Release.Refinement.Surface.Property1Calls
 import Benitoite.Release.Refinement.Surface.Property1Control
 import Benitoite.Release.Refinement.Surface.Property1Match
