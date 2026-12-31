@@ -92,7 +92,7 @@ private def ContImages (P : Program) (C : TypeCtx) (Γ Δ : Ctx) : Prop :=
     ∃ a', Δ[i]? = some (some a') ∧ a'.norm = a.norm ∧
       (a' = a ∨ ∃ b t e, a' = .cont b t e ∧ Ty.Annotation P C Δ a)
 
-theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) :
+private theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) :
     ContImages P C (bindParams Γ ps) (bindParams Δ ps) := by
   intro i a hi ho
   by_cases hil : i < ps.length
@@ -114,7 +114,7 @@ theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) 
           exact Or.inr ⟨b.shiftV ps.length 0,t.shiftV ps.length 0,Eff.shiftV ps.length 0 e,
             by rw [he]; rfl,(ShiftMap.outer Δ ps).annotation ha⟩
 
-theorem ContImages.none {P C Γ Δ} (h : ContImages P C Γ Δ) :
+private theorem ContImages.none {P C Γ Δ} (h : ContImages P C Γ Δ) :
     ContImages P C Γ.extendNone Δ.extendNone := by
   intro i a hi ho
   cases i with
@@ -173,7 +173,7 @@ theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
   · exact DataImages.ofTyped Val.var (fun i a hi ho => by
       rw [substTyValues_var]; exact .V_Normal (h.lookup i a hi ho))
 
-theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
+private theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) {p} (hp : p ∈ Γ.facts) :
     Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p := by
   obtain ⟨i,a,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp

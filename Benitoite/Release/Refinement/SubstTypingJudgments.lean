@@ -150,7 +150,7 @@ mutual
         simp only [termBind, hu, Option.getD_some]
       rw [← predBind_open_of_some _ p t _ hsuccess]
       exact (ht.transport hf).entails he
-  theorem subst_values {P B store Q C Γ Φ vs as}
+  private theorem subst_values {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hT : Builtins.TypeAssumptions P B) (hstore : StoreTy.WF store) {Δ Ξ σ} (ρ : Nat → LocalRef)
       (ht : TypedImages P B store Q C Γ Δ Ξ σ)
       (hσranges : ∀ i, (σ i).RangesScoped 0)

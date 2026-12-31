@@ -136,7 +136,7 @@ theorem methodRows_norm {C nv Q ms es} (h : MethodRowsAdmissible C nv Q ms es) :
     MethodRowsAdmissible C nv Q ms (es.map Eff.norm) :=
   h.map Eff.norm (fun e he => Eff.wf_norm (h.2.1 e he)) (rowTransport_norm h.2.2.2.2)
 
-theorem NormalMap.shiftE {Γ Δ} (h : NormalMap Γ Δ) (k : Nat) :
+private theorem NormalMap.shiftE {Γ Δ} (h : NormalMap Γ Δ) (k : Nat) :
     NormalMap (Γ.shiftE k) (Δ.shiftE k) := by
   constructor
   · simpa only [Ctx.NormEq,Ctx.shiftE,Ctx.shiftEAt,List.map_map,Option.map_map,
@@ -244,7 +244,7 @@ theorem normal_tel_bind (rest : Tel) (v : Val) :
     rw [argumentsEnv_eq,argumentsEnv_eq,Val.toTerm?_mapRangesN]
   rw [he,Tel.bind_norm]
 
-theorem NormalMap.extend {Γ Δ} (h : NormalMap Γ Δ) (a b : Ty)
+private theorem NormalMap.extend {Γ Δ} (h : NormalMap Γ Δ) (a b : Ty)
     (he : a.norm = b.norm)
     (hc : ∀ x y e, a = .cont x y e → ∃ x' y' e', b = .cont x' y' e') :
     NormalMap (Γ.extend a) (Δ.extend b) := by

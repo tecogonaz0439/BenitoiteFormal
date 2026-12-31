@@ -17,7 +17,7 @@ def ContImages (_P : Program) (_C : TypeCtx) (Γ Δ : Ctx) : Prop :=
     ∃ a', Δ[i]? = some (some a') ∧ a'.norm = a.norm ∧
       (a' = a ∨ ∃ b t e, a' = .cont b t e ∧ a.norm = a)
 
-theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) :
+private theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) :
     ContImages P C (bindParams Γ ps) (bindParams Δ ps) := by
   intro i a hi ho
   by_cases hil : i < ps.length
@@ -39,7 +39,7 @@ theorem ContImages.params {P C Γ Δ} (h : ContImages P C Γ Δ) (ps : List Ty) 
           exact Or.inr ⟨b.shiftV ps.length 0,t.shiftV ps.length 0,Eff.shiftV ps.length 0 e,
             by rw [he]; rfl,by simpa only [Ty.norm_shiftV] using congrArg (Ty.shiftV ps.length 0) ha⟩
 
-theorem ContImages.none {P C Γ Δ} (h : ContImages P C Γ Δ) :
+private theorem ContImages.none {P C Γ Δ} (h : ContImages P C Γ Δ) :
     ContImages P C Γ.extendNone Δ.extendNone := by
   intro i a hi ho
   cases i with
@@ -99,7 +99,7 @@ theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
   · exact DataImages.ofTyped Val.var (fun i a hi ho => by
       rw [substTyValues_var]; exact .V_Normal (h.lookup i a hi ho))
 
-theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
+private theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) {p} (hp : p ∈ Γ.facts) :
     Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p := by
   obtain ⟨i,a,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp
@@ -244,7 +244,7 @@ theorem ContextMap.signature {P B store Q C Γ Δ Ξ t ks ts es}
     fun e he => h.annotation (ht.rows e he), ht.rowKinds, h.annotation ht.result,
     ht.typeRanges, ht.rowRanges⟩
 
-theorem ContextMap.shiftE {P B store Q C Γ Δ Ξ store'}
+private theorem ContextMap.shiftE {P B store Q C Γ Δ Ξ store'}
     (h : ContextMap P B store Q C Γ Δ Ξ) (extra : TypeCtx) :
     ContextMap P B store' Q (extra++C) (Γ.shiftE extra.length) (Δ.shiftE extra.length) Ξ := by
   constructor
@@ -279,7 +279,7 @@ theorem ContextMap.shiftE {P B store Q C Γ Δ Ξ store'}
           (by simp [Nat.add_comm]) (TypeCtxMap.shiftEAt Δ extra.length 0)
           (by simpa only [List.nil_append, List.length_nil] using TypeParamRenaming.insert [] extra C)
 
-theorem ContextMap.many {P B store Q C Γ Δ Ξ}
+private theorem ContextMap.many {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF) (ps : List Ty) :
     ContextMap P B store Q C (Γ.extendMany ps) (Δ.extendMany ps) (liftMany ps.length Ξ) := by
   induction ps generalizing Γ Δ Ξ with

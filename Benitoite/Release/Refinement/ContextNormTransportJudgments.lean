@@ -341,7 +341,7 @@ private theorem Shape.of_wf {nr nt nv a} (hw : a.WF nr nt nv) : Shape a := by
   | refined a p => exact Or.inl hw.2.2
   | _ => exact Or.inl (by intro b t e he; cases he)
 
-theorem Shape.shiftV {a : Ty} (h : Shape a) (k c : Nat) : Shape (a.shiftV k c) := by
+private theorem Shape.shiftV {a : Ty} (h : Shape a) (k c : Nat) : Shape (a.shiftV k c) := by
   rcases h with ho | ⟨b,t,e,rfl⟩ | hn
   · exact Or.inl ((Ty.ordinary_shiftV _ _ _).mpr ho)
   · exact Or.inr (Or.inl ⟨_, _, _, rfl⟩)
@@ -349,7 +349,7 @@ theorem Shape.shiftV {a : Ty} (h : Shape a) (k c : Nat) : Shape (a.shiftV k c) :
 
 private def ContextShape (Γ : Ctx) : Prop := ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → Shape a
 
-theorem ContextShape.extend {Γ a} (h : ContextShape Γ) (ha : Shape a) :
+private theorem ContextShape.extend {Γ a} (h : ContextShape Γ) (ha : Shape a) :
     ContextShape (Γ.extend a) := by
   intro i b hb
   cases i with
@@ -364,7 +364,7 @@ theorem ContextShape.extend {Γ a} (h : ContextShape Γ) (ha : Shape a) :
     | none => cases he
     | some a => cases he; exact (h i a ho).shiftV 1 0
 
-theorem ContextShape.many {Γ nt n ps} (h : ContextShape Γ)
+private theorem ContextShape.many {Γ nt n ps} (h : ContextShape Γ)
     (hw : BinderTypes.LocalWF nt n ps) : ContextShape (Γ.extendMany ps) := by
   induction ps generalizing Γ n with
   | nil => exact h
