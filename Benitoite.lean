@@ -600,6 +600,8 @@ import Benitoite.Release.Refinement.StandardByteCharacter
 import Benitoite.Release.Refinement.StandardFloat
 import Benitoite.Release.Refinement.StandardDecimal
 import Benitoite.Release.Refinement.StandardFactExamples
+import Benitoite.Release.Refinement.StandardFactBranchExamples
+import Benitoite.Release.Refinement.StandardFactReplyExamples
 import Benitoite.Release.Refinement.StandardCollections
 import Benitoite.Release.Refinement.StandardKeySummary
 import Benitoite.Release.Refinement.StandardKeySound
@@ -622,6 +624,7 @@ import Benitoite.Release.Refinement.StandardFieldGetters
 import Benitoite.Release.Refinement.StandardSafeFieldGap
 import Benitoite.Release.Refinement.StandardSafeSlice
 import Benitoite.Release.Refinement.StandardHigherPositions
+import Benitoite.Release.Refinement.StandardHigherPositionsExamples
 import Benitoite.Release.Refinement.StandardIntegerResponse
 import Benitoite.Release.Refinement.StandardIntegerAPI
 import Benitoite.Release.Refinement.StandardConversionResponse

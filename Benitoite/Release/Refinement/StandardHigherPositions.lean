@@ -6,8 +6,10 @@ import Benitoite.Release.Refinement.OpenSubstitution
 
 /-! 設計書01-12「Core calculus formalization with refinements」の高階の型位置の内部模型。
 標準ソースの解決済みABI又は全APIの充足とは別の、構文による受理・拒否を扱う。 -/
+
 namespace Benitoite.Release.Refinement.StandardHigherPositions
 noncomputable section
+
 /-- 整数型。 -/
 def I : Ty := .base .integer
 /-- 自己値が7である整数型。 -/
@@ -186,7 +188,6 @@ private theorem consumer_valid : consumerProgram.VarianceValid := by
          Program.varianceFor,consumerProgram,TypeCtx.valueParam,NamesWF,
          Eff.WF,Eff.Canonical,Eff.empty,Eff.norm,Ty.normTys,Polarity.flip,Variance.accepts]
    · cases hc
-
 
 private theorem option_arity : StandardVariance.program.DataArity "Option" 1 := by
  constructor
@@ -392,13 +393,13 @@ theorem dep_apply (P : Program) (B : Builtins) (Ψ : StoreTy) :
    Ty.LeQ P [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
  (dep_relation P).apply (by intro i a h; cases h) (dep_annotation P false) (dep_args P B Ψ)
 
-private theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25) := by
+theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25) := by
  intro h
  have hi : (Eff.singleFail r25).memFail r25 := (Eff.memFail_single_iff _ _).mpr rfl
  have bad := (Eff.memFail_single_iff _ _).mp (h.2 r25 hi)
  cases bad
 
-private theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨25,by decide⟩)) r52 := by
  intro h
  have he := h.facts (t := .integer 25) rfl
@@ -461,22 +462,12 @@ theorem length_all_images (P : Program) : Ty.LeQ P OpenSubstitution.Δ OpenSubst
  (show Ty.LeQ P nContext [nPositive] nSource (nonemptyType U) from
     StandardFactExamples.length_le P).bind OpenSubstitution.θ length_transport
 
-private theorem length_without_positive (P : Program) : ¬ Ty.LeQ P nContext [] nSource (nonemptyType U) :=
+theorem length_without_positive (P : Program) : ¬ Ty.LeQ P nContext [] nSource (nonemptyType U) :=
  StandardFactExamples.length_without_positive_rejected P
 
-example (P : Program) : Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
-   ((OpenSubstitution.source OpenSubstitution.inner).bind OpenSubstitution.θ)
-   ((OpenSubstitution.source OpenSubstitution.outer).bind OpenSubstitution.θ) :=
- OpenSubstitution.all_open_derivation
+def localTypes : List Ty := [I, R, U, F I U, F R U, F U I, F U R, F U U, F U U (Eff.singleFail I), F I R, F R I, .list (F I R), .list (F R I), .reference (F I U), .reference FunctionView, .reference R, .reference I, F U U (Eff.singleFail (F I U)), F U U (Eff.singleFail FunctionView), F U U (Eff.singleFail R), FunctionView, .fn ["other"] [I] U Eff.empty, .fn ["value","extra"] [I,U] U Eff.empty]
 
-example : Eff.Covers OpenSubstitution.Δ OpenSubstitution.Ψ
-   (Eff.bind OpenSubstitution.θ OpenSubstitution.outer) (Eff.bind OpenSubstitution.θ OpenSubstitution.inner) :=
- OpenSubstitution.all_open_covers
-
-
-private def localTypes : List Ty := [I, R, U, F I U, F R U, F U I, F U R, F U U, F U U (Eff.singleFail I), F I R, F R I, .list (F I R), .list (F R I), .reference (F I U), .reference FunctionView, .reference R, .reference I, F U U (Eff.singleFail (F I U)), F U U (Eff.singleFail FunctionView), F U U (Eff.singleFail R), FunctionView, .fn ["other"] [I] U Eff.empty, .fn ["value","extra"] [I,U] U Eff.empty]
-
-private theorem local_annotations (P : Program) (source t : Ty)
+theorem local_annotations (P : Program) (source t : Ty)
     (ht : t ∈ localTypes) : Ty.Annotation P [] [some source] t := by
  simp only [localTypes,List.mem_cons,List.not_mem_nil,or_false] at ht
  rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -516,21 +507,11 @@ theorem callback_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
   callback_accept P B Ψ,callback_reject P B Ψ⟩
 
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (F R U) ∧
- ¬ HasTypeVQ P B Ψ Qempty [] [some (F R U)] [] (.var 0) (F I U) :=
- ⟨(callback_checked P B Ψ).2.2.1,(callback_checked P B Ψ).2.2.2⟩
-
 /-- 関数結果の共変を、整形式な両型と同じ変数で検査する。 -/
 theorem result_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
  PositionChecked P B Ψ (F U R) (F U I) :=
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
   result_accept P B Ψ,result_reject P B Ψ⟩
-
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ P B Ψ Qempty [] [some (F U R)] [] (.var 0) (F U I) ∧
- ¬ HasTypeVQ P B Ψ Qempty [] [some (F U I)] [] (.var 0) (F U R) :=
- ⟨(result_checked P B Ψ).2.2.1,(result_checked P B Ψ).2.2.2⟩
 
 /-- 潜在効果の集合の拡大を、整形式な両型と同じ変数で検査する。 -/
 theorem effect_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -538,41 +519,21 @@ theorem effect_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
   effect_accept P B Ψ,effect_reject P B Ψ⟩
 
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ P B Ψ Qempty [] [some (F U U)] [] (.var 0) (F U U (Eff.singleFail I)) ∧
- ¬ HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail I))] [] (.var 0) (F U U) :=
- ⟨(effect_checked P B Ψ).2.2.1,(effect_checked P B Ψ).2.2.2⟩
-
 /-- List内の関数の入力反変・結果共変を、整形式な両型と同じ変数で検査する。 -/
 theorem list_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
  PositionChecked P B Ψ (.list (F I R)) (.list (F R I)) :=
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
   list_accept P B Ψ,list_reject P B Ψ⟩
 
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ P B Ψ Qempty [] [some (.list (F I R))] [] (.var 0) (.list (F R I)) ∧
- ¬ HasTypeVQ P B Ψ Qempty [] [some (.list (F R I))] [] (.var 0) (.list (F I R)) :=
- ⟨(list_checked P B Ψ).2.2.1,(list_checked P B Ψ).2.2.2⟩
-
 /-- 同じ実構成子表の検証済み変性と実DataArityの下で、dataの引数を検査する。 -/
 theorem option_checked (B : Builtins) (Ψ : StoreTy) :
  PositionChecked StandardVariance.program B Ψ (.data "Option" [R]) (.data "Option" [I]) :=
  ⟨data_annotations.1.1,data_annotations.1.2,option_accept B Ψ,option_reject B Ψ⟩
 
-example (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ StandardVariance.program B Ψ Qempty [] [some (.data "Option" [R])] [] (.var 0) (.data "Option" [I]) ∧
- ¬ HasTypeVQ StandardVariance.program B Ψ Qempty [] [some (.data "Option" [I])] [] (.var 0) (.data "Option" [R]) :=
- ⟨(option_checked B Ψ).2.2.1,(option_checked B Ψ).2.2.2⟩
-
 /-- 同じ実構成子表の検証済み変性と実DataArityの下で、dataの引数を検査する。 -/
 theorem consumer_checked (B : Builtins) (Ψ : StoreTy) :
  PositionChecked consumerProgram B Ψ (.data "Consumer" [I]) (.data "Consumer" [R]) :=
  ⟨data_annotations.2.1,data_annotations.2.2,consumer_accept B Ψ,consumer_reject B Ψ⟩
-
-example (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ consumerProgram B Ψ Qempty [] [some (.data "Consumer" [I])] [] (.var 0) (.data "Consumer" [R]) ∧
- ¬ HasTypeVQ consumerProgram B Ψ Qempty [] [some (.data "Consumer" [R])] [] (.var 0) (.data "Consumer" [I]) :=
- ⟨(consumer_checked B Ψ).2.2.1,(consumer_checked B Ψ).2.2.2⟩
 
 /-- Referenceは同じ正規形の関数viewを受理し、篩を忘れる変換を拒否する。 -/
 theorem reference_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -604,44 +565,6 @@ theorem names_arity_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (.fn ["value","extra"] [I,U] U Eff.empty) :=
  ⟨names_wellformed,local_annotations P _ _ (by simp [localTypes]),
  local_annotations P _ _ (by simp [localTypes]),names_accept P B Ψ,names_reject P B Ψ,arity_reject P B Ψ⟩
-
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- HasTypeVQ P B Ψ Qempty [] [some (.reference (F I U))] [] (.var 0) (.reference FunctionView) :=
- (reference_checked P B Ψ).2.2.1
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- ¬ Eff.Covers [] [] (Eff.singleFail I) (Eff.singleFail R) := (fail_checked P B Ψ).2.1
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- ¬ HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (.fn ["other"] [I] U Eff.empty) :=
- (names_arity_checked P B Ψ).2.2.2.2.1
-
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- (∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
-   Ty.LeQ P [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e) ∧
- (¬ HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨25,by decide⟩)) r52) ∧
- (¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25)) :=
- ⟨dep_apply P B Ψ,swapped_result_rejected P B Ψ,swapped_fail_rejected⟩
-
-example (P : Program) :
- Ty.LeQ P OpenSubstitution.Δ OpenSubstitution.Ψ
-  (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) ∧
- ¬ Ty.LeQ P nContext [] nSource (nonemptyType U) :=
- ⟨length_all_images P,length_without_positive P⟩
-
--- 逆向きの拒否でも、両型を同じ実文脈で注釈として形成できる。
-example (P : Program) (source t : Ty) (ht : t ∈ localTypes) :
- Ty.Annotation P [] [some source] t := local_annotations P source t ht
-
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
- (Ty.Annotation P [] [some (F U U (Eff.singleFail (F I U)))] (F U U (Eff.singleFail (F I U))) ∧
-  Ty.Annotation P [] [some (F U U (Eff.singleFail (F I U)))] (F U U (Eff.singleFail FunctionView))) ∧
- (Ty.Annotation P [] [some (F U U (Eff.singleFail R))] (F U U (Eff.singleFail R)) ∧
-  Ty.Annotation P [] [some (F U U (Eff.singleFail R))] (F U U (Eff.singleFail I))) ∧
- HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail (F I U)))] [] (.var 0) (F U U (Eff.singleFail FunctionView)) ∧
- ¬ HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail R))] [] (.var 0) (F U U (Eff.singleFail I)) :=
- ⟨⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes])⟩,
-  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes])⟩,
-  (fail_checked P B Ψ).2.2⟩
-
 
 end
 end Benitoite.Release.Refinement.StandardHigherPositions
