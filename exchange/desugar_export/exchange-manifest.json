@@ -29758,6 +29758,74 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-accepted.bnt",
+      "excluded": [],
+      "definitions": 8,
+      "scopes": {
+        "accessor": 2,
+        "inScope": 6
+      },
+      "coverage": {
+        "matches": 3,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 6
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-body-call-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-run.bnt",
+      "excluded": [],
+      "definitions": 7,
+      "scopes": {
+        "inScope": 7
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 7
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-user-function-rejected.bnt",
+      "excluded": [
+        "Some(E0469)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-width-rejected.bnt",
+      "excluded": [
+        "Some(E0401)",
+        "Some(E0401)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     }
   ],
   "routingManifest": "routing-manifest.json",
