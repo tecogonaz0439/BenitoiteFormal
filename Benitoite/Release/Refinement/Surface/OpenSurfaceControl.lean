@@ -27,11 +27,13 @@ theorem rangeLocal_extend (rs : List RangeExpr) (Δ : LocalCtx) (n : Nat) :
     | zero => rfl
     | succ n ih => rw [localExtend, he, ih]; rfl
 
-theorem le_core {D : Declarations} {P Γ Φ a b} (hR : D.Realizes P)
-    (h : Ty.LeQ D.core [] A Γ Φ a b) (rs : List RangeExpr) :
-    Ty.LeQ P [] A (rangeCtx rs Γ) Φ (rangeTy rs a) (rangeTy rs b) := by
+theorem le_core {D : Declarations} {P L A Γ Φ a b} (hR : D.Realizes P)
+    (h : Ty.LeQ D.core L A Γ Φ a b) (rs : List RangeExpr) :
+    Ty.LeQ P L (A.rawBind (.rangesOnly rs)) (rangeCtx rs Γ) Φ (rangeTy rs a) (rangeTy rs b) := by
   cases rs with
-  | nil => exact h.sameTypes hR.types
+  | nil =>
+    simpa only [rangeCtx, rangeTy, show SubstEnv.rangesOnly [] = renEnv id from rfl,
+      ResultScope.rawBind_renEnv_id] using h.sameTypes hR.types
   | cons r rs => exact (h.sameTypes hR.types).instR (r :: rs)
 
 private theorem control_facts {Γ : Ctx} {a : Ty} {Ξ Φ : List Pred} (h : ∀ q ∈ Ξ,
@@ -71,7 +73,7 @@ theorem if_core {D : Declarations} {P B ks op Q Δ C Γ Φ R p cond yes no a b �
       have hl := le_core hR hle σ.val
       rw [rangeCtx_extend, rangeTy_shiftV] at hl
       have hbool : rangeTy σ.val (.base .boolean) = .base .boolean := by cases σ.val <;> rfl
-      simpa only [hbool] using hl)
+      simpa only [hbool, ResultScope.empty_rawBind] using hl)
     (block_shift_core hA hy hfy) (block_shift_core hA hn hfn)
     (rangeCtx_declared (B := B) (hb.sameTypes hR.types) σ.val)
   simpa only [ExprCore, desugarExpr, comp_let_instR, ite_instR] using hh

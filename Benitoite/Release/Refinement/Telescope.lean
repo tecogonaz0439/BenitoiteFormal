@@ -107,27 +107,19 @@ theorem TelClosure.substAt {Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (c : Nat
       (Tel.substAt c ts es u) :=
   h.bind _ (Transport.types Γ Φ _ rfl (typeEnvAt_ordinary c ts es ho)) (ScopeLe.refl _)
 
-theorem TelLe.mapRanges {Γ Φ t u} (h : TelLe P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
-    TelLe P [] A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
-  have he := (h.rawMapRanges ρ).norm.context (Ctx.TypeMap.norm (Γ.rawMapRanges ρ))
-  have hc : (Γ.rawMapRanges ρ).map (Option.map Ty.norm) = Γ.mapRanges ρ := by
-    simp only [Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Function.comp_def, Option.map_map]
-    rfl
-  rw [hc] at he
-  exact he
-
-theorem TelClosure.mapRanges {Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) (ρ : Nat → RangeIx) :
-    TelClosure P [] A (Γ.mapRanges ρ) Φ (Tel.mapRanges ρ t) (Tel.mapRanges ρ u) := by
-  have he := (h.rawMapRanges ρ).norm.context (Ctx.TypeMap.norm (Γ.rawMapRanges ρ))
-  have hc : (Γ.rawMapRanges ρ).map (Option.map Ty.norm) = Γ.mapRanges ρ := by
-    simp only [Ctx.rawMapRanges, Ctx.mapRanges, List.map_map, Function.comp_def, Option.map_map]
-    rfl
-  rw [hc] at he
-  exact he
-
 theorem Tel.instR_eq_bind (t : Tel) (rs : List RangeExpr) :
     Tel.instR rs t = Tel.bind (SubstEnv.rangesOnly rs) t := by
   simp only [Tel.instR, Tel.substRAt, Tel.mapRanges, Tel.bind, Tel.rawMapRanges_rangesOnly]
+
+theorem TelLe.instR {L A Γ Φ t u} (h : TelLe P L A Γ Φ t u) (rs : List RangeExpr) :
+    TelLe P L (A.rawBind (.rangesOnly rs)) (Γ.mapRanges (rangeAt 0 rs)) Φ (Tel.instR rs t) (Tel.instR rs u) := by
+  rw [Tel.instR_eq_bind, Tel.instR_eq_bind]
+  exact h.bind (.rangesOnly rs) (SubstEnv.rangesOnly_transport Γ Φ rs) (ScopeLe.refl _)
+
+theorem TelClosure.instR {L A Γ Φ t u} (h : TelClosure P L A Γ Φ t u) (rs : List RangeExpr) :
+    TelClosure P L (A.rawBind (.rangesOnly rs)) (Γ.mapRanges (rangeAt 0 rs)) Φ (Tel.instR rs t) (Tel.instR rs u) := by
+  rw [Tel.instR_eq_bind, Tel.instR_eq_bind]
+  exact h.bind (.rangesOnly rs) (SubstEnv.rangesOnly_transport Γ Φ rs) (ScopeLe.refl _)
 
 theorem Tel.names_bind (t : Tel) (θ : SubstEnv) : (Tel.bind θ t).names = t.names := by
   rw [Tel.bind, Tel.names_norm, Tel.names_rawBind]

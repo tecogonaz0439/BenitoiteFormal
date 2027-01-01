@@ -27,7 +27,7 @@ theorem Le.at {P ks Γ Φ a b} (h : Le P ks Γ Φ a b) (σ : Instance ks) :
   | source h =>
     cases hr : σ.val with
     | nil => simpa only [hr, rangeCtx, rangeTy] using h
-    | cons r rs => simpa only [hr, rangeCtx, rangeTy] using h.instR (r :: rs)
+    | cons r rs => simpa only [hr, rangeCtx, rangeTy, ResultScope.empty_rawBind] using h.instR (r :: rs)
 
 /-- 元の被覆判断の具体化。 -/
 inductive Covers (ks : List Scope.Domain.Kind) :

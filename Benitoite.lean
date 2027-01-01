@@ -1349,6 +1349,7 @@ import Benitoite.Release.Refinement.Surface.TypeSubstSafe
 import Benitoite.Release.Refinement.ContextClaimsExamples
 import Benitoite.Release.Refinement.ClosedClaimsExamples
 import Benitoite.Release.Refinement.ScopeClaimsParamExamples
+import Benitoite.Release.Refinement.ScopeClaimsRangeExamples
 import Benitoite.Release.Refinement.MathReadingClaimInstExamples
 import Benitoite.Release.Refinement.MathReadingClaimsHoldsSubstExamples
 import Benitoite.Release.Refinement.Surface.TypeSubstHintExamples
