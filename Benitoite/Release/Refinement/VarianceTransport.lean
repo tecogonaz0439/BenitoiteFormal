@@ -136,17 +136,17 @@ theorem Ty.LeQ.fn {P Γ Φ ns as bs r s e f}
   .trans (.convert (Ty.norm_toTel hns).symm)
     (.trans (.dependentFn (TelClosure.toTel hp hr he)) (.convert (Ty.norm_toTel hnt)))
 
-def Polarity.Rel (P : Program) (Γ : Ctx) (Φ : List Pred) : Polarity → Ty → Ty → Prop
-  | .positive, a, b => Ty.LeQ P [] .empty Γ Φ a b
-  | .negative, a, b => Ty.LeQ P [] .empty Γ Φ b a
+def Polarity.Rel (P : Program) (L : LogicDefs) (A : ResultScope) (Γ : Ctx) (Φ : List Pred) : Polarity → Ty → Ty → Prop
+  | .positive, a, b => Ty.LeQ P L A Γ Φ a b
+  | .negative, a, b => Ty.LeQ P L A Γ Φ b a
   | .both, a, b => a.norm = b.norm
 
-def Polarity.TelRel (P : Program) (Γ : Ctx) (Φ : List Pred) : Polarity → Tel → Tel → Prop
-  | .positive, t, u => TelClosure P [] .empty Γ Φ t u
-  | .negative, t, u => TelClosure P [] .empty Γ Φ u t
+def Polarity.TelRel (P : Program) (L : LogicDefs) (A : ResultScope) (Γ : Ctx) (Φ : List Pred) : Polarity → Tel → Tel → Prop
+  | .positive, t, u => TelClosure P L A Γ Φ t u
+  | .negative, t, u => TelClosure P L A Γ Φ u t
   | .both, t, u => Tel.norm t = Tel.norm u
 
-theorem Polarity.Rel.norm {P Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P Γ Φ a b) : p.Rel P Γ Φ a.norm b.norm := by
+theorem Polarity.Rel.norm {P L A Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P L A Γ Φ a b) : p.Rel P L A Γ Φ a.norm b.norm := by
   cases p
   · exact Ty.LeQ.norm h
   · exact Ty.LeQ.norm h
@@ -231,35 +231,35 @@ def Variance.polarity : Variance → Polarity
   | .contravariant => .negative
   | .invariant => .both
 
-structure VarianceEnvRel (P : Program) (Γ : Ctx) (Φ : List Pred)
+structure VarianceEnvRel (P : Program) (L : LogicDefs) (A : ResultScope) (Γ : Ctx) (Φ : List Pred)
     (vs : List Variance) (θ τ : SubstEnv) : Prop where
-  types : ∀ (i : Nat) (v : Variance), vs[i]? = some v → v.polarity.Rel P Γ Φ (θ.types i) (τ.types i)
+  types : ∀ (i : Nat) (v : Variance), vs[i]? = some v → v.polarity.Rel P L A Γ Φ (θ.types i) (τ.types i)
   rows : θ.rows = τ.rows
   ranges : θ.ranges = τ.ranges
   values : θ.values = τ.values
 
-theorem VarianceEnvRel.eq {P Γ Φ vs θ τ} (h : VarianceEnvRel P Γ Φ vs θ τ) : VarianceEnvEq vs θ τ :=
+theorem VarianceEnvRel.eq {P L A Γ Φ vs θ τ} (h : VarianceEnvRel P L A Γ Φ vs θ τ) : VarianceEnvEq vs θ τ :=
   ⟨fun i hi => h.types i .invariant hi, h.rows, h.ranges, h.values⟩
 
-theorem Polarity.Rel.of_norm_eq {P Γ Φ} (p : Polarity) {a b : Ty} (h : a.norm = b.norm) :
-    p.Rel P Γ Φ a b := by
+theorem Polarity.Rel.of_norm_eq {P L A Γ Φ} (p : Polarity) {a b : Ty} (h : a.norm = b.norm) :
+    p.Rel P L A Γ Φ a b := by
   cases p
   · exact Ty.LeQ.convert h
   · exact Ty.LeQ.convert h.symm
   · exact h
 
-theorem VarianceEnvRel.up {P Γ Φ vs θ τ} (h : VarianceEnvRel P Γ Φ vs θ τ) (x : Ty) :
-    VarianceEnvRel P (Γ.extend x) (Φ.map Pred.lift) vs θ.up τ.up := by
+theorem VarianceEnvRel.up {P L A Γ Φ vs θ τ} (h : VarianceEnvRel P L A Γ Φ vs θ τ) (x : Ty) :
+    VarianceEnvRel P L (A.extend x) (Γ.extend x) (Φ.map Pred.lift) vs θ.up τ.up := by
   refine ⟨?_, h.eq.up.rows, h.eq.up.ranges, h.eq.up.values⟩
   intro i v hi
   have hr := h.types i v hi
   cases v
-  · exact Ty.LeQ.toScope_nil (B := .empty) (Ty.LeQ.lift hr x)
-  · exact Ty.LeQ.toScope_nil (B := .empty) (Ty.LeQ.lift hr x)
+  · exact Ty.LeQ.lift hr x
+  · exact Ty.LeQ.lift hr x
   · simpa only [Variance.polarity, Polarity.Rel, SubstEnv.up_types, Ty.norm_shiftV] using congrArg (Ty.shiftV 1 0) hr
 
-theorem VarianceEnvRel.param {P Γ Φ vs θ τ} (h : VarianceEnvRel P Γ Φ vs θ τ)
-    {i p} (ha : Ty.VarianceOK P vs p (.tvar i)) : p.Rel P Γ Φ (θ.types i) (τ.types i) := by
+theorem VarianceEnvRel.param {P L A Γ Φ vs θ τ} (h : VarianceEnvRel P L A Γ Φ vs θ τ)
+    {i p} (ha : Ty.VarianceOK P vs p (.tvar i)) : p.Rel P L A Γ Φ (θ.types i) (τ.types i) := by
   obtain ⟨v, hv, hp⟩ := ha
   have hr := h.types i v hv
   cases v <;> cases p <;> simp only [Variance.accepts] at hp
@@ -271,23 +271,23 @@ private theorem covers_of_norm_eq {Γ Φ e f} (h : Eff.norm e = Eff.norm f) : Ef
   rw [h]
   exact Eff.Covers.refl Γ Φ _
 
-theorem Polarity.Rel.list {P Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P Γ Φ a b) :
-    p.Rel P Γ Φ (.list a) (.list b) := by
+theorem Polarity.Rel.list {P L A Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P L A Γ Φ a b) :
+    p.Rel P L A Γ Φ (.list a) (.list b) := by
   cases p
   · exact Ty.LeQ.list h
   · exact Ty.LeQ.list h
   · exact congrArg Ty.list h
 
-theorem Polarity.Rel.lazy {P Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P Γ Φ a b) :
-    p.Rel P Γ Φ (.lazy a) (.lazy b) := by
+theorem Polarity.Rel.lazy {P L A Γ Φ} {p : Polarity} {a b : Ty} (h : p.Rel P L A Γ Φ a b) :
+    p.Rel P L A Γ Φ (.lazy a) (.lazy b) := by
   cases p
   · exact Ty.LeQ.lazy h
   · exact Ty.LeQ.lazy h
   · exact congrArg Ty.lazy h
 
-theorem Polarity.Rel.refined {P Γ Φ} {p : Polarity} {a b : Ty} {q : Pred}
-    (h : p.Rel P Γ Φ a b) (ha : q.Sorted Γ (some a)) (hb : q.Sorted Γ (some b)) :
-    p.Rel P Γ Φ (.refined a q) (.refined b q) := by
+theorem Polarity.Rel.refined {P L A Γ Φ} {p : Polarity} {a b : Ty} {q : Pred}
+    (h : p.Rel P L A Γ Φ a b) (ha : q.Sorted Γ (some a)) (hb : q.Sorted Γ (some b)) :
+    p.Rel P L A Γ Φ (.refined a q) (.refined b q) := by
   cases p
   · exact Ty.LeQ.refine₀ h ha hb (.hyp List.mem_cons_self)
   · exact Ty.LeQ.refine₀ h hb ha (.hyp List.mem_cons_self)
@@ -299,8 +299,8 @@ private theorem congr3 {α β γ δ : Type} (f : α → β → γ → δ)
     {a b : α} {c d : β} {e f' : γ} (h : a = b) (g : c = d) (k : e = f') :
     f a c e = f b d f' := by cases h; cases g; cases k; rfl
 
-theorem Polarity.Rel.map {P Γ Φ} {p : Polarity} {k l a b : Ty}
-    (hk : k.norm = l.norm) (h : p.Rel P Γ Φ a b) : p.Rel P Γ Φ (.map k a) (.map l b) := by
+theorem Polarity.Rel.map {P L A Γ Φ} {p : Polarity} {k l a b : Ty}
+    (hk : k.norm = l.norm) (h : p.Rel P L A Γ Φ a b) : p.Rel P L A Γ Φ (.map k a) (.map l b) := by
   have hn := h.norm
   cases p
   · exact Ty.LeQ.trans (.convert (by simp only [Ty.norm, Ty.norm_idem]))
@@ -315,11 +315,11 @@ theorem TyPairs.norm_eq {as bs} (h : TyPairs (fun a b => a.norm = b.norm) as bs)
   | nil => rfl
   | cons h hs ih => exact congr2 List.cons h ih
 
-theorem Polarity.Rel.fn {P Γ Φ} {p : Polarity} {ns as bs r s e f}
+theorem Polarity.Rel.fn {P L A Γ Φ} {p : Polarity} {ns as bs r s e f}
     (hns : NamesWF ns as) (hnt : NamesWF ns bs)
-    (hp : TyPairs (p.flip.Rel P Γ Φ) as bs)
-    (hr : p.Rel P Γ Φ r s) (he : Eff.norm e = Eff.norm f) :
-    p.Rel P Γ Φ (.fn ns as r e) (.fn ns bs s f) := by
+    (hp : TyPairs (p.flip.Rel P L A Γ Φ) as bs)
+    (hr : p.Rel P L A Γ Φ r s) (he : Eff.norm e = Eff.norm f) :
+    p.Rel P L A Γ Φ (.fn ns as r e) (.fn ns bs s f) := by
   cases p
   · exact Ty.LeQ.fn hns hnt hp hr (covers_of_norm_eq he)
   · apply Ty.LeQ.fn hnt hns (hr := hr) (he := covers_of_norm_eq he.symm)
@@ -329,15 +329,15 @@ theorem Polarity.Rel.fn {P Γ Φ} {p : Polarity} {ns as bs r s e f}
     | cons h hs ih => exact .cons h ih
   · exact congr3 (Ty.fn ns) (TyPairs.norm_eq hp) hr he
 
-def Polarity.ArgsRel (P : Program) (Γ : Ctx) (Φ : List Pred) :
+def Polarity.ArgsRel (P : Program) (L : LogicDefs) (A : ResultScope) (Γ : Ctx) (Φ : List Pred) :
     Polarity → List Variance → List Ty → List Ty → Prop
-  | .positive, vs, as, bs => TypeArgsLe P [] .empty Γ Φ vs as bs
-  | .negative, vs, as, bs => TypeArgsLe P [] .empty Γ Φ vs bs as
+  | .positive, vs, as, bs => TypeArgsLe P L A Γ Φ vs as bs
+  | .negative, vs, as, bs => TypeArgsLe P L A Γ Φ vs bs as
   | .both, _, as, bs => Ty.normTys as = Ty.normTys bs
 
-theorem Polarity.ArgsRel.cons {P Γ Φ} {p : Polarity} {v vs a b as bs}
-    (h : (p.compose v).Rel P Γ Φ a b) (hs : p.ArgsRel P Γ Φ vs as bs) :
-    p.ArgsRel P Γ Φ (v :: vs) (a :: as) (b :: bs) := by
+theorem Polarity.ArgsRel.cons {P L A Γ Φ} {p : Polarity} {v vs a b as bs}
+    (h : (p.compose v).Rel P L A Γ Φ a b) (hs : p.ArgsRel P L A Γ Φ vs as bs) :
+    p.ArgsRel P L A Γ Φ (v :: vs) (a :: as) (b :: bs) := by
   cases p <;> cases v
   all_goals first
     | exact TypeArgsLe.covariant_cons h hs
@@ -398,11 +398,11 @@ private theorem names_rawBind {ns as θ} (h : NamesWF ns as) : NamesWF ns (rawBi
   ⟨by simpa only [rawBindTys_eq_map, List.length_map] using h.1, h.2⟩
 
 mutual
-  theorem Ty.VarianceOK.mono {P Γ Φ vs θ τ G} (a : Ty) (p : Polarity)
-      (h : a.VarianceOK P vs p) (he : VarianceEnvRel P Γ Φ vs θ τ)
+  theorem Ty.VarianceOK.mono {P L A Γ Φ vs θ τ G} (a : Ty) (p : Polarity)
+      (h : a.VarianceOK P vs p) (he : VarianceEnvRel P L A Γ Φ vs θ τ)
       {nr nt nv} (hw : a.WF nr nt nv)
       (hg : a.Sorted G) (hm : SortMap G Γ) (hi : OrdinaryTypeImages θ τ) :
-      p.Rel P Γ Φ (a.rawBind θ) (a.rawBind τ) := by
+      p.Rel P L A Γ Φ (a.rawBind θ) (a.rawBind τ) := by
     by_cases hb : p = .both
     · subst p; exact Ty.VarianceOK.invariant a h he.eq
     cases a with
@@ -434,7 +434,7 @@ mutual
       | both => exact False.elim (hb rfl)
     | refined a q =>
       have hr := Ty.VarianceOK.mono a p h he hw.1 hg.1 hm hi
-      change p.Rel P Γ Φ (.refined (a.rawBind θ) (predBind (upValues θ.values) q))
+      change p.Rel P L A Γ Φ (.refined (a.rawBind θ) (predBind (upValues θ.values) q))
         (.refined (a.rawBind τ) (predBind (upValues τ.values) q))
       simp only [hi.vl, hi.vr, upValues_id, predBind_id]
       exact Polarity.Rel.refined hr
@@ -446,11 +446,11 @@ mutual
       | positive => exact Ty.LeQ.dependentFn hr
       | negative => exact Ty.LeQ.dependentFn hr
       | both => exact False.elim (hb rfl)
-  theorem Tel.VarianceOK.mono {P Γ Φ vs θ τ G} (t : Tel) (p : Polarity)
-      (h : t.VarianceOK P vs p) (he : VarianceEnvRel P Γ Φ vs θ τ)
+  theorem Tel.VarianceOK.mono {P L A Γ Φ vs θ τ G} (t : Tel) (p : Polarity)
+      (h : t.VarianceOK P vs p) (he : VarianceEnvRel P L A Γ Φ vs θ τ)
       {nr nt nv} (hw : t.WF nr nt nv)
       (hg : Tel.Sorted G t) (hm : SortMap G Γ) (hi : OrdinaryTypeImages θ τ) :
-      p.TelRel P Γ Φ (Tel.rawBind θ t) (Tel.rawBind τ t) := by
+      p.TelRel P L A Γ Φ (Tel.rawBind θ t) (Tel.rawBind τ t) := by
     by_cases hb : p = .both
     · subst p; exact Tel.VarianceOK.invariant t h he.eq
     cases t with
@@ -468,27 +468,27 @@ mutual
       cases p with
       | positive =>
         apply TelClosure.param ha
-        exact TelClosure.toScope_nil <| Tel.VarianceOK.mono t .positive h.2 (he.up (a.rawBind τ)) hw.2 hg.2
+        exact Tel.VarianceOK.mono t .positive h.2 (he.up (a.rawBind τ)) hw.2 hg.2
           (SortMap.extend hm a _ (fun _ h => variance_carrier_sort a τ h) (variance_carrier_ord a hi.r)) hi.up
       | negative =>
         apply TelClosure.param ha
-        exact TelClosure.toScope_nil <| Tel.VarianceOK.mono t .negative h.2 (he.up (a.rawBind θ)) hw.2 hg.2
+        exact Tel.VarianceOK.mono t .negative h.2 (he.up (a.rawBind θ)) hw.2 hg.2
           (SortMap.extend hm a _ (fun _ h => variance_carrier_sort a θ h) (variance_carrier_ord a hi.l)) hi.up
       | both => exact False.elim (hb rfl)
-  theorem varianceTys_mono {P Γ Φ vs θ τ G} (as : List Ty) (p : Polarity)
-      (h : varianceTysOK P vs p as) (he : VarianceEnvRel P Γ Φ vs θ τ)
+  theorem varianceTys_mono {P L A Γ Φ vs θ τ G} (as : List Ty) (p : Polarity)
+      (h : varianceTysOK P vs p as) (he : VarianceEnvRel P L A Γ Φ vs θ τ)
       {nr nt nv} (hw : Ty.WFList nr nt nv as)
       (hg : sortedTys G as) (hm : SortMap G Γ) (hi : OrdinaryTypeImages θ τ) :
-      TyPairs (p.Rel P Γ Φ) (rawBindTys θ as) (rawBindTys τ as) := by
+      TyPairs (p.Rel P L A Γ Φ) (rawBindTys θ as) (rawBindTys τ as) := by
     cases as with
     | nil => exact .nil
     | cons a as =>
       exact .cons (Ty.VarianceOK.mono a p h.1 he hw.1 hg.1 hm hi) (varianceTys_mono as p h.2 he hw.2 hg.2 hm hi)
-  theorem varianceArgs_mono {P Γ Φ vs θ τ G} (ws : List Variance) (as : List Ty) (p : Polarity)
-      (h : varianceArgsOK P vs p ws as) (he : VarianceEnvRel P Γ Φ vs θ τ)
+  theorem varianceArgs_mono {P L A Γ Φ vs θ τ G} (ws : List Variance) (as : List Ty) (p : Polarity)
+      (h : varianceArgsOK P vs p ws as) (he : VarianceEnvRel P L A Γ Φ vs θ τ)
       {nr nt nv} (hw : Ty.WFList nr nt nv as)
       (hg : sortedTys G as) (hm : SortMap G Γ) (hi : OrdinaryTypeImages θ τ) :
-      p.ArgsRel P Γ Φ ws (rawBindTys θ as) (rawBindTys τ as) := by
+      p.ArgsRel P L A Γ Φ ws (rawBindTys θ as) (rawBindTys τ as) := by
     cases ws <;> cases as <;> simp only [varianceArgsOK] at h
     case nil.nil => cases p <;> first | exact TypeArgsLe.nil | rfl
     case cons.cons v ws a as =>
@@ -497,9 +497,9 @@ mutual
     all_goals contradiction
 end
 
-theorem TypeArgsLe.get {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs as bs) (i : Nat) (v : Variance)
+theorem TypeArgsLe.get {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) (i : Nat) (v : Variance)
     (hv : vs[i]? = some v) : ∃ a b, as[i]? = some a ∧ bs[i]? = some b ∧
-      v.polarity.Rel P Γ Φ a b := by
+      v.polarity.Rel P L A Γ Φ a b := by
   match h with
   | .nil => simp at hv
   | .covariant_cons hh hs | .contravariant_cons hh hs | .invariant_cons hh hs =>
@@ -507,8 +507,8 @@ theorem TypeArgsLe.get {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs a
     | zero => cases Option.some.inj hv; exact ⟨_, _, rfl, rfl, hh⟩
     | succ i => exact hs.get i v hv
 
-theorem TypeArgsLe.env {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs as bs) :
-    VarianceEnvRel P Γ Φ vs (typeEnvAt 0 as []) (typeEnvAt 0 bs []) := by
+theorem TypeArgsLe.env {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ vs as bs) :
+    VarianceEnvRel P L A Γ Φ vs (typeEnvAt 0 as []) (typeEnvAt 0 bs []) := by
   refine ⟨?_, rfl, rfl, rfl⟩
   intro i v hv
   obtain ⟨a, b, ha, hb, hr⟩ := h.get i v hv
@@ -517,12 +517,12 @@ theorem TypeArgsLe.env {P Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs a
   simpa only [typeEnvAt, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero, hia, hib, ha, hb,
     Option.getD_some, shiftTypes_zero] using hr
 
-theorem variance_field_mono (P : Program) (Γ Φ) (vs : List Variance) (a : Ty) (as bs : List Ty)
+theorem variance_field_mono (P : Program) {L A} (Γ Φ) (vs : List Variance) (a : Ty) (as bs : List Ty)
     (occurs : Ty.VarianceOK P vs .positive a) (wf : a.WF 0 vs.length 0)
     (generic : a.Sorted [])
     (oa : ∀ t ∈ as, Ordinary t) (ob : ∀ t ∈ bs, Ordinary t)
-    (args : TypeArgsLe P [] .empty Γ Φ vs as bs) :
-    Ty.LeQ P [] .empty Γ Φ (a.subst as []) (a.subst bs []) := by
+    (args : TypeArgsLe P L A Γ Φ vs as bs) :
+    Ty.LeQ P L A Γ Φ (a.subst as []) (a.subst bs []) := by
   have hm : SortMap [] Γ := ⟨fun i a hi => by simp at hi⟩
   exact Ty.LeQ.norm (Ty.VarianceOK.mono a .positive occurs args.env wf generic hm
     ⟨typeEnvAt_ordinary 0 as [] oa, typeEnvAt_ordinary 0 bs [] ob, rfl, rfl⟩)
