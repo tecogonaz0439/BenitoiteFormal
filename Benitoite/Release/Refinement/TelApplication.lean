@@ -104,7 +104,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
   induction ws generalizing t u a e with
   | nil =>
     cases t with
-    | param n x t => obtain ⟨_,_,rfl,_,_⟩ := h.param_inputs; cases args
+    | param n x t => obtain ⟨_,_,_,rfl,_,_,_⟩ := h.param_inputs; cases args
     | done r f =>
       obtain ⟨_,_,rfl,le,cov⟩ := h.done_outputs
       cases args
@@ -113,7 +113,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
     cases t with
     | done r f => obtain ⟨_,_,rfl,_,_⟩ := h.done_outputs; cases args
     | param n x t =>
-      obtain ⟨y,u,rfl,hyx,tail⟩ := h.param_inputs
+      obtain ⟨y,u,_,rfl,hyx,_,tail⟩ := h.param_inputs
       cases args with
       | param hy hv rest =>
         have hx : Ty.Annotation P C Γ x := ⟨ht.wf.1,ht.sorted.1,ht.declared.1⟩
@@ -123,7 +123,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
           intro p hp
           obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
           simpa only [Pred.openValue_lift] using Entails.hyp (List.mem_append_right Γ.facts hq))
-        have h' := tail.bind (valEnv (openValue v)) transport (ScopeLe.refl _)
+        have h' := (tail.toScope_nil (B := .empty)).bind (valEnv (openValue v)) transport (ScopeLe.refl _)
         rw [valEnv_openValue] at h'
         obtain ⟨b,f,hb,le,cov⟩ := ih ht' h' rest
         exact ⟨b,f,.param hx hvx hb,le,cov⟩

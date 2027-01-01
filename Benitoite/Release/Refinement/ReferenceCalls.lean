@@ -7,8 +7,8 @@ namespace Benitoite.Release.Refinement
 variable {P : Program}
 noncomputable section
 
-private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ b a) :
-    Transport (renEnv id) (Γ.extend a) (Φ.map Pred.lift) (Γ.extend b) (Φ.map Pred.lift) := by
+private theorem narrow_core {L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
+    TransportCore (renEnv id) (Γ.extend a) (Φ.map Pred.lift) (Γ.extend b) (Φ.map Pred.lift) := by
   have look : ∀ (i : Nat) (x : Ty), (Γ.extend a)[i]? = some (some x) →
       ∃ y : Ty, (Γ.extend b)[i]? = some (some y) ∧
         (x.Ordinary → y.Ordinary) ∧ (∀ s, x.HasSort s → y.HasSort s) := by
@@ -23,7 +23,7 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ b a) :
     | succ i =>
       rw [Ctx.lookup_extend] at hi ⊢
       exact ⟨x,hi,id,fun _ hs => hs⟩
-  refine ⟨?_,?_,(Transport.id Γ Φ).typeImages,?_,(Transport.id Γ Φ).allSigs⟩
+  refine ⟨?_,?_,(Transport.id Γ Φ).typeImages,(Transport.id Γ Φ).allSigs⟩
   · intro i x s hi hs
     obtain ⟨y,hy,ho,ht⟩ := look i x hi
     exact ⟨.var i,rfl,⟨y,hy,ho hs.ordinary⟩,y,hy,ht s hs⟩
@@ -31,46 +31,82 @@ private theorem narrow_transport {Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ b a) :
     cases ht
     obtain ⟨y,hy,hyO,_⟩ := look i x hi
     exact ⟨y,hy,hyO ho⟩
-  · intro p hp
-    simp only [renEnv_values,id_eq,predBind_id]
-    rcases List.mem_append.mp hp with hp | hp
-    · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q,hq,rfl⟩
-      · rw [Ctx.sortTable_extend, ← Ctx.sortTable_cons_some]
-        apply (h.assume_nil p hp).weaken
-        intro q hq
-        rcases List.mem_append.mp hq with hq | hq
-        · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inl hq))
-        · obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq
-          rcases List.mem_append.mp hr with hr | hr
-          · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r,hr,rfl⟩))
-          · exact List.mem_append_right _ (List.mem_map.mpr ⟨r,hr,rfl⟩)
-      · exact .hyp (List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨q,hq,rfl⟩)))
-    · exact .hyp (List.mem_append_right _ hp)
 
-private theorem tel_narrow {Γ Φ a b t u} (h : Ty.LeQ P [] A Γ Φ b a)
-    (ht : TelClosure P [] A (Γ.extend a) (Φ.map Pred.lift) t u) :
-    TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t u := by
-  have hh := ht.rawBind (renEnv id) (narrow_transport h) (B := A)
-    (by rw [ResultScope.rawBind_renEnv_id]; exact ScopeLe.refl _)
-  simpa only [Tel.rawBind_id] using hh
+/-- 狭めた仮引数の型 `b` の下で、元の仮引数の型 `a` の事実を導く。`a` の事実は部分型の導出 `h` の照会から
+得るので、その主張の列 `cs` を返す。 -/
+private theorem narrow_facts {L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ b a) :
+    ∃ cs, (∀ c ∈ cs, Ty.LeQ P L A Γ Φ b c) ∧
+      ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
+        Entails L ((A.extend b).withSelf cs).closedPart (Γ.extend b).sortTable
+          ((Γ.extend b).facts ++ Φ.map Pred.lift) (predBind (renEnv id).values p) := by
+  obtain ⟨cs,hcs,hq⟩ := h.assume
+  refine ⟨cs,hcs,?_⟩
+  intro p hp
+  simp only [renEnv_values,id_eq,predBind_id]
+  rcases List.mem_append.mp hp with hp | hp
+  · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q,hq',rfl⟩
+    · rw [Ctx.sortTable_extend, ← Ctx.sortTable_cons_some]
+      apply (hq p hp).weaken
+      intro q hq
+      rcases List.mem_append.mp hq with hq | hq
+      · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inl hq))
+      · obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq
+        rcases List.mem_append.mp hr with hr | hr
+        · exact List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨r,hr,rfl⟩))
+        · exact List.mem_append_right _ (List.mem_map.mpr ⟨r,hr,rfl⟩)
+    · exact .hyp (List.mem_append_left _ (Ctx.mem_facts_extend.mpr (Or.inr ⟨q,hq',rfl⟩)))
+  · exact .hyp (List.mem_append_right _ hp)
 
-private theorem param_inv_aux {Γ Φ s u} (h : TelClosure P [] A Γ Φ s u) :
+/-- 仮引数の型を `a` から部分型 `b` へ狭める。行き先の主張の列は、元の仮引数の型 `a`、元の主張の列 `cs₁`、
+`a` の事実を導く主張の列を連ねたもので、どれも `b` の上位の型である。 -/
+private theorem tel_narrow {L A Γ Φ a b t u} (h : Ty.LeQ P L A Γ Φ b a)
+    {cs₁ : List Ty} (hcs₁ : ∀ c ∈ cs₁, Ty.LeQ P L A Γ Φ a c)
+    (ht : TelClosure P L ((A.extend a).withSelf cs₁) (Γ.extend a) (Φ.map Pred.lift) t u) :
+    ∃ cs₂, (∀ c ∈ cs₂, Ty.LeQ P L A Γ Φ b c) ∧
+      TelClosure P L ((A.extend b).withSelf cs₂) (Γ.extend b) (Φ.map Pred.lift) t u := by
+  obtain ⟨csf,hcsf,hf⟩ := narrow_facts h
+  refine ⟨a :: (cs₁ ++ csf),?_,?_⟩
+  · intro c hc
+    rcases List.mem_cons.mp hc with rfl | hc
+    · exact h
+    · rcases List.mem_append.mp hc with hc | hc
+      · exact .trans h (hcs₁ c hc)
+      · exact hcsf c hc
+  · have hh := ht.rawBindWith (renEnv id) (narrow_core h)
+      (B := (A.extend b).withSelf (a :: (cs₁ ++ csf)))
+      (fun p hp => (hf p hp).mono_scopeLe (ScopeLe.extend_withSelf (.inl rfl)
+        (fun c hc => .inr (List.mem_cons_of_mem _ (List.mem_append_right _ hc)))).closedPart)
+      (by
+        rw [ResultScope.rawBind_renEnv_id]
+        exact (ScopeLe.extend_withSelf (.inr List.mem_cons_self)
+          (fun c hc => .inr (List.mem_cons_of_mem _ (List.mem_append_left _ hc)))).closedPart)
+    simpa only [Tel.rawBind_id] using hh
+
+private theorem param_inv_aux {L A Γ Φ s u} (h : TelClosure P L A Γ Φ s u) :
     ∀ n a t, s = .param n a t →
-      ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
-        TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := by
+      ∃ b v cs, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧ (∀ c ∈ cs, Ty.LeQ P L A Γ Φ b c) ∧
+        TelClosure P L ((A.extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t v := by
   match h with
-  | .refl => intro n a t hs; cases hs; exact ⟨a,t,rfl,.refl,.refl⟩
+  | .refl => intro n a t hs; cases hs; exact ⟨a,t,[],rfl,.refl,(fun _ hc => nomatch hc),.refl⟩
   | .tail hpre hl =>
     intro n a t hs
-    obtain ⟨b,v,hv,hba,ht⟩ := param_inv_aux hpre n a t hs
+    obtain ⟨b,v,cs₁,hv,hba,hcs₁,ht⟩ := param_inv_aux hpre n a t hs
     cases hv
     cases hl with
-    | param hcb _ htail => exact ⟨_,_,rfl,.trans hcb hba,.tail (tel_narrow hcb ht) htail.toScope_nil⟩
+    | param hcb hcs htail =>
+      obtain ⟨cs₂,hcs₂,ht'⟩ := tel_narrow hcb hcs₁ ht
+      refine ⟨_,_,cs₂ ++ _,rfl,.trans hcb hba,?_,
+        .tail (ht'.mono_scope (ScopeLe.extend_withSelf (.inl rfl) (fun c hc => .inr (List.mem_append_left _ hc))))
+          (htail.mono_scope (ScopeLe.extend_withSelf (.inl rfl) (fun c hc => .inr (List.mem_append_right _ hc))))⟩
+      intro c hc
+      rcases List.mem_append.mp hc with hc | hc
+      · exact hcs₂ c hc
+      · exact hcs c hc
 termination_by structural h
 
-private theorem param_inv {Γ Φ n a t u} (h : TelClosure P [] A Γ Φ (.param n a t) u) :
-    ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
-      TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv_aux h n a t rfl
+private theorem param_inv {L A Γ Φ n a t u} (h : TelClosure P L A Γ Φ (.param n a t) u) :
+    ∃ b v cs, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧ (∀ c ∈ cs, Ty.LeQ P L A Γ Φ b c) ∧
+      TelClosure P L ((A.extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t v := param_inv_aux h n a t rfl
 
 private theorem done_inv_aux {Γ Φ s u} (h : TelClosure P L A Γ Φ s u) :
     ∀ a e, s = .done a e →
@@ -89,10 +125,10 @@ private theorem done_inv {Γ Φ a e u} (h : TelClosure P L A Γ Φ (.done a e) u
     ∃ b f, u = .done b f ∧ Ty.LeQ P L A Γ Φ a b ∧ Eff.Covers Γ Φ f e := done_inv_aux h a e rfl
 
 /-- 依存列の推移閉包から、同じ先頭名と反変入力・後続の関係を取り出す。 -/
-theorem TelClosure.param_inputs {P Γ Φ n a t u}
-    (h : TelClosure P [] A Γ Φ (.param n a t) u) :
-    ∃ b v, u = .param n b v ∧ Ty.LeQ P [] A Γ Φ b a ∧
-      TelClosure P [] A (Γ.extend b) (Φ.map Pred.lift) t v := param_inv h
+theorem TelClosure.param_inputs {P L A Γ Φ n a t u}
+    (h : TelClosure P L A Γ Φ (.param n a t) u) :
+    ∃ b v cs, u = .param n b v ∧ Ty.LeQ P L A Γ Φ b a ∧ (∀ c ∈ cs, Ty.LeQ P L A Γ Φ b c) ∧
+      TelClosure P L ((A.extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t v := param_inv h
 
 /-- 終端までの推移閉包は、結果の部分型と同じ向きの効果被覆を保つ。 -/
 theorem TelClosure.done_outputs {P Γ Φ a e u}
@@ -108,7 +144,7 @@ theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
   induction ws generalizing t u a e with
   | nil =>
     cases t with
-    | param n x t => obtain ⟨_,_,rfl,_,_⟩ := param_inv hr; cases ha
+    | param n x t => obtain ⟨_,_,_,rfl,_,_,_⟩ := param_inv hr; cases ha
     | done r f =>
       obtain ⟨_,_,rfl,hle,hcov⟩ := done_inv hr
       cases ha
@@ -117,7 +153,7 @@ theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
     cases t with
     | done r f => obtain ⟨_,_,rfl,_,_⟩ := done_inv hr; cases ha
     | param n x t =>
-      obtain ⟨y,u,rfl,hyx,htu⟩ := param_inv hr
+      obtain ⟨y,u,_,rfl,hyx,_,htu⟩ := param_inv hr
       cases ha with
       | param hy hv hs =>
         have hx : Ty.Annotation P [] [] x := ⟨ht.wf.1,ht.sorted.1,ht.declared.1⟩
@@ -125,7 +161,7 @@ theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
         have htr : Ty.Annotation P [] (Ctx.extend [] x) (.dependentFn t) :=
           ⟨by simpa [Ty.WF,Ctx.extend] using ht.wf.2,ht.sorted.2,ht.declared.2⟩
         have ht' := (SubstOk.openValue (R := none) hvx hx (by simp [Ctx.WF])).telAnnotation htr
-        have hr' := htu.bind (valEnv (openValue v))
+        have hr' := (htu.toScope_nil (B := .empty)).bind (valEnv (openValue v))
           ((SubstOk.openValue (R := none) hv hy (by simp [Ctx.WF])).transport (by simp)) (ScopeLe.refl _)
         rw [valEnv_openValue] at ht' hr'
         obtain ⟨b,f,hb,hle,hcov⟩ := ih ht' hr' hs

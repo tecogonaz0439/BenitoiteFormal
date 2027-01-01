@@ -172,5 +172,41 @@ theorem introduce_rawBindClosed {L : LogicDefs} {A : ResultScope} {S S' : List S
   · simpa only [ResultScope.closedPart, scope_rawBind_up_recursion] using hm
   · simpa only [ResultScope.closedPart, scope_rawBind_up_typed] using hx
 
+/-! ## 閉じた部分の範囲の照会の持ち上げ -/
+
+/-- 範囲の改名による移しは、範囲の移動と一致する。 -/
+theorem ResultScope.rawBind_renEnv_shiftIndex (A : ResultScope) (k c : Nat) :
+    A.rawBind (renEnv (shiftIndex k c)) = A.shiftV k c := by
+  simp only [ResultScope.rawBind, ResultScope.shiftV, Ty.shiftV_eq_renameTy, renameTy, renEnv]
+
+/-- 閉じた部分を一つずらした範囲は、自己の変数を束縛した範囲の閉じた部分に含まれる。 -/
+theorem ScopeLe.closedPart_shiftV_extend (A : ResultScope) (a : Ty) :
+    ScopeLe (A.closedPart.shiftV 1 0) (A.extend a).closedPart := by
+  refine ⟨fun _ hf => hf, fun _ _ hm => .inr hm, ?_⟩
+  intro x hx
+  simp only [ResultScope.shiftV, ResultScope.closedPart, ResultScope.extend_typed, List.mem_map,
+    List.mem_filter, List.mem_cons] at hx ⊢
+  obtain ⟨⟨t, c⟩, ⟨hm, hc⟩, rfl⟩ := hx
+  exact ⟨.inr ⟨(t, c), hm, rfl⟩, by simpa only [Ty.claimable_shiftV] using hc⟩
+
+/-- 自己の主張の列を足しても、閉じた部分は広がる向きにだけ変わる。 -/
+theorem ScopeLe.closedPart_withSelf (A : ResultScope) (cs : List Ty) :
+    ScopeLe A.closedPart (A.withSelf cs).closedPart := by
+  refine ⟨fun _ hf => hf, fun _ _ hm => .inr hm, ?_⟩
+  intro x hx
+  simp only [ResultScope.closedPart, ResultScope.withSelf, List.mem_filter, List.mem_append] at hx ⊢
+  exact ⟨.inr hx.1, hx.2⟩
+
+/-- 先頭に一つ変数を足した文脈への持ち上げ（閉じた部分の範囲の照会。範囲は自己の変数を束縛した範囲の閉じた
+部分へ移る）。`Entails.liftS` の、表と範囲を持つ版である。 -/
+theorem Entails.liftS_closed {L : LogicDefs} {A : ResultScope} {S : List SortSlot} {Ξ : List Pred} {p : Pred}
+    (h : Entails L A.closedPart S Ξ p) (a : Ty) (σ : SortSlot) :
+    Entails L (A.extend a).closedPart (σ :: S) (Ξ.map Pred.lift) p.lift := by
+  have hsh : (renEnv (shiftIndex 1 0)).values = fun i => some (.var (i + 1)) := by
+    funext i; simp [renEnv, shiftIndex]
+  have h₁ := h.rawBind (renEnv (shiftIndex 1 0)) rfl (by rw [hsh]; exact .succ S σ)
+  rw [ResultScope.rawBind_renEnv_shiftIndex, hsh] at h₁
+  exact h₁.mono_scopeLe (ScopeLe.closedPart_shiftV_extend A a)
+
 end Benitoite.Release.Refinement
 

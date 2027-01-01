@@ -75,4 +75,66 @@ theorem cp_shift (P : Program) :
       ((int.instR [dataPath]).shiftV 1 0) (((Ty.refined int goal).instR [dataPath]).shiftV 1 0) :=
   (cp_inst P).shiftV 1 0
 
+/-! ## 要素の sort が合わない主張は読まない
+
+`xs` の主張の型を `List[String]` にした範囲では、list の位置の実引数が求める要素の sort（道の範囲）が合わないので、
+核の検査は断る。この主張は積んでよい型のもの（`Ty.claimable`）なので、`closedPart` で落ちたのではない。 -/
+/-- `xs` に `List[String]` の主張を付けた範囲。 -/
+def Astr : ResultScope := ⟨["countPaths"], none, [(.var 0, .list (.base .string))]⟩
+
+#guard Ty.claimable (.list (.base .string))
+#guard ((Astr.extend int).withSelf []).closedPart.typed.length = 2
+#guard !CertificateKernel.check countPathsTable ((Astr.extend int).withSelf []).closedPart
+  (Ctx.sortTable (some int :: Γ)) .truth goal cpCert
+
+/-! ## 仮引数の主張（`TelLe.param`）を範囲の具体化に通す
+
+関数の型 `(xs: List[Scope.PathIn[R]]) -> Integer` を、`(xs: List[Scope.PathIn[R]]) -> Integer{r | 0 <= countPaths(xs)}`
+の部分型にする。外の範囲は主張を持たず、`TelLe.param` が仮引数 `xs` の型の主張を生み、後の型の比べがその主張を読む。
+その後に、関数の型ごと `R := data` で具体化する（`TelLe.instR`・`TelClosure.instR`・`Ty.LeQ.instR`）。 -/
+/-- 主張を持たない外の範囲。 -/
+def A₁ : ResultScope := ⟨["countPaths"], none, []⟩
+def weakTel : Tel := .param "xs" (pathListTy (.rvar 0)) (.done int Eff.empty)
+def strongTel : Tel := .param "xs" (pathListTy (.rvar 0)) (.done (.refined int goal) Eff.empty)
+
+/-- 仮引数を束縛した範囲は、`xs` の型の主張を持つ範囲 `A` になる。 -/
+theorem param_scope : (A₁.extend (pathListTy (.rvar 0))).withSelf [] = A := rfl
+/-- 仮引数を束縛した文脈は `Γ` になる。 -/
+theorem param_ctx : Ctx.extend [] (pathListTy (.rvar 0)) = Γ := rfl
+
+/-- `TelLe.param` が生んだ主張を、後の型の比べ（例 1 の `cp_intro`）が読む。 -/
+theorem tel_param (P : Program) : TelLe P countPathsTable A₁ [] [] weakTel strongTel := by
+  have h : TelLe P countPathsTable ((A₁.extend (pathListTy (.rvar 0))).withSelf [])
+      (Ctx.extend [] (pathListTy (.rvar 0))) [] (.done int Eff.empty) (.done (.refined int goal) Eff.empty) := by
+    rw [param_scope, param_ctx]
+    exact .done (cp_intro P) (Eff.Covers.refl _ _ _)
+  exact .param (cs := []) .refl (fun _ hc => nomatch hc) h
+
+/-- 関数の型の比べ。 -/
+theorem fn_le (P : Program) :
+    Ty.LeQ P countPathsTable A₁ [] [] (.dependentFn weakTel) (.dependentFn strongTel) :=
+  .dependentFn (.tail .refl (tel_param P))
+
+/-- 仮引数の比べを `R := data` で具体化する。 -/
+theorem tel_inst (P : Program) :
+    TelLe P countPathsTable (A₁.rawBind (.rangesOnly [dataPath])) (Ctx.mapRanges [] (rangeAt 0 [dataPath])) []
+      (weakTel.instR [dataPath]) (strongTel.instR [dataPath]) :=
+  (tel_param P).instR [dataPath]
+
+/-- 具体化した仮引数の型は `List[Scope.PathIn[data]]` である（正規化の前の形）。`TelLe.param` はこの型の主張を生む。 -/
+theorem weakTel_inst : ∃ u, weakTel.instR [dataPath] = Tel.norm (.param "xs" (pathListTy (.fixed dataPath)) u) := by
+  rw [Tel.instR_eq_bind]; exact ⟨_, rfl⟩
+
+/-- 閉包の形でも具体化する。 -/
+theorem tel_closure_inst (P : Program) :
+    TelClosure P countPathsTable (A₁.rawBind (.rangesOnly [dataPath])) (Ctx.mapRanges [] (rangeAt 0 [dataPath])) []
+      (weakTel.instR [dataPath]) (strongTel.instR [dataPath]) :=
+  (TelClosure.tail .refl (tel_param P)).instR [dataPath]
+
+/-- 関数の型ごと具体化する。 -/
+theorem fn_inst (P : Program) :
+    Ty.LeQ P countPathsTable (A₁.rawBind (.rangesOnly [dataPath])) (Ctx.mapRanges [] (rangeAt 0 [dataPath])) []
+      ((Ty.dependentFn weakTel).instR [dataPath]) ((Ty.dependentFn strongTel).instR [dataPath]) :=
+  (fn_le P).instR [dataPath]
+
 end Benitoite.Release.Refinement.ScopeClaimsRangeExamples

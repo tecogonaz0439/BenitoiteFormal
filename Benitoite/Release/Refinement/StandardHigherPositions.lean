@@ -68,7 +68,7 @@ private theorem callback_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  have l := var_core h
  obtain ⟨u,hu,rel⟩ := l.fnCore rfl
  cases Option.some.inj hu
- obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
+ obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  have le' : Ty.LeQ P [] .empty [some (F R U)] [] I R.norm := le
  apply reverse_rejected (P := P) (Γ := [some (F R U)]) (by rfl)
@@ -100,11 +100,11 @@ private theorem result_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  intro h
  obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
  cases Option.some.inj hu
- obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
+ obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  obtain ⟨r,e,he,out,cov⟩ := tail.done_outputs
  cases he
- have out' : Ty.LeQ P [] .empty (Ctx.extend [some (F U I)] U) [] I R.norm := out
+ have out' : Ty.LeQ P [] _ (Ctx.extend [some (F U I)] U) [] I R.norm := out
  exact reverse_rejected (P := P) (Γ := Ctx.extend [some (F U I)] U) (by rfl)
    (.trans out' (.convert (Ty.norm_idem R)))
 
@@ -122,7 +122,7 @@ private theorem effect_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  intro h
  obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
  cases Option.some.inj hu
- obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
+ obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  obtain ⟨r,e,he,out,cov⟩ := tail.done_outputs
  cases he
@@ -144,7 +144,7 @@ private theorem list_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  cases Option.some.inj hb
  obtain ⟨u,hu,rel⟩ := le.fnCore rfl
  cases Option.some.inj hu
- obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
+ obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  have le' : Ty.LeQ P [] .empty [some (.list (F R I))] [] I R.norm := le
  exact reverse_rejected (P := P) (Γ := [some (.list (F R I))]) (by rfl)
@@ -294,7 +294,7 @@ private theorem fail_value_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  intro h
  obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
  cases Option.some.inj hu
- obtain ⟨b,t,ht,le,tail⟩ := rel.param_inputs
+ obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  obtain ⟨r,e,he,out,cov⟩ := tail.done_outputs
  cases he

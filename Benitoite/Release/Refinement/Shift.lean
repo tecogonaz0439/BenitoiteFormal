@@ -59,11 +59,6 @@ theorem Transport.shiftV (Γ : Ctx) (Φ : List Pred) (k c : Nat) :
     · exact List.mem_append_right _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
   · exact ObservationEnv.AllSigs.renaming _ _
 
-/-- 範囲の改名による移しは、範囲の移動と一致する。 -/
-theorem ResultScope.rawBind_renEnv_shiftIndex (A : ResultScope) (k c : Nat) :
-    A.rawBind (renEnv (shiftIndex k c)) = A.shiftV k c := by
-  simp only [ResultScope.rawBind, ResultScope.shiftV, Ty.shiftV_eq_renameTy, renameTy, renEnv]
-
 /-- 部分型の導出は開いた Γ/Φ と任意の Nat/cutoff について移動する（範囲も同じだけ移す）。 -/
 theorem Ty.LeQ.shiftV {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (k c : Nat) :
     Ty.LeQ P L (A.shiftV k c) (Γ.shiftV k c) (Φ.map (Pred.shiftV k c)) (a.shiftV k c) (b.shiftV k c) := by
