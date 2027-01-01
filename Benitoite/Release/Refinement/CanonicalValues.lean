@@ -136,10 +136,10 @@ theorem HasTypeVQ.inv_externalRef {P B Ψ Q C Γ Φ v T f ts}
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw',ht'⟩ := hl.fnCore hu
     exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ =>
+  | .V_Sub hh hl _ _ _ _ _ =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
     obtain ⟨w,hw',ht'⟩ := hl.fnCore hu
-    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'⟩
+    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'.stripScope_nil⟩
   | .V_Refine hh .. =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
     exact ⟨d,u,hd,hw,ha,hi,hu,ht⟩
@@ -163,7 +163,7 @@ theorem HasTypeVQ.inv_externalHandle {P B Ψ Q C Γ Φ v T handle ts}
     exact ⟨td,h0,h1,h2,h3,h4,le.trans (.convert (Ty.norm_idem _).symm)⟩
   | .V_Sub h hl .. =>
     obtain ⟨td,h0,h1,h2,h3,h4,le⟩ := h.inv_externalHandle hv
-    exact ⟨td,h0,h1,h2,h3,h4,le.trans hl⟩
+    exact ⟨td,h0,h1,h2,h3,h4,le.trans hl.stripScope_nil⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
@@ -177,7 +177,7 @@ theorem HasTypeVQ.inv_pathBases {P B Ψ Q C Γ Φ v T snapshot}
     exact ⟨hs,le.trans (.convert (Ty.norm_idem _).symm)⟩
   | .V_Sub h hl .. =>
     obtain ⟨hs,le⟩ := h.inv_pathBases hv
-    exact ⟨hs,le.trans hl⟩
+    exact ⟨hs,le.trans hl.stripScope_nil⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
@@ -192,7 +192,7 @@ theorem HasTypeVQ.inv_scopePattern {P B Ψ Q C Γ Φ v T range}
     exact ⟨kind,hw,hc,hk,le.trans (.convert (Ty.norm_idem _).symm)⟩
   | .V_Sub h hl .. =>
     obtain ⟨kind,hw,hc,hk,le⟩ := h.inv_scopePattern hv
-    exact ⟨kind,hw,hc,hk,le.trans hl⟩
+    exact ⟨kind,hw,hc,hk,le.trans hl.stripScope_nil⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 

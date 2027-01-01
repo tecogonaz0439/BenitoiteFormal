@@ -160,8 +160,8 @@ theorem primitive_annotation {P B Ψ Q C Γ Φ w a b ts es rs}
   match typed with
   | .V_Prim _ _ _ _ inst => exact inst.result
   | .V_Normal h => exact (primitive_annotation h he).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine h hsort _ hsp hwp _ hda hdp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine h hsort _ hsp hwp _ hda hdp _ _ =>
     have ha := primitive_annotation h he
     exact ⟨⟨ha.wf,hwp,hsort.ordinary⟩,⟨ha.sorted,hsp⟩,⟨hda,hdp⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. |
@@ -208,7 +208,7 @@ theorem primitive_call_annotation {P B Ψ Q C Γ Φ R m a e Δ b ts es rs vs}
     exact ⟨ann.wf.2.2.1,ann.sorted.2.1,ann.declared.2.1⟩
   | .C_DependentApp _ args => cases he; exact args.resultAnnotation
   | .C_Normal h => exact (primitive_call_annotation h he).norm
-  | .C_Sub _ _ _ hw hs hd => exact ⟨hw,hs,hd⟩
+  | .C_Sub _ _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
   | .C_Eff h _ => exact primitive_call_annotation h he
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
       .C_Match .. | .C_Lazy .. | .C_Escape .. | .C_Use .. | .C_Handle .. |
@@ -304,7 +304,7 @@ mutual
       obtain ⟨m',cs,rfl,hmm,hcc⟩ := code.handle_inv
       exact .C_Handle_Fail (hmm.typed hm hp hs) he hn (hcc.typed_failure hc hp hs)
     | .C_Normal hm => exact .C_Normal (code.typed hm hp hs)
-    | .C_Sub hm hl he hw hsort hd => exact .C_Sub₀ (code.typed hm hp hs) hl he hw hsort hd
+    | .C_Sub hm hl he hw hsort hd h1 h2 => exact .C_Sub (code.typed hm hp hs) hl he hw hsort hd h1 h2
     | .C_Eff hm he => exact .C_Eff (code.typed hm hp hs) he
     | .C_Return hv => cases code.ret_inv; exact .C_Return hv
     | .C_Escape hv ha => cases code.escape_inv; exact .C_Escape hv ha

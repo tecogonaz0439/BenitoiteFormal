@@ -397,7 +397,7 @@ mutual
       Capture.LocalRefs P B Ψ Γ Φ cap := by
     have ht := h.transport
     match h with
-    | .mk _ _ _ _ _ _ hi _ => exact .mk ht (fun i a ha ho => ImageOk.localRefs (hi i a ha) ho)
+    | .mk _ _ _ _ _ _ hi _ _ _ => exact .mk ht (fun i a ha ho => ImageOk.localRefs (hi i a ha) ho)
   termination_by structural h
 
   theorem ImageOk.localRefs {P B Ψ Q C Γ Φ R ν i a} (h : ImageOk P B Ψ Q C Γ Φ R ν i a)

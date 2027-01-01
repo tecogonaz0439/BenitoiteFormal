@@ -102,10 +102,10 @@ private theorem canonical_lazy_aux {P B Ψ Q C Γ Φ v T a}
     obtain ⟨b, hb, he⟩ := hl.lazyCore_right ha
     obtain ⟨l, c, hv, hc, hcb⟩ := canonical_lazy_aux h hΓ hb
     exact ⟨l, c, hv, hc, .trans hcb he⟩
-  | .V_Sub h hl _ _ _ =>
+  | .V_Sub h hl _ _ _ _ _ =>
     obtain ⟨b, hb, he⟩ := hl.lazyCore_right ha
     obtain ⟨l, c, hv, hc, hcb⟩ := canonical_lazy_aux h hΓ hb
-    exact ⟨l, c, hv, hc, .trans hcb he⟩
+    exact ⟨l, c, hv, hc, .trans hcb he.stripScope_nil⟩
   | .V_Refine h .. => exact canonical_lazy_aux h hΓ ha
   | .V_AtError hs => rw [hs.errorType_eq] at ha; cases ha
   | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. |

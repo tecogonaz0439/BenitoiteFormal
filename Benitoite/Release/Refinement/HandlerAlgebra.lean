@@ -153,16 +153,16 @@ private theorem shift_var_aux {P B Ψ Q C Γ Φ v a}
   | .V_Normal hv =>
     intro i he
     simpa only [Ty.norm_shiftTypes] using (shift_var_aux hv hn hm hC i he).V_Normal
-  | .V_Sub hv hl hw hs hd =>
+  | .V_Sub hv hl hw hs hd _ _ =>
     intro i he
-    exact .V_Sub₀ (shift_var_aux hv hn hm hC i he) (hl.shiftTypes hm)
+    exact .V_Sub₀ (shift_var_aux hv hn hm hC i he) (hl.stripScope_nil.shiftTypes hm)
       (by simpa only [hn,hm.length] using Ty.wf_shiftTypes hw k c) (Ty.sorted_shiftTypes hs hm) (hd.shiftTypes hm hC)
-  | .V_Refine hv hi ht hs hw he hda hdp =>
+  | .V_Refine hv hi ht hs hw he hda hdp _ _ =>
     intro i hvEq
     have hh := shift_var_aux (Ψ' := Ψ') hv hn hm hC i hvEq
     cases hvEq
     exact .V_Refine₀ hh ((Ty.hasSort_shiftTypes _ _ _ _).mpr hi) ht (Pred.sorted_shiftTypes hs hm)
-      (by simpa only [hm.length] using hw) (hm.entails he) (hda.shiftTypes hm hC) (hdp.shiftTypes hm)
+      (by simpa only [hm.length] using hw) (hm.entails he.stripScope_nil) (hda.shiftTypes hm hC) (hdp.shiftTypes hm)
   | .V_Const _ | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ | .V_PathBases _
   | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ | .V_AtError _

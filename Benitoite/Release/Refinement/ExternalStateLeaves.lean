@@ -35,11 +35,11 @@ private theorem close_external {P B Ψ Q C Γ Φ Rs m a e L cap R f ts vs}
       rw [Capture.closeTel,Tel.bind_values_of_wf_zero ht0.wf,Tel.norm_idem]
     rw [hec] at ha
     exact .C_External hf hdecl had (by simpa only [List.map_nil,typeEnv_nil,Tel.bind,Tel.rawBind_id] using ha)
-  | .C_Sub hb hl he hwf hsort hdecl =>
+  | .C_Sub hb hl he hwf hsort hdecl _ _ =>
     have hh := close_external (hranges := hranges) hb hP hPB hB hw hs hd hc hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_Sub₀ hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using
@@ -92,10 +92,10 @@ private theorem external_inputs {P B Ψ Q C Γ Φ R m a e L f ts vs d}
     obtain ⟨hr,he⟩ := hs.normal hn
     refine ⟨_,_,⟨ha,hs,hg,?_,⟨hs.resultAnnotation.wf,hr⟩,⟨hs.effect_wf,he⟩⟩,.refl,.refl _ _ _⟩
     intro t ht; cases ht
-  | .C_Sub hb hl he _ _ _ =>
+  | .C_Sub hb hl he _ _ _ _ _ =>
     obtain ⟨r,ef,ha,hle,hcov⟩ := external_inputs hb hQ hC hΓ hΦ hm hd hg
     subst Q C Γ Φ
-    exact ⟨r,ef,ha,.trans hle hl,he.trans hcov⟩
+    exact ⟨r,ef,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Eff hb he =>
     obtain ⟨r,ef,ha,hle,hcov⟩ := external_inputs hb hQ hC hΓ hΦ hm hd hg
     subst Q C Γ Φ
@@ -172,8 +172,8 @@ private theorem external_annotation {P B Ψ Q C Γ Φ v T f ts}
   match h with
   | .V_ExternalRef _ _ _ hi => exact hi.result
   | .V_Normal hh => exact (external_annotation hh hv).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine hh hi ht hs hw he hd hp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine hh hi ht hs hw he hd hp _ _ =>
     have ha := external_annotation hh hv
     exact ⟨⟨ha.wf,hw,by simpa [Ty.NotContCore] using hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hd,hp⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
@@ -211,10 +211,10 @@ private theorem external_apply {P B Ψ Q C Γ Φ R m a e L f ts vs}
     exact .C_Sub₀ (.C_External hd hw had ha')
       (.trans hle (.convert (Ty.norm_idem _))) (Eff.covers_norm_left.mp hcov)
       hann.wf.2.2.1 hann.sorted.2.1 hann.declared.2.1
-  | .C_Sub hb hl he hw hs hd =>
+  | .C_Sub hb hl he hw hs hd _ _ =>
     have hh := external_apply hb hQ hC hΓ hΦ hm
     subst Q C Γ Φ
-    exact .C_Sub₀ hh hl he hw hs hd
+    exact .C_Sub₀ hh hl.stripScope_nil he hw hs hd
   | .C_Eff hb he =>
     have hh := external_apply hb hQ hC hΓ hΦ hm
     subst Q C Γ Φ

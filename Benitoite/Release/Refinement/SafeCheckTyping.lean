@@ -8,6 +8,12 @@ open SafeCheckErasure
 
 theorem erased_types (P : Program) : P.SameTypes (eraseProgram P) := ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
 
+/-- 主張の列の部分型を、定義の本体を替えたプログラムへ移す（型と論理の定義は同じ）。 -/
+theorem VClaims.SubOk.erased {P : Program} {Γ : Ctx} {Φ : List Pred} :
+    ∀ {vs : List VClaim}, VClaims.SubOk P Γ Φ vs → VClaims.SubOk (eraseProgram P) Γ Φ vs
+  | [], _ => .nil
+  | _ :: _, .cons hl hr => .cons (hl.sameTypes (erased_types P)) (VClaims.SubOk.erased hr)
+
 theorem handled_program (P : Program) (B : Builtins) (cs : List Clause) :
     handledSelected (eraseProgram P) B cs = handledSelected P B cs := by
   rfl
@@ -71,10 +77,13 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 (h2.sameTypes (erased_types P)) h3 (h4.in_erased_program) (h5.sameTypes (erased_types P))
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+    | .V_Sub h0 h1 h2 h3 h4 hvs hdc =>
+      exact .V_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc.erased
     | .V_Normal h0 => exact .V_Normal (h0.in_erased_program)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Refine₀ (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 hvs hdc =>
+      exact .V_Refine (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc.erased
   theorem HasTypeVsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ (eraseProgram P) B Ψ Q C Γ Φ vs as := by
     match typed with
@@ -115,7 +124,9 @@ mutual
       exact .C_External h0 (h1.sameTypes (erased_types P)) (h2.sameTypes (erased_types P)) (h3.in_erased_program)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.in_erased_program)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
+    | .C_Sub h0 h1 h2 h3 h4 h5 hvs hdc =>
+      exact .C_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc.erased
     | .C_Eff h0 h1 => exact .C_Eff (h0.in_erased_program) h1
   theorem HasTypeTelArgsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ ws t a e} (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
       HasTypeTelArgsQ (eraseProgram P) B Ψ Q C Γ Φ ws t a e := by
@@ -129,10 +140,10 @@ mutual
     | .param h0 => exact .param (h0.in_erased_program)
   theorem CaptureOk.in_erased_program {P : Program} {B : Builtins} {Ψ R Γ Φ cap} (typed : CaptureOk P B Ψ R Γ Φ cap) : CaptureOk (eraseProgram P) B Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 =>
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 hvs hdc =>
       exact .mk h0 h1 h2 (fun i a hi => ⟨(h3 i a hi).1, Ty.CaptureDeclared.sameTypes (h3 i a hi).2 (erased_types P)⟩)
         (fun p hp => ⟨(h4 p hp).1, (h4 p hp).2.1, (h4 p hp).2.2.sameTypes (erased_types P)⟩) h5
-        (fun i a hi => (h6 i a hi).in_erased_program) h7
+        (fun i a hi => (h6 i a hi).in_erased_program) h7 (fun x hx => (hvs x hx).in_erased_program) hdc.erased
   theorem DependentClosureTy.in_erased_program {P : Program} {B : Builtins} {Ψ body t} (typed : DependentClosureTy P B Ψ body t) :
       DependentClosureTy (eraseProgram P) B Ψ body t := by
     match typed with
@@ -180,6 +191,41 @@ mutual
     | .hidden h0 h1 => exact .hidden h0 h1
     | .contLoc h0 h1 h2 h3 h4 h5 => exact .contLoc h0 h1 h2 h3 h4 h5
     | .contVar h0 h1 h2 => exact .contVar h0 h1 h2
+  theorem ObsTyped.in_erased_program {P : Program} {B : Builtins} {C Γ Φ t a} (typed : ObsTyped P B C Γ Φ t a) :
+      ObsTyped (eraseProgram P) B C Γ Φ t a := by
+    match typed with
+    | .O_Var h0 h1 => exact .O_Var h0 h1
+    | .O_Const h0 h1 => exact .O_Const h0 h1
+    | .O_Bytes h0 => exact .O_Bytes h0
+    | .O_Con h0 h1 h2 h3 h4 h5 =>
+      exact .O_Con h0 h1 (h2.sameTypes (erased_types P)) h3 (h4.in_erased_program) (h5.sameTypes (erased_types P))
+    | .O_List h0 h1 h2 h3 => exact .O_List (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
+    | .O_Map h0 h1 h2 h3 h4 h5 =>
+      exact .O_Map (h0.in_erased_program) (h1.in_erased_program) h2 h3 (h4.sameTypes (erased_types P)) (h5.sameTypes (erased_types P))
+    | .O_Set h0 h1 h2 => exact .O_Set (h0.in_erased_program) h1 (h2.sameTypes (erased_types P))
+    | .O_Checked h0 h1 h2 hrwf htw => exact .O_Checked h0 h1 h2 hrwf htw
+    | .O_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .O_CheckedRequest h0 h1 (h2.in_erased_program) h3 h4 h5 hrwf
+    | .O_CheckedAt h0 hrwf => exact .O_CheckedAt (h0.in_erased_program) hrwf
+    | .O_AtError h0 => exact .O_AtError (h0.sameTypes (erased_types P))
+    | .O_Sub h0 h1 h2 h3 h4 hvs hdc =>
+      exact .O_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc.erased
+    | .O_Normal h0 => exact .O_Normal (h0.in_erased_program)
+    | .O_Refine h0 h1 h2 h3 h4 h5 h6 hvs hdc =>
+      exact .O_Refine (h0.in_erased_program) h1 h2 h3 h4 (h5.sameTypes (erased_types P)) (h6.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc.erased
+  theorem ObsSlots.in_erased_program {P : Program} {B : Builtins} {C Γ Φ ss as} (typed : ObsSlots P B C Γ Φ ss as) :
+      ObsSlots (eraseProgram P) B C Γ Φ ss as := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.in_erased_program) (h1.in_erased_program)
+    | .consNone h0 h1 => exact .consNone h0 (h1.in_erased_program)
+  theorem ObsEach.in_erased_program {P : Program} {B : Builtins} {C Γ Φ ss a} (typed : ObsEach P B C Γ Φ ss a) :
+      ObsEach (eraseProgram P) B C Γ Φ ss a := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.in_erased_program) (h1.in_erased_program)
+    | .consNone h0 h1 => exact .consNone h0 (h1.in_erased_program)
 end
 
 

@@ -71,9 +71,7 @@ theorem gate_op_bytes {P B} {Ψ : StoreTy}
       cases Option.some.inj hp
       exact hsat
     · simp at ha
-  have src := HasTypeVQ.V_Op (Ψ := Ψ) (Q := Qempty) (Φ := []) hop
-    (by gate_simp) sat si rfl
-  exact gate_op_case hf inp.toTypeSubstInput (Or.inl rfl) (by intro i hi; cases hi) src
+  exact gate_op_case (Ψ := Ψ) (Q' := Qempty) (Φ := []) hf inp.toTypeSubstInput hop (by gate_simp) sat si rfl
 
 theorem op_rejects_constructor {P Γ} :
     ¬ SignatureInstance P [ctorParam] Γ opDecl.tel [.value] [.tvar 0] [] := by
@@ -112,9 +110,8 @@ theorem gate_fun_list {P B} {Ψ : StoreTy}
       cases hi
     · intro i hi; simp [Qsig, QTys, QTy, QEff, funDecl, Eff.empty] at hi
       cases hi
-  have src := HasTypeVQ.fun_empty (P := P) (B := B) (Ψ := Ψ) (Q := Qempty) (Φ := []) hfun
+  exact gate_fun_case (Ψ := Ψ) (Q := Qempty) (Φ := []) hf inp.toTypeSubstInput (by intro i hi; cases hi) hfun
     (by gate_simp) (by rfl) (by simpa [funDecl, TypeCtx.constraints, ctorParam] using had) si
-  exact gate_fun_case hf inp.toTypeSubstInput (Or.inl rfl) (by intro i hi; cases hi) src
 def methodSig : MethSig := {
   tparams := [TypeCtx.valueParam], neffs := 0, names := ["xs"],
   params := [.list (.tvar 0)], ret := .list (.tvar 0), eff := Eff.empty }

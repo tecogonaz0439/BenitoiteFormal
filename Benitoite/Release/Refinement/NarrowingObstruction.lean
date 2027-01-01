@@ -20,7 +20,7 @@ private theorem variable_origin_aux {P B store Q C Γ Φ v a}
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ | .V_AtError _
   | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _
   | .V_Bytes _ | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ => intro i he; cases he
-  | .V_Normal hv | .V_Sub hv _ _ _ _ | .V_Refine hv _ _ _ _ _ _ _ => exact variable_origin_aux hv
+  | .V_Normal hv | .V_Sub hv _ _ _ _ _ _ | .V_Refine hv _ _ _ _ _ _ _ _ _ => exact variable_origin_aux hv
 
 theorem HasTypeVQ.variable_origin {P B store Q C Γ Φ i a}
     (h : HasTypeVQ P B store Q C Γ Φ (.var i) a) :

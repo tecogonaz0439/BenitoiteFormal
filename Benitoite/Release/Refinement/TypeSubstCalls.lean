@@ -117,173 +117,105 @@ theorem NoFail.substAt {Q Q' e} (h : NoFail Q e) (c : Nat) (ts : List Ty)
       rw [hf] at hx
       exact hx.2 i hi
 
-private theorem op_subst {P B Ψ Q C Γ Φ v a} (h : HasTypeVQ P B Ψ Q C Γ Φ v a) :
-    ∀ {C0 C1 o us ranges ts es Q'}, C = C1 ++ C0 → v = .op o us ranges →
-    (P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF) →
-    TypeSubstInput P B C0 C1 ts es → RowTransport Q Q' es →
-    HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.op o us ranges).substTyAt C1.length ts es) (a.substAt C1.length ts es) := by
-  match h with
-  | .V_Op (od := od) (ts := args) hl hn hs hi hkr =>
-    intro C0 C1 o us ranges ts es Q' hC hv hf inp hq
-    cases hv
-    have hi' : SignatureInstance P (C1 ++ C0) Γ od.tel
-        (List.replicate od.tparams.length .value) args [] := by simpa only [hC] using hi
-    have hs' : SatAll B (C1 ++ C0) args od.tparams := by simpa only [hC] using hs
-    have hr := (hf.1.ops _ _ hl).2.2.2.2.1
-    have hx := hi'.substAt hf inp hr
-    have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Op (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn (hs'.substAt hf.2.2.1 inp) hx hkr)
-    have hnArgs := hi'.kinds.1
-    have comm := instantiatedTel_substAt hi'.source args [] (by omega) hr C1.length ts es
-    simp only [List.map_nil] at comm
-    rw [← comm] at out
-    simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
-      Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
-    exact out
-  | .V_OpR (od := od) (ts := args) (r := r) (rs := rs) hl hn hfit hs hi =>
-    intro C0 C1 o us ranges ts es Q' hC hv hf inp hq
-    cases hv
-    have hi' : SignatureInstance P (C1 ++ C0) Γ (od.instTel (r :: rs))
-        (List.replicate od.tparams.length .value) args [] := by simpa only [hC] using hi
-    have hs' : SatAll B (C1 ++ C0) args od.tparams := by simpa only [hC] using hs
-    have hr := Tel.rowsIn_instR (hf.1.ops _ _ hl).2.2.2.2.1 (r :: rs)
-    have hx := hi'.substAt hf inp hr
-    have out := HasTypeVQ.V_Normal (HasTypeVQ.V_OpR (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn hfit (hs'.substAt hf.2.2.1 inp) hx)
-    have hnArgs := hi'.kinds.1
-    have comm := instantiatedTel_substAt hi'.source args [] (by omega) hr C1.length ts es
-    simp only [List.map_nil] at comm
-    rw [← comm] at out
-    simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
-      Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
-    exact out
-  | .V_Sub (b := b) hv hl hw hs hd =>
-    intro C0 C1 o us ranges ts es Q' hC he hf inp hq
-    have hsrc : Ty.Annotation P (C1 ++ C0) Γ b := by simpa only [hC] using Ty.Annotation.mk hw hs hd
-    have ha := hsrc.substAt hf inp
-    exact .V_Sub₀ (op_subst hv hC he hf inp hq)
-      (hl.substAt _ _ _ inp.typeKinds.ordinary) ha.wf ha.sorted ha.declared
-  | .V_Normal hv =>
-    intro C0 C1 o us ranges ts es Q' hC he hf inp hq
-    simpa only [Ty.substAt_norm_source] using op_subst hv hC he hf inp hq
-  | .V_Refine _ _ ht .. =>
-    intro C0 C1 o us ranges ts es Q' hC he hf inp hq
-    cases he
-    cases ht
-  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. |
-      .V_Prim .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
-      .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. |
-      .V_Set .. | .V_Dict .. | .V_Raise .. | .V_Bytes .. | .V_Con .. | .V_Super .. |
-      .V_List .. | .V_LocRef .. | .V_LocLazy .. =>
-    intro C0 C1 o us ranges ts es Q' hC he
-    cases he
-termination_by structural h
-
-theorem gate_op_case_ranges {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ o us ranges a ts es}
+/-- 操作の値の型の代入。構成子 `V_Op` の前提を直に受ける（部分型と正規化の枝は、呼ぶ所が構成子を直に作るので要らない）。 -/
+theorem gate_op_case {P B} {Ψ : StoreTy} {Q' C0 C1 Γ Φ o od args ts es}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hi : TypeSubstInput P B C0 C1 ts es)
-    (_hc : TypeSubstCode es (fun nr nt ne nv => (Val.op o us ranges).SourceScoped nr nt ne nv))
-    (hq : RowTransport Q Q' es)
-    (h : HasTypeVQ P B Ψ Q (C1 ++ C0) Γ Φ (.op o us ranges) a) :
+    (inp : TypeSubstInput P B C0 C1 ts es)
+    (hl : P.ops o = some od) (hn : NamesWF od.names od.params) (hs : SatAll B (C1 ++ C0) args od.tparams)
+    (hi : SignatureInstance P (C1 ++ C0) Γ od.tel (List.replicate od.tparams.length .value) args [])
+    (hkr : od.rkinds = []) :
     HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.op o us ranges).substTyAt C1.length ts es) (a.substAt C1.length ts es) :=
-  op_subst h rfl rfl hf hi hq
+      ((Val.op o args).substTyAt C1.length ts es)
+      ((Ty.dependentFn (instantiatedTel od.tel args [])).substAt C1.length ts es) := by
+  have hr := (hf.1.ops _ _ hl).2.2.2.2.1
+  have hx := hi.substAt hf inp hr
+  have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Op (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn (hs.substAt hf.2.2.1 inp) hx hkr)
+  have hnArgs := hi.kinds.1
+  have comm := instantiatedTel_substAt hi.source args [] (by omega) hr C1.length ts es
+  simp only [List.map_nil] at comm
+  rw [← comm] at out
+  simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
+    Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
+  exact out
 
-theorem gate_op_case {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ o us a ts es}
+/-- 範囲を持つ操作の値の型の代入。構成子 `V_OpR` の前提を直に受ける。 -/
+theorem gate_op_case_ranges {P B} {Ψ : StoreTy} {Q' C0 C1 Γ Φ o od args r rs ts es}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hi : TypeSubstInput P B C0 C1 ts es)
-    (_hc : TypeSubstCode es (fun nr nt ne nv => (Val.op o us).SourceScoped nr nt ne nv))
-    (hq : RowTransport Q Q' es)
-    (h : HasTypeVQ P B Ψ Q (C1 ++ C0) Γ Φ (.op o us) a) :
+    (inp : TypeSubstInput P B C0 C1 ts es)
+    (hl : P.ops o = some od) (hn : NamesWF od.names od.params) (hfit : RangesFit (r :: rs) od.rkinds)
+    (hs : SatAll B (C1 ++ C0) args od.tparams)
+    (hi : SignatureInstance P (C1 ++ C0) Γ (od.instTel (r :: rs))
+      (List.replicate od.tparams.length .value) args []) :
     HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.op o us).substTyAt C1.length ts es) (a.substAt C1.length ts es) :=
-  gate_op_case_ranges hf hi _hc hq h
+      ((Val.op o args (.fixed r :: rs.map RangeIx.fixed)).substTyAt C1.length ts es)
+      ((Ty.dependentFn (instantiatedTel (od.instTel (r :: rs)) args [])).substAt C1.length ts es) := by
+  have hr := Tel.rowsIn_instR (hf.1.ops _ _ hl).2.2.2.2.1 (r :: rs)
+  have hx := hi.substAt hf inp hr
+  have out := HasTypeVQ.V_Normal (HasTypeVQ.V_OpR (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn hfit (hs.substAt hf.2.2.1 inp) hx)
+  have hnArgs := hi.kinds.1
+  have comm := instantiatedTel_substAt hi.source args [] (by omega) hr C1.length ts es
+  simp only [List.map_nil] at comm
+  rw [← comm] at out
+  simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
+    Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
+  exact out
 
-private theorem fun_subst {P B Ψ Q C Γ Φ v a} (h : HasTypeVQ P B Ψ Q C Γ Φ v a) :
-    ∀ {C0 C1 f us fs ranges ts es Q'}, C = C1 ++ C0 → v = .fnRef f us fs ranges →
-    (P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF) →
-    TypeSubstInput P B C0 C1 ts es → RowTransport Q Q' es →
-    HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.fnRef f us fs ranges).substTyAt C1.length ts es) (a.substAt C1.length ts es) := by
-  match h with
-  | .V_Fun (d := d) (ts := args) (es := effs) (rs := rs) hl hn hrange hs hi =>
-    intro C0 C1 f us fs ranges ts es Q' hC hv hf inp hq
-    cases hv
-    have hi' : SignatureInstance P (C1 ++ C0) Γ (d.instTel rs) (TypeCtx.kinds d.tparams) args effs := by
-      simpa only [hC] using hi
-    have hs' : Admissible B (C1 ++ C0) Γ.length (TypeCtx.constraints d.tparams) d.neffs
-        (Qsig d.params d.ret d.eff) Q args effs d.eff := by simpa only [hC] using hs
-    have hr0 : d.tel.RowsIn (· < effs.length) := by
-      simpa only [hs'.rowCount] using (hf.1.defs _ _ hl).2.1.2.1
-    have hr : (d.instTel rs).RowsIn (· < effs.length) := by
-      cases rs with
-      | nil => simpa only [Def.instTel_nil] using hr0
-      | cons r rs => exact Tel.rowsIn_instR hr0 (r :: rs)
-    have hx := hi'.substAt hf inp hr
-    have had : Admissible B C1 (Γ.bindTypes (typeEnvAt C1.length ts es)).length
-        (TypeCtx.constraints d.tparams) d.neffs (Qsig d.params d.ret d.eff) Q'
-        (args.map (Ty.substAt C1.length ts es))
-        (effs.map (Eff.substAt C1.length ts es)) d.eff := by
-      refine ⟨hs'.types.substAt hf.2.2.1 inp, hx.typeScope,
-        by simpa only [List.length_map] using hs'.rowCount, ?_,
-        by simpa only [List.length_map] using hs'.sourceRows,
-        by simpa only [List.length_map] using hs'.sourceQ, ?_⟩
-      · intro e he
-        simpa only [Ctx.bindTypes, List.length_map] using (hx.rows e he).wf.2.2.2.1
-      · intro i hsrc
-        have hb := hs'.sourceQ i hsrc
-        have he := List.getElem?_eq_getElem hb
-        have hnf := (hs'.noFailRows i hsrc).substAt C1.length ts es hq
-        simpa only [List.getElem?_map, he, Option.map_some, Option.getD_some] using hnf
-    have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Fun (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn hrange had hx)
-    have hnArgs := hi'.kinds.1
-    have comm := instantiatedTel_substAt hi'.source args effs (by omega) hr C1.length ts es
-    rw [←comm] at out
-    simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
-      Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
-    exact out
-  | .V_Sub (b := b) hv hl hw hs hd =>
-    intro C0 C1 f us fs ranges ts es Q' hC he hf inp hq
-    have hsrc : Ty.Annotation P (C1 ++ C0) Γ b := by
-      simpa only [hC] using Ty.Annotation.mk hw hs hd
-    have ha := hsrc.substAt hf inp
-    exact .V_Sub₀ (fun_subst hv hC he hf inp hq)
-      (hl.substAt _ _ _ inp.typeKinds.ordinary) ha.wf ha.sorted ha.declared
-  | .V_Normal hv =>
-    intro C0 C1 f us fs ranges ts es Q' hC he hf inp hq
-    simpa only [Ty.substAt_norm_source] using fun_subst hv hC he hf inp hq
-  | .V_Refine _ _ ht .. =>
-    intro C0 C1 f us fs ranges ts es Q' hC he hf inp hq
-    cases he
-    cases ht
-  | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Op .. | .V_OpR .. |
-      .V_Prim .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
-      .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. |
-      .V_Set .. | .V_Dict .. | .V_Raise .. | .V_Bytes .. | .V_Con .. | .V_Super .. |
-      .V_List .. | .V_LocRef .. | .V_LocLazy .. =>
-    intro C0 C1 f us fs ranges ts es Q' hC he
-    cases he
-termination_by structural h
-
-theorem gate_fun_case_ranges {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ f us fs ranges a ts es}
+/-- 関数の参照の型の代入。構成子 `V_Fun` の前提を直に受ける。 -/
+theorem gate_fun_case_ranges {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ f d args effs rs ts es}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hi : TypeSubstInput P B C0 C1 ts es)
-    (_hc : TypeSubstCode es (fun nr nt ne nv => (Val.fnRef f us fs ranges).SourceScoped nr nt ne nv))
-    (hq : RowTransport Q Q' es)
-    (h : HasTypeVQ P B Ψ Q (C1 ++ C0) Γ Φ (.fnRef f us fs ranges) a) :
+    (inp : TypeSubstInput P B C0 C1 ts es) (hq : RowTransport Q Q' es)
+    (hl : P.defs f = some d) (hn : NamesWF d.names d.params) (hrange : Def.RangeAdmissible d rs)
+    (hs' : Admissible B (C1 ++ C0) Γ.length (TypeCtx.constraints d.tparams) d.neffs
+      (Qsig d.params d.ret d.eff) Q args effs d.eff)
+    (hi' : SignatureInstance P (C1 ++ C0) Γ (d.instTel rs) (TypeCtx.kinds d.tparams) args effs) :
     HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.fnRef f us fs ranges).substTyAt C1.length ts es) (a.substAt C1.length ts es) :=
-  fun_subst h rfl rfl hf hi hq
+      ((Val.fnRef f args effs (rs.map RangeIx.fixed)).substTyAt C1.length ts es)
+      ((Ty.dependentFn (instantiatedTel (d.instTel rs) args effs)).substAt C1.length ts es) := by
+  have hr0 : d.tel.RowsIn (· < effs.length) := by
+    simpa only [hs'.rowCount] using (hf.1.defs _ _ hl).2.1.2.1
+  have hr : (d.instTel rs).RowsIn (· < effs.length) := by
+    cases rs with
+    | nil => simpa only [Def.instTel_nil] using hr0
+    | cons r rs => exact Tel.rowsIn_instR hr0 (r :: rs)
+  have hx := hi'.substAt hf inp hr
+  have had : Admissible B C1 (Γ.bindTypes (typeEnvAt C1.length ts es)).length
+      (TypeCtx.constraints d.tparams) d.neffs (Qsig d.params d.ret d.eff) Q'
+      (args.map (Ty.substAt C1.length ts es))
+      (effs.map (Eff.substAt C1.length ts es)) d.eff := by
+    refine ⟨hs'.types.substAt hf.2.2.1 inp, hx.typeScope,
+      by simpa only [List.length_map] using hs'.rowCount, ?_,
+      by simpa only [List.length_map] using hs'.sourceRows,
+      by simpa only [List.length_map] using hs'.sourceQ, ?_⟩
+    · intro e he
+      simpa only [Ctx.bindTypes, List.length_map] using (hx.rows e he).wf.2.2.2.1
+    · intro i hsrc
+      have hb := hs'.sourceQ i hsrc
+      have he := List.getElem?_eq_getElem hb
+      have hnf := (hs'.noFailRows i hsrc).substAt C1.length ts es hq
+      simpa only [List.getElem?_map, he, Option.map_some, Option.getD_some] using hnf
+  have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Fun (Ψ := Ψ) (Q := Q') (Φ := Φ) hl hn hrange had hx)
+  have hnArgs := hi'.kinds.1
+  have comm := instantiatedTel_substAt hi'.source args effs (by omega) hr C1.length ts es
+  rw [←comm] at out
+  simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
+    Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
+  exact out
 
-
-theorem gate_fun_case {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ f us fs a ts es}
+/-- 範囲を持たない関数の参照の型の代入（`HasTypeVQ.fun_empty` の前提を直に受ける）。 -/
+theorem gate_fun_case {P B} {Ψ : StoreTy} {Q Q' C0 C1 Γ Φ f d args effs ts es}
     (hf : P.WellFormed ∧ P.WellTyped B ∧ B.CoreAssumptions P ∧ Ψ.WF)
-    (hi : TypeSubstInput P B C0 C1 ts es)
-    (hc : TypeSubstCode es (fun nr nt ne nv => (Val.fnRef f us fs).SourceScoped nr nt ne nv))
-    (hq : RowTransport Q Q' es)
-    (h : HasTypeVQ P B Ψ Q (C1 ++ C0) Γ Φ (.fnRef f us fs) a) :
+    (inp : TypeSubstInput P B C0 C1 ts es) (hq : RowTransport Q Q' es)
+    (hl : P.defs f = some d) (hn : NamesWF d.names d.params) (hkr : d.rkinds = [])
+    (hs : Admissible B (C1 ++ C0) Γ.length (TypeCtx.constraints d.tparams) d.neffs
+      (Qsig d.params d.ret d.eff) Q args effs d.eff)
+    (hi : SignatureInstance P (C1 ++ C0) Γ d.tel (TypeCtx.kinds d.tparams) args effs) :
     HasTypeVQ P B Ψ Q' C1 (Γ.bindTypes (typeEnvAt C1.length ts es)) Φ
-      ((Val.fnRef f us fs).substTyAt C1.length ts es) (a.substAt C1.length ts es) :=
-  gate_fun_case_ranges hf hi hc hq h
+      ((Val.fnRef f args effs).substTyAt C1.length ts es)
+      ((Ty.dependentFn (instantiatedTel d.tel args effs)).substAt C1.length ts es) := by
+  have had : d.RangeAdmissible [] := by
+    simp [Def.RangeAdmissible, RangesFit, hkr]
+  simpa only [List.map_nil, Def.instTel_nil] using
+    gate_fun_case_ranges (rs := []) hf inp hq hl hn had hs (by simpa only [Def.instTel_nil] using hi)
 
 mutual
   theorem Val.toTerm_typeSubst (v : Val) (c : Nat) (ts : List Ty) (es : List Eff) :

@@ -239,8 +239,8 @@ private theorem prim_annotation {P B Ψ Q C Γ Φ v T b ts es rs}
   match h with
   | .V_Prim _ _ _ _ hi => exact hi.result
   | .V_Normal hh => exact (prim_annotation hh hv).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine hh hi ht hs hw he hd hp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine hh hi ht hs hw he hd hp _ _ =>
     have ha := prim_annotation hh hv
     exact ⟨⟨ha.wf,hw,by simpa [Ty.NotContCore] using hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hd,hp⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
@@ -267,10 +267,10 @@ private theorem prim_inv {P B Ψ Q C Γ Φ v T b ts es rs}
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
     exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ =>
+  | .V_Sub hh hl _ _ _ _ _ =>
     obtain ⟨s,u,hs,hr,ha,hi,hu,ht⟩ := prim_inv hh hv
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
-    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ht'⟩
+    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ht'.stripScope_nil⟩
   | .V_Refine hh .. =>
     obtain ⟨s,u,hs,hr,ha,hi,hu,ht⟩ := prim_inv hh hv
     exact ⟨s,u,hs,hr,ha,hi,hu,ht⟩
@@ -319,10 +319,10 @@ private theorem primitive_call_aux {P B Ψ Q C Γ Φ R code a e L b ts es rs ws 
     exact ⟨r,f,.normalized had hr hi ha' hg,
       .trans hle (.convert (Ty.norm_idem _)),
       Eff.covers_norm_left.mp hcov⟩
-  | .C_Sub hh hl he _ _ _ =>
+  | .C_Sub hh hl he _ _ _ _ _ =>
     obtain ⟨r,f,ha,hle,hcov⟩ := primitive_call_aux hh hQ hC hΓ hΦ hg hc hs
     subst Q C Γ Φ
-    exact ⟨r,f,ha,.trans hle hl,he.trans hcov⟩
+    exact ⟨r,f,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Eff hh he =>
     obtain ⟨r,f,ha,hle,hcov⟩ := primitive_call_aux hh hQ hC hΓ hΦ hg hc hs
     subst Q C Γ Φ
@@ -353,7 +353,7 @@ private theorem primitive_annotation {P B Ψ Q C Γ Φ R code a e L b ts es rs w
     have ha := prim_annotation hv rfl
     exact ⟨ha.wf.2.2.1,ha.sorted.2.1,ha.declared.2.1⟩
   | .C_DependentApp _ ha => cases hc; exact ha.resultAnnotation
-  | .C_Sub _ _ _ hw hs hd => exact ⟨hw,hs,hd⟩
+  | .C_Sub _ _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
   | .C_Normal hh => exact (primitive_annotation hh hc).norm
   | .C_Eff hh _ => exact primitive_annotation hh hc
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
@@ -403,7 +403,7 @@ theorem ClosureTy.pure_primitive {P B Ψ R a e b ts es rs ws s}
     | mk _ _ _ _ hfw _ _ hf =>
       intro p hp
       have hh := hf p (List.mem_append_right _ hp)
-      rwa [Pred.bind_closed (hfw p hp).1] at hh
+      rw [Pred.bind_closed (hfw p hp).1] at hh; exact hh.stripScope_nil
   have hb := hbody.weaken_conditions hA hw (Ξ := []) (by simpa [Ctx.facts] using hΦ)
   have han := primitive_annotation hb rfl
   obtain ⟨r,f,hargs,hle,hcov⟩ := hb.primitive_call hg rfl hs

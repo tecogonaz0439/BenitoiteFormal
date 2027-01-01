@@ -76,8 +76,8 @@ mutual
       simp only [Val.subst,substTypes_congr ha.sorted.references hs,HasTypeVsQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .V_Super hv hc hm hd => simp only [Val.subst,HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .V_List hv hw hsorted hd => simp only [Val.subst,HasTypeEachQ.subst_congr (ρ := ρ) (η := η) hv hs]
-    | .V_Sub hv hl hw hsorted hd | .V_Normal hv => exact HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs
-    | .V_Refine hv hi ht hsorted hw he hd hp => exact HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs
+    | .V_Sub hv hl hw hsorted hd _ _ | .V_Normal hv => exact HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs
+    | .V_Refine hv hi ht hsorted hw he hd hp _ _ => exact HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs
   termination_by structural h
 
   theorem HasTypeVsQ.subst_congr {P B Ψ Q C Γ Φ vs as σ τ ρ η}
@@ -122,7 +122,7 @@ mutual
       simp only [Comp.subst,Val.subst,hs _ _ hi,HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .C_ResumeL hl hv hd => simp only [Comp.subst,Val.subst,HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs]
     | .C_ResumeLNorm hl hr hv hd => simp only [Comp.subst,Val.subst,HasTypeVQ.subst_congr (ρ := ρ) (η := η) hv hs]
-    | .C_Normal hm | .C_Eff hm he | .C_Sub hm hl he hw hsorted hd => exact HasTypeCQ.subst_congr hm hs hL
+    | .C_Normal hm | .C_Eff hm he | .C_Sub hm hl he hw hsorted hd _ _ => exact HasTypeCQ.subst_congr hm hs hL
     | .C_Meth (ss := ss) hv hc hm hn hsat hi hr hargs hvs ha hkr =>
       have hts := (show TypeAnnotations P C Γ ss from fun a ha => hi.types a (List.mem_append_left _ ha)).subst_congr hs
       have hes := (show RowAnnotations P C Γ _ from hi.rows).subst_congr hs

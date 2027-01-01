@@ -186,9 +186,9 @@ mutual
     | .V_Super hv _ _ hda =>
       have ha := value_annotation hv hw hs hd hΓ
       exact ⟨ha.wf, ha.sorted, hda⟩
-    | .V_Sub _ _ hwb hsb hdb => exact ⟨hwb, hsb, hdb⟩
+    | .V_Sub _ _ hwb hsb hdb _ _ => exact ⟨hwb, hsb, hdb⟩
     | .V_Normal hv => exact (value_annotation hv hw hs hd hΓ).norm
-    | .V_Refine hv hsort _ hsp hwp _ hda hdp =>
+    | .V_Refine hv hsort _ hsp hwp _ hda hdp _ _ =>
       have ha := value_annotation hv hw hs hd hΓ
       exact ⟨⟨ha.wf, hwp, hsort.ordinary⟩, ⟨ha.sorted, hsp⟩, ⟨hda, hdp⟩⟩
 
@@ -232,7 +232,7 @@ mutual
         refine ⟨?_, ?_, ⟨⟨2, hshape.arity, rfl⟩, trivial, hshape.errorType_declared, trivial⟩⟩
         · rw [hshape.errorType_eq]; exact ⟨hindex, trivial, trivial⟩
         · rw [hshape.errorType_eq]; trivial
-    | .C_Sub _ _ _ hwb hsb hdb => exact ⟨hwb, hsb, hdb⟩
+    | .C_Sub _ _ _ hwb hsb hdb _ _ => exact ⟨hwb, hsb, hdb⟩
 end
 
 /-- Φ を任意に保った、値の結果形成。 -/

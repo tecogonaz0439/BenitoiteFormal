@@ -30,7 +30,7 @@ theorem HasTypeVQ.inv_var {P B Ψ Q C Γ Φ v T i}
     obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var hv
     refine ⟨a,T.norm.core,hi,ho,rfl,.trans le ?_⟩
     rw [←ht]
-    exact core_le hl
+    exact core_le hl.stripScope_nil
   | .V_Refine h .. =>
     obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var hv
     exact ⟨a,b,hi,ho,by simpa only [Ty.refined_norm_core] using ht,le⟩
@@ -62,7 +62,7 @@ theorem HasTypeVQ.inv_fnRef_ranges {P B Ψ Q C Γ Φ T f ts es ranges v}
   | .V_Sub h hl .. =>
     obtain ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩ := h.inv_fnRef_ranges hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans step⟩
+    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩ := h.inv_fnRef_ranges hv
     exact ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩
@@ -112,7 +112,7 @@ theorem HasTypeVQ.inv_prim {P B Ψ Q C Γ Φ T b ts es rs v}
   | .V_Sub h hl .. =>
     obtain ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_prim hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans step⟩
+    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_prim hv
     exact ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩
@@ -159,7 +159,7 @@ theorem HasTypeVQ.inv_op {P B Ψ Q C Γ Φ T o ts v}
   | .V_Sub h hl .. =>
     obtain ⟨x0, u, h0, h1, h2, h3, hu, rel⟩ := h.inv_op hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans step⟩
+    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨x0, u, h0, h1, h2, h3, hu, rel⟩ := h.inv_op hv
     exact ⟨x0, u, h0, h1, h2, h3, hu, rel⟩
@@ -211,7 +211,7 @@ theorem HasTypeVQ.inv_op_ranges {P B Ψ Q C Γ Φ T o ts rs v}
   | .V_Sub h hl .. =>
     obtain ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩ := h.inv_op_ranges hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans step⟩
+    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩ := h.inv_op_ranges hv
     exact ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩
@@ -243,7 +243,7 @@ theorem HasTypeVQ.inv_lam {P B Ψ Q C Γ Φ T ns ps body v}
   | .V_Sub h hl .. =>
     obtain ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_lam hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans step⟩
+    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_lam hv
     exact ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩
@@ -271,7 +271,7 @@ theorem HasTypeVQ.inv_dependentLam {P B Ψ Q C Γ Φ T t body v}
   | .V_Sub h hl .. =>
     obtain ⟨u, h0, h1, hu, rel⟩ := h.inv_dependentLam hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, hw, rel.trans step⟩
+    exact ⟨w, h0, h1, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨u, h0, h1, hu, rel⟩ := h.inv_dependentLam hv
     exact ⟨u, h0, h1, hu, rel⟩
@@ -301,7 +301,7 @@ theorem HasTypeVQ.inv_raise {P B Ψ Q C Γ Φ T t e v}
   | .V_Sub h hl .. =>
     obtain ⟨u, h0, h1, h2, h3, hu, rel⟩ := h.inv_raise hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, h2, h3, hw, rel.trans step⟩
+    exact ⟨w, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨u, h0, h1, h2, h3, hu, rel⟩ := h.inv_raise hv
     exact ⟨u, h0, h1, h2, h3, hu, rel⟩
@@ -465,7 +465,7 @@ theorem HasTypeVQ.inv_list_core {P B Ψ Q C Γ Φ v T vs}
     have hc : _ := congrArg Ty.listCore ht
     simp only [Ty.listCore_core,Ty.listCore] at hc
     obtain ⟨c,hc,hbc⟩ := hl.norm.listCore hc
-    exact ⟨a,c,hs,ha,list_core hc,.trans le hbc⟩
+    exact ⟨a,c,hs,ha,list_core hc,.trans le hbc.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨a,b,hs,ha,ht,le⟩ := h.inv_list_core hv
     exact ⟨a,b,hs,ha,by simpa only [Ty.refined_norm_core] using ht,le⟩

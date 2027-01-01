@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.TypingBase
+import Benitoite.Release.Refinement.ObsTyping
 
 /-! # 核の型付けの判断
 
@@ -119,15 +120,17 @@ mutual
     | V_List {Ψ Q C Γ Φ vs a} : HasTypeEachQ P B Ψ Q C Γ Φ vs a →
         Ty.WF 0 C.length Γ.length a → Ty.Sorted Γ a → Ty.Declared P C Γ a →
         HasTypeVQ P B Ψ Q C Γ Φ (.list vs) (.list a)
-    | V_Sub {Ψ Q C Γ Φ v a b} : HasTypeVQ P B Ψ Q C Γ Φ v a →
-        Ty.LeQ P [] .empty Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+    | V_Sub {Ψ Q C Γ Φ v a b vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
+        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeVQ P B Ψ Q C Γ Φ v b
     | V_Normal {Ψ Q C Γ Φ v a} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         HasTypeVQ P B Ψ Q C Γ Φ v a.norm
-    | V_Refine {Ψ Q C Γ Φ v a t p sort} : HasTypeVQ P B Ψ Q C Γ Φ v a →
+    | V_Refine {Ψ Q C Γ Φ v a t p sort vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         Ty.HasSort a sort → v.toTerm? = some t → Pred.Sorted Γ (some a) p →
-        Pred.WF (Γ.length+1) p → Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+        Pred.WF (Γ.length+1) p → Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
         Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
+        (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p)
 
   inductive HasTypeVsQ (P : Program) (B : Builtins) :
@@ -252,8 +255,9 @@ mutual
         AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index →
         HasTypeCQ P B Ψ Q C Γ Φ R (.checkAt kind name shape bases pattern input index)
           (.data shape.owner [.scoped name kind index, shape.errorType]) Eff.empty Δ
-    | C_Sub {Ψ Q C Γ Φ Δ R m a b ε ε'} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-        Ty.LeQ P [] .empty Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+    | C_Sub {Ψ Q C Γ Φ Δ R m a b ε ε' vs} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
+        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ
     | C_Eff {Ψ Q C Γ Φ Δ R m a ε ε'} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
         Eff.Covers Γ Φ ε' ε → HasTypeCQ P B Ψ Q C Γ Φ R m a ε' Δ
@@ -280,14 +284,15 @@ mutual
   /-- 捕捉時の文脈と有限環境の型付き像を同時に保持する。 -/
   inductive CaptureOk (P : Program) (B : Builtins) :
       StoreTy → Option Ty → Ctx → List Pred → Capture → Prop where
-    | mk {Ψ R Γ Φ cap} : Ctx.CaptureWF 0 0 Γ →
+    | mk {Ψ R Γ Φ cap vs} : Ctx.CaptureWF 0 0 Γ →
         cap.values.length = Γ.length →
         (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → ∃ v, cap.values[i]? = some (some v)) →
         (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → a.CaptureSorted Γ ∧ a.CaptureDeclared P [] Γ) →
         (∀ p ∈ Φ, p.WF Γ.length ∧ Pred.Sorted Γ none p ∧ Pred.Declared P [] Γ none p) →
         (∀ ov ∈ cap.values, ∀ v, ov = some v → v.Ground) →
         (∀ i a, Γ[i]? = some (some a) → ImageOk P B Ψ Qempty [] [] [] R cap.env i a) →
-        (∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) →
+        (∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p)) →
+        (∀ x ∈ vs, ObsTyped P B [] [] [] x.t x.d) → VClaims.SubOk P [] [] vs →
         CaptureOk P B Ψ R Γ Φ cap
 
   inductive DependentClosureTy (P : Program) (B : Builtins) : StoreTy → Closure → Tel → Prop where
@@ -412,6 +417,59 @@ mutual
     | contVar {Ψ Q C Δ Ξ R0 ν i a b t e j} : a = .cont b t e → ν i = .var j →
         (∃ b' t' e', Δ[j]? = some (some (.cont b' t' e')) ∧
           (Ty.cont b' t' e').norm = substTyValues ν a) → ImageOk P B Ψ Q C Δ Ξ R0 ν i a
+
+  /-- 観測の像（`Val.toTerm?`）の型付け。構成子の前提は、対応する値の型付けの規則の前提を写す。像の欠けた要素は、
+  型が観測できないこと（`Ty.NonObs`）だけを保つ。 -/
+  inductive ObsTyped (P : Program) (B : Builtins) : TypeCtx → Ctx → List Pred → Term → Ty → Prop where
+    | O_Var {C Γ Φ i a} : Γ[i]? = some (some a) → Ordinary a → ObsTyped P B C Γ Φ (.var i) a
+    | O_Const {C Γ Φ c t} : ConstOK B c → (Val.const c).toTerm? = some t → ObsTyped P B C Γ Φ t (Const.type c)
+    | O_Bytes {C Γ Φ bs} : (∀ b ∈ bs, b ≤ 255) → ObsTyped P B C Γ Φ (.bytesValue bs) .bytes
+    | O_Con {C Γ Φ c cd ts ss} : P.cons c = some cd → ts.length = cd.ntys →
+        TypeArgsKinded P C ts (List.replicate cd.ntys .value) → (∀ t ∈ cd.args, t.WF 0 cd.ntys 0) →
+        ObsSlots P B C Γ Φ ss (cd.args.map (Ty.subst ts [])) → Ty.Annotation P C Γ (.data cd.data ts) →
+        ObsTyped P B C Γ Φ (.dataValue c ss) (.data cd.data ts)
+    | O_List {C Γ Φ ss a} : ObsEach P B C Γ Φ ss a →
+        Ty.WF 0 C.length Γ.length a → Ty.Sorted Γ a → Ty.Declared P C Γ a → ObsTyped P B C Γ Φ (.listValue ss) (.list a)
+    | O_Map {C Γ Φ ks vs a b} : ObsEach P B C Γ Φ ks a → ObsEach P B C Γ Φ vs b → ks.length = vs.length →
+        B.sat (TypeCtx.constraints C) a.norm TParam.keyC → Ty.Annotation P C Γ a → Ty.Annotation P C Γ b →
+        ObsTyped P B C Γ Φ (.mapValue ks vs) (.map a b)
+    | O_Set {C Γ Φ ss a} : ObsEach P B C Γ Φ ss a → B.sat (TypeCtx.constraints C) a.norm TParam.keyC →
+        Ty.Annotation P C Γ a → ObsTyped P B C Γ Φ (.setValue ss) (.set a)
+    | O_Checked {C Γ Φ o k range target} : B.valKind o = some k → B.valContent o = none →
+        Scope.Domain.Range.MemK k range target → range.WF ∧ range.Canonical → target.WF →
+        ObsTyped P B C Γ Φ (.targetValue none target) (.scoped o k (.fixed (.absolute range)))
+    | O_CheckedRequest {Ψ C Γ Φ o range target req T} : B.valKind o = some .endpoint →
+        B.valContent o = some T → HasTypeVQ P B Ψ Qempty [] [] [] req T.norm →
+        groundVal req = true → req.reqTarget = some target →
+        Scope.Domain.Range.MemK .endpoint range target → range.WF ∧ range.Canonical →
+        ObsTyped P B C Γ Φ (.targetValue none target) (.scoped o .endpoint (.fixed (.absolute range)))
+    | O_CheckedAt {Ψ C Γ Φ o k range snapshot target request} :
+        CheckedWitness P B Ψ o k range snapshot target request → range.WF ∧ range.Canonical →
+        ObsTyped P B C Γ Φ (.targetValue snapshot target) (.scoped o k (.fixed range))
+    | O_AtError {C Γ Φ} {shape : ResultShape} {detail : AtError} : shape.Declared P →
+        ObsTyped P B C Γ Φ (.dataValue "Scope.ScopeError.At" [some detail.publicTree.toTerm]) shape.errorType
+    | O_Sub {C Γ Φ t a b vs} : ObsTyped P B C Γ Φ t a →
+        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs → ObsTyped P B C Γ Φ t b
+    | O_Normal {C Γ Φ t a} : ObsTyped P B C Γ Φ t a → ObsTyped P B C Γ Φ t a.norm
+    | O_Refine {C Γ Φ t a p sort vs} : ObsTyped P B C Γ Φ t a →
+        Ty.HasSort a sort → Pred.Sorted Γ (some a) p →
+        Pred.WF (Γ.length+1) p → Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+        Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
+        (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs → ObsTyped P B C Γ Φ t (.refined a p)
+
+  /-- 構成子の欄の像。欠けた欄は、型が観測できない。 -/
+  inductive ObsSlots (P : Program) (B : Builtins) : TypeCtx → Ctx → List Pred → List (Option Term) → List Ty → Prop where
+    | nil {C Γ Φ} : ObsSlots P B C Γ Φ [] []
+    | consSome {C Γ Φ t ss a as} : ObsTyped P B C Γ Φ t a → ObsSlots P B C Γ Φ ss as →
+        ObsSlots P B C Γ Φ (some t :: ss) (a :: as)
+    | consNone {C Γ Φ ss a as} : a.NonObs → ObsSlots P B C Γ Φ ss as → ObsSlots P B C Γ Φ (none :: ss) (a :: as)
+
+  /-- 同じ型の要素の像。欠けた要素は、型が観測できない。 -/
+  inductive ObsEach (P : Program) (B : Builtins) : TypeCtx → Ctx → List Pred → List (Option Term) → Ty → Prop where
+    | nil {C Γ Φ a} : ObsEach P B C Γ Φ [] a
+    | consSome {C Γ Φ t ss a} : ObsTyped P B C Γ Φ t a → ObsEach P B C Γ Φ ss a → ObsEach P B C Γ Φ (some t :: ss) a
+    | consNone {C Γ Φ ss a} : a.NonObs → ObsEach P B C Γ Φ ss a → ObsEach P B C Γ Φ (none :: ss) a
 
 end
 

@@ -1,4 +1,4 @@
-import Benitoite.Release.Refinement.AnnotationNormalizeTypingMaps
+import Benitoite.Release.Refinement.ObsTypingNormal
 
 /-! # 注釈の正規化と型付け
 
@@ -119,18 +119,21 @@ mutual
         (by simpa only [Ty.normTys_eq_map] using hk.norm) hf hx (by simpa only [Ty.norm,Ty.normTys_eq_map] using hm.annotation (B := B) ha)
     | .V_Super hv hc hs hd => exact .V_Super (value_normal hv hA hw hm) hc hs (hd.context (hm.eq.declaration (B := B))).norm
     | .V_Normal hv => simpa only [Ty.norm_idem] using value_normal hv hA hw hm
-    | .V_Sub hv hl hf hs hd =>
-      exact .V_Sub₀ (value_normal hv hA hw hm) (hm.le hl) (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf
-        (hm.annotation (B := B) ⟨hf,hs,hd⟩).sorted (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared
-    | .V_Refine hv hs ht hp hf he hd hpd =>
-      have hx := HasTypeVQ.V_Refine₀ (value_normal hv hA hw hm) ((Ty.hasSort_norm _ _).mpr hs)
+    | .V_Sub hv hl hf hs hd hvs hdc =>
+      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => ObsTyped.normal (hvs x hx) hm) hdc
+      exact .V_Sub (value_normal hv hA hw hm) (hm.le_scope hl) (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf
+        (hm.annotation (B := B) ⟨hf,hs,hd⟩).sorted (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared j1 j2
+    | .V_Refine hv hs ht hp hf he hd hpd hvs hdc =>
+      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => ObsTyped.normal (hvs x hx) hm) hdc
+      have hx := HasTypeVQ.V_Refine (value_normal hv hA hw hm) ((Ty.hasSort_norm _ _).mpr hs)
         (by simpa only [Val.toTerm?_mapRangesN] using ht)
         (Pred.Sorted.sortMap hm.eq.sortMap hp (fun _ h => (Ty.hasSort_norm _ _).mpr h)
           (fun h => (Ty.ordinary_norm _).mpr h))
         (by simpa only [hm.eq.length] using hf)
-        (by simpa only [hm.eq.facts] using he.refine hm.eq.sortMap.sortTable)
+        (hm.entails_scope he)
         (hd.context (hm.eq.declaration (B := B))).norm
         (by simpa only [Ty.substV,Ty.bind,SubstEnv.valuesOnly,←Ty.rawSubstV_eq_rawBind,Ty.rawSubstV_id,upValues_id,predBind_id] using hpd.bind_values (hm.eq.declaration (B := B)))
+        j1 j2
       simpa only [Ty.norm,Ty.norm_idem] using hx.V_Normal
 
   theorem values_normal {P B Ψ Q C Γ Φ vs as}
@@ -275,10 +278,11 @@ mutual
         cases bases <;> simpa only [Comp.mapRangesN,Ty.norm,Ty.normTys,herr,
           Ty.mapRanges_rvar,Val.normAnnotations,Option.map_some,Option.map_none,mapIx_id,
           Eff.empty,Eff.norm,Order.sortUnique] using hh
-    | .C_Sub hb hl he hf hs hd =>
-      exact .C_Sub₀ (comp_normal hb hA hw hm) (hm.le hl) (hm.covers he)
+    | .C_Sub hb hl he hf hs hd hvs hdc =>
+      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => ObsTyped.normal (hvs x hx) hm) hdc
+      exact .C_Sub (comp_normal hb hA hw hm) (hm.le_scope hl) (hm.covers he)
         (hm.annotation (B := B) ⟨hf,hs,hd⟩).wf (hm.annotation (B := B) ⟨hf,hs,hd⟩).sorted
-        (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared
+        (hm.annotation (B := B) ⟨hf,hs,hd⟩).declared j1 j2
     | .C_Eff hb he => exact .C_Eff (comp_normal hb hA hw hm) (hm.covers he)
 
   private theorem telArgs_normal {P B Ψ Q C Γ Φ vs t a e}

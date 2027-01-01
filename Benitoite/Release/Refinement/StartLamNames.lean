@@ -357,13 +357,13 @@ mutual
     | .V_List hv _ _ _ =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
-    | .V_Sub hv _ _ _ _ =>
+    | .V_Sub hv _ _ _ _ _ _ =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
     | .V_Normal hv =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
-    | .V_Refine hv _ _ _ _ _ _ _ =>
+    | .V_Refine hv _ _ _ _ _ _ _ _ _ =>
       intro ρ nt nv nr hc
       exact hv.closed_noLamNames_resolved _ _ _ _ hc
     | .V_CheckedAt (request := r) hw _ =>
@@ -523,7 +523,7 @@ mutual
     | .C_Normal hm =>
       intro ρ nt nv nr hc
       exact hm.closed_noLamNames_resolved _ _ _ _ hc
-    | .C_Sub hm _ _ _ _ _ =>
+    | .C_Sub hm _ _ _ _ _ _ _ =>
       intro ρ nt nv nr hc
       exact hm.closed_noLamNames_resolved _ _ _ _ hc
     | .C_Eff hm _ =>

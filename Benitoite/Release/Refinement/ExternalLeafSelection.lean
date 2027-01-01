@@ -17,7 +17,7 @@ private theorem external_declared {P B Ψ Q C Γ Φ R m a e L f ts vs}
     ∃ d, P.externalFunction f = some d := by
   match h with
   | .C_External hd _ _ _ => cases hm; exact ⟨_,hd⟩
-  | .C_Sub hb _ _ _ _ _ => exact external_declared hb hm
+  | .C_Sub hb _ _ _ _ _ _ _ => exact external_declared hb hm
   | .C_Eff hb _ => exact external_declared hb hm
   | .C_Normal hb => exact external_declared hb hm
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |

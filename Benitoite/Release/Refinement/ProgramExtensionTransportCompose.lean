@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.ProgramExtensionTransportTyping
+import Benitoite.Release.Refinement.ProgramExtensionScope
 
 /-! # 旧宣言の移送: 宣言の型付けと合成
 
@@ -45,10 +46,14 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con (h.cons _ _ h0) h1 (h2.ofExtends h) h3 (h4.ofExtends h hf hwf) (h5.ofExtends h)
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.ofExtends h hf hwf) (h.classes _ _ h1) h2 (h3.ofExtends h)
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.ofExtends h hf hwf) h1 h2 (h3.ofExtends h)
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 (h4.ofExtends h)
+    | .V_Sub h0 h1 h2 h3 h4 hvs hsub =>
+      exact .V_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
+        (h4.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
     | .V_Normal h0 => exact .V_Normal (h0.ofExtends h hf hwf)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Refine₀ (h0.ofExtends h hf hwf) h1 h2 h3 h4 h5 (h6.ofExtends h) (h7.ofExtends h)
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 hvs hsub =>
+      exact .V_Refine (h0.ofExtends h hf hwf) h1 h2 h3 h4
+        (h5.mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h6.ofExtends h) (h7.ofExtends h)
+        (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
   theorem HasTypeVsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ P' B Ψ Q C Γ Φ vs as := by
@@ -92,7 +97,9 @@ mutual
       exact .C_External ((h.externalFunction _).trans h0) (h1.ofExtends h) (h2.ofExtends h) (h3.ofExtends h hf hwf)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.ofExtends h hf hwf)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 h4 (h5.ofExtends h)
+    | .C_Sub h0 h1 h2 h3 h4 h5 hvs hsub =>
+      exact .C_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3 h4
+        (h5.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
     | .C_Eff h0 h1 => exact .C_Eff (h0.ofExtends h hf hwf) h1
   theorem HasTypeTelArgsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ ws t a e} (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
@@ -109,10 +116,12 @@ mutual
   theorem CaptureOk.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ R Γ Φ cap} (typed : CaptureOk P B Ψ R Γ Φ cap) : CaptureOk P' B Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 =>
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 hvs hsub =>
       exact .mk h0 h1 h2 (fun i a hi => ⟨(h3 i a hi).1, (h3 i a hi).2.ofExtends h⟩)
         (fun p hp => ⟨(h4 p hp).1, (h4 p hp).2.1, (h4 p hp).2.2.ofExtends h⟩) h5
-        (fun i a hi => (h6 i a hi).ofExtends h hf hwf) h7
+        (fun i a hi => (h6 i a hi).ofExtends h hf hwf)
+        (fun p hp => (h7 p hp).mono_scopeLe (Ctx.scope_ofExtends_le h [] _).closedPart)
+        (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
   theorem DependentClosureTy.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ body t} (typed : DependentClosureTy P B Ψ body t) :
       DependentClosureTy P' B Ψ body t := by
@@ -167,6 +176,41 @@ mutual
     | .hidden h0 h1 => exact .hidden h0 h1
     | .contLoc h0 h1 h2 h3 h4 h5 => exact .contLoc h0 h1 h2 h3 h4 h5
     | .contVar h0 h1 h2 => exact .contVar h0 h1 h2
+  theorem ObsTyped.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
+      (hwf : P.WellFormed) {C Γ Φ t a} (typed : ObsTyped P B C Γ Φ t a) : ObsTyped P' B C Γ Φ t a := by
+    match typed with
+    | .O_Var h0 h1 => exact .O_Var h0 h1
+    | .O_Const h0 h1 => exact .O_Const h0 h1
+    | .O_Bytes h0 => exact .O_Bytes h0
+    | .O_Con h0 h1 h2 h3 h4 h5 => exact .O_Con (h.cons _ _ h0) h1 (h2.ofExtends h) h3 (h4.ofExtends h hf hwf) (h5.ofExtends h)
+    | .O_List h0 h1 h2 h3 => exact .O_List (h0.ofExtends h hf hwf) h1 h2 (h3.ofExtends h)
+    | .O_Map h0 h1 h2 h3 h4 h5 =>
+      exact .O_Map (h0.ofExtends h hf hwf) (h1.ofExtends h hf hwf) h2 h3 (h4.ofExtends h) (h5.ofExtends h)
+    | .O_Set h0 h1 h2 => exact .O_Set (h0.ofExtends h hf hwf) h1 (h2.ofExtends h)
+    | .O_Checked h0 h1 h2 hrwf htw => exact .O_Checked h0 h1 h2 hrwf htw
+    | .O_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf => exact .O_CheckedRequest h0 h1 (h2.ofExtends h hf hwf) h3 h4 h5 hrwf
+    | .O_CheckedAt h0 hrwf => exact .O_CheckedAt (h0.ofExtends h hf hwf) hrwf
+    | .O_AtError h0 => exact .O_AtError (h0.ofExtends h)
+    | .O_Sub h0 h1 h2 h3 h4 hvs hsub =>
+      exact .O_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
+        (h4.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
+    | .O_Normal h0 => exact .O_Normal (h0.ofExtends h hf hwf)
+    | .O_Refine h0 h1 h2 h3 h4 h5 h6 hvs hsub =>
+      exact .O_Refine (h0.ofExtends h hf hwf) h1 h2 h3
+        (h4.mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h5.ofExtends h) (h6.ofExtends h)
+        (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
+  theorem ObsSlots.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
+      (hwf : P.WellFormed) {C Γ Φ ss as} (typed : ObsSlots P B C Γ Φ ss as) : ObsSlots P' B C Γ Φ ss as := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.ofExtends h hf hwf) (h1.ofExtends h hf hwf)
+    | .consNone h0 h1 => exact .consNone h0 (h1.ofExtends h hf hwf)
+  theorem ObsEach.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
+      (hwf : P.WellFormed) {C Γ Φ ss a} (typed : ObsEach P B C Γ Φ ss a) : ObsEach P' B C Γ Φ ss a := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.ofExtends h hf hwf) (h1.ofExtends h hf hwf)
+    | .consNone h0 h1 => exact .consNone h0 (h1.ofExtends h hf hwf)
 end
 
 /-! ## 宣言の型付けと整形式 -/

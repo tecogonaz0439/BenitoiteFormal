@@ -170,12 +170,13 @@ VGoal P B z0 z1 z2 z3 z4 z5 z6 := by
       exact @case_V_Super P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 (@deriveV _ _ _ _ _ _ _ _ _ (x10))
     | @HasTypeVQ.V_List _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
       exact @case_V_List P B _ _ _ _ _ _ _ x7 x8 x9 x10 (@deriveEach _ _ _ _ _ _ _ _ _ (x7))
-    | @HasTypeVQ.V_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
-      exact @case_V_Sub P B _ _ _ _ _ _ _ _ x8 x9 x10 x11 x12 (@deriveV _ _ _ _ _ _ _ _ _ (x8))
+    | @HasTypeVQ.V_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 =>
+      exact @case_V_Sub P B _ _ _ _ _ _ _ _ _ x9 x10 x11 x12 x13 x14 x15 (@deriveV _ _ _ _ _ _ _ _ _ (x9))
     | @HasTypeVQ.V_Normal _ _ x0 x1 x2 x3 x4 x5 x6 x7 =>
       exact @case_V_Normal P B _ _ _ _ _ _ _ x7 (@deriveV _ _ _ _ _ _ _ _ _ (x7))
-    | @HasTypeVQ.V_Refine _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact @case_V_Refine P B _ _ _ _ _ _ _ _ _ _ x10 x11 x12 x13 x14 x15 x16 x17 (@deriveV _ _ _ _ _ _ _ _ _ (x10))
+    | @HasTypeVQ.V_Refine _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 =>
+      exact @case_V_Refine P B _ _ _ _ _ _ _ _ _ _ _ x11 x12 x13 x14 x15 x16 x17 x18 x19 x20
+        (@deriveV _ _ _ _ _ _ _ _ _ (x11))
   termination_by structural h
 
   theorem deriveVs (P : Program) (B : Builtins) (z0 : StoreTy) (z1 : Benitoite.Release.NoFailCtx) (z2 : TypeCtx) (z3 : Ctx) (z4 : List Pred) (z5 : List Val) (z6 : List Ty) (h : HasTypeVsQ P B z0 z1 z2 z3 z4 z5 z6) :
@@ -245,8 +246,9 @@ CGoal P B z0 z1 z2 z3 z4 z5 z6 z7 z8 z9 := by
       exact @case_C_IssuePathBases P B _ _ _ _ _ _ _ x7 x8 x9 x10 x11 x12 x13 x14
     | @HasTypeCQ.C_CheckAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>
       exact @case_C_CheckAt P B _ _ _ _ _ _ _ _ _ _ _ _ _ _ x14 (@deriveAt _ _ _ _ _ _ _ _ _ _ _ _ _ _ (x14))
-    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact @case_C_Sub P B _ _ _ _ _ _ _ _ _ _ _ _ x12 x13 x14 x15 x16 x17 (@deriveC _ _ _ _ _ _ _ _ _ _ _ _ (x12))
+    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 =>
+      exact @case_C_Sub P B _ _ _ _ _ _ _ _ _ _ _ _ _ x13 x14 x15 x16 x17 x18 x19 x20
+        (@deriveC _ _ _ _ _ _ _ _ _ _ _ _ (x13))
     | @HasTypeCQ.C_Eff _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact @case_C_Eff P B _ _ _ _ _ _ _ _ _ _ _ x11 x12 (@deriveC _ _ _ _ _ _ _ _ _ _ _ _ (x11))
   termination_by structural h
@@ -272,8 +274,9 @@ BodyGoal P B z0 z1 z2 z3 z4 z5 z6 := by
   theorem deriveCapture (P : Program) (B : Builtins) (z0 : StoreTy) (z1 : Option Ty) (z2 : Ctx) (z3 : List Pred) (z4 : Capture) (h : CaptureOk P B z0 z1 z2 z3 z4) :
 CaptureOk P B z0 z1 z2 z3 z4 := by
     match h with
-    | @CaptureOk.mk _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
-      exact @case_Capture_mk P B _ _ _ _ _ x5 x6 x7 x8 x9 x10 x11 x12 (fun u0 u1 u2 => (@deriveImage _ _ _ _ _ _ _ _ _ _ _ (x11 u0 u1 u2)))
+    | @CaptureOk.mk _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 =>
+      exact @case_Capture_mk P B _ _ _ _ _ _ x6 x7 x8 x9 x10 x11 x12 x13 x14 x15
+        (fun u0 u1 u2 => (@deriveImage _ _ _ _ _ _ _ _ _ _ _ (x12 u0 u1 u2)))
   termination_by structural h
 
   theorem deriveClosure (P : Program) (B : Builtins) (z0 : StoreTy) (z1 : Closure) (z2 : Tel) (h : DependentClosureTy P B z0 z1 z2) :

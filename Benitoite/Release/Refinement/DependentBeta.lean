@@ -145,9 +145,9 @@ theorem CaptureOk.hideConts_any {P B Ψ R R' Γ Φ cap} (h : CaptureOk P B Ψ R 
     CaptureOk P B Ψ R' (Refinement.hideConts Γ) Φ cap := by
   have hm := hideMap Γ
   cases h with
-  | mk hw hn hh hs hf hg himg he =>
+  | mk hw hn hh hs hf hg himg he hcvs hcdc =>
     have hlen : (Refinement.hideConts Γ).length = Γ.length := by simp [Refinement.hideConts]
-    refine .mk ?_ (hn.trans hlen.symm) ?_ ?_ ?_ hg ?_ ?_
+    refine .mk ?_ (hn.trans hlen.symm) ?_ ?_ ?_ hg ?_ ?_ hcvs hcdc
     · intro i a hi
       obtain ⟨hl,_⟩ := hideConts_lookup.mp hi
       rw [hlen]; exact hw i a hl
@@ -315,7 +315,7 @@ theorem HasTypeCQ.ret_value {P B Ψ Q C Γ Φ R m a e L v}
     HasTypeVQ P B Ψ Q C Γ Φ v a := by
   match h with
   | .C_Return hv => cases hm; exact hv
-  | .C_Sub hb hl _ hw hs hd => exact .V_Sub₀ (hb.ret_value hm) hl hw hs hd
+  | .C_Sub hb hl _ hw hs hd h1 h2 => exact .V_Sub (hb.ret_value hm) hl hw hs hd h1 h2
   | .C_Eff hb _ => exact hb.ret_value hm
   | .C_Normal hb => exact (hb.ret_value hm).V_Normal
   | .C_Let .. | .C_App .. | .C_DependentApp .. | .C_If .. | .C_Match .. | .C_Lazy .. |

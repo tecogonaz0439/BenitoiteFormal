@@ -30,21 +30,21 @@ theorem HasTypeVQ.refine_integer {P B store Q C Γ Φ v a t p}
     (hda : Ty.Declared P C Γ a) (hdp : Pred.Declared P C Γ (some a) p)
     (hs : Pred.Sorted Γ (some a) p) (hw : p.WF (Γ.length+1))
     (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t)) : HasTypeVQ P B store Q C Γ Φ v (.refined a p) :=
-  .V_Refine h hi ht hs hw he hda hdp
+  .V_Refine (vs := []) h hi ht hs hw (Entails.ofEmpty he) hda hdp nofun .nil
 
 theorem HasTypeVQ.convert {P B Ψ Q C Γ Φ v a b}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (he : a.norm = b.norm)
     (hb : Ty.Annotation P C Γ b) : HasTypeVQ P B Ψ Q C Γ Φ v b :=
-  .V_Sub h (.convert he) hb.wf hb.sorted hb.declared
+  .V_Sub (vs := []) h (.convert he) hb.wf hb.sorted hb.declared nofun .nil
 
 theorem HasTypeCQ.convert {P B Ψ Q C Γ Φ R m a b e L}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R m a e L) (he : a.norm = b.norm)
     (hb : Ty.Annotation P C Γ b) : HasTypeCQ P B Ψ Q C Γ Φ R m b e L :=
-  .C_Sub h (.convert he) (Eff.Covers.refl Γ Φ e) hb.wf hb.sorted hb.declared
+  .C_Sub (vs := []) h (.convert he) (Eff.Covers.refl Γ Φ e) hb.wf hb.sorted hb.declared nofun .nil
 
 theorem CaptureOk.empty (P : Program) (B : Builtins) (Ψ : StoreTy) (R : Option Ty) :
     CaptureOk P B Ψ R [] [] Capture.empty := by
-  refine .mk ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_
+  refine .mk (vs := []) ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ nofun .nil
   · intro i a hi; cases hi
   · intro i a hi; cases hi
   · intro i a hi; cases hi
@@ -121,7 +121,7 @@ theorem HasTypeVQ.V_Sub₀ {P B Ψ Q C Γ Φ v a b}
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hle : Ty.LeQ P [] .empty Γ Φ a b)
     (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
     HasTypeVQ P B Ψ Q C Γ Φ v b :=
-  .V_Sub hv hle hw hs hd
+  .V_Sub (vs := []) hv (hle.mono_scope (Ctx.scope_empty_le P Γ [])) hw hs hd nofun .nil
 
 theorem HasTypeVQ.V_Refine₀ {P B Ψ Q C Γ Φ v a t p sort}
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hsort : Ty.HasSort a sort) (ht : v.toTerm? = some t)
@@ -129,13 +129,13 @@ theorem HasTypeVQ.V_Refine₀ {P B Ψ Q C Γ Φ v a t p sort}
     (he : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t))
     (hda : Ty.Declared P C Γ a) (hdp : Pred.Declared P C Γ (some a) p) :
     HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p) :=
-  .V_Refine hv hsort ht hp hw he hda hdp
+  .V_Refine (vs := []) hv hsort ht hp hw (Entails.ofEmpty he) hda hdp nofun .nil
 
 theorem HasTypeCQ.C_Sub₀ {P B Ψ Q C Γ Φ Δ R m a b ε ε'}
     (hm : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ) (hle : Ty.LeQ P [] .empty Γ Φ a b) (heff : Eff.Covers Γ Φ ε' ε)
     (hw : Ty.WF 0 C.length Γ.length b) (hs : Ty.Sorted Γ b) (hd : Ty.Declared P C Γ b) :
     HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ :=
-  .C_Sub hm hle heff hw hs hd
+  .C_Sub (vs := []) hm (hle.mono_scope (Ctx.scope_empty_le P Γ [])) heff hw hs hd nofun .nil
 
 theorem CaptureOk.mk₀ {P B Ψ R Γ Φ cap}
     (hwf : Ctx.CaptureWF 0 0 Γ) (hlen : cap.values.length = Γ.length)
@@ -146,15 +146,27 @@ theorem CaptureOk.mk₀ {P B Ψ R Γ Φ cap}
     (himg : ∀ i a, Γ[i]? = some (some a) → ImageOk P B Ψ Qempty [] [] [] R cap.env i a)
     (hcond : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) :
     CaptureOk P B Ψ R Γ Φ cap :=
-  .mk hwf hlen hvals hsort hphi hground himg hcond
+  .mk (vs := []) hwf hlen hvals hsort hphi hground himg (fun p hp => Entails.ofEmpty (hcond p hp)) nofun .nil
 
-/-- 文脈 `Δ`・条件 `Ξ` で `p` を導ける（代入の補題の条件の前提）。今は空の表と空の範囲の導出そのものである。 -/
-abbrev Ctx.Derives (_P : Program) (_B : Builtins) (_store : StoreTy) (_Q : NoFailCtx) (_C : TypeCtx)
+/-- 正当化した主張の列。 -/
+def VClaims.Justified (P : Program) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred)
+    (vs : List VClaim) : Prop :=
+  (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) ∧ VClaims.SubOk P Γ Φ vs
+
+/-- 文脈 `Δ`・条件 `Ξ` で、正当化した主張を足した大域の範囲の閉じた部分から `p` を導ける（表は空のまま）。 -/
+def Ctx.Derives (P : Program) (B : Builtins) (store : StoreTy) (Q : NoFailCtx) (C : TypeCtx)
     (Δ : Ctx) (Ξ : List Pred) (p : Pred) : Prop :=
-  Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p
+  ∃ vs, VClaims.Justified P B C Δ Ξ vs ∧
+    Entails [] (Ctx.scope P Δ vs).closedPart Δ.sortTable (Δ.facts ++ Ξ) p
 
 theorem Ctx.Derives.of_entails {P B store Q C Δ Ξ p}
     (h : Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) : Ctx.Derives P B store Q C Δ Ξ p :=
-  h
+  ⟨[], ⟨nofun, .nil⟩, Entails.ofEmpty h⟩
+
+/-- 表が空なら、範囲を外して空の範囲の導出に戻す（一時の橋）。 -/
+theorem Ctx.Derives.toEntails {P B store Q C Δ Ξ p} (h : Ctx.Derives P B store Q C Δ Ξ p) :
+    Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p := by
+  obtain ⟨_, _, he⟩ := h
+  exact he.stripScope_nil
 
 end Benitoite.Release.Refinement

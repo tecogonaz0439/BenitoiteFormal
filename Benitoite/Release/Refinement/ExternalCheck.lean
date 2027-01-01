@@ -175,8 +175,8 @@ private theorem leafShape_typed {P B Ψ Q C Γ Φ v a}
   | .V_ExternalHandle h td _ _ _ _ _ => intro _; exact ⟨h,_,rfl,rfl⟩
   | .V_Bytes hb => intro _; exact ⟨_,rfl,hb⟩
   | .V_Normal hv => intro he; exact (leafShape_norm _ _).mpr (leafShape_typed hv he)
-  | .V_Sub hv hl _ _ _ => intro he; exact leafShape_le hl (leafShape_typed hv he)
-  | @HasTypeVQ.V_Refine _ _ Ψ Q C Γ Φ v a t p sort hv _ _ _ _ _ _ _ =>
+  | .V_Sub hv hl _ _ _ _ _ => intro he; exact leafShape_le hl (leafShape_typed hv he)
+  | @HasTypeVQ.V_Refine _ _ Ψ Q C Γ Φ v a t p sort _ hv _ _ _ _ _ _ _ _ _ =>
     intro he; exact leafShape_typed (a := a) hv he
   | .V_AtError hd => intro _; rw [hd.errorType_eq]; trivial
   | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Con .. | .V_Super .. | .V_List .. => intro _; trivial

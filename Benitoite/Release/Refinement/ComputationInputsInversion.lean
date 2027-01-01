@@ -26,7 +26,7 @@ theorem HasTypeCQ.inv_builderLet {P : Program} {B : Builtins} {Ψ : StoreTy} {Q 
     exact ⟨x0, x1, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, x1, h0, h1, h2, h3, le, cov⟩ := hh.inv_builderLet hm
-    exact ⟨x0, x1, h0, h1, h2, h3, le.trans step, cover.trans cov⟩
+    exact ⟨x0, x1, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, h0, h1, h2, h3, le, cov⟩ := hh.inv_builderLet hm
     exact ⟨x0, x1, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -46,7 +46,7 @@ theorem HasTypeCQ.inv_builderOp {P : Program} {B : Builtins} {Ψ : StoreTy} {Q :
     exact ⟨h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨h0, h1, h2, h3, le, cov⟩ := hh.inv_builderOp hm
-    exact ⟨h0, h1, h2, h3, le.trans step, cover.trans cov⟩
+    exact ⟨h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨h0, h1, h2, h3, le, cov⟩ := hh.inv_builderOp hm
     exact ⟨h0, h1, h2, h3, le, cover.trans cov⟩
@@ -67,7 +67,7 @@ theorem HasTypeCQ.inv_match {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoF
     exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩ := hh.inv_match hm
-    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step, cover.trans cov⟩
+    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩ := hh.inv_match hm
     exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -86,7 +86,7 @@ theorem HasTypeCQ.inv_lazy {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFa
     exact ⟨x0, h0, h1, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, h0, h1, le, cov⟩ := hh.inv_lazy hm
-    exact ⟨x0, h0, h1, le.trans step, cover.trans cov⟩
+    exact ⟨x0, h0, h1, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, h0, h1, le, cov⟩ := hh.inv_lazy hm
     exact ⟨x0, h0, h1, le, cover.trans cov⟩
@@ -107,7 +107,7 @@ theorem HasTypeCQ.inv_use {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFai
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_use hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step, cover.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_use hm
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -135,8 +135,8 @@ theorem HasTypeCQ.inv_handle {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
     · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
   | .C_Sub hh step cover .. =>
     rcases hh.inv_handle hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans step, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_handle hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -164,8 +164,8 @@ theorem HasTypeCQ.inv_resumeVar {P : Program} {B : Builtins} {Ψ : StoreTy} {Q :
     · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
   | .C_Sub hh step cover .. =>
     rcases hh.inv_resumeVar hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, h0, h1, h2, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans step, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_resumeVar hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, h0, h1, h2, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -194,8 +194,8 @@ theorem HasTypeCQ.inv_resumeL {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : N
     · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
   | .C_Sub hh step cover .. =>
     rcases hh.inv_resumeL hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_resumeL hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -223,7 +223,7 @@ theorem HasTypeCQ.inv_meth {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFa
     exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cov⟩ := hh.inv_meth hm
-    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans step, cover.trans cov⟩
+    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cov⟩ := hh.inv_meth hm
     exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cover.trans cov⟩
@@ -255,7 +255,7 @@ theorem HasTypeCQ.inv_methR {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoF
     exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cov⟩ := hh.inv_methR hm
-    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans step, cover.trans cov⟩
+    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cov⟩ := hh.inv_methR hm
     exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cover.trans cov⟩

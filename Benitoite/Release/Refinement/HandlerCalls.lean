@@ -79,8 +79,8 @@ private theorem op_annotation {P B Ψ Q C Γ Φ v T o ts ixs}
   | .V_Op _ _ _ hi hkr => exact hi.result
   | .V_OpR _ _ _ _ hi => exact hi.result
   | .V_Normal hh => exact (op_annotation hh hv).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine hh hi ht hs hw he hd hp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine hh hi ht hs hw he hd hp _ _ =>
     have ha := op_annotation hh hv
     exact ⟨⟨ha.wf,hw,by simpa [Ty.NotContCore] using hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hd,hp⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. |
@@ -104,10 +104,10 @@ private theorem op_inv_ranges {P B Ψ Q C Γ Φ v T o ts ixs}
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
     exact ⟨s,w,rs,hs,hix,hf,hi,hw,ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ =>
+  | .V_Sub hh hl _ _ _ _ _ =>
     obtain ⟨s,u,rs,hs,hix,hf,hi,hu,ht⟩ := op_inv_ranges hh hv
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
-    exact ⟨s,w,rs,hs,hix,hf,hi,hw,ht.trans ht'⟩
+    exact ⟨s,w,rs,hs,hix,hf,hi,hw,ht.trans ht'.stripScope_nil⟩
   | .V_Refine hh .. =>
     obtain ⟨s,u,rs,hs,hix,hf,hi,hu,ht⟩ := op_inv_ranges hh hv
     exact ⟨s,u,rs,hs,hix,hf,hi,hu,ht⟩
@@ -209,10 +209,10 @@ private theorem operation_call_aux_ranges {P B Ψ Q C Γ Φ R code a e L o ws od
     obtain ⟨r,f,ha',hle,hcov⟩ := hargs.pullback hi.result
       (.tail ht (TelLe.of_norm_eq (Tel.norm_idem _).symm))
     exact ⟨r,f,ha',.trans hle (.convert (Ty.norm_idem _)),Eff.covers_norm_left.mp hcov⟩
-  | .C_Sub hh hl he _ _ _ =>
+  | .C_Sub hh hl he _ _ _ _ _ =>
     obtain ⟨r,f,ha,hle,hcov⟩ := operation_call_aux_ranges hh hQ hC hΓ hΦ hc hd
     subst Q C Γ Φ
-    exact ⟨r,f,ha,.trans hle hl,he.trans hcov⟩
+    exact ⟨r,f,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Eff hh he =>
     obtain ⟨r,f,ha,hle,hcov⟩ := operation_call_aux_ranges hh hQ hC hΓ hΦ hc hd
     subst Q C Γ Φ
@@ -287,7 +287,7 @@ private theorem operation_annotation {P B Ψ Q C Γ Φ R code a e L o v ts}
     have ha := op_annotation hv rfl
     exact ⟨ha.wf.2.2.1,ha.sorted.2.1,ha.declared.2.1⟩
   | .C_DependentApp _ ha => cases hc; exact ha.resultAnnotation
-  | .C_Sub _ _ _ hw hs hd => exact ⟨hw,hs,hd⟩
+  | .C_Sub _ _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
   | .C_Normal hh => exact (operation_annotation hh hc).norm
   | .C_Eff hh _ => exact operation_annotation hh hc
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
@@ -335,7 +335,7 @@ theorem ClosureTy.pure_operation {P B Ψ R a e o v od ts}
     | mk _ _ _ _ hfw _ _ hf =>
       intro p hp
       have hh := hf p (List.mem_append_right _ hp)
-      rwa [Pred.bind_closed (hfw p hp).1] at hh
+      rw [Pred.bind_closed (hfw p hp).1] at hh; exact hh.stripScope_nil
   have hb := hbody.weaken_conditions hA hw (Ξ := []) (by simpa [Ctx.facts] using hΦ)
   have han := operation_annotation hb rfl
   obtain ⟨r,f,hargs,hle,hcov⟩ := hb.operation_call hd
@@ -414,10 +414,10 @@ private theorem raise_inv {P B Ψ Q C Γ Φ v A T E}
     have hl : Ty.LeQ P [] .empty Γ Φ A0 A0.norm := .convert (Ty.norm_idem A0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
     exact ⟨w,hw,ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ =>
+  | .V_Sub hh hl _ _ _ _ _ =>
     obtain ⟨u,hu,ht⟩ := raise_inv hh hv
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
-    exact ⟨w,hw,ht.trans ht'⟩
+    exact ⟨w,hw,ht.trans ht'.stripScope_nil⟩
   | .V_Refine hh .. =>
     obtain ⟨u,hu,ht⟩ := raise_inv hh hv
     exact ⟨u,hu,ht⟩
@@ -434,8 +434,8 @@ private theorem raise_annotation {P B Ψ Q C Γ Φ v A T E}
   match h with
   | .V_Raise ha _ _ _ => exact ha
   | .V_Normal hh => exact (raise_annotation hh hv).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine hh hi ht hs hw he hd hp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine hh hi ht hs hw he hd hp _ _ =>
     have ha := raise_annotation hh hv
     exact ⟨⟨ha.wf,hw,by simpa [Ty.NotContCore] using hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hd,hp⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. |
@@ -482,10 +482,10 @@ private theorem failure_call_aux {P B Ψ Q C Γ Φ R code a e L T E v}
     obtain ⟨r,f,ha',hle,hcov⟩ := hargs.pullback (toTel_annotation (raise_source_annotation hv rfl))
       (.tail ht (TelLe.of_norm_eq (Tel.norm_idem _).symm))
     exact ⟨r,f,ha',.trans hle (.convert (Ty.norm_idem _)),Eff.covers_norm_left.mp hcov⟩
-  | .C_Sub hh hl he _ _ _ =>
+  | .C_Sub hh hl he _ _ _ _ _ =>
     obtain ⟨r,f,ha,hle,hcov⟩ := failure_call_aux hh hQ hC hΓ hΦ hc
     subst Q C Γ Φ
-    exact ⟨r,f,ha,.trans hle hl,he.trans hcov⟩
+    exact ⟨r,f,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Eff hh he =>
     obtain ⟨r,f,ha,hle,hcov⟩ := failure_call_aux hh hQ hC hΓ hΦ hc
     subst Q C Γ Φ

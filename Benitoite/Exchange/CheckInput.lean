@@ -3922,7 +3922,7 @@ theorem prepareCanonical_realizes {input b s operators p}
         | none =>
           rw [hu] at hi
           cases hi
-    · refine ⟨⟨?_, preserved.1, ?_, ?_, ?_, ?_, ?_, rfl, preserved.2.1, preserved.2.2⟩, ?_, ?_⟩
+    · refine ⟨⟨?_, preserved.1, ?_, ?_, ?_, ?_, ?_, rfl, preserved.2.1, preserved.2.2, fun _ _ h => absurd h (by rw [show (StandardModel.program externals).logic = [] from rfl]; simp)⟩, ?_, ?_⟩
       · -- 核の本体の鍵には利用者の定義がないので、結合は核の本体を返す。
         intro f d hd
         rw [linked]

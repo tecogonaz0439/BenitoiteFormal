@@ -78,9 +78,9 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 h2 h3 (h4.of_fields fields) h5
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.of_fields fields) h1 h2 h3
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.of_fields fields) h1 h2 h3
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.of_fields fields) h1 h2 h3 h4
+    | .V_Sub h0 h1 h2 h3 h4 h8 h9 => exact .V_Sub (h0.of_fields fields) h1 h2 h3 h4 (fun x hx => (h8 x hx).of_fields fields) h9
     | .V_Normal h0 => exact .V_Normal (h0.of_fields fields)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 => exact .V_Refine₀ (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 => exact .V_Refine (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7 (fun x hx => (h8 x hx).of_fields fields) h9
   theorem HasTypeVsQ.of_fields {P B B' Ψ Q C Γ Φ vs as}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ P B' Ψ Q C Γ Φ vs as := by
@@ -120,7 +120,7 @@ mutual
     | .C_External h0 h1 h2 h3 => exact .C_External h0 h1 (h2.of_fields fields) (h3.of_fields fields)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg (fields.sig ▸ h0) h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.of_fields fields)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.of_fields fields) h1 h2 h3 h4 h5
+    | .C_Sub h0 h1 h2 h3 h4 h5 h8 h9 => exact .C_Sub (h0.of_fields fields) h1 h2 h3 h4 h5 (fun x hx => (h8 x hx).of_fields fields) h9
     | .C_Eff h0 h1 => exact .C_Eff (h0.of_fields fields) h1
   theorem HasTypeTelArgsQ.of_fields {P B B' Ψ Q C Γ Φ ws t a e}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
@@ -138,7 +138,7 @@ mutual
       (fields : Builtins.TypingFieldsEq B B') (typed : CaptureOk P B Ψ R Γ Φ cap) :
       CaptureOk P B' Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 => exact .mk h0 h1 h2 h3 h4 h5 (fun i a hi => (h6 i a hi).of_fields fields) h7
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 => exact .mk h0 h1 h2 h3 h4 h5 (fun i a hi => (h6 i a hi).of_fields fields) h7 (fun x hx => (h8 x hx).of_fields fields) h9
   theorem DependentClosureTy.of_fields {P B B' Ψ body t}
       (fields : Builtins.TypingFieldsEq B B') (typed : DependentClosureTy P B Ψ body t) :
       DependentClosureTy P B' Ψ body t := by
@@ -184,6 +184,37 @@ mutual
     | .hidden h0 h1 => exact .hidden h0 h1
     | .contLoc h0 h1 h2 h3 h4 h5 => exact .contLoc h0 h1 h2 h3 h4 h5
     | .contVar h0 h1 h2 => exact .contVar h0 h1 h2
+  theorem ObsTyped.of_fields {P B B' C Γ Φ t a}
+      (fields : Builtins.TypingFieldsEq B B') (typed : ObsTyped P B C Γ Φ t a) : ObsTyped P B' C Γ Φ t a := by
+    match typed with
+    | .O_Var h0 h1 => exact .O_Var h0 h1
+    | .O_Const h0 h1 => exact .O_Const (h0.of_fields fields) h1
+    | .O_Bytes h0 => exact .O_Bytes h0
+    | .O_Con h0 h1 h2 h3 h4 h5 => exact .O_Con h0 h1 h2 h3 (h4.of_fields fields) h5
+    | .O_List h0 h1 h2 h3 => exact .O_List (h0.of_fields fields) h1 h2 h3
+    | .O_Map h0 h1 h2 h3 h4 h5 => exact .O_Map (h0.of_fields fields) (h1.of_fields fields) h2 (fields.sat ▸ h3) h4 h5
+    | .O_Set h0 h1 h2 => exact .O_Set (h0.of_fields fields) (fields.sat ▸ h1) h2
+    | .O_Checked h0 h1 h2 hrwf htw => exact .O_Checked (fields.kinds ▸ h0) (fields.content ▸ h1) h2 hrwf htw
+    | .O_CheckedRequest h0 h1 h2 h3 h4 h5 hrwf =>
+      exact .O_CheckedRequest (fields.kinds ▸ h0) (fields.content ▸ h1) (h2.of_fields fields) h3 h4 h5 hrwf
+    | .O_CheckedAt h0 hrwf => exact .O_CheckedAt (h0.of_fields fields) hrwf
+    | .O_AtError h0 => exact .O_AtError h0
+    | .O_Sub h0 h1 h2 h3 h4 h8 h9 => exact .O_Sub (h0.of_fields fields) h1 h2 h3 h4 (fun x hx => (h8 x hx).of_fields fields) h9
+    | .O_Normal h0 => exact .O_Normal (h0.of_fields fields)
+    | .O_Refine h0 h1 h2 h3 h4 h5 h6 h8 h9 =>
+      exact .O_Refine (h0.of_fields fields) h1 h2 h3 h4 h5 h6 (fun x hx => (h8 x hx).of_fields fields) h9
+  theorem ObsSlots.of_fields {P B B' C Γ Φ ss as}
+      (fields : Builtins.TypingFieldsEq B B') (typed : ObsSlots P B C Γ Φ ss as) : ObsSlots P B' C Γ Φ ss as := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.of_fields fields) (h1.of_fields fields)
+    | .consNone h0 h1 => exact .consNone h0 (h1.of_fields fields)
+  theorem ObsEach.of_fields {P B B' C Γ Φ ss a}
+      (fields : Builtins.TypingFieldsEq B B') (typed : ObsEach P B C Γ Φ ss a) : ObsEach P B' C Γ Φ ss a := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome h0 h1 => exact .consSome (h0.of_fields fields) (h1.of_fields fields)
+    | .consNone h0 h1 => exact .consNone h0 (h1.of_fields fields)
 end
 
 end Benitoite.Release.Refinement

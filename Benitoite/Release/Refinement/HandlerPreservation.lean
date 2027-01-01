@@ -205,9 +205,9 @@ private theorem resume_inv {P B Ψ Q C Γ Φ R code a e L l c}
   match h with
   | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.convert (Ty.norm_idem _),.refl _ _ _⟩
   | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩
-  | .C_Sub hh hl hc _ _ _ =>
+  | .C_Sub hh hl hc _ _ _ _ _ =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
-    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle hl,hc.trans hcov⟩
+    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle hl.stripScope_nil,hc.trans hcov⟩
   | .C_Normal hh =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
     exact ⟨x,t,ec,r,hp,hr,hv,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
@@ -225,8 +225,8 @@ private theorem const_annotation {P B Ψ Q C Γ Φ v a c}
   match h with
   | .V_Const (c := c) _ => cases c <;> exact ⟨by trivial,trivial,trivial⟩
   | .V_Normal hh => exact (const_annotation hh hv).norm
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
-  | .V_Refine hh hi ht hs hw he hd hp =>
+  | .V_Sub _ _ hw hs hd _ _ => exact ⟨hw,hs,hd⟩
+  | .V_Refine hh hi ht hs hw he hd hp _ _ =>
     have ha := const_annotation hh hv
     exact ⟨⟨ha.wf,hw,by simpa [Ty.NotContCore] using hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hd,hp⟩⟩
   | .V_Var .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. |

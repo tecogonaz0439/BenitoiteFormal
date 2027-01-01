@@ -45,7 +45,7 @@ theorem HasTypeVQ.notContCore {P B Ψ Q C Γ Φ v a}
   match h with
   | .V_Var hi ho => exact Ty.notContCore_of_wf_ordinary (hw _ _ hi) ho
   | .V_Normal hv => exact (Ty.notContCore_norm _).mpr (hv.notContCore hw)
-  | .V_Sub hv hl _ _ _ => exact hl.notContCore.mp (hv.notContCore hw)
+  | .V_Sub hv hl _ _ _ _ _ => exact hl.notContCore.mp (hv.notContCore hw)
   | .V_Refine hv .. => exact hv.notContCore hw
   | .V_AtError hs => rw [hs.errorType_eq]; simp [Ty.NotContCore,Ty.core,atErrorType]
   | .V_Const (c := c) _ => cases c <;> simp [Ty.NotContCore,Ty.core,Const.type]
@@ -89,21 +89,19 @@ theorem SubstOk.openValue {P B Ψ Q C Γ Φ v a R}
 theorem SubstOk.annotation {P B Ψ Q C Γ Φ Δ Ξ R ν a}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R ν) (ha : Ty.Annotation P C Γ a) :
     Ty.Annotation P C Δ (substTyValues ν a) := by
-  have ht := h.transport (Φ := []) (by simp)
   refine ⟨h.wf ha.wf ha.sorted, ?_, ha.declared.bind_values h.declaration⟩
   simpa only [substTyValues, valEnv_valuesOnly] using
-    Ty.sorted_bind_values ha.sorted (valEnv ν).values ht.values ht.references
+    Ty.sorted_bind_values ha.sorted (valEnv ν).values h.images.values h.images.references
 
 theorem SubstOk.telAnnotation {P B Ψ Q C Γ Φ Δ Ξ R ν t}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R ν)
     (ha : Ty.Annotation P C Γ (.dependentFn t)) :
     Ty.Annotation P C Δ (.dependentFn (Tel.bind (valEnv ν) t)) := by
-  have htr := h.transport (Φ := []) (by simp)
   refine ⟨?_,?_,?_⟩
   · simpa only [Ty.WF, valEnv_valuesOnly] using
-      Tel.wf_bind_values (t := t) ha.wf ha.sorted.references (valEnv ν).values htr.imageWF
+      Tel.wf_bind_values (t := t) ha.wf ha.sorted.references (valEnv ν).values h.images.imageWF
   · simpa only [Ty.Sorted, valEnv_valuesOnly] using
-      Tel.sorted_bind_values (t := t) ha.sorted (valEnv ν).values htr.values htr.references
+      Tel.sorted_bind_values (t := t) ha.sorted (valEnv ν).values h.images.values h.images.references
   · simpa only [Ty.Declared, valEnv_valuesOnly] using
       Tel.Declared.bind_values (t := t) ha.declared h.declaration
 
@@ -150,13 +148,14 @@ theorem CaptureOk.substOk {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap
   | mk _ _ _ _ _ _ hi _ => exact hi
 
 theorem CaptureOk.conditions {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
-    ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p) := by
+    ∀ p ∈ Γ.facts ++ Φ, Ctx.Derives P B Ψ Qempty [] [] [] (predBind (valEnv cap.env).values p) := by
   cases h with
-  | mk _ _ _ _ _ _ _ hf => exact hf
+  | mk _ _ _ _ _ _ _ hf hvs hdc => exact fun p hp => ⟨_, ⟨hvs, hdc⟩, hf p hp⟩
 
+/-- 捕捉の条件は範囲を持つ導出なので、空の範囲の照会へは一時の橋で戻す（閉包の型付けの範囲をそろえるまで）。 -/
 theorem CaptureOk.transport {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
     Transport (valEnv cap.env) Γ Φ [] [] :=
-  h.substOk.transport (fun p hp => h.conditions p (List.mem_append_right _ hp))
+  h.substOk.transport (fun p hp => (h.conditions p (List.mem_append_right _ hp)).toEntails)
 
 theorem Tel.bind_values_of_wf_zero {nr nt t} (hw : Tel.WF nr nt 0 t) (ν : Nat → Val) :
     Tel.bind (valEnv ν) t = Tel.norm t := by

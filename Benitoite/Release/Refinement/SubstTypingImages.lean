@@ -5,6 +5,7 @@ import Benitoite.Release.Refinement.TypeShiftSyntax
 import Benitoite.Release.Refinement.TypingShift
 import Benitoite.Release.Refinement.ValueRenameAlgebra
 import Benitoite.Release.Refinement.PatternTransport
+import Benitoite.Release.Refinement.CoreScopeDerives
 
 /-! # 値の代入の像の型付け
 
@@ -42,6 +43,10 @@ theorem TypedImages.references {P B store Q C Γ Δ Ξ σ}
   intro i a hi ho t ht
   exact (h i a hi ho).observation_references ht
 
+theorem TypedImages.imageWF {P B store Q C Γ Δ Ξ σ}
+    (h : TypedImages P B store Q C Γ Δ Ξ σ) : Term.ImageWF Γ Δ (valEnv σ).values :=
+  fun i a hi ho t ht => Term.references_wf (h.references i a hi ho t ht)
+
 theorem TypedImages.declaration {P B store Q C Γ Δ Ξ σ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) : DeclarationImages P C Γ Δ (valEnv σ).values := by
   constructor
@@ -51,7 +56,7 @@ theorem TypedImages.declaration {P B store Q C Γ Δ Ξ σ}
 
 theorem TypedImages.transport {P B store Q C Γ Δ Ξ σ Φ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := by
   refine ⟨h.values, h.references, (by intro i; simp [valEnv]), ?_, valEnv_allSigs _ σ⟩
   intro p hp
@@ -77,10 +82,10 @@ theorem SubstOk.declaration {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ) :
     DeclarationImages P C Γ Δ (valEnv σ).values := h.images.declaration
 
-/-- Γ の事実は型付き像から導き、Φ の像の導出とは別に渡す。 -/
+/-- Γ の事実は型付き像から導き、Φ の像の空の範囲の導出とは別に渡す。 -/
 theorem SubstOk.transport {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
+    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
     Transport (valEnv σ) Γ Φ Δ Ξ := h.images.transport hf
 
 theorem TypedImages.hide {P B store Q C Γ Δ Ξ σ}
@@ -138,15 +143,16 @@ theorem predBind_upSubst_shift (p : Pred) (σ : Nat → Val) (k : Nat) :
 
 theorem TypedImages.conditions_params {P B store Q C Γ Δ Ξ σ Φ}
     (_h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) (ps : List Ty) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) (ps : List Ty)
+    (hA : Builtins.ValueAssumptions P B) (hstore : StoreTy.WF store) :
     ∀ p ∈ liftMany ps.length Φ,
-      Entails [] .empty (bindParams Δ (ps.map (substTyValues σ))).sortTable ((bindParams Δ (ps.map (substTyValues σ))).facts ++ liftMany ps.length Ξ)
+      Ctx.Derives P B store Q C (bindParams Δ (ps.map (substTyValues σ))) (liftMany ps.length Ξ)
         (predBind (valEnv (upSubst ps.length σ)).values p) := by
   intro p hp
   rw [liftMany_eq] at hp
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
   rw [predBind_upSubst_shift]
-  simpa only [List.length_map] using (hf q hq).under_params (ps.map (substTyValues σ))
+  simpa only [List.length_map] using (hf q hq).under_params hA hstore (ps.map (substTyValues σ))
 
 theorem TypedImages.observation {P B store Q C Γ Δ Ξ σ} {v : Val} {t : Term} {sort : «Sort»}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (ht : v.toTerm? = some t)
@@ -178,16 +184,14 @@ theorem TypedImages.wf {P B store Q C Γ Δ Ξ σ a}
     (h : TypedImages P B store Q C Γ Δ Ξ σ)
     (hw : Ty.WF 0 C.length Γ.length a) (hs : a.Sorted Γ) :
     (substTyValues σ a).WF 0 C.length Δ.length := by
-  have ht := h.transport (Φ := []) (by simp)
   simpa only [substTyValues, valEnv_valuesOnly] using
-    Ty.wf_bind_values hw hs.references (valEnv σ).values ht.imageWF
+    Ty.wf_bind_values hw hs.references (valEnv σ).values h.imageWF
 
 theorem TypedImages.sorted {P B store Q C Γ Δ Ξ σ a}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (hs : Ty.Sorted Γ a) :
     (substTyValues σ a).Sorted Δ := by
-  have ht := h.transport (Φ := []) (by simp)
   simpa only [substTyValues, valEnv_valuesOnly] using
-    Ty.sorted_bind_values hs (valEnv σ).values ht.values ht.references
+    Ty.sorted_bind_values hs (valEnv σ).values h.values h.references
 
 theorem TypedImages.annotation {P B store Q C Γ Δ Ξ σ a}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (ha : Ty.Annotation P C Γ a) :
@@ -208,12 +212,11 @@ theorem TypedImages.rowAnnotations {P B store Q C Γ Δ Ξ σ es}
 theorem TypedImages.telAnnotation {P B store Q C Γ Δ Ξ σ t}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (ha : Ty.Annotation P C Γ (.dependentFn t)) :
     Ty.Annotation P C Δ (.dependentFn (Tel.bind (valEnv σ) t)) := by
-  have htr := h.transport (Φ := []) (by simp)
   refine ⟨?_, ?_, ?_⟩
   · simpa only [Ty.WF, valEnv_valuesOnly] using
-      Tel.wf_bind_values (t := t) ha.wf ha.sorted.references (valEnv σ).values htr.imageWF
+      Tel.wf_bind_values (t := t) ha.wf ha.sorted.references (valEnv σ).values h.imageWF
   · simpa only [Ty.Sorted, valEnv_valuesOnly] using
-      Tel.sorted_bind_values (t := t) ha.sorted (valEnv σ).values htr.values htr.references
+      Tel.sorted_bind_values (t := t) ha.sorted (valEnv σ).values h.values h.references
   · simpa only [Ty.Declared, valEnv_valuesOnly] using
       Tel.Declared.bind_values (t := t) ha.declared h.declaration
 
@@ -456,9 +459,7 @@ theorem SubstOk.extendNone {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
 theorem SubstOk.wf {P B Ψ Q C Γ Φ Δ Ξ R0 ν a}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν) (hw : a.WF 0 C.length Γ.length)
     (hs : a.Sorted Γ) : (substTyValues ν a).WF 0 C.length Δ.length := by
-  have h0 : SubstOk P B Ψ Q C Γ [] Δ Ξ R0 ν := h
-  have ht := h0.transport (by simp)
-  exact Ty.wf_bind_values hw hs.references (valEnv ν).values ht.imageWF
+  exact Ty.wf_bind_values hw hs.references (valEnv ν).values h.images.imageWF
 
 theorem SubstOk.extendNorm {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     (h : SubstOk P B Ψ Q C Γ Φ Δ Ξ R0 ν)

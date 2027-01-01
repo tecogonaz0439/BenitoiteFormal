@@ -128,7 +128,7 @@ theorem HasTypeVQ.inv_con {P B Ψ Q C Γ Φ v T c ts vs}
     have hlen : us.length = ts.length := by
       simpa only [Program.varianceFor_length] using hu.length.2
     rw [hlen] at hr
-    exact ⟨cd,hc,hn,hk,ha,hs,bs,hb,hu.trans hr⟩
+    exact ⟨cd,hc,hn,hk,ha,hs,bs,hb,hu.trans hr.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨cd,hc,hn,hk,ha,hs,us,ht,hu⟩ := h.inv_con hv
     exact ⟨cd,hc,hn,hk,ha,hs,us,by simpa only [Ty.refined_norm_core] using ht,hu⟩

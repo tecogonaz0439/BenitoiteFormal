@@ -37,8 +37,8 @@ theorem HasTypeVQ.declared {P B store Q C Γ Φ v a}
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => trivial
   | .V_AtError hs => exact hs.errorType_declared
   | .V_Normal hv => exact (hv.declared hΓ).norm
-  | .V_Sub _ _ _ _ hd => exact hd
-  | .V_Refine _ _ _ _ _ _ hda hdp => exact ⟨hda, hdp⟩
+  | .V_Sub _ _ _ _ hd _ _ => exact hd
+  | .V_Refine _ _ _ _ _ _ hda hdp _ _ => exact ⟨hda, hdp⟩
 
 theorem HasTypeVQ.declared_capture {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) (hΓ : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → Ty.CaptureDeclared P C Γ a) :
@@ -67,8 +67,8 @@ theorem HasTypeVQ.declared_capture {P B store Q C Γ Φ v a}
       .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => trivial
   | .V_AtError hs => exact hs.errorType_declared
   | .V_Normal hv => exact (hv.declared_capture hΓ).norm
-  | .V_Sub _ _ _ _ hd => exact hd
-  | .V_Refine _ _ _ _ _ _ hda hdp => exact ⟨hda, hdp⟩
+  | .V_Sub _ _ _ _ hd _ _ => exact hd
+  | .V_Refine _ _ _ _ _ _ hda hdp _ _ => exact ⟨hda, hdp⟩
 
 theorem HasTypeVsQ.declared {P B store Q C Γ Φ vs as}
     (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hΓ : Ctx.Declared P C Γ) :
@@ -118,7 +118,7 @@ theorem HasTypeCQ.declared {P B store Q C Γ Φ R m a e L}
   | .C_Use _ _ hb _ => exact hb.declared hΓ
   | .C_Normal hb => exact (hb.declared hΓ).norm
   | .C_ResumeNorm _ _ hd | .C_ResumeLNorm _ _ _ hd => exact hd
-  | .C_Sub _ _ _ _ _ hd => exact hd
+  | .C_Sub _ _ _ _ _ hd _ _ => exact hd
   | .C_Eff hb _ => exact hb.declared hΓ
 
 /-- narrowing の呼出し元は、元の値の導出から b の宣言照合を供給できる。 -/

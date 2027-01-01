@@ -52,7 +52,7 @@ theorem HasTypeCQ.inv_meth_ranges {P B Ψ Q C Γ Φ T R Δ outEff v m ss es ws i
       le.trans (.convert (Ty.norm_idem _).symm),cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cov⟩ := hh.inv_meth_ranges hm
-    exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le.trans step,cover.trans cov⟩
+    exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le.trans step.stripScope_nil,cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cov⟩ := hh.inv_meth_ranges hm
     exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cover.trans cov⟩
@@ -73,7 +73,7 @@ theorem HasTypeCQ.inv_external {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : 
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_external hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step, cover.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_external hm
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -96,7 +96,7 @@ theorem HasTypeCQ.inv_issuePathBases {P : Program} {B : Builtins} {Ψ : StoreTy}
     exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨x0, h0, h1, h2, h3, h4, h5, le, cov⟩ := hh.inv_issuePathBases hm
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans step, cover.trans cov⟩
+    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, h0, h1, h2, h3, h4, h5, le, cov⟩ := hh.inv_issuePathBases hm
     exact ⟨x0, h0, h1, h2, h3, h4, h5, le, cover.trans cov⟩
@@ -113,7 +113,7 @@ theorem HasTypeCQ.inv_checkAt {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : N
     exact ⟨h0, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub hh step cover .. =>
     obtain ⟨h0, le, cov⟩ := hh.inv_checkAt hm
-    exact ⟨h0, le.trans step, cover.trans cov⟩
+    exact ⟨h0, le.trans step.stripScope_nil, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨h0, le, cov⟩ := hh.inv_checkAt hm
     exact ⟨h0, le, cover.trans cov⟩

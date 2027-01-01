@@ -24,7 +24,7 @@ private theorem aggregate_annotation {P B Ψ Q C Γ Φ a v}
     exact annotation_core ⟨⟨ha.wf,hb.wf⟩,⟨ha.sorted,hb.sorted⟩,⟨ha.declared,hb.declared⟩⟩
   | .V_Set _ _ ha => exact annotation_core ⟨ha.wf,ha.sorted,ha.declared⟩
   | .V_Bytes _ => exact ⟨trivial,trivial,trivial⟩
-  | .V_Sub _ _ hw hs hd => exact annotation_core ⟨hw,hs,hd⟩
+  | .V_Sub _ _ hw hs hd _ _ => exact annotation_core ⟨hw,hs,hd⟩
   | .V_Normal h => simpa only [Ty.norm_idem] using aggregate_annotation h aggregate
   | .V_Refine h .. => simpa only [Ty.refined_norm_core] using aggregate_annotation h aggregate
   | .V_Var .. | .V_Const .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_Lam .. | .V_DependentLam .. |

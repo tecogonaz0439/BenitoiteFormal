@@ -9,7 +9,7 @@ import Benitoite.Release.Refinement.StandardModelResponse
 （設計書 07-04「Correspondence with 01-12」）。
 
 - `Program.Extends P P'`: P の lookup を P' が同じ値で返し、P が名前を持つ data 型に P' が構成子を足さず、その変性の
-  宣言を変えない。型付けは P の lookup を正の形で読むほか、同じ data 型の全構成子（`Program.DataArity`・網羅性の
+  宣言を変えない。篩の論理の定義の表の行も、P' が同じ値で引ける。型付けは P の lookup を正の形で読むほか、同じ data 型の全構成子（`Program.DataArity`・網羅性の
   `Inhabits`）と変性の宣言（`Program.varianceFor`）を読むので、後の二欄が要る。
 - `Program.Additions P P' B`: P に無く P' にある宣言の義務。整形式・型付け・変性・効果の検査のうち、追加された宣言の
   分を P' の上で述べる。供給元は表層の性質 1 である。
@@ -37,6 +37,8 @@ structure Program.Extends (P P' : Program) : Prop where
   consClosed : ∀ c cd, P'.cons c = some cd → P.HasData cd.data → P.cons c = some cd
   /-- P が名前を持つ data 型の変性の宣言は、P' でも同じである。 -/
   dataInfoOld : ∀ d, P.HasData d → P'.dataInfo d = P.dataInfo d
+  /-- 篩の論理の定義の表の行は、P' でも同じ値で引ける。 -/
+  logic : ∀ f d, P.logic.lookup f = some d → P'.logic.lookup f = some d
 
 theorem Program.Extends.refl (P : Program) : Program.Extends P P where
   defs _ _ h := h
@@ -49,6 +51,7 @@ theorem Program.Extends.refl (P : Program) : Program.Extends P P where
   externals := rfl
   consClosed _ _ h _ := h
   dataInfoOld _ _ := rfl
+  logic _ _ h := h
 
 /-- 変性の検査（`Program.VarianceValid`）の、変性の宣言一つ分の条件。 -/
 def Program.DataInfoVariance (P : Program) (d : DataName) (info : DataVarianceDecl) : Prop :=
@@ -184,6 +187,7 @@ example : Program.Extends Program.extensionBase
       · simp [hA] at hc'
     · simp [Program.extensionBase] at hi
   dataInfoOld _ _ := rfl
+  logic _ _ h := h
 
 end
 end Benitoite.Release.Refinement
