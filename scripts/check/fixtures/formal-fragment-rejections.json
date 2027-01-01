@@ -202,8 +202,8 @@
     "code": "E0469",
     "location": {
       "source": "testdata/syntax/refinement-syntax-s4-deciders-accepted.bnt",
-      "start": 98,
-      "end": 114,
+      "start": 131,
+      "end": 147,
       "path": null,
       "index": null
     },
@@ -286,8 +286,32 @@
     "code": "E0301",
     "location": {
       "source": "testdata/fmt/refinement-single-line.bnt",
-      "start": 633,
-      "end": 637,
+      "start": 941,
+      "end": 945,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初に解決できない Show の参照。この位置の E0301 が後続の E0303 に先行する。"
+  },
+  {
+    "input": "testdata/fmt/refinement-keyword-multi-line.bnt",
+    "code": "E0474",
+    "location": {
+      "source": "testdata/fmt/refinement-keyword-multi-line.bnt",
+      "start": 545,
+      "end": 546,
+      "path": null,
+      "index": null
+    },
+    "reason": "最初に篩を満たさない返す値。この位置の E0474 が後続の E0414 に先行する。"
+  },
+  {
+    "input": "testdata/fmt/refinement-keyword-single-line.bnt",
+    "code": "E0301",
+    "location": {
+      "source": "testdata/fmt/refinement-keyword-single-line.bnt",
+      "start": 1094,
+      "end": 1098,
       "path": null,
       "index": null
     },
@@ -298,8 +322,8 @@
     "code": "E0474",
     "location": {
       "source": "testdata/fmt/value-parameters.bnt",
-      "start": 503,
-      "end": 504,
+      "start": 557,
+      "end": 558,
       "path": null,
       "index": null
     },

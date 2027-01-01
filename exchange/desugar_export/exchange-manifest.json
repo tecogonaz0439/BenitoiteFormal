@@ -26936,6 +26936,32 @@
     },
     {
       "group": "golden",
+      "name": "testdata/fmt/refinement-keyword-multi-line.bnt",
+      "excluded": [
+        "Some(E0474)",
+        "Some(E0414)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/fmt/refinement-keyword-single-line.bnt",
+      "excluded": [
+        "Some(E0301)",
+        "Some(E0303)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/fmt/value-parameters.bnt",
       "excluded": [
         "Some(E0474)",
@@ -27054,7 +27080,8 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-diag-brace-block-after-result-type.bnt",
       "excluded": [
-        "Some(E0201)"
+        "Some(E0212)",
+        "Some(E0212)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -27118,8 +27145,8 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-diag-missing-binder.bnt",
       "excluded": [
-        "Some(E0201)",
-        "Some(E0201)"
+        "Some(E0263)",
+        "Some(E0263)"
       ],
       "definitions": 0,
       "scopes": {},
