@@ -506,13 +506,13 @@ def runListValueLength (roots : FormalCore.Repo.Roots.RepoRoots) (cliExe : Syste
   let mainSrc := "function main() -> Unit\nend function\n"
   let nonEmpty := "import Benitoite.Unofficial.NonEmptyList\n"
   let needOne :=
-    "function needOne[T](acc: List[T]{a | List.length(a) = 1}) -> Unit\n" ++
+    "function needOne[T](acc: refinement(a: List[T]) where List.length(a) = 1) -> Unit\n" ++
     "  return ()\nend function\n"
   let needPos :=
-    "function needPos[T](acc: List[T]{a | 0 < List.length(a)}) -> Unit\n" ++
+    "function needPos[T](acc: refinement(a: List[T]) where 0 < List.length(a)) -> Unit\n" ++
     "  return ()\nend function\n"
   let sameFn :=
-    "function same[T](xs: List[T]) -> List[T]{r | List.length(r) = List.length(xs)}\n" ++
+    "function same[T](xs: List[T]) -> refinement(r: List[T]) where List.length(r) = List.length(xs)\n" ++
     "  return xs\nend function\n"
   let acceptedCases : Array (String × String) := #[
     ("nonempty-head",
@@ -524,23 +524,23 @@ def runListValueLength (roots : FormalCore.Repo.Roots.RepoRoots) (cliExe : Syste
     ("positive-length",
       needPos ++ "function probe(seed: Integer) -> Unit\n  return needPos(acc: [seed, 1])\nend function\n"),
     ("upper-bound",
-      "function needSmall[T](acc: List[T]{a | List.length(a) <= 2}) -> Unit\n  return ()\nend function\nfunction probe(seed: String) -> Unit\n  return needSmall(acc: [seed, seed])\nend function\n"),
+      "function needSmall[T](acc: refinement(a: List[T]) where List.length(a) <= 2) -> Unit\n  return ()\nend function\nfunction probe(seed: String) -> Unit\n  return needSmall(acc: [seed, seed])\nend function\n"),
     ("list-at",
       "function probe[U](seed: U, other: U) -> U\n  return List.at(xs: [seed, other], i: 1)\nend function\n"),
     ("binding-annotation",
-      needPos ++ "function probe(seed: Integer) -> Unit\n  bind xs: List[Integer]{v | 0 < List.length(v)} <- [seed]\n  return needPos(acc: xs)\nend function\n"),
+      needPos ++ "function probe(seed: Integer) -> Unit\n  bind xs: refinement(v: List[Integer]) where 0 < List.length(v) <- [seed]\n  return needPos(acc: xs)\nend function\n"),
     ("return-type",
-      "function probe(seed: Integer) -> List[Integer]{v | 0 < List.length(v)}\n  return [seed]\nend function\n"),
+      "function probe(seed: Integer) -> refinement(v: List[Integer]) where 0 < List.length(v)\n  return [seed]\nend function\n"),
     ("sum-with-variable",
-      "function needLt(xs: List[Integer], k: Integer{v | v < List.length(xs) + v}) -> Unit\n  return ()\nend function\nfunction probe(n: Integer) -> Unit\n  return needLt(xs: [1, 2], k: n)\nend function\n"),
+      "function needLt(xs: List[Integer], k: refinement(v: Integer) where v < List.length(xs) + v) -> Unit\n  return ()\nend function\nfunction probe(n: Integer) -> Unit\n  return needLt(xs: [1, 2], k: n)\nend function\n"),
     ("from-characters",
-      "function make(c: Character) -> String{s | String.characterCount(s) = 2}\n  return String.fromCharacters(cs: [c, c])\nend function\n"),
+      "function make(c: Character) -> refinement(s: String) where String.characterCount(s) = 2\n  return String.fromCharacters(cs: [c, c])\nend function\n"),
     ("closed-binding",
-      "function probe() -> Unit\n  bind xs: List[Integer]{v | List.length(v) = 2} <- [1, 2]\n  ()\nend function\n"),
+      "function probe() -> Unit\n  bind xs: refinement(v: List[Integer]) where List.length(v) = 2 <- [1, 2]\n  ()\nend function\n"),
     ("bytes-from-list",
-      "function probe() -> Bytes{r | Bytes.length(r) = 2}\n  return Bytes.fromList(bs: [0u8, 255u8])\nend function\n"),
+      "function probe() -> refinement(r: Bytes) where Bytes.length(r) = 2\n  return Bytes.fromList(bs: [0u8, 255u8])\nend function\n"),
     ("contravariant-bound",
-      "function need(xs: List[Integer], g: function(x: Integer{v | v < List.length(xs)}) -> Unit) -> Unit\n  ()\nend function\nfunction h(x: Integer{v | v < 3}) -> Unit\n  ()\nend function\nfunction probe() -> Unit\n  need(xs: [1, 2, 3], g: h)\nend function\n")
+      "function need(xs: List[Integer], g: function(x: refinement(v: Integer) where v < List.length(xs)) -> Unit) -> Unit\n  ()\nend function\nfunction h(x: refinement(v: Integer) where v < 3) -> Unit\n  ()\nend function\nfunction probe() -> Unit\n  need(xs: [1, 2, 3], g: h)\nend function\n")
   ]
   let exchanged : Array String := #[
     "nonempty-head", "dependent-result", "length-equal", "positive-length", "upper-bound",
@@ -548,7 +548,7 @@ def runListValueLength (roots : FormalCore.Repo.Roots.RepoRoots) (cliExe : Syste
   ]
   let rejectedCases : Array (String × String) := #[
     ("too-long",
-      "function needEmpty[U](acc: List[U]{a | List.length(a) = 0}) -> Unit\n  return ()\nend function\nfunction probe[U](seed: U) -> Unit\n  return needEmpty(acc: [seed])\nend function\n"),
+      "function needEmpty[U](acc: refinement(a: List[U]) where List.length(a) = 0) -> Unit\n  return ()\nend function\nfunction probe[U](seed: U) -> Unit\n  return needEmpty(acc: [seed])\nend function\n"),
     ("index-outside",
       "function probe(seed: Integer, other: Integer) -> Integer\n  return List.at(xs: [seed, other], i: 2)\nend function\n"),
     ("dependent-too-long",
