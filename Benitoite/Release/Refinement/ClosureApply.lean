@@ -59,8 +59,8 @@ theorem CaptureOk.mapReturn {P B Ψ R Γ Φ cap}
     (hn : ∀ r, R = some r → r.Normal) (ν : Nat → Val) :
     CaptureOk P B Ψ (R.map (substTyValues ν)) Γ Φ cap := by
   cases hc with
-  | mk hw hl hh hs hf hg hi he =>
-    refine .mk hw hl hh hs hf hg ?_ he
+  | mk hw hl hh hs hf hg hi he hcvs hcdc hctv =>
+    refine .mk hw hl hh hs hf hg ?_ he hcvs hcdc hctv
     intro i a hlookup
     cases hi i a hlookup with
     | ordinary ho hv => exact .ordinary ho hv

@@ -26,9 +26,9 @@ theorem HasTypeCQ.match_arms {P B Ψ Q C Γ Φ R code b e L v arms}
       HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L ∧ Exhaustive P a (unguardedPats arms) := by
   match h with
   | .C_Match hv ho ha hdecl hx => cases hm; exact ⟨_,_,hv,ho,ha,hx⟩
-  | .C_Sub h hl he hw hs hd =>
+  | .C_Sub h hl he hw hs hd _ _ _ =>
     obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hm
-    exact ⟨a,obs,hv,ho,ha.sub_result hl he ⟨hw,hs,hd⟩,hx⟩
+    exact ⟨a,obs,hv,ho,ha.sub_result hl.stripScope_nil he ⟨hw,hs,hd⟩,hx⟩
   | .C_Eff h he =>
     obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hm
     exact ⟨a,obs,hv,ho,ha.eff_result he,hx⟩

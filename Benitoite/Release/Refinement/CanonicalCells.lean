@@ -63,8 +63,8 @@ theorem HasTypeVQ.inv_loc {P B Ψ Q C Γ Φ v T l}
     · exact Or.inr ⟨a,hl,hd,le.trans (.convert (Ty.norm_idem _).symm)⟩
   | .V_Sub h step .. =>
     rcases h.inv_loc hv with ⟨a,hl,hd,le⟩ | ⟨a,hl,hd,le⟩
-    · exact Or.inl ⟨a,hl,hd,le.trans step⟩
-    · exact Or.inr ⟨a,hl,hd,le.trans step⟩
+    · exact Or.inl ⟨a,hl,hd,le.trans step.stripScope_nil⟩
+    · exact Or.inr ⟨a,hl,hd,le.trans step.stripScope_nil⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 

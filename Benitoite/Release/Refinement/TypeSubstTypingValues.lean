@@ -1,4 +1,4 @@
-import Benitoite.Release.Refinement.TypeSubstTypingMotives
+import Benitoite.Release.Refinement.TypeSubstTypingClaims
 import Benitoite.Release.Refinement.Narrowing
 import Benitoite.Release.Refinement.TypeSubstLocalSignature
 import Benitoite.Release.Refinement.TypeSubstAux
@@ -87,9 +87,9 @@ theorem case_V_Fun :
       Admissible B C (List.length Γ) (TypeCtx.constraints d.tparams) d.neffs (Qsig d.params d.ret d.eff) Q ts es d.eff →
         SignatureInstance P C Γ (d.instTel rs) (TypeCtx.kinds d.tparams) ts es →
           VGoal P B Ψ Q C Γ Φ (Val.fnRef f ts es (List.map RangeIx.fixed rs)) (Ty.dependentFn (instantiatedTel (d.instTel rs) ts es)) := by
-  intro Ψ Q C Γ Φ f d ts es rs hd hn hr ha hs C0 C1 us fs Q' hC hf hi hc hq
+  intro Ψ Q C Γ Φ f d ts es rs hd hn hr ha hs C0 C1 us fs Q' hC hf hi _ hq
   subst C
-  exact gate_fun_case_ranges hf hi hc hq (.V_Fun hd hn hr ha hs)
+  exact gate_fun_case_ranges hf hi hq hd hn hr ha hs
 
 theorem case_V_Prim :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred}
@@ -123,9 +123,9 @@ theorem case_V_Op :
       SatAll B C ts od.tparams →
         SignatureInstance P C Γ od.tel (List.replicate od.tparams.length TyKind.value) ts [] →
           od.rkinds = [] → VGoal P B Ψ Q C Γ Φ (Val.op o ts) (Ty.dependentFn (instantiatedTel od.tel ts [])) := by
-  intro Ψ Q C Γ Φ o od ts hd hn ha hs hkr C0 C1 us fs Q' hC hf hi hc hq
+  intro Ψ Q C Γ Φ o od ts hd hn ha hs hkr C0 C1 us fs Q' hC hf hi _ _
   subst C
-  exact gate_op_case hf hi hc hq (.V_Op hd hn ha hs hkr)
+  exact gate_op_case hf hi hd hn ha hs hkr
 
 /-- 範囲を具体化した署名の形成と代入の交換から、同じ範囲列を保つ。 -/
 theorem case_V_OpR {Ψ Q C Γ Φ o od ts r rs}
@@ -135,9 +135,9 @@ theorem case_V_OpR {Ψ Q C Γ Φ o od ts r rs}
       (List.replicate od.tparams.length .value) ts []) :
     VGoal P B Ψ Q C Γ Φ (Val.op o ts (.fixed r :: rs.map RangeIx.fixed))
       (Ty.dependentFn (instantiatedTel (od.instTel (r :: rs)) ts [])) := by
-  intro C0 C1 us fs Q' hC hf hi hc hq
+  intro C0 C1 us fs Q' hC hf hi _ _
   subst C
-  exact gate_op_case_ranges hf hi hc hq (.V_OpR hd hn hfit hs hsi)
+  exact gate_op_case_ranges hf hi hd hn hfit hs hsi
 
 theorem case_V_ExternalRef :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {f : ExternalFunctionId}
@@ -407,16 +407,21 @@ theorem case_V_List :
       (ih rfl hf hi (hc.binders 0 0 (fun _ _ _ _ h => h)) hq)) ha.wf ha.sorted ha.declared
 
 theorem case_V_Sub :
-∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a b : Ty},
+∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a b : Ty}
+  {vs : List VClaim},
   HasTypeVQ P B Ψ Q C Γ Φ v a →
-    Ty.LeQ P [] .empty Γ Φ a b →
+    Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b →
       Ty.WF 0 (List.length C) (List.length Γ) b →
-        Ty.Sorted Γ b → Ty.Declared P C Γ b → VGoal P B Ψ Q C Γ Φ v a → VGoal P B Ψ Q C Γ Φ v b := by
-  intro Ψ Q C Γ Φ v a b hv hl hw hs hd ih C0 C1 us fs Q' hC hf hi hc hq
+        Ty.Sorted Γ b → Ty.Declared P C Γ b →
+          (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+            (∀ x ∈ vs, x.v.toTerm? = some x.t) → VGoal P B Ψ Q C Γ Φ v a →
+              (∀ x ∈ vs, VGoal P B Ψ Q C Γ Φ x.v x.d) → VGoal P B Ψ Q C Γ Φ v b := by
+  intro Ψ Q C Γ Φ v a b vs _ hl hw hs hd _ hsub htv ih ihs C0 C1 us fs Q' hC hf hi hc hq
   subst C
   have ha := (Ty.Annotation.mk hw hs hd).substAt hf hi
-  exact .V_Sub₀ (ih rfl hf hi hc hq) (hl.substAt _ _ _ hi.typeKinds.ordinary)
-    ha.wf ha.sorted ha.declared
+  obtain ⟨hj, hsub', htv'⟩ := claims_substAt hf hi hq (claims_code hc) ihs hsub htv
+  exact .V_Sub (ih rfl hf hi hc hq) (hl.substAt_scope _ _ _ hi.typeKinds.ordinary)
+    ha.wf ha.sorted ha.declared hj hsub' htv'
 
 theorem case_V_Normal :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a : Ty},
@@ -426,25 +431,34 @@ theorem case_V_Normal :
 
 theorem case_V_Refine :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a : Ty}
-  {t : Benitoite.Release.Refinement.Term} {p : Pred} {sort : «Sort»},
+  {t : Benitoite.Release.Refinement.Term} {p : Pred} {sort : «Sort»} {vs : List VClaim},
   HasTypeVQ P B Ψ Q C Γ Φ v a →
     a.HasSort sort →
       v.toTerm? = some t →
         Pred.Sorted Γ (some a) p →
           Pred.WF (List.length Γ + 1) p →
-            Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+            Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
               Ty.Declared P C Γ a →
-                Pred.Declared P C Γ (some a) p → VGoal P B Ψ Q C Γ Φ v a → VGoal P B Ψ Q C Γ Φ v (a.refined p) := by
-  intro Ψ Q C Γ Φ v a t p sort hv has ht hs hw he hda hdp ih C0 C1 us fs Q' hC hf hi hc hq
+                Pred.Declared P C Γ (some a) p →
+                  (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+                    (∀ x ∈ vs, x.v.toTerm? = some x.t) → VGoal P B Ψ Q C Γ Φ v a →
+                      (∀ x ∈ vs, VGoal P B Ψ Q C Γ Φ x.v x.d) → VGoal P B Ψ Q C Γ Φ v (a.refined p) := by
+  intro Ψ Q C Γ Φ v a t p sort vs _ has ht hs hw he hda hdp _ hsub htv ih ihs C0 C1 us fs Q' hC hf hi hc hq
   subst C
   have hm := Transport.types Γ Φ (typeEnvAt C1.length us fs) rfl
     (typeEnvAt_ordinary _ _ _ hi.typeKinds.ordinary)
-  have ent : Entails [] .empty (Γ.bindTypes (typeEnvAt C1.length us fs)).sortTable ((Γ.bindTypes (typeEnvAt C1.length us fs)).facts ++ Φ) (p.open t) := by
-    simpa only [typeEnvAt, predBind_id] using hm.entails he
-  have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Refine₀ (ih rfl hf hi hc hq)
+  have ent : Entails [] (Ctx.scope P (Γ.bindTypes (typeEnvAt C1.length us fs)) (substClaims C1.length us fs Γ vs)).closedPart
+      (Γ.bindTypes (typeEnvAt C1.length us fs)).sortTable ((Γ.bindTypes (typeEnvAt C1.length us fs)).facts ++ Φ)
+      (p.open t) := by
+    have h := hm.entails_closed he
+    have hv : (typeEnvAt C1.length us fs).values = fun i => some (.var i) := rfl
+    simp only [hv, predBind_id] at h
+    exact h.mono_scopeLe (Ctx.scope_substAt_le vs)
+  obtain ⟨hj, hsub', htv'⟩ := claims_substAt hf hi hq (claims_code hc) ihs hsub htv
+  have out := HasTypeVQ.V_Normal (HasTypeVQ.V_Refine (ih rfl hf hi hc hq)
     (Ty.hasSort_bind has _) (by simpa only [Val.toTerm_substTyAt] using ht)
     (hs.typeSubst hi) (by simpa only [Ctx.bindTypes,List.length_map] using hw) ent
-    (hda.typeSubst hf hi) (hdp.typeSubst hf hi))
+    (hda.typeSubst hf hi) (hdp.typeSubst hf hi) hj hsub' htv')
   simpa only [Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind, Ty.norm, typeEnvAt,
     upValues_id, predBind_id, Ty.norm_idem] using out
 

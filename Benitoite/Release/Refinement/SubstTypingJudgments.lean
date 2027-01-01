@@ -34,14 +34,14 @@ mutual
             (StoreTy.preserves_hide _) (some (substTyValues σ r))).params hA hstore.hide ps
           simpa only [Option.map_some, Ty.bind_shiftV_values] using hh) (.empty _ _ _ _)
         ((ht.hide hA hstore (hideBuilders store) (StoreTy.preserves_hide _)).conditions_params
-          (fun p hp => (hf p hp).hideConts) ps)
+          (fun p hp => (hf p hp).hideConts hA hstore (hideBuilders store) (StoreTy.preserves_hide _)) ps hA hstore.hide)
       simpa only [Option.map_some, Ty.bind_shiftV_values, Eff.bind_shiftV_values, Option.map_none, localExtend] using hb'
     | .V_DependentLam (t := t) ha hb =>
       have hhide := ht.hide hA hstore (hideBuilders store) (StoreTy.preserves_hide _)
       have hh := subst_telBody (hσranges := by subst_ranges) hb hA hT hstore.hide ρ
         (show ReturnFreeImages P B (hideBuilders store) Q C (hideConts Γ) (hideConts Δ) Ξ σ from
           fun R => ht.hide_substOk hA hstore _ (StoreTy.preserves_hide _) R)
-        (fun p hp => (hf p hp).hideConts)
+        (fun p hp => (hf p hp).hideConts hA hstore (hideBuilders store) (StoreTy.preserves_hide _))
       simpa only [Val.subst, substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Tel.bind, Ty.norm_foldFn, Tel.norm_idem, Ty.norm_idem] using
         (HasTypeVQ.V_DependentLam (ht.telAnnotation ha) hh).V_Normal
     | .V_Closure (runtime := runtime) (t := t) ha hw hb =>
@@ -128,10 +128,10 @@ mutual
     | .V_Normal hv =>
       simpa only [substTyValues_norm_source, substTyValues_normal] using
         (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf).V_Normal
-    | .V_Sub hv hl hw hs hd =>
+    | .V_Sub hv hl hw hs hd _ _ _ =>
       exact .V_Sub₀ (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht hf) (hl.bind (valEnv σ) (ht.transport hf) (ScopeLe.refl _))
         (ht.wf hw hs) (ht.sorted hs) (hd.bind_values ht.declaration)
-    | .V_Refine (a := a) (t := t) (p := p) hv hi hterm hs hw he hda hdp =>
+    | .V_Refine (a := a) (t := t) (p := p) hv hi hterm hs hw he hda hdp _ _ _ =>
       obtain ⟨u, hu, hus⟩ := hv.observation hi
       have hut : u = t := Option.some.inj (hu.symm.trans hterm)
       subst u
@@ -186,7 +186,7 @@ mutual
           have hh := ht.extendNone hA hstore
           simpa only [Option.map_map, Function.comp_def, Ty.bind_shiftV_values] using hh) (hL.extend hstore (some kind)) (fun p hp => by
           have hh := (ht.transport hf).extendNone.facts p (List.mem_append_right _ hp)
-          simpa only [valEnv_upSubst_one] using hh)
+          exact Ctx.Derives.of_entails (by simpa only [valEnv_upSubst_one] using hh))
       simpa only [Option.map_map, Option.map_some, Function.comp_def, Ty.bind_shiftV_values, Eff.bind_shiftV_values] using hh
     | .C_BuilderOp ha hk hr hv =>
       simp only [Comp.subst]
@@ -217,7 +217,7 @@ mutual
             intro p hp
             rcases List.mem_cons.mp hp with rfl | hp
             · exact .hyp (List.mem_append_right _ List.mem_cons_self)
-            · exact (hf p hp).weaken (by
+            · exact (hf p hp).weaken hA hstore (by
                 intro q hq
                 rcases List.mem_append.mp hq with hq | hq
                 · exact List.mem_append_left _ hq
@@ -229,7 +229,7 @@ mutual
             intro p hp
             rcases List.mem_cons.mp hp with rfl | hp
             · exact .hyp (List.mem_append_right _ List.mem_cons_self)
-            · exact (hf p hp).weaken (by
+            · exact (hf p hp).weaken hA hstore (by
                 intro q hq
                 rcases List.mem_append.mp hq with hq | hq
                 · exact List.mem_append_left _ hq
@@ -252,7 +252,7 @@ mutual
       rw [substEffValues_empty]
       refine .C_Lazy ?_ (ht.images.annotation ha)
       have hh := subst_comp (hσranges := by subst_ranges) (L' := []) hb hA hT hstore.hide ρ
-        (ht.hide hA hstore (StoreTy.preserves_hide _) none) (.empty _ _ _ _) (fun p hp => (hf p hp).hideConts)
+        (ht.hide hA hstore (StoreTy.preserves_hide _) none) (.empty _ _ _ _) (fun p hp => (hf p hp).hideConts hA hstore (hideBuilders store) (StoreTy.preserves_hide _))
       simpa only [substEffValues_empty, Option.map_none, substTyValues, Ty.bind] using hh
     | .C_Escape hv ha => exact .C_Escape (subst_value (hσranges := by subst_ranges) hv hA hT hstore ρ ht.images hf) (ht.images.annotation ha)
     | .C_Use hv hr hb he =>
@@ -375,7 +375,7 @@ mutual
       cases bases <;> simpa [Comp.subst, substTyValues, Ty.bind, Ty.rawBind, rawBindTys,
         Ty.norm, Ty.normTys, valEnv, RangeIx.inst_nil] using
         (HasTypeCQ.C_CheckAt (R := R.map (substTyValues σ)) (Δ := L') hh)
-    | .C_Sub hm hl hc hw hs hd =>
+    | .C_Sub hm hl hc hw hs hd _ _ _ =>
       exact .C_Sub₀ (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hl.bind (valEnv σ) (ht.transport hf) (ScopeLe.refl _))
         (hc.bind (valEnv σ)) (ht.wf hw hs) (ht.images.sorted hs) (hd.bind_values ht.declaration)
     | .C_Eff hm hc => exact .C_Eff (subst_comp (hσranges := by subst_ranges) hm hA hT hstore ρ ht hL hf) (hc.bind (valEnv σ))
@@ -385,7 +385,7 @@ mutual
         have hh := ht.upValue hA hstore x
         simpa only [Option.map_map, Function.comp_def, Ty.bind_shiftV_values,
           List.map_cons, List.map_nil, bindParams, Ctx.extend, List.reverse_cons, List.reverse_nil,
-          List.nil_append, List.cons_append, List.length_cons, List.length_nil, Nat.zero_add, liftMany_one] using hh) (hL.extend hstore none) (ht.images.conditions_params hf [x])
+          List.nil_append, List.cons_append, List.length_cons, List.length_nil, Nat.zero_add, liftMany_one] using hh) (hL.extend hstore none) (ht.images.conditions_params hf [x] hA hstore)
       simpa only [List.length_cons, List.length_nil, Nat.zero_add, List.map_cons, List.map_nil,
         bindParams, Ctx.extend, List.reverse_cons, List.reverse_nil, List.nil_append,
         List.cons_append, liftMany_one, Option.map_map, Function.comp_def,
@@ -409,8 +409,8 @@ mutual
         rw [valEnv_upSubst]
         exact heq
       rw [pathFacts_append] at hw
-      have hmf := Entails.extend_conditions hf (pathFacts_bind hw.left ht.images.values ht.images.references)
-      have hef := Entails.extend_conditions hf (pathFacts_bind hw.right ht.images.values ht.images.references)
+      have hmf := Ctx.Derives.extend_conditions hA hstore hf (pathFacts_bind hw.left ht.images.values ht.images.references)
+      have hef := Ctx.Derives.extend_conditions hA hstore hf (pathFacts_bind hw.right ht.images.values ht.images.references)
       have htm := ht.add_conditions (pathFacts (obs.bind (termBind? (valEnv σ).values)) (matchedTests alts)) hA hstore
       have hte := ht.add_conditions (pathFacts (obs.bind (termBind? (valEnv σ).values)) (excludedTests alts)) hA hstore
       have hparams := htm.params hA hstore δ
@@ -421,7 +421,7 @@ mutual
         obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
         exact (hfw q hq).map hparams.images.values hparams.images.references hparams.images.declaration
       have hparamsF := hparams.add_conditions (fieldFacts δ.length (obs.bind (termBind? (valEnv σ).values)) links) hA hstore
-      have hconds := Entails.extend_conditions (htm.images.conditions_params hmf δ) heq'
+      have hconds := Ctx.Derives.extend_conditions hA hstore (htm.images.conditions_params hmf δ hA hstore) heq'
       refine .plain (hp.subst_values σ) (by simpa only [List.length_map] using hvf)
         (by simpa only [List.length_map] using hfw') hw' ?_ (subst_arms (hσranges := by subst_ranges) hs hA hT hstore ρ hte hL hef)
       have hh := subst_comp (hσranges := by subst_ranges) hb hA hT hstore (upLocalSubst δ.length ρ)
@@ -437,7 +437,7 @@ mutual
         rw [valEnv_upSubst]
         exact heq
       rw [pathFacts_append] at hw
-      have hmf := Entails.extend_conditions hf (pathFacts_bind hw.left ht.images.values ht.images.references)
+      have hmf := Ctx.Derives.extend_conditions hA hstore hf (pathFacts_bind hw.left ht.images.values ht.images.references)
       have htm := ht.add_conditions (pathFacts (obs.bind (termBind? (valEnv σ).values)) (matchedTests alts)) hA hstore
       have hparams := htm.params hA hstore δ
       have hfw' : FactsWF P C (bindParams Δ (δ.map (substTyValues σ)))
@@ -449,11 +449,11 @@ mutual
       have hparamsF := hparams.add_conditions (fieldFacts δ.length (obs.bind (termBind? (valEnv σ).values)) links) hA hstore
       have hguard := hparamsF.hide hA hstore (.refl _) none
       have hgAnn := hguard.images.raw_bool_annotation hgp
-      have hconds := Entails.extend_conditions (htm.images.conditions_params hmf δ) heq'
+      have hconds := Ctx.Derives.extend_conditions hA hstore (htm.images.conditions_params hmf δ hA hstore) heq'
       refine .guarded (hp.subst_values σ) (by simpa only [List.length_map] using hvf)
         (by simpa only [List.length_map] using hfw') hw' hgAnn ?_ ?_ (subst_arms (hσranges := by subst_ranges) hs hA hT hstore ρ ht hL hf)
       · have hh := subst_comp (hσranges := by subst_ranges) hg hA hT hstore (upLocalSubst δ.length ρ) hguard
-          (hL.localExtend hstore δ.length) (fun p hp => (hconds p hp).hideConts)
+          (hL.localExtend hstore δ.length) (fun p hp => (hconds p hp).hideConts hA hstore store (.refl _))
         have he : substTyValues (upSubst δ.length σ) (.refined (.base .boolean) p) =
             (Ty.refined (.base .boolean) (predBind (upValues (valEnv (upSubst δ.length σ)).values) p)).norm := by
           simp only [substTyValues,Ty.bind,Ty.rawBind,Ty.norm,Ty.norm_idem]
@@ -461,7 +461,7 @@ mutual
         have hh' := HasTypeCQ.C_Sub₀ hh (.convert (Ty.norm_idem _)) (Eff.Covers.refl _ _ _)
           hgAnn.wf hgAnn.sorted hgAnn.declared
         simpa only [List.length_map,Option.map_none,substEffValues_empty,hp.2.1] using hh'
-      · have hconds' := Entails.extend_conditions hconds
+      · have hconds' := Ctx.Derives.extend_conditions hA hstore hconds
           (added := [p.open (.boolean true)])
           (added' := [(predBind (upValues (valEnv (upSubst δ.length σ)).values) p).open (.boolean true)])
           (by
@@ -490,7 +490,7 @@ mutual
       have hx := subst_comp (hσranges := by subst_ranges) (L' := []) hb hA hT hstore.hide (upLocalSubst (sg.params.length+1) ρ)
         (by simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values,substTyValues_shiftEAt] using
           ht.handler_clause ⟨hA,hT⟩ hstore sg hw t e)
-        (.empty _ _ _ _) (ht.handler_conditions ⟨hA,hT⟩ hstore sg hw t e hf)
+        (.empty _ _ _ _) (fun p hp => Ctx.Derives.of_entails (ht.handler_conditions ⟨hA,hT⟩ hstore sg hw t e hf p hp))
       simpa only [Clause.substList,Comp.subst,hN,hK,Ty.bind_shiftV_values,Eff.bind_shiftV_values,
         substTyValues_shiftEAt,substEffValues_shiftEAt,Option.map_map,Function.comp_def] using hx
     | .consRanges (od := od) (body := body) hd hl hn hN hK hw hb hs =>
@@ -507,7 +507,8 @@ mutual
         simpa only [ν,Option.map_map,Function.comp_def,Ty.bind_shiftV_values,substTyValues_shiftEAt] using
           ht.handler_clause ⟨hA,hT⟩ hstore sg (hw us hu) t e
       have ht1 := ht0.instR_closed_images ⟨hA,hT⟩ hstore.hide hνranges us
-      have hf0 := ht.handler_conditions ⟨hA,hT⟩ hstore sg (hw us hu) t e hf
+      have hf0 := fun p hp => Ctx.Derives.of_entails (P := P) (B := B) (store := hideBuilders store) (Q := Q) (C := sg.tparams ++ C)
+        (ht.handler_conditions ⟨hA,hT⟩ hstore sg (hw us hu) t e hf p hp)
       have hx := subst_comp (L' := []) (hb us hu) hA hT hstore.hide (upLocalSubst (sg.params.length+1) ρ)
         (by simpa only [substTyValues_instR_images] using ht1) (.empty _ _ _ _) (fun i => (hνranges i).instR_closed us)
         (by simpa only [valEnv_instR] using hf0)
@@ -536,7 +537,7 @@ mutual
       have hx := subst_comp (hσranges := by subst_ranges) (L' := []) hm hA hT hstore.hide (upLocalSubst 2 ρ)
         (by simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values,substTyValues_shiftEAt] using
           ht.handler_failure ⟨hA,hT⟩ hstore E)
-        (.empty _ _ _ _) (ht.failure_conditions ⟨hA,hT⟩ hstore E hf)
+        (.empty _ _ _ _) (fun p hp => Ctx.Derives.of_entails (ht.failure_conditions ⟨hA,hT⟩ hstore E hf p hp))
       simpa only [Clause.substList,Comp.subst,Ty.bind_shiftV_values,Eff.bind_shiftV_values,
         substTyValues_shiftEAt,substEffValues_shiftEAt,Option.map_map,Function.comp_def] using hx
   private theorem subst_telArgs {P B store Q C Γ Φ vs t a e}
@@ -573,7 +574,7 @@ mutual
       have hh := subst_telBody (hσranges := by subst_ranges) hb hA hT hw (upLocalSubst 1 ρ) (ht.up hA hw a) (by
         have hx := ((ht none).transport (Φ := Φ) hf).up a
         intro p hp
-        simpa only [←valEnv_upSubst_one, ←substTyValues_eq_bind] using hx.facts p (List.mem_append_right _ hp))
+        exact Ctx.Derives.of_entails (by simpa only [←valEnv_upSubst_one, ←substTyValues_eq_bind] using hx.facts p (List.mem_append_right _ hp)))
       rw [Tel.bind_param]
       apply TelBodyTy.param
       simpa only [←substTyValues_eq_bind, valEnv_upSubst_one, telBinders, upSubst_add, upLocalSubst_add,
@@ -743,7 +744,7 @@ theorem HasTypeVQ.subst_under_none {P B store Q C Γ Φ v a Δ Ξ R σ}
     HasTypeVQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (v.subst (upSubst 1 σ) (upLocalSubst 1 ρ)) (substTyValues (upSubst 1 σ) a) :=
   subst_value (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore _ (ht.images.none hA.toValueAssumptions hstore) (fun p hp =>
-    Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))
+    Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)))
 
 theorem HasTypeVsQ.subst_under_none {P B store Q C Γ Φ vs as Δ Ξ R σ}
     (h : HasTypeVsQ P B store Q C Γ.extendNone (Φ.map Pred.lift) vs as)
@@ -756,7 +757,7 @@ theorem HasTypeVsQ.subst_under_none {P B store Q C Γ Φ vs as Δ Ξ R σ}
     HasTypeVsQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (as.map (substTyValues (upSubst 1 σ))) :=
   subst_values (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore _ (ht.images.none hA.toValueAssumptions hstore) (fun p hp =>
-    Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))
+    Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)))
 
 theorem HasTypeEachQ.subst_under_none {P B store Q C Γ Φ vs a Δ Ξ R σ}
     (h : HasTypeEachQ P B store Q C Γ.extendNone (Φ.map Pred.lift) vs a)
@@ -769,7 +770,7 @@ theorem HasTypeEachQ.subst_under_none {P B store Q C Γ Φ vs a Δ Ξ R σ}
     HasTypeEachQ P B store Q C Δ.extendNone (Ξ.map Pred.lift)
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (substTyValues (upSubst 1 σ) a) :=
   subst_each (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore _ (ht.images.none hA.toValueAssumptions hstore) (fun p hp =>
-    Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))
+    Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)))
 
 theorem HasTypeCQ.subst_under_none {P B store Q C Γ Φ m a e L L' Δ Ξ σ} {R : Option Ty}
     (h : HasTypeCQ P B store Q C Γ.extendNone (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) m a e L)
@@ -785,7 +786,7 @@ theorem HasTypeCQ.subst_under_none {P B store Q C Γ Φ m a e L L' Δ Ξ σ} {R 
   have hh := subst_comp (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore _ (by
     have hx := ht.extendNone hA.toValueAssumptions hstore
     simpa only [Option.map_map, Function.comp_def, Ty.bind_shiftV_values] using hx) hL (fun p hp =>
-      Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))
+      Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)))
   simpa only [Option.map_map, Function.comp_def, Ty.bind_shiftV_values] using hh
 
 theorem HasTypeTelArgsQ.subst_under_none {P B store Q C Γ Φ vs t a e Δ Ξ R0 σ}
@@ -799,7 +800,7 @@ theorem HasTypeTelArgsQ.subst_under_none {P B store Q C Γ Φ vs t a e Δ Ξ R0 
       (Val.substList (upSubst 1 σ) vs (upLocalSubst 1 ρ)) (Tel.bind (valEnv (upSubst 1 σ)) t)
       (substTyValues (upSubst 1 σ) a) (substEffValues (upSubst 1 σ) e) :=
   subst_telArgs (hσranges := by subst_ranges) h hA.toValueAssumptions hA.toTypeAssumptions hstore _ (ht.images.none hA.toValueAssumptions hstore) (fun p hp =>
-    Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))
+    Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)))
 
 theorem HasTypeArmsQ.subst_under_none {P B store Q C Γ Φ obs cs a t e L L' Δ Ξ σ} {R : Option Ty}
     (h : HasTypeArmsQ P B store Q C Γ.extendNone (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0)) obs cs a t e L)
@@ -814,7 +815,7 @@ theorem HasTypeArmsQ.subst_under_none {P B store Q C Γ Φ obs cs a t e L L' Δ 
       (substTyValues (upSubst 1 σ) a) (substTyValues (upSubst 1 σ) t) (substEffValues (upSubst 1 σ) e) L' := by
   have hh := h.subst hA hw (by subst_ranges) (by
     simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using ht.extendNone hA.toValueAssumptions hw)
-    (fun p hp => Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)) _ hL
+    (fun p hp => Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))) _ hL
   simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using hh
 
 theorem HasTypeClausesQ.subst_under_none {P B store Q C Γ Φ cs eb t e L L' Δ Ξ σ} {R : Option Ty}
@@ -830,7 +831,7 @@ theorem HasTypeClausesQ.subst_under_none {P B store Q C Γ Φ cs eb t e L L' Δ 
       (substTyValues (upSubst 1 σ) t) (substEffValues (upSubst 1 σ) e) L' := by
   have hh := h.subst hA hw (by subst_ranges) (by
     simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using ht.extendNone hA.toValueAssumptions hw)
-    (fun p hp => Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)) _ hL
+    (fun p hp => Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))) _ hL
   simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using hh
 
 theorem HasFailureClause.subst_under_none {P B store Q C Γ Φ E cs t e L L' Δ Ξ σ} {R : Option Ty}
@@ -845,7 +846,7 @@ theorem HasFailureClause.subst_under_none {P B store Q C Γ Φ E cs t e L L' Δ 
       (substTyValues (upSubst 1 σ) t) (substEffValues (upSubst 1 σ) e) L' := by
   have hh := h.subst hA hw (by subst_ranges) (by
     simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using ht.extendNone hA.toValueAssumptions hw)
-    (fun p hp => Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp)) _ hL
+    (fun p hp => Ctx.Derives.of_entails (Transport.facts (ht.transport_extendNone hf) p (List.mem_append_right _ hp))) _ hL
   simpa only [Option.map_map,Function.comp_def,Ty.bind_shiftV_values] using hh
 
 theorem SubstOk.signature {P B Ψ Q C Γ Φ Δ Ξ R ν t ks ts es}

@@ -84,17 +84,21 @@ theorem case_C_CheckAt :
 
 theorem case_C_Sub :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {Δ : LocalCtx} {R : Option Ty}
-  {m : Comp} {a b : Ty} {ε ε' : Eff},
+  {m : Comp} {a b : Ty} {ε ε' : Eff} {vs : List VClaim},
   HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-    Ty.LeQ P [] .empty Γ Φ a b →
+    Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b →
       Eff.Covers Γ Φ ε' ε →
         Ty.WF 0 (List.length C) (List.length Γ) b →
-          Ty.Sorted Γ b → Ty.Declared P C Γ b → CGoal P B Ψ Q C Γ Φ R m a ε Δ → CGoal P B Ψ Q C Γ Φ R m b ε' Δ := by
-  intro Ψ Q C Γ Φ Δ R m a b e e' hv hl he hw hs hd ih C0 C1 us fs Q' hC hf hi hc hq
+          Ty.Sorted Γ b → Ty.Declared P C Γ b →
+            (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+              (∀ x ∈ vs, x.v.toTerm? = some x.t) → CGoal P B Ψ Q C Γ Φ R m a ε Δ →
+                (∀ x ∈ vs, VGoal P B Ψ Q C Γ Φ x.v x.d) → CGoal P B Ψ Q C Γ Φ R m b ε' Δ := by
+  intro Ψ Q C Γ Φ Δ R m a b e e' vs _ hl he hw hs hd _ hsub htv ih ihs C0 C1 us fs Q' hC hf hi hc hq
   subst C
   have ha := (Ty.Annotation.mk hw hs hd).substAt hf hi
-  exact .C_Sub₀ (ih rfl hf hi hc hq) (hl.substAt _ _ _ hi.typeKinds.ordinary)
-    (he.substAt _ _ _) ha.wf ha.sorted ha.declared
+  obtain ⟨hj, hsub', htv'⟩ := claims_substAt hf hi hq (claims_code hc) ihs hsub htv
+  exact .C_Sub (ih rfl hf hi hc hq) (hl.substAt_scope _ _ _ hi.typeKinds.ordinary)
+    (he.substAt _ _ _) ha.wf ha.sorted ha.declared hj hsub' htv'
 
 theorem case_C_Eff :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {Δ : LocalCtx} {R : Option Ty}
@@ -155,7 +159,7 @@ theorem case_Body_param :
     TelBodyTy.param (name := name) hb' 
 
 theorem case_Capture_mk :
-∀ {Ψ : StoreTy} {R : Option Ty} {Γ : Ctx} {Φ : List Pred} {cap : Capture},
+∀ {Ψ : StoreTy} {R : Option Ty} {Γ : Ctx} {Φ : List Pred} {cap : Capture} {vs : List VClaim},
   Ctx.CaptureWF 0 0 Γ →
     cap.values.length = List.length Γ →
       (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → ∃ v, cap.values[i]? = some (some v)) →
@@ -164,10 +168,13 @@ theorem case_Capture_mk :
             (∀ (ov : Option Val), ov ∈ cap.values → ∀ (v : Val), ov = some v → v.Ground) →
               (∀ (i : Nat) (a : Ty),
                   Γ[i]? = some (some a) → ImageOk P B Ψ Benitoite.Release.Qempty [] [] [] R cap.env i a) →
-                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) →
-                  (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → True) → CaptureOk P B Ψ R Γ Φ cap := by
+                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] (Ctx.scope P [] vs).closedPart [] []
+                    (predBind (valEnv cap.env).values p)) →
+                  (∀ x ∈ vs, HasTypeVQ P B Ψ Benitoite.Release.Qempty [] [] [] x.v x.d) → VClaims.SubOk P [] [] vs →
+                    (∀ x ∈ vs, x.v.toTerm? = some x.t) →
+                      (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → True) → CaptureOk P B Ψ R Γ Φ cap := by
   intros
-  apply CaptureOk.mk₀ <;> assumption
+  apply CaptureOk.mk <;> assumption
 
 theorem case_Closure_mk :
 ∀ {Ψ : StoreTy} {cap : Capture} {code : Comp} {Γ : Ctx} {Φ : List Pred} {t : Tel},

@@ -21,7 +21,7 @@ theorem HasTypeCQ.inv_let {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFai
     exact ⟨x0, x1, x2, h0, h1, h2, .trans le (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub h hl he .. =>
     obtain ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ := h.inv_let hm
-    exact ⟨x0, x1, x2, h0, h1, h2, .trans le hl, he.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, .trans le hl.stripScope_nil, he.trans cov⟩
   | .C_Eff h he =>
     obtain ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ := h.inv_let hm
     exact ⟨x0, x1, x2, h0, h1, h2, le, he.trans cov⟩
@@ -45,7 +45,7 @@ theorem HasTypeCQ.inv_escape {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
     exact ⟨x0, x1, x2, hr, h0, h1, .trans le (.convert (Ty.norm_idem _).symm), cov⟩
   | .C_Sub h hl he .. =>
     obtain ⟨x0, x1, x2, hr, h0, h1, le, cov⟩ := h.inv_escape hm
-    exact ⟨x0, x1, x2, hr, h0, h1, .trans le hl, he.trans cov⟩
+    exact ⟨x0, x1, x2, hr, h0, h1, .trans le hl.stripScope_nil, he.trans cov⟩
   | .C_Eff h he =>
     obtain ⟨x0, x1, x2, hr, h0, h1, le, cov⟩ := h.inv_escape hm
     exact ⟨x0, x1, x2, hr, h0, h1, le, he.trans cov⟩
@@ -71,8 +71,8 @@ theorem HasTypeCQ.inv_app {P B Ψ Q C Γ Φ R code T E L f ws}
     · exact .inr ⟨t,r,e,hf,hs,.trans le (.convert (Ty.norm_idem _).symm),cov⟩
   | .C_Sub h hl he .. =>
     rcases h.inv_app hm with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,r,e,hf,hs,le,cov⟩
-    · exact .inl ⟨ns,ps,r,e,hf,hs,.trans le hl,he.trans cov⟩
-    · exact .inr ⟨t,r,e,hf,hs,.trans le hl,he.trans cov⟩
+    · exact .inl ⟨ns,ps,r,e,hf,hs,.trans le hl.stripScope_nil,he.trans cov⟩
+    · exact .inr ⟨t,r,e,hf,hs,.trans le hl.stripScope_nil,he.trans cov⟩
   | .C_Eff h he =>
     rcases h.inv_app hm with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,r,e,hf,hs,le,cov⟩
     · exact .inl ⟨ns,ps,r,e,hf,hs,le,he.trans cov⟩

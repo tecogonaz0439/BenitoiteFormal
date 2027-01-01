@@ -39,7 +39,7 @@ theorem Ctx.NormEq.comp {P B Ψ Q C Γ Δ Φ R m a e L}
     exact .bound (by simp only [List.getElem?_map,hb,Option.map_some])
   have hh := ht.subst ha hw (by intro i; trivial) (h.substOk hc)
     (fun p hp => by simpa only [valEnv,Val.toTerm?,predBind_id] using
-      (Entails.hyp (List.mem_append_right Δ.facts hp))) LocalRef.bound hL
+      (Ctx.Derives.hyp (List.mem_append_right Δ.facts hp))) LocalRef.bound hL
   rw [show substTyValues Val.var = Ty.norm from funext substTyValues_var] at hh
   simpa only [substEffValues_var] using hh
 
@@ -67,7 +67,7 @@ theorem Ctx.NormEq.lambda {P B Ψ Q C Γ Δ Φ ns ps body r e} (h : Γ.NormEq Δ
   have hs := HasTypeVQ.V_Lam hn hAnn.wf hAnn.sorted hb hAnn.declared
   have out := hs.subst ha hw (by intro i; trivial) (h.substOk (R := none) hc)
     (fun p hp => by simpa only [valEnv,Val.toTerm?,predBind_id] using
-      (Entails.hyp (List.mem_append_right Δ.facts hp))) LocalRef.bound
+      (Ctx.Derives.hyp (List.mem_append_right Δ.facts hp))) LocalRef.bound
   simpa only [substTyValues_var] using out
 
 end Benitoite.Release.Refinement

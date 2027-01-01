@@ -123,8 +123,8 @@ private theorem primitive_raw {P B Ψ Q C Γ Φ v b s ts T}
     rw [heq]
     exact hh
   | .V_Normal hh => exact (primitive_raw hh hv hs ha hk hscope hranges).V_Normal
-  | .V_Sub hh hl hw hsort hd => exact .V_Sub₀ (primitive_raw hh hv hs ha hk hscope hranges) hl hw hsort hd
-  | .V_Refine hh hi ht hsort hw he hd hp => cases hv; cases ht
+  | .V_Sub hh hl hw hsort hd _ _ _ => exact .V_Sub₀ (primitive_raw hh hv hs ha hk hscope hranges) hl.stripScope_nil hw hsort hd
+  | .V_Refine hh hi ht hsort hw he hd hp _ _ _ => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. |
     .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
     .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. |

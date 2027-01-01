@@ -45,9 +45,9 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con (h.cons _ _ h0) h1 (h2.ofExtends h) h3 (h4.ofExtends h hf hwf) (h5.ofExtends h)
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.ofExtends h hf hwf) (h.classes _ _ h1) h2 (h3.ofExtends h)
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.ofExtends h hf hwf) h1 h2 (h3.ofExtends h)
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 (h4.ofExtends h)
+    | .V_Sub h0 h1 h2 h3 h4 _ _ _ => exact .V_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 (h4.ofExtends h)
     | .V_Normal h0 => exact .V_Normal (h0.ofExtends h hf hwf)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 =>
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 _ _ _ =>
       exact .V_Refine₀ (h0.ofExtends h hf hwf) h1 h2 h3 h4 h5 (h6.ofExtends h) (h7.ofExtends h)
   theorem HasTypeVsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
@@ -92,7 +92,7 @@ mutual
       exact .C_External ((h.externalFunction _).trans h0) (h1.ofExtends h) (h2.ofExtends h) (h3.ofExtends h hf hwf)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.ofExtends h hf hwf)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 h4 (h5.ofExtends h)
+    | .C_Sub h0 h1 h2 h3 h4 h5 _ _ _ => exact .C_Sub₀ (h0.ofExtends h hf hwf) (h1.ofExtends h) h2 h3 h4 (h5.ofExtends h)
     | .C_Eff h0 h1 => exact .C_Eff (h0.ofExtends h hf hwf) h1
   theorem HasTypeTelArgsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ ws t a e} (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
@@ -109,7 +109,7 @@ mutual
   theorem CaptureOk.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ R Γ Φ cap} (typed : CaptureOk P B Ψ R Γ Φ cap) : CaptureOk P' B Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 =>
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 _ _ _ =>
       exact .mk h0 h1 h2 (fun i a hi => ⟨(h3 i a hi).1, (h3 i a hi).2.ofExtends h⟩)
         (fun p hp => ⟨(h4 p hp).1, (h4 p hp).2.1, (h4 p hp).2.2.ofExtends h⟩) h5
         (fun i a hi => (h6 i a hi).ofExtends h hf hwf) h7

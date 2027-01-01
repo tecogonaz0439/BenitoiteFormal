@@ -175,18 +175,18 @@ mutual
       subst Q C
       exact .V_Super (ih0) hclass hmem
         (hdecl.bind_values hc.substOk.declaration)
-    | .V_Sub hv hl hwf hsort hdecl =>
+    | .V_Sub hv hl hwf hsort hdecl _ _ _ =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
       exact .V_Sub₀ (ih0)
-        (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)) ht.wf ht.sorted ht.declared
+        (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)) ht.wf ht.sorted ht.declared
     | .V_Normal hv =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       simpa only [Capture.closeTy, substTyValues_norm_source] using
         ih0
-    | .V_Refine (a := a) (t := t) (p := p) hv hi ht hsort hwf he hda hdp =>
+    | .V_Refine (a := a) (t := t) (p := p) hv hi ht hsort hwf he hda hdp _ _ _ =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       have tr := hc.transport
@@ -208,7 +208,7 @@ mutual
         have hsuccess : termBind? (valEnv cap.env).values t = some (termBind (valEnv cap.env).values t) := by
           simp only [termBind, hu, Option.getD_some]
         rw [←predBind_open_of_some _ p t _ hsuccess]
-        exact tr.entails he
+        exact tr.entails he.stripScope_nil
     | hleaf@(.V_Var ..) | hleaf@(.V_Const ..) | hleaf@(.V_Closure ..) | hleaf@(.V_Fun ..) | hleaf@(.V_Prim ..) | hleaf@(.V_Op ..) | hleaf@(.V_OpR ..) |
       hleaf@(.V_ExternalRef ..) | hleaf@(.V_ExternalHandle ..) | hleaf@(.V_PathBases ..) | hleaf@(.V_ScopePattern ..) |
       hleaf@(.V_Checked ..) | hleaf@(.V_CheckedRequest ..) | hleaf@(.V_CheckedAt ..) | hleaf@(.V_AtError ..) |

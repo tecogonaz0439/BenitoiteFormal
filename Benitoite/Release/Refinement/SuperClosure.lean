@@ -136,10 +136,10 @@ theorem HasTypeVQ.super_step_aux {P B σ Ψ μ Q C Γ Φ v a w}
       obtain ⟨hw,hg',ha'⟩ := ih w0 hstep0 hg had
       exact ⟨.V_Super hw hc hm hd,hg',ha'⟩
     all_goals (simp only [Val.superStep] at hstep; cases hstep)
-  | .V_Sub hv hl hw hsort hd =>
+  | .V_Sub hv hl hw hsort hd _ _ _ =>
     obtain ⟨hv',hg',ha'⟩ := hv.super_step_aux hP hPB hB hs hQ hC hΓ hΦ hstep hg had hranges
     subst Q C Γ Φ
-    exact ⟨.V_Sub₀ hv' hl hw hsort hd,hg',ha'⟩
+    exact ⟨.V_Sub₀ hv' hl.stripScope_nil hw hsort hd,hg',ha'⟩
   | .V_Normal hv =>
     obtain ⟨hv',hg',ha'⟩ := hv.super_step_aux hP hPB hB hs hQ hC hΓ hΦ hstep hg had hranges
     exact ⟨.V_Normal hv',hg',ha'⟩
@@ -178,10 +178,10 @@ theorem HasTypeCQ.method_super_aux_ranges {P B σ Ψ μ Q C Γ Φ R code a e L v
     exact ⟨.C_MethR hv' hcl hm hn hsat hi hr hargs hvs ha hfit,hg',ha',
       fun t ht => (hi.types t (List.mem_append_left _ ht)).wf,
       fun e he => (hi.rows e he).wf.2.2.2⟩
-  | .C_Sub hh hl he hw hsort hd =>
+  | .C_Sub hh hl he hw hsort hd _ _ _ =>
     obtain ⟨hh',hg',ha',hts,hes⟩ := hh.method_super_aux_ranges hP hPB hB hs hQ hC hΓ hΦ hc hstep hg had hranges
     subst Q C Γ Φ
-    exact ⟨.C_Sub₀ hh' hl he hw hsort hd,hg',ha',hts,hes⟩
+    exact ⟨.C_Sub₀ hh' hl.stripScope_nil he hw hsort hd,hg',ha',hts,hes⟩
   | .C_Normal hh =>
     obtain ⟨hh',hg',ha',hts,hes⟩ := hh.method_super_aux_ranges hP hPB hB hs hQ hC hΓ hΦ hc hstep hg had hranges
     exact ⟨.C_Normal hh',hg',ha',hts,hes⟩

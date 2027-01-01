@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.TypeSubstCalls
 import Benitoite.Release.Refinement.Capture
+import Benitoite.Release.Refinement.CoreScopeTypeSubst
 
 /-! # 開いた型・行の像と値置換の交換（設計書 01-12「Typing rules」） -/
 namespace Benitoite.Release.Refinement
@@ -105,16 +106,6 @@ theorem Capture.closeRAt_typeSubst (cap : Capture) (n c : Nat) (ts : List Ty) (e
   cases R with
   | none => rfl
   | some a => exact congrArg some (cap.closeTyAt_typeSubst n c ts es a)
-
-mutual
-  theorem Val.toTerm_substTyAt (v : Val) (c : Nat) (ts : List Ty) (es : List Eff) :
-      (v.substTyAt c ts es).toTerm? = v.toTerm? := by
-    cases v <;> try rfl
-    all_goals simp only [Val.substTyAt,Val.toTerm?,Val.toTermSlots_substTyAt]
-  theorem Val.toTermSlots_substTyAt (vs : List Val) (c : Nat) (ts : List Ty) (es : List Eff) :
-      Val.toTermSlots (Val.substTyAtList c ts es vs) = Val.toTermSlots vs := by
-    cases vs <;> simp only [Val.substTyAtList,Val.toTermSlots,Val.toTerm_substTyAt,Val.toTermSlots_substTyAt]
-end
 
 noncomputable def BuilderKind.substAt (c : Nat) (ts : List Ty) (es : List Eff) : BuilderKind → BuilderKind
   | .string => .string

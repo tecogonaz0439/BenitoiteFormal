@@ -83,7 +83,7 @@ theorem HasTypeVQ.inv_mapV {P B Ψ Q C Γ Φ T ks vs v}
   | .V_Sub h hl .. =>
     obtain ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,ht,he,le⟩ := h.inv_mapV hv
     obtain ⟨l,z,hz,hkl,step⟩ := hl.map_core ht
-    exact ⟨a,b,l,z,hk,hv0,hlen,hsat,ha,hb,hz,he.trans hkl,le.trans step⟩
+    exact ⟨a,b,l,z,hk,hv0,hlen,hsat,ha,hb,hz,he.trans hkl,le.trans step.stripScope_nil⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. |
       .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. |
       .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |

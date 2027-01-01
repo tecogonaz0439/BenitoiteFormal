@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.RangeCommuteBase
 import Benitoite.Release.Refinement.HandlerAlgebra
 import Benitoite.Release.Refinement.TypeShiftExchange
 import Benitoite.Release.Refinement.PatternTypeShift
+import Benitoite.Release.Refinement.CoreScopeTypeShift
 
 namespace Benitoite.Release.Refinement
 
@@ -114,14 +115,24 @@ mutual
       exact .V_Super (HasTypeVQ.shift_types hv hA hstore hC hn hm) hc hs (hd.shiftTypes hm hC)
     | .V_Normal hv =>
       simpa only [Ty.norm_shiftTypes] using (HasTypeVQ.shift_types hv hA hstore hC hn hm).V_Normal
-    | .V_Sub hv hl hw hs hd =>
-      exact .V_Sub₀ (HasTypeVQ.shift_types hv hA hstore hC hn hm) (hl.shiftTypes hm)
+    | .V_Sub (vs := vs) hv hl hw hs hd hvs hdc htv =>
+      have hl' := hl.rawBind (.shiftTypes k c) hm.transport (Ctx.scope_shiftTypes_le (P := P) hm vs)
+      simp only [Ty.rawBind_shiftTypes] at hl'
+      exact .V_Sub (HasTypeVQ.shift_types hv hA hstore hC hn hm) hl'
         (by simpa only [hn,hm.length] using Ty.wf_shiftTypes hw k c) (Ty.sorted_shiftTypes hs hm) (hd.shiftTypes hm hC)
-    | .V_Refine hv hi ht hs hw he hda hdp =>
-      exact .V_Refine₀ (HasTypeVQ.shift_types hv hA hstore hC hn hm)
+        (fun x hx => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+          exact HasTypeVQ.shift_types (hvs y hy) hA hstore hC hn hm)
+        (hdc.shiftTypes hm) (VClaim.shiftTypes_toTerm htv)
+    | .V_Refine hv hi ht hs hw he hda hdp hvs hdc htv =>
+      exact .V_Refine (HasTypeVQ.shift_types hv hA hstore hC hn hm)
         ((Ty.hasSort_shiftTypes _ _ _ _).mpr hi) (by simpa only [Val.toTerm_shiftEAt] using ht)
-        (Pred.sorted_shiftTypes hs hm) (by simpa only [hm.length] using hw) (hm.entails he)
+        (Pred.sorted_shiftTypes hs hm) (by simpa only [hm.length] using hw) (hm.entails_scope he)
         (hda.shiftTypes hm hC) (hdp.shiftTypes hm)
+        (fun x hx => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+          exact HasTypeVQ.shift_types (hvs y hy) hA hstore hC hn hm)
+        (hdc.shiftTypes hm) (VClaim.shiftTypes_toTerm htv)
   termination_by structural h
 
   theorem HasTypeVsQ.shift_types {P B store Q C Γ Φ vs as}
@@ -268,9 +279,15 @@ mutual
       have hh := AtCallAdmissible.shift_types hc hA hstore hC hn hm
       cases bases <;> simpa only [Comp.shiftEAt,shiftTypes,shiftTypesList,shiftRowsTypes,Eff.empty,Option.map_none,Option.map_some] using
         HasTypeCQ.C_CheckAt (R := R.map (shiftTypes k c)) (Δ := L.shiftEAt k c) hh
-    | .C_Sub hb hl hc hw hs hd =>
-      exact .C_Sub₀ (HasTypeCQ.shift_types hb hA hstore hC hn hm) (hl.shiftTypes hm) (hc.shiftTypes k c)
+    | .C_Sub (vs := vs) hb hl hc hw hs hd hvs hdc htv =>
+      have hl' := hl.rawBind (.shiftTypes k c) hm.transport (Ctx.scope_shiftTypes_le (P := P) hm vs)
+      simp only [Ty.rawBind_shiftTypes] at hl'
+      exact .C_Sub (HasTypeCQ.shift_types hb hA hstore hC hn hm) hl' (hc.shiftTypes k c)
         (by simpa only [hn,hm.length] using Ty.wf_shiftTypes hw k c) (Ty.sorted_shiftTypes hs hm) (hd.shiftTypes hm hC)
+        (fun x hx => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+          exact HasTypeVQ.shift_types (hvs y hy) hA hstore hC hn hm)
+        (hdc.shiftTypes hm) (VClaim.shiftTypes_toTerm htv)
     | .C_Eff hb hc => exact .C_Eff (HasTypeCQ.shift_types hb hA hstore hC hn hm) (hc.shiftTypes k c)
     | .C_Let (a := x) ht hb hd =>
       refine .C_Let (HasTypeCQ.shift_types ht hA hstore hC hn hm) ?_ (hd.shiftTypes hm hC)

@@ -24,11 +24,11 @@ theorem SubstOk.upN {P B Ψ Q C Γ Φ Δ Ξ R0 ν}
     exact h
   | cons a as ih =>
     have hf1 : ∀ p ∈ Φ.map Pred.lift,
-        Entails [] .empty (Δ.extend (substTyValues ν a)).sortTable ((Δ.extend (substTyValues ν a)).facts ++ Ξ.map Pred.lift)
+        Ctx.Derives P B Ψ Q C (Δ.extend (substTyValues ν a)) (Ξ.map Pred.lift)
           (predBind (valEnv (upSubst 1 ν)).values p) := by
       intro p hp
-      simpa only [valEnv_upSubst_one, ← substTyValues_eq_bind] using
-        ((h.transport hf).up a).facts p (List.mem_append_right _ hp)
+      have hx := ((h.transport hf).up a).facts p (List.mem_append_right _ hp)
+      exact Ctx.Derives.of_entails (by simpa only [valEnv_upSubst_one, ← substTyValues_eq_bind] using hx)
     have hh := ih (h.up hA hstore hf a hw.1 hs.1) hf1 hw.2 hs.2
     rw [show Φ.map Pred.lift = liftMany 1 Φ from rfl,
       show Ξ.map Pred.lift = liftMany 1 Ξ from rfl] at hh

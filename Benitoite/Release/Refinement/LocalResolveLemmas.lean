@@ -205,8 +205,8 @@ mutual
     | .V_Super hv _ _ _ => simp only [Val.resolveLocals,HasTypeVQ.resolve_id hv]
     | .V_List he _ _ _ => simp only [Val.resolveLocals,HasTypeEachQ.resolve_id he]
     | .V_Normal hv => exact HasTypeVQ.resolve_id hv ρ
-    | .V_Sub hv _ _ _ _ => exact HasTypeVQ.resolve_id hv ρ
-    | .V_Refine hv _ _ _ _ _ _ _ => exact HasTypeVQ.resolve_id hv ρ
+    | .V_Sub hv _ _ _ _ _ _ _ => exact HasTypeVQ.resolve_id hv ρ
+    | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact HasTypeVQ.resolve_id hv ρ
   termination_by structural h
 
   theorem HasTypeVsQ.resolve_id {P B Ψ Q C Γ Φ vs as} (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) (ρ) :
@@ -261,7 +261,7 @@ mutual
       cases bs with
       | none => simp only [Comp.resolveLocals,h2,h3]
       | some v => simp only [Comp.resolveLocals,h1 v rfl,h2,h3]
-    | .C_Sub hm _ _ _ _ _ => exact HasTypeCQ.resolve_id hm ρ hf
+    | .C_Sub hm _ _ _ _ _ _ _ _ => exact HasTypeCQ.resolve_id hm ρ hf
     | .C_Normal hm => exact HasTypeCQ.resolve_id hm ρ hf
     | .C_Eff hm _ => exact HasTypeCQ.resolve_id hm ρ hf
   termination_by structural h

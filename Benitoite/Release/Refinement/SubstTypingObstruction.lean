@@ -28,8 +28,8 @@ private theorem lam_annotations {P B store Q C Γ Φ v a}
   | .V_Lam _ hw _ _ _ =>
       intro ns ps body he; cases he; exact hw.2.1
   | .V_Normal hv => exact lam_annotations hv
-  | .V_Sub hv _ _ _ _ => exact lam_annotations hv
-  | .V_Refine hv _ _ _ _ _ _ _ => exact lam_annotations hv
+  | .V_Sub hv _ _ _ _ _ _ _ => exact lam_annotations hv
+  | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact lam_annotations hv
 
 /-- ラムダの注釈の整形式は、外側の部分型・篩導入を越えて必要である。 -/
 theorem HasTypeVQ.lam_annotations_wf {P B store Q C Γ Φ ns ps body a}
@@ -45,7 +45,7 @@ private theorem return_value {P B store Q C Γ Φ R m a ε Δl}
   | .C_Handle _ _ _ | .C_Handle_Fail _ _ _ _ | .C_Match _ _ _ _ _ | .C_External _ _ _ _ | .C_Resume _ _ _ | .C_ResumeL _ _ _ | .C_ResumeNorm _ _ _ | .C_ResumeLNorm _ _ _ _
   | .C_BuilderLet _ _ _ _ | .C_BuilderOp _ _ _ _ | .C_Meth _ _ _ _ _ _ _ _ _ _ _ | .C_MethR _ _ _ _ _ _ _ _ _ _ _
   | .C_Let _ _ _ | .C_DependentApp .. | .C_App _ _ | .C_If _ _ _ _ | .C_Lazy _ _ | .C_Escape _ _ | .C_Use _ _ _ _ => intro v he; cases he
-  | .C_Normal hm | .C_Sub hm _ _ _ _ _ | .C_Eff hm _ => exact return_value hm
+  | .C_Normal hm | .C_Sub hm _ _ _ _ _ _ _ _ | .C_Eff hm _ => exact return_value hm
 
 /-- return の型付けは、部分型・効果拡大の下にも値の導出を含む。 -/
 theorem HasTypeCQ.return_value_typable {P B store Q C Γ Φ R v a ε Δl}
@@ -233,12 +233,12 @@ theorem conditions_image : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.fact
 /-- 修正後は、型付き像から導いた facts を V_Sub の置換で使える。 -/
 theorem substituted_lambda_typed {P B store Q} (hA : Builtins.SubstitutionAssumptions P B) :
     HasTypeVQ P B store Q [] Δ Φ (sourceVal.subst σ) (substTyValues σ resultTy) :=
-  ((source_v_sub (store := StoreTy.empty)).subst hA StoreTy.WF.empty (by intro i; trivial) (subst_ok (R0 := none)) conditions_image).weaken_empty hA.toValueAssumptions
+  ((source_v_sub (store := StoreTy.empty)).subst hA StoreTy.WF.empty (by intro i; trivial) (subst_ok (R0 := none)) (fun p hp => Ctx.Derives.of_entails (conditions_image p hp))).weaken_empty hA.toValueAssumptions
 
 theorem substituted_return_typed {P B store Q Δl} {R : Option Ty} (hA : Builtins.SubstitutionAssumptions P B) :
     HasTypeCQ P B store Q [] Δ Φ (R.map (substTyValues σ))
       ((Comp.ret sourceVal).subst σ) (substTyValues σ resultTy) (substEffValues σ Eff.empty) Δl :=
-  ((source_c_sub (store := StoreTy.empty) (Δl := [])).subst hA StoreTy.WF.empty (by intro i; trivial) subst_ok conditions_image LocalRef.bound (.empty _ _ _ _)).weaken_empty hA.toValueAssumptions
+  ((source_c_sub (store := StoreTy.empty) (Δl := [])).subst hA StoreTy.WF.empty (by intro i; trivial) subst_ok (fun p hp => Ctx.Derives.of_entails (conditions_image p hp)) LocalRef.bound (.empty _ _ _ _)).weaken_empty hA.toValueAssumptions
 
 theorem normalized_image_canonical : (substEffValues σ latent).Canonical := Eff.norm_idem _
 
@@ -285,7 +285,7 @@ theorem substituted_lambda_under_none {P B store Q} (hA : Builtins.SubstitutionA
     (Ξ := Φ.map Pred.lift) (fun p hp => by
       change Entails [] .empty _ _ p.lift
       exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))
-  simpa only [shiftIndex_add] using (hs.subst_under_none hA StoreTy.WF.empty (by intro i; trivial) (subst_ok (R0 := none)) conditions_image).weaken_empty hA.toValueAssumptions
+  simpa only [shiftIndex_add] using (hs.subst_under_none hA StoreTy.WF.empty (by intro i; trivial) (subst_ok (R0 := none)) (fun p hp => Ctx.Derives.of_entails (conditions_image p hp))).weaken_empty hA.toValueAssumptions
 
 theorem substituted_return_under_none {P B store Q} (hA : Builtins.SubstitutionAssumptions P B) :
     HasTypeCQ P B store Q [] Δ.extendNone (Φ.map Pred.lift) none
@@ -297,7 +297,7 @@ theorem substituted_return_under_none {P B store Q} (hA : Builtins.SubstitutionA
         (Ξ := Φ.map Pred.lift) (fun p hp => by
           change Entails [] .empty _ _ p.lift
           exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩))))).subst_under_none (R := none)
-          hA StoreTy.WF.empty (by intro i; trivial) subst_ok conditions_image LocalRef.bound (.empty _ _ _ _)).weaken_empty hA.toValueAssumptions
+          hA StoreTy.WF.empty (by intro i; trivial) subst_ok (fun p hp => Ctx.Derives.of_entails (conditions_image p hp)) LocalRef.bound (.empty _ _ _ _)).weaken_empty hA.toValueAssumptions
 
 end RawValueSubstCollision
 

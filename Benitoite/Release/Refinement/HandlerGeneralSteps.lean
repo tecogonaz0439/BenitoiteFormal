@@ -220,8 +220,8 @@ theorem HandlerGeneral.capture_normal {P B Ψ R Γ Φ cap} (hc : CaptureOk P B �
   have hn := HandlerGeneral.norm_context_eq Γ
   have hd := hn.declaration (P := P) (B := B) (C := [])
   cases hc with
-  | mk hw hl hv hs hf hg hi hfacts =>
-    refine .mk ?_ (by simpa only [List.length_map] using hl) ?_ ?_ ?_ hg ?_ ?_
+  | mk hw hl hv hs hf hg hi hfacts hcvs hcdc hctv =>
+    refine .mk ?_ (by simpa only [List.length_map] using hl) ?_ ?_ ?_ hg ?_ ?_ hcvs hcdc hctv
     · intro i a ha
       obtain ⟨b,hb,rfl⟩ := norm_context_lookup ha
       have h := hw i b hb

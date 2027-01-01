@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.TypingBase
+import Benitoite.Release.Refinement.CoreScope
 
 /-! # 核の型付けの判断
 
@@ -119,15 +120,19 @@ mutual
     | V_List {Ψ Q C Γ Φ vs a} : HasTypeEachQ P B Ψ Q C Γ Φ vs a →
         Ty.WF 0 C.length Γ.length a → Ty.Sorted Γ a → Ty.Declared P C Γ a →
         HasTypeVQ P B Ψ Q C Γ Φ (.list vs) (.list a)
-    | V_Sub {Ψ Q C Γ Φ v a b} : HasTypeVQ P B Ψ Q C Γ Φ v a →
-        Ty.LeQ P [] .empty Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+    | V_Sub {Ψ Q C Γ Φ v a b vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
+        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+        (∀ x ∈ vs, x.v.toTerm? = some x.t) →
         HasTypeVQ P B Ψ Q C Γ Φ v b
     | V_Normal {Ψ Q C Γ Φ v a} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         HasTypeVQ P B Ψ Q C Γ Φ v a.norm
-    | V_Refine {Ψ Q C Γ Φ v a t p sort} : HasTypeVQ P B Ψ Q C Γ Φ v a →
+    | V_Refine {Ψ Q C Γ Φ v a t p sort vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         Ty.HasSort a sort → v.toTerm? = some t → Pred.Sorted Γ (some a) p →
-        Pred.WF (Γ.length+1) p → Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+        Pred.WF (Γ.length+1) p → Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
         Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
+        (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+        (∀ x ∈ vs, x.v.toTerm? = some x.t) →
         HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p)
 
   inductive HasTypeVsQ (P : Program) (B : Builtins) :
@@ -252,8 +257,10 @@ mutual
         AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index →
         HasTypeCQ P B Ψ Q C Γ Φ R (.checkAt kind name shape bases pattern input index)
           (.data shape.owner [.scoped name kind index, shape.errorType]) Eff.empty Δ
-    | C_Sub {Ψ Q C Γ Φ Δ R m a b ε ε'} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-        Ty.LeQ P [] .empty Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+    | C_Sub {Ψ Q C Γ Φ Δ R m a b ε ε' vs} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
+        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        (∀ x ∈ vs, HasTypeVQ P B Ψ Q C Γ Φ x.v x.d) → VClaims.SubOk P Γ Φ vs →
+        (∀ x ∈ vs, x.v.toTerm? = some x.t) →
         HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ
     | C_Eff {Ψ Q C Γ Φ Δ R m a ε ε'} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
         Eff.Covers Γ Φ ε' ε → HasTypeCQ P B Ψ Q C Γ Φ R m a ε' Δ
@@ -280,14 +287,16 @@ mutual
   /-- 捕捉時の文脈と有限環境の型付き像を同時に保持する。 -/
   inductive CaptureOk (P : Program) (B : Builtins) :
       StoreTy → Option Ty → Ctx → List Pred → Capture → Prop where
-    | mk {Ψ R Γ Φ cap} : Ctx.CaptureWF 0 0 Γ →
+    | mk {Ψ R Γ Φ cap vs} : Ctx.CaptureWF 0 0 Γ →
         cap.values.length = Γ.length →
         (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → ∃ v, cap.values[i]? = some (some v)) →
         (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → a.CaptureSorted Γ ∧ a.CaptureDeclared P [] Γ) →
         (∀ p ∈ Φ, p.WF Γ.length ∧ Pred.Sorted Γ none p ∧ Pred.Declared P [] Γ none p) →
         (∀ ov ∈ cap.values, ∀ v, ov = some v → v.Ground) →
         (∀ i a, Γ[i]? = some (some a) → ImageOk P B Ψ Qempty [] [] [] R cap.env i a) →
-        (∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) →
+        (∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p)) →
+        (∀ x ∈ vs, HasTypeVQ P B Ψ Qempty [] [] [] x.v x.d) → VClaims.SubOk P [] [] vs →
+        (∀ x ∈ vs, x.v.toTerm? = some x.t) →
         CaptureOk P B Ψ R Γ Φ cap
 
   inductive DependentClosureTy (P : Program) (B : Builtins) : StoreTy → Closure → Tel → Prop where

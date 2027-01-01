@@ -28,7 +28,7 @@ private theorem resume_location_inv {P B Ψ Q C Γ Φ R m t e L}
   match h with
   | .C_ResumeL hl _ _ => intro l v he; cases he; exact ⟨_,_,_,_,hl,rfl⟩
   | .C_ResumeLNorm hl hr _ _ => intro l v he; cases he; exact ⟨_,_,_,_,hl,hr⟩
-  | .C_Normal hm | .C_Sub hm _ _ _ _ _ | .C_Eff hm _ => exact resume_location_inv hm
+  | .C_Normal hm | .C_Sub hm _ _ _ _ _ _ _ _ | .C_Eff hm _ => exact resume_location_inv hm
   | .C_Return _ | .C_Let _ _ _ | .C_DependentApp .. | .C_App _ _ | .C_If _ _ _ _ | .C_Match _ _ _ _ _ |
     .C_BuilderLet _ _ _ _ | .C_BuilderOp _ _ _ _ | .C_Lazy _ _ | .C_Escape _ _ |
     .C_Use _ _ _ _ | .C_Handle _ _ _ | .C_Handle_Fail _ _ _ _ | .C_Resume _ _ _ | .C_ResumeNorm _ _ _ |

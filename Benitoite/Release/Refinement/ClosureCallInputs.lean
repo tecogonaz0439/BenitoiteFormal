@@ -35,10 +35,10 @@ theorem HasTypeCQ.call_inputs {P B Ψ Q C Γ Φ R code a e L f ws}
     obtain ⟨r,g,hargs,hl,hcov⟩ := hargs.pullback ht
       (.tail hle (TelLe.of_norm_eq (Tel.norm_idem _).symm))
     exact ⟨t,r,g,ho,hargs,.trans hl (.convert (Ty.norm_idem _)),Eff.covers_norm_left.mp hcov⟩
-  | .C_Sub hh hl he _ _ _ =>
+  | .C_Sub hh hl he _ _ _ _ _ _ =>
     obtain ⟨t,r,g,ho,ha,hle,hcov⟩ := hh.call_inputs hw hs hd hQ hC hΓ hΦ hc O origin
     subst Q C Γ Φ
-    exact ⟨t,r,g,ho,ha,.trans hle hl,he.trans hcov⟩
+    exact ⟨t,r,g,ho,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Eff hh he =>
     obtain ⟨t,r,g,ho,ha,hle,hcov⟩ := hh.call_inputs hw hs hd hQ hC hΓ hΦ hc O origin
     subst Q C Γ Φ

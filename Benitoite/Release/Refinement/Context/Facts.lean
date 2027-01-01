@@ -188,7 +188,7 @@ theorem CaptureOk.facts_extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R 
     ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
       Entails [] .empty [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   cases h with
-  | mk _ _ _ _ _ _ _ hf => exact Capture.facts_extend hf hv
+  | mk _ _ _ _ _ _ _ hf => exact Capture.facts_extend (fun p hp => (hf p hp).stripScope_nil) hv
 
 end
 end Benitoite.Release.Refinement

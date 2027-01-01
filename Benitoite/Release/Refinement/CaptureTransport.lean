@@ -101,8 +101,8 @@ theorem CaptureOk.normConts {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ c
   have hm := normConts_typeMap Γ
   have hd := he.declaration (P := P) (B := B) (C := [])
   cases h with
-  | mk hw hn hv hs hf hg himg hfacts =>
-    refine .mk ?_ (by simpa [Refinement.normConts] using hn) ?_ ?_ ?_ hg ?_ ?_
+  | mk hw hn hv hs hf hg himg hfacts hcvs hcdc hctv =>
+    refine .mk ?_ (by simpa [Refinement.normConts] using hn) ?_ ?_ ?_ hg ?_ ?_ hcvs hcdc hctv
     · intro i a hi
       obtain ⟨b,hb,rfl⟩ := normConts_lookup hi
       simpa [Refinement.normConts] using (hw i b hb).normContTy
@@ -165,7 +165,7 @@ theorem HasTypeVQ.normConts {P B Ψ Q C Γ Φ v a}
     (fun _ _ _ _ hi => normConts_cont hi)
   simpa only [substTyValues_var] using h.subst hA hw (by intro i; trivial) hm
     (fun p hp => by simpa only [valEnv,Val.toTerm?,predBind_id] using
-      (Entails.hyp (List.mem_append_right (Refinement.normConts Γ).facts hp))) LocalRef.bound
+      (Ctx.Derives.hyp (List.mem_append_right (Refinement.normConts Γ).facts hp))) LocalRef.bound
 
 theorem capture_value_annotation_via_normConts {P B Ψ R Γ Φ cap v a}
     (hA : Builtins.SubstitutionAssumptions P B)

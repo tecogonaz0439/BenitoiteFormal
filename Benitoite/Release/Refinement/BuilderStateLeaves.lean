@@ -17,9 +17,9 @@ private theorem builder_new_inputs {P B Ψ Q C Γ Φ R code a e L kind body}
       t.Declared P C Γ ∧ Ty.LeQ P [] .empty Γ Φ t a ∧ Eff.Covers Γ Φ e et := by
   match h with
   | .C_BuilderLet hk hkind hb hd => cases hh; exact ⟨_,_,hk,hkind,hb,hd,.refl,.refl _ _ _⟩
-  | .C_Sub hb hl he _ _ _ =>
+  | .C_Sub hb hl he _ _ _ _ _ _ =>
     obtain ⟨t,et,hk,hkind,hb,hd,hle,hcov⟩ := builder_new_inputs hb hh
-    exact ⟨t,et,hk,hkind,hb,hd,.trans hle hl,he.trans hcov⟩
+    exact ⟨t,et,hk,hkind,hb,hd,.trans hle hl.stripScope_nil,he.trans hcov⟩
   | .C_Normal hb =>
     obtain ⟨t,et,hk,hkind,hb,hd,hle,hcov⟩ := builder_new_inputs hb hh
     exact ⟨t,et,hk,hkind,hb,hd,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
@@ -127,7 +127,7 @@ theorem StateTyR.builder_new {P B σ Eb A q kind body k μ l}
       ((builder_close_return cap Rs).trans hR) (builder_image_declared hr)
     rw [Capture.closeTy_builder_image,Capture.closeEff_builder_image] at hdst
     rw [←Comp.builderBody_resolve] at hdst
-    have hle' := hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)
+    have hle' := hle.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)
     change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
     rw [ha] at hle'
     obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov')
@@ -185,11 +185,11 @@ private theorem close_builder_operation {P B Ψ Q C Γ Φ Rs m a e L cap R kind 
     exact .C_BuilderOp (by simpa only [BuilderKind.contents_subst] using ha')
       (by simpa only [BuilderKind.contents_subst,List.map_cons,List.map_nil] using hk') hr'
       (by simpa only [BuilderOp.parameters_subst,Capture.closeTy] using hv')
-  | .C_Sub hb hle he hwf hsort hdecl =>
+  | .C_Sub hb hle he hwf hsort hdecl _ _ _ =>
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_Sub₀ hh (hle.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_builder_operation (hranges := hranges) hb hP hPB hB hw hs hd hc hl hQ hC hm
@@ -242,9 +242,9 @@ theorem builder_operation_inputs {P B Ψ Q C Γ Φ R code a e L kind op ref args
       HasTypeVsQ P B Ψ Q C Γ Φ args (op.parameters kind) ∧ Ty.LeQ P [] .empty Γ Φ (op.resultType kind) a := by
   match h with
   | .C_BuilderOp ha _ hr hv => cases hh; exact ⟨ha,hr,hv,.refl⟩
-  | .C_Sub hb hl _ _ _ _ =>
+  | .C_Sub hb hl _ _ _ _ _ _ _ =>
     obtain ⟨ha,hr,hv,hle⟩ := builder_operation_inputs hb hh
-    exact ⟨ha,hr,hv,.trans hle hl⟩
+    exact ⟨ha,hr,hv,.trans hle hl.stripScope_nil⟩
   | .C_Normal hb =>
     obtain ⟨ha,hr,hv,hle⟩ := builder_operation_inputs hb hh
     exact ⟨ha,hr,hv,.trans hle (.convert (Ty.norm_idem _).symm)⟩
